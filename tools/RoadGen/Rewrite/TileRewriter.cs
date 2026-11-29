@@ -128,6 +128,8 @@ public static partial class TileRewriter
         public readonly CatenaryPlanner.Stats Catenary = new();
         /// <summary>Separate tracks (#2063).</summary>
         public readonly RailTracks.Stats Tracks = new();
+        /// <summary>Switches, crossings and buffer stops (#2063 phase 4).</summary>
+        public readonly RailSwitches.Stats Switches = new();
         public readonly PriorityPlanner.Stats Priority = new();
         public readonly BikePlanner.Stats Bikes = new();
         /// <summary>Whole lines (#1660): raw pieces joined across cuts, tiles read past the halo to close a line, lines cut when written.</summary>
@@ -150,7 +152,7 @@ public static partial class TileRewriter
                     urban     {Urban:N0} ({UrbanKm:F1} km)   roundabout {Roundabout:N0}
                     OSM       {Osm:N0} ({OsmKm:F1} km) on {OsmTiles} tiles flagged OSM
                     bytes     {Bytes / 1024.0:F0} KB, {(double)Bytes / Math.Max(1, tiles) / 1024:F1} KB/tile, max {MaxBytes / 1024.0:F1} KB ({MaxBytesTile}), deflated on the wire {(double)DeflatedBytes / Math.Max(1, tiles) / 1024:F1} KB/tile
-                """) + "\n" + FormatParts(tiles) + "\n" + Paint.Format(tiles) + "\n" + Carriageways.Format() + "\n" + Roundabouts.Format() + "\n" + Rail.Format() + "\n" + Tracks.Format() + "\n" + Catenary.Format() + "\n" + Priority.Format() + "\n" + TurnLanes.Format() + "\n" + Signals.Format() + Lanes.Format() + "\n" + Bikes.Format() + "\n" + Network.BusLanePlanner.Report() + "\n" + string.Create(CultureInfo.InvariantCulture,
+                """) + "\n" + FormatParts(tiles) + "\n" + Paint.Format(tiles) + "\n" + Carriageways.Format() + "\n" + Roundabouts.Format() + "\n" + Rail.Format() + "\n" + Tracks.Format() + "\n" + Switches.Format() + "\n" + Catenary.Format() + "\n" + Priority.Format() + "\n" + TurnLanes.Format() + "\n" + Signals.Format() + Lanes.Format() + "\n" + Bikes.Format() + "\n" + Network.BusLanePlanner.Report() + "\n" + string.Create(CultureInfo.InvariantCulture,
                     $"    whole lines (#1660): {PiecesJoined:N0} raw pieces joined across cuts, {LinesClosed:N0} lines followed past the halo ({TilesClosed:N0} tiles read), {LinesLeftOpen:N0} left open; written: {Cut.Segments:N0} segments, {Cut.Cut:N0} cut into {Cut.Pieces:N0} pieces, {Cut.PaintCut:N0} paint lines and {Cut.TransitionsCut:N0} transitions cut, {Cut.PropsCut:N0} walls cut, {Cut.Orphans} orphans")
                 + (Layouts.Count > 0 ? "\n" + Layout.JunctionPlan.Summary(Layouts) + "\n" + Layout.JunctionPlan.CoreSummary(Layouts) + "\n" + Merge.Summary() + "\n" + Layout.JunctionPlan.TransitionSummary(Layouts) + (LayoutWrite.Junctions + LayoutWrite.Skipped > 0 ? "\n" + LayoutWrite.Format() : "") : "");
         }
@@ -347,6 +349,8 @@ public static partial class TileRewriter
         internal OsmOverlayReader? Overlay { get; init; }
         /// <summary>The OSM rail overlay (#2063): tracks' role, number, speed.</summary>
         internal OsmRailReader? OsmRail { get; init; }
+        /// <summary>OSM's switches and buffer stops on the inputs' plane (#2063 phase 4).</summary>
+        public List<RailSwitches.OsmNode> RailNodes { get; init; } = [];
         internal Cantons? Cantons { get; init; }
         internal SignalSites? SignalSites { get; init; }
         internal Restrictions? Restrictions { get; init; }
@@ -505,6 +509,7 @@ public static partial class TileRewriter
             var bikeBridges = new Dictionary<TileId, List<(RoadAreaProp Band, List<Vec2> Ring)>>();   // paths through junctions (#120)
             var catenarySupports = new Dictionary<TileId, List<CatenarySupport>>();   // overhead lines (#1052)
             var catenaryWires = new Dictionary<TileId, List<CatenaryWire>>();
+            var switchRecords = new List<RoadSwitch>();   // #2063 phase 4: in the lines' frame, handed out by TileCut
 
             // the full-res terrain of the block and its halo: the height audit and the walls (#125)
             var grids = inputs.GroundOver(context);
@@ -641,6 +646,7 @@ public static partial class TileRewriter
                 // the block's electrified rail pieces as written, and every rail line (halo too) to keep masts off (#1052)
                 var catenaryRails = new List<CatenaryPlanner.Rail>();
                 var railTracks = new List<IReadOnlyList<Vec2>>();
+                var switchTracks = new List<RailSwitches.Track>();   // #2063 phase 4: the tracks as written, for their switches
 
                 for (int k = 0; k < plans.Count; k++)
                 {
@@ -651,6 +657,8 @@ public static partial class TileRewriter
                     if (source.Segment.Class == RoadClass.Railway)
                     {
                         railTracks.Add(plan);
+                        if (RailTracks.Handles(source.Segment))
+                            switchTracks.Add(new RailSwitches.Track(plan, q => source.SampleHeight(q), source.Segment.Flags, source.Segment.Rail?.TrackId ?? 0, write));
                         if (write && CatenaryPlanner.Electrified(source.Segment))
                         {
                             double fromM = source.Key is { } rk ? rk.FromM : 0;
@@ -748,6 +756,14 @@ public static partial class TileRewriter
                 }
 
                 // overhead lines (#1052): masts off every carriageway and junction, spans to the facades
+                // switches, crossings and buffer stops (#2063 phase 4) where the written tracks meet
+                if (switchTracks.Count > 0)
+                {
+                    double west = Plane.West(BlockFrame.Lines), north = Plane.North(BlockFrame.Lines);
+                    foreach (var planned in RailSwitches.Plan(switchTracks, inputs.RailNodes,
+                                 (q, h) => ((float)(q.X - west), (float)h, (float)(north - q.Y)), netStats.Switches))
+                        if (planned.Write) switchRecords.Add(planned.Switch);
+                }
                 if (catenaryRails.Count > 0)
                 {
                     // off the roads (not the rail lines: a centre mast stands between its tracks) and off every bike path (the user)
@@ -1085,9 +1101,11 @@ public static partial class TileRewriter
                     JunctionPaths = pathsOf.GetValueOrDefault(key) ?? [],   // #818 phase 5: the writer keeps those whose cap the tile holds
                     CatenarySupports = catenarySupports.GetValueOrDefault(key) ?? [],   // #1052
                     CatenaryWires = catenaryWires.GetValueOrDefault(key) ?? [],
+                    Switches = lineKey ? switchRecords : [],   // #2063 phase 4
                 };
             }
             var finished = TileCut.Cut(sources, frame, t => block.Contains(t) && wanted.Contains(t) && loaded.ContainsKey(t), netStats.Cut);
+            foreach (var t in finished.Values) ResolveSwitchLegs(t);   // #2063 phase 4: each leg's segment in its tile
             foreach (var id in block)
             {
                 if (!loaded.ContainsKey(id) || !wanted.Contains(id)) continue;

@@ -184,6 +184,20 @@ public static class LeafRecords
             c.Over = moved;
         }
         foreach (var w in tile.CatenaryWires) Triples(w.Points);
+        // #2063 phase 4: switches, their direction turned with them, their legs' far points
+        foreach (var sw in tile.Switches)
+        {
+            var (x, y, z) = m.Point(sw.X, sw.Y, sw.Z);
+            var (x2, _, z2) = m.Point(sw.X + sw.DirX, sw.Y, sw.Z + sw.DirZ);
+            float dl = MathF.Sqrt((x2 - x) * (x2 - x) + (z2 - z) * (z2 - z));
+            (sw.X, sw.Y, sw.Z) = (x, y, z);
+            if (dl > 1e-6f) (sw.DirX, sw.DirZ) = ((x2 - x) / dl, (z2 - z) / dl);
+            sw.Legs = sw.Legs.Select(l =>
+            {
+                var (fx, fy, fz) = m.Point(l.FarX, l.FarY, l.FarZ);
+                return l with { FarX = fx, FarY = fy, FarZ = fz };
+            }).ToArray();
+        }
 
         JunctionPathEnd End(JunctionPathEnd e)
         {
