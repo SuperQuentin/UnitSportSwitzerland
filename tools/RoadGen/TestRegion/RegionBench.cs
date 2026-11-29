@@ -86,7 +86,9 @@ public static class RegionBench
 
         clock.Restart();
         var compiled = built.Compiled;
-        var r = JsonWriter.Region.FromTiles(built.RoadTiles, compiled.OriginE, compiled.OriginN, compiled.Places.Places);
+        // its traffic endpoints as the file build writes them (#2085)
+        var r = JsonWriter.Region.FromTiles(built.RoadTiles, compiled.OriginE, compiled.OriginN, compiled.Places.Places,
+            SignalTestRegion.Endpoints(built));
         byte[] json = JsonWriter.Write(r);
         byte[] states = JsonWriter.SignalStates(r);
         double export = clock.Elapsed.TotalSeconds;
