@@ -100,7 +100,9 @@ public partial class Traffic
     {
         int n = 0;
         var lift = Vector3.Up * 0.15f;
-        foreach (var line in BusLines)
+        // the bus lines and the tram lines (#2070) alike
+        foreach (var lines in (ReadOnlySpan<IReadOnlyList<BusLine>>)[BusLines, TramLines])
+        foreach (var line in lines)
         {
             var colour = LineColour(line);
             var tt = line.Timetable;
@@ -136,8 +138,9 @@ public partial class Traffic
             if (MathX.Flat(start - view).Length() < 4f * BusDebugNear)
                 BusLabel(start + Vector3.Up * 12f, $"{line.Number} → {line.Destination(-1)}", colour, 56);
         }
-        // the bus ways: where the cars' graph does not follow a route (#2064)
-        foreach (var map in _busMaps)
+        // the bus ways: where the cars' graph does not follow a route (#2064); the tram ways, where the tram graph does not (#2070)
+        foreach (var set in (ReadOnlySpan<LineSet>)[_busSet, _tramSet])
+        foreach (var map in set.Maps)
             foreach (var way in map.Ways)
             {
                 if (MathX.Flat(way.Points[0] - view).Length() > 4f * BusDebugNear) continue;
@@ -149,11 +152,15 @@ public partial class Traffic
 
     // ---- timetable ---------------------------------------------------------------------
 
-    private int DrawBusTimetable(ImmediateMesh mesh, Vector3 view, double now)
+    private int DrawBusTimetable(ImmediateMesh mesh, Vector3 view, double now) =>
+        DrawTimetable(_busSet, mesh, view, now) + DrawTimetable(_tramSet, mesh, view, now);
+
+    /// <summary>One mode's labels and ghosts (the buses, the timetabled trams #2070: their trip keys are their own set's).</summary>
+    private int DrawTimetable(LineSet set, ImmediateMesh mesh, Vector3 view, double now)
     {
         int n = 0;
         var heads = new Dictionary<long, Vector3>();
-        foreach (var b in _buses)
+        foreach (var b in set.Vehicles)
         {
             var ride = b.Bus!;
             heads[ride.Key] = b.Head;
@@ -171,7 +178,7 @@ public partial class Traffic
             BusLabel(b.Head + Vector3.Up * 5.5f, text, LateColour(late), 32);
         }
         // the ghosts: where the schedule puts each running trip (spawned or not), joined to its bus
-        foreach (var map in _busMaps)
+        foreach (var map in set.Maps)
         {
             map.Line.Timetable.Running(now, _busRuns);
             foreach (var run in _busRuns)
@@ -260,16 +267,23 @@ public partial class Traffic
         if (!ShowBusLines && !ShowBusTimetable && !ShowBusDepartures) return "";
         double now = BusClock();
         while (_busSnapTimes.Count > 0 && now - _busSnapTimes.Peek() > 600) _busSnapTimes.Dequeue();
-        int running = 0;
-        foreach (var line in BusLines)
+        int Running(IReadOnlyList<BusLine> lines)
         {
-            line.Timetable.Running(now, _busRuns);
-            foreach (var run in _busRuns)
-                if (BusService.Runs(run.Trip, BusSkyHourAt(line.Timetable.ArriveAt(run, 0)))) running++;
+            int running = 0;
+            foreach (var line in lines)
+            {
+                line.Timetable.Running(now, _busRuns);
+                foreach (var run in _busRuns)
+                    if (BusService.Runs(run.Trip, BusSkyHourAt(line.Timetable.ArriveAt(run, 0)))) running++;
+            }
+            return running;
         }
         var sb = new StringBuilder();
         sb.Append(CultureInfo.InvariantCulture,
-            $"buses  {BusLines.Count} lines, {running} trips running, {_buses.Count} buses ({BusesSpawned} spawned), worst {_busWorstLate:F0} s late, {_busSnapTimes.Count} put back in 10 min");
+            $"buses  {BusLines.Count} lines, {Running(BusLines)} trips running, {_buses.Count} buses ({BusesSpawned} spawned), worst {_busWorstLate:F0} s late, {_busSnapTimes.Count} put back in 10 min");
+        if (TramLines.Count > 0)
+            sb.Append(CultureInfo.InvariantCulture,
+                $"\ntrams  {TramLines.Count} lines, {Running(TramLines)} trips running, {_tramSet.Vehicles.Count} timetabled trams ({TimedTramsSpawned} spawned, {TimedTramSnaps} put back)");
         if (ShowBusDepartures) AppendDepartures(sb, view, now);
         return sb.ToString();
     }
@@ -279,7 +293,8 @@ public partial class Traffic
         // the nearest stop of any line (a place several lines serve shows them all: by its name)
         string? name = null;
         float best = float.MaxValue;
-        foreach (var line in BusLines)
+        foreach (var lines in (ReadOnlySpan<IReadOnlyList<BusLine>>)[BusLines, TramLines])
+        foreach (var line in lines)
             for (int s = 0; s < line.Timetable.StopAt.Length && s < line.StopNames.Length; s++)
             {
                 float d = MathX.Flat(LinePoint(line, line.Timetable.StopAt[s]).At - view).Length();
@@ -288,9 +303,11 @@ public partial class Traffic
         if (name is null) return;
         sb.Append(CultureInfo.InvariantCulture, $"\nstop   {name} ({best:F0} m)");
         var lateOf = new Dictionary<(BusLine, int, long), double>();
-        foreach (var b in _buses) lateOf[(b.Bus!.Map.Line, b.Bus.Run.Trip, b.Bus.Run.Repeat)] = Math.Max(0, BusLate(b.Bus, now));
+        foreach (var set in (ReadOnlySpan<LineSet>)[_busSet, _tramSet])
+            foreach (var b in set.Vehicles) lateOf[(b.Bus!.Map.Line, b.Bus.Run.Trip, b.Bus.Run.Repeat)] = Math.Max(0, BusLate(b.Bus, now));
         var rows = new List<(double At, string Text)>();
-        foreach (var line in BusLines)
+        foreach (var lines in (ReadOnlySpan<IReadOnlyList<BusLine>>)[BusLines, TramLines])
+        foreach (var line in lines)
         {
             int s = Array.IndexOf(line.StopNames, name);
             if (s < 0 || s == line.Timetable.StopAt.Length - 1) continue;   // (its terminus: nothing leaves from there on this line)

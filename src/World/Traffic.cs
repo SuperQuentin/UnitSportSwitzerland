@@ -539,6 +539,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         for (int i = list.Count - 1; i >= 0; i--)
         {
             var v = list[i];
+            if (v.Bus is not null) continue;   // a timetabled tram (#2070): its line drops it (StepBuses)
             float d = new Vector2(v.Head.X - focus.X, v.Head.Z - focus.Z).Length();
             if (d > range || v.Stuck > 20f || (list.Count > want && d > range * 0.6f))
             {
