@@ -38,6 +38,9 @@ public partial class TrafficNet : Node
     /// <summary>A new path goes once the one the peer holds has less than max(this, <see cref="RenewSeconds"/> at its speed) ahead (m).</summary>
     public const float RenewMetres = 40f, RenewSeconds = 3f;
 
+    /// <summary>A new path goes at once when the one the peer holds puts the car this far from where it is (m): a lane change or a turn round moved its route under it.</summary>
+    public const float OffPath = 0.25f;
+
     private readonly Func<IEnumerable<FootPlayer>> _players;
     private double _roundIn;
 
@@ -46,6 +49,8 @@ public partial class TrafficNet : Node
     {
         public byte Epoch;
         public float PathEnd;
+        /// <summary>The path the peer holds, as it holds it (anchor frame): where it would put the car.</summary>
+        public TrafficPath? Path;
         public TrafficWire.Motion Sent;
         public double SentAt = double.NegativeInfinity;
         public bool Seen;
@@ -127,7 +132,8 @@ public partial class TrafficNet : Node
                 _spawns.Add(new TrafficWire.Spawn(car.Id, van ? TrafficWire.Kind.Van : TrafficWire.Kind.Car, (ushort)(car.Look & 0xFF), 0, 0, 0, van ? 5.2f : 4.4f));
             }
             h.Seen = true;
-            bool repath = h.SentAt == double.NegativeInfinity || car.Odo > h.PathEnd - Mathf.Max(RenewMetres, RenewSeconds * car.Speed);
+            bool repath = h.Path is not { } theirs || car.Odo > h.PathEnd - Mathf.Max(RenewMetres, RenewSeconds * car.Speed)
+                || theirs.At(car.Odo, car.Lateral).Pos.DistanceTo(toAnchor.Point(car.Head)) > OffPath;
             if (repath)
             {
                 float ahead = sim.CarPath(i, PathBehind, PathAhead, 1f, _line);
@@ -135,7 +141,9 @@ public partial class TrafficNet : Node
                 var points = TrafficPath.Simplify(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_line), PathTolerance);
                 h.Epoch++;
                 h.PathEnd = car.Odo + ahead;
-                _paths.Add(new TrafficWire.Path(car.Id, h.Epoch, car.Odo - PathBehind, points));
+                var path = new TrafficWire.Path(car.Id, h.Epoch, car.Odo - PathBehind, points);
+                h.Path = new TrafficPath(path.S0, path.Epoch, points);
+                _paths.Add(path);
             }
             var flags = (car.Holding ? TrafficWire.Flags.Holding : 0) | (car.Yielding ? TrafficWire.Flags.Yielding : 0);
             var motion = new TrafficWire.Motion(car.Id, h.Epoch, flags, car.Odo, car.Speed, AccelOf(car, stamp), car.Lateral, 0f);
