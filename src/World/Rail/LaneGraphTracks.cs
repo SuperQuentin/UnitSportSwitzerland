@@ -54,4 +54,40 @@ public sealed class LaneGraphTracks : GraphTracks
         Raise();
         return true;
     }
+
+    /// <summary>The switch's own id where the tile has its record (#2063 phase 4, the same in every tile and rebuild), else the key's hash.</summary>
+    protected override long SwitchAt(long nodeKey) =>
+        _graph is { } g && g.Switches.TryGetValue(nodeKey, out var site) ? (long)site.Id : base.SwitchAt(nodeKey);
+
+    /// <summary>
+    /// At a node with a switch record (#2063 phase 4): the leg the train arrives along and each leg it may leave by, kept only where
+    /// the record <see cref="LaneGraph.SwitchSite.Allows"/> it (a turnout trunk to straight or diverging and back, a diamond's straight
+    /// pairs, a slip's far side); a facing turnout's straight leg first, its diverging leg at the record's speed; a trailing move or a
+    /// diamond is plain, the switch named so the blades can show the way it is set.
+    /// </summary>
+    protected override bool Refine(long nodeKey, Vector3 arriving, List<TrackMove> moves)
+    {
+        if (_graph is not { } g || !g.Switches.TryGetValue(nodeKey, out var site)) return false;
+        int from = site.LegOf(-arriving);
+        if (from < 0) return false;   // the record and the geometry disagree: the geometry decides
+        long id = (long)site.Id;
+        for (int i = moves.Count - 1; i >= 0; i--)
+        {
+            var (_, d) = TrackPath.Sample(moves[i].Leg, Mathf.Min(5f, moves[i].Leg.Piece.Length));
+            int to = site.LegOf(d);
+            if (to < 0 || !site.Allows(from, to)) { moves.RemoveAt(i); continue; }
+            var role = site.Legs[to].Role;
+            moves[i] = moves[i] with
+            {
+                SwitchId = id,
+                Role = moves.Count == 1 ? SwitchRole.Plain
+                    : role == Terrain.Format.SwitchLegRole.Diverging ? SwitchRole.Diverging : SwitchRole.Straight,
+                DivergingKmh = role == Terrain.Format.SwitchLegRole.Diverging ? site.DivergingKmh : 0f,
+            };
+        }
+        if (moves.Count == 1) moves[0] = moves[0] with { Role = SwitchRole.Plain, DivergingKmh = 0f };
+        // the straight route first
+        moves.Sort((a, b) => (a.Role == SwitchRole.Diverging).CompareTo(b.Role == SwitchRole.Diverging));
+        return true;
+    }
 }

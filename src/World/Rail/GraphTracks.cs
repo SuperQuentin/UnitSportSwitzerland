@@ -175,6 +175,8 @@ public abstract class GraphTracks : ITrackNetwork
             float dot = dir.Dot(Flat(d));
             if (dot > 0.5f) into.Add(new TrackMove(next, SwitchRole.Plain, 0, dot));
         }
+        // a node with a switch record (#2063 phase 4): its legal moves, roles, id and speed instead of the geometry's guess
+        if (Refine(key, dir, into)) return;
         if (into.Count < 2)
         {
             if (into.Count == 1) into[0] = into[0] with { DivergingKmh = 0f };
@@ -194,6 +196,14 @@ public abstract class GraphTracks : ITrackNetwork
     /// <c>LaneGraph.Switches[key].Id</c>) answers its record's id, so the blades and the driven train name a switch alike.
     /// </summary>
     protected virtual long SwitchAt(long nodeKey) => TrackIds.Switch(nodeKey);
+
+    /// <summary>
+    /// A network with switch records refines the moves off a node (#2063 phase 4): <paramref name="moves"/> holds the pieces
+    /// leaving <paramref name="nodeKey"/> within 60 deg of <paramref name="arriving"/> (the direction of travel into the node), each
+    /// with its straightness in <see cref="TrackMove.DivergingKmh"/>; it keeps the legal ones, sets their roles, the switch's id
+    /// and speed, straight first, and returns true. False: no record here, the geometry decides.
+    /// </summary>
+    protected virtual bool Refine(long nodeKey, Vector3 arriving, List<TrackMove> moves) => false;
 
     /// <summary>
     /// A branch's speed from its curve over its first 25 m against the line it leaves (the radius of the arc that turns that
