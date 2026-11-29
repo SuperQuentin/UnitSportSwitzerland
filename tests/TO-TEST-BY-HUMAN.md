@@ -99,6 +99,13 @@ In a window, Cartoon, `--date 2027-07-15 --time 12`.
 - [ ] On a region with timetabled lines (TPG 8) after the next network rewrite, walk along the line → every stop has its totem by the kerb (name, line badges, paper timetable; the LED board at busy stops), shelters and benches at the back of the sidewalk with the walkway free; you can walk into a shelter from the road side, but its walls, the bench and the totem are solid.
 - [ ] In VR, at a totem → the name, badges and paper timetable read at arm's length, and the LED board's minutes change once a minute.
 
+## Rail data source debug view ([#2114](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2114), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
+
+On a region rebuilt with this PR (raw roads re-extracted, `--osm-overlay`, `RoadGen --rewrite`), in a window, at Lausanne station (`--at 2537800,1152050`).
+
+- [ ] F9, Traffic → "Rail data source" → the tracks turn green (OSM-matched) or slate blue (TLM alone); none red or magenta; the menu's text explains the colours; switching it off clears them.
+- [ ] Switch "Rail tracks" on with it → each track takes its own colour again with its chevrons.
+
 ## The flip to earth: an old save's stores ([#1727](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/1727), [#1726](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1726))
 
 On a copy of a real player's `user://` from before the flip (containers with parked cars, an adventure file with opened chests, the phone's recents), host a game with no `--frame`.

@@ -28,9 +28,16 @@ public partial class RailDebug : Node3D, IOriginShiftAware
         + "track (no source drew it), red a double-track axis still drawn as two tracks (an old tile).";
 
     public static readonly Color Generated = new(0.95f, 0.2f, 0.85f), Doubled = new(0.95f, 0.15f, 0.1f), Chevron = new(1f, 1f, 1f);
+    /// <summary><c>railsource</c> (phase 3): a track OSM's attributes reached (green), TLM alone (slate blue).</summary>
+    public static readonly Color FromOsm = new(0.25f, 0.85f, 0.35f, 0.85f), TlmOnly = new(0.35f, 0.45f, 0.75f, 0.85f);
+
+    /// <summary>The <c>railsource</c> switch's tooltip.</summary>
+    public const string SourceTooltip =
+        "The rail tracks within 1.2 km by where their attributes came from (#2063): green where the OSM rail overlay matched\n"
+        + "(role, track number, speed), slate blue swissTLM3D alone, magenta generated (no source drew the track), red still doubled.";
 
     private readonly MeshInstance3D _mesh = new() { CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-    private bool _on, _dirty;
+    private bool _on, _source, _dirty;
     private LaneGraph? _builtFrom;
     private Vector3 _builtAt;
     private double _poll;
@@ -46,30 +53,41 @@ public partial class RailDebug : Node3D, IOriginShiftAware
         RenderPriority = 2,
     };
 
+    /// <summary>The <c>tracks</c> view: a colour per track, chevrons for its direction of running.</summary>
     public bool On
     {
         get => _on;
-        set
-        {
-            _on = value;
-            _mesh.Visible = value;
-            _dirty = value;
-            if (!value) _mesh.Mesh = null;
-        }
+        set { _on = value; Changed(); }
+    }
+
+    /// <summary>The <c>railsource</c> view (phase 3): coloured by where the track's attributes came from.</summary>
+    public bool Source
+    {
+        get => _source;
+        set { _source = value; Changed(); }
+    }
+
+    private bool Any => _on || _source;
+
+    private void Changed()
+    {
+        _mesh.Visible = Any;
+        _dirty = Any;
+        if (!Any) _mesh.Mesh = null;
     }
 
     public override void _Ready()
     {
         AddChild(_mesh);
         _mesh.MaterialOverride = Material;
-        _mesh.Visible = _on;   // --debugview may have switched it on before it entered the tree
+        _mesh.Visible = Any;   // --debugview may have switched it on before it entered the tree
     }
 
-    public void OnOriginShifted(OriginShift shift) => _dirty = _on;
+    public void OnOriginShifted(OriginShift shift) => _dirty = Any;
 
     public override void _Process(double delta)
     {
-        if (!_on) return;
+        if (!Any) return;
         _poll -= delta;
         if (_poll > 0 && !_dirty) return;
         _poll = PollSeconds;
@@ -93,10 +111,11 @@ public partial class RailDebug : Node3D, IOriginShiftAware
             if (e.Points.Length < 2 || !e.Points.Any(p => Flat(p - at) < Radius)) continue;
             bool doubled = (e.Flags & RoadFlags.DoubleTrack) != 0;
             bool generated = e.Rail is { } r && r.Has(RailFlags.Generated);
-            var colour = generated ? Generated : doubled ? Doubled : TrackColour(e.KeyStart, e.KeyEnd);
+            bool osm = e.Rail is { } o && o.Has(RailFlags.Osm);
+            var colour = generated ? Generated : doubled ? Doubled : !_on ? (osm ? FromOsm : TlmOnly) : TrackColour(e.KeyStart, e.KeyEnd);
             float half = doubled ? RoadFormat.TrackOffset(e.Flags) + HalfWidth : HalfWidth;
             Ribbon(e.Points, half, colour, v, c);
-            if (e.Running != 0) Chevrons(e, e.Running > 0, v, c);
+            if (_on && e.Running != 0) Chevrons(e, e.Running > 0, v, c);
         }
         if (v.Count == 0) { _mesh.Mesh = null; return; }
         var arrays = new Godot.Collections.Array();
