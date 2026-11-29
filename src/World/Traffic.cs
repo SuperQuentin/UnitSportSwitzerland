@@ -507,7 +507,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public const double MaxClockStep = 0.25;
 
     /// <summary>With <see cref="ClockSteps"/>: how far the sim's time is behind the clock after its last step (s), 0 unless it is catching up after a stall.</summary>
-    public double Behind { get; private set; }
+    public double ClockBehind { get; private set; }
     private double _clockAt = double.NaN;
     private int _tickPhase;
     private double _tickCarry;
@@ -529,7 +529,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             // with the time it is at (SteppedAt), never the clock's
             delta = double.IsNaN(_clockAt) ? delta : Math.Min(clock - _clockAt, MaxClockStep);
             _clockAt = double.IsNaN(_clockAt) ? clock : _clockAt + delta;
-            Behind = clock - _clockAt;
+            ClockBehind = clock - _clockAt;
         }
         float dt = (float)delta;
         if (Focus?.Invoke() is not { } focus) return;
