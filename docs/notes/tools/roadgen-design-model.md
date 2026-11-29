@@ -74,3 +74,34 @@ removed) and compares each with a full build of the edited design.
 - `RoadGen --design-dump FILE`: the test region's design (the example).
 
 ## Numbers
+
+The test region (196 roads, 31 road tiles of 40), natively, Release, Nov 29 2026 on a machine shared with other
+sessions (times vary by up to 2x between runs; read the ratios):
+
+- `--test-region` after the move onto the model: chunks and raw input **byte-identical** to main's build.
+- File build 21.7 s, in-memory build 12.5 s, **byte-identical** tile for tile; the JSON round trip compiles to the same sources.
+- Partial rebuilds, every one **equal** to a full build of the edited design:
+
+  | block size | full build | blocks | reads per block | one edit reruns | partial vs full |
+  |---|---|---|---|---|---|
+  | 6 km (the game's) | 12.4 s | 2 | 42 tiles (max 56) | 1-2 of 2 | 8-18 s vs 11-14 s |
+  | 2 km | 19.9 s | 11 | 26 (max 36) | 4-6 of 11 | 7-15 s vs 15-33 s |
+  | 1 km | 56.3 s | 31 | 20 (max 24) | 12-17 of 31 | 12-26 s vs 24-47 s |
+
+  (edits: a dead end moved 3 m, a road's lanes, its sidewalks, the road removed, a road added off a dead end, a building,
+  a signal removed; 1 or 2 tiles changed each.) At 2 km and 1 km two tiles differ from the 6 km build (block edges).
+
+**Why smaller blocks do not isolate an edit**: a block reads its halo **and every line it holds followed to its end**
+(`Close`, #1660), so a 1 km block of the test region still reads 20 of its 40 tiles, and every block re-plans all it reads.
+Smaller blocks multiply that work (1 km: 4.5x the 6 km build) and an edit still reruns 40% of them. Finer cells help
+per block: the same region on 250 m cells (`--tiling-check --tilings "0,0,0,1000;0,0,0,250" --block-m 250 --halo-m 250`) gives
+the same 45 junctions, 29 signals and 109 approaches, at 0.22 s per block against 1.3 s per 1 km block (218 blocks 47 s, 31 blocks 40 s).
+Paint and 2 poles differed there (a #1660 tiling bar, not this PR's).
+
+**Proposal for the editor (phase 3)**: the unit of a live rebuild should be the **junction**, not the tile: each block plans
+every junction it reads, so a block's cost is set by its context, not its size. The planners could keep each junction's
+plan keyed by its inputs (the arms' lines and rows, the nodes near it), and a rebuild re-plan only the junctions whose
+inputs changed (the edited road's two ends and the streets between), the other blocks' writes kept. Until then: 6 km
+blocks for a whole build (the cheapest, and the game's bytes) and `Rebuild` for edits (1 of 2 blocks for most edits here).
+If phase 1's WebAssembly numbers are several times native, a lighter pass while drawing (centrelines and cores only) is
+the fallback #2066 names.
