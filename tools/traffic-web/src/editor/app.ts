@@ -13,6 +13,8 @@ import {
 } from "./edit.ts";
 import { dist, length, pointAlong, project, round, same } from "./geom.ts";
 import { renderPanel } from "./panel.ts";
+import { Traffic } from "../traffic-view.ts";
+import { carryOver, type Carried } from "./carry.ts";
 import { halfWidth } from "./profile.ts";
 import { Renderer, type Built, type Selection, type View } from "./render.ts";
 import { attributionHtml, importText, isOsmText, openOsmDialog, type OsmDialogHost } from "../import/osm-dialog.ts";
@@ -59,6 +61,14 @@ const timings: Record<string, unknown>[] = [];
 /** The tiles the last build replaced, outlined until `until`. */
 let flash: { tiles: Set<string>; until: number } | null = null;
 
+// the traffic on the build (#2109, ../traffic-view.ts and ../sim/): the cars and the lights share its clock while it runs
+const traffic = new Traffic({ toggle: $("traffic"), seed: $("seed"), restart: $("restart"), count: $("cars") });
+const trafficRow = $<HTMLDivElement>("trafficrow");
+const playBtn = $<HTMLButtonElement>("play"), speedSel = $<HTMLSelectElement>("speed");
+let playing = true;
+/** What each rebuild did to the traffic, for the checks. */
+const trafficLog: { t: number; kept: number; dropped: number; why: Record<string, number> }[] = [];
+
 const builder = new Builder({
   state(s, detail) { buildState = s; setStatus(detail); },
   checked(list, text) {
@@ -72,6 +82,24 @@ const builder = new Builder({
     const region = json === null && built ? built.region : JSON.parse(json!) as Region;
     const fresh = json === null && built ? built : { region, layers: buildLayers(region), lit: buildLit(region), text };
     built = { ...fresh, text, design: JSON.parse(text) as Design };
+    // the traffic on it: a whole build starts it on the lights' clock; a rebuild carries the cars on the lanes it kept (#2109)
+    if (json !== null) {
+      if (result.mode === "rebuild" && traffic.simulation) {
+        const box: { carried: Carried | null } = { carried: null };
+        traffic.carryTo(region, (old, graph) => (box.carried = carryOver(old, graph, traffic.seed)).sim);
+        const c = box.carried;
+        if (c) {
+          trafficLog.push({ t: traffic.time, kept: c.kept, dropped: c.dropped, why: c.why });
+          log(`[traffic] across the rebuild: ${c.kept} cars kept, ${c.dropped} dropped` +
+            (c.dropped ? ` (${Object.entries(c.why).map(([k, n]) => `${n} ${k}`).join(", ")})` : "") + "; the generators refill the rest");
+        }
+      } else traffic.load(region, t);
+      if (traffic.reason) log(`[traffic] ${traffic.reason}`);
+      // no cars: say why in the editor's terms (RoadGen puts the traffic's endpoints on the arms of lit junctions, #2085)
+      if (!traffic.simulation && /no car generators/.test(traffic.reason))
+        $("cars").textContent = "No cars: traffic starts and ends on the arms of lit junctions. Put lights on a junction (L) for cars.";
+      trafficRow.hidden = false;
+    }
     const pageMs = performance.now() - arrived;
     (window as any).lastBuild = { text, region, json, result };
     const o = region.origin, a = design.area.origin;
@@ -182,6 +210,7 @@ function goTo(i: number, label: string) {
 
 /** Another design in place of this one (new, opened, the example): undoable, built whole. */
 function replace(next: Design, label: string) {
+  trafficRow.hidden = true;
   const text = writeDesign(next);
   history = history.slice(0, at + 1);
   history.push(text);
@@ -621,6 +650,7 @@ window.addEventListener("keydown", e => {
     else select(null);
   } else if (k === "backspace" && drawing && drawing.length > 0) { drawing.pop(); setDrawBar(); }
   else if (k === "delete" || k === "backspace") deleteSelection();
+  else if (k === "p" && built) setPlaying(!playing);
   else if (k === "l" && selection?.kind === "node") { const p = selection.at; edit("Toggle the lights", d => { toggleSignal(d, p); }); }
   else if (k === "+" || k === "=") zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1.25);
   else if (k === "-") zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 0.8);
@@ -645,11 +675,71 @@ toolDraw.onclick = () => setTool(tool === "draw" ? "select" : "draw");
 $<HTMLButtonElement>("new").onclick = () => replace(newDesign(), "New design");
 $<HTMLButtonElement>("open").onclick = () => fileInput.click();
 $<HTMLButtonElement>("save").onclick = download;
-$<HTMLButtonElement>("example").onclick = loadExample;
+$<HTMLButtonElement>("example").onclick = () => { showStarts(false); loadExample(); };
 $<HTMLButtonElement>("osm").onclick = () => openOsmDialog(osmHost);
 $<HTMLButtonElement>("fit").onclick = fit;
 $<HTMLButtonElement>("finish").onclick = finishDrawing;
 $<HTMLButtonElement>("cancel").onclick = () => { cancelDrawing(); setTool("select"); };
+
+// ---- the traffic's controls (#2109)
+
+function setPlaying(on: boolean) {
+  playing = on;
+  playBtn.innerHTML = on ? "&#x275A;&#x275A; Pause" : "&#x25B6; Play";
+  playBtn.setAttribute("aria-label", on ? "Pause" : "Play");
+  playBtn.classList.toggle("primary", !on);
+}
+playBtn.onclick = () => setPlaying(!playing);
+setPlaying(true);
+
+// ---- "Start from": the examples and the OSM fixtures (#2109; the fixtures are build.sh's examples/, ODbL)
+
+const startsBtn = $<HTMLButtonElement>("starts"), startMenu = $<HTMLDivElement>("startmenu");
+function showStarts(on: boolean) {
+  startMenu.hidden = !on;
+  startsBtn.setAttribute("aria-expanded", String(on));
+  if (on) startMenu.querySelector<HTMLButtonElement>("button")?.focus();
+}
+startsBtn.onclick = e => { e.stopPropagation(); showStarts(startMenu.hidden); };
+document.addEventListener("pointerdown", e => { if (!startMenu.hidden && !startMenu.contains(e.target as Node) && e.target !== startsBtn) showStarts(false); });
+startMenu.addEventListener("keydown", e => {
+  const items = [...startMenu.querySelectorAll<HTMLButtonElement>("button")], i = items.indexOf(document.activeElement as HTMLButtonElement);
+  if (e.key === "Escape") { showStarts(false); startsBtn.focus(); e.stopPropagation(); }
+  else if (e.key === "ArrowDown") { items[(i + 1) % items.length].focus(); e.preventDefault(); }
+  else if (e.key === "ArrowUp") { items[(i - 1 + items.length) % items.length].focus(); e.preventDefault(); }
+});
+$<HTMLButtonElement>("start-empty").onclick = () => { showStarts(false); replace(newDesign(), "New design"); };
+startMenu.querySelectorAll<HTMLButtonElement>("button[data-fixture]").forEach(b => b.onclick = async () => {
+  showStarts(false);
+  const name = b.dataset.fixture!;
+  setStatus(`Loading ${b.querySelector("b")?.textContent ?? name}...`);
+  try { openText(await (await fetch(`examples/${name}.json`)).text(), `${name}.json`); }
+  catch (e) { setStatus(`Could not load ${name}: ${e}`); }
+});
+
+// ---- the first-run hint: draw, lights, build, traffic, each ticked as it is done (#2109)
+
+const HINT = "roadgen-editor.hint";
+const hintEl = $<HTMLDivElement>("hint");
+let hintAt = 0;
+function hintSteps() {
+  if (hintEl.hidden) return;
+  const done: Record<string, boolean> = {
+    draw: design.roads.length > 0, lights: design.signals.length > 0, build: !!built,
+    play: !!traffic.simulation && playing && traffic.simulation.stats.spawned > 0,
+  };
+  let next = true;
+  hintEl.querySelectorAll<HTMLLIElement>("li[data-step]").forEach(li => {
+    const d = done[li.dataset.step!];
+    li.classList.toggle("done", d);
+    li.classList.toggle("next", !d && next);
+    if (!d) next = false;
+  });
+}
+function showHint(on: boolean) { hintEl.hidden = !on; if (on) hintSteps(); }
+$<HTMLButtonElement>("hint-close").onclick = () => { showHint(false); try { localStorage.setItem(HINT, "done"); } catch { /* no storage */ } };
+$<HTMLButtonElement>("help").onclick = () => showHint(hintEl.hidden);
+$<HTMLAnchorElement>("hint-starts").onclick = e => { e.preventDefault(); showStarts(true); };
 
 // ---- start: ?example the test region, ?new an empty design, else the autosave, else an empty design
 
@@ -662,6 +752,10 @@ else if (!params.has("new") && saved) {
   catch { apply(newDesign(), writeDesign(newDesign()), "New design (the autosave could not be read)"); }
 } else { apply(design, current, "New design"); fit(); }
 setTool("select");
+let hintSeen: string | null = null;
+try { hintSeen = localStorage.getItem(HINT); } catch { /* no storage */ }
+// the first visit with nothing drawn: how to start (?nohint for the checks; the ? button brings it back)
+if (hintSeen !== "done" && !params.has("example") && !params.has("nohint") && design.roads.length === 0) showHint(true);
 
 /** What of the build is stale now: nothing, the tiles the waiting edits may change, or all of it. */
 function staleNow(): Set<string> | "all" | null {
@@ -678,12 +772,20 @@ function staleNow(): Set<string> | "all" | null {
 
 let last = performance.now();
 function frame(now: number) {
-  t += Math.min(0.5, (now - last) / 1000);
+  const dt = Math.min(0.5, (now - last) / 1000);
   last = now;
+  // the lights' clock, and the cars' while they run (one clock: a car at a stop line sees the light drawn)
+  if (playing && built) {
+    const step = dt * Number(speedSel.value);
+    if (traffic.active) { traffic.advance(step); t = traffic.time; }
+    else t += step;
+  }
+  if (now - hintAt > 400) { hintAt = now; hintSteps(); }
   renderer.draw({
     design: shown(), built, stale: staleNow(), flash: flash && flash.until > now ? { tiles: flash.tiles, alpha: (flash.until - now) / 1500 } : null,
     selection, hoverRoad, hoverNode,
     errors: errorsFor === current ? errors : [], drawing: tool === "draw" ? drawing : null, cursor, snap, t,
+    cars: (ctx, scale, box) => traffic.draw(ctx, scale, box),
   });
   requestAnimationFrame(frame);
 }
@@ -698,6 +800,9 @@ setInterval(() => { if (document.hidden) frame(performance.now()); }, 500);
   get errors() { return errorsFor === current ? errors : null; },
   get built() { return built ? built.text === current : false; },
   get timings() { return timings; },
+  traffic, trafficLog,
+  get playing() { return playing; },
+  setPlaying, setSpeed: (x: number) => { speedSel.value = String(x); },
   /** An edit as a release makes it (the timing harness, editor-timing.mjs): `fn` changes a copy of the design. */
   apply: (label: string, fn: (d: Design) => void) => edit(label, fn),
   ops: { moveNode, toggleSignal, toggleCrossing, addRoad, deleteRoad, insertPoint, addStretch, usesAt, isRoadEnd, signalAt },

@@ -83,15 +83,55 @@ Release to result (the edit to its drawn rebuild), headless Edge, AOT, Nov 29 20
   leaves out. The result is drawn whole when it lands, so a miss only means that tile was not grey while it waited.
 - A burst of three edits made two builds, the second of the newest design, on both.
 
+## Traffic on the build (#2109)
+
+Draw, build and simulate in one page: once a build lands, the TypeScript simulation (`traffic-sim-web`, `../sim/`) runs cars
+on it through `traffic-view.ts`'s `Traffic`. The endpoints and their rates come from the design's in-memory build
+(`JsonWriter.Region.FromBuild`).
+
+- **Controls** (the status card): Play/Pause (`P`), speed 1-10x, Cars on or off, the seed, a restart, the counts. The cars and
+  the lights share one clock: while cars run, the lights' clock is the simulation's. The row shows once a build lands; a
+  swapped design hides it until its build does.
+- **Across a live rebuild** (`carry.ts`): the new simulation starts on the old clock, so the lights stay in phase. It keeps
+  every car on a lane whose geometry is unchanged (`laneKey`: the lane's kind and its points to the centimetre), at the same
+  place and speed, its destination found again by its endpoint id. Some cars are dropped:
+  - cars on a junction lane, since their zone claims are not carried;
+  - cars whose tail is still on the lane before;
+  - cars within 30 m of a generator's spot, since the new simulation's first step starts cars before it sorts the carried ones
+    onto their lanes;
+  - cars whose lane was rebuilt.
+
+  The generators refill the roads, and each rebuild logs what it kept and why it dropped the rest (`[traffic]` in the log,
+  `editor.trafficLog`). The counts and the red runs go on across rebuilds. On the drawn crossroads, an arm's end dragged kept
+  54 of 73 cars.
+- **Start from** (the toolbar): an empty design, the test region (`#example`, which `dist-check.mjs` clicks), and the four OSM
+  fixtures (`tools/RoadGen/Design/Osm/fixtures`, copied into the site's `examples/` by `build.sh` and `dist.mjs`, with their README
+  and its ODbL note). A fixture goes through the editor's import like a dropped file; the attribution shows.
+- **The first-run hint**: draw, lights, build, traffic, each ticked as it is done. It shows on a first visit with nothing
+  drawn, Got it stores that (`roadgen-editor.hint`), the `?` button brings it back, and `?nohint` keeps it away.
+- **No cars without lights**: RoadGen's endpoints (#2085) sit on the arms of lit junctions, so a build without lights (Conthey's
+  motorway exit, a fresh drawing) has no generators; the traffic row says so and asks for lights.
+- **States**: building (a pulsing dot), built (what the build did), not built (the `DesignError`s listed and marked; the last
+  build stays, greyed where it is out of date, and its traffic runs on), failed (RoadGen's log has why; undo or edit to retry).
+
 ## Checks
 
 - `node tools/traffic-web/editor-check.ts`: the model in Node. The example round-trips through `writeDesign` byte for byte; a
   crossroads drawn as two crossing roads makes four arms; then a T, lights, a crossing 8 m in, a moved junction, a stretch
   following its end, a junction taken apart.
-- `node tools/traffic-web/editor-browser.mjs http://127.0.0.1:PORT/editor.html OUT_DIR`: the page in headless Edge with mouse
-  and key events, from an empty design. It draws a crossroads, adds lights from the panel and a stretch with a left lane and
-  through-right arrows, waits for RoadGen's build (one lit junction, four arms), saves (a download), reloads (the autosave) and
-  rebuilds. Screenshots of each step go to OUT_DIR.
+- `node tools/traffic-web/editor-browser.mjs http://127.0.0.1:PORT/editor.html OUT_DIR [timeout] [--minutes N] [--gif]`: the page
+  in headless Edge with mouse and key events, from an empty design with the first-run hint showing.
+  - It draws a crossroads, adds lights from the panel and a stretch with a left lane and through-right arrows, and waits for
+    RoadGen's build (one lit junction, four arms).
+  - It runs the traffic N simulated minutes at 10x, sampled four times a second: cars start and arrive, no two bodies overlap
+    (`sim-check.ts`'s separating-axis test), no red runs.
+  - It drags an arm's end while cars run: cars are carried, the clock goes on, and two more minutes flow clean.
+  - It saves (a download), reloads (the autosave), rebuilds, and starts from Geneva Rive through Start from (imported,
+    built, credited, a minute of traffic).
+
+  Screenshots of each step go to OUT_DIR, and with `--gif` frames of the whole flow (`ffmpeg -framerate 6 -i %04d.png` makes the
+  GIF). On Nov 29, over 3 minutes: 130 cars started, 55 arrived, 0 overlaps, 0 red runs; after the drag, 54 kept, 58 more arrived,
+  still 0 and 0.
 - `node tools/traffic-web/editor-timing.mjs http://127.0.0.1:PORT/editor.html OUT_DIR [--per-kind=N] [example | fixture.json ...]`
   (#2097): opens each design (OSM fixtures through the editor's import), makes nine edit kinds N times each (an end moved, a
   junction moved, lanes, sidewalks, a road added, a road removed, lights added, lights removed, a crossing added) through
