@@ -22,7 +22,7 @@ WebAssembly (`roadgen-wasm`).
   `signal_states.json` (.NET's `SignalPlan.State` for every group at 11 times, 6,688 samples on the test region), and with
   `OTHER` the two `region.json` byte for byte. Native vs wasm without building the region in wasm (14 min interpreted):
   `node tools/traffic-web/wasm-export.mjs <wasm site> <native region dir> OUT` copies the native tiles into the runtime's in-memory
-  file system and exports them there; then `check.ts OUT <native export dir>` (byte-identical on Nov 29: `9b6a2676...`, 5,352,897
+  file system and exports them there; then `check.ts OUT <native export dir>` (byte-identical on Nov 29: schema 3 `2545cfad...`, 7,964,769
   bytes).
 
 ## Conventions
@@ -103,7 +103,7 @@ Schema 3 (#2101) adds every mode to the same lanes (`laneGraph.modes`: car 1, ri
 - `conflicts` (now on every junction lane, and on a crossing over a road lane or a rail over a car or rider lane: a level
   crossing), by mode pair and each mover's half width (car 0.95, rider 0.5, walker 1.5: the crosswalk's band, tram
   `ConflictPoints.TramBody`). Who yields (`Rule`): two lit lanes of one junction the game's (`ConflictPoints.Yields` for cars; a
-  rider's left across oncoming cars too; walkers and trams never); unlit: cars and riders to a zebra's walkers and to trams (Art. 33
+  rider's left across oncoming cars too, and a rider over a crosswalk green at the same time; walkers and trams never); unlit: cars and riders to a zebra's walkers and to trams (Art. 33
   and 38), walkers to trams and on a `tramYield` stage, else `Priority`. A rider's path merging into the street a car's path enters
   (the rider in the car lane after it) gives way to the car (a bike lane ending). No zones between walkers; none between a rail and
   a road lane running along it (their `shares` instead), but a junction path running onto a rail keeps its zone.

@@ -897,8 +897,14 @@ public static partial class JsonWriter
                 bool LeftAcross(GLane me, GLane other) =>
                     me.Group < conf.GetLength(0) && other.Group < conf.GetLength(0) && conf[me.Group, other.Group] == SignalPlan.Conflict.Permissive
                     && me.Move == SignalMoves.Left && other.Move != SignalMoves.Left;
-                bool ay = ma == ModeCar ? ConflictPoints.Yields(plan, conf, wa, wb) : ma == ModeRider && mb == ModeCar && LeftAcross(a, b);
-                bool by = !ay && (mb == ModeCar ? ConflictPoints.Yields(plan, conf, wb, wa) : mb == ModeRider && ma == ModeCar && LeftAcross(b, a));
+                // (a rider turning over a crosswalk green at the same time gives way to its walkers, as a car does: a stream of riders on
+                // a car path held J14's crosswalk through the walkers' 4 s green, cycle after cycle)
+                bool Together(GLane me, GLane other) =>
+                    me.Group < conf.GetLength(0) && other.Group < conf.GetLength(0) && conf[me.Group, other.Group] == SignalPlan.Conflict.Permissive;
+                bool ay = ma == ModeCar ? ConflictPoints.Yields(plan, conf, wa, wb)
+                    : ma == ModeRider && (mb == ModeCar && LeftAcross(a, b) || mb == ModeWalker && Together(a, b));
+                bool by = !ay && (mb == ModeCar ? ConflictPoints.Yields(plan, conf, wb, wa)
+                    : mb == ModeRider && (ma == ModeCar && LeftAcross(b, a) || ma == ModeWalker && Together(b, a)));
                 return (ay, by);
             }
             // one lit, one not: an unlit stage over a tram reservation (its walkers wait for the trams), else nobody's rule

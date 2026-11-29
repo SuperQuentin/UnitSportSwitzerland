@@ -72,15 +72,30 @@ keys (lane changes for cars only), lights and zones. What differs:
   conflicts and level crossings).
 - **Turn taking**: zones without a rule take turns: a side held from the other asks, and after 2 s (0.3 s between two lit lanes) the
   holder's side takes no more; the first at a lit line asks already on red-amber (a stream of riders on their longer green held a
-  right turn's zone through every 4 s green of the cars). One giving way counts as coming a mover standing for a zone, or at its red
-  whose green comes within the gap (a walker at the kerb).
+  right turn's zone through every 4 s green of the cars). An asker keeps its place while it renews the ask within 1.5 s. One giving
+  way needs a gap as long as its own time to clear the zone (at least the game's 4.5 s), and counts as coming a mover waiting for a
+  zone, or standing at its red with a green within that time (by its time from a standstill); one queued behind another is not.
+- **Merges** (two junction lanes into one lane, or into two sharing it from the start: a bike path into the car lane): the export
+  makes the rider give way; in the sim one that has stood there 2 s takes its turn like the others (a zipper: a plain give-way
+  starved a rider for 533 s behind a car stream on the same green). At a merge, one standing for its light before it is not ahead.
 
 ## Checks: `node tools/traffic-web/sim-check.ts <export dir> [--minutes 10] [--seed 1] [--rate 1]`
 
 Per mode (#2101): no overlaps between any two bodies but walkers with walkers or riders (with the lane pairs that make them); no stop
 line crossed on red by any mode; car phases and fed groups per mode (only cars' fail); cars stood for riders, walkers and trams
 (fails if never, where they exist); trams made against their headway (60 %), trips within a third of 40 km/h + 2 min + a cycle per
-lit junction crossed, few waiting to start; no gridlock (the longest stander named); determinism.
+lit junction crossed, the time a tram stood behind cars on street track not counted (it is as late as the traffic, like a real one);
+few waiting to start; no gridlock: no stander over four of the longest cycle **times its stop line's measured saturation** (came /
+passed over the run, at most 3, only where the line passes movers: a line passing nothing is a gridlock, not a capacity limit), the
+oversaturated lines listed (J3's south approach: one lane for every move, 6.1 s of green in a 73.6 s cycle, 1.85 cars/min in, 1.3
+out); determinism.
+
+Test region (#2101, seed 1, 10 min): **0 overlaps and 0 red runs in all four modes**, 86/86 car phases, 253/253 car groups, 61/61
+walker groups, cars stood 562 s for riders, 336 s for walkers and 24 s for trams, 30 trams of 36.7 due, none late, longest wait
+457 s, 85 % arrivals; about 10,000 cars, 2,000 riders, 900 walkers in 10 min, 2x real time in node on a loaded machine. Geneva Rive
+(OSM) is not gated: its car graph over the import is a follow-up (roads imported narrower than their lanes, endpoints on no lane).
+Seed 2 fails on one walker waiting 497 s: a walker claims all of a crossing's zones at the kerb, the far side's too, where riders on
+a car path pass through its whole 4 s green (J15); walkers should take far zones as they near them (follow-up).
 
 No two cars overlap (bodies, every second); no car crosses a stop line on red or red-amber; every lit junction's phases of 5 s and
 more and every fed car group pass cars (slices under 5 s, the tail of one green outlasting another's, are reported); no gridlock:

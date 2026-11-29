@@ -656,6 +656,9 @@ export class Simulation {
             if (c.claimed.includes(nextLane.id) && !l.junction) this.unclaim(c);
             stopAt = Math.min(stopAt, Math.max(0, toStart - 0.3));
             c.why = "red";
+            // at the kerb with its green 2 s away it asks for its turn (walkers have no red-amber: a car that took J14's crosswalk
+            // just before the walkers' 4 s green held it through all of it, cycle after cycle)
+            if (a !== "green" && toStart < 1 && this.greenWithin(nextLane, 2)) this.askAhead(seq, k + 1);
             break;
           }
         }
