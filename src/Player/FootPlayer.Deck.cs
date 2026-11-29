@@ -150,7 +150,21 @@ public partial class FootPlayer
 
     private Node3D? HostNamed(string key) => key.StartsWith("v:")
         ? VehicleManager.Instance?.GetNodeOrNull<VehicleBody>(key[2..])
-        : GetParent()?.GetNodeOrNull<FootPlayer>(key);
+        : GetParent()?.GetNodeOrNull<FootPlayer>(key) ?? BodyNamed(key);
+
+    // a host that is not this player's sibling: offline the player is the lone `Player` node, outside the bots' `Players`
+    // container, so a ride a bot hosts (#2105: the steamer's bot captain, #379) was never found and the walker was put off
+    // its deck every step. Looked for once by name in the players' group, then kept while it is that body.
+    private FootPlayer? _bodyNamed;
+
+    private FootPlayer? BodyNamed(string key)
+    {
+        if (_bodyNamed is { } kept && IsInstanceValid(kept) && kept.Name == key) return kept;
+        _bodyNamed = null;
+        foreach (var node in GetTree().GetNodesInGroup(Group))
+            if (node is FootPlayer p && p != this && p.Name == key) return _bodyNamed = p;
+        return null;
+    }
 
     internal static Rideable? RideOfHost(Node3D host) => host switch
     {

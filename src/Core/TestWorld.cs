@@ -78,6 +78,7 @@ public partial class TestWorld : Node3D
             : RollerCheck.Requested ? new RollerCheck(origin)
             : TelehandlerCheck.Requested ? new TelehandlerCheck(origin)
             : TipperCheck.Requested ? new TipperCheck(origin)
+            : TrainCheck.Requested ? new TrainCheck(origin)
             : EBikeCheck.Requested ? new EBikeCheck(origin)
             : RideMenuCheck.Requested ? new RideMenuCheck(origin)
             : DumperCheck.Requested ? new DumperCheck(origin)

@@ -343,15 +343,21 @@ public static class DesignCompiler
     {
         var inv = CultureInfo.InvariantCulture;
         var sb = new StringBuilder();
-        sb.Append(Header("osm_overlay v4", d, e0, n0, e1, n1));
+        // explicit cross sections (#2113): overlay v7's profile column (after v5's bus lanes and v6's trolley wire, empty here), written
+        // only by a design that has one, so every other design's overlay stays as it was
+        bool profiles = DesignProfiles.Any(d);
+        sb.Append(Header(profiles ? "osm_overlay v7" : "osm_overlay v4", d, e0, n0, e1, n1));
         sb.Append("uuid\tpart\tfrom_m\tto_m\tosm_way\tdir\thighway\toneway\tlanes\tlanes_fwd\tlanes_bwd\twidth"
             + "\tsidewalk_left\tsidewalk_right\tcycleway_left\tcycleway_right\tturn_lanes_fwd\tturn_lanes_bwd\troundabout\ttram\tmaxspeed_fwd\tmaxspeed_bwd\tbicycle_lanes_fwd\tbicycle_lanes_bwd"
-            + "\tdestination_fwd\tdestination_bwd\tdestination_lanes_fwd\tdestination_lanes_bwd\n");
+            + "\tdestination_fwd\tdestination_bwd\tdestination_lanes_fwd\tdestination_lanes_bwd" + (profiles ? "\tbus_left\tbus_right\ttrolley_wire\tprofile" : "") + "\n");
         long way = d.Ids.OsmIdBase;
         foreach (var road in roads.Where(r => !r.IsTrack).OrderBy(r => r.Uuid, StringComparer.Ordinal))
         {
             var r = road.Road;
-            var rows = r.Stretches is { Count: > 0 } s ? s : [new DesignStretch { From = 0, To = Length(road.Points) }];
+            double length = Length(road.Points);
+            var rows = r.Stretches is { Count: > 0 } s ? s : [new DesignStretch { From = 0, To = length }];
+            // a road's own profile holds between its stretches too: the gaps get a row of their own
+            if (r.Profile is not null && r.Stretches is { Count: > 0 }) rows = WithGaps(r.Stretches, length);
             foreach (var row in rows)
             {
                 var (sidewalkLeft, sidewalkRight) = SidewalkSides(row.Sidewalk ?? r.Sidewalk);
@@ -360,12 +366,50 @@ public static class DesignCompiler
                 string cycleway = row.Cycleway ?? r.Cycleway ?? "";
                 string cyclewayLeft = row.CyclewayLeft ?? cycleway, cyclewayRight = row.CyclewayRight ?? cycleway;
                 string width = row.Width is { } w ? w.ToString("0.##", inv) : "";
-                sb.Append(inv, $"{road.Uuid}\t0\t{row.From:F1}\t{row.To:F1}\t{++way}\t+\t{r.Highway}\t{OneWayColumn(r.OneWay)}\t{Count(row.Lanes)}\t{Count(row.LanesForward)}\t{Count(row.LanesBackward)}\t{width}")
-                    .Append(inv, $"\t{sidewalkLeft}\t{sidewalkRight}\t{cyclewayLeft}\t{cyclewayRight}\t{Lanes(row.TurnForward)}\t{Lanes(row.TurnBackward)}\t0\t{(row.Tram ? 1 : 0)}\t\t\t{Values(row.BikeForward, '|')}\t{Values(row.BikeBackward, '|')}")
-                    .Append(inv, $"\t{Values(row.DestinationForward, ';')}\t{Values(row.DestinationBackward, ';')}\t{Lanes(row.DestinationLanesForward)}\t{Lanes(row.DestinationLanesBackward)}\n");
+                string oneWay = OneWayColumn(r.OneWay), lanes = Count(row.Lanes), lanesFwd = Count(row.LanesForward), lanesBwd = Count(row.LanesBackward);
+                string turnFwd = Lanes(row.TurnForward), turnBwd = Lanes(row.TurnBackward), profile = "";
+                if (DesignProfiles.Of(r, row) is { } strips)
+                {
+                    // the columns the rules read, as the profile has them, so every planner sees one picture
+                    var x = DesignProfiles.ToSection(strips);
+                    profile = x.Text;
+                    if (oneWay == "") oneWay = x.OneWay > 0 ? "1" : x.OneWay < 0 ? "-1" : "0";
+                    (lanes, lanesFwd, lanesBwd) = ("", Count(x.LanesForward), Count(x.LanesBackward));
+                    width = x.CarriagewayWidth.ToString("0.##", inv);
+                    var (left, right) = (x.Side(right: false), x.Side(right: true));
+                    (sidewalkLeft, sidewalkRight) = (left.SidewalkDm > 0 ? "yes" : "no", right.SidewalkDm > 0 ? "yes" : "no");
+                    (cyclewayLeft, cyclewayRight) = (Cycleway(left), Cycleway(right));
+                    // turn:lanes per direction, left to right for that direction's drivers: the backward lanes seen from the far end
+                    var fwdLanes = strips.Where(z => z.Kind == "lane" && z.Travel == "forward").Select(z => z.Turn ?? []).ToList();
+                    var bwdLanes = strips.Where(z => z.Kind == "lane" && z.Travel == "backward").Select(z => z.Turn ?? []).Reverse().ToList();
+                    turnFwd = fwdLanes.Any(t => t.Count > 0) ? Lanes(fwdLanes) : "";
+                    turnBwd = bwdLanes.Any(t => t.Count > 0) ? Lanes(bwdLanes) : "";
+                }
+                sb.Append(inv, $"{road.Uuid}\t0\t{row.From:F1}\t{row.To:F1}\t{++way}\t+\t{r.Highway}\t{oneWay}\t{lanes}\t{lanesFwd}\t{lanesBwd}\t{width}")
+                    .Append(inv, $"\t{sidewalkLeft}\t{sidewalkRight}\t{cyclewayLeft}\t{cyclewayRight}\t{turnFwd}\t{turnBwd}\t0\t{(row.Tram ? 1 : 0)}\t\t\t{Values(row.BikeForward, '|')}\t{Values(row.BikeBackward, '|')}")
+                    .Append(inv, $"\t{Values(row.DestinationForward, ';')}\t{Values(row.DestinationBackward, ';')}\t{Lanes(row.DestinationLanesForward)}\t{Lanes(row.DestinationLanesBackward)}")
+                    .Append(profiles ? $"\t\t\t\t{profile}\n" : "\n");
             }
         }
         return sb.ToString();
+    }
+
+    /// <summary>A side's <c>cycleway</c> column as an explicit profile has it (#2113): a path, a painted lane at the edge, or none.</summary>
+    private static string Cycleway(RoadSide side) => side.HasTrack ? "track" : side.HasLane ? "lane" : "no";
+
+    /// <summary>The stretches with a bare one in every gap between them (and before and after), in order.</summary>
+    private static List<DesignStretch> WithGaps(List<DesignStretch> stretches, double length)
+    {
+        var all = new List<DesignStretch>();
+        double at = 0;
+        foreach (var s in stretches)
+        {
+            if (s.From > at + 0.05) all.Add(new DesignStretch { From = at, To = s.From });
+            all.Add(s);
+            at = Math.Max(at, s.To);
+        }
+        if (length > at + 0.05) all.Add(new DesignStretch { From = at, To = length });
+        return all;
     }
 
     /// <summary>The overlay's <c>oneway</c> column (#2090): <c>1</c> along the drawing, <c>-1</c> against, <c>0</c> two-way, empty unknown (<c>OsmOverlayReader</c> reads no <c>yes</c>).</summary>

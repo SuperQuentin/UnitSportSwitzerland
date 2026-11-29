@@ -68,6 +68,9 @@
   or at the kerb). `OsmOverlayReader` reads v1 and v2 too (empty). Existing overlays are v2: regenerate to get it.
 - **Trolley wire** (v6, #1107): `trolley_wire` after `bus_right`: `1` for OSM `trolley_wire=yes`, `0` for `no`, empty unknown;
   the reader's `RoadAttrFlags2.TrolleyWire` (`catenary`).
+- **Profile** (v7, #2113, `roadgen-design-model`): `profile` after `trolley_wire`, an explicit cross section's strips
+  (`ExplicitSection.Text`, e.g. `walk:200|car:300:-|car:325:+|bike:150:+|walk:200`, cm), empty none. Only RoadGen's design compiler
+  writes it, and only for a design with a profile; the reader's `Row.Explicit` (sides, width and lanes from it).
 - **Bus lanes** (v5, #1107, `bus-lanes`): `bus_left bus_right` after `destination_lanes_bwd`, `+`/`-`/empty: a bus lane on TLM's
   left/right edge, its buses with or against TLM's drawing (`OsmBusLanes`: busway, psv:lanes/bus:lanes, lanes:psv/lanes:bus).
 - **`destination`** (v4, #1110, `direction-signs`): `destination_fwd destination_bwd destination_lanes_fwd

@@ -140,6 +140,16 @@ public static class DesignValidator
                         if (list?.Any(BadTag) == true) Error(r.Id, $"{sat}.{name}", "no '|', ';', tab or line break in a value");
                     foreach (var (list, name) in new[] { (s.DestinationLanesForward, "destinationLanesForward"), (s.DestinationLanesBackward, "destinationLanesBackward") })
                         if (list?.Any(l => l.Any(BadTag)) == true) Error(r.Id, $"{sat}.{name}", "no '|', ';', tab or line break in a value");
+                    if (s.Profile is { } sp) DesignProfiles.Check(r, s, sp, $"{sat}.profile", (p, m) => Error(r.Id, p, m), (p, m) => Warn(r.Id, p, m));
+                    else if (r.Profile is { Count: > 0 } rp0) DesignProfiles.Counts(r, s, sat, rp0, $"{at}.profile", (p, m) => Error(r.Id, p, m), (p, m) => Warn(r.Id, p, m));
+                }
+                // an explicit cross section (#2113) over the road
+                if (r.Profile is { } rp)
+                {
+                    DesignProfiles.Check(r, null, rp, $"{at}.profile", (p, m) => Error(r.Id, p, m), (p, m) => Warn(r.Id, p, m));
+                    // a road with a profile holds it wherever a stretch has none: its own sidewalk and cycleway tags hold nowhere
+                    if (r.Sidewalk is not null) Warn(r.Id, $"{at}.sidewalk", "ignored: the profile's strips are the sidewalks");
+                    if (r.Cycleway is not null) Warn(r.Id, $"{at}.cycleway", "ignored: the profile's strips are the bike lanes");
                 }
 
                 void TurnList(List<List<string>>? turns, int? lanes, string path)
@@ -155,6 +165,7 @@ public static class DesignValidator
             {
                 if (r.Tracks is not (null or 1 or 2)) Error(r.Id, $"{at}.tracks", "1 or 2 tracks");
                 if (r.Stretches is { Count: > 0 }) Warn(r.Id, $"{at}.stretches", "a track has no OSM rows: ignored");
+                if (r.Profile is not null) Warn(r.Id, $"{at}.profile", "a track has no cross section: ignored (a road drawn along it carries a tram strip)");
                 if (r.Kind == DesignRoadKind.Rail && r.OnStreet) Warn(r.Id, $"{at}.onStreet", "a main line in a street: only trams run on the street");
             }
         }
