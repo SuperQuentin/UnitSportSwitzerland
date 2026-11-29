@@ -506,7 +506,9 @@ export class Simulation {
           for (const p of into) {
             if (p === mine) continue;
             for (const e of this.buckets[p]) {
-              if (!this.follows(c, e.car) || e.car.lane !== p) continue;
+              // (not one standing for its light before the merge: a car past its own line followed riders queued at their red into
+              // the same path, for 8 minutes)
+              if (!this.follows(c, e.car) || e.car.lane !== p || (e.car.why === "red" || e.car.why === "amber") && e.car.v < 0.5) continue;
               const theirs = lanes[p].length - e.s;
               if (theirs > dist + 1e-6 || theirs === dist && e.car.id > c.id) continue;
               const gp = dist - theirs - e.car.len;
