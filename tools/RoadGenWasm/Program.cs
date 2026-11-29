@@ -104,8 +104,8 @@ public static partial class Bench
         clock.Restart();
         if (!same)
         {
-            var c = next.Compiled;
-            var region = JsonWriter.Region.FromTiles(next.RoadTiles, c.OriginE, c.OriginN, c.Places.Places);
+            // with its traffic endpoints, for the simulation (#2085)
+            var region = JsonWriter.Region.FromBuild(next);
             _json = JsonWriter.Write(region);
             _states = JsonWriter.SignalStates(region);
         }

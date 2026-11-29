@@ -42,7 +42,7 @@ public partial class LanePlanDebug : Node3D, IOriginShiftAware
     /// <summary>What a strip is drawn as.</summary>
     public enum Kind
     {
-        Sidewalk, Paving, Kerb, Buffer, Path, Verge, BikeLane, CarIn, CarOut, CarBoth, Pocket, Hatch, Island, Tram, Core, Parking,
+        Sidewalk, Paving, Kerb, Buffer, Path, Verge, BikeLane, CarIn, CarOut, CarBoth, Pocket, Hatch, Island, Tram, Core, Parking, BusLane,
     }
 
     /// <summary>The colour key, in the legend's order.</summary>
@@ -53,6 +53,7 @@ public partial class LanePlanDebug : Node3D, IOriginShiftAware
         (Kind.CarBoth, "Car lane, no junction near / both ways", new Color(0.45f, 0.50f, 0.62f)),
         (Kind.Pocket, "Turn pocket (no through move, or opening)", new Color(0.62f, 0.32f, 0.92f)),
         (Kind.BikeLane, "Painted bike lane", new Color(0.98f, 0.84f, 0.12f)),
+        (Kind.BusLane, "Bus lane (#1107)", new Color(0.95f, 0.45f, 0.10f)),
         (Kind.Path, "Separated bike path", new Color(0.80f, 0.30f, 0.20f)),
         (Kind.Verge, "Verge (grass by the carriageway)", new Color(0.30f, 0.62f, 0.25f)),
         (Kind.Buffer, "Buffer (grass by the sidewalk)", new Color(0.55f, 0.80f, 0.40f)),
@@ -540,8 +541,10 @@ public partial class LanePlanDebug : Node3D, IOriginShiftAware
             return st;
         }
         float bl = a.Left.HasLane ? a.Left.BikeDm / 10f : 0, br = a.Right.HasLane ? a.Right.BikeDm / 10f : 0;
-        float left = -half + bl, right = half - br;
-        if (right - left < 1f) { bl = br = 0; left = -half; right = half; }
+        // a bus lane inside each bike lane (#1107)
+        float busL = a.Left.HasBusLane ? a.Left.BusDm / 10f : 0, busR = a.Right.HasBusLane ? a.Right.BusDm / 10f : 0;
+        float left = -half + bl + busL, right = half - br - busR;
+        if (right - left < 1f) { bl = br = busL = busR = 0; left = -half; right = half; }
 
         // the left side outward, mirrored into left-to-right order
         var leftSide = new List<Strip>();
@@ -550,7 +553,8 @@ public partial class LanePlanDebug : Node3D, IOriginShiftAware
         if (sec.LeftProfile[0] != null) result.Add(KerbAt(sec.SideLeft));
         if (Widening(sec.SideLeft, sec.RibbonLeft)) result.Add(new Strip { Kind = Kind.Pocket, Carriageway = true, From = sec.SideLeft, To = sec.RibbonLeft, Travel = 0 });
 
-        if (bl > 0) result.Add(Constant(Kind.BikeLane, -half, left, -1));
+        if (bl > 0) result.Add(Constant(Kind.BikeLane, -half, -half + bl, -1));
+        if (busL > 0) result.Add(Constant(Kind.BusLane, -half + bl, left, a.Left.BusTravel));
         int forward = a.LanesForward, backward = a.LanesBackward;
         float w = right - left;
         if (forward + backward == 0)
@@ -568,7 +572,8 @@ public partial class LanePlanDebug : Node3D, IOriginShiftAware
             for (int k = 0; k < backward; k++) result.Add(Constant(Kind.CarIn, left + k * lane, left + (k + 1) * lane, -1));
             for (int k = 0; k < forward; k++) result.Add(Constant(Kind.CarIn, left + (backward + k) * lane, left + (backward + k + 1) * lane, +1));
         }
-        if (br > 0) result.Add(Constant(Kind.BikeLane, right, half, +1));
+        if (busR > 0) result.Add(Constant(Kind.BusLane, right, half - br, a.Right.BusTravel));
+        if (br > 0) result.Add(Constant(Kind.BikeLane, half - br, half, +1));
 
         if (Widening(sec.RibbonRight, sec.SideRight)) result.Add(new Strip { Kind = Kind.Pocket, Carriageway = true, From = sec.RibbonRight, To = sec.SideRight, Travel = 0 });
         if (sec.RightProfile[0] != null) result.Add(KerbAt(sec.SideRight));
@@ -639,6 +644,7 @@ public partial class LanePlanDebug : Node3D, IOriginShiftAware
                 Kind.Island => "isl",
                 Kind.Pocket => "widen",
                 Kind.BikeLane => st.Travel == 0 ? "b" : arriving ? "b" + Moves(st.Moves) : "b out",
+                Kind.BusLane => arriving ? "bus" : "bus out",
                 _ => st.Travel == 0 ? "both" : arriving ? (st.Moves == SignalMoves.None ? "in" : Moves(st.Moves)) : "out",
             };
             tokens.Add((text, st.Carriageway));

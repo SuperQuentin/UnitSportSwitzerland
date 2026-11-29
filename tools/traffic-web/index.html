@@ -44,7 +44,7 @@
     <div class="row"><select id="junction" aria-label="Junction"></select><button id="whole" title="Show the whole region">Whole region</button></div>
   </section>
   <section>
-    <h2>Lights</h2>
+    <h2>Clock</h2>
     <div class="row">
       <button id="play">Pause</button>
       <label>Speed <select id="speed"><option value="1">1x</option><option value="4">4x</option><option value="10">10x</option></select></label>
@@ -58,6 +58,16 @@
     </div>
   </section>
   <section>
+    <h2>Traffic</h2>
+    <div class="row">
+      <label><input id="traffic" type="checkbox" checked> Cars</label>
+      <label>Seed <input id="seed" type="number" min="0" step="1" value="1" style="width:6em" aria-label="Random seed"></label>
+      <button id="restart" title="Start the cars again from empty roads with this seed">Restart</button>
+    </div>
+    <div id="cars" class="hint" aria-live="polite"></div>
+    <p class="hint">Cars come from the region's endpoints at their rates and drive to their destinations (src/sim/). Play, pause and speed run the cars and the lights together; the same seed gives the same run.</p>
+  </section>
+  <section>
     <h2>Signal groups</h2>
     <div id="groups"></div>
   </section>
@@ -67,6 +77,7 @@
   </section>
   <p id="attribution" class="hint" hidden></p>
   <p class="hint">Drag to pan, wheel to zoom, click near a junction to pick it. It builds <code>design.json</code> (a RoadGen design, #2069); <code>?design=URL</code> another, <code>?source=region</code> the test region through files, <code>?prebuilt</code> loads region.json instead.</p>
+  <p class="hint"><a href="editor.html">The road editor</a> &middot; <a href="about.html">About and licences</a></p>
 </aside>
 <main><canvas id="map"></canvas></main>
 <script type="module" src="js/main.js"></script>

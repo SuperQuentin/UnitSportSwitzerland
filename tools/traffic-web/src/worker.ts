@@ -17,6 +17,8 @@ type Msg = { cmd: "build"; design?: string; blocks: number; verbose: boolean }
   | { cmd: "design"; id: number; design: string; reset?: boolean }
   | { cmd: "importOsm"; id: number; osm: string; options: string };
 
+import { frameworkMode, loadFramework } from "./framework-fetch.ts";
+
 const post = (m: unknown, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 
 let bench: any = null;
@@ -32,12 +34,13 @@ const { dotnet } = await import(new URL("../_framework/dotnet.js", import.meta.u
 let starting: Promise<any> | null = null;
 function start(): Promise<any> {
   return starting ??= (async () => {
-    const runtime = await dotnet.create();
+    // #2095: _framework's .wasm precompressed on hosts that do not compress them (framework-fetch.ts)
+    const runtime = await dotnet.withResourceLoader(loadFramework).create();
     runtime.setModuleImports("roadgen", { log: (line: string) => post({ type: "log", line }) });
     const exports = await runtime.getAssemblyExports("RoadGenWasm");
     bench = exports.UnitSport.Tools.RoadGenWasm.Bench;
     startup = (performance.now() - t0) / 1000;
-    post({ type: "log", line: `[worker] .NET runtime up in ${startup.toFixed(2)} s` });
+    post({ type: "log", line: `[worker] .NET runtime up in ${startup.toFixed(2)} s (framework: ${await frameworkMode() ?? "default"})` });
     return bench;
   })();
 }

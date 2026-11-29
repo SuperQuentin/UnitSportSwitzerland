@@ -718,7 +718,11 @@ public static class RoadCodec
 
     private static void WriteAttributes(BinaryWriter w, RoadAttributes a)
     {
-        w.Write((ushort)a.Flags);
+        // #1107: a bus lane's travel as two flag bits (only where it is not the side's usual way), its width in the pad word
+        var flags = a.Flags & ~(RoadAttrFlags.BusLeftAlong | RoadAttrFlags.BusRightAgainst);
+        if (a.Left.HasBusLane && a.Left.BusTravel > 0) flags |= RoadAttrFlags.BusLeftAlong;
+        if (a.Right.HasBusLane && a.Right.BusTravel < 0) flags |= RoadAttrFlags.BusRightAgainst;
+        w.Write((ushort)flags);
         w.Write(a.OneWay);
         w.Write(a.Layer);
         w.Write(a.LanesForward);
@@ -728,7 +732,8 @@ public static class RoadCodec
         w.Write(a.WidthCm);
         WriteSide(w, a.Left);
         WriteSide(w, a.Right);
-        w.Write((ushort)0);
+        // the pad word older readers skip: each side's bus lane width (#1107), 0 = none
+        w.Write((ushort)((a.Left.HasBusLane ? a.Left.BusDm : 0) | (a.Right.HasBusLane ? a.Right.BusDm : 0) << 8));
         // #120: each side's shift off the ribbon's edge, after the 24 B older readers stop at
         w.Write(a.Left.ShiftStartCm); w.Write(a.Left.ShiftEndCm);
         w.Write(a.Right.ShiftStartCm); w.Write(a.Right.ShiftEndCm);
@@ -754,7 +759,14 @@ public static class RoadCodec
         ushort width = r.ReadUInt16();
         var left = ReadSide(r);
         var right = ReadSide(r);
-        r.ReadUInt16();
+        ushort bus = r.ReadUInt16();
+        if (bus != 0)
+        {
+            byte leftBus = (byte)(bus & 0xFF), rightBus = (byte)(bus >> 8);
+            if (leftBus > 0) left = left with { BusDm = leftBus, BusTravel = (sbyte)((flags & RoadAttrFlags.BusLeftAlong) != 0 ? 1 : -1) };
+            if (rightBus > 0) right = right with { BusDm = rightBus, BusTravel = (sbyte)((flags & RoadAttrFlags.BusRightAgainst) != 0 ? -1 : 1) };
+        }
+        flags &= ~(RoadAttrFlags.BusLeftAlong | RoadAttrFlags.BusRightAgainst);
         int read = RoadAttributes.BaseRecordSize;
         if (recordSize >= RoadAttributes.RecordSize)
         {

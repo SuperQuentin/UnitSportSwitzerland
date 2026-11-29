@@ -15,6 +15,14 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 - [ ] Drag, wheel, click near another junction, pick one in the list, Pause/Play, the speed and the slider → the map pans and zooms smoothly, the group table follows the picked junction and its cursor the clock.
 - [ ] Whole region → every junction drawn with its lanes, paint and lights; note any that looks wrong.
 
+## Cars on the lights page ([#2091](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2091), [#2085](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2085))
+
+Build and serve as above (or `PAGE_ONLY=1` with a native `region.json` beside `index.html` and `?prebuilt=region.json`), visible. Checked headless only: screenshots and a GIF from scripted frames.
+
+- [ ] Play at 1x, 4x and 10x over the whole region and at a junction → cars move smoothly, the page stays responsive (10x is about half a core with ~2,800 cars); the lights' colours match the cars stopping and going.
+- [ ] Watch a few cycles at J1, J7 (double left) and J13 (artery) → queues form at red and start car by car on green, cars change into pockets before the line, left turns wait for gaps where they must, nobody drives through another car.
+- [ ] Change the seed, Restart, untick Cars → the traffic starts again from empty roads (the same seed looks the same), the scrubber works again with cars off.
+
 ## The road editor in the browser ([#2089](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2089), [#2086](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2086))
 
 Build and serve as above, then http://localhost:8765/editor.html in Chrome or Edge, visible. `editor-browser.mjs` drew a crossroads with lights headless, with synthetic mouse and key events: these are what it could not feel.
@@ -43,12 +51,22 @@ After RoadGen rewrites the Geneva tiles with `transit_lines.json` in the chunks 
 - [ ] Walk line 8 from Cornavin to Rive (Mont-Blanc, Métropole stops) → the bus stop pole (the stop furniture's town bus pole) stands on the footway at each stop, on the right of the buses' way, facing them, none in the road or inside a building.
 - [ ] Look at Veyrier, douane (the terminus loop) → its sign stands where the buses end, not across the road from them (the platform lies left of the route there).
 
+## Rail infrastructure models ([#2099](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2099), [#2087](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2087))
+
+Model viewer, Cartoon: `--models --modelsonly Railway`.
+
+- [ ] Orbit each turnout, the diamond and the double slip → the rails read as a Swiss switch (blades, frog, check rails); no flicker where a blade lies against its stock rail.
+- [ ] Each signal head from the front at a few metres → the lit lamps match the aspect named in the header; the hoods do not hide a lamp head-on.
+- [ ] The station clock → its hands show the computer's time; the red second hand sweeps and pauses at the top for about 1.5 s before the minute hand jumps.
+
 ## Stop furniture ([#2075](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2075), [#2071](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2071))
 
 In a window, Cartoon, `--date 2027-07-15 --time 12`.
 
 - [ ] Adventure: walk up to a bus travel point, locked and then unlocked → the PostAuto pole (yellow plate, horn, name strip, timetable case) stands there, dim when locked; E / Y and a VR grip on it open the departure board.
 - [ ] Battle royale squad match: carry a dogtag to a Postauto stop → the stop is the same PostAuto pole, its small lamp above it, and the recall works there.
+- [ ] On a region with timetabled lines (TPG 8) after the next network rewrite, walk along the line → every stop has its totem by the kerb (name, line badges, paper timetable; the LED board at busy stops), shelters and benches at the back of the sidewalk with the walkway free; you can walk into a shelter from the road side, but its walls, the bench and the totem are solid.
+- [ ] In VR, at a totem → the name, badges and paper timetable read at arm's length, and the LED board's minutes change once a minute.
 
 ## The flip to earth: an old save's stores ([#1727](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/1727), [#1726](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1726))
 
@@ -1425,3 +1443,11 @@ In a window, Cartoon, `--frame earth --sun real --date 2027-07-15 --time 10 --oc
 - [ ] Drive a Moon rover (`--moonrovercheck open` area, or one from a colony depot) into a boulder → it stops or rides over it, never through.
 - [ ] `/goto mars 81 -40 4` and look round, then `/goto mars 72 -40 6` → frost to the horizon at 81°N, bare dust at 72°N (the cap's edge is ~77°N in July 2027); the cap's edge ragged, not a circle.
 - [ ] `/goto europa 0 -87`, T → ice blocks, solid from about knee size; their sunny faces glint at a low sun.
+
+## The road web app as a static folder ([#2096](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2096), [#2095](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2095))
+
+`tools/traffic-web/build.sh dist E:/somewhere/traffic-web`, then `python -m http.server -d E:/somewhere 8765` and http://localhost:8765/traffic-web/site/ in Chrome or Edge, visible (checked headless only; nothing is published).
+
+- [ ] First visit, then close the tab and open it again, with the browser's network panel open → the second time no `dotnet-*` file comes over the network ("(ServiceWorker)"), and the editor still builds.
+- [ ] Stop the server and reload → the editor still opens and builds (offline, from the service worker).
+- [ ] The About and licences link, the OpenStreetMap link → both open; the licence texts are readable.

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About the RoadGen web app</title>
+<!-- #2095: what the static site ships and under which terms. Linked from every page; build.sh copies the licence texts beside it. -->
+<style>
+  :root { --text: #eef0f3; --dim: #b3bac4; --line: rgba(255, 255, 255, 0.10); --amber: #fab81a; }
+  html, body { margin: 0; background: #16181c; color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 20px 48px; }
+  h1 { font-size: 22px; margin: 0 0 8px; }
+  h2 { font-size: 15px; margin: 24px 0 6px; }
+  p, li { color: var(--dim); }
+  a { color: var(--amber); }
+  a:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+  ul { padding-left: 20px; }
+  .back { font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+<p class="back"><a href="editor.html">&larr; The road editor</a> &middot; <a href="index.html">the traffic-lights region viewer</a></p>
+<h1>About this web app</h1>
+<p>Draw roads and their cross sections; RoadGen, the road generator of UnitSportSwitzerland, builds Swiss-standard junctions,
+  lights and paint from them. Everything runs in your browser: RoadGen is .NET compiled to WebAssembly, in a Web Worker. There is
+  no server behind this page, and what you draw stays in your browser (its local storage) unless you save it as a file. Only
+  <em>Import OSM</em> goes out: it asks a public Overpass API server (overpass-api.de or a mirror) for the place you pick.</p>
+
+<h2>Map data</h2>
+<p>Areas imported from OpenStreetMap (the editor shows the credit under an imported design): map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap
+  contributors</a>, available under the <a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener">Open Database
+  License (ODbL)</a>. A design built from an import is a derived database: share it under the ODbL with the same attribution.</p>
+<p>The example design (the traffic-lights test region) is made up: it shows no real place.</p>
+
+<h2>Licences</h2>
+<ul>
+  <li>This app (the editor, RoadGen and its formats): MIT licence, &copy; UnitSportSwitzerland contributors &mdash;
+    <a href="licenses/LICENSE.txt">LICENSE.txt</a>.</li>
+  <li>The .NET runtime it runs on (WebAssembly build): MIT licence, &copy; .NET Foundation and contributors &mdash;
+    <a href="licenses/dotnet-LICENSE.txt">its licence</a> and <a href="licenses/dotnet-THIRD-PARTY-NOTICES.txt">third-party notices</a>
+    (also at <a href="https://github.com/dotnet/runtime/blob/main/LICENSE.TXT" target="_blank" rel="noopener">github.com/dotnet/runtime</a>).</li>
+</ul>
+
+<h2>Source</h2>
+<p>RoadGen and this page are part of UnitSportSwitzerland (<code>tools/RoadGen</code>, <code>tools/RoadGenWasm</code>,
+  <code>tools/traffic-web</code>).</p>
+</main>
+</body>
+</html>

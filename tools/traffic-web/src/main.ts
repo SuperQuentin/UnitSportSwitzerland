@@ -6,6 +6,7 @@ import type { Aspect, Region, Signal } from "./region.ts";
 import { aspectColour, cycleTime, stateAt } from "./signals.ts";
 import { buildLayers, buildLit, drawLayers, drawLit, type Layer, type Lit } from "./plan.ts";
 import { attributionHtml } from "./import/osm-dialog.ts";
+import { Traffic } from "./traffic-view.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>("map");
@@ -18,6 +19,8 @@ const speedSel = $<HTMLSelectElement>("speed");
 const clockEl = $<HTMLSpanElement>("clock");
 const scrub = $<HTMLInputElement>("scrub");
 const groupsEl = $<HTMLDivElement>("groups");
+// the cars (#2085): with them on, the lights run on the simulation's clock
+const traffic = new Traffic({ toggle: $("traffic"), seed: $("seed"), restart: $("restart"), count: $("cars") });
 
 let region: Region | null = null;
 let selected = -1;          // signal index
@@ -120,6 +123,8 @@ function draw() {
   ctx.setTransform(s, 0, 0, s, canvas.width / 2 - view.x * s, canvas.height / 2 + view.y * s);
   drawLayers(ctx, layers, s);
   drawLit(ctx, region, lit, t, selected, s);
+  const hw = canvas.width / s / 2 + 10, hh = canvas.height / s / 2 + 10;
+  traffic.draw(ctx, s, { x0: view.x - hw, x1: view.x + hw, y0: view.y - hh, y1: view.y + hh });
   // poles and names
   for (let k = 0; k < region.signals.length; k++) {
     const sg = region.signals[k];
@@ -194,6 +199,9 @@ function load(r: Region) {
   select(start.k);
   t = Number(params.get("t") ?? 0);
   if (params.has("paused")) { playing = false; playBtn.textContent = "Play"; }
+  if (params.has("seed")) $<HTMLInputElement>("seed").value = params.get("seed")!;
+  if (params.get("cars") === "0") $<HTMLInputElement>("traffic").checked = false;
+  traffic.load(r, t);
   draw();
   log(`[page] ${r.signals.length} signals, ${r.junctions.length} named junctions, ${r.junctionPaths.length} junction paths, ${r.approaches.length} approaches, ${r.plan.paint.length} paint primitives`);
 }
@@ -245,7 +253,13 @@ canvas.onwheel = e => {
 function tick(now: number) {
   const dt = Math.min(0.5, (now - last) / 1000);
   last = now;
-  if (playing && region) t += dt * Number(speedSel.value);
+  if (playing && region) {
+    if (traffic.active) traffic.advance(dt * Number(speedSel.value));
+    else t += dt * Number(speedSel.value);
+  }
+  if (traffic.active) t = traffic.time;
+  // the cars cannot jump in time: the cycle scrubber is for the lights alone
+  if (scrub.disabled !== traffic.active) { scrub.disabled = traffic.active; scrub.title = traffic.active ? "Turn the cars off to scrub the lights" : ""; }
   updatePanel();
   draw();
 }
@@ -259,4 +273,5 @@ setInterval(() => { if (document.hidden) tick(performance.now()); }, 250);
 
 // for the checks: the page's own aspect of a group at a time
 (window as any).view = view;
+(window as any).traffic = traffic;
 (window as any).pageState = (signal: number, group: number, time: number) => region ? stateAt(region.signals[signal], group, time) : null;

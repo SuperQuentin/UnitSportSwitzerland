@@ -85,8 +85,8 @@ public static class RegionBench
         log(Inv($"[bench] design '{design.Name}' built in memory in {build:F2} s ({built.Tiles.Count} road tiles, {built.Blocks.Count} blocks of {blockSize} km)"));
 
         clock.Restart();
-        var compiled = built.Compiled;
-        var r = JsonWriter.Region.FromTiles(built.RoadTiles, compiled.OriginE, compiled.OriginN, compiled.Places.Places);
+        // with its traffic endpoints as the file build writes them (#2085)
+        var r = JsonWriter.Region.FromBuild(built);
         byte[] json = JsonWriter.Write(r);
         byte[] states = JsonWriter.SignalStates(r);
         double export = clock.Elapsed.TotalSeconds;

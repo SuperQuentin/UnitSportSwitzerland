@@ -34,11 +34,40 @@ export interface Paint { type: string; shape: "polyline" | "triangles"; rgba: st
 export interface Area { type: string; variant: number; height: number; points: Pts; triangles: number[] }
 export interface Cap { class: string; points: Pts; triangles: number[] }
 export interface Segment { class: string; width: number; oneWay: number; points: Pts }
-export interface Endpoint { id: number; mode: string; at: [number, number]; heading: number; generates: boolean; destination: boolean; perMinute: number; junction: string; arm: string }
+export interface Endpoint { id: number; mode: string; at: [number, number]; heading: number; generates: boolean; destination: boolean; perMinute: number; shares: [number, number][]; junction: string; arm: string }
 
 export interface Region {
   schema: string; version: number; origin: { e: number; n: number }; tiles: [number, number][];
   junctions: Junction[]; segments: Segment[]; caps: Cap[]; junctionPaths: JunctionPath[]; approaches: Approach[]; signals: Signal[];
   plan: { bands: Band[]; kerbs: { points: Pts }[]; paint: Paint[]; areas: Area[] };
   endpoints: Endpoint[];
+  /** schema 2 (#2085) */
+  carGraph?: CarGraph;
 }
+
+// ---- #2085 (schema 2): the car lane graph, what the traffic simulation (src/sim/) drives on ----
+
+/** Another junction lane this one meets: m along this one where a car's body enters and leaves the other's band, the same on the other, and whether this one gives way. */
+export interface LaneConflict { lane: number; at: number; out: number; otherAt: number; otherOut: number; yields: boolean }
+
+export interface CarLane {
+  /** road: a road piece's lane; path: a junction path (`path` its index); link: a straight join across a core without paths */
+  kind: "road" | "path" | "link";
+  segment: number; path: number; forward: boolean; index: number; length: number;
+  /** m along it where it is a car's own lane (a pocket opens part-way, a merging lane closes) */
+  open: [number, number];
+  speedKmh: number;
+  /** the lanes beside it the same way (-1 none): a car changes lanes to them */
+  left: number; right: number;
+  next: number[];
+  /** the stop line on it (lit approaches): m along it */
+  stop: { at: number; approach: number; lane: number; signal: number } | null;
+  signal: number; group: number; move: number;
+  /** a junction lane from a give-way line (unlit) */
+  giveWay: boolean;
+  conflicts: LaneConflict[];
+  crossers: { mover: string; group: number; at: number; out: number }[];
+  points: Pts;
+}
+
+export interface CarGraph { lanes: CarLane[] }

@@ -41,11 +41,21 @@ public static partial class SignalTestRegion
     /// <summary>Every lit junction in the chunk directory's road tiles.</summary>
     public static List<Lights> ReadLights(string chunkDir, IReadOnlyList<Junction> junctions)
     {
-        var list = new List<Lights>();
+        var tiles = new List<RoadTile>();
         foreach (string path in Directory.EnumerateFiles(chunkDir, "roads_*.road").Order(StringComparer.Ordinal))
+            using (var fs = File.OpenRead(path)) tiles.Add(RoadCodec.Decode(fs));
+        return ReadLights(tiles, junctions);
+    }
+
+    /// <summary>
+    /// Every lit junction in <paramref name="tiles"/>, in the order given (the files' order, by name: E then N, as
+    /// <see cref="DesignBuild.RoadTiles"/> hands them too).
+    /// </summary>
+    public static List<Lights> ReadLights(IEnumerable<RoadTile> tiles, IReadOnlyList<Junction> junctions)
+    {
+        var list = new List<Lights>();
+        foreach (var tile in tiles)
         {
-            RoadTile tile;
-            using (var fs = File.OpenRead(path)) tile = RoadCodec.Decode(fs);
             for (int k = 0; k < tile.Signals.Count; k++)
             {
                 var s = tile.Signals[k];
@@ -192,6 +202,13 @@ public static partial class SignalTestRegion
     /// end a tram's. Rates and shares from <see cref="SignalCapacity"/>.
     /// </summary>
     public static List<RegionEndpoint> Endpoints(IReadOnlyList<Lights> lights, Action<string>? log = null) => Endpoints(lights, Compiled().Roads, log);
+
+    /// <summary>
+    /// A design built in memory's endpoints (#2085, #2069's <see cref="DesignBuild"/>): the same generators and destinations the
+    /// file build writes beside its tiles (<see cref="WriteTraffic"/>), from the built tiles' lights and the design's own roads.
+    /// </summary>
+    public static List<RegionEndpoint> Endpoints(DesignBuild built, Action<string>? log = null) =>
+        Endpoints(ReadLights(built.RoadTiles, JunctionsOf(built.Compiled.Design)), built.Compiled.Roads, log);
 
     private static List<RegionEndpoint> Endpoints(IReadOnlyList<Lights> lights, List<CompiledRoad> lines, Action<string>? log)
     {

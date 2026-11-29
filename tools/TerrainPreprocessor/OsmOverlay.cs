@@ -43,6 +43,8 @@ public static class OsmOverlay
         // the signs' destinations (#1110): where the way leads, per lane
         "destination", "destination:forward", "destination:backward",
         "destination:lanes", "destination:lanes:forward", "destination:lanes:backward",
+        // bus lanes (#1107): every scheme OsmBusLanes reads
+        .. OsmBusLanes.Keys,
     ];
 
     private static readonly HashSet<string> IgnoredHighways =
@@ -62,7 +64,8 @@ public static class OsmOverlay
         string OneWay, string Lanes, string LanesFwd, string LanesBwd, string Width,
         string SidewalkLeft, string SidewalkRight, string CyclewayLeft, string CyclewayRight,
         string TurnFwd, string TurnBwd, bool Roundabout, bool Tram, string MaxSpeedFwd = "", string MaxSpeedBwd = "",
-        string BikeFwd = "", string BikeBwd = "", string DestFwd = "", string DestBwd = "", string DestLanesFwd = "", string DestLanesBwd = "");
+        string BikeFwd = "", string BikeBwd = "", string DestFwd = "", string DestBwd = "", string DestLanesFwd = "", string DestLanesBwd = "",
+        string BusLeft = "", string BusRight = "");
 
     public sealed record Conflict(string Uuid, int Part, double From, double To, long Way, double E, double N, string Reason);
 
@@ -386,7 +389,7 @@ public static class OsmOverlay
         LanesFwd = fwd.LanesFwd != "" ? fwd.LanesFwd : fwd.Lanes,
         LanesBwd = bwd.LanesBwd != "" ? bwd.LanesBwd : bwd.Lanes,
         Width = "",
-        SidewalkLeft = bwd.SidewalkLeft, CyclewayLeft = bwd.CyclewayLeft,
+        SidewalkLeft = bwd.SidewalkLeft, CyclewayLeft = bwd.CyclewayLeft, BusLeft = bwd.BusLeft,
         TurnBwd = bwd.TurnBwd, MaxSpeedBwd = bwd.MaxSpeedBwd, BikeBwd = bwd.BikeBwd, DestBwd = bwd.DestBwd, DestLanesBwd = bwd.DestLanesBwd,
         Roundabout = fwd.Roundabout && bwd.Roundabout,
     };
@@ -428,6 +431,9 @@ public static class OsmOverlay
         if (bwdDestLanes == "" && osmDir == -1) bwdDestLanes = t.GetValueOrDefault("destination:lanes", "");
 
         string sl = Side("sidewalk", "left"), sr = Side("sidewalk", "right");
+        // bus lanes (#1107) in the way's frame; against TLM's drawing the sides swap and their travel turns round
+        var (busL, busR, _) = OsmBusLanes.Sides(t, osmDir ?? 0);
+        string bl = OsmBusLanes.Column((sbyte)(same ? busL : -busR)), br = OsmBusLanes.Column((sbyte)(same ? busR : -busL));
         string cl = Side("cycleway", "left"), cr = Side("cycleway", "right");
         int tramCount = 0;
         foreach (bool b in tram) if (b) tramCount++;
@@ -443,7 +449,8 @@ public static class OsmOverlay
             OsmSpeed.Kmh(t.GetValueOrDefault(same ? "maxspeed:forward" : "maxspeed:backward") ?? t.GetValueOrDefault("maxspeed")),
             OsmSpeed.Kmh(t.GetValueOrDefault(same ? "maxspeed:backward" : "maxspeed:forward") ?? t.GetValueOrDefault("maxspeed")),
             same ? fwdBike : bwdBike, same ? bwdBike : fwdBike,
-            same ? fwdDest : bwdDest, same ? bwdDest : fwdDest, same ? fwdDestLanes : bwdDestLanes, same ? bwdDestLanes : fwdDestLanes);
+            same ? fwdDest : bwdDest, same ? bwdDest : fwdDest, same ? fwdDestLanes : bwdDestLanes, same ? bwdDestLanes : fwdDestLanes,
+            bl, br);
     }
 
     private static string Int(string? v) => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n.ToString(CultureInfo.InvariantCulture) : "";
@@ -460,20 +467,20 @@ public static class OsmOverlay
 
     public const string Header = "uuid\tpart\tfrom_m\tto_m\tosm_way\tdir\thighway\toneway\tlanes\tlanes_fwd\tlanes_bwd\twidth"
         + "\tsidewalk_left\tsidewalk_right\tcycleway_left\tcycleway_right\tturn_lanes_fwd\tturn_lanes_bwd\troundabout\ttram\tmaxspeed_fwd\tmaxspeed_bwd\tbicycle_lanes_fwd\tbicycle_lanes_bwd"
-        + "\tdestination_fwd\tdestination_bwd\tdestination_lanes_fwd\tdestination_lanes_bwd";
+        + "\tdestination_fwd\tdestination_bwd\tdestination_lanes_fwd\tdestination_lanes_bwd\tbus_left\tbus_right";
 
     public static string Format(List<Row> rows, string pbfName, string tlmName, double minE, double minN, double maxE, double maxN)
     {
         var sb = new StringBuilder();
         sb.Append(CultureInfo.InvariantCulture,
-            $"# osm_overlay v4 osm={pbfName} tlm={tlmName} bbox={minE:F0},{minN:F0},{maxE:F0},{maxN:F0} (c) OpenStreetMap contributors, ODbL\n");
+            $"# osm_overlay v5 osm={pbfName} tlm={tlmName} bbox={minE:F0},{minN:F0},{maxE:F0},{maxN:F0} (c) OpenStreetMap contributors, ODbL\n");
         sb.Append(Header).Append('\n');
         foreach (var r in rows)
             sb.Append(CultureInfo.InvariantCulture,
                 $"{r.Uuid}\t{r.Part}\t{r.From:F1}\t{r.To:F1}\t{r.Way}\t{(r.SameDir ? '+' : '-')}\t{Clean(r.Highway)}\t{r.OneWay}\t{r.Lanes}\t{r.LanesFwd}\t{r.LanesBwd}\t{r.Width}"
                 + $"\t{Clean(r.SidewalkLeft)}\t{Clean(r.SidewalkRight)}\t{Clean(r.CyclewayLeft)}\t{Clean(r.CyclewayRight)}"
                 + $"\t{Clean(r.TurnFwd)}\t{Clean(r.TurnBwd)}\t{(r.Roundabout ? 1 : 0)}\t{(r.Tram ? 1 : 0)}\t{r.MaxSpeedFwd}\t{r.MaxSpeedBwd}\t{Clean(r.BikeFwd)}\t{Clean(r.BikeBwd)}"
-                + $"\t{Clean(r.DestFwd)}\t{Clean(r.DestBwd)}\t{Clean(r.DestLanesFwd)}\t{Clean(r.DestLanesBwd)}\n");
+                + $"\t{Clean(r.DestFwd)}\t{Clean(r.DestBwd)}\t{Clean(r.DestLanesFwd)}\t{Clean(r.DestLanesBwd)}\t{r.BusLeft}\t{r.BusRight}\n");
         return sb.ToString();
     }
 

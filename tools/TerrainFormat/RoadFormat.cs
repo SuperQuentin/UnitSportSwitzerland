@@ -130,6 +130,10 @@ public enum RoadAttrFlags : ushort
     PavedBed = 1 << 10,    // tram track in a town, outside any carriageway: a paved bed, no ballast, flush rails as RailGroove paint (#119)
     LoweredKerbs = 1 << 11, // every kerb of this piece's sides is sloped: a crossing's kerb ramp (#711)
     InTransition = 1 << 12, // a transition (#818, TRNS) covers this piece: a build that knows it draws its carriageway, sides and paint from there, an older one the plain street
+    // #1107: a side's bus lane runs against the usual way: the codec's (RoadSide.BusTravel), never set by hand
+    BusLeftAlong = 1 << 13,     // the left side's bus lane runs with the drawing (a one-way's, or a contraflow lane's other side)
+    BusRightAgainst = 1 << 14,  // the right side's bus lane runs against the drawing (a contraflow lane)
+    BusOnly = 1 << 15,          // the whole carriageway is for buses (OSM highway=busway, #1107)
 }
 
 /// <summary>Bike provision on one side of a carriageway (#120).</summary>
@@ -148,11 +152,21 @@ public enum BikeKind : byte
 /// With a separated path (<see cref="BikeKind.Track"/>/<see cref="BikeKind.TrackMid"/>) the bands
 /// run outward: verge (<see cref="VergeDm"/>, grass), path (<see cref="BikeDm"/>), buffer
 /// (<see cref="BufferDm"/>, grass), sidewalk; <see cref="RoadStreetSection"/> lays them out.
+/// <para>
+/// A bus lane (#1107, <see cref="BusDm"/> wide, 0 none) lies in the carriageway at this edge, inside a painted bike lane; its
+/// buses run <see cref="BusTravel"/> (+1 with the drawing, -1 against it: the right side's usually +1, the left side's -1).
+/// </para>
 /// </summary>
 public readonly record struct RoadSide(
     byte SidewalkDm = 0, BikeKind Bike = BikeKind.None, byte BikeDm = 0, byte KerbCm = 0, byte VergeDm = 0,
-    byte BufferDm = 0, ushort ShiftStartCm = 0, ushort ShiftEndCm = 0)
+    byte BufferDm = 0, ushort ShiftStartCm = 0, ushort ShiftEndCm = 0, byte BusDm = 0, sbyte BusTravel = 0)
 {
+    /// <summary>A bus lane at this edge of the carriageway (#1107).</summary>
+    public bool HasBusLane => BusDm > 0 && BusTravel != 0;
+
+    /// <summary>The painted lanes at this edge, metres: a bike lane and a bus lane inside it (#1107); the car lanes share the rest.</summary>
+    public float EdgeLanes => (HasLane ? BikeDm / 10f : 0f) + (HasBusLane ? BusDm / 10f : 0f);
+
     /// <summary>
     /// How far out from the ribbon's edge the side starts, at <paramref name="t"/> (0 the segment's
     /// first point, 1 its last, by plan length), metres: a turn lane's widening (#123) lies between
@@ -240,6 +254,8 @@ public enum PaintType : byte
     BikeCrossing = 12,
     /// <summary>The wheelchair symbol painted in a disabled bay (#499): triangles, 1.2 m across.</summary>
     DisabledBay = 13,
+    /// <summary>The yellow "BUS" written in a bus lane (#1107): triangles, read by the buses coming along it.</summary>
+    BusText = 14,
 }
 
 /// <summary><see cref="PaintType.Arrow"/> variant bits; combine for a combined arrow.</summary>
@@ -344,7 +360,8 @@ public enum PointPropType : byte
     CartShelter = 7,     // a shopping-trolley shelter at a big-box store (#499)
     CantonSign = 8,      // a canton's border sign in a test world (#1038): its colours and name; Variant: RoadSigns.CantonVariant
     TramStop = 9,        // a tram stop's sign beside its track (#1057), facing the arriving trams: they stop with their front at it
-    BusStop = 10,        // a timetabled bus line's stop sign at the kerb (#2064), facing the arriving buses: they stop with their front at it
+    BusStop = 10,        // a timetabled line's stop (#2064): its totem behind the kerb (#2071), facing the arriving buses: they stop with their front at it
+    StopFurniture = 11,  // a stop's shelter, bench or bin (#2071); Variant: the StopPiece, its front (+Z) towards the road
 }
 
 /// <summary>A prop at one point: a sign on a pole. Y is its foot on the ground.</summary>
