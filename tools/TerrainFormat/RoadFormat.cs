@@ -106,6 +106,9 @@ public sealed class RoadSegment
     /// <summary>v3 per-segment attributes. All zero (the default) in v1/v2 files.</summary>
     public RoadAttributes Attributes { get; init; }
 
+    /// <summary>A track's rail attributes (#2063, <c>RATR</c>); null on anything else and on a rail no network stage wrote.</summary>
+    public RoadRail? Rail { get; init; }
+
     public int PointCount => Points.Length / 3;
 
     /// <summary>Point <paramref name="i"/> in LV95 (E, N); <paramref name="tile"/> is the tile this segment was read from.</summary>

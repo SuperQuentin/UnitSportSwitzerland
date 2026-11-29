@@ -50,6 +50,7 @@ if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
               --chunks DIR       default terrain_chunks;  --size M (default 400);  --svg FILE
 
           --format-check        .road v1/v2/v3 codec self-check (round trips, unknown sections)
+          --rail-check          drawn heavy-rail tracks on top of each other (#2063; --chunks, --tiles, --max-overlap %)
           --plan-check          width/lanes/one-way/motorway-offset self-check (synthetic lines)
           --priority-check      junction priority self-check: main road, Wartelinie, signs (#121)
           --street-check        urban streets self-check: sidewalk widths against synthetic houses (#119)
@@ -146,6 +147,12 @@ else if (ArgValue("--seam-check") is { } seamAt)
 else if (args.Contains("--kerb-check"))
 {
     return KerbCheck.Run(ArgValue("--chunks") ?? "terrain_chunks", ArgValue("--at"), args.Contains("--list"), Console.WriteLine);
+}
+else if (args.Contains("--rail-check"))
+{
+    string chunks = ArgValue("--chunks") ?? "terrain_chunks";
+    var ids = ArgValue("--tiles") is { } spec ? ParseTiles(spec) : DiscoverTiles(chunks);
+    return RailCheck.Run(chunks, ids, double.Parse(ArgValue("--max-overlap") ?? "1", CultureInfo.InvariantCulture), Console.WriteLine);
 }
 else if (args.Contains("--cap-check"))
 {

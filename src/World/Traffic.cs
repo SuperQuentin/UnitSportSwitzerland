@@ -2258,7 +2258,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     private void SpawnTrainOn(LaneEdge edge, float arc)
     {
         bool narrow = (edge.Flags & RoadFlags.NarrowGauge) != 0;
-        bool forward = _rng.Next(2) == 0;
+        // the track's direction of running where the tile has one (#2063: Swiss double track runs on the left), else either way
+        bool coin = _rng.Next(2) == 0;   // drawn either way: the random stream stays as a pinned film's seed had it (#924)
+        bool forward = edge.Running != 0 ? edge.Running > 0 : coin;
         var route = new Route(edge, forward, forward ? arc : edge.Length - arc);
 
         // SBB red and white on standard gauge; the mountain railways' red on metre gauge

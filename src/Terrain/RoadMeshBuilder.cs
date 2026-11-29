@@ -627,6 +627,9 @@ public static class RoadMeshBuilder
             var across = new Vector3(-forward.Z, 0, forward.X);
             int point = Math.Clamp(i - 1, 0, seg.PointCount - 1);
             float leftEdge = sections?.RibbonLeft[point] ?? -vertexHalf, rightEdge = sections?.RibbonRight[point] ?? vertexHalf;
+            // a track's ballast cut halfway to a close neighbour (#2063, RATR): two beds meet instead of overlapping
+            if (sections is null && seg.Rail is { } rail && vertexHalf == half)
+                (leftEdge, rightEdge) = (-Math.Min(half, rail.BallastLeft), Math.Min(half, rail.BallastRight));
             var p = pts[i] + new Vector3(0, lift, 0);
             vertices.Add(p + across * leftEdge);
             vertices.Add(p + across * rightEdge);
