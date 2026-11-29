@@ -56,6 +56,8 @@ In a window, Cartoon, `--date 2027-07-15 --time 12`.
 
 - [ ] Adventure: walk up to a bus travel point, locked and then unlocked → the PostAuto pole (yellow plate, horn, name strip, timetable case) stands there, dim when locked; E / Y and a VR grip on it open the departure board.
 - [ ] Battle royale squad match: carry a dogtag to a Postauto stop → the stop is the same PostAuto pole, its small lamp above it, and the recall works there.
+- [ ] On a region with timetabled lines (TPG 8) after the next network rewrite, walk along the line → every stop has its totem by the kerb (name, line badges, paper timetable; the LED board at busy stops), shelters and benches at the back of the sidewalk with the walkway free; you can walk into a shelter from the road side, but its walls, the bench and the totem are solid.
+- [ ] In VR, at a totem → the name, badges and paper timetable read at arm's length, and the LED board's minutes change once a minute.
 
 ## The flip to earth: an old save's stores ([#1727](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/1727), [#1726](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1726))
 

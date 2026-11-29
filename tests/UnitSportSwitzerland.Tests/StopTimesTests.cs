@@ -49,14 +49,26 @@ public class StopTimesTests
     }
 
     [Fact]
-    public void Paper_prints_minutes_past_the_hour_by_line_number()
+    public void Paper_prints_the_interval_and_service_hours_by_line_number()
     {
-        var paper = StopTimes.Paper(Board());
-        Assert.Equal(2, paper.Count);
+        var b = Board();
+        var board = b with { Times = [b.Times[0], b.Times[1] with { FirstH = 5.5, LastH = 0.5 }, new(B, "Odd", [0, 10 * 60.0, 40 * 60.0])] };
+        var paper = StopTimes.Paper(board);
+        Assert.Equal(3, paper.Count);
         Assert.Equal("2", paper[0].Line.Number);
-        Assert.Equal(".05 .20 .35 .50", paper[0].Minutes);
+        Assert.Equal("every 15 min, 05:30-00:30", paper[0].Minutes);
         Assert.Equal("10", paper[1].Line.Number);
-        Assert.Equal(".14 .34 .54", paper[1].Minutes);
+        Assert.Equal("every 20 min", paper[1].Minutes);   // Aéroport sorts before Odd
+        Assert.Equal("3 an hour", paper[2].Minutes);
+    }
+
+    [Fact]
+    public void Interval_allows_a_minute_of_rounding()
+    {
+        Assert.Equal(15, StopTimes.Interval([1, 16, 31, 46], 60));
+        Assert.Equal(8, StopTimes.Interval([0, 7, 15, 22, 30, 37, 45, 52], 60));
+        Assert.Equal(0, StopTimes.Interval([0, 10, 40], 60));
+        Assert.Equal(60, StopTimes.Interval([12], 60));
     }
 
     [Fact]
