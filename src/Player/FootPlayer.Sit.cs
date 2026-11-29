@@ -61,6 +61,41 @@ public partial class FootPlayer
     public bool TrySit()
     {
         if (SitInReach() is not { } seat) return false;
+        SitAt(seat);
+        return true;
+    }
+
+    // a seat of a transit vehicle (#2105): sat on its deck, carried with it; standing up is put back in its frame
+    private Vehicles.VehicleBody? _sitAboard;
+    private int _sitSection;
+    private Vector3 _sitStandLocal;
+
+    /// <summary>
+    /// Sits on seat <paramref name="seat"/> of the transit vehicle this player is aboard (#2105), once the server granted it
+    /// (<see cref="World.TransitService.AskSeat"/>): the body at the seat's hip, facing the way the seat does, drawn seated, still
+    /// aboard (<c>DeckOn</c> kept), so the deck carries it and every other peer draws it on its copy of the vehicle. Never a claim.
+    /// </summary>
+    public bool TrySitAboard(Vehicles.VehicleBody vehicle, int seat)
+    {
+        var ride = vehicle.Ride;
+        if (Sitting || DeckOn != "v:" + vehicle.Name || seat <= 0 || seat >= ride.Seats.Length) return false;
+        var s = ride.Seats[seat];
+        if (SectionFrame(vehicle, s.Section) is not { } node || AisleSpot(vehicle, ride, seat) is not { } stand) return false;
+        var frame = node.GlobalTransform.Orthonormalized();
+        var hip = frame * s.Hip;
+        // the seat faces its node's +Z turned by its yaw (node space, the cabins' authoring)
+        var forward = frame.Basis * new Vector3(Mathf.Sin(s.Yaw), 0f, Mathf.Cos(s.Yaw));
+        float yaw = Mathf.Atan2(-forward.X, -forward.Z);
+        float drop = Mathf.Max(0.2f, s.Hip.Y - s.Floor);
+        SitAt(new SitSpot(hip, drop, yaw, stand));
+        _sitAboard = vehicle;
+        _sitSection = s.Section;
+        _sitStandLocal = frame.AffineInverse() * stand;
+        return true;
+    }
+
+    private void SitAt(SitSpot seat)
+    {
         _sitStand = seat.Stand;
         _sitDrop = seat.Drop;
         _sitYaw = seat.Yaw;
@@ -73,14 +108,20 @@ public partial class FootPlayer
         _sitArmed = false;
         Sitting = true;
         PublishSitPose();
-        return true;
     }
 
-    /// <summary>Stands up where the seat is, on the row's step.</summary>
+    /// <summary>Stands up where the seat is, on the row's step (aboard a vehicle: beside the seat as it is now, #2105).</summary>
     public void StandUpFromSeat()
     {
         if (!Sitting) return;
         Sitting = false;
+        if (_sitAboard is { } vehicle)
+        {
+            _sitAboard = null;
+            if (IsInstanceValid(vehicle) && SectionFrame(vehicle, _sitSection) is { } node)
+                _sitStand = node.GlobalTransform.Orthonormalized() * _sitStandLocal;
+            if (IsInstanceValid(vehicle)) World.TransitService.Instance?.LeftSeat(vehicle);
+        }
         GlobalPosition = _sitStand;
         Velocity = Vector3.Zero;
         _body.Disabled = false;

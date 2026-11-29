@@ -464,6 +464,8 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
         if (Ride is Airstairs) PushAirstairs(dt);
         // in a UFO's tractor beam (#861, VehicleBody.Beam.cs): the beam moves it
         if (BeamHolding(dt)) return;
+        // a transit vehicle's pilot on the server (#2105, VehicleBody.Transit.cs): the pilot moves it
+        if (PilotHolding(dt)) return;
         if (_asleep || _inHold) return;
 
         // Parked in a garage or a barn: down where the interiors are, on a floor that is only there
