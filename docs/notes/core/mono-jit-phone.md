@@ -1,4 +1,4 @@
-# Mono on the phone: huge methods cost minutes to compile, worker threads attach at boot (#2137)
+# Mono on the phone: huge methods cost minutes to compile (#2137)
 
 ## What happened
 
@@ -38,13 +38,16 @@ timed one by one):
 - The real cure is a smaller `FootPlayer` (fewer members the generators expose: every instance field and property of a
   Variant type, private ones too, ~640) or AOT for Android. Neither was done here.
 
-## Worker threads attach at boot
+## Still open: a hang a few seconds after going on foot
 
-Three times on the phone (debug and release), right after the local player went on foot (beside an Adreno
-`PSEUDOIMUL32` shader that failed to link), the game hung for good: the main thread waited in Godot for a worker task,
-and that `WorkerThread` was in `mono_threads_attach_coop` → `mono_thread_info_attach`, waiting to be resumed by a
-garbage collection that never finished (lldb, see the last section). `JitWarmup` first runs a little C# on every engine worker
-thread at once (`AttachPoolThreads`, a countdown so no thread takes two), so each is attached at boot.
+On the Mi 8 the game then hangs for good about 4 s after `[world] on foot`, behind the loading screen ("Finding solid
+ground"), each time beside an Adreno `Failed to link shaders ... PSEUDOIMUL32` line (4 of 4 runs once the join
+survived; debug and release; also before this fix, in debug runs where the join survived). Every thread waits on a
+futex: the main thread (`VkThread`, `GodotLib.step`) in Godot waiting for a worker task, one `WorkerThread` in
+`mono_threads_attach_coop` → `mono_thread_info_attach` waiting to be resumed, a `.NET TP Worker` stopping the world
+for a collection (`sgen` stop-world, waiting for pending suspends). The lldb dump of one is in the PR description.
+Attaching every engine worker thread to the runtime at boot (a countdown task on each) did not
+prevent it. Not fixed here (#2137's PR says so).
 
 ## The stall line (`Core/StallWatch`, every client)
 

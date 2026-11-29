@@ -20,12 +20,6 @@ namespace UnitSport.Core;
 /// falls while connected. A method the main thread asks for while it is being compiled here is waited for, not compiled
 /// twice.
 /// <para>
-/// First it attaches every engine worker thread to the runtime (<see cref="AttachPoolThreads"/>): a worker thread that
-/// first calls into C# while a garbage collection stops the world waits in <c>mono_thread_info_attach</c> to be resumed,
-/// and on the phone never was; the main thread, waiting for that worker's task, hung for good (seen three times, each
-/// right after the local player went on foot, beside an Adreno shader that failed to link).
-/// </para>
-/// <para>
 /// <see cref="System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(RuntimeMethodHandle)"/> does nothing on Mono
 /// (measured: 0 ms); <see cref="RuntimeMethodHandle.GetFunctionPointer"/> compiles without running.
 /// </para>
@@ -71,7 +65,6 @@ public static class JitWarmup
         var slow = new List<string>();
         try
         {
-            AttachPoolThreads();
             var player = new HashSet<MethodInfo>(PlayerMembers());
             foreach (var method in Targets())
             {
@@ -96,30 +89,6 @@ public static class JitWarmup
         GD.Print(string.Create(CultureInfo.InvariantCulture,
             $"[jit] {count} large methods compiled ahead in {clock.Elapsed.TotalSeconds:F1} s on a background thread")
             + (slow.Count > 0 ? ": " + string.Join(", ", slow) : ""));
-    }
-
-    /// <summary>
-    /// Runs a little C# on each of the engine's worker threads at once (each waits, up to 2 s, until all have started, so
-    /// no thread takes two), so each is attached to the runtime now, at boot, rather than whenever an engine task first
-    /// calls into C# from it, maybe in the middle of a garbage collection.
-    /// </summary>
-    private static void AttachPoolThreads()
-    {
-        var clock = Stopwatch.StartNew();
-        int threads = ProjectSettings.GetSetting("threading/worker_pool/max_threads", -1).AsInt32();
-        if (threads <= 0) threads = OS.GetProcessorCount();
-        int attached = 0;
-        var all = new CountdownEvent(threads);
-        var task = Callable.From((long _) =>
-        {
-            Interlocked.Increment(ref attached);
-            all.Signal();
-            all.Wait(2000);
-        });
-        long group = WorkerThreadPool.AddGroupTask(task, threads, threads, highPriority: true, "attach the worker threads to Mono");
-        WorkerThreadPool.WaitForGroupTaskCompletion(group);
-        GD.Print(string.Create(CultureInfo.InvariantCulture,
-            $"[jit] {attached} engine worker threads attached to the runtime in {clock.Elapsed.TotalMilliseconds:F0} ms"));
     }
 
     private static void PlayerDone(Stopwatch clock)
