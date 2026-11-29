@@ -471,10 +471,11 @@ export class Simulation {
         }
         // lanes merging into this one (a rider's lane and the car lane into one car path): one nearer the merge on another of them
         // is ahead, a tie to the earlier one (they entered side by side)
-        if (k >= 0 && dist < 30 && lanes[l].prev.length > 1) {
+        // (and those into a lane sharing this one from its start: a car and a rider entering a street from two paths, each on its
+        // own lane of it)
+        const merging = k >= 0 && dist < 30 && (lanes[l].prev.length > 1 || lanes[l].shares.some(sh => sh.from < 1 && sh.otherFrom < 1));
+        if (merging) {
           const mine = k === 0 ? c.lane : c.plan[k - 1];
-          // (and those into a lane sharing this one from its start: a car and a rider entering a street from two paths, each on its
-          // own lane of it)
           const into = lanes[l].prev.slice();
           for (const sh of lanes[l].shares) if (sh.from < 1 && sh.otherFrom < 1) for (const q of lanes[sh.lane].prev) if (!into.includes(q)) into.push(q);
           for (const p of into) {

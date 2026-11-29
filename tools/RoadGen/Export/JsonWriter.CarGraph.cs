@@ -833,12 +833,18 @@ public static partial class JsonWriter
                 var wb = new ConflictWay(xyz[ib], b.Group, MoverOf(mb), b.Move, hb);
                 if (ConflictPoints.Meet(wa, ha, wb, hb) is not var (aAt, aOut, _)) continue;
                 if (ConflictPoints.Meet(wb, hb, wa, ha) is not var (bAt, bOut, _)) continue;
-                // a rail and a lane running along it (a street tram's: their shared stretch) do not cross
-                if ((a.Kind == "rail" || b.Kind == "rail") && (aOut - aAt > 15 || bOut - bAt > 15 || a.Shares.Any(x => x.Lane == meet[ib]))) continue;
+                // a rail and a road lane running along it (a street tram's: their shared stretch) do not cross; a junction path
+                // running onto it does (a car turning onto the tracks drove along a tram standing at their end)
+                if ((a.Kind == "rail" || b.Kind == "rail") && ((aOut - aAt > 15 || bOut - bAt > 15) && !a.Junction && !b.Junction || a.Shares.Any(x => x.Lane == meet[ib]))) continue;
                 // two paths off one lane: its movers follow one another in it, then part (no zone: one on the other path within its
                 // first metres is the one ahead, the reader's rule)
                 if (a.Junction && b.Junction && ma == mb && Dist(a.From, b.From) < Snap
                     && a.Prev.Where(p => (_lanes[p].Modes & ma) != 0).Intersect(b.Prev.Where(p => (_lanes[p].Modes & mb) != 0)).Any()) continue;   // (by their own mode's lanes: riders joining two car paths made them one)
+                // a car's and a rider's path into one street, the rider in the car lane past it: a merge, theirs to take in turn as they
+                // reach it (a zone held by every rider of a stream through a bike lane's longer green kept a right turn's cars waiting
+                // through every 4 s green of theirs)
+                if (a.Junction && b.Junction && ma != mb && a.Next.Any(x => b.Next.Any(y => x == y
+                    || _lanes[x].Shares.Any(sh => sh.Lane == y && sh.From < 1 && sh.OtherFrom < 1)))) continue;
                 var (aYields, bYields) = Rule(a, b, ma, mb, wa, wb, ConflictsOf, meet[ia] < meet[ib]);
                 a.Conflicts.Add((meet[ib], aAt, aOut, bAt, bOut, aYields));
                 b.Conflicts.Add((meet[ia], bAt, bOut, aAt, aOut, bYields));
