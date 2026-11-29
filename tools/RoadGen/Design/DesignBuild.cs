@@ -37,6 +37,8 @@ public sealed class DesignBuild
     public DesignBuild? Part { get; init; }
     /// <summary>The building caches this build read and filled, for the next rebuild (#2077).</summary>
     public SharedBuildings? Buildings { get; init; }
+    /// <summary>A rebuild's phases and their milliseconds (compile, diff, scope, context, build).</summary>
+    public IReadOnlyList<(string Name, double Ms)> Phases { get; init; } = [];
     public required TileRewriter.Stats Stats { get; init; }
     public required TimeSpan Elapsed { get; init; }
     /// <summary>The stage's numbers and lines, as a file run logs them.</summary>
@@ -106,8 +108,13 @@ public sealed class DesignBuild
     public DesignBuild Rebuild(RoadDesign edited, Action<string>? log = null, DesignEdit.Scope? scope = null)
     {
         var clock = Stopwatch.StartNew();
+        var phases = new List<(string, double)>();
+        double last = 0;
+        void Phase(string name) { double now = clock.Elapsed.TotalMilliseconds; phases.Add((name, now - last)); last = now; }
         var next = DesignCompiler.Compile(edited);
+        Phase("compile");
         var edit = DesignEdit.Between(Compiled.Design, edited);
+        Phase("diff");
         if (!SameFrame(Compiled.Design, edited) || edit.Zones) return Whole(next, edit, clock, log);
         var wanted = new HashSet<TileId>(next.Region.RoadTiles.Where(next.Region.RawRoads.ContainsKey));
         if (edit.IsEmpty)
@@ -118,9 +125,12 @@ public sealed class DesignBuild
             };
 
         edit.Resolve(Compiled, next, scope ?? DesignEdit.Scope.Default);
+        Phase("scope");
         var context = DesignCompiler.Compile(edit.Reduced(edited));
         SameBlocks(context.Region, next.Region);
+        Phase("context");
         var part = Run(context, Options, log, Buildings, (scope ?? DesignEdit.Scope.Default).WantedOnly ? edit.Tiles : null);
+        Phase("build");
 
         var tiles = Tiles.Where(t => wanted.Contains(t.Key) && !edit.Tiles.Contains(t.Key)).ToDictionary(t => t.Key, t => t.Value);
         foreach (var id in edit.Tiles)
@@ -131,7 +141,7 @@ public sealed class DesignBuild
         {
             Compiled = next, Options = Options, Tiles = tiles, Blocks = Blocks, Ran = part.Ran,
             Changed = edit.Tiles.Where(wanted.Contains).ToHashSet(), Edit = edit, Part = part, Stats = part.Stats, Elapsed = clock.Elapsed, Log = part.Log,
-            Buildings = part.Buildings,
+            Buildings = part.Buildings, Phases = phases,
         };
     }
 

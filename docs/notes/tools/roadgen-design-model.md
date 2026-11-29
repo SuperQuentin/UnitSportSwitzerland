@@ -59,18 +59,17 @@ The model is OSM- and TLM-shaped on purpose, so phase 5's OSM import (an OSM `hi
 
 ## Partial rebuilds
 
-`build.Rebuild(edited)`: the tiles whose input changed (`ChangedTiles`: raw road bytes or keys, buildings, the tiles of a
-road whose rows or tags changed, old and new; a changed signal's nodes, a crossing's point and its road's ends, a tram stop;
-a changed zone's tile and its neighbours), then only the blocks that hold one of them or **read** one in the previous build
-(the halo, a line followed out to its end, #1660). The rest is kept. A change to the area, ids or names builds it whole.
-`--design-check` rebuilds a few edits (an end moved, lanes, sidewalks, a road removed or added, a building, a signal
-removed) and compares each with a full build of the edited design.
+Replaced by #2077: `build.Rebuild(edited)` builds the edit's context alone (the roads a few hops of the road graph from what
+changed, the tiles they write, every road those tiles are planned from) and keeps every other tile; `--design-check` compares
+every edit with a full build of the edited design. How, why it is exact, the numbers and the editor's call shape:
+`roadgen-junction-rebuild`. (#2069's version reran whole blocks: 8-18 s for one edit, the numbers below.)
 
 ## Commands
 
 - `RoadGen --design FILE --out DIR [--temp DIR] [--block-size N] [--junctions old|new]`: the design's chunk directory, as
   `--test-region` writes its (FILE `test-region` = its design). Clears DIR only if a design command wrote it.
-- `RoadGen --design-check [FILE] --out SCRATCH [--block-sizes 6,2,1]`: JSON round trip, memory vs file, partial vs full.
+- `RoadGen --design-check [FILE] --out SCRATCH [--block-sizes 6] [--sweep N]`: JSON round trip, memory vs file, each edit's rebuild
+  vs a full build (`roadgen-junction-rebuild`).
 - `RoadGen --design-dump FILE`: the test region's design (the example).
 
 ## Numbers
@@ -98,7 +97,7 @@ per block: the same region on 250 m cells (`--tiling-check --tilings "0,0,0,1000
 the same 45 junctions, 29 signals and 109 approaches, at 0.22 s per block against 1.3 s per 1 km block (218 blocks 47 s, 31 blocks 40 s).
 Paint and 2 poles differed there (a #1660 tiling bar, not this PR's).
 
-**Proposal for the editor (phase 3)**: the unit of a live rebuild should be the **junction**, not the tile: each block plans
+**Proposal for the editor (phase 3)** (#2077 took it as far as the tile; the junction plans stayed whole, why: `roadgen-junction-rebuild`): the unit of a live rebuild should be the **junction**, not the tile: each block plans
 every junction it reads, so a block's cost is set by its context, not its size. The planners could keep each junction's
 plan keyed by its inputs (the arms' lines and rows, the nodes near it), and a rebuild re-plan only the junctions whose
 inputs changed (the edited road's two ends and the streets between), the other blocks' writes kept. Until then: 6 km

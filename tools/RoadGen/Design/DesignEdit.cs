@@ -11,18 +11,26 @@ using UnitSport.Terrain.Format;
 /// </summary>
 public sealed class DesignEdit
 {
-    /// <summary>How far an edit's effects and a tile's inputs reach: hops of the road graph, and the margin round a road's line (m).</summary>
-    public sealed record Scope(int ReachHops = 2, int ContextHops = 3, double Near = DesignGraph.Near, double TileMargin = 100, double BuildingReach = 200,
-        bool WantedOnly = true, double HopTiles = 0, double StrokeTiles = 0, bool Strokes = true)
+    /// <summary>
+    /// How far an edit's effects and a tile's inputs reach (docs/notes/tools/roadgen-junction-rebuild.md has the experiments).
+    /// </summary>
+    /// <param name="ReachHops">Hops of the road graph from what changed whose records may change (one was exact on every edit tried).</param>
+    /// <param name="ContextHops">Hops beyond the tiles' roads planned with them (one was exact on every edit tried).</param>
+    /// <param name="Near">Roads whose lines pass this close are neighbours in the graph (m).</param>
+    /// <param name="TileMargin">A road's records lie within this of its line (m): its tiles, and the roads a tile holds records of.</param>
+    /// <param name="BuildingReach">A building changes the roads this close (m): the density field reads walls 168 m off.</param>
+    /// <param name="WantedOnly">The context finishes the edit's tiles only (its other junctions planned as far as those need them).</param>
+    /// <param name="Strokes">Follow bike strokes (a street's path layout is its chain's within 500 m) for the reach and the context.</param>
+    public sealed record Scope(int ReachHops = 2, int ContextHops = 3, double Near = DesignGraph.Near, double TileMargin = 30, double BuildingReach = 200,
+        bool WantedOnly = true, bool Strokes = true)
     {
         public static readonly Scope Default = new();
 
-        /// <summary><c>reach,context,near,tileMargin</c> (<c>--rebuild-scope</c>), e.g. <c>2,3,30,100</c>.</summary>
+        /// <summary><c>reach,context,near,tileMargin[,wanted[,strokes]]</c> (<c>--rebuild-scopes</c>, ';' between), e.g. <c>2,3,30,30,1,1</c>.</summary>
         public static Scope Parse(string text)
         {
             var v = text.Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-            return new Scope((int)v[0], (int)v[1], v[2], v[3], WantedOnly: v.Length <= 4 || v[4] != 0,
-                HopTiles: v.Length > 5 ? v[5] : 0, StrokeTiles: v.Length > 6 ? v[6] : 0, Strokes: v.Length <= 7 || v[7] != 0);
+            return new Scope((int)v[0], (int)v[1], v[2], v[3], WantedOnly: v.Length <= 4 || v[4] != 0, Strokes: v.Length <= 5 || v[5] != 0);
         }
     }
 
@@ -114,17 +122,12 @@ public sealed class DesignEdit
         }
         Reach = hops.Union(strokes).ToHashSet(StringComparer.Ordinal);
 
-        // the tiles: a seed's whole line; a road it reaches by hops or along a stroke within HopTiles / StrokeTiles of a seed's
-        // line (0: whole)
-        var seedLines = a.Roads.Concat(b.Roads).Where(r => seeds.Contains(r.Id)).Select(r => r.Points).ToList();
-        bool NearSeed(DesignPoint p, double within) => seedLines.Any(l => DesignGraph.Distance(l, [p]) <= within);
+        // the tiles: every reached road's whole line (a neighbour's tiles limited to 250 m of the edit missed two of 33 edits: a
+        // street's paint and pieces change all along it)
         var tiles = new HashSet<TileId>();
         foreach (var d in new[] { a, b })
             foreach (var r in d.Roads.Where(r => Reach.Contains(r.Id)))
-            {
-                double within = seeds.Contains(r.Id) ? 0 : strokes.Contains(r.Id) ? scope.StrokeTiles : scope.HopTiles;
-                tiles.UnionWith(DesignGraph.TilesOf(r, origin, scope.TileMargin, within <= 0 ? null : p => NearSeed(p, within)));
-            }
+                tiles.UnionWith(DesignGraph.TilesOf(r, origin, scope.TileMargin));
         foreach (var d in new[] { a, b })
             foreach (var x in d.Buildings.Where(x => Buildings.Contains(x.Id)))
                 for (double e = x.Min.E; ; e = Math.Min(x.Max.E, e + 500))

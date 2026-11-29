@@ -135,7 +135,8 @@ public static class DesignCommands
                     var diffs = DesignBuild.Differences(partial.Tiles, whole.Tiles);
                     string verdict = diffs.Count == 0 ? "equal" : $"FAILED, {diffs.Count} tiles differ ({string.Join(", ", diffs.Take(6).Select(d => $"{d.E}-{d.N}"))})";
                     string what = partial.Part is null ? "built whole" : $"{partial.Edit!.Reach.Count,3} roads reached, {partial.Changed.Count,2} tiles, context {partial.Edit.Context.Count,3} roads";
-                    log(string.Create(inv, $"  {name,-40} {what}: rebuild {partial.Elapsed.TotalMilliseconds,6:F0} ms, full {whole.Elapsed.TotalSeconds,6:F2} s: {verdict}"));
+                    string phases = string.Join(" ", partial.Phases.Select(p => string.Create(inv, $"{p.Name} {p.Ms:F0}")));
+                    log(string.Create(inv, $"  {name,-40} {what}: rebuild {partial.Elapsed.TotalMilliseconds,6:F0} ms ({phases}), full {whole.Elapsed.TotalSeconds,6:F2} s: {verdict}"));
                     if (diffs.Count > 0) bad++;
                     foreach (var id in diffs.Take(2))
                         if (whole.Tiles.TryGetValue(id, out var w) && partial.Tiles.TryGetValue(id, out var p))
