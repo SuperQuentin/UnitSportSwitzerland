@@ -93,6 +93,7 @@ one of `DesignCommands.Edits`' seven rebuilt (`DesignBuild.Rebuild`: 1 or 2 of t
   point: the planner, its core, its lights, its paint), which needs work in RoadGen, not in the wasm build; (3) the full block
   build runs in the worker in the background (or in a native process when one is around) to settle the rest. Before (2), a
   rebuild costs a block: show the old geometry greyed until it lands.
-- Cheap wins on the way: the EGM2008 grid and `switzerland.bin` are out of the browser's assemblies (#2088, 2.6 MB br); try .NET 10's
-  wasm (jiterpreter and AOT improvements) once the SDK pin moves; profile one block under AOT (the planner's allocations
+- Cheap wins on the way: the EGM2008 grid and `switzerland.bin` are out of the browser's assemblies (#2088, 2.6 MB br). .NET 10's
+  wasm (10.0.404, the host alone on net10.0, C# 13 for the Reverse trap of `dotnet-sdk-pin`) is **no win** (#2088): AOT 4.79 MB br
+  (9's 4.64), the design 54.5 s in Edge (49.9), edits 47.0 / 34.7 / 33.8 s (48.6 / 35.4 / 34.2), same JSON; profile one block under AOT (the planner's allocations
   dominate natively too).
