@@ -15,6 +15,7 @@ In a window, a server with a real hardstyle CD burnt (a 150 BPM track with a bre
 - [ ] Through the build into the drop → they sink lower and lean in over the last bars, and on the drop jump together, the jump rolling back from the front rows to the stands within a few seconds; it feels like a drop, not a glitch.
 - [ ] After the drop → small groups shuffle or jumpstyle here and there; nothing looks broken (arms through heads, feet sliding off).
 - [ ] A pop or rock CD and a jazz night → the crowd looks as before (no arm, the usual hop and hands up; jazz seated).
+- [ ] A rap and hardstyle hybrid CD (VALD "PROZACZOPIXAN RELOADED", 80 BPM grid) → the log lists drop1 and drop2 hard, drop3 and drop4 not; the fists pump on every kick (160, not every other) in the first two drops and the builds into them, and the half-time rap parts after 71 s dance as a non-hard song, with no jarring switch between the two.
 - [ ] Burn a few non-hard electronic CDs (house, techno at 128, DnB) → none is called hard in the log, or note which are (DnB and hard techno are expected edges).
 
 ## Boarding a server-run vehicle (#2105 B1, the contract)

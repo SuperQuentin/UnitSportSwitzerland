@@ -619,7 +619,8 @@ public partial class ConcertRig : Node3D
         // hard electronic (#2130): fists on the kick, a swaying break, the crouch and the drop's jump
         var song = CrowdSong?.Song ?? _music.Song;
         double songT = CrowdSong?.Time ?? _music.SongTime;
-        bool hard = song != null && songT >= 0 && !ExternalLive && Event.Genre != Genre.Jazz && song.Hard;
+        // per section (#2130): a rap and hardstyle hybrid's half-time parts dance as any other song
+        bool hard = song != null && songT >= 0 && !ExternalLive && Event.Genre != Genre.Jazz && Audio.Cd.HardDance.At(song, songT);
         if (song != null && song.Id != _hardSongId)
         {
             _hardSongId = song.Id;
@@ -634,7 +635,10 @@ public partial class ConcertRig : Node3D
             _bassHeld = MathF.Max(bass, _bassHeld - dt * 0.6f);
             float crouch = Audio.Cd.HardDance.Crouch(song!, songT);
             float kickIn = since < 1f ? 1f : crouch > 0f ? 0f : Mathf.SmoothStep(0.2f, 0.45f, _bassHeld);
-            _crowd.DriveHard(true, kickIn, crouch, since, song!.Bpm / 60f);
+            // a half-time grid (80 for a 160 kick): the fists and the jump on every kick, not every other
+            float tempo = Audio.Cd.HardDance.Tempo(song!);
+            beat *= tempo / song!.Bpm;
+            _crowd.DriveHard(true, kickIn, crouch, since, tempo / 60f);
         }
         else _crowd.DriveHard(false, 0f, 0f, 0f, 0f);
         // a seated jazz crowd sways, it does not hop (#1394)

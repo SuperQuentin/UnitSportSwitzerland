@@ -232,7 +232,9 @@
 - The shader: a shirt colour each (`INSTANCE_CUSTOM.yzw`), a hop on the beat as hard as the section
   (`energy`), hands up in a chorus, the rig's light as `tint`. A frame sets 4 uniforms; only during the
   show; `VisibilityRangeEnd` 700 m. Not in the model viewer (`ConcertRig.WithCrowd = false`).
-- **Hard electronic** (#2130, a song with `CdInfo.Hard`, never a jazz lawn or an external show): a right
+- **Hard electronic** (#2130, where `HardDance.At(song, t)`: a hard drop's section and the break and build
+  into it, never a jazz lawn or an external show; a hybrid's half-time rap parts dance as today; on a
+  half-time grid the beat and the beats a second are doubled, so the fists hit every kick): a right
   arm (vertex alpha 0.6, folded into the shoulder on other songs, so they look as before) swung about
   the shoulder. Kick in: 70 % pump a fist forward-up to straight up on each beat, a small bounce. A break
   (bass held < ~0.3, no crouch): a slow sway, 55 % hold a phone up (the band lit white). The run-up
@@ -245,7 +247,9 @@
   (`--concerthardcheck`): no crowd 5.40 ms, today's 5.71, hard drive 5.92, drop 6.02.
 - `--concerthardcheck` (windowed, real tiles as `--concertdeskcheck`): a synthetic hardstyle and house
   track analysed in memory (no CD library touched) through `ConcertRig.CrowdSong`; `hard_state` at drive,
-  break, build, build end, drop, wave, after; shots `test_output/concert/hard_*.png`; the GPU table above.
+  break, build, build end, drop, wave, after; the hybrid (`HardDance.HybridCd`, 80 grid): hard at 160 beats
+  in its hardstyle drop, today's crowd in its half-time drop; shots `test_output/concert/hard_*.png`; the
+  GPU table above.
 
 ## The desk screen (`ConcertDeskUi`)
 

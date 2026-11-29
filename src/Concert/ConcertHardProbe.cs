@@ -12,7 +12,7 @@ namespace UnitSport.Concert;
 /// 2498751,1114890 --concert 11 --time 22</c>): the crowd dances to a synthetic hardstyle track
 /// (<see cref="HardDance.Synth"/>, analysed here, never burnt: no CD library is touched) through its drive,
 /// break, build and drop, and the crowd's <c>hard_state</c> uniform must say so at each; a synthetic house
-/// track leaves the crowd as it was. Windowed, it films the crowd from over the stage's front at each phase
+/// track leaves the crowd as it was, and a rap and hardstyle hybrid dances hard only in its hardstyle drop. Windowed, it films the crowd from over the stage's front at each phase
 /// (<c>test_output/concert/hard_*.png</c>) and times the frame with the hard crowd and with today's.
 /// </summary>
 public partial class ConcertHardProbe : Node
@@ -128,6 +128,22 @@ public partial class ConcertHardProbe : Node
         Check(crowd.HardState == ConcertCrowd.NotHard
               && crowd.Material.GetShaderParameter("hard_state").AsVector4() == ConcertCrowd.NotHard, $"house: today's crowd (hard_state {crowd.HardState})");
         Shot("hard_contrast_house.png");
+
+        // a rap and hardstyle hybrid on its half-time grid (80): the hard moves at the 160 kick in its hardstyle
+        // drop, today's crowd in its half-time drop
+        var hybrid = HardDance.HybridCd(2130003, 21, out float[] hd);
+        Check(hybrid.Hard, $"the hybrid is hard: {HardDance.Measure(hybrid)}");
+        float hbar = 4f * 60f / HardDance.HybridBpm;
+        foreach (var (name, t, want) in new[] { ("hybrid_hard_drop", hd[0] + 6 * hbar, true), ("hybrid_halftime", hd[^1] + 6 * hbar, false) })
+        {
+            Play(hybrid, t - 1.6);
+            await Wait(1.6);
+            var s = crowd.HardState;
+            float bps = crowd.Material.GetShaderParameter("hard_stage").AsVector4().W;
+            Check(want ? s.X == 1f && s.Y > 0.9f && Math.Abs(bps - HardDance.HybridBpm / 60f) < 0.01f : s == ConcertCrowd.NotHard,
+                $"{name}: {(want ? "fists at the 160 kick" : "today's crowd")} (hard_state {s}, beats a second {bps:F2})");
+            Shot($"hard_{name}.png");
+        }
 
         // the frame with the crowd on screen, interleaved three times so the show's own drift averages out:
         // no crowd drawn, today's crowd, the hard crowd's drive, its drop
