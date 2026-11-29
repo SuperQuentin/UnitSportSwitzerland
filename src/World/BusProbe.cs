@@ -39,6 +39,12 @@ public partial class BusProbe : Node
         _traffic.RecordBusEvents = true;
     }
 
+    // the picture at 1280x720 (the test profile's window is 640x360)
+    public override void _Ready()
+    {
+        if (_shot is not null && DisplayServer.GetName() != "headless") DisplayServer.WindowSetSize(new Vector2I(1280, 720));
+    }
+
     public static (bool Requested, string? Shot) ParseArgs() => CmdArgs.FlagWithShot("--buscheck");
 
     /// <summary>
@@ -140,6 +146,9 @@ public partial class BusProbe : Node
         if ((int)(run / 60) != (int)(_lastRun / 60))
             GD.Print($"[buscheck] t={run:F0}s buses {_traffic.BusCount} (spawned {_traffic.BusesSpawned}, dropped {_traffic.BusesDropped}, stuck {_traffic.BusesStuck}, put back on time {_traffic.BusSnaps}), "
                 + $"arrivals {_arrived} (worst {_worstLate:F1} s late), departures {_departed}, early {_early}, missed {_missed}, cars {_traffic.CarCount}");
+        // the debug panel's bus lines when a view is on (#2064: --debugview departures prints its board here, the panel scrolls)
+        if ((int)(run / 60) != (int)(_lastRun / 60) && _traffic.BusReadout(_camera.GlobalPosition) is { Length: > 0 } readout)
+            GD.Print($"[buscheck] readout: {readout.Replace('\n', '|')}");
         _lastRun = run;
         if (run < _seconds) return;
 

@@ -492,6 +492,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (_tramLines is not null || _trams.Count > 0) StepTrams(focus, dt, Want(MoverKind.Tram, night));
         ModeTime(MoverKind.Tram, mode, _trams.Count);
         StepDebugDraw(delta);
+        StepBusDebug(delta);
         Cull(_trains, focus, TrainDespawn, wantTrains);
         ModeTime(MoverKind.Car, whole, _cars.Count);   // (the whole tick, spawns and culls included, #2062)
     }

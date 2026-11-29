@@ -25,6 +25,8 @@ public sealed class BusLine
     /// <summary>Each stop's name and the side it serves (+1 right of the route, -1 left).</summary>
     public string[] StopNames { get; init; } = [];
     public int[] StopSides { get; init; } = [];
+    /// <summary>Where the data matched the route badly (line metres; <c>Bridged</c>: across a gap in OSM's route, else off our roads): the debug view's red.</summary>
+    public (double From, double To, bool Bridged)[] BadSpans { get; init; } = [];
 
     /// <summary>Where trip <paramref name="trip"/> goes: its headsign, else the last stop's name, else the line's number.</summary>
     public string Destination(int trip) =>
@@ -106,6 +108,8 @@ public partial class Traffic
         /// <summary>The first stop whose departure time has not come yet (the two-client probe's sample).</summary>
         public int Due;
         public bool Holding, Done;
+        /// <summary>When it was last put back on its schedule (clock s; NaN never): the debug label says so a while.</summary>
+        public double SnappedAt = double.NaN;
         /// <summary>Off its piece of the line (its end, where the route leaves the graph): dropped, not finished (the trip may show again further on).</summary>
         public bool Left;
     }
@@ -745,6 +749,7 @@ public partial class Traffic
                     return Mathf.Min(pace, Mathf.Sqrt(2f * (float)BusTimetable.Brake * Mathf.Max(0f, toStop - 0.3f)));
                 }
                 ride.StandSince = now;
+                NoteBusArrival(now - tt.ArriveAt(ride.Run, n));
                 BusEvent(ride, n, now, BusEventKind.Arrived, front);
             }
             double stood = now - ride.StandSince;
@@ -779,6 +784,7 @@ public partial class Traffic
         {
             b.Speed = (float)place.Speed;
             BusSnaps++;
+            NoteBusSnap(ride, now);
         }
         else ride.Left = true;
     }
