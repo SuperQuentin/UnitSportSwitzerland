@@ -155,13 +155,13 @@ public static class TrafficBusMeshBuilder
         // a long destination is narrowed to its board (as an LED sign's condensed font), never cut
         float wide = text.Length * height * 0.55f;
         float squeeze = wide > width * 0.94f ? width * 0.94f / wide : 1f;
-        return new Label3D
+        return Styles.ZoomRanges.Track(new Label3D
         {
             Text = text, FontSize = size, PixelSize = height / size, Modulate = Led, OutlineSize = 0, Font = Ui.UiTheme.Bold,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, DoubleSided = false,
             Shaded = false, Position = at, Rotation = new Vector3(0f, yaw, 0f), Scale = new Vector3(squeeze, 1f, 1f),
             VisibilityRangeEnd = range,
-        };
+        });
     }
 
     /// <summary>The traffic's buses in the model viewer (--models): each livery.</summary>

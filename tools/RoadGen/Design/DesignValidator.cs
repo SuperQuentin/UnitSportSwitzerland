@@ -136,10 +136,25 @@ public static class DesignValidator
                     foreach (var (v, name) in new[] { (s.CyclewayLeft, "cyclewayLeft"), (s.CyclewayRight, "cyclewayRight") })
                         if (v is not null && !Cycleways.Contains(v)) Error(r.Id, $"{sat}.{name}", $"\"{v}\": {string.Join(", ", Cycleways)}");
                     if (s.Width is { } sw2 && !(sw2 is >= 1 and <= 40)) Error(r.Id, $"{sat}.width", $"{F(sw2)} m: 1 to 40 m");
+                    foreach (var (v, name) in new[] { (s.BusLeft, "busLeft"), (s.BusRight, "busRight") })
+                        if (v is not null && v is not ("+" or "-")) Error(r.Id, $"{sat}.{name}", $"\"{v}\": + (its buses with the drawing) or - (against it)");
+                    // an explicit cross section (#2113) has no bus kind: its strips are the street, so a bus lane beside one is not built
+                    if ((s.BusLeft ?? s.BusRight) is not null && (s.Profile ?? r.Profile) is not null)
+                        Warn(r.Id, $"{sat}.{(s.BusLeft is not null ? "busLeft" : "busRight")}", "ignored: an explicit profile's strips are the street, and it has no bus lane");
                     foreach (var (list, name) in new[] { (s.BikeForward, "bikeForward"), (s.BikeBackward, "bikeBackward"), (s.DestinationForward, "destinationForward"), (s.DestinationBackward, "destinationBackward") })
                         if (list?.Any(BadTag) == true) Error(r.Id, $"{sat}.{name}", "no '|', ';', tab or line break in a value");
                     foreach (var (list, name) in new[] { (s.DestinationLanesForward, "destinationLanesForward"), (s.DestinationLanesBackward, "destinationLanesBackward") })
                         if (list?.Any(l => l.Any(BadTag)) == true) Error(r.Id, $"{sat}.{name}", "no '|', ';', tab or line break in a value");
+                    if (s.Profile is { } sp) DesignProfiles.Check(r, s, sp, $"{sat}.profile", (p, m) => Error(r.Id, p, m), (p, m) => Warn(r.Id, p, m));
+                    else if (r.Profile is { Count: > 0 } rp0) DesignProfiles.Counts(r, s, sat, rp0, $"{at}.profile", (p, m) => Error(r.Id, p, m), (p, m) => Warn(r.Id, p, m));
+                }
+                // an explicit cross section (#2113) over the road
+                if (r.Profile is { } rp)
+                {
+                    DesignProfiles.Check(r, null, rp, $"{at}.profile", (p, m) => Error(r.Id, p, m), (p, m) => Warn(r.Id, p, m));
+                    // a road with a profile holds it wherever a stretch has none: its own sidewalk and cycleway tags hold nowhere
+                    if (r.Sidewalk is not null) Warn(r.Id, $"{at}.sidewalk", "ignored: the profile's strips are the sidewalks");
+                    if (r.Cycleway is not null) Warn(r.Id, $"{at}.cycleway", "ignored: the profile's strips are the bike lanes");
                 }
 
                 void TurnList(List<List<string>>? turns, int? lanes, string path)
@@ -155,6 +170,7 @@ public static class DesignValidator
             {
                 if (r.Tracks is not (null or 1 or 2)) Error(r.Id, $"{at}.tracks", "1 or 2 tracks");
                 if (r.Stretches is { Count: > 0 }) Warn(r.Id, $"{at}.stretches", "a track has no OSM rows: ignored");
+                if (r.Profile is not null) Warn(r.Id, $"{at}.profile", "a track has no cross section: ignored (a road drawn along it carries a tram strip)");
                 if (r.Kind == DesignRoadKind.Rail && r.OnStreet) Warn(r.Id, $"{at}.onStreet", "a main line in a street: only trams run on the street");
             }
         }

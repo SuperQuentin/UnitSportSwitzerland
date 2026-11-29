@@ -50,6 +50,10 @@
     <Compile Include="..\..\src\Player\RideKind.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\RollingStock.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Rail\TrackNetwork.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Rail\TrackPath.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Rail\GraphTracks.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Rail\FixtureTracks.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Player\TrainDynamics.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\BikePhysics.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\BikeDrivetrain.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\BikeDynamics.cs" Link="Game\%(Filename)%(Extension)" />

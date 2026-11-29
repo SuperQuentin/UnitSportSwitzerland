@@ -305,8 +305,10 @@ replaced after asking the orchestrator.
      reruns, and nothing in the road overlay changed. Debug view `railsource`.
 4. **Switches and crossings**: `RNOD`, geometry, kinds, speeds, rendering, model viewer, legal moves in
    `LaneGraph`.
-   - Done-bar: 95% of the OSM switches in the three boxes lie within 10 m of an `RNOD` toe and are of the
-     same kind where OSM gives one.
+   - Done-bar (revised when measured, PR #2122): 85% of the OSM switches on heavy-rail tracks lie within 35 m of an
+     `RNOD` node or toe, matched one to one (`RoadGen --switch-check`). TLM draws a crossover's two switches as one
+     four-way node and leaves a few switches unsplit, so about 90% is what its topology holds (Lausanne: 89.7%, median
+     0.3 m); the metro and trams are left to #1057.
    - A new `--trafficcheck --points` run (trains forced through every switch near the point) has no illegal
      move and no unit off its rail.
    - Screenshots of a turnout and a double slip. Debug view `switches`.

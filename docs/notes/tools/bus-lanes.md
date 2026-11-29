@@ -33,9 +33,74 @@ cars using the lanes are the runtime's (`bus-runtime`, after #2068).
   the Bern sheet) at the bus lane's inner edge, inside a bike lane; the yellow "BUS" (`PaintType.BusText`, SSV 6.22) across the
   lane's middle, letters 2.0 m along, 0.45 m across, 0.20 m apart, read by the buses coming along it: 6 m past the entry end
   where that is a junction, then every 60 m, none on a piece under 20 m. Stored as triangles, like the arrows: any game build
-  draws them. Not yet inside a #818 transition (the planner's strips have no bus lane kind: phase 2).
+  draws them. Inside a #818 transition: see below.
+- **Junction planner** (phase 2, step A): `StripKind.BusLane` (10, after #2113's `Parking` 8 and `Tram` 9; in the carriageway, `StripKinds.InCarriageway`; an explicit profile has no bus kind, so a stretch's `busLeft`/`busRight` under one is ignored with a warning). `Section.Normal` puts a side's bus lane
+  between its bike lane and the car lanes, `BusDm/10` wide, arriving where `(BusTravel > 0) == junctionAtEnd`, the car lanes
+  sharing `width - EdgeLanes`; `CentreLine` skips it (a one-way's contraflow lane is at the kerb). `MouthPlanner.Wanted`
+  keeps an arriving one at the data's width, its moves `BusMoves` (through and right; else whatever may be made), and builds no
+  car right pocket beside it: the pocket's moves go to the kerbmost own lane, whose cars cross the bus lane. `Fit`: narrowed to
+  `MinBusLane` with the lanes (step 3), dropped last (`BusLaneStep` "9 bus lane", after the painted bike lane). Transition
+  paint: bus/car boundary `YellowSolid` 0.20 m, no Randlinie beside it, "BUS" (`TransitionMark.Bus`) 15 m past the end its
+  buses come in at (an arriving lane's from the far end), none where it runs under 30 m or is under 2.4 m wide there.
+- **Step B** (turn:lanes, stop line, core, timing):
+  - `turn:lanes`: `TurnLanes.WithoutBusLanes` (in `WishedLanes`) drops the bus lane's entry before the car lanes are assigned:
+    the last entry for a kerbside lane going the direction's way, the first for a one-way's left-edge lane with the flow, at
+    least one entry kept; a contraflow lane is not listed, a lane `BusLanePlanner` dropped is a car lane again and keeps its entry.
+  - Stop line: `ExteriorPlanner` lays each arriving bus lane's own `StopLine` bar level with the cars' (`BusLinesAt`), recorded in
+    `ArmExterior.BusLines` (`BusStopLine`: strip id, station, edges, `Centre`, moves) and `BusStop`. A lit one-way out with a
+    contraflow bus lane in gets the bus line alone (no pole, no group yet).
+  - Core: `ConnectorKind.Bus` (in memory). `CorePlanner.BusConnectors`, per move of the bus lane: into the exit's departing bus
+    lane, else the car lane met (right: kerb; left: by the centre; through: kerb from a kerbside lane, the centre's from a
+    left-edge one). `TruckInner` on any road, falling back to a car's on its own where it does not fit (`busAsCar`; the cars'
+    trucks are not pulled back with it). The kerb envelopes and island tips (`ClearTip`) include them. `MergedCore`: a bus leg
+    at a car's radius, onto the inner street's bus lane, else its kerb lane (the centre's turning left).
+  - `JPTH` kind `Bus` 4. `PathGroup` gives it the cars' group for its move (else the arm's main group): a TODO for step C's transit
+    groups.
+  - `ConflictTimes`: `Mover.Bus` at a car's speeds, `BusLength` 12 m, from `BusStop`. The web export maps `JPTH` Bus to
+    `ConflictMover.Bus`, and `SignalCheck` takes a bus lane as a lane for a path's end.
+- **Step C** (signals, records, heads):
+  - `SignalGroupKind.Tram` is `Transit` (value 6 kept); a bus lane's groups are transit groups with `SignalGroup.Bus` (bit 5 of the
+    group's moves byte, beside `TransitSide` in bits 3-4: a reader before #1107 masks the moves to bits 0-2 and draws a transit
+    head). `SignalGroup.IsTram` for what stays the trams' alone.
+  - `SignalArm.BusMoves`/`BusSide` (not stored), from `TileRewriter.BusArms`: the moves of the arm's bus connectors (a group per
+    move, none for a turn no exit takes), the side by `TramSide` at the rightmost bus line's centre (+1 a kerb lane). One transit
+    group per move (through and right apart), in the trams' loop after an arm's tram groups, placed in the phases as theirs.
+  - As the trams': the lead (`TramLeadOf`: 1 s, the riders' 3 s where a car group turning across it starts with it; the
+    conflict-timed waits; `TramLeads` off first where `Retime` fails, counted `BusLeadsDropped`), the side rule (a kerb lane: the
+    shared lane's cars turning right give way, a right arrow is hard; riders kerbside of it are not across it), Romandy's T head
+    and its 5 s red-amber (the head's), the red-amber holding it at its line in `Validate`. The cars': amber in `PassingTime` and
+    `ClearanceOf` (3/4/5 s), not slow, its conflict lines' amber. A bus turning right gives way to the through riders (permissive).
+    Tram-only: `TramYellow`, `Slow`, the middle stage over a reservation, `TramGroup`.
+  - A one-way out with a contraflow bus lane in: its arm is not an approach (`In` false, no car group, no `SGNL` stop, no `LANE`
+    record), but its bus transit groups are built all the same (the trams' loop takes any arm), placed in any phase free of what
+    they cross; its bus paths take them. Its head: a pole of its own past the right kerb at the bus line when no pole of the arm
+    stands right of the lane (`BusPolesOwn`), else the nearest right (`BusHeadsNone` where neither).
+  - `PathGroup`: a bus path on its move's bus group (the cars' only for a plan built without them).
+  - `LANE`: `ApproachLaneKind.Bus` lanes (`TileRewriter.ApproachLanes`) left to right among the car and bike lanes, offset its
+    centre at the line, moves its bus groups', `StopBehind` its line's. `--signal-check` flags a bus lane move with no bus group.
+  - Poles: `SignalPoleFlags.Transit` (32, was `Tram`); the trams' pole rule, keyed by (arm, `TransitMode`): own pole
+    `TramPoleSpot` off the carriageway, else the nearest pole right of the lane (a kerb lane: the main pole), a repeat on the
+    `Second` pole left of it. The flag is the arm's: a pole flagged for the trams also draws the arm's bus heads and back (one
+    flag, no per-group pole mask; an arm with both is rare).
+  - Game: `SignalBuilder` draws bus groups as tram groups (Romandy T heads, three white lamps elsewhere); cars ignore `Bus` lanes
+    and paths (`!= Car`), riders take only Bike/Path paths, trams find their group by their path's. Web export: a transit
+    group's `kind` is `tram` or `bus`.
+  - Report: `bus lanes at the lights (#1107)` with bus groups, own poles, leads by length; `BusLanePlanner`'s counts once per
+    written piece (`Fit(..., count)`, from the piece loop; the line's attributes are asked for many times over).
+- **Step D** (the test region, `signal-test-region`):
+  - Design JSON: `DesignStretch.BusLeft`/`BusRight` (`+`/`-`, the overlay's meaning), validated; `DesignCompiler` writes overlay
+    v6 (`bus_left bus_right` and an empty `trolley_wire`) only where a stretch has one, so every other design keeps its v4 bytes.
+  - J23 (Vaud tile, 2914760,1323240): a 2+2 artery arriving with a kerb bus lane (lanes=5, lanes:forward=3,
+    `left|through;right|through;right`) going on past the lights, across a 10 m road: W `L | TR | bus:TR | bTR`, a bus group per
+    move (3 s ahead of the cars turning right across it), heads on the main pole. Its W design is in `PlannerDesign` (the pocket layout, `--junctions new` without writing, knows no bus lane: `LTR | LTR | LTR`). J24 (2914240,1323760): a one-way out
+    (`6m Strasse`, lanes=2 with the contraflow lane, lanes:backward=1) with `busLeft: -`: its bus groups on a pole of their own.
+  - Found with them: `WishedLanes` dropped the bus lane's turn:lanes entry from the line's attributes, which carry no OSM row: it
+    never fired on real data (J23 W got a phantom left pocket, `L | TR | TR`); now from the row's attributes as the piece is
+    written. `BusLanePlanner.Fit` took a one-way's contraflow lane out of no lane (the one-way's lanes are all forward): it
+    dropped J24's lane for room; now out of the flow's lanes where none go back.
+  - Tier 0 `TestRegionBusLaneTests`.
 - **Debug**: the lane plan view (`--debugview lanes`) draws a plain street's bus lanes ("Bus lane (#1107)", orange), labelled
-  `bus` / `bus out`.
+  `bus` + its moves where it has them / `bus out`.
 - **Numbers** (2026-10 Swiss extract): Geneva ~25-30 km of road with a bus lane tag (busway:left 11.6 km, busway:right 10.5 km,
   psv:lanes:backward 13.2 km ... overlapping), Lausanne ~8-10 km; trolley wire 57 km and 77 km. The 45-tile E: copy of Geneva
   (`E:\UnitSportSwitzerland\scratch\bus-data\region`): 904 overlay rows with a bus lane; tiles 2500_1117/2500_1118 rewritten:

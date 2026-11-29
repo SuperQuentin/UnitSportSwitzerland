@@ -19,6 +19,19 @@ public enum StripKind : byte
     Hatch,
     /// <summary>Raised, kerbed island in the carriageway (a refuge, a signal's island).</summary>
     Island,
+    /// <summary>A parking lane along the kerb (#2113, an explicit cross section): paved, in the carriageway, no traffic.</summary>
+    Parking,
+    /// <summary>A tram's own strip in the carriageway (#2113, an explicit cross section): paved, no cars; its tracks are their own line.</summary>
+    Tram,
+    /// <summary>A bus lane (#1107): buses only, at the kerb side of the car lanes, inside a bike lane.</summary>
+    BusLane,
+}
+
+/// <summary>The strip kinds between the kerbs (#818, #2113, #1107).</summary>
+public static class StripKinds
+{
+    public static bool InCarriageway(StripKind k) =>
+        k is StripKind.BikeLane or StripKind.CarLane or StripKind.BusLane or StripKind.Hatch or StripKind.Island or StripKind.Parking or StripKind.Tram;
 }
 
 [Flags]
@@ -42,7 +55,7 @@ public sealed class RoadTransitionStrip
     public TransitionStripFlags Flags { get; init; }
     public required float[] Widths { get; init; }
 
-    public bool InCarriageway => Kind is StripKind.BikeLane or StripKind.CarLane or StripKind.Hatch or StripKind.Island;
+    public bool InCarriageway => StripKinds.InCarriageway(Kind);
 }
 
 /// <summary>

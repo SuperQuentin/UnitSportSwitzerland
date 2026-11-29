@@ -98,7 +98,8 @@ public static class TrackIds
     public static long Piece(long keyStart, long keyEnd, long keyMiddle)
     {
         ulong a = (ulong)Math.Min(keyStart, keyEnd), b = (ulong)Math.Max(keyStart, keyEnd);
-        return (long)Mix(a * 0x9E3779B97F4A7C15UL ^ Mix(b) ^ Mix((ulong)keyMiddle + 0x632BE59BD9B4E019UL));
+        // even: the lowest bit carries a leg's direction on the wire (TrackPath.WriteIds)
+        return (long)Mix(a * 0x9E3779B97F4A7C15UL ^ Mix(b) ^ Mix((ulong)keyMiddle + 0x632BE59BD9B4E019UL)) & ~1L;
     }
 
     /// <summary>A switch's id from its node's key (today the end key the legs meet at; #2063 phase 4 the <c>RNOD</c> node's).</summary>

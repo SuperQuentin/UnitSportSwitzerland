@@ -9,7 +9,13 @@ Planned 2026-11-29 on `main` at `6e582bf2d` (G2 D2 flipped: `--frame earth` is t
 
 Status: **phase 1 done (PR #2078); the user chose (a) on 2026-11-29**: the server runs the traffic near players, one
 simulation per server region, with (c) kept as the fallback phase P7 if the server goes over budget (section 4).
-P1 waits for #2064's runtime PR #2068; meanwhile the snapshot format (P3's pure part) and `StepCar`'s profile.
+Done since:
+- P3's pure part (#2084);
+- P2's hosts (#2102);
+- **P1** (#2125: `Traffic.Drawn`, the clock once a tick, `Foci` / `CarBudget` / `UseGraphs`);
+- **P2** (#2136: every server region's host drives an undrawn `Traffic` at 30 Hz, `--servertrafficcheck`).
+
+Next: P3's `TrafficNet`, which sends the paths and motions.
 
 ## 1. Today
 
@@ -46,7 +52,10 @@ graphs' heap; `tools/trafficnetproto.sh` is the replication prototype (`Net/Traf
 | The same spot on leaves | 127 cars, 3 trains | 3,783 us | 3,842 us | car ~30 us |
 | Nothing spawned (graphs only) | 0 | 37 us p50 | 127 us | |
 
-- **A car costs ~30-38 us a tick**, three times the 11 us of #353 (`perf-traffic-tick`, wall clock, Oct 2026): the
+- **Caution (found in P2, #2136)**: these CPU times came from `Core.CpuClock` with its rate calibrated by spinning, which
+  a loaded PC preempts; they read high, so take them as upper bounds. In P2 a sampled profile of the server's undrawn sim
+  put a car at ~11 us a 30 Hz step, the thread's cycles at ~50 us (see P2 below).
+- **A car costs ~30-38 us a tick** (upper bound, above), three times the 11 us of #353 (`perf-traffic-tick`, wall clock, Oct 2026): the
   rules added since (#1046 gaps, #1172 lanes ahead, #1180 narrow passes, transitions, junction paths, the crossers).
   Leaves and flat cost the same.
 - **Where it goes** (`dotnet-trace`, sampled thread time, 40 s of the #353 spot on leaves with 150 cars; PR #2084):
@@ -215,6 +224,16 @@ loopback check run in the PR, the feature checked on the **remote** peer.
 | **P5** What touches the traffic | Players knocked by a traffic car (the owner judges, as for `VehicleBody`), bots' and players' cars collide with them on the server where bots drive, race pilots (`AutoPilot.Crossing`) on the view, the trainer's ghosts, `ClearAround` as a server request, the traffic tool and the debug views on the server's state (admin), the movie recorder from the view. Rows in `bots/bot-capability-map`. | Net tier: a race through traffic (`tools/racecheck.sh` with traffic on), a bot drives through a junction with server traffic; `tests/TO-TEST-BY-HUMAN.md` rows for the feel |
 | **P6** Timetabled buses on the server | #2064's driver (`BusTimetable`, schedule and catch-up) runs inside the region's sim, unchanged; buses replicated as vehicles of kind Bus. Boarding is #2064's next step (its own issue). | Net tier: two clients at a stop see the same bus arrive at the same timetabled minute |
 | **P7** (only if section 4's budget is short) Cosmetic filler | Beyond the shared ring, each client's own cars as today, non-solid, fading out as they come within the ring. | Measured first: the server over budget at 32 spread players |
+
+### P2's measurement (#2136, loaded PC)
+
+- Junction fixture, 3 bots: one region, 23-29 cars (budget 36) at 63-68 km/h, RESULT ok.
+- Geneva on B4's leaves, 3 bots: their own ENU region. The graph (43k road / 36k rail edges) read in 17 s and built in
+  37 s, off-thread; 36 cars and 2 trains at 40 km/h.
+- A car a 30 Hz step: ~50 us by the thread's cycles, ~11 us by a sampled profile (`StepCar` ~0.23 ms a step for ~20
+  cars; the whole sim 1.8 % of the server's main thread). One cluster at the defaults is 0.2-0.85 ms of a 60 Hz frame:
+  **7 to 30 clusters within the 6 ms budget**. To be settled on the deploy server (Linux, unloaded) with
+  `--servertrafficcheck`.
 
 ## 6. What changes where
 

@@ -107,6 +107,8 @@ internal sealed partial class XrCabControls : Node3D
                                         // a farm machine (#494) has the bus's two pokes: kneel lowers its implement, destination its auger or delivery
                                         + (t.IsBus || t.Spec.Farm ? "-bus" : "") + (t.Spec.Body is TruckBody.Tipper or TruckBody.Mixer ? "-work" : ""),
             Car when p.InCockpit => "car",
+            // a train's cab (#71): the controller lever, the reverser, the emergency button and the doors on the desk
+            Train when p.InCockpit => "train",
             Airliner { Spec.Spacecraft: true } => "shuttle",
             Airliner => "airliner",
             _ when p.Ride == RideKind.Steamer => "steamer",
@@ -234,6 +236,17 @@ internal sealed partial class XrCabControls : Node3D
             // −z ahead), so the poke sits on the drawn remote; it steps the assist level
             Add(Kind.Poke, player?.Vehicle is Bicycle bike ? EBikeRemote(bike) : new Vector3(-0.2f, -0.45f, -0.35f),
                 plus: PlayerInput.EngineToggle);
+        }
+        else if (context == "train")
+        {
+            // the master controller on the desk, left of the driver (#71, TrainMeshBuilder.Cab's lever): pushed forward is
+            // power, pulled back braking; it holds the action while the hand holds it there, and stays where it is let go
+            Add(Kind.Hold, new(-0.42f, -0.6f, -0.62f), Vector3.Forward, PlayerInput.Throttle, PlayerInput.Brake);
+            // the reverser beside it: forward a step toward F, back a step toward R (standing)
+            Add(Kind.Spring, new(-0.25f, -0.62f, -0.5f), Vector3.Forward, PlayerInput.ShiftUp, PlayerInput.ShiftDown, 0.05f);
+            // the red emergency button and the doors' button right of the dials
+            Add(Kind.Poke, new(0.32f, -0.55f, -0.6f), plus: PlayerInput.Jump);
+            Add(Kind.Poke, new(0.45f, -0.55f, -0.55f), plus: PlayerInput.CarDoor);
         }
         else if (context == "steamer")
             // the whistle cord overhead: pulled down, it blows
