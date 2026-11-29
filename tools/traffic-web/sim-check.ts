@@ -33,7 +33,7 @@ const name = (m: number) => MODE_NAMES[m];
 let clock = performance.now();
 const graph = buildGraph(region);
 const lanes = graph.lanes;
-const per = (f: (m: Mode) => number) => MODES.map(m => `${f(m)} ${name(m)}`).join(", ");
+const per = (f: (m: Mode) => number | string) => MODES.map(m => `${f(m)} ${name(m)}`).join(", ");
 console.log(`[sim-check] ${file}: ${lanes.length} lanes (${per(m => lanes.filter(l => l.modes & m).length)}), ${graph.zoneCount} conflict zones, `
   + `generators ${per(m => graph.generators.filter(g => g.mode === m).length)} (${per(m => Math.round(graph.generators.filter(g => g.mode === m).reduce((a, g) => a + g.perSecond * 60, 0) * 10) / 10)} a minute), `
   + `${graph.destinations.length} destinations; graph in ${((performance.now() - clock) / 1000).toFixed(2)} s`);
@@ -189,6 +189,7 @@ if (has(TRAM)) {
   console.log(`[sim-check] trams: ${st.made[TRAM]} made of ${due.toFixed(1)} due, ${trips.length} trips done (${trips.map(t => `${(t.at - t.born).toFixed(0)} s for ${t.dist.toFixed(0)} m`).slice(0, 6).join(", ")}${trips.length > 6 ? ", ..." : ""}), `
     + `${late.length} late, ${st.halts} stops served, ${sim.waiting(TRAM)} waiting to start at the end`);
   if (st.made[TRAM] < Math.floor(due * 0.6)) fail(`trams made ${st.made[TRAM]} of ${due.toFixed(1)} due`);
+  for (const t of late.slice(0, 4)) console.log(`  late: tram from generator ${t.gen} (${graph.generators[t.gen]?.endpoint.junction} ${graph.generators[t.gen]?.endpoint.arm}), made at ${t.born.toFixed(0)} s, ${(t.at - t.born).toFixed(0)} s for ${t.dist.toFixed(0)} m`);
   if (late.length > 0) fail(`${late.length} tram trips far behind their time`);
   if (sim.waiting(TRAM) > trams.length) fail(`${sim.waiting(TRAM)} trams waiting to start`);
 }
@@ -196,7 +197,7 @@ if (has(TRAM)) {
 // no gridlock
 const stuck = sim.stuck(stillLimit), longest = st.longestStill;
 const lateIn = st.spawned - halfSpawned, lateOut = st.arrived + st.lost - halfArrived;
-console.log(`[sim-check] gridlock: the longest a mover stood ${longest.toFixed(0)} s (limit ${stillLimit.toFixed(0)} s), ${stuck.length} over it at the end; last half ${lateIn} made, ${lateOut} arrived (${(100 * lateOut / Math.max(1, lateIn)).toFixed(0)} %)`);
+console.log(`[sim-check] gridlock: the longest a mover stood ${longest.toFixed(0)} s (${st.longestWho}; limit ${stillLimit.toFixed(0)} s), ${stuck.length} over it at the end; last half ${lateIn} made, ${lateOut} arrived (${(100 * lateOut / Math.max(1, lateIn)).toFixed(0)} %)`);
 for (const c of stuck.slice(0, 8)) {
   const l = lanes[c.lane];
   console.log(`  ${name(c.mode)} ${c.id} on lane ${c.lane} (${l.kind}) s ${c.s.toFixed(1)}/${l.length.toFixed(1)}, standing ${c.still.toFixed(0)} s, why ${c.why}, claimed ${c.claimed.length}`);

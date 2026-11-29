@@ -14,7 +14,7 @@
 
 import { stateAt } from "../signals.ts";
 import type { Aspect } from "../region.ts";
-import { CAR, CAR_LENGTH, CHANGE_COST, MODE_PARAMS, RIDER, TRAM, WALKER, changesOf, paceOf, pointAt, project, vmaxAt } from "./graph.ts";
+import { CAR, CAR_LENGTH, CHANGE_COST, MODE_NAMES, MODE_PARAMS, RIDER, TRAM, WALKER, changesOf, paceOf, pointAt, project, vmaxAt } from "./graph.ts";
 import type { Graph, Lane, Mode, Zone } from "./graph.ts";
 import { Random } from "./random.ts";
 
@@ -89,6 +89,8 @@ export interface Stats {
   redRuns: { car: number; mode: Mode; signal: number; group: number; t: number; aspect: Aspect }[];
   crossings: Crossing[];
   longestStill: number;
+  /** Who stood longest, where and why (for the checks). */
+  longestWho: string;
   changes: number;
   /** seconds cars stood giving way to walkers, riders and trams (a zone whose other side is one of them) */
   yieldSeconds: Record<number, number>;
@@ -107,7 +109,7 @@ export class Simulation {
   cars: Car[] = [];
   readonly stats: Stats = {
     spawned: 0, arrived: 0, lost: 0, noWay: 0, dropped: 0, rerouted: 0, made: { 1: 0, 2: 0, 4: 0, 8: 0 }, done: { 1: 0, 2: 0, 4: 0, 8: 0 },
-    redRuns: [], crossings: [], longestStill: 0, changes: 0, yieldSeconds: { 2: 0, 4: 0, 8: 0 }, tramTrips: [], halts: 0,
+    redRuns: [], crossings: [], longestStill: 0, longestWho: "", changes: 0, yieldSeconds: { 2: 0, 4: 0, 8: 0 }, tramTrips: [], halts: 0,
   };
   /** keep every crossing of a stop line (the checks read them); off in the page */
   record = true;
@@ -175,7 +177,10 @@ export class Simulation {
       if (ds > limit[i]) { ds = Math.max(0, limit[i]); v = Math.min(v, ds / dt); }
       c.v = v;
       c.still = v < 0.1 ? c.still + dt : 0;
-      if (c.still > this.stats.longestStill && c.why !== "halt") this.stats.longestStill = c.still;
+      if (c.still > this.stats.longestStill && c.why !== "halt") {
+        this.stats.longestStill = c.still;
+        this.stats.longestWho = `${MODE_NAMES[c.mode]} ${c.id} on lane ${c.lane} s ${c.s.toFixed(1)}, why ${c.why}${c.waitFor >= 0 ? ` for lane ${c.waitFor}` : ""}`;
+      }
       // a car standing for a walker, rider or tram it gives way to
       if (c.mode === CAR && v < 0.1 && c.waitFor >= 0) {
         const m = this.primary(this.graph.lanes[c.waitFor]);
@@ -263,6 +268,24 @@ export class Simulation {
         break;
       }
     }
+  }
+
+  /**
+   * #2109: takes in a mover from another simulation (the editor's live rebuild keeps those on unchanged lanes): a fresh one of its
+   * mode at `lane`, `s`, `v` toward `dest`, keeping its habit, pace and clock fields; put on its lane at once, so the next step's
+   * generators see it.
+   */
+  adopt(from: Car, lane: number, dest: number, gen = -1): Car {
+    const P = MODE_PARAMS[from.mode];
+    const car: Car = {
+      id: this.nextId++, mode: from.mode, len: P.length, wid: P.width, top: from.top, lane, s: from.s, v: from.v, dest, gen, habit: from.habit,
+      odo: 0, plan: [], hist: [{ lane, start: -from.s }], lat: 0, from: -1, fromArc: 0, claims: [], claimed: [], gates: [], goAt: from.goAt,
+      still: from.still, amberGo: -1, changedAt: from.changedAt, born: from.born, served: from.served.slice(), dwellUntil: -1, wantSide: 0,
+      mustChange: false, why: "free", lead: -1, waitFor: -1, changeWhy: "", required: false,
+    };
+    this.cars.push(car);
+    this.put(lane, car, car.s, true);
+    return car;
   }
 
   /** Seconds of amber left for a lit junction lane's group (0 when it is not amber). */
@@ -724,10 +747,12 @@ export class Simulation {
    * with no rule take turns), a gap where it gives way. Sets why and the ask for a turn.
    */
   private free(c: Car, l: Lane, z: Zone): boolean {
+    // a rider turning right on red gives way to everyone there (5.18: it goes only where it is clear)
+    const yields = z.yields || c.mode === RIDER && l.signal >= 0 && l.group >= 0 && stateAt(this.graph.signals[l.signal], l.group, this.t) !== "green";
     if (this.holders[z.id] > 0 && this.holderLane[z.id] !== l.id) {
       // held from the other side: unless it gives way here, it asks for its turn
-      if (!z.yields && (this.askLane[z.id] < 0 || this.t - this.askLast[z.id] > 0.5)) { this.askLane[z.id] = l.id; this.askSince[z.id] = this.t; }
-      if (!z.yields && this.askLane[z.id] === l.id) this.askLast[z.id] = this.t;
+      if (!yields && (this.askLane[z.id] < 0 || this.t - this.askLast[z.id] > 0.5)) { this.askLane[z.id] = l.id; this.askSince[z.id] = this.t; }
+      if (!yields && this.askLane[z.id] === l.id) this.askLast[z.id] = this.t;
       c.why = "zone";
       c.waitFor = z.other;
       return false;
@@ -742,7 +767,7 @@ export class Simulation {
       c.waitFor = z.other;
       return false;
     }
-    if (z.yields && this.coming(z, l.id)) { c.why = "gap"; c.waitFor = z.other; return false; }
+    if (yields && this.coming(z, l.id)) { c.why = "gap"; c.waitFor = z.other; return false; }
     return true;
   }
 
@@ -763,8 +788,9 @@ export class Simulation {
     this.holders[z.id]++;
     this.holderLane[z.id] = l.id;
     if (this.askLane[z.id] === l.id) this.askLane[z.id] = -1;
-    // (a zone at the lane's end runs on over the band past it: a little longer)
-    c.claims.push({ zone: z.id, lane: l.id, until: start + z.out + c.len + (z.out > l.length - 0.5 ? END_BAND : 0) });
+    // (a zone at the lane's end runs on over the band past it: a little longer; not a walker's, past whose end is the kerb or an
+    // island: one waiting on an island for the second stage held the first stage's crossing from a tram for 28 s)
+    c.claims.push({ zone: z.id, lane: l.id, until: start + z.out + c.len + (z.out > l.length - 0.5 && c.mode !== WALKER ? END_BAND : 0) });
   }
 
   /**
@@ -818,10 +844,11 @@ export class Simulation {
         if (before > 0 && !e.car.plan.slice(0, 4).includes(z.other)) continue;   // passing by, not coming this way
         // standing for something else (its light, a zone): not coming (a walker at the kerb by its red kept a turning car waiting,
         // whose queue held the crosswalk that walker needed)
-        // (but one standing for this very zone is: a walker on its green waiting for a turning car to clear it was starved by the next)
+        // (but one standing for a zone is: a walker on its green waiting for a turning car to clear its crosswalk was starved by the
+        // next one, and by riders turning right on red)
         // (nor one at its red whose green comes before this one is across: riders and turning cars took J14's crosswalk just before
         // the walkers' 4 s green and held it through it)
-        if (e.car.v < 0.3 && e.car.why !== "free" && e.car.why !== "lead" && !(e.car.waitFor === own && (e.car.why === "zone" || e.car.why === "turn"))
+        if (e.car.v < 0.3 && e.car.why !== "free" && e.car.why !== "lead" && e.car.why !== "zone" && e.car.why !== "turn"
           && !(e.car.why === "red" && other.signal >= 0 && other.group >= 0 && stateAt(this.graph.signals[other.signal], other.group, this.t + GAP_ACCEPT) === "green")) continue;
         const d = before + z.otherAt - e.s;
         if (e.s - e.car.len > z.otherOut && before === 0) continue;   // past it

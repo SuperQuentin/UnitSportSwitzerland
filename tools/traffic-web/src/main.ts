@@ -7,6 +7,7 @@ import { aspectColour, cycleTime, stateAt } from "./signals.ts";
 import { buildLayers, buildLit, drawLayers, drawLit, type Layer, type Lit } from "./plan.ts";
 import { attributionHtml } from "./import/osm-dialog.ts";
 import { Traffic } from "./traffic-view.ts";
+import { CAR, RIDER, TRAM, WALKER } from "./sim/graph.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>("map");
@@ -20,7 +21,8 @@ const clockEl = $<HTMLSpanElement>("clock");
 const scrub = $<HTMLInputElement>("scrub");
 const groupsEl = $<HTMLDivElement>("groups");
 // the cars (#2085): with them on, the lights run on the simulation's clock
-const traffic = new Traffic({ toggle: $("traffic"), seed: $("seed"), restart: $("restart"), count: $("cars") });
+const traffic = new Traffic({ toggle: $("traffic"), seed: $("seed"), restart: $("restart"), count: $("cars"),
+  modes: ([["mode-car", CAR], ["mode-rider", RIDER], ["mode-walker", WALKER], ["mode-tram", TRAM]] as const).map(([id, mode]) => ({ mode, box: $(id) as HTMLInputElement })) });
 
 let region: Region | null = null;
 let selected = -1;          // signal index
