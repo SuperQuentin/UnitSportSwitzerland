@@ -15,6 +15,7 @@ import { dist, length, pointAlong, project, round, same } from "./geom.ts";
 import { renderPanel } from "./panel.ts";
 import { halfWidth } from "./profile.ts";
 import { Renderer, type Built, type Selection, type View } from "./render.ts";
+import { attributionHtml, importText, isOsmText, openOsmDialog, type OsmDialogHost } from "../import/osm-dialog.ts";
 
 const STORE = "roadgen-editor.design";
 const HISTORY = 300;
@@ -28,6 +29,7 @@ const panelEl = $<HTMLDivElement>("inspector");
 const statusEl = $<HTMLDivElement>("status");
 const statusDot = $<HTMLSpanElement>("state");
 const errorsEl = $<HTMLUListElement>("errors");
+const attributionEl = $<HTMLDivElement>("attribution");
 const logEl = $<HTMLPreElement>("log");
 const drawBar = $<HTMLDivElement>("drawbar");
 
@@ -106,6 +108,10 @@ function apply(next: Design, text: string, label: string, reset = false) {
   selection = valid(selection, design);
   try { localStorage.setItem(STORE, text); } catch { /* a full or blocked store: the file is still there */ }
   log(`[editor] ${label}`);
+  // an imported design shows where it came from, linked (#2090: OSM's ODbL asks for it wherever the design is shown)
+  const credit = attributionHtml(design as { source?: { attribution?: string; url?: string } });
+  attributionEl.innerHTML = credit ? "Map data " + credit : "";
+  attributionEl.hidden = !credit;
   panel();
   undoBtn.disabled = at === 0;
   redoBtn.disabled = at === history.length - 1;
@@ -200,6 +206,11 @@ function download() {
 }
 
 function openText(text: string, from: string) {
+  if (isOsmText(text)) {   // OSM data (a .osm file, an Overpass answer): imported, its own box (#2090)
+    importText(osmHost, text, { name: from.replace(/\.[^.]*$/, "").replace(/[^A-Za-z0-9_.-]/g, "-") || "osm" }, from)
+      .catch(e => setStatus(`Could not import ${from}: ${(e as Error).message}`));
+    return;
+  }
   try { replace(readDesign(text), `Opened ${from}`); }
   catch (e) { setStatus(`Could not open ${from}: ${(e as Error).message}`); }
 }
@@ -209,6 +220,17 @@ fileInput.onchange = async () => {
   const f = fileInput.files?.[0];
   if (f) openText(await f.text(), f.name);
   fileInput.value = "";
+};
+
+/** #2090: the OSM import's way into the editor: RoadGen's importer in the worker, the design opened as a new one (undoable). */
+const osmHost: OsmDialogHost = {
+  importOsm: (osm, options) => builder.importOsm(osm, options),
+  open: (text, label) => {
+    try { replace(readDesign(text), label); }
+    catch (e) { setStatus(`Could not open the imported design: ${(e as Error).message}`); }
+  },
+  status: line => setStatus(line),
+  log,
 };
 
 async function loadExample() {
@@ -590,6 +612,7 @@ $<HTMLButtonElement>("new").onclick = () => replace(newDesign(), "New design");
 $<HTMLButtonElement>("open").onclick = () => fileInput.click();
 $<HTMLButtonElement>("save").onclick = download;
 $<HTMLButtonElement>("example").onclick = loadExample;
+$<HTMLButtonElement>("osm").onclick = () => openOsmDialog(osmHost);
 $<HTMLButtonElement>("fit").onclick = fit;
 $<HTMLButtonElement>("finish").onclick = finishDrawing;
 $<HTMLButtonElement>("cancel").onclick = () => { cancelDrawing(); setTool("select"); };

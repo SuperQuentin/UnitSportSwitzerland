@@ -18,7 +18,8 @@ file system, and a rebuild of only what an edit touches. `tools/RoadGen/Design/`
     `ring` (`kreisel`);
   - `stretches`: OSM rows by metres along (in order, not overlapping, a gap unmapped): `lanes`, `lanesForward`/`Backward`,
     `turnForward`/`Backward` (a list per lane of its arrows), `bikeForward`/`Backward` (`bicycle:lanes`), `tram`,
-    `destination*`, and `sidewalk`/`cycleway` overriding the road's;
+    `destination*`, and `sidewalk`/`cycleway` overriding the road's; since #2090 also `sidewalkLeft/Right`, `cyclewayLeft/Right`
+    (one side, left and right of the drawing) and `width` (OSM metres), written into the overlay's per-side and width columns;
   - a track: `tracks` 1 or 2, `narrowGauge`, `onStreet` (TLM `auf_strasse`).
   The cross section is this **profile**: the class sizes it, the counts and toggles say what it holds, Swiss rules lay it out.
   Explicit strip widths are not in the model (they would be a new input to `CrossSectionPlanner`, #2066 phase 6).
@@ -26,6 +27,8 @@ file system, and a rebuild of only what an edit touches. `tools/RoadGen/Design/`
   carriageways); every node must be a road's end. `expect` (per compass arm, `L|T|R`) is a check, not an input.
 - **Crossings** (road, metres along, `kind` = OSM `crossing=*`, optional ordered `tags`), **tramStops**, **buildings**
   (axis-aligned boxes and a height), **zones** (km tile, canton: the heads, plates and poles differ per canton, #1038).
+- **Source** (#2090): an imported design's `source` (OSM: the attribution and link the ODbL asks a page to show, the box, the
+  projection and how to map back; `osm-design-import`). Null for a drawn design.
 - **Ids**: every element has a stable `id` (letters, digits, `-_.`). A road's TLM uuid is `{uuidPrefix-id}`: the planners hash
   the uuid (a street's bike path layout), so a road keeps its look while its id stays. `osmIdBase` numbers the OSM ways
   and nodes (never read back: collisions are harmless).
@@ -59,18 +62,17 @@ The model is OSM- and TLM-shaped on purpose, so phase 5's OSM import (an OSM `hi
 
 ## Partial rebuilds
 
-`build.Rebuild(edited)`: the tiles whose input changed (`ChangedTiles`: raw road bytes or keys, buildings, the tiles of a
-road whose rows or tags changed, old and new; a changed signal's nodes, a crossing's point and its road's ends, a tram stop;
-a changed zone's tile and its neighbours), then only the blocks that hold one of them or **read** one in the previous build
-(the halo, a line followed out to its end, #1660). The rest is kept. A change to the area, ids or names builds it whole.
-`--design-check` rebuilds a few edits (an end moved, lanes, sidewalks, a road removed or added, a building, a signal
-removed) and compares each with a full build of the edited design.
+Replaced by #2077: `build.Rebuild(edited)` builds the edit's context alone (the roads a few hops of the road graph from what
+changed, the tiles they write, every road those tiles are planned from) and keeps every other tile; `--design-check` compares
+every edit with a full build of the edited design. How, why it is exact, the numbers and the editor's call shape:
+`roadgen-junction-rebuild`. (#2069's version reran whole blocks: 8-18 s for one edit, the numbers below.)
 
 ## Commands
 
 - `RoadGen --design FILE --out DIR [--temp DIR] [--block-size N] [--junctions old|new]`: the design's chunk directory, as
   `--test-region` writes its (FILE `test-region` = its design). Clears DIR only if a design command wrote it.
-- `RoadGen --design-check [FILE] --out SCRATCH [--block-sizes 6,2,1]`: JSON round trip, memory vs file, partial vs full.
+- `RoadGen --design-check [FILE] --out SCRATCH [--block-sizes 6] [--sweep N]`: JSON round trip, memory vs file, each edit's rebuild
+  vs a full build (`roadgen-junction-rebuild`).
 - `RoadGen --design-dump FILE`: the test region's design (the example).
 
 ## Numbers
@@ -98,7 +100,7 @@ per block: the same region on 250 m cells (`--tiling-check --tilings "0,0,0,1000
 the same 45 junctions, 29 signals and 109 approaches, at 0.22 s per block against 1.3 s per 1 km block (218 blocks 47 s, 31 blocks 40 s).
 Paint and 2 poles differed there (a #1660 tiling bar, not this PR's).
 
-**Proposal for the editor (phase 3)**: the unit of a live rebuild should be the **junction**, not the tile: each block plans
+**Proposal for the editor (phase 3)** (#2077 took it as far as the tile; the junction plans stayed whole, why: `roadgen-junction-rebuild`): the unit of a live rebuild should be the **junction**, not the tile: each block plans
 every junction it reads, so a block's cost is set by its context, not its size. The planners could keep each junction's
 plan keyed by its inputs (the arms' lines and rows, the nodes near it), and a rebuild re-plan only the junctions whose
 inputs changed (the edited road's two ends and the streets between), the other blocks' writes kept. Until then: 6 km

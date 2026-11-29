@@ -118,6 +118,20 @@
   #bottom { position: fixed; left: var(--gap); bottom: var(--gap); width: min(480px, calc(100vw - 2 * var(--gap) - 384px)); padding: 10px 12px; max-height: 42vh;
     display: flex; flex-direction: column; gap: 6px; }
   #statusrow { display: flex; gap: 10px; align-items: center; }
+  /* #2090: the OSM import's dialog and the imported design's attribution (ODbL) */
+  #attribution { position: fixed; right: calc(360px + 2 * var(--gap)); bottom: var(--gap); padding: 4px 10px; font-size: 12px; }
+  #attribution a, #osm-dialog a { color: var(--amber); }
+  #osm-dialog { max-width: 420px; padding: 16px; color: inherit; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 12px; }
+  #osm-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+  #osm-dialog h2 { margin: 0 0 10px; font-size: 16px; }
+  #osm-dialog form { display: flex; flex-direction: column; gap: 6px; }
+  #osm-dialog input[type=text], #osm-dialog select { padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(0, 0, 0, 0.25); }
+  #osm-dialog label.check { display: flex; gap: 8px; align-items: center; }
+  #osm-dialog input[type=checkbox] { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; }
+  #osm-dialog button.primary { background: var(--amber); border-color: var(--amber); color: #1d1a12; }
+  .osm-note { margin: 4px 0 0; font-size: 12px; opacity: 0.75; }
+  .osm-error { margin: 0; min-height: 1em; color: #ffb3b5; font-size: 12px; }
+  .osm-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
   #state { width: 10px; height: 10px; border-radius: 50%; background: var(--faint); flex: none; }
   #state[data-state="checking"], #state[data-state="building"], #state[data-state="starting"] { background: var(--amber); animation: pulse 1s infinite alternate; }
   #state[data-state="built"] { background: var(--good); }
@@ -136,6 +150,7 @@
     #toolbar { max-width: calc(100vw - 2 * var(--gap)); }
     #toolbar h1 { display: none; }
     #side { top: auto; left: var(--gap); width: auto; height: 44vh; }
+    #attribution { right: var(--gap); bottom: calc(44vh + 2 * var(--gap)); }
     #bottom { width: auto; right: var(--gap); bottom: calc(44vh + 2 * var(--gap)); max-height: 20vh; }
     #drawbar { top: auto; bottom: calc(44vh + 20vh + 3 * var(--gap)); }
     button { min-height: 40px; }
@@ -151,6 +166,7 @@
   <button id="open" title="Open a design .json (Ctrl+O), or drop one on the page">Open</button>
   <button id="save" title="Save the design as .json (Ctrl+S)">Save</button>
   <button id="example" title="The traffic-lights test region's design (#386): a whole build takes a minute or two">Example</button>
+  <button id="osm" title="A real place from OpenStreetMap (a .osm file dropped on the page works too)">Import OSM</button>
   <span class="sep"></span>
   <button id="tool-select" aria-pressed="true" title="Select and move (V)">Select<kbd>V</kbd></button>
   <button id="tool-draw" aria-pressed="false" class="" title="Draw a road (R)">Draw road<kbd>R</kbd></button>
@@ -158,7 +174,7 @@
   <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo">&#x21B6; Undo</button>
   <button id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">&#x21B7; Redo</button>
   <button id="fit" title="Fit the design in view (F)">Fit<kbd>F</kbd></button>
-  <input id="file" type="file" accept=".json,application/json" hidden>
+  <input id="file" type="file" accept=".json,.osm,application/json" hidden>
 </div>
 
 <div id="drawbar" class="glass" hidden>
@@ -187,6 +203,8 @@
   <details><summary>RoadGen's log</summary><pre id="log"></pre></details>
   <p style="margin: 6px 0 0; font-size: var(--tiny); color: var(--faint)"><a href="about.html">About and licences</a> &middot; imported map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></p>
 </section>
+
+<div id="attribution" class="glass" hidden></div>
 
 <script type="module" src="js/editor/app.js"></script>
 </body>

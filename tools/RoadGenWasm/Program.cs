@@ -138,4 +138,14 @@ public static partial class Bench
         _states = JsonWriter.SignalStates(region);
         return JsonWriter.Sha256(_json);
     }
+
+    /// <summary>
+    /// #2090: an OpenStreetMap area (Overpass JSON, as tools/traffic-web/src/import/overpass.ts fetches it, or a .osm file's XML) as a
+    /// design. <paramref name="optionsJson"/>: <c>{"bbox": [s, w, n, e], "paths", "buildings", "tracks", "name"}</c>, all optional.
+    /// Returns <c>{ok, design, warnings: [{severity, id, path, message}], counts}</c>; the design's <c>source</c> holds the attribution
+    /// the page must show (© OpenStreetMap contributors, ODbL).
+    /// </summary>
+    [JSExport]
+    public static string ImportOsm(string osmText, string optionsJson) =>
+        UnitSport.Tools.RoadGen.Design.Osm.OsmCommands.ResultJson(osmText, optionsJson);
 }

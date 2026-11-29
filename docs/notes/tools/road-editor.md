@@ -30,6 +30,11 @@ RoadGen (WebAssembly in the page's Web Worker, `roadgen-wasm`) checks the design
   built. Each design is checked first (`Validate`, milliseconds) and built after (`BuildDesign`).
 - `app.ts`: state, undo and redo (whole design texts, 300 deep), mouse, touch and keys, snapping, files, the autosave
   (`localStorage` `roadgen-editor.design`), `window.editor` for the checks.
+- `../import/` (#2090, `osm-design-import`): **Import OSM** (`osm-dialog.ts`) takes a place (latitude, longitude or an
+  openstreetmap.org link) and a size, fetches the box from Overpass (`overpass.ts`), has RoadGen import it in the worker
+  (`Builder.importOsm`, `ImportOsm`) and opens the design as a new one; a dropped `.osm` or Overpass file is imported too. The
+  editor draws no map, so the place is typed, not boxed. An imported design's `source` shows as a linked "Map data © OpenStreetMap
+  contributors" (`#attribution`; ODbL): keep it visible. Check: `import-browser.mjs`.
 
 ## The swap point for a faster rebuild
 

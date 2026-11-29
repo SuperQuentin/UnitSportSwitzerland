@@ -95,13 +95,13 @@ export function readDesign(text: string): Design {
 
 /** Members in RoadDesign.cs's order (the C# serializer's); a member the editor does not know goes after them, as it came. */
 const ORDER: Record<string, string[]> = {
-  design: ["schema", "name", "label", "ids", "area", "roads", "signals", "crossings", "tramStops", "buildings", "zones"],
+  design: ["schema", "name", "label", "ids", "area", "roads", "signals", "crossings", "tramStops", "buildings", "zones", "source"],
   ids: ["uuidPrefix", "osmIdBase"],
   area: ["origin", "tilesE", "tilesN", "ground", "spawn"],
   road: ["id", "kind", "points", "class", "importance", "owner", "highway", "oneWay", "sidewalk", "cycleway", "divided", "ring",
     "stretches", "tracks", "narrowGauge", "onStreet"],
   stretch: ["from", "to", "lanes", "lanesForward", "lanesBackward", "turnForward", "turnBackward", "bikeForward", "bikeBackward", "tram",
-    "sidewalk", "cycleway", "destinationForward", "destinationBackward", "destinationLanesForward", "destinationLanesBackward"],
+    "sidewalk", "sidewalkLeft", "sidewalkRight", "cycleway", "cyclewayLeft", "cyclewayRight", "width", "destinationForward", "destinationBackward", "destinationLanesForward", "destinationLanesBackward"],
   signal: ["id", "at", "nodes", "note", "expect"],
   crossing: ["id", "road", "along", "kind", "tags"],
   tramStop: ["id", "name", "at"],

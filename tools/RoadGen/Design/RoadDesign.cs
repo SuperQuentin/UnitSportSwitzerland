@@ -34,6 +34,38 @@ public sealed class RoadDesign
     public List<DesignBuilding> Buildings { get; set; } = [];
     /// <summary>Canton zones by km tile (signal heads, plates and pole colours differ per canton); every other tile is the default zone.</summary>
     public List<DesignZone> Zones { get; set; } = [];
+    /// <summary>
+    /// Where the design came from when it was imported (#2090: an OpenStreetMap area), with the attribution its licence asks for: a
+    /// page showing the design shows <see cref="DesignSource.Attribution"/> linked to <see cref="DesignSource.Url"/>. Null = drawn.
+    /// </summary>
+    public DesignSource? Source { get; set; }
+}
+
+/// <summary>
+/// The data a design was imported from (#2090) and how its points map back to the place: <see cref="Kind"/> <c>osm</c> (ODbL 1.0:
+/// "© OpenStreetMap contributors" with the copyright link, docs/notes/tools/osm-odbl-licence.md). <see cref="Projection"/> says
+/// how latitude and longitude became metres: <c>lv95</c> (inside Switzerland: a design point plus <see cref="Lv95Offset"/> is the
+/// real LV95 point, the km tiles the real ones) or <c>enu</c> (a local tangent plane at <see cref="Centre"/>, which lies at the
+/// design point <see cref="Anchor"/>, x east and y north).
+/// </summary>
+public sealed class DesignSource
+{
+    public string Kind { get; set; } = "osm";
+    public string Attribution { get; set; } = "© OpenStreetMap contributors";
+    public string Url { get; set; } = "https://www.openstreetmap.org/copyright";
+    public string Licence { get; set; } = "ODbL-1.0";
+    /// <summary>The box imported, WGS84 degrees: south, west, north, east.</summary>
+    public List<double>? Bbox { get; set; }
+    /// <summary>The box's centre, WGS84 degrees: latitude, longitude.</summary>
+    public List<double>? Centre { get; set; }
+    /// <summary><c>lv95</c> or <c>enu</c>.</summary>
+    public string? Projection { get; set; }
+    /// <summary>The design point at <see cref="Centre"/>.</summary>
+    public DesignPoint? Anchor { get; set; }
+    /// <summary>lv95 only: added to a design point gives its real LV95 point (metres).</summary>
+    public DesignPoint? Lv95Offset { get; set; }
+    /// <summary>The data's date (Overpass's <c>timestamp_osm_base</c>, a .osm file's), as given.</summary>
+    public string? Timestamp { get; set; }
 }
 
 /// <summary>
@@ -140,8 +172,16 @@ public sealed class DesignStretch
     public bool Tram { get; set; }
     /// <summary>Overrides the road's <see cref="DesignRoad.Sidewalk"/> here; null = the road's.</summary>
     public string? Sidewalk { get; set; }
+    /// <summary>OSM <c>sidewalk:left</c> / <c>:right</c> (<c>yes</c>, <c>no</c>, <c>separate</c>; left and right of the drawing direction): one side, over <see cref="Sidewalk"/> (#2090).</summary>
+    public string? SidewalkLeft { get; set; }
+    public string? SidewalkRight { get; set; }
     /// <summary>Overrides the road's <see cref="DesignRoad.Cycleway"/> here; null = the road's.</summary>
     public string? Cycleway { get; set; }
+    /// <summary>OSM <c>cycleway:left</c> / <c>:right</c> (the <see cref="Cycleway"/> values; left and right of the drawing direction): one side, over <see cref="Cycleway"/> (#2090).</summary>
+    public string? CyclewayLeft { get; set; }
+    public string? CyclewayRight { get; set; }
+    /// <summary>OSM <c>width</c>: the carriageway's metres (#2090). The planners take it within 0.6 to 1.6 times the class's width.</summary>
+    public double? Width { get; set; }
     /// <summary>OSM <c>destination:forward</c>: the places this way leads.</summary>
     public List<string>? DestinationForward { get; set; }
     public List<string>? DestinationBackward { get; set; }

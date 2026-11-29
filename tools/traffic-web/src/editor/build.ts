@@ -53,6 +53,22 @@ export class Builder {
 
   get running() { return this.busy || this.waiting !== null; }
 
+  private imports = new Map<number, { resolve: (r: string) => void; reject: (e: Error) => void }>();
+  private early: (() => void)[] = [];
+
+  /**
+   * #2090: OSM data (Overpass JSON or .osm XML) turned into a design by RoadGen in the worker (RoadGenWasm's ImportOsm, options as
+   * JSON); resolves with its answer's text. Queued behind a running build: the worker does one thing at a time.
+   */
+  importOsm(osm: string, options: unknown): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const id = ++this.id;
+      this.imports.set(id, { resolve, reject });
+      const send = () => this.worker.postMessage({ cmd: "importOsm", id, osm, options: JSON.stringify(options ?? {}) });
+      if (this.ready) send(); else this.early.push(send);
+    });
+  }
+
   private pump() {
     if (!this.ready || this.busy || !this.waiting) return;
     const { text, reset } = this.waiting;
@@ -67,7 +83,13 @@ export class Builder {
   }
 
   private message(m: any) {
-    if (m.type === "ready") { this.ready = true; this.on.state("idle", "RoadGen is ready."); this.pump(); return; }
+    if (m.type === "ready") { this.ready = true; this.on.state("idle", "RoadGen is ready."); for (const f of this.early.splice(0)) f(); this.pump(); return; }
+    const imported = this.imports.get(m.id);
+    if (imported && (m.type === "imported" || m.type === "error")) {
+      this.imports.delete(m.id);
+      if (m.type === "imported") imported.resolve(m.result); else imported.reject(new Error(m.message));
+      return;
+    }
     if (m.type === "log") { this.on.log(m.line); return; }
     const job = this.sent.get(m.id);
     if (m.type === "checked" && job) {
