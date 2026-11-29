@@ -44,6 +44,7 @@ public partial class ServerTraffic : Node
     private readonly bool _check = CmdArgs.Has("--servertrafficcheck");
     private readonly double _checkFor = CmdArgs.Double("--servertrafficcheck") ?? 60;
     private double _clock, _reviewAt, _logAt = 5;
+    private double _checkStart = -1;
 
     /// <summary>One region's traffic.</summary>
     public sealed class Host
@@ -53,6 +54,12 @@ public partial class ServerTraffic : Node
         /// <summary>The foci in the region's frame, flat (x, z).</summary>
         public readonly List<Vector2> Flat = new();
         public ServerTrafficGraphs.Built? Graphs;
+        /// <summary>The foci in the region's frame (world), and the bodies there (the cars mind them).</summary>
+        public readonly List<Vector3> World = new();
+        public readonly List<FootPlayer> Bodies = new();
+        /// <summary>Its simulation (#2062 P2): undrawn, on its graphs, round its foci, at 30 Hz; null until its first graphs.</summary>
+        public Traffic? Sim;
+        internal readonly List<(Vector3 Pos, Vector3 Vel)> Seen = new();
         public bool Building;
         public int Builds;
         public double EmptySince = double.NaN;
@@ -60,7 +67,7 @@ public partial class ServerTraffic : Node
         public int WantCars, WantRiders, WantTrains, Cars;
 
         public override string ToString() => string.Create(CultureInfo.InvariantCulture,
-            $"region {Region.Id}: {Foci.Count} foci, graph {(Graphs is { } g ? $"{g.Roads.Edges.Count} road / {g.Rails.Edges.Count} rail edges from {g.NearLeaves}/{g.Leaves} leaves, read {g.ReadMs:F0} ms, built {g.BuildMs:F0} ms" : Building ? "building" : "none")}"
+            $"region {Region.Id}: {Foci.Count} foci, {(Sim is { } sim ? $"{sim.CarCount} cars, {sim.TrainCount} trains" : "no sim")}, graph {(Graphs is { } g ? $"{g.Roads.Edges.Count} road / {g.Rails.Edges.Count} rail edges from {g.NearLeaves}/{g.Leaves} leaves, read {g.ReadMs:F0} ms, built {g.BuildMs:F0} ms" : Building ? "building" : "none")}"
                 + $" ({Builds} builds), budget cars {Cars} (wanted {WantCars}), riders {WantRiders}, trains {WantTrains}");
     }
 
@@ -90,7 +97,7 @@ public partial class ServerTraffic : Node
     private void Review()
     {
         if (ServerRegions.Instance is not { } regions) return;
-        foreach (var h in _hosts.Values) { h.Foci.Clear(); h.Flat.Clear(); }
+        foreach (var h in _hosts.Values) { h.Foci.Clear(); h.Flat.Clear(); h.World.Clear(); h.Bodies.Clear(); }
         foreach (var body in _bodies())
         {
             if (!IsInstanceValid(body) || !body.IsInsideTree()) continue;
@@ -102,6 +109,8 @@ public partial class ServerTraffic : Node
             host.Foci.Add(at);
             var w = region.Origin.ToWorld(at);
             host.Flat.Add(new Vector2(w.X, w.Z));
+            host.World.Add(w);
+            host.Bodies.Add(body);
         }
         var live = regions.All.Select(r => r.Id).ToHashSet();
         foreach (var id in _hosts.Keys.ToList())
@@ -109,7 +118,11 @@ public partial class ServerTraffic : Node
             var h = _hosts[id];
             if (h.Foci.Count > 0) { h.EmptySince = double.NaN; continue; }
             if (double.IsNaN(h.EmptySince)) h.EmptySince = _clock;
-            if (!live.Contains(id) || _clock - h.EmptySince > EmptyGrace) _hosts.Remove(id);
+            if (!live.Contains(id) || _clock - h.EmptySince > EmptyGrace)
+            {
+                h.Sim?.QueueFree();
+                _hosts.Remove(id);
+            }
         }
         var s = GameSettings.Current;
         var hosts = _hosts.Values.ToArray();
@@ -155,10 +168,41 @@ public partial class ServerTraffic : Node
             Callable.From(() =>
             {
                 h.Building = false;
-                if (built != null) h.Graphs = built;
+                if (built != null)
+                {
+                    h.Graphs = built;
+                    RunSim(h).UseGraphs(built.Roads, built.Rails);
+                }
                 if (_check && built != null) GD.Print($"[servertraffic] {h}");
             }).CallDeferred();
         });
+    }
+
+    /// <summary>The host's simulation, made with its first graphs: undrawn, in its region's world, stepping every 2nd tick.</summary>
+    private Traffic RunSim(Host h)
+    {
+        if (h.Sim is { } sim && IsInstanceValid(sim)) return sim;
+        var traffic = new Traffic(null!, h.Region.Origin)
+        {
+            Name = $"Traffic{h.Region.Id}",
+            Drawn = false,
+            TickEvery = 2,
+            Focus = () => h.World.Count > 0 ? h.World[0] : null,
+            Foci = () => h.World,
+            CarBudget = () => h.Cars,
+            // the region's players and bots, where they are now (the cars make way and wait for them)
+            Obstacles = () =>
+            {
+                h.Seen.Clear();
+                foreach (var b in h.Bodies)
+                    if (IsInstanceValid(b)) h.Seen.Add((h.Region.Origin.ToWorld(b.Global), b.WorldVelocity));
+                return h.Seen;
+            },
+        };
+        // in its region's world (its own frame and space), or the server's main one
+        (h.Region.Root as Node ?? this).AddChild(traffic);
+        h.Sim = traffic;
+        return traffic;
     }
 
     // ---- --servertrafficcheck ----
@@ -169,14 +213,27 @@ public partial class ServerTraffic : Node
         {
             _logAt = _clock + 5;
             GD.Print($"[servertraffic] t={_clock:F0}s {_hosts.Count} hosts, {_graphs.Held} leaves' roads held");
-            foreach (var h in _hosts.Values) GD.Print($"[servertraffic] {h}");
+            foreach (var h in _hosts.Values)
+            {
+                GD.Print($"[servertraffic] {h}");
+                if (h.Sim is { } sim)
+                {
+                    var whole = sim.ModeCost(MoverKind.Car);
+                    var steps = sim.ModeCost(MoverKind.Train);
+                    GD.Print(string.Create(CultureInfo.InvariantCulture,
+                        $"[servertraffic] region {h.Region.Id} sim: a step {whole.Us:F0} us of CPU (car and train steps {steps.Us:F0} us) for {whole.Count:F0} cars, {(whole.Count > 0 ? steps.Us / whole.Count : 0):F1} us a car, at 30 Hz; avg {sim.AverageCarSpeed * 3.6f:F0} km/h"));
+                    sim.ResetTickCost();
+                }
+            }
         }
-        if (_clock < _checkFor) return;
+        // the end by the wall clock: a loaded server's frames run slow, and its own clock with them
+        if (_checkStart < 0) _checkStart = RealClock.Now;
+        if (RealClock.Now - _checkStart < _checkFor) return;
         var withFoci = _hosts.Values.Where(h => h.Foci.Count > 0).ToList();
-        var bad = withFoci.Where(h => h.Graphs is not { Roads.Edges.Count: > 0 }).ToList();
+        var bad = withFoci.Where(h => h.Graphs is not { Roads.Edges.Count: > 0 } || h.Sim is not { CarCount: > 0 } || h.Sim.AverageCarSpeed < 1f).ToList();
         string why = withFoci.Count == 0 ? "no region had a focus"
-            : bad.Count > 0 ? $"{bad.Count} of {withFoci.Count} regions with foci have no road graph ({string.Join("; ", bad)})"
-            : $"{withFoci.Count} regions with foci, every one with its road graph";
+            : bad.Count > 0 ? $"{bad.Count} of {withFoci.Count} regions with foci have no road graph or no moving cars ({string.Join("; ", bad)})"
+            : $"{withFoci.Count} regions with foci, every one with its road graph and its cars moving";
         bool ok = withFoci.Count > 0 && bad.Count == 0;
         GD.Print($"[servertraffic] RESULT: {(ok ? "ok" : "FAILED")} ({why})");
         GetTree().Quit(ok ? 0 : 1);

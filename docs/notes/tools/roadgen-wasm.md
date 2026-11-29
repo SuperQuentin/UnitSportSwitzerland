@@ -22,6 +22,12 @@ browser's Web Worker, build the traffic-lights test region (`signal-test-region`
   `check.ts` compares a `region.json` with another and the page's light states with .NET's.
 - **Toolchain**: the .NET 9 SDK with `dotnet workload install wasm-tools` (AOT needs it; the interpreted build relinks with it
   too). A machine without admin rights: `dotnet-install.ps1 -Channel 9.0 -InstallDir <dir>` and the workload into that SDK.
+  Workloads are per SDK feature band: on the dev PC (Nov 29) the installed SDK is 9.0.318 (band 9.0.300) and `dotnet workload
+  list` is empty (the manifests on disk are band 9.0.100's), so `build.sh` stops with NETSDK1147. Fix it once machine-wide
+  (an admin `dotnet workload install wasm-tools`), or per build: a private SDK in a scratch folder on E:, `dotnet-install.ps1
+  -Channel 9.0 -InstallDir E:\...\sdk\dotnet -NoPath`, then with `DOTNET_ROOT` and `DOTNET_CLI_HOME` set to that folder,
+  `DOTNET_MULTILEVEL_LOOKUP=0` and it first on `PATH`: `dotnet workload install wasm-tools` (signatures checked: never
+  `--skip-sign-check`), then `build.sh`; 300 MB download, about a minute; delete the folder after (#2113 did so).
   Build output never under the project folder (`build.sh` refuses it): the artifacts layout (`UseArtifactsOutput`,
   `ArtifactsPath`) keeps each project's obj apart; one shared `BaseIntermediateOutputPath` for RoadGen and TerrainFormat breaks
   the build (duplicate assembly attributes).

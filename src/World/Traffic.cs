@@ -154,6 +154,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public static Traffic? Current { get; private set; }
     public override void _EnterTree()
     {
+        // the server's undrawn simulations (#2062) are nobody's "the traffic here" and nothing a film records
+        if (!Drawn) return;
         Current = this;
         Movie.ReplayWatch.Container(this);   // recorded for the movie studio (#775)
     }
@@ -485,8 +487,23 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// <summary>The signals' clock this tick (<see cref="Terrain.SignalLamps.Clock"/>), read once (#2062 P1: 17 % of a car's step was reading it per call).</summary>
     private double _signalNow;
 
+    /// <summary>
+    /// Physics ticks a step (#2062 P2: the server's simulation steps at 30 Hz, every 2nd tick, its step the ticks' time
+    /// together); 1, every tick, a client's.
+    /// </summary>
+    public int TickEvery { get; init; } = 1;
+    private int _tickPhase;
+    private double _tickCarry;
+
     public override void _PhysicsProcess(double delta)
     {
+        if (TickEvery > 1)
+        {
+            _tickCarry += delta;
+            if (++_tickPhase % TickEvery != 0) return;
+            delta = _tickCarry;
+            _tickCarry = 0;
+        }
         float dt = (float)delta;
         if (Focus?.Invoke() is not { } focus) return;
         if (!ExternalGraphs) RebuildIfMoved(focus);

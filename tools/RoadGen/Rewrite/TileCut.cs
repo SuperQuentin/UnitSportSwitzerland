@@ -114,6 +114,7 @@ public static class TileCut
             foreach (var jp in src.JunctionPaths) Into(lines ? Centroid(jp.Points) : key)?.JunctionPaths.Add(jp);
             foreach (var c in src.CatenarySupports) Into(lines ? At(c.AX, c.AZ) : key)?.CatenarySupports.Add(c);
             foreach (var w in src.CatenaryWires) Into(lines ? Centroid(w.Points) : key)?.CatenaryWires.Add(w);
+            foreach (var s in src.Switches) Into(lines ? At(s.X, s.Z) : key)?.Switches.Add(s);   // #2063 phase 4
             foreach (var l in src.LinearProps)
             {
                 if (!lines) { Into(key)?.LinearProps.Add(l); continue; }

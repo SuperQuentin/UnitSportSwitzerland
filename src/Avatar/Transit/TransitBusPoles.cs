@@ -48,7 +48,7 @@ public static class TransitBusPoles
             var @base = new Vector3(side * BaseX, BaseY, -half + BaseAt);
             var mount = new Node3D { Name = side < 0 ? "PoleMountLeft" : "PoleMountRight", Position = @base, Scale = new Vector3(1f, 1f, -1f) };
             var pivot = new Node3D { Name = "Pivot" };
-            pivot.AddChild(new MeshInstance3D { Name = "Pole", Mesh = Mesh, MaterialOverride = body, VisibilityRangeEnd = DrawRange });
+            pivot.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Name = "Pole", Mesh = Mesh, MaterialOverride = body, VisibilityRangeEnd = DrawRange }));
             mount.AddChild(pivot);
             section.AddChild(mount);
             v.AddPole(pivot, @base);

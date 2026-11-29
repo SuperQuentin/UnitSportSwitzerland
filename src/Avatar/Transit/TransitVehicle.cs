@@ -91,13 +91,14 @@ public partial class TransitVehicle : Node3D
         if (node is GeometryInstance3D g) g.VisibilityRangeEnd = NearRange;
         foreach (var child in node.FindChildren("*", "GeometryInstance3D", true, false)) ((GeometryInstance3D)child).VisibilityRangeEnd = NearRange;
         Sections[section].AddChild(node);
+        Styles.ZoomRanges.TrackTree(node);
     }
 
     /// <summary>A section's far model: shown past <see cref="NearRange"/>.</summary>
     public void AddFar(int section, GeometryInstance3D node)
     {
         node.VisibilityRangeBegin = NearRange;
-        Sections[section].AddChild(node);
+        Sections[section].AddChild(Styles.ZoomRanges.Track(node));
     }
 
     /// <summary>A section's interior (seats, poles, handrails): shown within <see cref="InteriorRange"/>.</summary>
@@ -106,6 +107,7 @@ public partial class TransitVehicle : Node3D
         if (node is GeometryInstance3D g) g.VisibilityRangeEnd = InteriorRange;
         foreach (var child in node.FindChildren("*", "GeometryInstance3D", true, false)) ((GeometryInstance3D)child).VisibilityRangeEnd = InteriorRange;
         Sections[section].AddChild(node);
+        Styles.ZoomRanges.TrackTree(node);
     }
 
     /// <summary>A door leaf (a child of a section's near model), at its shut transform; <paramref name="open"/> where it stands open.</summary>
@@ -118,6 +120,7 @@ public partial class TransitVehicle : Node3D
     public void AddSign(Label3D sign)
     {
         sign.VisibilityRangeEnd = NearRange;
+        Styles.ZoomRanges.Track(sign);
         _signs.Add(sign);
     }
 

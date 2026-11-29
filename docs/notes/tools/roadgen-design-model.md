@@ -20,6 +20,8 @@ file system, and a rebuild of only what an edit touches. `tools/RoadGen/Design/`
     `turnForward`/`Backward` (a list per lane of its arrows), `bikeForward`/`Backward` (`bicycle:lanes`), `tram`,
     `destination*`, and `sidewalk`/`cycleway` overriding the road's; since #2090 also `sidewalkLeft/Right`, `cyclewayLeft/Right`
     (one side, left and right of the drawing) and `width` (OSM metres), written into the overlay's per-side and width columns;
+    since #1107 `busLeft`/`busRight` (`+`/`-`: a bus lane on that edge, its buses with or against the drawing; overlay v6, written
+    only by a design that has one);
   - a track: `tracks` 1 or 2, `narrowGauge`, `onStreet` (TLM `auf_strasse`).
   The cross section is this **profile**: the class sizes it, the counts and toggles say what it holds, Swiss rules lay it out.
   Or it is **explicit** (#2113, below): a `profile` of strips on the road or a stretch, built as given.

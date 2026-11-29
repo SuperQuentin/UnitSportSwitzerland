@@ -3,9 +3,12 @@ namespace UnitSport.Tools.RoadGen.Layout;
 using UnitSport.Terrain.Format;
 using UnitSport.Tools.RoadGen.Geometry;
 
-/// <summary>Who drives a connector: cars (and trucks), or riders on a bike lane.</summary>
-/// <summary>Cars, riders on a bike lane (through the core), or riders from a separated path to another (round it, #971).</summary>
-public enum ConnectorKind : byte { Car, Bike, Path }
+/// <summary>
+/// Who drives a connector: cars (and trucks), riders on a bike lane (through the core), riders from a separated path to another
+/// (round it, #971), or buses from a bus lane (#1107: into the exit's bus lane, else its car lane; <c>JPTH</c> kind
+/// <see cref="JunctionPathKind.Bus"/>). In memory only.
+/// </summary>
+public enum ConnectorKind : byte { Car, Bike, Path, Bus }
 
 /// <summary>
 /// A lane-to-lane path through a junction core (#818, step 2): from an arriving lane's centre at its arm's mouth, along the
@@ -33,7 +36,7 @@ public sealed class Connector
     public double WideRadius { get; set; }
     /// <summary>The centre-line radius laid; 0 for a straight line or an S.</summary>
     public double Radius { get; set; }
-    /// <summary>Laid for a truck's radius (a turn between two Major roads with room for it).</summary>
+    /// <summary>Laid for a truck's radius (a turn between two Major roads with room for it; a bus's on any road with room, #1107).</summary>
     public bool Truck { get; init; }
     /// <summary>Its mouths leave no room for its vehicle's radius: laid as tight as fits.</summary>
     public bool UnderRadius { get; set; }

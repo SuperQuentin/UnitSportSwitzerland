@@ -105,7 +105,7 @@
   game builds the piece from it (`SegmentSections`: carriageway edges and bands per point, kerb heights and the path's kind
   from the segment's sides); an older build ignores both and draws the plain street. Self-check `--format-check`. A street
   with an explicit cross section (#2113, `roadgen-design-model`) is a transition of two stations, its strips constant; its
-  `StripKind`s include `Parking` (8) and `Tram` (9), in the carriageway with no traffic (an older build reading one draws asphalt).
+  `StripKind`s include `Parking` (8) and `Tram` (9), in the carriageway with no traffic, and `BusLane` (10, #1107) (an older build reading one draws asphalt).
 - **`JPTH`** junction paths (#818 phase 5, #709, `RoadJunctionPath.cs`, `junction-planner`): `version u8` (1; skipped whole when
   unknown), `count varint`, per path `junction varint` (the core's cap in the tile), its two ends (`x, y, z, offset` zigzag cm: where
   the arm's road meets the mouth on its centreline, tile-local, possibly just past the tile's edge, and the lane's offset right of
@@ -124,6 +124,9 @@
   for the segments carrying one. In memory `RoadSegment.Rail`. Self-check in `--format-check`. Phase 3: the record is 20 B
   (`trackRef u16` index into a string table, 0xFFFF none; `trackId u64`), and after the pairs `count varint` strings (the
   track numbers); a 10 B reader skips both.
+- **`RNOD`** switches (#2063 phase 4, `RoadSwitch.cs`, `railways`): `version u8` (1), `count varint`, per record kind, hand u8;
+  x y z, dirX dirZ (unit, from the trunk into the switch along the straight route), toe, frog, radius, gauge f32; divergingKmh u8;
+  switchId u64; osmId i64; ref string; legs u8, per leg role u8, segment zigzag varint (-1: in another tile), atStart u8, far x y z.
 - **Varying along a link** (a sidewalk width per sample, OSM lanes changing mid-line): the
   stage splits the segment; attributes are per segment. Segments already meet end to end at
   tile seams and junction trims.
