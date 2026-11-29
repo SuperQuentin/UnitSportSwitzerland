@@ -25,7 +25,7 @@ using UnitSport.Terrain.Format;
 public static partial class JsonWriter
 {
     /// <summary>The document's schema version: bumped on any change a reader must know.</summary>
-    public const int Version = 2;
+    public const int Version = 3;
 
     public const string FileName = "region.json";
 
@@ -252,7 +252,7 @@ public static partial class JsonWriter
             Signals();
             Plan();
             Endpoints();
-            CarGraph();
+            LaneGraph();
             w.WriteEndObject();
         }
 
