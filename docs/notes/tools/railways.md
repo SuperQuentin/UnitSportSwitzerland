@@ -22,6 +22,13 @@
   clear of segment ends) against the same tiles with each source row as one track; fails past 0.5 points more. Lausanne 15
   tiles rewritten: 7.78% = 7.78%; D:'s: 31.2% vs 3.2%. Stats line `separate tracks (#2063)` in the rewrite log (Lausanne: 51 axes,
   49 partners within 6.5 m, 2 further off, none generated, 105 tracks with a direction, 1.5 s).
+- **Sources (#2063 phase 3)**: each rail row now carries its TLM key (uuid, part, along-line metre: `RoadExtractor` reads
+  `uuid`, `anschlussgleis` -> `RoadAttrFlags2.RailSiding`). The network stage (`TileRewriter.WithSource`) takes the
+  `osm_rail.tsv` row covering a track most (`osm-overlay`): role from OSM `service` (yard, siding, spur, crossover) else `usage`
+  (main, branch, industrial) else TLM's siding flag, `maxKmh` from `maxspeed`, the track number from `railway:track_ref`, flag
+  `Osm`; and a stable `TrackId` (FNV-1a 64 of uuid and part; a generated partner the axis' with a mark). `RATR` records grew to
+  20 B (track number index, track id) with a string table after the pairs; phase 2 readers skip both. The stage log's second
+  `separate tracks` line counts OSM matches, numbers, speeds and roles. Debug view `railsource` (`core/debug-menu`).
 - **Rails embedded in the road (#124)**: the network stage (`tools/RoadGen/Network/RailRoadOverlap.cs`)
   cuts every ground-level rail (not bridge, tunnel or funicular) where its centreline runs inside a
   carriageway (class Lane or wider, or Platz; untrimmed lines at the #117 planned width and shifted plan, so junction areas count and a

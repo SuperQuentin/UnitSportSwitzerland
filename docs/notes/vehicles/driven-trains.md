@@ -20,7 +20,7 @@
   shift up/down and the doors on the destination action standing (keyboard only so far), places the body on the first car and
   poses every car (`TrainVisual`: `Section{k}` top-level `AnimatableBody3D`s, chords between their own pivots, lamps by
   direction). The HUD line under the view: notch, speed / limit (ahead), reverser, next switch, doors, alarms.
-- **Replication**: `TrackLegs` (long[], on change, protocol 98); a remote copy resolves them in its own network and finds the
+- **Replication**: `TrackLegs` (long[], on change, protocol 99); a remote copy resolves them in its own network and finds the
   head from the body (`Project`), else the cars in a line behind the first. The lever, doors and direction in `Anim`.
 - **Cab**: `HasCockpit`, the eye from `TrainVisual.EyeFrame` in the body's frame (`TrainEye`), the heavy cockpit pitch.
 - **Not done**: parking (getting out removes the train), pad and VR controls, bots (phase 3), dial needles, horn and sounds,

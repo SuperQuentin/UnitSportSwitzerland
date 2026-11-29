@@ -182,12 +182,18 @@ public abstract class GraphTracks : ITrackNetwork
         }
         // a facing switch: the straightest is its straight route, the rest diverge at the speed their curve allows
         into.Sort((a, b) => b.DivergingKmh.CompareTo(a.DivergingKmh));
-        long sw = TrackIds.Switch(key);
+        long sw = SwitchAt(key);
         for (int i = 0; i < into.Count; i++)
             into[i] = i == 0
                 ? into[i] with { Role = SwitchRole.Straight, SwitchId = sw, DivergingKmh = 0f }
                 : into[i] with { Role = SwitchRole.Diverging, SwitchId = sw, DivergingKmh = DivergingSpeed(dir, into[i].Leg) };
     }
+
+    /// <summary>
+    /// The id of the switch at <paramref name="nodeKey"/>: a hash of the key here; a network with switch records (#2063 phase 4,
+    /// <c>LaneGraph.Switches[key].Id</c>) answers its record's id, so the blades and the driven train name a switch alike.
+    /// </summary>
+    protected virtual long SwitchAt(long nodeKey) => TrackIds.Switch(nodeKey);
 
     /// <summary>
     /// A branch's speed from its curve over its first 25 m against the line it leaves (the radius of the arc that turns that
