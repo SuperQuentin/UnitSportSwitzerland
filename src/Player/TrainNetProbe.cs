@@ -49,7 +49,9 @@ public partial class TrainNetProbe : ChatProbe
         if (!await Heard("B", "laid", 30)) { Fail("B never laid the course"); return; }
 
         Train.Requested = RollingStock.Flirt;
-        Expect(me.SetRide(RideKind.Train) && me.TrainState is { Path: not null }, "A put a FLIRT on the track");
+        Expect(me.SetRide(RideKind.Train), "A mounted a train");
+        // it is put on the track at its first physics step
+        Expect(await Until(() => me.TrainState is { Path: not null }, 5), "A put a FLIRT on the track");
         me.RideControls = () => new RideInput(1f, 0f, 0f, true);
         Expect(await Until(() => me.TrainState is { Dynamics.Speed: > 8f }, 30), "A drives off");
         Say("driving");

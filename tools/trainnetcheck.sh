@@ -5,7 +5,7 @@
 #   tools/trainnetcheck.sh            (GODOT = the editor executable, docs/notes/general/godot-exe.md)
 . "$(dirname "$0")/lib/twoclient.sh" trainnet
 PORT=${TRAIN_PORT:-7931}
-WORLD="--world fixture"
+WORLD="--world fixture ${TRAINNET_EXTRA:-}"
 tc_server 240 120 $OUT/trainnet_server.log --server --port $PORT $WORLD
 tc_client 220 $OUT/trainnet_A.log --connect 127.0.0.1:$PORT --name DriverA $WORLD --trainnet A &
 A=$!

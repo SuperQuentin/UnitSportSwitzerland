@@ -1,0 +1,30 @@
+# Driven trains (#71 phase 2)
+
+- **The seam** (`World/Rail/TrackNetwork.cs`, agreed with #2063): `ITrackNetwork` (`Nearest`, `Next` straight route first,
+  `Resolve(id)`, `Rebuilt`), `ITrackPiece` (`Id` even, `TrackId`, `Sample`, `LimitKmh`, `Kind`, `Running` a preference),
+  `TrackMove` (`Role`, `SwitchId`, `DivergingKmh`). `GraphTracks` joins pieces at node keys by the 60 deg straight-on rule;
+  `LaneGraphTracks` wraps the traffic's rail `LaneGraph` (`Refresh` on a rebuild, piece ids from the end keys and the length);
+  `FixtureTracks` is the checks' oval (passing loop with two switches, a 60 km/h zone, a 2% hump). #2063's `RailNetwork`
+  implements the same interface later (`RNOD` moves, `RATR` limits).
+- **`TrackPath`**: the train's own route, grown ahead through the switch the driver set (`RouteChoice`, spent on the first
+  switch planned) and behind when backing, trimmed; `Limit(look, length, decel)` = the braking curve to every limit ahead and the
+  diverging speed while the switch is under the train; `WriteIds`/`FromIds` (the lowest bit is the leg's direction) and
+  `Project` for a remote copy.
+- **`TrainDynamics`** (pure, tier 0 `TrainDrivingTests`): lever +1..-1 (P1-8, B1-7) plus emergency, `min(F0, P/v)` under
+  adhesion 0.33 of the powered mass (a rack's pinions: no cap, `RackKmh`), electric brake at once, air brake lagging (P 1.5 s,
+  G 6 s), resistance, the gradient per car, Sifa deadman 30/34/37 s (any control answers; released standing with the lever in
+  braking), ZUB-like protection (+5 km/h warns, +10 brakes to the limit).
+- **The ride** (`Player/Train`, `RideKind.Train` 206; the consist in `TrailerCode` = consist + 1): `FootPlayer.TrainPhysics`
+  (FootPlayer.Train.cs) puts the train on the nearest track within 30 m facing the body's way (`PutTrainDown`, refused "No track
+  here"), reads `RideInput` (throttle/brake move the lever, Space emergency, A/D the next switch, Shift answers), the reverser on
+  shift up/down and the doors on the destination action standing (keyboard only so far), places the body on the first car and
+  poses every car (`TrainVisual`: `Section{k}` top-level `AnimatableBody3D`s, chords between their own pivots, lamps by
+  direction). The HUD line under the view: notch, speed / limit (ahead), reverser, next switch, doors, alarms.
+- **Replication**: `TrackLegs` (long[], on change, protocol 98); a remote copy resolves them in its own network and finds the
+  head from the body (`Project`), else the cars in a line behind the first. The lever, doors and direction in `Anim`.
+- **Cab**: `HasCockpit`, the eye from `TrainVisual.EyeFrame` in the body's frame (`TrainEye`), the heavy cockpit pitch.
+- **Not done**: parking (getting out removes the train), pad and VR controls, bots (phase 3), dial needles, horn and sounds,
+  walking aboard, passengers.
+- **Checks**: `--traincheck [consist][,shots] --world flat` (the loop at its switch speed, 100 km/h then the full brake within
+  the computed distance, the deadman, every pivot within 5 cm); `tools/trainnetcheck.sh` (B sees A's cars on the track,
+  `TRAINNET_EXTRA="--globe off"` in a worktree without the globe files).
