@@ -107,13 +107,26 @@ public static class BoatRoute
                     outP = turn[^1];
                 }
                 var inP = Clear(s, b.E - ve * Approach, b.N - vn * Approach, b.E, b.N);
+                // come in at an angle from the deeper water, as a steamer does (straight along the shore it ran onto the
+                // shelf at Bellevue): from out on the lake side, then a point just off the berth's line
+                var swing = new List<(double E, double N)>();
+                if (Offshore(s, b, (ve, vn)) is { } off)
+                {
+                    var far = (E: b.E - ve * (Approach + 10) + off.E * 60, N: b.N - vn * (Approach + 10) + off.N * 60);
+                    var near = (E: b.E - ve * 60 + off.E * 6, N: b.N - vn * 60 + off.N * 6);
+                    if (Clear(s, far, near) && Clear(s, near, (b.E, b.N)) && LandingPlanner.Depth(s, far.E, far.N) >= Keel)
+                    {
+                        swing = [near];
+                        inP = far;
+                    }
+                }
                 var path = Path(s, outP, inP);
                 if (path is null)
                 {
                     log?.Invoke($"no water path from ({outP.E:F0}, {outP.N:F0}) to ({inP.E:F0}, {inP.N:F0})");
                     return null;
                 }
-                foreach (var p in Resample([(a.E, a.N), .. loop, outP, .. path, inP, (b.E, b.N)]).Skip(1)) Add(p.E, p.N);
+                foreach (var p in Resample([(a.E, a.N), .. loop, outP, .. path, inP, .. swing, (b.E, b.N)]).Skip(1)) Add(p.E, p.N);
             }
             Add(b.E, b.N);
             at.Add(-1);
@@ -161,6 +174,19 @@ public static class BoatRoute
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// The way out to the lake from a berth lying along <paramref name="along"/>: the side across it whose water is deeper 60 m
+    /// out (a unit vector); null when both sides are dry.
+    /// </summary>
+    private static (double E, double N)? Offshore(IShoreSampler s, Berth b, (double E, double N) along)
+    {
+        var left = (E: -along.N, N: along.E);
+        double dl = LandingPlanner.Depth(s, b.E + left.E * 60, b.N + left.N * 60);
+        double dr = LandingPlanner.Depth(s, b.E - left.E * 60, b.N - left.N * 60);
+        if (Math.Max(dl, dr) < Keel) return null;
+        return dl >= dr ? left : (-left.E, -left.N);
     }
 
     /// <summary>A point of the run in or out, pulled back towards its berth until it is in water deep enough.</summary>
