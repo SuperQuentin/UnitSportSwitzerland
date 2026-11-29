@@ -536,10 +536,10 @@ public static class StopFurniture
         var h = part.Size * 0.5f;
         Vector3 Map(Vector3 v) => foot + right * v.X + Vector3.Up * v.Y + front * v.Z;
         // the sheet spans the two longer axes
-        (Vector3 U, Vector3 V, Vector3 N) axes = h.X <= h.Z
+        (Vector3 U, Vector3 V, Vector3 Across) axes = h.X <= h.Z
             ? (Vector3.Back * h.Z, Vector3.Up * h.Y, Vector3.Right)
             : (Vector3.Right * h.X, Vector3.Up * h.Y, Vector3.Back);
-        var normal = (right * axes.N.X + Vector3.Up * axes.N.Y + front * axes.N.Z).Normalized();
+        var normal = (right * axes.Across.X + Vector3.Up * axes.Across.Y + front * axes.Across.Z).Normalized();
         int start = l.Vertices.Count;
         foreach (var (a, b) in (ReadOnlySpan<(float, float)>)[(-1, -1), (1, -1), (1, 1), (-1, 1)])
             l.Add(Map(part.Centre + turn * (axes.U * a + axes.V * b)), colour, normal);
