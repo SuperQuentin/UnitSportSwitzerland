@@ -29,6 +29,9 @@ public partial class ConcertSpeaker : RadioSpeaker
     /// <summary>When the song started on the shared clock; the speaker plays it from then plus its delay.</summary>
     public double SongStart { get; set; }
 
+    /// <summary>The PA's level (#2127, the operator's, everyone's), 0..1 on top of the hang's own sound.</summary>
+    public float Level { get; set; } = 1f;
+
     /// <summary>The model at the ears this frame. For the probes.</summary>
     public PaHeard Heard { get; private set; }
 
@@ -58,7 +61,7 @@ public partial class ConcertSpeaker : RadioSpeaker
         float duck = MusicFocus.Focus is ConcertSpeaker f && f.GetParent() == GetParent() ? 0f : DuckDb;
         float d = GlobalPosition.DistanceTo(Ears.Of(this) ?? GlobalPosition);
         // Godot already falls off as a point source: the line array's throw is the difference
-        VolumeDb = SourceDb + duck + Heard.Db - ConcertAcoustics.PointDb(d, UnitSize);
+        VolumeDb = SourceDb + duck + Heard.Db - ConcertAcoustics.PointDb(d, UnitSize) + (Level <= 0.001f ? -80f : 20f * MathF.Log10(Level));
         // Hearing wrote its cutoff for the walls this frame (only while it plays): the lower one wins
         if (!On || CdId == 0) return;
         AttenuationFilterCutoffHz = MathF.Min(AttenuationFilterCutoffHz, Heard.CutoffHz);

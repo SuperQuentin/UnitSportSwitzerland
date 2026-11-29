@@ -263,8 +263,8 @@ public sealed class ChatCompleter
                 string sub = words.Length > 1 ? words[1].ToLowerInvariant() : "";
                 options = argIndex switch
                 {
-                    0 => ["join", "host", "release", "status", "song", "cue", "input", "patch", "debug", "export", "import", "rigs", "videos", "xchange", "view", "ndi", "snap", "camera", "desk"],
-                    1 when sub == "song" => ["list", "next", "prev", "restart", "stop", "play", "auto"],
+                    0 => ["join", "host", "release", "status", "song", "cue", "input", "patch", "debug", "export", "import", "rigs", "videos", "xchange", "view", "ndi", "snap", "camera", "desk", "volume"],
+                    1 when sub == "song" => ["list", "library", "next", "prev", "restart", "seek", "up", "down", "add", "remove", "shuffle", "stop", "play", "pa", "auto"],
                     1 when sub == "camera" => ["take", "leave", "list"],
                     1 when sub == "cue" => ["go", "calm", "groove", "chorus", "peak", "blackout", "release", "bpm", "master", "flames", "co2", "confetti", "gerbs", "pyro", "camera"],
                     1 when sub == "input" => ["artnet", "sacn", "osc", "all", "status"],
