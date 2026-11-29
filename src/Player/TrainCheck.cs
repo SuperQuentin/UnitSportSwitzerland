@@ -20,7 +20,8 @@ namespace UnitSport.Player;
 /// <item>the sounds (#2135): the horn held sounds high then low with its bit in <c>Anim</c>, the doors slide, beep closing
 /// and thump shut, the motors whine climbing with the speed, the brakes hiss and squeal to the stand, the deadman buzzes.</item>
 /// </list>
-/// Windowed with <c>shots</c>: the cab, a chase view and the train on the loop in <c>test_output/train/</c>.
+/// Windowed with <c>shots</c>: the cab, a chase view and the train on the loop in <c>test_output/train/</c>; the cab's dials
+/// standing braked (<c>train-03-cab</c>), running with the deadman's lamp lit and standing in emergency (#2135).
 /// </summary>
 public partial class TrainCheck : Node
 {
@@ -200,9 +201,12 @@ public partial class TrainCheck : Node
         me.RideControls = () => new RideInput(1f, 0f, 0f, false);
         await Seconds(1.3);
         me.RideControls = () => new RideInput(0f, 0f, 0f, false);
+        // the cab's dials running with the deadman's lamp lit, then standing in emergency (#2135)
+        if (Shots && await Until(() => (dyn.Alarm & TrainAlarm.DeadmanLamp) != 0, 60)) await Shot("cab-deadman", me, 0f, 0f, 0f, cab: true);
         bool tripped = await Until(() => (dyn.Alarm & TrainAlarm.DeadmanTripped) != 0, 60);
         bool stood = await Until(() => Mathf.Abs(dyn.Speed) < 0.05f, 60);
         Expect(tripped && stood && dyn.Emergency, $"left alone at power, the deadman braked it to a stand (tripped {tripped}, stood {stood}, emergency {dyn.Emergency})");
+        await Shot("cab-emergency", me, 0f, 0f, 0f, cab: true);
         Expect(_heardBuzzer, "its buzzer sounded before it braked");
         Expect(_worstOff < 0.05f, $"every car on the track (worst pivot off the line {_worstOff * 100f:F1} cm)");
         Finish();
@@ -228,7 +232,8 @@ public partial class TrainCheck : Node
             cam.LookAt(me.GlobalPosition + Vector3.Up * 2f + b.Z * 25f, Vector3.Up);
             cam.MakeCurrent();
         }
-        for (int i = 0; i < 12; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        // the cab view eases to its resting pitch over about a second: the dials where a player sees them
+        for (int i = 0; i < (cab ? 75 : 12); i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         string path = System.IO.Path.Combine(dir, $"train-{++_shot:D2}-{name}.png");
         GetViewport().GetTexture().GetImage().SavePng(path);
         GD.Print($"[train] wrote {path}");

@@ -123,6 +123,9 @@ public sealed partial class TrainVisual : Node3D
     public void SetLever(float lever) { foreach (var r in Rigs) r.SetLever(lever); }
     public void SetDoors(float open) { foreach (var r in Rigs) r.SetDoors(open); }
 
+    /// <summary>The leading cab's dials and lamps (#2135): the first car's front end as the train runs, the cab the driver sits in.</summary>
+    public void SetCab(in CabReading reading) { if (Rigs.Length > 0) Rigs[0].SetCab(reading); }
+
     private static float LateralOf(TrackLeg leg) => leg.Piece is PolylinePiece p ? p.Lateral : 0f;
     private static Vector3 Side(Vector3 dir) => new Vector3(-dir.Z, 0, dir.X).Normalized();
     private static float YawFrom(Vector3 body, Vector3 track) => Mathf.Atan2(body.Cross(track).Y, body.Dot(track));

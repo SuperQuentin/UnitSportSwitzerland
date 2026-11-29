@@ -269,6 +269,19 @@ public static class RollingStock
         return places;
     }
 
+    /// <summary>The top speed of the consists <see cref="Vehicles"/>[<paramref name="vehicle"/>] runs in (km/h; 120 in none), for its cab's speedometer (#2135).</summary>
+    public static float CabTopKmh(int vehicle)
+    {
+        float top = 0f;
+        foreach (var c in Consists)
+            foreach (var s in c.Slots)
+                if (s.Vehicle == vehicle) top = Mathf.Max(top, c.TopKmh);
+        return top > 0f ? top : 120f;
+    }
+
+    /// <summary>A cab speedometer's full scale (km/h): a little past the top speed, the next 20 km/h over 110 % of it.</summary>
+    public static float SpeedoKmh(float topKmh) => Mathf.Ceil(topKmh * 1.1f / 20f - 0.01f) * 20f;
+
     /// <summary>The train's whole length (m), front to rear.</summary>
     public static float Length(ConsistSpec consist)
     {

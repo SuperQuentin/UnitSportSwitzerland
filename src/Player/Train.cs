@@ -96,10 +96,13 @@ public sealed class Train : Rideable
         train.SetLever(EmergencyOf(pose) ? -1f : pose.X);
         train.SetDoors(pose.Y);
         train.SetDirection(pose.Z >= 0f);
+        // the cab's dials (#2135): the speed from the pose's signed speed (#2145), the alarms from W's low five bits, emergency from its bit
+        train.SetCab(CabReading.Remote(EmergencyOf(pose) ? -1f : pose.X, pose.Y, AlarmOf(pose), Mathf.Abs(pose.Z) * 3.6f));
         // the same train heard as its driver hears it, from what the pose carries (the consist the visual was built for)
         var spec = RollingStock.Consists[Mathf.Clamp(train.Consist, 0, RollingStock.Consists.Length - 1)];
         train.Sound(dt, TrainSoundCue.From(pose.X, AlarmOf(pose), EmergencyOf(pose), HornOf(pose), pose.Z, pose.Y, spec));
     }
+
 
     /// <summary>The consist for a track of this kind when nothing asked for one: the metre-gauge unit on metre gauge and racks, else the InterCity.</summary>
     public static int ConsistFor(TrackKind kind) => Requested >= 0 ? Requested

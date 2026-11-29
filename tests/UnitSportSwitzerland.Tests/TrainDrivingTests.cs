@@ -129,4 +129,44 @@ public class TrainDrivingTests
         for (int i = 0; i < 400 && (p.Alarm & TrainAlarm.Intervention) != 0; i++) p.Step(0.05f, 0f, false, true, 0f, 60f / 3.6f, false);
         Assert.InRange(p.Speed * 3.6f, 50f, 60.01f);
     }
+
+    [Fact]
+    public void The_cab_shows_the_brake_pressures_lamps_and_a_scale_past_the_top_speed()
+    {
+        // released: cylinders empty, the main pipe at 5 bar; the full service: 3.8 and 3.5 once the air has built up
+        var d = new TrainDynamics(RollingStock.Consists[RollingStock.Flirt]) { Speed = 20f };
+        var r = CabReading.Of(d, 25f, 0f);
+        Assert.Equal(72f, r.SpeedKmh, 2);
+        Assert.Equal(90f, r.LimitKmh, 2);
+        Assert.Equal(0f, r.CylinderBar, 3);
+        Assert.Equal(5f, r.PipeBar, 3);
+        Assert.Equal(CabLamp.None, r.Lamps);
+        d.Lever = -1f;
+        for (int i = 0; i < 100; i++) d.Step(0.05f, 0f, false, true, 0f, 25f, false);
+        r = CabReading.Of(d, 25f, 0f);
+        Assert.Equal(3.8f, r.CylinderBar, 2);
+        Assert.Equal(3.5f, r.PipeBar, 2);
+        // emergency vents the pipe; the doors, the deadman and the protection light their lamps
+        d.Step(0.05f, 0f, true, true, 0f, 25f, false);
+        r = CabReading.Of(d, 25f, 1f);
+        Assert.Equal(0f, r.PipeBar);
+        Assert.Equal(CabLamp.Emergency | CabLamp.Doors, r.Lamps);
+        Assert.Equal(CabLamp.Deadman | CabLamp.Protection,
+            CabReading.LampsOf(TrainAlarm.DeadmanLamp | TrainAlarm.Overspeed, false, false));
+        Assert.Equal(CabLamp.Deadman, CabReading.LampsOf(TrainAlarm.DeadmanTripped, false, false));
+
+        // a remote copy: the cylinders at the lever's notch, emergency once the deadman tripped, no limit mark
+        var remote = CabReading.Remote(-1f, 0f, TrainAlarm.None, 50f);
+        Assert.Equal(3.8f, remote.CylinderBar, 3);
+        Assert.Equal(0f, remote.LimitKmh);
+        Assert.Equal(0f, CabReading.Remote(0.5f, 0f, TrainAlarm.DeadmanTripped, 0f).PipeBar);
+
+        // every consist's speedometer runs a little past its top speed
+        foreach (var c in RollingStock.Consists)
+            Assert.InRange(RollingStock.SpeedoKmh(c.TopKmh), c.TopKmh + 5f, c.TopKmh * 1.1f + 20f);
+        Assert.Equal(180f, RollingStock.SpeedoKmh(160f));
+        Assert.Equal(220f, RollingStock.SpeedoKmh(200f));
+        Assert.Equal(160f, RollingStock.CabTopKmh(0));   // the FLIRT's end car
+        Assert.Equal(200f, RollingStock.CabTopKmh(2));   // the Re 460
+    }
 }
