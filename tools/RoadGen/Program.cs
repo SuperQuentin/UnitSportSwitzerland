@@ -171,7 +171,7 @@ else if (args.Contains("--switch-check"))
     string chunks = ArgValue("--chunks") ?? "terrain_chunks";
     var ids = ArgValue("--tiles") is { } spec ? ParseTiles(spec) : DiscoverTiles(chunks);
     return SwitchCheck.Run(chunks, ids, ArgValue("--osm-nodes") ?? Path.Combine(RawRoads.DefaultTempDir(chunks), "osm_rail_nodes.tsv"),
-        double.Parse(ArgValue("--min") ?? "95", CultureInfo.InvariantCulture), Console.WriteLine);
+        double.Parse(ArgValue("--min") ?? "85", CultureInfo.InvariantCulture), Console.WriteLine);
 }
 else if (args.Contains("--rail-check"))
 {

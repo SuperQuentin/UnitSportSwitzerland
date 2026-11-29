@@ -22,7 +22,9 @@ public static class RailSwitches
 {
     /// <summary>Track ends this close are one node (m).</summary>
     public const double NodeSnap = 0.3;
-    public const double FitM = 20, FarM = 20, OsmReach = 10;
+    public const double FitM = 25, FarM = 20, OsmReach = 20;
+    /// <summary>OSM's node (at the toe) is taken along the trunk/straight line: this far back, this far ahead, this far across (m).</summary>
+    private const double OsmBack = 35, OsmAhead = 5, OsmAcross = 2;
     /// <summary>Two legs at least this opposite (cosine) run straight through.</summary>
     private const double Straight = -0.985;
     private const double RailHead = 0.07;
@@ -40,9 +42,13 @@ public static class RailSwitches
     {
         public int Nodes, Turnouts, ThreeWay, Diamonds, SingleSlips, DoubleSlips, BufferStops, OsmMatched, OsmKindAgrees, Odd;
         public readonly int[] Speeds = new int[256];
+        /// <summary>Fitted radii by band: under 150, 150-250, 250-400, 400-650, 650-1000, 1000-2000, over 2000 m.</summary>
+        public readonly int[] Radii = new int[7];
+        private static readonly string[] Bands = ["<150", "150-250", "250-400", "400-650", "650-1000", "1000-2000", ">2000"];
+        public static int BandOf(double r) => r < 150 ? 0 : r < 250 ? 1 : r < 400 ? 2 : r < 650 ? 3 : r < 1000 ? 4 : r < 2000 ? 5 : 6;
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
-            $"    switches (#2063): {Nodes:N0} rail nodes: {Turnouts:N0} turnouts, {ThreeWay:N0} three-way, {Diamonds:N0} diamonds, {SingleSlips:N0} single and {DoubleSlips:N0} double slips, {BufferStops:N0} buffer stops; {OsmMatched:N0} with OSM's node near ({OsmKindAgrees:N0} of the same kind); {Odd:N0} left out (legs that make no switch); diverging km/h: {string.Join(", ", Enumerable.Range(0, 256).Where(k => Speeds[k] > 0).Select(k => $"{k} {Speeds[k]:N0}"))}");
+            $"    switches (#2063): {Nodes:N0} rail nodes: {Turnouts:N0} turnouts, {ThreeWay:N0} three-way, {Diamonds:N0} diamonds, {SingleSlips:N0} single and {DoubleSlips:N0} double slips, {BufferStops:N0} buffer stops; {OsmMatched:N0} with OSM's node near ({OsmKindAgrees:N0} of the same kind); {Odd:N0} left out (legs that make no switch); diverging km/h: {string.Join(", ", Enumerable.Range(0, 256).Where(k => Speeds[k] > 0).Select(k => $"{k} {Speeds[k]:N0}"))}; radii m: {string.Join(", ", Enumerable.Range(0, 7).Where(k => Radii[k] > 0).Select(k => $"{Bands[k]} {Radii[k]:N0}"))}");
     }
 
     private readonly record struct End(int Track, bool AtStart, Vec2 At, Vec2 Out);
@@ -102,7 +108,7 @@ public static class RailSwitches
             stats.Nodes++;
             switch (planned.Kind)
             {
-                case SwitchKind.Turnout: stats.Turnouts++; stats.Speeds[planned.DivergingKmh]++; break;
+                case SwitchKind.Turnout: stats.Turnouts++; stats.Speeds[planned.DivergingKmh]++; stats.Radii[Stats.BandOf(planned.RadiusM)]++; break;
                 case SwitchKind.ThreeWay: stats.ThreeWay++; break;
                 case SwitchKind.Diamond: stats.Diamonds++; break;
                 case SwitchKind.SingleSlip: stats.SingleSlips++; break;
@@ -112,7 +118,7 @@ public static class RailSwitches
             if (planned.OsmId != 0)
             {
                 stats.OsmMatched++;
-                if (planned.Kind != SwitchKind.BufferStop && KindOf(Near(osm, at, "switch")?.Value) == planned.Kind) stats.OsmKindAgrees++;
+                if (planned.Kind != SwitchKind.BufferStop && KindOf(osm.FirstOrDefault(n => n.Id == planned.OsmId)?.Value) == planned.Kind) stats.OsmKindAgrees++;
             }
         }
         return result;
@@ -136,6 +142,23 @@ public static class RailSwitches
         {
             if (n.Kind != kind) continue;
             double e = n.At.DistanceTo(at);
+            if (e < d) (d, best) = (e, n);
+        }
+        return best;
+    }
+
+    /// <summary>OSM's switch nearest the node within <see cref="OsmBack"/> back along the trunk to <see cref="OsmAhead"/> ahead, <see cref="OsmAcross"/> across.</summary>
+    private static OsmNode? Along(IReadOnlyList<OsmNode> osm, Vec2 at, Vec2 dir)
+    {
+        OsmNode? best = null;
+        double d = double.MaxValue;
+        foreach (var n in osm)
+        {
+            if (n.Kind != "switch") continue;
+            var v = n.At - at;
+            double along = v.Dot(dir), across = Math.Abs(v.Cross(dir));
+            if (along < -OsmBack || along > OsmAhead || across > OsmAcross) continue;
+            double e = v.Length;
             if (e < d) (d, best) = (e, n);
         }
         return best;
@@ -215,15 +238,22 @@ public static class RailSwitches
         var str = tracks[legs[straight].Track];
         var hand = dir.Cross(legs[c].Out) > 0 ? SwitchHand.Left : SwitchHand.Right;
         float gauge = GaugeOf(str.Flags);
-        // radius: the diverging leg's offset from the straight line, at the farthest station that fits within FitM
-        double radius = 0;
-        for (double s = FitM; s >= 5; s -= 2.5)
+        // radius: the diverging leg's offset from the straight line, y = theta s + s^2 / 2R (TLM's diverging row may leave the
+        // node at an angle: a fit through the node alone read every turnout too tight), from two stations
+        double Offset(double s, out double along)
         {
             var q = Out(div.Plan, legs[c].AtStart, s);
-            double along = (q - at).Dot(dir), y = Math.Abs((q - at).Cross(dir));
-            if (along > 1 && y > 0.05) { radius = along * along / (2 * y); break; }
+            along = (q - at).Dot(dir);
+            return Math.Abs((q - at).Cross(dir));
         }
-        radius = Math.Clamp(radius <= 0 ? 190 : radius, 60, 5000);
+        double y1 = Offset(FitM * 0.4, out double s1), y2 = Offset(FitM, out double s2);
+        double curvature = s2 > s1 + 1 && s1 > 1 ? 2 * (y2 / s2 - y1 / s1) / (s2 - s1) : 0;
+        // TLM often draws the diverging track as a straight diagonal, not an arc: then its angle (1:n) names the turnout, and Swiss
+        // turnouts follow R = 2.3 n^2 closely (1:9 190 m, 1:12 330 m, 1:14 450 m, 1:18.5 790 m, 1:23 1,220 m, 1:33 2,500 m)
+        double slope = s2 > s1 + 1 ? (y2 - y1) / (s2 - s1) : 0;
+        double radius = curvature > 0 && 1 / curvature is >= 150 and <= 5000 ? 1 / curvature
+            : slope > 0.01 ? 2.3 / (slope * slope) : 190;
+        radius = Math.Clamp(radius, 60, 5000);
         // frog: the two track centres a gauge plus a rail head apart, measured on the legs as drawn
         double frog = 0;
         for (double s = 0.5; s <= 80; s += 0.5)
@@ -232,8 +262,8 @@ public static class RailSwitches
             var p = Out(str.Plan, legs[straight].AtStart, (q - at).Dot(dir));
             if (q.DistanceTo(p) >= gauge + RailHead) { frog = (p - at).Dot(dir); break; }
         }
-        // OSM's node: kind, ref, and the toe where it lies back along the trunk
-        var node = Near(osm, at, "switch");
+        // OSM's node (at the toe): kind, ref, and the toe, taken only along this switch's line (a ladder's next switch is near too)
+        var node = Along(osm, at, dir);
         double toe = node is null ? 0 : Math.Max(0, (node.At - at).Dot(-dir));
         var (x, y0, z) = local(at, str.Height(at));
         var (dx, _, dz) = local(at + dir, str.Height(at));
