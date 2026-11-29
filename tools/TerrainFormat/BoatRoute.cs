@@ -133,7 +133,7 @@ public static class BoatRoute
     }
 
     /// <summary>The turning circle's radius it tries (m): the steamer turns in 395 m flat out, tighter slow.</summary>
-    public static readonly double[] TurnRadii = [220, 300];
+    public static readonly double[] TurnRadii = [160, 220, 300];
 
     /// <summary>
     /// A half circle from <paramref name="at"/> heading <paramref name="dir"/> round to the other way, on the deeper side, in
@@ -195,8 +195,10 @@ public static class BoatRoute
             }
         var start = CellOf(a);
         var goal = CellOf(b);
+        // near either end (150 m) water that floats the hull will do: a landing's shelf is shallower than the open lake
         bool Open(int x, int y) => x >= 0 && y >= 0 && x < w && y < h
-            && (depth[y * w + x] >= Deep || Math.Abs(x - start.X) + Math.Abs(y - start.Y) <= 2 || Math.Abs(x - goal.X) + Math.Abs(y - goal.Y) <= 2);
+            && (depth[y * w + x] >= Deep || Math.Abs(x - start.X) + Math.Abs(y - start.Y) <= 2 || Math.Abs(x - goal.X) + Math.Abs(y - goal.Y) <= 2
+                || depth[y * w + x] >= Keel && (Math.Max(Math.Abs(x - start.X), Math.Abs(y - start.Y)) <= 6 || Math.Max(Math.Abs(x - goal.X), Math.Abs(y - goal.Y)) <= 6));
         // shallower water costs more: keep to the open lake, off the shelf
         double Cost(int x, int y) => 1 + (depth[y * w + x] < 10 ? 2 : 0) + (depth[y * w + x] < 6 ? 4 : 0);
 
