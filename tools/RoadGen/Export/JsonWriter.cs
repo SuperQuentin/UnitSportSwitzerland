@@ -442,6 +442,7 @@ public static partial class JsonWriter
                     Num("laneWidth", at.OneWay != 0 ? RoadCrossSection.LaneWidth(seg.Class)
                         : shared ? 0f : RoadCrossSection.TwoWayLaneWidth(seg.Width, leftBike, rightBike, back, fwd), 3);
                     Num("rightLaneOneWay", RoadCrossSection.RightLaneOffset(seg.Class, seg.Width, Math.Max(at.LanesForward, at.LanesBackward)), 3);
+                    Num("speedKmh", LimitKmh(seg), 0);
                     w.WriteEndObject();
                 }
                 Points("points", tile, seg.Points);
@@ -535,19 +536,21 @@ public static partial class JsonWriter
 
         // ---- junction paths (#818 phase 5): lane to lane through a core ----
 
-        private void End(string name, RoadTile tile, JunctionPathEnd e)
+        private void End(string name, RoadTile tile, JunctionPathEnd e, (int Seg, bool AtEnd, int Path) joined)
         {
             w.WriteStartObject(name);
             Xy("at", tile, e.X, e.Z);
             Num("offset", e.Offset, 3);
+            Joined(joined.Seg, joined.AtEnd, joined.Path);
             w.WriteEndObject();
         }
 
         private void JunctionPaths()
         {
             w.WriteStartArray("junctionPaths");
-            foreach (var (tile, p) in _paths)
+            for (int pi = 0; pi < _paths.Count; pi++)
             {
+                var (tile, p) = _paths[pi];
                 w.WriteStartObject();
                 w.WriteString("kind", Name(p.Kind));
                 w.WriteNumber("cap", _cap.TryGetValue(p.Junction, out int c) ? c : -1);
@@ -556,8 +559,8 @@ public static partial class JsonWriter
                 w.WriteNumber("group", p.Signal >= 0 ? p.Group : -1);
                 Num("width", p.Width);
                 Num("toWidth", p.ToWidth);
-                End("from", tile, p.From);
-                End("to", tile, p.To);
+                End("from", tile, p.From, _pathFrom[pi]);
+                End("to", tile, p.To, _pathTo[pi]);
                 Points("points", tile, p.Points);
                 w.WriteEndObject();
             }
@@ -596,8 +599,9 @@ public static partial class JsonWriter
         private void Approaches()
         {
             w.WriteStartArray("approaches");
-            foreach (var (tile, a) in _approaches)
+            for (int ai = 0; ai < _approaches.Count; ai++)
             {
+                var (tile, a) = _approaches[ai];
                 int signal = SignalIndex(tile, a.Signal);
                 var plan = signal >= 0 ? r.Signals[signal].Signal.Plan : null;
                 w.WriteStartObject();
@@ -608,6 +612,9 @@ public static partial class JsonWriter
                 w.WriteNumber("banned", (int)a.Banned);
                 w.WriteBoolean("allowBlock", a.AllowBlock);
                 Num("laneCentre", a.LaneCentre, 3);
+                // the road end it stops (#2085, LaneGraph.Attach): segment, end, and how far before that end its line lies
+                Joined(_approachAt[ai].Seg, _approachAt[ai].AtEnd, -1);
+                Num("stopBack", _approachAt[ai].Back);
                 w.WriteStartArray("lanes");
                 foreach (var l in a.Lanes)
                 {

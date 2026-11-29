@@ -38,6 +38,8 @@ public static partial class JsonWriter
         private const double StopReach = 15;
         /// <summary>Trimmed road ends this close are joined by a link (m, <c>JoinTrimmedEnds</c>'s reach).</summary>
         private const double LinkReach = 18;
+        /// <summary>Lanes of two pieces meeting at a node are one lane when their offsets are this close (m): further, a lane starts or ends there.</summary>
+        private const double LineUp = 1.2;
         /// <summary>An approach lane change into a pocket that opens at once takes this long, m (<c>LaneApproach.Change</c>).</summary>
         private const float Change = 12f;
 
@@ -244,7 +246,11 @@ public static partial class JsonWriter
                     if (best >= 0) Join(best, lane);
                     _lanes[lane].GiveWay = _lanes[lane].Signal < 0 && YieldsAt(f.Seg, f.AtEnd);
                 }
-                else if (_pathFrom[pi].Path >= 0 && _pathLane.TryGetValue(_pathFrom[pi].Path, out int before)) Join(before, lane);
+                else if (_pathFrom[pi].Path >= 0)
+                    // two cores back to back: every car path ending where this one starts, on its lane (by position)
+                    foreach (int qi in CarPaths())
+                        if (qi != pi && Dist(pathEnds[qi].To, pathEnds[pi].From) < Snap && Dist(_lanes[_pathLane[qi]].Pts[^1], _lanes[lane].Pts[0]) < Snap)
+                            Join(_pathLane[qi], lane);
                 if (_pathTo[pi] is { Seg: >= 0 } t && _laneSet.TryGetValue((t.Seg, !t.AtEnd), out var outOf))
                 {
                     int best = NearestLane(outOf, l => l.StartOffset, -p.To.Offset, atEnd: false);
@@ -276,8 +282,20 @@ public static partial class JsonWriter
                     var oa = OutOf(lines[ea.Seg]!, ea.AtEnd);
                     var ob = OutOf(lines[eb.Seg]!, eb.AtEnd);
                     if (oa.X * -ob.X + oa.Y * -ob.Y < 0.5) continue;   // carrying on, not turning back or off
-                    foreach (int l in arriving) { int k = NearestLane(leaving, x => x.StartOffset, _lanes[l].EndOffset, atEnd: false); if (k >= 0) Join(l, k); }
-                    foreach (int l in leaving) { int k = NearestLane(arriving, x => x.EndOffset, _lanes[l].StartOffset, atEnd: true); if (k >= 0) Join(k, l); }
+                    // lane to lane where they line up; a lane further than that ends or starts here (its cars change lanes before
+                    // or after, as on a road widening at a seam), unless nothing lined up at all
+                    bool any = false;
+                    foreach (int l in arriving)
+                    {
+                        int k = NearestLane(leaving, x => x.StartOffset, _lanes[l].EndOffset, atEnd: false);
+                        if (k >= 0 && Math.Abs(_lanes[k].StartOffset - _lanes[l].EndOffset) < LineUp) { Join(l, k); any = true; }
+                    }
+                    foreach (int l in leaving)
+                    {
+                        int k = NearestLane(arriving, x => x.EndOffset, _lanes[l].StartOffset, atEnd: true);
+                        if (k >= 0 && Math.Abs(_lanes[k].EndOffset - _lanes[l].StartOffset) < LineUp) { Join(k, l); any = true; }
+                    }
+                    if (!any) Join(arriving[0], leaving[0]);
                 }
             }
 
@@ -396,16 +414,16 @@ public static partial class JsonWriter
         private static List<double> Samples(double[] cum, bool dense, IEnumerable<double>? extra = null)
         {
             double total = cum[^1];
-            var set = new SortedSet<double>(cum.Select(c => Math.Round(c, 3)));
-            for (double s = 0; s < total; s += 2)
-                if (dense || s < LeadIn || s > total - LeadIn) set.Add(Math.Round(s, 3));
-            if (extra is not null) foreach (double e in extra) if (e > 0 && e < total) set.Add(Math.Round(e, 3));
-            set.Add(Math.Round(total, 3));
-            var list = set.Where(s => s >= 0 && s <= total + 1e-9).ToList();
-            // drop samples closer than 5 cm to the one before (rounding left near-twins)
-            var kept = new List<double> { list[0] };
-            for (int i = 1; i < list.Count; i++) if (list[i] - kept[^1] > 0.05 || i == list.Count - 1) kept.Add(list[i]);
-            if (kept.Count >= 2 && kept[^1] - kept[^2] <= 0.05) kept.RemoveAt(kept.Count - 2);
+            var list = new List<double>(cum);
+            for (double s = 2; s < total; s += 2)
+                if (dense || s < LeadIn || s > total - LeadIn) list.Add(s);
+            if (extra is not null) foreach (double e in extra) if (e > 0 && e < total) list.Add(e);
+            list.Sort();
+            // the ends exactly, nothing within 5 cm of the sample before (or of the end)
+            var kept = new List<double> { 0 };
+            foreach (double s in list)
+                if (s - kept[^1] > 0.05 && total - s > 0.05) kept.Add(s);
+            kept.Add(total);
             return kept;
         }
 
