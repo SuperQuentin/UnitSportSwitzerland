@@ -365,8 +365,7 @@ public partial class SteamerService : Node
             {
                 var (berth, dir) = OnRoute(origin, Pattern.Stops[Math.Min(Stop, Pattern.Stops.Count - 1)].DistanceM);
                 float yaw = Mathf.Atan2(-dir.X, -dir.Z);
-                // either way round: the end it came in by stays ahead
-                if (Mathf.Abs(Mathf.AngleDifference(b.Yaw(yaw), yaw)) > Mathf.Pi / 2) yaw += Mathf.Pi;
+                // bow along the berth, as the route brings it in (#377's landings are planned so)
                 BoatDynamics.Moor(ref b, berth with { Y = b.Position.Y }, yaw, dt);
                 return;
             }

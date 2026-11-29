@@ -24,6 +24,13 @@ public static partial class TransitStage
     /// </summary>
     public const int BoatDate = 20260714;
 
+    /// <summary>
+    /// What the steamer (#303) keeps up between landings (m/s), the time it needs to get away and come alongside (s), and its
+    /// least turnaround at a terminus (s): a trip is never timed shorter than it can run (<see cref="BuildBoatLine"/>).
+    /// </summary>
+    public const double SteamerServiceSpeed = 6.0, SteamerManoeuvreS = 180;
+    public const int TurnaroundS = 180;
+
     /// <summary>One boat line from its day: its patterns' berths, the water routes between them, its trips; null (and why) when a berth or a path is missing.</summary>
     private static TransitLine? BuildBoatLine(Gtfs.LineKey key, Gtfs.LineFeed feed, Gtfs.HourResult day, List<List<(double E, double N)>> stopsLv95,
         IShoreSampler shore, List<Landing> landings, string source, Action<string> Log, out string? why)
@@ -107,6 +114,32 @@ public static partial class TransitStage
             if ((Next(day0, pi) ?? line.Trips.Where(t => t.Pattern == pi).OrderBy(t => Math.Abs(t.StartS - day0.StartS)).FirstOrDefault()) is { } t1) kept.Add(t1);
         Log($"{key}: {line.Trips.Count} trips that day, {Clock(line.ServiceFromS)} to {Clock(line.ServiceToS)}; repeated every {period / 60} min "
             + $"(gaps {string.Join(" ", gaps.Select(g => g / 60))} min), the trips of {string.Join(", ", kept.Select(t => Clock(t.StartS)))}");
+        // the steamer is slower than the line's real boats (CGN runs N4 with small motor boats): each trip runs at least as
+        // long as the steamer needs (its route at 6 m/s and 3 min to get away and come alongside), the stops' times stretched
+        // alike; the next trip leaves at least 3 min after it arrives; the period grows only if the round no longer fits
+        kept = kept.OrderBy(t => t.StartS).ToList();
+        int clock = kept[0].StartS;
+        for (int i = 0; i < kept.Count; i++)
+        {
+            var t = kept[i];
+            double need = line.Patterns[t.Pattern].LengthM / SteamerServiceSpeed + SteamerManoeuvreS;
+            int was = t.ArriveS[^1];
+            if (was < need)
+            {
+                double k = need / Math.Max(1, was);
+                t.ArriveS = t.ArriveS.Select(a => (int)Math.Round(a * k)).ToArray();
+                t.DepartS = t.DepartS.Select((d, j) => Math.Max(t.ArriveS[j], (int)Math.Round(d * k))).ToArray();
+                Log($"{key}: the {Clock(t.StartS)} trip stretched from {was / 60.0:F1} to {t.ArriveS[^1] / 60.0:F1} min for the steamer");
+            }
+            if (t.StartS < clock) { Log($"{key}: the {Clock(t.StartS)} trip leaves at {Clock(clock)}, after the steamer is in"); t.StartS = clock; }
+            clock = t.StartS + t.ArriveS[^1] + TurnaroundS;
+        }
+        if (clock - kept[0].StartS > period)
+        {
+            int grown = (int)Math.Ceiling((clock - kept[0].StartS) / 60.0) * 60;
+            Log($"{key}: the round takes {(clock - kept[0].StartS) / 60} min: repeated every {grown / 60} min instead of {period / 60}");
+            line.PeriodS = period = grown;
+        }
         foreach (var t in kept) t.StartS %= period;
         line.Trips = kept;
         line.Name = string.Join(" - ", line.Patterns.Select(p => p.Headsign).Reverse());

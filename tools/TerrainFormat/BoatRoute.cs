@@ -8,8 +8,8 @@ namespace UnitSport.Terrain.Format;
 /// <para>
 /// A stop's berth is the landing's (<c>landings.json</c>, #377) when one lies within <see cref="LandingReach"/> of the GTFS
 /// stop; else one planned the same way (<see cref="LandingPlanner.PlanLanding"/>: a French landing, which swissTLM3D does not
-/// list); else the nearest water deep enough for the hull. A boat comes alongside along the berth's heading, either way
-/// round (both gangways open: #383), from the end nearer where it comes from, and leaves ahead the way it lies. Between two
+/// list); else the nearest water deep enough for the hull. A boat comes alongside bow along the berth's heading (as the
+/// landing is planned: its pier head aft of the paddle boxes) and leaves ahead, turning round offshore out of a terminus. Between two
 /// berths the path is an A* over a grid of <see cref="Cell"/> m cells of water at least <see cref="Deep"/> m deep, shallower
 /// water costing more, then pulled straight where the water allows (<see cref="Keel"/> m all along) and resampled.
 /// </para>
@@ -79,19 +79,15 @@ public static class BoatRoute
             if (pts.Count > 0 && Math.Abs(pts[^1].E - e) < 0.01 && Math.Abs(pts[^1].N - n) < 0.01) return;
             pts.Add((e, n, level));
         }
-        // the way each berth is come to: from its end nearer the previous berth (the first: nearer the next)
+        // the way each berth is come to: always bow along its heading. A landing's berth is planned so (#377: the pier head
+        // aft of the paddle boxes, the port gangway at it); come in the other way round, the paddle box ran into the head
+        // leaving ahead (Corsier, #379). The lake path finds its way round to the run in, and out of a terminus the route
+        // turns round offshore.
         var dirs = new (double E, double N)[berths.Count];
         for (int i = 0; i < berths.Count; i++)
         {
-            var b = berths[i];
-            double h = b.Heading * Math.PI / 180;
-            var u = (E: Math.Sin(h), N: Math.Cos(h));
-            var from = i > 0 ? berths[i - 1] : berths.Count > 1 ? berths[1] : b;
-            // coming in along +u means starting on the −u side: that side should face where it comes from. The first berth
-            // is the same: a shuttle lies at its terminus as it came in from the other end, and leaves ahead the same way,
-            // turning round offshore (a 78 m paddle steamer cannot turn where it lies)
-            double side = (from.E - b.E) * u.E + (from.N - b.N) * u.N;
-            dirs[i] = side > 0 ? (-u.E, -u.N) : u;
+            double h = berths[i].Heading * Math.PI / 180;
+            dirs[i] = (Math.Sin(h), Math.Cos(h));
         }
         for (int i = 0; i < berths.Count; i++)
         {
