@@ -22,13 +22,15 @@ namespace UnitSport.Player;
 /// solid, never rolling; E at its cab resumes it on the same track facing the same way and it drives off; E at the far cab
 /// drives it from that end, the head at the old rear facing back.</item>
 /// </list>
-/// Windowed with <c>shots</c>: the cab, a chase view and the train on the loop in <c>test_output/train/</c>.
+/// <c>park</c> runs the parking round alone. Windowed with <c>shots</c>: the cab, a chase view and the train on the loop in <c>test_output/train/</c>.
 /// </summary>
 public partial class TrainCheck : Node
 {
     public static bool Requested => CmdArgs.Has("--traincheck");
     private static string[] Args => (CmdArgs.Value("--traincheck") ?? "").Split(',');
     private static bool Shots => Args.Contains("shots");
+    /// <summary><c>park</c>: only the parking round (#2135), from where the train was put down.</summary>
+    private static bool ParkOnly => Args.Contains("park");
     private static int Consist => Args.Length > 0 && int.TryParse(Args[0], out int c) ? c : RollingStock.Flirt;
 
     private readonly WorldOrigin _origin;
@@ -91,7 +93,7 @@ public partial class TrainCheck : Node
         // a world's vehicles, for the parked train (#2135)
         VehicleManager.Create(this, null, _origin);
         AddChild(new MeshInstance3D { Name = "Course", Mesh = CourseMesh(_tracks), MaterialOverride = HumanMeshBuilder.Material() });
-        _player = new FootPlayer { Name = "Probe" };
+        _player = new FootPlayer { Name = "Probe", Origin = _origin };
         AddChild(_player);
         _player.GlobalPosition = new Vector3(at.X, ground + 1.0f, at.Z);
         _player.DebugLaunch(_player.GlobalPosition, Vector3.Zero);
@@ -117,6 +119,13 @@ public partial class TrainCheck : Node
             $"{spec.Name} put on the first straight, facing along it");
         Expect(path.At(RollingStock.Length(spec)).Pos.DistanceTo(path.At(0).Pos) > RollingStock.Length(spec) - 1f, "the whole train on the track");
         await Shot("standing", me, 14f, -6f, 4f);
+        if (ParkOnly)
+        {
+            try { await ParkRound(me); }
+            catch (Exception e) { Expect(false, $"the parking round threw: {e}"); }
+            Finish();
+            return;
+        }
 
         // ---- the loop: the next switch set left, at its diverging speed ----------------------------
         me.RideControls = () => new RideInput(0f, 0f, -1f, false);
@@ -246,6 +255,13 @@ public partial class TrainCheck : Node
         me.ExitVehicle();
         await Seconds(0.3);
         parked = Parked();
+        // a goods train: no cab at its far end, so nothing to get into there
+        if (!RollingStock.CabAtRear(RollingStock.Consists[consist]))
+        {
+            Expect(parked?.TrainCabs is { Far: null }, "a goods train offers no far cab");
+            Expect(me.TryGetIn() && await Until(() => me.TrainState is { Path: not null } && Parked() == null, 3), "and is got into at its engine again");
+            return;
+        }
         if (parked?.TrainCabs is not { Far: { } far } || parked.Visual is not TrainVisual pv2) { Expect(false, $"a cab at the far end ({parked?.Name})"); return; }
         var side = pv2.Cars[^1].GlobalTransform.Basis.X.Normalized();
         me.GlobalPosition = far + side * 2.4f + Vector3.Up * 0.5f;
