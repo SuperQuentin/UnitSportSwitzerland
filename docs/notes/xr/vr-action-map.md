@@ -178,6 +178,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | train reverser F / 0 / R (#71, standing) | Shift / Ctrl / RB / LB | ok: grips, or the **reverser** beside the lever (`Kind.Spring`) | keep |
 | train doors (#71, standing; the door-like action) | G / X | ok: X, or the **doors button** on the desk (`Kind.Poke`) | keep |
 | train deadman (#71): any control answers it; Shift / X alone | Shift / X | ok: X, or any lever | keep |
+| train horn (#2135): held, the high tone then the low | H / D-pad ← | ok: R stick ←, or the **horn lever** on the desk right of the driver gripped and pushed down (`XrCabControls` "train", `Kind.Hold`) | keep |
 | dig_mode as the roller's vibration (#614) | C / B | ok: the **red button on the console right of the wheel** (`XrCabControls` "roller", `Kind.Poke`) | keep |
 | dig_mode (#611, excavator) | C / B | ok: B, or the **button on the left console** (`XrCabControls` "excavator", `Kind.Poke`) | keep |
 | crane: climb the mast / take the remote / let go (#618) | E / Y at the ladder's foot or the remote's box | ok: Y, or grip there (as E) | **grip the rungs** hand over hand |

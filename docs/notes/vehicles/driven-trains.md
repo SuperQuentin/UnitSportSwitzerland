@@ -21,18 +21,30 @@
   poses every car (`TrainVisual`: `Section{k}` top-level `AnimatableBody3D`s, chords between their own pivots, lamps by
   direction). The HUD line under the view: notch, speed / limit (ahead), reverser, next switch, doors, alarms.
 - **Replication**: `TrackLegs` (long[], on change, protocol 99); a remote copy resolves them in its own network and finds the
-  head from the body (`Project`), else the cars in a line behind the first. The lever, doors and direction in `Anim`.
+  head from the body (`Project`), else the cars in a line behind the first. `Anim` (`Train.WritePose`): X the lever, Y the doors,
+  Z the signed speed (its sign the way it runs, as `AnimateRemote` reads it), W the alarms (bits 0-4) + 32 the horn + 64 emergency
+  (`Train.AlarmOf` / `HornOf` / `EmergencyOf`).
 - **Cab**: `HasCockpit`, the eye from `TrainVisual.EyeFrame` in the body's frame (`TrainEye`), the heavy cockpit pitch.
-- **Not done**: parking (getting out removes the train), pad and VR controls, bots (phase 3), dial needles, horn and sounds,
-  walking aboard, passengers.
+- **Sounds** (#2135): `Audio/TrainSounds` (static loops: the horn's two tones, traction, air hiss, brake squeal, door beeps and
+  slide, the door thump, the deadman buzzer), `Player/TrainSoundMix` (pure, tier 0 `TrainSoundTests`: gains and pitches from a
+  `TrainSoundCue`), `Avatar/TrainCabSounds` (spatial players on the leading car, `TrainVisual.Sounds`, set only on change; its
+  `[SoundShowcase("Train")]` mixes scenes offline). The owner steps it from its dynamics (`Train.SoundCue`), a remote copy from
+  `Anim` (`TrainSoundCue.From`), so both hear the same train. The horn: a Makrofon-type pair at UIC 644 / EN 15153-2's 660 Hz
+  and 370 Hz, held it sounds high then low (a tap: high alone); its press answers the deadman. Motors: under power as the notch,
+  a murmur coasting, the electric brake's whine at speed, pitch `0.32 + v/24`. Air: the mix's own cylinder lag (the dynamics'
+  times) hisses while it fills or empties. Squeal under the brake below 25 km/h. Not modelled: rolling noise, rail joints,
+  the protection's warning tone, the reverser (a remote copy does not know it: power at reverser 0 still whines).
+- **Not done**: parking (getting out removes the train), dial needles, walking aboard, passengers.
 - **Checks**: `--traincheck [consist][,shots] --world flat` (the loop at its switch speed, 100 km/h then the full brake within
-  the computed distance, the deadman, every pivot within 5 cm); `tools/trainnetcheck.sh` (B sees A's cars on the track,
+  the computed distance, the deadman, every pivot within 5 cm; the horn's bit in `Anim` and its players high then low, the doors'
+  slide, beeps and thump, the motors, air, squeal and buzzer players); `tools/trainnetcheck.sh` (B sees A's cars on the track,
   `TRAINNET_EXTRA="--globe off"` in a worktree without the globe files).
 - **Controls on three devices** (#71 phase 3; rows in `xr/vr-action-map`, `Core/ControlsHelp` "Train", the HUD's second line
   through `InputHints`): the lever on throttle / brake (W S, RT LT; VR: the triggers or the desk's lever gripped, `XrCabControls`
   "train" `Kind.Hold`), emergency on jump (Space, A; VR: a poke), the next switch on the steer (A D, the stick), the reverser on
   shift up / down standing (Shift Ctrl, RB LB; VR: a spring lever), the doors on the door action standing (G, X; VR: a poke), the
-  deadman answered by any control or tuck_boost (Shift, X). Horn and sounds: not yet.
+  deadman answered by any control or tuck_boost (Shift, X), the horn held (H, D-pad ←; VR: R stick ←, or the desk's horn lever
+  `Kind.Hold` pushed down; a bot's `Train.HornHeld`).
 - **Bots** (#837, row in `bots/bot-capability-map`): `TrainDriver.Controls(me)` as `RideControls` (holds the cab's target),
   `TrainDriver.Choose` for the next switch, `FootPlayer.TrainReverser` / `TrainDoors`; on a dedicated server there is no rail
   network yet (the traffic's rail graph is client-side until #2062).
