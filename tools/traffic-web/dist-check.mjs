@@ -22,13 +22,25 @@ mkdirSync(out, { recursive: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const port = 8700 + Math.floor(Math.random() * 500);
 const procs = [];
+const served = [];   // { path, bytes } of every GET the server answered, from its own log (python) or its own count (negotiate)
 
 // ---- the static server
 let base;
 if (server === "python") {
   const py = spawn(process.platform === "win32" ? "python" : "python3",
-    ["-m", "http.server", String(port), "--bind", "127.0.0.1", "--directory", dirname(resolve(site))], { stdio: "ignore" });
+    ["-m", "http.server", String(port), "--bind", "127.0.0.1", "--directory", dirname(resolve(site))], { stdio: ["ignore", "ignore", "pipe"] });
   procs.push(py);
+  // http.server logs each request to stderr: '... "GET /site/x HTTP/1.1" 200 -' (the whole file) or 304 (revalidated, no body)
+  let rest = "";
+  py.stderr.on("data", d => {
+    const lines = (rest + d).split(/\r?\n/); rest = lines.pop();
+    for (const l of lines) {
+      const m = /"GET (\S+) HTTP\/[\d.]+" (200|304)/.exec(l);
+      if (!m) continue;
+      const file = join(dirname(resolve(site)), decodeURIComponent(m[1].split("?")[0]));
+      served.push({ path: m[1], bytes: m[2] === "304" ? 0 : existsSync(file) && statSync(file).isFile() ? statSync(file).size : 0 });
+    }
+  });
   base = `http://127.0.0.1:${port}/${basename(resolve(site))}/`;
 } else {
   const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".txt": "text/plain", ".dat": "application/octet-stream" };
@@ -44,6 +56,7 @@ if (server === "python") {
     for (const [enc, ext] of [["br", ".br"], ["gzip", ".gz"]])
       if (accept.includes(enc) && existsSync(file + ext)) { file += ext; headers["content-encoding"] = enc; break; }
     headers["content-length"] = statSync(file).size;
+    if (req.method === "GET") served.push({ path, bytes: statSync(file).size });
     res.writeHead(200, headers);
     if (req.method === "HEAD") res.end(); else createReadStream(file).pipe(res);
   }).listen(port, "127.0.0.1");
@@ -72,15 +85,9 @@ const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise(r => ws.addEventListener("open", r, { once: true }));
 let id = 0;
 const pending = new Map();
-const requests = new Map();   // requestId -> { url, sw, bytes }
 ws.addEventListener("message", e => {
   const m = JSON.parse(e.data);
-  if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
-  if (m.method === "Network.responseReceived") {
-    requests.set(m.params.requestId, { url: m.params.response.url, sw: !!m.params.response.fromServiceWorker, enc: m.params.response.headers["content-encoding"] ?? m.params.response.headers["Content-Encoding"], bytes: 0 });
-  } else if (m.method === "Network.loadingFinished" && requests.has(m.params.requestId)) {
-    requests.get(m.params.requestId).bytes = m.params.encodedDataLength;
-  }
+  if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
 });
 const send = (method, params = {}) => new Promise(r => { const k = ++id; pending.set(k, r); ws.send(JSON.stringify({ id: k, method, params })); });
 const evaluate = async expr => {
@@ -99,13 +106,13 @@ const shot = async name => {
   console.log(`[dist-check] screenshot ${join(out, name)}`);
 };
 const log = () => evaluate("document.getElementById('log')?.textContent ?? ''");
-const fwRequests = () => [...requests.values()].filter(r => /\/dotnet-[0-9a-f]{12}\//.test(r.url));
+const runtimeGets = () => served.filter(r => /\/dotnet-[0-9a-f]{12}\//.test(r.path));
+const mb = list => (list.reduce((s, r) => s + r.bytes, 0) / 1e6).toFixed(2);
 
 let bad = 0;
 const ok = (cond, what) => { console.log(`  ${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) bad++; };
 try {
   await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
-  await send("Network.enable");
   await send("Page.enable");
 
   // 1. the editor, first visit: the example design built in the worker, its export back
@@ -124,27 +131,28 @@ try {
   const mode = /framework: (\w+)/.exec(await log())?.[1];
   ok(server === "python" ? (mode === "brotli" || mode === "gzip") : mode === "host",
     `_framework ${server === "python" ? "decoded in the worker (the host does not compress)" : "decoded by the host's Content-Encoding"}: ${mode}`);
-  const first = fwRequests();
-  const down = first.reduce((s, r) => s + r.bytes, 0);
-  console.log(`[dist-check] first visit: ${first.length} runtime requests, ${(down / 1e6).toFixed(2)} MB over the wire`);
-  ok(down > 0 && down < 9e6, "the runtime came compressed (under 9 MB over the wire)");
+  await sleep(500);
+  const first = runtimeGets();
+  console.log(`[dist-check] first visit: ${first.length} runtime files served, ${mb(first)} MB (${first.filter(r => /\.(br|gz)$/.test(r.path)).length} of them .br/.gz)`);
+  ok(Number(mb(first)) > 0.5 && Number(mb(first)) < 9, "the runtime came compressed (under 9 MB, not the raw 21 MB)");
   await evaluate("editor.select && editor.select(null), true").catch(() => { });
   await sleep(600);
   await shot("dist-editor-built.png");
 
   // 2. reload: the service worker serves the hashed folders, nothing big comes over the network again
   await until("navigator.serviceWorker.ready.then(r => !!r.active)", "the service worker", 30);
-  requests.clear();
+  served.length = 0;
   await send("Page.navigate", { url: base + "?new" });
   await until("window.editor && editor.state !== 'starting'", "the editor after the reload", 120);
   // the runtime starts with the first check: open the example again so the worker fetches its files
   await evaluate("document.getElementById('example').click(), true");
   await until("editor.state === 'built' || editor.state === 'building'", "the runtime after the reload", 300);
-  const second = fwRequests();
-  const net = second.filter(r => !r.sw).reduce((s, r) => s + r.bytes, 0);
-  console.log(`[dist-check] reload: ${second.length} runtime requests, ${second.filter(r => r.sw).length} from the service worker, ${(net / 1e3).toFixed(0)} KB over the network`);
+  await until("editor.state === 'built'", "the example's second build");
+  await sleep(500);
+  const second = runtimeGets();
+  console.log(`[dist-check] reload: ${second.length} runtime files served, ${mb(second)} MB; all GETs: ${served.map(r => r.path.replace(base.replace(/^http:\/\/[^/]+/, ""), "")).join(" ")}`);
   ok(await evaluate("!!navigator.serviceWorker.controller"), "the reloaded page is controlled by the service worker");
-  ok(second.length > 0 && net < 50e3, "the runtime came from the service worker's cache on the reload");
+  ok(second.length === 0, "the runtime came from the service worker's cache on the reload (no runtime file served again)");
 
   // 3. the viewer and the about page load, every local link resolves
   for (const page of ["region.html", "about.html"]) {
