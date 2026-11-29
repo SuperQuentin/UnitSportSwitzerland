@@ -181,8 +181,11 @@ public static class PaintEmitter
     /// <summary>The "BUS" letters (SSV 6.22 Markierung "BUS"): each this long along the lane and wide across it, this far apart (m).</summary>
     public const float BusLetterLength = 2.0f, BusLetterWidth = 0.45f, BusLetterGap = 0.20f;
 
-    /// <summary>The first "BUS" this far past the end its buses come in at; then one every <see cref="BusTextEvery"/>, none on a piece under <see cref="BusTextMinLength"/> (m).</summary>
-    public const float BusTextFromEnd = 6f, BusTextEvery = 60f, BusTextMinLength = 20f;
+    /// <summary>
+    /// The first "BUS" this far past the end its buses come in at (past the mouth's crosswalk: at 6 m it lay on the zebra in
+    /// Geneva); then one every <see cref="BusTextEvery"/>, none on a piece under <see cref="BusTextMinLength"/> (m).
+    /// </summary>
+    public const float BusTextFromEnd = 15f, BusTextEvery = 60f, BusTextMinLength = 30f;
 
     /// <summary>
     /// The bus lanes of a segment (#1107): a solid yellow line at each one's inner edge (inside its side's bike lane) and the

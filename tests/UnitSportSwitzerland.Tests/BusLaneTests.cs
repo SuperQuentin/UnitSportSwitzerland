@@ -139,15 +139,15 @@ public class BusLaneTests
         Assert.Equal(1.5f, line.Offset, 3);
         // the centre line between the two car lanes of 3 m: at (-4.5 + 3) = -1.5
         Assert.Contains(paint, p => p.Type == PaintType.WhiteDashed && Math.Abs(p.Offset + 1.5f) < 0.01f);
-        // "BUS" at 6 m and 66 m of the 100 m piece, in the lane's middle (3 m right of the drawing)
+        // "BUS" at 15 m and 75 m of the 100 m piece, in the lane's middle (3 m right of the drawing)
         var texts = paint.Where(p => p.Type == PaintType.BusText).ToList();
         Assert.Equal(2, texts.Count);
         Assert.All(texts, t => Assert.Equal(PaintShape.Triangles, t.Shape));
-        // the first: its letters from 6 to 8 m along, 3 m right of the line (z grows to the south: the drawing runs east, right is south)
+        // the first: its letters from 15 to 17 m along, 3 m right of the line (z grows to the south: the drawing runs east, right is south)
         float minX = Enumerable.Range(0, texts[0].Vertices.Length / 3).Min(i => texts[0].Vertices[i * 3]);
         float maxX = Enumerable.Range(0, texts[0].Vertices.Length / 3).Max(i => texts[0].Vertices[i * 3]);
-        Assert.Equal(106f, minX, 2);
-        Assert.Equal(108f, maxX, 2);
+        Assert.Equal(115f, minX, 2);
+        Assert.Equal(117f, maxX, 2);
         float midZ = Enumerable.Range(0, texts[0].Vertices.Length / 3).Average(i => texts[0].Vertices[i * 3 + 2]);
         Assert.Equal(503f, midZ, 0);
     }
