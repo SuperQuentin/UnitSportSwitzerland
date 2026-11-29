@@ -24,6 +24,10 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
         public required Node3D Unit;
         public TrafficPath? Path, Before;
         public TrafficMotion.Motion Motion;
+        /// <summary>The epoch of <see cref="Motion"/>: the path it runs along.</summary>
+        public byte Epoch;
+        /// <summary>A motion along a path not here yet (motions come unreliably, paths reliably: either may come first).</summary>
+        public (TrafficWire.Motion M, double T)? Pending;
         public bool Moving;
         public float OffS, OffLat;
         public double OffAt;
@@ -112,11 +116,26 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
         var points = new Vector3[p.Points.Length];
         for (int i = 0; i < points.Length; i++) points[i] = map.Point(p.Points[i]);
         (c.Before, c.Path) = (c.Path, new TrafficPath(p.S0, p.Epoch, points));
+        if (c.Pending is { } pending && pending.M.Epoch == p.Epoch)
+        {
+            c.Pending = null;
+            Move(pending.M, pending.T);
+        }
     }
+
+    /// <summary>Epoch <paramref name="a"/> after <paramref name="b"/> (a byte that wraps).</summary>
+    private static bool Newer(byte a, byte b) => (sbyte)(a - b) > 0;
 
     private void Move(TrafficWire.Motion m, double t)
     {
         if (!_cars.TryGetValue(m.Id, out var c)) return;
+        // only along the path it was sent for: a newer one waits for its path, an older one (late) is dropped
+        if (c.Path is not { } path || m.Epoch != path.Epoch)
+        {
+            if (c.Path == null || Newer(m.Epoch, c.Path.Epoch))
+                if (c.Pending is not { } held || !Newer(held.M.Epoch, m.Epoch) && t >= held.T) c.Pending = (m, t);
+            return;
+        }
         var fresh = m.At(t);
         if (c.Moving && t <= c.Motion.T) return;
         if (c.Moving)
@@ -130,7 +149,7 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
             if (Mathf.Abs(dS) > TrafficMotion.SnapMetres) dS = dLat = 0f;
             (c.OffS, c.OffLat, c.OffAt) = (dS, dLat, now);
         }
-        (c.Motion, c.Moving) = (fresh, true);
+        (c.Motion, c.Epoch, c.Moving) = (fresh, m.Epoch, true);
     }
 
     private static float Decay(Car c, double now) => Mathf.Clamp(1f - (float)(now - c.OffAt) / TrafficMotion.Ease, 0f, 1f);
@@ -139,10 +158,11 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
     private static (Vector3 Pos, Vector3 Forward)? Place(Car c, double t)
     {
         if (!c.Moving || c.Path is not { } path) return null;
+        // the path its motion runs along: a new path whose first motion is not here yet leaves the car on the one before
+        if (path.Epoch != c.Epoch && c.Before is { } before && before.Epoch == c.Epoch) path = before;
         var (s, _, lat) = TrafficMotion.Predict(c.Motion, t);
         float decay = Decay(c, t);
         float along = s + c.OffS * decay;
-        if ((along < path.S0 || along > path.End) && c.Before is { } before && along >= before.S0 && along <= before.End) path = before;
         return path.At(along, lat + c.OffLat * decay);
     }
 

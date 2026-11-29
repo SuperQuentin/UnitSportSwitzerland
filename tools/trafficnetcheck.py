@@ -13,6 +13,14 @@ P95, WORST, PEERS_P95, MIN_PAIRS = 0.5, 2.0, 0.5, 100
 # a server whose sim is this far behind its clock (catching up after a stall, a starved PC) sends what its clients must
 # extrapolate over the lag: those instants are counted apart, not held to the bar
 LAG = 0.1
+# ... and for this long after one, while its corrections reach each client (s)
+AFTER_LAG = 2.0
+
+
+def near_lag(lag_at, t):
+    """An instant within a lag or the AFTER_LAG s after one."""
+    i = bisect.bisect_right(lag_at, t + 0.5)
+    return i > 0 and t - lag_at[i - 1] < AFTER_LAG
 
 
 def read(path):
@@ -47,8 +55,9 @@ def main(server, a, b):
         v.sort()
     if lagged:
         print(f"[trafficnetcheck] the server's sim lagged its clock by more than {LAG} s at {len(set(lagged))} instants "
-              f"({min(lagged):.1f}-{max(lagged):.1f} s): left out")
+              f"({min(lagged):.1f}-{max(lagged):.1f} s): left out, with the {AFTER_LAG} s after each")
     times = {cid: [r[0] for r in v] for cid, v in truth.items()}
+    lag_at = sorted(set(lagged))
 
     ok = True
     drawn_by = {}
@@ -61,7 +70,7 @@ def main(server, a, b):
             t, cid = float(f[0]), int(f[1])
             pos = tuple(map(float, f[2:5]))
             drawn_by[name][(round(t / 0.5), cid)] = (t, pos)
-            if cid not in truth:
+            if cid not in truth or near_lag(lag_at, t):
                 continue
             k = bisect.bisect_left(times[cid], t)
             near = [j for j in (k - 1, k) if 0 <= j < len(times[cid])]
@@ -84,6 +93,8 @@ def main(server, a, b):
     shared, gaps = set(), []
     for k in set(drawn_by["A"]) & set(drawn_by["B"]):
         (ta, pa), (tb, pb) = drawn_by["A"][k], drawn_by["B"][k]
+        if near_lag(lag_at, ta):
+            continue
         if k[1] not in truth:
             continue
         j = min(range(len(times[k[1]])), key=lambda j: abs(times[k[1]][j] - ta))
