@@ -771,7 +771,7 @@ export class Simulation {
       c.waitFor = z.other;
       return false;
     }
-    if (yields && this.coming(z, l.id)) { c.why = "gap"; c.waitFor = z.other; return false; }
+    if (yields && this.coming(z, l.id, this.clearTime(c, l, z))) { c.why = "gap"; c.waitFor = z.other; return false; }
     return true;
   }
 
@@ -841,7 +841,31 @@ export class Simulation {
    * One on the other lane of a zone this lane gives way at, or on the lanes into it planning that lane, would reach the zone within the
    * accepted gap (a walker by the kerb at a zebra, a tram coming).
    */
-  private coming(z: Zone, own: number): boolean {
+  /**
+   * The gap `c` needs to give way at zone `z` of lane `l`: the game's accepted gap, or its own time to be clear of the zone if longer
+   * (a rider entering a long bike path whose zone with the car path lies at its far end held it 7 s, longer than the 4.5 s gap: the
+   * cars' 4.5 s green behind it was spent waiting).
+   */
+  private clearTime(c: Car, l: Lane, z: Zone): number {
+    const lanes = this.graph.lanes;
+    let d = c.lane === l.id ? -c.s : lanes[c.lane].length - c.s;
+    for (const p of c.plan) { if (p === l.id) break; d += lanes[p].length; }
+    d += z.out + c.len;
+    if (d <= 0) return GAP_ACCEPT;
+    const P = MODE_PARAMS[c.mode];
+    const v = Math.max(c.v, 0.1);
+    const t = Math.min(d / Math.max(v, Math.min(paceOf(l, c.mode), P.top)), Math.sqrt(2 * d / P.accel) + (c.v > 0.3 ? 0 : 0.5));
+    return Math.max(GAP_ACCEPT, Math.min(12, t));
+  }
+
+  /** Whether a lit lane's group turns or is green within `seconds` (a 4.5 s green inside an 8.9 s horizon counts). */
+  private greenWithin(l: Lane, seconds: number): boolean {
+    const sg = this.graph.signals[l.signal];
+    for (let dt = 0; dt <= seconds; dt += 0.5) if (stateAt(sg, l.group, this.t + dt) === "green") return true;
+    return false;
+  }
+
+  private coming(z: Zone, own: number, horizon = GAP_ACCEPT): boolean {
     const lanes = this.graph.lanes;
     const other = lanes[z.other];
     const check = (lane: number, before: number, depth: number): boolean => {
@@ -854,14 +878,17 @@ export class Simulation {
         // (nor one at its red whose green comes before this one is across: riders and turning cars took J14's crosswalk just before
         // the walkers' 4 s green and held it through it)
         if (e.car.v < 0.3 && e.car.why !== "free" && e.car.why !== "lead" && e.car.why !== "zone" && e.car.why !== "turn"
-          && !(e.car.why === "red" && other.signal >= 0 && other.group >= 0 && stateAt(this.graph.signals[other.signal], other.group, this.t + GAP_ACCEPT) === "green")) continue;
+          && !(e.car.why === "red" && other.signal >= 0 && other.group >= 0 && this.greenWithin(other, horizon))) continue;
         const d = before + z.otherAt - e.s;
         if (e.s - e.car.len > z.otherOut && before === 0) continue;   // past it
         if (d < -e.car.len) continue;
         // (its time there: at its speed, or from a standstill at its acceleration, whichever is sooner: a car at the line about to get
         // its green, 23 m from the zone, counted as never coming at 0 m/s)
-        const reach = Math.min(d / Math.max(e.car.v, e.car.mode === WALKER ? 1 : 0.1), Math.sqrt(2 * Math.max(0, d) / MODE_PARAMS[e.car.mode].accel));
-        if (d < 2 || reach < GAP_ACCEPT) return true;
+        // (only one about to go: at its red turning green, or waiting for a zone; one queued behind another is not coming: a rider
+        // waited 558 s for a tram standing in a queue)
+        const starting = e.car.v < 0.3 && e.car.why !== "free" && e.car.why !== "lead";
+        const reach = Math.min(d / Math.max(e.car.v, e.car.mode === WALKER ? 1 : 0.1), starting ? Math.sqrt(2 * Math.max(0, d) / MODE_PARAMS[e.car.mode].accel) : Infinity);
+        if (d < 2 || reach < horizon) return true;
       }
       if (depth >= 2 || before > 80) return false;
       for (const p of lanes[lane].prev) if (check(p, before + lanes[p].length, depth + 1)) return true;
