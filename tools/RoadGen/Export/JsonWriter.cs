@@ -234,6 +234,22 @@ public static class JsonWriter
             else w.WriteNullValue();
         }
 
+        /// <summary>
+        /// A float as its shortest round-trip text: a reader turning it back into a float (JS <c>Math.fround</c>) has the very value,
+        /// so the plan's clock (cycle, offset, interval bounds) gives the same aspects as <see cref="SignalPlan.State(int, double)"/>.
+        /// </summary>
+        private void Exact(string name, float v)
+        {
+            w.WritePropertyName(name);
+            Exact(v);
+        }
+
+        private void Exact(float v)
+        {
+            if (float.IsFinite(v)) w.WriteRawValue(v.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+            else w.WriteNullValue();
+        }
+
         private void Xy(string name, RoadTile tile, double x, double z)
         {
             var (px, py) = r.Plan(tile, x, z);
@@ -605,8 +621,8 @@ public static class JsonWriter
                 w.WriteStartObject();
                 w.WriteString("name", r.NameOf(tile, s));
                 Xy("at", tile, s.X, s.Z);
-                Num("cycle", plan.Cycle, 3);
-                Num("offset", plan.Offset, 3);
+                Exact("cycle", plan.Cycle);
+                Exact("offset", plan.Offset);
                 w.WriteBoolean("pedestrianAmber", plan.PedestrianAmber);
                 w.WriteBoolean("arrowPlates", plan.ArrowPlates);
                 w.WriteBoolean("tramTHead", plan.TramTHead);
@@ -664,8 +680,8 @@ public static class JsonWriter
                     {
                         w.WriteStartArray();
                         w.WriteStringValue(Name(iv.Aspect));
-                        Num(iv.From, 3);
-                        Num(iv.To, 3);
+                        Exact(iv.From);
+                        Exact(iv.To);
                         w.WriteEndArray();
                     }
                     w.WriteEndArray();
