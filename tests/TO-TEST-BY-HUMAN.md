@@ -15,6 +15,14 @@ In a window, Cartoon, `--date 2027-07-15 --time 12`, the terrain with the line b
 - [ ] Drive behind a bus → you queue behind it at its stops and lights without overlapping its 12 m body; cars behind you do the same.
 - [ ] Two players at the same stop (a server and two clients) → both see the same trip arrive within a few seconds and metres of each other.
 - [ ] Watch a bus for a while from up close → it never jumps (it is put back on time only when nobody is within 400 m).
+## Separate railway tracks ([#2076](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2076), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
+
+On a region rewritten with this PR's RoadGen (`RoadGen --rewrite`), in a window, Cartoon, `--date 2027-07-15 --time 12`, at Lausanne station (`--at 2537800,1152050`).
+
+- [ ] Fly low along the line east of the station (2538500,1151650) → two tracks, each with its own rails on a ballast bed, the beds meeting between them with no flicker; no third track.
+- [ ] Watch the station throat west of the platforms (2537300,1152190) → the tracks run on through every switch, no gap in the rails and no grey patch at the split.
+- [ ] Wait for an AI train on the double track → it runs on the left track for its direction, wheels on the rails (not 2 m beside them).
+
 ## RoadGen in the browser: the lights page ([#2072](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2072), [#2061](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2061))
 
 `AOT=1 tools/traffic-web/build.sh E:/somewhere/traffic-web`, then `python -m http.server -d E:/somewhere/traffic-web/site 8765` and http://localhost:8765/ in Chrome or Edge, visible (checked headless only).
@@ -23,12 +31,23 @@ In a window, Cartoon, `--date 2027-07-15 --time 12`, the terrain with the line b
 - [ ] Drag, wheel, click near another junction, pick one in the list, Pause/Play, the speed and the slider → the map pans and zooms smoothly, the group table follows the picked junction and its cursor the clock.
 - [ ] Whole region → every junction drawn with its lanes, paint and lights; note any that looks wrong.
 
+## Cars on the lights page ([#2091](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2091), [#2085](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2085))
+
+Build and serve as above (or `PAGE_ONLY=1` with a native `region.json` beside `index.html` and `?prebuilt=region.json`), visible. Checked headless only: screenshots and a GIF from scripted frames.
+
+- [ ] Play at 1x, 4x and 10x over the whole region and at a junction → cars move smoothly, the page stays responsive (10x is about half a core with ~2,800 cars); the lights' colours match the cars stopping and going.
+- [ ] Watch a few cycles at J1, J7 (double left) and J13 (artery) → queues form at red and start car by car on green, cars change into pockets before the line, left turns wait for gaps where they must, nobody drives through another car.
+- [ ] Change the seed, Restart, untick Cars → the traffic starts again from empty roads (the same seed looks the same), the scrubber works again with cars off.
+
 ## The road editor in the browser ([#2089](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2089), [#2086](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2086))
 
 Build and serve as above, then http://localhost:8765/editor.html in Chrome or Edge, visible. `editor-browser.mjs` drew a crossroads with lights headless, with synthetic mouse and key events: these are what it could not feel.
 
 - [ ] Draw a few roads with the mouse (R, clicks, Enter, a double-click, a right-click), end one on another road's line and one on its point → the rubber band follows the cursor with its length, ends snap (amber ring or diamond), each ending on a road makes a junction.
-- [ ] Drag a junction point, a road's middle point and a midpoint handle, with and without Alt → the preview follows the drag with no stall, snaps only without Alt, and RoadGen builds once on release (the old build greyed meanwhile).
+- [ ] Drag a junction point, a road's middle point and a midpoint handle, with and without Alt → the preview follows the drag with no stall, snaps only without Alt, and RoadGen builds once on release.
+- [ ] Traffic on a drawn junction, then on the Example and on an OSM place from Start from ([#2109](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2109)) → cars drive, stop at red and queue, the lights and cars agree; Play/Pause, P, the speeds, Cars off, a new seed and the restart do what they say; while cars run, drag a junction or an arm → only the stale tiles grey, the cars on untouched roads keep going, the rest refill, nothing jumps onto another car.
+- [ ] A first visit (a private window) → the Start here hint shows and ticks its four steps off as you go; Got it hides it for good, ? brings it back; About opens the about page and its back link returns.
+- [ ] On the Example (after its first build, about 30 s), move a few things in turn, then several quickly ([#2097](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2097)) → each rebuild comes back in a few seconds; meanwhile only the tiles around the edit are grey with the preview over them while the rest of the junctions keep cycling; the tiles RoadGen replaced flash amber; quick edits end in one rebuild of the last one; nothing outside the grey looks wrong or changes late.
 - [ ] The cross-section panel on a road: class, direction, sidewalk, cycleway, add stretches, lanes and arrows → the diagram and the map preview change at once; the built junction after RoadGen agrees (pockets, arrows, bike lanes).
 - [ ] Undo and redo through a dozen mixed edits (Ctrl+Z, Ctrl+Shift+Z, the buttons) → each step comes back exactly, the panel follows.
 - [ ] Save, Open the saved file, drop a file on the page, New, Example → each loads; Example builds the whole test region in a minute or two.
@@ -43,6 +62,12 @@ Build and serve as above (`AOT=1` for imports of a few seconds), then http://loc
 - [ ] Export an area from openstreetmap.org (Export, a small box: a `.osm` file) and drop it on the page → it imports the same way, its box the file's.
 - [ ] Undo after an import → the design before it comes back; Save → the saved `.json` keeps its `source` (the attribution).
 
+## Trolleybus wires ([#2103](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2103), [#1107](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1107))
+
+After the combined D: rewrite (overlay v6), in a window, Cartoon, `--date 2027-07-15 --time 12`, in Geneva.
+
+- [ ] Walk along line 10 from Rive to Cornavin → two wires over each direction's right lane (over the bus lane where there is one), hung from spans to the facades every ~30 m, none through a building; they stop at each junction (crossings are not built yet).
+
 ## Bus stop signs of TPG line 8 ([#2067](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2067), [#2064](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2064))
 
 After RoadGen rewrites the Geneva tiles with `transit_lines.json` in the chunks folder, in a window, Cartoon, `--date 2027-07-15 --time 12`.
@@ -50,12 +75,22 @@ After RoadGen rewrites the Geneva tiles with `transit_lines.json` in the chunks 
 - [ ] Walk line 8 from Cornavin to Rive (Mont-Blanc, Métropole stops) → the bus stop pole (the stop furniture's town bus pole) stands on the footway at each stop, on the right of the buses' way, facing them, none in the road or inside a building.
 - [ ] Look at Veyrier, douane (the terminus loop) → its sign stands where the buses end, not across the road from them (the platform lies left of the route there).
 
+## Rail infrastructure models ([#2099](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2099), [#2087](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2087))
+
+Model viewer, Cartoon: `--models --modelsonly Railway`.
+
+- [ ] Orbit each turnout, the diamond and the double slip → the rails read as a Swiss switch (blades, frog, check rails); no flicker where a blade lies against its stock rail.
+- [ ] Each signal head from the front at a few metres → the lit lamps match the aspect named in the header; the hoods do not hide a lamp head-on.
+- [ ] The station clock → its hands show the computer's time; the red second hand sweeps and pauses at the top for about 1.5 s before the minute hand jumps.
+
 ## Stop furniture ([#2075](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2075), [#2071](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2071))
 
 In a window, Cartoon, `--date 2027-07-15 --time 12`.
 
 - [ ] Adventure: walk up to a bus travel point, locked and then unlocked → the PostAuto pole (yellow plate, horn, name strip, timetable case) stands there, dim when locked; E / Y and a VR grip on it open the departure board.
 - [ ] Battle royale squad match: carry a dogtag to a Postauto stop → the stop is the same PostAuto pole, its small lamp above it, and the recall works there.
+- [ ] On a region with timetabled lines (TPG 8) after the next network rewrite, walk along the line → every stop has its totem by the kerb (name, line badges, paper timetable; the LED board at busy stops), shelters and benches at the back of the sidewalk with the walkway free; you can walk into a shelter from the road side, but its walls, the bench and the totem are solid.
+- [ ] In VR, at a totem → the name, badges and paper timetable read at arm's length, and the LED board's minutes change once a minute.
 
 ## The flip to earth: an old save's stores ([#1727](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/1727), [#1726](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1726))
 

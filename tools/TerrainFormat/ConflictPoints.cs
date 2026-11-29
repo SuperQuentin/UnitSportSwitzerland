@@ -1,6 +1,4 @@
-using UnitSport.Terrain.Format;
-
-namespace UnitSport.World;
+namespace UnitSport.Terrain.Format;
 
 /// <summary>
 /// A movement through a lit junction as the cars' yield rule sees it (#1046): its line (tile-local x, y, z, the signal's tile, as

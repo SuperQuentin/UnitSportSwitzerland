@@ -1,17 +1,27 @@
-// #2086: RoadGen for the editor, in the page's Web Worker (../worker.ts, RoadGenWasm's Validate and BuildDesign). One build at a
-// time: the worker is single-threaded and a build takes up to a minute in the browser (DesignBuild.Rebuild, #2069). An edit made
-// while one runs waits, and only the last one waiting is built after it. Each design is checked first (DesignValidator: fast),
-// so its errors come before its build.
-//
-// `rebuild` is the one call the editor makes. Today the worker builds from its last build with DesignBuild.Rebuild; #2077's
-// per-junction rebuild swaps in on the bridge (RoadGenWasm's Incremental), with no change here.
+// #2086, #2097: RoadGen for the editor, in the page's Web Worker (../worker.ts, RoadGenWasm's Validate and BuildDesign). The
+// worker keeps its last build and builds each released edit from it with #2077's rebuild: the edited design, whole, diffed by id,
+// only the edit's context built again (a second or so in the browser; byte for byte a full build). One build at a time: the
+// worker is single-threaded, so an edit made while one runs waits, and only the newest one waiting is built after it. Each
+// design is checked first (DesignValidator: fast), so its errors come before its build. A design swapped in (new, open, the
+// example, an OSM import) is built whole (`reset`), and so is an edit whose rebuild fails (the bridge retries it whole).
 
 import type { DesignError } from "./design.ts";
 
 export type BuildState = "starting" | "idle" | "checking" | "building" | "built" | "errors" | "failed";
 
 export interface BuildResult {
-  ok: boolean; errors: DesignError[]; full?: boolean; ran?: number; blocks?: number; tiles?: number; seconds?: number;
+  ok: boolean; errors: DesignError[];
+  /** `full` built whole, `rebuild` the edit's context alone (#2077), `same` nothing to build. */
+  mode?: "full" | "rebuild" | "same";
+  /** The km tiles (LV95 E, N) the build replaced: all of them for a whole build. */
+  changed?: [number, number][];
+  tiles?: number; buildSeconds?: number; exportSeconds?: number;
+  /** A rebuild's phases in ms (compile, diff, scope, context, build). */
+  phases?: Record<string, number>;
+  /** The design's roads, and a rebuild's: those the edit reached, those built again (#2077's context). */
+  roads?: number; reach?: number; context?: number;
+  /** The page's clock (ms from the post): the check's answer, the build's (with its export, copied out of the worker). */
+  checkedMs?: number; arrivedMs?: number;
 }
 
 export interface BuildEvents {
@@ -19,8 +29,8 @@ export interface BuildEvents {
   state(s: BuildState, detail: string): void;
   /** A design's errors and warnings (`text`: the design they are about). */
   checked(errors: DesignError[], text: string): void;
-  /** A design built: RoadGen's export (region.ts's Region) as text, and what the build did. */
-  built(regionJson: string, result: BuildResult, text: string, wallSeconds: number): void;
+  /** A design built: RoadGen's export (region.ts's Region) as text (null: the same as the last one), and what the build did. */
+  built(regionJson: string | null, result: BuildResult, text: string, wallSeconds: number): void;
   log(line: string): void;
 }
 
@@ -30,7 +40,7 @@ export class Builder {
   private ready = false;
   private busy = false;
   private id = 0;
-  private sent = new Map<number, { text: string; started: number }>();
+  private sent = new Map<number, { text: string; started: number; checked?: number }>();
   private waiting: { text: string; reset: boolean } | null = null;
 
   constructor(on: BuildEvents) {
@@ -93,6 +103,7 @@ export class Builder {
     if (m.type === "log") { this.on.log(m.line); return; }
     const job = this.sent.get(m.id);
     if (m.type === "checked" && job) {
+      job.checked = performance.now();
       const errors = JSON.parse(m.errors) as DesignError[];
       this.on.checked(errors, job.text);
       const bad = errors.filter(e => e.severity === "error").length;
@@ -103,14 +114,20 @@ export class Builder {
       this.sent.delete(m.id);
       this.busy = false;
       const result = JSON.parse(m.result) as BuildResult;
+      result.checkedMs = job.checked !== undefined ? job.checked - job.started : undefined;
+      result.arrivedMs = performance.now() - job.started;
       if (result.ok) {
         const wall = (performance.now() - job.started) / 1000;
-        this.on.built(new TextDecoder().decode(m.json), result, job.text, wall);
-        this.on.state("built", `Built in ${wall.toFixed(1)} s` + (result.full ? " (whole design)" : ` (${result.ran} of ${result.blocks} blocks)`));
+        this.on.built(m.json ? new TextDecoder().decode(m.json) : null, result, job.text, wall);
+        const n = result.changed?.length ?? 0;
+        this.on.state("built", result.mode === "same" ? "Built: the edit changes nothing RoadGen builds." :
+          result.mode === "rebuild" ? `Rebuilt ${n} tile${n === 1 ? "" : "s"} in ${wall.toFixed(1)} s (RoadGen ${result.buildSeconds?.toFixed(1)} s)` :
+          `Built the whole design in ${wall.toFixed(1)} s (${result.tiles} tiles)`);
       } else {
         this.on.checked(result.errors, job.text);
         const n = result.errors.filter(e => e.severity === "error").length;
-        this.on.state("errors", `${n} error${n === 1 ? "" : "s"}: fix ${n === 1 ? "it" : "them"} to build.`);
+        this.on.state("errors", `Not built: ${n} error${n === 1 ? "" : "s"} (listed below, marked on the plan). Fix ${n === 1 ? "it" : "them"} to build; ` +
+          "the last build stays, greyed where it is out of date, and its traffic runs on.");
       }
       this.pump();
       return;
@@ -119,7 +136,7 @@ export class Builder {
       if (job) this.sent.delete(m.id);
       this.busy = false;
       this.on.log(m.message);
-      this.on.state("failed", "RoadGen failed on this design (the log has why). Edit it to try again.");
+      this.on.state("failed", "RoadGen failed on this design (RoadGen's log below has why). Edit it, or undo, to try again; the last build stays.");
       this.pump();
     }
   }

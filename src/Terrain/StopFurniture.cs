@@ -1,32 +1,8 @@
 using Godot;
 using UnitSport.Core;
+using UnitSport.Terrain.Format;
 
 namespace UnitSport.Terrain;
-
-/// <summary>A piece of a public transport stop's furniture (#2071): see <see cref="StopFurniture"/>.</summary>
-public enum StopPiece : byte
-{
-    /// <summary>A town bus stop's pole: the yellow plate with the green "H", the name strip, the timetable case.</summary>
-    BusPole,
-    /// <summary>A PostAuto stop's pole: the yellow plate with the black horn.</summary>
-    PostAutoPole,
-    /// <summary>A tram stop's pole: the white plate with the green edge and the blue tram.</summary>
-    TramPole,
-    /// <summary>A rail halt's pole: the blue name board over a white plate with the train.</summary>
-    RailPole,
-    /// <summary>The timetable case alone, on its own two legs.</summary>
-    TimetableCase,
-    /// <summary>A town shelter (Wartehalle), glass and steel, one bay of 3 m, a bench inside.</summary>
-    ShelterGlass,
-    /// <summary>A busy stop's shelter, glass and steel, two bays (6 m), a long bench and the timetable inside.</summary>
-    ShelterGlassLong,
-    /// <summary>A village shelter, timber walls and a shingle roof, open to the road, a bench inside.</summary>
-    ShelterWood,
-    /// <summary>A bench alone: wooden slats on two steel legs.</summary>
-    Bench,
-    /// <summary>A litter bin on its post.</summary>
-    Bin,
-}
 
 /// <summary>
 /// The stop furniture family (#2071): one set of low-poly boxes for every mode's stop, so a bus, PostAuto, tram or rail
@@ -451,6 +427,29 @@ public static class StopFurniture
             if (part.Glass) Pane(lists, part, colour.SrgbToLinear(), part.Turn, foot, right, front);
             else Box(lists, part, colour.SrgbToLinear(), part.Turn, foot, right, front, sink);
         }
+    }
+
+    /// <summary>
+    /// A piece's collision at <paramref name="foot"/> (frame as <see cref="AppendTo"/>), as triangles into <paramref name="faces"/>:
+    /// every part with some body (posts, walls, panes as 3 cm sheets, roof, bench, bin), none of the plates' ink or the paper.
+    /// Parts standing on the ground run <paramref name="sink"/> below it.
+    /// </summary>
+    public static void CollisionFaces(StopPiece piece, Vector3 foot, Vector3 front, Vector3 right, float sink, List<Vector3> faces)
+    {
+        foreach (var part in All[(int)piece])
+        {
+            var size = part.Glass ? new Vector3(Mathf.Max(part.Size.X, 0.03f), part.Size.Y, Mathf.Max(part.Size.Z, 0.03f)) : part.Size;
+            if (!part.Glass && Mathf.Min(size.X, Mathf.Min(size.Y, size.Z)) < 0.02f) continue;
+            CollisionBox(part with { Size = size }, foot, front, right, sink, faces);
+        }
+    }
+
+    /// <summary>One box's twelve collision triangles, mapped as <see cref="AppendTo"/> maps a part.</summary>
+    public static void CollisionBox(Part part, Vector3 foot, Vector3 front, Vector3 right, float sink, List<Vector3> faces)
+    {
+        var l = new Lists(true);
+        Box(l, part, Colors.White, part.Turn, foot, right, front, sink);
+        foreach (int i in l.Indices) faces.Add(l.Vertices[i]);
     }
 
     // ---- emitting -------------------------------------------------------------------------------

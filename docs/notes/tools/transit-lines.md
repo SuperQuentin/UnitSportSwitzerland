@@ -33,7 +33,7 @@ One real town bus line baked into `<chunks>/transit_lines.json`, what the game's
 - **Stop signs** (`TileRewriter.BusStops.cs`): RoadGen reads `<chunks>/transit_lines.json` (`Options.TransitLines`; the cube
   network stage the region's copy), each stop at its route point and heading (ECEF → LV95 → the run's plane), and stands a
   `PointPropType.BusStop` 0.6 m past the edge of the nearest car carriageway within 12 m running within 45 degrees, on the
-  stop's side, facing the buses. The game draws it as the stop furniture's town bus pole (`StopFurniture` `StopPiece.BusPole`, #2071, which also owns the sidewalk placement from here on). Model viewer: "Road prop - BusStop". Report line "bus stops (#2064)".
+  stop's side, facing the buses. Since #2071 the placement is `TileRewriter.Stops.cs` (`terrain/stop-furniture`): the totem behind the kerb, a shelter or bench and a bin. Model viewer: "Road prop - BusStop". Report line "bus stops (#2064)".
 - **TPG 8** (Grand-Saconnex Palexpo - Veyrier douane, `--gtfs-date 20260310 --gtfs-hour 10`): 182 trips that day, 8 in the hour,
   every 15 min (:01 :16 :31 :46 both ways), 45-46 min end to end; relations 5230814 (12.7 km, 33 stops, platforms 7.0 m off on
   average, at most 31.9 m) and 1189426 (12.2 km, 30 stops, at most 12.1 m); 99.6% / 99.9% of the points on TLM roads. Veyrier
@@ -70,4 +70,6 @@ One real town bus line baked into `<chunks>/transit_lines.json`, what the game's
   17 ends at Gaillard, Libération (the Swiss OSM extract stops at the border: its 3 French stops left out); 15 on the tracks 100%,
   the others 90-99%. On the E: copy's rewritten tiles, 130 of 138 tram stops lie within 8 m of a `TramStop` sign (2.2-3 m: the
   sign's 2.6 m off the track); the rest had no tram stop point within 40 m (Molard, Pont-d'Arve, Avanchets: up to 51 m).
+- **Trolleybuses** (#1107): a bus line also takes OSM `route=trolleybus` relations of its ref; `TransitLine.Trolleybus` is set when
+  its route is one (Geneva's 2, 3, 6, 7, 10, 19): its buses run only under the wires RoadGen strings along `trolley_wire=yes` roads.
 - **Not yet**: other towns' lines; boarding (#2062).

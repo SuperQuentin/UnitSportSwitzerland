@@ -304,6 +304,7 @@ public static class TileCut
     private static RoadSegment CopyOf(RoadSegment seg) => new()
     {
         Class = seg.Class, Surface = seg.Surface, Flags = seg.Flags, Width = seg.Width, Points = (float[])seg.Points.Clone(), Attributes = seg.Attributes,
+        Rail = seg.Rail,
     };
 
     /// <summary>The segment's record over a run of its points (stations <c>S</c> on the whole of length <paramref name="total"/>).</summary>
@@ -324,6 +325,7 @@ public static class TileCut
         {
             Class = seg.Class, Surface = seg.Surface, Flags = seg.Flags, Width = seg.Width, Points = pts,
             Attributes = at with { Flags = flags, Left = Side(at.Left), Right = Side(at.Right) },
+            Rail = seg.Rail,
         };
     }
 

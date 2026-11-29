@@ -23,6 +23,7 @@ WebAssembly) as plain files any static host serves. Nothing is deployed anywhere
 | `app-<hash>/` | the stripped TypeScript (`strip.mjs`) |
 | `dotnet-<hash>/` | RoadGenWasm's `_framework`, every file with its `.br` and `.gz` |
 | `design.json` | the example (the test region as a design) |
+| `examples/` | the editor's Start from places (#2109): the four OSM import fixtures and their README (ODbL extracts; `about.html` links it, so `dist-check.mjs` checks it is there); not hashed, so the service worker serves them network-first |
 | `licenses/` | `LICENSE.txt`, `dotnet-LICENSE.txt`, `dotnet-THIRD-PARTY-NOTICES.txt` (from the SDK's browser-wasm runtime pack) |
 | `sw.js` | the service worker |
 | `_headers`, `.nojekyll` | a year's `immutable` cache for the hashed folders on Netlify/Cloudflare Pages; no Jekyll on branch-based GitHub Pages (it drops `_`-folders) |

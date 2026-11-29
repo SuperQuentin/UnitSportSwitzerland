@@ -48,8 +48,15 @@ graphs' heap; `tools/trafficnetproto.sh` is the replication prototype (`Net/Traf
 
 - **A car costs ~30-38 us a tick**, three times the 11 us of #353 (`perf-traffic-tick`, wall clock, Oct 2026): the
   rules added since (#1046 gaps, #1172 lanes ahead, #1180 narrow passes, transitions, junction paths, the crossers).
-  Leaves and flat cost the same. Nothing was profiled yet: `StepCar` samples 51 `Route.At` per near obstacle and
-  casts one sight ray per car every 0.2 s.
+  Leaves and flat cost the same.
+- **Where it goes** (`dotnet-trace`, sampled thread time, 40 s of the #353 spot on leaves with 150 cars; PR #2084):
+  - **55 %** of `StepCar` is `Node3D.set_GlobalTransform` on the car's units: the engine moving the body, its two
+    meshes and its collision shape every tick.
+  - **17 %** is `SignalLamps.Clock` = `ClockSync.SimNow`, read several times per car per tick in `Approach` (an engine
+    call, `Time.GetTicksUsec`, and `SimClock` each time).
+  - **The rules themselves are ~25 %** (lanes, following, lights, gaps).
+  - So a server sim that moves no bodies (none where no bot is) and reads the clock once a tick costs **~9-10 us a
+    car**, not 33. On a client the transforms stay (they are the drawing), the clock read once a tick saves 17 %.
 - **One cluster at the defaults** (35 cars, 3 trains, 30 riders; walkers and trams are 0 by default) is ~1.8 ms a
   60 Hz tick, ~110 ms of CPU a second: about the cost of 12 bots (`bots/server-cost`: 0.15 ms a bot a frame).
 - **The graphs**: built off-thread in **37-82 s** (roads 18-63 s, rails 9-18 s, the modes' graphs up to 35 s) on
@@ -103,6 +110,45 @@ state's time), as a replicated body is today. "batch": one unreliable RPC per pe
   density's maximum (150 cars, 150 riders, 300 walkers, 20 trams), ~25-30 KB/s. A player's own body is ~3.8 KB/s
   (`bots/server-cost`: 100 bots, 377 KB/s).
 
+### 2.5 Paths, not positions (the user's ask; measured 2026-11-29)
+
+The user: "since they're following paths, you should manage to get away with much lower rate and client
+interpolation". So the server sends each vehicle's **path as geometry** and **motions along it**, and the client dead
+reckons (`Net/TrafficWire` paths and motions, `Net/TrafficMotion`, `Net/TrafficPath`, PR #2084):
+
+- **Path record** (reliable, on change): the next ~230 m of the vehicle's line as a polyline in the block's anchor frame,
+  points only where it bends (Douglas-Peucker at 5 cm), the first in floats and the rest as 1 cm steps (6 B a point),
+  the route distance at its first point. Renewed when what the peer holds has less than max(60 m, 6 s) left. **No lane
+  graph on the client** (the orchestrator's decision: no 37-82 s build after arrival, no 20 MB on Android and Quest,
+  nothing of the client's own to disagree with the server's; edge keys stay possible later as a compression).
+- **Motion record** (unreliable, 16 B): route distance, speed, acceleration, lateral offset and its rate. Sent to a peer
+  only when its own prediction would be off by more than **5 cm within 40 m of its body**, 25 cm within 150 m, 60 cm
+  beyond, or when a vehicle moves off from a stand; keep-alives 1 s near, 5 s far.
+- The client draws at the server clock's **now** (no interpolation delay), a correction eased over 0.3 s.
+
+Measured (`tools/trafficnetproto.sh`, stop-and-go profiles: pulling away, a following car's wobble, braking to a
+stand, waits of 4-20 s, lane changes; one vehicle in ten "touch" (20 m from the body), three "near" (100 m), six "far";
+loaded PC, baseline 2.8 KB/s):
+
+| Case | Payload | On the wire over the baseline | Records a second a vehicle | Error mean / p99 (touch, near, far) |
+|---|---|---|---|---|
+| 75, snapshots at 10 Hz | 8.9 KB/s | 7.4 KB/s | 5.1 (server under load) | 6 / 45, 5 / 30, 5 / 23 cm, drawn 0.2 s late |
+| 600, snapshots by tier (10 Hz near, 3.3 Hz far) | 72.2 KB/s | 74.6 KB/s | 5.3 | 0.4 / 2, 0.3 / 2, 2 / 6 cm, drawn 0.2-0.3 s late |
+| 75, paths | **2.7 KB/s** (paths 1.3, motions 1.5) | 4.3 KB/s | 0.68 | **5 / 26, 6 / 24, 13 / 67 cm**, drawn now |
+| 600, paths | **17.2 KB/s** (paths 9.4, motions 7.9) | 19.2 KB/s | 0.65 | 5 / 28, 6 / 25, 20 / 93 cm, drawn now |
+
+- **Paths cost a quarter of the tiered snapshots' bytes** (17 against 72 KB/s at 600 vehicles; ~29 against ~120 B/s a
+  vehicle) and draw the vehicle where it is, not 0.2-0.3 s behind (3-4.5 m at 15 m/s: what a player's body would collide
+  with is the present). At the defaults (75 records) a client gets **~3 KB/s of payload**, ~4.5 KB/s on the wire.
+- The snapshot errors are smaller only because they are measured at their own delayed render time.
+- The prototype's paths are circles of 10-200 m: much bendier than roads, so its path records (up to 64 points) are a
+  pessimistic case; on real roads a 230 m stretch is mostly a few points.
+- The wire overhead (4.3 KB/s on 2.7 of payload) comes from sending motions as soon as they are due, in small packets:
+  P3 batches them per send round (20 Hz).
+- The p99 at "touch" (26-28 cm with a 5 cm tolerance) is the 0.3 s ease and the loaded server's frame jitter; P3's
+  check measures it against a car the player stands beside.
+- The 75-vehicle tiered run was void (the server fell to 7 fps on the loaded PC) and is left out.
+
 ### 2.4 What a client simulates today
 
 Cars 35 (live to 950 m, drawn to 600 m: the cars 600-950 m out are never drawn, they are there to drive in), 3
@@ -114,7 +160,7 @@ trains (3.2 km, always drawn), 30 riders (800 m, drawn 400 m), walkers 0 and tra
 | | (a) The server runs the traffic near players | (b) A nearby client runs it, with handoff (#50) | (c) Hybrid: shared near, each client's own far |
 |---|---|---|---|
 | Server CPU | ~1.8 ms a 60 Hz tick per **cluster** of players (one region, together); ~0.9 ms at a 30 Hz traffic tick; a group of 10 at one junction costs one cluster | ~0 (relays only) | (a)'s, for the near ring: cars within 300 m are ~10 % of a client's 35 (the live disc is 950 m), so ~0.3 ms a cluster |
-| Client CPU | lower than today: no sim, no graphs (37-82 s builds, 20 MB), only drawing | as today for the simulating client, plus sending | as today (its far sim) plus drawing the shared ones |
+| Client CPU | lower than today: no sim, no graphs (37-82 s builds, 20 MB), only drawing along the paths it is sent (section 2.5) | as today for the simulating client, plus sending | as today (its far sim) plus drawing the shared ones |
 | Bytes per client | ~6-7 KB/s at the defaults, down only | the simulator uploads ~6-7 KB/s, every other peer downloads it through the server | ~1-2 KB/s |
 | Same picture for all | yes: one sim, one RNG, one set of rules | only within one simulator's cars; two simulators' cars meet as copies 100-250 ms late, so queues at a junction between two players' zones go through each other or stop late (#854's "double cars") | near only; at the ring the cosmetic cars must vanish or pop, the shared ones appear from the server's spawns; a cosmetic car queued behind a shared one is invisible to the server |
 | Churn | none | every car changes simulator as players move; each change is a visible hiccup (`npc-handoff`: "a visible stop"); a crash or leave hands dozens at once after 1.2 s | at the ring, continuously |
@@ -140,7 +186,8 @@ as (a)'s fallback.
    60 Hz counts (P2's bar).
 3. **Live range = drawn range + margin**: cars spawned 620-700 m out (just past `CarDrawn` 600 m) and culled at
    750 m instead of 950 m keep the drawn density with ~40 % fewer cars simulated (the disc's area).
-4. **Profile `StepCar`** in P2 (34 us a car against 11 us in #353): the target is back to ~15 us.
+4. **`StepCar` profiled** (section 2.1): no body transforms on the server where no bot is, and the clock read once a
+   tick: ~9-10 us a car instead of 33. Done in P2.
 5. **Graph pieces per leaf, built once and shared** by the regions that need them (instead of a whole 7 x 7 km
    rebuild round each focus every 800 m).
 
@@ -163,7 +210,7 @@ loopback check run in the PR, the feature checked on the **remote** peer.
 |---|---|---|
 | **P1** Sim and drawing apart (no behaviour change) | `Traffic` split into the simulation (`TrafficSim`: graphs, vehicles' state, the rules, spawns and culls, several foci) and what draws and collides (`TrafficBodies`: units, meshes, lamps, the boxes). A sim can run with no meshes. Offline and online clients unchanged: one sim, its bodies drawn as today. Starts only once `bus-runtime`'s PR (#2064) has merged. | `--trafficcheck` on the junction fixture, the signal test region (J7 fed) and Geneva on leaves prints the same counts line for line before and after (the PR #1061 method), the tick cost within noise; `tools/test.sh quick` |
 | **P2** The server runs traffic (not sent yet) | One `TrafficSim` per server region (`net/server-regions`): its frame, its foci the region's players and bots (proxies' `Global`, bots' bodies), its graphs from the region's ground (`LeafStore.RoadsOf` on leaves). Spawn round every focus, cull past every focus's range (cars live to 750 m, spawned 620-700 m out), a shared budget per region. Ticked at 30 Hz. `StepCar` profiled (target ~15 us a car). Graph pieces per leaf, cached and shared between regions. `Sees` through the region's space where it has collision, else the ray over the leaves (`EarthSight`). Server bodies: boxes only, in the region's space, so bots collide with the cars. `--servertrafficcheck` prints per region the cars, the tick cost and the graph build. | Server alone (`--swarm` bots spread over Geneva, 8 regions): every region has traffic, the traffic within section 4's budget (6 ms of a 60 Hz frame at 20 clusters), no frame over 50 ms from a graph build (built off-thread); the junction fixture's counts at 30 Hz match 60 Hz |
-| **P3** Replicated cars | `TrafficNet`: per peer, the vehicles within its ranges (interest on the server, its own rules, not `EntityInterest`'s per node), batched snapshots on an unreliable channel (section 2's packet: an ECEF anchor per packet, ENU offsets, heading, speed, flags), distance tiers (10 Hz within 300 m, 3 Hz beyond), spawn and despawn records reliable (look: kind, paint, van, the random seed of the model). The client's `TrafficView`: one interpolated, solid body per vehicle, the cars' meshes, lamps at night; its own sim off while online. `CarsNear` / `Yielding` / `MovingBodiesNear` answered from the view (a car's path ahead in the snapshot at the far rate: 4 points). Protocol bump. | Net tier `tools/trafficnetcheck.sh` (fixture junction): A and B parked 20 m apart log every vehicle id and position at fixed server-clock instants; the same ids within 300 m on both, positions within 0.5 m, a car stops for B's body and A sees it stop; bytes a second per client printed and under section 4's budget; offline unchanged (`--trafficcheck`) |
+| **P3** Replicated cars, by paths | `TrafficNet`: per peer, the vehicles within its ranges (`TrafficInterest`: interest on the server, its own rules, not `EntityInterest`'s per node). Each vehicle's **path as geometry** (reliable, renewed as it runs short) and **motions along it** when the peer's prediction drifts past its tolerance (5 cm within 40 m of its body), keep-alives; states only for what follows no path (section 2.5). Spawn and despawn records reliable (look: kind, paint, van, the model's seed). The client's `TrafficView`: one solid body per vehicle dead reckoned along its path at the server's now (`TrafficPath`, `TrafficMotion`), the cars' meshes, lamps at night; no lane graph and no sim of its own while online. `CarsNear` / `Yielding` / `MovingBodiesNear` answered from the view (a car's path ahead is its path record). Protocol bump. | Net tier `tools/trafficnetcheck.sh` (fixture junction): A and B parked 20 m apart log every vehicle id and position at fixed server-clock instants; the same ids within 300 m on both, positions within 0.5 m, a car stops for B's body and A sees it stop; bytes a second per client printed and under section 4's budget; offline unchanged (`--trafficcheck`) |
 | **P4** Every mode replicated | Walkers, riders, trams, trains in the same channel (kind in the record, trains and trams per section). | Net tier: the same check with `--walkers --bikes --trams` on the fixture with tram tracks; trains on the fixture's line |
 | **P5** What touches the traffic | Players knocked by a traffic car (the owner judges, as for `VehicleBody`), bots' and players' cars collide with them on the server where bots drive, race pilots (`AutoPilot.Crossing`) on the view, the trainer's ghosts, `ClearAround` as a server request, the traffic tool and the debug views on the server's state (admin), the movie recorder from the view. Rows in `bots/bot-capability-map`. | Net tier: a race through traffic (`tools/racecheck.sh` with traffic on), a bot drives through a junction with server traffic; `tests/TO-TEST-BY-HUMAN.md` rows for the feel |
 | **P6** Timetabled buses on the server | #2064's driver (`BusTimetable`, schedule and catch-up) runs inside the region's sim, unchanged; buses replicated as vehicles of kind Bus. Boarding is #2064's next step (its own issue). | Net tier: two clients at a stop see the same bus arrive at the same timetabled minute |
@@ -177,10 +224,12 @@ loopback check run in the PR, the feature checked on the **remote** peer.
   instead of a mesh chosen at spawn. `Traffic.Current` stays the client's answer (the view online, the sim offline).
 - `src/World/Traffic.Buses*` (#2064): unchanged by P1-P5; P6 moves its foci and spawns into the region's sim.
 - `src/World/LaneGraph*`: none expected. Built per region on the server (the same builders, `TilePlace` on leaves).
-- `src/World/TrafficView.cs` (new, P3): the client's interpolated vehicles, the replicated look, the bodies.
-- `src/Net/TrafficNet.cs` (new, P3): the server's per-peer interest and packing, the client's unpacking; the
-  record and packet format pure and unit-tested (`TrafficWireTests`), ECEF anchor + ENU offsets
-  (`net/positions-on-the-wire`'s list-of-points rule), true headings.
+- `src/World/TrafficView.cs` (new, P3): the client's vehicles dead reckoned along their paths, the replicated look,
+  the bodies.
+- `src/Net/TrafficNet.cs` (new, P3): the server's per-peer interest, paths and motions due, packing; the client's
+  unpacking. The pure parts are in (PR #2084): `TrafficWire` (paths, motions, states, spawns, despawns; ECEF anchor +
+  ENU offsets, `net/positions-on-the-wire`'s list-of-points rule), `TrafficMotion`, `TrafficPath`, `TrafficInterest`,
+  `TrafficTrack`, tested in tier 0 (`TrafficWireTests`, `TrafficMotionTests`).
 - `src/Net/Regions/ServerRegions.cs` / `ServerRegion.cs` (P2): a region owns its `TrafficSim` (created and freed with
   it; a region handover of a focus moves nothing: vehicles stay in the region they spawned in, and a vehicle past
   every focus of its region is culled). **Ask on #1515 first.**
@@ -201,6 +250,6 @@ loopback check run in the PR, the feature checked on the **remote** peer.
 - **A free camera far from its body** (the drone, the spectator): the server judges a peer by its body. A client whose
   view is far from its body sees no shared traffic there; it may run its own cosmetic sim there (P7's code) or none.
 - **Race NPCs** are simulated by a client (#50) and read the traffic through `Traffic.Current`: on the view online
-  (P5), with the path ahead replicated coarsely; a later move of race NPCs to the server would make it exact.
+  (P5), each car's path ahead being its path record; a later move of race NPCs to the server would make it exact.
 - **Clock**: the sim's spawns and choices use its own RNG; nothing needs to agree between peers but the server.
 - **Interest and regions belong to G2 D (#1515)**: P2 and P3 touch them; asked on #1515 before P2.

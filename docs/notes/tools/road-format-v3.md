@@ -16,6 +16,8 @@
   (7-bit, `BinaryWriter.Write7BitEncodedInt`), `recordSize u8` (24; readers skip a longer
   record's tail), the distinct records, then one varint index per segment. Record layout = the
   `ATTR` record below. Region: 2.25 -> 0.37 KB/tile raw (most segments share a few records).
+- **Bus lanes** (#1107, `bus-lanes`): the ATTR record's last pad u16 (offset 22) holds each side's bus lane width in dm (left low
+  byte, right high), `RoadAttrFlags` bits 13/14 a lane running against its side's usual way, bit 15 `BusOnly`; zero without one.
 - **`ATTR`** (always): `count u32` (= segments), `recordSize u16` (24; readers skip a longer
   record's tail), pad u16, then per segment, in drawing direction:
   `flags u16` (`RoadAttrFlags`: Urban, Roundabout, Osm, Tram, YieldAtStart, YieldAtEnd,
@@ -113,6 +115,11 @@
   mover u8` (car, bike, walker), `clearSpeed, enterSpeed, amber, length f32`, points (`count varint`, `x y z f32` tile-local, from
   its stop line, simplified to 5 cm); `count varint`, per pair `signal varint, ending line, starting line varint` (indices in that
   signal's lines), `clear, enter, time f32`. Only for the debug view's trails and movers; the plan holds the timing.
+- **`RATR`** rail attributes (#2063, `RoadRail.cs`, `railways`): `version u8` (1; skipped whole when another), `recordSize u8`
+  (10; readers skip a longer record's tail), `distinct varint`, records of `role u8` (`RailRole`), `running i8` (+1 along the
+  drawing, -1 against, 0 both), `flags u16` (`RailFlags`: PartnerLeft/Right, Generated, Bidirectional, Osm, InStation),
+  `lineTracks u8`, `maxKmh u8`, `ballastLeftCm, ballastRightCm u16`; then `count varint` pairs (segment index, record index)
+  for the segments carrying one. In memory `RoadSegment.Rail`. Self-check in `--format-check`.
 - **Varying along a link** (a sidewalk width per sample, OSM lanes changing mid-line): the
   stage splits the segment; attributes are per segment. Segments already meet end to end at
   tile seams and junction trims.
