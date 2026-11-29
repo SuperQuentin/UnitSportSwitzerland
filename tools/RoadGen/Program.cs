@@ -72,6 +72,11 @@ if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
                                 (#2069) the JSON round trip, the in-memory build against the file build (byte-identical), and
                                  partial rebuilds of a few edits against full ones, with timings; FILE default the test region's
           --design-dump FILE    (#2069) the test region's design as JSON (the example, tools/RoadGen/Design/examples/)
+          --design-from-osm FILE --out design.json
+                                (#2090) an OpenStreetMap area (Overpass JSON or .osm) as a design: --bbox S,W,N,E (default the
+                                 data's bounds), --osm-paths, --no-buildings, --no-tracks, --name N; prints what it mapped, skipped, guessed
+          --design-osm-check [DIR] [--out DIR]
+                                (#2090) every OSM fixture (default tools/RoadGen/Design/Osm/fixtures) imported, validated and built
           --junctions old       (--rewrite, --test-region) the old junction layout only (#818: the planner writes the junctions by
                                  default, the old layout the ones it cannot); --junctions new plans them without writing;
                                  --debug-junction E,N prints the plan of the junction there (--junction-svg FILE draws it); --junction-failures FILE
@@ -171,6 +176,17 @@ else if (args.Contains("--design-check"))
     var sizes = (ArgValue("--block-sizes") ?? "6,2,1").Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToList();
     return UnitSport.Tools.RoadGen.Design.DesignCommands.Check(ArgValue("--design-check") ?? "test-region",
         ArgValue("--out") ?? throw new ArgumentException("--design-check needs --out DIR (a scratch directory)"), sizes, Console.WriteLine);
+}
+else if (ArgValue("--design-from-osm") is { } osmFile)
+{
+    return UnitSport.Tools.RoadGen.Design.Osm.OsmCommands.FromOsm(osmFile,
+        ArgValue("--out") ?? throw new ArgumentException("--design-from-osm needs --out design.json"),
+        UnitSport.Tools.RoadGen.Design.Osm.OsmCommands.Options(ArgValue, args.Contains), Console.WriteLine);
+}
+else if (args.Contains("--design-osm-check"))
+{
+    string fixtures = ArgValue("--design-osm-check") is { } d && !d.StartsWith("--", StringComparison.Ordinal) ? d : UnitSport.Tools.RoadGen.Design.Osm.OsmCommands.FixturesDir;
+    return UnitSport.Tools.RoadGen.Design.Osm.OsmCommands.Check(fixtures, ArgValue("--out"), Console.WriteLine);
 }
 else if (ArgValue("--design-dump") is { } dumpPath)
 {
