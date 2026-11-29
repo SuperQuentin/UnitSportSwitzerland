@@ -169,7 +169,7 @@ else if (args.Contains("--design-check"))
         ArgValue("--out") ?? throw new ArgumentException("--design-check needs --out DIR (a scratch directory)"), sizes, Console.WriteLine,
         sweep: int.Parse(ArgValue("--sweep") ?? "0", CultureInfo.InvariantCulture),
         scopes: ArgValue("--rebuild-scopes") is { } rs ? rs.Split(';').Select(UnitSport.Tools.RoadGen.Design.DesignEdit.Scope.Parse).ToList() : null,
-        rebuildsOnly: args.Contains("--rebuilds-only"));
+        rebuildsOnly: args.Contains("--rebuilds-only"), only: ArgValue("--only"));
 }
 else if (ArgValue("--design-dump") is { } dumpPath)
 {

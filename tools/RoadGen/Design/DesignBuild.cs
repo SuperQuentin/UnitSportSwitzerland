@@ -118,7 +118,9 @@ public sealed class DesignBuild
             };
 
         edit.Resolve(Compiled, next, scope ?? DesignEdit.Scope.Default);
-        var part = Run(DesignCompiler.Compile(edit.Reduced(edited)), Options, log, Buildings, (scope ?? DesignEdit.Scope.Default).WantedOnly ? edit.Tiles : null);
+        var context = DesignCompiler.Compile(edit.Reduced(edited));
+        SameBlocks(context.Region, next.Region);
+        var part = Run(context, Options, log, Buildings, (scope ?? DesignEdit.Scope.Default).WantedOnly ? edit.Tiles : null);
 
         var tiles = Tiles.Where(t => wanted.Contains(t.Key) && !edit.Tiles.Contains(t.Key)).ToDictionary(t => t.Key, t => t.Value);
         foreach (var id in edit.Tiles)
@@ -131,6 +133,24 @@ public sealed class DesignBuild
             Changed = edit.Tiles.Where(wanted.Contains).ToHashSet(), Edit = edit, Part = part, Stats = part.Stats, Elapsed = clock.Elapsed, Log = part.Log,
             Buildings = part.Buildings,
         };
+    }
+
+    /// <summary>
+    /// The context's region given an empty raw tile wherever the whole design has roads and the context none (#2077), in the whole
+    /// design's order: its blocks then hold the whole build's tiles, so each is planned in the same frame (<c>BlockFrame.Over</c>,
+    /// centred on its tiles; a road 3 km off moved a bike path's vertices by a rounding when its tile was left out).
+    /// </summary>
+    private static void SameBlocks(MemoryRegion context, MemoryRegion whole)
+    {
+        foreach (var id in whole.RoadTiles)
+            if (whole.RawRoads.ContainsKey(id) && !context.RawRoads.ContainsKey(id))
+            {
+                using var ms = new MemoryStream();
+                RoadCodec.Encode(new RoadTile { Id = id, Segments = [] }, ms);
+                context.RawRoads[id] = (ms.ToArray(), null);
+            }
+        context.RoadTiles.Clear();
+        context.RoadTiles.AddRange(whole.RoadTiles);
     }
 
     /// <summary>A rebuild that builds the edited design whole.</summary>

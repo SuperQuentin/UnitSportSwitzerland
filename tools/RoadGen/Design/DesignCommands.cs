@@ -70,7 +70,8 @@ public static class DesignCommands
     /// (2) the in-memory build equals the file build tile for tile; (3) per block size, each of a few edits rebuilt partially equals a
     /// full build of the edited design; with the timings and how many blocks each rebuild ran.
     /// </summary>
-    public static int Check(string file, string outDir, IReadOnlyList<int> blockSizes, Action<string> log, int sweep = 0, IReadOnlyList<DesignEdit.Scope>? scopes = null, bool rebuildsOnly = false)
+    public static int Check(string file, string outDir, IReadOnlyList<int> blockSizes, Action<string> log, int sweep = 0, IReadOnlyList<DesignEdit.Scope>? scopes = null, bool rebuildsOnly = false,
+        string? only = null)
     {
         var inv = CultureInfo.InvariantCulture;
         int bad = 0;
@@ -112,6 +113,7 @@ public static class DesignCommands
         // (3) rebuilds of an edit (#2077): each equal to a full build of the edited design, byte for byte, with the timings
         var edits = Edits(design);
         if (sweep > 0) edits.AddRange(Sweep(design, sweep));
+        if (only is not null) edits = edits.Where(e => e.Name.Contains(only, StringComparison.Ordinal)).ToList();
         foreach (int size in blockSizes)
         {
             var options = new DesignBuildOptions(BlockSize: size);
@@ -135,6 +137,9 @@ public static class DesignCommands
                     string what = partial.Part is null ? "built whole" : $"{partial.Edit!.Reach.Count,3} roads reached, {partial.Changed.Count,2} tiles, context {partial.Edit.Context.Count,3} roads";
                     log(string.Create(inv, $"  {name,-40} {what}: rebuild {partial.Elapsed.TotalMilliseconds,6:F0} ms, full {whole.Elapsed.TotalSeconds,6:F2} s: {verdict}"));
                     if (diffs.Count > 0) bad++;
+                    foreach (var id in diffs.Take(2))
+                        if (whole.Tiles.TryGetValue(id, out var w) && partial.Tiles.TryGetValue(id, out var p))
+                            log($"    {id.E}-{id.N} full vs rebuild: {TileDiff.Describe(w.Tile, p.Tile)}");
                     partials.Add(partial.Elapsed.TotalMilliseconds);
                 }
                 if (partials.Count > 0)

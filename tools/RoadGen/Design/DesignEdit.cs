@@ -13,7 +13,7 @@ public sealed class DesignEdit
 {
     /// <summary>How far an edit's effects and a tile's inputs reach: hops of the road graph, and the margin round a road's line (m).</summary>
     public sealed record Scope(int ReachHops = 2, int ContextHops = 3, double Near = DesignGraph.Near, double TileMargin = 100, double BuildingReach = 200,
-        bool WantedOnly = true, double HopTiles = 0, double StrokeTiles = 0)
+        bool WantedOnly = true, double HopTiles = 0, double StrokeTiles = 0, bool Strokes = true)
     {
         public static readonly Scope Default = new();
 
@@ -22,7 +22,7 @@ public sealed class DesignEdit
         {
             var v = text.Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
             return new Scope((int)v[0], (int)v[1], v[2], v[3], WantedOnly: v.Length <= 4 || v[4] != 0,
-                HopTiles: v.Length > 5 ? v[5] : 0, StrokeTiles: v.Length > 6 ? v[6] : 0);
+                HopTiles: v.Length > 5 ? v[5] : 0, StrokeTiles: v.Length > 6 ? v[6] : 0, Strokes: v.Length <= 7 || v[7] != 0);
         }
     }
 
@@ -110,7 +110,7 @@ public sealed class DesignEdit
             hops.UnionWith(g.Around(seeds, scope.ReachHops));
             // a street's bike path layout, decided along its chain: from the seeds' neighbours too (a road gone, the arms it was
             // paired with at a node pair up anew)
-            strokes.UnionWith(g.AlongStrokes(g.Around(seeds, 1)));
+            if (scope.Strokes) strokes.UnionWith(g.AlongStrokes(g.Around(seeds, 1)));
         }
         Reach = hops.Union(strokes).ToHashSet(StringComparer.Ordinal);
 
@@ -146,7 +146,7 @@ public sealed class DesignEdit
             near.UnionWith(newGraph.Within(e0, n0, e0 + 1000, n0 + 1000, scope.TileMargin));
         }
         var context = newGraph.Around(near, scope.ContextHops);
-        context.UnionWith(newGraph.AlongStrokes(near));
+        if (scope.Strokes) context.UnionWith(newGraph.AlongStrokes(near));
         // a lit junction is lit whole: every road at every node of a signal one of the context's roads ends at
         bool grown;
         do
