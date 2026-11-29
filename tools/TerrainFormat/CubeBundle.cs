@@ -204,9 +204,12 @@ public sealed class CubeManifest
     [JsonPropertyName("lakes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<float>? Lakes { get; set; }
     [JsonPropertyName("tiles")] public List<CubeManifestTile> Tiles { get; set; } = new();
 
-    public string ToJson() => JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
+    private static readonly JsonSerializerOptions Write = new() { WriteIndented = true, TypeInfoResolver = TerrainJsonContext.Default };
+    private static readonly JsonSerializerOptions Read = new() { TypeInfoResolver = TerrainJsonContext.Default };
 
-    public static CubeManifest FromJson(string json) => JsonSerializer.Deserialize<CubeManifest>(json)
+    public string ToJson() => JsonSerializer.Serialize(this, TerrainJson.Info<CubeManifest>(Write));
+
+    public static CubeManifest FromJson(string json) => JsonSerializer.Deserialize(json, TerrainJson.Info<CubeManifest>(Read))
         ?? throw new InvalidDataException("empty cube manifest");
 }
 

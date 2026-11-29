@@ -18,9 +18,6 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- single-threaded: RoadGen and TerrainFormat use no threads, and a threaded runtime needs cross-origin isolation headers -->
     <WasmEnableThreads>false</WasmEnableThreads>
-    <!-- what trimming broke (#2061): TerrainFormat's index files (places.json, manifest.json) go through the reflection JSON
-         serializer, which a trimmed build turns off by default; and LeafRecords sets init-only properties by name. Kept whole. -->
-    <JsonSerializerIsReflectionEnabledByDefault Condition="'$(TrimFix)' != '0'">true</JsonSerializerIsReflectionEnabledByDefault>
     <WasmEmitSymbolMap>false</WasmEmitSymbolMap>
     <!-- AOT=1: compile to WebAssembly ahead of time (wasm-tools workload); else the IL interpreter -->
     <RunAOTCompilation Condition="'$(AOT)' == '1'">true</RunAOTCompilation>
@@ -36,8 +33,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- the records LeafRecords and the reflection serializer reach by name: their properties must survive the trimmer -->
-    <TrimmerRootAssembly Include="TerrainFormat" Condition="'$(TrimFix)' != '0' and '$(TrimFix)' != 'json'" />
+    <!-- #2088: what the browser does without (2 MB brotli): the EGM2008 geoid grid (only the cube leaves read it) and RoadGen's
+         built-in cantons (a design brings its own zones). The libraries' ILLink.Substitutions.xml drop them when trimmed. -->
+    <RuntimeHostConfigurationOption Include="UnitSport.Terrain.Format.Egm2008.IsSupported" Value="false" Trim="true" />
+    <RuntimeHostConfigurationOption Include="UnitSport.Tools.RoadGen.EmbeddedCantons.IsSupported" Value="false" Trim="true" />
   </ItemGroup>
 
 </Project>
