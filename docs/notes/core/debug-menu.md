@@ -49,7 +49,8 @@
 - **Rail** (#2063, `World/RailDebug`, Traffic section): `tracks` draws the trains' rail graph within 1.2 km over everything:
   each track its own colour (a hue from its ends, never red or magenta), white chevrons every 25 m the way it is run (left-hand
   double track; none on a track run both ways), magenta a generated track, red a double-track axis still drawn as two tracks.
-  Rebuilt when the graph is, at 300 m of camera travel and on an origin shift. Later phases add `railsource`, `switches`,
+  Rebuilt when the graph is, at 300 m of camera travel and on an origin shift. `railsource` (phase 3): the same tracks by
+  where their attributes came from (green OSM-matched, slate blue TLM alone, magenta generated, red doubled). Later phases add `switches`,
   `platforms`, `blocks` (`docs/plans/rail-network.md`).
 - **Traffic** (#971, `world/traffic-generators`): `paths` draws every car's way ahead on the lanes it drives (a generated
   car's to its destination in that destination's colour), `endpoints` the traffic endpoints. "Traffic tool" hands an admin
