@@ -15,7 +15,7 @@ const [url, out, timeoutS = "600"] = process.argv.slice(2);
 if (!url || !out) { console.error("usage: node explicit-browser.mjs <url> <out dir> [timeout s]"); process.exit(1); }
 mkdirSync(out, { recursive: true });
 const example = readFileSync(fileURLToPath(new URL("../RoadGen/Design/examples/explicit-sections.json", import.meta.url)), "utf8");
-const page = await launch({ width: 1600, height: 1000 });
+const page = await launch({ width: 1600, height: 1500 });   // tall: the panel's cross section whole in its shot
 const { send, evaluate } = page;
 const until = (expr, what, s = Number(timeoutS)) => page.until(expr, what, s);
 const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mouseReleased" ? 0 : type === "mousePressed" ? 1 : 1, clickCount: 1 });

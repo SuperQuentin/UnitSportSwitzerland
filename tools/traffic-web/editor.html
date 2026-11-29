@@ -144,15 +144,17 @@
   .grip::after { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: var(--amber); opacity: 0; transition: opacity .1s; }
   .grip:hover::after, .grip:active::after, .grip:focus-visible::after { opacity: 1; }
   .strips { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
-  .srow { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); border: 1px solid transparent; }
+  .srow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); border: 1px solid transparent; }
   .srow.bad { border-color: var(--bad); background: rgba(229, 72, 77, 0.12); }
-  .srow select { width: auto; flex: 1 1 96px; min-width: 0; }
-  .srow input[type=number] { width: 64px; flex: none; }
+  .srow select { width: auto; flex: 1 1 0; min-width: 90px; }
+  .row select[data-add-kind] { width: auto; flex: 1 1 0; min-width: 110px; }
+  .srow input[type=number] { width: 58px; flex: none; }
   .srow .unit { color: var(--faint); font-size: var(--tiny); }
   .srow .travel { min-width: 54px; padding: 0 6px; }
   .srow .lane .arrow { min-width: 26px; padding: 0 3px; font-size: 14px; }
   .srow .moves { display: flex; gap: 2px; margin-left: auto; }
-  .srow .moves button { min-width: 28px; padding: 0; }
+  .srow .way { display: flex; gap: 6px; flex-basis: 100%; padding-left: 18px; }
+  .srow .moves button { min-width: 26px; padding: 0; }
   .swatch { width: 12px; height: 26px; border-radius: 3px; flex: none; background: #5d6168; }
   .swatch.sidewalk { background: #cfccc4; } .swatch.bikePath { background: #9a7f6e; } .swatch.verge, .swatch.buffer { background: #6f8f4e; }
   .swatch.parking { background: #4f5359; outline: 1px solid #e8e8e8; } .swatch.bikeLane { background: #5d6168; outline: 2px dashed #f2d33a; }

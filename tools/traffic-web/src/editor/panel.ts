@@ -122,8 +122,9 @@ function crossSection(r: Road, stretch: number | undefined, errors: DesignError[
     const arrows = s.kind === "lane" ? `<div class="lane">${(["left", "through", "right"] as const).map((a, k) =>
       `<button class="arrow${s.turn?.includes(a) ? " on" : ""}" data-sa="${i}" data-a="${a}" aria-pressed="${!!s.turn?.includes(a)}" title="profile[${i}].turn: ${a}">${["↰", "↑", "↱"][k]}</button>`).join("")}</div>` : "";
     return `<div class="srow${bad.has(i) ? " bad" : ""}" data-row="${i}">
-      <i class="swatch ${esc(s.kind)}"></i>${kindSel}${width}<span class="unit">m</span>${travel}${arrows}
+      <i class="swatch ${esc(s.kind)}"></i>${kindSel}${width}<span class="unit">m</span>
       <span class="moves"><button data-sm="${i}" data-d="-1" aria-label="Move strip ${i + 1} left" title="Move left"${i === 0 ? " disabled" : ""}>&larr;</button><button data-sm="${i}" data-d="1" aria-label="Move strip ${i + 1} right" title="Move right"${i === profile.length - 1 ? " disabled" : ""}>&rarr;</button><button class="danger" data-sx="${i}" aria-label="Remove strip ${i + 1}" title="Remove the strip">&times;</button></span>
+      ${travel || arrows ? `<div class="way">${travel}${arrows}</div>` : ""}
     </div>`;
   }).join("");
   return `${modes}
