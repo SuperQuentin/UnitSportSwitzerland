@@ -14,7 +14,7 @@ public class SteamerPilotTests
     private sealed class Model
     {
         public Vector2 At;
-        public float Yaw, Speed;
+        public float Yaw, Speed, YawRate;
         public int Order;
         private bool _ahead, _astern;
 
@@ -27,7 +27,10 @@ public class SteamerPilotTests
             float target = Order >= 0 ? SteamerPilot.OrderSpeed[Order] : -SteamerPilot.OrderSpeed[-Order] * 0.65f;
             float k = target < Speed ? 0.08f : 0.04f;
             Speed += (target - Speed) * k * dt;
-            Yaw += h.Steer * 0.035f * Math.Min(Math.Abs(Speed), 4f) * dt;
+            // the real ship: 395 m turning circle at 24 km/h (0.034 rad/s at full rudder, less slower), ~12 s to take up a turn
+            float wantRate = h.Steer * 0.034f * Math.Min(Math.Abs(Speed), 6.7f) / 6.7f;
+            YawRate += (wantRate - YawRate) * dt / 12f;
+            Yaw += YawRate * dt;
             At += new Vector2(Mathf.Sin(Yaw), Mathf.Cos(Yaw)) * Speed * dt;
         }
     }
@@ -65,7 +68,7 @@ public class SteamerPilotTests
         }
         Assert.True(alongside, $"never alongside: at {pilot.Progress:F0} of {stopAt:F0} m, {boat.Speed:F1} m/s");
         Assert.InRange(pilot.Progress - stopAt, -SteamerPilot.Berthed, SteamerPilot.Berthed);
-        Assert.True(worstOff < 8, $"{worstOff:F0} m off the route");
+        Assert.True(worstOff < 5, $"{worstOff:F0} m off the route");
     }
 
     [Fact]

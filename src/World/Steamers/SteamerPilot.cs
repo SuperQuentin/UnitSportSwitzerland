@@ -61,7 +61,13 @@ public sealed class SteamerPilot
     public float Offset { get; private set; }
 
     /// <summary>How hard it turns back to the route per metre off it (Stanley's gain, over the speed).</summary>
-    public const float CrossGain = 1.0f;
+    public const float CrossGain = 0.1f;
+
+    /// <summary>The wheel per radian of heading error, and per rad/s of turn (damping): tuned by a sweep on a model with the real ship's turning (395 m circle at 24 km/h, ~12 s to take up a turn; <c>SteamerPilotTests</c>): 2.9 m off at worst through a 400 m bend, its neighbours 2.6-3.5 m.</summary>
+    public const float HeadingGain = 5f, RateGain = 20f;
+
+    /// <summary>How far ahead (s at its speed) it takes the route's heading: the ship takes ~12 s to take up a turn.</summary>
+    public const float AheadTime = 10f;
 
     /// <summary>How far ahead the wheel aims (m): further when faster.</summary>
     public static float LookAhead(float speed) => Mathf.Clamp(speed * 12f, 50f, 140f);
@@ -82,7 +88,7 @@ public sealed class SteamerPilot
 
         // the wheel: the route's heading a little ahead, turned back towards the route by how far off it the boat is
         // (Stanley's rule: pure pursuit alone cut the corner onto a landing's straight run in, aground 20 m inside it)
-        float aheadAt = Mathf.Min(Progress + Mathf.Max(15f, Mathf.Abs(speed) * 5f), Length);
+        float aheadAt = Mathf.Min(Progress + Mathf.Max(15f, Mathf.Abs(speed) * AheadTime), Length);
         var a0 = PointAt(Mathf.Max(0f, aheadAt - 10f));
         var a1 = PointAt(aheadAt + 10f);
         var dir = (a1 - a0).LengthSquared() > 1e-4f ? (a1 - a0).Normalized() : new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw));
@@ -96,7 +102,7 @@ public sealed class SteamerPilot
         float err = Mathf.Wrap(want - yaw, -Mathf.Pi, Mathf.Pi);
         float rate = float.IsNaN(_lastYaw) || dt <= 0 ? 0 : Mathf.Wrap(yaw - _lastYaw, -Mathf.Pi, Mathf.Pi) / dt;
         _lastYaw = yaw;
-        float steer = Mathf.Clamp(err * 3f - rate * 6f, -1f, 1f);
+        float steer = Mathf.Clamp(err * HeadingGain - rate * RateGain, -1f, 1f);
         if (toGo < Berthed * 2 && speed < 1f) steer *= 0.3f;
 
         // the speed: what it can still stop from before the landing
