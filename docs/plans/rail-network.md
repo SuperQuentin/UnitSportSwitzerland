@@ -313,6 +313,11 @@ replaced after asking the orchestrator.
      move and no unit off its rail.
    - Screenshots of a turnout and a double slip. Debug view `switches`.
 5. **Stations and platforms**: `RSTN`, `RPLT`, the generated platforms, rendering with collision, model viewer.
+   (Data built: PR #2147, `--rail-stations`, OSM platform relations, `Network/RailPlatforms`, `--platform-check`, debug view
+   `platforms`; Lausanne 15 tiles: 6 stations, 10 OSM platforms (Lausanne's 1/70, 3/4, 5/6, 7/8), 21 edges, every station with
+   an edge; OSM offset measured median 1.58 m, edges at least 1.60 m (metre gauge 1.25 m); 19 of 21 edges within 0.5 m of
+   their OSM outline (samples p90 0.54 m). Martigny not measured: the scratch region is Lausanne. Rendering, collision and the
+   model viewer are the models worker's.)
    - Done-bar: every TLM rail stop in the region has a station and at least one platform edge.
    - Martigny and Lausanne platforms lie on their OSM outline within 0.5 m.
    - A player walks onto a platform.

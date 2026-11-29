@@ -19,6 +19,8 @@ public sealed class BusLine
     public string Id { get; init; } = "";
     /// <summary>What runs it (#2070): buses on the road graph (<see cref="Traffic.BusLines"/>), trams on the tram graph (<see cref="Traffic.TramLines"/>).</summary>
     public Terrain.Format.TransitMode Mode { get; init; } = Terrain.Format.TransitMode.Bus;
+    /// <summary>A trolleybus line (#1107's <c>route=trolleybus</c>): its buses are #2071's articulated trolleybuses, poles up.</summary>
+    public bool Trolleybus { get; init; }
     public string Number { get; init; } = "";
     public string Colour { get; init; } = "";
     public string TextColour { get; init; } = "";
@@ -65,8 +67,8 @@ public partial class Traffic
     /// <summary>The clock the timetables read (#867's reasoning: a timetable hour is an hour of simulation, not of the sky).</summary>
     public static Func<double> BusClock { get; set; } = () => Net.ClockSync.SimNow;
 
-    /// <summary>A bus's front is this far ahead of its middle (m); its body this much longer than a car's at each end.</summary>
-    private const float BusFront = TrafficBusMeshBuilder.Length * 0.5f, BusExtra = BusFront - CarFront;
+    /// <summary>The old blocky bus's front is this far ahead of its middle (m); #2071's models have their own (<see cref="BusRide.Front"/>).</summary>
+    private const float BusFront = TrafficBusMeshBuilder.Length * 0.5f;
 
     /// <summary>Spawned this far out (m), as the trams; dropped past <see cref="BusDespawn"/>; drawn to <see cref="BusDrawn"/>.</summary>
     private const float BusSpawnMin = 300f, BusSpawnMax = 1500f, BusDespawn = 2000f, BusDrawn = 1000f;
@@ -137,6 +139,8 @@ public partial class Traffic
         public double SnappedAt = double.NaN;
         /// <summary>Off its piece of the line (its end, where the route leaves the graph): dropped, not finished (the trip may show again further on).</summary>
         public bool Left;
+        /// <summary>A bus's front past its route's head and its tail behind it (m): the head is its first section's middle (#2071).</summary>
+        public float Front = BusFront, Tail = BusFront;
     }
 
     /// <summary>
@@ -661,7 +665,7 @@ public partial class Traffic
     private LineSet SetOf(BusRide ride) => ride.Tram ? _tramSet : _busSet;
 
     /// <summary>How far its front is past its route's head (m): a bus's half length (its route is at its middle); a tram's route head is its nose.</summary>
-    private static float FrontPast(BusRide ride) => ride.Tram ? 0f : BusFront;
+    private static float FrontPast(BusRide ride) => ride.Tram ? 0f : ride.Front;
 
     /// <summary>Its front's lane metres on its map.</summary>
     private float BusLaneFront(Vehicle b)
@@ -682,13 +686,23 @@ public partial class Traffic
         return ride.Map.LegStart[k] + b.Route.Arc + past;
     }
 
-    /// <summary>A trip running now, out of sight where its schedule puts it (#2064).</summary>
+    /// <summary>
+    /// A trip running now, out of sight where its schedule puts it (#2064). Drawn as #2071's detailed model
+    /// (<see cref="Avatar.Transit.TransitVehicleModels"/>: <see cref="BusKindOf"/> its kind, TPG's livery), each section a unit on
+    /// its path at its offset as a tram's (an articulated bus's two are never hinged); the old blocky bus
+    /// (<see cref="TrafficBusMeshBuilder"/>) where the factory fails.
+    /// </summary>
     private void SpawnBus(BusMap map, BusRun run, long key, double now, Vector3 focus)
     {
         var tt = map.Line.Timetable;
         var place = tt.Where(run, now);
         float front = map.LaneOf(place.Distance);
-        if (float.IsNaN(front) || map.LegAt(front - BusFront) is not var (leg, arc)) return;
+        var kind = BusKindOf(map.Line);
+        var spec = TransitSpec(kind);
+        // its route's head at its first section's middle: that section's half ahead of it, the rest of the bus behind
+        float head = spec is null ? BusFront : spec.SectionLengths[0] * 0.5f;
+        float tail = spec is null ? BusFront : spec.Length - head;
+        if (float.IsNaN(front) || map.LegAt(front - head) is not var (leg, arc)) return;
         // not in the last metres of a piece that ends short of the terminus: it would leave the line at once
         if (map.Stopped is not null && map.TableLane[^1] - front < 60f) return;
         var (spot, dir) = map.Legs[leg].Item1.Sample(map.Legs[leg].Item2 ? arc : map.Legs[leg].Item1.Length - arc);
@@ -699,24 +713,128 @@ public partial class Traffic
             if (MathX.Flat(pos - spot).Length() < BusSpawnMin) return;
         if (RoomFor(spot, dir, (float)place.Speed) is not { } speed) return;
         foreach (var o in _buses)
-            if (MathX.Flat(o.Head - spot).Length() < 2f * TrafficBusMeshBuilder.Length) return;
-        // one livery a line, both ways (its id's characters summed: the same on every peer)
-        var (body, lamps) = TrafficBusMeshBuilder.Bus(map.Line.Id.Length > 0 ? map.Line.Id.Sum(c => c) : map.Index);
-        var ride = new BusRide { Map = map, Run = run, Key = key };
-        var v = new Vehicle(new Route(map.Legs[leg].Item1, map.Legs[leg].Item2, arc), BusTop, [0f], [Unit(body, lamps, BusDrawn)])
+            if (MathX.Flat(o.Head - spot).Length() < 2f * (head + tail)) return;
+        Avatar.Transit.TransitVehicle? model = null;
+        Node3D[]? units = null;
+        float[] offsets = [0f];
+        if (spec is not null)
+        {
+            // (undrawn, #2062 P1: bare nodes, no model built)
+            units = Drawn ? ModelUnits(kind, BusDrawn, "Bus", out model) : BareUnits(spec.SectionLengths.Length);
+            offsets = SectionOffsets(spec, head);
+        }
+        if (units is null)
+        {
+            // the old bus: one livery a line, both ways (its id's characters summed: the same on every peer)
+            (head, tail, offsets) = (BusFront, BusFront, [0f]);
+            var (body, lamps) = Drawn ? TrafficBusMeshBuilder.Bus(map.Line.Id.Length > 0 ? map.Line.Id.Sum(c => c) : map.Index) : (null!, null!);
+            units = [Unit(body, lamps, BusDrawn)];
+        }
+        var ride = new BusRide { Map = map, Run = run, Key = key, Front = head, Tail = tail };
+        var v = new Vehicle(new Route(map.Legs[leg].Item1, map.Legs[leg].Item2, arc), BusTop, offsets, units)
         {
             // the same lane choices on every client: its habit from its trip
-            Habit = (uint)(key * 2654435761L), Reaction = 0.6f, UnitHalf = 3f, Extra = BusExtra, Bus = ride, Planned = map.Legs,
+            Habit = (uint)(key * 2654435761L), Reaction = 0.6f, UnitHalf = 3f, Extra = head - CarFront, ExtraBack = tail - CarFront,
+            Bus = ride, Planned = map.Legs, Model = model,
         };
         v.Trail = new Vector3[48];
-        // its signs, once for the trip (#2064): the line's number and the trip's destination
-        if (Drawn) TrafficBusMeshBuilder.Signs(v.Units[0], map.Line.Number, map.Line.Destination(run.Trip));   // (none undrawn, #2062 P1)
+        // its signs, once for the trip (#2064): the line's number and the trip's destination (none undrawn, #2062 P1)
+        if (model is not null)
+        {
+            model.SetDestination(map.Line.Number, map.Line.Colour, map.Line.TextColour, map.Line.Destination(run.Trip));
+            // a trolleybus's poles up (no wire to follow yet: up at the wire's height over its axis)
+            if (kind == Avatar.Transit.TransitVehicleKind.Trolleybus18) model.SetPoles(true);
+        }
+        else if (Drawn) TrafficBusMeshBuilder.Signs(v.Units[0], map.Line.Number, map.Line.Destination(run.Trip));
         if (!LayBus(v, map, place.Distance, place)) { v.Free(); return; }
         v.Speed = Mathf.Min(speed, (float)place.Speed);
         AddVehicle(v);
         _buses.Add(v);
         _busSet.Live.Add(key);
         _busSet.Spawned++;
+    }
+
+    /// <summary>
+    /// A line's bus (#2071): a trolleybus line's the articulated trolleybus (TPG's trolleybuses are all 18 m), every other line's the
+    /// 12 m city bus (the data says nothing of a diesel line's vehicle, so no 18 m diesel bus yet).
+    /// </summary>
+    private static Avatar.Transit.TransitVehicleKind BusKindOf(BusLine line) =>
+        line.Trolleybus ? Avatar.Transit.TransitVehicleKind.Trolleybus18 : Avatar.Transit.TransitVehicleKind.Bus12;
+
+    /// <summary>A kind's layout (#2071), or null where the factory cannot give it (the old meshes then).</summary>
+    private static Avatar.Transit.TransitVehicleSpec? TransitSpec(Avatar.Transit.TransitVehicleKind kind)
+    {
+        try { return Avatar.Transit.TransitVehicleModels.Spec(kind); }
+        catch (Exception x)
+        {
+            GD.PushWarning($"[traffic] no {kind} layout ({x.Message}): the old meshes");
+            return null;
+        }
+    }
+
+    /// <summary>Each section's middle behind the route's head (m), the head <paramref name="head"/> m behind the front: end to end, a gangway between.</summary>
+    private static float[] SectionOffsets(Avatar.Transit.TransitVehicleSpec spec, float head)
+    {
+        var offsets = new float[spec.SectionLengths.Length];
+        float back = 0f;
+        for (int i = 0; i < offsets.Length; i++)
+        {
+            offsets[i] = back + spec.SectionLengths[i] * 0.5f - head;
+            back += spec.SectionLengths[i] + spec.Gangway;
+        }
+        return offsets;
+    }
+
+    /// <summary>The undrawn simulation's units (#2062 P1): bare nodes, as <see cref="Unit"/> gives undrawn.</summary>
+    private static Node3D[] BareUnits(int n)
+    {
+        var units = new Node3D[n];
+        for (int i = 0; i < n; i++) units[i] = new Node3D();
+        return units;
+    }
+
+    /// <summary>The collision boxes of a kind's sections (#2071: the section's length x the spec's width x height), shared by every vehicle.</summary>
+    private static readonly Dictionary<(Avatar.Transit.TransitVehicleKind, int), BoxShape3D> _sectionBoxes = new();
+
+    /// <summary>
+    /// #2071's model of <paramref name="kind"/> as the traffic's units (drawn only, TPG's livery): each of its sections in an
+    /// <see cref="AnimatableBody3D"/> as <see cref="Unit"/> makes one, its box the section's length x the spec's width x height
+    /// standing on the ground; its far boxes drawn to <paramref name="drawn"/> m; the model's own node (its doors, signs and poles)
+    /// rides the head unit. Null, nothing left behind, where the factory fails.
+    /// </summary>
+    private static Node3D[]? ModelUnits(Avatar.Transit.TransitVehicleKind kind, float drawn, string name, out Avatar.Transit.TransitVehicle? model)
+    {
+        try { model = Avatar.Transit.TransitVehicleModels.Create(kind, 0); }
+        catch (Exception x)
+        {
+            GD.PushWarning($"[traffic] no {kind} model ({x.Message}): the old meshes");
+            model = null;
+            return null;
+        }
+        var spec = model.Spec;
+        var units = new Node3D[model.Sections.Length];
+        for (int i = 0; i < units.Length; i++)
+        {
+            var unit = new AnimatableBody3D { SyncToPhysics = false, Name = $"{name}{i}" };
+            var section = model.Sections[i];
+            model.RemoveChild(section);
+            // its origin on the ground under its middle, as the unit's
+            section.Transform = Transform3D.Identity;
+            unit.AddChild(section);
+            // the far box (past the model's near range) only as far as the traffic draws this mover
+            foreach (var node in section.FindChildren("*", "GeometryInstance3D", true, false))
+                if (node is GeometryInstance3D { VisibilityRangeBegin: > 0f, VisibilityRangeEnd: 0f } far)
+                {
+                    far.VisibilityRangeEnd = drawn;
+                    Styles.ZoomRanges.Track(far);
+                }
+            if (!_sectionBoxes.TryGetValue((kind, i), out var box))
+                _sectionBoxes[(kind, i)] = box = new BoxShape3D { Size = new Vector3(spec.Width, spec.Height, spec.SectionLengths[i]) };
+            unit.AddChild(new CollisionShape3D { Shape = box, Position = new Vector3(0f, spec.Height * 0.5f, 0f) });
+            units[i] = unit;
+        }
+        units[0].AddChild(model);
+        return units;
     }
 
     /// <summary>
@@ -731,7 +849,7 @@ public partial class Traffic
         int first = leg;
         float behind = arc;
         // the legs its body lies on: a bus's 12 m, a tram's sections (#2070, to its last one's tail)
-        float body = ride.Tram ? b.Offsets[^1] + 9f : BusFront * 2f + 4f;
+        float body = ride.Tram ? b.Offsets[^1] + 9f : ride.Front + ride.Tail + 4f;
         while (first > 0 && behind < body) { first--; behind += map.Legs[first].Item1.Length; }
         var route = new Route(map.Legs[first].Item1, map.Legs[first].Item2, 0f);
         for (int k = first + 1; k <= leg; k++) route.Legs.Add(map.Legs[k]);
@@ -749,6 +867,7 @@ public partial class Traffic
             ride.Next = p.AtStop;
             // standing there since it was due (on time): it leaves when its time comes
             ride.StandSince = Math.Min(BusClock(), map.Line.Timetable.ArriveAt(ride.Run, p.AtStop));
+            b.Model?.SnapDoors(true);
         }
         else
         {
@@ -756,6 +875,7 @@ public partial class Traffic
             while (next < stops.Length && stops[next] < line + 1.0) next++;
             ride.Next = Math.Min(next, stops.Length - 1);
             ride.StandSince = double.NaN;
+            b.Model?.SnapDoors(false);
         }
         // the due samples only from what it drives from here (not the stops it was put past)
         var due = map.Line.Timetable;
@@ -815,6 +935,8 @@ public partial class Traffic
                     return Mathf.Min(pace, Mathf.Sqrt(2f * (float)BusTimetable.Brake * Mathf.Max(0f, toStop - 0.3f)));
                 }
                 ride.StandSince = now;
+                // its doors open as it stands at its stop (#2071: the model turns the leaves, nothing rebuilt)
+                bus.Model?.SetDoors(true);
                 NoteBusArrival(now - tt.ArriveAt(ride.Run, n));
                 BusEvent(ride, n, now, BusEventKind.Arrived, front);
             }
@@ -827,6 +949,7 @@ public partial class Traffic
             }
             if (!BusPacing.MayLeave(now, tt.DepartAt(ride.Run, n), stood)) return 0f;
             BusEvent(ride, n, now, BusEventKind.Departed, front);
+            bus.Model?.SetDoors(false);
             ride.Next++;
             ride.StandSince = double.NaN;
         }

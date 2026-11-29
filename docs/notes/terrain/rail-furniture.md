@@ -105,10 +105,25 @@
 - **Check**: `--switchshots[,DIR]` photographs the nearest left and right turnouts, a crossing and a buffer stop near `--at` (moving the
   game's own camera, so the ground streams in). Lausanne on #2063's E: copy: 247 switches.
 
+## Platforms in game (RPLT, #2063 phase 5)
+
+- **`RailPlatformBuilder.Append(tile, lists)`** beside the switches in `RoadMeshBuilder`, and **`BuildCollisionFaces`** in the road
+  collision lists of `ChunkManager` and `LeafCollision` (one line each, as #2071's stops): every `RoadTile.Platforms` record.
+- **The slab**: the outline at its track line + 0.18 + `Height`, triangulated (`Geometry2D.TriangulatePolygon`), sloping to the track
+  line over the last 6 m past its edges' From/To (each outline point by its nearest edge's track), sides 0.3 m down into the ballast.
+  Top and sides are collision.
+- **Edges**: coping (0.4 m) and the white line 0.8 m back drawn from the track's centreline at the edge's `Offset` (never OSM's raw
+  outline, which can lie inside a train), From/To cut to the segment (a platform running into the next tile).
+- **Furniture** along the first edge, 2.5 m back (at most half the width): an SBB name board (`StationName`) every 60 m and a bench
+  between, the track number (`Ref`) at both ends; a `Covered` platform gets a canopy (columns every 10 m down its middle, a roof slab).
+  The clock (a node) is not placed yet.
+- **Seen**: Lausanne on #2063's E: copy (`--frame flat --at 2537800,1152000 --shot 110,485,50,-25,0,...`): the islands, their lines and
+  canopies.
+
 ## Wiring (next)
 
 - **Switches**: done (above).
-- **Platforms**: from `RPLT`, with collision on the slab and ramps.
+- **Platforms**: done (above).
 - **Signals**: from `RSIG`, with one lens `MultiMesh` per tile and the aspects taken from the block occupancy.
 - **Who does what** (agreed with #2063's session on 2026-11-29):
   - #2063 owns the records and the stage. It decodes them onto `RoadTile`: `Switches` (phase 4), `Platforms` (phase 5), `Signals` and blocks (phase 6).
