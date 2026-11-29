@@ -280,6 +280,12 @@ public partial class ServerWorld : Node3D, IOriginContainer
         if (WorldChoice.FunActive) World.WorldClock.Start(World.Fun.FunWorld.DuskHour, 0);
         // the traffic lights' group states on the server clock, for tools/signalnetcheck.sh (#353)
         if (World.SignalNetProbe.Requested) AddChild(new World.SignalNetProbe(server: true));
+        // boarding the vehicles the server runs on lines (#2105): World/Transit, the same path on every client
+        {
+            var transitPlayers = _players;
+            World.TransitService.Create(this, () => transitPlayers.GetChildren().OfType<Player.FootPlayer>());
+        }
+        if (World.TransitCheck.Role == "server") AddChild(new World.TransitCheck("server", () => null));
         // a replicated-traffic bandwidth prototype (#2062 phase 1, tools/trafficnetproto.sh)
         if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: true));
         // the fill's heights against a client's (#1682, tools/fillagreenetcheck.sh)

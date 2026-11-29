@@ -425,23 +425,85 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     // ---- the loop ------------------------------------------------------------------------
 
+    /// <summary>
+    /// Whether the vehicles are drawn and solid (#2062 P1): a client's traffic, offline or online. False for a simulation
+    /// nobody looks at here (the server's, P2): every unit a bare <see cref="Node3D"/> with no mesh and no body, so moving
+    /// it costs next to nothing (55 % of a car's step was the engine moving a drawn, solid unit: plan section 2.1).
+    /// </summary>
+    public bool Drawn { get; init; } = true;
+
+    /// <summary>
+    /// Several foci (#2062 P1: a server region's players and bots), in this traffic's world: cars and trains spawn round one of
+    /// them drawn by its share of their union (<see cref="TrafficRings.Shares"/>, recomputed once a second) and are culled only
+    /// past every one. Null: the one <see cref="Focus"/> (a client's camera), exactly as before. The walkers', riders' and trams'
+    /// spawns stay round <see cref="Focus"/> for now.
+    /// </summary>
+    public Func<IReadOnlyList<Vector3>>? Foci { get; set; }
+
+    /// <summary>The cars wanted, if not the settings' density (#2062 P1: the server's per-region budget).</summary>
+    public Func<int>? CarBudget { get; set; }
+
+    /// <summary>
+    /// The lane graphs are handed in (<see cref="UseGraphs"/>: the server builds them per region, <c>ServerTrafficGraphs</c>)
+    /// instead of built round <see cref="Focus"/>.
+    /// </summary>
+    public bool ExternalGraphs { get; private set; }
+
+    /// <summary>The car and rail graphs to drive on, built elsewhere in this traffic's frame (#2062 P1); vehicles on older graphs drive on.</summary>
+    public void UseGraphs(LaneGraph roads, LaneGraph rails)
+    {
+        ExternalGraphs = true;
+        _roads = roads;
+        _rails = rails;
+    }
+
+    private readonly List<Vector3> _foci = new();
+    private float[] _shares = System.Array.Empty<float>();
+    private double _sharesAt = double.NegativeInfinity;
+
+    /// <summary>This tick's foci: <see cref="Foci"/>'s, or the one focus; their shares once a second.</summary>
+    private void RefreshFoci(Vector3 focus)
+    {
+        _foci.Clear();
+        if (Foci?.Invoke() is { Count: > 0 } many) _foci.AddRange(many);
+        else _foci.Add(focus);
+        if (Foci == null || _now - _sharesAt < 1.0 && _shares.Length == _foci.Count) return;
+        _sharesAt = _now;
+        var flat = new Vector2[_foci.Count];
+        for (int i = 0; i < flat.Length; i++) flat[i] = new Vector2(_foci[i].X, _foci[i].Z);
+        _shares = TrafficRings.Shares(flat, CarDespawn);
+    }
+
+    /// <summary>The focus a spawn goes round: the one focus, or one of several drawn by its share (only then is the RNG drawn).</summary>
+    private Vector3 SpawnFocus(Vector3 focus)
+    {
+        if (Foci == null || _foci.Count < 2 || _shares.Length != _foci.Count) return _foci.Count > 0 ? _foci[0] : focus;
+        int k = TrafficRings.PickFocus(_rng, _shares);
+        return k >= 0 ? _foci[k] : _foci[0];
+    }
+
+    /// <summary>The signals' clock this tick (<see cref="Terrain.SignalLamps.Clock"/>), read once (#2062 P1: 17 % of a car's step was reading it per call).</summary>
+    private double _signalNow;
+
     public override void _PhysicsProcess(double delta)
     {
         float dt = (float)delta;
         if (Focus?.Invoke() is not { } focus) return;
-        RebuildIfMoved(focus);
+        if (!ExternalGraphs) RebuildIfMoved(focus);
         if (_roads == null || _rails == null) return;
+        _signalNow = Terrain.SignalLamps.Clock();
+        RefreshFoci(focus);
         long whole = Core.CpuClock.Now();
 
         var s = GameSettings.Current;
         float night = DayNight.Instance?.Night ?? 0f;
-        int wantCars = Mathf.RoundToInt(s.TrafficCars * Mathf.Lerp(1f, 0.45f, night));
+        int wantCars = CarBudget?.Invoke() ?? Mathf.RoundToInt(s.TrafficCars * Mathf.Lerp(1f, 0.45f, night));
         int wantTrains = s.Trains ? 3 : 0;
 
         if (_refill)
         {
             _refill = false;
-            for (int i = 0; i < wantCars && _cars.Count < wantCars; i++) SpawnCar(focus, CarNear, Obstacles?.Invoke());
+            for (int i = 0; i < wantCars && _cars.Count < wantCars; i++) SpawnCar(SpawnFocus(focus), CarNear, Obstacles?.Invoke());
         }
         _spawnTimer -= dt;
         if (_spawnTimer <= 0)
@@ -449,8 +511,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             _spawnTimer = 0.25;
             // first fill anywhere out of arm's reach; after that only out of sight range
             bool filling = _cars.Count < wantCars / 2;
-            if (!GeneratorsOnly && _cars.Count < wantCars) SpawnCar(focus, filling ? CarNear : CarSpawnMin, Obstacles?.Invoke());
-            if (_trains.Count < wantTrains) SpawnTrain(focus);
+            if (!GeneratorsOnly && _cars.Count < wantCars) SpawnCar(SpawnFocus(focus), filling ? CarNear : CarSpawnMin, Obstacles?.Invoke());
+            if (_trains.Count < wantTrains) SpawnTrain(SpawnFocus(focus));
         }
 
         StepEndpoints(dt, focus);
@@ -477,9 +539,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         _tickUs[_ticks++ % _tickUs.Length] = (float)((System.Diagnostics.Stopwatch.GetTimestamp() - tick) * 1e6 / System.Diagnostics.Stopwatch.Frequency);
         _modeUs[(int)MoverKind.Train] += Core.CpuClock.Us(Core.CpuClock.Now() - tickCpu);   // (#2062: the car and train steps in CPU time)
 
-        Cull(_cars, focus, CarDespawn, GeneratorsOnly ? int.MaxValue : wantCars);
+        Cull(_cars, _foci[0], CarDespawn, GeneratorsOnly ? int.MaxValue : wantCars);
         // the timetabled buses (#2064): spawned where their trips run, dropped at the terminus
-        if (_busMaps.Count > 0 || _buses.Count > 0) StepBuses(focus);
+        StepBuses(focus);   // (and the timetabled trams, #2070: each mode only with its maps or vehicles)
         // the modes beyond cars and trains (#1060): walkers, riders, trams, each on its own graph
         // (the test world's walkers and riders come from its endpoints alone, #1134: no graph to spawn on, none culled for number)
         long mode = Core.CpuClock.Now();
@@ -493,7 +555,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         ModeTime(MoverKind.Tram, mode, _trams.Count);
         StepDebugDraw(delta);
         StepBusDebug(delta);
-        Cull(_trains, focus, TrainDespawn, wantTrains);
+        Cull(_trains, _foci[0], TrainDespawn, wantTrains);
         ModeTime(MoverKind.Car, whole, _cars.Count);   // (the whole tick, spawns and culls included, #2062)
     }
 
@@ -540,7 +602,10 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         {
             var v = list[i];
             if (v.Bus is not null) continue;   // a timetabled tram (#2070): its line drops it (StepBuses)
+            // the nearest focus (one, as a client has, unless several are given: #2062 P1)
             float d = new Vector2(v.Head.X - focus.X, v.Head.Z - focus.Z).Length();
+            for (int k = 1; k < _foci.Count; k++)
+                d = Mathf.Min(d, new Vector2(v.Head.X - _foci[k].X, v.Head.Z - _foci[k].Z).Length());
             if (d > range || v.Stuck > 20f || (list.Count > want && d > range * 0.6f))
             {
                 if (v.Stuck > 20f)
@@ -1066,7 +1131,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         car.Yield = yield;
         // (#1134, J1: why a car stands at its line through a green) logged a few times, with what holds it
         if (car.Approach is { Site: { } gs } && car.Group >= 0 && car.ToLine < 4f && car.ToLine > -1f && car.Speed < 0.3f
-            && gs.Plan.State(car.Group, SignalLamps.Clock()) == SignalAspect.Green)
+            && gs.Plan.State(car.Group, _signalNow) == SignalAspect.Green)
         {
             car.GreenStand += dt;
             if (car.GreenStand > 12f && !car.GreenStandLogged && GreenStandsLogged++ < 12)
@@ -1368,7 +1433,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             return float.MaxValue;
         }
         if (toLine > SignalLookAhead || toLine < -0.5f) return float.MaxValue;
-        var aspect = site.Plan.State(car.Group, SignalLamps.Clock());
+        var aspect = site.Plan.State(car.Group, _signalNow);
         // crossing the line on red, unless it was already clearing a yellow it could not stop for
         if (crossed)
         {
@@ -1418,7 +1483,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         float bend = Mathf.Acos(Mathf.Clamp(car.Route.At(0).Dir.Dot(bendDir), -1f, 1f));
         float reaching = bend > 0.05f ? Mathf.Min(car.Speed, (float)Terrain.Format.TurnSpeed.Of(18f / bend)) : car.Speed;
         bool inTime = aspect == SignalAspect.Amber && reaching > 0.5f
-            && (toLine - CarFront) / reaching <= site.Plan.UntilChange(car.Group, Terrain.SignalLamps.Clock()) - 0.5;
+            && (toLine - CarFront) / reaching <= site.Plan.UntilChange(car.Group, _signalNow) - 0.5;
         if (car.ClearingAmber && cannotStop || firstSight && cannotStop
             || aspect == SignalAspect.Amber && car.Speed * car.Speed / (2f * AmberBrake) > stopAt && (inTime || cannotStop))
         {
@@ -1813,7 +1878,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         else if (inside is not null && !(car.GapWaiting && car.GapPath == inside) && car.GapFor > 0f)
         {
             LongestInsideWait = Mathf.Max(LongestInsideWait, car.GapFor);
-            if (inside.Site is { } site && site.Plan.State(inside.Group, SignalLamps.Clock()) != SignalAspect.Green) ClearedInside++;
+            if (inside.Site is { } site && site.Plan.State(inside.Group, _signalNow) != SignalAspect.Green) ClearedInside++;
             car.GapFor = 0f;
         }
         return result;
@@ -1853,7 +1918,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             // one whose light does not let it in (red, or an amber it stops for) and that can still stop short of the path will stop
             // there: not coming (#1046: lefts waited inside a whole green for oncoming cars 90 m out, on their way to their red)
             if (i > c.Route.Leg && other.Path is { Site: { } site, Group: >= 0 } op && op.Group < site.Plan.Groups.Count
-                && site.Plan.State(op.Group, SignalLamps.Clock()) is var aspect
+                && site.Plan.State(op.Group, _signalNow) is var aspect
                 && !(aspect is SignalAspect.Green or SignalAspect.FlashingAmber or SignalAspect.Off || aspect == SignalAspect.Amber && c.ClearingAmber)
                 && c.Speed * c.Speed / 12f < d - 1f)
                 continue;
@@ -1874,7 +1939,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     {
         foreach (var c in _cars)
             if (c.GapWaiting && c.GapFor > 1f && MathX.Flat(c.Head - near).Length() < within
-                && c.GapPath is { Site: { } site, Group: >= 0 } p && site.Plan.State(p.Group, SignalLamps.Clock()) is not (SignalAspect.Red or SignalAspect.RedAmber))
+                && c.GapPath is { Site: { } site, Group: >= 0 } p && site.Plan.State(p.Group, _signalNow) is not (SignalAspect.Red or SignalAspect.RedAmber))
                 return c.Head;
         return null;
     }
@@ -2337,6 +2402,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             var p = places[i];
             offsets[i] = p.Mid;
             halves[i] = p.Half;
+            if (!Drawn) { units[i] = new Node3D { Name = $"Train{i}" }; continue; }
             var rig = rigs[i] = TrainCarRig.Create(p.Vehicle, p.Flipped, p.BogieFront, p.BogieRear);
             rig.SetLamps(i == 0 ? TrainCarRig.Lamp.Head : TrainCarRig.Lamp.Off, i == places.Length - 1 ? TrainCarRig.Lamp.Tail : TrainCarRig.Lamp.Off);
             // a loco runs on its rear pantograph, a unit on its own
@@ -2351,7 +2417,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             Lift = 0.2f,
             Offset = RoadFormat.TrackOffset(edge.Flags),
             Halves = halves,
-            Rigs = rigs,
+            Rigs = Drawn ? rigs : null,
         };
         AddVehicle(v);
         _trains.Add(v);
@@ -2395,6 +2461,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// </summary>
     private Node3D Unit(ArrayMesh body, ArrayMesh lamps, float drawn = 0f)
     {
+        if (!Drawn) return new Node3D();
         var node = new AnimatableBody3D { SyncToPhysics = false };
         node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = body, MaterialOverride = _bodyMaterial, VisibilityRangeEnd = drawn }));
         node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = lamps, MaterialOverride = _lampMaterial, VisibilityRangeEnd = drawn }));

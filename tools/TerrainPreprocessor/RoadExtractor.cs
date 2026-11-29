@@ -86,6 +86,8 @@ public sealed class RoadExtractor
     {
         "objektart", "kunstbaute", "anzahl_spuren", "verkehrsmittel",
         "zahnradbahn", "standseilbahn", "ausser_betrieb", "auf_strasse",
+        // #2063: the row's key for the OSM rail overlay, and TLM's siding flag (a track's role where OSM gives none)
+        "uuid", "anschlussgleis",
     };
 
     /// <summary>Aerial ropeways carry only the type and the geometry.</summary>
@@ -360,8 +362,9 @@ public sealed class RoadExtractor
 
                 // auf_strasse: the track runs in a street (#124); the network stage embeds it
                 var attrFlags = IsTrue(Str(reader, 7)) ? RoadAttrFlags.OnStreet : RoadAttrFlags.None;
+                var more = IsTrue(Str(reader, 9)) ? RoadAttrFlags2.RailSiding : RoadAttrFlags2.None;
                 Collect(reader, RoadClass.Railway, RoadSurface.Unknown, flags, width,
-                    new RoadAttributes(Flags: attrFlags, Layer: RoadFormat.LayerFor(null, flags)));
+                    new RoadAttributes(Flags: attrFlags, Layer: RoadFormat.LayerFor(null, flags), More: more), uuid: Str(reader, 8));
             }
         }
 

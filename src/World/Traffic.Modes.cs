@@ -153,6 +153,14 @@ public partial class Traffic
     private AnimatableBody3D BoxUnit(MoverKind kind, Vector3 size, float drawn, out CollisionShape3D shape, Mesh body, Mesh? lamps = null)
     {
         var node = new AnimatableBody3D { SyncToPhysics = false, Name = kind.ToString() };
+        // undrawn (#2062 P1, the server's simulation): no mesh, and a shape that collides with nothing
+        if (!Drawn)
+        {
+            node.CollisionLayer = node.CollisionMask = 0;
+            shape = new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Position = new Vector3(0f, size.Y * 0.5f, 0f), Disabled = true };
+            node.AddChild(shape);
+            return node;
+        }
         node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = body, MaterialOverride = _bodyMaterial, VisibilityRangeEnd = drawn }));
         if (lamps is not null) node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = lamps, MaterialOverride = _lampMaterial, VisibilityRangeEnd = drawn }));
         shape = new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Position = new Vector3(0f, size.Y * 0.5f, 0f) };
@@ -352,8 +360,9 @@ public partial class Traffic
             offsets[i] = back + lengths[i] * 0.5f;
             back += lengths[i] + gap;
             var size = new Vector3(TramLook.Size.X, TramLook.Size.Y, lengths[i]);
-            var (body, lamps) = Avatar.TrafficModeMeshBuilder.TramSection(look, lengths[i], i == 0, i == lengths.Length - 1,
-                i == lengths.Length / 2, i > 0);
+            // (undrawn, #2062 P1: no mesh built; BoxUnit makes a bare body)
+            var (body, lamps) = Drawn ? Avatar.TrafficModeMeshBuilder.TramSection(look, lengths[i], i == 0, i == lengths.Length - 1,
+                i == lengths.Length / 2, i > 0) : (null!, null!);
             units[i] = BoxUnit(MoverKind.Tram, size, TramLook.Drawn, out _, body, lamps);
             units[i].Name = $"Tram{i}";
         }

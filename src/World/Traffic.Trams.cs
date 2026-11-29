@@ -223,7 +223,7 @@ public partial class Traffic
     {
         if (toLine < -1f) return float.MaxValue;
         _tramState.GetOrCreateValue(tram).ToLine = toLine;
-        var aspect = site.Plan.State(group, SignalLamps.Clock());
+        var aspect = site.Plan.State(group, _signalNow);
         float room = toLine - TramLineMargin;
         bool stop = aspect switch
         {
@@ -236,7 +236,7 @@ public partial class Traffic
         {
             int arm = site.Plan.Groups[group].Arm;
             int car = site.Plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Car && g.Arm == arm);
-            if (car >= 0 && site.Plan.State(car, SignalLamps.Clock()) is SignalAspect.Red or SignalAspect.RedAmber) TramsLedCars++;
+            if (car >= 0 && site.Plan.State(car, _signalNow) is SignalAspect.Red or SignalAspect.RedAmber) TramsLedCars++;
             else TramsWithCars++;
             tram.AtRed = false;
         }

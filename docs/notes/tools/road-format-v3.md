@@ -119,7 +119,9 @@
   (10; readers skip a longer record's tail), `distinct varint`, records of `role u8` (`RailRole`), `running i8` (+1 along the
   drawing, -1 against, 0 both), `flags u16` (`RailFlags`: PartnerLeft/Right, Generated, Bidirectional, Osm, InStation),
   `lineTracks u8`, `maxKmh u8`, `ballastLeftCm, ballastRightCm u16`; then `count varint` pairs (segment index, record index)
-  for the segments carrying one. In memory `RoadSegment.Rail`. Self-check in `--format-check`.
+  for the segments carrying one. In memory `RoadSegment.Rail`. Self-check in `--format-check`. Phase 3: the record is 20 B
+  (`trackRef u16` index into a string table, 0xFFFF none; `trackId u64`), and after the pairs `count varint` strings (the
+  track numbers); a 10 B reader skips both.
 - **Varying along a link** (a sidewalk width per sample, OSM lanes changing mid-line): the
   stage splits the segment; attributes are per segment. Segments already meet end to end at
   tile seams and junction trims.

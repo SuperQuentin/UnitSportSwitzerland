@@ -70,8 +70,9 @@ public partial class Traffic
             return;
         }
         tram.Speed = (float)place.Speed;
-        // its signs, once for the trip: the line's number and the trip's destination on the head, the number at the rear
-        TrafficBusMeshBuilder.TramSigns(tram.Units[0], lengths[0], tram.Units[^1], lengths[^1], map.Line.Number, map.Line.Destination(run.Trip));
+        // its signs, once for the trip: the line's number and the trip's destination on the head, the number at the rear (none
+        // undrawn, #2062 P1)
+        if (Drawn) TrafficBusMeshBuilder.TramSigns(tram.Units[0], lengths[0], tram.Units[^1], lengths[^1], map.Line.Number, map.Line.Destination(run.Trip));
         _tramSet.Vehicles.Add(tram);
         _tramSet.Live.Add(key);
         _tramSet.Spawned++;
