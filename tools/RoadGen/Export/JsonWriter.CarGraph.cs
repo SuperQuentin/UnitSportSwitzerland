@@ -1,0 +1,889 @@
+namespace UnitSport.Tools.RoadGen.Export;
+
+using UnitSport.Terrain.Format;
+
+/// <summary>
+/// The export's car lane graph (#2085, schema 2): what a traffic simulation drives on, worked out once here so a reader does not
+/// redo the game's joins (<c>LaneGraph.Build</c>, <c>Attach</c>, <c>JoinTrimmedEnds</c>) and lane rules (<c>KeepRight</c>,
+/// <c>LaneEdge.LaneAt</c>, <c>LaneApproach.Lateral</c>) from offsets.
+///
+/// <para>
+/// A <b>lane</b> is a polyline in its travel direction: a road piece's lane (one per car lane and direction; a transition's car
+/// strips with a pocket's taper, an approach's lanes on a plain piece), a junction path (<c>JPTH</c>), or a <b>link</b> (a straight
+/// join across a junction without paths: two trimmed road ends pointing at each other, the game's <c>JoinTrimmedEnds</c>). Each
+/// carries where it is a car's own lane (<c>open</c>: a pocket opens part-way, a merging lane closes), its speed limit, its
+/// neighbours to change lanes to, the lanes it leads into, the stop line on it, and, on a junction lane, every other junction lane
+/// it meets and who gives way there.
+/// </para>
+///
+/// <para>
+/// Who gives way: at lights the game's own rule (<see cref="ConflictPoints.Yields"/>, #1046: a turn from a shared lane across
+/// oncoming cars); without lights the give-way line (<see cref="RoadAttrFlags.YieldAtStart"/>/<c>End</c>, #121), then a left turn
+/// to the others, then the one from the right first. Every other meeting is "keep clear": no rule, but no two cars in it at once.
+/// </para>
+/// </summary>
+public static partial class JsonWriter
+{
+    private sealed partial class Doc
+    {
+        /// <summary>A lane narrower than this is not open (no car in it), m: <c>LaneEdge.OpenLane</c>.</summary>
+        private const double OpenLane = 1.5;
+        /// <summary>A widening lane is a car's own from this width: narrower, it lies between its parent and its place (<c>LaneEdge.OwnLane</c>).</summary>
+        private const float OwnLane = 2.5f;
+        /// <summary>Two ends this close (m) are one node (the game's 0.5 m snap cells and their neighbours).</summary>
+        private const double Snap = 0.6;
+        /// <summary>A road lane eases onto (and off) the junction path it joins over this many metres (the game's <c>PathLeadIn</c>).</summary>
+        private const double LeadIn = 40;
+        /// <summary>An approach's stop line is matched to a road end this close (m, <c>LaneGraph.StopReach</c>).</summary>
+        private const double StopReach = 15;
+        /// <summary>Trimmed road ends this close are joined by a link (m, <c>JoinTrimmedEnds</c>'s reach).</summary>
+        private const double LinkReach = 18;
+        /// <summary>An approach lane change into a pocket that opens at once takes this long, m (<c>LaneApproach.Change</c>).</summary>
+        private const float Change = 12f;
+
+        private sealed class GLane
+        {
+            public string Kind = "road";   // road, path, link
+            public int Segment = -1, Path = -1, Index;
+            public bool Forward = true;
+            public List<(double X, double Y)> Pts = new();
+            public double[] Cum = [];
+            public double OpenFrom, OpenTo;
+            public double SpeedKmh;
+            public int Left = -1, Right = -1;
+            public readonly List<int> Next = new(), Prev = new();
+            public (double At, int Approach, int Lane)? Stop;
+            public int Signal = -1, Group = -1;
+            public SignalMoves Move;
+            public bool GiveWay;
+            /// <summary>A road lane's offset right of its travel from the centreline at its start and end (joins match on them).</summary>
+            public double StartOffset, EndOffset;
+            /// <summary>A plain road lane: eased onto the path it joins and off the one it comes from.</summary>
+            public bool Bendable;
+            public float HalfWidth = 1.5f;
+            public (double X, double Y) From, To;   // the nodes a junction lane runs between (its road ends)
+            public readonly List<(int Other, double At, double Out, double OtherAt, double OtherOut, bool Yields)> Conflicts = new();
+            public readonly List<(string Mover, int Group, double At, double Out)> Crossers = new();
+            public double Length => Cum.Length == 0 ? 0 : Cum[^1];
+        }
+
+        private readonly List<GLane> _lanes = new();
+        /// <summary>Per car segment and direction: its lanes, rightmost first.</summary>
+        private readonly Dictionary<(int Seg, bool Fwd), List<int>> _laneSet = new();
+        private readonly Dictionary<int, int> _pathLane = new();
+        /// <summary>Each approach's road end (segment index, at its end) or none.</summary>
+        private (int Seg, bool AtEnd, double Back)[] _approachAt = [];
+        /// <summary>Each junction path's road end at either side: segment and end, or the path it carries on from/into (-1 none).</summary>
+        private (int Seg, bool AtEnd, int Path)[] _pathFrom = [], _pathTo = [];
+
+        // ---- geometry ----
+
+        private static double[] Cumulative(List<(double X, double Y)> pts)
+        {
+            var cum = new double[pts.Count];
+            for (int i = 1; i < pts.Count; i++)
+                cum[i] = cum[i - 1] + Math.Sqrt((pts[i].X - pts[i - 1].X) * (pts[i].X - pts[i - 1].X) + (pts[i].Y - pts[i - 1].Y) * (pts[i].Y - pts[i - 1].Y));
+            return cum;
+        }
+
+        /// <summary>The line's point and its right normal (of the drawing) at <paramref name="s"/> m along it.</summary>
+        private static (double X, double Y, double Nx, double Ny) At(List<(double X, double Y)> line, double[] cum, List<(double X, double Y)> normals, double s)
+        {
+            int n = line.Count;
+            if (s <= 0) return (line[0].X, line[0].Y, normals[0].X, normals[0].Y);
+            if (s >= cum[^1]) return (line[n - 1].X, line[n - 1].Y, normals[n - 1].X, normals[n - 1].Y);
+            int i = Array.BinarySearch(cum, s);
+            if (i < 0) i = ~i - 1;
+            i = Math.Clamp(i, 0, n - 2);
+            double span = cum[i + 1] - cum[i], t = span > 1e-9 ? (s - cum[i]) / span : 0;
+            double nx = normals[i].X + (normals[i + 1].X - normals[i].X) * t, ny = normals[i].Y + (normals[i + 1].Y - normals[i].Y) * t;
+            double len = Math.Sqrt(nx * nx + ny * ny);
+            if (len > 1e-9) { nx /= len; ny /= len; }
+            return (line[i].X + (line[i + 1].X - line[i].X) * t, line[i].Y + (line[i + 1].Y - line[i].Y) * t, nx, ny);
+        }
+
+        /// <summary>The unit direction out of a line's end (along it at its last point, against it at its first).</summary>
+        private static (double X, double Y) OutOf(List<(double X, double Y)> line, bool atEnd)
+        {
+            var (a, b) = atEnd ? (line[^2], line[^1]) : (line[1], line[0]);
+            double dx = b.X - a.X, dy = b.Y - a.Y, len = Math.Sqrt(dx * dx + dy * dy);
+            return len < 1e-9 ? (0, 0) : (dx / len, dy / len);
+        }
+
+        private static double Dist((double X, double Y) a, (double X, double Y) b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+
+        private List<(double X, double Y)> Line(RoadTile tile, float[] xyz)
+        {
+            var line = new List<(double X, double Y)>(xyz.Length / 3);
+            for (int i = 0; i + 2 < xyz.Length; i += 3) line.Add(r.Plan(tile, xyz[i], xyz[i + 2]));
+            return line;
+        }
+
+        /// <summary>A plan line as the xyz floats <see cref="ConflictPoints"/> walks (x east, y 0, z north: distances as on the plan).</summary>
+        private static float[] Xyz(List<(double X, double Y)> pts)
+        {
+            var f = new float[pts.Count * 3];
+            for (int i = 0; i < pts.Count; i++) { f[i * 3] = (float)pts[i].X; f[i * 3 + 2] = (float)pts[i].Y; }
+            return f;
+        }
+
+        // ---- the legal limits (SSV Art. 4a and 22 VRV: 50 in a locality, 80 outside, 100 on an expressway, 120 on a motorway) ----
+
+        private static double LimitKmh(RoadSegment s) => s.Class switch
+        {
+            RoadClass.Motorway => 120,
+            RoadClass.Expressway => 100,
+            RoadClass.Ramp => 80,
+            _ => (s.Attributes.Flags & RoadAttrFlags.Urban) != 0 ? 50 : 80,
+        };
+
+        // ---- building it ----
+
+        private void BuildCarGraph()
+        {
+            var lines = new List<(double X, double Y)>?[_segments.Count];
+            var transitionOf = new Dictionary<RoadSegment, RoadTransition>(ReferenceEqualityComparer.Instance);
+            foreach (var t in r.Tiles) foreach (var tr in t.Transitions) transitionOf[tr.Segment] = tr;
+            var car = new List<int>();
+            for (int i = 0; i < _segments.Count; i++)
+            {
+                var (tile, seg) = _segments[i];
+                if (seg.PointCount < 2 || !IsCarRoad(seg)) continue;
+                var line = Line(tile, seg.Points);
+                if (Cumulative(line)[^1] < 1) continue;
+                lines[i] = line;
+                car.Add(i);
+            }
+
+            Attach(car, lines);
+
+            // road lanes, per piece and direction
+            foreach (int si in car)
+            {
+                var seg = _segments[si].Seg;
+                foreach (bool fwd in (ReadOnlySpan<bool>)[true, false])
+                {
+                    if (fwd ? seg.Attributes.OneWay < 0 : seg.Attributes.OneWay > 0) continue;
+                    var made = transitionOf.TryGetValue(seg, out var tr) ? TransitionLanes(si, lines[si]!, tr, fwd) : null;
+                    if (made is null or { Count: 0 }) made = ApproachLanes(si, lines[si]!, fwd) ?? PlainLanes(si, lines[si]!, fwd);
+                    var set = new List<int>();
+                    foreach (var lane in made)
+                    {
+                        lane.Segment = si;
+                        lane.Forward = fwd;
+                        lane.SpeedKmh = LimitKmh(seg);
+                        lane.Index = set.Count;
+                        set.Add(_lanes.Count);
+                        _lanes.Add(lane);
+                    }
+                    for (int k = 0; k < set.Count; k++)
+                    {
+                        if (k > 0) _lanes[set[k]].Right = set[k - 1];
+                        if (k + 1 < set.Count) _lanes[set[k]].Left = set[k + 1];
+                    }
+                    _laneSet[(si, fwd)] = set;
+                }
+            }
+
+            // every road end and path end, for the joins by position
+            var ends = new List<(int Seg, bool AtEnd, (double X, double Y) P)>();
+            foreach (int si in car) { var l = lines[si]!; ends.Add((si, false, l[0])); ends.Add((si, true, l[^1])); }
+            var allEnds = new List<(int Seg, bool AtEnd, (double X, double Y) P)>();
+            for (int si = 0; si < _segments.Count; si++)
+            {
+                var (tile, seg) = _segments[si];
+                if (seg.PointCount < 2) continue;
+                allEnds.Add((si, false, r.Plan(tile, seg.Points[0], seg.Points[2])));
+                allEnds.Add((si, true, r.Plan(tile, seg.Points[^3], seg.Points[^1])));
+            }
+
+            // junction paths: lanes of their own, and their joins (any kind, for the document's junctionPaths)
+            _pathFrom = new (int, bool, int)[_paths.Count];
+            _pathTo = new (int, bool, int)[_paths.Count];
+            var pathEnds = new List<(int Path, (double X, double Y) From, (double X, double Y) To)>();
+            for (int pi = 0; pi < _paths.Count; pi++)
+            {
+                var (tile, p) = _paths[pi];
+                var from = r.Plan(tile, p.From.X, p.From.Z);
+                var to = r.Plan(tile, p.To.X, p.To.Z);
+                pathEnds.Add((pi, from, to));
+            }
+            for (int pi = 0; pi < _paths.Count; pi++)
+            {
+                var (_, from, to) = pathEnds[pi];
+                _pathFrom[pi] = NearestEnd(allEnds, from, _paths[pi].Path.Kind);
+                _pathTo[pi] = NearestEnd(allEnds, to, _paths[pi].Path.Kind);
+                if (_pathFrom[pi].Seg < 0) _pathFrom[pi].Path = pathEnds.FindIndex(q => q.Path != pi && _paths[q.Path].Path.Kind == _paths[pi].Path.Kind && Dist(q.To, from) < Snap);
+                if (_pathTo[pi].Seg < 0) _pathTo[pi].Path = pathEnds.FindIndex(q => q.Path != pi && _paths[q.Path].Path.Kind == _paths[pi].Path.Kind && Dist(q.From, to) < Snap);
+            }
+            foreach (int pi in CarPaths())
+            {
+                var (tile, p) = _paths[pi];
+                var pts = Line(tile, p.Points);
+                var lane = new GLane
+                {
+                    Kind = "path", Path = pi, Pts = pts, Cum = Cumulative(pts), OpenFrom = 0, Signal = SignalIndex(tile, p.Signal),
+                    Group = p.Signal >= 0 && SignalIndex(tile, p.Signal) >= 0 ? p.Group : -1, Move = p.Move, From = pathEnds[pi].From, To = pathEnds[pi].To,
+                    HalfWidth = Math.Max(p.Width, p.ToWidth) * 0.5f,
+                };
+                lane.OpenTo = lane.Length;
+                if (lane.Signal >= 0 && lane.Group >= 0 && r.Signals[lane.Signal].Signal.Plan is var plan && lane.Group < plan.Groups.Count)
+                    lane.SpeedKmh = plan.Arms[plan.Groups[lane.Group].Arm].SpeedKmh;
+                _pathLane[pi] = _lanes.Count;
+                _lanes.Add(lane);
+            }
+
+            // joins: road lanes into and out of each car path, and path to path (two cores back to back)
+            foreach (int pi in CarPaths())
+            {
+                var lane = _pathLane[pi];
+                var p = _paths[pi].Path;
+                if (_pathFrom[pi] is { Seg: >= 0 } f && _laneSet.TryGetValue((f.Seg, f.AtEnd), out var into))
+                {
+                    int best = NearestLane(into, l => l.EndOffset, p.From.Offset, atEnd: true);
+                    if (best >= 0) Join(best, lane);
+                    _lanes[lane].GiveWay = _lanes[lane].Signal < 0 && YieldsAt(f.Seg, f.AtEnd);
+                }
+                else if (_pathFrom[pi].Path >= 0 && _pathLane.TryGetValue(_pathFrom[pi].Path, out int before)) Join(before, lane);
+                if (_pathTo[pi] is { Seg: >= 0 } t && _laneSet.TryGetValue((t.Seg, !t.AtEnd), out var outOf))
+                {
+                    int best = NearestLane(outOf, l => l.StartOffset, -p.To.Offset, atEnd: false);
+                    if (best >= 0) Join(lane, best);
+                }
+            }
+
+            // plain continuations (a split line, a tile seam): every lane in to the nearest lane out, and back
+            var pathNode = new HashSet<int>();
+            foreach (int pi in CarPaths())
+                foreach (var e in new[] { _pathFrom[pi], _pathTo[pi] })
+                    if (e.Seg >= 0) pathNode.Add(e.Seg * 2 + (e.AtEnd ? 1 : 0));
+            var lonely = new List<(int Seg, bool AtEnd, (double X, double Y) P)>();
+            for (int a = 0; a < ends.Count; a++)
+            {
+                var ea = ends[a];
+                if (pathNode.Contains(ea.Seg * 2 + (ea.AtEnd ? 1 : 0))) continue;
+                var others = new List<int>();
+                for (int b = 0; b < ends.Count; b++)
+                    if (b != a && ends[b].Seg != ea.Seg && Dist(ends[b].P, ea.P) < Snap) others.Add(b);
+                bool nearPath = pathEnds.Any(q => _paths[q.Path].Path.Kind == JunctionPathKind.Car && (Dist(q.From, ea.P) < Snap || Dist(q.To, ea.P) < Snap));
+                if (others.Count == 0) { if (!nearPath) lonely.Add(ea); continue; }
+                // the lanes arriving here (driven toward this end) into those leaving from the other ends
+                if (!_laneSet.TryGetValue((ea.Seg, ea.AtEnd), out var arriving)) continue;
+                foreach (int b in others)
+                {
+                    var eb = ends[b];
+                    if (!_laneSet.TryGetValue((eb.Seg, !eb.AtEnd), out var leaving)) continue;
+                    var oa = OutOf(lines[ea.Seg]!, ea.AtEnd);
+                    var ob = OutOf(lines[eb.Seg]!, eb.AtEnd);
+                    if (oa.X * -ob.X + oa.Y * -ob.Y < 0.5) continue;   // carrying on, not turning back or off
+                    foreach (int l in arriving) { int k = NearestLane(leaving, x => x.StartOffset, _lanes[l].EndOffset, atEnd: false); if (k >= 0) Join(l, k); }
+                    foreach (int l in leaving) { int k = NearestLane(arriving, x => x.EndOffset, _lanes[l].StartOffset, atEnd: true); if (k >= 0) Join(k, l); }
+                }
+            }
+
+            // links across a junction without paths (the old layout): trimmed ends pointing at each other, lane k to lane k
+            for (int a = 0; a < lonely.Count; a++)
+                for (int b = 0; b < lonely.Count; b++)
+                {
+                    if (a == b || lonely[a].Seg == lonely[b].Seg) continue;
+                    var (ea, eb) = (lonely[a], lonely[b]);
+                    double d = Dist(ea.P, eb.P);
+                    if (d < 1 || d > LinkReach) continue;
+                    var dir = ((eb.P.X - ea.P.X) / d, (eb.P.Y - ea.P.Y) / d);
+                    var oa = OutOf(lines[ea.Seg]!, ea.AtEnd);
+                    var ob = OutOf(lines[eb.Seg]!, eb.AtEnd);
+                    if (oa.X * dir.Item1 + oa.Y * dir.Item2 < 0.3 || -(ob.X * dir.Item1 + ob.Y * dir.Item2) < 0.3) continue;
+                    if (!_laneSet.TryGetValue((ea.Seg, ea.AtEnd), out var arriving) || !_laneSet.TryGetValue((eb.Seg, !eb.AtEnd), out var leaving)) continue;
+                    // its move: through within 35 degrees, else left or right (no trig: the same bits everywhere)
+                    double cross = oa.X * -ob.Y - oa.Y * -ob.X, dot = oa.X * -ob.X + oa.Y * -ob.Y;
+                    var move = dot > 0.819 ? SignalMoves.Through : cross > 0 ? SignalMoves.Left : SignalMoves.Right;
+                    for (int k = 0; k < arriving.Count; k++)
+                    {
+                        var from = _lanes[arriving[k]];
+                        var to = _lanes[leaving[Math.Min(k, leaving.Count - 1)]];
+                        var pts = new List<(double X, double Y)> { from.Pts[^1], to.Pts[0] };
+                        var link = new GLane
+                        {
+                            Kind = "link", Pts = pts, Cum = Cumulative(pts), Move = move, From = ea.P, To = eb.P,
+                            GiveWay = YieldsAt(ea.Seg, ea.AtEnd), HalfWidth = 1.5f,
+                        };
+                        link.OpenTo = link.Length;
+                        int li = _lanes.Count;
+                        _lanes.Add(link);
+                        Join(arriving[k], li);
+                        Join(li, leaving[Math.Min(k, leaving.Count - 1)]);
+                    }
+                }
+
+            // a junction lane without lights is as fast as the slower road it joins; then each plain road lane eased onto its paths
+            foreach (var l in _lanes)
+                if (l.Kind != "road" && l.SpeedKmh <= 0)
+                {
+                    double v = 0;
+                    foreach (int p in l.Prev) v = v == 0 ? _lanes[p].SpeedKmh : Math.Min(v, _lanes[p].SpeedKmh);
+                    foreach (int n in l.Next) v = v == 0 ? _lanes[n].SpeedKmh : Math.Min(v, _lanes[n].SpeedKmh);
+                    l.SpeedKmh = v > 0 ? v : 50;
+                }
+            foreach (var l in _lanes) if (l.Bendable) Bend(l, lines[l.Segment]!);
+
+            Stops();
+            Conflicts();
+        }
+
+        private IEnumerable<int> CarPaths()
+        {
+            for (int pi = 0; pi < _paths.Count; pi++)
+            {
+                var p = _paths[pi].Path;
+                if (p.Kind == JunctionPathKind.Car && p.PointCount >= 2) yield return pi;
+            }
+        }
+
+        private void Join(int from, int to)
+        {
+            if (_lanes[from].Next.Contains(to)) return;
+            _lanes[from].Next.Add(to);
+            _lanes[to].Prev.Add(from);
+        }
+
+        private bool YieldsAt(int seg, bool atEnd) =>
+            (_segments[seg].Seg.Attributes.Flags & (atEnd ? RoadAttrFlags.YieldAtEnd : RoadAttrFlags.YieldAtStart)) != 0;
+
+        /// <summary>The segment end (of a road a path of this kind joins) nearest a point, within <see cref="Snap"/>.</summary>
+        private (int Seg, bool AtEnd, int Path) NearestEnd(List<(int Seg, bool AtEnd, (double X, double Y) P)> ends, (double X, double Y) at, JunctionPathKind kind)
+        {
+            int best = -1;
+            bool bestEnd = false;
+            double bestD = Snap;
+            foreach (var e in ends)
+            {
+                var seg = _segments[e.Seg].Seg;
+                bool fits = kind switch
+                {
+                    JunctionPathKind.Car => IsCarRoad(seg),
+                    JunctionPathKind.Tram => IsTramTrack(seg),
+                    _ => IsRide(seg),
+                };
+                double d = Dist(e.P, at);
+                if (fits && d < bestD) (best, bestEnd, bestD) = (e.Seg, e.AtEnd, d);
+            }
+            return (best, bestEnd, -1);
+        }
+
+        /// <summary>Of a set of lanes, the one whose offset is nearest <paramref name="offset"/>, preferring the open ones at that end.</summary>
+        private int NearestLane(List<int> set, Func<GLane, double> offsetOf, double offset, bool atEnd)
+        {
+            int best = -1;
+            double bestD = double.MaxValue;
+            foreach (bool openOnly in (ReadOnlySpan<bool>)[true, false])
+            {
+                foreach (int i in set)
+                {
+                    var l = _lanes[i];
+                    bool open = atEnd ? l.OpenTo >= l.Length - 0.5 : l.OpenFrom <= 0.5;
+                    if (openOnly && !open) continue;
+                    double d = Math.Abs(offsetOf(l) - offset);
+                    if (d < bestD) (best, bestD) = (i, d);
+                }
+                if (best >= 0) break;
+            }
+            return best;
+        }
+
+        // ---- lanes on a road piece ----
+
+        /// <summary>The arcs a piece's lanes are sampled at: its points, every 2 m near its ends (and all along when <paramref name="dense"/>), and <paramref name="extra"/>.</summary>
+        private static List<double> Samples(double[] cum, bool dense, IEnumerable<double>? extra = null)
+        {
+            double total = cum[^1];
+            var set = new SortedSet<double>(cum.Select(c => Math.Round(c, 3)));
+            for (double s = 0; s < total; s += 2)
+                if (dense || s < LeadIn || s > total - LeadIn) set.Add(Math.Round(s, 3));
+            if (extra is not null) foreach (double e in extra) if (e > 0 && e < total) set.Add(Math.Round(e, 3));
+            set.Add(Math.Round(total, 3));
+            var list = set.Where(s => s >= 0 && s <= total + 1e-9).ToList();
+            // drop samples closer than 5 cm to the one before (rounding left near-twins)
+            var kept = new List<double> { list[0] };
+            for (int i = 1; i < list.Count; i++) if (list[i] - kept[^1] > 0.05 || i == list.Count - 1) kept.Add(list[i]);
+            if (kept.Count >= 2 && kept[^1] - kept[^2] <= 0.05) kept.RemoveAt(kept.Count - 2);
+            return kept;
+        }
+
+        /// <summary>
+        /// A lane from its offset (m right of the drawing) at each sample: its points in travel order, its arcs, its start and end
+        /// offsets right of its travel, and where it is open (<paramref name="open"/> per sample).
+        /// </summary>
+        private static GLane LaneFrom(List<(double X, double Y)> line, double[] cum, List<(double X, double Y)> normals, List<double> samples,
+            Func<int, double> offsetAt, Func<int, bool> open, bool fwd)
+        {
+            var pts = new List<(double X, double Y)>(samples.Count);
+            var opens = new bool[samples.Count];
+            for (int i = 0; i < samples.Count; i++)
+            {
+                var (x, y, nx, ny) = At(line, cum, normals, samples[i]);
+                double o = offsetAt(i);
+                pts.Add((x + nx * o, y + ny * o));
+                opens[i] = open(i);
+            }
+            if (!fwd) { pts.Reverse(); Array.Reverse(opens); }
+            var lane = new GLane { Pts = pts, Cum = Cumulative(pts) };
+            double sign = fwd ? 1 : -1;
+            lane.StartOffset = sign * offsetAt(fwd ? 0 : samples.Count - 1);
+            lane.EndOffset = sign * offsetAt(fwd ? samples.Count - 1 : 0);
+            int first = Array.IndexOf(opens, true), last = Array.LastIndexOf(opens, true);
+            (lane.OpenFrom, lane.OpenTo) = first < 0 ? (lane.Length, lane.Length) : (lane.Cum[first], lane.Cum[last]);
+            return lane;
+        }
+
+        /// <summary>A plain piece's lanes one way (<c>KeepRight</c>'s lines: the rightmost lane and those beside it on the carriageway).</summary>
+        private List<GLane> PlainLanes(int si, List<(double X, double Y)> line, bool fwd)
+        {
+            var seg = _segments[si].Seg;
+            var at = seg.Attributes;
+            var offsets = new List<double>();
+            if (at.OneWay != 0)
+            {
+                int n = Math.Max(1, (int)Math.Max(at.LanesForward, at.LanesBackward));
+                float right = RoadCrossSection.RightLaneOffset(seg.Class, seg.Width, n), lw = RoadCrossSection.LaneWidth(seg.Class);
+                for (int k = 0; k < n; k++)
+                    if (k == 0 || right - lw * (k + 0.5f) >= -seg.Width * 0.5f - 0.05f) offsets.Add(right - lw * k);
+            }
+            else if ((seg.Flags & RoadFlags.Divided) != 0 || seg.Class == RoadClass.Ramp) offsets.Add(0);
+            else
+            {
+                int back = Math.Max(1, (int)at.LanesBackward), fw = Math.Max(1, (int)at.LanesForward);
+                bool shared = seg.Width < 4.5f;
+                float leftBike = at.Left.HasLane ? at.Left.BikeDm / 10f : 0f, rightBike = at.Right.HasLane ? at.Right.BikeDm / 10f : 0f;
+                float right = shared ? 0.3f : fwd ? RoadCrossSection.TwoWayLaneOffset(seg.Width, rightBike, leftBike, fw, back)
+                    : RoadCrossSection.TwoWayLaneOffset(seg.Width, leftBike, rightBike, back, fw);
+                float lw = shared ? 0f : RoadCrossSection.TwoWayLaneWidth(seg.Width, leftBike, rightBike, back, fw);
+                int n = shared ? 1 : fwd ? fw : back;
+                for (int k = 0; k < n; k++) offsets.Add(right - lw * k);
+            }
+            var cum = Cumulative(line);
+            var normals = Normals(line);
+            var samples = Samples(cum, dense: false);
+            double sign = fwd ? 1 : -1;
+            var list = new List<GLane>();
+            foreach (double o in offsets)
+            {
+                var lane = LaneFrom(line, cum, normals, samples, _ => sign * o, _ => true, fwd);
+                lane.Bendable = true;
+                list.Add(lane);
+            }
+            return list;
+        }
+
+        /// <summary>A transition's car strips one way (<c>LaneEdge.LaneAt</c>: an opening lane rides from its parent over to its place as it widens).</summary>
+        private static List<GLane> TransitionLanes(int si, List<(double X, double Y)> line, RoadTransition tr, bool fwd)
+        {
+            var cum = Cumulative(line);
+            var normals = Normals(line);
+            double total = cum[^1], stations = tr.Stations[^1];
+            double ArcOf(double s) => stations > 1e-6 ? s / stations * total : 0;
+            double StationOf(double arc) => total > 1e-9 ? stations * arc / total : 0;
+            var samples = Samples(cum, dense: true, tr.Stations.Select(s => ArcOf(s)));
+            int travel = fwd ? 1 : -1;
+            float Mid(int k, double s) { var (a, b) = tr.SpanAt(k, s); return (a + b) * 0.5f; }
+            var strips = new List<int>();
+            for (int k = 0; k < tr.Strips.Count; k++)
+                if (tr.Strips[k].Kind == StripKind.CarLane && tr.Strips[k].Travel == travel && tr.Strips[k].Widths.Max() >= OpenLane) strips.Add(k);
+            var made = new List<(GLane Lane, double Mean)>();
+            foreach (int k in strips)
+            {
+                double Offset(int i)
+                {
+                    double s = StationOf(samples[i]);
+                    float w = tr.WidthAt(k, s), full = Math.Min(tr.Strips[k].Widths.Max(), OwnLane);
+                    float centre = Mid(k, s);
+                    if (full > 1e-3f && w < full - 0.01f)
+                    {
+                        int parent = -1;
+                        foreach (int q in strips)
+                            if (q != k && tr.WidthAt(q, s) >= OpenLane && (parent < 0 || Math.Abs(q - k) < Math.Abs(parent - k))) parent = q;
+                        if (parent >= 0) centre = Mid(parent, s) + (centre - Mid(parent, s)) * (w / full);
+                    }
+                    return centre;
+                }
+                var lane = LaneFrom(line, cum, normals, samples, Offset, i => tr.WidthAt(k, StationOf(samples[i])) >= OpenLane, fwd);
+                double mean = 0;
+                for (int i = 0; i < samples.Count; i++) mean += Offset(i);
+                made.Add((lane, travel * mean / samples.Count));
+            }
+            // rightmost first: the largest offset right of the travel
+            return made.OrderByDescending(m => m.Mean).Select(m => m.Lane).ToList();
+        }
+
+        /// <summary>
+        /// A plain piece ending at an approach with more than one car lane (#353: no transition gives the lanes): each approach lane as
+        /// <c>LaneApproach.Lateral</c> puts it before the stop line, from the piece's usual line onto the original lane's centre over
+        /// the 15 m before its lanes start. Null where the piece's end has no such approach.
+        /// </summary>
+        private List<GLane>? ApproachLanes(int si, List<(double X, double Y)> line, bool fwd)
+        {
+            int ai = Array.FindIndex(_approachAt, a => a.Seg == si && a.AtEnd == fwd);
+            if (ai < 0) return null;
+            var a = _approaches[ai].Approach;
+            var lanes = a.Lanes.Where(l => l.Kind == ApproachLaneKind.Car).ToArray();
+            if (lanes.Length < 2) return null;
+            // each lane's parent and the furthest reach (LaneApproach.Make)
+            var parent = new int[lanes.Length];
+            float reach = 0f;
+            for (int i = 0; i < lanes.Length; i++)
+            {
+                parent[i] = -1;
+                reach = Math.Max(reach, lanes[i].TaperFrom);
+                float best = lanes[i].TaperFrom + 0.5f;
+                foreach (int step in (ReadOnlySpan<int>)[-1, 1])
+                    for (int k = i + step; k >= 0 && k < lanes.Length; k += step)
+                    {
+                        if (lanes[k].TaperFrom > best) { best = lanes[k].TaperFrom; parent[i] = k; }
+                        break;
+                    }
+            }
+            static float Ramp(float d, float from, float full) =>
+                from <= full + 0.01f ? (d <= full ? 1f : 0f) : Math.Clamp((from - d) / (from - full), 0f, 1f);
+            float Lateral(int i, float d)
+            {
+                var l = lanes[i];
+                float from = l.TaperFrom, full = l.FullFrom;
+                int p = parent[i];
+                if (p < 0) return l.Offset * Ramp(d, from, full);
+                if (from - full < Change * 0.5f) { from = full + Change * 0.3f; full = Math.Max(0f, full - Change * 0.7f); }
+                float lp = Lateral(p, d);
+                return lp + (l.Offset - lp) * Ramp(d, from, full);
+            }
+            var plain = PlainLanes(si, line, fwd);
+            double usual = plain[0].EndOffset;   // right of travel
+            var cum = Cumulative(line);
+            var normals = Normals(line);
+            double total = cum[^1], stopArc = total - _approachAt[ai].Back;
+            var samples = Samples(cum, dense: true);
+            double sign = fwd ? 1 : -1;
+            var list = new List<(GLane Lane, double Offset)>();
+            for (int i = 0; i < lanes.Length; i++)
+            {
+                int ii = i;
+                // d: metres before the stop line along the travel
+                float DOf(int k) => (float)Math.Max(0, fwd ? stopArc - samples[k] : samples[k] - (total - stopArc));
+                double Offset(int k)
+                {
+                    float d = DOf(k);
+                    double onto = Math.Clamp((reach + 15 - d) / 15.0, 0, 1);
+                    return sign * (usual * (1 - onto) + (a.LaneCentre + Lateral(ii, d)) * onto);
+                }
+                bool Open(int k) => parent[ii] < 0 || Ramp(DOf(k), lanes[ii].TaperFrom, lanes[ii].FullFrom) >= 0.5f;
+                list.Add((LaneFrom(line, cum, normals, samples, Offset, Open, fwd), a.LaneCentre + lanes[i].Offset));
+            }
+            return list.OrderByDescending(x => x.Offset).Select(x => x.Lane).ToList();
+        }
+
+        /// <summary>
+        /// A plain lane eased over its last (and first) <see cref="LeadIn"/> m onto the lane of the junction path it joins (the game's
+        /// <c>PathLeadIn</c>): the path starts where its lane is at the mouth, which a plain piece's usual line may miss by a metre.
+        /// </summary>
+        private void Bend(GLane l, List<(double X, double Y)> line)
+        {
+            var cum = Cumulative(line);
+            var normals = Normals(line);
+            double Target(List<int> joined, bool atEnd)
+            {
+                double sum = 0;
+                int n = 0;
+                foreach (int j in joined)
+                {
+                    var o = _lanes[j];
+                    if (o.Kind != "path") continue;
+                    var p = _paths[o.Path].Path;
+                    sum += atEnd ? p.From.Offset : -p.To.Offset;
+                    n++;
+                }
+                return n == 0 ? double.NaN : sum / n;
+            }
+            double endTo = Target(l.Next, true), startTo = Target(l.Prev, false);
+            if (double.IsNaN(endTo) && double.IsNaN(startTo)) return;
+            double total = cum[^1], lead = Math.Min(LeadIn, total * (double.IsNaN(endTo) || double.IsNaN(startTo) ? 1 : 0.5));
+            double sign = l.Forward ? 1 : -1;
+            double usual = l.EndOffset;   // a plain lane keeps one offset
+            var travel = Cumulative(l.Pts);
+            var pts = new List<(double X, double Y)>(l.Pts.Count);
+            for (int i = 0; i < l.Pts.Count; i++)
+            {
+                // the matching arc along the drawing: lane points lie on the piece's samples in travel order
+                double along = travel[i] / Math.Max(1e-9, travel[^1]) * total;
+                double o = usual;
+                if (!double.IsNaN(endTo) && along > total - lead) o += (endTo - usual) * Math.Clamp((along - (total - lead)) / Math.Max(1e-6, lead - 10), 0, 1);
+                if (!double.IsNaN(startTo) && along < lead) o += (startTo - usual) * Math.Clamp((lead - along) / Math.Max(1e-6, lead - 10), 0, 1);
+                double s = l.Forward ? along : total - along;
+                var (x, y, nx, ny) = At(line, cum, normals, s);
+                pts.Add((x + nx * sign * o, y + ny * sign * o));
+            }
+            l.Pts = pts;
+            l.Cum = Cumulative(pts);
+            if (!double.IsNaN(endTo)) l.EndOffset = endTo;
+            if (!double.IsNaN(startTo)) l.StartOffset = startTo;
+            l.OpenTo = l.Length;
+        }
+
+        // ---- approaches and stop lines ----
+
+        /// <summary>
+        /// Each approach tied to the road end it stops (the game's <c>LaneGraph.Attach</c>): the end nearest its stop point, of a car
+        /// piece driven toward it along the arm (the nearest approach wins an end); how far before that end its stop line lies.
+        /// </summary>
+        private void Attach(List<int> car, List<(double X, double Y)>?[] lines)
+        {
+            _approachAt = new (int, bool, double)[_approaches.Count];
+            var taken = new Dictionary<(int, bool), (int Approach, double D)>();
+            for (int ai = 0; ai < _approaches.Count; ai++)
+            {
+                _approachAt[ai] = (-1, false, 0);
+                var (tile, a) = _approaches[ai];
+                var stop = r.Plan(tile, a.X, a.Z);
+                double ox = Math.Cos(a.Heading), oy = Math.Sin(a.Heading);
+                int best = -1;
+                bool bestEnd = false;
+                double bestD = StopReach, bestBack = 0;
+                foreach (int si in car)
+                {
+                    var seg = _segments[si].Seg;
+                    var line = lines[si]!;
+                    foreach (bool atEnd in (ReadOnlySpan<bool>)[true, false])
+                    {
+                        if (atEnd ? seg.Attributes.OneWay < 0 : seg.Attributes.OneWay > 0) continue;
+                        var end = atEnd ? line[^1] : line[0];
+                        double d = Dist(end, stop);
+                        if (d >= bestD) continue;
+                        var dir = OutOf(line, atEnd);   // driving into the junction along the arm: against its way out
+                        if (dir.X * -ox + dir.Y * -oy < 0.7) continue;
+                        (best, bestEnd, bestD) = (si, atEnd, d);
+                        bestBack = (end.X - stop.X) * dir.X + (end.Y - stop.Y) * dir.Y;
+                    }
+                }
+                if (best < 0) continue;
+                if (taken.TryGetValue((best, bestEnd), out var had))
+                {
+                    if (had.D <= bestD) continue;
+                    _approachAt[had.Approach] = (-1, false, 0);
+                }
+                taken[(best, bestEnd)] = (ai, bestD);
+                _approachAt[ai] = (best, bestEnd, bestBack);
+            }
+        }
+
+        /// <summary>Each attached approach's stop line on its piece's lanes (each lane its nearest approach lane's), carried back onto the lane before where it falls short.</summary>
+        private void Stops()
+        {
+            for (int ai = 0; ai < _approaches.Count; ai++)
+            {
+                var (seg, atEnd, back) = _approachAt[ai];
+                if (seg < 0 || !_laneSet.TryGetValue((seg, atEnd), out var set)) continue;
+                var a = _approaches[ai].Approach;
+                foreach (int li in set)
+                {
+                    var lane = _lanes[li];
+                    int al = -1;
+                    double bestD = double.MaxValue;
+                    for (int k = 0; k < a.Lanes.Count; k++)
+                    {
+                        if (a.Lanes[k].Kind != ApproachLaneKind.Car) continue;
+                        double d = Math.Abs(a.LaneCentre + a.Lanes[k].Offset - lane.EndOffset);
+                        if (d < bestD) (al, bestD) = (k, d);
+                    }
+                    double at = lane.Length - back - (al >= 0 ? a.Lanes[al].StopBehind : 0);
+                    int on = li;
+                    // short of this piece: on the one lane before it (a short transition piece before the mouth)
+                    while (at < 0 && _lanes[on].Prev.Count == 1 && _lanes[_lanes[on].Prev[0]].Kind == "road")
+                    {
+                        on = _lanes[on].Prev[0];
+                        at += _lanes[on].Length;
+                    }
+                    if (_lanes[on].Stop is null) _lanes[on].Stop = (Math.Clamp(at, 0, _lanes[on].Length), ai, al);
+                }
+            }
+        }
+
+        // ---- conflicts: who gives way where junction lanes meet ----
+
+        private void Conflicts()
+        {
+            var junction = new List<int>();
+            for (int i = 0; i < _lanes.Count; i++) if (_lanes[i].Kind != "road" && _lanes[i].Pts.Count >= 2) junction.Add(i);
+            var boxes = junction.Select(i =>
+            {
+                var p = _lanes[i].Pts;
+                return (MinX: p.Min(q => q.X) - 4, MaxX: p.Max(q => q.X) + 4, MinY: p.Min(q => q.Y) - 4, MaxY: p.Max(q => q.Y) + 4);
+            }).ToArray();
+            var xyz = junction.Select(i => Xyz(_lanes[i].Pts)).ToArray();
+            var conflicts = new Dictionary<int, SignalPlan.Conflict[,]>();
+            SignalPlan.Conflict[,] ConflictsOf(int signal)
+            {
+                if (!conflicts.TryGetValue(signal, out var c)) conflicts[signal] = c = r.Signals[signal].Signal.Plan.Conflicts();
+                return c;
+            }
+            for (int ia = 0; ia < junction.Count; ia++)
+                for (int ib = ia + 1; ib < junction.Count; ib++)
+                {
+                    var (ba, bb) = (boxes[ia], boxes[ib]);
+                    if (ba.MaxX < bb.MinX || bb.MaxX < ba.MinX || ba.MaxY < bb.MinY || bb.MaxY < ba.MinY) continue;
+                    var (a, b) = (_lanes[junction[ia]], _lanes[junction[ib]]);
+                    float half = Math.Max(a.HalfWidth, b.HalfWidth);
+                    var wa = new ConflictWay(xyz[ia], a.Group, ConflictMover.Car, a.Move, half);
+                    var wb = new ConflictWay(xyz[ib], b.Group, ConflictMover.Car, b.Move, half);
+                    if (ConflictPoints.Meet(wa, ConflictPoints.CarBody, wb, ConflictPoints.CarBody) is not var (aAt, aOut, _)) continue;
+                    if (ConflictPoints.Meet(wb, ConflictPoints.CarBody, wa, ConflictPoints.CarBody) is not var (bAt, bOut, _)) continue;
+                    bool aYields = false, bYields = false;
+                    bool sameStart = Dist(a.From, b.From) < Snap && (a.Prev.Count > 0 && b.Prev.Count > 0 && a.Prev[0] == b.Prev[0]);
+                    if (sameStart) { }
+                    else if (a.Signal >= 0 && a.Signal == b.Signal)
+                    {
+                        var plan = r.Signals[a.Signal].Signal.Plan;
+                        aYields = ConflictPoints.Yields(plan, ConflictsOf(a.Signal), wa, wb);
+                        bYields = !aYields && ConflictPoints.Yields(plan, ConflictsOf(a.Signal), wb, wa);
+                    }
+                    else if (a.Signal < 0 && b.Signal < 0)
+                        (aYields, bYields) = Priority(a, b, junction[ia] < junction[ib]);
+                    a.Conflicts.Add((junction[ib], aAt, aOut, bAt, bOut, aYields));
+                    b.Conflicts.Add((junction[ia], bAt, bOut, aAt, aOut, bYields));
+                }
+            foreach (var l in _lanes) l.Conflicts.Sort((x, y) => x.At != y.At ? x.At.CompareTo(y.At) : x.Other.CompareTo(y.Other));
+            Crossers();
+        }
+
+        /// <summary>
+        /// Who gives way between two unlit junction lanes that meet: the one from a give-way line to the other; between equals a left
+        /// turn to the others, then the one with the other coming from its right (Swiss right before left, SVG Art. 36); a tie goes to
+        /// <paramref name="aFirst"/>'s lane. Never both.
+        /// </summary>
+        private static (bool A, bool B) Priority(GLane a, GLane b, bool aFirst)
+        {
+            if (a.GiveWay != b.GiveWay) return (a.GiveWay, b.GiveWay);
+            bool aLeft = a.Move == SignalMoves.Left, bLeft = b.Move == SignalMoves.Left;
+            if (aLeft != bLeft) return (aLeft, bLeft);
+            // from its right: the other's start on the right of this one's first heading
+            double Side(GLane me, GLane other)
+            {
+                var (p0, p1) = (me.Pts[0], me.Pts[Math.Min(1, me.Pts.Count - 1)]);
+                double dx = p1.X - p0.X, dy = p1.Y - p0.Y;
+                return dx * (other.Pts[0].Y - p0.Y) - dy * (other.Pts[0].X - p0.X);   // > 0: on the left
+            }
+            double sa = Side(a, b), sb = Side(b, a);
+            if (sa < -0.5 && sb >= -0.5) return (true, false);
+            if (sb < -0.5 && sa >= -0.5) return (false, true);
+            return aFirst ? (false, true) : (true, false);
+        }
+
+        /// <summary>A lit car path's points where it gives way to riders, trams and walkers (<see cref="ConflictPoints.For"/>; the car ones are its conflicts).</summary>
+        private void Crossers()
+        {
+            for (int k = 0; k < r.Signals.Count; k++)
+            {
+                var (tile, s) = r.Signals[k];
+                var ways = new List<ConflictWay>();
+                var carLane = new List<int>();
+                foreach (int pi in Enumerable.Range(0, _paths.Count))
+                {
+                    var (pt, p) = _paths[pi];
+                    if (SignalIndex(pt, p.Signal) != k || p.PointCount < 2) continue;
+                    var mover = p.Kind switch { JunctionPathKind.Car => ConflictMover.Car, JunctionPathKind.Tram => ConflictMover.Tram, _ => ConflictMover.Bike };
+                    ways.Add(new ConflictWay(Xyz(Line(pt, p.Points)), p.Group, mover, p.Move, p.Width * 0.5f));
+                    carLane.Add(p.Kind == JunctionPathKind.Car && _pathLane.TryGetValue(pi, out int li) ? li : -1);
+                }
+                foreach (var line in s.ConflictLines)
+                    if (line.Mover == ConflictMover.Walker)
+                    {
+                        ways.Add(new ConflictWay(Xyz(Line(tile, line.Points)), line.Group, ConflictMover.Walker, SignalMoves.None, 1.5f));
+                        carLane.Add(-1);
+                    }
+                if (!carLane.Any(c => c >= 0)) continue;
+                var conflicts = s.Plan.Conflicts();
+                for (int i = 0; i < ways.Count; i++)
+                {
+                    if (carLane[i] < 0) continue;
+                    foreach (var y in ConflictPoints.For(s.Plan, conflicts, ways, i))
+                        if (ways[y.Other].Mover != ConflictMover.Car)
+                            _lanes[carLane[i]].Crossers.Add((Name(ways[y.Other].Mover), ways[y.Other].Group, y.At, y.Out));
+                }
+            }
+        }
+
+        // ---- writing it ----
+
+        private void CarGraph()
+        {
+            w.WriteStartObject("carGraph");
+            w.WriteStartArray("lanes");
+            foreach (var l in _lanes)
+            {
+                w.WriteStartObject();
+                w.WriteString("kind", l.Kind);
+                w.WriteNumber("segment", l.Segment);
+                w.WriteNumber("path", l.Path);
+                w.WriteBoolean("forward", l.Forward);
+                w.WriteNumber("index", l.Index);
+                Num("length", l.Length);
+                w.WriteStartArray("open");
+                Num(l.OpenFrom);
+                Num(l.OpenTo);
+                w.WriteEndArray();
+                Num("speedKmh", l.SpeedKmh, 1);
+                w.WriteNumber("left", l.Left);
+                w.WriteNumber("right", l.Right);
+                w.WriteStartArray("next");
+                foreach (int n in l.Next) w.WriteNumberValue(n);
+                w.WriteEndArray();
+                if (l.Stop is var (at, ap, al))
+                {
+                    w.WriteStartObject("stop");
+                    Num("at", at);
+                    w.WriteNumber("approach", ap);
+                    w.WriteNumber("lane", al);
+                    w.WriteNumber("signal", SignalIndex(_approaches[ap].Tile, _approaches[ap].Approach.Signal));
+                    w.WriteEndObject();
+                }
+                else w.WriteNull("stop");
+                w.WriteNumber("signal", l.Signal);
+                w.WriteNumber("group", l.Group);
+                w.WriteNumber("move", (int)l.Move);
+                w.WriteBoolean("giveWay", l.GiveWay);
+                w.WriteStartArray("conflicts");
+                foreach (var c in l.Conflicts)
+                {
+                    w.WriteStartObject();
+                    w.WriteNumber("lane", c.Other);
+                    Num("at", c.At);
+                    Num("out", c.Out);
+                    Num("otherAt", c.OtherAt);
+                    Num("otherOut", c.OtherOut);
+                    w.WriteBoolean("yields", c.Yields);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+                w.WriteStartArray("crossers");
+                foreach (var (mover, group, cAt, cOut) in l.Crossers)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("mover", mover);
+                    w.WriteNumber("group", group);
+                    Num("at", cAt);
+                    Num("out", cOut);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+                PlanPoints("points", l.Pts);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+
+        /// <summary>A path end's or approach's road end: <c>segment</c> and <c>end</c> ("start", "end"; null without), and the path it carries on from or into.</summary>
+        private void Joined(int seg, bool atEnd, int path)
+        {
+            w.WriteNumber("segment", seg);
+            if (seg >= 0) w.WriteString("end", atEnd ? "end" : "start");
+            else w.WriteNull("end");
+            w.WriteNumber("path", path);
+        }
+    }
+}

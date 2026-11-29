@@ -22,10 +22,10 @@ using UnitSport.Terrain.Format;
 /// <see cref="Enum.GetValues{TEnum}"/>): a native build and the WebAssembly one write the same bytes (<see cref="Sha256"/>).
 /// </para>
 /// </summary>
-public static class JsonWriter
+public static partial class JsonWriter
 {
     /// <summary>The document's schema version: bumped on any change a reader must know.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
     public const string FileName = "region.json";
 
@@ -196,7 +196,7 @@ public static class JsonWriter
         return s.Length == 0 ? s : char.ToLowerInvariant(s[0]) + s[1..];
     }
 
-    private sealed class Doc(Region r, Utf8JsonWriter w)
+    private sealed partial class Doc(Region r, Utf8JsonWriter w)
     {
         private readonly Dictionary<RoadSegment, int> _segment = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<RoadJunction, int> _cap = new(ReferenceEqualityComparer.Instance);
@@ -215,6 +215,7 @@ public static class JsonWriter
                 foreach (var p in t.JunctionPaths) _paths.Add((t, p));
                 foreach (var a in t.Approaches) _approaches.Add((t, a));
             }
+            BuildCarGraph();
 
             w.WriteStartObject();
             w.WriteString("schema", "roadgen-json");
@@ -237,6 +238,7 @@ public static class JsonWriter
             Signals();
             Plan();
             Endpoints();
+            CarGraph();
             w.WriteEndObject();
         }
 
