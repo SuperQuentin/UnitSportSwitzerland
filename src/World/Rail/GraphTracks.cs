@@ -173,7 +173,7 @@ public abstract class GraphTracks : ITrackNetwork
             var next = new TrackLeg(p, atStart);
             var (_, d) = TrackPath.Sample(next, Mathf.Min(5f, p.Length));
             float dot = dir.Dot(Flat(d));
-            if (dot > 0.5f) into.Add(new TrackMove(next, SwitchRole.Plain, 0, dot));
+            if (dot > 0.5f && Allowed(key, leg, next)) into.Add(new TrackMove(next, SwitchRole.Plain, 0, dot));
         }
         if (into.Count < 2)
         {
@@ -194,6 +194,13 @@ public abstract class GraphTracks : ITrackNetwork
     /// <c>LaneGraph.Switches[key].Id</c>) answers its record's id, so the blades and the driven train name a switch alike.
     /// </summary>
     protected virtual long SwitchAt(long nodeKey) => TrackIds.Switch(nodeKey);
+
+    /// <summary>
+    /// Whether a train arriving along <paramref name="from"/> may leave the node at <paramref name="nodeKey"/> along <paramref name="to"/>
+    /// beyond the straight-on rule: a network with switch records (#2063 phase 4) answers from the switch's legs (never straight to
+    /// diverging, a diamond's own pairs); true here.
+    /// </summary>
+    protected virtual bool Allowed(long nodeKey, TrackLeg from, TrackLeg to) => true;
 
     /// <summary>
     /// A branch's speed from its curve over its first 25 m against the line it leaves (the radius of the arc that turns that

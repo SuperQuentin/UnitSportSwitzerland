@@ -54,4 +54,18 @@ public sealed class LaneGraphTracks : GraphTracks
         Raise();
         return true;
     }
+
+    /// <summary>The switch record's id where the tiles have one (#2063 phase 4, <c>RNOD</c>), so the blades and the driven train agree.</summary>
+    protected override long SwitchAt(long nodeKey) =>
+        _graph?.Switches.TryGetValue(nodeKey, out var s) == true ? (long)s.Id : base.SwitchAt(nodeKey);
+
+    /// <summary>At a recorded switch only its legal moves (<see cref="LaneGraph.SwitchSite.Allows"/>), legs matched by their chord 20 m out.</summary>
+    protected override bool Allowed(long nodeKey, TrackLeg from, TrackLeg to)
+    {
+        if (_graph?.Switches.TryGetValue(nodeKey, out var site) != true) return true;
+        var node = TrackPath.Sample(from, from.Piece.Length).Pos;
+        int arriving = site!.LegOf(TrackPath.Sample(from, Mathf.Max(0f, from.Piece.Length - 20f)).Pos - node);
+        int leaving = site.LegOf(TrackPath.Sample(to, Mathf.Min(20f, to.Piece.Length)).Pos - node);
+        return arriving < 0 || site.Allows(arriving, leaving);
+    }
 }
