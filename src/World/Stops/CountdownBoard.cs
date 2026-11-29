@@ -7,10 +7,11 @@ namespace UnitSport.World.Stops;
 
 /// <summary>
 /// A busy stop's countdown display (#2071, TPG's red LED board): line, destination and minutes for the next
-/// <see cref="Rows"/> departures, the date and clock under them. It reads the stop's timetable on the shared clock
-/// (<c>Net.ClockSync.SimNow</c>, #2064's buses' own) and redraws its text only when the minute changes, and only while a
-/// camera is within <see cref="Range"/>: a check twice a second, no allocation between redraws. Origin at the column's face,
-/// the board standing proud of it, facing +Z.
+/// <see cref="Rows"/> departures, the clock under them. The waits are minutes to go on the shared clock (<c>Net.ClockSync.SimNow</c>,
+/// #2064's buses' own); the clock is the sky's time (<c>WorldClock.CurrentHour</c>), never the shared clock's time of day (the
+/// user's decision, Nov 29). It redraws its text only when either minute changes, and only while a camera is within
+/// <see cref="Range"/>: a check twice a second, no allocation between redraws. Origin at the column's face, the board standing
+/// proud of it, facing +Z.
 /// </summary>
 public partial class CountdownBoard : Node3D
 {
@@ -21,11 +22,11 @@ public partial class CountdownBoard : Node3D
         Led = new(1.0f, 0.22f, 0.12f);
 
     private readonly StopBoard _board;
-    private readonly Func<double> _clock;
+    private readonly Func<double> _clock, _skyHour;
     private readonly Label3D _lines, _destinations, _minutes, _footer;
     private readonly Departure[] _next = new Departure[Rows];
     private readonly StringBuilder _a = new(), _b = new(), _c = new();
-    private long _shownMinute = long.MinValue;
+    private long _shownMinute = long.MinValue, _shownSkyMinute = long.MinValue;
     private double _check;
 
     /// <summary>The text as last drawn (checks): lines, destinations, minutes, footer.</summary>
@@ -34,10 +35,11 @@ public partial class CountdownBoard : Node3D
     /// <summary>How many times the text was redrawn (checks: once a minute, never per frame).</summary>
     public int Redraws { get; private set; }
 
-    public CountdownBoard(StopBoard board, Func<double>? clock = null)
+    public CountdownBoard(StopBoard board, Func<double>? clock = null, Func<double>? skyHour = null)
     {
         _board = board;
         _clock = clock ?? (() => Net.ClockSync.SimNow);
+        _skyHour = skyHour ?? (() => WorldClock.CurrentHour);
         Name = "Countdown";
         var body = new MeshInstance3D { Name = "Housing", Mesh = Mesh };
         StopFurniture.Paint(body);
@@ -53,6 +55,8 @@ public partial class CountdownBoard : Node3D
     }
 
     public CountdownBoard() : this(StopTimes.Sample()) { }
+
+    private long SkyMinute() => (long)Math.Floor(_skyHour() * 60.0);
 
     private static ArrayMesh? _mesh;
 
@@ -78,7 +82,7 @@ public partial class CountdownBoard : Node3D
         if (_check > 0) return;
         _check = 0.5;
         double now = _clock();
-        if (StopTimes.Minute(now) == _shownMinute) return;
+        if (StopTimes.Minute(now) == _shownMinute && SkyMinute() == _shownSkyMinute) return;
         if (GetViewport()?.GetCamera3D() is { } cam && cam.GlobalPosition.DistanceSquaredTo(GlobalPosition) > Range * Range) return;
         Redraw(now);
     }
@@ -102,7 +106,8 @@ public partial class CountdownBoard : Node3D
         _lines.Text = _a.ToString();
         _destinations.Text = _b.ToString();
         _minutes.Text = _c.ToString();
-        _footer.Text = StopTimes.Clock(now);
+        _shownSkyMinute = SkyMinute();
+        _footer.Text = StopTimes.HourClock(_skyHour());
         Redraws++;
     }
 }

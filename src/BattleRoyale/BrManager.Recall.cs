@@ -206,7 +206,7 @@ public partial class BrManager
         var root = new Node3D { Name = "PostautoStop" };
         root.AddToGroup(StopGroup);
         // the stop furniture family's PostAuto pole (#2071): one shared mesh for every stop
-        root.AddChild(Terrain.StopFurniture.Node(Terrain.StopPiece.PostAutoPole));
+        root.AddChild(Terrain.StopFurniture.Node(Terrain.Format.StopPiece.PostAutoPole));
         // dim: the plate is lit by the sun in the lit styles, and a bright lamp half a metre over it
         // burnt its yellow out (#1069); PS1 draws the plate and the world unshaded, so only a
         // player standing under it sees the difference there

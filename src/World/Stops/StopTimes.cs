@@ -9,8 +9,10 @@ public sealed record LineBadge(string Number, string Colour, string TextColour);
 /// <summary>
 /// One line's departures from a stop, one way (#2071): where it goes and when it leaves, seconds into the timetable's repeated
 /// period (#2064's Taktfahrplan: one hour, the same every hour). Times may run past the period (a trip that started late in it).
+/// <paramref name="FirstH"/> and <paramref name="LastH"/>: its service hours in the sky's hours (<c>WorldClock</c>, the user's
+/// decision, Nov 29), the first and last departure, when #2064's runtime gives them; NaN when unknown.
 /// </summary>
-public sealed record StopLineTimes(LineBadge Line, string Destination, double[] DepartS);
+public sealed record StopLineTimes(LineBadge Line, string Destination, double[] DepartS, double FirstH = double.NaN, double LastH = double.NaN);
 
 /// <summary>
 /// What a stop tells its passengers (#2071): its name and platform, the lines serving it (the totem's badges, in number order),
@@ -80,10 +82,13 @@ public static class StopTimes
         return $"{day / 60:00}:{day % 60:00}";
     }
 
+    /// <summary>"05:30": an hour of the sky's clock (0..24, wrapped).</summary>
+    public static string HourClock(double hours) => Clock(hours * 3600.0);
+
     /// <summary>
-    /// The paper timetable (#2071): one entry per line and destination, its departures as minutes past the hour, as a Swiss stop
-    /// prints a Taktfahrplan ("every hour at .05 .20 .35 .50"). A period other than an hour prints its minutes from the period's
-    /// start. Sorted by line number, then destination.
+    /// The paper timetable (#2071): one entry per line and destination, how often it leaves and in which hours, as the user
+    /// decided (Nov 29): "every 15 min, 05:30-00:30" (the service hours in the sky's hours, when known); a line whose departures
+    /// are not evenly spaced reads "4 an hour". Sorted by line number, then destination.
     /// </summary>
     public static IReadOnlyList<(LineBadge Line, string Destination, string Minutes)> Paper(StopBoard board)
     {
@@ -94,14 +99,32 @@ public static class StopTimes
                 .Select(s => (int)Math.Floor((((s % board.Period) + board.Period) % board.Period) / 60.0))
                 .Distinct().Order().ToArray();
             var sb = new StringBuilder();
-            foreach (int m in minutes)
-            {
-                if (sb.Length > 0) sb.Append(' ');
-                sb.Append('.').Append(m.ToString("00", CultureInfo.InvariantCulture));
-            }
+            int every = Interval(minutes, (int)Math.Round(board.Period / 60.0));
+            if (minutes.Length == 0) sb.Append("no departures");
+            else if (every > 0) sb.Append("every ").Append(every.ToString(CultureInfo.InvariantCulture)).Append(" min");
+            else sb.Append(minutes.Length.ToString(CultureInfo.InvariantCulture)).Append(board.Period == 3600 ? " an hour" : " a period");
+            if (!double.IsNaN(t.FirstH) && !double.IsNaN(t.LastH))
+                sb.Append(", ").Append(HourClock(t.FirstH)).Append('-').Append(HourClock(t.LastH));
             rows.Add((t.Line, t.Destination, sb.ToString()));
         }
         return rows;
+    }
+
+    /// <summary>
+    /// The interval (min) of departures at <paramref name="minutes"/> past the period's start, sorted, when they are evenly spaced
+    /// round the period (within a minute: GTFS rounds); 0 when they are not; the period itself for a single one.
+    /// </summary>
+    public static int Interval(int[] minutes, int periodMin)
+    {
+        if (minutes.Length == 0) return 0;
+        if (minutes.Length == 1) return periodMin;
+        double even = (double)periodMin / minutes.Length;
+        for (int i = 0; i < minutes.Length; i++)
+        {
+            int gap = (i + 1 < minutes.Length ? minutes[i + 1] : minutes[0] + periodMin) - minutes[i];
+            if (Math.Abs(gap - even) > 1.0) return 0;
+        }
+        return (int)Math.Round(even);
     }
 
     /// <summary>"2" before "10" before "A" before "N1": numbers by value first, then the rest as text.</summary>

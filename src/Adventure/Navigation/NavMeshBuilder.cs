@@ -58,7 +58,7 @@ public static class NavMeshBuilder
     });
 
     /// <summary>The PostAuto stop: the stop furniture family's PostAuto pole (#2071), its plate and timetable case dimmed when locked.</summary>
-    private static ArrayMesh PostAuto(bool lit) => Terrain.StopFurniture.Mesh(Terrain.StopPiece.PostAutoPole, lit);
+    private static ArrayMesh PostAuto(bool lit) => Terrain.StopFurniture.Mesh(Terrain.Format.StopPiece.PostAutoPole, lit);
 
     /// <summary>A lake landing: two posts and a wide blue board with a white wave.</summary>
     private static ArrayMesh Landing(bool lit) => PoiMarkerMeshBuilder.Build(st =>
