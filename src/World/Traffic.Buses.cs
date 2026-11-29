@@ -473,6 +473,11 @@ public partial class Traffic
             ride.Next = Math.Min(next, stops.Length - 1);
             ride.StandSince = double.NaN;
         }
+        // the due samples only from what it drives from here (not the stops it was put past)
+        var due = map.Line.Timetable;
+        double clock = BusClock();
+        ride.Due = 0;
+        while (ride.Due < stops.Length && due.DepartAt(ride.Run, ride.Due) <= clock) ride.Due++;
         b.Place(_ => b.Offset);
         return true;
     }
