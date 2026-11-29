@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using UnitSport.Terrain.Format;
 
 /// <summary>
 /// The OSM import's commands (#2090): <c>--design-from-osm FILE --out design.json</c> imports an Overpass JSON or .osm file,
@@ -85,11 +86,42 @@ public static class OsmCommands
             var thrown = build.Log.FirstOrDefault(l => l.Contains("plans threw", StringComparison.Ordinal));
             log(string.Create(CultureInfo.InvariantCulture,
                 $"    built {build.Tiles.Count} road tiles in {build.Elapsed.TotalSeconds:F1} s; planner warnings {failures}{(thrown is null ? "" : "; " + thrown.Trim())}"));
+            log("    " + LaneWidths(build));
             if (outDir is not null) File.WriteAllLines(Path.Combine(outDir, name + ".build.txt"), build.Log);
             if (thrown is not null || failures > 0) { log($"[osm-check] {name}: FAILED, the planners fell back"); bad++; }
         }
         log(bad == 0 ? "[osm-check] RESULT: ok" : $"[osm-check] RESULT: FAILED {bad}");
         return bad == 0 ? 0 : 2;
+    }
+
+    /// <summary>
+    /// Car lanes per metre in a build (#2153): the car segments, and how many have lanes narrower than 2.75 m and 2.5 m (the
+    /// carriageway's width over its lanes as the paint counts them: a one-way's lanes, else at least one each way). A two-way
+    /// road under 4.5 m with one lane each way is counted apart: its two directions share the road (#700, LaneGraph).
+    /// </summary>
+    public static string LaneWidths(DesignBuild build)
+    {
+        int cars = 0, under275 = 0, under25 = 0, shared = 0;
+        var narrow = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var t in build.RoadTiles)
+            foreach (var s in t.Segments)
+            {
+                if (!Network.CrossSectionPlanner.IsCarRoad(s)) continue;
+                var a = s.Attributes;
+                int lanes = a.OneWay != 0 ? Math.Max(1, (int)Math.Max(a.LanesForward, a.LanesBackward)) : Math.Max(1, (int)a.LanesForward) + Math.Max(1, (int)a.LanesBackward);
+                double lane = s.Width / lanes;
+                cars++;
+                if (a.OneWay == 0 && lanes == 2 && s.Width < 4.5f) { shared++; continue; }
+                if (lane < 2.75 - 1e-3)
+                {
+                    under275++;
+                    string key = string.Create(CultureInfo.InvariantCulture, $"{s.Class}{((s.Flags & RoadFlags.Divided) != 0 ? " divided" : "")} {lanes} in {s.Width:0.##} m");
+                    narrow[key] = narrow.GetValueOrDefault(key) + 1;
+                }
+                if (lane < 2.5 - 1e-3) under25++;
+            }
+        return string.Create(CultureInfo.InvariantCulture,
+            $"car lanes: {cars} segments, {shared} two-way under 4.5 m (one shared lane), {under275} others under 2.75 m a lane, {under25} under 2.5 m{(narrow.Count > 0 ? "; most: " + string.Join(", ", narrow.OrderByDescending(k => k.Value).ThenBy(k => k.Key, StringComparer.Ordinal).Take(6).Select(k => $"{k.Key} x{k.Value}")) : "")}");
     }
 
     /// <summary>
