@@ -26,6 +26,8 @@ public partial class SteamerLineCheck : Node
 
     private readonly Func<FootPlayer?> _local;
     private readonly bool _shots;
+    /// <summary><c>nopassenger</c>: nobody boards (the round trip, timing and spacing alone).</summary>
+    private readonly bool _passenger;
     private readonly string _dir;
     private int _failures;
     private Camera3D? _cam;
@@ -34,7 +36,9 @@ public partial class SteamerLineCheck : Node
     {
         Name = "SteamerLineCheck";
         _local = local;
-        _shots = CmdArgs.Value("--steamerlinecheck", notFlag: true) is { } r && r.Contains("shots") && DisplayServer.GetName() != "headless";
+        string role = CmdArgs.Value("--steamerlinecheck", notFlag: true) ?? "";
+        _shots = role.Contains("shots") && DisplayServer.GetName() != "headless";
+        _passenger = !role.Contains("nopassenger");
         _dir = CmdArgs.Value("--shots-dir") ?? "res://test_output/steamers";
     }
 
@@ -67,7 +71,7 @@ public partial class SteamerLineCheck : Node
             GD.PrintErr(e.ToString());
             _failures++;
         }
-        SteamerService.Watcher = null;
+        SteamerService.WatchAll = false;
         GD.Print(_failures == 0 ? "RESULT: ok" : $"RESULT: FAILED ({_failures})");
         GetTree().Quit(_failures == 0 ? 0 : 1);
     }
@@ -123,9 +127,18 @@ public partial class SteamerLineCheck : Node
         }, 1800), $"{first.Label} alongside a landing");
         var visual = first.Captain.Body.Visual;
         if (visual == null) { Expect(false, "the steamer drawn"); return; }
+        if (!_passenger)
+        {
+            // nobody aboard: the check watches each steamer, as a player near it would keep it on the water
+            Log("nobody boards (nopassenger)");
+            SteamerService.WatchAll = true;
+        }
+        else
+        {
         me.Velocity = Vector3.Zero;
         me.StepAboardAt(visual.GlobalTransform * BoatMeshBuilder.Flip(new Vector3(0f, SteamerMeshBuilder.UpperY + 0.1f, SteamerMeshBuilder.Z(55f))));
         Expect(await Until(() => me.Aboard, 10), $"the player aboard ({me.DeckOn})");
+        }
         int boardedAt = arrivals.Count(a => a.V == first);
 
         bool shot = false;
@@ -136,10 +149,10 @@ public partial class SteamerLineCheck : Node
                 shot = true;
                 _ = Shot(first, "steamer_under_way.png", above: false);
             }
-            return arrivals.Count(a => a.V == first) >= boardedAt + Arrivals || !me.Aboard;
+            return arrivals.Count(a => a.V == first) >= boardedAt + Arrivals || _passenger && !me.Aboard;
         }, 3 * 3600);
         var mine = arrivals.Where(a => a.V == first).ToList();
-        Expect(ok && me.Aboard, $"{Arrivals} landings with the passenger aboard ({mine.Count - boardedAt} made, aboard {me.Aboard})");
+        Expect(ok && (!_passenger || me.Aboard), $"{Arrivals} landings{(_passenger ? " with the passenger aboard" : "")} ({mine.Count - boardedAt} made, aboard {me.Aboard})");
         for (int i = 0; i < mine.Count; i++)
             Expect(i == 0 || Math.Abs(mine[i].Late) <= MaxLate, $"{mine[i].V.Label} at {mine[i].Landing}: {mine[i].Late:F0} s late");
         foreach (var v in service.Vessels)

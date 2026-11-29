@@ -48,8 +48,8 @@ public partial class SteamerService : Node
     /// <summary>A steamer came alongside a landing: which, the landing's name, seconds late (checks).</summary>
     public event Action<Vessel, string, double>? Arrived;
 
-    /// <summary>Places that count as a player near (a check's camera), besides the players themselves.</summary>
-    public static Func<Vector3?>? Watcher { get; set; }
+    /// <summary>A check watching every steamer: each counts as having a player near it (it stays on the water).</summary>
+    public static bool WatchAll { get; set; }
 
     public SteamerService(IWorldGround ground)
     {
@@ -93,6 +93,9 @@ public partial class SteamerService : Node
 
     /// <summary><c>--steamers-per-line N</c>: at least N steamers a line (checks: two on one line), 1-4.</summary>
     private static int PerLineArg() => Math.Clamp(CmdArgs.Int("--steamers-per-line") ?? 0, 0, 4);
+
+    /// <summary>A boat line's name on the boarding contract's records (#2105), how every peer finds its line: number and name.</summary>
+    public static string ServiceName(TransitLine line) => $"{line.Number} {line.Name}";
 
     /// <summary>The timetable's clock: the simulation clock, as the buses (#2064).</summary>
     public static double Now => Net.ClockSync.SimNow;
@@ -178,7 +181,7 @@ public partial class SteamerService : Node
                 _stopBase[p] = stops.Count;
                 foreach (var st in line.Patterns[p].Stops) stops.Add(new ServiceStop(st.Name, GlobalPos.FromEcef(st.Pos)));
             }
-            _service2105 = new ServiceLine(TransitKind.Steamer, $"{line.Number} {line.Name}", stops.ToArray());
+            _service2105 = new ServiceLine(TransitKind.Steamer, ServiceName(line), stops.ToArray());
             Stop = 0;
             Alongside = true;
         }
@@ -229,7 +232,7 @@ public partial class SteamerService : Node
         {
             foreach (var h in Humans())
                 if (h.GlobalPosition.DistanceSquaredTo(world) < range * range) return true;
-            return Watcher?.Invoke() is { } w && w.DistanceSquaredTo(world) < range * range;
+            return WatchAll;
         }
 
         /// <summary>Anybody walking its decks (they are aboard the captain's ride: <see cref="FootPlayer.DeckOn"/> names the captain's body).</summary>
@@ -336,7 +339,7 @@ public partial class SteamerService : Node
             {
                 _nextLog = now + 20;
                 GD.Print($"[steamers] {Label}: {pilot.Progress:F0} of {pilot.Length:F0} m to {Pattern.Stops[Math.Min(Stop, Pattern.Stops.Count - 1)].Name} "
-                    + $"({Pattern.Stops[Math.Min(Stop, Pattern.Stops.Count - 1)].DistanceM:F0}), {speed:F1} m/s, {Telegraph.Name(ship.Order)}, "
+                    + $"({Pattern.Stops[Math.Min(Stop, Pattern.Stops.Count - 1)].DistanceM:F0}), {pilot.Offset:F1} m off, {speed:F1} m/s, {Telegraph.Name(ship.Order)}, "
                     + $"{(Alongside ? "alongside" : "under way")}{(_transit is { } tv ? $", doors {tv.Dwell.State}" : "")}");
             }
 
@@ -373,7 +376,8 @@ public partial class SteamerService : Node
                 return Alongside ? new RideInput(hold.Ahead, hold.Astern, hold.Steer * 0.3f, false) : new RideInput(hold.Ahead, hold.Astern, hold.Steer, false);
             }
             var h = pilot.Step(here, heading, speed, ship.Order, (float)stops[Stop].DistanceM, dt);
-            float off = here.DistanceTo(pilot.PointAt(pilot.Progress));
+            float off = Mathf.Abs(pilot.Offset);
+            if (off > MaxOff + 5f) GD.Print($"[steamers] {Label} {off:F0} m off its route at {pilot.Progress:F0} m ({speed:F1} m/s, toward {stops[Stop].Name})");
             MaxOff = Mathf.Max(MaxOff, off);
             if (ship.State.Grounded) AgroundSteps++;
             float toGo = (float)stops[Stop].DistanceM - pilot.Progress;
