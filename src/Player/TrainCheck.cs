@@ -165,19 +165,8 @@ public partial class TrainCheck : Node
         Finish();
     }
 
-    /// <summary>
-    /// The scripted driver: power up to 3 km/h under the target the cab shows, the brake past it (its notch by how far over),
-    /// coasting between. Answers the deadman as a driver works the lever.
-    /// </summary>
-    private static Func<RideInput> Driver(FootPlayer me) => () =>
-    {
-        if (me.TrainState is not { Dynamics: var d, Target: var target }) return new RideInput(0f, 0f, 0f, false);
-        float v = Mathf.Abs(d.Speed);
-        float over = v - (target - 3f / 3.6f);
-        if (over < -1f) return new RideInput(d.Lever < 0.75f ? 1f : 0f, 0f, 0f, true);
-        if (over > 0.5f) return new RideInput(0f, d.Lever > -Mathf.Clamp(over / 2f, 0.45f, 1f) ? 1f : 0f, 0f, true);
-        return new RideInput(0f, d.Lever > 0f ? 1f : 0f, 0f, true);
-    };
+    /// <summary>The scripted driver a bot drives with (<see cref="TrainDriver"/>).</summary>
+    private static Func<RideInput> Driver(FootPlayer me) => TrainDriver.Controls(me);
 
     private async Task Shot(string name, FootPlayer me, float side, float back, float up, bool cab = false)
     {

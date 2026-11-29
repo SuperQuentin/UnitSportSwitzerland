@@ -40,6 +40,10 @@ public partial class FootPlayer
         _ride is Train t ? (t.Path, t.Dynamics, _trainLimit, _trainTarget) : null;
     private float _trainLimit, _trainTarget;
 
+    /// <summary>The cab's controls on the HUD, named per device (#71, `new-action-three-devices`).</summary>
+    private const string ControlsLine = "{throttle} / {brake} lever   {jump} emergency   {move_left} / {move_right} next switch   "
+        + "{shift_up} / {shift_down} reverser   {car_door} doors";
+
     private void TrainPhysics(float dt, Train train)
     {
         Velocity = Vector3.Zero;
@@ -62,21 +66,17 @@ public partial class FootPlayer
         if (right && !_trainRightHeld) { path.SetChoice(path.Choice == RouteChoice.Right ? RouteChoice.Straight : RouteChoice.Right); answer = true; }
         (_trainLeftHeld, _trainRightHeld) = (left, right);
 
-        // the reverser (shift up / down) and the doors (the bus's door action), standing only
+        // the reverser (shift up / down: RB / LB, a VR lever) and the doors (the door action: G / X, a VR poke), standing
+        // only; a bot works the same through TrainReverser / TrainDoors
         bool standing = Mathf.Abs(dyn.Speed) < 0.1f;
         if (RideControls == null && SeatIndex == 0)
         {
             bool up = PlayerInput.Held(PlayerInput.ShiftUp), down = PlayerInput.Held(PlayerInput.ShiftDown);
-            if (up && !_trainRevUpHeld && standing) { dyn.Reverser = Mathf.Min(1, dyn.Reverser + 1); answer = true; }
-            if (down && !_trainRevDownHeld && standing) { dyn.Reverser = Mathf.Max(-1, dyn.Reverser - 1); answer = true; }
+            if (up && !_trainRevUpHeld) answer |= TrainReverser(+1);
+            if (down && !_trainRevDownHeld) answer |= TrainReverser(-1);
             (_trainRevUpHeld, _trainRevDownHeld) = (up, down);
-            bool door = PlayerInput.Held(PlayerInput.Destination);
-            if (door && !_trainDoorHeld)
-            {
-                if (standing) train.DoorsWanted = !train.DoorsWanted;
-                else Announce("Stop to open the doors", false);
-                answer = true;
-            }
+            bool door = PlayerInput.Held(PlayerInput.CarDoor);
+            if (door && !_trainDoorHeld) answer |= TrainDoors();
             _trainDoorHeld = door;
         }
         // pulling away shuts the doors; the traction waits for them
@@ -127,6 +127,27 @@ public partial class FootPlayer
         if (!SameLegs(_legIds, TrackLegs)) TrackLegs = _legIds.ToArray();
         TrainHud(train, path);
         UpdateRideCamera(dt);
+    }
+
+    /// <summary>
+    /// The reverser a step forward (+1) or back (-1) between F, 0 and R: standing only. The keyboard's, pad's and VR's way and a
+    /// bot's (#837). True when it moved (that answers the deadman).
+    /// </summary>
+    public bool TrainReverser(int step)
+    {
+        if (_ride is not Train { Dynamics: var d } || Mathf.Abs(d.Speed) >= 0.1f) return false;
+        int was = d.Reverser;
+        d.Reverser = Mathf.Clamp(d.Reverser + Math.Sign(step), -1, 1);
+        return d.Reverser != was;
+    }
+
+    /// <summary>Opens or shuts the doors, standing only ("Stop to open the doors" otherwise). A bot's way too (#837).</summary>
+    public bool TrainDoors()
+    {
+        if (_ride is not Train train) return false;
+        if (Mathf.Abs(train.Dynamics.Speed) >= 0.1f) { Announce("Stop to open the doors", false); return true; }
+        train.DoorsWanted = !train.DoorsWanted;
+        return true;
     }
 
     /// <summary>The body on the first car, level, facing along it; the car's pitch in the (empty) visual's pose.</summary>
@@ -222,7 +243,7 @@ public partial class FootPlayer
             _trainHud = new Label
             {
                 AnchorLeft = 0.5f, AnchorRight = 0.5f, AnchorTop = 1f, AnchorBottom = 1f,
-                OffsetLeft = -420, OffsetRight = 420, OffsetTop = -118, OffsetBottom = -86,
+                OffsetLeft = -480, OffsetRight = 480, OffsetTop = -140, OffsetBottom = -82,
                 HorizontalAlignment = HorizontalAlignment.Center,
             };
             _trainHud.AddThemeFontSizeOverride("font_size", 20);
@@ -250,6 +271,8 @@ public partial class FootPlayer
         if ((d.Alarm & TrainAlarm.DeadmanTripped) != 0) t.Append("   DEADMAN BRAKE");
         if ((d.Alarm & TrainAlarm.Intervention) != 0) t.Append("   OVERSPEED BRAKE");
         else if ((d.Alarm & TrainAlarm.Overspeed) != 0) t.Append("   OVERSPEED");
+        // the controls, as this device names them (InputHints, memoised): the lever, emergency, the next switch, reverser, doors
+        t.AppendLine().Append(InputHints.Format(ControlsLine));
         if (t.Length != _trainShown.Length || !t.Equals(_trainShown)) _trainHud.Text = _trainShown = t.ToString();
     }
 

@@ -28,3 +28,11 @@
 - **Checks**: `--traincheck [consist][,shots] --world flat` (the loop at its switch speed, 100 km/h then the full brake within
   the computed distance, the deadman, every pivot within 5 cm); `tools/trainnetcheck.sh` (B sees A's cars on the track,
   `TRAINNET_EXTRA="--globe off"` in a worktree without the globe files).
+- **Controls on three devices** (#71 phase 3; rows in `xr/vr-action-map`, `Core/ControlsHelp` "Train", the HUD's second line
+  through `InputHints`): the lever on throttle / brake (W S, RT LT; VR: the triggers or the desk's lever gripped, `XrCabControls`
+  "train" `Kind.Hold`), emergency on jump (Space, A; VR: a poke), the next switch on the steer (A D, the stick), the reverser on
+  shift up / down standing (Shift Ctrl, RB LB; VR: a spring lever), the doors on the door action standing (G, X; VR: a poke), the
+  deadman answered by any control or tuck_boost (Shift, X). Horn and sounds: not yet.
+- **Bots** (#837, row in `bots/bot-capability-map`): `TrainDriver.Controls(me)` as `RideControls` (holds the cab's target),
+  `TrainDriver.Choose` for the next switch, `FootPlayer.TrainReverser` / `TrainDoors`; on a dedicated server there is no rail
+  network yet (the traffic's rail graph is client-side until #2062).
