@@ -27,3 +27,28 @@ One model family for every public transport stop: `src/Terrain/StopFurniture.cs`
   else sidewalk width and town or busy), tram boarding kerbs and islands, collision. Seen in the signal test region's J14
   (`RoadGen --test-region`, `--frame flat`): its tram stop poles stand on the carriageway beside the track, not on a
   kerb.
+
+## Passenger information (`src/World/Stops`)
+
+- **`StopBoard`** (pure, `StopTimes.cs`): a stop's name, platform, operator, line badges (`LineBadge`: number and GTFS
+  colours), each line's departures one way (`StopLineTimes`: destination, seconds into the repeated period) and whether
+  it has a display. Built from #2064's `TransitStop`/`TransitTrip` (or `StopTimes.Sample()`). `StopTimes.Next` gives the
+  next departures on the shared clock without allocating. `Paper` prints the Taktfahrplan ("every hour at .05 .20 .35
+  .50", line numbers by value). `MinutesTo`, `Minute` and `Clock` cover the rest. Tests: `StopTimesTests`.
+- **`StopTotem`** (TPG-like): the column, the operator's band (`OperatorColour`), the platform letter, the name, the
+  line badges, and the paper timetable in its case. Everything is one mesh built per stop (`StopFurniture.Build(parts)`)
+  plus `Label3D`s drawn to 60 m (the paper's small print to 25 m). A busy stop (`StopBoard.DisplayFrom` 8 departures an
+  hour) also gets a `CountdownBoard`.
+- **`CountdownBoard`**: red LED rows (line, destination in capitals, minutes, `>` within the minute) and the clock.
+  Four `Label3D`s with one shared housing mesh. It checks twice a second and redraws only when the minute changes and a
+  camera is within 60 m (`Redraws` counts). It reads `Net.ClockSync.SimNow`, the clock `BusTimetable` runs on, so it
+  shows that clock's time of day, not the sky's hour.
+- **`NextStopsDisplay`**: the on-board screen after TPG's (the line's square, the destination band, three stops down a
+  line with their minutes, the terminus with its connections' badges, the clock). It is a `SubViewport` of Controls
+  drawn once per change (`UpdateMode.Once`; `Show` skips a view equal to the last), shown on an unshaded quad.
+  `Size2DOverride` keeps its 2D in its own pixels: without it the window's UI scale drew it 1.5x and cut off its
+  bottom half. It is not fitted to the bus and tram cabins yet (#2062).
+- **Text choice**: `Label3D` wherever the layout is a column of text (cheap, sharp, drawn only near, set on change); a
+  `SubViewport` only for the on-board screen, which has coloured blocks, a route line and rounded badges, and of which
+  there is one per vehicle ridden.
+- Model viewer: `World / Stop totem` (busy with countdown, quiet, PostAuto) and `World / Next-stops display`.
