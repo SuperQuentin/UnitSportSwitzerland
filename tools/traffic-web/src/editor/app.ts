@@ -1,0 +1,635 @@
+// #2086: the road-drawing editor (editor.html), phase 3 of #2066. It edits a RoadGen design (design.ts) on a plan view:
+// roads drawn as polylines that snap into junctions (edit.ts), a cross-section panel (panel.ts), lights and crossings on nodes.
+// While dragging it previews in TypeScript (profile.ts, render.ts); on release it asks RoadGen in the worker (build.ts) to check
+// the design and build it, and draws the generated network from its export (../plan.ts), greyed while the next build runs.
+// Files: new, open, save a .json, the test region's example, and an autosave in local storage. Undo and redo keep whole designs.
+
+import type { Region } from "../region.ts";
+import { buildLayers, buildLit } from "../plan.ts";
+import { Builder, type BuildState } from "./build.ts";
+import { DEFAULT_ROAD, errorTarget, newDesign, readDesign, writeDesign, type Design, type DesignError, type Pt, type Road } from "./design.ts";
+import {
+  addRoad, clampToArea, clone, deleteNode, deleteRoad, insertPoint, isRoad, moveNode, settle, signalAt, toggleSignal, usesAt,
+} from "./edit.ts";
+import { dist, length, pointAlong, project, round, same } from "./geom.ts";
+import { renderPanel } from "./panel.ts";
+import { halfWidth } from "./profile.ts";
+import { Renderer, type Built, type Selection, type View } from "./render.ts";
+
+const STORE = "roadgen-editor.design";
+const HISTORY = 300;
+const SNAP_NODE_PX = 12, SNAP_LINE_PX = 10, HANDLE_PX = 11;
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const canvas = $<HTMLCanvasElement>("map");
+const view: View = { x: 1000, y: 1000, scale: 0.5 };
+const renderer = new Renderer(canvas, view);
+const panelEl = $<HTMLDivElement>("inspector");
+const statusEl = $<HTMLDivElement>("status");
+const statusDot = $<HTMLSpanElement>("state");
+const errorsEl = $<HTMLUListElement>("errors");
+const logEl = $<HTMLPreElement>("log");
+const drawBar = $<HTMLDivElement>("drawbar");
+
+// ---- state
+
+let design: Design = newDesign();
+let current = writeDesign(design);     // the design's text: what history, autosave and the build hold
+let history: string[] = [current];
+let at = 0;                            // where in `history` the design is
+let selection: Selection = null;
+let errors: DesignError[] = [];
+let errorsFor = "";                    // the design text `errors` are about
+let built: Built | null = null;
+let buildState: BuildState = "starting";
+let tool: "select" | "draw" = "select";
+let drawing: Pt[] | null = null;
+let cursor: Pt | null = null;
+let snap: { at: Pt; kind: "node" | "line" } | null = null;
+let hoverRoad: string | null = null, hoverNode: Pt | null = null;
+let draft: Design | null = null;       // the design while something is dragged (no RoadGen call until the release)
+let brush: Partial<Road> = { ...DEFAULT_ROAD };
+let t = 0;
+
+const builder = new Builder({
+  state(s, detail) { buildState = s; setStatus(detail); },
+  checked(list, text) {
+    if (text !== current) return;
+    errors = list; errorsFor = text;
+    showErrors();
+    panel();
+  },
+  built(json, _result, text) {
+    const region = JSON.parse(json) as Region;
+    built = { region, layers: buildLayers(region), lit: buildLit(region), text };
+    (window as any).lastBuild = { text, region, json };
+    const o = region.origin, a = design.area.origin;
+    if (o && (o.e !== a[0] || o.n !== a[1])) log(`[editor] the export's origin (${o.e}, ${o.n}) is not the area's (${a[0]}, ${a[1]})`);
+    log(`[editor] built: ${region.signals.length} lit junctions, ${region.junctionPaths.length} junction paths, ${region.approaches.length} approaches`);
+  },
+  log,
+});
+
+function log(line: string) {
+  logEl.textContent = (logEl.textContent + line + "\n").slice(-20000);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function setStatus(detail: string) {
+  statusEl.textContent = detail;
+  statusDot.dataset.state = buildState;
+}
+
+/** The scene's design: the draft while dragging, else the design. */
+const shown = () => draft ?? design;
+
+// ---- edits, history, autosave, the build
+
+/** One undoable edit of a copy of the design; the selection after it (default: kept if it still exists). */
+function edit(label: string, fn: (d: Design) => void, sel?: Selection) {
+  const next = clone(design);
+  fn(next);
+  settle(next, new Set());
+  const text = writeDesign(next);
+  if (sel !== undefined) selection = sel;
+  if (text === current) { selection = valid(selection, design); panel(); return; }
+  history = history.slice(0, at + 1);
+  history.push(text);
+  if (history.length > HISTORY) history.shift();
+  at = history.length - 1;
+  apply(next, text, label);
+}
+
+function apply(next: Design, text: string, label: string, reset = false) {
+  design = next;
+  current = text;
+  selection = valid(selection, design);
+  try { localStorage.setItem(STORE, text); } catch { /* a full or blocked store: the file is still there */ }
+  log(`[editor] ${label}`);
+  panel();
+  undoBtn.disabled = at === 0;
+  redoBtn.disabled = at === history.length - 1;
+  rebuild(reset);
+}
+
+/** RoadGen asked for the design as it is now: the one place the editor builds (build.ts says what runs). */
+function rebuild(reset = false) {
+  if (design.roads.length === 0) {
+    built = null; errors = []; errorsFor = current; showErrors();
+    setStatus("Draw a road to start (R).");
+    return;
+  }
+  builder.rebuild(current, reset);
+}
+
+function valid(sel: Selection, d: Design): Selection {
+  if (!sel) return null;
+  if (sel.kind === "road") {
+    const r = d.roads.find(x => x.id === sel.id);
+    if (!r) return null;
+    return sel.stretch !== undefined && !r.stretches?.[sel.stretch] ? { kind: "road", id: sel.id } : sel;
+  }
+  if (sel.kind === "node") return usesAt(d, sel.at).length ? sel : null;
+  return d.crossings.some(c => c.id === sel.id) ? sel : null;
+}
+
+function undo() { if (at > 0) goTo(at - 1, "Undo"); }
+function redo() { if (at < history.length - 1) goTo(at + 1, "Redo"); }
+function goTo(i: number, label: string) {
+  at = i;
+  apply(readDesign(history[at]), history[at], label);
+}
+
+/** Another design in place of this one (new, opened, the example): undoable, built whole. */
+function replace(next: Design, label: string) {
+  const text = writeDesign(next);
+  history = history.slice(0, at + 1);
+  history.push(text);
+  at = history.length - 1;
+  selection = null;
+  built = null;
+  apply(next, text, label, true);
+  fit();
+}
+
+function panel() {
+  renderPanel(panelEl, {
+    design: () => design,
+    selection: () => selection,
+    errors: () => (errorsFor === current ? errors : []),
+    edit,
+    select: s => { select(s); },
+  });
+}
+
+function select(s: Selection) {
+  selection = valid(s, design);
+  if (selection?.kind === "road") {
+    const r = design.roads.find(x => x.id === (selection as { id: string }).id);
+    // new roads take the last selected road's profile
+    if (r && isRoad(r)) brush = { class: r.class, importance: r.importance, owner: r.owner, highway: r.highway, oneWay: r.oneWay, sidewalk: r.sidewalk, cycleway: r.cycleway };
+  }
+  panel();
+}
+
+function showErrors() {
+  const list = errorsFor === current ? errors : [];
+  errorsEl.innerHTML = list.map((e, i) => `<li class="${e.severity}" data-i="${i}" tabindex="0">${e.severity === "error" ? "Error" : "Warning"} ` +
+    `<code>${escapeHtml(e.path || "design")}</code>: ${escapeHtml(e.message)}</li>`).join("");
+  errorsEl.querySelectorAll<HTMLLIElement>("li").forEach(li => li.onclick = () => {
+    const tg = errorTarget(list[Number(li.dataset.i)]);
+    if (!tg) return;
+    if (design.roads.some(r => r.id === tg.id)) { select({ kind: "road", id: tg.id }); focusOn(design.roads.find(r => r.id === tg.id)!.points); }
+    else if (design.crossings.some(c => c.id === tg.id)) select({ kind: "crossing", id: tg.id });
+    else { const s = design.signals.find(x => x.id === tg.id); if (s) { select({ kind: "node", at: s.at }); focusOn([s.at]); } }
+  });
+}
+
+function escapeHtml(s: string) { return s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!)); }
+
+// ---- files
+
+function download() {
+  const blob = new Blob([current + "\n"], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${design.name || "design"}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  log(`[editor] saved ${a.download} (${current.length} bytes)`);
+}
+
+function openText(text: string, from: string) {
+  try { replace(readDesign(text), `Opened ${from}`); }
+  catch (e) { setStatus(`Could not open ${from}: ${(e as Error).message}`); }
+}
+
+const fileInput = $<HTMLInputElement>("file");
+fileInput.onchange = async () => {
+  const f = fileInput.files?.[0];
+  if (f) openText(await f.text(), f.name);
+  fileInput.value = "";
+};
+
+async function loadExample() {
+  setStatus("Loading the test region's design...");
+  try { openText(await (await fetch("design.json")).text(), "the test region (example)"); }
+  catch (e) { setStatus("Could not load the example: " + e); }
+}
+
+// ---- view
+
+function fit() {
+  const pts = design.roads.flatMap(r => r.points);
+  const W = design.area.tilesE * 1000, H = design.area.tilesN * 1000;
+  let [x0, y0, x1, y1] = pts.length ? [Infinity, Infinity, -Infinity, -Infinity] : [0, 0, W, H];
+  for (const p of pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+  focusOn([[x0, y0], [x1, y1]]);
+}
+
+function focusOn(pts: Pt[]) {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const p of pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+  const pad = 60;
+  view.x = (x0 + x1) / 2; view.y = (y0 + y1) / 2;
+  const w = Math.max(x1 - x0, 80), h = Math.max(y1 - y0, 80);
+  const room = visibleRoom();
+  view.scale = Math.min(40, Math.max(0.02, Math.min((room.w - 2 * pad) / w, (room.h - 2 * pad) / h)));
+  // the centre of the free room (the inspector covers the right)
+  view.x += (canvas.clientWidth / 2 - room.cx) / view.scale;
+}
+
+function visibleRoom() {
+  const right = window.innerWidth > 760 ? panelEl.parentElement!.getBoundingClientRect().width + 24 : 0;
+  const w = canvas.clientWidth - right;
+  return { w, h: canvas.clientHeight - (window.innerWidth > 760 ? 0 : canvas.clientHeight * 0.45), cx: w / 2 };
+}
+
+function zoomAt(x: number, y: number, factor: number) {
+  const before = renderer.toPlan(x, y);
+  view.scale = Math.min(60, Math.max(0.02, view.scale * factor));
+  const after = renderer.toPlan(x, y);
+  view.x += before[0] - after[0]; view.y += before[1] - after[1];
+}
+
+// ---- hit tests (CSS pixels)
+
+function local(e: { clientX: number; clientY: number }): [number, number] {
+  const r = canvas.getBoundingClientRect();
+  return [e.clientX - r.left, e.clientY - r.top];
+}
+
+/** The road point nearest the pointer within the handle radius (the selected road's first). */
+function nodeAt(x: number, y: number, d = design, except?: Pt): Pt | null {
+  let best: Pt | null = null, bestD = HANDLE_PX;
+  const sel = selection?.kind === "road" ? selection.id : null;
+  for (const r of d.roads) for (const p of r.points) {
+    if (except && same(p, except)) continue;
+    const [px, py] = renderer.toScreen(p);
+    const dd = Math.hypot(px - x, py - y) - (r.id === sel ? 3 : 0);
+    if (dd < bestD) { bestD = dd; best = p; }
+  }
+  return best;
+}
+
+function roadAt(x: number, y: number, d = design): Road | null {
+  const p = renderer.toPlan(x, y);
+  let best: Road | null = null, bestD = Infinity;
+  for (const r of d.roads) {
+    const hit = project(r.points, p);
+    const reach = halfWidth(r) + 6 / view.scale;
+    if (hit.d <= reach && hit.d - halfWidth(r) < bestD) { bestD = hit.d - halfWidth(r); best = r; }
+  }
+  return best;
+}
+
+function midpointAt(x: number, y: number): { road: string; seg: number; at: Pt } | null {
+  if (selection?.kind !== "road") return null;
+  const r = design.roads.find(q => q.id === (selection as { id: string }).id);
+  if (!r) return null;
+  for (let i = 1; i < r.points.length; i++) {
+    const a = r.points[i - 1], b = r.points[i];
+    if (dist(a, b) * view.scale <= 30) continue;
+    const m: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const [px, py] = renderer.toScreen(m);
+    if (Math.hypot(px - x, py - y) < 9) return { road: r.id, seg: i - 1, at: m };
+  }
+  return null;
+}
+
+function crossingAt(x: number, y: number): string | null {
+  for (const c of design.crossings) {
+    const r = design.roads.find(q => q.id === c.road);
+    if (!r) continue;
+    const [px, py] = renderer.toScreen(pointAlong(r.points, c.along).p);
+    if (Math.hypot(px - x, py - y) < 9) return c.id;
+  }
+  return null;
+}
+
+function signalGlyphAt(x: number, y: number): Pt | null {
+  for (const s of design.signals) {
+    const [px, py] = renderer.toScreen(s.at);
+    if (x >= px + 8 && x <= px + 24 && y >= py - 34 && y <= py - 4) return s.at;
+  }
+  return null;
+}
+
+/** Where a point dropped at (x, y) goes: onto a road point, onto a road's line, or where it is (clamped to the area). */
+function snapAt(x: number, y: number, alt: boolean, except?: Pt, d = design): { at: Pt; kind: "node" | "line" | "free" } {
+  const free = round(clampToArea(renderer.toPlan(x, y)));
+  if (alt) return { at: free, kind: "free" };
+  let best: Pt | null = null, bestD = SNAP_NODE_PX;
+  for (const r of d.roads) r.points.forEach((p, i) => {
+    if (except && same(p, except)) return;
+    const [px, py] = renderer.toScreen(p);
+    const end = i === 0 || i === r.points.length - 1;
+    const dd = Math.hypot(px - x, py - y) - (end ? 3 : 0);
+    if (dd < bestD) { bestD = dd; best = p; }
+  });
+  if (best) return { at: best, kind: "node" };
+  const p = renderer.toPlan(x, y);
+  let line: Pt | null = null, lineD = SNAP_LINE_PX / view.scale;
+  for (const r of d.roads) {
+    if (!isRoad(r)) continue;
+    if (except && r.points.some(q => same(q, except))) continue;
+    const hit = project(r.points, p);
+    if (hit.d < lineD) { lineD = hit.d; line = round(hit.at); }
+  }
+  return line ? { at: line, kind: "line" } : { at: free, kind: "free" };
+}
+
+// ---- drawing a road
+
+function setTool(t: "select" | "draw") {
+  if (tool === "draw" && t !== "draw") finishDrawing();
+  tool = t;
+  document.body.dataset.tool = t;
+  toolSelect.setAttribute("aria-pressed", String(t === "select"));
+  toolDraw.setAttribute("aria-pressed", String(t === "draw"));
+  if (t === "draw") { drawing = []; setDrawBar(); }
+  snap = null;
+}
+
+function setDrawBar() {
+  drawBar.hidden = drawing === null;
+  const n = drawing?.length ?? 0;
+  $<HTMLSpanElement>("drawhint").textContent = n === 0 ? "Click where the road starts." :
+    n === 1 ? "Click the next point." : `${n} points: click on, or Enter / a click on another road to end it.`;
+  $<HTMLButtonElement>("finish").disabled = n < 2;
+}
+
+function addDrawPoint(p: { at: Pt; kind: string }) {
+  if (!drawing) drawing = [];
+  const last = drawing[drawing.length - 1];
+  if (last && dist(last, p.at) < 0.05) { finishDrawing(); return; }    // a click on the last point ends the road
+  drawing.push(p.at);
+  // ending on another road (a point or its line) makes a junction and ends the road
+  if (drawing.length >= 2 && p.kind !== "free") { finishDrawing(); return; }
+  setDrawBar();
+}
+
+function finishDrawing() {
+  if (!drawing) return;
+  const pts = drawing.filter((p, i, a) => i === 0 || dist(a[i - 1], p) >= 0.05);
+  drawing = tool === "draw" ? [] : null;
+  if (pts.length >= 2) {
+    let id = "";
+    edit("Draw a road", d => { id = addRoad(d, pts, brush); });
+    const r = design.roads.find(x => x.id === id);
+    selection = r ? { kind: "road", id } : null;
+    panel();
+  }
+  setDrawBar();
+}
+
+function cancelDrawing() {
+  drawing = tool === "draw" ? [] : null;
+  setDrawBar();
+}
+
+// ---- pointer input: mouse, pen and touch
+
+type Drag =
+  | { kind: "pan"; x: number; y: number; vx: number; vy: number; moved: boolean; click?: () => void }
+  | { kind: "node"; from: Pt; moved: boolean; x: number; y: number }
+  | { kind: "insert"; road: string; seg: number; moved: boolean; x: number; y: number; at: Pt }
+  | { kind: "crossing"; id: string; moved: boolean; x: number; y: number }
+  | { kind: "pinch"; d0: number; s0: number; mid: [number, number]; vx: number; vy: number };
+let drag: Drag | null = null;
+const pointers = new Map<number, [number, number]>();
+let spaceDown = false;
+
+canvas.addEventListener("pointerdown", e => {
+  canvas.setPointerCapture(e.pointerId);
+  const [x, y] = local(e);
+  pointers.set(e.pointerId, [x, y]);
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    drag = { kind: "pinch", d0: Math.hypot(a[0] - b[0], a[1] - b[1]), s0: view.scale, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], vx: view.x, vy: view.y };
+    draft = null;
+    return;
+  }
+  if (pointers.size > 2) return;
+  const pan = (click?: () => void): Drag => ({ kind: "pan", x, y, vx: view.x, vy: view.y, moved: false, click });
+  if (e.button === 1 || spaceDown) { drag = pan(); return; }
+  if (e.button === 2) return;
+  if (tool === "draw") { drag = pan(() => addDrawPoint(snapAt(x, y, e.altKey))); return; }
+  const node = nodeAt(x, y);
+  if (node) { drag = { kind: "node", from: node, moved: false, x, y }; return; }
+  const mid = midpointAt(x, y);
+  if (mid) { drag = { kind: "insert", road: mid.road, seg: mid.seg, moved: false, x, y, at: mid.at }; return; }
+  const crossing = crossingAt(x, y);
+  if (crossing) { drag = { kind: "crossing", id: crossing, moved: false, x, y }; return; }
+  const sig = signalGlyphAt(x, y);
+  if (sig) { drag = pan(() => select({ kind: "node", at: sig })); return; }
+  const r = roadAt(x, y);
+  drag = pan(() => select(r ? { kind: "road", id: r.id, stretch: undefined } : null));
+});
+
+canvas.addEventListener("pointermove", e => {
+  const [x, y] = local(e);
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, [x, y]);
+  if (drag?.kind === "pinch") {
+    if (pointers.size < 2) return;
+    const [a, b] = [...pointers.values()];
+    const dd = Math.hypot(a[0] - b[0], a[1] - b[1]), mid: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    view.scale = Math.min(60, Math.max(0.02, drag.s0 * dd / Math.max(drag.d0, 1)));
+    view.x = drag.vx - (mid[0] - drag.mid[0]) / view.scale;
+    view.y = drag.vy + (mid[1] - drag.mid[1]) / view.scale;
+    return;
+  }
+  cursor = tool === "draw" ? snapAt(x, y, e.altKey).at : null;
+  if (tool === "draw") { const s = snapAt(x, y, e.altKey); snap = s.kind === "free" ? null : { at: s.at, kind: s.kind }; }
+  if (!drag) {
+    hoverNode = tool === "select" ? nodeAt(x, y) : null;
+    hoverRoad = tool === "select" && !hoverNode ? roadAt(x, y)?.id ?? null : null;
+    canvas.style.cursor = tool === "draw" ? "crosshair" : hoverNode || midpointAt(x, y) || crossingAt(x, y) ? "move" : hoverRoad ? "pointer" : "grab";
+    return;
+  }
+  const moved = Math.hypot(x - ("x" in drag ? drag.x : x), y - ("y" in drag ? drag.y : y)) > 4;
+  if (drag.kind === "pan") {
+    if (moved) drag.moved = true;
+    if (drag.moved) { view.x = drag.vx - (x - drag.x) / view.scale; view.y = drag.vy + (y - drag.y) / view.scale; canvas.style.cursor = "grabbing"; }
+    return;
+  }
+  if (!drag.moved && !moved) return;
+  drag.moved = true;
+  draft = clone(design);
+  if (drag.kind === "node") {
+    const s = snapAt(x, y, e.altKey, drag.from);
+    snap = s.kind === "free" ? null : { at: s.at, kind: s.kind };
+    moveNode(draft, drag.from, s.at, false);
+  } else if (drag.kind === "insert") {
+    const s = snapAt(x, y, e.altKey);
+    snap = s.kind === "free" ? null : { at: s.at, kind: s.kind };
+    const r = draft.roads.find(q => q.id === (drag as { road: string }).road)!;
+    r.points.splice(drag.seg + 1, 0, s.at);
+  } else if (drag.kind === "crossing") {
+    const c = draft.crossings.find(q => q.id === (drag as { id: string }).id)!;
+    const r = draft.roads.find(q => q.id === c.road)!;
+    c.along = Math.round(project(r.points, renderer.toPlan(x, y)).along * 100) / 100;
+  }
+});
+
+function release(e: PointerEvent) {
+  const [x, y] = local(e);
+  pointers.delete(e.pointerId);
+  const d = drag;
+  if (d?.kind === "pinch") { if (pointers.size === 0) drag = null; return; }
+  drag = null;
+  draft = null;
+  snap = null;
+  if (!d || e.type === "pointercancel") return;
+  if (d.kind === "pan") { if (!d.moved) d.click?.(); canvas.style.cursor = ""; return; }
+  if (!d.moved) {
+    if (d.kind === "node") select({ kind: "node", at: d.from });
+    else if (d.kind === "crossing") select({ kind: "crossing", id: d.id });
+    else if (d.kind === "insert") select({ kind: "road", id: d.road });
+    return;
+  }
+  if (d.kind === "node") {
+    const s = snapAt(x, y, e.altKey, d.from);
+    edit("Move a point", dd => { moveNode(dd, d.from, s.at); }, { kind: "node", at: s.at });
+    selection = valid(selection, design);
+    if (!selection) select(null); else panel();
+  } else if (d.kind === "insert") {
+    const s = snapAt(x, y, e.altKey);
+    edit("Insert a point", dd => { insertPoint(dd, d.road, d.seg, s.at); }, { kind: "road", id: d.road });
+  } else if (d.kind === "crossing") {
+    const c = design.crossings.find(q => q.id === d.id), r = c && design.roads.find(q => q.id === c.road);
+    if (r) {
+      const along = Math.round(project(r.points, renderer.toPlan(x, y)).along * 100) / 100;
+      edit("Move a crossing", dd => { const cc = dd.crossings.find(q => q.id === d.id); if (cc) cc.along = along; }, { kind: "crossing", id: d.id });
+    }
+  }
+}
+canvas.addEventListener("pointerup", release);
+canvas.addEventListener("pointercancel", release);
+canvas.addEventListener("pointerleave", () => { if (!drag) { hoverNode = null; hoverRoad = null; cursor = null; snap = null; } });
+canvas.addEventListener("contextmenu", e => { e.preventDefault(); if (tool === "draw") finishDrawing(); });
+canvas.addEventListener("dblclick", e => {
+  const [x, y] = local(e);
+  if (tool === "draw") { finishDrawing(); return; }
+  // a double-click on a road puts a point there
+  const r = roadAt(x, y);
+  if (!r || nodeAt(x, y)) return;
+  const hit = project(r.points, renderer.toPlan(x, y));
+  if (hit.t > 0 && hit.t < 1) edit("Insert a point", d => { insertPoint(d, r.id, hit.seg, hit.at); }, { kind: "road", id: r.id });
+});
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  const [x, y] = local(e);
+  zoomAt(x, y, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)));
+}, { passive: false });
+
+// files dropped on the page
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", async e => {
+  e.preventDefault();
+  const f = e.dataTransfer?.files?.[0];
+  if (f) openText(await f.text(), f.name);
+});
+
+// ---- keyboard
+
+function deleteSelection() {
+  const sel = selection;
+  if (!sel) return;
+  if (sel.kind === "road") edit("Delete the road", d => deleteRoad(d, sel.id), null);
+  else if (sel.kind === "node") edit("Delete the point", d => deleteNode(d, sel.at), null);
+  else edit("Delete the crossing", d => { d.crossings = d.crossings.filter(c => c.id !== sel.id); }, null);
+}
+
+window.addEventListener("keydown", e => {
+  if (e.key === " ") spaceDown = true;
+  const tg = e.target as HTMLElement;
+  if (tg && (tg.tagName === "INPUT" || tg.tagName === "SELECT" || tg.tagName === "TEXTAREA")) {
+    if (e.key === "Escape") tg.blur();
+    return;
+  }
+  const ctrl = e.ctrlKey || e.metaKey;
+  const k = e.key.toLowerCase();
+  if (ctrl && k === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (ctrl && k === "y") { e.preventDefault(); redo(); return; }
+  if (ctrl && k === "s") { e.preventDefault(); download(); return; }
+  if (ctrl && k === "o") { e.preventDefault(); fileInput.click(); return; }
+  if (ctrl || e.altKey) return;
+  if (k === "v") setTool("select");
+  else if (k === "r" || k === "d") setTool("draw");
+  else if (k === "f") fit();
+  else if (k === "enter" && drawing) finishDrawing();
+  else if (k === "escape") {
+    if (drawing && drawing.length > 0) { drawing.length >= 2 ? finishDrawing() : cancelDrawing(); }
+    else if (tool === "draw") setTool("select");
+    else select(null);
+  } else if (k === "backspace" && drawing && drawing.length > 0) { drawing.pop(); setDrawBar(); }
+  else if (k === "delete" || k === "backspace") deleteSelection();
+  else if (k === "l" && selection?.kind === "node") { const p = selection.at; edit("Toggle the lights", d => { toggleSignal(d, p); }); }
+  else if (k === "+" || k === "=") zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1.25);
+  else if (k === "-") zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 0.8);
+  else if (k.startsWith("arrow")) {
+    const step = 80 / view.scale;
+    if (k === "arrowleft") view.x -= step; else if (k === "arrowright") view.x += step;
+    else if (k === "arrowup") view.y += step; else view.y -= step;
+  } else if (k === "?") $<HTMLDetailsElement>("keys").open = !$<HTMLDetailsElement>("keys").open;
+  else return;
+  e.preventDefault();
+});
+window.addEventListener("keyup", e => { if (e.key === " ") spaceDown = false; });
+
+// ---- the toolbar
+
+const undoBtn = $<HTMLButtonElement>("undo"), redoBtn = $<HTMLButtonElement>("redo");
+const toolSelect = $<HTMLButtonElement>("tool-select"), toolDraw = $<HTMLButtonElement>("tool-draw");
+undoBtn.onclick = undo;
+redoBtn.onclick = redo;
+toolSelect.onclick = () => setTool("select");
+toolDraw.onclick = () => setTool(tool === "draw" ? "select" : "draw");
+$<HTMLButtonElement>("new").onclick = () => replace(newDesign(), "New design");
+$<HTMLButtonElement>("open").onclick = () => fileInput.click();
+$<HTMLButtonElement>("save").onclick = download;
+$<HTMLButtonElement>("example").onclick = loadExample;
+$<HTMLButtonElement>("fit").onclick = fit;
+$<HTMLButtonElement>("finish").onclick = finishDrawing;
+$<HTMLButtonElement>("cancel").onclick = () => { cancelDrawing(); setTool("select"); };
+
+// ---- start: ?example the test region, ?new an empty design, else the autosave, else an empty design
+
+const params = new URLSearchParams(location.search);
+let saved: string | null = null;
+try { saved = localStorage.getItem(STORE); } catch { /* no storage */ }
+if (params.has("example")) loadExample();
+else if (!params.has("new") && saved) {
+  try { const d = readDesign(saved); history = [saved]; at = 0; apply(d, saved, "Restored the autosave", true); fit(); }
+  catch { apply(newDesign(), writeDesign(newDesign()), "New design (the autosave could not be read)"); }
+} else { apply(design, current, "New design"); fit(); }
+setTool("select");
+
+let last = performance.now();
+function frame(now: number) {
+  t += Math.min(0.5, (now - last) / 1000);
+  last = now;
+  renderer.draw({
+    design: shown(), built, stale: !built || built.text !== current || builder.running, selection, hoverRoad, hoverNode,
+    errors: errorsFor === current ? errors : [], drawing: tool === "draw" ? drawing : null, cursor, snap, t,
+  });
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+setInterval(() => { if (document.hidden) frame(performance.now()); }, 500);
+
+// for the checks (editor-check.mjs) and the console
+(window as any).editor = {
+  get design() { return design; },
+  get text() { return current; },
+  get state() { return buildState; },
+  get errors() { return errorsFor === current ? errors : null; },
+  get built() { return built ? built.text === current : false; },
+  get selection() { return selection; },
+  view, toScreen: (p: Pt) => renderer.toScreen(p), select, setTool, undo, redo, fit,
+  open: (text: string) => openText(text, "a text"),
+  toggleSignal: (p: Pt) => edit("Toggle the lights", d => { toggleSignal(d, p); }),
+  signalAt: (p: Pt) => !!signalAt(design, p),
+  length: (id: string) => length(design.roads.find(r => r.id === id)?.points ?? []),
+};
