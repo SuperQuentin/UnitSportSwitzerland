@@ -79,7 +79,18 @@ public sealed class Train : Rideable
         train.SetLever(pose.X);
         train.SetDoors(pose.Y);
         train.SetDirection(pose.Z >= 0f);
+        // the cab's dials (#2135): the speed it is drawn at (its velocity is not sent), the rest from the pose
+        var at = visual.GlobalPosition;
+        // (a jump of more than 10 m in a frame is an origin shift or a new train, not speed)
+        float moved = at.DistanceTo(_last);
+        if (_hasLast && dt > 0f && moved < 10f) _remoteSpeed = Mathf.Lerp(_remoteSpeed, moved / dt, Core.MathX.Damp(3f, dt));
+        (_last, _hasLast) = (at, true);
+        train.SetCab(CabReading.Remote(pose.X, pose.Y, (TrainAlarm)Mathf.RoundToInt(pose.W), _remoteSpeed * 3.6f));
     }
+
+    private Vector3 _last;
+    private bool _hasLast;
+    private float _remoteSpeed;
 
     /// <summary>The consist for a track of this kind when nothing asked for one: the metre-gauge unit on metre gauge and racks, else the InterCity.</summary>
     public static int ConsistFor(TrackKind kind) => Requested >= 0 ? Requested

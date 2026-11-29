@@ -23,10 +23,23 @@
 - **Replication**: `TrackLegs` (long[], on change, protocol 99); a remote copy resolves them in its own network and finds the
   head from the body (`Project`), else the cars in a line behind the first. The lever, doors and direction in `Anim`.
 - **Cab**: `HasCockpit`, the eye from `TrainVisual.EyeFrame` in the body's frame (`TrainEye`), the heavy cockpit pitch.
-- **Not done**: parking (getting out removes the train), pad and VR controls, bots (phase 3), dial needles, horn and sounds,
-  walking aboard, passengers.
+- **Cab dials** (#2135): `TrainMeshBuilder.Instruments` puts a board at the desk's front, square to the eye, under the
+  windscreen's foot (above where the HUD's two lines sit at 720p) and builds it with `CockpitKit.Panel(face, eye, trim)` (the
+  kit's wheel-less plane): the speedometer in the middle (`RollingStock.SpeedoKmh`: the next 20 km/h past 110 % of the
+  consists' top speed, red from the top speed; FLIRT 180, Re 460 220, Re 420 120, metre gauge 80) with a yellow limit mark
+  (`Panel.Marker`), the main pipe on the driver's left and the brake cylinders on the right (0-6 bar; the pipe red under 3.5),
+  four lamps beside the speedometer (left: emergency over doors; right: deadman over protection). `CabReading` (pure, in
+  `TrainDynamics.cs`, tier 0) is what they show: the cylinders 3.8 bar at a full service, the pipe derived from them (5
+  released, 3.5 at a full service, 0 in emergency). `TrainCarRig.SetCab` sets the first car's leading cab only, each needle
+  turned or lamp shown on change (a quarter km/h, 0.02 bar); the needles and lamps are made on the first reading (the traffic's
+  trains carry only the faces), drawn to 40 m. A remote copy (`Train.AnimateRemote`): the speed it is drawn at, the cylinders
+  at the lever's notch, the lamps from the alarms and doors in `Anim`, no limit mark (not sent). Viewer: "Trains" has two
+  "cab dials" entries with set readings (`TrainCarRig.DialsAlone`).
+- **Not done**: parking (getting out removes the train), horn and sounds, walking aboard, passengers, a lit cab (the dials are
+  backlit, the cab is not).
 - **Checks**: `--traincheck [consist][,shots] --world flat` (the loop at its switch speed, 100 km/h then the full brake within
-  the computed distance, the deadman, every pivot within 5 cm); `tools/trainnetcheck.sh` (B sees A's cars on the track,
+  the computed distance, the deadman, every pivot within 5 cm; with `shots` also the cab at a braked stand, running with the
+  deadman's lamp and standing in emergency: `train-03-cab`, `-04-cab-deadman`, `-05-cab-emergency`); `tools/trainnetcheck.sh` (B sees A's cars on the track,
   `TRAINNET_EXTRA="--globe off"` in a worktree without the globe files).
 - **Controls on three devices** (#71 phase 3; rows in `xr/vr-action-map`, `Core/ControlsHelp` "Train", the HUD's second line
   through `InputHints`): the lever on throttle / brake (W S, RT LT; VR: the triggers or the desk's lever gripped, `XrCabControls`

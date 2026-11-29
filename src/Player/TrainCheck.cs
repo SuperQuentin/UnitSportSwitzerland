@@ -18,7 +18,8 @@ namespace UnitSport.Player;
 /// <item>left alone at power over the hump, the deadman brakes it to a stand;</item>
 /// <item>every car stays on the track (its pivots within 5 cm of the line).</item>
 /// </list>
-/// Windowed with <c>shots</c>: the cab, a chase view and the train on the loop in <c>test_output/train/</c>.
+/// Windowed with <c>shots</c>: the cab, a chase view and the train on the loop in <c>test_output/train/</c>; the cab's dials
+/// standing braked (<c>train-03-cab</c>), running with the deadman's lamp lit and standing in emergency (#2135).
 /// </summary>
 public partial class TrainCheck : Node
 {
@@ -158,9 +159,12 @@ public partial class TrainCheck : Node
         me.RideControls = () => new RideInput(1f, 0f, 0f, false);
         await Seconds(1.3);
         me.RideControls = () => new RideInput(0f, 0f, 0f, false);
+        // the cab's dials running with the deadman's lamp lit, then standing in emergency (#2135)
+        if (Shots && await Until(() => (dyn.Alarm & TrainAlarm.DeadmanLamp) != 0, 60)) await Shot("cab-deadman", me, 0f, 0f, 0f, cab: true);
         bool tripped = await Until(() => (dyn.Alarm & TrainAlarm.DeadmanTripped) != 0, 60);
         bool stood = await Until(() => Mathf.Abs(dyn.Speed) < 0.05f, 60);
         Expect(tripped && stood && dyn.Emergency, $"left alone at power, the deadman braked it to a stand (tripped {tripped}, stood {stood}, emergency {dyn.Emergency})");
+        await Shot("cab-emergency", me, 0f, 0f, 0f, cab: true);
         Expect(_worstOff < 0.05f, $"every car on the track (worst pivot off the line {_worstOff * 100f:F1} cm)");
         Finish();
     }

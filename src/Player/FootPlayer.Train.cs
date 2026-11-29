@@ -118,6 +118,7 @@ public partial class FootPlayer
         vis.SetDirection(dyn.Speed >= -0.05f);
         vis.SetLever(dyn.Emergency ? -1f : dyn.Lever);
         vis.SetDoors(train.Doors);
+        vis.SetCab(CabReading.Of(dyn, _trainLimit, train.Doors));
         PlaceOnTrain(first);
         _motion.Speed = Mathf.Abs(dyn.Speed);
         _motion.YawRate = 0f;
