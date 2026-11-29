@@ -588,6 +588,68 @@ public static class SwissDownload
     /// <c>switzerland-latest.osm.pbf</c>, which has been seen answering with a redirect to itself.
     /// Port of <c>resolve_osm</c>.
     /// </summary>
+    /// <summary>
+    /// The Swiss static GTFS timetable (#2064): opentransportdata.swiss's <c>timetable-{year}-gtfs2020</c> dataset, whose
+    /// permalink redirects to its newest zip (free, no account; ~280 MB). The timetable year whose period holds today (a Swiss
+    /// timetable year starts the second Saturday of December), else the one before. Plain GETs: the zip sits behind a signed
+    /// storage link valid a minute, which refuses HEAD, so the shared engine's HEAD check is not used. A zip of the same name
+    /// already here is kept.
+    /// </summary>
+    public static async Task<DownloadResult> GtfsAsync(string outDir, IStepProgress progress, CancellationToken ct)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var today = DateTime.UtcNow;
+        int year = today.Month == 12 && today.Day >= 14 ? today.Year + 1 : today.Year;
+        using var probe = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(60) };
+        probe.DefaultRequestHeaders.UserAgent.ParseAdd("UnitSportSwitzerland-MapCore");
+        string? error = null;
+        foreach (int y in new[] { year, year - 1 })
+        {
+            string link = $"https://data.opentransportdata.swiss/en/dataset/timetable-{y}-gtfs2020/permalink";
+            progress.Show($"resolving the GTFS timetable {y}...");
+            Uri? target;
+            try
+            {
+                using var resp = await probe.GetAsync(link, HttpCompletionOption.ResponseHeadersRead, ct);
+                target = resp.Headers.Location;
+                if ((int)resp.StatusCode / 100 != 3 || target is null) { error = $"{link}: HTTP {(int)resp.StatusCode}"; continue; }
+            }
+            catch (HttpRequestException e) { error = $"{link}: {e.Message}"; continue; }
+            if (!target.IsAbsoluteUri) target = new Uri(new Uri(link), target);
+            string name = Path.GetFileName(target.LocalPath);
+            Directory.CreateDirectory(outDir);
+            string dest = Path.Combine(outDir, name);
+            if (File.Exists(dest)) return new DownloadResult(0, 0, clock.Elapsed.TotalSeconds, 1, null);
+            string part = dest + ".part";
+            try
+            {
+                using var resp = await DownloadHttp.GetAsync(target, HttpCompletionOption.ResponseHeadersRead, ct);
+                resp.EnsureSuccessStatusCode();
+                long total = resp.Content.Headers.ContentLength ?? 0, done = 0;
+                await using (var src = await resp.Content.ReadAsStreamAsync(ct))
+                await using (var file = File.Create(part))
+                {
+                    var buffer = new byte[ChunkBytes];
+                    int n;
+                    while ((n = await src.ReadAsync(buffer, ct)) > 0)
+                    {
+                        await file.WriteAsync(buffer.AsMemory(0, n), ct);
+                        done += n;
+                        if (total > 0) progress.Value = 100.0 * done / total;
+                    }
+                }
+                File.Move(part, dest, overwrite: true);
+                return new DownloadResult(1, done, clock.Elapsed.TotalSeconds, 0, null);
+            }
+            catch (Exception e) when (e is HttpRequestException or IOException && !ct.IsCancellationRequested)
+            {
+                try { File.Delete(part); } catch (IOException) { }
+                return new DownloadResult(0, 0, clock.Elapsed.TotalSeconds, 0, $"{name}: {e.Message}");
+            }
+        }
+        return new DownloadResult(0, 0, clock.Elapsed.TotalSeconds, 0, error ?? "no GTFS timetable found");
+    }
+
     public static async Task<DownloadResult> OsmAsync(string outDir, IStepProgress progress,
         CancellationToken ct, int jobs = 2)
     {

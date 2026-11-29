@@ -5,7 +5,8 @@ using UnitSport.Terrain.Format;
 namespace UnitSport.Tools.Preprocessor;
 
 /// <summary>
-/// <c>--transit</c> (#2064): one town bus line into <c>&lt;chunks&gt;/transit_lines.json</c> (<see cref="TransitLineFile"/>),
+/// <c>--transit</c> (#2064): town bus lines (<c>--transit-line agency:number</c>, repeatable, or a <c>--transit-lines</c> file, MapSetup's
+/// <c>docs/data/transit_lines.txt</c>: the lines whose stops lie in the region) into <c>&lt;chunks&gt;/transit_lines.json</c> (<see cref="TransitLineFile"/>),
 /// what the game's timetabled buses run on and RoadGen's bus stop signs stand at.
 /// <list type="number">
 /// <item>GTFS (<see cref="Gtfs"/>): the line's trips on one weekday, the hour from <c>--gtfs-hour</c>, one pattern per direction.</item>
@@ -32,10 +33,11 @@ public static class TransitStage
             int self = SelfCheck();
             return at >= 0 && at + 1 < args.Count ? Math.Max(self, CheckFile(Path.Combine(args[at + 1], TransitLineFile.FileName))) : self;
         }
-        string? outDir = null, gtfs = null, osm = null, tlm = null, line = null, file = null;
+        string? outDir = null, gtfs = null, osm = null, tlm = null, listFile = null, file = null;
+        var named = new List<string>();
         string osmOperator = "";
         bool cube = false;
-        int date = 20260310, hour = 10, jobs = Math.Max(1, Environment.ProcessorCount / 2);
+        int date = 0, hour = 10, jobs = Math.Max(1, Environment.ProcessorCount / 2);
         for (int i = 0; i < args.Count; i++)
             switch (args[i])
             {
@@ -45,7 +47,8 @@ public static class TransitStage
                 case "--gtfs" when i + 1 < args.Count: gtfs = args[++i]; break;
                 case "--osm" when i + 1 < args.Count: osm = args[++i]; break;
                 case "--tlm" when i + 1 < args.Count: tlm = args[++i]; break;
-                case "--transit-line" when i + 1 < args.Count: line = args[++i]; break;
+                case "--transit-line" when i + 1 < args.Count: named.Add(args[++i]); break;
+                case "--transit-lines" when i + 1 < args.Count: listFile = args[++i]; break;
                 case "--transit-file" when i + 1 < args.Count: file = args[++i]; break;
                 case "--osm-operator" when i + 1 < args.Count: osmOperator = args[++i]; break;
                 case "--gtfs-date" when i + 1 < args.Count: date = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
@@ -56,36 +59,51 @@ public static class TransitStage
                     Console.Error.WriteLine($"--transit: unknown argument {args[i]}");
                     return 2;
             }
-        if (outDir == null || gtfs == null || osm == null || tlm == null || line == null || !line.Contains(':'))
+        if (outDir == null || gtfs == null || osm == null || tlm == null || (named.Count == 0 && listFile == null))
         {
             Console.Error.WriteLine("--transit requires --out <chunks> (or --cube-out <region>) --gtfs <gtfs zip> --osm <switzerland .osm.pbf> --tlm <swisstlm3d .gpkg> "
-                + "--transit-line <agency id or name>:<line> [--gtfs-date yyyymmdd] [--gtfs-hour H] [--osm-operator text] [--transit-file F]");
+                + "and --transit-line <agency id or name>:<line> (repeatable) or --transit-lines <file> "
+                + "[--gtfs-date yyyymmdd] [--gtfs-hour H] [--osm-operator text] [--transit-file F]");
             return 2;
         }
-        int colon = line.LastIndexOf(':');
-        string agency = line[..colon], number = line[(colon + 1)..];
         try
         {
-            var built = Build(cube ? new BuiltLeaves(outDir).Geo : GeoInput.Over(outDir), gtfs, osm, tlm, agency, number, date, hour, osmOperator, jobs);
-            if (built is null) return 1;
-            if (TransitLineFile.Validate(built) is { Count: > 0 } wrong)
+            var keys = named.Select(Gtfs.LineKey.Parse).ToList();
+            if (listFile != null) keys.AddRange(Gtfs.ReadList(listFile));
+            keys = keys.Distinct().ToList();
+            // a listed line outside the region is skipped; a line named on the command line must build
+            bool strict = listFile == null;
+            HashSet<TileId> region;
+            GeoInput geo;
+            if (cube)
             {
-                foreach (var w in wrong) Console.Error.WriteLine($"--transit: {built.Id}: {w}");
-                return 1;
+                var leaves = new BuiltLeaves(outDir);
+                (geo, region) = (leaves.Geo, leaves.Tiles.ToHashSet());
             }
+            else
+            {
+                var manifest = Path.Combine(outDir, "manifest.json");
+                region = File.Exists(manifest) ? TerrainManifest.FromJson(File.ReadAllText(manifest)).Tiles.Select(t => t.Id).ToHashSet() : [];
+                geo = GeoInput.Over(outDir);
+            }
+            var (built, failed) = Build(geo, region, gtfs, osm, tlm, keys, date, hour, osmOperator, jobs, strict);
+            if (failed) return 1;
             string path = file ?? Path.Combine(outDir, TransitLineFile.FileName);
             var existing = File.Exists(path) ? TransitLineFile.FromJson(File.ReadAllText(path)) : new TransitLineFile();
-            existing.Lines.RemoveAll(l => l.Id == built.Id);
-            existing.Lines.Add(built);
+            foreach (var line in built)
+            {
+                existing.Lines.RemoveAll(l => l.Id == line.Id);
+                existing.Lines.Add(line);
+            }
             existing.Lines.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
             // the stops' lines and busyness across the whole file
             TransitLineFile.Link(existing.Lines);
             existing.Version = TransitLineFile.CurrentVersion;
-            existing.Write(path);
-            Console.WriteLine($"[transit] {built.Id}: {built.Patterns.Count} patterns, {built.Trips.Count} trips an hour -> {path}");
+            if (built.Count > 0 || File.Exists(path)) existing.Write(path);
+            Console.WriteLine($"[transit] {built.Count} of {keys.Count} lines built ({string.Join(", ", built.Select(l => $"{l.Id}: {l.Patterns.Count} patterns, {l.Trips.Count} trips an hour"))}) -> {path}");
             return 0;
         }
-        catch (InvalidDataException ex)
+        catch (Exception ex) when (ex is InvalidDataException or FormatException)
         {
             Console.Error.WriteLine($"--transit: {ex.Message}");
             return 1;
@@ -94,33 +112,60 @@ public static class TransitStage
 
     private static readonly HashSet<string> RelationTags = ["type", "route", "ref", "network", "operator", "from", "to", "name", "colour"];
 
-    private static TransitLine? Build(GeoInput geo, string gtfsZip, string pbf, string tlmGpkg, string agency, string number,
-        int date, int hour, string osmOperator, int jobs)
+    /// <summary>A line is built when at least this share of its stops lie in the region's tiles; a listed line with fewer is skipped.</summary>
+    private const double InRegionShare = 0.8;
+
+    /// <summary>
+    /// The lines <paramref name="keys"/>: one GTFS pass, one OSM relation pass and one ways pass for all of them, the TLM road
+    /// lines along every path. A line whose stops lie mostly off <paramref name="region"/>, or that cannot be built, is skipped
+    /// with its reason (or, <paramref name="strict"/>, fails the run).
+    /// </summary>
+    private static (List<TransitLine> Lines, bool Failed) Build(GeoInput geo, HashSet<TileId> region, string gtfsZip, string pbf, string tlmGpkg,
+        List<Gtfs.LineKey> keys, int date, int hour, string osmOperator, int jobs, bool strict)
     {
         var clock = Stopwatch.StartNew();
         void Log(string s) => Console.WriteLine($"[transit {clock.Elapsed.TotalSeconds,5:F0} s] {s}");
+        var built = new List<TransitLine>();
+        bool failed = false;
+        void Skip(Gtfs.LineKey k, string why)
+        {
+            Log($"{k}: {(strict ? "FAILED" : "skipped")}, {why}");
+            if (strict) failed = true;
+        }
 
-        // 1. the GTFS hour
-        var feed = Gtfs.Read(gtfsZip, agency, number, Log);
-        var hourResult = Gtfs.Hour(feed, date, hour);
-        Log($"GTFS {date} {hour:00}:00-{hour + 1:00}:00: {hourResult.TripsRunning} trips run that day, {hourResult.TripsInHour} leave in the hour, "
-            + $"{hourResult.TripsOtherPattern} on another pattern left out; {hourResult.Patterns.Count} patterns");
-        if (hourResult.Patterns.Count == 0) { Console.Error.WriteLine("--transit: no trips in that hour"); return null; }
-        var stopsLv95 = hourResult.Patterns.Select(p => p.Stops.Select(s => geo.ToLv95(s.Lat, s.Lon)).ToList()).ToList();
+        // 1. the GTFS hour of every line
+        var feeds = Gtfs.ReadMany(gtfsZip, keys, Log);
+        if (date == 0) date = Gtfs.TypicalDate(feeds.OfType<Gtfs.LineFeed>().Select(f => f.FeedStart).FirstOrDefault());
+        var todo = new List<(Gtfs.LineKey Key, Gtfs.LineFeed Feed, Gtfs.HourResult Hour, List<List<(double E, double N)>> Stops, TransitMode Mode, string OsmRoute)>();
+        for (int k = 0; k < keys.Count; k++)
+        {
+            if (feeds[k] is not { } feed) { Skip(keys[k], "not in the feed"); continue; }
+            if (Gtfs.ModeOf(feed.RouteType) is not var (mode, osmRoute)) { Skip(keys[k], $"GTFS route_type {feed.RouteType} is not a mode this step builds"); continue; }
+            var hr = Gtfs.Hour(feed, date, hour);
+            Log($"{keys[k]} on {date} {hour:00}:00-{hour + 1:00}:00: {hr.TripsRunning} trips run that day, {hr.TripsInHour} leave in the hour, "
+                + $"{hr.TripsOtherPattern} on another pattern left out; {hr.Patterns.Count} patterns");
+            if (hr.Patterns.Count == 0) { Skip(keys[k], "no trips in that hour"); continue; }
+            var stops = hr.Patterns.Select(p => p.Stops.Select(s => geo.ToLv95(s.Lat, s.Lon)).ToList()).ToList();
+            var all = stops.SelectMany(s => s).ToList();
+            double inside = all.Count(p => region.Contains(TileId.FromLv95(p.E, p.N))) / (double)all.Count;
+            if (inside < InRegionShare) { Skip(keys[k], $"{inside:P0} of its stops in the region"); continue; }
+            todo.Add((keys[k], feed, hr, stops, mode, osmRoute));
+        }
+        if (todo.Count == 0) return (built, failed);
 
-        // 2. the OSM relations of the line, then their ways and nodes
+        // 2. the OSM relations of the lines, then their ways and nodes, near their stops
+        var wanted = todo.Select(t => (t.OsmRoute, t.Key.ShortName)).ToHashSet();
         var rels = PbfReader.Read(pbf, jobs, new PbfReader.Filter
         {
             KeepNode = (_, _) => false, KeepWay = _ => false, WayTags = new HashSet<string>(),
-            KeepRelation = t => t.GetValueOrDefault("type") == "route" && t.GetValueOrDefault("route") == "bus" && t.GetValueOrDefault("ref") == number
+            KeepRelation = t => t.GetValueOrDefault("type") == "route" && wanted.Contains((t.GetValueOrDefault("route", ""), t.GetValueOrDefault("ref", "")))
                 && (osmOperator.Length == 0 || (t.GetValueOrDefault("operator", "") + " " + t.GetValueOrDefault("network", "")).Contains(osmOperator, StringComparison.OrdinalIgnoreCase)),
             RelationTags = RelationTags,
         }).Relations;
-        // near the line's stops only: a "ref=8" in another town is another line
-        var all = stopsLv95.SelectMany(s => s).ToList();
-        double minE = all.Min(p => p.E) - 2000, maxE = all.Max(p => p.E) + 2000, minN = all.Min(p => p.N) - 2000, maxN = all.Max(p => p.N) + 2000;
+        var allStops = todo.SelectMany(t => t.Stops.SelectMany(s => s)).ToList();
+        double minE = allStops.Min(p => p.E) - 2000, maxE = allStops.Max(p => p.E) + 2000, minN = allStops.Min(p => p.N) - 2000, maxN = allStops.Max(p => p.N) + 2000;
         var wayIds = rels.SelectMany(r => r.Members).Where(m => m.Type == PbfReader.MemberType.Way).Select(m => m.Ref).ToHashSet();
-        Log($"OSM: {rels.Count} route=bus relations with ref={number}; reading their {wayIds.Count:N0} ways...");
+        Log($"OSM: {rels.Count} route relations for {wanted.Count} lines; reading their {wayIds.Count:N0} ways...");
         var (la0, lo0) = GeoInput.ToLatLon(minE, minN);
         var (la1, lo1) = GeoInput.ToLatLon(maxE, maxN);
         var data = PbfReader.Read(pbf, jobs, new PbfReader.Filter
@@ -161,21 +206,38 @@ public static class TransitStage
             if (nodes.Count < 2 || nodes.All(p => p.E < minE || p.E > maxE || p.N < minN || p.N > maxN)) continue;
             paths.Add((r, nodes.Select(p => p.E).ToArray(), nodes.Select(p => p.N).ToArray(), bridged.ToArray()));
         }
-        if (paths.Count == 0) { Console.Error.WriteLine($"--transit: no OSM route=bus relation ref={number} near the stops"); return null; }
 
         // 3. the TLM roads along the paths
         var near = new HashSet<TileId>();
         foreach (var (_, e, n, _) in paths)
             for (int i = 0; i < e.Length; i++) near.Add(TileId.FromLv95(e[i], n[i]));
-        var roads = OsmOverlay.LoadTlm(tlmGpkg, new TileRegion(near, 200))
+        var roads = near.Count == 0 ? [] : OsmOverlay.LoadTlm(tlmGpkg, new TileRegion(near, 200))
             .Where(l => l.Z is not null).Select(l => new BusRoute.RoadLine(l.E, l.N, l.Z!, l.HalfWidth)).ToList();
         Log($"TLM: {roads.Count:N0} road lines over {near.Count} tiles");
 
+        foreach (var t in todo)
+        {
+            var mine = paths.Where(p => p.Rel.Tags.GetValueOrDefault("ref") == t.Key.ShortName && p.Rel.Tags.GetValueOrDefault("route") == t.OsmRoute).ToList();
+            if (mine.Count == 0) { Skip(t.Key, $"no OSM route={t.OsmRoute} relation ref={t.Key.ShortName} near its stops"); continue; }
+            var line = BuildLine(geo, t.Key, t.Feed, t.Hour, t.Stops, t.Mode, mine, roads, platforms, $"GTFS {Path.GetFileName(gtfsZip)} {date} {hour:00}:00", Log, out string? why);
+            if (line is null) { Skip(t.Key, why ?? "not built"); continue; }
+            if (TransitLineFile.Validate(line) is { Count: > 0 } wrong) { Skip(t.Key, string.Join("; ", wrong)); continue; }
+            built.Add(line);
+        }
+        return (built, failed);
+    }
+
+    /// <summary>One line from its GTFS hour and its OSM paths along <paramref name="roads"/>; null (and why) when a stop is off every route.</summary>
+    private static TransitLine? BuildLine(GeoInput geo, Gtfs.LineKey key, Gtfs.LineFeed feed, Gtfs.HourResult hourResult, List<List<(double E, double N)>> stopsLv95,
+        TransitMode mode, List<(PbfReader.Relation Rel, double[] E, double[] N, bool[] Bridged)> paths, List<BusRoute.RoadLine> roads,
+        List<((double E, double N) Pos, Dictionary<string, string> Tags)> platforms, string source, Action<string> Log, out string? why)
+    {
+        why = null;
         var result = new TransitLine
         {
-            Id = $"{Gtfs.Slug(feed.Agency)}-{number}", Number = number, Operator = feed.Agency, Mode = TransitMode.Bus,
+            Id = $"{Gtfs.Slug(feed.Agency)}-{key.ShortName}", Number = key.ShortName, Operator = feed.Agency, Mode = mode,
             Colour = feed.Colour, TextColour = feed.TextColour,
-            Source = $"GTFS {Path.GetFileName(gtfsZip)} {date} {hour:00}:00; route (c) OpenStreetMap contributors, ODbL; roads swissTLM3D",
+            Source = $"{source}; route (c) OpenStreetMap contributors, ODbL; roads swissTLM3D",
         };
         for (int pi = 0; pi < hourResult.Patterns.Count; pi++)
         {
@@ -190,14 +252,16 @@ public static class TransitStage
             var mn = mapped.Select(p => p.N).ToList();
             var placed = BusRoute.PlaceStops(me, mn, stops);
             int missing = placed.Count(p => p is null);
-            Log($"pattern {pi} to {hp.Headsign}: relation {rel.Id} \"{rel.Tags.GetValueOrDefault("name", "")}\" (stops {fit:F1} m off it on average), "
-                + $"{mapped.Count} points, {100.0 * onRoad / Math.Max(1, mapped.Count):F1}% on TLM roads; {hp.Stops.Count} stops, {missing} not on it; {hp.Trips.Count} trips");
-            if (missing > 0 || placed[0] is null || placed[^1] is null)
+            Log($"{key} pattern {pi} to {hp.Headsign}: relation {rel.Id} \"{rel.Tags.GetValueOrDefault("name", "")}\" (stops {fit:F1} m off it on average), "
+                + $"{mapped.Count} points, {100.0 * onRoad / Math.Max(1, mapped.Count):F1}% on TLM lines; {hp.Stops.Count} stops, {missing} not on it; {hp.Trips.Count} trips");
+            for (int s = 0; s < placed.Count; s++) if (placed[s] is null) Log($"  stop {s} {hp.Stops[s].Name} ({stops[s].E:F0}, {stops[s].N:F0}) not on the route: left out");
+            if (placed.Count - missing < Math.Max(2, Math.Ceiling(placed.Count * InRegionShare)))
             {
-                for (int s = 0; s < placed.Count; s++) if (placed[s] is null) Log($"  stop {s} {hp.Stops[s].Name} ({stops[s].E:F0}, {stops[s].N:F0}) not on the route");
-                Console.Error.WriteLine("--transit: a stop is off the route; check the OSM relation");
+                why = $"pattern {pi}: {missing} of {placed.Count} stops off the OSM route (check relation {rel.Id})";
                 return null;
             }
+            // a stop the route does not pass (a detour that day, a relation out of date) is left out, its times with it
+            if (missing > 0) (hp, stops, placed) = Gtfs.KeepStops(hp, stops, placed);
             double first = placed[0]!.Value.DistanceM, last = placed[^1]!.Value.DistanceM;
             var cut = BusRoute.Cut(mapped, first, last);
             var pattern = new TransitPattern { Headsign = hp.Headsign };
