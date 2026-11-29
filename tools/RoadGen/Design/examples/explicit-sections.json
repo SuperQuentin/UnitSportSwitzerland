@@ -21,11 +21,28 @@
       "owner": "Gemeinde",
       "highway": "tertiary",
       "profile": [
-        {"kind": "sidewalk", "width": 2},
-        {"kind": "lane", "width": 3, "travel": "backward"},
-        {"kind": "lane", "width": 3.25, "travel": "forward"},
-        {"kind": "bikeLane", "width": 1.5},
-        {"kind": "sidewalk", "width": 2}
+        {
+          "kind": "sidewalk",
+          "width": 2
+        },
+        {
+          "kind": "lane",
+          "width": 3,
+          "travel": "backward"
+        },
+        {
+          "kind": "lane",
+          "width": 3.25,
+          "travel": "forward"
+        },
+        {
+          "kind": "bikeLane",
+          "width": 1.5
+        },
+        {
+          "kind": "sidewalk",
+          "width": 2
+        }
       ]
     },
     {
@@ -36,11 +53,28 @@
       "owner": "Gemeinde",
       "highway": "tertiary",
       "profile": [
-        {"kind": "sidewalk", "width": 2},
-        {"kind": "lane", "width": 3, "travel": "backward"},
-        {"kind": "lane", "width": 3.25, "travel": "forward"},
-        {"kind": "bikeLane", "width": 1.5},
-        {"kind": "sidewalk", "width": 2}
+        {
+          "kind": "sidewalk",
+          "width": 2
+        },
+        {
+          "kind": "lane",
+          "width": 3,
+          "travel": "backward"
+        },
+        {
+          "kind": "lane",
+          "width": 3.25,
+          "travel": "forward"
+        },
+        {
+          "kind": "bikeLane",
+          "width": 1.5
+        },
+        {
+          "kind": "sidewalk",
+          "width": 2
+        }
       ]
     },
     {
@@ -51,11 +85,28 @@
       "owner": "Gemeinde",
       "highway": "residential",
       "profile": [
-        {"kind": "sidewalk", "width": 3},
-        {"kind": "parking", "width": 2},
-        {"kind": "lane", "width": 3, "travel": "backward"},
-        {"kind": "lane", "width": 3, "travel": "forward"},
-        {"kind": "sidewalk", "width": 1.5}
+        {
+          "kind": "sidewalk",
+          "width": 3
+        },
+        {
+          "kind": "parking",
+          "width": 2
+        },
+        {
+          "kind": "lane",
+          "width": 3,
+          "travel": "backward"
+        },
+        {
+          "kind": "lane",
+          "width": 3,
+          "travel": "forward"
+        },
+        {
+          "kind": "sidewalk",
+          "width": 1.5
+        }
       ]
     },
     {
@@ -66,11 +117,28 @@
       "owner": "Gemeinde",
       "highway": "residential",
       "profile": [
-        {"kind": "sidewalk", "width": 3},
-        {"kind": "parking", "width": 2},
-        {"kind": "lane", "width": 3, "travel": "backward"},
-        {"kind": "lane", "width": 3, "travel": "forward"},
-        {"kind": "sidewalk", "width": 1.5}
+        {
+          "kind": "sidewalk",
+          "width": 3
+        },
+        {
+          "kind": "parking",
+          "width": 2
+        },
+        {
+          "kind": "lane",
+          "width": 3,
+          "travel": "backward"
+        },
+        {
+          "kind": "lane",
+          "width": 3,
+          "travel": "forward"
+        },
+        {
+          "kind": "sidewalk",
+          "width": 1.5
+        }
       ]
     },
     {

@@ -2,18 +2,19 @@
 // (named in its tooltip), so the panel edits the design exactly:
 //   - a road: its kind, the TLM class, importance and owner, OSM highway, and the profile (one-way, sidewalk, cycleway, divided,
 //     ring), with its stretches along it: lanes, lanes and turn arrows per direction, tram, sidewalk and cycleway there;
+//     or an explicit cross section (#2113): its strips and widths, on the road or a stretch, edited as a list and by dragging;
 //     members it has no control for (destinations, bicycle:lanes) are listed and kept as they are;
 //   - a node: the roads meeting there, lights on it (a road end only), a crossing on each road at it;
 //   - a crossing: its kind and place along its road;
 //   - nothing: the design's name and area.
 
 import {
-  CLASSES, CROSSING_KINDS, CYCLEWAYS, HIGHWAYS, IMPORTANCES, OWNERS, SIDEWALKS,
-  type Design, type DesignError, type Road, type Stretch,
+  CLASSES, CROSSING_KINDS, CYCLEWAYS, HIGHWAYS, IMPORTANCES, OWNERS, SIDEWALKS, STRIP_KINDS,
+  type Design, type DesignError, type DesignStrip, type Road, type Stretch,
 } from "./design.ts";
 import { addStretch, crossingFor, isRoadEnd, signalAt, toggleCrossing, toggleSignal, usesAt, deleteNode, deleteRoad } from "./edit.ts";
 import { length } from "./geom.ts";
-import { pieces, section, type Section } from "./profile.ts";
+import { pieces, ruleProfile, section, type Section } from "./profile.ts";
 import type { Selection } from "./render.ts";
 
 export interface PanelApi {
@@ -54,16 +55,84 @@ function stepper(field: string, value: number | undefined, label: string, member
 /** The cross section drawn as strips, widths to scale, with each lane's direction and arrows. */
 export function sectionDiagram(sec: Section): string {
   const total = Math.max(sec.width, 1);
-  const label: Record<string, string> = { sidewalk: "walk", track: "bike", bikeLane: "bike", lane: "", tram: "tram" };
+  const label: Record<string, string> = { sidewalk: "walk", track: "bike", bikeLane: "bike", lane: "", tram: "tram", parking: "P",
+    verge: "", buffer: "", median: "", island: "" };
   const arrows = (t?: string[]) => (t ?? []).map(a => ({ left: "↰", through: "↑", right: "↱", slight_left: "↖", slight_right: "↗",
     sharp_left: "↲", sharp_right: "↳", reverse: "↶" } as Record<string, string>)[a] ?? "").join("");
-  const cells = sec.strips.map(s => {
-    const text = s.kind === "lane" ? (arrows(s.turns) || (s.dir > 0 ? "↑" : "↓")) : label[s.kind];
-    const turn = s.kind === "lane" && s.dir < 0 ? " back" : "";
-    return `<div class="strip ${s.kind}${turn}" style="flex:${s.width}" title="${s.kind} ${m(s.width)} m">${esc(text)}</div>`;
+  const cells = sec.strips.map((s, i) => {
+    const text = s.kind === "lane" ? (arrows(s.turns) || (s.dir > 0 ? "↑" : "↓")) : label[s.kind] ?? s.kind;
+    const turn = (s.kind === "lane" || s.kind === "bikeLane") && s.dir < 0 ? " back" : "";
+    const width = sec.explicit && s.width * 200 / total >= 22 ? `<small>${m2(s.width)}</small>` : "";
+    return `<div class="strip ${s.kind}${turn}" style="flex:${s.width}" data-si="${i}" title="${esc(s.kind)} ${m2(s.width)} m">${esc(text)}${width}</div>`;
   }).join("");
-  return `<div class="section">${cells}</div><div class="hint">${m(total)} m across (preview: RoadGen sizes the strips by the Swiss rules), ` +
+  // explicit: a grip on every strip's right edge, dragged to resize it (the strips on its right move out)
+  let grips = "";
+  if (sec.explicit) {
+    let at = 0;
+    grips = sec.strips.map((s, i) => { at += s.width; return `<div class="grip" data-grip="${i}" style="left:${(100 * at / total).toFixed(3)}%" title="Drag to resize: ${esc(s.kind)} ${m2(s.width)} m"></div>`; }).join("");
+  }
+  const what = sec.explicit
+    ? `${m2(total)} m across, carriageway ${m2(sec.carriageway)} m: RoadGen builds these widths`
+    : `${m(total)} m across (preview: RoadGen sizes the strips by the Swiss rules)`;
+  return `<div class="section${sec.explicit ? " edit" : ""}">${cells}${grips}</div><div class="hint">${what}, ` +
     `${sec.lanesForward} lane${sec.lanesForward === 1 ? "" : "s"} forward, ${sec.lanesBackward} backward${sec.mapped ? "" : ", not mapped"}.</div>`;
+}
+
+const m2 = (v: number) => (Math.round(v * 100) / 100).toString();
+
+/** The explicit profile the panel edits for this selection: a stretch's own, else the road's (#2113). */
+function profileHolder(r: Road, stretch: number | undefined): { holder: Road | Stretch; own: boolean } {
+  const st = stretch !== undefined && stretch >= 0 ? r.stretches?.[stretch] : undefined;
+  if (st && (st.profile || !r.profile)) return { holder: st, own: true };
+  return { holder: r, own: !st };
+}
+
+/**
+ * The cross section's editor (#2113): the rules' profile, or an explicit one: its strips left to right along the drawing, each a row to
+ * change its kind, width, a lane's way and arrows, move it left or right, or remove it; strips added; back to the rules' profile.
+ */
+function crossSection(r: Road, stretch: number | undefined, errors: DesignError[]) {
+  const st = stretch !== undefined && stretch >= 0 ? r.stretches?.[stretch] : undefined;
+  const sec = section(r, st);
+  const { holder } = profileHolder(r, stretch);
+  const profile = holder.profile;
+  const where = holder === r ? "the whole road" : "this stretch";
+  const modes = `<div class="segs" role="group" aria-label="Cross section mode">
+      <button class="seg${profile ? "" : " on"}" data-pmode="rules" aria-pressed="${!profile}" title="profile unset: the class and the counts, sized by the Swiss rules">By the rules</button>
+      <button class="seg${profile ? " on" : ""}" data-pmode="explicit" aria-pressed="${!!profile}" title="profile: explicit strips and widths for ${where}">Explicit strips</button>
+    </div>`;
+  if (!profile) {
+    const inherited = st && !st.profile && r.profile ? `<p class="hint">This stretch has the road's explicit strips.</p>` : "";
+    return modes + sectionDiagram(sec) + inherited;
+  }
+  const bad = new Set<number>();
+  const prefix = holder === r ? `roads[${r.id}].profile[` : `roads[${r.id}].stretches[${stretch}].profile[`;
+  for (const e of errors) if (e.path.startsWith(prefix)) bad.add(Number(e.path.slice(prefix.length).split("]")[0]));
+  const kinds = Object.entries(STRIP_KINDS);
+  const rows = profile.map((s, i) => {
+    const b = STRIP_KINDS[s.kind];
+    const kindSel = `<select data-sk="${i}" aria-label="Strip ${i + 1} kind" title="profile[${i}].kind">${kinds.map(([k, v]) => `<option value="${k}"${k === s.kind ? " selected" : ""}>${esc(v.label)}</option>`).join("")}${b ? "" : `<option selected>${esc(s.kind)}</option>`}</select>`;
+    const width = `<input type="number" step="0.05" min="${b?.least ?? 0.1}" max="${b?.most ?? 60}" data-sw="${i}" value="${m2(s.width)}" aria-label="Strip ${i + 1} width" title="profile[${i}].width: metres (${b ? `${b.least} to ${b.most}` : "?"})">`;
+    let travel = "";
+    if (s.kind === "lane" || s.kind === "bikeLane") {
+      const t = s.travel ?? (s.kind === "lane" ? "forward" : "");
+      const label = t === "forward" ? "↑ fwd" : t === "backward" ? "↓ back" : "side's";
+      travel = `<button class="travel" data-st="${i}" title="profile[${i}].travel: forward (the drawing direction), backward${s.kind === "bikeLane" ? ", or the side's (keep right)" : ""}">${label}</button>`;
+    }
+    const arrows = s.kind === "lane" ? `<div class="lane">${(["left", "through", "right"] as const).map((a, k) =>
+      `<button class="arrow${s.turn?.includes(a) ? " on" : ""}" data-sa="${i}" data-a="${a}" aria-pressed="${!!s.turn?.includes(a)}" title="profile[${i}].turn: ${a}">${["↰", "↑", "↱"][k]}</button>`).join("")}</div>` : "";
+    return `<div class="srow${bad.has(i) ? " bad" : ""}" data-row="${i}">
+      <i class="swatch ${esc(s.kind)}"></i>${kindSel}${width}<span class="unit">m</span>${travel}${arrows}
+      <span class="moves"><button data-sm="${i}" data-d="-1" aria-label="Move strip ${i + 1} left" title="Move left"${i === 0 ? " disabled" : ""}>&larr;</button><button data-sm="${i}" data-d="1" aria-label="Move strip ${i + 1} right" title="Move right"${i === profile.length - 1 ? " disabled" : ""}>&rarr;</button><button class="danger" data-sx="${i}" aria-label="Remove strip ${i + 1}" title="Remove the strip">&times;</button></span>
+    </div>`;
+  }).join("");
+  return `${modes}
+    ${sectionDiagram(sec)}
+    <p class="hint">Strips left to right looking along the drawing (its first point behind you); the carriageway's middle is on the line. Explicit for ${where}.</p>
+    <div class="strips">${rows}</div>
+    <div class="row"><select data-add-kind aria-label="Kind of strip to add">${kinds.map(([k, v]) => `<option value="${k}"${k === "lane" ? " selected" : ""}>${esc(v.label)}</option>`).join("")}</select>
+      <button data-act="add-strip" title="Add a strip at the right edge's carriageway side (a band at the right edge)">+ Add strip</button>
+      <button data-act="reset-profile" title="Remove the explicit strips: the class and the counts, sized by the Swiss rules">Reset to the rule's profile</button></div>`;
 }
 
 export function renderPanel(el: HTMLElement, api: PanelApi) {
@@ -125,7 +194,7 @@ function roadPanel(d: Design, r: Road, stretch: number | undefined, errors: Desi
     <div class="row">${toggle("divided", !!r.divided, "Divided carriageway", "divided: TLM richtungsgetrennt (one carriageway, drawn in its traffic's direction)")}
       ${toggle("ring", !!r.ring, "Roundabout piece", "ring: TLM kreisel (drawn counter-clockwise)")}</div>
     <h3>Cross section${st ? ` at ${m(st.from)}&ndash;${m(st.to)} m` : stretch === -1 || !r.stretches?.length ? "" : " (unmapped part)"}</h3>
-    ${sectionDiagram(section(r, st))}
+    ${crossSection(r, stretch, errors)}
     ${stretchesBlock(r, stretch, len)}`;
   } else {
     body = `
@@ -168,6 +237,15 @@ const KNOWN_STRETCH = new Set(["from", "to", "lanes", "lanesForward", "lanesBack
 
 function stretchEditor(r: Road, s: Stretch) {
   const sec = section(r, s);
+  if (sec.explicit) return `<div class="card">
+    <div class="grid2">
+      <label class="field"><span>From (m)</span><input type="number" step="0.5" min="0" data-num="from" value="${m(s.from)}" title="from: metres from the road's first point"></label>
+      <label class="field"><span>To (m)</span><input type="number" step="0.5" min="0" data-num="to" value="${m(s.to)}" title="to"></label>
+    </div>
+    <p class="hint">Explicit strips hold here: the lanes, their arrows, the sidewalks and bike lanes are the strips above.</p>
+    <div class="row">${toggle("tram", !!s.tram, "Tram in the road", "tram: railway=tram mapped on the street")}</div>
+    <div class="row end"><button class="danger" data-act="delete-stretch">Delete stretch</button></div>
+  </div>`;
   const lanesOf = (dir: "Forward" | "Backward") => {
     const n = dir === "Forward" ? sec.lanesForward : sec.lanesBackward;
     const turns = (dir === "Forward" ? s.turnForward : s.turnBackward) ?? [];
@@ -329,5 +407,128 @@ function wire(el: HTMLElement, api: PanelApi) {
       api.select({ kind: "road", id: roadId, stretch: added });
     } else if (act === "delete-stretch" && roadId && stretchIx !== undefined)
       withRoad("Delete the stretch", r => { r.stretches!.splice(stretchIx, 1); if (r.stretches!.length === 0) delete r.stretches; }, { kind: "road", id: roadId });
+    else if (act === "add-strip") {
+      const kind = el.querySelector<HTMLSelectElement>("select[data-add-kind]")?.value ?? "lane";
+      withProfile("Add a strip", p => addStrip(p, kind));
+    } else if (act === "reset-profile") withRoad("Back to the rule's profile", r => toRules(profileHolder(r, stretchIx).holder));
   });
+
+  // ---- explicit cross sections (#2113): every control one edit of the profile the selection holds
+  const withProfile = (label: string, fn: (p: DesignStrip[], holder: Road | Stretch) => void) =>
+    withRoad(label, r => { const { holder } = profileHolder(r, stretchIx); if (holder.profile) fn(holder.profile, holder); });
+  el.querySelectorAll<HTMLButtonElement>("button[data-pmode]").forEach(b => b.onclick = () => withRoad(b.dataset.pmode === "explicit" ? "Explicit strips" : "Back to the rule's profile", r => {
+    const { holder } = profileHolder(r, stretchIx);
+    if (b.dataset.pmode === "rules") { toRules(holder); return; }
+    if (holder.profile) return;
+    const st = holder === r ? undefined : holder as Stretch;
+    holder.profile = ruleProfile(r, st);
+    // what the strips now carry is not said twice (RoadGen reads a stretch's own counts beside its strips as a contradiction)
+    for (const k of ["lanes", "lanesForward", "lanesBackward", "turnForward", "turnBackward", "sidewalk", "sidewalkLeft", "sidewalkRight", "cycleway", "cyclewayLeft", "cyclewayRight", "width"])
+      delete (holder as Record<string, unknown>)[k];
+  }));
+  el.querySelectorAll<HTMLSelectElement>("select[data-sk]").forEach(x => x.onchange = () => withProfile("Set a strip's kind", p => {
+    const i = Number(x.dataset.sk), strip = p[i], b = STRIP_KINDS[x.value];
+    strip.kind = x.value;
+    if (b) strip.width = Math.min(b.most, Math.max(b.least, strip.width));
+    if (x.value === "lane") strip.travel ??= sideTravel(p, i);
+    else delete strip.turn;
+    if (x.value !== "lane" && x.value !== "bikeLane") delete strip.travel;
+  }));
+  el.querySelectorAll<HTMLInputElement>("input[data-sw]").forEach(x => x.onchange = () => {
+    const v = Number(x.value);
+    if (Number.isFinite(v) && v > 0) withProfile("Resize a strip", p => { p[Number(x.dataset.sw)].width = Math.min(60, Math.round(v * 100) / 100); });
+  });
+  el.querySelectorAll<HTMLButtonElement>("button[data-st]").forEach(b => b.onclick = () => withProfile("Set a strip's way", p => {
+    const strip = p[Number(b.dataset.st)];
+    if (strip.kind === "lane") strip.travel = strip.travel === "backward" ? "forward" : "backward";
+    else strip.travel = strip.travel === undefined ? "forward" : strip.travel === "forward" ? "backward" : undefined;
+    if (strip.travel === undefined) delete strip.travel;
+  }));
+  el.querySelectorAll<HTMLButtonElement>("button[data-sa]").forEach(b => b.onclick = () => withProfile("Set a lane's arrows", p => {
+    const strip = p[Number(b.dataset.sa)], a = b.dataset.a!;
+    const t = [...(strip.turn ?? [])];
+    const i = t.indexOf(a);
+    if (i >= 0) t.splice(i, 1); else t.push(a);
+    t.sort((x, y) => ["left", "through", "right"].indexOf(x) - ["left", "through", "right"].indexOf(y));
+    if (t.length) strip.turn = t; else delete strip.turn;
+  }));
+  el.querySelectorAll<HTMLButtonElement>("button[data-sm]").forEach(b => b.onclick = () => withProfile("Move a strip", p => {
+    const i = Number(b.dataset.sm), j = i + Number(b.dataset.d);
+    if (j >= 0 && j < p.length) [p[i], p[j]] = [p[j], p[i]];
+  }));
+  el.querySelectorAll<HTMLButtonElement>("button[data-sx]").forEach(b => b.onclick = () => withRoad("Remove a strip", r => {
+    const { holder } = profileHolder(r, stretchIx);
+    holder.profile?.splice(Number(b.dataset.sx), 1);
+    if (holder.profile?.length === 0) delete holder.profile;
+  }));
+  // a grip on a strip's right edge: dragged, the strip grows or shrinks live under the pointer, the strips right of it moving out;
+  // one edit on release
+  el.querySelectorAll<HTMLElement>(".grip[data-grip]").forEach(g => g.onpointerdown = e => {
+    const r = roadId ? api.design().roads.find(x => x.id === roadId) : undefined;
+    const profile = r ? profileHolder(r, stretchIx).holder.profile : undefined;
+    const box = g.parentElement;
+    if (!profile || !box) return;
+    e.preventDefault();
+    g.setPointerCapture(e.pointerId);
+    const i = Number(g.dataset.grip), widths = profile.map(x => x.width), w0 = widths[i];
+    const perMetre = box.clientWidth / widths.reduce((a, x) => a + x, 0);
+    const b = STRIP_KINDS[profile[i].kind];
+    const x0 = e.clientX;
+    const draw = () => {
+      const total = widths.reduce((a, x) => a + x, 0);
+      box.querySelectorAll<HTMLElement>(".strip[data-si]").forEach(c => { c.style.flex = String(widths[Number(c.dataset.si)]); });
+      let at = 0;
+      box.querySelectorAll<HTMLElement>(".grip[data-grip]").forEach(c => { at += widths[Number(c.dataset.grip)]; c.style.left = (100 * at / total).toFixed(3) + "%"; });
+      const label = box.querySelector<HTMLElement>('.strip[data-si="' + i + '"] small');
+      if (label) label.textContent = m2(widths[i]);
+      const input = el.querySelector<HTMLInputElement>('input[data-sw="' + i + '"]');
+      if (input) input.value = m2(widths[i]);
+    };
+    g.onpointermove = ev => {
+      // 5 cm steps, within the kind's bounds
+      const w = Math.round((w0 + (ev.clientX - x0) / perMetre) * 20) / 20;
+      widths[i] = Math.min(b?.most ?? 60, Math.max(b?.least ?? 0.1, w));
+      draw();
+    };
+    g.onpointerup = g.onpointercancel = () => {
+      g.onpointermove = g.onpointerup = g.onpointercancel = null;
+      if (Math.abs(widths[i] - w0) > 1e-9) withProfile("Resize a strip", p => { p[i].width = widths[i]; });
+    };
+  });
+}
+
+/** A lane's travel by where it lies: right of the carriageway's middle forward (keep right), left of it backward. */
+function sideTravel(p: DesignStrip[], i: number): "forward" | "backward" {
+  const inCarriageway = (x: DesignStrip) => STRIP_KINDS[x.kind]?.carriageway ?? false;
+  const first = p.findIndex(inCarriageway), last = p.length - 1 - [...p].reverse().findIndex(inCarriageway);
+  let before = 0, total = 0;
+  p.forEach((x, k) => { if (k >= first && k <= last) { total += x.width; if (k < i) before += x.width; } });
+  return before + p[i].width / 2 >= total / 2 ? "forward" : "backward";
+}
+
+/** A new strip of a kind: a band at the right edge, a carriageway strip at the carriageway's right (a lane going forward). */
+function addStrip(p: DesignStrip[], kind: string) {
+  const b = STRIP_KINDS[kind];
+  const strip: DesignStrip = { kind, width: b?.width ?? 1 };
+  if (kind === "lane") strip.travel = "forward";
+  if (!b?.carriageway) { p.push(strip); return; }
+  let last = -1;
+  p.forEach((x, k) => { if (STRIP_KINDS[x.kind]?.carriageway) last = k; });
+  p.splice(last + 1, 0, strip);
+}
+
+/** Back to the rules' profile: the strips gone, the sides' sidewalks and bike lanes kept as the tags the rules read. */
+function toRules(holder: Road | Stretch) {
+  const p = holder.profile;
+  if (!p) return;
+  delete holder.profile;
+  const inCarriageway = (x: DesignStrip) => STRIP_KINDS[x.kind]?.carriageway ?? false;
+  const first = p.findIndex(inCarriageway), last = p.length - 1 - [...p].reverse().findIndex(inCarriageway);
+  if (first < 0) return;
+  const left = p.slice(0, first), right = p.slice(last + 1);
+  const walkL = left.some(x => x.kind === "sidewalk"), walkR = right.some(x => x.kind === "sidewalk");
+  const o = holder as Record<string, unknown>;
+  o.sidewalk = walkL && walkR ? "both" : walkL ? "left" : walkR ? "right" : "no";
+  const path = left.concat(right).some(x => x.kind === "bikePath"), lane = p.slice(first, last + 1).some(x => x.kind === "bikeLane");
+  if (path || lane) o.cycleway = path ? "track" : "lane";
 }

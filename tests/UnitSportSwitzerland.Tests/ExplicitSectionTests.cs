@@ -43,6 +43,18 @@ public sealed class ExplicitSectionTests
     }
 
     [Fact]
+    public void The_explicit_example_validates_and_is_written_as_RoadGen_writes_it()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "project.godot"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        string text = File.ReadAllText(Path.Combine(dir!.FullName, "tools/RoadGen/Design/examples/explicit-sections.json")).ReplaceLineEndings("\n");
+        var design = DesignJson.Read(text);
+        Assert.Equal(DesignJson.Write(design) + "\n", text);
+        Assert.DoesNotContain(DesignValidator.Validate(design), e => e.Severity == DesignSeverity.Error);
+    }
+
+    [Fact]
     public void Without_a_profile_the_overlay_has_no_profile_column()
     {
         var plain = DesignCompiler.Compile(Small(null));
