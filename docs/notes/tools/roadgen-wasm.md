@@ -39,12 +39,18 @@ browser's Web Worker, build the traffic-lights test region (`signal-test-region`
      lost its origin (the export fell back to the tiles' corner). No exception.
   3. Warned, not hit by the test region: `LeafRecords.Prop` sets init-only properties by name (`GetProperty`, IL2080; the cube
      leaves' path).
-  Fixed in the host, not in the libraries: `JsonSerializerIsReflectionEnabledByDefault` and `TrimmerRootAssembly TerrainFormat`
-  (`-p:TrimFix=0` / `json` rebuilds without them, to see the breaks again). The lasting fix is source-generated JSON contexts for
-  those files (as #2069's `DesignJsonContext`) and `DynamicallyAccessedMembers` on `LeafRecords`; then the root can go.
-- **The download**: `TerrainFormat.wasm` is 1.8 MB of brotli because it embeds the EGM2008 geoid grid (1.7 MB, already gzipped;
-  only the cube leaves need it), and RoadGen embeds `switzerland.bin` (0.4 MB, the cantons; a design brings its own zones). Moving
-  both out (lazy or a separate assembly) takes ~2 MB off either build.
+  Fixed in the libraries since #2088, so the host needs no workaround: TerrainFormat's files go through `TerrainJsonContext`
+  (source-generated) under each file's own options (the bytes the reflection serializer wrote: test region `diff -rq`, 22 real
+  region files serialized both ways), `LeafRecords.Prop<T>` carries `DynamicallyAccessedMembers`, the `CTTABLE` dump builds
+  `JsonNode`s. TerrainFormat and RoadGen build with `EnableTrimAnalyzer`: **a trim warning there is a break here**. A new JSON
+  file in TerrainFormat gets a `[JsonSerializable]` line in `TerrainJsonContext.cs`.
+- **The download**: the EGM2008 geoid grid (1.7 MB, already gzipped; only the cube leaves read it) and RoadGen's built-in
+  `switzerland.bin` (0.4 MB, the cantons; a design brings its own zones) are left out of the browser's build (#2088) by .NET
+  feature switches: each library embeds an `ILLink.Substitutions.xml` that removes its resource when a trimmed host sets
+  `UnitSport.Terrain.Format.Egm2008.IsSupported` / `UnitSport.Tools.RoadGen.EmbeddedCantons.IsSupported` to false
+  (`RuntimeHostConfigurationOption` in `RoadGenWasm.csproj`). Only the trimmer reads those files: every untrimmed build (the game,
+  TerrainPreprocessor, MapCore, the NAS tool of #1794) keeps both. Not a build property passed down the project references: that
+  would share `obj/` with the native builds and could leave a native build with an assembly missing the grid.
 - **The in-app browser pane**, hidden, starves a worker (no progress in minutes): time in headless Edge (`browser-bench.mjs`), with
   `--disable-renderer-backgrounding`.
 
@@ -67,6 +73,11 @@ one of `DesignCommands.Edits`' seven rebuilt (`DesignBuild.Rebuild`: 1 or 2 of t
 - **Download** (`_framework`, what a browser fetches; brotli is what a static host serves precompressed): AOT 25.7 MB raw, **7.2 MB
   brotli**, 9.7 MB gzip (`dotnet.native.wasm` 3.9 MB br, `TerrainFormat` 1.8, `RoadGen` 0.8, CoreLib 0.3); interpreted 8.3 MB raw,
   4.1 MB brotli. AOT publish: 10-11 min; interpreted 2 min.
+- **#2088 (Nov 29 2026)**, the AOT build with the geoid and cantons out and no trimming workaround: `_framework` **4.64 MB brotli**
+  (was 7.26), 6.85 MB gzip (9.73), 21.6 MB raw (25.8); `TerrainFormat.wasm` 96 KB br (1.85 MB), `RoadGen.wasm` 380 KB (801),
+  `dotnet.native.wasm` 3.61 MB (3.98); 0 trim warnings (19). Speed unchanged: the design in a headless Edge worker 49.9 s (47.3
+  before, same machine, noise), its three edits 48.6 / 35.4 / 34.2 s (43.1 / 34.5 / 33.0); the JSON hashes unchanged (design
+  `d8317f0b...` in Edge, region `b6bd8276...` through the in-memory files in Node, 54.9 s).
 - **Byte-identical**: the region's JSON from the AOT and the interpreted builds (Node and Edge) equals the native one
   (`b6bd8276...`, 4,178,571 bytes); the design's in-memory build too (`d8317f0b...`). The page's light states equal
   `SignalPlan.State` at 6,688 samples (608 groups x 11 times), 0 differ, in Node and in the browser.
@@ -82,6 +93,7 @@ one of `DesignCommands.Edits`' seven rebuilt (`DesignBuild.Rebuild`: 1 or 2 of t
   point: the planner, its core, its lights, its paint), which needs work in RoadGen, not in the wasm build; (3) the full block
   build runs in the worker in the background (or in a native process when one is around) to settle the rest. Before (2), a
   rebuild costs a block: show the old geometry greyed until it lands.
-- Cheap wins on the way: drop the EGM2008 grid and `switzerland.bin` from the browser's assemblies (~2 MB br); try .NET 10's
-  wasm (jiterpreter and AOT improvements) once the SDK pin moves; profile one block under AOT (the planner's allocations
+- Cheap wins on the way: the EGM2008 grid and `switzerland.bin` are out of the browser's assemblies (#2088, 2.6 MB br). .NET 10's
+  wasm (10.0.404, the host alone on net10.0, C# 13 for the Reverse trap of `dotnet-sdk-pin`) is **no win** (#2088): AOT 4.79 MB br
+  (9's 4.64), the design 54.5 s in Edge (49.9), edits 47.0 / 34.7 / 33.8 s (48.6 / 35.4 / 34.2), same JSON; profile one block under AOT (the planner's allocations
   dominate natively too).

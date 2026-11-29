@@ -7,11 +7,16 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>UnitSport.Terrain.Format</RootNamespace>
     <AssemblyName>TerrainFormat</AssemblyName>
+    <!-- #2088: trim-safe for the browser's RoadGen (tools/RoadGenWasm): a trim warning here is a bug there.
+         The analyzer only: the assembly is not marked trimmable, so no untrimmed build changes. -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- EGM2008, sea level past Switzerland (#1808, Egm2008.cs): ETOPO 2022's geoid grid at 0.25°, int16 cm -->
     <EmbeddedResource Include="egm2008_15min.gz" LogicalName="egm2008_15min.gz" WithCulture="false" />
+    <!-- #2088: a trimmed host may drop the grid (feature UnitSport.Terrain.Format.Egm2008.IsSupported=false, the browser's) -->
+    <EmbeddedResource Include="ILLink.Substitutions.xml" LogicalName="ILLink.Substitutions.xml" WithCulture="false" />
   </ItemGroup>
 
 </Project>
