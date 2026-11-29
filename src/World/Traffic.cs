@@ -2581,7 +2581,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var c = _cars[i];
         var (line, dir) = c.Route.At(0f);
         var right = new Vector3(-dir.Z, 0f, dir.X);
-        float lateral = right.LengthSquared() > 1e-6f ? (c.Head - line).Dot(right.Normalized()) : 0f;
+        // from the car's own lane line (CarPath's), not its leg's: a road's line is its centre, a junction path's the lane
+        float lateral = right.LengthSquared() > 1e-6f
+            ? (c.Head - line).Dot(right.Normalized()) - KeepRight(c.Route.Edge, c.Route.Forward, c.Habit) : 0f;
         return new NetCar(c.Id, c.Look, c.Head, dir, c.Speed, c.Odo, lateral, c.Holding, c.Yield);
     }
 
@@ -2598,9 +2600,23 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         float known = r.Legs[r.Leg].Edge.Length - r.Arc;
         for (int k = r.Leg + 1; k < r.Legs.Count; k++) known += r.Legs[k].Edge.Length;
         float to = Mathf.Min(ahead, known);
-        for (float d = -behind; d < to; d += step) into.Add(r.At(-d).Pos);
-        into.Add(r.At(-to).Pos);
+        uint habit = _cars[i].Habit;
+        for (float d = -behind; d < to; d += step) into.Add(LaneLine(r, -d, habit));
+        into.Add(LaneLine(r, -to, habit));
         return to;
+    }
+
+    /// <summary>
+    /// The line a car of <paramref name="habit"/> keeps on its route <paramref name="back"/> m behind its head: each leg's line pushed
+    /// right by the car's usual offset on that leg (a road's line is its centre; a junction path's is the lane itself, offset 0),
+    /// so it runs on through the joins and a car on it has no offset but a lane change's or a pull's (#2062 P3).
+    /// </summary>
+    private static Vector3 LaneLine(Route r, float back, uint habit)
+    {
+        var (p, dir, leg) = r.AtLeg(back);
+        var (edge, forward) = r.Legs[leg];
+        var side = new Vector3(-dir.Z, 0f, dir.X);
+        return side.LengthSquared() > 1e-6f ? p + side.Normalized() * KeepRight(edge, forward, habit) : p;
     }
     /// <summary>Cars driving an edge against its stored or inferred one-way direction (must stay 0).</summary>
     public int WrongWayCars => _cars.Count(c => c.Route.Edge.OneWay != 0 && c.Route.Forward != c.Route.Edge.OneWay > 0);
