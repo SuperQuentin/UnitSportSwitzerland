@@ -126,6 +126,8 @@ public static partial class TileRewriter
         public readonly RailRoadOverlap.Tally Rail = new();
         /// <summary>Overhead lines over electrified rail (#1052).</summary>
         public readonly CatenaryPlanner.Stats Catenary = new();
+        /// <summary>Separate tracks (#2063).</summary>
+        public readonly RailTracks.Stats Tracks = new();
         public readonly PriorityPlanner.Stats Priority = new();
         public readonly BikePlanner.Stats Bikes = new();
         /// <summary>Whole lines (#1660): raw pieces joined across cuts, tiles read past the halo to close a line, lines cut when written.</summary>
@@ -148,7 +150,7 @@ public static partial class TileRewriter
                     urban     {Urban:N0} ({UrbanKm:F1} km)   roundabout {Roundabout:N0}
                     OSM       {Osm:N0} ({OsmKm:F1} km) on {OsmTiles} tiles flagged OSM
                     bytes     {Bytes / 1024.0:F0} KB, {(double)Bytes / Math.Max(1, tiles) / 1024:F1} KB/tile, max {MaxBytes / 1024.0:F1} KB ({MaxBytesTile}), deflated on the wire {(double)DeflatedBytes / Math.Max(1, tiles) / 1024:F1} KB/tile
-                """) + "\n" + FormatParts(tiles) + "\n" + Paint.Format(tiles) + "\n" + Carriageways.Format() + "\n" + Roundabouts.Format() + "\n" + Rail.Format() + "\n" + Catenary.Format() + "\n" + Priority.Format() + "\n" + TurnLanes.Format() + "\n" + Signals.Format() + Lanes.Format() + "\n" + Bikes.Format() + "\n" + Network.BusLanePlanner.Report() + "\n" + string.Create(CultureInfo.InvariantCulture,
+                """) + "\n" + FormatParts(tiles) + "\n" + Paint.Format(tiles) + "\n" + Carriageways.Format() + "\n" + Roundabouts.Format() + "\n" + Rail.Format() + "\n" + Tracks.Format() + "\n" + Catenary.Format() + "\n" + Priority.Format() + "\n" + TurnLanes.Format() + "\n" + Signals.Format() + Lanes.Format() + "\n" + Bikes.Format() + "\n" + Network.BusLanePlanner.Report() + "\n" + string.Create(CultureInfo.InvariantCulture,
                     $"    whole lines (#1660): {PiecesJoined:N0} raw pieces joined across cuts, {LinesClosed:N0} lines followed past the halo ({TilesClosed:N0} tiles read), {LinesLeftOpen:N0} left open; written: {Cut.Segments:N0} segments, {Cut.Cut:N0} cut into {Cut.Pieces:N0} pieces, {Cut.PaintCut:N0} paint lines and {Cut.TransitionsCut:N0} transitions cut, {Cut.PropsCut:N0} walls cut, {Cut.Orphans} orphans")
                 + (Layouts.Count > 0 ? "\n" + Layout.JunctionPlan.Summary(Layouts) + "\n" + Layout.JunctionPlan.CoreSummary(Layouts) + "\n" + Merge.Summary() + "\n" + Layout.JunctionPlan.TransitionSummary(Layouts) + (LayoutWrite.Junctions + LayoutWrite.Skipped > 0 ? "\n" + LayoutWrite.Format() : "") : "");
         }
@@ -465,6 +467,8 @@ public static partial class TileRewriter
                 lines.Add(new CrossSectionPlanner.Line { Tile = BlockFrame.Lines, Segment = segment, Key = line.Key, Write = write });
             }
 
+            // separate tracks (#2063): one track per rail line, a missing partner generated, before anything reads the lines
+            PlanTracks(lines, context, netStats.Tracks);
             CrossSectionPlanner.Plan(lines, overlay, netStats.Carriageways);
             // road heights against the ground (#119), before anything reads them
             RoadHeights.Apply(lines, field, heightStats, count: true);
@@ -524,8 +528,9 @@ public static partial class TileRewriter
                     // (#854, the user, Oct 18: near a junction it ends at the carriageway's edge, no arm of it)
                     IsFootpath: l => l.Tag is Source s && s.Segment.Class is RoadClass.Path or RoadClass.Track,
                     IsCarRoad: l => l.Tag is Source s && PriorityPlanner.IsCarRoad(s.Segment.Class),
-                    // tram tracks meeting at a switch run on through it uncut (#1057: a junction trimmed them back, a gap for the trams)
-                    ThroughNode: l => l.Tag is Source { Segment: { Class: RoadClass.Railway } t } && (t.Flags & RoadFlags.Tramway) != 0));
+                    // tracks meeting at a switch run on through it uncut (#1057 trams; #2063 every rail: a junction trimmed them back,
+                    // a gap in the track at every switch, under a cap of ballast)
+                    ThroughNode: l => l.Tag is Source { Segment.Class: RoadClass.Railway }));
                 netStats.Priority.NearEndsJoined += result.NearEndsJoined;
                 // traffic lights: from OSM where the overlay covers a junction, else where two main
                 // roads cross in a dense core (#348)
@@ -699,6 +704,11 @@ public static partial class TileRewriter
 
                     attributes = attributes with { Flags = attributes.Flags | priority.FlagsOf(linkId) };   // #121
                     var segment = ToSegment(plan, source, attributes);
+                    // a trolleybus's wires along the written road (#1107): hung from the overhead line's street spans (#1052)
+                    if (!band && attributes.Has(RoadAttrFlags2.TrolleyWire) && PriorityPlanner.IsCarRoad(source.Segment.Class))
+                        catenaryRails.Add(new CatenaryPlanner.Rail(plan, plan.Select(source.SampleHeight).ToArray(), source.Segment.Flags, Street: true,
+                            Embedded: false, source.Key is { } tk ? tk.FromM + source.AlongOf(plan[0]) : 0, source.Tile,
+                            CatenaryPlanner.TrolleyOffsets(attributes, attributes.WidthCm > 0 ? attributes.WidthCm / 100f : source.Segment.Width)));
                     // sidewalks (#119): the segment is planned here (its paint follows the built-up
                     // rules) but written whole until the turn lanes (#123) have read it; then it is cut
                     // where its cross-section changes. Paint is laid on the whole line, so dashes run on
@@ -1880,6 +1890,7 @@ public static partial class TileRewriter
             Width = source.Line.Width,
             Points = points,
             Attributes = attributes,
+            Rail = source.Segment.Rail,
         };
     }
 

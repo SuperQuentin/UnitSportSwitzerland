@@ -70,7 +70,11 @@ public static partial class Bench
 
     /// <summary>
     /// The design built (<see cref="Incremental"/>) and exported (<see cref="Json"/>), unless it has errors. Returns
-    /// <c>{ok, errors, full, ran, blocks, tiles, seconds}</c>: <c>full</c> whether it was built whole, <c>ran</c> the blocks that ran.
+    /// <c>{ok, errors, mode, changed, tiles, roads, reach, context, buildSeconds, exportSeconds, phases}</c>: <c>mode</c> <c>full</c> (built whole: the first
+    /// build, a swapped design, a rebuild that failed and fell back, or an edit of the area), <c>rebuild</c> (#2077: the edit's
+    /// context alone) or <c>same</c> (nothing to build); <c>changed</c> the km tiles (LV95 E, N) the build replaced (all of them
+    /// for a whole build); <c>reach</c> and <c>context</c> a rebuild's roads (those the edit reaches, those built again);
+    /// <c>phases</c> a rebuild's own (compile, diff, scope, context, build) in ms.
     /// </summary>
     [JSExport]
     public static string BuildDesign(string designJson)
@@ -79,22 +83,47 @@ public static partial class Bench
         if (design is null || errors.Any(e => e.Severity == DesignSeverity.Error))
             return $"{{\"ok\":false,\"errors\":{ErrorsJson(errors)}}}";
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        bool full = _build is null;
-        try { _build = Incremental(_build, design); }
+        bool whole = _build is null;
+        DesignBuild next;
+        try { next = Incremental(_build, design); }
         catch (DesignException e) { _build = null; return $"{{\"ok\":false,\"errors\":{ErrorsJson([.. e.Errors])}}}"; }
-        catch { _build = null; throw; }   // a failed build keeps nothing: the next one starts whole
-
-        // with its traffic endpoints, for the simulation (#2085)
-        var region = JsonWriter.Region.FromBuild(_build);
-        _json = JsonWriter.Write(region);
-        _states = JsonWriter.SignalStates(region);
+        catch (Exception e) when (!whole)
+        {
+            // a rebuild that fails is retried whole at once: the edit still lands, and the next one rebuilds from that build
+            Log($"[editor] the rebuild failed ({e.GetType().Name}: {e.Message}); building the design whole");
+            _build = null;
+            whole = true;
+            try { next = DesignBuild.Run(design); }
+            catch (DesignException d) { return $"{{\"ok\":false,\"errors\":{ErrorsJson([.. d.Errors])}}}"; }
+        }
+        catch { _build = null; throw; }   // a failed whole build keeps nothing: the next one starts whole too
+        bool same = !whole && next.Changed.Count == 0 && next.Ran.Count == 0 && ReferenceEquals(next.Tiles, _build!.Tiles);
+        whole |= !same && next.Phases.Count == 0;   // Rebuild built it whole (the area, ids or zones changed): no phases
+        _build = next;
+        double buildS = clock.Elapsed.TotalSeconds;
+        clock.Restart();
+        if (!same)
+        {
+            // with its traffic endpoints, for the simulation (#2085)
+            var region = JsonWriter.Region.FromBuild(next);
+            _json = JsonWriter.Write(region);
+            _states = JsonWriter.SignalStates(region);
+        }
+        double exportS = clock.Elapsed.TotalSeconds;
+        var changed = whole ? next.Tiles.Keys : next.Changed;
+        string tiles = string.Join(",", changed.OrderBy(t => t.E).ThenBy(t => t.N).Select(t => $"[{t.E},{t.N}]"));
+        string phases = string.Join(",", next.Phases.Select(p => FormattableString.Invariant($"\"{p.Name}\":{p.Ms:F1}")));
+        string mode = whole ? "full" : same ? "same" : "rebuild";
+        // a rebuild's scope (#2077): the roads the edit reaches, and the roads their tiles are planned from (all of a dense area's)
+        int reach = mode == "rebuild" ? next.Edit?.Reach.Count ?? 0 : 0, context = mode == "rebuild" ? next.Edit?.Context.Count ?? 0 : 0;
         return FormattableString.Invariant(
-            $"{{\"ok\":true,\"errors\":{ErrorsJson(errors)},\"full\":{(full ? "true" : "false")},\"ran\":{_build.Ran.Count},\"blocks\":{_build.Blocks.Count},\"tiles\":{_build.Tiles.Count},\"seconds\":{clock.Elapsed.TotalSeconds:F2}}}");
+            $"{{\"ok\":true,\"errors\":{ErrorsJson(errors)},\"mode\":\"{mode}\",\"changed\":[{tiles}],\"tiles\":{next.Tiles.Count},\"roads\":{design.Roads.Count},\"reach\":{reach},\"context\":{context},\"buildSeconds\":{buildS:F3},\"exportSeconds\":{exportS:F3},\"phases\":{{{phases}}}}}");
     }
 
     /// <summary>
-    /// The one place an edit is built: the whole design the first time, else from the last build. #2077's per-junction rebuild
-    /// swaps in here.
+    /// The one place an edit is built: the whole design the first time, else #2077's rebuild from the last build (the edited
+    /// design diffed by id, only the edit's context built again; byte for byte a full build's). The last build is kept: it holds
+    /// the building caches.
     /// </summary>
     private static DesignBuild Incremental(DesignBuild? before, RoadDesign design) =>
         before is null ? DesignBuild.Run(design) : before.Rebuild(design);

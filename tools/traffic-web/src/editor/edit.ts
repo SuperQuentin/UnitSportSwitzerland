@@ -48,14 +48,14 @@ export function signalAt(d: Design, p: Pt) {
 export function addRoad(d: Design, points: Pt[], profile: Partial<Road> = DEFAULT_ROAD): string {
   const id = freshId("R", d.roads.map(r => r.id));
   const { id: _i, points: _p, stretches: _s, ...tags } = profile as Road;
-  d.roads.push({ id, points: points.map(round), ...clone(tags) });
+  d.roads.push({ id, points: points.map(p => kept(d, p)), ...clone(tags) });
   settle(d, new Set([id]));
   return id;
 }
 
 /** Every point at `from` (all roads meeting there) and the signals on it moved to `to`. Returns the roads it moved. */
 export function moveNode(d: Design, from: Pt, to: Pt, settleAfter = true): Set<string> {
-  const target = round(to), touched = new Set<string>();
+  const target = kept(d, to), touched = new Set<string>();
   const before = lengths(d);
   for (const r of d.roads) r.points.forEach((q, i) => { if (same(q, from)) { r.points[i] = target; touched.add(r.id); } });
   for (const s of d.signals) {
@@ -70,7 +70,7 @@ export function moveNode(d: Design, from: Pt, to: Pt, settleAfter = true): Set<s
 export function insertPoint(d: Design, roadId: string, seg: number, p: Pt): Pt {
   const r = road(d, roadId);
   const before = lengths(d);
-  const q = round(p);
+  const q = kept(d, p);
   r.points.splice(seg + 1, 0, q);
   settle(d, new Set([roadId]), before);
   return q;
@@ -155,16 +155,27 @@ export function lengths(d: Design): Map<string, number> {
   return new Map(d.roads.map(r => [r.id, length(r.points)]));
 }
 
+/**
+ * A point as the design keeps it: an existing road point exactly as it is (a junction is where points are equal, and a loaded
+ * design's points need not be on the centimetre), any other to the centimetre.
+ */
+export function kept(d: Design, p: Pt): Pt {
+  for (const r of d.roads) for (const q of r.points) if (same(q, p)) return q;
+  return round(p);
+}
+
+/**
+ * The design kept the way RoadGen reads junctions after an edit of the `touched` roads (see the top). Only those roads, and the
+ * roads they meet, are tidied: a loaded design's other roads stay byte for byte as they were, so a rebuild's diff (#2077) sees
+ * the edit alone.
+ */
 export function settle(d: Design, touched: Set<string>, before?: Map<string, number>) {
-  for (const r of d.roads) {
-    r.points = r.points.map(round);
-    r.points = r.points.filter((p, i, a) => i === 0 || dist(a[i - 1], p) >= MIN_STEP);
-  }
+  for (const r of d.roads) if (touched.has(r.id)) r.points = r.points.filter((p, i, a) => i === 0 || dist(a[i - 1], p) >= MIN_STEP);
   dropShort(d);
   pointsOnLines(d, touched);
   crossings(d, touched);
   cutAtShared(d, touched, before);
-  fitAlong(d, before);
+  fitAlong(d, touched, before);
   dropOrphans(d);
   growArea(d);
 }
@@ -269,8 +280,9 @@ export function split(d: Design, r: Road, i: number): Road {
 }
 
 /** Stretches and crossings inside their road: a stretch that ran to the old end runs to the new one, one past the end shrinks or goes. */
-function fitAlong(d: Design, before?: Map<string, number>) {
+function fitAlong(d: Design, touched: Set<string>, before?: Map<string, number>) {
   for (const r of d.roads) {
+    if (!touched.has(r.id)) continue;
     const len = cm(length(r.points)), old = before?.get(r.id);
     if (r.stretches) {
       for (const s of r.stretches) {
@@ -283,7 +295,8 @@ function fitAlong(d: Design, before?: Map<string, number>) {
   }
   const roads = new Map(d.roads.map(r => [r.id, r]));
   d.crossings = d.crossings.filter(c => roads.has(c.road));
-  for (const c of d.crossings) c.along = cm(Math.max(0, Math.min(length(roads.get(c.road)!.points), c.along)));
+  for (const c of d.crossings)
+    if (touched.has(c.road)) c.along = Math.max(0, Math.min(cm(length(roads.get(c.road)!.points)), c.along));
 }
 
 /** A signal none of whose nodes is a road's end any more goes (its junction was taken apart). */
@@ -308,4 +321,98 @@ export function road(d: Design, id: string): Road {
   const r = d.roads.find(x => x.id === id);
   if (!r) throw new Error(`no road ${id}`);
   return r;
+}
+
+// ---- the stale area: what a running rebuild will replace (#2097)
+
+/** Two lines this close are neighbours in #2077's road graph (DesignGraph.Near): a shared node, an end on a line, a core's room. */
+export const NEAR = 30;
+/** Hops of that graph an edit reaches (DesignEdit.Scope.ReachHops), and how far past a reached line its tiles are (TileMargin). */
+export const REACH_HOPS = 2, TILE_MARGIN = 30;
+
+/**
+ * The km tiles (design indices "i,j") an edit from `before` to `after` may change, for the plan to grey while RoadGen rebuilds
+ * them. It follows #2077's rule (DesignEdit) without its bike strokes: the changed roads (old and new), the roads at a changed
+ * signal's nodes, a changed crossing's road, the roads within 60 m of a changed tram stop and 200 m of a changed building are the
+ * seeds; the roads within two hops of them (lines within 30 m are neighbours) in either design are reached; their tiles are those
+ * their lines come within 30 m of. "all" when the area, the names or the zones changed (a whole build). A guess at RoadGen's
+ * answer, not the answer: the result's own tiles are drawn fresh when they land, and editor-timing.mjs counts the misses.
+ */
+export function staleTiles(before: Design, after: Design): Set<string> | "all" {
+  const frame = (d: Design) => JSON.stringify([d.area, d.ids, d.name, d.label, d.zones]);
+  if (frame(before) !== frame(after)) return "all";
+  const seeds = new Set<string>();
+  const changed = <T extends { id: string }>(was: T[], now: T[]) => {
+    const a = new Map(was.map(x => [x.id, JSON.stringify(x)])), b = new Map(now.map(x => [x.id, JSON.stringify(x)]));
+    return { was: was.filter(x => a.get(x.id) !== b.get(x.id)), now: now.filter(x => a.get(x.id) !== b.get(x.id)) };
+  };
+  const roads = changed(before.roads, after.roads);
+  for (const r of [...roads.was, ...roads.now]) seeds.add(r.id);
+  const signals = changed(before.signals, after.signals), crossings = changed(before.crossings, after.crossings);
+  const stops = changed(before.tramStops, after.tramStops), buildings = changed(before.buildings, after.buildings);
+  for (const d of [before, after]) {
+    for (const s of [...signals.was, ...signals.now]) for (const n of [s.at, ...(s.nodes ?? [])])
+      for (const r of d.roads) if (r.points.some(p => same(p, n))) seeds.add(r.id);
+    for (const c of [...crossings.was, ...crossings.now]) seeds.add(c.road);
+    for (const t of [...stops.was, ...stops.now]) for (const r of d.roads) if (lineDist(r.points, t.at) <= 60) seeds.add(r.id);
+    for (const b of [...buildings.was, ...buildings.now]) {
+      const mid: Pt = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2], half = Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1]) / 2;
+      for (const r of d.roads) if (lineDist(r.points, mid) <= 200 + half) seeds.add(r.id);
+    }
+  }
+  const out = new Set<string>();
+  const W = after.area.tilesE, H = after.area.tilesN;
+  for (const b of [...buildings.was, ...buildings.now]) tilesNear([b.min, b.max], 0, W, H, out);
+  for (const d of [before, after]) {
+    const graph = neighbours(d);
+    let front = new Set([...seeds].filter(id => graph.has(id)));
+    const reached = new Set(front);
+    for (let hop = 0; hop < REACH_HOPS; hop++) {
+      const next = new Set<string>();
+      for (const id of front) for (const n of graph.get(id) ?? []) if (!reached.has(n)) { reached.add(n); next.add(n); }
+      front = next;
+    }
+    for (const r of d.roads) if (reached.has(r.id)) tilesNear(r.points, TILE_MARGIN, W, H, out);
+  }
+  return out;
+}
+
+/** The km tiles each segment of the line comes within `m` metres of (its box grown by m: a slight overcount on diagonals). */
+function tilesNear(pts: Pt[], m: number, W: number, H: number, out: Set<string>) {
+  for (let k = 0; k < pts.length; k++) {
+    const a = pts[k], b = pts[Math.min(k + 1, pts.length - 1)];
+    for (let i = Math.max(0, Math.floor((Math.min(a[0], b[0]) - m) / 1000)); i <= Math.min(W - 1, Math.floor((Math.max(a[0], b[0]) + m) / 1000)); i++)
+      for (let j = Math.max(0, Math.floor((Math.min(a[1], b[1]) - m) / 1000)); j <= Math.min(H - 1, Math.floor((Math.max(a[1], b[1]) + m) / 1000)); j++)
+        out.add(i + "," + j);
+  }
+}
+
+function lineDist(pts: Pt[], p: Pt): number { return pts.length > 1 ? project(pts, p).d : pts.length ? dist(pts[0], p) : Infinity; }
+
+/** Distance between segments ab and cd (0 where they cross). */
+function segDist(a: Pt, b: Pt, c: Pt, d: Pt): number {
+  if (cross(a, b, c, d)) return 0;
+  return Math.min(lineDist([a, b], c), lineDist([a, b], d), lineDist([c, d], a), lineDist([c, d], b));
+}
+
+/** Every line's neighbours: the lines passing within NEAR of it, found through a 100 m grid of their segments. */
+function neighbours(d: Design): Map<string, Set<string>> {
+  const cell = 100;
+  const grid = new Map<string, { id: string; a: Pt; b: Pt }[]>();
+  const graph = new Map<string, Set<string>>(d.roads.map(r => [r.id, new Set<string>()]));
+  for (const r of d.roads) for (let k = 1; k < r.points.length; k++) {
+    const a = r.points[k - 1], b = r.points[k], seg = { id: r.id, a, b };
+    for (let i = Math.floor((Math.min(a[0], b[0]) - NEAR) / cell); i <= Math.floor((Math.max(a[0], b[0]) + NEAR) / cell); i++)
+      for (let j = Math.floor((Math.min(a[1], b[1]) - NEAR) / cell); j <= Math.floor((Math.max(a[1], b[1]) + NEAR) / cell); j++) {
+        const key = i + "," + j;
+        const list = grid.get(key) ?? [];
+        for (const o of list) {
+          if (o.id === r.id || graph.get(r.id)!.has(o.id)) continue;
+          if (segDist(a, b, o.a, o.b) <= NEAR) { graph.get(r.id)!.add(o.id); graph.get(o.id)!.add(r.id); }
+        }
+        list.push(seg);
+        grid.set(key, list);
+      }
+  }
+  return graph;
 }

@@ -15,7 +15,8 @@ namespace UnitSport.World;
 /// (<see cref="Capture"/>); <c>--feed</c> spawns cars into the junction's approaches so one forms.
 /// With <c>--crossing</c> (#124) it watches the rail at <c>--at</c> instead (a level crossing):
 /// spawns a train there and fails unless its units roll over it with their wheels on the road
-/// surface (the groove paint), within 5 cm.
+/// surface (the groove paint), within 5 cm. With <c>--tracks</c> (#2063) it watches the trains round <c>--at</c> against the
+/// tracks drawn there (<see cref="Tracks"/>).
 /// </summary>
 public partial class TrafficProbe : Node
 {
@@ -77,6 +78,7 @@ public partial class TrafficProbe : Node
     {
         _t += delta;
         if (_crossing) { Crossing(); return; }
+        if (_tracks) { Tracks(); return; }
         // with --at (#353) the camera stays over that point, so the traffic lives around it
         if (!_placed && _stay && _traffic.Roads is { } near)
         {

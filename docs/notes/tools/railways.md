@@ -6,6 +6,22 @@
   (`RoadMeshBuilder.AppendRails`) at 1.435 m / 1.0 m gauge, doubled for two-track lines.
   Sleepers are a shader stripe, not geometry — at 0.65 m spacing they would cost tens of
   thousands of triangles per km for a few pixels.
+- **Separate tracks (#2063, `docs/plans/rail-network.md`)**: TLM draws every track as a row of its own. The axis row of a
+  double-track line (`achse_dkm` Wahr, `anzahl_spuren` 2, read as `DoubleTrack`) is ONE of the two tracks; the other is its own
+  row ~3.8 m off (CH medians: standard gauge 3.8 m, metre gauge 4.0 m; base tunnels: the other tube tens of metres off).
+  Drawing the axis as two tracks +-2.2 m put a phantom pair on every double-track line (D:'s Lausanne tiles: 31% of drawn track
+  on top of another, TLM's own rows 3%). The network stage's `Network/RailTracks` (before anything reads the lines; not trams,
+  not funiculars): an axis with a parallel rail 2.5-6.5 m off (5% of its 5 m samples) or within 60 m (30%) is one track
+  (`DoubleTrack` cleared, 4.6/3.6 m width); a row whose nearest parallel rail is mostly an axis is its partner; a lone axis gets
+  a generated partner where another line's track ends beside its own ends (snapped onto them), else keeps the doubled drawing.
+  Direction of running: left-hand, so a track with its partner on its right runs along its drawing (`RoadRail.Running` +1).
+  Ballast half-widths cut halfway to a close parallel track. Written as section `RATR` (`RoadRail`, `road-format-v3`); the
+  renderer cuts the ballast, `LaneEdge.Running` starts AI trains the right way. Rails also run through every switch now (a
+  junction cap trimmed both tracks at each switch: Lausanne 15 tiles 3,842 -> 3,591 junctions, drawn rail 53 -> 62 km).
+  Check: `RoadGen --rail-check --chunks DIR [--tiles e0-e1,n0-n1]`: drawn tracks on top of another (parallel within 2.8 m, 30 m
+  clear of segment ends) against the same tiles with each source row as one track; fails past 0.5 points more. Lausanne 15
+  tiles rewritten: 7.78% = 7.78%; D:'s: 31.2% vs 3.2%. Stats line `separate tracks (#2063)` in the rewrite log (Lausanne: 51 axes,
+  49 partners within 6.5 m, 2 further off, none generated, 105 tracks with a direction, 1.5 s).
 - **Rails embedded in the road (#124)**: the network stage (`tools/RoadGen/Network/RailRoadOverlap.cs`)
   cuts every ground-level rail (not bridge, tunnel or funicular) where its centreline runs inside a
   carriageway (class Lane or wider, or Platz; untrimmed lines at the #117 planned width and shifted plan, so junction areas count and a

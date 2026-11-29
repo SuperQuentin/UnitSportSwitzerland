@@ -60,6 +60,8 @@ for (const [src, [name, script]] of Object.entries(pages)) {
   writeFileSync(join(out, name), html);
 }
 cpSync(join(here, "../RoadGen/Design/examples/signal-test-region.json"), join(out, "design.json"));
+// the editor's OSM starting points (#2109): the importer's fixtures and their README (ODbL)
+cpSync(join(here, "../RoadGen/Design/Osm/fixtures"), join(out, "examples"), { recursive: true, filter: f => !f.endsWith("fetch.mjs") });
 
 // licence texts: the app's, and the .NET runtime pack's (its LICENSE and THIRD-PARTY-NOTICES)
 mkdirSync(join(out, "licenses"));

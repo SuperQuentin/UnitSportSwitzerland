@@ -176,6 +176,8 @@ public static partial class TransitStage
 
         // 2. the OSM relations of the lines, then their ways and nodes, near their stops
         var wanted = todo.Select(t => (t.OsmRoute, t.Key.ShortName)).ToHashSet();
+        // a trolleybus line (#1107) is a bus line in GTFS and a route=trolleybus relation in OSM
+        foreach (var t in todo.Where(t => t.OsmRoute == "bus").ToList()) wanted.Add(("trolleybus", t.Key.ShortName));
         var rels = PbfReader.Read(pbf, jobs, new PbfReader.Filter
         {
             KeepNode = (_, _) => false, KeepWay = _ => false, WayTags = new HashSet<string>(),
@@ -240,7 +242,8 @@ public static partial class TransitStage
 
         foreach (var t in todo)
         {
-            var mine = paths.Where(p => p.Rel.Tags.GetValueOrDefault("ref") == t.Key.ShortName && p.Rel.Tags.GetValueOrDefault("route") == t.OsmRoute).ToList();
+            var mine = paths.Where(p => p.Rel.Tags.GetValueOrDefault("ref") == t.Key.ShortName
+                && (p.Rel.Tags.GetValueOrDefault("route") == t.OsmRoute || t.OsmRoute == "bus" && p.Rel.Tags.GetValueOrDefault("route") == "trolleybus")).ToList();
             if (mine.Count == 0) { Skip(t.Key, $"no OSM route={t.OsmRoute} relation ref={t.Key.ShortName} near its stops"); continue; }
             var line = BuildLine(geo, t.Key, t.Feed, t.Hour, t.Stops, t.Mode, mine, t.Mode == TransitMode.Tram ? tracks : roads, platforms,
                 t.Mode == TransitMode.Tram ? tramStops : null, $"GTFS {Path.GetFileName(gtfsZip)} {date} {hour:00}:00", Log, out string? why);
@@ -262,6 +265,8 @@ public static partial class TransitStage
         {
             Id = $"{Gtfs.Slug(feed.Agency)}-{key.ShortName}", Number = key.ShortName, Operator = feed.Agency, Mode = mode,
             Colour = feed.Colour, TextColour = feed.TextColour,
+            // a bus line whose OSM route is a trolleybus's: its buses run under wire (#1107)
+            Trolleybus = mode == TransitMode.Bus && paths.Any(p => p.Rel.Tags.GetValueOrDefault("route") == "trolleybus"),
             Source = $"{source}; route (c) OpenStreetMap contributors, ODbL; {(mode == TransitMode.Tram ? "tram tracks" : "roads")} swissTLM3D",
         };
         for (int pi = 0; pi < hourResult.Patterns.Count; pi++)
