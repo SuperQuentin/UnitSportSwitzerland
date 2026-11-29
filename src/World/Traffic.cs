@@ -495,6 +495,16 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     /// <summary>The simulation clock's time of the last step: the time the cars' state is at (#2062 P3 stamps what it sends with it).</summary>
     public double SteppedAt { get; private set; }
+
+    /// <summary>
+    /// Step by the simulation clock (<c>ClockSync.SimNow</c>) instead of the physics ticks' time (#2062 P3): the server's sims,
+    /// whose state the clients draw at that clock's now. A stalled server runs fewer physics ticks than its clock (Godot caps
+    /// the catch-up), so its cars fell behind the time they were stamped with and every client drew them up to a second ahead.
+    /// A step is at most <see cref="MaxClockStep"/> s.
+    /// </summary>
+    public bool ClockSteps { get; init; }
+    public const double MaxClockStep = 0.25;
+    private double _clockAt = double.NaN;
     private int _tickPhase;
     private double _tickCarry;
 
@@ -507,12 +517,19 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             delta = _tickCarry;
             _tickCarry = 0;
         }
+        if (ClockSteps)
+        {
+            double clock = Net.ClockSync.SimNow;
+            if (clock <= _clockAt) return;   // a paused clock (or one read twice in a millisecond): no step
+            delta = double.IsNaN(_clockAt) ? delta : Math.Min(clock - _clockAt, MaxClockStep);
+            _clockAt = clock;
+        }
         float dt = (float)delta;
         if (Focus?.Invoke() is not { } focus) return;
         if (!ExternalGraphs) RebuildIfMoved(focus);
         if (_roads == null || _rails == null) return;
         _signalNow = Terrain.SignalLamps.Clock();
-        SteppedAt = Net.ClockSync.SimNow;
+        SteppedAt = ClockSteps ? _clockAt : Net.ClockSync.SimNow;
         RefreshFoci(focus);
         long whole = Core.CpuClock.Now();
 

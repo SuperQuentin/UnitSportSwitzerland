@@ -26,7 +26,7 @@ public partial class TrafficNetCheck : Node
 
     public const double Every = 0.5;
     public const float Near = 250f;
-    public const int Samples = 40;
+    public const int Samples = 60;
 
     private readonly string _role;
     private readonly Func<FootPlayer?> _local;

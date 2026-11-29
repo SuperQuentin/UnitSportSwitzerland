@@ -191,6 +191,7 @@ public partial class ServerTraffic : Node
             Name = $"Traffic{h.Region.Id}",
             Drawn = false,
             TickEvery = 2,
+            ClockSteps = true,
             Focus = () => h.World.Count > 0 ? h.World[0] : null,
             Foci = () => h.World,
             CarBudget = () => h.Cars,
