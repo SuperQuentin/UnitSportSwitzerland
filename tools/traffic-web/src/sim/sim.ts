@@ -855,7 +855,10 @@ export class Simulation {
         const d = before + z.otherAt - e.s;
         if (e.s - e.car.len > z.otherOut && before === 0) continue;   // past it
         if (d < -e.car.len) continue;
-        if (d < 2 || d / Math.max(e.car.v, e.car.mode === WALKER ? 1 : 0.1) < GAP_ACCEPT) return true;
+        // (its time there: at its speed, or from a standstill at its acceleration, whichever is sooner: a car at the line about to get
+        // its green, 23 m from the zone, counted as never coming at 0 m/s)
+        const reach = Math.min(d / Math.max(e.car.v, e.car.mode === WALKER ? 1 : 0.1), Math.sqrt(2 * Math.max(0, d) / MODE_PARAMS[e.car.mode].accel));
+        if (d < 2 || reach < GAP_ACCEPT) return true;
       }
       if (depth >= 2 || before > 80) return false;
       for (const p of lanes[lane].prev) if (check(p, before + lanes[p].length, depth + 1)) return true;

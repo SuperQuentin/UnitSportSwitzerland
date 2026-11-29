@@ -43,7 +43,15 @@ Build and serve as above (or `PAGE_ONLY=1` with a native `region.json` beside `i
 
 - [ ] Play at 1x, 4x and 10x over the whole region and at a junction → cars move smoothly, the page stays responsive (10x is about half a core with ~2,800 cars); the lights' colours match the cars stopping and going.
 - [ ] Watch a few cycles at J1, J7 (double left) and J13 (artery) → queues form at red and start car by car on green, cars change into pockets before the line, left turns wait for gaps where they must, nobody drives through another car.
-- [ ] Change the seed, Restart, untick Cars → the traffic starts again from empty roads (the same seed looks the same), the scrubber works again with cars off.
+- [ ] Change the seed, Restart, untick Traffic → the traffic starts again from empty roads (the same seed looks the same), the scrubber works again with traffic off.
+
+## Riders, walkers and trams on the lights page ([#2104](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2104), [#2101](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2101))
+
+As above, visible. Checked headless only (screenshots and a GIF of J15).
+
+- [ ] At J14, J15 and J17 (trams) watch two cycles → riders keep to the bike lanes and stop at their own lines, walkers cross only on their green (a two-stage crossing waits on the island), turning cars wait for the walkers on their crosswalk, trams stop at the stop (yellow dot while the doors are open) and at their red, no one drives through anyone.
+- [ ] Untick Riders, then Walkers, then Trams → that mode stops coming and disappears, the counts say so; tick them again → they come back.
+- [ ] Zoomed out to the whole region → riders and walkers stay readable as small figures, the page stays responsive at 4x.
 
 ## The road editor in the browser ([#2089](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2089), [#2086](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2086))
 
