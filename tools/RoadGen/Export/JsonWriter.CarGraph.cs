@@ -375,6 +375,25 @@ public static partial class JsonWriter
                 }
             foreach (var l in _lanes) if (l.Bendable) Bend(l, lines[l.Segment]!);
 
+            // two car paths between the same lanes (an imported two-lane road whose lanes the graph joins into one at both ends): one
+            // is enough (cars on the twins drove side by side 1.65 m apart); the later is left unjoined
+            var twins = new HashSet<string>();
+            for (int i = 0; i < _lanes.Count; i++)
+            {
+                var l = _lanes[i];
+                if (l.Kind != "path" || l.Prev.Count == 0 || l.Next.Count == 0) continue;
+                string key = string.Join(",", l.Prev.OrderBy(x => x)) + "|" + string.Join(",", l.Next.OrderBy(x => x));
+                if (twins.Add(key)) continue;
+                foreach (int p in l.Prev) _lanes[p].Next.Remove(i);
+                foreach (int n in l.Next) _lanes[n].Prev.Remove(i);
+                l.Prev.Clear();
+                l.Next.Clear();
+            }
+
+            // two lanes the same way closer than a car is wide (an imported road narrower than its lanes: two lanes in 3.3 m): one space,
+            // its cars in single file (side by side they overlapped)
+            ShareAlong(Enumerable.Range(0, _lanes.Count).Where(i => _lanes[i].Modes == ModeCar && !_lanes[i].Junction).ToList(), 2 * CarHalf, neighbours: true);
+
             // the other modes (#2101): riders, trams, walkers, then everyone's stop lines and where they meet
             BuildRiderLanes();
             BuildTramLanes();
@@ -511,9 +530,10 @@ public static partial class JsonWriter
                 float right = shared ? 0.3f : fwd ? RoadCrossSection.TwoWayLaneOffset(seg.Width, rightBike, leftBike, fw, back)
                     : RoadCrossSection.TwoWayLaneOffset(seg.Width, leftBike, rightBike, back, fw);
                 // one lane each way narrower than a car (a Kernfahrbahn's shared core, a narrow road): two cars meeting keep a car's
-                // half width and a little off the centre where the road has the room (onto the bike lane's edge, as drivers do)
+                // half width and a little off the centre (onto the bike lane's edge or the verge, as drivers do: on an imported road
+                // 3 m wide, two cars meeting 1.5 m apart overlapped)
                 if (fw == 1 && back == 1 || shared)
-                    right = Math.Max(right, Math.Min(ConflictPoints.CarBody, seg.Width * 0.5f - 0.9f));
+                    right = Math.Max(right, CarHalf);
                 float lw = shared ? 0f : RoadCrossSection.TwoWayLaneWidth(seg.Width, leftBike, rightBike, back, fw);
                 int n = shared ? 1 : fwd ? fw : back;
                 for (int k = 0; k < n; k++) offsets.Add(right - lw * k);
@@ -672,6 +692,10 @@ public static partial class JsonWriter
             double total = cum[^1], lead = Math.Min(LeadIn, total * (double.IsNaN(endTo) || double.IsNaN(startTo) ? 1 : 0.5));
             double sign = l.Forward ? 1 : -1;
             double usual = l.EndOffset;   // a plain lane keeps one offset
+            // (a two-way piece's lane keeps a car's half width off the centre even where its paths lie nearer it: an imported road 3 m
+            // wide eased both ways onto paths 1.5 m apart, and two cars meeting overlapped)
+            var at = _segments[l.Segment].Seg.Attributes;
+            bool twoWay = at.OneWay == 0 && (_segments[l.Segment].Seg.Flags & RoadFlags.Divided) == 0 && _segments[l.Segment].Seg.Class != RoadClass.Ramp;
             var travel = Cumulative(l.Pts);
             var pts = new List<(double X, double Y)>(l.Pts.Count);
             for (int i = 0; i < l.Pts.Count; i++)
@@ -681,6 +705,7 @@ public static partial class JsonWriter
                 double o = usual;
                 if (!double.IsNaN(endTo) && along > total - lead) o += (endTo - usual) * Math.Clamp((along - (total - lead)) / Math.Max(1e-6, lead - 10), 0, 1);
                 if (!double.IsNaN(startTo) && along < lead) o += (startTo - usual) * Math.Clamp((lead - along) / Math.Max(1e-6, lead - 10), 0, 1);
+                if (twoWay) o = Math.Max(o, CarHalf);
                 double s = l.Forward ? along : total - along;
                 var (x, y, nx, ny) = At(line, cum, normals, s);
                 pts.Add((x + nx * sign * o, y + ny * sign * o));

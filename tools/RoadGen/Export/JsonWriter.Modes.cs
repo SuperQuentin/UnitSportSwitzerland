@@ -427,7 +427,7 @@ public static partial class JsonWriter
         /// The car lanes each of <paramref name="movers"/> runs in, the same way within <paramref name="reach"/> of its line (a street tram's,
         /// a rider's in the car lane): each a stretch both lanes list (their movers are in each other's way).
         /// </summary>
-        private void ShareAlong(IEnumerable<int> movers, double reach)
+        private void ShareAlong(IEnumerable<int> movers, double reach, bool neighbours = false)
         {
             const double Step = 2;
             var carGrid = new SegGrid(16);
@@ -465,6 +465,8 @@ public static partial class JsonWriter
                     carGrid.Visit(q, q, reach, (a, b, owner) =>
                     {
                         int ci = owner / 10000, i = owner % 10000;
+                        // (car lanes with each other: only the lanes beside it, each pair once)
+                        if (neighbours && (ci <= li || l.Left != ci && l.Right != ci)) return;
                         // not past either end of the car lane (a rail running on into the junction met the car lane's last point
                         // from 4 m beyond it, and the stretch mapped the tram 4 m short of the car standing beside it)
                         var ab = Sub(b, a);

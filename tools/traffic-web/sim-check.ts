@@ -103,6 +103,8 @@ clock = performance.now();
 const sim = new Simulation(graph, seed, { rate });
 const steps = Math.round(minutes * 60 / sim.dt), perSecond = Math.round(1 / sim.dt);
 const pairCount = new Map<string, number>();
+// overlap samples per pair of lanes (the same few places make most of them)
+const lanePairs = new Map<string, number>();
 let overlapCount = 0, maxCars = 0;
 const firstOverlaps: string[] = [];
 let halfSpawned = 0, halfArrived = 0;
@@ -117,6 +119,8 @@ for (let i = 1; i <= steps; i++) {
       const ca = sim.cars[a], cb = sim.cars[b];
       const key = [name(ca.mode), name(cb.mode)].sort().join("/");
       pairCount.set(key, (pairCount.get(key) ?? 0) + 1);
+      const lp = ca.lane < cb.lane ? `${ca.lane} ${lanes[ca.lane].kind} / ${cb.lane} ${lanes[cb.lane].kind}` : `${cb.lane} ${lanes[cb.lane].kind} / ${ca.lane} ${lanes[ca.lane].kind}`;
+      lanePairs.set(lp, (lanePairs.get(lp) ?? 0) + 1);
       // (the first three of each pair of modes)
       if (firstOverlaps.filter(x => x.includes(`[${key}]`)).length < 3)
         firstOverlaps.push(`[${key}] t=${sim.t.toFixed(1)} ${name(ca.mode)} ${ca.id} (lane ${ca.lane} ${lanes[ca.lane].kind} s ${ca.s.toFixed(1)}) and ${name(cb.mode)} ${cb.id} (lane ${cb.lane} ${lanes[cb.lane].kind} s ${cb.s.toFixed(1)})`);
@@ -132,6 +136,7 @@ console.log(`[sim-check] seed ${seed}, ${minutes} simulated min at rate ${rate} 
 
 console.log(`[sim-check] overlaps: ${overlapCount} (pairs over the per-second samples${pairCount.size ? ": " + [...pairCount].map(([k, n]) => `${k} ${n}`).join(", ") : ""})`);
 for (const s of firstOverlaps) console.log(`  ${s}`);
+if (lanePairs.size > 0) console.log(`  by lanes (${lanePairs.size} pairs): ${[...lanePairs].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, n]) => `${k}: ${n}`).join("; ")}`);
 if (overlapCount > 0) fail(`${overlapCount} overlapping pairs`);
 
 const runs = (m: Mode) => st.redRuns.filter(r => r.mode === m);

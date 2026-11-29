@@ -316,9 +316,12 @@ export function buildGraph(region: Region): Graph {
     if (l.junction || l.modes !== CAR) continue;
     const side = [l.left, l.right].filter(n => n >= 0).map(n => lanes[n]);
     if (side.length === 0) continue;
-    const clear = (s: number) => { const p = pointAt(l, s); return side.every(n => project(n, p.x, p.y).dist >= SIDE_BY_SIDE); };
-    if (l.prev.length === 0) { let s = l.openFrom; while (s < l.openTo && !clear(s)) s += 0.5; l.openFrom = s; }
-    if (l.next.length === 0) { let s = l.openTo; while (s > l.openFrom && !clear(s)) s -= 0.5; l.openTo = s; }
+    // (beside a lane that goes on past where this one starts or ends: two lanes 2.25 m apart both starting at an imported area's
+    // edge clipped each other away, and the endpoint there had no lane)
+    const clear = (s: number, by: Lane[]) => { const p = pointAt(l, s); return by.every(n => project(n, p.x, p.y).dist >= SIDE_BY_SIDE); };
+    const before = side.filter(n => n.prev.length > 0), after = side.filter(n => n.next.length > 0);
+    if (l.prev.length === 0 && before.length > 0) { let s = l.openFrom; while (s < l.openTo && !clear(s, before)) s += 0.5; l.openFrom = s; }
+    if (l.next.length === 0 && after.length > 0) { let s = l.openTo; while (s > l.openFrom && !clear(s, after)) s -= 0.5; l.openTo = s; }
   }
   for (const l of lanes) {
     if (l.modes !== CAR) continue;
