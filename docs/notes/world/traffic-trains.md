@@ -15,6 +15,9 @@
   bends (3 m/s² lateral, `Terrain.Format.TurnSpeed`, the same the lights are timed for, #979) and for the car or player ahead. Density: Settings → Time of day (`TrafficCars`,
   35, ~half at night; `Trains`); `--traffic N`. Check: `<godot> --path . -- --trafficcheck[,out.png]
   [--time h]` — 40 s over the nearest motorway, chases a car then a train, fails if nothing moved.
+- **Trains on their own track (#2063)**: a tile with `RATR` draws each track as its own segment (no `DoubleTrack`, so no
+  `TrackOffset`: a train runs on the rail), and `LaneEdge.Running` (left-hand running) sets which way a spawned train goes;
+  without it either way, as before (the coin is drawn either way, so pinned film seeds keep their stream).
 - **Junction ends joined** (`LaneGraph.JoinTrimmedEnds`, #85): the road generator trims roads back from
   their junction polygon, so ends at a junction do not share a key; unjoined, every such junction was a
   dead end and cars turned round on the spot mid-junction. Ends nothing else meets, ≤ 18 m apart and
