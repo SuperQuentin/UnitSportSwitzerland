@@ -141,7 +141,9 @@ public partial class Handshake : Node
     /// 98 (#2105 B1): World/Transit's RPCs (RequestAll, Record, Gone, RequestSeat, SeatAnswer, RequestStand,
     /// RequestButton): the boarding contract's records, seats and door buttons.
     /// 99: FootPlayer.TrackLegs (#71: a driven train's legs, long[] on change) and RideKind.Train 206, its consist in TrailerCode.
-    public const int Protocol = 99;
+    /// 100 (#2062 P3): World/TrafficNet Reliable and Unreliable (channel 6): the server's cars to the players near them, as
+    /// spawns, paths (geometry in the region's anchor frame), motions along them and despawns (TrafficWire's blocks).
+    public const int Protocol = 100;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

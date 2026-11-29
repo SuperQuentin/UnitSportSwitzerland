@@ -1,0 +1,83 @@
+"""Pairs tools/trafficnetcheck.sh's logs (#2062 P3, src/World/TrafficNetCheck.cs): each car a client drew against the
+server's truth for that car (moved on along its forward to the sample's time), and the two clients' samples of the same
+car at the same instant. Prints the errors; exit 0 when they are within the bar.
+   python tools/trafficnetcheck.py <server.log> <a.log> <b.log>"""
+import bisect
+import math
+import re
+import sys
+
+LINE = re.compile(r"\[trafficnetcheck (\w+)\] (truth|drawn) (.*)")
+# the bar: drawn within this of the truth (95th percentile, worst), and the clients' copies within this of each other
+P95, WORST, PEERS_P95, MIN_PAIRS = 0.5, 2.0, 0.5, 100
+
+
+def read(path):
+    rows = []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = LINE.search(line)
+            if m:
+                rows.append((m.group(2), m.group(3).split()))
+    return rows
+
+
+def pct(xs, p):
+    xs = sorted(xs)
+    return xs[min(len(xs) - 1, int(p * len(xs)))] if xs else float("nan")
+
+
+def main(server, a, b):
+    truth = {}  # id -> sorted [(t, pos, fwd, speed)]
+    for kind, f in read(server):
+        if kind != "truth":
+            continue
+        t, cid = float(f[0]), int(f[1])
+        pos = tuple(map(float, f[2:5]))
+        fwd = tuple(map(float, f[5:8]))
+        truth.setdefault(cid, []).append((t, pos, fwd, float(f[8])))
+    for v in truth.values():
+        v.sort()
+    times = {cid: [r[0] for r in v] for cid, v in truth.items()}
+
+    ok = True
+    drawn_by = {}
+    for name, path in (("A", a), ("B", b)):
+        errs, vert = [], []
+        drawn_by[name] = {}
+        for kind, f in read(path):
+            if kind != "drawn":
+                continue
+            t, cid = float(f[0]), int(f[1])
+            pos = tuple(map(float, f[2:5]))
+            drawn_by[name][(round(t / 0.5), cid)] = pos
+            if cid not in truth:
+                continue
+            k = bisect.bisect_left(times[cid], t)
+            near = [j for j in (k - 1, k) if 0 <= j < len(times[cid])]
+            if not near:
+                continue
+            j = min(near, key=lambda j: abs(times[cid][j] - t))
+            tt, tp, tf, sp = truth[cid][j]
+            if abs(tt - t) > 0.1:
+                continue
+            moved = tuple(tp[i] + tf[i] * sp * (t - tt) for i in range(3))
+            d = [pos[i] - moved[i] for i in range(3)]
+            errs.append(math.sqrt(sum(x * x for x in d)))
+            up = [moved[i] / math.sqrt(sum(m * m for m in moved)) for i in range(3)]
+            vert.append(sum(d[i] * up[i] for i in range(3)))
+        print(f"[trafficnetcheck] {name}: {len(errs)} samples paired with the truth: median {pct(errs, 0.5):.3f} m, "
+              f"95% {pct(errs, 0.95):.3f} m, worst {max(errs, default=float('nan')):.3f} m; vertical median {pct(vert, 0.5):+.3f} m")
+        if len(errs) < MIN_PAIRS or pct(errs, 0.95) > P95 or max(errs) > WORST:
+            ok = False
+    shared = set(drawn_by["A"]) & set(drawn_by["B"])
+    gaps = [math.dist(drawn_by["A"][k], drawn_by["B"][k]) for k in shared]
+    print(f"[trafficnetcheck] A and B: {len(shared)} samples of the same car at the same instant, {len({k[1] for k in shared})} cars: "
+          f"median {pct(gaps, 0.5):.3f} m, 95% {pct(gaps, 0.95):.3f} m, worst {max(gaps, default=float('nan')):.3f} m")
+    if len(shared) < MIN_PAIRS // 2 or pct(gaps, 0.95) > PEERS_P95:
+        ok = False
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(*sys.argv[1:4]))

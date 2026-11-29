@@ -7,6 +7,13 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## The server's traffic on two clients (#2062 P3)
+
+A server with `--servertraffic` (the junction fixture, or real leaves with `--chunks D:/...`), two windowed clients, Cartoon, `--date 2027-07-15 --time 12`.
+- [ ] Stand at a junction on both clients side by side → the same cars, in the same paints, at the same places; they turn, stop at the lights and pull away smoothly, never jumping or stuttering
+- [ ] Walk into a car's way, then drive a car next to the traffic → the cars are solid on the client (you bump into them); note what the server's cars do about you (stopping for a client's car is P5)
+- [ ] Fly 1 km away and come back → the cars there go and new ones come in without a pop at close range
+
 ## Boarding a server-run vehicle (#2105 B1, the contract)
 
 Online, with a server-run test bus (`--transitcheck server` on the server, then walk up to the bus beside you).

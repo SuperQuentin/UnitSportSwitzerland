@@ -73,6 +73,10 @@ public partial class ServerTraffic : Node
 
     public IReadOnlyDictionary<int, Host> Hosts => _hosts;
 
+    public static ServerTraffic? Instance { get; private set; }
+    public override void _EnterTree() => Instance = this;
+    public override void _ExitTree() { if (Instance == this) Instance = null; }
+
     public ServerTraffic(Func<CubeKey, RoadTile?> roadsOf, Func<IEnumerable<FootPlayer>> bodies)
     {
         Name = NodeName;

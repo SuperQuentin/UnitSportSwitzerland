@@ -925,6 +925,10 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // the earth world (#1636): its graphs from the leaves round the view
             if (_earth != null) _traffic.LeafRoads = _earth.Leaves.RoadsOf;
             AddChild(_traffic);
+            // the server's traffic, where a server sends it (#2062 P3): drawn here, the local cars giving way to it
+            var view = new World.TrafficView(origin);
+            AddChild(view);
+            World.TrafficNet.Create(this, () => System.Linq.Enumerable.Empty<Player.FootPlayer>()).View = view;
         }
         // traffic endpoints (#971): the server's list (same node path as its), every client running them on its own cars; the
         // test world's cars come from them alone (its marker beside the tiles)
@@ -1258,6 +1262,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // boarding the vehicles the server runs on lines (#2105); offline this world is the server and its players are its own
         World.TransitService.Create(this, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>());
         if (World.TransitCheck.Role is { } transitRole and not "server") AddChild(new World.TransitCheck(transitRole, () => LocalPlayer));
+        if (World.TrafficNetCheck.Role is { } trafficRole and not "server") AddChild(new World.TrafficNetCheck(trafficRole, () => LocalPlayer));
         if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: false));
         if (_earth != null && Terrain.Earth.FillAgreeProbe.Point is var (fillE, fillN)) AddChild(new Terrain.Earth.FillAgreeProbe(_earth, server: false, fillE, fillN));
         if (_earth != null && Terrain.Earth.DressCheck.Stop is var (dressE, dressN)) AddChild(new Terrain.Earth.DressCheck(_earth, server: false, dressE, dressN));

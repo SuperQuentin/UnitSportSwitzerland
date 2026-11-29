@@ -492,6 +492,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// together); 1, every tick, a client's.
     /// </summary>
     public int TickEvery { get; init; } = 1;
+
+    /// <summary>The simulation clock's time of the last step: the time the cars' state is at (#2062 P3 stamps what it sends with it).</summary>
+    public double SteppedAt { get; private set; }
     private int _tickPhase;
     private double _tickCarry;
 
@@ -509,6 +512,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (!ExternalGraphs) RebuildIfMoved(focus);
         if (_roads == null || _rails == null) return;
         _signalNow = Terrain.SignalLamps.Clock();
+        SteppedAt = Net.ClockSync.SimNow;
         RefreshFoci(focus);
         long whole = Core.CpuClock.Now();
 
@@ -689,9 +693,11 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     private void AddCar(Route route)
     {
         bool van = _rng.NextDouble() < 0.18;
-        var (body, lamps) = TrafficMeshBuilder.Car(TrafficMeshBuilder.Paints[_rng.Next(TrafficMeshBuilder.Paints.Length)], van);
+        int paint = _rng.Next(TrafficMeshBuilder.Paints.Length);
+        var (body, lamps) = TrafficMeshBuilder.Car(TrafficMeshBuilder.Paints[paint], van);
         var v = new Vehicle(route, CruiseSpeed(route.Edge.Class) * 0.8f, new[] { 0f },
             new[] { Unit(body, lamps, CarDrawn) }) { Reaction = 0.5f + 0.5f * (float)_rng.NextDouble(), Habit = (uint)_rng.Next() };
+        v.Look = (ushort)(paint | (van ? CarLookVan : 0));
         v.Trail = new Vector3[24];
         AddVehicle(v);
         _cars.Add(v);
@@ -1174,6 +1180,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var before = car.Head;
         var (legEdge, legForward) = (car.Route.Edge, car.Route.Forward);
         // (at the end of its way: dropped this tick, queued or not, #1134)
+        car.Odo += car.Speed * dt;
         if (!car.Route.Advance(car.Speed * dt, leg => NextRoad(leg, car))) car.Stuck += 21f;
         if (car.Route.Edge != legEdge) HandOver(car, legEdge, legForward);
         car.Route.Trim(90f);   // the road behind it too: whoever is closing from behind is found on it
@@ -2460,6 +2467,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         train.Speed = Mathf.MoveToward(train.Speed, target, 0.8f * dt);
 
         // the end of the loaded railway: the train leaves the world there
+        train.Odo += train.Speed * dt;
         if (!train.Route.Advance(train.Speed * dt, NextRail)) train.Stuck += 99f;
         train.Route.Trim(train.Offsets[^1] + 30f);
         train.Place(_ => train.Offset);
@@ -2488,6 +2496,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     private void AddVehicle(Vehicle v)
     {
+        v.Id = ++_nextId;
         foreach (var u in v.Units) { AddChild(u); _byBody[u.GetInstanceId()] = v; }
         v.Place(_ => v.Offset);
     }
@@ -2535,6 +2544,43 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public float AverageCarSpeed => _cars.Count == 0 ? 0f : _cars.Average(c => c.Speed);
     public float AverageTrainSpeed => _trains.Count == 0 ? 0f : _trains.Average(c => c.Speed);
     public int CarCount => _cars.Count;
+
+    // ---- #2062 P3: what TrafficNet sends of the cars ----
+
+    /// <summary>A car's look: its paint (<see cref="TrafficMeshBuilder.Paints"/>), and this bit for a van.</summary>
+    public const ushort CarLookVan = 0x100;
+    private uint _nextId;
+
+    /// <summary>A car as the server sends it: its id and look, where its head is and how it moves, how far it has driven along its route, its lateral offset from the route's line, its flags.</summary>
+    public readonly record struct NetCar(uint Id, ushort Look, Vector3 Head, Vector3 Forward, float Speed, float Odo, float Lateral, bool Holding, bool Yielding);
+
+    /// <summary>Car <paramref name="i"/> of <see cref="CarCount"/>, as the server sends it.</summary>
+    public NetCar CarAt(int i)
+    {
+        var c = _cars[i];
+        var (line, dir) = c.Route.At(0f);
+        var right = new Vector3(-dir.Z, 0f, dir.X);
+        float lateral = right.LengthSquared() > 1e-6f ? (c.Head - line).Dot(right.Normalized()) : 0f;
+        return new NetCar(c.Id, c.Look, c.Head, dir, c.Speed, c.Odo, lateral, c.Holding, c.Yield);
+    }
+
+    /// <summary>
+    /// The line of car <paramref name="i"/>'s route from <paramref name="behind"/> m behind its head to as far ahead as its legs are
+    /// chosen (at most <paramref name="ahead"/> m), a point every <paramref name="step"/> m, into <paramref name="into"/>; returns the
+    /// metres it covers ahead of the head.
+    /// </summary>
+    public float CarPath(int i, float behind, float ahead, float step, List<Vector3> into)
+    {
+        into.Clear();
+        var r = _cars[i].Route;
+        // what is chosen ahead: the rest of this leg and the legs after it
+        float known = r.Legs[r.Leg].Edge.Length - r.Arc;
+        for (int k = r.Leg + 1; k < r.Legs.Count; k++) known += r.Legs[k].Edge.Length;
+        float to = Mathf.Min(ahead, known);
+        for (float d = -behind; d < to; d += step) into.Add(r.At(-d).Pos);
+        into.Add(r.At(-to).Pos);
+        return to;
+    }
     /// <summary>Cars driving an edge against its stored or inferred one-way direction (must stay 0).</summary>
     public int WrongWayCars => _cars.Count(c => c.Route.Edge.OneWay != 0 && c.Route.Forward != c.Route.Edge.OneWay > 0);
     public int OneWayEdges => _roads?.Edges.Count(e => e.OneWay != 0) ?? 0;
@@ -2614,6 +2660,10 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public TrainCarRig[]? Rigs;
         public float Offset;
         public Vector3 Head;
+        /// <summary>#2062 P3: the server's id for it, what it looks like (a car: paint index, <see cref="CarLookVan"/>), metres driven along its route.</summary>
+        public uint Id;
+        public ushort Look;
+        public float Odo;
         /// <summary>World velocity of the head (from where it was last step), for a racer's sensing.</summary>
         public Vector3 Vel;
         /// <summary>How far it has pulled over past its usual keep-right, m.</summary>
