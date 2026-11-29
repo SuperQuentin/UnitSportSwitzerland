@@ -17,7 +17,8 @@ var next = build.Rebuild(DesignJson.Read(editedJson));       // the context of t
 build = next;                                               // keep the latest: it holds the building caches
 ```
 
-`Rebuild` diffs the two designs itself (by id), so the editor sends the whole design, not a patch. A change to the area, the ids'
+`Rebuild` diffs the two designs itself (by id), so the editor sends the whole design, not a patch. A design with
+`area.cellM: 250` is planned on 250 m cells (#2123, below): its rebuilds keep or replace cells, the same call, the same km tiles out. A change to the area, the ids'
 scheme, the names or the zones builds it whole; an edit that changes nothing returns the same tiles. Keep one `DesignBuild` per
 design open: it holds the building caches (`SharedBuildings`), which make every later build cheaper while the buildings stay.
 
@@ -60,7 +61,7 @@ zones). `Resolve` works on `DesignGraph`, the roads as a graph: two roads are ne
 
 1. **Seeds**: the changed roads (old and new), the roads at a changed signal's nodes, a changed crossing's road, the roads within
    60 m of a changed tram stop and 200 m of a changed building (the density field reads walls 168 m off).
-2. **Reach**: the roads within `ReachHops` (3) **streets** of the seeds in the old graph and the new (#2123: each hop closes over
+2. **Reach**: the roads within `ReachHops` (4) **streets** of the seeds in the old graph and the new (#2123: each hop closes over
    the chains of ways through nodes where only two car roads meet, `AlongChains`: OSM splits a street into ways at every node, and
    the planners run a street on through them; footpaths and tracks joining a street are no junction of it), and along bike strokes
    from the seeds' neighbours (`AlongStrokes`: straight on, under 30 degrees, 600 m of chain). Their records may change.
@@ -146,6 +147,36 @@ planned again). Under 200 ms there needs either a smaller unit (each record owne
 replacing those of the reached ones inside a tile: a change to the stage's writes, kept byte-identical for the game), or a stage
 several times faster (the profile's spots above, each an exact change like this PR's).
 
+## Numbers on cells (#2123)
+
+Nov 29 2026, natively, Release, a machine shared with other sessions; the default scope (4 street hops of reach, 3 of context,
+30 m); `--design-check` with `--sweep 24` on the test region, the 9 named edits on Geneva Rive's OSM fixture
+(`--design-from-osm tools/RoadGen/Design/Osm/fixtures/geneva-rive.json`: 540 roads in 1 km², 38 signals, 363 crossings,
+sidewalks mapped as their own ways). **Every edit byte-identical** to a full build of the edited design at its grid:
+
+| | edits | rebuild median (max) | full build |
+|---|---|---|---|
+| test region, km tiles | 33 | 806 ms (1.9 s) | 6.1 s |
+| test region, 250 m cells | 33 | **349 ms** (1.8 s) | 6.9 s (13 s for the first) |
+| Geneva Rive, km tiles | 9 | 19.5 s (20.2 s) | 22.5 s |
+| Geneva Rive, 250 m cells | 9 | 26.7 s (34.2 s) | 33.3 s |
+
+- The test region: cells halve a rebuild (its contexts fall from 40-70 roads to 6-30); a full build costs more on cells (more
+  keys per block, more pieces: up to 2x).
+- **Geneva**: no help. An edit's reach spans 8-25 cells (a street there is many short ways, and the planners couple junctions four
+  streets out), and a 250 m cell of it holds about 35 roads, so every context is 460-540 of its 540 roads: a rebuild is a full
+  build. The stage costs about 50-80 ms per road there. An exact rebuild of a dense km² stays a full build until the stage is
+  several times faster (#2140) or records are owned by their junction (rejected for risk, #2123); the editor shows a labelled
+  preview first (#2066's preview issue).
+- Browser: not measured on cells (the editor's designs do not carry `cellM` yet); at #2061's 4-10x, a test-region edit on
+  cells is about 1.4-3.5 s.
+
+### What reached further than the hops said (Geneva, all fixed)
+
+- A street's ways chained through two-road nodes: paint stations and `StreetOn` run on through them (`AlongChains`; footpaths and
+  tracks joining a street are not junctions of it).
+- A stop line four streets from an edited way (a lane count changed the junctions' plans in turn): the reach counts 4 streets.
+
 ## Commands
 
 - `RoadGen --design-check [FILE] --out SCRATCH [--sweep N] [--rebuilds-only] [--only NAME] [--rebuild-scopes "2,3,30,30;..."]`:
@@ -153,4 +184,5 @@ several times faster (the profile's spots above, each an exact change like this 
   moved, lanes, sidewalks, a road removed, a road added, a building, a signal removed, a junction moved, a signal added;
   `--sweep N` adds N over the design: lanes, sidewalks, a removal, a node moved in turn) rebuilt and compared with a full build of
   the edited design, with the rebuild's phases; per scope `reach,context,near,tileMargin[,wanted[,strokes]]`. A failing tile
-  prints what differs (`TileDiff`: the sections, the counts, the first records in one build only).
+  prints what differs (`TileDiff`: the sections, the counts, the first records in one build only) and, on cells, the cells it
+  replaced there and the roads it reached. `--cell M` checks the design on cells (no file build then).
