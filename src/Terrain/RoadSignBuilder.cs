@@ -26,7 +26,7 @@ public static class RoadSignBuilder
     /// <summary>The plate's face stands this far in front of the pole's axis, its back this far behind the face.</summary>
     private const float PlateOffset = RoadSigns.PoleDiameter * 0.5f + 0.01f, PlateThickness = 0.01f;
 
-    public static bool IsSign(RoadPointProp p) => p.Type is PointPropType.YieldSign or PointPropType.MainRoadSign or PointPropType.CantonSign or PointPropType.TramStop;
+    public static bool IsSign(RoadPointProp p) => p.Type is PointPropType.YieldSign or PointPropType.MainRoadSign or PointPropType.CantonSign or PointPropType.TramStop or PointPropType.BusStop;
 
     /// <summary>Appends every sign of the tile to a road mesh under construction.</summary>
     public static void Append(RoadTile tile, List<Vector3> vertices, List<Color> colors, List<Vector2> uvs,
@@ -55,6 +55,8 @@ public static class RoadSignBuilder
             float side = RoadSigns.Side(p.Type, p.Variant), border = RoadSigns.Border(p.Type, p.Variant);
             if (p.Type == PointPropType.TramStop)
                 TramStopPlate(vertices, colors, uvs, uv2s, indices, centre, front, right);
+            else if (p.Type == PointPropType.BusStop)
+                BusStopPlate(vertices, colors, uvs, uv2s, indices, centre, front, right);
             else if (p.Type == PointPropType.CantonSign)
                 CantonPlate(vertices, colors, uvs, uv2s, indices, p.Variant, centre, front, right);
             else if (p.Type == PointPropType.YieldSign)
@@ -148,6 +150,33 @@ public static class RoadSignBuilder
         var white = White.SrgbToLinear();
         foreach (float x in (ReadOnlySpan<float>)[-0.12f, -0.02f, 0.08f])
             Polygon(vertices, colors, uvs, uv2s, indices, white, Rect(c + front * 0.001f, x, -0.02f, x + 0.07f, 0.05f));   // its windows
+    }
+
+    private static readonly Color StopYellow = new(0.98f, 0.80f, 0.12f);
+
+    /// <summary>
+    /// A bus stop's sign (#2064): the tram stop's plate (white, a green edge) with a blue bus on it (its body, windscreen and
+    /// side windows, two wheels) over a yellow band, the colour of the stop's kerb marking. Low-poly, as the other signs.
+    /// </summary>
+    private static void BusStopPlate(List<Vector3> vertices, List<Color> colors, List<Vector2> uvs, List<Vector2> uv2s, List<int> indices,
+        Vector3 centre, Vector3 front, Vector3 right)
+    {
+        float w = RoadSigns.TramStopWidth * 0.5f, h = RoadSigns.TramStopHeight * 0.5f;
+        Vector3[] Rect(Vector3 c, float x0, float y0, float x1, float y1) =>
+            [c + right * x0 + Vector3.Up * y0, c + right * x1 + Vector3.Up * y0, c + right * x1 + Vector3.Up * y1, c + right * x0 + Vector3.Up * y1];
+        Polygon(vertices, colors, uvs, uv2s, indices, Back.SrgbToLinear(), Rect(centre - front * PlateThickness, -w, -h, w, h));
+        Polygon(vertices, colors, uvs, uv2s, indices, StopGreen.SrgbToLinear(), Rect(centre, -w, -h, w, h));
+        Polygon(vertices, colors, uvs, uv2s, indices, White.SrgbToLinear(), Rect(centre + front * 0.001f, -w + 0.03f, -h + 0.03f, w - 0.03f, h - 0.03f));
+        var c = centre + front * 0.002f;
+        Polygon(vertices, colors, uvs, uv2s, indices, StopYellow.SrgbToLinear(), Rect(c, -w + 0.03f, -h + 0.03f, w - 0.03f, -h + 0.10f));   // the band
+        var blue = TramBlue.SrgbToLinear();
+        Polygon(vertices, colors, uvs, uv2s, indices, blue, Rect(c, -0.17f, -0.09f, 0.17f, 0.15f));                 // the body
+        Polygon(vertices, colors, uvs, uv2s, indices, blue, Rect(c, -0.13f, -0.15f, -0.07f, -0.09f));               // the wheels
+        Polygon(vertices, colors, uvs, uv2s, indices, blue, Rect(c, 0.07f, -0.15f, 0.13f, -0.09f));
+        var white = White.SrgbToLinear();
+        foreach (float x in (ReadOnlySpan<float>)[-0.14f, -0.06f, 0.02f])
+            Polygon(vertices, colors, uvs, uv2s, indices, white, Rect(c + front * 0.001f, x, 0.03f, x + 0.06f, 0.11f));    // its side windows
+        Polygon(vertices, colors, uvs, uv2s, indices, white, Rect(c + front * 0.001f, 0.10f, -0.02f, 0.15f, 0.11f));    // the windscreen and door
     }
 
     /// <summary>A canton's shield in two fields: Geneva's yellow and red side by side, Vaud's white over green; others grey.</summary>
