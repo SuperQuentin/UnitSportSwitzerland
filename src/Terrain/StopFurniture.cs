@@ -395,12 +395,18 @@ public static class StopFurniture
         });
     }
 
-    private static ArrayMesh BuildMesh(StopPiece piece, bool lit)
+    private static ArrayMesh BuildMesh(StopPiece piece, bool lit) => Build(All[(int)piece], lit);
+
+    /// <summary>
+    /// A mesh of any parts (in a piece's frame: x right, y up, +Z the road side), as the pieces' own: a stop's totem, whose
+    /// operator colour and line badges are its own (#2071). Build it when what it shows changes, never per frame.
+    /// </summary>
+    public static ArrayMesh Build(IReadOnlyList<Part> parts, bool lit = true)
     {
         ShowcaseTrace.Mark();
         var body = new Lists(true);
         var glass = new Lists(true);
-        foreach (var part in All[(int)piece])
+        foreach (var part in parts)
         {
             var colour = lit ? part.Colour : Dimmed(part.Colour);
             if (part.Glass) Pane(glass, part, colour.SrgbToLinear(), part.Turn, Vector3.Zero, Vector3.Right, Vector3.Back);
