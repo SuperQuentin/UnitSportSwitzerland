@@ -89,9 +89,25 @@
 - **Many of them per tile**: they go in the tile's mesh via `AppendTo`, not one node each.
 - **Not verified**: the Swiss drawings of the boards were not found online.
 
+## Switches in game (RNOD, #2063 phase 4)
+
+- **`RailSwitchBuilder.Append(tile, lists)`**, called beside `CatenaryBuilder` in `RoadMeshBuilder`: every `RoadTile.Switches` record in
+  the tile's own mesh, built once with it.
+- **The frame**: the toe at the origin, the trunk along +z (the record's `DirX`/`DirZ`), +x the train's left (up × direction), the
+  track line at y 0. The toe is `ToeM` back from the node when OSM gave one; else the frog (`FrogM` on along the straight leg) less
+  √(2·R·g). No radius: R 190 m (slips have none yet).
+- **What is drawn**: `trackRails: false`. The tracks' rails run uncut through the node, so only the wing rails from the throat on,
+  the check rails, the frog casting, the point machine and the blades are added; diamonds and slips add castings, check rails and
+  slip rails with their blades (angle from legs 2-3's far points); buffer stops the frame, beam and lamp.
+- **Blades**: set for the straight route, in the tile mesh, until #71 throws them by `SwitchId`. Turning them as nodes then means a
+  node per switch with blades (`RailSwitchBlades`), which needs the tile's node: ask on #1515 before touching `ChunkManager`.
+- Models cached per kind, hand, radius, gauge and crossing angle (tenths of a degree).
+- **Check**: `--switchshots[,DIR]` photographs the nearest left and right turnouts, a crossing and a buffer stop near `--at` (moving the
+  game's own camera, so the ground streams in). Lausanne on #2063's E: copy: 247 switches.
+
 ## Wiring (next)
 
-- **Switches**: from `RNOD`.
+- **Switches**: done (above).
 - **Platforms**: from `RPLT`, with collision on the slab and ramps.
 - **Signals**: from `RSIG`, with one lens `MultiMesh` per tile and the aspects taken from the block occupancy.
 - **Who does what** (agreed with #2063's session on 2026-11-29):

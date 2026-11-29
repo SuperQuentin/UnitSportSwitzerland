@@ -126,7 +126,8 @@ public static class RailStation
     /// beam on each side, the beam with two timber blocks at buffer height (1.06 m over the rail, standard gauge; a metre
     /// gauge's central coupler at 0.6 m), red and white bars, a red lamp on top.
     /// </summary>
-    public static RailParts BufferStop(bool metre = false)
+    /// <param name="trackRails">False in a tile: the track's rails are its own.</param>
+    public static RailParts BufferStop(bool metre = false, bool trackRails = true)
     {
         var p = new RailParts();
         float g = RailGeometry.Gauge(metre);
@@ -136,7 +137,7 @@ public static class RailStation
         // the rails it stands on, a few metres
         foreach (float x in (ReadOnlySpan<float>)[-g * 0.5f, g * 0.5f])
         {
-            p.Rail(RailGeometry.Line(new Vector3(x, top, -8f), new Vector3(x, top, 0.6f), 4f), RailGeometry.Steel);
+            if (trackRails) p.Rail(RailGeometry.Line(new Vector3(x, top, -8f), new Vector3(x, top, 0.6f), 4f), RailGeometry.Steel);
             // the frame: a rail sloping up from the track to the beam, and a strut back down
             p.Beam(new Vector3(x, top - 0.1f, 1.6f), new Vector3(x, y + 0.15f, 0.25f), 0.08f, 0.14f, RailGeometry.Rust);
             p.Beam(new Vector3(x, y - 0.1f, 0.2f), new Vector3(x, top - 0.08f, -0.6f), 0.08f, 0.12f, RailGeometry.Rust);
