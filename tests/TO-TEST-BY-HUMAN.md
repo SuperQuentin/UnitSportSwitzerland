@@ -1506,3 +1506,12 @@ In a window, Cartoon, `--date 2027-07-15 --time 14`, beside a real line (Valais:
 - [ ] Drive a minute without touching anything → "DEADMAN" from 30 s, the train brakes to a stand at 37 s; pull the lever into braking to release it.
 - [ ] V → the cab: the desk, the dials and the lever in front of you, the line through the windscreen, the view steady at speed.
 - [ ] A second player beside the line → your train's cars on the rails on their screen too, in curves and through switches; E out of the cab puts you beside it (the train is not parked yet).
+
+## Explicit cross sections in the road editor ([#2113](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2113))
+
+`tools/traffic-web/build.sh OUT_DIR` (AOT=1 for speed), serve `OUT_DIR/site`, open `editor.html` in Chrome or Edge, visible (checked headless only), and open `tools/RoadGen/Design/examples/explicit-sections.json` (Open).
+
+- [ ] Select road A1, drag a grip in the section drawing with the mouse, then with a finger on a touch screen → the strip follows smoothly in 5 cm steps, stops at its kind's bounds, and the plan rebuilds once on release.
+- [ ] Click "Explicit strips" on a road drawn by the rules, reorder strips with ← →, change a lane's way and arrows → the plan's preview while it rebuilds shows the strips where they are, and the built road matches it.
+- [ ] Drag a road's end while it has explicit strips → the preview under the drag is as wide as the strips, not the class.
+- [ ] Keyboard only: Tab through a strip row (kind, width, way, arrows, ← → ×) → every control is reachable and reads its tooltip.
