@@ -1,5 +1,6 @@
 namespace UnitSport.Tools.RoadGen.Design;
 
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -11,7 +12,77 @@ using System.Text.Json.Serialization;
 /// </summary>
 public static class DesignJson
 {
-    public static string Write(RoadDesign design) => JsonSerializer.Serialize(design, DesignJsonContext.Default.RoadDesign);
+    /// <summary>The design's JSON, laid out for reading and diffs: an object's members a line each, an array of numbers or strings (a point, a road's points, a lane's arrows) on one line while it is short.</summary>
+    public static string Write(RoadDesign design)
+    {
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(design, Relaxed.RoadDesign));
+        var sb = new StringBuilder();
+        Pretty(doc.RootElement, sb, 0);
+        return sb.ToString();
+    }
+
+    /// <summary>The context writing text as it is (quotes, umlauts): a design file is read by people and by JSON parsers, never pasted into HTML.</summary>
+    private static readonly DesignJsonContext Relaxed = new(new JsonSerializerOptions(DesignJsonContext.Default.Options)
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    });
+
+    /// <summary>Short arrays of scalars (or of short scalar arrays) stay on one line up to this many characters.</summary>
+    private const int InlineWidth = 100;
+
+    private static void Pretty(JsonElement e, StringBuilder sb, int depth)
+    {
+        string indent = new(' ', 2 * (depth + 1)), close = new(' ', 2 * depth);
+        switch (e.ValueKind)
+        {
+            case JsonValueKind.Object:
+                if (!e.EnumerateObject().Any()) { sb.Append("{}"); return; }
+                sb.Append("{\n");
+                bool first = true;
+                foreach (var p in e.EnumerateObject())
+                {
+                    if (!first) sb.Append(",\n");
+                    first = false;
+                    sb.Append(indent).Append(JsonSerializer.Serialize(p.Name, Relaxed.String)).Append(": ");
+                    Pretty(p.Value, sb, depth + 1);
+                }
+                sb.Append('\n').Append(close).Append('}');
+                return;
+            case JsonValueKind.Array:
+                if (Inline(e) is { } line) { sb.Append(line); return; }
+                sb.Append("[\n");
+                int i = 0;
+                foreach (var item in e.EnumerateArray())
+                {
+                    if (i++ > 0) sb.Append(",\n");
+                    sb.Append(indent);
+                    Pretty(item, sb, depth + 1);
+                }
+                sb.Append('\n').Append(close).Append(']');
+                return;
+            default:
+                sb.Append(e.GetRawText());   // numbers as the serializer wrote them: shortest round-trip
+                return;
+        }
+    }
+
+    /// <summary>An array of scalars, or of arrays of scalars, on one line; null when it holds objects or runs past <see cref="InlineWidth"/>.</summary>
+    private static string? Inline(JsonElement array)
+    {
+        var parts = new List<string>();
+        foreach (var item in array.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Object) return null;
+            if (item.ValueKind == JsonValueKind.Array)
+            {
+                if (item.EnumerateArray().Any(x => x.ValueKind is JsonValueKind.Object or JsonValueKind.Array)) return null;
+                parts.Add("[" + string.Join(", ", item.EnumerateArray().Select(x => x.GetRawText())) + "]");
+            }
+            else parts.Add(item.GetRawText());
+        }
+        string line = "[" + string.Join(", ", parts) + "]";
+        return line.Length <= InlineWidth || parts.All(p => !p.StartsWith('[')) && line.Length <= 2 * InlineWidth ? line : null;
+    }
 
     /// <summary>
     /// A design from its JSON, upgraded to <see cref="RoadDesign.CurrentSchema"/>. Throws <see cref="DesignException"/> on JSON that is
@@ -52,6 +123,7 @@ public static class DesignJson
 [JsonSerializable(typeof(DesignCrossing))]
 [JsonSerializable(typeof(DesignTramStop))]
 [JsonSerializable(typeof(List<DesignError>))]
+[JsonSerializable(typeof(string))]
 public sealed partial class DesignJsonContext : JsonSerializerContext;
 
 /// <summary>A point as <c>[e, n]</c>.</summary>
