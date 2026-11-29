@@ -50,7 +50,7 @@ public static class RailPlatforms
 
     public sealed class Stats
     {
-        public int Stations, Osm, OsmNoTrack, OsmFar, Generated, Island, Covered, Edges, NoPlatform, Shared;
+        public int Stations, Osm, OsmNoTrack, OsmFar, Generated, Crowded, Island, Covered, Edges, NoPlatform, Shared;
         public readonly List<double> Offsets = new();
 
         public string Format()
@@ -58,7 +58,7 @@ public static class RailPlatforms
             var o = Offsets.Order().ToList();
             double P(double q) => o.Count == 0 ? 0 : o[Math.Min(o.Count - 1, (int)(q * o.Count))];
             return string.Create(CultureInfo.InvariantCulture,
-                $"    stations and platforms (#2063): {Stations:N0} stations, {Osm + Generated:N0} platforms: {Osm:N0} from OSM ({Island:N0} island, {Covered:N0} covered), {Generated:N0} generated; {Edges:N0} edges; OSM edge offset median {P(0.5):F2} m (p10 {P(0.1):F2}, p90 {P(0.9):F2}, {o.Count:N0} edges); {NoPlatform:N0} stations with no platform, {Shared:N0} sharing a neighbour's (within {SharedReach} m); {OsmNoTrack:N0} OSM platforms with no track within {EdgeReach} m, {OsmFar:N0} farther than {StationReach} m from a station");
+                $"    stations and platforms (#2063): {Stations:N0} stations, {Osm + Generated:N0} platforms: {Osm:N0} from OSM ({Island:N0} island, {Covered:N0} covered), {Generated:N0} generated ({Crowded:N0} left out: a track on either side, or under 20 m of track); {Edges:N0} edges; OSM edge offset median {P(0.5):F2} m (p10 {P(0.1):F2}, p90 {P(0.9):F2}, {o.Count:N0} edges); {NoPlatform:N0} stations with no platform, {Shared:N0} sharing a neighbour's (within {SharedReach} m); {OsmNoTrack:N0} OSM platforms with no track within {EdgeReach} m, {OsmFar:N0} farther than {StationReach} m from a station");
         }
     }
 
@@ -195,7 +195,11 @@ public static class RailPlatforms
             foreach (var (line, proj) in chosen)
             {
                 var planned = Generate(line, proj, s, lines, local, inBlock);
-                if (planned is null) continue;
+                if (planned is null)
+                {
+                    if (ps.Write) stats.Crowded++;
+                    continue;
+                }
                 var edge = planned.Platform.Edges[0];
                 if (taken.TryGetValue(edge.TrackId, out var have) && have.Any(h => h.From < edge.To && h.To > edge.From)) continue;
                 Take(planned);
@@ -419,7 +423,11 @@ public static class RailPlatforms
             }
             return false;
         }
-        if (Blocked(side) && !Blocked(-side)) side = -side;
+        if (Blocked(side))
+        {
+            if (Blocked(-side)) return null;   // tracks on both sides (a big station OSM maps no platform at): never one over a track
+            side = -side;
+        }
         var near = new List<Vec2>();
         var far = new List<Vec2>();
         var heights = new List<double>();

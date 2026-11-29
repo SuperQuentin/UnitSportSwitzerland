@@ -7,6 +7,13 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Rail platforms debug view ([#2147](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2147), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
+
+On a region rewritten with this PR (after `--rail-stations` and a fresh `--osm-overlay`), in a window, at Prilly-Malley (`--at 2535850,1153150`) and Lausanne (`--at 2537870,1152045`).
+
+- [ ] F9, Traffic → "Rail platforms" → cyan outlines (OSM) along the platforms you see on the ground, each with a yellow edge line on the track side about 1.7 m from the track centre, and a readable "Prilly-Malley · 1" label; nothing drawn over a track.
+- [ ] At Lausanne → orange generated platforms beside the main pair only (OSM's real ones are relations the overlay does not read yet), none over another track.
+
 ## Boarding a server-run vehicle (#2105 B1, the contract)
 
 Online, with a server-run test bus (`--transitcheck server` on the server, then walk up to the bus beside you).

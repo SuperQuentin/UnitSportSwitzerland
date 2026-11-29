@@ -103,6 +103,18 @@ public class RailPlatformsTests
     }
 
     [Fact]
+    public void No_generated_platform_is_laid_over_a_track()
+    {
+        // a running track between its partner (3.8 m south) and a siding (4.5 m north): no room on either side
+        var (_, platforms, stats) = Plan([East(1, 0, +1, RailFlags.PartnerRight), East(2, -3.8, -1, RailFlags.PartnerLeft), East(3, 4.5)], [], stationY: 20);
+        Assert.DoesNotContain(platforms, pp => pp.Platform.Edges[0].TrackId == 1);
+        var p = Assert.Single(platforms).Platform;
+        Assert.Equal(2UL, p.Edges[0].TrackId);
+        Assert.Equal(PlatformSide.Right, p.Edges[0].Side);
+        Assert.Equal(1, stats.Crowded);
+    }
+
+    [Fact]
     public void A_line_platform_is_drawn_four_metres_wide_away_from_its_track()
     {
         var line = new RailPlatforms.OsmPlatform("platform", 9, [new(-50, -1.8), new(50, -1.8)], "0.35", "", "", false);
