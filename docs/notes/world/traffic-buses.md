@@ -48,6 +48,35 @@ simulation clock modulo 3600 s: it is not the sky's hour.
 - `Avatar/TrafficBusMeshBuilder`: the blocky 12 m low-floor bus (#1147 style), four generic liveries; model viewer
   Traffic → `Bus, <livery>`. (`Avatar/BusMeshBuilder` is the player's drivable heavy bus, a different thing.)
 
+## Service hours (the user's decision)
+
+- The spacing between trips is the timetable's, on the simulation clock (`BusClock`). Whether a run runs follows the
+  sky's hour at its start (`Traffic.BusSkyHourAt`: `WorldClock.EnvAt` + `HourShift`): `BusService` (pure, tested) puts every
+  line in service 05:30-00:30 (`Hours(lineId)`, until the data carries its own) and keeps every other trip (by departure
+  order) from 20:30 to 06:30 (`Runs`, `Interval`). #2071's stop displays ask the same calls.
+- Nothing a player sees prints a clock time: waits are relative ("in 4'").
+
+## Signs
+
+- `TrafficBusMeshBuilder.Signs`: the line number and the trip's destination (`BusLine.Destination`: GTFS headsign, else
+  the last stop) on the front board and on the board over the right side's windows, the number at the rear; amber
+  `Label3D`s (bold UI font, 0.2 m letters, a long destination condensed to its board) on dark panels in the lamp mesh;
+  made once at spawn, drawn to 160 m. Model viewer: Traffic → `Bus, signs: ...`.
+
+## Debug views (F9 → Traffic; `--debugview` / `/debug` words)
+
+- `buslines`: each line's route in its colour 0.15 m over the road (the data's `TransitPattern.Spans` badly matched: red
+  off our roads, orange bridged), the bus ways in magenta dashes, the stops as posts on the side they serve with their
+  names, the line's number and destination at its start.
+- `timetable`: over each bus its line, destination, trip, next stop, lateness (green < 30 s, amber < 90 s, red) and state
+  (driving, dwelling, waiting for departure, catching up, snapped); a white ghost where the schedule puts each running trip,
+  a thread to its bus, "not spawned" where it has none.
+- `departures`: the readout under the panel gets the stats line (lines, trips running, buses, worst lateness, put back in
+  the last 10 min) and the next departures at the stop nearest the camera, in minutes, expected (with the live bus's
+  lateness) and the timetable's when they differ. `--buscheck` prints the readout once a minute when a view is on.
+- Drawn like the other traffic tools (`Traffic.Buses.Debug.cs`: an unshaded no-depth mesh four times a second, pooled
+  fixed-size billboard labels); `DebugMenu.Buses.cs` holds the switches. `--debugcheck` clicks each on and off.
+
 ## Checks
 
 - `--buscheck[,shot.png] [--seconds 3600] [--late N]` (`World/BusProbe`): with no line loaded, on a fixture course it
