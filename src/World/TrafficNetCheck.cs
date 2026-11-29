@@ -12,7 +12,8 @@ namespace UnitSport.World;
 /// Every <see cref="Every"/> s of the simulation clock:
 /// <list type="bullet">
 /// <item><b>server</b>: every car of every host's sim (<see cref="ServerTraffic"/>), where it truly is at its last step:
-/// <c>truth T id x y z fx fy fz speed</c> (ECEF, its forward in ECEF).</item>
+/// <c>truth T id x y z fx fy fz speed region lag</c> (ECEF, its forward in ECEF; lag: how far the sim's time is behind the
+/// clock, catching up after a stall).</item>
 /// <item><b>a</b>, <b>b</b>: every car its <see cref="TrafficView"/> draws within <see cref="Near"/> m of its body, where it is drawn
 /// now: <c>drawn t id x y z</c>; at the end the bytes received, the most cars held, and the client's own cosmetic cars (0 while it
 /// holds the server's). RESULT ok when it drew cars for <see cref="Samples"/> instants.</item>
@@ -68,7 +69,7 @@ public partial class TrafficNetCheck : Node
                 var car = sim.CarAt(i);
                 var p = origin.ToGlobal(car.Head).Ecef;
                 var q = origin.ToGlobal(car.Head + car.Forward).Ecef;
-                Log($"truth {F(at)} {car.Id} {F(p.X)} {F(p.Y)} {F(p.Z)} {F(q.X - p.X)} {F(q.Y - p.Y)} {F(q.Z - p.Z)} {F(car.Speed)} r{id}");
+                Log($"truth {F(at)} {car.Id} {F(p.X)} {F(p.Y)} {F(p.Z)} {F(q.X - p.X)} {F(q.Y - p.Y)} {F(q.Z - p.Z)} {F(car.Speed)} r{id} {F(ClockSync.SimNow - at)}");
             }
         }
         // past the newest step: a slow server's step can jump the clock over several instants

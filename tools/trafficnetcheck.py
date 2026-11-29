@@ -10,6 +10,9 @@ import sys
 LINE = re.compile(r"\[trafficnetcheck (\w+)\] (truth|drawn) (.*)")
 # the bar: drawn within this of the truth (95th percentile, worst), and the clients' copies within this of each other
 P95, WORST, PEERS_P95, MIN_PAIRS = 0.5, 2.0, 0.5, 100
+# a server whose sim is this far behind its clock (catching up after a stall, a starved PC) sends what its clients must
+# extrapolate over the lag: those instants are counted apart, not held to the bar
+LAG = 0.1
 
 
 def read(path):
@@ -29,15 +32,22 @@ def pct(xs, p):
 
 def main(server, a, b):
     truth = {}  # id -> sorted [(t, pos, fwd, speed)]
+    lagged = []
     for kind, f in read(server):
         if kind != "truth":
             continue
         t, cid = float(f[0]), int(f[1])
         pos = tuple(map(float, f[2:5]))
         fwd = tuple(map(float, f[5:8]))
+        if len(f) > 10 and float(f[10]) > LAG:
+            lagged.append(t)
+            continue
         truth.setdefault(cid, []).append((t, pos, fwd, float(f[8])))
     for v in truth.values():
         v.sort()
+    if lagged:
+        print(f"[trafficnetcheck] the server's sim lagged its clock by more than {LAG} s at {len(set(lagged))} instants "
+              f"({min(lagged):.1f}-{max(lagged):.1f} s): left out")
     times = {cid: [r[0] for r in v] for cid, v in truth.items()}
 
     ok = True
