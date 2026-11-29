@@ -6,7 +6,7 @@
 The input contract of the road-drawing web app (#2066): a drawn network as JSON in, the network stage's tiles out, with no
 file system, and a rebuild of only what an edit touches. `tools/RoadGen/Design/`.
 
-## The model (`RoadDesign`, schema 1)
+## The model (`RoadDesign`, schema 2)
 
 - **Area**: `origin` (an LV95 km corner, south-west), `tilesE` x `tilesN` km tiles, flat `ground` metres, optional `spawn`.
   It must lie **outside Switzerland's tiles** (E 2480-2840, N 1070-1300 km), so no real tile, cached or not, shares an id.
@@ -22,7 +22,7 @@ file system, and a rebuild of only what an edit touches. `tools/RoadGen/Design/`
     (one side, left and right of the drawing) and `width` (OSM metres), written into the overlay's per-side and width columns;
   - a track: `tracks` 1 or 2, `narrowGauge`, `onStreet` (TLM `auf_strasse`).
   The cross section is this **profile**: the class sizes it, the counts and toggles say what it holds, Swiss rules lay it out.
-  Explicit strip widths are not in the model (they would be a new input to `CrossSectionPlanner`, #2066 phase 6).
+  Or it is **explicit** (#2113, below): a `profile` of strips on the road or a stretch, built as given.
 - **Signals**: a lit junction, a `highway=traffic_signals` node at `at` or at each of `nodes` (a divided road's two
   carriageways); every node must be a road's end. `expect` (per compass arm, `L|T|R`) is a check, not an input.
 - **Crossings** (road, metres along, `kind` = OSM `crossing=*`, optional ordered `tags`), **tramStops**, **buildings**
@@ -34,14 +34,52 @@ file system, and a rebuild of only what an edit touches. `tools/RoadGen/Design/`
   and nodes (never read back: collisions are harmless).
 - **JSON** (`DesignJson`): camelCase, unset values left out, laid out for diffs (points on one line), source-generated
   (`DesignJsonContext`: no reflection, so a trimmed WebAssembly build reads it). `schema` newer than the build is refused;
-  an older one would be upgraded on read (schema 1 is the first). Example: `tools/RoadGen/Design/examples/signal-test-region.json`
-  (`--design-dump`; `RoadDesignTests` fails when it goes stale).
+  an older one is upgraded on read (schema 1 reads unchanged as 2: 2 only added the optional profiles). Example:
+  `tools/RoadGen/Design/examples/signal-test-region.json` (`--design-dump`; `RoadDesignTests` fails when it goes stale), and
+  `explicit-sections.json` (#2113).
 - **Validation** (`DesignValidator`): every error at once, each a `DesignError(Severity, Id, Path, Message)` with the
   element's id and the field (`roads[J1S].stretches[0].lanes`), for an editor to show beside the road. Errors stop the
   build, warnings do not (lane counts against arrow lists, track fields on a road).
 
 The model is OSM- and TLM-shaped on purpose, so phase 5's OSM import (an OSM `highway` to TLM class table, as
 `TerrainPreprocessor/FranceRoads.cs` does for BD TOPO) fills the same model.
+
+## Explicit cross sections (#2113, phase 6 of #2066)
+
+A road's `profile` (or a stretch's, over the road's): its strips from the left edge to the right edge, left and right of the
+drawing, each `{ kind, width, travel?, turn? }`. RoadGen builds those widths instead of the class rules; without one nothing
+changes (the test region's chunks and raw input stay byte-identical to main's, checked).
+
+- **Kinds and bounds** (`DesignProfiles`, metres): `sidewalk` 1.5-10, `verge` 0.3-10, `bikePath` 1.5-4, `buffer` 0.3-5 (the bands
+  outside the kerbs, any order); `parking` 1.8-6, `bikeLane` 1.25-2.5, `lane` 2.75-4.5, `tram` 2.8-7, `median` (striped) 0.5-10,
+  `island` (raised) 1-10 (between the kerbs, side by side). Sources: VSS 40 201's least lane (`MouthPlanner.LaneMin`),
+  `BikePlanner.MinLane` (GR Anhang A), `StreetPlanner.MinSidewalk`, ASTRA paths, VSS 40 291 parallel bays, VSS 40 241 medians.
+- **Lanes**: `travel` `forward` (the drawing direction) or `backward`, required; `turn` the arrows (OSM `turn:lanes` values).
+  Traffic keeps right: every backward lane lies left of every forward one. A bike lane's `travel` defaults to its side's (the cars'
+  on a one-way road). The drawn line is the **carriageway's middle**.
+- **Validation** (errors on the strip's path, `roads[A1].profile[1].width`): kinds, bounds, a car lane at least, the carriageway
+  contiguous, keep right, the stretch's own `lanes`/`lanesForward`/`lanesBackward` equal to the profile's, no `turnForward`
+  beside it (the strips carry the arrows), the road's `oneWay` and `divided` agreeing. Sidewalk, cycleway and width tags beside a
+  profile are warnings (ignored).
+- **Into the stage**: the compiler writes the overlay's `profile` column (v7, `ExplicitSection.Text`: `walk:200|car:300:-|...`, cm)
+  only when the design has a profile, with the other columns (lanes, one-way, width, sides, turn lanes) as the strips say, and a
+  row over every gap between a profiled road's stretches. `OsmOverlayReader.Row.Explicit` carries it; `CrossSectionPlanner` takes
+  the carriageway width and lanes from it, `BikePlanner` and `StreetPlanner` add nothing (no rule lane, no facade ray), every
+  record's `RoadSide`s come from its bands (for corners, blend, cover), and `RoadAttributes.Explicit` holds the section while the
+  stage plans (never in `ATTR`).
+- **Junctions**: `Section.Normal` is the profile (`Section.Explicit`), so the junction planner sizes mouths, pockets, corners and
+  trims from it; pockets take the rules' room, as before. At a mouth a parking lane is the kerb come out (the sidewalk widened by
+  it: a kerb extension), a tram strip runs on, a median gives way to the pockets.
+- **The street**: each explicit piece the junctions' transitions leave is written as a constant `TRNS` section
+  (`TileRewriter.Explicit.cs`), the strips at their widths (to the cm, kerbs within 5 mm of the line's middle), painted by
+  strip pairs: lane lines dashed, the centre line dashed (solid with 4+ lanes), a bike lane's yellow dashes, parking and tram
+  strips solid-edged, a median solid-outlined and striped, Randlinien out of town. The game, the export (`TransitionLanes`) and
+  the lane graph read it as any transition. New `StripKind`s `Parking`, `Tram` (in the carriageway, no traffic).
+- **Limits**: a segment takes its dominant row's profile, so a profile changing between two junctions changes at a segment, not
+  mid-way. A junction the planner leaves to the old layout (#123 pockets) widens beside the section by the rules.
+- **Checks**: `--design-check tools/RoadGen/Design/examples/explicit-sections.json` (with three profile edits: a lane widened,
+  a profile reset, a median added; every rebuild equal to a full build), `--format-check` (the text and the section's TRNS round
+  trip), `ExplicitSectionTests`, the editor's `explicit-browser.mjs` (`road-editor`).
 
 ## The build
 

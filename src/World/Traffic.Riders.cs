@@ -316,7 +316,7 @@ public partial class Traffic
         var plan = site.Plan;
         int group = path is { Site: { } ps, Group: >= 0 } && ps == site ? path.Group : BikeGroupFor(site, approach.Arm, turn);
         if (group < 0 || group >= plan.Groups.Count) return float.MaxValue;
-        double now = SignalLamps.Clock();
+        double now = _signalNow;
         var aspect = plan.State(group, now);
         bool red = aspect is SignalAspect.Red or SignalAspect.RedAmber;
         bool rightOnRed = turn == SignalMoves.Right && plan.Arms[approach.Arm].BikeRightOnRed;
