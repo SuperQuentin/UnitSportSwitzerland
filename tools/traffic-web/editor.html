@@ -70,7 +70,7 @@
   #hint ol { margin: 0; padding-left: 22px; color: var(--dim); }
   #hint li { margin: 6px 0; }
   #hint li.done { color: var(--faint); }
-  #hint li.done::marker { content: "¹3  "; color: var(--good); }
+  #hint li.done::marker { content: "✓  "; color: var(--good); }
   #hint li.next b { color: var(--amber); }
 
   /* the traffic on the build: play, speed, cars, seed, the counts */
@@ -246,7 +246,7 @@
 <section id="bottom" class="glass" aria-live="polite">
   <div id="statusrow"><span id="state" data-state="starting"></span><div id="status">Starting...</div></div>
   <div id="trafficrow" hidden>
-    <button id="play" class="primary" title="Play or pause the traffic and the lights (P)" aria-label="Pause">&#x275A;&#x275A; Pause</button>
+    <button id="play" title="Play or pause the traffic and the lights (P)" aria-label="Pause">&#x275A;&#x275A; Pause</button>
     <label title="How fast the traffic and the lights run">Speed <select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="10">10x</option></select></label>
     <label class="check" title="Show the cars (off: the lights alone)"><input id="traffic" type="checkbox" checked> Cars</label>
     <label title="The random stream: the same seed and design give the same traffic">Seed <input id="seed" type="number" min="0" step="1" value="1"></label>

@@ -638,10 +638,6 @@ window.addEventListener("keydown", e => {
   if (ctrl && k === "o") { e.preventDefault(); fileInput.click(); return; }
   if (ctrl || e.altKey) return;
   if (k === "v") setTool("select");
-let hintSeen: string | null = null;
-try { hintSeen = localStorage.getItem(HINT); } catch { /* no storage */ }
-// the first visit with nothing drawn: how to start (?nohint for the checks; the ? button brings it back)
-if (hintSeen !== "done" && !params.has("example") && !params.has("nohint") && design.roads.length === 0) showHint(true);
   else if (k === "r" || k === "d") setTool("draw");
   else if (k === "f") fit();
   else if (k === "enter" && drawing) finishDrawing();
@@ -691,6 +687,7 @@ function setPlaying(on: boolean) {
   playBtn.classList.toggle("primary", !on);
 }
 playBtn.onclick = () => setPlaying(!playing);
+setPlaying(true);
 
 // ---- "Start from": the examples and the OSM fixtures (#2109; the fixtures are build.sh's examples/, ODbL)
 
@@ -752,6 +749,10 @@ else if (!params.has("new") && saved) {
   catch { apply(newDesign(), writeDesign(newDesign()), "New design (the autosave could not be read)"); }
 } else { apply(design, current, "New design"); fit(); }
 setTool("select");
+let hintSeen: string | null = null;
+try { hintSeen = localStorage.getItem(HINT); } catch { /* no storage */ }
+// the first visit with nothing drawn: how to start (?nohint for the checks; the ? button brings it back)
+if (hintSeen !== "done" && !params.has("example") && !params.has("nohint") && design.roads.length === 0) showHint(true);
 
 /** What of the build is stale now: nothing, the tiles the waiting edits may change, or all of it. */
 function staleNow(): Set<string> | "all" | null {
