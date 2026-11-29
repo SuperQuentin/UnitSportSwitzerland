@@ -500,7 +500,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// Step by the simulation clock (<c>ClockSync.SimNow</c>) instead of the physics ticks' time (#2062 P3): the server's sims,
     /// whose state the clients draw at that clock's now. A stalled server runs fewer physics ticks than its clock (Godot caps
     /// the catch-up), so its cars fell behind the time they were stamped with and every client drew them up to a second ahead.
-    /// A step is at most <see cref="MaxClockStep"/> s.
+    /// A step is at most <see cref="MaxClockStep"/> s: after a longer stall the sim catches up that much a step, its state
+    /// stamped with the time it has reached.
     /// </summary>
     public bool ClockSteps { get; init; }
     public const double MaxClockStep = 0.25;
@@ -521,8 +522,10 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         {
             double clock = Net.ClockSync.SimNow;
             if (clock <= _clockAt) return;   // a paused clock (or one read twice in a millisecond): no step
+            // after a stall the sim's own time lags the clock: it catches up a capped step at a time, and its state is stamped
+            // with the time it is at (SteppedAt), never the clock's
             delta = double.IsNaN(_clockAt) ? delta : Math.Min(clock - _clockAt, MaxClockStep);
-            _clockAt = clock;
+            _clockAt = double.IsNaN(_clockAt) ? clock : _clockAt + delta;
         }
         float dt = (float)delta;
         if (Focus?.Invoke() is not { } focus) return;

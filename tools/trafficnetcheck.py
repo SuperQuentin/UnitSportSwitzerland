@@ -50,7 +50,7 @@ def main(server, a, b):
                 continue
             t, cid = float(f[0]), int(f[1])
             pos = tuple(map(float, f[2:5]))
-            drawn_by[name][(round(t / 0.5), cid)] = pos
+            drawn_by[name][(round(t / 0.5), cid)] = (t, pos)
             if cid not in truth:
                 continue
             k = bisect.bisect_left(times[cid], t)
@@ -70,8 +70,16 @@ def main(server, a, b):
               f"95% {pct(errs, 0.95):.3f} m, worst {max(errs, default=float('nan')):.3f} m; vertical median {pct(vert, 0.5):+.3f} m")
         if len(errs) < MIN_PAIRS or pct(errs, 0.95) > P95 or max(errs) > WORST:
             ok = False
-    shared = set(drawn_by["A"]) & set(drawn_by["B"])
-    gaps = [math.dist(drawn_by["A"][k], drawn_by["B"][k]) for k in shared]
+    # each client samples at its first frame past the instant: B's sample moved on to A's time along the car's true heading
+    shared, gaps = set(), []
+    for k in set(drawn_by["A"]) & set(drawn_by["B"]):
+        (ta, pa), (tb, pb) = drawn_by["A"][k], drawn_by["B"][k]
+        if k[1] not in truth:
+            continue
+        j = min(range(len(times[k[1]])), key=lambda j: abs(times[k[1]][j] - ta))
+        _, _, tf, sp = truth[k[1]][j]
+        shared.add(k)
+        gaps.append(math.dist(pa, tuple(pb[i] + tf[i] * sp * (ta - tb) for i in range(3))))
     print(f"[trafficnetcheck] A and B: {len(shared)} samples of the same car at the same instant, {len({k[1] for k in shared})} cars: "
           f"median {pct(gaps, 0.5):.3f} m, 95% {pct(gaps, 0.95):.3f} m, worst {max(gaps, default=float('nan')):.3f} m")
     if len(shared) < MIN_PAIRS // 2 or pct(gaps, 0.95) > PEERS_P95:
