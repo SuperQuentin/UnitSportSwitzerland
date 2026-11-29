@@ -8,7 +8,7 @@
 . "$(dirname "$0")/lib/twoclient.sh" servertraffic
 SECS=${SECS:-60}
 if [ -n "${CHUNKS:-}" ]; then
-  WORLD=(--chunks "$CHUNKS" ${SPAWN:+--spawn "$SPAWN"} --date 2027-07-15)
+  WORLD=(--chunks "$CHUNKS" ${SPAWN:+--spawn "$SPAWN" --botsat "$SPAWN"} --date 2027-07-15)
 else
   WORLD=(--world fixture --chunks fixture:junction)
 fi
