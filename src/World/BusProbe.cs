@@ -9,7 +9,7 @@ namespace UnitSport.World;
 /// simulation (<c>--seconds</c>, default 3600; quick under <c>--fixed-fps 60</c>) with a camera over the line, and fails if a bus
 /// arrives at a stop more than <see cref="LateFails"/> s late, leaves a stop before its time, misses a stop, or no bus served one.
 /// On a fixture course (<c>--world fixture --chunks fixture:junction</c>) with no line loaded it runs a line built here
-/// (<see cref="FixtureLine"/>). Prints a <c>[buscheck]</c> line a minute and, for the two-client check, every stop's due time:
+/// (<see cref="FixtureLine"/>; <c>--busline trolley</c> runs it with trolleybuses, #2071's two-section model). Prints a <c>[buscheck]</c> line a minute and, for the two-client check, every stop's due time:
 /// <c>[buses] due &lt;trip&gt; &lt;stop&gt; &lt;m along the line&gt;</c> (where each copy was when it was due to leave).
 /// <c>--tramcheck[,out.png]</c> (#2070) is the same check on the timetabled trams of the loaded tram lines (no fixture line: a
 /// real region's <c>transit_lines.json</c>, or <c>--transit-dir</c>'s). Docs: <c>docs/notes/world/traffic-buses.md</c>,
@@ -64,7 +64,7 @@ public partial class BusProbe : Node
     /// left at the crossroads at 1400 m and north up its side road; five stops, a trip every 6 minutes, two lines' worth of
     /// times between the stops (70 s for 400 m, 20 s at each), 60 s past the hour first.
     /// </summary>
-    public static BusLine? FixtureLine()
+    public static BusLine? FixtureLine(bool trolleybus = false)
     {
         if (CoursePlace.Active is not { } place) return null;
         var pts = new List<(double X, double Y)> { (60, 0), (1384, 0) };
@@ -87,7 +87,7 @@ public partial class BusProbe : Node
             trips.Add(new BusTrip(arrive.Select(a => a + 60 + j * 360).ToArray(), depart.Select(d => d + 60 + j * 360).ToArray()));
         return new BusLine("fixture", route, new BusTimetable(stops, trips), routeAt)
         {
-            Id = "fixture-1", Number = "1", Colour = "#C8102E", TextColour = "#FFFFFF",
+            Id = "fixture-1", Number = "1", Colour = "#C8102E", TextColour = "#FFFFFF", Trolleybus = trolleybus,
             StopNames = ["Fixture, start", "Fixture, shops", "Fixture, the T", "Fixture, crossroads", "Fixture, north"], StopSides = [1, 1, 1, 1, 1],
         };
     }
@@ -97,7 +97,10 @@ public partial class BusProbe : Node
         _t += delta;
         if (!_placed)
         {
-            if (!_trams && Traffic.BusLines.Count == 0 && (CmdArgs.Value("--busline") ?? "fixture") == "fixture" && FixtureLine() is { } fixture)
+            // (--busline trolley: the same line run by trolleybuses, #2071's two-section articulated model)
+            string fixtureLine = CmdArgs.Value("--busline") ?? "fixture";
+            if (!_trams && Traffic.BusLines.Count == 0 && fixtureLine is "fixture" or "trolley"
+                && FixtureLine(trolleybus: fixtureLine == "trolley") is { } fixture)
                 Traffic.BusLines = [fixture];
             var lines = _trams ? Traffic.TramLines : Traffic.BusLines;
             if (lines.Count == 0) { Finish($"FAILED — no {Word} line to run ({(_trams ? "a region's tram lines, or --transit-dir" : "a fixture course, or a loaded line")})"); return; }

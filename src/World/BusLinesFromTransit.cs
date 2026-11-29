@@ -42,7 +42,7 @@ public static class BusLinesFromTransit
                     all.Add(new BusLine($"{line.Number} {pattern.Headsign}".Trim(), pattern.Route.Select(r => GlobalPos.FromEcef(r.Pos)).ToArray(),
                         timetable, pattern.Route.Select(r => r.DistanceM).ToArray())
                     {
-                        Mode = line.Mode, Id = line.Id, Number = line.Number, Colour = line.Colour, TextColour = line.TextColour,
+                        Mode = line.Mode, Trolleybus = line.Trolleybus, Id = line.Id, Number = line.Number, Colour = line.Colour, TextColour = line.TextColour,
                         Headsigns = own.Select(t => t.Headsign.Length > 0 ? t.Headsign : pattern.Headsign).ToArray(),
                         StopNames = pattern.Stops.Select(s => s.Name).ToArray(), StopSides = pattern.Stops.Select(s => s.Side).ToArray(),
                         BadSpans = pattern.Spans.Where(s => s.Match != TransitMatch.Matched).Select(s => (s.FromM, s.ToM, s.Match == TransitMatch.Bridged)).ToArray(),
