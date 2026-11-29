@@ -2,6 +2,7 @@ namespace UnitSport.Tools.RoadGen.TestRegion;
 
 using System.Globalization;
 using UnitSport.Terrain.Format;
+using UnitSport.Tools.RoadGen.Design;
 
 /// <summary>
 /// The test region's traffic (#1134, the user): generators and destinations on every lit junction's arms, written beside the tiles
@@ -190,11 +191,11 @@ public static partial class SignalTestRegion
     /// endpoint (generator where cars and riders come in, destination where they go out), per corner a walkers' one, per tram track
     /// end a tram's. Rates and shares from <see cref="SignalCapacity"/>.
     /// </summary>
-    public static List<RegionEndpoint> Endpoints(IReadOnlyList<Lights> lights, Action<string>? log = null) => Endpoints(lights, Build().Lines, log);
+    public static List<RegionEndpoint> Endpoints(IReadOnlyList<Lights> lights, Action<string>? log = null) => Endpoints(lights, Compiled().Roads, log);
 
-    private static List<RegionEndpoint> Endpoints(IReadOnlyList<Lights> lights, List<Line> lines, Action<string>? log)
+    private static List<RegionEndpoint> Endpoints(IReadOnlyList<Lights> lights, List<CompiledRoad> lines, Action<string>? log)
     {
-        var roads = new LineGraph(lines.Where(l => l.Rail is null).Select(l => l.Points));
+        var roads = new LineGraph(lines.Where(l => !l.IsTrack).Select(l => l.Points));
         // each junction's nodes: its node, or a junction of several (#1161: a divided road's carriageways, merged into one core,
         // its centre between them) every road node within MemberReach of its centre where three roads or more meet
         var centres = new Dictionary<long, Lights>();
@@ -347,9 +348,9 @@ public static partial class SignalTestRegion
     /// track's where its trams keep right (the parallel track on their left, as the region draws its pairs): a generator heading in
     /// there, a destination at the other end. A tram every <see cref="TramHeadwayMinutes"/> min each way.
     /// </summary>
-    private static int Trams(List<Line> lines, List<RegionEndpoint> list, int nextId)
+    private static int Trams(List<CompiledRoad> lines, List<RegionEndpoint> list, int nextId)
     {
-        var trams = lines.Where(l => l.Rail is { } f && (f & RoadFlags.Tramway) != 0).ToList();
+        var trams = lines.Where(l => l.IsTrack && (l.Flags & RoadFlags.Tramway) != 0).ToList();
         var graph = new LineGraph(trams.Select(l => l.Points));
         foreach (var (k, at) in graph.At.OrderBy(x => x.Value.N).ThenBy(x => x.Value.E))
         {
@@ -358,15 +359,15 @@ public static partial class SignalTestRegion
             double inward = Math.Atan2(graph.At[graph.Next[k][0]].N - at.N, graph.At[graph.Next[k][0]].E - at.E);
             var (path, _) = graph.Walk(k, inward, TramIn + 1, _ => false);
             var (spot, h) = Along(path, Math.Min(TramIn, PathLength(path) / 2));
-            bool generates = (line.Rail!.Value & RoadFlags.DoubleTrack) != 0 || KeepsRight(trams, spot, h);
+            bool generates = (line.Flags & RoadFlags.DoubleTrack) != 0 || KeepsRight(trams, spot, h);
             list.Add(new RegionEndpoint(nextId++, EndpointMode.Tram, spot.E, spot.N, (float)h, generates, true,
-                generates ? 1f / TramHeadwayMinutes : 0f, [], line.Id, Compass(h + Math.PI)));
+                generates ? 1f / TramHeadwayMinutes : 0f, [], line.Road.Id, Compass(h + Math.PI)));
         }
         return nextId;
     }
 
     /// <summary>Whether a single tram track's trams run <paramref name="heading"/> at <paramref name="at"/>: the nearest other tram track within 6 m lies on their left.</summary>
-    private static bool KeepsRight(List<Line> trams, (double E, double N) at, double heading)
+    private static bool KeepsRight(List<CompiledRoad> trams, (double E, double N) at, double heading)
     {
         double best = 6, side = 0;
         foreach (var l in trams)
@@ -385,7 +386,7 @@ public static partial class SignalTestRegion
     }
 
     /// <summary>Writes the region's endpoints beside its tiles and logs a line per junction (cars and riders a minute by arm).</summary>
-    private static List<RegionEndpoint> WriteTraffic(string chunkDir, IReadOnlyList<Junction> junctions, List<Line> lines, Action<string> log)
+    private static List<RegionEndpoint> WriteTraffic(string chunkDir, IReadOnlyList<Junction> junctions, List<CompiledRoad> lines, Action<string> log)
     {
         var lights = ReadLights(chunkDir, junctions);
         var endpoints = Endpoints(lights, lines, log);
