@@ -70,4 +70,6 @@ One real town bus line baked into `<chunks>/transit_lines.json`, what the game's
   17 ends at Gaillard, Libération (the Swiss OSM extract stops at the border: its 3 French stops left out); 15 on the tracks 100%,
   the others 90-99%. On the E: copy's rewritten tiles, 130 of 138 tram stops lie within 8 m of a `TramStop` sign (2.2-3 m: the
   sign's 2.6 m off the track); the rest had no tram stop point within 40 m (Molard, Pont-d'Arve, Avanchets: up to 51 m).
+- **Trolleybuses** (#1107): a bus line also takes OSM `route=trolleybus` relations of its ref; `TransitLine.Trolleybus` is set when
+  its route is one (Geneva's 2, 3, 6, 7, 10, 19): its buses run only under the wires RoadGen strings along `trolley_wire=yes` roads.
 - **Not yet**: other towns' lines; boarding (#2062).
