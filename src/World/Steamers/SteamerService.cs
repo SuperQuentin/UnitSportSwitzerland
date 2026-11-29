@@ -153,6 +153,9 @@ public partial class SteamerService : Node
         /// <summary>The farthest it has been off its route (m), and the physics steps it spent aground (checks).</summary>
         public float MaxOff { get; private set; }
         public int AgroundSteps { get; private set; }
+        /// <summary>Stopped short under way (pushing ahead, not moving) since, on the timetable's clock; NaN when moving. The check shoots it.</summary>
+        public double StuckSince { get; private set; } = double.NaN;
+        public int Stucks { get; private set; }
 
         public TransitTrip Trip => _round[Run.Trip];
         public TransitPattern Pattern => Line.Patterns[Trip.Pattern];
@@ -370,13 +373,29 @@ public partial class SteamerService : Node
                 return Alongside ? new RideInput(hold.Ahead, hold.Astern, hold.Steer * 0.3f, false) : new RideInput(hold.Ahead, hold.Astern, hold.Steer, false);
             }
             var h = pilot.Step(here, heading, speed, ship.Order, (float)stops[Stop].DistanceM, dt);
-            MaxOff = Mathf.Max(MaxOff, here.DistanceTo(pilot.PointAt(pilot.Progress)));
+            float off = here.DistanceTo(pilot.PointAt(pilot.Progress));
+            MaxOff = Mathf.Max(MaxOff, off);
             if (ship.State.Grounded) AgroundSteps++;
+            float toGo = (float)stops[Stop].DistanceM - pilot.Progress;
+            // stopped dead short of the landing with the paddles turning ahead: held by something (the bed, a pier)
+            if (Mathf.Abs(speed) < 0.15f && ship.Order > 0 && toGo > SteamerPilot.Berthed)
+            {
+                if (double.IsNaN(StuckSince)) StuckSince = now;
+                else if (now - StuckSince > 20 && Stucks == 0 || now - StuckSince > 20 && (int)((now - StuckSince) / 60) > Stucks - 1)
+                {
+                    Stucks++;
+                    GD.Print($"[steamers] {Label} stuck {toGo:F0} m short of {stops[Stop].Name}: aground {ship.State.Grounded}, {off:F1} m off its route, "
+                        + $"{Telegraph.Name(ship.Order)} for {now - StuckSince:F0} s{(toGo < 60 ? ": taken as alongside" : "")}");
+                    if (toGo < 60) h = h with { Alongside = true };
+                }
+            }
+            else StuckSince = double.NaN;
             if (h.Alongside)
             {
                 Alongside = true;
                 AlongsideSince = now;
                 Late = now - Run.ArriveAt(Trip, Stop);
+                StuckSince = double.NaN;
                 if (_transit != null)
                 {
                     _transit.Arrived(GlobalStop, Departure(now));

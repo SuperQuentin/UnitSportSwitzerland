@@ -19,12 +19,19 @@ namespace UnitSport.World.Steamers;
 public sealed class SteamerPilot
 {
     /// <summary>The steady speed (m/s) of each order ahead, 0 .. FULL AHEAD (<c>SteamerTests</c>: 29.2 km/h flat out).</summary>
-    public static readonly float[] OrderSpeed = [0f, 1.2f, 2.9f, 5.3f, 8.1f];
+    public static readonly float[] OrderSpeed = [0f, 1.4f, 3.3f, 6.0f, 8.1f];
 
-    /// <summary>The speed it runs at between landings: HALF AHEAD's 19 km/h, CGN's service speed on a short crossing.</summary>
-    public const float Cruise = 5.3f;
-    /// <summary>The deceleration it plans to stop with (m/s²): FULL ASTERN stops 24 km/h in ~230 m, with margin.</summary>
-    public const float Braking = 0.07f;
+    /// <summary>The speed it runs at between landings: HALF AHEAD's 22 km/h (measured in game: 5.9 m/s), CGN's service speed on a short crossing.</summary>
+    public const float Cruise = 6.0f;
+    /// <summary>
+    /// The deceleration it plans to stop with (m/s²) once the paddles turn astern, and how long they take to (s): FULL ASTERN
+    /// stops 24 km/h in 56 s and 233 m, the shaft reversing through STOP for ~15 s of it (<c>steamer</c>).
+    /// </summary>
+    public const float Braking = 0.09f, Lag = 15f;
+
+    /// <summary>The most speed it can still stop from in <paramref name="d"/> m: v·Lag + v²/(2·Braking) = d.</summary>
+    public static float StopSpeed(float d) =>
+        d <= 0 ? 0 : Braking * (-Lag + Mathf.Sqrt(Lag * Lag + 2f * d / Braking));
     /// <summary>Alongside: this close to the landing's point, along the route (m).</summary>
     public const float Berthed = 4f;
 
@@ -79,11 +86,13 @@ public sealed class SteamerPilot
 
         // the speed: what it can still stop from before the landing
         bool alongside = toGo < Berthed && speed < 0.3f;
-        float target = Mathf.Min(Cruise, Mathf.Sqrt(2f * Braking * Mathf.Max(0f, toGo - 2f)));
+        float target = Mathf.Min(Cruise, StopSpeed(toGo - 3f));
         int wantOrder;
         if (alongside) wantOrder = toGo < -1.5f ? -1 : toGo > 1.5f ? 1 : 0;
+        // too fast for the landing: astern, hard when far over; a little over its cruise: STOP, coasting
         else if (speed > target + 1.5f) wantOrder = -OrderMax;
-        else if (speed > target + 0.6f) wantOrder = -1;
+        else if (speed > target + 0.7f) wantOrder = target < Cruise ? -2 : 0;
+        else if (speed > target + 0.3f) wantOrder = 0;
         else
         {
             wantOrder = 0;

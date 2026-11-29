@@ -110,8 +110,17 @@ public partial class SteamerLineCheck : Node
 
         Expect(await Until(() => first.Captain != null, 240), $"{first.Label} on the water near the player");
         if (first.Captain == null) return;
-        // board it at a landing: wait until it lies alongside, then onto its upper deck aft
-        Expect(await Until(() => first.Alongside && first.Ship != null, 1800), $"{first.Label} alongside a landing");
+        // board it at a landing: wait until it lies alongside, then onto its upper deck aft (a shot from above if it sticks)
+        bool stuckShot = false;
+        Expect(await Until(() =>
+        {
+            if (_shots && !stuckShot && !double.IsNaN(first.StuckSince) && first.Ship != null)
+            {
+                stuckShot = true;
+                _ = Shot(first, "steamer_stuck.png", above: true);
+            }
+            return first.Alongside && first.Ship != null;
+        }, 1800), $"{first.Label} alongside a landing");
         var visual = first.Captain.Body.Visual;
         if (visual == null) { Expect(false, "the steamer drawn"); return; }
         me.Velocity = Vector3.Zero;
@@ -125,7 +134,7 @@ public partial class SteamerLineCheck : Node
             if (_shots && !shot && first.Ship is { } s && new Vector2(s.State.Velocity.X, s.State.Velocity.Z).Length() > 3f)
             {
                 shot = true;
-                _ = Shot(first);
+                _ = Shot(first, "steamer_under_way.png", above: false);
             }
             return arrivals.Count(a => a.V == first) >= boardedAt + Arrivals || !me.Aboard;
         }, 3 * 3600);
@@ -143,21 +152,21 @@ public partial class SteamerLineCheck : Node
     }
 
     /// <summary>A PNG of the steamer under way, from off its beam and above, after a few seconds more.</summary>
-    private async Task Shot(SteamerService.Vessel v)
+    private async Task Shot(SteamerService.Vessel v, string file, bool above)
     {
-        await Until(() => false, 8);
+        if (!above) await Until(() => false, 8);
         if (v.Ship is not { } ship) return;
         AddChild(_cam = new Camera3D { Name = "SteamerLineCamera", Fov = 55f, Far = 6000f });
         var pos = ship.State.Position;
         var fwd = ship.State.Attitude * Vector3.Forward;
         var side = fwd.Cross(Vector3.Up).Normalized();
-        _cam.GlobalPosition = pos + side * 140f - fwd * 60f + Vector3.Up * 45f;
-        _cam.LookAt(pos + Vector3.Up * 4f, Vector3.Up);
+        _cam.GlobalPosition = above ? pos + Vector3.Up * 130f - fwd * 5f : pos + side * 140f - fwd * 60f + Vector3.Up * 45f;
+        _cam.LookAt(pos + Vector3.Up * 4f, above ? fwd : Vector3.Up);
         _cam.MakeCurrent();
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(_dir));
-        string path = ProjectSettings.GlobalizePath($"{_dir}/steamer_under_way.png");
+        string path = ProjectSettings.GlobalizePath($"{_dir}/{file}");
         GetViewport().GetTexture().GetImage().SavePng(path);
         Log($"shot {path}");
         _cam.QueueFree();
