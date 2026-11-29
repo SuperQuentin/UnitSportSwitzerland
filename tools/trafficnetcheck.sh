@@ -9,7 +9,7 @@
 # (GODOT = the editor executable, docs/notes/general/godot-exe.md)
 . "$(dirname "$0")/lib/twoclient.sh" trafficnet
 PORT=${PORT:-7874}
-WORLD=(--world fixture --chunks fixture:junction --date 2027-07-15)
+WORLD=(--world fixture --chunks fixture:junction --date 2027-07-15 --systems network,physics,traffic)
 # BUS=1: the fixture's timetabled bus line too (#2062 P6), the clients 420 s for a trip to pass its stops
 CT=240
 if [ -n "${BUS:-}" ]; then WORLD+=(--busline fixture); CT=$((240 + ${BUS_SECONDS:-420})); fi

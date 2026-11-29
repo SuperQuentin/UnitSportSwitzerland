@@ -100,7 +100,8 @@ public partial class TrafficNetCheck : Node
             var bus = sim.BusAt(i);
             if (_doors.TryGetValue(bus.Car.Id, out bool was) ? was == bus.Doors : !bus.Doors) { _doors[bus.Car.Id] = bus.Doors; continue; }
             _doors[bus.Car.Id] = bus.Doors;
-            Log($"doors {F(sim.SteppedAt)} {bus.Car.Id} {(bus.Doors ? 1 : 0)} line {bus.Line} trip {bus.Trip} minute {F(sim.SteppedAt % 3600 / 60)}");
+            // (lag: how far the sim's time is behind the clock, catching up: the clock's now is when it was decided and sent)
+            Log($"doors {F(sim.SteppedAt)} {bus.Car.Id} {(bus.Doors ? 1 : 0)} lag {F(sim.ClockBehind)} line {bus.Line} trip {bus.Trip} minute {F(sim.SteppedAt % 3600 / 60)}");
         }
     }
 

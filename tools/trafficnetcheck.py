@@ -131,7 +131,10 @@ def door_events(path):
         for line in f:
             m = DOORS.search(line)
             if m:
-                out.append((float(m.group(2)), int(m.group(3)), m.group(4), m.group(5).strip()))
+                t, rest = float(m.group(2)), m.group(5).strip()
+                # the server's: at its sim's time, which lags the clock while it catches up; sent at the clock's now
+                lag = re.search(r"lag (\S+)", rest)
+                out.append((t + (float(lag.group(1)) if lag else 0.0), int(m.group(3)), m.group(4), rest))
     return out
 
 
