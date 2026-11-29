@@ -20,9 +20,13 @@ public enum TransitVehicleKind : byte
 
 /// <summary>
 /// A transit vehicle's layout (#2071): its sections' lengths head first, the gangway between two, its body's width and height,
-/// the doors each section has on the right (the boarding side). The traffic's collision boxes and section placement read it.
+/// the doors each section has on the right (the boarding side). The traffic's collision boxes (a box of the section's length,
+/// <see cref="Width"/> and <see cref="Height"/>) and section placement (each unit on the path at its offset, as the trams) read it.
+/// <paramref name="DoorsAt"/>: per section, each door's middle in metres forward of the section's middle (towards -Z, the head),
+/// all on the right; boarding (#2105) walks riders to them.
 /// </summary>
-public sealed record TransitVehicleSpec(TransitVehicleKind Kind, float[] SectionLengths, float Gangway, float Width, float Height, int[] DoorsPerSection)
+public sealed record TransitVehicleSpec(TransitVehicleKind Kind, float[] SectionLengths, float Gangway, float Width, float Height, int[] DoorsPerSection,
+    float[][]? DoorsAt = null)
 {
     public float Length => SectionLengths.Sum() + Gangway * (SectionLengths.Length - 1);
     public bool IsTram => Kind is TransitVehicleKind.TramTango or TransitVehicleKind.TramFlexity;
