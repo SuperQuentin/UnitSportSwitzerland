@@ -1,0 +1,78 @@
+using UnitSport.Terrain.Format;
+using Xunit;
+
+namespace UnitSport.Tests;
+
+/// <summary>The boat lines' lake routes (#379): berths, water paths round a headland, never over shallows.</summary>
+public class BoatRouteTests
+{
+    private const double Water = 372.0;
+
+    /// <summary>
+    /// A lake 4 km by 2 km (E 0..4000, N 0..2000), 30 m deep away from its shores, shelving over 100 m, with a headland of
+    /// dry land from the south shore up to N 1400 between E 1900 and 2100.
+    /// </summary>
+    private sealed class Lake : IShoreSampler
+    {
+        public double Ground(double e, double n)
+        {
+            if (e is >= 1900 and <= 2100 && n <= 1400) return Water + 2;
+            double shore = Math.Min(Math.Min(e, 4000 - e), Math.Min(n, 2000 - n));
+            // the distance to the headland (a box E 1900-2100, N up to 1400)
+            double dx = Math.Max(0, Math.Abs(e - 2000) - 100), dy = Math.Max(0, n - 1400);
+            shore = Math.Min(shore, Math.Sqrt(dx * dx + dy * dy));
+            if (shore <= 0) return Water + 2;
+            return Water - Math.Min(30, 0.5 + shore * 0.3);
+        }
+
+        public double Level(double e, double n) => Ground(e, n) >= Water ? double.NaN : Water;
+    }
+
+    [Fact]
+    public void A_stop_far_from_any_landing_gets_open_water_lying_along_the_shore()
+    {
+        var b = BoatRoute.BerthFor("West (lac)", 30, 1000, [], new Lake());
+        Assert.NotNull(b);
+        Assert.True(LandingPlanner.Depth(new Lake(), b!.Value.E, b.Value.N) >= BoatRoute.Keel);
+        // the west shore runs north-south: the berth lies along it
+        double h = b.Value.Heading % 180;
+        Assert.True(Math.Abs(h) < 20 || Math.Abs(h - 180) < 20, $"heading {b.Value.Heading}");
+    }
+
+    [Fact]
+    public void A_route_goes_round_the_headland_in_deep_water_and_its_berths_lie_on_it()
+    {
+        var lake = new Lake();
+        var a = new BoatRoute.Berth(1000, 300, 90, Water, "test");
+        var c = new BoatRoute.Berth(3000, 300, 90, Water, "test");
+        var plan = BoatRoute.Plan([a, c], lake);
+        Assert.NotNull(plan);
+        var (pts, at) = plan!.Value;
+        Assert.Equal(0, at[0], 3);
+        Assert.Equal((pts[^1].E, pts[^1].N), (c.E, c.N));
+        // round the cape's tip (N 1400), never over it
+        Assert.Contains(pts, p => p.N > 1400 && p.E is > 1850 and < 2150);
+        for (int i = 1; i < pts.Count; i++)
+        {
+            Assert.True(BoatRoute.Clear(lake, (pts[i - 1].E, pts[i - 1].N), (pts[i].E, pts[i].N)), $"leg {i} crosses shallows");
+            double step = Math.Sqrt(Math.Pow(pts[i].E - pts[i - 1].E, 2) + Math.Pow(pts[i].N - pts[i - 1].N, 2));
+            Assert.True(step <= BoatRoute.Step + 0.01, $"leg {i}: {step:F1} m");
+        }
+        Assert.True(at[1] > 2000, $"the second berth {at[1]:F0} m along");
+        Assert.All(pts, p => Assert.Equal(Water, p.Z, 3));
+    }
+
+    [Fact]
+    public void No_path_through_dry_land_gives_null()
+    {
+        // two lakes split by a dry band
+        var split = new Split();
+        Assert.Null(BoatRoute.Plan([new BoatRoute.Berth(200, 500, 0, Water, "a"), new BoatRoute.Berth(1800, 500, 0, Water, "b")], split));
+    }
+
+    private sealed class Split : IShoreSampler
+    {
+        public double Ground(double e, double n) => e is > 900 and < 1100 ? Water + 1 : Water - 20;
+        public double Level(double e, double n) => Ground(e, n) >= Water ? double.NaN : Water;
+    }
+}

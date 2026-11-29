@@ -11,6 +11,11 @@ public enum TransitMode : byte
     Bus = 0,
     /// <summary>On the tram tracks (#2070): the route along TLM's tram tracks, each the way its trams run (<see cref="TramTracks"/>).</summary>
     Tram = 1,
+    /// <summary>
+    /// A lake boat (#379, CGN): the route over the water from berth to berth (<see cref="BoatRoute"/>), at the still level. Its
+    /// timetable is the whole service day (<see cref="TransitLine.PeriodS"/> 86 400, starts past midnight on the sky's clock).
+    /// </summary>
+    Boat = 2,
 }
 
 /// <summary>
@@ -49,8 +54,14 @@ public sealed class TransitLine
     /// <summary>The number's colour on <see cref="Colour"/>, <c>#RRGGBB</c>: GTFS <c>route_text_color</c>, else black or white, whichever reads.</summary>
     public string TextColour { get; set; } = "";
 
-    /// <summary>The trips repeat with this period (s): one hour. A trip at <see cref="TransitTrip.StartS"/> also runs StartS + k * PeriodS.</summary>
+    /// <summary>
+    /// The trips repeat with this period (s): one hour. A trip at <see cref="TransitTrip.StartS"/> also runs StartS + k * PeriodS.
+    /// A boat line (#379) has a whole day (<see cref="DayS"/>): its trips start past midnight on the sky's clock and run once.
+    /// </summary>
     public int PeriodS { get; set; } = 3600;
+
+    /// <summary>A day (s): the period of a line whose timetable is its whole service day (<see cref="TransitMode.Boat"/>).</summary>
+    public const int DayS = 86400;
 
     /// <summary>Where the timetable hour comes from, for a person reading the file (feed, date, hour); not used by the game.</summary>
     public string Source { get; set; } = "";
