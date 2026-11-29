@@ -345,6 +345,8 @@ public static partial class TileRewriter
         /// <summary>The walls, density and footprints kept across runs over the same buildings (#2077); null = per block.</summary>
         public BuildingCaches? Shared { get; init; }
         internal OsmOverlayReader? Overlay { get; init; }
+        /// <summary>The OSM rail overlay (#2063): tracks' role, number, speed.</summary>
+        internal OsmRailReader? OsmRail { get; init; }
         internal Cantons? Cantons { get; init; }
         internal SignalSites? SignalSites { get; init; }
         internal Restrictions? Restrictions { get; init; }
@@ -468,7 +470,7 @@ public static partial class TileRewriter
             }
 
             // separate tracks (#2063): one track per rail line, a missing partner generated, before anything reads the lines
-            PlanTracks(lines, context, netStats.Tracks);
+            PlanTracks(lines, context, inputs.OsmRail, netStats.Tracks);
             CrossSectionPlanner.Plan(lines, overlay, netStats.Carriageways);
             // road heights against the ground (#119), before anything reads them
             RoadHeights.Apply(lines, field, heightStats, count: true);

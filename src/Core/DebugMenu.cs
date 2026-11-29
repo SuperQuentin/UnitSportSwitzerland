@@ -413,7 +413,7 @@ public partial class DebugMenu : CanvasLayer
         _overlay.Tiles = _overlay.Labels = _overlay.WorldOrigin = false;
         _zfight.On = false;
         _lanes.On = false;
-        _rails.On = false;
+        _rails.On = _rails.Source = false;
         _hiddenLayers = TileLayers.None;
         _hideHorizon = _hideReal = _hideGenerated = false;
         ApplyHidden();
@@ -454,6 +454,7 @@ public partial class DebugMenu : CanvasLayer
             "The timing movers' trails alone, in their lights' colours: the starting stream green from its line to its first one,\n"
             + "the ending one yellow on amber, then red, ahead of its last one; they never overlap (#979).");
         Switch(grid, "tracks", "Rail tracks", false, on => _rails.On = on, World.RailDebug.Tooltip);   // #2063
+        Switch(grid, "railsource", "Rail data source", false, on => _rails.Source = on, World.RailDebug.SourceTooltip);   // #2063
         Switch(grid, "endpoints", "Traffic endpoints", false, on => { if (World.Traffic.Current is { } t) t.ShowEndpoints = on; },
             "Generators (green), destinations (red), both (yellow): a post with an arrow along its heading,\n"
             + "a destination's ring in the colour its cars' ways are drawn in. Always shown with the traffic tool in hand.");

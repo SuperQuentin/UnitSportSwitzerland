@@ -40,10 +40,15 @@ public enum RailFlags : ushort
 /// Ballast half-widths are cut halfway to a neighbouring track so close beds meet instead of overlapping.
 /// </summary>
 public readonly record struct RoadRail(
-    RailRole Role, sbyte Running, RailFlags Flags, byte LineTracks, byte MaxKmh, ushort BallastLeftCm, ushort BallastRightCm)
+    RailRole Role, sbyte Running, RailFlags Flags, byte LineTracks, byte MaxKmh, ushort BallastLeftCm, ushort BallastRightCm,
+    string? TrackRef = null, ulong TrackId = 0)
 {
-    /// <summary>Bytes of one record as version 1 writes it; a reader skips any tail a later version appends.</summary>
-    public const int RecordSize = 10;
+    /// <summary>
+    /// Bytes of one record: the first 10 as phase 2 wrote them, then (phase 3) the track number's index in the string table after
+    /// the pairs (0xFFFF none) and the track's id (u64: the same for every piece of one source row, from its TLM uuid and part).
+    /// A reader skips any tail it does not know, and a phase 2 reader the table (the section's length).
+    /// </summary>
+    public const int RecordSize = 20, BaseRecordSize = 10;
 
     public const byte SectionVersion = 1;
 
@@ -57,17 +62,20 @@ public readonly record struct RoadRail(
 
     /// <summary>
     /// <c>version u8</c>, <c>recordSize u8</c>, <c>distinct varint</c>, the distinct records, then <c>count varint</c> pairs of
-    /// (segment index, record index) varints for the segments that carry one.
+    /// (segment index, record index) varints for the segments that carry one, then the track numbers (<c>count varint</c>, strings).
     /// </summary>
     public static void Write(BinaryWriter w, IReadOnlyList<RoadSegment> segments)
     {
         var palette = new List<RoadRail>();
         var index = new Dictionary<RoadRail, int>();
         var pairs = new List<(int Segment, int Record)>();
+        var refs = new List<string>();
+        var refIndex = new Dictionary<string, int>(StringComparer.Ordinal);
         for (int i = 0; i < segments.Count; i++)
         {
             if (segments[i].Rail is not { } rail) continue;
             if (!index.TryGetValue(rail, out int k)) { index[rail] = k = palette.Count; palette.Add(rail); }
+            if (rail.TrackRef is { } tr && !refIndex.ContainsKey(tr)) { refIndex[tr] = refs.Count; refs.Add(tr); }
             pairs.Add((i, k));
         }
         w.Write(SectionVersion);
@@ -82,6 +90,8 @@ public readonly record struct RoadRail(
             w.Write(r.MaxKmh);
             w.Write(r.BallastLeftCm);
             w.Write(r.BallastRightCm);
+            w.Write(r.TrackRef is { } tr ? checked((ushort)refIndex[tr]) : ushort.MaxValue);
+            w.Write(r.TrackId);
         }
         w.Write7BitEncodedInt(pairs.Count);
         foreach (var (s, k) in pairs)
@@ -89,6 +99,8 @@ public readonly record struct RoadRail(
             w.Write7BitEncodedInt(s);
             w.Write7BitEncodedInt(k);
         }
+        w.Write7BitEncodedInt(refs.Count);
+        foreach (var tr in refs) w.Write(tr);
     }
 
     /// <summary>Per segment its record or null; null for a section of another version (the caller skips it).</summary>
@@ -96,22 +108,41 @@ public readonly record struct RoadRail(
     {
         if (r.ReadByte() != SectionVersion) return null;
         int recordSize = r.ReadByte();
-        if (recordSize < RecordSize) throw new InvalidDataException($"Bad rail record size {recordSize}");
+        if (recordSize < BaseRecordSize) throw new InvalidDataException($"Bad rail record size {recordSize}");
         var palette = new RoadRail[r.Read7BitEncodedInt()];
+        var refAt = new int[palette.Length];
         for (int i = 0; i < palette.Length; i++)
         {
             palette[i] = new RoadRail((RailRole)r.ReadByte(), r.ReadSByte(), (RailFlags)r.ReadUInt16(), r.ReadByte(), r.ReadByte(),
                 r.ReadUInt16(), r.ReadUInt16());
-            for (int skip = RecordSize; skip < recordSize; skip++) r.ReadByte();
+            refAt[i] = -1;
+            if (recordSize >= RecordSize)
+            {
+                int at = r.ReadUInt16();
+                refAt[i] = at == ushort.MaxValue ? -1 : at;
+                palette[i] = palette[i] with { TrackId = r.ReadUInt64() };
+            }
+            for (int skip = Math.Max(BaseRecordSize, Math.Min(recordSize, RecordSize)); skip < recordSize; skip++) r.ReadByte();
         }
-        var result = new RoadRail?[segmentCount];
+        var result = new int?[segmentCount];
         for (int n = r.Read7BitEncodedInt(); n > 0; n--)
         {
             int s = r.Read7BitEncodedInt(), k = r.Read7BitEncodedInt();
             if (s >= segmentCount || k >= palette.Length)
                 throw new InvalidDataException($"Rail record {k} of {palette.Length} on segment {s} of {segmentCount}");
-            result[s] = palette[k];
+            result[s] = k;
         }
-        return result;
+        // phase 3's track numbers, after the pairs
+        var refs = recordSize >= RecordSize ? new string[r.Read7BitEncodedInt()] : [];
+        for (int i = 0; i < refs.Length; i++) refs[i] = r.ReadString();
+        for (int i = 0; i < palette.Length; i++)
+            if (refAt[i] >= 0)
+            {
+                if (refAt[i] >= refs.Length) throw new InvalidDataException($"Rail track number {refAt[i]} of {refs.Length}");
+                palette[i] = palette[i] with { TrackRef = refs[refAt[i]] };
+            }
+        var records = new RoadRail?[segmentCount];
+        for (int s = 0; s < segmentCount; s++) records[s] = result[s] is int k ? palette[k] : null;
+        return records;
     }
 }

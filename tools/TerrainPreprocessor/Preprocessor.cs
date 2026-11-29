@@ -327,7 +327,7 @@ public static partial class Preprocessor
             }
         }
 
-        if (osmCheck) return OsmOverlay.SelfCheck();
+        if (osmCheck) return Math.Max(OsmOverlay.SelfCheck(), OsmRail.SelfCheck());   // #2063: the rail overlay too
 
         // ---- tile content hashes (#924): read only the tiles, add their hashes to the manifest -----
         if (hashOnly)
