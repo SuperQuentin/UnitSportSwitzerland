@@ -62,9 +62,10 @@ public partial class SteamerSigns : Node
     {
         if (_service?.RecordOf(key) is not { Kind: TransitKind.Steamer } record) return;
         if (!_lines.TryGetValue(record.Line, out var line)) return;
-        // the host's body, named as its deck key: its drawn ride carries the boards
-        if (GetTree().GetFirstNodeInGroup(FootPlayer.Group) is not { } any) return;
-        var host = any.GetParent().GetNodeOrNull<FootPlayer>(key);
+        // the host's body, named as its deck key (bots and the player live in different containers offline): its drawn ride carries the boards
+        FootPlayer? host = null;
+        foreach (var n in GetTree().GetNodesInGroup(FootPlayer.Group))
+            if (n is FootPlayer p && p.Name == key) { host = p; break; }
         if (host?.Visual is not { } visual) return;
         string text = Text(line.Line, line.Base, record.NextStop);
         foreach (float side in (ReadOnlySpan<float>)[1f, -1f])

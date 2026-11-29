@@ -313,6 +313,55 @@ public partial class SteamerService : Node
             return new Vector2((float)e, (float)n);
         }
 
+        /// <summary>The route's point <paramref name="d"/> m along the run's pattern and its direction there, in this peer's world (at the still level).</summary>
+        private (Vector3 At, Vector3 Dir) OnRoute(WorldOrigin origin, double d)
+        {
+            var (p, _) = Pattern.PointAt(d);
+            var (q, _) = Pattern.PointAt(Math.Min(d + 10, Pattern.LengthM));
+            var (r, _) = Pattern.PointAt(Math.Max(0, d - 10));
+            var at = origin.ToWorld(GlobalPos.FromEcef(p));
+            var dir = origin.ToWorld(GlobalPos.FromEcef(q)) - origin.ToWorld(GlobalPos.FromEcef(r));
+            dir.Y = 0;
+            return (at, dir.LengthSquared() > 1e-6f ? dir.Normalized() : Vector3.Forward);
+        }
+
+        /// <summary>The thrusters' push at most (m/s²) and their turn at most (rad/s²): far less than the mooring's.</summary>
+        private const float ThrustPull = 0.15f, ThrustTwist = 0.04f;
+
+        /// <summary>
+        /// The docking assist (#379): in the last <see cref="AssistFrom"/> m to a landing, under 3 m/s, where the rudder has
+        /// little water past it, bow and stern thrusters (CGN's restored steamers have them) push the hull back onto the route's
+        /// line and turn it along the route; once alongside, it is moored at its berth (<see cref="BoatDynamics.Moor"/>). On the
+        /// ship's own state, before the model steps it: the authority's, every peer sees the result.
+        /// </summary>
+        private void Assist(Steamer ship, WorldOrigin origin, float progress, float toGo, float speed, float dt)
+        {
+            const float rate = 0.25f;
+            ref var b = ref ship.State;
+            if (Alongside)
+            {
+                var (berth, dir) = OnRoute(origin, Pattern.Stops[Math.Min(Stop, Pattern.Stops.Count - 1)].DistanceM);
+                float yaw = Mathf.Atan2(-dir.X, -dir.Z);
+                // either way round: the end it came in by stays ahead
+                if (Mathf.Abs(Mathf.AngleDifference(b.Yaw(yaw), yaw)) > Mathf.Pi / 2) yaw += Mathf.Pi;
+                BoatDynamics.Moor(ref b, berth with { Y = b.Position.Y }, yaw, dt);
+                return;
+            }
+            if (toGo > AssistFrom || Mathf.Abs(speed) > 3f) return;
+            var (at, along) = OnRoute(origin, progress);
+            var off = new Vector3(b.Position.X - at.X, 0, b.Position.Z - at.Z);
+            off -= along * off.Dot(along);                       // across the route only
+            var flat = new Vector3(b.Velocity.X, 0, b.Velocity.Z);
+            var across = flat - along * flat.Dot(along);
+            b.Velocity += (-rate * rate * off - 2f * rate * across).LimitLength(ThrustPull) * dt;
+            float want = Mathf.Atan2(-along.X, -along.Z);
+            float turn = Mathf.AngleDifference(b.Yaw(want), want);
+            b.Spin += new Vector3(0f, Mathf.Clamp(rate * rate * turn - 2f * rate * b.Spin.Y, -ThrustTwist, ThrustTwist) * dt, 0f);
+        }
+
+        /// <summary>The docking assist works over this last stretch to a landing (m).</summary>
+        public const float AssistFrom = 80f;
+
         /// <summary>The captain's controls (the body calls them every physics step).</summary>
         private RideInput Helm(Bot bot, float dt)
         {
@@ -373,6 +422,7 @@ public partial class SteamerService : Node
                     else ship.DoorsOpen = 0;
                 }
                 var hold = pilot.Step(here, heading, speed, ship.Order, (float)stops[Math.Min(Stop, last)].DistanceM, dt);
+                Assist(ship, origin, pilot.Progress, 0f, speed, dt);
                 return Alongside ? new RideInput(hold.Ahead, hold.Astern, hold.Steer * 0.3f, false) : new RideInput(hold.Ahead, hold.Astern, hold.Steer, false);
             }
             var h = pilot.Step(here, heading, speed, ship.Order, (float)stops[Stop].DistanceM, dt);
@@ -381,6 +431,7 @@ public partial class SteamerService : Node
             MaxOff = Mathf.Max(MaxOff, off);
             if (ship.State.Grounded) AgroundSteps++;
             float toGo = (float)stops[Stop].DistanceM - pilot.Progress;
+            Assist(ship, origin, pilot.Progress, toGo, speed, dt);
             // stopped dead short of the landing with the paddles turning ahead: held by something (the bed, a pier)
             if (Mathf.Abs(speed) < 0.15f && ship.Order > 0 && toGo > SteamerPilot.Berthed)
             {
