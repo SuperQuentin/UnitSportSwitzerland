@@ -140,11 +140,11 @@ public static class TrafficBusMeshBuilder
     {
         _panelMesh ??= new BoxMesh { Size = new Vector3(1f, BoardH, 0.01f) };
         _panelMaterial ??= new StandardMaterial3D { AlbedoColor = Board, Roughness = 0.6f };
-        return new MeshInstance3D
+        return Styles.ZoomRanges.Track(new MeshInstance3D
         {
             Mesh = _panelMesh, MaterialOverride = _panelMaterial, Position = at, Rotation = new Vector3(0f, yaw, 0f),
             Scale = new Vector3(width, 1f, 1f), VisibilityRangeEnd = range, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        };
+        });
     }
 
     /// <summary>One sign's text, facing the way <paramref name="yaw"/> turns +Z, its letters 0.2 m high, squeezed to <paramref name="width"/> m.</summary>

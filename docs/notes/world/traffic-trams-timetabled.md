@@ -39,10 +39,25 @@ more than N s late, an early departure, a missed stop, a timetabled tram dropped
 print a `lateness (s)` line (p10/p50/p90/p95/p99 and buckets). Windowed with a picture it films a standing tram from
 ahead on its right after 20 still frames.
 
-Geneva (D:'s tiles, the sample lines copied to scratch):
-`--frame flat --chunks D:/UnitSportSwitzerland/terrain_chunks --transit-dir <dir with all.json as transit_lines.json>
---at 2500300,1118400 --tramcheck --seconds 3600 --traffic 60`, headless `--fixed-fps 60`.
+Geneva (tiles on D: or the 45-tile E: copy, the sample lines copied to scratch):
+`--frame flat --chunks <tiles> --transit-dir <dir with all.json as transit_lines.json> --at 2500300,1118400 --globe off
+--tramcheck --seconds 3600 --traffic 30`, headless `--fixed-fps 60`. Default N: **90 s** (`--late`).
+On a loaded machine `--globe` on hung the load after the horizon twice (no `[globe]` line, the CPU idle): `--globe off`.
 
-## Measured
+## Measured (Nov 29 2026, Windows, headless `--fixed-fps 60`, a heavily loaded machine)
 
-(Nov 29 2026: see below, filled from the runs.)
+- Mapping onto Geneva's tram graph (743-871 track edges in the 7x7 km): 90-480 ms a line; every line maps in one piece to
+  the graph's edge, 0-5 tram ways (0-644 m) each, 13-20 of 21-31 stops a direction (the rest past the 7x7 km).
+- One hour, trams 12, 15, 17, 18 (both directions; the E: copy, `--traffic 30`, about 1x real time): **514 arrivals**,
+  mean -7.7 s, p10 -43.5, p50 -4.0, p90 31.7, p95 40.5, p99 54.3, **worst 59.3 s late** (18 to Meyrin), earliest -115 s
+  (spawned standing early, it waits); 512 departures, **none early**, **none missed**, 87 trams spawned, 49 dropped
+  (far or off their piece), **0 stuck**, 82 put back on time (snapped unseen, 60 s late). Buckets: <-30: 99, -30..0:
+  277, 0..30: 82, 30..60: 56, >=60: 0. So **N = 90 s**: the worst plus the timetable's whole-minute grain, as the
+  buses' (`traffic-buses`).
+- The same on D:'s tiles (`--traffic 60`, 0.4x real time), stopped at 1080 s: 171 arrivals, worst 54.3 s, 0 early,
+  0 missed, 0 stuck, 28 put back.
+- A tram standing at its stop kept its dwell when its line was re-mapped onto a new graph (the probe's camera chasing
+  trams builds one a kilometre): before, re-laid by line metres it counted its stop as passed (no departure).
+
+Not done: the two-client check (`tools/busnetcheck.sh` style) for trams; trams reverse at a stub terminus (they stand
+their 20 s and are dropped); the tram's own GTFS consist (#2071's models).
