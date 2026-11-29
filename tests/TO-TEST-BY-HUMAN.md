@@ -1529,3 +1529,9 @@ In a window, Cartoon, `--date 2027-07-15 --time 14`, beside a real line (Valais:
 
 - [ ] Pad: RT / LT move the lever and it stays, A emergency, the left stick sets the next switch, RB / LB the reverser standing, X the doors standing → the HUD's lower line names these pad buttons.
 - [ ] VR, V into the cab → the lever on the desk left of you: grip and push forward for power, pull back for braking; the reverser beside it; the red button and the doors button on the right of the dials; each works as on the pad.
+
+## A driven train through real switches ([#2135](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2135), after #2122)
+
+On tiles rewritten with #2063 phase 4 (`RNOD`), `--seat train:1` beside a station throat (Lausanne, `--at 2537300,1152190`).
+
+- [ ] Drive toward a facing turnout with A or D set → the train takes the side you set at the record's diverging speed (the HUD's "switch ... diverging NN"); from the straight leg it never takes the diverging one backwards; over a diamond it keeps straight on.

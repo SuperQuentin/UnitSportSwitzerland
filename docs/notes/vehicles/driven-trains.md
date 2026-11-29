@@ -36,3 +36,7 @@
 - **Bots** (#837, row in `bots/bot-capability-map`): `TrainDriver.Controls(me)` as `RideControls` (holds the cab's target),
   `TrainDriver.Choose` for the next switch, `FootPlayer.TrainReverser` / `TrainDoors`; on a dedicated server there is no rail
   network yet (the traffic's rail graph is client-side until #2062).
+- **Switch records** (#2138 by rail-network: `SwitchAt`, `Allowed`; #2135: `Refine` roles and speeds) take the record's `SwitchSite.Id`, its
+  legal moves (`LegOf` the arriving leg, `Allows` each leaving one), roles (a facing turnout's straight leg first, the diverging
+  leg at the record's `DivergingKmh`; trailing and diamond moves plain, still named) where a tile has `RNOD`; the 60 deg rule and
+  `TrackIds.Switch(key)` elsewhere, so #2087's blades and the driven train name a switch alike.

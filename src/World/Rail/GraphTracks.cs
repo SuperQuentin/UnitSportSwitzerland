@@ -175,6 +175,8 @@ public abstract class GraphTracks : ITrackNetwork
             float dot = dir.Dot(Flat(d));
             if (dot > 0.5f && Allowed(key, leg, next)) into.Add(new TrackMove(next, SwitchRole.Plain, 0, dot));
         }
+        // a node with a switch record (#2063 phase 4): the roles and the diverging speed from the record, not the curve's guess
+        if (Refine(key, dir, into)) return;
         if (into.Count < 2)
         {
             if (into.Count == 1) into[0] = into[0] with { DivergingKmh = 0f };
@@ -201,6 +203,13 @@ public abstract class GraphTracks : ITrackNetwork
     /// diverging, a diamond's own pairs); true here.
     /// </summary>
     protected virtual bool Allowed(long nodeKey, TrackLeg from, TrackLeg to) => true;
+
+    /// <summary>
+    /// A network with switch records sets the legal moves' roles, id and speed off a recorded node (#2135): a facing turnout's
+    /// straight leg first, its diverging leg at the record's speed, trailing and diamond moves plain (still named); returns true.
+    /// False: no record here, the geometry decides (the straightest first, the speed from the branch's curve).
+    /// </summary>
+    protected virtual bool Refine(long nodeKey, Vector3 arriving, List<TrackMove> moves) => false;
 
     /// <summary>
     /// A branch's speed from its curve over its first 25 m against the line it leaves (the radius of the arc that turns that
