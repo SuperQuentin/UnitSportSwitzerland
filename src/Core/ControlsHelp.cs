@@ -374,6 +374,7 @@ public partial class ControlsHelp : CanvasLayer
             new("Next facing switch: left / right (again: straight)", Keys: "{move_left} / {move_right}", Pad: "{move_left} / {move_right}"),
             new("Reverser: forward / back, standing", Keys: "{shift_up} / {shift_down}", Pad: "{shift_up} / {shift_down}"),
             new("Doors, standing", PlayerInput.CarDoor),
+            new("Horn (hold): the high tone, then the low", PlayerInput.Horn),
             new("Answer the deadman (any control does too)", PlayerInput.TuckBoost),
             new("Cab view (chase, cab with your body, cab without)", PlayerInput.CameraToggle),
         }),

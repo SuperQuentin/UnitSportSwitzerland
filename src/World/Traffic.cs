@@ -582,7 +582,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
         Cull(_cars, _foci[0], CarDespawn, GeneratorsOnly ? int.MaxValue : wantCars);
         // the timetabled buses (#2064): spawned where their trips run, dropped at the terminus
-        if (_busMaps.Count > 0 || _buses.Count > 0) StepBuses(focus);
+        StepBuses(focus);   // (and the timetabled trams, #2070: each mode only with its maps or vehicles)
         // the modes beyond cars and trains (#1060): walkers, riders, trams, each on its own graph
         // (the test world's walkers and riders come from its endpoints alone, #1134: no graph to spawn on, none culled for number)
         long mode = Core.CpuClock.Now();
@@ -642,6 +642,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         for (int i = list.Count - 1; i >= 0; i--)
         {
             var v = list[i];
+            if (v.Bus is not null) continue;   // a timetabled tram (#2070): its line drops it (StepBuses)
             // the nearest focus (one, as a client has, unless several are given: #2062 P1)
             float d = new Vector2(v.Head.X - focus.X, v.Head.Z - focus.Z).Length();
             for (int k = 1; k < _foci.Count; k++)

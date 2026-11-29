@@ -87,7 +87,8 @@ public static class VehicleReach
         foreach (var node in vehicles.GetChildren())
         {
             if (node is not VehicleBody v || !vehicles.Enterable(v) || !FromOutside(v)) continue;
-            float hull = HullDistance(v, v.Ride.ParkedBox, chest);
+            // a parked train from either cab's door (#2135), not from its first car's box
+            float hull = v.TrainCabs is { } cabs ? CabGap(cabs, chest) : HullDistance(v, v.Ride.ParkedBox, chest);
             if (hull > DoorReach + 0.5f || hull >= bestD) continue;
             if (At(player, v, chest) is { } here) { best = here; bestD = hull; }
         }
@@ -113,6 +114,10 @@ public static class VehicleReach
     private static VehicleAim? At(FootPlayer player, VehicleBody v, Vector3 point)
     {
         var feet = player.GlobalPosition;
+        // a parked train (#2135): at either cab's door, the leading one's or the far end's where it has one
+        if (v.Ride is Train)
+            return v.TrainCabs is { } cabs && (TrainParking.Reaches(feet, cabs.Lead) || cabs.Far is { } far && TrainParking.Reaches(feet, far))
+                ? new VehicleAim(v, 0) : null;
         if (v.Doors is { } rig)
         {
             var (bit, _) = rig.NearestDoor(point);
@@ -129,6 +134,13 @@ public static class VehicleReach
                 ? new VehicleAim(v, 0) : null;
         }
         return HullDistance(v, v.Ride.ParkedBox, feet + Vector3.Up * 0.8f) <= HullReach ? new VehicleAim(v, 0) : null;
+    }
+
+    /// <summary>How far a point is (flat) past a parked train's nearer cab reach, 0 within it.</summary>
+    private static float CabGap((Vector3 Lead, Vector3? Far) cabs, Vector3 point)
+    {
+        float Gap(Vector3 door) => Mathf.Max(0f, new Vector2(door.X - point.X, door.Z - point.Z).Length() - TrainParking.CabReach);
+        return cabs.Far is { } far ? Mathf.Min(Gap(cabs.Lead), Gap(far)) : Gap(cabs.Lead);
     }
 
     private static bool Reaches(Vector3 feet, Vector3 door) =>

@@ -230,7 +230,7 @@ public static class LeafRecords
     /// Sets an init-only property of a record the stage built (the converter is its last writer). By <typeparamref name="T"/>,
     /// not the object's runtime type, so a trimmed build (the browser's, #2088) keeps the properties named here.
     /// </summary>
-    private static void Prop<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(T o, string name, object value)
+    internal static void Prop<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(T o, string name, object value)
         where T : class => PropsOf<T>.Get(name).SetValue(o, value);
 
     private static class PropsOf<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>
