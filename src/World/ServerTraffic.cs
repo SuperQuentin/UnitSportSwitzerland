@@ -44,6 +44,7 @@ public partial class ServerTraffic : Node
     private readonly bool _check = CmdArgs.Has("--servertrafficcheck");
     private readonly double _checkFor = CmdArgs.Double("--servertrafficcheck") ?? 60;
     private double _clock, _reviewAt, _logAt = 5;
+    private double _checkStart = -1;
 
     /// <summary>One region's traffic.</summary>
     public sealed class Host
@@ -225,7 +226,9 @@ public partial class ServerTraffic : Node
                 }
             }
         }
-        if (_clock < _checkFor) return;
+        // the end by the wall clock: a loaded server's frames run slow, and its own clock with them
+        if (_checkStart < 0) _checkStart = RealClock.Now;
+        if (RealClock.Now - _checkStart < _checkFor) return;
         var withFoci = _hosts.Values.Where(h => h.Foci.Count > 0).ToList();
         var bad = withFoci.Where(h => h.Graphs is not { Roads.Edges.Count: > 0 } || h.Sim is not { CarCount: > 0 } || h.Sim.AverageCarSpeed < 1f).ToList();
         string why = withFoci.Count == 0 ? "no region had a focus"
