@@ -40,7 +40,7 @@ public static class CatenaryPlanner
         float[]? Wires = null);
 
     /// <summary>A trolleybus's wires (#1107): this high over the road (Swiss trolleybus lines hang them at 5.3-5.8 m, as the trams'), this far apart.</summary>
-    public const float TrolleyWire = 5.5f, TrolleyGap = 0.6f;
+    public const float TrolleyWire = RoadCatenary.TrolleyWire, TrolleyGap = RoadCatenary.TrolleyGap;
 
     /// <summary>
     /// A trolleybus road's wire offsets (#1107), metres right of its drawing: a pair <see cref="TrolleyGap"/> apart over each

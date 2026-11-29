@@ -10,9 +10,14 @@ public sealed record LineBadge(string Number, string Colour, string TextColour);
 /// One line's departures from a stop, one way (#2071): where it goes and when it leaves, seconds into the timetable's repeated
 /// period (#2064's Taktfahrplan: one hour, the same every hour). Times may run past the period (a trip that started late in it).
 /// <paramref name="FirstH"/> and <paramref name="LastH"/>: its service hours in the sky's hours (<c>WorldClock</c>, the user's
-/// decision, Nov 29), the first and last departure, when #2064's runtime gives them; NaN when unknown.
+/// decision, Nov 29), the first and last departure, when #2064's runtime gives them (<c>BusService.Hours</c>); NaN when unknown.
+/// <paramref name="Trips"/> and <paramref name="RunOffsetS"/>, parallel to <paramref name="DepartS"/> when given (bus lines): each
+/// departure's trip (its index among its pattern's trips sorted by start, as the traffic numbers them) and how long after its run's
+/// start (its arrival at the first stop) it leaves here, so the countdown can ask whether that run runs (<c>BusService.Runs</c>, the
+/// night service); null: every departure runs.
 /// </summary>
-public sealed record StopLineTimes(LineBadge Line, string Destination, double[] DepartS, double FirstH = double.NaN, double LastH = double.NaN);
+public sealed record StopLineTimes(LineBadge Line, string Destination, double[] DepartS, double FirstH = double.NaN, double LastH = double.NaN,
+    int[]? Trips = null, double[]? RunOffsetS = null);
 
 /// <summary>
 /// What a stop tells its passengers (#2071): its name and platform, the lines serving it (the totem's badges, in number order),
@@ -37,9 +42,11 @@ public static class StopTimes
 {
     /// <summary>
     /// The next departures after <paramref name="now"/> (clock seconds), soonest first, into <paramref name="into"/>; returns how
-    /// many. No allocation: a countdown asks once a minute.
+    /// many. No allocation: a countdown asks once a minute. <paramref name="runs"/>, when given, is asked of every departure that
+    /// knows its trip (<see cref="StopLineTimes.Trips"/>): which of the board's times, the trip, and its run's start (clock seconds);
+    /// a run it says does not run (thinned at night, out of service) is skipped.
     /// </summary>
-    public static int Next(StopBoard board, double now, Span<Departure> into)
+    public static int Next(StopBoard board, double now, Span<Departure> into, Func<int, int, double, bool>? runs = null)
     {
         int count = 0;
         if (into.Length == 0 || board.Period <= 0) return 0;
@@ -47,12 +54,17 @@ public static class StopTimes
         // this period, the one before (a trip running past its period's end) and the next
         for (long r = repeat - 1; r <= repeat + 1; r++)
             for (int t = 0; t < board.Times.Length; t++)
-                foreach (double s in board.Times[t].DepartS)
+            {
+                var times = board.Times[t];
+                bool ask = runs != null && times.Trips != null && times.RunOffsetS != null;
+                for (int k = 0; k < times.DepartS.Length; k++)
                 {
-                    double at = r * board.Period + s;
+                    double at = r * board.Period + times.DepartS[k];
                     if (at < now) continue;
+                    if (ask && times.Trips![k] >= 0 && !runs!(t, times.Trips[k], at - times.RunOffsetS![k])) continue;
                     Insert(into, ref count, new Departure(t, at));
                 }
+            }
         return count;
     }
 

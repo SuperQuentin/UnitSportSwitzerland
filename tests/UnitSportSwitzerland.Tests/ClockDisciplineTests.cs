@@ -70,6 +70,7 @@ public class ClockDisciplineTests
         ["src/Net/AdminApi.cs"] = "plumbing: the dashboard's admin token is trusted for a minute of real time (#1211); no Godot, so no RealClock",
         ["src/Net/Accounts/Account.cs"] = "plumbing: a Nakama session token runs out at a Unix time (#1123)",
         ["src/Net/ServerStats.cs"] = "plumbing: the stats sampling window",
+        ["src/Net/TrafficNetProto.cs"] = "plumbing: a measurement prototype (#2062) that times the replication itself, its states and the client's interpolation, on the server's real clock against the network's delay",
         ["src/Net/Swarm.cs"] = "plumbing: a load tool that measures frame times, so it wants the engine's own delta",
         ["src/Net/StatusFile.cs"] = "plumbing: Unix stamps a web page compares with its own clock",
         ["src/Net/LiveMapFile.cs"] = "plumbing: Unix stamps the live map page compares with its own clock",
