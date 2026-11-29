@@ -58,6 +58,16 @@ def main(server, a, b):
               f"({min(lagged):.1f}-{max(lagged):.1f} s): left out, with the {AFTER_LAG} s after each")
     times = {cid: [r[0] for r in v] for cid, v in truth.items()}
     lag_at = sorted(set(lagged))
+    # a car turned round between two truth samples (the cosmetic drivers turn on the spot at a dead end): the server's car
+    # jumps there, and a client follows a round later; those half seconds are counted apart
+    flips = {cid: [(v[j - 1][0], v[j][0]) for j in range(1, len(v)) if sum(a * b for a, b in zip(v[j - 1][2], v[j][2])) < 0]
+             for cid, v in truth.items()}
+    n_flips = sum(len(f) for f in flips.values())
+    if n_flips:
+        print(f"[trafficnetcheck] {n_flips} turnarounds: the half second round each left out")
+
+    def near_flip(cid, t):
+        return any(a - 0.5 <= t <= b + 0.5 for a, b in flips.get(cid, ()))
 
     ok = True
     drawn_by = {}
@@ -70,7 +80,7 @@ def main(server, a, b):
             t, cid = float(f[0]), int(f[1])
             pos = tuple(map(float, f[2:5]))
             drawn_by[name][(round(t / 0.5), cid)] = (t, pos)
-            if cid not in truth or near_lag(lag_at, t):
+            if cid not in truth or near_lag(lag_at, t) or near_flip(cid, t):
                 continue
             k = bisect.bisect_left(times[cid], t)
             near = [j for j in (k - 1, k) if 0 <= j < len(times[cid])]
@@ -93,7 +103,7 @@ def main(server, a, b):
     shared, gaps = set(), []
     for k in set(drawn_by["A"]) & set(drawn_by["B"]):
         (ta, pa), (tb, pb) = drawn_by["A"][k], drawn_by["B"][k]
-        if near_lag(lag_at, ta):
+        if near_lag(lag_at, ta) or near_flip(k[1], ta):
             continue
         if k[1] not in truth:
             continue
