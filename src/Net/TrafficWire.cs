@@ -16,14 +16,20 @@ namespace UnitSport.Net;
 /// <item><b>Spawns</b> (reliable): what a vehicle is, once, before its first state: kind, look, seed (the model's own
 /// draws), the group it belongs to (a train's or tram's sections) and its place in it, its length.</item>
 /// <item><b>Despawns</b> (reliable): ids the peer drops.</item>
+/// <item><b>Paths</b> (reliable, on change): the route ahead of a vehicle as lane-graph edges every peer names alike
+/// (<see cref="EdgeRef"/>: its two end keys, frame-free, its length, the way along it), and an epoch.</item>
+/// <item><b>Motions</b> (unreliable, when the peer's prediction drifts: <see cref="TrafficMotion"/>): how far along its path
+/// of that epoch the vehicle is, its speed, acceleration and lateral offset. <see cref="MotionBytes"/> a vehicle.</item>
 /// </list>
+/// A vehicle on a path is drawn by dead reckoning along it; a vehicle whose path's edges the peer has no graph for (just
+/// arrived, its graphs still building) or that follows no path is sent <b>states</b>.
 /// Ids are the server's (a counter, never a position or a tile key). A state whose id the peer has no spawn for is skipped.
 /// </summary>
 public static class TrafficWire
 {
     public const byte Version = 1;
 
-    public enum Block : byte { States = 1, Spawns = 2, Despawns = 3 }
+    public enum Block : byte { States = 1, Spawns = 2, Despawns = 3, Paths = 4, Motions = 5 }
 
     /// <summary>What a vehicle is drawn as. New kinds go at the end (the byte is on the wire).</summary>
     public enum Kind : byte { Car = 0, Van = 1, Train = 2, Tram = 3, Walker = 4, Rider = 5, Bus = 6 }
@@ -66,19 +72,28 @@ public static class TrafficWire
     // id u32, kind u8, look u16, seed u32, group u32, section u8, length u16 (cm)
     public const int SpawnBytes = 4 + 1 + 2 + 4 + 4 + 1 + 2;
     public const int DespawnBytes = 4;
+    // id u32, epoch u8, flags u8, s f32, speed u16 (cm/s), accel i8 (0.05 m/s²), lateral i16 (cm), lateral rate i8 (0.02 m/s)
+    public const int MotionBytes = 4 + 1 + 1 + 4 + 2 + 1 + 2 + 1;
+    // id u32, epoch u8, legs u8, then a leg each
+    public const int PathHeadBytes = 4 + 1 + 1;
+    // key start i64, key end i64, length u16 (dm), flags u8 (bit 0: along its drawing order)
+    public const int LegBytes = 8 + 8 + 2 + 1;
+    public const int MaxLegs = 16;
 
     /// <summary>The most records one block carries: a packet stays under a 1,200-byte MTU unfragmented.</summary>
     public const int MaxPacket = 1200;
     public static readonly int MaxStates = (MaxPacket - HeaderBytes) / StateBytes;
     public static readonly int MaxSpawns = (MaxPacket - HeaderBytes) / SpawnBytes;
     public static readonly int MaxDespawns = (MaxPacket - HeaderBytes) / DespawnBytes;
+    public static readonly int MaxMotions = (MaxPacket - HeaderBytes) / MotionBytes;
 
     /// <summary>The fastest a state can carry (m/s): ±327 m/s at 1 cm/s, past any train.</summary>
     public const float MaxSpeed = 327.67f;
 
+    /// <summary>A block of <paramref name="count"/> fixed-size records (not <see cref="Block.Paths"/>: <see cref="PathBytes"/>).</summary>
     public static int Size(Block block, int count) => HeaderBytes + count * block switch
     {
-        Block.States => StateBytes, Block.Spawns => SpawnBytes, _ => DespawnBytes,
+        Block.States => StateBytes, Block.Spawns => SpawnBytes, Block.Motions => MotionBytes, _ => DespawnBytes,
     };
 
     private static void WriteHeader(Span<byte> to, Block block, double time, double x, double y, double z, byte body, int count)
@@ -97,10 +112,10 @@ public static class TrafficWire
     /// <summary>The header of a packet, or null if it is not one of ours (wrong version, unknown block, short).</summary>
     public static Header? ReadHeader(ReadOnlySpan<byte> from)
     {
-        if (from.Length < HeaderBytes || from[0] != Version || from[1] is < 1 or > 3) return null;
+        if (from.Length < HeaderBytes || from[0] != Version || from[1] is < 1 or > 5) return null;
         var block = (Block)from[1];
         int count = BinaryPrimitives.ReadUInt16LittleEndian(from[3..]);
-        if (from.Length < Size(block, count)) return null;
+        if (block == Block.Paths ? !PathsFit(from, count) : from.Length < Size(block, count)) return null;
         return new Header(block, BinaryPrimitives.ReadDoubleLittleEndian(from[5..]), BinaryPrimitives.ReadDoubleLittleEndian(from[13..]),
             BinaryPrimitives.ReadDoubleLittleEndian(from[21..]), BinaryPrimitives.ReadDoubleLittleEndian(from[29..]), from[2], count);
     }
@@ -193,4 +208,133 @@ public static class TrafficWire
     }
 
     public static uint ReadDespawn(ReadOnlySpan<byte> from, int i) => BinaryPrimitives.ReadUInt32LittleEndian(from[(HeaderBytes + i * DespawnBytes)..]);
+
+    // ---- paths and motions (#2062 P3: dead reckoning along the path) ----
+
+    /// <summary>
+    /// A lane-graph edge as every peer names it: its two end keys (<c>LaneEdge.KeyStart</c>/<c>KeyEnd</c>, in its drawing
+    /// order: Earth places snapped to 0.5 m on leaves, frame-free), its length to the decimetre (two edges between the same
+    /// ends, a road and its junction path, differ there), and whether the vehicle goes along its drawing order.
+    /// </summary>
+    public readonly record struct EdgeRef(long KeyStart, long KeyEnd, float Length, bool Forward)
+    {
+        /// <summary>Whether a peer's edge is this one: the same ends and the length within the wire's step.</summary>
+        public bool Names(long keyStart, long keyEnd, float length) =>
+            keyStart == KeyStart && keyEnd == KeyEnd && Math.Abs(length - Length) <= 0.051f;
+    }
+
+    /// <summary>A vehicle's path: its legs from where its <see cref="Motion"/>s count (metre 0 at the first leg's start in its way).</summary>
+    public readonly record struct Path(uint Id, byte Epoch, EdgeRef[] Legs);
+
+    /// <summary>A motion as it goes on the wire: <see cref="TrafficMotion.Motion"/> without its time (the block's), for a path's epoch.</summary>
+    public readonly record struct Motion(uint Id, byte Epoch, Flags Flags, float S, float Speed, float Accel, float Lateral, float LateralRate)
+    {
+        public TrafficMotion.Motion At(double t) => new(t, S, Speed, Accel, Lateral, LateralRate);
+    }
+
+    public static int PathBytes(Path p) => PathHeadBytes + p.Legs.Length * LegBytes;
+
+    private static bool PathsFit(ReadOnlySpan<byte> from, int count)
+    {
+        int at = HeaderBytes;
+        for (int i = 0; i < count; i++)
+        {
+            if (from.Length < at + PathHeadBytes) return false;
+            int legs = from[at + 5];
+            if (legs > MaxLegs) return false;
+            at += PathHeadBytes + legs * LegBytes;
+        }
+        return from.Length >= at;
+    }
+
+    /// <summary>The motion the peer will read back: what a server keeps as sent, so its <see cref="TrafficMotion.Due"/> judges the peer's own prediction.</summary>
+    public static Motion Quantize(Motion m) => new(m.Id, m.Epoch, m.Flags, m.S,
+        Math.Clamp(MathF.Round(m.Speed * 100f), 0f, ushort.MaxValue) / 100f,
+        Math.Clamp(MathF.Round(m.Accel / 0.05f), -127f, 127f) * 0.05f,
+        Math.Clamp(MathF.Round(m.Lateral * 100f), -32767f, 32767f) / 100f,
+        Math.Clamp(MathF.Round(m.LateralRate / 0.02f), -127f, 127f) * 0.02f);
+
+    public static int WriteMotions(Span<byte> to, double time, ReadOnlySpan<Motion> motions)
+    {
+        WriteHeader(to, Block.Motions, time, 0, 0, 0, 0, motions.Length);
+        int at = HeaderBytes;
+        foreach (var m in motions)
+        {
+            var r = to[at..];
+            BinaryPrimitives.WriteUInt32LittleEndian(r, m.Id);
+            r[4] = m.Epoch;
+            r[5] = (byte)m.Flags;
+            BinaryPrimitives.WriteSingleLittleEndian(r[6..], m.S);
+            BinaryPrimitives.WriteUInt16LittleEndian(r[10..], (ushort)Math.Clamp(MathF.Round(m.Speed * 100f), 0f, ushort.MaxValue));
+            r[12] = (byte)(sbyte)Math.Clamp(MathF.Round(m.Accel / 0.05f), -127f, 127f);
+            BinaryPrimitives.WriteInt16LittleEndian(r[13..], (short)Math.Clamp(MathF.Round(m.Lateral * 100f), -32767f, 32767f));
+            r[15] = (byte)(sbyte)Math.Clamp(MathF.Round(m.LateralRate / 0.02f), -127f, 127f);
+            at += MotionBytes;
+        }
+        return at;
+    }
+
+    public static Motion ReadMotion(ReadOnlySpan<byte> from, int i)
+    {
+        var r = from[(HeaderBytes + i * MotionBytes)..];
+        return new Motion(BinaryPrimitives.ReadUInt32LittleEndian(r), r[4], (Flags)r[5], BinaryPrimitives.ReadSingleLittleEndian(r[6..]),
+            BinaryPrimitives.ReadUInt16LittleEndian(r[10..]) / 100f, (sbyte)r[12] * 0.05f,
+            BinaryPrimitives.ReadInt16LittleEndian(r[13..]) / 100f, (sbyte)r[15] * 0.02f);
+    }
+
+    /// <summary>The length of a paths block holding <paramref name="paths"/>.</summary>
+    public static int PathsSize(ReadOnlySpan<Path> paths)
+    {
+        int n = HeaderBytes;
+        foreach (var p in paths) n += PathBytes(p);
+        return n;
+    }
+
+    /// <summary>Writes a paths block (at least <see cref="PathsSize"/> bytes); returns its length.</summary>
+    public static int WritePaths(Span<byte> to, double time, ReadOnlySpan<Path> paths)
+    {
+        WriteHeader(to, Block.Paths, time, 0, 0, 0, 0, paths.Length);
+        int at = HeaderBytes;
+        foreach (var p in paths)
+        {
+            if (p.Legs.Length > MaxLegs) throw new ArgumentException($"a path of {p.Legs.Length} legs (at most {MaxLegs})");
+            var r = to[at..];
+            BinaryPrimitives.WriteUInt32LittleEndian(r, p.Id);
+            r[4] = p.Epoch;
+            r[5] = (byte)p.Legs.Length;
+            int l = PathHeadBytes;
+            foreach (var leg in p.Legs)
+            {
+                BinaryPrimitives.WriteInt64LittleEndian(r[l..], leg.KeyStart);
+                BinaryPrimitives.WriteInt64LittleEndian(r[(l + 8)..], leg.KeyEnd);
+                BinaryPrimitives.WriteUInt16LittleEndian(r[(l + 16)..], (ushort)Math.Clamp(Math.Round(leg.Length * 10f), 0, ushort.MaxValue));
+                r[l + 18] = (byte)(leg.Forward ? 1 : 0);
+                l += LegBytes;
+            }
+            at += l;
+        }
+        return at;
+    }
+
+    /// <summary>Every path of a paths block (its header read first).</summary>
+    public static Path[] ReadPaths(ReadOnlySpan<byte> from, int count)
+    {
+        var paths = new Path[count];
+        int at = HeaderBytes;
+        for (int i = 0; i < count; i++)
+        {
+            var r = from[at..];
+            var legs = new EdgeRef[r[5]];
+            int l = PathHeadBytes;
+            for (int k = 0; k < legs.Length; k++)
+            {
+                legs[k] = new EdgeRef(BinaryPrimitives.ReadInt64LittleEndian(r[l..]), BinaryPrimitives.ReadInt64LittleEndian(r[(l + 8)..]),
+                    BinaryPrimitives.ReadUInt16LittleEndian(r[(l + 16)..]) / 10f, (r[l + 18] & 1) != 0);
+                l += LegBytes;
+            }
+            paths[i] = new Path(BinaryPrimitives.ReadUInt32LittleEndian(r), r[4], legs);
+            at += l;
+        }
+        return paths;
+    }
 }

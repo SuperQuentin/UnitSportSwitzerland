@@ -64,11 +64,58 @@ public static class LaneQuery
         }
 
         if (Place(CmdArgs.Value("--around"), 150) is { } around) Around(src, around, Log, routeLv);
+        if (Place(CmdArgs.Value("--lanekeys"), 0) is { } keysAt) ok &= Keys(src, keysAt.At, Log);
 
         System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(outPath))!);
         System.IO.File.WriteAllText(outPath, sb.ToString());
         GD.Print($"[lanequery] RESULT: {(ok ? "ok" : "FAILED")} (written to {outPath})");
         return ok ? 0 : 1;
+    }
+
+    /// <summary>
+    /// <c>--lanekeys E,N</c> (#2062 P3): the car lane graph of the 3 x 3 tiles round a place, built as three peers would, each in
+    /// its own origin (an anchor there, one 3.4 km off and so turned by the Earth's curve, one 800 m off), and every edge
+    /// named as the server's path records name it (<see cref="Net.TrafficWire.EdgeRef"/>: its end keys and its length to the
+    /// decimetre). Passes when every edge of the first peer is named by exactly one edge of each other peer, and back.
+    /// </summary>
+    private static bool Keys(LocalChunkSource src, GlobalPos at, Action<string> log)
+    {
+        var tiles = new List<RoadTile>();
+        var home = at.Tile;
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+                if (src.LoadRoadsAsync(home.Neighbour(dx, dz)).GetAwaiter().GetResult() is { } t) tiles.Add(t);
+        var frames = new[]
+        {
+            OriginFrame.AnchorNear(at),
+            OriginFrame.AnchorNear(at.Moved(3000, -1500)),
+            OriginFrame.AnchorNear(at.Moved(-400, 700)),
+        };
+        var graphs = frames.Select(f => { var g = LaneGraph.Build(tiles, f, Traffic.IsCarRoad); g.JoinTrimmedEnds(); return g; }).ToArray();
+        static Net.TrafficWire.EdgeRef Ref(LaneEdge e) => new(e.KeyStart, e.KeyEnd, MathF.Round(e.Length * 10f) / 10f, true);
+        bool ok = graphs[0].Edges.Count > 0;
+        int ambiguous = 0;
+        float worstLength = 0f;
+        for (int p = 1; p < graphs.Length; p++)
+        {
+            var byEnds = graphs[p].Edges.ToLookup(e => (e.KeyStart, e.KeyEnd));
+            int unnamed = 0;
+            foreach (var e in graphs[0].Edges)
+            {
+                var wire = Ref(e);
+                var named = byEnds[(e.KeyStart, e.KeyEnd)].Where(o => wire.Names(o.KeyStart, o.KeyEnd, o.Length)).ToList();
+                if (named.Count == 0) unnamed++;
+                if (named.Count > 1) ambiguous++;
+                foreach (var o in byEnds[(e.KeyStart, e.KeyEnd)]) worstLength = MathF.Max(worstLength, MathF.Abs(o.Length - e.Length) < 1f ? MathF.Abs(o.Length - e.Length) : 0f);
+            }
+            var firstByEnds = graphs[0].Edges.ToLookup(e => (e.KeyStart, e.KeyEnd));
+            int back = graphs[p].Edges.Count(o => !firstByEnds[(o.KeyStart, o.KeyEnd)].Any(e => Ref(o).Names(e.KeyStart, e.KeyEnd, e.Length)));
+            log(Inv($"lane keys: peer {p}: {graphs[p].Edges.Count} edges against {graphs[0].Edges.Count}, {unnamed} of the first's not named, {back} of its own not named"));
+            ok &= unnamed == 0 && back == 0 && graphs[p].Edges.Count == graphs[0].Edges.Count;
+        }
+        // two edges of one peer a single ref names (a junction path and a road between the same ends, within a decimetre)
+        log(Inv($"lane keys: {ambiguous} refs naming two edges, worst length difference between peers {worstLength * 1000:F2} mm, {tiles.Count} tiles"));
+        return ok && ambiguous == 0;
     }
 
     private static bool InTri(Vector2 q, Vector2[] t)
