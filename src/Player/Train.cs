@@ -85,7 +85,8 @@ public sealed class Train : Rideable
         float moved = at.DistanceTo(_last);
         if (_hasLast && dt > 0f && moved < 10f) _remoteSpeed = Mathf.Lerp(_remoteSpeed, moved / dt, Core.MathX.Damp(3f, dt));
         (_last, _hasLast) = (at, true);
-        train.SetCab(CabReading.Remote(pose.X, pose.Y, (TrainAlarm)Mathf.RoundToInt(pose.W), _remoteSpeed * 3.6f));
+        // W's low five bits are the alarms (#2145 packs more flags over them)
+        train.SetCab(CabReading.Remote(pose.X, pose.Y, (TrainAlarm)(Mathf.RoundToInt(pose.W) & 31), _remoteSpeed * 3.6f));
     }
 
     private Vector3 _last;
