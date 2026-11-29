@@ -60,12 +60,12 @@ public class SteamerPilotTests
             var h = pilot.Step(boat.At, boat.Yaw, boat.Speed, boat.Order, stopAt, dt);
             boat.Step(h, dt);
             // off the route: the distance to the route's nearest point
-            worstOff = Math.Max(worstOff, route.Min(p => p.DistanceTo(boat.At)));
+            worstOff = Math.Max(worstOff, Math.Abs(pilot.Offset));   // off the route, across it
             alongside = h.Alongside;
         }
         Assert.True(alongside, $"never alongside: at {pilot.Progress:F0} of {stopAt:F0} m, {boat.Speed:F1} m/s");
         Assert.InRange(pilot.Progress - stopAt, -SteamerPilot.Berthed, SteamerPilot.Berthed);
-        Assert.True(worstOff < 45, $"{worstOff:F0} m off the route");
+        Assert.True(worstOff < 8, $"{worstOff:F0} m off the route");
     }
 
     [Fact]

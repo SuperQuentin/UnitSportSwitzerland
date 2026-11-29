@@ -57,6 +57,12 @@ public sealed class SteamerPilot
     /// <summary>The boat's distance along the route at its last step.</summary>
     public float Progress { get; private set; }
 
+    /// <summary>How far the boat is from the route at its last step (m; + right of it).</summary>
+    public float Offset { get; private set; }
+
+    /// <summary>How hard it turns back to the route per metre off it (Stanley's gain, over the speed).</summary>
+    public const float CrossGain = 1.0f;
+
     /// <summary>How far ahead the wheel aims (m): further when faster.</summary>
     public static float LookAhead(float speed) => Mathf.Clamp(speed * 12f, 50f, 140f);
 
@@ -74,10 +80,19 @@ public sealed class SteamerPilot
         float stop = float.IsNaN(stopAt) ? Length : Mathf.Min(stopAt, Length);
         float toGo = stop - Progress;
 
-        // the wheel: at a point ahead, the error damped by the turn rate
-        var aim = PointAt(Mathf.Min(Progress + LookAhead(speed), Length + 30f));
-        var to = aim - at;
-        float want = Mathf.Atan2(to.X, to.Y);
+        // the wheel: the route's heading a little ahead, turned back towards the route by how far off it the boat is
+        // (Stanley's rule: pure pursuit alone cut the corner onto a landing's straight run in, aground 20 m inside it)
+        float aheadAt = Mathf.Min(Progress + Mathf.Max(15f, Mathf.Abs(speed) * 5f), Length);
+        var a0 = PointAt(Mathf.Max(0f, aheadAt - 10f));
+        var a1 = PointAt(aheadAt + 10f);
+        var dir = (a1 - a0).LengthSquared() > 1e-4f ? (a1 - a0).Normalized() : new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw));
+        var on = PointAt(Progress);
+        var p0 = PointAt(Mathf.Max(0f, Progress - 5f));
+        var p1 = PointAt(Progress + 5f);
+        var tangent = (p1 - p0).LengthSquared() > 1e-4f ? (p1 - p0).Normalized() : dir;
+        float cross = (at - on).Dot(new Vector2(tangent.Y, -tangent.X));   // + : to the right of the route
+        Offset = cross;
+        float want = Mathf.Atan2(dir.X, dir.Y) - Mathf.Atan(CrossGain * cross / (Mathf.Abs(speed) + 1.5f));
         float err = Mathf.Wrap(want - yaw, -Mathf.Pi, Mathf.Pi);
         float rate = float.IsNaN(_lastYaw) || dt <= 0 ? 0 : Mathf.Wrap(yaw - _lastYaw, -Mathf.Pi, Mathf.Pi) / dt;
         _lastYaw = yaw;

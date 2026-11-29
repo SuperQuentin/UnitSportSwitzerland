@@ -114,7 +114,7 @@ public partial class SteamerLineCheck : Node
         bool stuckShot = false;
         Expect(await Until(() =>
         {
-            if (_shots && !stuckShot && !double.IsNaN(first.StuckSince) && first.Ship != null)
+            if (_shots && !stuckShot && first.Stucks > 0 && first.Ship != null)
             {
                 stuckShot = true;
                 _ = Shot(first, "steamer_stuck.png", above: true);
@@ -124,7 +124,7 @@ public partial class SteamerLineCheck : Node
         var visual = first.Captain.Body.Visual;
         if (visual == null) { Expect(false, "the steamer drawn"); return; }
         me.Velocity = Vector3.Zero;
-        me.GlobalPosition = visual.GlobalTransform * BoatMeshBuilder.Flip(new Vector3(0f, SteamerMeshBuilder.UpperY + 0.1f, SteamerMeshBuilder.Z(55f)));
+        me.StepAboardAt(visual.GlobalTransform * BoatMeshBuilder.Flip(new Vector3(0f, SteamerMeshBuilder.UpperY + 0.1f, SteamerMeshBuilder.Z(55f))));
         Expect(await Until(() => me.Aboard, 10), $"the player aboard ({me.DeckOn})");
         int boardedAt = arrivals.Count(a => a.V == first);
 
