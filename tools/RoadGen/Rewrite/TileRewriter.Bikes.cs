@@ -640,6 +640,27 @@ public static partial class TileRewriter
         return (ta, tb);
     }
 
+    /// <summary>
+    /// A ring's box (#2077): a point outside it is outside the ring as <see cref="Inside"/> finds it, exactly (no edge straddles its
+    /// row above or below the box; left of it the row crosses the ring an even number of times, right of it none counts).
+    /// </summary>
+    private readonly record struct RingBox(double X0, double Y0, double X1, double Y1)
+    {
+        public static RingBox Of(List<Vec2> ring)
+        {
+            double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
+            foreach (var q in ring) (x0, y0, x1, y1) = (Math.Min(x0, q.X), Math.Min(y0, q.Y), Math.Max(x1, q.X), Math.Max(y1, q.Y));
+            return new RingBox(x0, y0, x1, y1);
+        }
+
+        /// <summary>False only where <see cref="Inside"/> is false (a margin round the box in x for the crossings' rounding).</summary>
+        public bool MayHold(Vec2 p)
+        {
+            double m = 1e-6 * (1 + Math.Abs(X0) + Math.Abs(X1));
+            return p.Y >= Y0 && p.Y < Y1 && p.X >= X0 - m && p.X <= X1 + m;
+        }
+    }
+
     private static bool Inside(List<Vec2> ring, Vec2 p)
     {
         bool inside = false;
@@ -903,8 +924,8 @@ public static partial class TileRewriter
         List<Vec2> At(double oa, double ob)
         {
             var c = curve(oa, ob);
-            var line = keep.Select(i => c[i]).ToList();
-            line.Insert(0, line[0] + ua * BridgeOverlap);
+            var line = new List<Vec2>(keep.Count + 2) { c[keep[0]] + ua * BridgeOverlap };
+            foreach (int i in keep) line.Add(c[i]);
             line.Add(line[^1] + ub * BridgeOverlap);
             return line;
         }
@@ -974,13 +995,15 @@ public static partial class TileRewriter
     {
 
         // from the edge's point at offset o, inward along the arm, the first step on the carriageway (the line along the edge
-        // itself is the outline's: 5 cm out)
+        // itself is the outline's: 5 cm out); each asked for again and again by the bands' lines (#2077: kept, the same answer)
+        var runs = new Dictionary<(Vec2, Vec2, Vec2, double), double?>();
         double? Run(Vec2 c, Vec2 d, Vec2 u, double o)
         {
+            if (runs.TryGetValue((c, d, u, o), out var known)) return known;
             var p0 = c + d * Math.Max(o, 0.05);
             for (double t = 0; t <= reach; t += 0.05)
-                if (road(p0 - u * t)) return t;
-            return null;
+                if (road(p0 - u * t)) return runs[(c, d, u, o)] = t;
+            return runs[(c, d, u, o)] = null;
         }
         double wa = sa.OuterDm / 10.0 + xa, wb = sb.OuterDm / 10.0 + xb;
         if (Run(ca, da, ua, wa) is not { } outA || Run(cb, db, ub, wb) is not { } outB) return null;
