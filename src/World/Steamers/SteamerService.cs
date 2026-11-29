@@ -371,7 +371,7 @@ public partial class SteamerService : Node
                 BoatDynamics.Moor(ref b, berth with { Y = b.Position.Y }, yaw, dt);
                 return;
             }
-            if (toGo > AssistFrom || Mathf.Abs(speed) > 3f) return;
+            if (toGo > AssistFrom || Mathf.Abs(speed) > ApproachSpeed + 0.5f) return;
             var (at, along) = OnRoute(origin, progress);
             var off = new Vector3(b.Position.X - at.X, 0, b.Position.Z - at.Z);
             off -= along * off.Dot(along);                       // across the route only
@@ -384,7 +384,10 @@ public partial class SteamerService : Node
         }
 
         /// <summary>The docking assist works over this last stretch to a landing (m).</summary>
-        public const float AssistFrom = 150f;
+        public const float AssistFrom = 400f;
+
+        /// <summary>The speed it comes in at over <see cref="AssistFrom"/> (m/s): SLOW AHEAD's.</summary>
+        public const float ApproachSpeed = 3.0f;
 
         /// <summary>The captain's controls (the body calls them every physics step).</summary>
         private RideInput Helm(Bot bot, float dt)
@@ -450,7 +453,10 @@ public partial class SteamerService : Node
                 return Alongside ? new RideInput(hold.Ahead, hold.Astern, hold.Steer * 0.3f, false) : new RideInput(hold.Ahead, hold.Astern, hold.Steer, false);
             }
             // late at its last landing: flat out to catch up (the buses' pace to the limit, #2064)
-            var h = pilot.Step(here, heading, speed, ship.Order, (float)stops[Stop].DistanceM, dt, Late > 60 ? SteamerPilot.FullSpeed : SteamerPilot.Cruise);
+            // the last stretch to a landing slow, on the thrusters (the run in turns tighter than the ship can at speed)
+            float approach = (float)stops[Stop].DistanceM - pilot.Progress;
+            float cruise = approach < AssistFrom ? ApproachSpeed : Late > 60 ? SteamerPilot.FullSpeed : SteamerPilot.Cruise;
+            var h = pilot.Step(here, heading, speed, ship.Order, (float)stops[Stop].DistanceM, dt, cruise);
             // held fast away from its landing (its bow on a pier, the bed): back off astern a while, then on again
             if (now < _backUntil)
             {

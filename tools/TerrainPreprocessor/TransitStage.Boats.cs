@@ -28,7 +28,7 @@ public static partial class TransitStage
     /// What the steamer (#303) keeps up between landings (m/s), the time it needs to get away and come alongside (s), and its
     /// least turnaround at a terminus (s): a trip is never timed shorter than it can run (<see cref="BuildBoatLine"/>).
     /// </summary>
-    public const double SteamerServiceSpeed = 6.0, SteamerManoeuvreS = 180;
+    public const double SteamerServiceSpeed = 6.0, SteamerManoeuvreS = 240;
     public const int TurnaroundS = 180;
 
     /// <summary>One boat line from its day: its patterns' berths, the water routes between them, its trips; null (and why) when a berth or a path is missing.</summary>
@@ -115,7 +115,7 @@ public static partial class TransitStage
         Log($"{key}: {line.Trips.Count} trips that day, {Clock(line.ServiceFromS)} to {Clock(line.ServiceToS)}; repeated every {period / 60} min "
             + $"(gaps {string.Join(" ", gaps.Select(g => g / 60))} min), the trips of {string.Join(", ", kept.Select(t => Clock(t.StartS)))}");
         // the steamer is slower than the line's real boats (CGN runs N4 with small motor boats): each trip runs at least as
-        // long as the steamer needs (its route at 6 m/s and 3 min to get away and come alongside), the stops' times stretched
+        // long as the steamer needs (its route at 6 m/s and 4 min to get away and come in slowly), the stops' times stretched
         // alike; the next trip leaves at least 3 min after it arrives; the period grows only if the round no longer fits
         kept = kept.OrderBy(t => t.StartS).ToList();
         int clock = kept[0].StartS;

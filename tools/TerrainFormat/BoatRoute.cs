@@ -115,22 +115,29 @@ public static class BoatRoute
                     // the swing in starts where the whole hull floats (the open lake's depth there, its ends included), as near the
                     // berth's line as that is; a start chosen for the keel's depth alone left the 78 m hull's ends on the shelf
                     var near = (E: b.E - ve * 60 + off.E * 6, N: b.N - vn * 60 + off.N * 6);
-                    foreach (double outBy in (ReadOnlySpan<double>)[60, 100, 150, 200])
+                    bool found = false;
+                    // as far back as the water allows: room for the turn onto the run in (a 200 m arc needs its legs)
+                    foreach (double back in SwingFrom)
                     {
-                        var far = (E: b.E - ve * (Approach + 10) + off.E * outBy, N: b.N - vn * (Approach + 10) + off.N * outBy);
-                        var leg = (E: near.E - far.E, N: near.N - far.N);
-                        double len = Math.Sqrt(leg.E * leg.E + leg.N * leg.N);
-                        var u = (E: leg.E / len, N: leg.N / len);
-                        bool hull = LandingPlanner.Depth(s, far.E, far.N) >= Deep
-                            && LandingPlanner.Depth(s, far.E - u.E * 40, far.N - u.N * 40) >= Keel
-                            && LandingPlanner.Depth(s, far.E + u.E * 40, far.N + u.N * 40) >= Keel;
-                        if (hull && Clear(s, far, near) && Clear(s, near, (b.E, b.N)))
+                        foreach (double outBy in (ReadOnlySpan<double>)[60, 100, 150, 200])
                         {
-                            swing = [near];
-                            inP = far;
-                            log?.Invoke($"swing in to ({b.E:F0}, {b.N:F0}) from {outBy:F0} m out");
-                            break;
+                            var far = (E: b.E - ve * back + off.E * outBy, N: b.N - vn * back + off.N * outBy);
+                            var leg = (E: near.E - far.E, N: near.N - far.N);
+                            double len = Math.Sqrt(leg.E * leg.E + leg.N * leg.N);
+                            var u = (E: leg.E / len, N: leg.N / len);
+                            bool hull = LandingPlanner.Depth(s, far.E, far.N) >= Deep
+                                && LandingPlanner.Depth(s, far.E - u.E * 40, far.N - u.N * 40) >= Keel
+                                && LandingPlanner.Depth(s, far.E + u.E * 40, far.N + u.N * 40) >= Keel;
+                            if (hull && ClearWide(s, far, near) && Clear(s, near, (b.E, b.N)))
+                            {
+                                swing = [near];
+                                inP = far;
+                                found = true;
+                                log?.Invoke($"swing in to ({b.E:F0}, {b.N:F0}) from {back:F0} m back, {outBy:F0} m out");
+                                break;
+                            }
                         }
+                        if (found) break;
                     }
                 }
                 var path = Path(s, outP, inP);
@@ -139,7 +146,9 @@ public static class BoatRoute
                     log?.Invoke($"no water path from ({outP.E:F0}, {outP.N:F0}) to ({inP.E:F0}, {inP.N:F0})");
                     return null;
                 }
-                foreach (var p in Resample([(a.E, a.N), .. loop, outP, .. path, inP, .. swing, (b.E, b.N)]).Skip(1)) Add(p.E, p.N);
+                // the lake leg's corners rounded (the ship cannot turn on a point: it ran wide onto the shelf at Bellevue)
+                var lake = Fillet(s, [outP, .. path, inP, .. swing, (b.E, b.N)]);
+                foreach (var p in Resample([(a.E, a.N), .. loop, .. lake]).Skip(1)) Add(p.E, p.N);
             }
             Add(b.E, b.N);
             at.Add(-1);
@@ -277,12 +286,103 @@ public static class BoatRoute
         while (i0 < cells.Count - 1)
         {
             int j = cells.Count - 1;
-            while (j > i0 + 1 && !Clear(s, cells[i0], cells[j])) j--;
+            while (j > i0 + 1 && !ClearWide(s, cells[i0], cells[j])) j--;
             kept.Add(cells[j]);
             i0 = j;
         }
         // the ends are the caller's: leave only what lies between
         return kept.Count <= 2 ? [] : kept.GetRange(1, kept.Count - 2);
+    }
+
+    /// <summary>How far each side of a lake leg the water must still float the hull (m): the ship runs wide on a turn.</summary>
+    public const double Beam = 35;
+
+    /// <summary><see cref="Clear"/> on the leg and on its two parallels <see cref="Beam"/> m either side.</summary>
+    public static bool ClearWide(IShoreSampler s, (double E, double N) a, (double E, double N) b)
+    {
+        double dx = b.E - a.E, dy = b.N - a.N, len = Math.Sqrt(dx * dx + dy * dy);
+        if (len < 1e-6) return Clear(s, a, b);
+        double ox = -dy / len * Beam, oy = dx / len * Beam;
+        return Clear(s, a, b) && Clear(s, (a.E + ox, a.N + oy), (b.E + ox, b.N + oy)) && Clear(s, (a.E - ox, a.N - oy), (b.E - ox, b.N - oy));
+    }
+
+    /// <summary>How far back along the berth the swing in may start (m, the farthest whose water allows), and the radius a corner is rounded to (m).</summary>
+    public static readonly double[] SwingFrom = [700, 500, 350];
+    public const double TurnRadius = 200;
+
+    /// <summary>
+    /// A polyline's corners rounded into arcs of <see cref="TurnRadius"/> m (or the largest that fits half of each leg), each
+    /// arc kept only where the water floats the hull along it; its ends kept. The steamer turns in ~400 m flat out: a corner it
+    /// cannot take it runs wide, onto the shelf.
+    /// </summary>
+    public static List<(double E, double N)> Fillet(IShoreSampler s, List<(double E, double N)> pts)
+    {
+        // drop points closer than 1 m (a corner needs two legs)
+        var p = new List<(double E, double N)>();
+        foreach (var q in pts) if (p.Count == 0 || Math.Abs(p[^1].E - q.E) + Math.Abs(p[^1].N - q.N) > 1) p.Add(q);
+        if (p.Count < 3) return p;
+        var result = new List<(double E, double N)> { p[0] };
+        var start = p[0];   // where the current leg begins (the last arc's end)
+        for (int i = 1; i + 1 < p.Count; i++)
+        {
+            var b = p[i];
+            var c = p[i + 1];
+            double ux = b.E - start.E, uy = b.N - start.N, l1 = Math.Sqrt(ux * ux + uy * uy);
+            double vx = c.E - b.E, vy = c.N - b.N, l2 = Math.Sqrt(vx * vx + vy * vy);
+            if (l1 < 1e-6 || l2 < 1e-6) { result.Add(b); start = b; continue; }
+            ux /= l1; uy /= l1; vx /= l2; vy /= l2;
+            double turn = Math.Acos(Math.Clamp(ux * vx + uy * vy, -1, 1));
+            if (turn < 0.05) { result.Add(b); start = b; continue; }
+            // the tangent distance for the radius, at most half of each leg
+            double t = Math.Min(TurnRadius * Math.Tan(turn / 2), Math.Min(l1, l2) * 0.5);
+            double r = t / Math.Tan(turn / 2);
+            var t1 = (E: b.E - ux * t, N: b.N - uy * t);
+            var t2 = (E: b.E + vx * t, N: b.N + vy * t);
+            // the arc's centre: from t1 along the normal towards the turn
+            double cross = ux * vy - uy * vx;
+            var n = cross > 0 ? (E: -uy, N: ux) : (E: uy, N: -ux);
+            var centre = (E: t1.E + n.E * r, N: t1.N + n.N * r);
+            var arc = new List<(double E, double N)> { t1 };
+            int steps = Math.Max(2, (int)Math.Ceiling(turn / 0.1));
+            double a0 = Math.Atan2(t1.N - centre.N, t1.E - centre.E), a1 = Math.Atan2(t2.N - centre.N, t2.E - centre.E);
+            double da = a1 - a0;
+            while (da > Math.PI) da -= 2 * Math.PI;
+            while (da < -Math.PI) da += 2 * Math.PI;
+            for (int k = 1; k < steps; k++) arc.Add((centre.E + r * Math.Cos(a0 + da * k / steps), centre.N + r * Math.Sin(a0 + da * k / steps)));
+            arc.Add(t2);
+            bool ok = Clear(s, result[^1], arc[0]);
+            for (int k = 0; k + 1 < arc.Count && ok; k++) ok = Clear(s, arc[k], arc[k + 1]);
+            if (ok) { result.AddRange(arc); start = t2; }
+            else { result.Add(b); start = b; }
+        }
+        result.Add(p[^1]);
+        return result;
+    }
+
+    /// <summary>
+    /// A polyline's corners rounded by two passes of Chaikin's cutting (each corner replaced by points a quarter and three quarters
+    /// along its legs), its ends kept; a pass whose new legs are not <see cref="Clear"/> is dropped.
+    /// </summary>
+    public static List<(double E, double N)> Smooth(IShoreSampler s, List<(double E, double N)> pts)
+    {
+        var cur = pts;
+        for (int pass = 0; pass < 2 && cur.Count > 2; pass++)
+        {
+            var next = new List<(double E, double N)> { cur[0] };
+            for (int i = 0; i + 1 < cur.Count; i++)
+            {
+                var (ae, an) = cur[i];
+                var (be, bn) = cur[i + 1];
+                if (i > 0) next.Add((ae * 0.75 + be * 0.25, an * 0.75 + bn * 0.25));
+                if (i + 2 < cur.Count) next.Add((ae * 0.25 + be * 0.75, an * 0.25 + bn * 0.75));
+            }
+            next.Add(cur[^1]);
+            bool ok = true;
+            for (int i = 0; i + 1 < next.Count && ok; i++) ok = Clear(s, next[i], next[i + 1]);
+            if (!ok) break;
+            cur = next;
+        }
+        return cur;
     }
 
     /// <summary>Whether water at least <see cref="Keel"/> deep runs all along the straight from <paramref name="a"/> to <paramref name="b"/> (every 10 m).</summary>
