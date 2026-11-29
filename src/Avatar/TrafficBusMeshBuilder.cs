@@ -112,6 +112,41 @@ public static class TrafficBusMeshBuilder
         bus.AddChild(Sign(number, new Vector3(0f, RearBoardY, half + 0.035f), 0f, RearBoardW, range));
     }
 
+    /// <summary>
+    /// A timetabled tram's signs (#2070), as a bus's: the line number and destination on the head section's cab board and on a board
+    /// over its right side's windows, the number on the last section's rear cab. Each on a dark panel of its own over the cab's
+    /// lit board (<see cref="TrafficModeMeshBuilder.TramSection"/>'s amber band: a random tram's blank sign). Made once per trip,
+    /// the meshes shared.
+    /// </summary>
+    public static void TramSigns(Node3D head, float headLength, Node3D tail, float tailLength, string number, string destination, float range = 160f)
+    {
+        string full = destination.Length > 0 ? $"{number}   {destination}" : number;
+        // the cab's board: its lit band 2.8 m up, its face 0.51 m in from the section's end (TramSection's cab)
+        const float cabY = 2.8f, cabIn = 0.505f, sideY = 2.7f, side = 1.2f + 0.04f;
+        float front = headLength * 0.5f - cabIn, rear = tailLength * 0.5f - cabIn;
+        head.AddChild(Panel(new Vector3(0f, cabY, -front - 0.01f), 1.9f, range));
+        head.AddChild(Sign(full, new Vector3(0f, cabY, -front - 0.025f), Mathf.Pi, 1.8f, range));
+        head.AddChild(Panel(new Vector3(side, sideY, -headLength * 0.12f), 2.4f, range, Mathf.Pi * 0.5f));
+        head.AddChild(Sign(full, new Vector3(side + 0.015f, sideY, -headLength * 0.12f), Mathf.Pi * 0.5f, 2.3f, range));
+        tail.AddChild(Panel(new Vector3(0f, cabY, rear + 0.01f), 1.2f, range));
+        tail.AddChild(Sign(number, new Vector3(0f, cabY, rear + 0.025f), 0f, RearBoardW, range));
+    }
+
+    private static BoxMesh? _panelMesh;
+    private static StandardMaterial3D? _panelMaterial;
+
+    /// <summary>A sign's dark panel, <paramref name="width"/> m wide, its face square to the way <paramref name="yaw"/> turns Z.</summary>
+    private static MeshInstance3D Panel(Vector3 at, float width, float range, float yaw = 0f)
+    {
+        _panelMesh ??= new BoxMesh { Size = new Vector3(1f, BoardH, 0.01f) };
+        _panelMaterial ??= new StandardMaterial3D { AlbedoColor = Board, Roughness = 0.6f };
+        return Styles.ZoomRanges.Track(new MeshInstance3D
+        {
+            Mesh = _panelMesh, MaterialOverride = _panelMaterial, Position = at, Rotation = new Vector3(0f, yaw, 0f),
+            Scale = new Vector3(width, 1f, 1f), VisibilityRangeEnd = range, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+    }
+
     /// <summary>One sign's text, facing the way <paramref name="yaw"/> turns +Z, its letters 0.2 m high, squeezed to <paramref name="width"/> m.</summary>
     private static Label3D Sign(string text, Vector3 at, float yaw, float width, float range)
     {
@@ -120,13 +155,13 @@ public static class TrafficBusMeshBuilder
         // a long destination is narrowed to its board (as an LED sign's condensed font), never cut
         float wide = text.Length * height * 0.55f;
         float squeeze = wide > width * 0.94f ? width * 0.94f / wide : 1f;
-        return new Label3D
+        return Styles.ZoomRanges.Track(new Label3D
         {
             Text = text, FontSize = size, PixelSize = height / size, Modulate = Led, OutlineSize = 0, Font = Ui.UiTheme.Bold,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, DoubleSided = false,
             Shaded = false, Position = at, Rotation = new Vector3(0f, yaw, 0f), Scale = new Vector3(squeeze, 1f, 1f),
             VisibilityRangeEnd = range,
-        };
+        });
     }
 
     /// <summary>The traffic's buses in the model viewer (--models): each livery.</summary>

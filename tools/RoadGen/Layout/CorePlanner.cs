@@ -9,9 +9,10 @@ using UnitSport.Tools.RoadGen.Junctions;
 /// <list type="number">
 /// <item>a connector for every allowed move of every arriving lane, into the exit lane it feeds (left into the lane by the
 /// centre line, right into the kerb lane, same-turn lanes lane to lane, through lanes in order from the centre line; bike
-/// lanes into the exit's bike lane, else the kerb side of its kerb lane);</item>
+/// lanes into the exit's bike lane, else the kerb side of its kerb lane; bus lanes into the exit's bus lane, else the car lane
+/// ahead, #1107);</item>
 /// <item>the mouths: each arm's pushed out until every turn's arc at its vehicle's least radius (car 6 m on the inner edge;
-/// a truck's 10 m between two Major roads where it fits untouched; a bike lane concentric inside the car's) and both its
+/// a truck's 10 m between two Major roads where it fits untouched, a bus's 10 m on any road where it does; a bike lane concentric inside the car's) and both its
 /// corners' kerbs start inside it;</item>
 /// <item>every connector as wide as fits between the mouths (the user's rule), narrowed back toward its least radius where
 /// its corner's kerb would start outside a mouth, and under it where buildings hold the corner;</item>
@@ -95,12 +96,15 @@ public static class CorePlanner
     private static JunctionCore PlanWithin(JunctionPlan jp, Func<Vec2, bool>? blocked, bool trucks, Func<List<Connector>>? given, double most)
     {
         var asCar = new HashSet<(int From, int To)>();
+        // (#1107) a bus's turn falls back on its own: a bus lane's kerbside turn is the tightest, the cars' trucks may still fit
+        var busAsCar = new HashSet<(int From, int To)>();
         for (int round = 0; ; round++)
         {
-            var core = Lay(jp, blocked, (a, b) => trucks && a.Major && b.Major && !asCar.Contains((a.Arm, b.Arm)), given, most);
+            var core = Lay(jp, blocked, (a, b) => trucks && a.Major && b.Major && !asCar.Contains((a.Arm, b.Arm)), given, most,
+                (a, b) => trucks && !busAsCar.Contains((a.Arm, b.Arm)));
             bool fellBack = false;
             foreach (var c in core.Connectors)
-                if (c.Truck && (c.Fill < 0 || c.UnderRadius)) fellBack |= asCar.Add((c.FromArm, c.ToArm));
+                if (c.Truck && (c.Fill < 0 || c.UnderRadius)) fellBack |= (c.Kind == ConnectorKind.Bus ? busAsCar : asCar).Add((c.FromArm, c.ToArm));
             if (!fellBack || round >= 4)
             {
                 core.TrucksAsCars = asCar.Count;
@@ -109,7 +113,8 @@ public static class CorePlanner
         }
     }
 
-    private static JunctionCore Lay(JunctionPlan jp, Func<Vec2, bool>? blocked, Func<ArmPlan, ArmPlan, bool> truck, Func<List<Connector>>? given, double most)
+    private static JunctionCore Lay(JunctionPlan jp, Func<Vec2, bool>? blocked, Func<ArmPlan, ArmPlan, bool> truck, Func<List<Connector>>? given, double most,
+        Func<ArmPlan, ArmPlan, bool>? bus = null)
     {
         var core = new JunctionCore();
         var arms = jp.Arms.Where(a => a.Axis is not null).OrderBy(a => Angles.Normalize(a.RingHeading)).ToList();
@@ -117,7 +122,7 @@ public static class CorePlanner
         if (n < 2) return core;
         var index = new Dictionary<int, int>();
         for (int k = 0; k < n; k++) index[arms[k].Arm] = k;
-        core.Connectors.AddRange(given?.Invoke() ?? Connectors(arms, index, truck));
+        core.Connectors.AddRange(given?.Invoke() ?? Connectors(arms, index, truck, bus));
 
         // 2. the mouths: pushed out until every turn's arc at its least radius and both kerbs start inside them
         var m = new double[n];
@@ -484,7 +489,10 @@ public static class CorePlanner
 
     // ------------------------------------------------------------------ connectors: which lanes join
 
-    internal static List<Connector> Connectors(List<ArmPlan> arms, Dictionary<int, int> index, Func<ArmPlan, ArmPlan, bool> truck)
+    /// <param name="bus">Whether a bus's turn from <c>a</c> into <c>b</c> is laid for a heavy vehicle's radius (<see cref="TruckInner"/>,
+    /// #1107: a bus is one on every road; it falls back to a car's where it does not fit); null: a car's.</param>
+    internal static List<Connector> Connectors(List<ArmPlan> arms, Dictionary<int, int> index, Func<ArmPlan, ArmPlan, bool> truck,
+        Func<ArmPlan, ArmPlan, bool>? bus = null)
     {
         var list = new List<Connector>();
         foreach (var a in arms)
@@ -501,6 +509,7 @@ public static class CorePlanner
                 // the exit's departing lanes from its centre line out
                 var outs = b.Mouth.CarLanes(StripWay.Out).Reverse().ToList();
                 if (outs.Count == 0) continue;
+                list.AddRange(BusConnectors(a, b, move, outs, bus?.Invoke(a, b) == true));
                 bool forTruck = truck(a, b);
                 double inner = forTruck ? TruckInner : CarInner;
                 // left into the lane by the centre line, same-turn lanes lane to lane; right counted from the kerb
@@ -536,6 +545,36 @@ public static class CorePlanner
             }
         }
         return list;
+
+        static double Mid((double From, double To) span) => (span.From + span.To) * 0.5;
+    }
+
+    /// <summary>
+    /// The buses' connectors from arm <paramref name="a"/> into <paramref name="b"/> for <paramref name="move"/> (#1107): from each
+    /// arriving bus lane making it, into the exit's departing bus lane where it has one, else the car lane it meets (right: the
+    /// kerb lane; left: the lane by the centre line; through: the lane straight ahead, the kerb lane from a kerbside bus lane, the
+    /// centre's from one at the carriageway's left edge). Laid for a heavy vehicle's radius where <paramref name="heavy"/>, a car's
+    /// else. Empty without a bus lane: a tile without one keeps its cores.
+    /// </summary>
+    private static IEnumerable<Connector> BusConnectors(ArmPlan a, ArmPlan b, SignalMoves move, List<(int Index, Strip Strip)> outs, bool heavy)
+    {
+        var sec = a.Mouth;
+        for (int k = 0; k < sec.Strips.Count; k++)
+        {
+            var s = sec.Strips[k];
+            if (!s.IsBusLane || s.Way != StripWay.In || (s.Moves & move) == 0) continue;
+            int busOut = Enumerable.Range(0, b.Mouth.Strips.Count).FirstOrDefault(j => b.Mouth.Strips[j].IsBusLane && b.Mouth.Strips[j].Way == StripWay.Out, -1);
+            // a kerbside bus lane: no arriving car lane right of it
+            bool kerbside = !Enumerable.Range(k + 1, sec.Strips.Count - k - 1).Any(j => sec.Strips[j].IsCarLane && sec.Strips[j].Way == StripWay.In);
+            var (toIndex, to) = busOut >= 0 ? (busOut, b.Mouth.Strips[busOut])
+                : move == SignalMoves.Right || move == SignalMoves.Through && kerbside ? outs[^1] : outs[0];
+            yield return new Connector
+            {
+                FromArm = a.Arm, FromId = s.Id, ToArm = b.Arm, ToId = to.Id, Move = move, Kind = ConnectorKind.Bus,
+                Width = s.Width, ToWidth = to.Width, FromOffset = Mid(sec.Span(k)), ToOffset = Mid(b.Mouth.Span(toIndex)),
+                MinRadius = (heavy ? TruckInner : CarInner) + (s.Width + to.Width) * 0.25, Truck = heavy,
+            };
+        }
 
         static double Mid((double From, double To) span) => (span.From + span.To) * 0.5;
     }

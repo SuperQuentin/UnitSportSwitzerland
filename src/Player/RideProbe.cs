@@ -163,6 +163,8 @@ public partial class RideProbe : Node
             "roller" => RideKind.CompactRoller,
             "dumper" => RideKind.MiniDumper,
             "telehandler" => RideKind.Telehandler,
+            // train or train:N (RollingStock.Consists[N], #71)
+            _ when name.StartsWith("train") => Train.Named(name),
             // moto:N = MotorbikeCatalog.All[N]
             _ when name.StartsWith("moto:") && int.TryParse(name[5..], out int b) => MotorbikeCatalog.All[b].Kind,
             // truck:N = HeavyCatalog.All[N]; --trailer M couples TrailerCatalog.All[M], full

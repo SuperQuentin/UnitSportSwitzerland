@@ -21,7 +21,7 @@ public sealed class DesignEdit
     /// <param name="BuildingReach">A building changes the roads this close (m): the density field reads walls 168 m off.</param>
     /// <param name="WantedOnly">The context finishes the edit's tiles only (its other junctions planned as far as those need them).</param>
     /// <param name="Strokes">Follow bike strokes (a street's path layout is its chain's within 500 m) for the reach and the context.</param>
-    public sealed record Scope(int ReachHops = 2, int ContextHops = 3, double Near = DesignGraph.Near, double TileMargin = 30, double BuildingReach = 200,
+    public sealed record Scope(int ReachHops = 4, int ContextHops = 3, double Near = DesignGraph.Near, double TileMargin = 30, double BuildingReach = 200,
         bool WantedOnly = true, bool Strokes = true)
     {
         public static readonly Scope Default = new();
@@ -85,10 +85,23 @@ public sealed class DesignEdit
     /// <see cref="Scope.TileMargin"/> of (and a changed building's), then every road of the edited design near those tiles and
     /// <see cref="Scope.ContextHops"/> beyond, with every road at a node of a lit junction it holds.
     /// </summary>
-    public void Resolve(CompiledDesign before, CompiledDesign after, Scope scope)
+    public void Resolve(CompiledDesign before, CompiledDesign after, Scope scope, Grid? grid = null)
     {
         var (a, b) = (before.Design, after.Design);
-        var origin = b.Area.Origin;
+        grid ??= Grid.Km(b.Area.Origin);
+        // a car road, as the stage tells them (#2123: a footpath or track joining a street is no junction of it)
+        var car = new HashSet<DesignRoad>(ReferenceEqualityComparer.Instance);
+        foreach (var c in before.Roads.Concat(after.Roads))
+            if (!c.IsTrack && c.Template.Class is not (RoadClass.Path or RoadClass.Track)) car.Add(c.Road);
+        bool IsCar(DesignRoad r) => car.Contains(r);
+        // hops of streets, not of ways: each step closes over the chains it reaches (#2123: OSM's street of five ways is one street
+        // to the planners, and a junction reads the next junction's plan two streets out)
+        HashSet<string> Streets(DesignGraph g, IEnumerable<string> from, int hops)
+        {
+            var set = g.AlongChains(from, IsCar);
+            for (int h = 0; h < hops; h++) set = g.AlongChains(g.Around(set, 1), IsCar);
+            return set;
+        }
         var oldGraph = new DesignGraph(a.Roads, scope.Near);
         var newGraph = new DesignGraph(b.Roads, scope.Near);
 
@@ -115,10 +128,11 @@ public sealed class DesignEdit
         var strokes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var g in new[] { oldGraph, newGraph })
         {
-            hops.UnionWith(g.Around(seeds, scope.ReachHops));
+            hops.UnionWith(Streets(g, seeds, scope.ReachHops));
             // a street's bike path layout, decided along its chain: from the seeds' neighbours too (a road gone, the arms it was
             // paired with at a node pair up anew)
             if (scope.Strokes) strokes.UnionWith(g.AlongStrokes(g.Around(seeds, 1)));
+            hops.UnionWith(g.AlongChains(hops, IsCar));   // a street's ways through two-road nodes, whole (#2123)
         }
         Reach = hops.Union(strokes).ToHashSet(StringComparer.Ordinal);
 
@@ -127,14 +141,14 @@ public sealed class DesignEdit
         var tiles = new HashSet<TileId>();
         foreach (var d in new[] { a, b })
             foreach (var r in d.Roads.Where(r => Reach.Contains(r.Id)))
-                tiles.UnionWith(DesignGraph.TilesOf(r, origin, scope.TileMargin));
+                tiles.UnionWith(DesignGraph.TilesOf(r, grid.TileAt, scope.TileMargin));
         foreach (var d in new[] { a, b })
             foreach (var x in d.Buildings.Where(x => Buildings.Contains(x.Id)))
-                for (double e = x.Min.E; ; e = Math.Min(x.Max.E, e + 500))
+                for (double e = x.Min.E; ; e = Math.Min(x.Max.E, e + grid.Step))
                 {
-                    for (double n = x.Min.N; ; n = Math.Min(x.Max.N, n + 500))
+                    for (double n = x.Min.N; ; n = Math.Min(x.Max.N, n + grid.Step))
                     {
-                        tiles.Add(TileId.FromLv95(e + origin.E, n + origin.N));
+                        tiles.Add(grid.TileAt(e, n));
                         if (n >= x.Max.N) break;
                     }
                     if (e >= x.Max.E) break;
@@ -145,11 +159,13 @@ public sealed class DesignEdit
         var near = new HashSet<string>(StringComparer.Ordinal);
         foreach (var t in tiles)
         {
-            double e0 = t.E * 1000.0 - origin.E, n0 = t.N * 1000.0 - origin.N;
-            near.UnionWith(newGraph.Within(e0, n0, e0 + 1000, n0 + 1000, scope.TileMargin));
+            var (e0, n0, e1, n1) = grid.Box(t);
+            near.UnionWith(newGraph.Within(e0, n0, e1, n1, scope.TileMargin));
         }
-        var context = newGraph.Around(near, scope.ContextHops);
+        var context = Streets(newGraph, near, scope.ContextHops);
+        context.UnionWith(newGraph.AlongChains(context, IsCar));
         if (scope.Strokes) context.UnionWith(newGraph.AlongStrokes(near));
+        context.UnionWith(newGraph.AlongChains(context, IsCar));
         // a lit junction is lit whole: every road at every node of a signal one of the context's roads ends at
         bool grown;
         do
@@ -164,6 +180,26 @@ public sealed class DesignEdit
             }
         } while (grown);
         Context = context;
+    }
+
+    /// <summary>
+    /// The tiles a rebuild keeps or replaces, in design metres: the km tiles (the game's), or a design's cells (#2123,
+    /// <see cref="CellRegion"/>).
+    /// </summary>
+    public sealed record Grid(Func<double, double, TileId> TileAt, Func<TileId, (double E0, double N0, double E1, double N1)> Box, double Step)
+    {
+        public static Grid Km(DesignPoint origin) => new(
+            (e, n) => TileId.FromLv95(e + origin.E, n + origin.N),
+            t => (t.E * 1000.0 - origin.E, t.N * 1000.0 - origin.N, t.E * 1000.0 - origin.E + 1000, t.N * 1000.0 - origin.N + 1000), 500);
+
+        public static Grid Cells(Geometry.GridUnits units, DesignPoint origin) => new(
+            (e, n) => units.TileAt(e + origin.E, n + origin.N),
+            t =>
+            {
+                var (x0, y0) = units.FromGrid(t.E, t.N);
+                var (x1, y1) = units.FromGrid(t.E + 1, t.N + 1);
+                return (x0 - origin.E, y0 - origin.N, x1 - origin.E, y1 - origin.N);
+            }, units.CellM / 2);
     }
 
     /// <summary>The edited design with its <see cref="Context"/> roads alone: their signals, crossings and stops; every building and zone.</summary>

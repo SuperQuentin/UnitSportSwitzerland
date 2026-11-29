@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "name": "signal-test-region",
   "label": "#386",
   "ids": {
@@ -2254,6 +2254,117 @@
           "lanes": 4
         }
       ]
+    },
+    {
+      "id": "BLW",
+      "points": [[4600, 3240], [4760, 3240]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "secondary",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 160,
+          "lanes": 5,
+          "lanesForward": 3,
+          "lanesBackward": 2,
+          "turnForward": [["left"], ["through", "right"], ["through", "right"]],
+          "busRight": "+"
+        }
+      ]
+    },
+    {
+      "id": "BLE",
+      "points": [[4760, 3240], [4920, 3240]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "secondary",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 160,
+          "lanes": 5,
+          "lanesForward": 3,
+          "lanesBackward": 2,
+          "turnBackward": [["left"], ["through", "right"]],
+          "busRight": "+"
+        }
+      ]
+    },
+    {
+      "id": "BLS",
+      "points": [[4760, 3080], [4760, 3240]],
+      "class": "10m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 160,
+          "turnForward": [["left"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "BLN",
+      "points": [[4760, 3240], [4760, 3400]],
+      "class": "10m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 160,
+          "turnBackward": [["left"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "BCW",
+      "points": [[4080, 3760], [4240, 3760]],
+      "class": "8m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary"
+    },
+    {
+      "id": "BCE",
+      "points": [[4240, 3760], [4400, 3760]],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "oneWay": "1",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 160,
+          "lanes": 2,
+          "lanesForward": 1,
+          "lanesBackward": 1,
+          "busLeft": "-"
+        }
+      ]
+    },
+    {
+      "id": "BCS",
+      "points": [[4240, 3600], [4240, 3760]],
+      "class": "8m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary"
+    },
+    {
+      "id": "BCN",
+      "points": [[4240, 3760], [4240, 3920]],
+      "class": "8m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary"
     }
   ],
   "signals": [
@@ -2574,6 +2685,28 @@
       "id": "J22-gantry-far",
       "at": [2500, 560],
       "note": "J21 again 260 m from the ramps, still within the gantry rule's reach",
+      "expect": {
+        "W": null,
+        "E": null,
+        "S": null,
+        "N": null
+      }
+    },
+    {
+      "id": "J23-bus-lane",
+      "at": [4760, 3240],
+      "note": "a 2+2 artery arriving with a kerb bus lane: bus stop line, a transit group per bus move, Romandy T heads",
+      "expect": {
+        "W": null,
+        "E": "L|TR",
+        "S": "L|TR",
+        "N": "L|TR"
+      }
+    },
+    {
+      "id": "J24-contraflow-bus",
+      "at": [4240, 3760],
+      "note": "a one-way out with a contraflow bus lane in: its bus groups on a pole of their own",
       "expect": {
         "W": null,
         "E": null,

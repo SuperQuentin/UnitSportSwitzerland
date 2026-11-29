@@ -148,7 +148,7 @@ function draw() {
 // ---- the selected junction's groups ----
 
 const kindLabel: Record<string, string> = {
-  car: "Car", leftArrow: "Left arrow", rightArrow: "Right arrow", pedestrian: "Walkers", bike: "Bikes", flasher: "Flasher", tram: "Tram",
+  car: "Car", leftArrow: "Left arrow", rightArrow: "Right arrow", pedestrian: "Walkers", bike: "Bikes", flasher: "Flasher", tram: "Tram", bus: "Bus",
 };
 function movesLabel(m: number) { return (m & 1 ? "L" : "") + (m & 2 ? "T" : "") + (m & 4 ? "R" : ""); }
 

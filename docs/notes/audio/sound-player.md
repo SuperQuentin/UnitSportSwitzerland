@@ -14,7 +14,7 @@
   `[SoundShowcase("Category")]` (`SoundShowcaseAttribute.cs`) returning
   `IEnumerable<(string Category, string Name, Func<float[]> Make)>`, built lazily on selection. Sets so
   far: engines through every voice, surfaces, occasions, the steamer, bird songs (`Soundcheck.cs`,
-  `AmbienceDsp`). Put a new set next to its builder, over the registry or enum.
+  `AmbienceDsp`), the driven train's scenes (`Avatar/TrainCabSounds`, #2135). Put a new set next to its builder, over the registry or enum.
 - **Rule: a new sound is in the player.** A new static bank or loop shows by itself; a sound built per
   call (a surface, a species, a voice) needs a set. Sounds that live only in a node's `_Ready` (a
   radio, a CD, a live stream) are not here.

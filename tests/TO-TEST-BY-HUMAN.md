@@ -113,6 +113,13 @@ In a window, Cartoon, `--date 2027-07-15 --time 12`.
 - [ ] On a region with timetabled lines (TPG 8) after the next network rewrite, walk along the line → every stop has its totem by the kerb (name, line badges, paper timetable; the LED board at busy stops), shelters and benches at the back of the sidewalk with the walkway free; you can walk into a shelter from the road side, but its walls, the bench and the totem are solid.
 - [ ] In VR, at a totem → the name, badges and paper timetable read at arm's length, and the LED board's minutes change once a minute.
 
+## Rail switches debug view ([#2122](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2122), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
+
+On a region rewritten with this PR, in a window, at Lausanne station (`--at 2537800,1152050`).
+
+- [ ] F9, Traffic → "Rail switches" → white toe bars, yellow frog bars, orange diverging routes and readable labels (R… km/h L/R, ref) over the station throat; a double slip shows a magenta cross.
+- [ ] Watch an AI train through the throat → it never leaves one diverging route for another without passing a trunk.
+
 ## Rail data source debug view ([#2114](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2114), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
 
 On a region rebuilt with this PR (raw roads re-extracted, `--osm-overlay`, `RoadGen --rewrite`), in a window, at Lausanne station (`--at 2537800,1152050`).
@@ -1503,3 +1510,67 @@ In a window, Cartoon, `--frame earth --sun real --date 2027-07-15 --time 10 --oc
 - [ ] First visit, then close the tab and open it again, with the browser's network panel open → the second time no `dotnet-*` file comes over the network ("(ServiceWorker)"), and the editor still builds.
 - [ ] Stop the server and reload → the editor still opens and builds (offline, from the service worker).
 - [ ] The About and licences link, the OpenStreetMap link → both open; the licence texts are readable.
+
+## Driving a train from its cab ([#2116](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2116), [#71](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/71))
+
+In a window, Cartoon, `--date 2027-07-15 --time 14`, beside a real line (Valais: `--frame flat --chunks D:/UnitSportSwitzerland/terrain_chunks`, by the Sion line), or on the fixture course with `--world flat --traincheck 1,shots` to see it driven. Checked headless (`--traincheck` for every consist) and over loopback (`tools/trainnetcheck.sh`) only.
+
+- [ ] Within 30 m of a track, the picker's Train (or `--seat train:1`) → an InterCity stands on the nearest track facing your way; away from any track, "No track here".
+- [ ] W / S held, then let go → the lever moves notch by notch and stays where it was left; the HUD shows P1..P8 and B1..B7, and the speed against the limit.
+- [ ] Drive at power through a curve and toward a switch set with A or D → the HUD's "ahead" figure falls before the curve and the diverging switch; the train takes the side you set; at more than 10 km/h over the limit "OVERSPEED BRAKE" brakes it.
+- [ ] Drive a minute without touching anything → "DEADMAN" from 30 s, the train brakes to a stand at 37 s; pull the lever into braking to release it.
+- [ ] V → the cab: the desk, the dials and the lever in front of you, the line through the windscreen, the view steady at speed.
+- [ ] A second player beside the line → your train's cars on the rails on their screen too, in curves and through switches; E out of the cab puts you beside it (the train is not parked yet).
+
+## Explicit cross sections in the road editor ([#2113](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2113))
+
+`tools/traffic-web/build.sh OUT_DIR` (AOT=1 for speed), serve `OUT_DIR/site`, open `editor.html` in Chrome or Edge, visible (checked headless only), and open `tools/RoadGen/Design/examples/explicit-sections.json` (Open).
+
+- [ ] Select road A1, drag a grip in the section drawing with the mouse, then with a finger on a touch screen → the strip follows smoothly in 5 cm steps, stops at its kind's bounds, and the plan rebuilds once on release.
+- [ ] Click "Explicit strips" on a road drawn by the rules, reorder strips with ← →, change a lane's way and arrows → the plan's preview while it rebuilds shows the strips where they are, and the built road matches it.
+- [ ] Drag a road's end while it has explicit strips → the preview under the drag is as wide as the strips, not the class.
+- [ ] Keyboard only: Tab through a strip row (kind, width, way, arrows, ← → ×) → every control is reachable and reads its tooltip.
+
+## A train's controls on a pad and in VR (#71 phase 3)
+
+`--seat train:1` beside a line (or the fixture with `--world flat --traincheck 1`), a pad, then a headset (`--vr`).
+
+- [ ] Pad: RT / LT move the lever and it stays, A emergency, the left stick sets the next switch, RB / LB the reverser standing, X the doors standing → the HUD's lower line names these pad buttons.
+- [ ] VR, V into the cab → the lever on the desk left of you: grip and push forward for power, pull back for braking; the reverser beside it; the red button and the doors button on the right of the dials; each works as on the pad.
+
+## A driven train through real switches ([#2135](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2135), after #2122)
+
+On tiles rewritten with #2063 phase 4 (`RNOD`), `--seat train:1` beside a station throat (Lausanne, `--at 2537300,1152190`).
+
+- [ ] Drive toward a facing turnout with A or D set → the train takes the side you set at the record's diverging speed (the HUD's "switch ... diverging NN"); from the straight leg it never takes the diverging one backwards; over a diamond it keeps straight on.
+
+## A parked train ([#2142](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2142), [#2135](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2135))
+
+In a window, Cartoon, `--date 2027-07-15 --time 14`, `--seat train:0` beside a real line (Valais: `--frame flat --chunks D:/UnitSportSwitzerland/terrain_chunks`, by the Sion line) or the fixture with `--world flat --traincheck 0,shots`. Checked headless (`--traincheck`) and over loopback (`tools/trainnetcheck.sh`) only.
+
+- [ ] E while the train runs above walking pace → "Stop the train to get out", you stay in the cab; stopped, E → you step down beside the cab's door and the train stays where it stood, on the rails in a curve too, not in a straight line.
+- [ ] Walk into its cars, try to walk through a coupling → solid; push it with a car → it does not move.
+- [ ] E at the cab's door (the prompt bar says "Get in the train") → back in the cab, the same train facing the same way; W drives it off along the same track.
+- [ ] Walk the length of a FLIRT or an InterCity to the far end's cab, E → you drive from that end (the head lamps there, the line ahead through that windscreen); a goods train offers only its engine.
+- [ ] A second player watching → your parked train on the rails on their screen too, gone the moment you get back in; with a pad (Y) and in VR (the grip at the cab's door) the same.
+- [ ] Park it, walk 300 m away and come back → still on the rails (posed once, not every frame); on a real line, park it, let the tiles around it reload (walk far and back) → on the rails again.
+## A train cab's working dials ([#2135](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2135))
+
+In a window, Cartoon, `--date 2027-07-15 --time 14`, `--seat train:0` then `train:1` beside a line (or `--world flat --traincheck 0` / `1`), V into the cab. Checked in the check's 1280x720 shots and the model viewer only.
+
+- [ ] Power up to speed, then brake → the middle dial's needle follows the HUD's speed; the yellow mark on its rim sits at the HUD's limit and moves when the limit changes; the right dial (brake cylinders) rises to about 3.8 bar on B7 and falls on release, the left one (main pipe) drops from 5 to 3.5.
+- [ ] Space (emergency) → the left gauge falls to 0 and the top-left lamp lights red; open the doors standing → the lower-left lamp lights green.
+- [ ] Drive 30 s without touching anything → the top-right lamp lights yellow; go 6 km/h over the limit → the lower-right lamp lights red.
+- [ ] At your screen's size and FOV → the dials read at a glance, are not hidden under the HUD's two lines, and do not hide the track ahead; in a tunnel and at dusk they still read (backlit).
+- [ ] VR (`--vr`) in the cab → the dials sit in front of you at the desk's front, readable in the headset, and do not get in the way of the lever and the buttons.
+- [ ] A second player rides beside your train → through its windscreen the needles and lamps move with yours (speed, pressures, lamps; no limit mark there).
+## A driven train's horn and sounds ([#2135](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2135))
+
+In a window with sound, `--seat train:0` (FLIRT) or `train:1` (InterCity) beside a line, or the fixture (`--world flat --traincheck 1`, then drive by hand); the sound player (`--sounds`, categories TrainSounds and Train) for the sounds alone.
+- [ ] Hold H (pad D-pad ←) in the cab → the two-tone horn: the high tone, then after half a second the low one until you let go; a tap is the high tone alone. It sounds like a Swiss loco's horn, loud but not painful, no click at the start or the end.
+- [ ] Pull away at full power to 120 km/h, then coast → the motors' whine climbs with the speed and is not annoying over a minute; coasting it drops to a murmur.
+- [ ] Full service brake from 60 km/h to a stand, then the lever back to neutral → a hiss as the brake applies, a squeal over the last 20 km/h, gone at the stand; a brighter hiss as it releases.
+- [ ] G standing (open), then G again (shut) → the doors slide; closing, the warning beeps, then a thump as they shut home.
+- [ ] Drive 35 s touching nothing → the deadman's buzzer after the lamp, until it brakes or you answer (Shift).
+- [ ] A second client beside the line as the first drives by sounding the horn → it hears the horn, the motors and the brakes from the passing train, as loud as a train should be from the platform.
+- [ ] VR, V into the cab → the horn lever on the desk right of you: grip and push down, the horn sounds while held.

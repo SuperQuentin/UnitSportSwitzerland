@@ -17,6 +17,8 @@ public sealed class RegionData
     public OsmOverlayReader? Overlay { get; private init; }
     /// <summary>The OSM rail overlay beside the road overlay (#2063, <c>osm_rail.tsv</c>).</summary>
     public OsmRailReader? Rail { get; private init; }
+    /// <summary>OSM's rail nodes beside it (#2063 phase 4, <c>osm_rail_nodes.tsv</c>), LV95.</summary>
+    public OsmRailNodesReader? RailNodes { get; private init; }
     public TileRewriter.Cantons? Cantons { get; private init; }
     public OsmNodesReader? Nodes { get; private init; }
     public GantryContext? Gantries { get; private init; }
@@ -36,6 +38,8 @@ public sealed class RegionData
             Overlay = overlay, Cantons = cantons, Nodes = nodes,
             Rail = options.OsmOverlay is { } railBeside
                 ? OsmRailReader.TryLoad(Path.Combine(Path.GetDirectoryName(railBeside) ?? ".", OsmRailReader.FileName)) : null,
+            RailNodes = options.OsmOverlay is { } railNodesBeside
+                ? OsmRailNodesReader.TryLoad(Path.Combine(Path.GetDirectoryName(railNodesBeside) ?? ".", OsmRailNodesReader.FileName)) : null,
             TramStops = options.TramStops is { } stopsPath ? TileRewriter.ReadAllTramStops(stopsPath) : [],
             BusStops = options.TransitLines is { } linesPath ? TileRewriter.ReadBusStops(linesPath) : [],
         };
@@ -81,14 +85,16 @@ public sealed class RegionData
     public TileRewriter.Inputs On(IUnits units,
         Func<double, double, (double X, double Y)> fromLv95, Func<double, double, double, double> bearing, Func<double, double, (double E, double N)> toLv95,
         Func<TileId, (RoadTile? Tile, RawRoads.Key?[]? Keys)> roads, Func<IReadOnlyCollection<TileId>, IGround?> ground,
-        Func<TileId, BuildingTile?> buildings, Func<TileId, List<RawParking.Lot>>? parking, GantryContext? gantries)
+        Func<TileId, BuildingTile?> buildings, Func<TileId, List<RawParking.Lot>>? parking, GantryContext? gantries,
+        TileRewriter.BuildingCaches? shared = null)
     {
         var nodes = Nodes?.Moved(fromLv95);
         TileRewriter.UncontrolledTramCrossings = TileRewriter.UncontrolledCrossings(nodes);
         return new TileRewriter.Inputs
         {
-            Units = units, Roads = roads, Ground = ground, Buildings = buildings, Parking = parking,
+            Units = units, Roads = roads, Ground = ground, Buildings = buildings, Parking = parking, Shared = shared,
             Overlay = Overlay, OsmRail = Rail, Cantons = Cantons?.On(toLv95),
+            RailNodes = RailNodes?.SwitchNodes(fromLv95) ?? [],
             SignalSites = TileRewriter.SignalSites.From(nodes), Restrictions = TileRewriter.Restrictions.From(nodes),
             Crossings = TileRewriter.CrossingNodes.From(nodes),
             Gantries = gantries?.Moved(fromLv95, bearing),

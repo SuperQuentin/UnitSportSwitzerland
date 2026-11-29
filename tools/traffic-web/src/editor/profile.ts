@@ -1,18 +1,26 @@
 // #2086: the cross section the editor previews for a road's profile, in TypeScript, while RoadGen is not asked: strips left to
 // right across the road (looking along its drawing direction), each with a kind and a width. It follows the rules RoadGen uses
 // closely enough to see what an edit does (lanes 3 m, #700; the TLM class's nominal width where lanes are not mapped; a bike lane
-// 1.5 m, a track 2 m, a sidewalk 2 m), not RoadGen's exact layout: that comes with the build. No DOM.
+// 1.5 m, a track 2 m, a sidewalk 2 m), not RoadGen's exact layout: that comes with the build. An explicit profile (#2113) is drawn as
+// it is: its strips and widths are what RoadGen builds. The carriageway's middle lies on the drawn line, as RoadGen lays it. No DOM.
 
-import type { Road, Stretch } from "./design.ts";
+import { STRIP_KINDS, type DesignStrip, type Road, type Stretch } from "./design.ts";
 import { length } from "./geom.ts";
 
-export type StripKind = "sidewalk" | "track" | "bikeLane" | "lane" | "tram";
+export type StripKind = "sidewalk" | "track" | "bikeLane" | "lane" | "tram" | "parking" | "verge" | "buffer" | "median" | "island";
+/** The preview kind of an explicit strip's design kind (a bike path is the preview's track). */
+const PREVIEW_KIND: Record<string, StripKind> = { bikePath: "track" };
+const DESIGN_KIND: Record<string, string> = { track: "bikePath" };
 /** A strip across the road: `dir` +1 forward (the drawing direction), -1 backward, 0 both; `turns` a lane's arrows. */
 export interface Strip { kind: StripKind; width: number; dir: number; turns?: string[] }
 export interface Section {
   strips: Strip[];
-  /** The carriageway's width (lanes, bike lanes, tram) and the whole width. */
+  /** The carriageway's width (lanes, bike lanes, tram, parking, medians) and the whole width. */
   carriageway: number; width: number;
+  /** The first strip's left edge, metres right of the drawn line (negative): the carriageway's middle is on the line. */
+  left: number;
+  /** An explicit profile (#2113): the widths are RoadGen's, not a preview. */
+  explicit: boolean;
   oneWay: number; lanesForward: number; lanesBackward: number; mapped: boolean;
 }
 
@@ -38,8 +46,64 @@ function sides(v: string | undefined): [boolean, boolean] {
   }
 }
 
-/** The section of `r` where stretch `s` (or nothing mapped) holds. */
+/** The explicit profile holding where stretch `s` (or none) is: its own, else the road's; undefined for the rules'. */
+export function profileOf(r: Road, s?: Stretch): DesignStrip[] | undefined {
+  return s?.profile ?? r.profile;
+}
+
+const IN_CARRIAGEWAY = new Set<StripKind>(["lane", "bikeLane", "tram", "parking", "median", "island"]);
+
+/** Where the first strip starts: the strips left of the carriageway, and half the carriageway, left of the line. */
+function leftOf(strips: Strip[]): number {
+  const first = strips.findIndex(x => IN_CARRIAGEWAY.has(x.kind));
+  const last = strips.length - 1 - [...strips].reverse().findIndex(x => IN_CARRIAGEWAY.has(x.kind));
+  if (first < 0) return -strips.reduce((a, x) => a + x.width, 0) / 2;
+  let before = 0, carriageway = 0;
+  strips.forEach((x, i) => { if (i < first) before += x.width; else if (i <= last) carriageway += x.width; });
+  return -before - carriageway / 2;
+}
+
+/** An explicit profile as the preview's section: its strips as they are, a bike lane's travel its side's where it names none. */
+export function explicitSection(profile: DesignStrip[]): Section {
+  const fwd = profile.filter(x => x.kind === "lane" && x.travel === "forward").length;
+  const bwd = profile.filter(x => x.kind === "lane" && x.travel === "backward").length;
+  const oneWay = fwd > 0 && bwd === 0 ? 1 : bwd > 0 && fwd === 0 ? -1 : 0;
+  const strips: Strip[] = profile.map(x => ({ kind: PREVIEW_KIND[x.kind] ?? (x.kind as StripKind), width: x.width,
+    dir: x.travel === "forward" ? 1 : x.travel === "backward" ? -1 : 0, turns: x.turn }));
+  const carriageway = strips.filter(x => IN_CARRIAGEWAY.has(x.kind)).reduce((a, x) => a + x.width, 0);
+  // a bike lane's riders: the cars' way on a one-way road, else keep right (left of the middle against the drawing)
+  let at = leftOf(strips);
+  for (const x of strips) {
+    if (x.kind === "bikeLane" && x.dir === 0) x.dir = oneWay !== 0 ? oneWay : at + x.width / 2 < 0 ? -1 : 1;
+    at += x.width;
+  }
+  return { strips, carriageway, width: strips.reduce((a, x) => a + x.width, 0), left: leftOf(strips), explicit: true,
+    oneWay, lanesForward: fwd, lanesBackward: bwd, mapped: true };
+}
+
+/**
+ * The rules' preview of the road at stretch `s` as an explicit profile (#2113): where explicit mode starts from, so switching to it keeps
+ * what the road showed. Widths are clamped into each kind's bounds (a 2 m unmapped lane becomes 2.75).
+ */
+export function ruleProfile(r: Road, s?: Stretch): DesignStrip[] {
+  const sec = ruleSection(r, s);
+  return sec.strips.map(x => {
+    const kind = DESIGN_KIND[x.kind] ?? x.kind;
+    const b = STRIP_KINDS[kind];
+    const strip: DesignStrip = { kind, width: Math.round(Math.min(b.most, Math.max(b.least, x.width)) * 100) / 100 };
+    if (kind === "lane") strip.travel = x.dir < 0 ? "backward" : "forward";
+    if (kind === "lane" && x.turns?.length) strip.turn = [...x.turns];
+    return strip;
+  });
+}
+
+/** The section of `r` where stretch `s` (or nothing mapped) holds: its explicit profile (#2113) as given, else the rules' preview. */
 export function section(r: Road, s?: Stretch): Section {
+  const profile = profileOf(r, s);
+  return profile && profile.length > 0 ? explicitSection(profile) : ruleSection(r, s);
+}
+
+function ruleSection(r: Road, s?: Stretch): Section {
   const ow = oneWayOf(r);
   const laneW = r.class === "Autobahn" || r.class === "Autostrasse" ? 3.75 : 3;
   let fwd = s?.lanesForward ?? s?.turnForward?.length, bwd = s?.lanesBackward ?? s?.turnBackward?.length;
@@ -82,7 +146,8 @@ export function section(r: Road, s?: Stretch): Section {
   if (swL) strips.unshift({ kind: "sidewalk", width: 2, dir: 0 });
   if (swR) strips.push({ kind: "sidewalk", width: 2, dir: 0 });
   const carriageway = strips.filter(x => x.kind === "lane" || x.kind === "tram" || x.kind === "bikeLane").reduce((a, x) => a + x.width, 0);
-  return { strips, carriageway, width: strips.reduce((a, x) => a + x.width, 0), oneWay: ow, lanesForward: fwd, lanesBackward: bwd, mapped };
+  return { strips, carriageway, width: strips.reduce((a, x) => a + x.width, 0), left: leftOf(strips), explicit: false,
+    oneWay: ow, lanesForward: fwd, lanesBackward: bwd, mapped };
 }
 
 /** The road in pieces along it, each with its stretch (index) or none: a gap between stretches is the road's own tags. */
@@ -109,7 +174,10 @@ export function stretchAt(r: Road, along: number): number {
 export function halfWidth(r: Road): number {
   if ((r.kind ?? "road") !== "road") return 2;
   let w = 0;
-  for (const p of pieces(r)) w = Math.max(w, section(r, p.stretch >= 0 ? r.stretches![p.stretch] : undefined).width);
-  return w / 2;
+  for (const p of pieces(r)) {
+    const sec = section(r, p.stretch >= 0 ? r.stretches![p.stretch] : undefined);
+    w = Math.max(w, -sec.left, sec.left + sec.width);
+  }
+  return w;
 }
 

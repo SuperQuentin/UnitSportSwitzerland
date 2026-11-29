@@ -78,7 +78,7 @@ public static partial class TileRewriter
     /// Where a tram lane crossing the stop line <paramref name="lateral"/> m right of the arm's axis lies beside the arriving car lanes
     /// of <paramref name="mouth"/> (#1161, <see cref="SignalArm.TramSide"/>): -1 left of them all, +1 right, 0 among them.
     /// </summary>
-    internal static sbyte TramSide(Section mouth, double lateral)
+    public static sbyte TramSide(Section mouth, double lateral)
     {
         double x = mouth.CarriagewayLeft, left = double.NaN, right = double.NaN;
         for (int k = Math.Max(0, mouth.FirstCarriageway); k < mouth.Strips.Count; k++)
@@ -138,7 +138,7 @@ public static partial class TileRewriter
     private static SignalPlan? WriteSignals(JunctionPlan jp, RoadGenResult result, Dictionary<TileId, List<RoadSignal>> signals,
         Dictionary<TileId, List<RoadApproach>> approaches, Cantons? cantons, SignalStats signalStats, LayoutWriteStats stats,
         Dictionary<TileId, List<RoadPointProp>> signs, Func<Vec2, bool> clear, Func<Vec2, bool>? building = null,
-        IReadOnlyDictionary<int, (SignalMoves Moves, double Lateral)>? trams = null, GantryContext? gantries = null,
+        IReadOnlyDictionary<(int Arm, TransitMode Mode), (SignalMoves Moves, double Lateral)>? transit = null, GantryContext? gantries = null,
         Dictionary<TileId, List<RoadAreaProp>>? areas = null, Func<Vec2, string?>? why = null)
     {
         var net = result.Network;
@@ -184,9 +184,12 @@ public static partial class TileRewriter
                 Banned: approach ? a.Wants.Banned : SignalMoves.None, BikeBetween: between,
                 StorageM: Room(a.Length), LeftStorageM: Room(Run(PocketRules.Left)), RightStorageM: Room(Run(PocketRules.Right)),
                 HalfInM: halfIn, HalfOutM: halfOut, RiderBox: ex.Bars.Any(b => b.Kind == BarKind.BikeBox),
-                TramMoves: trams?.GetValueOrDefault(arms.Count).Moves ?? SignalMoves.None,
-                TramSide: trams is not null && trams.TryGetValue(arms.Count, out var tram) ? TramSide(mouth, tram.Lateral) : (sbyte)0, RiderRight: riderRight,
-                RiderAll: riderAll));
+                TramMoves: transit?.GetValueOrDefault((arms.Count, TransitMode.Tram)).Moves ?? SignalMoves.None,
+                TramSide: transit is not null && transit.TryGetValue((arms.Count, TransitMode.Tram), out var tram) ? TramSide(mouth, tram.Lateral) : (sbyte)0, RiderRight: riderRight,
+                RiderAll: riderAll,
+                // a bus lane's buses (#1107): their transit groups, on their side of the cars as a tram's (TramSide keys on the place alone)
+                BusMoves: transit?.GetValueOrDefault((arms.Count, TransitMode.Bus)).Moves ?? SignalMoves.None,
+                BusSide: transit is not null && transit.TryGetValue((arms.Count, TransitMode.Bus), out var bus) ? TramSide(mouth, bus.Lateral) : (sbyte)0));
         }
         if (arms.Count(x => x.In) < 2) return null;
         RidersRightOnRed(jp, arms, exterior, stats);
@@ -273,7 +276,7 @@ public static partial class TileRewriter
         if (plan.Validate() is { Count: > 0 })
         {
             stats.SignalsInvalid++;
-            if (stats.InvalidAt.Count < 5) stats.InvalidAt.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{jp.Centre.X:F0},{jp.Centre.Y:F0}{(arms.Any(a => a.TramMoves != SignalMoves.None) ? " (trams)" : "")}: {plan.Validate()[0]}"));
+            if (stats.InvalidAt.Count < 5) stats.InvalidAt.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{jp.Centre.X:F0},{jp.Centre.Y:F0}{(arms.Any(a => a.TramMoves != SignalMoves.None) ? " (trams)" : "")}{(arms.Any(a => a.BusMoves != SignalMoves.None) ? " (buses)" : "")}: {plan.Validate()[0]}"));
             return null;
         }
         plan.ArrowPlates = ArrowPlates(canton);
@@ -432,15 +435,20 @@ public static partial class TileRewriter
         // that spot is off the carriageway and clear (a central reservation, a bed's side); else on the arm's pole nearest to the
         // right of the track (the right kerb's main pole). A repeat left of its line where the cars have one (the user: "a tram head
         // can be on the left pole, just like for cars. It's just not mandatory"): on the approach's repeater pole (#1057's rule)
-        foreach (var (k, (moves, lateral)) in trams ?? new Dictionary<int, (SignalMoves, double)>())
+        // a bus lane's heads by the same rule (#1107): a kerb lane's on the main pole right of it; a lane no pole stands right of (a
+        // one-way out with a contraflow lane in: no main pole) on a pole of its own past the kerb right of it
+        // (the pole flag is the arm's: each flagged pole carries all its transit groups' heads, trams' and buses')
+        foreach (var ((k, mode), (moves, lateral)) in transit ?? new Dictionary<(int, TransitMode), (SignalMoves, double)>())
         {
-            if (moves == SignalMoves.None || plan.Groups.All(g => g.Kind != SignalGroupKind.Tram || g.Arm != k)) continue;
-            stats.TramGroups += plan.Groups.Count(g => g.Kind == SignalGroupKind.Tram && g.Arm == k);
+            bool bus = mode == TransitMode.Bus;
+            int groups = plan.Groups.Count(g => g.Kind == SignalGroupKind.Transit && g.Bus == bus && g.Arm == k);
+            if (moves == SignalMoves.None || groups == 0) continue;
+            if (bus) stats.BusGroups += groups; else stats.TramGroups += groups;
             var ex = exterior[k];
             var a = ex.Arm;
             double m0 = jp.Core!.Mouths.First(m => m.Arm == a.Arm).Station;
             var axis = a.Axis!;
-            double stop = ex.CarStop ?? 0;
+            double stop = (bus ? ex.BusStop ?? ex.CarStop : ex.CarStop) ?? 0;
             var sec = ExteriorPlanner.SectionAt(a, stop);
             double own = TramPoleSpot(sec.CarriagewayLeft, sec.CarriagewayRight, lateral) ?? double.NaN;
             var foot = axis.At(m0 + stop, own);
@@ -448,22 +456,34 @@ public static partial class TileRewriter
             double Across(SignalPole p) => (new Vec2(p.X + Plane.West(home), Plane.North(home) - p.Z) - axis.At(m0 + stop, 0)).Dot(axis.RightAt(m0 + stop));
             for (int i = 0; i < poles.Count; i++)
                 if (poles[i].Arm == k && (poles[i].Flags & SignalPoleFlags.Second) != 0 && Across(poles[i]) < lateral)
-                    poles[i] = poles[i] with { Flags = poles[i].Flags | SignalPoleFlags.Tram };
+                    poles[i] = poles[i] with { Flags = poles[i].Flags | SignalPoleFlags.Transit };
             if (!double.IsNaN(own) && clear(foot))
             {
-                var local = Local(home, [foot], q => SampleAt(a, q), 0f);
-                var u = axis.DirAt(m0);
-                poles.Add(new SignalPole(local[0], local[1], local[2], Heading(home, foot, u), Heading(home, foot, axis.RightAt(m0)), (byte)k, SignalPoleFlags.Tram));
-                stats.TramPolesOwn++;
+                AddOwn(foot);
+                if (bus) stats.BusPolesOwn++; else stats.TramPolesOwn++;
                 continue;
             }
             int best = -1;
             double near = double.MaxValue;
             for (int i = 0; i < poles.Count; i++)
                 if (poles[i].Arm == k && Across(poles[i]) - lateral is var d and > -0.1 && d < near) (near, best) = (d, i);
+            if (best < 0 && bus && axis.At(m0 + stop, sec.CarriagewayRight + TramPoleKerb) is var kerb && clear(kerb))
+            {
+                AddOwn(kerb);
+                stats.BusPolesOwn++;
+                continue;
+            }
             if (best < 0) best = poles.FindIndex(p => p.Arm == k && (p.Flags & SignalPoleFlags.Main) != 0);
             if (best < 0) best = poles.FindIndex(p => p.Arm == k);
-            if (best >= 0) poles[best] = poles[best] with { Flags = poles[best].Flags | SignalPoleFlags.Tram };
+            if (best >= 0) poles[best] = poles[best] with { Flags = poles[best].Flags | SignalPoleFlags.Transit };
+            else if (bus) stats.BusHeadsNone++;
+
+            void AddOwn(Vec2 at)
+            {
+                var local = Local(home, [at], q => SampleAt(a, q), 0f);
+                var u = axis.DirAt(m0);
+                poles.Add(new SignalPole(local[0], local[1], local[2], Heading(home, at, u), Heading(home, at, axis.RightAt(m0)), (byte)k, SignalPoleFlags.Transit));
+            }
         }
         // the middle stages' heads (#1176): on each island's pole, back to back with its carriageway crossing's head
         foreach (var (k, (twin, sa, sb)) in stageOf)
@@ -553,7 +573,7 @@ public static partial class TileRewriter
         Get(signals, home).Add(record);
         short index = (short)(Get(signals, home).Count - 1);
         foreach (var (k, at, stop) in records)
-            Get(approaches, home).Add(ApproachOf(exterior[k], at, stop, home, index, (byte)k, net, Served(plan, k)));
+            Get(approaches, home).Add(ApproachOf(exterior[k], at, stop, home, index, (byte)k, net, Served(plan, k), BusServed(plan, k)));
         stats.Signals++;
         signalStats.Junctions++;
         return plan;
@@ -568,13 +588,41 @@ public static partial class TileRewriter
         return served;
     }
 
+    /// <summary>The moves an arm's bus groups let go (#1107): its bus lane's transit groups'.</summary>
+    private static SignalMoves BusServed(SignalPlan plan, int arm)
+    {
+        var served = SignalMoves.None;
+        foreach (var g in plan.Groups)
+            if (g.Arm == arm && g is { Kind: SignalGroupKind.Transit, Bus: true }) served |= g.Moves;
+        return served;
+    }
+
     /// <summary>
     /// An approach's lane record (<c>LANE</c>, #353) as its transition lays the lanes out: every arriving car and bike lane at
     /// the cars' line left to right, offsets from the street's own arriving lane, each lane full from where it stops changing
     /// (out from the line) and starting where it leaves the street's normal section; riders' lanes stop at their own line.
     /// </summary>
     private static RoadApproach ApproachOf(ArmExterior ex, Vec2 at, double stop, TileId home, short signal, byte planArm, RoadNetwork net,
-        SignalMoves served = SignalMoves.Left | SignalMoves.Through | SignalMoves.Right)
+        SignalMoves served = SignalMoves.Left | SignalMoves.Through | SignalMoves.Right, SignalMoves busServed = SignalMoves.None)
+    {
+        var a = ex.Arm;
+        var (centre, lanes) = ApproachLanes(ex, stop, served, busServed);
+        float y = net.Links[a.LinkId].Tag is Source s ? s.SampleHeight(at) : 0f;
+        var local = Local(home, [at], _ => y, 0f);
+        return new RoadApproach
+        {
+            X = local[0], Y = local[1], Z = local[2], Heading = (float)Plane.AngleToTile(home, at, a.Heading), Signal = signal, SignalArm = planArm, Banned = a.Wants.Banned,
+            LaneCentre = (float)centre, Lanes = lanes,
+        };
+    }
+
+    /// <summary>
+    /// An approach's lanes for its record (<see cref="ApproachOf"/>), and the street's own arriving lane's centre they are offset
+    /// from: its arriving car, bike and bus lanes (#1107: <see cref="ApproachLaneKind.Bus"/>, its moves its transit groups'
+    /// <paramref name="busServed"/>) at the cars' line <paramref name="stop"/>, left to right.
+    /// </summary>
+    public static (double Centre, List<ApproachLane> Lanes) ApproachLanes(ArmExterior ex, double stop,
+        SignalMoves served = SignalMoves.Left | SignalMoves.Through | SignalMoves.Right, SignalMoves busServed = SignalMoves.None)
     {
         var a = ex.Arm;
         var sec = ExteriorPlanner.SectionAt(a, stop);
@@ -590,9 +638,17 @@ public static partial class TileRewriter
         for (int k = 0; k < sec.Strips.Count; k++)
         {
             var x = sec.Strips[k];
-            if (x.Way != StripWay.In || !(x.IsCarLane || x.Kind == StripKind.BikeLane)) continue;
+            if (x.Way != StripWay.In || !(x.IsCarLane || x.Kind == StripKind.BikeLane || x.IsBusLane)) continue;
             var (f, t) = sec.Span(k);
             var (full, from) = Reach(a, x.Id, stop);
+            // a bus lane (#1107): the moves its transit groups let go (its lane's where they name none), its buses stopping at their line
+            if (x.IsBusLane)
+            {
+                var buses = (x.Moves & busServed) is var both && both != SignalMoves.None ? both : busServed != SignalMoves.None ? busServed : x.Moves;
+                double line = ex.BusLines.FirstOrDefault(b => b.StripId == x.Id)?.Station ?? stop;
+                lanes.Add(new ApproachLane((float)((f + t) * 0.5 - centre), (float)full, (float)Math.Max(full, from), buses, ApproachLaneKind.Bus, (float)(line - stop)));
+                continue;
+            }
             var own = x.IsCarLane && byMouth ? mouthIn[carIn] : x.Moves;
             if (x.IsCarLane) carIn++;
             // without arrows, the moves its plan lets go (#1709: not all three where a turn has no group, its plan leaving it out)
@@ -605,13 +661,7 @@ public static partial class TileRewriter
             lanes.Add(new ApproachLane((float)((f + t) * 0.5 - centre), (float)full, (float)Math.Max(full, from), moves,
                 bike ? ApproachLaneKind.Bike : ApproachLaneKind.Car, bike && ex.RiderStop is { } r ? (float)(r - stop) : 0f));
         }
-        float y = net.Links[a.LinkId].Tag is Source s ? s.SampleHeight(at) : 0f;
-        var local = Local(home, [at], _ => y, 0f);
-        return new RoadApproach
-        {
-            X = local[0], Y = local[1], Z = local[2], Heading = (float)Plane.AngleToTile(home, at, a.Heading), Signal = signal, SignalArm = planArm, Banned = a.Wants.Banned,
-            LaneCentre = (float)centre, Lanes = lanes,
-        };
+        return (centre, lanes);
     }
 
     /// <summary>

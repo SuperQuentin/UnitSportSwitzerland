@@ -51,6 +51,7 @@ if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
 
           --format-check        .road v1/v2/v3 codec self-check (round trips, unknown sections)
           --rail-check          drawn heavy-rail tracks on top of each other (#2063; --chunks, --tiles, --max-overlap points over TLM's rows)
+          --switch-check        the tiles' switches (RNOD) against OSM's (#2063; --chunks, --tiles, --osm-nodes, --min %)
           --plan-check          width/lanes/one-way/motorway-offset self-check (synthetic lines)
           --priority-check      junction priority self-check: main road, Wartelinie, signs (#121)
           --street-check        urban streets self-check: sidewalk widths against synthetic houses (#119)
@@ -101,7 +102,7 @@ if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
 
 int failures = 0;
 string outDir = ArgValue("--out") ?? "roadgen_out";
-// (--design-from-osm's --out is the design file: a directory of that name kept it from being written, #2101)
+// (--design-from-osm's --out is the design's file, not a directory: made one, it could never be written)
 if (ArgValue("--design-from-osm") is null) Directory.CreateDirectory(outDir);
 bool baseline = !args.Contains("--no-baseline");
 bool writeObj = args.Contains("--obj");
@@ -166,6 +167,13 @@ else if (args.Contains("--kerb-check"))
 {
     return KerbCheck.Run(ArgValue("--chunks") ?? "terrain_chunks", ArgValue("--at"), args.Contains("--list"), Console.WriteLine);
 }
+else if (args.Contains("--switch-check"))
+{
+    string chunks = ArgValue("--chunks") ?? "terrain_chunks";
+    var ids = ArgValue("--tiles") is { } spec ? ParseTiles(spec) : DiscoverTiles(chunks);
+    return SwitchCheck.Run(chunks, ids, ArgValue("--osm-nodes") ?? Path.Combine(RawRoads.DefaultTempDir(chunks), "osm_rail_nodes.tsv"),
+        double.Parse(ArgValue("--min") ?? "85", CultureInfo.InvariantCulture), Console.WriteLine);
+}
 else if (args.Contains("--rail-check"))
 {
     string chunks = ArgValue("--chunks") ?? "terrain_chunks";
@@ -187,7 +195,8 @@ else if (args.Contains("--design-check"))
         ArgValue("--out") ?? throw new ArgumentException("--design-check needs --out DIR (a scratch directory)"), sizes, Console.WriteLine,
         sweep: int.Parse(ArgValue("--sweep") ?? "0", CultureInfo.InvariantCulture),
         scopes: ArgValue("--rebuild-scopes") is { } rs ? rs.Split(';').Select(UnitSport.Tools.RoadGen.Design.DesignEdit.Scope.Parse).ToList() : null,
-        rebuildsOnly: args.Contains("--rebuilds-only"), only: ArgValue("--only"));
+        rebuildsOnly: args.Contains("--rebuilds-only"), only: ArgValue("--only"),
+        cellM: ArgValue("--cell") is { } cell ? double.Parse(cell, CultureInfo.InvariantCulture) : null);
 }
 else if (ArgValue("--design-from-osm") is { } osmFile)
 {

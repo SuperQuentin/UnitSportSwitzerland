@@ -154,6 +154,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public static Traffic? Current { get; private set; }
     public override void _EnterTree()
     {
+        // the server's undrawn simulations (#2062) are nobody's "the traffic here" and nothing a film records
+        if (!Drawn) return;
         Current = this;
         Movie.ReplayWatch.Container(this);   // recorded for the movie studio (#775)
     }
@@ -485,8 +487,23 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// <summary>The signals' clock this tick (<see cref="Terrain.SignalLamps.Clock"/>), read once (#2062 P1: 17 % of a car's step was reading it per call).</summary>
     private double _signalNow;
 
+    /// <summary>
+    /// Physics ticks a step (#2062 P2: the server's simulation steps at 30 Hz, every 2nd tick, its step the ticks' time
+    /// together); 1, every tick, a client's.
+    /// </summary>
+    public int TickEvery { get; init; } = 1;
+    private int _tickPhase;
+    private double _tickCarry;
+
     public override void _PhysicsProcess(double delta)
     {
+        if (TickEvery > 1)
+        {
+            _tickCarry += delta;
+            if (++_tickPhase % TickEvery != 0) return;
+            delta = _tickCarry;
+            _tickCarry = 0;
+        }
         float dt = (float)delta;
         if (Focus?.Invoke() is not { } focus) return;
         if (!ExternalGraphs) RebuildIfMoved(focus);
@@ -541,7 +558,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
         Cull(_cars, _foci[0], CarDespawn, GeneratorsOnly ? int.MaxValue : wantCars);
         // the timetabled buses (#2064): spawned where their trips run, dropped at the terminus
-        if (_busMaps.Count > 0 || _buses.Count > 0) StepBuses(focus);
+        StepBuses(focus);   // (and the timetabled trams, #2070: each mode only with its maps or vehicles)
         // the modes beyond cars and trains (#1060): walkers, riders, trams, each on its own graph
         // (the test world's walkers and riders come from its endpoints alone, #1134: no graph to spawn on, none culled for number)
         long mode = Core.CpuClock.Now();
@@ -601,6 +618,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         for (int i = list.Count - 1; i >= 0; i--)
         {
             var v = list[i];
+            if (v.Bus is not null) continue;   // a timetabled tram (#2070): its line drops it (StepBuses)
             // the nearest focus (one, as a client has, unless several are given: #2062 P1)
             float d = new Vector2(v.Head.X - focus.X, v.Head.Z - focus.Z).Length();
             for (int k = 1; k < _foci.Count; k++)

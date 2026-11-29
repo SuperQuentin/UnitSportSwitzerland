@@ -95,7 +95,9 @@ public static class FormatCheck
         Check(PaintFollowsCrossSection(), "paint on the cross-section's lanes, no centre line on a narrow road");
         Check(RailCrossingIsEmbedded(), "level crossing: rail embedded at road height, blended back, grooves, road paint cut");
         Check(TransitionRoundTrips(out string why), "transition (TRNS): byte-identical round trip, widths, a line along a boundary rebuilt, a newer version skipped" + why);
+        Check(ExplicitSectionRoundTrips(out string whyExplicit), "explicit cross section (#2113): its text round trips, its street's TRNS (parking, tram, median strips) byte-identical, widths exact, kerbs on the line's middle" + whyExplicit);
         Check(JunctionPathRoundTrips(out string whyPath), "junction path (JPTH): byte-identical round trip, ends and points kept, a newer version skipped" + whyPath);
+        Check(SwitchRoundTrips(out string whySwitch), "switches (RNOD, #2063 phase 4): byte-identical round trip, legs and their segments, a ref, a leg past the tile's segments read as -1, a newer version skipped" + whySwitch);
         Check(RailRoundTrips(out string whyRail), "rail attributes (RATR, #2063): byte-identical round trip, shared records, track numbers and ids, a segment without one, a newer version skipped, a phase 2 section read" + whyRail);
 
         log(failures == 0 ? "format check passed" : $"format check: {failures} failure(s)");
@@ -147,6 +149,51 @@ public static class FormatCheck
         newer[at + 8]++;
         var skipped = Decode(newer);
         if (skipped.Transitions.Count != 0 || skipped.Paint.Count != 1) { why = ": a newer version not skipped"; return false; }
+        return true;
+    }
+
+    /// <summary>
+    /// An explicit cross section (#2113): sidewalk 2.5, parking 2.0, lane back 3.0, median 1.5, tram 6.0, lane forward 3.25, bike lane 1.5,
+    /// verge 0.75, sidewalk 2.0. Its text parses back to itself; its street's constant transition round trips byte for byte with the new
+    /// strip kinds, every width to the centimetre, the carriageway's kerbs half its width either side of the drawn line, and the
+    /// side record a reader without the section gets (sidewalks, verge, the edge bike lane, a kerb) as the strips say.
+    /// </summary>
+    private static bool ExplicitSectionRoundTrips(out string why)
+    {
+        why = "";
+        var x = new ExplicitSection(
+        [
+            new(StripKind.Sidewalk, 250), new(StripKind.Parking, 200), new(StripKind.CarLane, 300, -1), new(StripKind.Hatch, 150),
+            new(StripKind.Tram, 600), new(StripKind.CarLane, 325, 1, SignalMoves.Through | SignalMoves.Right), new(StripKind.BikeLane, 150, 1),
+            new(StripKind.Verge, 75), new(StripKind.Sidewalk, 200),
+        ]);
+        if (ExplicitSection.Parse(x.Text) is not { } y || !y.Equals(x) || y.Text != x.Text) { why = $": text \"{x.Text}\" does not parse back"; return false; }
+        if (Math.Abs(x.CarriagewayWidth - 17.25f) > 1e-4 || x.LanesForward != 1 || x.LanesBackward != 1 || x.OneWay != 0) { why = ": width or lanes"; return false; }
+        var left = x.Side(right: false);
+        var right = x.Side(right: true);
+        if (left.SidewalkDm != 25 || left.Bike != BikeKind.None || left.KerbCm != 12 || right.SidewalkDm != 20 || right.VergeDm != 8
+            || !right.HasLane || right.BikeDm != 15) { why = $": sides {left} {right}"; return false; }
+        var seg = new RoadSegment
+        {
+            Class = RoadClass.Road, Surface = RoadSurface.Paved, Width = x.CarriagewayWidth, Points = [100, 0, 500, 160, 0, 500],
+            Attributes = new RoadAttributes(RoadAttrFlags.InTransition | RoadAttrFlags.Urban, LanesForward: 1, LanesBackward: 1, WidthCm: 1725,
+                Left: left, Right: right, Explicit: x),
+        };
+        var t = Rewrite.TileRewriter.ExplicitTransition(seg, x);
+        var tile = new RoadTile { Id = new TileId(2600, 1200), Segments = [seg], Flags = RoadTileFlags.Network | RoadTileFlags.Bikes };   // (the bike fields planned: kept)
+        tile.Transitions.Add(t);
+        tile.Paint.Add(RoadPaint.AlongTransition(t, 3, PaintType.WhiteSolid, Meshing.PaintEmitter.White, 0.15f, 0, 0, 0, 0, double.PositiveInfinity));
+        byte[] bytes = Encode(tile);
+        var back = Decode(bytes);
+        if (!Encode(back).AsSpan().SequenceEqual(bytes)) { why = ": not byte-identical"; return false; }
+        if (back.Segments[0].Attributes.Explicit is not null) { why = ": the record carries the section (it must not: TRNS does)"; return false; }
+        var bt = back.Transitions.Single();
+        for (int k = 0; k < x.Strips.Count; k++)
+            if (bt.Strips[k].Kind != x.Strips[k].Kind || Math.Abs(bt.Strips[k].Widths[0] - x.Strips[k].Width) > 1e-4 || Math.Abs(bt.Strips[k].Widths[1] - x.Strips[k].Width) > 1e-4)
+            { why = $": strip {k} came back as {bt.Strips[k].Kind} {bt.Strips[k].Widths[0]}"; return false; }
+        var (kl, kr) = bt.CarriagewayAt(30);
+        if (Math.Abs(kl + 8.625f) > 0.006f || Math.Abs(kr - 8.625f) > 0.006f) { why = $": kerbs at {kl}, {kr}"; return false; }
+        if (bt.Anchor != 5 || !bt.Strips[1].InCarriageway || !bt.Strips[4].InCarriageway) { why = ": anchor or carriageway"; return false; }
         return true;
     }
 
@@ -232,6 +279,38 @@ public static class FormatCheck
         var old = RoadRail.Read(new BinaryReader(ms), 1);
         if (old is null || old[0] is not { Running: -1, BallastLeftCm: 190, TrackRef: null, TrackId: 0 } || ms.Position != ms.Length)
         { why = ": a phase 2 section did not read"; return false; }
+        return true;
+    }
+
+    /// <summary>A left turnout and a buffer stop (#2063 phase 4) over two tracks: the bytes round trip, the legs keep their segments.</summary>
+    private static bool SwitchRoundTrips(out string why)
+    {
+        why = "";
+        RoadSegment Track(float z0, float z1) => new() { Class = RoadClass.Railway, Width = 4.6f, Points = [500, 400, z0, 600, 400, z1] };
+        var tile = new RoadTile { Id = new TileId(2600, 1200), Flags = RoadTileFlags.Network, Segments = [Track(500, 500), Track(500, 480)] };
+        tile.Switches.Add(new RoadSwitch
+        {
+            Kind = SwitchKind.Turnout, Hand = SwitchHand.Left, X = 500, Y = 400, Z = 500, DirX = 1, DirZ = 0, ToeM = 3.5f, FrogM = 21.25f,
+            RadiusM = 300, DivergingKmh = 40, SwitchId = 0xFEDC_BA98_7654_3210UL, OsmId = 123456789L, Ref = "W12",
+            Legs = [new(SwitchLegRole.Trunk, -1, false, 480, 400, 500), new(SwitchLegRole.Straight, 0, true, 520, 400, 500),
+                new(SwitchLegRole.Diverging, 1, true, 520, 400, 496)],
+        });
+        tile.Switches.Add(new RoadSwitch { Kind = SwitchKind.BufferStop, X = 600, Y = 400, Z = 500, DirX = 1, Legs = [new(SwitchLegRole.Trunk, 0, false, 580, 400, 500)] });
+        byte[] bytes = Encode(tile);
+        var back = Decode(bytes);
+        if (!Encode(back).AsSpan().SequenceEqual(bytes)) { why = ": not byte-identical"; return false; }
+        if (back.Switches.Count != 2) { why = ": switches lost"; return false; }
+        var t = back.Switches[0];
+        if (t is not { Kind: SwitchKind.Turnout, Hand: SwitchHand.Left, DivergingKmh: 40, Ref: "W12", OsmId: 123456789L, SwitchId: 0xFEDC_BA98_7654_3210UL }
+            || t.Legs.Length != 3 || t.Legs[0].Segment != -1 || t.Legs[2] is not { Segment: 1, AtStart: true, FarZ: 496 })
+        { why = ": fields differ"; return false; }
+        // fewer segments than a leg names: the leg reads as -1
+        var cut = Decode(bytes) is var d && d.Segments.Count == 2 ? RoadSwitch.Read(new BinaryReader(new MemoryStream(bytes, FindTag(bytes, RoadCodec.TagSwitches) + 8, bytes.Length - FindTag(bytes, RoadCodec.TagSwitches) - 8)), 1) : null;
+        if (cut is null || cut[0].Legs[2].Segment != -1) { why = ": a leg past the tile's segments kept"; return false; }
+        int at = FindTag(bytes, RoadCodec.TagSwitches);
+        var newer = (byte[])bytes.Clone();
+        newer[at + 8]++;
+        if (Decode(newer).Switches.Count != 0) { why = ": a newer version not skipped"; return false; }
         return true;
     }
 

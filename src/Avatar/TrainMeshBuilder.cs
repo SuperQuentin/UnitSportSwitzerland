@@ -28,6 +28,8 @@ public static class TrainMeshBuilder
     private static readonly Color HeadLamp = new(1f, 0.97f, 0.85f);
     private static readonly Color TailLamp = new(0.95f, 0.08f, 0.06f);
     private static readonly Color Glass = new(0.22f, 0.3f, 0.38f, 0.6f);
+    private static readonly Color DeadmanLamp = new(1f, 0.82f, 0.1f);
+    private static readonly Color DoorsLamp = new(0.25f, 1f, 0.35f);
     private static readonly Color[] ContainerPaints =
         [new(0.15f, 0.35f, 0.65f), new(0.8f, 0.45f, 0.12f), new(0.2f, 0.5f, 0.3f), new(0.65f, 0.12f, 0.12f)];
 
@@ -55,6 +57,8 @@ public static class TrainMeshBuilder
         /// <summary>Where the lever's pivot is in each cab (authored), and the driver's eye.</summary>
         public required Vector3[] LeverAt { get; init; }
         public required Vector3[] EyeAt { get; init; }
+        /// <summary>Each cab's instruments (#2135); null where there is no cab.</summary>
+        public required CabDials?[] Dials { get; init; }
         /// <summary>The door leaves: a mesh per leaf, its closed centre, how far and which way along it slides open (m), its side (+1 left).</summary>
         public required (ArrayMesh Mesh, Vector3 Closed, float Slide, float Side)[] Leaves { get; init; }
         public required ArrayMesh PantoBase { get; init; }
@@ -67,12 +71,24 @@ public static class TrainMeshBuilder
         public required Aabb Box { get; init; }
     }
 
+    /// <summary>
+    /// A cab's instruments on its desk (#2135), node space: the dial faces, bezels, ticks and the lamps unlit in one backlit
+    /// mesh; the speedometer's needle and its limit mark, the brake cylinders' and the main pipe's needles on their pivots;
+    /// each lamp lit as a mesh of its own (in <see cref="CabLamp"/>'s bit order). <see cref="SpeedoKmh"/> is the speedometer's
+    /// full scale, <see cref="PressureBar"/> the pressure gauges'.
+    /// </summary>
+    public sealed record CabDials(ArrayMesh Faces, CarNeedle Speed, CarNeedle Limit, CarNeedle Cylinder, CarNeedle Pipe,
+        ArrayMesh[] Lamps, float SpeedoKmh)
+    {
+        public const float PressureBar = 6f;
+    }
+
     private static readonly Dictionary<int, Parts> Cache = new();
 
     /// <summary>The parts of <see cref="RollingStock.Vehicles"/>[<paramref name="vehicle"/>], built the first time.</summary>
     public static Parts For(int vehicle)
     {
-        if (!Cache.TryGetValue(vehicle, out var p)) Cache[vehicle] = p = Build(RollingStock.Vehicles[vehicle]);
+        if (!Cache.TryGetValue(vehicle, out var p)) Cache[vehicle] = p = Build(RollingStock.Vehicles[vehicle], RollingStock.CabTopKmh(vehicle));
         return p;
     }
 
@@ -82,7 +98,7 @@ public static class TrainMeshBuilder
     /// <summary>Authored to node space (<see cref="MeshScratch.Build()"/> turns the meshes half round about Y).</summary>
     public static Vector3 Node(Vector3 authored) => new(-authored.X, authored.Y, -authored.Z);
 
-    private static Parts Build(RailVehicleSpec v)
+    private static Parts Build(RailVehicleSpec v, float topKmh)
     {
         var body = new MeshScratch();
         float front = Z(v, 0f), rear = Z(v, v.Length);
@@ -121,6 +137,7 @@ public static class TrainMeshBuilder
         var tails = new ArrayMesh[2];
         var leverAt = new Vector3[2];
         var eyeAt = new Vector3[2];
+        var dials = new CabDials?[2];
         for (int end = 0; end < 2; end++)
         {
             bool has = end == 0 ? v.CabFront : v.CabRear;
@@ -131,7 +148,7 @@ public static class TrainMeshBuilder
             if (has)
             {
                 var cab = new MeshScratch();
-                (leverAt[end], eyeAt[end]) = Cab(cab, v, tip, s);
+                (leverAt[end], eyeAt[end], dials[end]) = Cab(cab, v, tip, s, topKmh);
                 cabs[end] = cab.Build();
             }
             Lamps(h, t, v, tip, s, has);
@@ -156,6 +173,7 @@ public static class TrainMeshBuilder
             Lever = LeverMesh(),
             LeverAt = leverAt,
             EyeAt = eyeAt,
+            Dials = dials,
             Leaves = leaves.ToArray(),
             PantoBase = PantoBaseMesh(),
             PantoLower = ArmMesh(0.035f),
@@ -406,9 +424,10 @@ public static class TrainMeshBuilder
     /// <summary>
     /// A cab end at <paramref name="tip"/> facing <paramref name="s"/> (+1 the front, -1 the rear): the nose below the
     /// windscreen, side walls with a window, the raked windscreen between its pillars, the roof, a lined inside with the
-    /// desk, the driver's seat and the controller lever's place. Returns the lever's pivot and the driver's eye.
+    /// desk with its instruments, the driver's seat and the controller lever's place. Returns the lever's pivot, the driver's
+    /// eye and the instruments.
     /// </summary>
-    private static (Vector3 Lever, Vector3 Eye) Cab(MeshScratch m, RailVehicleSpec v, float tip, float s)
+    private static (Vector3 Lever, Vector3 Eye, CabDials Dials) Cab(MeshScratch m, RailVehicleSpec v, float tip, float s, float topKmh)
     {
         var (foot, _, winLow, _, shoulder) = Bands(v);
         float w = v.Width * 0.5f;
@@ -418,20 +437,33 @@ public static class TrainMeshBuilder
         float screenLow = tip - s * noseLean;            // the windscreen's foot
         float screenTop = tip - s * (noseLean + WindscreenLean * rake + 0.15f);
         float cabFloor = Mathf.Max(v.Floor, v.Kind == RailVehicleKind.UnitCar ? 1.15f : v.Floor);
+        // the windscreen starts at the desk, about a metre over the cab floor (a low-floor unit's window band is lower)
+        winLow = Mathf.Max(winLow, cabFloor + 0.95f);
         var l = v.Livery;
         var front = l.Front;
 
         // the nose: the body's lower ring, narrowing and leaning back toward its face
-        var lower = Ring(v, back);
+        // the nose is solid only ahead of the desk; behind it the cab is hollow down to its floor, walled at the sides
+        float noseFrom = screenLow - s * 0.12f;   // the desk's front
+        var lower = Ring(v, noseFrom);
         var tipRing = Ring(v, tip, squeeze: 0.06f * rake);
         // keep only the lower part of the ring (up to the windscreen's foot) for the nose
         Vector3[] Low(Vector3[] r, float z, float lean) => r.Where(p => p.Y <= winLow + 0.01f)
             .Select(p => new Vector3(p.X, p.Y, z - s * lean * Mathf.Clamp((p.Y - foot) / (winLow - foot), 0f, 1f))).ToArray();
-        var a = Low(lower, back, 0f);
+        var a = Low(lower, noseFrom, 0f);
         var b = Low(tipRing, tip, noseLean);
         var colours = new Color[a.Length];
         for (int i = 0; i < colours.Length; i++) colours[i] = i < 2 ? l.Skirt : front;
         m.Loft([a, b], colours, front);
+
+        // below the windows from the back wall to the nose: the sides, the skirt under them
+        foreach (float x in new[] { -1f, 1f })
+        {
+            Slab(m, x * (w - 0.03f), 0.06f, [(back, foot + 0.22f), (noseFrom, foot + 0.22f), (noseFrom, winLow), (back, winLow)], front);
+            Slab(m, x * (w - 0.09f), 0.06f, [(back, foot), (noseFrom, foot), (noseFrom, foot + 0.22f), (back, foot + 0.22f)], l.Skirt);
+        }
+        // the floor's underside closes the hollow below the cab floor
+        m.Box(new Vector3(0, foot + 0.02f, (back + noseFrom) * 0.5f), new Vector3(2f * w - 0.15f, 0.04f, Mathf.Abs(noseFrom - back)), l.Skirt);
 
         // side walls from the windscreen's foot to the shoulder, a window in each; posts at the back and the windscreen
         float winFrom = back + s * 0.25f;
@@ -459,7 +491,7 @@ public static class TrainMeshBuilder
         Slab(m, 0f, 2f * w - 0.06f, [(back, shoulder), (screenTop, shoulder), (screenTop + s * 0.05f, v.Roof - 0.06f), (back, v.Roof)], l.Roof, across: true);
         // the visor over the windscreen (a dark peak) and the wiper
         m.Box(new Vector3(0, shoulder - 0.06f, screenTop - s * 0.04f), new Vector3(2f * w - 0.25f, 0.08f, 0.1f), Frame);
-        m.Tube(new Vector3(0.1f, winLow + 0.08f, screenLow - s * 0.02f), new Vector3(-0.5f, winLow + 0.7f, Mathf.Lerp(screenLow, screenTop, 0.3f) - s * 0.03f), 0.012f, Frame, 4);
+        m.Tube(new Vector3(-0.3f, winLow + 0.06f, screenLow - s * 0.01f), new Vector3(-0.75f, winLow + 0.3f, Mathf.Lerp(screenLow, screenTop, 0.15f) - s * 0.02f), 0.01f, Frame, 4);
 
         // inside: the floor, the back wall with its door, the lining
         m.Box(new Vector3(0, cabFloor - 0.04f, (back + screenLow) * 0.5f), new Vector3(2f * w - 0.12f, 0.08f, Mathf.Abs(screenLow - back)), CabFloor);
@@ -471,13 +503,6 @@ public static class TrainMeshBuilder
         Slab(m, 0f, 2f * w - 0.2f, [(deskBack, cabFloor), (deskFront, cabFloor), (deskFront, deskTop), (deskBack, deskTop - 0.22f)], Desk, across: true);
         Slab(m, 0f, 1.5f, [(deskBack - s * 0.01f, deskTop - 0.23f), (deskFront, deskTop + 0.01f), (deskFront - s * 0.03f, deskTop + 0.02f),
             (deskBack - s * 0.02f, deskTop - 0.21f)], DeskTop, across: true);
-        // the speed and pressure dials' bezels on the desk's sloping face (phase 2 puts the needles in)
-        foreach (float x in new[] { -0.35f, 0f, 0.35f })
-        {
-            var at = new Vector3(x, deskTop - 0.08f, Mathf.Lerp(deskBack, deskFront, 0.55f));
-            m.Tube(at, at + new Vector3(0, 0.03f, 0), 0.11f, Frame, 12);
-            m.Tube(at + new Vector3(0, 0.03f, 0), at + new Vector3(0, 0.035f, 0), 0.095f, CabLining, 12);
-        }
         // the driver's seat, centred behind the desk
         float seatZ = deskBack - s * 0.55f;
         m.Box(new Vector3(0, cabFloor + 0.3f, seatZ), new Vector3(0.12f, 0.6f, 0.12f), Frame);
@@ -486,7 +511,43 @@ public static class TrainMeshBuilder
 
         var lever = new Vector3(0.42f, deskTop + 0.02f, Mathf.Lerp(deskBack, deskFront, 0.25f));
         var eye = new Vector3(0, cabFloor + 1.62f, seatZ + s * 0.05f);
-        return (lever, eye);
+        return (lever, eye, Instruments(m, eye, new Vector3(0, deskTop + 0.13f, deskFront - s * 0.18f), topKmh));
+    }
+
+    /// <summary>
+    /// The instrument board at the front of the desk, under the windscreen's foot and square to the driver's
+    /// <paramref name="eye"/> (#2135), its middle at <paramref name="face"/>: the speedometer there (its scale a little past
+    /// <paramref name="topKmh"/>, red from it up), the main pipe's gauge on the driver's left, the brake cylinders' on the right,
+    /// two lamps either side of the speedometer (left: emergency over doors; right: deadman over protection). The board into
+    /// <paramref name="m"/> (the cab), the instruments from <see cref="CockpitKit.Panel"/>. Low enough that the view over it
+    /// still meets the track, high enough that the cab HUD's two lines stay under it.
+    /// </summary>
+    private static CabDials Instruments(MeshScratch m, Vector3 eye, Vector3 face, float topKmh)
+    {
+        var panel = new CockpitKit.Panel(face, eye, Frame);
+        const float speedR = 0.085f, gaugeR = 0.062f, gaugeOff = 0.25f;
+        // the board stands on the desk: down past the dials into its top
+        m.Box(face - panel.N * 0.03f - panel.Up * 0.06f, new Vector3(0.76f, 0.33f, 0.05f), DeskTop, panel.Basis);
+
+        float full = RollingStock.SpeedoKmh(topKmh);
+        float step = full > 100f ? 10f : 5f;
+        panel.DialFace(face, speedR, full, step, step * 2f, 0.22f * speedR, 0.12f * speedR, topKmh - 0.5f, tickWidth: 0.005f, sides: 32);
+        var pipeAt = face + panel.Left * gaugeOff;
+        var cylinderAt = face - panel.Left * gaugeOff;
+        // the main pipe red below 3.5 bar (past a full service: emergency)
+        panel.DialFace(pipeAt, gaugeR, CabDials.PressureBar, 0.5f, 1f, 0.22f * gaugeR, 0.12f * gaugeR, float.MaxValue,
+            CabReading.PipeReleasedBar - CabReading.PipeServiceDrop, tickWidth: 0.0045f, sides: 24);
+        panel.DialFace(cylinderAt, gaugeR, CabDials.PressureBar, 0.5f, 1f, 0.22f * gaugeR, 0.12f * gaugeR, float.MaxValue,
+            tickWidth: 0.0045f, sides: 24);
+
+        // a lamp row's first lamp is on the driver's right
+        var lampSize = new Vector2(0.034f, 0.026f);
+        var top = panel.Lamps([DeadmanLamp, CockpitKit.RedBand], -0.024f, 0.5f, 0.27f, lampSize);
+        var bottom = panel.Lamps([CockpitKit.RedBand, DoorsLamp], 0.024f, 0.5f, 0.27f, lampSize);
+        return new CabDials(panel.Inst.Build(),
+            panel.Needle(face, speedR, 0.007f, 0.02f), panel.Marker(face, speedR, 0.02f),
+            panel.Needle(cylinderAt, gaugeR, 0.006f, 0.016f), panel.Needle(pipeAt, gaugeR, 0.006f, 0.016f),
+            [top[0], bottom[0], bottom[1], top[1]], full);
     }
 
     /// <summary>
@@ -686,6 +747,13 @@ public static class TrainMeshBuilder
             rig.SetLamps(TrainCarRig.Lamp.Head, TrainCarRig.Lamp.Off);
             return rig;
         });
+        // the cab's instruments alone (#2135): running under a limit, braking with the protection warning; and standing with
+        // the doors open after an emergency stop the deadman made
+        yield return ("RABe 523 cab dials, 118 km/h under 110, braking", () => TrainCarRig.DialsAlone(0,
+            new CabReading(118f, 110f, CabReading.CylinderBarOf(0.45f), CabReading.PipeBarOf(0.45f, false), CabLamp.Protection)));
+        yield return ("Re 460 cab dials, standing in emergency, doors open", () => TrainCarRig.DialsAlone(2,
+            new CabReading(0f, 80f, CabReading.CylinderBarOf(1f), CabReading.PipeBarOf(1f, true),
+                CabLamp.Deadman | CabLamp.Doors | CabLamp.Emergency)));
     }
 
     /// <summary>A whole consist on a straight track, its head at the origin running -Z (node space).</summary>
