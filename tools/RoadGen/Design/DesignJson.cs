@@ -122,6 +122,8 @@ public static class DesignJson
 [JsonSerializable(typeof(DesignSignal))]
 [JsonSerializable(typeof(DesignCrossing))]
 [JsonSerializable(typeof(DesignTramStop))]
+[JsonSerializable(typeof(DesignBuilding))]
+[JsonSerializable(typeof(List<DesignZone>))]
 [JsonSerializable(typeof(List<DesignError>))]
 [JsonSerializable(typeof(string))]
 public sealed partial class DesignJsonContext : JsonSerializerContext;

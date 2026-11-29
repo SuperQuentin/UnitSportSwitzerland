@@ -354,14 +354,40 @@ public static class DesignCompiler
             var rows = r.Stretches is { Count: > 0 } s ? s : [new DesignStretch { From = 0, To = Length(road.Points) }];
             foreach (var row in rows)
             {
-                string sidewalk = row.Sidewalk ?? r.Sidewalk ?? "", cycleway = row.Cycleway ?? r.Cycleway ?? "";
-                sb.Append(inv, $"{road.Uuid}\t0\t{row.From:F1}\t{row.To:F1}\t{++way}\t+\t{r.Highway}\t{r.OneWay ?? ""}\t{Count(row.Lanes)}\t{Count(row.LanesForward)}\t{Count(row.LanesBackward)}\t")
-                    .Append(inv, $"\t{sidewalk}\t{sidewalk}\t{cycleway}\t{cycleway}\t{Lanes(row.TurnForward)}\t{Lanes(row.TurnBackward)}\t0\t{(row.Tram ? 1 : 0)}\t\t\t{Values(row.BikeForward, '|')}\t{Values(row.BikeBackward, '|')}")
+                var (sidewalkLeft, sidewalkRight) = SidewalkSides(row.Sidewalk ?? r.Sidewalk);
+                sidewalkLeft = row.SidewalkLeft ?? sidewalkLeft;
+                sidewalkRight = row.SidewalkRight ?? sidewalkRight;
+                string cycleway = row.Cycleway ?? r.Cycleway ?? "";
+                string cyclewayLeft = row.CyclewayLeft ?? cycleway, cyclewayRight = row.CyclewayRight ?? cycleway;
+                string width = row.Width is { } w ? w.ToString("0.##", inv) : "";
+                sb.Append(inv, $"{road.Uuid}\t0\t{row.From:F1}\t{row.To:F1}\t{++way}\t+\t{r.Highway}\t{OneWayColumn(r.OneWay)}\t{Count(row.Lanes)}\t{Count(row.LanesForward)}\t{Count(row.LanesBackward)}\t{width}")
+                    .Append(inv, $"\t{sidewalkLeft}\t{sidewalkRight}\t{cyclewayLeft}\t{cyclewayRight}\t{Lanes(row.TurnForward)}\t{Lanes(row.TurnBackward)}\t0\t{(row.Tram ? 1 : 0)}\t\t\t{Values(row.BikeForward, '|')}\t{Values(row.BikeBackward, '|')}")
                     .Append(inv, $"\t{Values(row.DestinationForward, ';')}\t{Values(row.DestinationBackward, ';')}\t{Lanes(row.DestinationLanesForward)}\t{Lanes(row.DestinationLanesBackward)}\n");
             }
         }
         return sb.ToString();
     }
+
+    /// <summary>The overlay's <c>oneway</c> column (#2090): <c>1</c> along the drawing, <c>-1</c> against, <c>0</c> two-way, empty unknown (<c>OsmOverlayReader</c> reads no <c>yes</c>).</summary>
+    internal static string OneWayColumn(string? oneWay) => oneWay switch
+    {
+        "yes" or "1" or "true" => "1",
+        "-1" => "-1",
+        "no" => "0",
+        _ => "",
+    };
+
+    /// <summary>A both-sides OSM <c>sidewalk</c> as the overlay's two per-side columns (#2090), in the values <c>OsmOverlayReader</c> reads.</summary>
+    internal static (string Left, string Right) SidewalkSides(string? sidewalk) => sidewalk switch
+    {
+        null => ("", ""),
+        "yes" => ("yes", "yes"),   // the test region's value, written as before
+        "both" => ("yes", "yes"),
+        "left" => ("yes", "no"),
+        "right" => ("no", "yes"),
+        "none" => ("no", "no"),
+        var v => (v, v),           // no, separate
+    };
 
     /// <summary>
     /// <c>osm_nodes.tsv</c>: a <c>highway=traffic_signals</c> node on each signal node (at the end of the first road ending there,

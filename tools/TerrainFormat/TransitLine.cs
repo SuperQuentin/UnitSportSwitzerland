@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace UnitSport.Terrain.Format;
 
 /// <summary>How a line's vehicles run (#2064): buses on the roads, trams on their tracks (#2070); trolleybuses and trains later (#1107, #2063).</summary>
-[JsonConverter(typeof(JsonStringEnumConverter))]
+[JsonConverter(typeof(JsonStringEnumConverter<TransitMode>))]
 public enum TransitMode : byte
 {
     /// <summary>On our roads: the route along TLM road lines.</summary>
@@ -120,7 +120,7 @@ public sealed class TransitPattern
 public readonly record struct TransitRoutePoint(EcefPos Pos, double DistanceM);
 
 /// <summary>How a stretch of a route was found (#2064): on a road line of ours, across a gap in the OSM route, or off every road.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter))]
+[JsonConverter(typeof(JsonStringEnumConverter<TransitMatch>))]
 public enum TransitMatch : byte
 {
     /// <summary>Moved onto one of our road lines.</summary>
@@ -282,17 +282,18 @@ public sealed class TransitLineFile
 
     private static readonly JsonSerializerOptions Options = new()
     {
+        TypeInfoResolver = TerrainJsonContext.Default,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = false,
         Converters = { new EcefJson() },
     };
 
-    public string ToJson() => JsonSerializer.Serialize(this, Options);
+    public string ToJson() => JsonSerializer.Serialize(this, TerrainJson.Info<TransitLineFile>(Options));
 
     /// <summary>The file's lines; throws on a newer version or a file that does not parse.</summary>
     public static TransitLineFile FromJson(string json)
     {
-        var f = JsonSerializer.Deserialize<TransitLineFile>(json, Options) ?? new TransitLineFile();
+        var f = JsonSerializer.Deserialize(json, TerrainJson.Info<TransitLineFile>(Options)) ?? new TransitLineFile();
         if (f.Version > CurrentVersion)
             throw new InvalidDataException($"{FileName} version {f.Version}, this build reads up to {CurrentVersion}");
         return f;

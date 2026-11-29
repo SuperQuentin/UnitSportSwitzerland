@@ -131,6 +131,11 @@ public static class DesignValidator
                     TurnList(s.TurnBackward, s.LanesBackward, $"{sat}.turnBackward");
                     if (s.Sidewalk is { } ssw && !Sidewalks.Contains(ssw)) Error(r.Id, $"{sat}.sidewalk", $"\"{ssw}\": {string.Join(", ", Sidewalks)}");
                     if (s.Cycleway is { } scw && !Cycleways.Contains(scw)) Error(r.Id, $"{sat}.cycleway", $"\"{scw}\": {string.Join(", ", Cycleways)}");
+                    foreach (var (v, name) in new[] { (s.SidewalkLeft, "sidewalkLeft"), (s.SidewalkRight, "sidewalkRight") })
+                        if (v is not null && v is not ("yes" or "no" or "separate")) Error(r.Id, $"{sat}.{name}", $"\"{v}\": yes, no or separate");
+                    foreach (var (v, name) in new[] { (s.CyclewayLeft, "cyclewayLeft"), (s.CyclewayRight, "cyclewayRight") })
+                        if (v is not null && !Cycleways.Contains(v)) Error(r.Id, $"{sat}.{name}", $"\"{v}\": {string.Join(", ", Cycleways)}");
+                    if (s.Width is { } sw2 && !(sw2 is >= 1 and <= 40)) Error(r.Id, $"{sat}.width", $"{F(sw2)} m: 1 to 40 m");
                     foreach (var (list, name) in new[] { (s.BikeForward, "bikeForward"), (s.BikeBackward, "bikeBackward"), (s.DestinationForward, "destinationForward"), (s.DestinationBackward, "destinationBackward") })
                         if (list?.Any(BadTag) == true) Error(r.Id, $"{sat}.{name}", "no '|', ';', tab or line break in a value");
                     foreach (var (list, name) in new[] { (s.DestinationLanesForward, "destinationLanesForward"), (s.DestinationLanesBackward, "destinationLanesBackward") })
@@ -189,6 +194,11 @@ public static class DesignValidator
             if (!Inside(b.Min) || !Inside(b.Max)) Error(b.Id, at, "inside the area");
             if (!(b.Max.E > b.Min.E) || !(b.Max.N > b.Min.N)) Error(b.Id, $"{at}.max", "north-east of min");
             if (!(b.Height > 0) || b.Height > 300) Error(b.Id, $"{at}.height", "0 to 300 m");
+        }
+        if (d.Source is { } src)
+        {
+            if (src.Kind == "osm" && string.IsNullOrWhiteSpace(src.Attribution)) Error("", "source.attribution", "an OpenStreetMap design shows its attribution (ODbL): \"© OpenStreetMap contributors\"");
+            if (src.Bbox is { } bb && (bb.Count != 4 || !(bb[0] < bb[2]) || !(bb[1] < bb[3]))) Error("", "source.bbox", "south, west, north, east");
         }
         var zoned = new HashSet<(int, int)>();
         for (int i = 0; i < d.Zones.Count; i++)
