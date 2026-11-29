@@ -45,9 +45,36 @@ public static partial class JsonWriter
         /// <summary>An approach lane change into a pocket that opens at once takes this long, m (<c>LaneApproach.Change</c>).</summary>
         private const float Change = 12f;
 
+        private const int ModeCar = 1, ModeRider = 2, ModeWalker = 4, ModeTram = 8;
+
+        /// <summary>A lane's first mode: whose body and rules it meets the others with.</summary>
+        private static int Primary(GLane l) =>
+            (l.Modes & ModeCar) != 0 ? ModeCar : (l.Modes & ModeTram) != 0 ? ModeTram : (l.Modes & ModeRider) != 0 ? ModeRider : ModeWalker;
+
+        /// <summary>Half a mover's body and a little (m): two lines closer than both halves meet.</summary>
+        private static float Half(int mode) => mode switch { ModeCar => CarHalf, ModeTram => ConflictPoints.TramBody, ModeRider => 0.5f, _ => 0.45f };
+
+        private static ConflictMover MoverOf(int mode) => mode switch
+        {
+            ModeCar => ConflictMover.Car, ModeTram => ConflictMover.Tram, ModeRider => ConflictMover.Bike, _ => ConflictMover.Walker,
+        };
+
         private sealed class GLane
         {
-            public string Kind = "road";   // road, path, link
+            /// <summary>cars: road, path, link; riders: bikeLane, sideTrack, roadside, way, ridePath; walkers: walkway, crossing, tie; trams: rail, tramPath.</summary>
+            public string Kind = "road";
+            /// <summary>Who moves on it (<see cref="ModeCar"/> and the others' bits): a car path riders in the car lane take is both.</summary>
+            public int Modes = ModeCar;
+            /// <summary>Through a junction (or across a road): its movers hold the zones it meets while on them.</summary>
+            public bool Junction;
+            /// <summary>A walkers' crossing: lit, zebra, tramYield (an unlit stage over a tram reservation), island; "" else.</summary>
+            public string Crossing = "";
+            /// <summary>A walkers' lane's other direction (-1 none).</summary>
+            public int Reverse = -1;
+            /// <summary>Tram stops along it (m): a tram stands with its front there.</summary>
+            public readonly List<double> Halts = new();
+            /// <summary>Other lanes it runs in (a rider in the car lane, a tram in the street): [from, to] along it and along the other.</summary>
+            public readonly List<(int Lane, double From, double To, double OtherFrom, double OtherTo)> Shares = new();
             public int Segment = -1, Path = -1, Index;
             public bool Forward = true;
             public List<(double X, double Y)> Pts = new();
@@ -226,7 +253,7 @@ public static partial class JsonWriter
                 var pts = Line(tile, p.Points);
                 var lane = new GLane
                 {
-                    Kind = "path", Path = pi, Pts = pts, Cum = Cumulative(pts), OpenFrom = 0, Signal = SignalIndex(tile, p.Signal),
+                    Kind = "path", Junction = true, Path = pi, Pts = pts, Cum = Cumulative(pts), OpenFrom = 0, Signal = SignalIndex(tile, p.Signal),
                     Group = p.Signal >= 0 && SignalIndex(tile, p.Signal) >= 0 ? p.Group : -1, Move = p.Move, From = pathEnds[pi].From, To = pathEnds[pi].To,
                     HalfWidth = Math.Max(p.Width, p.ToWidth) * 0.5f,
                 };
@@ -326,7 +353,7 @@ public static partial class JsonWriter
                         var pts = new List<(double X, double Y)> { from.Pts[^1], to.Pts[0] };
                         var link = new GLane
                         {
-                            Kind = "link", Pts = pts, Cum = Cumulative(pts), Move = move, From = ea.P, To = eb.P,
+                            Kind = "link", Junction = true, Pts = pts, Cum = Cumulative(pts), Move = move, From = ea.P, To = eb.P,
                             GiveWay = YieldsAt(ea.Seg, ea.AtEnd), HalfWidth = 1.5f,
                         };
                         link.OpenTo = link.Length;
@@ -339,7 +366,7 @@ public static partial class JsonWriter
 
             // a junction lane without lights is as fast as the slower road it joins; then each plain road lane eased onto its paths
             foreach (var l in _lanes)
-                if (l.Kind != "road" && l.SpeedKmh <= 0)
+                if (l.Junction && l.SpeedKmh <= 0)
                 {
                     double v = 0;
                     foreach (int p in l.Prev) v = v == 0 ? _lanes[p].SpeedKmh : Math.Min(v, _lanes[p].SpeedKmh);
@@ -748,52 +775,105 @@ public static partial class JsonWriter
 
         private void Conflicts()
         {
-            var junction = new List<int>();
-            for (int i = 0; i < _lanes.Count; i++) if (_lanes[i].Kind != "road" && _lanes[i].Pts.Count >= 2) junction.Add(i);
-            var boxes = junction.Select(i =>
+            // the lanes that meet others: every junction lane (cars', riders', crossings, trams') and, for the zebras over them, the
+            // road lanes of cars and riders
+            var meet = new List<int>();
+            for (int i = 0; i < _lanes.Count; i++)
+                if (_lanes[i].Pts.Count >= 2 && (_lanes[i].Junction || (_lanes[i].Modes & (ModeCar | ModeRider)) != 0)) meet.Add(i);
+            var boxes = meet.Select(i =>
             {
                 var p = _lanes[i].Pts;
                 return (MinX: p.Min(q => q.X) - 4, MaxX: p.Max(q => q.X) + 4, MinY: p.Min(q => q.Y) - 4, MaxY: p.Max(q => q.Y) + 4);
             }).ToArray();
-            var xyz = junction.Select(i => Xyz(_lanes[i].Pts)).ToArray();
+            var xyz = meet.Select(i => Xyz(_lanes[i].Pts)).ToArray();
             var conflicts = new Dictionary<int, SignalPlan.Conflict[,]>();
             SignalPlan.Conflict[,] ConflictsOf(int signal)
             {
                 if (!conflicts.TryGetValue(signal, out var c)) conflicts[signal] = c = r.Signals[signal].Signal.Plan.Conflicts();
                 return c;
             }
-            for (int ia = 0; ia < junction.Count; ia++)
-                for (int ib = ia + 1; ib < junction.Count; ib++)
-                {
-                    var (ba, bb) = (boxes[ia], boxes[ib]);
-                    if (ba.MaxX < bb.MinX || bb.MaxX < ba.MinX || ba.MaxY < bb.MinY || bb.MaxY < ba.MinY) continue;
-                    var (a, b) = (_lanes[junction[ia]], _lanes[junction[ib]]);
-                    // two car bodies meet: each a car's half width (0.9 m) and 5 cm either side of its line, not its lane's band (a path's width
-                    // at a wide mouth took opposing lanes 3 m apart for a meeting; ConflictPoints.CarBody's 1 m kept a narrow arm's two
-                    // directions, 1.99 m apart, from passing)
-                    const float half = CarHalf;
-                    var wa = new ConflictWay(xyz[ia], a.Group, ConflictMover.Car, a.Move, half);
-                    var wb = new ConflictWay(xyz[ib], b.Group, ConflictMover.Car, b.Move, half);
-                    if (ConflictPoints.Meet(wa, CarHalf, wb, CarHalf) is not var (aAt, aOut, _)) continue;
-                    if (ConflictPoints.Meet(wb, CarHalf, wa, CarHalf) is not var (bAt, bOut, _)) continue;
-                    bool aYields = false, bYields = false;
-                    bool sameStart = Dist(a.From, b.From) < Snap && (a.Prev.Count > 0 && b.Prev.Count > 0 && a.Prev[0] == b.Prev[0]);
-                    // two paths off one lane: its cars follow one another in it, then part (no zone: a car on the other path within its
-                    // first metres is the car ahead, the reader's rule)
-                    if (sameStart) continue;
-                    else if (a.Signal >= 0 && a.Signal == b.Signal)
+            // the boxes on a grid, so a lane meets only what lies near it; pairs in index order (deterministic)
+            const double Cell = 64;
+            var grid = new Dictionary<(long, long), List<int>>();
+            for (int k = 0; k < meet.Count; k++)
+                for (long cx = (long)Math.Floor(boxes[k].MinX / Cell); cx <= (long)Math.Floor(boxes[k].MaxX / Cell); cx++)
+                    for (long cy = (long)Math.Floor(boxes[k].MinY / Cell); cy <= (long)Math.Floor(boxes[k].MaxY / Cell); cy++)
                     {
-                        var plan = r.Signals[a.Signal].Signal.Plan;
-                        aYields = ConflictPoints.Yields(plan, ConflictsOf(a.Signal), wa, wb);
-                        bYields = !aYields && ConflictPoints.Yields(plan, ConflictsOf(a.Signal), wb, wa);
+                        if (!grid.TryGetValue((cx, cy), out var list)) grid[(cx, cy)] = list = new();
+                        list.Add(k);
                     }
-                    else if (a.Signal < 0 && b.Signal < 0)
-                        (aYields, bYields) = Priority(a, b, junction[ia] < junction[ib]);
-                    a.Conflicts.Add((junction[ib], aAt, aOut, bAt, bOut, aYields));
-                    b.Conflicts.Add((junction[ia], bAt, bOut, aAt, aOut, bYields));
-                }
+            var pairs = new SortedSet<(int, int)>();
+            foreach (var list in grid.Values)
+                for (int x = 0; x < list.Count; x++)
+                    for (int y = x + 1; y < list.Count; y++)
+                    {
+                        var (a, b) = (_lanes[meet[list[x]]], _lanes[meet[list[y]]]);
+                        bool zebra = !a.Junction && b.Crossing == "zebra" || !b.Junction && a.Crossing == "zebra";
+                        if (a.Junction && b.Junction || zebra) pairs.Add((Math.Min(list[x], list[y]), Math.Max(list[x], list[y])));
+                    }
+            foreach (var (ia, ib) in pairs)
+            {
+                var (ba, bb) = (boxes[ia], boxes[ib]);
+                if (ba.MaxX < bb.MinX || bb.MaxX < ba.MinX || ba.MaxY < bb.MinY || bb.MaxY < ba.MinY) continue;
+                var (a, b) = (_lanes[meet[ia]], _lanes[meet[ib]]);
+                int ma = Primary(a), mb = Primary(b);
+                if (ma == ModeWalker && mb == ModeWalker) continue;   // walkers pass each other
+                // bodies: a car's half width and 5 cm (a narrow arm's two directions, 1.99 m apart, pass; a path's band at a wide mouth
+                // made opposing lanes 3 m apart meet), a rider's, a walker's, a tram's
+                float ha = Half(ma), hb = Half(mb);
+                var wa = new ConflictWay(xyz[ia], a.Group, MoverOf(ma), a.Move, ha);
+                var wb = new ConflictWay(xyz[ib], b.Group, MoverOf(mb), b.Move, hb);
+                if (ConflictPoints.Meet(wa, ha, wb, hb) is not var (aAt, aOut, _)) continue;
+                if (ConflictPoints.Meet(wb, hb, wa, ha) is not var (bAt, bOut, _)) continue;
+                // two paths off one lane: its movers follow one another in it, then part (no zone: one on the other path within its
+                // first metres is the one ahead, the reader's rule)
+                if (a.Junction && b.Junction && Dist(a.From, b.From) < Snap && a.Prev.Intersect(b.Prev).Any()) continue;
+                var (aYields, bYields) = Rule(a, b, ma, mb, wa, wb, ConflictsOf, meet[ia] < meet[ib]);
+                a.Conflicts.Add((meet[ib], aAt, aOut, bAt, bOut, aYields));
+                b.Conflicts.Add((meet[ia], bAt, bOut, aAt, aOut, bYields));
+            }
             foreach (var l in _lanes) l.Conflicts.Sort((x, y) => x.At != y.At ? x.At.CompareTo(y.At) : x.Other.CompareTo(y.Other));
             Crossers();
+        }
+
+        /// <summary>
+        /// Who gives way where two lanes meet (never both). At one junction's lights the game's rule for cars (<see cref="ConflictPoints.Yields"/>:
+        /// a turn from a shared lane across oncoming cars, riders, walkers or trams), a rider's left turn across oncoming cars the
+        /// same; trams and walkers never at lights. Without lights: cars and riders to a zebra's walkers and to trams (SVG Art. 33
+        /// and 38), walkers to trams (and on an unlit stage over a tram reservation), else between cars and riders the give-way line,
+        /// left turns, right before left (<see cref="Priority"/>).
+        /// </summary>
+        private (bool A, bool B) Rule(GLane a, GLane b, int ma, int mb, ConflictWay wa, ConflictWay wb, Func<int, SignalPlan.Conflict[,]> conflictsOf, bool aFirst)
+        {
+            bool aLit = a.Signal >= 0 && a.Group >= 0, bLit = b.Signal >= 0 && b.Group >= 0;
+            if (aLit && bLit)
+            {
+                if (a.Signal != b.Signal) return (false, false);
+                var plan = r.Signals[a.Signal].Signal.Plan;
+                var conf = conflictsOf(a.Signal);
+                bool LeftAcross(GLane me, GLane other) =>
+                    me.Group < conf.GetLength(0) && other.Group < conf.GetLength(0) && conf[me.Group, other.Group] == SignalPlan.Conflict.Permissive
+                    && me.Move == SignalMoves.Left && other.Move != SignalMoves.Left;
+                bool ay = ma == ModeCar ? ConflictPoints.Yields(plan, conf, wa, wb) : ma == ModeRider && mb == ModeCar && LeftAcross(a, b);
+                bool by = !ay && (mb == ModeCar ? ConflictPoints.Yields(plan, conf, wb, wa) : mb == ModeRider && ma == ModeCar && LeftAcross(b, a));
+                return (ay, by);
+            }
+            // one lit, one not: an unlit stage over a tram reservation (its walkers wait for the trams), else nobody's rule
+            if (aLit || bLit)
+            {
+                if (ma == ModeWalker && a.Crossing == "tramYield" && mb == ModeTram) return (true, false);
+                if (mb == ModeWalker && b.Crossing == "tramYield" && ma == ModeTram) return (false, true);
+                return (false, false);
+            }
+            // without lights: the walkers on a zebra first, trams over everything
+            if (ma == ModeWalker || mb == ModeWalker)
+            {
+                var (walker, other) = ma == ModeWalker ? (a, mb) : (b, ma);
+                bool walkerYields = other == ModeTram || walker.Crossing == "tramYield";
+                return ma == ModeWalker ? (walkerYields, !walkerYields) : (!walkerYields, walkerYields);
+            }
+            if (ma == ModeTram || mb == ModeTram) return ma == ModeTram && mb == ModeTram ? Priority(a, b, aFirst) : (ma != ModeTram, mb != ModeTram);
+            return Priority(a, b, aFirst);
         }
 
         /// <summary>
@@ -855,14 +935,24 @@ public static partial class JsonWriter
 
         // ---- writing it ----
 
-        private void CarGraph()
+        private void LaneGraph()
         {
-            w.WriteStartObject("carGraph");
+            w.WriteStartObject("laneGraph");
+            w.WriteStartObject("modes");
+            w.WriteNumber("car", ModeCar);
+            w.WriteNumber("rider", ModeRider);
+            w.WriteNumber("walker", ModeWalker);
+            w.WriteNumber("tram", ModeTram);
+            w.WriteEndObject();
             w.WriteStartArray("lanes");
             foreach (var l in _lanes)
             {
                 w.WriteStartObject();
                 w.WriteString("kind", l.Kind);
+                w.WriteNumber("modes", l.Modes);
+                w.WriteBoolean("junction", l.Junction);
+                if (l.Crossing.Length > 0) w.WriteString("crossing", l.Crossing);
+                if (l.Reverse >= 0) w.WriteNumber("reverse", l.Reverse);
                 w.WriteNumber("segment", l.Segment);
                 w.WriteNumber("path", l.Path);
                 w.WriteBoolean("forward", l.Forward);
@@ -916,6 +1006,31 @@ public static partial class JsonWriter
                     w.WriteEndObject();
                 }
                 w.WriteEndArray();
+                if (l.Halts.Count > 0)
+                {
+                    w.WriteStartArray("halts");
+                    foreach (double h in l.Halts) Num(h);
+                    w.WriteEndArray();
+                }
+                if (l.Shares.Count > 0)
+                {
+                    w.WriteStartArray("shares");
+                    foreach (var (lane, from, to, oFrom, oTo) in l.Shares)
+                    {
+                        w.WriteStartObject();
+                        w.WriteNumber("lane", lane);
+                        w.WriteStartArray("along");
+                        Num(from);
+                        Num(to);
+                        w.WriteEndArray();
+                        w.WriteStartArray("other");
+                        Num(oFrom);
+                        Num(oTo);
+                        w.WriteEndArray();
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
+                }
                 PlanPoints("points", l.Pts);
                 w.WriteEndObject();
             }
