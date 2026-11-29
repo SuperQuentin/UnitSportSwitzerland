@@ -127,7 +127,11 @@ public static class TransitStage
         {
             KeepNode = (lat, lon) => lat >= la0 - 0.01 && lat <= la1 + 0.01 && lon >= lo0 - 0.01 && lon <= lo1 + 0.01,
             KeepWay = _ => false, KeepWayId = wayIds.Contains, WayTags = new HashSet<string> { "highway" },
+            // the stops' platform nodes, for their shelter and bench (the stop furniture, #2071)
+            KeepTaggedNode = t => t.GetValueOrDefault("highway") == "bus_stop" || t.GetValueOrDefault("public_transport") == "platform",
+            NodeTags = new HashSet<string> { "highway", "public_transport", "shelter", "bench" },
         });
+        var platforms = data.TaggedNodes.Select(t => (Pos: geo.ToLv95(t.Lat, t.Lon), t.Tags)).ToList();
         var wayRefs = data.Ways.ToDictionary(w => w.Id, w => w.Refs);
         var nodeCache = new Dictionary<long, (double E, double N)>();
         (double E, double N)? Position(long id)
@@ -220,13 +224,19 @@ public static class TransitStage
                 if (q.OffsetM > 20 || q.Side < 0) Log($"  stop {s} {hp.Stops[s].Name}: platform {q.OffsetM:F1} m {(q.Side < 0 ? "left" : "right")} of the route");
                 var (se, sn) = stops[s];
                 double g = geo.Ground(se, sn);
+                // OSM's platform node for it: the nearest within PlatformReach of the GTFS platform
+                var osmPlatform = platforms.Where(x => Math.Sqrt((x.Pos.E - se) * (x.Pos.E - se) + (x.Pos.N - sn) * (x.Pos.N - sn)) < PlatformReach)
+                    .OrderBy(x => (x.Pos.E - se) * (x.Pos.E - se) + (x.Pos.N - sn) * (x.Pos.N - sn)).Select(x => new { x.Tags }).FirstOrDefault();
                 pattern.Stops.Add(new TransitStop
                 {
                     Id = hp.Stops[s].Place, Name = hp.Stops[s].Name, DistanceM = Math.Round(q.DistanceM - first, 2), Side = q.Side,
                     Platform = hp.Stops[s].Platform, PlatformId = hp.Stops[s].Id,
+                    Shelter = OsmYesNo(osmPlatform?.Tags, "shelter"), Bench = OsmYesNo(osmPlatform?.Tags, "bench"),
                     Pos = SwissGeodesy.ToEcef(se, sn, double.IsNaN(g) ? SwissGeodesy.GroundH - 50 : g),
                 });
             }
+            Log($"  OSM platforms: {pattern.Stops.Count(x => x.Shelter == "yes")} with a shelter, {pattern.Stops.Count(x => x.Shelter == "no")} without, "
+                + $"{pattern.Stops.Count(x => x.Shelter.Length == 0)} unknown; benches {pattern.Stops.Count(x => x.Bench == "yes")} yes, {pattern.Stops.Count(x => x.Bench == "no")} no");
             Log($"  route {d:F0} m from {hp.Stops[0].Name} to {hp.Stops[^1].Name}; platforms at most {maxOff:F1} m off it, "
                 + $"{pattern.Stops.Count(s => s.Side < 0)} on the left");
             result.Patterns.Add(pattern);
@@ -237,6 +247,13 @@ public static class TransitStage
         result.Trips.Sort((a, b) => a.Pattern != b.Pattern ? a.Pattern.CompareTo(b.Pattern) : a.StartS.CompareTo(b.StartS));
         return result;
     }
+
+    /// <summary>An OSM platform node is a GTFS stop's when it lies this close to its platform (m).</summary>
+    private const double PlatformReach = 25;
+
+    /// <summary>An OSM yes/no tag as <c>yes</c>, <c>no</c> or empty (absent or another value).</summary>
+    public static string OsmYesNo(Dictionary<string, string>? tags, string key) =>
+        tags?.GetValueOrDefault(key) is { } v && v is "yes" or "no" ? v : "";
 
     // ---- self-check ----------------------------------------------------------------------------
 

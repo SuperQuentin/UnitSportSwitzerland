@@ -158,6 +158,12 @@ public sealed class TransitStop
     /// </summary>
     public List<TransitStopLine> Lines { get; set; } = new();
 
+    /// <summary>OSM's <c>shelter</c> tag on the stop's platform node (<c>highway=bus_stop</c> / <c>public_transport=platform</c>): <c>yes</c>, <c>no</c>, or empty when unknown.</summary>
+    public string Shelter { get; set; } = "";
+
+    /// <summary>OSM's <c>bench</c> tag on the same node: <c>yes</c>, <c>no</c>, or empty when unknown.</summary>
+    public string Bench { get; set; } = "";
+
     /// <summary>How busy the stop place is: departures an hour from it, all lines in the file and both ways (<see cref="TransitLineFile.Link"/>).</summary>
     public int DeparturesPerHour { get; set; }
 

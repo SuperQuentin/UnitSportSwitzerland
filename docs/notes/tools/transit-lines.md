@@ -33,12 +33,23 @@ One real town bus line baked into `<chunks>/transit_lines.json`, what the game's
 - **Stop signs** (`TileRewriter.BusStops.cs`): RoadGen reads `<chunks>/transit_lines.json` (`Options.TransitLines`; the cube
   network stage the region's copy), each stop at its route point and heading (ECEF → LV95 → the run's plane), and stands a
   `PointPropType.BusStop` 0.6 m past the edge of the nearest car carriageway within 12 m running within 45 degrees, on the
-  stop's side, facing the buses. Plate (`RoadSignBuilder.BusStopPlate`): the tram stop's white plate with green edge, a blue
+  stop's side, facing the buses. Placeholder plate until the stop furniture (#2071) owns it (`RoadSignBuilder.BusStopPlate`): the tram stop's white plate with green edge, a blue
   bus over a yellow band. Model viewer: "Road prop - BusStop". Report line "bus stops (#2064)".
 - **TPG 8** (Grand-Saconnex Palexpo - Veyrier douane, `--gtfs-date 20260310 --gtfs-hour 10`): 182 trips that day, 8 in the hour,
   every 15 min (:01 :16 :31 :46 both ways), 45-46 min end to end; relations 5230814 (12.7 km, 33 stops, platforms 7.0 m off on
   average, at most 31.9 m) and 1189426 (12.2 km, 30 stops, at most 12.1 m); 99.6% / 99.9% of the points on TLM roads. Veyrier
   douane's platform lies left of the route's end (the turning loop). Chosen for its clockface, the lights of central Geneva
   (Nations, Cornavin, Mont-Blanc, Rive) and a diesel bus (lines 2, 3, 6, 7, 10, 19 are trolleybuses, #1107).
+- **Earth vs flat**: since D2 the game plays the earth leaves, whose roads come from the cube network stage
+  (`--cube-network`, it reads `<region>/transit_lines.json`; make it with `--transit --cube-out <region>`). The LV95 tiles'
+  signs (RoadGen `--rewrite`) show only under `--frame flat`. A rewrite of a copy of line 8's 17 tiles (+ ring, E:): 61 signs
+  for 63 stops, 675 s in Debug.
+- **More fields** (the debug views, the stop furniture #2071, the passenger information): `TransitLine.Colour`/`TextColour`
+  (GTFS `route_color`, which the Swiss feed lacks, else OSM `colour`, else `TransitColours.Fallback` by number; TPG 8 #84471C),
+  `TransitPattern.Spans` (`Matched`/`Bridged`/`OffRoad` stretches: a station on a jump across a chain gap or a node missing
+  from the extract is bridged; off road = no TLM line within reach; TPG 8: 93 m and 30 m off road, nothing bridged),
+  `TransitStop.Platform` (GTFS `platform_code`, "C" at Cornavin), `PlatformId`, `Lines` and `DeparturesPerHour` (per stop
+  place across the whole file, `TransitLineFile.Link`, run before every write), `TransitTrip.Headsign`, `TransitStop.Shelter`/`Bench` (OSM `shelter`/`bench` on the nearest `highway=bus_stop` or
+  `public_transport=platform` node within 25 m of the GTFS platform; yes/no/empty; TPG 8: 11 shelters yes, 6 no, 46 unknown).
 - **Not yet**: MapSetup does not download GTFS or run `--transit` (the file sits in the chunks folder and survives rebuilds);
   other lines; boarding (#2062).
