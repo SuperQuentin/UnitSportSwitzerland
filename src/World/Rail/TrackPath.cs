@@ -196,11 +196,56 @@ public sealed class TrackPath
 
     private static float Sq(float x) => x * x;
 
-    /// <summary>The ids of the legs and the head's place on them (rearmost first): what a remote peer resolves to pose the cars (#71).</summary>
+    /// <summary>
+    /// The legs' ids, rearmost first, the lowest bit set where a leg runs against its piece's drawing (piece ids are even,
+    /// <see cref="TrackIds.Piece"/>): what a remote peer resolves to pose the cars (#71).
+    /// </summary>
     public void WriteIds(List<long> into)
     {
         into.Clear();
-        foreach (var leg in Legs) into.Add(leg.Forward ? leg.Piece.Id : ~leg.Piece.Id);
+        foreach (var leg in Legs) into.Add(leg.Piece.Id | (leg.Forward ? 0L : 1L));
+    }
+
+    /// <summary>A route over the legs <paramref name="ids"/> name (<see cref="WriteIds"/>), resolved in <paramref name="net"/>; null if any is not loaded here.</summary>
+    public static TrackPath? FromIds(ITrackNetwork net, long[] ids)
+    {
+        if (ids.Length == 0) return null;
+        TrackPath? path = null;
+        foreach (long id in ids)
+        {
+            if (!net.Resolve(id & ~1L, out var piece)) return null;
+            var leg = new TrackLeg(piece, (id & 1L) == 0);
+            if (path is null) path = new TrackPath(net, new TrackSpot(leg, 0f));
+            else { path.Legs.Add(leg); path._via.Add((SwitchRole.Plain, 0, 0f)); }
+        }
+        return path;
+    }
+
+    /// <summary>
+    /// Puts the head <paramref name="ahead"/> metres on from the point of the legs nearest <paramref name="at"/> (a remote copy's
+    /// first car: the head is that car's middle plus its place in the train); false if no leg passes within <paramref name="within"/> m.
+    /// </summary>
+    public bool Project(Vector3 at, float ahead, float within)
+    {
+        float best = within * within;
+        int bestLeg = -1;
+        float bestS = 0f;
+        for (int i = 0; i < Legs.Count; i++)
+        {
+            var leg = Legs[i];
+            float len = leg.Piece.Length;
+            for (float s = 0f; s <= len; s += 1f)
+            {
+                var (p, _) = Sample(leg, Mathf.Min(s, len));
+                float d = new Vector2(p.X - at.X, p.Z - at.Z).LengthSquared();
+                if (d < best) { best = d; bestLeg = i; bestS = s; }
+            }
+        }
+        if (bestLeg < 0) return false;
+        Leg = bestLeg;
+        Arc = bestS;
+        Advance(ahead);
+        return true;
     }
 
     /// <summary>After the network was rebuilt: each leg's piece by its id again (a piece not loaded any more keeps its old geometry).</summary>

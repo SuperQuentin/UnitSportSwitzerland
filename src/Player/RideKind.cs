@@ -64,5 +64,7 @@ public enum RideKind
     EBikeOpen = 204,
     /// <summary>The space shuttle (#1492, #1430 C2): an <c>Airliner</c> with rockets, the orbit above the Space handover and the cruise drive.</summary>
     Shuttle = 205,
-    // The next other mount is 206.
+    /// <summary>A train driven from its cab along the track (#71): one kind for all rolling stock, its consist in <c>FootPlayer.TrailerCode</c>.</summary>
+    Train = 206,
+    // The next other mount is 207.
 }
