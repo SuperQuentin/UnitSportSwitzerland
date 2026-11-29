@@ -4,7 +4,7 @@
 // traffic on it for --minutes simulated minutes at 10x: cars must flow (start and arrive), no two overlap (their bodies, sampled),
 // none crosses a stop line on red. Then it drags an arm's end (a live rebuild) and checks the traffic goes on: the same clock, cars
 // carried, flowing again, still no overlap or red run. Then it saves the .json (a download), reloads the page (the autosave) and
-// starts from an OSM fixture through the Start from menu (imported, built, traffic on it).
+// starts from Geneva Rive (an OSM fixture with lights) through the Start from menu: imported, built, traffic on it for a minute.
 // Screenshots of each step go to OUT_DIR; --gif also keeps frames of the whole flow in OUT_DIR/frames (ffmpeg makes the GIF).
 //   node tools/traffic-web/editor-browser.mjs <editor page url> <out dir> [timeout s] [--minutes N] [--gif]
 // Serve the site first (tools/traffic-web/build.sh's OUT_DIR/site). BROWSER=<path> picks the browser.
@@ -205,16 +205,18 @@ try {
   await until("editor.built && editor.state === 'built'", "the rebuild after the reload");
   ok(await evaluate("window.lastBuild.region.signals.length") === 1, "and builds it again");
 
-  // a starting point one click away (#2109): Start from > Conthey (an OSM fixture), imported, built whole, traffic on it
+  // a starting point one click away (#2109): Start from > Geneva Rive (an OSM fixture with lights), imported, built whole, traffic
   await clickSel("#starts");
   ok(await evaluate("!document.getElementById('startmenu').hidden"), "Start from opens its menu");
-  await clickSel('#startmenu button[data-fixture="conthey-a9"]');
-  const imported = await until("editor.design.roads.length > 20 && editor.built && !editor.running && editor.state === 'built'", "the Conthey fixture's build");
-  const osm = await evaluate(SAMPLE);
-  console.log(`[browser] Conthey from Start from: ${await evaluate("editor.design.roads.length")} roads, built ${imported.toFixed(1)} s after the click; ` +
-    `${osm?.generators ?? 0} generators`);
+  await clickSel('#startmenu button[data-fixture="geneva-rive"]');
+  const imported = await until("editor.design.roads.length > 100 && editor.built && !editor.running && editor.state === 'built'", "the Geneva fixture's build");
+  await evaluate("editor.setSpeed(10), true");
+  const g0 = await evaluate(SAMPLE);
+  const osm = g0 ? await runTraffic(g0.t + 60) : null;
+  console.log(`[browser] Geneva Rive from Start from: ${await evaluate("editor.design.roads.length")} roads, built ${imported.toFixed(1)} s after the click; ` +
+    (osm ? `${osm.generators} generators, after a minute ${osm.cars} cars, ${osm.spawned} started, ${osm.arrived} arrived, ${osm.redRuns} red runs, ${osm.overlaps} overlapping pairs` : "no traffic"));
   ok(await evaluate("!document.getElementById('attribution').hidden"), "the OSM place shows its map data credit");
-  ok(!!osm && osm.generators > 0, "and traffic runs on it");
+  ok(!!osm && osm.generators > 0 && osm.spawned > 0, "and traffic runs on it");
   // undo takes the last edit back
   await key("z", "KeyZ", 90, "z");
 } catch (e) {

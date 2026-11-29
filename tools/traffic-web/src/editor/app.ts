@@ -95,6 +95,9 @@ const builder = new Builder({
         }
       } else traffic.load(region, t);
       if (traffic.reason) log(`[traffic] ${traffic.reason}`);
+      // no cars: say why in the editor's terms (RoadGen puts the traffic's endpoints on the arms of lit junctions, #2085)
+      if (!traffic.simulation && /no car generators/.test(traffic.reason))
+        $("cars").textContent = "No cars: traffic starts and ends on the arms of lit junctions. Put lights on a junction (L) for cars.";
       trafficRow.hidden = false;
     }
     const pageMs = performance.now() - arrived;
