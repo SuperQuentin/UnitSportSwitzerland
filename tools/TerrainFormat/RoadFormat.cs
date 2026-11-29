@@ -344,7 +344,8 @@ public enum PointPropType : byte
     CartShelter = 7,     // a shopping-trolley shelter at a big-box store (#499)
     CantonSign = 8,      // a canton's border sign in a test world (#1038): its colours and name; Variant: RoadSigns.CantonVariant
     TramStop = 9,        // a tram stop's sign beside its track (#1057), facing the arriving trams: they stop with their front at it
-    BusStop = 10,        // a timetabled bus line's stop sign at the kerb (#2064), facing the arriving buses: they stop with their front at it
+    BusStop = 10,        // a timetabled line's stop (#2064): its totem behind the kerb (#2071), facing the arriving buses: they stop with their front at it
+    StopFurniture = 11,  // a stop's shelter, bench or bin (#2071); Variant: the StopPiece, its front (+Z) towards the road
 }
 
 /// <summary>A prop at one point: a sign on a pole. Y is its foot on the ground.</summary>

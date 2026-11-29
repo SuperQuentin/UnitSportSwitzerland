@@ -48,6 +48,7 @@ public partial class ChunkNode : Node3D
         if (_roadInstance != null) _roadInstance.Visible = Shows(TileLayers.Roads);
         if (_lamps != null) _lamps.Visible = Shows(TileLayers.Roads);
         if (_signNames != null) _signNames.Visible = Shows(TileLayers.Roads);
+        if (_stops != null) _stops.Visible = Shows(TileLayers.Roads);
         if (_buildingInstance != null) _buildingInstance.Visible = Shows(TileLayers.Buildings);
         if (_siteInstance != null) _siteInstance.Visible = Shows(TileLayers.Buildings);
         if (_siteCranes != null) _siteCranes.Visible = Shows(TileLayers.Buildings);
@@ -378,6 +379,30 @@ public partial class ChunkNode : Node3D
         AddChild(_signNames);
     }
 
+    private Node3D? _stops;
+
+    /// <summary>
+    /// The tile's stop totems (#2071), replaced with the roads; null removes them. Each is a node of its own (its name, lines and
+    /// timetable from the stop's board, <c>World.Stops.StopBoards</c>, by its place on the Earth), facing the arriving buses.
+    /// </summary>
+    public void SetStops(StopBuilder.Spot[]? spots, TileId tile)
+    {
+        _stops?.QueueFree();
+        _stops = null;
+        if (spots == null) return;
+        _stops = new Node3D { Name = "Stops", Visible = Shows(TileLayers.Roads) };
+        foreach (var spot in spots)
+        {
+            var at = Core.GlobalPos.OfTile(tile, spot.Foot.X, spot.Foot.Y, spot.Foot.Z).Ecef;
+            var totem = new World.Stops.StopTotem(World.Stops.StopBoards.At(at) ?? World.Stops.StopBoards.Plain)
+            {
+                Transform = new Transform3D(Basis.LookingAt(-spot.Front, Vector3.Up), spot.Foot),
+            };
+            _stops.AddChild(totem);
+        }
+        AddChild(_stops);
+    }
+
     private MeshInstance3D? _buildingInstance;
     private StaticBody3D? _buildingBody;
 
@@ -511,6 +536,7 @@ public partial class ChunkNode : Node3D
     {
         SetSignalLamps(null);
         SetSignNames(null);
+        SetStops(null, default);
         ClearRoadCells();
         if (_roadInstance?.Mesh is not { } mesh) return;
         _roadInstance.Mesh = null;

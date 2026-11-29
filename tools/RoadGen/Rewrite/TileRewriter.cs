@@ -906,9 +906,31 @@ public static partial class TileRewriter
                         transitionsOf, islands, signs, signalRecords, approachRecords, cantons, netStats.Signals, netStats.LayoutWrite, coreCorners, pathEnds, bikeBridges, pathsOf, t => block.Contains(t) && wanted.Contains(t), buildings,
                         inputs.Gantries);
                 // the tram stops' signs beside their tracks (#1057), where the preprocessor found stops (--tram-stops)
-                if (tramStops.Count > 0) EmitTramStops(tramStops, new TramNet(result), block, signs, netStats.LayoutWrite);
-                // the timetabled lines' bus stop signs at the kerb (#2064), where the preprocessor wrote lines (--transit)
-                if (busStops.Count > 0) EmitBusStops(busStops, result, block, signs, netStats.LayoutWrite);
+                if (tramStops.Count > 0)
+                {
+                    // their boarding platforms (#2071) clear of every car carriageway and junction core and of buildings
+                    var cars = new PriorityPlanner.Clearance(result.Ribbons.Where(r => result.Network.Links[r.LinkId].Tag is Source src && PriorityPlanner.IsCarRoad(src.Segment.Class)),
+                        result.Junctions);
+                    EmitTramStops(tramStops, new TramNet(result), block, signs, netStats.LayoutWrite, islands, q => cars.IsClear(q, 0.1) && !buildings.Contains(q));
+                }
+                // the timetabled lines' stops (#2064): their totems, shelters, benches and bins on the sidewalk (#2071), where the
+                // preprocessor wrote lines (--transit); the sidewalk read off the street's final piece at the stop
+                if (busStops.Count > 0)
+                {
+                    RoadSide StopSideAt(int linkId, Vec2 at, bool right)
+                    {
+                        if (!segmentOf.TryGetValue(linkId, out var so) || result.Network.Links[linkId].Tag is not Source src) return default;
+                        var pieces = streetPieces.TryGetValue(so.Item1, out var cut) && cut.Count > 0 ? cut : [so.Item1];
+                        double along = src.AlongOf(at), gone = 0;
+                        foreach (var piece in pieces)
+                        {
+                            gone += RoadPaintGeometry.Length(piece.Points);
+                            if (gone >= along) return right ? piece.Attributes.Right : piece.Attributes.Left;
+                        }
+                        return right ? pieces[^1].Attributes.Right : pieces[^1].Attributes.Left;
+                    }
+                    EmitStops(busStops, result, block, signs, StopSideAt, buildings.Contains, paint, netStats.LayoutWrite);
+                }
                 // the tram beds the walkers' crossings at lights cross, paved under them (#1179)
                 PaveTrackCrossings(output, signalRecords, paint, rails, netStats.LayoutWrite);
 

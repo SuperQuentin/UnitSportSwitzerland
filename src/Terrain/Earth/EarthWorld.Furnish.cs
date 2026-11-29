@@ -34,6 +34,7 @@ public sealed partial class EarthWorld
         public ArrayMesh?[]? RoadCells, PaintCells;
         public SignalBuilder.Lamps? Lamps;
         public RoadSignBuilder.Label[]? SignNames;
+        public StopBuilder.Spot[]? StopSpots;
         public ArrayMesh?[]? BuildingCells, Proxies;
         public Vector3[]? OccluderVertices;
         public int[]? OccluderIndices;
@@ -82,6 +83,7 @@ public sealed partial class EarthWorld
                 f.Lamps = SignalBuilder.BuildLamps(roads);
                 f.SignNames = RoadSignBuilder.Labels(roads);
                 if (RoadSignBuilder.GantryLabels(roads) is { } gantry) f.SignNames = [.. f.SignNames ?? [], .. gantry];
+                f.StopSpots = StopBuilder.Spots(roads);
             }
         }
 
@@ -185,6 +187,7 @@ public sealed partial class EarthWorld
             node.SetRoadCells(f.RoadCells, f.PaintCells, flat?.Lod.RoadPaintToM ?? 1000f);
             node.SetSignalLamps(f.Lamps);
             node.SetSignNames(f.SignNames);
+            node.SetStops(f.StopSpots, f.Id);
         }
         if (f.BuildingCells != null)
             node.SetBuildingCells(f.BuildingCells, f.OccluderVertices, f.OccluderIndices, f.Proxies, flat?.Lod.BuildingBoxFromM ?? 1000f);
