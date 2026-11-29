@@ -87,9 +87,10 @@ public static class BoatRoute
             double h = b.Heading * Math.PI / 180;
             var u = (E: Math.Sin(h), N: Math.Cos(h));
             var from = i > 0 ? berths[i - 1] : berths.Count > 1 ? berths[1] : b;
-            // coming in along +u means starting on the −u side: that side should face where it comes from
+            // coming in along +u means starting on the −u side: that side should face where it comes from. The first berth
+            // is the same: a shuttle lies at its terminus as it came in from the other end, and leaves ahead the same way,
+            // turning round offshore (a 78 m paddle steamer cannot turn where it lies)
             double side = (from.E - b.E) * u.E + (from.N - b.N) * u.N;
-            if (i == 0) side = -side;   // the first berth is left towards the next: it lies pointing there
             dirs[i] = side > 0 ? (-u.E, -u.N) : u;
         }
         for (int i = 0; i < berths.Count; i++)
@@ -102,6 +103,13 @@ public static class BoatRoute
                 var (ve, vn) = dirs[i];
                 // out of the last berth ahead, then across, then in along this one
                 var outP = Clear(s, a.E + ue * Approach, a.N + un * Approach, a.E, a.N);
+                // leaving its first landing pointing away from where it goes: round in a half circle first
+                var loop = new List<(double E, double N)>();
+                if (i == 1 && (berths[1].E - a.E) * ue + (berths[1].N - a.N) * un < 0 && TurnRound(s, outP, (ue, un)) is { } turn)
+                {
+                    loop = turn;
+                    outP = turn[^1];
+                }
                 var inP = Clear(s, b.E - ve * Approach, b.N - vn * Approach, b.E, b.N);
                 var path = Path(s, outP, inP);
                 if (path is null)
@@ -109,7 +117,7 @@ public static class BoatRoute
                     log?.Invoke($"no water path from ({outP.E:F0}, {outP.N:F0}) to ({inP.E:F0}, {inP.N:F0})");
                     return null;
                 }
-                foreach (var p in Resample([(a.E, a.N), outP, .. path, inP, (b.E, b.N)]).Skip(1)) Add(p.E, p.N);
+                foreach (var p in Resample([(a.E, a.N), .. loop, outP, .. path, inP, (b.E, b.N)]).Skip(1)) Add(p.E, p.N);
             }
             Add(b.E, b.N);
             at.Add(-1);
@@ -122,6 +130,41 @@ public static class BoatRoute
             for (int i = from0; i < pts.Count; i++)
                 if (Math.Abs(pts[i].E - berths[k].E) < 0.01 && Math.Abs(pts[i].N - berths[k].N) < 0.01) { at[k] = cum[i]; from0 = i; break; }
         return (pts, at);
+    }
+
+    /// <summary>The turning circle's radius it tries (m): the steamer turns in 395 m flat out, tighter slow.</summary>
+    public static readonly double[] TurnRadii = [220, 300];
+
+    /// <summary>
+    /// A half circle from <paramref name="at"/> heading <paramref name="dir"/> round to the other way, on the deeper side, in
+    /// water at least <see cref="Keel"/> deep all round (the smallest radius that fits); null when none does.
+    /// </summary>
+    public static List<(double E, double N)>? TurnRound(IShoreSampler s, (double E, double N) at, (double E, double N) dir)
+    {
+        foreach (double r in TurnRadii)
+        {
+            // the deeper side first
+            var left = (E: -dir.N, N: dir.E);
+            double dl = LandingPlanner.Depth(s, at.E + left.E * r * 1.2, at.N + left.N * r * 1.2);
+            double dr = LandingPlanner.Depth(s, at.E - left.E * r * 1.2, at.N - left.N * r * 1.2);
+            foreach (double sign in dl >= dr ? new[] { 1.0, -1.0 } : new[] { -1.0, 1.0 })
+            {
+                var n = (E: left.E * sign, N: left.N * sign);
+                var c = (E: at.E + n.E * r, N: at.N + n.N * r);
+                var pts = new List<(double E, double N)>();
+                bool ok = true;
+                const int steps = 16;
+                for (int k = 1; k <= steps && ok; k++)
+                {
+                    double th = Math.PI * k / steps;
+                    var p = (E: c.E - n.E * r * Math.Cos(th) + dir.E * r * Math.Sin(th), N: c.N - n.N * r * Math.Cos(th) + dir.N * r * Math.Sin(th));
+                    ok = Clear(s, k == 1 ? at : pts[^1], p);
+                    pts.Add(p);
+                }
+                if (ok) return pts;
+            }
+        }
+        return null;
     }
 
     /// <summary>A point of the run in or out, pulled back towards its berth until it is in water deep enough.</summary>

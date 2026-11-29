@@ -138,7 +138,7 @@ public partial class SteamerService : Node
         private readonly GlobalPos[][] _routes;
         private SteamerPilot? _pilot;
         private int _pilotPattern = -1;
-        private double _lastNear, _nextLog;
+        private double _lastNear, _nextLog, _onWaterAt;
         /// <summary>Its record with the boarding contract (#2105) while it sails: doors, dwell, riders, seats.</summary>
         private TransitService.Vehicle? _transit;
         /// <summary>The contract's line: every pattern's landings in order, one after another (a shuttle's out and back).</summary>
@@ -222,7 +222,15 @@ public partial class SteamerService : Node
                 return;
             }
             var ship = Ship;
-            if (ship == null || !IsInstanceValid(Captain.Body)) { TakeOff("its captain is gone"); return; }
+            // the captain takes the helm over a few frames: give it 10 s before calling it gone
+            if (ship == null || !IsInstanceValid(Captain.Body))
+            {
+                if (now - _onWaterAt < 10) return;
+                TakeOff(IsInstanceValid(Captain.Body)
+                    ? $"its captain holds {Captain.Body.Vehicle?.GetType().Name ?? "nothing"}, not a steamer"
+                    : "its captain is gone");
+                return;
+            }
             var at = ship.State.Position;
             if (Near(at, Release)) _lastNear = now;
             else if (now - _lastNear > ReleaseAfter && !Boarded()) TakeOff("nobody near");
@@ -261,6 +269,7 @@ public partial class SteamerService : Node
             bot.Body.TakeVehicle(state, 0);
             bot.Body.RideControls = () => Helm(bot, (float)bot.Body.GetPhysicsProcessDeltaTime());
             Captain = bot;
+            _onWaterAt = now;
             _pilot = null;
             _pilotPattern = -1;
             _located = false;
