@@ -132,3 +132,29 @@ public class BusTimetableTests
         Assert.False(BusPacing.Snaps(BusPacing.SnapLate * 5, seen: true));
     }
 }
+
+/// <summary>The service hours on the sky's clock (#2064, the user's decision): the day, the night thinning, the interval.</summary>
+public class BusServiceTests
+{
+    [Theory]
+    [InlineData(5.4, false)]
+    [InlineData(5.5, true)]
+    [InlineData(12, true)]
+    [InlineData(23.9, true)]
+    [InlineData(0.4, true)]
+    [InlineData(0.5, false)]
+    [InlineData(3, false)]
+    public void InService_FromFirstToLastPastMidnight(double hour, bool running) => Assert.Equal(running, BusService.InService(hour));
+
+    [Fact]
+    public void Night_EveryOtherTrip()
+    {
+        Assert.True(BusService.Runs(1, 12));
+        Assert.True(BusService.Runs(0, 22));
+        Assert.False(BusService.Runs(1, 22));
+        Assert.False(BusService.Runs(0, 3));   // out of service altogether
+        Assert.Equal(900, BusService.Interval(4, 3600, night: false));
+        Assert.Equal(1800, BusService.Interval(4, 3600, night: true));
+        Assert.Equal((5.5, 24.5), BusService.Hours("tpg-8"));
+    }
+}

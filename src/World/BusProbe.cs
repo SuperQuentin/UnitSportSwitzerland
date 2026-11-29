@@ -67,7 +67,11 @@ public partial class BusProbe : Node
         var trips = new List<BusTrip>();
         for (int j = 0; j < 10; j++)
             trips.Add(new BusTrip(arrive.Select(a => a + 60 + j * 360).ToArray(), depart.Select(d => d + 60 + j * 360).ToArray()));
-        return new BusLine("fixture", route, new BusTimetable(stops, trips), routeAt);
+        return new BusLine("fixture", route, new BusTimetable(stops, trips), routeAt)
+        {
+            Id = "fixture-1", Number = "1", Colour = "#C8102E", TextColour = "#FFFFFF",
+            StopNames = ["Fixture, start", "Fixture, shops", "Fixture, the T", "Fixture, crossroads", "Fixture, north"], StopSides = [1, 1, 1, 1, 1],
+        };
     }
 
     public override void _Process(double delta)

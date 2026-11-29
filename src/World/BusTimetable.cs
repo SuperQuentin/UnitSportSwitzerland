@@ -186,3 +186,46 @@ public static class BusPacing
     /// <summary>Whether a bus <paramref name="late"/> s behind its schedule, <paramref name="seen"/> or not, is put where its schedule says.</summary>
     public static bool Snaps(double late, bool seen) => late > SnapLate && !seen;
 }
+
+/// <summary>
+/// When a line runs (#2064, the user's decision): the trips' spacing is the timetable's (the simulation clock's repeated hour), but
+/// its service follows the sky's hour (<c>WorldClock</c>): none between the last departure and the first, every other trip at
+/// night. The baked data holds one daytime hour, so every line keeps the same hours until the data carries its own. Pure: every
+/// peer (and #2071's stop displays) asks with the sky's hour at a run's start and gets the same answer.
+/// </summary>
+public static class BusService
+{
+    /// <summary>The first and last departures (sky hours; past 24 the night after midnight): 05:30 to 00:30, a Swiss town line's day.</summary>
+    public const double FirstHour = 5.5, LastHour = 24.5;
+
+    /// <summary>The night service (sky hours): from 20:30 to 06:30 every other trip runs.</summary>
+    public const double NightFrom = 20.5, NightTo = 6.5;
+
+    /// <summary>A line's first and last departure (sky hours, <see cref="LastHour"/> past 24 after midnight), for the paper timetable ("05:30-00:30").</summary>
+    public static (double First, double Last) Hours(string lineId) => (FirstHour, LastHour);
+
+    /// <summary>Whether the line is in service at <paramref name="skyHour"/> (0-24).</summary>
+    public static bool InService(double skyHour)
+    {
+        double h = ((skyHour % 24) + 24) % 24;
+        // the service day runs from FirstHour to LastHour, LastHour past midnight
+        return h >= FirstHour || h < LastHour - 24;
+    }
+
+    /// <summary>Whether <paramref name="skyHour"/> is in the night service.</summary>
+    public static bool Night(double skyHour)
+    {
+        double h = ((skyHour % 24) + 24) % 24;
+        return h >= NightFrom || h < NightTo;
+    }
+
+    /// <summary>
+    /// Whether trip <paramref name="trip"/> (its index in the line's hour, in departure order) runs when it starts at
+    /// <paramref name="skyHour"/>: in service, and at night only the even ones (half the trips, evenly spaced).
+    /// </summary>
+    public static bool Runs(int trip, double skyHour) => InService(skyHour) && (!Night(skyHour) || trip % 2 == 0);
+
+    /// <summary>The interval between a pattern's trips (s): the period over its trips, twice that at night.</summary>
+    public static double Interval(int tripsInPeriod, double period, bool night) =>
+        tripsInPeriod <= 0 ? double.PositiveInfinity : period / tripsInPeriod * (night ? 2 : 1);
+}

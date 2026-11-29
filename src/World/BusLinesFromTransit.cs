@@ -27,18 +27,22 @@ public static class BusLinesFromTransit
             {
                 var pattern = line.Patterns[p];
                 if (pattern.Route.Count < 2 || pattern.Stops.Count < 2) continue;
-                var trips = new List<BusTrip>();
-                foreach (var t in line.Trips)
-                {
-                    if (t.Pattern != p || t.ArriveS.Length != pattern.Stops.Count || t.DepartS.Length != pattern.Stops.Count) continue;
-                    trips.Add(new BusTrip(t.ArriveS.Select(a => (double)(t.StartS + a)).ToArray(), t.DepartS.Select(d => (double)(t.StartS + d)).ToArray()));
-                }
+                // the pattern's trips in departure order (#2064: the night service keeps every other one)
+                var own = line.Trips.Where(t => t.Pattern == p && t.ArriveS.Length == pattern.Stops.Count && t.DepartS.Length == pattern.Stops.Count)
+                    .OrderBy(t => t.StartS).ToList();
+                var trips = own.Select(t => new BusTrip(t.ArriveS.Select(a => (double)(t.StartS + a)).ToArray(),
+                    t.DepartS.Select(d => (double)(t.StartS + d)).ToArray())).ToList();
                 if (trips.Count == 0) continue;
                 try
                 {
                     var timetable = new BusTimetable(pattern.Stops.Select(s => s.DistanceM).ToArray(), trips, line.PeriodS);
                     all.Add(new BusLine($"{line.Number} {pattern.Headsign}".Trim(), pattern.Route.Select(r => GlobalPos.FromEcef(r.Pos)).ToArray(),
-                        timetable, pattern.Route.Select(r => r.DistanceM).ToArray()));
+                        timetable, pattern.Route.Select(r => r.DistanceM).ToArray())
+                    {
+                        Id = line.Id, Number = line.Number, Colour = line.Colour, TextColour = line.TextColour,
+                        Headsigns = own.Select(t => t.Headsign.Length > 0 ? t.Headsign : pattern.Headsign).ToArray(),
+                        StopNames = pattern.Stops.Select(s => s.Name).ToArray(), StopSides = pattern.Stops.Select(s => s.Side).ToArray(),
+                    });
                 }
                 catch (ArgumentException x) { Godot.GD.PushWarning($"[buses] line {line.Number} pattern {p} left out: {x.Message}"); }
             }

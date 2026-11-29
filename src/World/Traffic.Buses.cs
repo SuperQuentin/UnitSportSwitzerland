@@ -15,6 +15,20 @@ public sealed class BusLine
     /// <summary>Metres along the route at each of its points (from 0).</summary>
     public double[] RouteAt { get; }
     public BusTimetable Timetable { get; }
+    /// <summary>The line's id (<c>tpg-8</c>), its number as signs show it, its colours (<c>#RRGGBB</c>), as the data gives them.</summary>
+    public string Id { get; init; } = "";
+    public string Number { get; init; } = "";
+    public string Colour { get; init; } = "";
+    public string TextColour { get; init; } = "";
+    /// <summary>Each trip's destination (its sign), in the timetable's trip order; empty: the last stop's name.</summary>
+    public string[] Headsigns { get; init; } = [];
+    /// <summary>Each stop's name and the side it serves (+1 right of the route, -1 left).</summary>
+    public string[] StopNames { get; init; } = [];
+    public int[] StopSides { get; init; } = [];
+
+    /// <summary>Where trip <paramref name="trip"/> goes: its headsign, else the last stop's name, else the line's number.</summary>
+    public string Destination(int trip) =>
+        trip >= 0 && trip < Headsigns.Length && Headsigns[trip].Length > 0 ? Headsigns[trip] : StopNames.Length > 0 ? StopNames[^1] : Number;
 
     public BusLine(string name, GlobalPos[] route, BusTimetable timetable, double[]? routeAt = null)
     {
@@ -564,12 +578,21 @@ public partial class Traffic
             foreach (var run in _busRuns)
             {
                 if (_buses.Count >= BusMost) return;
+                // its service by the sky's hour at its start (#2064, the user's decision): none at night's end, every other trip at night
+                if (!BusService.Runs(run.Trip, BusSkyHourAt(map.Line.Timetable.ArriveAt(run, 0)))) continue;
                 long key = BusKey(map, run);
                 if (_busLive.Contains(key) || _busDone.ContainsKey(key)) continue;
                 SpawnBus(map, run, key, now, focus);
             }
         }
     }
+
+    /// <summary>
+    /// The sky's hour at a moment of the timetable's clock (<see cref="BusClock"/>, the simulation's): the world clock's, as every peer
+    /// knows it; the sky's own hour where there is no world clock (offline before it starts). #2071's stops ask the same.
+    /// </summary>
+    public static double BusSkyHourAt(double clock) =>
+        WorldClock.Active ? TimeCommand.HourOf(WorldClock.EnvAt(clock), WorldClock.HourShift) : WorldClock.CurrentHour;
 
     private static long BusKey(BusMap map, BusRun run) => ((long)map.Index << 48) ^ run.Key;
 
