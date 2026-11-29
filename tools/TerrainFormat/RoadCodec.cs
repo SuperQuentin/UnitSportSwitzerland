@@ -728,7 +728,7 @@ public static class RoadCodec
         w.Write(a.LanesForward);
         w.Write(a.LanesBackward);
         w.Write(a.Priority);
-        w.Write((byte)0);
+        w.Write((byte)a.More);   // #1107: the pad byte older readers skip
         w.Write(a.WidthCm);
         WriteSide(w, a.Left);
         WriteSide(w, a.Right);
@@ -755,7 +755,7 @@ public static class RoadCodec
         var flags = (RoadAttrFlags)r.ReadUInt16();
         sbyte oneWay = r.ReadSByte(), layer = r.ReadSByte();
         byte fwd = r.ReadByte(), bwd = r.ReadByte(), priority = r.ReadByte();
-        r.ReadByte();
+        var more = (RoadAttrFlags2)r.ReadByte();
         ushort width = r.ReadUInt16();
         var left = ReadSide(r);
         var right = ReadSide(r);
@@ -775,7 +775,7 @@ public static class RoadCodec
             read = RoadAttributes.RecordSize;
         }
         Skip(r, recordSize - read);
-        return new RoadAttributes(flags, oneWay, layer, fwd, bwd, priority, width, left, right);
+        return new RoadAttributes(flags, oneWay, layer, fwd, bwd, priority, width, left, right, more);
     }
 
     /// <summary>A record from before #120: OSM's cycleway tags, never planned, are not drawn (<see cref="RoadTileFlags.Bikes"/>).</summary>

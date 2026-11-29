@@ -136,6 +136,14 @@ public enum RoadAttrFlags : ushort
     BusOnly = 1 << 15,          // the whole carriageway is for buses (OSM highway=busway, #1107)
 }
 
+/// <summary>v3 attribute flags, a third word (#1107): the ATTR record's pad byte at offset 7, which older readers skip.</summary>
+[Flags]
+public enum RoadAttrFlags2 : byte
+{
+    None = 0,
+    TrolleyWire = 1 << 0,  // a trolleybus's two-wire overhead runs along the carriageway (OSM trolley_wire=yes, #1107)
+}
+
 /// <summary>Bike provision on one side of a carriageway (#120).</summary>
 public enum BikeKind : byte
 {
@@ -205,13 +213,16 @@ public readonly record struct RoadAttributes(
     // Carriageway width in centimetres (TLM nominal class width or OSM width); 0 = unknown.
     ushort WidthCm = 0,
     RoadSide Left = default,
-    RoadSide Right = default)
+    RoadSide Right = default,
+    // #1107: more flags, in the record's pad byte
+    RoadAttrFlags2 More = RoadAttrFlags2.None)
 {
     /// <summary>Bytes written per record: the v3 24 and each side's shift (#120: 2 x 2 ushort).</summary>
     public const int RecordSize = 32;
     /// <summary>The shortest record a reader accepts (before #120's shifts).</summary>
     public const int BaseRecordSize = 24;
     public bool Has(RoadAttrFlags f) => (Flags & f) != 0;
+    public bool Has(RoadAttrFlags2 f) => (More & f) != 0;
 }
 
 /// <summary>Header flags word (0 in v1/v2).</summary>
