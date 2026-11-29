@@ -46,6 +46,12 @@
   the viewport, Space, Esc (not the pause menu), `/debug`, clay through a `/style` restyle and back, the lane plan drawn once with its legend and cleared.
   `tools/debugcheck.sh` (net): a server with `--admin-password`; refused, `/login`, offered,
   `/admin remove`, every tool off. The view picker is set through `ItemSelected`, not its popup.
+- **Rail** (#2063, `World/RailDebug`, Traffic section): `tracks` draws the trains' rail graph within 1.2 km over everything:
+  each track its own colour (a hue from its ends, never red or magenta), white chevrons every 25 m the way it is run (left-hand
+  double track; none on a track run both ways), magenta a generated track, red a double-track axis still drawn as two tracks.
+  Rebuilt when the graph is, at 300 m of camera travel and on an origin shift. `railsource` (phase 3): the same tracks by
+  where their attributes came from (green OSM-matched, slate blue TLM alone, magenta generated, red doubled). Later phases add `switches`,
+  `platforms`, `blocks` (`docs/plans/rail-network.md`).
 - **Traffic** (#971, `world/traffic-generators`): `paths` draws every car's way ahead on the lanes it drives (a generated
   car's to its destination in that destination's colour), `endpoints` the traffic endpoints. "Traffic tool" hands an admin
   the held tool that places, edits and removes generators and destinations (`items/traffic-tool`); "Remove all endpoints";
@@ -68,6 +74,8 @@
   cross an exit's crossing with its walkers (a permissive conflict: riders turning right) for as long as walkers are on it
   (their green to the last across, through their yellow and red); a protected turn, kept apart by the times, never.
   Trails and movers redraw every frame, the other tools five times a second. The debug lines' material is alpha-blended.
+- **Buses** (#2064, `world/traffic-buses`): `buslines`, `timetable`, `departures` (the routes and stops, a label and ghost per
+  trip, the nearest stop's next departures and the stats in the readout).
 - **Lane plan** (#1181, `lanes`, `Terrain/LanePlanDebug`): the junction planner's cross-sections within 650 m seen from
   above, over everything (no depth test): every street, `TRNS` transition piece and junction core as its strips coloured by
   kind (legend top right: car lane arriving blue / leaving cyan / neither grey, turn pocket violet (an arriving lane with no

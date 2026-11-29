@@ -221,6 +221,12 @@ public partial class ServerWorld : Node3D, IOriginContainer
             // a region on another body (#1852, under --frame earth): collision generated from that body's heights
             MakeBodyGround = _earth != null ? World.Bodies.ServerBodies.Ground : null,
         });
+        // the server's traffic round its regions' players and bots (#2062 P2; opt-in until it is sent, P3): on leaves only
+        if (_earth is { } trafficEarth && World.ServerTraffic.Requested)
+        {
+            var players = _players;
+            AddChild(new World.ServerTraffic(trafficEarth.Leaves.RoadsOf, () => players.GetChildren().OfType<Player.FootPlayer>()));
+        }
         // who may see whom: decided here for everyone, before any player node exists (each
         // player's synchronizer looks it up in _Ready). Line of sight from the 100 m horizon lattice.
         // Under --frame earth (#1513): the ray between Earth positions over the loaded leaves, the cube pyramid beyond.
@@ -274,6 +280,12 @@ public partial class ServerWorld : Node3D, IOriginContainer
         if (WorldChoice.FunActive) World.WorldClock.Start(World.Fun.FunWorld.DuskHour, 0);
         // the traffic lights' group states on the server clock, for tools/signalnetcheck.sh (#353)
         if (World.SignalNetProbe.Requested) AddChild(new World.SignalNetProbe(server: true));
+        // boarding the vehicles the server runs on lines (#2105): World/Transit, the same path on every client
+        {
+            var transitPlayers = _players;
+            World.TransitService.Create(this, () => transitPlayers.GetChildren().OfType<Player.FootPlayer>());
+        }
+        if (World.TransitCheck.Role == "server") AddChild(new World.TransitCheck("server", () => null));
         // a replicated-traffic bandwidth prototype (#2062 phase 1, tools/trafficnetproto.sh)
         if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: true));
         // the fill's heights against a client's (#1682, tools/fillagreenetcheck.sh)

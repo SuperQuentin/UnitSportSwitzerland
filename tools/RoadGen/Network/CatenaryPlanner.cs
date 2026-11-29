@@ -35,17 +35,54 @@ public static class CatenaryPlanner
     public const double WireStep = 4.0;
 
     /// <summary>One written rail piece: its plan (LV95) and heights, flags, whether it lies in a street, its along-line metre at its start, its tile.</summary>
-    public sealed record Rail(IReadOnlyList<Vec2> Plan, float[] Height, RoadFlags Flags, bool Street, bool Embedded, double FromM, TileId Tile);
+    /// <param name="Wires">A trolleybus road's wires (#1107): their offsets right of the line, metres; null for a rail (its tracks').</param>
+    public sealed record Rail(IReadOnlyList<Vec2> Plan, float[] Height, RoadFlags Flags, bool Street, bool Embedded, double FromM, TileId Tile,
+        float[]? Wires = null);
+
+    /// <summary>A trolleybus's wires (#1107): this high over the road (Swiss trolleybus lines hang them at 5.3-5.8 m, as the trams'), this far apart.</summary>
+    public const float TrolleyWire = RoadCatenary.TrolleyWire, TrolleyGap = RoadCatenary.TrolleyGap;
+
+    /// <summary>
+    /// A trolleybus road's wire offsets (#1107), metres right of its drawing: a pair <see cref="TrolleyGap"/> apart over each
+    /// direction's rightmost lane, a bus lane where it has one (the lanes as the paint and the traffic lay them out); one pair
+    /// on a one-way road.
+    /// </summary>
+    public static float[] TrolleyOffsets(RoadAttributes a, float width)
+    {
+        float half = width * 0.5f, leftEdge = a.Left.EdgeLanes, rightEdge = a.Right.EdgeLanes;
+        float leftBike = a.Left.HasLane ? a.Left.BikeDm / 10f : 0f, rightBike = a.Right.HasLane ? a.Right.BikeDm / 10f : 0f;
+        var centres = new List<float>();
+        // a direction's lane: its bus lane at the kerb, else its rightmost car lane
+        float Way(int travel)
+        {
+            var kerb = travel > 0 ? a.Right : a.Left;
+            float sign = travel > 0 ? 1f : -1f;
+            if (kerb.HasBusLane && kerb.BusTravel == travel)
+                return sign * (half - (travel > 0 ? rightBike : leftBike) - kerb.BusDm / 20f);
+            if (a.OneWay != 0)
+            {
+                int lanes = Math.Max(1, Math.Max((int)a.LanesForward, a.LanesBackward));
+                float lane = (width - leftEdge - rightEdge) / lanes;
+                return sign * (half - (travel > 0 ? rightEdge : leftEdge) - lane * 0.5f);
+            }
+            return travel > 0
+                ? RoadCrossSection.TwoWayLaneOffset(width, rightEdge, leftEdge, a.LanesForward, a.LanesBackward)
+                : -RoadCrossSection.TwoWayLaneOffset(width, leftEdge, rightEdge, a.LanesBackward, a.LanesForward);
+        }
+        if (a.OneWay >= 0) centres.Add(Way(1));
+        if (a.OneWay <= 0) centres.Add(Way(-1));
+        return centres.SelectMany(c => new[] { c - TrolleyGap * 0.5f, c + TrolleyGap * 0.5f }).OrderBy(x => x).ToArray();
+    }
 
     public sealed class Stats
     {
-        public int Pieces, Cantilevers, CentreMasts, CentreMastsShared, LoneTram, TwinBuilt, Spans, SpansShared, WallEnds, MastEnds, Skipped;
-        public double WireKm, Ms;
+        public int Pieces, Cantilevers, CentreMasts, CentreMastsShared, LoneTram, TwinBuilt, Spans, SpansShared, WallEnds, MastEnds, Skipped, Trolley;
+        public double WireKm, Ms, TrolleyKm;
         /// <summary>A few off-street single tram supports with no twin and with a twin but no centre mast (LV95), for a look.</summary>
         public readonly List<Vec2> LoneAt = new(), BuiltAt = new();
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
-            $"    overhead lines (#1052): {Pieces:N0} electrified rail pieces, {WireKm:F2} km of contact wire, {Cantilevers:N0} cantilever masts, {CentreMasts:N0} centre masts ({CentreMastsShared:N0} times a single track's wire hung from its twin's; single tram supports on a bed of their own: {LoneTram:N0} with no twin, {TwinBuilt:N0} with one but built near or blocked), {Spans:N0} spans ({WallEnds:N0} ends on facades, {MastEnds:N0} on masts; {SpansShared:N0} times a track's wire hung from another track's span), {Skipped:N0} supports with no room; planning {Ms:N0} ms")
+            $"    overhead lines (#1052): {Pieces:N0} electrified rail pieces, {WireKm:F2} km of contact wire, {Cantilevers:N0} cantilever masts, {CentreMasts:N0} centre masts ({CentreMastsShared:N0} times a single track's wire hung from its twin's; single tram supports on a bed of their own: {LoneTram:N0} with no twin, {TwinBuilt:N0} with one but built near or blocked), {Spans:N0} spans ({WallEnds:N0} ends on facades, {MastEnds:N0} on masts; {SpansShared:N0} times a track's wire hung from another track's span), {Skipped:N0} supports with no room; trolleybus roads (#1107): {Trolley:N0} pieces, {TrolleyKm:F2} km of road under two wires each way; planning {Ms:N0} ms")
             + (LoneAt.Count + BuiltAt.Count == 0 ? "" : string.Create(CultureInfo.InvariantCulture,
                 $"\n      no twin at {string.Join(" ", LoneAt.Select(p => $"{p.X:F0},{p.Y:F0}"))}; twin but no centre mast at {string.Join(" ", BuiltAt.Select(p => $"{p.X:F0},{p.Y:F0}"))}"));
     }
@@ -80,15 +117,17 @@ public static class CatenaryPlanner
         {
             if (rail.Plan.Count < 2) continue;
             stats.Pieces++;
-            bool tram = (rail.Flags & RoadFlags.Tramway) != 0;
-            var line = tram ? CatenaryLine.Tram : CatenaryLine.Main;
-            double @base = tram ? TramSpacing : MainSpacing;
-            float wire = (tram ? TramWire : MainWire) + (rail.Embedded ? GrooveTop : RailTop);
+            bool tram = (rail.Flags & RoadFlags.Tramway) != 0, trolley = rail.Wires is not null;
+            var line = trolley ? CatenaryLine.Trolley : tram ? CatenaryLine.Tram : CatenaryLine.Main;
+            // a trolleybus's wires hang from spans across its street like a town tram's, a tram's step apart, over the road's surface
+            double @base = tram || trolley ? TramSpacing : MainSpacing;
+            float wire = trolley ? TrolleyWire : (tram ? TramWire : MainWire) + (rail.Embedded ? GrooveTop : RailTop);
             float o = RoadFormat.TrackOffset(rail.Flags);
-            float[] offsets = o > 0 ? [-o, o] : [0f];
+            float[] offsets = rail.Wires ?? (o > 0 ? [-o, o] : [0f]);
             var arc = Polyline.ArcLengths(rail.Plan);
             double total = arc[^1];
             var tile = rail.Tile;
+            if (trolley) { stats.Trolley++; stats.TrolleyKm += total / 1000; }
 
             // a contact wire over each track, following it, a point every WireStep metres (the lines are densified to centimetres)
             int samples = Math.Max(1, (int)Math.Ceiling(total / WireStep));

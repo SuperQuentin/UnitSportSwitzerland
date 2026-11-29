@@ -56,6 +56,9 @@ public static class RoadCodec
     /// <summary>#1110: gantries with lane signs over approaches, their heads embedded where lit (<see cref="SignGantry"/>).</summary>
     public static readonly uint TagGantries = FourCC("GNTY");
 
+    /// <summary>#2063: per-track rail attributes (<see cref="RoadRail"/>).</summary>
+    public static readonly uint TagRail = FourCC("RATR");
+
     private static uint FourCC(string s) => BitConverter.ToUInt32(Encoding.ASCII.GetBytes(s));
 
     /// <param name="legacySections">Write the pre-#116b ATTR and PANT payloads (format self-check only).</param>
@@ -190,6 +193,8 @@ public static class RoadCodec
             sections.Add((TagOverheads, Section(s => SignalOverhead.Write(s, tile.Signals))));
         if (tile.Signals.Any(s => s.Gantries.Count > 0))
             sections.Add((TagGantries, Section(s => SignGantry.Write(s, tile.Signals))));
+        if (tile.Segments.Any(x => x.Rail is not null))
+            sections.Add((TagRail, Section(s => RoadRail.Write(s, tile.Segments))));
 
         w.Write((uint)sections.Count);
         foreach (var (tag, payload) in sections)
@@ -263,6 +268,7 @@ public static class RoadCodec
         List<(int Paint, int Segment)>? references = null;
         List<RoadTransition.Raw>? transitions = null;
         List<RoadJunctionPath.Raw>? junctionPaths = null;
+        RoadRail?[]? rails = null;
         var tile = new RoadTile
         {
             Id = id, Segments = new List<RoadSegment>((int)count), Junctions = junctions,
@@ -409,6 +415,11 @@ public static class RoadCodec
                     junctionPaths = RoadJunctionPath.Read(r);
                     if (junctionPaths is null) input.Position = end;   // a newer section version: skipped whole
                 }
+                else if (tag == TagRail)
+                {
+                    rails = RoadRail.Read(r, (int)count);
+                    if (rails is null) input.Position = end;   // a newer section version: skipped whole
+                }
                 else if (tag == TagParking)
                 {
                     if (ParkingBay.Read(r) is { } bays) tile.Parking.AddRange(bays);
@@ -428,6 +439,7 @@ public static class RoadCodec
                 Class = cls, Surface = surface, Flags = flags, Width = width, Points = points,
                 Attributes = attributes is null ? default
                     : (tile.Flags & RoadTileFlags.Bikes) != 0 ? attributes[i] : WithoutBikes(attributes[i]),
+                Rail = rails?[i],
             });
         }
         if (references is not null)
@@ -728,7 +740,7 @@ public static class RoadCodec
         w.Write(a.LanesForward);
         w.Write(a.LanesBackward);
         w.Write(a.Priority);
-        w.Write((byte)0);
+        w.Write((byte)a.More);   // #1107: the pad byte older readers skip
         w.Write(a.WidthCm);
         WriteSide(w, a.Left);
         WriteSide(w, a.Right);
@@ -755,7 +767,7 @@ public static class RoadCodec
         var flags = (RoadAttrFlags)r.ReadUInt16();
         sbyte oneWay = r.ReadSByte(), layer = r.ReadSByte();
         byte fwd = r.ReadByte(), bwd = r.ReadByte(), priority = r.ReadByte();
-        r.ReadByte();
+        var more = (RoadAttrFlags2)r.ReadByte();
         ushort width = r.ReadUInt16();
         var left = ReadSide(r);
         var right = ReadSide(r);
@@ -775,7 +787,7 @@ public static class RoadCodec
             read = RoadAttributes.RecordSize;
         }
         Skip(r, recordSize - read);
-        return new RoadAttributes(flags, oneWay, layer, fwd, bwd, priority, width, left, right);
+        return new RoadAttributes(flags, oneWay, layer, fwd, bwd, priority, width, left, right, more);
     }
 
     /// <summary>A record from before #120: OSM's cycleway tags, never planned, are not drawn (<see cref="RoadTileFlags.Bikes"/>).</summary>

@@ -218,6 +218,8 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
     /// </summary>
     public void ToggleDoor(VehicleBody vehicle, byte bit)
     {
+        // a vehicle the server runs on a line (#2105): a button only reopens its doors during a dwell
+        if (vehicle.IsMultiplayerAuthority() && World.TransitService.Instance?.Of(vehicle) is { } transit) { World.TransitService.Instance.Button(transit); return; }
         if (vehicle.IsMultiplayerAuthority()) { vehicle.ToggleDoor(bit); return; }
         if (Online) RpcId(1, MethodName.RequestDoor, vehicle.Name, bit);
     }
@@ -227,7 +229,9 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
 
     /// <summary>A vehicle someone could get into now: not burnt out, not a lone trailer, not a boat strapped to its trailer, not being claimed.</summary>
     public bool Enterable(VehicleBody v) =>
-        IsInstanceValid(v) && v.GetParent() == this && !v.Wrecked && v.Trailer == null && !OnTrailer(v) && !_claimed.Contains(v.Name);
+        IsInstanceValid(v) && v.GetParent() == this && !v.Wrecked && v.Trailer == null && !OnTrailer(v) && !_claimed.Contains(v.Name)
+        // a transit vehicle (#2105) is walked into and ridden, never driven or claimed
+        && World.TransitService.Instance?.IsTransit(v) != true;
 
     /// <summary>
     /// A boat strapped to its trailer (#463): carried, launched only from the towing vehicle (or
@@ -241,7 +245,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
         VehicleBody? best = null;
         float bestDist = reach;
         foreach (var node in GetChildren())
-            if (node is VehicleBody { Wrecked: false, Trailer: null } v && !OnTrailer(v) && !_claimed.Contains(v.Name))
+            if (node is VehicleBody { Wrecked: false, Trailer: null } v && !OnTrailer(v) && !_claimed.Contains(v.Name) && World.TransitService.Instance?.IsTransit(v) != true)
             {
                 // measured to the door where there is one (a truck's cab, a bus's front door, metres
                 // from the middle), else to the box, roughly: a plane's cockpit is metres from its origin
@@ -406,6 +410,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
         // (and a ship's gangways, #384; an airliner's doors and a freighter's ramp, #416/#420)
         float half = vehicle.Ride is Player.Truck or Player.Steamer or Player.Airliner ? Mathf.Max(box.X, box.Z) * 0.5f : box.X * 0.5f;
         if (gap.Length() - half > DoorReach) return;
+        if (World.TransitService.Instance?.Of(vehicle) is { } transit) { World.TransitService.Instance.Button(transit); return; }
         int authority = vehicle.GetMultiplayerAuthority();
         if (authority == 1) vehicle.ToggleDoor(bit);
         else RpcId(authority, MethodName.DoorToggled, name, bit);

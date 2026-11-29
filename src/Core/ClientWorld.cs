@@ -939,6 +939,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // reading the same file
             _traffic.LoadWorldEndpoints(Terrain.Format.TrafficEndpointsFile.Read(System.IO.Path.Combine(chunkDir, Terrain.Format.TrafficEndpointsFile.FileName)));
             _traffic.GeneratorRate = (float)(CmdArgs.Double("--traffic-rate") ?? 1.0);
+            // the timetabled buses' lines (#2064): transit_lines.json beside the tiles, every client reading the same file
+            World.Traffic.BusLines = World.BusLinesFromTransit.Load(chunkDir);
         }
         if (Systems.On(Systems.Npcs) && World.NpcWatch.FromArgs() is { } npcWatch) AddChild(npcWatch);
         if (_traffic != null && World.TrafficProbe.ParseArgs() is { Requested: true } tcheck)
@@ -953,6 +955,18 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 { Origin = origin });
         }
 
+        // the timetabled buses (#2064): an hour of their line, its own camera
+        if (_traffic != null && World.BusProbe.ParseArgs() is { Requested: true } bcheck)
+        {
+            var bcam = new Camera3D { Name = "BusCam", Far = GameSettings.Current.CameraFar };
+            AddChild(bcam);
+            bcam.MakeCurrent();
+            Ground?.AddAnchor(bcam);
+            var (bE, bN) = SpawnPoint.ParseTarget(Launch);
+            bcam.Position = origin.ToWorld(bE, bN, 600);
+            AddChild(new World.BusProbe(_traffic, bcam, origin, bcheck.Shot));
+        }
+
         var chunks = _chunks;
         var cache = _cache;
         // The verification tools that start in place of a spawn, in the order they are tried: one list
@@ -960,6 +974,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         ToolRun[] tools =
         {
             new(() => World.TrafficProbe.ParseArgs().Requested, ToolAnchor.Own, null),   // started above, with its own camera
+            new(() => World.BusProbe.ParseArgs().Requested, ToolAnchor.Own, null),   // started above, with its own camera
             // pure analysis: it loads the tiles it needs itself, so it neither waits for streaming
             // nor cares where the spectator is
             new(() => Gpx.Cinema.CinemaProbe.ParseArgs() != null, ToolAnchor.Own, _ => new Gpx.Cinema.CinemaProbe(
@@ -1240,6 +1255,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Items.BeatFieldProbe.Requested) AddChild(new Items.BeatFieldProbe(() => LocalPlayer));
         if (World.WaterCheck.Requested) AddChild(new World.WaterCheck(() => LocalPlayer));
         if (World.SignalNetProbe.Requested) AddChild(new World.SignalNetProbe(server: false));
+        // boarding the vehicles the server runs on lines (#2105); offline this world is the server and its players are its own
+        World.TransitService.Create(this, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>());
+        if (World.TransitCheck.Role is { } transitRole and not "server") AddChild(new World.TransitCheck(transitRole, () => LocalPlayer));
         if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: false));
         if (_earth != null && Terrain.Earth.FillAgreeProbe.Point is var (fillE, fillN)) AddChild(new Terrain.Earth.FillAgreeProbe(_earth, server: false, fillE, fillN));
         if (_earth != null && Terrain.Earth.DressCheck.Stop is var (dressE, dressN)) AddChild(new Terrain.Earth.DressCheck(_earth, server: false, dressE, dressN));
