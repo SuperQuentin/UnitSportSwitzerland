@@ -83,7 +83,6 @@ public static partial class JsonWriter
                     _rideLane[(si, fwd)] = li;
                     _lanes.Add(lane);
                     // in the car lane: the cars there follow the rider, and it them
-                    if (side == "roadside" && _laneSet.TryGetValue((si, fwd), out var cars) && cars.Count > 0) Share(li, cars[0]);
                 }
             }
 
@@ -106,6 +105,8 @@ public static partial class JsonWriter
                 _lanes.Add(lane);
             }
 
+            // in the car lane: the car lanes it runs in (the kerbside one, and one beside it on a narrow carriageway), the same way
+            ShareAlong(Enumerable.Range(0, _lanes.Count).Where(i => _lanes[i].Kind == "roadside").ToList(), 0.5 + CarHalf);
             var riders = Enumerable.Range(0, _lanes.Count).Where(i => _lanes[i].Modes == ModeRider && !_lanes[i].Junction).ToList();
             static (double X, double Y) Dir(List<(double X, double Y)> p, bool atEnd)
             {
@@ -419,14 +420,23 @@ public static partial class JsonWriter
             foreach (int li in rails) _lanes[li].Halts.Sort();
 
             // a tram in the street: the car lanes it runs in (within a tram's half width and a car's), the same way
+            ShareAlong(rails.Where(li => _segments[_lanes[li].Segment].Seg.Attributes.Has(RoadAttrFlags.Embedded)), ConflictPoints.TramBody + CarHalf);
+        }
+
+        /// <summary>
+        /// The car lanes each of <paramref name="movers"/> runs in, the same way within <paramref name="reach"/> of its line (a street tram's,
+        /// a rider's in the car lane): each a stretch both lanes list (their movers are in each other's way).
+        /// </summary>
+        private void ShareAlong(IEnumerable<int> movers, double reach)
+        {
+            const double Step = 2;
             var carGrid = new SegGrid(16);
             for (int ci = 0; ci < _lanes.Count; ci++)
                 if (_lanes[ci].Modes == ModeCar && !_lanes[ci].Junction)
                     for (int i = 0; i + 1 < _lanes[ci].Pts.Count; i++) carGrid.Add(_lanes[ci].Pts[i], _lanes[ci].Pts[i + 1], ci * 10000 + i);
-            foreach (int li in rails)
+            foreach (int li in movers)
             {
                 var l = _lanes[li];
-                if (!_segments[l.Segment].Seg.Attributes.Has(RoadAttrFlags.Embedded)) continue;
                 // every car lane it runs in the same way, each its own stretch (a tram over an approach widening into its pockets runs
                 // in all its lanes: with the nearest only, cars on the next lane drove through it)
                 var open = new SortedDictionary<int, (double From, double OFrom, double Last, double LastOther)>();
@@ -435,23 +445,34 @@ public static partial class JsonWriter
                     var (from, oFrom, last, lastOther) = open[ci];
                     if (last - from > 1)
                     {
+                        // out to the samples either side that missed: the lanes part somewhere between (a bike lane leaving the car
+                        // lane between two samples had the two overlapping past the stretch's end)
+                        double ol = _lanes[ci].Length;
+                        if (from > 0) from = Math.Max(0, from - Step);
+                        if (oFrom > 0) oFrom = Math.Max(0, oFrom - Step);
+                        last = Math.Min(l.Length, last + Step);
+                        lastOther = Math.Min(ol, lastOther + Step);
                         _lanes[li].Shares.Add((ci, from, last, oFrom, lastOther));
                         _lanes[ci].Shares.Add((li, oFrom, lastOther, from, last));
                     }
                     open.Remove(ci);
                 }
-                for (double s = 0; s <= l.Length + 1e-9; s += 2)
+                for (double s = 0; s <= l.Length + 1e-9; s += Step)
                 {
                     var q = PointOn(l, s);
                     var (tx, ty) = DirAt(l, s);
-                    double reach = ConflictPoints.TramBody + CarHalf;
                     var hits = new SortedDictionary<int, (double Arc, double D)>();
                     carGrid.Visit(q, q, reach, (a, b, owner) =>
                     {
                         int ci = owner / 10000, i = owner % 10000;
+                        // not past either end of the car lane (a rail running on into the junction met the car lane's last point
+                        // from 4 m beyond it, and the stretch mapped the tram 4 m short of the car standing beside it)
+                        var ab = Sub(b, a);
+                        double tt = ((q.X - a.X) * ab.X + (q.Y - a.Y) * ab.Y) / Math.Max(1e-12, ab.X * ab.X + ab.Y * ab.Y);
+                        if ((i == 0 && tt < 0) || (i + 2 == _lanes[ci].Pts.Count && tt > 1)) return;
                         var p = ClosestOnSegment(q, a, b);
                         double d = Dist(p, q);
-                        var (cx, cy) = Unit(Sub(b, a));
+                        var (cx, cy) = Unit(ab);
                         if (d > reach || tx * cx + ty * cy < 0.7) return;
                         if (!hits.TryGetValue(ci, out var h) || d < h.D) hits[ci] = (_lanes[ci].Cum[i] + Dist(a, p), d);
                     });

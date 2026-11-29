@@ -22,6 +22,7 @@ import { Random } from "./random.ts";
 const AMBER_BRAKE = 3.0;  // on amber a car stops if it can at this, else it goes (as the game's AmberBrake); a tram at its service brake
 const HARD_BRAKE = 6.0;   // m/s^2: the most a car brakes for a light it would not clear before the red (a tram: 2.8)
 const LOOK = 120;         // m ahead a mover plans and reads
+const LONGEST = Math.max(...Object.values(MODE_PARAMS).map(p => p.length));   // m: the longest body (a tram's)
 const GAP_ACCEPT = 4.5;   // s: one that gives way goes when the other's next is further than this (the game's AcceptGap)
 const START_LAG = [0.2, 0.6];   // s: a standing car starts this long after it may
 const CHANGE_TIME = 2.5;  // s a lane change takes from one line to the other
@@ -324,8 +325,9 @@ export class Simulation {
     const put = (lane: number, c: Car, s: number) => this.put(lane, c, s);
     for (const c of this.cars) {
       put(c.lane, c, c.s);
-      // a car changing lanes still takes room on the lane it left (its ghost)
-      if (c.from >= 0) this.buckets[c.from].push({ car: c, s: c.fromArc });
+      // a car changing lanes still takes room on the lane it left (its ghost), and on the lanes running in it (a rider beside it
+      // rode into a car leaving the kerbside lane)
+      if (c.from >= 0) put(c.from, c, c.fromArc);
       // and its body on the lanes behind its front
       for (const h of c.hist) if (h.lane !== c.lane && c.odo - c.len < h.start + lanes[h.lane].length) put(h.lane, c, c.odo - h.start);
     }
@@ -459,17 +461,23 @@ export class Simulation {
       for (let k = -1; k < c.plan.length && dist < LOOK; k++) {
         if (k >= 0) l = c.plan[k];
         const from = k < 0 ? c.s : -Infinity;
+        // (the nearest back, not the nearest front: a car behind a tram's front on its stretch of street went on to the car beyond
+        // it and drove through the tram)
         for (const e of this.buckets[l]) {
           if (!this.follows(c, e.car) || e.s <= from + 1e-6) continue;
+          if (dist + e.s - LONGEST >= gap) break;
           const gp = dist + e.s - e.car.len;
           if (gp < gap) { gap = gp; vLead = e.car.v; c.lead = e.car.id; }
-          break;
         }
         // lanes merging into this one (a rider's lane and the car lane into one car path): one nearer the merge on another of them
         // is ahead, a tie to the earlier one (they entered side by side)
         if (k >= 0 && dist < 30 && lanes[l].prev.length > 1) {
           const mine = k === 0 ? c.lane : c.plan[k - 1];
-          for (const p of lanes[l].prev) {
+          // (and those into a lane sharing this one from its start: a car and a rider entering a street from two paths, each on its
+          // own lane of it)
+          const into = lanes[l].prev.slice();
+          for (const sh of lanes[l].shares) if (sh.from < 1 && sh.otherFrom < 1) for (const q of lanes[sh.lane].prev) if (!into.includes(q)) into.push(q);
+          for (const p of into) {
             if (p === mine) continue;
             for (const e of this.buckets[p]) {
               if (!this.follows(c, e.car) || e.car.lane !== p) continue;
@@ -500,9 +508,9 @@ export class Simulation {
     if (c.from >= 0)
       for (const e of this.buckets[c.from]) {
         if (!this.follows(c, e.car) || e.s <= c.fromArc + 1e-6) continue;
+        if (e.s - LONGEST - c.fromArc >= gap) break;
         const gp = e.s - e.car.len - c.fromArc;
         if (gp < gap) { gap = gp; vLead = e.car.v; c.lead = e.car.id; }
-        break;
       }
     // a car that needs a lane change the car beside it ahead keeps it from: it drops back behind that car
     if (c.wantSide !== 0 && c.changeWhy === "ahead" && (c.mustChange || c.required)) {
@@ -541,7 +549,12 @@ export class Simulation {
             // a rider turning right on red where the arm allows it goes on, slowly (5.18)
             const sg = g.signals[to.signal];
             if (c.mode === RIDER && to.move === 4 && sg.arms[sg.groups[to.group]?.arm]?.bikeRightOnRed) v0 = Math.min(v0, Math.max(RIGHT_ON_RED, Math.sqrt(RIGHT_ON_RED * RIGHT_ON_RED + 2 * P.brake * Math.max(0, toLine))));
-            else if (c.amberGo !== l.id || c.v * c.v / (2 * Math.max(0.1, toLine)) < hardBrake) { stopAt = Math.min(stopAt, toLine - 0.3); c.why = "red"; }
+            else if (c.amberGo !== l.id || c.v * c.v / (2 * Math.max(0.1, toLine)) < hardBrake) {
+              stopAt = Math.min(stopAt, toLine - 0.3); c.why = "red";
+              // the first at the line asks for its turn on red and amber, before its green (riders on their longer green held a
+              // right-turn zone through a car's 4 s green)
+              if (a === "redAmber" && toLine < 2) this.askAhead(seq, k + 1);
+            }
           } else if (a === "amber") {
             // it stops if it can at its amber brake; else it goes, if it is over the line before the red at the speed it will drive
             // there (no faster than the junction's limit and its first curve); else it stops harder. One that went checks again as
@@ -584,6 +597,10 @@ export class Simulation {
         for (const z of l.zones) {
           const toZone = along + z.at;
           if (toZone < -c.len || c.gates.includes(z.id) || toZone > brake + 6) continue;
+          // (a crosswalk just before a junction: only if the junction's zones could be taken too, else it waits at the line: a turning
+          // car waiting for a gap stood on the crosswalk through the walkers' green)
+          const beforeJunction = nextLane !== null && nextLane.junction && !c.claimed.includes(nextLane.id) && l.length - z.at < 8;
+          if (beforeJunction && !this.claim(c, k + 1, seq, true)) { stopAt = Math.min(stopAt, Math.max(0, toZone - 0.5)); held = true; break; }
           if (!this.gate(c, l, z, along, gap, vLead)) { stopAt = Math.min(stopAt, Math.max(0, toZone - 0.5)); held = true; break; }
         }
         if (held) break;
@@ -594,7 +611,10 @@ export class Simulation {
         const toStart = along + l.length;
         if (toStart <= brake + 6) {
           const a = stateAt(g.signals[nextLane.signal], nextLane.group, this.t);
-          if (a !== "green" || this.greenLeft(nextLane) < LAST_GREEN) {
+          // (one already waiting at the kerb goes on any green left: a turning car clearing the crosswalk took 2 s of J14's 4 s
+          // green each cycle, and the walkers by the kerb never had the last 2.5 s of it free)
+          const waited = c.v < 0.3 && c.still >= 1;
+          if (a !== "green" || this.greenLeft(nextLane) < (waited ? 0.5 : LAST_GREEN)) {
             if (c.claimed.includes(nextLane.id)) this.unclaim(c);
             stopAt = Math.min(stopAt, Math.max(0, toStart - 0.3));
             c.why = "red";
@@ -713,13 +733,29 @@ export class Simulation {
     }
     // one on the other side has asked for its turn for long enough: no more from this side until it has gone (a zone that a stream
     // from one side kept held starved the other)
-    if (this.askLane[z.id] >= 0 && this.askLane[z.id] !== l.id && this.t - this.askLast[z.id] <= 0.5 && this.t - this.askSince[z.id] > 2) {
+    // (at once between two lit lanes: the asker stands at its line on a green that may last 4 s, and a stream of riders on its own
+    // longer green kept a right-turn zone held through every one of them)
+    const patience = l.signal >= 0 && this.graph.lanes[z.other].signal >= 0 ? 0.3 : 2;
+    if (this.askLane[z.id] >= 0 && this.askLane[z.id] !== l.id && this.t - this.askLast[z.id] <= 0.5 && this.t - this.askSince[z.id] > patience) {
       c.why = "turn";
       c.waitFor = z.other;
       return false;
     }
-    if (z.yields && this.coming(z)) { c.why = "gap"; c.waitFor = z.other; return false; }
+    if (z.yields && this.coming(z, l.id)) { c.why = "gap"; c.waitFor = z.other; return false; }
     return true;
+  }
+
+  /** Asks for its turn at the zones of the junction lanes from `seq[k]` on that it does not give way at. */
+  private askAhead(seq: number[], k: number): void {
+    const lanes = this.graph.lanes;
+    for (let i = k; i < seq.length && lanes[seq[i]].junction; i++) {
+      const l = lanes[seq[i]];
+      for (const z of l.zones) {
+        if (z.yields) continue;
+        if (this.askLane[z.id] < 0 || this.t - this.askLast[z.id] > 0.5) { this.askLane[z.id] = l.id; this.askSince[z.id] = this.t; }
+        if (this.askLane[z.id] === l.id) this.askLast[z.id] = this.t;
+      }
+    }
   }
 
   private take(c: Car, l: Lane, z: Zone, start: number): void {
@@ -734,7 +770,7 @@ export class Simulation {
    * Claims every conflict zone of the junction lanes from seq[k] on (two cores back to back are one chain), all or none: free of
    * others from another side, past them a gap where its lane gives way, and (cars and trams) room on the lane after the chain.
    */
-  private claim(c: Car, k: number, seq: number[]): boolean {
+  private claim(c: Car, k: number, seq: number[], dry = false): boolean {
     const lanes = this.graph.lanes;
     const chain: Lane[] = [];
     for (let i = k; i < seq.length && lanes[seq[i]].junction; i++) chain.push(lanes[seq[i]]);
@@ -744,6 +780,7 @@ export class Simulation {
     if (exit >= 0 && (c.mode === CAR || c.mode === TRAM))
       for (const e of this.buckets[exit]) if (this.follows(c, e.car) && e.s - e.car.len < c.len + 1.5 + (c.mode === CAR ? END_BAND : 0) && e.car.v < 3) { c.why = "room"; return false; }
     for (const l of chain) for (const z of l.zones) if (!this.free(c, l, z)) return false;
+    if (dry) return true;
     // take them: released when its rear has passed each zone
     let start = c.odo + (lanes[c.lane].length - c.s);
     for (let i = 0; i < k - 1; i++) start += lanes[seq[i + 1]].length;
@@ -772,14 +809,19 @@ export class Simulation {
    * One on the other lane of a zone this lane gives way at, or on the lanes into it planning that lane, would reach the zone within the
    * accepted gap (a walker by the kerb at a zebra, a tram coming).
    */
-  private coming(z: Zone): boolean {
+  private coming(z: Zone, own: number): boolean {
     const lanes = this.graph.lanes;
+    const other = lanes[z.other];
     const check = (lane: number, before: number, depth: number): boolean => {
       for (const e of this.buckets[lane]) {
         if (before > 0 && !e.car.plan.slice(0, 4).includes(z.other)) continue;   // passing by, not coming this way
         // standing for something else (its light, a zone): not coming (a walker at the kerb by its red kept a turning car waiting,
         // whose queue held the crosswalk that walker needed)
-        if (e.car.v < 0.3 && e.car.why !== "free" && e.car.why !== "lead") continue;
+        // (but one standing for this very zone is: a walker on its green waiting for a turning car to clear it was starved by the next)
+        // (nor one at its red whose green comes before this one is across: riders and turning cars took J14's crosswalk just before
+        // the walkers' 4 s green and held it through it)
+        if (e.car.v < 0.3 && e.car.why !== "free" && e.car.why !== "lead" && !(e.car.waitFor === own && (e.car.why === "zone" || e.car.why === "turn"))
+          && !(e.car.why === "red" && other.signal >= 0 && other.group >= 0 && stateAt(this.graph.signals[other.signal], other.group, this.t + GAP_ACCEPT) === "green")) continue;
         const d = before + z.otherAt - e.s;
         if (e.s - e.car.len > z.otherOut && before === 0) continue;   // past it
         if (d < -e.car.len) continue;
