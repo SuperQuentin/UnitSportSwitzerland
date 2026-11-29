@@ -103,7 +103,9 @@
   strip on its right), `offset zigzag mm, from varint cm, to varint cm (0 = to the end)`: a polyline the decoder rebuilds with
   `RoadPaintGeometry.AlongTransition` and appends to the tile's paint (so they come back after PNT2's; `PaintInFileOrder`). The
   game builds the piece from it (`SegmentSections`: carriageway edges and bands per point, kerb heights and the path's kind
-  from the segment's sides); an older build ignores both and draws the plain street. Self-check `--format-check`.
+  from the segment's sides); an older build ignores both and draws the plain street. Self-check `--format-check`. A street
+  with an explicit cross section (#2113, `roadgen-design-model`) is a transition of two stations, its strips constant; its
+  `StripKind`s include `Parking` (8) and `Tram` (9), in the carriageway with no traffic (an older build reading one draws asphalt).
 - **`JPTH`** junction paths (#818 phase 5, #709, `RoadJunctionPath.cs`, `junction-planner`): `version u8` (1; skipped whole when
   unknown), `count varint`, per path `junction varint` (the core's cap in the tile), its two ends (`x, y, z, offset` zigzag cm: where
   the arm's road meets the mouth on its centreline, tile-local, possibly just past the tile's edge, and the lane's offset right of

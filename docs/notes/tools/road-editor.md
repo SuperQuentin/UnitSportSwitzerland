@@ -21,7 +21,16 @@ RoadGen (WebAssembly in the page's Web Worker, `roadgen-wasm`) checks the design
   Only topology an edit touches changes: a loaded design is not rewritten.
 - `profile.ts`: the preview section from a profile: lanes 3 m (3.75 on a motorway, #700), the TLM class's nominal width
   where lanes are not mapped, bike lane 1.5 m, track 2 m, sidewalk 2 m, tram 3 m. It is a preview: RoadGen's layout comes
-  with the build.
+  with the build. An explicit profile (#2113) is drawn as it is (its widths are RoadGen's), and every section lies with the
+  carriageway's middle on the line, as RoadGen lays it. `ruleProfile` turns the rules' preview into strips (where explicit mode
+  starts from).
+- **Explicit strips** (#2113, `panel.ts`'s cross section): "By the rules" or "Explicit strips", for the road or the selected
+  stretch (`roadgen-design-model`). Explicit: the section drawn to scale with a grip on each strip's right edge (drag: the strip
+  resizes live in 5 cm steps within its kind's bounds, one edit on release), a row per strip (kind, width typed, a lane's or
+  bike lane's way, a lane's arrows, move left or right, remove), "+ Add strip" (a band at the right edge, a carriageway strip at
+  the carriageway's right), "Reset to the rule's profile" (the strips gone, the sidewalks and bike lanes kept as the tags the rules
+  read). Switching to explicit drops the stretch's own counts, arrows and side tags (the strips carry them). A strip RoadGen
+  rejects is marked red with its error. Check: `explicit-browser.mjs`.
 - `render.ts`: the canvas. Under everything the area and its km grid. Then the last build (`../plan.ts`, shared with the lights
   page); while a rebuild runs, only its tiles grey (below). Over the stale tiles, or with no build, the preview. Then markers,
   errors, handles, the road being drawn.
@@ -138,6 +147,10 @@ on it through `traffic-view.ts`'s `Traffic`. The endpoints and their rates come 
   `editor.apply`, the path a release takes, and times each to its drawn result, split into check, worker, page and queue. It
   also checks that a burst coalesces, prints medians and maxima, and writes `timing.json` and two pictures: a rebuild under way,
   then its result.
+- `node tools/traffic-web/explicit-browser.mjs http://127.0.0.1:PORT/editor.html OUT_DIR` (#2113): opens `explicit-sections.json`, checks the
+  build's street sections hold the strips as given, drags a lane's grip (3.25 to 3.5 m: the design and the next build), types a lane
+  too narrow (its row marked, the error by its path, undone), switches a road of the rules to explicit strips, adds one, resets it;
+  screenshots `panel.png`, `panel-error.png`, `junction.png`, `parking.png`.
 - `cdp.mjs`: the headless browser over the DevTools protocol, shared by the browser checks.
 - What was not felt by hand: `tests/TO-TEST-BY-HUMAN.md`.
 
