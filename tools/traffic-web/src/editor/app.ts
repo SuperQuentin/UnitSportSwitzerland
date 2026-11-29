@@ -344,10 +344,12 @@ function snapAt(x: number, y: number, alt: boolean, except?: Pt, d = design): { 
 function setTool(t: "select" | "draw") {
   if (tool === "draw" && t !== "draw") finishDrawing();
   tool = t;
+  if (t !== "draw") drawing = null;
   document.body.dataset.tool = t;
   toolSelect.setAttribute("aria-pressed", String(t === "select"));
   toolDraw.setAttribute("aria-pressed", String(t === "draw"));
-  if (t === "draw") { drawing = []; setDrawBar(); }
+  if (t === "draw") drawing = [];
+  setDrawBar();
   snap = null;
 }
 
@@ -491,8 +493,6 @@ function release(e: PointerEvent) {
   if (d.kind === "node") {
     const s = snapAt(x, y, e.altKey, d.from);
     edit("Move a point", dd => { moveNode(dd, d.from, s.at); }, { kind: "node", at: s.at });
-    selection = valid(selection, design);
-    if (!selection) select(null); else panel();
   } else if (d.kind === "insert") {
     const s = snapAt(x, y, e.altKey);
     edit("Insert a point", dd => { insertPoint(dd, d.road, d.seg, s.at); }, { kind: "road", id: d.road });

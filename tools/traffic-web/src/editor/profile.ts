@@ -73,7 +73,8 @@ export function section(r: Road, s?: Stretch): Section {
   if (bike) {
     const bw = bike === "track" ? 2 : 1.5;
     // a one-way road's bike lane runs on its traffic's right only, unless the cycleway is the opposite way's
-    const left = ow === 0 || cw.startsWith("opposite"), right = ow === 0 || !cw.startsWith("opposite");
+    const opposite = (cw ?? "").startsWith("opposite");
+    const left = ow === 0 || opposite, right = ow === 0 || !opposite;
     if (right) strips.push({ kind: bike, width: bw, dir: 1 });
     if (left) strips.unshift({ kind: bike, width: bw, dir: -1 });
   }

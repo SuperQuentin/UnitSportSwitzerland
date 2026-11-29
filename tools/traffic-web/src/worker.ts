@@ -24,15 +24,18 @@ const t0 = performance.now();
 // own main thread in a worker). So: import first, then listen, then tell the page it may send.
 const { dotnet } = await import(new URL("../_framework/dotnet.js", import.meta.url).href);
 
-async function start(): Promise<any> {
-  if (bench) return bench;
-  const runtime = await dotnet.create();
-  runtime.setModuleImports("roadgen", { log: (line: string) => post({ type: "log", line }) });
-  const exports = await runtime.getAssemblyExports("RoadGenWasm");
-  bench = exports.UnitSport.Tools.RoadGenWasm.Bench;
-  startup = (performance.now() - t0) / 1000;
-  post({ type: "log", line: `[worker] .NET runtime up in ${startup.toFixed(2)} s` });
-  return bench;
+// one start, shared: the editor posts a check and a build at once, and a second dotnet.create() fails ("already loaded")
+let starting: Promise<any> | null = null;
+function start(): Promise<any> {
+  return starting ??= (async () => {
+    const runtime = await dotnet.create();
+    runtime.setModuleImports("roadgen", { log: (line: string) => post({ type: "log", line }) });
+    const exports = await runtime.getAssemblyExports("RoadGenWasm");
+    bench = exports.UnitSport.Tools.RoadGenWasm.Bench;
+    startup = (performance.now() - t0) / 1000;
+    post({ type: "log", line: `[worker] .NET runtime up in ${startup.toFixed(2)} s` });
+    return bench;
+  })();
 }
 
 self.onmessage = async (e: MessageEvent<Msg>) => {

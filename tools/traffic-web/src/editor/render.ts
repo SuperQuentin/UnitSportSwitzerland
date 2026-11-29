@@ -387,7 +387,8 @@ export class Renderer {
     const target = 120 / this.view.scale;
     const nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].find(v => v >= target * 0.6) ?? 10000;
     const px = nice * this.view.scale;
-    const x = canvas.clientWidth - px - 24, y = canvas.clientHeight - 22;
+    // bottom centre: the inspector covers the right, the status the left
+    const x = canvas.clientWidth / 2 - px / 2, y = canvas.clientHeight - 22;
     ctx.fillStyle = "rgba(18,20,24,0.72)";
     ctx.beginPath(); ctx.roundRect(x - 10, y - 20, px + 20, 30, 8); ctx.fill();
     ctx.strokeStyle = "white"; ctx.lineWidth = 2;
