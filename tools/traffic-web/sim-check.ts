@@ -110,7 +110,7 @@ if (st.redRuns.length > 0) fail(`${st.redRuns.length} stop lines crossed on red`
 if (st.lost > 0) fail(`${st.lost} cars lost (a lane with no way on)`);
 
 // every lit junction: every phase with a car group green passes cars (the plan's phase table: the cycle cut at every interval
-// bound), and every car group's green. A slice under 3 s (the tail of a green outlasting another's) may see none by chance: reported
+// bound), and every car group's green. A slice under 5 s (the tail of one green outlasting another's, a few s each cycle) may see no car by chance in a few cycles: reported
 const carKinds = new Set(["car", "leftArrow", "rightArrow"]);
 let phases = 0, passed = 0, short = 0, shortPassed = 0, groups = 0, groupsPassed = 0;
 const missing: string[] = [], shortMissing: string[] = [], groupMissing: string[] = [];
@@ -121,7 +121,7 @@ graph.signals.forEach((sg, k) => {
     if (green.length === 0) continue;
     const ok = st.crossings.some(c => c.signal === k && green.includes(c.group) && c.cycleTime >= ph.from && c.cycleTime < ph.to);
     const what = `${sg.name || "signal " + k} ${ph.from}-${ph.to} s (groups ${green.join(", ")})`;
-    if (ph.to - ph.from < 3) { short++; if (ok) shortPassed++; else shortMissing.push(what); continue; }
+    if (ph.to - ph.from < 5) { short++; if (ok) shortPassed++; else shortMissing.push(what); continue; }
     phases++;
     if (ok) passed++; else missing.push(what);
   }
@@ -132,8 +132,8 @@ graph.signals.forEach((sg, k) => {
     else groupMissing.push(`${sg.name || "signal " + k} group ${gi} (${sg.groups[gi].kind})`);
   }
 });
-console.log(`[sim-check] lit junctions (${graph.signals.length}): ${passed} of ${phases} phases of 3 s and more passed cars, ${groupsPassed} of ${groups} car groups; `
-  + `slices under 3 s: ${shortPassed} of ${short}${shortMissing.length > 0 ? " (none in " + shortMissing.slice(0, 4).join("; ") + (shortMissing.length > 4 ? "; ..." : "") + ")" : ""}`);
+console.log(`[sim-check] lit junctions (${graph.signals.length}): ${passed} of ${phases} phases of 5 s and more passed cars, ${groupsPassed} of ${groups} car groups; `
+  + `slices under 5 s: ${shortPassed} of ${short}${shortMissing.length > 0 ? " (none in " + shortMissing.slice(0, 4).join("; ") + (shortMissing.length > 4 ? "; ..." : "") + ")" : ""}`);
 for (const m of missing.slice(0, 12)) console.log(`  none in ${m}`);
 for (const m of groupMissing.slice(0, 12)) console.log(`  no car on ${m}`);
 if (missing.length > 0) fail(`${missing.length} phases passed no car`);

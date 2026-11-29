@@ -52,15 +52,15 @@ are the reference for behaviour; the export carries the geometry the game works 
 
 ## Checks: `node tools/traffic-web/sim-check.ts <export dir> [--minutes 10] [--seed 1] [--rate 1]`
 
-No two cars overlap (bodies, every second); no car crosses a stop line on red or red-amber; every lit junction's phases of 3 s and
-more and every fed car group pass cars (slices under 3 s, the tail of one green outlasting another's, are reported); no gridlock:
+No two cars overlap (bodies, every second); no car crosses a stop line on red or red-amber; every lit junction's phases of 5 s and
+more and every fed car group pass cars (slices under 5 s, the tail of one green outlasting another's, are reported); no gridlock:
 no car stands longer than four of the longest cycle at any time (477 s on the test region) and the last half's arrivals keep up
 (85 %); the same seed twice gives the same positions, another seed others. A car may miss a few greens where two lights 150 m
 apart spill back into each other (J5a/J5b: J5b's red queue fills the link during J5a's green for one movement; up to 356 s,
 clearing again within minutes); a gridlock never clears.
 
-Test region (Nov 29, 1,138 cars/min from 107 generators, the region's own rates, #1134): seeds 1-4, 10 min, and seed 7, 20 min:
-**0 overlaps, 0 red runs, 172/172 phases, 253/253 groups, no gridlock**, 87-96 % arrivals, 10,600 cars per 10 min, about 2,800 on the
+Test region (Nov 29, 1,138 cars/min from 107 generators, the region's own rates, #1134): seeds 1-6, 10 min, and seed 7, 20 min:
+**0 overlaps, 0 red runs, 86/86 phases of 5 s and more, 253/253 car groups, no gridlock** (longest wait 148-356 s), 87-96 % arrivals, 10,600 cars per 10 min, about 2,800 on the
 roads at once; 14-20x real time in node (dt 0.1). The design built in memory (`--bench-design`) the same.
 
 ## Page
@@ -80,6 +80,7 @@ below 1.2 px/m), Play/Pause and Speed for cars and lights, the Cars toggle, Seed
 - A path's band width (5 m at a wide mouth) made opposing lanes 3 m apart "meet"; a narrow arm's two directions 1.99 m apart too.
 - The amber dilemma: a car that went at 66 m slowed for the turn after the line and crossed on red.
 - A car not first in line followed the car ahead into the junction without claiming its zones, and met a crossing car.
+- A red light past the claimed junction (J5b behind J5a) gave the claims back every other step: the car drove in without them.
 - The game's test project linked `src/World/ConflictPoints.cs` by path (moved to TerrainFormat).
 
 ## Not done (follow-ups)

@@ -460,8 +460,9 @@ export class Simulation {
         }
       }
       if (stopAt < Infinity) {
-        // stopping for the light before the junction: what it claimed on green is free again for the others
-        if (!lane.junction && c.claimed.length > 0) this.unclaim(c);
+        // stopping for the light before the junction it claimed: its zones are free again for the others (not for a light past them:
+        // the next junction's red behind J5a's zones took them away every other step, and it drove in without them)
+        if (!lane.junction && c.claimed.length > 0 && seq.indexOf(c.claimed[0]) > k) this.unclaim(c);
         break;
       }
       // the junction lanes after this road lane: enter only holding their zones, with room past them
