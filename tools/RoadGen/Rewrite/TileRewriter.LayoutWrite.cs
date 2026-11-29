@@ -1,6 +1,7 @@
 namespace UnitSport.Tools.RoadGen.Rewrite;
 
 using System.Globalization;
+using System.Text.Json.Nodes;
 using UnitSport.Terrain.Format;
 using UnitSport.Tools.RoadGen.Geometry;
 using UnitSport.Tools.RoadGen.Layout;
@@ -975,14 +976,24 @@ public static partial class TileRewriter
                     && Math.Abs(jp.Centre.X - double.Parse(te, System.Globalization.CultureInfo.InvariantCulture)) < 20
                     && Math.Abs(jp.Centre.Y - double.Parse(tn, System.Globalization.CultureInfo.InvariantCulture)) < 20)
                 {
-                    var names = plan.Groups.Select(g => new { kind = g.Kind.ToString(), moves = g.Moves.ToString(), arm = g.Arm,
-                        heading = plan.Arms[g.Arm].Heading,
-                        green = g.Intervals.Where(v => v.Aspect == SignalAspect.Green).Select(v => new[] { v.From, v.To }).ToArray() }).ToArray();
-                    var rows = Enumerable.Range(0, plan.Groups.Count).Select(g => Enumerable.Range(0, plan.Groups.Count)
-                        .Select(h => float.IsNaN(table[g, h]) ? (float?)null : table[g, h]).ToArray()).ToArray();
+                    // JSON nodes, not an anonymous type: the reflection serializer is off in a trimmed build (#2088); same bytes
+                    static JsonArray Arr<T>(IEnumerable<T> items, Func<T, JsonNode?> node) => new(items.Select(node).ToArray());
+                    var names = Arr(plan.Groups, g => new JsonObject
+                    {
+                        ["kind"] = g.Kind.ToString(), ["moves"] = g.Moves.ToString(), ["arm"] = g.Arm,
+                        ["heading"] = plan.Arms[g.Arm].Heading,
+                        ["green"] = Arr(g.Intervals.Where(v => v.Aspect == SignalAspect.Green), v => new JsonArray(v.From, v.To)),
+                    });
+                    var rows = Arr(Enumerable.Range(0, plan.Groups.Count), g => Arr(Enumerable.Range(0, plan.Groups.Count),
+                        h => float.IsNaN(table[g, h]) ? null : (JsonNode)table[g, h]));
                     var conflict = plan.Conflicts();
-                    var kinds = Enumerable.Range(0, plan.Groups.Count).Select(g => Enumerable.Range(0, plan.Groups.Count).Select(h => conflict[g, h].ToString()).ToArray()).ToArray();
-                    File.WriteAllText(tfile, System.Text.Json.JsonSerializer.Serialize(new { centre = new[] { jp.Centre.X, jp.Centre.Y }, cycle = plan.Cycle, groups = names, times = rows, conflicts = kinds }));
+                    var kinds = Arr(Enumerable.Range(0, plan.Groups.Count), g => Arr(Enumerable.Range(0, plan.Groups.Count),
+                        h => (JsonNode)conflict[g, h].ToString()));
+                    File.WriteAllText(tfile, new JsonObject
+                    {
+                        ["centre"] = new JsonArray(jp.Centre.X, jp.Centre.Y), ["cycle"] = plan.Cycle, ["groups"] = names, ["times"] = rows,
+                        ["conflicts"] = kinds,
+                    }.ToJsonString());
                 }
             }
             // a corner a path crossing ends on is laid as beside a crosswalk (the user, Oct 14 2026)

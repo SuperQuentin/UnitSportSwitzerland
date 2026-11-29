@@ -12,6 +12,8 @@
     <!-- optimized in Debug too (#1716): the unit tests build the signal test region with it, 175 s unoptimized against
          29 s; Debug keeps its DEBUG asserts and full PDBs. Its commands already run with -c Release. -->
     <Optimize>true</Optimize>
+    <!-- #2088: trim-safe for the browser's RoadGen (tools/RoadGenWasm): a trim warning here is a bug there (analyzer only) -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
   </PropertyGroup>
 
   <ItemGroup>
@@ -21,6 +23,8 @@
   <ItemGroup>
     <!-- the cantons of the signal heads (TileRewriter.Cantons) where no repository is around the tool, as on the NAS (#1794) -->
     <EmbeddedResource Include="..\MapCore\switzerland.bin" LogicalName="switzerland.bin" WithCulture="false" Link="switzerland.bin" />
+    <!-- #2088: a trimmed host may drop them (feature UnitSport.Tools.RoadGen.EmbeddedCantons.IsSupported=false, the browser's) -->
+    <EmbeddedResource Include="ILLink.Substitutions.xml" LogicalName="ILLink.Substitutions.xml" WithCulture="false" />
   </ItemGroup>
 
 </Project>
