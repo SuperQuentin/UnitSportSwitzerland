@@ -69,7 +69,7 @@ public partial class TransitCheck : Node
     private float _yaw, _s, _v, _target;
     private int _pilot;   // 0 placing, 1 standing at a stop, 2 driving
     private int _at;
-    private double _placedAt = -1;
+    private double _placedAt = -1, _seenAt = -1;
 
     private void ServerTick(float dt)
     {
@@ -77,8 +77,11 @@ public partial class TransitCheck : Node
         if (vm == null || TransitService.Instance is not { } service) return;
         if (_placedAt < 0)
         {
-            var first = GetTree().GetNodesInGroup(FootPlayer.Group).OfType<FootPlayer>().FirstOrDefault(p => !p.Npc);
-            if (first == null) return;
+            // a player whose own state has come in (a proxy stands at the origin until then), settled a few seconds
+            var first = GetTree().GetNodesInGroup(FootPlayer.Group).OfType<FootPlayer>().FirstOrDefault(p => !p.Npc && p.NetTime > 0);
+            if (first == null) { _seenAt = -1; return; }
+            if (_seenAt < 0) _seenAt = _t;
+            if (_t - _seenAt < 4) return;
             var at = vm.Origin.ToWorld(first.Global) + new Vector3(0f, 0f, 14f);
             var ride = Rideable.Create((RideKind)98)!;
             var state = new VehicleState((RideKind)98, vm.Origin.ToGlobal(at), -Mathf.Pi / 2, Vector3.Zero, ride.MaxHealth,
@@ -101,7 +104,7 @@ public partial class TransitCheck : Node
                 new ServiceStop("Test B", vm.Origin.ToGlobal(_start + _dir * Leg)),
             };
             _transit = service.Register(TransitService.Parked(bus), new ServiceLine(TransitKind.Test, "Test line", stops));
-            _transit.Arrived(0, Net.ClockSync.ServerNow + StopFor);
+            _transit.Arrived(0, Net.ClockSync.SimNow + StopFor);
             _pilot = 1;
             return;
         }
@@ -129,7 +132,7 @@ public partial class TransitCheck : Node
                 _s = _target;
                 _v = 0f;
                 _pilot = 1;
-                _transit.Arrived(_at, Net.ClockSync.ServerNow + StopFor);
+                _transit.Arrived(_at, Net.ClockSync.SimNow + StopFor);
                 Log($"arrived at stop {_at} with {_transit.Riders.Count} aboard (boarded {_transit.Boarded})");
             }
         }
@@ -217,7 +220,10 @@ public partial class TransitCheck : Node
         _busWas = now;
         if (a == null || rec is not { Doors: TransitDwell.Phase.Driving } || speed < 3f) { if (_good >= 20 && a?.DeckOn == "") Finish(_bad == 0, $"{_good} samples of A seated on B's copy while it drove, {_bad} off"); return; }
         if (a.DeckOn != "v:" + BusName) return;   // A stepped off or not on yet
-        if (FootPlayer.SeatBodySpot(bus, Seat) is not { } seat) return;
+        // the seat the record says is taken (E took the nearest one to where A stood)
+        int taken = -1;
+        for (int i = 1; i < bus.Ride.Seats.Length; i++) if (rec.Value.Taken(i)) { taken = i; break; }
+        if (taken < 0 || FootPlayer.SeatBodySpot(bus, taken) is not { } seat) return;
         float off = a.GlobalPosition.DistanceTo(seat);
         if (off < 0.3f && a.PoseKind == FootPlayer.PoseSit) _good++;
         else if (_bad++ < 5) Log(string.Create(CultureInfo.InvariantCulture, $"A off its seat by {off:F2} m (pose {a.PoseKind}) at {speed:F1} m/s"));

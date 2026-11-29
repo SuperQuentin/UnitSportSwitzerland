@@ -7,6 +7,13 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Boarding a server-run vehicle (#2105 B1, the contract)
+
+Online, with a server-run test bus (`--transitcheck server` on the server, then walk up to the bus beside you).
+- [ ] Walk in through the open door while it stands, E at a seat → you sit facing forward, drawn seated, and the bus leaves only once its doors have shut
+- [ ] Ride seated, look round, and watch from a second client → you stay in your seat through acceleration and braking, the second client sees you seated in the same seat
+- [ ] At the next stop E (stand up), walk out of the open door → you stand beside your seat, then on the pavement; pressing a door button while it drives does nothing
+
 ## RoadGen in the browser: the lights page ([#2072](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2072), [#2061](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2061))
 
 `AOT=1 tools/traffic-web/build.sh E:/somewhere/traffic-web`, then `python -m http.server -d E:/somewhere/traffic-web/site 8765` and http://localhost:8765/ in Chrome or Edge, visible (checked headless only).

@@ -102,10 +102,10 @@ public partial class TransitService : Node
         /// <summary>Its dwell is over, its doors shut, nobody on a step: it may move on.</summary>
         public bool MayLeave => Dwell.MayLeave;
 
-        /// <summary>The pilot: standing at stop <paramref name="stop"/>, to leave at server time <paramref name="departAt"/>.</summary>
+        /// <summary>The pilot: standing at stop <paramref name="stop"/>, to leave at <paramref name="departAt"/> on the simulation clock (<c>ClockSync.SimNow</c>, the timetables' clock: it rides <c>/speed</c>).</summary>
         public void Arrived(int stop, double departAt)
         {
-            Dwell.Arrive(stop, Net.ClockSync.ServerNow, departAt);
+            Dwell.Arrive(stop, Net.ClockSync.SimNow, departAt);
             NextStop = stop;
             StopRequested = false;
         }
@@ -213,7 +213,7 @@ public partial class TransitService : Node
     public override void _PhysicsProcess(double delta)
     {
         if (!Multiplayer.IsServer()) return;
-        double now = Net.ClockSync.ServerNow;
+        double now = Net.ClockSync.SimNow;
         foreach (var key in _vehicles.Keys.ToList())
         {
             var v = _vehicles[key];
@@ -239,9 +239,11 @@ public partial class TransitService : Node
     /// <summary>Who is aboard, from the players' <c>DeckOn</c>; a seat whose sitter left is free again.</summary>
     private void Riders(Vehicle v)
     {
+        int was = v.Riders.Count;
         v.Riders.Clear();
         foreach (var p in _players())
             if (IsInstanceValid(p) && p.DeckOn == v.Key) v.Riders.Add(p.GetInstanceId());
+        if (v.Riders.Count != was) GD.Print($"[transit] {v.Key}: {v.Riders.Count} aboard");
         foreach (var (seat, who) in v.Seated.ToList())
             if (!v.Riders.Contains(who)) v.Seated.Remove(seat);
     }
@@ -283,7 +285,7 @@ public partial class TransitService : Node
     /// <summary>The server: a door button of a transit vehicle was pressed by someone at it.</summary>
     public void Button(Vehicle v)
     {
-        if (v.Dwell.Button(Net.ClockSync.ServerNow)) GD.Print($"[transit] {v.Key}: a door button opened the doors again");
+        if (v.Dwell.Button(Net.ClockSync.SimNow)) GD.Print($"[transit] {v.Key}: a door button opened the doors again");
     }
 
     /// <summary>The rider: a door button of the transit vehicle named <paramref name="deckKey"/> (it only reopens the doors during a dwell).</summary>
@@ -336,8 +338,9 @@ public partial class TransitService : Node
         {
             Riders(v);
             ulong who = asker.GetInstanceId();
-            // aboard, a seat that is one (0 is the wheel: the crew's), not someone else's
-            if (v.Riders.Contains(who) && seat > 0 && seat < v.Car.Ride.Seats.Length && !v.Seated.ContainsKey(seat))
+            // aboard (its DeckOn may come a moment after its ask: then standing within the vehicle's box), a seat that is
+            // one (0 is the wheel: the crew's), not someone else's
+            if ((v.Riders.Contains(who) || Within(asker, v)) && seat > 0 && seat < v.Car.Ride.Seats.Length && !v.Seated.ContainsKey(seat))
             {
                 foreach (var (s, p) in v.Seated.ToList()) if (p == who) v.Seated.Remove(s);
                 v.Seated[seat] = who;
@@ -347,6 +350,13 @@ public partial class TransitService : Node
         }
         if (peer == Multiplayer.GetUniqueId()) Answered(deckKey, granted);
         else RpcId(peer, MethodName.SeatAnswer, deckKey, granted);
+    }
+
+    /// <summary>A body standing within a vehicle's parked box (and a metre round it): aboard, whatever its DeckOn says yet.</summary>
+    private static bool Within(FootPlayer p, Vehicle v)
+    {
+        var size = v.Car.Ride.ParkedBox.Size;
+        return p.Global.DistanceTo(v.Car.Global) < Mathf.Max(size.X, Mathf.Max(size.Y, size.Z)) * 0.5f + 1f;
     }
 
     private void Free(long peer, string deckKey)
