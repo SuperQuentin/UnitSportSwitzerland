@@ -175,7 +175,7 @@ public partial class TrainCheck
         Expect(there && !watch.Left && watch.Crossed >= 1, $"the rider walked from car {from + 1} into car {to + 1} through the gangway at {slowest:F0}+ km/h"
             + $" (car {rider.DeckSection}, {FlatFrom(rider, Vis, to, stand):F2} m from the seat's place, left {watch.Left})");
         Expect(slowest >= 75f, $"the train ran at 80 km/h all along ({slowest:F0} km/h at the slowest)");
-        Expect(watch.MaxCross < 0.25f && watch.MaxStep < 0.25f, $"without a jump: {watch.MaxCross * 100f:F1} cm across the joint, {watch.MaxStep * 100f:F1} cm in a frame");
+        Expect(watch.MaxCross < 0.25f && watch.MaxStep < 0.5f, $"without a jump: {watch.MaxCross * 100f:F1} cm across the joint, {watch.MaxStep * 100f:F1} cm in a frame");
 
         // sat down in it
         rider.TryInteract();

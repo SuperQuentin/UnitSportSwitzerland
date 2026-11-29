@@ -111,6 +111,12 @@ public partial class FootPlayer
         public bool Measured;
         /// <summary>Airstairs (#417): the platform height its deck was built at.</summary>
         public float StairsHeight = float.NaN;
+        /// <summary>
+        /// A train's decks and cars as built (#2135): a copy's consist arrives after its first frames (its visual built again
+        /// for it), and a set kept from before had the old consist's decks and excepted cars that were gone.
+        /// </summary>
+        public VehicleDeck[]? Decks;
+        public AnimatableBody3D[]? Cars;
     }
 
     private readonly Dictionary<string, DeckSet> _decks = new();
@@ -148,6 +154,10 @@ public partial class FootPlayer
     private Vector3 _deckShown;
     private bool _deckShownValid;
     private int _deckShownSection;
+    /// <summary>The last published place seen, and how long the shown one has been held for its section to agree (#2135).</summary>
+    private Vector3 _deckPosSeen;
+    private float _deckHeld;
+    private const float DeckHoldMax = 0.3f;
 
     // ---- hosts ---------------------------------------------------------------------------------
 
@@ -203,14 +213,19 @@ public partial class FootPlayer
         _ => 0,
     };
 
+    /// <summary>A train's cars as drawn now (#2135), driven or parked; null for anything else.</summary>
+    private static AnimatableBody3D[]? TrainCarsOf(Node3D host) =>
+        ((host is FootPlayer p ? p._visual : (host as VehicleBody)?.Visual) as TrainVisual)?.Cars;
+
     /// <summary>
     /// A train's doors as a deck reads them (#2135): every door of every car together, open from half open (the driver's
     /// <c>Train.Doors</c>, a copy's <c>Anim.Y</c>, a parked train's flags). Null for anything else.
     /// </summary>
     private static byte? TrainDoorsOf(Node3D host) => host switch
     {
+        // a copy's from its pose: its own ride object is idle there (its Doors stay 0)
+        FootPlayer { Ride: RideKind.Train } copy when !copy.IsMultiplayerAuthority() => copy.Anim.Y > 0.5f ? (byte)0xFF : (byte)0,
         FootPlayer { _ride: Train own } => own.Doors > 0.5f ? (byte)0xFF : (byte)0,
-        FootPlayer { Ride: RideKind.Train } copy => copy.Anim.Y > 0.5f ? (byte)0xFF : (byte)0,
         VehicleBody { Ride: Train parked } => parked.DoorsWanted ? (byte)0xFF : (byte)0,
         _ => null,
     };
@@ -433,7 +448,8 @@ public partial class FootPlayer
         {
             string key = KeyOf(host);
             if (_decks.TryGetValue(key, out var known) && known.Host == host
-                && (known.Ride is not Airstairs || ReferenceEquals(known.Sections[0].Deck, known.Ride.Decks[0]))) continue;
+                && (known.Ride is not Airstairs || ReferenceEquals(known.Sections[0].Deck, known.Ride.Decks[0]))
+                && (known.Decks == null || ReferenceEquals(known.Decks, RideOfHost(host)!.Decks) && ReferenceEquals(known.Cars, TrainCarsOf(host)))) continue;
             if (known != null) FreeDeck(known);
             _decks[key] = BuildDeck(host, key, RideOfHost(host)!);
         }
@@ -446,6 +462,7 @@ public partial class FootPlayer
         var start = host switch { VehicleBody v => v.Velocity, FootPlayer p => p.WorldVelocity, _ => Vector3.Zero } with { Y = 0 };
         var set = new DeckSet { Host = host, Key = key, Ride = ride, Velocity = start.LimitLength(MotionCaps(ride).Start) };
         if (ride is Airstairs built) set.StairsHeight = built.DeckHeight;
+        if (ride is Train) { set.Decks = ride.Decks; set.Cars = TrainCarsOf(host); }
         foreach (var deck in ride.Decks)
         {
             var body = new StaticBody3D { Name = $"Deck_{key.Replace(':', '_')}_{deck.Section}", TopLevel = true, CollisionLayer = 0, CollisionMask = 0 };
@@ -594,6 +611,10 @@ public partial class FootPlayer
                 DeckSection = at.Deck.Section;
                 _carriedFrom = at.Frame;
                 _deckCarried = true;
+                // the place in the new section's frame with it, this step (#2135): written a frame apart, the two went out
+                // in different sends and every other peer drew the walker a car's length away for one
+                DeckPos = at.Frame.AffineInverse() * GlobalPosition;
+                DeckYaw = MathX.WrapAngle(Rotation.Y - YawOf(at.Frame));
             }
             Sway(at.Set, at.Deck, at.Frame, dt);
             return false;
@@ -988,12 +1009,24 @@ public partial class FootPlayer
     /// <summary>A remote copy aboard: where its vehicle is drawn, plus the published spot on it, eased. False when its vehicle is not here.</summary>
     private bool PlaceOnDeck(float dt)
     {
-        if (HostNamed(DeckOn) is not { } host || SectionFrame(host, DeckSection) is not { } node) { _deckShownValid = false; return false; }
+        if (HostNamed(DeckOn) is not { } host) { _deckShownValid = false; return false; }
+        // DeckSection comes on change (reliable), DeckPos with every send: across a train's joint (#2135) one can land a send
+        // before the other, a place read in the wrong car's frame, a car's length away. Until they agree (the section new but
+        // the place not, or the place a jump in the same section), the last spot is held, a moment at most
+        int section = DeckSection;
+        var pos = DeckPos;
+        bool newSection = _deckShownValid && section != _deckShownSection && pos == _deckPosSeen;
+        bool jumped = _deckShownValid && section == _deckShownSection && _deckShown.DistanceTo(pos) >= 1f;
+        bool hold = (newSection || jumped) && _deckHeld < DeckHoldMax;
+        _deckHeld = hold ? _deckHeld + dt : 0f;
+        _deckPosSeen = pos;
+        if (hold) (section, pos) = (_deckShownSection, _deckShown);
+        if (SectionFrame(host, section) is not { } node) { _deckShownValid = false; return false; }
         // eased between sends, but a jump (just boarded, just stood up, into the next car of a train: another frame) is taken at once
-        bool same = _deckShownValid && _deckShownSection == DeckSection && _deckShown.DistanceTo(DeckPos) < 1f;
-        _deckShown = same ? _deckShown.Lerp(DeckPos, MathX.Damp(14f, dt)) : DeckPos;
+        bool same = _deckShownValid && _deckShownSection == section && _deckShown.DistanceTo(pos) < 1f;
+        _deckShown = same ? _deckShown.Lerp(pos, MathX.Damp(14f, dt)) : pos;
         _deckShownValid = true;
-        _deckShownSection = DeckSection;
+        _deckShownSection = section;
         var frame = node.GlobalTransform.Orthonormalized();
         GlobalPosition = frame * _deckShown;
         Rotation = new Vector3(0, YawOf(frame) + DeckYaw, 0);

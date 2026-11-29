@@ -69,6 +69,8 @@ public partial class FootPlayer
     private Node3D? _sitAboard;
     private string _sitAboardKey = "";
     private int _sitSection;
+    // the seat's index and, in a train, the code its numbering is of (#2135: found again in the train's next form)
+    private int _sitSeat, _sitCode;
     private Vector3 _sitStandLocal;
 
     /// <summary>
@@ -94,6 +96,8 @@ public partial class FootPlayer
         _sitAboard = vehicle;
         _sitAboardKey = key;
         _sitSection = s.Section;
+        _sitSeat = seat;
+        _sitCode = (ride as Train)?.Code ?? 0;
         // carried by the seat's own car (#2135: a train's seat near a gangway can be the next car's)
         if (DeckSection != s.Section)
         {
@@ -125,7 +129,8 @@ public partial class FootPlayer
     /// </summary>
     public byte RideDoors
     {
-        get => _ride switch
+        // a train's copy (the server's of a player's train, #2135): its doors from its pose, its own ride object idle here
+        get => Ride == RideKind.Train && !IsMultiplayerAuthority() ? (byte)(Anim.Y > 0.5f ? 1 : 0) : (byte)(_ride switch
         {
             Steamer s => s.DoorsOpen,
             Truck { IsBus: true } b => b.DoorsOpen,
@@ -133,7 +138,7 @@ public partial class FootPlayer
             Train t => (byte)(t.Doors > 0.5f ? 1 : 0),
             null when Ride == RideKind.Train => (byte)(Anim.Y > 0.5f ? 1 : 0),
             _ => 0,
-        };
+        });
         set
         {
             if (_ride is Steamer s) s.DoorsOpen = value;

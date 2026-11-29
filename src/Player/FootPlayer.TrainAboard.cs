@@ -46,22 +46,35 @@ public partial class FootPlayer
         {
             // the new form never came (or the rider left): the vehicle-vanishing path takes it from here
             EndDeckMove();
-            if (Sitting && _sitAboard == null) StandUpFromSeat();
+            if (Sitting && _sitAboard == null)
+            {
+                // up where the body is, not where it sat down (the train has run on since)
+                _sitStand = GlobalPosition + Vector3.Up * 0.05f;
+                StandUpFromSeat();
+            }
             return false;
         }
         if (HostNamed(DeckOn) is not { } host || RideOfHost(host) is not { Walkable: true } ride) return true;
         if (Sitting && _sitAboard == null)
         {
-            // the seat under the body, in the new form's numbering
-            int best = -1;
-            float bestDist = 0.4f;
-            for (int i = 1; i < ride.Seats.Length; i++)
-                if (SeatBodySpot(host, i) is { } spot && spot.DistanceTo(GlobalPosition) < bestDist) { bestDist = spot.DistanceTo(GlobalPosition); best = i; }
-            if (best < 0 || SectionFrame(host, ride.Seats[best].Section) is not { } node || AisleSpot(host, ride, best) is not { } stand) return true;
+            // the same seat in the new form's numbering: turned round with the train when it is driven from its other end
+            int best = _sitSeat;
+            if (ride is Train now && _sitCode != 0 && now.Code != _sitCode)
+            {
+                var (consist, reversed) = TrainParking.FromCode(_sitCode);
+                best = TrainInterior.Turned(_sitSeat, RollingStock.Spec(consist, reversed), now.Spec);
+            }
+            // and its car posed here (a car still at the origin is not drawn yet)
+            if (best <= 0 || best >= ride.Seats.Length || SeatBodySpot(host, best) is not { } at || at.DistanceTo(GlobalPosition) > 3f
+                || SectionFrame(host, ride.Seats[best].Section) is not { } node || AisleSpot(host, ride, best) is not { } stand) return true;
+            _sitSeat = best;
+            _sitCode = (ride as Train)?.Code ?? 0;
             _sitAboard = host;
             _sitSection = ride.Seats[best].Section;
             _sitStandLocal = node.GlobalTransform.Orthonormalized().AffineInverse() * stand;
             DeckSection = _sitSection;
+            // on the seat as this form draws it (a parked train stands a hand's breadth from where its copy ran)
+            if (SeatBodySpot(host, best) is { } seat) GlobalPosition = seat;
         }
         else if (!Sitting)
         {

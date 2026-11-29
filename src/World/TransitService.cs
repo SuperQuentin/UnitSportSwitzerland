@@ -257,7 +257,14 @@ public partial class TransitService : Node
     public string? MovedTo(string deckKey) =>
         _movedTo.Count > 0 && _movedTo.TryGetValue(deckKey, out var m) && Time.GetTicksMsec() / 1000.0 < m.Until ? m.To : null;
 
-    private void Note(string from, string to) => _movedTo[from] = (to, Time.GetTicksMsec() / 1000.0 + MoveHold);
+    private void Note(string from, string to)
+    {
+        // a move back (parked and got back into within the hold) ends the last one: a rider must not bounce between the two
+        _movedTo.Remove(to);
+        double now = Time.GetTicksMsec() / 1000.0;
+        foreach (var key in _movedTo.Where(m => now >= m.Value.Until).Select(m => m.Key).ToList()) _movedTo.Remove(key);
+        _movedTo[from] = (to, now + MoveHold);
+    }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void MovedRpc(string from, string to) => Note(from, to);
