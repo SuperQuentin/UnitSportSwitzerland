@@ -114,7 +114,11 @@ public partial class SteamerService : Node
 
     internal static IEnumerable<FootPlayer> Humans() => BotDirector.Instance?.Humans() ?? [];
 
-    private static string Clock(int s) => $"{s / 3600 % 24:00}:{s / 60 % 60:00}";
+    private static string Clock(int s)
+    {
+        s = (s % 86400 + 86400) % 86400;
+        return $"{s / 3600:00}:{s / 60 % 60:00}";
+    }
 
     /// <summary>
     /// One steamer of a line: on paper (<see cref="Captain"/> null) or sailing with its captain. Its run, its next landing and
