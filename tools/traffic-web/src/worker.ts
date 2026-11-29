@@ -8,10 +8,13 @@
 //   in:  { cmd: "validate", id, design }            out: { type: "checked", id, errors: string (a JSON array of DesignErrors) }
 //   in:  { cmd: "design", id, design, reset? }      out: { type: "built", id, result: string (JSON), json?: ArrayBuffer } | { type: "error", id, message }
 //        `design` checked and built from the last build (RoadGenWasm's BuildDesign); `reset` builds it whole
+// The OSM import (#2090, src/import/osm-dialog.ts):
+//   in:  { cmd: "importOsm", id, osm, options }   out: { type: "imported", id, result: string (RoadGenWasm's ImportOsm JSON) }
 
 type Msg = { cmd: "build"; design?: string; blocks: number; verbose: boolean }
   | { cmd: "validate"; id: number; design: string }
-  | { cmd: "design"; id: number; design: string; reset?: boolean };
+  | { cmd: "design"; id: number; design: string; reset?: boolean }
+  | { cmd: "importOsm"; id: number; osm: string; options: string };
 
 const post = (m: unknown, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 
@@ -40,6 +43,11 @@ function start(): Promise<any> {
 
 self.onmessage = async (e: MessageEvent<Msg>) => {
   const m = e.data;
+  if (m.cmd === "importOsm") {
+    try { post({ type: "imported", id: m.id, result: (await start()).ImportOsm(m.osm, m.options) }); }
+    catch (err) { post({ type: "error", id: m.id, message: String((err as Error)?.stack ?? err) }); }
+    return;
+  }
   if (m.cmd === "validate" || m.cmd === "design") {
     try {
       const b = await start();

@@ -26,6 +26,15 @@ Build and serve as above, then http://localhost:8765/editor.html in Chrome or Ed
 - [ ] Save, Open the saved file, drop a file on the page, New, Example → each loads; Example builds the whole test region in a minute or two.
 - [ ] On a phone or a touch screen: tap points, Finish road, drag a point, pan with one finger, pinch → it all works; the inspector is a sheet at the bottom.
 
+## Import from OpenStreetMap in the editor ([#2093](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2093), [#2090](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2090))
+
+Build and serve as above (`AOT=1` for imports of a few seconds), then http://localhost:8765/editor.html, visible. `import-browser.mjs` checked the dialog, a fixture and a live 500 m box headless, with scripted clicks.
+
+- [ ] Import OSM, paste a link from openstreetmap.org (zoomed on a junction you know), 1 km, Import → the status says Fetching, then Importing; the place opens, its roads, lights and crossings where you know them; "Map data © OpenStreetMap contributors" shows beside the inspector and its link opens the copyright page.
+- [ ] The dialog by keyboard: Tab through it, Enter imports, Esc closes; a place it cannot read ("Geneva") says why and keeps it open.
+- [ ] Export an area from openstreetmap.org (Export, a small box: a `.osm` file) and drop it on the page → it imports the same way, its box the file's.
+- [ ] Undo after an import → the design before it comes back; Save → the saved `.json` keeps its `source` (the attribution).
+
 ## Bus stop signs of TPG line 8 ([#2067](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2067), [#2064](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2064))
 
 After RoadGen rewrites the Geneva tiles with `transit_lines.json` in the chunks folder, in a window, Cartoon, `--date 2027-07-15 --time 12`.

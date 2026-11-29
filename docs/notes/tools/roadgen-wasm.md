@@ -12,7 +12,7 @@ browser's Web Worker, build the traffic-lights test region (`signal-test-region`
 - **`tools/RoadGenWasm`**: a `Microsoft.NET.Sdk.WebAssembly` host (net9.0, single-threaded, invariant globalization) referencing
   RoadGen and TerrainFormat. `[JSExport]`s: `RunDesign(designJson, edits, verbose)` (a design built in memory, exported, its first
   edits rebuilt), `Run(root, blocks, verbose)` (the test region through the runtime's in-memory file system), `Json()`, `States()`,
-  `Export(chunkDir)`. Progress goes to the page through `[JSImport("log", "roadgen")]`.
+  `Export(chunkDir)`, `ImportOsm(osmText, optionsJson)` (#2090: OSM data into a design, `osm-design-import`). Progress goes to the page through `[JSImport("log", "roadgen")]`.
 - **`tools/RoadGen/TestRegion/RegionBench.cs`**: the timed work, the same code natively (`RoadGen --region-bench DIR
   [--bench-design FILE --edits N]`) and in the browser.
 - **`tools/traffic-web`**: the static page (HTML + erasable TypeScript, no npm). `build.sh OUT_DIR` (`AOT=1` for AOT,

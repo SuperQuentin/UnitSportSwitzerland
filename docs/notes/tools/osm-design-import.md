@@ -20,6 +20,19 @@ RoadGen builds it with the Swiss rules wherever the place is. `tools/RoadGen/Des
 - **Fetch**: `tools/traffic-web/src/import/overpass.ts`: `overpassQuery(bbox)`, `fetchOverpass(bbox)` (three public endpoints in
   turn), `bboxAround`, `bboxProblem` (at most 4 km²), `OSM_ATTRIBUTION`, `OSM_COPYRIGHT_URL`. The user's browser calls Overpass.
 
+## In the editor (`tools/traffic-web`, #2086's page)
+
+- **Import OSM** (toolbar): a dialog (`src/import/osm-dialog.ts`) takes a place, latitude and longitude or an openstreetmap.org link
+  (`#map=z/lat/lon`, `mlat=`/`mlon=`), a size (500 m, 1 km, 2 km square), buildings and paths. The browser fetches the box from
+  Overpass, the worker imports it (`cmd: "importOsm"`, `Builder.importOsm`), the editor opens it as a new design (undoable), and
+  RoadGen builds it. The editor draws no map, so the place is typed or pasted rather than boxed on a map.
+- A `.osm` file or an Overpass answer **dropped or opened** is imported the same way (`isOsmText`), its box its own bounds.
+- **Attribution**: the editor shows "Map data © OpenStreetMap contributors" linked, beside the inspector, while the design has an
+  OSM `source`; the viewer (`index.html?design=URL`) shows it under its hint. The dialog shows it too.
+- **Check**: `node tools/traffic-web/import-browser.mjs <editor url> <out> <fixture.json> <native design.json>` (headless Edge):
+  the dialog, a fixture imported in the worker equal to `--design-from-osm`'s design, the attribution, the build; `ONLINE=1` also
+  fetches a 500 m box from Overpass through the dialog.
+
 ## Geometry
 
 - **Projection**: if the box's centre lies in the LV95 range of Switzerland's tiles (E 2480-2840, N 1070-1300 km), points are
@@ -108,6 +121,10 @@ Langstrasse (grid), Sion Etoile (roundabouts, buildings), Conthey A9 exit (motor
 Nov 29 2026, natively, Release, a busy machine: import 0.07-0.17 s each; build in memory (`DesignBuild.Run`, 2 x 2 tiles) 4 s
 (Conthey) to 22 s (Geneva: 556 roads, 38 lit junctions, 362 crossings); no junction planner threw on any (the test region has none
 either). `OsmImportTests`: a synthetic crossroads in JSON and XML (same design), the bridge's answer, every fixture's import.
+
+In the browser (the interpreted wasm build, headless Edge): Conthey imported in 1.8-2 s and built in 67-80 s; a live 500 m box
+around Sion's Etoile fetched and imported (117 roads). Native and wasm designs are byte-identical (Geneva, Conthey; Sion through
+XML too). The `.osm` reader adds `System.Private.Xml` to the download: 96 KB brotli (interpreted build).
 
 ## Gotchas
 
