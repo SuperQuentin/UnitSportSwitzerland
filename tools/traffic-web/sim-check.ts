@@ -3,7 +3,9 @@
 // - no two cars overlap (their bodies, every simulated second);
 // - no car crosses a stop line on red (or red and amber);
 // - every lit junction passes cars in every phase that gives a car group green (a crossing of a group green in that phase);
-// - no gridlock: no car stands longer than --still-limit s (default 240), and the cars arrive as fast as they come in the last half;
+// - no gridlock: no car stands longer than --still-limit s at any time (default four of the longest cycle: a car may wait a few
+//   cycles where two uncoordinated lights 150 m apart spill back into each other, J5a/J5b; a gridlock never clears), and the cars
+//   arrive as fast as they come in the last half (85 %);
 // - the same seed gives the same positions (two runs of 2 minutes), another seed others.
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -17,7 +19,7 @@ const path = args[0];
 if (!path) { console.error("usage: node sim-check.ts <dir|region.json> [--minutes N] [--seed N] [--rate X] [--still-limit S]"); process.exit(1); }
 const file = statSync(path).isDirectory() ? join(path, "region.json") : path;
 const region = JSON.parse(readFileSync(file, "utf8")) as Region;
-const minutes = opt("--minutes", 10), seed = opt("--seed", 1), rate = opt("--rate", 1), stillLimit = opt("--still-limit", 240);
+const minutes = opt("--minutes", 10), seed = opt("--seed", 1), rate = opt("--rate", 1), stillLimit = opt("--still-limit", 4 * Math.max(60, ...region.signals.map(s => s.cycle)));
 
 let clock = performance.now();
 const graph = buildGraph(region);
@@ -138,14 +140,14 @@ if (missing.length > 0) fail(`${missing.length} phases passed no car`);
 if (groupMissing.length > 0) fail(`${groupMissing.length} car groups passed no car`);
 
 // no gridlock
-const stuck = sim.stuck(stillLimit);
+const stuck = sim.stuck(stillLimit), longest = sim.stats.longestStill;
 const lateIn = st.spawned - halfSpawned, lateOut = st.arrived + st.lost - halfArrived;
-console.log(`[sim-check] gridlock: ${stuck.length} cars standing over ${stillLimit} s at the end; last half ${lateIn} made, ${lateOut} arrived (${(100 * lateOut / Math.max(1, lateIn)).toFixed(0)} %)`);
+console.log(`[sim-check] gridlock: the longest a car stood ${longest.toFixed(0)} s (limit ${stillLimit.toFixed(0)} s), ${stuck.length} over it at the end; last half ${lateIn} made, ${lateOut} arrived (${(100 * lateOut / Math.max(1, lateIn)).toFixed(0)} %)`);
 for (const c of stuck.slice(0, 8)) {
   const l = lanes[c.lane];
   console.log(`  car ${c.id} on lane ${c.lane} (${l.kind}, seg ${l.src.segment}, path ${l.src.path}) s ${c.s.toFixed(1)}/${l.length.toFixed(1)}, standing ${c.still.toFixed(0)} s, claimed ${c.claimed.length}, wants side ${c.wantSide}${c.mustChange ? " (must)" : ""}`);
 }
-if (stuck.length > 0) fail(`${stuck.length} cars standing over ${stillLimit} s`);
+if (longest > stillLimit) fail(`a car stood ${longest.toFixed(0)} s (over ${stillLimit.toFixed(0)} s)`);
 if (lateOut < lateIn * 0.85) fail(`the last half's arrivals fell behind (${lateOut} of ${lateIn})`);
 
 // the same seed, the same run

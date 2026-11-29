@@ -469,9 +469,13 @@ export class Simulation {
         const toStart = along + l.length;
         const brake = c.v * c.v / (2 * BRAKE);
         // (only first in line: a car ahead still short of the junction goes first, and a claim held while queueing blocks the others)
+        const line = toStart - (l.stop ? l.length - l.stop.at : 0) - 0.3;
         if (toStart <= brake + 6 && gap >= toStart - 0.5) {
-          if (!this.claim(c, k + 1, seq)) stopAt = Math.min(stopAt, toStart - (l.stop ? l.length - l.stop.at : 0) - 0.3);
+          if (!this.claim(c, k + 1, seq)) stopAt = Math.min(stopAt, line);
         }
+        // never into a junction without its zones: behind a car still short of it this binds nothing, and once that car is in, this
+        // one claims in the same step (a follower went in on the heels of the car ahead and met a car crossing)
+        else if (toStart <= brake + 6) stopAt = Math.min(stopAt, Math.max(line, toStart - 0.3));
         break;
       }
       // the end of its way (a lane it must leave, a dead end)

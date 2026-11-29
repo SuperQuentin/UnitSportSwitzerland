@@ -38,7 +38,7 @@ are the reference for behaviour; the export carries the geometry the game works 
      - **lights** (`signals.ts`'s `stateAt` on the junction lane after the stop line): red or red-amber, stop 0.3 m before the line;
        amber, stop if it can at 3 m/s², else go if it is over the line before the red at the speed it will drive there (the
        junction's limit and first curve), else stop harder (up to 6 m/s²); a car that went checks again as it nears the line;
-     - **junctions**: the first car in line, within its braking distance + 6 m of a junction lane, claims every conflict zone of
+     - **junctions**: never entered without its zones; the first car in line, within its braking distance + 6 m of a junction lane, claims every conflict zone of
        the junction lanes ahead at once (two cores back to back are one chain), all or none: not held from another lane, its turn if
        a car from the other side has waited 2 s (zones with no rule take turns), a 4.5 s gap in the other's traffic where its lane
        gives way, and room past it (no standing car on the exit's first 6 m). Released as its rear passes each zone; given back if it
@@ -53,8 +53,11 @@ are the reference for behaviour; the export carries the geometry the game works 
 ## Checks: `node tools/traffic-web/sim-check.ts <export dir> [--minutes 10] [--seed 1] [--rate 1]`
 
 No two cars overlap (bodies, every second); no car crosses a stop line on red or red-amber; every lit junction's phases of 3 s and
-more and every fed car group pass cars (slices under 3 s, the tail of one green outlasting another's, are reported); no car stands
-over 240 s at the end and the last half's arrivals keep up (85 %); the same seed twice gives the same positions, another seed others.
+more and every fed car group pass cars (slices under 3 s, the tail of one green outlasting another's, are reported); no gridlock:
+no car stands longer than four of the longest cycle at any time (477 s on the test region) and the last half's arrivals keep up
+(85 %); the same seed twice gives the same positions, another seed others. A car may miss a few greens where two lights 150 m
+apart spill back into each other (J5a/J5b: J5b's red queue fills the link during J5a's green for one movement; up to 356 s,
+clearing again within minutes); a gridlock never clears.
 
 Test region (Nov 29, 1,138 cars/min from 107 generators, the region's own rates, #1134): seeds 1-4, 10 min, and seed 7, 20 min:
 **0 overlaps, 0 red runs, 172/172 phases, 253/253 groups, no gridlock**, 87-96 % arrivals, 10,600 cars per 10 min, about 2,800 on the
@@ -76,6 +79,8 @@ below 1.2 px/m), Play/Pause and Speed for cars and lights, the Cars toggle, Seed
 - A claim taken on green and held through a stop at amber blocked the cross street's whole green.
 - A path's band width (5 m at a wide mouth) made opposing lanes 3 m apart "meet"; a narrow arm's two directions 1.99 m apart too.
 - The amber dilemma: a car that went at 66 m slowed for the turn after the line and crossed on red.
+- A car not first in line followed the car ahead into the junction without claiming its zones, and met a crossing car.
+- The game's test project linked `src/World/ConflictPoints.cs` by path (moved to TerrainFormat).
 
 ## Not done (follow-ups)
 
