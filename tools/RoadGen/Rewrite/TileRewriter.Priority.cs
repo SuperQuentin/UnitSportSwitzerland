@@ -209,7 +209,7 @@ public static partial class TileRewriter
     /// plan (the roof always does). Loaded lazily per tile, each tile's roof triangles in <see cref="Cell"/> m cells (#854: a
     /// junction's corner asks thousands of points; scanning every building of nine tiles made planning the cores slow).
     /// </summary>
-    private sealed class Footprints(Func<TileId, BuildingTile?> source, IUnits units)
+    internal sealed class Footprints(Func<TileId, BuildingTile?> source, IUnits units)
     {
         // the buildings' own tiles, whatever frame the block's records are in (#1660)
         private const double Cell = 10;

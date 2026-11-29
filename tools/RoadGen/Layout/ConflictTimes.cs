@@ -76,6 +76,9 @@ public static class ConflictTimes
             for (int j = 0; j < n; j++)
                 table[i, j] = float.NaN;
         var byGroup = lines.GroupBy(l => l.Group).ToDictionary(g => g.Key, g => g.ToList());
+        // each line walked once, not once per pair (#2077: the same numbers)
+        var walked = new Dictionary<Line, Walk>(ReferenceEqualityComparer.Instance);
+        foreach (var l in lines) walked[l] = new Walk(l.Points);
         foreach (var (g, mine) in byGroup)
             foreach (var (h, theirs) in byGroup)
             {
@@ -83,16 +86,18 @@ public static class ConflictTimes
                 double most = double.NaN;
                 foreach (var a in mine)
                     foreach (var b in theirs)
-                        if (Time(a, b) is { } t && !(t <= most)) most = t;
+                        if (Time(a, walked[a], b, walked[b]) is { } t && !(t <= most)) most = t;
                 table[g, h] = double.IsNaN(most) ? float.NaN : (float)Math.Round(most, 1);
             }
         return table;
     }
 
     /// <summary>The time for line <paramref name="ending"/>'s trail against <paramref name="starting"/>'s, at the point where they meet worst (<see cref="Meet"/>); null where they never meet.</summary>
-    public static double? Time(Line ending, Line starting)
+    public static double? Time(Line ending, Line starting) => Time(ending, new Walk(ending.Points), starting, new Walk(starting.Points));
+
+    private static double? Time(Line ending, Walk endingWalk, Line starting, Walk startingWalk)
     {
-        if (Meet(ending, starting) is not var (clear, enter)) return null;
+        if (Meet(ending, endingWalk, starting, startingWalk) is not var (clear, enter)) return null;
         return ending.Amber + (clear + ending.Length) / ending.Clear - enter / starting.Enter;
     }
 
@@ -105,23 +110,38 @@ public static class ConflictTimes
     /// at <c>u / v_enter</c> after its own: the point where the first is latest against the second binds. Its <c>s</c> (to past
     /// it) and <c>u</c>; null where the trails never share a point. A merge counts its first <see cref="MergeLength"/> m only.
     /// </summary>
-    public static (double Clear, double Enter)? Meet(Line a, Line b)
+    public static (double Clear, double Enter)? Meet(Line a, Line b) => Meet(a, new Walk(a.Points), b, new Walk(b.Points));
+
+    private static (double Clear, double Enter)? Meet(Line a, Walk wa, Line b, Walk wb)
     {
         double ra = (b.Width + a.Body) * 0.5, rb = (a.Width + b.Body) * 0.5, near = 2 * (ra + rb);
-        var sa = Sample(a.Points);
-        var sb = Sample(b.Points);
+        var sa = wa.Samples;
+        var sb = wb.Samples;
         var shared = new List<(double S, double U)>();
         double firstS = double.MaxValue, firstU = double.MaxValue;
+        // (#2077) a run of b's samples whose box lies further than `near` from a's point holds no pair that passes the first test
+        // below: skipped whole, the pairs that pass found in the same order
+        double reach = near * (1 + 1e-9) + 1e-9;
+        if (!wa.Box.Near(wb.Box, reach)) return null;
         foreach (var (p, s, ta) in sa)
-            foreach (var (q, u, tb) in sb)
+        {
+            if (!wb.Box.Near(p, reach)) continue;
+            for (int c = 0; c < wb.Chunks.Length; c++)
             {
-                var d = q - p;
-                // b's mover in a's band and a's in b's, each across the other's line where they are
-                if (d.LengthSquared > near * near || Math.Abs(ta.Cross(d)) >= rb || Math.Abs(tb.Cross(d)) >= ra) continue;
-                shared.Add((s, u));
-                firstS = Math.Min(firstS, s);
-                firstU = Math.Min(firstU, u);
+                if (!wb.Chunks[c].Near(p, reach)) continue;
+                int end = Math.Min(sb.Count, (c + 1) * Walk.Chunk);
+                for (int k = c * Walk.Chunk; k < end; k++)
+                {
+                    var (q, u, tb) = sb[k];
+                    var d = q - p;
+                    // b's mover in a's band and a's in b's, each across the other's line where they are
+                    if (d.LengthSquared > near * near || Math.Abs(ta.Cross(d)) >= rb || Math.Abs(tb.Cross(d)) >= ra) continue;
+                    shared.Add((s, u));
+                    firstS = Math.Min(firstS, s);
+                    firstU = Math.Min(firstU, u);
+                }
             }
+        }
         (double Clear, double Enter)? worst = null;
         double most = double.NegativeInfinity;
         foreach (var (s, u) in shared)
@@ -132,6 +152,51 @@ public static class ConflictTimes
             if (t > most) (most, worst) = (t, (s + Step, u));
         }
         return worst;
+    }
+
+    /// <summary>A line's samples (<see cref="Sample"/>) and the boxes round runs of <see cref="Chunk"/> of them and round all.</summary>
+    private sealed class Walk
+    {
+        public const int Chunk = 16;
+        public readonly List<(Vec2 Point, double Along, Vec2 Dir)> Samples;
+        public readonly Box[] Chunks;
+        public readonly Box Box;
+
+        public Walk(List<Vec2> line)
+        {
+            Samples = Sample(line);
+            Chunks = new Box[(Samples.Count + Chunk - 1) / Chunk];
+            for (int c = 0; c < Chunks.Length; c++)
+                Chunks[c] = Box.Of(Samples, c * Chunk, Math.Min(Samples.Count, (c + 1) * Chunk));
+            Box = Box.Of(Samples, 0, Samples.Count);
+        }
+    }
+
+    private readonly record struct Box(double X0, double Y0, double X1, double Y1)
+    {
+        public static Box Of(List<(Vec2 Point, double Along, Vec2 Dir)> s, int from, int to)
+        {
+            double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
+            for (int i = from; i < to; i++)
+            {
+                var p = s[i].Point;
+                (x0, y0, x1, y1) = (Math.Min(x0, p.X), Math.Min(y0, p.Y), Math.Max(x1, p.X), Math.Max(y1, p.Y));
+            }
+            return new Box(x0, y0, x1, y1);
+        }
+
+        /// <summary>Whether a point lies within <paramref name="reach"/> of the box (a lower bound of its distance to any point in it).</summary>
+        public bool Near(Vec2 p, double reach)
+        {
+            double dx = Math.Max(0, Math.Max(X0 - p.X, p.X - X1)), dy = Math.Max(0, Math.Max(Y0 - p.Y, p.Y - Y1));
+            return dx * dx + dy * dy <= reach * reach;
+        }
+
+        public bool Near(Box o, double reach)
+        {
+            double dx = Math.Max(0, Math.Max(X0 - o.X1, o.X0 - X1)), dy = Math.Max(0, Math.Max(Y0 - o.Y1, o.Y0 - Y1));
+            return dx * dx + dy * dy <= reach * reach;
+        }
     }
 
     /// <summary>A line every <see cref="Step"/> m: each point, how far along, and its direction there.</summary>

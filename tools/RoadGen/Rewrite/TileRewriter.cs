@@ -338,6 +338,8 @@ public static partial class TileRewriter
         /// <summary>Shared walls and density, both or neither; null = a new pair per block (the preprocessor's memory bound).</summary>
         public Facades? Facades { get; init; }
         public UrbanField? Field { get; init; }
+        /// <summary>The walls, density and footprints kept across runs over the same buildings (#2077); null = per block.</summary>
+        public BuildingCaches? Shared { get; init; }
         internal OsmOverlayReader? Overlay { get; init; }
         internal Cantons? Cantons { get; init; }
         internal SignalSites? SignalSites { get; init; }
@@ -358,6 +360,20 @@ public static partial class TileRewriter
     /// </summary>
     public static List<RoadTile> Rewrite(HashSet<TileId> block, Options options, Inputs inputs) =>
         new Session(options, inputs).Block(block, block);
+
+    /// <summary>
+    /// What the stage works out from the buildings alone, kept across runs over the same buildings (#2077: an editor's rebuilds): the
+    /// walls (<see cref="Facades"/>), the density from them (<see cref="UrbanField"/>) and the footprints signs and cores keep off,
+    /// each a function of position and the walls round it only, so a run reading them gives the same bytes as one making its own.
+    /// Not thread-safe (their caches): one run at a time. A change to any building needs new ones.
+    /// </summary>
+    public sealed class BuildingCaches(Func<TileId, BuildingTile?> buildings, IUnits units)
+    {
+        public Facades Facades { get; } = new(buildings, units);
+        public UrbanField Field => _field ??= new UrbanField(Facades);
+        internal Footprints Footprints { get; } = new(buildings, units);
+        private UrbanField? _field;
+    }
 
     /// <summary>One run of the stage: its inputs and the region's numbers, block after block.</summary>
     public sealed class Session(Options options, Inputs inputs)
@@ -397,11 +413,11 @@ public static partial class TileRewriter
             using var units = Plane.Use(inputs.Units);
 
             var real = inputs.Units;
-            buildings = new Footprints(inputs.Buildings, real);
+            buildings = inputs.Shared?.Footprints ?? new Footprints(inputs.Buildings, real);
             var context = WithHalo(block, options.Halo);
             // building walls, for the streets, and the density from them: on the real tiles, as the buildings come
-            var facades = inputs.Facades ?? new Facades(inputs.Buildings, real);
-            var field = inputs.Field ?? new UrbanField(facades);
+            var facades = inputs.Facades ?? inputs.Shared?.Facades ?? new Facades(inputs.Buildings, real);
+            var field = inputs.Field ?? inputs.Shared?.Field ?? new UrbanField(facades);
 
             var net = new RoadNetwork();
             var lines = new List<CrossSectionPlanner.Line>();

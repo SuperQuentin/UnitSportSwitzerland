@@ -12,9 +12,17 @@ using UnitSport.Terrain.Format;
 public sealed class DesignEdit
 {
     /// <summary>How far an edit's effects and a tile's inputs reach: hops of the road graph, and the margin round a road's line (m).</summary>
-    public sealed record Scope(int ReachHops = 2, int ContextHops = 3, double Near = DesignGraph.Near, double TileMargin = 100, double BuildingReach = 200)
+    public sealed record Scope(int ReachHops = 2, int ContextHops = 3, double Near = DesignGraph.Near, double TileMargin = 100, double BuildingReach = 200,
+        bool WantedOnly = false)
     {
         public static readonly Scope Default = new();
+
+        /// <summary><c>reach,context,near,tileMargin</c> (<c>--rebuild-scope</c>), e.g. <c>2,3,30,100</c>.</summary>
+        public static Scope Parse(string text)
+        {
+            var v = text.Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            return new Scope((int)v[0], (int)v[1], v[2], v[3], WantedOnly: v.Length > 4 && v[4] != 0);
+        }
     }
 
     /// <summary>The ids of the roads added, removed or changed (any field), old or new.</summary>

@@ -35,6 +35,8 @@ public sealed class DesignBuild
     public DesignEdit? Edit { get; init; }
     /// <summary>A rebuild's build of its context alone (null for a full build or one built whole).</summary>
     public DesignBuild? Part { get; init; }
+    /// <summary>The building caches this build read and filled, for the next rebuild (#2077).</summary>
+    public SharedBuildings? Buildings { get; init; }
     public required TileRewriter.Stats Stats { get; init; }
     public required TimeSpan Elapsed { get; init; }
     /// <summary>The stage's numbers and lines, as a file run logs them.</summary>
@@ -47,12 +49,16 @@ public sealed class DesignBuild
     public static DesignBuild Run(RoadDesign design, DesignBuildOptions? options = null, Action<string>? log = null) =>
         Run(DesignCompiler.Compile(design), options ?? new(), log);
 
-    public static DesignBuild Run(CompiledDesign compiled, DesignBuildOptions options, Action<string>? log = null)
+    /// <param name="buildings">The building caches of an earlier build of the same area and buildings (#2077); null = new ones.</param>
+    /// <param name="wanted">The tiles to finish (null = every tile with roads); the others are context, planned as far as those need them.</param>
+    public static DesignBuild Run(CompiledDesign compiled, DesignBuildOptions options, Action<string>? log = null, SharedBuildings? buildings = null,
+        IReadOnlySet<TileId>? wanted = null)
     {
         var clock = Stopwatch.StartNew();
         var lines = new List<string>();
         void Log(string s) { lines.Add(s); log?.Invoke(s); }
-        var loop = new MemoryTileLoop(compiled.Region, StageOptions(compiled, options), Log);
+        buildings = SharedBuildings.For(compiled, buildings);
+        var loop = new MemoryTileLoop(compiled.Region, StageOptions(compiled, options), Log, shared: buildings.Caches, wanted: wanted);
         var stats = loop.Run(Log);
         var blocks = new Dictionary<(int, int), Block>();
         for (int i = 0; i < loop.Blocks.Count; i++)
@@ -64,7 +70,24 @@ public sealed class DesignBuild
         {
             Compiled = compiled, Options = options, Tiles = loop.Output.ToDictionary(kv => kv.Key, kv => new BuiltTile(kv.Value.Tile, kv.Value.Bytes)),
             Blocks = blocks, Ran = blocks.Keys.ToList(), Changed = new HashSet<TileId>(), Stats = stats, Elapsed = clock.Elapsed, Log = lines,
+            Buildings = buildings,
         };
+    }
+
+    /// <summary>
+    /// The stage's building caches (walls, density, footprints: <see cref="TileRewriter.BuildingCaches"/>) for a design's area and
+    /// buildings (#2077): a rebuild over the same ones reads them instead of working them out again, the same answers to the bit.
+    /// </summary>
+    public sealed record SharedBuildings(string Key, TileRewriter.BuildingCaches Caches)
+    {
+        /// <summary><paramref name="earlier"/> when it is of the same area and buildings, else new caches over <paramref name="compiled"/>'s.</summary>
+        public static SharedBuildings For(CompiledDesign compiled, SharedBuildings? earlier)
+        {
+            var ctx = DesignJsonContext.Default;
+            string key = JsonSerializer.Serialize(compiled.Design.Area, ctx.DesignArea) + JsonSerializer.Serialize(compiled.Design.Buildings, ctx.ListDesignBuilding);
+            return earlier is not null && earlier.Key == key ? earlier
+                : new SharedBuildings(key, new TileRewriter.BuildingCaches(MemoryTileLoop.BuildingsOf(compiled.Region), Geometry.Lv95Units.Instance));
+        }
     }
 
     /// <summary>The stage's options for an in-memory build: no paths, the design's cantons and border marks.</summary>
@@ -77,10 +100,10 @@ public sealed class DesignBuild
     /// kept. The edit's <see cref="DesignEdit"/> names the tiles whose bytes it may change (the roads a few hops of the road graph from
     /// what changed, old and new) and the roads those tiles are planned from (every road near them and a few hops beyond); that
     /// context is built alone, as a design of its own on the same blocks, and its tiles replace those. A change to the area, ids,
-    /// names or zones, or a context of more than <paramref name="maxShare"/> of the roads, builds it whole. The result equals a full
+    /// names or zones builds it whole. The result equals a full
     /// build of <paramref name="edited"/> (<c>--design-check</c> checks every edit kind and a sweep of edits).
     /// </summary>
-    public DesignBuild Rebuild(RoadDesign edited, Action<string>? log = null, DesignEdit.Scope? scope = null, double maxShare = 0.6)
+    public DesignBuild Rebuild(RoadDesign edited, Action<string>? log = null, DesignEdit.Scope? scope = null)
     {
         var clock = Stopwatch.StartNew();
         var next = DesignCompiler.Compile(edited);
@@ -91,12 +114,11 @@ public sealed class DesignBuild
             return new DesignBuild
             {
                 Compiled = next, Options = Options, Tiles = Tiles, Blocks = Blocks, Ran = [], Changed = new HashSet<TileId>(), Edit = edit,
-                Stats = Stats, Elapsed = clock.Elapsed, Log = [],
+                Stats = Stats, Elapsed = clock.Elapsed, Log = [], Buildings = Buildings,
             };
 
         edit.Resolve(Compiled, next, scope ?? DesignEdit.Scope.Default);
-        if (edit.Context.Count > maxShare * edited.Roads.Count) return Whole(next, edit, clock, log);
-        var part = Run(edit.Reduced(edited), Options, log);
+        var part = Run(DesignCompiler.Compile(edit.Reduced(edited)), Options, log, Buildings, (scope ?? DesignEdit.Scope.Default).WantedOnly ? edit.Tiles : null);
 
         var tiles = Tiles.Where(t => wanted.Contains(t.Key) && !edit.Tiles.Contains(t.Key)).ToDictionary(t => t.Key, t => t.Value);
         foreach (var id in edit.Tiles)
@@ -107,17 +129,18 @@ public sealed class DesignBuild
         {
             Compiled = next, Options = Options, Tiles = tiles, Blocks = Blocks, Ran = part.Ran,
             Changed = edit.Tiles.Where(wanted.Contains).ToHashSet(), Edit = edit, Part = part, Stats = part.Stats, Elapsed = clock.Elapsed, Log = part.Log,
+            Buildings = part.Buildings,
         };
     }
 
     /// <summary>A rebuild that builds the edited design whole.</summary>
     private DesignBuild Whole(CompiledDesign next, DesignEdit edit, Stopwatch clock, Action<string>? log)
     {
-        var whole = Run(next, Options, log);
+        var whole = Run(next, Options, log, Buildings);
         return new DesignBuild
         {
             Compiled = next, Options = Options, Tiles = whole.Tiles, Blocks = whole.Blocks, Ran = whole.Ran, Changed = whole.Tiles.Keys.ToHashSet(),
-            Edit = edit, Stats = whole.Stats, Elapsed = clock.Elapsed, Log = whole.Log,
+            Edit = edit, Stats = whole.Stats, Elapsed = clock.Elapsed, Log = whole.Log, Buildings = whole.Buildings,
         };
     }
 

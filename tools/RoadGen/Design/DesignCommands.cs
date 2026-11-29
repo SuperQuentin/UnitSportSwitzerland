@@ -70,14 +70,14 @@ public static class DesignCommands
     /// (2) the in-memory build equals the file build tile for tile; (3) per block size, each of a few edits rebuilt partially equals a
     /// full build of the edited design; with the timings and how many blocks each rebuild ran.
     /// </summary>
-    public static int Check(string file, string outDir, IReadOnlyList<int> blockSizes, Action<string> log, int sweep = 0)
+    public static int Check(string file, string outDir, IReadOnlyList<int> blockSizes, Action<string> log, int sweep = 0, IReadOnlyList<DesignEdit.Scope>? scopes = null, bool rebuildsOnly = false)
     {
         var inv = CultureInfo.InvariantCulture;
         int bad = 0;
         void Quiet(string _) { }
         var design = Load(file);
 
-        // (1) JSON round trip: the design read back from its JSON compiles to the same sources
+        // (1) JSON round trip: the design read back from its JSON compiles to the same sources (and (2) skipped with --rebuilds-only)
         var again = DesignJson.Read(DesignJson.Write(design));
         var (c0, c1) = (DesignCompiler.Compile(design), DesignCompiler.Compile(again));
         int sourceDiff = DesignBuild.ChangedTiles(c0, c1).Count + (c0.Region.OsmOverlay == c1.Region.OsmOverlay ? 0 : 1)
@@ -86,24 +86,28 @@ public static class DesignCommands
         if (sourceDiff != 0) bad++;
 
         // (2) the file build against the in-memory one
-        string chunks = Path.Combine(outDir, "chunks"), temp = Path.Combine(outDir, "temp");
-        if (!WriteFiles(c0, chunks, temp, log)) return 1;
-        var clock = Stopwatch.StartNew();
-        var fileStats = TileRewriter.Run(chunks, c0.Region.RoadTiles, c0.FileOptions(temp), Quiet);
-        double fileSeconds = clock.Elapsed.TotalSeconds;
-        var memory = DesignBuild.Run(c0, new DesignBuildOptions());
-        int differ = 0, missing = 0;
-        foreach (var id in c0.Region.RoadTiles)
+        DesignBuild? memory = null;
+        if (!rebuildsOnly)
         {
-            string path = Path.Combine(chunks, RoadFormat.FileName(id));
-            bool onDisk = File.Exists(path);
-            if (!memory.Tiles.TryGetValue(id, out var built)) { if (onDisk) missing++; continue; }
-            if (!onDisk) { missing++; continue; }
-            if (!File.ReadAllBytes(path).AsSpan().SequenceEqual(built.Bytes)) differ++;
+            string chunks = Path.Combine(outDir, "chunks"), temp = Path.Combine(outDir, "temp");
+            if (!WriteFiles(c0, chunks, temp, log)) return 1;
+            var clock = Stopwatch.StartNew();
+            var fileStats = TileRewriter.Run(chunks, c0.Region.RoadTiles, c0.FileOptions(temp), Quiet);
+            double fileSeconds = clock.Elapsed.TotalSeconds;
+            memory = DesignBuild.Run(c0, new DesignBuildOptions());
+            int differ = 0, missing = 0;
+            foreach (var id in c0.Region.RoadTiles)
+            {
+                string path = Path.Combine(chunks, RoadFormat.FileName(id));
+                bool onDisk = File.Exists(path);
+                if (!memory.Tiles.TryGetValue(id, out var built)) { if (onDisk) missing++; continue; }
+                if (!onDisk) { missing++; continue; }
+                if (!File.ReadAllBytes(path).AsSpan().SequenceEqual(built.Bytes)) differ++;
+            }
+            string same = differ + missing == 0 ? "byte-identical" : $"FAILED, {differ} tiles differ, {missing} in one only";
+            log(string.Create(inv, $"[design-check] file build {fileStats.TilesWritten} tiles in {fileSeconds:F2} s, in memory {memory.Tiles.Count} in {memory.Elapsed.TotalSeconds:F2} s: {same}"));
+            if (differ + missing != 0) bad++;
         }
-        string same = differ + missing == 0 ? "byte-identical" : $"FAILED, {differ} tiles differ, {missing} in one only";
-        log(string.Create(inv, $"[design-check] file build {fileStats.TilesWritten} tiles in {fileSeconds:F2} s, in memory {memory.Tiles.Count} in {memory.Elapsed.TotalSeconds:F2} s: {same}"));
-        if (differ + missing != 0) bad++;
 
         // (3) rebuilds of an edit (#2077): each equal to a full build of the edited design, byte for byte, with the timings
         var edits = Edits(design);
@@ -112,27 +116,32 @@ public static class DesignCommands
         {
             var options = new DesignBuildOptions(BlockSize: size);
             var full = DesignBuild.Run(c0, options);
-            int againstSix = size == 6 ? 0 : DesignBuild.Differences(full.Tiles, memory.Tiles).Count;
+            int againstSix = size == 6 || memory is null ? 0 : DesignBuild.Differences(full.Tiles, memory.Tiles).Count;
             string vsSix = size == 6 ? "" : $"; {againstSix} tiles differ from the 6 km build";
             log(string.Create(inv, $"[design-check] block size {size} km: full build {full.Blocks.Count} blocks, {full.Tiles.Count} tiles, {c0.Design.Roads.Count} roads in {full.Elapsed.TotalSeconds:F2} s{vsSix}"));
-            var partials = new List<double>();
-            var wholes = new List<double>();
-            foreach (var (name, edited) in edits)
+            // the full builds of the edited designs once, each scope's rebuilds against them
+            var wholes = edits.Select(e => DesignBuild.Run(e.Design, options)).ToList();
+            foreach (var sc in scopes ?? [DesignEdit.Scope.Default])
             {
-                var partial = full.Rebuild(edited);
-                var whole = DesignBuild.Run(edited, options);
-                var diffs = DesignBuild.Differences(partial.Tiles, whole.Tiles);
-                string verdict = diffs.Count == 0 ? "equal" : $"FAILED, {diffs.Count} tiles differ ({string.Join(", ", diffs.Take(6).Select(d => $"{d.E}-{d.N}"))})";
-                string scope = partial.Part is null ? "built whole" : $"{partial.Edit!.Reach.Count,3} roads reached, {partial.Changed.Count,2} tiles, context {partial.Edit.Context.Count,3} roads";
-                log(string.Create(inv, $"  {name,-36} {scope}: rebuild {partial.Elapsed.TotalMilliseconds,6:F0} ms, full {whole.Elapsed.TotalSeconds,6:F2} s: {verdict}"));
-                if (diffs.Count > 0) bad++;
-                partials.Add(partial.Elapsed.TotalMilliseconds);
-                wholes.Add(whole.Elapsed.TotalMilliseconds);
-            }
-            if (partials.Count > 0)
-            {
-                partials.Sort();
-                log(string.Create(inv, $"[design-check] {partials.Count} edits: rebuild median {partials[partials.Count / 2]:F0} ms (max {partials[^1]:F0}), full median {wholes.OrderBy(x => x).ElementAt(wholes.Count / 2):F0} ms"));
+                if (scopes is not null) log($"[design-check] scope {sc}");
+                var partials = new List<double>();
+                for (int k = 0; k < edits.Count; k++)
+                {
+                    var (name, edited) = edits[k];
+                    var whole = wholes[k];
+                    var partial = full.Rebuild(edited, scope: sc);
+                    var diffs = DesignBuild.Differences(partial.Tiles, whole.Tiles);
+                    string verdict = diffs.Count == 0 ? "equal" : $"FAILED, {diffs.Count} tiles differ ({string.Join(", ", diffs.Take(6).Select(d => $"{d.E}-{d.N}"))})";
+                    string what = partial.Part is null ? "built whole" : $"{partial.Edit!.Reach.Count,3} roads reached, {partial.Changed.Count,2} tiles, context {partial.Edit.Context.Count,3} roads";
+                    log(string.Create(inv, $"  {name,-40} {what}: rebuild {partial.Elapsed.TotalMilliseconds,6:F0} ms, full {whole.Elapsed.TotalSeconds,6:F2} s: {verdict}"));
+                    if (diffs.Count > 0) bad++;
+                    partials.Add(partial.Elapsed.TotalMilliseconds);
+                }
+                if (partials.Count > 0)
+                {
+                    partials.Sort();
+                    log(string.Create(inv, $"[design-check] {partials.Count} edits: rebuild median {partials[partials.Count / 2]:F0} ms (max {partials[^1]:F0}), full median {wholes.Select(w => w.Elapsed.TotalMilliseconds).OrderBy(x => x).ElementAt(wholes.Count / 2):F0} ms"));
+                }
             }
         }
         log(bad == 0 ? "[design-check] RESULT: ok" : $"[design-check] RESULT: FAILED {bad}");

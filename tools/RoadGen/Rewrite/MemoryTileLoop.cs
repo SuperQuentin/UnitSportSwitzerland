@@ -53,12 +53,14 @@ public sealed class MemoryTileLoop : ITileLoop
     /// <summary>Per block of <see cref="Blocks"/>, the tiles it read.</summary>
     public List<HashSet<TileId>> Reads { get; } = [];
 
-    public MemoryTileLoop(MemoryRegion region, TileRewriter.Options options, Action<string> log, Func<HashSet<TileId>, bool>? runBlock = null)
+    /// <param name="shared">Walls, density and footprints kept from earlier runs over the same buildings (#2077); null = the stage's own per block.</param>
+    public MemoryTileLoop(MemoryRegion region, TileRewriter.Options options, Action<string> log, Func<HashSet<TileId>, bool>? runBlock = null,
+        TileRewriter.BuildingCaches? shared = null, IReadOnlySet<TileId>? wanted = null)
     {
         _region = region;
         _options = options;
         var targets = region.RoadTiles.Where(region.RawRoads.ContainsKey).ToList();
-        Wanted = new HashSet<TileId>(targets);
+        Wanted = new HashSet<TileId>(wanted is null ? targets : targets.Where(wanted.Contains));   // the rest is context, read and not written
         Blocks = Lv95TileLoop.GroupIntoBlocks(targets, options.BlockSize).Where(b => runBlock?.Invoke(b) ?? true).ToList();
 
         var overlay = OsmOverlayReader.Parse(MemoryRegion.Lines(region.OsmOverlay));
@@ -90,7 +92,7 @@ public sealed class MemoryTileLoop : ITileLoop
             Overlay = data.Overlay, Cantons = data.Cantons, SignalSites = TileRewriter.SignalSites.From(nodes),
             Restrictions = TileRewriter.Restrictions.From(nodes),
             Crossings = TileRewriter.CrossingNodes.From(nodes),
-            Gantries = _gantries, TramStops = data.TramStops,
+            Gantries = _gantries, TramStops = data.TramStops, Shared = shared,
         };
     }
 
@@ -110,6 +112,14 @@ public sealed class MemoryTileLoop : ITileLoop
 
     /// <summary>The stage over this loop, its planner failures counted from zero (as a chunk directory's run).</summary>
     public TileRewriter.Stats Run(Action<string> log) => TileRewriter.RunAlone(this, _options, log);
+
+    /// <summary>A region's buildings decoded for caches that outlive a run (#2077), no reads recorded.</summary>
+    public static Func<TileId, BuildingTile?> BuildingsOf(MemoryRegion region) => id =>
+    {
+        if (!region.Buildings.TryGetValue(id, out var bytes)) return null;
+        using var ms = new MemoryStream(bytes, writable: false);
+        return BuildingCodec.Decode(ms);
+    };
 
     /// <summary>The key of the block a tile falls in (<see cref="TileRewriter.Options.BlockSize"/> km of the LV95 grid).</summary>
     public static (int E, int N) BlockKey(TileId id, int size) => ((int)Math.Floor(id.E / (double)size), (int)Math.Floor(id.N / (double)size));

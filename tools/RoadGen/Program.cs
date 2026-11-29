@@ -167,7 +167,9 @@ else if (args.Contains("--design-check"))
     var sizes = (ArgValue("--block-sizes") ?? "6").Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToList();
     return UnitSport.Tools.RoadGen.Design.DesignCommands.Check(ArgValue("--design-check") ?? "test-region",
         ArgValue("--out") ?? throw new ArgumentException("--design-check needs --out DIR (a scratch directory)"), sizes, Console.WriteLine,
-        sweep: int.Parse(ArgValue("--sweep") ?? "0", CultureInfo.InvariantCulture));
+        sweep: int.Parse(ArgValue("--sweep") ?? "0", CultureInfo.InvariantCulture),
+        scopes: ArgValue("--rebuild-scopes") is { } rs ? rs.Split(';').Select(UnitSport.Tools.RoadGen.Design.DesignEdit.Scope.Parse).ToList() : null,
+        rebuildsOnly: args.Contains("--rebuilds-only"));
 }
 else if (ArgValue("--design-dump") is { } dumpPath)
 {
