@@ -73,6 +73,10 @@ public partial class ServerTraffic : Node
 
     public IReadOnlyDictionary<int, Host> Hosts => _hosts;
 
+    public static ServerTraffic? Instance { get; private set; }
+    public override void _EnterTree() => Instance = this;
+    public override void _ExitTree() { if (Instance == this) Instance = null; }
+
     public ServerTraffic(Func<CubeKey, RoadTile?> roadsOf, Func<IEnumerable<FootPlayer>> bodies)
     {
         Name = NodeName;
@@ -187,6 +191,7 @@ public partial class ServerTraffic : Node
             Name = $"Traffic{h.Region.Id}",
             Drawn = false,
             TickEvery = 2,
+            ClockSteps = true,
             Focus = () => h.World.Count > 0 ? h.World[0] : null,
             Foci = () => h.World,
             CarBudget = () => h.Cars,

@@ -143,7 +143,9 @@ public partial class Handshake : Node
     /// 99: FootPlayer.TrackLegs (#71: a driven train's legs, long[] on change) and RideKind.Train 206, its consist in TrailerCode.
     /// 100: a parked train (#2135): VehicleState "track" (the legs' ids, long[]) and "tarc" (the head's metres along them), a
     /// train's consist, leading end, reverser and doors in its Flags, and TrailerCode's 256 bit (driven from the far end).
-    public const int Protocol = 100;
+    /// 101 (#2062 P3): World/TrafficNet Reliable and Unreliable (channel 6): the server's cars to the players near them, as
+    /// spawns, paths (geometry in the region's anchor frame), motions along them and despawns (TrafficWire's blocks).
+    public const int Protocol = 101;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

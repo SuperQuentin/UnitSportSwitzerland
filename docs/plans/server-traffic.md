@@ -13,9 +13,12 @@ Done since:
 - P3's pure part (#2084);
 - P2's hosts (#2102);
 - **P1** (#2125: `Traffic.Drawn`, the clock once a tick, `Foci` / `CarBudget` / `UseGraphs`);
-- **P2** (#2136: every server region's host drives an undrawn `Traffic` at 30 Hz, `--servertrafficcheck`).
+- **P2** (#2136: every server region's host drives an undrawn `Traffic` at 30 Hz, `--servertrafficcheck`);
+- **P3** (#2146: `TrafficNet` sends the cars as spawns, lane-line paths and motions; `TrafficView` dead reckons them on the
+  client; the server's sim steps by the simulation clock; `tools/trafficnetcheck.sh`; protocol 101). Moved to P5:
+  `CarsNear`, `Yielding` and `MovingBodiesNear` answered from the view, and the "a car stops for B's body" part of the bar.
 
-Next: P3's `TrafficNet`, which sends the paths and motions.
+Next: P4, the trains, trams, walkers and riders on the same channel.
 
 ## 1. Today
 
