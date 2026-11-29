@@ -64,7 +64,7 @@ drive them, take their junction paths on their own signal groups, and the cars k
   them (they are short: trips spawn 300-1500 m out). Prints `bus lanes:` (buses' seconds in their bus lane of those on a road with
   one their way, bus paths and cars' paths taken, stops at red and how many on a bus group, red runs, cars' seconds in a bus lane)
   and fails under 80 % in lane, no bus path, a red run, or cars over 2 s in a bus lane. With a picture name it writes a bus in
-  the lane at J23 (`name.png`) and at J24 (`name_j24.png`).
+  the lane at J23 (`name_j23.png`) and at J24 (`name_j24.png`): drawn with `--systems terrain,traffic,physics,sky` (without `sky` the ground is black).
   `--frame flat --globe off --at 2914500,1323500 --chunks <region> --generated off --systems terrain,traffic,physics --traffic 40
   --seconds 400` (the region needs `terrain` for its road tiles and the flat frame: under the earth world it builds 0 edges).
 

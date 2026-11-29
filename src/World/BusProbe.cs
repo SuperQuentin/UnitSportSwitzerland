@@ -235,7 +235,7 @@ public partial class BusProbe : Node
                 var eye = busAt - busDir * 22f - side * 10f + Vector3.Up * 12f;
                 _camera.GlobalTransform = new Transform3D(Player.Flyer.Orient(busAt + busDir * 6f - eye, Vector3.Up, Vector3.Forward), eye);
                 if (++_laneFrames < 12) break;
-                string file = i == 0 ? _shot : System.IO.Path.ChangeExtension(_shot, null) + "_" + name + ".png";
+                string file = System.IO.Path.ChangeExtension(_shot, null) + "_" + name + ".png";
                 if (GetViewport().GetTexture().GetImage().SavePng(file) == Error.Ok) GD.Print($"[{Tag}] wrote {file} (a bus in the bus lane at {name})");
                 _laneShots[i] = (name, at, true);
                 _laneFrames = 0;

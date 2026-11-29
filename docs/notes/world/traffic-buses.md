@@ -59,6 +59,9 @@ simulation clock modulo 3600 s: it is not the sky's hour.
   fallback where the factory throws; model viewer Traffic → `Bus, <livery>`. (`Avatar/BusMeshBuilder` is the player's
   drivable heavy bus, which #2071's buses are built from.)
 
+Bus lanes (#1107): a bus keeps to a road's bus lane, takes the junctions' bus paths on their bus groups, runs a contraflow lane;
+trolleybuses lower their poles off the wire: `bus-lanes-runtime`.
+
 ## Service hours (the user's decision)
 
 - The spacing between trips is the timetable's, on the simulation clock (`BusClock`). Whether a run runs follows the
