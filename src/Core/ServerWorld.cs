@@ -274,6 +274,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         if (WorldChoice.FunActive) World.WorldClock.Start(World.Fun.FunWorld.DuskHour, 0);
         // the traffic lights' group states on the server clock, for tools/signalnetcheck.sh (#353)
         if (World.SignalNetProbe.Requested) AddChild(new World.SignalNetProbe(server: true));
+        // a replicated-traffic bandwidth prototype (#2062 phase 1, tools/trafficnetproto.sh)
+        if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: true));
         // the fill's heights against a client's (#1682, tools/fillagreenetcheck.sh)
         if (_earth != null && Terrain.Earth.FillAgreeProbe.Point is var (fillE, fillN)) AddChild(new Terrain.Earth.FillAgreeProbe(_earth, server: true, fillE, fillN));
         if (_earth != null && Terrain.Earth.DressCheck.Stop is var (dressE, dressN)) AddChild(new Terrain.Earth.DressCheck(_earth, server: true, dressE, dressN));

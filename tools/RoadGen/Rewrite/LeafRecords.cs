@@ -1,5 +1,6 @@
 namespace UnitSport.Tools.RoadGen.Rewrite;
 
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using UnitSport.Terrain.Format;
 using UnitSport.Tools.RoadGen.Geometry;
@@ -191,7 +192,8 @@ public static class LeafRecords
         }
     }
 
-    private static void Set(object o, (float X, float Y, float Z, float EndX, float EndY, float EndZ) p, float bottom, float heading)
+    private static void Set<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(T o,
+        (float X, float Y, float Z, float EndX, float EndY, float EndZ) p, float bottom, float heading) where T : class
     {
         SetXyz(o, p.X, p.Y, p.Z);
         Prop(o, "EndX", p.EndX);
@@ -201,17 +203,27 @@ public static class LeafRecords
         Prop(o, "Heading", heading);
     }
 
-    private static void SetXyz(object o, float x, float y, float z)
+    private static void SetXyz<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(T o, float x, float y, float z)
+        where T : class
     {
         Prop(o, "X", x);
         Prop(o, "Y", y);
         Prop(o, "Z", z);
     }
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type, string), PropertyInfo> Props = new();
 
-    /// <summary>Sets an init-only property of a record the stage built (the converter is its last writer).</summary>
-    private static void Prop(object o, string name, object value) =>
-        Props.GetOrAdd((o.GetType(), name), k => k.Item1.GetProperty(k.Item2) ?? throw new MissingMemberException(k.Item1.Name, k.Item2))
-            .SetValue(o, value);
+    /// <summary>
+    /// Sets an init-only property of a record the stage built (the converter is its last writer). By <typeparamref name="T"/>,
+    /// not the object's runtime type, so a trimmed build (the browser's, #2088) keeps the properties named here.
+    /// </summary>
+    private static void Prop<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(T o, string name, object value)
+        where T : class => PropsOf<T>.Get(name).SetValue(o, value);
+
+    private static class PropsOf<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>
+    {
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, PropertyInfo> Props = new();
+
+        public static PropertyInfo Get(string name) =>
+            Props.GetOrAdd(name, static n => typeof(T).GetProperty(n) ?? throw new MissingMemberException(typeof(T).Name, n));
+    }
 }

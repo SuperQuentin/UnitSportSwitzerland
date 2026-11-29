@@ -57,16 +57,44 @@ public sealed class ArmAxis
     public double StationOf(Vec2 p)
     {
         double best = double.MaxValue, result = 0;
-        for (int k = 0; k + 1 < _points.Length; k++)
+        // (#2077) runs of RunOf segments whose box lies further than the nearest so far are skipped: none of theirs could be nearer,
+        // so the same segment wins, ties included (the first nearest)
+        var boxes = _boxes ??= Boxes();
+        for (int c = 0; c < boxes.Length; c++)
         {
-            var a = _points[k];
-            var ab = _points[k + 1] - a;
-            double len2 = ab.LengthSquared;
-            double t = len2 < 1e-12 ? 0 : Math.Clamp((p - a).Dot(ab) / len2, 0, 1);
-            double d = p.DistanceSquaredTo(a + ab * t);
-            if (d < best) { best = d; result = _at[k] + t * (_at[k + 1] - _at[k]); }
+            var (x0, y0, x1, y1) = boxes[c];
+            double dx = Math.Max(0, Math.Max(x0 - p.X, p.X - x1)), dy = Math.Max(0, Math.Max(y0 - p.Y, p.Y - y1));
+            if (dx * dx + dy * dy > best * (1 + 1e-9) + 1e-12) continue;
+            int end = Math.Min(_points.Length - 1, (c + 1) * RunOf);
+            for (int k = c * RunOf; k < end; k++)
+            {
+                var a = _points[k];
+                var ab = _points[k + 1] - a;
+                double len2 = ab.LengthSquared;
+                double t = len2 < 1e-12 ? 0 : Math.Clamp((p - a).Dot(ab) / len2, 0, 1);
+                double d = p.DistanceSquaredTo(a + ab * t);
+                if (d < best) { best = d; result = _at[k] + t * (_at[k + 1] - _at[k]); }
+            }
         }
         return result;
+    }
+
+    private const int RunOf = 8;
+    private (double X0, double Y0, double X1, double Y1)[]? _boxes;
+
+    /// <summary>The box round each run of <see cref="RunOf"/> segments (their points, both ends).</summary>
+    private (double, double, double, double)[] Boxes()
+    {
+        int segments = Math.Max(0, _points.Length - 1);
+        var boxes = new (double, double, double, double)[(segments + RunOf - 1) / RunOf];
+        for (int c = 0; c < boxes.Length; c++)
+        {
+            double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
+            for (int k = c * RunOf; k <= Math.Min(_points.Length - 1, (c + 1) * RunOf); k++)
+                (x0, y0, x1, y1) = (Math.Min(x0, _points[k].X), Math.Min(y0, _points[k].Y), Math.Max(x1, _points[k].X), Math.Max(y1, _points[k].Y));
+            boxes[c] = (x0, y0, x1, y1);
+        }
+        return boxes;
     }
 
     private Vec2 DirOf(int k) => (_points[k + 1] - _points[k]) / (_at[k + 1] - _at[k]);

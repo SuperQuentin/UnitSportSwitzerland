@@ -19,6 +19,7 @@ public sealed class RegionData
     public OsmNodesReader? Nodes { get; private init; }
     public GantryContext? Gantries { get; private init; }
     public List<(string Name, Vec2 At)> TramStops { get; private init; } = [];
+    public List<TileRewriter.BusStop> BusStops { get; private init; } = [];
 
     /// <summary>The files <paramref name="options"/> names (its overlay, the nodes beside it, SITG, places, tram stops), logged as the LV95 run logs them.</summary>
     public static RegionData Load(TileRewriter.Options options, Action<string> log)
@@ -32,10 +33,27 @@ public sealed class RegionData
         {
             Overlay = overlay, Cantons = cantons, Nodes = nodes,
             TramStops = options.TramStops is { } stopsPath ? TileRewriter.ReadAllTramStops(stopsPath) : [],
+            BusStops = options.TransitLines is { } linesPath ? TileRewriter.ReadBusStops(linesPath) : [],
         };
+        if (data.BusStops.Count > 0) log($"  bus stops (#2064): {data.BusStops.Count:N0} from {options.TransitLines}");
         if (TileRewriter.SignalSites.From(nodes) is { } sites) log($"  OSM traffic signals: {sites.Count:N0} junction signals");
         if (overlay is not null) log($"  OSM overlay: {overlay.RowCount:N0} rows from {options.OsmOverlay}");
         log(cantons is null ? "  cantons: none found, every junction keeps the default heads and poles"
+            : $"  cantons (signal heads, plates, poles): {cantons.Source}");
+        return data;
+    }
+
+    /// <summary>
+    /// The region's data handed in rather than read (#2069, <see cref="MemoryTileLoop"/>): an overlay and nodes parsed from their
+    /// text, the cantons, the tram stops; logged as <see cref="Load"/> logs.
+    /// </summary>
+    public static RegionData From(OsmOverlayReader? overlay, OsmNodesReader? nodes, TileRewriter.Cantons? cantons,
+        List<(string Name, Vec2 At)> tramStops, Action<string> log)
+    {
+        var data = new RegionData { Overlay = overlay, Cantons = cantons, Nodes = nodes, TramStops = tramStops };
+        if (TileRewriter.SignalSites.From(nodes) is { } sites) log($"  OSM traffic signals: {sites.Count:N0} junction signals");
+        if (overlay is not null) log($"  OSM overlay: {overlay.RowCount:N0} rows in memory");
+        log(cantons is null ? "  cantons: none, every junction keeps the default heads and poles"
             : $"  cantons (signal heads, plates, poles): {cantons.Source}");
         return data;
     }
@@ -70,6 +88,14 @@ public sealed class RegionData
             Crossings = TileRewriter.CrossingNodes.From(nodes),
             Gantries = gantries?.Moved(fromLv95, bearing),
             TramStops = TramStops.Select(s => { var (x, y) = fromLv95(s.At.X, s.At.Y); return (s.Name, new Vec2(x, y)); }).ToList(),
+            BusStops = BusStops.Select(s =>
+            {
+                // the way along moved as a point a metre ahead
+                var (x, y) = fromLv95(s.At.X, s.At.Y);
+                var (x1, y1) = fromLv95(s.At.X + s.Dir.X, s.At.Y + s.Dir.Y);
+                var d = new Vec2(x1 - x, y1 - y);
+                return s with { At = new Vec2(x, y), Dir = d / d.Length };
+            }).ToList(),
         };
     }
 }

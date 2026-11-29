@@ -431,6 +431,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (Focus?.Invoke() is not { } focus) return;
         RebuildIfMoved(focus);
         if (_roads == null || _rails == null) return;
+        long whole = Core.CpuClock.Now();
 
         var s = GameSettings.Current;
         float night = DayNight.Instance?.Night ?? 0f;
@@ -458,7 +459,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var obstacles = _obstacles;
         obstacles.Clear();
         if (Obstacles?.Invoke() is { } seen) obstacles.AddRange(seen);
-        long tick = System.Diagnostics.Stopwatch.GetTimestamp();
+        long tick = System.Diagnostics.Stopwatch.GetTimestamp(), tickCpu = Core.CpuClock.Now();
         PrepareBuses();
         _byX.Clear();
         _byX.AddRange(_cars);
@@ -474,19 +475,25 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         foreach (var train in _trains) StepTrain(train, dt);
         _tickCars += _cars.Count;
         _tickUs[_ticks++ % _tickUs.Length] = (float)((System.Diagnostics.Stopwatch.GetTimestamp() - tick) * 1e6 / System.Diagnostics.Stopwatch.Frequency);
+        _modeUs[(int)MoverKind.Train] += Core.CpuClock.Us(Core.CpuClock.Now() - tickCpu);   // (#2062: the car and train steps in CPU time)
 
         Cull(_cars, focus, CarDespawn, GeneratorsOnly ? int.MaxValue : wantCars);
         // the timetabled buses (#2064): spawned where their trips run, dropped at the terminus
         if (_busMaps.Count > 0 || _buses.Count > 0) StepBuses(focus);
         // the modes beyond cars and trains (#1060): walkers, riders, trams, each on its own graph
         // (the test world's walkers and riders come from its endpoints alone, #1134: no graph to spawn on, none culled for number)
+        long mode = Core.CpuClock.Now();
         if (_walks is not null || _walkers.Count > 0)
             StepMovers(MoverKind.Walker, GeneratorsOnly ? null : _walks, focus, dt, GeneratorsOnly ? int.MaxValue : Want(MoverKind.Walker, night));
+        mode = ModeTime(MoverKind.Walker, mode, _walkers.Count);
         if (_rides is not null || _riders.Count > 0)
             StepMovers(MoverKind.Rider, GeneratorsOnly ? null : _rides, focus, dt, GeneratorsOnly ? int.MaxValue : Want(MoverKind.Rider, night));
+        mode = ModeTime(MoverKind.Rider, mode, _riders.Count);
         if (_tramLines is not null || _trams.Count > 0) StepTrams(focus, dt, Want(MoverKind.Tram, night));
+        ModeTime(MoverKind.Tram, mode, _trams.Count);
         StepDebugDraw(delta);
         Cull(_trains, focus, TrainDespawn, wantTrains);
+        ModeTime(MoverKind.Car, whole, _cars.Count);   // (the whole tick, spawns and culls included, #2062)
     }
 
     /// <summary>The cost of the last ticks' car and train steps, µs (#353, <c>perf-traffic-tick</c>): a ring, read by <c>--trafficcheck</c>.</summary>
@@ -495,7 +502,26 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     private long _tickCars;
 
     /// <summary>Forgets the ticks measured so far (the probe starts measuring once the cars are spawned).</summary>
-    public void ResetTickCost() { _ticks = 0; _tickCars = 0; }
+    public void ResetTickCost() { _ticks = 0; _tickCars = 0; Array.Clear(_modeUs); Array.Clear(_modeCount); _modeTicks = 0; }
+
+    // #2062 phase 1: per mode the summed step µs of the thread's CPU time (Core.CpuClock) and movers over the ticks (walkers,
+    // riders, trams); Car's slot holds the whole tick, Train's the car and train steps (the wall-clock TickCost's block)
+    private readonly double[] _modeUs = new double[5];
+    private readonly long[] _modeCount = new long[5];
+    private long _modeTicks;
+
+    private long ModeTime(MoverKind kind, long from, int count)
+    {
+        long now = Core.CpuClock.Now();
+        _modeUs[(int)kind] += Core.CpuClock.Us(now - from);
+        _modeCount[(int)kind] += count;
+        if (kind == MoverKind.Car) _modeTicks++;
+        return now;
+    }
+
+    /// <summary>Per mode (walkers, riders, trams; Car = the whole tick, Train = the car and train steps), the mean CPU µs a tick and the mean movers over the measured ticks (#2062).</summary>
+    public (double Us, double Count) ModeCost(MoverKind kind) => _modeTicks == 0 ? (0, 0)
+        : (_modeUs[(int)kind] / _modeTicks, _modeCount[(int)kind] / (double)_modeTicks);
 
     /// <summary>Mean, median and 99th percentile of the measured ticks, µs, how many, and the mean number of cars over them.</summary>
     public (float Mean, float P50, float P99, int Ticks, float Cars) TickCost()
