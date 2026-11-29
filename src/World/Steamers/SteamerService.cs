@@ -163,6 +163,8 @@ public partial class SteamerService : Node
         /// <summary>Stopped short under way (pushing ahead, not moving) since, on the timetable's clock; NaN when moving. The check shoots it.</summary>
         public double StuckSince { get; private set; } = double.NaN;
         public int Stucks { get; private set; }
+        /// <summary>Times it backed off astern, held fast away from a landing (the check shoots the first).</summary>
+        public int HeldFast { get; private set; }
 
         public TransitTrip Trip => _round[Run.Trip];
         public TransitPattern Pattern => Line.Patterns[Trip.Pattern];
@@ -459,7 +461,9 @@ public partial class SteamerService : Node
             {
                 _backUntil = now + 20;
                 StuckSince = double.NaN;
-                GD.Print($"[steamers] {Label} held fast {(float)stops[Stop].DistanceM - pilot.Progress:F0} m short of {stops[Stop].Name}: backing off astern");
+                HeldFast++;
+                GD.Print($"[steamers] {Label} held fast {(float)stops[Stop].DistanceM - pilot.Progress:F0} m short of {stops[Stop].Name}, "
+                    + $"{Mathf.Abs(pilot.Offset):F1} m off its route: backing off astern");
             }
             float off = Mathf.Abs(pilot.Offset);
             if (off > MaxOff + 5f) GD.Print($"[steamers] {Label} {off:F0} m off its route at {pilot.Progress:F0} m ({speed:F1} m/s, toward {stops[Stop].Name})");

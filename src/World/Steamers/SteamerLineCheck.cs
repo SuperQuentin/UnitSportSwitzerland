@@ -119,7 +119,7 @@ public partial class SteamerLineCheck : Node
         bool stuckShot = false;
         Expect(await Until(() =>
         {
-            if (_shots && !stuckShot && first.Stucks > 0 && first.Ship != null)
+            if (_shots && !stuckShot && (first.Stucks > 0 || first.HeldFast > 0) && first.Ship != null)
             {
                 stuckShot = true;
                 _ = Shot(first, "steamer_stuck.png", above: true);

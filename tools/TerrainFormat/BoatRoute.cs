@@ -112,12 +112,25 @@ public static class BoatRoute
                 var swing = new List<(double E, double N)>();
                 if (Offshore(s, b, (ve, vn)) is { } off)
                 {
-                    var far = (E: b.E - ve * (Approach + 10) + off.E * 60, N: b.N - vn * (Approach + 10) + off.N * 60);
+                    // the swing in starts where the whole hull floats (the open lake's depth there, its ends included), as near the
+                    // berth's line as that is; a start chosen for the keel's depth alone left the 78 m hull's ends on the shelf
                     var near = (E: b.E - ve * 60 + off.E * 6, N: b.N - vn * 60 + off.N * 6);
-                    if (Clear(s, far, near) && Clear(s, near, (b.E, b.N)) && LandingPlanner.Depth(s, far.E, far.N) >= Keel)
+                    foreach (double outBy in (ReadOnlySpan<double>)[60, 100, 150, 200])
                     {
-                        swing = [near];
-                        inP = far;
+                        var far = (E: b.E - ve * (Approach + 10) + off.E * outBy, N: b.N - vn * (Approach + 10) + off.N * outBy);
+                        var leg = (E: near.E - far.E, N: near.N - far.N);
+                        double len = Math.Sqrt(leg.E * leg.E + leg.N * leg.N);
+                        var u = (E: leg.E / len, N: leg.N / len);
+                        bool hull = LandingPlanner.Depth(s, far.E, far.N) >= Deep
+                            && LandingPlanner.Depth(s, far.E - u.E * 40, far.N - u.N * 40) >= Keel
+                            && LandingPlanner.Depth(s, far.E + u.E * 40, far.N + u.N * 40) >= Keel;
+                        if (hull && Clear(s, far, near) && Clear(s, near, (b.E, b.N)))
+                        {
+                            swing = [near];
+                            inP = far;
+                            log?.Invoke($"swing in to ({b.E:F0}, {b.N:F0}) from {outBy:F0} m out");
+                            break;
+                        }
                     }
                 }
                 var path = Path(s, outP, inP);
