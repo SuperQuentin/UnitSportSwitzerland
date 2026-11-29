@@ -105,7 +105,10 @@ RoadGen builds it with the Swiss rules wherever the place is. `tools/RoadGen/Des
 - **Buildings**: closed `building=*` ways whose centre is in the box: a box of the outline's area and centre, its sides along the
   nearer axis of its longest wall; left out under 12 m² or where the box would stand on a road (half its width + 1 m). Height
   from `height`, else `building:levels` x 3 + 1 m, else 9 m (house 7, garage 3).
-- **Zones**: inside Switzerland each tile takes the canton it really lies in (`TileRewriter.Cantons.Embedded`).
+- **Zones**: inside Switzerland each tile takes the canton it really lies in, from `OsmCantons`: the canton column of MapCore's
+  `switzerland.bin` alone (`Design/Osm/cantons.bin`, 3 KB gzipped, embedded as `osm_cantons.bin`). The browser's build leaves the
+  whole 425 KB file out (#2088), so the import has its own table and gives the same zones in the browser as natively.
+  `RoadGen --design-osm-cantons tools/RoadGen/Design/Osm/cantons.bin` remakes it; `OsmImportTests` checks it against the file.
 
 ## Attribution (ODbL)
 

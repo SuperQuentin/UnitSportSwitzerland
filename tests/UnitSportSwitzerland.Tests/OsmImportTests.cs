@@ -171,6 +171,26 @@ public sealed class OsmImportTests
         Assert.False(bad.RootElement.GetProperty("ok").GetBoolean());
     }
 
+    [Fact]
+    public void The_import_cantons_agree_with_switzerland_bin()
+    {
+        var full = UnitSport.Tools.RoadGen.Rewrite.TileRewriter.Cantons.Find();
+        Assert.NotNull(full);
+        var table = OsmCantons.BuiltIn();
+        Assert.NotNull(table);   // (remake it with RoadGen --design-osm-cantons tools/RoadGen/Design/Osm/cantons.bin)
+        int tiles = 0;
+        for (int e = DesignValidator.SwissMinE; e < DesignValidator.SwissMaxE; e++)
+            for (int n = DesignValidator.SwissMinN; n < DesignValidator.SwissMaxN; n++)
+            {
+                double x = e * 1000.0 + 500, y = n * 1000.0 + 500;
+                Assert.Equal(full!.CodeAt(x, y), table!.CodeAt(x, y));
+                if (table.CodeAt(x, y) is not null) tiles++;
+            }
+        Assert.True(tiles > 40_000, $"{tiles} Swiss km tiles");
+        Assert.Equal("GE", table!.CodeAt(2500000, 1117000));
+        Assert.Equal("ZH", table.CodeAt(2682000, 1248000));
+    }
+
     [Theory]
     [InlineData("geneva-rive")]
     [InlineData("zurich-langstrasse")]

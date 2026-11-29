@@ -45,7 +45,7 @@ browser's Web Worker, build the traffic-lights test region (`signal-test-region`
   `JsonNode`s. TerrainFormat and RoadGen build with `EnableTrimAnalyzer`: **a trim warning there is a break here**. A new JSON
   file in TerrainFormat gets a `[JsonSerializable]` line in `TerrainJsonContext.cs`.
 - **The download**: the EGM2008 geoid grid (1.7 MB, already gzipped; only the cube leaves read it) and RoadGen's built-in
-  `switzerland.bin` (0.4 MB, the cantons; a design brings its own zones) are left out of the browser's build (#2088) by .NET
+  `switzerland.bin` (0.4 MB, the cantons; a design brings its own zones, and the OSM import its own 3 KB table, `osm-design-import`) are left out of the browser's build (#2088) by .NET
   feature switches: each library embeds an `ILLink.Substitutions.xml` that removes its resource when a trimmed host sets
   `UnitSport.Terrain.Format.Egm2008.IsSupported` / `UnitSport.Tools.RoadGen.EmbeddedCantons.IsSupported` to false
   (`RuntimeHostConfigurationOption` in `RoadGenWasm.csproj`). Only the trimmer reads those files: every untrimmed build (the game,

@@ -77,6 +77,7 @@ if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
                                  data's bounds), --osm-paths, --no-buildings, --no-tracks, --name N; prints what it mapped, skipped, guessed
           --design-osm-check [DIR] [--out DIR]
                                 (#2090) every OSM fixture (default tools/RoadGen/Design/Osm/fixtures) imported, validated and built
+          --design-osm-cantons FILE  (#2090) the import's cantons table (tools/RoadGen/Design/Osm/cantons.bin) from switzerland.bin
           --junctions old       (--rewrite, --test-region) the old junction layout only (#818: the planner writes the junctions by
                                  default, the old layout the ones it cannot); --junctions new plans them without writing;
                                  --debug-junction E,N prints the plan of the junction there (--junction-svg FILE draws it); --junction-failures FILE
@@ -182,6 +183,10 @@ else if (ArgValue("--design-from-osm") is { } osmFile)
     return UnitSport.Tools.RoadGen.Design.Osm.OsmCommands.FromOsm(osmFile,
         ArgValue("--out") ?? throw new ArgumentException("--design-from-osm needs --out design.json"),
         UnitSport.Tools.RoadGen.Design.Osm.OsmCommands.Options(ArgValue, args.Contains), Console.WriteLine);
+}
+else if (ArgValue("--design-osm-cantons") is { } cantonsFile)
+{
+    return UnitSport.Tools.RoadGen.Design.Osm.OsmCantons.Make(cantonsFile, Console.WriteLine);
 }
 else if (args.Contains("--design-osm-check"))
 {

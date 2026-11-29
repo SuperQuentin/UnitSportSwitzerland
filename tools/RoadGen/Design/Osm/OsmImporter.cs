@@ -991,10 +991,13 @@ public static class OsmImporter
 
         // ---- zones, levels, source, report
 
-        /// <summary>Inside Switzerland every tile takes the canton it really lies in (signal heads, plates and pole colours, #1038).</summary>
+        /// <summary>
+        /// Inside Switzerland every tile takes the canton it really lies in (signal heads, plates and pole colours, #1038), from
+        /// <see cref="OsmCantons"/> (3 KB, in the browser's build too, where <c>switzerland.bin</c> is left out, #2088).
+        /// </summary>
         private void Zones(RoadDesign design)
         {
-            if (!_lv95 || TileRewriter.Cantons.Embedded() is not { } cantons) return;
+            if (!_lv95 || OsmCantons.BuiltIn() is not { } cantons) return;
             for (int e = 0; e < _tilesE; e++)
                 for (int n = 0; n < _tilesN; n++)
                     if (cantons.CodeAt(_offset.X + e * 1000 + 500, _offset.Y + n * 1000 + 500) is { Length: 2 } code && code.All(char.IsAsciiLetterUpper))

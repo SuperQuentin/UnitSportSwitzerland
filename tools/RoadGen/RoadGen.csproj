@@ -25,6 +25,8 @@
     <EmbeddedResource Include="..\MapCore\switzerland.bin" LogicalName="switzerland.bin" WithCulture="false" Link="switzerland.bin" />
     <!-- #2088: a trimmed host may drop them (feature UnitSport.Tools.RoadGen.EmbeddedCantons.IsSupported=false, the browser's) -->
     <EmbeddedResource Include="ILLink.Substitutions.xml" LogicalName="ILLink.Substitutions.xml" WithCulture="false" />
+    <!-- #2090: the cantons alone (3 KB), for an OSM import's zones, kept in the browser's build too (remade by the RoadGen design-osm-cantons command) -->
+    <EmbeddedResource Include="Design\Osm\cantons.bin" LogicalName="osm_cantons.bin" WithCulture="false" />
   </ItemGroup>
 
 </Project>
