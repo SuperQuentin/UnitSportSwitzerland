@@ -32,6 +32,7 @@ public partial class BusProbe : Node
     private const double TramLateFails = 60;
     private string Tag => _trams ? "tramcheck" : "buscheck";
     private string Word => _trams ? "tram" : "bus";
+    private string Words => _trams ? "trams" : "buses";
     private double _t, _start = double.NaN, _lastRun;
     private int _arrived, _departed, _missed, _early, _due, _shotsTaken;
     private double _worstLate, _sumLate, _worstEarly;
@@ -165,7 +166,7 @@ public partial class BusProbe : Node
         int spawned = _trams ? _traffic.TimedTramsSpawned : _traffic.BusesSpawned, dropped = _trams ? _traffic.TimedTramsDropped : _traffic.BusesDropped;
         int stuck = _trams ? _traffic.TimedTramsStuck : _traffic.BusesStuck, snaps = _trams ? _traffic.TimedTramSnaps : _traffic.BusSnaps;
         if ((int)(run / 60) != (int)(_lastRun / 60))
-            GD.Print($"[{Tag}] t={run:F0}s {Word}s {count} (spawned {spawned}, dropped {dropped}, stuck {stuck}, put back on time {snaps}), "
+            GD.Print($"[{Tag}] t={run:F0}s {Words} {count} (spawned {spawned}, dropped {dropped}, stuck {stuck}, put back on time {snaps}), "
                 + $"arrivals {_arrived} (worst {_worstLate:F1} s late), departures {_departed}, early {_early}, missed {_missed}, cars {_traffic.CarCount}");
         // the debug panel's bus lines when a view is on (#2064: --debugview departures prints its board here, the panel scrolls)
         if ((int)(run / 60) != (int)(_lastRun / 60) && _traffic.BusReadout(_camera.GlobalPosition) is { Length: > 0 } readout)
@@ -178,7 +179,7 @@ public partial class BusProbe : Node
         double p95 = At(0.95);
         GD.Print($"[{Tag}] arrivals {_arrived}: mean {(_arrived == 0 ? 0 : _sumLate / _arrived):F1} s late, p95 {p95:F1} s, worst {_worstLate:F1} s ({_worstAt}); "
             + $"earliest arrival {(_lates.Count == 0 ? 0 : _lates[0]):F1} s; departures {_departed} ({_early} early, worst {_worstEarly:F1} s); missed {_missed}; "
-            + $"{Word}s spawned {spawned}, dropped {dropped} ({stuck} stuck), put back on time {snaps}; due samples {_due}");
+            + $"{Words} spawned {spawned}, dropped {dropped} ({stuck} stuck), put back on time {snaps}; due samples {_due}");
         // the lateness distribution (#2070: N is picked from it)
         double[] edges = [-60, -30, -10, 0, 10, 20, 30, 45, 60, 90];
         var buckets = new int[edges.Length + 1];
@@ -194,9 +195,9 @@ public partial class BusProbe : Node
         GD.Print($"[{Tag}] lateness (s): p10 {At(0.10):F1}, p50 {At(0.50):F1}, p90 {At(0.90):F1}, p95 {p95:F1}, p99 {At(0.99):F1}; {string.Join(", ", parts)}");
         string? failure = _arrived == 0 ? $"no {Word} arrived at a stop"
             : _worstLate > LateFails ? $"a {Word} arrived {_worstLate:F0} s late ({_worstAt}; fails over {LateFails:F0} s)"
-            : _early > 0 ? $"{_early} {Word}s left a stop early"
+            : _early > 0 ? $"{_early} {Words} left a stop early"
             : _missed > 0 ? $"{_missed} stops missed"
-            : stuck > 0 ? $"{stuck} {Word}s dropped stuck"
+            : stuck > 0 ? $"{stuck} {Words} dropped stuck"
             : null;
         Finish(failure is null ? $"ok ({_arrived} arrivals, worst {_worstLate:F1} s late, none early, none missed)" : "FAILED — " + failure);
     }
