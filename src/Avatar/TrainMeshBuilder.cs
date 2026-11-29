@@ -422,16 +422,27 @@ public static class TrainMeshBuilder
         var front = l.Front;
 
         // the nose: the body's lower ring, narrowing and leaning back toward its face
-        var lower = Ring(v, back);
+        // the nose is solid only ahead of the desk; behind it the cab is hollow down to its floor, walled at the sides
+        float noseFrom = screenLow - s * 0.12f;   // the desk's front
+        var lower = Ring(v, noseFrom);
         var tipRing = Ring(v, tip, squeeze: 0.06f * rake);
         // keep only the lower part of the ring (up to the windscreen's foot) for the nose
         Vector3[] Low(Vector3[] r, float z, float lean) => r.Where(p => p.Y <= winLow + 0.01f)
             .Select(p => new Vector3(p.X, p.Y, z - s * lean * Mathf.Clamp((p.Y - foot) / (winLow - foot), 0f, 1f))).ToArray();
-        var a = Low(lower, back, 0f);
+        var a = Low(lower, noseFrom, 0f);
         var b = Low(tipRing, tip, noseLean);
         var colours = new Color[a.Length];
         for (int i = 0; i < colours.Length; i++) colours[i] = i < 2 ? l.Skirt : front;
         m.Loft([a, b], colours, front);
+
+        // below the windows from the back wall to the nose: the sides, the skirt under them
+        foreach (float x in new[] { -1f, 1f })
+        {
+            Slab(m, x * (w - 0.03f), 0.06f, [(back, foot + 0.22f), (noseFrom, foot + 0.22f), (noseFrom, winLow), (back, winLow)], front);
+            Slab(m, x * (w - 0.09f), 0.06f, [(back, foot), (noseFrom, foot), (noseFrom, foot + 0.22f), (back, foot + 0.22f)], l.Skirt);
+        }
+        // the floor's underside closes the hollow below the cab floor
+        m.Box(new Vector3(0, foot + 0.02f, (back + noseFrom) * 0.5f), new Vector3(2f * w - 0.15f, 0.04f, Mathf.Abs(noseFrom - back)), l.Skirt);
 
         // side walls from the windscreen's foot to the shoulder, a window in each; posts at the back and the windscreen
         float winFrom = back + s * 0.25f;
@@ -459,7 +470,7 @@ public static class TrainMeshBuilder
         Slab(m, 0f, 2f * w - 0.06f, [(back, shoulder), (screenTop, shoulder), (screenTop + s * 0.05f, v.Roof - 0.06f), (back, v.Roof)], l.Roof, across: true);
         // the visor over the windscreen (a dark peak) and the wiper
         m.Box(new Vector3(0, shoulder - 0.06f, screenTop - s * 0.04f), new Vector3(2f * w - 0.25f, 0.08f, 0.1f), Frame);
-        m.Tube(new Vector3(0.1f, winLow + 0.08f, screenLow - s * 0.02f), new Vector3(-0.5f, winLow + 0.7f, Mathf.Lerp(screenLow, screenTop, 0.3f) - s * 0.03f), 0.012f, Frame, 4);
+        m.Tube(new Vector3(-0.3f, winLow + 0.06f, screenLow - s * 0.01f), new Vector3(-0.75f, winLow + 0.3f, Mathf.Lerp(screenLow, screenTop, 0.15f) - s * 0.02f), 0.01f, Frame, 4);
 
         // inside: the floor, the back wall with its door, the lining
         m.Box(new Vector3(0, cabFloor - 0.04f, (back + screenLow) * 0.5f), new Vector3(2f * w - 0.12f, 0.08f, Mathf.Abs(screenLow - back)), CabFloor);

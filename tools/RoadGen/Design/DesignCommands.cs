@@ -244,6 +244,28 @@ public static class DesignCommands
             d.Signals.Add(new DesignSignal { Id = "added-signal", At = unlit.At });
             edits.Add(($"add a signal at {unlit.At.E:F0},{unlit.At.N:F0}", d));
         }
+        // explicit cross sections (#2113): a strip resized, a profile taken back to the rules', one given to a road of the rules
+        if (design.Roads.FirstOrDefault(r => r.Profile is { Count: > 0 }) is { } shaped)
+        {
+            var d = Copy();
+            var lane = d.Roads.Single(x => x.Id == shaped.Id).Profile!.First(s => s.Kind == "lane");
+            lane.Width = Math.Min(lane.Width + 0.25, 4.5);
+            edits.Add(($"{shaped.Id}'s first lane 0.25 m wider", d));
+            d = Copy();
+            d.Roads.Single(x => x.Id == shaped.Id).Profile = null;
+            edits.Add(($"{shaped.Id} back to the rules' profile", d));
+            if (mid.Profile is null && mid.Stretches is not { Count: > 0 } && mid.OneWay is null && !mid.Divided && !mid.Ring)
+            {
+                d = Copy();
+                d.Roads.Single(x => x.Id == mid.Id).Profile =
+                [
+                    new() { Kind = "sidewalk", Width = 2 }, new() { Kind = "lane", Width = 3.5, Travel = "backward" },
+                    new() { Kind = "median", Width = 2 }, new() { Kind = "lane", Width = 3.5, Travel = "forward" }, new() { Kind = "sidewalk", Width = 2 },
+                ];
+                d.Roads.Single(x => x.Id == mid.Id).Sidewalk = null;
+                edits.Add(($"{mid.Id} given a profile with a median", d));
+            }
+        }
         return edits;
     }
 
