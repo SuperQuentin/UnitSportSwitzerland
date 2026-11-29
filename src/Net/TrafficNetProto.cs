@@ -17,9 +17,10 @@ namespace UnitSport.Net;
 /// as a replicated body is today, at <c>hz</c>.</item>
 /// <item><b>batch</b>: <see cref="TrafficWire"/> states, every vehicle at <c>hz</c>.</item>
 /// <item><b>tiers</b>: states at <see cref="TrafficInterest"/>'s rates: 10 Hz near, every third round far.</item>
-/// <item><b>path</b>: dead reckoning along the path (<see cref="TrafficMotion"/>): a path record (reliable) every
-/// <see cref="RepathSeconds"/> (a vehicle's route growing at a junction), motion records (unreliable) when the peer's
-/// prediction would drift past its tolerance, and keep-alives.</item>
+/// <item><b>path</b>: dead reckoning along the path (<see cref="TrafficMotion"/>): a path record (reliable) carrying the next
+/// <see cref="PathAheadM"/> m of the vehicle's line as geometry (<see cref="TrafficPath.Simplify"/>, no lane graph on the
+/// client), renewed when the stretch the peer holds runs short; motion records (unreliable) when the peer's prediction would
+/// drift past its tolerance, and keep-alives.</item>
 /// </list>
 /// Which tier a vehicle is in is set by its index, as if its distance from the client's body were: one in ten "touch"
 /// (20 m: what can collide), three in ten "near" (100 m), the rest "far" (400 m). A client draws snapshot modes through
@@ -32,8 +33,28 @@ public partial class TrafficNetProto : Node
     public const string NodeName = "TrafficNetProto";
     public static bool Requested => CmdArgs.Has("--trafficnetproto");
 
-    /// <summary>How often the path mode sends a vehicle a new path (s): a route grows a leg at each junction.</summary>
-    public const double RepathSeconds = 15;
+    /// <summary>The stretch a path record carries (m from 10 m behind the vehicle), and its tolerance (the lane's own simplification).</summary>
+    public const float PathAheadM = 230f, PathBehindM = 10f, PathTolerance = 0.05f;
+
+    /// <summary>A new stretch goes once the one the peer holds has less than this left (m, or s at the vehicle's speed).</summary>
+    public const float PathRenewM = 60f, PathRenewS = 6f;
+
+    /// <summary>The next stretch of a vehicle's circle as the server would cut it from its lane: points each metre, simplified.</summary>
+    private static (float S0, Vector3[] Points) PathAhead(Profile p, float s)
+    {
+        float s0 = s - PathBehindM;
+        int n = (int)(PathAheadM + PathBehindM) + 1;
+        var line = new Vector3[n];
+        for (int k = 0; k < n; k++) line[k] = p.Place(s0 + k, 0f).Pos;
+        return (s0, TrafficPath.Simplify(line, PathTolerance));
+    }
+
+    private static float PathLength(Vector3[] points)
+    {
+        float l = 0f;
+        for (int k = 1; k < points.Length; k++) l += points[k].DistanceTo(points[k - 1]);
+        return l;
+    }
 
     private enum Mode { Sync, Batch, Tiers, Path }
 
@@ -275,27 +296,32 @@ public partial class TrafficNetProto : Node
         {
             var p = _profiles[i];
             var m = p.At(now);
-            bool repath = now - _pathAt[i] >= RepathSeconds + i % 7;
+            // a new stretch once what the peer holds runs short (_pathAt holds where the last one ends, a route distance)
+            bool repath = m.S > _pathAt[i] - Math.Max(PathRenewM, PathRenewS * m.V);
             if (repath)
             {
-                _pathAt[i] = now;
                 _epoch[i]++;
-                // three legs ahead, as a route holds past a junction (the keys stand in for real edges' ends)
-                long k = i * 1000L + _epoch[i];
-                paths.Add(new TrafficWire.Path((uint)i, _epoch[i], [new(k, k + 1, 84.2f, true), new(k + 1, k + 2, 12.4f, true), new(k + 2, k + 3, 140.7f, false)]));
+                var path = PathAhead(p, m.S);
+                _pathAt[i] = path.S0 + PathLength(path.Points);
+                paths.Add(new TrafficWire.Path((uint)i, _epoch[i], path.S0, path.Points));
             }
-            var here = new TrafficWire.Motion((uint)i, _epoch[i], TrafficWire.Flags.None, m.S, m.V, m.A, m.Lat, m.LatRate);
+            // (the profile's lateral is outward from the circle, which is left of the way round: the wire's is right of the line)
+            var here = new TrafficWire.Motion((uint)i, _epoch[i], TrafficWire.Flags.None, m.S, m.V, m.A, -m.Lat, -m.LatRate);
             if (!repath && !double.IsNegativeInfinity(_sentAt[i]) && !TrafficMotion.Due(_sent[i].At(_sentAt[i]), here.At(now), FromBody(i))) continue;
             _sent[i] = TrafficWire.Quantize(here);
             _sentAt[i] = now;
             _due.Add(here);
         }
-        if (paths.Count > 0)
+        // paths in blocks under the MTU (a block of one path whatever its size)
+        for (int from = 0; from < paths.Count;)
         {
-            var arr = paths.ToArray();
+            int to = from + 1, size = TrafficWire.HeaderBytes + TrafficWire.PathBytes(paths[from]);
+            while (to < paths.Count && size + TrafficWire.PathBytes(paths[to]) <= TrafficWire.MaxPacket) size += TrafficWire.PathBytes(paths[to++]);
+            var arr = paths.GetRange(from, to - from).ToArray();
             var buf = new byte[TrafficWire.PathsSize(arr)];
-            TrafficWire.WritePaths(buf, now, arr);
+            TrafficWire.WritePaths(buf, now, AX, AY, AZ, 0, arr);
             Send(buf, reliable: true);
+            from = to;
         }
         for (int from = 0; from < _due.Count; from += TrafficWire.MaxMotions)
         {
@@ -327,7 +353,8 @@ public partial class TrafficNetProto : Node
     private sealed class Reckoned
     {
         public TrafficMotion.Motion Motion;
-        public byte Epoch, PathEpoch;
+        public byte Epoch;
+        public TrafficPath? Path, Before;
         public float OffS, OffLat;
         public double OffAt;
         public bool Has;
@@ -345,7 +372,10 @@ public partial class TrafficNetProto : Node
             }
         else if (h.Block == TrafficWire.Block.Paths)
             foreach (var p in TrafficWire.ReadPaths(packet, h.Count))
-                Of((int)p.Id).PathEpoch = p.Epoch;
+            {
+                var r = Of((int)p.Id);
+                (r.Before, r.Path) = (r.Path, new TrafficPath(p.S0, p.Epoch, p.Points));
+            }
         else if (h.Block == TrafficWire.Block.Motions)
             for (int k = 0; k < h.Count; k++)
             {
@@ -424,10 +454,13 @@ public partial class TrafficNetProto : Node
         if (_mode == Mode.Path)
             foreach (var (id, r) in _reckoned)
             {
-                if (!r.Has) continue;
+                if (!r.Has || r.Path is not { } path) continue;
                 var (s, _, lat) = TrafficMotion.Predict(r.Motion, serverNow);
                 float decay = Decay(r, serverNow);
-                var at = _profiles[id].Place(s + r.OffS * decay, lat + r.OffLat * decay).Pos;
+                float along = s + r.OffS * decay;
+                // the newest stretch that covers it (a motion may run ahead of its path's record on the other channel)
+                if ((along < path.S0 || along > path.End) && r.Before is { } before && along >= before.S0 && along <= before.End) path = before;
+                var at = path.At(along, lat + r.OffLat * decay).Pos;
                 Sample(id, at, serverNow);
             }
         else

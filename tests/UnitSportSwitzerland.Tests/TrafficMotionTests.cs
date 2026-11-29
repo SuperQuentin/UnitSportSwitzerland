@@ -1,17 +1,13 @@
 using System;
 using Godot;
-using UnitSport.Core;
 using UnitSport.Net;
-using UnitSport.Terrain.Format;
-using UnitSport.Terrain.Leaves;
-using UnitSport.World;
 using Xunit;
 
 namespace UnitSport.Tests;
 
 /// <summary>
 /// Dead reckoning along a path (#2062 P3, <c>TrafficMotion</c>), the path and motion records (<c>TrafficWire</c>), and the
-/// edge keys a path names its legs by, the same on every peer whatever its origin.
+/// geometry a path record carries and a client follows (<c>TrafficPath</c>): no lane graph on the client.
 /// </summary>
 public class TrafficMotionTests
 {
@@ -94,85 +90,89 @@ public class TrafficMotionTests
     }
 
     [Fact]
-    public void Paths_round_trip_and_a_bad_block_is_refused()
+    public void Paths_round_trip_their_geometry_to_the_centimetre_and_a_bad_block_is_refused()
     {
+        var curve = Arc(new Vector3(1200.25f, 371.5f, -840.75f), 60f, 0f, 1.5f, 40);
         var paths = new[]
         {
-            new TrafficWire.Path(11, 4, [new(123456789012L, -987654321098L, 84.37f, true), new(-987654321098L, 5L, 12.04f, false)]),
-            new TrafficWire.Path(12, 0, []),
+            new TrafficWire.Path(11, 4, 1234.5f, TrafficPath.Simplify(curve, 0.05f)),
+            new TrafficWire.Path(12, 0, 0f, [new Vector3(-5f, 0f, 3f)]),
         };
         var buf = new byte[TrafficWire.PathsSize(paths)];
-        Assert.Equal(buf.Length, TrafficWire.WritePaths(buf, 3.25, paths));
+        Assert.Equal(buf.Length, TrafficWire.WritePaths(buf, 3.25, 4_353_000.25, 462_000.5, 4_621_000.75, 0, paths));
         var h = TrafficWire.ReadHeader(buf)!.Value;
-        Assert.Equal((TrafficWire.Block.Paths, 2), (h.Block, h.Count));
+        Assert.Equal((TrafficWire.Block.Paths, 2, 4_353_000.25), (h.Block, h.Count, h.X));
         var got = TrafficWire.ReadPaths(buf, h.Count);
-        Assert.Equal(2, got.Length);
-        Assert.Equal((11u, (byte)4, 2), (got[0].Id, got[0].Epoch, got[0].Legs.Length));
-        Assert.True(got[0].Legs[0].Names(123456789012L, -987654321098L, 84.37f));
-        Assert.True(got[0].Legs[0].Forward && !got[0].Legs[1].Forward);
-        Assert.Equal(12.0f, got[0].Legs[1].Length, 3);
-        Assert.Empty(got[1].Legs);
-        Assert.Null(TrafficWire.ReadHeader(buf.AsSpan(0, buf.Length - 1)));   // a leg short
-        Assert.Equal(6 + 2 * 19, TrafficWire.PathBytes(paths[0]));
+        Assert.Equal((11u, (byte)4, 1234.5f), (got[0].Id, got[0].Epoch, got[0].S0));
+        Assert.Equal(paths[0].Points.Length, got[0].Points.Length);
+        Assert.Equal(paths[0].Points[0], got[0].Points[0]);   // the first point in floats, exact
+        for (int k = 0; k < got[0].Points.Length; k++)
+            Assert.True(got[0].Points[k].DistanceTo(paths[0].Points[k]) < 0.009f, $"point {k}: {got[0].Points[k].DistanceTo(paths[0].Points[k]):F4} m");
+        Assert.Single(got[1].Points);
+        Assert.Null(TrafficWire.ReadHeader(buf.AsSpan(0, buf.Length - 1)));   // a step short
+        Assert.Equal(22 + (paths[0].Points.Length - 1) * 6, TrafficWire.PathBytes(paths[0]));
+    }
+
+    // ---- the path a client follows ----
+
+    /// <summary>Points round a circle of radius <paramref name="r"/> at <paramref name="c"/>, from angle a0 to a1, n of them.</summary>
+    private static Vector3[] Arc(Vector3 c, float r, float a0, float a1, int n)
+    {
+        var p = new Vector3[n];
+        for (int i = 0; i < n; i++)
+        {
+            float a = a0 + (a1 - a0) * i / (n - 1);
+            p[i] = c + new Vector3(r * Mathf.Cos(a), 0f, r * Mathf.Sin(a));
+        }
+        return p;
     }
 
     [Fact]
-    public void An_edge_ref_names_an_edge_by_its_ends_and_its_length_to_the_decimetre()
+    public void A_straight_is_two_points_and_a_bend_keeps_what_it_needs()
     {
-        var e = new TrafficWire.EdgeRef(1, 2, 84.4f, true);
-        Assert.True(e.Names(1, 2, 84.449f) && e.Names(1, 2, 84.351f));
-        Assert.False(e.Names(1, 2, 84.5f));    // a junction path between the same ends
-        Assert.False(e.Names(2, 1, 84.4f));    // the other way round is not the same record order
-        Assert.False(e.Names(1, 3, 84.4f));
+        var straight = new Vector3[50];
+        for (int i = 0; i < 50; i++) straight[i] = new Vector3(0f, 0.1f * i, -4f * i);
+        Assert.Equal(2, TrafficPath.Simplify(straight, 0.05f).Length);
+        var dense = Arc(Vector3.Zero, 30f, 0f, Mathf.Pi / 2, 400);
+        var kept = TrafficPath.Simplify(dense, 0.05f);
+        Assert.InRange(kept.Length, 5, 40);
+        // no dropped point is more than the tolerance off the line kept
+        var path = new TrafficPath(0f, 0, kept);
+        foreach (var p in dense)
+        {
+            float best = float.MaxValue;
+            for (float s = 0; s <= path.Length; s += 0.05f) best = Mathf.Min(best, path.At(s, 0f).Pos.DistanceTo(p));
+            Assert.True(best < 0.06f, $"{best:F3} m off");
+        }
     }
 
-    // ---- the keys every peer names a leg by ----
-
-    private static readonly CubeKey Geneva = LeafFrames.LeafAt(46.2075, 6.1490);
-
-    /// <summary>
-    /// Two peers with their own origins (one at the leaf, one 3 km away and so turned by the Earth's curve, as an anchor frame
-    /// is) place a road record of the leaf and key its ends: the keys are the same (they come from the record and the leaf's
-    /// anchor in doubles, never from a peer's frame), and the edge's length agrees far inside the wire's decimetre, so
-    /// <see cref="TrafficWire.EdgeRef.Names"/> matches the server's leg on either peer.
-    /// </summary>
     [Fact]
-    public void Two_peers_with_different_origins_name_a_leafs_road_edge_alike()
+    public void A_long_straight_is_cut_into_steps_the_wire_can_carry_and_a_path_holds_64_points()
     {
-        var anchor = Geneva.Anchor;
-        var tile = TilePlace.OnAnchor(new RoadTile { Id = default, Segments = [] }, Geneva);
-        var peers = new[]
-        {
-            OriginFrame.AnchorAt(anchor.ToEcef(0, 0, 0)),
-            OriginFrame.AnchorAt(anchor.ToEcef(3000, 0, -1500)),
-            OriginFrame.AnchorAt(anchor.ToEcef(-250, 0, 400)),
-        };
-        // a road record in the leaf's frame: a curve of 30 points over ~180 m, rising 6 m
-        var points = new (float X, float Y, float Z)[30];
-        for (int i = 0; i < points.Length; i++)
-        {
-            float u = i / (float)(points.Length - 1);
-            points[i] = (-80f + 160f * u, 372f + 6f * u, 140f - 60f * u * u);
-        }
-        TrafficWire.EdgeRef? server = null;
-        foreach (var frame in peers)
-        {
-            var place = TilePlace.Of(frame, tile);
-            long start = place.Key(points[0].X, points[0].Y, points[0].Z), end = place.Key(points[^1].X, points[^1].Y, points[^1].Z);
-            float length = 0f;
-            for (int i = 1; i < points.Length; i++)
-                length += place.World(points[i].X, points[i].Y, points[i].Z).DistanceTo(place.World(points[i - 1].X, points[i - 1].Y, points[i - 1].Z));
-            if (server is null)
-            {
-                // what goes on the wire: the length to the decimetre
-                var buf = new byte[TrafficWire.PathsSize([new TrafficWire.Path(1, 0, [new(start, end, length, true)])])];
-                TrafficWire.WritePaths(buf, 0, [new TrafficWire.Path(1, 0, [new(start, end, length, true)])]);
-                server = TrafficWire.ReadPaths(buf, 1)[0].Legs[0];
-                continue;
-            }
-            Assert.True(server.Value.Names(start, end, length), $"{frame}: {start}/{end} {length:F4} m vs {server}");
-            Assert.Equal(server.Value.KeyStart, start);
-            Assert.Equal(server.Value.KeyEnd, end);
-        }
+        var kept = TrafficPath.Simplify(new[] { Vector3.Zero, new Vector3(0f, 0f, -1000f) }, 0.05f);
+        Assert.Equal(5, kept.Length);   // 1 km in steps of at most 327 m: four steps
+        var zigzag = new Vector3[300];
+        for (int i = 0; i < 300; i++) zigzag[i] = new Vector3(i % 2 * 3f, 0f, -2f * i);
+        Assert.Equal(TrafficWire.MaxPoints, TrafficPath.Simplify(zigzag, 0.05f).Length);
+    }
+
+    [Fact]
+    public void A_distance_and_an_offset_put_the_vehicle_on_its_line_and_to_the_right_of_it()
+    {
+        // north 100 m, then east 50 m, starting 250 m along the route
+        var path = new TrafficPath(250f, 3, [Vector3.Zero, new Vector3(0f, 0f, -100f), new Vector3(50f, 0f, -100f)]);
+        Assert.Equal(150f, path.Length, 3);
+        Assert.Equal(400f, path.End, 3);
+        var (at, fwd) = path.At(300f, 0f);
+        Assert.True(at.DistanceTo(new Vector3(0f, 0f, -50f)) < 1e-4f && fwd.DistanceTo(Vector3.Forward) < 1e-5f, $"{at}");
+        // 1.5 m right of a north-going line is 1.5 m east
+        Assert.True(path.At(300f, 1.5f).Pos.DistanceTo(new Vector3(1.5f, 0f, -50f)) < 1e-4f);
+        // east-going, right is south (+Z)
+        Assert.True(path.At(375f, 2f).Pos.DistanceTo(new Vector3(25f, 0f, -98f)) < 1e-4f);
+        // before it and past it: held at its ends
+        Assert.Equal(Vector3.Zero, path.At(100f, 0f).Pos);
+        Assert.True(path.At(900f, 0f).Pos.DistanceTo(new Vector3(50f, 0f, -100f)) < 1e-4f);
+        path.Shift(p => p + new Vector3(10f, 0f, 0f));
+        Assert.True(path.At(300f, 0f).Pos.DistanceTo(new Vector3(10f, 0f, -50f)) < 1e-4f);
     }
 }

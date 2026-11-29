@@ -16,13 +16,15 @@ namespace UnitSport.Net;
 /// <item><b>Spawns</b> (reliable): what a vehicle is, once, before its first state: kind, look, seed (the model's own
 /// draws), the group it belongs to (a train's or tram's sections) and its place in it, its length.</item>
 /// <item><b>Despawns</b> (reliable): ids the peer drops.</item>
-/// <item><b>Paths</b> (reliable, on change): the route ahead of a vehicle as lane-graph edges every peer names alike
-/// (<see cref="EdgeRef"/>: its two end keys, frame-free, its length, the way along it), and an epoch.</item>
+/// <item><b>Paths</b> (reliable, on change): the next stretch of a vehicle's path as its own geometry, so a peer needs no
+/// lane graph (Android, Quest; no build to wait for after arrival, no build of its own to disagree with the server's): a
+/// polyline in the block's anchor frame, points only where it bends (<see cref="TrafficPath.Simplify"/>), the first in
+/// floats and the rest as centimetre steps, the distance along the route at its first point, and an epoch.</item>
 /// <item><b>Motions</b> (unreliable, when the peer's prediction drifts: <see cref="TrafficMotion"/>): how far along its path
 /// of that epoch the vehicle is, its speed, acceleration and lateral offset. <see cref="MotionBytes"/> a vehicle.</item>
 /// </list>
-/// A vehicle on a path is drawn by dead reckoning along it; a vehicle whose path's edges the peer has no graph for (just
-/// arrived, its graphs still building) or that follows no path is sent <b>states</b>.
+/// A vehicle on a path is drawn by dead reckoning along it (<see cref="TrafficPath"/>); one that follows no path is sent
+/// <b>states</b>.
 /// Ids are the server's (a counter, never a position or a tile key). A state whose id the peer has no spawn for is skipped.
 /// </summary>
 public static class TrafficWire
@@ -74,11 +76,13 @@ public static class TrafficWire
     public const int DespawnBytes = 4;
     // id u32, epoch u8, flags u8, s f32, speed u16 (cm/s), accel i8 (0.05 m/s²), lateral i16 (cm), lateral rate i8 (0.02 m/s)
     public const int MotionBytes = 4 + 1 + 1 + 4 + 2 + 1 + 2 + 1;
-    // id u32, epoch u8, legs u8, then a leg each
-    public const int PathHeadBytes = 4 + 1 + 1;
-    // key start i64, key end i64, length u16 (dm), flags u8 (bit 0: along its drawing order)
-    public const int LegBytes = 8 + 8 + 2 + 1;
-    public const int MaxLegs = 16;
+    // id u32, epoch u8, points u8, s0 f32, the first point 3 x f32; then a step each
+    public const int PathHeadBytes = 4 + 1 + 1 + 4 + 12;
+    // the step from the point before, 3 x i16 (cm): at most 327 m
+    public const int StepBytes = 6;
+    public const int MaxPoints = 64;
+    /// <summary>The longest step between two points of a path (m): a longer straight is cut.</summary>
+    public const float MaxStep = 327f;
 
     /// <summary>The most records one block carries: a packet stays under a 1,200-byte MTU unfragmented.</summary>
     public const int MaxPacket = 1200;
@@ -212,19 +216,11 @@ public static class TrafficWire
     // ---- paths and motions (#2062 P3: dead reckoning along the path) ----
 
     /// <summary>
-    /// A lane-graph edge as every peer names it: its two end keys (<c>LaneEdge.KeyStart</c>/<c>KeyEnd</c>, in its drawing
-    /// order: Earth places snapped to 0.5 m on leaves, frame-free), its length to the decimetre (two edges between the same
-    /// ends, a road and its junction path, differ there), and whether the vehicle goes along its drawing order.
+    /// A vehicle's path ahead: <paramref name="Points"/> in the block's anchor frame (east-up-south at the anchor, m), its
+    /// line (a lane's, a junction path's; a vehicle's <see cref="Motion.Lateral"/> is from it), <paramref name="S0"/> the
+    /// distance along the vehicle's route at the first point (motions count from the same origin, so a new path carries on).
     /// </summary>
-    public readonly record struct EdgeRef(long KeyStart, long KeyEnd, float Length, bool Forward)
-    {
-        /// <summary>Whether a peer's edge is this one: the same ends and the length within the wire's step.</summary>
-        public bool Names(long keyStart, long keyEnd, float length) =>
-            keyStart == KeyStart && keyEnd == KeyEnd && Math.Abs(length - Length) <= 0.051f;
-    }
-
-    /// <summary>A vehicle's path: its legs from where its <see cref="Motion"/>s count (metre 0 at the first leg's start in its way).</summary>
-    public readonly record struct Path(uint Id, byte Epoch, EdgeRef[] Legs);
+    public readonly record struct Path(uint Id, byte Epoch, float S0, Vector3[] Points);
 
     /// <summary>A motion as it goes on the wire: <see cref="TrafficMotion.Motion"/> without its time (the block's), for a path's epoch.</summary>
     public readonly record struct Motion(uint Id, byte Epoch, Flags Flags, float S, float Speed, float Accel, float Lateral, float LateralRate)
@@ -232,7 +228,7 @@ public static class TrafficWire
         public TrafficMotion.Motion At(double t) => new(t, S, Speed, Accel, Lateral, LateralRate);
     }
 
-    public static int PathBytes(Path p) => PathHeadBytes + p.Legs.Length * LegBytes;
+    public static int PathBytes(Path p) => PathHeadBytes + Math.Max(0, p.Points.Length - 1) * StepBytes;
 
     private static bool PathsFit(ReadOnlySpan<byte> from, int count)
     {
@@ -240,9 +236,9 @@ public static class TrafficWire
         for (int i = 0; i < count; i++)
         {
             if (from.Length < at + PathHeadBytes) return false;
-            int legs = from[at + 5];
-            if (legs > MaxLegs) return false;
-            at += PathHeadBytes + legs * LegBytes;
+            int points = from[at + 5];
+            if (points is 0 or > MaxPoints) return false;
+            at += PathHeadBytes + (points - 1) * StepBytes;
         }
         return from.Length >= at;
     }
@@ -290,33 +286,47 @@ public static class TrafficWire
         return n;
     }
 
-    /// <summary>Writes a paths block (at least <see cref="PathsSize"/> bytes); returns its length.</summary>
-    public static int WritePaths(Span<byte> to, double time, ReadOnlySpan<Path> paths)
+    /// <summary>
+    /// Writes a paths block (at least <see cref="PathsSize"/> bytes) with its anchor; returns its length. Each path holds
+    /// 1 to <see cref="MaxPoints"/> points no more than <see cref="MaxStep"/> apart (<see cref="TrafficPath.Simplify"/> makes them so).
+    /// A point goes as the step from the point before as the peer reads it back, so the error never adds up past half a centimetre.
+    /// </summary>
+    public static int WritePaths(Span<byte> to, double time, double x, double y, double z, byte body, ReadOnlySpan<Path> paths)
     {
-        WriteHeader(to, Block.Paths, time, 0, 0, 0, 0, paths.Length);
+        WriteHeader(to, Block.Paths, time, x, y, z, body, paths.Length);
         int at = HeaderBytes;
         foreach (var p in paths)
         {
-            if (p.Legs.Length > MaxLegs) throw new ArgumentException($"a path of {p.Legs.Length} legs (at most {MaxLegs})");
+            if (p.Points.Length is 0 or > MaxPoints) throw new ArgumentException($"a path of {p.Points.Length} points (1 to {MaxPoints})");
             var r = to[at..];
             BinaryPrimitives.WriteUInt32LittleEndian(r, p.Id);
             r[4] = p.Epoch;
-            r[5] = (byte)p.Legs.Length;
+            r[5] = (byte)p.Points.Length;
+            BinaryPrimitives.WriteSingleLittleEndian(r[6..], p.S0);
+            var first = p.Points[0];
+            BinaryPrimitives.WriteSingleLittleEndian(r[10..], first.X);
+            BinaryPrimitives.WriteSingleLittleEndian(r[14..], first.Y);
+            BinaryPrimitives.WriteSingleLittleEndian(r[18..], first.Z);
+            var was = first;
             int l = PathHeadBytes;
-            foreach (var leg in p.Legs)
+            for (int k = 1; k < p.Points.Length; k++)
             {
-                BinaryPrimitives.WriteInt64LittleEndian(r[l..], leg.KeyStart);
-                BinaryPrimitives.WriteInt64LittleEndian(r[(l + 8)..], leg.KeyEnd);
-                BinaryPrimitives.WriteUInt16LittleEndian(r[(l + 16)..], (ushort)Math.Clamp(Math.Round(leg.Length * 10f), 0, ushort.MaxValue));
-                r[l + 18] = (byte)(leg.Forward ? 1 : 0);
-                l += LegBytes;
+                var d = p.Points[k] - was;
+                if (MathF.Abs(d.X) > MaxStep || MathF.Abs(d.Y) > MaxStep || MathF.Abs(d.Z) > MaxStep)
+                    throw new ArgumentException($"a step of {d} m (at most {MaxStep} m each way)");
+                short dx = (short)MathF.Round(d.X * 100f), dy = (short)MathF.Round(d.Y * 100f), dz = (short)MathF.Round(d.Z * 100f);
+                BinaryPrimitives.WriteInt16LittleEndian(r[l..], dx);
+                BinaryPrimitives.WriteInt16LittleEndian(r[(l + 2)..], dy);
+                BinaryPrimitives.WriteInt16LittleEndian(r[(l + 4)..], dz);
+                was += new Vector3(dx, dy, dz) / 100f;
+                l += StepBytes;
             }
             at += l;
         }
         return at;
     }
 
-    /// <summary>Every path of a paths block (its header read first).</summary>
+    /// <summary>Every path of a paths block (its header read first), its points in the block's anchor frame.</summary>
     public static Path[] ReadPaths(ReadOnlySpan<byte> from, int count)
     {
         var paths = new Path[count];
@@ -324,15 +334,17 @@ public static class TrafficWire
         for (int i = 0; i < count; i++)
         {
             var r = from[at..];
-            var legs = new EdgeRef[r[5]];
+            var points = new Vector3[r[5]];
+            points[0] = new Vector3(BinaryPrimitives.ReadSingleLittleEndian(r[10..]), BinaryPrimitives.ReadSingleLittleEndian(r[14..]),
+                BinaryPrimitives.ReadSingleLittleEndian(r[18..]));
             int l = PathHeadBytes;
-            for (int k = 0; k < legs.Length; k++)
+            for (int k = 1; k < points.Length; k++)
             {
-                legs[k] = new EdgeRef(BinaryPrimitives.ReadInt64LittleEndian(r[l..]), BinaryPrimitives.ReadInt64LittleEndian(r[(l + 8)..]),
-                    BinaryPrimitives.ReadUInt16LittleEndian(r[(l + 16)..]) / 10f, (r[l + 18] & 1) != 0);
-                l += LegBytes;
+                points[k] = points[k - 1] + new Vector3(BinaryPrimitives.ReadInt16LittleEndian(r[l..]),
+                    BinaryPrimitives.ReadInt16LittleEndian(r[(l + 2)..]), BinaryPrimitives.ReadInt16LittleEndian(r[(l + 4)..])) / 100f;
+                l += StepBytes;
             }
-            paths[i] = new Path(BinaryPrimitives.ReadUInt32LittleEndian(r), r[4], legs);
+            paths[i] = new Path(BinaryPrimitives.ReadUInt32LittleEndian(r), r[4], BinaryPrimitives.ReadSingleLittleEndian(r[6..]), points);
             at += l;
         }
         return paths;
