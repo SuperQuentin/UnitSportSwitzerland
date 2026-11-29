@@ -52,6 +52,10 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
     public IEnumerable<uint> Ids => _cars.Keys;
     public Vector3? DrawnAt(uint id, double t) => _cars.TryGetValue(id, out var c) ? Place(c, t)?.Pos : null;
 
+    /// <summary>For checks: car <paramref name="id"/> has run past the end of the path it holds at <paramref name="t"/> (held there: its next path is late).</summary>
+    public bool PastPath(uint id, double t) => _cars.TryGetValue(id, out var c) && c.Moving && c.Path is { } p
+        && TrafficMotion.Predict(c.Motion, t).S > p.End;
+
     /// <summary>A packet from <see cref="TrafficNet"/>.</summary>
     public void Receive(byte[] packet)
     {

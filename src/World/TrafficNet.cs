@@ -36,7 +36,7 @@ public partial class TrafficNet : Node
     public const float PathBehind = 10f, PathAhead = 250f, PathTolerance = 0.05f;
 
     /// <summary>A new path goes once the one the peer holds has less than max(this, <see cref="RenewSeconds"/> at its speed) ahead (m).</summary>
-    public const float RenewMetres = 40f, RenewSeconds = 3f;
+    public const float RenewMetres = 40f, RenewSeconds = 5f;
 
     /// <summary>A new path goes at once when the one the peer holds puts the car this far from where it is (m): a lane change or a turn round moved its route under it.</summary>
     public const float OffPath = 0.25f;

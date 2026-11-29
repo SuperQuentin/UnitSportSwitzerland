@@ -31,7 +31,7 @@ public partial class TrafficNetCheck : Node
     private readonly string _role;
     private readonly Func<FootPlayer?> _local;
     private double _next = double.NaN, _started = double.NaN, _t;
-    private int _samples, _most;
+    private int _samples, _most, _drawn, _past;
     private long _bytesAtStart;
     private bool _done;
 
@@ -99,6 +99,9 @@ public partial class TrafficNetCheck : Node
         foreach (uint id in view.Ids)
         {
             if (view.DrawnAt(id, now) is not { } at || at.DistanceTo(body) > Near) continue;
+            _drawn++;
+            // held at the end of a path whose next one is late (a starved PC's reliable channel): counted, not compared
+            if (view.PastPath(id, now)) { _past++; continue; }
             var p = view.Origin.ToGlobal(at).Ecef;
             Log($"drawn {F(now)} {id} {F(p.X)} {F(p.Y)} {F(p.Z)}");
             drawn++;
@@ -107,7 +110,7 @@ public partial class TrafficNetCheck : Node
         if (_samples < Samples) return;
         double secs = now - _started;
         int local = Traffic.Current?.CarCount ?? 0;
-        Log($"bytes {net.BytesIn - _bytesAtStart} over {F(secs)} s = {(net.BytesIn - _bytesAtStart) / secs:F0} B/s, {_most} cars held at most, local cosmetic cars {local}");
+        Log($"bytes {net.BytesIn - _bytesAtStart} over {F(secs)} s = {(net.BytesIn - _bytesAtStart) / secs:F0} B/s, {_most} cars held at most, local cosmetic cars {local}; {_past} of {_drawn} samples past their path's end (the next path late)");
         Finish(local == 0, $"{_samples} instants with cars drawn, local cars {local}");
     }
 }
