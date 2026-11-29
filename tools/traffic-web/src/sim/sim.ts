@@ -23,6 +23,8 @@ const AMBER_BRAKE = 3.0;  // on amber a car stops if it can at this, else it goe
 const HARD_BRAKE = 6.0;   // m/s^2: the most a car brakes for a light it would not clear before the red (a tram: 2.8)
 const LOOK = 120;         // m ahead a mover plans and reads
 const LONGEST = Math.max(...Object.values(MODE_PARAMS).map(p => p.length));   // m: the longest body (a tram's)
+const ASK_HOLD = 1.5;      // s: an ask for a turn stands this long without being renewed
+const ZIPPER = 2.0;        // s: at a merge, one giving way that has stood this long takes its turn (a zipper)
 const GAP_ACCEPT = 4.5;   // s: one that gives way goes when the other's next is further than this (the game's AcceptGap)
 const START_LAG = [0.2, 0.6];   // s: a standing car starts this long after it may
 const CHANGE_TIME = 2.5;  // s a lane change takes from one line to the other
@@ -65,6 +67,8 @@ export interface Car {
   born: number;
   /** the cycles (s) of the lit junctions it has crossed (a tram's timetable allows a wait at each) */
   litCycles: number;
+  /** a tram's seconds standing behind other traffic on lanes it shares (street track: as late as the cars it queues with) */
+  queuedShared: number;
   /** a tram's stops served (lane:arc) and when its doors close at the one it stands at (-1 none) */
   served: string[];
   dwellUntil: number;
@@ -97,7 +101,7 @@ export interface Stats {
   /** seconds cars stood giving way to walkers, riders and trams (a zone whose other side is one of them) */
   yieldSeconds: Record<number, number>;
   /** trams: each trip's generator, start, end and length (m) */
-  tramTrips: { gen: number; born: number; at: number; dist: number; litCycles: number }[];
+  tramTrips: { gen: number; born: number; at: number; dist: number; litCycles: number; queuedShared: number }[];
   /** tram stops served */
   halts: number;
 }
@@ -179,6 +183,10 @@ export class Simulation {
       if (ds > limit[i]) { ds = Math.max(0, limit[i]); v = Math.min(v, ds / dt); }
       c.v = v;
       c.still = v < 0.1 ? c.still + dt : 0;
+      if (c.mode === TRAM && c.v < 0.5 && c.why === "lead" && this.graph.lanes[c.lane].shares.length > 0) {
+        const lead = c.lead >= 0 ? this.cars.find(x => x.id === c.lead) : undefined;
+        if (lead && lead.mode !== TRAM) c.queuedShared += this.dt;
+      }
       if (c.still > this.stats.longestStill && c.why !== "halt") {
         this.stats.longestStill = c.still;
         this.stats.longestWho = `${MODE_NAMES[c.mode]} ${c.id} on lane ${c.lane} s ${c.s.toFixed(1)}, why ${c.why}${c.waitFor >= 0 ? ` for lane ${c.waitFor}` : ""}`;
@@ -260,7 +268,7 @@ export class Simulation {
           id: this.nextId++, mode, len: P.length, wid: P.width, top, lane: spot.lane, s: arc, v, dest, gen: k, habit, odo: 0, plan: [],
           hist: [{ lane: spot.lane, start: -arc }], lat: 0, from: -1, fromArc: 0, claims: [], claimed: [], gates: [], goAt: -1, still: 0,
           amberGo: -1, changedAt: -1e9, born: this.t, served: [], dwellUntil: -1, wantSide: 0, mustChange: false, why: "free", lead: -1,
-          waitFor: -1, litCycles: 0, changeWhy: "", required: false,
+          waitFor: -1, litCycles: 0, queuedShared: 0, changeWhy: "", required: false,
         };
         this.cars.push(car);
         this.put(spot.lane, car, arc, true);
@@ -283,7 +291,7 @@ export class Simulation {
       id: this.nextId++, mode: from.mode, len: P.length, wid: P.width, top: from.top, lane, s: from.s, v: from.v, dest, gen, habit: from.habit,
       odo: 0, plan: [], hist: [{ lane, start: -from.s }], lat: 0, from: -1, fromArc: 0, claims: [], claimed: [], gates: [], goAt: from.goAt,
       still: from.still, amberGo: -1, changedAt: from.changedAt, born: from.born, served: from.served.slice(), dwellUntil: -1, wantSide: 0,
-      mustChange: false, why: "free", lead: -1, waitFor: -1, litCycles: from.litCycles, changeWhy: "", required: false,
+      mustChange: false, why: "free", lead: -1, waitFor: -1, litCycles: from.litCycles, queuedShared: from.queuedShared, changeWhy: "", required: false,
     };
     this.cars.push(car);
     this.put(lane, car, car.s, true);
@@ -753,12 +761,14 @@ export class Simulation {
    * with no rule take turns), a gap where it gives way. Sets why and the ask for a turn.
    */
   private free(c: Car, l: Lane, z: Zone): boolean {
-    // a rider turning right on red gives way to everyone there (5.18: it goes only where it is clear)
-    const yields = z.yields || c.mode === RIDER && l.signal >= 0 && l.group >= 0 && stateAt(this.graph.signals[l.signal], l.group, this.t) !== "green";
+    // a rider turning right on red gives way to everyone there (5.18: it goes only where it is clear); at a merge one that has stood
+    // giving way for ZIPPER s takes its turn like the others (a zipper: a stream of cars on the same green kept a rider merging into
+    // the car lane waiting 533 s)
+    const zipper = z.merge && z.yields && (c.v < 0.5 && c.still >= ZIPPER || this.askLane[z.id] === l.id);
+    const yields = (z.yields && !zipper) || c.mode === RIDER && l.signal >= 0 && l.group >= 0 && stateAt(this.graph.signals[l.signal], l.group, this.t) !== "green";
     if (this.holders[z.id] > 0 && this.holderLane[z.id] !== l.id) {
       // held from the other side: unless it gives way here, it asks for its turn
-      if (!yields && (this.askLane[z.id] < 0 || this.t - this.askLast[z.id] > 0.5)) { this.askLane[z.id] = l.id; this.askSince[z.id] = this.t; }
-      if (!yields && this.askLane[z.id] === l.id) this.askLast[z.id] = this.t;
+      if (!yields) this.ask(z, l);
       c.why = "zone";
       c.waitFor = z.other;
       return false;
@@ -768,13 +778,23 @@ export class Simulation {
     // (at once between two lit lanes: the asker stands at its line on a green that may last 4 s, and a stream of riders on its own
     // longer green kept a right-turn zone held through every one of them)
     const patience = l.signal >= 0 && this.graph.lanes[z.other].signal >= 0 ? 0.3 : 2;
-    if (this.askLane[z.id] >= 0 && this.askLane[z.id] !== l.id && this.t - this.askLast[z.id] <= 0.5 && this.t - this.askSince[z.id] > patience) {
+    if (this.askLane[z.id] >= 0 && this.askLane[z.id] !== l.id && this.t - this.askLast[z.id] <= ASK_HOLD && this.t - this.askSince[z.id] > patience) {
       c.why = "turn";
       c.waitFor = z.other;
       return false;
     }
     if (yields && this.coming(z, l.id, this.clearTime(c, l, z))) { c.why = "gap"; c.waitFor = z.other; return false; }
     return true;
+  }
+
+  /**
+   * Lane `l` asks for its turn at zone `z`: a new ask when none stands (or the standing one lapsed), the same lane's ask kept with its
+   * age while it renews it within ASK_HOLD (an asker that skipped a step or two lost its place, and the next car took the zone each
+   * time its patience began again).
+   */
+  private ask(z: Zone, l: Lane): void {
+    if (this.askLane[z.id] === l.id && this.t - this.askLast[z.id] <= ASK_HOLD) this.askLast[z.id] = this.t;
+    else if (this.askLane[z.id] < 0 || this.t - this.askLast[z.id] > ASK_HOLD) { this.askLane[z.id] = l.id; this.askSince[z.id] = this.t; this.askLast[z.id] = this.t; }
   }
 
   /** Asks for its turn at the zones of the junction lanes from `seq[k]` on that it does not give way at. */
@@ -784,8 +804,7 @@ export class Simulation {
       const l = lanes[seq[i]];
       for (const z of l.zones) {
         if (z.yields) continue;
-        if (this.askLane[z.id] < 0 || this.t - this.askLast[z.id] > 0.5) { this.askLane[z.id] = l.id; this.askSince[z.id] = this.t; }
-        if (this.askLane[z.id] === l.id) this.askLast[z.id] = this.t;
+        this.ask(z, l);
       }
     }
   }
@@ -976,7 +995,7 @@ export class Simulation {
   private arrive(c: Car): void {
     this.stats.arrived++;
     this.stats.done[c.mode]++;
-    if (c.mode === TRAM) this.stats.tramTrips.push({ gen: c.gen, born: c.born, at: this.t, dist: c.odo, litCycles: c.litCycles });
+    if (c.mode === TRAM) this.stats.tramTrips.push({ gen: c.gen, born: c.born, at: this.t, dist: c.odo, litCycles: c.litCycles, queuedShared: c.queuedShared });
   }
 
   private crossed(c: Car, lane: Lane, lit?: Lane): void {

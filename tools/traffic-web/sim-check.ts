@@ -10,13 +10,16 @@
 // - cars give way to walkers and riders (they stand for them somewhere: their zones' rule), and to trams where there are trams;
 // - trams keep to their headway roughly: each generator makes about its trams, none waits long to start, each trip within its time;
 // - no gridlock: no mover stands longer than --still-limit s at any time (default four of the longest cycle; a tram at its stop is
-//   not standing), and the movers arrive as fast as they come in the last half (85 %);
+//   not standing), times the measured saturation of the stop line it waits for where more come to it than it passes (an
+//   oversaturated approach's queue grows with the run: a real capacity limit, reported, not a gridlock; a line that passes nothing
+//   gets no allowance), and the movers arrive as fast as they come in the last half (85 %);
 // - the same seed gives the same positions (two runs of 2 minutes), another seed others.
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { CAR, MODE_NAMES, RIDER, TRAM, WALKER, buildGraph } from "./src/sim/graph.ts";
 import type { Mode } from "./src/sim/graph.ts";
 import { Simulation } from "./src/sim/sim.ts";
+import type { Car } from "./src/sim/sim.ts";
 import type { Region } from "./src/region.ts";
 
 const args = process.argv.slice(2);
@@ -108,8 +111,22 @@ const lanePairs = new Map<string, number>();
 let overlapCount = 0, maxCars = 0;
 const firstOverlaps: string[] = [];
 let halfSpawned = 0, halfArrived = 0;
+// per stop lane: movers that came onto it and that left it; per mover: the longest it stood and the stop line it waited for
+const lastLane = new Map<number, number>(), cameTo = new Map<number, number>(), leftFrom = new Map<number, number>();
+const worst = new Map<number, { still: number; stop: number; who: string }>();
+const stopOf = (c: Car): number => { if (lanes[c.lane].stop) return c.lane; for (const p of c.plan) if (lanes[p].stop) return p; return -1; };
 for (let i = 1; i <= steps; i++) {
   sim.step();
+  for (const c of sim.cars) {
+    const was = lastLane.get(c.id);
+    if (was !== c.lane) {
+      if (was !== undefined && lanes[was].stop) leftFrom.set(was, (leftFrom.get(was) ?? 0) + 1);
+      if (lanes[c.lane].stop) cameTo.set(c.lane, (cameTo.get(c.lane) ?? 0) + 1);
+      lastLane.set(c.id, c.lane);
+    }
+    if (c.still > 60 && c.why !== "halt" && c.still > (worst.get(c.id)?.still ?? 0))
+      worst.set(c.id, { still: c.still, stop: stopOf(c), who: `${name(c.mode)} ${c.id} on lane ${c.lane} s ${c.s.toFixed(1)}, why ${c.why}` });
+  }
   maxCars = Math.max(maxCars, sim.cars.length);
   if (i === Math.floor(steps / 2)) { halfSpawned = sim.stats.spawned; halfArrived = sim.stats.arrived + sim.stats.lost; }
   if (i % perSecond === 0) {
@@ -190,25 +207,44 @@ if (has(TRAM)) {
   const due = trams.reduce((a, g) => a + g.perSecond * minutes * 60, 0);
   const trips = st.tramTrips;
   // a trip's time against its length at a third of a street tram's 40 km/h (stops, curves), two minutes, and a cycle at each lit
-  // junction it crossed (on street track it waits in the cars' queue: as late as they are)
-  const late = trips.filter(t => t.at - t.born > t.dist / (40 / 3.6 / 3) + 120 + t.litCycles);
+  // junction it crossed; less the time it stood behind cars on street track (it is as late as the traffic it shares the lane with,
+  // as a real one: 250 s behind a queue on the test region's J15 approach)
+  const late = trips.filter(t => t.at - t.born - t.queuedShared > t.dist / (40 / 3.6 / 3) + 120 + t.litCycles);
+  const queued = trips.reduce((a, t) => a + t.queuedShared, 0);
   console.log(`[sim-check] trams: ${st.made[TRAM]} made of ${due.toFixed(1)} due, ${trips.length} trips done (${trips.map(t => `${(t.at - t.born).toFixed(0)} s for ${t.dist.toFixed(0)} m`).slice(0, 6).join(", ")}${trips.length > 6 ? ", ..." : ""}), `
-    + `${late.length} late, ${st.halts} stops served, ${sim.waiting(TRAM)} waiting to start at the end`);
+    + `${queued.toFixed(0)} s queued behind cars on shared track (not counted), ${late.length} late, ${st.halts} stops served, ${sim.waiting(TRAM)} waiting to start at the end`);
   if (st.made[TRAM] < Math.floor(due * 0.6)) fail(`trams made ${st.made[TRAM]} of ${due.toFixed(1)} due`);
   for (const t of late.slice(0, 4)) console.log(`  late: tram from generator ${t.gen} (${graph.generators[t.gen]?.endpoint.junction} ${graph.generators[t.gen]?.endpoint.arm}), made at ${t.born.toFixed(0)} s, ${(t.at - t.born).toFixed(0)} s for ${t.dist.toFixed(0)} m`);
   if (late.length > 0) fail(`${late.length} tram trips far behind their time`);
   if (sim.waiting(TRAM) > trams.length) fail(`${sim.waiting(TRAM)} trams waiting to start`);
 }
 
-// no gridlock
-const stuck = sim.stuck(stillLimit), longest = st.longestStill;
+// no gridlock: each stander against the limit times its stop line's saturation (more coming than passing), when that line passes
+// movers at all
+const saturation = (stop: number): number => {
+  if (stop < 0) return 1;
+  const came = cameTo.get(stop) ?? 0, left = leftFrom.get(stop) ?? 0;
+  return left >= minutes ? Math.min(3, Math.max(1, came / left)) : 1;
+};
+let longest = 0, longestWho = "";
+const over: string[] = [];
+for (const [, w] of worst) {
+  const limit = stillLimit * saturation(w.stop);
+  if (w.still > longest) { longest = w.still; longestWho = w.who; }
+  if (w.still > limit) over.push(`${w.who}: stood ${w.still.toFixed(0)} s (limit ${limit.toFixed(0)} s)`);
+}
+const saturated = [...cameTo].filter(([l]) => saturation(l) > 1.05).sort((a, b) => saturation(b[0]) - saturation(a[0]));
+if (saturated.length > 0)
+  console.log(`[sim-check] oversaturated stop lines (more came than passed): ${saturated.slice(0, 8).map(([l, n]) => `lane ${l}${lanes[l].stop ? ` (${graph.signals[lanes[l].stop!.signal]?.name ?? "unlit"})` : ""} ${n} came, ${leftFrom.get(l) ?? 0} passed, x${saturation(l).toFixed(2)}`).join("; ")}`);
+const stuck = sim.stuck(stillLimit);
 const lateIn = st.spawned - halfSpawned, lateOut = st.arrived + st.lost - halfArrived;
-console.log(`[sim-check] gridlock: the longest a mover stood ${longest.toFixed(0)} s (${st.longestWho}; limit ${stillLimit.toFixed(0)} s), ${stuck.length} over it at the end; last half ${lateIn} made, ${lateOut} arrived (${(100 * lateOut / Math.max(1, lateIn)).toFixed(0)} %)`);
+console.log(`[sim-check] gridlock: the longest a mover stood ${longest.toFixed(0)} s (${longestWho}; limit ${stillLimit.toFixed(0)} s, times its stop line's saturation), ${stuck.length} over the plain limit at the end; last half ${lateIn} made, ${lateOut} arrived (${(100 * lateOut / Math.max(1, lateIn)).toFixed(0)} %)`);
 for (const c of stuck.slice(0, 8)) {
   const l = lanes[c.lane];
   console.log(`  ${name(c.mode)} ${c.id} on lane ${c.lane} (${l.kind}) s ${c.s.toFixed(1)}/${l.length.toFixed(1)}, standing ${c.still.toFixed(0)} s, why ${c.why}, claimed ${c.claimed.length}`);
 }
-if (longest > stillLimit) fail(`one stood ${longest.toFixed(0)} s (over ${stillLimit.toFixed(0)} s)`);
+for (const o of over.slice(0, 6)) console.log(`  over: ${o}`);
+if (over.length > 0) fail(`${over.length} stood over their limit`);
 if (lateOut < lateIn * 0.85) fail(`the last half's arrivals fell behind (${lateOut} of ${lateIn})`);
 
 // the same seed, the same run

@@ -46,6 +46,8 @@ export interface Zone {
   at: number; out: number; otherAt: number; otherOut: number;
   /** this lane's cars give way to the other's */
   yields: boolean;
+  /** the two lanes lead into one lane, or into two sharing it from their start (a bike path into the car lane): a merge, taken in turn */
+  merge: boolean;
 }
 
 export interface Lane {
@@ -336,7 +338,9 @@ export function buildGraph(region: Region): Graph {
       const key = l.id < c.lane ? `${l.id},${c.lane}` : `${c.lane},${l.id}`;
       let id = pairId.get(key);
       if (id === undefined) pairId.set(key, id = zoneCount++);
-      l.zones.push({ id, other: c.lane, at: c.at, out: c.out, otherAt: c.otherAt, otherOut: c.otherOut, yields: c.yields });
+      const o = lanes[c.lane];
+      const merge = l.next.some(x => o.next.some(y => x === y || lanes[x].shares.some(sh => sh.lane === y && sh.from < 1 && sh.otherFrom < 1)));
+      l.zones.push({ id, other: c.lane, at: c.at, out: c.out, otherAt: c.otherAt, otherOut: c.otherOut, yields: c.yields, merge });
     }
   // endpoints: car generators and destinations
   const unsnapped: number[] = [];
