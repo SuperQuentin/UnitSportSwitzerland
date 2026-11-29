@@ -104,12 +104,13 @@ public partial class TrafficNet : Node
     private readonly List<TrafficWire.Path> _paths = new();
     private readonly List<TrafficWire.Motion> _motions = new();
     private readonly List<uint> _despawns = new();
+    private readonly List<TrafficWire.Motion> _sureMotions = new();
 
     private void SendTo(long peer, FootPlayer player, ServerTraffic.Host host, Traffic sim, double now)
     {
         if (!_peers.TryGetValue(peer, out var held)) _peers[peer] = held = new();
         foreach (var h in held.Values) h.Seen = false;
-        _spawns.Clear(); _paths.Clear(); _motions.Clear(); _despawns.Clear();
+        _spawns.Clear(); _paths.Clear(); _motions.Clear(); _despawns.Clear(); _sureMotions.Clear();
         var origin = host.Region.Origin;
         var body = player.Global;
         var anchor = host.Region.Anchor.ToEcef();
@@ -175,10 +176,12 @@ public partial class TrafficNet : Node
         }
         var flags = (car.Holding ? TrafficWire.Flags.Holding : 0) | (car.Yielding ? TrafficWire.Flags.Yielding : 0) | extra;
         var motion = new TrafficWire.Motion(car.Id, h.Epoch, flags, car.Odo, car.Speed, AccelOf(car, stamp), car.Lateral, 0f);
-        if (!repath && flags == h.Sent.Flags && !TrafficMotion.Due(h.Sent.At(h.SentAt), motion.At(stamp), d)) return;
+        bool changed = flags != h.Sent.Flags;
+        if (!repath && !changed && !TrafficMotion.Due(h.Sent.At(h.SentAt), motion.At(stamp), d)) return;
         h.Sent = TrafficWire.Quantize(motion);
         h.SentAt = stamp;
-        _motions.Add(motion);
+        // a change of state (a bus's doors) goes reliably: a lost one would leave the doors as they were until a keep-alive
+        (changed ? _sureMotions : _motions).Add(motion);
     }
 
     private readonly Dictionary<uint, (float Speed, double At, float Accel)> _accel = new();
@@ -230,6 +233,13 @@ public partial class TrafficNet : Node
             int n = Math.Min(TrafficWire.MaxDespawns, _despawns.Count - from);
             var buf = new byte[TrafficWire.Size(TrafficWire.Block.Despawns, n)];
             TrafficWire.WriteDespawns(buf, now, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_despawns).Slice(from, n));
+            RpcId(peer, MethodName.Reliable, buf);
+        }
+        for (int from = 0; from < _sureMotions.Count; from += TrafficWire.MaxMotions)
+        {
+            int n = Math.Min(TrafficWire.MaxMotions, _sureMotions.Count - from);
+            var buf = new byte[TrafficWire.Size(TrafficWire.Block.Motions, n)];
+            TrafficWire.WriteMotions(buf, stamp, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_sureMotions).Slice(from, n));
             RpcId(peer, MethodName.Reliable, buf);
         }
         for (int from = 0; from < _motions.Count; from += TrafficWire.MaxMotions)
