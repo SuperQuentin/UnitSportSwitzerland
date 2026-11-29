@@ -16,6 +16,8 @@ public sealed partial class TrainVisual : Node3D
     public const float Lift = 0.2f;
 
     public int Consist { get; private set; }
+    /// <summary>Drawn from its last slot's end (#2135, <see cref="RollingStock.Reversed"/>).</summary>
+    public bool Reversed { get; private set; }
     public CarPlace[] Places { get; private set; } = [];
     public AnimatableBody3D[] Cars { get; private set; } = [];
     public TrainCarRig[] Rigs { get; private set; } = [];
@@ -25,19 +27,20 @@ public sealed partial class TrainVisual : Node3D
 
     private bool _reversed = true;
 
-    public static TrainVisual Create(int consist)
+    public static TrainVisual Create(int consist, bool reversed = false)
     {
         var v = new TrainVisual { Name = "Train" };
-        v.Build(consist);
+        v.Build(consist, reversed);
         return v;
     }
 
-    /// <summary>The consist's cars, built afresh (a remote copy told of another consist).</summary>
-    public void Build(int consist)
+    /// <summary>The consist's cars, built afresh (a remote copy told of another consist, or of the other end leading).</summary>
+    public void Build(int consist, bool reversed = false)
     {
         foreach (var c in Cars) c.QueueFree();
         Consist = consist;
-        var spec = RollingStock.Consists[Mathf.Clamp(consist, 0, RollingStock.Consists.Length - 1)];
+        Reversed = reversed;
+        var spec = RollingStock.Spec(consist, reversed);
         Places = RollingStock.Layout(spec);
         Cars = new AnimatableBody3D[Places.Length];
         Rigs = new TrainCarRig[Places.Length];
@@ -118,6 +121,23 @@ public sealed partial class TrainVisual : Node3D
         var back = head.Basis.Z.Normalized();
         for (int k = 0; k < Places.Length; k++)
             Cars[k].GlobalTransform = new Transform3D(head.Basis, head.Origin + back * (Places[k].Mid - Places[0].Mid));
+    }
+
+    /// <summary>
+    /// Where a cab's door is in world space (#2135): the leading cab's (<paramref name="far"/> false) or the far end's, on the
+    /// centre line <see cref="Player.TrainParking.CabDoor"/> from that end; null where that end has no cab or nothing is posed.
+    /// </summary>
+    public Vector3? CabDoor(bool far)
+    {
+        if (Cars.Length == 0) return null;
+        var spec = RollingStock.Spec(Consist, Reversed);
+        if (!(far ? RollingStock.CabAtRear(spec) : RollingStock.CabAtFront(spec))) return null;
+        int k = far ? Cars.Length - 1 : 0;
+        var p = Places[k];
+        // the car's frame: -Z ahead, origin at its pivots' middle; its front (Mid - Front) ahead of that
+        float ahead = p.Mid - p.Front;
+        float z = far ? p.Length - ahead - Player.TrainParking.CabDoor : -ahead + Player.TrainParking.CabDoor;
+        return Cars[k].GlobalTransform * new Vector3(0f, -Lift, z);
     }
 
     public void SetLever(float lever) { foreach (var r in Rigs) r.SetLever(lever); }

@@ -248,6 +248,51 @@ public sealed class TrackPath
         return true;
     }
 
+    /// <summary>
+    /// Where the head is as one number (#2135): metres from the start of the rearmost leg. With <see cref="WriteIds"/> it is the
+    /// whole of a parked train's place on its track; <see cref="PlaceAt"/> puts it back.
+    /// </summary>
+    public float Along
+    {
+        get
+        {
+            float a = Arc;
+            for (int i = 0; i < Leg; i++) a += Legs[i].Piece.Length;
+            return a;
+        }
+    }
+
+    /// <summary>Puts the head <paramref name="along"/> metres from the start of the rearmost leg (<see cref="Along"/>), clamped to the legs known.</summary>
+    public void PlaceAt(float along)
+    {
+        int i = 0;
+        float s = Mathf.Max(0f, along);
+        while (i < Legs.Count - 1 && s > Legs[i].Piece.Length) { s -= Legs[i].Piece.Length; i++; }
+        Leg = i;
+        Arc = Mathf.Min(s, Legs[i].Piece.Length);
+    }
+
+    /// <summary>
+    /// The same track the other way (#2135: a train driven from its far end): the legs in the other order, each run the other
+    /// way, the head where the point <paramref name="back"/> metres behind this head is (the train's rear), the choice straight.
+    /// The legs ahead of this head become legs behind the new one, so nothing under the train changes.
+    /// </summary>
+    public TrackPath Reversed(float back)
+    {
+        float total = 0f;
+        foreach (var leg in Legs) total += leg.Piece.Length;
+        float rear = Mathf.Max(0f, Along - back);
+        var last = Legs[^1];
+        var path = new TrackPath(_net, new TrackSpot(new TrackLeg(last.Piece, !last.Forward), 0f));
+        for (int i = Legs.Count - 2; i >= 0; i--)
+        {
+            path.Legs.Add(new TrackLeg(Legs[i].Piece, !Legs[i].Forward));
+            path._via.Add((SwitchRole.Plain, 0, 0f));
+        }
+        path.PlaceAt(total - rear);
+        return path;
+    }
+
     /// <summary>After the network was rebuilt: each leg's piece by its id again (a piece not loaded any more keeps its old geometry).</summary>
     public void Resolve()
     {

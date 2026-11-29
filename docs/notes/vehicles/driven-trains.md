@@ -47,12 +47,29 @@
   a murmur coasting, the electric brake's whine at speed, pitch `0.32 + v/24`. Air: the mix's own cylinder lag (the dynamics'
   times) hisses while it fills or empties. Squeal under the brake below 25 km/h. Not modelled: rolling noise, rail joints,
   the protection's warning tone, the reverser (a remote copy does not know it: power at reverser 0 still whines).
-- **Not done**: parking (getting out removes the train), walking aboard, passengers, a lit cab (the dials are backlit, the cab is
-  not).
-- **Checks**: `--traincheck [consist][,shots] --world flat` (the loop at its switch speed, 100 km/h then the full brake within
-  the computed distance, the deadman, every pivot within 5 cm; the horn's bit in `Anim` and its players high then low, the doors'
-  slide, beeps and thump, the motors, air, squeal and buzzer players; with `shots` the cab at a braked stand, running with the
-  deadman's lamp and standing in emergency: `train-03-cab`, `-04-cab-deadman`, `-05-cab-emergency`); `tools/trainnetcheck.sh` (B sees A's cars on the track,
+- **Parking** (#2135, PR #2142): E out of the cab is refused above `DismountSpeed` 1 m/s ("Stop the train to get out"); at a
+  stand `FootPlayer.ParkTrain` trims the route to the train (+30 m either side) and parks a `VehicleBody` (`VehicleState`:
+  `Flags` = `TrainParking.Pack`: consist, leading end, reverser, doors; `Track` = the legs' ids, `TrackArc` = the head's
+  `TrackPath.Along`; protocol 100), the driver down beside the cab's door. `VehicleBody.Train.cs`: rail-locked (no physics,
+  never shoved or beamed, asleep for good), its `TrainVisual` built headless too (the cars are its collision; the body's
+  boxes, a line of cars from `Train.ExtraBoxes`, are off), posed on every peer from `FromIds` + `PlaceAt` in that peer's
+  `FootPlayer.RailNetwork`, in a line behind the first car where it does not resolve (tried again every 2 s); posed again only
+  on a rebuild (`GraphTracks.Generation`, which every user of the shared network compares, as only the first `Refresh` caller
+  learns of one) or when the body moves (an origin shift). Got into at either cab: `VehicleReach` takes `TrainCabs` (each
+  cab's door `TrainParking.CabDoor` 3 m in from its end, reach 3 m); `FootPlayer.ResumeTrain` puts it back on the same legs,
+  and at the far cab (`RollingStock.CabAtRear`: units and push-pull sets, never a goods train) drives it from that end:
+  `RollingStock.Reversed` (slots turned round) and `TrackPath.Reversed` (the head at the old rear). The far end leads in
+  `TrailerCode`'s 256 bit (`TrainParking.Code`). A dedicated server keeps it like any vehicle (`MayPark`: an admin's, as
+  every conjured vehicle); where its track is not loaded on getting in, it is put down on the nearest track, its consist kept.
+- **Not done**: walking aboard, passengers, a lit cab (the dials are backlit, the cab is not); a parked train the object
+  containers kept across a restart poses only if the tiles' piece ids are the same.
+- **Checks**: `--traincheck [consist][,shots|,park] --world flat` (the loop at its switch speed, 100 km/h then the full brake
+  within the computed distance, the deadman, every pivot within 5 cm; the horn's bit in `Anim` and its players high then low,
+  the doors' slide, beeps and thump, the motors, air, squeal and buzzer players; parking: out refused at speed, parked where it
+  stood, solid, still, back in at the cab and off along the track, in at the far cab driven from that end, a goods train at its
+  engine only, `park` that round alone; `shots`: the cab at a braked stand, running with the deadman's lamp, standing in
+  emergency, `train-NN-parked`); `tools/trainnetcheck.sh` (B sees A's cars on the track, hears its motors, horn and air brake,
+  sees A's parked train on the track and A back in; the server with `--admin-password test`, A logged in;
   `TRAINNET_EXTRA="--globe off"` in a worktree without the globe files).
 - **Controls on three devices** (#71 phase 3; rows in `xr/vr-action-map`, `Core/ControlsHelp` "Train", the HUD's second line
   through `InputHints`): the lever on throttle / brake (W S, RT LT; VR: the triggers or the desk's lever gripped, `XrCabControls`
