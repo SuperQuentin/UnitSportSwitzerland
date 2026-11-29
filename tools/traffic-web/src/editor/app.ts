@@ -9,7 +9,7 @@ import { buildLayers, buildLit } from "../plan.ts";
 import { Builder, type BuildState } from "./build.ts";
 import { DEFAULT_ROAD, errorTarget, newDesign, readDesign, writeDesign, type Design, type DesignError, type Pt, type Road } from "./design.ts";
 import {
-  addRoad, clampToArea, clone, deleteNode, deleteRoad, insertPoint, isRoad, moveNode, settle, signalAt, toggleSignal, usesAt,
+  addRoad, clampToArea, staleTiles, clone, deleteNode, deleteRoad, insertPoint, isRoad, moveNode, settle, signalAt, toggleSignal, usesAt,
 } from "./edit.ts";
 import { dist, length, pointAlong, project, round, same } from "./geom.ts";
 import { renderPanel } from "./panel.ts";
@@ -52,6 +52,12 @@ let hoverRoad: string | null = null, hoverNode: Pt | null = null;
 let draft: Design | null = null;       // the design while something is dragged (no RoadGen call until the release)
 let brush: Partial<Road> = { ...DEFAULT_ROAD };
 let t = 0;
+/** Edits waiting for their build, by design text: when released, the area they grey (#2097). */
+const released = new Map<string, { label: string; t0: number; stale: Set<string> | "all" }>();
+/** Every build's release-to-result time, for the measurements (editor-timing.mjs). */
+const timings: Record<string, unknown>[] = [];
+/** The tiles the last build replaced, outlined until `until`. */
+let flash: { tiles: Set<string>; until: number } | null = null;
 
 const builder = new Builder({
   state(s, detail) { buildState = s; setStatus(detail); },
@@ -61,13 +67,27 @@ const builder = new Builder({
     showErrors();
     panel();
   },
-  built(json, _result, text) {
-    const region = JSON.parse(json) as Region;
-    built = { region, layers: buildLayers(region), lit: buildLit(region), text };
-    (window as any).lastBuild = { text, region, json };
+  built(json, result, text, wall) {
+    const region = json === null && built ? built.region : JSON.parse(json!) as Region;
+    const fresh = json === null && built ? built : { region, layers: buildLayers(region), lit: buildLit(region), text };
+    built = { ...fresh, text, design: JSON.parse(text) as Design };
+    (window as any).lastBuild = { text, region, json, result };
     const o = region.origin, a = design.area.origin;
     if (o && (o.e !== a[0] || o.n !== a[1])) log(`[editor] the export's origin (${o.e}, ${o.n}) is not the area's (${a[0]}, ${a[1]})`);
-    log(`[editor] built: ${region.signals.length} lit junctions, ${region.junctionPaths.length} junction paths, ${region.approaches.length} approaches`);
+    // the tiles RoadGen replaced, outlined for a moment; and whether the grey guessed them
+    const tiles = (result.changed ?? []).map(([e, n]) => `${e - a[0] / 1000},${n - a[1] / 1000}`);
+    flash = { tiles: new Set(tiles), until: performance.now() + 1500 };
+    const edit = released.get(text);
+    // this build holds every edit released before it too (a rebuild diffs whole designs): they are no longer waiting
+    if (edit) for (const k of [...released.keys()]) { released.delete(k); if (k === text) break; }
+    const guessed = edit?.stale;
+    const missed = guessed && guessed !== "all" ? tiles.filter(t => !guessed.has(t)).length : 0;
+    if (missed) log(`[editor] ${missed} of the ${tiles.length} rebuilt tiles were outside the greyed area`);
+    const ms = edit ? performance.now() - edit.t0 : wall * 1000;
+    timings.push({ label: edit?.label ?? "build", mode: result.mode, ms: Math.round(ms), roadgenMs: Math.round((result.buildSeconds ?? 0) * 1000),
+      exportMs: Math.round((result.exportSeconds ?? 0) * 1000), tiles: tiles.length, missed, phases: result.phases });
+    log(`[editor] ${result.mode} in ${(ms / 1000).toFixed(2)} s from the release (RoadGen ${result.buildSeconds?.toFixed(2)} s, export ${result.exportSeconds?.toFixed(2)} s, ${tiles.length} tiles): ` +
+      `${region.signals.length} lit junctions, ${region.junctionPaths.length} junction paths`);
   },
   log,
 });
@@ -91,7 +111,9 @@ const shown = () => draft ?? design;
 function edit(label: string, fn: (d: Design) => void, sel?: Selection) {
   const next = clone(design);
   fn(next);
-  settle(next, new Set());
+  // the roads the edit changed (a field in the panel, a stretch) tidied: their stretches and crossings inside them
+  const was = new Map(design.roads.map(r => [r.id, JSON.stringify(r)]));
+  settle(next, new Set(next.roads.filter(r => was.get(r.id) !== JSON.stringify(r)).map(r => r.id)));
   const text = writeDesign(next);
   if (sel !== undefined) selection = sel;
   if (text === current) { selection = valid(selection, design); panel(); return; }
@@ -103,6 +125,12 @@ function edit(label: string, fn: (d: Design) => void, sel?: Selection) {
 }
 
 function apply(next: Design, text: string, label: string, reset = false) {
+  if (text !== current || reset) {
+    // release to result (#2097): timed from here to the build of this very text; the area the rebuild may change, greyed meanwhile
+    const stale = reset || !built ? "all" as const : staleTiles(built.design, next);
+    released.set(text, { label, t0: performance.now(), stale });
+    if (released.size > 50) released.delete(released.keys().next().value!);
+  }
   design = next;
   current = text;
   selection = valid(selection, design);
@@ -629,12 +657,26 @@ else if (!params.has("new") && saved) {
 } else { apply(design, current, "New design"); fit(); }
 setTool("select");
 
+/** What of the build is stale now: nothing, the tiles the waiting edits may change, or all of it. */
+function staleNow(): Set<string> | "all" | null {
+  if (!built) return "all";
+  if (built.text === current && !builder.running) return null;
+  const union = new Set<string>();
+  for (const r of released.values()) {
+    if (r.stale === "all") return "all";
+    for (const k of r.stale) union.add(k);
+  }
+  // an edit undone back to the build's text while another builds: nothing of it to grey
+  return union;
+}
+
 let last = performance.now();
 function frame(now: number) {
   t += Math.min(0.5, (now - last) / 1000);
   last = now;
   renderer.draw({
-    design: shown(), built, stale: !built || built.text !== current || builder.running, selection, hoverRoad, hoverNode,
+    design: shown(), built, stale: staleNow(), flash: flash && flash.until > now ? { tiles: flash.tiles, alpha: (flash.until - now) / 1500 } : null,
+    selection, hoverRoad, hoverNode,
     errors: errorsFor === current ? errors : [], drawing: tool === "draw" ? drawing : null, cursor, snap, t,
   });
   requestAnimationFrame(frame);
@@ -649,6 +691,8 @@ setInterval(() => { if (document.hidden) frame(performance.now()); }, 500);
   get state() { return buildState; },
   get errors() { return errorsFor === current ? errors : null; },
   get built() { return built ? built.text === current : false; },
+  get timings() { return timings; },
+  get running() { return builder.running; },
   get selection() { return selection; },
   view, toScreen: (p: Pt) => renderer.toScreen(p), select, setTool, undo, redo, fit,
   open: (text: string) => openText(text, "a text"),

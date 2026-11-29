@@ -48,14 +48,14 @@ export function signalAt(d: Design, p: Pt) {
 export function addRoad(d: Design, points: Pt[], profile: Partial<Road> = DEFAULT_ROAD): string {
   const id = freshId("R", d.roads.map(r => r.id));
   const { id: _i, points: _p, stretches: _s, ...tags } = profile as Road;
-  d.roads.push({ id, points: points.map(round), ...clone(tags) });
+  d.roads.push({ id, points: points.map(p => kept(d, p)), ...clone(tags) });
   settle(d, new Set([id]));
   return id;
 }
 
 /** Every point at `from` (all roads meeting there) and the signals on it moved to `to`. Returns the roads it moved. */
 export function moveNode(d: Design, from: Pt, to: Pt, settleAfter = true): Set<string> {
-  const target = round(to), touched = new Set<string>();
+  const target = kept(d, to), touched = new Set<string>();
   const before = lengths(d);
   for (const r of d.roads) r.points.forEach((q, i) => { if (same(q, from)) { r.points[i] = target; touched.add(r.id); } });
   for (const s of d.signals) {
@@ -70,7 +70,7 @@ export function moveNode(d: Design, from: Pt, to: Pt, settleAfter = true): Set<s
 export function insertPoint(d: Design, roadId: string, seg: number, p: Pt): Pt {
   const r = road(d, roadId);
   const before = lengths(d);
-  const q = round(p);
+  const q = kept(d, p);
   r.points.splice(seg + 1, 0, q);
   settle(d, new Set([roadId]), before);
   return q;
@@ -155,16 +155,27 @@ export function lengths(d: Design): Map<string, number> {
   return new Map(d.roads.map(r => [r.id, length(r.points)]));
 }
 
+/**
+ * A point as the design keeps it: an existing road point exactly as it is (a junction is where points are equal, and a loaded
+ * design's points need not be on the centimetre), any other to the centimetre.
+ */
+export function kept(d: Design, p: Pt): Pt {
+  for (const r of d.roads) for (const q of r.points) if (same(q, p)) return q;
+  return round(p);
+}
+
+/**
+ * The design kept the way RoadGen reads junctions after an edit of the `touched` roads (see the top). Only those roads, and the
+ * roads they meet, are tidied: a loaded design's other roads stay byte for byte as they were, so a rebuild's diff (#2077) sees
+ * the edit alone.
+ */
 export function settle(d: Design, touched: Set<string>, before?: Map<string, number>) {
-  for (const r of d.roads) {
-    r.points = r.points.map(round);
-    r.points = r.points.filter((p, i, a) => i === 0 || dist(a[i - 1], p) >= MIN_STEP);
-  }
+  for (const r of d.roads) if (touched.has(r.id)) r.points = r.points.filter((p, i, a) => i === 0 || dist(a[i - 1], p) >= MIN_STEP);
   dropShort(d);
   pointsOnLines(d, touched);
   crossings(d, touched);
   cutAtShared(d, touched, before);
-  fitAlong(d, before);
+  fitAlong(d, touched, before);
   dropOrphans(d);
   growArea(d);
 }
@@ -269,8 +280,9 @@ export function split(d: Design, r: Road, i: number): Road {
 }
 
 /** Stretches and crossings inside their road: a stretch that ran to the old end runs to the new one, one past the end shrinks or goes. */
-function fitAlong(d: Design, before?: Map<string, number>) {
+function fitAlong(d: Design, touched: Set<string>, before?: Map<string, number>) {
   for (const r of d.roads) {
+    if (!touched.has(r.id)) continue;
     const len = cm(length(r.points)), old = before?.get(r.id);
     if (r.stretches) {
       for (const s of r.stretches) {
@@ -283,7 +295,8 @@ function fitAlong(d: Design, before?: Map<string, number>) {
   }
   const roads = new Map(d.roads.map(r => [r.id, r]));
   d.crossings = d.crossings.filter(c => roads.has(c.road));
-  for (const c of d.crossings) c.along = cm(Math.max(0, Math.min(length(roads.get(c.road)!.points), c.along)));
+  for (const c of d.crossings)
+    if (touched.has(c.road)) c.along = Math.max(0, Math.min(cm(length(roads.get(c.road)!.points)), c.along));
 }
 
 /** A signal none of whose nodes is a road's end any more goes (its junction was taken apart). */
@@ -308,4 +321,43 @@ export function road(d: Design, id: string): Road {
   const r = d.roads.find(x => x.id === id);
   if (!r) throw new Error(`no road ${id}`);
   return r;
+}
+
+// ---- the stale area: what a running rebuild will replace (#2097)
+
+/** How far past what an edit changed a rebuild may change tiles: two roads of the graph out and a margin (#2077's reach). */
+export const STALE_MARGIN = 250;
+
+/**
+ * The km tiles (design indices "i,j") an edit from `before` to `after` may change, for the plan to grey while RoadGen rebuilds
+ * them: every tile within STALE_MARGIN of a changed road (old and new), of a changed signal or tram stop, of a changed
+ * crossing's road, within 200 m more of a changed building. "all" when the area, the names or the zones changed (a whole
+ * build). A guess at #2077's reach, not its rule: the result's own tiles are drawn fresh when they land.
+ */
+export function staleTiles(before: Design, after: Design): Set<string> | "all" {
+  const frame = (d: Design) => JSON.stringify([d.area, d.ids, d.name, d.label, d.zones]);
+  if (frame(before) !== frame(after)) return "all";
+  const out = new Set<string>();
+  const W = after.area.tilesE, H = after.area.tilesN;
+  const near = (x0: number, y0: number, x1: number, y1: number, m: number) => {
+    for (let i = Math.max(0, Math.floor((x0 - m) / 1000)); i <= Math.min(W - 1, Math.floor((x1 + m) / 1000)); i++)
+      for (let j = Math.max(0, Math.floor((y0 - m) / 1000)); j <= Math.min(H - 1, Math.floor((y1 + m) / 1000)); j++) out.add(i + "," + j);
+  };
+  const line = (pts: Pt[], m = STALE_MARGIN) => {
+    for (let k = 0; k < pts.length; k++) {
+      const a = pts[k], b = pts[Math.min(k + 1, pts.length - 1)];
+      near(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), m);
+    }
+  };
+  const diff = <T extends { id: string }>(was: T[], now: T[], mark: (x: T, d: Design) => void) => {
+    const a = new Map(was.map(x => [x.id, JSON.stringify(x)])), b = new Map(now.map(x => [x.id, JSON.stringify(x)]));
+    for (const x of was) if (a.get(x.id) !== b.get(x.id)) mark(x, before);
+    for (const x of now) if (a.get(x.id) !== b.get(x.id)) mark(x, after);
+  };
+  diff(before.roads, after.roads, r => line(r.points));
+  diff(before.signals, after.signals, s => line([s.at, ...(s.nodes ?? [])]));
+  diff(before.tramStops, after.tramStops, t => line([t.at]));
+  diff(before.crossings, after.crossings, (c, d) => { const r = d.roads.find(x => x.id === c.road); if (r) line(r.points); });
+  diff(before.buildings, after.buildings, b => near(b.min[0], b.min[1], b.max[0], b.max[1], STALE_MARGIN + 200));
+  return out;
 }
