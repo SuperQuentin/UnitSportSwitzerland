@@ -1,6 +1,7 @@
 namespace UnitSport.Tools.RoadGen.Rewrite;
 
 using System.Globalization;
+using System.Text.Json.Nodes;
 using UnitSport.Terrain.Format;
 using UnitSport.Tools.RoadGen.Geometry;
 using UnitSport.Tools.RoadGen.Layout;
@@ -23,7 +24,7 @@ public static partial class TileRewriter
         public int Junctions, Skipped, Transitions, Pieces, Lines, Marks, Trimmed, Extended, Orphaned, CoreVertices, CapVertices, Bars, Refuges, Signs, Ramps, Signals, SignalsInvalid, Poles, CoreLines, BikeCrossings, BikeRightTurns, PathCrossings, PathsCarried, PathsThrough, PathsCrossingInCorner, CornersLanded, Paths, PathsLeftOut, PathRides, SignalsRetimed, SignalsNotRetimed, RiderGroups, TwoStage, TwoStageDropped, RiderBoxes, RiderBoxAll, RiderRights, RidersRightOnRed, ConflictPairs, ConflictLines, InnerEmptied, Aprons, Fallbacks, RingsAsLaid, Caps, PolesRejected, SignsOnPoles,
             OverheadArms, OverheadRefugeArms, OverheadPortals, OverheadSpans, OverheadsRejected,
             GantriesSitg, GantriesRule, GantrySigns, GantrySignsOsm, GantriesRejected,
-            TramCores, TramPaths, TramLitPaths, TramLanes, TramStopLines, TramGroups, TramWaysLeftOut, TramStops, TramLeads, TramLeadsLong, TramNoLead, TramLeadsDropped, TramTimedShort, TramUntimed, TramPolesOwn, CyclesSqueezed, StagesLit, StagesUnlit, StageRefuges, ExitCrossingPoles, TrackCrossingsPaved, TramStopLinesUnpaved,
+            TramCores, TramPaths, TramLitPaths, TramLanes, TramStopLines, TramGroups, TramWaysLeftOut, TramStops, TramLeads, TramLeadsLong, TramNoLead, TramLeadsDropped, TramTimedShort, TramUntimed, TramPolesOwn, CyclesSqueezed, StagesLit, StagesUnlit, StageRefuges, ExitCrossingPoles, TrackCrossingsPaved, TramStopLinesUnpaved, BusStops, BusStopsUnplaced, StopShelters, StopBenches, StopBins, TramPlatforms, TramPlatformsNoRoom,
             MainHeadsLeft, MainHeadsNear, MainHeadsNone, BandsKept, BandsNarrowed, SignsMoved, SignsNoRoom;
         public readonly Dictionary<StripKind, int> BandsKeptOf = new();
         public readonly List<Vec2> BandsKeptAt = new();
@@ -50,6 +51,7 @@ public static partial class TileRewriter
             $"    junction planner written (#818 phase 3): {Junctions:N0} junctions as cores ({Aprons:N0} flush aprons of service roads; {Fallbacks:N0} plain cores where the planned one failed its checks, {RingsAsLaid:N0} rings written as laid, {Caps:N0} today's caps), {Skipped:N0} left to the old layout ({string.Join(", ", Why.Select(kv => $"{kv.Key} {kv.Value}"))}); ")
             + string.Create(CultureInfo.InvariantCulture, $"{Transitions:N0} transitions over {Pieces:N0} pieces ({BandsKept:N0} side bands kept from the street where the transition had none{(BandsKeptOf.Count > 0 ? " (" + string.Join(", ", BandsKeptOf.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} {kv.Value}")) + ")" : "")}, {BandsNarrowed:N0} of them narrowed off a building{(BandsKeptAt.Count > 0 ? "; at " + string.Join(" ", BandsKeptAt.OrderBy(v => v.X).ThenBy(v => v.Y).Take(6).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) : "")}, #1770), {Lines:N0} lines and {Marks:N0} marks; arms trimmed to their mouth {Trimmed:N0}, run on to it {Extended:N0}; pieces lost by a later cut {Orphaned:N0}{(OrphanedAt.Count > 0 ? " (at " + string.Join("; ", OrphanedAt.Take(6).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) + ")" : "")}; cap vertices {CapVertices:N0} of the cores' {CoreVertices:N0}; exterior: {Bars:N0} bars, {Refuges:N0} refuges, {Signs:N0} signs ({SignsMoved:N0} moved off a car's way, {SignsNoRoom:N0} left out with no clear spot, #1929), {Ramps:N0} crosswalks with lowered kerbs; lights {Signals:N0} ({SignalsInvalid:N0} plans invalid, {SignalsRetimed:N0} timed from conflict times, {SignalsNotRetimed:N0} not, {RiderGroups:N0} with riders given a group of their own, {TwoStage:N0} crosswalks in two stages (#1030; {TwoStageDropped:N0} more crossing in one go, their island wait not kept within 3 s more cycle), {RiderBoxes:N0} riders' left-turn groups waiting in a bike box (never ending before the cars behind them), {RiderBoxAll:N0} riders' groups off a lone bike lane into a box, every move (#1184), {RiderRights:N0} riders' right-turn lanes with a group and head of their own (#1165), {RidersRightOnRed:N0} approaches where riders turn right on red (#711, signal 5.18), {ConflictLines:N0} movements and {ConflictPairs:N0} pairs for the debug trails and movers (each green start's and end's tightest)), {Poles:N0} poles ({PolesRejected:N0} with no clear spot{(MainPolesBlocked.Count > 0 ? $"; {MainHeadsLeft:N0} main heads on the approach's left for want of a spot on its right, {MainHeadsNear:N0} on the clear spot nearest it, {MainHeadsNone:N0} with none (#1709); main poles by what blocked them: " + string.Join(", ", MainPolesBlocked.Select(kv => $"{kv.Key} x{kv.Value}")) : "")}, {SignsOnPoles:N0} priority signs on them), overhead heads (#1037) on {OverheadArms:N0} mast arms, {OverheadRefugeArms:N0} from refuges, {OverheadPortals:N0} portals, {OverheadSpans:N0} span wires ({OverheadsRejected:N0} with nothing to stand on), gantries of lane signs with heads in them (#1110) {GantriesSitg:N0} from SITG and {GantriesRule:N0} by the rule ({GantrySigns:N0} signs, {GantrySignsOsm:N0} of them named by OSM's destinations; {GantriesRejected:N0} wanted with no clear ground for a post), {CoreLines:N0} lines through the cores, {BikeCrossings:N0} bike lanes through them ({BikeRightTurns:N0} right-turn bike lanes round the corner, #1165), {PathCrossings:N0} path crossings ({PathsCarried:N0} ends carried to the kerb, {PathsCrossingInCorner:N0} of them crossing another in a corner: left to it), {PathsThrough:N0} paths carried along a kerb, {CornersLanded:N0} corners a path crossing ends on; paths for traffic (JPTH) {Paths:N0} ({PathRides:N0} riders' ways from path to path), left out {PathsLeftOut:N0}; merged cores written {MergedAt.Count:N0} (of {MergedAt.Sum(m => m.Nodes):N0} nodes{(MergedAt.Count > 0 ? "; at " + string.Join(" ", MergedAt.GroupBy(m => m.Nodes).OrderBy(g => g.Key).SelectMany(g => g.OrderBy(m => m.At.X).Take(4)).Select(m => string.Create(CultureInfo.InvariantCulture, $"{m.At.X:F0},{m.At.Y:F0}x{m.Nodes}"))) : "")}), streets under them {InnerEmptied:N0}; roundabouts written whole {RingsAt.Count:N0}{(RingsAt.Count > 0 ? " (at " + string.Join(" ", RingsAt.OrderBy(v => v.X).Take(8).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) + ")" : "")} (#854)")
             + string.Create(CultureInfo.InvariantCulture, $"\n      trams (#1057): {TramPaths:N0} tram paths through {TramCores:N0} cores ({TramLitPaths:N0} at lights, {TramGroups:N0} tram groups, {TramLanes:N0} tram lanes on approaches ({TramStopLines:N0} with their stop line across the track, #1155), {TramPolesOwn:N0} tram heads on a pole of their own right of the track), {TramWaysLeftOut:N0} tracks through a core not from one arm to another; {TramStops:N0} tram stop signs; tram groups leading the cars starting after them: {TramLeads:N0} by 1-3 s, {TramLeadsLong:N0} by 3 s or more, {TramNoLead:N0} not at all ({TramLeadsDropped:N0} junctions not timed with their tram leads: of those {TramTimedShort:N0} timed for a 26 m tram, {TramUntimed:N0} with their trams out of the conflict times{(TramUntimedAt.Count > 0 ? " at " + string.Join(" ", TramUntimedAt.Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) : "")}){(TramNoLeadAt.Count > 0 ? " (at " + string.Join(" ", TramNoLeadAt.Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) + ")" : "")}")
+            + string.Create(CultureInfo.InvariantCulture, $"\n      bus stops (#2064, #2071): {BusStops:N0} totems, {BusStopsUnplaced:N0} stops with no carriageway or no clear spot beside them; {StopShelters:N0} shelters, {StopBenches:N0} benches, {StopBins:N0} bins; tram platforms {TramPlatforms:N0} ({TramPlatformsNoRoom:N0} stops with no room beside the track)")
             + string.Create(CultureInfo.InvariantCulture, $"\n      crossings over a tram reservation in three stages (#1176): {StagesLit:N0} with the tracks' stage lit, {StagesUnlit:N0} unlit (walkers give way to the trams), {StageRefuges:N0} paved refuges on the reservation (#1179); {ExitCrossingPoles:N0} walkers' poles for a leaving carriageway's crossing; {TrackCrossingsPaved:N0} tram beds paved under a crossing, {TramStopLinesUnpaved:N0} tram stop lines left out on a ballast bed")
             + string.Create(CultureInfo.InvariantCulture, $"\n      cycles (#1161): {CyclesSqueezed:N0} squeezed to 120 s, {CyclesOver.Count:N0} over it with every green at its minimum (kept, until #1120){(CyclesOver.Count > 0 ? ": " + string.Join("; ", CyclesOver.Take(20)) : "")}")
             + (InvalidAt.Count > 0 ? "\n      invalid plans at " + string.Join("; ", InvalidAt) : "")
@@ -778,6 +780,8 @@ public static partial class TileRewriter
         foreach (int link in touched)
         {
             if (!segmentOf.TryGetValue(link, out var so) || !paintStation.TryGetValue(link, out var ps)) continue;
+            // an explicit cross section's street (#2113) is painted by its strips (WriteExplicitStreets), never by the rules
+            if (so.Segment.Attributes.Explicit is not null) continue;
             var into = Get(paint, so.Tile);
             into.RemoveAll(p => ReferenceEquals(p.Segment, so.Painted));
             var pieces = PiecesOf(so.Segment);
@@ -974,14 +978,24 @@ public static partial class TileRewriter
                     && Math.Abs(jp.Centre.X - double.Parse(te, System.Globalization.CultureInfo.InvariantCulture)) < 20
                     && Math.Abs(jp.Centre.Y - double.Parse(tn, System.Globalization.CultureInfo.InvariantCulture)) < 20)
                 {
-                    var names = plan.Groups.Select(g => new { kind = g.Kind.ToString(), moves = g.Moves.ToString(), arm = g.Arm,
-                        heading = plan.Arms[g.Arm].Heading,
-                        green = g.Intervals.Where(v => v.Aspect == SignalAspect.Green).Select(v => new[] { v.From, v.To }).ToArray() }).ToArray();
-                    var rows = Enumerable.Range(0, plan.Groups.Count).Select(g => Enumerable.Range(0, plan.Groups.Count)
-                        .Select(h => float.IsNaN(table[g, h]) ? (float?)null : table[g, h]).ToArray()).ToArray();
+                    // JSON nodes, not an anonymous type: the reflection serializer is off in a trimmed build (#2088); same bytes
+                    static JsonArray Arr<T>(IEnumerable<T> items, Func<T, JsonNode?> node) => new(items.Select(node).ToArray());
+                    var names = Arr(plan.Groups, g => new JsonObject
+                    {
+                        ["kind"] = g.Kind.ToString(), ["moves"] = g.Moves.ToString(), ["arm"] = g.Arm,
+                        ["heading"] = plan.Arms[g.Arm].Heading,
+                        ["green"] = Arr(g.Intervals.Where(v => v.Aspect == SignalAspect.Green), v => new JsonArray(v.From, v.To)),
+                    });
+                    var rows = Arr(Enumerable.Range(0, plan.Groups.Count), g => Arr(Enumerable.Range(0, plan.Groups.Count),
+                        h => float.IsNaN(table[g, h]) ? null : (JsonNode)table[g, h]));
                     var conflict = plan.Conflicts();
-                    var kinds = Enumerable.Range(0, plan.Groups.Count).Select(g => Enumerable.Range(0, plan.Groups.Count).Select(h => conflict[g, h].ToString()).ToArray()).ToArray();
-                    File.WriteAllText(tfile, System.Text.Json.JsonSerializer.Serialize(new { centre = new[] { jp.Centre.X, jp.Centre.Y }, cycle = plan.Cycle, groups = names, times = rows, conflicts = kinds }));
+                    var kinds = Arr(Enumerable.Range(0, plan.Groups.Count), g => Arr(Enumerable.Range(0, plan.Groups.Count),
+                        h => (JsonNode)conflict[g, h].ToString()));
+                    File.WriteAllText(tfile, new JsonObject
+                    {
+                        ["centre"] = new JsonArray(jp.Centre.X, jp.Centre.Y), ["cycle"] = plan.Cycle, ["groups"] = names, ["times"] = rows,
+                        ["conflicts"] = kinds,
+                    }.ToJsonString());
                 }
             }
             // a corner a path crossing ends on is laid as beside a crosswalk (the user, Oct 14 2026)

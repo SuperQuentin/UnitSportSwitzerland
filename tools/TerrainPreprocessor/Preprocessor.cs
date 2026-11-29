@@ -98,7 +98,7 @@ public static partial class Preprocessor
                 case "--no-hash" or "--manifest-hash" or "--osm-check" or "--fields-check" or "--export-route-keys"
                     or "--dem-check" or "--rgealti-check" or "--dem-probe"
                     or "--osm-overlay" or "--landings-file" or "--airports-file" or "--sitg-signs"
-                    or "--pois" or "--pois-file" or "--poisstats" or "--wikidata" or "--venues" or "--givers":
+                    or "--pois" or "--pois-file" or "--poisstats" or "--wikidata" or "--venues" or "--givers" or "--transit" or "--transit-check":
                     return false;
             }
         }
@@ -146,6 +146,8 @@ public static partial class Preprocessor
         if (CubeFeatureStage.Wants(args)) return CubeFeatureStage.Run(args);
         // the levels the game ships, on their own
         if (CubeSubset.Wants(args)) return CubeSubset.Run(args);
+        // a timetabled bus line from GTFS, OSM and swissTLM3D into transit_lines.json (#2064)
+        if (TransitStage.Wants(args)) return TransitStage.Run(args);
 
         void SetStage(string stage) { if (writer != null) writer.Stage = stage; }
 
@@ -325,7 +327,7 @@ public static partial class Preprocessor
             }
         }
 
-        if (osmCheck) return OsmOverlay.SelfCheck();
+        if (osmCheck) return Math.Max(OsmOverlay.SelfCheck(), OsmRail.SelfCheck());   // #2063: the rail overlay too
 
         // ---- tile content hashes (#924): read only the tiles, add their hashes to the manifest -----
         if (hashOnly)

@@ -7,7 +7,7 @@ namespace UnitSport.Terrain.Format;
 /// (1440 × 721 points, rows from 90° N, columns from 180° W, int16 centimetres) made from ETOPO 2022's 60″ geoid grid,
 /// the one <c>cube_global</c>'s sea stands on (<c>CubeGlobal</c>: <c>max(H, 0) + N</c>). Against that grid the coarse one is
 /// off by 2 cm at the median, 0.3 m at the 99th percentile, 1.2 m at the worst (200,000 random points). Embedded in this
-/// assembly (1.7 MB): the game, the server, the tests and BlendCheck all have it. Switzerland's own sea level stays
+/// assembly (1.7 MB): the game, the server, the tests and BlendCheck all have it; the browser's RoadGen leaves it out (#2088). Switzerland's own sea level stays
 /// <see cref="SwissSeaLevel"/> (LHN95), which this is not: 50 m at Geneva either way, but the Swiss chain
 /// extrapolated is 345 m off in Ladakh and 1.25 km over the Pacific.
 /// Thread-safe; loaded on first use (~10 ms).
@@ -38,8 +38,12 @@ public static class Egm2008
         return (top + (bottom - top) * ty) / 100.0;
     }
 
+    /// <summary>The feature switch a trimmed host turns off to leave the grid out (#2088, <c>ILLink.Substitutions.xml</c>).</summary>
+    public const string FeatureSwitch = "UnitSport.Terrain.Format.Egm2008.IsSupported";
+
     private static short[]? Load()
     {
+        if (AppContext.TryGetSwitch(FeatureSwitch, out bool on) && !on) return null;
         using var raw = typeof(Egm2008).Assembly.GetManifestResourceStream(ResourceName);
         if (raw == null) return null;
         using var gz = new GZipStream(raw, CompressionMode.Decompress);

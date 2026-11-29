@@ -473,7 +473,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         ArrayMesh?[]? BuildingCells = null, Vector3[]? OccluderVertices = null, int[]? OccluderIndices = null,
         ArrayMesh? Sites = null, Construction.CraneRig[]? Cranes = null,
         List<Construction.PitCut>? Pits = null, RoadSignBuilder.Label[]? SignNames = null,
-        ArrayMesh?[]? BuildingProxies = null, ArrayMesh?[]? RoadCells = null, ArrayMesh?[]? RoadPaintCells = null);
+        ArrayMesh?[]? BuildingProxies = null, ArrayMesh?[]? RoadCells = null, ArrayMesh?[]? RoadPaintCells = null,
+        StopBuilder.Spot[]? StopSpots = null);
 
     private Material? _roadMaterial;
     private Material? _buildingMaterial;
@@ -1648,6 +1649,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     node.SetRoadCells(result.RoadCells, result.RoadPaintCells, Lod.RoadPaintToM);
                     node.SetSignalLamps(result.Lamps);
                     node.SetSignNames(result.SignNames);
+                    node.SetStops(result.StopSpots, result.Id);
                 }
                 // tiles with no road data still count as done, so we stop re-requesting
                 state.HasRoads = true;
@@ -2409,6 +2411,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 ArrayMesh?[]? roadCellMeshes = null, roadPaintCells = null;
                 SignalBuilder.Lamps? lamps = null;   // traffic-light lenses (#350)
                 RoadSignBuilder.Label[]? signNames = null;   // canton signs' names (#1038)
+                StopBuilder.Spot[]? stopSpots = null;   // the stops' totems (#2071)
                 RoadTile? roadTile = null;
                 if (wantRoads)
                 {
@@ -2440,6 +2443,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         lamps = SignalBuilder.BuildLamps(roadTile);
                         signNames = RoadSignBuilder.Labels(roadTile);
                         if (RoadSignBuilder.GantryLabels(roadTile) is { } gantryNames) signNames = [.. signNames ?? [], .. gantryNames];   // #1110
+                        stopSpots = StopBuilder.Spots(roadTile);
                     }
                     // the piers and jetties standing in the tile (#377): one more surface
                     if (pierMaterial != null && PierMeshBuilder.Build(landings, id, grid, mesh: true, collision: false) is { Mesh: { } pierData })
@@ -2654,6 +2658,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         .. RoadSignBuilder.BuildCollisionFaces(roadTile),   // sign poles (#121)
                         .. CatenaryBuilder.BuildCollisionFaces(roadTile),   // overhead line masts (#1052)
                         .. ParkingBuilder.BuildCollisionFaces(roadTile),   // car park props (#499)
+                        .. StopBuilder.BuildCollisionFaces(roadTile),   // stop totems and furniture (#2071)
                         .. SignalBuilder.BuildCollisionFaces(roadTile),     // traffic-light poles (#350)
                         .. RoadStreetBuilder.BuildCollisionFaces(roadTile)]);   // sidewalks and kerbs (#119)
                     bores = RoadTunnels.Bores(roadTile);
@@ -2734,7 +2739,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     holes, cover, buildings, buildingFaces, wantBuildings, trees, water,
                     bridgeCollision, stageMs, doors, bores, waterLayer, lamps,
                     buildingCells, occluders?.Vertices, occluders?.Indices, siteMesh, craneRigs, plannedPits, signNames,
-                    BuildingProxies: buildingProxies, RoadCells: roadCellMeshes, RoadPaintCells: roadPaintCells));
+                    BuildingProxies: buildingProxies, RoadCells: roadCellMeshes, RoadPaintCells: roadPaintCells, StopSpots: stopSpots));
             }
             catch (OperationCanceledException)
             {
