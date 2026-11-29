@@ -127,12 +127,9 @@ public partial class SteamerLineCheck : Node
         }, 1800), $"{first.Label} alongside a landing");
         var visual = first.Captain.Body.Visual;
         if (visual == null) { Expect(false, "the steamer drawn"); return; }
-        if (!_passenger)
-        {
-            // nobody aboard: the check watches each steamer, as a player near it would keep it on the water
-            Log("nobody boards (nopassenger)");
-            SteamerService.WatchAll = true;
-        }
+        // the check watches every steamer, as players near them would keep them on the water (the second one for the shots)
+        SteamerService.WatchAll = true;
+        if (!_passenger) Log("nobody boards (nopassenger)");
         else
         {
         me.Velocity = Vector3.Zero;
