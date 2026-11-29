@@ -83,6 +83,13 @@ Model viewer, Cartoon: `--models --modelsonly Railway`.
 - [ ] Each signal head from the front at a few metres → the lit lamps match the aspect named in the header; the hoods do not hide a lamp head-on.
 - [ ] The station clock → its hands show noon (the viewer has no sky); in game the sky's hour; the red second hand sweeps and pauses at the top for about 1.5 s before the minute hand jumps.
 
+## Transit vehicle models ([#2107](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2107))
+
+Once the traffic spawns them (bus-runtime's switch to `TransitVehicleModels.Create`), Cartoon, `--date 2027-07-15 --time 12`, on Geneva's TPG 8:
+
+- [ ] Watch buses and trams at a stop from 20 m and from 300 m → the detailed model near, the box far, no pop you notice at 150 m; doors open while standing, shut before leaving; the destination reads on the front, side and rear.
+- [ ] With 20 timetabled vehicles in view, compare the frame time with the traffic boxes (F3) → no worse past 150 m.
+
 ## Stop furniture ([#2075](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2075), [#2071](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2071))
 
 In a window, Cartoon, `--date 2027-07-15 --time 12`.

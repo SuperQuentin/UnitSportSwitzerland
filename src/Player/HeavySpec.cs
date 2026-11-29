@@ -167,6 +167,17 @@ public sealed record HeavyLook
     public (float At, float Width)[] Doors { get; init; } = System.Array.Empty<(float, float)>();
     /// <summary>What the destination display cycles through (buses): {destination} changes it.</summary>
     public string[] Destinations { get; init; } = System.Array.Empty<string>();
+
+    /// <summary>
+    /// This bus in Geneva's TPG colours (#2071, the timetabled buses): a white body, the orange-red skirt and a dark grey
+    /// band over the windows. Its doors kept, Geneva's destinations.
+    /// </summary>
+    public HeavyLook InTpg() => this with
+    {
+        Paint = new Color(0.95f, 0.95f, 0.94f), Lower = new Color(0.886f, 0.251f, 0.11f), Accent = new Color(0.24f, 0.25f, 0.27f),
+        Operator = "TPG Genève",
+        Destinations = new[] { "Cornavin", "Bel-Air", "Rive", "Carouge", "Onex", "Meyrin", "Hors service" },
+    };
 }
 
 /// <summary>
