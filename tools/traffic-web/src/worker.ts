@@ -7,7 +7,8 @@
 // The editor (#2086, src/editor/build.ts):
 //   in:  { cmd: "validate", id, design }            out: { type: "checked", id, errors: string (a JSON array of DesignErrors) }
 //   in:  { cmd: "design", id, design, reset? }      out: { type: "built", id, result: string (JSON), json?: ArrayBuffer } | { type: "error", id, message }
-//        `design` checked and built from the last build (RoadGenWasm's BuildDesign); `reset` builds it whole
+//        `design` checked and built from the last build (RoadGenWasm's BuildDesign: #2077's rebuild of the edit's context);
+//        `reset` builds it whole; `json` is left out when the build changed nothing (result.mode "same")
 // The OSM import (#2090, src/import/osm-dialog.ts):
 //   in:  { cmd: "importOsm", id, osm, options }   out: { type: "imported", id, result: string (RoadGenWasm's ImportOsm JSON) }
 
@@ -57,7 +58,9 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
       if (m.cmd === "validate") { post({ type: "checked", id: m.id, errors: b.Validate(m.design) }); return; }
       if (m.reset) b.Reset();
       const result: string = b.BuildDesign(m.design);
-      if (!JSON.parse(result).ok) { post({ type: "built", id: m.id, result }); return; }
+      const r = JSON.parse(result);
+      // nothing changed (an edit RoadGen reads the same): no export to hand over again
+      if (!r.ok || r.mode === "same") { post({ type: "built", id: m.id, result }); return; }
       const json = (b.Json() as Uint8Array).slice().buffer;
       post({ type: "built", id: m.id, result, json }, [json]);
     } catch (err) {

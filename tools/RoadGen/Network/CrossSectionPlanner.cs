@@ -209,11 +209,12 @@ public static class CrossSectionPlanner
         if (a.OneWay > 0) (fwd, bwd) = (line.LanesOneWay, 0);
         else if (a.OneWay < 0) (fwd, bwd) = (0, line.LanesOneWay);
         else (fwd, bwd) = (line.LanesFwd, line.LanesBwd);
-        return BikePlanner.Apply(a with
+        // the bus lanes (#1107) out of the car lanes, after the bike lanes took their edges
+        return BusLanePlanner.Fit(BikePlanner.Apply(a with
         {
             LanesForward = (byte)Math.Min(fwd, 15), LanesBackward = (byte)Math.Min(bwd, 15),
             WidthCm = (ushort)Math.Round(line.Width * 100), Priority = line.Priority,
-        }, line);
+        }, line), line);
     }
 
     /// <summary>Attributes of the whole line, before any piece-level OSM row.</summary>
@@ -277,6 +278,13 @@ public static class CrossSectionPlanner
         // not a divided carriageway: TLM draws the pair a few metres apart and ordinary roads are not shifted apart (#117), so lanes-wide halves would overlap
         bool crowded = !RoadCrossSection.IsHighSpeed(s.Class) && IsCarRoad(s) && !oneWayCarriageway
             && (oneWayRoad || oneSided ? crowdedLanes > 1 : fwd > 1 || bwd > 1);
+        // bus lanes (#1107): OSM's lane counts include them; a road without lane data gets a lane's width for each on top
+        int busLanes = row is null ? 0 : (row.BusLeft != 0 ? 1 : 0) + (row.BusRight != 0 ? 1 : 0);
+        if (busLanes > 0 && !line.OsmLanes && !RoadCrossSection.IsHighSpeed(s.Class) && IsCarRoad(s) && !oneWayCarriageway)
+        {
+            crowdedLanes += busLanes;
+            crowded = true;
+        }
         float width;
         if (RoadCrossSection.IsHighSpeed(s.Class))
             width = oneWayCarriageway

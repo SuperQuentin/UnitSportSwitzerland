@@ -41,6 +41,12 @@ public sealed class TransitLine
     public TransitMode Mode { get; set; } = TransitMode.Bus;
 
     /// <summary>
+    /// A bus line run by trolleybuses (#1107): its OSM route is a <c>route=trolleybus</c> relation, so its buses run only under
+    /// the wires RoadGen strings along <c>trolley_wire=yes</c> roads. False for a diesel line and every tram.
+    /// </summary>
+    public bool Trolleybus { get; set; }
+
+    /// <summary>
     /// The line's colour, <c>#RRGGBB</c> (badges, the debug views): GTFS <c>route_color</c>, else the OSM relation's
     /// <c>colour</c>, else one picked from the number (<see cref="TransitColours.Fallback"/>).
     /// </summary>

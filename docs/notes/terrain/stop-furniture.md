@@ -23,10 +23,38 @@ One model family for every public transport stop: `src/Terrain/StopFurniture.cs`
 - **Users**: the road tile's `PointPropType.TramStop` (`RoadSignBuilder`, collision still the pole box at the prop's
   height), the adventure's bus travel sign (`NavMeshBuilder.Sign(Bus, lit)`, a MultiMesh; dark = `Dimmed` colours), the
   battle royale recall stop (`BrManager.Recall.BuildSign`, one shared mesh plus its lamp).
-- **Phase 2** (placement at #2064's stops): the stop prop's type and parameters, the shelter rule (OSM `shelter`/`bench`,
-  else sidewalk width and town or busy), tram boarding kerbs and islands, collision. Seen in the signal test region's J14
-  (`RoadGen --test-region`, `--frame flat`): its tram stop poles stand on the carriageway beside the track, not on a
-  kerb.
+- **Placement** (`tools/RoadGen/Rewrite/TileRewriter.Stops.cs`, after #2064's `transit_lines.json`, bus lines only):
+  - One stop per place and side (each line's patterns list it again; merged within 15 m). Its kerb: the nearest car
+    carriageway within 12 m running the buses' way, its edge on the platform's side (#2064's rule).
+  - The sidewalk there comes from the street's final piece (`StopSideAt` in `TileRewriter.cs`): its inner edge past any path,
+    verge and buffer, its width, its kerb.
+  - **Totem** (`PointPropType.BusStop`): 0.45 m behind the sidewalk's inner edge (0.8 m past the edge with no sidewalk),
+    facing the arriving buses, slid up to 6 m along the kerb where taken.
+  - **Shelter** (`PointPropType.StopFurniture`, Variant = `StopPiece`, its front towards the road): OSM `shelter=yes` gives one
+    (just behind the sidewalk if it does not fit on it), `no` none. Unknown: one where the sidewalk leaves 1.5 m of walkway
+    beside it and the stop is in town (a kerbed street) or has 4+ departures an hour. Glass in town, timber elsewhere, the
+    two-bay glass one at 12+ an hour where it fits. It stands at the back of the sidewalk, upstream of the totem (the bus's
+    doors are behind its front), slid up to 10 m.
+  - Else a **bench** (OSM `bench=yes`, or room for one with the walkway), and a **bin** beside either.
+  - Everything clear of buildings, every carriageway and junction core, zebras (yellow bar triangles, 2 m) and what is
+    already placed (`taken` circles; their footprints sampled every 0.5 m).
+  - `StopPieces` (`tools/TerrainFormat`) holds the `StopPiece` enum and the footprints RoadGen places by (no Godot there).
+  - **The bike pass leaves stop props alone**: `MoveSignsOffPaths` moved any point prop within a path's band, and put a
+    totem and its bench on one spot (the stop pass already places past the path).
+- **Tram platforms** (`TramPlatform`, in `EmitTramStops`): a paved island (`AreaPropType.Island` variant 2, 25 cm), 30 m
+  (else 20 m) along the track behind the sign, 1.4-3.4 m from the track's centre on the sign's side. Placed only where every
+  edge point is clear of car carriageways, junction cores and buildings, with the sign raised onto it. The test region's
+  J14: none (car lanes beside the tracks). TPG 8's tiles: 43 of 114. A stop in a street with no room needs the road
+  geometry changed (a later step, like bus bays).
+- **Runtime**: `StopBuilder` draws the furniture into the road mesh and gives collision: the totem's column, and every part
+  of a piece with some body, panes as 3 cm sheets (`StopFurniture.CollisionFaces`). It hands the totem spots (BusStop and
+  TramStop) to `ChunkNode.SetStops` (both the LV95 build and the earth leaves' `Furnish`).
+  - There, each spot becomes a `StopTotem` with the board of the nearest platform within 40 m (`StopBoards.At`, by ECEF),
+    else its mode's pole (`BusPole`/`TramPole`).
+  - Tram stops no longer go through `RoadSignBuilder`.
+- **Checks**: RoadGen's report line "bus stops (#2064, #2071)": totems, unplaced, shelters, benches, bins, tram platforms.
+  - A rewrite of a copy of TPG 8's 45 tiles (E:, `--frame flat`): see the PR's numbers.
+  - A dump of the props needs only `RoadCodec.Decode` (a scratch console app referencing `tools/TerrainFormat`).
 
 ## Passenger information (`src/World/Stops`)
 

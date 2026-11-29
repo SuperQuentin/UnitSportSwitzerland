@@ -627,7 +627,8 @@ public static partial class TileRewriter
     /// trams' right, past their side, facing them; the game's trams stop with their front at it. Two stop points of one stop (one
     /// per platform) give one sign per track: the nearer.
     /// </summary>
-    private static void EmitTramStops(List<(string Name, Vec2 At)> stops, TramNet net, HashSet<TileId> block, Dictionary<TileId, List<RoadPointProp>> signs, LayoutWriteStats stats)
+    private static void EmitTramStops(List<(string Name, Vec2 At)> stops, TramNet net, HashSet<TileId> block, Dictionary<TileId, List<RoadPointProp>> signs, LayoutWriteStats stats,
+        Dictionary<TileId, List<RoadAreaProp>>? platforms = null, Func<Vec2, bool>? platformClear = null)
     {
         var best = new Dictionary<(int Line, int Stop), (double Distance, Vec2 At, Vec2 Dir, float Y)>();
         var placed = new List<(Vec2 At, Vec2 Dir)>();
@@ -664,8 +665,10 @@ public static partial class TileRewriter
             // facing the arriving trams: its front the way they come from (a prop's heading: 0 faces -Z, north)
             var facing = Plane.DirectionToTile(home, foot, -dir);
             float heading = (float)Math.Atan2(-facing.X, facing.Y);
+            // its boarding platform (#2071), the sign standing on it, where the street leaves room beside the track
+            float lift = platforms != null && platformClear != null ? TramPlatform(q, dir, y, block, platforms, platformClear, stats) : 0f;
             Get(signs, home).Add(new RoadPointProp(PointPropType.TramStop, 0, PropFlags.Solid,
-                (float)(foot.X - Plane.West(home)), y, (float)(Plane.North(home) - foot.Y), heading, TramStopHeight));
+                (float)(foot.X - Plane.West(home)), y + lift, (float)(Plane.North(home) - foot.Y), heading, TramStopHeight));
             stats.TramStops++;
         }
     }

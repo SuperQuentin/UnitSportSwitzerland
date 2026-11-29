@@ -79,6 +79,7 @@ public static class RoadMeshBuilder
         RoadSignBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // junction signs (#121)
         CatenaryBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // overhead lines (#1052)
         ParkingBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);    // car park barrier, kiosk, shelter, P (#499)
+        StopBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);       // stop shelters, benches, bins (#2071)
         SignalBuilder.Append(tile, vertices, colors, uvs, uv2s, indices, rounded: detail == Styles.MeshDetail.High);   // traffic-light poles and heads (#350)
         RoadStreetBuilder.Append(tile, vertices, colors, uvs, uv2s, indices); // sidewalks (#119)
 
@@ -627,6 +628,9 @@ public static class RoadMeshBuilder
             var across = new Vector3(-forward.Z, 0, forward.X);
             int point = Math.Clamp(i - 1, 0, seg.PointCount - 1);
             float leftEdge = sections?.RibbonLeft[point] ?? -vertexHalf, rightEdge = sections?.RibbonRight[point] ?? vertexHalf;
+            // a track's ballast cut halfway to a close neighbour (#2063, RATR): two beds meet instead of overlapping
+            if (sections is null && seg.Rail is { } rail && vertexHalf == half)
+                (leftEdge, rightEdge) = (-Math.Min(half, rail.BallastLeft), Math.Min(half, rail.BallastRight));
             var p = pts[i] + new Vector3(0, lift, 0);
             vertices.Add(p + across * leftEdge);
             vertices.Add(p + across * rightEdge);

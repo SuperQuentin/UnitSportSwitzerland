@@ -96,6 +96,7 @@ public static class FormatCheck
         Check(RailCrossingIsEmbedded(), "level crossing: rail embedded at road height, blended back, grooves, road paint cut");
         Check(TransitionRoundTrips(out string why), "transition (TRNS): byte-identical round trip, widths, a line along a boundary rebuilt, a newer version skipped" + why);
         Check(JunctionPathRoundTrips(out string whyPath), "junction path (JPTH): byte-identical round trip, ends and points kept, a newer version skipped" + whyPath);
+        Check(RailRoundTrips(out string whyRail), "rail attributes (RATR, #2063): byte-identical round trip, shared records, a segment without one, a newer version skipped" + whyRail);
 
         log(failures == 0 ? "format check passed" : $"format check: {failures} failure(s)");
         return failures == 0;
@@ -185,6 +186,39 @@ public static class FormatCheck
         var newer = (byte[])bytes.Clone();
         newer[at + 8]++;
         if (Decode(newer).JunctionPaths.Count != 0) { why = ": a newer version not skipped"; return false; }
+        return true;
+    }
+
+    /// <summary>
+    /// Three tracks and a road (#2063): two tracks of a double-track line (partners, opposite running, ballast cut toward each
+    /// other) and a station track sharing the first's record shape; the road carries none. Byte-identical, each segment its own
+    /// record back, and a RATR of a version this build does not know is skipped whole (no records, the tile still reads).
+    /// </summary>
+    private static bool RailRoundTrips(out string why)
+    {
+        why = "";
+        var left = new RoadRail(RailRole.Main, 1, RailFlags.PartnerRight, 2, 0, 230, 190);
+        var right = new RoadRail(RailRole.Main, -1, RailFlags.PartnerLeft | RailFlags.Generated, 2, 120, 190, 230);
+        RoadSegment Track(float z, RoadRail? rail) => new()
+        {
+            Class = RoadClass.Railway, Width = 4.6f, Points = [0, 400, z, 500, 401, z], Rail = rail,
+        };
+        var road = new RoadSegment { Class = RoadClass.Road, Surface = RoadSurface.Paved, Width = 6, Points = [0, 400, 600, 500, 400, 600] };
+        var tile = new RoadTile
+        {
+            Id = new TileId(2600, 1200), Flags = RoadTileFlags.Network,
+            Segments = [Track(500, left), road, Track(503.8f, right), Track(520, left)],
+        };
+        byte[] bytes = Encode(tile);
+        var back = Decode(bytes);
+        if (!Encode(back).AsSpan().SequenceEqual(bytes)) { why = ": not byte-identical"; return false; }
+        if (back.Segments[0].Rail != left || back.Segments[1].Rail is not null || back.Segments[2].Rail != right || back.Segments[3].Rail != left)
+        { why = ": records differ"; return false; }
+        int at = FindTag(bytes, RoadCodec.TagRail);
+        var newer = (byte[])bytes.Clone();
+        newer[at + 8]++;
+        var skipped = Decode(newer);
+        if (skipped.Segments.Any(x => x.Rail is not null) || skipped.Segments.Count != 4) { why = ": a newer version not skipped"; return false; }
         return true;
     }
 

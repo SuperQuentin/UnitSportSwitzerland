@@ -36,7 +36,6 @@
     <!-- #1851: an orbit carried across a sphere of influence -->
     <Compile Include="..\..\src\Player\SpaceOrbit.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\SurfaceReach.cs" Link="Game\%(Filename)%(Extension)" />
-    <Compile Include="..\..\src\World\ConflictPoints.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\MoverKind.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\NarrowPass.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Snow\SnowWeather.cs" Link="Game\%(Filename)%(Extension)" />
@@ -79,6 +78,13 @@
     <Compile Include="..\..\src\Terrain\CollisionReach.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Net\Regions\RegionPlanner.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Net\BodySight.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- #2062: the server traffic's packets, interest and client tracks (Godot maths only) -->
+    <Compile Include="..\..\src\Net\TrafficWire.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Net\TrafficInterest.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Net\TrafficTrack.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Net\TrafficMotion.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Net\TrafficPath.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\TrafficRings.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\FillDomain.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Styles\ZoomRule.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\SimClock.cs" Link="Game\%(Filename)%(Extension)" />
@@ -523,6 +529,7 @@
     <Compile Include="..\..\tools\TerrainPreprocessor\RoadSpace.cs;..\..\tools\TerrainPreprocessor\PolylineClipper.cs;..\..\tools\TerrainPreprocessor\GeoPackageReader.cs;..\..\tools\TerrainPreprocessor\CoverExtractor.cs;..\..\tools\TerrainPreprocessor\FrameCoverSpace.cs;..\..\tools\TerrainPreprocessor\WaterWindow.cs;..\..\tools\TerrainPreprocessor\CubeWaterLattice.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- OSM maxspeed to km/h for the overlay (#711): pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\OsmSpeed.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <Compile Include="..\..\tools\TerrainPreprocessor\OsmBusLanes.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the neighbours' terrain (#965): their grids from LV95, and the gap fill: pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\DemProjection.cs;..\..\tools\TerrainPreprocessor\XyzParser.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- update check (#532): version compare, asset pick, GitHub's JSON, delta updates -->

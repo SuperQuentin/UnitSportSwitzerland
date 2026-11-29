@@ -102,7 +102,7 @@ public partial class StopTotem : Node3D
             parts.Add(new(new Vector3(-0.15f, y, z - 0.001f), new Vector3(0.04f, rowH * 0.6f, 0.003f), Hex(line.Colour, band)));
             labels.Add(Text(line.Number, new Vector3(-0.15f, y, z + 0.002f), rowH * 0.36f, Hex(line.TextColour, Colors.White), PaperRange, bold: true));
             labels.Add(Text(destination, new Vector3(-0.12f, y + rowH * 0.16f, z), rowH * 0.28f, Ink, PaperRange, HorizontalAlignment.Left));
-            labels.Add(Text("every hour at " + minutes, new Vector3(-0.12f, y - rowH * 0.18f, z), rowH * 0.24f, Ink, PaperRange, HorizontalAlignment.Left));
+            labels.Add(Text(minutes, new Vector3(-0.12f, y - rowH * 0.18f, z), rowH * 0.24f, Ink, PaperRange, HorizontalAlignment.Left));
         }
     }
 

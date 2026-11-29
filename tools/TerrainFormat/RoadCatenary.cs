@@ -1,7 +1,10 @@
 namespace UnitSport.Terrain.Format;
 
-/// <summary>Whose overhead line (#1052): a tram's single contact wire, or a main line's catenary (a messenger above the contact wire).</summary>
-public enum CatenaryLine : byte { Tram = 0, Main = 1 }
+/// <summary>
+/// Whose overhead line (#1052): a tram's single contact wire, a main line's catenary (a messenger above the contact wire), or a
+/// trolleybus's pair of wires over a road lane (#1107; a build before it draws them as tram wires).
+/// </summary>
+public enum CatenaryLine : byte { Tram = 0, Main = 1, Trolley = 2 }
 
 /// <summary>What holds an overhead line up at one place (#1052).</summary>
 public enum CatenarySupportKind : byte
