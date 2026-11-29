@@ -9,7 +9,9 @@ namespace UnitSport.World;
 /// simulation (<c>--seconds</c>, default 3600; quick under <c>--fixed-fps 60</c>) with a camera over the line, and fails if a bus
 /// arrives at a stop more than <see cref="LateFails"/> s late, leaves a stop before its time, misses a stop, or no bus served one.
 /// On a fixture course (<c>--world fixture --chunks fixture:junction</c>) with no line loaded it runs a line built here
-/// (<see cref="FixtureLine"/>; <c>--busline trolley</c> runs it with trolleybuses, #2071's two-section model). Prints a <c>[buscheck]</c> line a minute and, for the two-client check, every stop's due time:
+/// (<see cref="FixtureLine"/>; <c>--busline trolley</c> runs it with trolleybuses, #2071's two-section model). <c>--busline lanes</c>
+/// (#1107, on the signal test region) runs four short lines through J23's bus lane and J24's contraflow lane, straight on and right,
+/// and fails where the buses keep out of their bus lanes, take no bus path, or a car drives in one (<see cref="LaneLines"/>). Prints a <c>[buscheck]</c> line a minute and, for the two-client check, every stop's due time:
 /// <c>[buses] due &lt;trip&gt; &lt;stop&gt; &lt;m along the line&gt;</c> (where each copy was when it was due to leave).
 /// <c>--tramcheck[,out.png]</c> (#2070) is the same check on the timetabled trams of the loaded tram lines (no fixture line: a
 /// real region's <c>transit_lines.json</c>, or <c>--transit-dir</c>'s). Docs: <c>docs/notes/world/traffic-buses.md</c>,
@@ -40,6 +42,10 @@ public partial class BusProbe : Node
     private readonly List<double> _lates = new();
     private Vector3 _over;
     private bool _placed;
+    /// <summary>The bus-lane lines' run (#1107, <c>--busline lanes</c>): its junctions for the pictures, the pictures taken.</summary>
+    private bool _lanes;
+    private readonly List<(string Name, Vector3 At, bool Taken)> _laneShots = new();
+    private int _laneFrames;
 
     public BusProbe(Traffic traffic, Camera3D camera, WorldOrigin origin, string? shot)
     {
@@ -48,6 +54,7 @@ public partial class BusProbe : Node
         _origin = origin;
         _shot = shot;
         _traffic.RecordBusEvents = true;
+        _traffic.RecordBusLanes = true;
     }
 
     // the picture at 1280x720 (the test profile's window is 640x360)
@@ -92,6 +99,50 @@ public partial class BusProbe : Node
         };
     }
 
+    /// <summary>
+    /// The bus-lane lines (#1107) on the signal test region (<c>signal-test-region</c>, flat at 500 m): through J23 (2914760,1323240) from
+    /// the west on its kerb bus lane, on east and right (south); through J24 (2914240,1323760) from the east against the one-way on its
+    /// contraflow lane, on west and right (north). Each 300 m, three stops (the middle one on the lane before the lights), a trip every
+    /// 3 minutes. Null off that region (no road there).
+    /// </summary>
+    public static List<BusLine> LaneLines()
+    {
+        const double j23E = 2914760, j23N = 1323240, j24E = 2914240, j24N = 1323760, arm = 150, r = 12, h = 500;
+        var lines = new List<BusLine>();
+        void Add(string name, List<(double East, double North)> pts)
+        {
+            var route = pts.Select(p => GlobalPos.FromLv95(p.East, p.North, h)).ToArray();
+            var at = new double[route.Length];
+            for (int i = 1; i < route.Length; i++) at[i] = at[i - 1] + route[i - 1].HorizontalDistanceTo(route[i]);
+            double length = at[^1];
+            double[] stops = [0, 100, length - 15];
+            double[] arrive = [0, 25, 65], depart = [0, 40, 65];
+            var trips = new List<BusTrip>();
+            for (int j = 0; j < 20; j++)
+                trips.Add(new BusTrip(arrive.Select(a => a + 30 + j * 180 + lines.Count * 20).ToArray(), depart.Select(d => d + 30 + j * 180 + lines.Count * 20).ToArray()));
+            lines.Add(new BusLine(name, route, new BusTimetable(stops, trips), at)
+            {
+                Id = $"lanes-{lines.Count + 1}", Number = $"{lines.Count + 1}", Colour = "#C8102E", TextColour = "#FFFFFF",
+                StopNames = [$"{name}, start", $"{name}, before the lights", $"{name}, end"], StopSides = [1, 1, 1],
+            });
+        }
+        // J23: west to east, west to south (a right turn for an eastbound bus)
+        Add("J23 through", [(j23E - arm, j23N), (j23E + arm, j23N)]);
+        var j23R = new List<(double, double)> { (j23E - arm, j23N), (j23E - r, j23N) };
+        for (int k = 1; k < 8; k++) { double a = k * Math.PI / 2 / 8; j23R.Add((j23E - r + r * Math.Sin(a), j23N - r + r * Math.Cos(a))); }
+        j23R.Add((j23E, j23N - r));
+        j23R.Add((j23E, j23N - arm));
+        Add("J23 right", j23R);
+        // J24: east to west against the one-way (its contraflow bus lane), east to north (a right turn for a westbound bus)
+        Add("J24 through", [(j24E + arm, j24N), (j24E - arm, j24N)]);
+        var j24R = new List<(double, double)> { (j24E + arm, j24N), (j24E + r, j24N) };
+        for (int k = 1; k < 8; k++) { double a = k * Math.PI / 2 / 8; j24R.Add((j24E + r - r * Math.Sin(a), j24N + r - r * Math.Cos(a))); }
+        j24R.Add((j24E, j24N + r));
+        j24R.Add((j24E, j24N + arm));
+        Add("J24 right", j24R);
+        return lines;
+    }
+
     public override void _Process(double delta)
     {
         _t += delta;
@@ -102,6 +153,13 @@ public partial class BusProbe : Node
             if (!_trams && Traffic.BusLines.Count == 0 && fixtureLine is "fixture" or "trolley"
                 && FixtureLine(trolleybus: fixtureLine == "trolley") is { } fixture)
                 Traffic.BusLines = [fixture];
+            if (!_trams && fixtureLine == "lanes")
+            {
+                Traffic.BusLines = LaneLines();
+                _lanes = true;
+                _laneShots.Add(("j23", _origin.ToWorld(GlobalPos.FromLv95(2914760, 1323240, 500)), false));
+                _laneShots.Add(("j24", _origin.ToWorld(GlobalPos.FromLv95(2914240, 1323760, 500)), false));
+            }
             var lines = _trams ? Traffic.TramLines : Traffic.BusLines;
             if (lines.Count == 0) { Finish($"FAILED — no {Word} line to run ({(_trams ? "a region's tram lines, or --transit-dir" : "a fixture course, or a loaded line")})"); return; }
             // over the middle of the first line, high: the vehicles spawn round it, 300-1500 m out
@@ -109,6 +167,8 @@ public partial class BusProbe : Node
             var mid = line.Route[line.Route.Length / 2];
             _over = _origin.ToWorld(mid);
             _camera.GlobalPosition = _over + Vector3.Up * 120f;
+            // (#1107) the lines are short: the view 500-900 m west of them, so their trips spawn (300-1500 m out) along all of them
+            if (_lanes) _camera.GlobalPosition = _origin.ToWorld(GlobalPos.FromLv95(2914000, 1323300, 500)) + Vector3.Up * 120f;
             _placed = true;
             foreach (var l in lines)
                 GD.Print($"[{Tag}] line {l.Name}: {l.Timetable.StopAt.Length} stops over {l.Timetable.Length:F0} m, {l.Timetable.Trips.Count} trips an hour");
@@ -164,6 +224,26 @@ public partial class BusProbe : Node
             }
         }
 
+        // (#1107) a bus in its bus lane at J23 and at J24, from behind and above, once each
+        if (_lanes && _shot is not null && now - _start > 20)
+            for (int i = 0; i < _laneShots.Count; i++)
+            {
+                var (name, at, taken) = _laneShots[i];
+                if (taken) continue;
+                if (_traffic.BusNear(at, 45f) is not var (busAt, busDir, inLane) || !inLane) { _laneFrames = 0; continue; }
+                var side = new Vector3(-busDir.Z, 0f, busDir.X);
+                var eye = busAt - busDir * 22f - side * 10f + Vector3.Up * 12f;
+                _camera.GlobalTransform = new Transform3D(Player.Flyer.Orient(busAt + busDir * 6f - eye, Vector3.Up, Vector3.Forward), eye);
+                if (++_laneFrames < 12) break;
+                string file = i == 0 ? _shot : System.IO.Path.ChangeExtension(_shot, null) + "_" + name + ".png";
+                if (GetViewport().GetTexture().GetImage().SavePng(file) == Error.Ok) GD.Print($"[{Tag}] wrote {file} (a bus in the bus lane at {name})");
+                _laneShots[i] = (name, at, true);
+                _laneFrames = 0;
+                // back out west, where the trips spawn
+                _camera.GlobalPosition = _origin.ToWorld(GlobalPos.FromLv95(2914000, 1323300, 500)) + Vector3.Up * 120f;
+                break;
+            }
+
         double run = now - _start;
         int count = _trams ? _traffic.TimedTramCount : _traffic.BusCount;
         int spawned = _trams ? _traffic.TimedTramsSpawned : _traffic.BusesSpawned, dropped = _trams ? _traffic.TimedTramsDropped : _traffic.BusesDropped;
@@ -202,10 +282,29 @@ public partial class BusProbe : Node
             : _missed > 0 ? $"{_missed} stops missed"
             : stuck > 0 ? $"{stuck} {Words} dropped stuck"
             : null;
+        // (#1107) who drove the bus lanes
+        var t = _traffic;
+        float share = t.BusOnLaneRoad > 0f ? t.BusInLane / t.BusOnLaneRoad : 0f;
+        GD.Print($"[{Tag}] bus lanes: buses {t.BusInLane:F0} of {t.BusOnLaneRoad:F0} s on roads with a bus lane their way in it ({share:P0}); "
+            + $"bus paths taken {t.BusPathsTaken}, the cars' paths {t.BusCarPathsTaken}; at red {t.BusRedStops} ({t.BusGroupStops} on a bus group), red runs {t.BusRedRuns}; "
+            + $"cars {t.CarOnBusLaneRoad:F0} s on roads with one, in it {t.CarInBusLane:F1} s ({t.CarBusLaneEntries} times); trolleybus poles lowered {t.PolesLowered}, raised {t.PolesRaised}");
+        if (failure is null && _lanes)
+            failure = t.BusOnLaneRoad <= 0f ? "no bus drove a road with a bus lane"
+                : share < LaneShare ? $"the buses kept to their bus lanes {share:P0} of the time (fails under {LaneShare:P0})"
+                : t.BusPathsTaken == 0 ? "no bus took a bus path"
+                : t.BusRedRuns > 0 ? $"{t.BusRedRuns} buses ran a red"
+                : t.CarInBusLane > CarLaneMost ? $"cars drove {t.CarInBusLane:F1} s in a bus lane ({t.CarBusLaneEntries} times; fails over {CarLaneMost:F0} s)"
+                : null;
         Finish(failure is null ? $"ok ({_arrived} arrivals, worst {_worstLate:F1} s late, none early, none missed)" : "FAILED — " + failure);
     }
 
     private int _standingFrames;
+
+    /// <summary>
+    /// <c>--busline lanes</c> (#1107): the buses keep in their bus lanes at least this share of their time on a road with one their way
+    /// (they leave it only for a turn the lane does not take, or easing off a path); cars may be in one this long in all (s).
+    /// </summary>
+    private const float LaneShare = 0.8f, CarLaneMost = 2f;
 
     private void Finish(string result)
     {

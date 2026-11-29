@@ -141,6 +141,10 @@ public partial class Traffic
         public bool Left;
         /// <summary>A bus's front past its route's head and its tail behind it (m): the head is its first section's middle (#2071).</summary>
         public float Front = BusFront, Tail = BusFront;
+        /// <summary>A trolleybus's poles are up (#1107: on the wire; down off it, on its battery).</summary>
+        public bool PolesUp;
+        /// <summary>The edge it last chose its poles on (#1107: they change only where its edge does).</summary>
+        public LaneEdge? PolesOn;
     }
 
     /// <summary>
@@ -165,6 +169,17 @@ public partial class Traffic
         public float WayMetres;
         /// <summary>Which piece of its line (#2064: a line leaves the graph where its route runs on what cars may not, or past the graph).</summary>
         public int Piece;
+        /// <summary>
+        /// #1107: the metres of its legs in a bus lane or on a bus path; under a trolley wire, and off one (roads only: a junction's
+        /// path without a wire record keeps the poles as they were).
+        /// </summary>
+        public float BusLaneMetres, Wired, Unwired;
+
+        /// <summary>
+        /// Whether its trolleybuses lower their poles off the wire (#1107, the runtime's "only under wire"): only where the piece has
+        /// some wire at all (a piece the data gives no wire keeps them up: its tiles carry no wire tag, not a line off the wire).
+        /// </summary>
+        public bool PolesFollowWire => Line.Trolleybus && Wired > 0f;
 
         public float LaneEnd => LegStart.Count == 0 ? 0f : LegStart[^1] + Legs[^1].Item1.Length;
 
@@ -275,7 +290,9 @@ public partial class Traffic
         if (set.Tram) NoteTramLineEdges(maps);
         foreach (var m in maps)
             GD.Print($"[{set.Word}] mapped {m.Line.Name} piece {m.Piece} in {m.Ms:F0} ms: {m.TableLine.FirstOrDefault():F0}-{m.TableLine.LastOrDefault():F0} m of {m.Line.RouteAt[^1]:F0}, "
-                + $"{m.Legs.Count} legs, {m.Ways.Count} {(set.Tram ? "tram" : "bus")} ways ({m.WayMetres:F0} m), {m.StopLane.Count(s => !float.IsNaN(s))}/{m.StopLane.Length} stops{(m.Stopped is { } why ? $"; stopped {why} (LV95 {_origin.ToLv95(m.StoppedAt).E:F0},{_origin.ToLv95(m.StoppedAt).N:F0})" : "")}");
+                + $"{m.Legs.Count} legs, {m.Ways.Count} {(set.Tram ? "tram" : "bus")} ways ({m.WayMetres:F0} m), {m.StopLane.Count(s => !float.IsNaN(s))}/{m.StopLane.Length} stops"
+                + (set.Tram ? "" : $", {m.BusLaneMetres:F0} m in bus lanes{(m.Line.Trolleybus ? m.Wired > 0f ? $", {m.Wired:F0} m under the wire, {m.Unwired:F0} m off it (poles down there)" : ", no wire data (poles up all along)" : "")}")
+                + $"{(m.Stopped is { } why ? $"; stopped {why} (LV95 {_origin.ToLv95(m.StoppedAt).E:F0},{_origin.ToLv95(m.StoppedAt).N:F0})" : "")}");
         foreach (var (b, line) in where)
         {
             var ride = b.Bus!;
@@ -360,7 +377,7 @@ public partial class Traffic
                         if (d >= best || Mathf.Abs(p.Y - pts[i].Y) > 6f) continue;
                         float align = t.Dot(dir);
                         bool fwd = align > 0f;
-                        if (Mathf.Abs(align) < 0.8f || e.OneWay == 1 && !fwd || e.OneWay == -1 && fwd) continue;
+                        if (Mathf.Abs(align) < 0.8f || !MayDrive(e, fwd, tram)) continue;
                         best = d;
                         start = (e, fwd, fwd ? arc : e.Length - arc);
                         from = i;
@@ -390,14 +407,34 @@ public partial class Traffic
         {
             if (map.TableLine.Count > 0 && map.TableLine[^1] >= at[^1] - 1f) break;
             BusOnward(roads, leg, options, tram);
-            (LaneEdge, bool)? pick = null;
-            float least = BusMapStray, closest = float.MaxValue;
+            (LaneEdge, bool)? pick = null, busPick = null;
+            float least = BusMapStray, closest = float.MaxValue, busLeast = BusMapStray;
             foreach (var o in options)
             {
                 float score = Follows(o, pts, at, cursor);
                 closest = Mathf.Min(closest, score);
+                if (score >= BusMapStray) continue;
+                if (!tram && o.Edge.BusOnly && o.Edge.Path is not null)
+                {
+                    // (a bus lane's path alone: the arm is no car approach, J24)
+                    if (score < busLeast) (busLeast, busPick) = (score, o);
+                    continue;
+                }
+                // (#1107) a trolleybus's way under the wire before one without, where both follow the route
+                if (!tram && line.Trolleybus && o.Edge.TrolleyWire) score -= TrolleyFirst;
                 if (score < least) (least, pick) = (score, o);
             }
+            // (#1107) the move the route makes, then the bus lane's path for it where the bus lane has one (its lane a lane or two
+            // right of the route's line: the cars' path beside it lies nearer, and a bus lane's paths through and right are close)
+            if (!tram && pick is ({ Path: { } carPath } carEdge, _))
+                foreach (var o in options)
+                    if (o.Edge.BusOnly && o.Edge.Path is { } busPath && busPath.Move == carPath.Move
+                        && (o.Edge.KeyEnd == carEdge.KeyEnd || MathX.Flat(o.Edge.Points[^1] - carEdge.Points[^1]).Length() < BusPathExit))
+                    {
+                        pick = o;
+                        break;
+                    }
+            pick ??= busPick;
             if (pick is { } next)
             {
                 map.Legs.Add(next);
@@ -411,7 +448,7 @@ public partial class Traffic
             // along the route itself to where a road takes it up again
             float lineAt = map.TableLine.Count > 0 ? map.TableLine[^1] : at[cursor];
             var end = leg.Forward ? leg.Edge.Points[^1] : leg.Edge.Points[0];
-            if (Rejoin(grid, pts, at, cursor, lineAt, end) is not var (onto, ontoAlong, ontoSeg))
+            if (Rejoin(grid, pts, at, cursor, lineAt, end, tram) is not var (onto, ontoAlong, ontoSeg))
             {
                 map.StoppedAt = end;
                 map.Stopped = $"at {lineAt:F0} m along: {options.Count} ways on, the closest {(closest == float.MaxValue ? "going back" : $"{closest:F1} m off")}, "
@@ -433,11 +470,29 @@ public partial class Traffic
             leg = onto;
         }
         if (map.TableLine.Count < 2) { stoppedAt = Math.Max(stoppedAt, from); return null; }
+        // (#1107) what of it runs in a bus lane, under a trolley wire, off it (the bus ways are neither: no road's data there)
+        foreach (var (e, fwd) in map.Legs)
+        {
+            if (map.Ways.Contains(e)) continue;
+            if (e.Path is null && e.BusLane(fwd) is not null || e.Path is not null && e.BusOnly) map.BusLaneMetres += e.Length;
+            if (e.TrolleyWire) map.Wired += e.Length;
+            else if (e.Path is null) map.Unwired += e.Length;
+        }
         var stops = line.Timetable.StopAt;
         map.StopLane = new float[stops.Length];
         for (int s = 0; s < stops.Length; s++) map.StopLane[s] = map.LaneOf(stops[s]);
         return map;
     }
+
+    /// <summary>
+    /// #1107: how much nearer the route a trolleybus's way under the wire counts (m); a bus lane's path takes the cars' path's place
+    /// where it makes the same move to an exit ending within <see cref="BusPathExit"/> m of it.
+    /// </summary>
+    private const float TrolleyFirst = 1.5f, BusPathExit = 10f;
+
+    /// <summary>Whether a line's vehicle may drive <paramref name="e"/> <paramref name="forward"/>: a tram the track's way, a bus the cars' or its bus lane's (#1107).</summary>
+    private static bool MayDrive(LaneEdge e, bool forward, bool tram) =>
+        tram ? !(e.OneWay == 1 && !forward || e.OneWay == -1 && forward) : e.BusMay(forward);
 
     /// <summary>A bus way runs at most this far along the route before a road takes it up again (m); else the line's piece ends.</summary>
     private const float BusWayMost = 2000f;
@@ -449,7 +504,7 @@ public partial class Traffic
     /// <see cref="BusWayMost"/> m.
     /// </summary>
     private static ((LaneEdge Edge, bool Forward) Leg, float Along, int Seg)? Rejoin(Dictionary<long, List<(LaneEdge Edge, float Arc)>> grid,
-        List<Vector3> pts, List<float> at, int cursor, float lineAt, Vector3 from)
+        List<Vector3> pts, List<float> at, int cursor, float lineAt, Vector3 from, bool tram)
     {
         int i = cursor;
         while (i < pts.Count - 1 && at[i] < lineAt + 4f) i++;
@@ -469,7 +524,7 @@ public partial class Traffic
                         if (d >= nearest || Mathf.Abs(p.Y - pts[i].Y) > 6f) continue;
                         float align = t.Dot(dir);
                         bool fwd = align > 0f;
-                        if (Mathf.Abs(align) < 0.8f || e.OneWay == 1 && !fwd || e.OneWay == -1 && fwd) continue;
+                        if (Mathf.Abs(align) < 0.8f || !MayDrive(e, fwd, tram)) continue;
                         // its start (as driven) on the route ahead of where the bus way begins
                         var startAt = fwd ? e.Points[0] : e.Points[^1];
                         var (sd, sAlong, sSeg) = Project(startAt, pts, at, cursor, BusWayMost + 200f);
@@ -515,7 +570,7 @@ public partial class Traffic
         bool anyPath = false, anyRoad = false;
         var (_, dir) = leg.Edge.Sample(leg.Forward ? leg.Edge.Length : 0f);
         if (!leg.Forward) dir = -dir;
-        foreach (var o in roads.Leaving(key))
+        foreach (var o in roads.Leaving(key, bus: !tram))
         {
             if (o.Edge == leg.Edge) continue;
             // a tram (#2070): only the tracks that carry straight on (the trains' rule, NextTrack)
@@ -610,6 +665,7 @@ public partial class Traffic
             float far = MathX.Flat(b.Head - focus).Length();
             if (!ride.Done && !ride.Left && far < BusDespawn && b.Stuck < 30f)
             {
+                if (!set.Tram) FollowWire(b, ride);
                 BusCatchUp(b, ride, now, focus);
                 continue;
             }
@@ -644,6 +700,102 @@ public partial class Traffic
             }
         }
     }
+
+    // ---- bus lanes at runtime (#1107): what --buscheck counts --------------------------------------
+
+    /// <summary>Count who drives the bus lanes (#1107, <c>--buscheck</c>; off in the game: nothing sampled).</summary>
+    public bool RecordBusLanes { get; set; }
+
+    /// <summary>
+    /// #1107: buses' seconds on a road with a bus lane their way, and of those in it (within <see cref="InBusLane"/> of its centre);
+    /// the bus paths and the cars' paths they took at junctions; their stops at red (and of those on a bus group), their red runs; the
+    /// cars' seconds on a road with a bus lane and inside one (either way's: a contraflow lane too), and how often one went in.
+    /// </summary>
+    public float BusOnLaneRoad, BusInLane, CarOnBusLaneRoad, CarInBusLane;
+    public int BusPathsTaken, BusCarPathsTaken, BusRedStops, BusGroupStops, BusRedRuns, CarBusLaneEntries;
+
+    /// <summary>A bus's line this close to its lane's centre is in it; a car's this close is in it (its body over the lane's line, m).</summary>
+    private const float InBusLane = 0.6f, CarInBusLaneReach = 1.0f;
+
+    /// <summary>One step's sample of where <paramref name="car"/> drives against the bus lanes (<paramref name="offLine"/>: m off its usual line).</summary>
+    private void BusLaneSample(Vehicle car, float offLine, float dt)
+    {
+        var (e, f) = (car.Route.Edge, car.Route.Forward);
+        if (e.Path is not null || float.IsNaN(e.BusFwd) && float.IsNaN(e.BusBwd)) { car.InBusLane = false; return; }
+        float at = Keep(car, e, f) + offLine;
+        if (car.Bus is { Tram: false })
+        {
+            if (e.BusLane(f) is not { } mine) return;
+            BusOnLaneRoad += dt;
+            if (Mathf.Abs(at - mine) < InBusLane) BusInLane += dt;
+            return;
+        }
+        if (car.Bus is not null) return;
+        CarOnBusLaneRoad += dt;
+        // its way's lane, or the other way's in its frame (a one-way's contraflow lane)
+        bool inside = e.BusLane(f) is { } same && Mathf.Abs(at - same) < CarInBusLaneReach
+            || e.BusLane(!f) is { } other && Mathf.Abs(at + other) < CarInBusLaneReach;
+        if (inside)
+        {
+            CarInBusLane += dt;
+            if (!car.InBusLane)
+            {
+                CarBusLaneEntries++;
+                if (CarBusLaneEntries <= 10)
+                {
+                    var (ce, cn) = _origin.ToLv95(car.Head);
+                    GD.Print(FormattableString.Invariant($"[buses] a car in a bus lane at {ce:F0},{cn:F0}: line {at:F2} m, lane {car.Lane:F2}/{car.LaneWanted:F2}, strip {car.Strip}, idx {car.LaneIndex}, {e.Class} oneway {e.OneWay} {(f ? "f" : "b")}{(e.Transition is not null ? " trans" : "")}"));
+                }
+            }
+        }
+        car.InBusLane = inside;
+    }
+
+    /// <summary>Whether <paramref name="leg"/> is one of a bus's line's legs near where it is (#1107: its map's, from its leg on).</summary>
+    private static bool OnLine(Vehicle bus, (LaneEdge, bool) leg)
+    {
+        var ride = bus.Bus!;
+        var legs = ride.Map.Legs;
+        for (int k = Math.Max(0, ride.Leg - 1); k < legs.Count && k < ride.Leg + 16; k++)
+            if (legs[k] == leg) return true;
+        return false;
+    }
+
+    /// <summary>The bus nearest <paramref name="at"/> within <paramref name="within"/> m (#1107, the probe's picture): its head, way and whether it is in its bus lane.</summary>
+    public (Vector3 Pos, Vector3 Dir, bool InLane)? BusNear(Vector3 at, float within)
+    {
+        (Vector3, Vector3, bool)? best = null;
+        float bestD = within;
+        foreach (var b in _buses)
+        {
+            float d = MathX.Flat(b.Head - at).Length();
+            if (d >= bestD) continue;
+            var (e, f) = (b.Route.Edge, b.Route.Forward);
+            bool inLane = e.Path is { } && e.BusOnly || e.Path is null && e.BusLane(f) is not null;
+            (bestD, best) = (d, (b.Head, b.Route.At(0).Dir, inLane));
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// A trolleybus off the wire lowers its poles and raises them under it again (#1107: the runtime's "only under wire": Swiss
+    /// trolleybuses carry a traction battery for the stretches without), read where it changes edge; on a junction's path or a bus
+    /// way (no wire record) they stay as they were. Nothing where its piece has no wire data (<see cref="BusMap.PolesFollowWire"/>).
+    /// </summary>
+    private void FollowWire(Vehicle b, BusRide ride)
+    {
+        var edge = b.Route.Edge;
+        if (ReferenceEquals(edge, ride.PolesOn)) return;
+        ride.PolesOn = edge;
+        if (!ride.Map.PolesFollowWire || b.Model is not { } model || edge.Path is not null || ride.Map.Ways.Contains(edge)) return;
+        if (edge.TrolleyWire == ride.PolesUp) return;
+        ride.PolesUp = edge.TrolleyWire;
+        model.SetPoles(ride.PolesUp);
+        if (ride.PolesUp) PolesRaised++; else PolesLowered++;
+    }
+
+    /// <summary>How often a trolleybus lowered its poles off the wire and raised them again (#1107, <c>--buscheck</c>).</summary>
+    public int PolesLowered, PolesRaised;
 
     /// <summary>
     /// The sky's hour at a moment of the timetable's clock (<see cref="BusClock"/>, the simulation's): the world clock's, as every peer
@@ -743,7 +895,7 @@ public partial class Traffic
         {
             model.SetDestination(map.Line.Number, map.Line.Colour, map.Line.TextColour, map.Line.Destination(run.Trip));
             // a trolleybus's poles up (no wire to follow yet: up at the wire's height over its axis)
-            if (kind == Avatar.Transit.TransitVehicleKind.Trolleybus18) model.SetPoles(true);
+            if (kind == Avatar.Transit.TransitVehicleKind.Trolleybus18) { model.SetPoles(true); ride.PolesUp = true; }
         }
         else if (Drawn) TrafficBusMeshBuilder.Signs(v.Units[0], map.Line.Number, map.Line.Destination(run.Trip));
         if (!LayBus(v, map, place.Distance, place)) { v.Free(); return; }
