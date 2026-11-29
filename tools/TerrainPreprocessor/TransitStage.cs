@@ -24,7 +24,13 @@ public static class TransitStage
 
     public static int Run(IReadOnlyList<string> args)
     {
-        if (args.Contains("--transit-check")) return SelfCheck();
+        if (args.Contains("--transit-check"))
+        {
+            // with --out: the region's file too
+            int at = args.ToList().IndexOf("--out");
+            int self = SelfCheck();
+            return at >= 0 && at + 1 < args.Count ? Math.Max(self, CheckFile(Path.Combine(args[at + 1], TransitLineFile.FileName))) : self;
+        }
         string? outDir = null, gtfs = null, osm = null, tlm = null, line = null, file = null;
         string osmOperator = "";
         int date = 20260310, hour = 10, jobs = Math.Max(1, Environment.ProcessorCount / 2);
@@ -58,6 +64,11 @@ public static class TransitStage
         {
             var built = Build(outDir, gtfs, osm, tlm, agency, number, date, hour, osmOperator, jobs);
             if (built is null) return 1;
+            if (TransitLineFile.Validate(built) is { Count: > 0 } wrong)
+            {
+                foreach (var w in wrong) Console.Error.WriteLine($"--transit: {built.Id}: {w}");
+                return 1;
+            }
             string path = file ?? Path.Combine(outDir, TransitLineFile.FileName);
             var existing = File.Exists(path) ? TransitLineFile.FromJson(File.ReadAllText(path)) : new TransitLineFile();
             existing.Lines.RemoveAll(l => l.Id == built.Id);
@@ -203,6 +214,24 @@ public static class TransitStage
 
     // ---- self-check ----------------------------------------------------------------------------
 
+    /// <summary>A region's <c>transit_lines.json</c>: it reads, and every line passes <see cref="TransitLineFile.Validate"/>.</summary>
+    public static int CheckFile(string path)
+    {
+        if (!File.Exists(path)) { Console.Error.WriteLine($"transit check: no {path}"); return 1; }
+        var file = TransitLineFile.FromJson(File.ReadAllText(path));
+        int bad = 0;
+        foreach (var l in file.Lines)
+        {
+            var problems = TransitLineFile.Validate(l);
+            bad += problems.Count;
+            foreach (var p in problems) Console.WriteLine($"  FAIL {l.Id}: {p}");
+            Console.WriteLine($"  {(problems.Count == 0 ? "ok  " : "FAIL")} {l.Id} \"{l.Name}\": {l.Patterns.Count} patterns "
+                + $"({string.Join(", ", l.Patterns.Select(p => $"{p.LengthM / 1000:F1} km, {p.Stops.Count} stops"))}), {l.Trips.Count} trips an hour");
+        }
+        Console.WriteLine(bad == 0 ? $"{path}: {file.Lines.Count} lines passed" : $"{path}: {bad} problems");
+        return bad == 0 ? 0 : 1;
+    }
+
     /// <summary>A synthetic line end to end (the hour, the chain, the roads, the stops, the file): exit 1 on any failure.</summary>
     public static int SelfCheck()
     {
@@ -254,6 +283,10 @@ public static class TransitStage
               && back.Patterns[0].Route[2].Pos.DistanceTo(line.Patterns[0].Route[2].Pos) < 0.001, "file: round trip to the millimetre");
         double at = TransitSchedule.ScheduledDistance(back.Patterns[0], back.Trips[0], 90 + 20 + 45);
         Check(Math.Abs(at - 500) < 1e-6, $"schedule: halfway between B and C ({at:F1} m)");
+        Check(TransitLineFile.Validate(back).Count == 0, "validate: a good line passes");
+        back.Trips[0].DepartS[1] = back.Trips[0].ArriveS[1] - 1;
+        back.Patterns[0].Stops[2].DistanceM = 9999;
+        Check(TransitLineFile.Validate(back).Count == 2, "validate: a departure before its arrival, a stop off the route");
         Console.WriteLine(failures == 0 ? "transit self-check passed" : $"transit self-check: {failures} failed");
         return failures == 0 ? 0 : 1;
     }

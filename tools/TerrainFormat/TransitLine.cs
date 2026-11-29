@@ -240,6 +240,47 @@ public sealed class TransitLineFile
 
     public void Write(string path) => File.WriteAllText(path, ToJson());
 
+    /// <summary>
+    /// What is wrong with a line (empty when nothing): a pattern with fewer than two points or stops, distances that go
+    /// back, a stop off its route or a side other than ±1, a trip on no pattern, starting outside the period, with a time
+    /// per stop missing, a departure before its arrival or a time going back.
+    /// </summary>
+    public static List<string> Validate(TransitLine line)
+    {
+        var problems = new List<string>();
+        if (line.Id.Length == 0) problems.Add("no id");
+        if (line.PeriodS <= 0) problems.Add($"period {line.PeriodS} s");
+        for (int p = 0; p < line.Patterns.Count; p++)
+        {
+            var pat = line.Patterns[p];
+            if (pat.Route.Count < 2) problems.Add($"pattern {p}: {pat.Route.Count} route points");
+            if (pat.Stops.Count < 2) problems.Add($"pattern {p}: {pat.Stops.Count} stops");
+            for (int i = 1; i < pat.Route.Count; i++)
+                if (pat.Route[i].DistanceM < pat.Route[i - 1].DistanceM) { problems.Add($"pattern {p}: route distance goes back at point {i}"); break; }
+            for (int s = 0; s < pat.Stops.Count; s++)
+            {
+                var st = pat.Stops[s];
+                if (st.DistanceM < -0.01 || st.DistanceM > pat.LengthM + 0.01) problems.Add($"pattern {p}: stop {s} {st.Name} at {st.DistanceM:F1} m, off the {pat.LengthM:F1} m route");
+                if (s > 0 && st.DistanceM < pat.Stops[s - 1].DistanceM) problems.Add($"pattern {p}: stop {s} {st.Name} before the one before it");
+                if (st.Side is not (1 or -1)) problems.Add($"pattern {p}: stop {s} side {st.Side}");
+            }
+        }
+        for (int t = 0; t < line.Trips.Count; t++)
+        {
+            var trip = line.Trips[t];
+            if (trip.Pattern < 0 || trip.Pattern >= line.Patterns.Count) { problems.Add($"trip {t}: pattern {trip.Pattern}"); continue; }
+            int n = line.Patterns[trip.Pattern].Stops.Count;
+            if (trip.StartS < 0 || trip.StartS >= line.PeriodS) problems.Add($"trip {t}: starts at {trip.StartS} s");
+            if (trip.ArriveS.Length != n || trip.DepartS.Length != n) { problems.Add($"trip {t}: {trip.ArriveS.Length}/{trip.DepartS.Length} times for {n} stops"); continue; }
+            for (int s = 0; s < n; s++)
+            {
+                if (trip.DepartS[s] < trip.ArriveS[s]) problems.Add($"trip {t}: leaves stop {s} before it arrives");
+                if (s > 0 && trip.ArriveS[s] < trip.DepartS[s - 1]) problems.Add($"trip {t}: arrives at stop {s} before it left the one before");
+            }
+        }
+        return problems;
+    }
+
     /// <summary>The lines of <c>transit_lines.json</c> in <paramref name="chunksDir"/>, or an empty list when there is none.</summary>
     public static List<TransitLine> Load(string chunksDir)
     {
