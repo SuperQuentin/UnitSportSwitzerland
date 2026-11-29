@@ -18,13 +18,19 @@ export type Selection =
   | { kind: "crossing"; id: string }
   | null;
 
-export interface Built { region: Region; layers: Layer[]; lit: Lit[]; text: string }
+/** A build: RoadGen's export drawn once, and the design it was built from (its text and objects). */
+export interface Built { region: Region; layers: Layer[]; lit: Lit[]; text: string; design: Design }
 
 export interface Scene {
   design: Design;
   built: Built | null;
-  /** The design differs from the build's (or a build is under way): the build is drawn grey and the preview over it. */
-  stale: boolean;
+  /**
+   * What of the build is stale (#2097): null nothing; the km tiles ("i,j" from the area's origin) the edits waiting for their build
+   * may change, drawn grey with the preview over them; "all" (a design swapped in, the area changed) the whole build.
+   */
+  stale: Set<string> | "all" | null;
+  /** The tiles the last build replaced, outlined while `alpha` fades from 1 to 0. */
+  flash: { tiles: Set<string>; alpha: number } | null;
   selection: Selection;
   hoverRoad: string | null;
   hoverNode: Pt | null;
@@ -35,10 +41,19 @@ export interface Scene {
   snap: { at: Pt; kind: "node" | "line" } | null;
   /** The lights' clock (s). */
   t: number;
+  /**
+   * The cars (#2109, ../traffic-view.ts's draw), in plan space: the context in the plan's transform, `scale` its pixels per metre,
+   * `box` what is in view (plan metres). Drawn over the build, under a stale area's grey.
+   */
+  cars?: (ctx: CanvasRenderingContext2D, scale: number, box: { x0: number; y0: number; x1: number; y1: number }) => void;
 }
 
 export const AMBER = "#f9b81a";
 const ASPHALT = "#5d6168", SIDEWALK = "#cfccc4", TRACK = "#9a7f6e", KERB = "#3c3f44", RED = "#e5484d";
+/** The fill of each strip kind (#2113's explicit kinds too): sidewalks paved, paths red-brown, grass green, parking a darker asphalt. */
+const FILL: Record<string, string> = { sidewalk: SIDEWALK, track: TRACK, verge: "#6f8f4e", buffer: "#6f8f4e", parking: "#4f5359", island: "#a9a59b" };
+/** Strips with a kerb on their side: a line between one and the carriageway is the kerb. */
+const KERBED = new Set(["sidewalk", "track", "verge", "buffer", "island"]);
 
 export class Renderer {
   canvas: HTMLCanvasElement;
@@ -79,19 +94,50 @@ export class Renderer {
     const s = this.planTransform();
     this.area(sc.design, s);
 
+    const all = sc.stale === "all" || !sc.built;
     if (sc.built) {
-      if (sc.stale) { ctx.filter = "grayscale(1)"; ctx.globalAlpha = 0.45; }
+      if (all) { ctx.filter = "grayscale(1)"; ctx.globalAlpha = 0.45; }
       drawLayers(ctx, sc.built.layers, s);
-      if (!sc.stale) drawLit(ctx, sc.built.region, sc.built.lit, sc.t, -1, s);
+      if (!all) drawLit(ctx, sc.built.region, sc.built.lit, sc.t, -1, s);
       ctx.filter = "none"; ctx.globalAlpha = 1;
-      if (!sc.stale) this.poles(sc.built.region, s);
+      if (!all) this.poles(sc.built.region, s);
+      if (sc.cars) {
+        const hw = this.canvas.clientWidth / 2 / this.view.scale, hh = this.canvas.clientHeight / 2 / this.view.scale;
+        sc.cars(ctx, s, { x0: this.view.x - hw, x1: this.view.x + hw, y0: this.view.y - hh, y1: this.view.y + hh });
+        ctx.lineWidth = 1; ctx.globalAlpha = 1;
+      }
     }
-    const preview = !sc.built || sc.stale;
-    for (const r of sc.design.roads) {
-      if (preview) this.road(r, s);
-      else this.centreline(r, s);
+    if (all) {
+      for (const r of sc.design.roads) this.road(r, s);
+      for (const c of sc.design.crossings) this.zebra(sc.design, c.road, c.along, s);
+    } else {
+      // only the tiles a running rebuild will replace: the build grey there, the preview over it
+      if (sc.stale instanceof Set && sc.stale.size > 0) {
+        ctx.save();
+        this.tilePath(sc.stale);
+        ctx.clip();
+        ctx.fillStyle = "#dfe8cf";
+        ctx.fill();
+        ctx.filter = "grayscale(1)"; ctx.globalAlpha = 0.45;
+        drawLayers(ctx, sc.built!.layers, s);
+        ctx.filter = "none"; ctx.globalAlpha = 1;
+        for (const r of sc.design.roads) this.road(r, s);
+        for (const c of sc.design.crossings) this.zebra(sc.design, c.road, c.along, s);
+        ctx.restore();
+        this.planTransform();
+        this.tilePath(sc.stale);
+        ctx.strokeStyle = "rgba(60,70,50,0.5)"; ctx.lineWidth = 1.5 / s; ctx.setLineDash([6 / s, 4 / s]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      for (const r of sc.design.roads) this.centreline(r, s);
     }
-    if (preview) for (const c of sc.design.crossings) this.zebra(sc.design, c.road, c.along, s);
+    if (sc.flash && sc.flash.tiles.size > 0) {
+      this.tilePath(sc.flash.tiles);
+      ctx.strokeStyle = `rgba(249,184,26,${(0.9 * sc.flash.alpha).toFixed(3)})`;
+      ctx.lineWidth = 3 / s;
+      ctx.stroke();
+    }
     this.errors(sc, s);
     this.selection(sc, s);
     this.drawingLine(sc, s);
@@ -115,6 +161,16 @@ export class Renderer {
       ctx.stroke();
     }
     this.scaleBar();
+  }
+
+  /** The km tiles ("i,j" from the area's origin) as one path of squares, in plan space. */
+  private tilePath(tiles: Set<string>) {
+    const { ctx } = this;
+    ctx.beginPath();
+    for (const k of tiles) {
+      const [i, j] = k.split(",").map(Number);
+      ctx.rect(i * 1000, -(j + 1) * 1000, 1000, 1000);
+    }
   }
 
   private area(d: Design, s: number) {
@@ -166,11 +222,11 @@ export class Renderer {
       const st = piece.stretch >= 0 ? r.stretches![piece.stretch] : undefined;
       const sec = section(r, st);
       const line = slice(r.points, piece.from, piece.to);
-      let x = -sec.width / 2;
+      let x = sec.left;
       const edges: number[] = [];
       for (const strip of sec.strips) {
         const mid = x + strip.width / 2;
-        const colour = strip.kind === "sidewalk" ? SIDEWALK : strip.kind === "track" ? TRACK : ASPHALT;
+        const colour = FILL[strip.kind] ?? ASPHALT;
         this.stroke(offset(line, mid), colour, strip.width + 0.05);
         edges.push(x);
         x += strip.width;
@@ -180,10 +236,23 @@ export class Renderer {
       const minW = 1 / s;
       for (let i = 1; i < sec.strips.length; i++) {
         const a = sec.strips[i - 1], b = sec.strips[i], o = edges[i];
-        if (a.kind === "sidewalk" || b.kind === "sidewalk" || a.kind === "track" || b.kind === "track") this.stroke(offset(line, o), KERB, Math.max(0.15, minW));
+        if (KERBED.has(a.kind) || KERBED.has(b.kind)) this.stroke(offset(line, o), KERB, Math.max(0.15, minW));
+        else if (a.kind === "median" || b.kind === "median" || a.kind === "parking" || b.kind === "parking" || a.kind === "tram" || b.kind === "tram")
+          this.stroke(offset(line, o), "#f4f4f4", Math.max(0.15, minW));
         else if (a.kind === "bikeLane" || b.kind === "bikeLane") this.stroke(offset(line, o), "#f2d33a", Math.max(0.15, minW), [1, 1]);
         else if (a.kind === "lane" && b.kind === "lane") this.stroke(offset(line, o), "#f4f4f4", Math.max(0.15, minW), a.dir === b.dir ? [3, 6] : [6, 3]);
       }
+      // a striped median's stripes: one every 2.5 m across it, leaning
+      sec.strips.forEach((strip, i) => {
+        if (strip.kind !== "median" || strip.width < 1 || s * strip.width < 4) return;
+        const len = piece.to - piece.from;
+        for (let a = 1; a + strip.width < len - 1; a += 2.5) {
+          const p0 = pointAlong(line, a), p1 = pointAlong(line, a + strip.width);
+          const r0: Pt = [Math.sin(p0.heading), -Math.cos(p0.heading)], r1: Pt = [Math.sin(p1.heading), -Math.cos(p1.heading)];
+          const o0 = edges[i] + 0.15, o1 = edges[i + 1] - 0.15;
+          this.stroke([[p0.p[0] + r0[0] * o0, p0.p[1] + r0[1] * o0], [p1.p[0] + r1[0] * o1, p1.p[1] + r1[1] * o1]], "#f4f4f4", Math.max(0.3, minW));
+        }
+      });
       for (const strip of sec.strips) if (strip.kind === "tram") {
         const mid = edges[sec.strips.indexOf(strip)] + strip.width / 2;
         for (const side of [-0.72, 0.72]) this.stroke(offset(line, mid + side), "#3a2f27", Math.max(0.12, minW));

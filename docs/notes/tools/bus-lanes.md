@@ -34,7 +34,7 @@ cars using the lanes are the runtime's (`bus-runtime`, after #2068).
   lane's middle, letters 2.0 m along, 0.45 m across, 0.20 m apart, read by the buses coming along it: 6 m past the entry end
   where that is a junction, then every 60 m, none on a piece under 20 m. Stored as triangles, like the arrows: any game build
   draws them. Inside a #818 transition: see below.
-- **Junction planner** (phase 2, step A): `StripKind.BusLane` (8, in the carriageway). `Section.Normal` puts a side's bus lane
+- **Junction planner** (phase 2, step A): `StripKind.BusLane` (10, after #2113's `Parking` 8 and `Tram` 9; in the carriageway, `StripKinds.InCarriageway`; an explicit profile has no bus kind, so a stretch's `busLeft`/`busRight` under one is ignored with a warning). `Section.Normal` puts a side's bus lane
   between its bike lane and the car lanes, `BusDm/10` wide, arriving where `(BusTravel > 0) == junctionAtEnd`, the car lanes
   sharing `width - EdgeLanes`; `CentreLine` skips it (a one-way's contraflow lane is at the kerb). `MouthPlanner.Wanted`
   keeps an arriving one at the data's width, its moves `BusMoves` (through and right; else whatever may be made), and builds no

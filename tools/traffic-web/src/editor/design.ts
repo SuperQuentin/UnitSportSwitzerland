@@ -1,10 +1,13 @@
-// #2086: RoadGen's design document (tools/RoadGen/Design/RoadDesign.cs, schema 1; docs/notes/tools/roadgen-design-model.md) as
+// #2086: RoadGen's design document (tools/RoadGen/Design/RoadDesign.cs, schema 2 since #2113's explicit profiles; docs/notes/tools/roadgen-design-model.md) as
 // the editor holds it: the JSON's own shape, camelCase, points [e, n] in metres east and north of the area's origin, unset values
 // left out. The editor changes these objects and nothing else, so what it saves is what RoadGen reads. writeDesign lays the text
 // out as DesignJson.Write does (members in the C# order, short arrays on one line), so a file saved here diffs cleanly against one
 // RoadGen wrote. No DOM here: the Node check (editor-check.ts) runs it.
 
 export type Pt = [number, number];
+
+/** One strip of an explicit cross section (#2113, DesignStrip): its kind, width (m), a lane's travel and arrows. */
+export interface DesignStrip { kind: string; width: number; travel?: "forward" | "backward"; turn?: string[]; [more: string]: unknown }
 
 export interface Stretch {
   from: number; to: number;
@@ -16,6 +19,8 @@ export interface Stretch {
   destinationForward?: string[]; destinationBackward?: string[];
   destinationLanesForward?: string[][]; destinationLanesBackward?: string[][];
   busLeft?: string; busRight?: string;
+  /** An explicit cross section here (#2113), over the road's. */
+  profile?: DesignStrip[];
   [more: string]: unknown;
 }
 
@@ -27,6 +32,8 @@ export interface Road {
   oneWay?: string; sidewalk?: string; cycleway?: string;
   divided?: boolean; ring?: boolean;
   stretches?: Stretch[];
+  /** An explicit cross section over the road (#2113): its strips left to right along the drawing; unset = the rules'. */
+  profile?: DesignStrip[];
   tracks?: number; narrowGauge?: boolean; onStreet?: boolean;
   [more: string]: unknown;
 }
@@ -60,6 +67,19 @@ export const SIDEWALKS = ["both", "left", "right", "no", "separate", "yes", "non
 export const CYCLEWAYS = ["lane", "track", "shared_lane", "share_busway", "no", "separate", "opposite", "opposite_lane", "opposite_track", "shoulder"];
 export const CROSSING_KINDS = ["zebra", "marked", "unmarked", "traffic_signals", "uncontrolled", "no", "informal"];
 /** The arrows a lane may carry (OSM turn:lanes), the ones the lane chips toggle first. */
+/** The kinds of an explicit profile's strips (DesignProfiles.Kinds), with their bounds in metres and the width a new one gets. */
+export const STRIP_KINDS: Record<string, { label: string; least: number; most: number; width: number; carriageway: boolean }> = {
+  sidewalk: { label: "Sidewalk", least: 1.5, most: 10, width: 2, carriageway: false },
+  verge: { label: "Verge", least: 0.3, most: 10, width: 1, carriageway: false },
+  bikePath: { label: "Bike path", least: 1.5, most: 4, width: 2, carriageway: false },
+  buffer: { label: "Buffer", least: 0.3, most: 5, width: 0.8, carriageway: false },
+  parking: { label: "Parking", least: 1.8, most: 6, width: 2, carriageway: true },
+  bikeLane: { label: "Bike lane", least: 1.25, most: 2.5, width: 1.5, carriageway: true },
+  lane: { label: "Lane", least: 2.75, most: 4.5, width: 3, carriageway: true },
+  tram: { label: "Tram", least: 2.8, most: 7, width: 3, carriageway: true },
+  median: { label: "Median (striped)", least: 0.5, most: 10, width: 1.5, carriageway: true },
+  island: { label: "Island (raised)", least: 1, most: 10, width: 2, carriageway: true },
+};
 export const TURNS = ["left", "through", "right", "slight_left", "slight_right", "sharp_left", "sharp_right", "reverse", "merge_to_left", "merge_to_right", "none"];
 
 /** A new road's profile: a two-way town road RoadGen sizes from its class. */
@@ -68,7 +88,7 @@ export const DEFAULT_ROAD: Partial<Road> = { class: "8m Strasse", importance: "V
 /** An empty design: a 2 x 2 km area at the test region's place (outside Switzerland, flat at 500 m). */
 export function newDesign(name = "my-design"): Design {
   return {
-    schema: 1, name, label: "#2086",
+    schema: 2, name, label: "#2086",
     ids: { uuidPrefix: name.replace(/[^A-Za-z0-9_.-]/g, "-") || "design", osmIdBase: 900000 },
     area: { origin: [2910000, 1320000], tilesE: 2, tilesN: 2, ground: 500 },
     roads: [], signals: [], crossings: [], tramStops: [], buildings: [], zones: [],
@@ -76,13 +96,14 @@ export function newDesign(name = "my-design"): Design {
 }
 
 /**
- * A design from its text: a JSON object with schema 1 (RoadGen checks the rest and says where; this only makes sure the editor
+ * A design from its text: a JSON object with schema 1 or 2 (read as 2: schema 2 only added explicit profiles; RoadGen checks the rest and says where; this only makes sure the editor
  * can hold it). Missing lists become empty ones, as RoadGen reads them.
  */
 export function readDesign(text: string): Design {
   const d = JSON.parse(text);
   if (typeof d !== "object" || d === null || Array.isArray(d)) throw new Error("not a design: no JSON object");
-  if (d.schema !== 1) throw new Error(d.schema === undefined ? "no \"schema\": not a RoadGen design" : `schema ${d.schema}: this editor reads schema 1`);
+  if (d.schema !== 1 && d.schema !== 2) throw new Error(d.schema === undefined ? "no \"schema\": not a RoadGen design" : `schema ${d.schema}: this editor reads schemas 1 and 2`);
+  d.schema = 2;
   const fresh = newDesign(typeof d.name === "string" ? d.name : "design");
   for (const k of ["roads", "signals", "crossings", "tramStops", "buildings", "zones"]) if (!Array.isArray(d[k])) d[k] = [];
   d.ids ??= fresh.ids;
@@ -100,10 +121,11 @@ const ORDER: Record<string, string[]> = {
   ids: ["uuidPrefix", "osmIdBase"],
   area: ["origin", "tilesE", "tilesN", "ground", "spawn"],
   road: ["id", "kind", "points", "class", "importance", "owner", "highway", "oneWay", "sidewalk", "cycleway", "divided", "ring",
-    "stretches", "tracks", "narrowGauge", "onStreet"],
+    "stretches", "profile", "tracks", "narrowGauge", "onStreet"],
   stretch: ["from", "to", "lanes", "lanesForward", "lanesBackward", "turnForward", "turnBackward", "bikeForward", "bikeBackward", "tram",
     "sidewalk", "sidewalkLeft", "sidewalkRight", "cycleway", "cyclewayLeft", "cyclewayRight", "width", "destinationForward", "destinationBackward", "destinationLanesForward", "destinationLanesBackward",
-    "busLeft", "busRight"],
+    "busLeft", "busRight", "profile"],
+  strip: ["kind", "width", "travel", "turn"],
   signal: ["id", "at", "nodes", "note", "expect"],
   crossing: ["id", "road", "along", "kind", "tags"],
   tramStop: ["id", "name", "at"],
@@ -134,7 +156,12 @@ export function canonical(d: Design): Record<string, unknown> {
   top.area = ordered(d.area, "area");
   top.roads = d.roads.map(r => {
     const o = ordered(r, "road");
-    if (r.stretches) o.stretches = r.stretches.map(s => ordered(s, "stretch"));
+    if (r.stretches) o.stretches = r.stretches.map(s => {
+      const so = ordered(s, "stretch");
+      if (s.profile) so.profile = s.profile.map(x => ordered(x, "strip"));
+      return so;
+    });
+    if (r.profile) o.profile = r.profile.map(x => ordered(x, "strip"));
     return o;
   });
   top.signals = d.signals.map(s => ordered(s, "signal"));

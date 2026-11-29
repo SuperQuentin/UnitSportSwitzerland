@@ -21,13 +21,23 @@ RoadGen (WebAssembly in the page's Web Worker, `roadgen-wasm`) checks the design
   Only topology an edit touches changes: a loaded design is not rewritten.
 - `profile.ts`: the preview section from a profile: lanes 3 m (3.75 on a motorway, #700), the TLM class's nominal width
   where lanes are not mapped, bike lane 1.5 m, track 2 m, sidewalk 2 m, tram 3 m. It is a preview: RoadGen's layout comes
-  with the build.
+  with the build. An explicit profile (#2113) is drawn as it is (its widths are RoadGen's), and every section lies with the
+  carriageway's middle on the line, as RoadGen lays it. `ruleProfile` turns the rules' preview into strips (where explicit mode
+  starts from).
+- **Explicit strips** (#2113, `panel.ts`'s cross section): "By the rules" or "Explicit strips", for the road or the selected
+  stretch (`roadgen-design-model`). Explicit: the section drawn to scale with a grip on each strip's right edge (drag: the strip
+  resizes live in 5 cm steps within its kind's bounds, one edit on release), a row per strip (kind, width typed, a lane's or
+  bike lane's way, a lane's arrows, move left or right, remove), "+ Add strip" (a band at the right edge, a carriageway strip at
+  the carriageway's right), "Reset to the rule's profile" (the strips gone, the sidewalks and bike lanes kept as the tags the rules
+  read). Switching to explicit drops the stretch's own counts, arrows and side tags (the strips carry them). A strip RoadGen
+  rejects is marked red with its error. Check: `explicit-browser.mjs`.
 - `render.ts`: the canvas. Under everything the area and its km grid. Then the last build (`../plan.ts`, shared with the lights
-  page), greyed while stale. Over a stale build, or with none, the preview. Then markers, errors, handles, the road being drawn.
+  page); while a rebuild runs, only its tiles grey (below). Over the stale tiles, or with no build, the preview. Then markers,
+  errors, handles, the road being drawn.
 - `panel.ts`: the inspector. Every control writes one design member (named in its tooltip). Members without a control
   (destinations, `bicycle:lanes`) are listed and kept.
 - `build.ts`: the worker client. One build at a time; an edit made while one runs waits, and only the newest waiting one is
-  built. Each design is checked first (`Validate`, milliseconds) and built after (`BuildDesign`).
+  built. Each design is checked first (`Validate`, milliseconds) and built after (`BuildDesign`: #2077's rebuild, below).
 - `app.ts`: state, undo and redo (whole design texts, 300 deep), mouse, touch and keys, snapping, files, the autosave
   (`localStorage` `roadgen-editor.design`), `window.editor` for the checks.
 - `../import/` (#2090, `osm-design-import`): **Import OSM** (`osm-dialog.ts`) takes a place (latitude, longitude or an
@@ -36,21 +46,112 @@ RoadGen (WebAssembly in the page's Web Worker, `roadgen-wasm`) checks the design
   editor draws no map, so the place is typed, not boxed. An imported design's `source` shows as a linked "Map data © OpenStreetMap
   contributors" (`#attribution`; ODbL): keep it visible. Check: `import-browser.mjs`.
 
-## The swap point for a faster rebuild
+## The live rebuild in the worker (#2097)
 
-`RoadGenWasm`'s `Incremental(before, design)` is the one place an edit is built: today `DesignBuild.Run` the first time, then
-`before.Rebuild(design)` (whole 6 km blocks, about a minute per edit in the browser). #2077's per-junction rebuild replaces
-that one line. The page needs no change.
+- **The call** (`RoadGenWasm`'s `BuildDesign`, `Incremental`): `DesignBuild.Run` the first time, then `before.Rebuild(edited)`
+  with the whole edited design. RoadGen diffs it by id and builds only the edit's context (#2077, `roadgen-junction-rebuild`):
+  byte for byte a full build. The worker keeps the latest build, which holds the building caches.
+- **The answer**: `mode` (`full`, `rebuild`, or `same` when the edit changes nothing RoadGen builds: no export is copied back),
+  `changed` (the km tiles replaced), the reach and context sizes, the rebuild's phases, build and export seconds.
+- **Fallbacks**: a rebuild that throws is retried whole at once (and the next edit rebuilds from that). A design swapped in (New,
+  Open, Example, an OSM import) is sent with `reset`, so it builds whole. A change of the area, names, ids or zones builds whole
+  inside `Rebuild`.
+- **Coalescing** (`build.ts`): one build at a time; an edit released meanwhile waits, and only the newest waiting is built (a
+  rebuild diffs whole designs, so it holds the dropped ones too). A burst of three edits makes two builds.
+- **The grey** (`edit.ts`'s `staleTiles`, `render.ts`): while edits wait for their build, only the tiles they may change are
+  grey with the preview over them; the rest of the build stays live, lights cycling. The guess follows #2077's rule (roads
+  within 30 m are neighbours, two hops from the changed roads, signals, crossings, stops and buildings, then the km tiles within
+  30 m of those whole lines) without its bike strokes: on the example 4 of 27 edits rebuilt one tile outside the grey. When the
+  result lands, the tiles it replaced are outlined in amber for 1.5 s.
+- **Edits touch only their roads**: `settle` tidies the roads an edit changed, and a point dropped on a road point keeps its
+  exact value. Before #2097 it rounded every road's points on every edit. The example has points like `5578.600000000093`, so
+  the first edit rewrote 35 roads and the rebuild would have reached most of the region.
+
+### Numbers
+
+Release to result (the edit to its drawn rebuild), headless Edge, AOT, Nov 29 2026, on this PC shared with other sessions
+(`editor-timing.mjs`):
+
+| design | whole build | edits | release to result, median / max | RoadGen alone | context | page |
+|---|---|---|---|---|---|---|
+| test region, run 1 | 30.2 s | 27 (9 kinds x 3) | **4.7 s / 8.2 s** | 3.5 s / 7.0 s | 13-68 of 196 roads | 1.0 s (before the `closePath` fix) |
+| test region, run 2 (the PC 1.7x busier) | 50.8 s | 27 | 6.6 s / 15.0 s | 6.3 s / 14.7 s | the same | **67 ms** |
+| Geneva Rive (OSM, 1 km², 540 roads, 38 lit) | 140 s | 9 (one per kind) | 155 s / 175 s | 153 s / 172 s | **525-541 of 540** | 2.8 s |
+
+- **A rebuild of the test region costs an eighth of a whole build** in both runs (RoadGen's median 3.5 of 30.2 s, 6.3 of
+  50.8 s); natively #2077 measured 0.65 s against 5.4 s. AOT in an Edge worker is about 5x native here. On a quiet machine, with
+  the page's share now 67 ms, an edit lands in about 3.7 s at the median and 7 s at worst. Sparse junctions (ramps, stubs: a
+  context of 13 roads) take 1.5 s, dense ones (60-70 roads) 6-8 s. #2069's block rebuild took 52-97 s per edit.
+- Per kind (run 1): a junction moved or lights added 2.8 s, a road added 4.1 s, crossings 4.3 s, an end moved 4.7 s, a road
+  removed 5.2 s, lanes or sidewalks 5.4 s, lights removed 5.9 s; every kind 1.5-8.2 s.
+- **A dense OSM square gains nothing**: in Geneva's square kilometre every road is within #2077's three context hops of every
+  edit, so the context is the whole design (525-541 of 540 roads) and a rebuild costs a whole build (2-3 min on that busy PC,
+  about 80 s on a quieter hour). The tile is the unit kept, and all four tiles' roads are planned again. Making an imported city
+  live needs a smaller unit than the tile (the `roadgen-junction-rebuild` note's "what it would take"): RoadGen work, not the editor's.
+- The grey: 4 of 27 edits on the example and 4 of 9 on Geneva rebuilt one tile outside it, which is the bike-stroke rule it
+  leaves out. The result is drawn whole when it lands, so a miss only means that tile was not grey while it waited.
+- A burst of three edits made two builds, the second of the newest design, on both.
+
+## Traffic on the build (#2109)
+
+Draw, build and simulate in one page: once a build lands, the TypeScript simulation (`traffic-sim-web`, `../sim/`) runs cars
+on it through `traffic-view.ts`'s `Traffic`. The endpoints and their rates come from the design's in-memory build
+(`JsonWriter.Region.FromBuild`).
+
+- **Controls** (the status card): Play/Pause (`P`), speed 1-10x, Cars on or off, the seed, a restart, the counts. The cars and
+  the lights share one clock: while cars run, the lights' clock is the simulation's. The row shows once a build lands; a
+  swapped design hides it until its build does.
+- **Across a live rebuild** (`carry.ts`): the new simulation starts on the old clock, so the lights stay in phase. It keeps
+  every car on a lane whose geometry is unchanged (`laneKey`: the lane's kind and its points to the centimetre), at the same
+  place and speed, its destination found again by its endpoint id. Some cars are dropped:
+  - cars on a junction lane, since their zone claims are not carried;
+  - cars whose tail is still on the lane before;
+  - cars within 30 m of a generator's spot, since the new simulation's first step starts cars before it sorts the carried ones
+    onto their lanes;
+  - cars whose lane was rebuilt.
+
+  The generators refill the roads, and each rebuild logs what it kept and why it dropped the rest (`[traffic]` in the log,
+  `editor.trafficLog`). The counts and the red runs go on across rebuilds. On the drawn crossroads, an arm's end dragged kept
+  54 of 73 cars.
+- **Start from** (the toolbar): an empty design, the test region (`#example`, which `dist-check.mjs` clicks), and the four OSM
+  fixtures (`tools/RoadGen/Design/Osm/fixtures`, copied into the site's `examples/` by `build.sh` and `dist.mjs`, with their README
+  and its ODbL note). A fixture goes through the editor's import like a dropped file; the attribution shows.
+- **The first-run hint**: draw, lights, build, traffic, each ticked as it is done. It shows on a first visit with nothing
+  drawn, Got it stores that (`roadgen-editor.hint`), the `?` button brings it back, and `?nohint` keeps it away.
+- **No cars without lights**: RoadGen's endpoints (#2085) sit on the arms of lit junctions, so a build without lights (Conthey's
+  motorway exit, a fresh drawing) has no generators; the traffic row says so and asks for lights.
+- **States**: building (a pulsing dot), built (what the build did), not built (the `DesignError`s listed and marked; the last
+  build stays, greyed where it is out of date, and its traffic runs on), failed (RoadGen's log has why; undo or edit to retry).
 
 ## Checks
 
 - `node tools/traffic-web/editor-check.ts`: the model in Node. The example round-trips through `writeDesign` byte for byte; a
   crossroads drawn as two crossing roads makes four arms; then a T, lights, a crossing 8 m in, a moved junction, a stretch
   following its end, a junction taken apart.
-- `node tools/traffic-web/editor-browser.mjs http://127.0.0.1:PORT/editor.html OUT_DIR`: the page in headless Edge with mouse
-  and key events, from an empty design. It draws a crossroads, adds lights from the panel and a stretch with a left lane and
-  through-right arrows, waits for RoadGen's build (one lit junction, four arms), saves (a download), reloads (the autosave) and
-  rebuilds. Screenshots of each step go to OUT_DIR.
+- `node tools/traffic-web/editor-browser.mjs http://127.0.0.1:PORT/editor.html OUT_DIR [timeout] [--minutes N] [--gif]`: the page
+  in headless Edge with mouse and key events, from an empty design with the first-run hint showing.
+  - It draws a crossroads, adds lights from the panel and a stretch with a left lane and through-right arrows, and waits for
+    RoadGen's build (one lit junction, four arms).
+  - It runs the traffic N simulated minutes at 10x, sampled four times a second: cars start and arrive, no two bodies overlap
+    (`sim-check.ts`'s separating-axis test), no red runs.
+  - It drags an arm's end while cars run: cars are carried, the clock goes on, and two more minutes flow clean.
+  - It saves (a download), reloads (the autosave), rebuilds, and starts from Geneva Rive through Start from (imported,
+    built, credited, a minute of traffic).
+
+  Screenshots of each step go to OUT_DIR, and with `--gif` frames of the whole flow (`ffmpeg -framerate 6 -i %04d.png` makes the
+  GIF). On Nov 29, over 3 minutes: 130 cars started, 55 arrived, 0 overlaps, 0 red runs; after the drag, 54 kept, 58 more arrived,
+  still 0 and 0.
+- `node tools/traffic-web/editor-timing.mjs http://127.0.0.1:PORT/editor.html OUT_DIR [--per-kind=N] [example | fixture.json ...]`
+  (#2097): opens each design (OSM fixtures through the editor's import), makes nine edit kinds N times each (an end moved, a
+  junction moved, lanes, sidewalks, a road added, a road removed, lights added, lights removed, a crossing added) through
+  `editor.apply`, the path a release takes, and times each to its drawn result, split into check, worker, page and queue. It
+  also checks that a burst coalesces, prints medians and maxima, and writes `timing.json` and two pictures: a rebuild under way,
+  then its result.
+- `node tools/traffic-web/explicit-browser.mjs http://127.0.0.1:PORT/editor.html OUT_DIR` (#2113): opens `explicit-sections.json`, checks the
+  build's street sections hold the strips as given, drags a lane's grip (3.25 to 3.5 m: the design and the next build), types a lane
+  too narrow (its row marked, the error by its path, undone), switches a road of the rules to explicit strips, adds one, resets it;
+  screenshots `panel.png`, `panel-error.png`, `junction.png`, `parking.png`.
+- `cdp.mjs`: the headless browser over the DevTools protocol, shared by the browser checks.
 - What was not felt by hand: `tests/TO-TEST-BY-HUMAN.md`.
 
 ## Gotchas
@@ -61,4 +162,7 @@ that one line. The page needs no change.
   metrics override.
 - **Type check** (no npm in the repo): `tsc --noEmit --strict --allowImportingTsExtensions --moduleResolution bundler --module esnext --target es2022 --lib es2022,dom,dom.iterable src/editor/app.ts src/main.ts src/worker.ts`,
   with TypeScript installed in a scratch folder outside the project.
+- **No `closePath` in a path that is only filled** (`plan.ts`): Chromium's `closePath` before each `moveTo` made the test
+  region's 36k area triangles take 3.4 s to build into one `Path2D`, against 24 ms without (a fill closes subpaths itself).
+  It was a second of every edit's result, and of the lights page's load.
 - `strip.mjs` walks subfolders and rewrites `../x.ts` imports too. Erasable syntax only: no parameter properties or enums.

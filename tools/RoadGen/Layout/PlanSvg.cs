@@ -336,6 +336,8 @@ public static class PlanSvg
         StripKind.Hatch => "#b9c0c4",
         StripKind.Island => "#7f8a8f",
         StripKind.BusLane => "#c8763a",
+        StripKind.Parking => "#8f969b",
+        StripKind.Tram => "#a3906e",
         StripKind.CarLane when PocketRules.Left.Owns(s.Id) => "#2f7f8f",
         StripKind.CarLane when PocketRules.Right.Owns(s.Id) => "#4f6fb0",
         StripKind.CarLane when s.Way == StripWay.Out => "#7a838a",

@@ -12,15 +12,19 @@ export function poly(p: Path2D, pts: Pts) {
   for (let i = 0; i + 1 < pts.length; i += 2) i === 0 ? p.moveTo(pts[0], -pts[1]) : p.lineTo(pts[i], -pts[i + 1]);
 }
 
+/**
+ * Triangles into a path that is only filled. No closePath: a fill closes every subpath itself, and Chromium's closePath before
+ * each moveTo made the test region's 36k area triangles take 3.4 s instead of 24 ms (#2097).
+ */
 export function tris(p: Path2D, pts: Pts, idx: number[]) {
   for (let i = 0; i + 2 < idx.length; i += 3) {
     const a = idx[i] * 2, b = idx[i + 1] * 2, c = idx[i + 2] * 2;
-    p.moveTo(pts[a], -pts[a + 1]); p.lineTo(pts[b], -pts[b + 1]); p.lineTo(pts[c], -pts[c + 1]); p.closePath();
+    p.moveTo(pts[a], -pts[a + 1]); p.lineTo(pts[b], -pts[b + 1]); p.lineTo(pts[c], -pts[c + 1]);
   }
 }
 
 const bandColour: Record<string, string> = {
-  carriageway: "#5d6168", carLane: "#5d6168", bikeLane: "#5d6168", hatch: "#5d6168",
+  carriageway: "#5d6168", carLane: "#5d6168", bikeLane: "#5d6168", hatch: "#5d6168", parking: "#4f5359", tram: "#5d6168",   // (#2113: an explicit section's strips)
   island: "#cfccc4", sidewalk: "#cfccc4", path: "#9a7f6e", verge: "#a8c48e", buffer: "#a8c48e",
 };
 const areaColour: Record<string, string> = {
@@ -38,9 +42,9 @@ export function buildLayers(r: Region): Layer[] {
   const layers: Layer[] = [];
   const byColour = new Map<string, Path2D>();
   const fillOf = (c: string) => { let p = byColour.get(c); if (!p) byColour.set(c, p = new Path2D()); return p; };
-  const order = ["verge", "buffer", "sidewalk", "path", "island", "carriageway", "carLane", "bikeLane", "hatch"];
+  const order = ["verge", "buffer", "sidewalk", "path", "island", "carriageway", "carLane", "bikeLane", "hatch", "parking", "tram"];
   for (const kind of order)
-    for (const b of r.plan.bands) if (b.kind === kind) { const p = fillOf(bandColour[kind] ?? "#5d6168"); poly(p, b.polygon); p.closePath(); }
+    for (const b of r.plan.bands) if (b.kind === kind) poly(fillOf(bandColour[kind] ?? "#5d6168"), b.polygon);   // filled: no closePath (tris)
   for (const c of r.caps) tris(fillOf("#5d6168"), c.points, c.triangles);
   for (const a of r.plan.areas) tris(fillOf(areaColour[a.type] ?? "#cfccc4"), a.points, a.triangles);
   for (const [fill, path] of byColour) layers.push({ fill, path });

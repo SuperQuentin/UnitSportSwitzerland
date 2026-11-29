@@ -150,7 +150,21 @@ public partial class FootPlayer
 
     private Node3D? HostNamed(string key) => key.StartsWith("v:")
         ? VehicleManager.Instance?.GetNodeOrNull<VehicleBody>(key[2..])
-        : GetParent()?.GetNodeOrNull<FootPlayer>(key);
+        : GetParent()?.GetNodeOrNull<FootPlayer>(key) ?? BodyNamed(key);
+
+    // a host that is not this player's sibling: offline the player is the lone `Player` node, outside the bots' `Players`
+    // container, so a ride a bot hosts (#2105: the steamer's bot captain, #379) was never found and the walker was put off
+    // its deck every step. Looked for once by name in the players' group, then kept while it is that body.
+    private FootPlayer? _bodyNamed;
+
+    private FootPlayer? BodyNamed(string key)
+    {
+        if (_bodyNamed is { } kept && IsInstanceValid(kept) && kept.Name == key) return kept;
+        _bodyNamed = null;
+        foreach (var node in GetTree().GetNodesInGroup(Group))
+            if (node is FootPlayer p && p != this && p.Name == key) return _bodyNamed = p;
+        return null;
+    }
 
     internal static Rideable? RideOfHost(Node3D host) => host switch
     {
@@ -782,6 +796,12 @@ public partial class FootPlayer
     private bool TryDoorButton()
     {
         if (_ride != null || RidingWith != 0 || ButtonInReach() is not { } button) return false;
+        // a vehicle the server runs on a line (#2105): its buttons only reopen its doors during a dwell
+        if (World.TransitService.Instance is { } transit && transit.IsTransit(World.TransitService.KeyOf(button.Host)))
+        {
+            transit.PressButton(World.TransitService.KeyOf(button.Host));
+            return true;
+        }
         switch (button.Host)
         {
             case VehicleBody parked: Vehicles?.ToggleDoor(parked, (byte)(1 << button.Door)); break;
@@ -827,6 +847,19 @@ public partial class FootPlayer
         if (HostNamed(DeckOn) is not { } host || RideOfHost(host) is not { } ride) return false;
         int seat = SeatNear(host, ride, GlobalPosition, 1.3f);
         if (seat < 0) { PassengerService.Say("No seat within reach."); return true; }
+        // a vehicle the server runs on a line (#2105), parked or hosted by its crew: its seats are the service's to hand
+        // out, its wheel the crew's; never a claim, never a passenger's seat of a host
+        if (World.TransitService.Instance is { } service && service.IsTransit(DeckOn))
+        {
+            if (seat == 0) { PassengerService.Say("That is the crew's place."); return true; }
+            string key = DeckOn;
+            service.AskSeat(key, seat, granted =>
+            {
+                if (granted < 0) PassengerService.Say("That seat is taken.");
+                else if (IsInstanceValid(host)) TrySitAboard(host, granted);
+            });
+            return true;
+        }
         if (host is VehicleBody parked)
         {
             Vehicles?.Claim(parked, state => TakeVehicle(state, seat));
@@ -852,9 +885,16 @@ public partial class FootPlayer
             int seat = SeatNear(host, ride, GlobalPosition, 1.3f);
             if (seat < 0) return null;
             if (seat > 0) return "Sit down";
+            if (World.TransitService.Instance?.IsTransit(DeckOn) == true) return null;   // the crew's (#2105)
             return host is FootPlayer { SeatIndex: 0 } ? null : "Take the wheel";
         }
     }
+
+    /// <summary>
+    /// On one's feet at <paramref name="spot"/> (world) inside a walkable vehicle, aboard as soon as its deck is here: for checks and
+    /// bots that board without walking up the door (#2105). A player walks in through a door.
+    /// </summary>
+    public void StepAboardAt(Vector3 spot) => StandIn(spot, Vector3.Zero);
 
     /// <summary>Where standing up from <paramref name="seat"/> puts you: beside it, toward the aisle, on its floor (world).</summary>
     private static Vector3? AisleSpot(Node3D host, Rideable ride, int seat)

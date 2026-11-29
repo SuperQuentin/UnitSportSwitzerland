@@ -58,6 +58,12 @@ public static class RoadCatenary
     /// </summary>
     public const float SystemHeight = 1.2f, DropperStep = 9f, TramHang = 0.35f;
 
+    /// <summary>
+    /// The trolleybus overhead (#1107), one source for the planner that strings it and the vehicles whose poles touch it (#2071):
+    /// the wires this high over the road (m) and a pair this far apart.
+    /// </summary>
+    public const float TrolleyWire = 5.5f, TrolleyGap = 0.6f;
+
     public static void Write(BinaryWriter w, IReadOnlyList<CatenarySupport> supports, IReadOnlyList<CatenaryWire> wires)
     {
         w.Write(SectionVersion);

@@ -15,6 +15,8 @@ using UnitSport.Tools.RoadGen.Network;
 public sealed class RegionData
 {
     public OsmOverlayReader? Overlay { get; private init; }
+    /// <summary>The OSM rail overlay beside the road overlay (#2063, <c>osm_rail.tsv</c>).</summary>
+    public OsmRailReader? Rail { get; private init; }
     public TileRewriter.Cantons? Cantons { get; private init; }
     public OsmNodesReader? Nodes { get; private init; }
     public GantryContext? Gantries { get; private init; }
@@ -32,12 +34,15 @@ public sealed class RegionData
         var data = new RegionData
         {
             Overlay = overlay, Cantons = cantons, Nodes = nodes,
+            Rail = options.OsmOverlay is { } railBeside
+                ? OsmRailReader.TryLoad(Path.Combine(Path.GetDirectoryName(railBeside) ?? ".", OsmRailReader.FileName)) : null,
             TramStops = options.TramStops is { } stopsPath ? TileRewriter.ReadAllTramStops(stopsPath) : [],
             BusStops = options.TransitLines is { } linesPath ? TileRewriter.ReadBusStops(linesPath) : [],
         };
         if (data.BusStops.Count > 0) log($"  bus stops (#2064): {data.BusStops.Count:N0} from {options.TransitLines}");
         if (TileRewriter.SignalSites.From(nodes) is { } sites) log($"  OSM traffic signals: {sites.Count:N0} junction signals");
         if (overlay is not null) log($"  OSM overlay: {overlay.RowCount:N0} rows from {options.OsmOverlay}");
+        if (data.Rail is { } rail) log($"  OSM rail overlay (#2063): {rail.RowCount:N0} rows");
         log(cantons is null ? "  cantons: none found, every junction keeps the default heads and poles"
             : $"  cantons (signal heads, plates, poles): {cantons.Source}");
         return data;
@@ -83,7 +88,7 @@ public sealed class RegionData
         return new TileRewriter.Inputs
         {
             Units = units, Roads = roads, Ground = ground, Buildings = buildings, Parking = parking,
-            Overlay = Overlay, Cantons = Cantons?.On(toLv95),
+            Overlay = Overlay, OsmRail = Rail, Cantons = Cantons?.On(toLv95),
             SignalSites = TileRewriter.SignalSites.From(nodes), Restrictions = TileRewriter.Restrictions.From(nodes),
             Crossings = TileRewriter.CrossingNodes.From(nodes),
             Gantries = gantries?.Moved(fromLv95, bearing),

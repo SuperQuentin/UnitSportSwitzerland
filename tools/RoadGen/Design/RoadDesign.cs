@@ -13,8 +13,11 @@ using System.Text.Json.Serialization;
 /// </summary>
 public sealed class RoadDesign
 {
-    /// <summary>The schema this build reads and writes; a design of a newer one is refused, an older one is upgraded on read.</summary>
-    public const int CurrentSchema = 1;
+    /// <summary>
+    /// The schema this build reads and writes; a design of a newer one is refused, an older one is upgraded on read. 2 (#2113): explicit
+    /// cross sections (<see cref="DesignRoad.Profile"/>, <see cref="DesignStretch.Profile"/>); a schema 1 design reads unchanged.
+    /// </summary>
+    public const int CurrentSchema = 2;
 
     public int Schema { get; set; } = CurrentSchema;
 
@@ -101,7 +104,8 @@ public enum DesignRoadKind { Road, Tram, Rail }
 /// A road, tram track or railway as one TLM line: drawn in one direction (forward = from its first point), cut by the build where
 /// it crosses tile edges. Two roads meet where an end of one lies on a point of the other (the editor snaps them). The cross
 /// section is a profile: the TLM class sizes it, the OSM tags (whole road here, per stretch in <see cref="Stretches"/>) say what
-/// lanes, sidewalks and bike lanes it has; Swiss rules lay the strips out (explicit widths are out of the model, #2066 phase 6).
+/// lanes, sidewalks and bike lanes it has; Swiss rules lay the strips out. Or it is explicit (#2113, <see cref="Profile"/>): its strips
+/// and their widths, which RoadGen builds as given.
 /// </summary>
 public sealed class DesignRoad
 {
@@ -137,6 +141,11 @@ public sealed class DesignRoad
     /// whole road with nothing but the road's own tags.
     /// </summary>
     public List<DesignStretch>? Stretches { get; set; }
+    /// <summary>
+    /// An explicit cross section (#2113) over the whole road, where a stretch has none of its own: its strips from the left edge to the
+    /// right edge (left and right of the drawing direction), each with its width. Null = the rules lay the profile out.
+    /// </summary>
+    public List<DesignStrip>? Profile { get; set; }
 
     // ---- a track (Kind = Tram or Rail)
     /// <summary>Tracks on the line: 1 (null) or 2 (TLM <c>anzahl_spuren</c>).</summary>
@@ -195,6 +204,34 @@ public sealed class DesignStretch
     /// </summary>
     public string? BusLeft { get; set; }
     public string? BusRight { get; set; }
+    /// <summary>An explicit cross section here (#2113), over the road's <see cref="DesignRoad.Profile"/>; null = the road's (or the rules').</summary>
+    public List<DesignStrip>? Profile { get; set; }
+}
+
+/// <summary>
+/// One strip of an explicit cross section (#2113): what it is (<see cref="Kind"/>), its width in metres, and for a lane which way its
+/// traffic goes and its arrows. A profile's strips run from the road's left edge to its right edge, looking along its drawing: on
+/// each side the bands outside the kerb (<c>sidewalk</c>, <c>verge</c>, <c>bikePath</c>, <c>buffer</c>), between the kerbs the
+/// carriageway (<c>parking</c>, <c>bikeLane</c>, <c>lane</c>, <c>tram</c>, <c>median</c>, <c>island</c>). The drawn line is the
+/// carriageway's middle. Rules: docs/notes/tools/roadgen-design-model.md.
+/// </summary>
+public sealed class DesignStrip
+{
+    /// <summary>
+    /// <c>sidewalk</c>; <c>verge</c> (grass beside the kerb or a path); <c>bikePath</c> (a separated path); <c>buffer</c> (grass between
+    /// a path and the sidewalk); <c>parking</c> (a parking lane along the kerb); <c>bikeLane</c> (painted, Radstreifen); <c>lane</c> (a
+    /// car lane); <c>tram</c> (a tram's own strip, its line drawn along it); <c>median</c> (striped, Sperrfläche); <c>island</c> (raised).
+    /// </summary>
+    public string Kind { get; set; } = "lane";
+    /// <summary>Metres across.</summary>
+    public double Width { get; set; }
+    /// <summary>
+    /// A lane's traffic: <c>forward</c> (the drawing direction) or <c>backward</c>. A bike lane's too, where it is not the side's (keep
+    /// right: the right side's riders go forward); null on a bike lane = the side's.
+    /// </summary>
+    public string? Travel { get; set; }
+    /// <summary>A lane's arrows (OSM <c>turn:lanes</c> values: <c>left</c>, <c>through</c>, <c>right</c>, ...); null = none.</summary>
+    public List<string>? Turn { get; set; }
 }
 
 /// <summary>

@@ -519,6 +519,7 @@ public abstract class Rideable
         RideKind.MiniDumper => new MiniDumper(),
         RideKind.CompactRoller => new CompactRoller(),
         RideKind.Telehandler => new Telehandler(),
+        RideKind.Train => new Train(),
         _ when CarCatalog.For(kind) is { } car => new Car(car),
         _ when MotorbikeCatalog.For(kind) is { } bike => new Motorbike(bike),
         _ when HeavyCatalog.For(kind) is { } heavy => new Truck(heavy),
@@ -536,7 +537,8 @@ public abstract class Rideable
     {
         for (int k = 0; k <= byte.MaxValue; k++)
         {
-            if (Create((RideKind)k) is not { } ride) continue;
+            // a train's own models are the "Trains" set (#71); as a ride it is only cars posed on a track
+            if (Create((RideKind)k) is not { } ride || ride is Train) continue;
             string category = ride switch
             {
                 Car => "Cars",

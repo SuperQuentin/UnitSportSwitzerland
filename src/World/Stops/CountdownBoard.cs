@@ -56,6 +56,9 @@ public partial class CountdownBoard : Node3D
 
     public CountdownBoard() : this(StopTimes.Sample()) { }
 
+    /// <summary>Whether a bus run runs (#2064's service by the sky's hour at its start): the countdown skips one thinned at night.</summary>
+    private static readonly Func<int, int, double, bool> Runs = static (_, trip, runStart) => BusService.Runs(trip, Traffic.BusSkyHourAt(runStart));
+
     private long SkyMinute() => (long)Math.Floor(_skyHour() * 60.0);
 
     private static ArrayMesh? _mesh;
@@ -91,7 +94,7 @@ public partial class CountdownBoard : Node3D
     public void Redraw(double now)
     {
         _shownMinute = StopTimes.Minute(now);
-        int n = StopTimes.Next(_board, now, _next);
+        int n = StopTimes.Next(_board, now, _next, Runs);
         _a.Clear(); _b.Clear(); _c.Clear();
         for (int i = 0; i < n; i++)
         {

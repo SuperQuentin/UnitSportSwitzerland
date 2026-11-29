@@ -153,8 +153,16 @@ public static class MouthPlanner
         double laneIn = Lane;
         foreach (var (_, s) in normal.CarLanes(StripWay.In)) laneIn = Math.Max(laneIn, s.Width);
         var allowedHere = w.Can & ~w.Banned;
-        int firstCar = -1;
-        for (int k = 0; k < strips.Count && firstCar < 0; k++) if (strips[k].IsCarLane) firstCar = k;
+        // an explicit section's parking lanes and tram strips (#2113): no one parks at a mouth, so its kerb comes out over the parking
+        // lane (the sidewalk widened by it, a kerb extension); a tram strip runs on where it lies (left of the departing lanes, between
+        // the directions, right of the arriving ones)
+        int firstCar = -1, lastCar = -1;
+        for (int k = 0; k < strips.Count; k++)
+            if (strips[k].IsCarLane) { if (firstCar < 0) firstCar = k; lastCar = k; }
+        double parkLeft = 0, parkRight = 0;
+        var tramLeft = new List<Strip>();
+        var tramMid = new List<Strip>();
+        var tramRight = new List<Strip>();
         for (int k = 0; k < strips.Count; k++)
         {
             var s = strips[k];
@@ -166,6 +174,12 @@ public static class MouthPlanner
             else if (s.IsBusLane && firstCar >= 0 && k < firstCar) outSide.Add(s with { Moves = BusMoves(allowedHere) });
             else if (s.IsBusLane) busIn = s with { Moves = BusMoves(allowedHere) };
             else if (s.IsCarLane) inCars.Add(s);
+            else if (s.Kind == StripKind.Parking)
+            {
+                if (k < firstCar) parkLeft += s.Width;
+                else parkRight += s.Width;
+            }
+            else if (s.Kind == StripKind.Tram) (k < firstCar ? tramLeft : k > lastCar ? tramRight : tramMid).Add(s);
         }
         // each pocket's lanes, only for a move that may be made; beside a bus lane no right pocket (#1107: its moves go to the
         // kerbmost own lane, whose cars cross the bus lane)
@@ -173,13 +187,18 @@ public static class MouthPlanner
         var busTakes = busIn is not null && (allowedHere & PocketRules.Right.Move) != 0 ? w.Pocket(PocketRules.Right) : [];
         bool adds = PocketRules.All.Any(r => Lanes(r).Length > 0);
         if (adds) laneIn = Math.Min(laneIn, LaneMax);
+        double carriagewayLeft = normal.CarriagewayLeft + parkLeft;
+        if (parkLeft > 0) KerbOut(leftBands, leftBands.FindLastIndex(x => x.Kind == StripKind.Sidewalk), parkLeft);
+        if (parkRight > 0) KerbOut(rightBands, rightBands.FindIndex(x => x.Kind == StripKind.Sidewalk), parkRight);
+        static void KerbOut(List<Strip> bands, int at, double by) { if (at >= 0) bands[at] = bands[at].WithWidth(bands[at].Width + by); }
+        outSide = [.. tramLeft, .. outSide, .. tramMid];
         // the departing lanes keep the street's width (the user, Oct 17: #711's full lane beside a bike lane at the lights made the
         // exit kerb kink, J7 west)
         // a one-way street leaving the junction: nothing arrives but a contraflow bus lane
         if (inCars.Count == 0)
         {
             if (busIn is { } contra) outSide.Add(contra);
-            return new Section([.. leftBands, .. outSide, .. rightBands], normal.CarriagewayLeft) { KerbLeftCm = normal.KerbLeftCm, KerbRightCm = normal.KerbRightCm };
+            return new Section([.. leftBands, .. outSide, .. tramRight, .. rightBands], carriagewayLeft) { KerbLeftCm = normal.KerbLeftCm, KerbRightCm = normal.KerbRightCm };
         }
 
         var allowed = allowedHere;
@@ -235,8 +254,9 @@ public static class MouthPlanner
         all.AddRange(leftBands);
         all.AddRange(outSide);
         all.AddRange(arriving);
+        all.AddRange(tramRight);
         all.AddRange(rightBands);
-        return new Section(all, normal.CarriagewayLeft) { KerbLeftCm = normal.KerbLeftCm, KerbRightCm = normal.KerbRightCm };
+        return new Section(all, carriagewayLeft) { KerbLeftCm = normal.KerbLeftCm, KerbRightCm = normal.KerbRightCm };
     }
 
     /// <summary>
