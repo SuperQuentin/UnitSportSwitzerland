@@ -285,6 +285,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
             var transitPlayers = _players;
             World.TransitService.Create(this, () => transitPlayers.GetChildren().OfType<Player.FootPlayer>());
         }
+        if (World.TransitCheck.Role == "server") AddChild(new World.TransitCheck("server", () => null));
         // a replicated-traffic bandwidth prototype (#2062 phase 1, tools/trafficnetproto.sh)
         if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: true));
         // the fill's heights against a client's (#1682, tools/fillagreenetcheck.sh)

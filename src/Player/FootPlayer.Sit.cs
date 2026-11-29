@@ -66,7 +66,8 @@ public partial class FootPlayer
     }
 
     // a seat of a transit vehicle (#2105): sat on its deck, carried with it; standing up is put back in its frame
-    private Vehicles.VehicleBody? _sitAboard;
+    private Node3D? _sitAboard;
+    private string _sitAboardKey = "";
     private int _sitSection;
     private Vector3 _sitStandLocal;
 
@@ -75,10 +76,11 @@ public partial class FootPlayer
     /// (<see cref="World.TransitService.AskSeat"/>): the body at the seat's hip, facing the way the seat does, drawn seated, still
     /// aboard (<c>DeckOn</c> kept), so the deck carries it and every other peer draws it on its copy of the vehicle. Never a claim.
     /// </summary>
-    public bool TrySitAboard(Vehicles.VehicleBody vehicle, int seat)
+    public bool TrySitAboard(Node3D vehicle, int seat)
     {
-        var ride = vehicle.Ride;
-        if (Sitting || DeckOn != "v:" + vehicle.Name || seat <= 0 || seat >= ride.Seats.Length) return false;
+        if (RideOfHost(vehicle) is not { } ride) return false;
+        string key = World.TransitService.KeyOf(vehicle);
+        if (Sitting || DeckOn != key || seat <= 0 || seat >= ride.Seats.Length) return false;
         var s = ride.Seats[seat];
         if (SectionFrame(vehicle, s.Section) is not { } node || AisleSpot(vehicle, ride, seat) is not { } stand) return false;
         var frame = node.GlobalTransform.Orthonormalized();
@@ -89,9 +91,41 @@ public partial class FootPlayer
         float drop = Mathf.Max(0.2f, s.Hip.Y - s.Floor);
         SitAt(new SitSpot(hip, drop, yaw, stand));
         _sitAboard = vehicle;
+        _sitAboardKey = key;
         _sitSection = s.Section;
         _sitStandLocal = frame.AffineInverse() * stand;
         return true;
+    }
+
+    /// <summary>
+    /// Where a body sitting on seat <paramref name="seat"/> of <paramref name="vehicle"/> stands (world: the hip less the feet's drop),
+    /// as <see cref="TrySitAboard"/> puts it; null when the seat or its section is not there. For checks and bots.
+    /// </summary>
+    public static Vector3? SeatBodySpot(Node3D vehicle, int seat)
+    {
+        if (RideOfHost(vehicle) is not { } ride) return null;
+        if (seat <= 0 || seat >= ride.Seats.Length || SectionFrame(vehicle, ride.Seats[seat].Section) is not { } node) return null;
+        var s = ride.Seats[seat];
+        return node.GlobalTransform.Orthonormalized() * s.Hip - new Vector3(0f, Mathf.Max(0.2f, s.Hip.Y - s.Floor), 0f);
+    }
+
+    /// <summary>Where one stands to take seat <paramref name="seat"/> of <paramref name="vehicle"/> (world), or null. For checks and bots.</summary>
+    public static Vector3? SeatStandSpot(Node3D vehicle, int seat) => RideOfHost(vehicle) is { } ride ? AisleSpot(vehicle, ride, seat) : null;
+
+    /// <summary>
+    /// The doors of the ride this body hosts, as bits (#2105: a transit vehicle's, which the service sets on the authority): a
+    /// steamer's gangways, a bus's doors. 0 and ignored for anything else.
+    /// </summary>
+    public byte RideDoors
+    {
+        get => _ride switch { Steamer s => s.DoorsOpen, Truck { IsBus: true } b => b.DoorsOpen, _ => 0 };
+        set
+        {
+            if (_ride is Steamer s) s.DoorsOpen = value;
+            else if (_ride is Truck { IsBus: true } b)
+                for (int d = 0; d < 4; d++)
+                    if (((b.DoorsOpen ^ value) & (1 << d)) != 0) b.ToggleDoor(d);
+        }
     }
 
     private void SitAt(SitSpot seat)
@@ -120,7 +154,7 @@ public partial class FootPlayer
             _sitAboard = null;
             if (IsInstanceValid(vehicle) && SectionFrame(vehicle, _sitSection) is { } node)
                 _sitStand = node.GlobalTransform.Orthonormalized() * _sitStandLocal;
-            if (IsInstanceValid(vehicle)) World.TransitService.Instance?.LeftSeat(vehicle);
+            World.TransitService.Instance?.LeftSeat(_sitAboardKey);
         }
         GlobalPosition = _sitStand;
         Velocity = Vector3.Zero;
