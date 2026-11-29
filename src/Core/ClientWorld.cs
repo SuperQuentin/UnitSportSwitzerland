@@ -953,6 +953,18 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 { Origin = origin });
         }
 
+        // the timetabled buses (#2064): an hour of their line, its own camera
+        if (_traffic != null && World.BusProbe.ParseArgs() is { Requested: true } bcheck)
+        {
+            var bcam = new Camera3D { Name = "BusCam", Far = GameSettings.Current.CameraFar };
+            AddChild(bcam);
+            bcam.MakeCurrent();
+            Ground?.AddAnchor(bcam);
+            var (bE, bN) = SpawnPoint.ParseTarget(Launch);
+            bcam.Position = origin.ToWorld(bE, bN, 600);
+            AddChild(new World.BusProbe(_traffic, bcam, origin, bcheck.Shot));
+        }
+
         var chunks = _chunks;
         var cache = _cache;
         // The verification tools that start in place of a spawn, in the order they are tried: one list
@@ -960,6 +972,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         ToolRun[] tools =
         {
             new(() => World.TrafficProbe.ParseArgs().Requested, ToolAnchor.Own, null),   // started above, with its own camera
+            new(() => World.BusProbe.ParseArgs().Requested, ToolAnchor.Own, null),   // started above, with its own camera
             // pure analysis: it loads the tiles it needs itself, so it neither waits for streaming
             // nor cares where the spectator is
             new(() => Gpx.Cinema.CinemaProbe.ParseArgs() != null, ToolAnchor.Own, _ => new Gpx.Cinema.CinemaProbe(
