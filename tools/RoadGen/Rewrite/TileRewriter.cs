@@ -704,6 +704,11 @@ public static partial class TileRewriter
 
                     attributes = attributes with { Flags = attributes.Flags | priority.FlagsOf(linkId) };   // #121
                     var segment = ToSegment(plan, source, attributes);
+                    // a trolleybus's wires along the written road (#1107): hung from the overhead line's street spans (#1052)
+                    if (!band && attributes.Has(RoadAttrFlags2.TrolleyWire) && PriorityPlanner.IsCarRoad(source.Segment.Class))
+                        catenaryRails.Add(new CatenaryPlanner.Rail(plan, plan.Select(source.SampleHeight).ToArray(), source.Segment.Flags, Street: true,
+                            Embedded: false, source.Key is { } tk ? tk.FromM + source.AlongOf(plan[0]) : 0, source.Tile,
+                            CatenaryPlanner.TrolleyOffsets(attributes, attributes.WidthCm > 0 ? attributes.WidthCm / 100f : source.Segment.Width)));
                     // sidewalks (#119): the segment is planned here (its paint follows the built-up
                     // rules) but written whole until the turn lanes (#123) have read it; then it is cut
                     // where its cross-section changes. Paint is laid on the whole line, so dashes run on

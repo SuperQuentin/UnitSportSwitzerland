@@ -51,6 +51,12 @@ Build and serve as above (`AOT=1` for imports of a few seconds), then http://loc
 - [ ] Export an area from openstreetmap.org (Export, a small box: a `.osm` file) and drop it on the page → it imports the same way, its box the file's.
 - [ ] Undo after an import → the design before it comes back; Save → the saved `.json` keeps its `source` (the attribution).
 
+## Trolleybus wires ([#2103](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2103), [#1107](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1107))
+
+After the combined D: rewrite (overlay v6), in a window, Cartoon, `--date 2027-07-15 --time 12`, in Geneva.
+
+- [ ] Walk along line 10 from Rive to Cornavin → two wires over each direction's right lane (over the bus lane where there is one), hung from spans to the facades every ~30 m, none through a building; they stop at each junction (crossings are not built yet).
+
 ## Bus stop signs of TPG line 8 ([#2067](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2067), [#2064](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2064))
 
 After RoadGen rewrites the Geneva tiles with `transit_lines.json` in the chunks folder, in a window, Cartoon, `--date 2027-07-15 --time 12`.
