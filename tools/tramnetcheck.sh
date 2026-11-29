@@ -13,11 +13,13 @@ APART=${TRAM_APART:-30}
 SECONDS_RUN=${TRAM_SECONDS:-420}
 AT=${TRAM_AT:-2500300,1118400}   # central Geneva (the timetabled-tram note's point): trams 12, 15, 17, 18
 WORLD=(--frame flat --globe off ${CH[@]+"${CH[@]}"} --at "$AT" --date 2027-07-15 --time 12)
-tc_server $((SECONDS_RUN + 400)) 240 "$OUT/tramnet_server.log" --server --port $PORT "${WORLD[@]}"
-tc_client $((SECONDS_RUN + 360)) "$OUT/tramnet_A.log" --connect 127.0.0.1:$PORT --name TramA "${WORLD[@]}" --traffic 20 --tramcheck --seconds $SECONDS_RUN & A=$!
+# only what the trams need (#221): the server is the clock, a client the ground the tram graph is read from and the traffic
+# (three full Geneva worlds overran a 32 GB machine's RAM floor)
+tc_server $((SECONDS_RUN + 400)) 240 "$OUT/tramnet_server.log" --server --port $PORT "${WORLD[@]}" --systems network
+tc_client $((SECONDS_RUN + 360)) "$OUT/tramnet_A.log" --connect 127.0.0.1:$PORT --name TramA "${WORLD[@]}" --systems network,physics,terrain,traffic --traffic 20 --tramcheck --seconds $SECONDS_RUN & A=$!
 # B joins later: its trams spawn at a later moment of the same trips
 for _ in $(seq 1 40); do kill -0 $A 2>/dev/null || break; guard_nap 0.5; done
-tc_client $((SECONDS_RUN + 360)) "$OUT/tramnet_B.log" --connect 127.0.0.1:$PORT --name TramB "${WORLD[@]}" --traffic 20 --tramcheck --seconds $SECONDS_RUN & B=$!
+tc_client $((SECONDS_RUN + 360)) "$OUT/tramnet_B.log" --connect 127.0.0.1:$PORT --name TramB "${WORLD[@]}" --systems network,physics,terrain,traffic --traffic 20 --tramcheck --seconds $SECONDS_RUN & B=$!
 wait $A $B
 tc_stop
 grep -h "\[tramcheck\]" "$OUT/tramnet_A.log" "$OUT/tramnet_B.log"

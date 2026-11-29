@@ -64,5 +64,10 @@ On a loaded machine `--globe` on hung the load after the horizon twice (no `[glo
 - A tram standing at its stop kept its dwell when its line was re-mapped onto a new graph (the probe's camera chasing
   trams builds one a kilometre): before, re-laid by line metres it counted its stop as passed (no departure).
 
-Not done: the two-client check (`tools/busnetcheck.sh` style) for trams; trams reverse at a stub terminus (they stand
+Two clients: `CHUNKS=<Geneva tiles> tools/tramnetcheck.sh` (busnetcheck on the tram lines; server `--systems network`,
+clients `network,physics,terrain,traffic`: three full worlds overran the RAM floor). First run (Nov 29, PR #2149, a
+loaded machine): stopped by the RAM floor after about 2 min both times; the 18 due samples both clients had were
+0-22 m apart for 15, but 45.6, 63.2 and 80 m for three (fails over 30 m): not yet a pass, its bar unmeasured on main.
+
+Not done: trams reverse at a stub terminus (they stand
 their 20 s and are dropped); the tram's own GTFS consist (#2071's models).
