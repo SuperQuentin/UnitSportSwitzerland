@@ -141,7 +141,8 @@ public partial class SteamerService : Node
         private double _lastNear, _nextLog, _onWaterAt;
         /// <summary>The ship as it was put on the water (a second take, <see cref="Review"/>), and whether that was tried.</summary>
         private VehicleState? _boarding;
-        private bool _retried;
+        private bool _retried, _backPulse;
+        private double _backUntil;
         /// <summary>Its record with the boarding contract (#2105) while it sails: doors, dwell, riders, seats.</summary>
         private TransitService.Vehicle? _transit;
         /// <summary>The contract's line: every pattern's landings in order, one after another (a shuttle's out and back).</summary>
@@ -348,7 +349,7 @@ public partial class SteamerService : Node
         }
 
         /// <summary>The thrusters' push at most (m/s²) and their turn at most (rad/s²): far less than the mooring's.</summary>
-        private const float ThrustPull = 0.15f, ThrustTwist = 0.04f;
+        private const float ThrustPull = 0.3f, ThrustTwist = 0.1f;
 
         /// <summary>
         /// The docking assist (#379): in the last <see cref="AssistFrom"/> m to a landing, under 3 m/s, where the rudder has
@@ -358,7 +359,7 @@ public partial class SteamerService : Node
         /// </summary>
         private void Assist(Steamer ship, WorldOrigin origin, float progress, float toGo, float speed, float dt)
         {
-            const float rate = 0.25f;
+            const float rate = 0.3f;
             ref var b = ref ship.State;
             if (Alongside)
             {
@@ -382,7 +383,7 @@ public partial class SteamerService : Node
         }
 
         /// <summary>The docking assist works over this last stretch to a landing (m).</summary>
-        public const float AssistFrom = 80f;
+        public const float AssistFrom = 150f;
 
         /// <summary>The captain's controls (the body calls them every physics step).</summary>
         private RideInput Helm(Bot bot, float dt)
@@ -449,6 +450,18 @@ public partial class SteamerService : Node
             }
             // late at its last landing: flat out to catch up (the buses' pace to the limit, #2064)
             var h = pilot.Step(here, heading, speed, ship.Order, (float)stops[Stop].DistanceM, dt, Late > 60 ? SteamerPilot.FullSpeed : SteamerPilot.Cruise);
+            // held fast away from its landing (its bow on a pier, the bed): back off astern a while, then on again
+            if (now < _backUntil)
+            {
+                _backPulse = !_backPulse;
+                h = h with { Ahead = 0f, Astern = ship.Order > -2 && _backPulse ? 1f : 0f, Steer = 0f, Alongside = false };
+            }
+            else if (!double.IsNaN(StuckSince) && now - StuckSince > 15 && (float)stops[Stop].DistanceM - pilot.Progress >= 60)
+            {
+                _backUntil = now + 20;
+                StuckSince = double.NaN;
+                GD.Print($"[steamers] {Label} held fast {(float)stops[Stop].DistanceM - pilot.Progress:F0} m short of {stops[Stop].Name}: backing off astern");
+            }
             float off = Mathf.Abs(pilot.Offset);
             if (off > MaxOff + 5f) GD.Print($"[steamers] {Label} {off:F0} m off its route at {pilot.Progress:F0} m ({speed:F1} m/s, toward {stops[Stop].Name})");
             MaxOff = Mathf.Max(MaxOff, off);
