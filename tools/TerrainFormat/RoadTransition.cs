@@ -23,13 +23,15 @@ public enum StripKind : byte
     Parking,
     /// <summary>A tram's own strip in the carriageway (#2113, an explicit cross section): paved, no cars; its tracks are their own line.</summary>
     Tram,
+    /// <summary>A bus lane (#1107): buses only, at the kerb side of the car lanes, inside a bike lane.</summary>
+    BusLane,
 }
 
-/// <summary>The strip kinds between the kerbs (#818, #2113).</summary>
+/// <summary>The strip kinds between the kerbs (#818, #2113, #1107).</summary>
 public static class StripKinds
 {
     public static bool InCarriageway(StripKind k) =>
-        k is StripKind.BikeLane or StripKind.CarLane or StripKind.Hatch or StripKind.Island or StripKind.Parking or StripKind.Tram;
+        k is StripKind.BikeLane or StripKind.CarLane or StripKind.BusLane or StripKind.Hatch or StripKind.Island or StripKind.Parking or StripKind.Tram;
 }
 
 [Flags]

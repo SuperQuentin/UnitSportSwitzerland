@@ -811,6 +811,7 @@ public static class OsmImporter
                 SidewalkRight = s.SidewalkRight, Cycleway = s.Cycleway, CyclewayLeft = s.CyclewayLeft, CyclewayRight = s.CyclewayRight, Width = s.Width,
                 DestinationForward = s.DestinationForward, DestinationBackward = s.DestinationBackward,
                 DestinationLanesForward = s.DestinationLanesForward, DestinationLanesBackward = s.DestinationLanesBackward,
+                BusLeft = s.BusLeft, BusRight = s.BusRight,
             };
             return System.Text.Json.JsonSerializer.Serialize(c, OsmJsonContext.Default.DesignStretch);
         }
