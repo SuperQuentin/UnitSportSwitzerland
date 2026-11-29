@@ -23,7 +23,22 @@ public sealed class Train : Rideable
     }
 
     public int Consist { get; private set; }
-    public ConsistSpec Spec => RollingStock.Consists[Consist];
+    /// <summary>Driven from its last slot's end (#2135: got into at the far cab), its cars in the other order.</summary>
+    public bool Reversed { get; private set; }
+    public ConsistSpec Spec => RollingStock.Spec(Consist, Reversed);
+
+    /// <summary>Where each car sits as it runs (<see cref="RollingStock.Layout"/>), laid out once per consist.</summary>
+    public CarPlace[] Places => _places ??= RollingStock.Layout(Spec);
+    private CarPlace[]? _places;
+
+    /// <summary>The replicated code (<see cref="TrainParking.Code"/>): the consist + 1, and which end leads.</summary>
+    public int Code => TrainParking.Code(Consist, Reversed);
+
+    /// <summary>
+    /// A parked train got back into (#2135): put down where there is track keeps its own consist, never the one the track's
+    /// kind would pick.
+    /// </summary>
+    public bool KeepConsist { get; set; }
     public TrainDynamics Dynamics { get; private set; }
 
     /// <summary>The route the owner drives; null until the train is put on a track (and on a remote copy).</summary>
@@ -36,9 +51,11 @@ public sealed class Train : Rideable
     public const float DoorRate = 0.5f;
 
     /// <summary>Another consist, at a standstill only (a remote copy told of one, or the owner putting a new train down).</summary>
-    public void UseConsist(int consist)
+    public void UseConsist(int consist, bool reversed = false)
     {
         Consist = Mathf.Clamp(consist, 0, RollingStock.Consists.Length - 1);
+        Reversed = reversed;
+        _places = null;
         Dynamics = new TrainDynamics(Spec);
         Path = null;
     }
@@ -60,7 +77,56 @@ public sealed class Train : Rideable
     public override float MaxFov => 75f;
     public override float BodyRadius => 1.4f;
 
-    public override Node3D BuildVisual(int riderIndex, Avatar.Outfit outfit = default) => Avatar.TrainVisual.Create(Consist);
+    public override Node3D BuildVisual(int riderIndex, Avatar.Outfit outfit = default) => Avatar.TrainVisual.Create(Consist, Reversed);
+
+    /// <summary>
+    /// A parked train (#2135, <c>VehicleBody.Train.cs</c>): its own cars, solid, posed on the track by every peer. The body is
+    /// the first car's frame.
+    /// </summary>
+    public override Node3D BuildParkedVisual(int riderIndex) => Avatar.TrainVisual.Create(Consist, Reversed);
+
+    /// <summary>The first car's box in its own frame (origin at its pivots' middle on the rail head, -Z ahead): the reach and the size it presents.</summary>
+    public override (Vector3 Centre, Vector3 Size) ParkedBox => CarBox(0);
+
+    /// <summary>
+    /// The cars behind the first, in a line (a parked train's boxes where nothing draws it, the dedicated server's: it has no
+    /// rails to put them on). A drawn parked train collides with its cars' own boxes instead, on the track.
+    /// </summary>
+    public override IEnumerable<(Transform3D Pose, Vector3 Centre, Vector3 Size)> ExtraBoxes()
+    {
+        var places = Places;
+        for (int k = 1; k < places.Length; k++)
+        {
+            var (centre, size) = CarBox(k);
+            yield return (new Transform3D(Basis.Identity, Vector3.Back * (places[k].Mid - places[0].Mid)), centre, size);
+        }
+    }
+
+    /// <summary>Car <paramref name="k"/>'s box in its own frame, from its published figures.</summary>
+    private (Vector3 Centre, Vector3 Size) CarBox(int k)
+    {
+        var place = Places[k];
+        var v = RollingStock.Vehicles[place.Vehicle];
+        // its front is (Mid - Front) ahead of its pivots' middle, its rear the rest of its length behind
+        float ahead = place.Mid - place.Front;
+        return (new Vector3(0f, v.Roof * 0.5f, (v.Length - 2f * ahead) * 0.5f), new Vector3(v.Width, v.Roof, v.Length));
+    }
+
+    /// <summary>A parked train's ride from its state's flags (<see cref="TrainParking.Pack"/>): its consist, the end it leads from, the reverser and doors.</summary>
+    public static Train Parked(int flags)
+    {
+        var (consist, reversed, reverser, doors) = TrainParking.Unpack(flags);
+        var train = new Train(consist);
+        train.UseConsist(consist, reversed);
+        train.Dynamics.Reverser = reverser;
+        train.DoorsWanted = doors;
+        train.Doors = doors ? 1f : 0f;
+        train.KeepConsist = true;
+        return train;
+    }
+
+    /// <summary>The flags a parked train keeps (<see cref="TrainParking.Pack"/>).</summary>
+    public int PackFlags() => TrainParking.Pack(Consist, Reversed, Dynamics.Reverser, DoorsWanted);
 
     /// <summary>Never the train's motion (see the class); keeps the speed the HUD and the feel read.</summary>
     public override void Step(in RideInput input, in RideGround ground, float dt, ref RideMotion motion) =>

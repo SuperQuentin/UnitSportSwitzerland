@@ -269,6 +269,43 @@ public static class RollingStock
         return places;
     }
 
+    /// <summary>
+    /// The same train driven from its other end (#2135): the slots in the other order, each vehicle turned round, a shared
+    /// (Jakobs) joint still shared by the same two cars. Its figures (power, brakes, mass) are the train's. Pure: tier 0.
+    /// </summary>
+    public static ConsistSpec Reversed(ConsistSpec consist)
+    {
+        var old = consist.Slots;
+        int n = old.Length;
+        var slots = new ConsistSlot[n];
+        for (int j = 0; j < n; j++)
+        {
+            var s = old[n - 1 - j];
+            // the joint ahead of new car j is the one behind it before: shared if the car behind it shared it
+            slots[j] = new ConsistSlot(s.Vehicle, !s.Flipped, j > 0 && old[n - j].Articulated);
+        }
+        return consist with { Slots = slots };
+    }
+
+    private static ConsistSpec[]? _reversed;
+
+    /// <summary>Consist <paramref name="consist"/> as it runs: from its first slot's end, or <paramref name="reversed"/> from its last's.</summary>
+    public static ConsistSpec Spec(int consist, bool reversed)
+    {
+        int i = Math.Clamp(consist, 0, Consists.Length - 1);
+        if (!reversed) return Consists[i];
+        _reversed ??= Consists.Select(Reversed).ToArray();
+        return _reversed[i];
+    }
+
+    /// <summary>Whether the train's leading end (as it runs) has a cab to drive it from.</summary>
+    public static bool CabAtFront(ConsistSpec consist) =>
+        consist.Slots[0] is var s && (s.Flipped ? Vehicles[s.Vehicle].CabRear : Vehicles[s.Vehicle].CabFront);
+
+    /// <summary>Whether its far end has one too (a unit's other cab, a push-pull set's control car; never a goods train's last wagon).</summary>
+    public static bool CabAtRear(ConsistSpec consist) =>
+        consist.Slots[^1] is var s && (s.Flipped ? Vehicles[s.Vehicle].CabFront : Vehicles[s.Vehicle].CabRear);
+
     /// <summary>The train's whole length (m), front to rear.</summary>
     public static float Length(ConsistSpec consist)
     {
