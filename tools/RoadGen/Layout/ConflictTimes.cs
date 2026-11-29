@@ -40,8 +40,8 @@ public static class ConflictTimes
     /// <summary>Where two lines run on side by side (a merge), the conflict ends this far past where they first touch (m).</summary>
     private const double MergeLength = 8;
 
-    /// <summary>Who moves along a line.</summary>
-    public enum Mover : byte { Car, Bike, Walker, Tram }
+    /// <summary>Who moves along a line; the same numbers as the on-disk <see cref="ConflictMover"/> (cast to each other).</summary>
+    public enum Mover : byte { Car = 0, Bike = 1, Walker = 2, Tram = 3, Bus = 4 }
 
     /// <summary>A walker's own width (m): one walker takes this much of the zebra, not all of it.</summary>
     public const double WalkBody = 0.5;

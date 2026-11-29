@@ -19,6 +19,8 @@ public enum StripKind : byte
     Hatch,
     /// <summary>Raised, kerbed island in the carriageway (a refuge, a signal's island).</summary>
     Island,
+    /// <summary>A bus lane (#1107): buses only, at the kerb side of the car lanes, inside a bike lane.</summary>
+    BusLane,
 }
 
 [Flags]
@@ -42,7 +44,7 @@ public sealed class RoadTransitionStrip
     public TransitionStripFlags Flags { get; init; }
     public required float[] Widths { get; init; }
 
-    public bool InCarriageway => Kind is StripKind.BikeLane or StripKind.CarLane or StripKind.Hatch or StripKind.Island;
+    public bool InCarriageway => Kind is StripKind.BikeLane or StripKind.CarLane or StripKind.BusLane or StripKind.Hatch or StripKind.Island;
 }
 
 /// <summary>

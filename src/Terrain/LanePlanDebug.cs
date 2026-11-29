@@ -505,6 +505,7 @@ public partial class LanePlanDebug : Node3D, IOriginShiftAware
                     StripKind.BikeLane => Kind.BikeLane,
                     StripKind.CarLane => Kind.CarIn,
                     StripKind.Hatch => Kind.Hatch,
+                    StripKind.BusLane => Kind.BusLane,
                     _ => Kind.Island,
                 },
                 Travel = x.Travel, Moves = x.Moves, Carriageway = x.InCarriageway,

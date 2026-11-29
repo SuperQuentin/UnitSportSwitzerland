@@ -490,7 +490,7 @@ public static class ExteriorPlanner
         {
             double rowAt = s + TeethSetback;
             var row = SectionAt(a, rowAt);
-            var lanes = Runs(row, x => x.Way == StripWay.In && (x.IsCarLane || x.Kind == StripKind.BikeLane));
+            var lanes = Runs(row, x => x.Way == StripWay.In && (x.IsCarLane || x.IsBusLane || x.Kind == StripKind.BikeLane));
             if (lanes.Count > 0)
             {
                 double l = lanes.Min(x => x.Left) + TeethMargin, r = lanes.Max(x => x.Right) - TeethMargin;

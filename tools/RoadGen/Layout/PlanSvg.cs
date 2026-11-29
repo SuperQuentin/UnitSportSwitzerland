@@ -153,7 +153,7 @@ public static class PlanSvg
             var (f, t) = a.Mouth.Span(k);
             var at = pt(P(3.5, (f + t) * 0.5)).Split(',');
             bool bike = s.Kind == StripKind.BikeLane;
-            sb.Append(inv, $"<text x=\"{at[0]}\" y=\"{double.Parse(at[1], inv) + 0.8:F2}\" font-size=\"{(bike ? 1.6 : 2.4)}\" text-anchor=\"middle\" font-weight=\"700\" fill=\"{(bike ? "#5b4a00" : "#ffffff")}\">{(bike ? "b" : "")}{Section.MovesName(s.Moves)}</text>\n");
+            sb.Append(inv, $"<text x=\"{at[0]}\" y=\"{double.Parse(at[1], inv) + 0.8:F2}\" font-size=\"{(bike ? 1.6 : 2.4)}\" text-anchor=\"middle\" font-weight=\"700\" fill=\"{(bike ? "#5b4a00" : "#ffffff")}\">{(bike ? "b" : s.IsBusLane ? "bus " : "")}{Section.MovesName(s.Moves)}</text>\n");
         }
         var label = pt(P(length + 4, 0)).Split(',');
         sb.Append(inv, $"<text x=\"{label[0]}\" y=\"{double.Parse(label[1], inv) + 1.5:F2}\" font-size=\"4.5\" font-weight=\"700\" text-anchor=\"middle\" fill=\"#1b2327\">{JunctionPlan.Compass(a.Heading)}</text>\n");
@@ -213,7 +213,7 @@ public static class PlanSvg
             var (f, to) = a.Mouth.Span(k);
             var p = pt(P(3.5, (f + to) * 0.5)).Split(',');
             bool bike = s.Kind == StripKind.BikeLane;
-            sb.Append(inv, $"<text x=\"{p[0]}\" y=\"{double.Parse(p[1], inv) + 0.8:F2}\" font-size=\"{(bike ? 1.6 : 2.4)}\" text-anchor=\"middle\" font-weight=\"700\" fill=\"{(bike ? "#5b4a00" : "#ffffff")}\">{(bike ? "b" : "")}{Section.MovesName(s.Moves)}</text>\n");
+            sb.Append(inv, $"<text x=\"{p[0]}\" y=\"{double.Parse(p[1], inv) + 0.8:F2}\" font-size=\"{(bike ? 1.6 : 2.4)}\" text-anchor=\"middle\" font-weight=\"700\" fill=\"{(bike ? "#5b4a00" : "#ffffff")}\">{(bike ? "b" : s.IsBusLane ? "bus " : "")}{Section.MovesName(s.Moves)}</text>\n");
         }
         var label = pt(P(length + 4, 0)).Split(',');
         sb.Append(inv, $"<text x=\"{label[0]}\" y=\"{double.Parse(label[1], inv) + 1.5:F2}\" font-size=\"4.5\" font-weight=\"700\" text-anchor=\"middle\" fill=\"#1b2327\">{JunctionPlan.Compass(a.Heading)}</text>\n");
@@ -291,8 +291,8 @@ public static class PlanSvg
         {
             if (mark.Station > length) continue;
             var (f, to) = t.SpanAt(mark.Strip, mark.Station);
-            var at = pt(p(mark.Station - (mark.Bike ? 0.5 : 3.25), (f + to) * 0.5)).Split(',');
-            string text = mark.Bike ? "bike" : (mark.Arrow.HasFlag(PaintArrow.Left) ? "←" : "") + (mark.Arrow.HasFlag(PaintArrow.Straight) ? "↑" : "") + (mark.Arrow.HasFlag(PaintArrow.Right) ? "→" : "");
+            var at = pt(p(mark.Station - (mark.Bike ? 0.5 : mark.Bus ? 1.0 : 3.25), (f + to) * 0.5)).Split(',');
+            string text = mark.Bike ? "bike" : mark.Bus ? "BUS" : (mark.Arrow.HasFlag(PaintArrow.Left) ? "←" : "") + (mark.Arrow.HasFlag(PaintArrow.Straight) ? "↑" : "") + (mark.Arrow.HasFlag(PaintArrow.Right) ? "→" : "");
             sb.Append(inv, $"<text x=\"{at[0]}\" y=\"{double.Parse(at[1], inv) + 0.6:F2}\" font-size=\"{(mark.Bike ? 1.0 : 1.8)}\" text-anchor=\"middle\" fill=\"{(mark.Bike ? "#5b4a00" : "#ffffff")}\">{text}</text>\n");
         }
     }
@@ -335,6 +335,7 @@ public static class PlanSvg
         StripKind.BikeLane => "#e6d79a",
         StripKind.Hatch => "#b9c0c4",
         StripKind.Island => "#7f8a8f",
+        StripKind.BusLane => "#c8763a",
         StripKind.CarLane when PocketRules.Left.Owns(s.Id) => "#2f7f8f",
         StripKind.CarLane when PocketRules.Right.Owns(s.Id) => "#4f6fb0",
         StripKind.CarLane when s.Way == StripWay.Out => "#7a838a",

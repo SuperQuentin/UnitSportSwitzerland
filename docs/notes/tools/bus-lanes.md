@@ -33,7 +33,17 @@ cars using the lanes are the runtime's (`bus-runtime`, after #2068).
   the Bern sheet) at the bus lane's inner edge, inside a bike lane; the yellow "BUS" (`PaintType.BusText`, SSV 6.22) across the
   lane's middle, letters 2.0 m along, 0.45 m across, 0.20 m apart, read by the buses coming along it: 6 m past the entry end
   where that is a junction, then every 60 m, none on a piece under 20 m. Stored as triangles, like the arrows: any game build
-  draws them. Not yet inside a #818 transition (the planner's strips have no bus lane kind: phase 2).
+  draws them. Inside a #818 transition: see below.
+- **Junction planner** (phase 2, step A): `StripKind.BusLane` (8, in the carriageway). `Section.Normal` puts a side's bus lane
+  between its bike lane and the car lanes, `BusDm/10` wide, arriving where `(BusTravel > 0) == junctionAtEnd`, the car lanes
+  sharing `width - EdgeLanes`; `CentreLine` skips it (a one-way's contraflow lane is at the kerb). `MouthPlanner.Wanted`
+  keeps an arriving one at the data's width, its moves `BusMoves` (through and right; else whatever may be made), and builds no
+  car right pocket beside it: the pocket's moves go to the kerbmost own lane, whose cars cross the bus lane. `Fit`: narrowed to
+  `MinBusLane` with the lanes (step 3), dropped last (`BusLaneStep` "9 bus lane", after the painted bike lane). Transition
+  paint: bus/car boundary `YellowSolid` 0.20 m, no Randlinie beside it, "BUS" (`TransitionMark.Bus`) 15 m past the end its
+  buses come in at (an arriving lane's from the far end), none where it runs under 30 m or is under 2.4 m wide there. Not yet:
+  core connectors (`JPTH` kind `Bus` 4), its stop line, transit signal groups, `LANE` kind `Bus` 3 (enums reserved, with
+  `ConflictMover.Bus` 4). OSM `turn:lanes` counting the bus lane are still read as if every entry were a car lane.
 - **Debug**: the lane plan view (`--debugview lanes`) draws a plain street's bus lanes ("Bus lane (#1107)", orange), labelled
   `bus` / `bus out`.
 - **Numbers** (2026-10 Swiss extract): Geneva ~25-30 km of road with a bus lane tag (busway:left 11.6 km, busway:right 10.5 km,

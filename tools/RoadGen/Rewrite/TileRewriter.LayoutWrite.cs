@@ -1514,10 +1514,19 @@ public static partial class TileRewriter
         foreach (var mark in m.Marks)
         {
             // a mark clear of the exterior: none in its stretch
-            double markFrom = mark.Station - (mark.Bike ? BikePlanner.SymbolSize : PaintEmitter.ArrowLength);
+            double markFrom = mark.Station - (mark.Bike ? BikePlanner.SymbolSize : mark.Bus ? PaintEmitter.BusLetterLength : PaintEmitter.ArrowLength);
             if (clear.Any(c => markFrom < c.To && mark.Station > c.From)) continue;
             var (f0, f1) = t.SpanAt(mark.Strip, mark.Station);
             double o = (f0 + f1) * 0.5;
+            if (mark.Bus)
+            {
+                // the "BUS" letters (#1107) over the lane's middle, read by its buses: arriving ones come toward the mouth (s falling)
+                if (At(markFrom, o) is not { } n0 || At(mark.Station, o) is not { } n1 || n0.Tile != n1.Tile) continue;
+                var (back, front) = mark.TowardFar ? (n0, n1) : (n1, n0);
+                Get(paint, n0.Tile).Add(PaintEmitter.BusText([back.X, back.Y, back.Z], [front.X, front.Y, front.Z]));
+                stats.Marks++;
+                continue;
+            }
             if (mark.Bike)
             {
                 // the symbol a metre along the lane, toward the mouth (the riders arriving) or away from it
