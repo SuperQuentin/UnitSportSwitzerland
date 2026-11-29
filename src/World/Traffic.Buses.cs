@@ -648,6 +648,8 @@ public partial class Traffic
             Habit = (uint)(key * 2654435761L), Reaction = 0.6f, UnitHalf = 3f, Extra = BusExtra, Bus = ride, Planned = map.Legs,
         };
         v.Trail = new Vector3[48];
+        // its signs, once for the trip (#2064): the line's number and the trip's destination
+        TrafficBusMeshBuilder.Signs(v.Units[0], map.Line.Number, map.Line.Destination(run.Trip));
         if (!LayBus(v, map, place.Distance, place)) { v.Free(); return; }
         v.Speed = Mathf.Min(speed, (float)place.Speed);
         AddVehicle(v);

@@ -18,7 +18,15 @@ public static class TrafficBusMeshBuilder
     private static readonly Color Metal = new(0.42f, 0.43f, 0.45f);
     private static readonly Color Head = new(1f, 0.96f, 0.8f);
     private static readonly Color Tail = new(0.95f, 0.1f, 0.08f);
-    private static readonly Color Board = new(1f, 0.75f, 0.2f);
+    /// <summary>The destination boards' faces: a dark LED panel the signs' amber text stands on (<see cref="Signs"/>).</summary>
+    private static readonly Color Board = new(0.04f, 0.04f, 0.05f);
+
+    /// <summary>The signs' LED amber (TPG, TL, ZVV: amber or white dots on black; amber reads best in the Cartoon light).</summary>
+    public static readonly Color Led = new(1f, 0.68f, 0.12f);
+
+    /// <summary>Where the signs' panels are, in the node's space (facing -Z): the front board, the side board over the windows on its right, the rear one.</summary>
+    private const float FrontBoardY = 2.8f, SideBoardY = 2.72f, SideBoardZ = -3.2f, RearBoardY = 2.72f;
+    private const float FrontBoardW = 2.1f, SideBoardW = 2.4f, RearBoardW = 0.7f, BoardH = 0.3f;
 
     /// <summary>Generic town liveries: body, lower band, doors.</summary>
     public static readonly (string Name, Color Body, Color Band, Color Door)[] Liveries =
@@ -72,7 +80,11 @@ public static class TrafficBusMeshBuilder
         // the front: a tall windscreen, a destination board over it, the bumper; the back: a small window, the engine grille
         s.Box(new Vector3(0f, (0.95f + roof - 0.4f) * 0.5f, half - 0.02f), new Vector3(wid - 0.15f, roof - 0.4f - 0.95f, 0.06f), Glass);
         s.Box(new Vector3(0f, 0.45f, half - 0.02f), new Vector3(wid - 0.05f, 0.35f, 0.1f), Dark);
-        l.Box(new Vector3(0f, roof - 0.2f, half + 0.01f), new Vector3(1.6f, 0.22f, 0.04f), Board);
+        // the signs' panels (authored space: +Z forward, its right at -X): front over the windscreen, right side over the windows
+        // behind the front door, rear over the back window
+        l.Box(new Vector3(0f, FrontBoardY, half + 0.01f), new Vector3(FrontBoardW, BoardH, 0.04f), Board);
+        l.Box(new Vector3(-(wid * 0.5f + 0.03f), SideBoardY, -SideBoardZ), new Vector3(0.04f, BoardH, SideBoardW), Board);
+        l.Box(new Vector3(0f, RearBoardY, -half - 0.01f), new Vector3(RearBoardW, BoardH, 0.04f), Board);
         s.Box(new Vector3(0f, (winLow + winHigh) * 0.5f + 0.2f, -half + 0.02f), new Vector3(wid - 0.6f, 0.9f, 0.06f), Glass);
         s.Box(new Vector3(0f, 0.85f, -half + 0.02f), new Vector3(wid - 0.5f, 0.45f, 0.06f), Dark);
         foreach (float x in new[] { -0.95f, 0.95f })
@@ -84,6 +96,37 @@ public static class TrafficBusMeshBuilder
         s.Box(new Vector3(0f, roof + 0.13f, half - 3.5f), new Vector3(1.6f, 0.2f, 2.6f), Metal);
         s.Box(new Vector3(0f, roof + 0.1f, -half + 1.2f), new Vector3(1.8f, 0.15f, 1.6f), Metal);
         return (s.Build(), l.Build());
+    }
+
+    /// <summary>
+    /// A timetabled bus's signs (#2064), as children of its node (facing -Z): the line number and destination on the front and the
+    /// right side, the number at the rear, amber on the dark panels. Set once per trip, never per frame: <see cref="Label3D"/>s
+    /// drawn to <paramref name="range"/> m.
+    /// </summary>
+    public static void Signs(Node3D bus, string number, string destination, float range = 160f)
+    {
+        float half = Length * 0.5f, side = Width * 0.5f + 0.055f;
+        string full = destination.Length > 0 ? $"{number}   {destination}" : number;
+        bus.AddChild(Sign(full, new Vector3(0f, FrontBoardY, -half - 0.035f), Mathf.Pi, FrontBoardW, range));
+        bus.AddChild(Sign(full, new Vector3(side, SideBoardY, SideBoardZ), Mathf.Pi * 0.5f, SideBoardW, range));
+        bus.AddChild(Sign(number, new Vector3(0f, RearBoardY, half + 0.035f), 0f, RearBoardW, range));
+    }
+
+    /// <summary>One sign's text, facing the way <paramref name="yaw"/> turns +Z, its letters 0.2 m high, squeezed to <paramref name="width"/> m.</summary>
+    private static Label3D Sign(string text, Vector3 at, float yaw, float width, float range)
+    {
+        const int size = 64;
+        float height = 0.2f;
+        // a long destination is narrowed to its board (as an LED sign's condensed font), never cut
+        float wide = text.Length * height * 0.55f;
+        float squeeze = wide > width * 0.94f ? width * 0.94f / wide : 1f;
+        return new Label3D
+        {
+            Text = text, FontSize = size, PixelSize = height / size, Modulate = Led, OutlineSize = 0, Font = Ui.UiTheme.Bold,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, DoubleSided = false,
+            Shaded = false, Position = at, Rotation = new Vector3(0f, yaw, 0f), Scale = new Vector3(squeeze, 1f, 1f),
+            VisibilityRangeEnd = range,
+        };
     }
 
     /// <summary>The traffic's buses in the model viewer (--models): each livery.</summary>
@@ -101,5 +144,15 @@ public static class TrafficBusMeshBuilder
                 return node;
             });
         }
+        // the signs of a real trip (TPG 8), and a long destination
+        foreach (var (number, destination) in new[] { ("8", "Veyrier, douane"), ("8", "Grand-Saconnex, Palexpo") })
+            yield return ($"Bus, signs: {number} {destination}", () =>
+            {
+                var (b, lamps) = Bus(0);
+                var node = ModelViewer.Shaded(b);
+                node.AddChild(new MeshInstance3D { Mesh = lamps, MaterialOverride = TrafficMeshBuilder.LampMaterial() });
+                Signs(node, number, destination);
+                return node;
+            });
     }
 }
