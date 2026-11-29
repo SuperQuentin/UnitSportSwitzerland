@@ -633,7 +633,9 @@ export class Simulation {
       }
       // a walker at a lit crossing: on its green, with time left to be on it (else it stands back from the kerb, and what it claimed
       // on the way is free again: it claimed 6 m out and walked on at red)
-      if (c.mode === WALKER && !l.junction && nextLane && nextLane.junction && nextLane.signal >= 0 && nextLane.group >= 0) {
+      // (also from a crossing straight onto the next, each by its own light: a walker took two back-to-back crossings on the first
+      // one's green and walked onto the second on red)
+      if (c.mode === WALKER && nextLane && nextLane.junction && nextLane.signal >= 0 && nextLane.group >= 0) {
         const toStart = along + l.length;
         if (toStart <= brake + 6) {
           const a = stateAt(g.signals[nextLane.signal], nextLane.group, this.t);
@@ -641,7 +643,7 @@ export class Simulation {
           // green each cycle, and the walkers by the kerb never had the last 2.5 s of it free)
           const waited = c.v < 0.3 && c.still >= 1;
           if (a !== "green" || this.greenLeft(nextLane) < (waited ? 0.5 : LAST_GREEN)) {
-            if (c.claimed.includes(nextLane.id)) this.unclaim(c);
+            if (c.claimed.includes(nextLane.id) && !l.junction) this.unclaim(c);
             stopAt = Math.min(stopAt, Math.max(0, toStart - 0.3));
             c.why = "red";
             break;
@@ -649,7 +651,7 @@ export class Simulation {
         }
       }
       // the junction lanes after this lane: enter only holding their zones, with room past them
-      if (!l.junction && nextLane && nextLane.junction && !c.claimed.includes(nextLane.id)) {
+      if ((!l.junction || c.mode === WALKER) && nextLane && nextLane.junction && !c.claimed.includes(nextLane.id)) {
         const toStart = along + l.length;
         // (only first in line: one ahead still short of the junction goes first, and a claim held while queueing blocks the others)
         const line = toStart - (l.stop ? l.length - l.stop.at : 0) - 0.3;
@@ -802,7 +804,8 @@ export class Simulation {
   private claim(c: Car, k: number, seq: number[], dry = false): boolean {
     const lanes = this.graph.lanes;
     const chain: Lane[] = [];
-    for (let i = k; i < seq.length && lanes[seq[i]].junction; i++) chain.push(lanes[seq[i]]);
+    // (a walker one crossing at a time: each has its own light, and it may wait between them)
+    for (let i = k; i < seq.length && lanes[seq[i]].junction; i++) { chain.push(lanes[seq[i]]); if (c.mode === WALKER) break; }
     if (chain.length === 0) return true;
     const exit = k + chain.length < seq.length ? seq[k + chain.length] : -1;
     // room past it: a standing queue on the exit's first metres (one moving off the exit leaves room behind it)
