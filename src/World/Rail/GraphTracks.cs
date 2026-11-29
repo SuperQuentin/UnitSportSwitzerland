@@ -113,7 +113,17 @@ public abstract class GraphTracks : ITrackNetwork
     public abstract Core.OriginFrame Frame { get; }
     public event Action? Rebuilt;
 
-    protected void Raise() => Rebuilt?.Invoke();
+    /// <summary>
+    /// How many times it was rebuilt (#2135): every user of one shared network (the driven train, its copies, the parked trains)
+    /// tells a rebuild by it, where only the first to call <see cref="LaneGraphTracks.Refresh"/> would have been told.
+    /// </summary>
+    public int Generation { get; private set; }
+
+    protected void Raise()
+    {
+        Generation++;
+        Rebuilt?.Invoke();
+    }
 
     protected void Clear()
     {

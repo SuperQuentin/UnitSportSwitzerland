@@ -74,4 +74,22 @@ public sealed class RoadRebuildTests
         // an edit that changes nothing keeps every tile
         Assert.Same(build.Tiles, build.Rebuild(DesignJson.Read(DesignJson.Write(design))).Tiles);
     }
+
+    [Fact]
+    public void A_design_on_cells_rebuilds_equal_to_its_full_build()
+    {
+        // (#2123) the same town on 250 m cells: the rebuild replaces cells and merges their km tiles again
+        var design = Town();
+        design.Area.CellM = 250;
+        var build = DesignBuild.Run(design);
+        Assert.NotNull(build.Cells);
+        Assert.True(build.Tiles.Keys.ToHashSet().SetEquals(build.Cells!.Keys.Select(build.Grid!.KmOf)));
+        var edited = DesignJson.Read(DesignJson.Write(design));
+        edited.Roads.Single(r => r.Id == "N1").Stretches = [new DesignStretch { From = 0, To = 400, Lanes = 3 }];
+        var rebuilt = build.Rebuild(edited);
+        var full = DesignBuild.Run(edited);
+        Assert.Empty(DesignBuild.Differences(rebuilt.Tiles, full.Tiles));
+        Assert.NotNull(rebuilt.Part);   // its context, not a whole build
+        Assert.DoesNotContain("F", rebuilt.Edit!.Context);
+    }
 }

@@ -11,7 +11,9 @@ namespace UnitSport.World;
 /// On a fixture course (<c>--world fixture --chunks fixture:junction</c>) with no line loaded it runs a line built here
 /// (<see cref="FixtureLine"/>). Prints a <c>[buscheck]</c> line a minute and, for the two-client check, every stop's due time:
 /// <c>[buses] due &lt;trip&gt; &lt;stop&gt; &lt;m along the line&gt;</c> (where each copy was when it was due to leave).
-/// Docs: <c>docs/notes/world/traffic-buses.md</c>.
+/// <c>--tramcheck[,out.png]</c> (#2070) is the same check on the timetabled trams of the loaded tram lines (no fixture line: a
+/// real region's <c>transit_lines.json</c>, or <c>--transit-dir</c>'s). Docs: <c>docs/notes/world/traffic-buses.md</c>,
+/// <c>traffic-trams-timetabled.md</c>.
 /// </summary>
 public partial class BusProbe : Node
 {
@@ -20,8 +22,17 @@ public partial class BusProbe : Node
     private readonly WorldOrigin _origin;
     private readonly string? _shot;
     private readonly double _seconds = CmdArgs.Double("--seconds") ?? 3600;
-    /// <summary>An arrival later than this at a stop fails the run (s; <c>--late N</c>). Measured in #2064, see the note.</summary>
-    private readonly double LateFails = CmdArgs.Double("--late") ?? 90;
+    /// <summary>The timetabled trams' check (<c>--tramcheck</c>, #2070), not the buses'.</summary>
+    private readonly bool _trams = CmdArgs.FlagWithShot("--tramcheck").Requested;
+    /// <summary>
+    /// An arrival later than this at a stop fails the run (s; <c>--late N</c>). Measured in #2064 (90 s for a real bus line) and
+    /// #2070 (90 s for Geneva's trams: worst 59 s over an hour, the timetable's whole minutes), see the notes.
+    /// </summary>
+    private readonly double LateFails = CmdArgs.Double("--late") ?? (CmdArgs.FlagWithShot("--tramcheck").Requested ? TramLateFails : 90);
+    private const double TramLateFails = 90;
+    private string Tag => _trams ? "tramcheck" : "buscheck";
+    private string Word => _trams ? "tram" : "bus";
+    private string Words => _trams ? "trams" : "buses";
     private double _t, _start = double.NaN, _lastRun;
     private int _arrived, _departed, _missed, _early, _due, _shotsTaken;
     private double _worstLate, _sumLate, _worstEarly;
@@ -45,7 +56,8 @@ public partial class BusProbe : Node
         if (_shot is not null && DisplayServer.GetName() != "headless") DisplayServer.WindowSetSize(new Vector2I(1280, 720));
     }
 
-    public static (bool Requested, string? Shot) ParseArgs() => CmdArgs.FlagWithShot("--buscheck");
+    public static (bool Requested, string? Shot) ParseArgs() =>
+        CmdArgs.FlagWithShot("--tramcheck") is { Requested: true } trams ? trams : CmdArgs.FlagWithShot("--buscheck");
 
     /// <summary>
     /// The fixture's line (on <c>fixture:junction</c>): east along the main road from 60 m past the start, through the T at 700 m,
@@ -85,17 +97,19 @@ public partial class BusProbe : Node
         _t += delta;
         if (!_placed)
         {
-            if (Traffic.BusLines.Count == 0 && (CmdArgs.Value("--busline") ?? "fixture") == "fixture" && FixtureLine() is { } fixture)
+            if (!_trams && Traffic.BusLines.Count == 0 && (CmdArgs.Value("--busline") ?? "fixture") == "fixture" && FixtureLine() is { } fixture)
                 Traffic.BusLines = [fixture];
-            if (Traffic.BusLines.Count == 0) { Finish("FAILED — no bus line to run (a fixture course, or a loaded line)"); return; }
-            // over the middle of the first line, high: the buses spawn round it, 300-1500 m out
-            var line = Traffic.BusLines[0];
+            var lines = _trams ? Traffic.TramLines : Traffic.BusLines;
+            if (lines.Count == 0) { Finish($"FAILED — no {Word} line to run ({(_trams ? "a region's tram lines, or --transit-dir" : "a fixture course, or a loaded line")})"); return; }
+            // over the middle of the first line, high: the vehicles spawn round it, 300-1500 m out
+            var line = lines[0];
             var mid = line.Route[line.Route.Length / 2];
             _over = _origin.ToWorld(mid);
             _camera.GlobalPosition = _over + Vector3.Up * 120f;
             _placed = true;
-            GD.Print($"[buscheck] line {line.Name}: {line.Timetable.StopAt.Length} stops over {line.Timetable.Length:F0} m, {line.Timetable.Trips.Count} trips an hour; "
-                + $"fails on a stop {LateFails:F0} s late, a leave before time, a missed stop; {_seconds:F0} s of simulation");
+            foreach (var l in lines)
+                GD.Print($"[{Tag}] line {l.Name}: {l.Timetable.StopAt.Length} stops over {l.Timetable.Length:F0} m, {l.Timetable.Trips.Count} trips an hour");
+            GD.Print($"[{Tag}] {lines.Count} lines; fails on a stop {LateFails:F0} s late, a leave before time, a missed stop; {_seconds:F0} s of simulation");
         }
         double now = Traffic.BusClock();
         if (double.IsNaN(_start) && _traffic.Roads is not null) _start = now;
@@ -103,6 +117,7 @@ public partial class BusProbe : Node
 
         foreach (var ev in _traffic.BusEvents)
         {
+            if (ev.Tram != _trams) continue;   // (the other mode's: not this check's)
             string at = $"{ev.Line} trip {ev.Trip} stop {ev.Stop}";
             switch (ev.Kind)
             {
@@ -114,61 +129,84 @@ public partial class BusProbe : Node
                     break;
                 case Traffic.BusEventKind.Departed:
                     _departed++;
-                    if (ev.Late < -0.05) { _early++; _worstEarly = Math.Min(_worstEarly, ev.Late); GD.Print($"[buscheck] {at} left {-ev.Late:F1} s early"); }
+                    if (ev.Late < -0.05) { _early++; _worstEarly = Math.Min(_worstEarly, ev.Late); GD.Print($"[{Tag}] {at} left {-ev.Late:F1} s early"); }
                     break;
                 case Traffic.BusEventKind.Missed:
                     _missed++;
-                    GD.Print($"[buscheck] {at} missed (front {ev.At:F0} m along the line)");
+                    GD.Print($"[{Tag}] {at} missed (front {ev.At:F0} m along the line)");
                     break;
                 case Traffic.BusEventKind.Due:
                     _due++;
-                    GD.Print($"[buses] due {ev.Trip} {ev.Stop} {ev.At:F1}");
+                    GD.Print($"[{(_trams ? "trams" : "buses")}] due {ev.Trip} {ev.Stop} {ev.At:F1}");
                     break;
             }
         }
         _traffic.BusEvents.Clear();
 
-        // a bus to look at: from behind and above, standing at its stop for the picture
-        // (only for a picture: a camera chasing buses over the line rebuilds the graphs round it)
-        if (_shot is not null && _traffic.WatchBus(_camera.GlobalPosition) is var (pos, dir, standing) && _t > 5)
+        // a vehicle to look at, standing at its stop for the picture: a bus from behind and above, a tram from ahead on its
+        // right (its cab's sign, its side's, the stop) (only for a picture: a camera chasing them over the line rebuilds the
+        // graphs round it)
+        if (_shot is not null && _traffic.WatchBus(_camera.GlobalPosition, _trams) is var (pos, dir, standing, stop) && _t > 5)
         {
             var side = new Vector3(-dir.Z, 0f, dir.X);
-            var eye = pos - dir * 14f + side * 9f + Vector3.Up * 7f;
-            _camera.GlobalTransform = new Transform3D(Player.Flyer.Orient(pos + dir * 4f - eye, Vector3.Up, Vector3.Forward), eye);
-            if (_shot is not null && standing && _shotsTaken == 0 && now - _start > 30)
+            var eye = _trams ? pos + dir * 11f + side * 6f + Vector3.Up * 2.8f : pos - dir * 14f + side * 9f + Vector3.Up * 7f;
+            var look = _trams ? pos + Vector3.Up * 1.8f - dir * 5f : pos + dir * 4f;
+            _camera.GlobalTransform = new Transform3D(Player.Flyer.Orient(look - eye, Vector3.Up, Vector3.Forward), eye);
+            // (still a few frames on one standing vehicle: the frame read is the one drawn from here)
+            _standingFrames = standing ? _standingFrames + 1 : 0;
+            if (_shot is not null && _standingFrames > 20 && _shotsTaken == 0 && now - _start > 30)
             {
                 _shotsTaken++;
-                if (GetViewport().GetTexture().GetImage().SavePng(_shot) == Error.Ok) GD.Print($"[buscheck] wrote {_shot} (a bus at its stop)");
+                if (GetViewport().GetTexture().GetImage().SavePng(_shot) == Error.Ok) GD.Print($"[{Tag}] wrote {_shot} (a {Word} at its stop: {stop})");
             }
         }
 
         double run = now - _start;
+        int count = _trams ? _traffic.TimedTramCount : _traffic.BusCount;
+        int spawned = _trams ? _traffic.TimedTramsSpawned : _traffic.BusesSpawned, dropped = _trams ? _traffic.TimedTramsDropped : _traffic.BusesDropped;
+        int stuck = _trams ? _traffic.TimedTramsStuck : _traffic.BusesStuck, snaps = _trams ? _traffic.TimedTramSnaps : _traffic.BusSnaps;
         if ((int)(run / 60) != (int)(_lastRun / 60))
-            GD.Print($"[buscheck] t={run:F0}s buses {_traffic.BusCount} (spawned {_traffic.BusesSpawned}, dropped {_traffic.BusesDropped}, stuck {_traffic.BusesStuck}, put back on time {_traffic.BusSnaps}), "
+            GD.Print($"[{Tag}] t={run:F0}s {Words} {count} (spawned {spawned}, dropped {dropped}, stuck {stuck}, put back on time {snaps}), "
                 + $"arrivals {_arrived} (worst {_worstLate:F1} s late), departures {_departed}, early {_early}, missed {_missed}, cars {_traffic.CarCount}");
         // the debug panel's bus lines when a view is on (#2064: --debugview departures prints its board here, the panel scrolls)
         if ((int)(run / 60) != (int)(_lastRun / 60) && _traffic.BusReadout(_camera.GlobalPosition) is { Length: > 0 } readout)
-            GD.Print($"[buscheck] readout: {readout.Replace('\n', '|')}");
+            GD.Print($"[{Tag}] readout: {readout.Replace('\n', '|')}");
         _lastRun = run;
         if (run < _seconds) return;
 
         _lates.Sort();
-        double p95 = _lates.Count == 0 ? 0 : _lates[Math.Min(_lates.Count - 1, (int)(_lates.Count * 0.95))];
-        GD.Print($"[buscheck] arrivals {_arrived}: mean {(_arrived == 0 ? 0 : _sumLate / _arrived):F1} s late, p95 {p95:F1} s, worst {_worstLate:F1} s ({_worstAt}); "
+        double At(double q) => _lates.Count == 0 ? 0 : _lates[Math.Min(_lates.Count - 1, (int)(_lates.Count * q))];
+        double p95 = At(0.95);
+        GD.Print($"[{Tag}] arrivals {_arrived}: mean {(_arrived == 0 ? 0 : _sumLate / _arrived):F1} s late, p95 {p95:F1} s, worst {_worstLate:F1} s ({_worstAt}); "
             + $"earliest arrival {(_lates.Count == 0 ? 0 : _lates[0]):F1} s; departures {_departed} ({_early} early, worst {_worstEarly:F1} s); missed {_missed}; "
-            + $"buses spawned {_traffic.BusesSpawned}, dropped {_traffic.BusesDropped} ({_traffic.BusesStuck} stuck), put back on time {_traffic.BusSnaps}; due samples {_due}");
-        string? failure = _arrived == 0 ? "no bus arrived at a stop"
-            : _worstLate > LateFails ? $"a bus arrived {_worstLate:F0} s late ({_worstAt}; fails over {LateFails:F0} s)"
-            : _early > 0 ? $"{_early} buses left a stop early"
+            + $"{Words} spawned {spawned}, dropped {dropped} ({stuck} stuck), put back on time {snaps}; due samples {_due}");
+        // the lateness distribution (#2070: N is picked from it)
+        double[] edges = [-60, -30, -10, 0, 10, 20, 30, 45, 60, 90];
+        var buckets = new int[edges.Length + 1];
+        foreach (double l in _lates)
+        {
+            int b = 0;
+            while (b < edges.Length && l >= edges[b]) b++;
+            buckets[b]++;
+        }
+        var parts = new List<string>();
+        for (int b = 0; b <= edges.Length; b++)
+            parts.Add($"{(b == 0 ? $"<{edges[0]:F0}" : b == edges.Length ? $">={edges[^1]:F0}" : $"{edges[b - 1]:F0}..{edges[b]:F0}")}: {buckets[b]}");
+        GD.Print($"[{Tag}] lateness (s): p10 {At(0.10):F1}, p50 {At(0.50):F1}, p90 {At(0.90):F1}, p95 {p95:F1}, p99 {At(0.99):F1}; {string.Join(", ", parts)}");
+        string? failure = _arrived == 0 ? $"no {Word} arrived at a stop"
+            : _worstLate > LateFails ? $"a {Word} arrived {_worstLate:F0} s late ({_worstAt}; fails over {LateFails:F0} s)"
+            : _early > 0 ? $"{_early} {Words} left a stop early"
             : _missed > 0 ? $"{_missed} stops missed"
-            : _traffic.BusesStuck > 0 ? $"{_traffic.BusesStuck} buses dropped stuck"
+            : stuck > 0 ? $"{stuck} {Words} dropped stuck"
             : null;
         Finish(failure is null ? $"ok ({_arrived} arrivals, worst {_worstLate:F1} s late, none early, none missed)" : "FAILED — " + failure);
     }
 
+    private int _standingFrames;
+
     private void Finish(string result)
     {
-        GD.Print($"[buscheck] RESULT: {result}");
+        GD.Print($"[{Tag}] RESULT: {result}");
         GetTree().Quit(result.StartsWith("ok") ? 0 : 1);
         SetProcess(false);
     }

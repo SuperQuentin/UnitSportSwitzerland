@@ -103,7 +103,8 @@ if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
 
 int failures = 0;
 string outDir = ArgValue("--out") ?? "roadgen_out";
-Directory.CreateDirectory(outDir);
+// (--design-from-osm's --out is the design's file, not a directory: made one, it could never be written)
+if (ArgValue("--design-from-osm") is null) Directory.CreateDirectory(outDir);
 bool baseline = !args.Contains("--no-baseline");
 bool writeObj = args.Contains("--obj");
 
@@ -201,7 +202,8 @@ else if (args.Contains("--design-check"))
         ArgValue("--out") ?? throw new ArgumentException("--design-check needs --out DIR (a scratch directory)"), sizes, Console.WriteLine,
         sweep: int.Parse(ArgValue("--sweep") ?? "0", CultureInfo.InvariantCulture),
         scopes: ArgValue("--rebuild-scopes") is { } rs ? rs.Split(';').Select(UnitSport.Tools.RoadGen.Design.DesignEdit.Scope.Parse).ToList() : null,
-        rebuildsOnly: args.Contains("--rebuilds-only"), only: ArgValue("--only"));
+        rebuildsOnly: args.Contains("--rebuilds-only"), only: ArgValue("--only"),
+        cellM: ArgValue("--cell") is { } cell ? double.Parse(cell, CultureInfo.InvariantCulture) : null);
 }
 else if (ArgValue("--design-from-osm") is { } osmFile)
 {

@@ -1,6 +1,7 @@
 using Godot;
 using UnitSport.Avatar;
 using UnitSport.Core;
+using UnitSport.Vehicles;
 using UnitSport.World.Rail;
 
 namespace UnitSport.Player;
@@ -22,7 +23,20 @@ public partial class FootPlayer
     /// <summary>The track network driven trains use here: the check's fixture when one is set, else the traffic's rails.</summary>
     public static ITrackNetwork? TrackOverride;
     private static LaneGraphTracks? _laneTracks;
-    private static ITrackNetwork RailNetwork => TrackOverride ?? (_laneTracks ??= new LaneGraphTracks(() => World.Traffic.Current?.Rails));
+    /// <summary>The rails here, for the driven train, its copies and the parked trains (<c>VehicleBody.Train.cs</c>).</summary>
+    internal static ITrackNetwork RailNetwork => TrackOverride ?? (_laneTracks ??= new LaneGraphTracks(() => World.Traffic.Current?.Rails));
+
+    /// <summary>
+    /// The network's rebuild count (<see cref="GraphTracks.Generation"/>) after taking the traffic's newest rails: each user
+    /// compares its own last seen (#2135), since only the first to refresh a shared network learns it changed.
+    /// </summary>
+    internal static int RailGeneration(ITrackNetwork net)
+    {
+        if (net is LaneGraphTracks lanes) lanes.Refresh();
+        return (net as GraphTracks)?.Generation ?? 0;
+    }
+
+    private int _trainGen = -1, _remoteGen = -1;
 
     /// <summary>A train is put down on a track this near the body, or not at all.</summary>
     public const float TrainReach = 30f;
@@ -42,14 +56,15 @@ public partial class FootPlayer
 
     /// <summary>The cab's controls on the HUD, named per device (#71, `new-action-three-devices`).</summary>
     private const string ControlsLine = "{throttle} / {brake} lever   {jump} emergency   {move_left} / {move_right} next switch   "
-        + "{shift_up} / {shift_down} reverser   {car_door} doors";
+        + "{shift_up} / {shift_down} reverser   {car_door} doors   {horn} horn";
 
     private void TrainPhysics(float dt, Train train)
     {
         Velocity = Vector3.Zero;
         if (_visual is not TrainVisual vis) { UpdateRideCamera(dt); return; }
         var net = RailNetwork;
-        if (net is LaneGraphTracks lanes && lanes.Refresh()) train.Path?.Resolve();
+        int gen = RailGeneration(net);
+        if (gen != _trainGen) { _trainGen = gen; train.Path?.Resolve(); }
         if (train.Path is null && !PutTrainDown(train, net, vis)) return;
         var path = train.Path!;
         var dyn = train.Dynamics;
@@ -79,6 +94,11 @@ public partial class FootPlayer
             if (door && !_trainDoorHeld) answer |= TrainDoors();
             _trainDoorHeld = door;
         }
+        // the horn (#2135): held to sound, H / D-pad left / VR R stick left or the desk's horn lever; a bot's HornHeld. Its
+        // press answers the deadman as any control does
+        bool horn = SeatIndex == 0 && (train.HornHeld || RideControls == null && PlayerInput.Held(PlayerInput.Horn));
+        if (horn && !train.Horn) answer = true;
+        train.Horn = horn;
         // pulling away shuts the doors; the traction waits for them
         if (!standing) train.DoorsWanted = false;
         train.Doors = Mathf.MoveToward(train.Doors, train.DoorsWanted ? 1f : 0f, Train.DoorRate * dt);
@@ -118,6 +138,8 @@ public partial class FootPlayer
         vis.SetDirection(dyn.Speed >= -0.05f);
         vis.SetLever(dyn.Emergency ? -1f : dyn.Lever);
         vis.SetDoors(train.Doors);
+        vis.SetCab(CabReading.Of(dyn, _trainLimit, train.Doors));
+        vis.Sound(dt, train.SoundCue());
         PlaceOnTrain(first);
         _motion.Speed = Mathf.Abs(dyn.Speed);
         _motion.YawRate = 0f;
@@ -172,10 +194,11 @@ public partial class FootPlayer
             ApplyRide(RideKind.OnFoot, Vector3.Zero);
             return false;
         }
-        int consist = Train.ConsistFor(spot.Leg.Piece.Kind);
+        // a parked train got back into keeps its consist (#2135); a new one takes the track's
+        int consist = train.KeepConsist ? train.Consist : Train.ConsistFor(spot.Leg.Piece.Kind);
         if (consist != train.Consist) train.UseConsist(consist);
-        if (vis.Consist != train.Consist) vis.Build(train.Consist);
-        TrailerCode = train.Consist + 1;
+        if (vis.Consist != train.Consist || vis.Reversed != train.Reversed) vis.Build(train.Consist, train.Reversed);
+        TrailerCode = train.Code;
         var heading = -GlobalTransform.Basis.Z;
         var (_, along) = spot.Leg.Piece.Sample(spot.S);
         bool forward = along.Dot(heading) >= 0f;
@@ -200,10 +223,15 @@ public partial class FootPlayer
     private void AnimateRemoteTrain()
     {
         if (_remoteRide is not Train train || _visual is not TrainVisual vis) return;
-        int consist = Mathf.Max(0, TrailerCode - 1);
-        if (vis.Consist != consist) { vis.Build(consist); foreach (var car in vis.Cars) AddCollisionExceptionWith(car); }
+        var (consist, reversed) = TrainParking.FromCode(TrailerCode);
+        if (vis.Consist != consist || vis.Reversed != reversed)
+        {
+            vis.Build(consist, reversed);
+            foreach (var car in vis.Cars) AddCollisionExceptionWith(car);
+        }
         var net = RailNetwork;
-        if (net is LaneGraphTracks lanes && lanes.Refresh()) _remoteLegs = [];
+        int gen = RailGeneration(net);
+        if (gen != _remoteGen) { _remoteGen = gen; _remoteLegs = []; }
         if (!ReferenceEquals(_remoteLegs, TrackLegs))
         {
             _remoteLegs = TrackLegs;
@@ -276,14 +304,80 @@ public partial class FootPlayer
         if (t.Length != _trainShown.Length || !t.Equals(_trainShown)) _trainHud.Text = _trainShown = t.ToString();
     }
 
-    /// <summary>Out of the cab (#71): beside the leading car's door on the ground; the train is not parked yet (a later PR).</summary>
+    /// <summary>
+    /// Out of the cab (#2135): refused above <see cref="Train.DismountSpeed"/> ("Stop the train to get out"); stopped, the train
+    /// is parked where it stands, rail-locked (<c>VehicleBody.Train.cs</c>: its legs and the head's place, posed on the track by
+    /// every peer), and the driver steps down beside the cab. False when refused.
+    /// </summary>
+    private bool ParkTrain(Train train)
+    {
+        if (Mathf.Abs(train.Dynamics.Speed) > train.DismountSpeed)
+        {
+            Announce("Stop the train to get out", false);
+            return false;
+        }
+        if (train.Path is { } path && Vehicles is { } vehicles)
+        {
+            // only the track under the train and a little either side: every leg must resolve on a peer to pose it there
+            path.Trim(30f, RollingStock.Length(train.Spec) + 30f);
+            vehicles.Park(CaptureVehicle(wrecked: false) with { Velocity = Vector3.Zero, EngineOn = false });
+        }
+        LeaveTrain(train);
+        return true;
+    }
+
+    /// <summary>A train's place for its <see cref="VehicleState"/>: the legs' ids and the head's <see cref="TrackPath.Along"/>; none off the track.</summary>
+    private (long[]? Ids, float Along) TrainPlace()
+    {
+        if (_ride is not Train { Path: { } path }) return (null, 0f);
+        path.WriteIds(_legIds);
+        return (_legIds.ToArray(), path.Along);
+    }
+
+    /// <summary>
+    /// Back in a parked train (#2135, from <see cref="EnterVehicle"/>): the same consist on the same track, facing the same way,
+    /// its reverser and doors as left; at the far end's cab (where <paramref name="stood"/> is nearer its door and the train has
+    /// one there) it is driven from that end, the consist and the route turned round. Where its track is not loaded here, it
+    /// is put down on the nearest track as a new one is, keeping its consist.
+    /// </summary>
+    private void ResumeTrain(VehicleState state, Vector3 stood)
+    {
+        var train = Train.Parked(state.Flags);
+        var net = RailNetwork;
+        _trainGen = RailGeneration(net);
+        var path = state.Track is { Length: > 0 } ids ? TrackPath.FromIds(net, ids) : null;
+        if (path != null)
+        {
+            path.PlaceAt(state.TrackArc);
+            float length = RollingStock.Length(train.Spec);
+            var lead = path.At(TrainParking.CabDoor).Pos;
+            Vector3? far = RollingStock.CabAtRear(train.Spec) ? path.At(length - TrainParking.CabDoor).Pos : null;
+            if (TrainParking.AtFarCab(stood, lead, far))
+            {
+                path = path.Reversed(length);
+                // the other end leads: its own reverser, forward from its cab
+                train.UseConsist(train.Consist, !train.Reversed);
+            }
+            path.Ensure(500f, length + 30f);
+        }
+        train.Path = path;
+        train.Tracks = net;
+        _ride = train;
+        TrailerCode = train.Code;
+        RefreshVisual(force: true);
+        if (_visual is TrainVisual vis) foreach (var car in vis.Cars) AddCollisionExceptionWith(car);
+    }
+
+    /// <summary>Down from the cab (#71): beside its door on the ground, where getting in again finds it (#2135).</summary>
     private void LeaveTrain(Train train)
     {
         var frame = GlobalTransform;
         var right = frame.Basis.X with { Y = 0 };
         right = right.LengthSquared() > 1e-6f ? right.Normalized() : Vector3.Right;
-        var spot = frame.Origin + right * 2.6f + Vector3.Up * 0.5f;
+        var door = (_visual as TrainVisual)?.CabDoor(far: false) ?? frame.Origin;
+        var spot = door + right * 2.4f + Vector3.Up * 0.5f;
         train.Path = null;
+        train.Horn = false;
         TrackLegs = [];
         if (_trainHud?.GetParent() is { } layer) { layer.QueueFree(); _trainHud = null; _trainShown = ""; }
         ApplyRide(RideKind.OnFoot, Vector3.Zero);

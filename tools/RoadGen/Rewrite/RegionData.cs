@@ -90,13 +90,14 @@ public sealed class RegionData
     public TileRewriter.Inputs On(IUnits units,
         Func<double, double, (double X, double Y)> fromLv95, Func<double, double, double, double> bearing, Func<double, double, (double E, double N)> toLv95,
         Func<TileId, (RoadTile? Tile, RawRoads.Key?[]? Keys)> roads, Func<IReadOnlyCollection<TileId>, IGround?> ground,
-        Func<TileId, BuildingTile?> buildings, Func<TileId, List<RawParking.Lot>>? parking, GantryContext? gantries)
+        Func<TileId, BuildingTile?> buildings, Func<TileId, List<RawParking.Lot>>? parking, GantryContext? gantries,
+        TileRewriter.BuildingCaches? shared = null)
     {
         var nodes = Nodes?.Moved(fromLv95);
         TileRewriter.UncontrolledTramCrossings = TileRewriter.UncontrolledCrossings(nodes);
         return new TileRewriter.Inputs
         {
-            Units = units, Roads = roads, Ground = ground, Buildings = buildings, Parking = parking,
+            Units = units, Roads = roads, Ground = ground, Buildings = buildings, Parking = parking, Shared = shared,
             Overlay = Overlay, OsmRail = Rail, Cantons = Cantons?.On(toLv95),
             RailNodes = RailNodes?.SwitchNodes(fromLv95) ?? [],
             RailPlatforms = RailNodes?.Platforms(fromLv95) ?? [], RailStations = RailStations?.On(fromLv95) ?? [],

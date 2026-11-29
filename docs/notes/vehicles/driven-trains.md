@@ -21,18 +21,62 @@
   poses every car (`TrainVisual`: `Section{k}` top-level `AnimatableBody3D`s, chords between their own pivots, lamps by
   direction). The HUD line under the view: notch, speed / limit (ahead), reverser, next switch, doors, alarms.
 - **Replication**: `TrackLegs` (long[], on change, protocol 99); a remote copy resolves them in its own network and finds the
-  head from the body (`Project`), else the cars in a line behind the first. The lever, doors and direction in `Anim`.
-- **Cab**: `HasCockpit`, the eye from `TrainVisual.EyeFrame` in the body's frame (`TrainEye`), the heavy cockpit pitch.
-- **Not done**: parking (getting out removes the train), pad and VR controls, bots (phase 3), dial needles, horn and sounds,
-  walking aboard, passengers.
-- **Checks**: `--traincheck [consist][,shots] --world flat` (the loop at its switch speed, 100 km/h then the full brake within
-  the computed distance, the deadman, every pivot within 5 cm); `tools/trainnetcheck.sh` (B sees A's cars on the track,
+  head from the body (`Project`), else the cars in a line behind the first. `Anim` (`Train.WritePose`): X the lever, Y the doors,
+  Z the signed speed (its sign the way it runs, as `AnimateRemote` reads it), W the alarms (bits 0-4) + 32 the horn + 64 emergency
+  (`Train.AlarmOf` / `HornOf` / `EmergencyOf`).
+- **Cab**: `HasCockpit`, the eye from `TrainVisual.EyeFrame` in the body's frame (`TrainEye`); the resting look `TrainCockpitPitch` (-0.32 rad, lower than a truck's -0.24) keeps the dials above
+  the HUD's two lines at 720p with the track ahead in view.
+- **Cab dials** (#2135): `TrainMeshBuilder.Instruments` puts a board at the desk's front, square to the eye, under the
+  windscreen's foot (above where the HUD's two lines sit at 720p) and builds it with `CockpitKit.Panel(face, eye, trim)` (the
+  kit's wheel-less plane): the speedometer in the middle (`RollingStock.SpeedoKmh`: the next 20 km/h past 110 % of the
+  consists' top speed, red from the top speed; FLIRT 180, Re 460 220, Re 420 120, metre gauge 80) with a yellow limit mark
+  (`Panel.Marker`), the main pipe on the driver's left and the brake cylinders on the right (0-6 bar; the pipe red under 3.5),
+  four lamps beside the speedometer (left: emergency over doors; right: deadman over protection). `CabReading` (pure, in
+  `TrainDynamics.cs`, tier 0) is what they show: the cylinders 3.8 bar at a full service, the pipe derived from them (5
+  released, 3.5 at a full service, 0 in emergency). `TrainCarRig.SetCab` sets the first car's leading cab only, each needle
+  turned or lamp shown on change (a quarter km/h, 0.02 bar); the needles and lamps are made on the first reading (the traffic's
+  trains carry only the faces), drawn to 40 m. A remote copy (`Train.AnimateRemote`): the speed from `Anim`'s Z, the cylinders
+  at the lever's notch, the lamps from the alarms and doors in `Anim`, no limit mark (not sent). Viewer: "Trains" has two
+  "cab dials" entries with set readings (`TrainCarRig.DialsAlone`).
+- **Sounds** (#2135): `Audio/TrainSounds` (static loops: the horn's two tones, traction, air hiss, brake squeal, door beeps and
+  slide, the door thump, the deadman buzzer), `Player/TrainSoundMix` (pure, tier 0 `TrainSoundTests`: gains and pitches from a
+  `TrainSoundCue`), `Avatar/TrainCabSounds` (spatial players on the leading car, `TrainVisual.Sounds`, set only on change; its
+  `[SoundShowcase("Train")]` mixes scenes offline). The owner steps it from its dynamics (`Train.SoundCue`), a remote copy from
+  `Anim` (`TrainSoundCue.From`), so both hear the same train. The horn: a Makrofon-type pair at UIC 644 / EN 15153-2's 660 Hz
+  and 370 Hz, held it sounds high then low (a tap: high alone); its press answers the deadman. Motors: under power as the notch,
+  a murmur coasting, the electric brake's whine at speed, pitch `0.32 + v/24`. Air: the mix's own cylinder lag (the dynamics'
+  times) hisses while it fills or empties. Squeal under the brake below 25 km/h. Not modelled: rolling noise, rail joints,
+  the protection's warning tone, the reverser (a remote copy does not know it: power at reverser 0 still whines).
+- **Parking** (#2135, PR #2142): E out of the cab is refused above `DismountSpeed` 1 m/s ("Stop the train to get out"); at a
+  stand `FootPlayer.ParkTrain` trims the route to the train (+30 m either side) and parks a `VehicleBody` (`VehicleState`:
+  `Flags` = `TrainParking.Pack`: consist, leading end, reverser, doors; `Track` = the legs' ids, `TrackArc` = the head's
+  `TrackPath.Along`; protocol 100), the driver down beside the cab's door. `VehicleBody.Train.cs`: rail-locked (no physics,
+  never shoved or beamed, asleep for good), its `TrainVisual` built headless too (the cars are its collision; the body's
+  boxes, a line of cars from `Train.ExtraBoxes`, are off), posed on every peer from `FromIds` + `PlaceAt` in that peer's
+  `FootPlayer.RailNetwork`, in a line behind the first car where it does not resolve (tried again every 2 s); posed again only
+  on a rebuild (`GraphTracks.Generation`, which every user of the shared network compares, as only the first `Refresh` caller
+  learns of one) or when the body moves (an origin shift). Got into at either cab: `VehicleReach` takes `TrainCabs` (each
+  cab's door `TrainParking.CabDoor` 3 m in from its end, reach 3 m); `FootPlayer.ResumeTrain` puts it back on the same legs,
+  and at the far cab (`RollingStock.CabAtRear`: units and push-pull sets, never a goods train) drives it from that end:
+  `RollingStock.Reversed` (slots turned round) and `TrackPath.Reversed` (the head at the old rear). The far end leads in
+  `TrailerCode`'s 256 bit (`TrainParking.Code`). A dedicated server keeps it like any vehicle (`MayPark`: an admin's, as
+  every conjured vehicle); where its track is not loaded on getting in, it is put down on the nearest track, its consist kept.
+- **Not done**: walking aboard, passengers, a lit cab (the dials are backlit, the cab is not); a parked train the object
+  containers kept across a restart poses only if the tiles' piece ids are the same.
+- **Checks**: `--traincheck [consist][,shots|,park] --world flat` (the loop at its switch speed, 100 km/h then the full brake
+  within the computed distance, the deadman, every pivot within 5 cm; the horn's bit in `Anim` and its players high then low,
+  the doors' slide, beeps and thump, the motors, air, squeal and buzzer players; parking: out refused at speed, parked where it
+  stood, solid, still, back in at the cab and off along the track, in at the far cab driven from that end, a goods train at its
+  engine only, `park` that round alone; `shots`: the cab at a braked stand, running with the deadman's lamp, standing in
+  emergency, `train-NN-parked`); `tools/trainnetcheck.sh` (B sees A's cars on the track, hears its motors, horn and air brake,
+  sees A's parked train on the track and A back in; the server with `--admin-password test`, A logged in;
   `TRAINNET_EXTRA="--globe off"` in a worktree without the globe files).
 - **Controls on three devices** (#71 phase 3; rows in `xr/vr-action-map`, `Core/ControlsHelp` "Train", the HUD's second line
   through `InputHints`): the lever on throttle / brake (W S, RT LT; VR: the triggers or the desk's lever gripped, `XrCabControls`
   "train" `Kind.Hold`), emergency on jump (Space, A; VR: a poke), the next switch on the steer (A D, the stick), the reverser on
   shift up / down standing (Shift Ctrl, RB LB; VR: a spring lever), the doors on the door action standing (G, X; VR: a poke), the
-  deadman answered by any control or tuck_boost (Shift, X). Horn and sounds: not yet.
+  deadman answered by any control or tuck_boost (Shift, X), the horn held (H, D-pad ←; VR: R stick ←, or the desk's horn lever
+  `Kind.Hold` pushed down; a bot's `Train.HornHeld`).
 - **Bots** (#837, row in `bots/bot-capability-map`): `TrainDriver.Controls(me)` as `RideControls` (holds the cab's target),
   `TrainDriver.Choose` for the next switch, `FootPlayer.TrainReverser` / `TrainDoors`; on a dedicated server there is no rail
   network yet (the traffic's rail graph is client-side until #2062).
