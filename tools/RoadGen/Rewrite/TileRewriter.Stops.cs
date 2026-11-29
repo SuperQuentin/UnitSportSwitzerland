@@ -44,7 +44,17 @@ public static partial class TileRewriter
         var off = new PriorityPlanner.Clearance(result.Ribbons.Where(r => result.Network.Links[r.LinkId].Tag is not Source { Segment.Class: RoadClass.Railway }),
             result.Junctions);
         var zebras = Zebras(paint, block);
-        bool Clear(Vec2 p, double margin) => !inBuilding(p) && off.IsClear(p, margin) && !zebras.Any(z => z.At.DistanceTo(p) < z.Radius + StopZebraClear);
+        // what is already placed (every stop's totem and furniture): a circle each, round its footprint
+        var taken = new List<(Vec2 At, double Radius)>();
+        bool Clear(Vec2 p, double margin) => !inBuilding(p) && off.IsClear(p, margin) && !zebras.Any(z => z.At.DistanceTo(p) < z.Radius + StopZebraClear)
+            && !taken.Any(t => t.At.DistanceTo(p) < t.Radius + margin);
+        void Take(Vec2 at, double length, double depth)
+        {
+            // a long piece as circles along its length, so its ends are kept and the walkway beside it is not
+            double r = depth * 0.5 + 0.1;
+            int n = Math.Max(1, (int)Math.Ceiling(length / depth));
+            for (int i = 0; i < n; i++) taken.Add((at + (n == 1 ? new Vec2(0, 0) : _takeDir * ((i + 0.5) / n - 0.5) * length), Math.Max(r, length / n * 0.5 + 0.1)));
+        }
         var placed = new List<(string Id, int Side, Vec2 At)>();
         foreach (var stop in stops)
         {
@@ -67,6 +77,8 @@ public static partial class TileRewriter
             if (totemAlong is not { } ta) { stats.BusStopsUnplaced++; continue; }
             float y = k.Height + (float)(sidewalk ? kerbH : 0);
             Emit(signs, block, At(ta, totemOut), y, -k.Dir, PointPropType.BusStop, 0, StopPieces.TotemHeight);
+            _takeDir = k.Dir;
+            Take(At(ta, totemOut), StopPieces.TotemWidth, StopPieces.TotemWidth);
             stats.BusStops++;
 
             // a shelter, else a bench, at the back of the sidewalk behind the totem (the bus's doors are behind its front)
@@ -88,6 +100,7 @@ public static partial class TileRewriter
                 double start = ta - 1.0 - length * 0.5;
                 if (Slide(start, a => Footprint(At, a, outward, length, depth).All(q => Clear(q, 0.15)), 10, upstreamFirst: true) is not { } sa) continue;
                 Emit(signs, block, At(sa, outward), y, -k.Out, PointPropType.StopFurniture, (byte)piece, height);
+                Take(At(sa, outward), length, depth);
                 stats.StopShelters++;
                 placedShelter = true;
                 // the bin at its downstream end, by the walkway
@@ -102,6 +115,7 @@ public static partial class TileRewriter
                 if (Slide(ta - 3.0, a => Footprint(At, a, outward, 1.9, 0.5).All(q => Clear(q, 0.1)), 8, upstreamFirst: true) is { } ba)
                 {
                     Emit(signs, block, At(ba, outward), y, -k.Out, PointPropType.StopFurniture, (byte)StopPiece.Bench, 0.9f);
+                    Take(At(ba, outward), 1.9, 0.5);
                     stats.StopBenches++;
                     TryBin(ba + 1.4, outward);
                 }
@@ -111,6 +125,7 @@ public static partial class TileRewriter
             {
                 if (!Clear(At(along, outward), 0.2)) return;
                 Emit(signs, block, At(along, outward), y, -k.Out, PointPropType.StopFurniture, (byte)StopPiece.Bin, 1.0f);
+                Take(At(along, outward), 0.4, 0.4);
                 stats.StopBins++;
             }
         }
@@ -154,6 +169,9 @@ public static partial class TileRewriter
         return 0f;
     }
 
+    // the stop being placed's way along the kerb, for Take's circles (one pass at a time: RoadGen runs a block per thread)
+    [ThreadStatic] private static Vec2 _takeDir;
+
     /// <summary>OSM's yes / no, null when unknown.</summary>
     private static bool? Want(string tag) => tag.Trim().ToLowerInvariant() switch
     {
@@ -180,8 +198,18 @@ public static partial class TileRewriter
     /// <summary>A piece's footprint corners and middle, <paramref name="length"/> along the kerb and <paramref name="depth"/> out.</summary>
     private static Vec2[] Footprint(Func<double, double, Vec2> at, double along, double outward, double length, double depth)
     {
+        // its two long edges and its middle line, every half metre: a totem or post between the corners is found too
         double l = length * 0.5, d = depth * 0.5;
-        return [at(along, outward), at(along - l, outward - d), at(along + l, outward - d), at(along + l, outward + d), at(along - l, outward + d)];
+        int n = Math.Max(2, (int)Math.Ceiling(length / 0.5) + 1);
+        var points = new Vec2[n * 3];
+        for (int i = 0; i < n; i++)
+        {
+            double a = along - l + length * i / (n - 1);
+            points[i * 3] = at(a, outward - d);
+            points[i * 3 + 1] = at(a, outward);
+            points[i * 3 + 2] = at(a, outward + d);
+        }
+        return points;
     }
 
     /// <summary>A stop's carriageway: the kerb point nearest it on the stop's side, the buses' way, out of the road, the road height there.</summary>

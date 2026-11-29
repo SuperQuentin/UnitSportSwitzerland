@@ -10,8 +10,11 @@ namespace UnitSport.World.Stops;
 /// </summary>
 public static class StopBoards
 {
-    /// <summary>A totem takes the board of the nearest platform within this (m): RoadGen stands it behind the kerb, slid up to 6 m.</summary>
-    public const double Reach = 25;
+    /// <summary>
+    /// A totem takes the board of the nearest platform within this (m): RoadGen stands it behind the kerb nearest the route point,
+    /// slid up to 6 m, and a GTFS platform lies up to 32 m off the route (TPG 8, #2064): Palexpo's totem missed its board at 25 m.
+    /// </summary>
+    public const double Reach = 40;
 
     private static List<(EcefPos At, StopBoard Board)>? _boards;
     private static readonly object Gate = new();
