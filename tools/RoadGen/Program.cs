@@ -164,9 +164,10 @@ else if (args.Contains("--signal-check"))
 }
 else if (args.Contains("--design-check"))
 {
-    var sizes = (ArgValue("--block-sizes") ?? "6,2,1").Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToList();
+    var sizes = (ArgValue("--block-sizes") ?? "6").Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToList();
     return UnitSport.Tools.RoadGen.Design.DesignCommands.Check(ArgValue("--design-check") ?? "test-region",
-        ArgValue("--out") ?? throw new ArgumentException("--design-check needs --out DIR (a scratch directory)"), sizes, Console.WriteLine);
+        ArgValue("--out") ?? throw new ArgumentException("--design-check needs --out DIR (a scratch directory)"), sizes, Console.WriteLine,
+        sweep: int.Parse(ArgValue("--sweep") ?? "0", CultureInfo.InvariantCulture));
 }
 else if (ArgValue("--design-dump") is { } dumpPath)
 {

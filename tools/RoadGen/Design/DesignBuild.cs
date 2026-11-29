@@ -29,8 +29,12 @@ public sealed class DesignBuild
     public required IReadOnlyDictionary<(int E, int N), Block> Blocks { get; init; }
     /// <summary>The blocks this build ran (all for a full build).</summary>
     public required IReadOnlyList<(int E, int N)> Ran { get; init; }
-    /// <summary>The tiles an edit changed the input of (empty for a full build).</summary>
+    /// <summary>The tiles a rebuild replaced (every tile when it built whole, none for a full build).</summary>
     public required IReadOnlySet<TileId> Changed { get; init; }
+    /// <summary>A rebuild's edit: what changed, what it reaches, the context planned again (null for a full build).</summary>
+    public DesignEdit? Edit { get; init; }
+    /// <summary>A rebuild's build of its context alone (null for a full build or one built whole).</summary>
+    public DesignBuild? Part { get; init; }
     public required TileRewriter.Stats Stats { get; init; }
     public required TimeSpan Elapsed { get; init; }
     /// <summary>The stage's numbers and lines, as a file run logs them.</summary>
@@ -69,44 +73,51 @@ public sealed class DesignBuild
         Cantons: compiled.Cantons, Decorate: compiled.Zones.MarkBorders);
 
     /// <summary>
-    /// <paramref name="edited"/> built from this build (#2069): only the blocks the edit touches run, every other tile is kept. A
-    /// block runs when it holds a tile whose input changed (<see cref="ChangedTiles"/>) or read one in this build (its halo, a line
-    /// followed out of it); a change to the area, the ids or the build options builds it whole. The result equals a full build of
-    /// <paramref name="edited"/> (<c>--design-check</c> checks it).
+    /// <paramref name="edited"/> built from this build (#2077): only the roads the edit reaches are planned again, every other tile is
+    /// kept. The edit's <see cref="DesignEdit"/> names the tiles whose bytes it may change (the roads a few hops of the road graph from
+    /// what changed, old and new) and the roads those tiles are planned from (every road near them and a few hops beyond); that
+    /// context is built alone, as a design of its own on the same blocks, and its tiles replace those. A change to the area, ids,
+    /// names or zones, or a context of more than <paramref name="maxShare"/> of the roads, builds it whole. The result equals a full
+    /// build of <paramref name="edited"/> (<c>--design-check</c> checks every edit kind and a sweep of edits).
     /// </summary>
-    public DesignBuild Rebuild(RoadDesign edited, Action<string>? log = null)
+    public DesignBuild Rebuild(RoadDesign edited, Action<string>? log = null, DesignEdit.Scope? scope = null, double maxShare = 0.6)
     {
         var clock = Stopwatch.StartNew();
         var next = DesignCompiler.Compile(edited);
-        if (!SameFrame(Compiled.Design, edited)) return Run(next, Options, log);
+        var edit = DesignEdit.Between(Compiled.Design, edited);
+        if (!SameFrame(Compiled.Design, edited) || edit.Zones) return Whole(next, edit, clock, log);
+        var wanted = new HashSet<TileId>(next.Region.RoadTiles.Where(next.Region.RawRoads.ContainsKey));
+        if (edit.IsEmpty)
+            return new DesignBuild
+            {
+                Compiled = next, Options = Options, Tiles = Tiles, Blocks = Blocks, Ran = [], Changed = new HashSet<TileId>(), Edit = edit,
+                Stats = Stats, Elapsed = clock.Elapsed, Log = [],
+            };
 
-        var changed = ChangedTiles(Compiled, next);
-        int size = Options.BlockSize;
-        bool Runs(HashSet<TileId> block)
-        {
-            var key = MemoryTileLoop.BlockKey(block.First(), size);
-            return block.Overlaps(changed) || Blocks.TryGetValue(key, out var before) && before.Reads.Overlaps(changed);
-        }
-        var lines = new List<string>();
-        void Log(string s) { lines.Add(s); log?.Invoke(s); }
-        var loop = new MemoryTileLoop(next.Region, StageOptions(next, Options), Log, Runs);
-        var stats = loop.Run(Log);
+        edit.Resolve(Compiled, next, scope ?? DesignEdit.Scope.Default);
+        if (edit.Context.Count > maxShare * edited.Roads.Count) return Whole(next, edit, clock, log);
+        var part = Run(edit.Reduced(edited), Options, log);
 
-        var ran = loop.Blocks.Select(b => MemoryTileLoop.BlockKey(b.First(), size)).ToList();
-        var ranSet = new HashSet<(int, int)>(ran);
-        var wanted = new HashSet<TileId>(next.Region.RoadTiles);
-        var tiles = Tiles.Where(t => wanted.Contains(t.Key) && !ranSet.Contains(MemoryTileLoop.BlockKey(t.Key, size)))
-            .ToDictionary(t => t.Key, t => t.Value);
-        foreach (var (id, (tile, bytes)) in loop.Output) tiles[id] = new BuiltTile(tile, bytes);
-        // the blocks after the edit: those it ran, the rest as before while they still hold a tile with roads
-        var blocks = new Dictionary<(int, int), Block>();
-        for (int i = 0; i < loop.Blocks.Count; i++) blocks[ran[i]] = new Block(ran[i], loop.Blocks[i], loop.Reads[i]);
-        foreach (var (key, block) in Blocks)
-            if (!blocks.ContainsKey(key) && block.Tiles.Any(wanted.Contains)) blocks[key] = block;
+        var tiles = Tiles.Where(t => wanted.Contains(t.Key) && !edit.Tiles.Contains(t.Key)).ToDictionary(t => t.Key, t => t.Value);
+        foreach (var id in edit.Tiles)
+            if (wanted.Contains(id))
+                tiles[id] = part.Tiles.TryGetValue(id, out var built) ? built
+                    : throw new InvalidOperationException($"rebuild: tile {id.E}-{id.N} has roads but its context built none (#2077)");
         return new DesignBuild
         {
-            Compiled = next, Options = Options, Tiles = tiles, Blocks = blocks, Ran = ran, Changed = changed, Stats = stats,
-            Elapsed = clock.Elapsed, Log = lines,
+            Compiled = next, Options = Options, Tiles = tiles, Blocks = Blocks, Ran = part.Ran,
+            Changed = edit.Tiles.Where(wanted.Contains).ToHashSet(), Edit = edit, Part = part, Stats = part.Stats, Elapsed = clock.Elapsed, Log = part.Log,
+        };
+    }
+
+    /// <summary>A rebuild that builds the edited design whole.</summary>
+    private DesignBuild Whole(CompiledDesign next, DesignEdit edit, Stopwatch clock, Action<string>? log)
+    {
+        var whole = Run(next, Options, log);
+        return new DesignBuild
+        {
+            Compiled = next, Options = Options, Tiles = whole.Tiles, Blocks = whole.Blocks, Ran = whole.Ran, Changed = whole.Tiles.Keys.ToHashSet(),
+            Edit = edit, Stats = whole.Stats, Elapsed = clock.Elapsed, Log = whole.Log,
         };
     }
 

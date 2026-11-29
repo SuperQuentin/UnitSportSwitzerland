@@ -70,7 +70,7 @@ public static class DesignCommands
     /// (2) the in-memory build equals the file build tile for tile; (3) per block size, each of a few edits rebuilt partially equals a
     /// full build of the edited design; with the timings and how many blocks each rebuild ran.
     /// </summary>
-    public static int Check(string file, string outDir, IReadOnlyList<int> blockSizes, Action<string> log)
+    public static int Check(string file, string outDir, IReadOnlyList<int> blockSizes, Action<string> log, int sweep = 0)
     {
         var inv = CultureInfo.InvariantCulture;
         int bad = 0;
@@ -105,23 +105,34 @@ public static class DesignCommands
         log(string.Create(inv, $"[design-check] file build {fileStats.TilesWritten} tiles in {fileSeconds:F2} s, in memory {memory.Tiles.Count} in {memory.Elapsed.TotalSeconds:F2} s: {same}"));
         if (differ + missing != 0) bad++;
 
-        // (3) partial rebuilds
+        // (3) rebuilds of an edit (#2077): each equal to a full build of the edited design, byte for byte, with the timings
         var edits = Edits(design);
+        if (sweep > 0) edits.AddRange(Sweep(design, sweep));
         foreach (int size in blockSizes)
         {
             var options = new DesignBuildOptions(BlockSize: size);
             var full = DesignBuild.Run(c0, options);
             int againstSix = size == 6 ? 0 : DesignBuild.Differences(full.Tiles, memory.Tiles).Count;
             string vsSix = size == 6 ? "" : $"; {againstSix} tiles differ from the 6 km build";
-            log(string.Create(inv, $"[design-check] block size {size} km: full build {full.Blocks.Count} blocks, {full.Tiles.Count} tiles in {full.Elapsed.TotalSeconds:F2} s, reads per block {full.Blocks.Values.Average(b => b.Reads.Count):F1} tiles (max {full.Blocks.Values.Max(b => b.Reads.Count)}){vsSix}"));
+            log(string.Create(inv, $"[design-check] block size {size} km: full build {full.Blocks.Count} blocks, {full.Tiles.Count} tiles, {c0.Design.Roads.Count} roads in {full.Elapsed.TotalSeconds:F2} s{vsSix}"));
+            var partials = new List<double>();
+            var wholes = new List<double>();
             foreach (var (name, edited) in edits)
             {
                 var partial = full.Rebuild(edited);
                 var whole = DesignBuild.Run(edited, options);
                 var diffs = DesignBuild.Differences(partial.Tiles, whole.Tiles);
                 string verdict = diffs.Count == 0 ? "equal" : $"FAILED, {diffs.Count} tiles differ ({string.Join(", ", diffs.Take(6).Select(d => $"{d.E}-{d.N}"))})";
-                log(string.Create(inv, $"  {name,-34} {partial.Changed.Count,3} tiles changed, {partial.Ran.Count,3}/{whole.Blocks.Count} blocks rebuilt, partial {partial.Elapsed.TotalSeconds,6:F2} s, full {whole.Elapsed.TotalSeconds,6:F2} s: {verdict}"));
+                string scope = partial.Part is null ? "built whole" : $"{partial.Edit!.Reach.Count,3} roads reached, {partial.Changed.Count,2} tiles, context {partial.Edit.Context.Count,3} roads";
+                log(string.Create(inv, $"  {name,-36} {scope}: rebuild {partial.Elapsed.TotalMilliseconds,6:F0} ms, full {whole.Elapsed.TotalSeconds,6:F2} s: {verdict}"));
                 if (diffs.Count > 0) bad++;
+                partials.Add(partial.Elapsed.TotalMilliseconds);
+                wholes.Add(whole.Elapsed.TotalMilliseconds);
+            }
+            if (partials.Count > 0)
+            {
+                partials.Sort();
+                log(string.Create(inv, $"[design-check] {partials.Count} edits: rebuild median {partials[partials.Count / 2]:F0} ms (max {partials[^1]:F0}), full median {wholes.OrderBy(x => x).ElementAt(wholes.Count / 2):F0} ms"));
             }
         }
         log(bad == 0 ? "[design-check] RESULT: ok" : $"[design-check] RESULT: FAILED {bad}");
@@ -207,6 +218,86 @@ public static class DesignCommands
             string id = d.Signals[0].Id;
             d.Signals.RemoveAt(0);
             edits.Add(($"remove signal {id}", d));
+        }
+        // a junction moved: the node where most roads meet among those no signal is on, every road end there 2 m north-east
+        if (Junctions(design).Where(n => !IsNode(n.At)).OrderByDescending(n => n.Roads).ThenBy(n => n.At.E).ThenBy(n => n.At.N).FirstOrDefault() is { Roads: >= 3 } node)
+            edits.Add(($"move the junction at {node.At.E:F0},{node.At.N:F0} 2 m", MoveNode(Copy(), node.At, 1.5, 1.5)));
+        // a signal added on the first unlit junction
+        if (Junctions(design).Where(n => !IsNode(n.At) && n.Roads >= 3).OrderBy(n => n.At.E).ThenBy(n => n.At.N).FirstOrDefault() is { Roads: >= 3 } unlit)
+        {
+            var d = Copy();
+            d.Signals.Add(new DesignSignal { Id = "added-signal", At = unlit.At });
+            edits.Add(($"add a signal at {unlit.At.E:F0},{unlit.At.N:F0}", d));
+        }
+        return edits;
+    }
+
+    /// <summary>The design's nodes: every point where road ends meet, with how many roads end there.</summary>
+    public static List<(DesignPoint At, int Roads)> Junctions(RoadDesign design)
+    {
+        var nodes = new List<(DesignPoint At, int Roads)>();
+        foreach (var p in design.Roads.Where(r => r.Kind == DesignRoadKind.Road).SelectMany(r => new[] { r.Points[0], r.Points[^1] }))
+        {
+            int i = nodes.FindIndex(n => DesignValidator.Dist(n.At, p) < DesignValidator.NodeSnap);
+            if (i < 0) nodes.Add((p, 1)); else nodes[i] = (nodes[i].At, nodes[i].Roads + 1);
+        }
+        return nodes;
+    }
+
+    /// <summary>Every road point, signal and node at <paramref name="at"/> moved by (de, dn); the stretches clipped to the new lengths.</summary>
+    private static RoadDesign MoveNode(RoadDesign d, DesignPoint at, double de, double dn)
+    {
+        DesignPoint Moved(DesignPoint p) => DesignValidator.Dist(p, at) < DesignValidator.NodeSnap ? new DesignPoint(p.E + de, p.N + dn) : p;
+        foreach (var r in d.Roads)
+        {
+            for (int i = 0; i < r.Points.Count; i++) r.Points[i] = Moved(r.Points[i]);
+            if (r.Stretches is { } s) foreach (var row in s) row.To = Math.Min(row.To, DesignValidator.Length(r.Points));
+        }
+        foreach (var s in d.Signals)
+        {
+            s.At = Moved(s.At);
+            if (s.Nodes is { } n) for (int i = 0; i < n.Count; i++) n[i] = Moved(n[i]);
+        }
+        return d;
+    }
+
+    /// <summary>
+    /// <paramref name="count"/> more edits spread over the design (#2077), deterministic: every k-th road in id order in turn gets
+    /// its lanes changed, its sidewalks toggled, removed (with its crossings and the signals it held), or its first node moved.
+    /// </summary>
+    public static List<(string Name, RoadDesign Design)> Sweep(RoadDesign design, int count)
+    {
+        var edits = new List<(string, RoadDesign)>();
+        var roads = design.Roads.Where(r => r.Kind == DesignRoadKind.Road).OrderBy(r => r.Id, StringComparer.Ordinal).ToList();
+        if (roads.Count == 0) return edits;
+        int step = Math.Max(1, roads.Count / count);
+        for (int k = 0, i = 0; k < count && i < roads.Count; k++, i += step)
+        {
+            var road = roads[i];
+            var d = DesignJson.Read(DesignJson.Write(design));
+            var r = d.Roads.Single(x => x.Id == road.Id);
+            switch (k % 4)
+            {
+                case 0:
+                    r.Stretches = [new DesignStretch { From = 0, To = DesignValidator.Length(r.Points), Lanes = 3 }];
+                    edits.Add(($"sweep: {r.Id} 3 lanes", d));
+                    break;
+                case 1:
+                    r.Sidewalk = r.Sidewalk is null ? "both" : null;
+                    if (r.Stretches is { } s) foreach (var row in s) row.Sidewalk = null;
+                    edits.Add(($"sweep: {r.Id} sidewalks toggled", d));
+                    break;
+                case 2:
+                    d.Roads.Remove(r);
+                    d.Crossings.RemoveAll(c => c.Road == r.Id);
+                    var ends = d.Roads.Where(x => x.Kind == DesignRoadKind.Road).SelectMany(x => new[] { x.Points[0], x.Points[^1] }).ToList();
+                    d.Signals.RemoveAll(sg => (sg.Nodes ?? [sg.At]).Any(p => !ends.Any(e => DesignValidator.Dist(e, p) < DesignValidator.NodeSnap)));
+                    edits.Add(($"sweep: remove {r.Id}", d));
+                    break;
+                default:
+                    edits.Add(($"sweep: move {r.Id}'s first node 2 m", MoveNode(d, r.Points[0], 1.5, -1.5)));
+                    break;
+            }
         }
         return edits;
     }

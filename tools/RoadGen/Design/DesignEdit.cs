@@ -1,0 +1,159 @@
+namespace UnitSport.Tools.RoadGen.Design;
+
+using System.Text.Json;
+using UnitSport.Terrain.Format;
+
+/// <summary>
+/// What an edit changed between two designs of one frame (#2077), element by element by id, and what it can reach: the roads
+/// whose records may change (<see cref="Reach"/>: a few hops of <see cref="DesignGraph"/> from the changed ones, old and new
+/// places), the tiles they write into, and the roads those tiles are planned from (<see cref="Context"/>). A rebuild plans the
+/// context alone and keeps every other tile (<see cref="DesignBuild.Rebuild"/>, docs/notes/tools/roadgen-junction-rebuild.md).
+/// </summary>
+public sealed class DesignEdit
+{
+    /// <summary>How far an edit's effects and a tile's inputs reach: hops of the road graph, and the margin round a road's line (m).</summary>
+    public sealed record Scope(int ReachHops = 2, int ContextHops = 3, double Near = DesignGraph.Near, double TileMargin = 100, double BuildingReach = 200)
+    {
+        public static readonly Scope Default = new();
+    }
+
+    /// <summary>The ids of the roads added, removed or changed (any field), old or new.</summary>
+    public required HashSet<string> Roads { get; init; }
+    public required HashSet<string> Signals { get; init; }
+    public required HashSet<string> Crossings { get; init; }
+    public required HashSet<string> TramStops { get; init; }
+    public required HashSet<string> Buildings { get; init; }
+    /// <summary>Whether the zones (cantons) changed: their marks and heads, a whole build.</summary>
+    public required bool Zones { get; init; }
+
+    public bool IsEmpty => Roads.Count + Signals.Count + Crossings.Count + TramStops.Count + Buildings.Count == 0 && !Zones;
+
+    /// <summary>The roads whose records the edit may change (ids, in either design).</summary>
+    public HashSet<string> Reach { get; private set; } = [];
+    /// <summary>The tiles whose bytes the edit may change.</summary>
+    public HashSet<TileId> Tiles { get; private set; } = [];
+    /// <summary>The roads of the edited design those tiles are planned from.</summary>
+    public HashSet<string> Context { get; private set; } = [];
+
+    /// <summary>The changes from <paramref name="before"/> to <paramref name="after"/>, by id and JSON value.</summary>
+    public static DesignEdit Between(RoadDesign before, RoadDesign after)
+    {
+        var ctx = DesignJsonContext.Default;
+        return new DesignEdit
+        {
+            Roads = Changed(before.Roads, after.Roads, r => r.Id, ctx.DesignRoad),
+            Signals = Changed(before.Signals, after.Signals, s => s.Id, ctx.DesignSignal),
+            Crossings = Changed(before.Crossings, after.Crossings, c => c.Id, ctx.DesignCrossing),
+            TramStops = Changed(before.TramStops, after.TramStops, t => t.Id, ctx.DesignTramStop),
+            Buildings = Changed(before.Buildings, after.Buildings, b => b.Id, ctx.DesignBuilding),
+            Zones = JsonSerializer.Serialize(before.Zones, ctx.ListDesignZone) != JsonSerializer.Serialize(after.Zones, ctx.ListDesignZone),
+        };
+    }
+
+    private static HashSet<string> Changed<T>(IEnumerable<T> was, IEnumerable<T> now, Func<T, string> id,
+        System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> json)
+    {
+        var old = was.ToDictionary(id, x => JsonSerializer.Serialize(x, json), StringComparer.Ordinal);
+        var @new = now.ToDictionary(id, x => JsonSerializer.Serialize(x, json), StringComparer.Ordinal);
+        var changed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var key in old.Keys.Union(@new.Keys))
+            if (!old.TryGetValue(key, out var o) || !@new.TryGetValue(key, out var n) || o != n) changed.Add(key);
+        return changed;
+    }
+
+    /// <summary>
+    /// Works out <see cref="Reach"/>, <see cref="Tiles"/> and <see cref="Context"/>: the seeds (the changed roads; the roads at a
+    /// changed signal's nodes, a crossing's road; the roads near a changed tram stop or building), the roads within
+    /// <see cref="Scope.ReachHops"/> of them in the old design and the new, the tiles those lines come within
+    /// <see cref="Scope.TileMargin"/> of (and a changed building's), then every road of the edited design near those tiles and
+    /// <see cref="Scope.ContextHops"/> beyond, with every road at a node of a lit junction it holds.
+    /// </summary>
+    public void Resolve(CompiledDesign before, CompiledDesign after, Scope scope)
+    {
+        var (a, b) = (before.Design, after.Design);
+        var origin = b.Area.Origin;
+        var oldGraph = new DesignGraph(a.Roads, scope.Near);
+        var newGraph = new DesignGraph(b.Roads, scope.Near);
+
+        var seeds = new HashSet<string>(Roads, StringComparer.Ordinal);
+        void RoadsAt(RoadDesign d, IEnumerable<DesignPoint> points)
+        {
+            var at = points.ToList();
+            foreach (var r in d.Roads)
+                if (at.Any(p => DesignGraph.Distance(r.Points, [p]) <= DesignGraph.Touch)) seeds.Add(r.Id);
+        }
+        void RoadsNear(RoadDesign d, DesignGraph g, double e0, double n0, double e1, double n1, double reach) =>
+            seeds.UnionWith(g.Within(e0, n0, e1, n1, reach));
+        foreach (var d in new[] { a, b })
+        {
+            var g = d == a ? oldGraph : newGraph;
+            foreach (var s in d.Signals.Where(s => Signals.Contains(s.Id))) RoadsAt(d, (s.Nodes ?? [s.At]).Append(s.At));
+            foreach (var c in d.Crossings.Where(c => Crossings.Contains(c.Id))) seeds.Add(c.Road);
+            foreach (var t in d.TramStops.Where(t => TramStops.Contains(t.Id))) RoadsNear(d, g, t.At.E, t.At.N, t.At.E, t.At.N, 60);
+            foreach (var x in d.Buildings.Where(x => Buildings.Contains(x.Id))) RoadsNear(d, g, x.Min.E, x.Min.N, x.Max.E, x.Max.N, scope.BuildingReach);
+        }
+
+        // the roads the edit reaches, in the old design (records that go) and the new (records that come)
+        var reach = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var g in new[] { oldGraph, newGraph })
+        {
+            reach.UnionWith(g.Around(seeds, scope.ReachHops));
+            reach.UnionWith(g.AlongStrokes(seeds));   // a street's bike path layout, decided along its chain
+        }
+        Reach = reach;
+
+        var tiles = new HashSet<TileId>();
+        foreach (var d in new[] { a, b })
+            foreach (var r in d.Roads.Where(r => reach.Contains(r.Id)))
+                tiles.UnionWith(DesignGraph.TilesOf(r, origin, scope.TileMargin));
+        foreach (var d in new[] { a, b })
+            foreach (var x in d.Buildings.Where(x => Buildings.Contains(x.Id)))
+                for (double e = x.Min.E; ; e = Math.Min(x.Max.E, e + 500))
+                {
+                    for (double n = x.Min.N; ; n = Math.Min(x.Max.N, n + 500))
+                    {
+                        tiles.Add(TileId.FromLv95(e + origin.E, n + origin.N));
+                        if (n >= x.Max.N) break;
+                    }
+                    if (e >= x.Max.E) break;
+                }
+        Tiles = tiles;
+
+        // what those tiles are planned from: every road of the edited design near one, and the graph a few hops round them
+        var near = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var t in tiles)
+        {
+            double e0 = t.E * 1000.0 - origin.E, n0 = t.N * 1000.0 - origin.N;
+            near.UnionWith(newGraph.Within(e0, n0, e0 + 1000, n0 + 1000, scope.TileMargin));
+        }
+        var context = newGraph.Around(near, scope.ContextHops);
+        context.UnionWith(newGraph.AlongStrokes(near));
+        // a lit junction is lit whole: every road at every node of a signal one of the context's roads ends at
+        bool grown;
+        do
+        {
+            grown = false;
+            foreach (var s in b.Signals)
+            {
+                var nodes = (s.Nodes ?? [s.At]).Append(s.At).ToList();
+                var at = b.Roads.Where(r => nodes.Any(p => DesignGraph.Distance(r.Points, [p]) <= DesignGraph.Touch)).Select(r => r.Id).ToList();
+                if (!at.Any(context.Contains)) continue;
+                foreach (var id in at) grown |= context.Add(id);
+            }
+        } while (grown);
+        Context = context;
+    }
+
+    /// <summary>The edited design with its <see cref="Context"/> roads alone: their signals, crossings and stops; every building and zone.</summary>
+    public RoadDesign Reduced(RoadDesign edited)
+    {
+        var d = DesignJson.Read(DesignJson.Write(edited));
+        var keep = Context;
+        d.Roads = d.Roads.Where(r => keep.Contains(r.Id)).ToList();
+        var ends = d.Roads.Where(r => r.Kind == DesignRoadKind.Road).SelectMany(r => new[] { r.Points[0], r.Points[^1] }).ToList();
+        bool End(DesignPoint p) => ends.Any(e => DesignValidator.Dist(e, p) < DesignValidator.NodeSnap);
+        d.Signals = d.Signals.Where(s => (s.Nodes ?? [s.At]).All(End)).ToList();
+        d.Crossings = d.Crossings.Where(c => keep.Contains(c.Road)).ToList();
+        return d;
+    }
+}
