@@ -22,7 +22,7 @@ WebAssembly (`roadgen-wasm`).
   `signal_states.json` (.NET's `SignalPlan.State` for every group at 11 times, 6,688 samples on the test region), and with
   `OTHER` the two `region.json` byte for byte. Native vs wasm without building the region in wasm (14 min interpreted):
   `node tools/traffic-web/wasm-export.mjs <wasm site> <native region dir> OUT` copies the native tiles into the runtime's in-memory
-  file system and exports them there; then `check.ts OUT <native export dir>` (byte-identical on Nov 29: schema 3 `2545cfad...`, 7,964,769
+  file system and exports them there; then `check.ts OUT <native export dir>` (byte-identical on Nov 29: schema 3 `b1cc9c8b...`, 7,964,833
   bytes).
 
 ## Conventions
