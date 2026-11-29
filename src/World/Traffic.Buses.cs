@@ -275,7 +275,10 @@ public partial class Traffic
         foreach (var (b, line) in where)
         {
             var ride = b.Bus!;
+            // (one standing at its stop stays there, its dwell kept: re-laid, it would count the stop as passed, #2070)
+            var (next, since) = (ride.Next, ride.StandSince);
             if (PieceAt(set, ride.Map.Line, line) is not { } map || !LayBus(b, map, line)) ride.Left = true;
+            else if (!double.IsNaN(since)) (ride.Next, ride.StandSince) = (next, since);
         }
     }
 
