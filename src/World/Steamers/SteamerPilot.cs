@@ -108,13 +108,23 @@ public sealed class SteamerPilot
         return _route[i].Lerp(_route[i + 1], t);
     }
 
+    /// <summary>
+    /// Finds the boat on the whole route, nearest to <paramref name="hint"/> m along it among the closest legs: once, where it
+    /// is put on the water mid-route (its progress was 0, and <see cref="Step"/> only looks round the last one).
+    /// </summary>
+    public void Locate(Vector2 at, float hint)
+    {
+        Progress = hint;
+        Progress = Project(at, float.MaxValue);
+    }
+
     /// <summary>The nearest point of the route to <paramref name="at"/> within the window round the last progress.</summary>
-    private float Project(Vector2 at)
+    private float Project(Vector2 at, float window = Window)
     {
         float best = float.MaxValue, bestAlong = Progress;
         for (int i = 0; i < _route.Length - 1; i++)
         {
-            if (_along[i + 1] < Progress - Window || _along[i] > Progress + Window) continue;
+            if (_along[i + 1] < Progress - window || _along[i] > Progress + window) continue;
             var a = _route[i];
             var ab = _route[i + 1] - a;
             float len2 = ab.LengthSquared();

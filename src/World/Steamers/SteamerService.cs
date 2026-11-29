@@ -135,7 +135,12 @@ public partial class SteamerService : Node
         private readonly GlobalPos[][] _routes;
         private SteamerPilot? _pilot;
         private int _pilotPattern = -1;
-        private double _lastNear;
+        private double _lastNear, _nextLog;
+        /// <summary>Its record with the boarding contract (#2105) while it sails: doors, dwell, riders, seats.</summary>
+        private TransitService.Vehicle? _transit;
+        /// <summary>The contract's line: every pattern's landings in order, one after another (a shuttle's out and back).</summary>
+        private readonly ServiceLine _service2105;
+        private readonly int[] _stopBase;
 
         public Bot? Captain { get; private set; }
         public SteamerRoster.Run Run { get; private set; }
@@ -163,6 +168,14 @@ public partial class SteamerService : Node
             _round = SteamerRoster.Round(line);
             _routes = line.Patterns.Select(p => p.Route.Select(r => GlobalPos.FromEcef(r.Pos)).ToArray()).ToArray();
             Run = SteamerRoster.At(line, _round, index, count, perTrip, Now);
+            _stopBase = new int[line.Patterns.Count];
+            var stops = new List<ServiceStop>();
+            for (int p = 0; p < line.Patterns.Count; p++)
+            {
+                _stopBase[p] = stops.Count;
+                foreach (var st in line.Patterns[p].Stops) stops.Add(new ServiceStop(st.Name, GlobalPos.FromEcef(st.Pos)));
+            }
+            _service2105 = new ServiceLine(TransitKind.Steamer, $"{line.Number} {line.Name}", stops.ToArray());
             Stop = 0;
             Alongside = true;
         }
@@ -220,6 +233,7 @@ public partial class SteamerService : Node
         public bool Boarded()
         {
             if (Captain == null) return false;
+            if (_transit is { Boarded: true }) return true;
             // a driven steamer's riders name its host's body (the contract's DeckKey, #2105)
             string key = Captain.Body.Name;
             foreach (var h in Humans()) if (h.DeckOn == key || h.RidingWith == Captain.Id) return true;
@@ -243,6 +257,10 @@ public partial class SteamerService : Node
             Captain = bot;
             _pilot = null;
             _pilotPattern = -1;
+            _located = false;
+            // the boarding contract (#2105): the service has its gangways, dwell, riders and seats from here
+            _transit = TransitService.Instance?.Register(TransitService.Hosted(bot.Body), _service2105);
+            if (_transit != null && Alongside) _transit.Arrived(GlobalStop, Departure(now));
             _lastNear = now;
             if (!Alongside) AlongsideSince = double.NaN;
             else AlongsideSince = now;
@@ -252,7 +270,12 @@ public partial class SteamerService : Node
 
         private void TakeOff(string why)
         {
-            if (Captain is { } c) BotDirector.Instance?.Remove(c.Id);
+            if (Captain is { } c)
+            {
+                TransitService.Instance?.Unregister(c.Body.Name);
+                BotDirector.Instance?.Remove(c.Id);
+            }
+            _transit = null;
             Captain = null;
             _pilot = null;
             GD.Print($"[steamers] {Label} off the water ({why}): on paper again");
@@ -269,6 +292,13 @@ public partial class SteamerService : Node
         }
 
         private GlobalPos _anchor;
+        private bool _located;
+
+        /// <summary>The landing's index in the contract's line.</summary>
+        private int GlobalStop => _stopBase[Trip.Pattern] + Math.Min(Stop, Pattern.Stops.Count - 1);
+
+        /// <summary>When it leaves its landing: the timetable's departure, at least the shortest stay from now (the run's end: the next run's).</summary>
+        private double Departure(double now) => Math.Max(Stop < Pattern.Stops.Count - 1 ? Run.DepartAt(Trip, Stop) : now + SteamerRoster.MinDwell, now + SteamerRoster.MinDwell);
 
         /// <summary>A place in the plan view of the route's anchor: (east, north) metres.</summary>
         private static Vector2 Flat(GlobalPos anchor, GlobalPos p)
@@ -282,6 +312,7 @@ public partial class SteamerService : Node
         {
             double now = Now;
             if (bot.Body.Vehicle is not Steamer ship || _service.Origin is not { } origin) return default;
+            if (_pilotPattern != Trip.Pattern) _located = false;
             var pilot = Pilot();
             var pos = ship.State.Position;
             var fwd = ship.State.Attitude * Vector3.Forward;
@@ -290,6 +321,21 @@ public partial class SteamerService : Node
             float heading = Mathf.Atan2(ahead.X - here.X, ahead.Y - here.Y);
             float speed = new Vector2(ship.State.Velocity.X, ship.State.Velocity.Z).Length();
             if (ship.State.Velocity.Dot(fwd) < 0) speed = -speed;
+            if (!_located)
+            {
+                // put on the water mid-route: where along it the timetable had it
+                double since = now - Run.Start;
+                double d = since < 0 ? Pattern.Stops[0].DistanceM : TransitSchedule.ScheduledDistance(Pattern, Trip, since);
+                pilot.Locate(here, (float)d);
+                _located = true;
+            }
+            if (now >= _nextLog)
+            {
+                _nextLog = now + 20;
+                GD.Print($"[steamers] {Label}: {pilot.Progress:F0} of {pilot.Length:F0} m to {Pattern.Stops[Math.Min(Stop, Pattern.Stops.Count - 1)].Name} "
+                    + $"({Pattern.Stops[Math.Min(Stop, Pattern.Stops.Count - 1)].DistanceM:F0}), {speed:F1} m/s, {Telegraph.Name(ship.Order)}, "
+                    + $"{(Alongside ? "alongside" : "under way")}{(_transit is { } tv ? $", doors {tv.Dwell.State}" : "")}");
+            }
 
             var stops = Pattern.Stops;
             int last = stops.Count - 1;
@@ -298,7 +344,8 @@ public partial class SteamerService : Node
                 // wait for the departure (late: the shortest stay); out of service it stays at its first landing
                 double depart = Stop < last ? Run.DepartAt(Trip, Stop) : double.PositiveInfinity;
                 bool may = now >= depart && now - AlongsideSince >= SteamerRoster.MinDwell
-                    && (Stop > 0 || SteamerRoster.InService(Line, SkySeconds));
+                    && (Stop > 0 || SteamerRoster.InService(Line, SkySeconds))
+                    && (_transit == null || _transit.MayLeave);
                 if (Stop == last)
                 {
                     // the run is over: the next run from here
@@ -308,13 +355,16 @@ public partial class SteamerService : Node
                         Run = next;
                         Stop = 0;
                         _pilot = null;
+                        // the next run's first landing is this one: a new dwell to its departure
+                        _transit?.Arrived(GlobalStop, Departure(now));
                     }
                 }
                 else if (may)
                 {
                     Alongside = false;
                     Stop++;
-                    ship.DoorsOpen = 0;
+                    if (_transit != null) _transit.Departing(GlobalStop);
+                    else ship.DoorsOpen = 0;
                 }
                 var hold = pilot.Step(here, heading, speed, ship.Order, (float)stops[Math.Min(Stop, last)].DistanceM, dt);
                 return Alongside ? new RideInput(hold.Ahead, hold.Astern, hold.Steer * 0.3f, false) : new RideInput(hold.Ahead, hold.Astern, hold.Steer, false);
@@ -327,7 +377,12 @@ public partial class SteamerService : Node
                 Alongside = true;
                 AlongsideSince = now;
                 Late = now - Run.ArriveAt(Trip, Stop);
-                ship.DoorsOpen = 3;
+                if (_transit != null)
+                {
+                    _transit.Arrived(GlobalStop, Departure(now));
+                    _transit.SetDelay(Late);
+                }
+                else ship.DoorsOpen = 3;
                 GD.Print($"[steamers] {Label} alongside {stops[Stop].Name}: {Late:F0} s {(Late >= 0 ? "late" : "early")}");
                 _service.Arrived?.Invoke(this, stops[Stop].Name, Late);
             }
