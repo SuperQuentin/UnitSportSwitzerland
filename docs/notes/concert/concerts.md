@@ -260,7 +260,8 @@
   lights along it hid the artist), on a riser track; a thrust's pit track keeps to stage left of the
   catwalk (it ran through it). The side track rides a trestle, its lens at least 6.5 m over the floor
   and 4 m over the deck, aimed at the artist with `CameraRig.Frame` (7 m of view at the artist: its
-  zoom follows the distance), over the crowd's heads. Crew zones (`Footprint`) are unchanged: flat.
+  zoom follows the distance), over the crowd's heads; in the round it runs along the deck's side
+  (`3 - hw .. hw - 3`), where no corner tower crosses its view. Crew zones (`Footprint`) stay flat.
 - The kit (`ConcertCameras.BuildKit`/`PlaceKit`): moving parts are nodes, built once. A dolly
   (`CamNDolly`: deck, wheels, column) rides its rails upright and along the track; it was a child of
   the camera head and swung with its pan and tilt (so did a tripod's leg). Rails, cables and the jib's
@@ -268,8 +269,9 @@
   along the parent's axes, so cables and the arm grew along the world's Z and missed their ends.
 - The wire cam's cables run from the roof's underside at its inner corners; its box tops out 4 m
   under them (26 m at most) and stops 6 m in front of an end stage's deck (it flew through the stage
-  roof, the flown PA and the screens); round a round stage's rig it orbits (`CameraRig.Column`) and
-  an operator is pushed out of the column.
+  roof, the flown PA and the screens); round a round stage's rig (towers and PA, `(hw + 4) * 1.42`
+  out) it orbits (`CameraRig.Column`) and an operator is pushed out of the column. An open air has no
+  roof: four masts at the field's corners carry the cables.
 - Three SubViewports sharing the world: IMAG (on the LED screens when the screen clip is
   `LightDesk.CameraClip`), program (1280x720) and the operator's viewfinder. They render only when
   wanted and near (900 m). IMAG's size is the Video setting "Concert screens" (256/512/1024 wide, 16:9,
@@ -297,9 +299,10 @@
   upright, along its rails and following it, the cables from the anchors to the wire cam (again after
   flying it), the box under the anchors; then the pit dolly and the side track see the artist's hips
   from both ends and the middle (a physics ray clear, the line 2.1 m over the floor past the
-  barrier). Windowed it shoots the kit from beside each rig (`kit_<seed>_<layout>_camN.png`) and each
+  barrier). Windowed it shoots the kit from beside each rig (`kit_<venue>_<seed>_<layout>_camN.png`) and each
   camera's view at both ends of its track (`view_*`). Layouts by seed (Geneva): 1 end south, 2 end
-  north, 3 round, 4 side west, 7 side east, 13 thrust. Without local tiles it runs on generated
+  north, 3 round, 4 side west, 7 side east, 13 thrust; `--at 2684005,1251786` is the Hallenstadion
+  (an arena), `--at 2600188,1196352` the Gurten (an open air, always end north). Without local tiles it runs on generated
   terrain, whose bumps put Geneva's protection floor at 1.28 m: the worst case for the floor.
 
 ## Songs by hand (#994)

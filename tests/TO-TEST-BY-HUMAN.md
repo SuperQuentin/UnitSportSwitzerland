@@ -1382,3 +1382,12 @@ In a window, Cartoon, `--frame earth --sun real --date 2027-07-15 --time 10 --oc
 - [ ] Drive a Moon rover (`--moonrovercheck open` area, or one from a colony depot) into a boulder → it stops or rides over it, never through.
 - [ ] `/goto mars 81 -40 4` and look round, then `/goto mars 72 -40 6` → frost to the horizon at 81°N, bare dust at 72°N (the cap's edge is ~77°N in July 2027); the cap's edge ragged, not a circle.
 - [ ] `/goto europa 0 -87`, T → ice blocks, solid from about knee size; their sunny faces glint at a low sun.
+
+## Concert cameras: the kit on the floor, the pit dolly and side track raised ([#2073](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2073), [#2059](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2059))
+
+In a window, on the real tiles (the checks ran on generated terrain), at Geneva during a show: `--concert 1` (end), `3` (round), `4` / `7` (side west / east), `13` (thrust), `--time 22`.
+
+- [ ] Walk to the pit dolly and the side track → the rails lie on the floor (pit) or on a trestle standing on it (side), never sunk into the boards or floating; the dolly rides them upright as it runs, its operator on its deck.
+- [ ] `/concert camera take 2`, then `take 3`, drive each to both ends → the artist stays in frame over the deck's edge and over the crowd's heads; on a thrust the pit dolly stops short of the catwalk.
+- [ ] Look up at the wire cam while `/concert camera take 4` flies it about → its four cables run from the roof's inner corners to the camera and follow it; it never flies into the stage's roof or screens (round: it circles the rig).
+- [ ] At an arena (Hallenstadion) and an open air (the Gurten) during a show → the tracks stand on the floor or the slope, the side track's trestle under the ceiling.

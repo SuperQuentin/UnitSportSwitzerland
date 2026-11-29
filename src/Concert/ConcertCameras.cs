@@ -142,6 +142,13 @@ public partial class ConcertCameras : Node3D
                 case RigKind.Wire:
                     _cables[i] = new MeshInstance3D[4];
                     for (int c = 0; c < 4; c++) _cables[i][c] = Box(this, new Vector3(0.03f, 0.03f, 1f), $"Cam{i + 1}Cable{c}");
+                    // an open air has no roof: its cables hang from four masts at the field's corners
+                    if (_plan.Event.Stadium.Kind == Terrain.Stadiums.VenueKind.OpenAir)
+                        foreach (var top in Anchors())
+                        {
+                            float foot = Floor?.Invoke(new Vector2(top.X, top.Z)) ?? 0f;
+                            Box(this, new Vector3(0.5f, top.Y - foot, 0.5f), $"Cam{i + 1}Mast").Position = new Vector3(top.X, (top.Y + foot) / 2, top.Z);
+                        }
                     break;
                 case RigKind.Jib:
                     // its foot a hair above the deck or the pitch: never coplanar (zfight)
@@ -199,7 +206,7 @@ public partial class ConcertCameras : Node3D
         _dollies[i] = dolly;
     }
 
-    /// <summary>The wire cam's four cables run from the roof's inner corners, at its underside.</summary>
+    /// <summary>The wire cam's four cables run from the roof's inner corners, at its underside (an open air's: its masts' tops).</summary>
     public Vector3[] Anchors()
     {
         var s = _plan.Event.Stadium;

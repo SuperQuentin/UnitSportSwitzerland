@@ -305,13 +305,14 @@ public sealed class CameraRig
             Track("Pit dolly", -hw + 2f, front + 1.3f, pitEnd, front + 1.3f, h + 1.1f, 0f, onArtist, 40f, 0f),
             // the side track on a trestle, its lens over the crowd's heads looking down past them at the artist (on
             // the floor it filmed the backs of heads); its zoom keeps the artist's size from both ends
-            Track("Side track", -track, 4f, -track, trackEnd, h + 4f, 6.5f, onArtist, 35f, 7f),
+            // in the round it runs along the deck's side, between its corner towers' lines of sight
+            Track("Side track", -track, plan.Round ? 3f - hw : 4f, -track, plan.Round ? hw - 3f : trackEnd, h + 4f, 6.5f, onArtist, 35f, 7f),
             new()
             {
                 Name = "Wire cam", Kind = RigKind.Wire, P = ((lo + hi) / 2) with { Y = Math.Clamp(16f, bottom, top) },
                 BoxMin = lo, BoxMax = hi, Target = onArtist, FovRest = 55f,
-                // a round stage's rig: the deck's corners and the canopy over its grid, with room
-                Column = plan.Round ? new Vector3(centre.X, e.RoofHeight + 4f, centre.Z) : default, ColumnRadius = plan.Round ? hw * 1.42f + 3f : 0f,
+                // a round stage's rig: its corner towers and flown PA (hw + 3.2 out each way) and the canopy over its grid
+                Column = plan.Round ? new Vector3(centre.X, e.RoofHeight + 4f, centre.Z) : default, ColumnRadius = plan.Round ? (hw + 4f) * 1.42f : 0f,
             },
             new()
             {

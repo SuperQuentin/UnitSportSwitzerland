@@ -74,7 +74,7 @@ public partial class ConcertCamProbe : Node
         await Wait(3.0);
         Shot("crew_kit.png");
         var cams = rig.Cameras;
-        string tag = $"{rig.Event.Seed}_{rig.Event.Layout}";
+        string tag = $"{rig.Event.Stadium.Name.Split(' ', ',')[^1]}_{rig.Event.Seed}_{rig.Event.Layout}";
         GD.Print($"[concertcam] seed {rig.Event.Seed}: {rig.Event.Layout} at {rig.Event.Stadium.Name}, deck {rig.Event.DeckHeight:F2} m");
         await KitShots(cams, tag);
         await Kit(cams);
@@ -216,13 +216,18 @@ public partial class ConcertCamProbe : Node
         var ahead = (plan.StagePoint(0, 0, 1) - o).Normalized();
         bool round = rig.Event.Layout == StageLayout.Center;
         float hw = rig.Event.Width / 2;
-        bool OverCrowd(Vector3 p) => round ? ((p - o) with { Y = 0 }).Length() > hw + 2.6f : (p - o).Dot(ahead) > 2.6f;
+        var right = (plan.StagePoint(1, 0, 0) - o).Normalized();
+        // past the barrier: in front of an end stage's, round a round one's square deck
+        bool OverCrowd(Vector3 p) => round ? MathF.Max(MathF.Abs((p - o).Dot(right)), MathF.Abs((p - o).Dot(ahead))) > hw + 2.6f : (p - o).Dot(ahead) > 2.6f;
         float s0 = r.S;
         foreach (float s in new[] { 0f, 0.5f, 1f })
         {
             r.S = s;
             var lens = r.Position;
-            var hit = cams.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(g * lens, g * hips));
+            // the probe's own player may stand on a round stage
+            var ray = PhysicsRayQueryParameters3D.Create(g * lens, g * hips);
+            if (_local() is { } me) ray.Exclude = new Godot.Collections.Array<Rid> { me.GetRid() };
+            var hit = cams.GetWorld3D().DirectSpaceState.IntersectRay(ray);
             float low = float.MaxValue;
             for (int k = 1; k < 40; k++)
             {
