@@ -218,7 +218,10 @@ public readonly record struct RoadAttributes(
     RoadSide Left = default,
     RoadSide Right = default,
     // #1107: more flags, in the record's pad byte
-    RoadAttrFlags2 More = RoadAttrFlags2.None)
+    RoadAttrFlags2 More = RoadAttrFlags2.None,
+    // #2113: the explicit cross section a design gave the road, while the network stage plans; never in ATTR (a file holds it as
+    // the segment's TRNS section), so a decoded record has none
+    ExplicitSection? Explicit = null)
 {
     /// <summary>Bytes written per record: the v3 24 and each side's shift (#120: 2 x 2 ushort).</summary>
     public const int RecordSize = 32;
