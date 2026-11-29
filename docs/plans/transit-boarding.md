@@ -7,7 +7,17 @@ The plan for #2105 (part of #77). Players board the timetabled vehicles the serv
 a stop, get on, sit or stand, ride, ask for a stop, get off, pay. It starts after #2062's P6
 (`docs/plans/server-traffic.md`), which puts the timetabled buses of #2064 on the server; the trams follow the same
 way, the CGN steamers (#379) are server-run already or soon, and the trains come after #71 and #2063's stations.
-Planned 2026-11-29 on `main` from a survey of what exists; no code yet.
+Planned 2026-11-29 on `main` from a survey of what exists.
+
+**Order changed (2026-11-29, the orchestrator's decision, the user having left it to it): B1, the contract, is built
+now with the CGN steamers as its first user**, since they are server-run already (#379, session `transit-standby-2`),
+so B1 does not wait for #2062's P6. This plan's session owns the contract; `transit-standby-2` plugs the steamer into it.
+B2-B6 for buses and trams follow P6 as planned; B7 shrinks to what the steamer needs past B1.
+
+**Found while starting B1**: the rider's place aboard is already on the wire. A deck walker replicates `DeckOn` (`v:` +
+a vehicle's name, or a host player's id), `DeckSection`, `DeckPos` and `DeckYaw`, and every other peer draws it on its
+copy of the vehicle (`FootPlayer.PlaceOnDeck`, #162). `NetAboard` below is that, extended to server-run vehicles; the
+server reads its riders from it.
 
 ## 1. What exists to build on
 
@@ -155,14 +165,15 @@ Each is one PR (or a small stack), with its done-bar and a net-tier check on a f
 
 | Phase | What | Done when |
 |---|---|---|
+| **B1** the contract, steamers first (now) | `World/TransitService`: a server-run vehicle registered with its line and stops; the transit record (line, next stop, delay, doors, stop lamp, seats) to every peer; riders read from `DeckOn`; the doors and dwell as the server's (a pure state machine: open on arrival, held while someone is on a door step, the closing chime, `MayLeave`); door buttons reopen only during a dwell; `Boarded` (never snap or cull); seats as sitting on the deck, handed out by the service (no claim, no host). The steamer's AI (#379) registers and respects `MayLeave` / `Boarded` | net tier `tools/transitnetcheck.sh`: a server-moved test vehicle with two stops (on a fixture): A walks aboard at stop 1 and sits; the vehicle leaves only with its doors shut; B sees A on the deck within 5 cm while it moves; the record's next stop and doors agree on both peers; A gets off at stop 2; the server's `Boarded` follows |
 | **B0** | #2062's P1-P6: traffic on the server, sent by paths, the timetabled buses on the server | #2062's own bars |
-| **B1** the contract | The transit record (`TrafficWire` block), `NetAboard`, the server's aboard tracking, seats by vehicle id, interest together, no snap or cull with riders, a boarded vehicle's region handover; the walkable bus model near | `tools/boardnetcheck.sh`: A waits at the fixture's stop, the bus stops, doors open, A walks aboard and sits; B sees A seated within 5 cm of the seat while the bus drives; the bus is never snapped (log) |
+| **B1b** buses on the contract | The transit record for traffic vehicles (a `TrafficWire` block), `DeckOn` naming a traffic vehicle, the walkable bus model near, a boarded vehicle's region handover | `tools/boardnetcheck.sh`: A waits at the fixture's stop, the bus stops, doors open, A walks aboard and sits; B sees A seated within 5 cm of the seat while the bus drives; the bus is never snapped (log) |
 | **B2** stops and doors | Request stops and waiting riders, door holding, kneeling, the closing chime, the stop button and `request_stop` on three devices, the terminus turn | net tier: a stop passed with nobody waiting or asking; served on A's request; B sees the lamp; A gets off and B sees A on the pavement; a rider in the door holds it |
 | **B3** information | `NextStopsDisplay` in the cabin on the live trip, arrival chime, the stops' boards on the live delay | net tier: both peers' displays show the same next stops and minutes; human row for the look |
 | **B4** trams | A walkable tram section and its deck, the same contract | net tier: B1-B2's check on the fixture's tram line |
 | **B5** fares | Network mode's check-in/out, GA and half-fare, unlock on alighting | tier 0 on the fare between two stops; net tier: A's bank charged on getting off, nothing with a GA |
 | **B6** NPC passengers and bots | Stop crowds, boarding and alighting events, seated figures; bots riding; capability-map rows | net tier: both peers see the same NPCs board at the same seats; a bot rides from stop A to B; cost measured (server and client) |
-| **B7** steamers | #379's server steamer on the contract: gangway as its door, benches, the ship tariff | net tier: two clients board at Nyon and ride to Yvoire together |
+| **B7** steamers | What the steamer needs past B1: the ship tariff (B5), its displays (B3) | net tier: two clients board at Nyon and ride to Yvoire together |
 | **B8** trains | #71's stock and #2063's platforms on the contract, multi-section decks, train timetable dwell | after #71 and #2063; net tier at a fixture station |
 
 ## 11. Risks and open questions

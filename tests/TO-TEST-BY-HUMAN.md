@@ -7,6 +7,14 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Separate railway tracks ([#2076](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2076), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
+
+On a region rewritten with this PR's RoadGen (`RoadGen --rewrite`), in a window, Cartoon, `--date 2027-07-15 --time 12`, at Lausanne station (`--at 2537800,1152050`).
+
+- [ ] Fly low along the line east of the station (2538500,1151650) → two tracks, each with its own rails on a ballast bed, the beds meeting between them with no flicker; no third track.
+- [ ] Watch the station throat west of the platforms (2537300,1152190) → the tracks run on through every switch, no gap in the rails and no grey patch at the split.
+- [ ] Wait for an AI train on the double track → it runs on the left track for its direction, wheels on the rails (not 2 m beside them).
+
 ## RoadGen in the browser: the lights page ([#2072](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2072), [#2061](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2061))
 
 `AOT=1 tools/traffic-web/build.sh E:/somewhere/traffic-web`, then `python -m http.server -d E:/somewhere/traffic-web/site 8765` and http://localhost:8765/ in Chrome or Edge, visible (checked headless only).

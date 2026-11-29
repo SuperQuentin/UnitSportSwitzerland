@@ -42,6 +42,7 @@ public partial class DebugMenu : CanvasLayer
     private DebugOverlay _overlay = null!;
     private ZFightOverlay _zfight = null!;
     private LanePlanDebug _lanes = null!;
+    private World.RailDebug _rails = null!;   // #2063: rail network views (World/RailDebug)
 
     private Control _panel = null!;
     private Label _readout = null!;
@@ -93,6 +94,7 @@ public partial class DebugMenu : CanvasLayer
         GetParent().CallDeferred(Node.MethodName.AddChild, _zfight);
         _lanes = new LanePlanDebug(_chunks, _origin, _earth);
         GetParent().CallDeferred(Node.MethodName.AddChild, _lanes);
+        GetParent().CallDeferred(Node.MethodName.AddChild, _rails = new World.RailDebug());
 
         var panel = new PanelContainer { Visible = false, Theme = UiTheme.Get() };
         panel.AddThemeStyleboxOverride("panel", UiTheme.GlassPanel(0.78f, 10, 10));
@@ -411,6 +413,7 @@ public partial class DebugMenu : CanvasLayer
         _overlay.Tiles = _overlay.Labels = _overlay.WorldOrigin = false;
         _zfight.On = false;
         _lanes.On = false;
+        _rails.On = false;
         _hiddenLayers = TileLayers.None;
         _hideHorizon = _hideReal = _hideGenerated = false;
         ApplyHidden();
@@ -450,6 +453,7 @@ public partial class DebugMenu : CanvasLayer
         Switch(grid, "trails", "Timing trails", false, on => { if (World.Traffic.Current is { } t) t.ShowTrails = on; },
             "The timing movers' trails alone, in their lights' colours: the starting stream green from its line to its first one,\n"
             + "the ending one yellow on amber, then red, ahead of its last one; they never overlap (#979).");
+        Switch(grid, "tracks", "Rail tracks", false, on => _rails.On = on, World.RailDebug.Tooltip);   // #2063
         Switch(grid, "endpoints", "Traffic endpoints", false, on => { if (World.Traffic.Current is { } t) t.ShowEndpoints = on; },
             "Generators (green), destinations (red), both (yellow): a post with an arrow along its heading,\n"
             + "a destination's ring in the colour its cars' ways are drawn in. Always shown with the traffic tool in hand.");
