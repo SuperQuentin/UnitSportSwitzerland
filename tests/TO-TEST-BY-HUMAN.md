@@ -7,6 +7,16 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Concert desk: tabs, camera switcher, info bubbles, open anywhere (PR [#2065](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2065), [#2060](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2060))
+
+At a concert (`--concert 11 --time 22`, real tiles), at the console and then 100 m away.
+
+- [ ] Mouse, at several window sizes and a phone-shaped one (`--mobile`): the desk fits the window, no tab needs a scroll bar at 16:9, the rows wrap when narrow; hover or click an (i) → its bubble says what the button does and its `/concert` command.
+- [ ] Pad: E / Y opens it; LB / RB step the tabs, the D-pad moves through the buttons and the sliders, A presses; a focused button shows its bubble beside it; B closes. Cameras tab: Cut on a card puts that camera on air (red border, ON AIR, the picture in its thumbnail); Operate takes it and closes the desk.
+- [ ] VR: grip the console or press Y; the ray clicks the tabs, buttons and cards, the bubbles show for the focused button; are the buttons and (i) markers big enough to hit?
+- [ ] Walk 100 m from the console, `/concert desk` and then F2 › Concert desk (pad: hold Back, aim, release) → it opens on the nearest show and stays open when you walk; Esc closes. Away from any concert the wedge says "No concert here".
+- [ ] Two players online: one operates a camera → the other's card says "Player N operates it" and its Operate is greyed with a tooltip; Leave frees it.
+
 ## The flip to earth: an old save's stores ([#1727](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/1727), [#1726](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1726))
 
 On a copy of a real player's `user://` from before the flip (containers with parked cars, an adventure file with opened chests, the phone's recents), host a game with no `--frame`.

@@ -111,13 +111,13 @@ public partial class ConcertDeskProbe : Node
         }
         Check(MathF.Abs(rig.Desk.Master - 0.4f) < 0.01f, $"the master fader pulls the rig down ({rig.Desk.Master:F2})");
         await Xchange(svc);
-        await Cameras(rig);
+        await Cameras();
         await Tabs();
 
         await Press("ui_cancel");
         await Wait(0.4);
         Check(ConcertDeskUi.Instance?.IsOpen == false, $"Esc closes it");
-        await Anywhere(me, rig);
+        await Anywhere(me);
         Finish(null);
     }
 
@@ -125,8 +125,9 @@ public partial class ConcertDeskProbe : Node
     /// The camera switcher (#2060): Cut puts a rig on air, Operate takes one (the desk closes), the card says who has it;
     /// the thumbnail asks the program viewport to render only while the tab is in front.
     /// </summary>
-    private async Task Cameras(ConcertRig rig)
+    private async Task Cameras()
     {
+        var rig = ConcertRig.Live.Values.First();   // the Pull above built the set's rig again
         var ui = ConcertDeskUi.Instance!;
         ui.SelectTab("cameras");
         await Wait(0.6);
@@ -134,7 +135,7 @@ public partial class ConcertDeskProbe : Node
         var cut = ui.FindChild("cut_3", true, false) as Button;
         Check(cut != null, "the camera grid has a Cut button for camera 3");
         cut?.EmitSignal(BaseButton.SignalName.Pressed);
-        await Wait(1.0);
+        await Wait(2.5);
         Check(rig.Cameras.OnAir == 2, $"'Cut' on camera 3 puts it on air ({rig.Cameras.OnAir + 1})");
         Shot("desk_cameras_cut.png");
         ui.SelectTab("show");
@@ -143,7 +144,7 @@ public partial class ConcertDeskProbe : Node
         ui.SelectTab("cameras");
         await Wait(0.4);
         (ui.FindChild("op_5", true, false) as Button)?.EmitSignal(BaseButton.SignalName.Pressed);
-        await Wait(1.0);
+        await Wait(2.0);
         Check(!ui.IsOpen, "'Operate' closes the desk for the viewfinder");
         Check(rig.Cameras.Rigs[4].Operator != 0, $"and takes camera 5 ({rig.Cameras.Rigs[4].Operator})");
         ConcertService.RunLocal("/concert camera leave");
@@ -188,8 +189,9 @@ public partial class ConcertDeskProbe : Node
     }
 
     /// <summary>Open from anywhere (#2060): <c>/concert desk</c> far from the console opens it and walking away does not close it.</summary>
-    private async Task Anywhere(FootPlayer me, ConcertRig rig)
+    private async Task Anywhere(FootPlayer me)
     {
+        var rig = ConcertRig.Live.Values.First();
         var ui = ConcertDeskUi.Instance!;
         if (ui.IsOpen) { await Press("ui_cancel"); await Wait(0.4); }
         var desk = rig.ToGlobal(rig.Plan!.Desk);

@@ -246,8 +246,11 @@ public partial class ConcertDeskUi : CanvasLayer
     private void ShowTab(int index)
     {
         _current = Mathf.Clamp(index, 0, _tabs.Count - 1);
-        for (int i = 0; i < _tabs.Count; i++) _tabs[i].Page.Visible = i == _current;
-        if (!_tabs[_current].Tab.ButtonPressed) _tabs[_current].Tab.SetPressedNoSignal(true);
+        for (int i = 0; i < _tabs.Count; i++)
+        {
+            _tabs[i].Page.Visible = i == _current;
+            _tabs[i].Tab.SetPressedNoSignal(i == _current);   // no signal means no group: unpress the others by hand
+        }
         _lastTab = _tabs[_current].Id;
         _scroll.ScrollVertical = 0;
         HideBubble(null, force: true);
