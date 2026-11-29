@@ -34,6 +34,11 @@ The issue's premise, "a two-track line is one centreline drawn twice", is only h
   Lausanne 1%, Geneva 3%) have no partner. Today's renderer draws the axis as two tracks ±2.2 m round it
   (`RoadFormat.TrackOffset`), **and** the partner row as a third: every double-track line shows three
   tracks, two of them in the wrong place, and the AI trains run on the phantom pair.
+- **All of CH** (every two-track axis row, sampled every 25 m): a partner row 2.5-6.5 m away on 91.9% of standard-gauge
+  surface samples, 87.7% on bridges, 61.7% in tunnels; metre gauge 77%; metro 63-88%; trams 72%. Spacing medians: standard
+  gauge 3.8 m (3.6-4.6 m holds most), metre gauge 4.0 m, metro 3.2 m, tram 3.4 m. The long partnerless stretches are the
+  base tunnels (Gotthard, Ceneri, Lötschberg: 124 km in 32 runs), whose other tube runs tens of metres away, and station
+  spreads, where island platforms push the partner past 6.5 m. Generated partners are needed only where neither applies.
 - **TLM matches OSM track for track.** Of the TLM samples, 90-95% lie within 0.5 m of a parallel OSM track
   (axis rows 92%, track rows 90-95%, sidings 90-91%; Geneva's main-line axis 77% within 0.5 m and 97% within 2 m;
   Lausanne's metro 59% / 84% within 1 m).
@@ -79,7 +84,7 @@ Pictures: the TLM rows over OSM at Lausanne and Martigny stations are attached t
 |---|---|---|
 | Track geometry, every track | **TLM** rows as they are, axis rows included as one track | Already separate; matches OSM within 0.5 m on 90%+; heights, bridges and tunnels come with it |
 | Topology (where tracks join) | **TLM** shared line ends | Lines split at every switch |
-| Missing partner track (axis `anzahl_spuren`=2 with no parallel row, 1-3%) | **Generated** at 4.0 m (the measured peak) | The fallback rule |
+| Missing partner track (axis `anzahl_spuren`=2 with no parallel rail within 60 m) | **Generated** 3.8 m away (metre gauge 4.0 m, the CH medians), on the side where the neighbours' tracks end | The fallback rule |
 | Gauge, rack, funicular, tunnel, bridge, level, on street, disused | **TLM** | Read today |
 | Role (main, branch, siding, yard, spur, crossover, industrial) | **OSM** `usage`/`service`, else TLM `anschlussgleis`/`achse_dkm` | OSM is finer; TLM tells main from siding |
 | Track number | **OSM** `railway:track_ref`, else platform `ref`, else generated (1, 2, ... from the station building's side) | ~50% coverage, in stations |
@@ -155,10 +160,12 @@ the existing seams: raw segments, `.keys` and the `IRoadSpace` grid. Nothing is 
    The axis row becomes a single track: the `DoubleTrack` flag stays in the raw file for older stages, and
    `lineTracks` is new.
 2. **Graph**: nodes at shared ends, snapped 0.1 m and layer-aware (`RailLayer`).
-3. **Lines and partners**: tracks run parallel 3-6 m apart over 50 m or more and point the same way.
-   They are grouped in order across the line. An axis row with `anzahl_spuren` 2 and no partner gets a
-   generated one at 4.0 m (metre gauge 3.6 m, to be measured). It goes on the side where the next switch's
-   diverging leg lies, else the right of the drawing. It is joined to the switches at both ends.
+3. **Lines and partners** (built in phase 2 as `Network/RailTracks`): an axis row with a parallel rail 2.5-6.5 m
+   away on at least 5% of its samples, or within 60 m on 30% (the other tube, a station spread), is one track.
+   Its partner side is recorded. A row whose nearest parallel rail is mostly an axis is that axis' partner.
+   An axis with neither gets a generated partner 3.8 m away (metre gauge 4.0 m), on the side where another line's
+   track ends beside its own ends, with its ends snapped onto those. With no such end it keeps today's doubled
+   drawing (counted).
 4. **Direction of running**: on a group of two main tracks, the left track as you face along the line
    is preferred that way. With more than two tracks, the outer pair. Station, siding and yard tracks are
    bidirectional with no preference. Tram (`Tramway`) lines run on the right.
