@@ -1,0 +1,104 @@
+// #2086: RoadGen for the editor, in the page's Web Worker (../worker.ts, RoadGenWasm's Validate and BuildDesign). One build at a
+// time: the worker is single-threaded and a build takes up to a minute in the browser (DesignBuild.Rebuild, #2069). An edit made
+// while one runs waits, and only the last one waiting is built after it. Each design is checked first (DesignValidator: fast),
+// so its errors come before its build.
+//
+// `rebuild` is the one call the editor makes. Today the worker builds from its last build with DesignBuild.Rebuild; #2077's
+// per-junction rebuild swaps in on the bridge (RoadGenWasm's Incremental), with no change here.
+
+import type { DesignError } from "./design.ts";
+
+export type BuildState = "starting" | "idle" | "checking" | "building" | "built" | "errors" | "failed";
+
+export interface BuildResult {
+  ok: boolean; errors: DesignError[]; full?: boolean; ran?: number; blocks?: number; tiles?: number; seconds?: number;
+}
+
+export interface BuildEvents {
+  /** The worker's state changed (`detail`: a line for the status bar). */
+  state(s: BuildState, detail: string): void;
+  /** A design's errors and warnings (`text`: the design they are about). */
+  checked(errors: DesignError[], text: string): void;
+  /** A design built: RoadGen's export (region.ts's Region) as text, and what the build did. */
+  built(regionJson: string, result: BuildResult, text: string, wallSeconds: number): void;
+  log(line: string): void;
+}
+
+export class Builder {
+  private on: BuildEvents;
+  private worker: Worker;
+  private ready = false;
+  private busy = false;
+  private id = 0;
+  private sent = new Map<number, { text: string; started: number }>();
+  private waiting: { text: string; reset: boolean } | null = null;
+
+  constructor(on: BuildEvents) {
+    this.on = on;
+    this.worker = new Worker(new URL("../worker.js", import.meta.url), { type: "module" });
+    this.on.state("starting", "Starting RoadGen (WebAssembly) in a worker...");
+    this.worker.onmessage = (e: MessageEvent) => this.message(e.data);
+    this.worker.onerror = e => this.on.state("failed", "Worker error: " + e.message);
+  }
+
+  /**
+   * The design (its text, writeDesign's) checked and built. `reset` forgets the last build first (a design opened or started
+   * anew): the next build is whole. While a build runs, the newest call waits and the ones before it are dropped.
+   */
+  rebuild(text: string, reset = false) {
+    const pendingReset = reset || (this.waiting?.reset ?? false);
+    this.waiting = { text, reset: pendingReset };
+    this.pump();
+  }
+
+  get running() { return this.busy || this.waiting !== null; }
+
+  private pump() {
+    if (!this.ready || this.busy || !this.waiting) return;
+    const { text, reset } = this.waiting;
+    this.waiting = null;
+    this.busy = true;
+    const id = ++this.id;
+    this.sent.set(id, { text, started: performance.now() });
+    this.on.state("checking", "Checking the design...");
+    // both at once: the worker answers in order, the check (milliseconds) before the build
+    this.worker.postMessage({ cmd: "validate", id, design: text });
+    this.worker.postMessage({ cmd: "design", id, design: text, reset });
+  }
+
+  private message(m: any) {
+    if (m.type === "ready") { this.ready = true; this.on.state("idle", "RoadGen is ready."); this.pump(); return; }
+    if (m.type === "log") { this.on.log(m.line); return; }
+    const job = this.sent.get(m.id);
+    if (m.type === "checked" && job) {
+      const errors = JSON.parse(m.errors) as DesignError[];
+      this.on.checked(errors, job.text);
+      const bad = errors.filter(e => e.severity === "error").length;
+      if (bad === 0) this.on.state("building", "Building in RoadGen...");
+      return;
+    }
+    if (m.type === "built" && job) {
+      this.sent.delete(m.id);
+      this.busy = false;
+      const result = JSON.parse(m.result) as BuildResult;
+      if (result.ok) {
+        const wall = (performance.now() - job.started) / 1000;
+        this.on.built(new TextDecoder().decode(m.json), result, job.text, wall);
+        this.on.state("built", `Built in ${wall.toFixed(1)} s` + (result.full ? " (whole design)" : ` (${result.ran} of ${result.blocks} blocks)`));
+      } else {
+        this.on.checked(result.errors, job.text);
+        const n = result.errors.filter(e => e.severity === "error").length;
+        this.on.state("errors", `${n} error${n === 1 ? "" : "s"}: fix ${n === 1 ? "it" : "them"} to build.`);
+      }
+      this.pump();
+      return;
+    }
+    if (m.type === "error") {
+      if (job) this.sent.delete(m.id);
+      this.busy = false;
+      this.on.log(m.message);
+      this.on.state("failed", "RoadGen failed on this design (the log has why). Edit it to try again.");
+      this.pump();
+    }
+  }
+}
