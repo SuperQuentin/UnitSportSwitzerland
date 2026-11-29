@@ -53,9 +53,15 @@ public static class RailTracks
     {
         public int Lines, Axes, AxesNear, AxesFar, Generated, KeptDouble, Partners, BallastCut, Running;
         public double AxisKm, GeneratedKm, KeptKm, PartnerKm, RunningKm, Ms;
+        /// <summary>Phase 3: tracks matched to OSM (and their km), with a track number, with a speed; tracks by role.</summary>
+        public int OsmLines, TrackRefs, Speeds;
+        public double OsmKm;
+        public readonly int[] Roles = new int[Enum.GetValues<RailRole>().Length];
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
-            $"    separate tracks (#2063): {Lines:N0} rail lines; {Axes:N0} double-track axes ({AxisKm:F1} km): {AxesNear:N0} with their partner within {NearMax} m, {AxesFar:N0} with a parallel rail further off (one track each now), {Generated:N0} partners generated ({GeneratedKm:F2} km), {KeptDouble:N0} kept doubled ({KeptKm:F2} km, no track ends beside them); {Partners:N0} rows found as an axis' partner ({PartnerKm:F1} km); {Running:N0} tracks with a direction of running ({RunningKm:F1} km); {BallastCut:N0} ballast sides cut short by a neighbour; {Ms:N0} ms");
+            $"    separate tracks (#2063): {Lines:N0} rail lines; {Axes:N0} double-track axes ({AxisKm:F1} km): {AxesNear:N0} with their partner within {NearMax} m, {AxesFar:N0} with a parallel rail further off (one track each now), {Generated:N0} partners generated ({GeneratedKm:F2} km), {KeptDouble:N0} kept doubled ({KeptKm:F2} km, no track ends beside them); {Partners:N0} rows found as an axis' partner ({PartnerKm:F1} km); {Running:N0} tracks with a direction of running ({RunningKm:F1} km); {BallastCut:N0} ballast sides cut short by a neighbour; {Ms:N0} ms")
+            + string.Create(CultureInfo.InvariantCulture,
+                $"\n      OSM rail overlay: {OsmLines:N0} tracks matched ({OsmKm:F1} km), {TrackRefs:N0} with a track number, {Speeds:N0} with a speed; roles: {string.Join(", ", Enum.GetValues<RailRole>().Where(r => Roles[(int)r] > 0).Select(r => $"{r} {Roles[(int)r]:N0}"))}");
     }
 
     private readonly record struct Sample(Vec2 At, Vec2 Dir, double Left, int LeftLine, double Right, int RightLine, bool Far, bool FarLeft);

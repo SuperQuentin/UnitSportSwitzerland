@@ -138,7 +138,9 @@ public partial class Handshake : Node
     /// first): FootPlayer.NetBody and NetPlace.NetBody (a BodyId sent before the three doubles), GlobalPos.Write's _b off
     /// the Earth, World/FarMarkers Markers (every player out of a peer's interest, once a second), World/Chat SentToBody (an
     /// admin's /goto).
-    public const int Protocol = 97;
+    /// 98 (#2105 B1): World/Transit's RPCs (RequestAll, Record, Gone, RequestSeat, SeatAnswer, RequestStand,
+    /// RequestButton): the boarding contract's records, seats and door buttons.
+    public const int Protocol = 98;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

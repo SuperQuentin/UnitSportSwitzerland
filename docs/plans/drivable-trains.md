@@ -29,21 +29,27 @@ Model rules (`no-mesh-rebuild-per-frame`):
   livery's colours. Bogies are posed only within 150 m.
 - Each model is in the model viewer: `[Showcase("Trains")]` gives each vehicle, each consist, and a cab interior.
 
-## The track-path seam (proposed to `rail-network`, #2063; updated on the branch once agreed)
+## The track-path seam (agreed with `rail-network`, #2063, Nov 29 2026)
 
-The seam is a new `World/Rail` namespace. `ITrackNetwork` gives `Nearest(world, within)`, `Next(leg, moves)`,
-`Resolve(pieceId)` and `Rebuilt`. `Next` returns the legal moves off a leg's far end, straight route first, each
-with its switch role and diverging speed. `ITrackPiece` gives `Id` (stable across rebuilds and peers), `Length`,
-`Sample(s)`, `LimitKmh(s)`, `Kind` (standard, metre, rack, funicular, tram) and `Running`. Positions are world space
-in an `OriginFrame`, as `LaneEdge` uses, and shift with the origin. Nothing is keyed by LV95 at runtime.
+On `main` in `World/Rail/TrackNetwork.cs` before either side builds on it:
+- `ITrackNetwork` gives `Frame`, `Nearest(world, within)`, `Next(leg, moves)` (straight route first), `Resolve(id)` and `Rebuilt`.
+- `ITrackPiece` gives:
+  - `Id`: a hash of the piece's end keys and its middle's (`TrackIds.Piece`), stable across rebuilds and peers. The middle tells
+    apart a passing loop's two tracks.
+  - `TrackId`: the physical track, 0 until #2063 phase 3.
+  - `Length`, `Sample(s)`, `LimitKmh(s)` (0 unknown), and `Kind` (standard, metre, rack, funicular, tram).
+  - `Running`: a preference, never a ban; Swiss lines are signalled both ways.
+- `TrackMove` gives the leg, `Role` (plain, straight, diverging), `SwitchId` (0 for plain; the switch blades are keyed by it) and
+  `DivergingKmh` (0 on the straight route).
+- Positions are world space in an `OriginFrame`, as `LaneEdge` uses, and shift with the origin. Nothing is keyed by LV95 at runtime.
 
-- `LaneGraphTracks` is an adapter over today's rail `LaneGraph`. Its moves follow the "carry straight on
-  within 45 deg" rule. Its limit comes from class, curvature (1.2 m/s^2 sideways) and rack, as the AI trains
-  use. Its piece id is a hash of the piece's two end snap keys.
-- `FixtureTracks` builds a fixture course in code: a loop with a turnout, a 2.5% grade and a speed-limit zone.
-  The checks use it.
-- `rail-network`'s `World/RailNetwork` (its phase 6) implements the same interface from `RNOD`, `RATR` `maxKmh`
-  and `running`. Its signals join later as `SignalsAhead`.
+Implementations:
+- `LaneGraphTracks` is an adapter over today's rail `LaneGraph`. Until `RNOD` lands (#2063 phase 4), its moves follow the 45 deg
+  straight-on rule: trunk to straight and trunk to diverging, never straight to diverging, and a diamond's straight pairs only.
+  `Running` comes from `LaneEdge.Running` (#2076). The limit comes from class, curvature (1.2 m/s^2 sideways) and rack, while
+  `maxKmh` is 0.
+- `FixtureTracks` builds a fixture course in code: a loop with a turnout, a 2.5% grade and a speed-limit zone. The checks use it.
+- `rail-network`'s `World/RailNetwork` (its phase 6) implements the same interface. Its signals join later as `SignalsAhead`.
 
 `TrackPath` (pure) is the train's own route. It holds ordered legs that grow ahead through the switch settings
 the driver chose and are trimmed behind the last car. It answers `At(back)` (position and tangent), the limit

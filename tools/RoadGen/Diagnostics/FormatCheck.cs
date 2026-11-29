@@ -96,8 +96,8 @@ public static class FormatCheck
         Check(RailCrossingIsEmbedded(), "level crossing: rail embedded at road height, blended back, grooves, road paint cut");
         Check(TransitionRoundTrips(out string why), "transition (TRNS): byte-identical round trip, widths, a line along a boundary rebuilt, a newer version skipped" + why);
         Check(ExplicitSectionRoundTrips(out string whyExplicit), "explicit cross section (#2113): its text round trips, its street's TRNS (parking, tram, median strips) byte-identical, widths exact, kerbs on the line's middle" + whyExplicit);
-        Check(JunctionPathRoundTrips(out string whyPath),"junction path (JPTH): byte-identical round trip, ends and points kept, a newer version skipped" + whyPath);
-        Check(RailRoundTrips(out string whyRail), "rail attributes (RATR, #2063): byte-identical round trip, shared records, a segment without one, a newer version skipped" + whyRail);
+        Check(JunctionPathRoundTrips(out string whyPath), "junction path (JPTH): byte-identical round trip, ends and points kept, a newer version skipped" + whyPath);
+        Check(RailRoundTrips(out string whyRail), "rail attributes (RATR, #2063): byte-identical round trip, shared records, track numbers and ids, a segment without one, a newer version skipped, a phase 2 section read" + whyRail);
 
         log(failures == 0 ? "format check passed" : $"format check: {failures} failure(s)");
         return failures == 0;
@@ -243,7 +243,7 @@ public static class FormatCheck
     private static bool RailRoundTrips(out string why)
     {
         why = "";
-        var left = new RoadRail(RailRole.Main, 1, RailFlags.PartnerRight, 2, 0, 230, 190);
+        var left = new RoadRail(RailRole.Main, 1, RailFlags.PartnerRight | RailFlags.Osm, 2, 120, 230, 190, "3", 0x1234_5678_9ABC_DEF0UL);
         var right = new RoadRail(RailRole.Main, -1, RailFlags.PartnerLeft | RailFlags.Generated, 2, 120, 190, 230);
         RoadSegment Track(float z, RoadRail? rail) => new()
         {
@@ -265,6 +265,19 @@ public static class FormatCheck
         newer[at + 8]++;
         var skipped = Decode(newer);
         if (skipped.Segments.Any(x => x.Rail is not null) || skipped.Segments.Count != 4) { why = ": a newer version not skipped"; return false; }
+        // a phase 2 section (10 B records, no track numbers after the pairs) still reads
+        using var ms = new MemoryStream();
+        using (var w = new BinaryWriter(ms, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write((byte)1); w.Write((byte)10); w.Write7BitEncodedInt(1);
+            w.Write((byte)RailRole.Main); w.Write((sbyte)-1); w.Write((ushort)RailFlags.PartnerLeft); w.Write((byte)2); w.Write((byte)0);
+            w.Write((ushort)190); w.Write((ushort)230);
+            w.Write7BitEncodedInt(1); w.Write7BitEncodedInt(0); w.Write7BitEncodedInt(0);
+        }
+        ms.Position = 0;
+        var old = RoadRail.Read(new BinaryReader(ms), 1);
+        if (old is null || old[0] is not { Running: -1, BallastLeftCm: 190, TrackRef: null, TrackId: 0 } || ms.Position != ms.Length)
+        { why = ": a phase 2 section did not read"; return false; }
         return true;
     }
 

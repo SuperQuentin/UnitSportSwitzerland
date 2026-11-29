@@ -145,6 +145,7 @@ public enum RoadAttrFlags2 : byte
 {
     None = 0,
     TrolleyWire = 1 << 0,  // a trolleybus's two-wire overhead runs along the carriageway (OSM trolley_wire=yes, #1107)
+    RailSiding = 1 << 1,   // railway: TLM anschlussgleis, a siding (#2063: the track's role where OSM gives none)
 }
 
 /// <summary>Bike provision on one side of a carriageway (#120).</summary>
