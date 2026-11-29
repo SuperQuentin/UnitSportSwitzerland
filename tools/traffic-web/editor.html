@@ -48,6 +48,40 @@
   #toolbar h1 { font-size: var(--body); margin: 0 8px 0 4px; font-weight: 650; }
   #toolbar button kbd { margin-left: 6px; }
 
+  a.button { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 8px; background: rgba(255, 255, 255, 0.06); color: var(--text); text-decoration: none; }
+  a.button:hover { background: rgba(255, 255, 255, 0.12); }
+
+  /* "Start from": the examples and the OSM fixtures, under its button */
+  .menu { position: fixed; top: 64px; left: var(--gap); width: 360px; padding: 6px; display: flex; flex-direction: column; gap: 2px; z-index: 5;
+    background: var(--glass-hi); }
+  .menu[hidden] { display: none; }
+  .menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; white-space: normal; border: none;
+    background: transparent; padding: 8px 10px; }
+  .menu button:hover, .menu button:focus-visible { background: var(--amber-soft); }
+  .menu button span { color: var(--faint); font-size: var(--tiny); }
+  .menu p { margin: 6px 10px 2px; color: var(--faint); font-size: var(--tiny); }
+
+  /* the first-run hint, under the toolbar (and under the drawing bar while drawing) */
+  #hint { position: fixed; top: 70px; left: var(--gap); width: 380px; padding: 12px 16px; z-index: 4; }
+  #hint[hidden] { display: none; }
+  body[data-tool="draw"] #hint { top: 128px; }
+  #hint h2 { font-size: var(--body); margin: 0 0 6px; }
+  #hint ol { margin: 0; padding-left: 22px; color: var(--dim); }
+  #hint li { margin: 6px 0; }
+  #hint li.done { color: var(--faint); }
+  #hint li.done::marker { content: "¹3  "; color: var(--good); }
+  #hint li.next b { color: var(--amber); }
+
+  /* the traffic on the build: play, speed, cars, seed, the counts */
+  #trafficrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #trafficrow[hidden] { display: none; }
+  #trafficrow select { width: auto; }
+  #trafficrow input[type=number] { width: 70px; }
+  #trafficrow label { display: inline-flex; gap: 6px; align-items: center; color: var(--dim); }
+  #trafficrow .check input { width: auto; min-height: 0; accent-color: var(--amber); }
+  #trafficrow .counts { width: 100%; color: var(--dim); font-size: var(--small); font-variant-numeric: tabular-nums; }
+
   /* the road being drawn, under the toolbar */
   #drawbar { position: fixed; top: 70px; left: var(--gap); display: flex; gap: 8px; align-items: center; padding: 8px 10px; }
   #drawbar[hidden] { display: none; }
@@ -165,7 +199,7 @@
   <button id="new" title="A new, empty design (undo brings the old one back)">New</button>
   <button id="open" title="Open a design .json (Ctrl+O), or drop one on the page">Open</button>
   <button id="save" title="Save the design as .json (Ctrl+S)">Save</button>
-  <button id="example" title="The traffic-lights test region's design (#386): a whole build takes a minute or two">Example</button>
+  <button id="starts" aria-haspopup="menu" aria-expanded="false" aria-controls="startmenu" title="Start from an example or a real place">Start from &#x25BE;</button>
   <button id="osm" title="A real place from OpenStreetMap (a .osm file dropped on the page works too)">Import OSM</button>
   <span class="sep"></span>
   <button id="tool-select" aria-pressed="true" title="Select and move (V)">Select<kbd>V</kbd></button>
@@ -174,7 +208,31 @@
   <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo">&#x21B6; Undo</button>
   <button id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">&#x21B7; Redo</button>
   <button id="fit" title="Fit the design in view (F)">Fit<kbd>F</kbd></button>
+  <span class="sep"></span>
+  <button id="help" title="How to start: draw, lights, build, traffic" aria-label="Help">?</button>
+  <a id="about" class="button" href="about.html" title="What this is, the map data and the licences">About</a>
   <input id="file" type="file" accept=".json,.osm,application/json" hidden>
+</div>
+
+<div id="startmenu" class="glass menu" role="menu" aria-label="Start from" hidden>
+  <button role="menuitem" id="start-empty"><b>Empty design</b><span>Draw your own roads on a 2 &times; 2 km area</span></button>
+  <button role="menuitem" id="example"><b>Traffic-lights test region</b><span>29 designed lit junctions, the Swiss rules at work &middot; builds in about 30 s</span></button>
+  <button role="menuitem" data-fixture="geneva-rive"><b>Geneva, Cours de Rive</b><span>OSM, 1 km&sup2;: lights, trams in the street &middot; 1-2 min</span></button>
+  <button role="menuitem" data-fixture="zurich-langstrasse"><b>Zurich, Langstrasse</b><span>OSM, 1 km&sup2;: a grid, one-way streets, trams &middot; 1-2 min</span></button>
+  <button role="menuitem" data-fixture="sion-etoile"><b>Sion, Carrefour de l'Etoile</b><span>OSM, 1 km&sup2;: roundabouts, buildings &middot; about a minute</span></button>
+  <button role="menuitem" data-fixture="conthey-a9"><b>Conthey, A9 exit 25</b><span>OSM, 1 km&sup2;: motorway carriageways and ramps &middot; under a minute</span></button>
+  <p>OSM places: map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL.</p>
+</div>
+
+<div id="hint" class="glass" role="dialog" aria-labelledby="hint-title" hidden>
+  <h2 id="hint-title">Start here</h2>
+  <ol>
+    <li data-step="draw"><b>Draw roads</b>: <kbd>R</kbd>, click the points, <kbd>Enter</kbd>. Two roads drawn across each other make a junction. Or <a href="#" id="hint-starts">start from an example</a>.</li>
+    <li data-step="lights"><b>Lights</b>: click a junction, then <kbd>L</kbd> or the panel's toggle.</li>
+    <li data-step="build"><b>Build</b>: RoadGen builds the Swiss junction when you let go; the status at the bottom says when.</li>
+    <li data-step="play"><b>Traffic</b>: cars run on what RoadGen built. Play, pause and the speed are at the bottom.</li>
+  </ol>
+  <div class="row end"><button id="hint-close" class="primary">Got it</button></div>
 </div>
 
 <div id="drawbar" class="glass" hidden>
@@ -187,6 +245,14 @@
 
 <section id="bottom" class="glass" aria-live="polite">
   <div id="statusrow"><span id="state" data-state="starting"></span><div id="status">Starting...</div></div>
+  <div id="trafficrow" hidden>
+    <button id="play" class="primary" title="Play or pause the traffic and the lights (P)" aria-label="Pause">&#x275A;&#x275A; Pause</button>
+    <label title="How fast the traffic and the lights run">Speed <select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="10">10x</option></select></label>
+    <label class="check" title="Show the cars (off: the lights alone)"><input id="traffic" type="checkbox" checked> Cars</label>
+    <label title="The random stream: the same seed and design give the same traffic">Seed <input id="seed" type="number" min="0" step="1" value="1"></label>
+    <button id="restart" title="Empty roads, the traffic started again on this seed" aria-label="Restart the traffic">&#x21BB;</button>
+    <div id="cars" class="counts"></div>
+  </div>
   <ul id="errors"></ul>
   <details id="keys"><summary>Keys and gestures (?)</summary>
     <table>
@@ -201,7 +267,6 @@
     </table>
   </details>
   <details><summary>RoadGen's log</summary><pre id="log"></pre></details>
-  <p style="margin: 6px 0 0; font-size: var(--tiny); color: var(--faint)"><a href="about.html">About and licences</a></p>
 </section>
 
 <div id="attribution" class="glass" hidden></div>
