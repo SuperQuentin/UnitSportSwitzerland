@@ -780,6 +780,8 @@ public static partial class TileRewriter
         foreach (int link in touched)
         {
             if (!segmentOf.TryGetValue(link, out var so) || !paintStation.TryGetValue(link, out var ps)) continue;
+            // an explicit cross section's street (#2113) is painted by its strips (WriteExplicitStreets), never by the rules
+            if (so.Segment.Attributes.Explicit is not null) continue;
             var into = Get(paint, so.Tile);
             into.RemoveAll(p => ReferenceEquals(p.Segment, so.Painted));
             var pieces = PiecesOf(so.Segment);
