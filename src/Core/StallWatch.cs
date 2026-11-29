@@ -1,4 +1,6 @@
+using System;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Godot;
 
 namespace UnitSport.Core;
@@ -6,53 +8,109 @@ namespace UnitSport.Core;
 /// <summary>
 /// One log line per main-thread stall over <see cref="ThresholdMs"/> (#2137): the gap between two frames, split by
 /// where the engine was, so a phone's freeze while joining shows in its log with its length and its phase instead of
-/// as a silence. One frame of Godot's main loop runs, in order: the physics steps, the network poll (where RPCs are
-/// handled), the nodes' process pass, the deferred calls, the draw, then the scripts' frame (where C# <c>await</c>
-/// continuations resume) and the audio. Per frame: five clock reads and a compare. The client world adds it.
+/// as a silence. One frame of Godot's main loop runs, in order: the physics steps (the <c>physics_frame</c> signal, the
+/// nodes' physics pass, the physics server's step), the network poll (where RPCs are handled), the
+/// <c>process_frame</c> signal (where <c>await ToSignal(.., ProcessFrame)</c> continuations resume), the nodes' process
+/// pass, the deferred calls, the draw, then the scripts' frame (other C# continuations) and the audio. Per frame: a few
+/// clock reads and a compare. The client world adds it.
 /// </summary>
 public partial class StallWatch : Node
 {
     /// <summary>A frame longer than this is logged, milliseconds.</summary>
     public const double ThresholdMs = 1000;
 
-    // this frame's marks, microseconds: physics begins, the process pass begins and ends, the draw begins and ends
-    private ulong _physics, _start, _end, _preDraw, _postDraw;
+    // marks, microseconds: the physics_frame signal, the physics pass's first and last node, the process_frame
+    // signal, the process pass's first and last node, the draw's start and end
+    private ulong _physicsSignal, _physicsStart, _physicsEnd, _processSignal, _start, _end, _preDraw, _postDraw;
+    private bool _physicsSeen;
+
+    // the collections and their pause time at the last frame's start
+    private int _collections;
+    // the main thread's own CPU time at the frame's start, microseconds (Android and Linux; -1 elsewhere): far less
+    // than the wall time means it waited (a lock, a garbage collection stopping it), as much means it worked
+    private long _cpu;
+    private TimeSpan _paused;
+
+    // the longest wait this frame between two nodes entering the tree (or the physics step's start and the first,
+    // or the last and the process pass): where the time went, when it went into building nodes or before one
+    private ulong _lastAdded, _gap;
+    private Node? _lastNode, _gapAfter, _gapBefore;
+    private bool _gapToProcess;
 
     public override void _Ready()
     {
-        // first in the physics and process passes; its child is last in the process pass
+        // first in the physics and process passes; its child is last in both
         ProcessPriority = int.MinValue;
         ProcessPhysicsPriority = int.MinValue;
         ProcessMode = ProcessModeEnum.Always;
-        AddChild(new Tail { Watch = this, ProcessPriority = int.MaxValue, ProcessMode = ProcessModeEnum.Always });
+        AddChild(new Tail { Watch = this, ProcessPriority = int.MaxValue, ProcessPhysicsPriority = int.MaxValue, ProcessMode = ProcessModeEnum.Always });
+        var tree = GetTree();
+        tree.PhysicsFrame += OnPhysicsFrame;
+        tree.ProcessFrame += OnProcessFrame;
+        tree.NodeAdded += OnNodeAdded;
         RenderingServer.FramePreDraw += OnPreDraw;
         RenderingServer.FramePostDraw += OnPostDraw;
     }
 
     public override void _ExitTree()
     {
+        var tree = GetTree();
+        tree.PhysicsFrame -= OnPhysicsFrame;
+        tree.ProcessFrame -= OnProcessFrame;
+        tree.NodeAdded -= OnNodeAdded;
         RenderingServer.FramePreDraw -= OnPreDraw;
         RenderingServer.FramePostDraw -= OnPostDraw;
     }
 
     private void OnPreDraw() => _preDraw = Time.GetTicksUsec();
     private void OnPostDraw() => _postDraw = Time.GetTicksUsec();
+    private void OnProcessFrame() => _processSignal = Time.GetTicksUsec();
+
+    private void OnNodeAdded(Node node)
+    {
+        ulong now = Time.GetTicksUsec();
+        if (now - _lastAdded > _gap) { _gap = now - _lastAdded; _gapAfter = _lastNode; _gapBefore = node; _gapToProcess = false; }
+        _lastAdded = now;
+        _lastNode = node;
+    }
+
+    // the first physics step since the last process pass is the one timed
+    private void OnPhysicsFrame()
+    {
+        if (_physicsSeen) return;
+        _physicsSeen = true;
+        _physicsSignal = Time.GetTicksUsec();
+        _physicsStart = _physicsEnd = _physicsSignal;
+        _lastAdded = _physicsSignal;
+        _lastNode = null;
+        _gap = 0;
+        _gapAfter = _gapBefore = null;
+    }
 
     public override void _PhysicsProcess(double delta)
     {
-        // the first physics step since the last process pass
-        if (_physics < _end) _physics = Time.GetTicksUsec();
+        if (_physicsStart == _physicsSignal) _physicsStart = Time.GetTicksUsec();
+    }
+
+    private void PhysicsEnded()
+    {
+        if (_physicsEnd == _physicsSignal) _physicsEnd = Time.GetTicksUsec();
     }
 
     public override void _Process(double delta)
     {
         ulong now = Time.GetTicksUsec();
+        if (_physicsSeen && now - _lastAdded > _gap) { _gap = now - _lastAdded; _gapAfter = _lastNode; _gapBefore = null; _gapToProcess = true; }
         if (_start != 0 && _end >= _start)
         {
             double ms = (now - _start) / 1000.0;
             if (ms > ThresholdMs) Say(ms, now);
         }
         _start = now;
+        _physicsSeen = false;
+        _collections = GC.CollectionCount(0);
+        _cpu = ThreadCpuUs();
+        _paused = GC.GetTotalPauseDuration();
     }
 
     private void Say(double ms, ulong now)
@@ -60,20 +118,49 @@ public partial class StallWatch : Node
         // a mark that did not come this frame (no draw, no physics step) counts as the one before it
         ulong pre = _preDraw >= _end ? _preDraw : _end;
         ulong post = _postDraw >= pre ? _postDraw : pre;
-        ulong physics = _physics >= post ? _physics : now;
+        bool physics = _physicsSeen && _physicsSignal >= post;
+        ulong p0 = physics ? _physicsSignal : post, p1 = physics ? _physicsStart : post, p2 = physics && _physicsEnd >= p1 ? _physicsEnd : p1;
+        ulong signal = _processSignal >= p2 ? _processSignal : now;
+        string cpu = _cpu >= 0 ? string.Create(CultureInfo.InvariantCulture, $"on the CPU {(ThreadCpuUs() - _cpu) / 1000.0:F0} ms of it; ") : "";
         GD.Print(string.Create(CultureInfo.InvariantCulture,
             $"[stall] the main thread stood {ms:F0} ms between two frames: process {Ms(_start, _end)}, deferred calls {Ms(_end, pre)}, "
-            + $"draw {Ms(pre, post)}, script frame (awaits) and audio {Ms(post, physics)}, physics and network poll {Ms(physics, now)} ms"));
+            + $"draw {Ms(pre, post)}, script frame (awaits) and audio {Ms(post, p0)}, physics_frame awaits {Ms(p0, p1)}, "
+            + $"physics nodes {Ms(p1, p2)}, physics step and network poll {Ms(p2, signal)} "
+            + $"(physics {Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000:F0} in all), process_frame awaits {Ms(signal, now)} ms; "
+            + $"{cpu}"
+            + $"{GC.CollectionCount(0) - _collections} garbage collection(s), paused {(GC.GetTotalPauseDuration() - _paused).TotalMilliseconds:F0} ms; "
+            + $"since the physics step the longest wait was {_gap / 1000.0:F0} ms, after {Said(_gapAfter, "the step's start")} and before {(_gapToProcess ? "the process pass" : Said(_gapBefore, "?"))} entered the tree"));
     }
 
-    private static string Ms(ulong from, ulong to) => ((to - from) / 1000.0).ToString("F0", CultureInfo.InvariantCulture);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Timespec { public long Seconds, Nanoseconds; }
+
+    [DllImport("libc", EntryPoint = "clock_gettime")]
+    private static extern int ClockGetTime(int clock, out Timespec time);
+
+    private const int ThreadCpuClock = 3;   // CLOCK_THREAD_CPUTIME_ID
+    private static readonly bool HasThreadClock = OperatingSystem.IsAndroid() || OperatingSystem.IsLinux();
+
+    /// <summary>This thread's CPU time, microseconds, or -1 where there is no such clock.</summary>
+    private static long ThreadCpuUs()
+    {
+        if (!HasThreadClock) return -1;
+        try { return ClockGetTime(ThreadCpuClock, out var t) == 0 ? t.Seconds * 1_000_000 + t.Nanoseconds / 1000 : -1; }
+        catch (Exception) { return -1; }
+    }
+
+    private static string Said(Node? node, string none) =>
+        node == null ? none : IsInstanceValid(node) ? $"{node.Name} ({node.GetType().Name})" : "a node since freed";
+
+    private static string Ms(ulong from, ulong to) => (to >= from ? (to - from) / 1000.0 : 0).ToString("F0", CultureInfo.InvariantCulture);
 
     private void Ended() => _end = Time.GetTicksUsec();
 
-    /// <summary>Last in the process pass: where the nodes' work ends.</summary>
+    /// <summary>Last in the process and physics passes.</summary>
     private partial class Tail : Node
     {
         public StallWatch? Watch;
         public override void _Process(double delta) => Watch?.Ended();
+        public override void _PhysicsProcess(double delta) => Watch?.PhysicsEnded();
     }
 }

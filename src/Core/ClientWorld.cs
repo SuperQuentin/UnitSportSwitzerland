@@ -1841,7 +1841,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
         switch (Launch.Mode)
         {
             case GameMode.Multiplayer:
-                StartNetworking(Launch.Endpoint);
+                // on the phone, not before the local player's largest methods are compiled (#2137, TrackLoading)
+                if (JitWarmup.HoldsJoin)
+                {
+                    _joinAfterWarmup = true;
+                    GD.Print("[world] joining once the player's code is compiled ahead (Mono)");
+                }
+                else StartNetworking(Launch.Endpoint);
                 if (!Launch.FromCommandLine) Callable.From(() => EnterMode(GameMode.Multiplayer)).CallDeferred();
                 break;
             case GameMode.GpxReplay:
@@ -1896,6 +1902,19 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
         if (Launch.Mode == GameMode.Multiplayer)
         {
+            if (_joinAfterWarmup)
+            {
+                // compiled on a background thread since boot (JitWarmup): joined first, the server's spawn of this
+                // player froze a phone for 20 s and its synchronizers for 155 s more, and ENet dropped it (#2137)
+                if (JitWarmup.HoldsJoin && _loadClock < JoinWarmupMaxS)
+                {
+                    Report(LoadStage.Connecting, 0.12f, "Getting ready to join");
+                    return;
+                }
+                _joinAfterWarmup = false;
+                _loadClock = 0;
+                StartNetworking(Launch.Endpoint);
+            }
             if (!_connected)
             {
                 Report(LoadStage.Connecting, 0.12f, Launch.Endpoint);
@@ -2296,7 +2315,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 break;
 
             case GameMode.Multiplayer:
-                if (!_networked) StartNetworking(Launch.Endpoint);
+                if (!_networked && !_joinAfterWarmup) StartNetworking(Launch.Endpoint);
                 if (MenuOpen?.Invoke() != true) MouseCapture.Capture();
                 break;
         }
@@ -3302,6 +3321,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
     /// its own (a returning player's sleeper wakes one round trip after the server's start point),
     /// and the gate must hold through that one too, or the body steps off the fly camera at 4.8 km.
     /// </summary>
+    /// <summary>A join held for <see cref="JitWarmup"/> (#2137): connects once it says so.</summary>
+    private bool _joinAfterWarmup;
+
+    /// <summary>The longest a join waits for <see cref="JitWarmup"/>, seconds: past it, it joins anyway.</summary>
+    private const double JoinWarmupMaxS = 300;
+
     private bool SpawnPending
     {
         get
