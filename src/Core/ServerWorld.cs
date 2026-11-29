@@ -307,6 +307,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         World.ObjectContainers.CreateServer(this, _vehicles, _dropped, _radios, _players);
         // the paddle steamer at the Nyon landing (#303), put back each time its tile loads
         AddChild(new World.SteamerBerth(Ground!));
+        // the timetabled CGN steamers (#379), sailing their boat lines with a bot captain while players are near
+        AddChild(new World.Steamers.SteamerService(Ground!));
         // jetskis and speedboats along the harbour jetties (#383), put back a while after they are taken
         // A320s with airstairs, the AN-124 and the freighter at the airports' stands (#422), put back a while after they are taken
         if (Systems.On(Systems.Airports)) AddChild(new World.AirportStands(Ground!));

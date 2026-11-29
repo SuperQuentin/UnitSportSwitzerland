@@ -11,6 +11,12 @@ public enum TransitMode : byte
     Bus = 0,
     /// <summary>On the tram tracks (#2070): the route along TLM's tram tracks, each the way its trams run (<see cref="TramTracks"/>).</summary>
     Tram = 1,
+    /// <summary>
+    /// A lake boat (#379, CGN): the route over the water from berth to berth (<see cref="BoatRoute"/>), at the still level. Its
+    /// period is the line's own headway (often over an hour), its day <see cref="TransitLine.ServiceFromS"/> to
+    /// <see cref="TransitLine.ServiceToS"/>.
+    /// </summary>
+    Boat = 2,
 }
 
 /// <summary>
@@ -55,8 +61,20 @@ public sealed class TransitLine
     /// <summary>The number's colour on <see cref="Colour"/>, <c>#RRGGBB</c>: GTFS <c>route_text_color</c>, else black or white, whichever reads.</summary>
     public string TextColour { get; set; } = "";
 
-    /// <summary>The trips repeat with this period (s): one hour. A trip at <see cref="TransitTrip.StartS"/> also runs StartS + k * PeriodS.</summary>
+    /// <summary>
+    /// The trips repeat with this period (s): one hour. A trip at <see cref="TransitTrip.StartS"/> also runs StartS + k * PeriodS.
+    /// A sparse line (a boat, #379) repeats at its own headway instead, e.g. 5 400 s for a boat every 90 minutes.
+    /// </summary>
     public int PeriodS { get; set; } = 3600;
+
+    /// <summary>
+    /// The line's service day on the sky's clock (#379), seconds past midnight: its first departure and its last arrival that
+    /// day (past 86 400: after midnight). Both 0: not given, the runtime's own hours (a town line's 05:30-00:30).
+    /// </summary>
+    public int ServiceFromS { get; set; }
+
+    /// <summary>The end of <see cref="ServiceFromS"/>'s day: the last trip's arrival, seconds past midnight.</summary>
+    public int ServiceToS { get; set; }
 
     /// <summary>Where the timetable hour comes from, for a person reading the file (feed, date, hour); not used by the game.</summary>
     public string Source { get; set; } = "";
