@@ -1515,3 +1515,10 @@ In a window, Cartoon, `--date 2027-07-15 --time 14`, beside a real line (Valais:
 - [ ] Click "Explicit strips" on a road drawn by the rules, reorder strips with ← →, change a lane's way and arrows → the plan's preview while it rebuilds shows the strips where they are, and the built road matches it.
 - [ ] Drag a road's end while it has explicit strips → the preview under the drag is as wide as the strips, not the class.
 - [ ] Keyboard only: Tab through a strip row (kind, width, way, arrows, ← → ×) → every control is reachable and reads its tooltip.
+
+## A train's controls on a pad and in VR (#71 phase 3)
+
+`--seat train:1` beside a line (or the fixture with `--world flat --traincheck 1`), a pad, then a headset (`--vr`).
+
+- [ ] Pad: RT / LT move the lever and it stays, A emergency, the left stick sets the next switch, RB / LB the reverser standing, X the doors standing → the HUD's lower line names these pad buttons.
+- [ ] VR, V into the cab → the lever on the desk left of you: grip and push forward for power, pull back for braking; the reverser beside it; the red button and the doors button on the right of the dials; each works as on the pad.

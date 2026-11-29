@@ -172,6 +172,12 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | forklift mast up / down (#583, hold) | Shift Ctrl / RB LB | ok: grips, or the **mast lever** by hand (`XrCabControls` "forklift", `Kind.Hold`: pulled back the forks rise) | keep |
 | roof_toggle as the telehandler's steering mode (#614: front, four-wheel, crab) | O / D-pad left | ok: a **dash button** (`XrCabControls` "telehandler", `Kind.Poke`) | keep |
 | telehandler lift / extend / tilt (#614, hold, in work mode; arm_boom, shift_up/down and arm_bucket actions) | ↑ ↓, Shift Ctrl, ← → / R stick, RB LB | ok: the **boom's joystick** right of the seat as two levers (aft lifts, aft tilts back) and the **extend rocker** beside it (forward runs it out); work mode on the dash | keep |
+| train controller lever (#71): power notches up / brake notches, it stays where left | W / S / RT / LT | ok: the triggers, or the **controller lever** on the desk left of the driver gripped and pushed (power) or pulled (braking) (`XrCabControls` "train", `Kind.Hold`) | keep |
+| train emergency brake (#71) | Space / A | ok: A, or the **red button** on the desk (`Kind.Poke`) | keep |
+| train next facing switch (#71): left / right, again for straight | A / D / L stick | ok: the left stick | dash buttons for the route |
+| train reverser F / 0 / R (#71, standing) | Shift / Ctrl / RB / LB | ok: grips, or the **reverser** beside the lever (`Kind.Spring`) | keep |
+| train doors (#71, standing; the door-like action) | G / X | ok: X, or the **doors button** on the desk (`Kind.Poke`) | keep |
+| train deadman (#71): any control answers it; Shift / X alone | Shift / X | ok: X, or any lever | keep |
 | dig_mode as the roller's vibration (#614) | C / B | ok: the **red button on the console right of the wheel** (`XrCabControls` "roller", `Kind.Poke`) | keep |
 | dig_mode (#611, excavator) | C / B | ok: B, or the **button on the left console** (`XrCabControls` "excavator", `Kind.Poke`) | keep |
 | crane: climb the mast / take the remote / let go (#618) | E / Y at the ladder's foot or the remote's box | ok: Y, or grip there (as E) | **grip the rungs** hand over hand |

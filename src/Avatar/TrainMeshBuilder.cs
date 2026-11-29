@@ -418,6 +418,8 @@ public static class TrainMeshBuilder
         float screenLow = tip - s * noseLean;            // the windscreen's foot
         float screenTop = tip - s * (noseLean + WindscreenLean * rake + 0.15f);
         float cabFloor = Mathf.Max(v.Floor, v.Kind == RailVehicleKind.UnitCar ? 1.15f : v.Floor);
+        // the windscreen starts at the desk, about a metre over the cab floor (a low-floor unit's window band is lower)
+        winLow = Mathf.Max(winLow, cabFloor + 0.95f);
         var l = v.Livery;
         var front = l.Front;
 

@@ -122,3 +122,11 @@ track (`SetRide`), and its row goes in `bots/bot-capability-map`.
 
 Later, not in #71: walking aboard the cars (decks), passengers seated in a moving train beyond the cab, signals
 from #2063 phase 6, timetables (#76).
+
+## Status (Nov 29 2026)
+
+- Phase 1 merged (#2100): the four consists, `TrainCarRig`, AI trains drawn with them.
+- The seam merged (#2111); switch ids through `GraphTracks.SwitchAt` for #2063 phase 4's records.
+- Phase 2 merged (#2116): the driven train, protocol 99. Getting out does not park it yet.
+- Phase 3 (this PR): pad and VR controls, `InputHints`, `ControlsHelp`, the vr-action-map and bot-capability-map rows, `TrainDriver`.
+- Not done: parking a train, horn and sounds, dial needles, walking aboard and passengers, signals (#2063 phase 6).
