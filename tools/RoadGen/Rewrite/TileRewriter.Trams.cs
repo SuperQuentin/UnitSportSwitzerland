@@ -605,10 +605,13 @@ public static partial class TileRewriter
     /// <summary>A swissTLM3D stop this close to an OSM one is the same stop (m).</summary>
     private const double TramStopMerge = 25;
 
-    private static List<(string Name, Vec2 At)> ReadStopFile(string path)
+    private static List<(string Name, Vec2 At)> ReadStopFile(string path) => ParseTramStops(File.ReadLines(path));
+
+    /// <summary>A <c>tram_stops.tsv</c>'s stops from its lines (#2069: an in-memory region's text).</summary>
+    internal static List<(string Name, Vec2 At)> ParseTramStops(IEnumerable<string> lines)
     {
         var list = new List<(string, Vec2)>();
-        foreach (var line in File.ReadLines(path))
+        foreach (var line in lines)
         {
             if (line.StartsWith('#') || line.StartsWith("name\t", StringComparison.Ordinal)) continue;
             var f = line.Split('\t');

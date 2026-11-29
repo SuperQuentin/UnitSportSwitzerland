@@ -40,6 +40,21 @@ public sealed class RegionData
         return data;
     }
 
+    /// <summary>
+    /// The region's data handed in rather than read (#2069, <see cref="MemoryTileLoop"/>): an overlay and nodes parsed from their
+    /// text, the cantons, the tram stops; logged as <see cref="Load"/> logs.
+    /// </summary>
+    public static RegionData From(OsmOverlayReader? overlay, OsmNodesReader? nodes, TileRewriter.Cantons? cantons,
+        List<(string Name, Vec2 At)> tramStops, Action<string> log)
+    {
+        var data = new RegionData { Overlay = overlay, Cantons = cantons, Nodes = nodes, TramStops = tramStops };
+        if (TileRewriter.SignalSites.From(nodes) is { } sites) log($"  OSM traffic signals: {sites.Count:N0} junction signals");
+        if (overlay is not null) log($"  OSM overlay: {overlay.RowCount:N0} rows in memory");
+        log(cantons is null ? "  cantons: none, every junction keeps the default heads and poles"
+            : $"  cantons (signal heads, plates, poles): {cantons.Source}");
+        return data;
+    }
+
     /// <summary>The gantries' data (#1110), loaded after the blocks are known, as the LV95 run does; null when off.</summary>
     public GantryContext? LoadGantries(TileRewriter.Options options, Action<string> log)
     {
