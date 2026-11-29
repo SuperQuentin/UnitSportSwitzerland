@@ -18,8 +18,11 @@ public sealed class OsmOverlayReader
         string CyclewayLeft, string CyclewayRight, bool Roundabout, bool Tram,
         TurnMove[] TurnLanesFwd, TurnMove[] TurnLanesBwd, int MaxSpeedFwd = 0, int MaxSpeedBwd = 0,
         string BikeLanesFwd = "", string BikeLanesBwd = "", string DestFwd = "", string DestBwd = "", string DestLanesFwd = "", string DestLanesBwd = "",
-        sbyte BusLeft = 0, sbyte BusRight = 0)
+        sbyte BusLeft = 0, sbyte BusRight = 0, byte Trolley = 0)
     {
+        /// <summary>Trolleybus wires over the way (#1107, v6): bit <see cref="TrolleyFwd"/> for travel in TLM's drawing order, <see cref="TrolleyBwd"/> against it.</summary>
+        public const byte TrolleyFwd = 1, TrolleyBwd = 2;
+
         /// <summary>A bus lane on either edge (#1107, v5).</summary>
         public bool HasBusLane => BusLeft != 0 || BusRight != 0;
 
@@ -59,13 +62,17 @@ public sealed class OsmOverlayReader
                 c.Length > 23 ? c[22] : "", c.Length > 23 ? c[23] : "",   // v3: bicycle_lanes_fwd, bicycle_lanes_bwd (#854)
                 c.Length > 27 ? c[24] : "", c.Length > 27 ? c[25] : "",   // v4: destination_fwd, destination_bwd (#1110; read since #1189)
                 c.Length > 27 ? c[26] : "", c.Length > 27 ? c[27] : "",   // v4: destination_lanes_fwd, destination_lanes_bwd
-                c.Length > 29 ? Travel(c[28]) : (sbyte)0, c.Length > 29 ? Travel(c[29]) : (sbyte)0));   // v5: bus_left, bus_right (#1107)
+                c.Length > 29 ? Travel(c[28]) : (sbyte)0, c.Length > 29 ? Travel(c[29]) : (sbyte)0,   // v5: bus_left, bus_right (#1107)
+                c.Length > 30 ? Trolleys(c[30]) : (byte)0));   // v6: trolley (#1107 phase 3)
             reader.RowCount++;
         }
         return reader;
     }
 
     private static double D(string s) => double.Parse(s, CultureInfo.InvariantCulture);
+
+    /// <summary>The trolley column (#1107): <c>+</c> wires for travel with TLM's drawing, <c>-</c> against it, <c>+-</c> both, empty none.</summary>
+    private static byte Trolleys(string s) => (byte)((s.Contains('+') ? Row.TrolleyFwd : 0) | (s.Contains('-') ? Row.TrolleyBwd : 0));
 
     /// <summary>A bus lane column (#1107): <c>+</c> its buses run with TLM's drawing, <c>-</c> against it, empty none.</summary>
     private static sbyte Travel(string s) => s == "+" ? (sbyte)1 : s == "-" ? (sbyte)-1 : (sbyte)0;

@@ -1,7 +1,10 @@
 namespace UnitSport.Terrain.Format;
 
-/// <summary>Whose overhead line (#1052): a tram's single contact wire, or a main line's catenary (a messenger above the contact wire).</summary>
-public enum CatenaryLine : byte { Tram = 0, Main = 1 }
+/// <summary>
+/// Whose overhead line (#1052): a tram's single contact wire, a main line's catenary (a messenger above the contact wire), or a
+/// trolleybus's two wires over its lane (#1107: each conductor a wire of its own, <see cref="TrolleyWires"/>).
+/// </summary>
+public enum CatenaryLine : byte { Tram = 0, Main = 1, Trolley = 2 }
 
 /// <summary>What holds an overhead line up at one place (#1052).</summary>
 public enum CatenarySupportKind : byte
@@ -12,6 +15,30 @@ public enum CatenarySupportKind : byte
     Span = 1,
     /// <summary>A mast between a double track (A, its foot) with an arm out to each track (<see cref="CatenarySupport.Over"/>).</summary>
     CentreMast = 2,
+    /// <summary>A trolleybus switch frog (#1107) at A, hung in the wires where a line splits or two join; B along the way in.</summary>
+    Frog = 3,
+    /// <summary>A crossing piece (#1107) at A where trolleybus wires cross other trolleybus or tram wires; B along one of them.</summary>
+    Crossing = 4,
+}
+
+/// <summary>
+/// The trolleybus overhead's geometry (#1107), one place for the planner that strings it (RoadGen) and the vehicles whose poles
+/// touch it: two wires per direction of travel, <see cref="Spacing"/> apart and <see cref="Height"/> over the road, centred over
+/// the rightmost lane of their direction (<see cref="PairOffset"/>); the wire nearer the kerb is the negative one.
+/// </summary>
+public static class TrolleyWires
+{
+    /// <summary>The wires over the road surface (m): Swiss trolleybus lines hang theirs at 5.5-6.0 m (Geneva, Lausanne about 5.5).</summary>
+    public const float Height = 5.5f;
+
+    /// <summary>The two wires of a pair this far apart (m): the standard 600 mm; each <see cref="Half"/> from the pair's centre.</summary>
+    public const float Spacing = 0.6f, Half = Spacing * 0.5f;
+
+    /// <summary>
+    /// The pair's centre, metres right of a carriageway's centreline looking along its travel: over the rightmost of
+    /// <paramref name="lanes"/> lanes of a <paramref name="width"/> m carriageway (all lanes, both ways), as the buses keep right.
+    /// </summary>
+    public static float PairOffset(float width, int lanes) => width * 0.5f - width / Math.Max(1, lanes) * 0.5f;
 }
 
 /// <summary>

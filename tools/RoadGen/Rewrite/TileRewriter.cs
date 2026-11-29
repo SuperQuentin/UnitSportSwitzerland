@@ -698,6 +698,8 @@ public static partial class TileRewriter
                         attributes = CrossSectionPlanner.Finish(OsmOverlayReader.Apply(attributes, row), source.Line);
 
                     attributes = attributes with { Flags = attributes.Flags | priority.FlagsOf(linkId) };   // #121
+                    // a trolleybus street (#1107): its wire pairs over the rightmost lane of each wired direction, strung with the trams'
+                    if (!band && TrolleyRail(source, plan) is { } trolleyRail) catenaryRails.Add(trolleyRail);
                     var segment = ToSegment(plan, source, attributes);
                     // sidewalks (#119): the segment is planned here (its paint follows the built-up
                     // rules) but written whole until the turn lanes (#123) have read it; then it is cut
@@ -744,6 +746,8 @@ public static partial class TileRewriter
                     var onPath = BikePaths(output, streetPieces, 0.3);
                     CatenaryPlanner.Plan(catenaryRails, railTracks, buildings.Contains, q => off.IsClear(q, 0.3) && !onPath(q), catenarySupports, catenaryWires,
                         netStats.Catenary);
+                    // the trolleybus wires through the junctions (#1107): joins, frogs, crossings
+                    TrolleyJunctions.Connect(catenaryRails, block.Contains, catenarySupports, catenaryWires, netStats.Catenary);
                 }
 
                 foreach (var junction in result.Junctions)

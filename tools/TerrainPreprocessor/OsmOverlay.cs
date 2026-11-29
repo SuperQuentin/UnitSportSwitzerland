@@ -45,7 +45,43 @@ public static class OsmOverlay
         "destination:lanes", "destination:lanes:forward", "destination:lanes:backward",
         // bus lanes (#1107): every scheme OsmBusLanes reads
         .. OsmBusLanes.Keys,
+        // trolleybus wires (#1107 phase 3)
+        "trolley_wire", "trolley_wire:forward", "trolley_wire:backward",
     ];
+
+    /// <summary>
+    /// The trolleybus wires over a way (#1107 phase 3), bit 1 for travel in the way's own direction, bit 2 against it: the way's
+    /// <c>trolley_wire=yes</c> (both), <c>trolley_wire:forward</c> / <c>:backward</c>; else its membership of a
+    /// <c>route=trolleybus</c> relation (<paramref name="routes"/>, by its role); <c>trolley_wire=no</c> none (a battery stretch).
+    /// </summary>
+    public static byte TrolleyBits(OsmWay w, IReadOnlyDictionary<long, byte> routes)
+    {
+        var t = w.Tags;
+        if (t.GetValueOrDefault("trolley_wire") == "no") return 0;
+        byte bits = (byte)((t.GetValueOrDefault("trolley_wire") == "yes" ? 3 : 0)
+            | (t.GetValueOrDefault("trolley_wire:forward") == "yes" ? 1 : 0) | (t.GetValueOrDefault("trolley_wire:backward") == "yes" ? 2 : 0));
+        return bits != 0 ? bits : routes.GetValueOrDefault(w.Id);
+    }
+
+    /// <summary>The ways of the <c>route=trolleybus</c> relations: forward (1), backward (2) or both (3) by their role.</summary>
+    public static Dictionary<long, byte> TrolleyRoutes(IEnumerable<PbfReader.Relation> relations)
+    {
+        var ways = new Dictionary<long, byte>();
+        foreach (var rel in relations.Where(r => r.Tags.GetValueOrDefault("type") == "route" && r.Tags.GetValueOrDefault("route") == "trolleybus"))
+            foreach (var m in rel.Members.Where(m => m.Type == PbfReader.MemberType.Way))
+                ways[m.Ref] = (byte)(ways.GetValueOrDefault(m.Ref) | (m.Role == "forward" ? 1 : m.Role == "backward" ? 2 : 3));
+        return ways;
+    }
+
+    /// <summary>The tag a way's trolleybus bits ride on through the conflation (never an OSM key).</summary>
+    private const string TrolleyTag = "~trolley";
+
+    /// <summary>A trolley column (#1107): bits in TLM's drawing order as <c>+</c> (with it), <c>-</c> (against), <c>+-</c> both.</summary>
+    public static string TrolleyColumn(byte wayBits, bool same)
+    {
+        bool with = (wayBits & (same ? 1 : 2)) != 0, against = (wayBits & (same ? 2 : 1)) != 0;
+        return (with ? "+" : "") + (against ? "-" : "");
+    }
 
     private static readonly HashSet<string> IgnoredHighways =
         ["proposed", "construction", "platform", "bus_stop", "elevator", "corridor", "abandoned", "razed", "no"];
@@ -65,7 +101,7 @@ public static class OsmOverlay
         string SidewalkLeft, string SidewalkRight, string CyclewayLeft, string CyclewayRight,
         string TurnFwd, string TurnBwd, bool Roundabout, bool Tram, string MaxSpeedFwd = "", string MaxSpeedBwd = "",
         string BikeFwd = "", string BikeBwd = "", string DestFwd = "", string DestBwd = "", string DestLanesFwd = "", string DestLanesBwd = "",
-        string BusLeft = "", string BusRight = "");
+        string BusLeft = "", string BusRight = "", string Trolley = "");
 
     public sealed record Conflict(string Uuid, int Part, double From, double To, long Way, double E, double N, string Reason);
 
@@ -98,7 +134,8 @@ public static class OsmOverlay
         var result = Conflate(tlm, osm);
         // signals, bike boxes and via nodes inside the region box only (the 200 m margin is for the ways)
         bool Inside(double e, double n) => e >= minE && e <= maxE && n >= minN && n <= maxN;
-        var (nodeRows, nodeStats) = OsmNodes.Snap(tlm, osm, result.Rows, points.Where(p => Inside(p.E, p.N) && OsmNodes.IsRowNode(p.Tags)).ToList(), relations,
+        var (nodeRows, nodeStats) = OsmNodes.Snap(tlm, osm, result.Rows, points.Where(p => Inside(p.E, p.N) && OsmNodes.IsRowNode(p.Tags)).ToList(),
+            relations.Where(r => OsmNodes.KeepRelation(r.Tags)).ToList(),
             id => position(id) is { } q && Inside(q.E, q.N) ? q : null);
         double total = clock.Elapsed.TotalSeconds;
 
@@ -182,8 +219,9 @@ public static class OsmOverlay
             WayTags = TagKeys,
             KeepTaggedNode = OsmNodes.KeepNode,
             NodeTags = OsmNodes.ReadNodeTags,
-            KeepRelation = OsmNodes.KeepRelation,
-            RelationTags = OsmNodes.RelationTagKeys,
+            // turn restrictions (OsmNodes) and the trolleybus routes (#1107)
+            KeepRelation = t => OsmNodes.KeepRelation(t) || t.GetValueOrDefault("route") == "trolleybus",
+            RelationTags = new HashSet<string>([.. OsmNodes.RelationTagKeys, "route"]),
         });
         var nodes = data.Nodes;
 
@@ -207,6 +245,10 @@ public static class OsmOverlay
             }
             Flush();
         }
+        // the trolleybus wires over each way (#1107), from its tags and its routes, as a tag of our own MakeRow reads
+        var routes = TrolleyRoutes(data.Relations);
+        foreach (var w in result)
+            if (TrolleyBits(w, routes) is var bits and not 0) w.Tags[TrolleyTag] = bits.ToString(CultureInfo.InvariantCulture);
         var points = data.TaggedNodes.Select(t =>
         {
             var (pe, pn) = geo.ToLv95(t.Lat, t.Lon);
@@ -390,6 +432,8 @@ public static class OsmOverlay
         LanesBwd = bwd.LanesBwd != "" ? bwd.LanesBwd : bwd.Lanes,
         Width = "",
         SidewalkLeft = bwd.SidewalkLeft, CyclewayLeft = bwd.CyclewayLeft, BusLeft = bwd.BusLeft,
+        // each branch's wire for its own traffic (#1107)
+        Trolley = (fwd.Trolley.Contains('+') ? "+" : "") + (bwd.Trolley.Contains('-') ? "-" : ""),
         TurnBwd = bwd.TurnBwd, MaxSpeedBwd = bwd.MaxSpeedBwd, BikeBwd = bwd.BikeBwd, DestBwd = bwd.DestBwd, DestLanesBwd = bwd.DestLanesBwd,
         Roundabout = fwd.Roundabout && bwd.Roundabout,
     };
@@ -450,7 +494,9 @@ public static class OsmOverlay
             OsmSpeed.Kmh(t.GetValueOrDefault(same ? "maxspeed:backward" : "maxspeed:forward") ?? t.GetValueOrDefault("maxspeed")),
             same ? fwdBike : bwdBike, same ? bwdBike : fwdBike,
             same ? fwdDest : bwdDest, same ? bwdDest : fwdDest, same ? fwdDestLanes : bwdDestLanes, same ? bwdDestLanes : fwdDestLanes,
-            bl, br);
+            bl, br,
+            // trolleybus wires (#1107), in TLM's drawing order
+            t.TryGetValue(TrolleyTag, out var tb) ? TrolleyColumn(byte.Parse(tb, CultureInfo.InvariantCulture), same) : "");
     }
 
     private static string Int(string? v) => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n.ToString(CultureInfo.InvariantCulture) : "";
@@ -467,7 +513,7 @@ public static class OsmOverlay
 
     public const string Header = "uuid\tpart\tfrom_m\tto_m\tosm_way\tdir\thighway\toneway\tlanes\tlanes_fwd\tlanes_bwd\twidth"
         + "\tsidewalk_left\tsidewalk_right\tcycleway_left\tcycleway_right\tturn_lanes_fwd\tturn_lanes_bwd\troundabout\ttram\tmaxspeed_fwd\tmaxspeed_bwd\tbicycle_lanes_fwd\tbicycle_lanes_bwd"
-        + "\tdestination_fwd\tdestination_bwd\tdestination_lanes_fwd\tdestination_lanes_bwd\tbus_left\tbus_right";
+        + "\tdestination_fwd\tdestination_bwd\tdestination_lanes_fwd\tdestination_lanes_bwd\tbus_left\tbus_right\ttrolley";
 
     public static string Format(List<Row> rows, string pbfName, string tlmName, double minE, double minN, double maxE, double maxN)
     {
@@ -480,7 +526,7 @@ public static class OsmOverlay
                 $"{r.Uuid}\t{r.Part}\t{r.From:F1}\t{r.To:F1}\t{r.Way}\t{(r.SameDir ? '+' : '-')}\t{Clean(r.Highway)}\t{r.OneWay}\t{r.Lanes}\t{r.LanesFwd}\t{r.LanesBwd}\t{r.Width}"
                 + $"\t{Clean(r.SidewalkLeft)}\t{Clean(r.SidewalkRight)}\t{Clean(r.CyclewayLeft)}\t{Clean(r.CyclewayRight)}"
                 + $"\t{Clean(r.TurnFwd)}\t{Clean(r.TurnBwd)}\t{(r.Roundabout ? 1 : 0)}\t{(r.Tram ? 1 : 0)}\t{r.MaxSpeedFwd}\t{r.MaxSpeedBwd}\t{Clean(r.BikeFwd)}\t{Clean(r.BikeBwd)}"
-                + $"\t{Clean(r.DestFwd)}\t{Clean(r.DestBwd)}\t{Clean(r.DestLanesFwd)}\t{Clean(r.DestLanesBwd)}\t{r.BusLeft}\t{r.BusRight}\n");
+                + $"\t{Clean(r.DestFwd)}\t{Clean(r.DestBwd)}\t{Clean(r.DestLanesFwd)}\t{Clean(r.DestLanesBwd)}\t{r.BusLeft}\t{r.BusRight}\t{r.Trolley}\n");
         return sb.ToString();
     }
 

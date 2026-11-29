@@ -7,14 +7,16 @@ namespace UnitSport.Terrain;
 /// Overhead lines over electrified rail (#1052, <c>docs/plans/catenary.md</c>) from a tile's <c>CTNY</c> section, into the road
 /// mesh: masts (a main line's square steel, a tram's round), a cantilever's arms out over its track, a span wire across a street
 /// with its ends on facades (a wall plate) or masts, the hangers down to the contact wires, the wires themselves and, on a main
-/// line, the messenger above the contact wire with droppers between. Collision is the masts only: everything else is above any
-/// vehicle (the wire 5.5 m up and more).
+/// line, the messenger above the contact wire with droppers between. A trolleybus line (#1107) is a tram's two wires a pair, its
+/// spans the same, with a switch frog where a line splits or joins and a crossing piece where its wires cross others. Collision is
+/// the masts only: everything else is above any vehicle (the wire 5.5 m up and more).
 /// </summary>
 public static class CatenaryBuilder
 {
     private static readonly Color MainSteel = new(0.42f, 0.44f, 0.45f);
     private static readonly Color TramSteel = new(0.52f, 0.54f, 0.55f);
     private static readonly Color Copper = new(0.20f, 0.18f, 0.16f);   // weathered contact wire, dark against the sky
+    private static readonly Color Insulator = new(0.10f, 0.10f, 0.11f);   // a trolleybus frog's or crossing's insulated body (#1107)
 
     /// <summary>Masts: a main line's square side, a tram's round radius; the wire's radius (thicker than its 12 mm, or it vanishes), a mast's sink (m).</summary>
     private const float MainMastHalf = 0.12f, TramMastRadius = 0.11f, WireRadius = 0.02f, ArmRadius = 0.04f, Sink = 0.5f;
@@ -34,6 +36,7 @@ public static class CatenaryBuilder
         var faces = new List<Vector3>();
         foreach (var s in tile.CatenarySupports)
         {
+            if (s.Kind is CatenarySupportKind.Frog or CatenarySupportKind.Crossing) continue;   // hung in the wires, no foot
             if (s.Kind is CatenarySupportKind.Cantilever or CatenarySupportKind.CentreMast || !s.AWall) Column(faces, new Vector3(s.AX, s.AY, s.AZ));
             if (s.Kind == CatenarySupportKind.Span && !s.BWall) Column(faces, new Vector3(s.BX, s.BY, s.BZ));
         }
@@ -62,6 +65,17 @@ public static class CatenaryBuilder
         var wire = Copper.SrgbToLinear();
         var a = new Vector3(s.AX, s.AY, s.AZ);
         var b = new Vector3(s.BX, s.BY, s.BZ);
+        if (s.Kind is CatenarySupportKind.Frog or CatenarySupportKind.Crossing)
+        {
+            // a trolleybus frog or crossing piece (#1107): a dark insulated block in the wires, along the way it lies, at their height
+            var along = new Vector3(b.X - a.X, 0f, b.Z - a.Z);
+            if (along.LengthSquared() < 1e-6f) along = Vector3.Forward;
+            along = along.Normalized();
+            float half = s.Kind == CatenarySupportKind.Frog ? 0.45f : 0.35f;
+            var centre = new Vector3(a.X, s.WireY + 0.06f, a.Z);
+            m.Tube(Insulator.SrgbToLinear(), centre - along * half, centre + along * half, s.Kind == CatenarySupportKind.Frog ? 0.09f : 0.07f);
+            return;
+        }
         if (s.Kind == CatenarySupportKind.CentreMast)
         {
             // a mast between the tracks, an arm out to each over its wire, a brace under each

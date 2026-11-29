@@ -262,7 +262,59 @@ public static class TerrainShowcase
         ("Tram cantilever", () => OverheadLine(CatenaryLine.Tram, span: false, walls: false)),
         ("Tram centre mast", () => OverheadLine(CatenaryLine.Tram, span: false, walls: false, centre: true)),
         ("Main line cantilevers", () => OverheadLine(CatenaryLine.Main, span: false, walls: false)),
+        ("Trolleybus span on facades", () => TrolleyLine(split: false)),
+        ("Trolleybus frog and crossing", () => TrolleyLine(split: true)),
     ];
+
+    /// <summary>
+    /// A two-way trolleybus street along X (#1107): a pair of wires over each direction's lane (a 7 m carriageway, two lanes), a span on
+    /// facades at x = 0; with <paramref name="split"/>, the eastbound pair splits at a frog into a right turn whose wires cross the
+    /// westbound pair at a crossing piece.
+    /// </summary>
+    private static Node3D TrolleyLine(bool split)
+    {
+        float y = TrolleyWires.Height, centre = TrolleyWires.PairOffset(7f, 2);
+        var tile = Tile();
+        // eastbound (+X): its right is +Z; westbound: -Z
+        foreach (float c in (ReadOnlySpan<float>)[centre, -centre])
+            foreach (float side in (ReadOnlySpan<float>)[-TrolleyWires.Half, TrolleyWires.Half])
+                tile.CatenaryWires.Add(new CatenaryWire { Line = CatenaryLine.Trolley, Points = [-20f, y, c + side, 0f, y, c + side, 20f, y, c + side] });
+        tile.CatenarySupports.Add(new CatenarySupport
+        {
+            Kind = CatenarySupportKind.Span, Line = CatenaryLine.Trolley, AZ = -9f, AWall = true, BZ = 9f, BWall = true, WireY = y,
+            Over = [0f, centre - TrolleyWires.Half, 0f, centre + TrolleyWires.Half, 0f, -centre - TrolleyWires.Half, 0f, -centre + TrolleyWires.Half],
+        });
+        if (split)
+        {
+            // from the eastbound pair at x = 6 a left turn across the westbound pair to -Z
+            foreach (float side in (ReadOnlySpan<float>)[-TrolleyWires.Half, TrolleyWires.Half])
+            {
+                var pts = new List<float>();
+                for (int i = 0; i <= 12; i++)
+                {
+                    float t = i / 12f, ang = t * MathF.PI * 0.5f, r = 10f + side;
+                    pts.AddRange([6f + MathF.Sin(ang) * r, y, centre - r + MathF.Cos(ang) * r]);
+                }
+                tile.CatenaryWires.Add(new CatenaryWire { Line = CatenaryLine.Trolley, Points = [.. pts] });
+            }
+            tile.CatenarySupports.Add(new CatenarySupport
+            {
+                Kind = CatenarySupportKind.Frog, Line = CatenaryLine.Trolley, AX = 6.5f, AZ = centre, BX = 7.5f, BZ = centre, WireY = y, Over = [],
+            });
+            tile.CatenarySupports.Add(new CatenarySupport
+            {
+                Kind = CatenarySupportKind.Crossing, Line = CatenaryLine.Trolley, AX = 13.6f, AZ = -centre, BX = 14.3f, BZ = -centre - 0.7f, WireY = y, Over = [],
+            });
+        }
+        var node = RoadProps(tile);
+        foreach (float z in (ReadOnlySpan<float>)[-9.5f, 9.5f])
+            node.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(14f, 10f, 1f) }, Position = new Vector3(0f, 5f, z),
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.78f, 0.74f, 0.66f) },
+            });
+        return node;
+    }
 
     // a double track along X (tracks at z = -2.2 and +2.2, the rails' top at y 0), 40 m of wire, its supports at x = 0
     private static Node3D OverheadLine(CatenaryLine line, bool span, bool walls, bool centre = false)

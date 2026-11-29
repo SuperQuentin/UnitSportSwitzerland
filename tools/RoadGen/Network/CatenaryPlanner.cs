@@ -34,20 +34,34 @@ public static class CatenaryPlanner
     /// <summary>A contact wire's points stand this far apart along its track (m).</summary>
     public const double WireStep = 4.0;
 
-    /// <summary>One written rail piece: its plan (LV95) and heights, flags, whether it lies in a street, its along-line metre at its start, its tile.</summary>
-    public sealed record Rail(IReadOnlyList<Vec2> Plan, float[] Height, RoadFlags Flags, bool Street, bool Embedded, double FromM, TileId Tile);
+    /// <summary>
+    /// One written rail piece: its plan (LV95) and heights, flags, whether it lies in a street, its along-line metre at its start, its
+    /// tile. A trolleybus street piece (#1107) is one too: <paramref name="Wires"/> its conductors' offsets right of the plan (a pair
+    /// per direction, <see cref="TrolleyWires"/>), <paramref name="Pairs"/> each pair's centre and way (+1 along the plan, -1
+    /// against), its heights the road's; it is always a street (spans to facades, else masts).
+    /// </summary>
+    public sealed record Rail(IReadOnlyList<Vec2> Plan, float[] Height, RoadFlags Flags, bool Street, bool Embedded, double FromM, TileId Tile,
+        float[]? Wires = null, (float Centre, int Travel)[]? Pairs = null)
+    {
+        public bool Trolley => Wires != null;
+    }
 
     public sealed class Stats
     {
         public int Pieces, Cantilevers, CentreMasts, CentreMastsShared, LoneTram, TwinBuilt, Spans, SpansShared, WallEnds, MastEnds, Skipped;
         public double WireKm, Ms;
+        /// <summary>Trolleybus (#1107): street pieces under wire, km of wire pairs, joins through junctions, frogs, crossings.</summary>
+        public int TrolleyPieces, TrolleyJoins, Frogs, Crossings;
+        public double TrolleyKm;
         /// <summary>A few off-street single tram supports with no twin and with a twin but no centre mast (LV95), for a look.</summary>
         public readonly List<Vec2> LoneAt = new(), BuiltAt = new();
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
             $"    overhead lines (#1052): {Pieces:N0} electrified rail pieces, {WireKm:F2} km of contact wire, {Cantilevers:N0} cantilever masts, {CentreMasts:N0} centre masts ({CentreMastsShared:N0} times a single track's wire hung from its twin's; single tram supports on a bed of their own: {LoneTram:N0} with no twin, {TwinBuilt:N0} with one but built near or blocked), {Spans:N0} spans ({WallEnds:N0} ends on facades, {MastEnds:N0} on masts; {SpansShared:N0} times a track's wire hung from another track's span), {Skipped:N0} supports with no room; planning {Ms:N0} ms")
             + (LoneAt.Count + BuiltAt.Count == 0 ? "" : string.Create(CultureInfo.InvariantCulture,
-                $"\n      no twin at {string.Join(" ", LoneAt.Select(p => $"{p.X:F0},{p.Y:F0}"))}; twin but no centre mast at {string.Join(" ", BuiltAt.Select(p => $"{p.X:F0},{p.Y:F0}"))}"));
+                $"\n      no twin at {string.Join(" ", LoneAt.Select(p => $"{p.X:F0},{p.Y:F0}"))}; twin but no centre mast at {string.Join(" ", BuiltAt.Select(p => $"{p.X:F0},{p.Y:F0}"))}"))
+            + (TrolleyPieces == 0 ? "" : string.Create(CultureInfo.InvariantCulture,
+                $"\n      trolleybus wires (#1107): {TrolleyPieces:N0} street pieces, {TrolleyKm:F2} km of wire pairs, {TrolleyJoins:N0} joins through junctions, {Frogs:N0} frogs, {Crossings:N0} crossings"));
     }
 
     /// <summary>Electrified: rail at grade or on a bridge, neither a funicular nor disused (TLM has no electrification; nearly all Swiss rail is).</summary>
@@ -79,13 +93,15 @@ public static class CatenaryPlanner
         foreach (var rail in rails)
         {
             if (rail.Plan.Count < 2) continue;
-            stats.Pieces++;
-            bool tram = (rail.Flags & RoadFlags.Tramway) != 0;
-            var line = tram ? CatenaryLine.Tram : CatenaryLine.Main;
-            double @base = tram ? TramSpacing : MainSpacing;
-            float wire = (tram ? TramWire : MainWire) + (rail.Embedded ? GrooveTop : RailTop);
+            bool trolley = rail.Trolley;
+            if (trolley) stats.TrolleyPieces++; else stats.Pieces++;
+            bool tram = !trolley && (rail.Flags & RoadFlags.Tramway) != 0;
+            var line = trolley ? CatenaryLine.Trolley : tram ? CatenaryLine.Tram : CatenaryLine.Main;
+            // a trolleybus line spans as a tram's does (Geneva's, Lausanne's: 25-35 m), its wires over the road
+            double @base = tram || trolley ? TramSpacing : MainSpacing;
+            float wire = trolley ? TrolleyWires.Height : (tram ? TramWire : MainWire) + (rail.Embedded ? GrooveTop : RailTop);
             float o = RoadFormat.TrackOffset(rail.Flags);
-            float[] offsets = o > 0 ? [-o, o] : [0f];
+            float[] offsets = trolley ? rail.Wires! : o > 0 ? [-o, o] : [0f];
             var arc = Polyline.ArcLengths(rail.Plan);
             double total = arc[^1];
             var tile = rail.Tile;
@@ -104,7 +120,7 @@ public static class CatenaryPlanner
                     pts[i * 3 + 2] = (float)(Plane.North(tile) - p.Y);
                 }
                 Get(wires, tile).Add(new CatenaryWire { Line = line, Points = pts });
-                stats.WireKm += total / 1000;
+                if (trolley) stats.TrolleyKm += total / 2000; else stats.WireKm += total / 1000;
             }
 
             // supports on the grid, each in exactly one piece (half-open)
