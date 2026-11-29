@@ -37,6 +37,15 @@ public sealed class TransitLine
 
     public TransitMode Mode { get; set; } = TransitMode.Bus;
 
+    /// <summary>
+    /// The line's colour, <c>#RRGGBB</c> (badges, the debug views): GTFS <c>route_color</c>, else the OSM relation's
+    /// <c>colour</c>, else one picked from the number (<see cref="TransitColours.Fallback"/>).
+    /// </summary>
+    public string Colour { get; set; } = "";
+
+    /// <summary>The number's colour on <see cref="Colour"/>, <c>#RRGGBB</c>: GTFS <c>route_text_color</c>, else black or white, whichever reads.</summary>
+    public string TextColour { get; set; } = "";
+
     /// <summary>The trips repeat with this period (s): one hour. A trip at <see cref="TransitTrip.StartS"/> also runs StartS + k * PeriodS.</summary>
     public int PeriodS { get; set; } = 3600;
 
@@ -63,6 +72,12 @@ public sealed class TransitPattern
 
     /// <summary>The stops in the order they are served, their <see cref="TransitStop.DistanceM"/> non-decreasing along <see cref="Route"/>.</summary>
     public List<TransitStop> Stops { get; set; } = new();
+
+    /// <summary>
+    /// How well each stretch of the route lies on our roads (#2064, the debug views draw the bad ones red): consecutive,
+    /// covering 0..<see cref="LengthM"/>.
+    /// </summary>
+    public List<TransitRouteSpan> Spans { get; set; } = new();
 
     /// <summary>The route's length (m): the last point's distance, 0 without a route.</summary>
     [JsonIgnore]
@@ -101,6 +116,24 @@ public sealed class TransitPattern
 /// </summary>
 public readonly record struct TransitRoutePoint(EcefPos Pos, double DistanceM);
 
+/// <summary>How a stretch of a route was found (#2064): on a road line of ours, across a gap in the OSM route, or off every road.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum TransitMatch : byte
+{
+    /// <summary>Moved onto one of our road lines.</summary>
+    Matched = 0,
+    /// <summary>Straight across a gap in the OSM route (a way missing from it or the extract): a guess.</summary>
+    Bridged = 1,
+    /// <summary>The OSM way with no road line of ours beside it: the bus would leave the road.</summary>
+    OffRoad = 2,
+}
+
+/// <summary>A stretch of a route, <see cref="FromM"/> to <see cref="ToM"/> along it, and how it was found.</summary>
+public readonly record struct TransitRouteSpan(double FromM, double ToM, TransitMatch Match);
+
+/// <summary>A line serving a stop (#2064): its id, number and colours, for the stop's badges.</summary>
+public readonly record struct TransitStopLine(string Line, string Number, string Colour, string TextColour);
+
 /// <summary>
 /// A stop on a pattern (#2064). <see cref="DistanceM"/> is where the vehicle's front stops, along the pattern's route;
 /// <see cref="Pos"/> is the stop sign's place (beside the road on <see cref="Side"/>), for a reader that has no route.
@@ -112,6 +145,21 @@ public sealed class TransitStop
 
     /// <summary>The stop's public name, e.g. <c>Genève, Plainpalais</c>.</summary>
     public string Name { get; set; } = "";
+
+    /// <summary>The platform or quay letter (GTFS <c>platform_code</c>, e.g. <c>A</c>); empty when the feed has none.</summary>
+    public string Platform { get; set; } = "";
+
+    /// <summary>The GTFS id of the platform the buses use (<c>ch:1:sloid:...</c>), beside the stop place's <see cref="Id"/>.</summary>
+    public string PlatformId { get; set; } = "";
+
+    /// <summary>
+    /// Every line in the file serving this stop place (<see cref="Id"/>), this one included, sorted by number
+    /// (<see cref="TransitLineFile.Link"/>).
+    /// </summary>
+    public List<TransitStopLine> Lines { get; set; } = new();
+
+    /// <summary>How busy the stop place is: departures an hour from it, all lines in the file and both ways (<see cref="TransitLineFile.Link"/>).</summary>
+    public int DeparturesPerHour { get; set; }
 
     /// <summary>Where along the pattern's route the vehicle's front stops (m).</summary>
     public double DistanceM { get; set; }
@@ -142,6 +190,9 @@ public sealed class TransitTrip
     /// <summary>Departure from each stop, seconds after <see cref="StartS"/>; never before the arrival there.</summary>
     public int[] DepartS { get; set; } = Array.Empty<int>();
 
+    /// <summary>Where it goes, for the vehicle's destination sign and the countdowns: GTFS <c>trip_headsign</c>, else its last stop's name.</summary>
+    public string Headsign { get; set; } = "";
+
     /// <summary>The GTFS trip it was taken from, for a person checking it; empty for a made-up trip.</summary>
     public string GtfsTripId { get; set; } = "";
 
@@ -162,7 +213,7 @@ public static class TransitSchedule
 {
     /// <summary>
     /// The seconds since the start of the run of <paramref name="trip"/> that is (or was last) under way at
-    /// <paramref name="secondsOfDay"/> (any clock second, e.g. the environment clock's): in [0, PeriodS). With the trip
+    /// <paramref name="secondsOfDay"/> (the timetable clock's seconds, whatever clock the runtime runs it on): in [0, PeriodS). With the trip
     /// longer than the period, an earlier run may also still be under way: add k * PeriodS for it.
     /// </summary>
     public static double SinceStart(TransitLine line, TransitTrip trip, double secondsOfDay)
@@ -245,6 +296,44 @@ public sealed class TransitLineFile
     /// back, a stop off its route or a side other than ±1, a trip on no pattern, starting outside the period, with a time
     /// per stop missing, a departure before its arrival or a time going back.
     /// </summary>
+    /// <summary>
+    /// Fills every stop's <see cref="TransitStop.Lines"/> and <see cref="TransitStop.DeparturesPerHour"/> across
+    /// <paramref name="lines"/> (by stop place id), and each line's missing colours; run on the whole file before writing it.
+    /// </summary>
+    public static void Link(List<TransitLine> lines)
+    {
+        var serving = new Dictionary<string, SortedDictionary<string, TransitStopLine>>(StringComparer.Ordinal);
+        var departures = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var line in lines)
+        {
+            if (line.Colour.Length == 0) line.Colour = TransitColours.Fallback(line.Number);
+            if (line.TextColour.Length == 0) line.TextColour = TransitColours.TextOn(line.Colour);
+            var badge = new TransitStopLine(line.Id, line.Number, line.Colour, line.TextColour);
+            foreach (var p in line.Patterns)
+                foreach (var s in p.Stops)
+                {
+                    if (!serving.TryGetValue(s.Id, out var set)) serving[s.Id] = set = new(StringComparer.Ordinal);
+                    set[$"{line.Number.PadLeft(6)}|{line.Id}"] = badge;
+                }
+            double perHour = 3600.0 / Math.Max(1, line.PeriodS);
+            foreach (var t in line.Trips)
+            {
+                if (t.Pattern < 0 || t.Pattern >= line.Patterns.Count) continue;
+                var stops = line.Patterns[t.Pattern].Stops;
+                // every stop it leaves from: all but the last
+                for (int i = 0; i + 1 < stops.Count; i++)
+                    departures[stops[i].Id] = departures.GetValueOrDefault(stops[i].Id) + perHour;
+            }
+        }
+        foreach (var line in lines)
+            foreach (var p in line.Patterns)
+                foreach (var s in p.Stops)
+                {
+                    s.Lines = serving[s.Id].Values.ToList();
+                    s.DeparturesPerHour = (int)Math.Round(departures.GetValueOrDefault(s.Id));
+                }
+    }
+
     public static List<string> Validate(TransitLine line)
     {
         var problems = new List<string>();
@@ -257,6 +346,9 @@ public sealed class TransitLineFile
             if (pat.Stops.Count < 2) problems.Add($"pattern {p}: {pat.Stops.Count} stops");
             for (int i = 1; i < pat.Route.Count; i++)
                 if (pat.Route[i].DistanceM < pat.Route[i - 1].DistanceM) { problems.Add($"pattern {p}: route distance goes back at point {i}"); break; }
+            for (int i = 0; i < pat.Spans.Count; i++)
+                if (pat.Spans[i].ToM < pat.Spans[i].FromM || (i > 0 && Math.Abs(pat.Spans[i].FromM - pat.Spans[i - 1].ToM) > 0.01))
+                { problems.Add($"pattern {p}: spans not consecutive at {i}"); break; }
             for (int s = 0; s < pat.Stops.Count; s++)
             {
                 var st = pat.Stops[s];
@@ -310,6 +402,47 @@ public sealed class TransitLineFile
             w.WriteNumberValue(Math.Round(v.Z, 3));
             w.WriteEndArray();
         }
+    }
+}
+
+/// <summary>Line colours (#2064): a fallback by number, and the text colour that reads on one.</summary>
+public static class TransitColours
+{
+    // saturated, distinct, readable with white or black text
+    private static readonly string[] Palette =
+        ["#E2001A", "#0069B4", "#009B3A", "#F39200", "#8E3A80", "#00A0C6", "#C8102E", "#6CB33F", "#F5C400", "#7B5BA6", "#E5007D", "#00857C"];
+
+    /// <summary>A colour for a line with none: picked from the number (the same number, the same colour, on every machine).</summary>
+    public static string Fallback(string number)
+    {
+        uint h = 2166136261;
+        foreach (char c in number) h = (h ^ c) * 16777619;
+        return Palette[h % (uint)Palette.Length];
+    }
+
+    /// <summary>Black or white, whichever has the better contrast on <paramref name="hex"/> (<c>#RRGGBB</c>, relative luminance).</summary>
+    public static string TextOn(string hex)
+    {
+        if (Parse(hex) is not var (r, g, b)) return "#FFFFFF";
+        static double Lin(double c) => c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+        double l = 0.2126 * Lin(r) + 0.7152 * Lin(g) + 0.0722 * Lin(b);
+        return (l + 0.05) / 0.05 > 1.05 / (l + 0.05) ? "#000000" : "#FFFFFF";
+    }
+
+    /// <summary>A colour as <c>#RRGGBB</c> from GTFS (<c>RRGGBB</c>) or OSM (<c>#RRGGBB</c>, <c>#RGB</c>); empty when it is neither (a name).</summary>
+    public static string Normalise(string? value)
+    {
+        var v = (value ?? "").Trim().TrimStart('#');
+        if (v.Length == 3 && v.All(Uri.IsHexDigit)) v = string.Concat(v.Select(c => new string(c, 2)));
+        return v.Length == 6 && v.All(Uri.IsHexDigit) ? "#" + v.ToUpperInvariant() : "";
+    }
+
+    private static (double R, double G, double B)? Parse(string hex)
+    {
+        var v = Normalise(hex);
+        if (v.Length == 0) return null;
+        int x = Convert.ToInt32(v[1..], 16);
+        return (((x >> 16) & 255) / 255.0, ((x >> 8) & 255) / 255.0, (x & 255) / 255.0);
     }
 }
 
@@ -368,6 +501,7 @@ public sealed class TransitLineBuilder
         {
             Pattern = pattern,
             StartS = startS,
+            Headsign = _line.Patterns[pattern].Headsign,
             ArriveS = times.Select(t => t.Arrive).ToArray(),
             DepartS = times.Select(t => t.Depart).ToArray(),
         });
@@ -396,6 +530,9 @@ public sealed class TransitLineBuilder
 
     public TransitLine Build()
     {
+        foreach (var p in _line.Patterns)
+            if (p.Spans.Count == 0 && p.Route.Count > 1) p.Spans.Add(new TransitRouteSpan(0, p.LengthM, TransitMatch.Matched));
+        TransitLineFile.Link([_line]);
         _line.Trips.Sort((a, b) => a.Pattern != b.Pattern ? a.Pattern.CompareTo(b.Pattern) : a.StartS.CompareTo(b.StartS));
         return _line;
     }

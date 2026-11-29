@@ -15,7 +15,8 @@ namespace UnitSport.Tools.Preprocessor;
 /// along it and the route cut from the first stop to the last.</item>
 /// </list>
 /// Positions are written as Earth positions (LV95 with its LHN95 height through <see cref="SwissGeodesy.ToEcef"/>), so the LV95
-/// and the cube builds share the file. Other lines in the file are kept; one of the same id is replaced.
+/// and the cube builds share the file (<c>--cube-out REGION</c> instead of <c>--out</c>: the heights off a cube region's leaves,
+/// the file into it, where its network stage reads it). Other lines in the file are kept; one of the same id is replaced.
 /// <c>--transit-check</c> is the self-check (synthetic feed and roads, the file's round trip).
 /// </summary>
 public static class TransitStage
@@ -33,11 +34,14 @@ public static class TransitStage
         }
         string? outDir = null, gtfs = null, osm = null, tlm = null, line = null, file = null;
         string osmOperator = "";
+        bool cube = false;
         int date = 20260310, hour = 10, jobs = Math.Max(1, Environment.ProcessorCount / 2);
         for (int i = 0; i < args.Count; i++)
             switch (args[i])
             {
                 case "--out" when i + 1 < args.Count: outDir = args[++i]; break;
+                // a cube region (#1507): the heights from its leaves, the file into it
+                case "--cube-out" when i + 1 < args.Count: outDir = args[++i]; cube = true; break;
                 case "--gtfs" when i + 1 < args.Count: gtfs = args[++i]; break;
                 case "--osm" when i + 1 < args.Count: osm = args[++i]; break;
                 case "--tlm" when i + 1 < args.Count: tlm = args[++i]; break;
@@ -54,7 +58,7 @@ public static class TransitStage
             }
         if (outDir == null || gtfs == null || osm == null || tlm == null || line == null || !line.Contains(':'))
         {
-            Console.Error.WriteLine("--transit requires --out <chunks> --gtfs <gtfs zip> --osm <switzerland .osm.pbf> --tlm <swisstlm3d .gpkg> "
+            Console.Error.WriteLine("--transit requires --out <chunks> (or --cube-out <region>) --gtfs <gtfs zip> --osm <switzerland .osm.pbf> --tlm <swisstlm3d .gpkg> "
                 + "--transit-line <agency id or name>:<line> [--gtfs-date yyyymmdd] [--gtfs-hour H] [--osm-operator text] [--transit-file F]");
             return 2;
         }
@@ -62,7 +66,7 @@ public static class TransitStage
         string agency = line[..colon], number = line[(colon + 1)..];
         try
         {
-            var built = Build(outDir, gtfs, osm, tlm, agency, number, date, hour, osmOperator, jobs);
+            var built = Build(cube ? new BuiltLeaves(outDir).Geo : GeoInput.Over(outDir), gtfs, osm, tlm, agency, number, date, hour, osmOperator, jobs);
             if (built is null) return 1;
             if (TransitLineFile.Validate(built) is { Count: > 0 } wrong)
             {
@@ -74,6 +78,8 @@ public static class TransitStage
             existing.Lines.RemoveAll(l => l.Id == built.Id);
             existing.Lines.Add(built);
             existing.Lines.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+            // the stops' lines and busyness across the whole file
+            TransitLineFile.Link(existing.Lines);
             existing.Version = TransitLineFile.CurrentVersion;
             existing.Write(path);
             Console.WriteLine($"[transit] {built.Id}: {built.Patterns.Count} patterns, {built.Trips.Count} trips an hour -> {path}");
@@ -86,14 +92,13 @@ public static class TransitStage
         }
     }
 
-    private static readonly HashSet<string> RelationTags = ["type", "route", "ref", "network", "operator", "from", "to", "name"];
+    private static readonly HashSet<string> RelationTags = ["type", "route", "ref", "network", "operator", "from", "to", "name", "colour"];
 
-    private static TransitLine? Build(string outDir, string gtfsZip, string pbf, string tlmGpkg, string agency, string number,
+    private static TransitLine? Build(GeoInput geo, string gtfsZip, string pbf, string tlmGpkg, string agency, string number,
         int date, int hour, string osmOperator, int jobs)
     {
         var clock = Stopwatch.StartNew();
         void Log(string s) => Console.WriteLine($"[transit {clock.Elapsed.TotalSeconds,5:F0} s] {s}");
-        var geo = GeoInput.Over(outDir);
 
         // 1. the GTFS hour
         var feed = Gtfs.Read(gtfsZip, agency, number, Log);
@@ -131,20 +136,32 @@ public static class TransitStage
             if (!data.Nodes.TryGetValue(id, out var ll)) return null;
             return nodeCache[id] = geo.ToLv95(ll.Lat, ll.Lon);
         }
-        var paths = new List<(PbfReader.Relation Rel, double[] E, double[] N)>();
+        var paths = new List<(PbfReader.Relation Rel, double[] E, double[] N, bool[] Bridged)>();
         foreach (var r in rels)
         {
             var ways = r.Members.Where(m => m.Type == PbfReader.MemberType.Way && m.Role is "" or "forward" or "backward" && wayRefs.ContainsKey(m.Ref))
                 .Select(m => wayRefs[m.Ref]).ToList();
-            var nodes = BusRoute.Chain(ways, Position).Select(Position).Where(p => p is not null).Select(p => p!.Value).ToList();
+            var gaps = new HashSet<long>();
+            var ids = BusRoute.Chain(ways, Position, gaps);
+            // a node missing from the extract is a gap too: the jump past it is a guess
+            var nodes = new List<(double E, double N)>();
+            var bridged = new List<bool>();
+            bool missed = false;
+            foreach (long id in ids)
+            {
+                if (Position(id) is not { } q) { missed = true; continue; }
+                if (nodes.Count > 0) bridged.Add(missed);
+                missed = gaps.Contains(id);
+                nodes.Add(q);
+            }
             if (nodes.Count < 2 || nodes.All(p => p.E < minE || p.E > maxE || p.N < minN || p.N > maxN)) continue;
-            paths.Add((r, nodes.Select(p => p.E).ToArray(), nodes.Select(p => p.N).ToArray()));
+            paths.Add((r, nodes.Select(p => p.E).ToArray(), nodes.Select(p => p.N).ToArray(), bridged.ToArray()));
         }
         if (paths.Count == 0) { Console.Error.WriteLine($"--transit: no OSM route=bus relation ref={number} near the stops"); return null; }
 
         // 3. the TLM roads along the paths
         var near = new HashSet<TileId>();
-        foreach (var (_, e, n) in paths)
+        foreach (var (_, e, n, _) in paths)
             for (int i = 0; i < e.Length; i++) near.Add(TileId.FromLv95(e[i], n[i]));
         var roads = OsmOverlay.LoadTlm(tlmGpkg, new TileRegion(near, 200))
             .Where(l => l.Z is not null).Select(l => new BusRoute.RoadLine(l.E, l.N, l.Z!, l.HalfWidth)).ToList();
@@ -153,15 +170,17 @@ public static class TransitStage
         var result = new TransitLine
         {
             Id = $"{Gtfs.Slug(feed.Agency)}-{number}", Number = number, Operator = feed.Agency, Mode = TransitMode.Bus,
+            Colour = feed.Colour, TextColour = feed.TextColour,
             Source = $"GTFS {Path.GetFileName(gtfsZip)} {date} {hour:00}:00; route (c) OpenStreetMap contributors, ODbL; roads swissTLM3D",
         };
         for (int pi = 0; pi < hourResult.Patterns.Count; pi++)
         {
             var hp = hourResult.Patterns[pi];
             var stops = stopsLv95[pi];
-            var (rel, pe, pn) = paths.OrderBy(p => BusRoute.Fit(p.E, p.N, stops)).First();
+            var (rel, pe, pn, pb) = paths.OrderBy(p => BusRoute.Fit(p.E, p.N, stops)).First();
             double fit = BusRoute.Fit(pe, pn, stops);
-            var mapped = BusRoute.OntoRoads(pe, pn, roads);
+            if (result.Colour.Length == 0) result.Colour = TransitColours.Normalise(rel.Tags.GetValueOrDefault("colour"));
+            var mapped = BusRoute.OntoRoads(pe, pn, roads, pb);
             int onRoad = mapped.Count(p => p.OnRoad);
             var me = mapped.Select(p => p.E).ToList();
             var mn = mapped.Select(p => p.N).ToList();
@@ -179,14 +198,20 @@ public static class TransitStage
             var cut = BusRoute.Cut(mapped, first, last);
             var pattern = new TransitPattern { Headsign = hp.Headsign };
             double d = 0;
+            var cum = new double[cut.Count];
             for (int i = 0; i < cut.Count; i++)
             {
                 var p = cut[i];
                 if (i > 0) d += Math.Sqrt((p.E - cut[i - 1].E) * (p.E - cut[i - 1].E) + (p.N - cut[i - 1].N) * (p.N - cut[i - 1].N));
+                cum[i] = Math.Round(d, 2);
                 double z = double.IsNaN(p.Z) ? geo.Ground(p.E, p.N) : p.Z;
                 if (double.IsNaN(z)) z = SwissGeodesy.GroundH - 50;
                 pattern.Route.Add(new TransitRoutePoint(SwissGeodesy.ToEcef(p.E, p.N, z), Math.Round(d, 2)));
             }
+            pattern.Spans = BusRoute.Spans(cut, cum);
+            var bad = pattern.Spans.Where(s => s.Match != TransitMatch.Matched).ToList();
+            Log($"  spans: {pattern.Spans.Count}, {bad.Where(s => s.Match == TransitMatch.Bridged).Sum(s => s.ToM - s.FromM):F0} m bridged, "
+                + $"{bad.Where(s => s.Match == TransitMatch.OffRoad).Sum(s => s.ToM - s.FromM):F0} m off road");
             double maxOff = 0;
             for (int s = 0; s < hp.Stops.Count; s++)
             {
@@ -198,6 +223,7 @@ public static class TransitStage
                 pattern.Stops.Add(new TransitStop
                 {
                     Id = hp.Stops[s].Place, Name = hp.Stops[s].Name, DistanceM = Math.Round(q.DistanceM - first, 2), Side = q.Side,
+                    Platform = hp.Stops[s].Platform, PlatformId = hp.Stops[s].Id,
                     Pos = SwissGeodesy.ToEcef(se, sn, double.IsNaN(g) ? SwissGeodesy.GroundH - 50 : g),
                 });
             }
@@ -205,7 +231,7 @@ public static class TransitStage
                 + $"{pattern.Stops.Count(s => s.Side < 0)} on the left");
             result.Patterns.Add(pattern);
             foreach (var t in hp.Trips)
-                result.Trips.Add(new TransitTrip { Pattern = pi, StartS = t.StartS, ArriveS = t.ArriveS, DepartS = t.DepartS, GtfsTripId = t.Id });
+                result.Trips.Add(new TransitTrip { Pattern = pi, StartS = t.StartS, ArriveS = t.ArriveS, DepartS = t.DepartS, GtfsTripId = t.Id, Headsign = t.Headsign });
         }
         result.Name = string.Join(" - ", result.Patterns.Select(p => p.Headsign).Reverse());
         result.Trips.Sort((a, b) => a.Pattern != b.Pattern ? a.Pattern.CompareTo(b.Pattern) : a.StartS.CompareTo(b.StartS));
@@ -284,6 +310,8 @@ public static class TransitStage
         double at = TransitSchedule.ScheduledDistance(back.Patterns[0], back.Trips[0], 90 + 20 + 45);
         Check(Math.Abs(at - 500) < 1e-6, $"schedule: halfway between B and C ({at:F1} m)");
         Check(TransitLineFile.Validate(back).Count == 0, "validate: a good line passes");
+        Check(back.Colour.Length == 7 && back.Patterns[0].Stops[1].Lines.Count == 1 && back.Patterns[0].Stops[0].DeparturesPerHour == 6
+              && back.Trips[0].Headsign == "C" && back.Patterns[0].Spans.Count == 1, "link: colours, the stops' lines, departures an hour, headsigns, spans");
         back.Trips[0].DepartS[1] = back.Trips[0].ArriveS[1] - 1;
         back.Patterns[0].Stops[2].DistanceM = 9999;
         Check(TransitLineFile.Validate(back).Count == 2, "validate: a departure before its arrival, a stop off the route");

@@ -13,7 +13,10 @@ public static class BusRoute
     public sealed record RoadLine(double[] E, double[] N, double[] Z, double HalfWidth);
 
     /// <summary>A point of the mapped route: plan, height (NaN where it took no road), whether it lies on a road line.</summary>
-    public readonly record struct Point(double E, double N, double Z, bool OnRoad);
+    public readonly record struct Point(double E, double N, double Z, bool OnRoad, bool Bridged = false)
+    {
+        public Terrain.Format.TransitMatch Match => Bridged ? Terrain.Format.TransitMatch.Bridged : OnRoad ? Terrain.Format.TransitMatch.Matched : Terrain.Format.TransitMatch.OffRoad;
+    }
 
     /// <summary>Metres between the stations the OSM path is resampled at before it is moved onto the roads.</summary>
     public const double StepM = 5.0;
@@ -33,7 +36,10 @@ public static class BusRoute
     /// and left at the next way's end; a gap (a way missing from the extract) bridged to the nearer end by
     /// <paramref name="position"/>. The joint nodes once only.
     /// </summary>
-    public static List<long> Chain(IReadOnlyList<long[]> ways, Func<long, (double E, double N)?> position)
+    public static List<long> Chain(IReadOnlyList<long[]> ways, Func<long, (double E, double N)?> position) => Chain(ways, position, null);
+
+    /// <summary>As <see cref="Chain(IReadOnlyList{long[]}, Func{long, ValueTuple{double, double}?})"/>; <paramref name="gaps"/> gets each joint node id the path jumps from across a gap.</summary>
+    public static List<long> Chain(IReadOnlyList<long[]> ways, Func<long, (double E, double N)?> position, HashSet<long>? gaps)
     {
         var path = new List<long>();
         double Dist(long a, long b) => position(a) is { } p && position(b) is { } q ? Math.Sqrt((p.E - q.E) * (p.E - q.E) + (p.N - q.N) * (p.N - q.N)) : double.MaxValue;
@@ -69,8 +75,12 @@ public static class BusRoute
             }
             if (refs[0] == last) path.AddRange(refs.Skip(1));
             else if (refs[^1] == last) path.AddRange(refs.Reverse().Skip(1));
-            else if (Dist(last, refs[0]) <= Dist(last, refs[^1])) path.AddRange(refs);
-            else path.AddRange(refs.Reverse());
+            else
+            {
+                gaps?.Add(last);
+                if (Dist(last, refs[0]) <= Dist(last, refs[^1])) path.AddRange(refs);
+                else path.AddRange(refs.Reverse());
+            }
         }
         // a node twice in a row (a way that ends where it starts the next) once
         for (int i = path.Count - 1; i > 0; i--) if (path[i] == path[i - 1]) path.RemoveAt(i);
@@ -90,7 +100,7 @@ public static class BusRoute
     /// road line within half its width plus <see cref="ToleranceM"/> running within <see cref="MaxAngleDeg"/> of the path
     /// there, at that line's height; a station with none stays where it is, its height NaN (the caller takes the ground).
     /// </summary>
-    public static List<Point> OntoRoads(IReadOnlyList<double> e, IReadOnlyList<double> n, IReadOnlyList<RoadLine> roads)
+    public static List<Point> OntoRoads(IReadOnlyList<double> e, IReadOnlyList<double> n, IReadOnlyList<RoadLine> roads, IReadOnlyList<bool>? bridged = null)
     {
         var grid = new Dictionary<(long, long), List<(int Line, int Seg)>>();
         const double cell = 50;
@@ -125,7 +135,9 @@ public static class BusRoute
             double t = span > 1e-9 ? (s - cum[seg]) / span : 0;
             double pe = e[seg] + (e[seg + 1] - e[seg]) * t, pn = n[seg] + (n[seg + 1] - n[seg]) * t;
             double te = span > 1e-9 ? (e[seg + 1] - e[seg]) / span : 0, tn = span > 1e-9 ? (n[seg + 1] - n[seg]) / span : 0;
-            Point best = new(pe, pn, double.NaN, false);
+            // a station on a gap's straight jump is a guess, wherever it lands
+            bool jump = bridged is not null && seg < bridged.Count && bridged[seg];
+            Point best = new(pe, pn, double.NaN, false, jump);
             double bestD = double.MaxValue;
             if (grid.TryGetValue(((long)Math.Floor(pe / cell), (long)Math.Floor(pn / cell)), out var near))
                 foreach (var (l, i) in near)
@@ -139,7 +151,7 @@ public static class BusRoute
                     double qx = ax + bx * u, qy = ay + by * u, d = Math.Sqrt((qx - pe) * (qx - pe) + (qy - pn) * (qy - pn));
                     if (d > r.HalfWidth + ToleranceM || d >= bestD) continue;
                     bestD = d;
-                    best = new Point(qx, qy, r.Z[i] + (r.Z[i + 1] - r.Z[i]) * u, true);
+                    best = new Point(qx, qy, r.Z[i] + (r.Z[i + 1] - r.Z[i]) * u, true, jump);
                 }
             // two stations on one spot (the path's end, a projection onto a line's end) once
             if (result.Count > 0 && Math.Abs(result[^1].E - best.E) < 0.5 && Math.Abs(result[^1].N - best.N) < 0.5) continue;
@@ -216,6 +228,22 @@ public static class BusRoute
     }
 
     /// <summary>
+    /// The route's stretches by how they were found (<paramref name="cum"/> the points' distances): a segment takes the worse
+    /// of its two ends (off road over bridged over matched), runs of one kind merged.
+    /// </summary>
+    public static List<Terrain.Format.TransitRouteSpan> Spans(IReadOnlyList<Point> route, IReadOnlyList<double> cum)
+    {
+        var spans = new List<Terrain.Format.TransitRouteSpan>();
+        for (int i = 0; i + 1 < route.Count; i++)
+        {
+            var m = (Terrain.Format.TransitMatch)Math.Max((int)route[i].Match, (int)route[i + 1].Match);
+            if (spans.Count > 0 && spans[^1].Match == m) spans[^1] = spans[^1] with { ToM = cum[i + 1] };
+            else spans.Add(new Terrain.Format.TransitRouteSpan(cum[i], cum[i + 1], m));
+        }
+        return spans;
+    }
+
+    /// <summary>
     /// How well a path fits a stop sequence (lower is better): the mean distance from each stop's platform to the path,
     /// a stop the path passes only behind the one before counted at <see cref="StopReachM"/> * 4.
     /// </summary>
@@ -243,7 +271,8 @@ public static class BusRoute
             var a = route[i];
             var b = route[i + 1];
             double z = double.IsNaN(a.Z) ? b.Z : double.IsNaN(b.Z) ? a.Z : a.Z + (b.Z - a.Z) * t;
-            return new Point(a.E + (b.E - a.E) * t, a.N + (b.N - a.N) * t, z, a.OnRoad && b.OnRoad);
+            var near = t < 0.5 ? a : b;
+            return new Point(a.E + (b.E - a.E) * t, a.N + (b.N - a.N) * t, z, near.OnRoad, near.Bridged);
         }
         var cut = new List<Point> { At(from) };
         for (int i = 0; i < route.Count; i++)

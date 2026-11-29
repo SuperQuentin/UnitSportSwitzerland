@@ -152,6 +152,56 @@ public class TransitLineTests
     }
 
     [Fact]
+    public void Link_GivesEveryStopItsLinesAndBusyness_AndEveryLineColours()
+    {
+        var o = new Geodetic(46.2, 6.14, 400);
+        var a = new TransitLineBuilder("t-8", "8").Pattern("C", o, (0, 0), (500, 0)).Stop("A", 0, id: "pA").Stop("C", 500, id: "pC").Every(0, 0, 600, 60).Build();
+        var b = new TransitLineBuilder("t-12", "12").Pattern("A", o, (500, 0), (0, 0)).Stop("C", 0, id: "pC").Stop("A", 500, id: "pA").Every(0, 0, 900, 60).Build();
+        b.Colour = "#FFD700";
+        b.TextColour = "";
+        TransitLineFile.Link([a, b]);
+        // C is left 6 times an hour by t-12 (every 10 min it is t-8's terminus): 4 departures
+        Assert.Equal(["8", "12"], a.Patterns[0].Stops[1].Lines.Select(l => l.Number));
+        Assert.Equal(6, a.Patterns[0].Stops[0].DeparturesPerHour);
+        Assert.Equal(4, a.Patterns[0].Stops[1].DeparturesPerHour);
+        Assert.Equal("#000000", b.TextColour);   // black on gold
+        Assert.Equal(a.Colour, TransitColours.Fallback("8"));
+        Assert.Equal("#FFFFFF", TransitColours.TextOn("#0069B4"));
+        Assert.Equal("#AABBCC", TransitColours.Normalise("abc"));
+        Assert.Equal("#E2001A", TransitColours.Normalise("e2001a"));
+        Assert.Equal("", TransitColours.Normalise("red"));
+    }
+
+    [Fact]
+    public void Spans_MarkBridgedAndOffRoadStretches()
+    {
+        // a road along x to 100, an OSM gap from 100 to 150 (a straight jump), then a way with no road beside it
+        var road = new BusRoute.RoadLine([0, 160], [0, 0], [400, 400], 3);
+        var mapped = BusRoute.OntoRoads([0, 100, 150, 150], [0, 0, 0, 80], [road], [false, true, false]);
+        var cum = BusRoute.Cumulative(mapped.Select(p => p.E).ToList(), mapped.Select(p => p.N).ToList());
+        var spans = BusRoute.Spans(mapped, cum);
+        Assert.Equal([TransitMatch.Matched, TransitMatch.Bridged, TransitMatch.OffRoad], spans.Select(s => s.Match));
+        Assert.Equal(0, spans[0].FromM);
+        Assert.Equal(cum[^1], spans[^1].ToM, 6);
+        // the chain reports the gap's joint
+        var gaps = new HashSet<long>();
+        var pos = new Dictionary<long, (double E, double N)> { [1] = (0, 0), [2] = (100, 0), [3] = (150, 0), [4] = (150, 80) };
+        BusRoute.Chain([[1, 2], [3, 4]], id => pos[id], gaps);
+        Assert.Equal([2L], gaps);
+    }
+
+    [Fact]
+    public void Hour_TripsCarryTheirHeadsign_ElseTheLastStop()
+    {
+        var feed = Feed();
+        Trip(feed, "named", "W", "0", 36000, ("a1", 0, 0), ("b", 60, 60), ("c", 120, 120));
+        feed.Trips.Add(new Gtfs.Trip("bare", "r", "W", "", "0"));
+        feed.Times["bare"] = [new(1, 36600, 36600, "a1"), new(2, 36660, 36660, "b"), new(3, 36720, 36720, "c")];
+        var trips = Assert.Single(Gtfs.Hour(feed, 20260310, 10).Patterns).Trips;
+        Assert.All(trips, t => Assert.Equal("C", t.Headsign));
+    }
+
+    [Fact]
     public void Slug_IsTheOperatorsCapitals()
     {
         Assert.Equal("tpg", Gtfs.Slug("Transports Publics Genevois"));

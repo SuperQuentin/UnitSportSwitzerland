@@ -12,7 +12,7 @@ namespace UnitSport.Tools.Preprocessor;
 /// </summary>
 public static class Gtfs
 {
-    public sealed record Stop(string Id, string Name, double Lat, double Lon, string Parent)
+    public sealed record Stop(string Id, string Name, double Lat, double Lon, string Parent, string Platform = "")
     {
         /// <summary>The stop place a platform belongs to (the parent station without GTFS's <c>Parent</c> prefix), else itself.</summary>
         public string Place => Parent.Length == 0 ? Id : Parent.StartsWith("Parent", StringComparison.Ordinal) ? Parent[6..] : Parent;
@@ -30,6 +30,8 @@ public static class Gtfs
     public sealed class LineFeed
     {
         public string Agency = "", ShortName = "", LongName = "";
+        /// <summary>GTFS <c>route_color</c> / <c>route_text_color</c> when the feed has them (the Swiss feed has neither column), <c>#RRGGBB</c>.</summary>
+        public string Colour = "", TextColour = "";
         public List<Trip> Trips = new();
         public Dictionary<string, List<StopTime>> Times = new();
         public Dictionary<string, Stop> Stops = new();
@@ -61,7 +63,7 @@ public static class Gtfs
     public sealed record HourPattern(string Direction, string Headsign, List<Stop> Stops, List<HourTrip> Trips);
 
     /// <summary>A trip of the hour: its start past the hour (s) and per stop the arrival and departure after the start.</summary>
-    public sealed record HourTrip(string Id, int StartS, int[] ArriveS, int[] DepartS);
+    public sealed record HourTrip(string Id, int StartS, int[] ArriveS, int[] DepartS, string Headsign = "");
 
     /// <summary>The hour: one pattern per direction, and what was left out.</summary>
     public sealed record HourResult(List<HourPattern> Patterns, int TripsRunning, int TripsInHour, int TripsOtherPattern);
@@ -105,9 +107,10 @@ public static class Gtfs
             var hourTrips = chosen.Select(t =>
             {
                 int s0 = t.Times[0].Depart;
-                return new HourTrip(t.Trip.Id, s0 - from, t.Times.Select(x => x.Arrive - s0).ToArray(), t.Times.Select(x => Math.Max(x.Arrive, x.Depart) - s0).ToArray());
+                return new HourTrip(t.Trip.Id, s0 - from, t.Times.Select(x => x.Arrive - s0).ToArray(), t.Times.Select(x => Math.Max(x.Arrive, x.Depart) - s0).ToArray(),
+                    t.Trip.Headsign.Length > 0 ? t.Trip.Headsign : stops[^1].Name);
             }).ToList();
-            string headsign = chosen.GroupBy(t => t.Trip.Headsign).OrderByDescending(g => g.Count()).First().Key;
+            string headsign = chosen.GroupBy(t => t.Trip.Headsign).OrderByDescending(g => g.Count()).First().Key is { Length: > 0 } h ? h : stops[^1].Name;
             patterns.Add(new HourPattern(dir, headsign, stops, hourTrips));
         }
         return new HourResult(patterns, running, inHour, other);
@@ -142,6 +145,8 @@ public static class Gtfs
             {
                 routes.Add(r["route_id"]);
                 if (feed.LongName.Length == 0) feed.LongName = r["route_long_name"];
+                if (feed.Colour.Length == 0) feed.Colour = Terrain.Format.TransitColours.Normalise(r.GetValueOrDefault("route_color"));
+                if (feed.TextColour.Length == 0) feed.TextColour = Terrain.Format.TransitColours.Normalise(r.GetValueOrDefault("route_text_color"));
             }
         if (routes.Count == 0) throw new InvalidDataException($"GTFS: agency {feed.Agency} has no line {shortName}");
         var services = new HashSet<string>(StringComparer.Ordinal);
@@ -165,7 +170,7 @@ public static class Gtfs
         foreach (var r in Rows(zip, "stops.txt"))
             if (stopIds.Contains(r["stop_id"]))
                 feed.Stops[r["stop_id"]] = new Stop(r["stop_id"], r["stop_name"],
-                    double.Parse(r["stop_lat"], CultureInfo.InvariantCulture), double.Parse(r["stop_lon"], CultureInfo.InvariantCulture), r["parent_station"]);
+                    double.Parse(r["stop_lat"], CultureInfo.InvariantCulture), double.Parse(r["stop_lon"], CultureInfo.InvariantCulture), r["parent_station"], r.GetValueOrDefault("platform_code", ""));
         foreach (var r in Rows(zip, "calendar.txt"))
             if (services.Contains(r["service_id"]))
                 feed.Services[r["service_id"]] = new Service(r["service_id"],
