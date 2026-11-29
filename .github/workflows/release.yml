@@ -4,11 +4,13 @@
 name: Release
 
 on:
+  # Release on merge is OFF since 2026-11-29: the owner's account is billing-locked, so every merge queued a
+  # run that failed in 2 s. Manual runs only. To turn it back on, restore this trigger:
   # pull_request_target, not pull_request: the closed event then carries a write token even when the
   # merged PR came from a fork, and nothing from the PR branch is ever checked out (we build main's tip).
-  pull_request_target:
-    types: [closed]
-    branches: [main]
+  # pull_request_target:
+  #   types: [closed]
+  #   branches: [main]
   workflow_dispatch:
     inputs:
       dry_run:

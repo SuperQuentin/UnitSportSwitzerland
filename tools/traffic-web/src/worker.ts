@@ -4,8 +4,14 @@
 //   in:  { cmd: "build", design?: string, blocks: number, verbose: boolean }: with `design` (a #2069 design document's JSON text, as
 //        the editor will send) it is built in memory and its first `blocks` edits rebuilt; without, the test region through files
 //   out: { type: "log", line } ... { type: "done", summary, json: ArrayBuffer, states: ArrayBuffer, startup: number } | { type: "error", message }
+// The editor (#2086, src/editor/build.ts):
+//   in:  { cmd: "validate", id, design }            out: { type: "checked", id, errors: string (a JSON array of DesignErrors) }
+//   in:  { cmd: "design", id, design, reset? }      out: { type: "built", id, result: string (JSON), json?: ArrayBuffer } | { type: "error", id, message }
+//        `design` checked and built from the last build (RoadGenWasm's BuildDesign); `reset` builds it whole
 
-type Msg = { cmd: "build"; design?: string; blocks: number; verbose: boolean };
+type Msg = { cmd: "build"; design?: string; blocks: number; verbose: boolean }
+  | { cmd: "validate"; id: number; design: string }
+  | { cmd: "design"; id: number; design: string; reset?: boolean };
 
 const post = (m: unknown, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 
@@ -18,18 +24,36 @@ const t0 = performance.now();
 // own main thread in a worker). So: import first, then listen, then tell the page it may send.
 const { dotnet } = await import(new URL("../_framework/dotnet.js", import.meta.url).href);
 
-async function start(): Promise<any> {
-  if (bench) return bench;
-  const runtime = await dotnet.create();
-  runtime.setModuleImports("roadgen", { log: (line: string) => post({ type: "log", line }) });
-  const exports = await runtime.getAssemblyExports("RoadGenWasm");
-  bench = exports.UnitSport.Tools.RoadGenWasm.Bench;
-  startup = (performance.now() - t0) / 1000;
-  post({ type: "log", line: `[worker] .NET runtime up in ${startup.toFixed(2)} s` });
-  return bench;
+// one start, shared: the editor posts a check and a build at once, and a second dotnet.create() fails ("already loaded")
+let starting: Promise<any> | null = null;
+function start(): Promise<any> {
+  return starting ??= (async () => {
+    const runtime = await dotnet.create();
+    runtime.setModuleImports("roadgen", { log: (line: string) => post({ type: "log", line }) });
+    const exports = await runtime.getAssemblyExports("RoadGenWasm");
+    bench = exports.UnitSport.Tools.RoadGenWasm.Bench;
+    startup = (performance.now() - t0) / 1000;
+    post({ type: "log", line: `[worker] .NET runtime up in ${startup.toFixed(2)} s` });
+    return bench;
+  })();
 }
 
 self.onmessage = async (e: MessageEvent<Msg>) => {
+  const m = e.data;
+  if (m.cmd === "validate" || m.cmd === "design") {
+    try {
+      const b = await start();
+      if (m.cmd === "validate") { post({ type: "checked", id: m.id, errors: b.Validate(m.design) }); return; }
+      if (m.reset) b.Reset();
+      const result: string = b.BuildDesign(m.design);
+      if (!JSON.parse(result).ok) { post({ type: "built", id: m.id, result }); return; }
+      const json = (b.Json() as Uint8Array).slice().buffer;
+      post({ type: "built", id: m.id, result, json }, [json]);
+    } catch (err) {
+      post({ type: "error", id: m.id, message: String((err as Error)?.stack ?? err) });
+    }
+    return;
+  }
   try {
     if (e.data.cmd !== "build") return;
     const b = await start();
