@@ -503,6 +503,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // The floating origin (#185): world space follows the camera, so float32 stays precise
         // however far it goes. Online too: positions on the wire are LV95, never world space.
         AddChild(new OriginShifter(origin, () => GetViewport().GetCamera3D()?.GlobalPosition, () => true) { Earth = earth });
+        // a frame over a second is said in the log (#2137): a phone that froze while joining shows how long
+        AddChild(new StallWatch());
 
         // Offline with no terrain data, the generated fill is the whole world: with the setting off
         // there would be no ground anywhere, and the body would hang where the fly camera left it.
@@ -3305,8 +3307,10 @@ public partial class ClientWorld : Node3D, IOriginContainer
         get
         {
             if (_awaitingServerSpawn) return true;
-            foreach (var node in GetChildren())
-                if (node is SpawnPoint s && !s.IsQueuedForDeletion()) return true;
+            // the live ones, not this world's children: walking those every frame cost a tenth of the main thread (#2137)
+            var live = SpawnPoint.Live;
+            for (int i = 0; i < live.Count; i++)
+                if (!live[i].IsQueuedForDeletion() && live[i].GetParent() == this) return true;
             return false;
         }
     }
