@@ -173,6 +173,8 @@ public partial class ConcertService : Node
 
     private long Me => Online ? Multiplayer.GetUniqueId() : 1;
     public bool IsOperator(int stadium) => !Online || OperatorOf(stadium) == Me;
+    /// <summary>Whether <paramref name="peer"/> is this machine's player (the desk's camera cards say "you").</summary>
+    public bool IsMe(long peer) => peer == Me;
 
     // ---- the server -------------------------------------------------------------------------------
 
@@ -540,6 +542,7 @@ public partial class ConcertService : Node
         {
             "input" => svc.InputCommand(parts.Skip(2).ToArray()),
             "patch" => svc.ExportPatch(),
+            "desk" => ConcertDeskUi.Instance?.OpenAnywhere() ?? "The light desk is not here.",
             "view" or "ndi" or "snap" or "camera" => ConcertBroadcast.Instance?.Command(parts.Skip(1).ToArray()) ?? "The broadcast is not running here.",
             "imag" => ConcertCameras.ImagCommand(parts.Skip(2).ToArray()),
             "debug" => ConcertBeatDebug.Instance?.Command(parts.Skip(1).ToArray()) ?? "The beat debug window is not here.",
