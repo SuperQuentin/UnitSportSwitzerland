@@ -51,8 +51,8 @@ public static partial class JsonWriter
         private static int Primary(GLane l) =>
             (l.Modes & ModeCar) != 0 ? ModeCar : (l.Modes & ModeTram) != 0 ? ModeTram : (l.Modes & ModeRider) != 0 ? ModeRider : ModeWalker;
 
-        /// <summary>Half a mover's body and a little (m): two lines closer than both halves meet.</summary>
-        private static float Half(int mode) => mode switch { ModeCar => CarHalf, ModeTram => ConflictPoints.TramBody, ModeRider => 0.5f, _ => 0.45f };
+        /// <summary>Half a mover's body and a little (m): two lines closer than both halves meet. A walkers' crossing: its zebra's band (the game's ZebraHalf).</summary>
+        private static float Half(int mode) => mode switch { ModeCar => CarHalf, ModeTram => ConflictPoints.TramBody, ModeRider => 0.5f, _ => 1.5f };
 
         private static ConflictMover MoverOf(int mode) => mode switch
         {
@@ -375,7 +375,12 @@ public static partial class JsonWriter
                 }
             foreach (var l in _lanes) if (l.Bendable) Bend(l, lines[l.Segment]!);
 
+            // the other modes (#2101): riders, trams, walkers, then everyone's stop lines and where they meet
+            BuildRiderLanes();
+            BuildTramLanes();
+            BuildWalkerLanes();
             Stops();
+            RiderStops();
             Conflicts();
         }
 
