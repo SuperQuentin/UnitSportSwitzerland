@@ -150,7 +150,7 @@ public partial class ConcertRig : Node3D
         AddChild(_performers);
         // on the floor the crowd stands on: a stadium's protection floor, an arena's, an open air's slope (#2059)
         float floorTop = FloorTop;
-        _cameras = new ConcertCameras(_plan, _desk) { Floor = Ground ?? (Event.Stadium.Kind == VenueKind.Stadium ? _ => floorTop : null) };
+        _cameras = new ConcertCameras(_plan, _desk) { Floor = Ground ?? (Event.Stadium.Kind == VenueKind.Stadium ? _ => floorTop : null), Performers = _performers };
         AddChild(_cameras);
         // the crew at front of house and behind the cameras (#985)
         _crew = new ConcertCrew(_plan, _desk, _cameras);

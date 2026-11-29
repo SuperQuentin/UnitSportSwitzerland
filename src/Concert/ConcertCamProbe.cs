@@ -14,7 +14,8 @@ namespace UnitSport.Concert;
 /// climbs it under its cables; Esc leaves it. Before that, the kit (#2059): the tracks' rails on the floor
 /// or their trestle, the dollies on them under the lens, upright and following it, the wire cam's cables
 /// from the roof's corners to it; and the pit dolly and side track see the artist over the deck's edge
-/// and the crowd's heads from anywhere on their tracks. Windowed, saves the viewfinder, the kit from beside
+/// and the crowd's heads from anywhere on their tracks; the artist POV rides the lead's head, the cameras on the
+/// artist follow them. Windowed, saves the viewfinder, the kit from beside
 /// each rig and each camera's view (<c>test_output/concert/crew_*.png</c>, <c>kit_*</c>, <c>view_*</c>).
 /// </summary>
 public partial class ConcertCamProbe : Node
@@ -80,6 +81,7 @@ public partial class ConcertCamProbe : Node
         await Kit(cams);
         Sight(rig, 1);
         Sight(rig, 2);
+        await Pov(cams);
         await Views(cams, tag);
 
         _chat()?.Send("/concert camera take 2");
@@ -187,6 +189,37 @@ public partial class ConcertCamProbe : Node
         Cables(cams, anchors);
     }
 
+    /// <summary>
+    /// The artist POV rides the lead artist's head (#2059): over three seconds it stays within 0.5 m of the posed head
+    /// and moves and turns with it; the cameras on the artist aim at the lead's live (smoothed) place, near their head.
+    /// </summary>
+    private async Task Pov(ConcertCameras cams)
+    {
+        var pov = cams.Rigs[10];
+        var lead = cams.Performers?.Lead;
+        Check(pov.Kind == RigKind.Head && lead is { HasHead: true }, $"{pov.Name} is a head-cam on a posed lead artist");
+        if (lead is not { HasHead: true }) return;
+        Vector3 Head() => cams.GlobalTransform.AffineInverse() * (lead.GlobalTransform * lead.HeadPose.Origin);
+        Vector3 p0 = pov.Position, f0 = pov.Basis.Z, a0 = cams.ArtistAt ?? Vector3.Zero;
+        float far = 0f, moved = 0f, turned = 0f, aimed = 0f, artistMoved = 0f, missed = 0f;
+        for (int k = 0; k < 12; k++)
+        {
+            await Wait(0.25);
+            var head = Head();
+            far = MathF.Max(far, pov.Position.DistanceTo(head));
+            moved = MathF.Max(moved, pov.Position.DistanceTo(p0));
+            turned = MathF.Max(turned, pov.Basis.Z.Normalized().AngleTo(f0.Normalized()));
+            var at = cams.ArtistAt ?? Vector3.Zero;
+            artistMoved = MathF.Max(artistMoved, at.DistanceTo(a0));
+            aimed = MathF.Max(aimed, cams.Rigs[0].Target(0).DistanceTo(at));
+            missed = MathF.Max(missed, at.DistanceTo(head));
+        }
+        Check(far < 0.5f && moved > 0.02f && turned > 0.01f,
+            $"{pov.Name}: at the lead's head ({far:F2} m at worst), moving ({moved:F2} m) and turning ({Mathf.RadToDeg(turned):F1}°) with it");
+        Check(aimed < 0.01f && missed < 0.6f && artistMoved > 0.005f,
+            $"the cameras on the artist aim at the lead's live place ({aimed:F3} m off it, {missed:F2} m from the head, moving {artistMoved:F3} m)");
+    }
+
     private void Cables(ConcertCameras cams, Vector3[] anchors)
     {
         var w = cams.Rigs[3];
@@ -242,7 +275,7 @@ public partial class ConcertCamProbe : Node
     /// <summary>Each track camera's and the wire cam's own view (the viewfinder), the tracks at both ends (<c>view_*.png</c>).</summary>
     private async Task Views(ConcertCameras cams, string tag)
     {
-        foreach (int i in new[] { 1, 2, 3 })
+        foreach (int i in new[] { 1, 2, 3, 10 })
         {
             _chat()?.Send($"/concert camera take {i + 1}");
             await Wait(0.8);
@@ -250,7 +283,7 @@ public partial class ConcertCamProbe : Node
             foreach (float s in r.Kind == RigKind.Rail ? new[] { 0.1f, 0.9f } : new[] { 0.5f })
             {
                 r.S = s;
-                r.AimAt(r.Target(0));
+                if (r.Kind != RigKind.Head) r.AimAt(r.Target(0));
                 for (int f = 0; f < 3; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 Shot($"view_{tag}_cam{i + 1}_{s * 10:F0}.png");
             }

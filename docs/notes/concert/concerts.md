@@ -262,6 +262,16 @@
   and 4 m over the deck, aimed at the artist with `CameraRig.Frame` (7 m of view at the artist: its
   zoom follows the distance), over the crowd's heads; in the round it runs along the deck's side
   (`3 - hw .. hw - 3`), where no corner tower crosses its view. Crew zones (`Footprint`) stay flat.
+- The artist POV is a head-cam (`RigKind.Head`, #2059): `ConcertCameras.FollowLead` reads the lead
+  artist's posed head (`SkinnedFigure.HeadPose`, kept from the bones `Pose` sets: no mesh touched) and
+  sets `CameraRig.Mount` each frame: the lens at the eyes 0.12 m out (past the head, under the 0.7 m
+  near plane anyway), facing the head's way with half its nod and no roll, the position smoothed fast
+  (15/s), the turn slow (5/s). Every peer poses the artists from the shared beat, so every peer computes
+  the same; only an operator's look (yaw ±0.6, pitch ±0.4 rad round the head's way) and zoom go on the
+  wire. It was a fixed point at the lead's mark, so it never moved.
+- The cameras on the artist (`onArtist`: FOH long lens, pit dolly, side track, wire cam, jib,
+  Steadicam) aim at `ConcertCameras.ArtistAt`, the lead's upper chest smoothed at 3/s (the fixed mark
+  until the lead is posed, and in `StagePlan`/`--concertcheck`, which build rigs without a node).
 - The kit (`ConcertCameras.BuildKit`/`PlaceKit`): moving parts are nodes, built once. A dolly
   (`CamNDolly`: deck, wheels, column) rides its rails upright and along the track; it was a child of
   the camera head and swung with its pan and tilt (so did a tripod's leg). Rails, cables and the jib's
@@ -297,10 +307,12 @@
   `test_output/concert/crew_*.png`): takes the dolly, runs it, zooms, takes the wire cam, climbs, Esc.
   First the kit: rails on the floor or their trestle and end to end, each dolly under its lens,
   upright, along its rails and following it, the cables from the anchors to the wire cam (again after
-  flying it), the box under the anchors; then the pit dolly and the side track see the artist's hips
+  flying it), the box under the anchors; then the artist POV stays within 0.5 m of the lead's head
+  over 3 s while moving and turning with it, and `onArtist` is the lead's live place; then the pit
+  dolly and the side track see the artist's hips
   from both ends and the middle (a physics ray clear, the line 2.1 m over the floor past the
   barrier). Windowed it shoots the kit from beside each rig (`kit_<venue>_<seed>_<layout>_camN.png`) and each
-  camera's view at both ends of its track (`view_*`). Layouts by seed (Geneva): 1 end south, 2 end
+  camera's view at both ends of its track, and the artist POV's (`view_*_cam11_5.png`). Layouts by seed (Geneva): 1 end south, 2 end
   north, 3 round, 4 side west, 7 side east, 13 thrust; `--at 2684005,1251786` is the Hallenstadion
   (an arena), `--at 2600188,1196352` the Gurten (an open air, always end north). Without local tiles it runs on generated
   terrain, whose bumps put Geneva's protection floor at 1.28 m: the worst case for the floor.

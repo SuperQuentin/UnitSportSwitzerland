@@ -56,6 +56,15 @@ public partial class ConcertCameras : Node3D
     /// <summary>The floor's height at a point of the stadium frame (<see cref="CameraRig.For"/>): the rigs stand on it.</summary>
     public Func<Vector2, float>? Floor { get; init; }
 
+    /// <summary>The artists: the lead's posed head carries the artist POV, and the cameras on the artist follow it (#2059).</summary>
+    public ConcertPerformers? Performers { get; init; }
+
+    /// <summary>Where the lead artist is now (their upper chest, smoothed; stadium frame), null until posed: the cameras on the artist aim there.</summary>
+    public Vector3? ArtistAt => _artistAt;
+    private Vector3? _artistAt;
+    private double _lastT = double.NaN;
+    private bool _mounted;
+
     public ConcertCameras(StagePlan plan, LightDesk desk)
     {
         _plan = plan;
@@ -67,7 +76,7 @@ public partial class ConcertCameras : Node3D
 
     public override void _Ready()
     {
-        _rigs = CameraRig.For(_plan, Floor);
+        _rigs = CameraRig.For(_plan, Floor, () => _artistAt);
         (_imag, _imagCam) = Port("Imag", ImagSize);
         // the screens' feed sees the bowl, not the country: a second render of the whole world cost as much as the concert
         _imagCam.Far = 450f;
@@ -295,6 +304,9 @@ public partial class ConcertCameras : Node3D
     /// <summary>One frame: the rigs that nobody operates move on their own, the program is chosen and the renders asked for switched on.</summary>
     public void Step(double t)
     {
+        float dt = double.IsNaN(_lastT) ? 0f : (float)Math.Clamp(t - _lastT, 0.0, 0.1);
+        _lastT = t;
+        FollowLead(dt);
         foreach (var r in _rigs)
             if (r.Operator == 0) r.Auto(t);
         PlaceKit();
@@ -319,6 +331,36 @@ public partial class ConcertCameras : Node3D
             bool hide = i == Operating || i == OnAir && prog;
             if (_bodies[i].Visible == hide) _bodies[i].Visible = !hide;
         }
+    }
+
+    /// <summary>
+    /// The lead artist's head, read from their posed bones (no mesh touched), carries the head-cam: its lens at the
+    /// eyes, a little out in front, facing the way the head faces with half its nod and none of its roll, smoothed
+    /// (position quickly, turn slowly: a dancer's head snaps). Their upper chest, smoothed slower, is where the
+    /// cameras on the artist aim. Every peer poses the artists from the same beat: the same on every peer.
+    /// </summary>
+    private void FollowLead(float dt)
+    {
+        if (Performers?.Lead is not { HasHead: true } lead || !lead.IsInsideTree()) return;
+        var head = GlobalTransform.AffineInverse() * lead.GlobalTransform * lead.HeadPose;
+        float len = head.Basis.Y.Length();
+        var up = head.Basis.Y / Math.Max(1e-4f, len);
+        // the head bone's Z is its back of the head in the mesh's space (−Z forward): the face looks down −Z
+        var fwd = -head.Basis.Z.Normalized();
+        var eye = head.Origin + up * (len * 0.55f) + fwd * 0.12f;
+        var look = new Vector3(fwd.X, fwd.Y * 0.5f, fwd.Z);
+        if (look.LengthSquared() < 1e-4f) look = Vector3.Forward;
+        var turn = Basis.LookingAt(look.Normalized(), Vector3.Up).GetRotationQuaternion();
+        var chest = head.Origin - Vector3.Up * 0.15f;
+        bool first = !_mounted || dt <= 0f;
+        foreach (var r in _rigs)
+        {
+            if (r.Kind != RigKind.Head) continue;
+            r.Mount = first ? new Transform3D(new Basis(turn), eye)
+                : new Transform3D(new Basis(r.Mount.Basis.GetRotationQuaternion().Slerp(turn, 1f - MathF.Exp(-dt * 5f))), r.Mount.Origin.Lerp(eye, 1f - MathF.Exp(-dt * 15f)));
+        }
+        _artistAt = first || _artistAt is not { } was ? chest : was.Lerp(chest, 1f - MathF.Exp(-dt * 3f));
+        _mounted = true;
     }
 
     /// <summary><c>/concert imag [width|auto]</c>: the screens' feed size for this run, live; client-local.</summary>
@@ -374,6 +416,9 @@ public partial class ConcertPerformers : Node3D
 
     /// <summary>The lead artist (centre stage, the first) sings the song's vocal (#1153); the others keep the shader's idle face.</summary>
     private const int Singer = 0;
+
+    /// <summary>The lead artist's figure (the singer, the DJ, the saxophonist): its head carries the artist POV (#2059).</summary>
+    public SkinnedFigure? Lead => _people.Count > Singer ? _people[Singer].Node : null;
     private readonly Avatar.Face.FaceAnimator _singerFace = new();
 
     public ConcertPerformers(StagePlan plan, LightDesk desk)
