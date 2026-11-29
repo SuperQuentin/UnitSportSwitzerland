@@ -96,7 +96,14 @@ After RoadGen rewrites the Geneva tiles with `transit_lines.json` in the chunks 
 - [ ] Walk line 8 from Cornavin to Rive (Mont-Blanc, Métropole stops) → the bus stop pole (the stop furniture's town bus pole) stands on the footway at each stop, on the right of the buses' way, facing them, none in the road or inside a building.
 - [ ] Look at Veyrier, douane (the terminus loop) → its sign stands where the buses end, not across the road from them (the platform lies left of the route there).
 
-## Rail infrastructure models ([#2099](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2099), [#2087](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2087))
+## Railway platforms in game ([#2087](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2087))
+
+On a region rewritten with #2063 phase 5 (an E: copy until D: is), `--frame flat`, Lausanne station:
+
+- [ ] Walk from the station's underpass stairs or a ramp onto a platform: you stand on its top, walk its length, step down its sloped end; never sink into it or float over it.
+- [ ] The white line runs 80 cm from the edge along the track, the coping along the edge; a train (#71 later) would not overlap the edge.
+
+[#2099](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2099), [#2087](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2087))
 
 Model viewer, Cartoon: `--models --modelsonly Railway`.
 
