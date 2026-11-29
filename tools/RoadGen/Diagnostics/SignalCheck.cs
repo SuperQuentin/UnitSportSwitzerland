@@ -87,7 +87,7 @@ public static class SignalCheck
                 if (p.Cycle < 30) log($"  odd: {where} cycle {p.Cycle:F1} s ({shape})");
                 // 120 s is the legal maximum (the user)
                 // (a warning, #1161: past 120 s only with every green at its minimum, kept until #1120's planner has fewer phases)
-                if (p.Overflows) { overMax++; log(string.Create(c, $"  WARNING over 120 s (until #1120): {where} cycle {p.Cycle:F1} s, {Phases(p)} green sets ({shape}{(p.ConflictTimed ? ", conflict-timed" : "")}{(p.Groups.Any(g => g.Kind == SignalGroupKind.Tram) ? ", trams" : "")})")); }
+                if (p.Overflows) { overMax++; log(string.Create(c, $"  WARNING over 120 s (until #1120): {where} cycle {p.Cycle:F1} s, {Phases(p)} green sets ({shape}{(p.ConflictTimed ? ", conflict-timed" : "")}{(p.Groups.Any(g => g.IsTram) ? ", trams" : "")}{(p.Groups.Any(g => g.Bus) ? ", buses" : "")})")); }
                 for (int a = 0; a < p.Arms.Count; a++)
                 {
                     if (!p.Arms[a].In) continue;
@@ -399,6 +399,12 @@ public static class SignalCheck
                     for (int i = 0; i < a.Lanes.Count; i++)
                         if (a.Lanes[i].Kind == ApproachLaneKind.Car && (a.Lanes[i].Moves & ~a.Banned & ~served) is var unserved && unserved != 0)
                             why.Add($"lane {i} {unserved} in no group");
+                    // (#1107) a bus lane's moves each on a bus transit group of the arm
+                    var buses = SignalMoves.None;
+                    foreach (var g in groups) if (g is { Kind: SignalGroupKind.Transit, Bus: true }) buses |= g.Moves;
+                    for (int i = 0; i < a.Lanes.Count; i++)
+                        if (a.Lanes[i].Kind == ApproachLaneKind.Bus && (a.Lanes[i].Moves & ~buses) is var noBus && noBus != 0)
+                            why.Add($"bus lane {i} {noBus} in no bus group");
                 }
             }
             if (!a.Lanes.Any(l => l.Kind == ApproachLaneKind.Car)) why.Add("no car lane");

@@ -258,7 +258,7 @@ public static partial class TileRewriter
 
     /// <summary>The tram group of plan arm <paramref name="k"/> for <paramref name="move"/> (#1057), -1 none.</summary>
     public static int TramGroup(SignalPlan? plan, int k, SignalMoves move) =>
-        plan is null ? -1 : plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Tram && g.Arm == k && (g.Moves & move) != 0);
+        plan is null ? -1 : plan.Groups.FindIndex(g => g.IsTram && g.Arm == k && (g.Moves & move) != 0);
 
     /// <summary>
     /// Writes a core's tram ways as tram paths (<c>JPTH</c>, #1057): on the track the trams run on, its ends where the track's line
@@ -508,6 +508,48 @@ public static partial class TileRewriter
         }
     }
 
+    /// <summary>
+    /// Per plan arm and transit mode (#1057 trams, #1107 buses; the lines' <see cref="TransitMode"/>), the moves its trams or buses make from it and where their lane
+    /// crosses its stop line (m right of the axis), for the plan's transit groups, their side and their heads' poles
+    /// (<see cref="TramArms"/>, <see cref="BusArms"/>). Null with neither.
+    /// </summary>
+    internal static Dictionary<(int Arm, TransitMode Mode), (SignalMoves Moves, double Lateral)>? TransitArms(JunctionPlan jp, List<TramWay> ways)
+    {
+        var result = new Dictionary<(int Arm, TransitMode Mode), (SignalMoves Moves, double Lateral)>();
+        foreach (var (k, moves) in TramArms(jp, ways)) result[(k, TransitMode.Tram)] = moves;
+        foreach (var (k, moves) in BusArms(jp)) result[(k, TransitMode.Bus)] = moves;
+        return result.Count > 0 ? result : null;
+    }
+
+    /// <summary>
+    /// Per plan arm with an arriving bus lane at the lights (#1107, <see cref="ArmExterior.BusLines"/>), its buses' moves and where
+    /// they cross its stop line (m right of the axis). The moves are its bus paths' through the core (<see cref="ConnectorKind.Bus"/>:
+    /// a group per move, none for a turn no exit takes), the place the rightmost bus line's centre (a one-way with a bus lane at each
+    /// edge: the kerb one's).
+    /// </summary>
+    public static Dictionary<int, (SignalMoves Moves, double Lateral)> BusArms(JunctionPlan jp)
+    {
+        var result = new Dictionary<int, (SignalMoves Moves, double Lateral)>();
+        var buses = jp.Core?.Connectors.Where(c => c.Kind == ConnectorKind.Bus).ToList() ?? [];
+        for (int k = 0; k < jp.Arms.Count && buses.Count > 0; k++)
+        {
+            var a = jp.Arms[k];
+            if (jp.Exterior.FirstOrDefault(x => x.Arm == a) is not { BusLines.Count: > 0 } ex) continue;
+            var moves = SignalMoves.None;
+            double lateral = double.NegativeInfinity;
+            foreach (var line in ex.BusLines)
+            {
+                var own = SignalMoves.None;
+                foreach (var c in buses) if (c.FromArm == a.Arm && c.FromId == line.StripId) own |= c.Move;
+                if (own == SignalMoves.None) continue;
+                moves |= own;
+                lateral = Math.Max(lateral, line.Centre);
+            }
+            if (moves != SignalMoves.None) result[k] = (moves, lateral);
+        }
+        return result;
+    }
+
     /// <summary>Per plan arm, the trams' moves from it and where their track crosses its stop line (m right of the axis), for the plan and the poles.</summary>
     internal static Dictionary<int, (SignalMoves Moves, double Lateral)> TramArms(JunctionPlan jp, List<TramWay> ways)
     {
@@ -674,17 +716,18 @@ public static partial class TileRewriter
     }
 
     /// <summary>
-    /// How far each tram group of <paramref name="plan"/> leads the car groups starting with it (#1057, the user's leading signal):
-    /// counted by length (1 s, the riders' 3 s for a car turning across it, none), the junctions with none listed.
+    /// How far each transit group of <paramref name="plan"/> leads the car groups starting with it (#1057, the user's leading signal;
+    /// #1107 buses): counted by length (1 s, the riders' 3 s for a car turning across it, none), trams and buses apart, the junctions
+    /// with none listed.
     /// </summary>
-    private static void CountTramLeads(JunctionPlan jp, SignalPlan plan, LayoutWriteStats stats)
+    private static void CountTransitLeads(JunctionPlan jp, SignalPlan plan, LayoutWriteStats stats)
     {
         float Ahead(float s, float t) => ((s - t) % plan.Cycle + plan.Cycle) % plan.Cycle;
         List<float> Starts(int g) => plan.Groups[g].Intervals.Where((iv, k) => iv.Aspect == SignalAspect.Green
             && !(k == 0 && iv.From < 1e-3f && plan.Groups[g].Intervals[^1].Aspect == SignalAspect.Green)).Select(iv => iv.From).ToList();
         for (int t = 0; t < plan.Groups.Count; t++)
         {
-            if (plan.Groups[t].Kind != SignalGroupKind.Tram) continue;
+            if (plan.Groups[t].Kind != SignalGroupKind.Transit) continue;
             var trams = Starts(t);
             float most = 0;
             // at each car green start while the tram is already green: since its own green started (its latest start before)
@@ -693,8 +736,14 @@ public static partial class TileRewriter
                     foreach (float s in Starts(h))
                         if (plan.State(t, s - 0.05 - plan.Offset) == SignalAspect.Green)
                             most = Math.Max(most, trams.Select(x => Ahead(s, x)).Min());
-            if (most >= SignalPlan.BikeLead - 0.05f) stats.TramLeadsLong++;
-            else if (most >= SignalPlan.TramLead - 0.05f) stats.TramLeads++;
+            bool bus = plan.Groups[t].Bus;
+            if (most >= SignalPlan.BikeLead - 0.05f) { if (bus) stats.BusLeadsLong++; else stats.TramLeadsLong++; }
+            else if (most >= SignalPlan.TramLead - 0.05f) { if (bus) stats.BusLeads++; else stats.TramLeads++; }
+            else if (bus)
+            {
+                stats.BusNoLead++;
+                if (stats.BusNoLeadAt.Count < 8) stats.BusNoLeadAt.Add(new Vec2(Math.Round(jp.Centre.X), Math.Round(jp.Centre.Y)));
+            }
             else
             {
                 stats.TramNoLead++;

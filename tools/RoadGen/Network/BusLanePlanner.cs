@@ -27,10 +27,14 @@ public static class BusLanePlanner
     /// <summary>Pieces given a bus lane, bus lanes dropped for room, pieces of a road for buses only, since the last <see cref="Report"/>.</summary>
     public static (int Pieces, int Dropped, int BusOnly) Counts => (_pieces, _dropped, _busOnly);
 
-    /// <summary>The pieces' bus lanes fitted to <paramref name="line"/>'s lanes and width.</summary>
-    public static RoadAttributes Fit(RoadAttributes a, CrossSectionPlanner.Line line)
+    /// <summary>
+    /// The pieces' bus lanes fitted to <paramref name="line"/>'s lanes and width. Counted for the report only with
+    /// <paramref name="count"/>: once per piece written (the rewrite asks for a line's attributes many times over: its junctions'
+    /// arms, wishes, priorities).
+    /// </summary>
+    public static RoadAttributes Fit(RoadAttributes a, CrossSectionPlanner.Line line, bool count = false)
     {
-        if (a.Has(RoadAttrFlags.BusOnly)) Interlocked.Increment(ref _busOnly);
+        if (count && a.Has(RoadAttrFlags.BusOnly)) Interlocked.Increment(ref _busOnly);
         if (!a.Left.HasBusLane && !a.Right.HasBusLane) return a;
         int fwd = a.LanesForward, bwd = a.LanesBackward;
         if (line.OsmLanes)
@@ -49,7 +53,7 @@ public static class BusLanePlanner
         if (bus >= MinBusLane)
         {
             byte dm = (byte)Math.Floor(bus * 10 + 1e-3);
-            Interlocked.Increment(ref _pieces);
+            if (count) Interlocked.Increment(ref _pieces);
             return a with
             {
                 LanesForward = (byte)fwd, LanesBackward = (byte)bwd,
@@ -57,6 +61,7 @@ public static class BusLanePlanner
                 Right = a.Right.HasBusLane ? a.Right with { BusDm = Math.Min(a.Right.BusDm, dm) } : a.Right,
             };
         }
+        if (count)
         {
             int n = (a.Left.HasBusLane ? 1 : 0) + (a.Right.HasBusLane ? 1 : 0);
             Interlocked.Add(ref _dropped, n);
@@ -65,8 +70,8 @@ public static class BusLanePlanner
             if (_droppedAt.Count < 12 && line.Plan.Length > 0)
                 _droppedAt.Enqueue(System.FormattableString.Invariant(
                     $"{line.Plan[0].X:F0},{line.Plan[0].Y:F0} {line.Segment.Class} {(divided ? "divided " : "")}w {line.Width:F1} lanes {fwd}+{bwd} one-way {a.OneWay}{(line.OsmLanes ? " osm" : "")}"));
-            return a with { Left = a.Left with { BusDm = 0, BusTravel = 0 }, Right = a.Right with { BusDm = 0, BusTravel = 0 } };
         }
+        return a with { Left = a.Left with { BusDm = 0, BusTravel = 0 }, Right = a.Right with { BusDm = 0, BusTravel = 0 } };
     }
 
     /// <summary>The bus lane line of the rewrite's report, the counts then set back to zero.</summary>

@@ -970,7 +970,7 @@ public static partial class SignalTestRegion
                 string dir = Compass(a.Heading);
                 seen.Add(dir);
                 string car = string.Join("|", a.Lanes.Where(l => l.Kind == ApproachLaneKind.Car).Select(l => Moves(l.Moves)));
-                string all = string.Join(" | ", a.Lanes.Select(l => l.Kind switch { ApproachLaneKind.Bike => "b", ApproachLaneKind.Tram => "tram:", _ => "" } + Moves(l.Moves)
+                string all = string.Join(" | ", a.Lanes.Select(l => l.Kind switch { ApproachLaneKind.Bike => "b", ApproachLaneKind.Tram => "tram:", ApproachLaneKind.Bus => "bus:", _ => "" } + Moves(l.Moves)
                     + (l.StopBehind > 3.5f ? "[box]" : l.StopBehind > 0.01f ? "[adv]" : "")));
                 var arm = plan.Arms[a.SignalArm];
                 string designed = j.Design.GetValueOrDefault(dir) ?? "-";
@@ -1079,11 +1079,11 @@ public static partial class SignalTestRegion
             for (int g = 0; g < plan.Groups.Count; g++)
             {
                 var group = plan.Groups[g];
-                if (group.Kind is not (SignalGroupKind.Car or SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow or SignalGroupKind.Tram)) continue;
+                if (group.Kind is not (SignalGroupKind.Car or SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow or SignalGroupKind.Transit)) continue;
                 var iv = group.Intervals.FirstOrDefault(x => x.From <= t && t < x.To);
                 if (iv.Aspect != SignalAspect.Green) continue;
-                green.Add(Compass(plan.Arms[group.Arm].Heading) + ":" + (group.Kind == SignalGroupKind.Tram ? "tram" : "") + Moves(group.Moves)
-                    + (group.Kind is SignalGroupKind.Car or SignalGroupKind.Tram ? "" : "^"));
+                green.Add(Compass(plan.Arms[group.Arm].Heading) + ":" + (group.Kind == SignalGroupKind.Transit ? group.Bus ? "bus" : "tram" : "") + Moves(group.Moves)
+                    + (group.Kind is SignalGroupKind.Car or SignalGroupKind.Transit ? "" : "^"));
             }
             string set = string.Join(" ", green.Order(StringComparer.Ordinal));
             if (set.Length == 0 || set == last) continue;

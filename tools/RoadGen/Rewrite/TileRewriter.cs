@@ -691,11 +691,12 @@ public static partial class TileRewriter
                         continue;
                     }
 
-                    var attributes = CrossSectionPlanner.Attributes(source.Line);
-                    if (overlay is not null && source.Key is { } key
-                        && overlay.Best(key.Uuid, key.Part,
-                            key.FromM + source.AlongOf(plan[0]), key.FromM + source.AlongOf(plan[^1])) is { } row)
-                        attributes = CrossSectionPlanner.Finish(OsmOverlayReader.Apply(attributes, row), source.Line);
+                    // (its bus lanes counted once, for the piece written: #1107, the line's attributes are asked for many times over)
+                    var row = overlay is not null && source.Key is { } key
+                        ? overlay.Best(key.Uuid, key.Part, key.FromM + source.AlongOf(plan[0]), key.FromM + source.AlongOf(plan[^1])) : null;
+                    var attributes = CrossSectionPlanner.Attributes(source.Line, count: row is null && !band);
+                    if (row is not null)
+                        attributes = CrossSectionPlanner.Finish(OsmOverlayReader.Apply(attributes, row), source.Line, count: !band);
 
                     attributes = attributes with { Flags = attributes.Flags | priority.FlagsOf(linkId) };   // #121
                     var segment = ToSegment(plan, source, attributes);

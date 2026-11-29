@@ -58,7 +58,36 @@ cars using the lanes are the runtime's (`bus-runtime`, after #2068).
     groups.
   - `ConflictTimes`: `Mover.Bus` at a car's speeds, `BusLength` 12 m, from `BusStop`. The web export maps `JPTH` Bus to
     `ConflictMover.Bus`, and `SignalCheck` takes a bus lane as a lane for a path's end.
-  - Not yet (step C): transit signal groups, `LANE` kind `Bus` 3, poles and heads.
+- **Step C** (signals, records, heads):
+  - `SignalGroupKind.Tram` is `Transit` (value 6 kept); a bus lane's groups are transit groups with `SignalGroup.Bus` (bit 5 of the
+    group's moves byte, beside `TransitSide` in bits 3-4: a reader before #1107 masks the moves to bits 0-2 and draws a transit
+    head). `SignalGroup.IsTram` for what stays the trams' alone.
+  - `SignalArm.BusMoves`/`BusSide` (not stored), from `TileRewriter.BusArms`: the moves of the arm's bus connectors (a group per
+    move, none for a turn no exit takes), the side by `TramSide` at the rightmost bus line's centre (+1 a kerb lane). One transit
+    group per move (through and right apart), in the trams' loop after an arm's tram groups, placed in the phases as theirs.
+  - As the trams': the lead (`TramLeadOf`: 1 s, the riders' 3 s where a car group turning across it starts with it; the
+    conflict-timed waits; `TramLeads` off first where `Retime` fails, counted `BusLeadsDropped`), the side rule (a kerb lane: the
+    shared lane's cars turning right give way, a right arrow is hard; riders kerbside of it are not across it), Romandy's T head
+    and its 5 s red-amber (the head's), the red-amber holding it at its line in `Validate`. The cars': amber in `PassingTime` and
+    `ClearanceOf` (3/4/5 s), not slow, its conflict lines' amber. A bus turning right gives way to the through riders (permissive).
+    Tram-only: `TramYellow`, `Slow`, the middle stage over a reservation, `TramGroup`.
+  - A one-way out with a contraflow bus lane in: its arm is not an approach (`In` false, no car group, no `SGNL` stop, no `LANE`
+    record), but its bus transit groups are built all the same (the trams' loop takes any arm), placed in any phase free of what
+    they cross; its bus paths take them. Its head: a pole of its own past the right kerb at the bus line when no pole of the arm
+    stands right of the lane (`BusPolesOwn`), else the nearest right (`BusHeadsNone` where neither).
+  - `PathGroup`: a bus path on its move's bus group (the cars' only for a plan built without them).
+  - `LANE`: `ApproachLaneKind.Bus` lanes (`TileRewriter.ApproachLanes`) left to right among the car and bike lanes, offset its
+    centre at the line, moves its bus groups', `StopBehind` its line's. `--signal-check` flags a bus lane move with no bus group.
+  - Poles: `SignalPoleFlags.Transit` (32, was `Tram`); the trams' pole rule, keyed by (arm, `TransitMode`): own pole
+    `TramPoleSpot` off the carriageway, else the nearest pole right of the lane (a kerb lane: the main pole), a repeat on the
+    `Second` pole left of it. The flag is the arm's: a pole flagged for the trams also draws the arm's bus heads and back (one
+    flag, no per-group pole mask; an arm with both is rare).
+  - Game: `SignalBuilder` draws bus groups as tram groups (Romandy T heads, three white lamps elsewhere); cars ignore `Bus` lanes
+    and paths (`!= Car`), riders take only Bike/Path paths, trams find their group by their path's. Web export: a transit
+    group's `kind` is `tram` or `bus`.
+  - Report: `bus lanes at the lights (#1107)` with bus groups, own poles, leads by length; `BusLanePlanner`'s counts once per
+    written piece (`Fit(..., count)`, from the piece loop; the line's attributes are asked for many times over).
+  - Step D: a test junction (J23) with a bus lane in the signal test region (design overlay v5 columns).
 - **Debug**: the lane plan view (`--debugview lanes`) draws a plain street's bus lanes ("Bus lane (#1107)", orange), labelled
   `bus` + its moves where it has them / `bus out`.
 - **Numbers** (2026-10 Swiss extract): Geneva ~25-30 km of road with a bus lane tag (busway:left 11.6 km, busway:right 10.5 km,
