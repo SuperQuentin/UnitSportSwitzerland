@@ -231,6 +231,8 @@ public partial class TrainCheck : Node
 
         // ---- back in at the cab: the same track, the same way, the same consist ---------------------
         me.RideControls = () => new RideInput(0f, 0f, 0f, false);
+        // back where the driver stepped down: the fixture's hump stands in the air over the flat ground, which they fell to
+        if (parked.TrainCabs is { } at) me.GlobalPosition = at.Lead + pv.Cars[0].GlobalTransform.Basis.X.Normalized() * 2.4f + Vector3.Up * 0.5f;
         Expect(me.TryGetIn(), "E at the cab");
         bool back = await Until(() => me.TrainState is { Path: not null } && Parked() == null, 3);
         if (!back || me.TrainState is not { Path: { } again, Dynamics: var dyn } || me.Visual is not TrainVisual nv)
@@ -259,6 +261,8 @@ public partial class TrainCheck : Node
         if (!RollingStock.CabAtRear(RollingStock.Consists[consist]))
         {
             Expect(parked?.TrainCabs is { Far: null }, "a goods train offers no far cab");
+            if (parked?.TrainCabs is { } cab && parked.Visual is TrainVisual gv)
+                me.GlobalPosition = cab.Lead + gv.Cars[0].GlobalTransform.Basis.X.Normalized() * 2.4f + Vector3.Up * 0.5f;
             Expect(me.TryGetIn() && await Until(() => me.TrainState is { Path: not null } && Parked() == null, 3), "and is got into at its engine again");
             return;
         }

@@ -41,7 +41,8 @@
   restart poses only if the tiles' piece ids are the same.
 - **Checks**: `--traincheck [consist][,shots] --world flat` (the loop at its switch speed, 100 km/h then the full brake within
   the computed distance, the deadman, every pivot within 5 cm; #2135: out refused at speed, parked where it stood, solid,
-  still, back in at the cab and off along the track, in at the far cab driven from that end; `shots` adds `train-NN-parked`);
+  still, back in at the cab and off along the track, in at the far cab driven from that end, a goods train at its engine only;
+  `park` runs that round alone, about a minute; `shots` adds `train-NN-parked`);
   `tools/trainnetcheck.sh` (B sees A's cars on the track, then A's parked train on the track and A back in; the server with
   `--admin-password test`, A logged in; `TRAINNET_EXTRA="--globe off"` in a worktree without the globe files).
 - **Controls on three devices** (#71 phase 3; rows in `xr/vr-action-map`, `Core/ControlsHelp` "Train", the HUD's second line
