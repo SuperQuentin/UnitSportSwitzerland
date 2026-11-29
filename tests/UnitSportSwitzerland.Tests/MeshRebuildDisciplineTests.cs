@@ -83,6 +83,7 @@ public class MeshRebuildDisciplineTests
         ["src/Avatar/AvatarPreview.cs:UpdateDance"] = "tool: the avatar preview's dance sheet",
         ["src/Core/DebugOverlay.cs:Upload"] = "tool: the debug overlay, once a second while on",
         ["src/Terrain/LanePlanDebug.cs:Upload"] = "tool: the lane plan debug view",
+        ["src/World/RailDebug.cs:Build"] = "tool: the rail tracks debug view, rebuilt on a new graph, 300 m of travel or an origin shift (#2063)",
         ["src/World/Traffic.Debug.cs:StepDebugDraw"] = "tool: the traffic debug lines",
         // ---- small lines while they show ----
         ["src/Items/Fishing/FishingVisuals.cs:_Process"] = "live: the fishing line (10 segments) while one is out, following the rod tip",
