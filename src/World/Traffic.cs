@@ -251,6 +251,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         _roads?.Shift(shift, _origin.Frame, pass);
         _rails?.Shift(shift, _origin.Frame, pass);
         ShiftModes(shift, pass);
+        ShiftBusWays(shift, pass);
         foreach (var v in _cars.Concat(_trains).Concat(_buses))
         {
             // a vehicle may still be on an edge of an older graph
@@ -2159,6 +2160,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     private (LaneEdge, bool)? NextRoad((LaneEdge Edge, bool Forward) leg, Vehicle? car = null)
     {
+        // a timetabled bus keeps to its line (#2064): its planned legs, its bus ways included (the graph knows none of those)
+        if (car?.Bus is not null && PlannedAfter(car, leg) is { } onLine) return onLine;
         long key = leg.Forward ? leg.Edge.KeyEnd : leg.Edge.KeyStart;
         var options = _roads!.Leaving(key).Where(o => o.Edge != leg.Edge).ToList();
         // at a junction with paths (#818 phase 5): a road arriving takes one of them, a path ends on its road (never on another
