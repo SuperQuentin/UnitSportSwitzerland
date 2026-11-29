@@ -121,6 +121,7 @@ public partial class DebugMenuCheck : ChatProbe
 
         await Restyle();
         await LanePlan();
+        await BusViews();
         await Tools();
 
         await Key(Godot.Key.F9);
@@ -148,6 +149,30 @@ public partial class DebugMenuCheck : ChatProbe
         if (_earth?.LeafNodeWithRoads() != null) Expect(lanes.StripQuads > 0, "the lane plan draws the leaves' streets");
         await Click(box);
         Expect(!lanes.On && lanes.Triangles == 0 && !lanes.LegendShown, "a second click clears it and hides the legend");
+    }
+
+    /// <summary>
+    /// The timetabled buses' views (#2064): each switch turns its view on and draws it once (with a traffic and a line: its ribbons
+    /// and labels; the readout's stats line), a second click turns it off. Under <c>--systems ui</c> there is no traffic: the switches alone.
+    /// </summary>
+    private async Task BusViews()
+    {
+        foreach (string key in new[] { "buslines", "timetable", "departures" })
+        {
+            var box = _menu.SwitchBox(key);
+            await Click(box);
+            Expect(box.ButtonPressed, $"a click turns the {key} view on");
+            if (UnitSport.World.Traffic.Current is { } traffic)
+            {
+                traffic.DrawBusDebugNow();
+                string readout = traffic.BusReadout(Vector3.Zero);
+                Expect(readout.StartsWith("buses"), $"the {key} view adds the buses' stats to the readout");
+                if (key != "departures" && UnitSport.World.Traffic.BusLines.Count > 0) Expect(traffic.BusDebugRibbons > 0, $"the {key} view draws");
+                GD.Print($"[debugcheck] {key}: {traffic.BusDebugRibbons} ribbons, {traffic.BusDebugLabels} labels; {readout.Replace('\n', '|')}");
+            }
+            await Click(box);
+            Expect(!box.ButtonPressed, $"a second click turns the {key} view off");
+        }
     }
 
     /// <summary>Clay on, a restyle, clay still on; Normal gives back the shader of the style now applied.</summary>

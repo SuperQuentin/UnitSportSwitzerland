@@ -49,4 +49,6 @@ cp "$here/about.html" "$site/about.html"
 mkdir -p "$site/licenses" && cp "$here/../../LICENSE" "$site/licenses/LICENSE.txt"
 # the design the page builds by default (#2069's example: the test region as a design document)
 cp "$here/../RoadGen/Design/examples/signal-test-region.json" "$site/design.json"
+# the editor's OSM starting points (#2109): the importer's fixtures, under the ODbL (their README says so)
+mkdir -p "$site/examples" && cp "$here"/../RoadGen/Design/Osm/fixtures/*.json "$here/../RoadGen/Design/Osm/fixtures/README.md" "$site/examples/"
 echo "site: $site"

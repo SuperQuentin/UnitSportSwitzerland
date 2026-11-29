@@ -7,6 +7,14 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Timetabled buses on the real line ([#2068](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2068), [#2064](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2064))
+
+In a window, Cartoon, `--date 2027-07-15 --time 12`, the terrain with the line baked (`--chunks D:/...`), on foot or in a car along the line.
+
+- [ ] Wait at a stop sign of the line → a bus pulls up with its front at the sign and its doors on the kerb side, stands, pulls away gently; never through a red.
+- [ ] Drive behind a bus → you queue behind it at its stops and lights without overlapping its 12 m body; cars behind you do the same.
+- [ ] Two players at the same stop (a server and two clients) → both see the same trip arrive within a few seconds and metres of each other.
+- [ ] Watch a bus for a while from up close → it never jumps (it is put back on time only when nobody is within 400 m).
 ## Separate railway tracks ([#2076](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2076), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
 
 On a region rewritten with this PR's RoadGen (`RoadGen --rewrite`), in a window, Cartoon, `--date 2027-07-15 --time 12`, at Lausanne station (`--at 2537800,1152050`).
@@ -37,6 +45,8 @@ Build and serve as above, then http://localhost:8765/editor.html in Chrome or Ed
 
 - [ ] Draw a few roads with the mouse (R, clicks, Enter, a double-click, a right-click), end one on another road's line and one on its point → the rubber band follows the cursor with its length, ends snap (amber ring or diamond), each ending on a road makes a junction.
 - [ ] Drag a junction point, a road's middle point and a midpoint handle, with and without Alt → the preview follows the drag with no stall, snaps only without Alt, and RoadGen builds once on release.
+- [ ] Traffic on a drawn junction, then on the Example and on an OSM place from Start from ([#2109](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2109)) → cars drive, stop at red and queue, the lights and cars agree; Play/Pause, P, the speeds, Cars off, a new seed and the restart do what they say; while cars run, drag a junction or an arm → only the stale tiles grey, the cars on untouched roads keep going, the rest refill, nothing jumps onto another car.
+- [ ] A first visit (a private window) → the Start here hint shows and ticks its four steps off as you go; Got it hides it for good, ? brings it back; About opens the about page and its back link returns.
 - [ ] On the Example (after its first build, about 30 s), move a few things in turn, then several quickly ([#2097](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2097)) → each rebuild comes back in a few seconds; meanwhile only the tiles around the edit are grey with the preview over them while the rest of the junctions keep cycling; the tiles RoadGen replaced flash amber; quick edits end in one rebuild of the last one; nothing outside the grey looks wrong or changes late.
 - [ ] The cross-section panel on a road: class, direction, sidewalk, cycleway, add stretches, lanes and arrows → the diagram and the map preview change at once; the built junction after RoadGen agrees (pockets, arrows, bike lanes).
 - [ ] Undo and redo through a dozen mixed edits (Ctrl+Z, Ctrl+Shift+Z, the buttons) → each step comes back exactly, the panel follows.
@@ -71,7 +81,14 @@ Model viewer, Cartoon: `--models --modelsonly Railway`.
 
 - [ ] Orbit each turnout, the diamond and the double slip → the rails read as a Swiss switch (blades, frog, check rails); no flicker where a blade lies against its stock rail.
 - [ ] Each signal head from the front at a few metres → the lit lamps match the aspect named in the header; the hoods do not hide a lamp head-on.
-- [ ] The station clock → its hands show the computer's time; the red second hand sweeps and pauses at the top for about 1.5 s before the minute hand jumps.
+- [ ] The station clock → its hands show noon (the viewer has no sky); in game the sky's hour; the red second hand sweeps and pauses at the top for about 1.5 s before the minute hand jumps.
+
+## Transit vehicle models ([#2107](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2107))
+
+Once the traffic spawns them (bus-runtime's switch to `TransitVehicleModels.Create`), Cartoon, `--date 2027-07-15 --time 12`, on Geneva's TPG 8:
+
+- [ ] Watch buses and trams at a stop from 20 m and from 300 m → the detailed model near, the box far, no pop you notice at 150 m; doors open while standing, shut before leaving; the destination reads on the front, side and rear.
+- [ ] With 20 timetabled vehicles in view, compare the frame time with the traffic boxes (F3) → no worse past 150 m.
 
 ## Stop furniture ([#2075](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2075), [#2071](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2071))
 

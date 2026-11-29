@@ -41,6 +41,11 @@ export interface Scene {
   snap: { at: Pt; kind: "node" | "line" } | null;
   /** The lights' clock (s). */
   t: number;
+  /**
+   * The cars (#2109, ../traffic-view.ts's draw), in plan space: the context in the plan's transform, `scale` its pixels per metre,
+   * `box` what is in view (plan metres). Drawn over the build, under a stale area's grey.
+   */
+  cars?: (ctx: CanvasRenderingContext2D, scale: number, box: { x0: number; y0: number; x1: number; y1: number }) => void;
 }
 
 export const AMBER = "#f9b81a";
@@ -92,6 +97,11 @@ export class Renderer {
       if (!all) drawLit(ctx, sc.built.region, sc.built.lit, sc.t, -1, s);
       ctx.filter = "none"; ctx.globalAlpha = 1;
       if (!all) this.poles(sc.built.region, s);
+      if (sc.cars) {
+        const hw = this.canvas.clientWidth / 2 / this.view.scale, hh = this.canvas.clientHeight / 2 / this.view.scale;
+        sc.cars(ctx, s, { x0: this.view.x - hw, x1: this.view.x + hw, y0: this.view.y - hh, y1: this.view.y + hh });
+        ctx.lineWidth = 1; ctx.globalAlpha = 1;
+      }
     }
     if (all) {
       for (const r of sc.design.roads) this.road(r, s);

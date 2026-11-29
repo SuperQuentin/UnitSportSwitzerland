@@ -54,6 +54,22 @@ export class Traffic {
     this.restart(t);
   }
 
+  /**
+   * #2109: a region replacing the one running (the editor's live rebuild): `carry` makes the new simulation from the old one and
+   * the new lane graph (the editor keeps the cars on lanes that did not change). Without a simulation running, a plain load.
+   */
+  carryTo(region: Region, carry: (old: Simulation, graph: Graph) => Simulation): void {
+    const old = this.sim;
+    this.load(region, old?.t ?? 0);
+    if (!old || !this.graph || this.graph.generators.length === 0) return;
+    this.sim = carry(old, this.graph);
+    this.sim.record = false;
+    this.show();
+  }
+
+  /** The seed the controls hold. */
+  get seed(): number { return Math.max(0, Math.floor(Number(this.ui.seed.value) || 0)); }
+
   restart(t = this.sim?.t ?? 0): void {
     if (!this.graph || this.graph.generators.length === 0) { this.sim = null; this.show(); return; }
     const seed = Math.max(0, Math.floor(Number(this.ui.seed.value) || 0));

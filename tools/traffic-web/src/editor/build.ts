@@ -126,7 +126,8 @@ export class Builder {
       } else {
         this.on.checked(result.errors, job.text);
         const n = result.errors.filter(e => e.severity === "error").length;
-        this.on.state("errors", `${n} error${n === 1 ? "" : "s"}: fix ${n === 1 ? "it" : "them"} to build.`);
+        this.on.state("errors", `Not built: ${n} error${n === 1 ? "" : "s"} (listed below, marked on the plan). Fix ${n === 1 ? "it" : "them"} to build; ` +
+          "the last build stays, greyed where it is out of date, and its traffic runs on.");
       }
       this.pump();
       return;
@@ -135,7 +136,7 @@ export class Builder {
       if (job) this.sent.delete(m.id);
       this.busy = false;
       this.on.log(m.message);
-      this.on.state("failed", "RoadGen failed on this design (the log has why). Edit it to try again.");
+      this.on.state("failed", "RoadGen failed on this design (RoadGen's log below has why). Edit it, or undo, to try again; the last build stays.");
       this.pump();
     }
   }
