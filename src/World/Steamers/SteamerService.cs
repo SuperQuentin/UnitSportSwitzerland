@@ -139,6 +139,9 @@ public partial class SteamerService : Node
         private SteamerPilot? _pilot;
         private int _pilotPattern = -1;
         private double _lastNear, _nextLog, _onWaterAt;
+        /// <summary>The ship as it was put on the water (a second take, <see cref="Review"/>), and whether that was tried.</summary>
+        private VehicleState? _boarding;
+        private bool _retried;
         /// <summary>Its record with the boarding contract (#2105) while it sails: doors, dwell, riders, seats.</summary>
         private TransitService.Vehicle? _transit;
         /// <summary>The contract's line: every pattern's landings in order, one after another (a shuttle's out and back).</summary>
@@ -225,6 +228,14 @@ public partial class SteamerService : Node
             // the captain takes the helm over a few frames: give it 10 s before calling it gone
             if (ship == null || !IsInstanceValid(Captain.Body))
             {
+                // a body spawned under a name just freed (the last captain's) can miss its first take: once more
+                if (IsInstanceValid(Captain.Body) && Captain.Body.Vehicle == null && _boarding is { } st && now - _onWaterAt > 1 && !_retried)
+                {
+                    _retried = true;
+                    Captain.Body.TakeVehicle(st, 0);
+                    GD.Print($"[steamers] {Label}: its captain took nothing, taking the ship again");
+                    return;
+                }
                 if (now - _onWaterAt < 10) return;
                 TakeOff(IsInstanceValid(Captain.Body)
                     ? $"its captain holds {Captain.Body.Vehicle?.GetType().Name ?? "nothing"}, not a steamer"
@@ -267,6 +278,8 @@ public partial class SteamerService : Node
             if (bots.Add(keel, yaw, profile) is not { } bot) return;
             bot.Brain = new CaptainBrain(this);
             bot.Body.TakeVehicle(state, 0);
+            _boarding = state;
+            _retried = false;
             bot.Body.RideControls = () => Helm(bot, (float)bot.Body.GetPhysicsProcessDeltaTime());
             Captain = bot;
             _onWaterAt = now;
@@ -434,7 +447,8 @@ public partial class SteamerService : Node
                 Assist(ship, origin, pilot.Progress, 0f, speed, dt);
                 return Alongside ? new RideInput(hold.Ahead, hold.Astern, hold.Steer * 0.3f, false) : new RideInput(hold.Ahead, hold.Astern, hold.Steer, false);
             }
-            var h = pilot.Step(here, heading, speed, ship.Order, (float)stops[Stop].DistanceM, dt);
+            // late at its last landing: flat out to catch up (the buses' pace to the limit, #2064)
+            var h = pilot.Step(here, heading, speed, ship.Order, (float)stops[Stop].DistanceM, dt, Late > 60 ? SteamerPilot.FullSpeed : SteamerPilot.Cruise);
             float off = Mathf.Abs(pilot.Offset);
             if (off > MaxOff + 5f) GD.Print($"[steamers] {Label} {off:F0} m off its route at {pilot.Progress:F0} m ({speed:F1} m/s, toward {stops[Stop].Name})");
             MaxOff = Mathf.Max(MaxOff, off);
@@ -448,7 +462,11 @@ public partial class SteamerService : Node
                 else if (now - StuckSince > 20 && Stucks == 0 || now - StuckSince > 20 && (int)((now - StuckSince) / 60) > Stucks - 1)
                 {
                     Stucks++;
-                    GD.Print($"[steamers] {Label} stuck {toGo:F0} m short of {stops[Stop].Name}: aground {ship.State.Grounded}, {off:F1} m off its route, "
+                    var t0 = pilot.PointAt(pilot.Progress);
+                    var t1 = pilot.PointAt(pilot.Progress + 10f);
+                    float routeHeading = Mathf.RadToDeg(Mathf.Atan2(t1.X - t0.X, t1.Y - t0.Y));
+                    GD.Print($"[steamers] {Label} stuck {toGo:F0} m short of {stops[Stop].Name}: heading {Mathf.RadToDeg(heading):F0} vs the route's {routeHeading:F0}, "
+                        + $"aground {ship.State.Grounded}, {off:F1} m off its route, "
                         + $"{Telegraph.Name(ship.Order)} for {now - StuckSince:F0} s{(toGo < 60 ? ": taken as alongside" : "")}");
                     if (toGo < 60) h = h with { Alongside = true };
                 }

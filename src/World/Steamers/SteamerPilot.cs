@@ -21,6 +21,9 @@ public sealed class SteamerPilot
     /// <summary>The steady speed (m/s) of each order ahead, 0 .. FULL AHEAD (<c>SteamerTests</c>: 29.2 km/h flat out).</summary>
     public static readonly float[] OrderSpeed = [0f, 1.4f, 3.3f, 6.0f, 8.1f];
 
+    /// <summary>Flat out (FULL AHEAD's steady speed): what it runs at between landings while late (as the buses pace up to the limit, #2064).</summary>
+    public const float FullSpeed = 8.1f;
+
     /// <summary>The speed it runs at between landings: HALF AHEAD's 22 km/h (measured in game: 5.9 m/s), CGN's service speed on a short crossing.</summary>
     public const float Cruise = 6.0f;
     /// <summary>
@@ -80,7 +83,7 @@ public sealed class SteamerPilot
     /// towards +x), at <paramref name="speed"/> m/s, its telegraph at <paramref name="order"/>; it is to stop at
     /// <paramref name="stopAt"/> m along the route (NaN: run on to the route's end and stop there).
     /// </summary>
-    public Helm Step(Vector2 at, float yaw, float speed, int order, float stopAt, float dt)
+    public Helm Step(Vector2 at, float yaw, float speed, int order, float stopAt, float dt, float cruise = Cruise)
     {
         Progress = Project(at);
         float stop = float.IsNaN(stopAt) ? Length : Mathf.Min(stopAt, Length);
@@ -107,12 +110,12 @@ public sealed class SteamerPilot
 
         // the speed: what it can still stop from before the landing
         bool alongside = toGo < Berthed && speed < 0.3f;
-        float target = Mathf.Min(Cruise, StopSpeed(toGo - 3f));
+        float target = Mathf.Min(cruise, StopSpeed(toGo - 3f));
         int wantOrder;
         if (alongside) wantOrder = toGo < -1.5f ? -1 : toGo > 1.5f ? 1 : 0;
         // too fast for the landing: astern, hard when far over; a little over its cruise: STOP, coasting
         else if (speed > target + 1.5f) wantOrder = -OrderMax;
-        else if (speed > target + 0.7f) wantOrder = target < Cruise ? -2 : 0;
+        else if (speed > target + 0.7f) wantOrder = target < cruise ? -2 : 0;
         else if (speed > target + 0.3f) wantOrder = 0;
         else
         {

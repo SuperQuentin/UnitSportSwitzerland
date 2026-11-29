@@ -31,6 +31,7 @@ public partial class SteamerLineCheck : Node
     private readonly string _dir;
     private int _failures;
     private Camera3D? _cam;
+    private int _stuckShots;
 
     public SteamerLineCheck(Func<FootPlayer?> local)
     {
@@ -141,6 +142,11 @@ public partial class SteamerLineCheck : Node
         bool shot = false;
         bool ok = await Until(() =>
         {
+            if (_shots && first.Stucks > _stuckShots && first.Ship != null)
+            {
+                _stuckShots = first.Stucks;
+                if (_stuckShots == 1 || _stuckShots == 3) _ = Shot(first, $"steamer_stuck_{_stuckShots}.png", above: true);
+            }
             if (_shots && !shot && first.Ship is { } s && new Vector2(s.State.Velocity.X, s.State.Velocity.Z).Length() > 3f)
             {
                 shot = true;
