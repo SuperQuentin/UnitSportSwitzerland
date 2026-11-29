@@ -296,6 +296,8 @@
   viewfinder is full screen with the mouse captured: move along the rails / in the box (WASD, the
   left stick), rise (fly up/down), look (mouse, right stick), zoom (`cam_zoom_in/out`: = / -, the
   wheel, the shoulders), cut to it (`cam_cut`: Enter, pad X), Esc leaves.
+  The viewfinder's hint lists only what the rig takes (`ConcertNdi.FinderHint`): no up/down on a
+  track or the Steadicam, no move on a tripod or the artist's head-cam (it only looks a little round).
 - Out: `/concert view` shows the program, `/concert ndi on|off|check` sends it over NDI
   (`Processing.NDI.Lib.x64.dll` from `NDI_RUNTIME_DIR_V6` or the NDI Tools folder; OBS, vMix,
   Resolume see "UnitSport <stadium> PGM"), `/concert snap` writes `user://concert/program_N_camK.png`.
