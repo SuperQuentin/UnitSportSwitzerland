@@ -221,6 +221,12 @@ public partial class ServerWorld : Node3D, IOriginContainer
             // a region on another body (#1852, under --frame earth): collision generated from that body's heights
             MakeBodyGround = _earth != null ? World.Bodies.ServerBodies.Ground : null,
         });
+        // the server's traffic round its regions' players and bots (#2062 P2; opt-in until it is sent, P3): on leaves only
+        if (_earth is { } trafficEarth && World.ServerTraffic.Requested)
+        {
+            var players = _players;
+            AddChild(new World.ServerTraffic(trafficEarth.Leaves.RoadsOf, () => players.GetChildren().OfType<Player.FootPlayer>()));
+        }
         // who may see whom: decided here for everyone, before any player node exists (each
         // player's synchronizer looks it up in _Ready). Line of sight from the 100 m horizon lattice.
         // Under --frame earth (#1513): the ray between Earth positions over the loaded leaves, the cube pyramid beyond.
