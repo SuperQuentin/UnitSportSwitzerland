@@ -240,7 +240,7 @@ public static class RailSignals
                 p.Prism(c, Vector3.Back, NRing, 0.02f, white, 24);           // the white ring
                 p.Prism(c + new Vector3(0, 0, 0.012f), Vector3.Back, NRing - 0.14f, 0.02f, black, 24);
                 foreach (var l in NLenses(NY))
-                    if (l.Colour != Lamp.White) p.Prism(new Vector3(l.At.X, top + l.At.Y + 0.04f, 0.10f), Vector3.Back, l.Diameter + 0.05f, 0.08f, black, 10);
+                    if (l.Colour != Lamp.White) Hood(p, new Vector3(l.At.X, top + l.At.Y, 0.12f), l.Diameter);
                 break;
             }
             case RailSignalKind.Dwarf:
@@ -248,7 +248,7 @@ public static class RailSignals
                 p.Box(new Vector3(0, top + 0.42f, -0.03f), new Vector3(0.46f, 0.42f, 0.14f), black);
                 p.Box(new Vector3(0, top + 0.42f, -0.10f), new Vector3(0.50f, 0.46f, 0.02f), white);   // the rim behind
                 foreach (var l in DwarfLenses())
-                    p.Prism(new Vector3(l.At.X, top + l.At.Y + 0.03f, 0.06f), Vector3.Back, l.Diameter + 0.04f, 0.05f, black, 10);
+                    Hood(p, new Vector3(l.At.X, top + l.At.Y, 0.07f), l.Diameter);
                 break;
         }
         return p;
@@ -260,8 +260,18 @@ public static class RailSignals
             parts.Box(c + new Vector3(0, 0, -0.18f), new Vector3(0.30f, h * 0.7f, 0.3f), RailGeometry.SteelDark);   // the lamp case
             // a visor over each lamp
             foreach (var l in HeadLensesNear(kind, c.Y - top, h))
-                parts.Prism(new Vector3(l.At.X, top + l.At.Y + 0.03f, 0.09f), Vector3.Back, l.Diameter + 0.07f, 0.12f, black, 10);
+                Hood(parts, new Vector3(l.At.X, top + l.At.Y, 0.04f), l.Diameter);
         }
+    }
+
+    /// <summary>A visor over a lens at <paramref name="lens"/>: a hood over its top half and its sides, open below and in front.</summary>
+    private static void Hood(RailParts p, Vector3 lens, float d)
+    {
+        float depth = d * 0.7f, t = 0.015f;
+        var c = lens + new Vector3(0, 0, depth * 0.5f);
+        p.Box(c + new Vector3(0, d * 0.5f + t, 0), new Vector3(d + 0.04f, t, depth), RailGeometry.Black);
+        foreach (float sx in (ReadOnlySpan<float>)[-1f, 1f])
+            p.Box(c + new Vector3(sx * (d * 0.5f + 0.02f), d * 0.2f, 0), new Vector3(t, d * 0.65f, depth), RailGeometry.Black);
     }
 
     private static IEnumerable<Lens> HeadLensesNear(RailSignalKind kind, float y, float h)

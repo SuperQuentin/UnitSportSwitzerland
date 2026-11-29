@@ -110,8 +110,8 @@ public static class RailSwitch
 
         PointMachine(m.Fixed, -s, g, 0.6f);
 
-        m.Centres.Add(Along(-4f, zEnd, _ => 0f, 4f));
-        m.Centres.Add(Along(0f, zEnd, z => Arc(radius, z), 2f));
+        m.Centres.Add(Along(-4f, zEnd, _ => 0f, 4f).ConvertAll(v => v with { Y = 0f }));
+        m.Centres.Add(Along(0f, zEnd, z => Arc(radius, z), 2f).ConvertAll(v => v with { Y = 0f }));
         return m;
 
         // s·x of the diverging route's far rail (−g/2 at the toe) and near rail (+g/2 at the toe)

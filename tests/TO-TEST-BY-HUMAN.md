@@ -22,6 +22,14 @@ After RoadGen rewrites the Geneva tiles with `transit_lines.json` in the chunks 
 - [ ] Walk line 8 from Cornavin to Rive (Mont-Blanc, Métropole stops) → the bus stop pole (the stop furniture's town bus pole) stands on the footway at each stop, on the right of the buses' way, facing them, none in the road or inside a building.
 - [ ] Look at Veyrier, douane (the terminus loop) → its sign stands where the buses end, not across the road from them (the platform lies left of the route there).
 
+## Rail infrastructure models ([#2099](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2099), [#2087](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2087))
+
+Model viewer, Cartoon: `--models --modelsonly Railway`.
+
+- [ ] Orbit each turnout, the diamond and the double slip → the rails read as a Swiss switch (blades, frog, check rails); no flicker where a blade lies against its stock rail.
+- [ ] Each signal head from the front at a few metres → the lit lamps match the aspect named in the header; the hoods do not hide a lamp head-on.
+- [ ] The station clock → its hands show the computer's time; the red second hand sweeps and pauses at the top for about 1.5 s before the minute hand jumps.
+
 ## Stop furniture ([#2075](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2075), [#2071](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2071))
 
 In a window, Cartoon, `--date 2027-07-15 --time 12`.

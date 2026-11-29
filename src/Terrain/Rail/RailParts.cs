@@ -231,7 +231,7 @@ public static class RailGeometry
 
     public static readonly Color Steel = new(0.55f, 0.55f, 0.58f), SteelDark = new(0.32f, 0.31f, 0.30f),
         Rust = new(0.40f, 0.29f, 0.21f), Casting = new(0.36f, 0.34f, 0.33f),
-        Sleeper = new(0.58f, 0.57f, 0.54f), Ballast = new(0.47f, 0.45f, 0.42f),
+        Sleeper = new(0.44f, 0.42f, 0.39f), Ballast = new(0.36f, 0.34f, 0.32f),
         MachineGrey = new(0.45f, 0.48f, 0.46f), Yellow = new(0.98f, 0.78f, 0.05f), Red = new(0.80f, 0.08f, 0.07f),
         White = new(0.95f, 0.95f, 0.93f), Black = new(0.06f, 0.06f, 0.07f), Mast = new(0.48f, 0.50f, 0.50f),
         Concrete = new(0.66f, 0.65f, 0.62f), ConcreteDark = new(0.50f, 0.49f, 0.47f), SbbBlue = new(0.10f, 0.15f, 0.42f),

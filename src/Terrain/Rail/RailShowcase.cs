@@ -35,7 +35,14 @@ public static class RailShowcase
             yield return ($"Board {board}", () => RailTrackside.Board(board, 60).Node(board.ToString()));
         yield return ("Kilometre post", () => RailTrackside.KilometrePost(12_500).Node("KilometrePost"));
         yield return ("Platform P55", Platform);
-        yield return ("Station clock", () => RailClock.Create());
+        yield return ("Station clock", () =>
+        {
+            var root = new Node3D { Name = "StationClock" };
+            var clock = RailClock.Create();
+            clock.Position = new Vector3(0, 1.6f, 0);
+            root.AddChild(clock);
+            return root;
+        });
     }
 
     /// <summary>A 60 m side platform with its canopy, name board, track number, clock and benches, beside a track.</summary>
