@@ -58,3 +58,19 @@
     235 m lie in a carriageway, among them the metre-gauge Martigny line (~2572200/1106080).
     No OSM `railway=tram` in the region. One height blend is cut by a tile seam (the neighbour's
     piece of the line does not see the run; a small step there).
+- **Switches (#2063 phase 4, `Network/RailSwitches`, section `RNOD`, `RoadSwitch`)**: on the tracks as written, where three
+  track ends meet (TLM splits a track where another leaves it): the two most opposite legs are trunk and straight, the trunk
+  facing away from the third (diverging); hand = its side. Radius from the diverging leg's offset at 10 and 25 m, y = theta s +
+  s^2/2R; where TLM draws the leg as a straight diagonal (no credible curvature, 150-5000 m) from its angle 1:n, R = 2.3 n^2
+  (Swiss turnouts: 1:9 190 m ... 1:33 2,500 m); speed from the SBB table (`RoadSwitch.DivergingSpeed`, from 90% of each radius).
+  Frog where the centres are a gauge + 0.07 m apart. OSM's switch node (along the trunk/straight line, 35 m back to 5 m ahead,
+  2 m across) gives kind, ref and toe. Four legs: two straight pairs a diamond or the slip OSM names, one facing three a three-way
+  switch; a track end is a buffer stop only where OSM maps one. Records are made in the block frame, handed out by `TileCut`,
+  moved by `LeafRecords`, legs tied to the tile's segments (`ResolveSwitchLegs`). `SwitchId` from the legs' track ids.
+  Lausanne 15 tiles: 289 turnouts, 10 three-way, 6 diamonds, 14 double slips, 59 buffer stops; radii mostly 400-650 m.
+  `RoadGen --switch-check [--min 85]`: OSM switches on heavy rail matched one to one within 35 m of a node or toe: 89.7%
+  (median 0.3 m), 81.5% of the same kind. TLM draws a crossover's two switches as one four-way node, so ~90% is its ceiling.
+  Trains: `LaneGraph.Switches` (`SwitchSite`: legs' roles and chords 20 m out, `LegOf`, `Allows`); `Traffic.NextTrack` takes
+  only legal moves at a recorded switch (trunk to straight/diverging and back; a diamond's pairs; a slip's far side), the 45 deg
+  rule elsewhere. Rendering the switch is #2087's (`RoadTile.Switches`).
+

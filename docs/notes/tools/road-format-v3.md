@@ -122,6 +122,9 @@
   for the segments carrying one. In memory `RoadSegment.Rail`. Self-check in `--format-check`. Phase 3: the record is 20 B
   (`trackRef u16` index into a string table, 0xFFFF none; `trackId u64`), and after the pairs `count varint` strings (the
   track numbers); a 10 B reader skips both.
+- **`RNOD`** switches (#2063 phase 4, `RoadSwitch.cs`, `railways`): `version u8` (1), `count varint`, per record kind, hand u8;
+  x y z, dirX dirZ (unit, from the trunk into the switch along the straight route), toe, frog, radius, gauge f32; divergingKmh u8;
+  switchId u64; osmId i64; ref string; legs u8, per leg role u8, segment zigzag varint (-1: in another tile), atStart u8, far x y z.
 - **Varying along a link** (a sidewalk width per sample, OSM lanes changing mid-line): the
   stage splits the segment; attributes are per segment. Segments already meet end to end at
   tile seams and junction trims.
