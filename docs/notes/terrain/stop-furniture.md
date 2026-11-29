@@ -63,6 +63,10 @@ One model family for every public transport stop: `src/Terrain/StopFurniture.cs`
   it has a display. Built from #2064's `TransitStop`/`TransitTrip` (or `StopTimes.Sample()`). `StopTimes.Next` gives the
   next departures on the shared clock without allocating. `Paper` prints the Taktfahrplan ("every hour at .05 .20 .35
   .50", line numbers by value). `MinutesTo`, `Minute` and `Clock` cover the rest. Tests: `StopTimesTests`.
+  `StopBoards.Build` gives bus rows `BusService.Hours` ("every 15 min, 05:30-00:30") and, per departure, its trip (index
+  among its pattern's whole trips sorted by `StartS`, as `BusLinesFromTransit` numbers them) and its offset from the run's
+  start; `CountdownBoard` passes `Next` a predicate, `BusService.Runs(trip, Traffic.BusSkyHourAt(runStart))`, so runs thinned
+  at night or out of service never show. Trams carry neither (NaN hours, every departure runs).
 - **`StopTotem`** (TPG-like): the column, the operator's band (`OperatorColour`), the platform letter, the name, the
   line badges, and the paper timetable in its case. Everything is one mesh built per stop (`StopFurniture.Build(parts)`)
   plus `Label3D`s drawn to 60 m (the paper's small print to 25 m). A busy stop (`StopBoard.DisplayFrom` 8 departures an

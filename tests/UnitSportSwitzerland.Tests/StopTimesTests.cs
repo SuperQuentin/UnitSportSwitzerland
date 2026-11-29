@@ -63,6 +63,52 @@ public class StopTimesTests
     }
 
     [Fact]
+    public void Next_skips_the_runs_that_do_not_run()
+    {
+        // line 2's four trips (indices 0..3), leaving here 2 min after their runs start; every other trip dropped
+        var b = Board();
+        var board = b with { Times = [b.Times[0], b.Times[1] with { Trips = [0, 1, 2, 3], RunOffsetS = [120, 120, 120, 120] }] };
+        var asked = new List<(int Times, int Trip, double Start)>();
+        bool EvenOnly(int times, int trip, double start)
+        {
+            asked.Add((times, trip, start));
+            return trip % 2 == 0;
+        }
+        var into = new Departure[4];
+        double now = 7 * 3600 + 52 * 60;   // 07:52
+        int n = StopTimes.Next(board, now, into, EvenOnly);
+        Assert.Equal(4, n);
+        // 07:54 line 10, 08:05 line 2 (trip 0), 08:14 line 10, 08:34 line 10; 08:20 (trip 1) and 08:50 (trip 3) do not run
+        Assert.Equal([7 * 3600 + 54 * 60.0, 8 * 3600 + 5 * 60.0, 8 * 3600 + 14 * 60.0, 8 * 3600 + 34 * 60.0], into.Select(d => d.At).ToArray());
+        Assert.Equal([0, 1, 0, 0], into.Select(d => d.Times).ToArray());
+        // only the line that knows its trips is asked, with the run's start on the departure's clock
+        Assert.All(asked, a => Assert.Equal(1, a.Times));
+        Assert.Contains((1, 1, 8 * 3600 + 18 * 60.0), asked);
+        // without the predicate every departure shows
+        Assert.Equal(8 * 3600 + 20 * 60.0, into[..StopTimes.Next(board, now, into)][3].At);
+    }
+
+    [Fact]
+    public void At_night_the_countdown_shows_the_runs_the_service_keeps()
+    {
+        // BusService's night thinning, the sky's hour taken as the clock's: from 20:30 only the even trips run
+        var b = Board();
+        var board = b with { Times = [b.Times[1] with { Trips = [0, 1, 2, 3], RunOffsetS = [0, 0, 0, 0] }] };
+        var into = new Departure[3];
+        Assert.Equal(3, StopTimes.Next(board, 21 * 3600, into, static (_, trip, start) => UnitSport.World.BusService.Runs(trip, start / 3600.0)));
+        Assert.Equal([21 * 3600 + 5 * 60.0, 21 * 3600 + 35 * 60.0, 22 * 3600 + 5 * 60.0], into.Select(d => d.At).ToArray());
+        Assert.Equal(4, StopTimes.Next(board, 12 * 3600, new Departure[4], static (_, trip, start) => UnitSport.World.BusService.Runs(trip, start / 3600.0)));
+    }
+
+    [Fact]
+    public void Paper_wraps_service_past_midnight()
+    {
+        var b = Board();
+        var board = b with { Times = [b.Times[1] with { FirstH = 5.5, LastH = 24.5 }] };
+        Assert.Equal("every 15 min, 05:30-00:30", StopTimes.Paper(board)[0].Minutes);
+    }
+
+    [Fact]
     public void Interval_allows_a_minute_of_rounding()
     {
         Assert.Equal(15, StopTimes.Interval([1, 16, 31, 46], 60));

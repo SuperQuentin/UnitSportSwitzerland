@@ -106,6 +106,9 @@ public sealed class RoadSegment
     /// <summary>v3 per-segment attributes. All zero (the default) in v1/v2 files.</summary>
     public RoadAttributes Attributes { get; init; }
 
+    /// <summary>A track's rail attributes (#2063, <c>RATR</c>); null on anything else and on a rail no network stage wrote.</summary>
+    public RoadRail? Rail { get; init; }
+
     public int PointCount => Points.Length / 3;
 
     /// <summary>Point <paramref name="i"/> in LV95 (E, N); <paramref name="tile"/> is the tile this segment was read from.</summary>
@@ -142,6 +145,7 @@ public enum RoadAttrFlags2 : byte
 {
     None = 0,
     TrolleyWire = 1 << 0,  // a trolleybus's two-wire overhead runs along the carriageway (OSM trolley_wire=yes, #1107)
+    RailSiding = 1 << 1,   // railway: TLM anschlussgleis, a siding (#2063: the track's role where OSM gives none)
 }
 
 /// <summary>Bike provision on one side of a carriageway (#120).</summary>

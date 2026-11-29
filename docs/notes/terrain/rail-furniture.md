@@ -73,7 +73,7 @@
   - `BufferStop`: a bent-rail frame, a red and white beam at 1.06 m (metre gauge 0.6 m with one block), and a red lamp.
 - **`RailClock`**, after Hilfiker:
   - 0.8 m across, two faces.
-  - The hands turn from `DayNight.Instance.Hour` (the sky's clock), or the computer's clock in the viewer.
+  - The hands turn from `WorldClock.CurrentHour` (the sky's clock; noon in the viewer, which has no sky).
   - The second hand sweeps in 58.5 s and waits at the top.
 - **Benches**: #2071's `StopFurniture` bench.
 
