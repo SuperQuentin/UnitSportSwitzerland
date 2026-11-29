@@ -148,7 +148,7 @@ public static partial class TileRewriter
                     urban     {Urban:N0} ({UrbanKm:F1} km)   roundabout {Roundabout:N0}
                     OSM       {Osm:N0} ({OsmKm:F1} km) on {OsmTiles} tiles flagged OSM
                     bytes     {Bytes / 1024.0:F0} KB, {(double)Bytes / Math.Max(1, tiles) / 1024:F1} KB/tile, max {MaxBytes / 1024.0:F1} KB ({MaxBytesTile}), deflated on the wire {(double)DeflatedBytes / Math.Max(1, tiles) / 1024:F1} KB/tile
-                """) + "\n" + FormatParts(tiles) + "\n" + Paint.Format(tiles) + "\n" + Carriageways.Format() + "\n" + Roundabouts.Format() + "\n" + Rail.Format() + "\n" + Catenary.Format() + "\n" + Priority.Format() + "\n" + TurnLanes.Format() + "\n" + Signals.Format() + Lanes.Format() + "\n" + Bikes.Format() + "\n" + string.Create(CultureInfo.InvariantCulture,
+                """) + "\n" + FormatParts(tiles) + "\n" + Paint.Format(tiles) + "\n" + Carriageways.Format() + "\n" + Roundabouts.Format() + "\n" + Rail.Format() + "\n" + Catenary.Format() + "\n" + Priority.Format() + "\n" + TurnLanes.Format() + "\n" + Signals.Format() + Lanes.Format() + "\n" + Bikes.Format() + "\n" + Network.BusLanePlanner.Report() + "\n" + string.Create(CultureInfo.InvariantCulture,
                     $"    whole lines (#1660): {PiecesJoined:N0} raw pieces joined across cuts, {LinesClosed:N0} lines followed past the halo ({TilesClosed:N0} tiles read), {LinesLeftOpen:N0} left open; written: {Cut.Segments:N0} segments, {Cut.Cut:N0} cut into {Cut.Pieces:N0} pieces, {Cut.PaintCut:N0} paint lines and {Cut.TransitionsCut:N0} transitions cut, {Cut.PropsCut:N0} walls cut, {Cut.Orphans} orphans")
                 + (Layouts.Count > 0 ? "\n" + Layout.JunctionPlan.Summary(Layouts) + "\n" + Layout.JunctionPlan.CoreSummary(Layouts) + "\n" + Merge.Summary() + "\n" + Layout.JunctionPlan.TransitionSummary(Layouts) + (LayoutWrite.Junctions + LayoutWrite.Skipped > 0 ? "\n" + LayoutWrite.Format() : "") : "");
         }
@@ -1370,7 +1370,9 @@ public static partial class TileRewriter
         if (first < 0 || first + pieces.Count > tileList.Count || !ReferenceEquals(tileList[first + pieces.Count - 1], pieces[^1])) return;
         double total = pieces.Sum(p => RoadPaintGeometry.Length(p.Points));
         double a0 = cut.AtEnd ? total - cut.Length : 0, a1 = cut.AtEnd ? total : cut.Length;
-        static RoadSide Bare(RoadSide s) => s.HasLane ? new RoadSide(Bike: s.Bike, BikeDm: s.BikeDm) : default;
+        // what lies on the carriageway stays: a painted bike lane and a bus lane (#1107)
+        static RoadSide Bare(RoadSide s) => new RoadSide(Bike: s.HasLane ? s.Bike : BikeKind.None, BikeDm: s.HasLane ? s.BikeDm : (byte)0,
+            BusDm: s.HasBusLane ? s.BusDm : (byte)0, BusTravel: s.HasBusLane ? s.BusTravel : (sbyte)0);
         var result = new List<RoadSegment>();
         double start = 0;
         foreach (var piece in pieces)

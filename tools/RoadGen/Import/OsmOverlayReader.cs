@@ -17,8 +17,15 @@ public sealed class OsmOverlayReader
         string LanesFwd, string LanesBwd, string Width, string SidewalkLeft, string SidewalkRight,
         string CyclewayLeft, string CyclewayRight, bool Roundabout, bool Tram,
         TurnMove[] TurnLanesFwd, TurnMove[] TurnLanesBwd, int MaxSpeedFwd = 0, int MaxSpeedBwd = 0,
-        string BikeLanesFwd = "", string BikeLanesBwd = "", string DestFwd = "", string DestBwd = "", string DestLanesFwd = "", string DestLanesBwd = "")
+        string BikeLanesFwd = "", string BikeLanesBwd = "", string DestFwd = "", string DestBwd = "", string DestLanesFwd = "", string DestLanesBwd = "",
+        sbyte BusLeft = 0, sbyte BusRight = 0)
     {
+        /// <summary>A bus lane on either edge (#1107, v5).</summary>
+        public bool HasBusLane => BusLeft != 0 || BusRight != 0;
+
+        /// <summary>The road is for buses only (OSM <c>highway=busway</c>, #1107).</summary>
+        public bool Busway => Highway == "busway";
+
         /// <summary>
         /// The destinations OSM signs for traffic in TLM drawing order (forward) or against it (#1110, v4): the way's (<c>destination</c>,
         /// <c>;</c> between them) and per lane (<c>destination:lanes</c>, <c>|</c> between lanes, left to right).
@@ -51,13 +58,20 @@ public sealed class OsmOverlayReader
                 c.Length > 21 ? Int(c[20]) : 0, c.Length > 21 ? Int(c[21]) : 0,   // v2: maxspeed_fwd, maxspeed_bwd (#711)
                 c.Length > 23 ? c[22] : "", c.Length > 23 ? c[23] : "",   // v3: bicycle_lanes_fwd, bicycle_lanes_bwd (#854)
                 c.Length > 27 ? c[24] : "", c.Length > 27 ? c[25] : "",   // v4: destination_fwd, destination_bwd (#1110; read since #1189)
-                c.Length > 27 ? c[26] : "", c.Length > 27 ? c[27] : ""));   // v4: destination_lanes_fwd, destination_lanes_bwd
+                c.Length > 27 ? c[26] : "", c.Length > 27 ? c[27] : "",   // v4: destination_lanes_fwd, destination_lanes_bwd
+                c.Length > 29 ? Travel(c[28]) : (sbyte)0, c.Length > 29 ? Travel(c[29]) : (sbyte)0));   // v5: bus_left, bus_right (#1107)
             reader.RowCount++;
         }
         return reader;
     }
 
     private static double D(string s) => double.Parse(s, CultureInfo.InvariantCulture);
+
+    /// <summary>A bus lane column (#1107): <c>+</c> its buses run with TLM's drawing, <c>-</c> against it, empty none.</summary>
+    private static sbyte Travel(string s) => s == "+" ? (sbyte)1 : s == "-" ? (sbyte)-1 : (sbyte)0;
+
+    /// <summary>A bus lane's width (#1107): a car lane's in town (SN 640 201 for a bus, 3.0-3.25 m; OSM gives presence, not width).</summary>
+    public const byte BusLaneDm = 30;
 
     /// <summary>
     /// The row overlapping [from, to] of the line the most, if it covers at least half of it.
@@ -125,6 +139,10 @@ public sealed class OsmOverlayReader
 
         var left = Side(a.Left, row.SidewalkLeft, row.CyclewayLeft);
         var right = Side(a.Right, row.SidewalkRight, row.CyclewayRight);
+        // bus lanes (#1107): the network stage takes them out of the car lanes, or drops one with no room (BusLanePlanner)
+        if (row.BusLeft != 0) left = left with { BusDm = BusLaneDm, BusTravel = row.BusLeft };
+        if (row.BusRight != 0) right = right with { BusDm = BusLaneDm, BusTravel = row.BusRight };
+        if (row.Busway) flags |= RoadAttrFlags.BusOnly;
 
         // Placeholder until #119 measures facades: a street is where OSM maps a sidewalk or tags
         // the way as a residential street.
