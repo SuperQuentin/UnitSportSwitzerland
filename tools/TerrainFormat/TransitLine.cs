@@ -1,0 +1,361 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace UnitSport.Terrain.Format;
+
+/// <summary>How a line's vehicles run (#2064). Only buses so far; trams, trolleybuses and trains later (#77, #1107, #2063).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum TransitMode : byte
+{
+    Bus = 0,
+}
+
+/// <summary>
+/// One public transport line (#2064): its public number and name, and the timetable of one representative weekday hour,
+/// repeated all day with a period of <see cref="PeriodS"/> (the Taktfahrplan, #72). Plain data shared by the build tools
+/// (the GTFS step writes it, <see cref="TransitLineFile"/>) and the game (the timetabled bus driver reads it): no Godot.
+///
+/// <para>
+/// A line has one or more <see cref="Patterns"/>: a direction's route along our roads and its stops (the two directions
+/// of a town line, a short-turn). Each <see cref="TransitTrip"/> runs one pattern. Places are Earth positions
+/// (<see cref="EcefPos"/>, WGS84 metres; <c>GlobalPos.FromEcef</c> in the game), never LV95 metres or tile keys (G2).
+/// </para>
+/// </summary>
+public sealed class TransitLine
+{
+    /// <summary>A stable id, unique among the region's lines: the operator's short name and the number, e.g. <c>tpg-8</c>.</summary>
+    public string Id { get; set; } = "";
+
+    /// <summary>What the line is called on its vehicles and at its stops: the number, e.g. <c>8</c>.</summary>
+    public string Number { get; set; } = "";
+
+    /// <summary>The line's long name, typically its two termini (<c>OMS - Veyrier-Tournettes</c>); may be empty.</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>The operator's name (GTFS agency), e.g. <c>Transports publics genevois</c>.</summary>
+    public string Operator { get; set; } = "";
+
+    public TransitMode Mode { get; set; } = TransitMode.Bus;
+
+    /// <summary>The trips repeat with this period (s): one hour. A trip at <see cref="TransitTrip.StartS"/> also runs StartS + k * PeriodS.</summary>
+    public int PeriodS { get; set; } = 3600;
+
+    /// <summary>Where the timetable hour comes from, for a person reading the file (feed, date, hour); not used by the game.</summary>
+    public string Source { get; set; } = "";
+
+    public List<TransitPattern> Patterns { get; set; } = new();
+
+    /// <summary>The trips of the one hour, sorted by pattern then start.</summary>
+    public List<TransitTrip> Trips { get; set; } = new();
+}
+
+/// <summary>
+/// One way a line's vehicles run (#2064): the ordered path along our roads from the first stop to the last, and the stops
+/// on it. A line's two directions are two patterns.
+/// </summary>
+public sealed class TransitPattern
+{
+    /// <summary>What the vehicles show in front, usually the last stop (GTFS <c>trip_headsign</c>).</summary>
+    public string Headsign { get; set; } = "";
+
+    /// <summary>The path, first stop to last, in driving order; <see cref="TransitRoutePoint.DistanceM"/> grows from 0 at the first point.</summary>
+    public List<TransitRoutePoint> Route { get; set; } = new();
+
+    /// <summary>The stops in the order they are served, their <see cref="TransitStop.DistanceM"/> non-decreasing along <see cref="Route"/>.</summary>
+    public List<TransitStop> Stops { get; set; } = new();
+
+    /// <summary>The route's length (m): the last point's distance, 0 without a route.</summary>
+    [JsonIgnore]
+    public double LengthM => Route.Count == 0 ? 0 : Route[^1].DistanceM;
+
+    /// <summary>
+    /// The place <paramref name="distanceM"/> along the route (clamped to it), straight between the points, and the
+    /// direction of travel there (a unit ECEF vector; zero for a route of one point).
+    /// </summary>
+    public (EcefPos Pos, EcefPos Forward) PointAt(double distanceM)
+    {
+        if (Route.Count == 0) return (default, default);
+        if (Route.Count == 1) return (Route[0].Pos, default);
+        double d = Math.Clamp(distanceM, 0, LengthM);
+        // the last point at or before d (binary search on the cumulative distances)
+        int lo = 0, hi = Route.Count - 2;
+        while (lo < hi)
+        {
+            int mid = (lo + hi + 1) >> 1;
+            if (Route[mid].DistanceM <= d) lo = mid; else hi = mid - 1;
+        }
+        var a = Route[lo];
+        var b = Route[lo + 1];
+        double span = b.DistanceM - a.DistanceM;
+        double t = span > 1e-9 ? (d - a.DistanceM) / span : 0;
+        var delta = b.Pos - a.Pos;
+        double len = delta.Length;
+        var fwd = len > 1e-9 ? new EcefPos(delta.X / len, delta.Y / len, delta.Z / len) : default;
+        return (new EcefPos(a.Pos.X + delta.X * t, a.Pos.Y + delta.Y * t, a.Pos.Z + delta.Z * t), fwd);
+    }
+}
+
+/// <summary>
+/// A point on a pattern's route (#2064): an Earth position at road height (the road's surface, LHN95 converted) and its
+/// distance along the route from the first point (m, the sum of the chords before it).
+/// </summary>
+public readonly record struct TransitRoutePoint(EcefPos Pos, double DistanceM);
+
+/// <summary>
+/// A stop on a pattern (#2064). <see cref="DistanceM"/> is where the vehicle's front stops, along the pattern's route;
+/// <see cref="Pos"/> is the stop sign's place (beside the road on <see cref="Side"/>), for a reader that has no route.
+/// </summary>
+public sealed class TransitStop
+{
+    /// <summary>The GTFS stop id of the stop place (the parent station's id when the feed has one, e.g. <c>8587387</c>).</summary>
+    public string Id { get; set; } = "";
+
+    /// <summary>The stop's public name, e.g. <c>Genève, Plainpalais</c>.</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>Where along the pattern's route the vehicle's front stops (m).</summary>
+    public double DistanceM { get; set; }
+
+    /// <summary>Which side of the road the stop is on, seen in the direction of travel: +1 right (the usual), -1 left.</summary>
+    public int Side { get; set; } = 1;
+
+    /// <summary>The stop sign's place (the platform's, from GTFS <c>stops</c>, when it lies beside the route).</summary>
+    public EcefPos Pos { get; set; }
+}
+
+/// <summary>
+/// One trip of the representative hour (#2064): which pattern it runs, when it leaves its first stop (seconds past the
+/// hour, 0..PeriodS), and the arrival and departure at every stop of the pattern as seconds after that start. Offsets may
+/// run past the end of the hour: a trip that starts at :55 is still on its way at :10.
+/// </summary>
+public sealed class TransitTrip
+{
+    /// <summary>Index into <see cref="TransitLine.Patterns"/>.</summary>
+    public int Pattern { get; set; }
+
+    /// <summary>Departure from the first stop, seconds past the hour (0..PeriodS - 1).</summary>
+    public int StartS { get; set; }
+
+    /// <summary>Arrival at each stop of the pattern, seconds after <see cref="StartS"/> (0 at the first).</summary>
+    public int[] ArriveS { get; set; } = Array.Empty<int>();
+
+    /// <summary>Departure from each stop, seconds after <see cref="StartS"/>; never before the arrival there.</summary>
+    public int[] DepartS { get; set; } = Array.Empty<int>();
+
+    /// <summary>The GTFS trip it was taken from, for a person checking it; empty for a made-up trip.</summary>
+    public string GtfsTripId { get; set; } = "";
+
+    /// <summary>The start as a whole minute past the hour (rounded down).</summary>
+    [JsonIgnore]
+    public int StartMinute => StartS / 60;
+
+    /// <summary>Seconds from start to the arrival at the last stop.</summary>
+    [JsonIgnore]
+    public int DurationS => ArriveS.Length == 0 ? 0 : ArriveS[^1];
+}
+
+/// <summary>
+/// The timetable's arithmetic on a line (#2064), plain so that every client (and later the server) computes the same
+/// schedule from the same clock: which runs of a trip are under way at a moment, and where the timetable puts them.
+/// </summary>
+public static class TransitSchedule
+{
+    /// <summary>
+    /// The seconds since the start of the run of <paramref name="trip"/> that is (or was last) under way at
+    /// <paramref name="secondsOfDay"/> (any clock second, e.g. the environment clock's): in [0, PeriodS). With the trip
+    /// longer than the period, an earlier run may also still be under way: add k * PeriodS for it.
+    /// </summary>
+    public static double SinceStart(TransitLine line, TransitTrip trip, double secondsOfDay)
+    {
+        double p = line.PeriodS;
+        double s = (secondsOfDay - trip.StartS) % p;
+        return s < 0 ? s + p : s;
+    }
+
+    /// <summary>
+    /// Where the timetable puts a trip <paramref name="sinceStartS"/> seconds after its start (m along its pattern's
+    /// route): at a stop between its arrival and departure, straight in time between the departure from one stop and the
+    /// arrival at the next; at the first stop before 0, at the last after the end. -1 when the pattern has no stops.
+    /// </summary>
+    public static double ScheduledDistance(TransitPattern pattern, TransitTrip trip, double sinceStartS)
+    {
+        var stops = pattern.Stops;
+        int n = Math.Min(stops.Count, Math.Min(trip.ArriveS.Length, trip.DepartS.Length));
+        if (n == 0) return -1;
+        if (sinceStartS <= trip.DepartS[0]) return stops[0].DistanceM;
+        for (int i = 0; i + 1 < n; i++)
+        {
+            double dep = trip.DepartS[i], arr = trip.ArriveS[i + 1];
+            if (sinceStartS <= arr)
+            {
+                double t = arr > dep ? (sinceStartS - dep) / (arr - dep) : 1;
+                return stops[i].DistanceM + (stops[i + 1].DistanceM - stops[i].DistanceM) * Math.Clamp(t, 0, 1);
+            }
+            if (sinceStartS <= trip.DepartS[i + 1]) return stops[i + 1].DistanceM;
+        }
+        return stops[n - 1].DistanceM;
+    }
+
+    /// <summary>The index of the next stop the trip has not yet left at <paramref name="sinceStartS"/>, or the stop count past the last departure.</summary>
+    public static int NextStop(TransitTrip trip, double sinceStartS)
+    {
+        for (int i = 0; i < trip.DepartS.Length; i++)
+            if (sinceStartS < trip.DepartS[i]) return i;
+        return trip.DepartS.Length;
+    }
+}
+
+/// <summary>
+/// The region's transit lines on disk (#2064): <c>transit_lines.json</c> in the chunks folder, beside <c>airports.json</c>.
+/// Written by <c>TerrainPreprocessor --transit</c>; Earth positions only, so the LV95 and cube builds write the same file.
+/// </summary>
+public sealed class TransitLineFile
+{
+    public const string FileName = "transit_lines.json";
+
+    /// <summary>Bumped on any change a reader must know about.</summary>
+    public const int CurrentVersion = 1;
+
+    public int Version { get; set; } = CurrentVersion;
+
+    public List<TransitLine> Lines { get; set; } = new();
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = false,
+        Converters = { new EcefJson() },
+    };
+
+    public string ToJson() => JsonSerializer.Serialize(this, Options);
+
+    /// <summary>The file's lines; throws on a newer version or a file that does not parse.</summary>
+    public static TransitLineFile FromJson(string json)
+    {
+        var f = JsonSerializer.Deserialize<TransitLineFile>(json, Options) ?? new TransitLineFile();
+        if (f.Version > CurrentVersion)
+            throw new InvalidDataException($"{FileName} version {f.Version}, this build reads up to {CurrentVersion}");
+        return f;
+    }
+
+    public void Write(string path) => File.WriteAllText(path, ToJson());
+
+    /// <summary>The lines of <c>transit_lines.json</c> in <paramref name="chunksDir"/>, or an empty list when there is none.</summary>
+    public static List<TransitLine> Load(string chunksDir)
+    {
+        string p = Path.Combine(chunksDir, FileName);
+        return File.Exists(p) ? FromJson(File.ReadAllText(p)).Lines : new List<TransitLine>();
+    }
+
+    /// <summary>An ECEF point as <c>[x, y, z]</c>, millimetres (3 decimals): a route of 2,000 points stays small.</summary>
+    private sealed class EcefJson : JsonConverter<EcefPos>
+    {
+        public override EcefPos Read(ref Utf8JsonReader r, Type t, JsonSerializerOptions o)
+        {
+            if (r.TokenType != JsonTokenType.StartArray) throw new JsonException("ECEF point: expected [x, y, z]");
+            r.Read(); double x = r.GetDouble();
+            r.Read(); double y = r.GetDouble();
+            r.Read(); double z = r.GetDouble();
+            r.Read();
+            if (r.TokenType != JsonTokenType.EndArray) throw new JsonException("ECEF point: expected 3 numbers");
+            return new EcefPos(x, y, z);
+        }
+
+        public override void Write(Utf8JsonWriter w, EcefPos v, JsonSerializerOptions o)
+        {
+            w.WriteStartArray();
+            w.WriteNumberValue(Math.Round(v.X, 3));
+            w.WriteNumberValue(Math.Round(v.Y, 3));
+            w.WriteNumberValue(Math.Round(v.Z, 3));
+            w.WriteEndArray();
+        }
+    }
+}
+
+/// <summary>
+/// Makes a line in code (#2064), for tests and probes: a pattern from a path, its stops by distance, and trips by start
+/// and run times. <c>new TransitLineBuilder("t-1", "1").Pattern("B", path).Stop("A", 0).Stop("B", 400).Trip(0, 120, (0, 30), (90, 90)).Build()</c>.
+/// </summary>
+public sealed class TransitLineBuilder
+{
+    private readonly TransitLine _line;
+    private TransitPattern? _current;
+
+    public TransitLineBuilder(string id, string number, string name = "", TransitMode mode = TransitMode.Bus)
+    {
+        _line = new TransitLine { Id = id, Number = number, Name = name, Mode = mode };
+    }
+
+    /// <summary>Starts a pattern along <paramref name="path"/> (driving order); the cumulative distances are the chords'.</summary>
+    public TransitLineBuilder Pattern(string headsign, IEnumerable<EcefPos> path)
+    {
+        _current = new TransitPattern { Headsign = headsign };
+        double d = 0;
+        EcefPos? prev = null;
+        foreach (var p in path)
+        {
+            if (prev is { } q) d += q.DistanceTo(p);
+            _current.Route.Add(new TransitRoutePoint(p, d));
+            prev = p;
+        }
+        _line.Patterns.Add(_current);
+        return this;
+    }
+
+    /// <summary>
+    /// Starts a pattern along a path given in metres east and north of <paramref name="origin"/> on the ellipsoid there
+    /// (a flat local frame: fine for a test line of a few km).
+    /// </summary>
+    public TransitLineBuilder Pattern(string headsign, Geodetic origin, params (double East, double North)[] path)
+    {
+        var frame = new EnuFrame(origin);
+        return Pattern(headsign, path.Select(p => frame.ToEcef(p.East, 0, -p.North)));
+    }
+
+    /// <summary>Adds a stop to the last pattern, <paramref name="distanceM"/> along it; its sign's place is the route's there.</summary>
+    public TransitLineBuilder Stop(string name, double distanceM, int side = 1, string id = "")
+    {
+        var p = _current ?? throw new InvalidOperationException("Stop before Pattern");
+        p.Stops.Add(new TransitStop { Id = id.Length > 0 ? id : name, Name = name, DistanceM = distanceM, Side = side, Pos = p.PointAt(distanceM).Pos });
+        return this;
+    }
+
+    /// <summary>A trip on pattern <paramref name="pattern"/> leaving its first stop at <paramref name="startS"/> past the hour, (arrive, depart) per stop after it.</summary>
+    public TransitLineBuilder Trip(int pattern, int startS, params (int Arrive, int Depart)[] times)
+    {
+        _line.Trips.Add(new TransitTrip
+        {
+            Pattern = pattern,
+            StartS = startS,
+            ArriveS = times.Select(t => t.Arrive).ToArray(),
+            DepartS = times.Select(t => t.Depart).ToArray(),
+        });
+        return this;
+    }
+
+    /// <summary>
+    /// Trips on <paramref name="pattern"/> every <paramref name="intervalS"/> from <paramref name="firstS"/> through the
+    /// hour, each stop reached <paramref name="runS"/> after leaving the one before and left <paramref name="dwellS"/> later.
+    /// </summary>
+    public TransitLineBuilder Every(int pattern, int firstS, int intervalS, int runS, int dwellS = 20)
+    {
+        int n = _line.Patterns[pattern].Stops.Count;
+        var times = new (int, int)[n];
+        int t = 0;
+        for (int i = 0; i < n; i++)
+        {
+            int arrive = i == 0 ? 0 : t + runS;
+            int depart = i == 0 ? 0 : i == n - 1 ? arrive : arrive + dwellS;
+            times[i] = (arrive, depart);
+            t = depart;
+        }
+        for (int s = firstS; s < _line.PeriodS; s += intervalS) Trip(pattern, s, times);
+        return this;
+    }
+
+    public TransitLine Build()
+    {
+        _line.Trips.Sort((a, b) => a.Pattern != b.Pattern ? a.Pattern.CompareTo(b.Pattern) : a.StartS.CompareTo(b.StartS));
+        return _line;
+    }
+}
