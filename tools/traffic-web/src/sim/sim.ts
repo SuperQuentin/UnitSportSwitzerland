@@ -29,6 +29,7 @@ const SPAWN_QUEUE = 40;   // movers waiting at a generator at most
 const SIBLING = 15;       // m: one on a path off the same lane is still ahead of the next this far into it
 const LAST_GREEN = 2.5;   // s: a walker steps onto a lit crossing only with this much green left (the game's LastGreen)
 const RIGHT_ON_RED = 3.0; // m/s: a rider turning right on red where the arm allows it (5.18, #711)
+const END_BAND = 4.0;     // m: a zone at a junction lane's end runs on this far past it (a crosswalk's band over the exit), and a car enters with that much room more
 
 export interface Car {
   id: number;
@@ -51,7 +52,8 @@ export interface Car {
   hist: { lane: number; start: number }[];
   /** sideways from its lane's line (m, left positive) while it changes lanes, and the lane it left */
   lat: number; from: number; fromArc: number;
-  claims: { zone: number; lane: number; until: number }[];
+  /** the zones it holds: released when its odometer passes `until`; a crosswalk's (a gate) with where its front reaches it */
+  claims: { zone: number; lane: number; until: number; reach?: number }[];
   /** lanes ahead whose zones it holds (a prefix of its junction lanes), and the zebra zones on road lanes it holds */
   claimed: number[];
   gates: number[];
@@ -426,6 +428,9 @@ export class Simulation {
       if (!isFinite(own) && c.wantSide === 0) this.reroute(c);
     }
 
+    // standing short of a crosswalk it claimed (its queue stopped): the walkers may cross meanwhile; it claims again as it moves on
+    if (c.v < 0.1 && c.gates.length > 0) this.ungate(c);
+
     // the speed it wants: the limit, its own pace and the curves ahead (taken at its mode's sideways acceleration)
     const bend = Math.sqrt(P.lateral / 2.0);
     let v0 = Math.min(vmaxAt(lane, c.s) * bend, c.top);
@@ -569,6 +574,8 @@ export class Simulation {
         // stopping for the light before the junction it claimed: its zones are free again for the others (not for a light past them:
         // the next junction's red behind J5a's zones took them away every other step, and it drove in without them)
         if (!lane.junction && c.claimed.length > 0 && seq.indexOf(c.claimed[0]) > k) this.unclaim(c);
+        // and the crosswalks ahead it has not reached (one claimed on green and held through the red kept the walkers off it)
+        if (c.gates.length > 0) this.ungate(c);
         break;
       }
       // a zebra over this road lane (its zones on a road lane): held before the mover's front reaches it
@@ -577,7 +584,7 @@ export class Simulation {
         for (const z of l.zones) {
           const toZone = along + z.at;
           if (toZone < -c.len || c.gates.includes(z.id) || toZone > brake + 6) continue;
-          if (!this.gate(c, l, z, along)) { stopAt = Math.min(stopAt, Math.max(0, toZone - 0.5)); held = true; break; }
+          if (!this.gate(c, l, z, along, gap, vLead)) { stopAt = Math.min(stopAt, Math.max(0, toZone - 0.5)); held = true; break; }
         }
         if (held) break;
       }
@@ -720,7 +727,7 @@ export class Simulation {
     this.holderLane[z.id] = l.id;
     if (this.askLane[z.id] === l.id) this.askLane[z.id] = -1;
     // (a zone at the lane's end runs on over the band past it: a little longer)
-    c.claims.push({ zone: z.id, lane: l.id, until: start + z.out + c.len + (z.out > l.length - 0.5 ? 1.5 : 0) });
+    c.claims.push({ zone: z.id, lane: l.id, until: start + z.out + c.len + (z.out > l.length - 0.5 ? END_BAND : 0) });
   }
 
   /**
@@ -735,7 +742,7 @@ export class Simulation {
     const exit = k + chain.length < seq.length ? seq[k + chain.length] : -1;
     // room past it: a standing queue on the exit's first metres (one moving off the exit leaves room behind it)
     if (exit >= 0 && (c.mode === CAR || c.mode === TRAM))
-      for (const e of this.buckets[exit]) if (this.follows(c, e.car) && e.s - e.car.len < c.len + 1.5 && e.car.v < 3) { c.why = "room"; return false; }
+      for (const e of this.buckets[exit]) if (this.follows(c, e.car) && e.s - e.car.len < c.len + 1.5 + (c.mode === CAR ? END_BAND : 0) && e.car.v < 3) { c.why = "room"; return false; }
     for (const l of chain) for (const z of l.zones) if (!this.free(c, l, z)) return false;
     // take them: released when its rear has passed each zone
     let start = c.odo + (lanes[c.lane].length - c.s);
@@ -749,9 +756,14 @@ export class Simulation {
   }
 
   /** Claims a zebra's zone on road lane `l` (`along`: from its front to the lane's start), the gate a car or rider must hold to drive over it. */
-  private gate(c: Car, l: Lane, z: Zone, along: number): boolean {
+  private gate(c: Car, l: Lane, z: Zone, along: number, gap: number, vLead: number): boolean {
+    // with room to get across it: the one ahead clear of it by its length, or moving (a car queued over an exit's crosswalk held it
+    // through the walkers' green)
+    const past = along + z.out + c.len + 0.5;
+    if (gap < past && vLead < 3) { c.why = "room"; return false; }
     if (!this.free(c, l, z)) return false;
     this.take(c, l, z, c.odo + along);
+    c.claims[c.claims.length - 1].reach = c.odo + along + z.at;
     c.gates.push(z.id);
     return true;
   }
@@ -765,6 +777,9 @@ export class Simulation {
     const check = (lane: number, before: number, depth: number): boolean => {
       for (const e of this.buckets[lane]) {
         if (before > 0 && !e.car.plan.slice(0, 4).includes(z.other)) continue;   // passing by, not coming this way
+        // standing for something else (its light, a zone): not coming (a walker at the kerb by its red kept a turning car waiting,
+        // whose queue held the crosswalk that walker needed)
+        if (e.car.v < 0.3 && e.car.why !== "free" && e.car.why !== "lead") continue;
         const d = before + z.otherAt - e.s;
         if (e.s - e.car.len > z.otherOut && before === 0) continue;   // past it
         if (d < -e.car.len) continue;
@@ -775,6 +790,19 @@ export class Simulation {
       return false;
     };
     return check(z.other, 0, 0);
+  }
+
+  /** Gives back the crosswalks ahead it has not reached yet (it stops for a light before them). */
+  private ungate(c: Car): void {
+    const keep: Car["claims"] = [];
+    for (const cl of c.claims) {
+      if (cl.reach === undefined || c.odo >= cl.reach - 0.1) { keep.push(cl); continue; }
+      this.holders[cl.zone]--;
+      if (this.holders[cl.zone] === 0) this.holderLane[cl.zone] = -1;
+      const g = c.gates.indexOf(cl.zone);
+      if (g >= 0) c.gates.splice(g, 1);
+    }
+    c.claims = keep;
   }
 
   /** Gives back every zone it holds before a junction (it stops before the junction after all). */

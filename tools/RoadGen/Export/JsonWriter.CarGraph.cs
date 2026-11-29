@@ -784,7 +784,7 @@ public static partial class JsonWriter
             // road lanes of cars and riders
             var meet = new List<int>();
             for (int i = 0; i < _lanes.Count; i++)
-                if (_lanes[i].Pts.Count >= 2 && (_lanes[i].Junction || (_lanes[i].Modes & (ModeCar | ModeRider)) != 0)) meet.Add(i);
+                if (_lanes[i].Pts.Count >= 2 && (_lanes[i].Junction || (_lanes[i].Modes & (ModeCar | ModeRider)) != 0 || _lanes[i].Kind == "rail")) meet.Add(i);
             var boxes = meet.Select(i =>
             {
                 var p = _lanes[i].Pts;
@@ -815,7 +815,9 @@ public static partial class JsonWriter
                         var (a, b) = (_lanes[meet[list[x]]], _lanes[meet[list[y]]]);
                         // (a crossing over a road lane, lit or not: the band reaches onto the lanes before and past the junction paths)
                         bool zebra = !a.Junction && b.Crossing is "zebra" or "lit" or "tramYield" || !b.Junction && a.Crossing is "zebra" or "lit" or "tramYield";
-                        if (a.Junction && b.Junction || zebra) pairs.Add((Math.Min(list[x], list[y]), Math.Max(list[x], list[y])));
+                        // (a tram's own track between the junctions and a car's or rider's lane over it: a level crossing)
+                        bool rail = a.Kind == "rail" && (b.Modes & (ModeCar | ModeRider)) != 0 || b.Kind == "rail" && (a.Modes & (ModeCar | ModeRider)) != 0;
+                        if (a.Junction && b.Junction || zebra || rail) pairs.Add((Math.Min(list[x], list[y]), Math.Max(list[x], list[y])));
                     }
             foreach (var (ia, ib) in pairs)
             {
@@ -831,6 +833,8 @@ public static partial class JsonWriter
                 var wb = new ConflictWay(xyz[ib], b.Group, MoverOf(mb), b.Move, hb);
                 if (ConflictPoints.Meet(wa, ha, wb, hb) is not var (aAt, aOut, _)) continue;
                 if (ConflictPoints.Meet(wb, hb, wa, ha) is not var (bAt, bOut, _)) continue;
+                // a rail and a lane running along it (a street tram's: their shared stretch) do not cross
+                if ((a.Kind == "rail" || b.Kind == "rail") && (aOut - aAt > 15 || bOut - bAt > 15 || a.Shares.Any(x => x.Lane == meet[ib]))) continue;
                 // two paths off one lane: its movers follow one another in it, then part (no zone: one on the other path within its
                 // first metres is the one ahead, the reader's rule)
                 if (a.Junction && b.Junction && ma == mb && Dist(a.From, b.From) < Snap

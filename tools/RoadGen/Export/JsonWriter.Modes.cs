@@ -427,37 +427,42 @@ public static partial class JsonWriter
             {
                 var l = _lanes[li];
                 if (!_segments[l.Segment].Seg.Attributes.Has(RoadAttrFlags.Embedded)) continue;
-                int cur = -1;
-                double from = 0, oFrom = 0, lastArc = 0, lastOther = 0;
-                void Flush()
+                // every car lane it runs in the same way, each its own stretch (a tram over an approach widening into its pockets runs
+                // in all its lanes: with the nearest only, cars on the next lane drove through it)
+                var open = new SortedDictionary<int, (double From, double OFrom, double Last, double LastOther)>();
+                void Flush(int ci)
                 {
-                    if (cur >= 0 && lastArc - from > 1)
+                    var (from, oFrom, last, lastOther) = open[ci];
+                    if (last - from > 1)
                     {
-                        _lanes[li].Shares.Add((cur, from, lastArc, oFrom, lastOther));
-                        _lanes[cur].Shares.Add((li, oFrom, lastOther, from, lastArc));
+                        _lanes[li].Shares.Add((ci, from, last, oFrom, lastOther));
+                        _lanes[ci].Shares.Add((li, oFrom, lastOther, from, last));
                     }
-                    cur = -1;
+                    open.Remove(ci);
                 }
                 for (double s = 0; s <= l.Length + 1e-9; s += 2)
                 {
                     var q = PointOn(l, s);
                     var (tx, ty) = DirAt(l, s);
-                    int hit = -1;
-                    double hitArc = 0, hitD = ConflictPoints.TramBody + CarHalf;
-                    carGrid.Visit(q, q, hitD, (a, b, owner) =>
+                    double reach = ConflictPoints.TramBody + CarHalf;
+                    var hits = new SortedDictionary<int, (double Arc, double D)>();
+                    carGrid.Visit(q, q, reach, (a, b, owner) =>
                     {
                         int ci = owner / 10000, i = owner % 10000;
                         var p = ClosestOnSegment(q, a, b);
                         double d = Dist(p, q);
                         var (cx, cy) = Unit(Sub(b, a));
-                        // nearest wins, a tie to the lower lane (the grid's visiting order is not the lanes')
-                        if (d > hitD || d == hitD && ci >= hit || tx * cx + ty * cy < 0.7) return;
-                        (hit, hitArc, hitD) = (ci, _lanes[ci].Cum[i] + Dist(a, p), d);
+                        if (d > reach || tx * cx + ty * cy < 0.7) return;
+                        if (!hits.TryGetValue(ci, out var h) || d < h.D) hits[ci] = (_lanes[ci].Cum[i] + Dist(a, p), d);
                     });
-                    if (hit != cur) { Flush(); if (hit >= 0) (cur, from, oFrom) = (hit, s, hitArc); }
-                    (lastArc, lastOther) = (s, hitArc);
+                    foreach (int ci in open.Keys.ToList()) if (!hits.ContainsKey(ci)) Flush(ci);
+                    foreach (var (ci, h) in hits)
+                    {
+                        if (!open.TryGetValue(ci, out var o)) open[ci] = (s, h.Arc, s, h.Arc);
+                        else open[ci] = (o.From, o.OFrom, s, h.Arc);
+                    }
                 }
-                Flush();
+                foreach (int ci in open.Keys.ToList()) Flush(ci);
             }
         }
 
