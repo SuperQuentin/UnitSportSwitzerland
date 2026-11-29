@@ -22,6 +22,9 @@ public sealed partial class TrainVisual : Node3D
     public AnimatableBody3D[] Cars { get; private set; } = [];
     public TrainCarRig[] Rigs { get; private set; } = [];
 
+    /// <summary>The train's sounds on its leading car (#2135), rebuilt with the cars.</summary>
+    public TrainCabSounds? Sounds { get; private set; }
+
     private bool _reversed = true;
 
     public static TrainVisual Create(int consist, bool reversed = false)
@@ -58,7 +61,12 @@ public sealed partial class TrainVisual : Node3D
         }
         _reversed = !_reversed;
         SetDirection(forward: true);
+        Sounds = Cars.Length > 0 ? TrainCabSounds.Create(Places[0].Half) : null;
+        if (Sounds != null) Cars[0].AddChild(Sounds);
     }
+
+    /// <summary>The train's sounds for this frame (#2135): the owner's cue from its dynamics, a remote copy's from the pose.</summary>
+    public void Sound(float dt, in TrainSoundCue cue) => Sounds?.Step(dt, cue);
 
     /// <summary>The lamps for the way it runs: head lamps at the leading end, tail lamps at the other.</summary>
     public void SetDirection(bool forward)
@@ -134,6 +142,9 @@ public sealed partial class TrainVisual : Node3D
 
     public void SetLever(float lever) { foreach (var r in Rigs) r.SetLever(lever); }
     public void SetDoors(float open) { foreach (var r in Rigs) r.SetDoors(open); }
+
+    /// <summary>The leading cab's dials and lamps (#2135): the first car's front end as the train runs, the cab the driver sits in.</summary>
+    public void SetCab(in CabReading reading) { if (Rigs.Length > 0) Rigs[0].SetCab(reading); }
 
     private static float LateralOf(TrackLeg leg) => leg.Piece is PolylinePiece p ? p.Lateral : 0f;
     private static Vector3 Side(Vector3 dir) => new Vector3(-dir.Z, 0, dir.X).Normalized();

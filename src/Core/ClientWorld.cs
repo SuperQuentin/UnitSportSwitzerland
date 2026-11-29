@@ -939,8 +939,11 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // reading the same file
             _traffic.LoadWorldEndpoints(Terrain.Format.TrafficEndpointsFile.Read(System.IO.Path.Combine(chunkDir, Terrain.Format.TrafficEndpointsFile.FileName)));
             _traffic.GeneratorRate = (float)(CmdArgs.Double("--traffic-rate") ?? 1.0);
-            // the timetabled buses' lines (#2064): transit_lines.json beside the tiles, every client reading the same file
-            World.Traffic.BusLines = World.BusLinesFromTransit.Load(chunkDir);
+            // the timetabled buses' and trams' lines (#2064, #2070): transit_lines.json beside the tiles, every client reading the
+            // same file (--transit-dir <dir>: another folder's, a probe's lines over tiles it must not write)
+            var lines = World.BusLinesFromTransit.Load(CmdArgs.Value("--transit-dir") ?? chunkDir);
+            World.Traffic.BusLines = lines.Where(l => l.Mode == Terrain.Format.TransitMode.Bus).ToList();
+            World.Traffic.TramLines = lines.Where(l => l.Mode == Terrain.Format.TransitMode.Tram).ToList();
         }
         if (Systems.On(Systems.Npcs) && World.NpcWatch.FromArgs() is { } npcWatch) AddChild(npcWatch);
         if (_traffic != null && World.TrafficProbe.ParseArgs() is { Requested: true } tcheck)
@@ -955,7 +958,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 { Origin = origin });
         }
 
-        // the timetabled buses (#2064): an hour of their line, its own camera
+        // the timetabled buses (#2064) or trams (#2070, --tramcheck): an hour of their line, its own camera
         if (_traffic != null && World.BusProbe.ParseArgs() is { Requested: true } bcheck)
         {
             var bcam = new Camera3D { Name = "BusCam", Far = GameSettings.Current.CameraFar };
@@ -1265,6 +1268,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.BoatTrailerCheck.Role is { } trailerRole) AddChild(new Player.BoatTrailerCheck(trailerRole, () => LocalPlayer));
         if (Player.TractorCheck.Role is { } tractorRole) AddChild(new Player.TractorCheck(tractorRole, () => LocalPlayer));
         if (Player.SteamerCheck.Role is { } steamerRole) AddChild(new Player.SteamerCheck(steamerRole, () => LocalPlayer));
+        if (World.RailSwitchShots.Arg is { Requested: true } switchShots) AddChild(new World.RailSwitchShots(switchShots.Dir));
         if (Player.SwimCheck.Requested) AddChild(new Player.SwimCheck(() => LocalPlayer));
         if (Player.ClimbCheck.Requested) AddChild(new Player.ClimbCheck(() => LocalPlayer));   // #1225
         if (Items.Fishing.FishProbe.Requested) AddChild(new Items.Fishing.FishProbe(() => LocalPlayer));

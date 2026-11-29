@@ -1546,3 +1546,23 @@ In a window, Cartoon, `--date 2027-07-15 --time 14`, `--seat train:0` beside a r
 - [ ] Walk the length of a FLIRT or an InterCity to the far end's cab, E → you drive from that end (the head lamps there, the line ahead through that windscreen); a goods train offers only its engine.
 - [ ] A second player watching → your parked train on the rails on their screen too, gone the moment you get back in; with a pad (Y) and in VR (the grip at the cab's door) the same.
 - [ ] Park it, walk 300 m away and come back → still on the rails (posed once, not every frame); on a real line, park it, let the tiles around it reload (walk far and back) → on the rails again.
+## A train cab's working dials ([#2135](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2135))
+
+In a window, Cartoon, `--date 2027-07-15 --time 14`, `--seat train:0` then `train:1` beside a line (or `--world flat --traincheck 0` / `1`), V into the cab. Checked in the check's 1280x720 shots and the model viewer only.
+
+- [ ] Power up to speed, then brake → the middle dial's needle follows the HUD's speed; the yellow mark on its rim sits at the HUD's limit and moves when the limit changes; the right dial (brake cylinders) rises to about 3.8 bar on B7 and falls on release, the left one (main pipe) drops from 5 to 3.5.
+- [ ] Space (emergency) → the left gauge falls to 0 and the top-left lamp lights red; open the doors standing → the lower-left lamp lights green.
+- [ ] Drive 30 s without touching anything → the top-right lamp lights yellow; go 6 km/h over the limit → the lower-right lamp lights red.
+- [ ] At your screen's size and FOV → the dials read at a glance, are not hidden under the HUD's two lines, and do not hide the track ahead; in a tunnel and at dusk they still read (backlit).
+- [ ] VR (`--vr`) in the cab → the dials sit in front of you at the desk's front, readable in the headset, and do not get in the way of the lever and the buttons.
+- [ ] A second player rides beside your train → through its windscreen the needles and lamps move with yours (speed, pressures, lamps; no limit mark there).
+## A driven train's horn and sounds ([#2135](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2135))
+
+In a window with sound, `--seat train:0` (FLIRT) or `train:1` (InterCity) beside a line, or the fixture (`--world flat --traincheck 1`, then drive by hand); the sound player (`--sounds`, categories TrainSounds and Train) for the sounds alone.
+- [ ] Hold H (pad D-pad ←) in the cab → the two-tone horn: the high tone, then after half a second the low one until you let go; a tap is the high tone alone. It sounds like a Swiss loco's horn, loud but not painful, no click at the start or the end.
+- [ ] Pull away at full power to 120 km/h, then coast → the motors' whine climbs with the speed and is not annoying over a minute; coasting it drops to a murmur.
+- [ ] Full service brake from 60 km/h to a stand, then the lever back to neutral → a hiss as the brake applies, a squeal over the last 20 km/h, gone at the stand; a brighter hiss as it releases.
+- [ ] G standing (open), then G again (shut) → the doors slide; closing, the warning beeps, then a thump as they shut home.
+- [ ] Drive 35 s touching nothing → the deadman's buzzer after the lamp, until it brakes or you answer (Shift).
+- [ ] A second client beside the line as the first drives by sounding the horn → it hears the horn, the motors and the brakes from the passing train, as loud as a train should be from the platform.
+- [ ] VR, V into the cab → the horn lever on the desk right of you: grip and push down, the horn sounds while held.

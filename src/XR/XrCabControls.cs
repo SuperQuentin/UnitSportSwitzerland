@@ -107,7 +107,7 @@ internal sealed partial class XrCabControls : Node3D
                                         // a farm machine (#494) has the bus's two pokes: kneel lowers its implement, destination its auger or delivery
                                         + (t.IsBus || t.Spec.Farm ? "-bus" : "") + (t.Spec.Body is TruckBody.Tipper or TruckBody.Mixer ? "-work" : ""),
             Car when p.InCockpit => "car",
-            // a train's cab (#71): the controller lever, the reverser, the emergency button and the doors on the desk
+            // a train's cab (#71): the controller lever, the reverser, the emergency button, the doors and the horn on the desk
             Train when p.InCockpit => "train",
             Airliner { Spec.Spacecraft: true } => "shuttle",
             Airliner => "airliner",
@@ -247,6 +247,8 @@ internal sealed partial class XrCabControls : Node3D
             // the red emergency button and the doors' button right of the dials
             Add(Kind.Poke, new(0.32f, -0.55f, -0.6f), plus: PlayerInput.Jump);
             Add(Kind.Poke, new(0.45f, -0.55f, -0.55f), plus: PlayerInput.CarDoor);
+            // the horn's valve lever on the desk right of the driver (#2135): gripped and pushed down it sounds while held
+            Add(Kind.Hold, new(0.2f, -0.52f, -0.5f), Vector3.Down, PlayerInput.Horn, null);
         }
         else if (context == "steamer")
             // the whistle cord overhead: pulled down, it blows

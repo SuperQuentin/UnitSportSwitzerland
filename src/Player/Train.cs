@@ -64,8 +64,8 @@ public sealed class Train : Rideable
     public override string Label => "Train";
     public override string Blurb =>
         "A Swiss train on the nearest track, driven from its cab. {throttle} / {brake} work the controller lever (power "
-        + "notches, brake notches), {jump} the emergency brake, {move_left} / {move_right} set the next switch, any control "
-        + "answers the deadman.";
+        + "notches, brake notches), {jump} the emergency brake, {move_left} / {move_right} set the next switch, {horn} the horn (held), any "
+        + "control answers the deadman.";
 
     public override bool IsVehicle => true;
     public override bool HasEngine => true;
@@ -132,20 +132,43 @@ public sealed class Train : Rideable
     public override void Step(in RideInput input, in RideGround ground, float dt, ref RideMotion motion) =>
         motion.Speed = Mathf.Abs(Dynamics.Speed);
 
+    /// <summary>The horn sounding (#2135): the horn action held, or <see cref="HornHeld"/>. Set each step by the owner.</summary>
+    public bool Horn;
+    /// <summary>A bot's or a check's hand on the horn (#837), as the steamer's <c>WhistleHeld</c>.</summary>
+    public bool HornHeld;
+
+    /// <summary>W's bits over the alarms' five (#2135): the horn, the emergency brake.</summary>
+    public const int HornBit = 32, EmergencyBit = 64;
+
     /// <summary>
-    /// What a remote copy needs beyond where the first car is: the lever (X), the doors (Y), the way it runs (Z: +1 forward,
-    /// -1 backing) and the alarms (W).
+    /// What a remote copy needs beyond where the first car is: the lever (X), the doors (Y), the signed speed along the track
+    /// (Z: its sign the way it runs, 0 standing counts forward) and in W the alarms (bits 0-4) + 32 the horn + 64 emergency.
     /// </summary>
     public override Vector4 WritePose(Node3D visual, in RideMotion motion, in FlightMotion flight) =>
-        new(Dynamics.Lever, Doors, Dynamics.Speed < -0.05f ? -1f : 1f, (float)Dynamics.Alarm);
+        new(Dynamics.Lever, Doors, Dynamics.Speed < -0.05f ? Dynamics.Speed : Mathf.Max(0f, Dynamics.Speed),
+            (float)Dynamics.Alarm + (Horn ? HornBit : 0) + (Dynamics.Emergency ? EmergencyBit : 0));
+
+    public static TrainAlarm AlarmOf(Vector4 pose) => (TrainAlarm)(Mathf.RoundToInt(pose.W) & 31);
+    public static bool HornOf(Vector4 pose) => (Mathf.RoundToInt(pose.W) & HornBit) != 0;
+    public static bool EmergencyOf(Vector4 pose) => (Mathf.RoundToInt(pose.W) & EmergencyBit) != 0;
+
+    /// <summary>The owner's sound cue this step, from its dynamics (#2135).</summary>
+    public TrainSoundCue SoundCue() =>
+        TrainSoundCue.From(Dynamics.Lever, Dynamics.Alarm, Dynamics.Emergency, Horn, Dynamics.Speed, Doors, Spec);
 
     public override void AnimateRemote(Node3D visual, Vector4 pose, float dt)
     {
         if (visual is not Avatar.TrainVisual train) return;
-        train.SetLever(pose.X);
+        train.SetLever(EmergencyOf(pose) ? -1f : pose.X);
         train.SetDoors(pose.Y);
         train.SetDirection(pose.Z >= 0f);
+        // the cab's dials (#2135): the speed from the pose's signed speed (#2145), the alarms from W's low five bits, emergency from its bit
+        train.SetCab(CabReading.Remote(EmergencyOf(pose) ? -1f : pose.X, pose.Y, AlarmOf(pose), Mathf.Abs(pose.Z) * 3.6f));
+        // the same train heard as its driver hears it, from what the pose carries (the consist the visual was built for)
+        var spec = RollingStock.Consists[Mathf.Clamp(train.Consist, 0, RollingStock.Consists.Length - 1)];
+        train.Sound(dt, TrainSoundCue.From(pose.X, AlarmOf(pose), EmergencyOf(pose), HornOf(pose), pose.Z, pose.Y, spec));
     }
+
 
     /// <summary>The consist for a track of this kind when nothing asked for one: the metre-gauge unit on metre gauge and racks, else the InterCity.</summary>
     public static int ConsistFor(TrackKind kind) => Requested >= 0 ? Requested
