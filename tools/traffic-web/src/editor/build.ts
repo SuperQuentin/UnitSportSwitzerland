@@ -18,6 +18,10 @@ export interface BuildResult {
   tiles?: number; buildSeconds?: number; exportSeconds?: number;
   /** A rebuild's phases in ms (compile, diff, scope, context, build). */
   phases?: Record<string, number>;
+  /** The design's roads, and a rebuild's: those the edit reached, those built again (#2077's context). */
+  roads?: number; reach?: number; context?: number;
+  /** The page's clock (ms from the post): the check's answer, the build's (with its export, copied out of the worker). */
+  checkedMs?: number; arrivedMs?: number;
 }
 
 export interface BuildEvents {
@@ -36,7 +40,7 @@ export class Builder {
   private ready = false;
   private busy = false;
   private id = 0;
-  private sent = new Map<number, { text: string; started: number }>();
+  private sent = new Map<number, { text: string; started: number; checked?: number }>();
   private waiting: { text: string; reset: boolean } | null = null;
 
   constructor(on: BuildEvents) {
@@ -99,6 +103,7 @@ export class Builder {
     if (m.type === "log") { this.on.log(m.line); return; }
     const job = this.sent.get(m.id);
     if (m.type === "checked" && job) {
+      job.checked = performance.now();
       const errors = JSON.parse(m.errors) as DesignError[];
       this.on.checked(errors, job.text);
       const bad = errors.filter(e => e.severity === "error").length;
@@ -109,6 +114,8 @@ export class Builder {
       this.sent.delete(m.id);
       this.busy = false;
       const result = JSON.parse(m.result) as BuildResult;
+      result.checkedMs = job.checked !== undefined ? job.checked - job.started : undefined;
+      result.arrivedMs = performance.now() - job.started;
       if (result.ok) {
         const wall = (performance.now() - job.started) / 1000;
         this.on.built(m.json ? new TextDecoder().decode(m.json) : null, result, job.text, wall);

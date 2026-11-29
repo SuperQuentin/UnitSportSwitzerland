@@ -70,10 +70,11 @@ public static partial class Bench
 
     /// <summary>
     /// The design built (<see cref="Incremental"/>) and exported (<see cref="Json"/>), unless it has errors. Returns
-    /// <c>{ok, errors, mode, changed, tiles, buildSeconds, exportSeconds, phases}</c>: <c>mode</c> <c>full</c> (built whole: the first
+    /// <c>{ok, errors, mode, changed, tiles, roads, reach, context, buildSeconds, exportSeconds, phases}</c>: <c>mode</c> <c>full</c> (built whole: the first
     /// build, a swapped design, a rebuild that failed and fell back, or an edit of the area), <c>rebuild</c> (#2077: the edit's
     /// context alone) or <c>same</c> (nothing to build); <c>changed</c> the km tiles (LV95 E, N) the build replaced (all of them
-    /// for a whole build); <c>phases</c> a rebuild's own (compile, diff, scope, context, build) in ms.
+    /// for a whole build); <c>reach</c> and <c>context</c> a rebuild's roads (those the edit reaches, those built again);
+    /// <c>phases</c> a rebuild's own (compile, diff, scope, context, build) in ms.
     /// </summary>
     [JSExport]
     public static string BuildDesign(string designJson)
@@ -113,8 +114,10 @@ public static partial class Bench
         string tiles = string.Join(",", changed.OrderBy(t => t.E).ThenBy(t => t.N).Select(t => $"[{t.E},{t.N}]"));
         string phases = string.Join(",", next.Phases.Select(p => FormattableString.Invariant($"\"{p.Name}\":{p.Ms:F1}")));
         string mode = whole ? "full" : same ? "same" : "rebuild";
+        // a rebuild's scope (#2077): the roads the edit reaches, and the roads their tiles are planned from (all of a dense area's)
+        int reach = mode == "rebuild" ? next.Edit?.Reach.Count ?? 0 : 0, context = mode == "rebuild" ? next.Edit?.Context.Count ?? 0 : 0;
         return FormattableString.Invariant(
-            $"{{\"ok\":true,\"errors\":{ErrorsJson(errors)},\"mode\":\"{mode}\",\"changed\":[{tiles}],\"tiles\":{next.Tiles.Count},\"buildSeconds\":{buildS:F3},\"exportSeconds\":{exportS:F3},\"phases\":{{{phases}}}}}");
+            $"{{\"ok\":true,\"errors\":{ErrorsJson(errors)},\"mode\":\"{mode}\",\"changed\":[{tiles}],\"tiles\":{next.Tiles.Count},\"roads\":{design.Roads.Count},\"reach\":{reach},\"context\":{context},\"buildSeconds\":{buildS:F3},\"exportSeconds\":{exportS:F3},\"phases\":{{{phases}}}}}");
     }
 
     /// <summary>

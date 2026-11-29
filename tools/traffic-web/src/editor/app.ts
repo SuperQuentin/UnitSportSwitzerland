@@ -68,9 +68,11 @@ const builder = new Builder({
     panel();
   },
   built(json, result, text, wall) {
+    const arrived = performance.now();
     const region = json === null && built ? built.region : JSON.parse(json!) as Region;
     const fresh = json === null && built ? built : { region, layers: buildLayers(region), lit: buildLit(region), text };
     built = { ...fresh, text, design: JSON.parse(text) as Design };
+    const pageMs = performance.now() - arrived;
     (window as any).lastBuild = { text, region, json, result };
     const o = region.origin, a = design.area.origin;
     if (o && (o.e !== a[0] || o.n !== a[1])) log(`[editor] the export's origin (${o.e}, ${o.n}) is not the area's (${a[0]}, ${a[1]})`);
@@ -85,7 +87,11 @@ const builder = new Builder({
     if (missed) log(`[editor] ${missed} of the ${tiles.length} rebuilt tiles were outside the greyed area`);
     const ms = edit ? performance.now() - edit.t0 : wall * 1000;
     timings.push({ label: edit?.label ?? "build", mode: result.mode, ms: Math.round(ms), roadgenMs: Math.round((result.buildSeconds ?? 0) * 1000),
-      exportMs: Math.round((result.exportSeconds ?? 0) * 1000), tiles: tiles.length, missed, phases: result.phases });
+      exportMs: Math.round((result.exportSeconds ?? 0) * 1000), tiles: tiles.length, missed, phases: result.phases,
+      roads: result.roads, reach: result.reach, context: result.context,
+      // where release to result goes: before the post (the queue behind a running build), the worker, the page's own drawing setup
+      queuedMs: edit ? Math.round(ms - (performance.now() - arrived) - (result.arrivedMs ?? 0)) : 0,
+      checkedMs: Math.round(result.checkedMs ?? 0), arrivedMs: Math.round(result.arrivedMs ?? 0), pageMs: Math.round(pageMs) });
     log(`[editor] ${result.mode} in ${(ms / 1000).toFixed(2)} s from the release (RoadGen ${result.buildSeconds?.toFixed(2)} s, export ${result.exportSeconds?.toFixed(2)} s, ${tiles.length} tiles): ` +
       `${region.signals.length} lit junctions, ${region.junctionPaths.length} junction paths`);
   },
