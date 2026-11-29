@@ -75,6 +75,16 @@
   >= the median bass; 8 bars apart) and `builds` (where the bass went out before each, 2..16 bars).
   `SampleBands(cd, t, ...)`, `DropAt(cd, t, out sinceDrop, out build)`. `--beatcheck` case 8: a
   synthetic build and drop, snares told from kicks, hats in the build.
+- **Hard electronic (#2130, `HardDance`, `CdInfo.Hard`)**: told from a v2+ block at load, no re-analysis
+  (`CurrentVersion` unchanged), kept per block (`CdAnalysis.HardCache`, never stored or sent). Tempo
+  143..165 (or half, where the grid took every other kick); where the bass is in and outside the builds,
+  a strong low onset on >= 80 % of beats and weak between them (crest >= 1.8); the kick's distortion in
+  the snare band on odd and even beats alike (weaker/stronger >= 0.45, >= 0.2 of the track's), which a
+  clean kick under a clap on two and four fails; >= 1 drop. `HardDance.Crouch(cd, t)` ramps 0..1 over the
+  last 8 bars into a drop (the analysis' build reaches back over the whole bass-less break).
+  `--beatcheck` case 9 on `HardDance.Synth` tracks: hardstyle hard; house 126, a clean kick at 150 and a
+  drop-less hardstyle loop not. Edge, accepted: halved DnB, happy hardcore and hard techno at 150 can pass,
+  all "hard" for now. Thresholds tuned on synthetic tracks only.
 - **Backfill**: at start the library queues its CDs (shared where it owns them, and personal) whose
   block is missing or older than `CurrentVersion`, one at a time on a worker: ffmpeg decodes the Ogg
   (`CdBurner.ReanalyseAsync`, stored grid), `.json` + `library.json` rewritten, the server re-sends

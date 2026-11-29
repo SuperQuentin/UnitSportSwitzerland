@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Audio.Cd;
 using UnitSport.Core;
 using UnitSport.Styles;
 using UnitSport.Terrain;
@@ -67,6 +68,16 @@ public partial class ConcertRig : Node3D
     private OmniLight3D? _crowdLight;
     private float _haze;
     private ConcertCrowd? _crowd;
+    /// <summary>The audience, for the hard-crowd probe (#2130); null without one.</summary>
+    internal ConcertCrowd? Crowd => _crowd;
+    private float _bassHeld;
+    private int _hardSongId = int.MinValue;
+
+    /// <summary>
+    /// <c>--concerthardcheck</c> (#2130): a song the crowd dances to instead of the setlist's, at this
+    /// time into it (its own grid and analysis); the lights and the PA go on as they are. Null: the music.
+    /// </summary>
+    internal (CdInfo Song, double Time)? CrowdSong { get; set; }
     private Wristbands? _bands;
     /// <summary>The crowd's wristbands, read from the IR emitters (#986); null without a crowd.</summary>
     public Wristbands? Bands => _bands;
@@ -469,7 +480,7 @@ public partial class ConcertRig : Node3D
                 _crowdLight.LightColor = new Color(Math.Min(1f, b.R * 2f), Math.Min(1f, b.G * 2f), Math.Min(1f, b.B * 2f));
                 _crowdLight.LightEnergy = 0.6f * Math.Min(1f, b.R + b.G + b.B);
             }
-            DriveCrowd(washSum + beamSum);
+            DriveCrowd(washSum + beamSum, dt);
             if (_bands != null && _crowd is { Visible: true })
             {
                 _bands.Step(dt, GlobalTransform);
@@ -584,7 +595,7 @@ public partial class ConcertRig : Node3D
     }
 
     /// <summary>The audience follows the show: how hard it dances by section, the rig's colour on it.</summary>
-    private void DriveCrowd(Color light)
+    private void DriveCrowd(Color light, float dt)
     {
         if (_crowd == null) return;
         bool on = ShowOn() || ExternalLive;
@@ -605,6 +616,27 @@ public partial class ConcertRig : Node3D
             float bpm = _music.Song?.Bpm ?? Event.Bpm;
             beat -= (_strobeT * _strobeHz) % 1f / _strobeHz * bpm / 60f;
         }
+        // hard electronic (#2130): fists on the kick, a swaying break, the crouch and the drop's jump
+        var song = CrowdSong?.Song ?? _music.Song;
+        double songT = CrowdSong?.Time ?? _music.SongTime;
+        bool hard = song != null && songT >= 0 && !ExternalLive && Event.Genre != Genre.Jazz && song.Hard;
+        if (song != null && song.Id != _hardSongId)
+        {
+            _hardSongId = song.Id;
+            GD.Print($"[concert] crowd: \"{song.Title}\" {Audio.Cd.HardDance.Measure(song)}");
+        }
+        if (hard)
+        {
+            CdAnalysisRuntime.SampleBands(song!, songT, out _, out _, out float bass, out _);
+            CdAnalysisRuntime.DropAt(song!, songT, out float since, out _);
+            if (CrowdSong != null) beat = (float)((songT - song!.BeatOffset) * song.Bpm / 60.0);
+            // the bass held over half a second: a beat's gap is not a break
+            _bassHeld = MathF.Max(bass, _bassHeld - dt * 0.6f);
+            float crouch = Audio.Cd.HardDance.Crouch(song!, songT);
+            float kickIn = since < 1f ? 1f : crouch > 0f ? 0f : Mathf.SmoothStep(0.2f, 0.45f, _bassHeld);
+            _crowd.DriveHard(true, kickIn, crouch, since, song!.Bpm / 60f);
+        }
+        else _crowd.DriveHard(false, 0f, 0f, 0f, 0f);
         // a seated jazz crowd sways, it does not hop (#1394)
         _crowd.Drive(beat, Event.Genre == Genre.Jazz ? _energy * 0.25f : _energy, tint, _desk.Section == ShowSection.Chorus ? 1f : 0f);
     }
