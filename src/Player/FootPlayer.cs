@@ -5616,7 +5616,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         {
             float back = MathX.Damp(5f, dt);
             _lookYaw = Mathf.Lerp(_lookYaw, 0f, back);
-            _pitch = Mathf.Lerp(_pitch, _ride is Truck or Train ? HeavyCockpitPitch : _ride is Airliner jet ? (jet.Spec.FlyByWire ? AirlinerCockpitPitch : YokeCockpitPitch) : CockpitPitch, back);
+            _pitch = Mathf.Lerp(_pitch, _ride is Train ? TrainCockpitPitch : _ride is Truck ? HeavyCockpitPitch : _ride is Airliner jet ? (jet.Spec.FlyByWire ? AirlinerCockpitPitch : YokeCockpitPitch) : CockpitPitch, back);
         }
 
         var sway = Vector3.Zero;
@@ -5653,6 +5653,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private const float YokeCockpitPitch = -0.26f;
     /// <summary>A truck or bus: sat high over a flat wheel, the look rests lower, so the wheel and dials are in the view with the road.</summary>
     private const float HeavyCockpitPitch = -0.24f;
+    /// <summary>A train's cab (#2135): lower still, so the desk's dials sit above the cab HUD's two lines with the track ahead.</summary>
+    private const float TrainCockpitPitch = -0.32f;
 
     /// <summary>FOV widens with speed — the cheapest, strongest sense of pace there is.</summary>
     private void ApplyRideFov(float dt)

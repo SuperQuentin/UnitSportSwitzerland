@@ -22,7 +22,8 @@
   direction). The HUD line under the view: notch, speed / limit (ahead), reverser, next switch, doors, alarms.
 - **Replication**: `TrackLegs` (long[], on change, protocol 99); a remote copy resolves them in its own network and finds the
   head from the body (`Project`), else the cars in a line behind the first. The lever, doors and direction in `Anim`.
-- **Cab**: `HasCockpit`, the eye from `TrainVisual.EyeFrame` in the body's frame (`TrainEye`), the heavy cockpit pitch.
+- **Cab**: `HasCockpit`, the eye from `TrainVisual.EyeFrame` in the body's frame (`TrainEye`); the resting look `TrainCockpitPitch` (-0.32 rad, lower than a truck's -0.24) keeps the dials above
+  the HUD's two lines at 720p with the track ahead in view.
 - **Cab dials** (#2135): `TrainMeshBuilder.Instruments` puts a board at the desk's front, square to the eye, under the
   windscreen's foot (above where the HUD's two lines sit at 720p) and builds it with `CockpitKit.Panel(face, eye, trim)` (the
   kit's wheel-less plane): the speedometer in the middle (`RollingStock.SpeedoKmh`: the next 20 km/h past 110 % of the

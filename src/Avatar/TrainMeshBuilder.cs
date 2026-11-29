@@ -545,7 +545,7 @@ public static class TrainMeshBuilder
         var top = panel.Lamps([DeadmanLamp, CockpitKit.RedBand], -0.024f, 0.5f, 0.27f, lampSize);
         var bottom = panel.Lamps([CockpitKit.RedBand, DoorsLamp], 0.024f, 0.5f, 0.27f, lampSize);
         return new CabDials(panel.Inst.Build(),
-            panel.Needle(face, speedR, 0.007f, 0.02f), panel.Marker(face, speedR, 0.014f),
+            panel.Needle(face, speedR, 0.007f, 0.02f), panel.Marker(face, speedR, 0.02f),
             panel.Needle(cylinderAt, gaugeR, 0.006f, 0.016f), panel.Needle(pipeAt, gaugeR, 0.006f, 0.016f),
             [top[0], bottom[0], bottom[1], top[1]], full);
     }

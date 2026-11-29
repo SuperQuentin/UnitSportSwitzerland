@@ -257,8 +257,9 @@ public sealed partial class TrainCarRig : Node3D
             Node3D Pivot(string name, CarNeedle needle)
             {
                 var node = new Node3D { Name = $"{name}{end}", Position = needle.Pivot };
-                node.AddChild(new MeshInstance3D { Mesh = needle.Mesh, MaterialOverride = Lit, VisibilityRangeEnd = Range,
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+                // made after the rig's tree was tracked (TrainVisual.Build): tracked here, so a zoomed view draws them with the faces
+                node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = needle.Mesh, MaterialOverride = Lit,
+                    VisibilityRangeEnd = Range, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }));
                 parent.AddChild(node);
                 return node;
             }
@@ -269,8 +270,8 @@ public sealed partial class TrainCarRig : Node3D
             _lamps = new MeshInstance3D[spec.Lamps.Length];
             for (int i = 0; i < _lamps.Length; i++)
             {
-                _lamps[i] = new MeshInstance3D { Name = $"CabLamp{end}_{i}", Mesh = spec.Lamps[i], MaterialOverride = Lit, Visible = false,
-                    VisibilityRangeEnd = Range, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                _lamps[i] = Styles.ZoomRanges.Track(new MeshInstance3D { Name = $"CabLamp{end}_{i}", Mesh = spec.Lamps[i],
+                    MaterialOverride = Lit, Visible = false, VisibilityRangeEnd = Range, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
                 parent.AddChild(_lamps[i]);
             }
         }

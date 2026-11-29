@@ -189,7 +189,8 @@ public partial class TrainCheck : Node
             cam.LookAt(me.GlobalPosition + Vector3.Up * 2f + b.Z * 25f, Vector3.Up);
             cam.MakeCurrent();
         }
-        for (int i = 0; i < 12; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        // the cab view eases to its resting pitch over about a second: the dials where a player sees them
+        for (int i = 0; i < (cab ? 75 : 12); i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         string path = System.IO.Path.Combine(dir, $"train-{++_shot:D2}-{name}.png");
         GetViewport().GetTexture().GetImage().SavePng(path);
         GD.Print($"[train] wrote {path}");
