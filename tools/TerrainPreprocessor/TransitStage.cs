@@ -106,7 +106,7 @@ public static partial class TransitStage
             TransitLineFile.Link(existing.Lines);
             existing.Version = TransitLineFile.CurrentVersion;
             if (built.Count > 0 || File.Exists(path)) existing.Write(path);
-            Console.WriteLine($"[transit] {built.Count} of {keys.Count} lines built ({string.Join(", ", built.Select(l => $"{l.Id}: {l.Patterns.Count} patterns, {l.Trips.Count} trips a {(l.PeriodS == TransitLine.DayS ? "day" : "period")}"))}) -> {path}");
+            Console.WriteLine($"[transit] {built.Count} of {keys.Count} lines built ({string.Join(", ", built.Select(l => $"{l.Id}: {l.Patterns.Count} patterns, {l.Trips.Count} trips every {l.PeriodS / 60} min"))}) -> {path}");
             return 0;
         }
         catch (Exception ex) when (ex is InvalidDataException or FormatException)
@@ -152,7 +152,7 @@ public static partial class TransitStage
             if (mode == TransitMode.Boat)
             {
                 // a boat line's whole day (#379): CGN runs a few boats a day, not a clockface hour
-                var day = Gtfs.Window(feed, boatDate, 0, TransitLine.DayS);
+                var day = Gtfs.Window(feed, boatDate, 0, 86400);
                 Log($"{keys[k]} on {boatDate}, the whole day: {day.TripsRunning} trips run, {day.TripsOtherPattern} on another pattern left out; {day.Patterns.Count} patterns");
                 if (day.Patterns.Count == 0) { Skip(keys[k], "no boats that day"); continue; }
                 var boatStops = day.Patterns.Select(p => p.Stops.Select(s => geo.ToLv95(s.Lat, s.Lon)).ToList()).ToList();
@@ -447,7 +447,7 @@ public static partial class TransitStage
             bad += problems.Count;
             foreach (var p in problems) Console.WriteLine($"  FAIL {l.Id}: {p}");
             Console.WriteLine($"  {(problems.Count == 0 ? "ok  " : "FAIL")} {l.Id} \"{l.Name}\": {l.Patterns.Count} patterns "
-                + $"({string.Join(", ", l.Patterns.Select(p => $"{p.LengthM / 1000:F1} km, {p.Stops.Count} stops"))}), {l.Trips.Count} trips a {(l.PeriodS == TransitLine.DayS ? "day" : "period")}");
+                + $"({string.Join(", ", l.Patterns.Select(p => $"{p.LengthM / 1000:F1} km, {p.Stops.Count} stops"))}), {l.Trips.Count} trips every {l.PeriodS / 60} min");
         }
         Console.WriteLine(bad == 0 ? $"{path}: {file.Lines.Count} lines passed" : $"{path}: {bad} problems");
         return bad == 0 ? 0 : 1;

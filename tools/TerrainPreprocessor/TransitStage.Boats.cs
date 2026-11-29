@@ -3,9 +3,18 @@ using UnitSport.Terrain.Format;
 namespace UnitSport.Tools.Preprocessor;
 
 /// <summary>
-/// Boat lines in <c>--transit</c> (#379, the CGN steamers): GTFS <c>route_type</c> 4 / 1000-1099 / 1200, the whole service
-/// day (<see cref="TransitLine.DayS"/>), each pattern's route over the lake from berth to berth (<see cref="BoatRoute"/>) on
-/// the region's water and its landings (<c>landings.json</c>, #377). No OSM: a lake route is the water itself.
+/// Boat lines in <c>--transit</c> (#379, the CGN steamers): GTFS <c>route_type</c> 4 / 1000-1099 / 1200, read over the whole
+/// service day, each pattern's route over the lake from berth to berth (<see cref="BoatRoute"/>) on the region's water and its
+/// landings (<c>landings.json</c>, #377). No OSM: a lake route is the water itself.
+///
+/// <para>
+/// <b>The repeated period</b> (#72's Taktfahrplan, as the buses): the game's timetable runs on the simulation clock, while the
+/// sky's day passes in 24 real minutes by default, so a real day's boats cannot be replayed by the sky. A boat line repeats at
+/// its own headway instead (<see cref="TransitLine.PeriodS"/>: the median gap between the first direction's departures that
+/// day, whole minutes), one trip per direction a period, the trips nearest midday (their times and the gap between the two
+/// directions kept). Its service day on the sky's clock is the first departure to the last arrival
+/// (<see cref="TransitLine.ServiceFromS"/>/<see cref="TransitLine.ServiceToS"/>).
+/// </para>
 /// </summary>
 public static partial class TransitStage
 {
@@ -23,7 +32,7 @@ public static partial class TransitStage
         var line = new TransitLine
         {
             Id = $"{BoatOperator(feed.Agency)}-{key.ShortName}", Number = key.ShortName, Operator = feed.Agency, Mode = TransitMode.Boat,
-            PeriodS = TransitLine.DayS, Colour = feed.Colour, TextColour = feed.TextColour,
+            Colour = feed.Colour, TextColour = feed.TextColour,
             Source = $"{source}; berths landings.json (swissTLM3D) or planned; route over the region's lake beds",
         };
         if (line.Colour.Length == 0) line.Colour = TransitColours.Normalise("#1E4A8C");   // CGN's navy, until the feed gives one
@@ -78,6 +87,28 @@ public static partial class TransitStage
             foreach (var t in hp.Trips)
                 line.Trips.Add(new TransitTrip { Pattern = pi, StartS = t.StartS, ArriveS = t.ArriveS, DepartS = t.DepartS, GtfsTripId = t.Id, Headsign = t.Headsign });
         }
+        // the repeated period: the first direction's median headway that day
+        var starts0 = day.Patterns[0].Trips.Select(t => t.StartS).Order().ToList();
+        var gaps = starts0.Zip(starts0.Skip(1), (a, b) => b - a).Where(g => g > 0).Order().ToList();
+        int period = gaps.Count == 0 ? 3600 : Math.Max(600, (int)Math.Round(gaps[gaps.Count / 2] / 60.0) * 60);
+        line.PeriodS = period;
+        line.ServiceFromS = day.Patterns.SelectMany(p => p.Trips).Min(t => t.StartS);
+        line.ServiceToS = day.Patterns.SelectMany(p => p.Trips).Max(t => t.StartS + t.ArriveS[^1]);
+        // one trip a direction: a first-direction trip and, for each other direction, the trip leaving after it arrives (the
+        // boat turning round) within a period; of those pairs, the one nearest midday
+        TransitTrip? Next(TransitTrip t0, int pi) => line.Trips.Where(t => t.Pattern == pi && t.StartS >= t0.StartS + t0.ArriveS[^1]
+            && t.StartS - (t0.StartS + t0.ArriveS[^1]) < period).OrderBy(t => t.StartS).FirstOrDefault();
+        var firsts = line.Trips.Where(t => t.Pattern == 0).ToList();
+        var day0 = firsts.Where(t => Enumerable.Range(1, line.Patterns.Count - 1).All(pi => Next(t, pi) != null))
+            .OrderBy(t => Math.Abs(t.StartS - 12 * 3600)).FirstOrDefault()
+            ?? firsts.OrderBy(t => Math.Abs(t.StartS - 12 * 3600)).First();
+        var kept = new List<TransitTrip> { day0 };
+        for (int pi = 1; pi < line.Patterns.Count; pi++)
+            if ((Next(day0, pi) ?? line.Trips.Where(t => t.Pattern == pi).OrderBy(t => Math.Abs(t.StartS - day0.StartS)).FirstOrDefault()) is { } t1) kept.Add(t1);
+        Log($"{key}: {line.Trips.Count} trips that day, {Clock(line.ServiceFromS)} to {Clock(line.ServiceToS)}; repeated every {period / 60} min "
+            + $"(gaps {string.Join(" ", gaps.Select(g => g / 60))} min), the trips of {string.Join(", ", kept.Select(t => Clock(t.StartS)))}");
+        foreach (var t in kept) t.StartS %= period;
+        line.Trips = kept;
         line.Name = string.Join(" - ", line.Patterns.Select(p => p.Headsign).Reverse());
         line.Trips.Sort((a, b) => a.Pattern != b.Pattern ? a.Pattern.CompareTo(b.Pattern) : a.StartS.CompareTo(b.StartS));
         return line;
