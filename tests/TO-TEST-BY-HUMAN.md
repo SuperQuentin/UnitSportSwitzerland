@@ -7,6 +7,13 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Stop furniture ([#2075](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2075), [#2071](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2071))
+
+In a window, Cartoon, `--date 2027-07-15 --time 12`.
+
+- [ ] Adventure: walk up to a bus travel point, locked and then unlocked → the PostAuto pole (yellow plate, horn, name strip, timetable case) stands there, dim when locked; E / Y and a VR grip on it open the departure board.
+- [ ] Battle royale squad match: carry a dogtag to a Postauto stop → the stop is the same PostAuto pole, its small lamp above it, and the recall works there.
+
 ## The flip to earth: an old save's stores ([#1727](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/1727), [#1726](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1726))
 
 On a copy of a real player's `user://` from before the flip (containers with parked cars, an adventure file with opened chests, the phone's recents), host a game with no `--frame`.
