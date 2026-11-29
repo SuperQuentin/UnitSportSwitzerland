@@ -906,12 +906,16 @@ public partial class Traffic
     }
 
     /// <summary>A bus (or a timetabled tram, <paramref name="tram"/>) to watch (the probe's camera): its head and heading, the one nearest <paramref name="near"/>.</summary>
-    public (Vector3 Pos, Vector3 Dir, bool Standing)? WatchBus(Vector3 near, bool tram = false)
+    public (Vector3 Pos, Vector3 Dir, bool Standing, string Stop)? WatchBus(Vector3 near, bool tram = false)
     {
         Vehicle? best = null;
         foreach (var b in tram ? _tramSet.Vehicles : _buses)
             if (best is null || MathX.Flat(b.Head - near).LengthSquared() < MathX.Flat(best.Head - near).LengthSquared()) best = b;
-        return best is null ? null : (best.Head, best.Route.At(0).Dir, !double.IsNaN(best.Bus!.StandSince));
+        if (best is null) return null;
+        var ride = best.Bus!;
+        var names = ride.Map.Line.StopNames;
+        string stop = $"{ride.Map.Line.Number} {(ride.Next < names.Length ? names[ride.Next] : $"stop {ride.Next}")}";
+        return (best.Head, best.Route.At(0).Dir, !double.IsNaN(ride.StandSince), stop);
     }
 
     /// <summary>The bus and tram ways move with the origin (the graph's own edges move with it; these are the lines' own).</summary>

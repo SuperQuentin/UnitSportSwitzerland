@@ -26,10 +26,10 @@ public partial class BusProbe : Node
     private readonly bool _trams = CmdArgs.FlagWithShot("--tramcheck").Requested;
     /// <summary>
     /// An arrival later than this at a stop fails the run (s; <c>--late N</c>). Measured in #2064 (90 s for a real bus line) and
-    /// #2070 (60 s for Geneva's trams), see the notes.
+    /// #2070 (90 s for Geneva's trams: worst 59 s over an hour, the timetable's whole minutes), see the notes.
     /// </summary>
     private readonly double LateFails = CmdArgs.Double("--late") ?? (CmdArgs.FlagWithShot("--tramcheck").Requested ? TramLateFails : 90);
-    private const double TramLateFails = 60;
+    private const double TramLateFails = 90;
     private string Tag => _trams ? "tramcheck" : "buscheck";
     private string Word => _trams ? "tram" : "bus";
     private string Words => _trams ? "trams" : "buses";
@@ -146,18 +146,18 @@ public partial class BusProbe : Node
         // a vehicle to look at, standing at its stop for the picture: a bus from behind and above, a tram from ahead on its
         // right (its cab's sign, its side's, the stop) (only for a picture: a camera chasing them over the line rebuilds the
         // graphs round it)
-        if (_shot is not null && _traffic.WatchBus(_camera.GlobalPosition, _trams) is var (pos, dir, standing) && _t > 5)
+        if (_shot is not null && _traffic.WatchBus(_camera.GlobalPosition, _trams) is var (pos, dir, standing, stop) && _t > 5)
         {
             var side = new Vector3(-dir.Z, 0f, dir.X);
-            var eye = _trams ? pos + dir * 15f + side * 8f + Vector3.Up * 3.5f : pos - dir * 14f + side * 9f + Vector3.Up * 7f;
-            var look = _trams ? pos + Vector3.Up * 1.5f - dir * 4f : pos + dir * 4f;
+            var eye = _trams ? pos + dir * 11f + side * 6f + Vector3.Up * 2.8f : pos - dir * 14f + side * 9f + Vector3.Up * 7f;
+            var look = _trams ? pos + Vector3.Up * 1.8f - dir * 5f : pos + dir * 4f;
             _camera.GlobalTransform = new Transform3D(Player.Flyer.Orient(look - eye, Vector3.Up, Vector3.Forward), eye);
             // (still a few frames on one standing vehicle: the frame read is the one drawn from here)
             _standingFrames = standing ? _standingFrames + 1 : 0;
             if (_shot is not null && _standingFrames > 20 && _shotsTaken == 0 && now - _start > 30)
             {
                 _shotsTaken++;
-                if (GetViewport().GetTexture().GetImage().SavePng(_shot) == Error.Ok) GD.Print($"[{Tag}] wrote {_shot} (a {Word} at its stop)");
+                if (GetViewport().GetTexture().GetImage().SavePng(_shot) == Error.Ok) GD.Print($"[{Tag}] wrote {_shot} (a {Word} at its stop: {stop})");
             }
         }
 
