@@ -253,8 +253,7 @@ export class Simulation {
           waitFor: -1, changeWhy: "", required: false,
         };
         this.cars.push(car);
-        this.buckets[spot.lane].push({ car, s: arc });
-        this.buckets[spot.lane].sort((a, b) => a.s - b.s);
+        this.put(spot.lane, car, arc, true);
         this.queue[k]--;
         this.stats.spawned++;
         this.stats.made[mode]++;
@@ -302,18 +301,25 @@ export class Simulation {
     return best;
   }
 
+  /** A mover at arc s of a lane into the buckets: that lane's, and the lanes it runs in (a rider in the car lane, a tram in the street) at the mapped arc. */
+  private put(lane: number, c: Car, s: number, sort = false): void {
+    const lanes = this.graph.lanes;
+    const add = (l: number, at: number) => {
+      this.buckets[l].push({ car: c, s: at });
+      if (sort) this.buckets[l].sort((a, b) => a.s - b.s || a.car.id - b.car.id);
+    };
+    add(lane, s);
+    for (const sh of lanes[lane].shares)
+      if (s >= sh.from - 0.01 && s <= sh.to + c.len) {
+        const t = sh.to > sh.from ? Math.min(1, (s - sh.from) / (sh.to - sh.from)) : 0;
+        add(sh.lane, sh.otherFrom + t * (sh.otherTo - sh.otherFrom) + Math.max(0, s - sh.to));
+      }
+  }
+
   private bucket(): void {
     const lanes = this.graph.lanes;
     for (const b of this.buckets) b.length = 0;
-    const put = (lane: number, c: Car, s: number) => {
-      this.buckets[lane].push({ car: c, s });
-      // the lanes it runs in (a rider in the car lane, a tram in the street): there too, at the mapped arc
-      for (const sh of lanes[lane].shares)
-        if (s >= sh.from - 0.01 && s <= sh.to + c.len) {
-          const t = sh.to > sh.from ? Math.min(1, (s - sh.from) / (sh.to - sh.from)) : 0;
-          this.buckets[sh.lane].push({ car: c, s: sh.otherFrom + t * (sh.otherTo - sh.otherFrom) + Math.max(0, s - sh.to) });
-        }
-    };
+    const put = (lane: number, c: Car, s: number) => this.put(lane, c, s);
     for (const c of this.cars) {
       put(c.lane, c, c.s);
       // a car changing lanes still takes room on the lane it left (its ghost)
@@ -453,6 +459,21 @@ export class Simulation {
           const gp = dist + e.s - e.car.len;
           if (gp < gap) { gap = gp; vLead = e.car.v; c.lead = e.car.id; }
           break;
+        }
+        // lanes merging into this one (a rider's lane and the car lane into one car path): one nearer the merge on another of them
+        // is ahead, a tie to the earlier one (they entered side by side)
+        if (k >= 0 && dist < 30 && lanes[l].prev.length > 1) {
+          const mine = k === 0 ? c.lane : c.plan[k - 1];
+          for (const p of lanes[l].prev) {
+            if (p === mine) continue;
+            for (const e of this.buckets[p]) {
+              if (!this.follows(c, e.car) || e.car.lane !== p) continue;
+              const theirs = lanes[p].length - e.s;
+              if (theirs > dist + 1e-6 || theirs === dist && e.car.id > c.id) continue;
+              const gp = dist - theirs - e.car.len;
+              if (gp < gap) { gap = gp; vLead = e.car.v; c.lead = e.car.id; }
+            }
+          }
         }
         // a junction lane ahead: those that left the same lane onto its sibling paths are still ahead until they part
         if (k >= 0 && lanes[l].junction)
@@ -616,8 +637,13 @@ export class Simulation {
       if (c.goAt < 0) c.goAt = this.t + START_LAG[0] + (c.habit % 1000) / 1000 * (START_LAG[1] - START_LAG[0]);
       if (this.t < c.goAt) acc = 0;
     } else if (v >= 0.1) c.goAt = -1;
-    // held up by one ahead before it has entered (one that changed in): its claims are free again for the others
-    if (c.claimed.length > 0 && !lane.junction && c.why === "lead" && v < 1) this.unclaim(c);
+    // held up before it has entered by one still short of the junction (one that changed in): its claims are free again for the others
+    // (not by one already in the junction it follows: it gave them back every other step and drove in without them)
+    if (c.claimed.length > 0 && !lane.junction && c.why === "lead" && v < 1) {
+      let toStart = lanes[c.lane].length - c.s;
+      for (const p of c.plan) { if (p === c.claimed[0]) break; toStart += lanes[p].length; }
+      if (gap < toStart - 0.5) this.unclaim(c);
+    }
     // never past the one ahead or a stop point
     const room = Math.min(gap - 0.5, stopAt);
     return { acc, room: Math.max(0, room) };
@@ -882,8 +908,7 @@ export class Simulation {
     c.changedAt = this.t;
     // its body is on the new lane now (the old one keeps only its ghost while it eases across)
     c.hist = [{ lane: toId, start: c.odo - q }];
-    this.buckets[toId].push({ car: c, s: q });
-    this.buckets[toId].sort((a, b) => a.s - b.s || a.car.id - b.car.id);
+    this.put(toId, c, q, true);
     this.stats.changes++;
   }
 

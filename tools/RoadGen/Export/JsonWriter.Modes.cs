@@ -479,6 +479,8 @@ public static partial class JsonWriter
         private void BuildWalkerLanes()
         {
             var protos = new List<WalkProto>();
+            var transitionOf = new Dictionary<RoadSegment, RoadTransition>(ReferenceEqualityComparer.Instance);
+            foreach (var t in r.Tiles) foreach (var tr in t.Transitions) transitionOf[tr.Segment] = tr;
             // ---- sidewalks (a side's middle, past its path and grass) and paths
             for (int si = 0; si < _segments.Count; si++)
             {
@@ -493,6 +495,38 @@ public static partial class JsonWriter
                 if (cum[^1] < 1) continue;
                 if (path) { protos.Add(new WalkProto { P = line, Seg = si }); continue; }
                 var normals = Normals(line);
+                // a transition's piece (an approach widened for its pockets): each side's sidewalk strip (else its path) where it lies,
+                // not the plain section's (on the widened carriageway walkers stood among the cars)
+                if (transitionOf.TryGetValue(seg, out var tr))
+                {
+                    double total = cum[^1], stations = tr.Stations[^1];
+                    foreach (double sign in (ReadOnlySpan<double>)[1, -1])
+                    {
+                        int strip = -1;
+                        foreach (var kind in (ReadOnlySpan<StripKind>)[StripKind.Sidewalk, StripKind.Path])
+                        {
+                            for (int k = 0; k < tr.Strips.Count; k++)
+                            {
+                                if (tr.Strips[k].Kind != kind || tr.Strips[k].Widths.Max() < 0.5f) continue;
+                                double mid = (tr.SpanAt(k, stations / 2).From + tr.SpanAt(k, stations / 2).To) / 2;
+                                if (mid * sign <= 0) continue;
+                                // the outermost of its side
+                                if (strip < 0 || mid * sign > (tr.SpanAt(strip, stations / 2).From + tr.SpanAt(strip, stations / 2).To) / 2 * sign) strip = k;
+                            }
+                            if (strip >= 0) break;
+                        }
+                        if (strip < 0) continue;
+                        var pts = new List<(double X, double Y)>(line.Count);
+                        for (int i = 0; i < line.Count; i++)
+                        {
+                            var (from, to) = tr.SpanAt(strip, total > 0 ? stations * cum[i] / total : 0);
+                            double off = (from + to) / 2;
+                            pts.Add((line[i].X + normals[i].X * off, line[i].Y + normals[i].Y * off));
+                        }
+                        protos.Add(new WalkProto { P = pts, Seg = si });
+                    }
+                    continue;
+                }
                 foreach (var (side, sign) in new (RoadSide, double)[] { (at.Right, 1), (at.Left, -1) })
                 {
                     double before, width;

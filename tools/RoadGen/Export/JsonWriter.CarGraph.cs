@@ -833,7 +833,8 @@ public static partial class JsonWriter
                 if (ConflictPoints.Meet(wb, hb, wa, ha) is not var (bAt, bOut, _)) continue;
                 // two paths off one lane: its movers follow one another in it, then part (no zone: one on the other path within its
                 // first metres is the one ahead, the reader's rule)
-                if (a.Junction && b.Junction && Dist(a.From, b.From) < Snap && a.Prev.Intersect(b.Prev).Any()) continue;
+                if (a.Junction && b.Junction && ma == mb && Dist(a.From, b.From) < Snap
+                    && a.Prev.Where(p => (_lanes[p].Modes & ma) != 0).Intersect(b.Prev.Where(p => (_lanes[p].Modes & mb) != 0)).Any()) continue;   // (by their own mode's lanes: riders joining two car paths made them one)
                 var (aYields, bYields) = Rule(a, b, ma, mb, wa, wb, ConflictsOf, meet[ia] < meet[ib]);
                 a.Conflicts.Add((meet[ib], aAt, aOut, bAt, bOut, aYields));
                 b.Conflicts.Add((meet[ia], bAt, bOut, aAt, aOut, bYields));

@@ -296,6 +296,20 @@ export function buildGraph(region: Region): Graph {
   if (!source) throw new Error(`region.json version ${region.version} has no lane graph: export it with RoadGen schema 3 or later (#2101)`);
   const lanes = source.lanes.map((l, i) => makeLane(i, l));
   for (const l of lanes) for (const n of l.next) lanes[n].prev.push(l.id);
+  // shares carry on one lane further: a rider in the car lane and a tram in the street share that lane, so each other too (a rider rode
+  // into a standing tram, and the cars behind it followed the rider)
+  const direct = lanes.map(l => l.shares.slice());
+  for (const l of lanes)
+    for (const a of direct[l.id])
+      for (const b of direct[a.lane]) {
+        if (b.lane === l.id || l.shares.some(s => s.lane === b.lane)) continue;
+        // a's stretch on the middle lane [otherFrom, otherTo] and b's [from, to]: their overlap, mapped back onto l and on to b's lane
+        const lo = Math.max(Math.min(a.otherFrom, a.otherTo), b.from), hi = Math.min(Math.max(a.otherFrom, a.otherTo), b.to);
+        if (hi - lo < 1) continue;
+        const back = (m: number) => a.from + (m - a.otherFrom) / ((a.otherTo - a.otherFrom) || 1) * (a.to - a.from);
+        const on = (m: number) => b.otherFrom + (m - b.from) / ((b.to - b.from) || 1) * (b.otherTo - b.otherFrom);
+        l.shares.push({ lane: b.lane, from: back(lo), to: back(hi), otherFrom: on(lo), otherTo: on(hi) });
+      }
   // a lane that opens or closes beside another (a pocket, a merging lane) is a car's only where it is a car's width and more from
   // it: the export's open range is by its width (1.5 m), where its line is still between the two
   for (const l of lanes) {

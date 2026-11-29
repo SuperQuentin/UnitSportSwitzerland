@@ -117,8 +117,9 @@ for (let i = 1; i <= steps; i++) {
       const ca = sim.cars[a], cb = sim.cars[b];
       const key = [name(ca.mode), name(cb.mode)].sort().join("/");
       pairCount.set(key, (pairCount.get(key) ?? 0) + 1);
-      if (firstOverlaps.length < 8)
-        firstOverlaps.push(`t=${sim.t.toFixed(1)} ${name(ca.mode)} ${ca.id} (lane ${ca.lane} ${lanes[ca.lane].kind} s ${ca.s.toFixed(1)}) and ${name(cb.mode)} ${cb.id} (lane ${cb.lane} ${lanes[cb.lane].kind} s ${cb.s.toFixed(1)})`);
+      // (the first three of each pair of modes)
+      if (firstOverlaps.filter(x => x.includes(`[${key}]`)).length < 3)
+        firstOverlaps.push(`[${key}] t=${sim.t.toFixed(1)} ${name(ca.mode)} ${ca.id} (lane ${ca.lane} ${lanes[ca.lane].kind} s ${ca.s.toFixed(1)}) and ${name(cb.mode)} ${cb.id} (lane ${cb.lane} ${lanes[cb.lane].kind} s ${cb.s.toFixed(1)})`);
     }
   }
 }
