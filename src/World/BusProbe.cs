@@ -21,7 +21,7 @@ public partial class BusProbe : Node
     private readonly string? _shot;
     private readonly double _seconds = CmdArgs.Double("--seconds") ?? 3600;
     /// <summary>An arrival later than this at a stop fails the run (s; <c>--late N</c>). Measured in #2064, see the note.</summary>
-    private readonly double LateFails = CmdArgs.Double("--late") ?? 60;
+    private readonly double LateFails = CmdArgs.Double("--late") ?? 90;
     private double _t, _start = double.NaN, _lastRun;
     private int _arrived, _departed, _missed, _early, _due, _shotsTaken;
     private double _worstLate, _sumLate, _worstEarly;

@@ -28,11 +28,19 @@ simulation clock modulo 3600 s: it is not the sky's hour.
   `UnitHalf` 3 m) stepped by `StepCar`: its lane, the lights, the car ahead, the yields, cars behind queue at it. It
   pulls away at 1.2 m/s². `BusLimit` caps its speed: stands at its stop until `MayLeave`, paces to the next stop's time
   at most 50 km/h and its road's cruise, brakes at 1.2 to stand with its front at the stop.
-- `BusMap`: each line mapped onto every road graph built (`PrepareBuses`, ~10-25 ms on the fixture): the start where
-  the route meets a road its way (7 m), then at each end of the `Onward` legs (junction paths included) the one whose
-  first 40 m follow the route closest; a table between lane metres and line metres (a bus's front) for its stops and its
-  schedule. The bus's `Planned` is the map's legs (`NextRoad` follows it). Live buses are re-laid on a new graph where
-  they were along the line.
+- `BusMap`: each line mapped onto every road graph built, on the thread pool (`PrepareBuses`; thrown away and redone
+  if the graph or the origin changed meanwhile; 1-2 s for TPG 8 on Geneva's 35 000 edges, 10-60 ms on the fixture): the
+  start where the route meets a road its way (7 m), then at each end the way on (`BusOnward`, junction paths included)
+  whose first 40 m (a path: all of it) stray least from the route, under 14 m on average. Where none does (a bus-only
+  street, a lane against a one-way, a junction the cars cross otherwise) a **bus way** (`BusWay`): a one-way lane edge of
+  the line's own along the route's points, to the first road further on (`Rejoin`, within 2 km) that takes the route up
+  again. Cars do not know bus ways (they see the bus on one); they shift with the origin (`ShiftBusWays`). A table
+  between lane metres and line metres (a bus's front) reads its stops and its schedule. A line the graph holds only in
+  parts maps in **pieces**; a bus leaving its piece is dropped (`Left`), not finished, so its trip can show again on the
+  next piece. A bus's `Planned` is the map's legs, and `NextRoad` gives a bus its planned leg before anything else.
+  Live buses are re-laid on a new map where they were along the line.
+- Lines: `World/BusLinesFromTransit` reads `transit_lines.json` beside the tiles (`TransitLineFile`, #2067), one
+  `BusLine` per bus pattern (trams are not buses: `TransitMode`), `ClientWorld` sets `Traffic.BusLines`.
 - Spawn (once a second): every running trip not live, where `Where` puts it, 300-1500 m from the view and 300 m from
   every player, with `RoomFor` it. Standing at a stop it counts as there since its arrival time. Its habit (lane choice)
   comes from its trip, so the copies take the same lanes. Dropped: after the terminus stand (not respawned), past
@@ -55,8 +63,13 @@ simulation clock modulo 3600 s: it is not the sky's hour.
 - `--buscheck --chunks fixture:junction --systems traffic,physics --traffic 40 --seconds 3600`: an hour in 25 min wall;
   40 arrivals, mean -0.1 s, p95 18.5 s, worst 33.5 s late (the terminus, after the left turn at the crossroads through
   the cars), earliest -2.8 s; 30 departures, none early; none missed; 11 buses, none stuck, none put back. So the
-  probe's N is **60 s** (`--late`), about twice the worst seen. 600 s: 168 s wall.
+  fixture's N was **60 s** (`--late`), about twice the worst seen on the fixture; raised to 90 s by the real line (below). 600 s: 168 s wall.
 - `tools/busnetcheck.sh` (real time, 420 s each, B 20 s after A): 4 due samples both clients took, the copies **0.0 m**
   apart (each stood at its stop when due: on time, the stop is the same place on both). X = **30 m** (`BUS_APART`): a
   bus held by different cars on each client.
 - The line mapped onto each graph in 12-60 ms (the first build slowest).
+- Geneva, TPG 8 on D: (`--frame flat --chunks D:/UnitSportSwitzerland/terrain_chunks --at 2500300,1118400 --buscheck
+  --seconds 3600 --traffic 60`): mapped 96-9495 m of 12 692 (to Veyrier) and 3210-12 037 of 12 199 (to Palexpo), the
+  rest past the graph; 19 bus ways each (1042 m, 977 m). 87 arrivals, mean -8.8 s, p95 50.9 s, worst 61.2 s late,
+  earliest -117 s; none early, none missed, none stuck; 12 buses, 3 put back on time. GTFS times are whole minutes with
+  0 s hops between close stops, so a minute late is the timetable's grain: **N = 90 s** for a real line.

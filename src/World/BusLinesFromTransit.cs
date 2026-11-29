@@ -1,0 +1,48 @@
+using UnitSport.Core;
+using UnitSport.Terrain.Format;
+
+namespace UnitSport.World;
+
+/// <summary>The baked lines (#2064, <see cref="TransitLineFile"/>) as the traffic runs them: one <see cref="BusLine"/> per pattern.</summary>
+public static class BusLinesFromTransit
+{
+    /// <summary>The lines in <paramref name="chunksDir"/>'s <c>transit_lines.json</c>; none without the file.</summary>
+    public static List<BusLine> Load(string chunksDir)
+    {
+        try { return From(TransitLineFile.Load(chunksDir)); }
+        catch (Exception x)
+        {
+            Godot.GD.PushWarning($"[buses] {TransitLineFile.FileName} not read: {x.Message}");
+            return new();
+        }
+    }
+
+    public static List<BusLine> From(IEnumerable<TransitLine> lines)
+    {
+        var all = new List<BusLine>();
+        foreach (var line in lines)
+        {
+            if (line.Mode != TransitMode.Bus) continue;
+            for (int p = 0; p < line.Patterns.Count; p++)
+            {
+                var pattern = line.Patterns[p];
+                if (pattern.Route.Count < 2 || pattern.Stops.Count < 2) continue;
+                var trips = new List<BusTrip>();
+                foreach (var t in line.Trips)
+                {
+                    if (t.Pattern != p || t.ArriveS.Length != pattern.Stops.Count || t.DepartS.Length != pattern.Stops.Count) continue;
+                    trips.Add(new BusTrip(t.ArriveS.Select(a => (double)(t.StartS + a)).ToArray(), t.DepartS.Select(d => (double)(t.StartS + d)).ToArray()));
+                }
+                if (trips.Count == 0) continue;
+                try
+                {
+                    var timetable = new BusTimetable(pattern.Stops.Select(s => s.DistanceM).ToArray(), trips, line.PeriodS);
+                    all.Add(new BusLine($"{line.Number} {pattern.Headsign}".Trim(), pattern.Route.Select(r => GlobalPos.FromEcef(r.Pos)).ToArray(),
+                        timetable, pattern.Route.Select(r => r.DistanceM).ToArray()));
+                }
+                catch (ArgumentException x) { Godot.GD.PushWarning($"[buses] line {line.Number} pattern {p} left out: {x.Message}"); }
+            }
+        }
+        return all;
+    }
+}

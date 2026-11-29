@@ -939,6 +939,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // reading the same file
             _traffic.LoadWorldEndpoints(Terrain.Format.TrafficEndpointsFile.Read(System.IO.Path.Combine(chunkDir, Terrain.Format.TrafficEndpointsFile.FileName)));
             _traffic.GeneratorRate = (float)(CmdArgs.Double("--traffic-rate") ?? 1.0);
+            // the timetabled buses' lines (#2064): transit_lines.json beside the tiles, every client reading the same file
+            World.Traffic.BusLines = World.BusLinesFromTransit.Load(chunkDir);
         }
         if (Systems.On(Systems.Npcs) && World.NpcWatch.FromArgs() is { } npcWatch) AddChild(npcWatch);
         if (_traffic != null && World.TrafficProbe.ParseArgs() is { Requested: true } tcheck)
