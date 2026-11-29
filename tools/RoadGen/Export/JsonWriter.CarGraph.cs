@@ -780,7 +780,7 @@ public static partial class JsonWriter
 
         private void Conflicts()
         {
-            // the lanes that meet others: every junction lane (cars', riders', crossings, trams') and, for the zebras over them, the
+            // the lanes that meet others: every junction lane (cars', riders', crossings, trams') and, for the crossings over them, the
             // road lanes of cars and riders
             var meet = new List<int>();
             for (int i = 0; i < _lanes.Count; i++)
@@ -813,7 +813,8 @@ public static partial class JsonWriter
                     for (int y = x + 1; y < list.Count; y++)
                     {
                         var (a, b) = (_lanes[meet[list[x]]], _lanes[meet[list[y]]]);
-                        bool zebra = !a.Junction && b.Crossing == "zebra" || !b.Junction && a.Crossing == "zebra";
+                        // (a crossing over a road lane, lit or not: the band reaches onto the lanes before and past the junction paths)
+                        bool zebra = !a.Junction && b.Crossing is "zebra" or "lit" or "tramYield" || !b.Junction && a.Crossing is "zebra" or "lit" or "tramYield";
                         if (a.Junction && b.Junction || zebra) pairs.Add((Math.Min(list[x], list[y]), Math.Max(list[x], list[y])));
                     }
             foreach (var (ia, ib) in pairs)

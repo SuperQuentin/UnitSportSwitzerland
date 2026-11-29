@@ -309,40 +309,41 @@ public static partial class JsonWriter
                 int si = tram[k];
                 var seg = _segments[si].Seg;
                 var line = lines[k].ToList();
-                var cum = Cumulative(line);
-                // the cut arcs and whose they are
-                var arcs = new List<(double Arc, int Cut)> { (0, -1), (cum[^1], -1) };
-                for (int c = 0; c < cuts.Count; c++)
+                var lineCum = Cumulative(line);
+                var normals = Normals(line);
+                bool embedded = seg.Attributes.Has(RoadAttrFlags.Embedded);
+                bool doubleTrack = (seg.Flags & RoadFlags.DoubleTrack) != 0;
+                bool both = ways[k] == 0 || doubleTrack;
+                // a double track: each direction on its right track (as a train), the tram paths' ends on that track's line
+                double offset = doubleTrack ? RoadFormat.TrackOffset(seg.Flags) : 0;
+                foreach (bool fwd in (ReadOnlySpan<bool>)[true, false])
                 {
-                    var (arc, d) = ProjectOn(line, cum, cuts[c].At);
-                    if (d < 0.75) arcs.Add((arc, c));
-                }
-                arcs.Sort((a, b) => a.Arc != b.Arc ? a.Arc.CompareTo(b.Arc) : a.Cut.CompareTo(b.Cut));
-                for (int i = 0; i + 1 < arcs.Count; i++)
-                {
-                    var (a0, c0) = arcs[i];
-                    var (a1, c1) = arcs[i + 1];
-                    if (a1 - a0 < 0.3) continue;
-                    // the track between two ends of one core's paths lies under them
-                    if (c0 >= 0 && c1 >= 0 && ReferenceEquals(cuts[c0].Cap, cuts[c1].Cap)) continue;
-                    var piece = SubLine(line, cum, a0, a1);
-                    bool embedded = seg.Attributes.Has(RoadAttrFlags.Embedded);
-                    bool both = ways[k] == 0 || (seg.Flags & RoadFlags.DoubleTrack) != 0;
-                    double offset = (seg.Flags & RoadFlags.DoubleTrack) != 0 ? RoadFormat.TrackOffset(seg.Flags) : 0;
-                    foreach (bool fwd in (ReadOnlySpan<bool>)[true, false])
+                    if (!both && (fwd ? ways[k] < 0 : ways[k] > 0)) continue;
+                    // the direction's whole track (in its travel order), then cut where the tram paths begin or end on it
+                    var whole = LaneFrom(line, lineCum, normals, lineCum.ToList(), _ => (fwd ? 1 : -1) * offset, _ => true, fwd);
+                    var track = whole.Pts;
+                    var cum = whole.Cum;
+                    var arcs = new List<(double Arc, int Cut)> { (0, -1), (cum[^1], -1) };
+                    for (int c = 0; c < cuts.Count; c++)
                     {
-                        if (!both && (fwd ? ways[k] < 0 : ways[k] > 0)) continue;
-                        var pcum = Cumulative(piece);
-                        var normals = Normals(piece);
-                        var samples = pcum.ToList();
-                        var lane = LaneFrom(piece, pcum, normals, samples, _ => (fwd ? 1 : -1) * offset, _ => true, fwd);
-                        lane.Kind = "rail";
-                        lane.Modes = ModeTram;
-                        lane.Segment = si;
-                        lane.Forward = fwd;
-                        lane.SpeedKmh = embedded ? 40 : 50;
-                        lane.HalfWidth = ConflictPoints.TramBody;
-                        (lane.From, lane.To) = fwd ? (piece[0], piece[^1]) : (piece[^1], piece[0]);
+                        var (arc, d) = ProjectOn(track, cum, cuts[c].At);
+                        if (d < 0.75) arcs.Add((arc, c));
+                    }
+                    arcs.Sort((a, b) => a.Arc != b.Arc ? a.Arc.CompareTo(b.Arc) : a.Cut.CompareTo(b.Cut));
+                    for (int i = 0; i + 1 < arcs.Count; i++)
+                    {
+                        var (a0, c0) = arcs[i];
+                        var (a1, c1) = arcs[i + 1];
+                        if (a1 - a0 < 0.3) continue;
+                        // the track between two ends of one core's paths lies under them
+                        if (c0 >= 0 && c1 >= 0 && ReferenceEquals(cuts[c0].Cap, cuts[c1].Cap)) continue;
+                        var piece = SubLine(track, cum, a0, a1);
+                        var lane = new GLane
+                        {
+                            Kind = "rail", Modes = ModeTram, Segment = si, Forward = fwd, SpeedKmh = embedded ? 40 : 50, HalfWidth = ConflictPoints.TramBody,
+                            Pts = piece, Cum = Cumulative(piece), From = piece[0], To = piece[^1],
+                        };
+                        lane.OpenTo = lane.Length;
                         rails.Add(_lanes.Count);
                         _lanes.Add(lane);
                     }
