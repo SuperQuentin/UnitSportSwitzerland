@@ -53,7 +53,7 @@ public partial class Traffic
         if (GeneratorsOnly) return _endpointModes;
         var s = GameSettings.Current;
         return (s.TrafficWalkers > 0 ? Bit(MoverKind.Walker) : 0u) | (s.TrafficRiders > 0 ? Bit(MoverKind.Rider) : 0u)
-            | (s.Trams > 0 ? Bit(MoverKind.Tram) : 0u);
+            | (s.Trams > 0 || TramLines.Count > 0 ? Bit(MoverKind.Tram) : 0u);   // (#2070: a tram line's timetabled trams need the graph too)
     }
 
     /// <summary>The modes' graphs for one rebuild (on the worker thread): each wanted mode's builder, the others none.</summary>
@@ -336,6 +336,9 @@ public partial class Traffic
         foreach (var t in _trams)
             foreach (var u in t.Units) _byBody.Remove(u.GetInstanceId());
         _trams.Clear();
+        // the timetabled ones (#2070) were among them
+        _tramSet.Vehicles.Clear();
+        _tramSet.Live.Clear();
         _crossers.Clear();
     }
 
@@ -348,21 +351,22 @@ public partial class Traffic
     /// A tram of <paramref name="lengths"/>.Length box sections (#1060, each <see cref="TramLook"/>'s width and height, its own
     /// length, <paramref name="gap"/> m between them) with its head <paramref name="arc"/> m along <paramref name="edge"/>, going
     /// <paramref name="forward"/>, at <paramref name="cruise"/> m/s: a <see cref="Vehicle"/> like a train, its sections at fixed
-    /// offsets on one route. Added to the trams.
+    /// offsets on one route. Added to the trams. Its livery at random, or <paramref name="livery"/> (a line's, #2070).
     /// </summary>
-    private Vehicle AddTram(LaneEdge edge, bool forward, float arc, float[] lengths, float gap, float cruise)
+    private Vehicle AddTram(LaneEdge edge, bool forward, float arc, float[] lengths, float gap, float cruise, int? livery = null)
     {
         var offsets = new float[lengths.Length];
         var units = new Node3D[lengths.Length];
-        int livery = _rng.Next();
+        int look = livery ?? _rng.Next();
         float back = 0f;
         for (int i = 0; i < lengths.Length; i++)
         {
             offsets[i] = back + lengths[i] * 0.5f;
             back += lengths[i] + gap;
             var size = new Vector3(TramLook.Size.X, TramLook.Size.Y, lengths[i]);
-            var (body, lamps) = Avatar.TrafficModeMeshBuilder.TramSection(livery, lengths[i], i == 0, i == lengths.Length - 1,
-                i == lengths.Length / 2, i > 0);
+            // (undrawn, #2062 P1: no mesh built; BoxUnit makes a bare body)
+            var (body, lamps) = Drawn ? Avatar.TrafficModeMeshBuilder.TramSection(look, lengths[i], i == 0, i == lengths.Length - 1,
+                i == lengths.Length / 2, i > 0) : (null!, null!);
             units[i] = BoxUnit(MoverKind.Tram, size, TramLook.Drawn, out _, body, lamps);
             units[i].Name = $"Tram{i}";
         }
@@ -373,16 +377,21 @@ public partial class Traffic
         return v;
     }
 
-    /// <summary>The trams' tick (#1060): spawns (<c>SpawnTram</c>, four times a second while there are fewer than wanted), steps (<c>StepTram</c>), the cull.</summary>
+    /// <summary>
+    /// The trams' tick (#1060): spawns (<c>SpawnTram</c>, four times a second while there are fewer than wanted), steps
+    /// (<c>StepTram</c>), the cull. The timetabled trams (#2070) are stepped here too but spawned and dropped by their lines
+    /// (<see cref="StepBuses"/>): they count neither against the wanted number nor in the cull.
+    /// </summary>
     private void StepTrams(Vector3 focus, float dt, int want)
     {
+        int timed = _tramSet.Vehicles.Count;
         if (!GeneratorsOnly && _tramLines is { Edges.Count: > 0 } && (_tramTimer -= dt) <= 0)
         {
             _tramTimer = 0.25;
-            if (_trams.Count < want) SpawnTram(focus);
+            if (_trams.Count - timed < want) SpawnTram(focus);
         }
         foreach (var t in _trams) StepTram(t, dt);
-        Cull(_trams, focus, TramLook.Despawn, GeneratorsOnly ? int.MaxValue : want);
+        Cull(_trams, focus, TramLook.Despawn, GeneratorsOnly ? int.MaxValue : want + timed);
     }
 
     /// <summary>
