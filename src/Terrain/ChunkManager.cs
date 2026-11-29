@@ -2659,6 +2659,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         .. CatenaryBuilder.BuildCollisionFaces(roadTile),   // overhead line masts (#1052)
                         .. ParkingBuilder.BuildCollisionFaces(roadTile),   // car park props (#499)
                         .. StopBuilder.BuildCollisionFaces(roadTile),   // stop totems and furniture (#2071)
+                        .. Rail.RailPlatformBuilder.BuildCollisionFaces(roadTile),   // railway platforms (#2087)
                         .. SignalBuilder.BuildCollisionFaces(roadTile),     // traffic-light poles (#350)
                         .. RoadStreetBuilder.BuildCollisionFaces(roadTile)]);   // sidewalks and kerbs (#119)
                     bores = RoadTunnels.Bores(roadTile);
