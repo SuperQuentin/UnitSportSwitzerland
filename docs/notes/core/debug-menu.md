@@ -73,6 +73,8 @@
   cross an exit's crossing with its walkers (a permissive conflict: riders turning right) for as long as walkers are on it
   (their green to the last across, through their yellow and red); a protected turn, kept apart by the times, never.
   Trails and movers redraw every frame, the other tools five times a second. The debug lines' material is alpha-blended.
+- **Buses** (#2064, `world/traffic-buses`): `buslines`, `timetable`, `departures` (the routes and stops, a label and ghost per
+  trip, the nearest stop's next departures and the stats in the readout).
 - **Lane plan** (#1181, `lanes`, `Terrain/LanePlanDebug`): the junction planner's cross-sections within 650 m seen from
   above, over everything (no depth test): every street, `TRNS` transition piece and junction core as its strips coloured by
   kind (legend top right: car lane arriving blue / leaving cyan / neither grey, turn pocket violet (an arriving lane with no

@@ -18,13 +18,19 @@ export type Selection =
   | { kind: "crossing"; id: string }
   | null;
 
-export interface Built { region: Region; layers: Layer[]; lit: Lit[]; text: string }
+/** A build: RoadGen's export drawn once, and the design it was built from (its text and objects). */
+export interface Built { region: Region; layers: Layer[]; lit: Lit[]; text: string; design: Design }
 
 export interface Scene {
   design: Design;
   built: Built | null;
-  /** The design differs from the build's (or a build is under way): the build is drawn grey and the preview over it. */
-  stale: boolean;
+  /**
+   * What of the build is stale (#2097): null nothing; the km tiles ("i,j" from the area's origin) the edits waiting for their build
+   * may change, drawn grey with the preview over them; "all" (a design swapped in, the area changed) the whole build.
+   */
+  stale: Set<string> | "all" | null;
+  /** The tiles the last build replaced, outlined while `alpha` fades from 1 to 0. */
+  flash: { tiles: Set<string>; alpha: number } | null;
   selection: Selection;
   hoverRoad: string | null;
   hoverNode: Pt | null;
@@ -35,6 +41,11 @@ export interface Scene {
   snap: { at: Pt; kind: "node" | "line" } | null;
   /** The lights' clock (s). */
   t: number;
+  /**
+   * The cars (#2109, ../traffic-view.ts's draw), in plan space: the context in the plan's transform, `scale` its pixels per metre,
+   * `box` what is in view (plan metres). Drawn over the build, under a stale area's grey.
+   */
+  cars?: (ctx: CanvasRenderingContext2D, scale: number, box: { x0: number; y0: number; x1: number; y1: number }) => void;
 }
 
 export const AMBER = "#f9b81a";
@@ -79,19 +90,50 @@ export class Renderer {
     const s = this.planTransform();
     this.area(sc.design, s);
 
+    const all = sc.stale === "all" || !sc.built;
     if (sc.built) {
-      if (sc.stale) { ctx.filter = "grayscale(1)"; ctx.globalAlpha = 0.45; }
+      if (all) { ctx.filter = "grayscale(1)"; ctx.globalAlpha = 0.45; }
       drawLayers(ctx, sc.built.layers, s);
-      if (!sc.stale) drawLit(ctx, sc.built.region, sc.built.lit, sc.t, -1, s);
+      if (!all) drawLit(ctx, sc.built.region, sc.built.lit, sc.t, -1, s);
       ctx.filter = "none"; ctx.globalAlpha = 1;
-      if (!sc.stale) this.poles(sc.built.region, s);
+      if (!all) this.poles(sc.built.region, s);
+      if (sc.cars) {
+        const hw = this.canvas.clientWidth / 2 / this.view.scale, hh = this.canvas.clientHeight / 2 / this.view.scale;
+        sc.cars(ctx, s, { x0: this.view.x - hw, x1: this.view.x + hw, y0: this.view.y - hh, y1: this.view.y + hh });
+        ctx.lineWidth = 1; ctx.globalAlpha = 1;
+      }
     }
-    const preview = !sc.built || sc.stale;
-    for (const r of sc.design.roads) {
-      if (preview) this.road(r, s);
-      else this.centreline(r, s);
+    if (all) {
+      for (const r of sc.design.roads) this.road(r, s);
+      for (const c of sc.design.crossings) this.zebra(sc.design, c.road, c.along, s);
+    } else {
+      // only the tiles a running rebuild will replace: the build grey there, the preview over it
+      if (sc.stale instanceof Set && sc.stale.size > 0) {
+        ctx.save();
+        this.tilePath(sc.stale);
+        ctx.clip();
+        ctx.fillStyle = "#dfe8cf";
+        ctx.fill();
+        ctx.filter = "grayscale(1)"; ctx.globalAlpha = 0.45;
+        drawLayers(ctx, sc.built!.layers, s);
+        ctx.filter = "none"; ctx.globalAlpha = 1;
+        for (const r of sc.design.roads) this.road(r, s);
+        for (const c of sc.design.crossings) this.zebra(sc.design, c.road, c.along, s);
+        ctx.restore();
+        this.planTransform();
+        this.tilePath(sc.stale);
+        ctx.strokeStyle = "rgba(60,70,50,0.5)"; ctx.lineWidth = 1.5 / s; ctx.setLineDash([6 / s, 4 / s]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      for (const r of sc.design.roads) this.centreline(r, s);
     }
-    if (preview) for (const c of sc.design.crossings) this.zebra(sc.design, c.road, c.along, s);
+    if (sc.flash && sc.flash.tiles.size > 0) {
+      this.tilePath(sc.flash.tiles);
+      ctx.strokeStyle = `rgba(249,184,26,${(0.9 * sc.flash.alpha).toFixed(3)})`;
+      ctx.lineWidth = 3 / s;
+      ctx.stroke();
+    }
     this.errors(sc, s);
     this.selection(sc, s);
     this.drawingLine(sc, s);
@@ -115,6 +157,16 @@ export class Renderer {
       ctx.stroke();
     }
     this.scaleBar();
+  }
+
+  /** The km tiles ("i,j" from the area's origin) as one path of squares, in plan space. */
+  private tilePath(tiles: Set<string>) {
+    const { ctx } = this;
+    ctx.beginPath();
+    for (const k of tiles) {
+      const [i, j] = k.split(",").map(Number);
+      ctx.rect(i * 1000, -(j + 1) * 1000, 1000, 1000);
+    }
   }
 
   private area(d: Design, s: number) {

@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { newDesign, readDesign, writeDesign, type Pt } from "./src/editor/design.ts";
-import { addRoad, deleteNode, isRoadEnd, moveNode, signalAt, toggleCrossing, toggleSignal, usesAt } from "./src/editor/edit.ts";
+import { addRoad, clone, deleteNode, isRoadEnd, moveNode, signalAt, staleTiles, toggleCrossing, toggleSignal, usesAt } from "./src/editor/edit.ts";
 import { length } from "./src/editor/geom.ts";
 import { section } from "./src/editor/profile.ts";
 
@@ -53,6 +53,20 @@ void id;
 deleteNode(d, [520, 510]);
 ok(d.signals.length === 0, "deleting the junction's point drops its lights");
 ok(d.crossings.every(x => d.roads.some(r => r.id === x.road)), "no crossing left on a road that is gone");
+
+// the stale area a rebuild greys (#2097): an edit's tiles and their margin, not the whole plan; the frame changed: all of it
+const ex = readDesign(example);
+const moved = clone(ex);
+const a0 = moved.roads.find(r => r.id === "A0")!;
+moveNode(moved, a0.points[0], [a0.points[0][0] + 20, a0.points[0][1]]);
+const changedRoads = ex.roads.filter(r => JSON.stringify(r) !== JSON.stringify(moved.roads.find(x => x.id === r.id))).map(r => r.id);
+ok(changedRoads.join() === "A0", `an edit of a loaded design changes that road alone, the others byte for byte as loaded (${changedRoads.length}: ${changedRoads.slice(0, 5).join(", ")})`);
+const stale = staleTiles(ex, moved);
+ok(stale !== "all" && stale.size >= 1 && stale.size <= 4 && stale.has("0,2"), `a dead end moved greys its own tiles only (${stale === "all" ? "all" : [...stale].join(" ")} of ${ex.area.tilesE * ex.area.tilesN})`);
+const renamed = clone(ex);
+renamed.name = "other";
+ok(staleTiles(ex, renamed) === "all", "a renamed design (a whole build) greys all of it");
+ok((staleTiles(ex, clone(ex)) as Set<string>).size === 0, "no edit, nothing grey");
 
 console.log(bad === 0 ? "[editor-check] RESULT: ok" : `[editor-check] RESULT: FAILED ${bad}`);
 process.exit(bad === 0 ? 0 : 2);
