@@ -48,7 +48,8 @@ public static class OsmOverlay
     private static readonly HashSet<string> IgnoredHighways =
         ["proposed", "construction", "platform", "bus_stop", "elevator", "corridor", "abandoned", "razed", "no"];
 
-    public sealed record TlmLine(string Uuid, int Part, string Objektart, bool Divided, double[] E, double[] N, double HalfWidth);
+    /// <summary>A TLM road line part; <see cref="Z"/> its surveyed heights (LHN95), read for the bus routes (#2064).</summary>
+    public sealed record TlmLine(string Uuid, int Part, string Objektart, bool Divided, double[] E, double[] N, double HalfWidth, double[]? Z = null);
 
     /// <summary>An OSM way, or the piece of one inside the region; <see cref="Refs"/> are its node ids, one per vertex.</summary>
     public sealed record OsmWay(long Id, double[] E, double[] N, Dictionary<string, string> Tags, long[]? Refs = null)
@@ -118,7 +119,7 @@ public static class OsmOverlay
         return 0;
     }
 
-    private static List<TlmLine> LoadTlm(string gpkg, TileRegion region)
+    internal static List<TlmLine> LoadTlm(string gpkg, TileRegion region)
     {
         var lines = new List<TlmLine>();
         using var conn = GeoPackageReader.Open(gpkg);
@@ -141,7 +142,7 @@ public static class OsmOverlay
             var parts = GeoPackageReader.ParseLines((byte[])r.GetValue(3));
             for (int p = 0; p < parts.Count; p++)
                 if (parts[p].Count >= 2)
-                    lines.Add(new TlmLine(uuid, p, objektart, (flags & RoadFlags.Divided) != 0, parts[p].E, parts[p].N, half));
+                    lines.Add(new TlmLine(uuid, p, objektart, (flags & RoadFlags.Divided) != 0, parts[p].E, parts[p].N, half, parts[p].Z));
         }
         return lines;
     }

@@ -59,6 +59,8 @@ public static partial class TileRewriter
         string? OsmOverlay = null,
         /// <summary><c>tram_stops.tsv</c> (#1057, the preprocessor's <c>--tram-stops</c>); null or missing = no tram stops.</summary>
         string? TramStops = null,
+        /// <summary><c>transit_lines.json</c> (#2064, the preprocessor's <c>--transit</c>); null or missing = no bus stops.</summary>
+        string? TransitLines = null,
         /// <summary>Leave rewritten tiles that have no raw input alone instead of refusing.</summary>
         bool SkipRewritten = false,
         /// <summary>
@@ -349,6 +351,8 @@ public static partial class TileRewriter
         public GantryContext? Gantries { get; init; }
         /// <summary>The region's tram stops on the inputs' plane (#1057, #1507); null = read <see cref="Options.TramStops"/>.</summary>
         public List<(string Name, Vec2 At)>? TramStops { get; init; }
+        /// <summary>The region's bus stops on the inputs' plane (#2064); null = read <see cref="Options.TransitLines"/>.</summary>
+        public List<BusStop>? BusStops { get; init; }
         /// <summary>The plane the inputs are on and its tiles (#1507); LV95 unless a frame says otherwise.</summary>
         public IUnits Units { get; init; } = Lv95Units.Instance;
     }
@@ -396,6 +400,8 @@ public static partial class TileRewriter
         private Footprints buildings = null!;
         /// <summary>The region's tram stops (#1057, <see cref="Options.TramStops"/>), none without the file.</summary>
         private readonly List<(string Name, Vec2 At)> tramStops = inputs.TramStops ?? (options.TramStops is { } stopsPath ? ReadAllTramStops(stopsPath) : []);
+        /// <summary>The region's bus stops (#2064, <see cref="Options.TransitLines"/>), none without the file.</summary>
+        private readonly List<BusStop> busStops = inputs.BusStops ?? (options.TransitLines is { } linesPath ? ReadBusStops(linesPath) : []);
 
         /// <summary>
         /// Rewrites one block: its tiles and a halo of <see cref="Options.Halo"/> read for context;
@@ -917,6 +923,8 @@ public static partial class TileRewriter
                         inputs.Gantries);
                 // the tram stops' signs beside their tracks (#1057), where the preprocessor found stops (--tram-stops)
                 if (tramStops.Count > 0) EmitTramStops(tramStops, new TramNet(result), block, signs, netStats.LayoutWrite);
+                // the timetabled lines' bus stop signs at the kerb (#2064), where the preprocessor wrote lines (--transit)
+                if (busStops.Count > 0) EmitBusStops(busStops, result, block, signs, netStats.LayoutWrite);
                 // the tram beds the walkers' crossings at lights cross, paved under them (#1179)
                 PaveTrackCrossings(output, signalRecords, paint, rails, netStats.LayoutWrite);
 

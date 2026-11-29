@@ -50,9 +50,12 @@ public sealed class HouseLayout
         NumberHandling = JsonNumberHandling.Strict,
     };
 
-    public string ToJson() => JsonSerializer.Serialize(this, Json);
+    /// <summary><see cref="Json"/> over the generated metadata (#2088): what this file's own reads and writes use.</summary>
+    internal static readonly JsonSerializerOptions GeneratedJson = TerrainJson.Generated(Json);
 
-    public static HouseLayout? FromJson(string json) => JsonSerializer.Deserialize<HouseLayout>(json, Json);
+    public string ToJson() => JsonSerializer.Serialize(this, TerrainJson.Info<HouseLayout>(GeneratedJson));
+
+    public static HouseLayout? FromJson(string json) => JsonSerializer.Deserialize(json, TerrainJson.Info<HouseLayout>(GeneratedJson));
 
     /// <summary>
     /// Every problem with this layout, empty when it is fine. <paramref name="footprint"/> is the
@@ -441,7 +444,7 @@ public static class HouseLayouts
         if (!doc.RootElement.TryGetProperty("layouts", out var list)) return all;
         foreach (var e in list.EnumerateArray())
         {
-            var l = e.Deserialize<HouseLayout>(HouseLayout.Json);
+            var l = e.Deserialize(TerrainJson.Info<HouseLayout>(HouseLayout.GeneratedJson));
             if (l == null) continue;
             var problems = l.Validate(null);
             if (problems.Count > 0) { warn?.Invoke($"house layout {l.Egid}: {problems[0]}"); continue; }

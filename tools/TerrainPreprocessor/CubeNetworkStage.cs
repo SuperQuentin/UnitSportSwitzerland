@@ -97,7 +97,7 @@ public static class CubeNetworkStage
         }
         string Beside(string name) => Path.Combine(osm, name);
         var options = new TileRewriter.Options(
-            Halo: halo, Smooth: smooth, OsmOverlay: Beside("osm_overlay.tsv"), TramStops: Beside("tram_stops.tsv"),
+            Halo: halo, Smooth: smooth, OsmOverlay: Beside("osm_overlay.tsv"), TramStops: Beside("tram_stops.tsv"), TransitLines: Path.Combine(region, TransitLineFile.FileName),
             SitgSigns: Beside("sitg_signs.tsv"), Places: Path.Combine(region, PlaceIndex.FileName), KeepPlans: false);
         Console.WriteLine($"cube network: {wanted.Count} leaves in {driver.Frames.Count} frames, blocks of {block}x{block} leaves, halo {halo}");
         var data = RegionData.Load(options, Console.WriteLine);
