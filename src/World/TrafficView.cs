@@ -21,7 +21,13 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
 
     private sealed class Car
     {
-        public required Node3D Unit;
+        /// <summary>Its units: one for a car, each section of a bus (#2062 P6), the head first.</summary>
+        public required Node3D[] Units;
+        /// <summary>Each unit's middle behind the head along the path (m): 0 for a car.</summary>
+        public float[] Offsets = [0f];
+        /// <summary>A bus's model (doors, signs, poles), on its head unit.</summary>
+        public Avatar.Transit.TransitVehicle? Model;
+        public bool Doors;
         public TrafficPath? Path, Before;
         public TrafficMotion.Motion Motion;
         /// <summary>The epoch of <see cref="Motion"/>: the path it runs along.</summary>
@@ -54,7 +60,10 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
 
     /// <summary>For checks: the ids drawn, and where car <paramref name="id"/> is drawn at simulation time <paramref name="t"/> (world).</summary>
     public IEnumerable<uint> Ids => _cars.Keys;
-    public Vector3? DrawnAt(uint id, double t) => _cars.TryGetValue(id, out var c) ? Place(c, t)?.Pos : null;
+    public Vector3? DrawnAt(uint id, double t) => _cars.TryGetValue(id, out var c) ? Place(c, t, 0)?.Pos : null;
+
+    /// <summary>For checks: whether car <paramref name="id"/> is a bus with its doors open now.</summary>
+    public bool DoorsOpen(uint id) => _cars.TryGetValue(id, out var c) && c.Doors;
 
     /// <summary>For checks: car <paramref name="id"/> has run past the end of the path it holds at <paramref name="t"/> (held there: its next path is late).</summary>
     public bool PastPath(uint id, double t) => _cars.TryGetValue(id, out var c) && c.Moving && c.Path is { } p
@@ -72,7 +81,8 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
                 break;
             case TrafficWire.Block.Despawns:
                 for (int k = 0; k < h.Count; k++)
-                    if (_cars.Remove(TrafficWire.ReadDespawn(packet, k), out var gone)) gone.Unit.QueueFree();
+                    if (_cars.Remove(TrafficWire.ReadDespawn(packet, k), out var gone))
+                        foreach (var u in gone.Units) u.QueueFree();
                 break;
             case TrafficWire.Block.Paths:
                 var map = _origin.SinceAnchor(new Terrain.Format.EcefPos(h.X, h.Y, h.Z));
@@ -90,12 +100,14 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
         if (_quietedLocal || Traffic.Current is not { } local) return;
         _quietedLocal = true;
         local.CarBudget = () => 0;
+        local.BusesFromServer = true;
         local.ClearAround(local.Focus?.Invoke() ?? Vector3.Zero, 100_000f);
     }
 
     private void Spawn(TrafficWire.Spawn s)
     {
         if (_cars.ContainsKey(s.Id)) return;
+        if (s.Kind is TrafficWire.Kind.Bus or TrafficWire.Kind.Trolleybus) { SpawnBus(s); return; }
         bool van = s.Kind == TrafficWire.Kind.Van;
         var paint = TrafficMeshBuilder.Paints[Mathf.Clamp(s.Look, 0, TrafficMeshBuilder.Paints.Length - 1)];
         var (body, lamps) = TrafficMeshBuilder.Car(paint, van);
@@ -105,9 +117,51 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
         var box = body.GetAabb().Merge(lamps.GetAabb());
         node.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = box.Size }, Position = box.GetCenter() });
         AddChild(node);
-        var car = new Car { Unit = node };
-        _cars[s.Id] = car;
-        if (_early.Remove(s.Id, out var early)) TakePath(early.Path, early.Map);
+        Took(s.Id, new Car { Units = [node] });
+    }
+
+    private void Took(uint id, Car car)
+    {
+        _cars[id] = car;
+        if (_early.Remove(id, out var early)) TakePath(early.Path, early.Map);
+    }
+
+    /// <summary>
+    /// A timetabled bus (#2062 P6) as the client's own were drawn (<see cref="Traffic.ModelUnits"/>: #2071's model, each section its
+    /// own solid unit, the model's doors, signs and poles on the head): its line's number and colours and its trip's destination
+    /// from the lines every peer loads (<see cref="Spawn"/>'s look is the line, its seed the trip); the old blocky bus where the
+    /// model cannot be made.
+    /// </summary>
+    private void SpawnBus(TrafficWire.Spawn s)
+    {
+        BusProbe.UseFixtureLineIfAsked();
+        var kind = s.Kind == TrafficWire.Kind.Trolleybus ? Avatar.Transit.TransitVehicleKind.Trolleybus18 : Avatar.Transit.TransitVehicleKind.Bus12;
+        var line = s.Look < Traffic.BusLines.Count ? Traffic.BusLines[s.Look] : null;
+        var units = Traffic.ModelUnits(kind, 1000f, $"Bus{s.Id}_", out var model);
+        float[] offsets = [0f];
+        if (units != null && model != null)
+        {
+            offsets = Traffic.SectionOffsets(model.Spec, model.Spec.SectionLengths[0] * 0.5f);
+            if (line != null) model.SetDestination(line.Number, line.Colour, line.TextColour, line.Destination((int)s.Seed));
+            if (kind == Avatar.Transit.TransitVehicleKind.Trolleybus18) model.SetPoles(true);
+        }
+        else
+        {
+            var (body, lamps) = TrafficBusMeshBuilder.Bus(s.Look);
+            var node = new AnimatableBody3D { SyncToPhysics = false, Name = $"Bus{s.Id}" };
+            node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = body, MaterialOverride = _body, VisibilityRangeEnd = 1000f }));
+            node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = lamps, MaterialOverride = _lamps, VisibilityRangeEnd = 1000f }));
+            var box = body.GetAabb();
+            node.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = box.Size }, Position = box.GetCenter() });
+            if (line != null) TrafficBusMeshBuilder.Signs(node, line.Number, line.Destination((int)s.Seed));
+            (units, model) = ([node], null);
+        }
+        foreach (var u in units)
+        {
+            u.Visible = false;
+            AddChild(u);
+        }
+        Took(s.Id, new Car { Units = units, Offsets = offsets, Model = model });
     }
 
     private void TakePath(TrafficWire.Path p, OriginShift map)
@@ -149,20 +203,29 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
             if (Mathf.Abs(dS) > TrafficMotion.SnapMetres) dS = dLat = 0f;
             (c.OffS, c.OffLat, c.OffAt) = (dS, dLat, now);
         }
+        bool first = !c.Moving;
         (c.Motion, c.Epoch, c.Moving) = (fresh, m.Epoch, true);
+        // a bus's doors (#2062 P6): opened as it stands at its stop, shut as it leaves
+        bool doors = (m.Flags & TrafficWire.Flags.Doors) != 0;
+        if (c.Model != null && (first || doors != c.Doors))
+        {
+            if (first) c.Model.SnapDoors(doors);
+            else c.Model.SetDoors(doors);
+        }
+        c.Doors = doors;
     }
 
     private static float Decay(Car c, double now) => Mathf.Clamp(1f - (float)(now - c.OffAt) / TrafficMotion.Ease, 0f, 1f);
 
     /// <summary>Where a car is drawn at time <paramref name="t"/>: along its path (the newest covering it), turned along the line there.</summary>
-    private static (Vector3 Pos, Vector3 Forward)? Place(Car c, double t)
+    private static (Vector3 Pos, Vector3 Forward)? Place(Car c, double t, int unit)
     {
         if (!c.Moving || c.Path is not { } path) return null;
         // the path its motion runs along: a new path whose first motion is not here yet leaves the car on the one before
         if (path.Epoch != c.Epoch && c.Before is { } before && before.Epoch == c.Epoch) path = before;
         var (s, _, lat) = TrafficMotion.Predict(c.Motion, t);
         float decay = Decay(c, t);
-        float along = s + c.OffS * decay;
+        float along = s + c.OffS * decay - c.Offsets[unit];
         return path.At(along, lat + c.OffLat * decay);
     }
 
@@ -170,12 +233,13 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
     {
         double now = ClockSync.SimNow;
         foreach (var c in _cars.Values)
-        {
-            if (Place(c, now) is not var (pos, forward)) continue;
-            var dir = forward.LengthSquared() > 1e-6f ? forward : Vector3.Forward;
-            c.Unit.GlobalTransform = new Transform3D(Player.Flyer.Orient(dir, Vector3.Up, Vector3.Forward), pos);
-            c.Unit.Visible = true;
-        }
+            for (int k = 0; k < c.Units.Length; k++)
+            {
+                if (Place(c, now, k) is not var (pos, forward)) continue;
+                var dir = forward.LengthSquared() > 1e-6f ? forward : Vector3.Forward;
+                c.Units[k].GlobalTransform = new Transform3D(Player.Flyer.Orient(dir, Vector3.Up, Vector3.Forward), pos);
+                c.Units[k].Visible = true;
+            }
     }
 
     public void OnOriginShifted(Core.OriginShift shift)

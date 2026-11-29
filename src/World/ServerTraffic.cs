@@ -186,6 +186,7 @@ public partial class ServerTraffic : Node
     private Traffic RunSim(Host h)
     {
         if (h.Sim is { } sim && IsInstanceValid(sim)) return sim;
+        LoadBusLines();
         var traffic = new Traffic(null!, h.Region.Origin)
         {
             Name = $"Traffic{h.Region.Id}",
@@ -208,6 +209,23 @@ public partial class ServerTraffic : Node
         (h.Region.Root as Node ?? this).AddChild(traffic);
         h.Sim = traffic;
         return traffic;
+    }
+
+    private static bool _busLinesLoaded;
+
+    /// <summary>
+    /// The timetabled bus lines the sims run (#2062 P6): <c>transit_lines.json</c> beside the tiles, as every client reads it (so a
+    /// line's index means the same line on every peer), or the fixture's line (<c>--busline fixture|trolley</c>). Trams stay each
+    /// client's own until P4.
+    /// </summary>
+    private static void LoadBusLines()
+    {
+        if (_busLinesLoaded) return;
+        _busLinesLoaded = true;
+        var lines = BusLinesFromTransit.Load(CmdArgs.Value("--transit-dir") ?? TerrainPaths.FindChunkDir());
+        Traffic.BusLines = lines.Where(l => l.Mode == TransitMode.Bus).ToList();
+        BusProbe.UseFixtureLineIfAsked();
+        GD.Print($"[servertraffic] {Traffic.BusLines.Count} timetabled bus lines");
     }
 
     // ---- --servertrafficcheck ----
