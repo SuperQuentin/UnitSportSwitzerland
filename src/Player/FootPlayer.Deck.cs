@@ -248,10 +248,12 @@ public partial class FootPlayer
             ClearDecks();
             return;
         }
+        // a player's train changing form (#2135, FootPlayer.TrainAboard.cs): DeckOn moved to its new key, held until it is here
+        bool holding = FollowMovedDeck();
         // The vehicle under this player stopped being one here (its driver got out: it is a parked
         // vehicle now, or somebody else's, arriving a round trip later). Its deck would follow the
         // driver's walking body: carried on at its last speed until the vehicle is back, then aboard.
-        if (Aboard && (HostNamed(DeckOn) is not { } under || RideOfHost(under) is not { Walkable: true }))
+        if (!holding && Aboard && (HostNamed(DeckOn) is not { } under || RideOfHost(under) is not { Walkable: true }))
         {
             var speed = _decks.TryGetValue(DeckOn, out var gone) ? gone.Velocity : Vector3.Zero;
             var world = Velocity + speed;
@@ -275,7 +277,7 @@ public partial class FootPlayer
         if (_deckScan <= 0) { _deckScan = 0.5; ScanDecks(); }
         PlaceDecks(dt);
 
-        if (!Aboard || !_decks.TryGetValue(DeckOn, out var mine) || SectionFrame(mine.Host, DeckSection) is not { } section) return;
+        if (holding || !Aboard || !_decks.TryGetValue(DeckOn, out var mine) || SectionFrame(mine.Host, DeckSection) is not { } section) return;
         var now = section.GlobalTransform.Orthonormalized();
 
         if (_deckCarried)
@@ -558,6 +560,8 @@ public partial class FootPlayer
             foreach (var set in _decks.Values.OrderBy(s => s.Key == DeckOn ? 0 : 1))
                 foreach (var (deck, body, _) in set.Sections)
                 {
+                    // a train's old form while its riders move to its new one (#2135): not stood in again
+                    if (_deckMoveUntil > 0 && set.Key == _deckMoveFrom) continue;
                     // a vehicle freed since the last deck refresh (a playtest scenario clearing its bus, #751) is skipped until then
                     if (!IsInstanceValid(set.Host) || SectionFrame(set.Host, deck.Section) is not { } node || !IsInstanceValid(node)) continue;
                     var frame = IsInstanceValid(body) && body.CollisionLayer != 0 ? body.GlobalTransform : node.GlobalTransform.Orthonormalized();
@@ -574,7 +578,9 @@ public partial class FootPlayer
             {
                 var handover = _handoverSpot;
                 BoardDeck(at.Set, at.Deck.Section, at.Frame);
-                if (handover is { } h && h.Section == at.Deck.Section && at.Deck.Contains(h.Spot, 0f))
+                // a train driven from its other end numbers its cars from there (#2135): its spot is that car's only if it is here
+                if (handover is { } h && h.Section == at.Deck.Section && at.Deck.Contains(h.Spot, 0f)
+                    && (at.Set.Ride is not Train || (at.Frame * h.Spot).DistanceTo(GlobalPosition) < 1.5f))
                 {
                     GlobalPosition = at.Frame * h.Spot;
                     Rotation = new Vector3(0, YawOf(at.Frame) + h.Yaw, 0);
@@ -593,6 +599,12 @@ public partial class FootPlayer
             return false;
         }
 
+        // a train changing form (#2135): held where it stands, aboard, until the new form's deck is here
+        if (Aboard && _deckMoveUntil > 0)
+        {
+            Velocity = Vector3.Zero;
+            return true;
+        }
         if (Aboard) LeaveDeck(keepVelocity: true);
         if (_deckWait > 0f)
         {
@@ -881,7 +893,7 @@ public partial class FootPlayer
             {
                 if (granted < 0) PassengerService.Say("That seat is taken.");
                 else if (IsInstanceValid(host)) TrySitAboard(host, granted);
-            });
+            }, this);
             return true;
         }
         if (host is VehicleBody parked)

@@ -322,7 +322,8 @@ public partial class FootPlayer
         {
             // only the track under the train and a little either side: every leg must resolve on a peer to pose it there
             path.Trim(30f, RollingStock.Length(train.Spec) + 30f);
-            vehicles.Park(CaptureVehicle(wrecked: false) with { Velocity = Vector3.Zero, EngineOn = false });
+            // its riders go with it (#2135): the service moves them to the parked train's key in the same tick
+            vehicles.Park(CaptureVehicle(wrecked: false) with { Velocity = Vector3.Zero, EngineOn = false }, this);
         }
         LeaveTrain(train);
         return true;

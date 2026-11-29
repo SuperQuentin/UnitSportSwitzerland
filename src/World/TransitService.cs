@@ -64,7 +64,12 @@ public partial class TransitService : Node
         public string DeckKey { get; } = "v:" + body.Name;
         public GlobalPos Global => body.Global;
         public Rideable Ride => body.Ride;
-        public byte Doors { get => body.DoorsOpen; set => body.DoorsOpen = value; }
+        // a parked train's doors are its flags' (#2135), left as its driver left them
+        public byte Doors
+        {
+            get => body.Ride is Train train ? (byte)(train.DoorsWanted ? 1 : 0) : body.DoorsOpen;
+            set { if (body.Ride is not Train) body.DoorsOpen = value; }
+        }
         public float Speed => body.Velocity.Length();
         public bool Valid => GodotObject.IsInstanceValid(body) && body.IsInsideTree();
     }
@@ -79,11 +84,15 @@ public partial class TransitService : Node
         public bool Valid => GodotObject.IsInstanceValid(host) && host.IsInsideTree() && FootPlayer.RideOfHost(host) != null;
     }
 
-    /// <summary>A registered vehicle on the server: its line, its dwell, its riders and seats.</summary>
+    /// <summary>
+    /// A registered vehicle on the server: its line, its dwell, its riders and seats. With no <see cref="Line"/> (#2135: a train
+    /// a player drives, or parked) the service only reads its riders and hands out its seats: no dwell, its doors its driver's.
+    /// </summary>
     public sealed class Vehicle
     {
         public required ITransitVehicle Car { get; init; }
-        public required ServiceLine Line { get; init; }
+        /// <summary>The line it serves; null for a vehicle on none (a player's train): no dwell, doors never written, no buttons.</summary>
+        public ServiceLine? Line { get; init; }
         public TransitDwell Dwell { get; } = new();
         public int NextStop { get; internal set; }
         public short DelaySeconds { get; private set; }
@@ -99,8 +108,8 @@ public partial class TransitService : Node
         /// <summary>Anyone aboard: the pilot must never snap, cull, despawn or re-place it.</summary>
         public bool Boarded => Riders.Count > 0;
 
-        /// <summary>Its dwell is over, its doors shut, nobody on a step: it may move on.</summary>
-        public bool MayLeave => Dwell.MayLeave;
+        /// <summary>Its dwell is over, its doors shut, nobody on a step: it may move on. Always, on no line: its driver decides.</summary>
+        public bool MayLeave => Line == null || Dwell.MayLeave;
 
         /// <summary>The pilot: standing at stop <paramref name="stop"/>, to leave at <paramref name="departAt"/> on the simulation clock (<c>ClockSync.SimNow</c>, the timetables' clock: it rides <c>/speed</c>).</summary>
         public void Arrived(int stop, double departAt)
@@ -125,6 +134,10 @@ public partial class TransitService : Node
             var seats = TransitRecord.SeatBits(Car.Ride.Seats.Length);
             foreach (int s in Seated.Keys)
                 if (s >= 0 && s / 8 < seats.Length) seats[s / 8] |= (byte)(1 << (s % 8));
+            // on no line (#2135): a train, its doors as its driver has them, nothing else
+            if (Line == null)
+                return new TransitRecord(TransitKind.Train, "", 0, Car.Doors != 0 ? TransitDwell.Phase.Open : TransitDwell.Phase.Driving,
+                    false, 0, 0, seats);
             return new TransitRecord(Line.Kind, Line.Name, (byte)Mathf.Clamp(NextStop, 0, 255), Dwell.State, StopRequested, DelaySeconds,
                 Dwell.DepartAt, seats);
         }
@@ -176,15 +189,127 @@ public partial class TransitService : Node
 
     // ---- the server: registration and the pilot's side ----
 
-    /// <summary>The server: a vehicle runs <paramref name="line"/> from now on; its doors and seats are this service's.</summary>
-    public Vehicle Register(ITransitVehicle car, ServiceLine line)
+    /// <summary>
+    /// The server: a vehicle runs <paramref name="line"/> from now on; its doors and seats are this service's. With no line
+    /// (#2135: a player's train, driven or parked) only its seats and riders are: its doors stay its driver's.
+    /// </summary>
+    public Vehicle Register(ITransitVehicle car, ServiceLine? line)
     {
         var v = new Vehicle { Car = car, Line = line };
         _vehicles[car.DeckKey] = v;
-        car.Doors = 0;
-        GD.Print($"[transit] {line.Kind} {car.DeckKey} registered on line {line.Name} ({line.Stops.Length} stops)");
+        if (line != null)
+        {
+            car.Doors = 0;
+            GD.Print($"[transit] {line.Kind} {car.DeckKey} registered on line {line.Name} ({line.Stops.Length} stops)");
+        }
+        else GD.Print($"[transit] {car.DeckKey} registered on no line");
+        TakeOver(v);
         return v;
     }
+
+    /// <summary>Every peer: whether the vehicle a deck key names serves a line (a player's train serves none: it is driven, entered, parked as before).</summary>
+    public bool OnLine(string deckKey) =>
+        _vehicles.TryGetValue(deckKey, out var v) ? v.Line != null : _records.TryGetValue(deckKey, out var r) && r.Line != "";
+
+    public bool OnLine(VehicleBody body) => OnLine("v:" + body.Name);
+
+    // ---- a player's train changing form (#2135): driven <-> parked, its riders' DeckOn moved to the new key ----
+
+    /// <summary>The server: a key that became another (its riders and seats go with it) until when, and its seats then.</summary>
+    private readonly Dictionary<string, (string To, double Until, Dictionary<int, ulong> Seated, int FromCode)> _moves = new();
+    /// <summary>Every peer: what each moved key is now, until when (for the riders here, <see cref="MovedTo"/>).</summary>
+    private readonly Dictionary<string, (string To, double Until)> _movedTo = new();
+
+    /// <summary>How long a moved key still names its vehicle's new form (s): a round trip and more.</summary>
+    public const double MoveHold = 5.0;
+
+    /// <summary>
+    /// The server: the vehicle under <paramref name="from"/> is now <paramref name="to"/> (a train parked by its driver, or a
+    /// parked train got back into). Unregistered at once; its riders count as <paramref name="to"/>'s from this tick on, and
+    /// their seats go with them as soon as <paramref name="to"/> is registered (turned round with the train if it is driven from
+    /// its other end); every peer is told, so its riders move their <c>DeckOn</c> there in the same tick.
+    /// </summary>
+    public void Moved(string from, string to)
+    {
+        if (!Multiplayer.IsServer() || from == to || from == "") return;
+        var seated = new Dictionary<int, ulong>();
+        int code = 0;
+        if (_vehicles.TryGetValue(from, out var old))
+        {
+            foreach (var (s, p) in old.Seated) seated[s] = p;
+            code = (old.Car.Ride as Train)?.Code ?? 0;
+        }
+        Unregister(from);
+        // a move back before the last one ran out (parked and got back into at once): that one is over
+        _moves.Remove(to);
+        _movedTo.Remove(to);
+        _moves[from] = (to, Time.GetTicksMsec() / 1000.0 + MoveHold, seated, code);
+        GD.Print($"[transit] {from} is now {to} ({seated.Count} seated)");
+        if (_vehicles.TryGetValue(to, out var now)) TakeOver(now);
+        Note(from, to);
+        if (Online) Rpc(MethodName.MovedRpc, from, to);
+    }
+
+    /// <summary>The server: the deck key of the player a peer plays (its body's name), or null.</summary>
+    public string? KeyOfPeer(long peer) => PlayerOf(peer)?.Name;
+
+    /// <summary>Every peer: what a moved deck key names now, while it still might be in a rider's <c>DeckOn</c>; null if none.</summary>
+    public string? MovedTo(string deckKey) =>
+        _movedTo.Count > 0 && _movedTo.TryGetValue(deckKey, out var m) && Time.GetTicksMsec() / 1000.0 < m.Until ? m.To : null;
+
+    private void Note(string from, string to) => _movedTo[from] = (to, Time.GetTicksMsec() / 1000.0 + MoveHold);
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void MovedRpc(string from, string to) => Note(from, to);
+
+    /// <summary>The seats a moved key's riders had, taken over by its new form (turned with the train when it is driven from its other end).</summary>
+    private void TakeOver(Vehicle v)
+    {
+        foreach (var (from, m) in _moves)
+        {
+            if (m.To != v.Key || m.Seated.Count == 0) continue;
+            ConsistSpec? was = m.FromCode != 0 ? Spec(m.FromCode) : null;
+            ConsistSpec? now = (v.Car.Ride as Train)?.Spec;
+            foreach (var (seat, who) in m.Seated)
+            {
+                int to = was != null && now != null && !ReferenceEquals(was, now) ? TrainInterior.Turned(seat, was, now) : seat;
+                if (to > 0 && to < v.Car.Ride.Seats.Length && !v.Seated.ContainsKey(to)) v.Seated[to] = who;
+            }
+            m.Seated.Clear();
+            GD.Print($"[transit] {v.Key} took over {from}'s seats ({v.Seated.Count})");
+        }
+
+        static ConsistSpec Spec(int code)
+        {
+            var (consist, reversed) = TrainParking.FromCode(code);
+            return RollingStock.Spec(consist, reversed);
+        }
+    }
+
+    /// <summary>
+    /// The server: a player's trains on no line, registered as they come (#2135): every train a player drives (<c>Hosted</c>,
+    /// its body's name) and every parked one (<c>Parked</c>, <c>v:</c> + its name). Twice a second; a key just moved away is
+    /// left alone while it still is a train here (its driver's ride arrives a moment after the parked train).
+    /// </summary>
+    private void SyncTrains()
+    {
+        double now = Time.GetTicksMsec() / 1000.0;
+        foreach (var key in _moves.Keys.ToList())
+            if (now >= _moves[key].Until) _moves.Remove(key);
+        foreach (var key in _movedTo.Keys.ToList())
+            if (now >= _movedTo[key].Until) _movedTo.Remove(key);
+        foreach (var p in _players())
+            if (IsInstanceValid(p) && p.Ride == RideKind.Train && !p.RidingAlong && !_vehicles.ContainsKey(p.Name) && !_moves.ContainsKey(p.Name)
+                && FootPlayer.RideOfHost(p) is Train)
+                Register(Hosted(p), null);
+        if (VehicleManager.Instance is { } vehicles)
+            foreach (var node in vehicles.GetChildren())
+                if (node is VehicleBody { Ride: Train, Wrecked: false } body && body.IsInsideTree() && !body.IsQueuedForDeletion()
+                    && !_vehicles.ContainsKey("v:" + body.Name) && !_moves.ContainsKey("v:" + body.Name) && !vehicles.IsClaimed(body.Name))
+                    Register(Parked(body), null);
+    }
+
+    private double _syncAt;
 
     /// <summary>The server: the vehicle runs no line any more (out of service: only once nobody is aboard).</summary>
     public void Unregister(string deckKey)
@@ -214,17 +339,26 @@ public partial class TransitService : Node
     {
         if (!Multiplayer.IsServer()) return;
         double now = Net.ClockSync.SimNow;
+        if ((_syncAt -= delta) <= 0) { _syncAt = 0.5; SyncTrains(); }
         foreach (var key in _vehicles.Keys.ToList())
         {
             var v = _vehicles[key];
             if (!v.Car.Valid) { Unregister(key); continue; }
             Riders(v);
-            v.Dwell.Step(now, OnAnyStep(v));
-            byte doors = v.Dwell.DoorsOpen ? DoorMask(v.Car.Ride) : (byte)0;
-            if (v.Car.Doors != doors) v.Car.Doors = doors;
+            // on no line (#2135): no dwell, and the doors are its driver's alone
+            if (v.Line != null)
+            {
+                v.Dwell.Step(now, OnAnyStep(v));
+                byte doors = v.Dwell.DoorsOpen ? DoorMask(v.Car.Ride) : (byte)0;
+                if (v.Car.Doors != doors) v.Car.Doors = doors;
+            }
             Publish(v);
         }
     }
+
+    /// <summary>Whether a player's <c>DeckOn</c> puts it aboard <paramref name="v"/>: its key, or a key that just became it (#2135).</summary>
+    private bool AboardOf(FootPlayer p, Vehicle v) =>
+        p.DeckOn == v.Key || _moves.Count > 0 && _moves.TryGetValue(p.DeckOn, out var m) && m.To == v.Key;
 
     /// <summary>The doors a vehicle has as bits (a ship's two gangways, a bus's doors).</summary>
     private static byte DoorMask(Rideable ride)
@@ -242,7 +376,7 @@ public partial class TransitService : Node
         int was = v.Riders.Count;
         v.Riders.Clear();
         foreach (var p in _players())
-            if (IsInstanceValid(p) && p.DeckOn == v.Key) v.Riders.Add(p.GetInstanceId());
+            if (IsInstanceValid(p) && AboardOf(p, v)) v.Riders.Add(p.GetInstanceId());
         if (v.Riders.Count != was) GD.Print($"[transit] {v.Key}: {v.Riders.Count} aboard");
         foreach (var (seat, who) in v.Seated.ToList())
             if (!v.Riders.Contains(who)) v.Seated.Remove(seat);
@@ -285,6 +419,8 @@ public partial class TransitService : Node
     /// <summary>The server: a door button of a transit vehicle was pressed by someone at it.</summary>
     public void Button(Vehicle v)
     {
+        // on no line (#2135): its doors are its driver's, a button does nothing
+        if (v.Line == null) return;
         if (v.Dwell.Button(Net.ClockSync.SimNow)) GD.Print($"[transit] {v.Key}: a door button opened the doors again");
     }
 
@@ -292,6 +428,7 @@ public partial class TransitService : Node
     public void PressButton(string deckKey)
     {
         if (Multiplayer.IsServer()) { if (OfKey(deckKey) is { } v) Button(v); return; }
+        if (!OnLine(deckKey)) return;   // a player's train (#2135): nothing to ask
         RpcId(1, MethodName.RequestButton, deckKey);
     }
 
@@ -304,18 +441,22 @@ public partial class TransitService : Node
 
     // ---- seats ----
 
-    /// <summary>The rider: asks for seat <paramref name="seat"/> of the transit vehicle it is aboard; <paramref name="answered"/> gets the seat granted, or -1.</summary>
-    public void AskSeat(string deckKey, int seat, Action<int> answered)
+    /// <summary>
+    /// The rider: asks for seat <paramref name="seat"/> of the transit vehicle it is aboard; <paramref name="answered"/> gets the
+    /// seat granted, or -1. <paramref name="asker"/>: the body asking, on the server (a bot, a check's second body), else this
+    /// peer's player.
+    /// </summary>
+    public void AskSeat(string deckKey, int seat, Action<int> answered, FootPlayer? asker = null)
     {
         _asked[deckKey] = answered;
-        if (Multiplayer.IsServer()) { Answer(Multiplayer.GetUniqueId(), deckKey, seat); return; }
+        if (Multiplayer.IsServer()) { Answer(Multiplayer.GetUniqueId(), deckKey, seat, asker); return; }
         RpcId(1, MethodName.RequestSeat, deckKey, seat);
     }
 
     /// <summary>The rider: it stood up (its seat is free).</summary>
-    public void LeftSeat(string deckKey)
+    public void LeftSeat(string deckKey, FootPlayer? asker = null)
     {
-        if (Multiplayer.IsServer()) { Free(Multiplayer.GetUniqueId(), deckKey); return; }
+        if (Multiplayer.IsServer()) { Free(Multiplayer.GetUniqueId(), deckKey, asker); return; }
         RpcId(1, MethodName.RequestStand, deckKey);
     }
 
@@ -331,16 +472,19 @@ public partial class TransitService : Node
         if (Multiplayer.IsServer()) Free(Multiplayer.GetRemoteSenderId(), deckKey);
     }
 
-    private void Answer(long peer, string deckKey, int seat)
+    private void Answer(long peer, string deckKey, int seat, FootPlayer? body = null)
     {
         int granted = -1;
-        if (_vehicles.TryGetValue(deckKey, out var v) && PlayerOf(peer) is { } asker)
+        // a player's train just met (#2135): registered now, not at the next sync
+        if (!_vehicles.ContainsKey(deckKey)) SyncTrains();
+        if (_vehicles.TryGetValue(deckKey, out var v) && (body ?? PlayerOf(peer)) is { } asker)
         {
             Riders(v);
             ulong who = asker.GetInstanceId();
             // aboard (its DeckOn may come a moment after its ask: then standing within the vehicle's box), a seat that is
             // one (0 is the wheel: the crew's), not someone else's
-            if ((v.Riders.Contains(who) || Within(asker, v)) && seat > 0 && seat < v.Car.Ride.Seats.Length && !v.Seated.ContainsKey(seat))
+            if ((v.Riders.Contains(who) || Within(asker, v)) && seat > 0 && seat < v.Car.Ride.Seats.Length
+                && (!v.Seated.TryGetValue(seat, out var sitter) || sitter == who))
             {
                 foreach (var (s, p) in v.Seated.ToList()) if (p == who) v.Seated.Remove(s);
                 v.Seated[seat] = who;
@@ -359,9 +503,9 @@ public partial class TransitService : Node
         return p.Global.DistanceTo(v.Car.Global) < Mathf.Max(size.X, Mathf.Max(size.Y, size.Z)) * 0.5f + 1f;
     }
 
-    private void Free(long peer, string deckKey)
+    private void Free(long peer, string deckKey, FootPlayer? body = null)
     {
-        if (!_vehicles.TryGetValue(deckKey, out var v) || PlayerOf(peer) is not { } asker) return;
+        if (!_vehicles.TryGetValue(deckKey, out var v) || (body ?? PlayerOf(peer)) is not { } asker) return;
         ulong who = asker.GetInstanceId();
         foreach (var (s, p) in v.Seated.ToList()) if (p == who) v.Seated.Remove(s);
         Publish(v);

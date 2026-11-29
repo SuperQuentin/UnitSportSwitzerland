@@ -94,6 +94,12 @@ public partial class FootPlayer
         _sitAboard = vehicle;
         _sitAboardKey = key;
         _sitSection = s.Section;
+        // carried by the seat's own car (#2135: a train's seat near a gangway can be the next car's)
+        if (DeckSection != s.Section)
+        {
+            DeckSection = s.Section;
+            _deckCarried = false;
+        }
         _sitStandLocal = frame.AffineInverse() * stand;
         return true;
     }
@@ -119,7 +125,15 @@ public partial class FootPlayer
     /// </summary>
     public byte RideDoors
     {
-        get => _ride switch { Steamer s => s.DoorsOpen, Truck { IsBus: true } b => b.DoorsOpen, _ => 0 };
+        get => _ride switch
+        {
+            Steamer s => s.DoorsOpen,
+            Truck { IsBus: true } b => b.DoorsOpen,
+            // a train (#2135): its doors as its driver works them, a copy's from its pose
+            Train t => (byte)(t.Doors > 0.5f ? 1 : 0),
+            null when Ride == RideKind.Train => (byte)(Anim.Y > 0.5f ? 1 : 0),
+            _ => 0,
+        };
         set
         {
             if (_ride is Steamer s) s.DoorsOpen = value;
@@ -155,7 +169,7 @@ public partial class FootPlayer
             _sitAboard = null;
             if (IsInstanceValid(vehicle) && SectionFrame(vehicle, _sitSection) is { } node)
                 _sitStand = node.GlobalTransform.Orthonormalized() * _sitStandLocal;
-            World.TransitService.Instance?.LeftSeat(_sitAboardKey);
+            World.TransitService.Instance?.LeftSeat(_sitAboardKey, this);
         }
         GlobalPosition = _sitStand;
         Velocity = Vector3.Zero;
