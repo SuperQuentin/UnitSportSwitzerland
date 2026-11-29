@@ -16,6 +16,8 @@
   (7-bit, `BinaryWriter.Write7BitEncodedInt`), `recordSize u8` (24; readers skip a longer
   record's tail), the distinct records, then one varint index per segment. Record layout = the
   `ATTR` record below. Region: 2.25 -> 0.37 KB/tile raw (most segments share a few records).
+- **Bus lanes** (#1107, `bus-lanes`): the ATTR record's last pad u16 (offset 22) holds each side's bus lane width in dm (left low
+  byte, right high), `RoadAttrFlags` bits 13/14 a lane running against its side's usual way, bit 15 `BusOnly`; zero without one.
 - **`ATTR`** (always): `count u32` (= segments), `recordSize u16` (24; readers skip a longer
   record's tail), pad u16, then per segment, in drawing direction:
   `flags u16` (`RoadAttrFlags`: Urban, Roundabout, Osm, Tram, YieldAtStart, YieldAtEnd,
