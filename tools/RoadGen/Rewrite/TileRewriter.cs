@@ -259,6 +259,13 @@ public static partial class TileRewriter
     /// </summary>
     public sealed class AlreadyRewrittenException(string message) : Exception(message);
 
+    /// <summary>A run of its own (#2069, <see cref="MemoryTileLoop"/>): its planner failures counted from zero, as a chunk directory's run counts them.</summary>
+    internal static Stats RunAlone(ITileLoop loop, Options options, Action<string> log)
+    {
+        _plannerFailures = 0;
+        return Run(loop, options, log);
+    }
+
     /// <summary>The stage over a chunk directory's tiles, in LV95 (<see cref="Lv95TileLoop"/>).</summary>
     public static Stats Run(string chunkDir, IReadOnlyList<TileId> tiles, Options options, Action<string> log)
     {
@@ -279,6 +286,7 @@ public static partial class TileRewriter
         int blockIndex = 0;
         foreach (var block in blocks)
         {
+            loop.BeginBlock(blockIndex);
             blockIndex++;
             foreach (var tile in session.Block(block, loop.Wanted))
             {

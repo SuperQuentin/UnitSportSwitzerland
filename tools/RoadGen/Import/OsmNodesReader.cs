@@ -40,11 +40,13 @@ public sealed class OsmNodesReader
 
     public IReadOnlyList<Entry> All => _all;
 
-    public static OsmNodesReader? TryLoad(string path)
+    public static OsmNodesReader? TryLoad(string path) => File.Exists(path) ? Parse(File.ReadLines(path)) : null;
+
+    /// <summary>The nodes from their file's lines (#2069: an in-memory region hands in the text it would have written).</summary>
+    public static OsmNodesReader Parse(IEnumerable<string> lines)
     {
-        if (!File.Exists(path)) return null;
         var reader = new OsmNodesReader();
-        foreach (var line in File.ReadLines(path))
+        foreach (var line in lines)
         {
             if (line.Length == 0 || line[0] == '#' || line.StartsWith("kind\t", StringComparison.Ordinal)) continue;
             var c = line.Split('\t');
