@@ -24,4 +24,6 @@ if [ "${PAGE_ONLY:-0}" != "1" ]; then
 fi
 node "$here/strip.mjs" "$here/src" "$site/js"
 cp "$here/index.html" "$site/index.html"
+# the design the page builds by default (#2069's example: the test region as a design document)
+cp "$here/../RoadGen/Design/examples/signal-test-region.json" "$site/design.json"
 echo "site: $site"

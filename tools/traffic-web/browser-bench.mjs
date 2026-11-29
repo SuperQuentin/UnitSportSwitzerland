@@ -45,7 +45,7 @@ let status = "";
 while (Date.now() - started < Number(timeoutS) * 1000) {
   await sleep(1000);
   status = (await evaluate("document.getElementById('status')?.textContent ?? ''")) ?? "";
-  if (/^Built|failed|error|^Prebuilt/i.test(status)) break;
+  if (/^Built|failed|error|could not|^Prebuilt/i.test(status)) break;
 }
 await sleep(1500);   // the sha256 and a few frames of the lights
 console.log(`[browser] status after ${((Date.now() - started) / 1000).toFixed(1)} s: ${status}`);

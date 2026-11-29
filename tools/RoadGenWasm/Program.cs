@@ -6,8 +6,9 @@ using UnitSport.Tools.RoadGen.Export;
 using UnitSport.Tools.RoadGen.TestRegion;
 
 /// <summary>
-/// RoadGen in a browser's Web Worker (#2061): the test region built into the runtime's in-memory file system, timed, and its
-/// JSON export handed to the page (tools/traffic-web/src/worker.ts calls these).
+/// RoadGen in a browser's Web Worker (#2061): a design document built in memory (<see cref="RunDesign"/>), or the test region built
+/// into the runtime's in-memory file system (<see cref="Run"/>), timed, and its JSON export handed to the page
+/// (tools/traffic-web/src/worker.ts calls these).
 /// </summary>
 [SupportedOSPlatform("browser")]
 public static partial class Bench
@@ -29,6 +30,19 @@ public static partial class Bench
     public static string Run(string root, int blocks, bool verbose)
     {
         var result = RegionBench.Run(root, Log, blocks, verbose);
+        _json = result.Json;
+        _states = result.States;
+        return result.Summary();
+    }
+
+    /// <summary>
+    /// A design document (#2069, JSON text: what the editor will send) built in memory, exported, and its first
+    /// <paramref name="edits"/> edits (<c>DesignCommands.Edits</c>) rebuilt; returns the summary line.
+    /// </summary>
+    [JSExport]
+    public static string RunDesign(string designJson, int edits, bool verbose)
+    {
+        var result = RegionBench.RunDesign(designJson, Log, edits, verbose: verbose);
         _json = result.Json;
         _states = result.States;
         return result.Summary();

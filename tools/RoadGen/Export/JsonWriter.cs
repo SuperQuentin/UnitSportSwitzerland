@@ -78,13 +78,7 @@ public static class JsonWriter
             var tiles = new List<RoadTile>();
             foreach (string f in files)
                 using (var fs = File.OpenRead(f)) tiles.Add(RoadCodec.Decode(fs));
-            r.Tiles.AddRange(tiles.OrderBy(t => t.Id.E).ThenBy(t => t.Id.N));
-            foreach (var t in r.Tiles)
-            {
-                r.SignalBase[t] = r.Signals.Count;
-                foreach (var s in t.Signals) r.Signals.Add((t, s));
-            }
-            (r.OriginE, r.OriginN) = r.Tiles.Count == 0 ? (0, 0) : (r.Tiles.Min(t => t.Id.MinE), r.Tiles.Min(t => t.Id.MaxN - 1000.0));
+            r.AddTiles(tiles);
             string manifest = Path.Combine(chunkDir, "manifest.json");
             if (File.Exists(manifest))
             {
@@ -107,6 +101,32 @@ public static class JsonWriter
             }
             r.Endpoints.AddRange(TrafficEndpointsFile.Read(Path.Combine(chunkDir, TrafficEndpointsFile.FileName)));
             return r;
+        }
+
+        /// <summary>
+        /// A region built in memory (#2069's <c>DesignBuild</c>: <c>RoadTiles</c>, the compiled design's origin and places), with
+        /// the endpoints if any; the same document as from the files the build would write.
+        /// </summary>
+        public static Region FromTiles(IEnumerable<RoadTile> tiles, double originE, double originN, IEnumerable<Place>? places = null,
+            IEnumerable<RegionEndpoint>? endpoints = null)
+        {
+            var r = new Region();
+            r.AddTiles(tiles);
+            (r.OriginE, r.OriginN) = (originE, originN);
+            if (places is not null) r.Places.AddRange(places);
+            if (endpoints is not null) r.Endpoints.AddRange(endpoints);
+            return r;
+        }
+
+        private void AddTiles(IEnumerable<RoadTile> tiles)
+        {
+            Tiles.AddRange(tiles.OrderBy(t => t.Id.E).ThenBy(t => t.Id.N));
+            foreach (var t in Tiles)
+            {
+                SignalBase[t] = Signals.Count;
+                foreach (var s in t.Signals) Signals.Add((t, s));
+            }
+            (OriginE, OriginN) = Tiles.Count == 0 ? (0, 0) : (Tiles.Min(t => t.Id.MinE), Tiles.Min(t => t.Id.MaxN - 1000.0));
         }
 
         /// <summary>A tile-local point (x east, z south of its north-west corner) in plan coordinates.</summary>

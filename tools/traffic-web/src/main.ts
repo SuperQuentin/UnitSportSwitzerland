@@ -43,12 +43,21 @@ if (params.has("prebuilt")) {
 }
 
 function build() {
-  statusEl.textContent = "Building the region in a Web Worker (RoadGen as WebAssembly)...";
+  statusEl.textContent = params.get("source") === "region"
+    ? "Building the test region through files in a Web Worker (RoadGen as WebAssembly)..."
+    : "Building the design in memory in a Web Worker (RoadGen as WebAssembly)...";
   const started = performance.now();
   const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
   worker.onmessage = (e: MessageEvent) => {
     const m = e.data;
-    if (m.type === "ready") worker.postMessage({ cmd: "build", blocks: Number(params.get("blocks") ?? 3), verbose: params.has("verbose") });
+    if (m.type === "ready") {
+      const blocks = Number(params.get("blocks") ?? 3), verbose = params.has("verbose");
+      // the design document (#2069) by default, as the editor will send it; ?source=region builds the test region through files
+      if (params.get("source") === "region") worker.postMessage({ cmd: "build", blocks, verbose });
+      else fetch(params.get("design") || "design.json").then(r => r.text())
+        .then(design => worker.postMessage({ cmd: "build", design, blocks, verbose }))
+        .catch(e => { statusEl.textContent = "Could not load the design: " + e; });
+    }
     else if (m.type === "log") log(m.line);
     else if (m.type === "error") { statusEl.textContent = "Build failed (see the log)."; log(m.message); }
     else if (m.type === "done") {

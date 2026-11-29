@@ -1,10 +1,11 @@
 // #2061: RoadGen in a Web Worker. Starts the .NET WebAssembly runtime (tools/RoadGenWasm, its _framework/ beside the page),
 // builds the traffic-lights test region into the runtime's in-memory file system, times it and posts the JSON export back.
 //   out first: { type: "ready" } (the page sends nothing before it)
-//   in:  { cmd: "build", blocks: number, verbose: boolean }
+//   in:  { cmd: "build", design?: string, blocks: number, verbose: boolean }: with `design` (a #2069 design document's JSON text, as
+//        the editor will send) it is built in memory and its first `blocks` edits rebuilt; without, the test region through files
 //   out: { type: "log", line } ... { type: "done", summary, json: ArrayBuffer, states: ArrayBuffer, startup: number } | { type: "error", message }
 
-type Msg = { cmd: "build"; blocks: number; verbose: boolean };
+type Msg = { cmd: "build"; design?: string; blocks: number; verbose: boolean };
 
 const post = (m: unknown, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 
@@ -32,7 +33,9 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
   try {
     if (e.data.cmd !== "build") return;
     const b = await start();
-    const summary: string = b.Run("/bench", e.data.blocks, e.data.verbose);
+    const summary: string = e.data.design !== undefined
+      ? b.RunDesign(e.data.design, e.data.blocks, e.data.verbose)
+      : b.Run("/bench", e.data.blocks, e.data.verbose);
     const json: Uint8Array = b.Json();
     const states: Uint8Array = b.States();
     // copies out of the runtime's heap, handed over without another copy

@@ -26,6 +26,12 @@ public interface ITileLoop
 
     /// <summary>After the last block: what the run writes besides its tiles.</summary>
     void Finish();
+
+    /// <summary>
+    /// Before block <paramref name="index"/> of <see cref="Blocks"/> runs (#2069): a loop that records what each block reads (the
+    /// partial rebuild's dependencies, <see cref="MemoryTileLoop"/>) starts its block's record here.
+    /// </summary>
+    void BeginBlock(int index) { }
 }
 
 /// <summary>
@@ -113,7 +119,7 @@ public sealed class Lv95TileLoop : ITileLoop
     }
 
     /// <summary>The tiles in <paramref name="size"/> km blocks of the LV95 grid.</summary>
-    private static List<HashSet<TileId>> GroupIntoBlocks(IReadOnlyList<TileId> tiles, int size)
+    internal static List<HashSet<TileId>> GroupIntoBlocks(IReadOnlyList<TileId> tiles, int size)
     {
         var blocks = new Dictionary<(int, int), HashSet<TileId>>();
         foreach (var id in tiles)
