@@ -115,6 +115,41 @@ public static partial class TileRewriter
         return h == 0 ? 1 : h;
     }
 
+    /// <summary>
+    /// Ties each leg of the tile's switches (#2063 phase 4) to the tile's rail segment that starts or ends at the node (within
+    /// 0.15 m) and leaves it toward the leg's far point; a leg whose segment lies in another tile keeps -1.
+    /// </summary>
+    private static void ResolveSwitchLegs(RoadTile tile)
+    {
+        if (tile.Switches.Count == 0) return;
+        foreach (var sw in tile.Switches)
+            sw.Legs = sw.Legs.Select(leg =>
+            {
+                float fx = leg.FarX - sw.X, fz = leg.FarZ - sw.Z, fl = MathF.Sqrt(fx * fx + fz * fz);
+                if (fl < 1e-3f) return leg with { Segment = -1 };
+                int best = -1;
+                bool atStart = leg.AtStart;
+                float bestCos = 0.9f;
+                for (int i = 0; i < tile.Segments.Count; i++)
+                {
+                    var seg = tile.Segments[i];
+                    if (seg.Class != RoadClass.Railway || seg.PointCount < 2) continue;
+                    var p = seg.Points;
+                    foreach (bool start in (ReadOnlySpan<bool>)[true, false])
+                    {
+                        int a = start ? 0 : seg.PointCount - 1, b = start ? 1 : seg.PointCount - 2;
+                        float ex = p[a * 3] - sw.X, ez = p[a * 3 + 2] - sw.Z;
+                        if (ex * ex + ez * ez > 0.15f * 0.15f) continue;
+                        float dx = p[b * 3] - p[a * 3], dz = p[b * 3 + 2] - p[a * 3 + 2], dl = MathF.Sqrt(dx * dx + dz * dz);
+                        if (dl < 1e-4f) continue;
+                        float cos = (dx * fx + dz * fz) / (dl * fl);
+                        if (cos > bestCos) (bestCos, best, atStart) = (cos, i, start);
+                    }
+                }
+                return leg with { Segment = best, AtStart = atStart };
+            }).ToArray();
+    }
+
     /// <summary>A segment's points on the plane (tile-local x, z to east, north).</summary>
     private static List<Vec2> PlanOf(RoadSegment seg, TileId tile)
     {

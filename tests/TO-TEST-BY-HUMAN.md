@@ -105,6 +105,13 @@ In a window, Cartoon, `--date 2027-07-15 --time 12`.
 - [ ] On a region with timetabled lines (TPG 8) after the next network rewrite, walk along the line → every stop has its totem by the kerb (name, line badges, paper timetable; the LED board at busy stops), shelters and benches at the back of the sidewalk with the walkway free; you can walk into a shelter from the road side, but its walls, the bench and the totem are solid.
 - [ ] In VR, at a totem → the name, badges and paper timetable read at arm's length, and the LED board's minutes change once a minute.
 
+## Rail switches debug view ([#2122](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2122), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
+
+On a region rewritten with this PR, in a window, at Lausanne station (`--at 2537800,1152050`).
+
+- [ ] F9, Traffic → "Rail switches" → white toe bars, yellow frog bars, orange diverging routes and readable labels (R… km/h L/R, ref) over the station throat; a double slip shows a magenta cross.
+- [ ] Watch an AI train through the throat → it never leaves one diverging route for another without passing a trunk.
+
 ## Rail data source debug view ([#2114](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2114), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
 
 On a region rebuilt with this PR (raw roads re-extracted, `--osm-overlay`, `RoadGen --rewrite`), in a window, at Lausanne station (`--at 2537800,1152050`).

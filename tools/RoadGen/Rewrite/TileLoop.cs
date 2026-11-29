@@ -95,7 +95,8 @@ public sealed class Lv95TileLoop : ITileLoop
             Grid = id => TileRewriter.LoadGrid(chunkDir, id),
             Buildings = id => Facades.Read(chunkDir, id),
             Parking = id => RawParking.Read(parkDir, id),
-            Overlay = data.Overlay, OsmRail = data.Rail, Cantons = data.Cantons, SignalSites = TileRewriter.SignalSites.From(osmNodes),
+            Overlay = data.Overlay, OsmRail = data.Rail, Cantons = data.Cantons,
+            RailNodes = data.RailNodes?.SwitchNodes((e, n) => (e, n)) ?? [], SignalSites = TileRewriter.SignalSites.From(osmNodes),
             Restrictions = TileRewriter.Restrictions.From(osmNodes),   // turns forbidden at an approach (#353)
             Crossings = TileRewriter.CrossingNodes.From(osmNodes),   // pedestrian crossings (#700)
             Gantries = _gantries, TramStops = data.TramStops, BusStops = data.BusStops,
