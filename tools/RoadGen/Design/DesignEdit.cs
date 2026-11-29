@@ -185,17 +185,22 @@ public sealed class DesignEdit
     }
 
     /// <summary>
-    /// The preview's scope (#2150): the seeds and <paramref name="hops"/> streets round them in the edited design, whole lit junctions,
-    /// and the km tiles those lines (old and new) come within 30 m of, which the preview stands in for. Inexact by design: what lies
-    /// beyond is left out, so a preview is drawn, never built on.
+    /// The preview's scope (#2150): the seeds (a building's roads within 20 m only) and <paramref name="hops"/> streets round them
+    /// in the edited design, by roads that meet (the 30 m neighbours of a dense OSM square are everything: a junction moved there
+    /// previewed 444 of 540 roads), started from a removed road's old neighbours too; whole lit junctions; and the km tiles those
+    /// lines (old and new) come within 30 m of, which the preview stands in for. Inexact by design: what lies beyond is left out,
+    /// so a preview is drawn, never built on.
     /// </summary>
     public void ResolvePreview(CompiledDesign before, CompiledDesign after, int hops = 1)
     {
         var (a, b) = (before.Design, after.Design);
-        var (seeds, oldGraph, newGraph, _, Streets) = Prepare(before, after, DesignGraph.Near, Scope.Default.BuildingReach);
+        var (seeds, oldGraph, newGraph, _, Streets) = Prepare(before, after, DesignGraph.Touch, 20);
         Reach = Streets(oldGraph, seeds, hops).Union(Streets(newGraph, seeds, hops)).ToHashSet(StringComparer.Ordinal);
-        var context = Streets(newGraph, seeds.Where(newGraph.Contains), hops);
-        LitWhole(b, context);
+        var start = seeds.Union(oldGraph.Around(seeds, 1)).Where(newGraph.Contains).ToList();
+        var context = Streets(newGraph, start, hops);
+        // the lit junctions it holds, once (repeated, Geneva's corridor of lights pulled in 480 of 540 roads): a signal whose roads
+        // are not all there is left out of the preview, its junction drawn unlit
+        LitWhole(b, context, once: true);
         Context = context;
         var km = Grid.Km(b.Area.Origin);
         var tiles = new HashSet<TileId>();
@@ -206,7 +211,7 @@ public sealed class DesignEdit
     }
 
     /// <summary>A lit junction is lit whole: every road at every node of a signal one of <paramref name="context"/>'s roads ends at, added.</summary>
-    private static void LitWhole(RoadDesign b, HashSet<string> context)
+    private static void LitWhole(RoadDesign b, HashSet<string> context, bool once = false)
     {
         bool grown;
         do
@@ -219,7 +224,7 @@ public sealed class DesignEdit
                 if (!at.Any(context.Contains)) continue;
                 foreach (var id in at) grown |= context.Add(id);
             }
-        } while (grown);
+        } while (grown && !once);
     }
 
     /// <summary>

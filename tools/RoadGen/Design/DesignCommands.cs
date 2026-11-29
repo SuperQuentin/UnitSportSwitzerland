@@ -299,8 +299,15 @@ public static class DesignCommands
         DesignPoint Moved(DesignPoint p) => DesignValidator.Dist(p, at) < DesignValidator.NodeSnap ? new DesignPoint(p.E + de, p.N + dn) : p;
         foreach (var r in d.Roads)
         {
-            for (int i = 0; i < r.Points.Count; i++) r.Points[i] = Moved(r.Points[i]);
-            if (r.Stretches is { } s) foreach (var row in s) row.To = Math.Min(row.To, DesignValidator.Length(r.Points));
+            bool moved = false;
+            for (int i = 0; i < r.Points.Count; i++)
+            {
+                var p = Moved(r.Points[i]);
+                moved |= p != r.Points[i];
+                r.Points[i] = p;
+            }
+            // only the roads it moved (#2150: clipping every road's stretches to its length changed many by a float, as no editor does)
+            if (moved && r.Stretches is { } s) foreach (var row in s) row.To = Math.Min(row.To, DesignValidator.Length(r.Points));
         }
         foreach (var s in d.Signals)
         {
