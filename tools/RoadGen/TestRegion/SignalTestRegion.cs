@@ -112,6 +112,10 @@ public static partial class SignalTestRegion
     /// direction-sign gantries with a horizontal head per lane (#1110), green toward the motorway, blue elsewhere.
     /// </summary>
     public const double GantryE = 2912500, GantryRampN = 1320300, GantryNearN = 1320380, GantryFarN = 1320560;
+    /// <summary>J23 (#1107 phase 2): a 2+2 artery arriving with a kerb bus lane at lights (Vaud tile, south-east quarter: Romandy heads).</summary>
+    public const double BusLaneE = 2914760, BusLaneN = 1323240;
+    /// <summary>J24 (#1107 phase 2): a lit crossroads whose east arm is a one-way out with a contraflow bus lane in (Vaud tile, north-west quarter).</summary>
+    public const double ContraflowE = 2914240, ContraflowN = 1323760;
     /// <summary>
     /// The region's cantons (#1038), by kilometre tile: only those whose lights or poles differ (pedestrian heads, arrow plates,
     /// pole colours, #1037; <c>tools/traffic-signals</c>); every other tile is the default zone (the cantons not checked yet).
@@ -671,6 +675,36 @@ public static partial class SignalTestRegion
                 Arms(null, null, null, null)));
         }
 
+        // 19. bus lanes at the lights (#1107 phase 2, the overlay's bus_left/bus_right): J23, a 2+2 artery whose eastbound way
+        // arrives with a kerb bus lane (OSM-like: lanes=5, lanes:forward=3 counting the bus lane, its turn:lanes entry last), the
+        // bus lane going on east past the lights, across a 10 m road; buses straight on and right, each move a transit group of
+        // its own leading the cars turning right across it. J24: a crossroads whose east arm is a one-way out (cars leave east),
+        // a contraflow bus lane in at its north kerb (OSM busway:left=opposite_lane): an arm that is no car approach, its bus
+        // groups on a pole of their own. Both in the Vaud tile's free quarters (Romandy T heads)
+        {
+            const double ce = BusLaneE, cn = BusLaneN, arm = 160;
+            lines.Add(Line("BLW", "10m Strasse", "Durchgangsstrasse", "Kanton", [(ce - arm, cn), (ce, cn)], "secondary",
+                Rows: [Row(0, arm, Lanes: "5", LanesFwd: "3", LanesBwd: "2", TurnFwd: "left|through;right|through;right", BusRight: "+")]));
+            lines.Add(Line("BLE", "10m Strasse", "Durchgangsstrasse", "Kanton", [(ce, cn), (ce + arm, cn)], "secondary",
+                Rows: [Row(0, arm, Lanes: "5", LanesFwd: "3", LanesBwd: "2", TurnBwd: Arrows, BusRight: "+")]));
+            lines.Add(Line("BLS", "10m Strasse", "Verbindungsstrasse", "Gemeinde", [(ce, cn - arm), (ce, cn)], "secondary",
+                Rows: [Row(0, arm, TurnFwd: Arrows)]));
+            lines.Add(Line("BLN", "10m Strasse", "Verbindungsstrasse", "Gemeinde", [(ce, cn), (ce, cn + arm)], "secondary",
+                Rows: [Row(0, arm, TurnBwd: Arrows)]));
+            junctions.Add(new Junction("J23-bus-lane", ce, cn, "a 2+2 artery arriving with a kerb bus lane: bus stop line, a transit group per bus move, Romandy T heads",
+                Arms(null, "L|TR", "L|TR", "L|TR")));   // (W: the planner's, PlannerDesign: the pocket layout knows no bus lane)
+        }
+        {
+            const double ce = ContraflowE, cn = ContraflowN, arm = 160;
+            lines.Add(Line("BCW", "8m Strasse", "Verbindungsstrasse", "Gemeinde", [(ce - arm, cn), (ce, cn)], "secondary"));
+            lines.Add(Line("BCE", "6m Strasse", "Verbindungsstrasse", "Gemeinde", [(ce, cn), (ce + arm, cn)], "tertiary", OneWay: "1",
+                Rows: [Row(0, arm, Lanes: "2", LanesFwd: "1", LanesBwd: "1", BusLeft: "-")]));
+            lines.Add(Line("BCS", "8m Strasse", "Verbindungsstrasse", "Gemeinde", [(ce, cn - arm), (ce, cn)], "secondary"));
+            lines.Add(Line("BCN", "8m Strasse", "Verbindungsstrasse", "Gemeinde", [(ce, cn), (ce, cn + arm)], "secondary"));
+            junctions.Add(new Junction("J24-contraflow-bus", ce, cn, "a one-way out with a contraflow bus lane in: its bus groups on a pole of their own",
+                Arms(null, null, null, null)));
+        }
+
         return ToDesign(lines, boxes, junctions, crossings);
 
         // a main road of two one-way carriageways (TLM richtungsgetrennt) 2 x half apart, east and west of (e, n), node at each
@@ -723,12 +757,14 @@ public static partial class SignalTestRegion
 
     /// <summary>An OSM row over part of a line (#700): metres along it, and the lane columns it carries (turn lanes in the line's drawing direction).</summary>
     private static DesignStretch Row(double From, double To, string Lanes = "", string LanesFwd = "", string LanesBwd = "", string TurnFwd = "", string TurnBwd = "",
-        string BikeFwd = "", string BikeBwd = "", bool Tram = false, string DestFwd = "", string DestBwd = "", string DestLanesFwd = "", string DestLanesBwd = "") => new()
+        string BikeFwd = "", string BikeBwd = "", bool Tram = false, string DestFwd = "", string DestBwd = "", string DestLanesFwd = "", string DestLanesBwd = "",
+        string? BusLeft = null, string? BusRight = null) => new()
     {
         From = From, To = To, Lanes = Count(Lanes), LanesForward = Count(LanesFwd), LanesBackward = Count(LanesBwd),
         TurnForward = PerLane(TurnFwd), TurnBackward = PerLane(TurnBwd), BikeForward = Values(BikeFwd, '|'), BikeBackward = Values(BikeBwd, '|'),
         Tram = Tram, DestinationForward = Values(DestFwd, ';'), DestinationBackward = Values(DestBwd, ';'),
         DestinationLanesForward = PerLane(DestLanesFwd), DestinationLanesBackward = PerLane(DestLanesBwd),
+        BusLeft = BusLeft, BusRight = BusRight,
     };
 
     /// <summary>A box building, LV95 footprint corners and height.</summary>
@@ -1019,10 +1055,11 @@ public static partial class SignalTestRegion
     /// Where the planner's lanes are meant to differ from the pocket layout's design (#818, the user's decisions), by junction
     /// and arm (J3 N: room for a pocket or a through bike lane, not both: the bike lane stays, as designed, LTR). J3 S (#971): its
     /// 52 m hold the west arm's right pocket's exit (a right pocket at the lights in town since then), so its own right pocket goes.
+    /// J23 W (#1107): the bus lane is the planner's alone; the pocket layout takes it for a car lane (not designed there).
     /// Merged into <see cref="Junction.Design"/> at the switch.
     /// </summary>
     public static readonly IReadOnlyDictionary<(string Junction, string Arm), string> PlannerDesign =
-        new Dictionary<(string, string), string> { [("J3-mismatch", "S")] = "LTR" };
+        new Dictionary<(string, string), string> { [("J3-mismatch", "S")] = "LTR", [("J23-bus-lane", "W")] = "L|TR" };
 
     public static int ReportPlans(IReadOnlyList<Layout.JunctionPlan> plans, IReadOnlyList<Junction> junctions, Action<string> log)
     {

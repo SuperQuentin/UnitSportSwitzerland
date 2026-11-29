@@ -43,6 +43,9 @@ public static class BusLanePlanner
                 if (!side.HasBusLane) continue;
                 if (side.BusTravel > 0 && fwd > 1) fwd--;
                 else if (side.BusTravel < 0 && bwd > 1) bwd--;
+                // (a one-way's contraflow lane: OSM's lanes count it, the flow's lanes hold it where no lane goes back, #1107 J24)
+                else if (side.BusTravel < 0 && a.OneWay > 0 && bwd == 0 && fwd > 1) fwd--;
+                else if (side.BusTravel > 0 && a.OneWay < 0 && fwd == 0 && bwd > 1) bwd--;
             }
         // lanes one way only (a one-way in the making) count those alone, not a phantom lane the other way
         int cars = a.OneWay != 0 || (fwd == 0) != (bwd == 0) ? Math.Max(1, Math.Max(fwd, bwd)) : Math.Max(1, fwd) + Math.Max(1, bwd);

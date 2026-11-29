@@ -136,6 +136,8 @@ public static class DesignValidator
                     foreach (var (v, name) in new[] { (s.CyclewayLeft, "cyclewayLeft"), (s.CyclewayRight, "cyclewayRight") })
                         if (v is not null && !Cycleways.Contains(v)) Error(r.Id, $"{sat}.{name}", $"\"{v}\": {string.Join(", ", Cycleways)}");
                     if (s.Width is { } sw2 && !(sw2 is >= 1 and <= 40)) Error(r.Id, $"{sat}.width", $"{F(sw2)} m: 1 to 40 m");
+                    foreach (var (v, name) in new[] { (s.BusLeft, "busLeft"), (s.BusRight, "busRight") })
+                        if (v is not null && v is not ("+" or "-")) Error(r.Id, $"{sat}.{name}", $"\"{v}\": + (its buses with the drawing) or - (against it)");
                     foreach (var (list, name) in new[] { (s.BikeForward, "bikeForward"), (s.BikeBackward, "bikeBackward"), (s.DestinationForward, "destinationForward"), (s.DestinationBackward, "destinationBackward") })
                         if (list?.Any(BadTag) == true) Error(r.Id, $"{sat}.{name}", "no '|', ';', tab or line break in a value");
                     foreach (var (list, name) in new[] { (s.DestinationLanesForward, "destinationLanesForward"), (s.DestinationLanesBackward, "destinationLanesBackward") })

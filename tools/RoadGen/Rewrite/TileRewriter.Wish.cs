@@ -73,7 +73,10 @@ public static partial class TileRewriter
         var lanes = atEnd ? row.TurnLanesFwd : row.TurnLanesBwd;
         if (lanes.Length == 0 || allowed == SignalMoves.None) return null;
         // (#1107) the bus lane's entry is no car lane: without it no move is folded and no phantom pocket built
-        if (InfoOf(link) is { } info) lanes = TurnLanes.WithoutBusLanes(lanes, info.Attributes, withDrawing: atEnd);
+        // (the row's attributes as the piece is written: the line's alone carry no bus lane, a lane Fit dropped keeps its entry; J23)
+        if (row.HasBusLane && InfoOf(link) is not null)
+            lanes = TurnLanes.WithoutBusLanes(lanes, CrossSectionPlanner.Finish(OsmOverlayReader.Apply(CrossSectionPlanner.Attributes(source.Line), row), source.Line),
+                withDrawing: atEnd);
         var result = new SignalMoves[lanes.Length];
         for (int i = 0; i < lanes.Length; i++)
         {

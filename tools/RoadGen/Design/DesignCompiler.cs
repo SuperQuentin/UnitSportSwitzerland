@@ -343,10 +343,13 @@ public static class DesignCompiler
     {
         var inv = CultureInfo.InvariantCulture;
         var sb = new StringBuilder();
-        sb.Append(Header("osm_overlay v4", d, e0, n0, e1, n1));
+        // (v6 with the bus lanes' columns and an empty trolley_wire, #1107, only where a stretch has a bus lane: every design
+        // without one keeps its v4 bytes)
+        bool bus = roads.Any(r => !r.IsTrack && r.Road.Stretches?.Any(s => s.BusLeft is not null || s.BusRight is not null) == true);
+        sb.Append(Header(bus ? "osm_overlay v6" : "osm_overlay v4", d, e0, n0, e1, n1));
         sb.Append("uuid\tpart\tfrom_m\tto_m\tosm_way\tdir\thighway\toneway\tlanes\tlanes_fwd\tlanes_bwd\twidth"
             + "\tsidewalk_left\tsidewalk_right\tcycleway_left\tcycleway_right\tturn_lanes_fwd\tturn_lanes_bwd\troundabout\ttram\tmaxspeed_fwd\tmaxspeed_bwd\tbicycle_lanes_fwd\tbicycle_lanes_bwd"
-            + "\tdestination_fwd\tdestination_bwd\tdestination_lanes_fwd\tdestination_lanes_bwd\n");
+            + "\tdestination_fwd\tdestination_bwd\tdestination_lanes_fwd\tdestination_lanes_bwd" + (bus ? "\tbus_left\tbus_right\ttrolley_wire\n" : "\n"));
         long way = d.Ids.OsmIdBase;
         foreach (var road in roads.Where(r => !r.IsTrack).OrderBy(r => r.Uuid, StringComparer.Ordinal))
         {
@@ -362,7 +365,8 @@ public static class DesignCompiler
                 string width = row.Width is { } w ? w.ToString("0.##", inv) : "";
                 sb.Append(inv, $"{road.Uuid}\t0\t{row.From:F1}\t{row.To:F1}\t{++way}\t+\t{r.Highway}\t{OneWayColumn(r.OneWay)}\t{Count(row.Lanes)}\t{Count(row.LanesForward)}\t{Count(row.LanesBackward)}\t{width}")
                     .Append(inv, $"\t{sidewalkLeft}\t{sidewalkRight}\t{cyclewayLeft}\t{cyclewayRight}\t{Lanes(row.TurnForward)}\t{Lanes(row.TurnBackward)}\t0\t{(row.Tram ? 1 : 0)}\t\t\t{Values(row.BikeForward, '|')}\t{Values(row.BikeBackward, '|')}")
-                    .Append(inv, $"\t{Values(row.DestinationForward, ';')}\t{Values(row.DestinationBackward, ';')}\t{Lanes(row.DestinationLanesForward)}\t{Lanes(row.DestinationLanesBackward)}\n");
+                    .Append(inv, $"\t{Values(row.DestinationForward, ';')}\t{Values(row.DestinationBackward, ';')}\t{Lanes(row.DestinationLanesForward)}\t{Lanes(row.DestinationLanesBackward)}")
+                    .Append(bus ? $"\t{row.BusLeft}\t{row.BusRight}\t\n" : "\n");
             }
         }
         return sb.ToString();

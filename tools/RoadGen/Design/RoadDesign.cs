@@ -188,6 +188,13 @@ public sealed class DesignStretch
     /// <summary>OSM <c>destination:lanes:forward</c>: per lane, left to right, its places.</summary>
     public List<List<string>>? DestinationLanesForward { get; set; }
     public List<List<string>>? DestinationLanesBackward { get; set; }
+    /// <summary>
+    /// A bus lane on the road's left / right edge here (#1107, the overlay v5 columns <c>bus_left</c>/<c>bus_right</c>): <c>+</c> its
+    /// buses run with the drawing, <c>-</c> against it; null none. OSM's lane counts (<see cref="Lanes"/>, <see cref="LanesForward"/>)
+    /// include it (<c>bus-lanes</c>); a one-way's contraflow lane is its kerb's, against the flow.
+    /// </summary>
+    public string? BusLeft { get; set; }
+    public string? BusRight { get; set; }
 }
 
 /// <summary>
