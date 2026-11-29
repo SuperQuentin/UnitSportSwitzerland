@@ -57,6 +57,8 @@ public static class DesignValidator
         var a = d.Area;
         double width = a.TilesE * 1000.0, height = a.TilesN * 1000.0;
         if (a.TilesE < 1 || a.TilesN < 1 || a.TilesE > 64 || a.TilesN > 64) Error("", "area", "1 to 64 tiles each way");
+        if (a.CellM is { } cell && (cell < 125 || cell > 1000 || Math.Abs(1000 / cell - Math.Round(1000 / cell)) > 1e-9))
+            Error("", "area.cellM", $"{F(cell)} m: a divisor of 1000 from 125 (250 keeps an edit to its neighbourhood)");
         if (a.Origin.E % 1000 != 0 || a.Origin.N % 1000 != 0) Error("", "area.origin", "the origin on a km corner (LV95 metres divisible by 1000)");
         int e0 = (int)Math.Floor(a.Origin.E / 1000), n0 = (int)Math.Floor(a.Origin.N / 1000);
         if (e0 < SwissMaxE && e0 + a.TilesE > SwissMinE && n0 < SwissMaxN && n0 + a.TilesN > SwissMinN)

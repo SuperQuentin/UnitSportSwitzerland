@@ -91,6 +91,11 @@ public sealed class DesignArea
     public double Ground { get; set; } = 500;
     /// <summary>Where the game puts a player first (the manifest's suggested origin); null = the area's middle.</summary>
     public DesignPoint? Spawn { get; set; }
+    /// <summary>
+    /// The cells the editor's builds plan on (m, #2123): an edit's rebuild keeps or replaces cells, so a dense km² rebuilds its
+    /// neighbourhood, not the km. A divisor of 1000 from 125; null = the km tiles (the game's; <c>--design</c>'s files always are).
+    /// </summary>
+    public double? CellM { get; set; }
 }
 
 /// <summary>What a polyline is: a road (TLM <c>tlm_strassen</c>), a tram track or a railway (<c>tlm_oev_eisenbahn</c>).</summary>

@@ -71,7 +71,7 @@ public static class DesignCommands
     /// full build of the edited design; with the timings and how many blocks each rebuild ran.
     /// </summary>
     public static int Check(string file, string outDir, IReadOnlyList<int> blockSizes, Action<string> log, int sweep = 0, IReadOnlyList<DesignEdit.Scope>? scopes = null, bool rebuildsOnly = false,
-        string? only = null)
+        string? only = null, double? cellM = null)
     {
         var inv = CultureInfo.InvariantCulture;
         int bad = 0;
@@ -88,7 +88,7 @@ public static class DesignCommands
 
         // (2) the file build against the in-memory one
         DesignBuild? memory = null;
-        if (!rebuildsOnly)
+        if (!rebuildsOnly && (cellM ?? design.Area.CellM ?? 1000) >= 1000)   // (a design on cells has no file build to match)
         {
             string chunks = Path.Combine(outDir, "chunks"), temp = Path.Combine(outDir, "temp");
             if (!WriteFiles(c0, chunks, temp, log)) return 1;
@@ -116,7 +116,7 @@ public static class DesignCommands
         if (only is not null) edits = edits.Where(e => e.Name.Contains(only, StringComparison.Ordinal)).ToList();
         foreach (int size in blockSizes)
         {
-            var options = new DesignBuildOptions(BlockSize: size);
+            var options = new DesignBuildOptions(BlockSize: size, CellM: cellM);
             var full = DesignBuild.Run(c0, options);
             int againstSix = size == 6 || memory is null ? 0 : DesignBuild.Differences(full.Tiles, memory.Tiles).Count;
             string vsSix = size == 6 ? "" : $"; {againstSix} tiles differ from the 6 km build";
@@ -134,7 +134,8 @@ public static class DesignCommands
                     var partial = full.Rebuild(edited, scope: sc);
                     var diffs = DesignBuild.Differences(partial.Tiles, whole.Tiles);
                     string verdict = diffs.Count == 0 ? "equal" : $"FAILED, {diffs.Count} tiles differ ({string.Join(", ", diffs.Take(6).Select(d => $"{d.E}-{d.N}"))})";
-                    string what = partial.Part is null ? "built whole" : $"{partial.Edit!.Reach.Count,3} roads reached, {partial.Changed.Count,2} tiles, context {partial.Edit.Context.Count,3} roads";
+                    string unit = partial.Grid is null ? "tiles" : "cells";
+                    string what = partial.Part is null ? "built whole" : $"{partial.Edit!.Reach.Count,3} roads reached, {partial.Edit.Tiles.Count,2} {unit}, context {partial.Edit.Context.Count,3} roads";
                     string phases = string.Join(" ", partial.Phases.Select(p => string.Create(inv, $"{p.Name} {p.Ms:F0}")));
                     log(string.Create(inv, $"  {name,-40} {what}: rebuild {partial.Elapsed.TotalMilliseconds,6:F0} ms ({phases}), full {whole.Elapsed.TotalSeconds,6:F2} s: {verdict}"));
                     if (diffs.Count > 0) bad++;

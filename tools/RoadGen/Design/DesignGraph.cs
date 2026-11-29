@@ -141,8 +141,8 @@ public sealed class DesignGraph
         }
     }
 
-    /// <summary>The km tiles a road's line comes within <paramref name="margin"/> m of (its records' reach), by the area's origin.</summary>
-    public static IEnumerable<TileId> TilesOf(DesignRoad road, DesignPoint origin, double margin)
+    /// <summary>The tiles (<paramref name="tileAt"/>, of a point in design metres) a road's line comes within <paramref name="margin"/> m of (its records' reach).</summary>
+    public static IEnumerable<TileId> TilesOf(DesignRoad road, Func<double, double, TileId> tileAt, double margin)
     {
         var tiles = new HashSet<TileId>();
         var p = road.Points;
@@ -153,10 +153,10 @@ public sealed class DesignGraph
             int steps = Math.Max(1, (int)Math.Ceiling(len / 25));
             for (int s = 0; s <= steps; s++)
             {
-                double e = a.E + (b.E - a.E) * s / steps + origin.E, n = a.N + (b.N - a.N) * s / steps + origin.N;
+                double e = a.E + (b.E - a.E) * s / steps, n = a.N + (b.N - a.N) * s / steps;
                 for (int de = -1; de <= 1; de++)
                     for (int dn = -1; dn <= 1; dn++)
-                        tiles.Add(TileId.FromLv95(e + de * margin, n + dn * margin));
+                        tiles.Add(tileAt(e + de * margin, n + dn * margin));
             }
         }
         return tiles;

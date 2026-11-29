@@ -85,10 +85,10 @@ public sealed class DesignEdit
     /// <see cref="Scope.TileMargin"/> of (and a changed building's), then every road of the edited design near those tiles and
     /// <see cref="Scope.ContextHops"/> beyond, with every road at a node of a lit junction it holds.
     /// </summary>
-    public void Resolve(CompiledDesign before, CompiledDesign after, Scope scope)
+    public void Resolve(CompiledDesign before, CompiledDesign after, Scope scope, Grid? grid = null)
     {
         var (a, b) = (before.Design, after.Design);
-        var origin = b.Area.Origin;
+        grid ??= Grid.Km(b.Area.Origin);
         var oldGraph = new DesignGraph(a.Roads, scope.Near);
         var newGraph = new DesignGraph(b.Roads, scope.Near);
 
@@ -127,14 +127,14 @@ public sealed class DesignEdit
         var tiles = new HashSet<TileId>();
         foreach (var d in new[] { a, b })
             foreach (var r in d.Roads.Where(r => Reach.Contains(r.Id)))
-                tiles.UnionWith(DesignGraph.TilesOf(r, origin, scope.TileMargin));
+                tiles.UnionWith(DesignGraph.TilesOf(r, grid.TileAt, scope.TileMargin));
         foreach (var d in new[] { a, b })
             foreach (var x in d.Buildings.Where(x => Buildings.Contains(x.Id)))
-                for (double e = x.Min.E; ; e = Math.Min(x.Max.E, e + 500))
+                for (double e = x.Min.E; ; e = Math.Min(x.Max.E, e + grid.Step))
                 {
-                    for (double n = x.Min.N; ; n = Math.Min(x.Max.N, n + 500))
+                    for (double n = x.Min.N; ; n = Math.Min(x.Max.N, n + grid.Step))
                     {
-                        tiles.Add(TileId.FromLv95(e + origin.E, n + origin.N));
+                        tiles.Add(grid.TileAt(e, n));
                         if (n >= x.Max.N) break;
                     }
                     if (e >= x.Max.E) break;
@@ -145,8 +145,8 @@ public sealed class DesignEdit
         var near = new HashSet<string>(StringComparer.Ordinal);
         foreach (var t in tiles)
         {
-            double e0 = t.E * 1000.0 - origin.E, n0 = t.N * 1000.0 - origin.N;
-            near.UnionWith(newGraph.Within(e0, n0, e0 + 1000, n0 + 1000, scope.TileMargin));
+            var (e0, n0, e1, n1) = grid.Box(t);
+            near.UnionWith(newGraph.Within(e0, n0, e1, n1, scope.TileMargin));
         }
         var context = newGraph.Around(near, scope.ContextHops);
         if (scope.Strokes) context.UnionWith(newGraph.AlongStrokes(near));
@@ -164,6 +164,26 @@ public sealed class DesignEdit
             }
         } while (grown);
         Context = context;
+    }
+
+    /// <summary>
+    /// The tiles a rebuild keeps or replaces, in design metres: the km tiles (the game's), or a design's cells (#2123,
+    /// <see cref="CellRegion"/>).
+    /// </summary>
+    public sealed record Grid(Func<double, double, TileId> TileAt, Func<TileId, (double E0, double N0, double E1, double N1)> Box, double Step)
+    {
+        public static Grid Km(DesignPoint origin) => new(
+            (e, n) => TileId.FromLv95(e + origin.E, n + origin.N),
+            t => (t.E * 1000.0 - origin.E, t.N * 1000.0 - origin.N, t.E * 1000.0 - origin.E + 1000, t.N * 1000.0 - origin.N + 1000), 500);
+
+        public static Grid Cells(Geometry.GridUnits units, DesignPoint origin) => new(
+            (e, n) => units.TileAt(e + origin.E, n + origin.N),
+            t =>
+            {
+                var (x0, y0) = units.FromGrid(t.E, t.N);
+                var (x1, y1) = units.FromGrid(t.E + 1, t.N + 1);
+                return (x0 - origin.E, y0 - origin.N, x1 - origin.E, y1 - origin.N);
+            }, units.CellM / 2);
     }
 
     /// <summary>The edited design with its <see cref="Context"/> roads alone: their signals, crossings and stops; every building and zone.</summary>
