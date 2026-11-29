@@ -64,6 +64,15 @@ public static class StopBoards
             for (int pi = 0; pi < line.Patterns.Count; pi++)
             {
                 var pattern = line.Patterns[pi];
+                bool bus = line.Mode == TransitMode.Bus;
+                // the trips as the traffic numbers them (BusLinesFromTransit): the pattern's whole trips sorted by start, so
+                // BusService.Runs answers for the same trip the traffic runs or thins (#2064's night service)
+                var tripIndex = new Dictionary<TransitTrip, int>(ReferenceEqualityComparer.Instance);
+                if (bus)
+                    foreach (var t in line.Trips.Where(t => t.Pattern == pi && t.ArriveS.Length == pattern.Stops.Count && t.DepartS.Length == pattern.Stops.Count)
+                                 .OrderBy(t => t.StartS))
+                        tripIndex[t] = tripIndex.Count;
+                var (first, last) = bus ? BusService.Hours(line.Id) : (double.NaN, double.NaN);
                 // the terminus has no departures: a pattern's last stop prints none
                 for (int si = 0; si + 1 < pattern.Stops.Count; si++)
                 {
@@ -75,7 +84,15 @@ public static class StopBoards
                     // one row per destination: the trips' own headsigns (a short working goes elsewhere)
                     foreach (var group in line.Trips.Where(t => t.Pattern == pi && si < t.DepartS.Length)
                                  .GroupBy(t => t.Headsign.Length > 0 ? t.Headsign : pattern.Headsign))
-                        entry.Times.Add(new StopLineTimes(badge, group.Key, group.Select(t => (double)(t.StartS + t.DepartS[si])).Order().ToArray()));
+                    {
+                        // each departure with its trip and its time after the run's start (its arrival at the first stop, as the
+                        // traffic starts a run); -1: a trip the traffic does not run, shown always
+                        var deps = group.Select(t => (At: (double)(t.StartS + t.DepartS[si]), Trip: tripIndex.TryGetValue(t, out int j) ? j : -1,
+                                Offset: (double)(t.DepartS[si] - (t.ArriveS.Length > 0 ? t.ArriveS[0] : 0))))
+                            .OrderBy(d => d.At).ToArray();
+                        entry.Times.Add(new StopLineTimes(badge, group.Key, deps.Select(d => d.At).ToArray(), first, last,
+                            bus ? deps.Select(d => d.Trip).ToArray() : null, bus ? deps.Select(d => d.Offset).ToArray() : null));
+                    }
                 }
             }
         var boards = new List<(EcefPos, StopBoard)>(byPlatform.Count);
@@ -85,13 +102,26 @@ public static class StopBoards
                 ? stop.Lines.Select(l => new LineBadge(l.Number, l.Colour, l.TextColour)).ToArray()
                 : times.Select(t => t.Line).DistinctBy(b => b.Number).ToArray();
             // a line's two patterns through one platform to one destination: one row
-            var rows = times.GroupBy(t => (t.Line.Number, t.Destination))
-                .Select(g => new StopLineTimes(g.First().Line, g.Key.Destination, g.SelectMany(t => t.DepartS).Distinct().Order().ToArray()))
-                .ToArray();
+            var rows = times.GroupBy(t => (t.Line.Number, t.Destination)).Select(Merge).ToArray();
             boards.Add((at, new StopBoard(stop.Name, stop.Platform, line.Operator, badges, rows,
                 Display: stop.DeparturesPerHour >= StopBoard.DisplayFrom, Period: line.PeriodS > 0 ? line.PeriodS : 3600)));
         }
         return boards;
+    }
+
+    /// <summary>
+    /// One row from a line's patterns to one destination: their departures in time order, one per time (the first pattern's), with
+    /// their trips when every pattern knows them; the service hours from the widest.
+    /// </summary>
+    private static StopLineTimes Merge(IGrouping<(string Number, string Destination), StopLineTimes> rows)
+    {
+        bool trips = rows.All(t => t.Trips != null && t.RunOffsetS != null);
+        var deps = rows.SelectMany(t => t.DepartS.Select((at, k) => (At: at, Trip: trips ? t.Trips![k] : -1, Offset: trips ? t.RunOffsetS![k] : 0)))
+            .DistinctBy(d => d.At).OrderBy(d => d.At).ToArray();
+        var known = rows.Where(t => !double.IsNaN(t.FirstH) && !double.IsNaN(t.LastH)).ToArray();
+        double first = known.Length > 0 ? known.Min(t => t.FirstH) : double.NaN, last = known.Length > 0 ? known.Max(t => t.LastH) : double.NaN;
+        return new StopLineTimes(rows.First().Line, rows.Key.Destination, deps.Select(d => d.At).ToArray(), first, last,
+            trips ? deps.Select(d => d.Trip).ToArray() : null, trips ? deps.Select(d => d.Offset).ToArray() : null);
     }
 
     private static LineBadge Badge(TransitLine line) => new(line.Number, line.Colour, line.TextColour);
