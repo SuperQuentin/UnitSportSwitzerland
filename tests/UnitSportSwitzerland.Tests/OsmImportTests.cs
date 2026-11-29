@@ -169,8 +169,7 @@ public sealed class OsmImportTests
         Pair(200, -100, 4, "&lanes=2", "&lanes=2");
         Pair(300, 250, 10, "&width=5", "");
         var r = OsmImporter.Import(Json(nodes.ToArray(), ways.ToArray()), new OsmImportOptions { Box = Box(), Name = "divided", Buildings = false });
-        Assert.True(r.Ok, string.Join("
-", r.Warnings.Where(w => w.Severity == DesignSeverity.Error)));
+        Assert.True(r.Ok, string.Join("\n", r.Warnings.Where(w => w.Severity == DesignSeverity.Error)));
         var d = r.Design;
         DesignRoad Road(long id) => d.Roads.Single(x => x.Id == "w" + id.ToString(CultureInfo.InvariantCulture));
         Assert.All(d.Roads, x => Assert.True(x.Divided));
