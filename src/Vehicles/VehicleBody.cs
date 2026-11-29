@@ -471,7 +471,8 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
     public override void _PhysicsProcess(double delta)
     {
         // a parked bus: people walking in it or up to its doors do not shove it (#162)
-        if (Ride.Walkable) FootPlayer.WatchGuests(this, Ride, _guests, new PhysicsBody3D[] { this }, k => k == 0 ? Visual ?? this : Visual?.GetNodeOrNull<Node3D>($"Section{k}"));
+        // (a parked train's cars are kinematic and never shoved: nothing to watch, #2135)
+        if (Ride.Walkable && Ride is not Train) FootPlayer.WatchGuests(this, Ride, _guests, new PhysicsBody3D[] { this }, k => k == 0 ? Visual ?? this : Visual?.GetNodeOrNull<Node3D>($"Section{k}"));
         float dt = (float)delta;
         _life += dt;
         ReleaseIgnored();

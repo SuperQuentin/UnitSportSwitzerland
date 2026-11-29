@@ -85,8 +85,9 @@ public partial class FootPlayer
         if (SectionFrame(vehicle, s.Section) is not { } node || AisleSpot(vehicle, ride, seat) is not { } stand) return false;
         var frame = node.GlobalTransform.Orthonormalized();
         var hip = frame * s.Hip;
-        // the seat faces its node's +Z turned by its yaw (node space, the cabins' authoring)
-        var forward = frame.Basis * new Vector3(Mathf.Sin(s.Yaw), 0f, Mathf.Cos(s.Yaw));
+        // the seat faces its node's -Z turned by its yaw, as a SeatedFigure is drawn in it (#2135: it was +Z, and every rider
+        // sat on a bus's or a steamer's seat facing its back)
+        var forward = frame.Basis * new Vector3(-Mathf.Sin(s.Yaw), 0f, -Mathf.Cos(s.Yaw));
         float yaw = Mathf.Atan2(-forward.X, -forward.Z);
         float drop = Mathf.Max(0.2f, s.Hip.Y - s.Floor);
         SitAt(new SitSpot(hip, drop, yaw, stand));

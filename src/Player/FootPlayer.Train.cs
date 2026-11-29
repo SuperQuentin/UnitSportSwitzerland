@@ -224,6 +224,8 @@ public partial class FootPlayer
     {
         if (_remoteRide is not Train train || _visual is not TrainVisual vis) return;
         var (consist, reversed) = TrainParking.FromCode(TrailerCode);
+        // the copy's ride is the consist drawn (#2135): its decks and seats are read from it
+        if (train.Code != TrailerCode) train.UseConsist(consist, reversed);
         if (vis.Consist != consist || vis.Reversed != reversed)
         {
             vis.Build(consist, reversed);
