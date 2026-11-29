@@ -29,8 +29,8 @@ public static class RailSwitches
     private const double Straight = -0.985;
     private const double RailHead = 0.07;
 
-    /// <summary>A written track: its plan, heights, flags, id, whether the block writes it.</summary>
-    public sealed record Track(IReadOnlyList<Vec2> Plan, Func<Vec2, double> Height, RoadFlags Flags, ulong TrackId, bool Write);
+    /// <summary>A written track: its plan, heights, flags, id, whether the block writes it, its rail record (#2063 phase 5: running, partner, number).</summary>
+    public sealed record Track(IReadOnlyList<Vec2> Plan, Func<Vec2, double> Height, RoadFlags Flags, ulong TrackId, bool Write, RoadRail? Rail = null);
 
     /// <summary>An OSM rail node on the plane (<c>osm_rail_nodes.tsv</c>: switch or buffer_stop).</summary>
     public sealed record OsmNode(string Kind, Vec2 At, string Value, string Ref, long Id);

@@ -1,9 +1,30 @@
-// #2085: the lane graph the simulation drives on, from the export's carGraph (tools/RoadGen/Export/JsonWriter.CarGraph.cs): each
-// lane's points and arcs, the speed its curves allow, where a car may change to the lane beside it, the conflict zones between
-// junction lanes, the endpoints snapped onto lanes, and per destination the time to it from every lane (a car goes down that slope).
+// #2085, #2101: the lane graph the simulation runs on, from the export's laneGraph (tools/RoadGen/Export/JsonWriter.CarGraph.cs and
+// .Modes.cs; schema 2's carGraph read as cars only): each lane's modes, points and arcs, the speed its curves allow, where a car may
+// change to the lane beside it, the conflict zones, the stretches lanes share (a rider in the car lane, a tram in the street), the
+// endpoints snapped per mode, and per destination the way to it from every lane of its mode (a mover goes down that slope).
 // No DOM: runs in node (check) and in the page.
 
 import type { CarLane, Endpoint, Region, Signal } from "../region.ts";
+
+/** The modes' bits (laneGraph.modes). */
+export const CAR = 1, RIDER = 2, WALKER = 4, TRAM = 8;
+export type Mode = 1 | 2 | 4 | 8;
+export const MODE_NAMES: Record<number, string> = { 1: "car", 2: "rider", 4: "walker", 8: "tram" };
+/** An endpoint's mode (the export's names) as a bit. */
+export const MODE_OF: Record<string, Mode> = { car: 1, bike: 2, rider: 2, walker: 4, tram: 8 };
+
+/**
+ * Each mode's body and driver: length and width (m), top speed (m/s, a car its lane's limit), acceleration and comfortable braking
+ * (m/s^2), headway (s), standstill gap (m), the sideways acceleration it takes curves at (m/s^2), and its sections (a tram's cars).
+ * Riders and walkers as the game's (#1056, #1033); a tram as #1057's three-section low-floor car (9/7/9 m with gaps), its service brake.
+ */
+export interface ModeParams { length: number; width: number; top: number; accel: number; brake: number; headway: number; gap: number; lateral: number; sections: number }
+export const MODE_PARAMS: Record<number, ModeParams> = {
+  1: { length: 4.5, width: 1.8, top: Infinity, accel: 2.0, brake: 2.0, headway: 1.0, gap: 1.5, lateral: 2.0, sections: 1 },
+  2: { length: 1.8, width: 0.6, top: 5.5, accel: 1.0, brake: 1.5, headway: 0.8, gap: 1.0, lateral: 2.5, sections: 1 },
+  4: { length: 0.5, width: 0.5, top: 1.3, accel: 0.8, brake: 1.5, headway: 0.5, gap: 0.4, lateral: 4.0, sections: 1 },
+  8: { length: 26.4, width: 2.4, top: Infinity, accel: 1.0, brake: 1.2, headway: 1.5, gap: 3.0, lateral: 1.0, sections: 3 },
+};
 
 /** A car's length and width (m), and the half width two lanes must keep apart for cars side by side. */
 export const CAR_LENGTH = 4.5;
@@ -25,13 +46,24 @@ export interface Zone {
   at: number; out: number; otherAt: number; otherOut: number;
   /** this lane's cars give way to the other's */
   yields: boolean;
+  /** the two lanes lead into one lane, or into two sharing it from their start (a bike path into the car lane): a merge, taken in turn */
+  merge: boolean;
 }
 
 export interface Lane {
   id: number;
   src: CarLane;
-  kind: "road" | "path" | "link";
+  kind: string;
+  /** who moves on it (bits) */
+  modes: number;
   junction: boolean;
+  /** a walkers' crossing: lit, zebra, tramYield, island; "" else */
+  crossing: string;
+  reverse: number;
+  /** tram stops along it (m) */
+  halts: number[];
+  /** lanes it runs in: a mover on it is also in their way, at the mapped arc */
+  shares: { lane: number; from: number; to: number; otherFrom: number; otherTo: number }[];
   /** x, y interleaved, in its travel direction */
   pts: Float64Array;
   cum: Float64Array;
@@ -55,6 +87,7 @@ export interface Spot { lane: number; arc: number }
 
 export interface Generator {
   endpoint: Endpoint;
+  mode: Mode;
   /** the lanes cars start on (rightmost first) and how far along each */
   spots: Spot[];
   perSecond: number;
@@ -64,6 +97,7 @@ export interface Generator {
 
 export interface Destination {
   endpoint: Endpoint;
+  mode: Mode;
   spots: Spot[];
   /**
    * per lane: the way from its start to the destination as CHANGE_KEY x the lane changes it needs + its seconds (fewest changes first;
@@ -127,6 +161,7 @@ export function vmaxAt(lane: Lane, s: number): number {
 // ---- building ----
 
 function makeLane(id: number, src: CarLane): Lane {
+  const modes = src.modes ?? CAR;
   const n = src.points.length / 2;
   const pts = Float64Array.from(src.points);
   const cum = new Float64Array(n);
@@ -148,7 +183,9 @@ function makeLane(id: number, src: CarLane): Lane {
   for (let i = 1; i + 1 < n; i++) smooth[i] = Math.min(vmax[i], (vmax[i - 1] + vmax[i] + vmax[i + 1]) / 3);
   const length = n > 0 ? cum[n - 1] : 0;
   return {
-    id, src, kind: src.kind, junction: src.kind !== "road", pts, cum, length,
+    id, src, kind: src.kind, modes, junction: src.junction ?? src.kind !== "road", crossing: src.crossing ?? "", reverse: src.reverse ?? -1,
+    halts: src.halts ?? [], shares: (src.shares ?? []).map(s => ({ lane: s.lane, from: s.along[0], to: s.along[1], otherFrom: s.other[0], otherTo: s.other[1] })),
+    pts, cum, length,
     openFrom: Math.max(0, src.open[0]), openTo: Math.min(length, src.open[1]),
     limit, vmax: smooth, left: src.left, right: src.right, next: src.next.slice(), prev: [],
     stop: src.stop && src.stop.signal >= 0 ? { at: src.stop.at, signal: src.stop.signal } : null,
@@ -178,11 +215,11 @@ function changeRanges(lane: Lane, to: Lane | undefined): number[] {
 }
 
 /** Snaps an endpoint onto the road lanes it stands on: those within 30 m going its way (`into`: along its heading, else against). */
-function snap(lanes: Lane[], e: Endpoint, into: boolean): Spot[] {
+function snap(lanes: Lane[], e: Endpoint, into: boolean, mode: Mode): Spot[] {
   const hx = Math.cos(e.heading), hy = Math.sin(e.heading);
   let best: { lane: Lane; arc: number; dist: number } | null = null;
   for (const l of lanes) {
-    if (l.junction) continue;
+    if (l.junction || !(l.modes & mode) || l.kind === "tie" || l.kind === "island") continue;
     const q = project(l, e.at[0], e.at[1]);
     if (q.dist > 30) continue;
     const p = pointAt(l, q.arc);
@@ -191,6 +228,7 @@ function snap(lanes: Lane[], e: Endpoint, into: boolean): Spot[] {
     if (!best || q.dist < best.dist) best = { lane: l, arc: q.arc, dist: q.dist };
   }
   if (!best) return [];
+  if (mode !== CAR) return [{ lane: best.lane.id, arc: best.arc }];
   // every lane beside it the same way, rightmost first
   let first = best.lane;
   while (first.right >= 0) first = lanes[first.right];
@@ -203,7 +241,10 @@ function snap(lanes: Lane[], e: Endpoint, into: boolean): Spot[] {
 }
 
 /** Seconds from each lane's start to the destination: a Dijkstra backward over the joins and the lane changes. */
-function costTo(lanes: Lane[], spots: Spot[]): Float64Array {
+/** A lane's speed for a mode's route (m/s): its limit, a rider's or walker's own pace at most. */
+export function paceOf(lane: Lane, mode: Mode): number { return Math.min(lane.limit, MODE_PARAMS[mode].top); }
+
+function costTo(lanes: Lane[], spots: Spot[], mode: Mode): Float64Array {
   const cost = new Float64Array(lanes.length).fill(Infinity);
   // a binary heap of [cost, lane]
   const heap: [number, number][] = [];
@@ -230,7 +271,7 @@ function costTo(lanes: Lane[], spots: Spot[]): Float64Array {
     return top;
   };
   for (const s of spots) {
-    const c = s.arc / lanes[s.lane].limit;
+    const c = s.arc / paceOf(lanes[s.lane], mode);
     if (c < cost[s.lane]) { cost[s.lane] = c; push(c, s.lane); }
   }
   while (heap.length > 0) {
@@ -238,11 +279,12 @@ function costTo(lanes: Lane[], spots: Spot[]): Float64Array {
     if (c > cost[l]) continue;
     const lane = lanes[l];
     for (const p of lane.prev) {
-      const v = c + lanes[p].length / lanes[p].limit;
+      if (!(lanes[p].modes & mode)) continue;
+      const v = c + lanes[p].length / paceOf(lanes[p], mode);
       if (v < cost[p]) { cost[p] = v; push(v, p); }
     }
-    // a lane beside it whose cars may change over to it: one change more
-    for (const [side, ranges] of [[lane.right, "changeLeft"], [lane.left, "changeRight"]] as [number, "changeLeft" | "changeRight"][]) {
+    // a lane beside it whose cars may change over to it: one change more (cars only)
+    if (mode === CAR) for (const [side, ranges] of [[lane.right, "changeLeft"], [lane.left, "changeRight"]] as [number, "changeLeft" | "changeRight"][]) {
       if (side < 0 || lanes[side][ranges].length === 0) continue;
       const v = c + CHANGE_KEY + CHANGE_COST;
       if (v < cost[side]) { cost[side] = v; push(v, side); }
@@ -252,20 +294,39 @@ function costTo(lanes: Lane[], spots: Spot[]): Float64Array {
 }
 
 export function buildGraph(region: Region): Graph {
-  if (!region.carGraph) throw new Error(`region.json version ${region.version} has no carGraph: export it with RoadGen schema 2 or later (#2085)`);
-  const lanes = region.carGraph.lanes.map((l, i) => makeLane(i, l));
+  const source = region.laneGraph ?? region.carGraph;
+  if (!source) throw new Error(`region.json version ${region.version} has no lane graph: export it with RoadGen schema 3 or later (#2101)`);
+  const lanes = source.lanes.map((l, i) => makeLane(i, l));
   for (const l of lanes) for (const n of l.next) lanes[n].prev.push(l.id);
+  // shares carry on one lane further: a rider in the car lane and a tram in the street share that lane, so each other too (a rider rode
+  // into a standing tram, and the cars behind it followed the rider)
+  const direct = lanes.map(l => l.shares.slice());
+  for (const l of lanes)
+    for (const a of direct[l.id])
+      for (const b of direct[a.lane]) {
+        if (b.lane === l.id || l.shares.some(s => s.lane === b.lane)) continue;
+        // a's stretch on the middle lane [otherFrom, otherTo] and b's [from, to]: their overlap, mapped back onto l and on to b's lane
+        const lo = Math.max(Math.min(a.otherFrom, a.otherTo), b.from), hi = Math.min(Math.max(a.otherFrom, a.otherTo), b.to);
+        if (hi - lo < 1) continue;
+        const back = (m: number) => a.from + (m - a.otherFrom) / ((a.otherTo - a.otherFrom) || 1) * (a.to - a.from);
+        const on = (m: number) => b.otherFrom + (m - b.from) / ((b.to - b.from) || 1) * (b.otherTo - b.otherFrom);
+        l.shares.push({ lane: b.lane, from: back(lo), to: back(hi), otherFrom: on(lo), otherTo: on(hi) });
+      }
   // a lane that opens or closes beside another (a pocket, a merging lane) is a car's only where it is a car's width and more from
   // it: the export's open range is by its width (1.5 m), where its line is still between the two
   for (const l of lanes) {
-    if (l.junction) continue;
+    if (l.junction || l.modes !== CAR) continue;
     const side = [l.left, l.right].filter(n => n >= 0).map(n => lanes[n]);
     if (side.length === 0) continue;
-    const clear = (s: number) => { const p = pointAt(l, s); return side.every(n => project(n, p.x, p.y).dist >= SIDE_BY_SIDE); };
-    if (l.prev.length === 0) { let s = l.openFrom; while (s < l.openTo && !clear(s)) s += 0.5; l.openFrom = s; }
-    if (l.next.length === 0) { let s = l.openTo; while (s > l.openFrom && !clear(s)) s -= 0.5; l.openTo = s; }
+    // (beside a lane that goes on past where this one starts or ends: two lanes 2.25 m apart both starting at an imported area's
+    // edge clipped each other away, and the endpoint there had no lane)
+    const clear = (s: number, by: Lane[]) => { const p = pointAt(l, s); return by.every(n => project(n, p.x, p.y).dist >= SIDE_BY_SIDE); };
+    const before = side.filter(n => n.prev.length > 0), after = side.filter(n => n.next.length > 0);
+    if (l.prev.length === 0 && before.length > 0) { let s = l.openFrom; while (s < l.openTo && !clear(s, before)) s += 0.5; l.openFrom = s; }
+    if (l.next.length === 0 && after.length > 0) { let s = l.openTo; while (s > l.openFrom && !clear(s, after)) s -= 0.5; l.openTo = s; }
   }
   for (const l of lanes) {
+    if (l.modes !== CAR) continue;
     l.changeLeft = changeRanges(l, l.left >= 0 ? lanes[l.left] : undefined);
     l.changeRight = changeRanges(l, l.right >= 0 ? lanes[l.right] : undefined);
   }
@@ -277,26 +338,32 @@ export function buildGraph(region: Region): Graph {
       const key = l.id < c.lane ? `${l.id},${c.lane}` : `${c.lane},${l.id}`;
       let id = pairId.get(key);
       if (id === undefined) pairId.set(key, id = zoneCount++);
-      l.zones.push({ id, other: c.lane, at: c.at, out: c.out, otherAt: c.otherAt, otherOut: c.otherOut, yields: c.yields });
+      const o = lanes[c.lane];
+      const merge = l.next.some(x => o.next.some(y => x === y || lanes[x].shares.some(sh => sh.lane === y && sh.from < 1 && sh.otherFrom < 1)));
+      l.zones.push({ id, other: c.lane, at: c.at, out: c.out, otherAt: c.otherAt, otherOut: c.otherOut, yields: c.yields, merge });
     }
   // endpoints: car generators and destinations
   const unsnapped: number[] = [];
   const destinations: Destination[] = [];
   const destOf = new Map<number, number>();
   for (const e of region.endpoints) {
-    if (e.mode !== "car" || !e.destination) continue;
-    const spots = snap(lanes, e, false);
+    const mode = MODE_OF[e.mode];
+    if (!mode || !e.destination) continue;
+    const spots = snap(lanes, e, false, mode);
     if (spots.length === 0) { unsnapped.push(e.id); continue; }
     destOf.set(e.id, destinations.length);
-    destinations.push({ endpoint: e, spots, cost: costTo(lanes, spots) });
+    destinations.push({ endpoint: e, mode, spots, cost: costTo(lanes, spots, mode) });
   }
   const generators: Generator[] = [];
   for (const e of region.endpoints) {
-    if (e.mode !== "car" || !e.generates || e.perMinute <= 0) continue;
-    const spots = snap(lanes, e, true);
+    const mode = MODE_OF[e.mode];
+    if (!mode || !e.generates || e.perMinute <= 0) continue;
+    const spots = snap(lanes, e, true, mode);
     if (spots.length === 0) { unsnapped.push(e.id); continue; }
-    const shares = (e.shares ?? []).map(([to, w]) => ({ dest: destOf.get(to) ?? -1, weight: w })).filter(s => s.dest >= 0 && s.weight > 0);
-    generators.push({ endpoint: e, spots, perSecond: e.perMinute / 60, shares });
+    let shares = (e.shares ?? []).map(([to, w]) => ({ dest: destOf.get(to) ?? -1, weight: w })).filter(s => s.dest >= 0 && s.weight > 0);
+    // a tram with no shares runs to the destination its track reaches (the far end of its line)
+    if (shares.length === 0) shares = destinations.map((d, i) => ({ dest: i, weight: d.mode === mode && i !== destOf.get(e.id) && isFinite(d.cost[spots[0].lane]) ? 1 : 0 })).filter(s => s.weight > 0);
+    generators.push({ endpoint: e, mode, spots, perSecond: e.perMinute / 60, shares });
   }
   return { region, lanes, signals: region.signals, generators, destinations, zoneCount, unsnapped };
 }

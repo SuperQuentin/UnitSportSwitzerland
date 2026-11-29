@@ -539,6 +539,8 @@
     <!-- OSM maxspeed to km/h for the overlay (#711): pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\OsmSpeed.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <Compile Include="..\..\tools\TerrainPreprocessor\OsmBusLanes.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <!-- the railway stations' choice (#2063 phase 5): heavy rail only, trams left out -->
+    <Compile Include="..\..\tools\TerrainPreprocessor\RailStationStage.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the neighbours' terrain (#965): their grids from LV95, and the gap fill: pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\DemProjection.cs;..\..\tools\TerrainPreprocessor\XyzParser.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- update check (#532): version compare, asset pick, GitHub's JSON, delta updates -->

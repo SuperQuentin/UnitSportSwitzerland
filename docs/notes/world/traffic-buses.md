@@ -45,8 +45,19 @@ simulation clock modulo 3600 s: it is not the sky's hour.
   every player, with `RoomFor` it. Standing at a stop it counts as there since its arrival time. Its habit (lane choice)
   comes from its trip, so the copies take the same lanes. Dropped: after the terminus stand (not respawned), past
   2000 m, 30 s stuck, past what the graph holds of the line.
-- `Avatar/TrafficBusMeshBuilder`: the blocky 12 m low-floor bus (#1147 style), four generic liveries; model viewer
-  Traffic → `Bus, <livery>`. (`Avatar/BusMeshBuilder` is the player's drivable heavy bus, a different thing.)
+- The model (#2071, PR #2149): `Avatar/Transit/TransitVehicleModels.Create(kind, 0)` (TPG's livery for every line). A
+  trolleybus line (`BusLine.Trolleybus`, from `TransitLine.Trolleybus`) runs `Trolleybus18` (poles up, `SetPoles(true)`;
+  no wire following yet), every other line `Bus12` (the data has no articulated flag for a diesel line: no `Bus18` yet).
+  `Traffic.ModelUnits`: each `Sections[i]` moved into its own `AnimatableBody3D` unit, box = section length x
+  `Spec.Width` x `Spec.Height` (shared per kind and section), far box drawn to `BusDrawn`, the `TransitVehicle` node
+  (doors, signs, poles) on the head unit, `Vehicle.Model`. The route's head is the first section's middle:
+  `BusRide.Front`/`Tail` (half the first section; the rest) replace the fixed 6 m everywhere (`FrontPast`, `LayBus`,
+  spawn spacing); an 18 m bus's rear section is a second unit at its offset like a tram section (never hinged), and
+  `Vehicle.Extra`/`ExtraBack` keep the cars off its real front and tail. Doors: `SetDoors(true)` where `TransitLimit`
+  sets `StandSince`, `SetDoors(false)` at departure, `SnapDoors` in `LayBus`. Undrawn (#2062 P1): bare nodes, no model.
+- `Avatar/TrafficBusMeshBuilder`: the blocky 12 m low-floor bus (#1147 style), four generic liveries, now only the
+  fallback where the factory throws; model viewer Traffic → `Bus, <livery>`. (`Avatar/BusMeshBuilder` is the player's
+  drivable heavy bus, which #2071's buses are built from.)
 
 ## Service hours (the user's decision)
 
@@ -58,6 +69,8 @@ simulation clock modulo 3600 s: it is not the sky's hour.
 
 ## Signs
 
+- #2071's model: `TransitVehicle.SetDestination(number, colour, textColour, destination)` once at spawn (its own front,
+  side and rear LED signs). The fallback bus keeps the old ones:
 - `TrafficBusMeshBuilder.Signs`: the line number and the trip's destination (`BusLine.Destination`: GTFS headsign, else
   the last stop) on the front board and on the board over the right side's windows, the number at the rear; amber
   `Label3D`s (bold UI font, 0.2 m letters, a long destination condensed to its board) on dark panels in the lamp mesh;
@@ -83,7 +96,9 @@ simulation clock modulo 3600 s: it is not the sky's hour.
   builds its own (`FixtureLine` on `fixture:junction`: 60 m → the crossroads at 1400 m, left, north; five stops, a trip
   every 6 min). Fails on an arrival more than `--late` s late, a departure before its time, a missed stop, a bus
   dropped stuck, or no arrival. Prints `[buses] due <trip> <stop> <m>`: where the copy was when it was due to leave.
-  `--chunks fixture:junction --systems traffic,physics --traffic 30`, headless `--fixed-fps 60`.
+  `--chunks fixture:junction --systems traffic,physics --traffic 30`, headless `--fixed-fps 60`. `--busline trolley`
+  runs the same line with trolleybuses (#2071's two-section model). For a picture drop `--systems` (with it the
+  fixture's ground is not drawn).
 - `tools/busnetcheck.sh`: server + two clients on the same fixture, B 20 s after A; fails if the two copies of a trip
   are more than `BUS_APART` m apart at a due time.
 
