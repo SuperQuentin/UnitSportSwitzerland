@@ -44,7 +44,7 @@
     <div class="row"><select id="junction" aria-label="Junction"></select><button id="whole" title="Show the whole region">Whole region</button></div>
   </section>
   <section>
-    <h2>Lights</h2>
+    <h2>Clock</h2>
     <div class="row">
       <button id="play">Pause</button>
       <label>Speed <select id="speed"><option value="1">1x</option><option value="4">4x</option><option value="10">10x</option></select></label>
@@ -56,6 +56,16 @@
       <span><i style="background:#e8590c"></i>red + amber</span><span><i style="background:#d62828"></i>red</span>
       <span><i style="background:#f7c948"></i>flashing</span>
     </div>
+  </section>
+  <section>
+    <h2>Traffic</h2>
+    <div class="row">
+      <label><input id="traffic" type="checkbox" checked> Cars</label>
+      <label>Seed <input id="seed" type="number" min="0" step="1" value="1" style="width:6em" aria-label="Random seed"></label>
+      <button id="restart" title="Start the cars again from empty roads with this seed">Restart</button>
+    </div>
+    <div id="cars" class="hint" aria-live="polite"></div>
+    <p class="hint">Cars come from the region's endpoints at their rates and drive to their destinations (src/sim/). Play, pause and speed run the cars and the lights together; the same seed gives the same run.</p>
   </section>
   <section>
     <h2>Signal groups</h2>

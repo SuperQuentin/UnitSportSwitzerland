@@ -23,6 +23,7 @@ const BRAKE = 2.0;        // comfortable deceleration, m/s^2
 const HEADWAY = 1.0;      // s
 const MIN_GAP = 1.5;      // standstill gap, m
 const AMBER_BRAKE = 3.0;  // on amber a car stops if it can at this, else it goes (as the game's AmberBrake)
+const HARD_BRAKE = 6.0;   // m/s^2: the most a car brakes for a light it would not clear before the red
 const LOOK = 120;         // m ahead a car plans and reads
 const GAP_ACCEPT = 4.5;   // s: a car that gives way goes when the other's next car is further than this (the game's AcceptGap)
 const START_LAG = [0.2, 0.6];   // s: a standing car starts this long after it may
@@ -99,13 +100,15 @@ export class Simulation {
   private buckets: Entry[][];
   private readonly mergers = new Map<number, Entry[]>();
 
-  constructor(graph: Graph, seed: number, opts: { dt?: number; rate?: number } = {}) {
+  /** `start`: the clock (s) it starts at, empty roads (the lights are on their own clock: the page starts it where they are). */
+  constructor(graph: Graph, seed: number, opts: { dt?: number; rate?: number; start?: number } = {}) {
     this.graph = graph;
     this.dt = opts.dt ?? 0.1;
     this.rng = new Random(seed);
     const rate = opts.rate ?? 1;
     this.queue = graph.generators.map(() => 0);
-    this.nextAt = graph.generators.map(g => this.rng.exponential(g.perSecond * rate));
+    this.t = opts.start ?? 0;
+    this.nextAt = graph.generators.map(g => this.t + this.rng.exponential(g.perSecond * rate));
     this.rate = rate;
     this.holders = new Int32Array(graph.zoneCount);
     this.holderLane = new Int32Array(graph.zoneCount).fill(-1);
@@ -209,6 +212,14 @@ export class Simulation {
         break;
       }
     }
+  }
+
+  /** Seconds of amber left for a lit junction lane's group (0 when it is not amber). */
+  private amberLeft(to: Lane): number {
+    const sg = this.graph.signals[to.signal];
+    let dt = 0;
+    while (dt < 10 && stateAt(sg, to.group, this.t + dt) === "amber") dt += 0.1;
+    return dt;
   }
 
   /** Metres from an arc on a lane to the next stop line along its first joins (Infinity within 200 m none). */
@@ -432,12 +443,19 @@ export class Simulation {
           const a = stateAt(g.signals[to.signal], to.group, this.t);
           const toLine = along + l.stop.at;
           if (a === "red" || a === "redAmber") {
-            if (c.amberGo !== l.id || c.v * c.v / (2 * Math.max(0.1, toLine)) < 6) { stopAt = Math.min(stopAt, toLine - 0.3); c.why = "red"; }
+            if (c.amberGo !== l.id || c.v * c.v / (2 * Math.max(0.1, toLine)) < HARD_BRAKE) { stopAt = Math.min(stopAt, toLine - 0.3); c.why = "red"; }
           } else if (a === "amber") {
+            // it stops if it can at AMBER_BRAKE; else it goes, if it is over the line before the red at the speed it will drive
+            // there (no faster than the junction's limit and its first curve); else it stops harder. A car that went checks again
+            // as it nears the line (the dilemma zone: one 66 m out at 20 m/s went, slowed for the turn and crossed on red)
+            const decel = c.v * c.v / (2 * Math.max(0.1, toLine));
+            let vLine = Math.min(c.v, to.limit);
+            for (let i = 0; i < to.cum.length && to.cum[i] < 10; i++) vLine = Math.min(vLine, Math.sqrt(to.vmax[i] * to.vmax[i] + 2 * BRAKE * Math.max(0, toLine)));
+            const late = toLine / Math.max(1, Math.min(c.v, vLine)) > this.amberLeft(to);
             if (c.amberGo !== l.id) {
-              if (c.v * c.v / (2 * Math.max(0.1, toLine)) <= AMBER_BRAKE) { stopAt = Math.min(stopAt, toLine - 0.3); c.why = "amber"; }
+              if (decel <= AMBER_BRAKE || (late && decel <= HARD_BRAKE)) { stopAt = Math.min(stopAt, toLine - 0.3); c.why = "amber"; }
               else c.amberGo = l.id;
-            }
+            } else if (late && decel <= HARD_BRAKE) { stopAt = Math.min(stopAt, toLine - 0.3); c.why = "amber"; c.amberGo = -1; }
           }
         }
       }

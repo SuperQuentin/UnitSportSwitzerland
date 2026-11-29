@@ -118,6 +118,20 @@ public static partial class JsonWriter
             return r;
         }
 
+        /// <summary>
+        /// A design built in memory (#2069's <see cref="Design.DesignBuild"/>) with its traffic endpoints (#2085: the generators and
+        /// destinations the file build writes beside its tiles, <see cref="TestRegion.SignalTestRegion.Endpoints(Design.DesignBuild, Action{string}?)"/>).
+        /// A design whose endpoints cannot be worked out (an odd drawing mid-edit) is exported without them rather than not at all.
+        /// </summary>
+        public static Region FromBuild(Design.DesignBuild built)
+        {
+            var c = built.Compiled;
+            List<RegionEndpoint> endpoints;
+            try { endpoints = TestRegion.SignalTestRegion.Endpoints(built); }
+            catch (Exception) { endpoints = []; }
+            return FromTiles(built.RoadTiles, c.OriginE, c.OriginN, c.Places.Places, endpoints);
+        }
+
         private void AddTiles(IEnumerable<RoadTile> tiles)
         {
             Tiles.AddRange(tiles.OrderBy(t => t.Id.E).ThenBy(t => t.Id.N));

@@ -83,8 +83,9 @@ public static partial class Bench
         try { _build = Incremental(_build, design); }
         catch (DesignException e) { _build = null; return $"{{\"ok\":false,\"errors\":{ErrorsJson([.. e.Errors])}}}"; }
         catch { _build = null; throw; }   // a failed build keeps nothing: the next one starts whole
-        var c = _build.Compiled;
-        var region = JsonWriter.Region.FromTiles(_build.RoadTiles, c.OriginE, c.OriginN, c.Places.Places);
+
+        // with its traffic endpoints, for the simulation (#2085)
+        var region = JsonWriter.Region.FromBuild(_build);
         _json = JsonWriter.Write(region);
         _states = JsonWriter.SignalStates(region);
         return FormattableString.Invariant(
