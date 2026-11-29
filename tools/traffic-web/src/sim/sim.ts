@@ -450,7 +450,8 @@ export class Simulation {
       if (!l.junction && nextLane && nextLane.junction && !c.claimed.includes(nextLane.id)) {
         const toStart = along + l.length;
         const brake = c.v * c.v / (2 * BRAKE);
-        if (toStart <= brake + 6) {
+        // (only first in line: a car ahead still short of the junction goes first, and a claim held while queueing blocks the others)
+        if (toStart <= brake + 6 && gap >= toStart - 0.5) {
           if (!this.claim(c, k + 1, seq)) stopAt = Math.min(stopAt, toStart - (l.stop ? l.length - l.stop.at : 0) - 0.3);
         }
         break;
@@ -485,6 +486,8 @@ export class Simulation {
       if (c.goAt < 0) c.goAt = this.t + START_LAG[0] + (c.habit % 1000) / 1000 * (START_LAG[1] - START_LAG[0]);
       if (this.t < c.goAt) acc = 0;
     } else if (v >= 0.1) c.goAt = -1;
+    // held up by a car ahead before it has entered (one that changed in): its claims are free again for the others
+    if (c.claimed.length > 0 && !lane.junction && c.why === "lead" && v < 1) this.unclaim(c);
     // never past the car ahead or a stop point
     const room = Math.min(gap - 0.5, stopAt);
     return { acc, room: Math.max(0, room) };

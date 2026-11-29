@@ -40,6 +40,8 @@ public static partial class JsonWriter
         private const double LinkReach = 18;
         /// <summary>Lanes of two pieces meeting at a node are one lane when their offsets are this close (m): further, a lane starts or ends there.</summary>
         private const double LineUp = 1.2;
+        /// <summary>Two cars meet where their lines come closer than twice this (m): a car's half width and 5 cm.</summary>
+        private const float CarHalf = 0.95f;
         /// <summary>An approach lane change into a pocket that opens at once takes this long, m (<c>LaneApproach.Change</c>).</summary>
         private const float Change = 12f;
 
@@ -766,13 +768,14 @@ public static partial class JsonWriter
                     var (ba, bb) = (boxes[ia], boxes[ib]);
                     if (ba.MaxX < bb.MinX || bb.MaxX < ba.MinX || ba.MaxY < bb.MinY || bb.MaxY < ba.MinY) continue;
                     var (a, b) = (_lanes[junction[ia]], _lanes[junction[ib]]);
-                    // two car bodies meet: each a car's half width and a little either side of its line (ConflictPoints.CarBody), not its lane's
-                    // band (a path's width at a wide mouth took opposing lanes 3 m apart for a meeting)
-                    float half = ConflictPoints.CarBody;
+                    // two car bodies meet: each a car's half width (0.9 m) and 5 cm either side of its line, not its lane's band (a path's width
+                    // at a wide mouth took opposing lanes 3 m apart for a meeting; ConflictPoints.CarBody's 1 m kept a narrow arm's two
+                    // directions, 1.99 m apart, from passing)
+                    const float half = CarHalf;
                     var wa = new ConflictWay(xyz[ia], a.Group, ConflictMover.Car, a.Move, half);
                     var wb = new ConflictWay(xyz[ib], b.Group, ConflictMover.Car, b.Move, half);
-                    if (ConflictPoints.Meet(wa, ConflictPoints.CarBody, wb, ConflictPoints.CarBody) is not var (aAt, aOut, _)) continue;
-                    if (ConflictPoints.Meet(wb, ConflictPoints.CarBody, wa, ConflictPoints.CarBody) is not var (bAt, bOut, _)) continue;
+                    if (ConflictPoints.Meet(wa, CarHalf, wb, CarHalf) is not var (aAt, aOut, _)) continue;
+                    if (ConflictPoints.Meet(wb, CarHalf, wa, CarHalf) is not var (bAt, bOut, _)) continue;
                     bool aYields = false, bYields = false;
                     bool sameStart = Dist(a.From, b.From) < Snap && (a.Prev.Count > 0 && b.Prev.Count > 0 && a.Prev[0] == b.Prev[0]);
                     // two paths off one lane: its cars follow one another in it, then part (no zone: a car on the other path within its

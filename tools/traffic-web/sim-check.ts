@@ -107,24 +107,35 @@ for (const r of st.redRuns.slice(0, 8)) console.log(`  car ${r.car} at t=${r.t.t
 if (st.redRuns.length > 0) fail(`${st.redRuns.length} stop lines crossed on red`);
 if (st.lost > 0) fail(`${st.lost} cars lost (a lane with no way on)`);
 
-// every lit junction: every phase with a car group green passes cars
+// every lit junction: every phase with a car group green passes cars (the plan's phase table: the cycle cut at every interval
+// bound), and every car group's green. A slice under 3 s (the tail of a green outlasting another's) may see none by chance: reported
 const carKinds = new Set(["car", "leftArrow", "rightArrow"]);
-let phases = 0, passed = 0;
-const missing: string[] = [];
+let phases = 0, passed = 0, short = 0, shortPassed = 0, groups = 0, groupsPassed = 0;
+const missing: string[] = [], shortMissing: string[] = [], groupMissing: string[] = [];
 graph.signals.forEach((sg, k) => {
   const fed = new Set(lanes.filter(l => l.signal === k && l.group >= 0).map(l => l.group));
   for (const ph of sg.phases) {
     const green = ph.green.filter(g => carKinds.has(sg.groups[g].kind) && fed.has(g));
-    if (green.length === 0 || ph.to - ph.from < 2) continue;
-    phases++;
+    if (green.length === 0) continue;
     const ok = st.crossings.some(c => c.signal === k && green.includes(c.group) && c.cycleTime >= ph.from && c.cycleTime < ph.to);
-    if (ok) passed++;
-    else missing.push(`${sg.name || "signal " + k} ${ph.from}-${ph.to} s (groups ${green.join(", ")})`);
+    const what = `${sg.name || "signal " + k} ${ph.from}-${ph.to} s (groups ${green.join(", ")})`;
+    if (ph.to - ph.from < 3) { short++; if (ok) shortPassed++; else shortMissing.push(what); continue; }
+    phases++;
+    if (ok) passed++; else missing.push(what);
+  }
+  for (const gi of fed) {
+    if (!carKinds.has(sg.groups[gi].kind)) continue;
+    groups++;
+    if (st.crossings.some(c => c.signal === k && c.group === gi && c.aspect !== "red" && c.aspect !== "redAmber")) groupsPassed++;
+    else groupMissing.push(`${sg.name || "signal " + k} group ${gi} (${sg.groups[gi].kind})`);
   }
 });
-console.log(`[sim-check] lit junctions: ${passed} of ${phases} phases with a car group green passed cars`);
+console.log(`[sim-check] lit junctions (${graph.signals.length}): ${passed} of ${phases} phases of 3 s and more passed cars, ${groupsPassed} of ${groups} car groups; `
+  + `slices under 3 s: ${shortPassed} of ${short}${shortMissing.length > 0 ? " (none in " + shortMissing.slice(0, 4).join("; ") + (shortMissing.length > 4 ? "; ..." : "") + ")" : ""}`);
 for (const m of missing.slice(0, 12)) console.log(`  none in ${m}`);
+for (const m of groupMissing.slice(0, 12)) console.log(`  no car on ${m}`);
 if (missing.length > 0) fail(`${missing.length} phases passed no car`);
+if (groupMissing.length > 0) fail(`${groupMissing.length} car groups passed no car`);
 
 // no gridlock
 const stuck = sim.stuck(stillLimit);
