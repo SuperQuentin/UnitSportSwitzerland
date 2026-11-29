@@ -924,8 +924,8 @@ public static partial class TileRewriter
         List<Vec2> At(double oa, double ob)
         {
             var c = curve(oa, ob);
-            var line = keep.Select(i => c[i]).ToList();
-            line.Insert(0, line[0] + ua * BridgeOverlap);
+            var line = new List<Vec2>(keep.Count + 2) { c[keep[0]] + ua * BridgeOverlap };
+            foreach (int i in keep) line.Add(c[i]);
             line.Add(line[^1] + ub * BridgeOverlap);
             return line;
         }

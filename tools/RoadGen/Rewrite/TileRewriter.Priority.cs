@@ -218,7 +218,20 @@ public static partial class TileRewriter
         private readonly Dictionary<TileId, Dictionary<(int X, int Z), List<double>>> _tiles = new();
         // the same points are asked again and again (a core's corners are laid over and over while its turns are narrowed, each
         // radius tried along the same bisector): a Geneva block took hours (#1279). Exact points, so the answers are the same
-        private readonly Dictionary<(double X, double Y), bool> _asked = new();
+        private readonly Dictionary<(double X, double Y), bool> _asked = new(BitsComparer.Instance);
+
+        /// <summary>A point's two doubles compared and hashed by their bits (#2077: the default tuple comparer was most of a lookup).</summary>
+        private sealed class BitsComparer : IEqualityComparer<(double X, double Y)>
+        {
+            public static readonly BitsComparer Instance = new();
+            public bool Equals((double X, double Y) a, (double X, double Y) b) => a.X.Equals(b.X) && a.Y.Equals(b.Y);
+            public int GetHashCode((double X, double Y) p)
+            {
+                ulong h = (ulong)BitConverter.DoubleToInt64Bits(p.X) * 0x9E3779B97F4A7C15UL ^ (ulong)BitConverter.DoubleToInt64Bits(p.Y);
+                h *= 0xBF58476D1CE4E5B9UL;
+                return (int)(h ^ (h >> 31));
+            }
+        }
 
         public bool Contains(Vec2 p)
         {

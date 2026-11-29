@@ -117,7 +117,8 @@ public static class ConflictTimes
         double ra = (b.Width + a.Body) * 0.5, rb = (a.Width + b.Body) * 0.5, near = 2 * (ra + rb);
         var sa = wa.Samples;
         var sb = wb.Samples;
-        var shared = new List<(double S, double U)>();
+        var shared = _shared ??= [];
+        shared.Clear();
         double firstS = double.MaxValue, firstU = double.MaxValue;
         // (#2077) a run of b's samples whose box lies further than `near` from a's point holds no pair that passes the first test
         // below: skipped whole, the pairs that pass found in the same order
@@ -153,6 +154,9 @@ public static class ConflictTimes
         }
         return worst;
     }
+
+    /// <summary>The pairs two lines share, a buffer reused from pair to pair.</summary>
+    [ThreadStatic] private static List<(double S, double U)>? _shared;
 
     /// <summary>A line's samples (<see cref="Sample"/>) and the boxes round runs of <see cref="Chunk"/> of them and round all.</summary>
     private sealed class Walk
