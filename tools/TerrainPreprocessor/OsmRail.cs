@@ -39,7 +39,7 @@ public static class OsmRail
     private static readonly HashSet<string> WayKeys =
     [
         "railway", "usage", "service", "railway:track_ref", "maxspeed", "electrified", "gauge", "name", "ref",
-        "public_transport", "area", "height", "train", "tram", "level",
+        "public_transport", "area", "height", "train", "tram", "level", "covered", "shelter",
     ];
 
     private static readonly HashSet<string> NodeKeys =

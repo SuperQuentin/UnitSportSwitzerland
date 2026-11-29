@@ -176,6 +176,8 @@ public static partial class Preprocessor
         bool landingsOnly = false;
         // tram stops (#1057): standalone with --tram-stops (needs --out and --tlm), into <out>_temp/tram_stops.tsv for RoadGen
         bool tramStopsOnly = false;
+        // railway stations (#2063 phase 5): standalone with --rail-stations (needs --out and --tlm), into <out>_temp/rail_stations.tsv
+        bool railStationsOnly = false;
         bool sitgSigns = false;   // #1110: canton Geneva's direction signs and gantries (SITG) for RoadGen
         // --landings-file: write landings.json elsewhere (reading a live region without touching it)
         string? landingsFile = null;
@@ -249,6 +251,7 @@ public static partial class Preprocessor
                 case "--water": waterOnly = true; break;
                 case "--landings": landingsOnly = true; break;
                 case "--tram-stops": tramStopsOnly = true; break;
+                case "--rail-stations": railStationsOnly = true; break;
                 case "--sitg-signs": sitgSigns = true; break;
                 case "--landings-file": landingsFile = args[++i]; break;
                 case "--airports": airportsOnly = true; break;
@@ -496,6 +499,17 @@ public static partial class Preprocessor
                 return 2;
             }
             return TramStopStage.Run(outDir, tlmGpkg);
+        }
+
+        // ---- railway stations (#2063 phase 5): swissTLM3D's rail stops on heavy rail, for RoadGen's platforms -----
+        if (railStationsOnly)
+        {
+            if (outDir == null || tlmGpkg == null)
+            {
+                Console.Error.WriteLine("--rail-stations requires --out <chunk dir> and --tlm <swisstlm3d .gpkg>");
+                return 2;
+            }
+            return RailStationStage.Run(outDir, tlmGpkg);
         }
 
         // ---- points of interest (#1224): pois.bin from swissTLM3D (+ castles, cantons) ---------------

@@ -198,6 +198,9 @@ public static class LeafRecords
                 return l with { FarX = fx, FarY = fy, FarZ = fz };
             }).ToArray();
         }
+        // #2063 phase 5: stations at their point, platforms' outlines (the edges' metres along their segments stay)
+        foreach (var st in tile.Stations) (st.X, st.Y, st.Z) = m.Point(st.X, st.Y, st.Z);
+        foreach (var pl in tile.Platforms) Triples(pl.Outline);
 
         JunctionPathEnd End(JunctionPathEnd e)
         {
