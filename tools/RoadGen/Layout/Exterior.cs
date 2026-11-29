@@ -41,6 +41,18 @@ public sealed record Refuge(double From, double To, double Left, double Right);
 /// </summary>
 public sealed record IslandPiece(double From, double To, double Left, double Right, bool RoundFrom, bool RoundTo);
 
+/// <summary>
+/// An arriving bus lane's stop line at the lights (#1107): the lane's strip id in the mouth, the line's middle (m out from the
+/// mouth, the cars' <see cref="ArmExterior.CarStop"/> where cars arrive), its edges across the arm (right of a driver arriving)
+/// and the moves its buses make. Its own bar, beside the cars' (never one bar across both). What the transit signal group, its
+/// <c>LANE</c> record and its pole need (#1107 step C).
+/// </summary>
+public sealed record BusStopLine(int StripId, double Station, double Left, double Right, SignalMoves Moves)
+{
+    /// <summary>The lane's centre across the arm at its line (the bus's lateral place, its <c>JPTH</c> path's start offset).</summary>
+    public double Centre => (Left + Right) * 0.5;
+}
+
 /// <summary>A traffic-light pole beside a bar: its station, which kerb (or the refuge), its flags.</summary>
 public sealed record PoleSpot(double Station, bool RightKerb, bool OnRefuge, SignalPoleFlags Flags);
 
@@ -71,6 +83,10 @@ public sealed class ArmExterior
     public double? CarStop { get; set; }
     /// <summary>Where the arriving riders stop at the lights; null without a riders' line.</summary>
     public double? RiderStop { get; set; }
+    /// <summary>The arriving bus lanes' stop lines at the lights (#1107), left to right; empty without.</summary>
+    public List<BusStopLine> BusLines { get; } = new();
+    /// <summary>Where the arriving buses stop: their line's middle (the cars' where both arrive); null without a bus line.</summary>
+    public double? BusStop => BusLines.Count > 0 ? BusLines[0].Station : null;
     /// <summary>
     /// The island the crosswalk crosses where its walkers cross in two stages (#1030): its edges across the arm at the zebra, at
     /// least <see cref="ExteriorPlanner.TwoStageWidth"/> apart; null where they cross in one go.
@@ -88,6 +104,7 @@ public sealed class ArmExterior
         if (StageIsland is { } st) sb.Append(inv, $"; two-stage over {st.Left:F2}..{st.Right:F2}");
         foreach (var p in Poles) sb.Append(inv, $"; pole {(p.OnRefuge ? "refuge" : p.RightKerb ? "right" : "left")} at {p.Station:F1} m ({p.Flags})");
         foreach (var s in Signs) sb.Append(inv, $"; sign {s.Type} at {s.Station:F1} m");
+        foreach (var b in BusLines) sb.Append(inv, $"; bus line {Section.MovesName(b.Moves)} at {b.Station:F1} m across {b.Left:F2}..{b.Right:F2}");
         if (Overhead.Count > 0) sb.Append("; overhead ").Append(string.Join(" ", Overhead.Select(o => string.Create(inv, $"{o.Moves}@{o.Offset:F2}"))));
         return sb.Append('\n').ToString();
     }
@@ -166,7 +183,8 @@ public static class ExteriorPlanner
     {
         if (jp.Core is not { } core || a.Axis is not { } axis) return to;
         double m0 = core.Mouths.First(m => m.Arm == a.Arm).Station;
-        var cars = core.Connectors.Where(c => c.Kind == ConnectorKind.Car).ToList();
+        // (a bus's way too, #1107)
+        var cars = core.Connectors.Where(c => c.Kind is ConnectorKind.Car or ConnectorKind.Bus).ToList();
         for (double s = from; s < to; s += 0.25)
         {
             // the part from s to the mouth, as points along its edges and middle
@@ -291,6 +309,23 @@ public static class ExteriorPlanner
     }
 
     private static bool CarIn(Strip x) => x.IsCarLane && x.Way == StripWay.In;
+    private static bool BusIn(Strip x) => x.IsBusLane && x.Way == StripWay.In;
+
+    /// <summary>
+    /// Each arriving bus lane's stop line (#1107) from <paramref name="front"/>, as deep as the cars': a bar of its own across
+    /// the lane (the cars' bars stop at its yellow line), recorded for its signal group, lane and pole.
+    /// </summary>
+    private static void BusLinesAt(ArmExterior ex, ArmPlan a, double front, double width)
+    {
+        var sec = SectionAt(a, front + width * 0.5);
+        for (int k = 0; k < sec.Strips.Count; k++)
+        {
+            if (!BusIn(sec.Strips[k])) continue;
+            var (l, r) = sec.Span(k);
+            ex.Bars.Add(new ExteriorBar(BarKind.StopLine, front, front + width, l, r));
+            ex.BusLines.Add(new BusStopLine(sec.Strips[k].Id, front + width * 0.5, l, r, sec.Strips[k].Moves));
+        }
+    }
 
     /// <summary>
     /// The bike boxes in front of an approach's cars (the user, Oct 17, #1192: "a bike box is only present in front of the lane the
@@ -368,7 +403,12 @@ public static class ExteriorPlanner
         var here = SectionAt(a, s + 1);
         bool arrives = here.CarLanes(StripWay.In).Any();
         // a street to another lit node closer than 30 m is inside the lights (#348): no line, the traffic on it is in the junction
-        if (!arrives || (jp.Lights && a.InsideLights)) return ex;
+        if (jp.Lights && a.InsideLights) return ex;
+        // a one-way street out with a contraflow bus lane in (#1107): the buses' line alone, where the cars' would stand (its
+        // signal and pole are the transit group's, step C)
+        if (!arrives && jp.Lights && here.Strips.Any(BusIn))
+            BusLinesAt(ex, a, s + (crosswalkAt is not null ? StopBehindCrosswalk : StopFromMouth), JunctionRules.StopLineWidth);
+        if (!arrives) return ex;
         if (jp.Lights)
         {
             var bikes = Runs(here, BikeIn);
@@ -395,6 +435,8 @@ public static class ExteriorPlanner
             foreach (var (l, r) in Runs(SectionAt(a, carFront + width * 0.5), CarIn))
                 ex.Bars.Add(new ExteriorBar(BarKind.StopLine, carFront, carFront + width, l, r));
             ex.CarStop = carFront + width * 0.5;
+            // the buses stop level with the cars, each lane its own bar (#1107)
+            BusLinesAt(ex, a, carFront, width);
             // without a crosswalk's refuge, an island over the exit hatch's wide end where it is wide enough all along, from the
             // mouth to past the cars' line: the left repeater's (ExitIslands, #682; the old layout's, #854)
             if (ex.Refuge is null && JunctionRules.Lights.Has(JunctionRule.ExitIslands) && ExitHatch(a, IslandFromMouth) is { } near

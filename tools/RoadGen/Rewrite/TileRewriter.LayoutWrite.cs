@@ -476,7 +476,12 @@ public static partial class TileRewriter
                 {
                     Junction = cap, From = from, To = to, Move = c.Move,
                     // (carried onto a separated path it is a riders' way to a path: off the core, its end on no lane)
-                    Kind = c.Kind == ConnectorKind.Path || onto is not null ? JunctionPathKind.Path : c.Kind == ConnectorKind.Bike ? JunctionPathKind.Bike : JunctionPathKind.Car,
+                    Kind = c.Kind == ConnectorKind.Path || onto is not null ? JunctionPathKind.Path : c.Kind switch
+                    {
+                        ConnectorKind.Bike => JunctionPathKind.Bike,
+                        ConnectorKind.Bus => JunctionPathKind.Bus,
+                        _ => JunctionPathKind.Car,
+                    },
                     Signal = g >= 0 ? signalIndex : (short)-1, Group = (byte)Math.Max(0, g), Width = (float)c.Width, ToWidth = (float)c.ToWidth, Points = points,
                 });
                 stats.Paths++;
@@ -1196,9 +1201,16 @@ public static partial class TileRewriter
     /// <summary>
     /// The signal group a junction path goes on: its arm's group for its move and kind (riders: the bike group); riders with none
     /// for the move go with the cars making it, a left turn with the left arrow (#971), else the arm's main group. -1 none.
+    /// A bus path (#1107) goes with the cars making its move, else the arm's main group, so none is left unsignalled.
     /// </summary>
     internal static int PathGroup(SignalPlan plan, int a, SignalMoves move, ConnectorKind kind)
     {
+        // TODO(#1107 step C): a bus path takes its approach's transit group for its move (SignalArm.BusMoves), not the cars'
+        if (kind == ConnectorKind.Bus)
+        {
+            int car = plan.Groups.FindIndex(x => x.Arm == a && x.Kind is SignalGroupKind.Car or SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow && (x.Moves & move) != 0);
+            return car >= 0 ? car : plan.Groups.FindIndex(x => x.Arm == a && x.Kind == SignalGroupKind.Car && (x.Moves & SignalMoves.Through) != 0);
+        }
         bool bike = kind is ConnectorKind.Bike or ConnectorKind.Path;
         int g = plan.Groups.FindIndex(x => x.Arm == a && (bike ? x.Kind == SignalGroupKind.Bike : x.Kind is SignalGroupKind.Car or SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow) && (x.Moves & move) != 0);
         if (g < 0 && bike && move == SignalMoves.Left)

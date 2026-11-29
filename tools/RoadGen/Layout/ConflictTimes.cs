@@ -31,6 +31,12 @@ public static class ConflictTimes
     /// <summary>A three-section tram (26 m): the timing's second try where the long one takes the cycle past its maximum (#1057).</summary>
     public const double TramShortLength = 26;
 
+    /// <summary>
+    /// A bus from a bus lane (#1107): it clears and enters as a car (<see cref="CarClear"/>, its arm's limit, its turn's speed), a
+    /// standard 12 m bus long (no articulated bus length is RoadGen's yet; the game's Citaro G is 18 m, <c>HeavyCatalog</c>).
+    /// </summary>
+    public const double BusLength = 12;
+
     /// <summary>A turning car at most the speed its path's radius allows as traffic drives it (<see cref="TurnSpeed"/>), never over this (m/s).</summary>
     public const double TurnMost = 10;
 
@@ -233,8 +239,9 @@ public static class ConflictTimes
             if (g < 0 || c.Centre.Count < 2 || jp.Arms.FirstOrDefault(x => x.Arm == c.FromArm) is not { Axis: { } axis } a) continue;
             var ex = jp.Exterior.FirstOrDefault(x => x.Arm == a);
             var mouth = core.Mouths.First(m => m.Arm == a.Arm);
-            bool car = c.Kind == ConnectorKind.Car;
-            double stop = (car ? ex?.CarStop : ex?.RiderStop ?? ex?.CarStop) ?? 0;
+            // (a bus as a car, from its own line where it has one, #1107)
+            bool bus = c.Kind == ConnectorKind.Bus, car = c.Kind == ConnectorKind.Car || bus;
+            double stop = (bus ? ex?.BusStop ?? ex?.CarStop : car ? ex?.CarStop : ex?.RiderStop ?? ex?.CarStop) ?? 0;
             var points = new List<Vec2> { axis.At(mouth.Station + stop, c.FromOffset) };
             var centre = laid?.Invoke(c) ?? c.Centre;
             points.AddRange(centre);
@@ -243,7 +250,8 @@ public static class ConflictTimes
             {
                 double turn = Math.Min(TurnMost, TurnSpeed.Of(LeastRadius(centre)));
                 // (entering at the arm's limit, as SN 640 838 and as traffic keeps to it at lights, the user; clearing at 10 m/s at most)
-                lines.Add(new Line(g, Mover.Car, points, c.Width, Min(CarClear, limit, turn), Math.Max(0.5, Math.Min(limit, turn)), CarLength, plan.PassingTime(g)));
+                lines.Add(new Line(g, bus ? Mover.Bus : Mover.Car, points, c.Width, Min(CarClear, limit, turn), Math.Max(0.5, Math.Min(limit, turn)),
+                    bus ? BusLength : CarLength, plan.PassingTime(g)));
             }
             else lines.Add(new Line(g, Mover.Bike, points, c.Width, BikeClear, BikeEnter, BikeLength, plan.PassingTime(g)));
         }

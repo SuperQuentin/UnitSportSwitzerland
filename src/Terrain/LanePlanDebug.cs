@@ -645,7 +645,7 @@ public partial class LanePlanDebug : Node3D, IOriginShiftAware
                 Kind.Island => "isl",
                 Kind.Pocket => "widen",
                 Kind.BikeLane => st.Travel == 0 ? "b" : arriving ? "b" + Moves(st.Moves) : "b out",
-                Kind.BusLane => arriving ? "bus" : "bus out",
+                Kind.BusLane => arriving ? "bus" + Moves(st.Moves) : "bus out",
                 _ => st.Travel == 0 ? "both" : arriving ? (st.Moves == SignalMoves.None ? "in" : Moves(st.Moves)) : "out",
             };
             tokens.Add((text, st.Carriageway));

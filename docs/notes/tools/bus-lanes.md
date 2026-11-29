@@ -41,11 +41,26 @@ cars using the lanes are the runtime's (`bus-runtime`, after #2068).
   car right pocket beside it: the pocket's moves go to the kerbmost own lane, whose cars cross the bus lane. `Fit`: narrowed to
   `MinBusLane` with the lanes (step 3), dropped last (`BusLaneStep` "9 bus lane", after the painted bike lane). Transition
   paint: bus/car boundary `YellowSolid` 0.20 m, no Randlinie beside it, "BUS" (`TransitionMark.Bus`) 15 m past the end its
-  buses come in at (an arriving lane's from the far end), none where it runs under 30 m or is under 2.4 m wide there. Not yet:
-  core connectors (`JPTH` kind `Bus` 4), its stop line, transit signal groups, `LANE` kind `Bus` 3 (enums reserved, with
-  `ConflictMover.Bus` 4). OSM `turn:lanes` counting the bus lane are still read as if every entry were a car lane.
+  buses come in at (an arriving lane's from the far end), none where it runs under 30 m or is under 2.4 m wide there.
+- **Step B** (turn:lanes, stop line, core, timing):
+  - `turn:lanes`: `TurnLanes.WithoutBusLanes` (in `WishedLanes`) drops the bus lane's entry before the car lanes are assigned:
+    the last entry for a kerbside lane going the direction's way, the first for a one-way's left-edge lane with the flow, at
+    least one entry kept; a contraflow lane is not listed, a lane `BusLanePlanner` dropped is a car lane again and keeps its entry.
+  - Stop line: `ExteriorPlanner` lays each arriving bus lane's own `StopLine` bar level with the cars' (`BusLinesAt`), recorded in
+    `ArmExterior.BusLines` (`BusStopLine`: strip id, station, edges, `Centre`, moves) and `BusStop`. A lit one-way out with a
+    contraflow bus lane in gets the bus line alone (no pole, no group yet).
+  - Core: `ConnectorKind.Bus` (in memory). `CorePlanner.BusConnectors`, per move of the bus lane: into the exit's departing bus
+    lane, else the car lane met (right: kerb; left: by the centre; through: kerb from a kerbside lane, the centre's from a
+    left-edge one). `TruckInner` on any road, falling back to a car's on its own where it does not fit (`busAsCar`; the cars'
+    trucks are not pulled back with it). The kerb envelopes and island tips (`ClearTip`) include them. `MergedCore`: a bus leg
+    at a car's radius, onto the inner street's bus lane, else its kerb lane (the centre's turning left).
+  - `JPTH` kind `Bus` 4. `PathGroup` gives it the cars' group for its move (else the arm's main group): a TODO for step C's transit
+    groups.
+  - `ConflictTimes`: `Mover.Bus` at a car's speeds, `BusLength` 12 m, from `BusStop`. The web export maps `JPTH` Bus to
+    `ConflictMover.Bus`, and `SignalCheck` takes a bus lane as a lane for a path's end.
+  - Not yet (step C): transit signal groups, `LANE` kind `Bus` 3, poles and heads.
 - **Debug**: the lane plan view (`--debugview lanes`) draws a plain street's bus lanes ("Bus lane (#1107)", orange), labelled
-  `bus` / `bus out`.
+  `bus` + its moves where it has them / `bus out`.
 - **Numbers** (2026-10 Swiss extract): Geneva ~25-30 km of road with a bus lane tag (busway:left 11.6 km, busway:right 10.5 km,
   psv:lanes:backward 13.2 km ... overlapping), Lausanne ~8-10 km; trolley wire 57 km and 77 km. The 45-tile E: copy of Geneva
   (`E:\UnitSportSwitzerland\scratch\bus-data\region`): 904 overlay rows with a bus lane; tiles 2500_1117/2500_1118 rewritten:

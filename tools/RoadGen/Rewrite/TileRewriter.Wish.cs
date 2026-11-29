@@ -72,6 +72,8 @@ public static partial class TileRewriter
         if (overlay.AtEnd(key.Uuid, key.Part, m, atEnd) is not { } row) return null;
         var lanes = atEnd ? row.TurnLanesFwd : row.TurnLanesBwd;
         if (lanes.Length == 0 || allowed == SignalMoves.None) return null;
+        // (#1107) the bus lane's entry is no car lane: without it no move is folded and no phantom pocket built
+        if (InfoOf(link) is { } info) lanes = TurnLanes.WithoutBusLanes(lanes, info.Attributes, withDrawing: atEnd);
         var result = new SignalMoves[lanes.Length];
         for (int i = 0; i < lanes.Length; i++)
         {

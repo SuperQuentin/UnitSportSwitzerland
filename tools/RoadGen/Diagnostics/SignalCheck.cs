@@ -307,7 +307,7 @@ public static class SignalCheck
                     if (tile.Transitions.FirstOrDefault(x => ReferenceEquals(x.Segment, road)) is { } tr)
                     {
                         double s = k == 0 ? 0 : tr.Stations[^1];
-                        onLane = Enumerable.Range(0, tr.Strips.Count).Any(i => tr.Strips[i].Kind is StripKind.CarLane or StripKind.BikeLane
+                        onLane = Enumerable.Range(0, tr.Strips.Count).Any(i => tr.Strips[i].Kind is StripKind.CarLane or StripKind.BikeLane or StripKind.BusLane
                             && tr.SpanAt(i, s) is var span && o > span.From - 0.05f && o < span.To + 0.05f);
                     }
                     else onLane = MathF.Abs(o) <= road.Width * 0.5f + 0.05f;
