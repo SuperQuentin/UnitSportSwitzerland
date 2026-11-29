@@ -327,9 +327,10 @@
   the hang's delay. `tools/concertsongcheck.sh` (net): A edits through the chat, B holds the same set and finds the same
   song after each change, C joins late and gets it; every peer with a rig checks its PA the same way. Found on a real
   library (Nov 2026): 10 of 11 CDs' `<id>.ogg` were another song than their `<id>.json`, so the desk named one song and
-  the PA played another. That is the CD library's (`CdLibrary` gives ids per process from its own `library.json`, so
-  processes sharing `user://cds` (a dev server, an offline game, checks) burn over each other's `<id>.ogg`), not the
-  concert's; the probe names such CDs.
+  the PA played another. That is the CD library's (#2126's radio half, PR #2128): a client's own burn or re-analysis
+  finishing after the server's list came wrote the server's CdInfo over its own at the same id and saved it as its
+  `library.json`/`<id>.json`, beside its own `<id>.ogg`; #2128 stops it, a library already hit stays wrong on disk until
+  re-burnt; the probe names such CDs.
 - `/concert host <word>` is refused (it used to read the word as no seed and host a new random set each time:
   `/concert host status`). `--concertcheck` covers the position math, `concertnetcheck` the refusal and the reply.
 
