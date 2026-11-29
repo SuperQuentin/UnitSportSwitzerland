@@ -644,7 +644,8 @@ public partial class Traffic
         if (RoomFor(spot, dir, (float)place.Speed) is not { } speed) return;
         foreach (var o in _buses)
             if (MathX.Flat(o.Head - spot).Length() < 2f * TrafficBusMeshBuilder.Length) return;
-        var (body, lamps) = TrafficBusMeshBuilder.Bus(map.Index);
+        // one livery a line, both ways (its id's characters summed: the same on every peer)
+        var (body, lamps) = TrafficBusMeshBuilder.Bus(map.Line.Id.Length > 0 ? map.Line.Id.Sum(c => c) : map.Index);
         var ride = new BusRide { Map = map, Run = run, Key = key };
         var v = new Vehicle(new Route(map.Legs[leg].Item1, map.Legs[leg].Item2, arc), BusTop, [0f], [Unit(body, lamps, BusDrawn)])
         {
