@@ -90,11 +90,12 @@ It writes the screenshot `dist-editor-built.png`.
 
 ## Numbers (Nov 29 2026, this PC, shared with other sessions)
 
-- `build.sh dist`: 5 m 42 s with the AOT publish (the machine was quieter than the 10-11 min of `roadgen-wasm`).
+- `build.sh dist`: 5.5-5.7 min with the AOT publish (the machine was quieter than the 10-11 min of `roadgen-wasm`).
   `FRAMEWORK=...`: about 2 s.
-- Folder: `app-*` 139 KB, `dotnet-*` 33 MB on disk (raw plus `.br` plus `.gz`; the .br files add up to 4.65 MB).
-- Over the wire on the first visit (`dist-check.mjs`): **4.65 MB** from a negotiating host (brotli); **7.12 MB** from Python's plain
-  server (the `.gz` files decoded in the worker, plus the uncompressed JS modules), against 21.6 MB raw. On a reload, 0 runtime
-  bytes (the service worker).
-- The test region's design, built in the editor from the hosted folder: 44-51 s; the export is 4,157,113 bytes, sha256
-  `d8317f0b...`, the hash of #2061's in-memory design build. 29 lit junctions, 745 junction paths.
+- Folder, with main as of the OSM import (#2090) and the junction rebuild (#2077): `app-*` 156 KB, `dotnet-*` 39 MB on disk (raw
+  plus `.br` plus `.gz`; the raw files 25.3 MB).
+- Over the wire on the first visit (`dist-check.mjs`): **5.42 MB** from a negotiating host (brotli); **8.28 MB** from Python's plain
+  server (the `.gz` files decoded in the worker, plus the uncompressed JS modules). On a reload, 0 runtime bytes (the service
+  worker). Before those two merges: 4.65 and 7.12 MB.
+- The test region's design, built in the editor from the hosted folder: 30-51 s (a shared machine); the export is 4,157,113 bytes,
+  sha256 `d8317f0b...`, the hash of #2061's in-memory design build. 29 lit junctions, 745 junction paths.

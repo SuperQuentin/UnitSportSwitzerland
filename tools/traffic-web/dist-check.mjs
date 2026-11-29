@@ -8,7 +8,7 @@
 // --server negotiate: a small Node server under /a/sub/path/ that serves X.br (or X.gz) for X with a Content-Encoding, as
 // Netlify or nginx's brotli_static do. BROWSER=<path> picks the browser.
 import { spawn } from "node:child_process";
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
@@ -134,7 +134,9 @@ try {
   await sleep(500);
   const first = runtimeGets();
   console.log(`[dist-check] first visit: ${first.length} runtime files served, ${mb(first)} MB (${first.filter(r => /\.(br|gz)$/.test(r.path)).length} of them .br/.gz)`);
-  ok(Number(mb(first)) > 0.5 && Number(mb(first)) < 9, "the runtime came compressed (under 9 MB, not the raw 21 MB)");
+  const fwDir = readdirSync(site).find(d => /^dotnet-[0-9a-f]{12}$/.test(d));
+  const raw = readdirSync(join(site, fwDir)).filter(f => !/\.(br|gz)$/.test(f)).reduce((s, f) => s + statSync(join(site, fwDir, f)).size, 0);
+  ok(Number(mb(first)) > 0.5 && Number(mb(first)) * 1e6 < raw / 2, `the runtime came compressed (${mb(first)} MB, under half the raw ${(raw / 1e6).toFixed(1)} MB)`);
   await evaluate("editor.select && editor.select(null), true").catch(() => { });
   await sleep(600);
   await shot("dist-editor-built.png");

@@ -24,10 +24,11 @@
 <h1>About this web app</h1>
 <p>Draw roads and their cross sections; RoadGen, the road generator of UnitSportSwitzerland, builds Swiss-standard junctions,
   lights and paint from them. Everything runs in your browser: RoadGen is .NET compiled to WebAssembly, in a Web Worker. There is
-  no server behind this page, and what you draw stays in your browser (its local storage) unless you save it as a file.</p>
+  no server behind this page, and what you draw stays in your browser (its local storage) unless you save it as a file. Only
+  <em>Import OSM</em> goes out: it asks a public Overpass API server (overpass-api.de or a mirror) for the place you pick.</p>
 
 <h2>Map data</h2>
-<p>Areas imported from OpenStreetMap: map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap
+<p>Areas imported from OpenStreetMap (the editor shows the credit under an imported design): map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap
   contributors</a>, available under the <a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener">Open Database
   License (ODbL)</a>. A design built from an import is a derived database: share it under the ODbL with the same attribution.</p>
 <p>The example design (the traffic-lights test region) is made up: it shows no real place.</p>
