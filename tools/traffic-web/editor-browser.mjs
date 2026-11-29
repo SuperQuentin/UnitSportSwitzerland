@@ -4,53 +4,18 @@
 // the page (the autosave). Screenshots of each step go to OUT_DIR.
 //   node tools/traffic-web/editor-browser.mjs <editor page url> <out dir> [timeout s]
 // Serve the site first (tools/traffic-web/build.sh's OUT_DIR/site). BROWSER=<path> picks the browser.
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { launch, sleep } from "./cdp.mjs";
 
 const [url, out, timeoutS = "600"] = process.argv.slice(2);
 if (!url || !out) { console.error("usage: node editor-browser.mjs <url> <out dir> [timeout s]"); process.exit(1); }
 mkdirSync(out, { recursive: true });
-const exe = process.env.BROWSER ?? "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
-const profile = mkdtempSync(join(tmpdir(), "road-editor-"));
 const downloads = join(out, "downloads");
 mkdirSync(downloads, { recursive: true });
-const port = 9300 + Math.floor(Math.random() * 500);
-const W = 1500, H = 900;
-const browser = spawn(exe, [
-  "--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
-  "--disable-background-timer-throttling", "--disable-renderer-backgrounding", `--window-size=${W},${H + 200}`, "about:blank",
-], { stdio: "ignore" });
-console.log(`[browser] pid ${browser.pid}, port ${port}`);
-
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-let target;
-for (let i = 0; i < 100 && !target; i++) {
-  await sleep(200);
-  try { target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === "page"); } catch { }
-}
-if (!target) { console.error("no DevTools target"); kill(); process.exit(2); }
-
-const ws = new WebSocket(target.webSocketDebuggerUrl);
-await new Promise(r => ws.addEventListener("open", r, { once: true }));
-let id = 0;
-const pending = new Map();
-ws.addEventListener("message", e => {
-  const m = JSON.parse(e.data);
-  if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
-});
-const send = (method, params = {}) => new Promise(r => { const k = ++id; pending.set(k, r); ws.send(JSON.stringify({ id: k, method, params })); });
-const evaluate = async expr => {
-  const r = await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true });
-  if (r.result?.exceptionDetails) throw new Error(`${expr}: ${JSON.stringify(r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails)}`);
-  return r.result?.result?.value;
-};
-const until = async (expr, what, s = Number(timeoutS)) => {
-  const t0 = Date.now();
-  while (Date.now() - t0 < s * 1000) { if (await evaluate(expr)) return (Date.now() - t0) / 1000; await sleep(250); }
-  throw new Error(`timed out waiting for ${what}`);
-};
+const page = await launch({ downloads });
+const { send, evaluate } = page;
+const until = (expr, what, s = Number(timeoutS)) => page.until(expr, what, s);
 const mouse = async (type, x, y, clickCount = 1) =>
   send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount });
 const click = async (x, y) => { await mouse("mouseMoved", x, y); await mouse("mousePressed", x, y); await mouse("mouseReleased", x, y); await sleep(60); };
@@ -67,19 +32,12 @@ const clickSel = async sel => {
   if (!r) throw new Error(`no ${sel}`);
   await click(r[0], r[1]);
 };
-const shot = async name => {
-  const s = await send("Page.captureScreenshot", { format: "png" });
-  writeFileSync(join(out, name), Buffer.from(s.result.data, "base64"));
-  console.log(`[browser] screenshot ${join(out, name)}`);
-};
+const shot = name => page.shot(join(out, name));
 
 let bad = 0;
 const ok = (cond, what) => { console.log(`  ${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) bad++; };
 
 try {
-  await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
-  await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
-  await send("Page.enable");
   await send("Page.navigate", { url: url + (url.includes("?") ? "&" : "?") + "new" });
   const up = await until("window.editor && editor.state !== 'starting'", "the worker's runtime");
   console.log(`[browser] RoadGen ready after ${up.toFixed(1)} s (state ${await evaluate("editor.state")})`);
@@ -151,14 +109,5 @@ try {
   console.log(await evaluate("document.getElementById('log').textContent").catch(() => ""));
 }
 console.log(bad === 0 ? "[editor-browser] RESULT: ok" : `[editor-browser] RESULT: FAILED ${bad}`);
-ws.close();
-kill();
-await sleep(1500);
-try { rmSync(profile, { recursive: true, force: true }); } catch { }
+await page.close();
 process.exit(bad === 0 ? 0 : 2);
-
-// the browser's whole process tree, by its pid (never by name: other sessions run the same browser)
-function kill() {
-  if (process.platform === "win32") spawn("taskkill", ["/PID", String(browser.pid), "/T", "/F"], { stdio: "ignore" });
-  else browser.kill();
-}

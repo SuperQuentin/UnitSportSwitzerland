@@ -9,7 +9,7 @@ import { buildLayers, buildLit } from "../plan.ts";
 import { Builder, type BuildState } from "./build.ts";
 import { DEFAULT_ROAD, errorTarget, newDesign, readDesign, writeDesign, type Design, type DesignError, type Pt, type Road } from "./design.ts";
 import {
-  addRoad, clampToArea, staleTiles, clone, deleteNode, deleteRoad, insertPoint, isRoad, moveNode, settle, signalAt, toggleSignal, usesAt,
+  addRoad, addStretch, clampToArea, isRoadEnd, staleTiles, toggleCrossing, clone, deleteNode, deleteRoad, insertPoint, isRoad, moveNode, settle, signalAt, toggleSignal, usesAt,
 } from "./edit.ts";
 import { dist, length, pointAlong, project, round, same } from "./geom.ts";
 import { renderPanel } from "./panel.ts";
@@ -692,6 +692,9 @@ setInterval(() => { if (document.hidden) frame(performance.now()); }, 500);
   get errors() { return errorsFor === current ? errors : null; },
   get built() { return built ? built.text === current : false; },
   get timings() { return timings; },
+  /** An edit as a release makes it (the timing harness, editor-timing.mjs): `fn` changes a copy of the design. */
+  apply: (label: string, fn: (d: Design) => void) => edit(label, fn),
+  ops: { moveNode, toggleSignal, toggleCrossing, addRoad, deleteRoad, insertPoint, addStretch, usesAt, isRoadEnd, signalAt },
   get running() { return builder.running; },
   get selection() { return selection; },
   view, toScreen: (p: Pt) => renderer.toScreen(p), select, setTool, undo, redo, fit,
