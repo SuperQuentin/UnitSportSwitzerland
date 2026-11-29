@@ -104,7 +104,7 @@ public partial class Traffic
             m.State = route.Edge;
             WalkerLitStarts++;
             // (amber: the clearance after a green it set off on; red is a walker that never waited)
-            switch (lit.Site!.Plan.State(lit.Group, SignalLamps.Clock()))
+            switch (lit.Site!.Plan.State(lit.Group, _signalNow))
             {
                 case SignalAspect.Amber: WalkerAmberStarts++; break;
                 case SignalAspect.Red or SignalAspect.RedAmber:
@@ -149,7 +149,7 @@ public partial class Traffic
             bool go;
             if (c.Lit)
             {
-                double clock = SignalLamps.Clock();
+                double clock = _signalNow;
                 go = c.Site!.Plan.State(c.Group, clock) == SignalAspect.Green 
                     && c.Site.Plan.UntilChange(c.Group, clock) > LastGreen + ahead / Mathf.Max(m.Speed, 0.7f);
             }
@@ -168,7 +168,7 @@ public partial class Traffic
             int id = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(edge);
             // (never onto a lit crossing at red: a walker stops on the spot, #1179: islands crowded between stages)
             if (!go && m.Wait > 0f && m.Group == id && m.Speed > 0.5f && stopIn < m.Speed * m.Speed / (2f * 3f)
-                && !(c.Lit && c.Site!.Plan.State(c.Group, SignalLamps.Clock()) is SignalAspect.Red or SignalAspect.RedAmber)) go = true;
+                && !(c.Lit && c.Site!.Plan.State(c.Group, _signalNow) is SignalAspect.Red or SignalAspect.RedAmber)) go = true;
             m.Wait = go ? 1f : 0f;
             m.Group = id;
             crossingAhead = true;

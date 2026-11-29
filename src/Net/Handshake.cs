@@ -140,7 +140,8 @@ public partial class Handshake : Node
     /// admin's /goto).
     /// 98 (#2105 B1): World/Transit's RPCs (RequestAll, Record, Gone, RequestSeat, SeatAnswer, RequestStand,
     /// RequestButton): the boarding contract's records, seats and door buttons.
-    public const int Protocol = 98;
+    /// 99: FootPlayer.TrackLegs (#71: a driven train's legs, long[] on change) and RideKind.Train 206, its consist in TrailerCode.
+    public const int Protocol = 99;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

@@ -1,0 +1,269 @@
+using Godot;
+using UnitSport.Avatar;
+using UnitSport.Core;
+using UnitSport.World.Rail;
+
+namespace UnitSport.Player;
+
+/// <summary>
+/// Driving a train (#71): the body rides the leading car, which the train's <see cref="TrackPath"/> places on the track each
+/// step; the cars are top-level solid sections (<see cref="TrainVisual"/>). The owner sends the legs it runs on
+/// (<see cref="TrackLegs"/>, only when they change); a remote copy resolves them in its own rail network and finds the head
+/// from where the first car is, so every peer draws the cars on the same track.
+/// </summary>
+public partial class FootPlayer
+{
+    /// <summary>
+    /// The legs a driven train covers, rearmost first, each piece's id (its complement where the leg runs against the piece's
+    /// drawing): sent when they change, on every peer resolved in its own rail network (#71).
+    /// </summary>
+    [Export] public long[] TrackLegs { get; set; } = [];
+
+    /// <summary>The track network driven trains use here: the check's fixture when one is set, else the traffic's rails.</summary>
+    public static ITrackNetwork? TrackOverride;
+    private static LaneGraphTracks? _laneTracks;
+    private static ITrackNetwork RailNetwork => TrackOverride ?? (_laneTracks ??= new LaneGraphTracks(() => World.Traffic.Current?.Rails));
+
+    /// <summary>A train is put down on a track this near the body, or not at all.</summary>
+    public const float TrainReach = 30f;
+
+    private readonly List<long> _legIds = new();
+    private bool _trainLeftHeld, _trainRightHeld, _trainDoorHeld, _trainRevUpHeld, _trainRevDownHeld;
+    private TrackPath? _remoteTrack;
+    private long[] _remoteLegs = [];
+    private Label? _trainHud;
+    private readonly System.Text.StringBuilder _trainText = new();
+    private string _trainShown = "";
+
+    /// <summary>The train's state for the checks and the HUD: its route, dynamics and the limit it holds now and ahead (m/s).</summary>
+    public (TrackPath? Path, TrainDynamics Dynamics, float Limit, float Target)? TrainState =>
+        _ride is Train t ? (t.Path, t.Dynamics, _trainLimit, _trainTarget) : null;
+    private float _trainLimit, _trainTarget;
+
+    private void TrainPhysics(float dt, Train train)
+    {
+        Velocity = Vector3.Zero;
+        if (_visual is not TrainVisual vis) { UpdateRideCamera(dt); return; }
+        var net = RailNetwork;
+        if (net is LaneGraphTracks lanes && lanes.Refresh()) train.Path?.Resolve();
+        if (train.Path is null && !PutTrainDown(train, net, vis)) return;
+        var path = train.Path!;
+        var dyn = train.Dynamics;
+        var spec = train.Spec;
+        float length = RollingStock.Length(spec);
+
+        var input = SeatIndex == 0 ? RideInputNow() : new RideInput(0f, 0f, 0f, false);
+        if (Drunk is { } drunk) input = drunk.Ride(input, dt);
+        bool answer = input.Effort;
+
+        // the next facing switch: A / D (stick left / right) set it, the same side again back to straight
+        bool left = input.Steer < -0.5f, right = input.Steer > 0.5f;
+        if (left && !_trainLeftHeld) { path.SetChoice(path.Choice == RouteChoice.Left ? RouteChoice.Straight : RouteChoice.Left); answer = true; }
+        if (right && !_trainRightHeld) { path.SetChoice(path.Choice == RouteChoice.Right ? RouteChoice.Straight : RouteChoice.Right); answer = true; }
+        (_trainLeftHeld, _trainRightHeld) = (left, right);
+
+        // the reverser (shift up / down) and the doors (the bus's door action), standing only
+        bool standing = Mathf.Abs(dyn.Speed) < 0.1f;
+        if (RideControls == null && SeatIndex == 0)
+        {
+            bool up = PlayerInput.Held(PlayerInput.ShiftUp), down = PlayerInput.Held(PlayerInput.ShiftDown);
+            if (up && !_trainRevUpHeld && standing) { dyn.Reverser = Mathf.Min(1, dyn.Reverser + 1); answer = true; }
+            if (down && !_trainRevDownHeld && standing) { dyn.Reverser = Mathf.Max(-1, dyn.Reverser - 1); answer = true; }
+            (_trainRevUpHeld, _trainRevDownHeld) = (up, down);
+            bool door = PlayerInput.Held(PlayerInput.Destination);
+            if (door && !_trainDoorHeld)
+            {
+                if (standing) train.DoorsWanted = !train.DoorsWanted;
+                else Announce("Stop to open the doors", false);
+                answer = true;
+            }
+            _trainDoorHeld = door;
+        }
+        // pulling away shuts the doors; the traction waits for them
+        if (!standing) train.DoorsWanted = false;
+        train.Doors = Mathf.MoveToward(train.Doors, train.DoorsWanted ? 1f : 0f, Train.DoorRate * dt);
+        float leverRate = (input.Throttle - input.Brake) * 1.2f;
+        if (train.Doors > 0f && leverRate > 0f) leverRate = 0f;
+
+        // the gravity along the track under each car, and the limits under the train and ahead of it
+        float grade = 0f;
+        for (int k = 0; k < vis.Places.Length; k++)
+        {
+            var (_, d, _) = path.At(vis.Places[k].Mid);
+            grade -= RollingStock.Vehicles[vis.Places[k].Vehicle].MassT * 1000f * TrainDynamics.Gravity * d.Y;
+        }
+        float top = spec.TopKmh / 3.6f;
+        float brakeAhead = spec.BrakeDecel * 0.5f;   // the target the cab shows: half the service brake, room for the air to build up
+        _trainLimit = path.Limit(0f, length, brakeAhead, (_, _) => top);
+        _trainTarget = path.Limit(dyn.StopDistance(Mathf.Abs(dyn.Speed)) + 300f, length, brakeAhead, (_, _) => top);
+        bool onRack = path.Piece.Kind == TrackKind.Rack;
+        // the train's own top speed (and on a rack its rack speed) caps both: the protection reads the same
+        float own = onRack && spec.RackKmh > 0f ? Mathf.Min(top, spec.RackKmh / 3.6f) : top;
+        _trainLimit = Mathf.Min(_trainLimit, own);
+        _trainTarget = Mathf.Min(_trainTarget, own);
+        dyn.Step(dt, leverRate, input.Handbrake, answer, grade, _trainLimit, onRack);
+
+        // on along the track; the end of the loaded track or a buffer stop stops it dead
+        float want = dyn.Speed * dt;
+        float moved = path.Advance(want);
+        if (Mathf.Abs(moved - want) > 1e-4f)
+        {
+            if (Mathf.Abs(dyn.Speed) > 3f) Announce("End of the track", false);
+            dyn.Speed = 0f;
+        }
+        path.Ensure(Mathf.Max(400f, dyn.StopDistance(Mathf.Abs(dyn.Speed)) + 400f), length + 30f);
+        path.Trim(Mathf.Max(600f, dyn.StopDistance(Mathf.Abs(dyn.Speed)) + 700f), length + 80f);
+
+        var first = vis.Pose(path);
+        vis.SetDirection(dyn.Speed >= -0.05f);
+        vis.SetLever(dyn.Emergency ? -1f : dyn.Lever);
+        vis.SetDoors(train.Doors);
+        PlaceOnTrain(first);
+        _motion.Speed = Mathf.Abs(dyn.Speed);
+        _motion.YawRate = 0f;
+        LastRideInput = input;
+
+        path.WriteIds(_legIds);
+        if (!SameLegs(_legIds, TrackLegs)) TrackLegs = _legIds.ToArray();
+        TrainHud(train, path);
+        UpdateRideCamera(dt);
+    }
+
+    /// <summary>The body on the first car, level, facing along it; the car's pitch in the (empty) visual's pose.</summary>
+    private void PlaceOnTrain(Transform3D first)
+    {
+        var fwd = -first.Basis.Z;
+        float yaw = Mathf.Atan2(-fwd.X, -fwd.Z);
+        GlobalPosition = first.Origin;
+        Rotation = new Vector3(0, yaw, 0);
+        _motion.Yaw = yaw;
+    }
+
+    /// <summary>
+    /// The train put on the nearest track within <see cref="TrainReach"/>, facing the way the body looks, its head moved on
+    /// until the whole train is on track; refused ("No track here") with the body back on foot.
+    /// </summary>
+    private bool PutTrainDown(Train train, ITrackNetwork net, TrainVisual vis)
+    {
+        if (net.Nearest(GlobalPosition, TrainReach) is not { } spot)
+        {
+            Announce("No track here", false);
+            ApplyRide(RideKind.OnFoot, Vector3.Zero);
+            return false;
+        }
+        int consist = Train.ConsistFor(spot.Leg.Piece.Kind);
+        if (consist != train.Consist) train.UseConsist(consist);
+        if (vis.Consist != train.Consist) vis.Build(train.Consist);
+        TrailerCode = train.Consist + 1;
+        var heading = -GlobalTransform.Basis.Z;
+        var (_, along) = spot.Leg.Piece.Sample(spot.S);
+        bool forward = along.Dot(heading) >= 0f;
+        var leg = new TrackLeg(spot.Leg.Piece, forward);
+        var path = new TrackPath(net, new TrackSpot(leg, forward ? spot.S : spot.Leg.Piece.Length - spot.S));
+        float length = RollingStock.Length(train.Spec);
+        path.Ensure(500f, length + 30f);
+        // not enough track behind (a buffer stop, the end of what is loaded): the head on until the last car is on it
+        float behind = path.Arc;
+        for (int i = 0; i < path.Leg; i++) behind += path.Legs[i].Piece.Length;
+        if (behind < length + 1f) path.Advance(length + 1f - behind);
+        train.Path = path;
+        train.Tracks = net;
+        foreach (var car in vis.Cars) AddCollisionExceptionWith(car);
+        return true;
+    }
+
+    /// <summary>
+    /// A remote copy's cars (#71): the legs it was sent, resolved in this peer's rail network, the head found from where the
+    /// first car is (the body), every car posed on them; where a leg is not loaded here, in a line behind the first car.
+    /// </summary>
+    private void AnimateRemoteTrain()
+    {
+        if (_remoteRide is not Train train || _visual is not TrainVisual vis) return;
+        int consist = Mathf.Max(0, TrailerCode - 1);
+        if (vis.Consist != consist) { vis.Build(consist); foreach (var car in vis.Cars) AddCollisionExceptionWith(car); }
+        var net = RailNetwork;
+        if (net is LaneGraphTracks lanes && lanes.Refresh()) _remoteLegs = [];
+        if (!ReferenceEquals(_remoteLegs, TrackLegs))
+        {
+            _remoteLegs = TrackLegs;
+            _remoteTrack = TrackPath.FromIds(net, TrackLegs);
+        }
+        var bodyAt = GlobalPosition;
+        if (_remoteTrack is { } path && path.Project(bodyAt - Vector3.Up * TrainVisual.Lift, vis.Places[0].Mid, 3f))
+            vis.Pose(path);
+        else
+            vis.PoseStraight(new Transform3D(GlobalTransform.Basis, bodyAt));
+        _ = train;
+    }
+
+    /// <summary>The cab or the chase camera for a check's pictures (#71); the player's own choice is V.</summary>
+    public void SetTrainView(bool cockpit) => _thirdPerson = !cockpit;
+
+    /// <summary>The leading cab's eye in the visual's frame (the body's: the visual sits at its origin), for the cockpit camera.</summary>
+    private Transform3D? TrainEye() => (_visual as TrainVisual)?.EyeFrame is { } eye ? GlobalTransform.AffineInverse() * eye : null;
+
+    private static bool SameLegs(List<long> a, long[] b)
+    {
+        if (a.Count != b.Length) return false;
+        for (int i = 0; i < b.Length; i++) if (a[i] != b[i]) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// The driver's line on the screen: the notch, the speed against the limit now and ahead, the next switch and how it is set,
+    /// the reverser, the doors and the alarms. Set only when it changes.
+    /// </summary>
+    private void TrainHud(Train train, TrackPath path)
+    {
+        if (Npc || Bot || !IsMultiplayerAuthority()) return;
+        if (_trainHud == null)
+        {
+            var layer = new CanvasLayer { Name = "TrainHud", Layer = 5 };
+            _trainHud = new Label
+            {
+                AnchorLeft = 0.5f, AnchorRight = 0.5f, AnchorTop = 1f, AnchorBottom = 1f,
+                OffsetLeft = -420, OffsetRight = 420, OffsetTop = -118, OffsetBottom = -86,
+                HorizontalAlignment = HorizontalAlignment.Center,
+            };
+            _trainHud.AddThemeFontSizeOverride("font_size", 20);
+            _trainHud.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.85f));
+            _trainHud.AddThemeConstantOverride("outline_size", 6);
+            layer.AddChild(_trainHud);
+            AddChild(layer);
+        }
+        var d = train.Dynamics;
+        var t = _trainText.Clear();
+        int notch = d.Notch;
+        t.Append(d.Emergency ? "EB" : notch > 0 ? $"P{notch}" : notch < 0 ? $"B{-notch}" : "N");
+        t.Append("   ").Append(Mathf.RoundToInt(Mathf.Abs(d.Speed) * 3.6f)).Append(" / ").Append(Mathf.RoundToInt(_trainLimit * 3.6f)).Append(" km/h");
+        if (_trainTarget < _trainLimit - 0.5f) t.Append(" (ahead ").Append(Mathf.RoundToInt(_trainTarget * 3.6f)).Append(')');
+        t.Append(d.Reverser > 0 ? "   F" : d.Reverser < 0 ? "   R" : "   0");
+        foreach (var sw in path.SwitchesAhead(800f))
+        {
+            t.Append("   switch ").Append(Mathf.RoundToInt(sw.Distance)).Append(" m: ")
+                .Append(sw.Role == SwitchRole.Diverging ? $"diverging {sw.DivergingKmh:0}" : "straight");
+            break;
+        }
+        if (path.Choice != RouteChoice.Straight) t.Append(path.Choice == RouteChoice.Left ? "   next: left" : "   next: right");
+        if (train.Doors > 0f) t.Append("   DOORS");
+        if ((d.Alarm & (TrainAlarm.DeadmanLamp | TrainAlarm.DeadmanBuzzer)) != 0) t.Append("   DEADMAN");
+        if ((d.Alarm & TrainAlarm.DeadmanTripped) != 0) t.Append("   DEADMAN BRAKE");
+        if ((d.Alarm & TrainAlarm.Intervention) != 0) t.Append("   OVERSPEED BRAKE");
+        else if ((d.Alarm & TrainAlarm.Overspeed) != 0) t.Append("   OVERSPEED");
+        if (t.Length != _trainShown.Length || !t.Equals(_trainShown)) _trainHud.Text = _trainShown = t.ToString();
+    }
+
+    /// <summary>Out of the cab (#71): beside the leading car's door on the ground; the train is not parked yet (a later PR).</summary>
+    private void LeaveTrain(Train train)
+    {
+        var frame = GlobalTransform;
+        var right = frame.Basis.X with { Y = 0 };
+        right = right.LengthSquared() > 1e-6f ? right.Normalized() : Vector3.Right;
+        var spot = frame.Origin + right * 2.6f + Vector3.Up * 0.5f;
+        train.Path = null;
+        TrackLegs = [];
+        if (_trainHud?.GetParent() is { } layer) { layer.QueueFree(); _trainHud = null; _trainShown = ""; }
+        ApplyRide(RideKind.OnFoot, Vector3.Zero);
+        GlobalPosition = spot;
+    }
+}

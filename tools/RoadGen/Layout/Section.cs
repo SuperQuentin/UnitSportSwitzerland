@@ -24,7 +24,7 @@ public readonly record struct Strip(StripKind Kind, double Width, StripWay Way =
     bool SharedWithBikes = false, BikeStop Stop = BikeStop.None)
 {
     /// <summary>Lies between the carriageway's kerbs (lanes, hatches, islands).</summary>
-    public bool InCarriageway => Kind is StripKind.BikeLane or StripKind.CarLane or StripKind.Hatch or StripKind.Island;
+    public bool InCarriageway => StripKinds.InCarriageway(Kind);
 
     public bool IsCarLane => Kind == StripKind.CarLane;
 
@@ -174,6 +174,8 @@ public sealed class Section
         StripKind.CarLane => "car",
         StripKind.Hatch => "hatch",
         StripKind.Island => "island",
+        StripKind.Parking => "park",
+        StripKind.Tram => "tram",
         _ => "?",
     };
 
@@ -185,6 +187,7 @@ public sealed class Section
     /// </summary>
     public static Section Normal(RoadAttributes at, float width, bool junctionAtEnd)
     {
+        if (at.Explicit is { } x) return Explicit(x, junctionAtEnd);
         // driving in along the drawing: its left is the drawing's left; against it, mirrored
         var leftSide = junctionAtEnd ? at.Left : at.Right;
         var rightSide = junctionAtEnd ? at.Right : at.Left;
@@ -210,6 +213,26 @@ public sealed class Section
         if (bikeRight > 0) strips.Add(new Strip(StripKind.BikeLane, bikeRight, StripWay.In, Id: id++));
         Bands(strips, rightSide, outward: true, ref id);
         return new Section(strips, -width * 0.5) { KerbLeftCm = leftSide.KerbCm, KerbRightCm = rightSide.KerbCm };
+    }
+
+    /// <summary>
+    /// An explicit cross section's normal section (#2113): its strips as the design gave them, seen driving in toward the junction at
+    /// the street's last point (<paramref name="junctionAtEnd"/>: the drawing's left on the left) or its first (mirrored); a lane or a
+    /// bike lane arrives where its travel goes toward the junction; the carriageway's middle on the axis. Ids count from 1 left to right.
+    /// </summary>
+    public static Section Explicit(ExplicitSection x, bool junctionAtEnd)
+    {
+        int n = x.Strips.Count;
+        var strips = new List<Strip>(n);
+        for (int j = 0; j < n; j++)
+        {
+            var s = x.Strips[junctionAtEnd ? j : n - 1 - j];
+            var way = s.Travel == 0 || s.Kind is not (StripKind.CarLane or StripKind.BikeLane) ? StripWay.None
+                : (s.Travel > 0) == junctionAtEnd ? StripWay.In : StripWay.Out;
+            strips.Add(new Strip(s.Kind, s.WidthCm / 100.0, way, Id: j + 1));
+        }
+        var (left, right) = (x.Side(right: !junctionAtEnd), x.Side(right: junctionAtEnd));
+        return new Section(strips, -x.CarriagewayWidth * 0.5) { KerbLeftCm = left.KerbCm, KerbRightCm = right.KerbCm };
     }
 
     /// <summary>A side's bands (#119, #120), outward from the kerb: verge, path, buffer, sidewalk; added left to right.</summary>
