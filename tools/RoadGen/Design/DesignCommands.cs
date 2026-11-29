@@ -127,17 +127,21 @@ public static class DesignCommands
             {
                 if (scopes is not null) log($"[design-check] scope {sc}");
                 var partials = new List<double>();
+                var previews = new List<double>();
                 for (int k = 0; k < edits.Count; k++)
                 {
                     var (name, edited) = edits[k];
                     var whole = wholes[k];
+                    var preview = full.Preview(edited);
                     var partial = full.Rebuild(edited, scope: sc);
                     var diffs = DesignBuild.Differences(partial.Tiles, whole.Tiles);
                     string verdict = diffs.Count == 0 ? "equal" : $"FAILED, {diffs.Count} tiles differ ({string.Join(", ", diffs.Take(6).Select(d => $"{d.E}-{d.N}"))})";
                     string unit = partial.Grid is null ? "tiles" : "cells";
                     string what = partial.Part is null ? "built whole" : $"{partial.Edit!.Reach.Count,3} roads reached, {partial.Edit.Tiles.Count,2} {unit}, context {partial.Edit.Context.Count,3} roads";
                     string phases = string.Join(" ", partial.Phases.Select(p => string.Create(inv, $"{p.Name} {p.Ms:F0}")));
-                    log(string.Create(inv, $"  {name,-40} {what}: rebuild {partial.Elapsed.TotalMilliseconds,6:F0} ms ({phases}), full {whole.Elapsed.TotalSeconds,6:F2} s: {verdict}"));
+                    string pre = preview is null ? "no preview" : string.Create(inv, $"preview {preview.Elapsed.TotalMilliseconds,5:F0} ms ({preview.Roads} roads)");
+                    log(string.Create(inv, $"  {name,-40} {what}: {pre}, rebuild {partial.Elapsed.TotalMilliseconds,6:F0} ms ({phases}), full {whole.Elapsed.TotalSeconds,6:F2} s: {verdict}"));
+                    if (preview is not null) previews.Add(preview.Elapsed.TotalMilliseconds);
                     if (diffs.Count > 0) bad++;
                     foreach (var id in diffs.Take(2))
                         if (whole.Tiles.TryGetValue(id, out var w) && partial.Tiles.TryGetValue(id, out var p))
@@ -152,7 +156,9 @@ public static class DesignCommands
                 if (partials.Count > 0)
                 {
                     partials.Sort();
-                    log(string.Create(inv, $"[design-check] {partials.Count} edits: rebuild median {partials[partials.Count / 2]:F0} ms (max {partials[^1]:F0}), full median {wholes.Select(w => w.Elapsed.TotalMilliseconds).OrderBy(x => x).ElementAt(wholes.Count / 2):F0} ms"));
+                    previews.Sort();
+                    string pm = previews.Count == 0 ? "" : string.Create(inv, $"preview median {previews[previews.Count / 2]:F0} ms (max {previews[^1]:F0}), ");
+                    log(string.Create(inv, $"[design-check] {partials.Count} edits: {pm}rebuild median {partials[partials.Count / 2]:F0} ms (max {partials[^1]:F0}), full median {wholes.Select(w => w.Elapsed.TotalMilliseconds).OrderBy(x => x).ElementAt(wholes.Count / 2):F0} ms"));
                 }
             }
         }

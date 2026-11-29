@@ -9,12 +9,16 @@
 //   in:  { cmd: "design", id, design, reset? }      out: { type: "built", id, result: string (JSON), json?: ArrayBuffer } | { type: "error", id, message }
 //        `design` checked and built from the last build (RoadGenWasm's BuildDesign: #2077's rebuild of the edit's context);
 //        `reset` builds it whole; `json` is left out when the build changed nothing (result.mode "same")
+//   in:  { cmd: "preview", id, design }            out: { type: "previewed", id, result: string (JSON), json?: ArrayBuffer }
+//        #2150: the edit's preview from the last build (RoadGenWasm's PreviewDesign: its changed roads and a street round them,
+//        inexact; the last build kept), `json` its export when result.mode is "preview"
 // The OSM import (#2090, src/import/osm-dialog.ts):
 //   in:  { cmd: "importOsm", id, osm, options }   out: { type: "imported", id, result: string (RoadGenWasm's ImportOsm JSON) }
 
 type Msg = { cmd: "build"; design?: string; blocks: number; verbose: boolean }
   | { cmd: "validate"; id: number; design: string }
   | { cmd: "design"; id: number; design: string; reset?: boolean }
+  | { cmd: "preview"; id: number; design: string }
   | { cmd: "importOsm"; id: number; osm: string; options: string };
 
 import { frameworkMode, loadFramework } from "./framework-fetch.ts";
@@ -50,6 +54,19 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
   if (m.cmd === "importOsm") {
     try { post({ type: "imported", id: m.id, result: (await start()).ImportOsm(m.osm, m.options) }); }
     catch (err) { post({ type: "error", id: m.id, message: String((err as Error)?.stack ?? err) }); }
+    return;
+  }
+  if (m.cmd === "preview") {
+    try {
+      const b = await start();
+      const result: string = b.PreviewDesign(m.design);
+      if (JSON.parse(result).mode !== "preview") { post({ type: "previewed", id: m.id, result }); return; }
+      const json = (b.PreviewJson() as Uint8Array).slice().buffer;
+      post({ type: "previewed", id: m.id, result, json }, [json]);
+    } catch (err) {
+      // a preview that fails is skipped: the exact build comes next all the same
+      post({ type: "previewed", id: m.id, result: JSON.stringify({ ok: false, mode: "none", message: String((err as Error)?.message ?? err) }) });
+    }
     return;
   }
   if (m.cmd === "validate" || m.cmd === "design") {
