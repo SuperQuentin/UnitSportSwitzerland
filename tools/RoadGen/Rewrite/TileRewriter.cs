@@ -668,7 +668,8 @@ public static partial class TileRewriter
                     {
                         railTracks.Add(plan);
                         if (RailTracks.Handles(source.Segment))
-                            switchTracks.Add(new RailSwitches.Track(plan, q => source.SampleHeight(q), source.Segment.Flags, source.Segment.Rail?.TrackId ?? 0, write, source.Segment.Rail));
+                            switchTracks.Add(new RailSwitches.Track(plan, q => source.SampleHeight(q), source.Segment.Flags, source.Segment.Rail?.TrackId ?? 0, write, source.Segment.Rail,
+                                source.Key is { } lk ? lk.FromM + source.AlongOf(plan[0]) : null));
                         if (write && CatenaryPlanner.Electrified(source.Segment))
                         {
                             double fromM = source.Key is { } rk ? rk.FromM : 0;
