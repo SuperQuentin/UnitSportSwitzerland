@@ -20,6 +20,8 @@ public sealed class LaneEdge
     public RoadFlags Flags { get; init; }
     /// <summary>A track's direction of running (#2063, <c>RATR</c>): +1 along its points, -1 against, 0 both ways or unknown.</summary>
     public sbyte Running { get; init; }
+    /// <summary>The track's rail record (#2063, <c>RATR</c>): partner side, generated or not; null on a road and an older tile.</summary>
+    public RoadRail? Rail { get; init; }
     public float Width { get; init; }
     public long KeyStart { get; init; }
     public long KeyEnd { get; init; }
@@ -491,6 +493,7 @@ public sealed partial class LaneGraph
                     Width = seg.Width, KeyStart = keyStart, KeyEnd = keyEnd,
                     OneWay = seg.Attributes.OneWay,
                     Running = seg.Rail?.Running ?? 0,
+                    Rail = seg.Rail,
                     Yield = seg.Attributes.Flags & (RoadAttrFlags.YieldAtStart | RoadAttrFlags.YieldAtEnd),
                     RightLane = RoadCrossSection.RightLaneOffset(seg.Class, seg.Width,
                         Math.Max(seg.Attributes.LanesForward, seg.Attributes.LanesBackward)),

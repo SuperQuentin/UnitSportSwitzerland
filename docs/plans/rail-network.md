@@ -266,6 +266,19 @@ Two cases. Both use the rules above with no TLM extras and no OSM. That is also 
 - **Model viewer**: a `[Showcase("Railway")]` set with a turnout left and right, a double slip, a diamond, a
   platform with its edge, and each signal.
 
+## 7b. Debug views (the debug menu, F9)
+
+Each phase adds its view to the debug menu's Traffic section, in `World/RailDebug` (only the registration lines in
+`Core/DebugMenu`, which `bus-runtime` also adds to), each with a `--debugview` and a `/debug` word:
+
+| Word | Phase | What it shows |
+|---|---|---|
+| `tracks` | 2 | each track its own colour, chevrons for its direction of running; magenta a generated track, red an axis still drawn doubled |
+| `railsource` | 3 | each track by where its attributes came from: TLM only, OSM-matched, generated |
+| `switches` | 4 | each switch's toe and frog, its diverging route highlighted, its kind, hand and diverging speed as a label |
+| `platforms` | 5 | platform outlines and edges, a label with the station's name and number and the edge's track number |
+| `blocks` | 6 | block sections coloured one by one, signals as marks facing their way with their names, occupied blocks red |
+
 ## 8. Phases
 
 Each phase is one PR off `main` (`feat/2063-<name>`). The LV95 build stays byte-identical except for what the
@@ -280,31 +293,32 @@ replaced after asking the orchestrator.
    - Done-bar: on the rewritten region, a `--railcheck` probe passes. It samples cross-sections of the tile
      data against TLM: the number of drawn tracks equals TLM's (no phantom, none missing) on 100% of samples
      away from switches.
+   - Debug view `tracks`.
    - `--trafficcheck` trains run on the left on Lausanne-Renens with no unit more than 5 cm off a rail centre.
    - `--format-check` passes. Screenshot of Lausanne station from above, before and after.
    - Tier 0 tests for pairing and running side.
 3. **OSM rail overlay**: `osm_rail.tsv`, `osm_rail_nodes.tsv`, `--osm-check`, and the stage reading role, track
    numbers, speed and electrification.
    - Done-bar: the report gives coverage on the three boxes (expected as in section 1), byte-identical
-     reruns, and nothing in the road overlay changed.
+     reruns, and nothing in the road overlay changed. Debug view `railsource`.
 4. **Switches and crossings**: `RNOD`, geometry, kinds, speeds, rendering, model viewer, legal moves in
    `LaneGraph`.
    - Done-bar: 95% of the OSM switches in the three boxes lie within 10 m of an `RNOD` toe and are of the
      same kind where OSM gives one.
    - A new `--trafficcheck --points` run (trains forced through every switch near the point) has no illegal
      move and no unit off its rail.
-   - Screenshots of a turnout and a double slip.
+   - Screenshots of a turnout and a double slip. Debug view `switches`.
 5. **Stations and platforms**: `RSTN`, `RPLT`, the generated platforms, rendering with collision, model viewer.
    - Done-bar: every TLM rail stop in the region has a station and at least one platform edge.
    - Martigny and Lausanne platforms lie on their OSM outline within 0.5 m.
    - A player walks onto a platform.
-   - Screenshot.
+   - Screenshot. Debug view `platforms`.
 6. **Signals and blocks**: `RSIG`, the OSM match, signal rendering, AI trains obeying blocks, and the
    `World/RailNetwork` view.
    - Done-bar: no two AI trains in one block in a dense 10 min `--trafficcheck --trains 20` on Lausanne, and
      trains stopping at red and moving on.
    - Every station track is between an entry and an exit signal.
-   - Screenshot.
+   - Screenshot. Debug view `blocks`.
 7. **The generated world**: double track, stations, loops and blocks on `ProceduralWorld`'s railways.
    - Done-bar: `BlendCheck --generated-roads` identical tiles served one at a time against the block, with the
      rail sections included.

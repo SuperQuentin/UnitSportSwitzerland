@@ -18,6 +18,10 @@
 - **Trains on their own track (#2063)**: a tile with `RATR` draws each track as its own segment (no `DoubleTrack`, so no
   `TrackOffset`: a train runs on the rail), and `LaneEdge.Running` (left-hand running) sets which way a spawned train goes;
   without it either way, as before (the coin is drawn either way, so pinned film seeds keep their stream).
+  Check: `--trafficcheck --at E,N --tracks [--seconds N]` (`TrafficProbe.Tracks`): a train on the rail at the point (another
+  whenever none is within 600 m); every frame each unit's plan distance to the nearest track the renderer draws from the same
+  edges, and each lead unit beside exactly one parallel track 2.5-6.5 m off counted on the left (that track on its right) or
+  the right; fails past 5 cm or on any lead on the right.
 - **Junction ends joined** (`LaneGraph.JoinTrimmedEnds`, #85): the road generator trims roads back from
   their junction polygon, so ends at a junction do not share a key; unjoined, every such junction was a
   dead end and cars turned round on the spot mid-junction. Ends nothing else meets, ≤ 18 m apart and

@@ -2255,6 +2255,24 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     public IEnumerable<Vector3> TrainUnits => _trains.SelectMany(t => t.Units.Select(u => u.GlobalPosition));
 
+    /// <summary>
+    /// Every train unit's two bogie points (#2063, <c>--trafficcheck --tracks</c>): its wheels, on the line where the unit's middle
+    /// is not (a 16 m wheelbase cuts a curve or a switch's kink by L²/8R).
+    /// </summary>
+    public IEnumerable<(Vector3 At, LaneEdge Edge)> TrainBogies => _trains.SelectMany(t => t.Units.SelectMany(u =>
+    {
+        var x = u.GlobalTransform;
+        var along = -x.Basis.Z.Normalized() * TrainBogieHalf;
+        return new[] { (x.Origin + along, t.Route.Edge), (x.Origin - along, t.Route.Edge) };
+    }));
+
+    /// <summary>Half a carriage's wheelbase, as <see cref="Vehicle.Place"/> sets a train's units between their ends.</summary>
+    private const float TrainBogieHalf = 8f;
+
+    /// <summary>Each train's lead unit, the way it travels and its track's direction of running (#2063, <c>--trafficcheck --tracks</c>).</summary>
+    public IEnumerable<(Vector3 Pos, Vector3 Dir, sbyte Running)> TrainFronts =>
+        _trains.Select(t => (t.Head, t.Route.At(0).Dir, t.Route.Edge.Running));
+
     private void SpawnTrainOn(LaneEdge edge, float arc)
     {
         bool narrow = (edge.Flags & RoadFlags.NarrowGauge) != 0;
@@ -2356,6 +2374,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     }
 
     public LaneGraph? Roads => _roads;
+    /// <summary>The rail graph the trains run on (#2063: <c>--trafficcheck --tracks</c> measures them against it).</summary>
+    public LaneGraph? Rails => _rails;
 
     /// <summary>Head position and heading of a car on the biggest road there is, or of a train.</summary>
     public (Vector3 Pos, Vector3 Dir)? Watch(bool train)
