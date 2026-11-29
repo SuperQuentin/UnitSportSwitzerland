@@ -1,0 +1,6 @@
+# Timetabled lines (#2064, #2070): what `TerrainPreprocessor --transit --transit-lines` and MapSetup's "Timetabled lines"
+# step build into transit_lines.json, each line whose stops lie in the built region.
+# One line per row: <GTFS agency_id or agency name>:<route_short_name>. Agency ids: opentransportdata.swiss GTFS agency.txt.
+
+# Transports Publics Genevois (agency 881)
+881:8     # Grand-Saconnex Palexpo - Veyrier douane, every 15 min (#2064)

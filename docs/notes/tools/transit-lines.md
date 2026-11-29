@@ -50,5 +50,12 @@ One real town bus line baked into `<chunks>/transit_lines.json`, what the game's
   `TransitStop.Platform` (GTFS `platform_code`, "C" at Cornavin), `PlatformId`, `Lines` and `DeparturesPerHour` (per stop
   place across the whole file, `TransitLineFile.Link`, run before every write), `TransitTrip.Headsign`, `TransitStop.Shelter`/`Bench` (OSM `shelter`/`bench` on the nearest `highway=bus_stop` or
   `public_transport=platform` node within 25 m of the GTFS platform; yes/no/empty; TPG 8: 11 shelters yes, 6 no, 46 unknown).
-- **Not yet**: MapSetup does not download GTFS or run `--transit` (the file sits in the chunks folder and survives rebuilds);
-  other lines; boarding (#2062).
+- **Many lines, MapSetup** (#2064 follow-up): `--transit-line` repeats, `--transit-lines docs/data/transit_lines.txt` (`agency:number`
+  per row, `#` comments) reads them all in one GTFS pass (`Gtfs.ReadMany`, ~65 s for two lines) and one pair of PBF passes; a listed
+  line with under 80% of its stops in the region's tiles (or not in the feed, or not a bus) is skipped, a named one fails the run.
+  The default day is `Gtfs.TypicalDate`: the first Tuesday five weeks after `feed_info`'s start (2026 feed: 20 Jan 2026). A stop
+  the OSM route does not pass is left out with its times (`Gtfs.KeepStops`; 20 Jan 2026: Crêts-Morillon on line 8, a stop the
+  relation does not serve), the line built while 80% of its stops are placed. MapSetup, with the OSM layer and roads: "Download
+  timetable" (`SwissDownload.GtfsAsync`: the `timetable-{year}-gtfs2020` permalink, plain GETs since the signed storage link
+  refuses HEAD, into `<data>/gtfs`) and "Timetabled lines" before the extraction, so the network stage stands the stop props.
+- **Not yet**: other lines; boarding (#2062).
