@@ -5,6 +5,7 @@
 import type { Aspect, Region, Signal } from "./region.ts";
 import { aspectColour, cycleTime, stateAt } from "./signals.ts";
 import { buildLayers, buildLit, drawLayers, drawLit, type Layer, type Lit } from "./plan.ts";
+import { attributionHtml } from "./import/osm-dialog.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>("map");
@@ -43,6 +44,15 @@ if (params.has("prebuilt")) {
   build();
 }
 
+/** An imported design's attribution, linked, under the page's hint (#2090: OSM's ODbL asks for it wherever the design is shown). */
+function credit(designText: string) {
+  let html = "";
+  try { html = attributionHtml(JSON.parse(designText)); } catch { return; }
+  const el = $<HTMLParagraphElement>("attribution");
+  el.innerHTML = html ? "Map data " + html : "";
+  el.hidden = !html;
+}
+
 function build() {
   statusEl.textContent = params.get("source") === "region"
     ? "Building the test region through files in a Web Worker (RoadGen as WebAssembly)..."
@@ -56,7 +66,7 @@ function build() {
       // the design document (#2069) by default, as the editor will send it; ?source=region builds the test region through files
       if (params.get("source") === "region") worker.postMessage({ cmd: "build", blocks, verbose });
       else fetch(params.get("design") || "design.json").then(r => r.text())
-        .then(design => worker.postMessage({ cmd: "build", design, blocks, verbose }))
+        .then(design => { credit(design); worker.postMessage({ cmd: "build", design, blocks, verbose }); })
         .catch(e => { statusEl.textContent = "Could not load the design: " + e; });
     }
     else if (m.type === "log") log(m.line);

@@ -12,7 +12,7 @@ browser's Web Worker, build the traffic-lights test region (`signal-test-region`
 - **`tools/RoadGenWasm`**: a `Microsoft.NET.Sdk.WebAssembly` host (net9.0, single-threaded, invariant globalization) referencing
   RoadGen and TerrainFormat. `[JSExport]`s: `RunDesign(designJson, edits, verbose)` (a design built in memory, exported, its first
   edits rebuilt), `Run(root, blocks, verbose)` (the test region through the runtime's in-memory file system), `Json()`, `States()`,
-  `Export(chunkDir)`. Progress goes to the page through `[JSImport("log", "roadgen")]`.
+  `Export(chunkDir)`, `ImportOsm(osmText, optionsJson)` (#2090: OSM data into a design, `osm-design-import`). Progress goes to the page through `[JSImport("log", "roadgen")]`.
 - **`tools/RoadGen/TestRegion/RegionBench.cs`**: the timed work, the same code natively (`RoadGen --region-bench DIR
   [--bench-design FILE --edits N]`) and in the browser.
 - **`tools/traffic-web`**: the static page (HTML + erasable TypeScript, no npm). `build.sh OUT_DIR` (`AOT=1` for AOT,
@@ -45,7 +45,7 @@ browser's Web Worker, build the traffic-lights test region (`signal-test-region`
   `JsonNode`s. TerrainFormat and RoadGen build with `EnableTrimAnalyzer`: **a trim warning there is a break here**. A new JSON
   file in TerrainFormat gets a `[JsonSerializable]` line in `TerrainJsonContext.cs`.
 - **The download**: the EGM2008 geoid grid (1.7 MB, already gzipped; only the cube leaves read it) and RoadGen's built-in
-  `switzerland.bin` (0.4 MB, the cantons; a design brings its own zones) are left out of the browser's build (#2088) by .NET
+  `switzerland.bin` (0.4 MB, the cantons; a design brings its own zones, and the OSM import its own 3 KB table, `osm-design-import`) are left out of the browser's build (#2088) by .NET
   feature switches: each library embeds an `ILLink.Substitutions.xml` that removes its resource when a trimmed host sets
   `UnitSport.Terrain.Format.Egm2008.IsSupported` / `UnitSport.Tools.RoadGen.EmbeddedCantons.IsSupported` to false
   (`RuntimeHostConfigurationOption` in `RoadGenWasm.csproj`). Only the trimmer reads those files: every untrimmed build (the game,

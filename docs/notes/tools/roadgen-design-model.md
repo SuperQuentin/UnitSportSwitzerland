@@ -18,7 +18,8 @@ file system, and a rebuild of only what an edit touches. `tools/RoadGen/Design/`
     `ring` (`kreisel`);
   - `stretches`: OSM rows by metres along (in order, not overlapping, a gap unmapped): `lanes`, `lanesForward`/`Backward`,
     `turnForward`/`Backward` (a list per lane of its arrows), `bikeForward`/`Backward` (`bicycle:lanes`), `tram`,
-    `destination*`, and `sidewalk`/`cycleway` overriding the road's;
+    `destination*`, and `sidewalk`/`cycleway` overriding the road's; since #2090 also `sidewalkLeft/Right`, `cyclewayLeft/Right`
+    (one side, left and right of the drawing) and `width` (OSM metres), written into the overlay's per-side and width columns;
   - a track: `tracks` 1 or 2, `narrowGauge`, `onStreet` (TLM `auf_strasse`).
   The cross section is this **profile**: the class sizes it, the counts and toggles say what it holds, Swiss rules lay it out.
   Explicit strip widths are not in the model (they would be a new input to `CrossSectionPlanner`, #2066 phase 6).
@@ -26,6 +27,8 @@ file system, and a rebuild of only what an edit touches. `tools/RoadGen/Design/`
   carriageways); every node must be a road's end. `expect` (per compass arm, `L|T|R`) is a check, not an input.
 - **Crossings** (road, metres along, `kind` = OSM `crossing=*`, optional ordered `tags`), **tramStops**, **buildings**
   (axis-aligned boxes and a height), **zones** (km tile, canton: the heads, plates and poles differ per canton, #1038).
+- **Source** (#2090): an imported design's `source` (OSM: the attribution and link the ODbL asks a page to show, the box, the
+  projection and how to map back; `osm-design-import`). Null for a drawn design.
 - **Ids**: every element has a stable `id` (letters, digits, `-_.`). A road's TLM uuid is `{uuidPrefix-id}`: the planners hash
   the uuid (a street's bike path layout), so a road keeps its look while its id stays. `osmIdBase` numbers the OSM ways
   and nodes (never read back: collisions are harmless).
