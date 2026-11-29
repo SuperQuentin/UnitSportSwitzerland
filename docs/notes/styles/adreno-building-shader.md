@@ -26,10 +26,14 @@ good about 4 s after `[world] on foot`, behind "Finding solid ground", once the 
 ## The fix
 
 - `StyleKit.Configure`: on a phone (`Platform.IsMobile`) a style's `<shader>_mobile.gdshader` replaces the shader when
-  it exists (Very Low's `_standalone` variant still wins). `shaders/cartoon_building_mobile.gdshader` is the full
-  building shader with `STANDALONE` (the Quest's lighter finish: flat glass windows, no traced recess, room, shutters,
-  sills or string courses), **keeping** its discard (portals and open doors). It links on the Mi 8; with Very Low
-  (`_standalone`) it did too.
+  it exists (Very Low's `_standalone` variant still wins). `shaders/cartoon_building_mobile.gdshader` is the standalone
+  headset's build of the building shader: `STANDALONE` (flat glass windows, no traced recess, room, shutters, sills or
+  string courses) and `NO_DISCARD`. Measured on the Mi 8: the full build fails, `STANDALONE` alone (discard kept) still
+  fails, `STANDALONE` + `NO_DISCARD` links (no `Failed to link`, in game and walking for minutes).
+- **The cost on phones:** no discard on buildings, so the open-door leaves are not cut out of a doorway with a portal,
+  and a building is not clipped by an interior's portal (`portal_clipped`); as on a Quest at Very Low. The 16-door loop
+  of `open_door_leaf` and the portal test are what tip the build over the driver's limit; a cheaper discard for phones
+  would win them back (not tried).
 - PS1 and Realistic have no `_mobile` building variant: on such a driver they would fail the same way. A new
   heavy spatial shader should be tried on a phone, or given a `_mobile` variant.
 - Still true in the engine: any Godot error on a worker thread enters C# for its backtrace, and on Mono that can hang
