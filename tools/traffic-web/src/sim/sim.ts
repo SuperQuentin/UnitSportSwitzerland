@@ -63,6 +63,8 @@ export interface Car {
   amberGo: number;
   changedAt: number;
   born: number;
+  /** the cycles (s) of the lit junctions it has crossed (a tram's timetable allows a wait at each) */
+  litCycles: number;
   /** a tram's stops served (lane:arc) and when its doors close at the one it stands at (-1 none) */
   served: string[];
   dwellUntil: number;
@@ -95,7 +97,7 @@ export interface Stats {
   /** seconds cars stood giving way to walkers, riders and trams (a zone whose other side is one of them) */
   yieldSeconds: Record<number, number>;
   /** trams: each trip's generator, start, end and length (m) */
-  tramTrips: { gen: number; born: number; at: number; dist: number }[];
+  tramTrips: { gen: number; born: number; at: number; dist: number; litCycles: number }[];
   /** tram stops served */
   halts: number;
 }
@@ -258,7 +260,7 @@ export class Simulation {
           id: this.nextId++, mode, len: P.length, wid: P.width, top, lane: spot.lane, s: arc, v, dest, gen: k, habit, odo: 0, plan: [],
           hist: [{ lane: spot.lane, start: -arc }], lat: 0, from: -1, fromArc: 0, claims: [], claimed: [], gates: [], goAt: -1, still: 0,
           amberGo: -1, changedAt: -1e9, born: this.t, served: [], dwellUntil: -1, wantSide: 0, mustChange: false, why: "free", lead: -1,
-          waitFor: -1, changeWhy: "", required: false,
+          waitFor: -1, litCycles: 0, changeWhy: "", required: false,
         };
         this.cars.push(car);
         this.put(spot.lane, car, arc, true);
@@ -281,7 +283,7 @@ export class Simulation {
       id: this.nextId++, mode: from.mode, len: P.length, wid: P.width, top: from.top, lane, s: from.s, v: from.v, dest, gen, habit: from.habit,
       odo: 0, plan: [], hist: [{ lane, start: -from.s }], lat: 0, from: -1, fromArc: 0, claims: [], claimed: [], gates: [], goAt: from.goAt,
       still: from.still, amberGo: -1, changedAt: from.changedAt, born: from.born, served: from.served.slice(), dwellUntil: -1, wantSide: 0,
-      mustChange: false, why: "free", lead: -1, waitFor: -1, changeWhy: "", required: false,
+      mustChange: false, why: "free", lead: -1, waitFor: -1, litCycles: from.litCycles, changeWhy: "", required: false,
     };
     this.cars.push(car);
     this.put(lane, car, car.s, true);
@@ -939,7 +941,7 @@ export class Simulation {
   private arrive(c: Car): void {
     this.stats.arrived++;
     this.stats.done[c.mode]++;
-    if (c.mode === TRAM) this.stats.tramTrips.push({ gen: c.gen, born: c.born, at: this.t, dist: c.odo });
+    if (c.mode === TRAM) this.stats.tramTrips.push({ gen: c.gen, born: c.born, at: this.t, dist: c.odo, litCycles: c.litCycles });
   }
 
   private crossed(c: Car, lane: Lane, lit?: Lane): void {
@@ -947,6 +949,7 @@ export class Simulation {
     if (!to || to.group < 0) return;
     const sg = this.graph.signals[to.signal];
     const a = stateAt(sg, to.group, this.t);
+    c.litCycles += sg.cycle;
     // (a rider turning right on red where its arm allows it is not running the red)
     const rightOnRed = c.mode === RIDER && to.move === 4 && !!sg.arms[sg.groups[to.group]?.arm]?.bikeRightOnRed;
     if ((a === "red" || a === "redAmber") && !rightOnRed) this.stats.redRuns.push({ car: c.id, mode: c.mode, signal: to.signal, group: to.group, t: this.t, aspect: a });

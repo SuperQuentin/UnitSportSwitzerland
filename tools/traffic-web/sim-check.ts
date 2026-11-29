@@ -189,8 +189,9 @@ if (has(TRAM)) {
   const trams = graph.generators.filter(g => g.mode === TRAM);
   const due = trams.reduce((a, g) => a + g.perSecond * minutes * 60, 0);
   const trips = st.tramTrips;
-  // a trip's time against its length at a third of a street tram's 40 km/h (lights, stops, curves) and two minutes
-  const late = trips.filter(t => t.at - t.born > t.dist / (40 / 3.6 / 3) + 120);
+  // a trip's time against its length at a third of a street tram's 40 km/h (stops, curves), two minutes, and a cycle at each lit
+  // junction it crossed (on street track it waits in the cars' queue: as late as they are)
+  const late = trips.filter(t => t.at - t.born > t.dist / (40 / 3.6 / 3) + 120 + t.litCycles);
   console.log(`[sim-check] trams: ${st.made[TRAM]} made of ${due.toFixed(1)} due, ${trips.length} trips done (${trips.map(t => `${(t.at - t.born).toFixed(0)} s for ${t.dist.toFixed(0)} m`).slice(0, 6).join(", ")}${trips.length > 6 ? ", ..." : ""}), `
     + `${late.length} late, ${st.halts} stops served, ${sim.waiting(TRAM)} waiting to start at the end`);
   if (st.made[TRAM] < Math.floor(due * 0.6)) fail(`trams made ${st.made[TRAM]} of ${due.toFixed(1)} due`);
