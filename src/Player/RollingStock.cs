@@ -205,6 +205,13 @@ public static class RollingStock
             Width = 2.65f, Roof = 3.7f, Floor = 0.6f, Underframe = 0.45f, WheelRadius = 0.37f, BogieWheelbase = 2.2f,
             Gauge = 1.0f, Pantographs = [8.0f], Doors = [new(4.5f, 1.2f), new(11.5f, 1.2f)], Livery = Mgb, MassT = 28f,
         },
+        // 11: the FLIRT's other middle car, without a pantograph (the 4-car unit runs on one)
+        new()
+        {
+            Name = "RABe 523 middle car (no pantograph)", Kind = RailVehicleKind.UnitCar, Length = 15.5f, PivotFront = 0f, PivotRear = 15.5f,
+            Width = 2.88f, Roof = 4.05f, Floor = 0.57f, Underframe = 0.45f, WheelRadius = 0.43f,
+            Doors = [new(10.5f, 1.3f)], Livery = SbbRegional, MassT = 26f,
+        },
     ];
 
     public const int Flirt = 0, InterCity = 1, MetreGauge = 2, Freight = 3;
@@ -215,7 +222,7 @@ public static class RollingStock
         new()
         {
             Name = "SBB regional (RABe 523 FLIRT)",
-            Slots = [new(0), new(1, Articulated: true), new(1, Articulated: true), new(0, Flipped: true, Articulated: true)],
+            Slots = [new(0), new(1, Articulated: true), new(11, Articulated: true), new(0, Flipped: true, Articulated: true)],
             PowerKw = 2600f, StartForceKn = 200f, TopKmh = 160f, ElectricBrakeKn = 160f, BrakeDecel = 1.1f,
         },
         new()
