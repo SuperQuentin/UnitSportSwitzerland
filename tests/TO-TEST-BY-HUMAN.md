@@ -15,6 +15,56 @@ On a region rewritten with this PR's RoadGen (`RoadGen --rewrite`), in a window,
 - [ ] Watch the station throat west of the platforms (2537300,1152190) → the tracks run on through every switch, no gap in the rails and no grey patch at the split.
 - [ ] Wait for an AI train on the double track → it runs on the left track for its direction, wheels on the rails (not 2 m beside them).
 
+## RoadGen in the browser: the lights page ([#2072](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2072), [#2061](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2061))
+
+`AOT=1 tools/traffic-web/build.sh E:/somewhere/traffic-web`, then `python -m http.server -d E:/somewhere/traffic-web/site 8765` and http://localhost:8765/ in Chrome or Edge, visible (checked headless only).
+
+- [ ] Wait for the build (2-10 min) → the status shows the timings, J1 is drawn and its lanes cycle green, amber, red.
+- [ ] Drag, wheel, click near another junction, pick one in the list, Pause/Play, the speed and the slider → the map pans and zooms smoothly, the group table follows the picked junction and its cursor the clock.
+- [ ] Whole region → every junction drawn with its lanes, paint and lights; note any that looks wrong.
+
+## Cars on the lights page ([#2091](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2091), [#2085](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2085))
+
+Build and serve as above (or `PAGE_ONLY=1` with a native `region.json` beside `index.html` and `?prebuilt=region.json`), visible. Checked headless only: screenshots and a GIF from scripted frames.
+
+- [ ] Play at 1x, 4x and 10x over the whole region and at a junction → cars move smoothly, the page stays responsive (10x is about half a core with ~2,800 cars); the lights' colours match the cars stopping and going.
+- [ ] Watch a few cycles at J1, J7 (double left) and J13 (artery) → queues form at red and start car by car on green, cars change into pockets before the line, left turns wait for gaps where they must, nobody drives through another car.
+- [ ] Change the seed, Restart, untick Cars → the traffic starts again from empty roads (the same seed looks the same), the scrubber works again with cars off.
+
+## The road editor in the browser ([#2089](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2089), [#2086](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2086))
+
+Build and serve as above, then http://localhost:8765/editor.html in Chrome or Edge, visible. `editor-browser.mjs` drew a crossroads with lights headless, with synthetic mouse and key events: these are what it could not feel.
+
+- [ ] Draw a few roads with the mouse (R, clicks, Enter, a double-click, a right-click), end one on another road's line and one on its point → the rubber band follows the cursor with its length, ends snap (amber ring or diamond), each ending on a road makes a junction.
+- [ ] Drag a junction point, a road's middle point and a midpoint handle, with and without Alt → the preview follows the drag with no stall, snaps only without Alt, and RoadGen builds once on release (the old build greyed meanwhile).
+- [ ] The cross-section panel on a road: class, direction, sidewalk, cycleway, add stretches, lanes and arrows → the diagram and the map preview change at once; the built junction after RoadGen agrees (pockets, arrows, bike lanes).
+- [ ] Undo and redo through a dozen mixed edits (Ctrl+Z, Ctrl+Shift+Z, the buttons) → each step comes back exactly, the panel follows.
+- [ ] Save, Open the saved file, drop a file on the page, New, Example → each loads; Example builds the whole test region in a minute or two.
+- [ ] On a phone or a touch screen: tap points, Finish road, drag a point, pan with one finger, pinch → it all works; the inspector is a sheet at the bottom.
+
+## Import from OpenStreetMap in the editor ([#2093](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2093), [#2090](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2090))
+
+Build and serve as above (`AOT=1` for imports of a few seconds), then http://localhost:8765/editor.html, visible. `import-browser.mjs` checked the dialog, a fixture and a live 500 m box headless, with scripted clicks.
+
+- [ ] Import OSM, paste a link from openstreetmap.org (zoomed on a junction you know), 1 km, Import → the status says Fetching, then Importing; the place opens, its roads, lights and crossings where you know them; "Map data © OpenStreetMap contributors" shows beside the inspector and its link opens the copyright page.
+- [ ] The dialog by keyboard: Tab through it, Enter imports, Esc closes; a place it cannot read ("Geneva") says why and keeps it open.
+- [ ] Export an area from openstreetmap.org (Export, a small box: a `.osm` file) and drop it on the page → it imports the same way, its box the file's.
+- [ ] Undo after an import → the design before it comes back; Save → the saved `.json` keeps its `source` (the attribution).
+
+## Bus stop signs of TPG line 8 ([#2067](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2067), [#2064](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2064))
+
+After RoadGen rewrites the Geneva tiles with `transit_lines.json` in the chunks folder, in a window, Cartoon, `--date 2027-07-15 --time 12`.
+
+- [ ] Walk line 8 from Cornavin to Rive (Mont-Blanc, Métropole stops) → the bus stop pole (the stop furniture's town bus pole) stands on the footway at each stop, on the right of the buses' way, facing them, none in the road or inside a building.
+- [ ] Look at Veyrier, douane (the terminus loop) → its sign stands where the buses end, not across the road from them (the platform lies left of the route there).
+
+## Stop furniture ([#2075](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2075), [#2071](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2071))
+
+In a window, Cartoon, `--date 2027-07-15 --time 12`.
+
+- [ ] Adventure: walk up to a bus travel point, locked and then unlocked → the PostAuto pole (yellow plate, horn, name strip, timetable case) stands there, dim when locked; E / Y and a VR grip on it open the departure board.
+- [ ] Battle royale squad match: carry a dogtag to a Postauto stop → the stop is the same PostAuto pole, its small lamp above it, and the recall works there.
+
 ## The flip to earth: an old save's stores ([#1727](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/1727), [#1726](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1726))
 
 On a copy of a real player's `user://` from before the flip (containers with parked cars, an adventure file with opened chests, the phone's recents), host a game with no `--frame`.
@@ -1390,3 +1440,11 @@ In a window, Cartoon, `--frame earth --sun real --date 2027-07-15 --time 10 --oc
 - [ ] Drive a Moon rover (`--moonrovercheck open` area, or one from a colony depot) into a boulder → it stops or rides over it, never through.
 - [ ] `/goto mars 81 -40 4` and look round, then `/goto mars 72 -40 6` → frost to the horizon at 81°N, bare dust at 72°N (the cap's edge is ~77°N in July 2027); the cap's edge ragged, not a circle.
 - [ ] `/goto europa 0 -87`, T → ice blocks, solid from about knee size; their sunny faces glint at a low sun.
+
+## The road web app as a static folder ([#2096](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2096), [#2095](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2095))
+
+`tools/traffic-web/build.sh dist E:/somewhere/traffic-web`, then `python -m http.server -d E:/somewhere 8765` and http://localhost:8765/traffic-web/site/ in Chrome or Edge, visible (checked headless only; nothing is published).
+
+- [ ] First visit, then close the tab and open it again, with the browser's network panel open → the second time no `dotnet-*` file comes over the network ("(ServiceWorker)"), and the editor still builds.
+- [ ] Stop the server and reload → the editor still opens and builds (offline, from the service worker).
+- [ ] The About and licences link, the OpenStreetMap link → both open; the licence texts are readable.

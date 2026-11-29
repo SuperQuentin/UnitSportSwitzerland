@@ -59,9 +59,26 @@ if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
                                 (--chunks DIR [--at E,N] [--list], #1821)
           --kerb-check          every zebra and bike crossing meets only sloped kerbs (--chunks DIR [--at E,N] [--list], #711)
           --signal-check        validate every traffic-light plan of a region (--chunks DIR; --at E,N dumps the nearest)
+          --export-json DIR     (#2061) a built region (--chunks DIR) as region.json + signal_states.json in DIR: lanes per
+                                 mover kind, junction paths, signal plans, plan-view geometry (docs/notes/tools/roadgen-json-export.md)
+          --region-bench DIR    (#2061) the test region built in DIR, exported, and one block rebuilt, each timed (as tools/RoadGenWasm);
+                                 --bench-design FILE [--edits N]: a design (#2069) built in memory instead, its first N edits rebuilt
           --test-region DIR     the traffic-lights test region (#386): flat tiles, designed junctions, OSM signal
                                  nodes, then the network stage; prints the junction table (--temp DIR: raw input,
                                  default DIR_temp). Clears DIR first, only if this command wrote it
+          --design FILE --out DIR  (#2069) a drawn design (JSON, docs/notes/tools/roadgen-design-model.md) built into a chunk
+                                 directory as the test region is (--temp DIR: raw input, default DIR_temp; --block-size N, default 6);
+                                 FILE "test-region" is the test region's design. Clears DIR first, only if a design command wrote it
+          --design-check [FILE] --out DIR [--block-sizes 6,2,1]
+                                (#2069) the JSON round trip, the in-memory build against the file build (byte-identical), and
+                                 partial rebuilds of a few edits against full ones, with timings; FILE default the test region's
+          --design-dump FILE    (#2069) the test region's design as JSON (the example, tools/RoadGen/Design/examples/)
+          --design-from-osm FILE --out design.json
+                                (#2090) an OpenStreetMap area (Overpass JSON or .osm) as a design: --bbox S,W,N,E (default the
+                                 data's bounds), --osm-paths, --no-buildings, --no-tracks, --name N; prints what it mapped, skipped, guessed
+          --design-osm-check [DIR] [--out DIR]
+                                (#2090) every OSM fixture (default tools/RoadGen/Design/Osm/fixtures) imported, validated and built
+          --design-osm-cantons FILE  (#2090) the import's cantons table (tools/RoadGen/Design/Osm/cantons.bin) from switzerland.bin
           --junctions old       (--rewrite, --test-region) the old junction layout only (#818: the planner writes the junctions by
                                  default, the old layout the ones it cannot); --junctions new plans them without writing;
                                  --debug-junction E,N prints the plan of the junction there (--junction-svg FILE draws it); --junction-failures FILE
@@ -162,6 +179,41 @@ else if (args.Contains("--signal-check"))
 {
     return SignalCheck.Run(ArgValue("--chunks") ?? "terrain_chunks", ArgValue("--at"), Console.WriteLine, args.Contains("--list"));
 }
+else if (args.Contains("--design-check"))
+{
+    var sizes = (ArgValue("--block-sizes") ?? "6").Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToList();
+    return UnitSport.Tools.RoadGen.Design.DesignCommands.Check(ArgValue("--design-check") ?? "test-region",
+        ArgValue("--out") ?? throw new ArgumentException("--design-check needs --out DIR (a scratch directory)"), sizes, Console.WriteLine,
+        sweep: int.Parse(ArgValue("--sweep") ?? "0", CultureInfo.InvariantCulture),
+        scopes: ArgValue("--rebuild-scopes") is { } rs ? rs.Split(';').Select(UnitSport.Tools.RoadGen.Design.DesignEdit.Scope.Parse).ToList() : null,
+        rebuildsOnly: args.Contains("--rebuilds-only"), only: ArgValue("--only"));
+}
+else if (ArgValue("--design-from-osm") is { } osmFile)
+{
+    return UnitSport.Tools.RoadGen.Design.Osm.OsmCommands.FromOsm(osmFile,
+        ArgValue("--out") ?? throw new ArgumentException("--design-from-osm needs --out design.json"),
+        UnitSport.Tools.RoadGen.Design.Osm.OsmCommands.Options(ArgValue, args.Contains), Console.WriteLine);
+}
+else if (ArgValue("--design-osm-cantons") is { } cantonsFile)
+{
+    return UnitSport.Tools.RoadGen.Design.Osm.OsmCantons.Make(cantonsFile, Console.WriteLine);
+}
+else if (args.Contains("--design-osm-check"))
+{
+    string fixtures = ArgValue("--design-osm-check") is { } d && !d.StartsWith("--", StringComparison.Ordinal) ? d : UnitSport.Tools.RoadGen.Design.Osm.OsmCommands.FixturesDir;
+    return UnitSport.Tools.RoadGen.Design.Osm.OsmCommands.Check(fixtures, ArgValue("--out"), Console.WriteLine);
+}
+else if (ArgValue("--design-dump") is { } dumpPath)
+{
+    return UnitSport.Tools.RoadGen.Design.DesignCommands.Dump(dumpPath, Console.WriteLine);
+}
+else if (ArgValue("--design") is { } designFile)
+{
+    return UnitSport.Tools.RoadGen.Design.DesignCommands.Build(designFile,
+        ArgValue("--out") ?? throw new ArgumentException("--design needs --out DIR"), ArgValue("--temp"),
+        int.Parse(ArgValue("--block-size") ?? "6", CultureInfo.InvariantCulture),
+        newJunctions: ArgValue("--junctions") != "old", writeJunctions: ArgValue("--junctions") is null or "write", Console.WriteLine);
+}
 else if (ArgValue("--test-region") is { } regionDir)
 {
     DebugJunctionArg();
@@ -173,6 +225,23 @@ else if (ArgValue("--test-region") is { } regionDir)
     }
     return UnitSport.Tools.RoadGen.TestRegion.SignalTestRegion.Run(regionDir, ArgValue("--temp"), Console.WriteLine,
         newJunctions: ArgValue("--junctions") != "old", writeJunctions: ArgValue("--junctions") is null or "write");
+}
+else if (ArgValue("--export-json") is { } jsonDir)
+{
+    // #2061: a built region as one JSON document (lanes per mover kind, junction paths, signal plans, plan-view geometry)
+    return JsonWriter.Run(ArgValue("--chunks") ?? "terrain_chunks", jsonDir, Console.WriteLine);
+}
+else if (ArgValue("--region-bench") is { } benchDir)
+{
+    // #2061: the test region, its JSON export and one block rebuilt, timed as tools/RoadGenWasm times them in a browser
+    Directory.CreateDirectory(benchDir);
+    var bench = ArgValue("--bench-design") is { } benchDesign
+        ? UnitSport.Tools.RoadGen.TestRegion.RegionBench.RunDesign(File.ReadAllText(benchDesign), Console.WriteLine,
+            edits: int.Parse(ArgValue("--edits") ?? "2", CultureInfo.InvariantCulture), verbose: args.Contains("--verbose"))
+        : UnitSport.Tools.RoadGen.TestRegion.RegionBench.Run(benchDir, Console.WriteLine, verbose: args.Contains("--verbose"));
+    File.WriteAllBytes(Path.Combine(benchDir, JsonWriter.FileName), bench.Json);
+    File.WriteAllBytes(Path.Combine(benchDir, JsonWriter.StatesFileName), bench.States);
+    return bench.Code;
 }
 else if (args.Contains("--priority-check"))
 {
@@ -251,6 +320,7 @@ else if (args.Contains("--rewrite"))
         AuditHeights: !args.Contains("--no-audit"),
         RawDir: RawRoads.DirFor(temp),
         OsmOverlay: Path.Combine(temp, "osm_overlay.tsv"), TramStops: Path.Combine(temp, "tram_stops.tsv"),
+        TransitLines: Path.Combine(chunks, TransitLineFile.FileName),
         SkipRewritten: args.Contains("--skip-rewritten"),
         SitgSigns: args.Contains("--no-sitg") ? null : Path.Combine(temp, "sitg_signs.tsv"), Places: Path.Combine(chunks, "places.json"),
         GantryFacts: Path.Combine(temp, "gantry_facts.tsv"), Gantries: !args.Contains("--no-gantries"),

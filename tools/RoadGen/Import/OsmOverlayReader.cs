@@ -33,11 +33,13 @@ public sealed class OsmOverlayReader
 
     public int RowCount { get; private set; }
 
-    public static OsmOverlayReader? TryLoad(string path)
+    public static OsmOverlayReader? TryLoad(string path) => File.Exists(path) ? Parse(File.ReadLines(path)) : null;
+
+    /// <summary>The overlay from its file's lines (#2069: an in-memory region hands in the text it would have written).</summary>
+    public static OsmOverlayReader Parse(IEnumerable<string> lines)
     {
-        if (!File.Exists(path)) return null;
         var reader = new OsmOverlayReader();
-        foreach (var line in File.ReadLines(path))
+        foreach (var line in lines)
         {
             if (line.Length == 0 || line[0] == '#' || line.StartsWith("uuid\t", StringComparison.Ordinal)) continue;
             var c = line.Split('\t');

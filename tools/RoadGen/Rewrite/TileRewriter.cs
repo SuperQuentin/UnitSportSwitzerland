@@ -59,6 +59,8 @@ public static partial class TileRewriter
         string? OsmOverlay = null,
         /// <summary><c>tram_stops.tsv</c> (#1057, the preprocessor's <c>--tram-stops</c>); null or missing = no tram stops.</summary>
         string? TramStops = null,
+        /// <summary><c>transit_lines.json</c> (#2064, the preprocessor's <c>--transit</c>); null or missing = no bus stops.</summary>
+        string? TransitLines = null,
         /// <summary>Leave rewritten tiles that have no raw input alone instead of refusing.</summary>
         bool SkipRewritten = false,
         /// <summary>
@@ -261,6 +263,13 @@ public static partial class TileRewriter
     /// </summary>
     public sealed class AlreadyRewrittenException(string message) : Exception(message);
 
+    /// <summary>A run of its own (#2069, <see cref="MemoryTileLoop"/>): its planner failures counted from zero, as a chunk directory's run counts them.</summary>
+    internal static Stats RunAlone(ITileLoop loop, Options options, Action<string> log)
+    {
+        _plannerFailures = 0;
+        return Run(loop, options, log);
+    }
+
     /// <summary>The stage over a chunk directory's tiles, in LV95 (<see cref="Lv95TileLoop"/>).</summary>
     public static Stats Run(string chunkDir, IReadOnlyList<TileId> tiles, Options options, Action<string> log)
     {
@@ -281,6 +290,7 @@ public static partial class TileRewriter
         int blockIndex = 0;
         foreach (var block in blocks)
         {
+            loop.BeginBlock(blockIndex);
             blockIndex++;
             foreach (var tile in session.Block(block, loop.Wanted))
             {
@@ -332,6 +342,8 @@ public static partial class TileRewriter
         /// <summary>Shared walls and density, both or neither; null = a new pair per block (the preprocessor's memory bound).</summary>
         public Facades? Facades { get; init; }
         public UrbanField? Field { get; init; }
+        /// <summary>The walls, density and footprints kept across runs over the same buildings (#2077); null = per block.</summary>
+        public BuildingCaches? Shared { get; init; }
         internal OsmOverlayReader? Overlay { get; init; }
         internal Cantons? Cantons { get; init; }
         internal SignalSites? SignalSites { get; init; }
@@ -341,6 +353,8 @@ public static partial class TileRewriter
         public GantryContext? Gantries { get; init; }
         /// <summary>The region's tram stops on the inputs' plane (#1057, #1507); null = read <see cref="Options.TramStops"/>.</summary>
         public List<(string Name, Vec2 At)>? TramStops { get; init; }
+        /// <summary>The region's bus stops on the inputs' plane (#2064); null = read <see cref="Options.TransitLines"/>.</summary>
+        public List<BusStop>? BusStops { get; init; }
         /// <summary>The plane the inputs are on and its tiles (#1507); LV95 unless a frame says otherwise.</summary>
         public IUnits Units { get; init; } = Lv95Units.Instance;
     }
@@ -352,6 +366,20 @@ public static partial class TileRewriter
     /// </summary>
     public static List<RoadTile> Rewrite(HashSet<TileId> block, Options options, Inputs inputs) =>
         new Session(options, inputs).Block(block, block);
+
+    /// <summary>
+    /// What the stage works out from the buildings alone, kept across runs over the same buildings (#2077: an editor's rebuilds): the
+    /// walls (<see cref="Facades"/>), the density from them (<see cref="UrbanField"/>) and the footprints signs and cores keep off,
+    /// each a function of position and the walls round it only, so a run reading them gives the same bytes as one making its own.
+    /// Not thread-safe (their caches): one run at a time. A change to any building needs new ones.
+    /// </summary>
+    public sealed class BuildingCaches(Func<TileId, BuildingTile?> buildings, IUnits units)
+    {
+        public Facades Facades { get; } = new(buildings, units);
+        public UrbanField Field => _field ??= new UrbanField(Facades);
+        internal Footprints Footprints { get; } = new(buildings, units);
+        private UrbanField? _field;
+    }
 
     /// <summary>One run of the stage: its inputs and the region's numbers, block after block.</summary>
     public sealed class Session(Options options, Inputs inputs)
@@ -374,6 +402,8 @@ public static partial class TileRewriter
         private Footprints buildings = null!;
         /// <summary>The region's tram stops (#1057, <see cref="Options.TramStops"/>), none without the file.</summary>
         private readonly List<(string Name, Vec2 At)> tramStops = inputs.TramStops ?? (options.TramStops is { } stopsPath ? ReadAllTramStops(stopsPath) : []);
+        /// <summary>The region's bus stops (#2064, <see cref="Options.TransitLines"/>), none without the file.</summary>
+        private readonly List<BusStop> busStops = inputs.BusStops ?? (options.TransitLines is { } linesPath ? ReadBusStops(linesPath) : []);
 
         /// <summary>
         /// Rewrites one block: its tiles and a halo of <see cref="Options.Halo"/> read for context;
@@ -391,11 +421,11 @@ public static partial class TileRewriter
             using var units = Plane.Use(inputs.Units);
 
             var real = inputs.Units;
-            buildings = new Footprints(inputs.Buildings, real);
+            buildings = inputs.Shared?.Footprints ?? new Footprints(inputs.Buildings, real);
             var context = WithHalo(block, options.Halo);
             // building walls, for the streets, and the density from them: on the real tiles, as the buildings come
-            var facades = inputs.Facades ?? new Facades(inputs.Buildings, real);
-            var field = inputs.Field ?? new UrbanField(facades);
+            var facades = inputs.Facades ?? inputs.Shared?.Facades ?? new Facades(inputs.Buildings, real);
+            var field = inputs.Field ?? inputs.Shared?.Field ?? new UrbanField(facades);
 
             var net = new RoadNetwork();
             var lines = new List<CrossSectionPlanner.Line>();
@@ -898,6 +928,8 @@ public static partial class TileRewriter
                         inputs.Gantries);
                 // the tram stops' signs beside their tracks (#1057), where the preprocessor found stops (--tram-stops)
                 if (tramStops.Count > 0) EmitTramStops(tramStops, new TramNet(result), block, signs, netStats.LayoutWrite);
+                // the timetabled lines' bus stop signs at the kerb (#2064), where the preprocessor wrote lines (--transit)
+                if (busStops.Count > 0) EmitBusStops(busStops, result, block, signs, netStats.LayoutWrite);
                 // the tram beds the walkers' crossings at lights cross, paved under them (#1179)
                 PaveTrackCrossings(output, signalRecords, paint, rails, netStats.LayoutWrite);
 

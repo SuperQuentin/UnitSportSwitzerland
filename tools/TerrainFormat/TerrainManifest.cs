@@ -55,10 +55,13 @@ public sealed class TerrainManifest
         return this;
     }
 
-    public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
+    /// <summary><see cref="JsonOptions"/> over the generated metadata (#2088): what this file's own reads and writes use.</summary>
+    private static readonly JsonSerializerOptions GeneratedOptions = TerrainJson.Generated(JsonOptions);
+
+    public string ToJson() => JsonSerializer.Serialize(this, TerrainJson.Info<TerrainManifest>(GeneratedOptions));
 
     public static TerrainManifest FromJson(string json) =>
-        JsonSerializer.Deserialize<TerrainManifest>(json, JsonOptions)
+        JsonSerializer.Deserialize(json, TerrainJson.Info<TerrainManifest>(GeneratedOptions))
         ?? throw new InvalidDataException("Empty terrain manifest");
 }
 

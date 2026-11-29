@@ -159,6 +159,13 @@ public partial class TrafficProbe : Node
             + (_feedTurns is null ? "" : $", moves taken L/T/R {_traffic.FedMoves[0]}/{_traffic.FedMoves[1]}/{_traffic.FedMoves[2]} ({_traffic.FedMovesMissed} not the one drawn)"));
         var (mean, p50, p99, ticks, cars) = _traffic.TickCost();
         GD.Print($"[trafficcheck] tick cost from {TickFrom:F0} s (perf-traffic-tick): mean {mean:F0} us, p50 {p50:F0} us, p99 {p99:F0} us over {ticks} ticks, {cars:F0} cars on average");
+        // #2062 phase 1: what each mode costs a tick, and the whole tick with spawns and culls
+        var whole = _traffic.ModeCost(MoverKind.Car);
+        var (wUs, wN) = _traffic.ModeCost(MoverKind.Walker);
+        var (rUs, rN) = _traffic.ModeCost(MoverKind.Rider);
+        var (tUs, tN) = _traffic.ModeCost(MoverKind.Tram);
+        var steps = _traffic.ModeCost(MoverKind.Train);
+        GD.Print($"[trafficcheck] mode cost a tick in CPU time (#2062): car and train steps {steps.Us:F0} us, whole {whole.Us:F0} us ({whole.Count:F0} cars), walkers {wUs:F0} us ({wN:F0}), riders {rUs:F0} us ({rN:F0}), trams {tUs:F0} us ({tN:F1})");
         Approaches();
         // the modes (#1060): what --mover asked for moved, and each mode's own report (it may fail the run)
         string? modeFailure = ModesReport();
@@ -178,6 +185,14 @@ public partial class TrafficProbe : Node
                     : _wrongWay > 0 ? $"[trafficcheck] RESULT: FAILED — up to {_wrongWay} cars against a one-way"
                     : _traffic.RedRuns > 0 ? $"[trafficcheck] RESULT: FAILED — {_traffic.RedRuns} cars crossed a stop line on red"
                     : "[trafficcheck] RESULT: FAILED — no moving traffic");
+        // #2062 phase 1: the managed heap the graphs and movers hold, after everything above has read them
+        if (CmdArgs.Has("--trafficmem"))
+        {
+            long held = GC.GetTotalMemory(true);
+            _traffic.Forget();
+            long freed = GC.GetTotalMemory(true);
+            GD.Print($"[trafficcheck] managed heap held by the graphs and movers (#2062): {(held - freed) / 1048576.0:F1} MB ({held / 1048576.0:F0} -> {freed / 1048576.0:F0} MB)");
+        }
         GetTree().Quit(ok ? 0 : 1);
         SetProcess(false);
     }
@@ -479,7 +494,8 @@ public partial class TrafficProbe : Node
     private string Where(Vector3 p) => Origin is { } o && o.ToLv95(p) is var (e, n) ? $"LV95 {e:F0},{n:F0}" : $"{p}";
 
     /// <summary>The traffic tick is timed from here on (#353): the cars have spawned.</summary>
-    private const double TickFrom = 10;
+    // (--tickfrom S: later, for a map whose graphs take longer to build: #2062 timed Geneva on leaves from 110 s, its graphs built in 40-80 s)
+    private static readonly double TickFrom = CmdArgs.Double("--tickfrom") ?? 10;
 
     /// <summary>With <c>--at</c> and <c>--dense</c>, extra cars appear within this many metres of it (#353).</summary>
     private const float NearSpawn = 300f;

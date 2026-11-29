@@ -3,6 +3,13 @@
 
 # A release per merged PR: `.github/workflows/release.yml` (#92)
 
+**OFF since 2026-11-29.** GitHub locked the repo owner's account (SuperQuentin) over a billing issue, so every merge
+queued a Release run that failed in 2 s ("The job was not started because your account is locked due to a billing
+issue"; 8 runs, #2069 to #2081). The `pull_request_target` trigger is commented out in `release.yml`; only
+`workflow_dispatch` is left, and it fails the same way until the owner clears the lock (github.com/settings/billing).
+Meanwhile release by hand from a PC: `tools/release.sh` (`general/local-release`). To turn it back on, uncomment the
+trigger; the first run then covers everything merged since the last tag. The rest of this note is how it works when on.
+
 - **What fires it:** `pull_request_target` `closed` with `merged == true` on `main`, plus `workflow_dispatch`
   (inputs: `dry_run`, `quiet_minutes`). Commits pushed straight to `main` (the simple-task rule) release nothing —
   only a merged PR does. `pull_request_target` rather than `pull_request` so the token can still write a release when

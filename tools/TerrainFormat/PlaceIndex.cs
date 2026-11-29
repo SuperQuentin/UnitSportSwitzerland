@@ -55,14 +55,15 @@ public sealed class PlaceIndex
 
     private static readonly JsonSerializerOptions Options = new()
     {
+        TypeInfoResolver = TerrainJsonContext.Default,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = false,
     };
 
-    public string ToJson() => JsonSerializer.Serialize(this, Options);
+    public string ToJson() => JsonSerializer.Serialize(this, TerrainJson.Info<PlaceIndex>(Options));
 
     public static PlaceIndex FromJson(string json) =>
-        JsonSerializer.Deserialize<PlaceIndex>(json, Options) ?? new PlaceIndex();
+        JsonSerializer.Deserialize(json, TerrainJson.Info<PlaceIndex>(Options)) ?? new PlaceIndex();
 
     /// <summary>
     /// Ranks matches: names starting with the query first, then by size. Typing "sion"
