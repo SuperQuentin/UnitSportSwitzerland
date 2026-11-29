@@ -164,7 +164,7 @@ public static class RailStation
 /// The SBB station clock (#2087) after Hans Hilfiker's: a white face in a grey case, black bars for hours and minutes,
 /// black hands, the red second hand with its disc. The second hand sweeps round in 58.5 s and waits at the top for the
 /// minute hand to jump; both faces. The hands are nodes turned each frame from the sky's clock
-/// (<see cref="World.DayNight"/>'s hour, which every clock shown in the game reads); no mesh is rebuilt.
+/// (<see cref="World.WorldClock.CurrentHour"/>, which every clock shown in the game reads); no mesh is rebuilt.
 /// </summary>
 public partial class RailClock : Node3D
 {
@@ -226,8 +226,8 @@ public partial class RailClock : Node3D
         return pivot;
     }
 
-    /// <summary>Hour of day in [0, 24): the sky's, else the computer's (the model viewer has no sky).</summary>
-    private static double HourNow() => World.DayNight.Instance is { } dn ? dn.Hour : DateTime.Now.TimeOfDay.TotalHours;
+    /// <summary>Hour of day in [0, 24): the sky's (<see cref="World.WorldClock.CurrentHour"/>; noon in the model viewer, which has no sky).</summary>
+    private static double HourNow() => World.WorldClock.CurrentHour;
 
     public override void _Process(double delta)
     {

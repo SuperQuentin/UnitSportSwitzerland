@@ -81,7 +81,7 @@ Model viewer, Cartoon: `--models --modelsonly Railway`.
 
 - [ ] Orbit each turnout, the diamond and the double slip → the rails read as a Swiss switch (blades, frog, check rails); no flicker where a blade lies against its stock rail.
 - [ ] Each signal head from the front at a few metres → the lit lamps match the aspect named in the header; the hoods do not hide a lamp head-on.
-- [ ] The station clock → its hands show the computer's time; the red second hand sweeps and pauses at the top for about 1.5 s before the minute hand jumps.
+- [ ] The station clock → its hands show noon (the viewer has no sky); in game the sky's hour; the red second hand sweeps and pauses at the top for about 1.5 s before the minute hand jumps.
 
 ## Stop furniture ([#2075](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2075), [#2071](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2071))
 
