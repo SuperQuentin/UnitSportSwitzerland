@@ -94,4 +94,8 @@
 - **Switches**: from `RNOD`.
 - **Platforms**: from `RPLT`, with collision on the slab and ramps.
 - **Signals**: from `RSIG`, with one lens `MultiMesh` per tile and the aspects taken from the block occupancy.
-- Who edits which builder is agreed with #2063's session.
+- **Who does what** (agreed with #2063's session on 2026-11-29):
+  - #2063 owns the records and the stage. It decodes them onto `RoadTile`: `Switches` (phase 4), `Platforms` (phase 5), `Signals` and blocks (phase 6).
+  - #2087 owns `src/Terrain/Rail/`. After each phase merges, it adds one call line beside `CatenaryBuilder`, taking the record itself (`AppendTo(RoadSwitch sw, RoadTile tile, lists)`), so the record can grow without changing the signature.
+- **Tracks**: since #2063's phase 2, each track is its own uncut segment through a switch node, with `seg.Rail` (RATR) giving its ballast half-widths. A wired switch therefore adds only the frog, wing and check rails, the blades and the point machine, never a second stock rail.
+- **Signal types**: type L for every generated signal (block signals drawn as main signals); type N only where OSM names one.
