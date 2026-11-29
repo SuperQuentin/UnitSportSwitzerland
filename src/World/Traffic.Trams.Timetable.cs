@@ -57,8 +57,13 @@ public partial class Traffic
             if (MathX.Flat(t.Head - spot).Length() < TramSpawnClear && t.Route.At(0).Dir.Dot(dir) > 0f) return;
         // one consist and livery a line, both ways (its id's characters summed: the same on every peer)
         int look = map.Line.Id.Length > 0 ? map.Line.Id.Sum(c => c) : map.Index;
-        var lengths = (look & 1) == 0 ? TramLong : TramShort;
-        var tram = AddTram(edge, forward, forward ? arc : edge.Length - arc, lengths, TramGangway, TramStreet, look);
+        // #2071's models: a Tango where the old consist was the long one, a Flexity (Cityrunner) for the short (both run every
+        // Geneva line, the data names neither); the old box sections where the factory gives no layout
+        var kind = (look & 1) == 0 ? Avatar.Transit.TransitVehicleKind.TramTango : Avatar.Transit.TransitVehicleKind.TramFlexity;
+        var spec = TransitSpec(kind);
+        var lengths = spec?.SectionLengths ?? ((look & 1) == 0 ? TramLong : TramShort);
+        var tram = AddTram(edge, forward, forward ? arc : edge.Length - arc, lengths, spec?.Gangway ?? TramGangway, TramStreet, look,
+            spec is null ? null : kind);
         var ride = new BusRide { Tram = true, Map = map, Run = run, Key = key };
         tram.Bus = ride;
         tram.Planned = map.Legs;
@@ -72,7 +77,8 @@ public partial class Traffic
         tram.Speed = (float)place.Speed;
         // its signs, once for the trip: the line's number and the trip's destination on the head, the number at the rear (none
         // undrawn, #2062 P1)
-        if (Drawn) TrafficBusMeshBuilder.TramSigns(tram.Units[0], lengths[0], tram.Units[^1], lengths[^1], map.Line.Number, map.Line.Destination(run.Trip));
+        if (tram.Model is { } model) model.SetDestination(map.Line.Number, map.Line.Colour, map.Line.TextColour, map.Line.Destination(run.Trip));
+        else if (Drawn) TrafficBusMeshBuilder.TramSigns(tram.Units[0], lengths[0], tram.Units[^1], lengths[^1], map.Line.Number, map.Line.Destination(run.Trip));
         _tramSet.Vehicles.Add(tram);
         _tramSet.Live.Add(key);
         _tramSet.Spawned++;

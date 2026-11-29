@@ -902,7 +902,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             }
             // standing 7.5 m apart, middle to middle: about 2.5 m between bumpers, as a queue stands (#971: 9 m left 4.5 m)
             // (#2064: a bus's body is longer than a car's at each end, the one ahead's rear and this one's front)
-            along -= other.Extra + car.Extra;
+            along -= other.ExtraBack + car.Extra;
             target = Mathf.Min(target, Mathf.Max(0f, other.Speed + (along - QueueSpacing) * 0.6f));
             // and no faster than it can still shed before the gap (4 m/s², under the 6 it brakes at): the line above alone
             // let one come at a queue at 50 km/h from 40 m, too late to stop (#854)
@@ -2605,8 +2605,13 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public float Lift;
         /// <summary>Half the distance between a unit's front and rear bogies (m); 0: a car's 1.4, a carriage's 8 (#1060: a tram section's own).</summary>
         public float UnitHalf;
-        /// <summary>How much longer than a car's its body is at each end (m; a bus's, #2064): the cars keep that much further off it.</summary>
-        public float Extra;
+        /// <summary>
+        /// How much longer than a car's its body is at its front and at its rear (m; a bus's, #2064; an articulated bus's rear section
+        /// trails its head further, #2071): the cars keep that much further off it.
+        /// </summary>
+        public float Extra, ExtraBack;
+        /// <summary>A timetabled vehicle's detailed model (#2071: its doors, signs and poles; its sections are the units), null drawn the old way or undrawn.</summary>
+        public Avatar.Transit.TransitVehicle? Model;
         /// <summary>A timetabled bus's line and trip (#2064); null for every other vehicle.</summary>
         public BusRide? Bus;
         /// <summary>A train's own half pivot span per unit (#71: a loco and its coaches differ); null uses <see cref="UnitHalf"/>.</summary>
