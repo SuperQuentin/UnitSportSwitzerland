@@ -20,6 +20,9 @@ public sealed partial class TrainVisual : Node3D
     public AnimatableBody3D[] Cars { get; private set; } = [];
     public TrainCarRig[] Rigs { get; private set; } = [];
 
+    /// <summary>The train's sounds on its leading car (#2135), rebuilt with the cars.</summary>
+    public TrainCabSounds? Sounds { get; private set; }
+
     private bool _reversed = true;
 
     public static TrainVisual Create(int consist)
@@ -55,7 +58,12 @@ public sealed partial class TrainVisual : Node3D
         }
         _reversed = !_reversed;
         SetDirection(forward: true);
+        Sounds = Cars.Length > 0 ? TrainCabSounds.Create(Places[0].Half) : null;
+        if (Sounds != null) Cars[0].AddChild(Sounds);
     }
+
+    /// <summary>The train's sounds for this frame (#2135): the owner's cue from its dynamics, a remote copy's from the pose.</summary>
+    public void Sound(float dt, in TrainSoundCue cue) => Sounds?.Step(dt, cue);
 
     /// <summary>The lamps for the way it runs: head lamps at the leading end, tail lamps at the other.</summary>
     public void SetDirection(bool forward)

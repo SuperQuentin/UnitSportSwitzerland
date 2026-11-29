@@ -16,7 +16,9 @@ namespace UnitSport.Player;
 /// <item>a scripted driver holding the target the cab shows keeps the protection quiet through the 60 km/h zone;</item>
 /// <item>from 100 km/h the full service brake stops it within its computed distance;</item>
 /// <item>left alone at power over the hump, the deadman brakes it to a stand;</item>
-/// <item>every car stays on the track (its pivots within 5 cm of the line).</item>
+/// <item>every car stays on the track (its pivots within 5 cm of the line);</item>
+/// <item>the sounds (#2135): the horn held sounds high then low with its bit in <c>Anim</c>, the doors slide, beep closing
+/// and thump shut, the motors whine climbing with the speed, the brakes hiss and squeal to the stand, the deadman buzzes.</item>
 /// </list>
 /// Windowed with <c>shots</c>: the cab, a chase view and the train on the loop in <c>test_output/train/</c>; the cab's dials
 /// standing braked (<c>train-03-cab</c>), running with the deadman's lamp lit and standing in emergency (#2135).
@@ -34,6 +36,9 @@ public partial class TrainCheck : Node
     private int _failures, _shot;
     private bool _started;
     private float _worstOff;
+    /// <summary>What the cab's sound players were seen doing (#2135), every frame: reset before a stage that wants one.</summary>
+    private bool _heardMotor, _heardAir, _heardSqueal, _heardBuzzer, _heardBeeps, _heardSlide;
+    private float _topMotorPitch;
 
     public TrainCheck(WorldOrigin origin) => _origin = origin;
 
@@ -65,6 +70,15 @@ public partial class TrainCheck : Node
     private void Watch()
     {
         if (_player?.Visual is not TrainVisual vis || _player.TrainState is not { Path: { } path }) return;
+        if (vis.Sounds is { } s)
+        {
+            if (s.MotorPlaying) { _heardMotor = true; _topMotorPitch = Mathf.Max(_topMotorPitch, s.MotorPitchNow); }
+            _heardAir |= s.AirPlaying;
+            _heardSqueal |= s.SquealPlaying;
+            _heardBuzzer |= s.BuzzerPlaying;
+            _heardBeeps |= s.BeepsPlaying;
+            _heardSlide |= s.SlidePlaying;
+        }
         for (int k = 0; k < vis.Cars.Length; k++)
         {
             var p = vis.Places[k];
@@ -113,6 +127,28 @@ public partial class TrainCheck : Node
         Expect(path.At(RollingStock.Length(spec)).Pos.DistanceTo(path.At(0).Pos) > RollingStock.Length(spec) - 1f, "the whole train on the track");
         await Shot("standing", me, 14f, -6f, 4f);
 
+        // ---- the horn and the doors, standing (#2135) ----------------------------------------------
+        var train = (Train)me.Vehicle!;
+        var sounds = vis.Sounds;
+        Expect(sounds != null, "the cab's sound players are on the leading car");
+        if (sounds != null)
+        {
+            train.HornHeld = true;
+            bool high = await Until(() => sounds.HornHighPlaying && Train.HornOf(me.Anim), 1);
+            bool low = await Until(() => sounds.HornLowPlaying && !sounds.HornHighPlaying, 2);
+            bool still = Train.HornOf(me.Anim);
+            train.HornHeld = false;
+            bool quiet = await Until(() => !sounds.HornHighPlaying && !sounds.HornLowPlaying && !Train.HornOf(me.Anim), 1);
+            Expect(high && low && still && quiet,
+                $"held, the horn's bit reaches Anim and it sounds high then low; let go, it stops (high {high}, low {low}, bit held {still}, quiet {quiet})");
+
+            Expect(me.TrainDoors() && await Until(() => train.Doors >= 1f, 4) && _heardSlide, "the doors open, sliding");
+            _heardBeeps = _heardSlide = false;
+            me.TrainDoors();
+            bool shut = await Until(() => train.Doors <= 0f && sounds.ShutsPlayed == 1, 4);
+            Expect(shut && _heardBeeps && _heardSlide, $"and shut: warning beeps, the slide, one thump (beeps {_heardBeeps}, slide {_heardSlide}, thumps {sounds.ShutsPlayed})");
+        }
+
         // ---- the loop: the next switch set left, at its diverging speed ----------------------------
         me.RideControls = () => new RideInput(0f, 0f, -1f, false);
         await Seconds(0.2);
@@ -135,11 +171,15 @@ public partial class TrainCheck : Node
 
         // ---- 100 km/h on the far straight, then the full service brake ---------------------------
         Expect(await Until(() => ReferenceEquals(path.Piece, _tracks.Named["b1"]), 240), "round the far curve onto the hump's straight");
+        _heardMotor = false;
+        _topMotorPitch = 0f;
         me.RideControls = () => new RideInput(1f, 0f, 0f, true);
         // 100 km/h, or 5 under its top speed (the metre-gauge unit's 65)
         float aim = Mathf.Min(100f, spec.TopKmh - 5f) / 3.6f;
         bool fast = await Until(() => dyn.Speed >= aim, 120);
         Expect(fast, $"it reaches {aim * 3.6f:F0} km/h on the straight ({dyn.Speed * 3.6f:F0} km/h)");
+        Expect(_heardMotor && _topMotorPitch > 0.32f + aim / 24f - 0.1f, $"the motors whine under power, climbing to pitch {_topMotorPitch:F2}");
+        _heardAir = _heardSqueal = false;
         float v0 = dyn.Speed, expect = dyn.StopDistance(v0);
         var from = me.GlobalPosition;
         float travelled = 0f;
@@ -152,7 +192,9 @@ public partial class TrainCheck : Node
             return Mathf.Abs(dyn.Speed) < 0.05f;
         }, 120);
         Expect(travelled < expect * 1.25f + 40f, $"stopped from {v0 * 3.6f:F0} km/h in {travelled:F0} m (computed {expect:F0} m)");
+        Expect(_heardAir && _heardSqueal, $"the air brake hissed applying and the brakes squealed slowing to the stand (air {_heardAir}, squeal {_heardSqueal})");
         await Shot("cab", me, 0f, 0f, 0f, cab: true);
+        _heardBuzzer = false;
 
         // ---- the deadman: power, nobody answering --------------------------------------------------
         // the lever out of braking to about P4 (a stand in emergency lets go with the lever out of braking)
@@ -165,6 +207,7 @@ public partial class TrainCheck : Node
         bool stood = await Until(() => Mathf.Abs(dyn.Speed) < 0.05f, 60);
         Expect(tripped && stood && dyn.Emergency, $"left alone at power, the deadman braked it to a stand (tripped {tripped}, stood {stood}, emergency {dyn.Emergency})");
         await Shot("cab-emergency", me, 0f, 0f, 0f, cab: true);
+        Expect(_heardBuzzer, "its buzzer sounded before it braked");
         Expect(_worstOff < 0.05f, $"every car on the track (worst pivot off the line {_worstOff * 100f:F1} cm)");
         Finish();
     }

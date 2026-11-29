@@ -42,7 +42,7 @@ public partial class FootPlayer
 
     /// <summary>The cab's controls on the HUD, named per device (#71, `new-action-three-devices`).</summary>
     private const string ControlsLine = "{throttle} / {brake} lever   {jump} emergency   {move_left} / {move_right} next switch   "
-        + "{shift_up} / {shift_down} reverser   {car_door} doors";
+        + "{shift_up} / {shift_down} reverser   {car_door} doors   {horn} horn";
 
     private void TrainPhysics(float dt, Train train)
     {
@@ -79,6 +79,11 @@ public partial class FootPlayer
             if (door && !_trainDoorHeld) answer |= TrainDoors();
             _trainDoorHeld = door;
         }
+        // the horn (#2135): held to sound, H / D-pad left / VR R stick left or the desk's horn lever; a bot's HornHeld. Its
+        // press answers the deadman as any control does
+        bool horn = SeatIndex == 0 && (train.HornHeld || RideControls == null && PlayerInput.Held(PlayerInput.Horn));
+        if (horn && !train.Horn) answer = true;
+        train.Horn = horn;
         // pulling away shuts the doors; the traction waits for them
         if (!standing) train.DoorsWanted = false;
         train.Doors = Mathf.MoveToward(train.Doors, train.DoorsWanted ? 1f : 0f, Train.DoorRate * dt);
@@ -119,6 +124,7 @@ public partial class FootPlayer
         vis.SetLever(dyn.Emergency ? -1f : dyn.Lever);
         vis.SetDoors(train.Doors);
         vis.SetCab(CabReading.Of(dyn, _trainLimit, train.Doors));
+        vis.Sound(dt, train.SoundCue());
         PlaceOnTrain(first);
         _motion.Speed = Mathf.Abs(dyn.Speed);
         _motion.YawRate = 0f;
@@ -285,6 +291,7 @@ public partial class FootPlayer
         right = right.LengthSquared() > 1e-6f ? right.Normalized() : Vector3.Right;
         var spot = frame.Origin + right * 2.6f + Vector3.Up * 0.5f;
         train.Path = null;
+        train.Horn = false;
         TrackLegs = [];
         if (_trainHud?.GetParent() is { } layer) { layer.QueueFree(); _trainHud = null; _trainShown = ""; }
         ApplyRide(RideKind.OnFoot, Vector3.Zero);
