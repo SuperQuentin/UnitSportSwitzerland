@@ -60,6 +60,9 @@ src/XR/                  quick  --vrposecheck
 src/Audio/Cd/            quick  --beatcheck
 src/Audio/               quick  --earscheck --world fixture --view third
 src/Items/Radio          quick  --radiopanelcheck --world fixture
+# #2126 (windowed, so full): the song a radio shows is the song it plays (a client's own burn kept out of the server's list)
+src/Items/Radio          full   tools/radiosongcheck.sh
+src/Audio/Cd/CdLibrary   full   tools/radiosongcheck.sh
 src/Player/FootPlayer.Ears quick --earscheck --world fixture --view third
 src/Avatar/              quick  --meshcheck
 src/Avatar/              quick  --outfitcheck

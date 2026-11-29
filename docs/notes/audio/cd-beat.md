@@ -11,6 +11,12 @@
   `CdCache.LocalPath` answers a negative id from the personal list only (in memory, so a second
   client sharing the same `user://` does not pick it up), and never fetches one. Others see
   "someone's own CD" and hear nothing; the server takes the owner's length, capped at 10 min.
+- **A client's own burns never enter the server's list (#2126).** A client's library owns its
+  folder until it is online (`Owns`): at start it loads it and may burn (defaults, the chess type
+  beat) or re-analyse. A result that lands after the join goes to `KeepOwn` (its own index and
+  `.json`), never to `_all`, which is the server's: the same id is another song there. Before, the
+  panel showed the local title over the server's audio, and `Save()` overwrote the own `library.json`
+  with the server's list. `tools/radiosongcheck.sh` joins with a burn in flight.
 - **Burning runs where the library is** (dedicated server, or the offline client), never on a client
   for someone else. `CdBurner`: `yt-dlp` (best audio stream as is, `--print title`/`after_move:filepath`, `--encoding utf-8` read as UTF-8: else Windows prints the console code page and "Véronique" lands as U+FFFD)
   → `ffmpeg` to mono 22.05 kHz s16le on stdout for the analyser → `ffmpeg` to stereo Vorbis q2
