@@ -128,6 +128,8 @@ public sealed partial class TrainCarRig : Node3D
         rig.SetPantographs(0f);
         rig.SetLever(0f);
         rig.SetLamps(Lamp.Off, Lamp.Off);
+        // every node with a range (near, far, bogies); a caller tracking the tree again only refreshes the entries
+        Styles.ZoomRanges.TrackTree(rig);
         return rig;
     }
 
