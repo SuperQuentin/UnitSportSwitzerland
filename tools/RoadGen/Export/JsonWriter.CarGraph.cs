@@ -840,12 +840,13 @@ public static partial class JsonWriter
                 // first metres is the one ahead, the reader's rule)
                 if (a.Junction && b.Junction && ma == mb && Dist(a.From, b.From) < Snap
                     && a.Prev.Where(p => (_lanes[p].Modes & ma) != 0).Intersect(b.Prev.Where(p => (_lanes[p].Modes & mb) != 0)).Any()) continue;   // (by their own mode's lanes: riders joining two car paths made them one)
-                // a car's and a rider's path into one street, the rider in the car lane past it: a merge, theirs to take in turn as they
-                // reach it (a zone held by every rider of a stream through a bike lane's longer green kept a right turn's cars waiting
-                // through every 4 s green of theirs)
-                if (a.Junction && b.Junction && ma != mb && a.Next.Any(x => b.Next.Any(y => x == y
-                    || _lanes[x].Shares.Any(sh => sh.Lane == y && sh.From < 1 && sh.OtherFrom < 1)))) continue;
                 var (aYields, bYields) = Rule(a, b, ma, mb, wa, wb, ConflictsOf, meet[ia] < meet[ib]);
+                // a car's and a rider's path into one street, the rider in the car lane past it: the rider merges, and gives way (a bike
+                // lane ending into the car lane; a zone both took in turn, held by every rider of a stream through the bike lane's
+                // longer green, kept a right turn's cars waiting through every 4 s green of theirs)
+                if (a.Junction && b.Junction && ma != mb && (ma | mb) == (ModeCar | ModeRider) && a.Next.Any(x => b.Next.Any(y => x == y
+                    || _lanes[x].Shares.Any(sh => sh.Lane == y && sh.From < 1 && sh.OtherFrom < 1))))
+                    (aYields, bYields) = (ma == ModeRider, mb == ModeRider);
                 a.Conflicts.Add((meet[ib], aAt, aOut, bAt, bOut, aYields));
                 b.Conflicts.Add((meet[ia], bAt, bOut, aAt, aOut, bYields));
             }
