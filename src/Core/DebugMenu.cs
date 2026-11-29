@@ -424,6 +424,7 @@ public partial class DebugMenu : CanvasLayer
         _timeScaled = false;
         _timePicker.Selected = Array.IndexOf(TimeScales, 1.0);
         if (World.Traffic.Current is { } traffic) traffic.ShowPaths = traffic.ShowEndpoints = traffic.ShowLights = traffic.ShowMovers = traffic.ShowTrails = traffic.ShowModeGraphs = false;
+        if (World.Traffic.Current is { } buses) buses.ShowBusLines = buses.ShowBusTimetable = buses.ShowBusDepartures = false;
     }
 
     // ------------------------------------------------------------------------------------
@@ -460,6 +461,7 @@ public partial class DebugMenu : CanvasLayer
         Switch(grid, "modegraphs", "Mode graphs", false, on => { if (World.Traffic.Current is { } t) t.ShowModeGraphs = on; },
             "The walkers' (orange), riders' (green) and trams' (blue) lane graphs within 300 m (#1060);\n"
             + "with Vehicle paths, each walker's, rider's and tram's way ahead in the same colours.");
+        AddBusSwitches(grid);
         var buttons = UiKit.HBox(6);
         var tool = ActionButton("Traffic tool", () => Items.ItemController.Instance?.RunCommand?.Invoke("/spawn TrafficTool 1"));
         tool.TooltipText = "Into your hands: Use on a road places a generator (its settings open), on a placed one opens it.\n"
@@ -591,6 +593,8 @@ public partial class DebugMenu : CanvasLayer
         if (_sinceReadout < ReadoutSeconds) return;
         _sinceReadout = 0;
         string text = Readout();
+        // the timetabled buses' stats and departures (#2064, DebugMenu.Buses.cs)
+        if (World.Traffic.Current?.BusReadout(GetViewport().GetCamera3D()?.GlobalPosition ?? Vector3.Zero) is { Length: > 0 } buses) text += "\n" + buses;
         if (_readout.Text != text) _readout.Text = text;
     }
 

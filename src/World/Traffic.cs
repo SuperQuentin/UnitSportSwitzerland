@@ -173,7 +173,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     public IEnumerable<CarView> CarsNear(Vector3 at, float range)
     {
-        foreach (var c in _cars.Concat(_trains))   // a train at a level crossing too
+        foreach (var c in _cars.Concat(_trains).Concat(_buses))   // a train at a level crossing too
             if (new Vector2(c.Head.X - at.X, c.Head.Z - at.Z).LengthSquared() < range * range)
                 yield return new CarView(c.Head, c.Vel, c.Path, c.Holding);
     }
@@ -187,7 +187,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     {
         into.Clear();
         float r2 = range * range;
-        foreach (var list in (ReadOnlySpan<List<Vehicle>>)[_cars, _trains, _trams])
+        foreach (var list in (ReadOnlySpan<List<Vehicle>>)[_cars, _trains, _trams, _buses])
             foreach (var v in list)
             {
                 if (new Vector2(v.Head.X - at.X, v.Head.Z - at.Z).LengthSquared() >= r2) continue;
@@ -251,7 +251,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         _roads?.Shift(shift, _origin.Frame, pass);
         _rails?.Shift(shift, _origin.Frame, pass);
         ShiftModes(shift, pass);
-        foreach (var v in _cars.Concat(_trains))
+        ShiftBusWays(shift, pass);
+        foreach (var v in _cars.Concat(_trains).Concat(_buses))
         {
             // a vehicle may still be on an edge of an older graph
             foreach (var (edge, _) in v.Route.Legs) edge.ShiftOnce(shift, pass);
@@ -288,6 +289,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         _generatedLive = 0;
         _trains.Clear();
         ClearMovers();
+        ClearBuses();
         _roads = _rails = _walks = _rides = _tramLines = null;
         _modesBuilt = 0;
         _builtAround = null;
@@ -308,6 +310,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         _cars.Clear();
         _trains.Clear();
         ClearMovers();
+        ClearBuses();
         _rng = Core.RunSeeds.Rng("traffic");
         _spawnTimer = 0;
         _refill = true;
@@ -457,14 +460,17 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         obstacles.Clear();
         if (Obstacles?.Invoke() is { } seen) obstacles.AddRange(seen);
         long tick = System.Diagnostics.Stopwatch.GetTimestamp(), tickCpu = Core.CpuClock.Now();
+        PrepareBuses();
         _byX.Clear();
         _byX.AddRange(_cars);
+        _byX.AddRange(_buses);
         _byX.Sort(ByX);
         // the walkers, riders and trams where they are now, for the cars to mind (#1060; none without the modes)
         CollectCrossers();
         DoubledNow = 0;
         _now += dt;
         foreach (var car in _cars) StepCar(car, dt, obstacles);
+        foreach (var bus in _buses) StepCar(bus, dt, obstacles);
         DoubledMost = Math.Max(DoubledMost, DoubledNow);
         foreach (var train in _trains) StepTrain(train, dt);
         _tickCars += _cars.Count;
@@ -472,6 +478,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         _modeUs[(int)MoverKind.Train] += Core.CpuClock.Us(Core.CpuClock.Now() - tickCpu);   // (#2062: the car and train steps in CPU time)
 
         Cull(_cars, focus, CarDespawn, GeneratorsOnly ? int.MaxValue : wantCars);
+        // the timetabled buses (#2064): spawned where their trips run, dropped at the terminus
+        if (_busMaps.Count > 0 || _buses.Count > 0) StepBuses(focus);
         // the modes beyond cars and trains (#1060): walkers, riders, trams, each on its own graph
         // (the test world's walkers and riders come from its endpoints alone, #1134: no graph to spawn on, none culled for number)
         long mode = Core.CpuClock.Now();
@@ -484,6 +492,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (_tramLines is not null || _trams.Count > 0) StepTrams(focus, dt, Want(MoverKind.Tram, night));
         ModeTime(MoverKind.Tram, mode, _trams.Count);
         StepDebugDraw(delta);
+        StepBusDebug(delta);
         Cull(_trains, focus, TrainDespawn, wantTrains);
         ModeTime(MoverKind.Car, whole, _cars.Count);   // (the whole tick, spawns and culls included, #2062)
     }
@@ -809,6 +818,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                 if (!iYield) continue;
             }
             // standing 7.5 m apart, middle to middle: about 2.5 m between bumpers, as a queue stands (#971: 9 m left 4.5 m)
+            // (#2064: a bus's body is longer than a car's at each end, the one ahead's rear and this one's front)
+            along -= other.Extra + car.Extra;
             target = Mathf.Min(target, Mathf.Max(0f, other.Speed + (along - QueueSpacing) * 0.6f));
             // and no faster than it can still shed before the gap (4 m/s², under the 6 it brakes at): the line above alone
             // let one come at a queue at 50 km/h from 40 m, too late to stop (#854)
@@ -890,6 +901,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         target = Mathf.Min(target, GapWait(car, dt, obstacles));
         // a zebra without lights a walker stands at or crosses: stop short of it (#1033; +∞ without walkers)
         target = Mathf.Min(target, ZebraWait(car, dt));
+        // a timetabled bus (#2064): its stops and its times
+        if (car.Bus is { } ride) target = Mathf.Min(target, BusLimit(car, ride, dt));
 
         bool sampled = false;
         foreach (var (oPos, oVel) in obstacles)
@@ -922,7 +935,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             // a car's width of where it actually is (a kinematic box shoves a car it drives into)
             var nose = MathX.Flat(oPos - car.Head);
             float noseAhead = nose.Dot(dir), noseSide = Mathf.Abs(nose.X * -dir.Z + nose.Z * dir.X);
-            if (noseAhead > 0f && noseAhead < 6f + Mathf.Max(0f, car.Speed - (oVel.X * dir.X + oVel.Z * dir.Z)) && noseSide < 2.1f && Mathf.Abs(rel.Y) < 3f)
+            if (noseAhead > 0f && noseAhead < 6f + car.Extra + Mathf.Max(0f, car.Speed - (oVel.X * dir.X + oVel.Z * dir.Z)) && noseSide < 2.1f && Mathf.Abs(rel.Y) < 3f)
             {
                 target = 0f;
                 wantPull = maxPull;
@@ -1009,7 +1022,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
         // making way for one behind is a gentle lift (2.5 m/s²): braking at 6 in front of a racer following
         // at a gap planned for 5 m/s² is how one was rear-ended at 63 km/h (#85)
-        float accel = target > car.Speed ? 2.2f : 6f;
+        float accel = target > car.Speed ? (car.Bus is null ? 2.2f : BusAccel) : 6f;
         if (makeWay < target) { target = makeWay; accel = car.Speed > target ? 2.5f : 2.2f; }
         if (stopFor && target > 0f) { target = 0f; accel = 3.5f; }
         // seen early the reaction is the calm one above; seen with under 2.5 s left (out of a blind bend, over
@@ -2174,6 +2187,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     private (LaneEdge, bool)? NextRoad((LaneEdge Edge, bool Forward) leg, Vehicle? car = null)
     {
+        // a timetabled bus keeps to its line (#2064): its planned legs, its bus ways included (the graph knows none of those)
+        if (car?.Bus is not null && PlannedAfter(car, leg) is { } onLine) return onLine;
         long key = leg.Forward ? leg.Edge.KeyEnd : leg.Edge.KeyStart;
         var options = _roads!.Leaving(key).Where(o => o.Edge != leg.Edge).ToList();
         // at a junction with paths (#818 phase 5): a road arriving takes one of them, a path ends on its road (never on another
@@ -2402,6 +2417,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         _generatedLive = 0;
         _trains.Clear();
         ClearMovers();
+        ClearBuses();
         _builtAround = null;
         _builtLeaf = null;
     }
@@ -2504,6 +2520,10 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public float Lift;
         /// <summary>Half the distance between a unit's front and rear bogies (m); 0: a car's 1.4, a carriage's 8 (#1060: a tram section's own).</summary>
         public float UnitHalf;
+        /// <summary>How much longer than a car's its body is at each end (m; a bus's, #2064): the cars keep that much further off it.</summary>
+        public float Extra;
+        /// <summary>A timetabled bus's line and trip (#2064); null for every other vehicle.</summary>
+        public BusRide? Bus;
         /// <summary>A train's own half pivot span per unit (#71: a loco and its coaches differ); null uses <see cref="UnitHalf"/>.</summary>
         public float[]? Halves;
         /// <summary>A train's rail vehicles (#71), whose bogies are turned to the track under them; null for a car or a tram.</summary>
