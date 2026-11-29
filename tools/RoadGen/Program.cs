@@ -101,7 +101,8 @@ if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
 
 int failures = 0;
 string outDir = ArgValue("--out") ?? "roadgen_out";
-Directory.CreateDirectory(outDir);
+// (--design-from-osm's --out is the design's file, not a directory: made one, it could never be written)
+if (ArgValue("--design-from-osm") is null) Directory.CreateDirectory(outDir);
 bool baseline = !args.Contains("--no-baseline");
 bool writeObj = args.Contains("--obj");
 

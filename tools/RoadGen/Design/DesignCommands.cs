@@ -141,7 +141,12 @@ public static class DesignCommands
                     if (diffs.Count > 0) bad++;
                     foreach (var id in diffs.Take(2))
                         if (whole.Tiles.TryGetValue(id, out var w) && partial.Tiles.TryGetValue(id, out var p))
+                        {
                             log($"    {id.E}-{id.N} full vs rebuild: {TileDiff.Describe(w.Tile, p.Tile)}");
+                            if (partial.Grid is { } g && partial.Edit is { } e)
+                                log("      cells replaced there: " + string.Join(" ", e.Tiles.Where(c => g.KmOf(c) == id).OrderBy(c => c.E).ThenBy(c => c.N).Select(c => $"{c.E},{c.N}"))
+                                    + "; reached: " + string.Join(" ", e.Reach.Order(StringComparer.Ordinal).Take(200)));
+                        }
                     partials.Add(partial.Elapsed.TotalMilliseconds);
                 }
                 if (partials.Count > 0)
@@ -307,7 +312,7 @@ public static class DesignCommands
     {
         var edits = new List<(string, RoadDesign)>();
         var roads = design.Roads.Where(r => r.Kind == DesignRoadKind.Road).OrderBy(r => r.Id, StringComparer.Ordinal).ToList();
-        if (roads.Count == 0) return edits;
+        if (roads.Count == 0 || count <= 0) return edits;
         int step = Math.Max(1, roads.Count / count);
         for (int k = 0, i = 0; k < count && i < roads.Count; k++, i += step)
         {

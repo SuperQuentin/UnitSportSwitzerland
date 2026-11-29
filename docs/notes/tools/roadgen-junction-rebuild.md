@@ -60,11 +60,13 @@ zones). `Resolve` works on `DesignGraph`, the roads as a graph: two roads are ne
 
 1. **Seeds**: the changed roads (old and new), the roads at a changed signal's nodes, a changed crossing's road, the roads within
    60 m of a changed tram stop and 200 m of a changed building (the density field reads walls 168 m off).
-2. **Reach**: the roads within `ReachHops` (2) of the seeds in the old graph and the new, and along bike strokes from the seeds'
-   neighbours (`AlongStrokes`: straight on, under 30 degrees, 600 m of chain). Their records may change.
+2. **Reach**: the roads within `ReachHops` (3) **streets** of the seeds in the old graph and the new (#2123: each hop closes over
+   the chains of ways through nodes where only two car roads meet, `AlongChains`: OSM splits a street into ways at every node, and
+   the planners run a street on through them; footpaths and tracks joining a street are no junction of it), and along bike strokes
+   from the seeds' neighbours (`AlongStrokes`: straight on, under 30 degrees, 600 m of chain). Their records may change.
 3. **Tiles**: the km tiles those lines come within `TileMargin` (30 m) of (whole lines: a neighbour's tiles cut to 250 m of the
    edit missed two of 33 edits, a street's paint and pieces changing all along it), and a changed building's.
-4. **Context**: every road of the edited design within `TileMargin` of those tiles, `ContextHops` (3) beyond, their strokes, and
+4. **Context**: every road of the edited design within `TileMargin` of those tiles, `ContextHops` (3) streets beyond, their strokes, and
    every road at every node of a signal one of them ends at (a lit junction is lit whole).
 5. The context alone, as a design of its own (`Reduced`: its roads, their signals and crossings, every building, stop and zone),
    on the same blocks (`SameBlocks`: an empty raw tile wherever the whole design has roads and the context none), finishing only
@@ -75,6 +77,25 @@ zones). `Resolve` works on `DesignGraph`, the roads as a graph: two roads are ne
 tile's records are planned from, and the context's blocks are the whole design's, so the context's build of a tile is the full
 build's. It is an argument from the planners' reach, checked, not a proof: a planner that comes to read further (a longer
 window, a new coupling) needs the scope widened, and `--design-check` (every edit kind and a sweep against full builds) is the bar.
+
+## Designs on cells (#2123)
+
+The tile is the unit a rebuild keeps or replaces, and every road in a replaced tile is planned again: a dense km² is only a few
+tiles. A design can carry finer cells (`DesignArea.CellM`, e.g. 250 m; or `DesignBuildOptions.CellM`): its full builds and its
+rebuilds then both plan on them, so a rebuild still equals a full build **at that grid**. The game's builds never take this path
+(an unset `CellM` is the km tiles; `--design`'s files always are).
+
+- `CellRegion.Of` (`Design/CellBuild.cs`): the compiled design's km raw pieces joined back into whole lines (`LineJoin`, on the
+  2^-10 m lattice) and cut at `GridUnits` cells (`TilingCheck.Cut`), as `--tiling-check` runs a tiling; the stage over a
+  `CellTileLoop` (blocks of 6 km of cells, a km of halo, blocks holding no wanted cell left out) through `RegionData.On`.
+- The building caches stay on the km building tiles (a cell's frame square holds every building a km round it, so per cell the
+  walls and density were worked out 16 times over).
+- `CellRegion.Merge`: each km tile is its cells' records, shifted from each cell's frame into the km tile's (headings kept), in
+  cell order, the lanes' and paths' signal indices offset by the signals before; the border marks on the merged tile. The export
+  (`JsonWriter`) reads km tiles as before. A km tile of a cell build is not the km build's (records cut at the cells too): the
+  editor's builds are the cell build, both full and incremental.
+- `Rebuild` on cells: the edit resolved on the cells (`DesignEdit.Grid.Cells`), the context on the whole design's cells, the
+  replaced cells, the km tiles holding them merged again. `--design-check --cell 250` checks it.
 
 ### What the experiments found
 

@@ -89,6 +89,33 @@ public sealed class DesignGraph
         return best.Keys.Select(i => Roads[i].Id).ToHashSet(StringComparer.Ordinal);
     }
 
+    /// <summary>
+    /// <paramref name="roads"/> and every road carrying one on through a node where only the two meet (#2123: OSM splits a street
+    /// into ways at every node, and the stage runs a street on through such nodes: its paint's stations, a junction's street out,
+    /// so a way's records read its whole chain), to the chain's ends.
+    /// </summary>
+    /// <param name="isCarRoad">Which roads count at a node (the stage runs a street on past a footpath or track joining it: it
+    /// joins the sidewalk, no junction); null = every road.</param>
+    public HashSet<string> AlongChains(IEnumerable<string> roads, Func<DesignRoad, bool>? isCarRoad = null)
+    {
+        var seen = new HashSet<int>();
+        var front = new Stack<int>();
+        foreach (var id in roads)
+            if (_index.TryGetValue(id, out int i) && seen.Add(i)) front.Push(i);
+        while (front.TryPop(out int i))
+        {
+            var p = Roads[i].Points;
+            foreach (var end in new[] { p[0], p[^1] })
+            {
+                int other = -1, count = 0;
+                foreach (int k in _neighbours[i])
+                    if ((isCarRoad?.Invoke(Roads[k]) ?? true) && PointDistance(end, Roads[k].Points) <= Touch) { other = k; count++; }
+                if (count == 1 && seen.Add(other)) front.Push(other);
+            }
+        }
+        return seen.Select(i => Roads[i].Id).ToHashSet(StringComparer.Ordinal);
+    }
+
     /// <summary>How far along a chain a road decides a street's bike path layout (m): the planner's 500 m and a margin.</summary>
     public const double StrokeWindow = 600;
 

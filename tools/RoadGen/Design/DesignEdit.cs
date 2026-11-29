@@ -21,7 +21,7 @@ public sealed class DesignEdit
     /// <param name="BuildingReach">A building changes the roads this close (m): the density field reads walls 168 m off.</param>
     /// <param name="WantedOnly">The context finishes the edit's tiles only (its other junctions planned as far as those need them).</param>
     /// <param name="Strokes">Follow bike strokes (a street's path layout is its chain's within 500 m) for the reach and the context.</param>
-    public sealed record Scope(int ReachHops = 2, int ContextHops = 3, double Near = DesignGraph.Near, double TileMargin = 30, double BuildingReach = 200,
+    public sealed record Scope(int ReachHops = 4, int ContextHops = 3, double Near = DesignGraph.Near, double TileMargin = 30, double BuildingReach = 200,
         bool WantedOnly = true, bool Strokes = true)
     {
         public static readonly Scope Default = new();
@@ -89,6 +89,19 @@ public sealed class DesignEdit
     {
         var (a, b) = (before.Design, after.Design);
         grid ??= Grid.Km(b.Area.Origin);
+        // a car road, as the stage tells them (#2123: a footpath or track joining a street is no junction of it)
+        var car = new HashSet<DesignRoad>(ReferenceEqualityComparer.Instance);
+        foreach (var c in before.Roads.Concat(after.Roads))
+            if (!c.IsTrack && c.Template.Class is not (RoadClass.Path or RoadClass.Track)) car.Add(c.Road);
+        bool IsCar(DesignRoad r) => car.Contains(r);
+        // hops of streets, not of ways: each step closes over the chains it reaches (#2123: OSM's street of five ways is one street
+        // to the planners, and a junction reads the next junction's plan two streets out)
+        HashSet<string> Streets(DesignGraph g, IEnumerable<string> from, int hops)
+        {
+            var set = g.AlongChains(from, IsCar);
+            for (int h = 0; h < hops; h++) set = g.AlongChains(g.Around(set, 1), IsCar);
+            return set;
+        }
         var oldGraph = new DesignGraph(a.Roads, scope.Near);
         var newGraph = new DesignGraph(b.Roads, scope.Near);
 
@@ -115,10 +128,11 @@ public sealed class DesignEdit
         var strokes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var g in new[] { oldGraph, newGraph })
         {
-            hops.UnionWith(g.Around(seeds, scope.ReachHops));
+            hops.UnionWith(Streets(g, seeds, scope.ReachHops));
             // a street's bike path layout, decided along its chain: from the seeds' neighbours too (a road gone, the arms it was
             // paired with at a node pair up anew)
             if (scope.Strokes) strokes.UnionWith(g.AlongStrokes(g.Around(seeds, 1)));
+            hops.UnionWith(g.AlongChains(hops, IsCar));   // a street's ways through two-road nodes, whole (#2123)
         }
         Reach = hops.Union(strokes).ToHashSet(StringComparer.Ordinal);
 
@@ -148,8 +162,10 @@ public sealed class DesignEdit
             var (e0, n0, e1, n1) = grid.Box(t);
             near.UnionWith(newGraph.Within(e0, n0, e1, n1, scope.TileMargin));
         }
-        var context = newGraph.Around(near, scope.ContextHops);
+        var context = Streets(newGraph, near, scope.ContextHops);
+        context.UnionWith(newGraph.AlongChains(context, IsCar));
         if (scope.Strokes) context.UnionWith(newGraph.AlongStrokes(near));
+        context.UnionWith(newGraph.AlongChains(context, IsCar));
         // a lit junction is lit whole: every road at every node of a signal one of the context's roads ends at
         bool grown;
         do
