@@ -102,9 +102,12 @@ public static class DesignJson
                 schema < 1 ? "no \"schema\": not a RoadGen design" : $"schema {schema} is newer than this RoadGen reads ({RoadDesign.CurrentSchema})")]);
         try
         {
-            // (schema 1 is the first: an upgrade from an older one goes here, field by field on the JsonNode)
-            return JsonSerializer.Deserialize(json, DesignJsonContext.Default.RoadDesign)
+            // an upgrade from an older schema goes here, field by field on the JsonNode; schema 1 -> 2 (#2113) only added the optional
+            // explicit profiles, so a schema 1 design reads as it is
+            var design = JsonSerializer.Deserialize(json, DesignJsonContext.Default.RoadDesign)
                 ?? throw new DesignException([new DesignError(DesignSeverity.Error, "", "", "empty design")]);
+            design.Schema = RoadDesign.CurrentSchema;
+            return design;
         }
         catch (JsonException e)
         {

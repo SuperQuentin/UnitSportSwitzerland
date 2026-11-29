@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { newDesign, readDesign, writeDesign, type Pt } from "./src/editor/design.ts";
 import { addRoad, clone, deleteNode, isRoadEnd, moveNode, signalAt, staleTiles, toggleCrossing, toggleSignal, usesAt } from "./src/editor/edit.ts";
 import { length } from "./src/editor/geom.ts";
-import { section } from "./src/editor/profile.ts";
+import { ruleProfile, section } from "./src/editor/profile.ts";
 
 let bad = 0;
 const ok = (cond: boolean, what: string) => { console.log(`  ${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) bad++; };
@@ -67,6 +67,26 @@ const renamed = clone(ex);
 renamed.name = "other";
 ok(staleTiles(ex, renamed) === "all", "a renamed design (a whole build) greys all of it");
 ok((staleTiles(ex, clone(ex)) as Set<string>).size === 0, "no edit, nothing grey");
+
+// explicit cross sections (#2113): the example with them round-trips, its section is its strips as given, centred on the
+// carriageway's middle; the rules' preview turned into strips keeps the road's counts; a schema 1 design reads as 2
+const explicitPath = fileURLToPath(new URL("../RoadGen/Design/examples/explicit-sections.json", import.meta.url));
+const explicitText = readFileSync(explicitPath, "utf8").replace(/\r\n/g, "\n");
+const xd = readDesign(explicitText);
+ok(writeDesign(xd) === explicitText.replace(/\n$/, ""), `the explicit example round-trips byte for byte (${explicitText.length} bytes)`);
+const a1 = section(xd.roads.find(r => r.id === "A1")!);
+ok(a1.explicit && a1.strips.map(x => `${x.kind} ${x.width}`).join(", ") === "sidewalk 2, lane 3, lane 3.25, bikeLane 1.5, sidewalk 2",
+  `the 3.0 + 3.25 m road's section is its strips (${a1.strips.map(x => x.width).join(" ")})`);
+ok(Math.abs(a1.carriageway - 7.75) < 1e-9 && Math.abs(a1.left - (-2 - 7.75 / 2)) < 1e-9 && a1.strips[3].dir === 1,
+  `its carriageway 7.75 m on the line's middle (left edge ${a1.left}), the bike lane going forward`);
+const b1 = section(xd.roads.find(r => r.id === "B1")!);
+ok(b1.strips[1].kind === "parking" && Math.abs(b1.left - (-3 - 8 / 2)) < 1e-9, `the asymmetric road: parking on the left, carriageway 8 m centred (left edge ${b1.left})`);
+const ruled = xd.roads.find(r => r.id === "C1")!;
+const rp = ruleProfile(ruled);
+ok(rp.filter(x => x.kind === "lane").length === 2 && rp.filter(x => x.kind === "sidewalk").length === 2 && rp.every(x => x.width >= 1.5),
+  `the rules' preview as strips: ${rp.map(x => `${x.kind} ${x.width}`).join(", ")}`);
+const old = readDesign(example.replace("\"schema\": 2", "\"schema\": 1"));
+ok(old.schema === 2, "a schema 1 design reads as schema 2");
 
 console.log(bad === 0 ? "[editor-check] RESULT: ok" : `[editor-check] RESULT: FAILED ${bad}`);
 process.exit(bad === 0 ? 0 : 2);
