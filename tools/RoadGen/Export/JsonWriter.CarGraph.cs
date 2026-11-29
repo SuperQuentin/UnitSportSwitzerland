@@ -287,11 +287,13 @@ public static partial class JsonWriter
                     bool any = false;
                     foreach (int l in arriving)
                     {
+                        if (_lanes[l].OpenTo < _lanes[l].Length - 0.5) continue;   // closed by its end (a merging lane): its cars change out first
                         int k = NearestLane(leaving, x => x.StartOffset, _lanes[l].EndOffset, atEnd: false);
                         if (k >= 0 && Math.Abs(_lanes[k].StartOffset - _lanes[l].EndOffset) < LineUp) { Join(l, k); any = true; }
                     }
                     foreach (int l in leaving)
                     {
+                        if (_lanes[l].OpenFrom > 0.5) continue;   // opening after its start: its cars change in
                         int k = NearestLane(arriving, x => x.EndOffset, _lanes[l].StartOffset, atEnd: true);
                         if (k >= 0 && Math.Abs(_lanes[k].EndOffset - _lanes[l].StartOffset) < LineUp) { Join(k, l); any = true; }
                     }
@@ -474,6 +476,10 @@ public static partial class JsonWriter
                 float leftBike = at.Left.HasLane ? at.Left.BikeDm / 10f : 0f, rightBike = at.Right.HasLane ? at.Right.BikeDm / 10f : 0f;
                 float right = shared ? 0.3f : fwd ? RoadCrossSection.TwoWayLaneOffset(seg.Width, rightBike, leftBike, fw, back)
                     : RoadCrossSection.TwoWayLaneOffset(seg.Width, leftBike, rightBike, back, fw);
+                // one lane each way narrower than a car (a Kernfahrbahn's shared core, a narrow road): two cars meeting keep a car's
+                // half width and a little off the centre where the road has the room (onto the bike lane's edge, as drivers do)
+                if (fw == 1 && back == 1 || shared)
+                    right = Math.Max(right, Math.Min(ConflictPoints.CarBody, seg.Width * 0.5f - 0.9f));
                 float lw = shared ? 0f : RoadCrossSection.TwoWayLaneWidth(seg.Width, leftBike, rightBike, back, fw);
                 int n = shared ? 1 : fwd ? fw : back;
                 for (int k = 0; k < n; k++) offsets.Add(right - lw * k);
@@ -561,18 +567,32 @@ public static partial class JsonWriter
             }
             static float Ramp(float d, float from, float full) =>
                 from <= full + 0.01f ? (d <= full ? 1f : 0f) : Math.Clamp((from - d) / (from - full), 0f, 1f);
-            float Lateral(int i, float d)
+            // a root lane (one no other lane branches it from) starts on the piece's own lane nearest it (the game's HasLane, #1172:
+            // a road whose lanes run on before the record goes straight to them); of two roots on one plain lane the nearer keeps it
+            // and the other opens over its taper, as a pocket does
+            var plain = PlainLanes(si, line, fwd).Select(l => l.EndOffset).ToArray();   // right of travel
+            var home = new double[lanes.Length];
+            var opens = new bool[lanes.Length];
+            for (int i = 0; i < lanes.Length; i++)
+            {
+                double at = a.LaneCentre + lanes[i].Offset;
+                home[i] = plain.MinBy(o => Math.Abs(o - at));
+            }
+            for (int i = 0; i < lanes.Length; i++)
+                for (int k = 0; k < lanes.Length; k++)
+                    if (k != i && parent[i] < 0 && parent[k] < 0 && home[k] == home[i]
+                        && Math.Abs(a.LaneCentre + lanes[k].Offset - home[k]) < Math.Abs(a.LaneCentre + lanes[i].Offset - home[i]) - 1e-6) opens[i] = true;
+            double Absolute(int i, float d)
             {
                 var l = lanes[i];
                 float from = l.TaperFrom, full = l.FullFrom;
+                double at = a.LaneCentre + l.Offset;
                 int p = parent[i];
-                if (p < 0) return l.Offset * Ramp(d, from, full);
+                if (p < 0) return home[i] + (at - home[i]) * Ramp(d, from, full);
                 if (from - full < Change * 0.5f) { from = full + Change * 0.3f; full = Math.Max(0f, full - Change * 0.7f); }
-                float lp = Lateral(p, d);
-                return lp + (l.Offset - lp) * Ramp(d, from, full);
+                double lp = Absolute(p, d);
+                return lp + (at - lp) * Ramp(d, from, full);
             }
-            var plain = PlainLanes(si, line, fwd);
-            double usual = plain[0].EndOffset;   // right of travel
             var cum = Cumulative(line);
             var normals = Normals(line);
             double total = cum[^1], stopArc = total - _approachAt[ai].Back;
@@ -584,13 +604,8 @@ public static partial class JsonWriter
                 int ii = i;
                 // d: metres before the stop line along the travel
                 float DOf(int k) => (float)Math.Max(0, fwd ? stopArc - samples[k] : samples[k] - (total - stopArc));
-                double Offset(int k)
-                {
-                    float d = DOf(k);
-                    double onto = Math.Clamp((reach + 15 - d) / 15.0, 0, 1);
-                    return sign * (usual * (1 - onto) + (a.LaneCentre + Lateral(ii, d)) * onto);
-                }
-                bool Open(int k) => parent[ii] < 0 || Ramp(DOf(k), lanes[ii].TaperFrom, lanes[ii].FullFrom) >= 0.5f;
+                double Offset(int k) => sign * Absolute(ii, DOf(k));
+                bool Open(int k) => (parent[ii] < 0 && !opens[ii]) || Ramp(DOf(k), lanes[ii].TaperFrom, lanes[ii].FullFrom) >= 0.5f;
                 list.Add((LaneFrom(line, cum, normals, samples, Offset, Open, fwd), a.LaneCentre + lanes[i].Offset));
             }
             return list.OrderByDescending(x => x.Offset).Select(x => x.Lane).ToList();
@@ -710,11 +725,17 @@ public static partial class JsonWriter
                     }
                     double at = lane.Length - back - (al >= 0 ? a.Lanes[al].StopBehind : 0);
                     int on = li;
-                    // short of this piece: on the one lane before it (a short transition piece before the mouth)
+                    // short of this piece: on the one lane before it (a short transition piece before the mouth); past its end (the
+                    // approach was nearest the end of the piece before a short mouth piece): on the one road lane after it
                     while (at < 0 && _lanes[on].Prev.Count == 1 && _lanes[_lanes[on].Prev[0]].Kind == "road")
                     {
                         on = _lanes[on].Prev[0];
                         at += _lanes[on].Length;
+                    }
+                    while (at > _lanes[on].Length && _lanes[on].Next.Count == 1 && _lanes[_lanes[on].Next[0]].Kind == "road")
+                    {
+                        at -= _lanes[on].Length;
+                        on = _lanes[on].Next[0];
                     }
                     if (_lanes[on].Stop is null) _lanes[on].Stop = (Math.Clamp(at, 0, _lanes[on].Length), ai, al);
                 }
@@ -745,14 +766,18 @@ public static partial class JsonWriter
                     var (ba, bb) = (boxes[ia], boxes[ib]);
                     if (ba.MaxX < bb.MinX || bb.MaxX < ba.MinX || ba.MaxY < bb.MinY || bb.MaxY < ba.MinY) continue;
                     var (a, b) = (_lanes[junction[ia]], _lanes[junction[ib]]);
-                    float half = Math.Max(a.HalfWidth, b.HalfWidth);
+                    // two car bodies meet: each a car's half width and a little either side of its line (ConflictPoints.CarBody), not its lane's
+                    // band (a path's width at a wide mouth took opposing lanes 3 m apart for a meeting)
+                    float half = ConflictPoints.CarBody;
                     var wa = new ConflictWay(xyz[ia], a.Group, ConflictMover.Car, a.Move, half);
                     var wb = new ConflictWay(xyz[ib], b.Group, ConflictMover.Car, b.Move, half);
                     if (ConflictPoints.Meet(wa, ConflictPoints.CarBody, wb, ConflictPoints.CarBody) is not var (aAt, aOut, _)) continue;
                     if (ConflictPoints.Meet(wb, ConflictPoints.CarBody, wa, ConflictPoints.CarBody) is not var (bAt, bOut, _)) continue;
                     bool aYields = false, bYields = false;
                     bool sameStart = Dist(a.From, b.From) < Snap && (a.Prev.Count > 0 && b.Prev.Count > 0 && a.Prev[0] == b.Prev[0]);
-                    if (sameStart) { }
+                    // two paths off one lane: its cars follow one another in it, then part (no zone: a car on the other path within its
+                    // first metres is the car ahead, the reader's rule)
+                    if (sameStart) continue;
                     else if (a.Signal >= 0 && a.Signal == b.Signal)
                     {
                         var plan = r.Signals[a.Signal].Signal.Plan;
