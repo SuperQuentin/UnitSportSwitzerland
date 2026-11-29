@@ -3,11 +3,14 @@ using System.Text.Json.Serialization;
 
 namespace UnitSport.Terrain.Format;
 
-/// <summary>How a line's vehicles run (#2064). Only buses so far; trams, trolleybuses and trains later (#77, #1107, #2063).</summary>
+/// <summary>How a line's vehicles run (#2064): buses on the roads, trams on their tracks (#2070); trolleybuses and trains later (#1107, #2063).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum TransitMode : byte
 {
+    /// <summary>On our roads: the route along TLM road lines.</summary>
     Bus = 0,
+    /// <summary>On the tram tracks (#2070): the route along TLM's tram tracks, each the way its trams run (<see cref="TramTracks"/>).</summary>
+    Tram = 1,
 }
 
 /// <summary>

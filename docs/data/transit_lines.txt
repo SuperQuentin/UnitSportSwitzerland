@@ -4,3 +4,9 @@
 
 # Transports Publics Genevois (agency 881)
 881:8     # Grand-Saconnex Palexpo - Veyrier douane, every 15 min (#2064)
+# TPG trams (#2070): on the tram tracks, stopping at the tram stop signs
+881:12    # Moillesulaz - Carouge (Bachet in the hour)
+881:14    # Meyrin-Gravière - P+R Bernex
+881:15    # Nations - Palettes
+881:17    # Lancy-Pont-Rouge - Annemasse
+881:18    # CERN - Carouge

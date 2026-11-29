@@ -33,7 +33,7 @@ public static class TransitStage
             int self = SelfCheck();
             return at >= 0 && at + 1 < args.Count ? Math.Max(self, CheckFile(Path.Combine(args[at + 1], TransitLineFile.FileName))) : self;
         }
-        string? outDir = null, gtfs = null, osm = null, tlm = null, listFile = null, file = null;
+        string? outDir = null, gtfs = null, osm = null, tlm = null, listFile = null, file = null, temp = null;
         var named = new List<string>();
         string osmOperator = "";
         bool cube = false;
@@ -50,6 +50,8 @@ public static class TransitStage
                 case "--transit-line" when i + 1 < args.Count: named.Add(args[++i]); break;
                 case "--transit-lines" when i + 1 < args.Count: listFile = args[++i]; break;
                 case "--transit-file" when i + 1 < args.Count: file = args[++i]; break;
+                // where --osm-overlay and --tram-stops wrote the tram stops (#2070); default <out>_temp
+                case "--temp" when i + 1 < args.Count: temp = args[++i]; break;
                 case "--osm-operator" when i + 1 < args.Count: osmOperator = args[++i]; break;
                 case "--gtfs-date" when i + 1 < args.Count: date = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
                 case "--gtfs-hour" when i + 1 < args.Count: hour = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
@@ -86,7 +88,8 @@ public static class TransitStage
                 region = File.Exists(manifest) ? TerrainManifest.FromJson(File.ReadAllText(manifest)).Tiles.Select(t => t.Id).ToHashSet() : [];
                 geo = GeoInput.Over(outDir);
             }
-            var (built, failed) = Build(geo, region, gtfs, osm, tlm, keys, date, hour, osmOperator, jobs, strict);
+            var tramStops = ReadTramStopPoints(temp ?? outDir.TrimEnd('/', '\\') + "_temp");
+            var (built, failed) = Build(geo, region, gtfs, osm, tlm, keys, date, hour, osmOperator, jobs, strict, tramStops);
             if (failed) return 1;
             string path = file ?? Path.Combine(outDir, TransitLineFile.FileName);
             var existing = File.Exists(path) ? TransitLineFile.FromJson(File.ReadAllText(path)) : new TransitLineFile();
@@ -121,7 +124,7 @@ public static class TransitStage
     /// with its reason (or, <paramref name="strict"/>, fails the run).
     /// </summary>
     private static (List<TransitLine> Lines, bool Failed) Build(GeoInput geo, HashSet<TileId> region, string gtfsZip, string pbf, string tlmGpkg,
-        List<Gtfs.LineKey> keys, int date, int hour, string osmOperator, int jobs, bool strict)
+        List<Gtfs.LineKey> keys, int date, int hour, string osmOperator, int jobs, bool strict, List<(double E, double N)> tramStops)
     {
         var clock = Stopwatch.StartNew();
         void Log(string s) => Console.WriteLine($"[transit {clock.Elapsed.TotalSeconds,5:F0} s] {s}");
@@ -207,19 +210,22 @@ public static class TransitStage
             paths.Add((r, nodes.Select(p => p.E).ToArray(), nodes.Select(p => p.N).ToArray(), bridged.ToArray()));
         }
 
-        // 3. the TLM roads along the paths
+        // 3. the TLM roads (buses) and tram tracks (trams, #2070) along the paths
         var near = new HashSet<TileId>();
         foreach (var (_, e, n, _) in paths)
             for (int i = 0; i < e.Length; i++) near.Add(TileId.FromLv95(e[i], n[i]));
-        var roads = near.Count == 0 ? [] : OsmOverlay.LoadTlm(tlmGpkg, new TileRegion(near, 200))
+        bool buses = todo.Any(t => t.Mode == TransitMode.Bus), trams = todo.Any(t => t.Mode == TransitMode.Tram);
+        var roads = near.Count == 0 || !buses ? [] : OsmOverlay.LoadTlm(tlmGpkg, new TileRegion(near, 200))
             .Where(l => l.Z is not null).Select(l => new BusRoute.RoadLine(l.E, l.N, l.Z!, l.HalfWidth)).ToList();
-        Log($"TLM: {roads.Count:N0} road lines over {near.Count} tiles");
+        var tracks = near.Count == 0 || !trams ? [] : LoadTramTracks(tlmGpkg, new TileRegion(near, 200));
+        Log($"TLM: {roads.Count:N0} road lines, {tracks.Count:N0} tram tracks over {near.Count} tiles; {tramStops.Count:N0} tram stop points");
 
         foreach (var t in todo)
         {
             var mine = paths.Where(p => p.Rel.Tags.GetValueOrDefault("ref") == t.Key.ShortName && p.Rel.Tags.GetValueOrDefault("route") == t.OsmRoute).ToList();
             if (mine.Count == 0) { Skip(t.Key, $"no OSM route={t.OsmRoute} relation ref={t.Key.ShortName} near its stops"); continue; }
-            var line = BuildLine(geo, t.Key, t.Feed, t.Hour, t.Stops, t.Mode, mine, roads, platforms, $"GTFS {Path.GetFileName(gtfsZip)} {date} {hour:00}:00", Log, out string? why);
+            var line = BuildLine(geo, t.Key, t.Feed, t.Hour, t.Stops, t.Mode, mine, t.Mode == TransitMode.Tram ? tracks : roads, platforms,
+                t.Mode == TransitMode.Tram ? tramStops : null, $"GTFS {Path.GetFileName(gtfsZip)} {date} {hour:00}:00", Log, out string? why);
             if (line is null) { Skip(t.Key, why ?? "not built"); continue; }
             if (TransitLineFile.Validate(line) is { Count: > 0 } wrong) { Skip(t.Key, string.Join("; ", wrong)); continue; }
             built.Add(line);
@@ -230,14 +236,15 @@ public static class TransitStage
     /// <summary>One line from its GTFS hour and its OSM paths along <paramref name="roads"/>; null (and why) when a stop is off every route.</summary>
     private static TransitLine? BuildLine(GeoInput geo, Gtfs.LineKey key, Gtfs.LineFeed feed, Gtfs.HourResult hourResult, List<List<(double E, double N)>> stopsLv95,
         TransitMode mode, List<(PbfReader.Relation Rel, double[] E, double[] N, bool[] Bridged)> paths, List<BusRoute.RoadLine> roads,
-        List<((double E, double N) Pos, Dictionary<string, string> Tags)> platforms, string source, Action<string> Log, out string? why)
+        List<((double E, double N) Pos, Dictionary<string, string> Tags)> platforms, List<(double E, double N)>? stopPoints, string source,
+        Action<string> Log, out string? why)
     {
         why = null;
         var result = new TransitLine
         {
             Id = $"{Gtfs.Slug(feed.Agency)}-{key.ShortName}", Number = key.ShortName, Operator = feed.Agency, Mode = mode,
             Colour = feed.Colour, TextColour = feed.TextColour,
-            Source = $"{source}; route (c) OpenStreetMap contributors, ODbL; roads swissTLM3D",
+            Source = $"{source}; route (c) OpenStreetMap contributors, ODbL; {(mode == TransitMode.Tram ? "tram tracks" : "roads")} swissTLM3D",
         };
         for (int pi = 0; pi < hourResult.Patterns.Count; pi++)
         {
@@ -250,7 +257,13 @@ public static class TransitStage
             int onRoad = mapped.Count(p => p.OnRoad);
             var me = mapped.Select(p => p.E).ToList();
             var mn = mapped.Select(p => p.N).ToList();
-            var placed = BusRoute.PlaceStops(me, mn, stops);
+            // a tram stops where RoadGen stood its tram stop sign (#1057): at the tram stop point nearest the GTFS platform
+            var at = stopPoints is null ? stops : stops.Select(s => NearestWithin(stopPoints, s, TramStopMatch) ?? s).ToList();
+            int matched = stopPoints is null ? 0 : at.Where((p, i) => p != stops[i]).Count();
+            var placed = BusRoute.PlaceStops(me, mn, at);
+            // the side is the platform's, wherever the stop point is
+            var sides = stopPoints is null ? placed : BusRoute.PlaceStops(me, mn, stops);
+            if (stopPoints is not null) Log($"  {matched} of {stops.Count} stops at a tram stop point within {TramStopMatch} m");
             int missing = placed.Count(p => p is null);
             Log($"{key} pattern {pi} to {hp.Headsign}: relation {rel.Id} \"{rel.Tags.GetValueOrDefault("name", "")}\" (stops {fit:F1} m off it on average), "
                 + $"{mapped.Count} points, {100.0 * onRoad / Math.Max(1, mapped.Count):F1}% on TLM lines; {hp.Stops.Count} stops, {missing} not on it; {hp.Trips.Count} trips");
@@ -261,7 +274,12 @@ public static class TransitStage
                 return null;
             }
             // a stop the route does not pass (a detour that day, a relation out of date) is left out, its times with it
-            if (missing > 0) (hp, stops, placed) = Gtfs.KeepStops(hp, stops, placed);
+            if (missing > 0)
+            {
+                var kept = Enumerable.Range(0, placed.Count).Where(i => placed[i] is not null).ToList();
+                sides = kept.Select(i => sides[i]).ToList();
+                (hp, stops, placed) = Gtfs.KeepStops(hp, stops, placed);
+            }
             double first = placed[0]!.Value.DistanceM, last = placed[^1]!.Value.DistanceM;
             var cut = BusRoute.Cut(mapped, first, last);
             var pattern = new TransitPattern { Headsign = hp.Headsign };
@@ -293,7 +311,7 @@ public static class TransitStage
                     .OrderBy(x => (x.Pos.E - se) * (x.Pos.E - se) + (x.Pos.N - sn) * (x.Pos.N - sn)).Select(x => new { x.Tags }).FirstOrDefault();
                 pattern.Stops.Add(new TransitStop
                 {
-                    Id = hp.Stops[s].Place, Name = hp.Stops[s].Name, DistanceM = Math.Round(q.DistanceM - first, 2), Side = q.Side,
+                    Id = hp.Stops[s].Place, Name = hp.Stops[s].Name, DistanceM = Math.Round(q.DistanceM - first, 2), Side = sides[s]?.Side ?? 1,
                     Platform = hp.Stops[s].Platform, PlatformId = hp.Stops[s].Id,
                     Shelter = OsmYesNo(osmPlatform?.Tags, "shelter"), Bench = OsmYesNo(osmPlatform?.Tags, "bench"),
                     Pos = SwissGeodesy.ToEcef(se, sn, double.IsNaN(g) ? SwissGeodesy.GroundH - 50 : g),
@@ -310,6 +328,84 @@ public static class TransitStage
         result.Name = string.Join(" - ", result.Patterns.Select(p => p.Headsign).Reverse());
         result.Trips.Sort((a, b) => a.Pattern != b.Pattern ? a.Pattern.CompareTo(b.Pattern) : a.StartS.CompareTo(b.StartS));
         return result;
+    }
+
+    /// <summary>A tram stop point (<c>osm_tram_stops.tsv</c>, <c>tram_stops.tsv</c>) this close to a GTFS platform is that stop's (m).</summary>
+    private const double TramStopMatch = 40;
+
+    private static (double E, double N)? NearestWithin(List<(double E, double N)> points, (double E, double N) at, double reach)
+    {
+        (double E, double N)? best = null;
+        double bestD = reach;
+        foreach (var p in points)
+        {
+            double d = Math.Sqrt((p.E - at.E) * (p.E - at.E) + (p.N - at.N) * (p.N - at.N));
+            if (d < bestD) (bestD, best) = (d, p);
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// The tram stop points RoadGen stands its tram stop signs at (#1057): OSM's (<c>osm_tram_stops.tsv</c>, <c>--osm-overlay</c>) and
+    /// swissTLM3D's (<c>tram_stops.tsv</c>, <c>--tram-stops</c>) in <paramref name="temp"/>, LV95; none when neither is there.
+    /// </summary>
+    public static List<(double E, double N)> ReadTramStopPoints(string temp)
+    {
+        var points = new List<(double E, double N)>();
+        foreach (var name in new[] { TramStopStage.OsmFileName, TramStopStage.FileName })
+        {
+            string path = Path.Combine(temp, name);
+            if (!File.Exists(path)) continue;
+            foreach (var line in File.ReadLines(path))
+            {
+                if (line.StartsWith('#') || line.StartsWith("name\t", StringComparison.Ordinal)) continue;
+                var f = line.Split('\t');
+                if (f.Length >= 3 && double.TryParse(f[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double e)
+                    && double.TryParse(f[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double n))
+                    points.Add((e, n));
+            }
+        }
+        return points;
+    }
+
+    private static readonly string[] TrackColumns = ["objektart", "anzahl_spuren", "verkehrsmittel", "ausser_betrieb"];
+
+    /// <summary>
+    /// swissTLM3D's tram tracks (#2070, <c>tlm_oev_eisenbahn</c> Tram or Metro, in service) round <paramref name="region"/>, each the
+    /// way its trams run: a single track by its partner (<see cref="TramTracks.Directions"/>, the game's and RoadGen's rule; both
+    /// ways without one), a double track as its two tracks <see cref="RoadFormat.TrackOffset"/> right of its line, one each way.
+    /// </summary>
+    public static List<BusRoute.RoadLine> LoadTramTracks(string gpkg, TileRegion region)
+    {
+        var raw = new List<(double[] E, double[] N, double[] Z, RoadFlags Flags)>();
+        using var conn = GeoPackageReader.Open(gpkg);
+        foreach (var r in GeoPackageReader.TileRows(conn, "tlm_oev_eisenbahn", "geom", TrackColumns, region))
+        {
+            if (r.IsDBNull(2) || r.GetString(2) is not ("Tram" or "Metro") || r.IsDBNull(4)) continue;
+            if (!r.IsDBNull(3) && r.GetString(3) is "Wahr" or "true" or "1") continue;
+            var flags = RoadFlags.Tramway;
+            if (!r.IsDBNull(0) && r.GetString(0).StartsWith("Schmalspur", StringComparison.Ordinal)) flags |= RoadFlags.NarrowGauge;
+            if (!r.IsDBNull(1) && Convert.ToInt32(r.GetValue(1), CultureInfo.InvariantCulture) >= 2) flags |= RoadFlags.DoubleTrack;
+            foreach (var part in GeoPackageReader.ParseLines((byte[])r.GetValue(4)))
+                if (part.Count >= 2) raw.Add((part.E, part.N, part.Z, flags));
+        }
+        var ways = TramTracks.Directions(raw.Select(t => t.E.Zip(t.N).ToArray()).ToList(), raw.Select(t => (t.Flags & RoadFlags.DoubleTrack) != 0).ToList());
+        const double half = 1.2;   // a tram's half width: the route stays on its own track
+        var tracks = new List<BusRoute.RoadLine>();
+        for (int i = 0; i < raw.Count; i++)
+        {
+            var (e, n, z, flags) = raw[i];
+            if ((flags & RoadFlags.DoubleTrack) != 0)
+            {
+                double off = RoadFormat.TrackOffset(flags);
+                var (re, rn) = BusRoute.Shift(e, n, off);
+                var (le, ln) = BusRoute.Shift(e, n, -off);
+                tracks.Add(new BusRoute.RoadLine(re, rn, z, half, +1));
+                tracks.Add(new BusRoute.RoadLine(le, ln, z, half, -1));
+            }
+            else tracks.Add(new BusRoute.RoadLine(e, n, z, half, ways[i]));
+        }
+        return tracks;
     }
 
     /// <summary>An OSM platform node is a GTFS stop's when it lies this close to its platform (m).</summary>
