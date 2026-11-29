@@ -8,14 +8,18 @@ namespace UnitSport.Terrain;
 /// shelter, bench and bin (<see cref="PointPropType.StopFurniture"/>, the piece in its variant) drawn into the tile's road mesh
 /// with the family's parts (<see cref="StopFurniture.AppendTo"/>), and every stop's totem (<see cref="PointPropType.BusStop"/>)
 /// handed to the tile node as a spot (<see cref="Spots"/>): its text is the stop's own, so it is a node of its own
-/// (<c>World.Stops.StopTotem</c>). Collision for both: the totem's column, the furniture's walls, posts, roof, bench and bin.
+/// (<c>World.Stops.StopTotem</c>). A tram stop's sign (<see cref="PointPropType.TramStop"/>, #1057) is a spot too: a totem where
+/// the timetable data names the stop, else the family's tram pole, as a bus stop with no data gets the bus pole. Collision for
+/// all: the totem's column, the furniture's walls, posts, roof, bench and bin.
 /// </summary>
 public static class StopBuilder
 {
     /// <summary>Parts standing on the ground run on this far below their stored foot (a sidewalk's lattice under them).</summary>
     private const float Sink = 0.3f;
 
-    public static bool IsStopProp(RoadPointProp p) => p.Type is PointPropType.BusStop or PointPropType.StopFurniture;
+    public static bool IsStopProp(RoadPointProp p) => p.Type is PointPropType.BusStop or PointPropType.TramStop or PointPropType.StopFurniture;
+
+    private static bool IsTotem(RoadPointProp p) => p.Type is PointPropType.BusStop or PointPropType.TramStop;
 
     private static bool IsPiece(RoadPointProp p) => p.Type == PointPropType.StopFurniture && p.Variant < (byte)StopPiece.Bin + 1;
 
@@ -30,8 +34,8 @@ public static class StopBuilder
         }
     }
 
-    /// <summary>A stop's totem: where it stands in the tile and the way its face looks (horizontal).</summary>
-    public readonly record struct Spot(Vector3 Foot, Vector3 Front);
+    /// <summary>A stop's totem: where it stands in the tile, the way its face looks (horizontal), and the pole it is without data.</summary>
+    public readonly record struct Spot(Vector3 Foot, Vector3 Front, StopPiece Pole);
 
     /// <summary>The tile's totems, null when it has none.</summary>
     public static Spot[]? Spots(RoadTile tile)
@@ -39,9 +43,9 @@ public static class StopBuilder
         List<Spot>? spots = null;
         foreach (var p in tile.PointProps)
         {
-            if (p.Type != PointPropType.BusStop) continue;
+            if (!IsTotem(p)) continue;
             var (foot, front, _) = Frame(p);
-            (spots ??= new()).Add(new Spot(foot, front));
+            (spots ??= new()).Add(new Spot(foot, front, p.Type == PointPropType.TramStop ? StopPiece.TramPole : StopPiece.BusPole));
         }
         return spots?.ToArray();
     }
@@ -54,7 +58,7 @@ public static class StopBuilder
         {
             if (!IsStopProp(p) || (p.Flags & PropFlags.Solid) == 0) continue;
             var (foot, front, right) = Frame(p);
-            if (p.Type == PointPropType.BusStop)
+            if (IsTotem(p))
                 StopFurniture.CollisionBox(new StopFurniture.Part(new Vector3(0, StopPieces.TotemHeight * 0.5f, 0),
                     new Vector3(StopPieces.TotemWidth, StopPieces.TotemHeight, StopPieces.TotemDepth), Colors.White), foot, front, right, Sink, faces);
             else if (IsPiece(p))

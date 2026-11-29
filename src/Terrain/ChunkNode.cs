@@ -383,7 +383,8 @@ public partial class ChunkNode : Node3D
 
     /// <summary>
     /// The tile's stop totems (#2071), replaced with the roads; null removes them. Each is a node of its own (its name, lines and
-    /// timetable from the stop's board, <c>World.Stops.StopBoards</c>, by its place on the Earth), facing the arriving buses.
+    /// timetable from the stop's board, <c>World.Stops.StopBoards</c>, by its place on the Earth), facing the arriving vehicles; a
+    /// stop the data does not name gets its mode's pole (one shared mesh).
     /// </summary>
     public void SetStops(StopBuilder.Spot[]? spots, TileId tile)
     {
@@ -394,11 +395,10 @@ public partial class ChunkNode : Node3D
         foreach (var spot in spots)
         {
             var at = Core.GlobalPos.OfTile(tile, spot.Foot.X, spot.Foot.Y, spot.Foot.Z).Ecef;
-            var totem = new World.Stops.StopTotem(World.Stops.StopBoards.At(at) ?? World.Stops.StopBoards.Plain)
-            {
-                Transform = new Transform3D(Basis.LookingAt(-spot.Front, Vector3.Up), spot.Foot),
-            };
-            _stops.AddChild(totem);
+            // its totem where the timetable data names it, else its mode's plain pole
+            Node3D stop = World.Stops.StopBoards.At(at) is { } board ? new World.Stops.StopTotem(board) : StopFurniture.Node(spot.Pole);
+            stop.Transform = new Transform3D(Basis.LookingAt(-spot.Front, Vector3.Up), spot.Foot);
+            _stops.AddChild(stop);
         }
         AddChild(_stops);
     }

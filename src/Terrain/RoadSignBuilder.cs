@@ -27,7 +27,7 @@ public static class RoadSignBuilder
     /// <summary>The plate's face stands this far in front of the pole's axis, its back this far behind the face.</summary>
     private const float PlateOffset = RoadSigns.PoleDiameter * 0.5f + 0.01f, PlateThickness = 0.01f;
 
-    public static bool IsSign(RoadPointProp p) => p.Type is PointPropType.YieldSign or PointPropType.MainRoadSign or PointPropType.CantonSign or PointPropType.TramStop;
+    public static bool IsSign(RoadPointProp p) => p.Type is PointPropType.YieldSign or PointPropType.MainRoadSign or PointPropType.CantonSign;
 
     /// <summary>Appends every sign of the tile to a road mesh under construction.</summary>
     public static void Append(RoadTile tile, List<Vector3> vertices, List<Color> colors, List<Vector2> uvs,
@@ -37,12 +37,6 @@ public static class RoadSignBuilder
         {
             if (!IsSign(p)) continue;
             var (foot, front, right) = Frame(p);
-            if (p.Type == PointPropType.TramStop)
-            {
-                // the stop furniture family's tram pole (#2071), its plate facing the arriving trams
-                StopFurniture.AppendTo(StopPiece.TramPole, foot, front, right, Sink, vertices, colors, uvs, uv2s, indices);
-                continue;
-            }
             float plate = RoadSigns.PlateHeight(p.Type, p.Variant);
             float top = p.Height, bottom = p.Height - plate;
 
