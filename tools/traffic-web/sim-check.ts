@@ -16,7 +16,7 @@
 // - the same seed gives the same positions (two runs of 2 minutes), another seed others.
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { CAR, MODE_NAMES, RIDER, TRAM, WALKER, buildGraph } from "./src/sim/graph.ts";
+import { CAR, MODE_NAMES, MODE_OF, RIDER, TRAM, WALKER, buildGraph, project } from "./src/sim/graph.ts";
 import type { Mode } from "./src/sim/graph.ts";
 import { Simulation } from "./src/sim/sim.ts";
 import type { Car } from "./src/sim/sim.ts";
@@ -42,7 +42,14 @@ console.log(`[sim-check] ${file}: ${lanes.length} lanes (${per(m => lanes.filter
   + `${graph.destinations.length} destinations; graph in ${((performance.now() - clock) / 1000).toFixed(2)} s`);
 let bad = 0;
 const fail = (msg: string) => { console.log(`  FAIL ${msg}`); bad++; };
-if (graph.unsnapped.length > 0) fail(`endpoints on no lane: ${graph.unsnapped.join(", ")}`);
+// an endpoint with no lane of its mode within 30 m at all (an imported corner without a sidewalk) is the data's, noted; one with lanes
+// near but none its way is a snapping fault
+const bare = (id: number) => { const e = region.endpoints.find(x => x.id === id)!; const m = MODE_OF[e.mode];
+  return !lanes.some(l => (l.modes & m) && l.kind !== "tie" && l.kind !== "island" && project(l, e.at[0], e.at[1]).dist <= 30); };
+const unsnapped = [...new Set(graph.unsnapped)];
+const noLanes = unsnapped.filter(bare), missed = unsnapped.filter(id => !bare(id));
+if (noLanes.length > 0) console.log(`  note: endpoints with no lane of their mode within 30 m: ${noLanes.join(", ")}`);
+if (missed.length > 0) fail(`endpoints on no lane: ${missed.join(", ")}`);
 for (const g of graph.generators) {
   const reach = g.shares.filter(s => g.spots.some(p => isFinite(graph.destinations[s.dest].cost[p.lane])));
   if (reach.length < g.shares.length)

@@ -214,30 +214,47 @@ function changeRanges(lane: Lane, to: Lane | undefined): number[] {
   return kept;
 }
 
-/** Snaps an endpoint onto the road lanes it stands on: those within 30 m going its way (`into`: along its heading, else against). */
+/**
+ * Snaps an endpoint onto the road lanes it stands on: those within 30 m going its way (`into`: along its heading, else against). One
+ * placed inside a junction core, with only junction lanes going its way near it, snaps through the nearest of them: a generator onto
+ * the lane before it, a destination onto the lane after it (an imported design's arm between two close junctions put endpoints there).
+ */
 function snap(lanes: Lane[], e: Endpoint, into: boolean, mode: Mode): Spot[] {
+  // (its way within 45 degrees, else within 60: an arm's endpoint on a curving imported road read its heading 46 degrees off its lanes)
+  return snapWithin(lanes, e, into, mode, 0.7) ?? snapWithin(lanes, e, into, mode, 0.5) ?? [];
+}
+
+function snapWithin(lanes: Lane[], e: Endpoint, into: boolean, mode: Mode, cos: number): Spot[] | null {
   const hx = Math.cos(e.heading), hy = Math.sin(e.heading);
-  let best: { lane: Lane; arc: number; dist: number } | null = null;
+  let best: { lane: Lane; arc: number; dist: number } | null = null, core: { lane: Lane; dist: number } | null = null;
   for (const l of lanes) {
-    if (l.junction || !(l.modes & mode) || l.kind === "tie" || l.kind === "island") continue;
+    if (!(l.modes & mode) || l.kind === "tie" || l.kind === "island") continue;
     const q = project(l, e.at[0], e.at[1]);
     if (q.dist > 30) continue;
     const p = pointAt(l, q.arc);
     const dot = p.dx * hx + p.dy * hy;
-    if (into ? dot < 0.7 : dot > -0.7) continue;
+    if (into ? dot < cos : dot > -cos) continue;
+    if (l.junction) { if (!core || q.dist < core.dist) core = { lane: l, dist: q.dist }; continue; }
     if (!best || q.dist < best.dist) best = { lane: l, arc: q.arc, dist: q.dist };
   }
-  if (!best) return [];
+  if (!best && core) {
+    const via = (into ? core.lane.prev : core.lane.next).map(i => lanes[i]).find(l => !l.junction && (l.modes & mode));
+    if (via) best = { lane: via, arc: into ? Math.max(0, via.length - 15) : Math.min(via.length, 5), dist: core.dist };
+  }
+  if (!best) return null;
+  // (on the lane's open stretch, to a tolerance: an endpoint just past a lane's end projects onto it a hair beyond, and missed it)
+  const onto = (l: Lane, arc: number): number | null => arc >= l.openFrom - 1 && arc <= l.openTo + 1 ? Math.min(l.openTo, Math.max(l.openFrom, arc)) : null;
   if (mode !== CAR) return [{ lane: best.lane.id, arc: best.arc }];
   // every lane beside it the same way, rightmost first
   let first = best.lane;
   while (first.right >= 0) first = lanes[first.right];
   const spots: Spot[] = [];
   for (let l: Lane | undefined = first; l; l = l.left >= 0 ? lanes[l.left] : undefined) {
-    const q = project(l, e.at[0], e.at[1]);
-    if (q.arc >= l.openFrom && q.arc <= l.openTo) spots.push({ lane: l.id, arc: q.arc });
+    const arc = l === best.lane ? best.arc : project(l, e.at[0], e.at[1]).arc;
+    const at = onto(l, arc);
+    if (at !== null) spots.push({ lane: l.id, arc: at });
   }
-  return spots;
+  return spots.length > 0 ? spots : null;
 }
 
 /** Seconds from each lane's start to the destination: a Dijkstra backward over the joins and the lane changes. */

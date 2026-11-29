@@ -23,6 +23,7 @@ const AMBER_BRAKE = 3.0;  // on amber a car stops if it can at this, else it goe
 const HARD_BRAKE = 6.0;   // m/s^2: the most a car brakes for a light it would not clear before the red (a tram: 2.8)
 const LOOK = 120;         // m ahead a mover plans and reads
 const LONGEST = Math.max(...Object.values(MODE_PARAMS).map(p => p.length));   // m: the longest body (a tram's)
+const WALK_NEAR = 4.0;     // m: a walker takes the zones of a crossing this near at the kerb, the others as it nears them
 const ASK_HOLD = 1.5;      // s: an ask for a turn stands this long without being renewed
 const ZIPPER = 2.0;        // s: at a merge, one giving way that has stood this long takes its turn (a zipper)
 const GAP_ACCEPT = 4.5;   // s: one that gives way goes when the other's next is further than this (the game's AcceptGap)
@@ -627,6 +628,17 @@ export class Simulation {
         if (c.gates.length > 0) this.ungate(c);
         break;
       }
+      // a walker on a crossing it holds: the zones further along it, taken as it nears them (it stands before one it cannot take)
+      if (c.mode === WALKER && l.junction && c.claimed.includes(l.id)) {
+        let held = false;
+        for (const z of l.zones) {
+          const toZone = along + z.at;
+          if (z.at <= WALK_NEAR || toZone < -c.len || toZone > brake + WALK_NEAR || c.claims.some(cl => cl.zone === z.id)) continue;
+          if (!this.free(c, l, z)) { stopAt = Math.min(stopAt, Math.max(0, toZone - 0.5)); held = true; break; }
+          this.take(c, l, z, c.odo + along);
+        }
+        if (held) break;
+      }
       // a zebra over this road lane (its zones on a road lane): held before the mover's front reaches it
       if (!l.junction && l.zones.length > 0) {
         let held = false;
@@ -835,13 +847,16 @@ export class Simulation {
     // room past it: a standing queue on the exit's first metres (one moving off the exit leaves room behind it)
     if (exit >= 0 && (c.mode === CAR || c.mode === TRAM))
       for (const e of this.buckets[exit]) if (this.follows(c, e.car) && e.s - e.car.len < c.len + 1.5 + (c.mode === CAR ? END_BAND : 0) && e.car.v < 3) { c.why = "room"; return false; }
-    for (const l of chain) for (const z of l.zones) if (!this.free(c, l, z)) return false;
+    // (a walker takes at the kerb only the zones near it; the far ones as it nears them, standing on the crossing if it must: one
+    // that claimed a whole crossing at the kerb waited 497 s while riders crossed its far end through every 4 s green)
+    const now = (z: Zone) => c.mode !== WALKER || z.at <= WALK_NEAR;
+    for (const l of chain) for (const z of l.zones) if (now(z) && !this.free(c, l, z)) return false;
     if (dry) return true;
     // take them: released when its rear has passed each zone
     let start = c.odo + (lanes[c.lane].length - c.s);
     for (let i = 0; i < k - 1; i++) start += lanes[seq[i + 1]].length;
     for (const l of chain) {
-      for (const z of l.zones) this.take(c, l, z, start);
+      for (const z of l.zones) if (now(z)) this.take(c, l, z, start);
       c.claimed.push(l.id);
       start += l.length;
     }
