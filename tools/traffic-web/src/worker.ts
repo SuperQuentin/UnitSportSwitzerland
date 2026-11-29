@@ -1,5 +1,6 @@
 // #2061: RoadGen in a Web Worker. Starts the .NET WebAssembly runtime (tools/RoadGenWasm, its _framework/ beside the page),
 // builds the traffic-lights test region into the runtime's in-memory file system, times it and posts the JSON export back.
+//   out first: { type: "ready" } (the page sends nothing before it)
 //   in:  { cmd: "build", blocks: number, verbose: boolean }
 //   out: { type: "log", line } ... { type: "done", summary, json: ArrayBuffer, states: ArrayBuffer, startup: number } | { type: "error", message }
 
@@ -9,12 +10,15 @@ const post = (m: unknown, transfer: Transferable[] = []) => (self as unknown as 
 
 let bench: any = null;
 let startup = 0;
+const t0 = performance.now();
+
+// dotnet.js must be imported while this worker has no onmessage handler: it takes a worker that has one for a pthread of a
+// threaded runtime and waits for a start message that never comes (.NET 9; without a handler it is the "sidecar", the runtime's
+// own main thread in a worker). So: import first, then listen, then tell the page it may send.
+const { dotnet } = await import(new URL("../_framework/dotnet.js", import.meta.url).href);
 
 async function start(): Promise<any> {
   if (bench) return bench;
-  const t0 = performance.now();
-  const url = new URL("../_framework/dotnet.js", import.meta.url).href;
-  const { dotnet } = await import(url);
   const runtime = await dotnet.create();
   runtime.setModuleImports("roadgen", { log: (line: string) => post({ type: "log", line }) });
   const exports = await runtime.getAssemblyExports("RoadGenWasm");
@@ -38,3 +42,4 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
     post({ type: "error", message: String((err as Error)?.stack ?? err) });
   }
 };
+post({ type: "ready" });

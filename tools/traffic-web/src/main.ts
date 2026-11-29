@@ -48,7 +48,8 @@ function build() {
   const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
   worker.onmessage = (e: MessageEvent) => {
     const m = e.data;
-    if (m.type === "log") log(m.line);
+    if (m.type === "ready") worker.postMessage({ cmd: "build", blocks: Number(params.get("blocks") ?? 3), verbose: params.has("verbose") });
+    else if (m.type === "log") log(m.line);
     else if (m.type === "error") { statusEl.textContent = "Build failed (see the log)."; log(m.message); }
     else if (m.type === "done") {
       const wall = (performance.now() - started) / 1000;
@@ -56,14 +57,18 @@ function build() {
       log(m.summary);
       statusEl.innerHTML = `Built in this browser: ${wall.toFixed(1)} s in all (runtime start ${m.startup.toFixed(1)} s).<br>` +
         escapeHtml(m.summary.replace("[bench] ", ""));
-      (window as any).regionJson = json;         // for the checks (page_check)
+      crypto.subtle.digest("SHA-256", m.json).then((d: ArrayBuffer) => {
+        const hex = [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+        log(`[page] region.json from the worker: ${m.json.byteLength} bytes, sha256 ${hex}`);
+        (window as any).regionSha = hex;
+      });
+      (window as any).regionJson = json;         // for the checks
       (window as any).signalStates = new TextDecoder().decode(m.states);
       load(JSON.parse(json));
       worker.terminate();
     }
   };
   worker.onerror = e => { statusEl.textContent = "Worker error: " + e.message; };
-  worker.postMessage({ cmd: "build", blocks: Number(params.get("blocks") ?? 3), verbose: params.has("verbose") });
 }
 
 function escapeHtml(s: string) {
