@@ -12,7 +12,7 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 On a region rewritten with this PR (after `--rail-stations` and a fresh `--osm-overlay`), in a window, at Prilly-Malley (`--at 2535850,1153150`) and Lausanne (`--at 2537870,1152045`).
 
 - [ ] F9, Traffic → "Rail platforms" → cyan outlines (OSM) along the platforms you see on the ground, each with a yellow edge line on the track side about 1.7 m from the track centre, and a readable "Prilly-Malley · 1" label; nothing drawn over a track.
-- [ ] At Lausanne → orange generated platforms beside the main pair only (OSM's real ones are relations the overlay does not read yet), none over another track.
+- [ ] At Lausanne → four green island outlines (refs 1/70, 3/4, 5/6, 7/8) on the real platforms, yellow edges on both sides, no edge line on a track.
 
 ## Boarding a server-run vehicle (#2105 B1, the contract)
 

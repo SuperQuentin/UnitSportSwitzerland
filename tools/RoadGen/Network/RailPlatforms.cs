@@ -23,10 +23,15 @@ using UnitSport.Tools.RoadGen.Geometry;
 /// </summary>
 public static class RailPlatforms
 {
-    public const double StationReach = 250, EdgeReach = 2.5, MinEdgeM = 5, GeneratedReach = 60, GeneratedLength = 150;
+    public const double StationReach = 250, EdgeReach = 2.5, MinEdgeM = 15, GeneratedReach = 60, GeneratedLength = 150;
     /// <summary>A station with no platform of its own whose tracks have one this near shares it (two stops of one station).</summary>
     public const double SharedReach = 150;
     public const double LineWidth = 4, GeneratedWidth = 3.5, StandardOffset = 1.70, MetreOffset = 1.35;
+    /// <summary>
+    /// The least edge offset written (m): OSM outlines are rough and some lie closer to the track than a train's half width
+    /// (Lausanne's down to 1.16 m); such an edge is moved out to this, standard gauge and metre gauge.
+    /// </summary>
+    public const double StandardMinOffset = 1.60, MetreMinOffset = 1.25;
     public const float StandardHeight = 0.55f, MetreHeight = 0.35f;
     private const double Parallel = 0.94, Step = 1, OutlineStep = 5;
 
@@ -46,11 +51,15 @@ public static class RailPlatforms
     /// A planned platform: its record, its middle, each edge's two ends on its track (tile-local x, z in the lines' frame, for the
     /// edge's metres along the tile's own segment once cut), whether the block writes it.
     /// </summary>
-    public sealed record PlannedPlatform(RoadPlatform Platform, Vec2 Middle, (float AX, float AZ, float BX, float BZ)[] Ends, bool Write);
+    public sealed record PlannedPlatform(RoadPlatform Platform, Vec2 Middle, (float AX, float AZ, float BX, float BZ)[] Ends, bool Write)
+    {
+        /// <summary>Each edge's offset as measured on OSM's outline, before the least offset (<see cref="StandardMinOffset"/>).</summary>
+        public double[] Measured { get; init; } = [];
+    }
 
     public sealed class Stats
     {
-        public int Stations, Osm, OsmNoTrack, OsmFar, Generated, Crowded, Island, Covered, Edges, NoPlatform, Shared;
+        public int Stations, Osm, OsmNoTrack, OsmFar, Generated, Crowded, Island, Covered, Edges, NoPlatform, Shared, MovedOut;
         public readonly List<double> Offsets = new();
 
         public string Format()
@@ -58,7 +67,7 @@ public static class RailPlatforms
             var o = Offsets.Order().ToList();
             double P(double q) => o.Count == 0 ? 0 : o[Math.Min(o.Count - 1, (int)(q * o.Count))];
             return string.Create(CultureInfo.InvariantCulture,
-                $"    stations and platforms (#2063): {Stations:N0} stations, {Osm + Generated:N0} platforms: {Osm:N0} from OSM ({Island:N0} island, {Covered:N0} covered), {Generated:N0} generated ({Crowded:N0} left out: a track on either side, or under 20 m of track); {Edges:N0} edges; OSM edge offset median {P(0.5):F2} m (p10 {P(0.1):F2}, p90 {P(0.9):F2}, {o.Count:N0} edges); {NoPlatform:N0} stations with no platform, {Shared:N0} sharing a neighbour's (within {SharedReach} m); {OsmNoTrack:N0} OSM platforms with no track within {EdgeReach} m, {OsmFar:N0} farther than {StationReach} m from a station");
+                $"    stations and platforms (#2063): {Stations:N0} stations, {Osm + Generated:N0} platforms: {Osm:N0} from OSM ({Island:N0} island, {Covered:N0} covered), {Generated:N0} generated ({Crowded:N0} left out: a track on either side, or under 20 m of track); {Edges:N0} edges; OSM edge offset measured median {P(0.5):F2} m (p10 {P(0.1):F2}, p90 {P(0.9):F2}, {o.Count:N0} edges; {MovedOut:N0} moved out to {StandardMinOffset}/{MetreMinOffset} m); {NoPlatform:N0} stations with no platform, {Shared:N0} sharing a neighbour's (within {SharedReach} m); {OsmNoTrack:N0} OSM platforms with no track within {EdgeReach} m, {OsmFar:N0} farther than {StationReach} m from a station");
         }
     }
 
@@ -169,7 +178,11 @@ public static class RailPlatforms
             if (planned.Platform.Has(PlatformFlags.Island)) stats.Island++;
             if (planned.Platform.Has(PlatformFlags.Covered)) stats.Covered++;
             stats.Edges += planned.Platform.Edges.Length;
-            foreach (var e in planned.Platform.Edges) stats.Offsets.Add(e.Offset);
+            for (int k = 0; k < planned.Measured.Length; k++)
+            {
+                stats.Offsets.Add(planned.Measured[k]);
+                if (planned.Measured[k] < planned.Platform.Edges[k].Offset - 1e-4) stats.MovedOut++;
+            }
         }
 
         // the stretches of track a platform already stands by (plan metres), so a generated one never doubles one
@@ -367,7 +380,8 @@ public static class RailPlatforms
             for (int j = i + 1; j < normals.Count; j++)
                 if (normals[i].Dot(normals[j]) < -0.5) { island = true; break; }
         var flags = PlatformFlags.Osm | (island ? PlatformFlags.Island : 0) | (p.Covered ? PlatformFlags.Covered : 0);
-        var edges = found.Select(f => new PlatformEdge(-1, f.Line.Track.TrackId, f.Side, (float)f.From, (float)f.To, (float)f.Offset, f.Line.Track.Rail?.TrackRef)).ToArray();
+        var edges = found.Select(f => new PlatformEdge(-1, f.Line.Track.TrackId, f.Side, (float)f.From, (float)f.To,
+            (float)Math.Max(f.Offset, f.Line.Narrow ? MetreMinOffset : StandardMinOffset), f.Line.Track.Rail?.TrackRef)).ToArray();
         var ends = found.Select(f => Ends(f.Line, f.From, f.To, local)).ToArray();
         var record = new RoadPlatform
         {
@@ -376,7 +390,7 @@ public static class RailPlatforms
             Outline = Outline(ring, found.Select(f => f.Line).ToList(), local), Edges = edges,
         };
         var centre = RingMean(ring);
-        return new PlannedPlatform(record, centre, ends, inBlock(centre));
+        return new PlannedPlatform(record, centre, ends, inBlock(centre)) { Measured = found.Select(f => f.Offset).ToArray() };
     }
 
     private static (float, float, float, float) Ends(Line line, double from, double to, Func<Vec2, double, (float X, float Y, float Z)> local)

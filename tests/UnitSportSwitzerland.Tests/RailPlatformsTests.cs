@@ -59,6 +59,16 @@ public class RailPlatformsTests
     }
 
     [Fact]
+    public void An_outline_drawn_too_close_to_its_track_is_moved_out_to_the_least_offset()
+    {
+        var (_, platforms, stats) = Plan([East(1, 0)], [Rect(-60, 60, 1.2, 6.2)]);
+        var pp = Assert.Single(platforms);
+        Assert.Equal(1.2, Assert.Single(pp.Measured), 0.05);
+        Assert.Equal(RailPlatforms.StandardMinOffset, Assert.Single(pp.Platform.Edges).Offset, 0.001);
+        Assert.Equal(1, stats.MovedOut);
+    }
+
+    [Fact]
     public void A_platform_between_two_tracks_is_an_island()
     {
         var (_, platforms, stats) = Plan([East(1, 0), East(3, 10)], [Rect(-80, 80, 1.7, 8.3)], stationY: 5);
