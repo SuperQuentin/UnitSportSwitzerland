@@ -8,7 +8,11 @@ and phase 3 (the editor) build on it. `tools/RoadGen/Export/JsonWriter.cs`, no r
 WebAssembly (`roadgen-wasm`).
 
 - **Command**: `RoadGen --export-json OUT --chunks <region>` writes `OUT/region.json` and `OUT/signal_states.json` (the check
-  below). `RoadGen --region-bench DIR` builds the test region into `DIR/region`, exports it and writes both into `DIR`.
+  below). `RoadGen --region-bench DIR` builds the test region into `DIR/region`, exports it and writes both into `DIR`;
+  `--bench-design FILE` a design document (#2069) in memory instead. In code: `JsonWriter.Region.Read(chunkDir)`, or
+  `Region.FromTiles(build.RoadTiles, compiled.OriginE, compiled.OriginN, compiled.Places.Places)` for a `DesignBuild`, then
+  `JsonWriter.Write(region)`. A design's in-memory build has no traffic endpoints yet (the file build writes them after the network
+  stage): its `endpoints` is empty.
 - **Size**: the test region (31 road tiles, 29 lit junctions): 4.1 MB, 690 KB gzipped. `plan` is three quarters of it
   (paint 1.2 MB, area props 1.0 MB, bands 0.7 MB); `signals` 0.6 MB, `junctionPaths` 0.34 MB, `segments` 0.34 MB.
 - **Check**: `node tools/traffic-web/check.ts DIR [OTHER]`: the page's `stateAt` (`tools/traffic-web/src/signals.ts`) against
