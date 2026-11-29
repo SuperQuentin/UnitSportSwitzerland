@@ -7,6 +7,15 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Timetabled buses on the real line ([#2068](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2068), [#2064](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2064))
+
+In a window, Cartoon, `--date 2027-07-15 --time 12`, the terrain with the line baked (`--chunks D:/...`), on foot or in a car along the line.
+
+- [ ] Wait at a stop sign of the line → a bus pulls up with its front at the sign and its doors on the kerb side, stands, pulls away gently; never through a red.
+- [ ] Drive behind a bus → you queue behind it at its stops and lights without overlapping its 12 m body; cars behind you do the same.
+- [ ] Two players at the same stop (a server and two clients) → both see the same trip arrive within a few seconds and metres of each other.
+- [ ] Watch a bus for a while from up close → it never jumps (it is put back on time only when nobody is within 400 m).
+
 ## The flip to earth: an old save's stores ([#1727](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/1727), [#1726](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1726))
 
 On a copy of a real player's `user://` from before the flip (containers with parked cars, an adventure file with opened chests, the phone's recents), host a game with no `--frame`.
