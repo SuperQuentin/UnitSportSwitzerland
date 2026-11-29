@@ -12,19 +12,18 @@ namespace UnitSport.Net;
 /// <list type="bullet">
 /// <item><b>sync</b>: one node per vehicle with its own <see cref="MultiplayerSynchronizer"/> (<see cref="TrafficNetProtoCar"/>),
 /// as a replicated body is today: three ECEF doubles, an ENU velocity, a true heading, the state's server time.</item>
-/// <item><b>batch</b>: no node per vehicle; one unreliable RPC per peer per interval with every vehicle's state packed in
-/// 20 bytes (id, kind, flags, the ENU offset from an ECEF anchor in floats, heading, speed), at most
-/// <see cref="PerPacket"/> to a packet.</item>
+/// <item><b>batch</b>: no node per vehicle; one unreliable RPC per peer per interval, the states in the server traffic's own
+/// packets (<see cref="TrafficWire"/>: <see cref="TrafficWire.StateBytes"/> bytes a vehicle, at most
+/// <see cref="TrafficWire.MaxStates"/> to a packet).</item>
 /// </list>
-/// A client interpolates each vehicle (Hermite between the two states round its render time, <c>--tpdelay</c> behind the
-/// server clock, 2 intervals by default) and compares the picture with where the vehicle truly is (the motion is analytic,
+/// A client interpolates each vehicle (<see cref="TrafficTrack"/>, <c>--tpdelay</c> behind the server clock, 2 intervals by
+/// default) and compares the picture with where the vehicle truly is (the motion is analytic,
 /// the same on every peer), and prints what it received a second (ENet bytes and packets), the states a second and the
 /// error. Nothing is drawn; the server's own cost a send is printed every 5 s.
 /// </summary>
 public partial class TrafficNetProto : Node
 {
     public const string NodeName = "TrafficNetProto";
-    public const int PerPacket = 60;
     public static bool Requested => CmdArgs.Has("--trafficnetproto");
 
     private readonly bool _server;
@@ -104,7 +103,7 @@ public partial class TrafficNetProto : Node
             {
                 var (p, v) = Truth(car.Index, now);
                 car.NetX = AX + p.X; car.NetY = AY + p.Y; car.NetZ = AZ + p.Z;
-                car.NetVel = v; car.NetYaw = Mathf.Atan2(v.X, v.Z); car.NetTime = now;
+                car.NetVel = v; car.NetYaw = Mathf.Atan2(-v.X, -v.Z); car.NetTime = now;
             }
         }
         else
@@ -114,9 +113,9 @@ public partial class TrafficNetProto : Node
             {
                 _sendTimer += 1.0 / _hz;
                 if (_sendTimer < 0) _sendTimer = 0;
-                for (int from = 0; from < _count; from += PerPacket)
+                for (int from = 0; from < _count; from += TrafficWire.MaxStates)
                 {
-                    byte[] packet = Pack(now, from, System.Math.Min(_count, from + PerPacket));
+                    byte[] packet = Pack(now, from, System.Math.Min(_count, from + TrafficWire.MaxStates));
                     foreach (int peer in Multiplayer.GetPeers()) RpcId(peer, MethodName.Snap, packet);
                 }
             }
@@ -132,19 +131,18 @@ public partial class TrafficNetProto : Node
         }
     }
 
-    private static byte[] Pack(double now, int from, int to)
+    // the packets through the server traffic's own format (#2062 P3: TrafficWire), at most TrafficWire.MaxStates a packet
+    private readonly TrafficWire.State[] _pack = new TrafficWire.State[256];
+
+    private byte[] Pack(double now, int from, int to)
     {
-        var buf = new byte[8 + 24 + 2 + (to - from) * 20];
-        var w = new System.IO.BinaryWriter(new System.IO.MemoryStream(buf));
-        w.Write(now); w.Write(AX); w.Write(AY); w.Write(AZ); w.Write((ushort)(to - from));
         for (int i = from; i < to; i++)
         {
             var (p, v) = Truth(i, now);
-            w.Write((ushort)i); w.Write((byte)0); w.Write((byte)0);
-            w.Write(p.X); w.Write(p.Y); w.Write(p.Z);
-            w.Write((short)Mathf.RoundToInt(Mathf.Atan2(v.X, v.Z) / Mathf.Pi * 32767f));
-            w.Write((ushort)Mathf.RoundToInt(v.Length() * 100f));
+            _pack[i - from] = new TrafficWire.State((uint)i, p, Mathf.Atan2(-v.X, -v.Z), 0f, v.Length(), TrafficWire.Flags.None);
         }
+        var buf = new byte[TrafficWire.Size(TrafficWire.Block.States, to - from)];
+        TrafficWire.WriteStates(buf, now, AX, AY, AZ, 0, _pack.AsSpan(0, to - from));
         return buf;
     }
 
@@ -152,38 +150,28 @@ public partial class TrafficNetProto : Node
     private void Snap(byte[] packet)
     {
         if (!double.IsNaN(_measureFrom)) _payload += packet.Length;
-        var r = new System.IO.BinaryReader(new System.IO.MemoryStream(packet));
-        double t = r.ReadDouble();
-        r.ReadDouble(); r.ReadDouble(); r.ReadDouble();
-        int n = r.ReadUInt16();
-        for (int k = 0; k < n; k++)
+        if (TrafficWire.ReadHeader(packet) is not { Block: TrafficWire.Block.States } h) return;
+        for (int k = 0; k < h.Count; k++)
         {
-            int id = r.ReadUInt16(); r.ReadByte(); r.ReadByte();
-            var p = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-            float yaw = r.ReadInt16() / 32767f * Mathf.Pi, speed = r.ReadUInt16() / 100f;
-            Push(id, t, p, new Vector3(Mathf.Sin(yaw), 0f, Mathf.Cos(yaw)) * speed);
+            var s = TrafficWire.ReadState(packet, k);
+            Push((int)s.Id, h.Time, s.Offset, s.Yaw, s.Speed);
         }
     }
 
     // ---- client -------------------------------------------------------------------------
 
-    private struct State { public double T; public Vector3 P, V; }
-    private readonly Dictionary<int, (State A, State B)> _states = new();
+    private readonly Dictionary<int, TrafficTrack> _tracks = new();
     private long _received, _payload;
     private double _measureFrom = double.NaN, _firstState = double.NaN;
     private readonly List<float> _errors = new();
     private int _extrapolated, _samples;
     private bool _done;
 
-    private void Push(int id, double t, Vector3 p, Vector3 v)
+    private void Push(int id, double t, Vector3 p, float yaw, float speed)
     {
-        var s = new State { T = t, P = p, V = v };
-        if (_states.TryGetValue(id, out var pair))
-        {
-            if (t <= pair.B.T) return;
-            _states[id] = (pair.B, s);
-        }
-        else _states[id] = (s, s);
+        if (!_tracks.TryGetValue(id, out var track)) _tracks[id] = track = new TrafficTrack();
+        if (t <= track.Newest) return;
+        track.Push(t, p, yaw, 0f, speed, jumped: false);
         if (double.IsNaN(_firstState)) _firstState = ClockSync.LocalNow;
         if (!double.IsNaN(_measureFrom)) _received++;
     }
@@ -198,7 +186,8 @@ public partial class TrafficNetProto : Node
             if (!IsInstanceValid(car) || car.NetTime == 0) continue;
             if (_lastSync.TryGetValue(car.Index, out double last) && last == car.NetTime) continue;
             _lastSync[car.Index] = car.NetTime;
-            Push(car.Index, car.NetTime, new Vector3((float)(car.NetX - AX), (float)(car.NetY - AY), (float)(car.NetZ - AZ)), car.NetVel);
+            var v = car.NetVel;
+            Push(car.Index, car.NetTime, new Vector3((float)(car.NetX - AX), (float)(car.NetY - AY), (float)(car.NetZ - AZ)), Mathf.Atan2(-v.X, -v.Z), v.Length());
         }
         // (with no vehicles, the baseline: from the clock's sync)
         if (_count == 0 && double.IsNaN(_firstState) && ClockSync.Synced) _firstState = ClockSync.LocalNow;
@@ -216,17 +205,10 @@ public partial class TrafficNetProto : Node
             return;
         }
         double tr = ClockSync.ServerNow - _delay;
-        foreach (var (id, (a, b)) in _states)
+        foreach (var (id, track) in _tracks)
         {
-            Vector3 at;
-            if (tr >= b.T || a.T == b.T) { at = b.P + b.V * (float)System.Math.Min(tr - b.T, 0.25); if (tr > b.T) _extrapolated++; }
-            else if (tr <= a.T) at = a.P;
-            else
-            {
-                float h = (float)(b.T - a.T), u = (float)((tr - a.T) / (b.T - a.T));
-                float u2 = u * u, u3 = u2 * u;
-                at = (2 * u3 - 3 * u2 + 1) * a.P + (u3 - 2 * u2 + u) * h * a.V + (-2 * u3 + 3 * u2) * b.P + (u3 - u2) * h * b.V;
-            }
+            if (!track.At(tr, out var at, out _, out _)) continue;
+            if (tr > track.Newest) _extrapolated++;
             _samples++;
             if (_errors.Count < 2_000_000) _errors.Add((at - Truth(id, tr).Pos).Length());
         }
@@ -241,7 +223,7 @@ public partial class TrafficNetProto : Node
         _done = true;
         Log(string.Create(CultureInfo.InvariantCulture,
             $"RESULT: ok ({_count} vehicles, {(_batch ? "batch" : "sync")}, {_hz:F0} Hz, delay {_delay:F3} s: received {bytes / secs:F0} B/s in {packets / secs:F0} packets/s, "
-            + $"payload {_payload / secs:F0} B/s, {_received / secs:F0} states/s for {_states.Count} vehicles, error mean {mean:F3} m p99 {p99:F3} m max {max:F3} m, extrapolated {100.0 * _extrapolated / System.Math.Max(1, _samples):F1} % of {_samples} samples, rtt {ClockSync.Rtt * 1000:F1} ms)"));
+            + $"payload {_payload / secs:F0} B/s, {_received / secs:F0} states/s for {_tracks.Count} vehicles, error mean {mean:F3} m p99 {p99:F3} m max {max:F3} m, extrapolated {100.0 * _extrapolated / System.Math.Max(1, _samples):F1} % of {_samples} samples, rtt {ClockSync.Rtt * 1000:F1} ms)"));
         GetTree().Quit(0);
     }
 }

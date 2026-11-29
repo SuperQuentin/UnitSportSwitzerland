@@ -78,6 +78,10 @@
     <Compile Include="..\..\src\Terrain\CollisionReach.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Net\Regions\RegionPlanner.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Net\BodySight.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- #2062: the server traffic's packets, interest and client tracks (Godot maths only) -->
+    <Compile Include="..\..\src\Net\TrafficWire.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Net\TrafficInterest.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Net\TrafficTrack.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\FillDomain.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Styles\ZoomRule.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\SimClock.cs" Link="Game\%(Filename)%(Extension)" />
