@@ -384,7 +384,7 @@ public partial class SteamerService : Node
         }
 
         /// <summary>The docking assist works over this last stretch to a landing (m).</summary>
-        public const float AssistFrom = 400f;
+        public const float AssistFrom = 600f;
 
         /// <summary>The speed it comes in at over <see cref="AssistFrom"/> (m/s): SLOW AHEAD's.</summary>
         public const float ApproachSpeed = 3.0f;

@@ -63,6 +63,25 @@ public class BoatRouteTests
     }
 
     [Fact]
+    public void The_route_check_walks_the_hull_and_its_turns()
+    {
+        var lake = new Lake();
+        var plan = BoatRoute.Plan([new BoatRoute.Berth(1000, 300, 90, Water, "a"), new BoatRoute.Berth(3000, 300, 90, Water, "b")], lake);
+        Assert.NotNull(plan);
+        // the planned route never runs the hull aground (its hairpin round the headland's tip is a turn the check reports;
+        // the real lines' routes are checked turn and depth in the transit step's log)
+        var ok = BoatRoute.Check(plan!.Value.Points, plan.Value.At, lake);
+        Assert.True(ok.ShallowSpots == 0, ok.ToString());
+        // straight over the headland: aground; a hairpin on the open lake: too tight
+        var over = new List<(double E, double N, double Z)> { (1000, 1000, Water), (3000, 1000, Water) };
+        var dry = BoatRoute.Check(over, [], lake);
+        Assert.True(dry.ShallowSpots > 0, dry.ToString());
+        var hairpin = new List<(double E, double N, double Z)> { (1000, 1700, Water), (1400, 1700, Water), (1000, 1650, Water) };
+        var tight = BoatRoute.Check(hairpin, [], lake);
+        Assert.True(tight.TightSpots > 0, tight.ToString());
+    }
+
+    [Fact]
     public void No_path_through_dry_land_gives_null()
     {
         // two lakes split by a dry band

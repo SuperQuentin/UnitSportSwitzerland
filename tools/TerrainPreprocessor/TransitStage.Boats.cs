@@ -69,6 +69,9 @@ public static partial class TransitStage
                 why = $"pattern {pi}: no water path between its berths";
                 return null;
             }
+            // the route walked with the hull on it before anything sails it
+            var check = BoatRoute.Check(points, at, shore);
+            Log($"  route check: {(check.Ok ? "ok" : "FAILED")}: {check}");
             var pattern = new TransitPattern { Headsign = hp.Headsign };
             double d = 0;
             for (int i = 0; i < points.Count; i++)
