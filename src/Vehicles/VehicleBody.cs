@@ -316,6 +316,14 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
                 AddChild(_engineSound);
             }
         }
+        else if (Ride is Train)
+        {
+            // a parked train (#2135) headless too: its cars are its collision, posed on the track wherever there are rails
+            _visual = Ride.BuildParkedVisual(1);
+            _visual.Name = "Visual";
+            AddChild(_visual);
+            TrainBoxesOff();
+        }
         else if (Ride is Truck or ParkedTrailer or Boat or Airliner { Walkable: true })
         {
             // Headless (the server, a check) nothing is drawn, but the frame the model would stand in

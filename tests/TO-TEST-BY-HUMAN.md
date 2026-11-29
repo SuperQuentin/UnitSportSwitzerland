@@ -1535,3 +1535,14 @@ In a window, Cartoon, `--date 2027-07-15 --time 14`, beside a real line (Valais:
 On tiles rewritten with #2063 phase 4 (`RNOD`), `--seat train:1` beside a station throat (Lausanne, `--at 2537300,1152190`).
 
 - [ ] Drive toward a facing turnout with A or D set → the train takes the side you set at the record's diverging speed (the HUD's "switch ... diverging NN"); from the straight leg it never takes the diverging one backwards; over a diamond it keeps straight on.
+
+## A parked train ([#2142](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2142), [#2135](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2135))
+
+In a window, Cartoon, `--date 2027-07-15 --time 14`, `--seat train:0` beside a real line (Valais: `--frame flat --chunks D:/UnitSportSwitzerland/terrain_chunks`, by the Sion line) or the fixture with `--world flat --traincheck 0,shots`. Checked headless (`--traincheck`) and over loopback (`tools/trainnetcheck.sh`) only.
+
+- [ ] E while the train runs above walking pace → "Stop the train to get out", you stay in the cab; stopped, E → you step down beside the cab's door and the train stays where it stood, on the rails in a curve too, not in a straight line.
+- [ ] Walk into its cars, try to walk through a coupling → solid; push it with a car → it does not move.
+- [ ] E at the cab's door (the prompt bar says "Get in the train") → back in the cab, the same train facing the same way; W drives it off along the same track.
+- [ ] Walk the length of a FLIRT or an InterCity to the far end's cab, E → you drive from that end (the head lamps there, the line ahead through that windscreen); a goods train offers only its engine.
+- [ ] A second player watching → your parked train on the rails on their screen too, gone the moment you get back in; with a pad (Y) and in VR (the grip at the cab's door) the same.
+- [ ] Park it, walk 300 m away and come back → still on the rails (posed once, not every frame); on a real line, park it, let the tiles around it reload (walk far and back) → on the rails again.

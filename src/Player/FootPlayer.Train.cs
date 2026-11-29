@@ -361,13 +361,14 @@ public partial class FootPlayer
         if (_visual is TrainVisual vis) foreach (var car in vis.Cars) AddCollisionExceptionWith(car);
     }
 
-    /// <summary>Down from the cab (#71): beside the leading car's door on the ground.</summary>
+    /// <summary>Down from the cab (#71): beside its door on the ground, where getting in again finds it (#2135).</summary>
     private void LeaveTrain(Train train)
     {
         var frame = GlobalTransform;
         var right = frame.Basis.X with { Y = 0 };
         right = right.LengthSquared() > 1e-6f ? right.Normalized() : Vector3.Right;
-        var spot = frame.Origin + right * 2.6f + Vector3.Up * 0.5f;
+        var door = (_visual as TrainVisual)?.CabDoor(far: false) ?? frame.Origin;
+        var spot = door + right * 2.4f + Vector3.Up * 0.5f;
         train.Path = null;
         TrackLegs = [];
         if (_trainHud?.GetParent() is { } layer) { layer.QueueFree(); _trainHud = null; _trainShown = ""; }
