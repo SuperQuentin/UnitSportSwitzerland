@@ -212,12 +212,13 @@ public partial class SteamerService : Node
             return Watcher?.Invoke() is { } w && w.DistanceSquaredTo(world) < range * range;
         }
 
-        /// <summary>Anybody walking its decks (they are aboard the captain's ride: <see cref="FootPlayer.DeckOn"/> is the captain's id).</summary>
+        /// <summary>Anybody walking its decks (they are aboard the captain's ride: <see cref="FootPlayer.DeckOn"/> names the captain's body).</summary>
         public bool Boarded()
         {
             if (Captain == null) return false;
-            string id = Captain.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            foreach (var h in Humans()) if (h.DeckOn == id || h.RidingWith == Captain.Id) return true;
+            // a driven steamer's riders name its host's body (the contract's DeckKey, #2105)
+            string key = Captain.Body.Name;
+            foreach (var h in Humans()) if (h.DeckOn == key || h.RidingWith == Captain.Id) return true;
             return false;
         }
 

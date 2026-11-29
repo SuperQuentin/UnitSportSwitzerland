@@ -74,9 +74,25 @@ public partial class SteamerLineCheck : Node
 
     private async Task Steps()
     {
-        if (!await Until(() => SteamerService.Instance is { Vessels.Count: > 0 } && _local() != null, 60))
+        if (!await Until(() => SteamerService.Instance is { Vessels.Count: > 0 }, 120))
         {
             Expect(false, "a boat line with steamers (transit_lines.json or --steamer-lines)");
+            return;
+        }
+        // the client starts in the fly camera: on foot, at the landing
+        int tries = 0;
+        if (!await Until(() =>
+            {
+                if (_local() is { } p && p.IsOnFloor()) return true;
+                if (_local() == null && tries++ % 25 == 12)
+                {
+                    Input.ParseInputEvent(new InputEventAction { Action = PlayerInput.ToggleMode, Pressed = true });
+                    Input.ParseInputEvent(new InputEventAction { Action = PlayerInput.ToggleMode, Pressed = false });
+                }
+                return false;
+            }, 300))
+        {
+            Expect(false, "the player on foot at the landing");
             return;
         }
         var service = SteamerService.Instance!;
