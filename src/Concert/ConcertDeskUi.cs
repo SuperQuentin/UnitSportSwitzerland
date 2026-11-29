@@ -63,7 +63,7 @@ public partial class ConcertDeskUi : CanvasLayer
         _player = player;
         _chat = chat;
         Name = "ConcertDesk";
-        Layer = 12;
+        Layer = 16;   // above the chat (15): its lines drew over the cards
     }
 
     public static ConcertDeskUi Create(Func<FootPlayer?> player, Func<ChatManager?> chat) => Instance = new ConcertDeskUi(player, chat);
@@ -137,7 +137,7 @@ public partial class ConcertDeskUi : CanvasLayer
         dim.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         _root.AddChild(dim);
         _panel = new PanelContainer();
-        _panel.AddThemeStyleboxOverride("panel", UiTheme.GlassPanel(0.95f, 12, 16));
+        _panel.AddThemeStyleboxOverride("panel", UiTheme.GlassPanel(1f, 12, 16));
         _root.AddChild(_panel);
         var col = UiKit.VBox(8);
         _panel.AddChild(col);
@@ -211,7 +211,7 @@ public partial class ConcertDeskUi : CanvasLayer
 
     private static Button TabButton(string name, ButtonGroup group)
     {
-        var b = new Button { Text = name, ToggleMode = true, ButtonGroup = group, FocusMode = Control.FocusModeEnum.All, CustomMinimumSize = new Vector2(96, 36) };
+        var b = new Button { Text = name, ToggleMode = true, ButtonGroup = group, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(96, 36) };   // LB / RB / PgUp / PgDn and the mouse switch tabs: the pad focus ring is only ever on a control of the page
         var normal = UiTheme.Flat(new Color(0, 0, 0, 0), 6, 14, 6);
         var on = UiTheme.Flat(new Color(UiTheme.Amber, 0.12f), 6, 14, 6);
         on.BorderColor = UiTheme.Amber;
@@ -257,6 +257,9 @@ public partial class ConcertDeskUi : CanvasLayer
         HoldProgram(IsOpen && CurrentTab == "cameras");
         if (IsOpen) Refresh();
     }
+
+    /// <summary>The pad's focus on the first control of the page in front.</summary>
+    private void FocusPage() => _tabs[_current].Page.FindNextValidFocus()?.GrabFocus();
 
     // ---- building blocks -----------------------------------------------------------------------------
 
@@ -437,7 +440,7 @@ public partial class ConcertDeskUi : CanvasLayer
     private sealed class Card
     {
         public PanelContainer Box = null!;
-        public Label Name = null!, Who = null!, Air = null!;
+        public Label Name = null!, Who = null!, Air = null!, Off = null!;
         public TextureRect Thumb = null!;
         public Button Cut = null!, Operate = null!;
         public StyleBoxFlat Rest = null!, Live = null!;
@@ -486,9 +489,12 @@ public partial class ConcertDeskUi : CanvasLayer
             // the live thumbnail is the program viewport (already rendered for the program view and NDI),
             // on the camera on air only: no camera of its own renders for a card
             var thumbBox = new PanelContainer { CustomMinimumSize = new Vector2(0, 80), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            thumbBox.AddThemeStyleboxOverride("panel", UiTheme.Flat(new Color(0, 0, 0, 0.45f), 6, 0, 0));
+            thumbBox.AddThemeStyleboxOverride("panel", UiTheme.Flat(new Color(1, 1, 1, 0.04f), 6, 0, 0, UiTheme.Hairline, 1));
             c.Thumb = new TextureRect { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, MouseFilter = Control.MouseFilterEnum.Ignore };
             thumbBox.AddChild(c.Thumb);
+            c.Off = UiKit.Text("OFF AIR", UiTheme.FontSmall, UiTheme.TextFaint, align: HorizontalAlignment.Center);
+            c.Off.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            thumbBox.AddChild(c.Off);
             c.Air = UiKit.Text("", UiTheme.FontTiny, UiTheme.Bad, bold: true, align: HorizontalAlignment.Center);
             c.Air.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
             thumbBox.AddChild(c.Air);
@@ -558,6 +564,7 @@ public partial class ConcertDeskUi : CanvasLayer
                 c.OnAir = onAir;
                 c.Box.AddThemeStyleboxOverride("panel", onAir ? c.Live : c.Rest);
                 c.Air.Text = onAir ? "ON AIR" : "";
+                c.Off.Visible = !onAir;
             }
             string act = mine ? "Leave" : "Operate";
             if (c.Operate.Text != act) c.Operate.Text = act;
@@ -730,7 +737,7 @@ public partial class ConcertDeskUi : CanvasLayer
         UiFocus.Set(this, true);
         HoldProgram(CurrentTab == "cameras");
         Refresh();
-        Callable.From(() => _tabs[_current].Tab.GrabFocus()).CallDeferred();
+        Callable.From(FocusPage).CallDeferred();
     }
 
     public void Close()
@@ -810,7 +817,7 @@ public partial class ConcertDeskUi : CanvasLayer
         if (step == 0) return;
         int next = (_current + step + _tabs.Count) % _tabs.Count;
         ShowTab(next);
-        _tabs[next].Tab.GrabFocus();
+        FocusPage();
         GetViewport().SetInputAsHandled();
     }
 }
