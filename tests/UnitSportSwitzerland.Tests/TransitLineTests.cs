@@ -202,6 +202,75 @@ public class TransitLineTests
     }
 
     [Fact]
+    public void LinesFile_ModesAndTheTypicalDay()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"transit_lines_{Guid.NewGuid():N}.txt");
+        File.WriteAllText(path, "# comment\n881:8   # line 8\n\nTransports Publics Genevois:12\n");
+        try
+        {
+            Assert.Equal([new Gtfs.LineKey("881", "8"), new Gtfs.LineKey("Transports Publics Genevois", "12")], Gtfs.ReadList(path));
+        }
+        finally { File.Delete(path); }
+        Assert.Throws<FormatException>(() => Gtfs.LineKey.Parse("8"));
+        Assert.Equal(TransitMode.Bus, Gtfs.ModeOf("700")!.Value.Mode);
+        Assert.Equal("bus", Gtfs.ModeOf("3")!.Value.OsmRoute);
+        Assert.Null(Gtfs.ModeOf("109"));   // an S-Bahn
+        // the 2026 timetable starts on Sunday 14 December 2025: five weeks on, the Tuesday after
+        Assert.Equal(20260120, Gtfs.TypicalDate(20251214));
+        Assert.Equal(0, Gtfs.TypicalDate(0));
+        // the repo's own list parses
+        Assert.Contains(new Gtfs.LineKey("881", "8"), Gtfs.ReadList(Path.Combine(RepoRoot(), "docs", "data", "transit_lines.txt")));
+    }
+
+    [Fact]
+    public void KeepStops_DropsAStopAndItsTimes_AndMovesTheStartWhenTheFirstGoes()
+    {
+        var a = new Gtfs.Stop("a", "A", 0, 0, ""); var b = new Gtfs.Stop("b", "B", 0, 0, ""); var c = new Gtfs.Stop("c", "C", 0, 0, "");
+        var p = new Gtfs.HourPattern("0", "C", [a, b, c], [new Gtfs.HourTrip("t", 3540, [0, 60, 120], [0, 70, 120], "C")]);
+        var (kept, stops, placed) = Gtfs.KeepStops(p, ["A", "B", "C"], new List<int?> { null, 1, 2 });
+        Assert.Equal(["B", "C"], kept.Stops.Select(s => s.Name));
+        Assert.Equal(["B", "C"], stops);
+        Assert.Equal([1, 2], placed.Select(x => x!.Value));
+        // it left B at :59:00 + 70 s, past the hour: 10 s into the next
+        Assert.Equal(10, kept.Trips[0].StartS);
+        Assert.Equal([0, 50], kept.Trips[0].ArriveS);
+        Assert.Equal([0, 50], kept.Trips[0].DepartS);
+    }
+
+    [Fact]
+    public void Trams_TakeTheTrackRunTheirWay_AndADoubleTrackSplitsIntoItsTwo()
+    {
+        // two single tracks 3 m apart, the southern one run eastward (+1), the northern westward (-1)
+        var south = new BusRoute.RoadLine([0, 200], [-1.5, -1.5], [400, 400], 1.2, +1);
+        var north = new BusRoute.RoadLine([0, 200], [1.5, 1.5], [400, 400], 1.2, -1);
+        // an OSM way drawn on the centreline, eastward: the eastward track, though both are as near
+        var east = BusRoute.OntoRoads([0, 200], [0.2, 0.2], [north, south]);
+        Assert.All(east, p => Assert.Equal(-1.5, p.N, 6));
+        // westward: the other one
+        var west = BusRoute.OntoRoads([200, 0], [-0.2, -0.2], [south, north]);
+        Assert.All(west, p => Assert.Equal(1.5, p.N, 6));
+        // a road (no way) takes either direction
+        Assert.All(BusRoute.OntoRoads([200, 0], [0, 0], [new BusRoute.RoadLine([0, 200], [0, 0], [400, 400], 3)]), p => Assert.True(p.OnRoad));
+
+        // a double track's line moved right of its drawing: a straight line, and a right-angle corner mitred
+        var (e, n) = BusRoute.Shift([0, 100], [0, 0], 2.2);
+        Assert.Equal([-2.2, -2.2], n);
+        var (ce, cn) = BusRoute.Shift([0, 100, 100], [0, 0, 100], 2);
+        Assert.Equal(102, ce[1], 6);   // the corner: 2 m right of both legs
+        Assert.Equal(-2, cn[1], 6);
+
+        Assert.Equal(TransitMode.Tram, Gtfs.ModeOf("900")!.Value.Mode);
+        Assert.Equal("tram", Gtfs.ModeOf("0")!.Value.OsmRoute);
+    }
+
+    private static string RepoRoot()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d != null && !File.Exists(Path.Combine(d.FullName, "project.godot"))) d = d.Parent;
+        return d?.FullName ?? throw new DirectoryNotFoundException("project.godot");
+    }
+
+    [Fact]
     public void Slug_IsTheOperatorsCapitals()
     {
         Assert.Equal("tpg", Gtfs.Slug("Transports Publics Genevois"));

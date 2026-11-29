@@ -50,5 +50,24 @@ One real town bus line baked into `<chunks>/transit_lines.json`, what the game's
   `TransitStop.Platform` (GTFS `platform_code`, "C" at Cornavin), `PlatformId`, `Lines` and `DeparturesPerHour` (per stop
   place across the whole file, `TransitLineFile.Link`, run before every write), `TransitTrip.Headsign`, `TransitStop.Shelter`/`Bench` (OSM `shelter`/`bench` on the nearest `highway=bus_stop` or
   `public_transport=platform` node within 25 m of the GTFS platform; yes/no/empty; TPG 8: 11 shelters yes, 6 no, 46 unknown).
-- **Not yet**: MapSetup does not download GTFS or run `--transit` (the file sits in the chunks folder and survives rebuilds);
-  other lines; boarding (#2062).
+- **Many lines, MapSetup** (#2064 follow-up): `--transit-line` repeats, `--transit-lines docs/data/transit_lines.txt` (`agency:number`
+  per row, `#` comments) reads them all in one GTFS pass (`Gtfs.ReadMany`, ~65 s for two lines) and one pair of PBF passes; a listed
+  line with under 80% of its stops in the region's tiles (or not in the feed, or not a bus) is skipped, a named one fails the run.
+  The default day is `Gtfs.TypicalDate`: the first Tuesday five weeks after `feed_info`'s start (2026 feed: 20 Jan 2026). A stop
+  the OSM route does not pass is left out with its times (`Gtfs.KeepStops`; 20 Jan 2026: Crêts-Morillon on line 8, a stop the
+  relation does not serve), the line built while 80% of its stops are placed. MapSetup, with the OSM layer and roads: "Download
+  timetable" (`SwissDownload.GtfsAsync`: the `timetable-{year}-gtfs2020` permalink, plain GETs since the signed storage link
+  refuses HEAD, into `<data>/gtfs`) and "Timetabled lines" before the extraction, so the network stage stands the stop props.
+- **Trams** (#2070): GTFS `route_type` 900 (0) is `TransitMode.Tram`, OSM `route=tram`. The route is moved onto swissTLM3D's
+  tram tracks (`TransitStage.LoadTramTracks`: `tlm_oev_eisenbahn` Tram/Metro in service), each a directed `RoadLine` the way its trams
+  run (`TramTracks.Directions`, the game's and RoadGen's rule; a double track as its two tracks `TrackOffset` right of its line,
+  `BusRoute.Shift`), so a route takes its own track of a pair (`OntoRoads` checks the way; tolerance half 1.2 m + 6 m). These are the
+  lines RoadGen's `JPTH` tram paths follow, uncut through the switches; the paths themselves are not read (they live in rewritten
+  tiles, LV95 only). Each stop is moved to the tram stop point nearest its GTFS platform within 40 m (`osm_tram_stops.tsv`,
+  `tram_stops.tsv` in `--temp`, default `<out>_temp`), where RoadGen stands its `TramStop` sign; its side stays the platform's.
+  RoadGen's bus stop props are for `Bus` lines only. Geneva (2026 feed, 20 Jan 10:00): trams 12, 15, 17, 18 built (12 and 15:
+  23 trips an hour, every 5 min each way with the short runs; 17: 12; 18: 11), 14 skipped (73% of its stops in the D: region);
+  17 ends at Gaillard, Libération (the Swiss OSM extract stops at the border: its 3 French stops left out); 15 on the tracks 100%,
+  the others 90-99%. On the E: copy's rewritten tiles, 130 of 138 tram stops lie within 8 m of a `TramStop` sign (2.2-3 m: the
+  sign's 2.6 m off the track); the rest had no tram stop point within 40 m (Molard, Pont-d'Arve, Avanchets: up to 51 m).
+- **Not yet**: other towns' lines; boarding (#2062).

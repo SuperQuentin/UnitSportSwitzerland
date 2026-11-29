@@ -7,7 +7,9 @@ The plan for #2062: traffic simulated by the server near players and replicated 
 junction see the same cars, and a timetabled bus (#2064) can be boarded by several players. Tracking: #77.
 Planned 2026-11-29 on `main` at `6e582bf2d` (G2 D2 flipped: `--frame earth` is the default, the server stands on leaves).
 
-Status: **phase 1 (measure and plan) done; the architecture is the user's decision** (section 4).
+Status: **phase 1 done (PR #2078); the user chose (a) on 2026-11-29**: the server runs the traffic near players, one
+simulation per server region, with (c) kept as the fallback phase P7 if the server goes over budget (section 4).
+P1 waits for #2064's runtime PR #2068; meanwhile the snapshot format (P3's pure part) and `StepCar`'s profile.
 
 ## 1. Today
 
@@ -128,7 +130,7 @@ exactly the rules that make it look right. **(c)'s ring is a seam the player can
 and anything that changes at a ring inside that is a pop or a ghost. Its saving is real, though, and it comes back
 as (a)'s fallback.
 
-## 4. Recommendation
+## 4. Recommendation (the user's decision, 2026-11-29: (a), with (c) as P7)
 
 **(a), the server runs the traffic near players**, with five things that bring its cost down:
 

@@ -27,7 +27,8 @@ public static partial class TileRewriter
     {
         var stops = new List<BusStop>();
         if (!File.Exists(path)) return stops;
-        foreach (var line in TransitLineFile.FromJson(File.ReadAllText(path)).Lines)
+        // the trams stop at the tram stop signs RoadGen already stands by their tracks (#1057, #2070)
+        foreach (var line in TransitLineFile.FromJson(File.ReadAllText(path)).Lines.Where(l => l.Mode == TransitMode.Bus))
             foreach (var pattern in line.Patterns)
                 foreach (var stop in pattern.Stops)
                 {
