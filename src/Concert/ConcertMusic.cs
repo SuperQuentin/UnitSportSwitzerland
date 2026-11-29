@@ -90,7 +90,8 @@ public readonly record struct MelodyMoment(bool Has, float Vocal, float Rise, fl
 /// <summary>
 /// A concert's music (#885): a setlist of the server's CDs (<see cref="CdLibrary"/>), chosen and
 /// ordered by the event's seed, played back to back from the PA on the shared clock — every peer on
-/// the same song at the same second, nothing sent — and read for the desk: the song's sections
+/// the same song at the same second, nothing sent — or, once moved by hand, the set the server holds
+/// (<see cref="Held"/>, #2127) — and read for the desk: the song's sections
 /// (calm, groove, peak, chorus from <see cref="CdAnalysis"/>) cue the looks, its beat grid clocks the
 /// effects, its kick hits the dimmers, its loudness rides the master. Between two songs, a gap of
 /// silence the desk plays as a blackout. The PA is two <see cref="ConcertSpeaker"/>s (four in the round)

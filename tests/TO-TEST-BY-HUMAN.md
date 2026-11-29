@@ -17,6 +17,16 @@ At a concert (`--concert 11 --time 22`, real tiles), at the console and then 100
 - [ ] Walk 100 m from the console, `/concert desk` and then F2 › Concert desk (pad: hold Back, aim, release) → it opens on the nearest show and stays open when you walk; Esc closes. Away from any concert the wedge says "No concert here".
 - [ ] Two players online: one operates a camera → the other's card says "Player N operates it" and its Operate is greyed with a tooltip; Leave frees it.
 
+## Concert desk: the Music tab, the setlist the server holds (PR [#2129](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2129), [#2127](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2127), [#2126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2126))
+
+At a concert (`--concert 11 --time 22`, real tiles), at the console, Music tab.
+
+- [ ] Listen while pressing Play on a few rows and Next / Previous: the song you hear is the one the "Now playing" line and the amber row name, every time (on a library whose files and titles disagree it is not: see the PR; `--concertsongcheck` names those CDs).
+- [ ] Up / Down / Remove / Add on the song playing and on others: the song you hear never jumps or restarts; the row marked playing follows it.
+- [ ] PA level down to 0 and back: the stadium quiets for everyone (a second player hears it too); My volume: only your ears change, and it is still there after a restart.
+- [ ] Pad: LB / RB to Music, the D-pad through the transport, the sliders and the rows' buttons; a focused row button shows its bubble; after a Remove or an Up the focus stays on a row and never jumps to the top. VR: the ray hits the rows' buttons.
+- [ ] Two players online, a third joining late: the operator's changes show on the others' Music tab and they hear the same song at the same moment.
+
 ## The flip to earth: an old save's stores ([#1727](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/1727), [#1726](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1726))
 
 On a copy of a real player's `user://` from before the flip (containers with parked cars, an adventure file with opened chests, the phone's recents), host a game with no `--frame`.

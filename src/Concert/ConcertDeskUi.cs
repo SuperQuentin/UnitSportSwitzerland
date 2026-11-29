@@ -463,11 +463,9 @@ public partial class ConcertDeskUi : CanvasLayer
         Btn(transport, "Shuffle", "The set in a new order; the song playing plays on.", "/concert song shuffle", () => Run("/concert song shuffle"));
         Btn(transport, "Tonight's set", "Forget the desk's changes: tonight's set, chosen by the show's seed, on the clock.", "/concert song auto", () => Run("/concert song auto"));
 
-        Section(col, "Setlist");
-        _setRows = UiKit.VBox(4);
-        _setRows.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        col.AddChild(_setRows);
-
+        _musicNote = Text(col, "Moving the songs is for the show's operator or an admin: every button sends its /concert song command and the server answers in the chat.",
+            UiTheme.FontSmall, UiTheme.TextDim);
+        _musicNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         Section(col, "Add a CD");
         var add = Flow(col);
         _addPicker = new OptionButton { Name = "add_picker", FocusMode = Control.FocusModeEnum.All, CustomMinimumSize = new Vector2(320, 36), FitToLongestItem = false };
@@ -482,9 +480,11 @@ public partial class ConcertDeskUi : CanvasLayer
         _paFader = Fader(sound, "PA level", "pa", "The PA's level for everyone at the show (the operator's).", "/concert song pa");
         _myVolume = Fader(sound, "My volume", "my_volume", "Your own concert volume: only you hear the change, and it is kept in your settings.", "/concert volume",
             v => ConcertSound.SetVolume(FormattableString.Invariant($"{v:F2}")), GameSettings.Current.ConcertVolume);
-        _musicNote = Text(col, "Moving the songs is for the show's operator or an admin: every button sends its /concert song command and the server answers in the chat.",
-            UiTheme.FontSmall, UiTheme.TextDim);
-        _musicNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        Section(col, "Setlist");
+        _setRows = UiKit.VBox(4);
+        _setRows.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        col.AddChild(_setRows);
+
     }
 
     /// <summary>A fader's value from the state, without sending it back: only while nobody holds it.</summary>
