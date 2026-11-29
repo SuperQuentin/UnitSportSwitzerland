@@ -81,6 +81,9 @@ public sealed class CdAnalysis
 
     private byte[]? _env, _bands, _vocal;
 
+    /// <summary><see cref="HardDance.Is"/>'s verdict on this block: -1 not measured yet, else 0 or 1.</summary>
+    [JsonIgnore] internal int HardCache = -1;
+
     /// <summary>The decoded envelope, decoded once and kept (no allocation after the first call).</summary>
     public byte[] EnvBytes()
     {
