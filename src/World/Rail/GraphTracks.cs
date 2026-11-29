@@ -173,9 +173,9 @@ public abstract class GraphTracks : ITrackNetwork
             var next = new TrackLeg(p, atStart);
             var (_, d) = TrackPath.Sample(next, Mathf.Min(5f, p.Length));
             float dot = dir.Dot(Flat(d));
-            if (dot > 0.5f) into.Add(new TrackMove(next, SwitchRole.Plain, 0, dot));
+            if (dot > 0.5f && Allowed(key, leg, next)) into.Add(new TrackMove(next, SwitchRole.Plain, 0, dot));
         }
-        // a node with a switch record (#2063 phase 4): its legal moves, roles, id and speed instead of the geometry's guess
+        // a node with a switch record (#2063 phase 4): the roles and the diverging speed from the record, not the curve's guess
         if (Refine(key, dir, into)) return;
         if (into.Count < 2)
         {
@@ -198,10 +198,16 @@ public abstract class GraphTracks : ITrackNetwork
     protected virtual long SwitchAt(long nodeKey) => TrackIds.Switch(nodeKey);
 
     /// <summary>
-    /// A network with switch records refines the moves off a node (#2063 phase 4): <paramref name="moves"/> holds the pieces
-    /// leaving <paramref name="nodeKey"/> within 60 deg of <paramref name="arriving"/> (the direction of travel into the node), each
-    /// with its straightness in <see cref="TrackMove.DivergingKmh"/>; it keeps the legal ones, sets their roles, the switch's id
-    /// and speed, straight first, and returns true. False: no record here, the geometry decides.
+    /// Whether a train arriving along <paramref name="from"/> may leave the node at <paramref name="nodeKey"/> along <paramref name="to"/>
+    /// beyond the straight-on rule: a network with switch records (#2063 phase 4) answers from the switch's legs (never straight to
+    /// diverging, a diamond's own pairs); true here.
+    /// </summary>
+    protected virtual bool Allowed(long nodeKey, TrackLeg from, TrackLeg to) => true;
+
+    /// <summary>
+    /// A network with switch records sets the legal moves' roles, id and speed off a recorded node (#2135): a facing turnout's
+    /// straight leg first, its diverging leg at the record's speed, trailing and diamond moves plain (still named); returns true.
+    /// False: no record here, the geometry decides (the straightest first, the speed from the branch's curve).
     /// </summary>
     protected virtual bool Refine(long nodeKey, Vector3 arriving, List<TrackMove> moves) => false;
 

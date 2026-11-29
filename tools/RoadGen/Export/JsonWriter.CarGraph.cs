@@ -831,7 +831,7 @@ public static partial class JsonWriter
                 {
                     var (pt, p) = _paths[pi];
                     if (SignalIndex(pt, p.Signal) != k || p.PointCount < 2) continue;
-                    var mover = p.Kind switch { JunctionPathKind.Car => ConflictMover.Car, JunctionPathKind.Tram => ConflictMover.Tram, _ => ConflictMover.Bike };
+                    var mover = p.Kind switch { JunctionPathKind.Car => ConflictMover.Car, JunctionPathKind.Tram => ConflictMover.Tram, JunctionPathKind.Bus => ConflictMover.Bus, _ => ConflictMover.Bike };
                     ways.Add(new ConflictWay(Xyz(Line(pt, p.Points)), p.Group, mover, p.Move, p.Width * 0.5f));
                     carLane.Add(p.Kind == JunctionPathKind.Car && _pathLane.TryGetValue(pi, out int li) ? li : -1);
                 }
