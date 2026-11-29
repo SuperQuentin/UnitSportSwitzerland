@@ -58,6 +58,9 @@ if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
                                 (--chunks DIR [--at E,N] [--list], #1821)
           --kerb-check          every zebra and bike crossing meets only sloped kerbs (--chunks DIR [--at E,N] [--list], #711)
           --signal-check        validate every traffic-light plan of a region (--chunks DIR; --at E,N dumps the nearest)
+          --export-json DIR     (#2061) a built region (--chunks DIR) as region.json + signal_states.json in DIR: lanes per
+                                 mover kind, junction paths, signal plans, plan-view geometry (docs/notes/tools/roadgen-json-export.md)
+          --region-bench DIR    (#2061) the test region built in DIR, exported, and one block rebuilt, each timed (as tools/RoadGenWasm)
           --test-region DIR     the traffic-lights test region (#386): flat tiles, designed junctions, OSM signal
                                  nodes, then the network stage; prints the junction table (--temp DIR: raw input,
                                  default DIR_temp). Clears DIR first, only if this command wrote it
@@ -166,6 +169,19 @@ else if (ArgValue("--test-region") is { } regionDir)
     }
     return UnitSport.Tools.RoadGen.TestRegion.SignalTestRegion.Run(regionDir, ArgValue("--temp"), Console.WriteLine,
         newJunctions: ArgValue("--junctions") != "old", writeJunctions: ArgValue("--junctions") is null or "write");
+}
+else if (ArgValue("--export-json") is { } jsonDir)
+{
+    // #2061: a built region as one JSON document (lanes per mover kind, junction paths, signal plans, plan-view geometry)
+    return JsonWriter.Run(ArgValue("--chunks") ?? "terrain_chunks", jsonDir, Console.WriteLine);
+}
+else if (ArgValue("--region-bench") is { } benchDir)
+{
+    // #2061: the test region, its JSON export and one block rebuilt, timed as tools/RoadGenWasm times them in a browser
+    var bench = UnitSport.Tools.RoadGen.TestRegion.RegionBench.Run(benchDir, Console.WriteLine, verbose: args.Contains("--verbose"));
+    File.WriteAllBytes(Path.Combine(benchDir, JsonWriter.FileName), bench.Json);
+    File.WriteAllBytes(Path.Combine(benchDir, JsonWriter.StatesFileName), bench.States);
+    return bench.Code;
 }
 else if (args.Contains("--priority-check"))
 {

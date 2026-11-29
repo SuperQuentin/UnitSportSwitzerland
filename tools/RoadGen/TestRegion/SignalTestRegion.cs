@@ -741,10 +741,7 @@ public static partial class SignalTestRegion
         log($"test region (#386): {tiles.Count} flat tiles, {design.Lines.Count} lines on {roadTiles.Count} road tiles, "
             + $"{design.Buildings.Count} buildings, {design.Junctions.Count} signal nodes; written in {clock.Elapsed.TotalSeconds:F1} s");
 
-        var stats = TileRewriter.Run(chunkDir, roadTiles, new TileRewriter.Options(
-            RawDir: RawRoads.DirFor(tempDir), OsmOverlay: Path.Combine(tempDir, "osm_overlay.tsv"), TramStops: Path.Combine(tempDir, "tram_stops.tsv"),
-            NewJunctions: newJunctions, WriteJunctions: writeJunctions,
-            Cantons: TileRewriter.Cantons.Of(CantonTiles), Decorate: MarkBorders, GantryFacts: Path.Combine(tempDir, "gantry_facts.tsv")), log);
+        var stats = TileRewriter.Run(chunkDir, roadTiles, RewriteOptions(tempDir, newJunctions, writeJunctions), log);
         log(stats.Network.Format(stats.TilesWritten));
         log("");
         int bad = Report(chunkDir, design.Junctions, log) + BorderReport(chunkDir, log);
@@ -769,6 +766,15 @@ public static partial class SignalTestRegion
         log(bad == 0 ? "[testregion] RESULT: ok" : $"[testregion] RESULT: FAILED {bad} approaches not as designed");
         return bad == 0 ? 0 : 2;
     }
+
+    /// <summary>
+    /// The network stage's options for the region's raw input in <paramref name="tempDir"/>: what <see cref="Run"/> rewrites with,
+    /// and what a rebuild of part of it reuses (#2061's one-block timing, <c>RegionBench</c>).
+    /// </summary>
+    public static TileRewriter.Options RewriteOptions(string tempDir, bool newJunctions = true, bool writeJunctions = true, int blockSize = 6) =>
+        new(RawDir: RawRoads.DirFor(tempDir), OsmOverlay: Path.Combine(tempDir, "osm_overlay.tsv"), TramStops: Path.Combine(tempDir, "tram_stops.tsv"),
+            NewJunctions: newJunctions, WriteJunctions: writeJunctions, BlockSize: blockSize,
+            Cantons: TileRewriter.Cantons.Of(CantonTiles), Decorate: MarkBorders, GantryFacts: Path.Combine(tempDir, "gantry_facts.tsv"));
 
     /// <summary>Empties a directory this command wrote before (it holds the marker); refuses one that holds anything else.</summary>
     private static bool Clear(string dir, Action<string> log)
