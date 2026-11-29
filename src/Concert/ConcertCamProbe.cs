@@ -11,8 +11,11 @@ namespace UnitSport.Concert;
 /// 2498751,1114890 --concert 13 --time 22</c>): the camera crew's controls through the input map, as a
 /// keyboard, a pad or VR's pad would send them. Takes the pit dolly (camera 2): pushing right runs it
 /// along its rails, zooming tightens its lens; takes the wire cam (camera 4, the dolly is freed): up
-/// climbs it under its cables; Esc leaves it. Windowed, saves the viewfinder and the kit
-/// (<c>test_output/concert/crew_*.png</c>).
+/// climbs it under its cables; Esc leaves it. Before that, the kit (#2059): the tracks' rails on the floor
+/// or their trestle, the dollies on them under the lens, upright and following it, the wire cam's cables
+/// from the roof's corners to it; and the pit dolly and side track see the artist over the deck's edge
+/// and the crowd's heads from anywhere on their tracks. Windowed, saves the viewfinder, the kit from beside
+/// each rig and each camera's view (<c>test_output/concert/crew_*.png</c>, <c>kit_*</c>, <c>view_*</c>).
 /// </summary>
 public partial class ConcertCamProbe : Node
 {
@@ -70,10 +73,17 @@ public partial class ConcertCamProbe : Node
         if (rig == null) { Finish("no concert"); return; }
         await Wait(3.0);
         Shot("crew_kit.png");
+        var cams = rig.Cameras;
+        string tag = $"{rig.Event.Seed}_{rig.Event.Layout}";
+        GD.Print($"[concertcam] seed {rig.Event.Seed}: {rig.Event.Layout} at {rig.Event.Stadium.Name}, deck {rig.Event.DeckHeight:F2} m");
+        await KitShots(cams, tag);
+        await Kit(cams);
+        Sight(rig, 1);
+        Sight(rig, 2);
+        await Views(cams, tag);
 
         _chat()?.Send("/concert camera take 2");
         await Wait(0.8);
-        var cams = rig.Cameras;
         var dolly = cams.Rigs[1];
         Check(cams.Operating == 1 && dolly.Operator != 0, $"camera 2 ({dolly.Name}) taken");
         // from the middle of the track, both ends free
@@ -92,8 +102,10 @@ public partial class ConcertCamProbe : Node
         Check(cams.Operating == 3 && wire.Operator != 0 && dolly.Operator == 0, $"camera 4 ({wire.Name}) taken, the dolly freed");
         float y0 = wire.P.Y;
         await Hold(PlayerInput.FlyUp, 1.2);
-        Check(wire.P.Y > y0 + 1f && wire.P.Y <= 26.01f, $"up climbs it under its cables ({y0:F1} -> {wire.P.Y:F1} m)");
+        Check(wire.P.Y > y0 + 1f && wire.P.Y <= wire.BoxMax.Y + 0.01f, $"up climbs it under its cables ({y0:F1} -> {wire.P.Y:F1} m)");
         await Hold(PlayerInput.MoveForward, 1.5);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        Cables(cams, cams.Anchors());
         Shot("crew_wire_viewfinder.png");
 
         Input.ParseInputEvent(new InputEventAction { Action = "ui_cancel", Pressed = true });
@@ -102,6 +114,144 @@ public partial class ConcertCamProbe : Node
         await Wait(0.8);
         Check(cams.Operating == -1 && wire.Operator == 0, $"Esc leaves the camera");
         Finish(null);
+    }
+
+    /// <summary>The pit dolly's, the side track's and the wire cam's kit from a free eye beside each (<c>kit_*.png</c>), at both ends of a track.</summary>
+    private async Task KitShots(ConcertCameras cams, string tag)
+    {
+        var before = GetViewport().GetCamera3D();
+        var eye = new Camera3D { Name = "ProbeEye", Far = 3000f, Fov = 55f };
+        cams.AddChild(eye);
+        eye.MakeCurrent();
+        async Task From(Vector3 from, Vector3 at, string file)
+        {
+            eye.Transform = new Transform3D(Basis.Identity, from).LookingAt(at, Vector3.Up);
+            for (int f = 0; f < 3; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            Shot(file);
+        }
+        foreach (int i in new[] { 1, 2 })
+        {
+            var r = cams.Rigs[i];
+            var t = ((r.B - r.A) with { Y = 0 }).Normalized();
+            var n = new Vector3(t.Z, 0, -t.X);
+            if (n.Dot((r.Position - r.Target(0)) with { Y = 0 }) < 0) n = -n;
+            // the rig runs on its own; let it, and shoot where it is
+            await From(r.Position + n * 4.5f + Vector3.Up * 2.5f - t * 2f, r.Position + Vector3.Down * 1.2f, $"kit_{tag}_cam{i + 1}.png");
+        }
+        var w = cams.Rigs[3];
+        await From(w.Position + new Vector3(7f, -2.5f, 7f), w.Position, $"kit_{tag}_cam4_close.png");
+        eye.Fov = 85f;
+        var wide = new Vector3(-w.Position.X * 0.5f + 25f, 0, -w.Position.Z * 0.5f);
+        await From(wide + Vector3.Up * (Floor(cams, wide) + 6f), w.Position + Vector3.Up * 4f, $"kit_{tag}_cam4_wide.png");
+        before?.MakeCurrent();
+        eye.QueueFree();
+    }
+
+    private static float Floor(ConcertCameras cams, Vector3 p) => cams.Floor?.Invoke(new Vector2(p.X, p.Z)) ?? 0f;
+
+    /// <summary>
+    /// The kit is where its rig is (#2059): a track's rails on the floor or on their trestle standing on it, running
+    /// end to end at the rails' top; the dolly on them under the lens, upright and along the track, following it;
+    /// the wire cam's four cables from the roof's corners to the camera, in its box under them.
+    /// </summary>
+    private async Task Kit(ConcertCameras cams)
+    {
+        float drop = CameraRig.Dolly + CameraRig.Carriage;
+        foreach (int i in new[] { 1, 2 })
+        {
+            var r = cams.Rigs[i];
+            float gap = r.A.Y - drop - r.Rise - Floor(cams, r.A);
+            Check(MathF.Abs(gap) < 0.02f, $"{r.Name}: its rails' feet on the floor ({gap:F2} m off; rails {r.A.Y - drop - Floor(cams, r.A):F2} m up on a {r.Rise:F2} m trestle)");
+            var rail = cams.GetNode<Node3D>($"Cam{i + 1}Rail0").Transform;
+            Vector3 e0 = rail * new Vector3(0, 0.03f, -0.5f), e1 = rail * new Vector3(0, 0.03f, 0.5f);
+            Vector3 ra = r.A - Vector3.Up * drop, rb = r.B - Vector3.Up * drop;
+            float End(Vector3 e) => MathF.Min(e.DistanceTo(ra), e.DistanceTo(rb));
+            Check(End(e0) < 0.4f && End(e1) < 0.4f && e0.DistanceTo(e1) > ra.DistanceTo(rb) - 0.1f,
+                $"{r.Name}: a rail runs end to end under the lens ({End(e0):F2}, {End(e1):F2} m from the track's ends)");
+            var dolly = cams.GetNode<Node3D>($"Cam{i + 1}Dolly");
+            var along = ((r.B - r.A) with { Y = 0 }).Normalized();
+            float s0 = r.S;
+            for (int k = 0; k < 2; k++)
+            {
+                var t = dolly.Transform;
+                Check(t.Origin.DistanceTo(r.Position) < 0.15f && t.Basis.Y.Dot(Vector3.Up) > 0.999f && MathF.Abs(t.Basis.Z.Dot(along)) > 0.999f,
+                    $"{r.Name}: the dolly under the lens at {r.S:F2}, upright, along its rails ({t.Origin.DistanceTo(r.Position):F2} m)");
+                await Wait(1.5);
+            }
+            Check(MathF.Abs(r.S - s0) > 0.005f, $"{r.Name}: it ran along on its own ({s0:F3} -> {r.S:F3})");
+        }
+        var w = cams.Rigs[3];
+        var anchors = cams.Anchors();
+        Check(w.P.X >= w.BoxMin.X - 0.01f && w.P.X <= w.BoxMax.X + 0.01f && w.P.Z >= w.BoxMin.Z - 0.01f && w.P.Z <= w.BoxMax.Z + 0.01f && w.BoxMax.Y < anchors[0].Y - 3f,
+            $"{w.Name}: in its box ({w.BoxMin} .. {w.BoxMax}), under its anchors ({anchors[0].Y:F1} m)");
+        Cables(cams, anchors);
+    }
+
+    private void Cables(ConcertCameras cams, Vector3[] anchors)
+    {
+        var w = cams.Rigs[3];
+        float worst = 0f;
+        for (int c = 0; c < 4; c++)
+        {
+            var t = cams.GetNode<Node3D>($"Cam4Cable{c}").Transform;
+            Vector3 e0 = t * new Vector3(0, 0, -0.5f), e1 = t * new Vector3(0, 0, 0.5f);
+            float a = MathF.Min(e0.DistanceTo(anchors[c]), e1.DistanceTo(anchors[c])), p = MathF.Min(e0.DistanceTo(w.Position), e1.DistanceTo(w.Position));
+            worst = MathF.Max(worst, MathF.Max(a, p));
+        }
+        Check(worst < 0.3f, $"{w.Name}: its four cables run from the roof's corners to the camera at {w.Position} ({worst:F2} m off at worst)");
+    }
+
+    /// <summary>
+    /// A track camera sees the artist (#2059): nothing solid (the deck's edge, the barrier) between its lens and the
+    /// artist's hips, and over the crowd (past the barrier) the line stays 2.1 m over the floor, over their heads.
+    /// </summary>
+    private void Sight(ConcertRig rig, int cam)
+    {
+        var cams = rig.Cameras;
+        var plan = rig.Plan!;
+        var r = cams.Rigs[cam];
+        var g = cams.GlobalTransform;
+        var hips = cams.Rigs[1].Target(0) + Vector3.Down * 0.6f;
+        var o = plan.StagePoint(0, 0, 0);
+        var ahead = (plan.StagePoint(0, 0, 1) - o).Normalized();
+        bool round = rig.Event.Layout == StageLayout.Center;
+        float hw = rig.Event.Width / 2;
+        bool OverCrowd(Vector3 p) => round ? ((p - o) with { Y = 0 }).Length() > hw + 2.6f : (p - o).Dot(ahead) > 2.6f;
+        float s0 = r.S;
+        foreach (float s in new[] { 0f, 0.5f, 1f })
+        {
+            r.S = s;
+            var lens = r.Position;
+            var hit = cams.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(g * lens, g * hips));
+            float low = float.MaxValue;
+            for (int k = 1; k < 40; k++)
+            {
+                var p = lens.Lerp(hips, k / 40f);
+                if (OverCrowd(p)) low = MathF.Min(low, p.Y - Floor(cams, p));
+            }
+            Check(hit.Count == 0 && low > 2.1f, $"{r.Name} at {s:F1} sees the artist (lens {lens.Y - Floor(cams, lens):F2} m over the floor, {lens.Y - (rig.Event.DeckHeight):F2} m over the deck, the line {(low == float.MaxValue ? "never" : low.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) + " m")} over the crowd at its lowest{(hit.Count > 0 ? ", blocked by " + ((Node)hit["collider"]).Name : "")})");
+        }
+        r.S = s0;
+    }
+
+    /// <summary>Each track camera's and the wire cam's own view (the viewfinder), the tracks at both ends (<c>view_*.png</c>).</summary>
+    private async Task Views(ConcertCameras cams, string tag)
+    {
+        foreach (int i in new[] { 1, 2, 3 })
+        {
+            _chat()?.Send($"/concert camera take {i + 1}");
+            await Wait(0.8);
+            var r = cams.Rigs[i];
+            foreach (float s in r.Kind == RigKind.Rail ? new[] { 0.1f, 0.9f } : new[] { 0.5f })
+            {
+                r.S = s;
+                r.AimAt(r.Target(0));
+                for (int f = 0; f < 3; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                Shot($"view_{tag}_cam{i + 1}_{s * 10:F0}.png");
+            }
+        }
+        _chat()?.Send("/concert camera leave");
+        await Wait(0.8);
     }
 
     private void Finish(string? error)

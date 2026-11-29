@@ -148,10 +148,12 @@ public partial class ConcertRig : Node3D
         // the artists, and the cameras that film them for the screens, this screen and NDI
         _performers = new ConcertPerformers(_plan, _desk);
         AddChild(_performers);
-        _cameras = new ConcertCameras(_plan, _desk);
+        // on the floor the crowd stands on: a stadium's protection floor, an arena's, an open air's slope (#2059)
+        float floorTop = FloorTop;
+        _cameras = new ConcertCameras(_plan, _desk) { Floor = Ground ?? (Event.Stadium.Kind == VenueKind.Stadium ? _ => floorTop : null) };
         AddChild(_cameras);
         // the crew at front of house and behind the cameras (#985)
-        _crew = new ConcertCrew(_plan, _desk, _cameras) { FloorTop = Event.Stadium.Kind == VenueKind.Stadium ? FloorTop : 0f };
+        _crew = new ConcertCrew(_plan, _desk, _cameras);
         AddChild(_crew);
         // the music from the PA: the setlist on the shared clock, read for the desk
         _music = new ConcertMusic(Event, _plan);

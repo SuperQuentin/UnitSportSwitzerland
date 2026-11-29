@@ -30,6 +30,8 @@ public partial class ConcertCameras : Node3D
     private Node3D[] _bodies = Array.Empty<Node3D>();
     private MeshInstance3D[][] _cables = Array.Empty<MeshInstance3D[]>();
     private MeshInstance3D[] _arms = Array.Empty<MeshInstance3D>();
+    /// <summary>A dolly's carriage (its deck, wheels and column): upright and along its rails, never turned with the camera's look.</summary>
+    private Node3D?[] _dollies = Array.Empty<Node3D?>();
     private StandardMaterial3D _kit = null!;
 
     public IReadOnlyList<CameraRig> Rigs => _rigs;
@@ -51,6 +53,9 @@ public partial class ConcertCameras : Node3D
     public Texture2D ProgramTexture => _program.GetTexture();
     public Texture2D FinderTexture => _finder.GetTexture();
 
+    /// <summary>The floor's height at a point of the stadium frame (<see cref="CameraRig.For"/>): the rigs stand on it.</summary>
+    public Func<Vector2, float>? Floor { get; init; }
+
     public ConcertCameras(StagePlan plan, LightDesk desk)
     {
         _plan = plan;
@@ -62,7 +67,7 @@ public partial class ConcertCameras : Node3D
 
     public override void _Ready()
     {
-        _rigs = CameraRig.For(_plan);
+        _rigs = CameraRig.For(_plan, Floor);
         (_imag, _imagCam) = Port("Imag", ImagSize);
         // the screens' feed sees the bowl, not the country: a second render of the whole world cost as much as the concert
         _imagCam.Far = 450f;
@@ -89,11 +94,23 @@ public partial class ConcertCameras : Node3D
 
     // ---- the kit you see -----------------------------------------------------------------------------
 
-    private MeshInstance3D Box(Node parent, Vector3 size)
+    private MeshInstance3D Box(Node parent, Vector3 size, string? name = null)
     {
         var m = new MeshInstance3D { Mesh = new BoxMesh { Size = size }, MaterialOverride = _kit, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        if (name != null) m.Name = name;
         parent.AddChild(m);
         return m;
+    }
+
+    /// <summary>A box of length 1 along its Z stretched from <paramref name="a"/> to <paramref name="b"/> (a rail, a cable): scaled along its own axis.</summary>
+    public static Transform3D Span(Vector3 a, Vector3 b, float over = 1f)
+    {
+        var d = b - a;
+        float len = Math.Max(1e-3f, d.Length());
+        var dir = d / len;
+        var look = Basis.LookingAt(dir, MathF.Abs(dir.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
+        // Basis.Scaled scales along the parent's axes: the box grew along the world's Z, not its own
+        return new Transform3D(look * Basis.FromScale(new Vector3(1, 1, len * over)), a + d / 2);
     }
 
     private void BuildKit()
@@ -102,6 +119,7 @@ public partial class ConcertCameras : Node3D
         _bodies = new Node3D[_rigs.Count];
         _cables = new MeshInstance3D[_rigs.Count][];
         _arms = new MeshInstance3D[_rigs.Count];
+        _dollies = new Node3D?[_rigs.Count];
         for (int i = 0; i < _rigs.Count; i++)
         {
             var r = _rigs[i];
@@ -119,22 +137,11 @@ public partial class ConcertCameras : Node3D
             switch (r.Kind)
             {
                 case RigKind.Rail:
-                    // two rails on sleepers along the track, and the dolly's deck
-                    var along = r.B - r.A;
-                    float len = along.Length();
-                    var mid = ((r.A + r.B) / 2) with { Y = r.A.Y - 1.45f };
-                    var basis = Basis.LookingAt(along.Normalized(), Vector3.Up);
-                    foreach (float off in new[] { -0.35f, 0.35f })
-                    {
-                        var rail = Box(this, new Vector3(0.06f, 0.06f, len));
-                        rail.Transform = new Transform3D(basis, mid + basis.X * off);
-                    }
-                    Box(body, new Vector3(1.0f, 0.12f, 1.2f)).Position = new Vector3(0, -1.35f, 0);
-                    Box(body, new Vector3(0.1f, 1.3f, 0.1f)).Position = new Vector3(0, -0.7f, 0);
+                    BuildTrack(i, r);
                     break;
                 case RigKind.Wire:
                     _cables[i] = new MeshInstance3D[4];
-                    for (int c = 0; c < 4; c++) _cables[i][c] = Box(this, new Vector3(0.03f, 0.03f, 1f));
+                    for (int c = 0; c < 4; c++) _cables[i][c] = Box(this, new Vector3(0.03f, 0.03f, 1f), $"Cam{i + 1}Cable{c}");
                     break;
                 case RigKind.Jib:
                     // its foot a hair above the deck or the pitch: never coplanar (zfight)
@@ -142,18 +149,61 @@ public partial class ConcertCameras : Node3D
                     _arms[i] = Box(this, new Vector3(0.18f, 0.18f, 1f));
                     break;
                 case RigKind.Fixed when r.A.Y > 2f:
-                    // a tripod on its platform
-                    Box(body, new Vector3(0.08f, 1.2f, 0.08f)).Position = new Vector3(0, -0.75f, 0);
+                    // a tripod on its platform, upright: only the head turns
+                    Box(this, new Vector3(0.08f, 1.2f, 0.08f), $"Cam{i + 1}Stand").Position = r.A + new Vector3(0, -0.75f, 0);
                     break;
             }
         }
     }
 
-    /// <summary>The wire cam's four cables run to the roof's inner corners.</summary>
-    private Vector3[] Anchors()
+    /// <summary>
+    /// A track (#2059): two rails from end to end at the rails' top (<see cref="CameraRig.Rise"/> over the floor),
+    /// on a trestle when raised (legs down to the floor, a cross beam under each pair), and the dolly: its own node
+    /// riding the rails, its deck <see cref="CameraRig.Carriage"/> over them on four wheels, a column up to the head.
+    /// </summary>
+    private void BuildTrack(int i, CameraRig r)
+    {
+        const float gauge = 0.35f, rail = 0.06f;
+        float drop = CameraRig.Dolly + CameraRig.Carriage;
+        Vector3 a = r.A - new Vector3(0, drop + rail / 2, 0), b = r.B - new Vector3(0, drop + rail / 2, 0);
+        var flat = (r.B - r.A) with { Y = 0 };
+        var side = flat.LengthSquared() > 1e-4f ? new Vector3(flat.Z, 0, -flat.X).Normalized() : Vector3.Right;
+        for (int k = 0; k < 2; k++)
+        {
+            var off = side * (k == 0 ? -gauge : gauge);
+            Box(this, new Vector3(rail, rail, 1f), $"Cam{i + 1}Rail{k}").Transform = Span(a + off, b + off);
+        }
+        if (r.Rise > 0.15f)
+        {
+            // the trestle: a leg pair every few metres, the floor `Rise` under the rails' top
+            int bays = Math.Max(1, (int)MathF.Ceiling(flat.Length() / 3.5f));
+            for (int k = 0; k <= bays; k++)
+            {
+                var top = a.Lerp(b, (float)k / bays) - new Vector3(0, rail / 2, 0);
+                var beam = Box(this, new Vector3(2 * gauge + 0.3f, 0.1f, 0.1f));
+                beam.Transform = new Transform3D(Basis.LookingAt(flat.Normalized(), Vector3.Up), top - new Vector3(0, 0.05f, 0));
+                foreach (float s in new[] { -1f, 1f })
+                    Box(this, new Vector3(0.08f, r.Rise - 0.1f, 0.08f)).Position = top + side * (s * (gauge + 0.1f)) - new Vector3(0, 0.1f + (r.Rise - 0.1f) / 2, 0);
+            }
+        }
+        // the dolly, its origin at the lens: the deck's top Dolly under it, the wheels on the rails' top
+        var dolly = new Node3D { Name = $"Cam{i + 1}Dolly" };
+        AddChild(dolly);
+        Box(dolly, new Vector3(2 * gauge + 0.3f, 0.12f, 1.2f)).Position = new Vector3(0, -CameraRig.Dolly - 0.06f, 0);
+        foreach (float x in new[] { -gauge, gauge })
+            foreach (float z in new[] { -0.45f, 0.45f })
+                Box(dolly, new Vector3(0.08f, CameraRig.Carriage - 0.12f, 0.16f)).Position = new Vector3(x, -drop + (CameraRig.Carriage - 0.12f) / 2, z);
+        // the column from the deck up to the head's underside
+        float column = CameraRig.Dolly - 0.17f;
+        Box(dolly, new Vector3(0.1f, column, 0.1f)).Position = new Vector3(0, -CameraRig.Dolly + column / 2, 0);
+        _dollies[i] = dolly;
+    }
+
+    /// <summary>The wire cam's four cables run from the roof's inner corners, at its underside.</summary>
+    public Vector3[] Anchors()
     {
         var s = _plan.Event.Stadium;
-        float u = s.FrontHalfU + s.RoofInset, v = s.FrontHalfV + s.RoofInset, y = s.RoofInner - 1f;
+        float u = s.FrontHalfU + s.RoofInset, v = s.FrontHalfV + s.RoofInset, y = s.RoofInner - s.RoofThickness;
         return new[] { new Vector3(-u, y, -v), new Vector3(u, y, -v), new Vector3(u, y, v), new Vector3(-u, y, v) };
     }
 
@@ -168,20 +218,20 @@ public partial class ConcertCameras : Node3D
             var at = r.Position;
             // a fixed camera on a stand keeps its stand upright: only its head turns
             _bodies[i].Transform = new Transform3D(r.Basis, at);
+            // a dolly stays upright along its rails and rides them with the lens
+            if (_dollies[i] is { } dolly)
+            {
+                var flat = (r.B - r.A) with { Y = 0 };
+                dolly.Transform = new Transform3D(flat.LengthSquared() > 1e-4f ? Basis.LookingAt(flat.Normalized(), Vector3.Up) : Basis.Identity, at);
+            }
             if (_cables[i] is { } cables)
                 for (int c = 0; c < 4; c++)
-                {
-                    var a = _anchors[c];
-                    var d = at - a;
-                    cables[c].Transform = new Transform3D(Basis.LookingAt(d.Normalized(), Mathf.Abs(d.Normalized().Y) > 0.99f ? Vector3.Forward : Vector3.Up)
-                        .Scaled(new Vector3(1, 1, d.Length())), a + d / 2);
-                }
+                    cables[c].Transform = Span(_anchors[c], at);
             if (_arms[i] is { } arm)
             {
+                // the arm runs on past the pivot as its counterweight: from 0.3 of it behind to the head
                 var pivot = r.A + new Vector3(0, 1.8f, 0);
-                var d = at - pivot;
-                // the arm runs on past the pivot as its counterweight
-                arm.Transform = new Transform3D(Basis.LookingAt(d.Normalized(), Vector3.Up).Scaled(new Vector3(1, 1, d.Length() * 1.3f)), pivot + d * 0.35f);
+                arm.Transform = Span(pivot - (at - pivot) * 0.3f, at);
             }
         }
     }
