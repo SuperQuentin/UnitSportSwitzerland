@@ -225,10 +225,12 @@ public static class Gtfs
     public static List<Gtfs.LineKey> ReadList(string path) =>
         File.ReadLines(path).Select(l => (l.IndexOf('#') is var h && h >= 0 ? l[..h] : l).Trim()).Where(l => l.Length > 0).Select(Gtfs.LineKey.Parse).ToList();
 
-    /// <summary>The OSM <c>route</c> value of a GTFS <c>route_type</c>: bus for 700-799 and 3, tram for 900-999 and 0.</summary>
+    /// <summary>The mode and OSM <c>route</c> value of a GTFS <c>route_type</c>: bus for 700-799 and 3, tram for 900-999 and 0; null for any other.</summary>
     public static (Terrain.Format.TransitMode Mode, string OsmRoute)? ModeOf(string routeType) =>
         int.TryParse(routeType, NumberStyles.Integer, CultureInfo.InvariantCulture, out int t)
-            ? t is 3 or (>= 700 and < 800) ? (Terrain.Format.TransitMode.Bus, "bus") : null
+            ? t is 3 or (>= 700 and < 800) ? (Terrain.Format.TransitMode.Bus, "bus")
+            : t is 0 or (>= 900 and < 1000) ? (Terrain.Format.TransitMode.Tram, "tram")
+            : null
             : null;
 
     /// <summary>

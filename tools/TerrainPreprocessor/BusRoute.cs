@@ -9,8 +9,41 @@ namespace UnitSport.Tools.Preprocessor;
 /// </summary>
 public static class BusRoute
 {
-    /// <summary>A road line to map onto: plan points, their heights (LHN95, the TLM's surveyed Z), half its width.</summary>
-    public sealed record RoadLine(double[] E, double[] N, double[] Z, double HalfWidth);
+    /// <summary>
+    /// A line to map onto: plan points, their heights (LHN95, the TLM's surveyed Z), half its width, and the way it may be
+    /// run (#2070, a tram track: +1 along its drawing only, -1 against it, 0 either way, a road).
+    /// </summary>
+    public sealed record RoadLine(double[] E, double[] N, double[] Z, double HalfWidth, int Way = 0);
+
+    /// <summary>A line moved <paramref name="right"/> metres to the right of its drawing (a double track's own track), each vertex along its mitred normal.</summary>
+    public static (double[] E, double[] N) Shift(double[] e, double[] n, double right)
+    {
+        int c = e.Length;
+        var se = new double[c];
+        var sn = new double[c];
+        for (int i = 0; i < c; i++)
+        {
+            // the normals of the segments before and after, averaged
+            double rx = 0, ry = 0;
+            int count = 0;
+            foreach (int k in (ReadOnlySpan<int>)[i - 1, i])
+            {
+                if (k < 0 || k + 1 >= c) continue;
+                double dx = e[k + 1] - e[k], dy = n[k + 1] - n[k], l = Math.Sqrt(dx * dx + dy * dy);
+                if (l < 1e-9) continue;
+                rx += dy / l;
+                ry += -dx / l;
+                count++;
+            }
+            double len = Math.Sqrt(rx * rx + ry * ry);
+            if (len < 1e-9) { se[i] = e[i]; sn[i] = n[i]; continue; }
+            // a mitre at a corner: the sum of two unit normals is 2 cos(half the turn) long, the offset 1 / cos(half the turn), at most twice
+            double scale = count == 2 ? Math.Min(2.0, 2.0 / len) : 1.0;
+            se[i] = e[i] + rx / len * right * scale;
+            sn[i] = n[i] + ry / len * right * scale;
+        }
+        return (se, sn);
+    }
 
     /// <summary>A point of the mapped route: plan, height (NaN where it took no road), whether it lies on a road line.</summary>
     public readonly record struct Point(double E, double N, double Z, bool OnRoad, bool Bridged = false)
@@ -146,7 +179,9 @@ public static class BusRoute
                     double ax = r.E[i], ay = r.N[i], bx = r.E[i + 1] - ax, by = r.N[i + 1] - ay, l2 = bx * bx + by * by;
                     if (l2 < 1e-9) continue;
                     double len = Math.Sqrt(l2);
-                    if (Math.Abs((bx * te + by * tn) / len) < cosMax) continue;
+                    double cos = (bx * te + by * tn) / len;
+                    // a directed line (a tram track) only the way it is run
+                    if (r.Way == 0 ? Math.Abs(cos) < cosMax : cos * r.Way < cosMax) continue;
                     double u = Math.Clamp(((pe - ax) * bx + (pn - ay) * by) / l2, 0, 1);
                     double qx = ax + bx * u, qy = ay + by * u, d = Math.Sqrt((qx - pe) * (qx - pe) + (qy - pn) * (qy - pn));
                     if (d > r.HalfWidth + ToleranceM || d >= bestD) continue;

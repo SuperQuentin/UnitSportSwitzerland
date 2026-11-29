@@ -237,6 +237,32 @@ public class TransitLineTests
         Assert.Equal([0, 50], kept.Trips[0].DepartS);
     }
 
+    [Fact]
+    public void Trams_TakeTheTrackRunTheirWay_AndADoubleTrackSplitsIntoItsTwo()
+    {
+        // two single tracks 3 m apart, the southern one run eastward (+1), the northern westward (-1)
+        var south = new BusRoute.RoadLine([0, 200], [-1.5, -1.5], [400, 400], 1.2, +1);
+        var north = new BusRoute.RoadLine([0, 200], [1.5, 1.5], [400, 400], 1.2, -1);
+        // an OSM way drawn on the centreline, eastward: the eastward track, though both are as near
+        var east = BusRoute.OntoRoads([0, 200], [0.2, 0.2], [north, south]);
+        Assert.All(east, p => Assert.Equal(-1.5, p.N, 6));
+        // westward: the other one
+        var west = BusRoute.OntoRoads([200, 0], [-0.2, -0.2], [south, north]);
+        Assert.All(west, p => Assert.Equal(1.5, p.N, 6));
+        // a road (no way) takes either direction
+        Assert.All(BusRoute.OntoRoads([200, 0], [0, 0], [new BusRoute.RoadLine([0, 200], [0, 0], [400, 400], 3)]), p => Assert.True(p.OnRoad));
+
+        // a double track's line moved right of its drawing: a straight line, and a right-angle corner mitred
+        var (e, n) = BusRoute.Shift([0, 100], [0, 0], 2.2);
+        Assert.Equal([-2.2, -2.2], n);
+        var (ce, cn) = BusRoute.Shift([0, 100, 100], [0, 0, 100], 2);
+        Assert.Equal(102, ce[1], 6);   // the corner: 2 m right of both legs
+        Assert.Equal(-2, cn[1], 6);
+
+        Assert.Equal(TransitMode.Tram, Gtfs.ModeOf("900")!.Value.Mode);
+        Assert.Equal("tram", Gtfs.ModeOf("0")!.Value.OsmRoute);
+    }
+
     private static string RepoRoot()
     {
         var d = new DirectoryInfo(AppContext.BaseDirectory);
