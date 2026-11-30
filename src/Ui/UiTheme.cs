@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Core;
 
 namespace UnitSport.Ui;
 
@@ -232,8 +233,47 @@ public static class UiTheme
         t.SetStylebox("hover_pressed", Skins.SkinTheme.MenuButton, Flat(new Color(1, 1, 1, 0.10f), 8, 18, 8));
         t.SetStylebox("focus", Skins.SkinTheme.Primary, Flat(new Color(0, 0, 0, 0), 8, 18, 8, Colors.White, 2));
 
+        Touchify(t);
         _theme = t;
         return t;
+    }
+
+    /// <summary>A text size for this device: on a touch screen the small ones go up two (11 px is 1.6 mm there).</summary>
+    public static int Px(int size) => Platform.IsTouch && size < FontBody ? size + 2 : size;
+
+    /// <summary>
+    /// A finger-sized theme (#2173), on a touch screen only: bigger body text, buttons, fields and toggle rows at least
+    /// 48 units (7 mm, see <c>GameShell.TouchUnitMm</c>) tall, bigger slider grabbers and scrollbars, roomier popup rows.
+    /// Called last by both the HUD theme and every skin's.
+    /// </summary>
+    public static void Touchify(Theme t)
+    {
+        if (!Platform.IsTouch) return;
+        t.DefaultFontSize = FontBody + 2;
+        foreach (string type in new[] { "Button", "OptionButton", "MenuButton", "LineEdit", "CheckButton", "CheckBox",
+                     Skins.SkinTheme.MenuButton, Skins.SkinTheme.Primary, Skins.SkinTheme.Icon, Skins.SkinTheme.Tab })
+            foreach (string state in new[] { "normal", "hover", "pressed", "hover_pressed", "disabled", "focus", "read_only" })
+                if (t.HasStylebox(state, type) && t.GetStylebox(state, type) is { } box)
+                {
+                    box.ContentMarginTop = Mathf.Max(box.ContentMarginTop, 10);
+                    box.ContentMarginBottom = Mathf.Max(box.ContentMarginBottom, 10);
+                }
+        t.SetConstant("v_separation", "PopupMenu", 18);
+        if (t.HasStylebox("hover", "PopupMenu") && t.GetStylebox("hover", "PopupMenu") is { } row)
+        {
+            row.ContentMarginTop = Mathf.Max(row.ContentMarginTop, 10);
+            row.ContentMarginBottom = Mathf.Max(row.ContentMarginBottom, 10);
+        }
+        t.SetIcon("grabber", "HSlider", Dot(Colors.White, 30));
+        t.SetIcon("grabber_highlight", "HSlider", Dot(Amber, 34));
+        t.SetIcon("grabber_disabled", "HSlider", Dot(TextFaint, 30));
+        foreach (string type in new[] { "VScrollBar", "HScrollBar" })
+            foreach (string state in new[] { "scroll", "scroll_focus", "grabber", "grabber_highlight", "grabber_pressed" })
+                if (t.GetStylebox(state, type) is { } bar)
+                {
+                    bar.ContentMarginLeft = Mathf.Max(bar.ContentMarginLeft, 8);
+                    bar.ContentMarginRight = Mathf.Max(bar.ContentMarginRight, 8);
+                }
     }
 
     // ---- small textures drawn at startup: no image assets -------------------------------------
