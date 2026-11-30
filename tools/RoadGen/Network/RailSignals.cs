@@ -48,9 +48,11 @@ public static class RailSignals
     public sealed class Stats
     {
         public int Signals, Entry, Exit, Block, OsmCandidates, OsmMatched, EdgeDirections, EdgeWithEntry, EdgeWithExit, Terminus;
+        /// <summary>Platform directions with no entry, by where their walks ended: onto a siding, into the station, at a dead end, out of budget.</summary>
+        public int NoEntrySiding, NoEntryStation, NoEntryDeadEnd, NoEntryBudget;
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
-            $"    rail signals (#2063): {Signals:N0}: {Entry:N0} entry, {Exit:N0} exit, {Block:N0} block; OSM main/combined signals on the tracks {OsmCandidates:N0}, {OsmMatched:N0} took a generated one's place; platform tracks by direction {EdgeDirections:N0}: {EdgeWithEntry:N0} with an entry signal, {EdgeWithExit:N0} with an exit signal ({Terminus:N0} ending in a buffer stop)");
+            $"    rail signals (#2063): {Signals:N0}: {Entry:N0} entry, {Exit:N0} exit, {Block:N0} block; OSM main/combined signals on the tracks {OsmCandidates:N0}, {OsmMatched:N0} took a generated one's place; platform tracks by direction {EdgeDirections:N0}: {EdgeWithEntry:N0} with an entry signal, {EdgeWithExit:N0} with an exit signal ({Terminus:N0} ending in a buffer stop); with no entry, walks ending on a siding {NoEntrySiding:N0}, into the station {NoEntryStation:N0}, at a dead end {NoEntryDeadEnd:N0}, out of budget {NoEntryBudget:N0}");
     }
 
     /// <summary>A track piece prepared for walking and projecting.</summary>
@@ -152,9 +154,17 @@ public static class RailSignals
                 }
                 else if (count) stats.Terminus++;
                 // entry: each track leading in, outside the throat
-                var entries = Entries(lines, nodes, nearLine, nearS, -d, stationLines[e.StationId]);
+                var why = new int[4];
+                var entries = Entries(lines, nodes, nearLine, nearS, -d, stationLines[e.StationId], why);
                 foreach (var (l, s, facing) in entries) raw.Add((l, s, facing, RailSignalRole.Entry, e.StationId, side));
                 if (entries.Count > 0 && count) stats.EdgeWithEntry++;
+                else if (count)
+                {
+                    stats.NoEntrySiding += why[0] > 0 ? 1 : 0;
+                    stats.NoEntryStation += why[0] == 0 && why[1] > 0 ? 1 : 0;
+                    stats.NoEntryDeadEnd += why[0] == 0 && why[1] == 0 && why[2] > 0 ? 1 : 0;
+                    stats.NoEntryBudget += why[3];
+                }
             }
         }
 
@@ -395,7 +405,7 @@ public static class RailSignals
     /// <see cref="EntryBeyondSwitch"/> m outside its outermost switch (<see cref="EntryBeforePlatform"/> m out with none). A branch
     /// that ends (a siding's buffer stop) or runs into another of the station's platform tracks has none.
     /// </summary>
-    private static List<(int Line, double S, int Facing)> Entries(List<Line> lines, List<List<End>> nodes, int line, double s, int move, HashSet<int> platformLines)
+    private static List<(int Line, double S, int Facing)> Entries(List<Line> lines, List<List<End>> nodes, int line, double s, int move, HashSet<int> platformLines, int[] why)
     {
         var result = new List<(int, double, int)>();
         var visited = new HashSet<(int, int)>();
@@ -415,6 +425,7 @@ public static class RailSignals
                 if (Locate(path, target) is { } p && lines[p.Line].Main)
                     // the signal faces the arriving trains: against this walk
                     result.Add((p.Line, p.S, -StepMove(path, target)));
+                else why[0]++;
                 continue;
             }
             int degree = Degree(lines, nodes, l, mv);
@@ -423,13 +434,15 @@ public static class RailSignals
             foreach (var (nl, ns, nm) in Onwards(lines, nodes, l, mv))
             {
                 any = true;
-                if (platformLines.Contains(nl) && nl != line) continue;   // into the station again
+                if (platformLines.Contains(nl) && nl != line) { why[1]++; continue; }   // into the station again
                 stack.Push((new List<Step>(path), nl, ns, nm, end, degree >= 3 ? end : lastSwitch));
             }
             // the loaded data's edge (or a main track's end) well past the throat's last switch: the open line, cut off
             if (!any && lastSwitch >= 0 && end - lastSwitch > EntryBeyondSwitch + 10 && Locate(path, lastSwitch + EntryBeyondSwitch) is { } q && lines[q.Line].Main)
                 result.Add((q.Line, q.S, -StepMove(path, lastSwitch + EntryBeyondSwitch)));
+            else if (!any) why[2]++;
         }
+        if (stack.Count > 0) why[3] = 1;
         return result;
     }
 

@@ -27,7 +27,11 @@ public partial class TrafficProbe
         if (!sample) return;
         _signalSamples++;
         int shared = _traffic.TrainsSharingABlock();
-        if (shared > 0) _sharedSamples++;
+        if (shared > 0 && _sharedSamples++ < 6 && Origin is { } o)
+        {
+            var (e, n) = o.ToLv95(_traffic.SharedAt);
+            GD.Print(FormattableString.Invariant($"[trafficcheck] two trains in one block at {e:F0},{n:F0}: {_traffic.SharedWhy}"));
+        }
         _peakShared = Math.Max(_peakShared, shared);
     }
 
@@ -37,7 +41,7 @@ public partial class TrafficProbe
         var g = _traffic.Rails;
         int signals = g?.RailSignals.Count ?? 0, placed = g?.RailSignals.Count(s => s.Edge is not null) ?? 0;
         GD.Print(FormattableString.Invariant(
-            $"[trafficcheck] signals (#2063 phase 6): {signals} in the rail graph ({placed} on an edge), {g?.RailBlocks.Count ?? 0} blocks; peak {_traffic.TrainCount} trains now; {_traffic.SignalsCleared} signals cleared, {_traffic.HeldAtRed} times held at red, {_traffic.MovedOn} moved on, {_traffic.PassedAtDanger} past at danger, {_traffic.GaveUp} gave up, {_traffic.SpawnsRefused} spawns refused; two trains in one block in {_sharedSamples} of {_signalSamples} samples (peak {_peakShared} pairs)"));
+            $"[trafficcheck] signals (#2063 phase 6): {signals} in the rail graph ({placed} on an edge), {g?.RailBlocks.Count ?? 0} blocks; with {_traffic.TrainCount} trains at the end; {_traffic.SignalsCleared} signals cleared, {_traffic.HeldAtRed} times held at red, {_traffic.MovedOn} moved on, {_traffic.PassedAtDanger} past at danger, {_traffic.GaveUp} gave up, {_traffic.SpawnsRefused} spawns refused; two trains in one block in {_sharedSamples} of {_signalSamples} samples (peak {_peakShared} pairs)"));
         return placed > 0 && _sharedSamples == 0 && _traffic.SignalsCleared > 0 && _traffic.HeldAtRed > 0 && _traffic.MovedOn > 0;
     }
 }

@@ -2391,6 +2391,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     private void SpawnTrain(Vector3 focus)
     {
+        if (SpawnTrainBySignal(focus)) return;   // #2063 phase 6: on signalled rails a train starts short of a signal
         if (_rails!.RandomSpot(_rng, focus, TrainSpawnMin, TrainSpawnMax, _ => 1f) is not var (edge, arc)) return;
         SpawnTrainOn(edge, arc);
     }
@@ -2429,14 +2430,14 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public IEnumerable<(Vector3 Pos, Vector3 Dir, sbyte Running)> TrainFronts =>
         _trains.Select(t => (t.Head, t.Route.At(0).Dir, t.Route.Edge.Running));
 
-    private bool SpawnTrainOn(LaneEdge edge, float arc)
+    private bool SpawnTrainOn(LaneEdge edge, float arc, bool? along = null)
     {
         if (!TrainSpawnClear(edge)) return false;   // #2063 phase 6: never onto a track another train holds
         bool narrow = (edge.Flags & RoadFlags.NarrowGauge) != 0;
         bool rack = (edge.Flags & RoadFlags.RackRailway) != 0;
         // the track's direction of running where the tile has one (#2063: Swiss double track runs on the left), else either way
         bool coin = _rng.Next(2) == 0;   // drawn either way: the random stream stays as a pinned film's seed had it (#924)
-        bool forward = edge.Running != 0 ? edge.Running > 0 : coin;
+        bool forward = along ?? (edge.Running != 0 ? edge.Running > 0 : coin);
         var route = new Route(edge, forward, forward ? arc : edge.Length - arc);
 
         // real Swiss rolling stock (#71): the metre-gauge unit on metre gauge and racks, else a FLIRT, an InterCity or a goods train
@@ -2498,12 +2499,13 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         train.Odo += train.Speed * dt;
         if (!train.Route.Advance(train.Speed * dt, NextRail)) train.Stuck += 99f;
         train.Route.Trim(train.Offsets[^1] + 30f);
-        train.Place(_ => train.Offset);
+        // the head's track's offset (#2063: a train from an older tile's doubled axis onto a rewritten tile's own track runs on it)
+        train.Place(e => RoadFormat.TrackOffset(e.Flags));
         for (int k = 0; k < PathSteps; k++) train.Path[k] = train.Route.At(-train.Speed * 0.5f * (k + 1)).Pos;
     }
 
     // a train cannot take a set of points backwards: only lines that carry straight on (the rule on any graph, trams too: #1060)
-    private (LaneEdge, bool)? NextRail((LaneEdge Edge, bool Forward) leg) => NextTrack(_rails!, leg);
+    private (LaneEdge, bool)? NextRail((LaneEdge Edge, bool Forward) leg) => NextTrainTrack(_rails!, leg);   // #2063 phase 6: by the running lines
 
     // ---- bodies --------------------------------------------------------------------------
 

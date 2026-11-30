@@ -263,8 +263,8 @@ public partial class Traffic
     private readonly List<(LaneEdge Edge, bool Forward)> _nextOptions = new();
 
     /// <summary>Legs grown through a recorded switch by its rules, and arrivals no leg of it matched (#2063 phase 4, <c>--trafficcheck --tracks</c>).</summary>
-    public int SwitchMoves { get; private set; }
-    public int SwitchUnmatched { get; private set; }
+    public int SwitchMoves { get; protected set; }
+    public int SwitchUnmatched { get; protected set; }
 
     /// <summary>
     /// The default way on at a junction of <paramref name="graph"/> (#1060): any edge leaving it but the one it came on, at random;

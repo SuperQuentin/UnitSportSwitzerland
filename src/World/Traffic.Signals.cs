@@ -143,6 +143,9 @@ public partial class Traffic
     {
         if (!_trainSignals.TryGetValue(t, out var st)) _trainSignals[t] = st = new TrainSignals();
         t.Route.Plan(SignalLook, NextRail);
+        // never into the train ahead, signal or none (a track signalled only the other way, an older tile): stand FollowShort behind it
+        if (TrainAhead(t) is { } gap)
+            _signalLimit[t] = gap <= FollowShort ? 0f : Mathf.Sqrt(2f * TrainBrake * (gap - FollowShort));
         var (sig, dist, leg) = NextSignal(g, t);
         if (sig is null)
         {
@@ -167,7 +170,8 @@ public partial class Traffic
         }
         // red: stand short of it
         float room = dist - StopShort;
-        _signalLimit[t] = room <= 0f ? 0f : Mathf.Sqrt(2f * TrainBrake * room);
+        float red = room <= 0f ? 0f : Mathf.Sqrt(2f * TrainBrake * room);
+        _signalLimit[t] = _signalLimit.TryGetValue(t, out float follow) ? Mathf.Min(follow, red) : red;
         if (dist < 1f && st.Overran != sig.Id)
         {
             st.Overran = sig.Id;   // put on the rail just before it: it stops there
@@ -193,6 +197,33 @@ public partial class Traffic
             t.Stuck += 99f;
             GaveUp++;
         }
+    }
+
+    /// <summary>A train stands at least this far behind the one ahead on its way (m).</summary>
+    public const float FollowShort = 30f;
+
+    /// <summary>How far ahead on its legs, within <see cref="SignalLook"/> m, another train's units stand; null if none.</summary>
+    private float? TrainAhead(Vehicle t)
+    {
+        var legs = t.Route.Legs;
+        float before = 0f;
+        for (int i = t.Route.Leg; i < legs.Count && before <= SignalLook; i++)
+        {
+            var (e, fwd) = legs[i];
+            float start = i == t.Route.Leg ? t.Route.Arc : 0f, best = float.MaxValue;
+            if (_occHead.TryGetValue(e, out int k))
+                for (; k >= 0; k = _occ[k].Next)
+                {
+                    var o = _occ[k];
+                    if (!o.Units || ReferenceEquals(o.Train, t)) continue;
+                    float near = fwd ? o.From : e.Length - o.To, far = fwd ? o.To : e.Length - o.From;
+                    if (far <= start) continue;   // behind the head
+                    best = Mathf.Min(best, Mathf.Max(0f, near - start));
+                }
+            if (best < float.MaxValue) return before + best;
+            before += e.Length - start;
+        }
+        return null;
     }
 
     /// <summary>The first signal facing the train on its legs within <see cref="SignalLook"/> m: the signal, how far, on which leg.</summary>
@@ -252,8 +283,8 @@ public partial class Traffic
     }
 
     /// <summary>
-    /// Pairs of trains standing in one block now (the probe's measure, #2063 phase 6): two trains' units on one rail edge with no
-    /// signal on it between them. Trains on neighbouring edges are not compared.
+    /// Pairs of trains standing in one block now (the probe's measure, #2063 phase 6): two trains' units on one rail edge some block
+    /// covers, with no signal on it between them. Trains on neighbouring edges are not compared.
     /// </summary>
     public int TrainsSharingABlock()
     {
@@ -268,15 +299,93 @@ public partial class Traffic
                 {
                     var b = _occ[j];
                     if (!b.Units || ReferenceEquals(a.Train, b.Train)) continue;
+                    if (!g.SignalledEdges.Contains(e)) continue;   // no signals here (an older tile): no blocks to share
                     float lo = Mathf.Min(a.To, b.To), hi = Mathf.Max(a.From, b.From);
                     bool between = false;
                     if (g.SignalsOn.TryGetValue(e, out var on))
                         foreach (var s in on)
                             if (s.Arc >= Mathf.Min(lo, hi) && s.Arc <= Mathf.Max(lo, hi)) { between = true; break; }
-                    if (!between) pairs++;
+                    if (!between)
+                    {
+                        pairs++;
+                        SharedAt = e.Sample((lo + hi) * 0.5f).Pos;
+                        SharedWhy = FormattableString.Invariant(
+                            $"edge {e.Length:F0} m running {e.Running}, {SharedTrain(a.Train, e)}; {SharedTrain(b.Train, e)}");
+                    }
                 }
             }
         return pairs;
+    }
+
+    /// <summary>
+    /// The way on for an AI train (#2063 phase 6, plan 6): the legal moves (<see cref="LaneGraph.LegalMoves"/>); at a facing switch it
+    /// keeps to a running line run its way (a track whose direction of running is the train's), and takes a station track (no
+    /// direction: a platform track, a loop) half the time; a line run the other way only when nothing else leads on. Tiles without
+    /// running directions keep the even choice.
+    /// </summary>
+    private (LaneEdge, bool)? NextTrainTrack(LaneGraph graph, (LaneEdge Edge, bool Forward) leg)
+    {
+        int arriving = graph.LegalMoves(leg, _nextOptions);
+        if (arriving >= 0) SwitchMoves++;
+        else if (arriving == -1) SwitchUnmatched++;
+        int n = _nextOptions.Count;
+        if (n <= 1) return n == 0 ? null : _nextOptions[0];
+        int right = 0, free = 0;
+        foreach (var (e, fwd) in _nextOptions)
+            if (e.Running == 0) free++;
+            else if (e.Running > 0 == fwd) right++;
+        // the class to choose from: a station track half the time where both lead on, else the right way, else whatever does
+        int pick = free > 0 && (right == 0 || _rng.Next(2) == 0) ? 0 : right > 0 ? 1 : 2;
+        int count = pick == 0 ? free : pick == 1 ? right : n - free - right;
+        int k = _rng.Next(count);
+        foreach (var o in _nextOptions)
+        {
+            int cls = o.Edge.Running == 0 ? 0 : o.Edge.Running > 0 == o.Forward ? 1 : 2;
+            if (cls == pick && k-- == 0) return o;
+        }
+        return _nextOptions[0];
+    }
+
+    /// <summary>A spawned train's head stands this far short of its signal (m).</summary>
+    public const float SpawnShort = 60f;
+
+    /// <summary>
+    /// A train on signalled rails (#2063 phase 6): <see cref="SpawnShort"/> m before a signal in the spawn band facing it, on an edge
+    /// nobody holds, so it enters the block as every train does; failing that a spot off the signalled track. False (the caller's
+    /// spot anywhere) where the rails carry no signals.
+    /// </summary>
+    private bool SpawnTrainBySignal(Vector3 focus)
+    {
+        var g = _rails;
+        if (g is not { RailSignals.Count: > 0 }) return false;
+        for (int k = 0; k < 6; k++)
+        {
+            var s = g.RailSignals[_rng.Next(g.RailSignals.Count)];
+            if (s.Edge is not { } e) continue;
+            float d = new Vector2(s.At.X - focus.X, s.At.Z - focus.Z).Length();
+            if (d < TrainSpawnMin || d > TrainSpawnMax) continue;
+            float at = s.TravelArc - SpawnShort;
+            if (at < 5f) continue;
+            if (HeldBy(e, 0f, e.Length, null)) { SpawnsRefused++; continue; }
+            SpawnTrainOn(e, s.Forward ? at : e.Length - at, s.Forward);
+            return true;
+        }
+        if (g.RandomSpot(_rng, focus, TrainSpawnMin, TrainSpawnMax, _ => 1f) is var (edge, arc) && !g.SignalledEdges.Contains(edge))
+            SpawnTrainOn(edge, arc);
+        return true;
+    }
+
+    /// <summary>Where the probe last found two trains in one block (world space), and how each runs there.</summary>
+    public Vector3 SharedAt { get; private set; }
+    public string SharedWhy { get; private set; } = "";
+
+    private string SharedTrain(Vehicle t, LaneEdge e)
+    {
+        bool? along = null;
+        foreach (var (le, fwd) in t.Route.Legs) if (ReferenceEquals(le, e)) along = fwd;
+        var st = _trainSignals.GetValueOrDefault(t);
+        return FormattableString.Invariant(
+            $"train {t.Id} {(along is null ? "?" : along.Value ? "along" : "against")} at {t.Speed * 3.6f:F0} km/h, cleared {(st?.Cleared ?? 0) % 100000}, waiting {(st?.Waiting is null ? "no" : "yes")}");
     }
 
     /// <summary>Whether a train may be put on <paramref name="edge"/>: nobody holds any of it (#2063 phase 6).</summary>

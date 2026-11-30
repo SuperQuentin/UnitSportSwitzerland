@@ -16,6 +16,8 @@ namespace UnitSport.World;
 public partial class TrafficProbe
 {
     private readonly bool _tracks = CmdArgs.Has("--tracks"), _points = CmdArgs.Has("--points");
+    /// <summary>The trains are measured within this of the point (m; <c>--within</c>, default 1,500): a scratch region's rewritten part.</summary>
+    private readonly float _within = CmdArgs.Float("--within") ?? 1500f;
     private int _unitSamples, _onLeft, _onRight, _spawnedTrains, _pastEnd, _offRail;
     private float _worstOff;
     private string _worstAt = "";
@@ -69,7 +71,7 @@ public partial class TrafficProbe
         if (_signals) SignalsSample(sample);   // #2063 phase 6
         foreach (var (u, edge) in sample ? _traffic.TrainBogies : [])
         {
-            if (Flat(u - _at) > 1500f) continue;
+            if (Flat(u - _at) > _within) continue;
             if (edge.Class != RoadClass.Railway) { _offRail++; continue; }   // a train's route on a road edge: counted, looked at apart
             float off = Nearest(u, out bool pastEnd);
             if (pastEnd) { _pastEnd++; continue; }   // a train at the end of the loaded rails: its units bunched there
@@ -85,7 +87,7 @@ public partial class TrafficProbe
         foreach (var (pos, dir, running) in sample ? _traffic.TrainFronts : [])
         {
             // the rule is a running line's: a track with a direction of running (a station track, a siding, a metro have none)
-            if (running == 0 || Flat(pos - _at) > 1500f) continue;
+            if (running == 0 || Flat(pos - _at) > _within) continue;
             var right = new Vector3(-dir.Z, 0, dir.X).Normalized();
             bool l = Beside(pos, dir, -right), r = Beside(pos, dir, right);
             if (l == r) continue;

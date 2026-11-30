@@ -58,8 +58,14 @@ public sealed partial class LaneGraph
     /// <summary>The blocks, one per placed signal.</summary>
     public List<RailBlock> RailBlocks { get; } = new();
 
+    /// <summary>The edges some block covers (signalled track; an older tile's have none).</summary>
+    public HashSet<LaneEdge> SignalledEdges { get; } = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>A block is walked this far at most (m): a single track's runs station to station.</summary>
     public const float BlockMax = 6000f;
+
+    /// <summary>A block's walk stops past this many edge pieces: one from the last signal of the data runs on over every branch of unsignalled track.</summary>
+    public const int BlockMaxPieces = 200;
 
     private const float SignalOnEdge = 1.0f, SignalCell = 25f;
 
@@ -79,9 +85,16 @@ public sealed partial class LaneGraph
             }
         }
         if (g.RailSignals.Count == 0) return;
-        // each signal onto the nearest rail edge within a metre: a grid of the edges' pieces
+        // each signal onto the nearest rail edge within a metre: a grid of the edges' pieces near a signal
         var cells = new Dictionary<(int, int), List<(LaneEdge Edge, int I)>>();
         (int, int) CellOf(Vector3 p) => (Mathf.FloorToInt(p.X / SignalCell), Mathf.FloorToInt(p.Z / SignalCell));
+        var wanted = new HashSet<(int, int)>();
+        foreach (var s in g.RailSignals)
+        {
+            var (sx, sz) = CellOf(s.At);
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++) wanted.Add((sx + dx, sz + dz));
+        }
         foreach (var e in g.Edges)
         {
             if (e.Class != RoadClass.Railway) continue;
@@ -91,6 +104,7 @@ public sealed partial class LaneGraph
                 for (int x = Math.Min(a.Item1, b.Item1); x <= Math.Max(a.Item1, b.Item1); x++)
                     for (int z = Math.Min(a.Item2, b.Item2); z <= Math.Max(a.Item2, b.Item2); z++)
                     {
+                        if (!wanted.Contains((x, z))) continue;
                         if (!cells.TryGetValue((x, z), out var l)) cells[(x, z)] = l = new();
                         l.Add((e, i));
                     }
@@ -128,6 +142,8 @@ public sealed partial class LaneGraph
         var moves = new List<(LaneEdge Edge, bool Forward)>();
         foreach (var s in g.RailSignals)
             if (s.Edge is not null) g.RailBlocks.Add(g.WalkBlock(s, moves));
+        foreach (var b in g.RailBlocks)
+            foreach (var (e, _, _) in b.Pieces) g.SignalledEdges.Add(e);
     }
 
     /// <summary>The block a signal guards: every legal branch from it on to the next signal facing the same way.</summary>
@@ -137,7 +153,7 @@ public sealed partial class LaneGraph
         var seen = new HashSet<(LaneEdge, bool)>();
         var stack = new Stack<(LaneEdge Edge, bool Forward, float From, float Dist)>();
         stack.Push((entry.Edge!, entry.Forward, entry.TravelArc, 0f));
-        while (stack.Count > 0)
+        while (stack.Count > 0 && block.Pieces.Count < BlockMaxPieces)
         {
             var (edge, fwd, from, dist) = stack.Pop();
             if (!seen.Add((edge, fwd))) continue;
