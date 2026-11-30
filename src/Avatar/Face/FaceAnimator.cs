@@ -12,7 +12,7 @@ namespace UnitSport.Avatar.Face;
 /// </summary>
 public sealed class FaceAnimator
 {
-    private static readonly StringName UEyes = "face_eyes", UMouth = "face_mouth", UMood = "face_mood";
+    private static readonly StringName UEyes = "face_eyes", UMouth = "face_mouth", UMood = "face_mood", UExtra = "face_extra";
 
     /// <summary>The figure material's switch for the shader's own blink and glances (0 for stills).</summary>
     public static readonly StringName IdleParam = "face_idle";
@@ -27,7 +27,7 @@ public sealed class FaceAnimator
 
     private FaceState _state = FaceState.Neutral;
     private static readonly Vector4 Unsent = new(float.NaN, 0f, 0f, 0f);
-    private Vector4 _sentEyes = Unsent, _sentMouth = Unsent, _sentMood = Unsent;
+    private Vector4 _sentEyes = Unsent, _sentMouth = Unsent, _sentMood = Unsent, _sentExtra = Unsent;
     private float _pain;
 
     /// <summary>The state drawn last, for probes.</summary>
@@ -64,8 +64,10 @@ public sealed class FaceAnimator
             }
         }
         _state = FaceState.Lerp(_state, target, 1f - Mathf.Exp(-ease * dt));
-        // the special eyes switch at once, not halfway through the ease
+        // the special eyes, the drawn mouth and the marks switch at once, not halfway through the ease
         _state.Special = target.Special;
+        _state.MouthKind = target.MouthKind;
+        _state.Fx = target.Fx;
         Send(node);
     }
 
@@ -78,6 +80,8 @@ public sealed class FaceAnimator
         node.SetInstanceShaderParameter(UMouth, new Vector4(a, b, c, d));
         (a, b, c, d) = state.Mood;
         node.SetInstanceShaderParameter(UMood, new Vector4(a, b, c, d));
+        (a, b, c, d) = state.Extra;
+        node.SetInstanceShaderParameter(UExtra, new Vector4(a, b, c, d));
     }
 
     // only what changed by more than a pixel's worth, each uniform on its own
@@ -89,13 +93,16 @@ public sealed class FaceAnimator
         var mouth = Snap(new Vector4(a, b, c, d));
         (a, b, c, d) = _state.Mood;
         var mood = Snap(new Vector4(a, b, c, d));
+        (a, b, c, d) = _state.Extra;
+        var extra = Snap(new Vector4(a, b, c, d));
         if (eyes != _sentEyes) node.SetInstanceShaderParameter(UEyes, _sentEyes = eyes);
         if (mouth != _sentMouth) node.SetInstanceShaderParameter(UMouth, _sentMouth = mouth);
         if (mood != _sentMood) node.SetInstanceShaderParameter(UMood, _sentMood = mood);
+        if (extra != _sentExtra) node.SetInstanceShaderParameter(UExtra, _sentExtra = extra);
     }
 
     private static Vector4 Snap(Vector4 v) => (v * 32f).Round() / 32f;
 
     /// <summary>Forget what was sent: the node was rebuilt and lost its uniforms.</summary>
-    public void Reset() => _sentEyes = _sentMouth = _sentMood = Unsent;
+    public void Reset() => _sentEyes = _sentMouth = _sentMood = _sentExtra = Unsent;
 }
