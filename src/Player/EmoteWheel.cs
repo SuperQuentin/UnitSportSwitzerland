@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Avatar.Face;
 using UnitSport.Core;
 using UnitSport.Ui;
 
@@ -9,7 +10,9 @@ namespace UnitSport.Player;
 /// the right stick, let go to play it. Pages of ten: the mouse wheel, Q / E or the D-pad / left
 /// stick left and right turn them. A quick tap with nothing aimed stops the emote being played, or
 /// plays the last one again. What is picked is only <see cref="FootPlayer.DanceId"/>, already
-/// replicated; every peer draws the move off the shared clock.
+/// replicated; every peer draws the move off the shared clock. After the emotes come the Faces pages
+/// (#2168, <see cref="HeldFaces.Pages"/>): a face picked there is held (<see cref="FootPlayer.SetHeldFace"/>)
+/// and leaves the dance as it is; each slot shows the player's own face making it.
 /// </summary>
 public partial class EmoteWheel : CanvasLayer
 {
@@ -67,7 +70,10 @@ public partial class EmoteWheel : CanvasLayer
         _aim = Vector2.Zero;
         _view.Highlight = -1;
         _view.Playing = p.Emote;
-        _view.Page = p.Emote >= 0 ? p.Emote / Avatar.HumanMeshBuilder.EmotesPerPage : _view.Page;
+        _view.Held = p.HeldExpression;
+        // back on the Faces page last used, else the emote being played
+        if (!_view.FacePage && p.Emote >= 0) _view.Page = p.Emote / Avatar.HumanMeshBuilder.EmotesPerPage;
+        _view.Look(p.WalkPalette.Appearance);
         _view.Visible = true;
         _view.QueueRedraw();
         _openedAt = GameClock.Now;
@@ -115,7 +121,7 @@ public partial class EmoteWheel : CanvasLayer
 
     private void TurnPage(int by)
     {
-        _view.Page = Mathf.PosMod(_view.Page + by, Avatar.HumanMeshBuilder.EmotePages.Length);
+        _view.Page = Mathf.PosMod(_view.Page + by, WheelDrawing.PageCount);
         _view.Highlight = -1;
         _aim = Vector2.Zero;
         _view.QueueRedraw();
@@ -127,7 +133,12 @@ public partial class EmoteWheel : CanvasLayer
         _view.Visible = false;
         UiFocus.Set(this, false);
         if (!choose || Emoter is not { } p) return;
-        if (_view.Highlight >= 0)
+        if (_view.Highlight >= 0 && _view.FacePage)
+        {
+            // a face: held, and whatever dance is on goes on
+            p.SetHeldFace(HeldFaces.Pages[_view.FacePageIndex][_view.Highlight]);
+        }
+        else if (_view.Highlight >= 0)
         {
             int emote = _view.Page * Avatar.HumanMeshBuilder.EmotesPerPage + _view.Highlight;
             if (emote >= Avatar.HumanMeshBuilder.EmoteCount) return;
@@ -157,40 +168,132 @@ public partial class EmoteWheel : CanvasLayer
         if (_view.Highlight != before) _view.QueueRedraw();
     }
 
-    /// <summary>The ring: one sector per emote of the page, the first at the top, clockwise; the name of the aimed one in the middle.</summary>
+    /// <summary>
+    /// The ring: one sector per emote of the page, the first at the top, clockwise; the name of the aimed
+    /// one in the middle. On a Faces page each sector has the face over its name, drawn by the face shader
+    /// itself (<c>shaders/body/face_icon.gdshader</c>, one material per slot, set when the page turns).
+    /// </summary>
     private partial class WheelDrawing : Control
     {
+        private const float Inner = 70f, Outer = 210f, IconSize = 46f;
         public int Highlight = -1, Page, Playing = -1;
+        public FaceExpression Held;
 
-        public int SlotsOnPage => Mathf.Clamp(Avatar.HumanMeshBuilder.EmoteCount - Page * Avatar.HumanMeshBuilder.EmotesPerPage,
-            1, Avatar.HumanMeshBuilder.EmotesPerPage);
+        private static int EmotePageCount => Avatar.HumanMeshBuilder.EmotePages.Length;
+        public static int PageCount => EmotePageCount + HeldFaces.Pages.Length;
+        public bool FacePage => Page >= EmotePageCount;
+        public int FacePageIndex => Page - EmotePageCount;
+
+        private static readonly StringName UEyes = "face_eyes", UMouth = "face_mouth", UMood = "face_mood", UExtra = "face_extra",
+            UCode = "face_code", UIris = "iris", USkin = "skin";
+        private readonly ColorRect[] _icons = new ColorRect[Avatar.HumanMeshBuilder.EmotesPerPage];
+        private int _iconsPage = -1;
+        private Avatar.Appearance? _look;
+
+        public int SlotsOnPage => FacePage ? HeldFaces.Pages[FacePageIndex].Length
+            : Mathf.Clamp(Avatar.HumanMeshBuilder.EmoteCount - Page * Avatar.HumanMeshBuilder.EmotesPerPage, 1, Avatar.HumanMeshBuilder.EmotesPerPage);
+
+        public override void _Ready()
+        {
+            var shader = GD.Load<Shader>("res://shaders/body/face_icon.gdshader");
+            for (int i = 0; i < _icons.Length; i++)
+            {
+                _icons[i] = new ColorRect
+                {
+                    Size = new Vector2(IconSize, IconSize),
+                    MouseFilter = MouseFilterEnum.Ignore,
+                    Material = new ShaderMaterial { Shader = shader },
+                    Visible = false,
+                };
+                AddChild(_icons[i]);
+            }
+        }
+
+        /// <summary>The player's own face for the icons (its genome and colours); they are set again with the page.</summary>
+        public void Look(Avatar.Appearance look)
+        {
+            if (_look == look) return;
+            _look = look;
+            _iconsPage = -1;
+        }
+
+        private Vector2 Centre => Size * 0.5f - new Vector2(0f, Mathf.Min(70f, Size.Y * 0.5f - Outer - 16f));
+
+        private string SlotName(int i) => FacePage ? HeldFaces.Name(HeldFaces.Pages[FacePageIndex][i])
+            : Avatar.HumanMeshBuilder.EmoteName(Page * Avatar.HumanMeshBuilder.EmotesPerPage + i);
+
+        private bool SlotOn(int i) => FacePage ? HeldFaces.Pages[FacePageIndex][i] == Held
+            : Page * Avatar.HumanMeshBuilder.EmotesPerPage + i == Playing;
+
+        // the icons: placed in their sectors and given their faces when the page (or the look) changes, hidden off the Faces pages
+        private void PlaceIcons()
+        {
+            int n = FacePage ? SlotsOnPage : 0;
+            float step = Mathf.Tau / Mathf.Max(n, 1);
+            for (int i = 0; i < _icons.Length; i++)
+            {
+                var icon = _icons[i];
+                icon.Visible = i < n;
+                if (i >= n) continue;
+                float a = i * step - Mathf.Pi * 0.5f;
+                icon.Position = Centre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (Inner + Outer) * 0.5f
+                    - new Vector2(IconSize * 0.5f, IconSize * 0.5f + 12f);
+            }
+            if (!FacePage || _iconsPage == Page) return;
+            _iconsPage = Page;
+            var look = _look ?? Avatar.Appearance.Default;
+            var (low, high) = FaceGenome.Preset(look.Face).Code;
+            var iris = look.EyeColour.SrgbToLinear();
+            for (int i = 0; i < n; i++)
+            {
+                var m = (ShaderMaterial)_icons[i].Material;
+                var f = FaceExpressions.Of(HeldFaces.Pages[FacePageIndex][i]);
+                var (a, b, c, d) = f.Eyes;
+                m.SetShaderParameter(UEyes, new Vector4(a, b, c, d));
+                (a, b, c, d) = f.Mouth;
+                m.SetShaderParameter(UMouth, new Vector4(a, b, c, d));
+                (a, b, c, d) = f.Mood;
+                // each its own blink: one face, ten heads blinking at once looked asleep
+                m.SetShaderParameter(UMood, new Vector4(a, b, c, i * 0.137f));
+                (a, b, c, d) = f.Extra;
+                m.SetShaderParameter(UExtra, new Vector4(a, b, c, d));
+                m.SetShaderParameter(UCode, new Vector2(low, high));
+                m.SetShaderParameter(UIris, new Vector3(iris.R, iris.G, iris.B));
+                m.SetShaderParameter(USkin, new Vector3(look.SkinColour.R, look.SkinColour.G, look.SkinColour.B));
+            }
+        }
 
         public override void _Draw()
         {
-            const float inner = 70f, outer = 210f;
-            // lifted clear of the hotbar, which its page line would otherwise sit behind
-            var centre = Size * 0.5f - new Vector2(0f, Mathf.Min(70f, Size.Y * 0.5f - outer - 16f));
-            int n = SlotsOnPage, first = Page * Avatar.HumanMeshBuilder.EmotesPerPage;
+            PlaceIcons();
+            var centre = Centre;
+            int n = SlotsOnPage;
             var font = UiTheme.Font;
-            Radial.Draw(this, centre, inner, outer, n, Highlight, i => Avatar.HumanMeshBuilder.EmoteName(first + i),
-                i => i == Highlight || first + i == Playing ? UiTheme.Amber : UiTheme.Text);
+            Radial.Draw(this, centre, Inner, Outer, n, Highlight, SlotName,
+                i => i == Highlight || SlotOn(i) ? UiTheme.Amber : UiTheme.Text, labelDrop: FacePage ? 26f : 0f);
 
             // the middle: what letting go does
-            string middle = Highlight >= 0 ? Avatar.HumanMeshBuilder.EmoteName(first + Highlight)
+            string middle = Highlight >= 0 ? SlotName(Highlight)
                 : Playing >= 0 ? "Tap: stop" : "Aim, let go";
-            DrawString(UiTheme.Bold, centre + new Vector2(-inner, 6f), middle, HorizontalAlignment.Center, inner * 2f,
+            DrawString(UiTheme.Bold, centre + new Vector2(-Inner, 6f), middle, HorizontalAlignment.Center, Inner * 2f,
                 UiTheme.FontBody, Highlight >= 0 ? UiTheme.Amber : UiTheme.TextDim);
 
             // the page under the ring: its name and a dot per page
-            var pages = Avatar.HumanMeshBuilder.EmotePages;
-            DrawString(UiTheme.Bold, centre + new Vector2(-150f, outer + 34f), pages[Page], HorizontalAlignment.Center, 300,
+            string page = FacePage ? HeldFaces.PageNames[FacePageIndex] : Avatar.HumanMeshBuilder.EmotePages[Page];
+            DrawString(UiTheme.Bold, centre + new Vector2(-150f, Outer + 34f), page, HorizontalAlignment.Center, 300,
                 UiTheme.FontBody, UiTheme.Text);
-            for (int p = 0; p < pages.Length; p++)
-                DrawCircle(centre + new Vector2((p - (pages.Length - 1) * 0.5f) * 16f, outer + 48f), 4f,
-                    p == Page ? UiTheme.Amber : UiTheme.TextFaint);
+            int pages = PageCount;
+            for (int p = 0; p < pages; p++)
+            {
+                var at = centre + new Vector2((p - (pages - 1) * 0.5f) * 16f, Outer + 48f);
+                var colour = p == Page ? UiTheme.Amber : UiTheme.TextFaint;
+                // the Faces pages' dots are rings: a second kind of page
+                if (p >= EmotePageCount) DrawArc(at, 3.5f, 0f, Mathf.Tau, 16, colour, 2f, true);
+                else DrawCircle(at, 4f, colour);
+            }
             string hint = InputHints.Pad ? InputHints.Format("{ui_left} {ui_right} : page")
                 : $"Wheel or {InputHints.Keyboard(Key.Q)} / {InputHints.Keyboard(Key.E)} : page";
-            DrawString(font, centre + new Vector2(-150f, outer + 72f), hint, HorizontalAlignment.Center, 300,
+            DrawString(font, centre + new Vector2(-150f, Outer + 72f), hint, HorizontalAlignment.Center, 300,
                 UiTheme.FontTiny, UiTheme.TextFaint);
         }
 

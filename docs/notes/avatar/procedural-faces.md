@@ -35,9 +35,8 @@ Replaced the #394 face atlas (16×16 pixel faces drawn from text). Plan: `docs/p
   its value changed by 1/32; `Reset()` when the node is replaced. `FaceAnimator.Apply` sets a state
   at once (previews, the ragdoll).
 - **The walker** (`FootPlayer.Face`): mood from replicated state only (`Down` 1 crosses, downed pain,
-  `Emote` → `FaceExpressions.ForEmote`, a radio dance happy), the grimace on `Flinch` (every peer
-  plays it), eyes on a camera within 8 m, frozen past 30 m. No new network fields. The crash
-  ragdoll has spiral eyes.
+  the held face (#2168), `Emote` → `FaceExpressions.ForEmote`, a radio dance happy), the grimace on `Flinch`
+  (every peer plays it), eyes on a camera within 8 m, frozen past 30 m. The crash ragdoll has spiral eyes.
 - A face on something new: draw a `FaceBand` with a genome's `Code` and the figure material. A new
   shape: a row in the shader's `FACE_EYES` / `FACE_MOUTHS` and the enum, both at the end.
 - Check: `--avatars 2 <png> --bodies faces|expressions|expressions2|seeded|lipsync --view 180 [--style ...]`
@@ -73,7 +72,14 @@ Replaced the #394 face atlas (16×16 pixel faces drawn from text). Plan: `docs/p
   and a browless face (cute, button) shows thin arches when the mood is strong. Drawn mouths are dark-lined, at
   least 2.1 face units half-wide, their rim found from the neighbouring pixels so it never breaks. Tints are
   lines (gloom purple, cold blue, sick green) over the bare skin: the face band cannot see the skin colour.
-  The 19 presets at rest are pixel-identical to before. Head fx (exclaim, zzz, hearts, steam...) are phase B:
-  a `// head fx:` comment on each case of `FaceExpressions.Of`.
+  The 19 presets at rest are pixel-identical to before. Head fx (exclaim, zzz, hearts, steam...): the
+  `// head fx:` comment on each case of `FaceExpressions.Of`, drawn since phase B (`head-fx`).
+- **Held faces (#2168, phase B)**: a face picked on the emote wheel's Faces pages (`player/emote-wheel`) is
+  `FootPlayer.HeldFace`, replicated (protocol 103), held until changed. **Priority** (`HeldFaces.Mood`, unit
+  tested): a blow's grimace (`FaceAnimator.Hurt`, 0.7 s) over everything; then knocked out (`Down` 1: Out) and
+  downed (Pain); then the held face; then the emote's, the dance's to the music (`DanceFace`, which stands aside
+  for a held face), a radio dance's or a selfie's; then none. Blinks and glances keep running where the eyes
+  allow. Drawn wherever the walker's face is (on foot, swimming, climbing, sitting); a rider's or driver's figure
+  is part of its vehicle's mesh, with no face uniforms of its own, so nothing shows there. Over the head: `head-fx`.
 - Check: `--avatars 2 <png> --bodies expressions3|expressions4 --view 180` (all 41, big eyes; `5|6` small
   eyes; `expressions|expressions2` keep the 15 from before); `--resolution 2400x1350` before `--` for detail.

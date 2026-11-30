@@ -145,7 +145,9 @@ public partial class Handshake : Node
     /// train's consist, leading end, reverser and doors in its Flags, and TrailerCode's 256 bit (driven from the far end).
     /// 101 (#2062 P3): World/TrafficNet Reliable and Unreliable (channel 6): the server's cars to the players near them, as
     /// spawns, paths (geometry in the region's anchor frame), motions along them and despawns (TrafficWire's blocks).
-    public const int Protocol = 101;
+    /// 103 (#2168 B): FootPlayer.HeldFace (the face held off the emote wheel's Faces pages, a FaceExpression, on change);
+    /// the next free number after main's 102 (#2127), taken again at merge if one came first.
+    public const int Protocol = 103;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

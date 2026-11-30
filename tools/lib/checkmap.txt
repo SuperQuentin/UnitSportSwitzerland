@@ -97,6 +97,8 @@ tests/zfight-baseline    quick  --zfightcheck --zfightshard 3/4
 tests/zfight-baseline    quick  --zfightcheck --zfightshard 4/4
 src/Avatar/              quick  --emotecheck
 src/Player/EmoteWheel    quick  --emotewheelcheck --world fixture
+src/Ui/Radial             quick  --emotewheelcheck --world fixture
+src/Avatar/Face/HeldFace  quick  --emotewheelcheck --world fixture
 src/Core/Touch           quick  --touchcheck --mobile --world fixture
 src/Core/PlayerInput.cs  quick  --touchcheck --mobile --world fixture
 src/Core/Platform.cs     quick  --touchcheck --mobile --world fixture

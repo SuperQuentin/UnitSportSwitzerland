@@ -88,6 +88,32 @@ public static partial class HumanMeshBuilder
             return node;
         })));
 
+    // the held faces' effects over the head (#2168): each face that has some, its effects at the head's mount;
+    // then a few held over a wheel dance, as a player shows them
+    [Showcase("Faces", "Head fx")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseHeadFx()
+    {
+        foreach (var e in Enum.GetValues<Face.FaceExpression>().Where(e => Face.HeldFaces.HeadFxOf(e) != Face.HeadFx.None))
+            yield return ($"{e} ({Face.HeldFaces.HeadFxOf(e)})", () => WithHeadFx(
+                Figure(Build(HumanPalette.ForRider(3).With(Appearance.Default with { Hair = HairStyle.None }))),
+                e, MountsForPose(HumanPose.Standing).Head));
+        foreach (var (e, emote, rider) in new[] { (Face.FaceExpression.InLove, 12, 1), (Face.FaceExpression.Angry, 16, 2), (Face.FaceExpression.Sleepy, 10, 5) })
+        {
+            var dance = new DanceParams(Audio.Cd.MusicStyle.Pop, EmoteMoves + emote, 0.25f, 0.25f, 0, 1f);
+            yield return ($"{e} dancing {EmoteName(emote)}", () => WithHeadFx(
+                Figure(BuildStride(HumanPalette.ForRider(rider), 0f, 0f, dance: dance)), e, MountsFor(0f, 0f, dance: dance).Head));
+        }
+    }
+
+    private static Node3D WithHeadFx(MeshInstance3D figure, Face.FaceExpression e, Vector3 head)
+    {
+        Face.FaceAnimator.Apply(figure, Face.FaceExpressions.Of(e));
+        var fx = new Face.HeadFxNode { Position = head };
+        fx.Show(Face.HeldFaces.HeadFxOf(e));
+        figure.AddChild(fx);
+        return figure;
+    }
+
     [Showcase("Faces", "Seeded")]
     private static IEnumerable<(string, Func<Node3D>)> ShowcaseSeededFaces() =>
         Enumerable.Range(0, 8).Select(i => ($"seed {i}", (Func<Node3D>)(() =>

@@ -14,6 +14,8 @@ namespace UnitSport.Player;
 /// <item>B checks A's copy for each: the same <c>DanceId</c>, the emote drawn at full weight, on the
 /// same beat as the shared clock gives here (so both peers dance the same step), and the copy back
 /// at rest once A stops.</item>
+/// <item>Then A dances YMCA holding the Excited face (#2168): B's copy shows that face over the dance's,
+/// drawn so (its eyes, mouth and marks, <c>face_extra</c>), with its sparkles over the head.</item>
 /// </list>
 /// Windowed (<c>SHOTS=1</c>), B saves its view of A to <c>test_output/emotenet_B_*.png</c>.
 /// </summary>
@@ -28,6 +30,9 @@ public partial class EmoteNetProbe : ChatProbe
 
     /// <summary>YMCA (a dance) and Wave (a gesture): catalog indices.</summary>
     private static readonly int[] Picks = { 12, 0 };
+
+    /// <summary>The face A holds over YMCA: one with effects over the head.</summary>
+    private const Avatar.Face.FaceExpression HeldFace = Avatar.Face.FaceExpression.Excited;
 
     public override async void _Ready()
     {
@@ -54,6 +59,12 @@ public partial class EmoteNetProbe : ChatProbe
             Say($"emote {emote}");
             Expect(await Heard("B", $"seen {emote}", 12), $"B saw {HumanMeshBuilder.EmoteName(emote)}");
         }
+        // a held face over a dance (#2168)
+        me.DanceId = FootPlayer.EmoteDanceBase + Picks[0];
+        Expect(me.SetHeldFace(HeldFace), $"A holds {HeldFace}");
+        Say("face");
+        Expect(await Heard("B", "seen face", 12), $"B saw A dance with the {HeldFace} face");
+        me.SetHeldFace(Avatar.Face.FaceExpression.Neutral);
         me.DanceId = 0;
         Say("stopped");
         Expect(await Heard("B", "seen stopped", 12), "B saw A stop");
@@ -94,9 +105,24 @@ public partial class EmoteNetProbe : ChatProbe
             ShotOfA($"B_{name.ToLowerInvariant()}");
             Say($"seen {emote}");
         }
+        if (!await Heard("A", "face", 20)) { Fail("A never held a face"); return; }
+        Expect(await Until(() => Copy() is { } c && c.HeldExpression == HeldFace && c.Emote == Picks[0] && c.FaceMood == HeldFace, 6),
+            $"A's copy holds {HeldFace} over {HumanMeshBuilder.EmoteName(Picks[0])} (holds {Copy()?.HeldExpression}, shows {Copy()?.FaceMood})");
+        await Seconds(0.8);
+        if (Copy() is { } held && (GetViewport().GetCamera3D() is not { } eye || eye.GlobalPosition.DistanceTo(held.GlobalPosition) < FootPlayer.FaceDrawDistance))
+        {
+            var want = Avatar.Face.FaceExpressions.Of(HeldFace);
+            var drawn = held.DrawnFace;
+            Expect(drawn.Special == want.Special && drawn.MouthKind == want.MouthKind && drawn.Fx == want.Fx && Mathf.Abs(drawn.Brow - want.Brow) < 0.1f,
+                $"A's copy's face drawn as {HeldFace} (eyes {drawn.Special}, mouth {drawn.MouthKind}, marks {drawn.Fx}, brow {drawn.Brow:F2})");
+            var fx = Avatar.Face.HeldFaces.HeadFxOf(HeldFace);
+            Expect(held.HeadFxShown == fx, $"and {fx} over its head (shows {held.HeadFxShown})");
+        }
+        ShotOfA("B_held_face");
+        Say("seen face");
         if (!await Heard("A", "stopped", 20)) { Fail("A never stopped"); return; }
         Expect(await Until(() => Copy() is { DanceId: 0, DrawnDance: null }, 3), "A's copy eases back to rest");
-        Expect(Copy() is { FaceMood: Avatar.Face.FaceExpression.Neutral }, "A's copy's face back to neutral");
+        Expect(Copy() is { FaceMood: Avatar.Face.FaceExpression.Neutral, HeadFxShown: Avatar.Face.HeadFx.None }, "A's copy's face back to neutral, nothing over the head");
         Say("seen stopped");
     }
 

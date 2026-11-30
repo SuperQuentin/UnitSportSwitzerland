@@ -18,7 +18,7 @@ public static class ActorIo
         "RideKindId", "CarSetupId", "TuningBits", "DoorsOpen", "TrailerCode", "RidingWith", "SeatIndex", "DeckOn",
         "DeckSection", "HeldItemId", "ItemAction", "PoseKind", "HeadwearId", "OutfitBits", "AppearanceBits", "DanceId",
         "FightPose", "HeldRadio", "BackItemId", "CarRadio", "CarCd", "Down", "RadioVolume", "PhoneState",
-        "AuraPose", "LiftLine", "LiftCarrier", "DeviceKind", "SchwingPose",
+        "AuraPose", "LiftLine", "LiftCarrier", "DeviceKind", "SchwingPose", "HeldFace",
     };
 
     public const int RideKind = 0, RidingWith = 5;
@@ -67,6 +67,7 @@ public static class ActorIo
         n[25] = p.LiftLine; n[26] = p.LiftCarrier;
         n[27] = p.DeviceKind;
         n[28] = p.SchwingPose;
+        n[29] = p.HeldFace;
         s.Str[7] = p.DeckOn; s.Str[17] = p.HeldRadio; s.Str[20] = p.CarCd;
     }
 
@@ -90,6 +91,7 @@ public static class ActorIo
         p.LiftCarrier = n.Length > 26 ? (int)n[26] : 0;
         p.DeviceKind = n.Length > 27 ? (int)n[27] : 0;
         p.SchwingPose = n.Length > 28 ? (int)n[28] : 0;
+        p.HeldFace = n.Length > 29 ? (int)n[29] : 0;
         if (p.DeckOn != s.Str[7]) p.DeckOn = s.Str[7];
         if (p.HeldRadio != s.Str[17]) p.HeldRadio = s.Str[17];
         if (p.CarCd != s.Str[20]) p.CarCd = s.Str[20];

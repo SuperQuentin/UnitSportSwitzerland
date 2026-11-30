@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Emotes over loopback (#404): a headless dedicated server on the flat fixture and two clients, no
 # music anywhere. A plays two emotes off the wheel's catalog and stops; B must see A's copy dance
-# each one at full weight on the beat its own shared clock gives, then come back to rest.
+# each one at full weight on the beat its own shared clock gives, then come back to rest. Then A dances
+# holding a face off the wheel's Faces pages (#2168): B's copy must show it, and its effects over the head.
 #   tools/emotenetcheck.sh            (GODOT = the editor executable, docs/notes/general/godot-exe.md)
 #   SHOTS=1 tools/emotenetcheck.sh    (B windowed: its view of A in test_output/emotenet_B_*.png)
 . "$(dirname "$0")/lib/twoclient.sh" emotenet

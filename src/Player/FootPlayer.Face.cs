@@ -4,10 +4,10 @@ using UnitSport.Avatar.Face;
 namespace UnitSport.Player;
 
 /// <summary>
-/// The walker's face (#657, docs/notes/avatar/procedural-faces.md): an expression from state every
-/// peer already has (the emote or dance, being down, a blow's flinch), the eyes on a camera close
-/// by. Nothing new on the network: each peer drives its own copy. Blinking and idle glances are
-/// the shader's own.
+/// The walker's face (#657, docs/notes/avatar/procedural-faces.md): an expression from replicated
+/// state (being down, the face held off the wheel's Faces pages (#2168), the emote or dance, a blow's
+/// flinch), the eyes on a camera close by, and the held face's effects over the head
+/// (<see cref="HeadFxNode"/>). Each peer drives its own copy. Blinking and idle glances are the shader's own.
 /// </summary>
 public partial class FootPlayer
 {
@@ -23,14 +23,46 @@ public partial class FootPlayer
     /// <summary>The face's expression, the state drawn last, for probes.</summary>
     public FaceState DrawnFace => _face.State;
 
-    /// <summary>What the face shows, from replicated state only, so every peer agrees.</summary>
-    public FaceExpression FaceMood =>
-        Down == 1 ? FaceExpression.Out
-        : Downed ? FaceExpression.Pain
-        : Emote >= 0 ? FaceExpressions.ForEmote(Emote)
+    /// <summary>
+    /// The face picked on the emote wheel's Faces pages (#2168): a <see cref="FaceExpression"/>, 0
+    /// (Neutral) none, held until changed whatever the body does. Replicated on change like
+    /// <see cref="DanceId"/>, written by the body's authority (the owner, or the server for a bot) through
+    /// <see cref="SetHeldFace"/>; every peer reads it through <see cref="HeldExpression"/>, which draws a
+    /// number out of range as none. Drawn wherever the walker's own face is (on foot, swimming,
+    /// climbing, sitting, dancing); a rider's or a driver's figure is part of its vehicle's mesh and has no face of its own.
+    /// </summary>
+    [Export] public int HeldFace { get; set; }
+
+    /// <summary>The held face as drawn: none for a number no expression has.</summary>
+    public FaceExpression HeldExpression => HeldFaces.Clamp(HeldFace);
+
+    /// <summary>
+    /// Holds <paramref name="face"/> (Neutral lets go): the wheel on the owner's peer, a bot's brain on the
+    /// server (#837: the same method). Refused off the body's authority, whose synchroniser would not
+    /// send it, and for a number no expression has. Allowed in every state: being down or knocked out
+    /// shows over it for its moment (<see cref="HeldFaces.Mood"/>).
+    /// </summary>
+    public bool SetHeldFace(FaceExpression face)
+    {
+        if (!IsMultiplayerAuthority() || (int)face < 0 || face > HeldFaces.Last) return false;
+        HeldFace = (int)face;
+        return true;
+    }
+
+    /// <summary>
+    /// What the face shows, from replicated state only, so every peer agrees: down, then the held face,
+    /// then the emote's, a dance's or a selfie's (#2168, <see cref="HeldFaces.Mood"/>).
+    /// </summary>
+    public FaceExpression FaceMood => HeldFaces.Mood(Down == 1, Downed, HeldExpression,
+        Emote >= 0 ? FaceExpressions.ForEmote(Emote)
         : DanceId != 0 ? FaceExpression.Happy
         : PhoneState == PhoneSelfieState ? SelfieFace()
-        : FaceExpression.Neutral;
+        : FaceExpression.Neutral);
+
+    /// <summary>The effects over the head drawn now (none past the face's distance, in the eye's own view, swimming or climbing), for probes.</summary>
+    public HeadFx HeadFxShown => _headFx is { } fx && IsInstanceValid(fx) && fx.GetParent() == _walker ? fx.Shown : HeadFx.None;
+
+    private HeadFxNode? _headFx;
 
     /// <summary>A selfie's faces (#889), one after the other, a few seconds each.</summary>
     private static readonly FaceExpression[] SelfieFaces = { FaceExpression.Happy, FaceExpression.Joy, FaceExpression.Wink, FaceExpression.Love };
@@ -39,7 +71,9 @@ public partial class FootPlayer
     private static FaceExpression SelfieFace() =>
         SelfieFaces[(int)(Math.Max(0.0, Net.ClockSync.ServerNow) / 2.5) % SelfieFaces.Length];
 
-    private void StepFace(float dt)
+    /// <param name="posed">The figure went through the gait's posing, so its head mount is where the head is
+    /// (not swimming or climbing, whose figures are posed apart): the head's effects show only then.</param>
+    private void StepFace(float dt, bool posed = true)
     {
         if (_walker is not { Visible: true } walker) return;
         Vector3? look = null;
@@ -52,8 +86,30 @@ public partial class FootPlayer
         // a selfie: into the phone's lens
         if (PhoneState == PhoneSelfieState && _phoneModel is { Visible: true } phone)
             look = phone.GlobalTransform * Phone.PhoneModel.LensPoint;
-        if (DanceFaceNow() is { } face) _face.Step(walker, face, look, dt, ease: _singing ? FaceAnimator.LipEase : 9f);
-        else _face.Step(walker, FaceMood, look, dt);
+        // a held face beats the dance's face to the music (#2168): a dance with a smug face
+        if (!HeldFaces.HeldShows(Down == 1, Downed, HeldExpression) && DanceFaceNow() is { } face)
+        {
+            _face.Step(walker, face, look, dt, ease: _singing ? FaceAnimator.LipEase : 9f);
+            ShowHeadFx(walker, HeadFx.None);
+        }
+        else
+        {
+            var mood = FaceMood;
+            _face.Step(walker, mood, look, dt);
+            ShowHeadFx(walker, posed && !BodyFromEye ? HeldFaces.HeadFxOf(mood) : HeadFx.None);
+        }
+    }
+
+    /// <summary>The effects over the head (#2168): a node under the figure, made the first time one shows, at the head's mount.</summary>
+    private void ShowHeadFx(Avatar.SkinnedFigure walker, HeadFx fx)
+    {
+        if (_headFx is not { } node || !IsInstanceValid(node) || node.GetParent() != walker)
+        {
+            if (fx == HeadFx.None) return;
+            walker.AddChild(node = _headFx = new HeadFxNode());
+        }
+        node.Show(fx);
+        if (fx != HeadFx.None) node.Position = _poseMounts.Head;
     }
 
     /// <summary>
