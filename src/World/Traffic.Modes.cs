@@ -415,33 +415,10 @@ public partial class Traffic
     /// </summary>
     private (LaneEdge, bool)? NextTrack(LaneGraph graph, (LaneEdge Edge, bool Forward) leg)
     {
-        long key = leg.Forward ? leg.Edge.KeyEnd : leg.Edge.KeyStart;
-        var (_, dir) = leg.Edge.Sample(leg.Forward ? leg.Edge.Length : 0f);
-        if (!leg.Forward) dir = -dir;
-        _nextOptions.Clear();
-        // a recorded switch (#2063 phase 4): only the moves its kind allows, from the leg the train arrives along
-        var site = graph.Switches.GetValueOrDefault(key);
-        // legs are told apart by their chord 20 m out, as the record has them: a diverging leg's tangent at the node is the straight one's
-        var node = leg.Edge.Sample(leg.Forward ? leg.Edge.Length : 0f).Pos;
-        int arriving = site?.LegOf(leg.Edge.Sample(leg.Forward ? Math.Max(0f, leg.Edge.Length - 20f) : Math.Min(leg.Edge.Length, 20f)).Pos - node) ?? -1;
-        foreach (var o in graph.Leaving(key))
-        {
-            if (o.Edge == leg.Edge) continue;
-            var (_, t) = o.Edge.Sample(o.Forward ? 0f : o.Edge.Length);
-            var outDir = o.Forward ? t : -t;
-            if (site is not null && arriving >= 0)
-            {
-                var far = o.Edge.Sample(o.Forward ? Math.Min(o.Edge.Length, 20f) : Math.Max(0f, o.Edge.Length - 20f)).Pos;
-                if (site.Allows(arriving, site.LegOf(far - node))) _nextOptions.Add(o);
-                continue;
-            }
-            if (outDir.Dot(dir) > 0.5f) _nextOptions.Add(o);
-        }
-        if (site is not null)
-        {
-            if (arriving >= 0) SwitchMoves++;
-            else SwitchUnmatched++;
-        }
+        // a recorded switch (#2063 phase 4): only the moves its kind allows, from the leg the train arrives along (LaneGraph.LegalMoves)
+        int arriving = graph.LegalMoves(leg, _nextOptions);
+        if (arriving >= 0) SwitchMoves++;
+        else if (arriving == -1) SwitchUnmatched++;
         if (_nextOptions.Count == 0) return null;
         return _nextOptions[_rng.Next(_nextOptions.Count)];
     }

@@ -543,7 +543,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var s = GameSettings.Current;
         float night = DayNight.Instance?.Night ?? 0f;
         int wantCars = CarBudget?.Invoke() ?? Mathf.RoundToInt(s.TrafficCars * Mathf.Lerp(1f, 0.45f, night));
-        int wantTrains = s.Trains ? 3 : 0;
+        int wantTrains = TrainTarget ?? (s.Trains ? 3 : 0);
 
         if (_refill)
         {
@@ -579,6 +579,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         foreach (var car in _cars) StepCar(car, dt, obstacles);
         foreach (var bus in _buses) StepCar(bus, dt, obstacles);
         DoubledMost = Math.Max(DoubledMost, DoubledNow);
+        SignalTrains(dt);   // #2063 phase 6: each train's limit from the signal ahead
         foreach (var train in _trains) StepTrain(train, dt);
         _tickCars += _cars.Count;
         _tickUs[_ticks++ % _tickUs.Length] = (float)((System.Diagnostics.Stopwatch.GetTimestamp() - tick) * 1e6 / System.Diagnostics.Stopwatch.Frequency);
@@ -2404,8 +2405,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var (edge, arc) = _rails.Edges
             .SelectMany(e => Enumerable.Range(0, (int)(e.Length / 0.5f) + 1).Select(k => (e, s: k * 0.5f)))
             .MinBy(x => x.e.Sample(x.s).Pos.DistanceTo(at));
-        SpawnTrainOn(edge, arc);
-        return true;
+        return SpawnTrainOn(edge, arc);
     }
 
     public IEnumerable<Vector3> TrainUnits => _trains.SelectMany(t => t.Units.Select(u => u.GlobalPosition));
@@ -2429,8 +2429,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public IEnumerable<(Vector3 Pos, Vector3 Dir, sbyte Running)> TrainFronts =>
         _trains.Select(t => (t.Head, t.Route.At(0).Dir, t.Route.Edge.Running));
 
-    private void SpawnTrainOn(LaneEdge edge, float arc)
+    private bool SpawnTrainOn(LaneEdge edge, float arc)
     {
+        if (!TrainSpawnClear(edge)) return false;   // #2063 phase 6: never onto a track another train holds
         bool narrow = (edge.Flags & RoadFlags.NarrowGauge) != 0;
         bool rack = (edge.Flags & RoadFlags.RackRailway) != 0;
         // the track's direction of running where the tile has one (#2063: Swiss double track runs on the left), else either way
@@ -2469,6 +2470,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         };
         AddVehicle(v);
         _trains.Add(v);
+        return true;
     }
 
     /// <summary>A rail vehicle as a solid unit (#71): its rig and a box from its own meshes' bounds.</summary>
@@ -2490,6 +2492,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         float target = train.Cruise;
         if (turn > 0.05f) target = Mathf.Min(target, Mathf.Sqrt(1.2f * 40f / turn));
         train.Speed = Mathf.MoveToward(train.Speed, target, 0.8f * dt);
+        if (_signalLimit.TryGetValue(train, out float red)) train.Speed = Mathf.Min(train.Speed, red);   // #2063 phase 6: short of a red signal
 
         // the end of the loaded railway: the train leaves the world there
         train.Odo += train.Speed * dt;

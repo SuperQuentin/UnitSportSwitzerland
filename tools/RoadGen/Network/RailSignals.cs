@@ -136,9 +136,10 @@ public static class RailSignals
             // the end further along the drawing (the same drawing on every piece of one TLM row)
             double ma = lines[la].LineM(sa) ?? sa, mb = lines[lb].LineM(sb) ?? sb;
             var (lo, slo, hi, shi) = ma <= mb ? (la, sa, lb, sb) : (lb, sb, la, sa);
+            bool count = inBlock((e.A + e.B) / 2);   // the stats count each edge in the block that owns it
             foreach (int d in (ReadOnlySpan<int>)[1, -1])
             {
-                stats.EdgeDirections++;
+                if (count) stats.EdgeDirections++;
                 var (farLine, farS) = d > 0 ? (hi, shi) : (lo, slo);
                 var (nearLine, nearS) = d > 0 ? (lo, slo) : (hi, shi);
                 string side = d > 0 ? "A" : "B", exitSide = d > 0 ? "C" : "D";
@@ -147,13 +148,13 @@ public static class RailSignals
                 if (exit is { } x)
                 {
                     raw.Add((x.Line, x.S, x.Facing, RailSignalRole.Exit, e.StationId, exitSide + (e.TrackRef ?? "")));
-                    stats.EdgeWithExit++;
+                    if (count) stats.EdgeWithExit++;
                 }
-                else stats.Terminus++;
+                else if (count) stats.Terminus++;
                 // entry: each track leading in, outside the throat
                 var entries = Entries(lines, nodes, nearLine, nearS, -d, stationLines[e.StationId]);
                 foreach (var (l, s, facing) in entries) raw.Add((l, s, facing, RailSignalRole.Entry, e.StationId, side));
-                if (entries.Count > 0) stats.EdgeWithEntry++;
+                if (entries.Count > 0 && count) stats.EdgeWithEntry++;
             }
         }
 
@@ -418,11 +419,16 @@ public static class RailSignals
             }
             int degree = Degree(lines, nodes, l, mv);
             double end = dist + rem;
+            bool any = false;
             foreach (var (nl, ns, nm) in Onwards(lines, nodes, l, mv))
             {
+                any = true;
                 if (platformLines.Contains(nl) && nl != line) continue;   // into the station again
                 stack.Push((new List<Step>(path), nl, ns, nm, end, degree >= 3 ? end : lastSwitch));
             }
+            // the loaded data's edge (or a main track's end) well past the throat's last switch: the open line, cut off
+            if (!any && lastSwitch >= 0 && end - lastSwitch > EntryBeyondSwitch + 10 && Locate(path, lastSwitch + EntryBeyondSwitch) is { } q && lines[q.Line].Main)
+                result.Add((q.Line, q.S, -StepMove(path, lastSwitch + EntryBeyondSwitch)));
         }
         return result;
     }

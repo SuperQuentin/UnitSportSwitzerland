@@ -83,7 +83,7 @@ public partial class RailDebug : Node3D, IOriginShiftAware
         set { _source = value; Changed(); }
     }
 
-    private bool Any => _on || _source || _points || _platforms;
+    private bool Any => _on || _source || _points || _platforms || _blocks;
 
     /// <summary>The <c>platforms</c> view (phase 5): platform outlines, their edges and a label each.</summary>
     public bool Platforms
@@ -104,7 +104,7 @@ public partial class RailDebug : Node3D, IOriginShiftAware
         _mesh.Visible = Any;
         _dirty = Any;
         if (!Any) _mesh.Mesh = null;
-        if (!_points && !_platforms) ClearLabels();
+        if (!_points && !_platforms && !_blocks) ClearLabels();
     }
 
     private void ClearLabels()
@@ -132,7 +132,7 @@ public partial class RailDebug : Node3D, IOriginShiftAware
         var camera = GetViewport().GetCamera3D();
         if (rails is null || camera is null) return;
         var at = camera.GlobalPosition;
-        if (!_dirty && ReferenceEquals(rails, _builtFrom) && Flat(at - _builtAt) < MoveToRebuild) return;
+        if (!_dirty && !AspectsChanged && ReferenceEquals(rails, _builtFrom) && Flat(at - _builtAt) < MoveToRebuild) return;
         Build(rails, at);
         _dirty = false;
     }
@@ -146,6 +146,7 @@ public partial class RailDebug : Node3D, IOriginShiftAware
         ClearLabels();
         if (_points) Switches(rails, at, v, c);
         if (_platforms) PlatformView(rails, at, v, c);
+        if (_blocks) BlockView(rails, at, v, c);
         foreach (var e in rails.Edges)
         {
             if (!_on && !_source) break;
