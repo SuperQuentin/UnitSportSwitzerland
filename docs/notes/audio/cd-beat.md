@@ -81,6 +81,25 @@
   >= the median bass; 8 bars apart) and `builds` (where the bass went out before each, 2..16 bars).
   `SampleBands(cd, t, ...)`, `DropAt(cd, t, out sinceDrop, out build)`. `--beatcheck` case 8: a
   synthetic build and drop, snares told from kicks, hats in the build.
+- **Hard electronic (#2130, `HardDance`, `CdInfo.Hard`)**: told from a v2+ block at load, no re-analysis
+  (`CurrentVersion` unchanged), kept per block (`CdAnalysis.HardCache`, never stored or sent: -1 not yet,
+  else a mask, bit 0 the intro, bit i + 1 drop i). **Per section**, for rap and hardstyle hybrids: the intro
+  (to the first build) and each drop (to the next build or the end) judged alone; the song is hard when one
+  drop is (a hard intro alone is not). Tempo 143..165, or half of it (71.5..82.5, the grid took every other
+  kick): **then the kicks are walked at the doubled tempo** (`HardDance.Tempo`; on the 80 grid the "between
+  two beats" frame was the next kick and the crest fell to ~1). Per section, where the bass is in (within two
+  beats, so a half-time kick's gaps count) and outside the builds, >= 16 beats: a strong low onset on >= 80 %
+  of beats and weak between them (crest >= 1.8); the kick's distortion in the snare band on odd and even
+  beats of the real tempo alike (weaker/stronger >= 0.45, >= 0.2 of the track's), which a clean kick under a
+  clap on two and four fails. `HardDance.At(cd, t)`: the hard moves play in a hard drop's section and the
+  break and build into it, in the intro when it is hard; elsewhere in a hard song the crowd dances as for any
+  song. `HardDance.Crouch(cd, t)` ramps 0..1 over the last 8 bars (real tempo) into a drop (the analysis'
+  build reaches back over the whole bass-less break). `--beatcheck` case 9 on `HardDance.Synth` tracks:
+  hardstyle hard; house 126, a clean kick at 150 and a drop-less hardstyle loop not; a hybrid (`Hybrid`:
+  half-time intro, a hardstyle drop, a half-time drop, at 160 on an 80 grid) hard in its hardstyle drop only.
+  Real hybrid, VALD "PROZACZOPIXAN RELOADED" (79.99, drops 20/44/71/107 s): fourfloor/crest 0.84/6.3,
+  0.87/10.2 (hard), 0.22/1.5, 0.38/1.8 (not). Edge, accepted: halved DnB, happy hardcore and hard techno
+  at 150 can pass, all "hard" for now. Thresholds tuned on synthetic tracks and that one CD.
 - **Backfill**: at start the library queues its CDs (shared where it owns them, and personal) whose
   block is missing or older than `CurrentVersion`, one at a time on a worker: ffmpeg decodes the Ogg
   (`CdBurner.ReanalyseAsync`, stored grid), `.json` + `library.json` rewritten, the server re-sends

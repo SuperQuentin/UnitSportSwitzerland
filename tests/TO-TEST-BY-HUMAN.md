@@ -7,6 +7,17 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Hardstyle crowd ([#2133](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2133), [#2130](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2130))
+
+In a window, a server with a real hardstyle CD burnt (a 150 BPM track with a break and a drop) in a concert's setlist (`--concert 11 --time 22` at Geneva, `/concert song` to skip to it), standing on the floor and from the stands.
+- [ ] Watch the song start → the log says `[concert] crowd: "<title>" hard=True`; most of the floor pumps a fist on each kick, in time with what you hear.
+- [ ] Wait for the break (melody, no kick) → the crowd sways slowly and about half hold a phone light up; it reads as a break, not as a stopped crowd.
+- [ ] Through the build into the drop → they sink lower and lean in over the last bars, and on the drop jump together, the jump rolling back from the front rows to the stands within a few seconds; it feels like a drop, not a glitch.
+- [ ] After the drop → small groups shuffle or jumpstyle here and there; nothing looks broken (arms through heads, feet sliding off).
+- [ ] A pop or rock CD and a jazz night → the crowd looks as before (no arm, the usual hop and hands up; jazz seated).
+- [ ] A rap and hardstyle hybrid CD (VALD "PROZACZOPIXAN RELOADED", 80 BPM grid) → the log lists drop1 and drop2 hard, drop3 and drop4 not; the fists pump on every kick (160, not every other) in the first two drops and the builds into them, and the half-time rap parts after 71 s dance as a non-hard song, with no jarring switch between the two.
+- [ ] Burn a few non-hard electronic CDs (house, techno at 128, DnB) → none is called hard in the log, or note which are (DnB and hard techno are expected edges).
+
 ## Concert desk: tabs, camera switcher, info bubbles, open anywhere (PR [#2065](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2065), [#2060](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2060))
 
 At a concert (`--concert 11 --time 22`, real tiles), at the console and then 100 m away.
