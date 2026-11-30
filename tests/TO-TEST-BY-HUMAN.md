@@ -7,6 +7,15 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Touch UI ([#2173](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2173))
+
+On a real phone, landscape (the PR was only checked on desktop `--mobile`).
+- [ ] Title, Settings (every tab), Multiplayer, Solo, Character → every button, tab, dropdown row and toggle is hit with a thumb on the first try; text reads at arm's length.
+- [ ] Slider (volume) → drag with a thumb; the grabber is easy to grab and the page still scrolls by dragging the rest of the row.
+- [ ] A phone with a notch / punch-hole → no menu content under it or the gesture bar (safe area).
+- [ ] Multiplayer list → server name and ping are readable, star / edit / remove are separate targets.
+- [ ] Settings and Multiplayer are not cramped: note any page that needs too much scrolling or any text still too small (#2173).
+
 ## Hardstyle crowd ([#2133](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2133), [#2130](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2130))
 
 In a window, a server with a real hardstyle CD burnt (a 150 BPM track with a break and a drop) in a concert's setlist (`--concert 11 --time 22` at Geneva, `/concert song` to skip to it), standing on the floor and from the stands.

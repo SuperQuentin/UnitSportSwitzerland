@@ -10,6 +10,9 @@ namespace UnitSport.Ui;
 /// </summary>
 public static class UiKit
 {
+    /// <summary>A minimum size for a finger (#2173): the touch value on a touch screen, else the desktop one.</summary>
+    public static int Touch(int desktop, int touch) => Platform.IsTouch ? touch : desktop;
+
     public static Label Text(string text, int size = UiTheme.FontBody, Color? color = null, bool bold = false,
         HorizontalAlignment align = HorizontalAlignment.Left, bool wrap = false)
     {
@@ -20,6 +23,7 @@ public static class UiKit
             AutowrapMode = wrap ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
+        size = UiTheme.Px(size);
         if (size != UiTheme.FontBody) l.AddThemeFontSizeOverride("font_size", size);
         // a role colour becomes a variation, so the theme above (the HUD's or a menu skin's, #1135) colours it
         if (color is { } c)
@@ -127,7 +131,7 @@ public static class UiKit
         {
             Text = text,
             Alignment = HorizontalAlignment.Left,
-            CustomMinimumSize = new Vector2(0, 46),
+            CustomMinimumSize = new Vector2(0, Touch(46, 56)),
             FocusMode = Control.FocusModeEnum.All,
         };
         b.AddThemeFontSizeOverride("font_size", fontSize);
@@ -151,7 +155,7 @@ public static class UiKit
     /// <summary>An ordinary action button (Join, Save, Cancel…).</summary>
     public static Button Button(string text, bool primary = false, int minWidth = 0)
     {
-        var b = new Button { Text = text, CustomMinimumSize = new Vector2(minWidth, 38), FocusMode = Control.FocusModeEnum.All };
+        var b = new Button { Text = text, CustomMinimumSize = new Vector2(minWidth, Touch(38, 48)), FocusMode = Control.FocusModeEnum.All };
         if (primary) b.ThemeTypeVariation = Skins.SkinTheme.Primary;
         Juice.Attach(b);
         return b;
@@ -159,6 +163,12 @@ public static class UiKit
 
     /// <summary>A square button that is only an icon (edit, remove, star…), with a tooltip.</summary>
     public static Button IconButton(Texture2D icon, string tooltip, int size = 34)
+    {
+        if (Platform.IsTouch) size = Math.Max(size, 48);
+        return IconButtonOf(icon, tooltip, size);
+    }
+
+    private static Button IconButtonOf(Texture2D icon, string tooltip, int size)
     {
         var b = new Button
         {
@@ -181,7 +191,7 @@ public static class UiKit
     private static HBoxContainer Row(string name, string? hint = null)
     {
         var row = HBox(16);
-        row.CustomMinimumSize = new Vector2(0, 40);
+        row.CustomMinimumSize = new Vector2(0, Touch(40, 48));
         var names = VBox(0);
         names.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         names.Alignment = BoxContainer.AlignmentMode.Center;
@@ -199,7 +209,7 @@ public static class UiKit
     {
         var row = Row(name, hint);
         var edit = Edit(text, placeholder, secret);
-        edit.CustomMinimumSize = new Vector2(ControlWidth, 36);
+        edit.CustomMinimumSize = new Vector2(ControlWidth, Touch(36, 48));
         row.AddChild(edit);
         into.AddChild(row);
         return edit;
@@ -222,7 +232,7 @@ public static class UiKit
         }
         field.AddChild(title);
         var edit = Edit(text, placeholder, secret);
-        edit.CustomMinimumSize = new Vector2(FormFieldWidth, 40);
+        edit.CustomMinimumSize = new Vector2(FormFieldWidth, Touch(40, 48));
         edit.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
         field.AddChild(edit);
         into.AddChild(field);
@@ -258,7 +268,7 @@ public static class UiKit
             MinValue = min, MaxValue = max, Step = step, Value = value,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-            CustomMinimumSize = new Vector2(0, 22),
+            CustomMinimumSize = new Vector2(0, Touch(22, 40)),
             Scrollable = false,   // the wheel scrolls the page, it does not nudge the slider under the pointer
             FocusMode = Control.FocusModeEnum.All,
         };
@@ -303,7 +313,7 @@ public static class UiKit
         Action? commit = null)
     {
         var row = Row(name, hint);
-        var option = new OptionButton { CustomMinimumSize = new Vector2(ControlWidth, 36), FocusMode = Control.FocusModeEnum.All, FitToLongestItem = false };
+        var option = new OptionButton { CustomMinimumSize = new Vector2(ControlWidth, Touch(36, 48)), FocusMode = Control.FocusModeEnum.All, FitToLongestItem = false };
         option.ClipText = true;
         foreach (string item in items) option.AddItem(item);
         option.Selected = selected;
