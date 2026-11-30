@@ -226,6 +226,9 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
         var (s, _, lat) = TrafficMotion.Predict(c.Motion, t);
         float decay = Decay(c, t);
         float along = s + c.OffS * decay - c.Offsets[unit];
+        // past the end of its motion's path while the other one held covers it (both run on the same odometer): that one
+        var other = ReferenceEquals(path, c.Path) ? c.Before : c.Path;
+        if ((along < path.S0 || along > path.End) && other != null && along >= other.S0 && along <= other.End) path = other;
         return path.At(along, lat + c.OffLat * decay);
     }
 

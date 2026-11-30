@@ -180,8 +180,9 @@ public partial class TrafficNet : Node
         if (!repath && !changed && !TrafficMotion.Due(h.Sent.At(h.SentAt), motion.At(stamp), d)) return;
         h.Sent = TrafficWire.Quantize(motion);
         h.SentAt = stamp;
-        // a change of state (a bus's doors) goes reliably: a lost one would leave the doors as they were until a keep-alive
-        (changed ? _sureMotions : _motions).Add(motion);
+        // a change of state (a bus's doors) and a new path's first motion go reliably: a lost one left the doors as they were, or
+        // the car on its old path past that path's end, until a keep-alive
+        (changed || repath ? _sureMotions : _motions).Add(motion);
     }
 
     private readonly Dictionary<uint, (float Speed, double At, float Accel)> _accel = new();
