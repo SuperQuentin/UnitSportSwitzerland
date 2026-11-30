@@ -100,6 +100,7 @@ public sealed class RegionData
             Units = units, Roads = roads, Ground = ground, Buildings = buildings, Parking = parking, Shared = shared,
             Overlay = Overlay, OsmRail = Rail, Cantons = Cantons?.On(toLv95),
             RailNodes = RailNodes?.SwitchNodes(fromLv95) ?? [],
+            RailSignals = RailNodes?.Signals(fromLv95) ?? [],
             RailPlatforms = RailNodes?.Platforms(fromLv95) ?? [], RailStations = RailStations?.On(fromLv95) ?? [],
             SignalSites = TileRewriter.SignalSites.From(nodes), Restrictions = TileRewriter.Restrictions.From(nodes),
             Crossings = TileRewriter.CrossingNodes.From(nodes),
