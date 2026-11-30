@@ -27,6 +27,16 @@ Online, with a server-run test bus (`--transitcheck server` on the server, then 
 - [ ] Walk in through the open door while it stands, E at a seat → you sit facing forward, drawn seated, and the bus leaves only once its doors have shut
 - [ ] Ride seated, look round, and watch from a second client → you stay in your seat through acceleration and braking, the second client sees you seated in the same seat
 - [ ] At the next stop E (stand up), walk out of the open door → you stand beside your seat, then on the pavement; pressing a door button while it drives does nothing
+## Walking aboard driven trains ([#2152](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2152), [#2135](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2135))
+
+Online, a server and two clients, Cartoon, `--date 2027-07-15 --time 14`: A drives a FLIRT (`--seat train:0`) and stops with the doors open (G); B walks up to it.
+- [ ] B walks up a door's step into the car with the keyboard, then with a pad → the step takes you in without a jump; inside you see the seats, the poles, the windows you look out of and the gangway at the far end
+- [ ] A drives off; B walks through the gangway into the next car and sits (E) in a seat, then on a pad (interact) → no stumble at the joint; you sit facing the way the seat faces; A sees you seated in that seat
+- [ ] In VR, B walks aboard (locomotion) and grips a seat back or uses the pad's interact through `XrPad` → sits as on the keyboard
+- [ ] B tries the cab's door → it stays shut; nobody walks into the cab
+- [ ] A stops, gets out (E) with B seated, then gets back in at the cab → B stays in the same seat throughout, no blink of the figure on either client
+- [ ] Drive the InterCity (`--seat train:1`): walk from coach to coach → the gangways open between coaches, the coach behind the loco shows a shut gangway door
+- [ ] From outside at 200 m and more → the train looks as before (no holes, the windows dark-tinted), the seats drawn only when near
 ## Timetabled buses on the real line ([#2068](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2068), [#2064](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2064))
 
 In a window, Cartoon, `--date 2027-07-15 --time 12`, the terrain with the line baked (`--chunks D:/...`), on foot or in a car along the line.

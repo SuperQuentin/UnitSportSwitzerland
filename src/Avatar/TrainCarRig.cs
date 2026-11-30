@@ -15,6 +15,21 @@ public sealed partial class TrainCarRig : Node3D
     /// <summary>The detailed model is drawn to this far (m); past it the far box. Bogies are drawn to <see cref="BogieRange"/>.</summary>
     public const float NearRange = 350f, BogieRange = 160f;
 
+    /// <summary>A saloon's furniture and its gangway doors are drawn to this far (m, #2135).</summary>
+    public const float SaloonRange = 150f;
+
+    private readonly MeshInstance3D?[] _gangways = new MeshInstance3D?[2];
+
+    /// <summary>
+    /// The gangway at each of the vehicle's own ends (#2135): open where a walkable car is coupled there, its door shut where not
+    /// (a coach behind the loco). Set once per consist (<see cref="TrainVisual.Build"/>), never per frame.
+    /// </summary>
+    public void SetGangways(bool front, bool rear)
+    {
+        if (_gangways[0] is { } f) f.Visible = !front;
+        if (_gangways[1] is { } r) r.Visible = !rear;
+    }
+
     /// <summary>What an end's lamps show: off, the three white head lamps, the red tail lamps.</summary>
     public enum Lamp : byte { Off, Head, Tail }
 
@@ -67,6 +82,10 @@ public sealed partial class TrainCarRig : Node3D
         }
 
         Near("Body", parts.Body, rig.Content);
+        // a saloon's seats, poles and racks (#2135): seen through the windows from nearer than the body
+        if (parts.Saloon is { } saloon) Near("Saloon", saloon, rig.Content, range: SaloonRange);
+        for (int end = 0; end < 2; end++)
+            if (parts.Gangways[end] is { } gangway) rig._gangways[end] = Near($"Gangway{end}", gangway, rig.Content, range: SaloonRange);
         var far = new MeshInstance3D { Name = "Far", Mesh = parts.Far, MaterialOverride = body, VisibilityRangeBegin = NearRange, VisibilityRangeBeginMargin = 10f };
         rig.Content.AddChild(far);
         for (int end = 0; end < 2; end++)
