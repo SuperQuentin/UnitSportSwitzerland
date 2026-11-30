@@ -56,3 +56,24 @@ Replaced the #394 face atlas (16×16 pixel faces drawn from text). Plan: `docs/p
   hold special eyes (`Joy`'s arcs, `Wink`) for a whole dance: they replace the shader's blink and glances,
   so the face looks dead. A swimmer's face is stepped too (`ApplyFootPose`'s swim branch).
 - **Bigger eyes (#728)**: the genome's eye size steps are 1.0 + 0.14 k (were 0.85 + 0.12 k).
+- **Anime expressions (#2168, phase A)**: 26 more `FaceExpression`s after `Out` (Laughing .. Proud, **append
+  only**: it will be replicated), after an anime expression sheet, plus the old ones nudged towards it (Sad's
+  droop and tear, Angry's lid cut and vein, Surprised's big eyes, Pain's `> <`, Sleepy's yawn). `FaceState` gained
+  `MouthKind` (`FaceMouth`: Auto = the parametric mouth, then Laugh, Shark, Wail, Wavy, WavyOpen, Pout, Tongue,
+  Yawn, Grin, Flat, Cat, Scream, Smirk, O), `Fx` (`FaceFx` bits: FullBlush 1, Sweat 2, Tear 4, Streams 8, Vein 16,
+  Gloom 32, Pale 64, Green 128, NoBrows 256) and `BrowSkew` (−1..1, one brow up); `FaceEyes` gained Sparkle,
+  Tight, Smug, Blank, Dot, Flat, Teary, Star, Half, Angry, Sad, Big (6-17). A 4th `instance uniform vec4
+  face_extra` = (mouth kind, fx bits, brow skew, spare): 7 of the avatar shader's 16 instance slots (the
+  buffer takes 16 per node whatever is declared: `core/instance-uniform-buffer`). Enums and fx switch at
+  once in `FaceAnimator.Step`, halfway in `Lerp`.
+- **The look (#2168)**: the upper lid is a slanted cut (inner corner down when angry, outer down when sad) that
+  the mood also tilts a little; Sparkle/Smug/Teary/Half/Angry/Sad/Big are lidded normal eyes, so they still
+  blink and glance (hold them as long as you like); Tight/Blank/Dot/Flat/Star replace the eye. Brows move
+  further, a frown with raised brows draws them worried (inner ends up), a strong mood thickens them a pixel,
+  and a browless face (cute, button) shows thin arches when the mood is strong. Drawn mouths are dark-lined, at
+  least 2.1 face units half-wide, their rim found from the neighbouring pixels so it never breaks. Tints are
+  lines (gloom purple, cold blue, sick green) over the bare skin: the face band cannot see the skin colour.
+  The 19 presets at rest are pixel-identical to before. Head fx (exclaim, zzz, hearts, steam...) are phase B:
+  a `// head fx:` comment on each case of `FaceExpressions.Of`.
+- Check: `--avatars 2 <png> --bodies expressions3|expressions4 --view 180` (all 41, big eyes; `5|6` small
+  eyes; `expressions|expressions2` keep the 15 from before); `--resolution 2400x1350` before `--` for detail.

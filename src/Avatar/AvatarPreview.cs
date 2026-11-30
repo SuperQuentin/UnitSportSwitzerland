@@ -672,7 +672,8 @@ public partial class AvatarPreview : Node3D
     /// <summary>
     /// "--bodies [page]" (#394): the figures. <c>builds</c> (default): every build in the same
     /// jersey; <c>crowd</c>: ten seeded figures, as NPCs and players who never chose get them; <c>looks</c>: six styled looks; <c>faces</c>: every
-    /// face close up, four to a row; <c>expressions</c> / <c>expressions2</c>: every <see cref="Face.FaceExpression"/> (#657), on a big-eyed and a small-eyed face;
+    /// face close up, four to a row; <c>expressions</c> / <c>expressions2</c>: the #657 <see cref="Face.FaceExpression"/>s, on a big-eyed and a small-eyed face;
+    /// <c>expressions3</c>-<c>6</c>: all of them in enum order, half a page each, big-eyed (3, 4) then small-eyed (5, 6) (#2168);
     /// <c>seeded</c>: sixteen faces made up from seeds (<see cref="FaceGenome.ForSeed"/>); <c>lipsync</c>: the mouth through a sung line (#1153); <c>heads</c>: the looks' heads and hair; <c>walk</c>: the builds mid-stride. Long lens, turned
     /// three-quarters (or by --view degrees).
     /// </summary>
@@ -793,9 +794,26 @@ public partial class AvatarPreview : Node3D
                 // every expression (#657), on a big-eyed face, or (2) a small-eyed one
                 bool big = page == "expressions";
                 var look = (big ? looks[3] : guys[1]).Look with { Face = big ? 0 : 6, HairStyle = HairStyle.None };
-                foreach (var e in Enum.GetValues<Face.FaceExpression>())
+                // #2168: the fifteen from before it, comparable with older shots (all of them: expressions3-6)
+                foreach (var e in Enum.GetValues<Face.FaceExpression>().Where(e => e <= Face.FaceExpression.Out))
                     Add(e.ToString(), look, Face.FaceExpressions.Of(e));
                 Grid(5);
+                break;
+            }
+            case "expressions3":
+            case "expressions4":
+            case "expressions5":
+            case "expressions6":
+            {
+                // #2168: every expression in enum order, closer, seven to a row: the first half (3, 5) or
+                // the second (4, 6), on the big-eyed face (3, 4) or the small-eyed one (5, 6)
+                var all = Enum.GetValues<Face.FaceExpression>();
+                int firstHalf = (all.Length + 1) / 2;
+                bool big = page is "expressions3" or "expressions4";
+                var look = (big ? looks[3] : guys[1]).Look with { Face = big ? 0 : 6, HairStyle = HairStyle.None };
+                foreach (var e in page is "expressions3" or "expressions5" ? all.Take(firstHalf) : all.Skip(firstHalf))
+                    Add(e.ToString(), look, Face.FaceExpressions.Of(e));
+                Grid(7);
                 break;
             }
             case "dancefaces":
