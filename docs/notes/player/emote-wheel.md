@@ -24,8 +24,9 @@
   drawn `Move` of those two is a `BreakMoves` number, not `EmoteMoves + index`.
 - **Faces pages (#2168)**: after the four emote pages come five Faces pages (`Avatar.Face.HeldFaces.Pages`,
   `PageNames`: happy, cheeky, sad & mad, shocked, worn out; 9/8/8/8/8 slots, all 41 `FaceExpression`s once;
-  "No face" (Neutral) is the top slot of the first). Their page dots are rings. Each slot shows the player's own
-  face (preset genome, iris, skin) making that expression, drawn by the figures' face code itself
+  "No face" (Neutral) is the top slot of the first). Their page dots are rings. Each slot shows that expression on
+  the big-eyed anime preset (0, as `--bodies expressions3`: on small eyes Happy, Proud and Excited read alike)
+  in the player's skin and eye colour, drawn by the figures' face code itself
   (`shaders/body/face_icon.gdshader`: a `canvas_item` shader that includes `face.gdshaderinc` with `#define
   instance`, so the four instance uniforms become one material's per slot, set when the page turns). A pick
   holds the face (`FootPlayer.SetHeldFace`) and **leaves `DanceId` alone**: a dance goes on with the face. The

@@ -10,7 +10,7 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 ## Held faces and their head effects ([#2168](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2168), PR [#2172](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2172))
 
 A windowed client, Cartoon (then `/style ps1`), on foot, third person; for the last two a second client.
-- [ ] Hold B, page with the mouse wheel past the four emote pages → five "Faces" pages (ring dots), each slot your own face making that expression, blinking now and then; the names readable
+- [ ] Hold B, page with the mouse wheel past the four emote pages → five "Faces" pages (ring dots), each slot that expression on a big-eyed face in your skin and eye colour, blinking now and then; the names readable
 - [ ] Pick a dance, then a face on a Faces page → the dance goes on, the face changes, its effect shows over the head (e.g. Proud: sparkles); opening the wheel again lands on that Faces page; "No face" (top of the first) clears it
 - [ ] Same with a pad: D-pad up held, D-pad left / right pages, right stick aims, let go → as with the mouse; from the quick menu (latched) A picks a face
 - [ ] In VR: hold the right stick up, aim with the right hand, page → a face is held; in one's own eye view nothing floats over the head, a second player sees the effect

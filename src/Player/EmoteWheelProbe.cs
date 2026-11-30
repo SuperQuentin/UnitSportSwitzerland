@@ -105,6 +105,13 @@ public partial class EmoteWheelProbe : Node
         Check(me.HeldExpression == Avatar.Face.FaceExpression.Neutral && me.HeadFxShown == Avatar.Face.HeadFx.None,
             $"the first Faces page's top slot: no face ({me.HeldExpression}, fx {me.HeadFxShown})");
         Check(me.Emote == expect, "the dance still on");
+        // two pages on, "sad & mad", looked at and left with Esc
+        await Hold(true);
+        for (int i = 0; i < 2; i++) await WheelDown();
+        Shot("faces/phaseB/wheel_faces_sad.png");
+        await Key(Godot.Key.Escape);
+        await Hold(false);
+        Check(me.HeldExpression == Avatar.Face.FaceExpression.Neutral, "Esc on a Faces page holds nothing");
 
         // a tap stops it, another plays it again
         await Hold(true, 0.05);

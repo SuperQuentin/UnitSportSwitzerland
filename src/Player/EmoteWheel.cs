@@ -12,7 +12,7 @@ namespace UnitSport.Player;
 /// plays the last one again. What is picked is only <see cref="FootPlayer.DanceId"/>, already
 /// replicated; every peer draws the move off the shared clock. After the emotes come the Faces pages
 /// (#2168, <see cref="HeldFaces.Pages"/>): a face picked there is held (<see cref="FootPlayer.SetHeldFace"/>)
-/// and leaves the dance as it is; each slot shows the player's own face making it.
+/// and leaves the dance as it is; each slot shows that face on the big-eyed anime preset, in the player's skin and eye colour.
 /// </summary>
 public partial class EmoteWheel : CanvasLayer
 {
@@ -176,6 +176,8 @@ public partial class EmoteWheel : CanvasLayer
     private partial class WheelDrawing : Control
     {
         private const float Inner = 70f, Outer = 210f, IconSize = 46f;
+        /// <summary>The face preset the icons wear: 0, anime, the big-eyed one.</summary>
+        private const int IconFace = 0;
         public int Highlight = -1, Page, Playing = -1;
         public FaceExpression Held;
 
@@ -209,7 +211,7 @@ public partial class EmoteWheel : CanvasLayer
             }
         }
 
-        /// <summary>The player's own face for the icons (its genome and colours); they are set again with the page.</summary>
+        /// <summary>The player's skin and eye colour for the icons; they are set again with the page.</summary>
         public void Look(Avatar.Appearance look)
         {
             if (_look == look) return;
@@ -242,7 +244,9 @@ public partial class EmoteWheel : CanvasLayer
             if (!FacePage || _iconsPage == Page) return;
             _iconsPage = Page;
             var look = _look ?? Avatar.Appearance.Default;
-            var (low, high) = FaceGenome.Preset(look.Face).Code;
+            // the big-eyed anime preset (--bodies expressions3), whatever the player's own: on small eyes
+            // Happy, Proud and Excited read alike; the player's skin and iris stay
+            var (low, high) = FaceGenome.Preset(IconFace).Code;
             var iris = look.EyeColour.SrgbToLinear();
             for (int i = 0; i < n; i++)
             {
