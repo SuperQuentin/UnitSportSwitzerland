@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using UnitSport.Terrain;
 
@@ -120,6 +121,16 @@ public partial class SpawnPoint : Node
             }
         return null;
     }
+
+    /// <summary>
+    /// The spawn points in the tree, queued for deletion or not (#2137): the client world asks every frame whether
+    /// one of its own is still pending, and finding them by walking its children cost a tenth of its main thread.
+    /// </summary>
+    public static IReadOnlyList<SpawnPoint> Live => _live;
+    private static readonly List<SpawnPoint> _live = new();
+
+    public override void _EnterTree() => _live.Add(this);
+    public override void _ExitTree() => _live.Remove(this);
 
     public override void _Process(double delta)
     {

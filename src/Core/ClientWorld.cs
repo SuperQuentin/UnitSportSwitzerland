@@ -503,6 +503,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // The floating origin (#185): world space follows the camera, so float32 stays precise
         // however far it goes. Online too: positions on the wire are LV95, never world space.
         AddChild(new OriginShifter(origin, () => GetViewport().GetCamera3D()?.GlobalPosition, () => true) { Earth = earth });
+        // a frame over a second is said in the log (#2137): a phone that froze while joining shows how long
+        AddChild(new StallWatch());
 
         // Offline with no terrain data, the generated fill is the whole world: with the setting off
         // there would be no ground anywhere, and the body would hang where the fly camera left it.
@@ -1848,7 +1850,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
         switch (Launch.Mode)
         {
             case GameMode.Multiplayer:
-                StartNetworking(Launch.Endpoint);
+                // on the phone, not before the local player's largest methods are compiled (#2137, TrackLoading)
+                if (JitWarmup.HoldsJoin)
+                {
+                    _joinAfterWarmup = true;
+                    GD.Print("[world] joining once the player's code is compiled ahead (Mono)");
+                }
+                else StartNetworking(Launch.Endpoint);
                 if (!Launch.FromCommandLine) Callable.From(() => EnterMode(GameMode.Multiplayer)).CallDeferred();
                 break;
             case GameMode.GpxReplay:
@@ -1903,6 +1911,19 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
         if (Launch.Mode == GameMode.Multiplayer)
         {
+            if (_joinAfterWarmup)
+            {
+                // compiled on a background thread since boot (JitWarmup): joined first, the server's spawn of this
+                // player froze a phone for 20 s and its synchronizers for 155 s more, and ENet dropped it (#2137)
+                if (JitWarmup.HoldsJoin && _loadClock < JoinWarmupMaxS)
+                {
+                    Report(LoadStage.Connecting, 0.12f, "Getting ready to join");
+                    return;
+                }
+                _joinAfterWarmup = false;
+                _loadClock = 0;
+                StartNetworking(Launch.Endpoint);
+            }
             if (!_connected)
             {
                 Report(LoadStage.Connecting, 0.12f, Launch.Endpoint);
@@ -2303,7 +2324,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 break;
 
             case GameMode.Multiplayer:
-                if (!_networked) StartNetworking(Launch.Endpoint);
+                if (!_networked && !_joinAfterWarmup) StartNetworking(Launch.Endpoint);
                 if (MenuOpen?.Invoke() != true) MouseCapture.Capture();
                 break;
         }
@@ -3309,13 +3330,21 @@ public partial class ClientWorld : Node3D, IOriginContainer
     /// its own (a returning player's sleeper wakes one round trip after the server's start point),
     /// and the gate must hold through that one too, or the body steps off the fly camera at 4.8 km.
     /// </summary>
+    /// <summary>A join held for <see cref="JitWarmup"/> (#2137): connects once it says so.</summary>
+    private bool _joinAfterWarmup;
+
+    /// <summary>The longest a join waits for <see cref="JitWarmup"/>, seconds: past it, it joins anyway.</summary>
+    private const double JoinWarmupMaxS = 300;
+
     private bool SpawnPending
     {
         get
         {
             if (_awaitingServerSpawn) return true;
-            foreach (var node in GetChildren())
-                if (node is SpawnPoint s && !s.IsQueuedForDeletion()) return true;
+            // the live ones, not this world's children: walking those every frame cost a tenth of the main thread (#2137)
+            var live = SpawnPoint.Live;
+            for (int i = 0; i < live.Count; i++)
+                if (!live[i].IsQueuedForDeletion() && live[i].GetParent() == this) return true;
             return false;
         }
     }

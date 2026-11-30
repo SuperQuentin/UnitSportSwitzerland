@@ -7,6 +7,14 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## A phone joining a server ([#2137](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2137), PR [#2144](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2144))
+
+On an Android phone with the release APK of this PR, against a server running this PR (or any server of the same protocol).
+- [ ] Start the app and join at once from the Multiplayer screen → the loading screen says "Getting ready to join" for up to about 3 minutes, then joins; `adb logcat -s godot` shows `[jit] the local player's members compiled ahead` before `[net] connecting`
+- [ ] Wait on the title screen for 3 minutes, then join → it connects straight after building the world, no "Getting ready to join"
+- [ ] Once in, walk around for 5 minutes → no disconnection; no `[stall]` line over 5 s in the log
+- [ ] Quit to the title and join again in the same run → no wait for the warm-up
+
 ## The server's traffic on two clients (#2062 P3)
 
 A server with `--servertraffic` (the junction fixture, or real leaves with `--chunks D:/...`), two windowed clients, Cartoon, `--date 2027-07-15 --time 12`.
