@@ -57,6 +57,8 @@ public static class DesignValidator
         var a = d.Area;
         double width = a.TilesE * 1000.0, height = a.TilesN * 1000.0;
         if (a.TilesE < 1 || a.TilesN < 1 || a.TilesE > 64 || a.TilesN > 64) Error("", "area", "1 to 64 tiles each way");
+        if (a.CellM is { } cell && (cell < 125 || cell > 1000 || Math.Abs(1000 / cell - Math.Round(1000 / cell)) > 1e-9))
+            Error("", "area.cellM", $"{F(cell)} m: a divisor of 1000 from 125 (250 keeps an edit to its neighbourhood)");
         if (a.Origin.E % 1000 != 0 || a.Origin.N % 1000 != 0) Error("", "area.origin", "the origin on a km corner (LV95 metres divisible by 1000)");
         int e0 = (int)Math.Floor(a.Origin.E / 1000), n0 = (int)Math.Floor(a.Origin.N / 1000);
         if (e0 < SwissMaxE && e0 + a.TilesE > SwissMinE && n0 < SwissMaxN && n0 + a.TilesN > SwissMinN)
@@ -136,6 +138,11 @@ public static class DesignValidator
                     foreach (var (v, name) in new[] { (s.CyclewayLeft, "cyclewayLeft"), (s.CyclewayRight, "cyclewayRight") })
                         if (v is not null && !Cycleways.Contains(v)) Error(r.Id, $"{sat}.{name}", $"\"{v}\": {string.Join(", ", Cycleways)}");
                     if (s.Width is { } sw2 && !(sw2 is >= 1 and <= 40)) Error(r.Id, $"{sat}.width", $"{F(sw2)} m: 1 to 40 m");
+                    foreach (var (v, name) in new[] { (s.BusLeft, "busLeft"), (s.BusRight, "busRight") })
+                        if (v is not null && v is not ("+" or "-")) Error(r.Id, $"{sat}.{name}", $"\"{v}\": + (its buses with the drawing) or - (against it)");
+                    // an explicit cross section (#2113) has no bus kind: its strips are the street, so a bus lane beside one is not built
+                    if ((s.BusLeft ?? s.BusRight) is not null && (s.Profile ?? r.Profile) is not null)
+                        Warn(r.Id, $"{sat}.{(s.BusLeft is not null ? "busLeft" : "busRight")}", "ignored: an explicit profile's strips are the street, and it has no bus lane");
                     foreach (var (list, name) in new[] { (s.BikeForward, "bikeForward"), (s.BikeBackward, "bikeBackward"), (s.DestinationForward, "destinationForward"), (s.DestinationBackward, "destinationBackward") })
                         if (list?.Any(BadTag) == true) Error(r.Id, $"{sat}.{name}", "no '|', ';', tab or line break in a value");
                     foreach (var (list, name) in new[] { (s.DestinationLanesForward, "destinationLanesForward"), (s.DestinationLanesBackward, "destinationLanesBackward") })

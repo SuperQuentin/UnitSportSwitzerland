@@ -59,6 +59,15 @@ public static class RoadCodec
     /// <summary>#2063: per-track rail attributes (<see cref="RoadRail"/>).</summary>
     public static readonly uint TagRail = FourCC("RATR");
 
+    /// <summary>#2063 phase 4: switches, crossings and buffer stops (<see cref="RoadSwitch"/>).</summary>
+    public static readonly uint TagSwitches = FourCC("RNOD");
+
+    /// <summary>#2063 phase 5: railway stations (<see cref="RoadStation"/>).</summary>
+    public static readonly uint TagStations = FourCC("RSTN");
+
+    /// <summary>#2063 phase 5: railway platforms (<see cref="RoadPlatform"/>).</summary>
+    public static readonly uint TagPlatforms = FourCC("RPLT");
+
     private static uint FourCC(string s) => BitConverter.ToUInt32(Encoding.ASCII.GetBytes(s));
 
     /// <param name="legacySections">Write the pre-#116b ATTR and PANT payloads (format self-check only).</param>
@@ -195,6 +204,12 @@ public static class RoadCodec
             sections.Add((TagGantries, Section(s => SignGantry.Write(s, tile.Signals))));
         if (tile.Segments.Any(x => x.Rail is not null))
             sections.Add((TagRail, Section(s => RoadRail.Write(s, tile.Segments))));
+        if (tile.Switches.Count > 0)
+            sections.Add((TagSwitches, Section(s => RoadSwitch.Write(s, tile.Switches))));
+        if (tile.Stations.Count > 0)
+            sections.Add((TagStations, Section(s => RoadStation.Write(s, tile.Stations))));
+        if (tile.Platforms.Count > 0)
+            sections.Add((TagPlatforms, Section(s => RoadPlatform.Write(s, tile.Platforms))));
 
         w.Write((uint)sections.Count);
         foreach (var (tag, payload) in sections)
@@ -414,6 +429,21 @@ public static class RoadCodec
                 {
                     junctionPaths = RoadJunctionPath.Read(r);
                     if (junctionPaths is null) input.Position = end;   // a newer section version: skipped whole
+                }
+                else if (tag == TagSwitches)
+                {
+                    if (RoadSwitch.Read(r, (int)count) is { } switches) tile.Switches.AddRange(switches);
+                    else input.Position = end;   // a newer section version: skipped whole
+                }
+                else if (tag == TagStations)
+                {
+                    if (RoadStation.Read(r) is { } stations) tile.Stations.AddRange(stations);
+                    else input.Position = end;   // a newer section version: skipped whole
+                }
+                else if (tag == TagPlatforms)
+                {
+                    if (RoadPlatform.Read(r, (int)count) is { } platforms) tile.Platforms.AddRange(platforms);
+                    else input.Position = end;   // a newer section version: skipped whole
                 }
                 else if (tag == TagRail)
                 {

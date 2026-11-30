@@ -1,0 +1,117 @@
+using System.Globalization;
+using System.Linq;
+using Godot;
+using UnitSport.Core;
+using UnitSport.Net;
+using UnitSport.Player;
+
+namespace UnitSport.World;
+
+/// <summary>
+/// <c>--trafficnetcheck server|a|b</c> (#2062 P3, <c>tools/trafficnetcheck.sh</c>): the server's traffic as its clients draw it.
+/// Every <see cref="Every"/> s of the simulation clock:
+/// <list type="bullet">
+/// <item><b>server</b>: every car of every host's sim (<see cref="ServerTraffic"/>), where it truly is at its last step:
+/// <c>truth T id x y z fx fy fz speed region lag</c> (ECEF, its forward in ECEF; lag: how far the sim's time is behind the
+/// clock, catching up after a stall).</item>
+/// <item><b>a</b>, <b>b</b>: every car its <see cref="TrafficView"/> draws within <see cref="Near"/> m of its body, where it is drawn
+/// now: <c>drawn t id x y z</c>; at the end the bytes received, the most cars held, and the client's own cosmetic cars (0 while it
+/// holds the server's). RESULT ok when it drew cars for <see cref="Samples"/> instants.</item>
+/// </list>
+/// The script pairs each drawn sample with the server's truth for the same car, moved on to the sample's time, and the two
+/// clients' samples of the same car at the same instant.
+/// </summary>
+public partial class TrafficNetCheck : Node
+{
+    public static string? Role => CmdArgs.Value("--trafficnetcheck", notFlag: true);
+
+    public const double Every = 0.5;
+    public const float Near = 250f;
+    public const int Samples = 60;
+
+    private readonly string _role;
+    private readonly Func<FootPlayer?> _local;
+    private double _next = double.NaN, _started = double.NaN, _t;
+    private int _samples, _most, _drawn, _past;
+    private long _bytesAtStart;
+    private bool _done;
+
+    public TrafficNetCheck(string role, Func<FootPlayer?> local)
+    {
+        Name = "TrafficNetCheck";
+        _role = role;
+        _local = local;
+    }
+
+    private void Log(string s) => GD.Print($"[trafficnetcheck {_role}] {s}");
+    private static string F(double v) => v.ToString("F3", CultureInfo.InvariantCulture);
+
+    private void Finish(bool ok, string why)
+    {
+        if (_done) return;
+        _done = true;
+        Log($"RESULT: {(ok ? "ok" : "FAILED")} ({why})");
+        GetTree().Quit(ok ? 0 : 1);
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        if (_role != "server" || ServerTraffic.Instance is not { } traffic) return;
+        foreach (var (id, host) in traffic.Hosts)
+        {
+            if (host.Sim is not { } sim || sim.CarCount == 0) continue;
+            double at = sim.SteppedAt;
+            if (double.IsNaN(_next)) _next = Math.Ceiling(at / Every) * Every;
+            if (at < _next) continue;
+            var origin = host.Region.Origin;
+            for (int i = 0; i < sim.CarCount; i++)
+            {
+                var car = sim.CarAt(i);
+                var p = origin.ToGlobal(car.Head).Ecef;
+                var q = origin.ToGlobal(car.Head + car.Forward).Ecef;
+                Log($"truth {F(at)} {car.Id} {F(p.X)} {F(p.Y)} {F(p.Z)} {F(q.X - p.X)} {F(q.Y - p.Y)} {F(q.Z - p.Z)} {F(car.Speed)} r{id} {F(sim.ClockBehind)}");
+            }
+        }
+        // past the newest step: a slow server's step can jump the clock over several instants
+        double newest = traffic.Hosts.Values.Select(h => h.Sim?.SteppedAt ?? double.MinValue).DefaultIfEmpty(double.MinValue).Max();
+        if (!double.IsNaN(_next) && newest >= _next) _next = Math.Floor(newest / Every) * Every + Every;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_role == "server" || _done) return;
+        _t += delta;
+        if (_t > 200) { Finish(false, $"timed out: {_samples} instants with cars drawn, {_most} cars at most"); return; }
+        if (TrafficNet.Instance is not { View: { } view } net || _local() is not { } me || ClockSync.Rtt > 0.25) return;
+        double now = ClockSync.SimNow;
+        _most = Math.Max(_most, view.Count);
+        if (double.IsNaN(_next))
+        {
+            if (view.Count == 0) return;
+            // the cars are in: a few seconds for the first paths and motions to settle
+            _next = Math.Ceiling((now + 3) / Every) * Every;
+            return;
+        }
+        if (now < _next) return;
+        _next += Every;
+        if (double.IsNaN(_started)) { _started = now; _bytesAtStart = net.BytesIn; }
+        int drawn = 0;
+        var body = me.GlobalPosition;
+        foreach (uint id in view.Ids)
+        {
+            if (view.DrawnAt(id, now) is not { } at || at.DistanceTo(body) > Near) continue;
+            _drawn++;
+            // held at the end of a path whose next one is late (a starved PC's reliable channel): counted, not compared
+            if (view.PastPath(id, now)) { _past++; continue; }
+            var p = view.Origin.ToGlobal(at).Ecef;
+            Log($"drawn {F(now)} {id} {F(p.X)} {F(p.Y)} {F(p.Z)}");
+            drawn++;
+        }
+        if (drawn > 0) _samples++;
+        if (_samples < Samples) return;
+        double secs = now - _started;
+        int local = Traffic.Current?.CarCount ?? 0;
+        Log($"bytes {net.BytesIn - _bytesAtStart} over {F(secs)} s = {(net.BytesIn - _bytesAtStart) / secs:F0} B/s, {_most} cars held at most, local cosmetic cars {local}; {_past} of {_drawn} samples past their path's end (the next path late)");
+        Finish(local == 0, $"{_samples} instants with cars drawn, local cars {local}");
+    }
+}

@@ -88,6 +88,19 @@ RoadGen builds it with the Swiss rules wherever the place is. `tools/RoadGen/Des
   track (unless paths are imported); `buffered_lane` as a lane; a crossing with no kind as `marked`.
 - **Dual carriageways** (`divided`): a one-way (no ring, no link) with another one-way of its highway family running the other way
   2-40 m beside it over half its length; every motorway carriageway.
+- **Widths from lanes** (#2153). The network stage sizes an ordinary road from its lanes (#700, `lane-data-intersections`) but
+  leaves a divided one at 0.55 x its class width: TLM's pairs lie too close for more. An import knows where each carriageway is,
+  so `CarriagewayWidths` gives every stretch of a divided ordinary carriageway a `width`: `lanes x 3 m` (its OSM lanes, else the
+  class's one), at least the class's 0.55 x and at most the distance to the other carriageway (the median of the `Dual` samples;
+  an OSM `width` is held to it too). `DesignCompiler` builds a divided design road's piece at the width of its stretch over most
+  of the piece; an explicit profile (#2113) is left to its own path. On a two-way way, `lanes` and only one direction's count
+  give the other direction the rest (`lanes=3` + `lanes:forward=2` is 2 + 1), since the network stage reads one direction alone
+  as lanes that way only. Motorways, expressways and ramps the network stage sizes from their lanes itself. Two-way streets under
+  4.5 m with no lane data stay as their class: one shared lane (#700, LaneGraph, the export).
+  `--design-osm-check` prints lanes per metre per fixture. Geneva Rive, before -> after: 411 car segments under 2.75 m a lane ->
+  9 (most were `Minor divided 1 in 2.2 m`, `Road divided 2 in 3.3 m`, `Major divided 3 in 4.95 m`, `Major 3 in 8 m`). The 9 left:
+  8 short 3-lane approach stretches on 2-lane roads (the network stage sizes a line from the stretch over most of it) and one pair
+  held to its spacing. Zurich 59 -> 2 (held to the spacing), Sion 58 -> 0, Conthey 0.
 - **Trams**: `railway=tram` ways are tracks (one per OSM way, `tracks` 1); a track lying in roads over half its length (within
   half the road's width + 1.5 m, parallel) or `embedded=yes` is `onStreet`; a road stretch with a tram along it over half its
   length gets `tram`. `railway=rail|light_rail|narrow_gauge` are rail lines (`gauge=1000` narrow).

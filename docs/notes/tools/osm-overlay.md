@@ -166,7 +166,11 @@
   the TLM row's drawing direction, from `railway:signal:direction` and its OSM way's direction at the node, or `both`),
   `buffer_stop`, `crossing`, `station`; snapped onto the nearest TLM rail row within 3 m (`uuid part along_m`, empty when
   none); `platform` / `platform_edge` ways as an outline `e,n;e,n;...` with `ref` and `height` (value), matched to tracks by
-  the network stage (phase 5).
+  the network stage (phase 5). Phase 5 also reads platforms mapped as `type=multipolygon` relations (`railway=platform` or
+  `public_transport=platform`; Lausanne's, Renens', Prilly-Malley's SBB platforms): a first PBF pass finds them, the second keeps
+  their member ways (`KeepWayId`, as `OsmFields`), each outer ring (`OsmFields.JoinRings`) is a `platform` row with the
+  relation's id and tags plus `osm_type=relation`; inner rings are ignored. The tags column also keeps `covered` and `shelter`
+  (the platform's Covered flag). Lausanne scratch region: 90 platforms, 10 of them relations; 20 s.
 - **Report** `osm_rail_report.txt`: TLM km matched per means of transport, each attribute's share of the matched km, nodes per
   kind and how many lie on a TLM row. Lausanne scratch region (63 tiles, 2026-10 extract): Bahn 124.8 km, 90% matched; Metro
   91%; track_ref 49% of matched km, maxspeed 60%, usage 36%, service 40%; 387 switches (345 default, 41 double slips), 245

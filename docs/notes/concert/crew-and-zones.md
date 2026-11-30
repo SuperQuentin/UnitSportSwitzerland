@@ -10,7 +10,9 @@
   long lens, wide FOH, wide far stand). Wire cam, drone, crowd cam and artist POV are unmanned.
 - **Where, pure**: `ConcertCrew.Posts(plan, rigs)`, read by the node and by `--concertcheck`.
   `Crewed` is how far below the lens the operator's feet are (`CameraRig.Tripod` 1.35, `Dolly`
-  1.29, Steadicam 1.6); a jib's operator stands at its base beside the arm, on `FloorTop`.
+  1.29, Steadicam 1.6); a jib's operator stands at its base beside the arm. The rigs stand on the
+  floor the crowd stands on (`CameraRig.For(plan, floor)`, #2059), so a raised dolly's operator rides
+  its riser or trestle with it.
 - **Figure**: boxes through `StadiumBuilder.Geo` and `ChunkNode.ToPropMesh` in the stage's own
   prop material (so `--style` restyles it). A root (body and legs), a head on a neck pivot and two
   arms on shoulder pivots: four MeshInstances a person, ten people. Soles 12 mm up, parts overlapping

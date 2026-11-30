@@ -39,7 +39,7 @@ public static class OsmRail
     private static readonly HashSet<string> WayKeys =
     [
         "railway", "usage", "service", "railway:track_ref", "maxspeed", "electrified", "gauge", "name", "ref",
-        "public_transport", "area", "height", "train", "tram", "level",
+        "public_transport", "area", "height", "train", "tram", "level", "covered", "shelter",
     ];
 
     private static readonly HashSet<string> NodeKeys =
@@ -62,6 +62,40 @@ public static class OsmRail
     }
 
     public sealed record Point(long Id, double E, double N, Dictionary<string, string> Tags);
+
+    /// <summary>A relation's tags kept: the ways' and its <c>type</c>.</summary>
+    private static readonly HashSet<string> RelationKeys = [.. WayKeys, "type"];
+
+    /// <summary>A platform mapped as an area of several ways (#2063 phase 5: Lausanne's SBB platforms).</summary>
+    public static bool IsPlatformRelation(Dictionary<string, string> t) =>
+        t.GetValueOrDefault("type") == "multipolygon"
+        && (t.GetValueOrDefault("railway") is "platform" or "platform_edge" || t.GetValueOrDefault("public_transport") == "platform");
+
+    /// <summary>
+    /// A platform relation's outer rings (its outer member ways joined end to end, <see cref="OsmFields.JoinRings"/>), each a
+    /// platform way with the relation's id and tags plus <c>osm_type=relation</c>; inner rings and rings with a node outside the
+    /// read area are left out.
+    /// </summary>
+    public static List<Way> RelationPlatforms(long id, Dictionary<string, string> tags, IEnumerable<(string Role, long[] Refs)> members,
+        Func<long, (double E, double N)?> at)
+    {
+        var outers = members.Where(m => m.Role != "inner").Select(m => m.Refs).ToList();
+        var result = new List<Way>();
+        var withType = new Dictionary<string, string>(tags) { ["osm_type"] = "relation" };
+        foreach (var ring in OsmFields.JoinRings(outers))
+        {
+            var e = new double[ring.Length];
+            var n = new double[ring.Length];
+            bool whole = true;
+            for (int i = 0; i < ring.Length && whole; i++)
+            {
+                if (at(ring[i]) is { } p) (e[i], n[i]) = p;
+                else whole = false;
+            }
+            if (whole) result.Add(new Way(id, e, n, ring, withType));
+        }
+        return result;
+    }
 
     /// <summary>One <c>osm_rail.tsv</c> row: a run of way <paramref name="Way"/> along [From, To] of a TLM part.</summary>
     public sealed record Row(string Uuid, int Part, double From, double To, long Way, bool SameDir, Dictionary<string, string> Tags);
@@ -120,8 +154,18 @@ public static class OsmRail
     {
         var corners = new[] { (minE, minN), (minE, maxN), (maxE, minN), (maxE, maxN) }.Select(c => GeoInput.ToLatLon(c.Item1, c.Item2)).ToList();
         double la0 = corners.Min(c => c.Lat), la1 = corners.Max(c => c.Lat), lo0 = corners.Min(c => c.Lon), lo1 = corners.Max(c => c.Lon);
+        // pass 1 (#2063 phase 5): platforms mapped as multipolygon relations (Lausanne's), to learn which untagged ways are their outlines
+        var relations = PbfReader.Read(pbf, jobs, new PbfReader.Filter
+        {
+            KeepNode = (_, _) => false, KeepWay = _ => false, WayTags = new HashSet<string>(),
+            KeepRelation = IsPlatformRelation, RelationTags = RelationKeys,
+        }).Relations;
+        var memberWays = new HashSet<long>();
+        foreach (var r in relations)
+            foreach (var m in r.Members) if (m.Type == PbfReader.MemberType.Way) memberWays.Add(m.Ref);
         var data = PbfReader.Read(pbf, jobs, new PbfReader.Filter
         {
+            KeepWayId = memberWays.Contains,
             KeepNode = (lat, lon) => lat >= la0 && lat <= la1 && lon >= lo0 && lon <= lo1 && Near(lat, lon),
             KeepWay = t => (t.TryGetValue("railway", out var r) && (Tracks.Contains(r) || r is "platform" or "platform_edge"))
                            || t.GetValueOrDefault("public_transport") == "platform",
@@ -153,6 +197,17 @@ public static class OsmRail
             }
             Flush();
         }
+        // each platform relation's outer rings as platforms of their own, the relation's id and tags (inner rings ignored)
+        var refsOf = new Dictionary<long, long[]>();
+        foreach (var w in data.Ways) if (memberWays.Contains(w.Id)) refsOf[w.Id] = w.Refs;
+        foreach (var r in relations)
+            ways.AddRange(RelationPlatforms(r.Id, r.Tags, r.Members.Where(m => m.Type == PbfReader.MemberType.Way && refsOf.ContainsKey(m.Ref))
+                .Select(m => (m.Role, refsOf[m.Ref])), id =>
+                {
+                    if (!data.Nodes.TryGetValue(id, out var ll)) return null;
+                    var (pe, pn) = geo.ToLv95(ll.Lat, ll.Lon);
+                    return (pe, pn);
+                }));
         var points = data.TaggedNodes.Select(t =>
         {
             var (pe, pn) = geo.ToLv95(t.Lat, t.Lon);
@@ -447,6 +502,16 @@ public static class OsmRail
         // node 11 is way 1's first vertex; way 1 runs west, TLM east: forward along the way = against TLM
         Check(nodes.FirstOrDefault(n => n.Kind == "signal") is { Dir: "-", Value: "main" }, "the signal faces against TLM's drawing");
         Check(nodes.FirstOrDefault(n => n.Kind == "platform") is { Ref: "2" } p && p.Outline.Split(';').Length == 5, "the platform's outline and ref");
+        // a platform mapped as a multipolygon relation: two outer ways joined into one ring, the inner ring left out
+        var coords = new Dictionary<long, (double E, double N)> { [41] = (20, -3), [42] = (80, -3), [43] = (80, -8), [44] = (20, -8), [51] = (30, -4), [52] = (40, -4), [53] = (40, -5) };
+        var relTags = new Dictionary<string, string> { ["type"] = "multipolygon", ["railway"] = "platform", ["public_transport"] = "platform", ["ref"] = "3/4" };
+        var relWays = RelationPlatforms(900, relTags, [("outer", [41, 42, 43]), ("outer", [43, 44, 41]), ("inner", [51, 52, 53, 51])],
+            id => coords.TryGetValue(id, out var c) ? c : null);
+        Check(IsPlatformRelation(relTags) && !IsPlatformRelation(new() { ["type"] = "multipolygon", ["landuse"] = "railway" }), "a platform relation told from another multipolygon");
+        Check(relWays.Count == 1 && relWays[0].Refs.Length == 5 && relWays[0].Refs[0] == relWays[0].Refs[^1] && relWays[0].IsPlatform, "the relation's outer ways joined into one closed ring");
+        var relNodes = Nodes(tlm, ways, [], relWays);
+        Check(relNodes.FirstOrDefault(n => n.Id == 900) is { Kind: "platform", Ref: "3/4" } rp && rp.Tags.Contains("osm_type=relation") && rp.Outline.Split(';').Length == 5,
+            "the relation as a platform row: its id, ref, outline and osm_type=relation");
         var text = Format(rows, "test");
         Check(text.Split('\n')[1] == string.Join('\t', Columns) && text.Contains("\t-\trail\tmain\t\t2\t120\t"), "the file's header and a row");
         return failures == 0 ? 0 : 1;
