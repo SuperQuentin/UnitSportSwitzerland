@@ -115,8 +115,8 @@
 - A setlist of up to 12 of the server's CDs (`CdLibrary`, positive ids, not the rat beat, over 30 s),
   shuffled by the event's seed, played back to back with a 6 s gap from the PA hangs
   (`StagePlan.PaHangs`): `RadioSpeaker`s with a stadium's `Reach` (650 m) and `Unit` (40 m), fetched and
-  kept in sync as a radio's are. The setlist loops on the shared clock (`ServerNow % cycle`): every
-  peer on the same song and second, nothing sent.
+  kept in sync as a radio's are. Untouched, the setlist loops on the shared clock (`ServerNow % cycle`): every
+  peer on the same song and second, nothing sent. Once anyone moves it, the server holds it (`HeldSet`, below).
 - The desk reads the song (`MusicMoment`): its analysed section (calm, groove, peak, chorus) cues the
   look, its beat grid clocks the effects, its kick (`RadioGroove`) hits the dimmers, its loudness rides
   the master (0.6 + 0.4 level); the gap is a blackout. A held section or a blackout from the operator
@@ -235,22 +235,75 @@
 
 ## The desk screen (`ConcertDeskUi`)
 
-- At the front-of-house console (`StagePlan.Desk`, within 4.5 m): E / Y / VR grip opens it (before the
-  seats and the dance in `TryInteract`), prompt "Light desk", F1 row. Shows the artist, song, section,
-  beat, who runs it, an external feed; buttons: host this set / a new one / release, GO, the sections,
-  follow the song, blackout, tap tempo, the master fader, the effects, Art-Net / sACN / OSC, export
-  the patch. Every button is a `/concert` command through the chat, so the server decides who may.
-  A CanvasLayer (VR shows it on its panel), pad focus on its buttons, Esc closes, 7 m walks away;
-  follows the rig when hosting builds it again.
-- Check: `--concertdeskcheck` on the real tiles (`--chunks <main>/terrain_chunks --at 2498751,1114890
-  --concert 11 --time 22`, windowed for `test_output/concert/desk_*.png`).
-
+- **Opening**: at the front-of-house console (`StagePlan.Desk`, within 4.5 m): E / Y / VR grip opens it
+  (before the seats and the dance in `TryInteract`), prompt "Light desk", F1 row; 7 m from the console
+  closes it. **From anywhere** (#2060): `/concert desk` (client-local, toggles) or the quick menu's
+  "Concert desk" wedge opens the nearest concert's screen with no walk-away close (`Open(rig, anywhere: true)`,
+  a 0.15 s timer so the chat has given the mouse back). Follows the rig when hosting builds it again.
+- **Layout**: a panel sized to the window's visible rect less a 16 px gutter (max 1120x800), a header
+  (artist, tour, one status line, Close top right), a tab row, one `ScrollContainer` (vertical only, so
+  a page scrolls only if taller than the window; follows pad focus), a hint line. Rows are
+  `HFlowContainer`s, so they wrap on a narrow window. The visible rect is 1152x648 at 16:9 whatever the
+  window size (canvas_items stretch), so the pages are made to fit that; none scrolls there.
+- **Tabs** (LB / RB, PgUp / PgDn; the last one is remembered; not Q / E, E is the console's key):
+  **Show** (host this set / new / release, GO, Calm, Groove, Chorus, Peak, follow the song, beat debug),
+  **Lights** (master fader, blackout, tap tempo, the PA's voice and music faders), **Effects** (flames,
+  CO2, confetti, gerbs, pyro), **Cameras** (below), **Network** (Art-Net / sACN / OSC, NDI out, export
+  patch, the MVR row, MVR-xchange).
+- **Cameras tab**: Auto, Program view, then a card per `CameraRig.Names` entry: number and name, a
+  thumbnail, who has it ("Auto", "You operate it", "Player N operates it"), **Cut** (`/concert cue camera n`)
+  and **Operate** / **Leave** (`/concert camera take n|leave`; Operate closes the desk for the viewfinder,
+  disabled with the operator in its tooltip when someone else has it). The camera on air has a red
+  border and "ON AIR". The thumbnail is the **program viewport** on the on-air card only: the tab asks
+  for it (`ConcertCameras.ProgramWanted`) while it is in front and gives it back on another tab or Close, so
+  no camera renders just for a card.
+- **Info bubbles**: every button has an (i) marker beside it; hover or click it for a bubble with what
+  the button does and its `/concert` command (clicking keeps it, for touch); a pad's or a VR hand's focus
+  on a button shows its bubble too (`InputHints.Pad` or `XrSession.Active`). One shared bubble, placed a
+  frame after it is filled so it wraps, kept in the window.
+- Every button is a `/concert` command through the chat, so the server decides who may. A
+  CanvasLayer (VR shows it on its panel), pad focus on its buttons, Esc closes.
+- Check: `--concertdeskcheck` on the real tiles (`--chunks <tiles>/terrain_chunks --at 2498751,1114890
+  --concert 11 --time 22`, windowed for `test_output/concert/desk_*.png`): the old buttons, the camera
+  grid (Cut, Operate, the render request), each tab at 1280x720 and 2560x1440 (panel inside the window,
+  scroll reported), an info bubble, and `/concert desk` far from the console staying open.
 
 ## Cameras (`CameraRigs`, `ConcertCameras`, `ConcertBroadcast`, `ConcertNdi`)
 
-- The rigs, placed from the stage (`CameraRig.For`): FOH long lens, pit dolly and side track (ground
-  rails), wire cam (a box under the roof, four cables to its inner corners), jib, steadicam, crowd,
+- The rigs, placed from the stage (`CameraRig.For`): FOH long lens, pit dolly and side track (rails),
+  wire cam (a box under the roof, four cables to its inner corners), jib, steadicam, crowd,
   wide FOH, wide far stand, drone, artist POV. Each moves on its own when nobody runs it (`Auto`).
+- The tracks and the jib stand on the floor the crowd stands on (`CameraRig.For(plan, floor)`,
+  `ConcertCameras.Floor`: a stadium's protection floor `FloorTop` up to 1.28 m, an arena's
+  `FloorLift`, an open air's slope; #2059). Before, they stood at the stage frame's 0, sunk up to
+  1.2 m under a stadium's floor. A track's rails are `CameraRig.Rise` over the floor (on a trestle
+  when raised), the dolly's deck `Carriage` 0.2 m over them, the lens `Dolly` 1.29 m over the deck.
+- Heights (#2059): the pit dolly's lens 1.1 m over the deck (under it, the deck's edge and the floor
+  lights along it hid the artist), on a riser track; a thrust's pit track keeps to stage left of the
+  catwalk (it ran through it). The side track rides a trestle, its lens at least 6.5 m over the floor
+  and 4 m over the deck, aimed at the artist with `CameraRig.Frame` (7 m of view at the artist: its
+  zoom follows the distance), over the crowd's heads; in the round it runs along the deck's side
+  (`3 - hw .. hw - 3`), where no corner tower crosses its view. Crew zones (`Footprint`) stay flat.
+- The artist POV is a head-cam (`RigKind.Head`, #2059): `ConcertCameras.FollowLead` reads the lead
+  artist's posed head (`SkinnedFigure.HeadPose`, kept from the bones `Pose` sets: no mesh touched) and
+  sets `CameraRig.Mount` each frame: the lens at the eyes 0.12 m out (past the head, under the 0.7 m
+  near plane anyway), facing the head's way with half its nod and no roll, the position smoothed fast
+  (15/s), the turn slow (5/s). Every peer poses the artists from the shared beat, so every peer computes
+  the same; only an operator's look (yaw ±0.6, pitch ±0.4 rad round the head's way) and zoom go on the
+  wire. It was a fixed point at the lead's mark, so it never moved.
+- The cameras on the artist (`onArtist`: FOH long lens, pit dolly, side track, wire cam, jib,
+  Steadicam) aim at `ConcertCameras.ArtistAt`, the lead's upper chest smoothed at 3/s (the fixed mark
+  until the lead is posed, and in `StagePlan`/`--concertcheck`, which build rigs without a node).
+- The kit (`ConcertCameras.BuildKit`/`PlaceKit`): moving parts are nodes, built once. A dolly
+  (`CamNDolly`: deck, wheels, column) rides its rails upright and along the track; it was a child of
+  the camera head and swung with its pan and tilt (so did a tripod's leg). Rails, cables and the jib's
+  arm are unit boxes stretched by `ConcertCameras.Span` along their own axis: `Basis.Scaled` scales
+  along the parent's axes, so cables and the arm grew along the world's Z and missed their ends.
+- The wire cam's cables run from the roof's underside at its inner corners; its box tops out 4 m
+  under them (26 m at most) and stops 6 m in front of an end stage's deck (it flew through the stage
+  roof, the flown PA and the screens); round a round stage's rig (towers and PA, `(hw + 4) * 1.42`
+  out) it orbits (`CameraRig.Column`) and an operator is pushed out of the column. An open air has no
+  roof: four masts at the field's corners carry the cables.
 - Three SubViewports sharing the world: IMAG (on the LED screens when the screen clip is
   `LightDesk.CameraClip`), program (1280x720) and the operator's viewfinder. They render only when
   wanted and near (900 m). IMAG's size is the Video setting "Concert screens" (256/512/1024 wide, 16:9,
@@ -265,6 +318,8 @@
   viewfinder is full screen with the mouse captured: move along the rails / in the box (WASD, the
   left stick), rise (fly up/down), look (mouse, right stick), zoom (`cam_zoom_in/out`: = / -, the
   wheel, the shoulders), cut to it (`cam_cut`: Enter, pad X), Esc leaves.
+  The viewfinder's hint lists only what the rig takes (`ConcertNdi.FinderHint`): no up/down on a
+  track or the Steadicam, no move on a tripod or the artist's head-cam (it only looks a little round).
 - Out: `/concert view` shows the program, `/concert ndi on|off|check` sends it over NDI
   (`Processing.NDI.Lib.x64.dll` from `NDI_RUNTIME_DIR_V6` or the NDI Tools folder; OBS, vMix,
   Resolume see "UnitSport <stadium> PGM"), `/concert snap` writes `user://concert/program_N_camK.png`.
@@ -274,17 +329,52 @@
   for the sun only: for a lamp it is the range, and skipping it lit the whole district.
 - Check: `--concertcamcheck` (same tiles as the desk check, `--concert 13`, windowed for
   `test_output/concert/crew_*.png`): takes the dolly, runs it, zooms, takes the wire cam, climbs, Esc.
+  First the kit: rails on the floor or their trestle and end to end, each dolly under its lens,
+  upright, along its rails and following it, the cables from the anchors to the wire cam (again after
+  flying it), the box under the anchors; then the artist POV stays within 0.5 m of the lead's head
+  over 3 s while moving and turning with it, and `onArtist` is the lead's live place; then the pit
+  dolly and the side track see the artist's hips
+  from both ends and the middle (a physics ray clear, the line 2.1 m over the floor past the
+  barrier). Windowed it shoots the kit from beside each rig (`kit_<venue>_<seed>_<layout>_camN.png`) and each
+  camera's view at both ends of its track, and the artist POV's (`view_*_cam11_5.png`). Layouts by seed (Geneva): 1 end south, 2 end
+  north, 3 round, 4 side west, 7 side east, 13 thrust; `--at 2684005,1251786` is the Hallenstadion
+  (an arena), `--at 2600188,1196352` the Gurten (an open air, always end north). Without local tiles it runs on generated
+  terrain, whose bumps put Geneva's protection floor at 1.28 m: the worst case for the floor.
 
-## Songs by hand (#994)
+## Songs by hand (#994), the setlist the server holds and the Music tab (#2127)
 
 - `/concert song` (anyone): what plays at the venue nearest you, n/N, time into it, what comes next; `/concert song list`
   the setlist numbered. `next|skip`, `prev` (back to this song's start after 5 s, else the one before), `restart`,
   `<n|title words>`, `stop|play` (the PA silent, the desk makes its songs up), `auto` (back to the clock): the show's
   operator on a hosted set, an admin on tonight's show; offline the player. Code: `ConcertService.Songs.cs`.
-- A cue is `SongCue(Index, At, Off)`: song `Index` of the setlist started at `At` on the shared clock and the set runs on
-  from it. `ConcertMusic.Position` (pure) puts it on the set's loop, the same on the server (which builds the setlist
-  from its own `CdLibrary`, no rig) and every peer. One per venue, `SongState` RPC (protocol 43), sent to late joiners;
-  hosting a set, releasing it or the operator leaving clears it (the index belongs to that set's setlist).
+- **The server holds the set** (#2127): the first change makes tonight's set (seed, library, clock: the same song and
+  second) into a `HeldSet`: the CD ids in order, the server's lengths, the cue `SongCue(Index, At, Off)` (song `Index`
+  started at `At` on the shared clock, the set runs on from it) and the PA level. One per venue, `SongState` RPC
+  (protocol 102; 43 sent only the cue's index into each peer's own setlist), to every peer and late joiner; hosting,
+  releasing or the operator leaving clears it, `auto` too. Every peer plays the held ids with the server's lengths
+  (`ConcertMusic.Position` on lengths, pure), so a peer whose library copy lags, or whose idea of tonight's seed
+  differs (`Calendar.Today` is each machine's date), still plays the server's song at its second; a held CD its library
+  does not list yet is a timed silence until it comes. An edit (`HeldSet.Swap/Remove/Add/Shuffle`) re-anchors the cue
+  so the song playing plays on at its second; removing it starts the next one now.
+- **More verbs**: `seek <m:ss>`, `up <n>`, `down <n>`, `add <cd id | title>` (a CD of the server's library: shared, not
+  the rat beat, a beat grid, over 30 s; at the end, 40 at most), `remove <n>`, `shuffle`, `library` (what `add` takes),
+  `pa <0..1>` (the PA's level, every hang, everyone: `ConcertSpeaker.Level`). `/concert volume <0..1>` is the player's
+  own (`GameSettings.ConcertVolume` on the Concert bus, saved; client-local, not a server command).
+  `ConcertService.ServeSong` is the server method (the chat's and a bot's).
+- **The desk's Music tab** (`ConcertDeskUi.BuildMusic`): the song playing with its time and time left, transport
+  (Previous, Next, Restart, Stop/Start PA, Shuffle, Tonight's set), Add a CD (picker of the library's CDs not in the
+  set), Sound (PA level, My volume), then a row a song (number, playing one amber, title, time; Play, Up, Down, Remove).
+  Every button is its `/concert song` command; rows rebuilt only when the set changes, the pad's focus kept on the row.
+- **Song shown vs song heard** (#2126): `--concertsongcheck` (offline, real tiles, `--concert 11 --time 22`) plays
+  every song by hand, one into the next, next/prev and the edits, and checks each PA hang against the desk: the same CD,
+  that CD's audio as long as the song says (else another song's file sits under its id), where the song's clock is less
+  the hang's delay. `tools/concertsongcheck.sh` (net): A edits through the chat, B holds the same set and finds the same
+  song after each change, C joins late and gets it; every peer with a rig checks its PA the same way. Found on a real
+  library (Nov 2026): 10 of 11 CDs' `<id>.ogg` were another song than their `<id>.json`, so the desk named one song and
+  the PA played another. That is the CD library's (#2126's radio half, PR #2128): a client's own burn or re-analysis
+  finishing after the server's list came wrote the server's CdInfo over its own at the same id and saved it as its
+  `library.json`/`<id>.json`, beside its own `<id>.ogg`; #2128 stops it, a library already hit stays wrong on disk until
+  re-burnt; the probe names such CDs.
 - `/concert host <word>` is refused (it used to read the word as no seed and host a new random set each time:
   `/concert host status`). `--concertcheck` covers the position math, `concertnetcheck` the refusal and the reply.
 

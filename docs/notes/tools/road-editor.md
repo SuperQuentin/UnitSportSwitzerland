@@ -21,7 +21,16 @@ RoadGen (WebAssembly in the page's Web Worker, `roadgen-wasm`) checks the design
   Only topology an edit touches changes: a loaded design is not rewritten.
 - `profile.ts`: the preview section from a profile: lanes 3 m (3.75 on a motorway, #700), the TLM class's nominal width
   where lanes are not mapped, bike lane 1.5 m, track 2 m, sidewalk 2 m, tram 3 m. It is a preview: RoadGen's layout comes
-  with the build.
+  with the build. An explicit profile (#2113) is drawn as it is (its widths are RoadGen's), and every section lies with the
+  carriageway's middle on the line, as RoadGen lays it. `ruleProfile` turns the rules' preview into strips (where explicit mode
+  starts from).
+- **Explicit strips** (#2113, `panel.ts`'s cross section): "By the rules" or "Explicit strips", for the road or the selected
+  stretch (`roadgen-design-model`). Explicit: the section drawn to scale with a grip on each strip's right edge (drag: the strip
+  resizes live in 5 cm steps within its kind's bounds, one edit on release), a row per strip (kind, width typed, a lane's or
+  bike lane's way, a lane's arrows, move left or right, remove), "+ Add strip" (a band at the right edge, a carriageway strip at
+  the carriageway's right), "Reset to the rule's profile" (the strips gone, the sidewalks and bike lanes kept as the tags the rules
+  read). Switching to explicit drops the stretch's own counts, arrows and side tags (the strips carry them). A strip RoadGen
+  rejects is marked red with its error. Check: `explicit-browser.mjs`.
 - `render.ts`: the canvas. Under everything the area and its km grid. Then the last build (`../plan.ts`, shared with the lights
   page); while a rebuild runs, only its tiles grey (below). Over the stale tiles, or with no build, the preview. Then markers,
   errors, handles, the road being drawn.
@@ -83,6 +92,42 @@ Release to result (the edit to its drawn rebuild), headless Edge, AOT, Nov 29 20
   leaves out. The result is drawn whole when it lands, so a miss only means that tile was not grey while it waited.
 - A burst of three edits made two builds, the second of the newest design, on both.
 
+## The preview on release (#2150)
+
+An exact rebuild of a dense design is a whole build (Geneva Rive: minutes in the browser), so each released edit is previewed
+first: RoadGen's build of the edit's changed roads and one street round them, alone (`DesignBuild.Preview`,
+`roadgen-junction-rebuild`), not exact.
+
+- **One job per release** (`build.ts`): the check, then the preview (`{cmd: "preview"}`, RoadGenWasm's `PreviewDesign` and
+  `PreviewJson`; the worker keeps its last build as it was), then the exact rebuild, posted when the preview lands. No preview for a
+  reset (built whole) or before the first build, nor when RoadGen has none (the edit changes nothing or builds whole); a preview
+  that fails is skipped.
+- **Superseding**: an edit released while the preview runs ends the job there (its exact rebuild is never started: the newer
+  one's holds it, a rebuild diffs whole designs); one released while the exact rebuild runs waits for it (the worker cannot stop a
+  call), and that result is drawn: it is exact. A preview of a design already left behind (undone, edited again) is not drawn.
+- **Drawn** (`render.ts`): inside the stale tiles and the preview's own `covers`, the last build grey, the preview's layers in
+  colour over it, thin diagonal stripes over both; the status says `Preview (N roads, s) — exact rebuild running…` in words. The
+  exact build clears it (`app.ts`'s `built`).
+- **The traffic never runs on a preview**: `on.preview` touches neither `built`, `released` nor the simulation; the exact build
+  swaps or carries the cars as before.
+- **Timings**: the exact build's `timings` entry gains `previewMs` (release to the preview drawn) and `previewRoadgenMs`;
+  `editor-timing.mjs` prints both per edit and per kind, and a `rebuild-preview.png` of a preview on screen.
+
+Release to preview and release to the exact result, headless Edge, AOT, Nov 29 2026, the PC busy with other sessions and native
+checks (`editor-timing.mjs`; the test region has 204 roads since its tram additions):
+
+| design | edits | release to preview, median / max | release to exact, median / max |
+|---|---|---|---|
+| test region | 27 (9 kinds x 3), all previewed | **1.8 s** / 9.7 s | 12.6 s / 36 s |
+| Geneva Rive (OSM, 540 roads) | 9 (one per kind), all previewed | **3.3 s** / 22 s | 212 s / 257 s |
+
+- Per kind on Geneva: a crossing 1.2 s, sidewalks 1.5 s, a road added 2.4 s, lanes 2.7 s, an end moved 3.3 s; lights removed 11 s,
+  lights added 15 s, a road removed 17 s, a junction moved 22 s (a lit junction's roads, or the exact rebuild of the edit before
+  still running: the worker does one call at a time).
+- A burst of three edits made one build on both (the first two superseded before their exact rebuilds).
+- A second worker for previews would take the wait behind a running exact rebuild away (its own runtime and a copy of the last
+  build): not done, a follow-up if the wait shows.
+
 ## Traffic on the build (#2109)
 
 Draw, build and simulate in one page: once a build lands, the TypeScript simulation (`traffic-sim-web`, `../sim/`) runs cars
@@ -138,6 +183,10 @@ on it through `traffic-view.ts`'s `Traffic`. The endpoints and their rates come 
   `editor.apply`, the path a release takes, and times each to its drawn result, split into check, worker, page and queue. It
   also checks that a burst coalesces, prints medians and maxima, and writes `timing.json` and two pictures: a rebuild under way,
   then its result.
+- `node tools/traffic-web/explicit-browser.mjs http://127.0.0.1:PORT/editor.html OUT_DIR` (#2113): opens `explicit-sections.json`, checks the
+  build's street sections hold the strips as given, drags a lane's grip (3.25 to 3.5 m: the design and the next build), types a lane
+  too narrow (its row marked, the error by its path, undone), switches a road of the rules to explicit strips, adds one, resets it;
+  screenshots `panel.png`, `panel-error.png`, `junction.png`, `parking.png`.
 - `cdp.mjs`: the headless browser over the DevTools protocol, shared by the browser checks.
 - What was not felt by hand: `tests/TO-TEST-BY-HUMAN.md`.
 

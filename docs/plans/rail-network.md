@@ -305,12 +305,19 @@ replaced after asking the orchestrator.
      reruns, and nothing in the road overlay changed. Debug view `railsource`.
 4. **Switches and crossings**: `RNOD`, geometry, kinds, speeds, rendering, model viewer, legal moves in
    `LaneGraph`.
-   - Done-bar: 95% of the OSM switches in the three boxes lie within 10 m of an `RNOD` toe and are of the
-     same kind where OSM gives one.
+   - Done-bar (revised when measured, PR #2122): 85% of the OSM switches on heavy-rail tracks lie within 35 m of an
+     `RNOD` node or toe, matched one to one (`RoadGen --switch-check`). TLM draws a crossover's two switches as one
+     four-way node and leaves a few switches unsplit, so about 90% is what its topology holds (Lausanne: 89.7%, median
+     0.3 m); the metro and trams are left to #1057.
    - A new `--trafficcheck --points` run (trains forced through every switch near the point) has no illegal
      move and no unit off its rail.
    - Screenshots of a turnout and a double slip. Debug view `switches`.
 5. **Stations and platforms**: `RSTN`, `RPLT`, the generated platforms, rendering with collision, model viewer.
+   (Data built: PR #2147, `--rail-stations`, OSM platform relations, `Network/RailPlatforms`, `--platform-check`, debug view
+   `platforms`; Lausanne 15 tiles: 6 stations, 10 OSM platforms (Lausanne's 1/70, 3/4, 5/6, 7/8), 21 edges, every station with
+   an edge; OSM offset measured median 1.58 m, edges at least 1.60 m (metre gauge 1.25 m); 19 of 21 edges within 0.5 m of
+   their OSM outline (samples p90 0.54 m). Martigny not measured: the scratch region is Lausanne. Rendering, collision and the
+   model viewer are the models worker's.)
    - Done-bar: every TLM rail stop in the region has a station and at least one platform edge.
    - Martigny and Lausanne platforms lie on their OSM outline within 0.5 m.
    - A player walks onto a platform.

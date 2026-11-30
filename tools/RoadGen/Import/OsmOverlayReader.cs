@@ -18,7 +18,7 @@ public sealed class OsmOverlayReader
         string CyclewayLeft, string CyclewayRight, bool Roundabout, bool Tram,
         TurnMove[] TurnLanesFwd, TurnMove[] TurnLanesBwd, int MaxSpeedFwd = 0, int MaxSpeedBwd = 0,
         string BikeLanesFwd = "", string BikeLanesBwd = "", string DestFwd = "", string DestBwd = "", string DestLanesFwd = "", string DestLanesBwd = "",
-        sbyte BusLeft = 0, sbyte BusRight = 0, bool TrolleyWire = false)
+        sbyte BusLeft = 0, sbyte BusRight = 0, bool TrolleyWire = false, ExplicitSection? Explicit = null)
     {
         /// <summary>A bus lane on either edge (#1107, v5).</summary>
         public bool HasBusLane => BusLeft != 0 || BusRight != 0;
@@ -60,7 +60,8 @@ public sealed class OsmOverlayReader
                 c.Length > 27 ? c[24] : "", c.Length > 27 ? c[25] : "",   // v4: destination_fwd, destination_bwd (#1110; read since #1189)
                 c.Length > 27 ? c[26] : "", c.Length > 27 ? c[27] : "",   // v4: destination_lanes_fwd, destination_lanes_bwd
                 c.Length > 29 ? Travel(c[28]) : (sbyte)0, c.Length > 29 ? Travel(c[29]) : (sbyte)0,   // v5: bus_left, bus_right (#1107)
-                c.Length > 30 && c[30] == "1"));   // v6: trolley_wire (#1107)
+                c.Length > 30 && c[30] == "1",   // v6: trolley_wire (#1107)
+                c.Length > 31 ? ExplicitSection.Parse(c[31]) : null));   // v7: profile, an explicit cross section (#2113, designs only)
             reader.RowCount++;
         }
         return reader;
@@ -145,6 +146,13 @@ public sealed class OsmOverlayReader
         if (row.BusRight != 0) right = right with { BusDm = BusLaneDm, BusTravel = row.BusRight };
         if (row.Busway) flags |= RoadAttrFlags.BusOnly;
         var more = a.More | (row.TrolleyWire ? RoadAttrFlags2.TrolleyWire : RoadAttrFlags2.None);
+        // an explicit cross section (#2113): its strips are the sides, the width and the lanes, to the centimetre
+        if (row.Explicit is { } x)
+        {
+            (left, right) = (x.Side(right: false), x.Side(right: true));
+            widthCm = (ushort)Math.Round(x.CarriagewayWidth * 100);
+            (fwd, bwd) = (x.LanesForward, x.LanesBackward);
+        }
 
         // Placeholder until #119 measures facades: a street is where OSM maps a sidewalk or tags
         // the way as a residential street.
@@ -156,7 +164,7 @@ public sealed class OsmOverlayReader
         {
             Flags = flags, OneWay = oneWay,
             LanesForward = (byte)Math.Min(fwd, 15), LanesBackward = (byte)Math.Min(bwd, 15),
-            WidthCm = widthCm, Left = left, Right = right, More = more,
+            WidthCm = widthCm, Left = left, Right = right, More = more, Explicit = row.Explicit ?? a.Explicit,
         };
     }
 

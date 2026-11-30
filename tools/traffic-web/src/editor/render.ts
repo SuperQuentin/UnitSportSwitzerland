@@ -31,6 +31,11 @@ export interface Scene {
   stale: Set<string> | "all" | null;
   /** The tiles the last build replaced, outlined while `alpha` fades from 1 to 0. */
   flash: { tiles: Set<string>; alpha: number } | null;
+  /**
+   * #2150: the newest edit's preview while its exact build runs (RoadGen's junctions for the edit's roads alone, not exact): drawn
+   * over the grey of the stale tiles and the tiles it covers ("e,n"), hatched and labelled, instead of the plain preview there.
+   */
+  preview?: { layers: Layer[]; tiles: Set<string> } | null;
   selection: Selection;
   hoverRoad: string | null;
   hoverNode: Pt | null;
@@ -50,6 +55,10 @@ export interface Scene {
 
 export const AMBER = "#f9b81a";
 const ASPHALT = "#5d6168", SIDEWALK = "#cfccc4", TRACK = "#9a7f6e", KERB = "#3c3f44", RED = "#e5484d";
+/** The fill of each strip kind (#2113's explicit kinds too): sidewalks paved, paths red-brown, grass green, parking a darker asphalt. */
+const FILL: Record<string, string> = { sidewalk: SIDEWALK, track: TRACK, verge: "#6f8f4e", buffer: "#6f8f4e", parking: "#4f5359", island: "#a9a59b" };
+/** Strips with a kerb on their side: a line between one and the carriageway is the kerb. */
+const KERBED = new Set(["sidewalk", "track", "verge", "buffer", "island"]);
 
 export class Renderer {
   canvas: HTMLCanvasElement;
@@ -108,20 +117,31 @@ export class Renderer {
       for (const c of sc.design.crossings) this.zebra(sc.design, c.road, c.along, s);
     } else {
       // only the tiles a running rebuild will replace: the build grey there, the preview over it
-      if (sc.stale instanceof Set && sc.stale.size > 0) {
+      const greyed = sc.stale instanceof Set ? new Set([...sc.stale, ...(sc.preview?.tiles ?? [])]) : null;
+      if (greyed && greyed.size > 0) {
         ctx.save();
-        this.tilePath(sc.stale);
+        this.tilePath(greyed);
         ctx.clip();
         ctx.fillStyle = "#dfe8cf";
         ctx.fill();
         ctx.filter = "grayscale(1)"; ctx.globalAlpha = 0.45;
         drawLayers(ctx, sc.built!.layers, s);
         ctx.filter = "none"; ctx.globalAlpha = 1;
-        for (const r of sc.design.roads) this.road(r, s);
-        for (const c of sc.design.crossings) this.zebra(sc.design, c.road, c.along, s);
+        if (sc.preview) {
+          // #2150: RoadGen's preview of the edit's roads, hatched: its junctions are the planner's, but what lies beyond it was
+          // left out, so it is not the result (the label says so in words too, in the status)
+          drawLayers(ctx, sc.preview.layers, s);
+          // the stripes in screen pixels whatever the zoom (the clip stays where it was set)
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.fillStyle = this.hatch();
+          ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        } else {
+          for (const r of sc.design.roads) this.road(r, s);
+          for (const c of sc.design.crossings) this.zebra(sc.design, c.road, c.along, s);
+        }
         ctx.restore();
         this.planTransform();
-        this.tilePath(sc.stale);
+        this.tilePath(greyed);
         ctx.strokeStyle = "rgba(60,70,50,0.5)"; ctx.lineWidth = 1.5 / s; ctx.setLineDash([6 / s, 4 / s]);
         ctx.stroke();
         ctx.setLineDash([]);
@@ -160,6 +180,24 @@ export class Renderer {
   }
 
   /** The km tiles ("i,j" from the area's origin) as one path of squares, in plan space. */
+  private hatchPattern: CanvasPattern | null = null;
+
+  /** #2150: thin diagonal stripes over a preview (not the result yet), a dark grey that reads on asphalt and grass alike. */
+  private hatch(): CanvasPattern | string {
+    if (!this.hatchPattern) {
+      const c = document.createElement("canvas");
+      c.width = c.height = 12;
+      const g = c.getContext("2d")!;
+      g.strokeStyle = "rgba(35,40,55,0.32)";
+      g.lineWidth = 2;
+      g.beginPath();
+      for (const o of [-12, 0, 12]) { g.moveTo(o, 12); g.lineTo(o + 12, 0); }
+      g.stroke();
+      this.hatchPattern = this.ctx.createPattern(c, "repeat");
+    }
+    return this.hatchPattern ?? "rgba(35,40,55,0.12)";
+  }
+
   private tilePath(tiles: Set<string>) {
     const { ctx } = this;
     ctx.beginPath();
@@ -218,11 +256,11 @@ export class Renderer {
       const st = piece.stretch >= 0 ? r.stretches![piece.stretch] : undefined;
       const sec = section(r, st);
       const line = slice(r.points, piece.from, piece.to);
-      let x = -sec.width / 2;
+      let x = sec.left;
       const edges: number[] = [];
       for (const strip of sec.strips) {
         const mid = x + strip.width / 2;
-        const colour = strip.kind === "sidewalk" ? SIDEWALK : strip.kind === "track" ? TRACK : ASPHALT;
+        const colour = FILL[strip.kind] ?? ASPHALT;
         this.stroke(offset(line, mid), colour, strip.width + 0.05);
         edges.push(x);
         x += strip.width;
@@ -232,10 +270,23 @@ export class Renderer {
       const minW = 1 / s;
       for (let i = 1; i < sec.strips.length; i++) {
         const a = sec.strips[i - 1], b = sec.strips[i], o = edges[i];
-        if (a.kind === "sidewalk" || b.kind === "sidewalk" || a.kind === "track" || b.kind === "track") this.stroke(offset(line, o), KERB, Math.max(0.15, minW));
+        if (KERBED.has(a.kind) || KERBED.has(b.kind)) this.stroke(offset(line, o), KERB, Math.max(0.15, minW));
+        else if (a.kind === "median" || b.kind === "median" || a.kind === "parking" || b.kind === "parking" || a.kind === "tram" || b.kind === "tram")
+          this.stroke(offset(line, o), "#f4f4f4", Math.max(0.15, minW));
         else if (a.kind === "bikeLane" || b.kind === "bikeLane") this.stroke(offset(line, o), "#f2d33a", Math.max(0.15, minW), [1, 1]);
         else if (a.kind === "lane" && b.kind === "lane") this.stroke(offset(line, o), "#f4f4f4", Math.max(0.15, minW), a.dir === b.dir ? [3, 6] : [6, 3]);
       }
+      // a striped median's stripes: one every 2.5 m across it, leaning
+      sec.strips.forEach((strip, i) => {
+        if (strip.kind !== "median" || strip.width < 1 || s * strip.width < 4) return;
+        const len = piece.to - piece.from;
+        for (let a = 1; a + strip.width < len - 1; a += 2.5) {
+          const p0 = pointAlong(line, a), p1 = pointAlong(line, a + strip.width);
+          const r0: Pt = [Math.sin(p0.heading), -Math.cos(p0.heading)], r1: Pt = [Math.sin(p1.heading), -Math.cos(p1.heading)];
+          const o0 = edges[i] + 0.15, o1 = edges[i + 1] - 0.15;
+          this.stroke([[p0.p[0] + r0[0] * o0, p0.p[1] + r0[1] * o0], [p1.p[0] + r1[0] * o1, p1.p[1] + r1[1] * o1]], "#f4f4f4", Math.max(0.3, minW));
+        }
+      });
       for (const strip of sec.strips) if (strip.kind === "tram") {
         const mid = edges[sec.strips.indexOf(strip)] + strip.width / 2;
         for (const side of [-0.72, 0.72]) this.stroke(offset(line, mid + side), "#3a2f27", Math.max(0.12, minW));

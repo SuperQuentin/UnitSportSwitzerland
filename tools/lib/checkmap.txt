@@ -143,6 +143,9 @@ src/Concert/             quick --concertwalkcheck --world flat
 src/Concert/Pogo         quick --pogocheck --world fixture
 src/Player/FootPlayer.cs quick --pogocheck --world fixture
 src/Concert/             net   tools/concertnetcheck.sh
+# #2127, #2126: the setlist the server holds, on a late joiner too; each peer's PA against its desk
+src/Concert/ConcertService net tools/concertsongcheck.sh
+src/Concert/ConcertMusic  net tools/concertsongcheck.sh
 # #608: a body walks every storey of hand-made sites' shells, on their real collision
 src/Terrain/Construction/ quick --shellwalkcheck --world flat
 src/Terrain/BuildingMeshBuilder quick --shellwalkcheck --world flat

@@ -3,6 +3,8 @@
 // (editor.apply) and timed until the worker's rebuild (#2077) of that very design is drawn. Then three edits in a burst (they must
 // coalesce: at most two builds, the last of the newest design). Prints each edit and the median and maximum per kind and overall,
 // and writes timing.json and two screenshots (a rebuild under way, only its tiles grey; and its result outlined) to OUT_DIR.
+// #2150: each edit's preview too (release to the preview drawn, then release to the exact result), and a third screenshot: the
+// preview drawn, hatched, while the exact rebuild runs.
 //   node tools/traffic-web/editor-timing.mjs <editor page url> <out dir> [--per-kind=N] [example | <osm fixture .json> ...]
 // (--per-kind: edits of each kind, 3 by default; a dense OSM square rebuilds in about a minute each.)
 // Serve the AOT site first (tools/traffic-web/build.sh's OUT_DIR/site).
@@ -78,7 +80,8 @@ try {
       const errors = await evaluate("(editor.errors ?? []).filter(e => e.severity === 'error').length");
       edits.push({ kind, ...t, where: pick, errors });
       const ph = Object.entries(t.phases ?? {}).map(([n, v]) => `${n} ${Math.round(v)}`).join(", ");
-      console.log(`  ${kind.padEnd(15)} #${k + 1} at (${pick.map(v => Math.round(v)).join(", ")}): ${String(t.ms).padStart(6)} ms release to result ` +
+      const pre = t.previewMs !== undefined ? `preview ${String(t.previewMs).padStart(6)} ms (RoadGen ${t.previewRoadgenMs} ms), ` : "no preview, ";
+      console.log(`  ${kind.padEnd(15)} #${k + 1} at (${pick.map(v => Math.round(v)).join(", ")}): ${pre}${String(t.ms).padStart(6)} ms release to result ` +
         `(check ${t.checkedMs}, worker ${t.arrivedMs}, page ${t.pageMs}, queued ${t.queuedMs}); RoadGen ${t.roadgenMs} ms [${ph}], export ${t.exportMs} ms; ` +
         `${t.mode}, ${t.tiles} tiles${t.missed ? ` (${t.missed} outside the grey)` : ""}, reach ${t.reach} and context ${t.context} of ${t.roads} roads`);
       if (t.mode !== "rebuild" && t.mode !== "same") { console.log(`    FAIL expected a rebuild, got ${t.mode}`); bad++; }
@@ -96,12 +99,18 @@ try {
     if (builds > 2 || !last) { console.log("    FAIL the burst did not coalesce"); bad++; }
 
     const ms = edits.map(e => e.ms), rg = edits.map(e => e.roadgenMs);
+    const pv = edits.filter(e => e.previewMs !== undefined).map(e => e.previewMs);
+    console.log(`[timing] ${name}: ${pv.length} of ${edits.length} edits previewed, release to preview median ${median(pv)} ms, max ${pv.length ? Math.max(...pv) : NaN} ms`);
     const missed = edits.filter(e => e.missed > 0).length;
-    const byKind = KINDS.map(kind => { const m = edits.filter(e => e.kind === kind).map(e => e.ms); return { kind, n: m.length, median: median(m), max: Math.max(...m) }; });
+    const byKind = KINDS.map(kind => {
+      const of = edits.filter(e => e.kind === kind), m = of.map(e => e.ms), p = of.filter(e => e.previewMs !== undefined).map(e => e.previewMs);
+      return { kind, n: m.length, median: median(m), max: Math.max(...m), previewMedian: median(p), previewMax: p.length ? Math.max(...p) : NaN };
+    });
     console.log(`[timing] ${name}: ${edits.length} edits, release to result median ${median(ms)} ms, max ${Math.max(...ms)} ms ` +
       `(RoadGen alone median ${median(rg)} ms, max ${Math.max(...rg)} ms); the first build ${first.ms} ms; ` +
       `${missed} edit(s) rebuilt a tile outside the grey; page overhead median ${median(edits.map(e => e.ms - e.roadgenMs - e.exportMs))} ms`);
-    for (const r of byKind) if (r.n) console.log(`    ${r.kind.padEnd(15)} median ${String(r.median).padStart(6)} ms, max ${String(r.max).padStart(6)} ms (${r.n})`);
+    for (const r of byKind) if (r.n) console.log(`    ${r.kind.padEnd(15)} preview median ${String(r.previewMedian).padStart(6)} ms, max ${String(r.previewMax).padStart(6)} ms; ` +
+      `exact median ${String(r.median).padStart(6)} ms, max ${String(r.max).padStart(6)} ms (${r.n})`);
     results.push({ name, size, first, edits, byKind, burst: { builds, last } });
   }
 
@@ -114,6 +123,11 @@ try {
     await evaluate(`editor.apply("lanes (picture)", window.__fn), true`);
     await sleep(120);
     await page.shot(join(out, "rebuild-stale.png"));
+    // the preview drawn, hatched, while the exact rebuild runs (#2150): taken if it lands before the exact result
+    if (await until(`editor.preview !== null || editor.timings.length > ${n}`, "the pictured preview", 600).then(() => evaluate("editor.preview !== null"))) {
+      await sleep(150);
+      await page.shot(join(out, "rebuild-preview.png"));
+    }
     await until(`editor.timings.length > ${n} && ${settled}`, "the pictured rebuild", 600);
     await sleep(250);
     await page.shot(join(out, "rebuild-result.png"));

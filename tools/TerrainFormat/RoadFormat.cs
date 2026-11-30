@@ -219,7 +219,10 @@ public readonly record struct RoadAttributes(
     RoadSide Left = default,
     RoadSide Right = default,
     // #1107: more flags, in the record's pad byte
-    RoadAttrFlags2 More = RoadAttrFlags2.None)
+    RoadAttrFlags2 More = RoadAttrFlags2.None,
+    // #2113: the explicit cross section a design gave the road, while the network stage plans; never in ATTR (a file holds it as
+    // the segment's TRNS section), so a decoded record has none
+    ExplicitSection? Explicit = null)
 {
     /// <summary>Bytes written per record: the v3 24 and each side's shift (#120: 2 x 2 ushort).</summary>
     public const int RecordSize = 32;
@@ -524,6 +527,11 @@ public sealed class RoadTile
     /// <summary>#1052: overhead lines' supports and contact wires (section <c>CTNY</c>).</summary>
     public List<CatenarySupport> CatenarySupports { get; init; } = new();
     public List<CatenaryWire> CatenaryWires { get; init; } = new();
+    /// <summary>#2063 phase 4: switches, crossings and buffer stops (section <c>RNOD</c>).</summary>
+    public List<RoadSwitch> Switches { get; init; } = new();
+    /// <summary>#2063 phase 5: railway stations (section <c>RSTN</c>) and platforms (<c>RPLT</c>).</summary>
+    public List<RoadStation> Stations { get; init; } = new();
+    public List<RoadPlatform> Platforms { get; init; } = new();
 
     /// <summary>The same records (shared, not copied) under another tile name: a leaf's stand-in tile (#1510). A new list goes here too.</summary>
     public RoadTile WithId(TileId id) => new()
@@ -531,7 +539,7 @@ public sealed class RoadTile
         Id = id, Segments = Segments, Junctions = Junctions, Version = Version, Flags = Flags, Paint = Paint,
         PointProps = PointProps, LinearProps = LinearProps, AreaProps = AreaProps, Signals = Signals, Approaches = Approaches,
         Transitions = Transitions, Parking = Parking, JunctionPaths = JunctionPaths, CatenarySupports = CatenarySupports,
-        CatenaryWires = CatenaryWires,
+        CatenaryWires = CatenaryWires, Switches = Switches, Stations = Stations, Platforms = Platforms,
     };
 }
 

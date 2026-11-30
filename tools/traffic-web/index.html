@@ -60,12 +60,18 @@
   <section>
     <h2>Traffic</h2>
     <div class="row">
-      <label><input id="traffic" type="checkbox" checked> Cars</label>
+      <label><input id="traffic" type="checkbox" checked> Traffic</label>
       <label>Seed <input id="seed" type="number" min="0" step="1" value="1" style="width:6em" aria-label="Random seed"></label>
-      <button id="restart" title="Start the cars again from empty roads with this seed">Restart</button>
+      <button id="restart" title="Start the traffic again from empty roads with this seed">Restart</button>
+    </div>
+    <div class="row" role="group" aria-label="Which movers">
+      <label><input id="mode-car" type="checkbox" checked> Cars</label>
+      <label><input id="mode-rider" type="checkbox" checked> Riders</label>
+      <label><input id="mode-walker" type="checkbox" checked> Walkers</label>
+      <label><input id="mode-tram" type="checkbox" checked> Trams</label>
     </div>
     <div id="cars" class="hint" aria-live="polite"></div>
-    <p class="hint">Cars come from the region's endpoints at their rates and drive to their destinations (src/sim/). Play, pause and speed run the cars and the lights together; the same seed gives the same run.</p>
+    <p class="hint">Cars, riders, walkers and trams come from the region's endpoints at their rates and go to their destinations (src/sim/); a mode switched off is no longer made or drawn. Play, pause and speed run them and the lights together; the same seed gives the same run.</p>
   </section>
   <section>
     <h2>Signal groups</h2>

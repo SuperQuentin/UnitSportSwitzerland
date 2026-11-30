@@ -68,6 +68,9 @@
   or at the kerb). `OsmOverlayReader` reads v1 and v2 too (empty). Existing overlays are v2: regenerate to get it.
 - **Trolley wire** (v6, #1107): `trolley_wire` after `bus_right`: `1` for OSM `trolley_wire=yes`, `0` for `no`, empty unknown;
   the reader's `RoadAttrFlags2.TrolleyWire` (`catenary`).
+- **Profile** (v7, #2113, `roadgen-design-model`): `profile` after `trolley_wire`, an explicit cross section's strips
+  (`ExplicitSection.Text`, e.g. `walk:200|car:300:-|car:325:+|bike:150:+|walk:200`, cm), empty none. Only RoadGen's design compiler
+  writes it, and only for a design with a profile; the reader's `Row.Explicit` (sides, width and lanes from it).
 - **Bus lanes** (v5, #1107, `bus-lanes`): `bus_left bus_right` after `destination_lanes_bwd`, `+`/`-`/empty: a bus lane on TLM's
   left/right edge, its buses with or against TLM's drawing (`OsmBusLanes`: busway, psv:lanes/bus:lanes, lanes:psv/lanes:bus).
 - **`destination`** (v4, #1110, `direction-signs`): `destination_fwd destination_bwd destination_lanes_fwd
@@ -163,7 +166,11 @@
   the TLM row's drawing direction, from `railway:signal:direction` and its OSM way's direction at the node, or `both`),
   `buffer_stop`, `crossing`, `station`; snapped onto the nearest TLM rail row within 3 m (`uuid part along_m`, empty when
   none); `platform` / `platform_edge` ways as an outline `e,n;e,n;...` with `ref` and `height` (value), matched to tracks by
-  the network stage (phase 5).
+  the network stage (phase 5). Phase 5 also reads platforms mapped as `type=multipolygon` relations (`railway=platform` or
+  `public_transport=platform`; Lausanne's, Renens', Prilly-Malley's SBB platforms): a first PBF pass finds them, the second keeps
+  their member ways (`KeepWayId`, as `OsmFields`), each outer ring (`OsmFields.JoinRings`) is a `platform` row with the
+  relation's id and tags plus `osm_type=relation`; inner rings are ignored. The tags column also keeps `covered` and `shelter`
+  (the platform's Covered flag). Lausanne scratch region: 90 platforms, 10 of them relations; 20 s.
 - **Report** `osm_rail_report.txt`: TLM km matched per means of transport, each attribute's share of the matched km, nodes per
   kind and how many lie on a TLM row. Lausanne scratch region (63 tiles, 2026-10 extract): Bahn 124.8 km, 90% matched; Metro
   91%; track_ref 49% of matched km, maxspeed 60%, usage 36%, service 40%; 387 switches (345 default, 41 double slips), 245

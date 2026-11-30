@@ -26,10 +26,12 @@ public enum SignalGroupKind : byte
     /// <summary>The flashing yellow lamp qualifying <see cref="SignalGroup.Qualifies"/>.</summary>
     Flasher = 5,
     /// <summary>
-    /// The trams of an approach (#1057): a tram bar signal (white bars: across stop, upright or slanted go, a dot stop expected), its
-    /// moves the trams' through the junction. Green with its approach's phases where nothing it crosses is, else a phase of its own.
+    /// The public transport of an approach, one direction of it (#1057 trams, #1107 buses, <see cref="SignalGroup.Bus"/>): a transit
+    /// head (white bars: across stop, upright or slanted go, a dot stop expected; Romandy's T head), its moves the trams' or the bus
+    /// lane's through the junction. Green with its approach's phases where nothing it crosses is, else a phase of its own. Was
+    /// <c>Tram</c> (same value: a tile written before #1107 reads its tram groups as transit groups).
     /// </summary>
-    Tram = 6,
+    Transit = 6,
 }
 
 /// <summary>
@@ -139,7 +141,18 @@ public readonly record struct SignalArm(
     /// island beyond its kerb over the tracks on the central reservation to the island of the divided road's other carriageway;
     /// a pedestrian group of its own (<see cref="CrossingHalf.Middle"/>) stopped only by the trams over it. 0 none. Not stored.
     /// </summary>
-    float MiddleM = 0)
+    float MiddleM = 0,
+    /// <summary>
+    /// The moves the buses of this arm's arriving bus lane make (#1107: through and right): a transit group of their own per move
+    /// (<see cref="SignalGroup.Bus"/>), as the trams'. Also on an arm no car arrives by (a one-way out with a contraflow bus lane
+    /// in). Not stored: the groups carry it.
+    /// </summary>
+    SignalMoves BusMoves = SignalMoves.None,
+    /// <summary>
+    /// Where the bus lane lies beside the arriving car lanes, as <see cref="TramSide"/> (#1107): +1 at the kerb (the cars turning right
+    /// from a shared lane cross it and give way, a right arrow never shares its green), -1 at the left edge, 0 none. Not stored.
+    /// </summary>
+    sbyte BusSide = 0)
 {
     /// <summary>Whether its walkers cross in two stages, waiting on the island between (#1030).</summary>
     public bool TwoStage => Pedestrians && HalfInM > 0 && HalfOutM > 0;
@@ -175,8 +188,19 @@ public sealed class SignalGroup
     public CrossingHalf Half { get; init; }
     /// <summary>For a <see cref="SignalGroupKind.Flasher"/>, the group whose green it qualifies; else -1.</summary>
     public int Qualifies { get; init; } = -1;
-    /// <summary>For a <see cref="SignalGroupKind.Tram"/> group, its lane's side of its approach's car lanes (<see cref="SignalArm.TramSide"/>, #1161; stored in the moves byte's bits 3-4).</summary>
-    public sbyte TramSide { get; set; }
+    /// <summary>
+    /// For a <see cref="SignalGroupKind.Transit"/> group, its lane's side of its approach's car lanes (<see cref="SignalArm.TramSide"/>,
+    /// #1161; <see cref="SignalArm.BusSide"/>, #1107; stored in the moves byte's bits 3-4).
+    /// </summary>
+    public sbyte TransitSide { get; set; }
+    /// <summary>
+    /// A <see cref="SignalGroupKind.Transit"/> group for a bus lane's buses (#1107), else the trams'. Stored in the moves byte's bit 5:
+    /// a reader before #1107 masks it off and draws the group as a transit group. A bus group times as the cars (their amber, not
+    /// <see cref="SignalPlan.TramYellow"/>; not slow); its lead, side conflicts and Romandy red-amber are the trams'.
+    /// </summary>
+    public bool Bus { get; set; }
+    /// <summary>A trams' transit group (#1057).</summary>
+    public bool IsTram => Kind == SignalGroupKind.Transit && !Bus;
     /// <summary>The cycle, from 0 to <see cref="SignalPlan.Cycle"/>, in order and without gaps.</summary>
     public List<SignalInterval> Intervals { get; init; } = new();
 }
@@ -546,17 +570,20 @@ public sealed class SignalPlan
             Set(a.Group, b.Group, yields || bikeYield ? Conflict.Permissive : Conflict.Hard);
         }
 
-        // a tram lane beside its approach's car lanes (#1161, the user: "isn't it just like a bike lane?"): the cars turning across
-        // it from a shared lane give way to the tram (as to an oncoming one), an arrow or riders turning across it never go with it
+        // a tram or bus lane beside its approach's car lanes (#1161, the user: "isn't it just like a bike lane?"; #1107): the cars
+        // turning across it from a shared lane give way to the tram or bus (as to an oncoming one), an arrow or riders turning across
+        // it never go with it
         for (int t = 0; t < n; t++)
         {
-            if (Groups[t].Kind != SignalGroupKind.Tram || Groups[t].TramSide == 0) continue;
-            var across = Groups[t].TramSide < 0 ? SignalMoves.Left : SignalMoves.Right;
+            if (Groups[t].Kind != SignalGroupKind.Transit || Groups[t].TransitSide == 0) continue;
+            var across = Groups[t].TransitSide < 0 ? SignalMoves.Left : SignalMoves.Right;
             for (int h = 0; h < n; h++)
             {
                 if (h == t || Groups[h].Arm != Groups[t].Arm || (Groups[h].Moves & across) == 0) continue;
                 // (riders turning out of a bike box give way as the cars behind them do, #1184)
                 if (Groups[h].Kind == SignalGroupKind.Car || BoxRiders(Groups[h])) Set(t, h, Conflict.Permissive);
+                // (a kerb bus lane lies left of the riders' lane or path, #1107: riders turning right keep clear of it)
+                else if (Groups[h].Kind == SignalGroupKind.Bike && Groups[t].Bus && Groups[t].TransitSide > 0) continue;
                 else if (Groups[h].Kind is SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow or SignalGroupKind.Bike) Set(t, h, Conflict.Hard);
             }
         }
@@ -569,7 +596,9 @@ public sealed class SignalPlan
             if (Arms[Groups[g].Arm].BikeBetween) continue;
             for (int h = 0; h < n; h++)
                 if (Groups[h].Arm == Groups[g].Arm && Groups[h].Kind == SignalGroupKind.RightArrow) Set(g, h, Conflict.Hard);
-                else if (Groups[h].Arm == Groups[g].Arm && Groups[h].Kind == SignalGroupKind.Car && (Groups[h].Moves & SignalMoves.Right) != 0)
+                // (a bus turning right from its lane crosses the riders as the cars do, #1107: it gives way)
+                else if (Groups[h].Arm == Groups[g].Arm && (Groups[h].Kind == SignalGroupKind.Car || Groups[h] is { Kind: SignalGroupKind.Transit, Bus: true })
+                    && (Groups[h].Moves & SignalMoves.Right) != 0)
                     Set(g, h, Conflict.Permissive);
         }
 
@@ -583,7 +612,7 @@ public sealed class SignalPlan
             {
                 int twin = Twin(arm);
                 foreach (var m in moves)
-                    if (Groups[m.Group].Kind == SignalGroupKind.Tram && (m.From == arm || m.To == twin)) Set(p, m.Group, Conflict.Hard);
+                    if (Groups[m.Group].IsTram && (m.From == arm || m.To == twin)) Set(p, m.Group, Conflict.Hard);
                 continue;
             }
             foreach (var m in moves)
@@ -1017,25 +1046,28 @@ public sealed class SignalPlan
         // the middle stages over the trams' reservation, island to island (#1176)
         for (int a = 0; a < arms.Count; a++)
             if (arms[a].MiddleM > 0) plan.Add(SignalGroupKind.Pedestrian, a, SignalMoves.None, CrossingHalf.Middle);
-        // the trams (#1057): a group of their own per approach and direction (the user: one head per direction, its arrow on its
-        // plate), after the rest (a plan without trams keeps its groups as they were)
-        var trams = new List<int>();
+        // the trams (#1057) and the bus lanes' buses (#1107): a transit group of their own per approach and direction (the user: one
+        // head per direction, its arrow on its plate; transit directional, through and right apart from one lane), after the rest (a
+        // plan without them keeps its groups as they were); an arm's trams before its buses
+        var transit = new List<int>();
         for (int a = 0; a < arms.Count; a++)
-            foreach (var move in (ReadOnlySpan<SignalMoves>)[SignalMoves.Left, SignalMoves.Through, SignalMoves.Right])
-                if ((arms[a].TramMoves & move) != 0)
-                {
-                    trams.Add(plan.Add(SignalGroupKind.Tram, a, move));
-                    plan.Groups[^1].TramSide = arms[a].TramSide;
-                }
+            foreach (bool bus in (ReadOnlySpan<bool>)[false, true])
+                foreach (var move in (ReadOnlySpan<SignalMoves>)[SignalMoves.Left, SignalMoves.Through, SignalMoves.Right])
+                    if (((bus ? arms[a].BusMoves : arms[a].TramMoves) & move) != 0)
+                    {
+                        transit.Add(plan.Add(SignalGroupKind.Transit, a, move));
+                        plan.Groups[^1].TransitSide = bus ? arms[a].BusSide : arms[a].TramSide;
+                        plan.Groups[^1].Bus = bus;
+                    }
 
         var phases = Phases(plan, arms, car, left, right);
         var conflicts = plan.Conflicts();
         // a scheme that would run two crossing movements together (an odd shape): split phasing
         if (phases.Any(p => p.Base.Any(g => p.Base.Any(h => conflicts[g, h] == Conflict.Hard))))
             phases = Split(plan, arms);
-        // a tram group goes with its approach's phases where nothing there crosses it, else with any phase nothing crosses it in;
+        // a transit group goes with its approach's phases where nothing there crosses it, else with any phase nothing crosses it in;
         // where none, it gets one of its own below (a turning tram across the oncoming traffic)
-        foreach (int t in trams)
+        foreach (int t in transit)
         {
             bool Free(Phase p) => p.Base.All(g => conflicts[t, g] != Conflict.Hard);
             // where its walkers would be green otherwise (nothing in the phase crossing them), a tram crossing them stays out of it:
@@ -1105,8 +1137,8 @@ public sealed class SignalPlan
             phases.Add(extra);
             Expand(plan, phases, conflicts);
         }
-        // a tram group still never green (it crossed the other lonely groups too, #1057): a phase of its own each
-        foreach (int t in trams.Where(t => phases.All(p => !p.Green.Contains(t))).ToList())
+        // a transit group still never green (it crossed the other lonely groups too, #1057): a phase of its own each
+        foreach (int t in transit.Where(t => phases.All(p => !p.Green.Contains(t))).ToList())
         {
             var own = new Phase(0, MinGreen + 2);
             own.Base.Add(t);
@@ -1319,7 +1351,8 @@ public sealed class SignalPlan
     {
         SignalGroupKind.Pedestrian or SignalGroupKind.Flasher => 0,
         SignalGroupKind.Bike => YellowBike,
-        SignalGroupKind.Tram => TramYellow(Arms[Groups[g].Arm].SpeedKmh),
+        // (a bus at the cars' amber, #1107)
+        SignalGroupKind.Transit when !Groups[g].Bus => TramYellow(Arms[Groups[g].Arm].SpeedKmh),
         _ => Yellow(Arms[Groups[g].Arm].SpeedKmh),
     };
 
@@ -1350,7 +1383,7 @@ public sealed class SignalPlan
             SignalGroupKind.Pedestrian => Math.Clamp(CrossingOf(g) * (2f / 3f) / WalkSpeed, 2f, 8f),
             SignalGroupKind.Bike => YellowBike,
             SignalGroupKind.Flasher => 0,
-            SignalGroupKind.Tram => TramYellow(Arms[group.Arm].SpeedKmh),
+            SignalGroupKind.Transit when !group.Bus => TramYellow(Arms[group.Arm].SpeedKmh),
             _ => Yellow(Arms[group.Arm].SpeedKmh),
         };
     }
@@ -1367,7 +1400,8 @@ public sealed class SignalPlan
     {
         SignalGroupKind.Pedestrian or SignalGroupKind.Flasher => 0,
         SignalGroupKind.Bike => RedAmberBike,
-        SignalGroupKind.Tram when TramTHead => TramRedAmberT,
+        // (the head's: a bus's T head too, #1107)
+        SignalGroupKind.Transit when TramTHead => TramRedAmberT,
         _ => RedAmberCar,
     };
 
@@ -1543,7 +1577,7 @@ public sealed class SignalPlan
         // a tram leads its approach's cars starting with it by TramLead s; by the riders' lead where a car starting with it turns
         // across its way (permissive: the car gives way, the tram is in the conflict first; #1057, the user); 0 with no car starting
         float TramLeadOf(int tram, IEnumerable<int> starting) =>
-            plan.Groups[tram].Kind != SignalGroupKind.Tram || !plan.TramLeads ? 0f
+            plan.Groups[tram].Kind != SignalGroupKind.Transit || !plan.TramLeads ? 0f
             : starting.Any(h => plan.Groups[h].Kind == SignalGroupKind.Car && conflicts[tram, h] == Conflict.Permissive) ? BikeLead
             : starting.Any(h => plan.Groups[h].Kind == SignalGroupKind.Car && plan.Groups[h].Arm == plan.Groups[tram].Arm) ? TramLead : 0f;
         // the gap after each phase, and with conflict times each starting group's own wait after the phase's green ends
@@ -1554,7 +1588,8 @@ public sealed class SignalPlan
         var shift = new Dictionary<int, float>[n];
         // (riders in a bike box end with the cars behind them, never before: not slow here, the user)
         // (a tram is long and clears slowly too, #1057)
-        bool Slow(int g) => plan.Groups[g].Kind is SignalGroupKind.Pedestrian or SignalGroupKind.Tram
+        // (a bus clears as a car, #1107)
+        bool Slow(int g) => plan.Groups[g].Kind is SignalGroupKind.Pedestrian || plan.Groups[g].IsTram
             || plan.Groups[g].Kind == SignalGroupKind.Bike && !(plan.Groups[g].Moves == SignalMoves.Left && plan.Arms[plan.Groups[g].Arm].RiderBox)
                 && !BoxRiders(plan.Groups[g]);
         bool Timed(int g, int h) => times is not null && conflicts[g, h] == Conflict.Hard && !float.IsNaN(times[g, h]);
@@ -1598,7 +1633,7 @@ public sealed class SignalPlan
                     wait[i][h] = Math.Max(wait[i][h], wait[i][b] + BikeLead);
             // a tram leads (#1057, the user): the cars turning across its way starting with it wait the riders' lead after it, its
             // approach's other cars TramLead (only where the tram may go no later than they: else no lead)
-            foreach (int t in starting.Where(t => plan.TramLeads && plan.Groups[t].Kind == SignalGroupKind.Tram))
+            foreach (int t in starting.Where(t => plan.TramLeads && plan.Groups[t].Kind == SignalGroupKind.Transit))
                 foreach (int h in starting.Where(h => plan.Groups[h].Kind == SignalGroupKind.Car))
                     if (conflicts[t, h] == Conflict.Permissive) wait[i][h] = Math.Max(wait[i][h], wait[i][t] + BikeLead);
                     else if (plan.Groups[h].Arm == plan.Groups[t].Arm && wait[i][t] <= wait[i][h] + 0.05f)
@@ -1906,7 +1941,7 @@ public sealed class SignalPlan
         bool timed = ConflictTimed;
         // (a tram's red-amber still holds it at its line, #1057: Romandy's is long)
         bool Live(int g, SignalAspect a) => timed ? a == SignalAspect.Green
-            : a is SignalAspect.Green or SignalAspect.Amber || a == SignalAspect.RedAmber && Groups[g].Kind != SignalGroupKind.Tram;
+            : a is SignalAspect.Green or SignalAspect.Amber || a == SignalAspect.RedAmber && Groups[g].Kind != SignalGroupKind.Transit;
         // a turn arrow's last yellow second may overlap the next group's red-yellow (AllRedAfterArrow)
         bool EntryOverlap(int a, int b, double t) =>
             (State(a, t) == SignalAspect.Amber && Groups[a].Kind is SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow or SignalGroupKind.Pedestrian && State(b, t) == SignalAspect.RedAmber)
@@ -1945,8 +1980,11 @@ public enum SignalPoleFlags : byte
     ArrivingHalf = 8,
     /// <summary>With <see cref="Pedestrian"/>, its head shows the departing half of a two-stage crossing (#1030).</summary>
     DepartingHalf = 16,
-    /// <summary>Its arm's tram bar heads (#1057), on top of the pole facing the arriving trams; older readers ignore it.</summary>
-    Tram = 32,
+    /// <summary>
+    /// Its arm's transit heads (#1057 trams, #1107 buses: every <see cref="SignalGroupKind.Transit"/> group of the arm), on top of the
+    /// pole facing the arriving trams and buses; older readers ignore it. Was <c>Tram</c> (same value).
+    /// </summary>
+    Transit = 32,
     /// <summary>
     /// With <see cref="Pedestrian"/>, on an island beside the trams' reservation (#1176): a second head, back to back with the
     /// crossing's, for the middle stage over the tracks (<see cref="CrossingHalf.Middle"/>), facing <see cref="SignalPole.PedHeading"/> + 180°.
@@ -2059,9 +2097,9 @@ public sealed class RoadSignal
                 w.Write((byte)g.Kind);
                 w.Write(checked((byte)g.Arm));
                 // (a pedestrian group's moves are None: the byte carries its half, #1030; an older reader finds a half as the arm's group)
-                // (a tram group's side of its approach's cars in bits 3-4, #1161)
+                // (a transit group's side of its approach's cars in bits 3-4, #1161; a bus group's bit 5, #1107: masked off before it)
                 w.Write(g.Kind == SignalGroupKind.Pedestrian ? (byte)g.Half
-                    : (byte)((byte)g.Moves | (g.Kind == SignalGroupKind.Tram ? g.TramSide < 0 ? 8 : g.TramSide > 0 ? 16 : 0 : 0)));
+                    : (byte)((byte)g.Moves | (g.Kind == SignalGroupKind.Transit ? (g.TransitSide < 0 ? 8 : g.TransitSide > 0 ? 16 : 0) | (g.Bus ? 32 : 0) : 0)));
                 w.Write(checked((sbyte)g.Qualifies));
                 w.Write(checked((ushort)g.Intervals.Count));
                 foreach (var iv in g.Intervals)
@@ -2123,7 +2161,8 @@ public sealed class RoadSignal
                 var group = new SignalGroup
                 {
                     Kind = kind, Arm = arm, Moves = walkers ? SignalMoves.None : (SignalMoves)(moves & 7), Half = walkers ? (CrossingHalf)moves : CrossingHalf.Whole,
-                    TramSide = kind != SignalGroupKind.Tram ? (sbyte)0 : (moves & 8) != 0 ? (sbyte)-1 : (moves & 16) != 0 ? (sbyte)1 : (sbyte)0,
+                    TransitSide = kind != SignalGroupKind.Transit ? (sbyte)0 : (moves & 8) != 0 ? (sbyte)-1 : (moves & 16) != 0 ? (sbyte)1 : (sbyte)0,
+                    Bus = kind == SignalGroupKind.Transit && (moves & 32) != 0,
                     Qualifies = r.ReadSByte(),
                 };
                 int count = r.ReadUInt16();

@@ -49,6 +49,8 @@ public partial class Main : Node
 
 	public override void _Ready()
 	{
+		// Mono (the phone) compiles the few huge methods ahead, off the main thread (#2137)
+		JitWarmup.Start();
 		// MVR textures Godot decodes: here, not in a module initializer (#1010, Android)
 		Concert.ConcertRig.UseGodotImages();
 		// an LV95 place from the sliver on Bern's antimeridian is up to 31 km off: never quietly (#1480)

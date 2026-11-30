@@ -15,6 +15,21 @@ public sealed partial class TrainCarRig : Node3D
     /// <summary>The detailed model is drawn to this far (m); past it the far box. Bogies are drawn to <see cref="BogieRange"/>.</summary>
     public const float NearRange = 350f, BogieRange = 160f;
 
+    /// <summary>A saloon's furniture and its gangway doors are drawn to this far (m, #2135).</summary>
+    public const float SaloonRange = 150f;
+
+    private readonly MeshInstance3D?[] _gangways = new MeshInstance3D?[2];
+
+    /// <summary>
+    /// The gangway at each of the vehicle's own ends (#2135): open where a walkable car is coupled there, its door shut where not
+    /// (a coach behind the loco). Set once per consist (<see cref="TrainVisual.Build"/>), never per frame.
+    /// </summary>
+    public void SetGangways(bool front, bool rear)
+    {
+        if (_gangways[0] is { } f) f.Visible = !front;
+        if (_gangways[1] is { } r) r.Visible = !rear;
+    }
+
     /// <summary>What an end's lamps show: off, the three white head lamps, the red tail lamps.</summary>
     public enum Lamp : byte { Off, Head, Tail }
 
@@ -29,6 +44,7 @@ public sealed partial class TrainCarRig : Node3D
     private MeshInstance3D? _bogieFront, _bogieRear;
     private readonly MeshInstance3D?[] _head = new MeshInstance3D?[2], _tail = new MeshInstance3D?[2];
     private readonly Node3D?[] _levers = new Node3D?[2];
+    private readonly Dials?[] _dials = new Dials?[2];
     private (Node3D Node, Vector3 Closed, float Slide, float Side)[] _leaves = [];
     private (Node3D Lower, Node3D Upper, Node3D Head, float HingeY)[] _pantos = [];
     private int _pantoWhich = -2;
@@ -66,6 +82,10 @@ public sealed partial class TrainCarRig : Node3D
         }
 
         Near("Body", parts.Body, rig.Content);
+        // a saloon's seats, poles and racks (#2135): seen through the windows from nearer than the body
+        if (parts.Saloon is { } saloon) Near("Saloon", saloon, rig.Content, range: SaloonRange);
+        for (int end = 0; end < 2; end++)
+            if (parts.Gangways[end] is { } gangway) rig._gangways[end] = Near($"Gangway{end}", gangway, rig.Content, range: SaloonRange);
         var far = new MeshInstance3D { Name = "Far", Mesh = parts.Far, MaterialOverride = body, VisibilityRangeBegin = NearRange, VisibilityRangeBeginMargin = 10f };
         rig.Content.AddChild(far);
         for (int end = 0; end < 2; end++)
@@ -79,6 +99,9 @@ public sealed partial class TrainCarRig : Node3D
                 rig.Content.AddChild(lever);
                 Near("Mesh", parts.Lever, lever, range: 60f);
                 rig._levers[end] = lever;
+                // the instruments' faces, backlit; their needles and lamps come with the first reading (SetCab)
+                if (parts.Dials[end] is { } dials)
+                    rig.Content.AddChild(Dials.Faces($"Instruments{end}", dials));
             }
             if (parts.HeadLamps[end].GetSurfaceCount() > 0)
                 rig._head[end] = Lit($"Head{end}", parts.HeadLamps[end]);
@@ -128,6 +151,8 @@ public sealed partial class TrainCarRig : Node3D
         rig.SetPantographs(0f);
         rig.SetLever(0f);
         rig.SetLamps(Lamp.Off, Lamp.Off);
+        // every node with a range (near, far, bogies); a caller tracking the tree again only refreshes the entries
+        Styles.ZoomRanges.TrackTree(rig);
         return rig;
     }
 
@@ -201,6 +226,109 @@ public sealed partial class TrainCarRig : Node3D
             // pushed toward the windscreen is power (its cab's forward is -Z in node space)
             lever.GetChild<Node3D>(0).Rotation = new Vector3(-position * 0.5f, 0, 0);
         }
+    }
+
+    /// <summary>
+    /// The dials and lamps of the cab at the train's front end (#2135), each moved or shown only when its reading changes enough
+    /// to see. The needles and lamps are made the first time (a driven train's leading car, the model viewer), so the traffic's
+    /// trains never carry them. Nothing if that end has no cab.
+    /// </summary>
+    public void SetCab(in CabReading reading)
+    {
+        int end = Flipped ? 1 : 0;
+        if (Parts.Dials[end] is not { } spec) return;
+        (_dials[end] ??= new Dials(Content, spec, end)).Show(reading);
+    }
+
+    /// <summary>A cab's instruments alone, set to <paramref name="reading"/>: the model viewer's look at a desk (#2135).</summary>
+    public static Node3D DialsAlone(int vehicle, in CabReading reading)
+    {
+        var root = new Node3D { Name = "CabDials" };
+        if (TrainMeshBuilder.For(vehicle).Dials[0] is not { } spec) return root;
+        root.AddChild(Dials.Faces("Instruments", spec));
+        new Dials(root, spec, 0).Show(reading);
+        return root;
+    }
+
+    /// <summary>A cab's moving instruments as nodes (node space, under the vehicle's content), drawn near the camera only.</summary>
+    private sealed class Dials
+    {
+        /// <summary>The instruments are drawn this near (m): through the windscreen, past this, nobody reads them.</summary>
+        public const float Range = 40f;
+
+        private readonly TrainMeshBuilder.CabDials _spec;
+        private readonly Node3D _speed, _limit, _cylinder, _pipe;
+        private readonly MeshInstance3D[] _lamps;
+        private float _speedShown = float.NaN, _limitShown = float.NaN, _cylinderShown = float.NaN, _pipeShown = float.NaN;
+        private CabLamp _lampsShown = (CabLamp)255;
+
+        public static MeshInstance3D Faces(string name, TrainMeshBuilder.CabDials spec) => new()
+        {
+            Name = name, Mesh = spec.Faces, MaterialOverride = Lit, VisibilityRangeEnd = Range,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+
+        private static StandardMaterial3D? _lit;
+        // backlit: unshaded, so they read in a tunnel and at night (the heavies' instruments, #221)
+        private static StandardMaterial3D Lit => _lit ??= TrafficMeshBuilder.LampMaterial();
+
+        public Dials(Node3D parent, TrainMeshBuilder.CabDials spec, int end)
+        {
+            _spec = spec;
+            Node3D Pivot(string name, CarNeedle needle)
+            {
+                var node = new Node3D { Name = $"{name}{end}", Position = needle.Pivot };
+                // made after the rig's tree was tracked (TrainVisual.Build): tracked here, so a zoomed view draws them with the faces
+                node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = needle.Mesh, MaterialOverride = Lit,
+                    VisibilityRangeEnd = Range, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }));
+                parent.AddChild(node);
+                return node;
+            }
+            _speed = Pivot("Speedometer", spec.Speed);
+            _limit = Pivot("LimitMark", spec.Limit);
+            _cylinder = Pivot("CylinderGauge", spec.Cylinder);
+            _pipe = Pivot("PipeGauge", spec.Pipe);
+            _lamps = new MeshInstance3D[spec.Lamps.Length];
+            for (int i = 0; i < _lamps.Length; i++)
+            {
+                _lamps[i] = Styles.ZoomRanges.Track(new MeshInstance3D { Name = $"CabLamp{end}_{i}", Mesh = spec.Lamps[i],
+                    MaterialOverride = Lit, Visible = false, VisibilityRangeEnd = Range, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+                parent.AddChild(_lamps[i]);
+            }
+        }
+
+        public void Show(in CabReading r)
+        {
+            // a step under what the eye tells apart on a dial this size: a quarter km/h, a fiftieth of a bar
+            if (!(Mathf.Abs(r.SpeedKmh - _speedShown) < 0.25f))
+            {
+                _speedShown = r.SpeedKmh;
+                Turn(_speed, _spec.Speed, r.SpeedKmh / _spec.SpeedoKmh);
+            }
+            if (!(Mathf.Abs(r.LimitKmh - _limitShown) < 0.25f))
+            {
+                _limitShown = r.LimitKmh;
+                _limit.Visible = r.LimitKmh > 0.5f;
+                Turn(_limit, _spec.Limit, r.LimitKmh / _spec.SpeedoKmh);
+            }
+            if (!(Mathf.Abs(r.CylinderBar - _cylinderShown) < 0.02f))
+            {
+                _cylinderShown = r.CylinderBar;
+                Turn(_cylinder, _spec.Cylinder, r.CylinderBar / TrainMeshBuilder.CabDials.PressureBar);
+            }
+            if (!(Mathf.Abs(r.PipeBar - _pipeShown) < 0.02f))
+            {
+                _pipeShown = r.PipeBar;
+                Turn(_pipe, _spec.Pipe, r.PipeBar / TrainMeshBuilder.CabDials.PressureBar);
+            }
+            if (r.Lamps != _lampsShown)
+            {
+                _lampsShown = r.Lamps;
+                for (int i = 0; i < _lamps.Length; i++) _lamps[i].Visible = ((int)r.Lamps & (1 << i)) != 0;
+            }
+        }
+
+        private static void Turn(Node3D node, CarNeedle needle, float t) => node.Basis = new Basis(needle.Axis, CarNeedle.Angle(t));
     }
 
     /// <summary>The lamps at the front and the rear as the train runs.</summary>
