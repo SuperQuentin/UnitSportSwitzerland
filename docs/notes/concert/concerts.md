@@ -248,9 +248,40 @@
 
 ## Cameras (`CameraRigs`, `ConcertCameras`, `ConcertBroadcast`, `ConcertNdi`)
 
-- The rigs, placed from the stage (`CameraRig.For`): FOH long lens, pit dolly and side track (ground
-  rails), wire cam (a box under the roof, four cables to its inner corners), jib, steadicam, crowd,
+- The rigs, placed from the stage (`CameraRig.For`): FOH long lens, pit dolly and side track (rails),
+  wire cam (a box under the roof, four cables to its inner corners), jib, steadicam, crowd,
   wide FOH, wide far stand, drone, artist POV. Each moves on its own when nobody runs it (`Auto`).
+- The tracks and the jib stand on the floor the crowd stands on (`CameraRig.For(plan, floor)`,
+  `ConcertCameras.Floor`: a stadium's protection floor `FloorTop` up to 1.28 m, an arena's
+  `FloorLift`, an open air's slope; #2059). Before, they stood at the stage frame's 0, sunk up to
+  1.2 m under a stadium's floor. A track's rails are `CameraRig.Rise` over the floor (on a trestle
+  when raised), the dolly's deck `Carriage` 0.2 m over them, the lens `Dolly` 1.29 m over the deck.
+- Heights (#2059): the pit dolly's lens 1.1 m over the deck (under it, the deck's edge and the floor
+  lights along it hid the artist), on a riser track; a thrust's pit track keeps to stage left of the
+  catwalk (it ran through it). The side track rides a trestle, its lens at least 6.5 m over the floor
+  and 4 m over the deck, aimed at the artist with `CameraRig.Frame` (7 m of view at the artist: its
+  zoom follows the distance), over the crowd's heads; in the round it runs along the deck's side
+  (`3 - hw .. hw - 3`), where no corner tower crosses its view. Crew zones (`Footprint`) stay flat.
+- The artist POV is a head-cam (`RigKind.Head`, #2059): `ConcertCameras.FollowLead` reads the lead
+  artist's posed head (`SkinnedFigure.HeadPose`, kept from the bones `Pose` sets: no mesh touched) and
+  sets `CameraRig.Mount` each frame: the lens at the eyes 0.12 m out (past the head, under the 0.7 m
+  near plane anyway), facing the head's way with half its nod and no roll, the position smoothed fast
+  (15/s), the turn slow (5/s). Every peer poses the artists from the shared beat, so every peer computes
+  the same; only an operator's look (yaw ±0.6, pitch ±0.4 rad round the head's way) and zoom go on the
+  wire. It was a fixed point at the lead's mark, so it never moved.
+- The cameras on the artist (`onArtist`: FOH long lens, pit dolly, side track, wire cam, jib,
+  Steadicam) aim at `ConcertCameras.ArtistAt`, the lead's upper chest smoothed at 3/s (the fixed mark
+  until the lead is posed, and in `StagePlan`/`--concertcheck`, which build rigs without a node).
+- The kit (`ConcertCameras.BuildKit`/`PlaceKit`): moving parts are nodes, built once. A dolly
+  (`CamNDolly`: deck, wheels, column) rides its rails upright and along the track; it was a child of
+  the camera head and swung with its pan and tilt (so did a tripod's leg). Rails, cables and the jib's
+  arm are unit boxes stretched by `ConcertCameras.Span` along their own axis: `Basis.Scaled` scales
+  along the parent's axes, so cables and the arm grew along the world's Z and missed their ends.
+- The wire cam's cables run from the roof's underside at its inner corners; its box tops out 4 m
+  under them (26 m at most) and stops 6 m in front of an end stage's deck (it flew through the stage
+  roof, the flown PA and the screens); round a round stage's rig (towers and PA, `(hw + 4) * 1.42`
+  out) it orbits (`CameraRig.Column`) and an operator is pushed out of the column. An open air has no
+  roof: four masts at the field's corners carry the cables.
 - Three SubViewports sharing the world: IMAG (on the LED screens when the screen clip is
   `LightDesk.CameraClip`), program (1280x720) and the operator's viewfinder. They render only when
   wanted and near (900 m). IMAG's size is the Video setting "Concert screens" (256/512/1024 wide, 16:9,
@@ -265,6 +296,8 @@
   viewfinder is full screen with the mouse captured: move along the rails / in the box (WASD, the
   left stick), rise (fly up/down), look (mouse, right stick), zoom (`cam_zoom_in/out`: = / -, the
   wheel, the shoulders), cut to it (`cam_cut`: Enter, pad X), Esc leaves.
+  The viewfinder's hint lists only what the rig takes (`ConcertNdi.FinderHint`): no up/down on a
+  track or the Steadicam, no move on a tripod or the artist's head-cam (it only looks a little round).
 - Out: `/concert view` shows the program, `/concert ndi on|off|check` sends it over NDI
   (`Processing.NDI.Lib.x64.dll` from `NDI_RUNTIME_DIR_V6` or the NDI Tools folder; OBS, vMix,
   Resolume see "UnitSport <stadium> PGM"), `/concert snap` writes `user://concert/program_N_camK.png`.
@@ -274,6 +307,17 @@
   for the sun only: for a lamp it is the range, and skipping it lit the whole district.
 - Check: `--concertcamcheck` (same tiles as the desk check, `--concert 13`, windowed for
   `test_output/concert/crew_*.png`): takes the dolly, runs it, zooms, takes the wire cam, climbs, Esc.
+  First the kit: rails on the floor or their trestle and end to end, each dolly under its lens,
+  upright, along its rails and following it, the cables from the anchors to the wire cam (again after
+  flying it), the box under the anchors; then the artist POV stays within 0.5 m of the lead's head
+  over 3 s while moving and turning with it, and `onArtist` is the lead's live place; then the pit
+  dolly and the side track see the artist's hips
+  from both ends and the middle (a physics ray clear, the line 2.1 m over the floor past the
+  barrier). Windowed it shoots the kit from beside each rig (`kit_<venue>_<seed>_<layout>_camN.png`) and each
+  camera's view at both ends of its track, and the artist POV's (`view_*_cam11_5.png`). Layouts by seed (Geneva): 1 end south, 2 end
+  north, 3 round, 4 side west, 7 side east, 13 thrust; `--at 2684005,1251786` is the Hallenstadion
+  (an arena), `--at 2600188,1196352` the Gurten (an open air, always end north). Without local tiles it runs on generated
+  terrain, whose bumps put Geneva's protection floor at 1.28 m: the worst case for the floor.
 
 ## Songs by hand (#994)
 

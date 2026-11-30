@@ -54,7 +54,7 @@ public static partial class HumanMeshBuilder
     private const int BoneTrunk = 1;
     private const int BoneArmL = BoneTrunk + TrunkStations, BoneArmR = BoneArmL + 4;   // upper, elbow, lower, hand
     private const int BoneLegL = BoneArmR + 4, BoneLegR = BoneLegL + 4;                // upper, knee, lower, foot
-    private const int BoneHead = BoneLegR + 4, BoneNeck = BoneHead + 1, BoneCollar = BoneNeck + 1, BoneSkirt = BoneCollar + 1;
+    internal const int BoneHead = BoneLegR + 4, BoneNeck = BoneHead + 1, BoneCollar = BoneNeck + 1, BoneSkirt = BoneCollar + 1;
 
     /// <summary>
     /// How many bones a skinned figure has (<see cref="FigureSkin.BoneCount"/>): the body's, and a
