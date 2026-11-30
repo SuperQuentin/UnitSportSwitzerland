@@ -51,7 +51,9 @@ public static class RailSwitch
     /// A turnout: radius <paramref name="radius"/> m, <paramref name="hand"/>, standard or metre gauge. The straight leg
     /// runs on to <paramref name="legPast"/> m past the frog, the diverging leg as far along the circle.
     /// </summary>
-    public static SwitchModel Turnout(float radius, SwitchHand hand, bool metre = false, float legPast = 6f)
+    /// <param name="trackRails">False in a tile (#2063): its tracks' rails run on through the node uncut, so only what they
+    /// lack is drawn (wing and check rails, the frog's casting, the blades, the point machine).</param>
+    public static SwitchModel Turnout(float radius, SwitchHand hand, bool metre = false, float legPast = 6f, bool trackRails = true)
     {
         float g = RailGeometry.Gauge(metre);
         float s = hand == SwitchHand.Left ? 1f : -1f;   // the side the diverging route goes (+x is a train's left running +z)
@@ -81,18 +83,26 @@ public static class RailSwitch
 
         var steel = RailGeometry.Steel;
         // the stock rails: the far one straight, the near one the diverging route's near rail
-        m.Fixed.Rail(Along(-2f, zEnd, _ => -g * 0.5f, 4f), steel);
-        m.Fixed.Rail(Along(-2f, zEnd, z => z < 0 ? g * 0.5f : NearRail(z)), steel);
+        if (trackRails)
+        {
+            m.Fixed.Rail(Along(-2f, zEnd, _ => -g * 0.5f, 4f), steel);
+            m.Fixed.Rail(Along(-2f, zEnd, z => z < 0 ? g * 0.5f : NearRail(z)), steel);
+        }
 
         // the closure rails, running on into the wing rails past the throat
         float wingEnd = zf + 2.5f;
-        m.Fixed.Rail(Along(lb, wingEnd, z => Mathf.Max(g * 0.5f, FarRail(z) + apart)), steel);
-        m.Fixed.Rail(Along(lb, wingEnd, z => Mathf.Min(FarRail(z), g * 0.5f - apart)), steel);
+        // in a tile only the wings, from the throat on (before it the closure rails lie on the tracks' own)
+        float closureFrom = trackRails ? lb : Mathf.Max(lb, zf - 1.5f);
+        m.Fixed.Rail(Along(closureFrom, wingEnd, z => Mathf.Max(g * 0.5f, FarRail(z) + apart)), steel);
+        m.Fixed.Rail(Along(closureFrom, wingEnd, z => Mathf.Min(FarRail(z), g * 0.5f - apart)), steel);
 
         // the crossing nose: both legs from just past the point, on to the end
         float nose = zf + 0.35f;
-        m.Fixed.Rail(Along(nose, zEnd, _ => g * 0.5f, 2f), steel);
-        m.Fixed.Rail(Along(nose, zEnd, FarRail), steel);
+        if (trackRails)
+        {
+            m.Fixed.Rail(Along(nose, zEnd, _ => g * 0.5f, 2f), steel);
+            m.Fixed.Rail(Along(nose, zEnd, FarRail), steel);
+        }
         // the frog's casting under the nose and wings
         float frogMid = zf + 0.6f;
         float frogAngle = Mathf.Atan(zf / Mathf.Sqrt(far * far - zf * zf));
@@ -157,17 +167,17 @@ public static class RailSwitch
     /// <paramref name="half"/> m either side. The four rail crossings are cut by a flangeway with a casting under each,
     /// check rails opposite the two acute ones.
     /// </summary>
-    public static SwitchModel Diamond(float angle, bool metre = false, float half = 14f)
+    public static SwitchModel Diamond(float angle, bool metre = false, float half = 14f, bool trackRails = true)
     {
         float g = RailGeometry.Gauge(metre);
         var m = new SwitchModel { Gauge = g };
         var dirA = Vector3.Back;                                         // +z
         var dirB = new Vector3(Mathf.Sin(angle), 0, Mathf.Cos(angle));
-        DiamondRails(m, dirA, dirB, g, half);
+        DiamondRails(m, dirA, dirB, g, half, trackRails);
         return m;
     }
 
-    private static void DiamondRails(SwitchModel m, Vector3 dirA, Vector3 dirB, float g, float half)
+    private static void DiamondRails(SwitchModel m, Vector3 dirA, Vector3 dirB, float g, float half, bool trackRails = true)
     {
         float top = RailGeometry.RailTop;
         float apart = RailGeometry.HeadWidth + RailGeometry.Flangeway;
@@ -194,7 +204,7 @@ public static class RailSwitch
                 cuts[j].Add(u);
                 points.Add((rails[i].A + rails[i].Dir * t, i, j));
             }
-        for (int i = 0; i < rails.Count; i++)
+        for (int i = 0; i < rails.Count && trackRails; i++)
         {
             cuts[i].Sort();
             float from = 0;
@@ -240,13 +250,13 @@ public static class RailSwitch
     /// <paramref name="radius"/> inside each obtuse side, from one track to the other. Each slip rail starts in a blade at
     /// both ends; the four blade pairs are thrown apart (<see cref="RailSwitchBlades.Throw"/> with pair 0-3).
     /// </summary>
-    public static SwitchModel DoubleSlip(float angle, float radius = 190f, bool metre = false, float half = 16f)
+    public static SwitchModel DoubleSlip(float angle, float radius = 190f, bool metre = false, float half = 16f, bool trackRails = true)
     {
         float g = RailGeometry.Gauge(metre);
         var m = new SwitchModel { Gauge = g };
         var dirA = Vector3.Back;
         var dirB = new Vector3(Mathf.Sin(angle), 0, Mathf.Cos(angle));
-        DiamondRails(m, dirA, dirB, g, half);
+        DiamondRails(m, dirA, dirB, g, half, trackRails);
 
         // the slip from -A to +B turns towards +x; the one from -B to +A is its half turn about the centre
         float t = radius * Mathf.Tan(angle * 0.5f);

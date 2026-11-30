@@ -18,6 +18,7 @@ export interface Stretch {
   sidewalk?: string; cycleway?: string;
   destinationForward?: string[]; destinationBackward?: string[];
   destinationLanesForward?: string[][]; destinationLanesBackward?: string[][];
+  busLeft?: string; busRight?: string;
   /** An explicit cross section here (#2113), over the road's. */
   profile?: DesignStrip[];
   [more: string]: unknown;
@@ -122,7 +123,8 @@ const ORDER: Record<string, string[]> = {
   road: ["id", "kind", "points", "class", "importance", "owner", "highway", "oneWay", "sidewalk", "cycleway", "divided", "ring",
     "stretches", "profile", "tracks", "narrowGauge", "onStreet"],
   stretch: ["from", "to", "lanes", "lanesForward", "lanesBackward", "turnForward", "turnBackward", "bikeForward", "bikeBackward", "tram",
-    "sidewalk", "sidewalkLeft", "sidewalkRight", "cycleway", "cyclewayLeft", "cyclewayRight", "width", "destinationForward", "destinationBackward", "destinationLanesForward", "destinationLanesBackward", "profile"],
+    "sidewalk", "sidewalkLeft", "sidewalkRight", "cycleway", "cyclewayLeft", "cyclewayRight", "width", "destinationForward", "destinationBackward", "destinationLanesForward", "destinationLanesBackward",
+    "busLeft", "busRight", "profile"],
   strip: ["kind", "width", "travel", "turn"],
   signal: ["id", "at", "nodes", "note", "expect"],
   crossing: ["id", "road", "along", "kind", "tags"],

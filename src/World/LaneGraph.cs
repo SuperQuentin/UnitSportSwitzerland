@@ -506,6 +506,29 @@ public sealed partial class LaneGraph
             }
         }
         g.OrientDivided();
+        // switches and crossings (#2063 phase 4, RNOD): each node's legs, their roles and the way each leaves the node
+        foreach (var tile in tiles)
+        {
+            if (tile.Switches.Count == 0) continue;
+            var place = TilePlace.Of(origin, tile);
+            foreach (var sw in tile.Switches)
+            {
+                if (sw.Kind == SwitchKind.BufferStop) continue;
+                var at = place.World(sw.X, sw.Y, sw.Z);
+                var legs = new (SwitchLegRole Role, Vector3 Out)[sw.Legs.Length];
+                for (int i = 0; i < legs.Length; i++)
+                {
+                    var d = place.World(sw.Legs[i].FarX, sw.Legs[i].FarY, sw.Legs[i].FarZ) - at;
+                    d.Y = 0;
+                    legs[i] = (sw.Legs[i].Role, d.Normalized());
+                }
+                g.Switches[place.Key(sw.X, sw.Y, sw.Z)] = new SwitchSite(sw.Kind, sw.SwitchId, sw.DivergingKmh, legs)
+                {
+                    Node = at, Hand = sw.Hand, ToeM = sw.ToeM, FrogM = sw.FrogM, RadiusM = sw.RadiusM, Ref = sw.Ref,
+                };
+            }
+        }
+        CollectPlatforms(g, tiles, origin);   // #2063 phase 5
         var matched = new Dictionary<(LaneEdge, bool), float>();
         var unlit = new List<(RoadJunctionPath, LaneEdge)>();   // car paths of cores without lights (#1057: they give way to trams)
         foreach (var tile in tiles)
@@ -682,6 +705,64 @@ public sealed partial class LaneGraph
     /// <summary>Its edges that are a transition's pieces, whose lanes cars follow (#818 phase 5).</summary>
     public int Transitions { get; private set; }
 
+    /// <summary>A rail node's switch (#2063 phase 4, <c>RNOD</c>): its kind, id, diverging speed, and its legs' roles and directions out of the node.</summary>
+    public sealed class SwitchSite(SwitchKind kind, ulong id, byte divergingKmh, (SwitchLegRole Role, Vector3 Out)[] legs)
+    {
+        public SwitchKind Kind { get; } = kind;
+        public ulong Id { get; } = id;
+        public byte DivergingKmh { get; } = divergingKmh;
+        public (SwitchLegRole Role, Vector3 Out)[] Legs { get; } = legs;
+        /// <summary>The node in world space (moved with the graph), and the record's measures, for the debug view.</summary>
+        public Vector3 Node { get; set; }
+        public SwitchHand Hand { get; init; }
+        public float ToeM { get; init; }
+        public float FrogM { get; init; }
+        public float RadiusM { get; init; }
+        public string? Ref { get; init; }
+
+        public void Shift(OriginShift shift)
+        {
+            Node = shift.Point(Node);
+            var basis = shift.Transform.Basis;
+            for (int i = 0; i < Legs.Length; i++) Legs[i].Out = (basis * Legs[i].Out).Normalized();
+        }
+
+        /// <summary>The leg a direction out of the node runs along (the nearest), -1 when none is within 45 degrees.</summary>
+        public int LegOf(Vector3 dir)
+        {
+            dir.Y = 0;
+            dir = dir.Normalized();
+            int best = -1;
+            float bestDot = 0.7f;
+            for (int i = 0; i < Legs.Length; i++)
+            {
+                float d = Legs[i].Out.Dot(dir);
+                if (d > bestDot) (bestDot, best) = (d, i);
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// Whether a train arriving along leg <paramref name="from"/> may leave along leg <paramref name="to"/>: through a turnout
+        /// trunk to straight or diverging and back, never straight to diverging; through a diamond each straight pair (legs 0-1,
+        /// 2-3); through a slip any leg on the far side.
+        /// </summary>
+        public bool Allows(int from, int to)
+        {
+            if (from < 0 || to < 0 || from == to) return false;
+            var (a, b) = (Legs[from].Role, Legs[to].Role);
+            return Kind switch
+            {
+                SwitchKind.Diamond => (from ^ 1) == to,
+                SwitchKind.SingleSlip or SwitchKind.DoubleSlip => Legs[from].Out.Dot(Legs[to].Out) < -0.5f,
+                _ => a == SwitchLegRole.Trunk ? b != SwitchLegRole.Trunk : b == SwitchLegRole.Trunk,
+            };
+        }
+    }
+
+    /// <summary>The rail graph's switches by their node's key (#2063 phase 4); empty on a road graph and an older tile.</summary>
+    public Dictionary<long, SwitchSite> Switches { get; } = new();
+
     /// <summary>Every approach tied to an edge (#353).</summary>
     public List<LaneApproach> Approaches { get; } = new();
 
@@ -796,6 +877,9 @@ public sealed partial class LaneGraph
             });
         foreach (var a in Approaches) a.Stop = shift.Point(a.Stop);
         foreach (var s in Signals) s.Shift(shift);
+        foreach (var sw in Switches.Values) sw.Shift(shift);   // #2063 phase 4
+        foreach (var st in Stations) st.At = shift.Point(st.At);   // #2063 phase 5
+        foreach (var pl in Platforms) pl.Shift(shift);
         Frame = now;
     }
 

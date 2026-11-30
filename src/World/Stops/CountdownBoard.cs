@@ -70,12 +70,12 @@ public partial class CountdownBoard : Node3D
         new(new Vector3(0, -0.01f, Depth + 0.002f), new Vector3(Width - 0.06f, Height - 0.08f, 0.004f), Screen),
     });
 
-    private static Label3D Led3D(Vector3 at, float row, HorizontalAlignment align) => new()
+    private static Label3D Led3D(Vector3 at, float row, HorizontalAlignment align) => Styles.ZoomRanges.Track(new Label3D
     {
         FontSize = 48, PixelSize = row * 0.62f / 48f, Modulate = Led, OutlineSize = 0, Font = Ui.UiTheme.Bold,
         HorizontalAlignment = align, VerticalAlignment = VerticalAlignment.Top, LineSpacing = 48 * 0.38f,
         DoubleSided = false, Position = at, VisibilityRangeEnd = Range,
-    };
+    });
 
     public override void _Ready() => Redraw(_clock());
 

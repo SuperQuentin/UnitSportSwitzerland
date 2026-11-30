@@ -94,6 +94,8 @@ public static class OsmImporter
         public double Length;
         public string? ClassOverride;
         public bool Divided, OnStreet;
+        /// <summary>A divided carriageway's centre-line distance to the carriageway beside it (the median of the samples that found it), 0 when unknown.</summary>
+        public double PartnerGap;
         public double[] Along = [];
         public bool[] TramOn = [];
     }
@@ -519,14 +521,24 @@ public static class OsmImporter
                 var l = p.First;
                 if (!l.IsOneWay || l.Ring || l.Highway.EndsWith("_link", StringComparison.Ordinal)) continue;
                 if (l.Highway == "motorway") { p.Divided = true; continue; }
-                int samples = 0, hits = 0;
+                int samples = 0;
+                var gaps = new List<double>();
                 foreach (var (x, y, hx, hy) in Samples(p, 10))
                 {
                     samples++;
-                    if (grid.Near(x, y, 40).Any(s => s.P != p && s.P.First.IsOneWay && !s.P.First.Ring && Family(s.P.First.Highway) == Family(l.Highway)
-                        && s.Dist(x, y) is >= 2 and <= 40 && s.Dot(hx, hy) < -0.8)) hits++;
+                    double gap = double.MaxValue;
+                    foreach (var s in grid.Near(x, y, 40))
+                        if (s.P != p && s.P.First.IsOneWay && !s.P.First.Ring && Family(s.P.First.Highway) == Family(l.Highway)
+                            && s.Dist(x, y) is >= 2 and <= 40 and var d && s.Dot(hx, hy) < -0.8)
+                            gap = Math.Min(gap, d);
+                    if (gap < double.MaxValue) gaps.Add(gap);
                 }
-                if (samples > 0 && hits * 2 >= samples && p.Length >= 15) p.Divided = true;
+                if (samples > 0 && gaps.Count * 2 >= samples && p.Length >= 15)
+                {
+                    p.Divided = true;
+                    gaps.Sort();
+                    p.PartnerGap = gaps[gaps.Count / 2];
+                }
             }
             Count("roads.divided carriageways", _roads.Count(p => p.Divided));
 
@@ -662,8 +674,49 @@ public static class OsmImporter
                 road.Cycleway = road.Stretches[0].Cycleway;
                 foreach (var s in road.Stretches) s.Cycleway = null;
             }
+            if (p.Divided) CarriagewayWidths(p, road);
             if (road.Stretches.Count == 1 && StretchKey(road.Stretches[0]) == StretchKey(new DesignStretch())) road.Stretches = null;
             return road;
+        }
+
+        /// <summary>
+        /// A divided carriageway as wide as its lanes (#2153). The network stage gives a divided ordinary road 0.55 x its class
+        /// width and no more, because TLM draws the pair a few metres apart (#700, lane-data-intersections): lanes-wide halves
+        /// would overlap there. OSM draws each carriageway where it is, so an import knows the room: each stretch gets
+        /// <c>lanes x 3 m</c> (its OSM lanes, else the class's one), at least what the class gives and at most the distance to the
+        /// carriageway beside it. An OSM <c>width</c> stays, held to that distance too (a whole road's width tagged on one
+        /// carriageway). The compiler builds a divided road at its stretch's width. Motorways, expressways and ramps are sized
+        /// from their lanes by the network stage already.
+        /// </summary>
+        private void CarriagewayWidths(Piece p, DesignRoad road)
+        {
+            var cls = RoadFormat.ParseClass(road.Class);
+            if (RoadCrossSection.IsHighSpeed(cls) || !Network.CrossSectionPlanner.IsCarRoad(new RoadSegment { Class = cls, Points = [] })) return;
+            double classWidth = RoadFormat.WidthFor(cls, RoadFlags.Divided);
+            double room = p.PartnerGap > 0 ? p.PartnerGap : double.MaxValue;
+            var rows = road.Stretches is { Count: > 0 } s ? s : (road.Stretches = [new DesignStretch { From = 0, To = Math.Round(p.Length, 2) }]);
+            bool widened = false, held = false;
+            var widths = new double[rows.Count];
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                if (row.Width is { } given)
+                {
+                    widths[i] = Math.Min(given, room);
+                    held |= given > room + 0.01;
+                    continue;
+                }
+                int lanes = row.Lanes ?? Math.Max(row.LanesForward ?? 0, row.LanesBackward ?? 0);
+                if (lanes <= 0) lanes = RoadCrossSection.DefaultLanes(cls, true);
+                double w = Math.Min(lanes * (double)RoadCrossSection.LaneWidth(cls), room);
+                held |= lanes * RoadCrossSection.LaneWidth(cls) > room + 0.01;
+                widths[i] = Math.Max(w, classWidth);
+                widened |= widths[i] > classWidth + 0.01;
+            }
+            if (!widened && !held) return;
+            for (int i = 0; i < rows.Count; i++) rows[i].Width = Math.Round(widths[i], 2);
+            if (widened) Count("roads.divided carriageways as wide as their lanes");
+            if (held) Count("guess.divided carriageway width held to the distance to the other carriageway");
         }
 
         private DesignRoad Track(Piece p) => new()
@@ -688,6 +741,17 @@ public static class OsmImporter
             string? Fwd(string key) => w.Tag(key + ":forward") ?? (osmRev ? null : Plain(key));
             string? Bwd(string key) => w.Tag(key + ":backward") ?? (osmRev ? Plain(key) : null);
             int? lanesF = OsmClasses.Int(w.Tag("lanes:forward")), lanesB = OsmClasses.Int(w.Tag("lanes:backward"));
+            // OSM's lanes is the total (#2153): a two-way way with lanes and one direction's count has the rest the other way. The
+            // network stage reads one direction alone as lanes that way only, and sized the road for those (2 lanes in a 3-lane road)
+            if (!oneWay && OsmClasses.Int(w.Tag("lanes")) is int total and >= 2 and <= 12 && (lanesF is null) != (lanesB is null))
+            {
+                int other = total - (lanesF ?? lanesB)!.Value;
+                if (other >= 1)
+                {
+                    if (lanesF is null) lanesF = other; else lanesB = other;
+                    Count("roads.lanes one way taken as lanes minus the other way's");
+                }
+            }
             var turnF = TurnList(Fwd("turn:lanes")); var turnB = TurnList(Bwd("turn:lanes"));
             if (!oneWay && w.Tag("turn:lanes") is not null) Count("skip.turn:lanes on a two-way way (no direction)");
             var bikeF = Values(Fwd("bicycle:lanes"), '|'); var bikeB = Values(Bwd("bicycle:lanes"), '|');
@@ -811,6 +875,7 @@ public static class OsmImporter
                 SidewalkRight = s.SidewalkRight, Cycleway = s.Cycleway, CyclewayLeft = s.CyclewayLeft, CyclewayRight = s.CyclewayRight, Width = s.Width,
                 DestinationForward = s.DestinationForward, DestinationBackward = s.DestinationBackward,
                 DestinationLanesForward = s.DestinationLanesForward, DestinationLanesBackward = s.DestinationLanesBackward,
+                BusLeft = s.BusLeft, BusRight = s.BusRight,
             };
             return System.Text.Json.JsonSerializer.Serialize(c, OsmJsonContext.Default.DesignStretch);
         }

@@ -27,7 +27,7 @@ public partial class VehicleBody : IBeamable
         get
         {
             if (!IsInsideTree() || !IsMultiplayerAuthority() || _inHold) return false;
-            if (Ride is ParkedTrailer or Truck { TrailerCode: not 0 }) return false;
+            if (Ride is ParkedTrailer or Truck { TrailerCode: not 0 } or Train) return false;
             var size = Ride.ParkedBox.Size;
             return Mathf.Max(size.X, Mathf.Max(size.Y, size.Z)) <= BeamMaxSize;
         }

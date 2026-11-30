@@ -207,8 +207,11 @@ public static class CrossSectionPlanner
         }
     }
 
-    /// <summary>The v3 attributes of a piece of <paramref name="line"/>, after the OSM row of that piece (if any) was applied.</summary>
-    public static RoadAttributes Finish(RoadAttributes a, Line line)
+    /// <summary>
+    /// The v3 attributes of a piece of <paramref name="line"/>, after the OSM row of that piece (if any) was applied; with
+    /// <paramref name="count"/>, its bus lanes counted for the report (<see cref="BusLanePlanner.Fit"/>: the piece written).
+    /// </summary>
+    public static RoadAttributes Finish(RoadAttributes a, Line line, bool count = false)
     {
         // an explicit cross section (#2113): the piece's own row's, else the line's; its strips decide, no rule (bike, bus) adds to it
         if ((a.Explicit ?? line.Explicit) is { } x)
@@ -227,12 +230,12 @@ public static class CrossSectionPlanner
         {
             LanesForward = (byte)Math.Min(fwd, 15), LanesBackward = (byte)Math.Min(bwd, 15),
             WidthCm = (ushort)Math.Round(line.Width * 100), Priority = line.Priority,
-        }, line), line);
+        }, line), line, count);
     }
 
-    /// <summary>Attributes of the whole line, before any piece-level OSM row.</summary>
-    public static RoadAttributes Attributes(Line line) =>
-        Finish(line.Segment.Attributes with { OneWay = line.OneWay }, line);
+    /// <summary>Attributes of the whole line, before any piece-level OSM row (counted as <see cref="Finish"/>).</summary>
+    public static RoadAttributes Attributes(Line line, bool count = false) =>
+        Finish(line.Segment.Attributes with { OneWay = line.OneWay }, line, count);
 
     // ---- per line: plan, OSM row, lanes, width, priority -------------------------------------
 

@@ -16,33 +16,42 @@ public sealed partial class TrainVisual : Node3D
     public const float Lift = 0.2f;
 
     public int Consist { get; private set; }
+    /// <summary>Drawn from its last slot's end (#2135, <see cref="RollingStock.Reversed"/>).</summary>
+    public bool Reversed { get; private set; }
     public CarPlace[] Places { get; private set; } = [];
     public AnimatableBody3D[] Cars { get; private set; } = [];
     public TrainCarRig[] Rigs { get; private set; } = [];
 
+    /// <summary>The train's sounds on its leading car (#2135), rebuilt with the cars.</summary>
+    public TrainCabSounds? Sounds { get; private set; }
+
     private bool _reversed = true;
 
-    public static TrainVisual Create(int consist)
+    public static TrainVisual Create(int consist, bool reversed = false)
     {
         var v = new TrainVisual { Name = "Train" };
-        v.Build(consist);
+        v.Build(consist, reversed);
         return v;
     }
 
-    /// <summary>The consist's cars, built afresh (a remote copy told of another consist).</summary>
-    public void Build(int consist)
+    /// <summary>The consist's cars, built afresh (a remote copy told of another consist, or of the other end leading).</summary>
+    public void Build(int consist, bool reversed = false)
     {
         foreach (var c in Cars) c.QueueFree();
         Consist = consist;
-        var spec = RollingStock.Consists[Mathf.Clamp(consist, 0, RollingStock.Consists.Length - 1)];
+        Reversed = reversed;
+        var spec = RollingStock.Spec(consist, reversed);
         Places = RollingStock.Layout(spec);
         Cars = new AnimatableBody3D[Places.Length];
         Rigs = new TrainCarRig[Places.Length];
+        // the gangways between walkable cars open, the others shut (#2135)
+        var open = TrainInterior.OpenEnds(spec);
         for (int k = 0; k < Places.Length; k++)
         {
             var p = Places[k];
             var rig = TrainCarRig.Create(p.Vehicle, p.Flipped, p.BogieFront, p.BogieRear);
             rig.Name = "Visual";
+            rig.SetGangways(open[k].Front, open[k].Rear);
             var body = new AnimatableBody3D { Name = $"Section{k}", TopLevel = true, SyncToPhysics = false };
             body.AddChild(rig);
             var box = rig.NodeBox();
@@ -55,7 +64,12 @@ public sealed partial class TrainVisual : Node3D
         }
         _reversed = !_reversed;
         SetDirection(forward: true);
+        Sounds = Cars.Length > 0 ? TrainCabSounds.Create(Places[0].Half) : null;
+        if (Sounds != null) Cars[0].AddChild(Sounds);
     }
+
+    /// <summary>The train's sounds for this frame (#2135): the owner's cue from its dynamics, a remote copy's from the pose.</summary>
+    public void Sound(float dt, in TrainSoundCue cue) => Sounds?.Step(dt, cue);
 
     /// <summary>The lamps for the way it runs: head lamps at the leading end, tail lamps at the other.</summary>
     public void SetDirection(bool forward)
@@ -112,8 +126,28 @@ public sealed partial class TrainVisual : Node3D
             Cars[k].GlobalTransform = new Transform3D(head.Basis, head.Origin + back * (Places[k].Mid - Places[0].Mid));
     }
 
+    /// <summary>
+    /// Where a cab's door is in world space (#2135): the leading cab's (<paramref name="far"/> false) or the far end's, on the
+    /// centre line <see cref="Player.TrainParking.CabDoor"/> from that end; null where that end has no cab or nothing is posed.
+    /// </summary>
+    public Vector3? CabDoor(bool far)
+    {
+        if (Cars.Length == 0) return null;
+        var spec = RollingStock.Spec(Consist, Reversed);
+        if (!(far ? RollingStock.CabAtRear(spec) : RollingStock.CabAtFront(spec))) return null;
+        int k = far ? Cars.Length - 1 : 0;
+        var p = Places[k];
+        // the car's frame: -Z ahead, origin at its pivots' middle; its front (Mid - Front) ahead of that
+        float ahead = p.Mid - p.Front;
+        float z = far ? p.Length - ahead - Player.TrainParking.CabDoor : -ahead + Player.TrainParking.CabDoor;
+        return Cars[k].GlobalTransform * new Vector3(0f, -Lift, z);
+    }
+
     public void SetLever(float lever) { foreach (var r in Rigs) r.SetLever(lever); }
     public void SetDoors(float open) { foreach (var r in Rigs) r.SetDoors(open); }
+
+    /// <summary>The leading cab's dials and lamps (#2135): the first car's front end as the train runs, the cab the driver sits in.</summary>
+    public void SetCab(in CabReading reading) { if (Rigs.Length > 0) Rigs[0].SetCab(reading); }
 
     private static float LateralOf(TrackLeg leg) => leg.Piece is PolylinePiece p ? p.Lateral : 0f;
     private static Vector3 Side(Vector3 dir) => new Vector3(-dir.Z, 0, dir.X).Normalized();
