@@ -12,7 +12,7 @@ namespace UnitSport.Concert;
 /// 2498751,1114890 --concert 11 --time 22</c>): the crowd dances to a synthetic hardstyle track
 /// (<see cref="HardDance.Synth"/>, analysed here, never burnt: no CD library is touched) through its drive,
 /// break, build and drop, and the crowd's <c>hard_state</c> uniform must say so at each; a synthetic house
-/// track leaves the crowd as it was, and a rap and hardstyle hybrid dances hard only in its hardstyle drop. Windowed, it films the crowd from over the stage's front at each phase
+/// track leaves the crowd as it was, and a rap and hardstyle hybrid dances hard only in its hardstyle drop; a chorus on the house track raises hands (#2166). Windowed, it films the crowd from over the stage's front at each phase
 /// (<c>test_output/concert/hard_*.png</c>) and times the frame with the hard crowd and with today's.
 /// </summary>
 public partial class ConcertHardProbe : Node
@@ -128,6 +128,20 @@ public partial class ConcertHardProbe : Node
         Check(crowd.HardState == ConcertCrowd.NotHard
               && crowd.Material.GetShaderParameter("hard_state").AsVector4() == ConcertCrowd.NotHard, $"house: today's crowd (hard_state {crowd.HardState})");
         Shot("hard_contrast_house.png");
+
+        // a chorus on that song (#2166): half the crowd's hands go up, an arm swung up with its band on the wrist
+        _rig.Desk.HeldSection = ShowSection.Chorus;
+        await Wait(0.5);
+        Check(crowd.Material.GetShaderParameter("arms_up").AsSingle() == 1f && crowd.HardState == ConcertCrowd.NotHard,
+            $"house chorus: hands up (arms_up {crowd.Material.GetShaderParameter("arms_up").AsSingle()})");
+        Shot("hard_chorus.png");
+        var (camAt, camBasis) = (cam.Position, cam.Basis);
+        cam.Position = front + fwd3 * 3f + Vector3.Up * 3.5f;
+        cam.LookAt(_rig.ToGlobal(front + fwd3 * 14f + Vector3.Up * 0.8f), Vector3.Up);
+        await Wait(0.2);
+        Shot("hard_chorus_close.png");
+        (cam.Position, cam.Basis) = (camAt, camBasis);
+        _rig.Desk.HeldSection = null;
 
         // a rap and hardstyle hybrid on its half-time grid (80): the hard moves at the 160 kick in its hardstyle
         // drop, today's crowd in its half-time drop
