@@ -1587,6 +1587,11 @@ In a window, on the real tiles (the checks ran on generated terrain), at Geneva 
 - [ ] First visit, then close the tab and open it again, with the browser's network panel open → the second time no `dotnet-*` file comes over the network ("(ServiceWorker)"), and the editor still builds.
 - [ ] Stop the server and reload → the editor still opens and builds (offline, from the service worker).
 - [ ] The About and licences link, the OpenStreetMap link → both open; the licence texts are readable.
+## Radio: the song shown is the song heard ([#2126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2126))
+
+An exported build with real songs, joined to a server with its own CDs (the checks use click tracks).
+- [ ] Start the game with a default CD still missing locally (or delete one from `user://cds`) and join the server while it burns → every radio row and "now playing" title matches the song you hear, on a thrown radio and in the hand, through next / previous and every mode
+- [ ] After that session, play offline → the local list is your own CDs again (not the server's), each title matching its song
 
 ## Driving a train from its cab ([#2116](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2116), [#71](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/71))
 

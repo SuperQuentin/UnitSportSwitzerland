@@ -1707,6 +1707,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         AddChild(_radioUi);
         if (Items.CarCdCheck.Create(() => LocalPlayer, () => _players, items.Inventory, networked: false) is { } carCdShots) AddChild(carCdShots);
         if (Items.InteractCheck.Create(() => LocalPlayer, items.Inventory) is { } interactCheck) AddChild(interactCheck);
+        if (Items.RadioSongCheck.Create(() => LocalPlayer, () => _players, items.Inventory) is { } radioSongCheck) AddChild(radioSongCheck);   // #2126
         // ...and from the land itself: stone, water, firewood (hold G / pad X outdoors)
         // (null only with loot or birds off, when no probe that needs them runs)
         Loot.Gathering gathering = null!;
