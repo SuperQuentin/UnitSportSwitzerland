@@ -503,6 +503,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // The floating origin (#185): world space follows the camera, so float32 stays precise
         // however far it goes. Online too: positions on the wire are LV95, never world space.
         AddChild(new OriginShifter(origin, () => GetViewport().GetCamera3D()?.GlobalPosition, () => true) { Earth = earth });
+        // a frame over a second is said in the log (#2137): a phone that froze while joining shows how long
+        AddChild(new StallWatch());
 
         // Offline with no terrain data, the generated fill is the whole world: with the setting off
         // there would be no ground anywhere, and the body would hang where the fly camera left it.
@@ -925,6 +927,10 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // the earth world (#1636): its graphs from the leaves round the view
             if (_earth != null) _traffic.LeafRoads = _earth.Leaves.RoadsOf;
             AddChild(_traffic);
+            // the server's traffic, where a server sends it (#2062 P3): drawn here, the local cars giving way to it
+            var view = new World.TrafficView(origin);
+            AddChild(view);
+            World.TrafficNet.Create(this, () => System.Linq.Enumerable.Empty<Player.FootPlayer>()).View = view;
         }
         // traffic endpoints (#971): the server's list (same node path as its), every client running them on its own cars; the
         // test world's cars come from them alone (its marker beside the tiles)
@@ -939,8 +945,11 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // reading the same file
             _traffic.LoadWorldEndpoints(Terrain.Format.TrafficEndpointsFile.Read(System.IO.Path.Combine(chunkDir, Terrain.Format.TrafficEndpointsFile.FileName)));
             _traffic.GeneratorRate = (float)(CmdArgs.Double("--traffic-rate") ?? 1.0);
-            // the timetabled buses' lines (#2064): transit_lines.json beside the tiles, every client reading the same file
-            World.Traffic.BusLines = World.BusLinesFromTransit.Load(chunkDir);
+            // the timetabled buses' and trams' lines (#2064, #2070): transit_lines.json beside the tiles, every client reading the
+            // same file (--transit-dir <dir>: another folder's, a probe's lines over tiles it must not write)
+            var lines = World.BusLinesFromTransit.Load(CmdArgs.Value("--transit-dir") ?? chunkDir);
+            World.Traffic.BusLines = lines.Where(l => l.Mode == Terrain.Format.TransitMode.Bus).ToList();
+            World.Traffic.TramLines = lines.Where(l => l.Mode == Terrain.Format.TransitMode.Tram).ToList();
         }
         if (Systems.On(Systems.Npcs) && World.NpcWatch.FromArgs() is { } npcWatch) AddChild(npcWatch);
         if (_traffic != null && World.TrafficProbe.ParseArgs() is { Requested: true } tcheck)
@@ -955,7 +964,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 { Origin = origin });
         }
 
-        // the timetabled buses (#2064): an hour of their line, its own camera
+        // the timetabled buses (#2064) or trams (#2070, --tramcheck): an hour of their line, its own camera
         if (_traffic != null && World.BusProbe.ParseArgs() is { Requested: true } bcheck)
         {
             var bcam = new Camera3D { Name = "BusCam", Far = GameSettings.Current.CameraFar };
@@ -1259,6 +1268,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // boarding the vehicles the server runs on lines (#2105); offline this world is the server and its players are its own
         World.TransitService.Create(this, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>());
         if (World.TransitCheck.Role is { } transitRole and not "server") AddChild(new World.TransitCheck(transitRole, () => LocalPlayer));
+        if (World.TrafficNetCheck.Role is { } trafficRole and not "server") AddChild(new World.TrafficNetCheck(trafficRole, () => LocalPlayer));
         if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: false));
         if (_earth != null && Terrain.Earth.FillAgreeProbe.Point is var (fillE, fillN)) AddChild(new Terrain.Earth.FillAgreeProbe(_earth, server: false, fillE, fillN));
         if (_earth != null && Terrain.Earth.DressCheck.Stop is var (dressE, dressN)) AddChild(new Terrain.Earth.DressCheck(_earth, server: false, dressE, dressN));
@@ -1266,6 +1276,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.BoatTrailerCheck.Role is { } trailerRole) AddChild(new Player.BoatTrailerCheck(trailerRole, () => LocalPlayer));
         if (Player.TractorCheck.Role is { } tractorRole) AddChild(new Player.TractorCheck(tractorRole, () => LocalPlayer));
         if (Player.SteamerCheck.Role is { } steamerRole) AddChild(new Player.SteamerCheck(steamerRole, () => LocalPlayer));
+        if (World.RailSwitchShots.Arg is { Requested: true } switchShots) AddChild(new World.RailSwitchShots(switchShots.Dir));
         if (Player.SwimCheck.Requested) AddChild(new Player.SwimCheck(() => LocalPlayer));
         if (Player.ClimbCheck.Requested) AddChild(new Player.ClimbCheck(() => LocalPlayer));   // #1225
         if (Items.Fishing.FishProbe.Requested) AddChild(new Items.Fishing.FishProbe(() => LocalPlayer));
@@ -1409,6 +1420,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.TrainNetProbe.Role != null) AddChild(new Player.TrainNetProbe(items));
         if (Occasions.SightingNetProbe.Role != null) AddChild(new Occasions.SightingNetProbe(items));
         if (Concert.ConcertNetProbe.Role != null) AddChild(new Concert.ConcertNetProbe(items));
+        if (Concert.ConcertSongProbe.Role != null || Concert.ConcertSongProbe.Requested) AddChild(new Concert.ConcertSongProbe(items, () => LocalPlayer));   // #2126
         if (Phone.PhoneNetProbe.Role != null) AddChild(new Phone.PhoneNetProbe(items));
         if (Player.FightNetProbe.Role != null) AddChild(new Player.FightNetProbe(items));
         if (Combat.SchwingNetProbe.Role != null) AddChild(new Combat.SchwingNetProbe(items));
@@ -1696,6 +1708,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         AddChild(_radioUi);
         if (Items.CarCdCheck.Create(() => LocalPlayer, () => _players, items.Inventory, networked: false) is { } carCdShots) AddChild(carCdShots);
         if (Items.InteractCheck.Create(() => LocalPlayer, items.Inventory) is { } interactCheck) AddChild(interactCheck);
+        if (Items.RadioSongCheck.Create(() => LocalPlayer, () => _players, items.Inventory) is { } radioSongCheck) AddChild(radioSongCheck);   // #2126
         // ...and from the land itself: stone, water, firewood (hold G / pad X outdoors)
         // (null only with loot or birds off, when no probe that needs them runs)
         Loot.Gathering gathering = null!;
@@ -1840,7 +1853,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
         switch (Launch.Mode)
         {
             case GameMode.Multiplayer:
-                StartNetworking(Launch.Endpoint);
+                // on the phone, not before the local player's largest methods are compiled (#2137, TrackLoading)
+                if (JitWarmup.HoldsJoin)
+                {
+                    _joinAfterWarmup = true;
+                    GD.Print("[world] joining once the player's code is compiled ahead (Mono)");
+                }
+                else StartNetworking(Launch.Endpoint);
                 if (!Launch.FromCommandLine) Callable.From(() => EnterMode(GameMode.Multiplayer)).CallDeferred();
                 break;
             case GameMode.GpxReplay:
@@ -1895,6 +1914,19 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
         if (Launch.Mode == GameMode.Multiplayer)
         {
+            if (_joinAfterWarmup)
+            {
+                // compiled on a background thread since boot (JitWarmup): joined first, the server's spawn of this
+                // player froze a phone for 20 s and its synchronizers for 155 s more, and ENet dropped it (#2137)
+                if (JitWarmup.HoldsJoin && _loadClock < JoinWarmupMaxS)
+                {
+                    Report(LoadStage.Connecting, 0.12f, "Getting ready to join");
+                    return;
+                }
+                _joinAfterWarmup = false;
+                _loadClock = 0;
+                StartNetworking(Launch.Endpoint);
+            }
             if (!_connected)
             {
                 Report(LoadStage.Connecting, 0.12f, Launch.Endpoint);
@@ -2295,7 +2327,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 break;
 
             case GameMode.Multiplayer:
-                if (!_networked) StartNetworking(Launch.Endpoint);
+                if (!_networked && !_joinAfterWarmup) StartNetworking(Launch.Endpoint);
                 if (MenuOpen?.Invoke() != true) MouseCapture.Capture();
                 break;
         }
@@ -3301,13 +3333,21 @@ public partial class ClientWorld : Node3D, IOriginContainer
     /// its own (a returning player's sleeper wakes one round trip after the server's start point),
     /// and the gate must hold through that one too, or the body steps off the fly camera at 4.8 km.
     /// </summary>
+    /// <summary>A join held for <see cref="JitWarmup"/> (#2137): connects once it says so.</summary>
+    private bool _joinAfterWarmup;
+
+    /// <summary>The longest a join waits for <see cref="JitWarmup"/>, seconds: past it, it joins anyway.</summary>
+    private const double JoinWarmupMaxS = 300;
+
     private bool SpawnPending
     {
         get
         {
             if (_awaitingServerSpawn) return true;
-            foreach (var node in GetChildren())
-                if (node is SpawnPoint s && !s.IsQueuedForDeletion()) return true;
+            // the live ones, not this world's children: walking those every frame cost a tenth of the main thread (#2137)
+            var live = SpawnPoint.Live;
+            for (int i = 0; i < live.Count; i++)
+                if (!live[i].IsQueuedForDeletion() && live[i].GetParent() == this) return true;
             return false;
         }
     }

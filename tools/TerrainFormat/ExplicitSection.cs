@@ -125,11 +125,13 @@ public sealed class ExplicitSection : IEquatable<ExplicitSection>
         StripKind.Island => "island",
         StripKind.Parking => "park",
         StripKind.Tram => "tram",
+        StripKind.BusLane => "bus",
         _ => throw new ArgumentOutOfRangeException(nameof(k)),
     };
 
+    // (a bus lane, #1107, is no explicit strip: a design's profile has no bus kind, so the text never reads one)
     private static readonly Dictionary<string, StripKind> Kinds =
-        Enum.GetValues<StripKind>().ToDictionary(Code, k => k, StringComparer.Ordinal);
+        Enum.GetValues<StripKind>().Where(k => k != StripKind.BusLane).ToDictionary(Code, k => k, StringComparer.Ordinal);
 
     private static string Format(Strip s)
     {

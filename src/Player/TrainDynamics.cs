@@ -19,6 +19,69 @@ public enum TrainAlarm : byte
     Intervention = 16,
 }
 
+/// <summary>The warning lamps on a cab's desk (#2135); each flag is a lamp, in the order the cab builds them.</summary>
+[System.Flags]
+public enum CabLamp : byte
+{
+    None = 0,
+    /// <summary>Yellow: the deadman wants an answer, or it braked the train.</summary>
+    Deadman = 1,
+    /// <summary>Red: the speed protection warns (+5 km/h) or brakes (+10).</summary>
+    Protection = 2,
+    /// <summary>Green: the doors are not shut.</summary>
+    Doors = 4,
+    /// <summary>Red: emergency braking.</summary>
+    Emergency = 8,
+}
+
+/// <summary>
+/// What a cab's dials and lamps show (#2135), pure: the speed and the line's limit now (km/h; a limit of 0 hides its mark),
+/// the brake cylinders' and the main brake pipe's pressures (bar) and the lamps.
+/// </summary>
+public readonly record struct CabReading(float SpeedKmh, float LimitKmh, float CylinderBar, float PipeBar, CabLamp Lamps)
+{
+    /// <summary>The cylinders at a full service application (bar), the main pipe released and its drop at a full service.</summary>
+    public const float CylinderFullBar = 3.8f, PipeReleasedBar = 5f, PipeServiceDrop = 1.5f;
+
+    /// <summary>The cylinders' pressure for <see cref="TrainDynamics.Cylinder"/> (a share of a full service).</summary>
+    public static float CylinderBarOf(float cylinder) => Mathf.Clamp(cylinder, 0f, 1f) * CylinderFullBar;
+
+    /// <summary>
+    /// The main pipe, derived from the cylinders: 5 bar released, down to 3.5 as they fill to a full service (the distributor
+    /// valves answer the pipe's drop), vented to 0 in emergency.
+    /// </summary>
+    public static float PipeBarOf(float cylinder, bool emergency) =>
+        emergency ? 0f : PipeReleasedBar - PipeServiceDrop * Mathf.Clamp(cylinder, 0f, 1f);
+
+    public static CabLamp LampsOf(TrainAlarm alarm, bool emergency, bool doorsOpen)
+    {
+        var lamps = CabLamp.None;
+        if ((alarm & (TrainAlarm.DeadmanLamp | TrainAlarm.DeadmanTripped)) != 0) lamps |= CabLamp.Deadman;
+        if ((alarm & (TrainAlarm.Overspeed | TrainAlarm.Intervention)) != 0) lamps |= CabLamp.Protection;
+        if (doorsOpen) lamps |= CabLamp.Doors;
+        if (emergency) lamps |= CabLamp.Emergency;
+        return lamps;
+    }
+
+    /// <summary>The driver's own cab: the train's dynamics, the limit it holds now (m/s) and its doors (0 shut .. 1 open).</summary>
+    public static CabReading Of(TrainDynamics d, float limit, float doors) => new(
+        Mathf.Abs(d.Speed) * 3.6f, limit * 3.6f, CylinderBarOf(d.Cylinder), PipeBarOf(d.Cylinder, d.Emergency),
+        LampsOf(d.Alarm, d.Emergency, doors > 0.001f));
+
+    /// <summary>
+    /// A remote copy's cab, from what its pose carries (the lever, the doors, the alarms) and the speed it is drawn at: the
+    /// cylinders at the lever's brake notch (no lag), the protection's full service or emergency once the deadman tripped; no
+    /// limit mark (the line's limit is not sent).
+    /// </summary>
+    public static CabReading Remote(float lever, float doors, TrainAlarm alarm, float speedKmh)
+    {
+        bool emergency = (alarm & TrainAlarm.DeadmanTripped) != 0;
+        float share = emergency || (alarm & TrainAlarm.Intervention) != 0 ? 1f
+            : lever < 0f ? Mathf.Round(-lever * TrainDynamics.BrakeNotches) / TrainDynamics.BrakeNotches : 0f;
+        return new(Mathf.Abs(speedKmh), 0f, CylinderBarOf(share), PipeBarOf(share, emergency), LampsOf(alarm, emergency, doors > 0.001f));
+    }
+}
+
 /// <summary>
 /// A train's longitudinal dynamics along its track (#71), pure: one speed for the whole train, the master controller's lever
 /// (power notches 1-8, brake notches 1-7, emergency), traction from the consist's starting force and power

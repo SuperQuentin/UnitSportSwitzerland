@@ -15,7 +15,7 @@ export interface Group {
   lanes: [number, number][]; junctionPaths: number[]; conflictLines: number[];
 }
 
-export interface Arm { heading: number; in: boolean; out: boolean; stop: [number, number] | null; pedestrians: boolean }
+export interface Arm { heading: number; in: boolean; out: boolean; stop: [number, number] | null; pedestrians: boolean; bikeRightOnRed?: boolean; speedKmh?: number }
 
 export interface Signal {
   name: string; at: [number, number]; cycle: number; offset: number; arms: Arm[]; groups: Group[];
@@ -43,6 +43,8 @@ export interface Region {
   endpoints: Endpoint[];
   /** schema 2 (#2085) */
   carGraph?: CarGraph;
+  /** schema 3 (#2101): every mode's lanes */
+  laneGraph?: CarGraph;
 }
 
 // ---- #2085 (schema 2): the car lane graph, what the traffic simulation (src/sim/) drives on ----
@@ -51,8 +53,24 @@ export interface Region {
 export interface LaneConflict { lane: number; at: number; out: number; otherAt: number; otherOut: number; yields: boolean }
 
 export interface CarLane {
-  /** road: a road piece's lane; path: a junction path (`path` its index); link: a straight join across a core without paths */
-  kind: "road" | "path" | "link";
+  /**
+   * cars: road (a road piece's lane), path (a junction path, `path` its index), link (a straight join across a core without
+   * paths); riders: bikeLane, sideTrack, roadside (in the car lane), way, ridePath; walkers: walkway, crossing, island, tie; trams:
+   * rail, tramPath (schema 3, #2101)
+   */
+  kind: string;
+  /** who moves on it: the bits of laneGraph.modes (car 1, rider 2, walker 4, tram 8); schema 2 has none (cars) */
+  modes?: number;
+  /** through a junction or across a road: its movers hold the zones it meets while on them (schema 2: every kind but road) */
+  junction?: boolean;
+  /** a walkers' crossing: lit, zebra, tramYield (an unlit stage over a tram reservation), island */
+  crossing?: string;
+  /** a walkers' lane's other direction */
+  reverse?: number;
+  /** tram stops along it (m) */
+  halts?: number[];
+  /** other lanes it runs in (a rider in the car lane, a tram in the street): along this one and along the other */
+  shares?: { lane: number; along: [number, number]; other: [number, number] }[];
   segment: number; path: number; forward: boolean; index: number; length: number;
   /** m along it where it is a car's own lane (a pocket opens part-way, a merging lane closes) */
   open: [number, number];
@@ -70,4 +88,4 @@ export interface CarLane {
   points: Pts;
 }
 
-export interface CarGraph { lanes: CarLane[] }
+export interface CarGraph { lanes: CarLane[]; modes?: Record<string, number> }

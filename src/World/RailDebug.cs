@@ -37,7 +37,23 @@ public partial class RailDebug : Node3D, IOriginShiftAware
         + "(role, track number, speed), slate blue swissTLM3D alone, magenta generated (no source drew the track), red still doubled.";
 
     private readonly MeshInstance3D _mesh = new() { CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-    private bool _on, _source, _dirty;
+    private bool _on, _source, _points, _platforms, _dirty;
+    private readonly List<Label3D> _labels = new();
+    private const int MaxLabels = 40;
+    public static readonly Color Diverging = new(1f, 0.55f, 0.1f, 0.95f), Toe = new(1f, 1f, 1f), Frog = new(1f, 0.9f, 0.15f), Crossing = new(0.9f, 0.2f, 0.9f);
+
+    /// <summary>The <c>switches</c> switch's tooltip.</summary>
+    public const string PointsTooltip =
+        "The rail switches within 1.2 km (#2063): the diverging route's first 20 m orange, the toe a white bar across the trunk,\n"
+        + "the frog a yellow one, crossings and slips a magenta cross; a label with the diverging radius, speed, hand and OSM's ref.";
+    /// <summary><c>platforms</c> (phase 5): OSM outlines cyan (an island green), generated ones orange, edges yellow.</summary>
+    public static readonly Color OsmPlatform = new(0.2f, 0.85f, 0.95f, 0.95f), IslandPlatform = new(0.3f, 0.95f, 0.35f, 0.95f),
+        GeneratedPlatform = new(1f, 0.55f, 0.15f, 0.95f), Edge = new(1f, 0.92f, 0.1f, 0.95f);
+
+    /// <summary>The <c>platforms</c> switch's tooltip.</summary>
+    public const string PlatformsTooltip =
+        "The railway platforms within 1.2 km (#2063): OSM outlines cyan (an island green), generated ones orange, each edge\n"
+        + "along its track yellow; a label with the station's name, the platform's ref and its edges' track numbers.";
     private LaneGraph? _builtFrom;
     private Vector3 _builtAt;
     private double _poll;
@@ -67,13 +83,34 @@ public partial class RailDebug : Node3D, IOriginShiftAware
         set { _source = value; Changed(); }
     }
 
-    private bool Any => _on || _source;
+    private bool Any => _on || _source || _points || _platforms;
+
+    /// <summary>The <c>platforms</c> view (phase 5): platform outlines, their edges and a label each.</summary>
+    public bool Platforms
+    {
+        get => _platforms;
+        set { _platforms = value; Changed(); }
+    }
+
+    /// <summary>The <c>switches</c> view (phase 4): each switch's diverging route, toe, frog and a label.</summary>
+    public bool Points
+    {
+        get => _points;
+        set { _points = value; Changed(); }
+    }
 
     private void Changed()
     {
         _mesh.Visible = Any;
         _dirty = Any;
         if (!Any) _mesh.Mesh = null;
+        if (!_points && !_platforms) ClearLabels();
+    }
+
+    private void ClearLabels()
+    {
+        foreach (var l in _labels) l.QueueFree();
+        _labels.Clear();
     }
 
     public override void _Ready()
@@ -106,8 +143,12 @@ public partial class RailDebug : Node3D, IOriginShiftAware
         _builtAt = at;
         var v = new List<Vector3>();
         var c = new List<Color>();
+        ClearLabels();
+        if (_points) Switches(rails, at, v, c);
+        if (_platforms) PlatformView(rails, at, v, c);
         foreach (var e in rails.Edges)
         {
+            if (!_on && !_source) break;
             if (e.Points.Length < 2 || !e.Points.Any(p => Flat(p - at) < Radius)) continue;
             bool doubled = (e.Flags & RoadFlags.DoubleTrack) != 0;
             bool generated = e.Rail is { } r && r.Has(RailFlags.Generated);
@@ -126,6 +167,74 @@ public partial class RailDebug : Node3D, IOriginShiftAware
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         _mesh.Mesh = mesh;
     }
+
+    /// <summary>Each switch near: its diverging leg, toe and frog bars, a cross on a crossing; labels on the nearest.</summary>
+    private void Switches(LaneGraph rails, Vector3 at, List<Vector3> v, List<Color> c)
+    {
+        var near = rails.Switches.Values.Where(s => Flat(s.Node - at) < Radius).OrderBy(s => Flat(s.Node - at)).ToList();
+        foreach (var s in near)
+        {
+            var up = Vector3.Up * (Lift + 0.1f);
+            int straight = Array.FindIndex(s.Legs, l => l.Role == SwitchLegRole.Straight);
+            var along = straight >= 0 ? s.Legs[straight].Out : s.Legs[0].Out;
+            var across = new Vector3(-along.Z, 0, along.X);
+            if (s.Kind is SwitchKind.Diamond or SwitchKind.SingleSlip or SwitchKind.DoubleSlip)
+            {
+                Bar(s.Node + up, (along + across).Normalized(), 3f, Crossing, v, c);
+                Bar(s.Node + up, (along - across).Normalized(), 3f, Crossing, v, c);
+            }
+            foreach (var leg in s.Legs)
+                if (leg.Role == SwitchLegRole.Diverging)
+                    Ribbon([s.Node + up, s.Node + up + leg.Out * 20f], HalfWidth * 1.4f, Diverging, v, c);
+            if (s.Kind is SwitchKind.Turnout or SwitchKind.ThreeWay)
+            {
+                Bar(s.Node - along * s.ToeM + up, across, 2.4f, Toe, v, c);
+                Bar(s.Node + along * s.FrogM + up, across, 1.6f, Frog, v, c);
+            }
+            if (_labels.Count >= MaxLabels) continue;
+            string text = s.Kind switch
+            {
+                SwitchKind.Turnout or SwitchKind.ThreeWay => FormattableString.Invariant(
+                    $"{(s.Kind == SwitchKind.ThreeWay ? "3-way " : "")}R{s.RadiusM:F0} {s.DivergingKmh} km/h {(s.Hand == SwitchHand.Left ? "L" : s.Hand == SwitchHand.Right ? "R" : "")}"),
+                _ => s.Kind.ToString(),
+            } + (s.Ref is { } r ? " " + r : "");
+            var label = new Label3D
+            {
+                Text = text, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true, FontSize = 48, PixelSize = 0.02f,
+                Modulate = new Color(1f, 1f, 1f), OutlineSize = 8, Position = s.Node + Vector3.Up * 4f,
+            };
+            AddChild(label);
+            _labels.Add(label);
+        }
+    }
+
+    /// <summary>Each platform near: its outline a ring, its edges yellow lines, labels on the nearest.</summary>
+    private void PlatformView(LaneGraph rails, Vector3 at, List<Vector3> v, List<Color> c)
+    {
+        var near = rails.Platforms.Where(p => Flat(p.Middle - at) < Radius).OrderBy(p => Flat(p.Middle - at)).ToList();
+        int labels = 0;
+        foreach (var p in near)
+        {
+            var colour = p.Flags.HasFlag(PlatformFlags.Generated) ? GeneratedPlatform : p.Flags.HasFlag(PlatformFlags.Island) ? IslandPlatform : OsmPlatform;
+            var up = Vector3.Up * (p.Height + RoadPlatform.RailTop);
+            if (p.Outline.Length >= 2) Ribbon(p.Outline.Select(q => q + up).ToArray(), 0.2f, colour, v, c);
+            foreach (var (line, _) in p.Edges) Ribbon(line.Select(q => q + up + Vector3.Up * 0.05f).ToArray(), 0.3f, Edge, v, c);
+            if (labels >= MaxLabels / 2) continue;
+            labels++;
+            var refs = string.Join("/", p.Edges.Select(e => e.TrackRef).Where(r => r is not null).Distinct());
+            string text = p.StationName + (p.Ref is { } r ? " · " + r : "") + (refs.Length > 0 && refs != p.Ref ? " (" + refs + ")" : "");
+            var label = new Label3D
+            {
+                Text = text, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true, FontSize = 48, PixelSize = 0.02f,
+                Modulate = colour with { A = 1f }, OutlineSize = 8, Position = p.Middle + Vector3.Up * 5f,
+            };
+            AddChild(label);
+            _labels.Add(label);
+        }
+    }
+
+    private static void Bar(Vector3 middle, Vector3 dir, float half, Color colour, List<Vector3> v, List<Color> c) =>
+        Ribbon([middle - dir * half, middle + dir * half], 0.25f, colour, v, c);
 
     /// <summary>A colour per track that its neighbours do not share: a hue from its two ends, never red or magenta.</summary>
     public static Color TrackColour(long a, long b)

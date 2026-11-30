@@ -221,29 +221,29 @@ public class SignalTestRegionTests(SignalTestRegionFixture region) : IClassFixtu
         {
             > -45 and <= 45 => "E", > 45 and <= 135 => "N", > -135 and <= -45 => "S", _ => "W",
         };
-        var groups = plan.Groups.Where(g => g.Kind == SignalGroupKind.Tram)
-            .Select(g => $"{Compass(g.Arm)}:{Section.MovesName(g.Moves)}{g.TramSide}").Order().ToList();
+        var groups = plan.Groups.Where(g => g.Kind == SignalGroupKind.Transit)
+            .Select(g => $"{Compass(g.Arm)}:{Section.MovesName(g.Moves)}{g.TransitSide}").Order().ToList();
         Assert.Equal(trams.Split(' ').Order(), groups);
         // every tram group green somewhere; its tram lane on its approach's record, left of the cars where it runs on the reservation
-        foreach (var g in plan.Groups.Where(g => g.Kind == SignalGroupKind.Tram))
+        foreach (var g in plan.Groups.Where(g => g.Kind == SignalGroupKind.Transit))
         {
             Assert.Contains(g.Intervals, iv => iv.Aspect == SignalAspect.Green);
             var record = tile.Approaches.Single(a => a.Signal == index && a.SignalArm == g.Arm);
             var lane = Assert.Single(record.Lanes, l => l.Kind == ApproachLaneKind.Tram);
-            if (g.TramSide < 0) Assert.True(record.Lanes.Where(l => l.Kind == ApproachLaneKind.Car).All(l => l.Offset > lane.Offset + 2));
+            if (g.TransitSide < 0) Assert.True(record.Lanes.Where(l => l.Kind == ApproachLaneKind.Car).All(l => l.Offset > lane.Offset + 2));
         }
         // its head right of its stop line, the nearest pole there: on the reservation's side (not the right kerb's main pole) where
         // it runs left of the cars (#1161, the user)
-        foreach (var g in plan.Groups.Where(g => g.Kind == SignalGroupKind.Tram))
+        foreach (var g in plan.Groups.Where(g => g.Kind == SignalGroupKind.Transit))
         {
             // (a repeat on the approach's repeater pole left of it may stand too, as the cars' second head)
-            var heads = signal.Poles.Where(p => p.Arm == g.Arm && (p.Flags & SignalPoleFlags.Tram) != 0).ToList();
+            var heads = signal.Poles.Where(p => p.Arm == g.Arm && (p.Flags & SignalPoleFlags.Transit) != 0).ToList();
             Assert.NotEmpty(heads);
-            if (g.TramSide < 0) Assert.Contains(heads, p => (p.Flags & SignalPoleFlags.Main) == 0);
+            if (g.TransitSide < 0) Assert.Contains(heads, p => (p.Flags & SignalPoleFlags.Main) == 0);
         }
         var paths = tile.JunctionPaths.Where(p => p.Kind == JunctionPathKind.Tram && p.Signal == index).ToList();
         Assert.Equal(groups.Count, paths.Count);
-        Assert.All(paths, p => Assert.Equal(SignalGroupKind.Tram, plan.Groups[p.Group].Kind));
+        Assert.All(paths, p => Assert.Equal(SignalGroupKind.Transit, plan.Groups[p.Group].Kind));
     }
 
     /// <summary>The signal of junction <paramref name="id"/>: its tile, index and record.</summary>
@@ -278,7 +278,7 @@ public class SignalTestRegionTests(SignalTestRegionFixture region) : IClassFixtu
             // only trams stop it, and the trams over it do
             var hard = Enumerable.Range(0, plan.Groups.Count).Where(h => conflicts[m, h] == SignalPlan.Conflict.Hard).ToList();
             Assert.NotEmpty(hard);
-            Assert.All(hard, h => Assert.Equal(SignalGroupKind.Tram, plan.Groups[h].Kind));
+            Assert.All(hard, h => Assert.Equal(SignalGroupKind.Transit, plan.Groups[h].Kind));
             Assert.Contains(plan.Groups[m].Intervals, iv => iv.Aspect == SignalAspect.Green);
             // its walkers' lines, island to island
             Assert.Equal(2, signal.ConflictLines.Count(l => l.Group == m && l.Mover == ConflictMover.Walker));
@@ -307,7 +307,7 @@ public class SignalTestRegionTests(SignalTestRegionFixture region) : IClassFixtu
         // shows it on a pole at either end, facing each way; the tracks' stage too where lit (J19), none where unlit (J20)
         var (_, _, signal) = SignalOf(id);
         var plan = signal.Plan;
-        var reserved = plan.Groups.Where(g => g is { Kind: SignalGroupKind.Tram, TramSide: < 0 }).Select(g => g.Arm).Distinct().ToList();
+        var reserved = plan.Groups.Where(g => g is { Kind: SignalGroupKind.Transit, TransitSide: < 0 }).Select(g => g.Arm).Distinct().ToList();
         Assert.Equal(2, reserved.Count);
         foreach (int arm in reserved)
         {
@@ -1084,7 +1084,7 @@ public class GenevaTramJunctionTests(SignalTestRegionFixture region) : IClassFix
         Assert.InRange(plan.Cycle, SignalPlan.MinCycle, SignalPlan.MaxCycle);
         Assert.Empty(plan.Validate());
         // the westbound trams go straight on and left from one track: one tram group per direction on that arm
-        var tram = plan.Groups.Where(g => g.Kind == SignalGroupKind.Tram).ToList();
+        var tram = plan.Groups.Where(g => g.Kind == SignalGroupKind.Transit).ToList();
         var twoWays = tram.GroupBy(g => g.Arm).Where(a => a.Count() >= 2).ToList();
         Assert.NotEmpty(twoWays);
         Assert.Contains(twoWays, a => a.Any(g => g.Moves == SignalMoves.Left) && a.Any(g => g.Moves == SignalMoves.Through));

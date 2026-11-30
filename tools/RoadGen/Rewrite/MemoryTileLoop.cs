@@ -61,7 +61,8 @@ public sealed class MemoryTileLoop : ITileLoop
         _options = options;
         var targets = region.RoadTiles.Where(region.RawRoads.ContainsKey).ToList();
         Wanted = new HashSet<TileId>(wanted is null ? targets : targets.Where(wanted.Contains));   // the rest is context, read and not written
-        Blocks = Lv95TileLoop.GroupIntoBlocks(targets, options.BlockSize).Where(b => runBlock?.Invoke(b) ?? true).ToList();
+        // (a block holding no wanted tile writes nothing: left out, #2123)
+        Blocks = Lv95TileLoop.GroupIntoBlocks(targets, options.BlockSize).Where(b => (runBlock?.Invoke(b) ?? true) && b.Overlaps(Wanted)).ToList();
 
         var overlay = OsmOverlayReader.Parse(MemoryRegion.Lines(region.OsmOverlay));
         var nodes = OsmNodesReader.Parse(MemoryRegion.Lines(region.OsmNodes));

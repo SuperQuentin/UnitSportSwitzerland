@@ -3138,6 +3138,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
     private void EnterVehicle(VehicleState state)
     {
+        // where the driver stood: a parked train is driven from the cab they got in at (#2135)
+        var standing = GlobalPosition;
         _rideName = state.Name;
         if (_sliding) EndSlide();
         // off the bus's deck and out of every deck now, not in the next _Process: a physics step in
@@ -3168,6 +3170,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             TrailerCode = train.TrailerCode;
             RefreshVisual(force: true);
         }
+        // a parked train (#2135): its consist, back on its track, from the cab got in at
+        if (state.Kind == RideKind.Train) ResumeTrain(state, standing);
         if (_ride is Car)
         {
             DoorsOpen = (byte)(state.DoorsOpen | Avatar.CarRig.DriverDoor);
@@ -3240,6 +3244,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             : heading.Rotated(Vector3.Up, _motion.Slip) * _motion.Speed + Vector3.Up * Velocity.Y;
         // the heading and velocity in GlobalPos's axes at its place, as a record keeps them (#1503)
         var frame = Origin!.Frame;
+        // a train's place on its track (#2135)
+        var track = TrainPlace();
         return new VehicleState((RideKind)RideKindId, frame.ToGlobal(GlobalPosition),
             frame.GridYawOf(GlobalPosition, _ride is Flyer ? _flight.Yaw : Rotation.Y), frame.GridOfWorld(GlobalPosition, velocity),
             wrecked ? 0f : VehicleHealth, EngineOn && !wrecked, wrecked, _flight.Control, VehicleState.Now,
@@ -3251,11 +3257,11 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             // an airliner left in the air (stood up from its seat): its attitude, or it is put down level (#456)
             Angles: _ride is Truck ta ? ta.Angles : _ride is Boat tilted ? new Basis(tilted.State.Attitude).GetEuler()
                 : _ride is Airliner { State.OnGround: false } aloft ? aloft.State.Attitude.Orthonormalized().GetEuler() : default,
-            Flags: _ride is Truck tf ? tf.PackFlags() & ~5 : _ride is Ufo uf ? uf.PackFlags() : _ride is Airliner af ? af.PackFlags() : _ride is Airstairs sf ? sf.PackFlags() : _ride is Forklift lf ? lf.PackFlags() : _ride is Excavator ef ? ef.PackFlags() : _ride is WheelLoader wf ? wf.PackFlags() : _ride is CompactRoller rf ? rf.PackFlags() : _ride is MiniDumper df ? df.PackFlags() : _ride is Telehandler hf ? hf.PackFlags() : _ride is Bicycle bf ? bf.PackFlags() : 0,
+            Flags: _ride is Train railf ? railf.PackFlags() : _ride is Truck tf ? tf.PackFlags() & ~5 : _ride is Ufo uf ? uf.PackFlags() : _ride is Airliner af ? af.PackFlags() : _ride is Airstairs sf ? sf.PackFlags() : _ride is Forklift lf ? lf.PackFlags() : _ride is Excavator ef ? ef.PackFlags() : _ride is WheelLoader wf ? wf.PackFlags() : _ride is CompactRoller rf ? rf.PackFlags() : _ride is MiniDumper df ? df.PackFlags() : _ride is Telehandler hf ? hf.PackFlags() : _ride is Bicycle bf ? bf.PackFlags() : 0,
             Load: _ride is Truck tl ? tl.Load : _ride is Bicycle { Spec.Assist: not null } bl ? bl.Charge : 0.5f,
             Radio: wrecked ? 0 : CarRadio, Cd: wrecked ? "" : CarCd,
             Carrier: wrecked ? "" : hold.Key, CarrierSection: hold.Section, CarrierPos: hold.Pos, CarrierYaw: hold.Yaw,
-            Name: _rideName);
+            Name: _rideName, Track: track.Ids, TrackArc: track.Along);
     }
 
     /// <summary>
@@ -3333,8 +3339,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public void ExitVehicle()
     {
         if (_ride is not { IsVehicle: true } vehicle) return;
-        // a train (#71) is not parked yet: the driver steps down beside the cab
-        if (vehicle is Train train) { LeaveTrain(train); return; }
+        // a train (#2135) is parked on its track, rail-locked, and only at a stand
+        if (vehicle is Train train) { ParkTrain(train); return; }
         var state = CaptureVehicle(wrecked: false);
         var right = GlobalTransform.Basis.X with { Y = 0 };
         right = right.LengthSquared() > 1e-6f ? right.Normalized() : Vector3.Right;
@@ -3811,7 +3817,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         _shutDriverIn = 0f;
         ShowroomYaw = null;
         // a train's consist + 1 (#71) rides in the same field: it means a consist only while the kind is Train
-        TrailerCode = _ride is Truck fresh ? fresh.TrailerCode : _ride is Train rail ? rail.Consist + 1 : 0;
+        TrailerCode = _ride is Truck fresh ? fresh.TrailerCode : _ride is Train rail ? rail.Code : 0;
         if (_ride is not Train) TrackLegs = [];
         _truckPitch = _carPitch = _carRoll = 0f;
         // The pose travels with the kind, and each kind reads Anim its own way: left as it was, the
@@ -5616,7 +5622,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         {
             float back = MathX.Damp(5f, dt);
             _lookYaw = Mathf.Lerp(_lookYaw, 0f, back);
-            _pitch = Mathf.Lerp(_pitch, _ride is Truck or Train ? HeavyCockpitPitch : _ride is Airliner jet ? (jet.Spec.FlyByWire ? AirlinerCockpitPitch : YokeCockpitPitch) : CockpitPitch, back);
+            _pitch = Mathf.Lerp(_pitch, _ride is Train ? TrainCockpitPitch : _ride is Truck ? HeavyCockpitPitch : _ride is Airliner jet ? (jet.Spec.FlyByWire ? AirlinerCockpitPitch : YokeCockpitPitch) : CockpitPitch, back);
         }
 
         var sway = Vector3.Zero;
@@ -5653,6 +5659,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private const float YokeCockpitPitch = -0.26f;
     /// <summary>A truck or bus: sat high over a flat wheel, the look rests lower, so the wheel and dials are in the view with the road.</summary>
     private const float HeavyCockpitPitch = -0.24f;
+    /// <summary>A train's cab (#2135): lower still, so the desk's dials sit above the cab HUD's two lines with the track ahead.</summary>
+    private const float TrainCockpitPitch = -0.32f;
 
     /// <summary>FOV widens with speed — the cheapest, strongest sense of pace there is.</summary>
     private void ApplyRideFov(float dt)

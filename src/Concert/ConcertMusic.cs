@@ -12,9 +12,60 @@ namespace UnitSport.Concert;
 /// <summary>
 /// The setlist moved by hand (#994, <c>/concert song</c>): song <see cref="Index"/> of the setlist started
 /// at <see cref="At"/> on the shared clock and the set runs on from it; <see cref="Off"/> the PA is silent
-/// (the desk then makes its songs up). Null on a <see cref="ConcertMusic"/>: the set runs on the clock alone.
+/// (the desk then makes its songs up).
 /// </summary>
 public readonly record struct SongCue(int Index, double At, bool Off);
+
+/// <summary>
+/// A venue's setlist as the server holds it (#2127, the desk's Music tab and <c>/concert song</c>): the CDs
+/// in their order (<see cref="Ids"/>, with the server's <see cref="Lengths"/> so every peer times the set
+/// alike whatever its copy of the library holds yet), the song cue on the shared clock and the PA's level
+/// (<see cref="Pa"/>, 0..1, everyone's). Sent to every peer and late joiner. Null on a <see cref="ConcertMusic"/>:
+/// the set is tonight's, chosen by the seed and run on the clock alone.
+/// </summary>
+public sealed record HeldSet(int[] Ids, float[] Lengths, SongCue Cue, float Pa = 1f)
+{
+    public int Count => Ids.Length;
+
+    /// <summary>The song playing at <paramref name="now"/> (or whose gap it is), seconds into it; (-1, 0, true) for an empty set.</summary>
+    public (int Index, double Into, bool InGap) Now(double now) =>
+        Count == 0 ? (-1, 0, true) : ConcertMusic.At(Lengths, ConcertMusic.Position(Lengths, now, Cue));
+
+    /// <summary>
+    /// The set after an edit (<paramref name="ids"/>, <paramref name="lengths"/>): the song playing now plays on at its
+    /// new place and second; when it left the set, the song that took its place starts now.
+    /// </summary>
+    public HeldSet With(int[] ids, float[] lengths, double now)
+    {
+        var (i, into, _) = Now(now);
+        if (ids.Length == 0 || i < 0) return this with { Ids = ids, Lengths = lengths, Cue = new SongCue(0, now, Cue.Off) };
+        int j = Array.IndexOf(ids, Ids[i]);
+        return this with { Ids = ids, Lengths = lengths, Cue = j >= 0 ? new SongCue(j, now - into, Cue.Off) : new SongCue(Math.Min(i, ids.Length - 1), now, Cue.Off) };
+    }
+
+    /// <summary>Songs <paramref name="a"/> and <paramref name="b"/> change places; the one playing plays on.</summary>
+    public HeldSet Swap(int a, int b, double now)
+    {
+        var ids = (int[])Ids.Clone();
+        var lengths = (float[])Lengths.Clone();
+        (ids[a], ids[b]) = (ids[b], ids[a]);
+        (lengths[a], lengths[b]) = (lengths[b], lengths[a]);
+        return With(ids, lengths, now);
+    }
+
+    public HeldSet Remove(int at, double now) =>
+        With(Ids.Where((_, k) => k != at).ToArray(), Lengths.Where((_, k) => k != at).ToArray(), now);
+
+    /// <summary>A CD at the end of the set; the one playing plays on.</summary>
+    public HeldSet Add(int id, float length, double now) => With([.. Ids, id], [.. Lengths, length], now);
+
+    /// <summary>A new order from <paramref name="rng"/>; the one playing plays on.</summary>
+    public HeldSet Shuffle(Random rng, double now)
+    {
+        var order = Enumerable.Range(0, Count).OrderBy(_ => rng.Next()).ToArray();
+        return With(order.Select(k => Ids[k]).ToArray(), order.Select(k => Lengths[k]).ToArray(), now);
+    }
+}
 
 public readonly record struct MusicMoment(ShowSection Section, float Beat, float Kick, float Level, int SectionBar, bool LastSection, float Burst,
     float Snare = 0f, float Hat = 0f, float Bass = 0.5f, float Bright = 0.5f, float Build = 0f, float SinceDrop = float.PositiveInfinity,
@@ -39,7 +90,8 @@ public readonly record struct MelodyMoment(bool Has, float Vocal, float Rise, fl
 /// <summary>
 /// A concert's music (#885): a setlist of the server's CDs (<see cref="CdLibrary"/>), chosen and
 /// ordered by the event's seed, played back to back from the PA on the shared clock — every peer on
-/// the same song at the same second, nothing sent — and read for the desk: the song's sections
+/// the same song at the same second, nothing sent — or, once moved by hand, the set the server holds
+/// (<see cref="Held"/>, #2127) — and read for the desk: the song's sections
 /// (calm, groove, peak, chorus from <see cref="CdAnalysis"/>) cue the looks, its beat grid clocks the
 /// effects, its kick hits the dimmers, its loudness rides the master. Between two songs, a gap of
 /// silence the desk plays as a blackout. The PA is two <see cref="ConcertSpeaker"/>s (four in the round)
@@ -77,8 +129,20 @@ public partial class ConcertMusic : Node3D
     public double GapTime { get; private set; } = -1;
     public double GapLeft { get; private set; }
     public bool Finale { get; private set; }
-    /// <summary>The song cue in force (<see cref="ConcertService"/>), or null: the set runs on the clock.</summary>
-    public SongCue? Cue { get; set; }
+    /// <summary>The setlist the server holds (<see cref="ConcertService"/>), or null: tonight's set on the clock.</summary>
+    public HeldSet? Held
+    {
+        get => _held;
+        set { if (!ReferenceEquals(_held, value)) { _held = value; _libraryVersion = -1; } }
+    }
+    private HeldSet? _held;
+    /// <summary>The setlist's lengths, s: the server's for a held set, else the CDs' own. Read per frame, built on change.</summary>
+    private float[] _lengths = Array.Empty<float>();
+    /// <summary>The PA's level (<see cref="HeldSet.Pa"/>) on the hangs, 0..1.</summary>
+    public float PaLevel => _held?.Pa ?? 1f;
+    /// <summary>The setlist index playing (or whose gap it is), -1 none; and the song's time left, s. For the desk.</summary>
+    public int SongIndex { get; private set; } = -1;
+    public double TimeLeft { get; private set; }
 
     /// <summary>What the last <see cref="Step"/> told the desk.</summary>
     public MusicMoment? Moment { get; private set; }
@@ -144,6 +208,9 @@ public partial class ConcertMusic : Node3D
 
     private void OnLibrary() => _libraryVersion = -1;
 
+    /// <summary>A held setlist's CD this peer's library does not list yet: timed by the server's length, silent until it comes.</summary>
+    public static bool Missing(CdInfo c) => c.Bpm <= 0;
+
     /// <summary>The setlist from the library: its CDs that have a beat grid, shuffled by the seed; the rat beat and personal CDs never; a jazz night plays the jazz playlist only (#1394), every other stage none of it.</summary>
     public static CdInfo[] SetlistOf(ConcertEvent e, IEnumerable<CdInfo> library)
     {
@@ -156,13 +223,17 @@ public partial class ConcertMusic : Node3D
     /// Where the set is at this moment of the shared clock, s into its loop: on the clock alone, or from
     /// the song a cue started. Pure: the server and every peer find the same song (#994).
     /// </summary>
-    public static double Position(IReadOnlyList<CdInfo> setlist, double serverNow, SongCue? cue)
+    public static double Position(IReadOnlyList<CdInfo> setlist, double serverNow, SongCue? cue) =>
+        Position(setlist.Select(c => c.Duration).ToArray(), serverNow, cue);
+
+    /// <inheritdoc cref="Position(IReadOnlyList{CdInfo}, double, SongCue?)"/>
+    public static double Position(IReadOnlyList<float> lengths, double serverNow, SongCue? cue)
     {
         double cycle = 0, offset = 0;
-        for (int i = 0; i < setlist.Count; i++)
+        for (int i = 0; i < lengths.Count; i++)
         {
-            if (cue is { } c && i < c.Index) offset += setlist[i].Duration + Gap;
-            cycle += setlist[i].Duration + Gap;
+            if (cue is { } c && i < c.Index) offset += lengths[i] + Gap;
+            cycle += lengths[i] + Gap;
         }
         if (cycle <= 0) return 0;
         double t = cue is { } k ? serverNow - k.At + offset : serverNow;
@@ -170,16 +241,42 @@ public partial class ConcertMusic : Node3D
     }
 
     /// <summary>The song playing at a position of the set (<see cref="Position"/>), or the one whose gap it is in; and seconds into it.</summary>
-    public static (int Index, double Into, bool InGap) At(IReadOnlyList<CdInfo> setlist, double pos)
+    public static (int Index, double Into, bool InGap) At(IReadOnlyList<CdInfo> setlist, double pos) =>
+        At(setlist.Select(c => c.Duration).ToArray(), pos);
+
+    /// <inheritdoc cref="At(IReadOnlyList{CdInfo}, double)"/>
+    public static (int Index, double Into, bool InGap) At(IReadOnlyList<float> lengths, double pos)
     {
-        for (int i = 0; i < setlist.Count; i++)
+        for (int i = 0; i < lengths.Count; i++)
         {
-            double len = setlist[i].Duration;
+            double len = lengths[i];
             if (pos < len) return (i, pos, false);
             if (pos < len + Gap) return (i, pos, true);
             pos -= len + Gap;
         }
-        return (Math.Max(0, setlist.Count - 1), 0, true);
+        return (Math.Max(0, lengths.Count - 1), 0, true);
+    }
+
+    /// <summary>
+    /// The setlist this peer plays: the held one's CDs from the library (a CD not listed here yet stands in with the
+    /// server's length, <see cref="Missing"/>), else tonight's from the seed.
+    /// </summary>
+    private void Rebuild()
+    {
+        var lib = CdLibrary.Instance;
+        if (_held is { } h)
+        {
+            _setlist = new CdInfo[h.Count];
+            for (int i = 0; i < h.Count; i++)
+                _setlist[i] = lib?.Find(h.Ids[i]) is { Bpm: > 0 } cd ? cd : new CdInfo(h.Ids[i], $"CD {h.Ids[i]} (on its way)", h.Lengths[i], 0f, 0f, MusicStyle.Pop, 0f);
+            _lengths = (float[])h.Lengths.Clone();
+        }
+        else
+        {
+            _setlist = lib == null ? Array.Empty<CdInfo>() : SetlistOf(_e, lib.All.Values);
+            _lengths = _setlist.Select(c => c.Duration).ToArray();
+        }
+        _libraryVersion = 0;
     }
 
     /// <summary>
@@ -188,38 +285,40 @@ public partial class ConcertMusic : Node3D
     /// </summary>
     public MusicMoment? Step(double serverNow, bool on)
     {
-        if (_libraryVersion < 0 && CdLibrary.Instance is { } lib)
-        {
-            _setlist = SetlistOf(_e, lib.All.Values);
-            _libraryVersion = 0;
-        }
+        if (_libraryVersion < 0) Rebuild();
         ShowOn = on;
         SongTime = GapTime = -1;
-        if (!on || _setlist.Length == 0 || Cue is { Off: true })
+        SongIndex = -1;
+        TimeLeft = 0;
+        foreach (var s in _speakers) s.Level = PaLevel;
+        if (!on || _setlist.Length == 0 || _held is { Cue.Off: true })
         {
             Song = null;
             foreach (var s in _speakers) s.On = false;
             return Moment = null;
         }
         // the setlist loops on the shared clock: the same song and second on every peer
-        double pos = Position(_setlist, serverNow, Cue), start = serverNow - pos;
+        double pos = Position(_lengths, serverNow, _held?.Cue), start = serverNow - pos;
         CdInfo? song = null;
         bool finale = false;
         for (int i = 0; i < _setlist.Length; i++)
         {
-            var c = _setlist[i];
-            if (pos < c.Duration) { song = c; break; }
-            if (pos < c.Duration + Gap)
+            float len = _lengths[i];
+            SongIndex = i;
+            if (pos < len) { song = _setlist[i]; TimeLeft = len - pos; break; }
+            if (pos < len + Gap)
             {
                 // the gap after it
                 finale = i == _setlist.Length - 1;
-                GapTime = pos - c.Duration;
-                GapLeft = c.Duration + Gap - pos;
+                GapTime = pos - len;
+                GapLeft = len + Gap - pos;
                 break;
             }
-            pos -= c.Duration + Gap;
-            start += c.Duration + Gap;
+            pos -= len + Gap;
+            start += len + Gap;
         }
+        // a held CD this peer's library does not list yet: its slot is timed and silent until the list comes
+        if (song != null && Missing(song)) song = null;
         if (song == null)
         {
             Song = null;
@@ -238,7 +337,7 @@ public partial class ConcertMusic : Node3D
         {
             s.CdId = song.Id;
             s.SongStart = start;
-            s.Length = song.Duration;
+            s.Length = _lengths[SongIndex];
             s.Voice = Mix.X;
             s.Music = Mix.Y;
             s.On = true;

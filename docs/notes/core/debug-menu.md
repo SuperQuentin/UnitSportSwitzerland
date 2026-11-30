@@ -50,8 +50,11 @@
   each track its own colour (a hue from its ends, never red or magenta), white chevrons every 25 m the way it is run (left-hand
   double track; none on a track run both ways), magenta a generated track, red a double-track axis still drawn as two tracks.
   Rebuilt when the graph is, at 300 m of camera travel and on an origin shift. `railsource` (phase 3): the same tracks by
-  where their attributes came from (green OSM-matched, slate blue TLM alone, magenta generated, red doubled). Later phases add `switches`,
-  `platforms`, `blocks` (`docs/plans/rail-network.md`).
+  where their attributes came from (green OSM-matched, slate blue TLM alone, magenta generated, red doubled). `switches` (phase 4):
+  each switch's diverging route (orange, 20 m), toe (white bar) and frog (yellow bar), crossings as a magenta cross, a label
+  (radius, speed, hand, OSM ref) on the 40 nearest. `platforms` (phase 5): each platform's outline at its top (OSM cyan, an
+  island green, generated orange), its edges yellow along their tracks, a label "station · ref (track numbers)" on the 20 nearest
+  (`LaneGraph.Platforms`). Phase 6 adds `blocks` (`docs/plans/rail-network.md`).
 - **Traffic** (#971, `world/traffic-generators`): `paths` draws every car's way ahead on the lanes it drives (a generated
   car's to its destination in that destination's colour), `endpoints` the traffic endpoints. "Traffic tool" hands an admin
   the held tool that places, edits and removes generators and destinations (`items/traffic-tool`); "Remove all endpoints";

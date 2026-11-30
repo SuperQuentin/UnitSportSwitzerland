@@ -25,7 +25,7 @@ using UnitSport.Terrain.Format;
 public static partial class JsonWriter
 {
     /// <summary>The document's schema version: bumped on any change a reader must know.</summary>
-    public const int Version = 2;
+    public const int Version = 3;
 
     public const string FileName = "region.json";
 
@@ -252,7 +252,7 @@ public static partial class JsonWriter
             Signals();
             Plan();
             Endpoints();
-            CarGraph();
+            LaneGraph();
             w.WriteEndObject();
         }
 
@@ -597,15 +597,16 @@ public static partial class JsonWriter
             return any;
         }
 
-        /// <summary>The group a lane's move goes on: riders the arm's bike group with it (else the cars'), trams their tram group.</summary>
+        /// <summary>The group a lane's move goes on: riders the arm's bike group with it (else the cars'), trams and buses their transit group (#1107).</summary>
         private static int LaneGroup(SignalPlan plan, int arm, ApproachLaneKind kind, SignalMoves turn)
         {
-            var want = kind switch { ApproachLaneKind.Bike => SignalGroupKind.Bike, ApproachLaneKind.Tram => SignalGroupKind.Tram, _ => SignalGroupKind.Car };
+            var want = kind switch { ApproachLaneKind.Bike => SignalGroupKind.Bike, ApproachLaneKind.Tram or ApproachLaneKind.Bus => SignalGroupKind.Transit, _ => SignalGroupKind.Car };
             if (want != SignalGroupKind.Car)
             {
                 for (int g = 0; g < plan.Groups.Count; g++)
-                    if (plan.Groups[g].Arm == arm && plan.Groups[g].Kind == want && (plan.Groups[g].Moves & turn) != 0) return g;
-                if (want == SignalGroupKind.Tram) return -1;
+                    if (plan.Groups[g].Arm == arm && plan.Groups[g].Kind == want && (want != SignalGroupKind.Transit || plan.Groups[g].Bus == (kind == ApproachLaneKind.Bus))
+                        && (plan.Groups[g].Moves & turn) != 0) return g;
+                if (want == SignalGroupKind.Transit) return -1;
             }
             return CarGroup(plan, arm, turn);
         }
@@ -712,12 +713,13 @@ public static partial class JsonWriter
                 {
                     var group = plan.Groups[g];
                     w.WriteStartObject();
-                    w.WriteString("kind", Name(group.Kind));
+                    // (a transit group by its mode, #1107: "tram" as before the rename, "bus")
+                    w.WriteString("kind", group.Kind == SignalGroupKind.Transit ? group.Bus ? "bus" : "tram" : Name(group.Kind));
                     w.WriteNumber("arm", group.Arm);
                     w.WriteNumber("moves", (int)group.Moves);
                     w.WriteString("half", Name(group.Half));
                     w.WriteNumber("qualifies", group.Qualifies);
-                    w.WriteNumber("tramSide", group.TramSide);
+                    w.WriteNumber("tramSide", group.TransitSide);
                     w.WriteStartArray("intervals");
                     foreach (var iv in group.Intervals)
                     {

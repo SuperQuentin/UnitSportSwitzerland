@@ -128,6 +128,43 @@ public static partial class Bench
     private static DesignBuild Incremental(DesignBuild? before, RoadDesign design) =>
         before is null ? DesignBuild.Run(design) : before.Rebuild(design);
 
+    private static byte[] _previewJson = [];
+
+    /// <summary>
+    /// #2150: the edited design's preview from the last build (<see cref="DesignBuild.Preview"/>: its changed roads and a street
+    /// round them built alone, inexact), exported for <see cref="PreviewJson"/>; the last build is kept as it was (the exact
+    /// <see cref="BuildDesign"/> comes next). Returns <c>{ok, mode, covers, roads, buildSeconds, exportSeconds}</c>: <c>mode</c>
+    /// <c>preview</c>, or <c>none</c> where there is nothing to preview (no build yet, an edit RoadGen builds whole or not at all);
+    /// <c>covers</c> the km tiles (LV95 E, N) the preview stands in for. <c>ok</c> false: no preview (errors, or it threw: logged),
+    /// the exact build goes on.
+    /// </summary>
+    [JSExport]
+    public static string PreviewDesign(string designJson)
+    {
+        var errors = Check(designJson, out var design);
+        if (_build is null || design is null || errors.Any(e => e.Severity == DesignSeverity.Error)) return "{\"ok\":true,\"mode\":\"none\"}";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        DesignBuild.PreviewBuild? preview;
+        try { preview = _build.Preview(design); }
+        catch (Exception e)
+        {
+            Log($"[editor] the preview failed ({e.GetType().Name}: {e.Message}); the exact rebuild goes on");
+            return "{\"ok\":false,\"mode\":\"none\"}";
+        }
+        if (preview is null) return "{\"ok\":true,\"mode\":\"none\"}";
+        double buildS = clock.Elapsed.TotalSeconds;
+        clock.Restart();
+        _previewJson = JsonWriter.Write(JsonWriter.Region.FromBuild(preview.Build));
+        double exportS = clock.Elapsed.TotalSeconds;
+        string covers = string.Join(",", preview.Covers.OrderBy(t => t.E).ThenBy(t => t.N).Select(t => $"[{t.E},{t.N}]"));
+        return FormattableString.Invariant(
+            $"{{\"ok\":true,\"mode\":\"preview\",\"covers\":[{covers}],\"roads\":{preview.Roads},\"buildSeconds\":{buildS:F3},\"exportSeconds\":{exportS:F3}}}");
+    }
+
+    /// <summary>The last preview's region.json (UTF-8 bytes, #2150).</summary>
+    [JSExport]
+    public static byte[] PreviewJson() => _previewJson;
+
     /// <summary>Forgets the last build: the next <see cref="BuildDesign"/> builds whole (a design opened from a file).</summary>
     [JSExport]
     public static void Reset() => _build = null;

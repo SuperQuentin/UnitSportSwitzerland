@@ -71,7 +71,7 @@ public static class DesignCommands
     /// full build of the edited design; with the timings and how many blocks each rebuild ran.
     /// </summary>
     public static int Check(string file, string outDir, IReadOnlyList<int> blockSizes, Action<string> log, int sweep = 0, IReadOnlyList<DesignEdit.Scope>? scopes = null, bool rebuildsOnly = false,
-        string? only = null)
+        string? only = null, double? cellM = null)
     {
         var inv = CultureInfo.InvariantCulture;
         int bad = 0;
@@ -88,7 +88,7 @@ public static class DesignCommands
 
         // (2) the file build against the in-memory one
         DesignBuild? memory = null;
-        if (!rebuildsOnly)
+        if (!rebuildsOnly && (cellM ?? design.Area.CellM ?? 1000) >= 1000)   // (a design on cells has no file build to match)
         {
             string chunks = Path.Combine(outDir, "chunks"), temp = Path.Combine(outDir, "temp");
             if (!WriteFiles(c0, chunks, temp, log)) return 1;
@@ -116,7 +116,7 @@ public static class DesignCommands
         if (only is not null) edits = edits.Where(e => e.Name.Contains(only, StringComparison.Ordinal)).ToList();
         foreach (int size in blockSizes)
         {
-            var options = new DesignBuildOptions(BlockSize: size);
+            var options = new DesignBuildOptions(BlockSize: size, CellM: cellM);
             var full = DesignBuild.Run(c0, options);
             int againstSix = size == 6 || memory is null ? 0 : DesignBuild.Differences(full.Tiles, memory.Tiles).Count;
             string vsSix = size == 6 ? "" : $"; {againstSix} tiles differ from the 6 km build";
@@ -127,26 +127,38 @@ public static class DesignCommands
             {
                 if (scopes is not null) log($"[design-check] scope {sc}");
                 var partials = new List<double>();
+                var previews = new List<double>();
                 for (int k = 0; k < edits.Count; k++)
                 {
                     var (name, edited) = edits[k];
                     var whole = wholes[k];
+                    var preview = full.Preview(edited);
                     var partial = full.Rebuild(edited, scope: sc);
                     var diffs = DesignBuild.Differences(partial.Tiles, whole.Tiles);
                     string verdict = diffs.Count == 0 ? "equal" : $"FAILED, {diffs.Count} tiles differ ({string.Join(", ", diffs.Take(6).Select(d => $"{d.E}-{d.N}"))})";
-                    string what = partial.Part is null ? "built whole" : $"{partial.Edit!.Reach.Count,3} roads reached, {partial.Changed.Count,2} tiles, context {partial.Edit.Context.Count,3} roads";
+                    string unit = partial.Grid is null ? "tiles" : "cells";
+                    string what = partial.Part is null ? "built whole" : $"{partial.Edit!.Reach.Count,3} roads reached, {partial.Edit.Tiles.Count,2} {unit}, context {partial.Edit.Context.Count,3} roads";
                     string phases = string.Join(" ", partial.Phases.Select(p => string.Create(inv, $"{p.Name} {p.Ms:F0}")));
-                    log(string.Create(inv, $"  {name,-40} {what}: rebuild {partial.Elapsed.TotalMilliseconds,6:F0} ms ({phases}), full {whole.Elapsed.TotalSeconds,6:F2} s: {verdict}"));
+                    string pre = preview is null ? "no preview" : string.Create(inv, $"preview {preview.Elapsed.TotalMilliseconds,5:F0} ms ({preview.Roads} roads)");
+                    log(string.Create(inv, $"  {name,-40} {what}: {pre}, rebuild {partial.Elapsed.TotalMilliseconds,6:F0} ms ({phases}), full {whole.Elapsed.TotalSeconds,6:F2} s: {verdict}"));
+                    if (preview is not null) previews.Add(preview.Elapsed.TotalMilliseconds);
                     if (diffs.Count > 0) bad++;
                     foreach (var id in diffs.Take(2))
                         if (whole.Tiles.TryGetValue(id, out var w) && partial.Tiles.TryGetValue(id, out var p))
+                        {
                             log($"    {id.E}-{id.N} full vs rebuild: {TileDiff.Describe(w.Tile, p.Tile)}");
+                            if (partial.Grid is { } g && partial.Edit is { } e)
+                                log("      cells replaced there: " + string.Join(" ", e.Tiles.Where(c => g.KmOf(c) == id).OrderBy(c => c.E).ThenBy(c => c.N).Select(c => $"{c.E},{c.N}"))
+                                    + "; reached: " + string.Join(" ", e.Reach.Order(StringComparer.Ordinal).Take(200)));
+                        }
                     partials.Add(partial.Elapsed.TotalMilliseconds);
                 }
                 if (partials.Count > 0)
                 {
                     partials.Sort();
-                    log(string.Create(inv, $"[design-check] {partials.Count} edits: rebuild median {partials[partials.Count / 2]:F0} ms (max {partials[^1]:F0}), full median {wholes.Select(w => w.Elapsed.TotalMilliseconds).OrderBy(x => x).ElementAt(wholes.Count / 2):F0} ms"));
+                    previews.Sort();
+                    string pm = previews.Count == 0 ? "" : string.Create(inv, $"preview median {previews[previews.Count / 2]:F0} ms (max {previews[^1]:F0}), ");
+                    log(string.Create(inv, $"[design-check] {partials.Count} edits: {pm}rebuild median {partials[partials.Count / 2]:F0} ms (max {partials[^1]:F0}), full median {wholes.Select(w => w.Elapsed.TotalMilliseconds).OrderBy(x => x).ElementAt(wholes.Count / 2):F0} ms"));
                 }
             }
         }
@@ -287,8 +299,15 @@ public static class DesignCommands
         DesignPoint Moved(DesignPoint p) => DesignValidator.Dist(p, at) < DesignValidator.NodeSnap ? new DesignPoint(p.E + de, p.N + dn) : p;
         foreach (var r in d.Roads)
         {
-            for (int i = 0; i < r.Points.Count; i++) r.Points[i] = Moved(r.Points[i]);
-            if (r.Stretches is { } s) foreach (var row in s) row.To = Math.Min(row.To, DesignValidator.Length(r.Points));
+            bool moved = false;
+            for (int i = 0; i < r.Points.Count; i++)
+            {
+                var p = Moved(r.Points[i]);
+                moved |= p != r.Points[i];
+                r.Points[i] = p;
+            }
+            // only the roads it moved (#2150: clipping every road's stretches to its length changed many by a float, as no editor does)
+            if (moved && r.Stretches is { } s) foreach (var row in s) row.To = Math.Min(row.To, DesignValidator.Length(r.Points));
         }
         foreach (var s in d.Signals)
         {
@@ -306,7 +325,7 @@ public static class DesignCommands
     {
         var edits = new List<(string, RoadDesign)>();
         var roads = design.Roads.Where(r => r.Kind == DesignRoadKind.Road).OrderBy(r => r.Id, StringComparer.Ordinal).ToList();
-        if (roads.Count == 0) return edits;
+        if (roads.Count == 0 || count <= 0) return edits;
         int step = Math.Max(1, roads.Count / count);
         for (int k = 0, i = 0; k < count && i < roads.Count; k++, i += step)
         {

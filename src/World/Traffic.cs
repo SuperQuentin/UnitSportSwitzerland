@@ -154,6 +154,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public static Traffic? Current { get; private set; }
     public override void _EnterTree()
     {
+        // the server's undrawn simulations (#2062) are nobody's "the traffic here" and nothing a film records
+        if (!Drawn) return;
         Current = this;
         Movie.ReplayWatch.Container(this);   // recorded for the movie studio (#775)
     }
@@ -485,13 +487,56 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// <summary>The signals' clock this tick (<see cref="Terrain.SignalLamps.Clock"/>), read once (#2062 P1: 17 % of a car's step was reading it per call).</summary>
     private double _signalNow;
 
+    /// <summary>
+    /// Physics ticks a step (#2062 P2: the server's simulation steps at 30 Hz, every 2nd tick, its step the ticks' time
+    /// together); 1, every tick, a client's.
+    /// </summary>
+    public int TickEvery { get; init; } = 1;
+
+    /// <summary>The simulation clock's time of the last step: the time the cars' state is at (#2062 P3 stamps what it sends with it).</summary>
+    public double SteppedAt { get; private set; }
+
+    /// <summary>
+    /// Step by the simulation clock (<c>ClockSync.SimNow</c>) instead of the physics ticks' time (#2062 P3): the server's sims,
+    /// whose state the clients draw at that clock's now. A stalled server runs fewer physics ticks than its clock (Godot caps
+    /// the catch-up), so its cars fell behind the time they were stamped with and every client drew them up to a second ahead.
+    /// A step is at most <see cref="MaxClockStep"/> s: after a longer stall the sim catches up that much a step, its state
+    /// stamped with the time it has reached.
+    /// </summary>
+    public bool ClockSteps { get; init; }
+    public const double MaxClockStep = 0.25;
+
+    /// <summary>With <see cref="ClockSteps"/>: how far the sim's time is behind the clock after its last step (s), 0 unless it is catching up after a stall.</summary>
+    public double ClockBehind { get; private set; }
+    private double _clockAt = double.NaN;
+    private int _tickPhase;
+    private double _tickCarry;
+
     public override void _PhysicsProcess(double delta)
     {
+        if (TickEvery > 1)
+        {
+            _tickCarry += delta;
+            if (++_tickPhase % TickEvery != 0) return;
+            delta = _tickCarry;
+            _tickCarry = 0;
+        }
+        if (ClockSteps)
+        {
+            double clock = Net.ClockSync.SimNow;
+            if (clock <= _clockAt) return;   // a paused clock (or one read twice in a millisecond): no step
+            // after a stall the sim's own time lags the clock: it catches up a capped step at a time, and its state is stamped
+            // with the time it is at (SteppedAt), never the clock's
+            delta = double.IsNaN(_clockAt) ? delta : Math.Min(clock - _clockAt, MaxClockStep);
+            _clockAt = double.IsNaN(_clockAt) ? clock : _clockAt + delta;
+            ClockBehind = clock - _clockAt;
+        }
         float dt = (float)delta;
         if (Focus?.Invoke() is not { } focus) return;
         if (!ExternalGraphs) RebuildIfMoved(focus);
         if (_roads == null || _rails == null) return;
         _signalNow = Terrain.SignalLamps.Clock();
+        SteppedAt = ClockSteps ? _clockAt : Net.ClockSync.SimNow;
         RefreshFoci(focus);
         long whole = Core.CpuClock.Now();
 
@@ -541,7 +586,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
         Cull(_cars, _foci[0], CarDespawn, GeneratorsOnly ? int.MaxValue : wantCars);
         // the timetabled buses (#2064): spawned where their trips run, dropped at the terminus
-        if (_busMaps.Count > 0 || _buses.Count > 0) StepBuses(focus);
+        StepBuses(focus);   // (and the timetabled trams, #2070: each mode only with its maps or vehicles)
         // the modes beyond cars and trains (#1060): walkers, riders, trams, each on its own graph
         // (the test world's walkers and riders come from its endpoints alone, #1134: no graph to spawn on, none culled for number)
         long mode = Core.CpuClock.Now();
@@ -601,6 +646,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         for (int i = list.Count - 1; i >= 0; i--)
         {
             var v = list[i];
+            if (v.Bus is not null) continue;   // a timetabled tram (#2070): its line drops it (StepBuses)
             // the nearest focus (one, as a client has, unless several are given: #2062 P1)
             float d = new Vector2(v.Head.X - focus.X, v.Head.Z - focus.Z).Length();
             for (int k = 1; k < _foci.Count; k++)
@@ -672,9 +718,11 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     private void AddCar(Route route)
     {
         bool van = _rng.NextDouble() < 0.18;
-        var (body, lamps) = TrafficMeshBuilder.Car(TrafficMeshBuilder.Paints[_rng.Next(TrafficMeshBuilder.Paints.Length)], van);
+        int paint = _rng.Next(TrafficMeshBuilder.Paints.Length);
+        var (body, lamps) = TrafficMeshBuilder.Car(TrafficMeshBuilder.Paints[paint], van);
         var v = new Vehicle(route, CruiseSpeed(route.Edge.Class) * 0.8f, new[] { 0f },
             new[] { Unit(body, lamps, CarDrawn) }) { Reaction = 0.5f + 0.5f * (float)_rng.NextDouble(), Habit = (uint)_rng.Next() };
+        v.Look = (ushort)(paint | (van ? CarLookVan : 0));
         v.Trail = new Vector3[24];
         AddVehicle(v);
         _cars.Add(v);
@@ -884,7 +932,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             }
             // standing 7.5 m apart, middle to middle: about 2.5 m between bumpers, as a queue stands (#971: 9 m left 4.5 m)
             // (#2064: a bus's body is longer than a car's at each end, the one ahead's rear and this one's front)
-            along -= other.Extra + car.Extra;
+            along -= other.ExtraBack + car.Extra;
             target = Mathf.Min(target, Mathf.Max(0f, other.Speed + (along - QueueSpacing) * 0.6f));
             // and no faster than it can still shed before the gap (4 m/s², under the 6 it brakes at): the line above alone
             // let one come at a queue at 50 km/h from 40 m, too late to stop (#854)
@@ -1157,6 +1205,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var before = car.Head;
         var (legEdge, legForward) = (car.Route.Edge, car.Route.Forward);
         // (at the end of its way: dropped this tick, queued or not, #1134)
+        car.Odo += car.Speed * dt;
         if (!car.Route.Advance(car.Speed * dt, leg => NextRoad(leg, car))) car.Stuck += 21f;
         if (car.Route.Edge != legEdge) HandOver(car, legEdge, legForward);
         car.Route.Trim(90f);   // the road behind it too: whoever is closing from behind is found on it
@@ -2396,6 +2445,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var halves = new float[places.Length];
         var units = new Node3D[places.Length];
         var rigs = new TrainCarRig[places.Length];
+        var open = Player.TrainInterior.OpenEnds(consist);
         for (int i = 0; i < places.Length; i++)
         {
             var p = places[i];
@@ -2403,6 +2453,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             halves[i] = p.Half;
             if (!Drawn) { units[i] = new Node3D { Name = $"Train{i}" }; continue; }
             var rig = rigs[i] = TrainCarRig.Create(p.Vehicle, p.Flipped, p.BogieFront, p.BogieRear);
+            rig.SetGangways(open[i].Front, open[i].Rear);
             rig.SetLamps(i == 0 ? TrainCarRig.Lamp.Head : TrainCarRig.Lamp.Off, i == places.Length - 1 ? TrainCarRig.Lamp.Tail : TrainCarRig.Lamp.Off);
             // a loco runs on its rear pantograph, a unit on its own
             rig.SetPantographs(TrainMeshBuilder.WireHeight, rig.Parts.PantoAt.Length > 1 ? (p.Flipped ? 0 : 1) : 0);
@@ -2443,6 +2494,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         train.Speed = Mathf.MoveToward(train.Speed, target, 0.8f * dt);
 
         // the end of the loaded railway: the train leaves the world there
+        train.Odo += train.Speed * dt;
         if (!train.Route.Advance(train.Speed * dt, NextRail)) train.Stuck += 99f;
         train.Route.Trim(train.Offsets[^1] + 30f);
         train.Place(_ => train.Offset);
@@ -2471,6 +2523,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     private void AddVehicle(Vehicle v)
     {
+        v.Id = ++_nextId;
         foreach (var u in v.Units) { AddChild(u); _byBody[u.GetInstanceId()] = v; }
         v.Place(_ => v.Offset);
     }
@@ -2518,6 +2571,59 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public float AverageCarSpeed => _cars.Count == 0 ? 0f : _cars.Average(c => c.Speed);
     public float AverageTrainSpeed => _trains.Count == 0 ? 0f : _trains.Average(c => c.Speed);
     public int CarCount => _cars.Count;
+
+    // ---- #2062 P3: what TrafficNet sends of the cars ----
+
+    /// <summary>A car's look: its paint (<see cref="TrafficMeshBuilder.Paints"/>), and this bit for a van.</summary>
+    public const ushort CarLookVan = 0x100;
+    private uint _nextId;
+
+    /// <summary>A car as the server sends it: its id and look, where its head is and how it moves, how far it has driven along its route, its lateral offset from the route's line, its flags.</summary>
+    public readonly record struct NetCar(uint Id, ushort Look, Vector3 Head, Vector3 Forward, float Speed, float Odo, float Lateral, bool Holding, bool Yielding);
+
+    /// <summary>Car <paramref name="i"/> of <see cref="CarCount"/>, as the server sends it.</summary>
+    public NetCar CarAt(int i)
+    {
+        var c = _cars[i];
+        var (line, dir) = c.Route.At(0f);
+        var right = new Vector3(-dir.Z, 0f, dir.X);
+        // from the car's own lane line (CarPath's), not its leg's: a road's line is its centre, a junction path's the lane
+        float lateral = right.LengthSquared() > 1e-6f
+            ? (c.Head - line).Dot(right.Normalized()) - KeepRight(c.Route.Edge, c.Route.Forward, c.Habit) : 0f;
+        return new NetCar(c.Id, c.Look, c.Head, dir, c.Speed, c.Odo, lateral, c.Holding, c.Yield);
+    }
+
+    /// <summary>
+    /// The line of car <paramref name="i"/>'s route from <paramref name="behind"/> m behind its head to as far ahead as its legs are
+    /// chosen (at most <paramref name="ahead"/> m), a point every <paramref name="step"/> m, into <paramref name="into"/>; returns the
+    /// metres it covers ahead of the head.
+    /// </summary>
+    public float CarPath(int i, float behind, float ahead, float step, List<Vector3> into)
+    {
+        into.Clear();
+        var r = _cars[i].Route;
+        // what is chosen ahead: the rest of this leg and the legs after it
+        float known = r.Legs[r.Leg].Edge.Length - r.Arc;
+        for (int k = r.Leg + 1; k < r.Legs.Count; k++) known += r.Legs[k].Edge.Length;
+        float to = Mathf.Min(ahead, known);
+        uint habit = _cars[i].Habit;
+        for (float d = -behind; d < to; d += step) into.Add(LaneLine(r, -d, habit));
+        into.Add(LaneLine(r, -to, habit));
+        return to;
+    }
+
+    /// <summary>
+    /// The line a car of <paramref name="habit"/> keeps on its route <paramref name="back"/> m behind its head: each leg's line pushed
+    /// right by the car's usual offset on that leg (a road's line is its centre; a junction path's is the lane itself, offset 0),
+    /// so it runs on through the joins and a car on it has no offset but a lane change's or a pull's (#2062 P3).
+    /// </summary>
+    private static Vector3 LaneLine(Route r, float back, uint habit)
+    {
+        var (p, dir, leg) = r.AtLeg(back);
+        var (edge, forward) = r.Legs[leg];
+        var side = new Vector3(-dir.Z, 0f, dir.X);
+        return side.LengthSquared() > 1e-6f ? p + side.Normalized() * KeepRight(edge, forward, habit) : p;
+    }
     /// <summary>Cars driving an edge against its stored or inferred one-way direction (must stay 0).</summary>
     public int WrongWayCars => _cars.Count(c => c.Route.Edge.OneWay != 0 && c.Route.Forward != c.Route.Edge.OneWay > 0);
     public int OneWayEdges => _roads?.Edges.Count(e => e.OneWay != 0) ?? 0;
@@ -2587,8 +2693,13 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public float Lift;
         /// <summary>Half the distance between a unit's front and rear bogies (m); 0: a car's 1.4, a carriage's 8 (#1060: a tram section's own).</summary>
         public float UnitHalf;
-        /// <summary>How much longer than a car's its body is at each end (m; a bus's, #2064): the cars keep that much further off it.</summary>
-        public float Extra;
+        /// <summary>
+        /// How much longer than a car's its body is at its front and at its rear (m; a bus's, #2064; an articulated bus's rear section
+        /// trails its head further, #2071): the cars keep that much further off it.
+        /// </summary>
+        public float Extra, ExtraBack;
+        /// <summary>A timetabled vehicle's detailed model (#2071: its doors, signs and poles; its sections are the units), null drawn the old way or undrawn.</summary>
+        public Avatar.Transit.TransitVehicle? Model;
         /// <summary>A timetabled bus's line and trip (#2064); null for every other vehicle.</summary>
         public BusRide? Bus;
         /// <summary>A train's own half pivot span per unit (#71: a loco and its coaches differ); null uses <see cref="UnitHalf"/>.</summary>
@@ -2597,6 +2708,10 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public TrainCarRig[]? Rigs;
         public float Offset;
         public Vector3 Head;
+        /// <summary>#2062 P3: the server's id for it, what it looks like (a car: paint index, <see cref="CarLookVan"/>), metres driven along its route.</summary>
+        public uint Id;
+        public ushort Look;
+        public float Odo;
         /// <summary>World velocity of the head (from where it was last step), for a racer's sensing.</summary>
         public Vector3 Vel;
         /// <summary>How far it has pulled over past its usual keep-right, m.</summary>

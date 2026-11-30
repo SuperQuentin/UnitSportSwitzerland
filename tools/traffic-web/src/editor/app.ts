@@ -55,7 +55,12 @@ let draft: Design | null = null;       // the design while something is dragged 
 let brush: Partial<Road> = { ...DEFAULT_ROAD };
 let t = 0;
 /** Edits waiting for their build, by design text: when released, the area they grey (#2097). */
-const released = new Map<string, { label: string; t0: number; stale: Set<string> | "all" }>();
+const released = new Map<string, { label: string; t0: number; stale: Set<string> | "all"; previewMs?: number }>();
+/**
+ * #2150: the newest edit's preview while its exact build runs: RoadGen's export of the edit's roads alone, drawn labelled over the
+ * tiles it covers (area-relative "e,n"); never the traffic's. Gone when an exact build lands.
+ */
+let preview: { text: string; layers: ReturnType<typeof buildLayers>; tiles: Set<string>; roads: number } | null = null;
 /** Every build's release-to-result time, for the measurements (editor-timing.mjs). */
 const timings: Record<string, unknown>[] = [];
 /** The tiles the last build replaced, outlined until `until`. */
@@ -77,8 +82,21 @@ const builder = new Builder({
     showErrors();
     panel();
   },
+  preview(json, result, text) {
+    // a preview of a design already left behind (undone, edited again) is not drawn: the newer one's comes
+    if (text !== current) return;
+    const region = JSON.parse(json) as Region;
+    const a = design.area.origin;
+    preview = { text, layers: buildLayers(region), roads: result.roads ?? 0,
+      tiles: new Set((result.covers ?? []).map(([e, n]) => `${e - a[0] / 1000},${n - a[1] / 1000}`)) };
+    const edit = released.get(text);
+    if (edit) edit.previewMs = performance.now() - edit.t0;
+    log(`[editor] preview in ${((edit?.previewMs ?? result.arrivedMs ?? 0) / 1000).toFixed(2)} s from the release (RoadGen ${result.buildSeconds?.toFixed(2)} s, ` +
+      `${result.roads} roads, ${preview.tiles.size} tiles): not exact, the exact rebuild follows`);
+  },
   built(json, result, text, wall) {
     const arrived = performance.now();
+    preview = null;   // an exact build supersedes every preview before it
     const region = json === null && built ? built.region : JSON.parse(json!) as Region;
     const fresh = json === null && built ? built : { region, layers: buildLayers(region), lit: buildLit(region), text };
     built = { ...fresh, text, design: JSON.parse(text) as Design };
@@ -116,6 +134,9 @@ const builder = new Builder({
     const ms = edit ? performance.now() - edit.t0 : wall * 1000;
     timings.push({ label: edit?.label ?? "build", mode: result.mode, ms: Math.round(ms), roadgenMs: Math.round((result.buildSeconds ?? 0) * 1000),
       exportMs: Math.round((result.exportSeconds ?? 0) * 1000), tiles: tiles.length, missed, phases: result.phases,
+      // #2150: release to this edit's preview, when one was drawn (the exact build's entry: .at(-1) stays the exact one)
+      previewMs: edit?.previewMs !== undefined ? Math.round(edit.previewMs) : undefined,
+      previewRoadgenMs: result.previewSeconds !== undefined ? Math.round(result.previewSeconds * 1000) : undefined,
       roads: result.roads, reach: result.reach, context: result.context,
       // where release to result goes: before the post (the queue behind a running build), the worker, the page's own drawing setup
       queuedMs: edit ? Math.round(ms - (performance.now() - arrived) - (result.arrivedMs ?? 0)) : 0,
@@ -783,6 +804,7 @@ function frame(now: number) {
   if (now - hintAt > 400) { hintAt = now; hintSteps(); }
   renderer.draw({
     design: shown(), built, stale: staleNow(), flash: flash && flash.until > now ? { tiles: flash.tiles, alpha: (flash.until - now) / 1500 } : null,
+    preview: preview && preview.text === current && !draft ? preview : null,
     selection, hoverRoad, hoverNode,
     errors: errorsFor === current ? errors : [], drawing: tool === "draw" ? drawing : null, cursor, snap, t,
     cars: (ctx, scale, box) => traffic.draw(ctx, scale, box),
@@ -797,6 +819,8 @@ setInterval(() => { if (document.hidden) frame(performance.now()); }, 500);
   get design() { return design; },
   get text() { return current; },
   get state() { return buildState; },
+  /** #2150: the preview drawn now (its design text, roads and tiles), or null. */
+  get preview() { return preview && { text: preview.text, roads: preview.roads, tiles: [...preview.tiles] }; },
   get errors() { return errorsFor === current ? errors : null; },
   get built() { return built ? built.text === current : false; },
   get timings() { return timings; },

@@ -94,6 +94,11 @@ public sealed class DesignArea
     public double Ground { get; set; } = 500;
     /// <summary>Where the game puts a player first (the manifest's suggested origin); null = the area's middle.</summary>
     public DesignPoint? Spawn { get; set; }
+    /// <summary>
+    /// The cells the editor's builds plan on (m, #2123): an edit's rebuild keeps or replaces cells, so a dense km² rebuilds its
+    /// neighbourhood, not the km. A divisor of 1000 from 125; null = the km tiles (the game's; <c>--design</c>'s files always are).
+    /// </summary>
+    public double? CellM { get; set; }
 }
 
 /// <summary>What a polyline is: a road (TLM <c>tlm_strassen</c>), a tram track or a railway (<c>tlm_oev_eisenbahn</c>).</summary>
@@ -197,6 +202,13 @@ public sealed class DesignStretch
     /// <summary>OSM <c>destination:lanes:forward</c>: per lane, left to right, its places.</summary>
     public List<List<string>>? DestinationLanesForward { get; set; }
     public List<List<string>>? DestinationLanesBackward { get; set; }
+    /// <summary>
+    /// A bus lane on the road's left / right edge here (#1107, the overlay v5 columns <c>bus_left</c>/<c>bus_right</c>): <c>+</c> its
+    /// buses run with the drawing, <c>-</c> against it; null none. OSM's lane counts (<see cref="Lanes"/>, <see cref="LanesForward"/>)
+    /// include it (<c>bus-lanes</c>); a one-way's contraflow lane is its kerb's, against the flow.
+    /// </summary>
+    public string? BusLeft { get; set; }
+    public string? BusRight { get; set; }
     /// <summary>An explicit cross section here (#2113), over the road's <see cref="DesignRoad.Profile"/>; null = the road's (or the rules').</summary>
     public List<DesignStrip>? Profile { get; set; }
 }

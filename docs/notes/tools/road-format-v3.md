@@ -105,7 +105,7 @@
   game builds the piece from it (`SegmentSections`: carriageway edges and bands per point, kerb heights and the path's kind
   from the segment's sides); an older build ignores both and draws the plain street. Self-check `--format-check`. A street
   with an explicit cross section (#2113, `roadgen-design-model`) is a transition of two stations, its strips constant; its
-  `StripKind`s include `Parking` (8) and `Tram` (9), in the carriageway with no traffic (an older build reading one draws asphalt).
+  `StripKind`s include `Parking` (8) and `Tram` (9), in the carriageway with no traffic, and `BusLane` (10, #1107) (an older build reading one draws asphalt).
 - **`JPTH`** junction paths (#818 phase 5, #709, `RoadJunctionPath.cs`, `junction-planner`): `version u8` (1; skipped whole when
   unknown), `count varint`, per path `junction varint` (the core's cap in the tile), its two ends (`x, y, z, offset` zigzag cm: where
   the arm's road meets the mouth on its centreline, tile-local, possibly just past the tile's edge, and the lane's offset right of
@@ -124,6 +124,19 @@
   for the segments carrying one. In memory `RoadSegment.Rail`. Self-check in `--format-check`. Phase 3: the record is 20 B
   (`trackRef u16` index into a string table, 0xFFFF none; `trackId u64`), and after the pairs `count varint` strings (the
   track numbers); a 10 B reader skips both.
+- **`RNOD`** switches (#2063 phase 4, `RoadSwitch.cs`, `railways`): `version u8` (1), `count varint`, per record kind, hand u8;
+  x y z, dirX dirZ (unit, from the trunk into the switch along the straight route), toe, frog, radius, gauge f32; divergingKmh u8;
+  switchId u64; osmId i64; ref string; legs u8, per leg role u8, segment zigzag varint (-1: in another tile), atStart u8, far x y z.
+- **`RSTN`** railway stations (#2063 phase 5, `RoadStation.cs`, `railways`), in the tile holding the point: `version u8` (1),
+  `count varint`, per record name string, number i32 (ATLAS/DiDok, 0 generated), x y z f32 (y the nearest track line), stationId u64
+  (FNV-1a 64 of the number, or of the name and the LV95 position rounded to 10 m; `RoadStation.IdOf`).
+- **`RPLT`** platforms (#2063 phase 5, `RoadPlatform.cs`), in the tile holding the outline's middle: `version u8` (1), `count varint`,
+  per record stationId u64, stationName string (a copy: the station is often in another tile), ref string (empty none), height f32
+  (m above the rail top: the top is the track line + 0.18 + height), flags u16 (Osm, Generated, Island, Covered), outline points
+  varint then x y z each (the whole platform, a closed ring, y the track line under it; a renderer slopes its last 6 m beyond the
+  edges' From/To), edges u8, per edge segment zigzag varint (-1: in another tile), trackId u64 (`RATR`'s), side u8 (Left 1 / Right
+  2 of the segment's drawing), from, to (m along the segment from its first point; past its ends where the platform runs on into
+  the next tile's piece; with -1 along the track's whole line), offset (track centre to edge, m) f32, ref string (the track number).
 - **Varying along a link** (a sidewalk width per sample, OSM lanes changing mid-line): the
   stage splits the segment; attributes are per segment. Segments already meet end to end at
   tile seams and junction trims.
