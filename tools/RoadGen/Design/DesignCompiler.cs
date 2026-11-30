@@ -220,6 +220,26 @@ public static class DesignCompiler
     }
 
     /// <summary>
+    /// A piece's width as the extractor writes it: the template's (TLM's class width, 0.55 x for a divided carriageway), except
+    /// that a divided road whose stretch over most of the piece gives a <c>width</c> is that wide (#2153). The network stage keeps
+    /// a divided ordinary road at the extractor's width, since TLM's pairs lie too close for more (#700); a design draws each
+    /// carriageway where it is, so its width is the design's. An explicit cross section (#2113) is left to its own path.
+    /// </summary>
+    private static float CarriagewayWidth(CompiledRoad road, double from, double to)
+    {
+        var r = road.Road;
+        if (road.IsTrack || !r.Divided || r.Stretches is not { Count: > 0 } rows) return road.Template.Width;
+        double length = Math.Max(to - from, 0.1), bestOverlap = 0;
+        DesignStretch? best = null;
+        foreach (var row in rows)
+        {
+            double overlap = Math.Min(to, row.To) - Math.Max(from, row.From);
+            if (overlap > bestOverlap) (bestOverlap, best) = (overlap, row);
+        }
+        return best is { Width: { } w } && bestOverlap >= 0.5 * length && DesignProfiles.Of(r, best) is null ? (float)w : road.Template.Width;
+    }
+
+    /// <summary>
     /// The roads as the road extractor leaves them in <c>roads_raw/</c>: clipped to tiles, densified, draped on the flat ground, a
     /// key per segment (uuid, part 0, along-line metre); each tile encoded as its file would be.
     /// </summary>
@@ -242,12 +262,15 @@ public static class DesignCompiler
                     pts[i * 3 + 2] = (float)(tile.MaxN - dense[i].N);
                 }
                 if (!segments.TryGetValue((tile.E, tile.N), out var into)) segments[(tile.E, tile.N)] = into = (new(), new());
+                // the piece's end, summed as the keys always were
+                double end = along;
+                for (int i = 1; i < piece.Count; i++) end += Dist(piece[i - 1], piece[i]);
                 into.Segments.Add(new RoadSegment
                 {
-                    Class = t.Class, Surface = t.Surface, Flags = t.Flags, Width = t.Width, Points = pts, Attributes = t.Attributes,
+                    Class = t.Class, Surface = t.Surface, Flags = t.Flags, Width = CarriagewayWidth(road, along, end), Points = pts, Attributes = t.Attributes,
                 });
                 into.Keys.Add(new RawRoads.Key(road.Uuid, 0, along));
-                for (int i = 1; i < piece.Count; i++) along += Dist(piece[i - 1], piece[i]);
+                along = end;
             }
         }
         foreach (var ((e, n), (list, keys)) in segments)

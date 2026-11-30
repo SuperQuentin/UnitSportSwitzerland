@@ -177,6 +177,29 @@ sidewalks mapped as their own ways). **Every edit byte-identical** to a full bui
   tracks joining a street are not junctions of it).
 - A stop line four streets from an edited way (a lane count changed the junctions' plans in turn): the reach counts 4 streets.
 
+## The preview (#2150)
+
+An exact rebuild of a dense design is a whole build (above), so the editor shows a preview first. `build.Preview(edited)`:
+
+- **Scope** (`DesignEdit.ResolvePreview`): the seeds (a changed building's roads within 20 m only), and one street round them in
+  the edited design by roads that **meet** (touch, not the 30 m neighbours: in a dense OSM square those are everything), started
+  from a removed road's old neighbours too; the lit junctions it holds, once (repeated, Geneva's corridor of lights pulled in most
+  of the square); the km tiles those lines (old and new) come within 30 m of: the area it stands in for (`Covers`).
+- **Build**: that design alone, on the build's grid and building caches (`Run`), all its tiles. **Not exact**: what lies beyond
+  is left out, so its edge junctions may differ from the full build's. It is drawn over `Covers`, labelled, and never kept: the
+  exact `Rebuild` follows and replaces it. Null where the edit changes nothing or builds whole.
+- `--design-check` times a preview beside each rebuild (`preview N ms (R roads)`).
+
+Natively (Nov 29 2026, the machine busy with an AOT build and a browser run; every rebuild still byte-identical to a full build):
+
+| | edits | preview median (max) | exact rebuild median | full build |
+|---|---|---|---|---|
+| test region (204 roads) | 33 | 309 ms (2.8 s) | 1.9 s | 11.6 s |
+| Geneva Rive (540 roads) | 9 | **339 ms** (5.3 s) | 41.6 s | 49.8 s |
+
+A preview plans 4-67 roads: 5-14 for a road's lanes, sidewalks, end or removal; 30-67 where a lit junction or a building is
+involved (its signal's roads, the roads within 20 m). The browser's numbers: `road-editor`.
+
 ## Commands
 
 - `RoadGen --design-check [FILE] --out SCRATCH [--sweep N] [--rebuilds-only] [--only NAME] [--rebuild-scopes "2,3,30,30;..."]`:

@@ -241,6 +241,35 @@ public sealed class DesignBuild
         context.RoadTiles.AddRange(whole.RoadTiles);
     }
 
+    /// <summary>
+    /// A preview of an edit (#2150): what <see cref="Preview"/> built (a build of its roads alone: <see cref="DesignBuild.Tiles"/>
+    /// hold only their records, exported as any build is), the km tiles it stands in for (the old build's there is out of date
+    /// until the exact rebuild lands), how many roads it planned, and how long it took.
+    /// </summary>
+    public sealed record PreviewBuild(DesignBuild Build, IReadOnlySet<TileId> Covers, int Roads, TimeSpan Elapsed)
+    {
+        public IReadOnlyDictionary<TileId, BuiltTile> Tiles => Build.Tiles;
+    }
+
+    /// <summary>
+    /// <paramref name="edited"/>'s preview from this build (#2150): the changed roads and <paramref name="hops"/> streets round them
+    /// built alone (<see cref="DesignEdit.ResolvePreview"/>), on this build's grid and building caches. **Not exact**: what lies
+    /// beyond is left out, so its junctions at the edge may differ from a full build; draw it over <see cref="PreviewBuild.Covers"/>
+    /// until <see cref="Rebuild"/>'s result lands, and never rebuild from it. Null where the edit changes nothing, or changes the
+    /// area, ids, names or zones (a whole build: no preview).
+    /// </summary>
+    public PreviewBuild? Preview(RoadDesign edited, Action<string>? log = null, int hops = 1)
+    {
+        var clock = Stopwatch.StartNew();
+        var next = DesignCompiler.Compile(edited);
+        var edit = DesignEdit.Between(Compiled.Design, edited);
+        if (edit.IsEmpty || edit.Zones || !SameFrame(Compiled.Design, edited)) return null;
+        edit.ResolvePreview(Compiled, next, hops);
+        var reduced = edit.Reduced(edited);
+        var part = Run(DesignCompiler.Compile(reduced), Options, log, Buildings);
+        return new PreviewBuild(part, edit.Tiles, reduced.Roads.Count, clock.Elapsed);
+    }
+
     /// <summary>A rebuild that builds the edited design whole.</summary>
     private DesignBuild Whole(CompiledDesign next, DesignEdit edit, Stopwatch clock, Action<string>? log)
     {
