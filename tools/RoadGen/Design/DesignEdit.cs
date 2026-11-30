@@ -19,10 +19,13 @@ public sealed class DesignEdit
     /// <param name="Near">Roads whose lines pass this close are neighbours in the graph (m).</param>
     /// <param name="TileMargin">A road's records lie within this of its line (m): its tiles, and the roads a tile holds records of.</param>
     /// <param name="BuildingReach">A building changes the roads this close (m): the density field reads walls 168 m off.</param>
-    /// <param name="WantedOnly">The context finishes the edit's tiles only (its other junctions planned as far as those need them).</param>
+    /// <param name="WantedOnly">The context finishes the edit's tiles only (its other junctions planned as far as those need them, the
+    /// stage's band). <b>Not exact</b> (#2164): on Geneva Rive with #2153's carriageway widths a segment beside a tile edge came out
+    /// otherwise, its neighbour's junction planned by the band alone; off by default, the context finishing every tile of its blocks
+    /// as a full build does.</param>
     /// <param name="Strokes">Follow bike strokes (a street's path layout is its chain's within 500 m) for the reach and the context.</param>
     public sealed record Scope(int ReachHops = 4, int ContextHops = 3, double Near = DesignGraph.Near, double TileMargin = 30, double BuildingReach = 200,
-        bool WantedOnly = true, bool Strokes = true)
+        bool WantedOnly = false, bool Strokes = true)
     {
         public static readonly Scope Default = new();
 
@@ -30,7 +33,7 @@ public sealed class DesignEdit
         public static Scope Parse(string text)
         {
             var v = text.Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-            return new Scope((int)v[0], (int)v[1], v[2], v[3], WantedOnly: v.Length <= 4 || v[4] != 0, Strokes: v.Length <= 5 || v[5] != 0);
+            return new Scope((int)v[0], (int)v[1], v[2], v[3], WantedOnly: v.Length > 4 && v[4] != 0, Strokes: v.Length <= 5 || v[5] != 0);
         }
     }
 
