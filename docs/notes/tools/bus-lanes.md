@@ -99,6 +99,7 @@ cars using the lanes are the runtime's (`bus-runtime`, after #2068).
     written. `BusLanePlanner.Fit` took a one-way's contraflow lane out of no lane (the one-way's lanes are all forward): it
     dropped J24's lane for room; now out of the flow's lanes where none go back.
   - Tier 0 `TestRegionBusLaneTests`.
+- **Runtime** (buses on the lanes, cars out, trolleybus wire): `world/bus-lanes-runtime`.
 - **Debug**: the lane plan view (`--debugview lanes`) draws a plain street's bus lanes ("Bus lane (#1107)", orange), labelled
   `bus` + its moves where it has them / `bus out`.
 - **Numbers** (2026-10 Swiss extract): Geneva ~25-30 km of road with a bus lane tag (busway:left 11.6 km, busway:right 10.5 km,

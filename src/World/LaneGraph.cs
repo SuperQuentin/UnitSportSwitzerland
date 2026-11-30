@@ -54,6 +54,30 @@ public sealed class LaneEdge
     public float LaneWidth { get; init; }
 
     /// <summary>
+    /// A bus lane's centre (#1107, <see cref="RoadSide.BusDm"/>/<see cref="RoadSide.BusTravel"/>): metres right of the centreline for a
+    /// bus travelling in drawing order (<c>Fwd</c>) or against it (<c>Bwd</c>), inside a painted bike lane; NaN where that way has none.
+    /// A one-way's contraflow lane is the <c>Bwd</c> (or <c>Fwd</c>) lane of the way its cars may not go: only buses go that way.
+    /// </summary>
+    public float BusFwd { get; init; } = float.NaN;
+    public float BusBwd { get; init; } = float.NaN;
+
+    /// <summary>For buses only (#1107): a road OSM tags <c>highway=busway</c> (<see cref="RoadAttrFlags.BusOnly"/>), or a junction's bus path (<c>JPTH</c> Bus). Cars never choose it.</summary>
+    public bool BusOnly { get; init; }
+
+    /// <summary>A trolleybus's overhead runs along it (#1107: <see cref="RoadAttrFlags2.TrolleyWire"/>, or a tile's trolley <see cref="CatenaryWire"/> over it).</summary>
+    public bool TrolleyWire { get; set; }
+
+    /// <summary>The bus lane's centre for a bus driving it <paramref name="forward"/> (m right of the centreline in its travel), or null.</summary>
+    public float? BusLane(bool forward)
+    {
+        float b = forward ? BusFwd : BusBwd;
+        return float.IsNaN(b) ? null : b;
+    }
+
+    /// <summary>Whether a bus may drive it <paramref name="forward"/> (#1107): the cars' way, or a bus lane's against a one-way.</summary>
+    public bool BusMay(bool forward) => OneWay == 0 || OneWay > 0 == forward || !float.IsNaN(forward ? BusFwd : BusBwd);
+
+    /// <summary>
     /// Traffic leaving this edge at its first (<see cref="RoadAttrFlags.YieldAtStart"/>) or last
     /// point (<see cref="RoadAttrFlags.YieldAtEnd"/>) gives way there: the side road of a junction
     /// with a main road (#121, v3 tiles; none in v1/v2).
@@ -93,9 +117,10 @@ public sealed class LaneEdge
 
     /// <summary>
     /// The id of the transition's car lane, of a car travelling <paramref name="forward"/>, whose centre lies nearest
-    /// <paramref name="driverRight"/> (m right of that driver) at the end it travels to (or from); -1 for none.
+    /// <paramref name="driverRight"/> (m right of that driver) at the end it travels to (or from); -1 for none. A bus
+    /// (<paramref name="bus"/>, #1107) takes the bus lanes too.
     /// </summary>
-    public int StripAt(bool forward, bool atTravelEnd, float driverRight)
+    public int StripAt(bool forward, bool atTravelEnd, float driverRight, bool bus = false)
     {
         if (Transition is not { } tr) return -1;
         double s = forward == atTravelEnd ? tr.Stations[^1] : 0;
@@ -105,7 +130,7 @@ public sealed class LaneEdge
         for (int k = 0; k < tr.Strips.Count; k++)
         {
             var x = tr.Strips[k];
-            if (x.Kind != StripKind.CarLane || x.Travel != (forward ? 1 : -1) || tr.WidthAt(k, s) < OpenLane) continue;
+            if (!(x.Kind == StripKind.CarLane || bus && x.Kind == StripKind.BusLane) || x.Travel != (forward ? 1 : -1) || tr.WidthAt(k, s) < OpenLane) continue;
             var (from, to) = tr.SpanAt(k, s);
             float d = Mathf.Abs((from + to) * 0.5f - drawing);
             if (d < bestD) (best, bestD) = (x.Id, d);
@@ -364,17 +389,25 @@ public sealed class LaneApproach
         return best >= 0 ? best : root;
     }
 
+    /// <summary>The bus lane for a turn (#1107): the first whose moves show it; -1 for none.</summary>
+    public int BusLaneFor(SignalMoves turn)
+    {
+        for (int i = 0; i < Lanes.Length; i++)
+            if (Lanes[i].Kind == ApproachLaneKind.Bus && (Lanes[i].Moves & turn) != 0) return i;
+        return -1;
+    }
+
     /// <summary>
     /// The car lane whose centre at the stop line lies nearest <paramref name="offset"/> (metres right of the road's centreline):
-    /// the lane a junction path starts from (#818 phase 5); -1 without a car lane.
+    /// the lane a junction path starts from (#818 phase 5); -1 without a car lane. A bus (<paramref name="bus"/>, #1107) takes a bus lane too.
     /// </summary>
-    public int LaneNearest(float offset)
+    public int LaneNearest(float offset, bool bus = false)
     {
         int best = -1;
         float bestGap = float.MaxValue;
         for (int i = 0; i < Lanes.Length; i++)
         {
-            if (Lanes[i].Kind != ApproachLaneKind.Car) continue;
+            if (Lanes[i].Kind != ApproachLaneKind.Car && !(bus && Lanes[i].Kind == ApproachLaneKind.Bus)) continue;
             float gap = Mathf.Abs(LaneCentre + Lanes[i].Offset - offset);
             if (gap < bestGap) { best = i; bestGap = gap; }
         }
@@ -476,28 +509,40 @@ public sealed partial class LaneGraph
                 if (cum[^1] < 1f) continue;
 
                 // an undivided road: each direction keeps to its rightmost lane, clear of a painted bike lane
-                // (#700); under 4.5 m the two share the road and keep 0.3 m over, as before
+                // (#700) and of a bus lane inside it (#1107: the edge lanes, as the paint shares the width); under 4.5 m the two
+                // share the road and keep 0.3 m over, as before
                 var at = seg.Attributes;
+                var transition = transitionOf?.GetValueOrDefault(seg);
+                // (#1107) a transition's piece (a junction's mouth) has the bus lane its strips have: where the junction plan dropped
+                // it (Fit, room) or was built without bus lanes, its lanes are cars' there, whatever the line's attributes say
+                if (transition is not null) at = WithoutPlannedAway(at, transition);
                 int back = Math.Max(1, (int)at.LanesBackward), fwd = Math.Max(1, (int)at.LanesForward);
                 bool shared = seg.Width < 4.5f;
-                float leftBike = at.Left.HasLane ? at.Left.BikeDm / 10f : 0f, rightBike = at.Right.HasLane ? at.Right.BikeDm / 10f : 0f;
+                float leftBike = at.Left.EdgeLanes, rightBike = at.Right.EdgeLanes;
+                int oneWayLanes = Math.Max(1, (int)Math.Max(at.LanesForward, at.LanesBackward));
+                float rightLane = RoadCrossSection.RightLaneOffset(seg.Class, seg.Width, Math.Max(at.LanesForward, at.LanesBackward));
+                float oneWayLane = RoadCrossSection.LaneWidth(seg.Class);
+                // a one-way with a bus lane (#1107): its car lanes share what the edge lanes leave, as PaintEmitter paints them
+                if (at.OneWay != 0 && (at.Left.HasBusLane || at.Right.HasBusLane))
+                    (rightLane, oneWayLane) = OneWayBesideBus(at, seg.Width, oneWayLanes);
                 var edge = new LaneEdge
                 {
                     RightLaneFwd = shared ? 0.3f : RoadCrossSection.TwoWayLaneOffset(seg.Width, rightBike, leftBike, fwd, back),
                     RightLaneBwd = shared ? 0.3f : RoadCrossSection.TwoWayLaneOffset(seg.Width, leftBike, rightBike, back, fwd),
                     LanesFwd = shared ? 1 : fwd, LanesBwd = shared ? 1 : back,
-                    OneWayLanes = Math.Max(1, (int)Math.Max(at.LanesForward, at.LanesBackward)),
-                    LaneWidth = at.OneWay != 0 ? RoadCrossSection.LaneWidth(seg.Class)
+                    OneWayLanes = oneWayLanes,
+                    LaneWidth = at.OneWay != 0 ? oneWayLane
                         : shared ? 0f : RoadCrossSection.TwoWayLaneWidth(seg.Width, leftBike, rightBike, back, fwd),
+                    BusFwd = BusCentre(at, seg.Width, 1), BusBwd = BusCentre(at, seg.Width, -1),
+                    BusOnly = at.Has(RoadAttrFlags.BusOnly), TrolleyWire = at.Has(RoadAttrFlags2.TrolleyWire),
                     Points = pts, Cumulative = cum, Class = seg.Class, Flags = seg.Flags, Kind = kind,
                     Width = seg.Width, KeyStart = keyStart, KeyEnd = keyEnd,
                     OneWay = seg.Attributes.OneWay,
                     Running = seg.Rail?.Running ?? 0,
                     Rail = seg.Rail,
                     Yield = seg.Attributes.Flags & (RoadAttrFlags.YieldAtStart | RoadAttrFlags.YieldAtEnd),
-                    RightLane = RoadCrossSection.RightLaneOffset(seg.Class, seg.Width,
-                        Math.Max(seg.Attributes.LanesForward, seg.Attributes.LanesBackward)),
-                    Transition = transitionOf?.GetValueOrDefault(seg),
+                    RightLane = rightLane,
+                    Transition = transition,
                 };
                 g.Edges.Add(edge);
                 if (edge.Transition is not null) g.Transitions++;
@@ -531,6 +576,7 @@ public sealed partial class LaneGraph
         CollectPlatforms(g, tiles, origin);   // #2063 phase 5
         var matched = new Dictionary<(LaneEdge, bool), float>();
         var unlit = new List<(RoadJunctionPath, LaneEdge)>();   // car paths of cores without lights (#1057: they give way to trams)
+        var busLit = new List<(RoadJunctionPath Path, LaneEdge Edge)>();   // bus paths at the lights (#1107)
         foreach (var tile in tiles)
         {
             var place = TilePlace.Of(origin, tile);
@@ -623,7 +669,8 @@ public sealed partial class LaneGraph
                 // a tram path at the lights (#1057): its trams are a movement the turning cars give way to; the trams drive it (BuildTrams)
                 if (jpath.Kind == JunctionPathKind.Tram && jpath.PointCount >= 2 && jpath.Signal >= 0 && jpath.Signal < sites.Length)
                     ways[jpath.Signal].Add((new ConflictWay(jpath.Points, jpath.Group, ConflictMover.Tram, jpath.Move, jpath.Width * 0.5f), null));
-                if (jpath.Kind != JunctionPathKind.Car || jpath.PointCount < 2) continue;
+                bool busPath = jpath.Kind == JunctionPathKind.Bus;   // #1107: a bus lane's path, for buses only
+                if (jpath.Kind != JunctionPathKind.Car && !busPath || jpath.PointCount < 2) continue;
                 int n = jpath.PointCount;
                 var pts = new Vector3[n];
                 var cum = new float[n];
@@ -639,7 +686,22 @@ public sealed partial class LaneGraph
                     Points = pts, Cumulative = cum, Class = jpath.Junction.Class, Width = Math.Max(jpath.Width, jpath.ToWidth), OneWay = 1, Connector = true,
                     KeyStart = place.Key(jpath.From.X, jpath.From.Y, jpath.From.Z), KeyEnd = place.Key(jpath.To.X, jpath.To.Y, jpath.To.Z),
                     Path = new JunctionPathInfo(jpath.Move, jpath.From.Offset, jpath.To.Offset, site, site is null ? -1 : jpath.Group),
+                    BusOnly = busPath,
                 };
+                if (busPath)
+                {
+                    // (#1107) not in the cars' graph: in its own list and ends, which only a bus's way on reads (Leaving with bus)
+                    g.BusPaths.Add(edge);
+                    Link(g._busIncident, edge.KeyStart, edge, true);
+                    Link(g._busIncident, edge.KeyEnd, edge, false);
+                    // its buses a movement the cars turning across the bus lane give way to (they read who is on its edge)
+                    if (site is not null)
+                    {
+                        ways[jpath.Signal].Add((new ConflictWay(jpath.Points, jpath.Group, ConflictMover.Bus, jpath.Move, jpath.Width * 0.5f), edge));
+                        busLit.Add((jpath, edge));
+                    }
+                    continue;
+                }
                 g.Edges.Add(edge);
                 g.Link(edge.KeyStart, edge, true);
                 g.Link(edge.KeyEnd, edge, false);
@@ -661,6 +723,10 @@ public sealed partial class LaneGraph
                 var approach = LaneApproach.Make(r.Lanes.ToArray(), site, r.SignalArm, r.Banned, r.LaneCentre, place.Out(r.Heading), r.AllowBlock);
                 g.Attach(approach, place.World(new Vector3(r.X, r.Y, r.Z)), matched);
             }
+            // a bus path at the lights from an arm with no car approach (#1107: a one-way out with a contraflow bus lane in, J24): the
+            // bus lane's own approach, so its buses stop at its line for their group
+            g.BusApproaches(busLit, sites, place);
+            busLit.Clear();
             for (int k = 0; k < sites.Length; k++)
             {
                 var signal = tile.Signals[k];
@@ -675,11 +741,140 @@ public sealed partial class LaneGraph
                 }
             }
         }
+        MarkTrolleyWires(g, tiles, origin);   // #1107
         return g;
     }
 
     /// <summary>The junction paths it holds (#818 phase 5).</summary>
     public int Paths { get; private set; }
+
+    // ---- bus lanes (#1107) ----------------------------------------------------------------------
+
+    /// <summary>
+    /// The centre of the bus lane a bus travelling <paramref name="travel"/> (+1 in drawing order, -1 against) drives, metres right of the
+    /// centreline in its travel: its kerb's lane inside a painted bike lane (<see cref="RoadSide.BusTravel"/> its way), else a lane on its
+    /// left edge going its way (a one-way's lane at the far kerb); NaN for none.
+    /// </summary>
+    internal static float BusCentre(RoadAttributes at, float width, int travel)
+    {
+        float half = width * 0.5f;
+        var (near, far) = travel > 0 ? (at.Right, at.Left) : (at.Left, at.Right);
+        static float Bike(RoadSide s) => s.HasLane ? s.BikeDm / 10f : 0f;
+        if (near.HasBusLane && near.BusTravel == travel) return half - Bike(near) - near.BusDm / 20f;
+        if (far.HasBusLane && far.BusTravel == travel) return -(half - Bike(far) - far.BusDm / 20f);
+        return float.NaN;
+    }
+
+    /// <summary>
+    /// A transition piece's attributes without the bus lanes its strips do not have (#1107): a side's lane stays only where a
+    /// <see cref="StripKind.BusLane"/> strip runs its way. Bus lanes the junction plan dropped are not driven as bus lanes there.
+    /// </summary>
+    internal static RoadAttributes WithoutPlannedAway(RoadAttributes at, RoadTransition tr)
+    {
+        if (!at.Left.HasBusLane && !at.Right.HasBusLane) return at;
+        bool Has(sbyte travel) => tr.Strips.Exists(x => x.Kind == StripKind.BusLane && x.Travel == travel);
+        if (at.Left.HasBusLane && !Has(at.Left.BusTravel)) at = at with { Left = at.Left with { BusDm = 0, BusTravel = 0 } };
+        if (at.Right.HasBusLane && !Has(at.Right.BusTravel)) at = at with { Right = at.Right with { BusDm = 0, BusTravel = 0 } };
+        return at;
+    }
+
+    /// <summary>
+    /// A one-way with a bus lane (#1107): its rightmost car lane's centre (m right of the centreline in its cars' travel) and the car
+    /// lanes' width, the <paramref name="lanes"/> lanes sharing the width less both edges' bike and bus lanes as the paint shares them.
+    /// </summary>
+    internal static (float Right, float Lane) OneWayBesideBus(RoadAttributes at, float width, int lanes)
+    {
+        float half = width * 0.5f;
+        float lo = -half + at.Left.EdgeLanes, hi = half - at.Right.EdgeLanes;
+        float lane = Math.Max(0.5f, hi - lo) / Math.Max(1, lanes);
+        return at.OneWay > 0 ? (hi - lane * 0.5f, lane) : (-(lo + lane * 0.5f), lane);
+    }
+
+    /// <summary>
+    /// The bus paths of a lit junction whose arm has no approach of the cars' (#1107: a one-way out with a contraflow bus lane in,
+    /// J24): the bus lane's own approach on the road arriving there, one lane of kind Bus with the paths' moves, its line at the
+    /// road's end where the paths start, so a bus stops there for its group (<see cref="Traffic"/> reads the group off its path).
+    /// Not in <see cref="Approaches"/> (the cars' counts).
+    /// </summary>
+    private void BusApproaches(List<(RoadJunctionPath Path, LaneEdge Edge)> paths, SignalSite[] sites, TilePlace place)
+    {
+        if (paths.Count == 0) return;
+        var wanted = new Dictionary<(LaneEdge, bool), (SignalSite Site, int Arm, SignalMoves Moves, float Centre)>();
+        foreach (var (jpath, edge) in paths)
+        {
+            if (edge.Path is not { Site: { } site, Group: >= 0 } info || info.Group >= site.Plan.Groups.Count) continue;
+            foreach (var (road, atStart) in Incident(edge.KeyStart))
+            {
+                bool forward = !atStart;   // driven toward the path's start
+                if (road.Path is not null || road.BusLane(forward) is not { } centre) continue;
+                if ((forward ? road.ApproachAtEnd : road.ApproachAtStart) is not null) continue;   // the cars' approach has its bus lane (J23)
+                int arm = site.Plan.Groups[info.Group].Arm;
+                var key = (road, forward);
+                wanted[key] = wanted.TryGetValue(key, out var w) ? w with { Moves = w.Moves | info.Move } : (site, arm, info.Move, centre);
+            }
+        }
+        foreach (var ((road, forward), (site, arm, moves, centre)) in wanted)
+        {
+            if (arm < 0 || arm >= site.Out.Length) continue;
+            var approach = LaneApproach.Make([new ApproachLane(0f, 0f, 0f, moves, ApproachLaneKind.Bus)], site, arm, SignalMoves.None, centre, site.Out[arm]);
+            approach.Stop = forward ? road.Points[^1] : road.Points[0];
+            if (forward) road.ApproachAtEnd = (approach, 0f);
+            else road.ApproachAtStart = (approach, 0f);
+            BusOnlyApproaches++;
+        }
+    }
+
+    /// <summary>The bus lanes' own approaches it made (#1107, <see cref="BusApproaches"/>).</summary>
+    public int BusOnlyApproaches { get; private set; }
+
+    /// <summary>A road counts as under a trolley wire when this share of its points has a trolley wire within <see cref="WireCell"/> or so (#1107).</summary>
+    private const float WiredShare = 0.6f, WireCell = 4f;
+
+    /// <summary>
+    /// The roads and bus paths under a trolleybus overhead (#1107, <see cref="LaneEdge.TrolleyWire"/>): besides the attribute's
+    /// (<see cref="RoadAttrFlags2.TrolleyWire"/>), those along a tile's trolley <see cref="CatenaryWire"/>s (a junction's core, a
+    /// line drawn without the tag), most of their points within a few metres of a wire.
+    /// </summary>
+    private static void MarkTrolleyWires(LaneGraph g, IEnumerable<RoadTile> tiles, OriginFrame origin)
+    {
+        HashSet<long>? cells = null;
+        foreach (var tile in tiles)
+        {
+            if (tile.CatenaryWires.Count == 0) continue;
+            var place = TilePlace.Of(origin, tile);
+            foreach (var w in tile.CatenaryWires)
+            {
+                if (w.Line != CatenaryLine.Trolley || w.Points.Length < 6) continue;
+                cells ??= new();
+                for (int i = 3; i + 2 < w.Points.Length; i += 3)
+                {
+                    var a = place.World(w.Points[i - 3], w.Points[i - 2], w.Points[i - 1]);
+                    var b = place.World(w.Points[i], w.Points[i + 1], w.Points[i + 2]);
+                    int n = Math.Max(1, (int)Math.Ceiling(a.DistanceTo(b) / (WireCell * 0.5f)));
+                    for (int k = 0; k <= n; k++) cells.Add(WireKey(a.Lerp(b, k / (float)n), 0, 0));
+                }
+            }
+        }
+        if (cells is null) return;
+        bool Near(Vector3 p)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++)
+                    if (cells.Contains(WireKey(p, dx, dz))) return true;
+            return false;
+        }
+        foreach (var list in (ReadOnlySpan<List<LaneEdge>>)[g.Edges, g.BusPaths])
+            foreach (var e in list)
+            {
+                if (e.TrolleyWire || e.Kind != MoverKind.Car) continue;
+                int n = Math.Max(1, (int)(e.Length / WireCell)), near = 0;
+                for (int k = 0; k <= n; k++) if (Near(e.Sample(e.Length * k / n).Pos)) near++;
+                if (near >= WiredShare * (n + 1)) e.TrolleyWire = true;
+            }
+    }
+
+    private static long WireKey(Vector3 p, int dx, int dz) =>
+        ((long)(Mathf.FloorToInt(p.X / WireCell) + dx) << 32) ^ (uint)(Mathf.FloorToInt(p.Z / WireCell) + dz);
 
     /// <summary>Half the depth of a zebra (m): RoadGen paints them 3 m deep (<c>TileRewriter.Crossings</c>).</summary>
     private const float ZebraHalf = 1.5f;
@@ -798,9 +993,11 @@ public sealed partial class LaneGraph
         else best.ApproachAtStart = (approach, bestBack);
     }
 
-    private void Link(long key, LaneEdge edge, bool atStart)
+    private void Link(long key, LaneEdge edge, bool atStart) => Link(_incident, key, edge, atStart);
+
+    private static void Link(Dictionary<long, List<(LaneEdge Edge, bool AtStart)>> into, long key, LaneEdge edge, bool atStart)
     {
-        if (!_incident.TryGetValue(key, out var list)) _incident[key] = list = new();
+        if (!into.TryGetValue(key, out var list)) into[key] = list = new();
         list.Add((edge, atStart));
     }
 
@@ -875,6 +1072,7 @@ public sealed partial class LaneGraph
             {
                 for (int i = range.Item1; i < range.Item2; i++) edges[i].ShiftOnce(shift, pass);
             });
+        foreach (var e in BusPaths) e.ShiftOnce(shift, pass);   // #1107
         foreach (var a in Approaches) a.Stop = shift.Point(a.Stop);
         foreach (var s in Signals) s.Shift(shift);
         foreach (var sw in Switches.Values) sw.Shift(shift);   // #2063 phase 4
@@ -894,26 +1092,39 @@ public sealed partial class LaneGraph
     /// into neighbouring 0.5 m cells, and a road then "ended" there — measured on the Mollendruz pass,
     /// traffic turned round on the spot in mid-road in front of the racers (#85).
     /// </summary>
-    private IEnumerable<(LaneEdge Edge, bool AtStart)> Incident(long key)
+    private IEnumerable<(LaneEdge Edge, bool AtStart)> Incident(long key) => Incident(_incident, key);
+
+    private static IEnumerable<(LaneEdge Edge, bool AtStart)> Incident(Dictionary<long, List<(LaneEdge Edge, bool AtStart)>> ends, long key)
     {
+        if (ends.Count == 0) yield break;
         int x = (int)(key >> 32), z = (int)(uint)key;
         for (int dx = -1; dx <= 1; dx++)
             for (int dz = -1; dz <= 1; dz++)
-                if (_incident.TryGetValue(((long)(x + dx) << 32) ^ (uint)(z + dz), out var list))
+                if (ends.TryGetValue(((long)(x + dx) << 32) ^ (uint)(z + dz), out var list))
                     foreach (var end in list) yield return end;
     }
 
-    /// <summary>Everything leaving a junction that may be driven away from it.</summary>
-    public IEnumerable<(LaneEdge Edge, bool Forward)> Leaving(long key)
+    /// <summary>
+    /// Everything leaving a junction that may be driven away from it. A car never takes a bus-only road (#1107); a bus
+    /// (<paramref name="bus"/>) does, and the junction's bus paths, and a one-way against its cars along a contraflow bus lane.
+    /// </summary>
+    public IEnumerable<(LaneEdge Edge, bool Forward)> Leaving(long key, bool bus = false)
     {
         foreach (var (edge, atStart) in Incident(key))
         {
             bool forward = atStart;   // leaving from its start means driving in drawing order
-            if (edge.OneWay == 1 && !forward) continue;
-            if (edge.OneWay == -1 && forward) continue;
+            if (bus ? !edge.BusMay(forward) : edge.BusOnly || edge.OneWay == 1 && !forward || edge.OneWay == -1 && forward) continue;
             yield return (edge, forward);
         }
+        if (!bus) yield break;
+        foreach (var (edge, atStart) in Incident(_busIncident, key))
+            if (atStart) yield return (edge, true);
     }
+
+    /// <summary>The junctions' bus paths (#1107, <c>JPTH</c> Bus): one-way edges a bus takes from its bus lane, not in <see cref="Edges"/>.</summary>
+    public List<LaneEdge> BusPaths { get; } = new();
+
+    private readonly Dictionary<long, List<(LaneEdge Edge, bool AtStart)>> _busIncident = new();
 
     /// <summary>Everything that may be driven into a junction (for <c>--trafficcheck --feed</c>, #353).</summary>
     public IEnumerable<(LaneEdge Edge, bool Forward)> Entering(long key)
@@ -921,6 +1132,7 @@ public sealed partial class LaneGraph
         foreach (var (edge, atStart) in Incident(key))
         {
             bool forward = !atStart;   // arriving at its end means driving in drawing order
+            if (edge.BusOnly) continue;   // (#1107) no car comes off a bus-only road
             if (edge.OneWay == 1 && !forward) continue;
             if (edge.OneWay == -1 && forward) continue;
             yield return (edge, forward);
