@@ -30,7 +30,9 @@ public static class RailSwitches
     private const double RailHead = 0.07;
 
     /// <summary>A written track: its plan, heights, flags, id, whether the block writes it, its rail record (#2063 phase 5: running, partner, number).</summary>
-    public sealed record Track(IReadOnlyList<Vec2> Plan, Func<Vec2, double> Height, RoadFlags Flags, ulong TrackId, bool Write, RoadRail? Rail = null);
+    /// <param name="LineM">The along-line metre (its line keys) at the plan's first point, increasing along it; null with no keys (#2063 phase 6, the block grid and signal ids).</param>
+    public sealed record Track(IReadOnlyList<Vec2> Plan, Func<Vec2, double> Height, RoadFlags Flags, ulong TrackId, bool Write, RoadRail? Rail = null,
+        double? LineM = null);
 
     /// <summary>An OSM rail node on the plane (<c>osm_rail_nodes.tsv</c>: switch or buffer_stop).</summary>
     public sealed record OsmNode(string Kind, Vec2 At, string Value, string Ref, long Id);

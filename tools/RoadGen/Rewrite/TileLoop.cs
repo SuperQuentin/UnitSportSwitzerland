@@ -97,6 +97,7 @@ public sealed class Lv95TileLoop : ITileLoop
             Parking = id => RawParking.Read(parkDir, id),
             Overlay = data.Overlay, OsmRail = data.Rail, Cantons = data.Cantons,
             RailNodes = data.RailNodes?.SwitchNodes((e, n) => (e, n)) ?? [],
+            RailSignals = data.RailNodes?.Signals((e, n) => (e, n)) ?? [],
             RailPlatforms = data.RailNodes?.Platforms((e, n) => (e, n)) ?? [], RailStations = data.RailStations?.On((e, n) => (e, n)) ?? [],
             SignalSites = TileRewriter.SignalSites.From(osmNodes),
             Restrictions = TileRewriter.Restrictions.From(osmNodes),   // turns forbidden at an approach (#353)

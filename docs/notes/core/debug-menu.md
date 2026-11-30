@@ -54,7 +54,10 @@
   each switch's diverging route (orange, 20 m), toe (white bar) and frog (yellow bar), crossings as a magenta cross, a label
   (radius, speed, hand, OSM ref) on the 40 nearest. `platforms` (phase 5): each platform's outline at its top (OSM cyan, an
   island green, generated orange), its edges yellow along their tracks, a label "station · ref (track numbers)" on the 20 nearest
-  (`LaneGraph.Platforms`). Phase 6 adds `blocks` (`docs/plans/rail-network.md`).
+  (`LaneGraph.Platforms`). `blocks` (phase 6, `RailDebug.Blocks`): each block's tracks its own colour, half a metre to the right
+  of its direction (both directions show on a single track), red while a train holds them; each signal a post on its mast's side
+  with an arrow the way its trains run (white, OSM's cyan) and a label "name role" (red at stop) on the 40 nearest. Redrawn when
+  an aspect changes (`Traffic.AspectVersion`).
 - **Traffic** (#971, `world/traffic-generators`): `paths` draws every car's way ahead on the lanes it drives (a generated
   car's to its destination in that destination's colour), `endpoints` the traffic endpoints. "Traffic tool" hands an admin
   the held tool that places, edits and removes generators and destinations (`items/traffic-tool`); "Remove all endpoints";
