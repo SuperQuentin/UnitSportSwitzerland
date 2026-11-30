@@ -31,6 +31,11 @@ export interface Scene {
   stale: Set<string> | "all" | null;
   /** The tiles the last build replaced, outlined while `alpha` fades from 1 to 0. */
   flash: { tiles: Set<string>; alpha: number } | null;
+  /**
+   * #2150: the newest edit's preview while its exact build runs (RoadGen's junctions for the edit's roads alone, not exact): drawn
+   * over the grey of the stale tiles and the tiles it covers ("e,n"), hatched and labelled, instead of the plain preview there.
+   */
+  preview?: { layers: Layer[]; tiles: Set<string> } | null;
   selection: Selection;
   hoverRoad: string | null;
   hoverNode: Pt | null;
@@ -112,20 +117,31 @@ export class Renderer {
       for (const c of sc.design.crossings) this.zebra(sc.design, c.road, c.along, s);
     } else {
       // only the tiles a running rebuild will replace: the build grey there, the preview over it
-      if (sc.stale instanceof Set && sc.stale.size > 0) {
+      const greyed = sc.stale instanceof Set ? new Set([...sc.stale, ...(sc.preview?.tiles ?? [])]) : null;
+      if (greyed && greyed.size > 0) {
         ctx.save();
-        this.tilePath(sc.stale);
+        this.tilePath(greyed);
         ctx.clip();
         ctx.fillStyle = "#dfe8cf";
         ctx.fill();
         ctx.filter = "grayscale(1)"; ctx.globalAlpha = 0.45;
         drawLayers(ctx, sc.built!.layers, s);
         ctx.filter = "none"; ctx.globalAlpha = 1;
-        for (const r of sc.design.roads) this.road(r, s);
-        for (const c of sc.design.crossings) this.zebra(sc.design, c.road, c.along, s);
+        if (sc.preview) {
+          // #2150: RoadGen's preview of the edit's roads, hatched: its junctions are the planner's, but what lies beyond it was
+          // left out, so it is not the result (the label says so in words too, in the status)
+          drawLayers(ctx, sc.preview.layers, s);
+          // the stripes in screen pixels whatever the zoom (the clip stays where it was set)
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.fillStyle = this.hatch();
+          ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        } else {
+          for (const r of sc.design.roads) this.road(r, s);
+          for (const c of sc.design.crossings) this.zebra(sc.design, c.road, c.along, s);
+        }
         ctx.restore();
         this.planTransform();
-        this.tilePath(sc.stale);
+        this.tilePath(greyed);
         ctx.strokeStyle = "rgba(60,70,50,0.5)"; ctx.lineWidth = 1.5 / s; ctx.setLineDash([6 / s, 4 / s]);
         ctx.stroke();
         ctx.setLineDash([]);
@@ -164,6 +180,24 @@ export class Renderer {
   }
 
   /** The km tiles ("i,j" from the area's origin) as one path of squares, in plan space. */
+  private hatchPattern: CanvasPattern | null = null;
+
+  /** #2150: thin diagonal stripes over a preview (not the result yet), a dark grey that reads on asphalt and grass alike. */
+  private hatch(): CanvasPattern | string {
+    if (!this.hatchPattern) {
+      const c = document.createElement("canvas");
+      c.width = c.height = 12;
+      const g = c.getContext("2d")!;
+      g.strokeStyle = "rgba(35,40,55,0.32)";
+      g.lineWidth = 2;
+      g.beginPath();
+      for (const o of [-12, 0, 12]) { g.moveTo(o, 12); g.lineTo(o + 12, 0); }
+      g.stroke();
+      this.hatchPattern = this.ctx.createPattern(c, "repeat");
+    }
+    return this.hatchPattern ?? "rgba(35,40,55,0.12)";
+  }
+
   private tilePath(tiles: Set<string>) {
     const { ctx } = this;
     ctx.beginPath();

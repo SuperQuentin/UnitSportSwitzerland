@@ -550,7 +550,7 @@ public static class TrainMeshBuilder
         var panel = new CockpitKit.Panel(face, eye, Frame);
         const float speedR = 0.085f, gaugeR = 0.062f, gaugeOff = 0.25f;
         // the board stands on the desk: down past the dials into its top
-        m.Box(face - panel.N * 0.03f - panel.Up * 0.06f, new Vector3(0.76f, 0.33f, 0.05f), DeskTop, panel.Basis);
+        m.Box(face - panel.Basis.Z * 0.03f - panel.Up * 0.06f, new Vector3(0.76f, 0.33f, 0.05f), DeskTop, panel.Basis);
 
         float full = RollingStock.SpeedoKmh(topKmh);
         float step = full > 100f ? 10f : 5f;

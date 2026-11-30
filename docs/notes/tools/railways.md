@@ -73,4 +73,23 @@
   Trains: `LaneGraph.Switches` (`SwitchSite`: legs' roles and chords 20 m out, `LegOf`, `Allows`); `Traffic.NextTrack` takes
   only legal moves at a recorded switch (trunk to straight/diverging and back; a diamond's pairs; a slip's far side), the 45 deg
   rule elsewhere. Rendering the switch is #2087's (`RoadTile.Switches`).
+- **Stations and platforms (#2063 phase 5, `Network/RailPlatforms`, sections `RSTN`/`RPLT`, `RoadStation`/`RoadPlatform`)**:
+  stations from TLM `tlm_oev_haltestelle` "Haltestelle Bahn" within 30 m of a `verkehrsmittel` Bahn row (TerrainPreprocessor
+  `--rail-stations` -> `<temp>/rail_stations.tsv`; trams and the metro, also "Haltestelle Bahn", left to #1057), id from the ATLAS
+  number. OSM `platform`/`platform_edge` ways and multipolygon relations' outer rings (`osm_rail_nodes.tsv`, outline column;
+  `covered`/`shelter` tags -> Covered) within
+  250 m of a station (its name first): outline sampled every 1 m, an edge where it runs parallel (20 deg) to a written track within
+  2.5 m over 15 m or a quarter of its length; From/To the outline projected on the track, offset the median near-side distance, at least 1.60 m (metre gauge 1.25 m: rough
+  outlines lie closer than a train's half width, Lausanne's down to 1.16 m); a
+  line is a 4 m platform away from its nearest track; edges facing each other an island. A station with none: generated 150 m x
+  3.5 m side platforms beside each track within 60 m that has a direction of running (else the nearest), away from its partner,
+  1.70 m off (metre gauge 1.35 m); never over a track (left out when tracks stand on both sides) nor over a stretch another
+  platform holds (two TLM stops of one station share). Heights 0.55 / 0.35 m unless OSM tags one; the top is the track line +
+  0.18 + height. Edges tied per finished tile (`ResolvePlatformEdges`: From/To along the tile's segment, past its ends where the
+  platform runs into the next tile). Measured on Lausanne (15 tiles, with the relations): 6 stations, 10 OSM platforms (8 islands, 8 covered), none generated,
+  21 edges; OSM offset measured median 1.58 m (p10 1.25, p90 1.84), 8 edges moved out to the least offset; 19 of 21 edges within
+  0.5 m of their outline (samples p50 0.18 m, p90 0.54 m); every station with an edge (one sharing a neighbour's). Lausanne
+  (8501120): platforms 1/70, 3/4, 5/6, 7/8, all islands. Before the relations were read, 4 OSM and 3 generated.
+  `RoadGen --platform-check [--list]`: every station has an edge (its own, or a neighbour's within 150 m), OSM edges against their
+  outline. Debug view `platforms`.
 

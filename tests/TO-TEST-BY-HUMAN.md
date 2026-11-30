@@ -7,6 +7,20 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## The server's traffic on two clients (#2062 P3)
+
+A server with `--servertraffic` (the junction fixture, or real leaves with `--chunks D:/...`), two windowed clients, Cartoon, `--date 2027-07-15 --time 12`.
+- [ ] Stand at a junction on both clients side by side → the same cars, in the same paints, at the same places; they turn, stop at the lights and pull away smoothly, never jumping or stuttering
+- [ ] Walk into a car's way, then drive a car next to the traffic → the cars are solid on the client (you bump into them); note what the server's cars do about you (stopping for a client's car is P5)
+- [ ] Fly 1 km away and come back → the cars there go and new ones come in without a pop at close range
+
+## Rail platforms debug view ([#2147](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2147), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
+
+On a region rewritten with this PR (after `--rail-stations` and a fresh `--osm-overlay`), in a window, at Prilly-Malley (`--at 2535850,1153150`) and Lausanne (`--at 2537870,1152045`).
+
+- [ ] F9, Traffic → "Rail platforms" → cyan outlines (OSM) along the platforms you see on the ground, each with a yellow edge line on the track side about 1.7 m from the track centre, and a readable "Prilly-Malley · 1" label; nothing drawn over a track.
+- [ ] At Lausanne → four green island outlines (refs 1/70, 3/4, 5/6, 7/8) on the real platforms, yellow edges on both sides, no edge line on a track.
+
 ## Boarding a server-run vehicle (#2105 B1, the contract)
 
 Online, with a server-run test bus (`--transitcheck server` on the server, then walk up to the bus beside you).
@@ -53,7 +67,15 @@ Build and serve as above (or `PAGE_ONLY=1` with a native `region.json` beside `i
 
 - [ ] Play at 1x, 4x and 10x over the whole region and at a junction → cars move smoothly, the page stays responsive (10x is about half a core with ~2,800 cars); the lights' colours match the cars stopping and going.
 - [ ] Watch a few cycles at J1, J7 (double left) and J13 (artery) → queues form at red and start car by car on green, cars change into pockets before the line, left turns wait for gaps where they must, nobody drives through another car.
-- [ ] Change the seed, Restart, untick Cars → the traffic starts again from empty roads (the same seed looks the same), the scrubber works again with cars off.
+- [ ] Change the seed, Restart, untick Traffic → the traffic starts again from empty roads (the same seed looks the same), the scrubber works again with traffic off.
+
+## Riders, walkers and trams on the lights page ([#2104](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2104), [#2101](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2101))
+
+As above, visible. Checked headless only (screenshots and a GIF of J15).
+
+- [ ] At J14, J15 and J17 (trams) watch two cycles → riders keep to the bike lanes and stop at their own lines, walkers cross only on their green (a two-stage crossing waits on the island), turning cars wait for the walkers on their crosswalk, trams stop at the stop (yellow dot while the doors are open) and at their red, no one drives through anyone.
+- [ ] Untick Riders, then Walkers, then Trams → that mode stops coming and disappears, the counts say so; tick them again → they come back.
+- [ ] Zoomed out to the whole region → riders and walkers stay readable as small figures, the page stays responsive at 4x.
 
 ## The road editor in the browser ([#2089](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2089), [#2086](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2086))
 
@@ -91,7 +113,14 @@ After RoadGen rewrites the Geneva tiles with `transit_lines.json` in the chunks 
 - [ ] Walk line 8 from Cornavin to Rive (Mont-Blanc, Métropole stops) → the bus stop pole (the stop furniture's town bus pole) stands on the footway at each stop, on the right of the buses' way, facing them, none in the road or inside a building.
 - [ ] Look at Veyrier, douane (the terminus loop) → its sign stands where the buses end, not across the road from them (the platform lies left of the route there).
 
-## Rail infrastructure models ([#2099](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2099), [#2087](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2087))
+## Railway platforms in game ([#2087](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2087))
+
+On a region rewritten with #2063 phase 5 (an E: copy until D: is), `--frame flat`, Lausanne station:
+
+- [ ] Walk from the station's underpass stairs or a ramp onto a platform: you stand on its top, walk its length, step down its sloped end; never sink into it or float over it.
+- [ ] The white line runs 80 cm from the edge along the track, the coping along the edge; a train (#71 later) would not overlap the edge.
+
+[#2099](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2099), [#2087](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2087))
 
 Model viewer, Cartoon: `--models --modelsonly Railway`.
 

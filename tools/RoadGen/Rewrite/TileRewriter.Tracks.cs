@@ -150,6 +150,63 @@ public static partial class TileRewriter
             }).ToArray();
     }
 
+    /// <summary>
+    /// Ties each edge of the tile's platforms (#2063 phase 5) to the tile's rail segment carrying its track id nearest the edge's
+    /// middle, and measures its <c>From</c>/<c>To</c> along that segment from its first point: the edge's two ends on the track
+    /// (<paramref name="ends"/>, in the lines' frame, moved into the tile by <paramref name="dx"/>, <paramref name="dz"/>) projected
+    /// onto it, past its ends where the platform runs on into the next tile's piece. An edge whose track is in another tile keeps -1
+    /// and the metres along the track's whole line.
+    /// </summary>
+    private static void ResolvePlatformEdges(RoadTile tile, Dictionary<RoadPlatform, (float AX, float AZ, float BX, float BZ)[]> ends, float dx, float dz)
+    {
+        if (tile.Platforms.Count == 0) return;
+        foreach (var pl in tile.Platforms)
+        {
+            if (!ends.TryGetValue(pl, out var e) || e.Length != pl.Edges.Length) continue;
+            var edges = pl.Edges.ToArray();
+            for (int k = 0; k < edges.Length; k++)
+            {
+                var (ax, az, bx, bz) = (e[k].AX + dx, e[k].AZ + dz, e[k].BX + dx, e[k].BZ + dz);
+                float mx = (ax + bx) / 2, mz = (az + bz) / 2;
+                int best = -1;
+                float bestD = 0.5f;
+                for (int i = 0; i < tile.Segments.Count; i++)
+                {
+                    var seg = tile.Segments[i];
+                    if (seg.Class != RoadClass.Railway || seg.Rail?.TrackId != edges[k].TrackId || seg.PointCount < 2) continue;
+                    float d = Project(seg, mx, mz).Dist;
+                    if (best < 0 || d < bestD) (best, bestD) = (i, d);
+                }
+                if (best < 0) { edges[k] = edges[k] with { Segment = -1 }; continue; }
+                var s = tile.Segments[best];
+                float from = Project(s, ax, az).Along, to = Project(s, bx, bz).Along;
+                edges[k] = edges[k] with { Segment = best, From = Math.Min(from, to), To = Math.Max(from, to) };
+            }
+            pl.Edges = edges;
+        }
+
+        // metres along the segment's drawing of its nearest point; before its first point and past its last along their pieces
+        static (float Dist, float Along) Project(RoadSegment seg, float x, float z)
+        {
+            var p = seg.Points;
+            int n = seg.PointCount;
+            float bestDist = float.MaxValue, along = 0, at = 0;
+            for (int i = 1; i < n; i++)
+            {
+                float x0 = p[(i - 1) * 3], z0 = p[(i - 1) * 3 + 2], ux = p[i * 3] - x0, uz = p[i * 3 + 2] - z0;
+                float l = MathF.Sqrt(ux * ux + uz * uz);
+                if (l < 1e-5f) continue;
+                float t = ((x - x0) * ux + (z - z0) * uz) / l;
+                float tc = Math.Clamp(t, i == 1 ? float.NegativeInfinity : 0, i == n - 1 ? float.PositiveInfinity : l);
+                float fx = x0 + ux / l * tc, fz = z0 + uz / l * tc;
+                float d = MathF.Sqrt((fx - x) * (fx - x) + (fz - z) * (fz - z));
+                if (d < bestDist) (bestDist, along) = (d, at + tc);
+                at += l;
+            }
+            return (bestDist, along);
+        }
+    }
+
     /// <summary>A segment's points on the plane (tile-local x, z to east, north).</summary>
     private static List<Vec2> PlanOf(RoadSegment seg, TileId tile)
     {

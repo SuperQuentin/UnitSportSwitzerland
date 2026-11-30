@@ -351,18 +351,26 @@ public partial class Traffic
     /// A tram of <paramref name="lengths"/>.Length box sections (#1060, each <see cref="TramLook"/>'s width and height, its own
     /// length, <paramref name="gap"/> m between them) with its head <paramref name="arc"/> m along <paramref name="edge"/>, going
     /// <paramref name="forward"/>, at <paramref name="cruise"/> m/s: a <see cref="Vehicle"/> like a train, its sections at fixed
-    /// offsets on one route. Added to the trams. Its livery at random, or <paramref name="livery"/> (a line's, #2070).
+    /// offsets on one route. Added to the trams. Its livery at random, or <paramref name="livery"/> (a line's, #2070). With
+    /// <paramref name="model"/> (a timetabled tram, #2071) drawn as that detailed model (<paramref name="lengths"/> and
+    /// <paramref name="gap"/> its spec's), each section a unit; as the box sections where the factory fails.
     /// </summary>
-    private Vehicle AddTram(LaneEdge edge, bool forward, float arc, float[] lengths, float gap, float cruise, int? livery = null)
+    private Vehicle AddTram(LaneEdge edge, bool forward, float arc, float[] lengths, float gap, float cruise, int? livery = null,
+        Avatar.Transit.TransitVehicleKind? model = null)
     {
         var offsets = new float[lengths.Length];
-        var units = new Node3D[lengths.Length];
         int look = livery ?? _rng.Next();
+        Avatar.Transit.TransitVehicle? drawnModel = null;
+        // (undrawn, #2062 P1: no model built; the box sections' bare bodies below)
+        var units = model is { } kind && Drawn ? ModelUnits(kind, TramLook.Drawn, "Tram", out drawnModel) : null;
+        bool boxes = units is null;
+        units ??= new Node3D[lengths.Length];
         float back = 0f;
         for (int i = 0; i < lengths.Length; i++)
         {
             offsets[i] = back + lengths[i] * 0.5f;
             back += lengths[i] + gap;
+            if (!boxes) continue;
             var size = new Vector3(TramLook.Size.X, TramLook.Size.Y, lengths[i]);
             // (undrawn, #2062 P1: no mesh built; BoxUnit makes a bare body)
             var (body, lamps) = Drawn ? Avatar.TrafficModeMeshBuilder.TramSection(look, lengths[i], i == 0, i == lengths.Length - 1,
@@ -371,7 +379,14 @@ public partial class Traffic
             units[i].Name = $"Tram{i}";
         }
         var route = new Route(edge, forward, forward ? arc : edge.Length - arc);
-        var v = new Vehicle(route, cruise, offsets, units) { UnitHalf = lengths[0] * 0.5f - 1f };
+        var v = new Vehicle(route, cruise, offsets, units) { UnitHalf = lengths[0] * 0.5f - 1f, Model = drawnModel };
+        // a model's sections each turned between its own ends (#2071: a Flexity's 4.6 m middle modules are not its head's 11 m)
+        if (model is not null)
+        {
+            var halves = new float[lengths.Length];
+            for (int i = 0; i < halves.Length; i++) halves[i] = Mathf.Max(1f, lengths[i] * 0.5f - 1f);
+            v.Halves = halves;
+        }
         AddVehicle(v);
         _trams.Add(v);
         return v;
