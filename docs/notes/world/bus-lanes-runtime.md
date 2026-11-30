@@ -86,7 +86,6 @@ drive them, take their junction paths on their own signal groups, and the cars k
   the current RoadGen (a data job, not this PR). The 40 % in lane is the attributes' lanes ending on every transition piece.
 - **The 2500050,1118556 car**: a transition piece (2500062,1118544, line 8's right turn) whose road attributes say `L 3.5` bus lane
   while its strips have none: the plan has car lanes there, so the car was legal. Now `LaneGraph` trusts a transition's strips over
-  `RoadSide` (`Planned`): a bus lane counts on a transition only where a `BusLane` strip goes that way; one the plan dropped is kept
-  as `DroppedBusFwd/Bwd` only for the probe, which counts cars in it apart ("in one the junction plan dropped (legal)"). Buses no
-  longer aim for such a lane either. Not yet done: the same rule at a mouth without a transition (an approach whose `LANE` record
-  has no `Bus` lane while the road's attributes have one).
+  `RoadSide` (`WithoutPlannedAway`): a bus lane counts on a transition only where a `BusLane` strip goes that way, so buses no longer
+  aim for a lane that is not planned and the probe splits the cars' seconds. Not yet done: the same rule at a mouth without a
+  transition (an approach whose `LANE` record has no `Bus` lane while the road's attributes have one).

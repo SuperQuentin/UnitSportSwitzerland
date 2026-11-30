@@ -287,7 +287,7 @@ public partial class BusProbe : Node
         float share = t.BusOnLaneRoad > 0f ? t.BusInLane / t.BusOnLaneRoad : 0f;
         GD.Print($"[{Tag}] bus lanes: buses {t.BusInLane:F0} of {t.BusOnLaneRoad:F0} s on roads with a bus lane their way in it ({share:P0}); "
             + $"bus paths taken {t.BusPathsTaken}, the cars' paths {t.BusCarPathsTaken}; at red {t.BusRedStops} ({t.BusGroupStops} on a bus group), red runs {t.BusRedRuns}; "
-            + $"cars {t.CarOnBusLaneRoad:F0} s on roads with one, in it {t.CarInBusLane:F1} s ({t.CarBusLaneEntries} times), in one the junction plan dropped (legal) {t.CarInDroppedBusLane:F1} s; trolleybus poles lowered {t.PolesLowered}, raised {t.PolesRaised}");
+            + $"(and {t.BusLaneDropped:F0} s where the junction plan dropped it); cars {t.CarOnBusLaneRoad:F0} s on roads with one, in it {t.CarInBusLane:F1} s ({t.CarBusLaneEntries} times), in a lane the plan dropped {t.CarInDroppedLane:F1} s, easing out of one {t.CarEasingOut:F1} s; trolleybus poles lowered {t.PolesLowered}, raised {t.PolesRaised}");
         if (failure is null && _lanes)
             failure = t.BusOnLaneRoad <= 0f ? "no bus drove a road with a bus lane"
                 : share < LaneShare ? $"the buses kept to their bus lanes {share:P0} of the time (fails under {LaneShare:P0})"
