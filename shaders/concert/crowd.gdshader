@@ -6,7 +6,8 @@
 // The wristbands (#986): each band tests its person against the IR emitters' cones (ir, world
 // frame, Wristbands.cs) and lights in the colour of the strongest that covers it, or in the
 // transmitter's (bands_all) when that is brighter. Only the band's vertices pay for the test.
-// Hard electronic (#2130, hard_state.x = 1): a right arm (alpha 0.6, folded away on any other song)
+// Hands up in a chorus (#2166): half the crowd swings that right arm up, the band on its wrist.
+// Hard electronic (#2130, hard_state.x = 1): a right arm (alpha 0.6, folded away unless it is up)
 // pumps a fist on every kick; a break sways them and raises phones (the band lit white); they crouch
 // into the drop and jump on it, the wave rolling out from the stage at WAVE m/s; seeded small groups
 // shuffle or jumpstyle. Nothing per person on the CPU: two uniforms, set when they change.
@@ -92,10 +93,10 @@ void vertex() {
 		// the drop: everyone jumps, fists up, on the beat as it reaches them
 		jump = wave * 0.5 * pow(abs(sin(3.14159 * (beat - late * hard_stage.w))), 1.5);
 		arm = mix(arm, 3.0, wave);
-	}
+	} else arm = raised * 2.8;
 	if (is_band) {
 		// the person's wrist in the world (the instance's own transform is in MODEL_MATRIX)
-		vec3 p = (MODEL_MATRIX * vec4(hard ? swing(WRIST, arm) : WRIST + vec3(0.0, raised, 0.0), 1.0)).xyz;
+		vec3 p = (MODEL_MATRIX * vec4(swing(WRIST, arm), 1.0)).xyz;
 		vec3 lit = vec3(0.0);
 		float best = 0.0;
 		for (int k = 0; k < ir_count; k++) {
@@ -124,15 +125,10 @@ void vertex() {
 		// a lit LED reads bigger than its plastic: the band swells with its light
 		float glow = max(lit.r, max(lit.g, lit.b)) * best;
 		VERTEX = vec3(0.27, 0.84, 0.0) + (VERTEX - vec3(0.27, 0.84, 0.0)) * (1.0 + 0.8 * glow);
-		if (hard) VERTEX = swing(VERTEX, arm);
-		else {
-			// up with the hand in a chorus
-			VERTEX.y += raised * 1.0;
-			VERTEX.x -= raised * 0.04;
-		}
+		VERTEX = swing(VERTEX, arm);
 	}
-	// the arm is there for hard songs only: folded into the shoulder otherwise
-	if (is_arm) VERTEX = hard ? swing(VERTEX, arm) : SHOULDER;
+	// the arm is there for hard songs and hands up only: folded into the shoulder otherwise
+	if (is_arm) VERTEX = hard || raised > 0.0 ? swing(VERTEX, arm) : SHOULDER;
 	if (seated > 0.0) {
 		if (VERTEX.y > 0.8) VERTEX.y -= 0.45 * seated;
 		else VERTEX.y *= 1.0 - 0.5625 * seated;
@@ -158,8 +154,6 @@ void vertex() {
 		float sway = sin((beat * 0.5 + seed) * 6.2832) * 0.06 * (0.3 + energy) * VERTEX.y;
 		VERTEX.x += sway;
 		VERTEX.y += hop;
-		// hands in the air: the shirt's top corners rise in a chorus
-		if (COLOR.a > 0.9 && VERTEX.y > 1.3 && arms_up > 0.0) VERTEX.y += arms_up * 0.45 * step(0.5, fract(seed * 7.0));
 	}
 	flash = seed;
 }
