@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+
+  <!--
+    #2061: RoadGen in the browser (phase 1 of #2066's road-drawing web app). A browser-wasm host for RoadGen and TerrainFormat,
+    run in a Web Worker by tools/traffic-web. Build it with tools/traffic-web/build.sh (needs the wasm-tools workload; AOT=1 for
+    the AOT build), never under the project folder: its output goes where the script says. Notes: docs/notes/tools/roadgen-wasm.md
+  -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>UnitSport.Tools.RoadGenWasm</RootNamespace>
+    <!-- [JSExport]'s generated marshalling -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- French locale machine, and no ICU data to download -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- single-threaded: RoadGen and TerrainFormat use no threads, and a threaded runtime needs cross-origin isolation headers -->
+    <WasmEnableThreads>false</WasmEnableThreads>
+    <WasmEmitSymbolMap>false</WasmEmitSymbolMap>
+    <!-- AOT=1: compile to WebAssembly ahead of time (wasm-tools workload); else the IL interpreter -->
+    <RunAOTCompilation Condition="'$(AOT)' == '1'">true</RunAOTCompilation>
+    <!-- no Blazor-style fingerprints on the file names: tools/traffic-web loads _framework/dotnet.js by name -->
+    <WasmFingerprintAssets>false</WasmFingerprintAssets>
+    <!-- RoadGen is a console tool (an exe): referenced here as the library it also is -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RoadGen\RoadGen.csproj" />
+    <ProjectReference Include="..\TerrainFormat\TerrainFormat.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- #2088: what the browser does without (2 MB brotli): the EGM2008 geoid grid (only the cube leaves read it) and RoadGen's
+         built-in cantons (a design brings its own zones). The libraries' ILLink.Substitutions.xml drop them when trimmed. -->
+    <RuntimeHostConfigurationOption Include="UnitSport.Terrain.Format.Egm2008.IsSupported" Value="false" Trim="true" />
+    <RuntimeHostConfigurationOption Include="UnitSport.Tools.RoadGen.EmbeddedCantons.IsSupported" Value="false" Trim="true" />
+  </ItemGroup>
+
+</Project>

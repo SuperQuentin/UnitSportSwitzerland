@@ -98,7 +98,7 @@ public static partial class Preprocessor
                 case "--no-hash" or "--manifest-hash" or "--osm-check" or "--fields-check" or "--export-route-keys"
                     or "--dem-check" or "--rgealti-check" or "--dem-probe"
                     or "--osm-overlay" or "--landings-file" or "--airports-file" or "--sitg-signs"
-                    or "--pois" or "--pois-file" or "--poisstats" or "--wikidata" or "--venues" or "--givers":
+                    or "--pois" or "--pois-file" or "--poisstats" or "--wikidata" or "--venues" or "--givers" or "--transit" or "--transit-check":
                     return false;
             }
         }
@@ -146,6 +146,8 @@ public static partial class Preprocessor
         if (CubeFeatureStage.Wants(args)) return CubeFeatureStage.Run(args);
         // the levels the game ships, on their own
         if (CubeSubset.Wants(args)) return CubeSubset.Run(args);
+        // a timetabled bus line from GTFS, OSM and swissTLM3D into transit_lines.json (#2064)
+        if (TransitStage.Wants(args)) return TransitStage.Run(args);
 
         void SetStage(string stage) { if (writer != null) writer.Stage = stage; }
 
@@ -174,6 +176,8 @@ public static partial class Preprocessor
         bool landingsOnly = false;
         // tram stops (#1057): standalone with --tram-stops (needs --out and --tlm), into <out>_temp/tram_stops.tsv for RoadGen
         bool tramStopsOnly = false;
+        // railway stations (#2063 phase 5): standalone with --rail-stations (needs --out and --tlm), into <out>_temp/rail_stations.tsv
+        bool railStationsOnly = false;
         bool sitgSigns = false;   // #1110: canton Geneva's direction signs and gantries (SITG) for RoadGen
         // --landings-file: write landings.json elsewhere (reading a live region without touching it)
         string? landingsFile = null;
@@ -247,6 +251,7 @@ public static partial class Preprocessor
                 case "--water": waterOnly = true; break;
                 case "--landings": landingsOnly = true; break;
                 case "--tram-stops": tramStopsOnly = true; break;
+                case "--rail-stations": railStationsOnly = true; break;
                 case "--sitg-signs": sitgSigns = true; break;
                 case "--landings-file": landingsFile = args[++i]; break;
                 case "--airports": airportsOnly = true; break;
@@ -325,7 +330,7 @@ public static partial class Preprocessor
             }
         }
 
-        if (osmCheck) return OsmOverlay.SelfCheck();
+        if (osmCheck) return Math.Max(OsmOverlay.SelfCheck(), OsmRail.SelfCheck());   // #2063: the rail overlay too
 
         // ---- tile content hashes (#924): read only the tiles, add their hashes to the manifest -----
         if (hashOnly)
@@ -494,6 +499,17 @@ public static partial class Preprocessor
                 return 2;
             }
             return TramStopStage.Run(outDir, tlmGpkg);
+        }
+
+        // ---- railway stations (#2063 phase 5): swissTLM3D's rail stops on heavy rail, for RoadGen's platforms -----
+        if (railStationsOnly)
+        {
+            if (outDir == null || tlmGpkg == null)
+            {
+                Console.Error.WriteLine("--rail-stations requires --out <chunk dir> and --tlm <swisstlm3d .gpkg>");
+                return 2;
+            }
+            return RailStationStage.Run(outDir, tlmGpkg);
         }
 
         // ---- points of interest (#1224): pois.bin from swissTLM3D (+ castles, cantons) ---------------

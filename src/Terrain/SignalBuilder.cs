@@ -803,7 +803,7 @@ public static partial class SignalBuilder
         Shape.RightArrow => SignalMoves.Right,
         Shape.Bike => plan.Groups[h.Group].Moves is var m and not SignalMoves.None ? m : SignalMoves.Through,
         // a tram head shows its direction where its approach's trams have more than one (#1057)
-        Shape.Tram or Shape.TramT => plan.Groups.Count(g => g.Kind == SignalGroupKind.Tram && g.Arm == plan.Groups[h.Group].Arm) > 1 ? plan.Groups[h.Group].Moves : SignalMoves.None,
+        Shape.Tram or Shape.TramT => plan.Groups.Count(g => g.Kind == SignalGroupKind.Transit && g.Arm == plan.Groups[h.Group].Arm) > 1 ? plan.Groups[h.Group].Moves : SignalMoves.None,
         Shape.Circle => h.Arrow ?? ArrowMoves(plan, h.Group),
         _ => SignalMoves.None,
     };
@@ -903,7 +903,7 @@ public static partial class SignalBuilder
             // (left of a left flasher, #1109)
             else TramHeads(plan, pole, heads, foot, front, right, lower, !main ? row.Count - centre : -(centre + 1 + leftLamps), !main ? 1 : -1);
         }
-        else if ((pole.Flags & SignalPoleFlags.Tram) != 0)
+        else if ((pole.Flags & SignalPoleFlags.Transit) != 0)
         {
             var (front, right) = Frame(pole.CarHeading);
             TramHeads(plan, pole, heads, foot, front, right, ped ? CarLowerEdgeAbovePedestrian : CarLowerEdge, 0, -1);
@@ -933,14 +933,15 @@ public static partial class SignalBuilder
     }
 
     /// <summary>
-    /// A pole's tram bar heads (#1057, flagged <see cref="SignalPoleFlags.Tram"/>): one per tram group of its arm, a black housing of
+    /// A pole's tram bar heads (#1057, flagged <see cref="SignalPoleFlags.Transit"/>): one per transit group of its arm (a bus lane's
+    /// too, #1107: the same head), a black housing of
     /// three lamps (the bar across, the dot, the bar upright or slanted), no plate, at the car heads' height beside them on the
     /// road's side (<paramref name="slot"/> head spacings from the pole along <paramref name="right"/>, then on by
     /// <paramref name="step"/>), facing the arriving trams.
     /// </summary>
     private static void TramHeads(SignalPlan plan, SignalPole pole, List<Head> heads, Vector3 foot, Vector3 front, Vector3 right, float lower, int slot, int step)
     {
-        if ((pole.Flags & SignalPoleFlags.Tram) == 0) return;
+        if ((pole.Flags & SignalPoleFlags.Transit) == 0) return;
         // (one head per direction, left to right as the tram driver sees them: laid outward from the pole either way)
         int count = plan.Groups.Count;
         bool t = plan.TramTHead;
@@ -949,7 +950,7 @@ public static partial class SignalBuilder
         for (int k = 0; k < count; k++)
         {
             int g = step > 0 ? k : count - 1 - k;
-            if (plan.Groups[g].Kind != SignalGroupKind.Tram || plan.Groups[g].Arm != pole.Arm) continue;
+            if (plan.Groups[g].Kind != SignalGroupKind.Transit || plan.Groups[g].Arm != pole.Arm) continue;
             var at = foot + front * InFront + right * x + Vector3.Up * (lower + (t ? 1f : 1.5f) * Pitch);
             heads.Add(t ? new Head(at, front, right, g, Shape.TramT, 1, false) : new Head(at, front, right, g, Shape.Tram, 3, false));
             x += step * (t ? TramPack : HeadSpacing);
@@ -967,11 +968,11 @@ public static partial class SignalBuilder
     private static void RomandyTramHeads(SignalPlan plan, SignalPole pole, List<Head> heads, Vector3 foot, Vector3 front, Vector3 right,
         float lower, int cars, int centre)
     {
-        if ((pole.Flags & SignalPoleFlags.Tram) == 0) return;
+        if ((pole.Flags & SignalPoleFlags.Transit) == 0) return;
         var trams = new List<int>(3);
         // left to right as the tram driver sees them (the plan adds an arm's tram groups left, through, right)
         for (int g = 0; g < plan.Groups.Count; g++)
-            if (plan.Groups[g].Kind == SignalGroupKind.Tram && plan.Groups[g].Arm == pole.Arm) trams.Add(g);
+            if (plan.Groups[g].Kind == SignalGroupKind.Transit && plan.Groups[g].Arm == pole.Arm) trams.Add(g);
         if (trams.Count == 0) return;
         float frame = BorderGap + BorderWidth, panel = trams.Count > 1 ? ArrowPanel : 0f;
         // (a flasher on the right of the rightmost car head: one on a head's left stands where nothing goes, #1109)

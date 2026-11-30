@@ -147,6 +147,12 @@ public sealed class StreetPlanner(Facades facades, UrbanField field, StreetPlann
     {
         urban = false;
         track = false;
+        // an explicit cross section (#2113): its bands are the sidewalks and paths, as wide as it says, all along; no facade sizes them
+        if (seg.Attributes.Explicit is not null)
+        {
+            urban = seg.Attributes.Has(RoadAttrFlags.Urban);
+            return [seg];
+        }
         if (!IsCandidate(seg)) return [seg];
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var stations = Stations(seg);

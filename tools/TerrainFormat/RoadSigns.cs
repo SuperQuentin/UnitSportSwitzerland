@@ -35,7 +35,7 @@ public static class RoadSigns
     {
         PointPropType.MainRoadSign => Side(type, variant) * MathF.Sqrt(2f),
         PointPropType.CantonSign => CantonSignHeight,
-        PointPropType.TramStop => TramStopHeight,
+        PointPropType.TramStop or PointPropType.BusStop => TramStopHeight,
         _ => Side(type, variant) * MathF.Sqrt(3f) * 0.5f,
     };
 

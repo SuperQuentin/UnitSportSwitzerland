@@ -81,6 +81,11 @@ public static class CrossSectionPlanner
         /// <summary>Painted bike lane width (dm) the carriageway holds, 0 none (#120).</summary>
         public byte BikeLaneDm { get; internal set; }
         public BikePlanner.Why BikeWhy { get; internal set; }
+        /// <summary>
+        /// The explicit cross section a design gave the line (#2113, its OSM row's), null for the rules': its strips are the width,
+        /// the lanes and the sides, and no rule sizes them.
+        /// </summary>
+        public ExplicitSection? Explicit { get; internal set; }
 
         internal sbyte PartnerVote;
         internal double Length;
@@ -202,23 +207,35 @@ public static class CrossSectionPlanner
         }
     }
 
-    /// <summary>The v3 attributes of a piece of <paramref name="line"/>, after the OSM row of that piece (if any) was applied.</summary>
-    public static RoadAttributes Finish(RoadAttributes a, Line line)
+    /// <summary>
+    /// The v3 attributes of a piece of <paramref name="line"/>, after the OSM row of that piece (if any) was applied; with
+    /// <paramref name="count"/>, its bus lanes counted for the report (<see cref="BusLanePlanner.Fit"/>: the piece written).
+    /// </summary>
+    public static RoadAttributes Finish(RoadAttributes a, Line line, bool count = false)
     {
+        // an explicit cross section (#2113): the piece's own row's, else the line's; its strips decide, no rule (bike, bus) adds to it
+        if ((a.Explicit ?? line.Explicit) is { } x)
+            return a with
+            {
+                LanesForward = (byte)x.LanesForward, LanesBackward = (byte)x.LanesBackward,
+                WidthCm = (ushort)Math.Round(x.CarriagewayWidth * 100), Priority = line.Priority,
+                Left = x.Side(right: false), Right = x.Side(right: true), Explicit = x,
+            };
         int fwd, bwd;
         if (a.OneWay > 0) (fwd, bwd) = (line.LanesOneWay, 0);
         else if (a.OneWay < 0) (fwd, bwd) = (0, line.LanesOneWay);
         else (fwd, bwd) = (line.LanesFwd, line.LanesBwd);
-        return BikePlanner.Apply(a with
+        // the bus lanes (#1107) out of the car lanes, after the bike lanes took their edges
+        return BusLanePlanner.Fit(BikePlanner.Apply(a with
         {
             LanesForward = (byte)Math.Min(fwd, 15), LanesBackward = (byte)Math.Min(bwd, 15),
             WidthCm = (ushort)Math.Round(line.Width * 100), Priority = line.Priority,
-        }, line);
+        }, line), line, count);
     }
 
-    /// <summary>Attributes of the whole line, before any piece-level OSM row.</summary>
-    public static RoadAttributes Attributes(Line line) =>
-        Finish(line.Segment.Attributes with { OneWay = line.OneWay }, line);
+    /// <summary>Attributes of the whole line, before any piece-level OSM row (counted as <see cref="Finish"/>).</summary>
+    public static RoadAttributes Attributes(Line line, bool count = false) =>
+        Finish(line.Segment.Attributes with { OneWay = line.OneWay }, line, count);
 
     // ---- per line: plan, OSM row, lanes, width, priority -------------------------------------
 
@@ -277,6 +294,13 @@ public static class CrossSectionPlanner
         // not a divided carriageway: TLM draws the pair a few metres apart and ordinary roads are not shifted apart (#117), so lanes-wide halves would overlap
         bool crowded = !RoadCrossSection.IsHighSpeed(s.Class) && IsCarRoad(s) && !oneWayCarriageway
             && (oneWayRoad || oneSided ? crowdedLanes > 1 : fwd > 1 || bwd > 1);
+        // bus lanes (#1107): OSM's lane counts include them; a road without lane data gets a lane's width for each on top
+        int busLanes = row is null ? 0 : (row.BusLeft != 0 ? 1 : 0) + (row.BusRight != 0 ? 1 : 0);
+        if (busLanes > 0 && !line.OsmLanes && !RoadCrossSection.IsHighSpeed(s.Class) && IsCarRoad(s) && !oneWayCarriageway)
+        {
+            crowdedLanes += busLanes;
+            crowded = true;
+        }
         float width;
         if (RoadCrossSection.IsHighSpeed(s.Class))
             width = oneWayCarriageway
@@ -298,6 +322,16 @@ public static class CrossSectionPlanner
         (line.Crowded, line.CrowdedLanes, line.ClassWidth) = (crowded, crowdedLanes, classWidth);
         line.LaneWidened = crowded && width > classWidth + 0.01f;
         line.Width = width;
+        // an explicit cross section (#2113): the carriageway is its strips between the kerbs, the lanes its car lanes
+        if (row?.Explicit is { } x && IsCarRoad(s))
+        {
+            line.Explicit = x;
+            line.Width = x.CarriagewayWidth;
+            (line.LanesFwd, line.LanesBwd) = (x.LanesForward, x.LanesBackward);
+            line.LanesOneWay = Math.Max(x.LanesForward, x.LanesBackward);
+            line.OddOsmLanes = 0;
+            (line.Crowded, line.LaneWidened, line.OsmWidth, line.OsmLanes) = (false, false, false, true);
+        }
 
         // priority: TLM verkehrsbedeutung + class (extractor); OSM's road hierarchy where TLM has none
         byte priority = a.Priority;

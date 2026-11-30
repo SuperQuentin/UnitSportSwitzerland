@@ -25,6 +25,13 @@ public partial class SkinnedFigure : MeshInstance3D
     /// <summary>How many times its bones were set (a check counts them; nothing rebuilds a mesh for it).</summary>
     public int Poses { get; private set; }
 
+    /// <summary>
+    /// Its head's frame in the figure's own space as last posed (#2059): origin at the head's base, Y up the head
+    /// (scaled by its length), −Z the way it faces (the mesh's forward). Read by a head-cam; identity until posed.
+    /// </summary>
+    public Transform3D HeadPose { get; private set; } = Transform3D.Identity;
+    public bool HasHead { get; private set; }
+
     /// <summary>Draws <paramref name="skin"/>: its mesh, posed by this figure's bones (held as they were).</summary>
     public void Show(FigureSkin skin)
     {
@@ -59,6 +66,11 @@ public partial class SkinnedFigure : MeshInstance3D
             if (_posed && m.IsEqualApprox(_bones[i])) continue;
             _bones[i] = m;
             RenderingServer.SkeletonBoneSetTransform(_skeleton, i, m);
+        }
+        if (skin.BoneCount > HumanMeshBuilder.BoneHead)
+        {
+            HeadPose = Flip * frames[HumanMeshBuilder.BoneHead] * Flip;
+            HasHead = true;
         }
         _posed = true;
         Poses++;

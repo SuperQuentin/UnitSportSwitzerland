@@ -24,9 +24,12 @@ public readonly record struct Strip(StripKind Kind, double Width, StripWay Way =
     bool SharedWithBikes = false, BikeStop Stop = BikeStop.None)
 {
     /// <summary>Lies between the carriageway's kerbs (lanes, hatches, islands).</summary>
-    public bool InCarriageway => Kind is StripKind.BikeLane or StripKind.CarLane or StripKind.Hatch or StripKind.Island;
+    public bool InCarriageway => StripKinds.InCarriageway(Kind);
 
     public bool IsCarLane => Kind == StripKind.CarLane;
+
+    /// <summary>A bus lane (#1107): neither a car lane nor a bike lane.</summary>
+    public bool IsBusLane => Kind == StripKind.BusLane;
 
     public Strip WithWidth(double width) => this with { Width = width };
 }
@@ -108,7 +111,8 @@ public sealed class Section
 
     /// <summary>
     /// The centre line: the boundary between the last strip whose traffic leaves and the first whose traffic arrives, as an
-    /// offset from the axis; on a one-way carriageway its edge on the side nothing comes from. Null without car lanes.
+    /// offset from the axis; on a one-way carriageway its edge on the side nothing comes from. Null without car lanes. A bus
+    /// lane does not count (#1107: a one-way's contraflow bus lane lies at the kerb, not at the centre).
     /// </summary>
     public double? CentreLine
     {
@@ -117,6 +121,7 @@ public sealed class Section
             int lastOut = -1, firstIn = -1;
             for (int k = FirstCarriageway; k >= 0 && k <= LastCarriageway; k++)
             {
+                if (Strips[k].IsBusLane) continue;
                 if (Strips[k].Way == StripWay.Out) lastOut = k;
                 if (Strips[k].Way == StripWay.In && firstIn < 0) firstIn = k;
             }
@@ -174,17 +179,23 @@ public sealed class Section
         StripKind.CarLane => "car",
         StripKind.Hatch => "hatch",
         StripKind.Island => "island",
+        StripKind.Parking => "park",
+        StripKind.Tram => "tram",
+        StripKind.BusLane => "bus",
         _ => "?",
     };
 
     /// <summary>
     /// A street's normal section from its tile attributes, seen driving in toward the junction at its last point
     /// (<paramref name="junctionAtEnd"/>) or its first: the side bands as the street planner laid them (#119, #120), the
-    /// painted bike lanes, and the car lanes as the paint and traffic share them out (<see cref="RoadCrossSection.TwoWayLaneWidth"/>,
-    /// #700); the carriageway centred on the axis. Lane ids count from 1 left to right; moves are unknown (none).
+    /// painted bike lanes, the bus lanes inside them (#1107: <see cref="RoadSide.BusDm"/> wide, their way from
+    /// <see cref="RoadSide.BusTravel"/>), and the car lanes as the paint and traffic share out the rest (<see cref="RoadCrossSection.TwoWayLaneWidth"/>
+    /// on the width less <see cref="RoadSide.EdgeLanes"/>, as <c>BusLanePlanner</c> and <c>PaintEmitter</c> do, #700); the
+    /// carriageway centred on the axis. Lane ids count from 1 left to right; moves are unknown (none).
     /// </summary>
     public static Section Normal(RoadAttributes at, float width, bool junctionAtEnd)
     {
+        if (at.Explicit is { } x) return Explicit(x, junctionAtEnd);
         // driving in along the drawing: its left is the drawing's left; against it, mirrored
         var leftSide = junctionAtEnd ? at.Left : at.Right;
         var rightSide = junctionAtEnd ? at.Right : at.Left;
@@ -199,17 +210,42 @@ public sealed class Section
         else
             (lanesIn, lanesOut) = junctionAtEnd ? (Math.Max(1, fwd), Math.Max(1, bwd)) : (Math.Max(1, bwd), Math.Max(1, fwd));
         float bikeLeft = leftSide.HasLane ? leftSide.BikeDm / 10f : 0, bikeRight = rightSide.HasLane ? rightSide.BikeDm / 10f : 0;
-        double lane = (width - bikeLeft - bikeRight) / Math.Max(1, lanesIn + lanesOut);
+        float busLeft = leftSide.HasBusLane ? leftSide.BusDm / 10f : 0, busRight = rightSide.HasBusLane ? rightSide.BusDm / 10f : 0;
+        double lane = (width - bikeLeft - bikeRight - busLeft - busRight) / Math.Max(1, lanesIn + lanesOut);
+        // a bus lane's buses arrive where they run toward the junction (BusTravel is in the drawing's frame)
+        StripWay BusWay(RoadSide side) => (side.BusTravel > 0) == junctionAtEnd ? StripWay.In : StripWay.Out;
 
         var strips = new List<Strip>();
         int id = 1;
         Bands(strips, leftSide, outward: false, ref id);
         if (bikeLeft > 0) strips.Add(new Strip(StripKind.BikeLane, bikeLeft, StripWay.Out, Id: id++));
+        if (busLeft > 0) strips.Add(new Strip(StripKind.BusLane, busLeft, BusWay(leftSide), Id: id++));
         for (int k = 0; k < lanesOut; k++) strips.Add(new Strip(StripKind.CarLane, lane, StripWay.Out, Id: id++));
         for (int k = 0; k < lanesIn; k++) strips.Add(new Strip(StripKind.CarLane, lane, StripWay.In, Id: id++));
+        if (busRight > 0) strips.Add(new Strip(StripKind.BusLane, busRight, BusWay(rightSide), Id: id++));
         if (bikeRight > 0) strips.Add(new Strip(StripKind.BikeLane, bikeRight, StripWay.In, Id: id++));
         Bands(strips, rightSide, outward: true, ref id);
         return new Section(strips, -width * 0.5) { KerbLeftCm = leftSide.KerbCm, KerbRightCm = rightSide.KerbCm };
+    }
+
+    /// <summary>
+    /// An explicit cross section's normal section (#2113): its strips as the design gave them, seen driving in toward the junction at
+    /// the street's last point (<paramref name="junctionAtEnd"/>: the drawing's left on the left) or its first (mirrored); a lane or a
+    /// bike lane arrives where its travel goes toward the junction; the carriageway's middle on the axis. Ids count from 1 left to right.
+    /// </summary>
+    public static Section Explicit(ExplicitSection x, bool junctionAtEnd)
+    {
+        int n = x.Strips.Count;
+        var strips = new List<Strip>(n);
+        for (int j = 0; j < n; j++)
+        {
+            var s = x.Strips[junctionAtEnd ? j : n - 1 - j];
+            var way = s.Travel == 0 || s.Kind is not (StripKind.CarLane or StripKind.BikeLane) ? StripWay.None
+                : (s.Travel > 0) == junctionAtEnd ? StripWay.In : StripWay.Out;
+            strips.Add(new Strip(s.Kind, s.WidthCm / 100.0, way, Id: j + 1));
+        }
+        var (left, right) = (x.Side(right: !junctionAtEnd), x.Side(right: junctionAtEnd));
+        return new Section(strips, -x.CarriagewayWidth * 0.5) { KerbLeftCm = left.KerbCm, KerbRightCm = right.KerbCm };
     }
 
     /// <summary>A side's bands (#119, #120), outward from the kerb: verge, path, buffer, sidewalk; added left to right.</summary>

@@ -209,7 +209,7 @@ public static partial class TileRewriter
     /// plan (the roof always does). Loaded lazily per tile, each tile's roof triangles in <see cref="Cell"/> m cells (#854: a
     /// junction's corner asks thousands of points; scanning every building of nine tiles made planning the cores slow).
     /// </summary>
-    private sealed class Footprints(Func<TileId, BuildingTile?> source, IUnits units)
+    internal sealed class Footprints(Func<TileId, BuildingTile?> source, IUnits units)
     {
         // the buildings' own tiles, whatever frame the block's records are in (#1660)
         private const double Cell = 10;
@@ -218,19 +218,60 @@ public static partial class TileRewriter
         private readonly Dictionary<TileId, Dictionary<(int X, int Z), List<double>>> _tiles = new();
         // the same points are asked again and again (a core's corners are laid over and over while its turns are narrowed, each
         // radius tried along the same bisector): a Geneva block took hours (#1279). Exact points, so the answers are the same
-        private readonly Dictionary<(double X, double Y), bool> _asked = new();
+        private readonly Dictionary<(double X, double Y), bool> _asked = new(BitsComparer.Instance);
+
+        /// <summary>A point's two doubles compared and hashed by their bits (#2077: the default tuple comparer was most of a lookup).</summary>
+        private sealed class BitsComparer : IEqualityComparer<(double X, double Y)>
+        {
+            public static readonly BitsComparer Instance = new();
+            public bool Equals((double X, double Y) a, (double X, double Y) b) => a.X.Equals(b.X) && a.Y.Equals(b.Y);
+            public int GetHashCode((double X, double Y) p)
+            {
+                ulong h = (ulong)BitConverter.DoubleToInt64Bits(p.X) * 0x9E3779B97F4A7C15UL ^ (ulong)BitConverter.DoubleToInt64Bits(p.Y);
+                h *= 0xBF58476D1CE4E5B9UL;
+                return (int)(h ^ (h >> 31));
+            }
+        }
 
         public bool Contains(Vec2 p)
         {
+            // (#2140) a point no building tile round it holds a cell at is in none: what Scan finds there too, without the memo (a
+            // design without buildings, Geneva's OSM square, asked millions of points, the memo's lookups half its cores' time)
+            if (!AnyCell(p)) return false;
             if (_asked.TryGetValue((p.X, p.Y), out var known)) return known;
             if (_asked.Count > 4_000_000) _asked.Clear();
             return _asked[(p.X, p.Y)] = Scan(p);
         }
 
+        /// <summary>Whether a tile round <paramref name="p"/> has a cell holding it: false only where <see cref="Scan"/> is.</summary>
+        private bool AnyCell(Vec2 p)
+        {
+            // the points asked come in runs round one junction: the last tile's neighbours with buildings, kept (a tile's cells are
+            // final once loaded)
+            var at = units.TileAt(p.X, p.Y);
+            if (at != _lastAt)
+            {
+                _lastAt = at;
+                _lastNear = Near(at).Select(id => (id, Load(id))).Where(x => x.Item2.Count > 0).ToArray();
+            }
+            foreach (var (id, cells) in _lastNear)
+            {
+                double x = p.X - units.West(id), z = units.North(id) - p.Y;
+                if (cells.ContainsKey(((int)Math.Floor(x / Cell), (int)Math.Floor(z / Cell)))) return true;
+            }
+            return false;
+        }
+
+        /// <summary>A tile and the eight round it, in <see cref="IUnits.Around"/>'s order, kept (#2140: an iterator per point asked).</summary>
+        private TileId[] Near(TileId at) => _near.TryGetValue(at, out var near) ? near : _near[at] = units.Around(at, 1).ToArray();
+        private readonly Dictionary<TileId, TileId[]> _near = new();
+        private TileId _lastAt = new(int.MinValue, int.MinValue);
+        private (TileId Id, Dictionary<(int X, int Z), List<double>> Cells)[] _lastNear = [];
+
         private bool Scan(Vec2 p)
         {
             var at = units.TileAt(p.X, p.Y);
-            foreach (var id in units.Around(at, 1))
+            foreach (var id in Near(at))
             {
                 double x = p.X - units.West(id), z = units.North(id) - p.Y;
                 if (!Load(id).TryGetValue(((int)Math.Floor(x / Cell), (int)Math.Floor(z / Cell)), out var here)) continue;

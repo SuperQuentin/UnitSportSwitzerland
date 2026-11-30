@@ -72,6 +72,10 @@ public partial class FootPlayer
         // a copy's truck with its trailer as the owner coupled it (FitSections): a boat trailer's cradle
         // is in it, which the boat on it follows (#463)
         if (who._remoteRide is Truck train && train.Kind == who.Ride) return train;
+        // a copy's train (#2135): the consist and the end it is driven from that its code says, for its decks and seats (the
+        // dedicated server draws none, and has no remote ride: one per code then)
+        if (who.Ride == RideKind.Train)
+            return who._remoteRide is Train drawn && drawn.Code == who.TrailerCode ? drawn : Train.OfCode(who.TrailerCode);
         // and a copy's own forklift: its mast is the driver's (Anim), not a shared one's (#583)
         if (who._remoteRide is Forklift lifting && who.Ride == RideKind.Forklift) return lifting;
         // and a copy's own excavator: its arm is the driver's (Anim) (#611)

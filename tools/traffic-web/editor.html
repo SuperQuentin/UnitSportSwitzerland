@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RoadGen road editor</title>
+<!--
+  #2086 (phase 3 of #2066): draw roads, set their cross sections, lights and crossings; RoadGen builds the junctions in a Web
+  Worker. The look follows docs/notes/ui/style-guide.md: dark glass panels, one amber accent for what is selected or primary,
+  the game's type sizes (15 body, 13 small, 11 tiny, 22 heading).
+-->
+<style>
+  :root {
+    --glass: rgba(18, 20, 24, 0.84); --glass-hi: rgba(32, 36, 42, 0.96); --line: rgba(255, 255, 255, 0.10);
+    --text: #eef0f3; --dim: #b3bac4; --faint: #7d8590; --amber: #fab81a; --amber-soft: rgba(250, 184, 26, 0.16);
+    --good: #30a46c; --warn: #f0a500; --bad: #e5484d; --radius: 12px; --gap: 12px;
+    --body: 15px; --small: 13px; --tiny: 11px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #c9d3b8; color: var(--text);
+    font: var(--small)/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  canvas#map { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  body[data-tool="draw"] canvas#map { cursor: crosshair; }
+  .glass { background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--line);
+    border-radius: var(--radius); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35); }
+  button, select, input { font: inherit; color: inherit; }
+  button { min-height: 32px; padding: 4px 12px; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06); cursor: pointer; white-space: nowrap; }
+  button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); }
+  button:focus-visible, select:focus-visible, input:focus-visible, li:focus-visible, a:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  button[aria-pressed="true"], button.on { background: var(--amber-soft); border-color: var(--amber); color: var(--amber); }
+  button.primary { background: var(--amber); border-color: var(--amber); color: #1d1a12; font-weight: 600; }
+  button.danger { border-color: rgba(229, 72, 77, 0.5); color: #ffb3b5; }
+  button.danger:hover { background: rgba(229, 72, 77, 0.18); }
+  select, input { min-height: 32px; padding: 4px 8px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(0, 0, 0, 0.28); min-width: 0; width: 100%; }
+  select option { background: #20242a; }
+  kbd { font: 600 var(--tiny)/1 ui-monospace, Consolas, monospace; padding: 2px 5px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.06); color: var(--dim); }
+  code { font: var(--tiny) ui-monospace, Consolas, monospace; color: var(--dim); }
+  a { color: var(--amber); }
+
+  /* the toolbar, top left */
+  #toolbar { position: fixed; top: var(--gap); left: var(--gap); display: flex; gap: 6px; padding: 8px; flex-wrap: wrap; align-items: center;
+    max-width: calc(100vw - 2 * var(--gap) - 380px); }
+  #toolbar .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
+  #toolbar h1 { font-size: var(--body); margin: 0 8px 0 4px; font-weight: 650; }
+  #toolbar button kbd { margin-left: 6px; }
+
+  a.button { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 8px; background: rgba(255, 255, 255, 0.06); color: var(--text); text-decoration: none; }
+  a.button:hover { background: rgba(255, 255, 255, 0.12); }
+
+  /* "Start from": the examples and the OSM fixtures, under its button */
+  .menu { position: fixed; top: 64px; left: var(--gap); width: 360px; padding: 6px; display: flex; flex-direction: column; gap: 2px; z-index: 5;
+    background: var(--glass-hi); }
+  .menu[hidden] { display: none; }
+  .menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; white-space: normal; border: none;
+    background: transparent; padding: 8px 10px; }
+  .menu button:hover, .menu button:focus-visible { background: var(--amber-soft); }
+  .menu button span { color: var(--faint); font-size: var(--tiny); }
+  .menu p { margin: 6px 10px 2px; color: var(--faint); font-size: var(--tiny); }
+
+  /* the first-run hint, under the toolbar (and under the drawing bar while drawing) */
+  #hint { position: fixed; top: 70px; left: var(--gap); width: 380px; padding: 12px 16px; z-index: 4; }
+  #hint[hidden] { display: none; }
+  body[data-tool="draw"] #hint { top: 128px; }
+  #hint h2 { font-size: var(--body); margin: 0 0 6px; }
+  #hint ol { margin: 0; padding-left: 22px; color: var(--dim); }
+  #hint li { margin: 6px 0; }
+  #hint li.done { color: var(--faint); }
+  #hint li.done::marker { content: "✓  "; color: var(--good); }
+  #hint li.next b { color: var(--amber); }
+
+  /* the traffic on the build: play, speed, cars, seed, the counts */
+  #trafficrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #trafficrow[hidden] { display: none; }
+  #trafficrow select { width: auto; }
+  #trafficrow input[type=number] { width: 70px; }
+  #trafficrow label { display: inline-flex; gap: 6px; align-items: center; color: var(--dim); }
+  #trafficrow .check input { width: auto; min-height: 0; accent-color: var(--amber); }
+  #trafficrow .counts { width: 100%; color: var(--dim); font-size: var(--small); font-variant-numeric: tabular-nums; }
+
+  /* the road being drawn, under the toolbar */
+  #drawbar { position: fixed; top: 70px; left: var(--gap); display: flex; gap: 8px; align-items: center; padding: 8px 10px; }
+  #drawbar[hidden] { display: none; }
+  #drawhint { color: var(--dim); }
+
+  /* the inspector, right */
+  #side { position: fixed; top: var(--gap); right: var(--gap); bottom: var(--gap); width: 360px; display: flex; flex-direction: column; overflow: hidden; }
+  #inspector { padding: 14px 16px 18px; overflow: auto; flex: 1; }
+  #inspector h2 { font-size: 22px; font-weight: 650; margin: 0; }
+  #inspector h2 code { font-size: 18px; color: var(--text); }
+  #inspector h3 { font-size: var(--tiny); letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); margin: 18px 0 8px; font-weight: 600; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .facts { color: var(--dim); margin: 4px 0 10px; }
+  .hint { color: var(--faint); font-size: var(--tiny); margin: 6px 0; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  .row.end { justify-content: flex-end; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+  .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .field > span { color: var(--faint); font-size: var(--tiny); }
+  .segs { display: flex; gap: 0; margin: 8px 0; }
+  .segs .seg { flex: 1; border-radius: 0; margin-left: -1px; padding: 4px 6px; }
+  .segs .seg:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+  .segs .seg:last-child { border-radius: 0 8px 8px 0; }
+  .toggle { display: inline-flex; align-items: center; gap: 8px; }
+  .toggle i { width: 26px; height: 14px; border-radius: 7px; background: rgba(255, 255, 255, 0.2); position: relative; flex: none; }
+  .toggle i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--dim); transition: left .12s; }
+  .toggle.on i { background: var(--amber); }
+  .toggle.on i::after { left: 14px; background: #1d1a12; }
+  .stepper { flex-direction: row; align-items: center; gap: 4px; }
+  .stepper > span { min-width: 110px; font-size: var(--small); color: var(--dim); }
+  .stepper button { min-width: 32px; padding: 0; }
+  .stepper button.clear { min-width: 26px; color: var(--faint); }
+  .stepper b { min-width: 34px; text-align: center; font-size: var(--body); }
+  .stepper b em { font-style: normal; color: var(--faint); font-weight: 400; font-size: var(--small); }
+  .section { display: flex; height: 54px; border-radius: 6px; overflow: hidden; border: 1px solid rgba(0, 0, 0, 0.4); }
+  .strip { display: flex; align-items: center; justify-content: center; font-size: 15px; color: white; min-width: 4px; overflow: hidden;
+    border-left: 1px dashed rgba(255, 255, 255, 0.55); }
+  .strip:first-child { border-left: none; }
+  .strip.lane { background: #5d6168; }
+  .strip.lane.back { background: #555960; }
+  .strip.sidewalk { background: #cfccc4; color: #3c3f44; font-size: var(--tiny); border-left: 2px solid #3c3f44; }
+  .strip.sidewalk + .strip, .strip.track + .strip { border-left: 2px solid #3c3f44; }
+  .strip.bikeLane { background: #5d6168; font-size: var(--tiny); border-left: 2px dashed #f2d33a; }
+  .strip.bikeLane + .strip { border-left: 2px dashed #f2d33a; }
+  .strip.track { background: #9a7f6e; font-size: var(--tiny); border-left: 2px solid #3c3f44; }
+  .strip.tram { background: repeating-linear-gradient(90deg, #5d6168 0 22%, #3a2f27 22% 26%, #5d6168 26% 74%, #3a2f27 74% 78%, #5d6168 78%); font-size: var(--tiny); }
+  /* #2113: the explicit kinds, and the section as an editor (a grip on each strip's right edge, its width written in it) */
+  .strip.parking { background: #4f5359; font-size: var(--tiny); border-left: 2px solid #e8e8e8; }
+  .strip.parking + .strip, .strip.tram + .strip, .strip.median + .strip { border-left: 2px solid #e8e8e8; }
+  .strip.verge, .strip.buffer { background: #6f8f4e; border-left: 2px solid #3c3f44; }
+  .strip.verge + .strip, .strip.buffer + .strip, .strip.island + .strip { border-left: 2px solid #3c3f44; }
+  .strip.median { background: repeating-linear-gradient(135deg, #5d6168 0 6px, #e8e8e8 6px 8px); border-left: 2px solid #e8e8e8; }
+  .strip.island { background: #a9a59b; border-left: 2px solid #3c3f44; }
+  .strip.bikeLane.back { background: #555960; }
+  .strip small { display: block; position: absolute; bottom: 2px; font-size: 10px; color: rgba(255, 255, 255, 0.85); pointer-events: none; }
+  .strip.sidewalk small, .strip.island small { color: #3c3f44; }
+  .section.edit { position: relative; height: 64px; overflow: visible; }
+  .section.edit .strip { position: relative; flex-direction: column; }
+  .grip { position: absolute; top: -4px; bottom: -4px; width: 12px; margin-left: -6px; cursor: ew-resize; touch-action: none; z-index: 2; }
+  .grip::after { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: var(--amber); opacity: 0; transition: opacity .1s; }
+  .grip:hover::after, .grip:active::after, .grip:focus-visible::after { opacity: 1; }
+  .strips { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+  .srow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); border: 1px solid transparent; }
+  .srow.bad { border-color: var(--bad); background: rgba(229, 72, 77, 0.12); }
+  .srow select { width: auto; flex: 1 1 0; min-width: 90px; }
+  .row select[data-add-kind] { width: auto; flex: 1 1 0; min-width: 110px; }
+  .srow input[type=number] { width: 58px; flex: none; }
+  .srow .unit { color: var(--faint); font-size: var(--tiny); }
+  .srow .travel { min-width: 54px; padding: 0 6px; }
+  .srow .lane .arrow { min-width: 26px; padding: 0 3px; font-size: 14px; }
+  .srow .moves { display: flex; gap: 2px; margin-left: auto; }
+  .srow .way { display: flex; gap: 6px; flex-basis: 100%; padding-left: 18px; }
+  .srow .moves button { min-width: 26px; padding: 0; }
+  .swatch { width: 12px; height: 26px; border-radius: 3px; flex: none; background: #5d6168; }
+  .swatch.sidewalk { background: #cfccc4; } .swatch.bikePath { background: #9a7f6e; } .swatch.verge, .swatch.buffer { background: #6f8f4e; }
+  .swatch.parking { background: #4f5359; outline: 1px solid #e8e8e8; } .swatch.bikeLane { background: #5d6168; outline: 2px dashed #f2d33a; }
+  .swatch.median { background: repeating-linear-gradient(135deg, #5d6168 0 3px, #e8e8e8 3px 4px); } .swatch.island { background: #a9a59b; }
+  .swatch.tram { background: repeating-linear-gradient(90deg, #5d6168 0 3px, #3a2f27 3px 4px); }
+  .pieces { display: flex; gap: 2px; height: 22px; margin: 6px 0; }
+  .piece { min-height: 0; padding: 0; border-radius: 4px; background: rgba(250, 184, 26, 0.35); border: 1px solid rgba(250, 184, 26, 0.6); }
+  .piece.gap { background: rgba(255, 255, 255, 0.08); border-style: dashed; border-color: rgba(255, 255, 255, 0.25); }
+  .piece.on { background: var(--amber); }
+  .stretches { display: flex; flex-direction: column; gap: 4px; }
+  .stretch-row { display: flex; justify-content: space-between; gap: 8px; text-align: left; white-space: normal; }
+  .stretch-row span { color: var(--dim); }
+  .card { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); }
+  .dir { margin: 8px 0; }
+  .lanes { display: flex; gap: 6px; flex-wrap: wrap; }
+  .lane { display: flex; border-radius: 8px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.16); }
+  .lane .arrow { border: none; border-radius: 0; min-width: 34px; font-size: 16px; padding: 0 6px; background: rgba(93, 97, 104, 0.7); }
+  .lane .arrow.on { background: var(--amber); color: #1d1a12; }
+  .crossing-row select { width: auto; flex: 1; }
+  .howto { margin: 0; padding-left: 18px; color: var(--dim); }
+  .howto li { margin: 6px 0; }
+  ul.errors { list-style: none; padding: 0; margin: 8px 0; }
+  ul.errors li, #errors li { padding: 6px 8px; border-radius: 6px; margin: 4px 0; background: rgba(229, 72, 77, 0.16); border-left: 3px solid var(--bad); }
+  ul.errors li.warning, #errors li.warning { background: rgba(240, 165, 0, 0.14); border-left-color: var(--warn); }
+
+  /* the status, bottom left: what RoadGen is doing, the errors, the log */
+  #bottom { position: fixed; left: var(--gap); bottom: var(--gap); width: min(480px, calc(100vw - 2 * var(--gap) - 384px)); padding: 10px 12px; max-height: 42vh;
+    display: flex; flex-direction: column; gap: 6px; }
+  #statusrow { display: flex; gap: 10px; align-items: center; }
+  /* #2090: the OSM import's dialog and the imported design's attribution (ODbL) */
+  #attribution { position: fixed; right: calc(360px + 2 * var(--gap)); bottom: var(--gap); padding: 4px 10px; font-size: 12px; }
+  #attribution a, #osm-dialog a { color: var(--amber); }
+  #osm-dialog { max-width: 420px; padding: 16px; color: inherit; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 12px; }
+  #osm-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+  #osm-dialog h2 { margin: 0 0 10px; font-size: 16px; }
+  #osm-dialog form { display: flex; flex-direction: column; gap: 6px; }
+  #osm-dialog input[type=text], #osm-dialog select { padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(0, 0, 0, 0.25); }
+  #osm-dialog label.check { display: flex; gap: 8px; align-items: center; }
+  #osm-dialog input[type=checkbox] { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; }
+  #osm-dialog button.primary { background: var(--amber); border-color: var(--amber); color: #1d1a12; }
+  .osm-note { margin: 4px 0 0; font-size: 12px; opacity: 0.75; }
+  .osm-error { margin: 0; min-height: 1em; color: #ffb3b5; font-size: 12px; }
+  .osm-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+  #state { width: 10px; height: 10px; border-radius: 50%; background: var(--faint); flex: none; }
+  #state[data-state="checking"], #state[data-state="building"], #state[data-state="starting"] { background: var(--amber); animation: pulse 1s infinite alternate; }
+  #state[data-state="built"] { background: var(--good); }
+  #state[data-state="errors"], #state[data-state="failed"] { background: var(--bad); }
+  @keyframes pulse { to { opacity: 0.35; } }
+  #status { font-size: var(--small); }
+  #errors { list-style: none; margin: 0; padding: 0; overflow: auto; max-height: 22vh; }
+  #errors li { cursor: pointer; font-size: var(--small); }
+  details summary { cursor: pointer; color: var(--faint); font-size: var(--tiny); }
+  pre#log { margin: 4px 0 0; max-height: 120px; overflow: auto; font: var(--tiny)/1.35 ui-monospace, Consolas, monospace; color: var(--dim); white-space: pre-wrap; }
+  #keys table { font-size: var(--tiny); color: var(--dim); border-collapse: collapse; }
+  #keys td { padding: 2px 8px 2px 0; }
+
+  /* phones and narrow windows: the inspector is a sheet at the bottom, the status above it */
+  @media (max-width: 760px) {
+    #toolbar { max-width: calc(100vw - 2 * var(--gap)); }
+    #toolbar h1 { display: none; }
+    #side { top: auto; left: var(--gap); width: auto; height: 44vh; }
+    #attribution { right: var(--gap); bottom: calc(44vh + 2 * var(--gap)); }
+    #bottom { width: auto; right: var(--gap); bottom: calc(44vh + 2 * var(--gap)); max-height: 20vh; }
+    #drawbar { top: auto; bottom: calc(44vh + 20vh + 3 * var(--gap)); }
+    button { min-height: 40px; }
+  }
+</style>
+</head>
+<body data-tool="select">
+<canvas id="map" aria-label="Plan view: the design's roads"></canvas>
+
+<div id="toolbar" class="glass" role="toolbar" aria-label="Editor">
+  <h1>Road editor</h1>
+  <button id="new" title="A new, empty design (undo brings the old one back)">New</button>
+  <button id="open" title="Open a design .json (Ctrl+O), or drop one on the page">Open</button>
+  <button id="save" title="Save the design as .json (Ctrl+S)">Save</button>
+  <button id="starts" aria-haspopup="menu" aria-expanded="false" aria-controls="startmenu" title="Start from an example or a real place">Start from &#x25BE;</button>
+  <button id="osm" title="A real place from OpenStreetMap (a .osm file dropped on the page works too)">Import OSM</button>
+  <span class="sep"></span>
+  <button id="tool-select" aria-pressed="true" title="Select and move (V)">Select<kbd>V</kbd></button>
+  <button id="tool-draw" aria-pressed="false" class="" title="Draw a road (R)">Draw road<kbd>R</kbd></button>
+  <span class="sep"></span>
+  <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo">&#x21B6; Undo</button>
+  <button id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">&#x21B7; Redo</button>
+  <button id="fit" title="Fit the design in view (F)">Fit<kbd>F</kbd></button>
+  <span class="sep"></span>
+  <button id="help" title="How to start: draw, lights, build, traffic" aria-label="Help">?</button>
+  <a id="about" class="button" href="about.html" title="What this is, the map data and the licences">About</a>
+  <input id="file" type="file" accept=".json,.osm,application/json" hidden>
+</div>
+
+<div id="startmenu" class="glass menu" role="menu" aria-label="Start from" hidden>
+  <button role="menuitem" id="start-empty"><b>Empty design</b><span>Draw your own roads on a 2 &times; 2 km area</span></button>
+  <button role="menuitem" id="example"><b>Traffic-lights test region</b><span>29 designed lit junctions, the Swiss rules at work &middot; builds in about 30 s</span></button>
+  <button role="menuitem" data-fixture="geneva-rive"><b>Geneva, Cours de Rive</b><span>OSM, 1 km&sup2;: lights, trams in the street &middot; 1-2 min</span></button>
+  <button role="menuitem" data-fixture="zurich-langstrasse"><b>Zurich, Langstrasse</b><span>OSM, 1 km&sup2;: a grid, one-way streets, trams &middot; 1-2 min</span></button>
+  <button role="menuitem" data-fixture="sion-etoile"><b>Sion, Carrefour de l'Etoile</b><span>OSM, 1 km&sup2;: roundabouts, buildings &middot; about a minute</span></button>
+  <button role="menuitem" data-fixture="conthey-a9"><b>Conthey, A9 exit 25</b><span>OSM, 1 km&sup2;: motorway carriageways and ramps &middot; under a minute</span></button>
+  <p>OSM places: map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL.</p>
+</div>
+
+<div id="hint" class="glass" role="dialog" aria-labelledby="hint-title" hidden>
+  <h2 id="hint-title">Start here</h2>
+  <ol>
+    <li data-step="draw"><b>Draw roads</b>: <kbd>R</kbd>, click the points, <kbd>Enter</kbd>. Two roads drawn across each other make a junction. Or <a href="#" id="hint-starts">start from an example</a>.</li>
+    <li data-step="lights"><b>Lights</b>: click a junction, then <kbd>L</kbd> or the panel's toggle.</li>
+    <li data-step="build"><b>Build</b>: RoadGen builds the Swiss junction when you let go; the status at the bottom says when.</li>
+    <li data-step="play"><b>Traffic</b>: cars run on what RoadGen built. Play, pause and the speed are at the bottom.</li>
+  </ol>
+  <div class="row end"><button id="hint-close" class="primary">Got it</button></div>
+</div>
+
+<div id="drawbar" class="glass" hidden>
+  <span id="drawhint"></span>
+  <button id="finish" class="primary" title="End the road (Enter)">Finish road</button>
+  <button id="cancel" title="Drop the road being drawn">Cancel</button>
+</div>
+
+<aside id="side" class="glass" aria-label="Inspector"><div id="inspector"></div></aside>
+
+<section id="bottom" class="glass" aria-live="polite">
+  <div id="statusrow"><span id="state" data-state="starting"></span><div id="status">Starting...</div></div>
+  <div id="trafficrow" hidden>
+    <button id="play" title="Play or pause the traffic and the lights (P)" aria-label="Pause">&#x275A;&#x275A; Pause</button>
+    <label title="How fast the traffic and the lights run">Speed <select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="10">10x</option></select></label>
+    <label class="check" title="Show the cars (off: the lights alone)"><input id="traffic" type="checkbox" checked> Cars</label>
+    <label title="The random stream: the same seed and design give the same traffic">Seed <input id="seed" type="number" min="0" step="1" value="1"></label>
+    <button id="restart" title="Empty roads, the traffic started again on this seed" aria-label="Restart the traffic">&#x21BB;</button>
+    <div id="cars" class="counts"></div>
+  </div>
+  <ul id="errors"></ul>
+  <details id="keys"><summary>Keys and gestures (?)</summary>
+    <table>
+      <tr><td><kbd>R</kbd> / <kbd>V</kbd></td><td>draw a road / select</td></tr>
+      <tr><td><kbd>Enter</kbd>, double-click, right-click</td><td>end the road; <kbd>Backspace</kbd> takes its last point back; <kbd>Esc</kbd> ends or drops it</td></tr>
+      <tr><td><kbd>Alt</kbd> while drawing or dragging</td><td>no snapping</td></tr>
+      <tr><td><kbd>Del</kbd></td><td>delete the selected road, point or crossing</td></tr>
+      <tr><td><kbd>L</kbd></td><td>lights on the selected junction on or off</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>undo / redo</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>save / open a .json</td></tr>
+      <tr><td>drag, <kbd>Space</kbd>+drag, arrows</td><td>pan; wheel, <kbd>+</kbd> <kbd>-</kbd> or a pinch to zoom; <kbd>F</kbd> fits</td></tr>
+    </table>
+  </details>
+  <details><summary>RoadGen's log</summary><pre id="log"></pre></details>
+</section>
+
+<div id="attribution" class="glass" hidden></div>
+
+<script type="module" src="js/editor/app.js"></script>
+</body>
+</html>

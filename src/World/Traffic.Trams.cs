@@ -66,7 +66,7 @@ public partial class Traffic
     private void SpawnTram(Vector3 focus)
     {
         var graph = _tramLines!;
-        if (graph.RandomSpot(_rng, focus, TramLook.SpawnMin, TramLook.SpawnMax, TramWeight) is not var (edge, arc)) return;
+        if (graph.RandomSpot(_rng, focus, TramLook.SpawnMin, TramLook.SpawnMax, TramSpawnWeightFn) is not var (edge, arc)) return;
         var (spot, _) = edge.Sample(arc);
         foreach (var t in _trams)
             if (MathX.Flat(t.Head - spot).Length() < TramSpawnClear) return;
@@ -138,6 +138,7 @@ public partial class Traffic
     private void StepTram(Vehicle tram, float dt)
     {
         var route = tram.Route;
+        _tramStepping = tram;
         var next = _nextTramLeg ??= NextTramLeg;
         route.Plan(TramSight, next);
         float front = TramFrontOf(tram);
@@ -164,8 +165,8 @@ public partial class Traffic
                 float line = TramLight(tram, site, p.Group, along - (_tramLines?.TramStopBack(e) ?? 0f) - front, dt);
                 if (line < target) { target = line; holding = true; atRed = true; }
             }
-            // its stops (#1057): its front at the sign, the doors open a while
-            if (_tramLines is { } lines)
+            // its stops (#1057): its front at the sign, the doors open a while (a timetabled tram's are its line's, below)
+            if (tram.Bus is null && _tramLines is { } lines)
                 foreach (var stop in lines.TramStopsOn(e))
                 {
                     if (stop.Forward != fwd) continue;
@@ -177,6 +178,13 @@ public partial class Traffic
         }
         if (end < float.MaxValue) target = Mathf.Min(target, TramStopWithin(end - front - 1f));
         if (!atRed) tram.AtRed = false;
+        // a timetabled tram (#2070): its line's stops and times, as a bus's (it stands to its time, paces to the next stop's)
+        if (tram.Bus is { } ride)
+        {
+            float timed = TransitLimit(tram, ride, TramLimit(route.Edge));
+            if (timed < target) target = timed;
+            holding |= ride.Holding;
+        }
 
         // its curves: a bend of radius r at 1.0 m/s² sideways, braked to in time
         for (int k = 4; k < n; k += 2)
@@ -202,6 +210,7 @@ public partial class Traffic
         tram.Holding = holding;
         // standing at the end of the track it knows: the end of the line, dropped after a while; held on purpose is not stuck
         tram.Stuck = !moved || end - front < 3f && tram.Speed < 0.1f ? tram.Stuck + dt : 0f;
+        _tramStepping = null;
     }
 
     /// <summary>
@@ -214,7 +223,7 @@ public partial class Traffic
     {
         if (toLine < -1f) return float.MaxValue;
         _tramState.GetOrCreateValue(tram).ToLine = toLine;
-        var aspect = site.Plan.State(group, SignalLamps.Clock());
+        var aspect = site.Plan.State(group, _signalNow);
         float room = toLine - TramLineMargin;
         bool stop = aspect switch
         {
@@ -227,7 +236,7 @@ public partial class Traffic
         {
             int arm = site.Plan.Groups[group].Arm;
             int car = site.Plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Car && g.Arm == arm);
-            if (car >= 0 && site.Plan.State(car, SignalLamps.Clock()) is SignalAspect.Red or SignalAspect.RedAmber) TramsLedCars++;
+            if (car >= 0 && site.Plan.State(car, _signalNow) is SignalAspect.Red or SignalAspect.RedAmber) TramsLedCars++;
             else TramsWithCars++;
             tram.AtRed = false;
         }
@@ -333,9 +342,16 @@ public partial class Traffic
         return float.MaxValue;
     }
 
-    /// <summary>A tram's next leg (the trains' rule on the tram graph: only lines that carry straight on).</summary>
-    private (LaneEdge, bool)? NextTramLeg((LaneEdge Edge, bool Forward) leg) => _tramLines is { } g ? NextTrack(g, leg) : null;
+    /// <summary>
+    /// A tram's next leg (the trains' rule on the tram graph: only lines that carry straight on); a timetabled tram's (#2070) its
+    /// line's planned leg first, its tram ways included (the graph knows none of those), as <see cref="NextRoad"/> gives a bus.
+    /// </summary>
+    private (LaneEdge, bool)? NextTramLeg((LaneEdge Edge, bool Forward) leg) =>
+        _tramStepping is { Bus: not null } timed && PlannedAfter(timed, leg) is { } planned ? planned
+        : _tramLines is { } g ? NextTrack(g, leg) : null;
     private Func<(LaneEdge Edge, bool Forward), (LaneEdge, bool)?>? _nextTramLeg;
+    /// <summary>The tram <see cref="StepTram"/> steps now (its next legs are asked for without it).</summary>
+    private Vehicle? _tramStepping;
 
     /// <summary>Whether a tram is in a car lane now (street running: an embedded track, a junction path): the cars behind it follow it.</summary>
     private bool TramInLane(Vehicle tram) => tram.Route.Edge.Path is not null || _tramLines?.InStreet(tram.Route.Edge) == true;

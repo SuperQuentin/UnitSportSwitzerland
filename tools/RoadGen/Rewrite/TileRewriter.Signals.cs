@@ -879,9 +879,14 @@ public static partial class TileRewriter
             return Embedded();
         }
 
+        /// <summary>The feature switch a trimmed host turns off to leave the built-in cantons out (#2088).</summary>
+        public const string EmbeddedSwitch = "UnitSport.Tools.RoadGen.EmbeddedCantons.IsSupported";
+
         /// <summary>The country file built into this assembly (RoadGen.csproj embeds tools/MapCore/switzerland.bin); null when absent.</summary>
         public static Cantons? Embedded()
         {
+            // #2088: a trimmed host (the browser's) leaves the file out (ILLink.Substitutions.xml)
+            if (AppContext.TryGetSwitch(EmbeddedSwitch, out bool on) && !on) return null;
             using var stream = typeof(Cantons).Assembly.GetManifestResourceStream("switzerland.bin");
             return stream is null ? null : Load(stream, "the copy built into the tool");
         }
