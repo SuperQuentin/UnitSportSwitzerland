@@ -123,6 +123,8 @@ public partial class HeadFxNode : Node3D
                 VisibilityRangeEnd = Player.FootPlayer.FaceDrawDistance,
                 Visible = false,
             };
+            // a zoomed lens draws them further out, as every other range (styles/zoom-lod)
+            Styles.ZoomRanges.Track(_slots[i]);
             AddChild(_slots[i]);
         }
     }

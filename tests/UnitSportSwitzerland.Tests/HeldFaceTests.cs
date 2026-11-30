@@ -22,7 +22,7 @@ public class HeldFaceTests
     [Fact]
     public void Last_is_the_last_expression()
     {
-        Assert.Equal(Enum.GetValues<FaceExpression>().Max(), HeldFaces.Last);
+        Assert.Equal(HeldFaces.Last, Enum.GetValues<FaceExpression>().Max());
         Assert.Equal(40, (int)HeldFaces.Last);
     }
 
