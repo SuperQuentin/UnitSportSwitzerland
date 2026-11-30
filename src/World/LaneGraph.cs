@@ -512,6 +512,10 @@ public sealed partial class LaneGraph
                 // (#700) and of a bus lane inside it (#1107: the edge lanes, as the paint shares the width); under 4.5 m the two
                 // share the road and keep 0.3 m over, as before
                 var at = seg.Attributes;
+                var transition = transitionOf?.GetValueOrDefault(seg);
+                // (#1107) a transition's piece (a junction's mouth) has the bus lane its strips have: where the junction plan dropped
+                // it (Fit, room) or was built without bus lanes, its lanes are cars' there, whatever the line's attributes say
+                if (transition is not null) at = WithoutPlannedAway(at, transition);
                 int back = Math.Max(1, (int)at.LanesBackward), fwd = Math.Max(1, (int)at.LanesForward);
                 bool shared = seg.Width < 4.5f;
                 float leftBike = at.Left.EdgeLanes, rightBike = at.Right.EdgeLanes;
@@ -538,7 +542,7 @@ public sealed partial class LaneGraph
                     Rail = seg.Rail,
                     Yield = seg.Attributes.Flags & (RoadAttrFlags.YieldAtStart | RoadAttrFlags.YieldAtEnd),
                     RightLane = rightLane,
-                    Transition = transitionOf?.GetValueOrDefault(seg),
+                    Transition = transition,
                 };
                 g.Edges.Add(edge);
                 if (edge.Transition is not null) g.Transitions++;
@@ -759,6 +763,19 @@ public sealed partial class LaneGraph
         if (near.HasBusLane && near.BusTravel == travel) return half - Bike(near) - near.BusDm / 20f;
         if (far.HasBusLane && far.BusTravel == travel) return -(half - Bike(far) - far.BusDm / 20f);
         return float.NaN;
+    }
+
+    /// <summary>
+    /// A transition piece's attributes without the bus lanes its strips do not have (#1107): a side's lane stays only where a
+    /// <see cref="StripKind.BusLane"/> strip runs its way. Bus lanes the junction plan dropped are not driven as bus lanes there.
+    /// </summary>
+    internal static RoadAttributes WithoutPlannedAway(RoadAttributes at, RoadTransition tr)
+    {
+        if (!at.Left.HasBusLane && !at.Right.HasBusLane) return at;
+        bool Has(sbyte travel) => tr.Strips.Exists(x => x.Kind == StripKind.BusLane && x.Travel == travel);
+        if (at.Left.HasBusLane && !Has(at.Left.BusTravel)) at = at with { Left = at.Left with { BusDm = 0, BusTravel = 0 } };
+        if (at.Right.HasBusLane && !Has(at.Right.BusTravel)) at = at with { Right = at.Right with { BusDm = 0, BusTravel = 0 } };
+        return at;
     }
 
     /// <summary>

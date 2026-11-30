@@ -293,6 +293,7 @@ public partial class Traffic
                 + $"{m.Legs.Count} legs, {m.Ways.Count} {(set.Tram ? "tram" : "bus")} ways ({m.WayMetres:F0} m), {m.StopLane.Count(s => !float.IsNaN(s))}/{m.StopLane.Length} stops"
                 + (set.Tram ? "" : $", {m.BusLaneMetres:F0} m in bus lanes{(m.Line.Trolleybus ? m.Wired > 0f ? $", {m.Wired:F0} m under the wire, {m.Unwired:F0} m off it (poles down there)" : ", no wire data (poles up all along)" : "")}")
                 + $"{(m.Stopped is { } why ? $"; stopped {why} (LV95 {_origin.ToLv95(m.StoppedAt).E:F0},{_origin.ToLv95(m.StoppedAt).N:F0})" : "")}");
+        if (!set.Tram && RecordBusLanes) AuditBusLanes(maps, graph);
         foreach (var (b, line) in where)
         {
             var ride = b.Bus!;
@@ -709,9 +710,11 @@ public partial class Traffic
     /// <summary>
     /// #1107: buses' seconds on a road with a bus lane their way, and of those in it (within <see cref="InBusLane"/> of its centre);
     /// the bus paths and the cars' paths they took at junctions; their stops at red (and of those on a bus group), their red runs; the
-    /// cars' seconds on a road with a bus lane and inside one (either way's: a contraflow lane too), and how often one went in.
+    /// cars' seconds on a road with a bus lane and inside one (either way's: a contraflow lane too) where they should not be, and how
+    /// often one went in; besides, their seconds inside one where the junction plan gives the space to cars (<see cref="PlanDropsBusLane"/>)
+    /// and easing out of one (after a path, a piece changing width); a bus's seconds where the plan dropped its lane.
     /// </summary>
-    public float BusOnLaneRoad, BusInLane, CarOnBusLaneRoad, CarInBusLane;
+    public float BusOnLaneRoad, BusInLane, BusLaneDropped, CarOnBusLaneRoad, CarInBusLane, CarInDroppedLane, CarEasingOut;
     public int BusPathsTaken, BusCarPathsTaken, BusRedStops, BusGroupStops, BusRedRuns, CarBusLaneEntries;
 
     /// <summary>A bus's line this close to its lane's centre is in it; a car's this close is in it (its body over the lane's line, m).</summary>
@@ -723,32 +726,102 @@ public partial class Traffic
         var (e, f) = (car.Route.Edge, car.Route.Forward);
         if (e.Path is not null || float.IsNaN(e.BusFwd) && float.IsNaN(e.BusBwd)) { car.InBusLane = false; return; }
         float at = Keep(car, e, f) + offLine;
+        // the approach ahead whose lane record has no bus lane (the junction plan dropped it, or was built without): from where its
+        // lanes start, they are the cars' and a bus's lane there is a car lane
+        bool dropped = PlanDropsBusLane(car);
         if (car.Bus is { Tram: false })
         {
             if (e.BusLane(f) is not { } mine) return;
+            if (dropped) { BusLaneDropped += dt; return; }
             BusOnLaneRoad += dt;
             if (Mathf.Abs(at - mine) < InBusLane) BusInLane += dt;
             return;
         }
         if (car.Bus is not null) return;
         CarOnBusLaneRoad += dt;
-        // its way's lane, or the other way's in its frame (a one-way's contraflow lane)
-        bool inside = e.BusLane(f) is { } same && Mathf.Abs(at - same) < CarInBusLaneReach
-            || e.BusLane(!f) is { } other && Mathf.Abs(at + other) < CarInBusLaneReach;
+        bool inside = InsideBusLane(e, f, at);
         if (inside)
         {
-            CarInBusLane += dt;
-            if (!car.InBusLane)
+            // where it is going: out of the lane (easing over after a junction's path left it on a kerb lane, a piece changing
+            // width under it), into the lane on the junction plan's car lane, or into the lane itself (the only wrong case)
+            bool easing = !InsideBusLane(e, f, Keep(car, e, f) + car.Pull + car.LaneWanted);
+            if (easing) CarEasingOut += dt;
+            else if (dropped) CarInDroppedLane += dt;
+            else
             {
-                CarBusLaneEntries++;
-                if (CarBusLaneEntries <= 10)
+                CarInBusLane += dt;
+                if (!car.InBusLane)
                 {
-                    var (ce, cn) = _origin.ToLv95(car.Head);
-                    GD.Print(FormattableString.Invariant($"[buses] a car in a bus lane at {ce:F0},{cn:F0}: line {at:F2} m, lane {car.Lane:F2}/{car.LaneWanted:F2}, strip {car.Strip}, idx {car.LaneIndex}, {e.Class} oneway {e.OneWay} {(f ? "f" : "b")}{(e.Transition is not null ? " trans" : "")}"));
+                    CarBusLaneEntries++;
+                    if (CarBusLaneEntries <= 10)
+                    {
+                        var (ce, cn) = _origin.ToLv95(car.Head);
+                        GD.Print(FormattableString.Invariant($"[buses] a car in a bus lane at {ce:F0},{cn:F0}: line {at:F2} m, lane {car.Lane:F2}/{car.LaneWanted:F2}, strip {car.Strip}, idx {car.LaneIndex}, {e.Class} oneway {e.OneWay} {(f ? "f" : "b")}{(e.Transition is not null ? " trans" : "")}, width {e.Width:F1}, bus {e.BusFwd:F2}/{e.BusBwd:F2}, keep {Keep(car, e, f):F2}, to line {(car.ToLine < 1e6f ? car.ToLine.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) : "-")}, approach {(car.Approach is { } ap ? $"{ap.LaneCentre:F2}: " + string.Join(" ", ap.Lanes.Select(l => $"{l.Kind}@{l.Offset:F1}")) : "none")}"));
+                    }
                 }
             }
         }
         car.InBusLane = inside;
+    }
+
+    /// <summary>Whether a line <paramref name="line"/> m right of <paramref name="e"/>'s centreline (driven <paramref name="f"/>) lies in a bus lane: its way's, or the other way's (a contraflow lane).</summary>
+    private static bool InsideBusLane(LaneEdge e, bool f, float line) =>
+        e.BusLane(f) is { } same && Mathf.Abs(line - same) < CarInBusLaneReach || e.BusLane(!f) is { } other && Mathf.Abs(line + other) < CarInBusLaneReach;
+
+    /// <summary>
+    /// Whether the approach a vehicle reads has no bus lane in its lane record while it is within its lanes' reach (#1107: the
+    /// junction plan dropped the bus lane there, or the tiles were planned without bus lanes): the lanes are the cars' there.
+    /// </summary>
+    private static bool PlanDropsBusLane(Vehicle car)
+    {
+        if (car.Approach is not { MultiLane: true } ap || car.ToLine > ap.Reach + 15f) return false;
+        foreach (var l in ap.Lanes) if (l.Kind == Terrain.Format.ApproachLaneKind.Bus) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// <c>--buscheck</c> (#1107): where the bus lanes are in the graph and what each line meets at its junctions: the graph's edges
+    /// with a bus lane, bus paths, transitions with a <c>BusLane</c> strip; per line, every junction it crosses whose arriving leg has a
+    /// bus lane its way, or whose arm has bus paths: the place, the leg's lane, its transition's bus strips, the bus paths leaving,
+    /// the path taken.
+    /// </summary>
+    private void AuditBusLanes(List<BusMap> maps, LaneGraph graph)
+    {
+        int laneEdges = 0, transBus = 0;
+        foreach (var e in graph.Edges)
+        {
+            if (e.Path is not null) continue;
+            if (!float.IsNaN(e.BusFwd) || !float.IsNaN(e.BusBwd)) laneEdges++;
+            if (e.Transition is { } t && t.Strips.Exists(x => x.Kind == Terrain.Format.StripKind.BusLane)) transBus++;
+        }
+        GD.Print($"[buses] audit: graph {laneEdges} road edges with a bus lane, {graph.BusPaths.Count} bus paths, {transBus} transitions with a bus strip, {graph.BusOnlyApproaches} bus-only approaches");
+        foreach (var m in maps)
+        {
+            int printed = 0, withLane = 0, busTaken = 0, carTaken = 0, noBusPath = 0;
+            for (int k = 1; k < m.Legs.Count; k++)
+            {
+                var (path, _) = m.Legs[k];
+                if (path.Path is null) continue;
+                var (arr, fwd) = m.Legs[k - 1];
+                long key = fwd ? arr.KeyEnd : arr.KeyStart;
+                int busPaths = 0;
+                foreach (var o in graph.Leaving(key, bus: true)) if (o.Edge.BusOnly && o.Edge.Path is not null) busPaths++;
+                bool lane = arr.BusLane(fwd) is not null;
+                int strips = arr.Transition?.Strips.Count(x => x.Kind == Terrain.Format.StripKind.BusLane) ?? 0;
+                if (!lane && busPaths == 0 && strips == 0) continue;
+                withLane++;
+                if (path.BusOnly) busTaken++; else carTaken++;
+                if (busPaths == 0) noBusPath++;
+                if (printed++ < 25)
+                {
+                    var at = _origin.ToLv95(path.Points[0]);
+                    string arriving = lane ? arr.BusLane(fwd)!.Value.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : "none";
+                    string other = arr.BusLane(!fwd) is { } o2 ? o2.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : "none";
+                    GD.Print(FormattableString.Invariant($"[buses] audit {m.Line.Name}: junction at {at.E:F0},{at.N:F0}: arriving lane {arriving} (other way {other}), {(arr.Transition is null ? "street" : $"transition, {strips} bus strips")}, {busPaths} bus paths leaving, took {(path.BusOnly ? "the bus path" : "a car path")} {path.Path.Move}"));
+                }
+            }
+            GD.Print($"[buses] audit {m.Line.Name} piece {m.Piece}: {withLane} junctions with a bus lane or bus paths on its arm: took the bus path at {busTaken}, a car path at {carTaken}; no bus path there at {noBusPath}");
+        }
     }
 
     /// <summary>Whether <paramref name="leg"/> is one of a bus's line's legs near where it is (#1107: its map's, from its leg on).</summary>
