@@ -90,6 +90,7 @@ public static class CubeRegionFiles
             int rc = 0;
             if (pbf != null) rc = OsmOverlay.Run(pbf, tlm, temp, tiles, jobs, geo: leaves.Geo);
             if (rc == 0) rc = TramStopStage.Run(tiles, tlm, temp);
+            if (rc == 0) rc = RailStationStage.Run(tiles, tlm, temp);   // #2063 phase 5
             if (rc == 0 && sitg) rc = SitgSignStage.Run(tiles.ToList(), temp, force: false);
             Console.WriteLine($"cube sources: into {temp}, {sw.Elapsed.TotalSeconds:F1} s");
             return rc;

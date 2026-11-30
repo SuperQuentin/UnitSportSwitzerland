@@ -51,6 +51,8 @@ public static class CockpitKit
     public static readonly Color Needle = new(1f, 0.38f, 0.1f);
     public static readonly Color Bezel = new(0.45f, 0.46f, 0.5f);
     public static readonly Color MirrorFace = new(0.16f, 0.18f, 0.22f);
+    /// <summary>A set mark on a dial's rim (<see cref="Panel.Marker"/>): a train's line limit on its speedometer.</summary>
+    public static readonly Color SetMark = new(1f, 0.85f, 0.15f);
 
     /// <summary>The column into <paramref name="shell"/>; the wheel (rim, hub, three spokes at 3, 9 and 6 o'clock, a mark at the top) on its own hinge.</summary>
     public static HingedPart Wheel(MeshScratch shell, DriverSeat seat, CockpitSpec k)
@@ -131,35 +133,63 @@ public static class CockpitKit
             _trim = k.Trim;
         }
 
+        /// <summary>
+        /// A plane through <paramref name="face"/> square to the <paramref name="eye"/>, for a cockpit with no wheel to look
+        /// through: a train's desk (#2135). <paramref name="trim"/> is the needles' caps.
+        /// </summary>
+        public Panel(Vector3 face, Vector3 eye, Color trim)
+        {
+            Face = face;
+            DialZ = face.Z;
+            N = (eye - Face).Normalized();
+            Up = (Vector3.Up - N * N.Dot(Vector3.Up)).Normalized();
+            Left = N.Cross(Up);
+            Basis = new Basis(-Left, Up, N);
+            _trim = trim;
+        }
+
         private Vector3 Dir(float angle) => Up * Mathf.Cos(angle) + Left * Mathf.Sin(angle);
 
         /// <summary>
         /// A dial's face and bezel, a tick every <paramref name="step"/> up to <paramref name="full"/>
         /// (<paramref name="bigTick"/> long on each <paramref name="major"/>, <paramref name="smallTick"/>
-        /// otherwise), red from <paramref name="redFrom"/> up and below <paramref name="redBelow"/>.
+        /// otherwise), red from <paramref name="redFrom"/> up and below <paramref name="redBelow"/>; the ticks
+        /// <paramref name="tickWidth"/> wide, the face and bezel in <paramref name="sides"/> segments (a dial seen from further
+        /// off, a train's desk, takes wider ticks and a rounder rim).
         /// </summary>
         public void DialFace(Vector3 at, float radius, float full, float step, float major, float bigTick, float smallTick,
-            float redFrom, float redBelow = float.MinValue)
+            float redFrom, float redBelow = float.MinValue, float tickWidth = 0.0035f, int sides = 16)
         {
-            Inst.Ring(at + N * 0.002f, N, 0.003f, radius, 0.004f, Dial, 16);
-            Inst.Ring(at + N * 0.004f, N, radius, radius + 0.006f, 0.008f, Bezel, 16);
+            Inst.Ring(at + N * 0.002f, N, 0.003f, radius, 0.004f, Dial, sides);
+            Inst.Ring(at + N * 0.004f, N, radius, radius + 0.006f, 0.008f, Bezel, sides);
             for (float v = 0; v <= full + 0.01f; v += step)
             {
                 bool big = Mathf.Abs(v / major - Mathf.Round(v / major)) < 0.01f;
                 var dir = Dir(CarNeedle.Angle(v / full));
                 float length = big ? bigTick : smallTick;
-                Inst.Box(at + N * 0.005f + dir * (radius * 0.86f - length * 0.5f), new Vector3(0.0035f, length, 0.002f),
+                Inst.Box(at + N * 0.005f + dir * (radius * 0.86f - length * 0.5f), new Vector3(tickWidth, length, 0.002f),
                     v >= redFrom || v < redBelow ? RedBand : Tick, new Basis(dir.Cross(N), dir, N));
             }
         }
 
-        /// <summary>A dial's needle, built pointing straight up, on its own pivot.</summary>
-        public CarNeedle Needle(Vector3 at, float radius)
+        /// <summary>A dial's needle, built pointing straight up, on its own pivot: <paramref name="width"/> wide, its cap <paramref name="cap"/> square.</summary>
+        public CarNeedle Needle(Vector3 at, float radius, float width = 0.004f, float cap = 0.012f)
         {
             var m = new MeshScratch();
             float length = radius * 0.84f;
-            m.Box(at + N * 0.008f + Up * (length * 0.5f - 0.008f), new Vector3(0.004f, length, 0.002f), CockpitKit.Needle, Basis);
-            m.Box(at + N * 0.009f, new Vector3(0.012f, 0.012f, 0.004f), _trim, Basis);
+            m.Box(at + N * 0.008f + Up * (length * 0.5f - 0.008f), new Vector3(width, length, 0.002f), CockpitKit.Needle, Basis);
+            m.Box(at + N * 0.009f, new Vector3(cap, cap, 0.004f), _trim, Basis);
+            return new CarNeedle(m.Build(at), CarMeshBuilder.Turned(at), CarMeshBuilder.Turned(N));
+        }
+
+        /// <summary>
+        /// A mark on a dial's rim, outside its ticks and clear of the needle's tip (a set speed: a train's line limit), built
+        /// pointing straight up on its own pivot like a <see cref="Needle"/> and turned the same way.
+        /// </summary>
+        public CarNeedle Marker(Vector3 at, float radius, float width)
+        {
+            var m = new MeshScratch();
+            m.Box(at + N * 0.009f + Up * (radius * 0.92f), new Vector3(width, radius * 0.13f, 0.002f), SetMark, Basis);
             return new CarNeedle(m.Build(at), CarMeshBuilder.Turned(at), CarMeshBuilder.Turned(N));
         }
 

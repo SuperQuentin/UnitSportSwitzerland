@@ -20,14 +20,15 @@ public sealed class FixtureTracks : GraphTracks
     /// <summary>The pieces by name, for the checks: "a1" to the first switch, "a2" the main beside the loop, "loop", "a3", "c1", "b1", "b2", "c2".</summary>
     public readonly Dictionary<string, PolylinePiece> Named = new();
 
-    public FixtureTracks(Vector3 origin, Core.OriginFrame frame)
+    /// <param name="zoneKmh">The limit beside the loop (#2135: the walk-aboard checks run at 80 km/h along the main, 160).</param>
+    public FixtureTracks(Vector3 origin, Core.OriginFrame frame, float zoneKmh = ZoneKmh)
     {
         _frame = frame;
         // node keys: 1 the oval's start, 2 and 3 the loop's switches, 4 the first straight's end, 5 the second straight's start
         // (after the far curve), 6 the hump's top
         var o = origin;
         Add("a1", 1, 2, Line(o, o + new Vector3(0, 0, -LoopFrom)), 160f);
-        Add("a2", 2, 3, Line(o + new Vector3(0, 0, -LoopFrom), o + new Vector3(0, 0, -LoopTo)), ZoneKmh);
+        Add("a2", 2, 3, Line(o + new Vector3(0, 0, -LoopFrom), o + new Vector3(0, 0, -LoopTo)), zoneKmh);
         Add("loop", 2, 3, LoopLine(o), 0f);
         Add("a3", 3, 4, Line(o + new Vector3(0, 0, -LoopTo), o + new Vector3(0, 0, -Straight)), 160f);
         Add("c1", 4, 5, Arc(o + new Vector3(Radius, 0, -Straight), Mathf.Pi, Mathf.Tau), 0f);

@@ -9,12 +9,14 @@ namespace UnitSport.Player;
 public static class TrainDriver
 {
     /// <summary>The driver's input for <paramref name="me"/>'s train, read every step.</summary>
-    public static Func<RideInput> Controls(FootPlayer me) => () => Step(me);
+    /// <param name="capKmh">The most it drives at (#2135: a check holding 80 km/h), the cab's target under it.</param>
+    public static Func<RideInput> Controls(FootPlayer me, float capKmh = float.PositiveInfinity) => () => Step(me, capKmh);
 
     /// <summary>One step of the driver: the lever moved toward the notch it wants.</summary>
-    public static RideInput Step(FootPlayer me)
+    public static RideInput Step(FootPlayer me, float capKmh = float.PositiveInfinity)
     {
-        if (me.TrainState is not { Dynamics: var d, Target: var target }) return new RideInput(0f, 0f, 0f, false);
+        if (me.TrainState is not { Dynamics: var d, Target: var cabTarget }) return new RideInput(0f, 0f, 0f, false);
+        float target = Godot.Mathf.Min(cabTarget, capKmh / 3.6f);
         float v = Godot.Mathf.Abs(d.Speed);
         float over = v - (target - 3f / 3.6f);
         if (over < -1f) return new RideInput(d.Lever < 0.75f ? 1f : 0f, 0f, 0f, true);

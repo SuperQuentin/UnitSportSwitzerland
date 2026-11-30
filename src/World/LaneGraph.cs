@@ -528,6 +528,7 @@ public sealed partial class LaneGraph
                 };
             }
         }
+        CollectPlatforms(g, tiles, origin);   // #2063 phase 5
         var matched = new Dictionary<(LaneEdge, bool), float>();
         var unlit = new List<(RoadJunctionPath, LaneEdge)>();   // car paths of cores without lights (#1057: they give way to trams)
         foreach (var tile in tiles)
@@ -877,6 +878,8 @@ public sealed partial class LaneGraph
         foreach (var a in Approaches) a.Stop = shift.Point(a.Stop);
         foreach (var s in Signals) s.Shift(shift);
         foreach (var sw in Switches.Values) sw.Shift(shift);   // #2063 phase 4
+        foreach (var st in Stations) st.At = shift.Point(st.At);   // #2063 phase 5
+        foreach (var pl in Platforms) pl.Shift(shift);
         Frame = now;
     }
 

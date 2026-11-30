@@ -198,6 +198,9 @@ public static class LeafRecords
                 return l with { FarX = fx, FarY = fy, FarZ = fz };
             }).ToArray();
         }
+        // #2063 phase 5: stations at their point, platforms' outlines (the edges' metres along their segments stay)
+        foreach (var st in tile.Stations) (st.X, st.Y, st.Z) = m.Point(st.X, st.Y, st.Z);
+        foreach (var pl in tile.Platforms) Triples(pl.Outline);
 
         JunctionPathEnd End(JunctionPathEnd e)
         {
@@ -230,7 +233,7 @@ public static class LeafRecords
     /// Sets an init-only property of a record the stage built (the converter is its last writer). By <typeparamref name="T"/>,
     /// not the object's runtime type, so a trimmed build (the browser's, #2088) keeps the properties named here.
     /// </summary>
-    private static void Prop<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(T o, string name, object value)
+    internal static void Prop<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(T o, string name, object value)
         where T : class => PropsOf<T>.Get(name).SetValue(o, value);
 
     private static class PropsOf<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>
