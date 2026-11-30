@@ -235,16 +235,38 @@
 
 ## The desk screen (`ConcertDeskUi`)
 
-- At the front-of-house console (`StagePlan.Desk`, within 4.5 m): E / Y / VR grip opens it (before the
-  seats and the dance in `TryInteract`), prompt "Light desk", F1 row. Shows the artist, song, section,
-  beat, who runs it, an external feed; buttons: host this set / a new one / release, GO, the sections,
-  follow the song, blackout, tap tempo, the master fader, the effects, Art-Net / sACN / OSC, export
-  the patch. Every button is a `/concert` command through the chat, so the server decides who may.
-  A CanvasLayer (VR shows it on its panel), pad focus on its buttons, Esc closes, 7 m walks away;
-  follows the rig when hosting builds it again.
-- Check: `--concertdeskcheck` on the real tiles (`--chunks <main>/terrain_chunks --at 2498751,1114890
-  --concert 11 --time 22`, windowed for `test_output/concert/desk_*.png`).
-
+- **Opening**: at the front-of-house console (`StagePlan.Desk`, within 4.5 m): E / Y / VR grip opens it
+  (before the seats and the dance in `TryInteract`), prompt "Light desk", F1 row; 7 m from the console
+  closes it. **From anywhere** (#2060): `/concert desk` (client-local, toggles) or the quick menu's
+  "Concert desk" wedge opens the nearest concert's screen with no walk-away close (`Open(rig, anywhere: true)`,
+  a 0.15 s timer so the chat has given the mouse back). Follows the rig when hosting builds it again.
+- **Layout**: a panel sized to the window's visible rect less a 16 px gutter (max 1120x800), a header
+  (artist, tour, one status line, Close top right), a tab row, one `ScrollContainer` (vertical only, so
+  a page scrolls only if taller than the window; follows pad focus), a hint line. Rows are
+  `HFlowContainer`s, so they wrap on a narrow window. The visible rect is 1152x648 at 16:9 whatever the
+  window size (canvas_items stretch), so the pages are made to fit that; none scrolls there.
+- **Tabs** (LB / RB, PgUp / PgDn; the last one is remembered; not Q / E, E is the console's key):
+  **Show** (host this set / new / release, GO, Calm, Groove, Chorus, Peak, follow the song, beat debug),
+  **Lights** (master fader, blackout, tap tempo, the PA's voice and music faders), **Effects** (flames,
+  CO2, confetti, gerbs, pyro), **Cameras** (below), **Network** (Art-Net / sACN / OSC, NDI out, export
+  patch, the MVR row, MVR-xchange).
+- **Cameras tab**: Auto, Program view, then a card per `CameraRig.Names` entry: number and name, a
+  thumbnail, who has it ("Auto", "You operate it", "Player N operates it"), **Cut** (`/concert cue camera n`)
+  and **Operate** / **Leave** (`/concert camera take n|leave`; Operate closes the desk for the viewfinder,
+  disabled with the operator in its tooltip when someone else has it). The camera on air has a red
+  border and "ON AIR". The thumbnail is the **program viewport** on the on-air card only: the tab asks
+  for it (`ConcertCameras.ProgramWanted`) while it is in front and gives it back on another tab or Close, so
+  no camera renders just for a card.
+- **Info bubbles**: every button has an (i) marker beside it; hover or click it for a bubble with what
+  the button does and its `/concert` command (clicking keeps it, for touch); a pad's or a VR hand's focus
+  on a button shows its bubble too (`InputHints.Pad` or `XrSession.Active`). One shared bubble, placed a
+  frame after it is filled so it wraps, kept in the window.
+- Every button is a `/concert` command through the chat, so the server decides who may. A
+  CanvasLayer (VR shows it on its panel), pad focus on its buttons, Esc closes.
+- Check: `--concertdeskcheck` on the real tiles (`--chunks <tiles>/terrain_chunks --at 2498751,1114890
+  --concert 11 --time 22`, windowed for `test_output/concert/desk_*.png`): the old buttons, the camera
+  grid (Cut, Operate, the render request), each tab at 1280x720 and 2560x1440 (panel inside the window,
+  scroll reported), an info bubble, and `/concert desk` far from the console staying open.
 
 ## Cameras (`CameraRigs`, `ConcertCameras`, `ConcertBroadcast`, `ConcertNdi`)
 
