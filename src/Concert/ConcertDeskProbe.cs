@@ -112,6 +112,7 @@ public partial class ConcertDeskProbe : Node
         Check(MathF.Abs(rig.Desk.Master - 0.4f) < 0.01f, $"the master fader pulls the rig down ({rig.Desk.Master:F2})");
         await Xchange(svc);
         await Cameras();
+        await Music();
         await Tabs();
 
         await Press("ui_cancel");
@@ -153,6 +154,62 @@ public partial class ConcertDeskProbe : Node
         await Press(PlayerInput.InteractMount);
         await Wait(0.5);
         Check(ui.IsOpen, "E opens the desk again");
+    }
+
+    /// <summary>
+    /// The Music tab (#2127): the setlist's rows, Next, a song moved up, a CD taken out and added back from the
+    /// library, the PA level for everyone and my own concert volume, each checked on the set the service holds.
+    /// </summary>
+    private async Task Music()
+    {
+        var ui = ConcertDeskUi.Instance!;
+        var svc = ConcertService.Instance;
+        var rig = ConcertRig.Live.Values.First();
+        ui.SelectTab("music");
+        await Wait(0.8);
+        int n = rig.Music.Setlist.Count;
+        Check(n == 0 || ui.FindChild("song_play_1", true, false) is Button, $"the Music tab lists the set ({n} songs) with a Play button a row");
+        Shot("desk_music.png");
+        if (n < 3) { GD.Print($"[concertdesk] fewer than 3 CDs in the library: the setlist edits are skipped"); return; }
+        int before = rig.Music.SongIndex;
+        await Click("Next", 1.0);
+        Check(svc?.SetOf(0) is { } held && rig.Music.SongIndex == (before + 1) % n, $"'Next' plays the next song ({before + 1} -> {rig.Music.SongIndex + 1} of {n}), the set held by the server");
+        int second = rig.Music.Setlist[1].Id;
+        (ui.FindChild("song_up_2", true, false) as Button)?.EmitSignal(BaseButton.SignalName.Pressed);
+        await Wait(0.8);
+        Check(rig.Music.Setlist[0].Id == second, $"'Up' on row 2 moves it first ({rig.Music.Setlist[0].Id}, wanted {second})");
+        int last = rig.Music.Setlist[^1].Id;
+        (ui.FindChild($"song_remove_{n}", true, false) as Button)?.EmitSignal(BaseButton.SignalName.Pressed);
+        await Wait(0.8);
+        Check(rig.Music.Setlist.Count == n - 1 && rig.Music.Setlist.All(c => c.Id != last), $"'Remove' on the last row takes CD {last} out ({rig.Music.Setlist.Count} songs)");
+        var picker = ui.FindChild("add_picker", true, false) as OptionButton;
+        int at = -1;
+        for (int i = 0; picker != null && i < picker.ItemCount; i++) if (picker.GetItemText(i).StartsWith(Audio.Cd.CdLibrary.Instance?.Find(last)?.Title ?? "?", StringComparison.Ordinal)) at = i;
+        Check(at >= 0, $"the Add picker offers it again ({picker?.ItemCount} CDs)");
+        if (picker != null && at >= 0) picker.Selected = at;
+        await Click("Add", 0.8);
+        Check(rig.Music.Setlist.Count == n && rig.Music.Setlist[^1].Id == last, $"'Add' puts it back at the end ({rig.Music.Setlist.Count} songs)");
+        if (ui.FindChild("pa", true, false) is HSlider pa)
+        {
+            pa.Value = 0.6;
+            pa.EmitSignal(Slider.SignalName.DragEnded, true);
+            await Wait(0.6);
+        }
+        Check(MathF.Abs(rig.Music.PaLevel - 0.6f) < 0.01f && rig.Music.Speakers.All(s => MathF.Abs(s.Level - 0.6f) < 0.01f), $"the PA level fader sets the hangs for everyone ({rig.Music.PaLevel:F2})");
+        float mine = GameSettings.Current.ConcertVolume;
+        if (ui.FindChild("my_volume", true, false) is HSlider my)
+        {
+            my.Value = 0.5;
+            my.EmitSignal(Slider.SignalName.DragEnded, true);
+            await Wait(0.3);
+        }
+        int bus = AudioServer.GetBusIndex(ConcertSound.BusName);
+        Check(MathF.Abs(GameSettings.Current.ConcertVolume - 0.5f) < 0.01f && bus >= 0 && MathF.Abs(AudioServer.GetBusVolumeDb(bus) - Audio.SfxBus.SliderDb(0.5f)) < 0.1f,
+            $"'My volume' is this machine's Concert bus ({GameSettings.Current.ConcertVolume:F2}, {(bus >= 0 ? AudioServer.GetBusVolumeDb(bus) : float.NaN):F1} dB)");
+        Shot("desk_music_edited.png");
+        ConcertSound.SetVolume(FormattableString.Invariant($"{mine:F2}"));
+        await Click("Tonight's set", 0.6);
+        Check(svc?.SetOf(0) == null, "'Tonight's set' gives the venue its set from the seed back");
     }
 
     /// <summary>Every tab at the window sizes asked: the panel inside the window, an info bubble, a shot of each.</summary>

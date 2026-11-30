@@ -115,8 +115,8 @@
 - A setlist of up to 12 of the server's CDs (`CdLibrary`, positive ids, not the rat beat, over 30 s),
   shuffled by the event's seed, played back to back with a 6 s gap from the PA hangs
   (`StagePlan.PaHangs`): `RadioSpeaker`s with a stadium's `Reach` (650 m) and `Unit` (40 m), fetched and
-  kept in sync as a radio's are. The setlist loops on the shared clock (`ServerNow % cycle`): every
-  peer on the same song and second, nothing sent.
+  kept in sync as a radio's are. Untouched, the setlist loops on the shared clock (`ServerNow % cycle`): every
+  peer on the same song and second, nothing sent. Once anyone moves it, the server holds it (`HeldSet`, below).
 - The desk reads the song (`MusicMoment`): its analysed section (calm, groove, peak, chorus) cues the
   look, its beat grid clocks the effects, its kick (`RadioGroove`) hits the dimmers, its loudness rides
   the master (0.6 + 0.4 level); the gap is a blackout. A held section or a blackout from the operator
@@ -341,16 +341,40 @@
   (an arena), `--at 2600188,1196352` the Gurten (an open air, always end north). Without local tiles it runs on generated
   terrain, whose bumps put Geneva's protection floor at 1.28 m: the worst case for the floor.
 
-## Songs by hand (#994)
+## Songs by hand (#994), the setlist the server holds and the Music tab (#2127)
 
 - `/concert song` (anyone): what plays at the venue nearest you, n/N, time into it, what comes next; `/concert song list`
   the setlist numbered. `next|skip`, `prev` (back to this song's start after 5 s, else the one before), `restart`,
   `<n|title words>`, `stop|play` (the PA silent, the desk makes its songs up), `auto` (back to the clock): the show's
   operator on a hosted set, an admin on tonight's show; offline the player. Code: `ConcertService.Songs.cs`.
-- A cue is `SongCue(Index, At, Off)`: song `Index` of the setlist started at `At` on the shared clock and the set runs on
-  from it. `ConcertMusic.Position` (pure) puts it on the set's loop, the same on the server (which builds the setlist
-  from its own `CdLibrary`, no rig) and every peer. One per venue, `SongState` RPC (protocol 43), sent to late joiners;
-  hosting a set, releasing it or the operator leaving clears it (the index belongs to that set's setlist).
+- **The server holds the set** (#2127): the first change makes tonight's set (seed, library, clock: the same song and
+  second) into a `HeldSet`: the CD ids in order, the server's lengths, the cue `SongCue(Index, At, Off)` (song `Index`
+  started at `At` on the shared clock, the set runs on from it) and the PA level. One per venue, `SongState` RPC
+  (protocol 102; 43 sent only the cue's index into each peer's own setlist), to every peer and late joiner; hosting,
+  releasing or the operator leaving clears it, `auto` too. Every peer plays the held ids with the server's lengths
+  (`ConcertMusic.Position` on lengths, pure), so a peer whose library copy lags, or whose idea of tonight's seed
+  differs (`Calendar.Today` is each machine's date), still plays the server's song at its second; a held CD its library
+  does not list yet is a timed silence until it comes. An edit (`HeldSet.Swap/Remove/Add/Shuffle`) re-anchors the cue
+  so the song playing plays on at its second; removing it starts the next one now.
+- **More verbs**: `seek <m:ss>`, `up <n>`, `down <n>`, `add <cd id | title>` (a CD of the server's library: shared, not
+  the rat beat, a beat grid, over 30 s; at the end, 40 at most), `remove <n>`, `shuffle`, `library` (what `add` takes),
+  `pa <0..1>` (the PA's level, every hang, everyone: `ConcertSpeaker.Level`). `/concert volume <0..1>` is the player's
+  own (`GameSettings.ConcertVolume` on the Concert bus, saved; client-local, not a server command).
+  `ConcertService.ServeSong` is the server method (the chat's and a bot's).
+- **The desk's Music tab** (`ConcertDeskUi.BuildMusic`): the song playing with its time and time left, transport
+  (Previous, Next, Restart, Stop/Start PA, Shuffle, Tonight's set), Add a CD (picker of the library's CDs not in the
+  set), Sound (PA level, My volume), then a row a song (number, playing one amber, title, time; Play, Up, Down, Remove).
+  Every button is its `/concert song` command; rows rebuilt only when the set changes, the pad's focus kept on the row.
+- **Song shown vs song heard** (#2126): `--concertsongcheck` (offline, real tiles, `--concert 11 --time 22`) plays
+  every song by hand, one into the next, next/prev and the edits, and checks each PA hang against the desk: the same CD,
+  that CD's audio as long as the song says (else another song's file sits under its id), where the song's clock is less
+  the hang's delay. `tools/concertsongcheck.sh` (net): A edits through the chat, B holds the same set and finds the same
+  song after each change, C joins late and gets it; every peer with a rig checks its PA the same way. Found on a real
+  library (Nov 2026): 10 of 11 CDs' `<id>.ogg` were another song than their `<id>.json`, so the desk named one song and
+  the PA played another. That is the CD library's (#2126's radio half, PR #2128): a client's own burn or re-analysis
+  finishing after the server's list came wrote the server's CdInfo over its own at the same id and saved it as its
+  `library.json`/`<id>.json`, beside its own `<id>.ogg`; #2128 stops it, a library already hit stays wrong on disk until
+  re-burnt; the probe names such CDs.
 - `/concert host <word>` is refused (it used to read the word as no seed and host a new random set each time:
   `/concert host status`). `--concertcheck` covers the position math, `concertnetcheck` the refusal and the reply.
 

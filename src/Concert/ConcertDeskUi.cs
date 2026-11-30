@@ -11,7 +11,9 @@ namespace UnitSport.Concert;
 /// The concert management screen (#885, reworked #2060): the light desk's, the camera switcher's and the
 /// show's network. Opened at the front-of-house console (E; pad Y; in VR Y, or reach out and grip it), or
 /// anywhere with <c>/concert desk</c> or the quick menu's "Concert desk" wedge (no walk-away close then).
-/// Five tabs: <b>Show</b> (the set, the sections, GO), <b>Lights</b> (master, blackout, tap tempo, the PA's
+/// Six tabs: <b>Show</b> (the set, the sections, GO), <b>Music</b> (#2127: the setlist with the song playing and its time
+/// left, play a song now, next / previous, move a song, add a CD of the server's library or take one out, shuffle; the PA's
+/// level for everyone and my own concert volume), <b>Lights</b> (master, blackout, tap tempo, the PA's
 /// mix), <b>Effects</b>, <b>Cameras</b> (a card per rig: cut to it, operate it, who has it, on air) and
 /// <b>Network</b> (Art-Net / sACN / OSC, NDI, MVR, the patch). It sizes to the window's visible rect and
 /// scrolls only a page taller than that. Each button has an info marker (i): its bubble says what the
@@ -29,7 +31,7 @@ public partial class ConcertDeskUi : CanvasLayer
     /// <summary>The tabs: id, title.</summary>
     public static readonly (string Id, string Title)[] TabList =
     {
-        ("show", "Show"), ("lights", "Lights"), ("effects", "Effects"), ("cameras", "Cameras"), ("network", "Network"),
+        ("show", "Show"), ("music", "Music"), ("lights", "Lights"), ("effects", "Effects"), ("cameras", "Cameras"), ("network", "Network"),
     };
 
     private static string _lastTab = "show";
@@ -185,6 +187,7 @@ public partial class ConcertDeskUi : CanvasLayer
         }
 
         BuildShow(Page("show"));
+        BuildMusic(Page("music"));
         BuildLights(Page("lights"));
         BuildEffects(Page("effects"));
         BuildCameras(Page("cameras"));
@@ -435,6 +438,166 @@ public partial class ConcertDeskUi : CanvasLayer
         }
     }
 
+    // ---- the music (#2127) -----------------------------------------------------------------------------
+
+    private Label _nowLine = null!, _musicNote = null!;
+    private VBoxContainer _setRows = null!;
+    private Button _paToggle = null!;
+    private OptionButton _addPicker = null!;
+    private readonly List<int> _addIds = new();
+    private HSlider _paFader = null!, _myVolume = null!;
+    private readonly List<Label> _rowTimes = new();
+    private string? _rowsKey, _addKey;
+
+    private void BuildMusic(VBoxContainer col)
+    {
+        Section(col, "Now playing");
+        _nowLine = Text(col, "", UiTheme.FontBody, UiTheme.Text);
+        _nowLine.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        var transport = Flow(col);
+        Btn(transport, "Previous", "Back to the start of this song, or to the song before it in its first 5 seconds.", "/concert song prev", () => Run("/concert song prev"));
+        Btn(transport, "Next", "The next song of the set, now.", "/concert song next", () => Run("/concert song next"));
+        Btn(transport, "Restart", "This song again from its start.", "/concert song restart", () => Run("/concert song restart"));
+        _paToggle = Btn(transport, "Stop PA", "Stop the PA, or start it again: stopped, the lights make their songs up.", "/concert song stop|play",
+            () => Run(_rig?.Music.Held is { Cue.Off: true } ? "/concert song play" : "/concert song stop"));
+        Btn(transport, "Shuffle", "The set in a new order; the song playing plays on.", "/concert song shuffle", () => Run("/concert song shuffle"));
+        Btn(transport, "Tonight's set", "Forget the desk's changes: tonight's set, chosen by the show's seed, on the clock.", "/concert song auto", () => Run("/concert song auto"));
+
+        _musicNote = Text(col, "Moving the songs is for the show's operator or an admin: every button sends its /concert song command and the server answers in the chat.",
+            UiTheme.FontSmall, UiTheme.TextDim);
+        _musicNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        Section(col, "Add a CD");
+        var add = Flow(col);
+        _addPicker = new OptionButton { Name = "add_picker", FocusMode = Control.FocusModeEnum.All, CustomMinimumSize = new Vector2(320, 36), FitToLongestItem = false };
+        add.AddChild(_addPicker);
+        Btn(add, "Add", "Put the picked CD of the server's library at the end of the set.", "/concert song add <cd id>", () =>
+        {
+            if (_addPicker.Selected >= 0 && _addPicker.Selected < _addIds.Count) Run($"/concert song add {_addIds[_addPicker.Selected]}");
+        });
+
+        Section(col, "Sound");
+        var sound = Flow(col);
+        _paFader = Fader(sound, "PA level", "pa", "The PA's level for everyone at the show (the operator's).", "/concert song pa");
+        _myVolume = Fader(sound, "My volume", "my_volume", "Your own concert volume: only you hear the change, and it is kept in your settings.", "/concert volume",
+            v => ConcertSound.SetVolume(FormattableString.Invariant($"{v:F2}")), GameSettings.Current.ConcertVolume);
+        Section(col, "Setlist");
+        _setRows = UiKit.VBox(4);
+        _setRows.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        col.AddChild(_setRows);
+
+    }
+
+    /// <summary>A fader's value from the state, without sending it back: only while nobody holds it.</summary>
+    private static void SetFader(HSlider fader, double value)
+    {
+        if (fader.HasFocus() || Math.Abs(fader.Value - value) < 0.001) return;
+        fader.SetValueNoSignal(value);
+        if (fader.GetParent()?.GetChild(fader.GetIndex() + 1) is Label shown) shown.Text = FormattableString.Invariant($"{value * 100:F0}%");
+    }
+
+    /// <summary>The Music tab: the now line and the times four times a second (text on change), the rows and the picker only when the set changed.</summary>
+    private void RefreshMusic()
+    {
+        if (_rig == null) return;
+        var music = _rig.Music;
+        var set = music.Setlist;
+        bool off = music.Held is { Cue.Off: true };
+        int playing = off || !music.ShowOn ? -1 : music.SongIndex;
+        string now = set.Count == 0 ? "No CDs in the set: the lights make their songs up. Add one below."
+            : off ? "The PA is stopped. 'Start PA' plays the set again."
+            : !music.ShowOn ? $"The PA plays {Hour(_rig.Event.StartHour)}-{Hour(_rig.Event.EndHour)}, or any hour on a hosted set."
+            : music.Song is { } song ? FormattableString.Invariant($"▶ {playing + 1}/{set.Count}  {song.Title}  ·  {Clock(music.SongTime)} of {Clock(song.Duration)}, {Clock(music.TimeLeft)} left")
+            : playing >= 0 && music.GapTime >= 0 ? $"Between songs: \"{set[(playing + 1) % set.Count].Title}\" in {Clock(Math.Ceiling(music.GapLeft))}"
+            : playing >= 0 ? $"\"{set[playing].Title}\" is on its way to this machine"
+            : "";
+        if (music.Held == null && set.Count > 0) now += "  ·  tonight's set";
+        if (_nowLine.Text != now) _nowLine.Text = now;
+        string toggle = off ? "Start PA" : "Stop PA";
+        if (_paToggle.Text != toggle) _paToggle.Text = toggle;
+        SetFader(_paFader, music.PaLevel);
+        SetFader(_myVolume, GameSettings.Current.ConcertVolume);
+
+        var key = new System.Text.StringBuilder().Append(playing).Append('|');
+        foreach (var c in set) key.Append(c.Id).Append(c.Title.Length).Append(',');
+        string k = key.ToString();
+        if (k != _rowsKey)
+        {
+            _rowsKey = k;
+            BuildRows(set, playing);
+        }
+        for (int i = 0; i < _rowTimes.Count && i < set.Count; i++)
+        {
+            string t = i == playing && music.Song != null ? $"{Clock(music.TimeLeft)} left" : Clock(set[i].Duration);
+            if (_rowTimes[i].Text != t) _rowTimes[i].Text = t;
+        }
+
+        var addable = ConcertService.Addable(music.Held ?? new HeldSet(set.Select(c => c.Id).ToArray(), set.Select(c => c.Duration).ToArray(), default));
+        string ak = string.Join(",", addable.Select(c => c.Id));
+        if (ak == _addKey) return;
+        _addKey = ak;
+        _addPicker.Clear();
+        _addIds.Clear();
+        if (addable.Length == 0) _addPicker.AddItem("(every CD is in the set)");
+        foreach (var c in addable)
+        {
+            _addPicker.AddItem($"{c.Title} ({Clock(c.Duration)})");
+            _addIds.Add(c.Id);
+        }
+        _addPicker.Selected = 0;
+    }
+
+    /// <summary>One row a song: its number (the one playing marked), title, time, and Play, Up, Down, Remove. Keeps the pad's focus on the same button.</summary>
+    private void BuildRows(IReadOnlyList<Audio.Cd.CdInfo> set, int playing)
+    {
+        string? focused = _setRows.GetViewport()?.GuiGetFocusOwner() is { } f && _setRows.IsAncestorOf(f) ? f.Name : null;
+        foreach (var child in _setRows.GetChildren()) { _setRows.RemoveChild(child); child.QueueFree(); }
+        _rowTimes.Clear();
+        for (int i = 0; i < set.Count; i++)
+        {
+            int n = i + 1;
+            bool on = i == playing;
+            var row = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            row.AddThemeStyleboxOverride("panel", on ? UiTheme.Flat(new Color(UiTheme.Amber, 0.14f), 6, 10, 4, UiTheme.Amber, 1) : UiTheme.Flat(new Color(1, 1, 1, 0.03f), 6, 10, 4));
+            var line = UiKit.HBox(8);
+            row.AddChild(line);
+            var num = UiKit.Text(on ? $"▶ {n}" : $"{n}", UiTheme.FontSmall, on ? UiTheme.Amber : UiTheme.TextDim);
+            num.CustomMinimumSize = new Vector2(44, 0);
+            num.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            line.AddChild(num);
+            var title = UiKit.Text(set[i].Title, UiTheme.FontSmall, on ? UiTheme.Text : UiTheme.TextDim);
+            title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            title.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            title.ClipText = true;
+            line.AddChild(title);
+            var time = UiKit.Text("", UiTheme.FontSmall, UiTheme.TextDim);
+            time.CustomMinimumSize = new Vector2(84, 0);
+            time.HorizontalAlignment = HorizontalAlignment.Right;
+            time.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            line.AddChild(time);
+            _rowTimes.Add(time);
+            Row(line, $"song_play_{n}", "Play", $"Play \"{set[i].Title}\" now, from its start.", $"/concert song {n}");
+            Row(line, $"song_up_{n}", "Up", "Move it one place earlier in the set.", $"/concert song up {n}", i > 0);
+            Row(line, $"song_down_{n}", "Down", "Move it one place later in the set.", $"/concert song down {n}", i < set.Count - 1);
+            Row(line, $"song_remove_{n}", "Remove", "Take it out of the set (the CD stays in the server's library).", $"/concert song remove {n}", set.Count > 1);
+            _setRows.AddChild(row);
+        }
+        if (focused != null) Callable.From(() => (_setRows.FindChild(focused, true, false) as Control ?? _setRows.FindNextValidFocus())?.GrabFocus()).CallDeferred();
+    }
+
+    /// <summary>A row's button: its bubble on a pad's or a hand's focus and the mouse's tooltip, no marker each (the rows would be all markers).</summary>
+    private void Row(Container line, string name, string text, string what, string cmd, bool enabled = true)
+    {
+        var b = Btn(line, text, what, cmd, () => Run(cmd), marker: false);
+        b.Name = name;
+        b.Disabled = !enabled;
+        b.TooltipText = Info(what, cmd);
+        b.CustomMinimumSize = new Vector2(72, 32);
+    }
+
+    private static string Clock(double s) => s < 0 ? "0:00" : $"{(int)s / 60}:{(int)s % 60:00}";
+    private static string Hour(float h) => $"{(int)h:00}:{(int)Math.Round(h % 1 * 60):00}";
+
     // ---- the camera switcher -------------------------------------------------------------------------
 
     private sealed class Card
@@ -635,22 +798,23 @@ public partial class ConcertDeskUi : CanvasLayer
     /// A labelled 0..1 fader that cues <c>/concert cue &lt;cue&gt; &lt;value&gt;</c>: when a mouse drag ends,
     /// and at each step of a pad's or the keyboard's left/right (no drag then). Named by its cue.
     /// </summary>
-    private HSlider Fader(Container row, string label, string cue, string what)
+    private HSlider Fader(Container row, string label, string cue, string what, string? command = null, Action<double>? local = null, double value = 1)
     {
+        command ??= $"/concert cue {cue}";
         var box = UiKit.HBox(8);
         var name = UiKit.Text(label, UiTheme.FontSmall, UiTheme.TextDim);
         name.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         box.AddChild(name);
-        var fader = new HSlider { Name = cue, MinValue = 0, MaxValue = 1, Step = 0.05, Value = 1, CustomMinimumSize = new Vector2(180, 36), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.All };
-        var shown = UiKit.Text("100%", UiTheme.FontSmall, UiTheme.Text);
+        var fader = new HSlider { Name = cue, MinValue = 0, MaxValue = 1, Step = 0.05, Value = value, CustomMinimumSize = new Vector2(180, 36), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.All };
+        var shown = UiKit.Text(FormattableString.Invariant($"{value * 100:F0}%"), UiTheme.FontSmall, UiTheme.Text);
         shown.CustomMinimumSize = new Vector2(44, 0);
         shown.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         bool dragging = false;
-        void Send() => Run(FormattableString.Invariant($"/concert cue {cue} {fader.Value:F2}"));
+        void Send() { if (local != null) local(fader.Value); else Run(FormattableString.Invariant($"{command} {fader.Value:F2}")); }
         fader.DragStarted += () => dragging = true;
         fader.DragEnded += changed => { dragging = false; if (changed) Send(); };
         fader.ValueChanged += v => { shown.Text = FormattableString.Invariant($"{v * 100:F0}%"); if (!dragging) Send(); };
-        string info = Info(what, $"/concert cue {cue} <0..1>");
+        string info = Info(what, $"{command} <0..1>");
         fader.FocusEntered += () => { if (InputHints.Pad || XR.XrSession.Active) ShowBubble(fader, info); };
         fader.FocusExited += () => HideBubble(fader, force: true);
         box.AddChild(fader);
@@ -791,6 +955,7 @@ public partial class ConcertDeskUi : CanvasLayer
         if (_input.Text != inp) _input.Text = inp;
         if (CurrentTab == "network") RefreshXchange();
         if (CurrentTab == "cameras") RefreshCameras();
+        if (CurrentTab == "music") RefreshMusic();
         string hint = InputHints.Format("{ui_accept} press · {ui_cancel} close") + (InputHints.Pad ? " · LB / RB tabs" : " · PgUp / PgDn tabs");
         if (_hint.Text != hint) _hint.Text = hint;
     }
