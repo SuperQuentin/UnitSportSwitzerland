@@ -21,6 +21,13 @@ On a region rewritten with this PR (after `--rail-stations` and a fresh `--osm-o
 - [ ] F9, Traffic → "Rail platforms" → cyan outlines (OSM) along the platforms you see on the ground, each with a yellow edge line on the track side about 1.7 m from the track centre, and a readable "Prilly-Malley · 1" label; nothing drawn over a track.
 - [ ] At Lausanne → four green island outlines (refs 1/70, 3/4, 5/6, 7/8) on the real platforms, yellow edges on both sides, no edge line on a track.
 
+## A phone's buildings ([#2159](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2159), PR [#2162](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2162))
+
+On an Android phone with this PR's APK, Cartoon, in a town.
+- [ ] Join a server, go on foot among buildings and walk for a few minutes → no hang; `adb logcat` shows no `Failed to link shaders`
+- [ ] Look at the facades → windows drawn as flat glass (lit or not), roofs and walls as on desktop otherwise
+- [ ] Walk up to a door with an interior and open it → note whether the closed leaf still shows in the doorway (expected on phones: no discard) and whether the room behind is usable
+
 ## Boarding a server-run vehicle (#2105 B1, the contract)
 
 Online, with a server-run test bus (`--transitcheck server` on the server, then walk up to the bus beside you).
