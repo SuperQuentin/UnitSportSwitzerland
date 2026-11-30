@@ -77,5 +77,16 @@ drive them, take their junction paths on their own signal groups, and the cars k
 - **Real Geneva (D:, rebuilt with bus lanes; TPG 8, 600 s)**: not good yet. Mapped 673 m and 1703 m in bus lanes; buses in their lane
   40 % of 620 s on such roads, **0 bus paths** (61 cars' paths), 22 stops at red, none on a bus group; cars 366 s in a bus lane of
   2592 s on such roads (57 entries, e.g. 2500050,1118556 with a lane record putting the car 1.9 m right of its usual line; others
-  easing over where a bus lane starts after a piece without one). Open: whether the real tiles have `JPTH` Bus paths where line 8
-  runs, and whether a bus lane the junction planner dropped at the mouth (`Fit`) leaves the road attribute saying it is there.
+  easing over where a bus lane starts after a piece without one).
+- **Why (Nov 30, `[buses] data:` / per-junction lines `--buscheck` prints after mapping)**: the D: road tiles were written Nov 29
+  11:56 (`roads_2500_1118.road`), before the junction planner's bus lanes merged (#2112, 16:16). The whole loaded Geneva graph has
+  **0 `JPTH` Bus paths, 0 transitions with a `BusLane` strip, 0 `Bus` approach lanes**, but 639 roads (9.8 km) with a `RoadSide` bus
+  lane (phase 1's attributes). All 61 junction paths line 8 takes (tiles 2498_1120, 2499_1118..1120, 2500_1117/1118, ...) have 0
+  bus paths within 25 m. So nothing at runtime can put a bus on a bus path or a bus group there: the road tiles need rewriting with
+  the current RoadGen (a data job, not this PR). The 40 % in lane is the attributes' lanes ending on every transition piece.
+- **The 2500050,1118556 car**: a transition piece (2500062,1118544, line 8's right turn) whose road attributes say `L 3.5` bus lane
+  while its strips have none: the plan has car lanes there, so the car was legal. Now `LaneGraph` trusts a transition's strips over
+  `RoadSide` (`Planned`): a bus lane counts on a transition only where a `BusLane` strip goes that way; one the plan dropped is kept
+  as `DroppedBusFwd/Bwd` only for the probe, which counts cars in it apart ("in one the junction plan dropped (legal)"). Buses no
+  longer aim for such a lane either. Not yet done: the same rule at a mouth without a transition (an approach whose `LANE` record
+  has no `Bus` lane while the road's attributes have one).

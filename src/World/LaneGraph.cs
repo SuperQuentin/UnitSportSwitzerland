@@ -60,6 +60,9 @@ public sealed class LaneEdge
     /// </summary>
     public float BusFwd { get; init; } = float.NaN;
     public float BusBwd { get; init; } = float.NaN;
+    /// <summary>A bus lane the road's attributes give on a transition piece whose plan has no <c>BusLane</c> strip there (#1107): cars may drive it; NaN elsewhere.</summary>
+    public float DroppedBusFwd { get; init; } = float.NaN;
+    public float DroppedBusBwd { get; init; } = float.NaN;
 
     /// <summary>For buses only (#1107): a road OSM tags <c>highway=busway</c> (<see cref="RoadAttrFlags.BusOnly"/>), or a junction's bus path (<c>JPTH</c> Bus). Cars never choose it.</summary>
     public bool BusOnly { get; init; }
@@ -512,10 +515,7 @@ public sealed partial class LaneGraph
                 // (#700) and of a bus lane inside it (#1107: the edge lanes, as the paint shares the width); under 4.5 m the two
                 // share the road and keep 0.3 m over, as before
                 var at = seg.Attributes;
-                var transition = transitionOf?.GetValueOrDefault(seg);
-                // (#1107) a transition's piece (a junction's mouth) has the bus lane its strips have: where the junction plan dropped
-                // it (Fit, room) or was built without bus lanes, its lanes are cars' there, whatever the line's attributes say
-                if (transition is not null) at = WithoutPlannedAway(at, transition);
+                var trans = transitionOf?.GetValueOrDefault(seg);
                 int back = Math.Max(1, (int)at.LanesBackward), fwd = Math.Max(1, (int)at.LanesForward);
                 bool shared = seg.Width < 4.5f;
                 float leftBike = at.Left.EdgeLanes, rightBike = at.Right.EdgeLanes;
@@ -533,7 +533,8 @@ public sealed partial class LaneGraph
                     OneWayLanes = oneWayLanes,
                     LaneWidth = at.OneWay != 0 ? oneWayLane
                         : shared ? 0f : RoadCrossSection.TwoWayLaneWidth(seg.Width, leftBike, rightBike, back, fwd),
-                    BusFwd = BusCentre(at, seg.Width, 1), BusBwd = BusCentre(at, seg.Width, -1),
+                    BusFwd = Planned(BusCentre(at, seg.Width, 1), trans, 1), BusBwd = Planned(BusCentre(at, seg.Width, -1), trans, -1),
+                    DroppedBusFwd = Dropped(BusCentre(at, seg.Width, 1), trans, 1), DroppedBusBwd = Dropped(BusCentre(at, seg.Width, -1), trans, -1),
                     BusOnly = at.Has(RoadAttrFlags.BusOnly), TrolleyWire = at.Has(RoadAttrFlags2.TrolleyWire),
                     Points = pts, Cumulative = cum, Class = seg.Class, Flags = seg.Flags, Kind = kind,
                     Width = seg.Width, KeyStart = keyStart, KeyEnd = keyEnd,
@@ -542,7 +543,7 @@ public sealed partial class LaneGraph
                     Rail = seg.Rail,
                     Yield = seg.Attributes.Flags & (RoadAttrFlags.YieldAtStart | RoadAttrFlags.YieldAtEnd),
                     RightLane = rightLane,
-                    Transition = transition,
+                    Transition = trans,
                 };
                 g.Edges.Add(edge);
                 if (edge.Transition is not null) g.Transitions++;
@@ -766,16 +767,22 @@ public sealed partial class LaneGraph
     }
 
     /// <summary>
-    /// A transition piece's attributes without the bus lanes its strips do not have (#1107): a side's lane stays only where a
-    /// <see cref="StripKind.BusLane"/> strip runs its way. Bus lanes the junction plan dropped are not driven as bus lanes there.
+    /// A transition piece's strips over its road's attributes (#1107): a bus lane the <c>RoadSide</c> gives counts only where the
+    /// junction plan kept a <c>BusLane</c> strip going that way (<paramref name="travel"/>, drawing frame); one it dropped at the mouth
+    /// (<c>MouthPlanner.Fit</c>, or tiles written before the planner knew bus lanes) is car lanes there. Off a transition, the attribute's.
     /// </summary>
-    internal static RoadAttributes WithoutPlannedAway(RoadAttributes at, RoadTransition tr)
+    private static float Planned(float centre, RoadTransition? tr, int travel) =>
+        float.IsNaN(centre) || tr is null || HasBusStrip(tr, travel) ? centre : float.NaN;
+
+    /// <summary>The attribute's bus lane where <see cref="Planned"/> dropped it (NaN elsewhere): <c>--buscheck</c> counts cars in it apart.</summary>
+    private static float Dropped(float centre, RoadTransition? tr, int travel) =>
+        float.IsNaN(centre) || tr is null || HasBusStrip(tr, travel) ? float.NaN : centre;
+
+    private static bool HasBusStrip(RoadTransition tr, int travel)
     {
-        if (!at.Left.HasBusLane && !at.Right.HasBusLane) return at;
-        bool Has(sbyte travel) => tr.Strips.Exists(x => x.Kind == StripKind.BusLane && x.Travel == travel);
-        if (at.Left.HasBusLane && !Has(at.Left.BusTravel)) at = at with { Left = at.Left with { BusDm = 0, BusTravel = 0 } };
-        if (at.Right.HasBusLane && !Has(at.Right.BusTravel)) at = at with { Right = at.Right with { BusDm = 0, BusTravel = 0 } };
-        return at;
+        foreach (var x in tr.Strips)
+            if (x.Kind == StripKind.BusLane && x.Travel == travel) return true;
+        return false;
     }
 
     /// <summary>
