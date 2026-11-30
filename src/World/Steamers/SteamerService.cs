@@ -141,7 +141,9 @@ public partial class SteamerService : Node
         private double _lastNear, _nextLog, _onWaterAt;
         /// <summary>The ship as it was put on the water (a second take, <see cref="Review"/>), and whether that was tried.</summary>
         private VehicleState? _boarding;
-        private bool _retried, _backPulse;
+        private bool _retried, _backPulse, _stalled;
+        private float _progressMark;
+        private double _progressAt;
         private double _backUntil;
         /// <summary>Its record with the boarding contract (#2105) while it sails: doors, dwell, riders, seats.</summary>
         private TransitService.Vehicle? _transit;
@@ -478,7 +480,14 @@ public partial class SteamerService : Node
             float toGo = (float)stops[Stop].DistanceM - pilot.Progress;
             Assist(ship, origin, pilot.Progress, toGo, speed, dt);
             // stopped dead short of the landing with the paddles turning ahead: held by something (the bed, a pier)
-            if (Mathf.Abs(speed) < 0.15f && ship.Order > 0 && toGo > SteamerPilot.Berthed)
+            // stalled: pushing ahead yet under 1 m along the route in 10 s (against a pier the hull's velocity still reads 1 m/s)
+            if (now - _progressAt >= 10)
+            {
+                _stalled = pilot.Progress - _progressMark < 1f && ship.Order > 0;
+                _progressMark = pilot.Progress;
+                _progressAt = now;
+            }
+            if ((Mathf.Abs(speed) < 0.15f || _stalled) && ship.Order > 0 && toGo > SteamerPilot.Berthed)
             {
                 if (double.IsNaN(StuckSince)) StuckSince = now;
                 else if (now - StuckSince > 20 && Stucks == 0 || now - StuckSince > 20 && (int)((now - StuckSince) / 60) > Stucks - 1)
