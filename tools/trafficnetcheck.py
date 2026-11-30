@@ -115,7 +115,56 @@ def main(server, a, b):
           f"median {pct(gaps, 0.5):.3f} m, 95% {pct(gaps, 0.95):.3f} m, worst {max(gaps, default=float('nan')):.3f} m")
     if len(shared) < MIN_PAIRS // 2 or pct(gaps, 0.95) > PEERS_P95:
         ok = False
+    if not doors(server, a, b):
+        ok = False
     return 0 if ok else 1
+
+
+DOORS = re.compile(r"\[trafficnetcheck (\w+)\] doors (\S+) (\d+) ([01])(.*)")
+# a bus's doors (#2062 P6): each client draws them open and shut within this of the server (s), and of each other
+DOORS_SERVER, DOORS_PEERS = 1.0, 0.5
+
+
+def door_events(path):
+    out = []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = DOORS.search(line)
+            if m:
+                t, rest = float(m.group(2)), m.group(5).strip()
+                # the server's: at its sim's time, which lags the clock while it catches up; sent at the clock's now
+                lag = re.search(r"lag (\S+)", rest)
+                out.append((t + (float(lag.group(1)) if lag else 0.0), int(m.group(3)), m.group(4), rest))
+    return out
+
+
+def doors(server, a, b):
+    """The buses' doors: every opening and shutting a client drew matched to the server's, A's to B's. True when within the bar
+    (and trivially without buses)."""
+    truth = door_events(server)
+    if not truth:
+        return True
+    for t, cid, state, rest in truth:
+        if state == "1":
+            print(f"[trafficnetcheck] server: bus {cid} opened its doors at {t:.1f} s ({rest})")
+    seen = {}
+    ok = True
+    for name, path in (("A", a), ("B", b)):
+        evs = door_events(path)
+        off = []
+        for t, cid, state, _ in evs:
+            near = [tt for tt, c, s, _ in truth if c == cid and s == state and abs(tt - t) < 5]
+            off.append(min((abs(tt - t) for tt in near), default=float("inf")))
+            seen.setdefault((cid, state, round(min(near, key=lambda tt: abs(tt - t)), 1) if near else None), {})[name] = t
+        print(f"[trafficnetcheck] {name}: {len(evs)} door openings and shuttings drawn, the server's within "
+              f"{max(off, default=float('nan')):.2f} s (worst)")
+        if not evs or max(off) > DOORS_SERVER:
+            ok = False
+    both = [abs(v["A"] - v["B"]) for k, v in seen.items() if k[2] is not None and "A" in v and "B" in v]
+    print(f"[trafficnetcheck] A and B: {len(both)} door events both drew, within {max(both, default=float('nan')):.2f} s of each other")
+    if not both or max(both) > DOORS_PEERS:
+        ok = False
+    return ok
 
 
 if __name__ == "__main__":

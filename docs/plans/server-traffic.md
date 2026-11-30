@@ -18,7 +18,10 @@ Done since:
   client; the server's sim steps by the simulation clock; `tools/trafficnetcheck.sh`; protocol 101). Moved to P5:
   `CarsNear`, `Yielding` and `MovingBodiesNear` answered from the view, and the "a car stops for B's body" part of the bar.
 
-Next: P4, the trains, trams, walkers and riders on the same channel.
+- **P6** (#2158, before P4 by the orchestrator's decision: boarding buses waits on it): #2064's driver in each region's sim,
+  the buses sent as kind Bus or Trolleybus with their line, trip and doors, drawn with #2071's model; protocol 102.
+
+Next: P4 with the trams first (they also fix #2155, two clients' trams 80 m apart), then the rest of P4, then P5.
 
 ## 1. Today
 

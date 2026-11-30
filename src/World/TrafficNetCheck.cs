@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Godot;
@@ -59,7 +60,9 @@ public partial class TrafficNetCheck : Node
         if (_role != "server" || ServerTraffic.Instance is not { } traffic) return;
         foreach (var (id, host) in traffic.Hosts)
         {
-            if (host.Sim is not { } sim || sim.CarCount == 0) continue;
+            if (host.Sim is not { } sim) continue;
+            Doors(sim);
+            if (sim.CarCount + sim.BusCount == 0) continue;
             double at = sim.SteppedAt;
             if (double.IsNaN(_next)) _next = Math.Ceiling(at / Every) * Every;
             if (at < _next) continue;
@@ -71,20 +74,62 @@ public partial class TrafficNetCheck : Node
                 var q = origin.ToGlobal(car.Head + car.Forward).Ecef;
                 Log($"truth {F(at)} {car.Id} {F(p.X)} {F(p.Y)} {F(p.Z)} {F(q.X - p.X)} {F(q.Y - p.Y)} {F(q.Z - p.Z)} {F(car.Speed)} r{id} {F(sim.ClockBehind)}");
             }
+            for (int i = 0; i < sim.BusCount; i++)
+            {
+                var car = sim.BusAt(i).Car;
+                var p = origin.ToGlobal(car.Head).Ecef;
+                var q = origin.ToGlobal(car.Head + car.Forward).Ecef;
+                Log($"truth {F(at)} {car.Id} {F(p.X)} {F(p.Y)} {F(p.Z)} {F(q.X - p.X)} {F(q.Y - p.Y)} {F(q.Z - p.Z)} {F(car.Speed)} r{id} {F(sim.ClockBehind)} bus");
+            }
         }
         // past the newest step: a slow server's step can jump the clock over several instants
         double newest = traffic.Hosts.Values.Select(h => h.Sim?.SteppedAt ?? double.MinValue).DefaultIfEmpty(double.MinValue).Max();
         if (!double.IsNaN(_next) && newest >= _next) _next = Math.Floor(newest / Every) * Every + Every;
     }
 
+    // ---- the buses' doors (#2062 P6): every opening and shutting, where it happens and where it is drawn ----
+
+    private readonly Dictionary<uint, bool> _doors = new();
+    private int _doorEvents;
+
+    /// <summary>The server: each bus's doors as its sim has them, at its step's time.</summary>
+    private void Doors(Traffic sim)
+    {
+        for (int i = 0; i < sim.BusCount; i++)
+        {
+            var bus = sim.BusAt(i);
+            if (_doors.TryGetValue(bus.Car.Id, out bool was) ? was == bus.Doors : !bus.Doors) { _doors[bus.Car.Id] = bus.Doors; continue; }
+            _doors[bus.Car.Id] = bus.Doors;
+            // (lag: how far the sim's time is behind the clock, catching up: the clock's now is when it was decided and sent)
+            Log($"doors {F(sim.SteppedAt)} {bus.Car.Id} {(bus.Doors ? 1 : 0)} lag {F(sim.ClockBehind)} line {bus.Line} trip {bus.Trip} minute {F(sim.SteppedAt % 3600 / 60)}");
+        }
+    }
+
+    /// <summary>A client: each held bus's doors as it draws them, now.</summary>
+    private void Doors(TrafficView view, double now)
+    {
+        foreach (uint id in view.Ids)
+        {
+            bool open = view.DoorsOpen(id);
+            if (_doors.TryGetValue(id, out bool was) ? was == open : !open) { _doors[id] = open; continue; }
+            _doors[id] = open;
+            _doorEvents++;
+            Log($"doors {F(now)} {id} {(open ? 1 : 0)}");
+        }
+    }
+
+    /// <summary>With buses (<c>--busline</c>): the clients run this long (s of the simulation clock) for a trip to pass its stops.</summary>
+    private static readonly double BusSeconds = CmdArgs.Has("--busline") ? CmdArgs.Double("--seconds") ?? 420 : 0;
+
     public override void _Process(double delta)
     {
         if (_role == "server" || _done) return;
         _t += delta;
-        if (_t > 200) { Finish(false, $"timed out: {_samples} instants with cars drawn, {_most} cars at most"); return; }
+        if (_t > 200 + BusSeconds) { Finish(false, $"timed out: {_samples} instants with cars drawn, {_most} cars at most"); return; }
         if (TrafficNet.Instance is not { View: { } view } net || _local() is not { } me || ClockSync.Rtt > 0.25) return;
         double now = ClockSync.SimNow;
         _most = Math.Max(_most, view.Count);
+        Doors(view, now);
         if (double.IsNaN(_next))
         {
             if (view.Count == 0) return;
@@ -108,10 +153,11 @@ public partial class TrafficNetCheck : Node
             drawn++;
         }
         if (drawn > 0) _samples++;
-        if (_samples < Samples) return;
+        if (_samples < Samples || BusSeconds > 0 && now - _started < BusSeconds) return;
         double secs = now - _started;
         int local = Traffic.Current?.CarCount ?? 0;
         Log($"bytes {net.BytesIn - _bytesAtStart} over {F(secs)} s = {(net.BytesIn - _bytesAtStart) / secs:F0} B/s, {_most} cars held at most, local cosmetic cars {local}; {_past} of {_drawn} samples past their path's end (the next path late)");
-        Finish(local == 0, $"{_samples} instants with cars drawn, local cars {local}");
+        if (BusSeconds > 0) Log($"{_doorEvents} door openings and shuttings drawn");
+        Finish(local == 0 && (BusSeconds == 0 || _doorEvents > 0), $"{_samples} instants with cars drawn, local cars {local}, {_doorEvents} door events");
     }
 }

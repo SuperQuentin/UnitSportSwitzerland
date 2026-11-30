@@ -2580,9 +2580,10 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public readonly record struct NetCar(uint Id, ushort Look, Vector3 Head, Vector3 Forward, float Speed, float Odo, float Lateral, bool Holding, bool Yielding);
 
     /// <summary>Car <paramref name="i"/> of <see cref="CarCount"/>, as the server sends it.</summary>
-    public NetCar CarAt(int i)
+    public NetCar CarAt(int i) => NetOf(_cars[i]);
+
+    private static NetCar NetOf(Vehicle c)
     {
-        var c = _cars[i];
         var (line, dir) = c.Route.At(0f);
         var right = new Vector3(-dir.Z, 0f, dir.X);
         // from the car's own lane line (CarPath's), not its leg's: a road's line is its centre, a junction path's the lane
@@ -2596,15 +2597,17 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// chosen (at most <paramref name="ahead"/> m), a point every <paramref name="step"/> m, into <paramref name="into"/>; returns the
     /// metres it covers ahead of the head.
     /// </summary>
-    public float CarPath(int i, float behind, float ahead, float step, List<Vector3> into)
+    public float CarPath(int i, float behind, float ahead, float step, List<Vector3> into) => PathOf(_cars[i], behind, ahead, step, into);
+
+    private static float PathOf(Vehicle v, float behind, float ahead, float step, List<Vector3> into)
     {
         into.Clear();
-        var r = _cars[i].Route;
+        var r = v.Route;
         // what is chosen ahead: the rest of this leg and the legs after it
         float known = r.Legs[r.Leg].Edge.Length - r.Arc;
         for (int k = r.Leg + 1; k < r.Legs.Count; k++) known += r.Legs[k].Edge.Length;
         float to = Mathf.Min(ahead, known);
-        uint habit = _cars[i].Habit;
+        uint habit = v.Habit;
         for (float d = -behind; d < to; d += step) into.Add(LaneLine(r, -d, habit));
         into.Add(LaneLine(r, -to, habit));
         return to;
