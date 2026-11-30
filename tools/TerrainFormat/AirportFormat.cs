@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace UnitSport.Terrain.Format;
 
 /// <summary>What stands at a stand (#422): the aircraft the game parks there.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter))]
+[JsonConverter(typeof(JsonStringEnumConverter<StandUse>))]
 public enum StandUse
 {
     /// <summary>An A320 with airstairs docked at L1 and L2.</summary>
@@ -105,15 +105,16 @@ public sealed class AirportIndex
 
     private static readonly JsonSerializerOptions Options = new()
     {
+        TypeInfoResolver = TerrainJsonContext.Default,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
         WriteIndented = true,
     };
 
-    public string ToJson() => JsonSerializer.Serialize(this, Options);
+    public string ToJson() => JsonSerializer.Serialize(this, TerrainJson.Info<AirportIndex>(Options));
 
     public static AirportIndex FromJson(string json) =>
-        JsonSerializer.Deserialize<AirportIndex>(json, Options) ?? new AirportIndex();
+        JsonSerializer.Deserialize(json, TerrainJson.Info<AirportIndex>(Options)) ?? new AirportIndex();
 
     /// <summary>Every stand with its airport.</summary>
     public IEnumerable<(Airport Airport, AirportStand Stand)> Stands()

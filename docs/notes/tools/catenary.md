@@ -43,5 +43,11 @@ Plan and decisions: `docs/plans/catenary.md`. What is built:
 - **Stats**: the rewrite log's `overhead lines (#1052)` line. Test region (`signal-test-region`, rail row N 1324500): 60 spans
   (27 ends on facades, 93 on masts, all off the street's bike paths), 58 cantilever masts (main line), 121 centre masts (the reserved
   double track's 60, the paired single tracks' 61, 59 shared), none skipped.
-- **Not done**: portals and head spans over station track groups (masts between close tracks are skipped); zigzag; trolleybus
-  double wires; tunnel wires; pantographs; OSM electrification; traffic heads on the catenary's spans (the user kept #1037's apart).
+- **Trolleybus wires** (#1107 phase 3): a written car road whose OSM row says `trolley_wire=yes` (overlay v6 `trolley_wire`,
+  `RoadAttrFlags2.TrolleyWire` in the ATTR pad byte at offset 7) is a `Rail` with its own `Wires` (`CatenaryPlanner.TrolleyOffsets`):
+  a pair 0.6 m apart over each direction's rightmost lane (its bus lane where it has one, the lanes as the paint lays them out),
+  `CatenaryLine.Trolley` (an older build draws it as a tram wire), 5.5 m over the road, hung from street spans every 30 m like a
+  town tram's (shared with a tram's span crossing within half a step). Geneva copy, tiles 2500_1117/1118: 1,096 overlay rows under
+  wire, 141 road pieces, 3.93 km of road. Not across junction cores (the wires stop at the mouths), no frogs or crossings, no
+  poles on the buses (the runtime's).
+- **Not done**: portals and head spans over station track groups (masts between close tracks are skipped); zigzag; tunnel wires; pantographs; OSM electrification; traffic heads on the catenary's spans (the user kept #1037's apart).

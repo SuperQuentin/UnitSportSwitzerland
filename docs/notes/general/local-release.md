@@ -1,7 +1,7 @@
 # Local release: `tools/release.sh`
 
-- A merged PR releases on its own, on GitHub Actions (`general/release-on-merge`). Running `tools/release.sh` by hand
-  still works and is how you release without waiting for a merge; there is no push hook either way.
+- **Release on merge is off since 2026-11-29** (`general/release-on-merge`): a merge releases nothing, so run `tools/release.sh`
+  by hand (or `gh workflow run Release` once Actions run again); there is no push hook either way.
   Docs/chore-only ranges release nothing, by hand or in CI.
 - The build always runs in a temporary worktree of the released commit, so your working files are never touched.
 - A hand-run release is built and uploaded from your own machine. Run from Git Bash on a synced `main` (macOS still cannot: #92).

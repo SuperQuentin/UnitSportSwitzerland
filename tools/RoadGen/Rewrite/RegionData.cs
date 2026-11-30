@@ -15,10 +15,17 @@ using UnitSport.Tools.RoadGen.Network;
 public sealed class RegionData
 {
     public OsmOverlayReader? Overlay { get; private init; }
+    /// <summary>The OSM rail overlay beside the road overlay (#2063, <c>osm_rail.tsv</c>).</summary>
+    public OsmRailReader? Rail { get; private init; }
+    /// <summary>OSM's rail nodes beside it (#2063 phase 4, <c>osm_rail_nodes.tsv</c>), LV95.</summary>
+    public OsmRailNodesReader? RailNodes { get; private init; }
+    /// <summary>swissTLM3D's railway stations beside it (#2063 phase 5, <c>rail_stations.tsv</c>), LV95.</summary>
+    public RailStationsReader? RailStations { get; private init; }
     public TileRewriter.Cantons? Cantons { get; private init; }
     public OsmNodesReader? Nodes { get; private init; }
     public GantryContext? Gantries { get; private init; }
     public List<(string Name, Vec2 At)> TramStops { get; private init; } = [];
+    public List<TileRewriter.BusStop> BusStops { get; private init; } = [];
 
     /// <summary>The files <paramref name="options"/> names (its overlay, the nodes beside it, SITG, places, tram stops), logged as the LV95 run logs them.</summary>
     public static RegionData Load(TileRewriter.Options options, Action<string> log)
@@ -31,11 +38,36 @@ public sealed class RegionData
         var data = new RegionData
         {
             Overlay = overlay, Cantons = cantons, Nodes = nodes,
+            Rail = options.OsmOverlay is { } railBeside
+                ? OsmRailReader.TryLoad(Path.Combine(Path.GetDirectoryName(railBeside) ?? ".", OsmRailReader.FileName)) : null,
+            RailNodes = options.OsmOverlay is { } railNodesBeside
+                ? OsmRailNodesReader.TryLoad(Path.Combine(Path.GetDirectoryName(railNodesBeside) ?? ".", OsmRailNodesReader.FileName)) : null,
+            RailStations = options.OsmOverlay is { } stationsBeside
+                ? RailStationsReader.TryLoad(Path.Combine(Path.GetDirectoryName(stationsBeside) ?? ".", RailStationsReader.FileName)) : null,
             TramStops = options.TramStops is { } stopsPath ? TileRewriter.ReadAllTramStops(stopsPath) : [],
+            BusStops = options.TransitLines is { } linesPath ? TileRewriter.ReadBusStops(linesPath) : [],
         };
+        if (data.BusStops.Count > 0) log($"  bus stops (#2064): {data.BusStops.Count:N0} from {options.TransitLines}");
         if (TileRewriter.SignalSites.From(nodes) is { } sites) log($"  OSM traffic signals: {sites.Count:N0} junction signals");
         if (overlay is not null) log($"  OSM overlay: {overlay.RowCount:N0} rows from {options.OsmOverlay}");
+        if (data.Rail is { } rail) log($"  OSM rail overlay (#2063): {rail.RowCount:N0} rows");
+        if (data.RailStations is { } rs) log($"  railway stations (#2063): {rs.Rows.Count:N0}");
         log(cantons is null ? "  cantons: none found, every junction keeps the default heads and poles"
+            : $"  cantons (signal heads, plates, poles): {cantons.Source}");
+        return data;
+    }
+
+    /// <summary>
+    /// The region's data handed in rather than read (#2069, <see cref="MemoryTileLoop"/>): an overlay and nodes parsed from their
+    /// text, the cantons, the tram stops; logged as <see cref="Load"/> logs.
+    /// </summary>
+    public static RegionData From(OsmOverlayReader? overlay, OsmNodesReader? nodes, TileRewriter.Cantons? cantons,
+        List<(string Name, Vec2 At)> tramStops, Action<string> log)
+    {
+        var data = new RegionData { Overlay = overlay, Cantons = cantons, Nodes = nodes, TramStops = tramStops };
+        if (TileRewriter.SignalSites.From(nodes) is { } sites) log($"  OSM traffic signals: {sites.Count:N0} junction signals");
+        if (overlay is not null) log($"  OSM overlay: {overlay.RowCount:N0} rows in memory");
+        log(cantons is null ? "  cantons: none, every junction keeps the default heads and poles"
             : $"  cantons (signal heads, plates, poles): {cantons.Source}");
         return data;
     }
@@ -58,18 +90,29 @@ public sealed class RegionData
     public TileRewriter.Inputs On(IUnits units,
         Func<double, double, (double X, double Y)> fromLv95, Func<double, double, double, double> bearing, Func<double, double, (double E, double N)> toLv95,
         Func<TileId, (RoadTile? Tile, RawRoads.Key?[]? Keys)> roads, Func<IReadOnlyCollection<TileId>, IGround?> ground,
-        Func<TileId, BuildingTile?> buildings, Func<TileId, List<RawParking.Lot>>? parking, GantryContext? gantries)
+        Func<TileId, BuildingTile?> buildings, Func<TileId, List<RawParking.Lot>>? parking, GantryContext? gantries,
+        TileRewriter.BuildingCaches? shared = null)
     {
         var nodes = Nodes?.Moved(fromLv95);
         TileRewriter.UncontrolledTramCrossings = TileRewriter.UncontrolledCrossings(nodes);
         return new TileRewriter.Inputs
         {
-            Units = units, Roads = roads, Ground = ground, Buildings = buildings, Parking = parking,
-            Overlay = Overlay, Cantons = Cantons?.On(toLv95),
+            Units = units, Roads = roads, Ground = ground, Buildings = buildings, Parking = parking, Shared = shared,
+            Overlay = Overlay, OsmRail = Rail, Cantons = Cantons?.On(toLv95),
+            RailNodes = RailNodes?.SwitchNodes(fromLv95) ?? [],
+            RailPlatforms = RailNodes?.Platforms(fromLv95) ?? [], RailStations = RailStations?.On(fromLv95) ?? [],
             SignalSites = TileRewriter.SignalSites.From(nodes), Restrictions = TileRewriter.Restrictions.From(nodes),
             Crossings = TileRewriter.CrossingNodes.From(nodes),
             Gantries = gantries?.Moved(fromLv95, bearing),
             TramStops = TramStops.Select(s => { var (x, y) = fromLv95(s.At.X, s.At.Y); return (s.Name, new Vec2(x, y)); }).ToList(),
+            BusStops = BusStops.Select(s =>
+            {
+                // the way along moved as a point a metre ahead
+                var (x, y) = fromLv95(s.At.X, s.At.Y);
+                var (x1, y1) = fromLv95(s.At.X + s.Dir.X, s.At.Y + s.Dir.Y);
+                var d = new Vec2(x1 - x, y1 - y);
+                return s with { At = new Vec2(x, y), Dir = d / d.Length };
+            }).ToList(),
         };
     }
 }

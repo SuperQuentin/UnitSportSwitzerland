@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RoadGen in the browser: traffic-lights test region</title>
+<style>
+  :root { --ink: #1d2126; --muted: #5f6670; --line: #d9dde2; --accent: #0b5cad; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+  body { display: grid; grid-template-columns: 380px 1fr; }
+  aside { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-right: 1px solid var(--line); overflow: auto; background: #f7f8f9; }
+  h1 { font-size: 16px; margin: 0; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 6px; }
+  #status { font-size: 13px; overflow-wrap: anywhere; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button, input { font: inherit; }
+  select#junction { flex: 1; min-width: 0; padding: 4px; }
+  button { padding: 4px 12px; border: 1px solid #b9c0c8; border-radius: 4px; background: white; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  #scrub { width: 100%; }
+  #clock { font-variant-numeric: tabular-nums; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line); padding: 2px 4px; }
+  td { padding: 2px 4px; border-bottom: 1px solid #eceef0; white-space: nowrap; }
+  td.bar { position: relative; width: 45%; height: 14px; padding: 0; }
+  td.bar span { position: absolute; top: 3px; height: 8px; }
+  td.bar .cursor { position: absolute; top: 0; width: 2px; height: 14px; background: var(--ink); }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #8a8f98; }
+  .hint { color: var(--muted); font-size: 12px; margin: 0 0 4px; }
+  .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  pre#log { margin: 0; max-height: 160px; overflow: auto; font-size: 11px; background: white; border: 1px solid var(--line); padding: 6px; white-space: pre-wrap; }
+  main { position: relative; }
+  canvas#map { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>RoadGen in the browser</h1>
+  <div id="status">Starting...</div>
+  <section>
+    <h2>Junction</h2>
+    <div class="row"><select id="junction" aria-label="Junction"></select><button id="whole" title="Show the whole region">Whole region</button></div>
+  </section>
+  <section>
+    <h2>Clock</h2>
+    <div class="row">
+      <button id="play">Pause</button>
+      <label>Speed <select id="speed"><option value="1">1x</option><option value="4">4x</option><option value="10">10x</option></select></label>
+      <span id="clock"></span>
+    </div>
+    <input id="scrub" type="range" min="0" max="60" step="0.1" value="0" aria-label="Time in the cycle">
+    <div class="legend">
+      <span><i style="background:#1f9d55"></i>green</span><span><i style="background:#f0a500"></i>amber</span>
+      <span><i style="background:#e8590c"></i>red + amber</span><span><i style="background:#d62828"></i>red</span>
+      <span><i style="background:#f7c948"></i>flashing</span>
+    </div>
+  </section>
+  <section>
+    <h2>Traffic</h2>
+    <div class="row">
+      <label><input id="traffic" type="checkbox" checked> Traffic</label>
+      <label>Seed <input id="seed" type="number" min="0" step="1" value="1" style="width:6em" aria-label="Random seed"></label>
+      <button id="restart" title="Start the traffic again from empty roads with this seed">Restart</button>
+    </div>
+    <div class="row" role="group" aria-label="Which movers">
+      <label><input id="mode-car" type="checkbox" checked> Cars</label>
+      <label><input id="mode-rider" type="checkbox" checked> Riders</label>
+      <label><input id="mode-walker" type="checkbox" checked> Walkers</label>
+      <label><input id="mode-tram" type="checkbox" checked> Trams</label>
+    </div>
+    <div id="cars" class="hint" aria-live="polite"></div>
+    <p class="hint">Cars, riders, walkers and trams come from the region's endpoints at their rates and go to their destinations (src/sim/); a mode switched off is no longer made or drawn. Play, pause and speed run them and the lights together; the same seed gives the same run.</p>
+  </section>
+  <section>
+    <h2>Signal groups</h2>
+    <div id="groups"></div>
+  </section>
+  <section>
+    <h2>Log</h2>
+    <pre id="log"></pre>
+  </section>
+  <p id="attribution" class="hint" hidden></p>
+  <p class="hint">Drag to pan, wheel to zoom, click near a junction to pick it. It builds <code>design.json</code> (a RoadGen design, #2069); <code>?design=URL</code> another, <code>?source=region</code> the test region through files, <code>?prebuilt</code> loads region.json instead.</p>
+  <p class="hint"><a href="editor.html">The road editor</a> &middot; <a href="about.html">About and licences</a></p>
+</aside>
+<main><canvas id="map"></canvas></main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -114,6 +114,9 @@ public static class TileCut
             foreach (var jp in src.JunctionPaths) Into(lines ? Centroid(jp.Points) : key)?.JunctionPaths.Add(jp);
             foreach (var c in src.CatenarySupports) Into(lines ? At(c.AX, c.AZ) : key)?.CatenarySupports.Add(c);
             foreach (var w in src.CatenaryWires) Into(lines ? Centroid(w.Points) : key)?.CatenaryWires.Add(w);
+            foreach (var s in src.Switches) Into(lines ? At(s.X, s.Z) : key)?.Switches.Add(s);   // #2063 phase 4
+            foreach (var s in src.Stations) Into(lines ? At(s.X, s.Z) : key)?.Stations.Add(s);   // #2063 phase 5
+            foreach (var p in src.Platforms) Into(lines ? Centroid(p.Outline) : key)?.Platforms.Add(p);
             foreach (var l in src.LinearProps)
             {
                 if (!lines) { Into(key)?.LinearProps.Add(l); continue; }
@@ -304,6 +307,7 @@ public static class TileCut
     private static RoadSegment CopyOf(RoadSegment seg) => new()
     {
         Class = seg.Class, Surface = seg.Surface, Flags = seg.Flags, Width = seg.Width, Points = (float[])seg.Points.Clone(), Attributes = seg.Attributes,
+        Rail = seg.Rail,
     };
 
     /// <summary>The segment's record over a run of its points (stations <c>S</c> on the whole of length <paramref name="total"/>).</summary>
@@ -324,6 +328,7 @@ public static class TileCut
         {
             Class = seg.Class, Surface = seg.Surface, Flags = seg.Flags, Width = seg.Width, Points = pts,
             Attributes = at with { Flags = flags, Left = Side(at.Left), Right = Side(at.Right) },
+            Rail = seg.Rail,
         };
     }
 

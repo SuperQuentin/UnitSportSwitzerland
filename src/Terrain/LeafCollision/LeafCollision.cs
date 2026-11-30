@@ -86,7 +86,7 @@ public sealed class LeafCollision
             all.AddRange([.. LeafStand.BothWindings(RoadMeshBuilder.BuildBridgeCollisionFaces(roads)), .. RoadWallBuilder.BuildCollisionFaces(roads),
                 .. RailingBuilder.BuildCollisionFaces(roads), .. IslandBuilder.BuildCollisionFaces(roads),
                 .. RoadSignBuilder.BuildCollisionFaces(roads), .. CatenaryBuilder.BuildCollisionFaces(roads),
-                .. ParkingBuilder.BuildCollisionFaces(roads), .. SignalBuilder.BuildCollisionFaces(roads),
+                .. ParkingBuilder.BuildCollisionFaces(roads), .. StopBuilder.BuildCollisionFaces(roads), .. Rail.RailPlatformBuilder.BuildCollisionFaces(roads), .. SignalBuilder.BuildCollisionFaces(roads),
                 .. RoadStreetBuilder.BuildCollisionFaces(roads)]);
         // the buildings' shells with their footings on the grid, and what C2 left to the doors: in the stand-in tile, moved back
         var tileFaces = new List<Vector3>(stand.ExtraFaces);

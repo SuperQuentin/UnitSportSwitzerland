@@ -66,10 +66,25 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
     public Action<VehicleBody>? Removing { get; set; }
 
     /// <summary>Spawns <paramref name="state"/> for everyone, a new oid given unless it keeps its own (a woken one, #689).</summary>
-    private void Spawn(VehicleState state, bool keepOid = false)
+    private VehicleBody? Spawn(VehicleState state, bool keepOid = false)
     {
         if (!keepOid || state.Oid == 0) state = state with { Oid = VehicleState.NewOid() };
-        _spawner!.Spawn(state.ToDict());
+        return _spawner!.Spawn(state.ToDict()) as VehicleBody;
+    }
+
+    /// <summary>
+    /// The server: a train its driver (<paramref name="driverKey"/>, the body's name) just parked as <paramref name="body"/>
+    /// (#2135): its riders and their seats are the parked train's from this tick on (<see cref="World.TransitService.Moved"/>).
+    /// </summary>
+    private static void TrainParked(string? driverKey, VehicleBody? body)
+    {
+        if (driverKey != null && body is { Ride: Player.Train }) World.TransitService.Instance?.Moved(driverKey, "v:" + body.Name);
+    }
+
+    /// <summary>The server: a parked train got back into by <paramref name="driverKey"/> (#2135): its riders and seats go to the driven train.</summary>
+    private static void TrainTaken(VehicleBody vehicle, string? driverKey)
+    {
+        if (driverKey != null && vehicle.Ride is Player.Train) World.TransitService.Instance?.Moved("v:" + vehicle.Name, driverKey);
     }
 
     /// <summary>A claim is in flight for this vehicle: it must not be put to sleep under the claimant.</summary>
@@ -125,12 +140,14 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
     private bool Online => Multiplayer.MultiplayerPeer is { } peer and not OfflineMultiplayerPeer
         && peer.GetConnectionStatus() == MultiplayerPeer.ConnectionStatus.Connected;
 
-    /// <summary>Puts a vehicle into the world.</summary>
-    public void Park(VehicleState state)
+    /// <summary>Puts a vehicle into the world. <paramref name="driver"/>: who got out of it, where this process runs them (#2135: a train's riders go with it).</summary>
+    public void Park(VehicleState state, Node? driver = null)
     {
         if (!Online)
         {
-            AddChild(VehicleBody.Create(state with { SpawnedAt = VehicleState.Now }, Terrain, Origin));
+            var body = VehicleBody.Create(state with { SpawnedAt = VehicleState.Now }, Terrain, Origin);
+            AddChild(body);
+            TrainParked(driver?.Name, body);
             return;
         }
         // the server parking for a body it runs (a bot, #837): straight into the world, itself the authority.
@@ -138,7 +155,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
         if (Multiplayer.IsServer())
         {
             if (_spawner == null) return;
-            Spawn(state with { Owner = 0, Name = Kept(state.Name) ?? $"veh_srv_{++_counter}", SpawnedAt = VehicleState.Now });
+            TrainParked(driver?.Name, Spawn(state with { Owner = 0, Name = Kept(state.Name) ?? $"veh_srv_{++_counter}", SpawnedAt = VehicleState.Now }));
             return;
         }
         RpcId(1, MethodName.RequestPark, state.ToDict());
@@ -203,6 +220,8 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
         if (!Online)
         {
             var state = vehicle.Capture();
+            // offline the local player is the one getting in (#2135: a parked train's riders go with it)
+            TrainTaken(vehicle, World.TransitService.Instance?.KeyOfPeer(Multiplayer.GetUniqueId()));
             vehicle.Retire();
             vehicle.QueueFree();
             granted(state);
@@ -218,6 +237,8 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
     /// </summary>
     public void ToggleDoor(VehicleBody vehicle, byte bit)
     {
+        // a vehicle the server runs on a line (#2105): a button only reopens its doors during a dwell
+        if (vehicle.IsMultiplayerAuthority() && World.TransitService.Instance?.Of(vehicle) is { } transit) { World.TransitService.Instance.Button(transit); return; }
         if (vehicle.IsMultiplayerAuthority()) { vehicle.ToggleDoor(bit); return; }
         if (Online) RpcId(1, MethodName.RequestDoor, vehicle.Name, bit);
     }
@@ -227,7 +248,10 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
 
     /// <summary>A vehicle someone could get into now: not burnt out, not a lone trailer, not a boat strapped to its trailer, not being claimed.</summary>
     public bool Enterable(VehicleBody v) =>
-        IsInstanceValid(v) && v.GetParent() == this && !v.Wrecked && v.Trailer == null && !OnTrailer(v) && !_claimed.Contains(v.Name);
+        IsInstanceValid(v) && v.GetParent() == this && !v.Wrecked && v.Trailer == null && !OnTrailer(v) && !_claimed.Contains(v.Name)
+        // a transit vehicle on a line (#2105) is walked into and ridden, never driven or claimed; a player's parked train
+        // (#2135, on no line) is got back into at its cab as before
+        && World.TransitService.Instance?.OnLine(v) != true;
 
     /// <summary>
     /// A boat strapped to its trailer (#463): carried, launched only from the towing vehicle (or
@@ -241,7 +265,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
         VehicleBody? best = null;
         float bestDist = reach;
         foreach (var node in GetChildren())
-            if (node is VehicleBody { Wrecked: false, Trailer: null } v && !OnTrailer(v) && !_claimed.Contains(v.Name))
+            if (node is VehicleBody { Wrecked: false, Trailer: null } v && !OnTrailer(v) && !_claimed.Contains(v.Name) && World.TransitService.Instance?.OnLine(v) != true)
             {
                 // measured to the door where there is one (a truck's cab, a bus's front door, metres
                 // from the middle), else to the box, roughly: a plane's cockpit is metres from its origin
@@ -330,7 +354,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
             Name = Kept(parked.Name) ?? $"veh_{sender}_{++_counter}",
             SpawnedAt = VehicleState.Now,
         };
-        Spawn(state);
+        TrainParked(World.TransitService.Instance?.KeyOfPeer(sender), Spawn(state));
     }
 
     /// <summary>
@@ -367,6 +391,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
         var state = vehicle.Capture();
         // off the containers' book before anyone has it (#689): a crash now must not bring it back
         Removing?.Invoke(vehicle);
+        TrainTaken(vehicle, World.TransitService.Instance?.KeyOfPeer(sender));
         vehicle.QueueFree();   // the spawner removes it on every client
         _claimed.Remove(name);
         _driving[sender] = _driving.GetValueOrDefault(sender) + state.Units;
@@ -406,6 +431,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
         // (and a ship's gangways, #384; an airliner's doors and a freighter's ramp, #416/#420)
         float half = vehicle.Ride is Player.Truck or Player.Steamer or Player.Airliner ? Mathf.Max(box.X, box.Z) * 0.5f : box.X * 0.5f;
         if (gap.Length() - half > DoorReach) return;
+        if (World.TransitService.Instance?.Of(vehicle) is { } transit) { World.TransitService.Instance.Button(transit); return; }
         int authority = vehicle.GetMultiplayerAuthority();
         if (authority == 1) vehicle.ToggleDoor(bit);
         else RpcId(authority, MethodName.DoorToggled, name, bit);

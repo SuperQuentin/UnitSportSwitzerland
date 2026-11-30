@@ -17,6 +17,172 @@ At a concert (`--concert 11 --time 22`, real tiles), at the console and then 100
 - [ ] Walk 100 m from the console, `/concert desk` and then F2 › Concert desk (pad: hold Back, aim, release) → it opens on the nearest show and stays open when you walk; Esc closes. Away from any concert the wedge says "No concert here".
 - [ ] Two players online: one operates a camera → the other's card says "Player N operates it" and its Operate is greyed with a tooltip; Leave frees it.
 
+## A phone joining a server ([#2137](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2137), PR [#2144](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2144))
+
+On an Android phone with the release APK of this PR, against a server running this PR (or any server of the same protocol).
+- [ ] Start the app and join at once from the Multiplayer screen → the loading screen says "Getting ready to join" for up to about 3 minutes, then joins; `adb logcat -s godot` shows `[jit] the local player's members compiled ahead` before `[net] connecting`
+- [ ] Wait on the title screen for 3 minutes, then join → it connects straight after building the world, no "Getting ready to join"
+- [ ] Once in, walk around for 5 minutes → no disconnection; no `[stall]` line over 5 s in the log
+- [ ] Quit to the title and join again in the same run → no wait for the warm-up
+
+## The server's traffic on two clients (#2062 P3)
+
+A server with `--servertraffic` (the junction fixture, or real leaves with `--chunks D:/...`), two windowed clients, Cartoon, `--date 2027-07-15 --time 12`.
+- [ ] Stand at a junction on both clients side by side → the same cars, in the same paints, at the same places; they turn, stop at the lights and pull away smoothly, never jumping or stuttering
+- [ ] Walk into a car's way, then drive a car next to the traffic → the cars are solid on the client (you bump into them); note what the server's cars do about you (stopping for a client's car is P5)
+- [ ] Fly 1 km away and come back → the cars there go and new ones come in without a pop at close range
+
+## Rail platforms debug view ([#2147](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2147), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
+
+On a region rewritten with this PR (after `--rail-stations` and a fresh `--osm-overlay`), in a window, at Prilly-Malley (`--at 2535850,1153150`) and Lausanne (`--at 2537870,1152045`).
+
+- [ ] F9, Traffic → "Rail platforms" → cyan outlines (OSM) along the platforms you see on the ground, each with a yellow edge line on the track side about 1.7 m from the track centre, and a readable "Prilly-Malley · 1" label; nothing drawn over a track.
+- [ ] At Lausanne → four green island outlines (refs 1/70, 3/4, 5/6, 7/8) on the real platforms, yellow edges on both sides, no edge line on a track.
+
+## A phone's buildings ([#2159](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2159), PR [#2162](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2162))
+
+On an Android phone with this PR's APK, Cartoon, in a town.
+- [ ] Join a server, go on foot among buildings and walk for a few minutes → no hang; `adb logcat` shows no `Failed to link shaders`
+- [ ] Look at the facades → windows drawn as flat glass (lit or not), roofs and walls as on desktop otherwise
+- [ ] Walk up to a door with an interior and open it → note whether the closed leaf still shows in the doorway (expected on phones: no discard) and whether the room behind is usable
+
+## Boarding a server-run vehicle (#2105 B1, the contract)
+
+Online, with a server-run test bus (`--transitcheck server` on the server, then walk up to the bus beside you).
+- [ ] Walk in through the open door while it stands, E at a seat → you sit facing forward, drawn seated, and the bus leaves only once its doors have shut
+- [ ] Ride seated, look round, and watch from a second client → you stay in your seat through acceleration and braking, the second client sees you seated in the same seat
+- [ ] At the next stop E (stand up), walk out of the open door → you stand beside your seat, then on the pavement; pressing a door button while it drives does nothing
+## Walking aboard driven trains ([#2152](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2152), [#2135](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2135))
+
+Online, a server and two clients, Cartoon, `--date 2027-07-15 --time 14`: A drives a FLIRT (`--seat train:0`) and stops with the doors open (G); B walks up to it.
+- [ ] B walks up a door's step into the car with the keyboard, then with a pad → the step takes you in without a jump; inside you see the seats, the poles, the windows you look out of and the gangway at the far end
+- [ ] A drives off; B walks through the gangway into the next car and sits (E) in a seat, then on a pad (interact) → no stumble at the joint; you sit facing the way the seat faces; A sees you seated in that seat
+- [ ] In VR, B walks aboard (locomotion) and grips a seat back or uses the pad's interact through `XrPad` → sits as on the keyboard
+- [ ] B tries the cab's door → it stays shut; nobody walks into the cab
+- [ ] A stops, gets out (E) with B seated, then gets back in at the cab → B stays in the same seat throughout, no blink of the figure on either client
+- [ ] Drive the InterCity (`--seat train:1`): walk from coach to coach → the gangways open between coaches, the coach behind the loco shows a shut gangway door
+- [ ] From outside at 200 m and more → the train looks as before (no holes, the windows dark-tinted), the seats drawn only when near
+## Timetabled buses on the real line ([#2068](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2068), [#2064](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2064))
+
+In a window, Cartoon, `--date 2027-07-15 --time 12`, the terrain with the line baked (`--chunks D:/...`), on foot or in a car along the line.
+
+- [ ] Wait at a stop sign of the line → a bus pulls up with its front at the sign and its doors on the kerb side, stands, pulls away gently; never through a red.
+- [ ] Drive behind a bus → you queue behind it at its stops and lights without overlapping its 12 m body; cars behind you do the same.
+- [ ] Two players at the same stop (a server and two clients) → both see the same trip arrive within a few seconds and metres of each other.
+- [ ] Watch a bus for a while from up close → it never jumps (it is put back on time only when nobody is within 400 m).
+## Separate railway tracks ([#2076](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2076), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
+
+On a region rewritten with this PR's RoadGen (`RoadGen --rewrite`), in a window, Cartoon, `--date 2027-07-15 --time 12`, at Lausanne station (`--at 2537800,1152050`).
+
+- [ ] Fly low along the line east of the station (2538500,1151650) → two tracks, each with its own rails on a ballast bed, the beds meeting between them with no flicker; no third track.
+- [ ] Watch the station throat west of the platforms (2537300,1152190) → the tracks run on through every switch, no gap in the rails and no grey patch at the split.
+- [ ] Wait for an AI train on the double track → it runs on the left track for its direction, wheels on the rails (not 2 m beside them).
+
+## RoadGen in the browser: the lights page ([#2072](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2072), [#2061](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2061))
+
+`AOT=1 tools/traffic-web/build.sh E:/somewhere/traffic-web`, then `python -m http.server -d E:/somewhere/traffic-web/site 8765` and http://localhost:8765/ in Chrome or Edge, visible (checked headless only).
+
+- [ ] Wait for the build (2-10 min) → the status shows the timings, J1 is drawn and its lanes cycle green, amber, red.
+- [ ] Drag, wheel, click near another junction, pick one in the list, Pause/Play, the speed and the slider → the map pans and zooms smoothly, the group table follows the picked junction and its cursor the clock.
+- [ ] Whole region → every junction drawn with its lanes, paint and lights; note any that looks wrong.
+
+## Cars on the lights page ([#2091](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2091), [#2085](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2085))
+
+Build and serve as above (or `PAGE_ONLY=1` with a native `region.json` beside `index.html` and `?prebuilt=region.json`), visible. Checked headless only: screenshots and a GIF from scripted frames.
+
+- [ ] Play at 1x, 4x and 10x over the whole region and at a junction → cars move smoothly, the page stays responsive (10x is about half a core with ~2,800 cars); the lights' colours match the cars stopping and going.
+- [ ] Watch a few cycles at J1, J7 (double left) and J13 (artery) → queues form at red and start car by car on green, cars change into pockets before the line, left turns wait for gaps where they must, nobody drives through another car.
+- [ ] Change the seed, Restart, untick Traffic → the traffic starts again from empty roads (the same seed looks the same), the scrubber works again with traffic off.
+
+## Riders, walkers and trams on the lights page ([#2104](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2104), [#2101](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2101))
+
+As above, visible. Checked headless only (screenshots and a GIF of J15).
+
+- [ ] At J14, J15 and J17 (trams) watch two cycles → riders keep to the bike lanes and stop at their own lines, walkers cross only on their green (a two-stage crossing waits on the island), turning cars wait for the walkers on their crosswalk, trams stop at the stop (yellow dot while the doors are open) and at their red, no one drives through anyone.
+- [ ] Untick Riders, then Walkers, then Trams → that mode stops coming and disappears, the counts say so; tick them again → they come back.
+- [ ] Zoomed out to the whole region → riders and walkers stay readable as small figures, the page stays responsive at 4x.
+
+## The road editor in the browser ([#2089](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2089), [#2086](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2086))
+
+Build and serve as above, then http://localhost:8765/editor.html in Chrome or Edge, visible. `editor-browser.mjs` drew a crossroads with lights headless, with synthetic mouse and key events: these are what it could not feel.
+
+- [ ] Draw a few roads with the mouse (R, clicks, Enter, a double-click, a right-click), end one on another road's line and one on its point → the rubber band follows the cursor with its length, ends snap (amber ring or diamond), each ending on a road makes a junction.
+- [ ] Drag a junction point, a road's middle point and a midpoint handle, with and without Alt → the preview follows the drag with no stall, snaps only without Alt, and RoadGen builds once on release.
+- [ ] Traffic on a drawn junction, then on the Example and on an OSM place from Start from ([#2109](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2109)) → cars drive, stop at red and queue, the lights and cars agree; Play/Pause, P, the speeds, Cars off, a new seed and the restart do what they say; while cars run, drag a junction or an arm → only the stale tiles grey, the cars on untouched roads keep going, the rest refill, nothing jumps onto another car.
+- [ ] A first visit (a private window) → the Start here hint shows and ticks its four steps off as you go; Got it hides it for good, ? brings it back; About opens the about page and its back link returns.
+- [ ] On the Example (after its first build, about 30 s), move a few things in turn, then several quickly ([#2097](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2097)) → each rebuild comes back in a few seconds; meanwhile only the tiles around the edit are grey with the preview over them while the rest of the junctions keep cycling; the tiles RoadGen replaced flash amber; quick edits end in one rebuild of the last one; nothing outside the grey looks wrong or changes late.
+- [ ] The cross-section panel on a road: class, direction, sidewalk, cycleway, add stretches, lanes and arrows → the diagram and the map preview change at once; the built junction after RoadGen agrees (pockets, arrows, bike lanes).
+- [ ] Undo and redo through a dozen mixed edits (Ctrl+Z, Ctrl+Shift+Z, the buttons) → each step comes back exactly, the panel follows.
+- [ ] Save, Open the saved file, drop a file on the page, New, Example → each loads; Example builds the whole test region in a minute or two.
+- [ ] On a phone or a touch screen: tap points, Finish road, drag a point, pan with one finger, pinch → it all works; the inspector is a sheet at the bottom.
+
+## Import from OpenStreetMap in the editor ([#2093](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2093), [#2090](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2090))
+
+Build and serve as above (`AOT=1` for imports of a few seconds), then http://localhost:8765/editor.html, visible. `import-browser.mjs` checked the dialog, a fixture and a live 500 m box headless, with scripted clicks.
+
+- [ ] Import OSM, paste a link from openstreetmap.org (zoomed on a junction you know), 1 km, Import → the status says Fetching, then Importing; the place opens, its roads, lights and crossings where you know them; "Map data © OpenStreetMap contributors" shows beside the inspector and its link opens the copyright page.
+- [ ] The dialog by keyboard: Tab through it, Enter imports, Esc closes; a place it cannot read ("Geneva") says why and keeps it open.
+- [ ] Export an area from openstreetmap.org (Export, a small box: a `.osm` file) and drop it on the page → it imports the same way, its box the file's.
+- [ ] Undo after an import → the design before it comes back; Save → the saved `.json` keeps its `source` (the attribution).
+
+## Trolleybus wires ([#2103](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2103), [#1107](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1107))
+
+After the combined D: rewrite (overlay v6), in a window, Cartoon, `--date 2027-07-15 --time 12`, in Geneva.
+
+- [ ] Walk along line 10 from Rive to Cornavin → two wires over each direction's right lane (over the bus lane where there is one), hung from spans to the facades every ~30 m, none through a building; they stop at each junction (crossings are not built yet).
+
+## Bus stop signs of TPG line 8 ([#2067](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2067), [#2064](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2064))
+
+After RoadGen rewrites the Geneva tiles with `transit_lines.json` in the chunks folder, in a window, Cartoon, `--date 2027-07-15 --time 12`.
+
+- [ ] Walk line 8 from Cornavin to Rive (Mont-Blanc, Métropole stops) → the bus stop pole (the stop furniture's town bus pole) stands on the footway at each stop, on the right of the buses' way, facing them, none in the road or inside a building.
+- [ ] Look at Veyrier, douane (the terminus loop) → its sign stands where the buses end, not across the road from them (the platform lies left of the route there).
+
+## Railway platforms in game ([#2087](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2087))
+
+On a region rewritten with #2063 phase 5 (an E: copy until D: is), `--frame flat`, Lausanne station:
+
+- [ ] Walk from the station's underpass stairs or a ramp onto a platform: you stand on its top, walk its length, step down its sloped end; never sink into it or float over it.
+- [ ] The white line runs 80 cm from the edge along the track, the coping along the edge; a train (#71 later) would not overlap the edge.
+
+[#2099](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2099), [#2087](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2087))
+
+Model viewer, Cartoon: `--models --modelsonly Railway`.
+
+- [ ] Orbit each turnout, the diamond and the double slip → the rails read as a Swiss switch (blades, frog, check rails); no flicker where a blade lies against its stock rail.
+- [ ] Each signal head from the front at a few metres → the lit lamps match the aspect named in the header; the hoods do not hide a lamp head-on.
+- [ ] The station clock → its hands show noon (the viewer has no sky); in game the sky's hour; the red second hand sweeps and pauses at the top for about 1.5 s before the minute hand jumps.
+
+## Transit vehicle models ([#2107](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2107))
+
+Once the traffic spawns them (bus-runtime's switch to `TransitVehicleModels.Create`), Cartoon, `--date 2027-07-15 --time 12`, on Geneva's TPG 8:
+
+- [ ] Watch buses and trams at a stop from 20 m and from 300 m → the detailed model near, the box far, no pop you notice at 150 m; doors open while standing, shut before leaving; the destination reads on the front, side and rear.
+- [ ] With 20 timetabled vehicles in view, compare the frame time with the traffic boxes (F3) → no worse past 150 m.
+
+## Stop furniture ([#2075](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2075), [#2071](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2071))
+
+In a window, Cartoon, `--date 2027-07-15 --time 12`.
+
+- [ ] Adventure: walk up to a bus travel point, locked and then unlocked → the PostAuto pole (yellow plate, horn, name strip, timetable case) stands there, dim when locked; E / Y and a VR grip on it open the departure board.
+- [ ] Battle royale squad match: carry a dogtag to a Postauto stop → the stop is the same PostAuto pole, its small lamp above it, and the recall works there.
+- [ ] On a region with timetabled lines (TPG 8) after the next network rewrite, walk along the line → every stop has its totem by the kerb (name, line badges, paper timetable; the LED board at busy stops), shelters and benches at the back of the sidewalk with the walkway free; you can walk into a shelter from the road side, but its walls, the bench and the totem are solid.
+- [ ] In VR, at a totem → the name, badges and paper timetable read at arm's length, and the LED board's minutes change once a minute.
+
+## Rail switches debug view ([#2122](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2122), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
+
+On a region rewritten with this PR, in a window, at Lausanne station (`--at 2537800,1152050`).
+
+- [ ] F9, Traffic → "Rail switches" → white toe bars, yellow frog bars, orange diverging routes and readable labels (R… km/h L/R, ref) over the station throat; a double slip shows a magenta cross.
+- [ ] Watch an AI train through the throat → it never leaves one diverging route for another without passing a trunk.
+
+## Rail data source debug view ([#2114](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2114), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
+
+On a region rebuilt with this PR (raw roads re-extracted, `--osm-overlay`, `RoadGen --rewrite`), in a window, at Lausanne station (`--at 2537800,1152050`).
+
+- [ ] F9, Traffic → "Rail data source" → the tracks turn green (OSM-matched) or slate blue (TLM alone); none red or magenta; the menu's text explains the colours; switching it off clears them.
+- [ ] Switch "Rail tracks" on with it → each track takes its own colour again with its chevrons.
+
 ## The flip to earth: an old save's stores ([#1727](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/1727), [#1726](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1726))
 
 On a copy of a real player's `user://` from before the flip (containers with parked cars, an adventure file with opened chests, the phone's recents), host a game with no `--frame`.
@@ -1392,3 +1558,86 @@ In a window, Cartoon, `--frame earth --sun real --date 2027-07-15 --time 10 --oc
 - [ ] Drive a Moon rover (`--moonrovercheck open` area, or one from a colony depot) into a boulder → it stops or rides over it, never through.
 - [ ] `/goto mars 81 -40 4` and look round, then `/goto mars 72 -40 6` → frost to the horizon at 81°N, bare dust at 72°N (the cap's edge is ~77°N in July 2027); the cap's edge ragged, not a circle.
 - [ ] `/goto europa 0 -87`, T → ice blocks, solid from about knee size; their sunny faces glint at a low sun.
+
+## Concert cameras: the kit on the floor, the pit dolly and side track raised ([#2073](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2073), [#2059](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2059))
+
+In a window, on the real tiles (the checks ran on generated terrain), at Geneva during a show: `--concert 1` (end), `3` (round), `4` / `7` (side west / east), `13` (thrust), `--time 22`.
+
+- [ ] Walk to the pit dolly and the side track → the rails lie on the floor (pit) or on a trestle standing on it (side), never sunk into the boards or floating; the dolly rides them upright as it runs, its operator on its deck.
+- [ ] `/concert camera take 2`, then `take 3`, drive each to both ends → the artist stays in frame over the deck's edge and over the crowd's heads; on a thrust the pit dolly stops short of the catwalk.
+- [ ] Look up at the wire cam while `/concert camera take 4` flies it about → its four cables run from the roof's inner corners to the camera and follow it; it never flies into the stage's roof or screens (round: it circles the rig).
+- [ ] `/concert camera take 11` (artist POV) during a song → the view rides the lead artist's head as they dance, steady enough to watch (no shake or roll), never showing the inside of their head; the mouse or right stick only looks a little round, the zoom works. Cut it to air (Enter) on a second client → the same view there.
+- [ ] Watch the FOH long lens and the Steadicam on the program (`/concert view`) → they keep the lead artist framed as they move, without jitter.
+- [ ] At an arena (Hallenstadion) and an open air (the Gurten) during a show → the tracks stand on the floor or the slope, the side track's trestle under the ceiling.
+
+## The road web app as a static folder ([#2096](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2096), [#2095](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2095))
+
+`tools/traffic-web/build.sh dist E:/somewhere/traffic-web`, then `python -m http.server -d E:/somewhere 8765` and http://localhost:8765/traffic-web/site/ in Chrome or Edge, visible (checked headless only; nothing is published).
+
+- [ ] First visit, then close the tab and open it again, with the browser's network panel open → the second time no `dotnet-*` file comes over the network ("(ServiceWorker)"), and the editor still builds.
+- [ ] Stop the server and reload → the editor still opens and builds (offline, from the service worker).
+- [ ] The About and licences link, the OpenStreetMap link → both open; the licence texts are readable.
+
+## Driving a train from its cab ([#2116](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2116), [#71](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/71))
+
+In a window, Cartoon, `--date 2027-07-15 --time 14`, beside a real line (Valais: `--frame flat --chunks D:/UnitSportSwitzerland/terrain_chunks`, by the Sion line), or on the fixture course with `--world flat --traincheck 1,shots` to see it driven. Checked headless (`--traincheck` for every consist) and over loopback (`tools/trainnetcheck.sh`) only.
+
+- [ ] Within 30 m of a track, the picker's Train (or `--seat train:1`) → an InterCity stands on the nearest track facing your way; away from any track, "No track here".
+- [ ] W / S held, then let go → the lever moves notch by notch and stays where it was left; the HUD shows P1..P8 and B1..B7, and the speed against the limit.
+- [ ] Drive at power through a curve and toward a switch set with A or D → the HUD's "ahead" figure falls before the curve and the diverging switch; the train takes the side you set; at more than 10 km/h over the limit "OVERSPEED BRAKE" brakes it.
+- [ ] Drive a minute without touching anything → "DEADMAN" from 30 s, the train brakes to a stand at 37 s; pull the lever into braking to release it.
+- [ ] V → the cab: the desk, the dials and the lever in front of you, the line through the windscreen, the view steady at speed.
+- [ ] A second player beside the line → your train's cars on the rails on their screen too, in curves and through switches; E out of the cab puts you beside it (the train is not parked yet).
+
+## Explicit cross sections in the road editor ([#2113](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2113))
+
+`tools/traffic-web/build.sh OUT_DIR` (AOT=1 for speed), serve `OUT_DIR/site`, open `editor.html` in Chrome or Edge, visible (checked headless only), and open `tools/RoadGen/Design/examples/explicit-sections.json` (Open).
+
+- [ ] Select road A1, drag a grip in the section drawing with the mouse, then with a finger on a touch screen → the strip follows smoothly in 5 cm steps, stops at its kind's bounds, and the plan rebuilds once on release.
+- [ ] Click "Explicit strips" on a road drawn by the rules, reorder strips with ← →, change a lane's way and arrows → the plan's preview while it rebuilds shows the strips where they are, and the built road matches it.
+- [ ] Drag a road's end while it has explicit strips → the preview under the drag is as wide as the strips, not the class.
+- [ ] Keyboard only: Tab through a strip row (kind, width, way, arrows, ← → ×) → every control is reachable and reads its tooltip.
+
+## A train's controls on a pad and in VR (#71 phase 3)
+
+`--seat train:1` beside a line (or the fixture with `--world flat --traincheck 1`), a pad, then a headset (`--vr`).
+
+- [ ] Pad: RT / LT move the lever and it stays, A emergency, the left stick sets the next switch, RB / LB the reverser standing, X the doors standing → the HUD's lower line names these pad buttons.
+- [ ] VR, V into the cab → the lever on the desk left of you: grip and push forward for power, pull back for braking; the reverser beside it; the red button and the doors button on the right of the dials; each works as on the pad.
+
+## A driven train through real switches ([#2135](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2135), after #2122)
+
+On tiles rewritten with #2063 phase 4 (`RNOD`), `--seat train:1` beside a station throat (Lausanne, `--at 2537300,1152190`).
+
+- [ ] Drive toward a facing turnout with A or D set → the train takes the side you set at the record's diverging speed (the HUD's "switch ... diverging NN"); from the straight leg it never takes the diverging one backwards; over a diamond it keeps straight on.
+
+## A parked train ([#2142](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2142), [#2135](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2135))
+
+In a window, Cartoon, `--date 2027-07-15 --time 14`, `--seat train:0` beside a real line (Valais: `--frame flat --chunks D:/UnitSportSwitzerland/terrain_chunks`, by the Sion line) or the fixture with `--world flat --traincheck 0,shots`. Checked headless (`--traincheck`) and over loopback (`tools/trainnetcheck.sh`) only.
+
+- [ ] E while the train runs above walking pace → "Stop the train to get out", you stay in the cab; stopped, E → you step down beside the cab's door and the train stays where it stood, on the rails in a curve too, not in a straight line.
+- [ ] Walk into its cars, try to walk through a coupling → solid; push it with a car → it does not move.
+- [ ] E at the cab's door (the prompt bar says "Get in the train") → back in the cab, the same train facing the same way; W drives it off along the same track.
+- [ ] Walk the length of a FLIRT or an InterCity to the far end's cab, E → you drive from that end (the head lamps there, the line ahead through that windscreen); a goods train offers only its engine.
+- [ ] A second player watching → your parked train on the rails on their screen too, gone the moment you get back in; with a pad (Y) and in VR (the grip at the cab's door) the same.
+- [ ] Park it, walk 300 m away and come back → still on the rails (posed once, not every frame); on a real line, park it, let the tiles around it reload (walk far and back) → on the rails again.
+## A train cab's working dials ([#2135](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2135))
+
+In a window, Cartoon, `--date 2027-07-15 --time 14`, `--seat train:0` then `train:1` beside a line (or `--world flat --traincheck 0` / `1`), V into the cab. Checked in the check's 1280x720 shots and the model viewer only.
+
+- [ ] Power up to speed, then brake → the middle dial's needle follows the HUD's speed; the yellow mark on its rim sits at the HUD's limit and moves when the limit changes; the right dial (brake cylinders) rises to about 3.8 bar on B7 and falls on release, the left one (main pipe) drops from 5 to 3.5.
+- [ ] Space (emergency) → the left gauge falls to 0 and the top-left lamp lights red; open the doors standing → the lower-left lamp lights green.
+- [ ] Drive 30 s without touching anything → the top-right lamp lights yellow; go 6 km/h over the limit → the lower-right lamp lights red.
+- [ ] At your screen's size and FOV → the dials read at a glance, are not hidden under the HUD's two lines, and do not hide the track ahead; in a tunnel and at dusk they still read (backlit).
+- [ ] VR (`--vr`) in the cab → the dials sit in front of you at the desk's front, readable in the headset, and do not get in the way of the lever and the buttons.
+- [ ] A second player rides beside your train → through its windscreen the needles and lamps move with yours (speed, pressures, lamps; no limit mark there).
+## A driven train's horn and sounds ([#2135](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2135))
+
+In a window with sound, `--seat train:0` (FLIRT) or `train:1` (InterCity) beside a line, or the fixture (`--world flat --traincheck 1`, then drive by hand); the sound player (`--sounds`, categories TrainSounds and Train) for the sounds alone.
+- [ ] Hold H (pad D-pad ←) in the cab → the two-tone horn: the high tone, then after half a second the low one until you let go; a tap is the high tone alone. It sounds like a Swiss loco's horn, loud but not painful, no click at the start or the end.
+- [ ] Pull away at full power to 120 km/h, then coast → the motors' whine climbs with the speed and is not annoying over a minute; coasting it drops to a murmur.
+- [ ] Full service brake from 60 km/h to a stand, then the lever back to neutral → a hiss as the brake applies, a squeal over the last 20 km/h, gone at the stand; a brighter hiss as it releases.
+- [ ] G standing (open), then G again (shut) → the doors slide; closing, the warning beeps, then a thump as they shut home.
+- [ ] Drive 35 s touching nothing → the deadman's buzzer after the lamp, until it brakes or you answer (Shift).
+- [ ] A second client beside the line as the first drives by sounding the horn → it hears the horn, the motors and the brakes from the passing train, as loud as a train should be from the platform.
+- [ ] VR, V into the cab → the horn lever on the desk right of you: grip and push down, the horn sounds while held.

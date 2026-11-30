@@ -189,7 +189,8 @@ public static partial class TileRewriter
             var nearB = between.MaxBy(Ccw)!;
             if (SideOfArm(nearA, right: false).SidewalkDm == 0) sideA = sideA with { SidewalkDm = 0 };
             if (SideOfArm(nearB, right: true).SidewalkDm == 0) sideB = sideB with { SidewalkDm = 0 };
-            bool OnRoad(Vec2 p) => Inside(core.Outline, p) || between.Any(x => OnArm(jp, x, p));
+            var outline = RingBox.Of(core.Outline);
+            bool OnRoad(Vec2 p) => outline.MayHold(p) && Inside(core.Outline, p) || between.Any(x => OnArm(jp, x, p));
             if (PathsToKerb(home, OnRoad, sideA, sideB, ca, da, ua, 0, cb, db, ub, 0, ca.DistanceTo(cb) + 5, H, srcA.SampleHeight, srcB.SampleHeight, H) is not { } carried)
                 continue;
             // as the old layout's carried sides: bands the sidewalk corners keep clear of, each side apart (laid after the loop)
