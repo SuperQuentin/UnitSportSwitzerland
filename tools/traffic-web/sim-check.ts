@@ -175,8 +175,33 @@ let phases = 0, passed = 0, short = 0, shortPassed = 0;
 const missing: string[] = [];
 const groups: Record<number, [number, number]> = { 1: [0, 0], 2: [0, 0], 4: [0, 0], 8: [0, 0] };
 const groupMissing: string[] = [];
+// a group is fed when one of its lanes is on a way a generator of the mode can take to one of its destinations: reachable from a
+// generator's spots (over the joins, and lane changes for cars) and with a way on to a destination (an imported area's edge has
+// lights on arms no generator feeds: noted, not failed)
+const usable: Record<number, Set<number>> = {};
+for (const m of MODES) {
+  const seen = new Set<number>(), stack: number[] = [];
+  for (const gen of graph.generators) if (gen.mode === m) for (const s of gen.spots) stack.push(s.lane);
+  while (stack.length) {
+    const i = stack.pop()!;
+    if (seen.has(i)) continue;
+    seen.add(i);
+    const l = lanes[i];
+    for (const n of l.next) if (lanes[n].modes & m) stack.push(n);
+    if (m === CAR) { if (l.left >= 0) stack.push(l.left); if (l.right >= 0) stack.push(l.right); }
+  }
+  usable[m] = new Set([...seen].filter(i => graph.destinations.some(d => d.mode === m && isFinite(d.cost[i]))));
+}
+const unusable: string[] = [];
 graph.signals.forEach((sg, k) => {
-  const fed = (m: Mode) => new Set(lanes.filter(l => l.signal === k && l.group >= 0 && l.modes & m && kindsOf[m].has(sg.groups[l.group].kind)).map(l => l.group));
+  // (a mid-block light's groups by the stop lanes reading them)
+  const lit = lanes.map(l => l.stopLit ?? l);
+  const of = (m: Mode) => lit.filter(l => l.signal === k && l.group >= 0 && l.modes & m && kindsOf[m].has(sg.groups[l.group].kind));
+  const fed = (m: Mode) => {
+    const all = of(m), used = new Set(all.filter(l => usable[m].has(l.id)).map(l => l.group));
+    for (const gi of new Set(all.map(l => l.group))) if (!used.has(gi)) unusable.push(`${sg.name || "signal " + k} group ${gi} (${name(m)})`);
+    return used;
+  };
   const carFed = fed(CAR);
   for (const ph of sg.phases) {
     const green = ph.green.filter(g => carFed.has(g));
@@ -194,6 +219,7 @@ graph.signals.forEach((sg, k) => {
       else groupMissing.push(`${sg.name || "signal " + k} group ${gi} (${sg.groups[gi].kind}, ${name(m)})`);
     }
 });
+if (unusable.length > 0) console.log(`  note: groups on no generator's way to a destination (not checked): ${[...new Set(unusable)].slice(0, 10).join("; ")}${unusable.length > 10 ? "; ..." : ""}`);
 console.log(`[sim-check] lit junctions (${graph.signals.length}): ${passed} of ${phases} car phases of 5 s and more passed cars (slices under 5 s: ${shortPassed} of ${short}); `
   + `fed groups passed: ${per(m => `${groups[m][1]}/${groups[m][0]}`)}`);
 for (const m of missing.slice(0, 8)) console.log(`  none in ${m}`);

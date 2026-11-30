@@ -723,6 +723,7 @@ export class Simulation {
   /** The lit junction lane a stop line on seq[k] (lane l) is for: the first junction lane after it on the plan, else after it in the graph. */
   private litAfter(seq: number[], k: number, l: Lane): Lane | undefined {
     const lanes = this.graph.lanes;
+    if (l.stopLit) return l.stopLit;
     for (let i = k + 1; i < seq.length; i++) {
       const n = lanes[seq[i]];
       if (n.junction) return n.signal >= 0 ? n : undefined;
