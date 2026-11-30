@@ -70,6 +70,12 @@ drive them, take their junction paths on their own signal groups, and the cars k
 
 ## Measured (Nov 29 2026, Windows, headless `--fixed-fps 60`)
 
-- See the PR (#1107's runtime PR) for the numbers of the last run; the first runs: before the move rule the buses took the cars'
-  path at J23 right (75 % in lane, 2 cars' paths); with it 95 %, 7 bus paths, 0 cars' paths, 8 stops at red all on a bus group,
-  0 red runs, cars 0 s in a bus lane.
+- Signal test region, `--busline lanes --seconds 400`: before the move rule the buses took the cars' path at J23 right (75 % in
+  lane); after it and `OnLine`, **100 %** (674 of 674 s), 7 bus paths, 0 cars' paths, 8 stops at red all on a bus group, 0 red runs,
+  15 arrivals (worst 48 s late: J24's red), cars 2054 s on bus-lane roads and **0 s** in a lane.
+- Fixture `--buscheck --chunks fixture:junction --traffic 30 --seconds 600`: ok, 7 arrivals, worst 12.4 s late (no bus lane there).
+- **Real Geneva (D:, rebuilt with bus lanes; TPG 8, 600 s)**: not good yet. Mapped 673 m and 1703 m in bus lanes; buses in their lane
+  40 % of 620 s on such roads, **0 bus paths** (61 cars' paths), 22 stops at red, none on a bus group; cars 366 s in a bus lane of
+  2592 s on such roads (57 entries, e.g. 2500050,1118556 with a lane record putting the car 1.9 m right of its usual line; others
+  easing over where a bus lane starts after a piece without one). Open: whether the real tiles have `JPTH` Bus paths where line 8
+  runs, and whether a bus lane the junction planner dropped at the mouth (`Fit`) leaves the road attribute saying it is there.
