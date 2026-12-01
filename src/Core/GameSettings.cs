@@ -672,8 +672,7 @@ public sealed class GameSettings
             return;
         }
         // a phone's first launch starts from its own defaults (#63); a saved file keeps what it says
-        var loaded = new GameSettings();
-        if (Platform.IsMobile && !Godot.FileAccess.FileExists(File)) loaded.UsePhoneDefaults();
+        var loaded = Godot.FileAccess.FileExists(File) ? new GameSettings() : FirstRunDefaults();
         // a fresh install: the welcome (#1131) runs before the title
         if (!Godot.FileAccess.FileExists(File)) loaded.FirstRunDone = false;
         try
@@ -697,6 +696,7 @@ public sealed class GameSettings
                 if (!text.Contains("\"cartoonDefault\"", StringComparison.OrdinalIgnoreCase) && loaded.VisualStyle == Styles.VisualStyle.Ps1)
                     loaded.VisualStyle = Styles.StyleKit.Default;
                 if (Platform.IsStandaloneVr) loaded.MigrateStandalone();
+                else if (Platform.IsMobile) loaded.MigratePhone();
             }
             else if (OldRadioVolume() is float old) loaded.MusicVolume = old;
         }
@@ -792,8 +792,9 @@ public sealed class GameSettings
     {
         RenderDistanceRings = 8;
         HorizonKm = 25;
-        Detail = DetailPreset.Low;
-        RenderScale = 0.6f;
+        Detail = DetailPreset.VeryLow;     // measured on a Mi 8 (#2171): Low's 12 M triangles held it at 8 fps
+        RenderScale = PhoneRenderScale;
+        PhoneDefaults = LatestPhoneDefaults;
         TrafficCars = 10;
         TrafficRiders = 8;
         CockpitMirrors = false;
@@ -801,6 +802,26 @@ public sealed class GameSettings
         MaxConcurrentBuilds = 0; // auto, which ChunkManager caps on a phone
         CacheGb = 0.5f;
         if (Platform.IsStandaloneVr) UseStandaloneVrDefaults();
+    }
+
+    /// <summary>
+    /// Which of a phone's defaults a saved file has had (#2171): a file saved before a default changed is given the
+    /// new value once, for that setting alone and only while it still holds the old default, and keeps every other
+    /// choice. 1: Very low detail (was Low) and a 0.5 render scale (was 0.6).
+    /// </summary>
+    public int PhoneDefaults { get; set; }
+    private const int LatestPhoneDefaults = 1;
+    private const float PhoneRenderScale = 0.5f;
+
+    /// <summary>Brings a phone's saved settings up to <see cref="LatestPhoneDefaults"/>, written to the file at once.</summary>
+    private void MigratePhone()
+    {
+        if (PhoneDefaults >= LatestPhoneDefaults) return;
+        if (Detail == DetailPreset.Low) { Detail = DetailPreset.VeryLow; SaveOnly(nameof(Detail), JsonSerializer.SerializeToNode(Detail, JsonOptions)!); }
+        if (Math.Abs(RenderScale - 0.6f) < 0.001f) { RenderScale = PhoneRenderScale; SaveOnly(nameof(RenderScale), RenderScale); }
+        PhoneDefaults = LatestPhoneDefaults;
+        SaveOnly(nameof(PhoneDefaults), PhoneDefaults);
+        GD.Print($"[settings] phone defaults brought to {LatestPhoneDefaults}: detail {Detail}, render scale {RenderScale}");
     }
 
     /// <summary>
@@ -867,6 +888,14 @@ public sealed class GameSettings
         return cfg.Load("user://radio.cfg") == Error.Ok ? Math.Clamp(cfg.GetValue("radio", "volume", 0.7f).AsSingle(), 0f, 1f) : null;
     }
 
+    /// <summary>What a device without a settings file starts from: the phone's own defaults on a phone (#63).</summary>
+    private static GameSettings FirstRunDefaults()
+    {
+        var s = new GameSettings();
+        if (Platform.IsMobile) s.UsePhoneDefaults();
+        return s;
+    }
+
     /// <summary>
     /// Writes one setting into the file without the rest of this run's values (a command-line
     /// <c>--view</c> or <c>--traffic</c> must not become the saved choice): the radio panel's
@@ -879,7 +908,9 @@ public sealed class GameSettings
             var root = Godot.FileAccess.FileExists(File)
                 ? System.Text.Json.Nodes.JsonNode.Parse(Godot.FileAccess.GetFileAsString(File)) as System.Text.Json.Nodes.JsonObject
                 : null;
-            root ??= System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(new GameSettings(), JsonOptions)) as System.Text.Json.Nodes.JsonObject;
+            // no file yet: seed it with this device's first-run values, or a phone's first SaveOnly
+            // (the welcome, the tutorial) would write the desktop defaults over its own (#2171)
+            root ??= System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(FirstRunDefaults(), JsonOptions)) as System.Text.Json.Nodes.JsonObject;
             if (root == null) return;
             string name = JsonOptions.PropertyNamingPolicy?.ConvertName(key) ?? key;
             foreach (var existing in root.Select(kv => kv.Key).Where(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase)).ToList())
