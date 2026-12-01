@@ -143,7 +143,7 @@ public partial class ConcertService : Node
     /// <summary>The cues in force, put on a rig as it is built (a tile loaded after they came).</summary>
     public void ApplyCues(int stadium, ConcertRig rig)
     {
-        rig.Music.Cue = SongCueOf(stadium);
+        rig.Music.Held = SetOf(stadium);
         if (!_hosted.TryGetValue(stadium, out var h)) return;
         var d = rig.Desk;
         d.HeldSection = h.Held >= 0 ? (ShowSection)h.Held : null;
@@ -173,6 +173,8 @@ public partial class ConcertService : Node
 
     private long Me => Online ? Multiplayer.GetUniqueId() : 1;
     public bool IsOperator(int stadium) => !Online || OperatorOf(stadium) == Me;
+    /// <summary>Whether <paramref name="peer"/> is this machine's player (the desk's camera cards say "you").</summary>
+    public bool IsMe(long peer) => peer == Me;
 
     // ---- the server -------------------------------------------------------------------------------
 
@@ -193,7 +195,7 @@ public partial class ConcertService : Node
             case "release":
                 return ServeRelease(sender, stadium, admin);
             case "song" or "songs":
-                return SongCommand(sender, stadium, parts[1..], admin);
+                return ServeSong(sender, stadium, parts[1..], admin);
             case "cue":
                 // the operator's cues by hand: what OSC and the desk screen send
                 if (!_hosted.TryGetValue(stadium, out var hc) || hc.Seed < 0) return "Host a set first ('/concert host [seed]').";
@@ -229,7 +231,7 @@ public partial class ConcertService : Node
                     ? $"{name}: set {h.Seed} ({ConcertPlanner.Plan(StadiumCatalog.All[stadium], h.Seed).Artist}), operator {h.Operator}"
                     : $"{name}: tonight's show; '/concert host [seed]' takes it";
             default:
-                return "/concert join | host [seed] | release | status | song [list | next | prev | <n | title> | stop | play | auto]; on your own game: /concert input artnet|sacn|osc on|off, /concert patch";
+                return "/concert join | host [seed] | release | status | song [list | library | next | prev | <n | title> | seek | up | down | add | remove | shuffle | stop | play | pa | auto]; on your own game: /concert input artnet|sacn|osc on|off, /concert patch";
         }
     }
 
@@ -540,6 +542,8 @@ public partial class ConcertService : Node
         {
             "input" => svc.InputCommand(parts.Skip(2).ToArray()),
             "patch" => svc.ExportPatch(),
+            "desk" => ConcertDeskUi.Instance?.OpenAnywhere() ?? "The light desk is not here.",
+            "volume" => ConcertSound.SetVolume(string.Join(' ', parts.Skip(2))),
             "view" or "ndi" or "snap" or "camera" => ConcertBroadcast.Instance?.Command(parts.Skip(1).ToArray()) ?? "The broadcast is not running here.",
             "imag" => ConcertCameras.ImagCommand(parts.Skip(2).ToArray()),
             "debug" => ConcertBeatDebug.Instance?.Command(parts.Skip(1).ToArray()) ?? "The beat debug window is not here.",

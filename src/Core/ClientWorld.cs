@@ -170,7 +170,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // --frame earth's line of sight on the real cube pyramid (#1513): Mont Blanc from La Dôle, valley floors hidden
         (() => Has("--earthsightcheck"), () => Verdict("earthsightcheck", EarthSight.RealCheck(World.Globe.DataSource))),
         // the CD beat analyser's self-test: synthetic clicks at known tempos
-        (() => Has("--beatcheck"), () => Verdict("beatcheck", Audio.Cd.BeatAnalyzer.SelfCheck() & Audio.Cd.VocalSeparator.SelfCheck())),
+        (() => Has("--beatcheck"), () => Verdict("beatcheck", Audio.Cd.BeatAnalyzer.SelfCheck() & Audio.Cd.HardDance.SelfCheck() & Audio.Cd.VocalSeparator.SelfCheck())),
         // a real song's vocal separated both ways, written to test_output/vocal (#1153)
         (() => Has("--vocalstem"), () => Verdict("vocalstem", Audio.Cd.CdBurner.VocalStemProbe(CmdArgs.Value("--vocalstem")))),
         // a VR player's hands packed into the pose and back (#439)
@@ -1251,6 +1251,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.SitProbe.Requested) AddChild(new Player.SitProbe(() => LocalPlayer));
         if (Player.ChairProbe.Requested) AddChild(new Player.ChairProbe(() => LocalPlayer));
         if (Concert.ConcertDeskProbe.Requested) AddChild(new Concert.ConcertDeskProbe(() => LocalPlayer));
+        if (Concert.ConcertHardProbe.Requested) AddChild(new Concert.ConcertHardProbe(() => LocalPlayer));
         if (Concert.ConcertCamProbe.Requested) AddChild(new Concert.ConcertCamProbe(() => LocalPlayer, () => GetNodeOrNull<ChatManager>(ChatManager.NodeName)));
         if (Phone.PhoneProbe.Requested) AddChild(new Phone.PhoneProbe(() => LocalPlayer));
         if (Trainer.TrainingProbe.Requested && _chunks != null && _worldOrigin != null) AddChild(new Trainer.TrainingProbe(() => LocalPlayer, _chunks, _worldOrigin));
@@ -1419,6 +1420,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.TrainNetProbe.Role != null) AddChild(new Player.TrainNetProbe(items));
         if (Occasions.SightingNetProbe.Role != null) AddChild(new Occasions.SightingNetProbe(items));
         if (Concert.ConcertNetProbe.Role != null) AddChild(new Concert.ConcertNetProbe(items));
+        if (Concert.ConcertSongProbe.Role != null || Concert.ConcertSongProbe.Requested) AddChild(new Concert.ConcertSongProbe(items, () => LocalPlayer));   // #2126
         if (Phone.PhoneNetProbe.Role != null) AddChild(new Phone.PhoneNetProbe(items));
         if (Player.FightNetProbe.Role != null) AddChild(new Player.FightNetProbe(items));
         if (Combat.SchwingNetProbe.Role != null) AddChild(new Combat.SchwingNetProbe(items));
@@ -1706,6 +1708,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         AddChild(_radioUi);
         if (Items.CarCdCheck.Create(() => LocalPlayer, () => _players, items.Inventory, networked: false) is { } carCdShots) AddChild(carCdShots);
         if (Items.InteractCheck.Create(() => LocalPlayer, items.Inventory) is { } interactCheck) AddChild(interactCheck);
+        if (Items.RadioSongCheck.Create(() => LocalPlayer, () => _players, items.Inventory) is { } radioSongCheck) AddChild(radioSongCheck);   // #2126
         // ...and from the land itself: stone, water, firewood (hold G / pad X outdoors)
         // (null only with loot or birds off, when no probe that needs them runs)
         Loot.Gathering gathering = null!;

@@ -107,6 +107,9 @@ public partial class RadioUi : CanvasLayer
     /// <summary>The panel is on a car's stereo. For the probes.</summary>
     public bool OnCar => IsOpen && _target == Target.Car;
 
+    /// <summary>The CD the panel shows as playing and since when; 0 when it shows none or is closed. For the probes (#2126).</summary>
+    public (int Cd, double StartedAt) Showing => IsOpen && Now() is var n ? (n.Cd, n.StartedAt) : (0, 0);
+
     /// <summary>Into the pack, or on the ground when it is full (<see cref="ItemController.Give"/>).</summary>
     public Func<ItemStack, int>? Give { get; set; }
 

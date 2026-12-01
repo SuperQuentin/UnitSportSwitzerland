@@ -30,7 +30,9 @@ groups `IrHeads`, `IrFloods`, `Wristbands` are appended to `RigGroup` (cue numbe
 ## The bands (`Wristbands.cs`, `ConcertCrowd.DriveBands`, `shaders/concert/crowd.gdshader`)
 
 - The crowd figure has a fourth box, the band on the right wrist (vertex alpha 0.25): by the hip,
-  up with the hands in a chorus (same people as the raised shirt corners). Lit, it swells (an LED
+  up on the wrist in a chorus: half the crowd swings the right arm (vertex alpha 0.6, folded into the
+  shoulder otherwise) up about the shoulder and the band swings with it (#2166; the old stretched shirt
+  swallowed the head). Lit, it swells (an LED
   reads bigger than its plastic) and ignores the rig's tint.
 - `Wristbands.Step` (from `ConcertRig._Process`, only while the crowd shows) reads the DMX, runs
   the head motors, and packs up to 16 lit emitters (heads and floods together) as 4 `vec4` each,

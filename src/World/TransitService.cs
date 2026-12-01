@@ -243,7 +243,7 @@ public partial class TransitService : Node
         // a move back before the last one ran out (parked and got back into at once): that one is over
         _moves.Remove(to);
         _movedTo.Remove(to);
-        _moves[from] = (to, Time.GetTicksMsec() / 1000.0 + MoveHold, seated, code);
+        _moves[from] = (to, GameClock.Now + MoveHold, seated, code);
         GD.Print($"[transit] {from} is now {to} ({seated.Count} seated)");
         if (_vehicles.TryGetValue(to, out var now)) TakeOver(now);
         Note(from, to);
@@ -255,13 +255,13 @@ public partial class TransitService : Node
 
     /// <summary>Every peer: what a moved deck key names now, while it still might be in a rider's <c>DeckOn</c>; null if none.</summary>
     public string? MovedTo(string deckKey) =>
-        _movedTo.Count > 0 && _movedTo.TryGetValue(deckKey, out var m) && Time.GetTicksMsec() / 1000.0 < m.Until ? m.To : null;
+        _movedTo.Count > 0 && _movedTo.TryGetValue(deckKey, out var m) && GameClock.Now < m.Until ? m.To : null;
 
     private void Note(string from, string to)
     {
         // a move back (parked and got back into within the hold) ends the last one: a rider must not bounce between the two
         _movedTo.Remove(to);
-        double now = Time.GetTicksMsec() / 1000.0;
+        double now = GameClock.Now;
         foreach (var key in _movedTo.Where(m => now >= m.Value.Until).Select(m => m.Key).ToList()) _movedTo.Remove(key);
         _movedTo[from] = (to, now + MoveHold);
     }
@@ -300,7 +300,7 @@ public partial class TransitService : Node
     /// </summary>
     private void SyncTrains()
     {
-        double now = Time.GetTicksMsec() / 1000.0;
+        double now = GameClock.Now;
         foreach (var key in _moves.Keys.ToList())
             if (now >= _moves[key].Until) _moves.Remove(key);
         foreach (var key in _movedTo.Keys.ToList())
