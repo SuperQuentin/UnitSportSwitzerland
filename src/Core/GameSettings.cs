@@ -376,6 +376,8 @@ public sealed class GameSettings
     public float AmbienceVolume { get; set; } = 0.7f;
     /// <summary>Music volume, 0..1 — the Music bus: radios, car stereos, live stations (#261).</summary>
     public float MusicVolume { get; set; } = 0.7f;
+    /// <summary>My concert volume, 0..1 — the Concert bus (the PA, under Music), this player's own (#2127, the desk's Music tab).</summary>
+    public float ConcertVolume { get; set; } = 1f;
 
     /// <summary>Which sound chip the engines are rendered as (<see cref="Audio.EngineSynth"/>).</summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -959,6 +961,7 @@ public sealed class GameSettings
         SfxVolume = Math.Clamp(SfxVolume, 0f, 1f);
         AmbienceVolume = Math.Clamp(AmbienceVolume, 0f, 1f);
         MusicVolume = Math.Clamp(MusicVolume, 0f, 1f);
+        ConcertVolume = float.IsFinite(ConcertVolume) ? Math.Clamp(ConcertVolume, 0f, 1f) : 1f;
         DayLengthMinutes = Math.Clamp(DayLengthMinutes, 0f, 240f);
         StartHour = Math.Clamp(StartHour, 0f, 23.99f);
         TrafficCars = Math.Clamp(TrafficCars, 0, 150);

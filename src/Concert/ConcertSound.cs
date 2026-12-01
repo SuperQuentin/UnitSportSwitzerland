@@ -84,6 +84,8 @@ public partial class ConcertSound : Node3D
             AudioServer.SetBusEffectEnabled(pa, 0, false);
             AudioServer.SetBusEffectEnabled(pa, 1, false);
         }
+        ApplyVolume();
+        if (!_volumeHooked) { _volumeHooked = true; Core.GameSettings.Changed += ApplyVolume; }
         int crowd = Bus(CrowdBus, SfxBus.Name);
         if (_muffle == null || AudioServer.GetBusEffectCount(crowd) == 0)
         {
@@ -91,6 +93,32 @@ public partial class ConcertSound : Node3D
             AudioServer.AddBusEffect(crowd, _muffle, 0);
             AudioServer.SetBusEffectEnabled(crowd, 0, false);
         }
+    }
+
+    private static bool _volumeHooked;
+
+    /// <summary>This player's own concert volume (<see cref="Core.GameSettings.ConcertVolume"/>) on the Concert bus, as the Settings sliders are.</summary>
+    public static void ApplyVolume()
+    {
+        int pa = AudioServer.GetBusIndex(BusName);
+        if (pa < 0) return;
+        float v = Core.GameSettings.Current.ConcertVolume;
+        AudioServer.SetBusVolumeDb(pa, SfxBus.SliderDb(v));
+        AudioServer.SetBusMute(pa, v <= 0.001f);
+    }
+
+    /// <summary><c>/concert volume [0..1 | n%]</c> and the desk's fader: this player's concert volume, kept in the settings.</summary>
+    public static string SetVolume(string arg)
+    {
+        var s = Core.GameSettings.Current;
+        if (arg.Length == 0) return $"My concert volume: {s.ConcertVolume * 100:F0} % (only you hear it; the PA's level is '/concert song pa').";
+        if (!float.TryParse(arg.TrimEnd('%'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) || !float.IsFinite(v))
+            return "/concert volume <0..1 | n%>: your own concert volume.";
+        if (v > 1f || arg.EndsWith('%')) v /= 100f;
+        s.ConcertVolume = Math.Clamp(v, 0f, 1f);
+        ApplyVolume();
+        if (!Core.GameSettings.TestRun) Core.GameSettings.SaveOnly(nameof(Core.GameSettings.ConcertVolume), System.Text.Json.Nodes.JsonValue.Create(s.ConcertVolume));
+        return $"My concert volume: {s.ConcertVolume * 100:F0} %.";
     }
 
     private static int Bus(string name, string sendTo)
