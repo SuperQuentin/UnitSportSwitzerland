@@ -1629,3 +1629,12 @@ On an Android phone with the release APK of this PR (measured only on a Mi 8, de
 - [ ] Update over an older install that kept the old defaults → Detail "Very low" and 0.5 after the first launch; any other setting you changed is untouched; one you set to something else than Low or 0.6 is kept.
 - [ ] Look on the phone screen at 0.5 with FXAA → text and the HUD sharp (2D is not scaled), the 3D soft but readable; touch controls respond as before.
 - [ ] Join a server from the phone → same frame rate (only offline was measured).
+
+## Phone: fewer ground triangles ([#2176](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2176))
+
+On the Mi 8 (or any phone) with a release APK of this PR, in the real Swiss region (the measurements ran on the generated fill, a plain with little relief).
+
+- [ ] Walk or drive on real mountain slopes, valley floors and a village on the phone → the ground near you is as sharp as before; farther out it softens smoothly, with no visible popping steps while you move and no thin gaps along the leaf borders (about every 600 m) or at tunnel portals and building pits.
+- [ ] Climb a steep hillside and look across the valley → ridges keep their silhouette; no flat-shaded facets on cliffs a few hundred metres out.
+- [ ] Same spot as on the previous release → clearly higher frame rate (about 22 fps against 15 at Very low, 0.5 scale on a Mi 8, generated fill).
+- [ ] Optional: `--groundshadow off` (phones only matter if the frame rate is still short) → ground no longer shadows itself; trees and buildings still shadow the ground.

@@ -776,7 +776,7 @@ public static class StyleKit
                 2 => DirectionalLight3D.ShadowMode.Parallel2Splits,
                 _ => DirectionalLight3D.ShadowMode.Parallel4Splits,
             },
-            DirectionalShadowMaxDistance = ShadowSplits == 1 ? 120f : 400f,
+            DirectionalShadowMaxDistance = Core.CmdArgs.Float("--shadowdist") ?? (ShadowSplits == 1 ? 120f : 400f),
             DirectionalShadowSplit1 = 0.025f,
             DirectionalShadowSplit2 = 0.1f,
             DirectionalShadowSplit3 = 0.35f,

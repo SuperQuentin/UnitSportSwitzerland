@@ -273,13 +273,16 @@ public partial class Globe
         }
     }
 
+    /// <summary>Far boxed buildings (and trees) cast a shadow only as <c>--farshadows</c> asks (#2176): past the sun's 120-400 m they were drawn into its cascade for nothing.</summary>
+    private static readonly bool FarShadows = Core.CmdArgs.Has("--farshadows");
+
     /// <summary>A far leaf's boxes under its tile's node (an empty one where it has none, so it is not asked again).</summary>
     private void CommitBuildings(CubeKey key, ArrayMesh? mesh)
     {
         _buildingsLoading.Remove(key);
         _quiet = false;
         if (!_patches.TryGetValue(key, out var tile) || _buildings.ContainsKey(key)) return;
-        var node = new MeshInstance3D { Name = "Buildings", Mesh = mesh };
+        var node = new MeshInstance3D { Name = "Buildings", Mesh = mesh, CastShadow = FarShadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off };
         tile.AddChild(node);
         _buildings[key] = node;
     }
