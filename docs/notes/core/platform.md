@@ -113,16 +113,16 @@
   | `--leaflod 1 --groundshadow off` | B | 22.4 | 35 | 1.95 M | 278 |
   | `--leaflod 0.5 --groundshadow off`, two runs | A | 23.7, 21.8 | 31-33 | 1.58 M | 250 |
   | `--leaflod 0.5 --groundshadow off`, two runs | B | 23.5, 23.4 | 35 | 1.95 M | 280 |
+  | `--leaflod 0` on the new APK (off, as a desktop) | A | 15.9 | 60.5 | 7.44 M | 264 |
   | **Defaults of this PR, no flags**, two runs each | A / B | 23.2, 22.0 / 21.2, 21.1 | 36 / 42.5 | 2.69 M / 3.53 M | 260 / 280 |
 
   - **What paid off:** the leaf LODs, +6.5 fps on both scenes (15.5 to 22), GPU 62 to 37 ms, 7.5 M to 2.7-3.5 M triangles. Coarser than 1 gives
-    the same triangles (the floor is the globe's 1.2 M, the rest of the leaf at its nearest, props) and shows stepped river banks in the
-    generated plain (shot at 0.25), so 1 it is.
+    the same triangles (the floor is the globe's 1.2 M, the rest of the leaf at its nearest, props) and the painted rivers and lakes (vertex colours) step a little more (visible at the right edge of the shots at 1 and 0.25), so 1 it is.
   - **Did nothing:** the globe's split factor (the globe's tiles were never the bulk), the shadow distance (60 m saves triangles on the
     plain baseline, nothing once the leaves have LODs), far buildings' shadows (no far band at Very low, so not measured).
   - **Left off by default:** `--groundshadow off` cuts a further 1 M triangles and 3-5 ms of GPU, but the frame is then ~45 ms of CPU
     with the GPU at 33 ms: +0 to +2 fps within the noise, for a look change (the ground stops shadowing itself). The next lever is CPU:
     the process step, not triangles.
   - Screenshots (generated plain, fly camera at the start; the plain has little relief, so **real mountains are not judged**: see
-    `tests/TO-TEST-BY-HUMAN.md`): `test_output/phone/shot_l0_310.png` (no LODs), `shot_l1_310.png` (1), `shot_l025gs0_310.png` (0.25, ground shadow off).
+    `tests/TO-TEST-BY-HUMAN.md`): `test_output/phone/shot_l0_310.png` (no LODs), `shot_l1_310.png` (the default 1; the lake at the right edge is a little blockier), `shot_l025gs0_310.png` (0.25, ground shadow off).
 - **Measured on the emulator before these:** 1.4 GB PSS a minute after joining a generated-world server at the desktop defaults (15 rings, 60 km horizon). Not yet measured on a phone.
