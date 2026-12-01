@@ -215,6 +215,8 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         public required LeafCollision Prepared;
         public required int Side;
         public required Godot.Collections.Array? Arrays;
+        /// <summary>Coarser index buffers of the drawn ground (<see cref="LeafLods"/>, #2176): Godot picks one by pixel error.</summary>
+        public Godot.Collections.Dictionary? Lods;
         public List<(float[] Points, int Count, float Half, float Height)>? Bores;
         /// <summary>The building sites' pits in its anchor frame (#1653), null without any.</summary>
         public List<Construction.PitCut>? Pits;
@@ -515,6 +517,8 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         SitePads.Apply(drawn, prepared.Stand.Pads);
         // the building sites' pits, cut into the drawn ground as into the collision (#1653)
         var pits = prepared.Stand.Pits.Count > 0 ? prepared.Stand.PitsInAnchor() : null;
+        Godot.Collections.Dictionary? lods = null;
+        var arrays = BuildMeshes ? Mesh(drawn, side, content, pits, out lods) : null;
         return new Near
         {
             Key = key,
@@ -523,7 +527,8 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             Vertices = vertices,
             Prepared = prepared,
             Side = side,
-            Arrays = BuildMeshes ? Mesh(drawn, side, content, pits) : null,
+            Arrays = arrays,
+            Lods = lods,
             Furniture = BuildMeshes ? Furnish(prepared.Stand, content, side) : null,
             Bores = content.Roads is { } roads ? RoadTunnels.Bores(roads) : null,
             Lattice = LeafFrames.Swiss.TransformOf(key),
@@ -565,8 +570,10 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         if (leaf.Arrays is { } arrays)
         {
             var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arrays, flags: LeafPattern.Flags);
-            leaf.Mesh = new MeshInstance3D { Name = leaf.Key.FileStem, Mesh = mesh, MaterialOverride = GroundMaterial };
+            mesh.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arrays, lods: leaf.Lods, flags: LeafPattern.Flags);
+            leaf.Lods = null;
+            leaf.Mesh = new MeshInstance3D { Name = leaf.Key.FileStem, Mesh = mesh, MaterialOverride = GroundMaterial,
+                CastShadow = LeafLods.GroundCastsShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off };
             leaf.Arrays = null;
             AddChild(leaf.Mesh);
             leaf.Mesh.Transform = LeafToWorld(leaf.Anchor);
@@ -863,8 +870,9 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     /// Triangles split as the collision's: along (i, j)–(i+1, j+1), front faces up. The building sites' pits are cut
     /// out and lined (<see cref="Construction.PitTerrain.CutMesh"/>, #1653), as the collision's patches are.
     /// </summary>
-    private static Godot.Collections.Array? Mesh(float[] v, int n, CubeLeafContent content, List<Construction.PitCut>? pits = null)
+    private static Godot.Collections.Array? Mesh(float[] v, int n, CubeLeafContent content, List<Construction.PitCut>? pits, out Godot.Collections.Dictionary? lods)
     {
+        lods = null;
         var pos = new Vector3[n * n];
         for (int k = 0; k < pos.Length; k++) pos[k] = new Vector3(v[3 * k], v[3 * k + 1], v[3 * k + 2]);
         var normals = new Vector3[n * n];
@@ -901,6 +909,8 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         for (int k = 0; k < pos.Length; k++)
             if (float.IsNaN(pos[k].Y)) pos[k] = Vector3.Zero;
         int[] index = indices.ToArray();
+        // coarser index buffers on the same vertices, for a phone (#2176); a leaf with pits is re-meshed by the cut: it keeps its own
+        if (LeafLods.Scale > 0 && pits is not { Count: > 0 }) lods = LeafLods.Build(pos, n, holes, bits);
         if (pits is { Count: > 0 })
             (pos, colours, normals, index) = Construction.PitTerrain.CutMesh(pos, colours, normals, index, pits);
 

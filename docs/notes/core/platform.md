@@ -81,4 +81,48 @@
   - **Helped a little:** AA off +1 fps, scale 0.4 +2 fps (blurry). **Shadows off +2.5 fps** (the sun's one cascade still cost 2 M
     triangles and 9 ms): not made the default, it is the look; the next lever if 15 fps is not enough.
   - **Still ~15 fps at 0.5 and Very low**: the next step is fewer triangles in the Earth frame's ground leaves, not settings.
+- **Fewer ground triangles (#2176).** The census's `FL` is the meshes named `F<face>_L<level>_<x>_<y>` (`CubeKey.FileStem`, digits stripped
+  by the census): under `Main/World/Earth` the **near leaves** (`EarthWorld`, 900 m, 513 x 513 lattice of ~1.2 m cells, ~0.5 M triangles
+  each, no LOD) are the 7.9 M; the globe's tiles under `Main/World/Globe` (`Globe.Patch`, 64 x 64 cells at `Stride` 8, also named
+  `F.._L..`) are ~1.2 M. So the globe's split rule (`--groundlod`) could not help, and the leaves' own LODs did.
+  - **`LeafLods`** (`Terrain/Earth/LeafLods.cs`): the leaf's surface gets three coarser index buffers on the same vertices (every 2nd, 4th,
+    8th lattice step), keyed by their height error (mean + 2 sigma against the bilinear coarse cell, metres). Godot picks one per frame by
+    `error / distance` against `Viewport.MeshLodThreshold` pixels of the *rendered* size, the shadow pass included: the ground follows the
+    pixels drawn, with no per-frame code. A coarse quad is left out where a hole quad or a no-data corner lies under it; a leaf with
+    building pits (re-meshed by `PitTerrain.CutMesh`) keeps its one buffer. **Phone default 1** (desktop 0 = off, not measured there).
+    `--leaflod <x>` scales the errors (less is coarser; 0 off), `--meshlod <px>` sets Godot's threshold.
+  - Flags kept for measuring: `--groundlod <x|render|off>` (the globe's split pixels; off), `--groundshadow off` (near leaves out of
+    the sun's cascade), `--shadowdist <m>` (the sun's max distance, 120 m at Very low), `--farshadows` (far boxed buildings cast; none on
+    Very low, whose far band is 0). `tools/phone-frames.py <run dirs>` prints the table's columns from `frames.csv`.
+  - Scenes: A = `--at 2500300,1118450 --heading 207` (the table above), B = `--at 2600000,1199700 --heading 0`; both `--seat kart --perflog 100
+    --horizon 25 --detail verylow --rings 6 --render-scale 0.5` (`--seat kart` stays at "Getting into the kart" offline, the frames are on foot).
+    Noise between two runs of the same settings: up to ~1 fps (and the phone warms up: the first baselines of the day read 16.6 / 17.0, later 15.4-15.6).
+
+  | Run (Very low, 0.5) | scene | fps | GPU ms | triangles | draws |
+  |---|---|---|---|---|---|
+  | Baseline (`--leaflod 0`), three or two runs | A / B | 15.6, 15.4 (16.6, 17.0 earlier) / 15.3, 15.2, 15.1 | 62 / 64 | 7.6 M / 7.5 M | 255 / 280 |
+  | `--groundlod` 1.5 / 2 / 3 / render (globe tiles) | A | 15.5 / 15.8 / 15.9 / 15.7 | 62 / 61 / 61.5 / 61 | 7.64 / 7.54 / 7.58 / 7.45 M | 250 |
+  | `--shadowdist` 60 / 200 (baseline 120) | A | 16.5 / 14.6 | 58 / 67 | 7.06 / 8.43 M | 240-250 |
+  | `--groundshadow off` alone | A | 18.0 | 51 | 5.13 M | 242 |
+  | **`--leaflod 1`** (**new phone default**), two runs | A | 22.3, 22.2 | 37 | 2.68 M | 245-255 |
+  | `--leaflod 1` | B | 20.5, 20.8 | 43 | 3.53 M | 283 |
+  | `--leaflod 2` / 4 (less coarse) | A | 21.1 / 20.4 | 38 / 41 | 2.88 / 3.66 M | 260 |
+  | `--leaflod 0.5` / 0.25 (coarser) | A | 21.9 / 22.5 | 37 | 2.65 / 2.63 M | 250 |
+  | `--leaflod 1 --shadowdist 60` | A | 21.2 | 35.5 | 2.65 M | 241 |
+  | `--leaflod 1 --groundshadow off`, two runs | A | 21.7, 21.9 | 33 | 1.6 M | 245-255 |
+  | `--leaflod 1 --groundshadow off` | B | 22.4 | 35 | 1.95 M | 278 |
+  | `--leaflod 0.5 --groundshadow off`, two runs | A | 23.7, 21.8 | 31-33 | 1.58 M | 250 |
+  | `--leaflod 0.5 --groundshadow off`, two runs | B | 23.5, 23.4 | 35 | 1.95 M | 280 |
+  | `--leaflod 0` on the new APK (off, as a desktop) | A | 15.9 | 60.5 | 7.44 M | 264 |
+  | **Defaults of this PR, no flags**, two runs each | A / B | 23.2, 22.0 / 21.2, 21.1 | 36 / 42.5 | 2.69 M / 3.53 M | 260 / 280 |
+
+  - **What paid off:** the leaf LODs, +6.5 fps on both scenes (15.5 to 22), GPU 62 to 37 ms, 7.5 M to 2.7-3.5 M triangles. Coarser than 1 gives
+    the same triangles (the floor is the globe's 1.2 M, the rest of the leaf at its nearest, props) and the painted rivers and lakes (vertex colours) step a little more (visible at the right edge of the shots at 1 and 0.25), so 1 it is.
+  - **Did nothing:** the globe's split factor (the globe's tiles were never the bulk), the shadow distance (60 m saves triangles on the
+    plain baseline, nothing once the leaves have LODs), far buildings' shadows (no far band at Very low, so not measured).
+  - **Left off by default:** `--groundshadow off` cuts a further 1 M triangles and 3-5 ms of GPU, but the frame is then ~45 ms of CPU
+    with the GPU at 33 ms: +0 to +2 fps within the noise, for a look change (the ground stops shadowing itself). The next lever is CPU:
+    the process step, not triangles.
+  - Screenshots (generated plain, fly camera at the start; the plain has little relief, so **real mountains are not judged**: see
+    `tests/TO-TEST-BY-HUMAN.md`): `test_output/phone/shot_l0_310.png` (no LODs), `shot_l1_310.png` (the default 1; the lake at the right edge is a little blockier), `shot_l025gs0_310.png` (0.25, ground shadow off).
 - **Measured on the emulator before these:** 1.4 GB PSS a minute after joining a generated-world server at the desktop defaults (15 rings, 60 km horizon). Not yet measured on a phone.
