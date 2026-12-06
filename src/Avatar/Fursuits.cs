@@ -39,7 +39,7 @@ public static class Fursuits
     public static IEnumerable<(string Name, Fursuit Suit)> Builds()
     {
         foreach (var build in Enum.GetValues<FursuitBuild>())
-            yield return (build.ToString(), Make(FursuitHead.Kemono, FursuitLegs.Digitigrade, build, build == FursuitBuild.Chubby ? Violet : Pink, Cream));
+            yield return ($"Build {build}", Make(FursuitHead.Kemono, FursuitLegs.Digitigrade, build, build == FursuitBuild.Chubby ? Violet : Pink, Cream));
     }
 
     /// <summary>A few colourings and tunes: pale, dark, a big head with a long muzzle, a small head, big paws and deep pads.</summary>
