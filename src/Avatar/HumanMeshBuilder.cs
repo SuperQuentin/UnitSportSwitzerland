@@ -106,6 +106,12 @@ public sealed record HumanPalette(
     public Outfit Outfit { get; init; }
 
     /// <summary>
+    /// The fursuit worn over the figure (#2178), or null: a figure built once with its fur, head, paws and legs
+    /// (value equality, so every suit is its own cached skin).
+    /// </summary>
+    public Fursuit? Fursuit { get; init; }
+
+    /// <summary>
     /// The air streaming past the figure, m/s in its author space (+Z forward): riding forward at
     /// v is (0, 0, −v), falling is up. Skirts and robes stream with it and flutter
     /// (<see cref="FigureWind"/> measures it from a node's motion). Zero: they hang still.

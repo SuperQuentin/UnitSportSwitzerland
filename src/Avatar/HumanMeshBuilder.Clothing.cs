@@ -165,6 +165,18 @@ public static partial class HumanMeshBuilder
             Face = a.Face, Eyes = a.EyeColour, HairStyle = a.Hair, Hair = a.HairTint,
             Top = p.Jersey, Bottom = p.Shorts, Shoes = p.Shoes,
         };
+        if (p.Fursuit is { } suit)
+        {
+            // a fursuit (#2178) is worn over the figure: fur everywhere skin shows, nothing else of the default
+            // clothes, no hair; the face band stays (the suit's eye shape and colour), clothes go on top below
+            var fur = suit.Main.ToColor();
+            look = look with
+            {
+                Skin = fur, Top = fur, Bottom = fur, Shoes = fur, Sole = suit.Pads.ToColor(), BootFrom = 2.5f,
+                Face = suit.EyeShape, Eyes = Appearance.EyeColours[suit.EyeColour % Appearance.EyeColours.Length], HairStyle = HairStyle.None,
+                Suit = suit, FurHands = o[WearSlot.Hands] == null, FurFeet = o[WearSlot.Feet] == null,
+            };
+        }
         if (o.IsEmpty) return look;
 
         if (top != null)
@@ -234,7 +246,7 @@ public static partial class HumanMeshBuilder
                     Legwear = look.Legwear == null && !IsTrousers(bottom) ? c.B : look.Legwear,
                     LegwearFrom = look.Legwear == null && !IsTrousers(bottom) ? 1.84f : look.LegwearFrom,
                 },
-                _ => look with { Shoes = c.A },
+                _ => look with { Shoes = c.A, BootFrom = look.Suit != null ? 1.9f : look.BootFrom },
             };
         }
 
@@ -266,7 +278,7 @@ public static partial class HumanMeshBuilder
         var fingers = look.Gloves is { } gloves && !look.Fingerless ? gloves : look.Skin;
         // the forearm by the wrist (limb parameter ~1.85: elbow 1, wrist 2)
         var cuff = look.Gloves is { } g && look.GloveFrom < 1.85f ? g : look.SleeveTo > 1.85f ? look.Top : look.Skin;
-        return new HandLook(palm, fingers, cuff, Physique.Of(look.Build).Hand);
+        return new HandLook(palm, fingers, cuff, Physique.Of(look).Hand);
     }
 
     // ------------------------------------------------------------------------------------
@@ -639,7 +651,7 @@ public static partial class HumanMeshBuilder
         var top = o[WearSlot.Top];
         var bottom = top is { CoversBottom: true } ? null : o[WearSlot.Bottom];
         var look = Patterned(Dress(p, o, top, bottom));
-        var shape = Physique.Of(look.Build);
+        var shape = Physique.Of(look);
         var outward = hip.X < 0 ? Vector3.Left : Vector3.Right;
         DrawLeg(s, look, shape, hip, knee, ankle, toe, Vector3.Right, hip.X < 0);
         using var legRest = s.Resting(LegRest(hip, knee, ankle, Vector3.Right, hip.X < 0));

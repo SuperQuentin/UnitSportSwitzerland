@@ -106,7 +106,7 @@ public static partial class HumanMeshBuilder
             {
                 Top = top,
                 Bottom = top is { CoversBottom: true } ? null : palette.Outfit[WearSlot.Bottom],
-                Shape = Physique.Of(palette.Appearance.Build),
+                Shape = Physique.Of(palette.Appearance.Build, palette.Fursuit),
             };
         }
     }
@@ -145,7 +145,7 @@ public static partial class HumanMeshBuilder
         var rig = BindRig(look);
         var palette = look.Palette;
         var body = SkinBody.Of(palette);
-        var fit = new Fit(rig, palette.Appearance.Build);
+        var fit = new Fit(rig, body.Shape);
         body.SkirtTop = SkirtTopOf(fit);
         if ((body.Cut = SkirtCutOf(rig, fit.Torso, body.Top, body.Bottom)) is { } cut)
         {

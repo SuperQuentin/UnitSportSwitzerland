@@ -158,8 +158,43 @@ public readonly record struct Physique(
     float Chest, float ChestFront, float ChestBack, float Shoulder, float Neck,
     float ThighTop, float ThighMid, float Knee, float Calf, float Ankle,
     float Deltoid, float UpperArm, float Elbow, float Forearm, float Wrist,
-    float Hand, float Head, float Jaw = 0f, float Dome = 0f)
+    float Hand, float Head, float Jaw = 0f, float Dome = 0f, float Fat = 1f, int Fur = 0)
 {
+    /// <summary>
+    /// The flesh of a figure in a fursuit (#2178): the build under it inflated by the suit's own build
+    /// (padded, chubby, slim) and its belly, the head of its type (<see cref="Fur"/> 1-3: a table of
+    /// <c>Head</c>) at its size, the paws larger. <c>Fat</c> deepens the trunk front to back (the key
+    /// depths are not in the table). A null suit is <see cref="Of(BodyBuild)"/>.
+    /// </summary>
+    public static Physique Of(BodyBuild build, Fursuit? suit)
+    {
+        var p = Of(build);
+        if (suit == null) return p;
+        // (trunk width, trunk depth, limb radius): the fur itself is a few percent on the skin
+        var (wide, deep, limb) = suit.Build switch
+        {
+            FursuitBuild.Padded => (1.12f, 1.18f, 1.12f),
+            FursuitBuild.Chubby => (1.22f, 1.45f, 1.20f),
+            FursuitBuild.Slim => (0.95f, 0.95f, 0.96f),
+            _ => (1.04f, 1.05f, 1.06f),
+        };
+        deep *= suit.Factor(Fursuit.Tune.Belly, 0.3f);
+        float shoulder = 1f + (wide - 1f) * 0.5f;
+        float head = suit.Head switch { FursuitHead.Toonie => 1.6f, FursuitHead.SemiReal => 1.3f, _ => 1.35f } * suit.Factor(Fursuit.Tune.HeadSize, 0.3f);
+        return p with
+        {
+            Crotch = p.Crotch * wide, Hip = p.Hip * wide, HipBack = p.HipBack * deep, Waist = p.Waist * wide,
+            UnderBust = p.UnderBust * wide, Chest = p.Chest * wide, ChestFront = p.ChestFront * deep, ChestBack = p.ChestBack * deep,
+            Shoulder = p.Shoulder * shoulder, Neck = p.Neck * limb,
+            ThighTop = p.ThighTop * limb, ThighMid = p.ThighMid * limb, Knee = p.Knee * limb, Calf = p.Calf * limb, Ankle = p.Ankle * limb,
+            Deltoid = p.Deltoid * limb, UpperArm = p.UpperArm * limb, Elbow = p.Elbow * limb, Forearm = p.Forearm * limb, Wrist = p.Wrist * limb,
+            Hand = p.Hand * 1.18f * suit.Factor(Fursuit.Tune.PawSize, 0.35f), Head = head, Jaw = 0f, Dome = 0f,
+            Fat = p.Fat * deep, Fur = 1 + (int)suit.Head,
+        };
+    }
+
+    public static Physique Of(BodyLook look) => Of(look.Build, look.Suit);
+
     public static Physique Of(BodyBuild build) => build switch
     {
         // #880: slight and narrow, long hands, a big head (Dome: wide over the brow, a small pointed chin)
@@ -252,6 +287,11 @@ public readonly record struct BodyLook(BodyBuild Build, Color Skin)
     public float BootFrom { get; init; } = 1.9f;
     /// <summary>Sole thickness, 1 a trainer's.</summary>
     public float Platform { get; init; } = 1f;
+    /// <summary>The fursuit worn over the figure (#2178), or null: <see cref="Skin"/> is its main colour then, the head its own, no hair or human ears.</summary>
+    public Fursuit? Suit { get; init; }
+    /// <summary>Mittens (no gloves worn) and feetpaws (no shoes worn) of the suit; the pads are its pads colour.</summary>
+    public bool FurHands { get; init; }
+    public bool FurFeet { get; init; }
 
     /// <summary>A plain figure of <paramref name="a"/>: no clothes picked, the default jersey, shorts and shoes.</summary>
     public static BodyLook Of(Appearance a) => new(a.Build, a.SkinColour)
@@ -310,13 +350,13 @@ public static partial class HumanMeshBuilder
         public readonly Head Head;
         public readonly Vector3 Side;
 
-        public Fit(Rig rig, BodyBuild build)
+        public Fit(Rig rig, Physique shape)
         {
             Rig = rig;
-            Shape = Physique.Of(build);
+            Shape = shape;
             Torso = new Torso(rig, Shape);
             Side = (rig.ShoulderR - rig.ShoulderL).Normalized();
-            Head = new Head(rig, Side, Shape.Head, Shape.Jaw, Shape.Dome);
+            Head = new Head(rig, Side, Shape.Head, Shape.Jaw, Shape.Dome, Shape.Fur);
         }
     }
 
@@ -424,7 +464,7 @@ public static partial class HumanMeshBuilder
     {
         // the patterns ride in the colours' alpha, as the clothes' finishes do
         look = Patterned(look);
-        var fit = new Fit(r, look.Build);
+        var fit = new Fit(r, Physique.Of(look));
         // the patterns stay on the cloth however the figure moves (#724): the trunk unless a part says otherwise
         using var trunkRest = s.Resting(TrunkRest(r));
         var shape = fit.Shape;
@@ -467,7 +507,7 @@ public static partial class HumanMeshBuilder
                 // pointing (#889), the hand bends at the wrist along its own way: it is drawn as from an
                 // elbow straight behind it on that line
                 bool point = !left && r.PointDirR != Vector3.Zero;
-                Hand(s, point ? wrist - r.PointDirR : elbow, wrist, side, shape.Hand, palm, fingers, point, r.Fist);
+                Hand(s, point ? wrist - r.PointDirR : elbow, wrist, side, shape.Hand, palm, fingers, point, r.Fist, look.FurHands && look.Suit is { } paws ? paws.Pads.ToColor() : null);
             }
         }
         if (!head) return fit;
@@ -482,7 +522,8 @@ public static partial class HumanMeshBuilder
         if (cover != HairCover.Head)
         {
             fit.Head.Face(s, look.Genome ?? FaceGenome.Preset(look.Face).WithSeed(FaceSeed(look)), look.Eyes);
-            if (shape.Dome < 0.5f) fit.Head.Ears(s, look.Skin);
+            if (look.Suit is { } suit) fit.Head.Muzzle(s, suit);
+            else if (shape.Dome < 0.5f) fit.Head.Ears(s, look.Skin);
             fit.Head.Hair(s, look.HairStyle, look.Hair, look.Skin, cover);
         }
         return fit;
@@ -512,11 +553,45 @@ public static partial class HumanMeshBuilder
             new(1.3f, shape.Calf), new(2f, shape.Ankle),
         ];
         LimbLoft(s, hip, knee, ankle, leg, zones, sideAxis);
+        // a fursuit's reversed-knee line (#2178): padding on the same bones
+        if (look.Suit is { Legs: FursuitLegs.Digitigrade } digi)
+            DigitigradePads(s, zones, shape, hip, knee, ankle, digi.Factor(Fursuit.Tune.DigiPad, 0.5f));
         // a net over the bare leg, a few mm proud, from where it starts to the boot
         if (look.LegwearOver && look.Legwear is { } over)
             LimbBand(s, hip, knee, ankle, Mathf.Clamp(look.LegwearFrom, 0f, 2f), Mathf.Clamp(look.BootFrom, 0f, 2f), shape, arm: false, 0.003f, over);
         using var footRest = s.Resting(FootRest(ankle, toe, sideAxis, left));
-        Boot(s, ankle, toe, sideAxis, look);
+        if (look.FurFeet && look.Suit is { } suit) FeetPaw(s, ankle, toe, sideAxis, look, suit);
+        else Boot(s, ankle, toe, sideAxis, look);
+    }
+
+    /// <summary>
+    /// What makes a fursuit's leg digitigrade (#2178), as real suits do it: padding on the same bones. A thick
+    /// pad on the front of the thigh, a calf swelling out behind the shin and tapering to a thin ankle,
+    /// so the knee reads as a hock and the foot as a toe with a raised heel. Each pad lies on one bone
+    /// (none crosses the knee), in the colour of the limb there. <paramref name="pad"/> 1 is neutral.
+    /// </summary>
+    private static void DigitigradePads(MeshScratch s, Zones zones, Physique shape, Vector3 hip, Vector3 knee, Vector3 ankle, float pad)
+    {
+        Vector3 Forward(Vector3 a, Vector3 b)
+        {
+            var d = (b - a).Normalized();
+            var f = Vector3.Back - d * d.Dot(Vector3.Back);
+            return f.LengthSquared() > 1e-6f ? f.Normalized() : Vector3.Back;
+        }
+        var thighFwd = Forward(hip, knee);
+        var shinFwd = Forward(knee, ankle);
+        void Pad(float t0, float f0, float r0, float t1, float f1, float r1, Vector3 fwd)
+        {
+            var colour = zones.At((t0 + t1) * 0.5f).Colour;
+            s.Tube(Along(hip, knee, ankle, t0) + fwd * f0, Along(hip, knee, ankle, t1) + fwd * f1, r0, r1, colour, 7);
+        }
+        float thigh = shape.ThighMid, calf = shape.Calf;
+        // the thigh thickens forward, most above the knee
+        Pad(0.10f, thigh * 0.30f * pad, thigh * 0.78f * pad, 0.55f, thigh * 0.36f * pad, thigh * 0.82f * pad, thighFwd);
+        Pad(0.55f, thigh * 0.36f * pad, thigh * 0.82f * pad, 0.97f, thigh * 0.30f * pad, thigh * 0.66f * pad, thighFwd);
+        // the calf out behind, then narrowing to the heel
+        Pad(1.02f, -calf * 0.45f * pad, calf * 0.70f * pad, 1.30f, -calf * 0.80f * pad, calf * 0.92f * pad, shinFwd);
+        Pad(1.30f, -calf * 0.80f * pad, calf * 0.92f * pad, 1.80f, -calf * 0.55f * pad, shape.Ankle * 1.1f, shinFwd);
     }
 
     /// <summary>The arm's radius at arm parameter <paramref name="t"/> (shoulder 0, elbow 1, wrist 2), as the body draws it.</summary>
@@ -699,7 +774,7 @@ public static partial class HumanMeshBuilder
     /// <summary>The viewer's close-ups of the grip build the unposed figure with closed fists (the game's is <c>FigureLook.Fist</c>).</summary>
     [ThreadStatic] private static bool ForceFist;
 
-    private static void Hand(MeshScratch s, Vector3 elbow, Vector3 wrist, float side, float scale, Color palm, Color fingers, bool point = false, bool fist = false)
+    private static void Hand(MeshScratch s, Vector3 elbow, Vector3 wrist, float side, float scale, Color palm, Color fingers, bool point = false, bool fist = false, Color? pad = null)
     {
         fist |= ForceFist;
         if (fist) scale = 1f;   // the grip is described at one hand size (HandGrip), so the sword sits in it whatever the build
@@ -710,6 +785,11 @@ public static partial class HumanMeshBuilder
         if (fist)
         {
             FistGrip(s, wrist, thumbSide, dir, n, fingers);
+            return;
+        }
+        if (pad is { } bean && !point)
+        {
+            Mitten(s, h, wrist, fingers, bean);
             return;
         }
 
@@ -740,6 +820,22 @@ public static partial class HumanMeshBuilder
         var thumbDir = fist ? (dir * 0.45f + n * 0.55f - thumbSide * 0.40f).Normalized()   // over the curled fingers
             : (dir * 0.65f + thumbSide * 0.5f + n * 0.45f).Normalized();
         s.Tube(thumbRoot, thumbRoot + thumbDir * 0.055f * k, 0.013f * k, 0.009f * k, fingers, 5);
+    }
+
+    /// <summary>
+    /// A fursuit's paw (#2178) in place of fingers: a fat mitten along the hand, a thumb nub and a pad on the palm side.
+    /// Drawn in the same frame as the fingers (<see cref="HandFrameOf"/>), so the bone and the grip are the hand's.
+    /// </summary>
+    private static void Mitten(MeshScratch s, in HandFrame h, Vector3 wrist, Color fur, Color pad)
+    {
+        float k = h.Scale;
+        var (dir, thumbSide, n) = (h.Along, h.Thumb, h.Inward);
+        var knuckles = h.Palm + dir * 0.02f * k;
+        s.Tube(knuckles, knuckles + dir * 0.085f * k, 0.038f * k, 0.030f * k, fur, 7);
+        var thumbRoot = wrist + dir * 0.025f * k + thumbSide * 0.030f * k;
+        s.Tube(thumbRoot, thumbRoot + (dir * 0.7f + thumbSide * 0.5f + n * 0.3f).Normalized() * 0.050f * k, 0.019f * k, 0.014f * k, fur, 5);
+        var basis = new Basis(thumbSide, dir, thumbSide.Cross(dir));
+        s.Box(h.Palm + n * 0.040f * k + dir * 0.020f * k, new Vector3(0.040f, 0.050f, 0.008f) * k, pad, basis);
     }
 
     /// <summary>
@@ -824,6 +920,54 @@ public static partial class HumanMeshBuilder
     }
 
     /// <summary>
+    /// A fursuit's feetpaw (#2178) in place of a shoe: a rounded, wider paw along ankle to toe in the fur's colour, its sole in the
+    /// pads'. Digitigrade: the heel raised and narrowed, so the foot stands on its toes under the padded calf. Lofted from the
+    /// same frame as <see cref="Boot"/>, so it skins with the foot bone.
+    /// </summary>
+    private static void FeetPaw(MeshScratch s, Vector3 ankle, Vector3 toe, Vector3 sideAxis, BodyLook look, Fursuit suit)
+    {
+        var f = toe - ankle;
+        float len = f.Length();
+        if (len < 1e-4f) return;
+        f /= len;
+        var side = (sideAxis - f * sideAxis.Dot(f)).Normalized();
+        var up = f.Cross(side);
+        float k = len / 0.152f * suit.Factor(Fursuit.Tune.PawSize, 0.35f);
+        bool digi = suit.Legs == FursuitLegs.Digitigrade;
+        // (along, bottom, top, half width) in the foot's frame: the standing ground line is the boot's, the heel lifted when digitigrade
+        ReadOnlySpan<Vector4> stations = digi
+            ?
+            [
+                new(-0.050f, -0.058f, 0.010f, 0.036f), new(0.000f, -0.062f, 0.032f, 0.050f),
+                new(0.075f, -0.066f, 0.036f, 0.062f), new(0.135f, -0.050f, 0.014f, 0.060f), new(0.188f, -0.040f, -0.010f, 0.046f),
+            ]
+            :
+            [
+                new(-0.050f, -0.100f, 0.020f, 0.046f), new(0.000f, -0.090f, 0.038f, 0.056f),
+                new(0.075f, -0.068f, 0.034f, 0.062f), new(0.135f, -0.050f, 0.012f, 0.058f), new(0.188f, -0.040f, -0.010f, 0.044f),
+            ];
+        var pool = Rings;
+        pool.Begin();
+        for (int i = 0; i < stations.Length; i++)
+        {
+            var st = stations[i];
+            float w = st.W * suit.Factor(Fursuit.Tune.PawSize, 0.35f), mid = (st.Y + st.Z) * 0.5f, h = (st.Z - st.Y) * 0.5f;
+            var c = ankle + f * st.X * k + up * mid;
+            ReadOnlySpan<Vector2> ring =
+            [
+                new(w, 0.45f * h), new(0.55f * w, h), new(-0.55f * w, h), new(-w, 0.45f * h),
+                new(-w, -0.45f * h), new(-0.95f * w, -h), new(0.95f * w, -h), new(w, -0.45f * h),
+            ];
+            var section = pool.Ring(ring.Length);
+            for (int j = 0; j < ring.Length; j++) section[j] = c + side * ring[j].X + up * (ring[j].Y);
+            pool.Sections.Add(section);
+        }
+        var colours = pool.Fill(look.Shoes);
+        colours[4] = colours[5] = colours[6] = look.Sole;
+        s.Loft(pool.Sections, colours, look.Shoes);
+    }
+
+    /// <summary>
     /// The trunk as rings along the spine, crotch (0) to neck (4): wide at the shoulders and
     /// hips, in at the waist, front and back depths of their own so a chest and a seat read.
     /// </summary>
@@ -836,10 +980,10 @@ public static partial class HumanMeshBuilder
         // (spine position, half width, front depth, back depth, forward offset)
         private Vector4 Key(int i, out float s) => i switch
         {
-            0 => Key(0f, _b.Crotch, 0.062f, _b.HipBack * 0.78f, 0f, out s),
-            1 => Key(1f, _b.Hip, 0.080f, _b.HipBack, -0.006f, out s),
-            2 => Key(2f, _b.Waist, 0.072f, 0.070f, 0f, out s),
-            3 => Key(2.5f, _b.UnderBust, 0.077f, 0.074f, 0f, out s),
+            0 => Key(0f, _b.Crotch, 0.062f * _b.Fat, _b.HipBack * 0.78f, 0f, out s),
+            1 => Key(1f, _b.Hip, 0.080f * _b.Fat, _b.HipBack, -0.006f, out s),
+            2 => Key(2f, _b.Waist, 0.072f * _b.Fat, 0.070f * _b.Fat, 0f, out s),
+            3 => Key(2.5f, _b.UnderBust, 0.077f * _b.Fat, 0.074f * _b.Fat, 0f, out s),
             4 => Key(3f, _b.Chest, _b.ChestFront, _b.ChestBack, 0f, out s),
             5 => Key(3.55f, _b.Shoulder, 0.064f, 0.072f, -0.004f, out s),
             _ => Key(4f, _b.Neck + 0.026f, _b.Neck + 0.006f, _b.Neck + 0.012f, 0f, out s),
@@ -986,6 +1130,9 @@ public static partial class HumanMeshBuilder
         /// <summary>Metres of the head per metre of the profile tables below.</summary>
         public readonly float K;
         private readonly float _jaw, _dome;
+        private readonly int _fur;
+        // half the head's width at its widest, and how much wider than a human's at the hat's seat (profile metres): a fursuit head's own
+        private readonly float _wide, _hatFit;
         private const int Sides = 12;
 
         // (half width, front depth, back depth, forward offset) at each height, metres at scale 1
@@ -1017,15 +1164,45 @@ public static partial class HumanMeshBuilder
             new(0.054f, 0.046f, 0.062f, -0.010f),
         };
 
+        // #2178, the fursuit heads' (Physique.Fur 1-3): kemono very round with wide cheeks and a small chin;
+        // toonie big and egg shaped, widest high over the brow; semi-real narrower with the lower face pushed out into a snout
+        private static readonly Vector4[] Kemono =
+        {
+            new(0.040f, 0.030f, 0.028f, 0.030f), new(0.068f, 0.056f, 0.048f, 0.020f),
+            new(0.085f, 0.072f, 0.066f, 0.012f), new(0.098f, 0.082f, 0.080f, 0.006f),
+            new(0.100f, 0.088f, 0.092f, 0f), new(0.092f, 0.084f, 0.096f, -0.004f),
+            new(0.078f, 0.068f, 0.086f, -0.008f), new(0.058f, 0.050f, 0.066f, -0.008f),
+            new(0.030f, 0.026f, 0.038f, -0.008f),
+        };
+        private static readonly Vector4[] Toonie =
+        {
+            new(0.030f, 0.024f, 0.022f, 0.040f), new(0.056f, 0.046f, 0.038f, 0.028f),
+            new(0.074f, 0.062f, 0.060f, 0.016f), new(0.088f, 0.074f, 0.078f, 0.008f),
+            new(0.098f, 0.088f, 0.092f, 0f), new(0.104f, 0.092f, 0.104f, -0.004f),
+            new(0.094f, 0.080f, 0.098f, -0.008f), new(0.070f, 0.060f, 0.078f, -0.008f),
+            new(0.034f, 0.030f, 0.044f, -0.008f),
+        };
+        private static readonly Vector4[] SemiReal =
+        {
+            new(0.030f, 0.040f, 0.024f, 0.052f), new(0.050f, 0.062f, 0.038f, 0.040f),
+            new(0.060f, 0.074f, 0.056f, 0.030f), new(0.068f, 0.082f, 0.074f, 0.020f),
+            new(0.074f, 0.084f, 0.086f, 0.008f), new(0.078f, 0.080f, 0.094f, -0.002f),
+            new(0.070f, 0.066f, 0.088f, -0.008f), new(0.054f, 0.050f, 0.070f, -0.008f),
+            new(0.028f, 0.026f, 0.040f, -0.008f),
+        };
+        private static readonly Vector4[][] Furs = { Kemono, Toonie, SemiReal };
+
         /// <summary>How far the pixel face's band stands off the head (profile metres, #947).</summary>
         private const float FaceLift = 0.010f;
 
         /// <summary>The height of the top of the scalp, and of the hair cap over it (profile metres).</summary>
         public const float Crown = 0.250f, HairCrown = 0.276f;
 
-        public Head(Rig r, Vector3 shoulderSide, float scale, float jaw, float dome = 0f)
+        public Head(Rig r, Vector3 shoulderSide, float scale, float jaw, float dome = 0f, int fur = 0)
         {
             _dome = dome;
+            _fur = fur;
+            _wide = 0f;
             var axis = r.HeadTop - r.HeadBase;
             UpAxis = axis.LengthSquared() > 1e-8f ? axis.Normalized() : Vector3.Up;
             Side = (shoulderSide - UpAxis * shoulderSide.Dot(UpAxis)).Normalized();
@@ -1033,6 +1210,12 @@ public static partial class HumanMeshBuilder
             _base = r.HeadBase;
             K = scale * axis.Length() / 0.19f;
             _jaw = jaw;
+            _hatFit = 1f;
+            if (fur > 0)
+            {
+                foreach (var row in Furs[fur - 1]) _wide = Mathf.Max(_wide, row.X);
+                _hatFit = Profile(0.184f).X / 0.0855f;
+            }
         }
 
         /// <summary>Where the neck goes into the skull: up behind the jaw.</summary>
@@ -1043,6 +1226,14 @@ public static partial class HumanMeshBuilder
         /// <summary>(half width, front depth, back depth, forward offset) at height <paramref name="y"/>.</summary>
         public Vector4 Profile(float y)
         {
+            if (_fur > 0)
+            {
+                var fur = Furs[_fur - 1];
+                if (y <= Heights[0]) return fur[0];
+                for (int i = 1; i < Heights.Length; i++)
+                    if (y <= Heights[i]) return fur[i - 1].Lerp(fur[i], (y - Heights[i - 1]) / (Heights[i] - Heights[i - 1]));
+                return fur[^1];
+            }
             if (y <= Heights[0]) return Soft[0].Lerp(Square[0], _jaw).Lerp(Alien[0], _dome);
             for (int i = 1; i < Heights.Length; i++)
                 if (y <= Heights[i])
@@ -1087,10 +1278,10 @@ public static partial class HumanMeshBuilder
         public Vector3 Seat(bool hair) => Centre(hair ? 0.192f : 0.184f) - Fwd * 0.008f * K;
 
         /// <summary>The hats' radii (authored for a band of about 0.11 m) on this head.</summary>
-        public float HatScale(bool hair) => K * (hair ? 1.06f : 1f) * (1f + 0.12f * _dome);
+        public float HatScale(bool hair) => K * (hair ? 1.06f : 1f) * (1f + 0.12f * _dome) * _hatFit;
 
         /// <summary>Half the head's width at its widest, with hair on or not.</summary>
-        public float HalfWidth(bool hair) => (0.086f + 0.014f * _dome + (hair ? 0.013f : 0f)) * K;
+        public float HalfWidth(bool hair) => ((_fur > 0 ? _wide : 0.086f + 0.014f * _dome) + (hair ? 0.013f : 0f)) * K;
 
         private Vector3[] Ring(RingPool pool, float y, float inflate, float rise = 0f)
         {
@@ -1127,6 +1318,22 @@ public static partial class HumanMeshBuilder
             }
             var (low, high) = face.Code;
             s.FaceBand(pool.Sections, new Rect2(0f, 0f, 1f, 1f), FaceMark(eyes), Centre(0.10f), new Vector2(low, high));
+        }
+
+        /// <summary>
+        /// A placeholder muzzle for a fursuit head (#2178, slice 1): a short snout bump in the secondary colour over the lower
+        /// face and a nose at its tip. The kinds (<see cref="FursuitMuzzle"/>) are drawn from the next slice; the tune's
+        /// length and width already apply. Rigid on the head bone, built once.
+        /// </summary>
+        public void Muzzle(MeshScratch s, Fursuit suit)
+        {
+            float length = suit.Factor(Fursuit.Tune.MuzzleLength, 0.6f), width = suit.Factor(Fursuit.Tune.MuzzleWidth, 0.5f);
+            bool snout = _fur == 3;
+            var root = Point(0.052f, Mathf.Pi / 2f, -0.012f);
+            var tip = root + Fwd * (snout ? 0.052f : 0.030f) * length * K;
+            float r0 = (snout ? 0.040f : 0.046f) * width * K, r1 = (snout ? 0.030f : 0.034f) * width * K;
+            s.Tube(root, tip, r0, r1, suit.Secondary.ToColor(), 8);
+            s.RoundedBox(tip + Fwd * 0.004f * K + UpAxis * 0.014f * K, new Vector3(0.030f, 0.020f, 0.022f) * K, suit.Pads.ToColor(), Basis);
         }
 
         /// <summary>Where an ear is (<paramref name="side"/> −1 the figure's right, +1 its left).</summary>

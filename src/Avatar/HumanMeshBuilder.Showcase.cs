@@ -125,6 +125,30 @@ public static partial class HumanMeshBuilder
         }
     }
 
+    // #2178: the fursuits, head types x legs, the builds and a few colourings; the species parts come with the next slice
+    [Showcase("Fursuits")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuits() =>
+        Fursuits.All().Select((f, i) => (f.Name, (Func<Node3D>)(() => Figure(Build(HumanPalette.ForRider(i) with { Fursuit = f.Suit })))));
+
+    [Showcase("Fursuits", "Dressed")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitsDressed()
+    {
+        var suit = Fursuits.Make(FursuitHead.Kemono, FursuitLegs.Digitigrade, FursuitBuild.Padded, Fursuits.Orange, Fursuits.Cream);
+        yield return ("Witch hat", () => Figure(Build(HumanPalette.ForRider(1) with { Fursuit = suit }, hat: Headwear.WitchHat)));
+        yield return ("Walking", () => Figure(BuildStride(HumanPalette.ForRider(1) with { Fursuit = suit }, 1.4f, 0.25f)));
+        yield return ("Running", () => Figure(BuildStride(HumanPalette.ForRider(1) with { Fursuit = suit }, 5f, 0.25f)));
+        yield return ("Skinned, walking", () => Skinned(HumanPalette.ForRider(1) with { Fursuit = suit }, f => PoseStride(f, 1.6f, 0.3f)));
+        yield return ("Skinned, aiming", () => Skinned(HumanPalette.ForRider(1) with { Fursuit = suit }, f => PoseStride(f, 1.6f, 0.7f, ItemArmPose.ShoulderAim, 1f)));
+        var jeans = Garments.All.FirstOrDefault(g => g.Shape == GarmentShape.Pants);
+        var tee = Garments.All.FirstOrDefault(g => g.Shape == GarmentShape.TShirt);
+        var shoes = Garments.All.FirstOrDefault(g => g.Shape == GarmentShape.Sneakers);
+        if (jeans != null && tee != null && shoes != null)
+            yield return ("T-shirt, jeans and sneakers", () => Figure(Build(HumanPalette.ForRider(2) with
+            {
+                Fursuit = suit, Outfit = Outfit.Empty.With(tee.Slot, tee.Code).With(jeans.Slot, jeans.Code).With(shoes.Slot, shoes.Code),
+            })));
+    }
+
     [Showcase("Figures")]
     private static IEnumerable<(string, Func<Node3D>)> ShowcaseMisc()
     {
