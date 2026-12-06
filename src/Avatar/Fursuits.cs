@@ -5,6 +5,17 @@ namespace UnitSport.Avatar;
 /// <summary>The Godot side of <see cref="Fursuit"/> (#2178): the code itself is plain C# (<c>FursuitCode.cs</c>, unit tested).</summary>
 public static class FursuitColours
 {
+    /// <summary>
+    /// The <see cref="Avatar.Face.FaceGenome"/> preset a suit's face is: <c>Fursuit.EyeShape</c> 0 is its head type's own
+    /// (kemono, toon, snout eyes: presets 19-21), 1-3 pick those three, and 4 up are the older presets from 0.
+    /// </summary>
+    public static int FaceOf(Fursuit suit) => suit.EyeShape switch
+    {
+        0 => 19 + (int)suit.Head,
+        <= 3 => 18 + suit.EyeShape,
+        _ => suit.EyeShape - 4,
+    };
+
     /// <summary>The colour of a suit's 8-bit RGB.</summary>
     public static Color ToColor(this Rgb c) => new(c.R / 255f, c.G / 255f, c.B / 255f);
 }
@@ -17,11 +28,14 @@ public static class Fursuits
 {
     /// <summary>A plain suit: the parts of <paramref name="head"/>, <paramref name="legs"/> and <paramref name="build"/> in the given colours.</summary>
     public static Fursuit Make(FursuitHead head = FursuitHead.Kemono, FursuitLegs legs = FursuitLegs.Plantigrade, FursuitBuild build = FursuitBuild.Standard,
-        Rgb? main = null, Rgb? secondary = null, Rgb? pads = null, byte eyeShape = 0, byte eyeColour = 1) => new()
+        Rgb? main = null, Rgb? secondary = null, Rgb? pads = null, byte eyeShape = 0, byte eyeColour = 1) => Huge(new()
         {
             Head = head, Legs = legs, Build = build, EyeShape = eyeShape, EyeColour = eyeColour,
             Main = main ?? new Rgb(224, 128, 56), Secondary = secondary ?? new Rgb(246, 236, 216), Pads = pads ?? new Rgb(70, 46, 46),
-        };
+        });
+
+    // the largest eye-size step on the two cute heads
+    private static Fursuit Huge(Fursuit suit) => suit.Head == FursuitHead.SemiReal ? suit : suit.WithTune(Fursuit.Tune.EyeSize, 255);
 
     public static readonly Rgb Orange = new(224, 128, 56), Grey = new(128, 134, 148), Blue = new(70, 130, 220), Pink = new(236, 140, 186),
         Cream = new(246, 236, 216), Charcoal = new(52, 52, 60), Violet = new(140, 90, 200), Green = new(96, 176, 96);

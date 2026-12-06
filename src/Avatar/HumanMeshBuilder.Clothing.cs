@@ -1,4 +1,5 @@
 using Godot;
+using FaceGenome = UnitSport.Avatar.Face.FaceGenome;
 
 namespace UnitSport.Avatar;
 
@@ -173,7 +174,9 @@ public static partial class HumanMeshBuilder
             look = look with
             {
                 Skin = fur, Top = fur, Bottom = fur, Shoes = fur, Sole = suit.Pads.ToColor(), BootFrom = 2.5f,
-                Face = suit.EyeShape, Eyes = Appearance.EyeColours[suit.EyeColour % Appearance.EyeColours.Length], HairStyle = HairStyle.None,
+                Face = FursuitColours.FaceOf(suit), Eyes = Appearance.EyeColours[suit.EyeColour % Appearance.EyeColours.Length], HairStyle = HairStyle.None,
+                // the eye-size tune picks the genome's size step (neutral 1, the largest at the top)
+                Genome = FaceGenome.Preset(FursuitColours.FaceOf(suit)) with { EyeSize = Mathf.Clamp(suit.EyeSize / 85, 0, 2), MouthHeight = 3 },
                 Suit = suit, FurHands = o[WearSlot.Hands] == null, FurFeet = o[WearSlot.Feet] == null,
             };
         }

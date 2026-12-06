@@ -80,7 +80,7 @@ public sealed class Fursuit : IEquatable<Fursuit>
     public FursuitPaws Paws { get; init; }
     public FursuitLegs Legs { get; init; }
     public FursuitBuild Build { get; init; }
-    /// <summary>A <c>FaceGenome</c> eye-shape preset (the fursuit shapes are appended to its list).</summary>
+    /// <summary>The face: 0 is the head type's own eyes, 1-3 the three fursuit eyes, 4 up the older <c>FaceGenome</c> presets from 0 (<c>Fursuits.FaceOf</c>).</summary>
     public byte EyeShape { get; init; }
     public byte EyeColour { get; init; }
 

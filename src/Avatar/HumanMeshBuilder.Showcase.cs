@@ -130,6 +130,27 @@ public static partial class HumanMeshBuilder
     private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuits() =>
         Fursuits.All().Select((f, i) => (f.Name, (Func<Node3D>)(() => Figure(Build(HumanPalette.ForRider(i) with { Fursuit = f.Suit })))));
 
+    // the three head types side by side (the model viewer's front and 3/4 views judge them together)
+    [Showcase("Fursuits", "Sheet")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitSheet()
+    {
+        foreach (var legs in Enum.GetValues<FursuitLegs>())
+            yield return ($"Head types, {legs}", () =>
+            {
+                var row = new Node3D();
+                int i = 0;
+                foreach (var head in Enum.GetValues<FursuitHead>())
+                {
+                    var suit = Fursuits.Make(head, legs, FursuitBuild.Standard, head switch { FursuitHead.Kemono => Fursuits.Orange, FursuitHead.Toonie => Fursuits.Pink, _ => Fursuits.Grey }, Fursuits.Cream);
+                    var figure = Figure(Build(HumanPalette.ForRider(i) with { Fursuit = suit }));
+                    figure.Position = new Vector3((i - 1) * 0.85f, 0f, 0f);
+                    row.AddChild(figure);
+                    i++;
+                }
+                return row;
+            });
+    }
+
     [Showcase("Fursuits", "Dressed")]
     private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitsDressed()
     {
