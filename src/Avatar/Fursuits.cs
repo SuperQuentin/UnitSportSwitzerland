@@ -179,6 +179,9 @@ public static class Fursuits
         return Fursuit.Decode(v);
     }
 
+    /// <summary>One bot in ten (by its number, so the same bot always is) wears a suit; never one of the aliens (<c>n % 13 == 7</c>).</summary>
+    public static bool IsFursuitBot(int n) => n % 10 == 3 && !Aliens.IsAlienBot(n);
+
     /// <summary>A made-up suit for the builder's Randomise: random parts, colours, a few tunes and up to three paint layers.</summary>
     public static Fursuit Roll(System.Random rng)
     {
