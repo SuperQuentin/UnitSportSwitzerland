@@ -48,7 +48,25 @@ public partial class SkinnedFigure : MeshInstance3D
     private SkinnedFigure Leader => _follow is { } f && IsInstanceValid(f) ? f : this;
 
     /// <summary>Shows the look of <paramref name="look"/> (<see cref="HumanMeshBuilder.Skin"/>).</summary>
-    public void Show(in FigureLook look) => Show(HumanMeshBuilder.Skin(look));
+    public void Show(in FigureLook look)
+    {
+        Show(HumanMeshBuilder.Skin(look));
+        // a fursuit's colours and paint come with its own material variant (#2178); back to the plain one when the suit comes off
+        if (look.Palette.Fursuit is { } suit)
+        {
+            if (!_furred) { _plain = MaterialOverride; _furred = true; }
+            var variant = FursuitPaint.MaterialFor(suit);
+            if (MaterialOverride != variant) MaterialOverride = variant;
+        }
+        else if (_furred)
+        {
+            MaterialOverride = _plain;
+            _furred = false;
+        }
+    }
+
+    private bool _furred;
+    private Material? _plain;
 
     /// <summary>
     /// Sets the bones from frames (author space, <see cref="HumanMeshBuilder"/>'s): each bone moves
@@ -74,6 +92,31 @@ public partial class SkinnedFigure : MeshInstance3D
         }
         _posed = true;
         Poses++;
+    }
+
+    private float _lastYaw, _turn;
+    private double _lastYawAt = -1.0;
+
+    /// <summary>
+    /// A fursuit's tail sway for this pose (#2178): the gait's wag, a slow idle sway, and a lean against the turn this figure is making
+    /// (read from its own heading between poses). Allocation-free; presentation time, like the skirt's flutter.
+    /// </summary>
+    internal HumanMeshBuilder.TailSway NextTailSway(float speed, float phase)
+    {
+        double now = Core.RealClock.Now;
+        if (IsInsideTree())
+        {
+            float yaw = GlobalTransform.Basis.GetEuler().Y;
+            double dt = now - _lastYawAt;
+            if (_lastYawAt >= 0.0 && dt > 0.001 && dt < 0.5)
+            {
+                float rate = Mathf.Wrap(yaw - _lastYaw, -Mathf.Pi, Mathf.Pi) / (float)dt;
+                _turn = Mathf.Lerp(_turn, Mathf.Clamp(rate * 0.25f, -0.6f, 0.6f), 0.3f);
+            }
+            _lastYaw = yaw;
+            _lastYawAt = now;
+        }
+        return new HumanMeshBuilder.TailSway(1f, Mathf.Clamp(speed / 3f, 0f, 1f), phase * Mathf.Tau, (float)(now % 3600.0) * 1.3f, -_turn);
     }
 
     /// <summary>The lowest a skirt hangs, model space (the shader's <c>skirt_floor</c>), set only when it changes.</summary>

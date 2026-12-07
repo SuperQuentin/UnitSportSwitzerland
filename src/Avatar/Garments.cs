@@ -36,6 +36,8 @@ public enum Finish : byte
     Studs = 14,
     /// <summary>#716: the Swiss army's TAZ 90 camouflage (a pattern on colour A: light green, dark green, brown, black).</summary>
     Camo = 15,
+    /// <summary>#2178: a fursuit's fur, painted by the suit's layers (<c>FursuitPaint</c>); the vertex's region and colour slot are in CUSTOM0.w.</summary>
+    Fur = 16,
 }
 
 /// <summary>How a garment is built out of tubes and boxes (<c>HumanMeshBuilder.Clothing.cs</c>).</summary>

@@ -106,6 +106,9 @@ public static partial class HumanMeshBuilder
                     LegDetail(s, fit.Shape, fit.Side * side, hip, knee, ankle, toe, bottom, o[WearSlot.Legs], o[WearSlot.Feet]);
                 }
             }
+            // a fursuit's tail (#2178), on the pelvis
+            if (palette.Fursuit is { Tail: not FursuitTail.None } tailSuit && MakeTail(tailSuit, fit.Shape, fit.Torso) is { } tailRig)
+                AppendTail(s, tailSuit, tailRig, fit.Torso, r);
             // with the legs or without (a cyclist's are their own mesh, driven by the cranks)
             using (s.Resting(TrunkRest(r) with { Part = PartSkirt }))
             {

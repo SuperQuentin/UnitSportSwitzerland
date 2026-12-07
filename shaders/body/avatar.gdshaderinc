@@ -10,7 +10,10 @@
 //   11 the procedural pixel face (#657, face.gdshaderinc): drawn at UV from the genome in UV2,
 //      its clear pixels discarded so the head's skin behind shows through; the iris is the
 //      vertex colour (the eye colour);
-//   12 checker, 13 stripes, 14 studs (#394), 15 camo (#716: the army's TAZ 90).
+//   12 checker, 13 stripes, 14 studs (#394), 15 camo (#716: the army's TAZ 90);
+//   16 a fursuit's fur (#2178): CUSTOM0.w carries the vertex's part (the region it was drawn for) and base-colour
+//      slot (w = 2 + part + 32 * slot); the suit's base colours and up to 8 paint layers are in fur_paint, a tiny
+//      float texture on the suit's own material variant (FursuitPaint), walked per pixel in rest space.
 // Alpha 1 everywhere else, so every other mesh drawn with this is unchanged. Patterns are laid
 // out where each point sits on the figure standing at rest (CUSTOM0, MeshScratch.Rest, #724), so
 // they stay on the cloth while it runs, jumps or bends; a mesh without that channel (w = 0) falls
@@ -21,6 +24,14 @@
 
 varying vec3 v_pos;
 varying flat int v_fx;
+varying flat int v_fur;
+
+// A fursuit's paint (#2178, FursuitPaint): 8 x 4 RGBA floats. Row 0: each layer's colour (sRGB) and whether it is there;
+// row 1: its region, pattern, size (0-15) and offset (0-7); row 2: x 1 when it covers both sides, 0 the figure's left only;
+// row 3: the base colours main, secondary, accent, pads in texels 0-3 (alpha 1 = this texture holds a suit), then in texel 4
+// the face (eye height, eye spacing, mask radius) and in texel 5 the tail (root x, y, z, length) of this suit.
+// Unset (a plain figure's material): transparent, the vertex colours are used.
+uniform sampler2D fur_paint : filter_nearest, repeat_disable, hint_default_transparent;
 
 // A skinned figure's hem flutters here (#1202, HumanMeshBuilder.SkirtFlutter): the ripple and its
 // phase, set on the figure while it moves through the air; CUSTOM1 is each hem point's offset it
@@ -37,6 +48,7 @@ void vertex() {
     v_pos = CUSTOM0.w > 0.5 ? CUSTOM0.xyz : VERTEX;
     v_fx = int(round((1.0 - COLOR.a) * 255.0));
     v_face = UV2;
+    v_fur = CUSTOM0.w > 1.5 ? int(round(CUSTOM0.w)) - 2 : -1;
     if (CUSTOM1.w > 0.5 && skirt_flutter.x > 0.0) {
         // two waves of different speed round the hem, so it never pulses as one (MeshScratch.Skirt)
         float k = CUSTOM1.w - 1.0;
@@ -76,6 +88,235 @@ float around(vec3 p) {
     return atan(p.x, p.z) * 0.16 + (p.x + p.z) * 0.5;
 }
 
+
+// ---- fursuit paint (#2178) ----
+
+vec3 fur_lin(vec3 c) {
+    return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+
+float hash11(float x) {
+    return fract(sin(x * 127.1) * 43758.5453);
+}
+
+// does a layer of region r cover a fur vertex of part t at rest position p (metres, the figure standing, its face to -Z)
+bool fur_covers(int r, int t, vec3 p, vec4 face) {
+    if (r == 0) {
+        return true;
+    }
+    if (r == 1) {   // head: skull, muzzle, cheek fluff, ears, tufts
+        return t == 1 || t == 2 || t == 3 || t == 5 || t == 6 || t == 7 || t == 19;
+    }
+    if (r == 2) {
+        return t == 2;
+    }
+    if (r == 3) {   // cheeks: the fluff and the skull low at its sides
+        return t == 3 || (t == 1 && p.y < face.x - 0.05 && abs(p.x) > face.y * 0.9);
+    }
+    if (r == 4) {   // the eye patch: a mask around the eyes on the skull and the muzzle's root
+        return t == 1 || t == 2;
+    }
+    if (r == 5) {
+        return t == 5;
+    }
+    if (r == 6) {
+        return t == 6;
+    }
+    if (r == 7) {
+        return t == 7;
+    }
+    if (r == 8) {   // neck and chest: the front of the trunk above the waist
+        return t == 18 && p.z < 0.02 && p.y > 1.2;
+    }
+    if (r == 9) {   // belly
+        return t == 18 && p.z < 0.0 && p.y < 1.25 && p.y > 0.9;
+    }
+    if (r == 10) {   // back
+        return t == 18 && p.z > 0.0;
+    }
+    if (r == 11) {
+        return t == 11;
+    }
+    if (r == 12) {
+        return t == 12 || t == 15;
+    }
+    if (r == 13) {
+        return t == 13;
+    }
+    if (r == 14) {
+        return t == 14;
+    }
+    if (r == 15) {
+        return t == 15;
+    }
+    if (r == 16) {
+        return t == 16 || t == 17;
+    }
+    if (r == 17) {
+        return t == 17;
+    }
+    return false;
+}
+
+// where along a thing the stripes run: round the body, up the limbs, down the tail
+float fur_u(int t, vec3 p, vec4 tail) {
+    if (t == 16 || t == 17) {
+        return length(p - tail.xyz) * 2.0;
+    }
+    if (t == 11 || t == 12 || t == 13 || t == 14 || t == 15 || t == 5 || t == 6 || t == 19) {
+        return p.y;
+    }
+    return atan(p.x, p.z) * 0.15 + p.y * 0.12;
+}
+
+// the point's place on a plane facing the way its surface does, for shapes that are drawn flat (hearts, stars)
+vec2 fur_plane(vec3 p, vec3 n) {
+    vec3 a = abs(n);
+    if (a.z >= a.x && a.z >= a.y) {
+        return vec2(p.x * sign(-n.z), p.y);
+    }
+    if (a.x >= a.y) {
+        return vec2(p.z * sign(n.x), p.y);
+    }
+    return vec2(p.x, p.z * sign(n.y));
+}
+
+// a heart (iq's), its point down at the origin: negative inside
+float fur_heart(vec2 p) {
+    p.x = abs(p.x);
+    if (p.y + p.x > 1.0) {
+        return length(p - vec2(0.25, 0.75)) - 0.35355339;
+    }
+    float d1 = dot(p - vec2(0.0, 1.0), p - vec2(0.0, 1.0));
+    vec2 m = p - 0.5 * max(p.x + p.y, 0.0);
+    return sqrt(min(d1, dot(m, m))) * sign(p.x - p.y);
+}
+
+// a five-pointed star, one point up, radius about 0.45: negative inside
+float fur_star(vec2 q) {
+    float an = 0.62831853;
+    float a = mod(atan(q.x, q.y) + an, 2.0 * an) - an;
+    float r = length(q);
+    vec2 p = r * vec2(cos(a), abs(sin(a)));
+    vec2 o = vec2(0.45, 0.0);
+    vec2 i = 0.19 * vec2(cos(an), sin(an));
+    vec2 e = i - o;
+    return dot(p - o, normalize(vec2(e.y, -e.x)));
+}
+
+// the coverage (0-1) of pattern k of size 0-15 and offset 0-7 at rest position p, part t, flat normal n
+float fur_pattern(int k, int t, vec3 p, vec3 n, float size, float off, vec4 face, vec4 tail) {
+    float sz = (size + 1.0) / 16.0;
+    float o = off / 7.0;
+    if (k == 0) {
+        return 1.0;
+    }
+    if (k == 1 || k == 8) {   // stripes, tabby: wobbling lines
+        float period = 0.06 + 0.14 * sz;
+        float u = fur_u(t, p, tail) / period + o;
+        if (k == 8) {
+            u += noise3(p * 14.0) * 0.8 + sin(p.y * 22.0) * 0.12;
+        }
+        float f = abs(fract(u) - 0.5) * 2.0;
+        float w = k == 8 ? 0.18 : 0.32;
+        return 1.0 - smoothstep(w, w + 0.12, f);
+    }
+    if (k == 2 || k == 3 || k == 9) {   // spots, rosettes, speckles
+        float cell = k == 9 ? 0.016 + 0.02 * sz : 0.035 + 0.12 * sz;
+        vec3 g = p / cell + vec3(o * 3.0);
+        vec3 c = floor(g);
+        vec3 f = fract(g);
+        vec3 centre = vec3(hash13(c), hash13(c + 17.0), hash13(c + 41.0)) * 0.4 + 0.3;
+        float d = length(f - centre);
+        float on = step(k == 9 ? 0.45 : 0.1, hash13(c + 5.0));
+        if (k == 2) {
+            return on * (1.0 - smoothstep(0.2, 0.26, d));
+        }
+        if (k == 3) {
+            return on * (smoothstep(0.1, 0.14, d) - smoothstep(0.27, 0.31, d));
+        }
+        return on * (1.0 - smoothstep(0.14, 0.2, d));
+    }
+    if (k == 4) {   // gradient: from the feet up, along the tail from its root
+        float u = (t == 16 || t == 17) ? length(p - tail.xyz) / max(tail.w, 0.1) : p.y / 2.0;
+        float c = mix(0.15, 0.85, o);
+        float w = 0.08 + 0.4 * sz;
+        return smoothstep(c - w, c + w, u);
+    }
+    if (k == 5) {   // tips: socks and gloves from the extremity, ear and tail tips
+        if (t == 17 || t == 6 || t == 12) {
+            return 1.0;
+        }
+        float h = 0.05 + 0.5 * sz;
+        if (t == 15 || t == 14) {
+            return 1.0 - smoothstep(0.1 + h, 0.14 + h, p.y);
+        }
+        if (t == 11) {
+            return 1.0 - smoothstep(0.78 + h, 0.82 + h, p.y);
+        }
+        return 0.0;
+    }
+    if (k == 6) {   // patch: a few big soft blotches
+        float n1 = noise3(p * (2.0 + 6.0 * (1.0 - sz)) + vec3(o * 9.0));
+        return smoothstep(0.52, 0.58, n1);
+    }
+    if (k == 7) {   // mask: a band round the eyes, joined over the nose
+        if (p.z > -0.03) {
+            return 0.0;
+        }
+        float r = 0.03 + 0.05 * sz;
+        float d = length(vec2(max(abs(p.x) - face.y, 0.0), (p.y - face.x) * 1.3));
+        return 1.0 - smoothstep(r, r + 0.012, d);
+    }
+    if (k == 10 || k == 11) {   // hearts, stars: drawn flat, in a grid
+        vec2 q = fur_plane(p, n) / (0.05 + 0.12 * sz) + vec2(o * 3.0);
+        vec2 c = floor(q);
+        vec2 f = fract(q) - 0.5;
+        float on = step(0.35, hash13(vec3(c, 3.0)));
+        float d = k == 10 ? fur_heart(vec2(f.x, f.y + 0.5) * 1.25) : fur_star(f * 1.0);
+        return on * (1.0 - smoothstep(0.0, 0.04, d));
+    }
+    return 0.0;
+}
+
+// a fursuit's fur: its base colour from the suit's texture, then each paint layer over it in order
+vec3 fur_colour(vec3 base, int tag, vec3 p, vec3 n) {
+    int slot = tag / 32;
+    int t = tag - slot * 32;
+    if (texelFetch(fur_paint, ivec2(0, 3), 0).a < 0.5) {
+        return base;
+    }
+    vec4 face = texelFetch(fur_paint, ivec2(4, 3), 0);
+    vec4 tail = texelFetch(fur_paint, ivec2(5, 3), 0);
+    vec3 col = fur_lin(texelFetch(fur_paint, ivec2(slot, 3), 0).rgb);
+    // the tail's rest root and length (author space), turned to the mesh's like every rest position
+    tail.xz = -tail.xz;
+    for (int i = 0; i < 8; i++) {
+        vec4 c = texelFetch(fur_paint, ivec2(i, 0), 0);
+        if (c.a < 0.5) {
+            continue;
+        }
+        vec4 d = texelFetch(fur_paint, ivec2(i, 1), 0);
+        int region = int(d.x + 0.5);
+        if (!fur_covers(region, t, p, face)) {
+            continue;
+        }
+        float both = texelFetch(fur_paint, ivec2(i, 2), 0).x;
+        if (both < 0.5 && p.x < -0.01) {
+            continue;
+        }
+        vec3 q = vec3(both > 0.5 ? abs(p.x) : p.x, p.y, p.z);
+        float m = fur_pattern(int(d.y + 0.5), t, q, n, d.z, d.w, face, tail);
+        // the eye patch is the mask pattern, whichever the layer says
+        if (region == 4) {
+            m = fur_pattern(7, t, q, n, d.z, d.w, face, tail);
+            if (t != 1 && t != 2) { m = 0.0; }
+        }
+        col = mix(col, fur_lin(c.rgb), m);
+    }
+    return col;
+}
+
 void fragment() {
     if (see_through > 0.0) {
         ivec2 q = ivec2(FRAGCOORD.xy) % 4;
@@ -103,6 +344,10 @@ void fragment() {
             discard;
         }
         ALBEDO = face.rgb;
+    } else if (v_fx == 16) {
+        // a fursuit's fur: the suit's own colours and paint layers, from its texture
+        vec3 fn = normalize(cross(dFdx(v_pos), dFdy(v_pos)));
+        ALBEDO = v_fur >= 0 ? fur_colour(base, v_fur, v_pos, fn) : base;
     } else if (v_fx >= 12 && v_fx <= 15) {
         vec3 p = v_pos;
         if (v_fx == 12) {

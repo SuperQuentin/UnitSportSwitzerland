@@ -72,4 +72,83 @@ public static class Fursuits
 
     /// <summary>Every sample, for the viewer and the skin check.</summary>
     public static IEnumerable<(string Name, Fursuit Suit)> All() => HeadsAndLegs().Concat(Builds()).Concat(Colourings());
+
+    // ---- presets (#2178) ----
+
+    private static Rgb C(int r, int g, int b) => new((byte)r, (byte)g, (byte)b);
+
+    private static PaintLayer L(FursuitRegion region, FursuitPattern pattern, Rgb colour, int size = 6, int offset = 0, bool both = true) =>
+        new(region, pattern, colour, (byte)size, (byte)offset, both);
+
+    private static Fursuit Species(FursuitHead head, FursuitLegs legs, FursuitBuild build, FursuitEars ears, FursuitMuzzle muzzle, FursuitTail tail,
+        FursuitTufts tufts, FursuitPaws paws, Rgb main, Rgb secondary, Rgb accent, Rgb pads, byte eyeColour, params PaintLayer[] layers) =>
+        Huge(new Fursuit
+        {
+            Head = head, Legs = legs, Build = build, Ears = ears, Muzzle = muzzle, Tail = tail, Tufts = tufts, Paws = paws,
+            Main = main, Secondary = secondary, Accent = accent, Pads = pads, EyeShape = 0, EyeColour = eyeColour,
+        }.WithLayers(layers));
+
+    /// <summary>
+    /// The named suits (#2178) the builder offers and bots wear: ten species, each reading at once from its ears, muzzle, tail,
+    /// colours and paint (a fox's white chest and tail tip and dark socks, a tiger's stripes, a raccoon's mask and ringed tail…).
+    /// Kemono first (the cutest), then Toonie, then SemiReal.
+    /// </summary>
+    public static IReadOnlyList<(string Name, Fursuit Suit)> Presets { get; } = BuildPresets();
+
+    private static IReadOnlyList<(string, Fursuit)> BuildPresets()
+    {
+        var dark = C(58, 38, 32);
+        var cream = C(250, 242, 226);
+        return
+        [
+            ("Kemono fox", Species(FursuitHead.Kemono, FursuitLegs.Digitigrade, FursuitBuild.Padded, FursuitEars.Fox, FursuitMuzzle.Fox, FursuitTail.Fox,
+                FursuitTufts.Cheeks, FursuitPaws.Round, C(232, 128, 52), cream, cream, C(40, 30, 32), 3,
+                L(FursuitRegion.EarTips, FursuitPattern.Solid, dark), L(FursuitRegion.Tail, FursuitPattern.Gradient, cream, 2, 5),
+                L(FursuitRegion.TailTip, FursuitPattern.Solid, cream), L(FursuitRegion.NeckChest, FursuitPattern.Solid, cream),
+                L(FursuitRegion.Legs, FursuitPattern.Tips, dark, 5), L(FursuitRegion.Arms, FursuitPattern.Tips, dark, 3))),
+            ("Kemono cat", Species(FursuitHead.Kemono, FursuitLegs.Digitigrade, FursuitBuild.Standard, FursuitEars.Cat, FursuitMuzzle.Cat, FursuitTail.Cat,
+                FursuitTufts.None, FursuitPaws.Bare, C(238, 166, 96), cream, C(244, 168, 180), C(236, 138, 150), 2,
+                L(FursuitRegion.WholeBody, FursuitPattern.Tabby, C(200, 116, 56), 5), L(FursuitRegion.Belly, FursuitPattern.Solid, cream),
+                L(FursuitRegion.Tail, FursuitPattern.Stripes, C(200, 116, 56), 3), L(FursuitRegion.Legs, FursuitPattern.Tips, cream, 3))),
+            ("Kemono bunny", Species(FursuitHead.Kemono, FursuitLegs.Plantigrade, FursuitBuild.Padded, FursuitEars.Long, FursuitMuzzle.Bunny, FursuitTail.Bunny,
+                FursuitTufts.Cheeks, FursuitPaws.Round, C(248, 244, 240), C(255, 250, 246), C(250, 186, 196), C(240, 150, 166), 5,
+                L(FursuitRegion.Back, FursuitPattern.Patch, C(214, 200, 190), 5), L(FursuitRegion.EyePatch, FursuitPattern.Mask, C(214, 200, 190), 1))),
+            ("Kemono bear", Species(FursuitHead.Kemono, FursuitLegs.Plantigrade, FursuitBuild.Chubby, FursuitEars.Round, FursuitMuzzle.Bear, FursuitTail.Bunny,
+                FursuitTufts.None, FursuitPaws.Round, C(156, 104, 64), C(226, 196, 154), C(226, 196, 154), C(52, 38, 34), 1,
+                L(FursuitRegion.Belly, FursuitPattern.Solid, C(226, 196, 154)), L(FursuitRegion.InnerEars, FursuitPattern.Solid, C(226, 196, 154)))),
+            ("Toonie dog", Species(FursuitHead.Toonie, FursuitLegs.Plantigrade, FursuitBuild.Padded, FursuitEars.Floppy, FursuitMuzzle.Dog, FursuitTail.Dog,
+                FursuitTufts.None, FursuitPaws.Round, C(236, 198, 140), cream, C(150, 98, 60), C(44, 34, 34), 1,
+                L(FursuitRegion.EarTips, FursuitPattern.Solid, C(150, 98, 60)), L(FursuitRegion.Back, FursuitPattern.Patch, C(150, 98, 60), 7),
+                L(FursuitRegion.Legs, FursuitPattern.Tips, cream, 4), L(FursuitRegion.NeckChest, FursuitPattern.Solid, cream))),
+            ("Toonie dragon", Species(FursuitHead.Toonie, FursuitLegs.Digitigrade, FursuitBuild.Padded, FursuitEars.Horns, FursuitMuzzle.Reptile, FursuitTail.Lizard,
+                FursuitTufts.Crest, FursuitPaws.Clawed, C(92, 178, 104), C(238, 232, 160), C(246, 206, 120), C(70, 110, 70), 4,
+                L(FursuitRegion.Belly, FursuitPattern.Stripes, C(238, 232, 160), 4), L(FursuitRegion.NeckChest, FursuitPattern.Solid, C(238, 232, 160)),
+                L(FursuitRegion.Back, FursuitPattern.Spots, C(64, 140, 84), 3))),
+            ("Toonie raccoon", Species(FursuitHead.Toonie, FursuitLegs.Plantigrade, FursuitBuild.Padded, FursuitEars.Round, FursuitMuzzle.Short, FursuitTail.Raccoon,
+                FursuitTufts.Cheeks, FursuitPaws.Round, C(150, 150, 162), C(236, 236, 240), C(236, 236, 240), C(36, 32, 38), 1,
+                L(FursuitRegion.EyePatch, FursuitPattern.Mask, C(54, 50, 60), 5), L(FursuitRegion.Tail, FursuitPattern.Stripes, C(54, 50, 60), 5),
+                L(FursuitRegion.Legs, FursuitPattern.Tips, C(70, 66, 76), 4), L(FursuitRegion.EarTips, FursuitPattern.Solid, C(54, 50, 60)))),
+            ("Wolf", Species(FursuitHead.SemiReal, FursuitLegs.Digitigrade, FursuitBuild.Standard, FursuitEars.Wolf, FursuitMuzzle.Wolf, FursuitTail.Wolf,
+                FursuitTufts.Cheeks, FursuitPaws.Clawed, C(126, 132, 148), C(232, 232, 238), C(210, 214, 224), C(36, 34, 40), 4,
+                L(FursuitRegion.Back, FursuitPattern.Gradient, C(70, 74, 88), 5, 3), L(FursuitRegion.EarTips, FursuitPattern.Solid, C(60, 64, 78)),
+                L(FursuitRegion.NeckChest, FursuitPattern.Solid, C(232, 232, 238)), L(FursuitRegion.Legs, FursuitPattern.Tips, C(70, 74, 88), 3))),
+            ("Horse", Species(FursuitHead.SemiReal, FursuitLegs.Digitigrade, FursuitBuild.Standard, FursuitEars.Horse, FursuitMuzzle.Horse, FursuitTail.Horse,
+                FursuitTufts.Mane, FursuitPaws.Hooves, C(152, 92, 52), C(176, 116, 72), C(50, 32, 28), C(40, 30, 28), 1,
+                L(FursuitRegion.Legs, FursuitPattern.Tips, cream, 3), L(FursuitRegion.Muzzle, FursuitPattern.Solid, C(190, 132, 88)))),
+            ("Tiger", Species(FursuitHead.SemiReal, FursuitLegs.Digitigrade, FursuitBuild.Padded, FursuitEars.Round, FursuitMuzzle.Cat, FursuitTail.Cat,
+                FursuitTufts.Cheeks, FursuitPaws.Round, C(236, 142, 48), cream, cream, C(60, 38, 38), 3,
+                L(FursuitRegion.WholeBody, FursuitPattern.Stripes, C(30, 24, 22), 6), L(FursuitRegion.Belly, FursuitPattern.Solid, cream),
+                L(FursuitRegion.NeckChest, FursuitPattern.Solid, cream), L(FursuitRegion.Tail, FursuitPattern.Stripes, C(30, 24, 22), 3),
+                L(FursuitRegion.EarTips, FursuitPattern.Solid, C(30, 24, 22)))),
+        ];
+    }
+
+    /// <summary>A preset by seed (bots, crowds): deterministic, its eye colour and its ears and tail varied a little.</summary>
+    public static Fursuit ForSeed(int seed)
+    {
+        uint h = (uint)seed * 2654435761u;
+        var (_, suit) = Presets[(int)(h >> 8) % Presets.Count];
+        return suit.WithTune(Fursuit.Tune.EarSize, (byte)(110 + (h >> 16) % 40)).WithTune(Fursuit.Tune.TailFluff, (byte)(110 + (h >> 20) % 40))
+            .WithEyeColour((byte)((h >> 4) % Appearance.EyeColours.Length));
+    }
 }

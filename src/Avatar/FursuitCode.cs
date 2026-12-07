@@ -8,20 +8,26 @@ namespace UnitSport.Avatar;
 /// </summary>
 public enum FursuitHead : byte { Kemono, Toonie, SemiReal }
 
-/// <summary>Ear shapes. Append only. Slice 2 draws them.</summary>
-public enum FursuitEars : byte { None, Pointed, Round, Long, Floppy, Cat, Wolf, Tall }
+/// <summary>
+/// Ear shapes. Append only. Pointed is the canine's, Round the bear's, Long the rabbit's (upright), Floppy the lop's
+/// (hanging), Wolf a broad wolf ear, Tall a tall elf-like point; Fox (big), Mouse (big and round), Horse, Fin and Horns are appended.
+/// </summary>
+public enum FursuitEars : byte { None, Pointed, Round, Long, Floppy, Cat, Wolf, Tall, Fox, Mouse, Horse, Fin, Horns }
 
-/// <summary>Muzzle kinds. Append only. Slice 2 draws them (slice 1 gives a Kemono a short bump).</summary>
-public enum FursuitMuzzle : byte { Short, Cat, Fox, Dog, Wolf, Horse, Bunny, Beak }
+/// <summary>Muzzle kinds. Append only. Short is the kemono's button; Bear, Reptile (dragon) and None are appended.</summary>
+public enum FursuitMuzzle : byte { Short, Cat, Fox, Dog, Wolf, Horse, Bunny, Beak, Bear, Reptile, None }
 
-/// <summary>Tail kinds. Append only. Slice 2 draws them (with bones).</summary>
-public enum FursuitTail : byte { None, Fox, Cat, Dog, Wolf, Bunny, Lizard, Horse }
+/// <summary>Tail kinds (a chain of five bones each). Append only. Lizard is the dragon's; Raccoon (ringed by paint) and Squirrel are appended.</summary>
+public enum FursuitTail : byte { None, Fox, Cat, Dog, Wolf, Bunny, Lizard, Horse, Raccoon, Squirrel }
 
-/// <summary>Hair tufts (cheek fluff, a crest, a forelock). Append only.</summary>
-public enum FursuitTufts : byte { None, Cheeks, Crest, Forelock, Mane }
+/// <summary>
+/// Hair tufts. Cheeks is the cheek fluff (also drawn on any suit whose <see cref="Fursuit.CheekFluff"/> tune is raised), Crest the
+/// mohawk, Forelock the fringe, Mane the neck mane; Mullet is appended. Append only.
+/// </summary>
+public enum FursuitTufts : byte { None, Cheeks, Crest, Forelock, Mane, Mullet }
 
-/// <summary>Paw styles. Append only. Slice 1 draws mittens for every one.</summary>
-public enum FursuitPaws : byte { Mitten, Round, Clawed, Bare }
+/// <summary>Paw styles. Append only. Mitten and Round are the plain paws, Clawed has small rounded claws, Bare shows its pads (toe beans), Hooves is appended.</summary>
+public enum FursuitPaws : byte { Mitten, Round, Clawed, Bare, Hooves }
 
 /// <summary>Plantigrade is a plain fur leg and a flat foot; digitigrade pads the same skeleton to the reversed-knee line.</summary>
 public enum FursuitLegs : byte { Plantigrade, Digitigrade }
@@ -123,6 +129,23 @@ public sealed class Fursuit : IEquatable<Fursuit>
         return new Fursuit(this) { _tune = tune };
     }
 
+    /// <summary>
+    /// The suit as its mesh sees it: its colours and paint layers do not change what is built, they reach the shader through the
+    /// suit's paint texture (<c>FursuitPaint</c>), so two suits that differ only in them share one skinned mesh. Colours are set to
+    /// fixed values here, the layers dropped.
+    /// </summary>
+    public Fursuit ShapeKey() => new(this)
+    {
+        Main = new(200, 120, 60), Secondary = new(240, 230, 210), Accent = new(60, 40, 30), Pads = new(60, 40, 40), _layers = [], _bytes = null,
+    };
+
+    /// <summary>A copy with some of its species parts changed.</summary>
+    public Fursuit With(FursuitEars? ears = null, FursuitMuzzle? muzzle = null, FursuitTail? tail = null, FursuitTufts? tufts = null, FursuitPaws? paws = null) =>
+        new(this) { Ears = ears ?? Ears, Muzzle = muzzle ?? Muzzle, Tail = tail ?? Tail, Tufts = tufts ?? Tufts, Paws = paws ?? Paws };
+
+    /// <summary>A copy with another eye colour.</summary>
+    public Fursuit WithEyeColour(byte colour) => new(this) { EyeColour = colour };
+
     /// <summary>The paint layers, bottom first (at most <see cref="MaxLayers"/>).</summary>
     public IReadOnlyList<PaintLayer> Layers => _layers;
 
@@ -203,11 +226,11 @@ public sealed class Fursuit : IEquatable<Fursuit>
         return new Fursuit
         {
             Head = Clamp<FursuitHead>(b[1], (int)FursuitHead.SemiReal),
-            Ears = Clamp<FursuitEars>(b[2], (int)FursuitEars.Tall),
-            Muzzle = Clamp<FursuitMuzzle>(b[3], (int)FursuitMuzzle.Beak),
-            Tail = Clamp<FursuitTail>(b[4], (int)FursuitTail.Horse),
-            Tufts = Clamp<FursuitTufts>(b[5], (int)FursuitTufts.Mane),
-            Paws = Clamp<FursuitPaws>(b[6], (int)FursuitPaws.Bare),
+            Ears = Clamp<FursuitEars>(b[2], (int)FursuitEars.Horns),
+            Muzzle = Clamp<FursuitMuzzle>(b[3], (int)FursuitMuzzle.None),
+            Tail = Clamp<FursuitTail>(b[4], (int)FursuitTail.Squirrel),
+            Tufts = Clamp<FursuitTufts>(b[5], (int)FursuitTufts.Mullet),
+            Paws = Clamp<FursuitPaws>(b[6], (int)FursuitPaws.Hooves),
             Legs = Clamp<FursuitLegs>(b[7], (int)FursuitLegs.Digitigrade),
             Build = Clamp<FursuitBuild>(b[8], (int)FursuitBuild.Slim),
             EyeShape = b[9], EyeColour = b[10],
