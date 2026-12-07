@@ -68,7 +68,7 @@ public static partial class HumanMeshBuilder
     }
 
     /// <summary>One plump lock of fur: <paramref name="length"/> long from <paramref name="root"/> along <paramref name="dir"/>, bent toward <paramref name="bend"/>, round at the tip.</summary>
-    private static void FurTuft(MeshScratch s, Vector3 root, Vector3 dir, Vector3 bend, float length, float radius, Color colour, Vector3 across)
+    private static void FurTuft(MeshScratch s, Vector3 root, Vector3 dir, Vector3 bend, float length, float radius, Color colour, Vector3 across, float thick = 0.75f)
     {
         ReadOnlySpan<float> t = [0f, 0.28f, 0.58f, 0.82f, 1f];
         ReadOnlySpan<float> w = [0.95f, 1f, 0.95f, 0.85f, 0.5f];
@@ -77,7 +77,7 @@ public static partial class HumanMeshBuilder
         for (int i = 0; i < 5; i++)
         {
             c[i] = root + dir * (length * t[i]) + bend * (length * t[i] * t[i] * 0.5f);
-            r[i] = new Vector2(radius * w[i], radius * w[i] * 0.75f);
+            r[i] = new Vector2(radius * w[i], radius * w[i] * thick);
         }
         FurLoft(s, c, r, across, colour, 8);
     }
@@ -290,7 +290,7 @@ public static partial class HumanMeshBuilder
                     ir[i] = new Vector2(radii[i + 1].X * 0.70f * (1f - 0.40f * u * u), radii[i + 1].Y * 0.40f);
                 }
                 using (s.Furring(FursuitRegion.InnerEars, suit))
-                    FurLoft(s, ic, ir, across, inner, 8, face, thick * 0.62f);
+                    FurLoft(s, ic, ir, across, inner, 8, face, thick * 0.62f + 0.010f * K);
             }
         }
 
@@ -322,8 +322,8 @@ public static partial class HumanMeshBuilder
                         var root = Point(tf.X, ang * Rad, -0.012f);
                         var outward = Point(tf.X, ang * Rad, 0f) - Centre(tf.X);
                         outward = (outward - UpAxis * outward.Dot(UpAxis)).Normalized();
-                        var dir = (outward - UpAxis * 0.18f - Fwd * 0.30f).Normalized();
-                        FurTuft(s, root, dir, -UpAxis * 0.6f - outward * 0.15f, tf.Z * cheek * K, 0.030f * K, colour, UpAxis);
+                        var dir = (outward * 0.55f - UpAxis * 0.30f - Fwd * 0.35f).Normalized();
+                        FurTuft(s, root, dir, -UpAxis * 0.5f - outward * 0.30f, tf.Z * 0.72f * cheek * K, 0.023f * K, colour, UpAxis, 0.9f);
                     }
             }
 
@@ -335,7 +335,7 @@ public static partial class HumanMeshBuilder
                     ReadOnlySpan<float> a = [58f, 74f, 90f, 106f, 122f];
                     for (int i = 0; i < a.Length; i++)
                     {
-                        var root = Point(0.236f, a[i] * Rad, -0.004f);
+                        var root = Point(0.236f, a[i] * Rad, 0.016f);
                         var dir = (Fwd * 0.55f - UpAxis * 0.9f + Side * ((i - 2) * 0.10f)).Normalized();
                         FurTuft(s, root, dir, Side * 0.35f, 0.075f * K, 0.027f * K, colour, Side);
                     }
@@ -349,7 +349,7 @@ public static partial class HumanMeshBuilder
                     for (int i = 0; i < 6; i++)
                     {
                         float f = i / 5f;
-                        var root = Point(Mathf.Lerp(0.235f, 0.17f, f), Mathf.Lerp(80f, 285f, f) * Rad, -0.006f);
+                        var root = Point(Mathf.Lerp(0.235f, 0.17f, f), Mathf.Lerp(80f, 285f, f) * Rad, Mathf.Lerp(0.016f, -0.006f, Mathf.Min(f * 3f, 1f)));
                         float tall = 1f - Mathf.Abs(f - 0.4f) * 0.9f;
                         FurTuft(s, root, (UpAxis * 0.85f - Fwd * Mathf.Lerp(-0.3f, 0.6f, f)).Normalized(), -Fwd * 0.3f, 0.10f * tall * K, 0.030f * K, colour, Side);
                     }
@@ -359,13 +359,13 @@ public static partial class HumanMeshBuilder
                     for (int i = 0; i < 7; i++)
                     {
                         var root = Point(Mathf.Lerp(0.235f, 0.01f, i / 6f), 270f * Rad, -0.004f);
-                        FurTuft(s, root, (-UpAxis * 0.55f - Fwd * 0.75f).Normalized(), -UpAxis * 0.9f, 0.095f * K, 0.030f * K, colour, Side);
+                        FurTuft(s, root, (-UpAxis * 0.55f - Fwd * 0.75f).Normalized(), -UpAxis * 0.9f, 0.095f * K, 0.044f * K, colour, Side, 1.1f);
                     }
                     foreach (float sg in stackalloc[] { -1f, 1f })
                         for (int i = 0; i < 3; i++)
                         {
                             var root = Point(0.15f - i * 0.045f, (sg > 0 ? 250f - i * 12f : 290f + i * 12f) * Rad, -0.004f);
-                            FurTuft(s, root, (-UpAxis * 0.8f - Fwd * 0.55f + Side * (sg * 0.4f)).Normalized(), -UpAxis * 0.7f, 0.085f * K, 0.026f * K, colour, Side);
+                            FurTuft(s, root, (-UpAxis * 0.8f - Fwd * 0.55f + Side * (sg * 0.4f)).Normalized(), -UpAxis * 0.7f, 0.085f * K, 0.034f * K, colour, Side, 1.1f);
                         }
                     break;
                 case FursuitTufts.Mullet:
@@ -376,7 +376,7 @@ public static partial class HumanMeshBuilder
                                 0.06f * K, 0.026f * K, colour, Side);
                     for (int i = 0; i < 7; i++)
                         FurTuft(s, Point(0.15f, (215f + i * 18.3f) * Rad, -0.004f), (-UpAxis * 0.75f - Fwd * 0.45f).Normalized(), -UpAxis * 0.8f,
-                            (0.13f + 0.02f * Mathf.Sin(i * 1.7f)) * K, 0.030f * K, colour, Side);
+                            (0.13f + 0.02f * Mathf.Sin(i * 1.7f)) * K, 0.038f * K, colour, Side, 1.1f);
                     break;
             }
         }
@@ -403,7 +403,7 @@ public static partial class HumanMeshBuilder
         if (hoof)
         {
             using (s.Furring(FursuitRegion.Pads, suit))
-                s.RoundedBox(knuckles + dir * 0.034f * k + n * 0.004f * k, new Vector3(0.090f, 0.072f, 0.070f) * k, pad, basis, 4, 8);
+                s.RoundedBox(knuckles + dir * 0.030f * k + n * 0.004f * k, new Vector3(0.074f, 0.056f, 0.058f) * k, pad, basis, 4, 8);
         }
         else
             for (int i = 0; i < 4; i++)
@@ -430,8 +430,8 @@ public static partial class HumanMeshBuilder
                 // small rounded claws on the tips of the toes, in the accent colour
                 var claw = suit.Accent.ToColor();
                 for (int i = 0; i < 4; i++)
-                    s.RoundedBox(knuckles + thumbSide * ((1.5f - i) * 0.0215f * k) + dir * ((toe[i] + 0.026f) * k) + n * 0.006f * k,
-                        new Vector3(0.012f, 0.018f, 0.012f) * k, claw, basis, 4, 8);
+                    s.RoundedBox(knuckles + thumbSide * ((1.5f - i) * 0.0215f * k) + dir * ((toe[i] + 0.012f) * k) + n * 0.006f * k,
+                        new Vector3(0.015f, 0.024f, 0.016f) * k, claw, basis, 4, 8);
             }
     }
 

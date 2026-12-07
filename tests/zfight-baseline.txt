@@ -1362,92 +1362,21 @@
 11	Figures / Hat - SpaceHelmet
 1916.7	Furniture / HangarBench
 400	Furniture / SuitRack
-40.9	Fursuits / Big head, long muzzle
-54.2	Fursuits / Build Chubby
-54.2	Fursuits / Build Padded
-54.2	Fursuits / Build Slim
-54.2	Fursuits / Build Standard
-54.2	Fursuits / Charcoal
-77.5	Fursuits / Cream and grey
-56.4	Fursuits / Dressed - Running
-56.8	Fursuits / Dressed - Skinned, aiming
-54.2	Fursuits / Dressed - Skinned, walking
-124.1	Fursuits / Dressed - T-shirt, jeans and sneakers
-54.2	Fursuits / Dressed - Walking
-459	Fursuits / Dressed - Witch hat
-118.5	Fursuits / Ears - Cat
-54.2	Fursuits / Ears - Fin
-127.3	Fursuits / Ears - Floppy
-151.5	Fursuits / Ears - Fox
-43.4	Fursuits / Ears - Horns
-93.4	Fursuits / Ears - Horse
-196.2	Fursuits / Ears - Long
-227.4	Fursuits / Ears - Mouse
-54.2	Fursuits / Ears - None
-119.6	Fursuits / Ears - Pointed
-87.1	Fursuits / Ears - Round
-142	Fursuits / Ears - Tall
-126.3	Fursuits / Ears - Wolf
-54.2	Fursuits / Kemono, Digitigrade
-54.2	Fursuits / Kemono, Plantigrade
-151.5	Fursuits / Muzzles - Beak
-151.5	Fursuits / Muzzles - Bear
-151.5	Fursuits / Muzzles - Bunny
-151.5	Fursuits / Muzzles - Cat
-151.5	Fursuits / Muzzles - Dog
-151.5	Fursuits / Muzzles - Fox
-151.5	Fursuits / Muzzles - Horse
-151.5	Fursuits / Muzzles - None
-151.5	Fursuits / Muzzles - Reptile
-151.5	Fursuits / Muzzles - Short
-151.5	Fursuits / Muzzles - Wolf
-151.5	Fursuits / Patterns - Gradient
-151.5	Fursuits / Patterns - Hearts
-151.5	Fursuits / Patterns - Mask
-151.5	Fursuits / Patterns - Patch
-151.5	Fursuits / Patterns - Rosettes
-151.5	Fursuits / Patterns - Solid
-151.5	Fursuits / Patterns - Speckles
-151.5	Fursuits / Patterns - Spots
-151.5	Fursuits / Patterns - Stars
-151.5	Fursuits / Patterns - Stripes
-151.5	Fursuits / Patterns - Tabby
-151.5	Fursuits / Patterns - Tips
-151.5	Fursuits / Paws - Bare
-151.5	Fursuits / Paws - Clawed
-159	Fursuits / Paws - Hooves
-151.5	Fursuits / Paws - Mitten
-151.5	Fursuits / Paws - Round
-82.7	Fursuits / Preset - Horse
-87.1	Fursuits / Preset - Kemono bear
-196.2	Fursuits / Preset - Kemono bunny
-118.5	Fursuits / Preset - Kemono cat
-151.5	Fursuits / Preset - Kemono fox
-65.2	Fursuits / Preset - Tiger
-95.7	Fursuits / Preset - Toonie dog
-52.9	Fursuits / Preset - Toonie raccoon
-92.2	Fursuits / Preset - Wolf
-77.5	Fursuits / SemiReal, Digitigrade
-77.5	Fursuits / SemiReal, Plantigrade
-131.7	Fursuits / Sheet - Head types, Digitigrade
-131.7	Fursuits / Sheet - Head types, Plantigrade
-67.9	Fursuits / Small head, big paws, deep pads
-151.5	Fursuits / Tails - Bunny
-151.5	Fursuits / Tails - Cat
-151.5	Fursuits / Tails - Dog
-151.5	Fursuits / Tails - Fox
-151.5	Fursuits / Tails - Horse
-151.5	Fursuits / Tails - Lizard
-151.5	Fursuits / Tails - None
-151.5	Fursuits / Tails - Raccoon
-151.5	Fursuits / Tails - Squirrel
-151.5	Fursuits / Tails - Wolf
-151.5	Fursuits / Tufts - Cheeks
-165.5	Fursuits / Tufts - Crest
-164.9	Fursuits / Tufts - Forelock
-151.5	Fursuits / Tufts - Mane
-155.6	Fursuits / Tufts - Mullet
-151.5	Fursuits / Tufts - None
+1.3	Fursuits / Cream and grey
+2.2	Fursuits / Dressed - Running
+3.2	Fursuits / Dressed - Skinned, aiming
+69.9	Fursuits / Dressed - T-shirt, jeans and sneakers
+13	Fursuits / Dressed - Witch hat
+7.4	Fursuits / Paws - Hooves
+8.7	Fursuits / Preset - Horse
+1.3	Fursuits / Preset - Tiger
+1.3	Fursuits / Preset - Wolf
+1.3	Fursuits / SemiReal, Digitigrade
+1.3	Fursuits / SemiReal, Plantigrade
+1.3	Fursuits / Sheet - Head types, Digitigrade
+18	Fursuits / Small head, big paws, deep pads
+1.5	Fursuits / Tufts - Crest
+4.1	Fursuits / Tufts - Mullet
 877	Moon / Flag (China)
 3021.1	Moon / Flag (Esa)
 501.1	Moon / Flag (India)

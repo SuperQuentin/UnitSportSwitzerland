@@ -1321,7 +1321,7 @@ public static partial class HumanMeshBuilder
             {
                 var row = pool.Ring(columns);
                 for (int i = 0; i < columns; i++)
-                    row[i] = Point(rows[r], Mathf.DegToRad(Mathf.Lerp(spread, 180f - spread, i / (columns - 1f))), FaceLift);
+                    row[i] = Point(rows[r], Mathf.DegToRad(Mathf.Lerp(spread, 180f - spread, i / (columns - 1f))), r == 0 && _fur > 0 ? FaceLift + 0.012f : FaceLift);
                 pool.Sections.Add(row);
             }
             var (low, high) = face.Code;

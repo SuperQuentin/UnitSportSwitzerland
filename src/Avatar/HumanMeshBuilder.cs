@@ -977,7 +977,7 @@ public static partial class HumanMeshBuilder
             {
                 var black = new Color(0.10f, 0.08f, 0.12f);
                 s.Tube(top - up * 0.005f, top + up * 0.012f, 0.21f * k, 0.20f * k, black, 10);   // brim
-                s.Tube(top, top + up * 0.05f, 0.105f * k, 0.095f * k, new Color(0.45f, 0.20f, 0.60f), 8);
+                s.Tube(top + up * 0.007f, top + up * 0.05f, 0.105f * k, 0.095f * k, new Color(0.45f, 0.20f, 0.60f), 8);   // from inside the brim: its underside shared the brim's (5 mm, #2178)
                 var knee = top + up * 0.20f - fwd * 0.02f;
                 s.Tube(top + up * 0.05f, knee, 0.095f * k, 0.05f * k, black, 8);
                 s.Tube(knee, knee + up * 0.08f - fwd * 0.10f, 0.05f * k, 0.006f, black, 6);   // the tip, bent back
