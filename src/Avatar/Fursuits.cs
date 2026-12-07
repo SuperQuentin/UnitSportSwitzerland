@@ -20,6 +20,25 @@ public static class FursuitColours
     public static Color ToColor(this Rgb c) => new(c.R / 255f, c.G / 255f, c.B / 255f);
 }
 
+/// <summary>Which suit each rider wears (#2178), the way <c>Appearance.Register</c> does for their figure: rides draw their rider from a rider index alone.</summary>
+public static class FursuitRegistry
+{
+    private static readonly Dictionary<int, Fursuit> Worn = new();
+
+    /// <summary>The suit of a code from a peer: null for empty, too long or malformed (<see cref="Fursuit.Decode"/> never throws).</summary>
+    public static Fursuit? Parse(string? code) => Fursuit.Decode(code);
+
+    /// <summary>Records what <paramref name="rider"/> wears, or forgets it when <paramref name="code"/> is empty or bad.</summary>
+    public static void Register(int rider, string? code)
+    {
+        if (Parse(code) is { } suit) Worn[rider] = suit;
+        else Worn.Remove(rider);
+    }
+
+    /// <summary>What <paramref name="rider"/> wears, or null.</summary>
+    public static Fursuit? For(int rider) => Worn.TryGetValue(rider, out var s) ? s : null;
+}
+
 /// <summary>
 /// Sample suits (#2178) for the model viewer and <c>--skincheck</c>: the head types, legs and builds in a few colourings.
 /// The named presets (fox, wolf, dragon…) come with the species parts (slice 2).
@@ -145,6 +164,19 @@ public static class Fursuits
                 L(FursuitRegion.NeckChest, FursuitPattern.Solid, cream), L(FursuitRegion.Tail, FursuitPattern.Stripes, C(30, 24, 22), 4),
                 L(FursuitRegion.EarTips, FursuitPattern.Solid, C(30, 24, 22)))),
         ];
+    }
+
+    /// <summary>
+    /// A suit from a name or a code (<c>--fursuit</c>): a preset by its full name or its last word ("fox", "Toonie dragon"), else a
+    /// share code. Null when it is neither (or "off"/"none").
+    /// </summary>
+    public static Fursuit? Named(string? v)
+    {
+        if (string.IsNullOrWhiteSpace(v)) return null;
+        v = v.Trim();
+        foreach (var (name, suit) in Presets)
+            if (name.Equals(v, StringComparison.OrdinalIgnoreCase) || name.EndsWith(" " + v, StringComparison.OrdinalIgnoreCase)) return suit;
+        return Fursuit.Decode(v);
     }
 
     /// <summary>A preset by seed (bots, crowds): deterministic, its eye colour and its ears and tail varied a little.</summary>

@@ -138,7 +138,7 @@ public sealed record HumanPalette(
         {
             Jersey = Color.FromHsv(hue, 0.62f, 0.88f),
             Helmet = Color.FromHsv(hue, 0.25f, 0.95f),
-        }).With(Appearance.For(index));
+        }).With(Appearance.For(index)) with { Fursuit = FursuitRegistry.For(index) };
     }
 }
 

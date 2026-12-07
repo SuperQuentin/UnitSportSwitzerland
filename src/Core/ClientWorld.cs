@@ -2127,6 +2127,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (LocalPlayer is not { } p || !IsInstanceValid(p) || !p.IsMultiplayerAuthority()) return;
         int chosen = GameSettings.Current.AppearanceBits;
         if (p.AppearanceBits != chosen) p.AppearanceBits = chosen;
+        // the suit (#2178): a code that does not decode is no suit, whatever the file says
+        string want = GameSettings.Current.FursuitCode ?? "";
+        if (p.FursuitCode != want) p.FursuitCode = Avatar.Fursuit.Decode(want) != null ? want : "";
     }
 
     /// <summary>

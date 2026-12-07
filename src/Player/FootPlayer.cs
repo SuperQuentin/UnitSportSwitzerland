@@ -648,6 +648,13 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     [Export] public int AppearanceBits { get; set; }
 
+    /// <summary>
+    /// The fursuit worn over the figure (#2178): <see cref="Avatar.Fursuit.Encode"/>, empty = none (exactly the figure without it).
+    /// Replicated like <see cref="AppearanceBits"/> and relayed unchanged; every peer decodes it defensively (<see cref="Avatar.FursuitRegistry.Parse"/>:
+    /// capped length, a bad code is no suit). Set on the owner by <c>ClientWorld.PublishAppearance</c> from <c>GameSettings.FursuitCode</c>.
+    /// </summary>
+    [Export] public string FursuitCode { get; set; } = "";
+
     /// <summary>What the player plays on, shown on their <see cref="NameTag"/> (#1136).</summary>
     public const int DeviceDesktop = 0, DeviceVr = 1, DeviceMobile = 2;
 
@@ -658,11 +665,15 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     [Export] public int DeviceKind { get; set; }
 
     private int _visualAppearance;
+    private string _visualFursuit = "";
     /// <summary>The figure the body on screen was built from (a probe checks the owner's own body follows the Character menu).</summary>
     public int DrawnAppearance => _visualAppearance;
 
     /// <summary>The figure's colours with what it wears: the jersey of whoever owns it, the clothes it has on.</summary>
     private Avatar.HumanPalette FigurePalette(int rider) => Avatar.HumanPalette.ForRider(rider) with { Outfit = new(OutfitBits) };
+
+    /// <summary>The suit as a part of the keys that decide when a figure is drawn again (never null).</summary>
+    private string FursuitKey => FursuitCode ?? "";
 
     /// <summary>
     /// The index this figure's palette is made from: its owner's peer id, so a race's riders are told
@@ -825,7 +836,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// The replicated properties sent only when they change (ride, seat, items, clothes, …). The movie
     /// recorder (#638) keeps the same set as events: <c>--moviecheck</c> fails if the two drift apart.
     /// </summary>
-    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:TrackLegs" };
+    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:TrackLegs" };
 
     // --- figure animation ---
     private Avatar.SkinnedFigure? _walker;
@@ -1487,6 +1498,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         replication.AddProperty(".:HeadwearId");
         replication.AddProperty(".:OutfitBits");
         replication.AddProperty(".:AppearanceBits");
+        replication.AddProperty(".:FursuitCode");
         replication.AddProperty(".:DeviceKind");
         replication.AddProperty(".:DanceId");
         replication.AddProperty(".:FightPose");
@@ -1719,7 +1731,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         var kind = (RideKind)RideKindId;
         // a car is redrawn when its preset or garage parts change too (the garage's live preview, a remote tune)
         if (!force && _visual != null && kind == _visualKind && TuningBits == _visualTuning && CarSetupId == _visualSetup && TrailerCode == _visualTrailer
-            && OutfitBits == _visualOutfit && AppearanceBits == _visualAppearance) return;
+            && OutfitBits == _visualOutfit && AppearanceBits == _visualAppearance && FursuitKey == _visualFursuit) return;
 
         _visual?.QueueFree();
         _visual = null;
@@ -1730,6 +1742,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         _visualTuning = TuningBits;
         _visualOutfit = OutfitBits;
         _visualAppearance = AppearanceBits;
+        _visualFursuit = FursuitKey;
         if (!IsMultiplayerAuthority()) FitRemoteBody(kind);
         // the sections behind a truck's cab: their own bodies, whatever else is drawn
         FitSections(kind);
@@ -1742,6 +1755,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // the figure a player chose, found by every ride drawn from this index (#394); an NPC's only
         // when it was given one (#880: an alien bot): unset, it keeps what a trailer actor registered
         if (!Npc || AppearanceBits != 0) Avatar.Appearance.Register(rider, AppearanceBits);
+        // the suit likewise (#2178): rides draw their rider from HumanPalette.ForRider; an NPC without one keeps what a trailer actor registered
+        if (!Npc || FursuitKey.Length != 0) Avatar.FursuitRegistry.Register(rider, FursuitKey);
 
         if (kind == RideKind.OnFoot)
         {
@@ -2090,7 +2105,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         {
             deck.PilotShown = SeatIndex == 0;
             deck.Velocity = WorldVelocity;
-            if (deck.PaletteKey != (OutfitBits, RiderIndex())) { deck.PaletteKey = (OutfitBits, RiderIndex()); deck.Palette = FigurePalette(RiderIndex()); }
+            if (deck.PaletteKey != (OutfitBits ^ FursuitKey.GetHashCode(), RiderIndex())) { deck.PaletteKey = (OutfitBits ^ FursuitKey.GetHashCode(), RiderIndex()); deck.Palette = FigurePalette(RiderIndex()); }
         }
         SetRemoteEngine(_remoteRide);
     }
@@ -2501,7 +2516,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     {
         int pose = ShownPose;   // a crevasse's figure is what its Anim.W names (#1372)
         // the figure chosen in the Character menu reaches the owner after the body was built (PublishAppearance): draw it again
-        if (AppearanceBits != _visualAppearance) RefreshVisual();
+        if (AppearanceBits != _visualAppearance || FursuitKey != _visualFursuit) RefreshVisual();
         if (_walker == null) return;
         // clothes put on or taken off (#251) are a new look
         if (_poseOutfit != OutfitBits)
@@ -5001,7 +5016,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             deck.Velocity = _flight.Velocity;
             deck.View = !InCockpit ? Avatar.CockpitView.Outside
                 : Core.GameSettings.Current.CockpitBody ? Avatar.CockpitView.Body : Avatar.CockpitView.Bare;
-            if (deck.PaletteKey != (OutfitBits, RiderIndex())) { deck.PaletteKey = (OutfitBits, RiderIndex()); deck.Palette = FigurePalette(RiderIndex()); }
+            if (deck.PaletteKey != (OutfitBits ^ FursuitKey.GetHashCode(), RiderIndex())) { deck.PaletteKey = (OutfitBits ^ FursuitKey.GetHashCode(), RiderIndex()); deck.Palette = FigurePalette(RiderIndex()); }
         }
         UpdateFlightCamera(dt, flyer);
     }

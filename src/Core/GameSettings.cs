@@ -530,6 +530,12 @@ public sealed class GameSettings
     public int AppearanceBits { get; set; }
 
     /// <summary>
+    /// The fursuit worn over the figure (#2178): <c>Fursuit.Encode</c>, empty = none. Saved alone with <see cref="SaveOnly"/> from the Character
+    /// menu's Fursuit page; <c>ClientWorld.PublishAppearance</c> puts it on the player. <c>--fursuit &lt;preset|code&gt;</c> sets it for one run.
+    /// </summary>
+    public string FursuitCode { get; set; } = "";
+
+    /// <summary>
     /// The file's layout (#1503, G2 A2b): 2 keeps places as Earth positions (<see cref="GlobalPosJson"/>); a file
     /// without it had LV95 <c>lastLandingE</c>/<c>N</c> and <c>hostSpawnE</c>/<c>N</c>, which <see cref="EarthSaves.Settings"/>
     /// converts on the first load.
@@ -987,6 +993,8 @@ public sealed class GameSettings
                 // #880: this run's figure, an alien preset by name (zorp, zib…) or packed bits, for a screenshot; not saved
                 case "--appearance" when Avatar.Aliens.Named(v) is { } alien: AppearanceBits = alien.Looks.Pack(); break;
                 case "--appearance" when int.TryParse(v, out int bits): AppearanceBits = bits; break;
+                // #2178: this run's fursuit, a preset by name (fox, wolf, "toonie dragon") or a share code; not saved
+                case "--fursuit" when Avatar.Fursuits.Named(v) is { } suit: FursuitCode = suit.Encode(); break;
                 case "--commit" when double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out double c):
                     CommitBudgetMs = c; break;
                 case "--profile" when Enum.TryParse<RideProfile>(v, true, out var rp): RideProfile = rp; break;

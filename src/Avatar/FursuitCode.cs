@@ -73,6 +73,8 @@ public sealed class Fursuit : IEquatable<Fursuit>
     public const byte Version = 1;
     public const int MaxLayers = 8;
     public const int TuneCount = 12;
+    /// <summary>The longest code <see cref="Decode"/> reads (a full suit is about 112 characters): what a peer sends is never trusted to be short.</summary>
+    public const int MaxCodeLength = 256;
     private const int HeaderLength = 36, LayerLength = 6;
 
     /// <summary>The tune slots, in code order. 128 is neutral.</summary>
@@ -156,7 +158,8 @@ public sealed class Fursuit : IEquatable<Fursuit>
     private static PaintLayer Clean(PaintLayer l) => l with { Size = (byte)(l.Size & 15), Offset = (byte)(l.Offset & 7) };
 
     public Fursuit() { }
-    private Fursuit(Fursuit o)
+    /// <summary>A copy to change with an object initialiser (<c>new Fursuit(suit) { Head = ... }</c>): its tune and layers are kept.</summary>
+    public Fursuit(Fursuit o)
     {
         Head = o.Head; Ears = o.Ears; Muzzle = o.Muzzle; Tail = o.Tail; Tufts = o.Tufts; Paws = o.Paws;
         Legs = o.Legs; Build = o.Build; EyeShape = o.EyeShape; EyeColour = o.EyeColour;
@@ -199,7 +202,7 @@ public sealed class Fursuit : IEquatable<Fursuit>
     /// <summary>A suit from a code, or null: empty, version 0, too short, or not base64. Never throws.</summary>
     public static Fursuit? Decode(string? code)
     {
-        if (string.IsNullOrWhiteSpace(code)) return null;
+        if (string.IsNullOrWhiteSpace(code) || code.Length > MaxCodeLength) return null;
         string s = code.Trim().Replace('-', '+').Replace('_', '/');
         s = s.PadRight(s.Length + (4 - s.Length % 4) % 4, '=');
         try { return FromBytes(Convert.FromBase64String(s)); }

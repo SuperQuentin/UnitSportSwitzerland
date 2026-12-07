@@ -40,7 +40,7 @@ public partial class FootPlayer
 
     private FootPlayer? _host;
     private MeshInstance3D? _seated;
-    private (Node3D? Rig, int Seat, bool Head, long Outfit, int Appearance) _seatedFor;
+    private (Node3D? Rig, int Seat, bool Head, long Outfit, int Appearance, string Suit) _seatedFor;
     private bool _walkerHidden;
 
     /// <summary>The player whose vehicle this one rides in, as this peer has it; null if none (or not here yet).</summary>
@@ -134,7 +134,7 @@ public partial class FootPlayer
         }
         // first person: no head of your own in front of the lens
         bool head = !(IsMultiplayerAuthority() && !_thirdPerson);
-        if (_seated == null || !IsInstanceValid(_seated) || _seatedFor != (s.Rig, SeatIndex, head, OutfitBits, AppearanceBits))
+        if (_seated == null || !IsInstanceValid(_seated) || _seatedFor != (s.Rig, SeatIndex, head, OutfitBits, AppearanceBits, FursuitKey))
         {
             if (_seated != null && IsInstanceValid(_seated)) _seated.QueueFree();
             _seated = new MeshInstance3D
@@ -144,7 +144,7 @@ public partial class FootPlayer
                 MaterialOverride = HumanMeshBuilder.FigureMaterial(),
             };
             s.Rig.AddChild(_seated);
-            _seatedFor = (s.Rig, SeatIndex, head, OutfitBits, AppearanceBits);
+            _seatedFor = (s.Rig, SeatIndex, head, OutfitBits, AppearanceBits, FursuitKey);
         }
         _seated.Transform = SeatedFigure.FrameOf(s.Rig, s.Seat);
         // a pillion in first person: the helmet would fill the lens
