@@ -1374,6 +1374,7 @@
 1.3	Fursuits / SemiReal, Digitigrade
 1.3	Fursuits / SemiReal, Plantigrade
 1.3	Fursuits / Sheet - Head types, Digitigrade
+1.3	Fursuits / Sheet - Head types, Plantigrade
 18	Fursuits / Small head, big paws, deep pads
 1.5	Fursuits / Tufts - Crest
 4.1	Fursuits / Tufts - Mullet
