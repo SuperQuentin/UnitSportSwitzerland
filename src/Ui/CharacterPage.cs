@@ -119,8 +119,15 @@ public partial class FigurePreview : SubViewportContainer
     /// <summary>The figure to show when the preview (re)appears.</summary>
     public Func<Appearance>? Shown;
 
+    /// <summary>The fursuit to wear (#2178, the Fursuit page); null shows the figure bare.</summary>
+    public Func<Fursuit?>? SuitShown;
+
     private SubViewport? _viewport;
     private MeshInstance3D? _figure;
+    private Camera3D? _camera;
+    private Appearance? _look;
+    private Fursuit? _suit;
+    private ShaderMaterial? _suitMaterial;
 
     public FigurePreview()
     {
@@ -160,11 +167,13 @@ public partial class FigurePreview : SubViewportContainer
         _viewport.AddChild(new DirectionalLight3D { Rotation = new Vector3(Mathf.DegToRad(-35), Mathf.DegToRad(-30), 0), LightEnergy = 1.1f });
         // room over the head for an alien's dome and antennae (#880)
         var camera = new Camera3D { Position = new Vector3(0, 1.12f, 3.9f), Fov = 36, Current = true };
+        _camera = camera;
         _viewport.AddChild(camera);
         camera.RotationDegrees = new Vector3(-4, 0, 0);
         _figure = new MeshInstance3D { MaterialOverride = HumanMeshBuilder.FigureMaterial(), Rotation = new Vector3(0, Mathf.Pi, 0) };
         _viewport.AddChild(_figure);
         AddChild(_viewport);
+        _suit = SuitShown?.Invoke();
         if (Shown?.Invoke() is { } a) ShowFigure(a);
         SetProcess(true);
     }
@@ -176,13 +185,49 @@ public partial class FigurePreview : SubViewportContainer
         _viewport.QueueFree();
         _viewport = null;
         _figure = null;
+        _camera = null;
+        _suitMaterial = null;
     }
 
     /// <summary>Redraws the figure (on a change only: a mesh build is not per frame).</summary>
     public void ShowFigure(Appearance a)
     {
+        _look = a;
+        Redraw();
+    }
+
+    /// <summary>
+    /// Wears <paramref name="suit"/> (null: bare). <paramref name="rebuild"/> false is for a slider being dragged: the suit's colours and
+    /// paint layers only rewrite the live material's texture (<see cref="FursuitPaint.Update"/>), no mesh is built; a part or tune change
+    /// calls it once with true.
+    /// </summary>
+    public void ShowSuit(Fursuit? suit, bool rebuild = true)
+    {
+        _suit = suit;
         if (_figure == null) return;
-        _figure.Mesh = HumanMeshBuilder.Build(HumanPalette.ForRider(1).With(a));
+        if (!rebuild && suit != null && _suitMaterial != null) FursuitPaint.Update(_suitMaterial, suit);
+        else if (rebuild) Redraw();
+    }
+
+    private void Redraw()
+    {
+        if (_figure == null) return;
+        var a = _look ?? Shown?.Invoke() ?? Appearance.Default;
+        // the suit is set explicitly (null too): the rider registry may hold the local player's own
+        _figure.Mesh = HumanMeshBuilder.Build(HumanPalette.ForRider(1).With(a) with { Fursuit = _suit });
+        // a suit's head is bigger and its ears and tail reach further: more room all round
+        if (_camera != null) { _camera.Fov = _suit != null ? 46 : 36; _camera.Position = new Vector3(0, _suit != null ? 1.08f : 1.12f, 3.9f); }
+        if (_suit is { } suit)
+        {
+            if (_suitMaterial == null) _suitMaterial = FursuitPaint.Create(suit);
+            else FursuitPaint.Update(_suitMaterial, suit);
+            _figure.MaterialOverride = _suitMaterial;
+        }
+        else
+        {
+            _suitMaterial = null;
+            _figure.MaterialOverride = HumanMeshBuilder.FigureMaterial();
+        }
     }
 
     public override void _Ready() => SetProcess(_viewport != null);

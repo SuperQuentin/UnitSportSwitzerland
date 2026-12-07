@@ -179,6 +179,30 @@ public static class Fursuits
         return Fursuit.Decode(v);
     }
 
+    /// <summary>A made-up suit for the builder's Randomise: random parts, colours, a few tunes and up to three paint layers.</summary>
+    public static Fursuit Roll(System.Random rng)
+    {
+        T Pick<T>() where T : struct, Enum { var all = Enum.GetValues<T>(); return all[rng.Next(all.Length)]; }
+        Rgb Col(float s0, float s1, float v0, float v1)
+        {
+            var c = Color.FromHsv((float)rng.NextDouble(), s0 + (s1 - s0) * (float)rng.NextDouble(), v0 + (v1 - v0) * (float)rng.NextDouble());
+            return new((byte)(c.R * 255f + 0.5f), (byte)(c.G * 255f + 0.5f), (byte)(c.B * 255f + 0.5f));
+        }
+        var accent = Col(0.25f, 0.85f, 0.25f, 0.85f);
+        var layers = new List<PaintLayer>();
+        for (int i = rng.Next(4); i > 0; i--)
+            layers.Add(new(Pick<FursuitRegion>(), Pick<FursuitPattern>(), i % 2 == 0 ? accent : Col(0f, 0.3f, 0.8f, 0.95f), (byte)rng.Next(2, 10), (byte)rng.Next(0, 8), true));
+        return Huge(new Fursuit
+        {
+            Head = Pick<FursuitHead>(), Ears = Pick<FursuitEars>(), Muzzle = Pick<FursuitMuzzle>(), Tail = Pick<FursuitTail>(),
+            Tufts = Pick<FursuitTufts>(), Paws = Pick<FursuitPaws>(), Legs = Pick<FursuitLegs>(), Build = Pick<FursuitBuild>(),
+            EyeColour = (byte)rng.Next(Appearance.EyeColours.Length),
+            Main = Col(0.35f, 0.9f, 0.55f, 0.95f), Secondary = Col(0f, 0.3f, 0.8f, 0.95f), Accent = accent, Pads = Col(0.2f, 0.6f, 0.15f, 0.45f),
+        }.WithLayers(layers)
+            .WithTune(Fursuit.Tune.EarSize, (byte)rng.Next(100, 170)).WithTune(Fursuit.Tune.TailFluff, (byte)rng.Next(100, 170))
+            .WithTune(Fursuit.Tune.TailLength, (byte)rng.Next(100, 160)).WithTune(Fursuit.Tune.Belly, (byte)rng.Next(100, 160)));
+    }
+
     /// <summary>A preset by seed (bots, crowds): deterministic, its eye colour and its ears and tail varied a little.</summary>
     public static Fursuit ForSeed(int seed)
     {

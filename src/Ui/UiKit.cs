@@ -176,9 +176,9 @@ public static class UiKit
 
     // ---- setting rows ---------------------------------------------------------------------------
 
-    private const float ControlWidth = 300;
+    internal const float ControlWidth = 300;
 
-    private static HBoxContainer Row(string name, string? hint = null)
+    internal static HBoxContainer Row(string name, string? hint = null)
     {
         var row = HBox(16);
         row.CustomMinimumSize = new Vector2(0, 40);
@@ -245,10 +245,10 @@ public static class UiKit
     /// <summary>
     /// A slider with its value written beside it. The world re-applies only once the drag is let
     /// go, so dragging the render distance does not start forty ring evaluations; keyboard and
-    /// pad steps (which never raise DragEnded) commit at once.
+    /// pad steps (which never raise DragEnded) commit at once. <paramref name="commit"/> replaces <see cref="GameSettings.Commit"/> (the Fursuit page saves its own key).
     /// </summary>
     public static HBoxContainer SliderRow(Container into, string name, double min, double max, double step,
-        double value, Action<double> set, Func<double, string> describe, string? hint = null)
+        double value, Action<double> set, Func<double, string> describe, string? hint = null, Action? commit = null)
     {
         var row = Row(name, hint);
         var right = HBox(12);
@@ -271,18 +271,18 @@ public static class UiKit
         valueLabel.MouseFilter = Control.MouseFilterEnum.Pass;
         bool dragging = false;
         slider.DragStarted += () => dragging = true;
-        slider.DragEnded += changed => { dragging = false; if (changed) Commit(slider.Value, set); };
+        slider.DragEnded += changed => { dragging = false; if (changed) Commit(slider.Value, set, commit); };
         slider.ValueChanged += v =>
         {
             valueLabel.Text = describe(v);
             valueLabel.TooltipText = describe(v);
-            if (!dragging) Commit(v, set);
+            if (!dragging) Commit(v, set, commit);
             else
             {
                 // heard while dragging: the volume sliders take the value at once (bus volumes are
                 // cheap); everything else, and the save, waits for the release (#375)
                 set(v);
-                Audio.SfxBus.ApplyVolumes();
+                if (commit == null) Audio.SfxBus.ApplyVolumes();
             }
         };
         right.AddChild(slider);
@@ -292,10 +292,10 @@ public static class UiKit
         return row;
     }
 
-    private static void Commit(double v, Action<double> set)
+    private static void Commit(double v, Action<double> set, Action? commit = null)
     {
         set(v);
-        GameSettings.Current.Commit();
+        (commit ?? GameSettings.Current.Commit)();
     }
 
     /// <param name="commit">What applies the change; the default <see cref="GameSettings.Commit"/> saves every setting.</param>
