@@ -1355,3 +1355,214 @@
 126.6	Birthday / Cake, slices left - 3 left
 56.3	Birthday / Cake, slices left - 1 left
 496	Birthday / Gift
+736.8	Cars / Lunar terrain vehicle
+637.7	Cars / Lunar terrain vehicle (parked)
+8104.9	Cars / Pressurised rover
+8013.4	Cars / Pressurised rover (parked)
+11	Figures / Hat - SpaceHelmet
+1916.7	Furniture / HangarBench
+400	Furniture / SuitRack
+40.9	Fursuits / Big head, long muzzle
+54.2	Fursuits / Build Chubby
+54.2	Fursuits / Build Padded
+54.2	Fursuits / Build Slim
+54.2	Fursuits / Build Standard
+54.2	Fursuits / Charcoal
+77.5	Fursuits / Cream and grey
+56.4	Fursuits / Dressed - Running
+56.8	Fursuits / Dressed - Skinned, aiming
+54.2	Fursuits / Dressed - Skinned, walking
+124.1	Fursuits / Dressed - T-shirt, jeans and sneakers
+54.2	Fursuits / Dressed - Walking
+459	Fursuits / Dressed - Witch hat
+118.5	Fursuits / Ears - Cat
+54.2	Fursuits / Ears - Fin
+127.3	Fursuits / Ears - Floppy
+151.5	Fursuits / Ears - Fox
+43.4	Fursuits / Ears - Horns
+93.4	Fursuits / Ears - Horse
+196.2	Fursuits / Ears - Long
+227.4	Fursuits / Ears - Mouse
+54.2	Fursuits / Ears - None
+119.6	Fursuits / Ears - Pointed
+87.1	Fursuits / Ears - Round
+142	Fursuits / Ears - Tall
+126.3	Fursuits / Ears - Wolf
+54.2	Fursuits / Kemono, Digitigrade
+54.2	Fursuits / Kemono, Plantigrade
+151.5	Fursuits / Muzzles - Beak
+151.5	Fursuits / Muzzles - Bear
+151.5	Fursuits / Muzzles - Bunny
+151.5	Fursuits / Muzzles - Cat
+151.5	Fursuits / Muzzles - Dog
+151.5	Fursuits / Muzzles - Fox
+151.5	Fursuits / Muzzles - Horse
+151.5	Fursuits / Muzzles - None
+151.5	Fursuits / Muzzles - Reptile
+151.5	Fursuits / Muzzles - Short
+151.5	Fursuits / Muzzles - Wolf
+151.5	Fursuits / Patterns - Gradient
+151.5	Fursuits / Patterns - Hearts
+151.5	Fursuits / Patterns - Mask
+151.5	Fursuits / Patterns - Patch
+151.5	Fursuits / Patterns - Rosettes
+151.5	Fursuits / Patterns - Solid
+151.5	Fursuits / Patterns - Speckles
+151.5	Fursuits / Patterns - Spots
+151.5	Fursuits / Patterns - Stars
+151.5	Fursuits / Patterns - Stripes
+151.5	Fursuits / Patterns - Tabby
+151.5	Fursuits / Patterns - Tips
+151.5	Fursuits / Paws - Bare
+151.5	Fursuits / Paws - Clawed
+159	Fursuits / Paws - Hooves
+151.5	Fursuits / Paws - Mitten
+151.5	Fursuits / Paws - Round
+82.7	Fursuits / Preset - Horse
+87.1	Fursuits / Preset - Kemono bear
+196.2	Fursuits / Preset - Kemono bunny
+118.5	Fursuits / Preset - Kemono cat
+151.5	Fursuits / Preset - Kemono fox
+65.2	Fursuits / Preset - Tiger
+95.7	Fursuits / Preset - Toonie dog
+52.9	Fursuits / Preset - Toonie raccoon
+92.2	Fursuits / Preset - Wolf
+77.5	Fursuits / SemiReal, Digitigrade
+77.5	Fursuits / SemiReal, Plantigrade
+131.7	Fursuits / Sheet - Head types, Digitigrade
+131.7	Fursuits / Sheet - Head types, Plantigrade
+67.9	Fursuits / Small head, big paws, deep pads
+151.5	Fursuits / Tails - Bunny
+151.5	Fursuits / Tails - Cat
+151.5	Fursuits / Tails - Dog
+151.5	Fursuits / Tails - Fox
+151.5	Fursuits / Tails - Horse
+151.5	Fursuits / Tails - Lizard
+151.5	Fursuits / Tails - None
+151.5	Fursuits / Tails - Raccoon
+151.5	Fursuits / Tails - Squirrel
+151.5	Fursuits / Tails - Wolf
+151.5	Fursuits / Tufts - Cheeks
+165.5	Fursuits / Tufts - Crest
+164.9	Fursuits / Tufts - Forelock
+151.5	Fursuits / Tufts - Mane
+155.6	Fursuits / Tufts - Mullet
+151.5	Fursuits / Tufts - None
+877	Moon / Flag (China)
+3021.1	Moon / Flag (Esa)
+501.1	Moon / Flag (India)
+5971.7	Moon / Flag (Japan)
+3466.1	Moon / Flag (Switzerland)
+5843	Moon / Flag (Us)
+522	Moon / Flag (Ussr)
+5858.7	Moon / FlagFallen
+5843	Moon / FlagUs
+160	Moon / LunaRampStage
+31510.7	Moon / RocketWreck
+450.4	Moon colony / Biodome (Cold War, overgrown)
+21200	Moon colony / Can (Abandoned)
+21200	Moon colony / Can (Artemis)
+21200	Moon colony / Can (ColdWar)
+21200	Moon colony / Can (Ilrs)
+21200	Moon colony / Can (MoonVillage)
+29495.7	Moon colony / Can, side door (Artemis)
+89037.6	Moon colony / Hangar (Artemis)
+316550	Moon colony / Hub (Artemis)
+15488.1	Moon colony / Landing pad
+12100	Moon colony / Moondust dome
+302291.8	Moon colony / Stack (Moon Village)
+10964.4	Moon colony / Stair tower (12 m)
+3036	Moon colony / Terminal
+3036	Moon colony / Terminal (Cold War)
+328.1	Moon industry / Crew lander
+1800	Moon industry / Lattice mast
+33.1	Moon industry / Mass driver (120 m)
+2047.9	Moon industry / Ore bins
+21471	Moon rooms / Can: Airlock
+22095.6	Moon rooms / Can: Galley
+22095.6	Moon rooms / Can: Gym
+21912.2	Moon rooms / Can: Lab
+21925	Moon rooms / Can: Medbay
+22003.9	Moon rooms / Can: Quarters
+21471	Moon rooms / Can: Storage
+22023.8	Moon rooms / Can: Workshop
+29522.6	Moon rooms / Can: lab, side door
+29614.2	Moon rooms / Can: quarters, side door
+42665	Moon rooms / Dome: greenhouse
+42665	Moon rooms / Dome: storage
+290073.4	Moon rooms / Hangar: garage
+322654	Moon rooms / Hub: control
+303283	Moon rooms / Stack: quarters
+1856.7	Moon rooms / Tube
+637.7	Moon rovers / Lunar terrain vehicle
+8013.4	Moon rovers / Pressurised rover
+3953.5	Railway / Board CatenaryEnd
+4610	Railway / Board CatenaryOff
+3841.5	Railway / Board CatenaryOn
+4698	Railway / Board PantographDown
+3593.5	Railway / Board PantographUp
+10354.7	Railway / Board SpeedAnnounce
+13418.1	Railway / Board SpeedEnd
+10354.7	Railway / Board SpeedExecute
+484.5	Railway / Buffer stop
+654.2	Railway / Buffer stop metre gauge
+34950.2	Railway / Diamond crossing
+31957.7	Railway / Double slip
+4054.6	Railway / Kilometre post
+1536123	Railway / Platform P55
+246	Railway / Signal CombinedL Clear
+96	Railway / Signal CombinedN Speed60
+96	Railway / Signal CombinedN Stop
+96	Railway / Signal DistantL Warning
+96	Railway / Signal MainL Speed40
+96	Railway / Signal MainL Speed90
+96	Railway / Signal MainL Stop
+11291.3	Railway / Station clock
+12610.6	Railway / Turnout R190 metre gauge
+14715.8	Railway / Turnout R300 left
+12280.4	Railway / Turnout R300 right
+12280.4	Railway / Turnout thrown
+37.5	Traffic / Bus, Blue
+37.5	Traffic / Bus, Green
+37.5	Traffic / Bus, Red and white
+37.5	Traffic / Bus, Yellow
+37.5	Traffic / Bus, signs: 8 Grand-Saconnex, Palexpo
+37.5	Traffic / Bus, signs: 8 Veyrier, douane
+376587	Trains / EW IV Bt control car
+335598	Trains / EW IV coach
+1230.3	Trains / Eanos open wagon
+629824	Trains / Metre gauge (MGB style)
+223277.4	Trains / Metre-gauge end car
+203949.6	Trains / Metre-gauge middle car
+25.1	Trains / RABe 523 cab dials, 118 km/h under 110, braking
+338735	Trains / RABe 523 end car
+336817.7	Trains / RABe 523 end car, doors open
+203395.6	Trains / RABe 523 middle car
+203395.6	Trains / RABe 523 middle car (no pantograph)
+269571	Trains / Re 420
+175597.6	Trains / Re 460
+61.8	Trains / Re 460 cab dials, standing in emergency, doors open
+175597.6	Trains / Re 460 with its doors open and pantograph down
+1388110	Trains / SBB Cargo freight (Re 420 and wagons)
+1885671	Trains / SBB InterCity (Re 460 and EW IV)
+1071058	Trains / SBB regional (RABe 523 FLIRT)
+560215.1	Trains / Sgns container flat
+3.3	Unlisted / TrainMeshBuilder.LeverMesh
+298011.6	Vehicles / Transit - Bus12
+298011.6	Vehicles / Transit - Bus12, doors open, poles up
+426940.6	Vehicles / Transit - Bus18
+426940.6	Vehicles / Transit - Bus18, doors open, poles up
+1341036	Vehicles / Transit - TramFlexity
+1341034	Vehicles / Transit - TramFlexity, doors open, poles up
+1421414	Vehicles / Transit - TramTango
+1421412	Vehicles / Transit - TramTango, doors open, poles up
+518940.4	Vehicles / Transit - Trolleybus18
+518940.4	Vehicles / Transit - Trolleybus18, doors open, poles up
+2304	World / Next-stops display
+47.1	World / Stop furniture - ShelterGlass
+95.1	World / Stop furniture - ShelterGlassLong
+576	World / Stop furniture - ShelterWood
+95.1	World / Stop furniture - Town stop
+576	World / Stop furniture - Village stop
+6127.4	World / Travel signs - PostAuto sign locked
+6127.4	World / Travel signs - PostAuto sign unlocked
