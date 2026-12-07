@@ -39,7 +39,7 @@ public enum FursuitBuild : byte { Standard, Padded, Chubby, Slim }
 public enum FursuitRegion : byte
 {
     WholeBody, Head, Muzzle, Cheeks, EyePatch, InnerEars, EarTips, HairTufts, NeckChest, Belly, Back,
-    Arms, HandsPaws, Pads, Legs, Feet, Tail, TailTip,
+    Arms, HandsPaws, Pads, Legs, Feet, Tail, TailTip, HeadTop,
 }
 
 /// <summary>How a paint layer is drawn. Append only.</summary>
@@ -220,7 +220,7 @@ public sealed class Fursuit : IEquatable<Fursuit>
         {
             int o = HeaderLength + i * LayerLength;
             byte f = b[o + 5];
-            layers[i] = new(Clamp<FursuitRegion>(b[o], (int)FursuitRegion.TailTip), Clamp<FursuitPattern>(b[o + 1], (int)FursuitPattern.Stars),
+            layers[i] = new(Clamp<FursuitRegion>(b[o], (int)FursuitRegion.HeadTop), Clamp<FursuitPattern>(b[o + 1], (int)FursuitPattern.Stars),
                 GetRgb(b, o + 2), (byte)(f & 15), (byte)(f >> 4 & 7), (f & 1 << 7) != 0);
         }
         return new Fursuit

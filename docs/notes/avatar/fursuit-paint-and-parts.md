@@ -5,3 +5,4 @@
 - Apply a suit: `SkinnedFigure.Show(new FigureLook(palette with { Fursuit = suit }))` swaps the material itself; static meshes use `MaterialOverride = FursuitPaint.MaterialFor(suit)`.
 - Tail: 5 extra bones after the skirt bones (`TailBones`, part 13), sway from `TailSway` (walk phase, idle, turn lean), neutral by default so `--skincheck` sees the rest pose.
 - Presets: `Fursuits.Presets` (10) and `Fursuits.ForSeed(n)`.
+- Polish: region HeadTop (18, skull above the eyes, appended); white suits and markings are warm off-white (#EAE4D8 to #EEE2CC), pure white blows out under the toon light; Tabby is wide, soft and low-contrast (cat: Back + HeadTop + Tail only); inner ears are a rounded teardrop inset. Viewer: yaw 0 is the BACK for every figure, use `--modelsyaw 180` for faces.

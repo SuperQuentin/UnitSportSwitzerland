@@ -155,6 +155,9 @@ bool fur_covers(int r, int t, vec3 p, vec4 face) {
     if (r == 17) {
         return t == 17;
     }
+    if (r == 18) {   // the top of the head: the skull above the eyes
+        return t == 1 && p.y > face.x + 0.03;
+    }
     return false;
 }
 
@@ -212,14 +215,14 @@ float fur_pattern(int k, int t, vec3 p, vec3 n, float size, float off, vec4 face
         return 1.0;
     }
     if (k == 1 || k == 8) {   // stripes, tabby: wobbling lines
-        float period = 0.06 + 0.14 * sz;
+        float period = k == 8 ? 0.12 + 0.2 * sz : 0.06 + 0.14 * sz;
         float u = fur_u(t, p, tail) / period + o;
         if (k == 8) {
-            u += noise3(p * 14.0) * 0.8 + sin(p.y * 22.0) * 0.12;
+            u += noise3(p * 9.0) * 0.5 + sin(p.y * 14.0) * 0.08;
         }
         float f = abs(fract(u) - 0.5) * 2.0;
-        float w = k == 8 ? 0.18 : 0.32;
-        return 1.0 - smoothstep(w, w + 0.12, f);
+        float w = k == 8 ? 0.22 : 0.32;
+        return 1.0 - smoothstep(w, w + (k == 8 ? 0.3 : 0.12), f);
     }
     if (k == 2 || k == 3 || k == 9) {   // spots, rosettes, speckles
         float cell = k == 9 ? 0.016 + 0.02 * sz : 0.035 + 0.12 * sz;

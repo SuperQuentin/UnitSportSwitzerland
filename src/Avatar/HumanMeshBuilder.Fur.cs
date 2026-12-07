@@ -284,8 +284,10 @@ public static partial class HumanMeshBuilder
                 Span<Vector2> ir = stackalloc Vector2[top];
                 for (int i = 0; i < top; i++)
                 {
+                    // a soft teardrop inset: narrower than the shell and rounding off toward the tip, never reaching its edge
+                    float u = top > 1 ? i / (float)(top - 1) : 0f;
                     ic[i] = centres[i + 1];
-                    ir[i] = new Vector2(radii[i + 1].X * 0.62f, radii[i + 1].Y * 0.40f);
+                    ir[i] = new Vector2(radii[i + 1].X * 0.70f * (1f - 0.40f * u * u), radii[i + 1].Y * 0.40f);
                 }
                 using (s.Furring(FursuitRegion.InnerEars, suit))
                     FurLoft(s, ic, ir, across, inner, 8, face, thick * 0.62f);

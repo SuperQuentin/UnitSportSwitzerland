@@ -98,7 +98,8 @@ public static class Fursuits
     private static IReadOnlyList<(string, Fursuit)> BuildPresets()
     {
         var dark = C(58, 38, 32);
-        var cream = C(250, 242, 226);
+        var cream = C(238, 226, 204);   // a warm off-white: pure white blows out under the toon light
+        var white = C(234, 228, 216);
         return
         [
             ("Kemono fox", Species(FursuitHead.Kemono, FursuitLegs.Digitigrade, FursuitBuild.Padded, FursuitEars.Fox, FursuitMuzzle.Fox, FursuitTail.Fox,
@@ -108,11 +109,13 @@ public static class Fursuits
                 L(FursuitRegion.Legs, FursuitPattern.Tips, dark, 5), L(FursuitRegion.Arms, FursuitPattern.Tips, dark, 3))),
             ("Kemono cat", Species(FursuitHead.Kemono, FursuitLegs.Digitigrade, FursuitBuild.Standard, FursuitEars.Cat, FursuitMuzzle.Cat, FursuitTail.Cat,
                 FursuitTufts.None, FursuitPaws.Bare, C(238, 166, 96), cream, C(244, 168, 180), C(236, 138, 150), 2,
-                L(FursuitRegion.WholeBody, FursuitPattern.Tabby, C(200, 116, 56), 5), L(FursuitRegion.Belly, FursuitPattern.Solid, cream),
-                L(FursuitRegion.Tail, FursuitPattern.Stripes, C(200, 116, 56), 3), L(FursuitRegion.Legs, FursuitPattern.Tips, cream, 3))),
+                L(FursuitRegion.Back, FursuitPattern.Tabby, C(204, 126, 64), 8), L(FursuitRegion.HeadTop, FursuitPattern.Tabby, C(204, 126, 64), 8),
+                L(FursuitRegion.Tail, FursuitPattern.Stripes, C(204, 126, 64), 6), L(FursuitRegion.Muzzle, FursuitPattern.Solid, cream),
+                L(FursuitRegion.NeckChest, FursuitPattern.Solid, cream), L(FursuitRegion.Belly, FursuitPattern.Solid, cream),
+                L(FursuitRegion.Legs, FursuitPattern.Tips, cream, 3))),
             ("Kemono bunny", Species(FursuitHead.Kemono, FursuitLegs.Plantigrade, FursuitBuild.Padded, FursuitEars.Long, FursuitMuzzle.Bunny, FursuitTail.Bunny,
-                FursuitTufts.Cheeks, FursuitPaws.Round, C(248, 244, 240), C(255, 250, 246), C(250, 186, 196), C(240, 150, 166), 5,
-                L(FursuitRegion.Back, FursuitPattern.Patch, C(214, 200, 190), 5), L(FursuitRegion.EyePatch, FursuitPattern.Mask, C(214, 200, 190), 1))),
+                FursuitTufts.Cheeks, FursuitPaws.Round, white, C(236, 230, 220), C(240, 184, 190), C(240, 150, 166), 5,
+                L(FursuitRegion.Back, FursuitPattern.Patch, C(212, 198, 186), 5), L(FursuitRegion.EyePatch, FursuitPattern.Mask, C(212, 198, 186), 1))),
             ("Kemono bear", Species(FursuitHead.Kemono, FursuitLegs.Plantigrade, FursuitBuild.Chubby, FursuitEars.Round, FursuitMuzzle.Bear, FursuitTail.Bunny,
                 FursuitTufts.None, FursuitPaws.Round, C(156, 104, 64), C(226, 196, 154), C(226, 196, 154), C(52, 38, 34), 1,
                 L(FursuitRegion.Belly, FursuitPattern.Solid, C(226, 196, 154)), L(FursuitRegion.InnerEars, FursuitPattern.Solid, C(226, 196, 154)))),
@@ -125,20 +128,21 @@ public static class Fursuits
                 L(FursuitRegion.Belly, FursuitPattern.Stripes, C(238, 232, 160), 4), L(FursuitRegion.NeckChest, FursuitPattern.Solid, C(238, 232, 160)),
                 L(FursuitRegion.Back, FursuitPattern.Spots, C(64, 140, 84), 3))),
             ("Toonie raccoon", Species(FursuitHead.Toonie, FursuitLegs.Plantigrade, FursuitBuild.Padded, FursuitEars.Round, FursuitMuzzle.Short, FursuitTail.Raccoon,
-                FursuitTufts.Cheeks, FursuitPaws.Round, C(150, 150, 162), C(236, 236, 240), C(236, 236, 240), C(36, 32, 38), 1,
+                FursuitTufts.Cheeks, FursuitPaws.Round, C(150, 150, 162), C(226, 224, 222), C(226, 224, 222), C(36, 32, 38), 1,
                 L(FursuitRegion.EyePatch, FursuitPattern.Mask, C(54, 50, 60), 5), L(FursuitRegion.Tail, FursuitPattern.Stripes, C(54, 50, 60), 5),
                 L(FursuitRegion.Legs, FursuitPattern.Tips, C(70, 66, 76), 4), L(FursuitRegion.EarTips, FursuitPattern.Solid, C(54, 50, 60)))),
             ("Wolf", Species(FursuitHead.SemiReal, FursuitLegs.Digitigrade, FursuitBuild.Standard, FursuitEars.Wolf, FursuitMuzzle.Wolf, FursuitTail.Wolf,
-                FursuitTufts.Cheeks, FursuitPaws.Clawed, C(126, 132, 148), C(232, 232, 238), C(210, 214, 224), C(36, 34, 40), 4,
+                FursuitTufts.Cheeks, FursuitPaws.Clawed, C(126, 132, 148), C(222, 220, 216), C(222, 214, 210), C(36, 34, 40), 4,
                 L(FursuitRegion.Back, FursuitPattern.Gradient, C(70, 74, 88), 5, 3), L(FursuitRegion.EarTips, FursuitPattern.Solid, C(60, 64, 78)),
-                L(FursuitRegion.NeckChest, FursuitPattern.Solid, C(232, 232, 238)), L(FursuitRegion.Legs, FursuitPattern.Tips, C(70, 74, 88), 3))),
+                L(FursuitRegion.NeckChest, FursuitPattern.Solid, C(222, 220, 216)), L(FursuitRegion.Legs, FursuitPattern.Tips, C(70, 74, 88), 3))),
             ("Horse", Species(FursuitHead.SemiReal, FursuitLegs.Digitigrade, FursuitBuild.Standard, FursuitEars.Horse, FursuitMuzzle.Horse, FursuitTail.Horse,
                 FursuitTufts.Mane, FursuitPaws.Hooves, C(152, 92, 52), C(176, 116, 72), C(50, 32, 28), C(40, 30, 28), 1,
                 L(FursuitRegion.Legs, FursuitPattern.Tips, cream, 3), L(FursuitRegion.Muzzle, FursuitPattern.Solid, C(190, 132, 88)))),
             ("Tiger", Species(FursuitHead.SemiReal, FursuitLegs.Digitigrade, FursuitBuild.Padded, FursuitEars.Round, FursuitMuzzle.Cat, FursuitTail.Cat,
                 FursuitTufts.Cheeks, FursuitPaws.Round, C(236, 142, 48), cream, cream, C(60, 38, 38), 3,
-                L(FursuitRegion.WholeBody, FursuitPattern.Stripes, C(30, 24, 22), 6), L(FursuitRegion.Belly, FursuitPattern.Solid, cream),
-                L(FursuitRegion.NeckChest, FursuitPattern.Solid, cream), L(FursuitRegion.Tail, FursuitPattern.Stripes, C(30, 24, 22), 3),
+                L(FursuitRegion.Back, FursuitPattern.Stripes, C(30, 24, 22), 14), L(FursuitRegion.HeadTop, FursuitPattern.Stripes, C(30, 24, 22), 4),
+                L(FursuitRegion.Arms, FursuitPattern.Stripes, C(30, 24, 22), 14), L(FursuitRegion.Legs, FursuitPattern.Stripes, C(30, 24, 22), 14), L(FursuitRegion.Belly, FursuitPattern.Solid, cream),
+                L(FursuitRegion.NeckChest, FursuitPattern.Solid, cream), L(FursuitRegion.Tail, FursuitPattern.Stripes, C(30, 24, 22), 4),
                 L(FursuitRegion.EarTips, FursuitPattern.Solid, C(30, 24, 22)))),
         ];
     }
