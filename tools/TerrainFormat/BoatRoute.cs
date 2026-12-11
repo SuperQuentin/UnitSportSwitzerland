@@ -150,30 +150,38 @@ public static class BoatRoute
                 {
                     // the swing in starts where the whole hull floats (the open lake's depth there, its ends included), as near the
                     // berth's line as that is; a start chosen for the keel's depth alone left the 78 m hull's ends on the shelf
-                    var near = (E: b.E - ve * 60 + off.E * 6, N: b.N - vn * 60 + off.N * 6);
+                    // the run in straight along the berth's line from StraightIn back: the hull lies along it before its bow
+                    // reaches the pier head (a 60 m straight at Corsier left it 22 degrees across, the bow on the head's end)
+                    var near = (E: b.E - ve * StraightIn[0], N: b.N - vn * StraightIn[0]);
                     bool found = false;
-                    // as far back as the water allows: room for the turn onto the run in (a 200 m arc needs its legs)
-                    foreach (double back in SwingFrom)
+                    foreach (double straight in StraightIn)
                     {
-                        foreach (double outBy in (ReadOnlySpan<double>)[60, 100, 150, 200, 300, 400])
+                        near = (E: b.E - ve * straight, N: b.N - vn * straight);
+                        // as far back as the water allows: room for the turn onto the run in (a 200 m arc needs its legs)
+                        foreach (double back in SwingFrom)
                         {
-                            var far = (E: b.E - ve * back + off.E * outBy, N: b.N - vn * back + off.N * outBy);
-                            var leg = (E: near.E - far.E, N: near.N - far.N);
-                            double len = Math.Sqrt(leg.E * leg.E + leg.N * leg.N);
-                            var u = (E: leg.E / len, N: leg.N / len);
-                            bool hull = LandingPlanner.Depth(s, far.E, far.N) >= Deep
-                                && LandingPlanner.Depth(s, far.E - u.E * 40, far.N - u.N * 40) >= Keel
-                                && LandingPlanner.Depth(s, far.E + u.E * 40, far.N + u.N * 40) >= Keel;
-                            // the swing lies in the slow, thruster-held last stretch: its centreline floating the keel will do (Check
-                            // walks the hull over the whole route after)
-                            if (hull && Clear(s, far, near) && Clear(s, near, (b.E, b.N)))
+                            if (back < straight + 100) continue;
+                            foreach (double outBy in (ReadOnlySpan<double>)[60, 100, 150, 200, 300, 400])
                             {
-                                swing = [near];
-                                inP = far;
-                                found = true;
-                                log?.Invoke($"swing in to ({b.E:F0}, {b.N:F0}) from {back:F0} m back, {outBy:F0} m out");
-                                break;
+                                var far = (E: b.E - ve * back + off.E * outBy, N: b.N - vn * back + off.N * outBy);
+                                var leg = (E: near.E - far.E, N: near.N - far.N);
+                                double len = Math.Sqrt(leg.E * leg.E + leg.N * leg.N);
+                                var u = (E: leg.E / len, N: leg.N / len);
+                                bool hull = LandingPlanner.Depth(s, far.E, far.N) >= Deep
+                                    && LandingPlanner.Depth(s, far.E - u.E * 40, far.N - u.N * 40) >= Keel
+                                    && LandingPlanner.Depth(s, far.E + u.E * 40, far.N + u.N * 40) >= Keel;
+                                // the swing lies in the slow, thruster-held last stretch: its centreline floating the keel will do (Check
+                                // walks the hull over the whole route after)
+                                if (hull && Clear(s, far, near) && Clear(s, near, (b.E, b.N)))
+                                {
+                                    swing = [near];
+                                    inP = far;
+                                    found = true;
+                                    log?.Invoke($"swing in to ({b.E:F0}, {b.N:F0}) from {back:F0} m back, {outBy:F0} m out, straight the last {straight:F0} m");
+                                    break;
+                                }
                             }
+                            if (found) break;
                         }
                         if (found) break;
                     }
@@ -342,13 +350,15 @@ public static class BoatRoute
 
     /// <summary>What <see cref="Check"/> found on a route: the shallowest water under the hull and the tightest turn, and where.</summary>
     public readonly record struct RouteCheck(double LeastDepth, double DepthAt, (double E, double N) DepthWhere,
-        double TightestTurn, double TurnAt, (double E, double N) TurnWhere, int ShallowSpots, int TightSpots)
+        double TightestTurn, double TurnAt, (double E, double N) TurnWhere, int ShallowSpots, int TightSpots,
+        double WorstBend = 0, double BendAt = 0, int CrookedSpots = 0)
     {
-        public bool Ok => ShallowSpots == 0 && TightSpots == 0;
+        public bool Ok => ShallowSpots == 0 && TightSpots == 0 && CrookedSpots == 0;
 
         public override string ToString() =>
             $"least water under the hull {LeastDepth:F2} m at {DepthAt:F0} m ({DepthWhere.E:F0}, {DepthWhere.N:F0}), {ShallowSpots} spots too shallow ({Keel} m, {BerthKeel} m within 100 m of a berth); "
-            + $"tightest turn {TightestTurn:F0} m radius at {TurnAt:F0} m ({TurnWhere.E:F0}, {TurnWhere.N:F0}), {TightSpots} spots too tight";
+            + $"tightest turn {TightestTurn:F0} m radius at {TurnAt:F0} m ({TurnWhere.E:F0}, {TurnWhere.N:F0}), {TightSpots} spots too tight; "
+            + $"the runs in {WorstBend:F1} degrees off straight at worst (at {BendAt:F0} m), {CrookedSpots} spots over {StraightSlack} degrees in the last {StraightCheck} m";
     }
 
     /// <summary>The steamer's hull for <see cref="Check"/>: half its length and half its beam at the waterline (m).</summary>
@@ -419,7 +429,25 @@ public static class BoatRoute
                 else if (tooTight == 0 && r < tight) (tight, tightAt, tightWhere, tightMin) = (r, d, c, min);
             }
         }
-        return new RouteCheck(least, leastAt, leastWhere, tight, tightAt, tightWhere, shallow, tooTight);
+        // the run in to each berth (not the first: the route starts there) straight over its last StraightCheck m
+        int crooked = 0;
+        double worstBend = 0, bendAt = 0;
+        for (int k = 1; k < berthsAt.Count; k++)
+        {
+            double end = berthsAt[k];
+            var e0 = At(end - 10);
+            var e1 = At(end);
+            double ha = Math.Atan2(e1.E - e0.E, e1.N - e0.N);
+            for (double d = end - StraightCheck; d < end - 10; d += 5)
+            {
+                var q0 = At(d);
+                var q1 = At(d + 5);
+                double hb = Math.Atan2(q1.E - q0.E, q1.N - q0.N), bend = Math.Abs(Math.IEEERemainder(hb - ha, 2 * Math.PI)) * 180 / Math.PI;
+                if (bend > worstBend) (worstBend, bendAt) = (bend, d);
+                if (bend > StraightSlack) crooked++;
+            }
+        }
+        return new RouteCheck(least, leastAt, leastWhere, tight, tightAt, tightWhere, shallow, tooTight, worstBend, bendAt, crooked);
     }
 
     /// <summary>How far each side of a lake leg the water must still float the hull (m): the ship runs wide on a turn.</summary>
@@ -436,6 +464,16 @@ public static class BoatRoute
 
     /// <summary>How far back along the berth the swing in may start (m, the farthest whose water allows), and the radius a corner is rounded to (m).</summary>
     public static readonly double[] SwingFrom = [450, 350, 250];
+
+    /// <summary>
+    /// How far back from a berth's lane point the run in is straight along the berth's line (m), the first the water allows: the
+    /// bow (<see cref="HalfLength"/> ahead) reaches the pier head's aft end (~14 m short of the berth) ~50 m out, and the hull needs
+    /// room to settle on the line after the swing's arc (each arc takes at most half a leg).
+    /// </summary>
+    public static readonly double[] StraightIn = [150, 120, 90];
+
+    /// <summary>The run in's last metres to a berth that must be straight (m), and how far off straight they may turn (degrees).</summary>
+    public const double StraightCheck = 70, StraightSlack = 3;
     public const double TurnRadius = 200;
 
     /// <summary>

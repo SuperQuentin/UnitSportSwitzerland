@@ -143,6 +143,8 @@ public partial class SteamerService : Node
         private VehicleState? _boarding;
         private bool _retried, _backPulse;
         private double _backUntil;
+        /// <summary>Since when its telegraph has stood ahead (NaN: not ahead): the paddles take <see cref="SteamerPilot.Lag"/> to bite.</summary>
+        private double _aheadSince = double.NaN;
         /// <summary>Its record with the boarding contract (#2105) while it sails: doors, dwell, riders, seats.</summary>
         private TransitService.Vehicle? _transit;
         /// <summary>The contract's line: every pattern's landings in order, one after another (a shuttle's out and back).</summary>
@@ -480,8 +482,11 @@ public partial class SteamerService : Node
             if (ship.State.Grounded) AgroundSteps++;
             float toGo = (float)stops[Stop].DistanceM - pilot.Progress;
             Assist(ship, origin, pilot.Progress, toGo, speed, dt);
-            // stopped dead short of the landing with the paddles turning ahead: held by something (the bed, a pier)
-            if (Mathf.Abs(speed) < 0.15f && ship.Order > 0 && toGo > SteamerPilot.Berthed)
+            // stopped dead short of the landing with the paddles turning ahead: held by something (the bed, a pier); not while the
+            // paddles are still taking up an order from rest (put on the water stopped, it counted as held fast before they bit)
+            if (ship.Order <= 0) _aheadSince = double.NaN;
+            else if (double.IsNaN(_aheadSince)) _aheadSince = now;
+            if (Mathf.Abs(speed) < 0.15f && ship.Order > 0 && now - _aheadSince > SteamerPilot.Lag + 5 && toGo > SteamerPilot.Berthed)
             {
                 if (double.IsNaN(StuckSince)) StuckSince = now;
                 else if (now - StuckSince > 20 && Stucks == 0 || now - StuckSince > 20 && (int)((now - StuckSince) / 60) > Stucks - 1)

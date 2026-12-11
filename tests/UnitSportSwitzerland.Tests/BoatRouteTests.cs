@@ -57,6 +57,15 @@ public class BoatRouteTests
         Assert.Equal((pts[0].E, pts[0].N), lane);
         Assert.Equal((pts[^1].E, pts[^1].N), (3000 + BoatRoute.Overrun, 300 - BoatRoute.Standoff));
         Assert.True(at[1] > 0);
+        // the run in is straight along the berth over its last metres: the hull lies along it before the bow reaches the pier head
+        var check = BoatRoute.Check(pts, at, new Lake());
+        Assert.True(check.CrookedSpots == 0, check.ToString());
+        // a route that swings in over the last 40 m fails the check
+        var bent = new List<(double E, double N, double Z)>();
+        for (int i = 0; i <= 20; i++) bent.Add((1000 + i * 20, 600, Water));
+        for (int i = 1; i <= 4; i++) bent.Add((1400 + i * 10, 600 - i * 6, Water));
+        double end = 400 + 4 * Math.Sqrt(136);
+        Assert.True(BoatRoute.Check(bent, [0, end], new Lake()).CrookedSpots > 0);
     }
 
     [Fact]
