@@ -18,6 +18,9 @@ players walk aboard through #2105's boarding contract (`world/transit-boarding`)
   - **Coming in:** always bow along the berth's heading, with its pier head aft of the paddle boxes; come in the other way round, the
     paddle box hit the head leaving ahead. The run in is a swing from the lake side, starting where the whole hull floats (4 m deep,
     its ends 2.3 m), first 60 m out.
+  - **The lane point** (`Berth.Lane`): at a pier the route comes in and leaves 4.5 m off the berth, away from the pier, and 5 m past
+    it. The paddle box stands 3.7 m beyond the hull; on the berth's own line it met the head's end 20 m short (Bellevue). The stop's
+    `Pos` stays the berth: the mooring pulls the hull in sideways onto it.
   - **Out of a terminus:** ahead, then round a half circle offshore (160/220/300 m) on the deeper side.
   - **Between:** an A* over 25 m cells at least 4 m deep (shallower costs more; near either end 2.3 m will do), pulled straight
     where 2.3 m runs all along, resampled every 20 m.
@@ -48,7 +51,7 @@ players walk aboard through #2105's boarding contract (`world/transit-boarding`)
   - **Braking:** for the paddles' ~15 s lag (`StopSpeed`).
   - **Cruise:** HALF AHEAD's 6.0 m/s.
 - **Docking assist:** within 150 m of a landing under 3 m/s, bow and stern thrusters (CGN's restored steamers have them) push it onto
-  the route's line and turn it along. Alongside, it is moored at its berth (`BoatDynamics.Moor`).
+  the route's line and turn it along. Alongside, it is moored at its berth, the stop's `Pos` (`BoatDynamics.Moor`).
 - **Held fast** away from a landing for 15 s: it backs off astern 20 s, then on again. Stuck within 60 m of the landing: taken as
   alongside.
 - **`SteamerSigns`** (every peer): "N4 → Corsier GE" on each paddle box's board (`Label3D`), from the transit record and the line
@@ -68,3 +71,4 @@ What the runs found, in order:
 4. Grounding turning round at a terminus.
 5. The bow on the pier head, and the paddle box on it come in backwards.
 6. The shelf on the straight run in.
+7. The port paddle box on the pier head's aft end, 20 m short of Bellevue's berth (runs 17-18): the lane point.
