@@ -205,12 +205,16 @@ public static partial class SignalTestRegion
 
     /// <summary>
     /// A design built in memory's endpoints (#2085, #2069's <see cref="DesignBuild"/>): the same generators and destinations the
-    /// file build writes beside its tiles (<see cref="WriteTraffic"/>), from the built tiles' lights and the design's own roads.
+    /// file build writes beside its tiles (<see cref="WriteTraffic"/>), from the built tiles' lights and the design's own roads; and
+    /// buses (#2181, the web app only: the game's file has none) on every arm whose approach has a bus lane.
     /// </summary>
     public static List<RegionEndpoint> Endpoints(DesignBuild built, Action<string>? log = null) =>
-        Endpoints(ReadLights(built.RoadTiles, JunctionsOf(built.Compiled.Design)), built.Compiled.Roads, log);
+        Endpoints(ReadLights(built.RoadTiles, JunctionsOf(built.Compiled.Design)), built.Compiled.Roads, log, buses: true);
 
-    private static List<RegionEndpoint> Endpoints(IReadOnlyList<Lights> lights, List<CompiledRoad> lines, Action<string>? log)
+    /// <summary>A bus every 2.5 minutes from each arm with a bus lane (#2181: a busy urban line's headway, both ways).</summary>
+    private const float BusPerMinute = 0.4f;
+
+    private static List<RegionEndpoint> Endpoints(IReadOnlyList<Lights> lights, List<CompiledRoad> lines, Action<string>? log, bool buses = false)
     {
         var roads = new LineGraph(lines.Where(l => !l.IsTrack).Select(l => l.Points));
         // each junction's nodes: its node, or a junction of several (#1161: a divided road's carriageways, merged into one core,
@@ -326,7 +330,8 @@ public static partial class SignalTestRegion
         // ids of endpoints not written (an arm with nothing in or out) are simply unused
 
         nextId = Corners(lights, ends, list, nextId);
-        Trams(lines, list, nextId);
+        nextId = Trams(lines, list, nextId);
+        if (buses) Buses(ordered, list, nextId);
         return list;
     }
 
@@ -365,6 +370,24 @@ public static partial class SignalTestRegion
     /// track's where its trams keep right (the parallel track on their left, as the region draws its pairs): a generator heading in
     /// there, a destination at the other end. A tram every <see cref="TramHeadwayMinutes"/> min each way.
     /// </summary>
+    /// <summary>
+    /// Buses (#2181): an endpoint at each arm end whose approach has a bus lane, sending <see cref="BusPerMinute"/> to the others
+    /// alike and taking theirs (a line along the bus street, both ways; a bus turning off it uses the car lanes).
+    /// </summary>
+    private static void Buses(List<ArmEnd> ordered, List<RegionEndpoint> list, int nextId)
+    {
+        var ends = ordered.Where(x => x.Lights.Approaches.TryGetValue(x.Arm, out var a) && a.Lanes.Any(l => l.Kind == ApproachLaneKind.Bus)).ToList();
+        if (ends.Count < 2) return;
+        int first = nextId;
+        for (int i = 0; i < ends.Count; i++)
+        {
+            var x = ends[i];
+            var shares = Enumerable.Range(0, ends.Count).Where(k => k != i).Select(k => (first + k, 1f / (ends.Count - 1))).ToArray();
+            list.Add(new RegionEndpoint(first + i, EndpointMode.Bus, x.At.E, x.At.N, x.HeadingIn, true, true, BusPerMinute, shares,
+                x.Lights.Name, ArmName(x.Lights.Plan, x.Arm)));
+        }
+    }
+
     private static int Trams(List<CompiledRoad> lines, List<RegionEndpoint> list, int nextId)
     {
         var trams = lines.Where(l => l.IsTrack && (l.Flags & RoadFlags.Tramway) != 0).ToList();

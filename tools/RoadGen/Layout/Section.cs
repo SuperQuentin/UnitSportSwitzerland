@@ -240,7 +240,7 @@ public sealed class Section
         for (int j = 0; j < n; j++)
         {
             var s = x.Strips[junctionAtEnd ? j : n - 1 - j];
-            var way = s.Travel == 0 || s.Kind is not (StripKind.CarLane or StripKind.BikeLane) ? StripWay.None
+            var way = s.Travel == 0 || s.Kind is not (StripKind.CarLane or StripKind.BikeLane or StripKind.BusLane) ? StripWay.None
                 : (s.Travel > 0) == junctionAtEnd ? StripWay.In : StripWay.Out;
             strips.Add(new Strip(s.Kind, s.WidthCm / 100.0, way, Id: j + 1));
         }

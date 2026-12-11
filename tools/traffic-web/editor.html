@@ -136,6 +136,10 @@
   .strip.median { background: repeating-linear-gradient(135deg, #5d6168 0 6px, #e8e8e8 6px 8px); border-left: 2px solid #e8e8e8; }
   .strip.island { background: #a9a59b; border-left: 2px solid #3c3f44; }
   .strip.bikeLane.back { background: #555960; }
+  /* #2181: a bus lane, warmed asphalt between solid yellow lines, "BUS" and its way written in it */
+  .strip.busLane { background: #6b5c57; font-size: var(--tiny); font-weight: 600; color: #f2d33a; border-left: 2px solid #f2d33a; }
+  .strip.busLane + .strip { border-left: 2px solid #f2d33a; }
+  .strip.busLane.back { background: #645552; }
   .strip small { display: block; position: absolute; bottom: 2px; font-size: 10px; color: rgba(255, 255, 255, 0.85); pointer-events: none; }
   .strip.sidewalk small, .strip.island small { color: #3c3f44; }
   .section.edit { position: relative; height: 64px; overflow: visible; }
@@ -159,6 +163,7 @@
   .swatch.sidewalk { background: #cfccc4; } .swatch.bikePath { background: #9a7f6e; } .swatch.verge, .swatch.buffer { background: #6f8f4e; }
   .swatch.parking { background: #4f5359; outline: 1px solid #e8e8e8; } .swatch.bikeLane { background: #5d6168; outline: 2px dashed #f2d33a; }
   .swatch.median { background: repeating-linear-gradient(135deg, #5d6168 0 3px, #e8e8e8 3px 4px); } .swatch.island { background: #a9a59b; }
+  .swatch.busLane { background: #6b5c57; outline: 2px solid #f2d33a; }
   .swatch.tram { background: repeating-linear-gradient(90deg, #5d6168 0 3px, #3a2f27 3px 4px); }
   .pieces { display: flex; gap: 2px; height: 22px; margin: 6px 0; }
   .piece { min-height: 0; padding: 0; border-radius: 4px; background: rgba(250, 184, 26, 0.35); border: 1px solid rgba(250, 184, 26, 0.6); }

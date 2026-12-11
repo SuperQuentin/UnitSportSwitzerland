@@ -55,13 +55,13 @@ function stepper(field: string, value: number | undefined, label: string, member
 /** The cross section drawn as strips, widths to scale, with each lane's direction and arrows. */
 export function sectionDiagram(sec: Section): string {
   const total = Math.max(sec.width, 1);
-  const label: Record<string, string> = { sidewalk: "walk", track: "bike", bikeLane: "bike", lane: "", tram: "tram", parking: "P",
+  const label: Record<string, string> = { sidewalk: "walk", track: "bike", bikeLane: "bike", lane: "", busLane: "BUS", tram: "tram", parking: "P",
     verge: "", buffer: "", median: "", island: "" };
   const arrows = (t?: string[]) => (t ?? []).map(a => ({ left: "↰", through: "↑", right: "↱", slight_left: "↖", slight_right: "↗",
     sharp_left: "↲", sharp_right: "↳", reverse: "↶" } as Record<string, string>)[a] ?? "").join("");
   const cells = sec.strips.map((s, i) => {
-    const text = s.kind === "lane" ? (arrows(s.turns) || (s.dir > 0 ? "↑" : "↓")) : label[s.kind] ?? s.kind;
-    const turn = (s.kind === "lane" || s.kind === "bikeLane") && s.dir < 0 ? " back" : "";
+    const text = s.kind === "lane" ? (arrows(s.turns) || (s.dir > 0 ? "↑" : "↓")) : s.kind === "busLane" ? `BUS ${s.dir < 0 ? "↓" : "↑"}` : label[s.kind] ?? s.kind;
+    const turn = (s.kind === "lane" || s.kind === "bikeLane" || s.kind === "busLane") && s.dir < 0 ? " back" : "";
     const width = sec.explicit && s.width * 200 / total >= 22 ? `<small>${m2(s.width)}</small>` : "";
     return `<div class="strip ${s.kind}${turn}" style="flex:${s.width}" data-si="${i}" title="${esc(s.kind)} ${m2(s.width)} m">${esc(text)}${width}</div>`;
   }).join("");
@@ -114,8 +114,8 @@ function crossSection(r: Road, stretch: number | undefined, errors: DesignError[
     const kindSel = `<select data-sk="${i}" aria-label="Strip ${i + 1} kind" title="profile[${i}].kind">${kinds.map(([k, v]) => `<option value="${k}"${k === s.kind ? " selected" : ""}>${esc(v.label)}</option>`).join("")}${b ? "" : `<option selected>${esc(s.kind)}</option>`}</select>`;
     const width = `<input type="number" step="0.05" min="${b?.least ?? 0.1}" max="${b?.most ?? 60}" data-sw="${i}" value="${m2(s.width)}" aria-label="Strip ${i + 1} width" title="profile[${i}].width: metres (${b ? `${b.least} to ${b.most}` : "?"})">`;
     let travel = "";
-    if (s.kind === "lane" || s.kind === "bikeLane") {
-      const t = s.travel ?? (s.kind === "lane" ? "forward" : "");
+    if (s.kind === "lane" || s.kind === "bikeLane" || s.kind === "busLane") {
+      const t = s.travel ?? (s.kind === "bikeLane" ? "" : "forward");
       const label = t === "forward" ? "↑ fwd" : t === "backward" ? "↓ back" : "side's";
       travel = `<button class="travel" data-st="${i}" title="profile[${i}].travel: forward (the drawing direction), backward${s.kind === "bikeLane" ? ", or the side's (keep right)" : ""}">${label}</button>`;
     }
@@ -431,9 +431,9 @@ function wire(el: HTMLElement, api: PanelApi) {
     const i = Number(x.dataset.sk), strip = p[i], b = STRIP_KINDS[x.value];
     strip.kind = x.value;
     if (b) strip.width = Math.min(b.most, Math.max(b.least, strip.width));
-    if (x.value === "lane") strip.travel ??= sideTravel(p, i);
-    else delete strip.turn;
-    if (x.value !== "lane" && x.value !== "bikeLane") delete strip.travel;
+    if (x.value === "lane" || x.value === "busLane") strip.travel ??= sideTravel(p, i);
+    if (x.value !== "lane") delete strip.turn;
+    if (x.value !== "lane" && x.value !== "bikeLane" && x.value !== "busLane") delete strip.travel;
   }));
   el.querySelectorAll<HTMLInputElement>("input[data-sw]").forEach(x => x.onchange = () => {
     const v = Number(x.value);
@@ -441,7 +441,7 @@ function wire(el: HTMLElement, api: PanelApi) {
   });
   el.querySelectorAll<HTMLButtonElement>("button[data-st]").forEach(b => b.onclick = () => withProfile("Set a strip's way", p => {
     const strip = p[Number(b.dataset.st)];
-    if (strip.kind === "lane") strip.travel = strip.travel === "backward" ? "forward" : "backward";
+    if (strip.kind === "lane" || strip.kind === "busLane") strip.travel = strip.travel === "backward" ? "forward" : "backward";
     else strip.travel = strip.travel === undefined ? "forward" : strip.travel === "forward" ? "backward" : undefined;
     if (strip.travel === undefined) delete strip.travel;
   }));
@@ -511,7 +511,7 @@ function sideTravel(p: DesignStrip[], i: number): "forward" | "backward" {
 function addStrip(p: DesignStrip[], kind: string) {
   const b = STRIP_KINDS[kind];
   const strip: DesignStrip = { kind, width: b?.width ?? 1 };
-  if (kind === "lane") strip.travel = "forward";
+  if (kind === "lane" || kind === "busLane") strip.travel = "forward";
   if (!b?.carriageway) { p.push(strip); return; }
   let last = -1;
   p.forEach((x, k) => { if (STRIP_KINDS[x.kind]?.carriageway) last = k; });
