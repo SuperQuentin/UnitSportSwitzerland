@@ -365,9 +365,12 @@ public partial class SteamerService : Node
             ref var b = ref ship.State;
             if (Alongside)
             {
-                var (berth, dir) = OnRoute(origin, Pattern.Stops[Math.Min(Stop, Pattern.Stops.Count - 1)].DistanceM);
+                var stop = Pattern.Stops[Math.Min(Stop, Pattern.Stops.Count - 1)];
+                var (_, dir) = OnRoute(origin, stop.DistanceM);
                 float yaw = Mathf.Atan2(-dir.X, -dir.Z);
-                // bow along the berth, as the route brings it in (#377's landings are planned so)
+                // bow along the berth, as the route brings it in (#377's landings are planned so); the route ends off a pier, clear of
+                // its head (BoatRoute.Berth.Lane), and the lines pull it in sideways onto the berth itself (the stop's place)
+                var berth = origin.ToWorld(GlobalPos.FromEcef(stop.Pos));
                 BoatDynamics.Moor(ref b, berth with { Y = b.Position.Y }, yaw, dt);
                 return;
             }

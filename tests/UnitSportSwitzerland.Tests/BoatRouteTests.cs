@@ -40,6 +40,26 @@ public class BoatRouteTests
     }
 
     [Fact]
+    public void A_route_comes_to_a_pier_berth_off_it_clear_of_the_head_and_its_stop_is_there()
+    {
+        // heading east (90): the bow's right is south; a port-side pier (north) puts the lane south of the berth, ahead of it
+        var pier = new BoatRoute.Berth(1000, 300, 90, Water, "landing", Side: 0);
+        var lane = pier.Lane;
+        Assert.Equal(1000 + BoatRoute.Overrun, lane.E, 6);
+        Assert.Equal(300 - BoatRoute.Standoff, lane.N, 6);
+        Assert.Equal(300 + BoatRoute.Standoff, (pier with { Side = 1 }).Lane.N, 6);
+        Assert.Equal((1000.0, 300.0), (pier with { Side = -1 }).Lane);
+        // the paddle box (7.95 m out) stays clear of a head whose face is planned ~1.3 m off the hull's side (4.25 m)
+        Assert.True(BoatRoute.Standoff > 7.95 - 4.25 - 1.3 + 0.5);
+        var plan = BoatRoute.Plan([pier, new BoatRoute.Berth(3000, 300, 90, Water, "b", Side: 0)], new Lake());
+        Assert.NotNull(plan);
+        var (pts, at) = plan!.Value;
+        Assert.Equal((pts[0].E, pts[0].N), lane);
+        Assert.Equal((pts[^1].E, pts[^1].N), (3000 + BoatRoute.Overrun, 300 - BoatRoute.Standoff));
+        Assert.True(at[1] > 0);
+    }
+
+    [Fact]
     public void A_route_goes_round_the_headland_in_deep_water_and_its_berths_lie_on_it()
     {
         var lake = new Lake();

@@ -27,8 +27,42 @@ public static class BoatRoute
     /// <summary>Points along the route at most this far apart (m).</summary>
     public const double Step = 20;
 
-    /// <summary>A berth: the keel under the steamer's centre of mass (LV95), its bow's heading (degrees from grid north) and the still level.</summary>
-    public readonly record struct Berth(double E, double N, double Heading, double Level, string Source);
+    /// <summary>
+    /// A berth: the keel under the steamer's centre of mass (LV95), its bow's heading (degrees from grid north) and the still
+    /// level; <paramref name="Side"/> the side its pier is on (0 port, 1 starboard; -1 none: open water, or planned and not built).
+    /// </summary>
+    public readonly record struct Berth(double E, double N, double Heading, double Level, string Source, int Side = -1)
+    {
+        /// <summary>
+        /// Where the route comes to this berth and leaves it (#379): off it on the side away from its pier by
+        /// <see cref="Standoff"/> and <see cref="Overrun"/> ahead, so the paddle box, 3.7 m wider than the hull, comes in
+        /// clear of the pier head (on the berth's own line it ran into the head's end 20 m short, Bellevue); the lines (the
+        /// mooring) pull it the last metres in sideways. The berth itself where there is no pier.
+        /// </summary>
+        public (double E, double N) Lane
+        {
+            get
+            {
+                if (Side < 0) return (E, N);
+                double h = Heading * Math.PI / 180;
+                var (fe, fn) = (Math.Sin(h), Math.Cos(h));
+                var (re, rn) = (fn, -fe);                    // the bow's right
+                double away = Side == 0 ? 1 : -1;            // away from the pier
+                return (E + re * away * Standoff + fe * Overrun, N + rn * away * Standoff + fn * Overrun);
+            }
+        }
+    }
+
+    /// <summary>
+    /// How far off its berth, away from the pier, the route comes in (m): the paddle box stands 3.7 m beyond the hull
+    /// (<c>SteamerMeshBuilder.BoxOut</c> 7.95 against a 4.25 m half beam), and #377 plans the hull's side ~1.3 m off the head.
+    /// </summary>
+    public const double Standoff = 4.5;
+    /// <summary>
+    /// How far past its berth the route comes in (m): the paddle box lies just ahead of the head moored (0.35 m clear), so the pull
+    /// in from up to <c>SteamerPilot.Berthed</c> short still keeps it clear of the head's end.
+    /// </summary>
+    public const double Overrun = 5;
 
     /// <summary>
     /// The berth of a stop named <paramref name="name"/> at (<paramref name="e"/>, <paramref name="n"/>): the nearest landing's
@@ -44,7 +78,7 @@ public static class BoatRoute
             double d = Math.Sqrt((b.E - e) * (b.E - e) + (b.N - n) * (b.N - n));
             if (d < bestD) (best, bestD) = (l, d);
         }
-        if (best?.Berth is { } lb) return new Berth(lb.E, lb.N, lb.Heading, Level(s, lb.E, lb.N), $"landing {best.Name}");
+        if (best?.Berth is { } lb) return new Berth(lb.E, lb.N, lb.Heading, Level(s, lb.E, lb.N), $"landing {best.Name}", lb.Side);
         if (LandingPlanner.PlanLanding(name, e, n, s) is { Berth: { Fits: true } pb })
             return new Berth(pb.E, pb.N, pb.Heading, Level(s, pb.E, pb.N), "planned");
         // the nearest water deep enough, lying along the shore
@@ -89,12 +123,14 @@ public static class BoatRoute
             double h = berths[i].Heading * Math.PI / 180;
             dirs[i] = (Math.Sin(h), Math.Cos(h));
         }
+        // the route runs through each berth's lane point (off a pier, clear of its head), not the berth itself
+        var lanes = berths.Select(x => x.Lane).ToArray();
         for (int i = 0; i < berths.Count; i++)
         {
-            var b = berths[i];
+            var b = berths[i] with { E = lanes[i].E, N = lanes[i].N };
             if (i > 0)
             {
-                var a = berths[i - 1];
+                var a = berths[i - 1] with { E = lanes[i - 1].E, N = lanes[i - 1].N };
                 var (ue, un) = dirs[i - 1];
                 var (ve, vn) = dirs[i];
                 // out of the last berth ahead, then across, then in along this one
@@ -169,7 +205,7 @@ public static class BoatRoute
         int from0 = 0;
         for (int k = 0; k < berths.Count; k++)
             for (int i = from0; i < pts.Count; i++)
-                if (Math.Abs(pts[i].E - berths[k].E) < 0.01 && Math.Abs(pts[i].N - berths[k].N) < 0.01) { at[k] = cum[i]; from0 = i; break; }
+                if (Math.Abs(pts[i].E - lanes[k].E) < 0.01 && Math.Abs(pts[i].N - lanes[k].N) < 0.01) { at[k] = cum[i]; from0 = i; break; }
         return (pts, at);
     }
 
