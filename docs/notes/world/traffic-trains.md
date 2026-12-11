@@ -32,12 +32,19 @@
   it passes only when its own route from the signal to the next one (3 km at most) is held by no other train (units and
   reservations, by stretches of edges whichever way a train runs, so a single track's two directions exclude each other), and
   then reserves it. Otherwise it brakes (0.6 m/s2) to stand 20 m short; every 6 s standing it chooses its way beyond the signal
-  again (another station track), and after 180 s it leaves the world (two trains facing each other on a single track). A train
-  is never put on an edge another holds. Aspects twice a second: stop while any train holds a block's tracks
+  again (another station track), and after 180 s it leaves the world (two trains facing each other on a single track). Signal
+  or none, a train stands 30 m behind another train's units on its way (`TrainAhead`: a track signalled only the other way, an
+  older tile). On signalled rails a train starts 60 m short of a signal facing its track's running (never in mid-block, never
+  wrong line), else on unsignalled track; never on an edge another holds. Route choice (`NextTrainTrack`): at a facing switch
+  a running line run its way, a station track (no direction) half the time, a line run the other way only when nothing else
+  leads on. A train's sideways offset is its head edge's (`RoadFormat.TrackOffset`): from an older tile's doubled axis onto a
+  rewritten tile's own track it runs on the rail. Aspects twice a second: stop while any train holds a block's tracks
   (`Traffic.SignalStop`, `Rail.RailNetwork.AspectOf`). `Rail.RailNetwork`: the `ITrackNetwork` seam (`LaneGraphTracks`) plus
   switches, stations, platforms, signals, blocks and aspects (`Traffic.RailNet`, `RailNetwork.Current`), what #71 and #76 route
-  on. Check: `--trafficcheck --at E,N --tracks --signals [--trains N]` (`TrafficProbe.Signals`): pairs of trains on one edge with
-  no signal between them (fails on any), held at red, moved on, cleared, past at danger, gave up, spawns refused.
+  on. Check: `--trafficcheck --at E,N --tracks --signals [--trains N] [--within M]` (`TrafficProbe.Signals`): pairs of trains on
+  one signalled edge with no signal between them (fails on any, printing where and how each runs), held at red, moved on,
+  cleared, past at danger, gave up, spawns refused; `--within` (default 1,500 m) keeps the tracks' bars to a scratch region's
+  rewritten part (its seam with older tiles' doubled axes is not this check's).
 - **Junction ends joined** (`LaneGraph.JoinTrimmedEnds`, #85): the road generator trims roads back from
   their junction polygon, so ends at a junction do not share a key; unjoined, every such junction was a
   dead end and cars turned round on the spot mid-junction. Ends nothing else meets, ≤ 18 m apart and

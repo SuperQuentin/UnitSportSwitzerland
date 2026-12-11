@@ -362,6 +362,7 @@ public partial class Traffic
         {
             var s = g.RailSignals[_rng.Next(g.RailSignals.Count)];
             if (s.Edge is not { } e) continue;
+            if (e.Running != 0 && e.Running > 0 != s.Forward) continue;   // a running line's signal for wrong-line trains: none start there
             float d = new Vector2(s.At.X - focus.X, s.At.Z - focus.Z).Length();
             if (d < TrainSpawnMin || d > TrainSpawnMax) continue;
             float at = s.TravelArc - SpawnShort;

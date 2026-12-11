@@ -50,9 +50,11 @@ public static class RailSignals
         public int Signals, Entry, Exit, Block, OsmCandidates, OsmMatched, EdgeDirections, EdgeWithEntry, EdgeWithExit, Terminus;
         /// <summary>Platform directions with no entry, by where their walks ended: onto a siding, into the station, at a dead end, out of budget.</summary>
         public int NoEntrySiding, NoEntryStation, NoEntryDeadEnd, NoEntryBudget;
+        /// <summary>Platform directions whose far side is a buffer stop straight beyond: no train comes in from there.</summary>
+        public int EntryTerminus;
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
-            $"    rail signals (#2063): {Signals:N0}: {Entry:N0} entry, {Exit:N0} exit, {Block:N0} block; OSM main/combined signals on the tracks {OsmCandidates:N0}, {OsmMatched:N0} took a generated one's place; platform tracks by direction {EdgeDirections:N0}: {EdgeWithEntry:N0} with an entry signal, {EdgeWithExit:N0} with an exit signal ({Terminus:N0} ending in a buffer stop); with no entry, walks ending on a siding {NoEntrySiding:N0}, into the station {NoEntryStation:N0}, at a dead end {NoEntryDeadEnd:N0}, out of budget {NoEntryBudget:N0}");
+            $"    rail signals (#2063): {Signals:N0}: {Entry:N0} entry, {Exit:N0} exit, {Block:N0} block; OSM main/combined signals on the tracks {OsmCandidates:N0}, {OsmMatched:N0} took a generated one's place; platform tracks by direction {EdgeDirections:N0}: {EdgeWithEntry:N0} with an entry signal ({EntryTerminus:N0} need none: a buffer stop beyond), {EdgeWithExit:N0} with an exit signal ({Terminus:N0} ending in a buffer stop); with no entry, walks ending on a siding {NoEntrySiding:N0}, into the station {NoEntryStation:N0}, at a dead end {NoEntryDeadEnd:N0}, out of budget {NoEntryBudget:N0}");
     }
 
     /// <summary>A track piece prepared for walking and projecting.</summary>
@@ -158,12 +160,13 @@ public static class RailSignals
                 var entries = Entries(lines, nodes, nearLine, nearS, -d, stationLines[e.StationId], why);
                 foreach (var (l, s, facing) in entries) raw.Add((l, s, facing, RailSignalRole.Entry, e.StationId, side));
                 if (entries.Count > 0 && count) stats.EdgeWithEntry++;
+                else if (count && (why[3] & 2) != 0 && why[0] + why[1] + why[2] == 0) stats.EntryTerminus++;
                 else if (count)
                 {
                     stats.NoEntrySiding += why[0] > 0 ? 1 : 0;
                     stats.NoEntryStation += why[0] == 0 && why[1] > 0 ? 1 : 0;
                     stats.NoEntryDeadEnd += why[0] == 0 && why[1] == 0 && why[2] > 0 ? 1 : 0;
-                    stats.NoEntryBudget += why[3];
+                    stats.NoEntryBudget += why[3] & 1;
                 }
             }
         }
@@ -434,15 +437,17 @@ public static class RailSignals
             foreach (var (nl, ns, nm) in Onwards(lines, nodes, l, mv))
             {
                 any = true;
-                if (platformLines.Contains(nl) && nl != line) { why[1]++; continue; }   // into the station again
+                // into the station again, through a switch (a plain node only splits the platform's own track)
+                if (degree >= 3 && platformLines.Contains(nl) && nl != line) { why[1]++; continue; }
                 stack.Push((new List<Step>(path), nl, ns, nm, end, degree >= 3 ? end : lastSwitch));
             }
             // the loaded data's edge (or a main track's end) well past the throat's last switch: the open line, cut off
             if (!any && lastSwitch >= 0 && end - lastSwitch > EntryBeyondSwitch + 10 && Locate(path, lastSwitch + EntryBeyondSwitch) is { } q && lines[q.Line].Main)
                 result.Add((q.Line, q.S, -StepMove(path, lastSwitch + EntryBeyondSwitch)));
-            else if (!any) why[2]++;
+            else if (!any && lastSwitch >= 0) why[2]++;
+            else if (!any) why[3] = 2;   // a buffer stop straight beyond: a terminus, no train comes in from there
         }
-        if (stack.Count > 0) why[3] = 1;
+        if (stack.Count > 0) why[3] |= 1;
         return result;
     }
 
