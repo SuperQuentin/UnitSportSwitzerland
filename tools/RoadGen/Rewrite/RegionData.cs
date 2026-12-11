@@ -26,6 +26,8 @@ public sealed class RegionData
     public GantryContext? Gantries { get; private init; }
     public List<(string Name, Vec2 At)> TramStops { get; private init; } = [];
     public List<TileRewriter.BusStop> BusStops { get; private init; } = [];
+    /// <summary>The trolleybus lines' routes (#1107), LV95.</summary>
+    public List<Vec2[]> TrolleyRoutes { get; private init; } = [];
 
     /// <summary>The files <paramref name="options"/> names (its overlay, the nodes beside it, SITG, places, tram stops), logged as the LV95 run logs them.</summary>
     public static RegionData Load(TileRewriter.Options options, Action<string> log)
@@ -46,7 +48,9 @@ public sealed class RegionData
                 ? RailStationsReader.TryLoad(Path.Combine(Path.GetDirectoryName(stationsBeside) ?? ".", RailStationsReader.FileName)) : null,
             TramStops = options.TramStops is { } stopsPath ? TileRewriter.ReadAllTramStops(stopsPath) : [],
             BusStops = options.TransitLines is { } linesPath ? TileRewriter.ReadBusStops(linesPath) : [],
+            TrolleyRoutes = options.TransitLines is { } routesPath ? TileRewriter.ReadTrolleyRoutes(routesPath) : [],
         };
+        if (data.TrolleyRoutes.Count > 0) log($"  trolleybus routes (#1107): {data.TrolleyRoutes.Count:N0} patterns from {options.TransitLines}");
         if (data.BusStops.Count > 0) log($"  bus stops (#2064): {data.BusStops.Count:N0} from {options.TransitLines}");
         if (TileRewriter.SignalSites.From(nodes) is { } sites) log($"  OSM traffic signals: {sites.Count:N0} junction signals");
         if (overlay is not null) log($"  OSM overlay: {overlay.RowCount:N0} rows from {options.OsmOverlay}");
@@ -114,6 +118,7 @@ public sealed class RegionData
                 var d = new Vec2(x1 - x, y1 - y);
                 return s with { At = new Vec2(x, y), Dir = d / d.Length };
             }).ToList(),
+            TrolleyRoutes = TrolleyRoutes.Select(r => r.Select(p => { var (x, y) = fromLv95(p.X, p.Y); return new Vec2(x, y); }).ToArray()).ToList(),
         };
     }
 }

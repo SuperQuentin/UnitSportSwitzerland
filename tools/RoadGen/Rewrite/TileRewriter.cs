@@ -372,6 +372,8 @@ public static partial class TileRewriter
         public List<(string Name, Vec2 At)>? TramStops { get; init; }
         /// <summary>The region's bus stops on the inputs' plane (#2064); null = read <see cref="Options.TransitLines"/>.</summary>
         public List<BusStop>? BusStops { get; init; }
+        /// <summary>The region's trolleybus routes on the inputs' plane (#1107); null = read <see cref="Options.TransitLines"/>.</summary>
+        public List<Vec2[]>? TrolleyRoutes { get; init; }
         /// <summary>The plane the inputs are on and its tiles (#1507); LV95 unless a frame says otherwise.</summary>
         public IUnits Units { get; init; } = Lv95Units.Instance;
     }
@@ -421,6 +423,9 @@ public static partial class TileRewriter
         private readonly List<(string Name, Vec2 At)> tramStops = inputs.TramStops ?? (options.TramStops is { } stopsPath ? ReadAllTramStops(stopsPath) : []);
         /// <summary>The region's bus stops (#2064, <see cref="Options.TransitLines"/>), none without the file.</summary>
         private readonly List<BusStop> busStops = inputs.BusStops ?? (options.TransitLines is { } linesPath ? ReadBusStops(linesPath) : []);
+
+        /// <summary>The region's trolleybus routes (#1107, <see cref="Options.TransitLines"/>), none without the file.</summary>
+        private readonly List<Vec2[]> trolleyRoutes = inputs.TrolleyRoutes ?? (options.TransitLines is { } routesPath ? ReadTrolleyRoutes(routesPath) : []);
 
         /// <summary>
         /// Rewrites one block: its tiles and a halo of <see cref="Options.Halo"/> read for context;
@@ -735,7 +740,8 @@ public static partial class TileRewriter
                     if (!band && attributes.Has(RoadAttrFlags2.TrolleyWire) && PriorityPlanner.IsCarRoad(source.Segment.Class))
                         catenaryRails.Add(new CatenaryPlanner.Rail(plan, plan.Select(source.SampleHeight).ToArray(), source.Segment.Flags, Street: true,
                             Embedded: false, source.Key is { } tk ? tk.FromM + source.AlongOf(plan[0]) : 0, source.Tile,
-                            CatenaryPlanner.TrolleyOffsets(attributes, attributes.WidthCm > 0 ? attributes.WidthCm / 100f : source.Segment.Width)));
+                            CatenaryPlanner.TrolleyOffsets(attributes, attributes.WidthCm > 0 ? attributes.WidthCm / 100f : source.Segment.Width),
+                            attributes.OneWay));
                     // sidewalks (#119): the segment is planned here (its paint follows the built-up
                     // rules) but written whole until the turn lanes (#123) have read it; then it is cut
                     // where its cross-section changes. Paint is laid on the whole line, so dashes run on
@@ -813,6 +819,8 @@ public static partial class TileRewriter
                     var onPath = BikePaths(output, streetPieces, 0.3);
                     CatenaryPlanner.Plan(catenaryRails, railTracks, buildings.Contains, q => off.IsClear(q, 0.3) && !onPath(q), catenarySupports, catenaryWires,
                         netStats.Catenary);
+                    // the trolleybus pairs across the junction cores (#1107): the lines' moves, frogs, crossings
+                    TrolleyJunctions.Connect(catenaryRails, trolleyRoutes.Count > 0 ? trolleyRoutes : null, catenarySupports, catenaryWires, netStats.Catenary);
                 }
 
                 foreach (var junction in result.Junctions)
