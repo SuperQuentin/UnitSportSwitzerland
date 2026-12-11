@@ -7,6 +7,45 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Hardstyle crowd ([#2133](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2133), [#2130](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2130))
+
+In a window, a server with a real hardstyle CD burnt (a 150 BPM track with a break and a drop) in a concert's setlist (`--concert 11 --time 22` at Geneva, `/concert song` to skip to it), standing on the floor and from the stands.
+- [ ] Watch the song start → the log says `[concert] crowd: "<title>" hard=True`; most of the floor pumps a fist on each kick, in time with what you hear.
+- [ ] Wait for the break (melody, no kick) → the crowd sways slowly and about half hold a phone light up; it reads as a break, not as a stopped crowd.
+- [ ] Through the build into the drop → they sink lower and lean in over the last bars, and on the drop jump together, the jump rolling back from the front rows to the stands within a few seconds; it feels like a drop, not a glitch.
+- [ ] After the drop → small groups shuffle or jumpstyle here and there; nothing looks broken (arms through heads, feet sliding off).
+- [ ] A pop or rock CD and a jazz night → the crowd looks as before (no arm, the usual hop and hands up; jazz seated).
+- [ ] A rap and hardstyle hybrid CD (VALD "PROZACZOPIXAN RELOADED", 80 BPM grid) → the log lists drop1 and drop2 hard, drop3 and drop4 not; the fists pump on every kick (160, not every other) in the first two drops and the builds into them, and the half-time rap parts after 71 s dance as a non-hard song, with no jarring switch between the two.
+- [ ] Burn a few non-hard electronic CDs (house, techno at 128, DnB) → none is called hard in the log, or note which are (DnB and hard techno are expected edges).
+
+## Concert desk: tabs, camera switcher, info bubbles, open anywhere (PR [#2065](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2065), [#2060](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2060))
+
+At a concert (`--concert 11 --time 22`, real tiles), at the console and then 100 m away.
+
+- [ ] Mouse, at several window sizes and a phone-shaped one (`--mobile`): the desk fits the window, no tab needs a scroll bar at 16:9, the rows wrap when narrow; hover or click an (i) → its bubble says what the button does and its `/concert` command.
+- [ ] Pad: E / Y opens it; LB / RB step the tabs, the D-pad moves through the buttons and the sliders, A presses; a focused button shows its bubble beside it; B closes. Cameras tab: Cut on a card puts that camera on air (red border, ON AIR, the picture in its thumbnail); Operate takes it and closes the desk.
+- [ ] VR: grip the console or press Y; the ray clicks the tabs, buttons and cards, the bubbles show for the focused button; are the buttons and (i) markers big enough to hit?
+- [ ] Walk 100 m from the console, `/concert desk` and then F2 › Concert desk (pad: hold Back, aim, release) → it opens on the nearest show and stays open when you walk; Esc closes. Away from any concert the wedge says "No concert here".
+- [ ] Two players online: one operates a camera → the other's card says "Player N operates it" and its Operate is greyed with a tooltip; Leave frees it.
+
+## Concert desk: the Music tab, the setlist the server holds (PR [#2129](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2129), [#2127](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2127), [#2126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2126))
+
+At a concert (`--concert 11 --time 22`, real tiles), at the console, Music tab.
+
+- [ ] Listen while pressing Play on a few rows and Next / Previous: the song you hear is the one the "Now playing" line and the amber row name, every time (on a library whose files and titles disagree it is not: see the PR; `--concertsongcheck` names those CDs).
+- [ ] Up / Down / Remove / Add on the song playing and on others: the song you hear never jumps or restarts; the row marked playing follows it.
+- [ ] PA level down to 0 and back: the stadium quiets for everyone (a second player hears it too); My volume: only your ears change, and it is still there after a restart.
+- [ ] Pad: LB / RB to Music, the D-pad through the transport, the sliders and the rows' buttons; a focused row button shows its bubble; after a Remove or an Up the focus stays on a row and never jumps to the top. VR: the ray hits the rows' buttons.
+- [ ] Two players online, a third joining late: the operator's changes show on the others' Music tab and they hear the same song at the same moment.
+
+## A phone joining a server ([#2137](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2137), PR [#2144](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2144))
+
+On an Android phone with the release APK of this PR, against a server running this PR (or any server of the same protocol).
+- [ ] Start the app and join at once from the Multiplayer screen → the loading screen says "Getting ready to join" for up to about 3 minutes, then joins; `adb logcat -s godot` shows `[jit] the local player's members compiled ahead` before `[net] connecting`
+- [ ] Wait on the title screen for 3 minutes, then join → it connects straight after building the world, no "Getting ready to join"
+- [ ] Once in, walk around for 5 minutes → no disconnection; no `[stall]` line over 5 s in the log
+- [ ] Quit to the title and join again in the same run → no wait for the warm-up
+
 ## The server's traffic on two clients (#2062 P3)
 
 A server with `--servertraffic` (the junction fixture, or real leaves with `--chunks D:/...`), two windowed clients, Cartoon, `--date 2027-07-15 --time 12`.
@@ -29,12 +68,29 @@ On a region rewritten with this PR (after `--rail-stations` and a fresh `--osm-o
 - [ ] F9, Traffic → "Rail platforms" → cyan outlines (OSM) along the platforms you see on the ground, each with a yellow edge line on the track side about 1.7 m from the track centre, and a readable "Prilly-Malley · 1" label; nothing drawn over a track.
 - [ ] At Lausanne → four green island outlines (refs 1/70, 3/4, 5/6, 7/8) on the real platforms, yellow edges on both sides, no edge line on a track.
 
+## A phone's buildings ([#2159](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2159), PR [#2162](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2162))
+
+On an Android phone with this PR's APK, Cartoon, in a town.
+- [ ] Join a server, go on foot among buildings and walk for a few minutes → no hang; `adb logcat` shows no `Failed to link shaders`
+- [ ] Look at the facades → windows drawn as flat glass (lit or not), roofs and walls as on desktop otherwise
+- [ ] Walk up to a door with an interior and open it → note whether the closed leaf still shows in the doorway (expected on phones: no discard) and whether the room behind is usable
+
 ## Boarding a server-run vehicle (#2105 B1, the contract)
 
 Online, with a server-run test bus (`--transitcheck server` on the server, then walk up to the bus beside you).
 - [ ] Walk in through the open door while it stands, E at a seat → you sit facing forward, drawn seated, and the bus leaves only once its doors have shut
 - [ ] Ride seated, look round, and watch from a second client → you stay in your seat through acceleration and braking, the second client sees you seated in the same seat
 - [ ] At the next stop E (stand up), walk out of the open door → you stand beside your seat, then on the pavement; pressing a door button while it drives does nothing
+## Walking aboard driven trains ([#2152](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2152), [#2135](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2135))
+
+Online, a server and two clients, Cartoon, `--date 2027-07-15 --time 14`: A drives a FLIRT (`--seat train:0`) and stops with the doors open (G); B walks up to it.
+- [ ] B walks up a door's step into the car with the keyboard, then with a pad → the step takes you in without a jump; inside you see the seats, the poles, the windows you look out of and the gangway at the far end
+- [ ] A drives off; B walks through the gangway into the next car and sits (E) in a seat, then on a pad (interact) → no stumble at the joint; you sit facing the way the seat faces; A sees you seated in that seat
+- [ ] In VR, B walks aboard (locomotion) and grips a seat back or uses the pad's interact through `XrPad` → sits as on the keyboard
+- [ ] B tries the cab's door → it stays shut; nobody walks into the cab
+- [ ] A stops, gets out (E) with B seated, then gets back in at the cab → B stays in the same seat throughout, no blink of the figure on either client
+- [ ] Drive the InterCity (`--seat train:1`): walk from coach to coach → the gangways open between coaches, the coach behind the loco shows a shut gangway door
+- [ ] From outside at 200 m and more → the train looks as before (no holes, the windows dark-tinted), the seats drawn only when near
 ## Timetabled buses on the real line ([#2068](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2068), [#2064](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2064))
 
 In a window, Cartoon, `--date 2027-07-15 --time 12`, the terrain with the line baked (`--chunks D:/...`), on foot or in a car along the line.
@@ -1532,6 +1588,17 @@ In a window, Cartoon, `--frame earth --sun real --date 2027-07-15 --time 10 --oc
 - [ ] `/goto mars 81 -40 4` and look round, then `/goto mars 72 -40 6` → frost to the horizon at 81°N, bare dust at 72°N (the cap's edge is ~77°N in July 2027); the cap's edge ragged, not a circle.
 - [ ] `/goto europa 0 -87`, T → ice blocks, solid from about knee size; their sunny faces glint at a low sun.
 
+## Concert cameras: the kit on the floor, the pit dolly and side track raised ([#2073](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2073), [#2059](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2059))
+
+In a window, on the real tiles (the checks ran on generated terrain), at Geneva during a show: `--concert 1` (end), `3` (round), `4` / `7` (side west / east), `13` (thrust), `--time 22`.
+
+- [ ] Walk to the pit dolly and the side track → the rails lie on the floor (pit) or on a trestle standing on it (side), never sunk into the boards or floating; the dolly rides them upright as it runs, its operator on its deck.
+- [ ] `/concert camera take 2`, then `take 3`, drive each to both ends → the artist stays in frame over the deck's edge and over the crowd's heads; on a thrust the pit dolly stops short of the catwalk.
+- [ ] Look up at the wire cam while `/concert camera take 4` flies it about → its four cables run from the roof's inner corners to the camera and follow it; it never flies into the stage's roof or screens (round: it circles the rig).
+- [ ] `/concert camera take 11` (artist POV) during a song → the view rides the lead artist's head as they dance, steady enough to watch (no shake or roll), never showing the inside of their head; the mouse or right stick only looks a little round, the zoom works. Cut it to air (Enter) on a second client → the same view there.
+- [ ] Watch the FOH long lens and the Steadicam on the program (`/concert view`) → they keep the lead artist framed as they move, without jitter.
+- [ ] At an arena (Hallenstadion) and an open air (the Gurten) during a show → the tracks stand on the floor or the slope, the side track's trestle under the ceiling.
+
 ## The road web app as a static folder ([#2096](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2096), [#2095](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2095))
 
 `tools/traffic-web/build.sh dist E:/somewhere/traffic-web`, then `python -m http.server -d E:/somewhere 8765` and http://localhost:8765/traffic-web/site/ in Chrome or Edge, visible (checked headless only; nothing is published).
@@ -1539,6 +1606,11 @@ In a window, Cartoon, `--frame earth --sun real --date 2027-07-15 --time 10 --oc
 - [ ] First visit, then close the tab and open it again, with the browser's network panel open → the second time no `dotnet-*` file comes over the network ("(ServiceWorker)"), and the editor still builds.
 - [ ] Stop the server and reload → the editor still opens and builds (offline, from the service worker).
 - [ ] The About and licences link, the OpenStreetMap link → both open; the licence texts are readable.
+## Radio: the song shown is the song heard ([#2126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2126))
+
+An exported build with real songs, joined to a server with its own CDs (the checks use click tracks).
+- [ ] Start the game with a default CD still missing locally (or delete one from `user://cds`) and join the server while it burns → every radio row and "now playing" title matches the song you hear, on a thrown radio and in the hand, through next / previous and every mode
+- [ ] After that session, play offline → the local list is your own CDs again (not the server's), each title matching its song
 
 ## Driving a train from its cab ([#2116](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2116), [#71](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/71))
 

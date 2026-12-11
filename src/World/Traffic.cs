@@ -2447,6 +2447,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var halves = new float[places.Length];
         var units = new Node3D[places.Length];
         var rigs = new TrainCarRig[places.Length];
+        var open = Player.TrainInterior.OpenEnds(consist);
         for (int i = 0; i < places.Length; i++)
         {
             var p = places[i];
@@ -2454,6 +2455,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             halves[i] = p.Half;
             if (!Drawn) { units[i] = new Node3D { Name = $"Train{i}" }; continue; }
             var rig = rigs[i] = TrainCarRig.Create(p.Vehicle, p.Flipped, p.BogieFront, p.BogieRear);
+            rig.SetGangways(open[i].Front, open[i].Rear);
             rig.SetLamps(i == 0 ? TrainCarRig.Lamp.Head : TrainCarRig.Lamp.Off, i == places.Length - 1 ? TrainCarRig.Lamp.Tail : TrainCarRig.Lamp.Off);
             // a loco runs on its rear pantograph, a unit on its own
             rig.SetPantographs(TrainMeshBuilder.WireHeight, rig.Parts.PantoAt.Length > 1 ? (p.Flipped ? 0 : 1) : 0);

@@ -70,9 +70,11 @@ zones). `Resolve` works on `DesignGraph`, the roads as a graph: two roads are ne
 4. **Context**: every road of the edited design within `TileMargin` of those tiles, `ContextHops` (3) streets beyond, their strokes, and
    every road at every node of a signal one of them ends at (a lit junction is lit whole).
 5. The context alone, as a design of its own (`Reduced`: its roads, their signals and crossings, every building, stop and zone),
-   on the same blocks (`SameBlocks`: an empty raw tile wherever the whole design has roads and the context none), finishing only
-   the tiles of step 3 (`WantedOnly`: the stage's own band plans the other junctions as far as those need them). Its tiles replace
-   those; every other tile is kept.
+   on the same blocks (`SameBlocks`: an empty raw tile wherever the whole design has roads and the context none), finishing every
+   tile of its blocks as a full build does; the tiles of step 3 replace those, every other tile is kept. (`WantedOnly`, finishing
+   the step-3 tiles alone and leaving the junctions across their edges to the stage's band, was the default until #2164: about
+   30% faster, but **not exact**: on Geneva Rive, once #2153 made divided carriageways as wide as their lanes, a segment 29 m
+   from a tile edge came out otherwise. It stays a `--rebuild-scopes` option for experiments.)
 
 **Why the bytes are a full build's**: a block plans in one frame on whole lines (#1660, #1691), the context is every road a
 tile's records are planned from, and the context's blocks are the whole design's, so the context's build of a tile is the full

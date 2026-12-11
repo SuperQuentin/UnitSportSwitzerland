@@ -103,7 +103,8 @@ public partial class TrainCheck : Node
         if (!TestWorld.TryGround(null, at, out float ground)) return;
         _started = true;
         // the course laid on the flat ground, its first straight running north (-Z) from beside the body
-        _tracks = new FixtureTracks(new Vector3(at.X + 6f, ground, at.Z + 40f), _origin.Frame);
+        // the walk-aboard round runs at 80 km/h along the main: no 60 zone beside the loop then (#2135)
+        _tracks = new FixtureTracks(new Vector3(at.X + 6f, ground, at.Z + 40f), _origin.Frame, AboardOnly ? 160f : FixtureTracks.ZoneKmh);
         FootPlayer.TrackOverride = _tracks;
         // a world's vehicles, for the parked train (#2135)
         VehicleManager.Create(this, null, _origin);
@@ -134,6 +135,13 @@ public partial class TrainCheck : Node
             $"{spec.Name} put on the first straight, facing along it");
         Expect(path.At(RollingStock.Length(spec)).Pos.DistanceTo(path.At(0).Pos) > RollingStock.Length(spec) - 1f, "the whole train on the track");
         await Shot("standing", me, 14f, -6f, 4f);
+        if (AboardOnly)
+        {
+            try { await AboardRound(me); }
+            catch (Exception e) { Expect(false, $"the aboard round threw: {e}"); }
+            Finish();
+            return;
+        }
         if (ParkOnly)
         {
             try { await ParkRound(me); }

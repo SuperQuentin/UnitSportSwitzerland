@@ -375,6 +375,52 @@ public static partial class JsonWriter
                 }
             foreach (var l in _lanes) if (l.Bendable) Bend(l, lines[l.Segment]!);
 
+            // a car path left with no lane in (or out) after the joins, and a road lane ending (or starting) at it with nothing after (or
+            // before) it, the same way: joined (an imported junction's path named a piece of no car lanes beside the one whose lane
+            // ended 0.9 m from its start; Geneva Rive had 10 car groups no car could reach)
+            const double Loose = 2.5;
+            static (double X, double Y) Heading(List<(double X, double Y)> pts, bool atEnd)
+            {
+                var (a, b) = atEnd ? (pts[^2], pts[^1]) : (pts[0], pts[1]);
+                double d = Math.Max(1e-9, Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y)));
+                return ((b.X - a.X) / d, (b.Y - a.Y) / d);
+            }
+            for (int i = 0; i < _lanes.Count; i++)
+            {
+                var path = _lanes[i];
+                if (path.Kind != "path" || path.Pts.Count < 2) continue;
+                if (path.Prev.Count == 0)
+                {
+                    var h = Heading(path.Pts, false);
+                    int best = -1;
+                    double bd = Loose;
+                    for (int j = 0; j < _lanes.Count; j++)
+                    {
+                        var r = _lanes[j];
+                        if (r.Junction || r.Modes != ModeCar || r.Next.Count > 0 || r.Pts.Count < 2) continue;
+                        double d = Dist(r.Pts[^1], path.Pts[0]);
+                        var hr = Heading(r.Pts, true);
+                        if (d < bd && hr.X * h.X + hr.Y * h.Y > 0.7) (bd, best) = (d, j);
+                    }
+                    if (best >= 0) Join(best, i);
+                }
+                if (path.Next.Count == 0)
+                {
+                    var h = Heading(path.Pts, true);
+                    int best = -1;
+                    double bd = Loose;
+                    for (int j = 0; j < _lanes.Count; j++)
+                    {
+                        var r = _lanes[j];
+                        if (r.Junction || r.Modes != ModeCar || r.Prev.Count > 0 || r.Pts.Count < 2) continue;
+                        double d = Dist(path.Pts[^1], r.Pts[0]);
+                        var hr = Heading(r.Pts, false);
+                        if (d < bd && hr.X * h.X + hr.Y * h.Y > 0.7) (bd, best) = (d, j);
+                    }
+                    if (best >= 0) Join(i, best);
+                }
+            }
+
             // two car paths between the same lanes (an imported two-lane road whose lanes the graph joins into one at both ends): one
             // is enough (cars on the twins drove side by side 1.65 m apart); the later is left unjoined
             var twins = new HashSet<string>();
