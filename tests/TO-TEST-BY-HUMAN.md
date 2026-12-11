@@ -150,7 +150,8 @@ Build and serve as above (`AOT=1` for imports of a few seconds), then http://loc
 
 After the combined D: rewrite (overlay v6), in a window, Cartoon, `--date 2027-07-15 --time 12`, in Geneva.
 
-- [ ] Walk along line 10 from Rive to Cornavin → two wires over each direction's right lane (over the bus lane where there is one), hung from spans to the facades every ~30 m, none through a building; they stop at each junction (crossings are not built yet).
+- [ ] Walk along line 10 from Rive to Cornavin → two wires over each direction's right lane (over the bus lane where there is one), hung from spans to the facades every ~30 m, none through a building.
+- [ ] At junctions on line 10's way (Rive, Bel-Air, Cornavin; [#2180](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2180)) → the pairs go on across the core along the moves the trolleybuses make, a curve on a turn, a dark frog where a pair splits or two join, a square crossing piece where pairs cross each other or a tram wire; no pair hangs into a building or ends in mid-air over the core, and no mast stands in the core.
 
 ## Bus stop signs of TPG line 8 ([#2067](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2067), [#2064](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2064))
 
