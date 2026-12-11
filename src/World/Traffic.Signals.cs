@@ -5,8 +5,8 @@ namespace UnitSport.World;
 /// <summary>
 /// The AI trains obey the rail signals (#2063 phase 6, <c>docs/plans/rail-network.md</c> 6): a train comes to a signal facing it
 /// and may pass only once the track beyond is clear, its own route from the signal to the next signal of its direction (the
-/// block as it will run it). Clear: it reserves that route (counted occupied for every other train) until it is cleared past the
-/// next signal. Not clear: it brakes to stand <see cref="StopShort"/> m before the signal, and every <see cref="RerouteSeconds"/> s
+/// block as it will run it). Clear: it reserves its way from its head through that block (counted occupied for every other train)
+/// until it clears the next signal. Not clear: it brakes to stand <see cref="StopShort"/> m before the signal, and every <see cref="RerouteSeconds"/> s
 /// standing it chooses its way on beyond the signal again (another station track may be free); after <see cref="GiveUpSeconds"/> s
 /// it leaves the world (two trains facing each other on a single track). Occupancy is by stretches of edges (metres along their
 /// drawing), whichever way a train runs, so a single track's two directions shut each other out. The aspects (stop while any
@@ -160,8 +160,11 @@ public partial class Traffic
         {
             st.Cleared = sig.Id;
             st.Reserved.Clear();
+            // from its head on: the way up to this signal was the last block's, and replacing that reservation by the new block alone
+            // let a train the other way clear into the stretch before the signal (two trains head-on on a station track)
+            HeadToSignal(t, leg, sig, st.Reserved);
             st.Reserved.AddRange(_blockPath);
-            foreach (var (e, a, b) in _blockPath) Hold(e, a, b, t);   // the trains after it this tick see it held
+            foreach (var (e, a, b) in st.Reserved) Hold(e, a, b, t);   // the trains after it this tick see it held
             SignalsCleared++;
             if (st.Waiting is not null) MovedOn++;
             st.Waiting = null;
@@ -275,6 +278,19 @@ public partial class Traffic
         }
     }
 
+    /// <summary>The train's way from its head to <paramref name="sig"/> on leg <paramref name="leg"/>, as stretches along each edge's drawing.</summary>
+    private static void HeadToSignal(Vehicle t, int leg, LaneGraph.RailSignalSite sig, List<(LaneEdge Edge, float From, float To)> into)
+    {
+        var legs = t.Route.Legs;
+        for (int i = t.Route.Leg; i <= leg && i < legs.Count; i++)
+        {
+            var (e, fwd) = legs[i];
+            float from = i == t.Route.Leg ? Mathf.Min(t.Route.Arc, e.Length) : 0f, to = i == leg ? sig.TravelArc : e.Length;
+            if (to <= from) continue;
+            into.Add((e, fwd ? from : e.Length - to, fwd ? to : e.Length - from));
+        }
+    }
+
     private bool PathFree(Vehicle t)
     {
         foreach (var (e, a, b) in _blockPath)
@@ -320,8 +336,10 @@ public partial class Traffic
     /// <summary>
     /// The way on for an AI train (#2063 phase 6, plan 6): the legal moves (<see cref="LaneGraph.LegalMoves"/>); at a facing switch it
     /// keeps to a running line run its way (a track whose direction of running is the train's), and takes a station track (no
-    /// direction: a platform track, a loop) half the time; a line run the other way only when nothing else leads on. Tiles without
-    /// running directions keep the even choice.
+    /// direction: a platform track, a loop) half the time; a line run the other way only when nothing else leads on. A station track
+    /// counts only if it leads on to a line run the train's way (<see cref="KeepsLeft"/>), where any option does: chosen switch by
+    /// switch, a train took Lausanne's platform tracks whose only way out joins the other direction's line. Tiles without running
+    /// directions keep the even choice.
     /// </summary>
     private (LaneEdge, bool)? NextTrainTrack(LaneGraph graph, (LaneEdge Edge, bool Forward) leg)
     {
@@ -330,6 +348,22 @@ public partial class Traffic
         else if (arriving == -1) SwitchUnmatched++;
         int n = _nextOptions.Count;
         if (n <= 1) return n == 0 ? null : _nextOptions[0];
+        // the ways that keep to the train's own line, if any does; the rest are dropped
+        int keep = 0;
+        _optionKeeps.Clear();
+        foreach (var o in _nextOptions)
+        {
+            bool keeps = KeepsLeft(graph, o);
+            _optionKeeps.Add(keeps);
+            if (keeps) keep++;
+        }
+        if (keep > 0 && keep < n)
+        {
+            for (int i = n - 1; i >= 0; i--)
+                if (!_optionKeeps[i]) _nextOptions.RemoveAt(i);
+            n = _nextOptions.Count;
+            if (n == 1) return _nextOptions[0];
+        }
         int right = 0, free = 0;
         foreach (var (e, fwd) in _nextOptions)
             if (e.Running == 0) free++;
@@ -344,6 +378,38 @@ public partial class Traffic
             if (cls == pick && k-- == 0) return o;
         }
         return _nextOptions[0];
+    }
+
+    /// <summary>How far over station tracks <see cref="KeepsLeft"/> looks for the line a way leads on to (m).</summary>
+    public const float KeepLeftLook = 1500f;
+    private readonly List<bool> _optionKeeps = new();
+    private readonly List<(LaneEdge Edge, bool Forward)> _aheadMoves = new();
+    private readonly Stack<(LaneEdge Edge, bool Forward, float Dist)> _aheadStack = new();
+    private readonly HashSet<(LaneEdge, bool)> _aheadSeen = new();
+
+    /// <summary>
+    /// Whether a train taking <paramref name="option"/> keeps to its own line: a running line run its way, or a station track (no
+    /// direction) from which some legal way, over station tracks only, reaches such a line, a buffer stop or the loaded data's edge
+    /// within <see cref="KeepLeftLook"/> m. False only when every way on runs into a line run the other way.
+    /// </summary>
+    private bool KeepsLeft(LaneGraph graph, (LaneEdge Edge, bool Forward) option)
+    {
+        if (option.Edge.Running != 0) return option.Edge.Running > 0 == option.Forward;
+        _aheadStack.Clear();
+        _aheadSeen.Clear();
+        _aheadStack.Push((option.Edge, option.Forward, option.Edge.Length));
+        while (_aheadStack.Count > 0)
+        {
+            var (e, f, d) = _aheadStack.Pop();
+            if (!_aheadSeen.Add((e, f))) continue;
+            if (d >= KeepLeftLook || _aheadSeen.Count > 64) return true;
+            graph.LegalMoves((e, f), _aheadMoves);
+            if (_aheadMoves.Count == 0) return true;   // a buffer stop or the data's edge: no wrong line ahead
+            foreach (var (ne, nf) in _aheadMoves)
+                if (ne.Running == 0) _aheadStack.Push((ne, nf, d + ne.Length));
+                else if (ne.Running > 0 == nf) return true;
+        }
+        return false;
     }
 
     /// <summary>A spawned train's head stands this far short of its signal (m).</summary>
