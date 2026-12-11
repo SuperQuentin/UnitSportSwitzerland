@@ -11,6 +11,14 @@ public static partial class HumanMeshBuilder
 {
     private static MeshInstance3D Figure(ArrayMesh mesh) => ModelViewer.Shaded(mesh, figure: true);
 
+    // a fursuit's figure: with its own paint material (FursuitPaint, #2178)
+    private static MeshInstance3D SuitFigure(Fursuit suit, int rider = 1, Headwear hat = Headwear.None)
+    {
+        var node = Figure(Build(HumanPalette.ForRider(rider) with { Fursuit = suit }, hat: hat));
+        node.MaterialOverride = FursuitPaint.MaterialFor(suit);
+        return node;
+    }
+
     private static IEnumerable<(string, Func<Node3D>)> Each<T>(IEnumerable<T> values, Func<T, int, ArrayMesh> build) =>
         values.Select((v, i) => (v!.ToString()!, (Func<Node3D>)(() => Figure(build(v, i)))));
 
@@ -123,6 +131,89 @@ public static partial class HumanMeshBuilder
             var bare = new AlienLook(Appearance.SkinNames[skin], Aliens.Look(skin), []);
             yield return (bare.Name, () => Figure(Build(HumanPalette.ForRider(0).With(bare.Looks))));
         }
+    }
+
+    // #2178: the fursuits, head types x legs, the builds and a few colourings; the species parts come with the next slice
+    [Showcase("Fursuits")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuits() =>
+        Fursuits.All().Select((f, i) => (f.Name, (Func<Node3D>)(() => SuitFigure(f.Suit, i))));
+
+    // the named presets (#2178): ten species
+    [Showcase("Fursuits", "Preset")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitPresets() =>
+        Fursuits.Presets.Select((f, i) => (f.Name, (Func<Node3D>)(() => SuitFigure(f.Suit, i))));
+
+    // one part at a time on the kemono fox with no paint, so a new enum value shows by itself
+    private static Fursuit PlainSuit() => Fursuits.Presets[0].Suit.WithLayers([]);
+
+    private static IEnumerable<(string, Func<Node3D>)> FursuitPart<T>(Func<Fursuit, T, Fursuit> with) where T : struct, Enum =>
+        Enum.GetValues<T>().Select((v, i) => (v.ToString(), (Func<Node3D>)(() => SuitFigure(with(PlainSuit(), v), i))));
+
+    [Showcase("Fursuits", "Ears")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitEars() => FursuitPart<FursuitEars>((s, v) => s.With(ears: v));
+
+    [Showcase("Fursuits", "Muzzles")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitMuzzles() => FursuitPart<FursuitMuzzle>((s, v) => s.With(muzzle: v));
+
+    [Showcase("Fursuits", "Tails")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitTails() => FursuitPart<FursuitTail>((s, v) => s.With(tail: v));
+
+    [Showcase("Fursuits", "Tufts")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitTufts() => FursuitPart<FursuitTufts>((s, v) => s.With(tufts: v));
+
+    [Showcase("Fursuits", "Paws")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitPaws() => FursuitPart<FursuitPaws>((s, v) => s.With(paws: v));
+
+    // each pattern over the whole body in a dark colour, and the tips one on the legs and arms
+    [Showcase("Fursuits", "Patterns")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitPatterns() =>
+        Enum.GetValues<FursuitPattern>().Select((v, i) => (v.ToString(), (Func<Node3D>)(() =>
+        {
+            var dark = new Rgb(40, 30, 40);
+            var layers = v == FursuitPattern.Tips
+                ? new[] { new PaintLayer(FursuitRegion.Legs, v, dark, 5, 0, true), new PaintLayer(FursuitRegion.Arms, v, dark, 3, 0, true), new PaintLayer(FursuitRegion.Tail, v, dark, 3, 0, true) }
+                : [new PaintLayer(FursuitRegion.WholeBody, v, dark, 6, 0, true)];
+            return SuitFigure(PlainSuit().WithLayers(layers), i);
+        })));
+
+    // the three head types side by side (the model viewer's front and 3/4 views judge them together)
+    [Showcase("Fursuits", "Sheet")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitSheet()
+    {
+        foreach (var legs in Enum.GetValues<FursuitLegs>())
+            yield return ($"Head types, {legs}", () =>
+            {
+                var row = new Node3D();
+                int i = 0;
+                foreach (var head in Enum.GetValues<FursuitHead>())
+                {
+                    var suit = Fursuits.Make(head, legs, FursuitBuild.Standard, head switch { FursuitHead.Kemono => Fursuits.Orange, FursuitHead.Toonie => Fursuits.Pink, _ => Fursuits.Grey }, Fursuits.Cream);
+                    var figure = Figure(Build(HumanPalette.ForRider(i) with { Fursuit = suit }));
+                    figure.Position = new Vector3((i - 1) * 0.85f, 0f, 0f);
+                    row.AddChild(figure);
+                    i++;
+                }
+                return row;
+            });
+    }
+
+    [Showcase("Fursuits", "Dressed")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitsDressed()
+    {
+        var suit = Fursuits.Make(FursuitHead.Kemono, FursuitLegs.Digitigrade, FursuitBuild.Padded, Fursuits.Orange, Fursuits.Cream);
+        yield return ("Witch hat", () => Figure(Build(HumanPalette.ForRider(1) with { Fursuit = suit }, hat: Headwear.WitchHat)));
+        yield return ("Walking", () => Figure(BuildStride(HumanPalette.ForRider(1) with { Fursuit = suit }, 1.4f, 0.25f)));
+        yield return ("Running", () => Figure(BuildStride(HumanPalette.ForRider(1) with { Fursuit = suit }, 5f, 0.25f)));
+        yield return ("Skinned, walking", () => Skinned(HumanPalette.ForRider(1) with { Fursuit = suit }, f => PoseStride(f, 1.6f, 0.3f)));
+        yield return ("Skinned, aiming", () => Skinned(HumanPalette.ForRider(1) with { Fursuit = suit }, f => PoseStride(f, 1.6f, 0.7f, ItemArmPose.ShoulderAim, 1f)));
+        var jeans = Garments.All.FirstOrDefault(g => g.Shape == GarmentShape.Pants);
+        var tee = Garments.All.FirstOrDefault(g => g.Shape == GarmentShape.TShirt);
+        var shoes = Garments.All.FirstOrDefault(g => g.Shape == GarmentShape.Sneakers);
+        if (jeans != null && tee != null && shoes != null)
+            yield return ("T-shirt, jeans and sneakers", () => Figure(Build(HumanPalette.ForRider(2) with
+            {
+                Fursuit = suit, Outfit = Outfit.Empty.With(tee.Slot, tee.Code).With(jeans.Slot, jeans.Code).With(shoes.Slot, shoes.Code),
+            })));
     }
 
     [Showcase("Figures")]

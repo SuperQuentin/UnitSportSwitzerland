@@ -171,6 +171,8 @@ public partial class BotDirector : Node
             body.AppearanceBits = alien.Looks.Pack();
             body.OutfitBits = alien.Outfit.Bits;
         }
+        // #2178: about one in ten wears a seeded fursuit; the server sets it and it replicates like the figure
+        else if (Avatar.Fursuits.IsFursuitBot(n)) body.FursuitCode = Avatar.Fursuits.ForSeed(n).Encode();
         var bot = new Bot(id, n, body, profile) { NextThink = Now, World = new BotWorld(_players, body, Local) };
         // the body reads no keys: its walk, jump, crouch come from the brain's intent
         body.WalkControls = () => (bot.Intent.Wish, bot.Intent.Run);

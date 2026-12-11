@@ -106,6 +106,12 @@ public sealed record HumanPalette(
     public Outfit Outfit { get; init; }
 
     /// <summary>
+    /// The fursuit worn over the figure (#2178), or null: a figure built once with its fur, head, paws and legs
+    /// (value equality, so every suit is its own cached skin).
+    /// </summary>
+    public Fursuit? Fursuit { get; init; }
+
+    /// <summary>
     /// The air streaming past the figure, m/s in its author space (+Z forward): riding forward at
     /// v is (0, 0, −v), falling is up. Skirts and robes stream with it and flutter
     /// (<see cref="FigureWind"/> measures it from a node's motion). Zero: they hang still.
@@ -132,7 +138,7 @@ public sealed record HumanPalette(
         {
             Jersey = Color.FromHsv(hue, 0.62f, 0.88f),
             Helmet = Color.FromHsv(hue, 0.25f, 0.95f),
-        }).With(Appearance.For(index));
+        }).With(Appearance.For(index)) with { Fursuit = FursuitRegistry.For(index) };
     }
 }
 
@@ -971,7 +977,7 @@ public static partial class HumanMeshBuilder
             {
                 var black = new Color(0.10f, 0.08f, 0.12f);
                 s.Tube(top - up * 0.005f, top + up * 0.012f, 0.21f * k, 0.20f * k, black, 10);   // brim
-                s.Tube(top, top + up * 0.05f, 0.105f * k, 0.095f * k, new Color(0.45f, 0.20f, 0.60f), 8);
+                s.Tube(top + up * 0.007f, top + up * 0.05f, 0.105f * k, 0.095f * k, new Color(0.45f, 0.20f, 0.60f), 8);   // from inside the brim: its underside shared the brim's (5 mm, #2178)
                 var knee = top + up * 0.20f - fwd * 0.02f;
                 s.Tube(top + up * 0.05f, knee, 0.095f * k, 0.05f * k, black, 8);
                 s.Tube(knee, knee + up * 0.08f - fwd * 0.10f, 0.05f * k, 0.006f, black, 6);   // the tip, bent back

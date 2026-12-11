@@ -45,6 +45,8 @@ public sealed class MeshScratch
     private readonly List<Vector2> _uv2s = new();
     // filled only once a vertex is drawn under a Rest map (a figure, #724); otherwise no CUSTOM0 at all
     private readonly List<Vector3> _rest = new();
+    // filled only once fur is drawn (#2178): each vertex's region and base-colour slot, which go in CUSTOM0.w
+    private readonly List<byte> _fur = new();
     // filled only while a Weigher is set (a skinned figure, #1202): four bones and weights a vertex; otherwise none
     private readonly List<int> _bones = new();
     private readonly List<float> _weights = new();
@@ -109,6 +111,51 @@ public sealed class MeshScratch
     public readonly struct RestScope(MeshScratch scratch, RestMap? was) : IDisposable
     {
         public void Dispose() => scratch.Rest = was;
+    }
+
+    /// <summary>The finish alpha a fursuit's fur carries (<c>Finish.Fur</c>, 16).</summary>
+    private const float FurAlpha = 1f - 16f / 255f;
+
+    /// <summary>
+    /// While nonzero, a vertex whose colour is one of the fursuit's four base colours (<see cref="Furring"/>) is fur (#2178): its colour's
+    /// alpha is the Fur finish and its tag (the region it was drawn for and which base colour it is, <c>2 + region + 32 * slot</c>) goes in
+    /// <c>CUSTOM0.w</c> (1 on every vertex that is not fur), so the shader knows which paint layers cover it and which colour of the
+    /// suit's texture it takes. A vertex of any other colour (a garment's cloth on the suit's body) is left as it is. Needs the
+    /// <see cref="Rest"/> channel (a figure).
+    /// </summary>
+    public byte Fur { get; set; }
+
+    /// <summary>
+    /// Tags what is drawn until the scope is disposed as fur of <paramref name="region"/> in <paramref name="suit"/>'s colours
+    /// (<paramref name="on"/> false: a scope that changes nothing, for a figure without a suit).
+    /// </summary>
+    public FurScope Furring(FursuitRegion region, Fursuit? suit, bool on = true)
+    {
+        var scope = new FurScope(this, Fur, _furPalette);
+        if (!on || suit == null) return scope;
+        Fur = (byte)(1 + (int)region);
+        _furPalette = new[]
+        {
+            suit.Main.ToColor().SrgbToLinear(), suit.Secondary.ToColor().SrgbToLinear(),
+            suit.Accent.ToColor().SrgbToLinear(), suit.Pads.ToColor().SrgbToLinear(),
+        };
+        return scope;
+    }
+
+    private Color[]? _furPalette;
+
+    public readonly struct FurScope(MeshScratch scratch, byte was, Color[]? palette) : IDisposable
+    {
+        public void Dispose() => (scratch.Fur, scratch._furPalette) = (was, palette);
+    }
+
+    // the vertex's tag (0: not fur): its region and which of the suit's four colours it is
+    private byte FurTag(Color linear)
+    {
+        if (Fur == 0 || _furPalette is not { } p) return 0;
+        for (int i = 0; i < p.Length; i++)
+            if (p[i].R == linear.R && p[i].G == linear.G && p[i].B == linear.B) return (byte)(Fur + 32 * i);
+        return 0;
     }
 
     /// <summary>
@@ -778,7 +825,7 @@ public sealed class MeshScratch
     {
         Core.ShowcaseTrace.Mark();
         var mesh = new ArrayMesh();
-        AddSurface(mesh, _vertices, _colors, _normals, _uvs, _uv2s, _rest, _indices, pivot, "body", _bones, _weights, _flutter);
+        AddSurface(mesh, _vertices, _colors, _normals, _uvs, _uv2s, _rest, _indices, pivot, "body", _bones, _weights, _flutter, _fur);
         AddSurface(mesh, _glassVertices, _glassColors, null, null, null, null, _glassIndices, pivot, GlassSurface);
         return mesh;
     }
@@ -790,7 +837,7 @@ public sealed class MeshScratch
     public void Clear()
     {
         _vertices.Clear(); _colors.Clear(); _indices.Clear(); _normals.Clear(); _uvs.Clear(); _uv2s.Clear(); _rest.Clear();
-        _bones.Clear(); _weights.Clear(); _flutter.Clear();
+        _bones.Clear(); _weights.Clear(); _flutter.Clear(); _fur.Clear();
         _glassVertices.Clear(); _glassColors.Clear(); _glassIndices.Clear();
     }
 
@@ -803,14 +850,14 @@ public sealed class MeshScratch
     {
         Core.ShowcaseTrace.Mark();
         mesh.ClearSurfaces();
-        AddSurface(mesh, _vertices, _colors, _normals, _uvs, _uv2s, _rest, _indices, Vector3.Zero, "body", _bones, _weights, _flutter);
+        AddSurface(mesh, _vertices, _colors, _normals, _uvs, _uv2s, _rest, _indices, Vector3.Zero, "body", _bones, _weights, _flutter, _fur);
         AddSurface(mesh, _glassVertices, _glassColors, null, null, null, null, _glassIndices, Vector3.Zero, GlassSurface);
         return mesh;
     }
 
     private static void AddSurface(ArrayMesh mesh, List<Vector3> vertices, List<Color> colors, List<Vector3>? normals,
         List<Vector2>? uvs, List<Vector2>? uv2s, List<Vector3>? rest, List<int> indices, Vector3 pivot, string name,
-        List<int>? bones = null, List<float>? weights = null, List<Vector4>? flutter = null)
+        List<int>? bones = null, List<float>? weights = null, List<Vector4>? flutter = null, List<byte>? fur = null)
     {
         if (indices.Count == 0) return;
         var facing = new Vector3[vertices.Count];
@@ -851,7 +898,9 @@ public sealed class MeshScratch
             for (int i = 0; i < vertices.Count; i++)
             {
                 var v = (i < rest.Count ? rest[i] : vertices[i]) - pivot;
-                packed[i * 4] = -v.X; packed[i * 4 + 1] = v.Y; packed[i * 4 + 2] = -v.Z; packed[i * 4 + 3] = 1f;
+                packed[i * 4] = -v.X; packed[i * 4 + 1] = v.Y; packed[i * 4 + 2] = -v.Z;
+                // w = 1 tells the shader the channel is there, a fursuit's fur adds its tag (#2178)
+                packed[i * 4 + 3] = 1f + (fur != null && i < fur.Count ? fur[i] : 0);
             }
             arrays[(int)Mesh.ArrayType.Custom0] = packed;
             flags = (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift);
@@ -1005,7 +1054,9 @@ public sealed class MeshScratch
 
     private void Add(Vector3 position, Color linear)
     {
-        AddRest(position);
+        byte fur = FurTag(linear);
+        if (fur != 0) linear.A = FurAlpha;
+        AddRest(position, fur);
         _vertices.Add(position);
         _colors.Add(linear);
         if (_normals.Count > 0) _normals.Add(NoNormal);
@@ -1017,7 +1068,9 @@ public sealed class MeshScratch
     {
         // the first normal: every vertex before it gets the one Godot would have given it
         while (_normals.Count < _vertices.Count) _normals.Add(NoNormal);
-        AddRest(position);
+        byte fur = FurTag(linear);
+        if (fur != 0) linear.A = FurAlpha;
+        AddRest(position, fur);
         _vertices.Add(position);
         _colors.Add(linear);
         _normals.Add(normal);
@@ -1027,7 +1080,7 @@ public sealed class MeshScratch
 
     // the rest position of the vertex about to be added; the first one under a map gives every
     // vertex before it its own position (a vehicle drawn first, a figure's rider after)
-    private void AddRest(Vector3 position)
+    private void AddRest(Vector3 position, byte fur = 0)
     {
         if (Weigher is { } weigher)
         {
@@ -1054,6 +1107,12 @@ public sealed class MeshScratch
             _rest.Add(map.Of(position));
         }
         else if (_rest.Count > 0) _rest.Add(position);
+        if (fur != 0)
+        {
+            while (_fur.Count < _vertices.Count) _fur.Add(0);
+            _fur.Add(fur);
+        }
+        else if (_fur.Count > 0) _fur.Add(0);
     }
 
     /// <summary>

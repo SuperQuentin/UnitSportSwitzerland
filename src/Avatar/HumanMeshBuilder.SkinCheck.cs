@@ -69,6 +69,20 @@ public static partial class HumanMeshBuilder
         foreach (var build in Enum.GetValues<BodyBuild>())
             foreach (var hair in new[] { HairStyle.Long, HairStyle.Ponytail, HairStyle.Twintails })
                 looks.Add(($"{build} {hair}", new FigureLook(p.With(new Appearance(build, 1, 0, 2, hair, 2))), false));
+        // #2178: every head type and the legs, the builds, a hat on the bigger head, a dressed suit
+        foreach (var (name, suit) in Fursuits.Presets)
+            looks.Add(($"preset {name}", new FigureLook(p with { Fursuit = suit }), name is "Kemono fox" or "Tiger"));
+        foreach (var tail in Enum.GetValues<FursuitTail>())
+            if (tail != FursuitTail.None) looks.Add(($"tail {tail}", new FigureLook(p with { Fursuit = Fursuits.Presets[0].Suit.With(FursuitEars.Fox, FursuitMuzzle.Fox, tail, FursuitTufts.None, FursuitPaws.Round) }), false));
+        foreach (var ears in Enum.GetValues<FursuitEars>())
+            looks.Add(($"ears {ears}", new FigureLook(p with { Fursuit = Fursuits.Presets[0].Suit.With(ears, FursuitMuzzle.Short, FursuitTail.None, FursuitTufts.None, FursuitPaws.Round) }), false));
+        foreach (var tufts in Enum.GetValues<FursuitTufts>())
+            looks.Add(($"tufts {tufts}", new FigureLook(p with { Fursuit = Fursuits.Presets[0].Suit.With(FursuitEars.Cat, FursuitMuzzle.Short, FursuitTail.None, tufts, FursuitPaws.Round) }), false));
+        foreach (var (name, suit) in Fursuits.All())
+            looks.Add(($"suit {name}", new FigureLook(p with { Fursuit = suit }), name is "Kemono, Digitigrade" or "SemiReal, Plantigrade"));
+        var kemono = Fursuits.Make(FursuitHead.Kemono, FursuitLegs.Digitigrade, FursuitBuild.Padded);
+        looks.Add(("suit hat", new FigureLook(p with { Fursuit = kemono }, Hat: Headwear.WitchHat), false));
+        looks.Add(("suit helmet", new FigureLook(p with { Fursuit = kemono }, Helmet: true), false));
         foreach (var g in Garments.All)
             looks.Add(($"{g.Item}", new FigureLook(p with { Outfit = Outfit.Empty.With(g.Slot, g.Code) }), false));
         return looks;

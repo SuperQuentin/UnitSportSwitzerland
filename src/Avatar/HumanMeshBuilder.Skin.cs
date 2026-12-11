@@ -60,14 +60,14 @@ public static partial class HumanMeshBuilder
     /// How many bones a skinned figure has (<see cref="FigureSkin.BoneCount"/>): the body's, and a
     /// skirt's after them; bone 0 is its origin, which never moves.
     /// </summary>
-    public const int BodyBones = BoneSkirt, MaxBones = BoneSkirt + 2 * SkirtBoneCount;
+    public const int BodyBones = BoneSkirt, MaxBones = BoneSkirt + 2 * SkirtBoneCount + TailBones;
 
     /// <summary>A skirt's bones, and as many again for a tier under it (<see cref="SkirtBones"/>).</summary>
     private const int SkirtBoneCount = SkirtLevels * SkirtSectors;
 
     // ---- the parts a vertex is drawn for (MeshScratch.RestMap.Part)
     private const int PartTrunk = 1, PartArmL = 2, PartArmR = 3, PartLegL = 4, PartLegR = 5, PartFootL = 6, PartFootR = 7,
-        PartHead = 8, PartNeck = 9, PartSkirt = 10, PartTier = 11, PartCollar = 12;
+        PartHead = 8, PartNeck = 9, PartSkirt = 10, PartTier = 11, PartCollar = 12;   // 13: PartTail (Tail.cs)
 
     /// <summary>The trunk station (0..16) a skirt hangs from: its waistband is at spine 2.</summary>
     private const int SkirtStation = 8;
@@ -96,8 +96,17 @@ public static partial class HumanMeshBuilder
         public Vector3 SkirtAxis, SkirtSide, SkirtFwd, TierAxis;
         public float SkirtLength, TierLength;
 
-        /// <summary>The bones it is posed by: the body's, a skirt's, a tier's.</summary>
-        public int Bones => Cut is not { } c ? BodyBones : c.Tiered ? BoneSkirt + 2 * SkirtBoneCount : BoneSkirt + SkirtBoneCount;
+        /// <summary>A fursuit's tail at rest (#2178), or null: five bones after the skirt's.</summary>
+        public TailRig? Tail;
+
+        /// <summary>How many skirt bones it has (none, a skirt's, or a tiered one's).</summary>
+        public int SkirtBones => Cut is not { } c ? 0 : c.Tiered ? 2 * SkirtBoneCount : SkirtBoneCount;
+
+        /// <summary>The tail's first bone.</summary>
+        public int TailAt => BoneSkirt + SkirtBones;
+
+        /// <summary>The bones it is posed by: the body's, a skirt's, a tier's, a tail's.</summary>
+        public int Bones => TailAt + (Tail != null ? TailBones : 0);
 
         public static SkinBody Of(HumanPalette palette)
         {
@@ -106,7 +115,7 @@ public static partial class HumanMeshBuilder
             {
                 Top = top,
                 Bottom = top is { CoversBottom: true } ? null : palette.Outfit[WearSlot.Bottom],
-                Shape = Physique.Of(palette.Appearance.Build),
+                Shape = Physique.Of(palette.Appearance.Build, palette.Fursuit),
             };
         }
     }
@@ -120,6 +129,8 @@ public static partial class HumanMeshBuilder
     public static FigureSkin Skin(in FigureLook look)
     {
         var key = look with { Palette = look.Palette.Wind == Vector3.Zero ? look.Palette : look.Palette with { Wind = Vector3.Zero } };
+        // a suit's colours and paint layers are in its material (FursuitPaint), not its mesh: suits of one shape share a skin (#2178)
+        if (key.Palette.Fursuit is { } suit) key = key with { Palette = key.Palette with { Fursuit = suit.ShapeKey() } };
         if (Skins.TryGetValue(key, out var skin)) return skin;
         // a full cache is emptied, not evicted by age: a figure keeps the skin it was given
         if (Skins.Count >= 128) Skins.Clear();
@@ -145,8 +156,9 @@ public static partial class HumanMeshBuilder
         var rig = BindRig(look);
         var palette = look.Palette;
         var body = SkinBody.Of(palette);
-        var fit = new Fit(rig, palette.Appearance.Build);
+        var fit = new Fit(rig, body.Shape);
         body.SkirtTop = SkirtTopOf(fit);
+        body.Tail = MakeTail(palette.Fursuit, body.Shape, fit.Torso);
         if ((body.Cut = SkirtCutOf(rig, fit.Torso, body.Top, body.Bottom)) is { } cut)
         {
             var (axis, len, side, fwd) = SkirtAxes(fit.Torso, body.SkirtTop, cut.Hem);
@@ -191,11 +203,12 @@ public static partial class HumanMeshBuilder
     [ThreadStatic] private static Transform3D[]? _frames;
 
     /// <summary>Sets <paramref name="f"/>'s bones to <paramref name="r"/>, its skirt blown by <paramref name="wind"/> (author space, m/s).</summary>
-    private static void PoseRig(SkinnedFigure f, in Rig r, Vector3 wind)
+    private static void PoseRig(SkinnedFigure f, in Rig r, Vector3 wind, float speed = 0f, float phase = 0f)
     {
         if (f.Skin is not { } skin) return;
         var frames = (_frames ??= new Transform3D[MaxBones]).AsSpan(0, skin.BoneCount);
-        Frames(r, skin.Body, wind, frames);
+        // a tail sways with the gait, leans against a turn and idles (bones only, nothing allocated)
+        Frames(r, skin.Body, wind, frames, skin.Body.Tail != null ? f.NextTailSway(speed, phase) : default);
         f.Pose(frames);
         if (!skin.Flutters) return;
         f.SetFlutter(SkirtFlutter(wind));
@@ -209,7 +222,7 @@ public static partial class HumanMeshBuilder
         // a skirt with no measured wind still feels the stride's own (#251)
         if (wind == Vector3.Zero && speed > 0.05f && f.Skin is { Flutters: true }) wind = new Vector3(0, 0, -speed);
         // a held hand (#1266) over the item's arms; VR hands over both
-        PoseRig(f, ApplyPoint(ApplyVr(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend), hold), vr), point), wind);
+        PoseRig(f, ApplyPoint(ApplyVr(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend), hold), vr), point), wind, speed, phase);
     }
 
     /// <summary>
@@ -312,7 +325,7 @@ public static partial class HumanMeshBuilder
     /// Every bone's frame in <paramref name="r"/>, author space, into <paramref name="frames"/>:
     /// joint math only. <paramref name="wind"/> blows a skirt's hem downwind (<see cref="AppendSkirt"/>).
     /// </summary>
-    private static void Frames(in Rig r, SkinBody body, Vector3 wind, Span<Transform3D> frames)
+    private static void Frames(in Rig r, SkinBody body, Vector3 wind, Span<Transform3D> frames, in TailSway sway = default)
     {
         frames[0] = Transform3D.Identity;
         var torso = new Torso(r, body.Shape);
@@ -354,7 +367,8 @@ public static partial class HumanMeshBuilder
         var f = Frame.Along(collar);
         frames[BoneCollar] = new Transform3D(new Basis(f.Side, collar, f.Fwd), r.Neck);
 
-        if (frames.Length > BoneSkirt) SkirtBones(r, torso, body, frames[BoneTrunk + SkirtStation], wind, frames[BoneSkirt..]);
+        if (body.SkirtBones > 0) SkirtBones(r, torso, body, frames[BoneTrunk + SkirtStation], wind, frames.Slice(BoneSkirt, body.SkirtBones));
+        if (body.Tail is { } tail) TailPose(torso, tail, sway, frames.Slice(body.TailAt, TailBones));
     }
 
     /// <summary>
@@ -652,6 +666,7 @@ public static partial class HumanMeshBuilder
             // the neck and what is round it, on the neck's own bone
             PartNeck => new(BoneNeck),
             PartCollar => new(BoneCollar),
+            PartTail => Tail(p),
             PartSkirt => Skirt(p),
             PartTier => Tier(p),
             _ => new(0),
@@ -707,6 +722,23 @@ public static partial class HumanMeshBuilder
             float w = (DrapeAt[ring] - DrapeAt[i0]) / (1f - DrapeAt[i0]);
             int point = (ring - 1) * SkirtSectors + (next < 0.5f ? q : (q + 1) % SkirtSectors);
             return new(BoneSkirt + point, BoneSkirt + SkirtBoneCount + point, w);
+        }
+
+        /// <summary>A tail's vertex: between the two bones either side of its place along the rest chain.</summary>
+        private MeshScratch.BoneWeights Tail(Vector3 p)
+        {
+            var j = _body.Tail!.World;
+            int best = 0;
+            float bestT = 0f, bestD = float.MaxValue;
+            for (int i = 0; i < TailBones - 1; i++)
+            {
+                var seg = j[i + 1] - j[i];
+                float t = Mathf.Clamp((p - j[i]).Dot(seg) / Mathf.Max(seg.LengthSquared(), 1e-8f), 0f, 1f);
+                float d = p.DistanceSquaredTo(j[i] + seg * t);
+                if (d < bestD) { bestD = d; best = i; bestT = t; }
+            }
+            int at = _body.TailAt + best;
+            return bestT < 1e-3f ? new(at) : new(at, at + 1, bestT);
         }
 
         /// <summary>Between the two trunk rings either side of its height on the straight rest spine.</summary>

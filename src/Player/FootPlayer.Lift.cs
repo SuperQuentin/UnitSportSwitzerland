@@ -154,7 +154,7 @@ public partial class FootPlayer
         if (chair)
         {
             bool skis = SnowRide.Is(RideKindId);
-            var want = (LiftLine, _lift!.Seats, skis, AppearanceBits ^ OutfitBits.GetHashCode());
+            var want = (LiftLine, _lift!.Seats, skis, AppearanceBits ^ OutfitBits.GetHashCode() ^ FursuitKey.GetHashCode());
             if (_liftSeat == null || !IsInstanceValid(_liftSeat) || _liftSeatFor != want)
             {
                 if (_liftSeat != null && IsInstanceValid(_liftSeat)) _liftSeat.QueueFree();

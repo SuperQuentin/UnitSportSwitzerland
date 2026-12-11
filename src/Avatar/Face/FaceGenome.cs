@@ -8,6 +8,10 @@ public enum EyeShape
     Round, Almond, Droopy, Sharp, Button, Anime, Sleepy, Wide,
     /// <summary>#880: an alien's big dark almond, slanting up to the temples, all pupil, two shines. Its 4th bit is the high half's bit 16.</summary>
     Alien,
+    /// <summary>#2178: a fursuit's huge round glossy eye: a coloured iris, a big dark pupil, two white shines, a soft dark outline.</summary>
+    KemonoRound,
+    /// <summary>#2178: a toon's huge white eye with a pie-cut black pupil and a shine.</summary>
+    ToonPie,
 }
 
 /// <summary>The brows: none, a thin arch, straight, or angled down to the nose.</summary>
@@ -126,6 +130,10 @@ public readonly record struct FaceGenome(
         ("visitor", F(EyeShape.Alien, 2, 2, 1, 0, false, true, BrowShape.None, false, 1, MouthShape.Smile, 1, NoseShape.None)),
         ("gazer", F(EyeShape.Alien, 3, 2, 1, 0, false, true, BrowShape.None, false, 1, MouthShape.Oh, 0, NoseShape.None)),
         ("giggler", F(EyeShape.Alien, 2, 2, 1, 0, false, true, BrowShape.None, false, 1, MouthShape.Cat, 1, NoseShape.None, blush: true)),
+        // #2178: the fursuits' (Fursuits.FaceOf): huge round eyes set wide, no lashes, no brows, a small cat mouth or smile
+        ("kemono", F(EyeShape.KemonoRound, 1, 3, 1, 3, false, true, BrowShape.None, false, 1, MouthShape.Cat, 0, NoseShape.None, blush: true)),
+        ("toon", F(EyeShape.ToonPie, 1, 3, 1, 3, false, true, BrowShape.None, false, 1, MouthShape.Smile, 2, NoseShape.None, blush: true)),
+        ("snout", F(EyeShape.KemonoRound, 0, 2, 1, 3, false, true, BrowShape.None, false, 1, MouthShape.Smile, 1, NoseShape.None)),
     };
 
     /// <summary>How many faces a figure can pick (at most 32: <c>Appearance.Face</c> is 5 bits since #880).</summary>

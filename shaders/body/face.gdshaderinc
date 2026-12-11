@@ -32,7 +32,7 @@ const vec3 FACE_STUBBLE = vec3(0.1065, 0.0742, 0.0638); // 0.36 0.30 0.28
 const vec3 FACE_HEART = vec3(0.7913, 0.0185, 0.0513);   // 0.90 0.15 0.25
 
 // per EyeShape: half width, half height, tilt (+ the outer corner down), the upper lid's rest (0 open)
-const vec4 FACE_EYES[9] = {
+const vec4 FACE_EYES[11] = {
     vec4(1.45, 1.75, 0.0, 0.0),   // round
     vec4(1.85, 1.20, -0.10, 0.12),// almond
     vec4(1.70, 1.40, 0.30, 0.30), // droopy
@@ -41,7 +41,9 @@ const vec4 FACE_EYES[9] = {
     vec4(1.55, 2.30, 0.0, 0.0),   // anime
     vec4(1.70, 1.45, 0.05, 0.50), // sleepy
     vec4(1.85, 1.95, 0.0, 0.0),   // wide
-    vec4(2.40, 1.70, -0.38, 0.0)  // alien (#880): a big dark almond slanting up to the temples
+    vec4(2.40, 1.70, -0.38, 0.0), // alien (#880): a big dark almond slanting up to the temples
+    vec4(2.30, 2.50, 0.0, 0.0),   // kemono round (#2178): a huge round glossy eye
+    vec4(2.40, 2.80, 0.0, 0.0)    // toon pie (#2178): a huge white eye, a pie-cut black pupil
 };
 // per MouthShape: rest smile, rest jaw, width factor, teeth
 const vec4 FACE_MOUTHS[8] = {
@@ -193,6 +195,45 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
                     return vec4(1.0);
                 }
                 return vec4(FACE_LINE, 1.0);
+            } else if (shape == 9 || shape == 10) {
+                // a fursuit's huge eye (#2178): a soft dark outline all round, then
+                float side = right ? -1.0 : 1.0;
+                if (r > 1.0 - ring * 1.5) {
+                    return vec4(FACE_LINE, 1.0);
+                }
+                vec2 g = vec2(side * gaze.x * 0.16 * rx, gaze.y * 0.14 * ry);
+                if (shape == 9) {
+                    // round and glossy: a big coloured iris (darker above), a big dark pupil, two shines
+                    float ir = ry * 0.90;
+                    vec2 ic = e - g;
+                    float dl = length(ic);
+                    if (shine && length(e - (vec2(-0.30 * rx * side, -0.34 * ry) + g * 0.5)) <= max(px * 1.2, ry * 0.25)) {
+                        return vec4(1.0);
+                    }
+                    if (shine && length(e - (vec2(0.32 * rx * side, 0.36 * ry) + g * 0.5)) <= max(px * 0.8, ry * 0.11)) {
+                        return vec4(1.0);
+                    }
+                    if (dl <= ir) {
+                        if (dl <= ir * 0.46) {
+                            return vec4(FACE_LINE, 1.0);   // the pupil
+                        }
+                        return vec4(iris_col * mix(0.55, 1.2, clamp(ic.y / ir * 0.5 + 0.5, 0.0, 1.0)), 1.0);
+                    }
+                    return vec4(mix(FACE_LINE, iris_col, 0.5), 1.0);
+                }
+                // pie: white, a black pupil with a wedge bitten out toward the upper outer corner, a shine
+                vec2 pc = e - g * 1.6;
+                if (length(pc / vec2(0.85, 1.0)) <= ry * 0.62) {
+                    float a = atan(pc.y, pc.x);
+                    float da = abs(mod(a + 2.356 + 3.1416, 6.2832) - 3.1416);
+                    if (da > 0.55) {
+                        if (shine && length(e - (vec2(0.20 * rx * side, -0.22 * ry) + g)) <= max(px * 1.0, ry * 0.15)) {
+                            return vec4(1.0);
+                        }
+                        return vec4(FACE_LINE, 1.0);
+                    }
+                }
+                return vec4(FACE_WHITE, 1.0);
             } else if (shape == 8) {
                 // an alien's eye (#880): all dark, a big shine and a small one lit from the viewer's
                 // upper left, moving a little with the gaze, and a crescent of the eye colour below
