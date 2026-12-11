@@ -7,7 +7,7 @@ using UnitSport.Tools.RoadGen.Geometry;
 /// <summary>
 /// Reads <c>osm_rail_nodes.tsv</c> (#2063, <c>OsmRail</c>): the rail nodes OSM maps (switches, signals, buffer stops, crossings,
 /// stations) in LV95, and platforms as outlines. Phase 4 takes the switches and buffer stops (<see cref="RailSwitches"/>), phase 5
-/// the platforms (<see cref="RailPlatforms"/>).
+/// the platforms (<see cref="RailPlatforms"/>), phase 6 the signals (<see cref="RailSignals"/>).
 /// </summary>
 public sealed class OsmRailNodesReader
 {
@@ -41,6 +41,14 @@ public sealed class OsmRailNodesReader
         {
             var (x, y) = onPlane(n.E, n.N);
             return new RailSwitches.OsmNode(n.Kind, new Vec2(x, y), n.Value, n.Ref, n.Id);
+        }).ToList();
+
+    /// <summary>The signals with a facing (+1 trains along their TLM row's drawing, -1 against) on a plane (#2063 phase 6).</summary>
+    public List<RailSignals.OsmSignal> Signals(Func<double, double, (double X, double Y)> onPlane) =>
+        Nodes.Where(n => n.Kind == "signal" && n.Dir is "+" or "-").Select(n =>
+        {
+            var (x, y) = onPlane(n.E, n.N);
+            return new RailSignals.OsmSignal(new Vec2(x, y), n.Dir == "+" ? 1 : -1, n.Value, n.Ref, n.Id);
         }).ToList();
 
     /// <summary>The platforms and platform edges with their outline, on a plane (<paramref name="onPlane"/>: an LV95 point onto it).</summary>

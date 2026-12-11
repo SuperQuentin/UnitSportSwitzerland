@@ -236,7 +236,7 @@ public sealed class FrameTileLoop : ITileLoop
             Paint = d.Paint, PointProps = d.PointProps, LinearProps = d.LinearProps, AreaProps = d.AreaProps,
             Signals = d.Signals, Approaches = d.Approaches, Transitions = d.Transitions, Parking = d.Parking,
             JunctionPaths = d.JunctionPaths, CatenarySupports = d.CatenarySupports, CatenaryWires = d.CatenaryWires, Switches = d.Switches,
-            Stations = d.Stations, Platforms = d.Platforms,
+            Stations = d.Stations, Platforms = d.Platforms, RailSignals = d.RailSignals,
         };
         LeafRecords.FromLeaf(tile, units, id);
         RawRoads.Key?[]? keys = raw.ReadKind(leaf, LeafKind.RoadKeys) is { } ks

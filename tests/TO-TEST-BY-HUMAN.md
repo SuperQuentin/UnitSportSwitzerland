@@ -53,6 +53,14 @@ A server with `--servertraffic` (the junction fixture, or real leaves with `--ch
 - [ ] Walk into a car's way, then drive a car next to the traffic → the cars are solid on the client (you bump into them); note what the server's cars do about you (stopping for a client's car is P5)
 - [ ] Fly 1 km away and come back → the cars there go and new ones come in without a pop at close range
 
+## Rail signals and blocks ([#2163](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2163), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
+
+On a region rewritten with this PR (an E: copy until D: is), `--frame flat`, in a window, at Lausanne station (`--at 2537870,1152045`).
+
+- [ ] F9, Traffic → "Rail blocks" → coloured blocks along the tracks, a white or cyan arrow post beside the track at each station throat and platform end, labels like "D68 entry" / "C3 exit"; the arrows point the way the trains they stop run.
+- [ ] Watch a few minutes with trains on → a train comes to a stand about 20 m before a red-labelled signal while another train is ahead on its way, and moves off once that one has gone; no two trains ever run into each other.
+- [ ] Trains mostly keep to the left-hand track on the double-track lines and still use the station's platform tracks.
+
 ## Rail platforms debug view ([#2147](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2147), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
 
 On a region rewritten with this PR (after `--rail-stations` and a fresh `--osm-overlay`), in a window, at Prilly-Malley (`--at 2535850,1153150`) and Lausanne (`--at 2537870,1152045`).
