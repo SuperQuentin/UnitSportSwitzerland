@@ -1676,3 +1676,10 @@ In a window with sound, `--seat train:0` (FLIRT) or `train:1` (InterCity) beside
 - [ ] Drive 35 s touching nothing → the deadman's buzzer after the lamp, until it brakes or you answer (Shift).
 - [ ] A second client beside the line as the first drives by sounding the horn → it hears the horn, the motors and the brakes from the passing train, as loud as a train should be from the platform.
 - [ ] VR, V into the cab → the horn lever on the desk right of you: grip and push down, the horn sounds while held.
+
+## Timetabled CGN steamers (PR [#2108](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2108), [#379](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/379))
+
+In a window on the D: region with the N4 line (`--frame flat --steamer-lines <transit_boats.json>`, or a `transit_lines.json` holding it), on foot at Bellevue's landing (`--at 2501141,1123417 --time 10`), then a second client joining.
+- [ ] Wait for the steamer → it comes in slowly along the pier, ends a few metres off it, and is drawn in sideways onto the berth; nothing clips through the pier head; the board on its paddle box says "N4 → Corsier GE".
+- [ ] Walk over the gangway while it lies there, stay on the upper deck → it leaves on time, turns out onto the lake and berths at Corsier the same way; you stay aboard.
+- [ ] The second client on the Corsier pier → it sees the same steamer come in, with you standing on its deck.

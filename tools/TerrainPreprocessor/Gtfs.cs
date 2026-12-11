@@ -77,9 +77,14 @@ public static class Gtfs
     /// place, so a platform change does not split it) is the pattern; trips running another one (a short turn, a detour)
     /// are left out and counted. Each stop is the platform most of the pattern's trips call at. Directions sorted by id.
     /// </summary>
-    public static HourResult Hour(LineFeed feed, int date, int hour)
+    public static HourResult Hour(LineFeed feed, int date, int hour) => Window(feed, date, hour * 3600, hour * 3600 + 3600);
+
+    /// <summary>
+    /// <see cref="Hour"/> over any window of the service day, from <paramref name="from"/> to <paramref name="to"/> seconds
+    /// past midnight: a boat line's whole day (#379), its trips' starts past <paramref name="from"/>.
+    /// </summary>
+    public static HourResult Window(LineFeed feed, int date, int from, int to)
     {
-        int from = hour * 3600, to = from + 3600;
         int running = 0, inHour = 0, other = 0;
         var byDirection = new SortedDictionary<string, List<(Trip Trip, List<StopTime> Times)>>(StringComparer.Ordinal);
         foreach (var trip in feed.Trips)
@@ -230,6 +235,7 @@ public static class Gtfs
         int.TryParse(routeType, NumberStyles.Integer, CultureInfo.InvariantCulture, out int t)
             ? t is 3 or (>= 700 and < 800) ? (Terrain.Format.TransitMode.Bus, "bus")
             : t is 0 or (>= 900 and < 1000) ? (Terrain.Format.TransitMode.Tram, "tram")
+            : t is 4 or (>= 1000 and < 1100) or 1200 ? (Terrain.Format.TransitMode.Boat, "ferry")
             : null
             : null;
 
