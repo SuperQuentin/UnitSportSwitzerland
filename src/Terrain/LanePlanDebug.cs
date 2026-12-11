@@ -505,6 +505,7 @@ public partial class LanePlanDebug : Node3D, IOriginShiftAware
                     StripKind.BikeLane => Kind.BikeLane,
                     StripKind.CarLane => Kind.CarIn,
                     StripKind.Hatch => Kind.Hatch,
+                    StripKind.BusLane => Kind.BusLane,
                     _ => Kind.Island,
                 },
                 Travel = x.Travel, Moves = x.Moves, Carriageway = x.InCarriageway,
@@ -644,7 +645,7 @@ public partial class LanePlanDebug : Node3D, IOriginShiftAware
                 Kind.Island => "isl",
                 Kind.Pocket => "widen",
                 Kind.BikeLane => st.Travel == 0 ? "b" : arriving ? "b" + Moves(st.Moves) : "b out",
-                Kind.BusLane => arriving ? "bus" : "bus out",
+                Kind.BusLane => arriving ? "bus" + Moves(st.Moves) : "bus out",
                 _ => st.Travel == 0 ? "both" : arriving ? (st.Moves == SignalMoves.None ? "in" : Moves(st.Moves)) : "out",
             };
             tokens.Add((text, st.Carriageway));
@@ -686,7 +687,7 @@ public partial class LanePlanDebug : Node3D, IOriginShiftAware
             foreach (var l in a.Lanes)
             {
                 if (sb.Length > 0) sb.Append(" | ");
-                sb.Append(l.Kind switch { ApproachLaneKind.Bike => "b", ApproachLaneKind.Tram => "tram:", _ => "" }).Append(Moves(l.Moves));
+                sb.Append(l.Kind switch { ApproachLaneKind.Bike => "b", ApproachLaneKind.Tram => "tram:", ApproachLaneKind.Bus => "bus:", _ => "" }).Append(Moves(l.Moves));
                 if (l.StopBehind > 3.5f) sb.Append("[box]");
                 else if (l.StopBehind > 0.01f) sb.Append("[adv]");
             }

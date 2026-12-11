@@ -226,6 +226,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         {
             var players = _players;
             AddChild(new World.ServerTraffic(trafficEarth.Leaves.RoadsOf, () => players.GetChildren().OfType<Player.FootPlayer>()));
+            // and sent to the players near it (#2062 P3)
+            World.TrafficNet.Create(this, () => players.GetChildren().OfType<Player.FootPlayer>());
         }
         // who may see whom: decided here for everyone, before any player node exists (each
         // player's synchronizer looks it up in _Ready). Line of sight from the 100 m horizon lattice.
@@ -286,6 +288,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
             World.TransitService.Create(this, () => transitPlayers.GetChildren().OfType<Player.FootPlayer>());
         }
         if (World.TransitCheck.Role == "server") AddChild(new World.TransitCheck("server", () => null));
+        if (World.TrafficNetCheck.Role == "server") AddChild(new World.TrafficNetCheck("server", () => null));
         // a replicated-traffic bandwidth prototype (#2062 phase 1, tools/trafficnetproto.sh)
         if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: true));
         // the fill's heights against a client's (#1682, tools/fillagreenetcheck.sh)

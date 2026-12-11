@@ -269,6 +269,17 @@ public static class ConcertCheck
             $"then the set loops on to the first song");
         Expect(ConcertMusic.Position(two, 500.0, new SongCue(0, 900.0, false)) is >= 0 and < 392,
             $"a cue in the future (a peer's clock behind) still lands in the set");
+        // the set the server holds (#2127): an edit keeps the song playing at its second, wherever it moves
+        var held = new HeldSet([3, 9], [200f, 180f], new SongCue(1, 990.0, false));
+        var moved = held.Swap(0, 1, 1000.0);
+        Expect(moved.Ids is [9, 3] && moved.Now(1000.0) is (0, var m1, false) && Math.Abs(m1 - 10) < 1e-6, $"moving the song playing up keeps it at its second ({moved.Now(1000.0)})");
+        var gone = held.Remove(1, 1000.0);
+        Expect(gone.Ids is [3] && gone.Now(1000.0) is (0, var g1, false) && g1 < 1e-6, $"removing it starts the song in its place now ({gone.Now(1000.0)})");
+        var added = held.Add(12, 100f, 1000.0);
+        Expect(added.Count == 3 && added.Now(1000.0) is (1, var a1, false) && Math.Abs(a1 - 10) < 1e-6, $"adding a CD at the end keeps it playing ({added.Now(1000.0)})");
+        var mixed = held.Shuffle(new Random(1), 1000.0);
+        Expect(mixed.Ids[mixed.Now(1000.0).Index] == 9 && Math.Abs(mixed.Now(1000.0).Into - 10) < 1e-6, $"and a shuffle ({string.Join(",", mixed.Ids)})");
+        Expect(new HeldSet([3, 9], [200f, 180f], new SongCue(0, 1000.0, false)).Now(1000.0 + 203) is (0, _, true), $"a held set has its gaps too");
         desk.Music = new MusicMoment(ShowSection.Peak, 37.5f, 0.9f, 0.8f, 3, true, 0f);
         desk.Write(100);
         Expect(desk.Section == ShowSection.Peak && MathF.Abs(desk.Beat - 37.5f) < 1e-4f && desk.SectionBar == 3 && desk.LastSection,

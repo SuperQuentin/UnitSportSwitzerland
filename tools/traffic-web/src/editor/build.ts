@@ -4,6 +4,11 @@
 // worker is single-threaded, so an edit made while one runs waits, and only the newest one waiting is built after it. Each
 // design is checked first (DesignValidator: fast), so its errors come before its build. A design swapped in (new, open, the
 // example, an OSM import) is built whole (`reset`), and so is an edit whose rebuild fails (the bridge retries it whole).
+// #2150: each released edit is previewed first (RoadGenWasm's PreviewDesign: its changed roads and a street round them, inexact,
+// seconds where the exact rebuild of a dense design takes minutes), then rebuilt exactly. One job: check, preview, exact. A newer
+// edit released while the preview runs supersedes the job (its exact rebuild is never started: the newer one's covers it, since a
+// rebuild diffs whole designs); one released while the exact rebuild runs waits for it (the worker cannot stop a call), and the
+// result is still drawn: it is exact. No preview for a reset (built whole) or before the first build.
 
 import type { DesignError } from "./design.ts";
 
@@ -22,6 +27,21 @@ export interface BuildResult {
   roads?: number; reach?: number; context?: number;
   /** The page's clock (ms from the post): the check's answer, the build's (with its export, copied out of the worker). */
   checkedMs?: number; arrivedMs?: number;
+  /** #2150: the job's preview, when one was drawn: the page's clock to its answer (ms), and RoadGen's own seconds. */
+  previewMs?: number; previewSeconds?: number;
+}
+
+/** #2150: a preview's answer (RoadGenWasm's PreviewDesign). */
+export interface PreviewResult {
+  ok: boolean;
+  /** `preview` a preview built; `none` nothing to preview (no build yet, an edit built whole, errors). */
+  mode: "preview" | "none";
+  /** The km tiles (LV95 E, N) the preview stands in for: the last build's there is out of date. */
+  covers?: [number, number][];
+  /** The roads it planned (the changed ones and a street round them). */
+  roads?: number; buildSeconds?: number; exportSeconds?: number;
+  /** The page's clock from the release's post to this answer (ms). */
+  arrivedMs?: number;
 }
 
 export interface BuildEvents {
@@ -31,6 +51,11 @@ export interface BuildEvents {
   checked(errors: DesignError[], text: string): void;
   /** A design built: RoadGen's export (region.ts's Region) as text (null: the same as the last one), and what the build did. */
   built(regionJson: string | null, result: BuildResult, text: string, wallSeconds: number): void;
+  /**
+   * #2150: a released edit's preview (RoadGen's export of its roads alone: draw it over `covers`, labelled; never the traffic's),
+   * before its exact build. Not called for a job a newer edit superseded.
+   */
+  preview(regionJson: string, result: PreviewResult, text: string): void;
   log(line: string): void;
 }
 
@@ -40,7 +65,9 @@ export class Builder {
   private ready = false;
   private busy = false;
   private id = 0;
-  private sent = new Map<number, { text: string; started: number; checked?: number }>();
+  private sent = new Map<number, { text: string; started: number; checked?: number; preview?: PreviewResult }>();
+  /** Whether the worker holds a build to rebuild and preview from (none before the first build, or after a failed one). */
+  private based = false;
   private waiting: { text: string; reset: boolean } | null = null;
 
   constructor(on: BuildEvents) {
@@ -87,9 +114,11 @@ export class Builder {
     const id = ++this.id;
     this.sent.set(id, { text, started: performance.now() });
     this.on.state("checking", "Checking the design...");
-    // both at once: the worker answers in order, the check (milliseconds) before the build
+    // at once: the worker answers in order, the check (milliseconds) before the preview or the build
     this.worker.postMessage({ cmd: "validate", id, design: text });
-    this.worker.postMessage({ cmd: "design", id, design: text, reset });
+    // #2150: a preview first where there is a build to preview from; the exact build is posted when it lands (pump's `previewed`)
+    if (!reset && this.based) this.worker.postMessage({ cmd: "preview", id, design: text });
+    else this.worker.postMessage({ cmd: "design", id, design: text, reset });
   }
 
   private message(m: any) {
@@ -110,10 +139,32 @@ export class Builder {
       if (bad === 0) this.on.state("building", "Building in RoadGen...");
       return;
     }
+    if (m.type === "previewed" && job) {
+      const p = JSON.parse(m.result) as PreviewResult;
+      p.arrivedMs = performance.now() - job.started;
+      // a newer edit released meanwhile: this job is superseded (the newer one's build holds this edit too, and its preview comes
+      // sooner without this one's exact rebuild in between)
+      if (this.waiting) {
+        this.sent.delete(m.id);
+        this.busy = false;
+        this.on.log(`[editor] an edit superseded before its exact rebuild started: the newer one builds both`);
+        this.pump();
+        return;
+      }
+      if (p.ok && p.mode === "preview" && m.json) {
+        job.preview = p;
+        this.on.preview(new TextDecoder().decode(m.json), p, job.text);
+        this.on.state("building", `Preview (${p.roads} roads, ${(p.arrivedMs / 1000).toFixed(1)} s) — exact rebuild running…`);
+      }
+      this.worker.postMessage({ cmd: "design", id: m.id, design: job.text, reset: false });
+      return;
+    }
     if (m.type === "built" && job) {
       this.sent.delete(m.id);
       this.busy = false;
       const result = JSON.parse(m.result) as BuildResult;
+      this.based = result.ok;
+      if (job.preview) { result.previewMs = Math.round(job.preview.arrivedMs ?? 0); result.previewSeconds = job.preview.buildSeconds; }
       result.checkedMs = job.checked !== undefined ? job.checked - job.started : undefined;
       result.arrivedMs = performance.now() - job.started;
       if (result.ok) {
@@ -135,6 +186,7 @@ export class Builder {
     if (m.type === "error") {
       if (job) this.sent.delete(m.id);
       this.busy = false;
+      this.based = false;
       this.on.log(m.message);
       this.on.state("failed", "RoadGen failed on this design (RoadGen's log below has why). Edit it, or undo, to try again; the last build stays.");
       this.pump();

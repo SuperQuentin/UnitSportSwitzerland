@@ -74,4 +74,40 @@ public sealed class RoadRebuildTests
         // an edit that changes nothing keeps every tile
         Assert.Same(build.Tiles, build.Rebuild(DesignJson.Read(DesignJson.Write(design))).Tiles);
     }
+
+    [Fact]
+    public void A_preview_builds_the_edits_roads_and_a_street_round_them_alone()
+    {
+        // (#2150) not exact: the changed road and the roads meeting it, drawn over the tiles it covers until the exact rebuild lands
+        var design = Town();
+        var build = DesignBuild.Run(design);
+        var edited = DesignJson.Read(DesignJson.Write(design));
+        edited.Roads.Single(r => r.Id == "N1").Stretches = [new DesignStretch { From = 0, To = 400, Lanes = 3 }];
+        var preview = build.Preview(edited);
+        Assert.NotNull(preview);
+        Assert.True(preview!.Roads is >= 2 and < 8, $"{preview.Roads} roads");
+        Assert.Contains(new TileId(2910, 1320), preview.Covers);
+        Assert.NotEmpty(preview.Tiles);
+        // nothing changed: no preview; and the build previewed from is left as it was
+        Assert.Null(build.Preview(DesignJson.Read(DesignJson.Write(design))));
+        Assert.Empty(DesignBuild.Differences(build.Rebuild(edited).Tiles, DesignBuild.Run(edited).Tiles));
+    }
+
+    [Fact]
+    public void A_design_on_cells_rebuilds_equal_to_its_full_build()
+    {
+        // (#2123) the same town on 250 m cells: the rebuild replaces cells and merges their km tiles again
+        var design = Town();
+        design.Area.CellM = 250;
+        var build = DesignBuild.Run(design);
+        Assert.NotNull(build.Cells);
+        Assert.True(build.Tiles.Keys.ToHashSet().SetEquals(build.Cells!.Keys.Select(build.Grid!.KmOf)));
+        var edited = DesignJson.Read(DesignJson.Write(design));
+        edited.Roads.Single(r => r.Id == "N1").Stretches = [new DesignStretch { From = 0, To = 400, Lanes = 3 }];
+        var rebuilt = build.Rebuild(edited);
+        var full = DesignBuild.Run(edited);
+        Assert.Empty(DesignBuild.Differences(rebuilt.Tiles, full.Tiles));
+        Assert.NotNull(rebuilt.Part);   // its context, not a whole build
+        Assert.DoesNotContain("F", rebuilt.Edit!.Context);
+    }
 }

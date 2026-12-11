@@ -78,6 +78,8 @@ public static class RoadMeshBuilder
         PavementBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // turn lane widenings (#123)
         RoadSignBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // junction signs (#121)
         CatenaryBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // overhead lines (#1052)
+        Rail.RailSwitchBuilder.Append(tile, vertices, colors, uvs, uv2s, indices); // switches, crossings, buffer stops (#2087, RNOD #2063)
+        Rail.RailPlatformBuilder.Append(tile, vertices, colors, uvs, uv2s, indices); // railway platforms (#2087, RPLT #2063)
         ParkingBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);    // car park barrier, kiosk, shelter, P (#499)
         StopBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);       // stop shelters, benches, bins (#2071)
         SignalBuilder.Append(tile, vertices, colors, uvs, uv2s, indices, rounded: detail == Styles.MeshDetail.High);   // traffic-light poles and heads (#350)

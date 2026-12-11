@@ -134,13 +134,13 @@ public partial class StopTotem : Node3D
         HorizontalAlignment align = HorizontalAlignment.Center, bool bold = false)
     {
         const int size = 48;
-        return new Label3D
+        return Styles.ZoomRanges.Track(new Label3D
         {
             Text = text, FontSize = size, PixelSize = height / size, Modulate = colour, OutlineSize = 0,
             Font = bold ? Ui.UiTheme.Bold : Ui.UiTheme.Font,
             HorizontalAlignment = align, VerticalAlignment = VerticalAlignment.Center,
             DoubleSided = false, Position = at, VisibilityRangeEnd = range,
-        };
+        });
     }
 
     [Showcase("World", "Stop totem")]

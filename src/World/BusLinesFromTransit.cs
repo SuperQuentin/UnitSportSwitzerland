@@ -3,10 +3,13 @@ using UnitSport.Terrain.Format;
 
 namespace UnitSport.World;
 
-/// <summary>The baked lines (#2064, <see cref="TransitLineFile"/>) as the traffic runs them: one <see cref="BusLine"/> per pattern.</summary>
+/// <summary>
+/// The baked lines (#2064, <see cref="TransitLineFile"/>) as the traffic runs them: one <see cref="BusLine"/> per pattern, with its
+/// line's <see cref="BusLine.Mode"/> (buses on the road graph, trams on the tram graph, #2070; other modes are left out).
+/// </summary>
 public static class BusLinesFromTransit
 {
-    /// <summary>The lines in <paramref name="chunksDir"/>'s <c>transit_lines.json</c>; none without the file.</summary>
+    /// <summary>The bus and tram lines in <paramref name="chunksDir"/>'s <c>transit_lines.json</c>; none without the file.</summary>
     public static List<BusLine> Load(string chunksDir)
     {
         try { return From(TransitLineFile.Load(chunksDir)); }
@@ -22,7 +25,7 @@ public static class BusLinesFromTransit
         var all = new List<BusLine>();
         foreach (var line in lines)
         {
-            if (line.Mode != TransitMode.Bus) continue;
+            if (line.Mode is not (TransitMode.Bus or TransitMode.Tram)) continue;
             for (int p = 0; p < line.Patterns.Count; p++)
             {
                 var pattern = line.Patterns[p];
@@ -39,7 +42,7 @@ public static class BusLinesFromTransit
                     all.Add(new BusLine($"{line.Number} {pattern.Headsign}".Trim(), pattern.Route.Select(r => GlobalPos.FromEcef(r.Pos)).ToArray(),
                         timetable, pattern.Route.Select(r => r.DistanceM).ToArray())
                     {
-                        Id = line.Id, Number = line.Number, Colour = line.Colour, TextColour = line.TextColour,
+                        Mode = line.Mode, Trolleybus = line.Trolleybus, Id = line.Id, Number = line.Number, Colour = line.Colour, TextColour = line.TextColour,
                         Headsigns = own.Select(t => t.Headsign.Length > 0 ? t.Headsign : pattern.Headsign).ToArray(),
                         StopNames = pattern.Stops.Select(s => s.Name).ToArray(), StopSides = pattern.Stops.Select(s => s.Side).ToArray(),
                         BadSpans = pattern.Spans.Where(s => s.Match != TransitMatch.Matched).Select(s => (s.FromM, s.ToM, s.Match == TransitMatch.Bridged)).ToArray(),

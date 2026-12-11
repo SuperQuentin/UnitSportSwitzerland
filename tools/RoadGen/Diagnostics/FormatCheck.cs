@@ -97,6 +97,8 @@ public static class FormatCheck
         Check(TransitionRoundTrips(out string why), "transition (TRNS): byte-identical round trip, widths, a line along a boundary rebuilt, a newer version skipped" + why);
         Check(ExplicitSectionRoundTrips(out string whyExplicit), "explicit cross section (#2113): its text round trips, its street's TRNS (parking, tram, median strips) byte-identical, widths exact, kerbs on the line's middle" + whyExplicit);
         Check(JunctionPathRoundTrips(out string whyPath), "junction path (JPTH): byte-identical round trip, ends and points kept, a newer version skipped" + whyPath);
+        Check(SwitchRoundTrips(out string whySwitch), "switches (RNOD, #2063 phase 4): byte-identical round trip, legs and their segments, a ref, a leg past the tile's segments read as -1, a newer version skipped" + whySwitch);
+        Check(StationRoundTrips(out string whyStation), "stations and platforms (RSTN, RPLT, #2063 phase 5): byte-identical round trip, names, refs, flags, the outline, edges and their segments, an edge past the tile's segments read as -1, newer versions skipped" + whyStation);
         Check(RailRoundTrips(out string whyRail), "rail attributes (RATR, #2063): byte-identical round trip, shared records, track numbers and ids, a segment without one, a newer version skipped, a phase 2 section read" + whyRail);
 
         log(failures == 0 ? "format check passed" : $"format check: {failures} failure(s)");
@@ -278,6 +280,77 @@ public static class FormatCheck
         var old = RoadRail.Read(new BinaryReader(ms), 1);
         if (old is null || old[0] is not { Running: -1, BallastLeftCm: 190, TrackRef: null, TrackId: 0 } || ms.Position != ms.Length)
         { why = ": a phase 2 section did not read"; return false; }
+        return true;
+    }
+
+    /// <summary>A left turnout and a buffer stop (#2063 phase 4) over two tracks: the bytes round trip, the legs keep their segments.</summary>
+    private static bool SwitchRoundTrips(out string why)
+    {
+        why = "";
+        RoadSegment Track(float z0, float z1) => new() { Class = RoadClass.Railway, Width = 4.6f, Points = [500, 400, z0, 600, 400, z1] };
+        var tile = new RoadTile { Id = new TileId(2600, 1200), Flags = RoadTileFlags.Network, Segments = [Track(500, 500), Track(500, 480)] };
+        tile.Switches.Add(new RoadSwitch
+        {
+            Kind = SwitchKind.Turnout, Hand = SwitchHand.Left, X = 500, Y = 400, Z = 500, DirX = 1, DirZ = 0, ToeM = 3.5f, FrogM = 21.25f,
+            RadiusM = 300, DivergingKmh = 40, SwitchId = 0xFEDC_BA98_7654_3210UL, OsmId = 123456789L, Ref = "W12",
+            Legs = [new(SwitchLegRole.Trunk, -1, false, 480, 400, 500), new(SwitchLegRole.Straight, 0, true, 520, 400, 500),
+                new(SwitchLegRole.Diverging, 1, true, 520, 400, 496)],
+        });
+        tile.Switches.Add(new RoadSwitch { Kind = SwitchKind.BufferStop, X = 600, Y = 400, Z = 500, DirX = 1, Legs = [new(SwitchLegRole.Trunk, 0, false, 580, 400, 500)] });
+        byte[] bytes = Encode(tile);
+        var back = Decode(bytes);
+        if (!Encode(back).AsSpan().SequenceEqual(bytes)) { why = ": not byte-identical"; return false; }
+        if (back.Switches.Count != 2) { why = ": switches lost"; return false; }
+        var t = back.Switches[0];
+        if (t is not { Kind: SwitchKind.Turnout, Hand: SwitchHand.Left, DivergingKmh: 40, Ref: "W12", OsmId: 123456789L, SwitchId: 0xFEDC_BA98_7654_3210UL }
+            || t.Legs.Length != 3 || t.Legs[0].Segment != -1 || t.Legs[2] is not { Segment: 1, AtStart: true, FarZ: 496 })
+        { why = ": fields differ"; return false; }
+        // fewer segments than a leg names: the leg reads as -1
+        var cut = Decode(bytes) is var d && d.Segments.Count == 2 ? RoadSwitch.Read(new BinaryReader(new MemoryStream(bytes, FindTag(bytes, RoadCodec.TagSwitches) + 8, bytes.Length - FindTag(bytes, RoadCodec.TagSwitches) - 8)), 1) : null;
+        if (cut is null || cut[0].Legs[2].Segment != -1) { why = ": a leg past the tile's segments kept"; return false; }
+        int at = FindTag(bytes, RoadCodec.TagSwitches);
+        var newer = (byte[])bytes.Clone();
+        newer[at + 8]++;
+        if (Decode(newer).Switches.Count != 0) { why = ": a newer version not skipped"; return false; }
+        return true;
+    }
+
+    /// <summary>A station and an island platform with two edges (#2063 phase 5) over two tracks: the bytes round trip, every field kept.</summary>
+    private static bool StationRoundTrips(out string why)
+    {
+        why = "";
+        RoadSegment Track(float z) => new() { Class = RoadClass.Railway, Width = 4.6f, Points = [400, 400, z, 600, 400, z] };
+        var tile = new RoadTile { Id = new TileId(2600, 1200), Flags = RoadTileFlags.Network, Segments = [Track(500), Track(510)] };
+        ulong id = RoadStation.IdOf(8501120, "Lausanne", 2537874.08, 1152046.97);
+        tile.Stations.Add(new RoadStation { Name = "Lausanne", Number = 8501120, X = 500, Y = 400, Z = 505, StationId = id });
+        tile.Stations.Add(new RoadStation { Name = "Halt", X = 1, Y = 2, Z = 3, StationId = RoadStation.IdOf(0, "Halt", 2600001, 1199997) });
+        tile.Platforms.Add(new RoadPlatform
+        {
+            StationId = id, StationName = "Lausanne", Ref = "3/4", Height = 0.55f, Flags = PlatformFlags.Osm | PlatformFlags.Island | PlatformFlags.Covered,
+            Outline = [450, 400, 501.7f, 550, 400, 501.7f, 550, 400, 508.3f, 450, 400, 508.3f, 450, 400, 501.7f],
+            Edges = [new(0, 0x1234_5678_9ABC_DEF0UL, PlatformSide.Right, 50, 150, 1.7f, "3"), new(1, 42, PlatformSide.Left, -5, 105, 1.7f, null)],
+        });
+        tile.Platforms.Add(new RoadPlatform { StationId = 7, StationName = "Halt", Height = 0.35f, Flags = PlatformFlags.Generated, Outline = [], Edges = [new(-1, 9, PlatformSide.Left, 0, 150, 1.35f, null)] });
+        byte[] bytes = Encode(tile);
+        var back = Decode(bytes);
+        if (!Encode(back).AsSpan().SequenceEqual(bytes)) { why = ": not byte-identical"; return false; }
+        if (back.Stations.Count != 2 || back.Platforms.Count != 2) { why = ": records lost"; return false; }
+        if (back.Stations[0] is not { Name: "Lausanne", Number: 8501120, Z: 505 } s || s.StationId != id || back.Stations[1].Number != 0) { why = ": station fields differ"; return false; }
+        if (id == 0 || id == back.Stations[1].StationId || id != RoadStation.IdOf(8501120, "elsewhere", 0, 0)) { why = ": station ids not stable"; return false; }
+        var p = back.Platforms[0];
+        if (p is not { StationName: "Lausanne", Ref: "3/4", Height: 0.55f } || !p.Has(PlatformFlags.Island) || !p.Has(PlatformFlags.Covered) || p.Outline.Length != 15
+            || p.Edges.Length != 2 || p.Edges[0] is not { Segment: 0, TrackId: 0x1234_5678_9ABC_DEF0UL, Side: PlatformSide.Right, From: 50, To: 150, Ref: "3" }
+            || p.Edges[1] is not { Segment: 1, From: -5, Ref: null } || back.Platforms[1] is not { Ref: null, Flags: PlatformFlags.Generated, Outline.Length: 0 })
+        { why = ": platform fields differ"; return false; }
+        // fewer segments than an edge names: the edge reads as -1
+        int at = FindTag(bytes, RoadCodec.TagPlatforms);
+        var cut = RoadPlatform.Read(new BinaryReader(new MemoryStream(bytes, at + 8, bytes.Length - at - 8)), 1);
+        if (cut is null || cut[0].Edges[1].Segment != -1 || cut[0].Edges[0].Segment != 0) { why = ": an edge past the tile's segments kept"; return false; }
+        var newer = (byte[])bytes.Clone();
+        newer[at + 8]++;
+        newer[FindTag(bytes, RoadCodec.TagStations) + 8]++;
+        var skipped = Decode(newer);
+        if (skipped.Platforms.Count != 0 || skipped.Stations.Count != 0 || skipped.Segments.Count != 2) { why = ": a newer version not skipped"; return false; }
         return true;
     }
 

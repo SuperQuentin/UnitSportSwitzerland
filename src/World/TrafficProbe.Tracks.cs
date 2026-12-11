@@ -15,7 +15,7 @@ namespace UnitSport.World;
 /// </summary>
 public partial class TrafficProbe
 {
-    private readonly bool _tracks = CmdArgs.Has("--tracks");
+    private readonly bool _tracks = CmdArgs.Has("--tracks"), _points = CmdArgs.Has("--points");
     private int _unitSamples, _onLeft, _onRight, _spawnedTrains, _pastEnd, _offRail;
     private float _worstOff;
     private string _worstAt = "";
@@ -97,11 +97,15 @@ public partial class TrafficProbe
         }
 
         if (_t < _seconds) return;
-        bool ok = _unitSamples > 0 && _worstOff <= TrackTolerance && _onRight == 0 && _onLeft > 0;
+        // --points (#2063 phase 4): trains went through recorded switches by their rules, and every arrival matched a leg
+        bool pointsOk = !_points || (_traffic.SwitchMoves > 0 && _traffic.SwitchUnmatched == 0);
+        bool ok = _unitSamples > 0 && _worstOff <= TrackTolerance && _onRight == 0 && _onLeft > 0 && pointsOk;
+        GD.Print(FormattableString.Invariant(
+            $"[trafficcheck] switches (#2063 phase 4): {_traffic.Rails?.Switches.Count ?? 0} in the rail graph, {_traffic.SwitchMoves} legs grown through one by its rules, {_traffic.SwitchUnmatched} arrivals no leg of it matched"));
         GD.Print(FormattableString.Invariant(
             $"[trafficcheck] tracks (#2063): {_spawnedTrains} trains put on the rail, {_unitSamples} bogie samples, worst {_worstOff:F3} m off a drawn track (at {_worstAt}); {_pastEnd} past a track's end skipped, {_offRail} of trains whose route edge is not a railway; lead units on a running line beside a second track: on the left {_onLeft}, on the right {_onRight}"));
         GD.Print(ok ? "[trafficcheck] RESULT: ok (trains on their drawn track, on the left)"
-            : FormattableString.Invariant($"[trafficcheck] RESULT: FAILED (worst {_worstOff:F3} m, on the right {_onRight}, on the left {_onLeft}, samples {_unitSamples})"));
+            : FormattableString.Invariant($"[trafficcheck] RESULT: FAILED (worst {_worstOff:F3} m, on the right {_onRight}, on the left {_onLeft}, samples {_unitSamples}{(pointsOk ? "" : ", switches")})"));
         GetTree().Quit(ok ? 0 : 1);
         SetProcess(false);
     }
