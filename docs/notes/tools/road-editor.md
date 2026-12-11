@@ -27,7 +27,8 @@ RoadGen (WebAssembly in the page's Web Worker, `roadgen-wasm`) checks the design
 - **Explicit strips** (#2113, `panel.ts`'s cross section): "By the rules" or "Explicit strips", for the road or the selected
   stretch (`roadgen-design-model`). Explicit: the section drawn to scale with a grip on each strip's right edge (drag: the strip
   resizes live in 5 cm steps within its kind's bounds, one edit on release), a row per strip (kind, width typed, a lane's or
-  bike lane's way, a lane's arrows, move left or right, remove), "+ Add strip" (a band at the right edge, a carriageway strip at
+  bike lane's or bus lane's way, a lane's arrows, move left or right, remove; #2181: a "Bus lane" kind, warmed asphalt between
+  yellow lines, "BUS" and its arrow in the section), "+ Add strip" (a band at the right edge, a carriageway strip at
   the carriageway's right), "Reset to the rule's profile" (the strips gone, the sidewalks and bike lanes kept as the tags the rules
   read). Switching to explicit drops the stretch's own counts, arrows and side tags (the strips carry them). A strip RoadGen
   rejects is marked red with its error. Check: `explicit-browser.mjs`.

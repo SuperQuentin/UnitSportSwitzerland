@@ -7,7 +7,7 @@
 import { STRIP_KINDS, type DesignStrip, type Road, type Stretch } from "./design.ts";
 import { length } from "./geom.ts";
 
-export type StripKind = "sidewalk" | "track" | "bikeLane" | "lane" | "tram" | "parking" | "verge" | "buffer" | "median" | "island";
+export type StripKind = "sidewalk" | "track" | "bikeLane" | "lane" | "busLane" | "tram" | "parking" | "verge" | "buffer" | "median" | "island";
 /** The preview kind of an explicit strip's design kind (a bike path is the preview's track). */
 const PREVIEW_KIND: Record<string, StripKind> = { bikePath: "track" };
 const DESIGN_KIND: Record<string, string> = { track: "bikePath" };
@@ -51,7 +51,7 @@ export function profileOf(r: Road, s?: Stretch): DesignStrip[] | undefined {
   return s?.profile ?? r.profile;
 }
 
-const IN_CARRIAGEWAY = new Set<StripKind>(["lane", "bikeLane", "tram", "parking", "median", "island"]);
+const IN_CARRIAGEWAY = new Set<StripKind>(["lane", "busLane", "bikeLane", "tram", "parking", "median", "island"]);
 
 /** Where the first strip starts: the strips left of the carriageway, and half the carriageway, left of the line. */
 function leftOf(strips: Strip[]): number {
@@ -75,6 +75,7 @@ export function explicitSection(profile: DesignStrip[]): Section {
   let at = leftOf(strips);
   for (const x of strips) {
     if (x.kind === "bikeLane" && x.dir === 0) x.dir = oneWay !== 0 ? oneWay : at + x.width / 2 < 0 ? -1 : 1;
+    if (x.kind === "busLane" && x.dir === 0) x.dir = at + x.width / 2 < 0 ? -1 : 1;   // (#2181: RoadGen asks for its travel)
     at += x.width;
   }
   return { strips, carriageway, width: strips.reduce((a, x) => a + x.width, 0), left: leftOf(strips), explicit: true,

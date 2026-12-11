@@ -14,7 +14,7 @@
 
 import { stateAt } from "../signals.ts";
 import type { Aspect } from "../region.ts";
-import { CAR, CAR_LENGTH, CHANGE_COST, MODE_NAMES, MODE_PARAMS, RIDER, TRAM, WALKER, changesOf, paceOf, pointAt, project, vmaxAt } from "./graph.ts";
+import { BUS, CAR, CAR_LENGTH, CHANGE_COST, MODE_NAMES, MODE_PARAMS, RIDER, TRAM, WALKER, changesOf, driven, paceOf, pointAt, project, usable, vmaxAt } from "./graph.ts";
 import type { Graph, Lane, Mode, Zone } from "./graph.ts";
 import { Random } from "./random.ts";
 
@@ -115,13 +115,13 @@ export class Simulation {
   t = 0;
   cars: Car[] = [];
   readonly stats: Stats = {
-    spawned: 0, arrived: 0, lost: 0, noWay: 0, dropped: 0, rerouted: 0, made: { 1: 0, 2: 0, 4: 0, 8: 0 }, done: { 1: 0, 2: 0, 4: 0, 8: 0 },
+    spawned: 0, arrived: 0, lost: 0, noWay: 0, dropped: 0, rerouted: 0, made: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 0 }, done: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 0 },
     redRuns: [], crossings: [], longestStill: 0, longestWho: "", changes: 0, yieldSeconds: { 2: 0, 4: 0, 8: 0 }, tramTrips: [], halts: 0,
   };
   /** keep every crossing of a stop line (the checks read them); off in the page */
   record = true;
   /** which modes it makes (bits): the page's toggles */
-  modes = CAR | RIDER | WALKER | TRAM;
+  modes = CAR | RIDER | WALKER | TRAM | BUS;
   private readonly rng: Random;
   private nextId = 1;
   private readonly queue: number[];
@@ -207,7 +207,7 @@ export class Simulation {
     }
     for (const c of gone) this.remove(c);
     this.bucket();
-    for (const c of this.cars) if (c.mode === CAR) this.tryChange(c);
+    for (const c of this.cars) if (driven(c.mode)) this.tryChange(c);
     this.t += dt;
   }
 
@@ -218,7 +218,7 @@ export class Simulation {
 
   /** A lane's first mode (car, then tram, rider, walker): whose rules its zones carry. */
   primary(l: Lane): Mode {
-    return (l.modes & CAR ? CAR : l.modes & TRAM ? TRAM : l.modes & RIDER ? RIDER : WALKER) as Mode;
+    return (l.modes & (CAR | BUS) ? CAR : l.modes & TRAM ? TRAM : l.modes & RIDER ? RIDER : WALKER) as Mode;
   }
 
   /** Whether `c` keeps behind `o`: walkers keep behind nobody and nobody behind them (they pass each other, and cross on zones). */
@@ -374,9 +374,9 @@ export class Simulation {
   private choose(c: Car, lane: Lane): number {
     const cost = this.graph.destinations[c.dest].cost, lanes = this.graph.lanes;
     let best = Infinity;
-    for (const n of lane.next) if (lanes[n].modes & c.mode) best = Math.min(best, cost[n]);
+    for (const n of lane.next) if (usable(lanes[n].modes, c.mode)) best = Math.min(best, cost[n]);
     if (!isFinite(best)) return -1;
-    const near = lane.next.filter(n => lanes[n].modes & c.mode && cost[n] <= best + 1.5).sort((a, b) => a - b);
+    const near = lane.next.filter(n => usable(lanes[n].modes, c.mode) && cost[n] <= best + 1.5).sort((a, b) => a - b);
     return near[c.habit % near.length];
   }
 
@@ -423,7 +423,7 @@ export class Simulation {
     const arc = this.destArc(c, lane.id);
     if (arc >= s && isFinite(arc)) return (arc - s) / pace;
     let best = Infinity;
-    for (const n of lane.next) if (lanes[n].modes & c.mode) best = Math.min(best, cost[n]);
+    for (const n of lane.next) if (usable(lanes[n].modes, c.mode)) best = Math.min(best, cost[n]);
     return (lane.length - s) / pace + best;
   }
 
@@ -437,14 +437,14 @@ export class Simulation {
     // its wish to change lanes (cars; done after the move)
     c.wantSide = 0;
     c.mustChange = false;
-    if (c.mode === CAR && !lane.junction && c.claimed.length === 0) {
+    if (driven(c.mode) && !lane.junction && c.claimed.length === 0) {
       // (route keys: lane changes still needed first, then seconds; graph.ts)
       const own = this.straight(c, lane, c.s);
       const ownChanges = isFinite(own) ? changesOf(own) : Infinity;
       let best = own - 0.5, required = false, windowEnd = Infinity;
       for (const side of [-1, 1]) {
         const to = side < 0 ? lane.right : lane.left;
-        if (to < 0) continue;
+        if (to < 0 || !usable(lanes[to].modes, c.mode)) continue;
         const q = this.mapped(c, lanes[to]);
         const there = this.via(c, lanes[to], q);
         if (!isFinite(there)) continue;
@@ -562,7 +562,7 @@ export class Simulation {
       }
     }
     // a car that must change onto this lane and stands beside it just ahead: let it in (the zipper)
-    if (c.mode === CAR)
+    if (driven(c.mode))
       for (const m of this.mergers.get(c.lane) ?? []) {
         if (m.car === c || m.s <= c.s + 0.5 || m.s - c.s > 40) continue;
         const gp = m.s - m.car.len - c.s;
@@ -844,8 +844,8 @@ export class Simulation {
     if (chain.length === 0) return true;
     const exit = k + chain.length < seq.length ? seq[k + chain.length] : -1;
     // room past it: a standing queue on the exit's first metres (one moving off the exit leaves room behind it)
-    if (exit >= 0 && (c.mode === CAR || c.mode === TRAM))
-      for (const e of this.buckets[exit]) if (this.follows(c, e.car) && e.s - e.car.len < c.len + 1.5 + (c.mode === CAR ? END_BAND : 0) && e.car.v < 3) { c.why = "room"; return false; }
+    if (exit >= 0 && (driven(c.mode) || c.mode === TRAM))
+      for (const e of this.buckets[exit]) if (this.follows(c, e.car) && e.s - e.car.len < c.len + 1.5 + (driven(c.mode) ? END_BAND : 0) && e.car.v < 3) { c.why = "room"; return false; }
     for (const l of chain) for (const z of l.zones) if (!this.free(c, l, z)) return false;
     if (dry) return true;
     // take them: released when its rear has passed each zone

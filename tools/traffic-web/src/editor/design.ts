@@ -76,6 +76,7 @@ export const STRIP_KINDS: Record<string, { label: string; least: number; most: n
   parking: { label: "Parking", least: 1.8, most: 6, width: 2, carriageway: true },
   bikeLane: { label: "Bike lane", least: 1.25, most: 2.5, width: 1.5, carriageway: true },
   lane: { label: "Lane", least: 2.75, most: 4.5, width: 3, carriageway: true },
+  busLane: { label: "Bus lane", least: 2.75, most: 4.5, width: 3.25, carriageway: true },
   tram: { label: "Tram", least: 2.8, most: 7, width: 3, carriageway: true },
   median: { label: "Median (striped)", least: 0.5, most: 10, width: 1.5, carriageway: true },
   island: { label: "Island (raised)", least: 1, most: 10, width: 2, carriageway: true },

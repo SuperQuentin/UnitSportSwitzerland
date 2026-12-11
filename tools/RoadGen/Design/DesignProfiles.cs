@@ -9,7 +9,7 @@ using UnitSport.Terrain.Format;
 /// a car lane 2.75 (VSS 40 201's least lane at urban speeds; <c>MouthPlanner.LaneMin</c>) to 4.5; a painted bike lane 1.25
 /// (<c>BikePlanner.MinLane</c>, GR Anhang A §2.6) to 2.5; a sidewalk 1.5 (<c>StreetPlanner.MinSidewalk</c>, VSS 40 201) to 10; a
 /// bike path 1.5 (one way) to 4 (ASTRA asks 2.0 one way, 3.0 both); a parking lane 1.8 (VSS 40 291 parallel bays 2.0, a small car's
-/// 1.8) to 6 (angled bays); a tram strip 2.8 (a single metre-gauge track's kinematic envelope) to 7 (two standard tracks); a striped
+/// 1.8) to 6 (angled bays); a bus lane 2.75 (<c>BusLanePlanner.MinBusLane</c>, the rules' narrowest) to 4.5 (#2181); a tram strip 2.8 (a single metre-gauge track's kinematic envelope) to 7 (two standard tracks); a striped
 /// median 0.5 to 10; a raised island 1.0 (VSS 40 241's least median; a walkers' refuge wants 2.0) to 10; a verge 0.3 to 10 and a
 /// buffer 0.3 to 5.
 /// </summary>
@@ -26,6 +26,7 @@ public static class DesignProfiles
         ["parking"] = new(StripKind.Parking, 1.8, 6, "a parking lane"),
         ["bikeLane"] = new(StripKind.BikeLane, 1.25, 2.5, "a bike lane"),
         ["lane"] = new(StripKind.CarLane, 2.75, 4.5, "a car lane"),
+        ["busLane"] = new(StripKind.BusLane, 2.75, 4.5, "a bus lane"),
         ["tram"] = new(StripKind.Tram, 2.8, 7, "a tram strip"),
         ["median"] = new(StripKind.Hatch, 0.5, 10, "a striped median"),
         ["island"] = new(StripKind.Island, 1.0, 10, "a raised island"),
@@ -79,6 +80,7 @@ public static class DesignProfiles
             var s = profile[k];
             int cm = Cm(s.Width);
             sbyte travel = s.Travel switch { "forward" => 1, "backward" => -1, _ => 0 };
+            if (s.Kind == "busLane" && s.Travel is null) travel = at + cm * 0.5 < total * 0.5 ? (sbyte)-1 : (sbyte)1;   // (Check asks for it)
             if (s.Kind == "bikeLane" && s.Travel is null)
                 travel = oneWay != 0 ? oneWay : at + cm * 0.5 < total * 0.5 ? (sbyte)-1 : (sbyte)1;
             if (k >= first && k <= last) at += cm;
@@ -115,6 +117,12 @@ public static class DesignProfiles
                 foreach (var a in s.Turn ?? [])
                     if (!Turns.Contains(a)) error($"{at}.turn", $"\"{a}\": {string.Join(", ", Turns)}");
             }
+            else if (s.Kind == "busLane")
+            {
+                // #2181: a bus lane's buses go one way, as a lane's cars (a one-way street's contraflow lane against it)
+                if (s.Travel is not ("forward" or "backward")) { error($"{at}.travel", $"\"{s.Travel}\": a bus lane goes forward (the drawing direction) or backward"); ok = false; }
+                if (s.Turn is not null) error($"{at}.turn", "a bus lane has no arrows: only a lane does");
+            }
             else
             {
                 if (s.Travel is not null && (s.Kind != "bikeLane" || s.Travel is not ("forward" or "backward")))
@@ -134,6 +142,14 @@ public static class DesignProfiles
         int firstFwd = profile.FindIndex(s => s.Kind == "lane" && s.Travel == "forward");
         if (lastBack >= 0 && firstFwd >= 0 && firstFwd < lastBack)
             error($"{path}[{firstFwd}].travel", "traffic keeps right: every lane going backward lies left of every lane going forward");
+        // a bus lane at its traffic's kerb (#2181): no car lane between it and the kerb on its buses' right (the left one for a lane going backward)
+        for (int k = 0; k < profile.Count; k++)
+        {
+            if (profile[k].Kind != "busLane") continue;
+            bool fwdBus = profile[k].Travel == "forward";
+            bool carBeyond = fwdBus ? profile.Skip(k + 1).Any(s => s.Kind == "lane") : profile.Take(k).Any(s => s.Kind == "lane");
+            if (carBeyond) error($"{path}[{k}]", $"a bus lane going {profile[k].Travel} lies at its kerb: no car lane on its {(fwdBus ? "right" : "left")}");
+        }
         if (profile.Sum(s => s.Width) > 60) error(path, $"{F(profile.Sum(s => s.Width))} m across: at most 60 m");
 
         Counts(road, stretch, stretch is null ? null : path[..path.LastIndexOf('.')], profile, path, error, warn);

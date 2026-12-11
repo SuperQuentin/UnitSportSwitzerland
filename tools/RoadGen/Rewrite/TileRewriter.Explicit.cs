@@ -88,7 +88,7 @@ public static partial class TileRewriter
             float w = s.WidthCm / 100f;
             strips.Add(new RoadTransitionStrip
             {
-                Kind = s.Kind, Id = k + 1, Travel = s.Kind is StripKind.CarLane or StripKind.BikeLane ? s.Travel : (sbyte)0,
+                Kind = s.Kind, Id = k + 1, Travel = s.Kind is StripKind.CarLane or StripKind.BikeLane or StripKind.BusLane ? s.Travel : (sbyte)0,
                 Moves = s.Kind == StripKind.CarLane ? s.Moves : SignalMoves.None, Widths = [w, w],
             });
         }
@@ -117,6 +117,9 @@ public static partial class TileRewriter
             int boundary = k + 1;
             bool aCar = a.Kind == StripKind.CarLane, bCar = b.Kind == StripKind.CarLane;
             if (a.Kind == StripKind.Hatch || b.Kind == StripKind.Hatch) Solid(boundary);
+            // a bus lane beside a car lane or another bus lane: the solid yellow bus line (#1107, #2181)
+            else if (a.Kind == StripKind.BusLane && b.Kind is StripKind.CarLane or StripKind.BusLane || b.Kind == StripKind.BusLane && a.Kind == StripKind.CarLane)
+                Line(boundary, 0, PaintType.YellowSolid, PaintEmitter.Yellow, PaintEmitter.BusLineWidth, 0, 0);
             else if (a.Kind == StripKind.Island || b.Kind == StripKind.Island) continue;   // its kerb is the edge
             else if (a.Kind == StripKind.BikeLane || b.Kind == StripKind.BikeLane)
                 Line(boundary, 0, PaintType.YellowDashed, PaintEmitter.Yellow, BikePlanner.LineWidth, BikePlanner.Dash, BikePlanner.Gap);
@@ -130,6 +133,30 @@ public static partial class TileRewriter
         }
         for (int k = first; k <= last; k++)
             if (x.Strips[k].Kind == StripKind.Hatch && x.Strips[k].WidthCm >= 100) Stripes(rt, piece, k, into, stats);
+        for (int k = first; k <= last; k++)
+            if (x.Strips[k].Kind == StripKind.BusLane) BusText(rt, piece, k, x.Strips[k].Travel > 0, into, stats);
+    }
+
+    /// <summary>
+    /// A bus lane strip's yellow "BUS" (#1107's <see cref="PaintEmitter.BusText"/>, #2181), read by its buses: the first
+    /// <see cref="PaintEmitter.BusTextFromEnd"/> m past the end they come in at, then one every <see cref="PaintEmitter.BusTextEvery"/> m.
+    /// </summary>
+    private static void BusText(RoadTransition rt, RoadSegment piece, int strip, bool along, List<RoadPaint> into, ExplicitStats stats)
+    {
+        var (o0, o1) = rt.SpanAt(strip, 0);
+        if (o1 - o0 < Layout.TransitionPaint.BusTextMinWidth) return;
+        float mid = (float)((o0 + o1) * 0.5);
+        double length = rt.Stations[^1];
+        if (length < PaintEmitter.BusTextMinLength) return;
+        for (double d = PaintEmitter.BusTextFromEnd; d + PaintEmitter.BusLetterLength <= length - PaintEmitter.BusTextFromEnd * 0.5; d += PaintEmitter.BusTextEvery)
+        {
+            double from = along ? d : length - d - PaintEmitter.BusLetterLength;
+            var cut = RoadPaintGeometry.Along(piece, RoadPaint.FileOffset(mid), (float)from, (float)(from + PaintEmitter.BusLetterLength));
+            if (cut.Length < 6) continue;
+            float[] back = along ? cut[..3] : cut[^3..], front = along ? cut[^3..] : cut[..3];
+            into.Add(PaintEmitter.BusText(back, front));
+            stats.Lines++;
+        }
     }
 
     /// <summary>A striped median's stripes (#406's): 45 degrees every <see cref="Layout.TransitionPaint.HatchStep"/> m, one mesh along the piece.</summary>

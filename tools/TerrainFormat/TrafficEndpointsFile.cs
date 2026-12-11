@@ -3,7 +3,8 @@ using System.Globalization;
 namespace UnitSport.Terrain.Format;
 
 /// <summary>Who an endpoint makes and takes (#1134): cars, riders, walkers or trams.</summary>
-public enum EndpointMode : byte { Car = 0, Bike = 1, Walker = 2, Tram = 3 }
+/// <summary>Who an endpoint sends and takes. <see cref="Bus"/> (#2181): the web app's designs only, never in a world's file (the game reads no bus mode).</summary>
+public enum EndpointMode : byte { Car = 0, Bike = 1, Walker = 2, Tram = 3, Bus = 4 }
 
 /// <summary>
 /// A traffic endpoint a world comes with (#1134, the test region's <see cref="FileName"/> beside its tiles): as the game's
