@@ -40,7 +40,7 @@ def pct(xs, p):
 
 def main(server, a, b):
     truth = {}  # id -> sorted [(t, pos, fwd, speed)]
-    lagged = []
+    lagged, lagged_clock = [], []
     for kind, f in read(server):
         if kind != "truth":
             continue
@@ -49,6 +49,7 @@ def main(server, a, b):
         fwd = tuple(map(float, f[5:8]))
         if len(f) > 10 and float(f[10]) > LAG:
             lagged.append(t)
+            lagged_clock.append(t + float(f[10]))
             continue
         truth.setdefault(cid, []).append((t, pos, fwd, float(f[8])))
     for v in truth.values():
@@ -115,7 +116,7 @@ def main(server, a, b):
           f"median {pct(gaps, 0.5):.3f} m, 95% {pct(gaps, 0.95):.3f} m, worst {max(gaps, default=float('nan')):.3f} m")
     if len(shared) < MIN_PAIRS // 2 or pct(gaps, 0.95) > PEERS_P95:
         ok = False
-    if not doors(server, a, b):
+    if not doors(server, a, b, sorted(set(lagged_clock))):
         ok = False
     return 0 if ok else 1
 
@@ -138,9 +139,10 @@ def door_events(path):
     return out
 
 
-def doors(server, a, b):
+def doors(server, a, b, lag_clock=()):
     """The buses' doors: every opening and shutting a client drew matched to the server's, A's to B's. True when within the bar
-    (and trivially without buses)."""
+    (and trivially without buses). As for the positions, what happens while the server's sim lags its clock (at the clock's
+    times in lag_clock) and AFTER_LAG after is counted apart: such a server sends its doors late."""
     truth = door_events(server)
     if not truth:
         return True
@@ -152,6 +154,10 @@ def doors(server, a, b):
     for name, path in (("A", a), ("B", b)):
         evs = door_events(path)
         off = []
+        lagged = [e for e in evs if near_lag(lag_clock, e[0])]
+        if lagged:
+            print(f"[trafficnetcheck] {name}: {len(lagged)} door events while the server lagged: left out")
+        evs = [e for e in evs if not near_lag(lag_clock, e[0])]
         for t, cid, state, _ in evs:
             near = [tt for tt, c, s, _ in truth if c == cid and s == state and abs(tt - t) < 5]
             off.append(min((abs(tt - t) for tt in near), default=float("inf")))
