@@ -53,6 +53,35 @@ public sealed class TrafficPath
         return (at, forward);
     }
 
+    /// <summary>
+    /// The server's half (#2062 P6): cuts <paramref name="line"/> so its geometry from the first point to <paramref name="head"/> (the
+    /// vehicle's point on it) is exactly <paramref name="behind"/> m, cut between two points or carried on straight back past the
+    /// first, and returns the head's new index. A path record's start is then its distance <paramref name="behind"/> m before the
+    /// vehicle's odometer and <see cref="At"/> puts the vehicle on its head: a line that steps sideways at a join is longer than
+    /// the route's metres there, and with the start counted in the route's metres a car past a junction was drawn 3.5 m short.
+    /// </summary>
+    public static int TrimBehind(List<Vector3> line, int head, float behind)
+    {
+        if (head <= 0 || head >= line.Count) return head;
+        float left = behind;
+        for (int k = head; k > 0; k--)
+        {
+            float seg = line[k].DistanceTo(line[k - 1]);
+            if (seg >= left)
+            {
+                if (seg > 1e-6f) line[k - 1] = line[k] + (line[k - 1] - line[k]) * (left / seg);
+                line.RemoveRange(0, k - 1);
+                return head - (k - 1);
+            }
+            left -= seg;
+        }
+        // shorter than that: on straight back along its first step (rare: a line that bends tighter than the route behind)
+        var dir = line[0] - line[1];
+        float len = dir.Length();
+        if (len > 1e-6f) line[0] += dir / len * left;
+        return head;
+    }
+
     /// <summary>The origin moved (#185): every point through the shift.</summary>
     public void Shift(Func<Vector3, Vector3> point)
     {

@@ -142,6 +142,7 @@ public partial class TrafficNet : Node
     }
 
     private int _spawned;
+    private static readonly bool DiagOn = System.Environment.GetEnvironmentVariable("TRAFFICNET_DIAG") == "1";
 
     /// <summary>
     /// One vehicle for one peer this round: in range (its kind's) or not; a spawn and a path the first time; a new path when the held one
@@ -165,7 +166,9 @@ public partial class TrafficNet : Node
             || theirs.At(car.Odo, car.Lateral).Pos.DistanceTo(toAnchor.Point(car.Head)) > OffPath;
         if (repath)
         {
-            float ahead = bus ? sim.BusPath(index, behind, PathAhead, 1f, _line) : sim.CarPath(index, behind, PathAhead, 1f, _line);
+            float ahead = bus ? sim.BusPath(index, behind, PathAhead, 1f, _line, out int head) : sim.CarPath(index, behind, PathAhead, 1f, _line, out head);
+            // the line behind the head exactly `behind` m long by its geometry: the path's start is then behind m before the odometer
+            TrafficPath.TrimBehind(_line, head, behind);
             for (int k = 0; k < _line.Count; k++) _line[k] = toAnchor.Point(_line[k]);
             var points = TrafficPath.Simplify(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_line), PathTolerance);
             h.Epoch++;
@@ -177,6 +180,18 @@ public partial class TrafficNet : Node
         var flags = (car.Holding ? TrafficWire.Flags.Holding : 0) | (car.Yielding ? TrafficWire.Flags.Yielding : 0) | extra;
         var motion = new TrafficWire.Motion(car.Id, h.Epoch, flags, car.Odo, car.Speed, AccelOf(car, stamp), car.Lateral, 0f);
         bool changed = flags != h.Sent.Flags;
+        if (DiagOn && h.Path != null && !double.IsInfinity(h.SentAt))
+        {
+            var (ps, pv, plat) = TrafficMotion.Predict(h.Sent.At(h.SentAt), stamp);
+            float headErr = h.Path.At(car.Odo, car.Lateral).Pos.DistanceTo(toAnchor.Point(car.Head));
+            float err = ps >= h.Path.S0 && ps <= h.Path.End ? h.Path.At(ps, plat).Pos.DistanceTo(toAnchor.Point(car.Head)) : -1f;
+            var (ap, af) = h.Path.At(car.Odo, car.Lateral);
+            var dv = toAnchor.Point(car.Head) - ap;
+            var rt = new Vector3(-af.Z, 0f, af.X).Normalized();
+            float dAlong = dv.Dot(af.Normalized()), dSide = dv.Dot(rt), dUp = dv.Y;
+            if (err > 1f || headErr > 1f)
+                GD.Print(System.FormattableString.Invariant($"[trafficnet diag] {stamp:F2} car {car.Id} d {d:F0} along {dAlong:F2} side {dSide:F2} up {dUp:F2} lat {car.Lateral:F2} hold {car.Holding} yield {car.Yielding} odo {car.Odo:F2} pred {ps:F2} v {car.Speed:F2} pv {pv:F2} sentV {h.Sent.Speed:F2} sentA {h.Sent.Accel:F2} sentAt {h.SentAt:F2} err {err:F2} headErr {headErr:F2} repath {repath} ep {h.Epoch} s0 {h.Path.S0:F1} end {h.Path.End:F1}"));
+        }
         if (!repath && !changed && !TrafficMotion.Due(h.Sent.At(h.SentAt), motion.At(stamp), d)) return;
         h.Sent = TrafficWire.Quantize(motion);
         h.SentAt = stamp;

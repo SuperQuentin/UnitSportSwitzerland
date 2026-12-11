@@ -138,7 +138,7 @@ public partial class Traffic
     }
 
     /// <summary><see cref="CarPath"/> for bus <paramref name="i"/>.</summary>
-    public float BusPath(int i, float behind, float ahead, float step, List<Vector3> into) => PathOf(_buses[i], behind, ahead, step, into);
+    public float BusPath(int i, float behind, float ahead, float step, List<Vector3> into, out int head) => PathOf(_buses[i], behind, ahead, step, into, out head);
 
     /// <summary>
     /// The server's timetabled buses are drawn from what it sends (#2062 P6): this client runs none of its own (and drops those it
