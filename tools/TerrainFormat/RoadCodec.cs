@@ -68,6 +68,9 @@ public static class RoadCodec
     /// <summary>#2063 phase 5: railway platforms (<see cref="RoadPlatform"/>).</summary>
     public static readonly uint TagPlatforms = FourCC("RPLT");
 
+    /// <summary>#2063 phase 6: railway signals (<see cref="RailSignal"/>).</summary>
+    public static readonly uint TagRailSignals = FourCC("RSIG");
+
     private static uint FourCC(string s) => BitConverter.ToUInt32(Encoding.ASCII.GetBytes(s));
 
     /// <param name="legacySections">Write the pre-#116b ATTR and PANT payloads (format self-check only).</param>
@@ -210,6 +213,8 @@ public static class RoadCodec
             sections.Add((TagStations, Section(s => RoadStation.Write(s, tile.Stations))));
         if (tile.Platforms.Count > 0)
             sections.Add((TagPlatforms, Section(s => RoadPlatform.Write(s, tile.Platforms))));
+        if (tile.RailSignals.Count > 0)
+            sections.Add((TagRailSignals, Section(s => RailSignal.Write(s, tile.RailSignals))));
 
         w.Write((uint)sections.Count);
         foreach (var (tag, payload) in sections)
@@ -443,6 +448,11 @@ public static class RoadCodec
                 else if (tag == TagPlatforms)
                 {
                     if (RoadPlatform.Read(r, (int)count) is { } platforms) tile.Platforms.AddRange(platforms);
+                    else input.Position = end;   // a newer section version: skipped whole
+                }
+                else if (tag == TagRailSignals)
+                {
+                    if (RailSignal.Read(r, (int)count) is { } signals) tile.RailSignals.AddRange(signals);
                     else input.Position = end;   // a newer section version: skipped whole
                 }
                 else if (tag == TagRail)

@@ -79,6 +79,23 @@ keys (lane changes for cars only), lights and zones. What differs:
   makes the rider give way; in the sim one that has stood there 2 s takes its turn like the others (a zipper: a plain give-way
   starved a rider for 533 s behind a car stream on the same green). At a merge, one standing for its light before it is not ahead.
 
+## On imported areas (#2153)
+
+- **Endpoints** snap onto the lanes of their mode within 30 m going their way (45 degrees, else 60 on a curving road); one just past
+  a lane's end lands on its end (1 m tolerance), one inside a junction core snaps through the nearest junction lane onto the lane
+  before it (generator) or after it (destination). An endpoint with no lane of its mode within 30 m (an imported corner without a
+  sidewalk) is a note, not a failure.
+- **Mid-block lights** (a lit crossing on a straight street: car groups with approach lanes and no junction paths): a stop line with
+  no junction lane after it reads its approach lane's group itself (`Lane.stopLit`); before, cars drove through them.
+- **A merge** counts as ahead only movers going on (one standing for a gap, a zone or its turn is not: a rider giving way to walkers
+  at the end of its bike track kept J15's south arm waiting through its green).
+- **A zone is busy** while a mover on that lane stands on the crossing itself (the walkers' 1 m band either side aside; movers mapped
+  in from a shared lane do not count): one that gave its claim back when it stopped for its light was walked into.
+- Tried and dropped: walkers taking a crossing's far zones only as they near them (deadlocked against cars that take crosswalk gates
+  one by one); walkers claim a whole crossing at the kerb.
+- **Fed groups** in the check: a group whose lanes are on some generator's way to a destination of its mode; the others (lights on
+  an imported area's edge arms that nothing comes in on) are listed as a note.
+
 ## Checks: `node tools/traffic-web/sim-check.ts <export dir> [--minutes 10] [--seed 1] [--rate 1]`
 
 Per mode (#2101): no overlaps between any two bodies but walkers with walkers or riders (with the lane pairs that make them); no stop

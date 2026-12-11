@@ -29,9 +29,14 @@ public partial class TrainNetProbe : ChatProbe
 
     protected override void Fail(string why) => Expect(false, why);
 
+    private bool _aboardOnly;
+
     public override async void _Ready()
     {
-        _role = Role ?? "A";
+        // "A,ABOARD" / "B,ABOARD": the walk aboard alone (#2135, TRAINNET_ONLY=aboard), right after the train is put down
+        var parts = (Role ?? "A").Split(',');
+        _role = parts[0];
+        _aboardOnly = parts.Contains("ABOARD");
         if (!await Joined(150)) { await Finish(0); return; }
         if (_role == "A") await RunA(Me!); else await RunB(Me!);
         FootPlayer.TrackOverride = null;
@@ -50,8 +55,14 @@ public partial class TrainNetProbe : ChatProbe
         // an admin may leave what it conjured in the world (the train it parks, #2135)
         Expect(await LogIn("test"), "A is an admin");
         // the course from beside A, its first straight north (-Z)
-        var origin = me.GlobalPosition + new Vector3(6f, -1f, 40f);
-        FootPlayer.TrackOverride = new FixtureTracks(origin, me.Origin!.Frame);
+        // on the ground there (#2135): a metre under A's feet, the cars stood sunk in it and a walker met the doors' lintels
+        var origin = me.GlobalPosition + new Vector3(6f, 0f, 40f);
+        var ray = PhysicsRayQueryParameters3D.Create(origin + Vector3.Up * 20f, origin + Vector3.Down * 40f);
+        ray.Exclude = [me.GetRid()];
+        var ground = me.GetWorld3D().DirectSpaceState.IntersectRay(ray);
+        if (ground.Count > 0) origin.Y = ground["position"].AsVector3().Y;
+        // no 60 km/h zone beside the loop: the walk aboard runs at 80 along the main (#2135)
+        FootPlayer.TrackOverride = new FixtureTracks(origin, me.Origin!.Frame, AboardKmh);
         var p = me.Origin!.ToGlobal(origin).Ecef;
         Say(string.Create(CultureInfo.InvariantCulture, $"track {p.X:R} {p.Y:R} {p.Z:R}"));
         if (!await Heard("B", "laid", 30)) { Fail("B never laid the course"); return; }
@@ -60,6 +71,12 @@ public partial class TrainNetProbe : ChatProbe
         Expect(me.SetRide(RideKind.Train), "A mounted a train");
         // it is put on the track at its first physics step
         Expect(await Until(() => me.TrainState is { Path: not null }, 5), "A put a FLIRT on the track");
+        if (_aboardOnly)
+        {
+            await AboardA(me);
+            Say("done");
+            return;
+        }
         me.RideControls = () => new RideInput(1f, 0f, 0f, true);
         Expect(await Until(() => me.TrainState is { Dynamics.Speed: > 8f }, 30), "A drives off");
         Say("driving");
@@ -92,6 +109,7 @@ public partial class TrainNetProbe : ChatProbe
             $"A is back in the cab on the same track, facing the same way ({(again is { } g ? g.Pos.DistanceTo(head.Pos) * 100f : -1f):F1} cm)");
         Say("back in");
         Expect(await Heard("B", "seen back", 30), "B saw A's train driven again");
+        await AboardA(me);
         Say("done");
     }
 
@@ -131,9 +149,15 @@ public partial class TrainNetProbe : ChatProbe
         var parts = line.Split(' ');
         var at = me.Origin!.ToWorld(GlobalPos.FromWire(double.Parse(parts[1], CultureInfo.InvariantCulture),
             double.Parse(parts[2], CultureInfo.InvariantCulture), double.Parse(parts[3], CultureInfo.InvariantCulture)));
-        var tracks = new FixtureTracks(at, me.Origin!.Frame);
+        var tracks = new FixtureTracks(at, me.Origin!.Frame, AboardKmh);
         FootPlayer.TrackOverride = tracks;
         Say("laid");
+        if (_aboardOnly)
+        {
+            await AboardB(me);
+            await Heard("A", "done", 60);
+            return;
+        }
         if (!await Heard("A", "driving", 60)) { Fail("A never drove"); return; }
 
         Expect(await Until(() => Copy() is { Ride: RideKind.Train }, 15), $"A's copy is a train (sees {Copy()?.Ride})");
@@ -172,7 +196,8 @@ public partial class TrainNetProbe : ChatProbe
         Expect(await Until(() => Copy() is { Ride: RideKind.Train, Visual: TrainVisual } && Parked() == null, 15),
             $"A's copy drives a train again and the parked one is gone ({Copy()?.Ride}, {Parked()?.Name})");
         Say("seen back");
-        await Heard("A", "done", 40);
+        await AboardB(me);
+        await Heard("A", "done", 60);
     }
 
     /// <summary>The other player's copy here: the one player node that is not ours.</summary>

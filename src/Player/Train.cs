@@ -112,6 +112,82 @@ public sealed class Train : Rideable
         return (new Vector3(0f, v.Roof * 0.5f, (v.Length - 2f * ahead) * 0.5f), new Vector3(v.Width, v.Roof, v.Length));
     }
 
+    // ---- walking aboard (#2135) ----------------------------------------------------------------
+
+    /// <summary>
+    /// A deck per car with a saloon (<see cref="Avatar.TrainSaloon.Deck"/>), section = the car's index as the train runs, in its
+    /// rig's frame (a turned car's deck turned with it): the gangways open between walkable cars, shut at a loco or the end.
+    /// </summary>
+    public override Avatar.VehicleDeck[] Decks => Aboard.Decks;
+
+    /// <summary>The driver's seat in the leading cab first, then every passenger seat car by car (<see cref="TrainInterior.SeatIndices"/>), each knowing its car.</summary>
+    public override Avatar.SeatAnchor[] Seats => Aboard.Seats;
+
+    /// <summary>In the aisle in front of the seat (its knee room), in its car's frame.</summary>
+    public override Vector3? StandSpot(int i) => i > 0 && i < Aboard.Stand.Length ? Aboard.Stand[i] : null;
+
+    /// <summary>The seat's hip in the first car's frame, the train straight.</summary>
+    public override Vector3 SeatPosition(int i)
+    {
+        var s = Seats[i];
+        var places = Places;
+        return s.Hip + Vector3.Back * (places[Mathf.Clamp(s.Section, 0, places.Length - 1)].Mid - places[0].Mid);
+    }
+
+    /// <summary>The cab is got into from its own door outside (<c>TrainCabs</c>), never from the saloon: riders cannot walk into it.</summary>
+    public override bool DrivenFromInside => false;
+
+    private (Avatar.SeatAnchor[] Seats, Vector3[] Stand, Avatar.VehicleDeck[] Decks) Aboard =>
+        _aboard.TryGetValue(Code, out var known) ? known : _aboard[Code] = BuildAboard(Spec);
+
+    private static readonly Dictionary<int, (Avatar.SeatAnchor[], Vector3[], Avatar.VehicleDeck[])> _aboard = new();
+
+    private static (Avatar.SeatAnchor[], Vector3[], Avatar.VehicleDeck[]) BuildAboard(ConsistSpec spec)
+    {
+        var places = RollingStock.Layout(spec);
+        var open = TrainInterior.OpenEnds(spec);
+        var seats = new List<Avatar.SeatAnchor>();
+        var stand = new List<Vector3>();
+        var decks = new List<Avatar.VehicleDeck>();
+        for (int k = 0; k < places.Length; k++)
+        {
+            var place = places[k];
+            bool flip = place.Flipped;
+            Vector3 Turn(Vector3 p) => flip ? new Vector3(-p.X, p.Y, -p.Z) : p;
+            var parts = Avatar.TrainMeshBuilder.For(place.Vehicle);
+            if (k == 0)
+            {
+                // the driver's seat: the cab at the train's front end, facing along it
+                int end = flip ? 1 : 0;
+                var hip = Turn(Avatar.TrainMeshBuilder.Node(parts.DriverHip[end]));
+                seats.Add(new Avatar.SeatAnchor(0, hip, 0.22f, hip.Y - 0.72f));
+                stand.Add(hip);
+            }
+            if (TrainInterior.Of(place.Vehicle) is not { } layout) continue;
+            var deck = Avatar.TrainSaloon.DeckOf(layout, open[k].Front, open[k].Rear);
+            decks.Add((flip ? deck.HalfTurned() : deck) with { Section = k });
+            var (own, spots) = Avatar.TrainSaloon.SeatsOf(layout);
+            for (int i = 0; i < own.Length; i++)
+            {
+                seats.Add(own[i] with { Section = k, Hip = Turn(own[i].Hip), Yaw = Mathf.Wrap(own[i].Yaw + (flip ? Mathf.Pi : 0f), -Mathf.Pi, Mathf.Pi) });
+                stand.Add(Turn(spots[i]));
+            }
+        }
+        return (seats.ToArray(), stand.ToArray(), decks.ToArray());
+    }
+
+    private static readonly Dictionary<int, Train> _ofCode = new();
+
+    /// <summary>A train for a replicated code (<see cref="TrainParking.Code"/>), one per code: what a copy's decks and seats are read from.</summary>
+    public static Train OfCode(int code)
+    {
+        if (_ofCode.TryGetValue(code, out var known)) return known;
+        var (consist, reversed) = TrainParking.FromCode(code);
+        var train = new Train(consist);
+        train.UseConsist(consist, reversed);
+        return _ofCode[code] = train;
+    }
+
     /// <summary>A parked train's ride from its state's flags (<see cref="TrainParking.Pack"/>): its consist, the end it leads from, the reverser and doors.</summary>
     public static Train Parked(int flags)
     {

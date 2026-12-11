@@ -4,10 +4,10 @@
 # sits (the seat asked of the service, sat on the deck), rides to stop 1 and steps off; B checks A is drawn seated on its
 # own copy of the bus while it drives. The flat fixture; no terrain data.
 #   tools/transitnetcheck.sh
-# (GODOT = the editor executable, docs/notes/general/godot-exe.md)
+# (GODOT = the editor executable, docs/notes/general/godot-exe.md; TRANSITNET_EXTRA="--globe off" in a worktree without the globe files)
 . "$(dirname "$0")/lib/twoclient.sh" transitnet
 PORT=${PORT:-7873}
-WORLD=(--world fixture --chunks fixture:flat)
+WORLD=(--world fixture --chunks fixture:flat ${TRANSITNET_EXTRA:-})
 tc_server 300 120 "$OUT/transitnet_server.log" --server --port $PORT "${WORLD[@]}" --transitcheck server
 tc_client 280 "$OUT/transitnet_A.log" --connect 127.0.0.1:$PORT --name A "${WORLD[@]}" --transitcheck a &
 A=$!

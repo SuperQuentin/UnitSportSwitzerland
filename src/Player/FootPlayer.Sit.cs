@@ -69,6 +69,8 @@ public partial class FootPlayer
     private Node3D? _sitAboard;
     private string _sitAboardKey = "";
     private int _sitSection;
+    // the seat's index and, in a train, the code its numbering is of (#2135: found again in the train's next form)
+    private int _sitSeat, _sitCode;
     private Vector3 _sitStandLocal;
 
     /// <summary>
@@ -85,14 +87,23 @@ public partial class FootPlayer
         if (SectionFrame(vehicle, s.Section) is not { } node || AisleSpot(vehicle, ride, seat) is not { } stand) return false;
         var frame = node.GlobalTransform.Orthonormalized();
         var hip = frame * s.Hip;
-        // the seat faces its node's +Z turned by its yaw (node space, the cabins' authoring)
-        var forward = frame.Basis * new Vector3(Mathf.Sin(s.Yaw), 0f, Mathf.Cos(s.Yaw));
+        // the seat faces its node's -Z turned by its yaw, as a SeatedFigure is drawn in it (#2135: it was +Z, and every rider
+        // sat on a bus's or a steamer's seat facing its back)
+        var forward = frame.Basis * new Vector3(-Mathf.Sin(s.Yaw), 0f, -Mathf.Cos(s.Yaw));
         float yaw = Mathf.Atan2(-forward.X, -forward.Z);
         float drop = Mathf.Max(0.2f, s.Hip.Y - s.Floor);
         SitAt(new SitSpot(hip, drop, yaw, stand));
         _sitAboard = vehicle;
         _sitAboardKey = key;
         _sitSection = s.Section;
+        _sitSeat = seat;
+        _sitCode = (ride as Train)?.Code ?? 0;
+        // carried by the seat's own car (#2135: a train's seat near a gangway can be the next car's)
+        if (DeckSection != s.Section)
+        {
+            DeckSection = s.Section;
+            _deckCarried = false;
+        }
         _sitStandLocal = frame.AffineInverse() * stand;
         return true;
     }
@@ -118,7 +129,16 @@ public partial class FootPlayer
     /// </summary>
     public byte RideDoors
     {
-        get => _ride switch { Steamer s => s.DoorsOpen, Truck { IsBus: true } b => b.DoorsOpen, _ => 0 };
+        // a train's copy (the server's of a player's train, #2135): its doors from its pose, its own ride object idle here
+        get => Ride == RideKind.Train && !IsMultiplayerAuthority() ? (byte)(Anim.Y > 0.5f ? 1 : 0) : (byte)(_ride switch
+        {
+            Steamer s => s.DoorsOpen,
+            Truck { IsBus: true } b => b.DoorsOpen,
+            // a train (#2135): its doors as its driver works them, a copy's from its pose
+            Train t => (byte)(t.Doors > 0.5f ? 1 : 0),
+            null when Ride == RideKind.Train => (byte)(Anim.Y > 0.5f ? 1 : 0),
+            _ => 0,
+        });
         set
         {
             if (_ride is Steamer s) s.DoorsOpen = value;
@@ -154,7 +174,7 @@ public partial class FootPlayer
             _sitAboard = null;
             if (IsInstanceValid(vehicle) && SectionFrame(vehicle, _sitSection) is { } node)
                 _sitStand = node.GlobalTransform.Orthonormalized() * _sitStandLocal;
-            World.TransitService.Instance?.LeftSeat(_sitAboardKey);
+            World.TransitService.Instance?.LeftSeat(_sitAboardKey, this);
         }
         GlobalPosition = _sitStand;
         Velocity = Vector3.Zero;

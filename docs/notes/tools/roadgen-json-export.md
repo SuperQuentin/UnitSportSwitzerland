@@ -127,7 +127,9 @@ How the lanes are made:
 - **plain piece ending at an approach with several car lanes** (the old layout): `LaneApproach.Lateral` before the stop line; a root
   lane starts on the piece's own lane nearest it (the game's `HasLane`, #1172), of two roots on one lane the nearer keeps it.
 - **joins**: a path's first lane is the arriving lane nearest its `from.offset` (open at its end first), its exit the leaving lane
-  nearest `-to.offset`; at a plain node lanes join where their offsets are within 1.2 m (a widening starts a lane), a closing lane
+  nearest `-to.offset`; a car path left with no lane in or out joins a road lane with nothing after (before) it that ends (starts)
+  within 2.5 m of it the same way (#2153: an imported path named a piece with no car lanes); two car paths between the same lanes
+  keep only the first; same-way neighbour lanes closer than a car is wide share (single file); at a plain node lanes join where their offsets are within 1.2 m (a widening starts a lane), a closing lane
   joins nothing (its cars change out first); back-to-back cores join path to path by position.
 - **stop lines**: the approach's line `stopBack` before its road end (and `stopBehind` per lane), moved onto the lane where it lies
   (a short mouth piece after it, or the piece before).

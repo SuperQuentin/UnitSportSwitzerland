@@ -53,17 +53,19 @@ public sealed class OsmImportTests
     private static Dictionary<string, string> TagsOf(string? s) =>
         s is null ? [] : s.Split('&').Select(t => t.Split('=')).ToDictionary(t => t[0], t => t[1]);
 
-    private static string Json()
+    private static string Json() => Json(Nodes, Ways);
+
+    private static string Json((long Id, double E, double N, string? Tags)[] nodes, (long Id, long[] Refs, string Tags)[] ways)
     {
         var inv = CultureInfo.InvariantCulture;
         var sb = new StringBuilder("{\"osm3s\": {\"timestamp_osm_base\": \"2026-11-29T00:00:00Z\"}, \"elements\": [\n");
         var items = new List<string>();
-        foreach (var (id, e, n, tags) in Nodes)
+        foreach (var (id, e, n, tags) in nodes)
         {
             var (lat, lon) = At(e, n);
             items.Add(string.Create(inv, $"{{\"type\": \"node\", \"id\": {id}, \"lat\": {lat:R}, \"lon\": {lon:R}") + Tags(tags) + "}");
         }
-        foreach (var (id, refs, tags) in Ways)
+        foreach (var (id, refs, tags) in ways)
             items.Add($"{{\"type\": \"way\", \"id\": {id}, \"nodes\": [{string.Join(", ", refs)}]" + Tags(tags) + "}");
         sb.Append(string.Join(",\n", items)).Append("\n]}");
         return sb.ToString();
@@ -148,6 +150,45 @@ public sealed class OsmImportTests
         var build = DesignBuild.Run(d);
         Assert.NotEmpty(build.Tiles);
         Assert.DoesNotContain(build.Log, l => l.Contains("plans threw", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_divided_carriageway_is_as_wide_as_its_lanes()
+    {
+        // three divided secondaries, 600 m long: 8 m apart with 2 lanes one way and none mapped the other; 4 m apart with 2
+        // lanes each way (held to the 4 m); 10 m apart with an OSM width of 5 m on one carriageway
+        var nodes = new List<(long, double, double, string?)>();
+        var ways = new List<(long, long[], string)>();
+        void Pair(long id, double north, double gap, string east, string west)
+        {
+            nodes.AddRange([(id, -300, north - gap / 2, null), (id + 1, 300, north - gap / 2, null), (id + 2, 300, north + gap / 2, null), (id + 3, -300, north + gap / 2, null)]);
+            ways.Add((id, [id, id + 1], "highway=secondary&oneway=yes" + east));
+            ways.Add((id + 1, [id + 2, id + 3], "highway=secondary&oneway=yes" + west));
+        }
+        Pair(100, 100, 8, "&lanes=2", "");
+        Pair(200, -100, 4, "&lanes=2", "&lanes=2");
+        Pair(300, 250, 10, "&width=5", "");
+        var r = OsmImporter.Import(Json(nodes.ToArray(), ways.ToArray()), new OsmImportOptions { Box = Box(), Name = "divided", Buildings = false });
+        Assert.True(r.Ok, string.Join("\n", r.Warnings.Where(w => w.Severity == DesignSeverity.Error)));
+        var d = r.Design;
+        DesignRoad Road(long id) => d.Roads.Single(x => x.Id == "w" + id.ToString(CultureInfo.InvariantCulture));
+        Assert.All(d.Roads, x => Assert.True(x.Divided));
+        Assert.Equal("6m Strasse", Road(100).Class);
+        Assert.Equal(6, Assert.Single(Road(100).Stretches!).Width);   // 2 x 3 m, where the class gives 0.55 x 6 m = 3.3 m
+        Assert.Null(Road(101).Stretches);                             // one lane: the class's 3.3 m hold it
+        Assert.Equal(4, Assert.Single(Road(200).Stretches!).Width);   // held to the 4 m between the carriageways
+        Assert.Equal(4, Assert.Single(Road(201).Stretches!).Width);
+        Assert.Equal(5, Assert.Single(Road(300).Stretches!).Width);   // OSM's width stays
+        Assert.Null(Road(301).Stretches);
+        Assert.Equal(3, r.Counts["roads.divided carriageways as wide as their lanes"]);
+        Assert.Equal(2, r.Counts["guess.divided carriageway width held to the distance to the other carriageway"]);
+
+        // the compiler builds a divided road at its stretch's width, the others at 0.55 x their class
+        var compiled = DesignCompiler.Compile(d);
+        var widths = new SortedSet<float>();
+        foreach (var (road, _) in compiled.Region.RawRoads.Values)
+            foreach (var seg in UnitSport.Terrain.Format.RoadCodec.Decode(new MemoryStream(road)).Segments) widths.Add(MathF.Round(seg.Width, 2));
+        Assert.Equal([3.3f, 4f, 5f, 6f], widths);
     }
 
     [Fact]

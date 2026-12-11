@@ -145,9 +145,11 @@ public partial class Handshake : Node
     /// train's consist, leading end, reverser and doors in its Flags, and TrailerCode's 256 bit (driven from the far end).
     /// 101 (#2062 P3): World/TrafficNet Reliable and Unreliable (channel 6): the server's cars to the players near them, as
     /// spawns, paths (geometry in the region's anchor frame), motions along them and despawns (TrafficWire's blocks).
-    /// 102 (#2062 P6): TrafficWire Kind.Trolleybus and Flags.Doors; World/TrafficNet sends the server's timetabled buses (kind Bus
+    /// 102 (#2127): World/ConcertService SongState carries the set the server holds (the CDs in order, their lengths,
+    /// the song cue, the PA level), no longer a cue's index into each peer's own setlist.
+    /// 103 (#2062 P6): TrafficWire Kind.Trolleybus and Flags.Doors; World/TrafficNet sends the server's timetabled buses (kind Bus
     /// or Trolleybus, the line's index in transit_lines.json as the look, the trip as the seed).
-    public const int Protocol = 102;
+    public const int Protocol = 103;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

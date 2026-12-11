@@ -70,9 +70,11 @@ zones). `Resolve` works on `DesignGraph`, the roads as a graph: two roads are ne
 4. **Context**: every road of the edited design within `TileMargin` of those tiles, `ContextHops` (3) streets beyond, their strokes, and
    every road at every node of a signal one of them ends at (a lit junction is lit whole).
 5. The context alone, as a design of its own (`Reduced`: its roads, their signals and crossings, every building, stop and zone),
-   on the same blocks (`SameBlocks`: an empty raw tile wherever the whole design has roads and the context none), finishing only
-   the tiles of step 3 (`WantedOnly`: the stage's own band plans the other junctions as far as those need them). Its tiles replace
-   those; every other tile is kept.
+   on the same blocks (`SameBlocks`: an empty raw tile wherever the whole design has roads and the context none), finishing every
+   tile of its blocks as a full build does; the tiles of step 3 replace those, every other tile is kept. (`WantedOnly`, finishing
+   the step-3 tiles alone and leaving the junctions across their edges to the stage's band, was the default until #2164: about
+   30% faster, but **not exact**: on Geneva Rive, once #2153 made divided carriageways as wide as their lanes, a segment 29 m
+   from a tile edge came out otherwise. It stays a `--rebuild-scopes` option for experiments.)
 
 **Why the bytes are a full build's**: a block plans in one frame on whole lines (#1660, #1691), the context is every road a
 tile's records are planned from, and the context's blocks are the whole design's, so the context's build of a tile is the full
@@ -176,6 +178,29 @@ sidewalks mapped as their own ways). **Every edit byte-identical** to a full bui
 - A street's ways chained through two-road nodes: paint stations and `StreetOn` run on through them (`AlongChains`; footpaths and
   tracks joining a street are not junctions of it).
 - A stop line four streets from an edited way (a lane count changed the junctions' plans in turn): the reach counts 4 streets.
+
+## The preview (#2150)
+
+An exact rebuild of a dense design is a whole build (above), so the editor shows a preview first. `build.Preview(edited)`:
+
+- **Scope** (`DesignEdit.ResolvePreview`): the seeds (a changed building's roads within 20 m only), and one street round them in
+  the edited design by roads that **meet** (touch, not the 30 m neighbours: in a dense OSM square those are everything), started
+  from a removed road's old neighbours too; the lit junctions it holds, once (repeated, Geneva's corridor of lights pulled in most
+  of the square); the km tiles those lines (old and new) come within 30 m of: the area it stands in for (`Covers`).
+- **Build**: that design alone, on the build's grid and building caches (`Run`), all its tiles. **Not exact**: what lies beyond
+  is left out, so its edge junctions may differ from the full build's. It is drawn over `Covers`, labelled, and never kept: the
+  exact `Rebuild` follows and replaces it. Null where the edit changes nothing or builds whole.
+- `--design-check` times a preview beside each rebuild (`preview N ms (R roads)`).
+
+Natively (Nov 29 2026, the machine busy with an AOT build and a browser run; every rebuild still byte-identical to a full build):
+
+| | edits | preview median (max) | exact rebuild median | full build |
+|---|---|---|---|---|
+| test region (204 roads) | 33 | 309 ms (2.8 s) | 1.9 s | 11.6 s |
+| Geneva Rive (540 roads) | 9 | **339 ms** (5.3 s) | 41.6 s | 49.8 s |
+
+A preview plans 4-67 roads: 5-14 for a road's lanes, sidewalks, end or removal; 30-67 where a lit junction or a building is
+involved (its signal's roads, the roads within 20 m). The browser's numbers: `road-editor`.
 
 ## Commands
 

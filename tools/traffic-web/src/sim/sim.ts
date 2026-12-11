@@ -23,6 +23,7 @@ const AMBER_BRAKE = 3.0;  // on amber a car stops if it can at this, else it goe
 const HARD_BRAKE = 6.0;   // m/s^2: the most a car brakes for a light it would not clear before the red (a tram: 2.8)
 const LOOK = 120;         // m ahead a mover plans and reads
 const LONGEST = Math.max(...Object.values(MODE_PARAMS).map(p => p.length));   // m: the longest body (a tram's)
+const WALK_BAND = 1.0;     // m: of a walker's zone on another lane, the band either side of the crossing (a walker's 1.5 m less its body)
 const ASK_HOLD = 1.5;      // s: an ask for a turn stands this long without being renewed
 const ZIPPER = 2.0;        // s: at a merge, one giving way that has stood this long takes its turn (a zipper)
 const GAP_ACCEPT = 4.5;   // s: one that gives way goes when the other's next is further than this (the game's AcceptGap)
@@ -516,7 +517,9 @@ export class Simulation {
             for (const e of this.buckets[p]) {
               // (not one standing for its light before the merge: a car past its own line followed riders queued at their red into
               // the same path, for 8 minutes)
-              if (!this.follows(c, e.car) || e.car.lane !== p || (e.car.why === "red" || e.car.why === "amber") && e.car.v < 0.5) continue;
+              // (nor one standing for a gap, a zone or its turn: a rider giving way to walkers at the end of its bike track kept the
+              // cars of J15's south arm waiting through their green)
+              if (!this.follows(c, e.car) || e.car.lane !== p || e.car.v < 0.5 && e.car.why !== "lead" && e.car.why !== "free") continue;
               const theirs = lanes[p].length - e.s;
               if (theirs > dist + 1e-6 || theirs === dist && e.car.id > c.id) continue;
               const gp = dist - theirs - e.car.len;
@@ -720,6 +723,7 @@ export class Simulation {
   /** The lit junction lane a stop line on seq[k] (lane l) is for: the first junction lane after it on the plan, else after it in the graph. */
   private litAfter(seq: number[], k: number, l: Lane): Lane | undefined {
     const lanes = this.graph.lanes;
+    if (l.stopLit) return l.stopLit;
     for (let i = k + 1; i < seq.length; i++) {
       const n = lanes[seq[i]];
       if (n.junction) return n.signal >= 0 ? n : undefined;
@@ -787,6 +791,13 @@ export class Simulation {
       return false;
     }
     if (yields && this.coming(z, l.id, this.clearTime(c, l, z))) { c.why = "gap"; c.waitFor = z.other; return false; }
+    // nobody on the other lane's stretch of it (one standing on a crosswalk can have given its claim back when it stopped for its
+    // light: a walker taking the far side of a crossing as it neared it walked into a car standing there)
+    // (the crossing itself, not the walkers' band either side of it; and only those on that lane, not those mapped onto it from a
+    // lane it shares: cars queued at their line beside J15's street track, mapped a few metres on, kept its walkers off it)
+    const band = c.mode === WALKER || this.graph.lanes[z.other].modes === WALKER ? WALK_BAND : 0;
+    for (const e of this.buckets[z.other])
+      if (e.car !== c && e.car.lane === z.other && e.s > z.otherAt + band && e.s - e.car.len < z.otherOut - band) { c.why = "zone"; c.waitFor = z.other; return false; }
     return true;
   }
 

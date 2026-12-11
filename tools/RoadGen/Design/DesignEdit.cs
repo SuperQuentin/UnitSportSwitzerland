@@ -19,10 +19,13 @@ public sealed class DesignEdit
     /// <param name="Near">Roads whose lines pass this close are neighbours in the graph (m).</param>
     /// <param name="TileMargin">A road's records lie within this of its line (m): its tiles, and the roads a tile holds records of.</param>
     /// <param name="BuildingReach">A building changes the roads this close (m): the density field reads walls 168 m off.</param>
-    /// <param name="WantedOnly">The context finishes the edit's tiles only (its other junctions planned as far as those need them).</param>
+    /// <param name="WantedOnly">The context finishes the edit's tiles only (its other junctions planned as far as those need them, the
+    /// stage's band). <b>Not exact</b> (#2164): on Geneva Rive with #2153's carriageway widths a segment beside a tile edge came out
+    /// otherwise, its neighbour's junction planned by the band alone; off by default, the context finishing every tile of its blocks
+    /// as a full build does.</param>
     /// <param name="Strokes">Follow bike strokes (a street's path layout is its chain's within 500 m) for the reach and the context.</param>
     public sealed record Scope(int ReachHops = 4, int ContextHops = 3, double Near = DesignGraph.Near, double TileMargin = 30, double BuildingReach = 200,
-        bool WantedOnly = true, bool Strokes = true)
+        bool WantedOnly = false, bool Strokes = true)
     {
         public static readonly Scope Default = new();
 
@@ -30,7 +33,7 @@ public sealed class DesignEdit
         public static Scope Parse(string text)
         {
             var v = text.Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-            return new Scope((int)v[0], (int)v[1], v[2], v[3], WantedOnly: v.Length <= 4 || v[4] != 0, Strokes: v.Length <= 5 || v[5] != 0);
+            return new Scope((int)v[0], (int)v[1], v[2], v[3], WantedOnly: v.Length > 4 && v[4] != 0, Strokes: v.Length <= 5 || v[5] != 0);
         }
     }
 
@@ -89,39 +92,7 @@ public sealed class DesignEdit
     {
         var (a, b) = (before.Design, after.Design);
         grid ??= Grid.Km(b.Area.Origin);
-        // a car road, as the stage tells them (#2123: a footpath or track joining a street is no junction of it)
-        var car = new HashSet<DesignRoad>(ReferenceEqualityComparer.Instance);
-        foreach (var c in before.Roads.Concat(after.Roads))
-            if (!c.IsTrack && c.Template.Class is not (RoadClass.Path or RoadClass.Track)) car.Add(c.Road);
-        bool IsCar(DesignRoad r) => car.Contains(r);
-        // hops of streets, not of ways: each step closes over the chains it reaches (#2123: OSM's street of five ways is one street
-        // to the planners, and a junction reads the next junction's plan two streets out)
-        HashSet<string> Streets(DesignGraph g, IEnumerable<string> from, int hops)
-        {
-            var set = g.AlongChains(from, IsCar);
-            for (int h = 0; h < hops; h++) set = g.AlongChains(g.Around(set, 1), IsCar);
-            return set;
-        }
-        var oldGraph = new DesignGraph(a.Roads, scope.Near);
-        var newGraph = new DesignGraph(b.Roads, scope.Near);
-
-        var seeds = new HashSet<string>(Roads, StringComparer.Ordinal);
-        void RoadsAt(RoadDesign d, IEnumerable<DesignPoint> points)
-        {
-            var at = points.ToList();
-            foreach (var r in d.Roads)
-                if (at.Any(p => DesignGraph.Distance(r.Points, [p]) <= DesignGraph.Touch)) seeds.Add(r.Id);
-        }
-        void RoadsNear(RoadDesign d, DesignGraph g, double e0, double n0, double e1, double n1, double reach) =>
-            seeds.UnionWith(g.Within(e0, n0, e1, n1, reach));
-        foreach (var d in new[] { a, b })
-        {
-            var g = d == a ? oldGraph : newGraph;
-            foreach (var s in d.Signals.Where(s => Signals.Contains(s.Id))) RoadsAt(d, (s.Nodes ?? [s.At]).Append(s.At));
-            foreach (var c in d.Crossings.Where(c => Crossings.Contains(c.Id))) seeds.Add(c.Road);
-            foreach (var t in d.TramStops.Where(t => TramStops.Contains(t.Id))) RoadsNear(d, g, t.At.E, t.At.N, t.At.E, t.At.N, 60);
-            foreach (var x in d.Buildings.Where(x => Buildings.Contains(x.Id))) RoadsNear(d, g, x.Min.E, x.Min.N, x.Max.E, x.Max.N, scope.BuildingReach);
-        }
+        var (seeds, oldGraph, newGraph, IsCar, Streets) = Prepare(before, after, scope.Near, scope.BuildingReach);
 
         // the roads the edit reaches, in the old design (records that go) and the new (records that come)
         var hops = new HashSet<string>(StringComparer.Ordinal);
@@ -166,7 +137,85 @@ public sealed class DesignEdit
         context.UnionWith(newGraph.AlongChains(context, IsCar));
         if (scope.Strokes) context.UnionWith(newGraph.AlongStrokes(near));
         context.UnionWith(newGraph.AlongChains(context, IsCar));
-        // a lit junction is lit whole: every road at every node of a signal one of the context's roads ends at
+        LitWhole(b, context);   // a lit junction is lit whole
+        Context = context;
+    }
+
+    /// <summary>
+    /// What both scopes start from: the seeds (the changed roads, old and new; the roads at a changed signal's nodes, a changed
+    /// crossing's road, the roads near a changed stop or building), both designs' road graphs, which roads are car roads, and hops
+    /// of streets (each step closes over the chains of ways it reaches, #2123).
+    /// </summary>
+    private (HashSet<string> Seeds, DesignGraph Old, DesignGraph New, Func<DesignRoad, bool> IsCar, Func<DesignGraph, IEnumerable<string>, int, HashSet<string>> Streets)
+        Prepare(CompiledDesign before, CompiledDesign after, double near, double buildingReach)
+    {
+        var (a, b) = (before.Design, after.Design);
+        // a car road, as the stage tells them (#2123: a footpath or track joining a street is no junction of it)
+        var car = new HashSet<DesignRoad>(ReferenceEqualityComparer.Instance);
+        foreach (var c in before.Roads.Concat(after.Roads))
+            if (!c.IsTrack && c.Template.Class is not (RoadClass.Path or RoadClass.Track)) car.Add(c.Road);
+        bool IsCar(DesignRoad r) => car.Contains(r);
+        // hops of streets, not of ways: each step closes over the chains it reaches (#2123: OSM's street of five ways is one street
+        // to the planners, and a junction reads the next junction's plan two streets out)
+        HashSet<string> Streets(DesignGraph g, IEnumerable<string> from, int hops)
+        {
+            var set = g.AlongChains(from, IsCar);
+            for (int h = 0; h < hops; h++) set = g.AlongChains(g.Around(set, 1), IsCar);
+            return set;
+        }
+        var oldGraph = new DesignGraph(a.Roads, near);
+        var newGraph = new DesignGraph(b.Roads, near);
+
+        var seeds = new HashSet<string>(Roads, StringComparer.Ordinal);
+        void RoadsAt(RoadDesign d, IEnumerable<DesignPoint> points)
+        {
+            var at = points.ToList();
+            foreach (var r in d.Roads)
+                if (at.Any(p => DesignGraph.Distance(r.Points, [p]) <= DesignGraph.Touch)) seeds.Add(r.Id);
+        }
+        void RoadsNear(RoadDesign d, DesignGraph g, double e0, double n0, double e1, double n1, double reach) =>
+            seeds.UnionWith(g.Within(e0, n0, e1, n1, reach));
+        foreach (var d in new[] { a, b })
+        {
+            var g = d == a ? oldGraph : newGraph;
+            foreach (var s in d.Signals.Where(s => Signals.Contains(s.Id))) RoadsAt(d, (s.Nodes ?? [s.At]).Append(s.At));
+            foreach (var c in d.Crossings.Where(c => Crossings.Contains(c.Id))) seeds.Add(c.Road);
+            foreach (var t in d.TramStops.Where(t => TramStops.Contains(t.Id))) RoadsNear(d, g, t.At.E, t.At.N, t.At.E, t.At.N, 60);
+            foreach (var x in d.Buildings.Where(x => Buildings.Contains(x.Id))) RoadsNear(d, g, x.Min.E, x.Min.N, x.Max.E, x.Max.N, buildingReach);
+        }
+
+        return (seeds, oldGraph, newGraph, IsCar, Streets);
+    }
+
+    /// <summary>
+    /// The preview's scope (#2150): the seeds (a building's roads within 20 m only) and <paramref name="hops"/> streets round them
+    /// in the edited design, by roads that meet (the 30 m neighbours of a dense OSM square are everything: a junction moved there
+    /// previewed 444 of 540 roads), started from a removed road's old neighbours too; whole lit junctions; and the km tiles those
+    /// lines (old and new) come within 30 m of, which the preview stands in for. Inexact by design: what lies beyond is left out,
+    /// so a preview is drawn, never built on.
+    /// </summary>
+    public void ResolvePreview(CompiledDesign before, CompiledDesign after, int hops = 1)
+    {
+        var (a, b) = (before.Design, after.Design);
+        var (seeds, oldGraph, newGraph, _, Streets) = Prepare(before, after, DesignGraph.Touch, 20);
+        Reach = Streets(oldGraph, seeds, hops).Union(Streets(newGraph, seeds, hops)).ToHashSet(StringComparer.Ordinal);
+        var start = seeds.Union(oldGraph.Around(seeds, 1)).Where(newGraph.Contains).ToList();
+        var context = Streets(newGraph, start, hops);
+        // the lit junctions it holds, once (repeated, Geneva's corridor of lights pulled in 480 of 540 roads): a signal whose roads
+        // are not all there is left out of the preview, its junction drawn unlit
+        LitWhole(b, context, once: true);
+        Context = context;
+        var km = Grid.Km(b.Area.Origin);
+        var tiles = new HashSet<TileId>();
+        foreach (var d in new[] { a, b })
+            foreach (var r in d.Roads.Where(r => Reach.Contains(r.Id)))
+                tiles.UnionWith(DesignGraph.TilesOf(r, km.TileAt, Scope.Default.TileMargin));
+        Tiles = tiles;
+    }
+
+    /// <summary>A lit junction is lit whole: every road at every node of a signal one of <paramref name="context"/>'s roads ends at, added.</summary>
+    private static void LitWhole(RoadDesign b, HashSet<string> context, bool once = false)
+    {
         bool grown;
         do
         {
@@ -178,8 +227,7 @@ public sealed class DesignEdit
                 if (!at.Any(context.Contains)) continue;
                 foreach (var id in at) grown |= context.Add(id);
             }
-        } while (grown);
-        Context = context;
+        } while (grown && !once);
     }
 
     /// <summary>
