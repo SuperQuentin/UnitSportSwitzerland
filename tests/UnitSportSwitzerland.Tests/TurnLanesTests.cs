@@ -108,6 +108,20 @@ public class TurnLanesTests
     [InlineData("signals", "")]
     [InlineData("", "")]
     [InlineData(null, "")]
+    [InlineData("CA:ON:urban", "50")]
+    [InlineData("CA:ON:rural", "80")]
+    [InlineData("CA:urban", "50")]
+    [InlineData("CA:rural", "80")]
     public void Osm_maxspeed_reads_as_kmh(string? tag, string kmh) =>
         Assert.Equal(kmh, UnitSport.Tools.Preprocessor.OsmSpeed.Kmh(tag));
+
+    /// <summary>#2217: an Ontario way with no number takes its maxspeed:type, else 100 on a 400-series motorway, else the class default.</summary>
+    [Theory]
+    [InlineData("CA:ON:urban", "residential", "50")]
+    [InlineData("CA:ON:rural", "secondary", "80")]
+    [InlineData("sign", "motorway", "100")]
+    [InlineData(null, "motorway", "100")]
+    [InlineData(null, "primary", "")]
+    public void Ontario_default_limit(string? type, string highway, string kmh) =>
+        Assert.Equal(kmh, UnitSport.Tools.Preprocessor.OsmSpeed.OntarioDefault(type, highway));
 }
