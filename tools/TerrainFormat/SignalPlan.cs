@@ -11,6 +11,16 @@ public enum SignalAspect : byte
     Amber = 4,
     /// <summary>The flashing yellow lamp beside a green whose turn crosses a pedestrian or bike green (SSV Art. 68 al. 3).</summary>
     FlashingAmber = 5,
+    /// <summary>
+    /// A car group's flashing advance green (#2231, OTM Book 12 s. 4.6; HTA s. 144(10)): its through and left go together,
+    /// protected, while the opposing approach is red.
+    /// </summary>
+    FlashingGreen = 6,
+    /// <summary>
+    /// A pedestrian group's flashing upraised hand (#2231, OTM Book 12 s. 4.12; HTA s. 144(27)): do not start crossing; those on
+    /// it finish. A countdown shows the seconds to its end.
+    /// </summary>
+    FlashingDontWalk = 7,
 }
 
 public enum SignalGroupKind : byte

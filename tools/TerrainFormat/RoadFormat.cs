@@ -222,7 +222,11 @@ public readonly record struct RoadAttributes(
     RoadAttrFlags2 More = RoadAttrFlags2.None,
     // #2113: the explicit cross section a design gave the road, while the network stage plans; never in ATTR (a file holds it as
     // the segment's TRNS section), so a decoded record has none
-    ExplicitSection? Explicit = null)
+    ExplicitSection? Explicit = null,
+    // #2231: the control where traffic leaves the segment at its first / last point (stops, first to arrive, turn on red,
+    // timed bans); never in ATTR (a file holds it in JCTL)
+    RoadEndControl? StartControl = null,
+    RoadEndControl? EndControl = null)
 {
     /// <summary>Bytes written per record: the v3 24 and each side's shift (#120: 2 x 2 ushort).</summary>
     public const int RecordSize = 32;
@@ -230,6 +234,18 @@ public readonly record struct RoadAttributes(
     public const int BaseRecordSize = 24;
     public bool Has(RoadAttrFlags f) => (Flags & f) != 0;
     public bool Has(RoadAttrFlags2 f) => (More & f) != 0;
+
+    /// <summary>
+    /// The record for a piece cut from this segment (#2231): the yield bit and the control of an end the piece does not keep
+    /// (<paramref name="keepsStart"/>, <paramref name="keepsEnd"/>) dropped, as no junction is there.
+    /// </summary>
+    public RoadAttributes Cut(bool keepsStart, bool keepsEnd)
+    {
+        var flags = Flags;
+        if (!keepsStart) flags &= ~RoadAttrFlags.YieldAtStart;
+        if (!keepsEnd) flags &= ~RoadAttrFlags.YieldAtEnd;
+        return this with { Flags = flags, StartControl = keepsStart ? StartControl : null, EndControl = keepsEnd ? EndControl : null };
+    }
 }
 
 /// <summary>Header flags word (0 in v1/v2).</summary>
