@@ -22,8 +22,10 @@ phase**: a boarded bus waits at its terminus until its riders are off (nobody is
 new bus. B2 merged (PR [#2215](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2215)). B3, the on-board display
 from the live trip, the arrival gong and the stops' boards on the live delay, merged (PR
 [#2234](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2234); the stop name spoken is left out: no voice
-synthesis). The one net run covering B1b-B3 (`tools/boardnetcheck.sh` then `stops`) was still queued behind the heavy-run
-lock at hand-over. B4-B6 next.
+synthesis). The net run covering B1b-B3 (`tools/boardnetcheck.sh`, then `stops`) passed everything except one bar.
+Boarding, doors, the passed and asked stops, the lamp on B, getting off onto the pavement and B3's identical displays on
+both peers all passed. **Open**: on B, A seated drifts from the seat while the bus drives, growing to 0.24 m over 1.3 km
+(the bar is 5 cm): [#2235](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2235). B4-B6 next.
 
 **Hand-over for B4 (trams), 2026-12-12** (the B1b-B3 worker's context ran long; read with `docs/notes/world/transit-boarding.md`):
 - *What a tram lacks*: a walk. The bus is walked as its catalog `HeavySpec` (`TransitBuses.Walked`, `TrafficDeckHost.RideOf`:
