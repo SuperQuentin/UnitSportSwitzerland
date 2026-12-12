@@ -25,6 +25,10 @@ timetabled buses and trams after #2062's P6, trains later.
   and the rider sits on the deck (`FootPlayer.TrySitAboard`: `PoseSit` at the seat's hip, `DeckOn` kept, so the deck
   carries it). Standing up puts it beside the seat as the vehicle is now (`StandUpFromSeat`). Never a claim, never a
   passenger's seat of a host; seat 0 is the crew's. A transit vehicle is not `Enterable` and not `Nearest` from outside.
+  An ask from a body the server does not see aboard yet (neither its `DeckOn` nor its place has come: the ask is a
+  reliable RPC, those ride the state sync a round trip or more behind it under lag) is held and asked again each tick for
+  up to 4 s (`_held`, `AnswerHeld`, logged `[transit] seat N of K held`), not refused (#2184: `transitnetcheck` failed
+  whenever the clock sync's RTT neared 2.4 s, the server seeing A still at its spawn).
 - **Records** (`TransitRecord`, pure: kind, line, next stop, doors' phase, stop lamp, delay, departure, seats taken) go to
   every peer on change, reliably, keyed by the deck key; a client asks for all of them once its world is up.
 - **Check**: `tools/transitnetcheck.sh` (`--transitcheck server|a|b`, flat fixture): a server-run walkable city bus on a

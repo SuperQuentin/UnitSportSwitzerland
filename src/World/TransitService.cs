@@ -361,6 +361,7 @@ public partial class TransitService : Node
             }
             Publish(v);
         }
+        if (_held.Count > 0) AnswerHeld();
     }
 
     /// <summary>Whether a player's <c>DeckOn</c> puts it aboard <paramref name="v"/>: its key, or a key that just became it (#2135).</summary>
@@ -479,19 +480,34 @@ public partial class TransitService : Node
         if (Multiplayer.IsServer()) Free(Multiplayer.GetRemoteSenderId(), deckKey);
     }
 
-    private void Answer(long peer, string deckKey, int seat, FootPlayer? body = null)
+    /// <summary>
+    /// Seats asked by a body the server does not see aboard yet (#2184): the ask comes reliably, the asker's place and
+    /// <c>DeckOn</c> by the state sync, a round trip or more behind it under lag, so the ask is held (and asked again each
+    /// tick) until the asker is aboard here, for <see cref="AskHold"/> at most.
+    /// </summary>
+    private readonly List<(long Peer, string Key, int Seat, FootPlayer? Body, double Until)> _held = new();
+    private const double AskHold = 4.0;
+
+    private void Answer(long peer, string deckKey, int seat, FootPlayer? body = null, double heldUntil = 0)
     {
         int granted = -1;
         // a player's train just met (#2135): registered now, not at the next sync
         if (!_vehicles.ContainsKey(deckKey)) SyncTrains();
-        if (_vehicles.TryGetValue(deckKey, out var v) && (body ?? PlayerOf(peer)) is { } asker)
+        if (_vehicles.TryGetValue(deckKey, out var v) && (body ?? PlayerOf(peer)) is { } asker && IsInstanceValid(asker))
         {
             Riders(v);
             ulong who = asker.GetInstanceId();
             // aboard (its DeckOn may come a moment after its ask: then standing within the vehicle's box), a seat that is
             // one (0 is the wheel: the crew's), not someone else's
-            if ((v.Riders.Contains(who) || Within(asker, v)) && seat > 0 && seat < v.Car.Ride.Seats.Length
-                && (!v.Seated.TryGetValue(seat, out var sitter) || sitter == who))
+            bool aboard = v.Riders.Contains(who) || Within(asker, v);
+            bool free = seat > 0 && seat < v.Car.Ride.Seats.Length && (!v.Seated.TryGetValue(seat, out var sitter) || sitter == who);
+            if (free && !aboard && (heldUntil == 0 || GameClock.Now < heldUntil))
+            {
+                if (heldUntil == 0) GD.Print($"[transit] seat {seat} of {deckKey} held: its asker is not aboard here yet");
+                _held.Add((peer, deckKey, seat, body, heldUntil == 0 ? GameClock.Now + AskHold : heldUntil));
+                return;
+            }
+            if (free && aboard)
             {
                 foreach (var (s, p) in v.Seated.ToList()) if (p == who) v.Seated.Remove(s);
                 v.Seated[seat] = who;
@@ -503,6 +519,18 @@ public partial class TransitService : Node
         else RpcId(peer, MethodName.SeatAnswer, deckKey, granted);
     }
 
+    /// <summary>The server, each tick: the held asks asked again (answered, held on, or refused once their time is up).</summary>
+    private void AnswerHeld()
+    {
+        int n = _held.Count;
+        for (int i = 0; i < n; i++)
+        {
+            var h = _held[i];
+            Answer(h.Peer, h.Key, h.Seat, h.Body, h.Until);
+        }
+        _held.RemoveRange(0, n);
+    }
+
     /// <summary>A body standing within a vehicle's parked box (and a metre round it): aboard, whatever its DeckOn says yet.</summary>
     private static bool Within(FootPlayer p, Vehicle v)
     {
@@ -512,6 +540,8 @@ public partial class TransitService : Node
 
     private void Free(long peer, string deckKey, FootPlayer? body = null)
     {
+        // an ask still held (#2184) is over: it stood up, or got off, before it was answered
+        _held.RemoveAll(h => h.Peer == peer && h.Key == deckKey && h.Body == body);
         if (!_vehicles.TryGetValue(deckKey, out var v) || (body ?? PlayerOf(peer)) is not { } asker) return;
         ulong who = asker.GetInstanceId();
         foreach (var (s, p) in v.Seated.ToList()) if (p == who) v.Seated.Remove(s);

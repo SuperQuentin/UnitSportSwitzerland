@@ -116,7 +116,12 @@
   outline, which can lie inside a train), From/To cut to the segment (a platform running into the next tile).
 - **Furniture** along the first edge, 2.5 m back (at most half the width): an SBB name board (`StationName`) every 60 m and a bench
   between, the track number (`Ref`) at both ends; a `Covered` platform gets a canopy (columns every 10 m down its middle, a roof slab).
-  The clock (a node) is not placed yet.
+- **Clocks**: one a platform (`RailPlatformBuilder.ClockOf`): on its middle line over the first edge 40 m or longer, at 19 m past a
+  multiple of 60 m from the edge's start nearest its middle (clear of boards, benches and canopy columns); faces along the track.
+  Hung 0.9 m from the canopy on a covered platform, else on a 2.9 m post in the platform mesh. A node each (`RailClock`, its hands
+  turn), placed with the stop totems (`StopBuilder.Spots` -> `ChunkNode.SetStops`, a `Spot` of kind `Clock`). Meshes shared by every
+  clock; drawn and turned within `RailClock.TileRange` (250 m) of the camera. `--switchshots` also shoots the two nearest clocks.
+  Lausanne: 10 clocks; one end of a platform lies under a building mass from the data, its clock half inside it.
 - **Seen**: Lausanne on #2063's E: copy (`--frame flat --at 2537800,1152000 --shot 110,485,50,-25,0,...`): the islands, their lines and
   canopies.
 
@@ -124,7 +129,20 @@
 
 - **Switches**: done (above).
 - **Platforms**: done (above).
-- **Signals**: from `RSIG`, with one lens `MultiMesh` per tile and the aspects taken from the block occupancy.
+- **Signals**: done (below).
+
+## Signals in game (RSIG, #2063 phase 6)
+
+- **`RailSignals.SpotOf(record)`** in `StopBuilder.Spots`: a `Spot` of kind `Signal` per `RoadTile.RailSignals` record, the mast
+  `Offset` m to its `Side` of the track (as the trains it faces see it), its lamps looking back at them; `ChunkNode.SetStops` makes
+  a `RailSignal` node each (shared body mesh per head, its own lens `MultiMesh`), drawn to `RailSignals.TileRange` (800 m).
+- **Heads** (`HeadOf`): main -> type L main, distant -> type L distant, combined and block -> type L main with the distant under it.
+- **Aspects**: `RailSignalLamps` (one per tile with signals) sets each head four times a second from
+  `RailNetwork.Current.AspectOf(SignalId)` (the AI trains' block occupancy, per client until #2062): stop -> stop (a distant: its
+  warning), clear -> clear; no network (traffic off) -> at rest (stop, warning). A lens is recoloured only on a change.
+  A distant signal reads its own block, not the next main signal's: close enough until the network gives a signal's next main.
+- **No collision** on the masts yet (they stand 2.2-2.6 m off the track centre, outside a train's gauge).
+- **Check**: `--switchshots` also shoots the three nearest signals, from 30 m and 8 m in front, and logs their kind and aspect.
 - **Who does what** (agreed with #2063's session on 2026-11-29):
   - #2063 owns the records and the stage. It decodes them onto `RoadTile`: `Switches` (phase 4), `Platforms` (phase 5), `Signals` and blocks (phase 6).
   - #2087 owns `src/Terrain/Rail/`. After each phase merges, it adds one call line beside `CatenaryBuilder`, taking the record itself (`AppendTo(RoadSwitch sw, RoadTile tile, lists)`), so the record can grow without changing the signature.
