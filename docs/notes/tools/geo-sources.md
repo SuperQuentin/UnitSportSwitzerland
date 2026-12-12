@@ -78,6 +78,20 @@ tools/TerrainPreprocessor --cube --cube-out <dir> \
 leaves' edge (`terrain/fill-on-pyramid`). The game finds the pyramid beside `--chunks`: point `--chunks` at an empty
 folder next to a `cube_global` (a junction to D:'s) so the LV95 fill does not stretch from Switzerland to Ontario.
 
+Two things the globe did only off Switzerland, found by the first hand check (PR #2198, an 800 m look from a height):
+- **Valley lakes past the near leaves.** `Globe.Build` takes a leaf vertex 20 m (`GlobeGround.BedM`) under the coarser
+  level for a lake's bed and floods it (#298). Over Switzerland that level is 13, built from the region; round London
+  it is ETOPO's level 4, a sample every ~1.2 km, and every lidar valley lay under it: ragged water sheets in a band
+  round the region, with white strips along its edge. Beds are taken only under level `GlobeGround.BedLevel` (9, the
+  pyramid's region levels) or finer (`FillFromAncestors` says which level it read).
+- **A green square.** Leaves with no cover (heights alone) were painted the palette's meadow (`EarthWorld.ColourAt`),
+  while the globe paints the land round them from the photo (`GlobeGround.OwnPalette` is 0 past Switzerland's box).
+  They now take the globe's photo palette (`Globe.PhotoOver`), as the far leaves already did.
+- Still there, and not London's own: a faint dashed 1-px seam where the near leaves meet the globe's patches (also
+  before the fix).
+- The user's shot was salmon all over, near leaves included: likely the light in that session, not the ground (not reproduced); a
+  run with the same settings (`--detail High --horizon 150 --rings 10 --fog on --farband auto`) draws a clear day.
+
 Measured in P1 (Cartoon, `--date 2027-07-15 --time 13`, `--occasion none --weather clear`):
 - `GROUND=1 AT=43.02,-81.20 tools/earthcheck.sh` (`GROUND`: leaves of heights alone expect no roads): 441 of 441 rays
   on the ground (worst 0.0 cm), the ball at −1.4 cm, 4.5 km north-east out of the region into the fill with the ground

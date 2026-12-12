@@ -14,6 +14,7 @@ In a window, Cartoon, summer day: the London leaves built as in `docs/notes/tool
 - [ ] `/tp 43.02 -81.20`, then drive a car north-east off the region (past 43.03 N or 81.19 W) → the ground hands over to the coarse global fill within a few hundred metres with no wall, step or jolt; drive back in the same way.
 - [ ] `/tp 42.9849 -81.2453` offline and on a server (`/tp <player> 42.9849 -81.2453` as admin) → you land on the ground at downtown London; `/tp 2600000 1200000` still lands in Bern.
 - [ ] Look from a height (fly) → the region's square of detailed ground sits in the coarser fill without a visible frame of cliffs at its edge.
+- [ ] Fly to about 800 m over the start with your own settings (High, horizon 150 km) and look round, and stay until the far band drops → the near leaves are the colour of the ground round them (no green square), and no water sheets or white lines lie round the region (the first check of PR #2198 showed both).
 
 ## Timetabled trains ([#76](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/76) T2)
 
