@@ -20,16 +20,19 @@ if [ -n "${TRAM:-}" ]; then
   if [ -z "${CHUNKS:-}" ]; then echo "[trafficnet] RESULT: FAILED (TRAM=1 needs CHUNKS=<tiles with tram lines>)"; exit 1; fi
   # central Geneva by default (trams 12, 15, 17, 18); the clients' own trams stop with the server's first packet
   WORLD=(--frame flat --globe off --chunks "$CHUNKS" --at "${TRAM_AT:-2500300,1118400}" --date 2027-07-15 --time 12
-    --systems network,physics,terrain,traffic --seconds "${TRAM_SECONDS:-420}")
+    --seconds "${TRAM_SECONDS:-420}")
   [ -n "${TRANSIT:-}" ] && WORLD+=(--transit-dir "$TRANSIT")
+  # the server the ground and the traffic; the clients only draw what it sends (three Geneva worlds overrun a 16 GB PC)
+  SERVER_SYSTEMS=(--systems network,physics,terrain,traffic)
+  CLIENT_SYSTEMS=(--systems network,traffic)
   CT=$((300 + ${TRAM_SECONDS:-420}))
 fi
 LISTEN=120; [ -n "${TRAM:-}" ] && LISTEN=240
-tc_server $((CT + 60)) $LISTEN "$OUT/trafficnet_server.log" --server --port $PORT "${WORLD[@]}" --servertraffic --trafficnetcheck server
-tc_client $CT "$OUT/trafficnet_A.log" --connect 127.0.0.1:$PORT --name A "${WORLD[@]}" --trafficnetcheck a &
+tc_server $((CT + 60)) $LISTEN "$OUT/trafficnet_server.log" --server --port $PORT "${WORLD[@]}" ${SERVER_SYSTEMS[@]+"${SERVER_SYSTEMS[@]}"} --servertraffic --trafficnetcheck server
+tc_client $CT "$OUT/trafficnet_A.log" --connect 127.0.0.1:$PORT --name A "${WORLD[@]}" ${CLIENT_SYSTEMS[@]+"${CLIENT_SYSTEMS[@]}"} --trafficnetcheck a &
 A=$!
 sleep 6
-tc_client $CT "$OUT/trafficnet_B.log" --connect 127.0.0.1:$PORT --name B "${WORLD[@]}" --trafficnetcheck b
+tc_client $CT "$OUT/trafficnet_B.log" --connect 127.0.0.1:$PORT --name B "${WORLD[@]}" ${CLIENT_SYSTEMS[@]+"${CLIENT_SYSTEMS[@]}"} --trafficnetcheck b
 wait $A
 tc_stop
 grep -ah "\[servertraffic\]" "$OUT/trafficnet_server.log" | tail -3
