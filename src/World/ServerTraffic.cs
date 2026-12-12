@@ -67,7 +67,7 @@ public partial class ServerTraffic : Node
         public int WantCars, WantRiders, WantTrains, Cars;
 
         public override string ToString() => string.Create(CultureInfo.InvariantCulture,
-            $"region {Region.Id}: {Foci.Count} foci, {(Sim is { } sim ? $"{sim.CarCount} cars, {sim.TrainCount} trains" : "no sim")}, graph {(Graphs is { } g ? $"{g.Roads.Edges.Count} road / {g.Rails.Edges.Count} rail edges from {g.NearLeaves}/{g.Leaves} leaves, read {g.ReadMs:F0} ms, built {g.BuildMs:F0} ms" : Building ? "building" : "none")}"
+            $"region {Region.Id}: {Foci.Count} foci, {(Sim is { } sim ? $"{sim.CarCount} cars, {sim.TrainCount} trains, {sim.TramCount} trams" : "no sim")}, graph {(Graphs is { } g ? $"{g.Roads.Edges.Count} road / {g.Rails.Edges.Count} rail / {g.Trams.Edges.Count} tram edges from {g.NearLeaves}/{g.Leaves} leaves, read {g.ReadMs:F0} ms, built {g.BuildMs:F0} ms" : Building ? "building" : "none")}"
                 + $" ({Builds} builds), budget cars {Cars} (wanted {WantCars}), riders {WantRiders}, trains {WantTrains}");
     }
 
@@ -175,7 +175,7 @@ public partial class ServerTraffic : Node
                 if (built != null)
                 {
                     h.Graphs = built;
-                    RunSim(h).UseGraphs(built.Roads, built.Rails);
+                    RunSim(h).UseGraphs(built.Roads, built.Rails, built.Trams);
                 }
                 if (_check && built != null) GD.Print($"[servertraffic] {h}");
             }).CallDeferred();
@@ -214,9 +214,8 @@ public partial class ServerTraffic : Node
     private static bool _busLinesLoaded;
 
     /// <summary>
-    /// The timetabled bus lines the sims run (#2062 P6): <c>transit_lines.json</c> beside the tiles, as every client reads it (so a
-    /// line's index means the same line on every peer), or the fixture's line (<c>--busline fixture|trolley</c>). Trams stay each
-    /// client's own until P4.
+    /// The timetabled bus (#2062 P6) and tram (P4) lines the sims run: <c>transit_lines.json</c> beside the tiles, as every client
+    /// reads it (so a line's index means the same line on every peer), or the fixture's bus line (<c>--busline fixture|trolley</c>).
     /// </summary>
     private static void LoadBusLines()
     {
@@ -224,8 +223,9 @@ public partial class ServerTraffic : Node
         _busLinesLoaded = true;
         var lines = BusLinesFromTransit.Load(CmdArgs.Value("--transit-dir") ?? TerrainPaths.FindChunkDir());
         Traffic.BusLines = lines.Where(l => l.Mode == TransitMode.Bus).ToList();
+        Traffic.TramLines = lines.Where(l => l.Mode == TransitMode.Tram).ToList();
         BusProbe.UseFixtureLineIfAsked();
-        GD.Print($"[servertraffic] {Traffic.BusLines.Count} timetabled bus lines");
+        GD.Print($"[servertraffic] {Traffic.BusLines.Count} timetabled bus lines, {Traffic.TramLines.Count} tram lines");
     }
 
     // ---- --servertrafficcheck ----

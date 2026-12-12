@@ -24,6 +24,12 @@ Done since:
   short). `BUS=1 tools/trafficnetcheck.sh`: positions worst 0.82 m, 95 % 0.15 m; A against B 95 % 0.017 m; doors within
   0.27 s of the server, 0.01 s between clients; 616 B/s a client.
 
+- **P4, trams** (#2185, Dec 11): each region's sim runs the timetabled trams (`Traffic.TramLines`) and the random ones (spawned
+  out of sight of all its players and bots); they are sent as kind Tram with their build in the section byte, their line and trip
+  (or `NoLine` and the livery), their doors, from the head section's middle on the track's line; protocol 104. The clients'
+  own trams stop with the first packet, which fixes #2155. `TRAM=1 tools/trafficnetcheck.sh` on central Geneva (B4
+  leaves): trams drawn 0.32 m from the server (95 %, 354 samples), the two clients 0.009 m apart, doors within 0.05 s.
+
 Next, after P6: P4 with the trams first (they also fix #2155, two clients' trams 80 m apart), then the rest of P4, then P5,
 then boarding B2+.
 

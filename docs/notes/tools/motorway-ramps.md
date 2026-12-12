@@ -71,7 +71,13 @@ What the main line still differs from ASTRA 11001 (left as #117 built it):
    - polylines for the lines.
    - The carriageway's right Randlinie already laid along its pieces (`RoadPaint.AlongSegment`) is cut between the
      stations where it is replaced. Across the junction caps inside a lane, the left Randlinie and the Leitlinien are drawn.
-5. **Tilings (#1660).** A span reaches up to 800 m along its carriageway (`RampPlanner.SpanReach`: a weaving lane's
+5. **For what stands beside (#2197).** `Plan` returns a `RampPlanner.Widening`, and `TileRewriter` keeps it as
+   `rampWidening`. `Extra(seg, right, x, z)` gives the metres of pavement added beyond a line's paved edge at a point
+   on it:
+   - on a carriageway's travel right, along an added lane, and past an exit's nose out to the ramp's right edge;
+   - on a ramp's travel left, up to the physical nose: the gore, paved to the carriageway's edge.
+   A railing's offsets start from there. The self-check covers it.
+6. **Tilings (#1660).** A span reaches up to 800 m along its carriageway (`RampPlanner.SpanReach`: a weaving lane's
    ramps and gores), far past the 50 m a block usually writes beside its tiles. So a block writes every motorway,
    expressway and ramp line within that reach (`TileRewriter.ReachOf`), and keeps only what lies in its tiles.
    - Without it, a block whose tiles a lane runs into might lack the ramp or the carriageway piece just past its edge.

@@ -214,7 +214,8 @@ public class TransitLineTests
         Assert.Throws<FormatException>(() => Gtfs.LineKey.Parse("8"));
         Assert.Equal(TransitMode.Bus, Gtfs.ModeOf("700")!.Value.Mode);
         Assert.Equal("bus", Gtfs.ModeOf("3")!.Value.OsmRoute);
-        Assert.Null(Gtfs.ModeOf("109"));   // an S-Bahn
+        Assert.Equal(TransitMode.Train, Gtfs.ModeOf("109")!.Value.Mode);   // an S-Bahn (#76)
+        Assert.Null(Gtfs.ModeOf("1400"));   // a funicular
         // the 2026 timetable starts on Sunday 14 December 2025: five weeks on, the Tuesday after
         Assert.Equal(20260120, Gtfs.TypicalDate(20251214));
         Assert.Equal(0, Gtfs.TypicalDate(0));

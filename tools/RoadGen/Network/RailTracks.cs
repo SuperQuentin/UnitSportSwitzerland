@@ -32,6 +32,8 @@ public static class RailTracks
     public const double FarReach = 60;
     /// <summary>Generated partner spacing (m), centre to centre: the CH medians of TLM's pairs (standard 3.8, metre gauge 4.0).</summary>
     public const double Spacing = 3.8, NarrowSpacing = 4.0;
+    /// <summary>With a parallel rail in the partner band each side, the partner is the nearer by at least this (m), else both count (#2191).</summary>
+    public const double NearerBy = 0.2;
     /// <summary>Parallel: within this angle's cosine.</summary>
     private const double Parallel = 0.96;
     /// <summary>A generated partner's end moves onto a rail end within this (m) of where it would end.</summary>
@@ -117,7 +119,11 @@ public static class RailTracks
                 int farL = s.Count(x => x.Far && x.FarLeft), farR = s.Count(x => x.Far && !x.FarLeft);
                 if (nearL + nearR >= Math.Max(2, s.Count / 20))
                 {
-                    partner = nearL >= nearR ? RailFlags.PartnerLeft : RailFlags.PartnerRight;
+                    // the partner is the nearer neighbour (#2191): on four tracks an inner axis has one each side, and counting
+                    // samples with a neighbour on either side paired it with the other line's track (Lausanne west: SE, NW, NW, SE)
+                    int voteL = s.Count(x => x.Left is >= NearMin and <= NearMax && !(x.Right is >= NearMin and <= NearMax && x.Right <= x.Left - NearerBy));
+                    int voteR = s.Count(x => x.Right is >= NearMin and <= NearMax && !(x.Left is >= NearMin and <= NearMax && x.Left <= x.Right - NearerBy));
+                    partner = voteL >= voteR ? RailFlags.PartnerLeft : RailFlags.PartnerRight;
                     if (count) stats.AxesNear++;
                 }
                 else if (farL + farR >= Math.Max(2, s.Count * 3 / 10))
