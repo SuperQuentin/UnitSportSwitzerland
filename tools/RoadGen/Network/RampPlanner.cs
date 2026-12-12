@@ -74,7 +74,7 @@ public static class RampPlanner
 
     // ---- a carriageway as one line through the caps ----------------------------------------------------------------------------
 
-    private sealed class Chain
+    internal sealed class Chain
     {
         public readonly List<(double X, double Y, double Z)> P = new();
         public readonly List<double> S = new();
@@ -276,10 +276,66 @@ public static class RampPlanner
         public double From, Full, FullTo, To;
     }
 
-    public static void Plan(List<RoadSegment> segments, List<RoadPaint> paint, List<RoadAreaProp> areas, IEnumerable<List<RoadPaint>> allPaint, Stats stats)
+    /// <summary>
+    /// The pavement a plan added beside the lines it was planned on (#2197 asked for it): what stands beside a carriageway (a
+    /// railing, its clearance) starts from the added lane's outer edge, and beside a ramp from the paved gore's far side.
+    /// </summary>
+    public sealed class Widening
     {
+        private readonly List<(Chain Chain, double From, double To, Func<double, double> Outer)> lanes = new();
+        private readonly List<(RoadSegment Ramp, Chain Chain, double S0, double S1, double Half)> gores = new();
+        private readonly Dictionary<RoadSegment, List<int>> lanesOf = new(ReferenceEqualityComparer.Instance);
+
+        internal void AddLane(Chain c, double from, double to, Func<double, double> outer)
+        {
+            lanes.Add((c, from, to, outer));
+            foreach (var piece in c.Pieces)
+            {
+                if (!lanesOf.TryGetValue(piece, out var l)) lanesOf[piece] = l = new();
+                l.Add(lanes.Count - 1);
+            }
+        }
+
+        internal void AddGore(RoadSegment ramp, Chain c, double s0, double s1, double half) => gores.Add((ramp, c, s0, s1, half));
+
+        public bool IsEmpty => lanes.Count == 0 && gores.Count == 0;
+
+        /// <summary>
+        /// Metres of added pavement beyond <paramref name="seg"/>'s paved edge on one side (<paramref name="right"/> in its drawing
+        /// order) at a point (x, z) on its line; 0 where nothing was added. A carriageway's travel right along an added lane (past
+        /// an exit's nose out to the ramp's right edge); a ramp's travel left, toward the carriageway, up to the physical nose: all
+        /// of it paved to the carriageway's own edge.
+        /// </summary>
+        public double Extra(RoadSegment seg, bool right, double x, double z)
+        {
+            sbyte oneWay = seg.Attributes.OneWay;
+            if (oneWay == 0) return 0;
+            bool travelRight = right == oneWay > 0;
+            double extra = 0;
+            if (travelRight && lanesOf.TryGetValue(seg, out var ids))
+                foreach (int k in ids)
+                {
+                    var (c, from, to, outer) = lanes[k];
+                    var pr = c.Project(x, z);
+                    if (pr.S >= from && pr.S <= to) extra = Math.Max(extra, outer(pr.S) - c.Half);
+                }
+            if (!travelRight)
+                foreach (var (ramp, c, s0, s1, half) in gores)
+                {
+                    if (!ReferenceEquals(ramp, seg)) continue;
+                    // up to the physical nose the gore is paved from the ramp's left edge to the carriageway's (the strip, the wedge)
+                    var pr = c.Project(x, z);
+                    if (pr.S >= s0 && pr.S <= s1) extra = Math.Max(extra, (pr.T - half) - c.Half);
+                }
+            return Math.Max(0, extra);
+        }
+    }
+
+    public static Widening Plan(List<RoadSegment> segments, List<RoadPaint> paint, List<RoadAreaProp> areas, IEnumerable<List<RoadPaint>> allPaint, Stats stats)
+    {
+        var widening = new Widening();
         var carriageways = segments.Where(IsCarriageway).ToList();
-        if (carriageways.Count == 0) return;
+        if (carriageways.Count == 0) return widening;
         var chains = Chains(carriageways);
         var byChain = chains.ToDictionary(c => c, _ => new List<Attachment>());
         double cosAttach = Math.Cos(AttachTurnDeg * Math.PI / 180);
@@ -332,8 +388,9 @@ public static class RampPlanner
                 if (spans.Count > 0 && a.From <= spans[^1].Max(b => b.To) + WeaveJoin && Joinable(spans[^1][^1], a)) spans[^1].Add(a);
                 else spans.Add([a]);
             }
-            foreach (var span in spans) Emit(chain, span, paint, areas, allPaint, stats);
+            foreach (var span in spans) Emit(chain, span, paint, areas, allPaint, stats, widening);
         }
+        return widening;
     }
 
     /// <summary>A lane may run on from an entrance into a later exit (weaving); never from an exit into anything.</summary>
@@ -478,7 +535,7 @@ public static class RampPlanner
 
     // ---- what is written ---------------------------------------------------------------------------------------------------
 
-    private static void Emit(Chain c, List<Attachment> span, List<RoadPaint> paint, List<RoadAreaProp> areas, IEnumerable<List<RoadPaint>> allPaint, Stats stats)
+    private static void Emit(Chain c, List<Attachment> span, List<RoadPaint> paint, List<RoadAreaProp> areas, IEnumerable<List<RoadPaint>> allPaint, Stats stats, Widening widening)
     {
         double from = span.Min(a => a.From), to = span.Max(a => a.To);
         bool weave = span.Count > 1;
@@ -498,6 +555,10 @@ public static class RampPlanner
             if (last.Exit && s > last.G) return Lerp(full, last.RampRightEdge, (s - last.G) / (last.End - last.G));
             return full;
         }
+        widening.AddLane(c, from, to, Outer);
+        foreach (var a in span)
+            if (a.PavedLeft.Count > 0)
+                widening.AddGore(a.Ramp, c, a.PavedLeft.Min(p => p.S), a.PavedLeft.Max(p => p.S), a.Ramp.Width * 0.5);
         // the added lane's Randlinie, on the same plan
         double EdgeLine(double s)
         {
