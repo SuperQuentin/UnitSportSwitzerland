@@ -147,7 +147,7 @@ public partial class TrafficProbe : Node
             GD.Print($"[trafficcheck] t={_t:F0}s cars {_traffic.CarCount} (avg {_traffic.AverageCarSpeed * 3.6f:F0} km/h), "
                 + $"trains {_traffic.TrainCount} (avg {_traffic.AverageTrainSpeed * 3.6f:F0} km/h), "
                 + $"one-way edges {_traffic.OneWayEdges}, cars against one-way {_traffic.WrongWayCars}, giving way {_traffic.GivingWayCars}, "
-                + $"signalised approaches {_traffic.SignalApproaches}, at red {_traffic.AtRedCars}, stops at red {_traffic.RedStops}, lines crossed {_traffic.LinesCrossed}, red runs {_traffic.RedRuns} (crossed on red clearing an amber {_traffic.ClearedOnRed}), turns on red {_traffic.RedTurns}, junction paths taken {_traffic.PathEntries} (step onto {_traffic.PathStepIn:F2} m, {_traffic.PathStepsOver1m} over 1 m, off {_traffic.PathStepOut:F2} m), transition lanes followed {_traffic.TransitionFollows} (pieces {_traffic.TransitionPieces}), cars on one spot {_traffic.DoubledNow} (most {_traffic.DoubledMost})");
+                + $"signalised approaches {_traffic.SignalApproaches}, at red {_traffic.AtRedCars}, stops at red {_traffic.RedStops}, lines crossed {_traffic.LinesCrossed}, red runs {_traffic.RedRuns} (crossed on red clearing an amber {_traffic.ClearedOnRed}), turns on red {_traffic.RedTurns}, turn junctions {_traffic.TurnSiteCounts} (arrivals {_traffic.TurnArrivals}, stops {_traffic.TurnStops}, held {_traffic.TurnHolds}, longest hold {_traffic.LongestTurnHold:F0} s, clashes {_traffic.TurnClashes}), junction paths taken {_traffic.PathEntries} (step onto {_traffic.PathStepIn:F2} m, {_traffic.PathStepsOver1m} over 1 m, off {_traffic.PathStepOut:F2} m), transition lanes followed {_traffic.TransitionFollows} (pieces {_traffic.TransitionPieces}), cars on one spot {_traffic.DoubledNow} (most {_traffic.DoubledMost})");
 
         if (_t < _seconds) return;
         if (_shot != null && GetViewport().GetTexture().GetImage().SavePng(_shot) == Error.Ok)
@@ -178,6 +178,8 @@ public partial class TrafficProbe : Node
         // (#1195) a generated car started where it could not stop behind the car ahead in its lane
         GD.Print($"[trafficcheck] generated cars started too fast behind one in their lane: {_traffic.HotStarts}");
         if (_traffic.HotStarts > 0) modeFailure ??= $"{_traffic.HotStarts} generated cars started too fast behind one in their lane";
+        // (#2228) two cars inside a turn-taking junction on crossing paths
+        if (_traffic.TurnClashes > 0) modeFailure ??= $"{_traffic.TurnClashes} ticks with two cars crossing inside a turn-taking junction";
         bool ok = _maxCars > 0 && _maxSpeed > 2f && _wrongWay == 0 && _traffic.RedRuns == 0 && modeFailure is null;
         GD.Print(ok ? $"[trafficcheck] RESULT: ok (peak {_maxCars} cars, {_maxTrains} trains, none against a one-way, up to {_givingWay} giving way, "
                         + $"{_signalApproaches} signalised approaches, up to {_atRed} at red, {_traffic.RedStops} stops at red, {_traffic.LinesCrossed} stop lines crossed on green, no red run{ModesSummary()})"

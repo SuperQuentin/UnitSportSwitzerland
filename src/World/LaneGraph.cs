@@ -236,6 +236,16 @@ public sealed record JunctionPathInfo(SignalMoves Move, float FromOffset, float 
     /// neither can happen.
     /// </summary>
     public PathYield[] Unprotected { get; set; } = [];
+
+    /// <summary>
+    /// The unlit junction whose drivers take turns that this path crosses (#2228: stops, all-way stops, first to arrive), its index there,
+    /// the rule and stop line (m back from the mouth) of the arm it leaves, and its heading into the junction (x east, y north). Null off one.
+    /// </summary>
+    public JunctionTurnSite? TurnSite { get; set; }
+    public int TurnIndex { get; set; }
+    public ArmRule Arm { get; set; }
+    public float StopBack { get; set; }
+    public Vector2 Heading { get; set; }
 }
 
 /// <summary>
@@ -731,6 +741,8 @@ public sealed partial class LaneGraph
                 if (ways[k].Any(w => w.Edge is not null)) Yields(sites[k].Plan, sites[k].Rules, tile.Signals[k].ConflictLines, ways[k]);
             // without lights its cars give way to its trams (#1057)
             TramYields(tile, unlit);
+            // (#2228) the junctions without lights whose drivers take turns: stops, all-way stops, first to arrive
+            if (kind == MoverKind.Car) g.TurnSitesOf(tile, unlit);
             unlit.Clear();
             // the lanes of every approach the tile records (#353), then any signalised approach it does not (an older tile)
             var recorded = new HashSet<(int, int)>();

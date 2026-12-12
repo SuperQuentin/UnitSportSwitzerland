@@ -42,7 +42,7 @@ public sealed class JunctionTurns
         public required int Path;
         public required double DirX, DirY;
         public required Move Move;
-        public double Arrived;
+        public double Arrived, Seen;
         public bool Inside;
     }
 
@@ -66,12 +66,12 @@ public sealed class JunctionTurns
     {
         if (Find(id) is { } known)
         {
-            known.Path = path; known.Move = move;
+            known.Path = path; known.Move = move; known.Seen = now;
             return;
         }
         double len = Math.Sqrt(dirX * dirX + dirY * dirY);
         if (len < 1e-9) (dirX, dirY, len) = (0, 1, 1);
-        _movers.Add(new Mover { Id = id, Path = path, DirX = dirX / len, DirY = dirY / len, Move = move, Arrived = now });
+        _movers.Add(new Mover { Id = id, Path = path, DirX = dirX / len, DirY = dirY / len, Move = move, Arrived = now, Seen = now });
     }
 
     /// <summary>The mover is in the junction now: the others on crossing paths wait for it to leave.</summary>
@@ -79,6 +79,28 @@ public sealed class JunctionTurns
     {
         if (Find(id) is { } m) m.Inside = true;
     }
+
+    /// <summary>A mover not heard of (<see cref="Seen"/>) for this long (s) is forgotten: gone without a word (despawned, rerouted).</summary>
+    public const double Stale = 3.0;
+
+    /// <summary>The mover is still there at <paramref name="now"/> (each tick while it waits or crosses).</summary>
+    public void Seen(int id, double now)
+    {
+        if (Find(id) is { } m) m.Seen = now;
+    }
+
+    /// <summary>Pairs inside the junction together on crossing paths (the checks: must stay 0).</summary>
+    public int InsideClashes()
+    {
+        int n = 0;
+        for (int i = 0; i < _movers.Count; i++)
+            for (int j = i + 1; j < _movers.Count; j++)
+                if (_movers[i].Inside && _movers[j].Inside && Crosses(_movers[i], _movers[j])) n++;
+        return n;
+    }
+
+    /// <summary>Forgets the movers not seen since <see cref="Stale"/> s before <paramref name="now"/>.</summary>
+    public void Forget(double now) => _movers.RemoveAll(m => now - m.Seen > Stale);
 
     /// <summary>The mover is clear of the junction (or gone, or turned away): forgotten.</summary>
     public void Leave(int id)

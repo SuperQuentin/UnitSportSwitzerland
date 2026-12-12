@@ -594,6 +594,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         _now += dt;
         foreach (var car in _cars) StepCar(car, dt, obstacles);
         foreach (var bus in _buses) StepCar(bus, dt, obstacles);
+        AuditTurns(dt);
         DoubledMost = Math.Max(DoubledMost, DoubledNow);
         SignalTrains(dt);   // #2063 phase 6: each train's limit from the signal ahead
         foreach (var train in _trains) StepTrain(train, dt);
@@ -1018,6 +1019,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             return car.Alert >= car.Reaction;
         }
         target = Mathf.Min(target, GiveWay(car, obstacles));
+        // (#2228) stop signs, all-way stops and first-to-arrive junctions: its turn
+        target = Mathf.Min(target, TurnWait(car));
         // its lane, and the traffic lights (#353)
         float lights = Approach(car, obstacles: obstacles);
         FollowTransition(car);
@@ -1336,6 +1339,129 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         // slow to look; stop 2 m short of the end (the teeth stand at the main road's edge, past it)
         float look = 3f + remaining * 0.35f;
         return conflict ? Mathf.Max(0f, (remaining - 2f) * 0.7f) : look;
+    }
+
+    // ---- junctions drivers take turns at (#2228) -----------------------------------------------
+
+    /// <summary>A car looks this far ahead for an unlit junction it takes its turn at (m).</summary>
+    private const float TurnLook = 60f;
+
+    /// <summary>At a first-to-arrive junction a car has arrived this far from its mouth (m), and it slows to look as it comes.</summary>
+    private const float TurnArrive = 12f;
+
+    /// <summary>It counts as stopped at its line within this (m) of where it stops.</summary>
+    private const float TurnAtLine = 2f;
+
+    /// <summary>Ids in the turn orders (a car's own, kept for its life).</summary>
+    private int _turnIds;
+
+    /// <summary>Turn-taking junctions' arrivals, cars stopped at a stop line, and cars held for their turn since the start (#2228, the checks).</summary>
+    public int TurnArrivals { get; private set; }
+    public int TurnStops { get; private set; }
+    public int TurnHolds { get; private set; }
+
+    /// <summary>
+    /// The speed a car may still do toward an unlit junction where drivers take turns (#2228, <see cref="JunctionTurnSite"/>): at a stop
+    /// sign or an all-way stop it comes to a full stop at its line first (HTA s. 136(1)(a)) and arrives there; at a first-to-arrive
+    /// junction it arrives <see cref="TurnArrive"/> m out, slowing to look. Then it waits until the turn order lets it go (first to arrive,
+    /// the right on a tie, nobody in the junction on a crossing path). On the junction's path it is in it; past it, it leaves. A
+    /// two-way stop's through road takes no turns (its stop arms give way to it as at a give-way line, <see cref="GiveWay"/>). +∞ when
+    /// nothing holds it.
+    /// </summary>
+    private float TurnWait(Vehicle car)
+    {
+        double now = Core.GameClock.Now;
+        var legs = car.Route.Legs;
+        var (here, hereForward) = legs[car.Route.Leg];
+        // on a turn junction's path: in it
+        if (hereForward && here.Path is { TurnSite: { } inSite })
+        {
+            if (car.TurnAt == inSite)
+            {
+                inSite.Turns.Enter(car.TurnId);
+                inSite.Turns.Seen(car.TurnId, now);
+            }
+            return float.MaxValue;
+        }
+        // the next one on its route within reach
+        JunctionPathInfo? path = null;
+        float along = here.Length - car.Route.Arc;   // (Arc runs in its direction of travel)
+        for (int i = car.Route.Leg + 1; i < legs.Count && along < TurnLook; i++)
+        {
+            var (e, f) = legs[i];
+            if (f && e.Path is { TurnSite: not null } p) { path = p; break; }
+            if (e.Path is not null) break;   // another junction first
+            along += e.Length;
+        }
+        if (path?.TurnSite is not { } site)
+        {
+            LeaveTurn(car);
+            return float.MaxValue;
+        }
+        if (car.TurnAt != site)
+        {
+            LeaveTurn(car);
+            car.TurnAt = site;
+            if (car.TurnId == 0) car.TurnId = ++_turnIds;
+        }
+        bool stops = path.Arm == ArmRule.Stop || site.Rule == TurnRule.AllWayStop;
+        // a two-way stop's through road: no turns
+        if (!stops && site.Rule == TurnRule.TwoWayStop) return float.MaxValue;
+        float stopAt = along - path.StopBack - CarFront - 0.5f;
+        float limit = float.MaxValue;
+        if (stops && !car.TurnStopped)
+        {
+            if (car.Speed < StartSpeed && stopAt < TurnAtLine) { car.TurnStopped = true; TurnStops++; }
+            else return StopWithin(stopAt);
+        }
+        if (!car.TurnArrived)
+        {
+            if (stops || along < TurnArrive + CarFront)
+            {
+                var move = path.Move switch { SignalMoves.Left => World.Rules.JunctionTurns.Move.Left, SignalMoves.Right => World.Rules.JunctionTurns.Move.Right, _ => World.Rules.JunctionTurns.Move.Through };
+                site.Turns.Arrive(car.TurnId, path.TurnIndex, path.Heading.X, path.Heading.Y, move, now);
+                car.TurnArrived = true;
+                TurnArrivals++;
+            }
+            // coming to a first-to-arrive junction: slows to look
+            else return 4f + Mathf.Max(0f, along - TurnArrive) * 0.4f;
+        }
+        site.Turns.Seen(car.TurnId, now);
+        site.Turns.Forget(now);
+        if (site.Turns.MayGo(car.TurnId)) return stops ? float.MaxValue : 6f + Mathf.Max(0f, along) * 0.3f;
+        if (!car.TurnHeld) { car.TurnHeld = true; TurnHolds++; }
+        // held: at its line, or short of the junction's mouth
+        return StopWithin(stops ? stopAt : along - CarFront - 1f);
+    }
+
+    /// <summary>
+    /// Since the start (#2228, the checks): ticks on which two cars were inside one turn-taking junction on crossing paths (must stay 0),
+    /// and the longest a car has been held for its turn (s).
+    /// </summary>
+    public int TurnClashes { get; private set; }
+    public float LongestTurnHold { get; private set; }
+
+    /// <summary>Turn-taking junctions in the road graph (#2228), by rule.</summary>
+    public (int TwoWay, int AllWay, int First) TurnSiteCounts => _roads is not { } g ? default
+        : (g.TurnSites.Count(t => t.Rule == TurnRule.TwoWayStop), g.TurnSites.Count(t => t.Rule == TurnRule.AllWayStop),
+            g.TurnSites.Count(t => t.Rule == TurnRule.FirstToArrive));
+
+    private void AuditTurns(float dt)
+    {
+        if (_roads is not { TurnSites.Count: > 0 } g) return;
+        foreach (var site in g.TurnSites) if (site.Turns.InsideClashes() > 0) TurnClashes++;
+        foreach (var car in _cars)
+            if (car.TurnHeld && car.Speed < StartSpeed) { car.TurnHeldFor += dt; LongestTurnHold = Mathf.Max(LongestTurnHold, car.TurnHeldFor); }
+    }
+
+    /// <summary>The car is past (or off the way to) the junction it took its turn at: out of the turn order.</summary>
+    private static void LeaveTurn(Vehicle car)
+    {
+        if (car.TurnAt is null) return;
+        car.TurnAt.Turns.Leave(car.TurnId);
+        car.TurnAt = null;
+        car.TurnStopped = car.TurnArrived = car.TurnHeld = false;
+        car.TurnHeldFor = 0f;
     }
 
     // ---- approaches: lanes and traffic lights (#353) -----------------------------------------
@@ -2876,6 +3002,14 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         /// since when it has stood at its red line (game seconds, -1 not standing).
         /// </summary>
         public bool TurningOnRed;
+        /// <summary>
+        /// The unlit junction it takes its turn at (#2228), its id in the turn order, whether it has stopped at its stop line there, and
+        /// whether it has arrived (registered); null when none is ahead.
+        /// </summary>
+        public JunctionTurnSite? TurnAt;
+        public int TurnId;
+        public bool TurnStopped, TurnArrived, TurnHeld;
+        public float TurnHeldFor;
         /// <summary>Turning left on its advance arrow gone dark (#2228, protected-permissive): permissive, it gives way as one turning on red.</summary>
         public bool DarkArrow;
         public double RedStoodSince = -1;
@@ -3110,6 +3244,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public void Free()
         {
             foreach (var u in Units) u.QueueFree();
+            TurnAt?.Turns.Leave(TurnId);
+            TurnAt = null;
         }
     }
 }

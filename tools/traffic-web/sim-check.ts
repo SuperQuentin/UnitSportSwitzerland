@@ -205,6 +205,7 @@ for (const m of MODES) {
   }
   usable[m] = new Set([...seen].filter(i => graph.destinations.some(d => d.mode === m && isFinite(d.cost[i]))));
 }
+const turnsOnRed = graph.region.rules?.rightTurnOnRed ?? false;
 const unusable: string[] = [];
 graph.signals.forEach((sg, k) => {
   // (a mid-block light's groups by the stop lanes reading them)
@@ -228,7 +229,9 @@ graph.signals.forEach((sg, k) => {
   for (const m of MODES)
     for (const gi of fed(m)) {
       groups[m][0]++;
-      if (st.crossings.some(c => c.mode === m && c.signal === k && c.group === gi && c.aspect !== "red" && c.aspect !== "redAmber")) groups[m][1]++;
+      // (#2228: where the rules allow turning on red, a right-turn group whose cars all went on red before its arrow has passed them)
+      if (st.crossings.some(c => c.mode === m && c.signal === k && c.group === gi
+        && (c.aspect !== "red" && c.aspect !== "redAmber" || turnsOnRed && m === CAR && c.aspect === "red"))) groups[m][1]++;
       else groupMissing.push(`${sg.name || "signal " + k} group ${gi} (${sg.groups[gi].kind}, ${name(m)})`);
     }
 });
