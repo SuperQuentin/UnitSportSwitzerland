@@ -416,6 +416,7 @@ public static partial class TileRewriter
         private readonly CornerPlanner.Stats cornerStats = new();
         private readonly RoadHeights.Stats heightStats = new();
         private readonly RailingPlanner.Stats railings = new();
+        private readonly RampPlanner.Stats ramps = new();
         private readonly ParkingStats parkingStats = new();
         // one block's, made in Block: a session-long cache held every building tile it ever saw (#1425)
         private Footprints buildings = null!;
@@ -1108,6 +1109,9 @@ public static partial class TileRewriter
             foreach (var list in output.Values) allSegments.AddRange(list);
             // cableways and watercourses go back exactly as they came in (whole, then cut where they were)
             allSegments.AddRange(passthrough.Where(x => x.Write).Select(x => x.Segment));
+            // motorway entrances and exits (#2192): the added lanes, the gores and their lines, on whole lines
+            var rampAreas = new List<RoadAreaProp>();
+            RampPlanner.Plan(allSegments, Get(paint, BlockFrame.Lines), rampAreas, paint.Values.ToList(), ramps);
             var allTransitions = Placed(BlockFrame.Lines, transitionsOf.Where(kv => kv.Key != BlockFrame.Band).SelectMany(kv => kv.Value).ToList(), allSegments, netStats.LayoutWrite);   // (the band's: planned, never written)
             var allIslands = islands.Values.SelectMany(x => x).ToList();
             var allBridges = bikeBridges.Values.SelectMany(x => x).ToList();
@@ -1143,6 +1147,7 @@ public static partial class TileRewriter
                     AreaProps = [.. islands.TryGetValue(key, out var isl) ? isl : [],
                         .. Unbridged(key, CornerPlanner.Plan(key, allSegments, junctions, facades, cornerStats, allIslands, kerbArcs.GetValueOrDefault(key), pathEnds.GetValueOrDefault(key), allBridges.Select(x => x.Band), coreCorners.GetValueOrDefault(key), allTransitions, bends: lineKey), allBridges, netStats.Bikes),   // sidewalk corners (#119)
                         .. bridges.Select(x => x.Band),
+                        .. lineKey ? rampAreas : [],   // the added lanes and gores (#2192)
                         .. parkAreas.TryGetValue(key, out var pa) ? pa : []],   // car park pad, islands, walks (#499)
                     PointProps = pointProps,
                     Signals = signalRecords.TryGetValue(key, out var sg) ? sg : new List<RoadSignal>(),
@@ -1182,6 +1187,7 @@ public static partial class TileRewriter
             log(cornerStats.Format());
             log(embankments.Format());
             log(railings.Format());
+            log(ramps.Format().TrimEnd('\n'));
             log(parkingStats.Format());
             if (_plannerFailures > 0) log($"  junction planner: {_plannerFailures:N0} plans threw on degenerate geometry and fell back (see the [WARN] lines, #1427)");
             return new Stats(tilesRead, TilesWritten, junctionCount, written, dropped,
