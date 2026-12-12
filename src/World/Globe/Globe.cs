@@ -1068,6 +1068,8 @@ public partial class Globe : Node
         var verts = new Vector3[total];
         var norms = new Vector3[total];
         var uvs = new Vector2[total];
+        // the skirts' dropped rim (#2222): the terrain shader lights a skirt as the ground it hangs from, not as a wall
+        var skirtMark = new Vector2[total];
         var colours = palette != null || cover != null ? new Color[total] : null;
         // the vertices painted as water, for the lakes' own surface (#1669), and which of them are the sea's
         var lakeAt = lakesOut != null && colours != null ? new bool[n * n] : null;
@@ -1160,6 +1162,7 @@ public partial class Globe : Node
             verts[n * n + e] = verts[k] - up[k] * skirt;
             norms[n * n + e] = norms[k];
             uvs[n * n + e] = uvs[k];
+            skirtMark[n * n + e] = new Vector2(1, 0);
             if (colours != null) colours[n * n + e] = colours[k];
             if (morph != null) Array.Copy(morph, k * 4, morph, (n * n + e) * 4, 4);
         }
@@ -1192,6 +1195,7 @@ public partial class Globe : Node
         arrays[(int)Mesh.ArrayType.Vertex] = verts;
         arrays[(int)Mesh.ArrayType.Normal] = norms;
         arrays[(int)Mesh.ArrayType.TexUV] = uvs;
+        arrays[(int)Mesh.ArrayType.TexUV2] = skirtMark;
         if (colours != null) arrays[(int)Mesh.ArrayType.Color] = colours;
         if (morph != null) arrays[(int)Mesh.ArrayType.Custom0] = morph;
         arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();

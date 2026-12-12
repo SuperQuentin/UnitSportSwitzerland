@@ -22,6 +22,11 @@ hid the cracks between levels.
   (`Globe.Grow`, judged against the visibility before the plan), stepped each frame (`GrowStep`).
 - **Skirts stay as a crack guard**, a tenth of a cell (`SkirtCells`): two levels can still meet outside the morph's range
   where tiles split for drawn leaves (#1800).
+- **A skirt is lit as the ground it hangs from** (#2222): `Build` marks the dropped rim with `UV2.x = 1`, and
+  `terrain.gdshaderinc` lights those fragments by their smooth normal. Lit by its own vertical facet, an exposed skirt
+  read as rock: a dashed grey line round the near leaves, where their full-resolution edge dips under a globe patch's
+  every-8th-vertex one (noisy lidar round London showed it most; longer skirts changed nothing). Nothing else in the
+  terrain shaders reads UV2. A pit's walls (`PitTerrain`, up normals) keep their facet light.
 - The CPU replica for the probe: `Globe.DrawnSurfaceAt` (the deepest visible tile, morphed, its lake's surface over it).
 - `--globeclimb FROM,TO,SECONDS` (`World/GlobeClimb`): an exponential climb over the start looking down 60°, 7 x 7
   points across the view (laid again every 30 % of climb; the deepest level read 0.8 altitudes ahead, since the player's body keeps the near
