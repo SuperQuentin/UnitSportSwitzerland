@@ -138,17 +138,46 @@ public sealed class CubeHeightSource
     public readonly IReadOnlyList<SwissAltiSource> Swiss;
     public readonly IReadOnlyList<ForeignDem> Dems;
 
-    public CubeHeightSource(IReadOnlyList<SwissAltiSource> swiss, IReadOnlyList<ForeignDem> dems)
+    /// <summary>
+    /// Elevation models anywhere on Earth (#2195), asked by latitude and longitude in order, after the Swiss chain
+    /// (they never meet it in a region: London's has none of it). Their heights are ellipsoidal through each one's own
+    /// sea level, not LHN95.
+    /// </summary>
+    public readonly IReadOnlyList<GeoDem> Geo;
+
+    /// <summary>Only <see cref="Geo"/> sources: the Swiss chain (LV95, LHN95) is skipped altogether.</summary>
+    public bool GeoOnly => Swiss.Count == 0 && Dems.Count == 0 && Geo.Count > 0;
+
+    public CubeHeightSource(IReadOnlyList<SwissAltiSource> swiss, IReadOnlyList<ForeignDem> dems, IReadOnlyList<GeoDem>? geo = null)
     {
         Swiss = swiss;
         Dems = dems;
+        Geo = geo ?? Array.Empty<GeoDem>();
     }
 
     public sealed class Cursors
     {
         public readonly SwissAltiSource.Cursor[] Swiss = new SwissAltiSource.Cursor[4];
         public readonly ForeignDem.Cursor[] Dems;
+        public readonly GeoDem.Cursor[] Geo = Enumerable.Range(0, 8).Select(_ => new GeoDem.Cursor()).ToArray();
         public Cursors(int dems) { Dems = new ForeignDem.Cursor[dems]; for (int i = 0; i < dems; i++) Dems[i] = new ForeignDem.Cursor(); }
+    }
+
+    /// <summary>
+    /// The ellipsoidal height of the ground along a geodetic normal from the <see cref="Geo"/> sources, the first that has
+    /// one, or NaN. The cube's normal is the geodetic normal, so the latitude and longitude do not move with the height:
+    /// no fixed point, and a pure function of the normal (shared edges to the bit).
+    /// </summary>
+    public double GeoHeight(EcefPos normal, Cursors cur)
+    {
+        if (Geo.Count == 0) return double.NaN;
+        double lat = Math.Asin(Math.Clamp(normal.Z, -1, 1)) * 180 / Math.PI, lon = Math.Atan2(normal.Y, normal.X) * 180 / Math.PI;
+        for (int d = 0; d < Geo.Count; d++)
+        {
+            double h = Geo[d].EllipsoidalHeight(lat, lon, ref cur.Geo[d]);
+            if (!double.IsNaN(h)) return h;
+        }
+        return double.NaN;
     }
 
     /// <summary>A DEM's grid coordinates of a WGS84 / ETRS89 latitude and longitude (radians).</summary>
@@ -193,6 +222,13 @@ public sealed class CubeHeightSource
     /// function of the normal, so the same lattice point from two tiles gets the same height to the bit.
     /// </summary>
     public double ExactHeight(EcefPos normal, Cursors cur)
+    {
+        if (GeoOnly) return GeoHeight(normal, cur);
+        double swiss = SwissExactHeight(normal, cur);
+        return double.IsNaN(swiss) && Geo.Count > 0 ? GeoHeight(normal, cur) : swiss;
+    }
+
+    private double SwissExactHeight(EcefPos normal, Cursors cur)
     {
         Span<double> xy = stackalloc double[Math.Max(2, Dems.Count * 2)];
         double h = 550;

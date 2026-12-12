@@ -4,7 +4,9 @@
 # Ontario, starting with London: the first region outside Europe (G3)
 
 Issue: #2183, under #1443 (G3 "Data only" in `docs/plans/global-tiling.md`). Status: **P0 done** (2026-12-11: data on
-`E:/UnitSportSwitzerland/data/ontario/`, numbers and the look survey in #2183); P1 next, nothing built.
+`E:/UnitSportSwitzerland/data/ontario/`, numbers and the look survey in #2183); **P1 done** (2026-12-12, #2195:
+leaves anywhere on Earth, HRDEM windows, `--at lat,lon`; walked and driven on London's bare ground;
+`docs/notes/tools/geo-sources.md`); P2 and P3 next.
 
 ## Goal
 
@@ -84,11 +86,13 @@ WorldCover), ODbL (OSM). Every one of them goes into the in-game credits
 
 ## The first slice's area
 
-**London core, about 10 × 10 km**: 42.94–43.03° N, 81.31–81.19° W. It holds downtown, the forks of the Thames,
-Western University, Old East Village, the Highbury Avenue expressway along the east edge and the first farm fields
-to the north-east. Highway 401 and its Highbury interchange lie just outside, 0.5–1 km south-east (42.93 N): the
-south edge would have to move to 42.925 N for them. Fanshawe Lake is 1.3 km north-east of the box. About 280 level-14 leaves, about 30 MB of heights. Sizes of each download are stated before it
-starts (`MapSetup`'s rule, #1580).
+**London core, about 10 × 12 km**: 42.925–43.03° N, 81.31–81.19° W. It holds downtown, the forks of the Thames,
+Western University, Old East Village, the Highbury Avenue expressway along the east edge, the first farm fields
+to the north-east, and (with the south edge at 42.925 N, set in P1) Highway 401 and its Highbury interchange.
+Fanshawe Lake is 1.3 km north-east of the box. **428 level-14 leaves in 4 work frames, 49.8 MB of heights**
+(measured in P1, #2195: whole leaves, so the leaves reach past the box by up to a leaf); the HRDEM windows under it
+(DTM and DSM, 1 m, with a 1.5 km margin) are 1.9 GB. Sizes of each download are stated before it starts
+(`MapSetup`'s rule, #1580).
 
 ## Phases
 

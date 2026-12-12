@@ -29,6 +29,36 @@ public sealed class CubeResampler
     /// <summary>The tile's (2^bits + 1)² ellipsoidal heights, NaN where no source has data; null when it has none at all.</summary>
     public float[]? Heights(CubeKey key, int bits, CubeHeightSource.Cursors cur)
     {
+        if (_src.GeoOnly) return GeoHeights(key, bits, cur, null);
+        var swiss = SwissHeights(key, bits, cur);
+        return _src.Geo.Count > 0 ? GeoHeights(key, bits, cur, swiss) : swiss;
+    }
+
+    /// <summary>
+    /// The <see cref="CubeHeightSource.Geo"/> sources' heights (#2195) at every vertex the Swiss chain left NaN (all of
+    /// them when <paramref name="swiss"/> is null), each exact: the latitude and longitude of a vertex are its normal's,
+    /// whatever its height, so there is nothing to interpolate (~0.15 s a level-14 leaf).
+    /// </summary>
+    private float[]? GeoHeights(CubeKey key, int bits, CubeHeightSource.Cursors cur, float[]? swiss)
+    {
+        int cells = 1 << bits, n = cells + 1, lv = key.Level + bits;
+        long gi0 = (long)key.X << bits, gj0 = (long)key.Y << bits;
+        var heights = swiss ?? new float[n * n];
+        bool any = swiss != null;
+        for (int j = 0; j < n; j++)
+            for (int i = 0; i < n; i++)
+            {
+                if (swiss != null && !float.IsNaN(swiss[j * n + i])) continue;
+                var normal = CubeSphere.Normal(key.Face, CubeSphere.Lattice(lv, gi0 + i), CubeSphere.Lattice(lv, gj0 + j));
+                double h = _src.GeoHeight(normal, cur);
+                heights[j * n + i] = (float)h;
+                if (!double.IsNaN(h)) any = true;
+            }
+        return any ? heights : null;
+    }
+
+    private float[]? SwissHeights(CubeKey key, int bits, CubeHeightSource.Cursors cur)
+    {
         int cells = 1 << bits, n = cells + 1, step = CubeGeometry.ControlStep(key.Level, bits), c = cells / step + 1;
         int dems = _src.Dems.Count, per = 6 + 4 * dems;
         int lv = key.Level + bits;

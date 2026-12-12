@@ -1,3 +1,4 @@
+using UnitSport.Terrain.Format;
 using System.Globalization;
 using UnitSport.Net;
 using Xunit;
@@ -101,6 +102,43 @@ public class AdminArgsTests
     [InlineData("2600000 1200000 5")]
     [InlineData("2600000,5 1200000")] // a French decimal comma
     public void TryLv95_rejects(string text) => Assert.False(AdminArgs.TryLv95(text, out _, out _));
+
+    // #2195: a latitude and longitude, for --at and /tp outside Switzerland
+    [Theory]
+    [InlineData("42.9849,-81.2453", 42.9849, -81.2453)]
+    [InlineData("geo:42.9849,-81.2453", 42.9849, -81.2453)]
+    [InlineData(" 42.9849  -81.2453 ", 42.9849, -81.2453)]
+    [InlineData("46.2044,6.1432", 46.2044, 6.1432)]
+    public void TryLatLon_accepts(string text, double lat, double lon)
+    {
+        Assert.True(AdminArgs.TryLatLon(text, out double a, out double b));
+        Assert.Equal(lat, a, 9);
+        Assert.Equal(lon, b, 9);
+    }
+
+    [Theory]
+    [InlineData("2600000 1200000")]
+    [InlineData("91,10")]
+    [InlineData("42.98,-181")]
+    [InlineData("42,98 -81,24")] // decimal commas
+    [InlineData("Anna")]
+    public void TryLatLon_rejects(string text) => Assert.False(AdminArgs.TryLatLon(text, out _, out _));
+
+    [Theory]
+    [InlineData(42.9849, -81.2453)]   // London, Ontario
+    [InlineData(46.2044, 6.1432)]     // Geneva
+    public void A_typed_latitude_and_longitude_comes_back_where_it_was(double lat, double lon)
+    {
+        Assert.True(AdminArgs.TryPlace(FormattableString.Invariant($"{lat},{lon}"), out double e, out double n));
+        // read back as the game does (GlobalPos.FromLv95: SwissGeodesy at an LHN95 altitude), on the ground and at the
+        // spawn's 4.8 km preload altitude: the two normals part by ~1.05e-4 m a metre at London (0.51 m at 4.8 km)
+        foreach (double alt in new[] { 0.0, 250, 4800 })
+        {
+            var g = SwissGeodesy.ToWgs84(e, n, alt);
+            double north = (g.LatDeg - lat) * 111_000, east = (g.LonDeg - lon) * 111_000 * Math.Cos(lat * Math.PI / 180);
+            Assert.InRange(Math.Sqrt(north * north + east * east), 0, 0.05 + 1.1e-4 * alt);
+        }
+    }
 
     [Theory]
     [InlineData("vehicles", true, false, 30f)]

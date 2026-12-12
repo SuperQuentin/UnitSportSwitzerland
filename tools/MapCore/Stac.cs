@@ -39,8 +39,9 @@ public static class Stac
     /// behind a cursor, so a nationwide one is hundreds of sequential round trips; the bbox is
     /// split into cells listed concurrently and duplicates (items on a cell edge) dropped by id.
     /// </summary>
+    /// <param name="baseUrl">The STAC API's root: swisstopo's by default, NRCan's CanElevation for HRDEM (#2195).</param>
     public static async Task<List<Item>> ListAsync(string collection, (double W, double S, double E, double N)? bbox,
-        double cellDeg = 0.2, int parallel = 8, Action<int>? progress = null)
+        double cellDeg = 0.2, int parallel = 8, Action<int>? progress = null, string baseUrl = Base)
     {
         var cells = new List<(double, double, double, double)?>();
         if (bbox is { } b)
@@ -57,7 +58,7 @@ public static class Stac
         var items = new ConcurrentDictionary<string, Item>();
         await Parallel.ForEachAsync(cells, new ParallelOptions { MaxDegreeOfParallelism = parallel }, async (cell, ct) =>
         {
-            string? url = $"{Base}/collections/{collection}/items?limit=100";
+            string? url = $"{baseUrl}/collections/{collection}/items?limit=100";
             if (cell is { } c)
                 url += "&bbox=" + string.Join(",", new[] { c.Item1, c.Item2, c.Item3, c.Item4 }
                     .Select(v => v.ToString("F6", CultureInfo.InvariantCulture)));
