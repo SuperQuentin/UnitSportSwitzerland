@@ -120,6 +120,7 @@ public readonly record struct LaneWidths(double SlowM, double FastM, int FastFro
 /// (a two-way stop, inferred).
 /// </param>
 /// <param name="StopBarSetbackM">A stop bar's setback from the near edge of the road it stops for (m, #2231).</param>
+/// <param name="Timing">The rules signal plans are timed under (#2231): ambers, all-reds, walks, the left arrows.</param>
 public sealed record RulesProfile(
     RulesProfileId Id,
     string Name,
@@ -133,7 +134,8 @@ public sealed record RulesProfile(
     HouseCatalogue Houses,
     LaneWidths? Lanes,
     ArmControl SideRoadControl,
-    double StopBarSetbackM)
+    double StopBarSetbackM,
+    SignalTiming Timing)
 {
     // ------------------------------------------------------------------ the table: one row per profile
 
@@ -154,7 +156,8 @@ public sealed record RulesProfile(
         // SSV Art. 36, 75 al. 4: the minor road gives way at a Wartelinie; a STOP (3.01) only where mapped
         SideRoadControl: ArmControl.Yield,
         // the Wartelinie's 0.25 m (Bern handbook p. 41; junction-priority)
-        StopBarSetbackM: 0.25);
+        StopBarSetbackM: 0.25,
+        Timing: SignalTiming.Swiss);
 
     /// <summary>
     /// Ontario (#2183): the Highway Traffic Act's rules, MUTCDC and the Ontario Traffic Manual's devices,
@@ -184,7 +187,9 @@ public sealed record RulesProfile(
         SideRoadControl: ArmControl.Stop,
         // OTM Book 11 s. 3.8 (p. 71, 79): with no crosswalk, 1.25-3 m before the projected near edge of the intersecting
         // road; 1.5 m taken
-        StopBarSetbackM: 1.5);
+        StopBarSetbackM: 1.5,
+        // OTM Book 12 (July 2024): SignalTiming.Ontario's sources
+        Timing: SignalTiming.Ontario);
 
     /// <summary>Every profile, indexed by its <see cref="Id"/>.</summary>
     public static IReadOnlyList<RulesProfile> All { get; } = [Switzerland, Ontario];
