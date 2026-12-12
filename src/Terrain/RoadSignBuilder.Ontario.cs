@@ -1,0 +1,201 @@
+using Godot;
+using UnitSport.Terrain.Format;
+
+namespace UnitSport.Terrain;
+
+/// <summary>
+/// Ontario's signs (#2223, P6a of #2183): <see cref="PointPropType.OtmSign"/> props drawn after the Ontario Traffic Manual,
+/// Book 5 (Ra-1 STOP and its Ra-1t ALL-WAY tab, Ra-2 YIELD, Rb-1 MAXIMUM, Rb-21 ONE WAY, Rb-79R NO RIGHT TURN ON RED) and
+/// Book 8 (street-name blades, 400-series guide signs): the plate as flat layers a centimetre apart (#1079), the words as
+/// <see cref="Label3D"/>s (<see cref="OtmLabels"/>). Sizes: <see cref="OtmSigns"/>; sources:
+/// <c>docs/notes/tools/ontario-street-sources.md</c>.
+/// </summary>
+public static partial class RoadSignBuilder
+{
+    // OTM Book 5 s. 1.6 colours: regulatory red, white, black; Book 8 guide green
+    private static readonly Color OtmRed = new(0.74f, 0.09f, 0.12f);
+    private static readonly Color OtmGreen = new(0.0f, 0.42f, 0.25f);
+
+    /// <summary>A layer's step in front of the one behind it.</summary>
+    private const float Layer = 0.01f;
+
+    /// <summary>A street-name blade's name until the road data carries street names (P2 of #2183): only the model viewer shows one.</summary>
+    public const string BladeSample = "Richmond St";
+
+    /// <summary>A guide sign's legend until signs are placed from data: London's Highway 401 exit, for the model viewer.</summary>
+    public const string GuideSample = "401\nEXIT 186\nWellington Rd";
+
+    private static void AppendOtm(RoadPointProp p, List<Vector3> vertices, List<Color> colors, List<Vector2> uvs,
+        List<Vector2> uv2s, List<int> indices)
+    {
+        var (foot, front, right) = Frame(p);
+        var (w, h) = OtmSigns.Plate(p.Variant);
+        var kind = OtmSigns.KindOf(p.Variant);
+        float top = p.Height, bottom = top - h;
+        void Poly(Color colour, Vector3[] ring) => Polygon(vertices, colors, uvs, uv2s, indices, colour.SrgbToLinear(), ring);
+        Vector3[] Rect(Vector3 c, float hw, float hh) =>
+            [c - right * hw + Vector3.Down * hh, c + right * hw + Vector3.Down * hh, c + right * hw + Vector3.Up * hh, c - right * hw + Vector3.Up * hh];
+
+        // the posts: one under a plate, two under a guide sign (Book 8: breakaway posts at a third in from each edge)
+        if (kind == OtmSignKind.Guide400)
+        {
+            Post(foot - right * (w / 3f), 0.10f, top);
+            Post(foot + right * (w / 3f), 0.10f, top);
+        }
+        else Post(foot, OtmSigns.PoleDiameter, top);
+        if (kind is OtmSignKind.Stop or OtmSignKind.StopAllWay)
+        {
+            // a red retroreflective strip down the STOP's post, facing the driver (OTM Book 5, the 2021 option)
+            float r = OtmSigns.PoleDiameter * 0.5f;
+            var f = foot + front * (r + 0.002f);
+            Quad(vertices, colors, uvs, uv2s, indices, OtmRed.SrgbToLinear(), f - right * r * 0.8f + Vector3.Up * OtmSigns.StripFrom,
+                f + right * r * 0.8f + Vector3.Up * OtmSigns.StripFrom, f + right * r * 0.8f + Vector3.Up * (bottom - 0.05f), f - right * r * 0.8f + Vector3.Up * (bottom - 0.05f));
+        }
+        void Post(Vector3 at, float size, float height)
+        {
+            float r = size * 0.5f;
+            var corners = new[] { front * r + right * r, front * r - right * r, -front * r - right * r, -front * r + right * r };
+            for (int k = 0; k < 4; k++)
+            {
+                var a = corners[k];
+                var b = corners[(k + 1) % 4];
+                Quad(vertices, colors, uvs, uv2s, indices, Pole.SrgbToLinear(),
+                    at + a + Vector3.Down * Sink, at + b + Vector3.Down * Sink, at + b + Vector3.Up * height, at + a + Vector3.Up * height);
+            }
+        }
+
+        float offset = (kind == OtmSignKind.Guide400 ? 0.10f : OtmSigns.PoleDiameter) * 0.5f + 0.01f;
+        var face = foot + front * offset;
+        Vector3 Mid(float y) => face + Vector3.Up * y;
+
+        if (OtmSigns.SpeedOf(p.Variant) is not null || kind == OtmSignKind.NoRightTurnOnRed)
+        {
+            // Rb-1, Rb-79R: black legend and a thin black border on white (Book 5 s. 3.1)
+            var c = Mid((top + bottom) * 0.5f);
+            Poly(Back, Rect(c - front * PlateThickness, w * 0.5f, h * 0.5f));
+            Poly(Black, Rect(c, w * 0.5f, h * 0.5f));
+            Poly(White, Rect(c + front * Layer, w * 0.5f - 0.015f, h * 0.5f - 0.015f));
+            return;
+        }
+        switch (kind)
+        {
+            case OtmSignKind.Stop:
+            case OtmSignKind.StopAllWay:
+            {
+                // Ra-1: a red octagon, a white border; the ALL-WAY tab under it (Book 5 s. 2.1)
+                var c = Mid(top - OtmSigns.StopSide * 0.5f);
+                Poly(Back, Octagon(c - front * PlateThickness, right, OtmSigns.StopSide * 0.5f));
+                Poly(White, Octagon(c, right, OtmSigns.StopSide * 0.5f));
+                Poly(OtmRed, Octagon(c + front * Layer, right, OtmSigns.StopSide * 0.5f - OtmSigns.StopBorder));
+                if (kind == OtmSignKind.StopAllWay)
+                {
+                    var t = Mid(bottom + OtmSigns.AllWayHeight * 0.5f);
+                    Poly(Back, Rect(t - front * PlateThickness, OtmSigns.AllWayWidth * 0.5f, OtmSigns.AllWayHeight * 0.5f));
+                    Poly(Black, Rect(t, OtmSigns.AllWayWidth * 0.5f, OtmSigns.AllWayHeight * 0.5f));
+                    Poly(White, Rect(t + front * Layer, OtmSigns.AllWayWidth * 0.5f - 0.015f, OtmSigns.AllWayHeight * 0.5f - 0.015f));
+                }
+                return;
+            }
+            case OtmSignKind.Yield:
+            {
+                // Ra-2: on its tip, a broad red border (a sixth of the side) round a white field, no words (Book 5 s. 2.2)
+                float side = OtmSigns.YieldSide, th = h;
+                var c = Mid((top + bottom) * 0.5f) + Vector3.Up * (th / 6f);
+                Poly(Back, Triangle(c - front * PlateThickness, right, side, th));
+                Poly(OtmRed, Triangle(c, right, side, th));
+                float s = 1f - side / 6f / (th / 3f);
+                Poly(White, Triangle(c + front * Layer, right, side * s, th * s));
+                return;
+            }
+            case OtmSignKind.OneWayRight:
+            case OtmSignKind.OneWayLeft:
+            {
+                // Rb-21: a white arrow on black, its words in black inside the arrow (Book 5)
+                var c = Mid((top + bottom) * 0.5f);
+                Poly(Back, Rect(c - front * PlateThickness, w * 0.5f, h * 0.5f));
+                Poly(Black, Rect(c, w * 0.5f, h * 0.5f));
+                float dir = kind == OtmSignKind.OneWayRight ? 1f : -1f;
+                Vector3 A(float x, float y) => c + front * Layer + right * (x * dir) + Vector3.Up * y;
+                float hx = w * 0.5f - 0.03f, shaft = h * 0.22f, head = h * 0.42f, neck = hx - h * 0.45f;
+                Poly(White, kind == OtmSignKind.OneWayRight
+                    ? [A(-hx, -shaft), A(neck, -shaft), A(neck, -head), A(hx, 0), A(neck, head), A(neck, shaft), A(-hx, shaft)]
+                    : [A(-hx, shaft), A(neck, shaft), A(neck, head), A(hx, 0), A(neck, -head), A(neck, -shaft), A(-hx, -shaft)]);
+                return;
+            }
+            case OtmSignKind.StreetName:
+            case OtmSignKind.Guide400:
+            {
+                // white legend and border on green (Book 8)
+                var c = Mid((top + bottom) * 0.5f);
+                float edge = kind == OtmSignKind.Guide400 ? 0.05f : 0.012f;
+                Poly(Back, Rect(c - front * PlateThickness, w * 0.5f, h * 0.5f));
+                Poly(White, Rect(c, w * 0.5f, h * 0.5f));
+                Poly(OtmGreen, Rect(c + front * Layer, w * 0.5f - edge, h * 0.5f - edge));
+                if (kind == OtmSignKind.Guide400)
+                {
+                    // the King's Highway shield over the legend: a white crowned shield (Book 8)
+                    var s = c + front * (2 * Layer) + Vector3.Up * (h * 0.27f);
+                    Vector3 S(float x, float y) => s + right * x + Vector3.Up * y;
+                    Poly(White, [S(-0.36f, 0.30f), S(-0.18f, 0.36f), S(0, 0.30f), S(0.18f, 0.36f), S(0.36f, 0.30f), S(0.36f, -0.12f), S(0, -0.38f), S(-0.36f, -0.12f)]);
+                }
+                return;
+            }
+        }
+    }
+
+    /// <summary>An octagon with flat top and sides, <paramref name="apothem"/> from its centre to each flat.</summary>
+    private static Vector3[] Octagon(Vector3 c, Vector3 right, float apothem)
+    {
+        float r = apothem / Mathf.Cos(Mathf.Pi / 8f);
+        var ring = new Vector3[8];
+        for (int k = 0; k < 8; k++)
+        {
+            float a = Mathf.Pi / 8f + k * Mathf.Pi / 4f;
+            ring[k] = c + right * (r * Mathf.Cos(a)) + Vector3.Up * (r * Mathf.Sin(a));
+        }
+        return ring;
+    }
+
+    /// <summary>An Ontario sign's words: white on a STOP and on green, black elsewhere; letter sizes after Book 5's tables.</summary>
+    private static void OtmLabels(RoadPointProp p, List<Label> labels)
+    {
+        var (foot, front, right) = Frame(p);
+        var (w, h) = OtmSigns.Plate(p.Variant);
+        var kind = OtmSigns.KindOf(p.Variant);
+        float top = p.Height, bottom = top - h;
+        float offset = (kind == OtmSignKind.Guide400 ? 0.10f : OtmSigns.PoleDiameter) * 0.5f + 0.01f + 0.03f;
+        Vector3 At(float y, float x = 0) => foot + front * offset + Vector3.Up * y + right * x;
+        void Add(Vector3 at, string text, float width, Color ink, float scale) => labels.Add(new Label(at, front, text, width, ink, scale));
+
+        if (OtmSigns.SpeedOf(p.Variant) is int kmh)
+        {
+            // Rb-1: MAXIMUM over the number (Book 5 s. 3.1: 100 mm and 250 mm letters)
+            Add(At(top - h * 0.22f), "MAXIMUM", w, Black, 1.0f);
+            Add(At(bottom + h * 0.40f), kmh.ToString(System.Globalization.CultureInfo.InvariantCulture), w, Black, 3.2f);
+            return;
+        }
+        switch (kind)
+        {
+            case OtmSignKind.Stop:
+            case OtmSignKind.StopAllWay:
+                // Ra-1: 250 mm letters on a 750 mm octagon
+                Add(At(top - OtmSigns.StopSide * 0.5f), "STOP", w, White, 2.2f);
+                if (kind == OtmSignKind.StopAllWay) Add(At(bottom + OtmSigns.AllWayHeight * 0.5f), "ALL-WAY", OtmSigns.AllWayWidth, Black, 1.3f);
+                break;
+            case OtmSignKind.NoRightTurnOnRed:
+                Add(At((top + bottom) * 0.5f), "NO\nRIGHT TURN\nON RED", w, Black, 1.25f);
+                break;
+            case OtmSignKind.OneWayRight:
+            case OtmSignKind.OneWayLeft:
+                Add(At((top + bottom) * 0.5f, kind == OtmSignKind.OneWayRight ? -0.08f : 0.08f), "ONE WAY", w * 0.6f, Black, 0.95f);
+                break;
+            case OtmSignKind.StreetName:
+                Add(At((top + bottom) * 0.5f), BladeSample, w, GantryInk, 1.1f);
+                break;
+            case OtmSignKind.Guide400:
+                Add(At(bottom + h * 0.30f), GuideSample[(GuideSample.IndexOf('\n') + 1)..], w, GantryInk, 2.6f);
+                Add(At(top - h * 0.23f), GuideSample[..GuideSample.IndexOf('\n')], 0.6f, Black, 2.4f);
+                break;
+        }
+    }
+}

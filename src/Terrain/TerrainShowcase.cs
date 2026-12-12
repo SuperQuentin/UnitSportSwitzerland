@@ -41,13 +41,17 @@ public static class TerrainShowcase
                 PointPropType.TicketBarrier => [0, 1],   // boom down, up
                 // the test region's zones (#1038): the default one, Geneva, Vaud
                 PointPropType.CantonSign => [0, RoadSigns.CantonVariant("GE"), RoadSigns.CantonVariant("VD")],
+                // Ontario's signs (#2223): every kind, and a MAXIMUM 50
+                PointPropType.OtmSign => [.. Enum.GetValues<OtmSignKind>().Select(k => (byte)k), OtmSigns.Speed(50)],
                 _ => [0],
             };
             foreach (byte variant in variants)
             {
-                var tile = Tile(new RoadPointProp(type, variant, PropFlags.Solid, 0, 0, 0, 0f, PropHeight(type)));
+                float height = type == PointPropType.OtmSign ? OtmSigns.Height(variant) : PropHeight(type);
+                var tile = Tile(new RoadPointProp(type, variant, PropFlags.Solid, 0, 0, 0, 0f, height));
                 if (Arrays(tile).Vertices.Length == 0) continue;   // a type no builder draws yet
-                string name = type == PointPropType.CantonSign ? $"{type} {RoadSigns.CantonCode(variant) ?? "default"}"
+                string name = type == PointPropType.OtmSign ? $"Ontario sign {OtmSigns.KindOf(variant)?.ToString() ?? $"MAXIMUM {OtmSigns.SpeedOf(variant)}"}"
+                    : type == PointPropType.CantonSign ? $"{type} {RoadSigns.CantonCode(variant) ?? "default"}"
                     : variants.Length > 1 ? $"{type} {variant}" : type.ToString();
                 yield return (name, () => RoadProps(tile));
             }

@@ -50,6 +50,18 @@ public enum SignSet : byte
     OntarioOtm,
 }
 
+/// <summary>Which pavement-marking rules a road's lines follow: widths, dashes, double lines, crosswalk bars.</summary>
+public enum MarkingSet : byte
+{
+    /// <summary>Swiss (SSV Art. 72-79, SN 640 850a): 15 cm lines, a single centre line, yellow bike lines and zebras.</summary>
+    SwissSsv,
+    /// <summary>
+    /// Ontario (OTM Book 11, MUTCDC Part C): 10 cm lines, a double solid yellow where passing is barred, 3/9 m rural dashes,
+    /// white bike lines, ladder crosswalks.
+    /// </summary>
+    OntarioOtm,
+}
+
 /// <summary>Which house builders and styles a place's buildings come from.</summary>
 public enum HouseCatalogue : byte
 {
@@ -99,6 +111,7 @@ public readonly record struct DefaultSpeeds(string OsmPrefix, int Urban, int Rur
 /// <param name="MinorFourWay">The control at an untagged four-way of two minor roads (P5).</param>
 /// <param name="CentreLine">The centre line's colour (P6 paints it).</param>
 /// <param name="Signs">The sign catalogue (P6).</param>
+/// <param name="Markings">The pavement-marking rules (P6, RoadGen's <c>MarkingRules</c>).</param>
 /// <param name="Speeds">The unposted speeds and OSM's implicit values for them.</param>
 /// <param name="Zone">The civil time zone: the HUD, timetables, shop hours and errands read the hour in it.</param>
 /// <param name="Houses">The house catalogue (P6).</param>
@@ -110,6 +123,7 @@ public sealed record RulesProfile(
     MinorFourWayControl MinorFourWay,
     CentreLineColour CentreLine,
     SignSet Signs,
+    MarkingSet Markings,
     DefaultSpeeds Speeds,
     CivilZone Zone,
     HouseCatalogue Houses)
@@ -125,6 +139,7 @@ public sealed record RulesProfile(
         MinorFourWay: MinorFourWayControl.PriorityToRight,
         CentreLine: CentreLineColour.White,
         Signs: SignSet.SwissSsv,
+        Markings: MarkingSet.SwissSsv,
         // VRV Art. 4a: 50 in towns, 80 outside, 100 on Autostrassen, 120 on Autobahnen
         Speeds: new DefaultSpeeds("CH", Urban: 50, Rural: 80, Trunk: 100, Motorway: 120),
         Zone: CivilZone.Zurich,
@@ -143,6 +158,7 @@ public sealed record RulesProfile(
         MinorFourWay: MinorFourWayControl.FirstToArrive,
         CentreLine: CentreLineColour.Yellow,
         Signs: SignSet.OntarioOtm,
+        Markings: MarkingSet.OntarioOtm,
         // HTA s. 128(1): 50 in a built-up area, 80 elsewhere; no statutory expressway class (posted, 80 unposted);
         // the 400-series are posted 100
         Speeds: new DefaultSpeeds("CA:ON", Urban: 50, Rural: 80, Trunk: 80, Motorway: 100),

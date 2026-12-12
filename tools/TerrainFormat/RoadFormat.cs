@@ -380,6 +380,7 @@ public enum PointPropType : byte
     TramStop = 9,        // a tram stop's sign beside its track (#1057), facing the arriving trams: they stop with their front at it
     BusStop = 10,        // a timetabled line's stop (#2064): its totem behind the kerb (#2071), facing the arriving buses: they stop with their front at it
     StopFurniture = 11,  // a stop's shelter, bench or bin (#2071); Variant: the StopPiece, its front (+Z) towards the road
+    OtmSign = 12,        // an Ontario sign (#2223): STOP, YIELD, MAXIMUM, ONE WAY, a street-name blade ...; Variant: OtmSigns (kind, or SpeedBase + km/h / 10)
 }
 
 /// <summary>A prop at one point: a sign on a pole. Y is its foot on the ground.</summary>

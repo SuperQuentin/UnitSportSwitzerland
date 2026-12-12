@@ -132,12 +132,28 @@ public static class PaintEmitter
         bool motorway = seg.Class is RoadClass.Motorway or RoadClass.Expressway;
         bool oneDirection = a.OneWay != 0 || divided || motorway || seg.Class == RoadClass.Ramp;
 
+        // the marking rules of the tile's profile (#2223): the Swiss rules change nothing below
+        var rules = MarkingRules.For(tile);
         // the only solid lines are edge lines (Randlinien): broad on motorways and expressways
-        float solid = RoadCrossSection.IsHighSpeed(seg.Class) ? HighSpeedEdge(seg.Class) : LineWidth;
+        float solid = RoadCrossSection.IsHighSpeed(seg.Class) ? HighSpeedEdge(seg.Class) : rules.LineWidth;
         void Line(float offset, bool dashed)
         {
-            if (dashed) AddDashed(seg, offset, station, into, tile);
+            if (dashed) AddDashed(seg, offset, station, into, tile, rules);
             else Add(into, RoadPaint.AlongSegment(seg, PaintType.WhiteSolid, White, solid, 0, 0, offset));
+        }
+        // the line between opposing directions: the Swiss one white like the rest, Ontario's yellow and double where solid
+        // (OTM Book 11 s. 3.3)
+        void Centre(float offset, bool dashed)
+        {
+            if (rules.IsSwiss) { Line(offset, dashed); return; }
+            if (dashed)
+            {
+                var (dash, gap) = Leitlinie(seg, rules);
+                AddDashed(seg, offset, station, into, rules.CentreType(false), rules.CentreRgba, rules.LineWidth, dash, gap, tile);
+                return;
+            }
+            foreach (float d in rules.CentreOffsets(true))
+                Add(into, RoadPaint.AlongSegment(seg, rules.CentreType(true), rules.CentreRgba, rules.LineWidth, 0, 0, offset + d));
         }
 
         if (CrossSectionLines(seg, Line)) return;
@@ -164,7 +180,11 @@ public static class PaintEmitter
             // with four lanes or more the centre line is solid (a Sicherheitslinie: no crossing into the oncoming lanes, #700)
             bool solidCentre = back + fwd >= 4;
             for (int k = 1; k < back + fwd; k++)   // k == back is the centre
-                Line(RoadCrossSection.TwoWayLineOffset(seg.Width, leftBike, rightBike, back, fwd, k), !(solidCentre && k == back));
+            {
+                float at = RoadCrossSection.TwoWayLineOffset(seg.Width, leftBike, rightBike, back, fwd, k);
+                if (k == back) Centre(at, !solidCentre);
+                else Line(at, true);
+            }
             // Randlinien outside built-up areas, on roads wide enough for a centre line too (BE
             // Handbuch Markierung 1 p. 17, Stadt Bern C 2.10.11; inside a town only exceptionally);
             // none beside a bike lane
@@ -439,11 +459,18 @@ public static class PaintEmitter
         return true;
     }
 
-    private static void AddDashed(RoadSegment seg, float offset, double station, List<RoadPaint> into, TileId? tile)
+    private static void AddDashed(RoadSegment seg, float offset, double station, List<RoadPaint> into, TileId? tile, MarkingRules rules)
     {
-        var (dash, gap) = Leitlinie(seg);
-        AddDashed(seg, offset, station, into, PaintType.WhiteDashed, White, LineWidth, dash, gap, tile);
+        var (dash, gap) = Leitlinie(seg, rules);
+        AddDashed(seg, offset, station, into, PaintType.WhiteDashed, White, rules.LineWidth, dash, gap, tile);
     }
+
+    /// <summary>
+    /// A broken line's dash and gap under <paramref name="rules"/>: <see cref="Leitlinie(RoadSegment)"/> for the Swiss, the
+    /// set's town or country dashes otherwise (motorways keep their own).
+    /// </summary>
+    public static (float Dash, float Gap) Leitlinie(RoadSegment seg, MarkingRules rules) =>
+        rules.IsSwiss || RoadCrossSection.IsHighSpeed(seg.Class) ? Leitlinie(seg) : rules.Broken(seg.Attributes.Has(RoadAttrFlags.Urban));
 
     /// <summary>A dashed line along the segment, phased on its TLM line's metre so dashes run on across seams.</summary>
     public static void AddDashed(RoadSegment seg, float offset, double station, List<RoadPaint> into,

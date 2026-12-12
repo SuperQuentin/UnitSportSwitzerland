@@ -1142,10 +1142,13 @@ public static partial class TileRewriter
                 bool lineKey = key == BlockFrame.Lines;
                 var junctions = caps.TryGetValue(key, out var j) ? j : new List<RoadJunction>();
                 var pointProps = signs.TryGetValue(key, out var sp) ? sp : new List<RoadPointProp>();
+                ProfileSigns(pointProps, key);   // #2223: Ontario's STOP for the Swiss yield sign
                 if (parkPoints.TryGetValue(key, out var pp)) pointProps.AddRange(pp);   // boom, kiosk, shelter, P sign (#499)
                 var bridges = bikeBridges.TryGetValue(key, out var br) ? br : [];
                 var keyPaint = paint.TryGetValue(key, out var kp) ? kp : new List<RoadPaint>();
                 rails.ClearTrackZones(keyPaint, BlockFrame.Lines, allLights);
+                // the profile's markings (#2223): Ontario's white bike lines and ladder crosswalks; the Swiss tiles unchanged
+                MarkingRules.For(key).Finish(keyPaint);
                 sources[key] = new RoadTile
                 {
                     Id = key, Segments = lineKey ? allSegments : [], Junctions = junctions,
