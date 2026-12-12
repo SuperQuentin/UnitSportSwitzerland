@@ -509,6 +509,12 @@ public sealed class RoadTile
 
     public RoadTileFlags Flags { get; set; }
 
+    /// <summary>
+    /// The rules profile of the leaf the tile came from (#2216, <see cref="CubeLeaf.Profile"/>): not in the tile's bytes, set
+    /// as a leaf's roads are read (the traffic's graphs on every peer read it here); Switzerland for an LV95 tile.
+    /// </summary>
+    public RulesProfileId Profile { get; set; }
+
     // v3 layers, empty in v1/v2 files
     public List<RoadPaint> Paint { get; init; } = new();
     public List<RoadPointProp> PointProps { get; init; } = new();
@@ -542,7 +548,7 @@ public sealed class RoadTile
         PointProps = PointProps, LinearProps = LinearProps, AreaProps = AreaProps, Signals = Signals, Approaches = Approaches,
         Transitions = Transitions, Parking = Parking, JunctionPaths = JunctionPaths, CatenarySupports = CatenarySupports,
         CatenaryWires = CatenaryWires, Switches = Switches, Stations = Stations, Platforms = Platforms,
-        RailSignals = RailSignals,
+        RailSignals = RailSignals, Profile = Profile,
     };
 }
 

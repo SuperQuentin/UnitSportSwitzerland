@@ -13,7 +13,8 @@
 // The lights are signals.ts's stateAt on the plan's own clock.
 
 import { stateAt } from "../signals.ts";
-import type { Aspect } from "../region.ts";
+import { rulesOf } from "../region.ts";
+import type { Aspect, Rules } from "../region.ts";
 import { BUS, CAR, CAR_LENGTH, CHANGE_COST, MODE_NAMES, MODE_PARAMS, RIDER, TRAM, WALKER, changesOf, driven, paceOf, pointAt, project, usable, vmaxAt } from "./graph.ts";
 import type { Graph, Lane, Mode, Zone } from "./graph.ts";
 import { Random } from "./random.ts";
@@ -111,6 +112,8 @@ interface Entry { car: Car; s: number }
 
 export class Simulation {
   readonly graph: Graph;
+  /** whose rules the drivers follow (#2216, the region's `rules`, Switzerland's when absent); P5 of #2183 reads its columns */
+  readonly rules: Rules;
   readonly dt: number;
   t = 0;
   cars: Car[] = [];
@@ -138,6 +141,7 @@ export class Simulation {
   /** `start`: the clock (s) it starts at, empty roads (the lights are on their own clock: the page starts it where they are). */
   constructor(graph: Graph, seed: number, opts: { dt?: number; rate?: number; start?: number } = {}) {
     this.graph = graph;
+    this.rules = rulesOf(graph.region);
     this.dt = opts.dt ?? 0.1;
     this.rng = new Random(seed);
     const rate = opts.rate ?? 1;

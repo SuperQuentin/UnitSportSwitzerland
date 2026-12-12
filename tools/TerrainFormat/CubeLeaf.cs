@@ -60,6 +60,12 @@ public sealed class CubeLeaf
 {
     public required CubeKey Key { get; init; }
 
+    /// <summary>
+    /// Whose rules and look the leaf has (#2216), decided by the build from boundaries (<c>LeafProfiles</c>); in the
+    /// entry's head, so a reader has it with the section table. A leaf written before profiles has 0 there: Switzerland.
+    /// </summary>
+    public RulesProfileId Profile { get; set; }
+
     /// <summary>The sections, one per kind, in kind order (<see cref="Set"/> keeps it).</summary>
     public List<LeafSection> Sections { get; init; } = new();
 
@@ -79,8 +85,8 @@ public sealed class CubeLeaf
 /// <summary>
 /// The leaf entry (<c>CULF</c>, little-endian), what a <c>.cubl</c> bundle holds per leaf:
 /// <code>
-///   head 20 B : magic u32 "CULF", version u16, section count u16, face u8, level u8, reserved u16,
-///               x i32, y i32
+///   head 20 B : magic u32 "CULF", version u16, section count u16, face u8, level u8, profile u8,
+///               reserved u8, x i32, y i32
 ///   table     : per section 12 B: kind u16, codec version u16, codec flags u16, reserved u16, length u32
 ///   payloads  : back to back in table order
 /// </code>
@@ -88,7 +94,8 @@ public sealed class CubeLeaf
 /// <see cref="CubeLeafContent"/>), so a kind or a codec version is added without bumping
 /// <see cref="Version"/>. <see cref="Decode"/> keeps every section, unknown ones too, so a stage
 /// that rewrites its own kinds (<see cref="Replace"/>, <see cref="CubeBundle.UpdateLeaves"/>) keeps
-/// the rest bit for bit.
+/// the rest bit for bit. The profile byte (#2216, <see cref="CubeLeaf.Profile"/>) was a reserved zero before, so an
+/// older leaf reads as Switzerland and a Swiss leaf's bytes are unchanged; a rewrite keeps it.
 /// </summary>
 public static class CubeLeafCodec
 {
@@ -96,6 +103,26 @@ public static class CubeLeafCodec
     public const ushort Version = 1;
     public const int HeadBytes = 20;
     public const int TableEntryBytes = 12;
+
+    /// <summary>Where the head holds the profile (#2216).</summary>
+    public const int ProfileOffset = 10;
+
+    /// <summary>An entry's profile from its head alone (any length from <see cref="HeadBytes"/> on).</summary>
+    public static RulesProfileId ReadProfile(ReadOnlySpan<byte> entry)
+    {
+        if (entry.Length < HeadBytes || BinaryPrimitives.ReadUInt32LittleEndian(entry) != Magic)
+            throw new InvalidDataException("not a cube leaf (CULF)");
+        return (RulesProfileId)entry[ProfileOffset];
+    }
+
+    /// <summary>The entry with its head's profile set; every section kept bit for bit (the build's profile pass).</summary>
+    public static byte[] WithProfile(ReadOnlySpan<byte> entry, RulesProfileId profile)
+    {
+        ReadProfile(entry);
+        var bytes = entry.ToArray();
+        bytes[ProfileOffset] = (byte)profile;
+        return bytes;
+    }
 
     public static byte[] Encode(CubeLeaf leaf)
     {
@@ -112,6 +139,7 @@ public static class CubeLeafCodec
         BinaryPrimitives.WriteUInt16LittleEndian(span[6..], (ushort)leaf.Sections.Count);
         span[8] = (byte)leaf.Key.Face;
         span[9] = (byte)leaf.Key.Level;
+        span[ProfileOffset] = (byte)leaf.Profile;
         BinaryPrimitives.WriteInt32LittleEndian(span[12..], leaf.Key.X);
         BinaryPrimitives.WriteInt32LittleEndian(span[16..], leaf.Key.Y);
         int at = HeadBytes, payload = HeadBytes + leaf.Sections.Count * TableEntryBytes;
@@ -161,7 +189,7 @@ public static class CubeLeafCodec
     public static CubeLeaf Decode(ReadOnlySpan<byte> entry)
     {
         var (key, table) = ReadTable(entry);
-        var leaf = new CubeLeaf { Key = key };
+        var leaf = new CubeLeaf { Key = key, Profile = (RulesProfileId)entry[ProfileOffset] };
         foreach (var t in table) leaf.Sections.Add(new LeafSection(t.Kind, t.Version, t.Flags, entry.Slice(t.Offset, t.Length).ToArray()));
         return leaf;
     }

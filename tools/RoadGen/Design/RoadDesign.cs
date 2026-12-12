@@ -1,5 +1,7 @@
 namespace UnitSport.Tools.RoadGen.Design;
 
+using UnitSport.Terrain.Format;
+
 using System.Text.Json.Serialization;
 
 /// <summary>
@@ -42,6 +44,16 @@ public sealed class RoadDesign
     /// page showing the design shows <see cref="DesignSource.Attribution"/> linked to <see cref="DesignSource.Url"/>. Null = drawn.
     /// </summary>
     public DesignSource? Source { get; set; }
+
+    /// <summary>
+    /// The rules profile the design is built and simulated under (#2216, <see cref="RulesProfile.Name"/>: <c>switzerland</c>,
+    /// <c>ontario</c>); null (not written) is Switzerland's, as every design before it. Its tiles carry it
+    /// (<see cref="RoadTile.Profile"/>), and the export hands it to the web sim (<c>rules</c>).
+    /// </summary>
+    public string? Rules { get; set; }
+
+    /// <summary>The profile <see cref="Rules"/> names; Switzerland when none or unknown.</summary>
+    public RulesProfileId RulesId => Rules is { } r && RulesProfile.TryParse(r, out var id) ? id : RulesProfileId.Switzerland;
 }
 
 /// <summary>
