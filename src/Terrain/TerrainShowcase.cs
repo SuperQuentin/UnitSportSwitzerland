@@ -253,6 +253,27 @@ public static class TerrainShowcase
         return node;
     }
 
+    /// <summary>Motorway tubes after ASTRA (#2193): the entrance zone, each fitting in a short piece, the cut-and-cover box.</summary>
+    [Showcase("Terrain", "Motorway tunnel")]
+    private static IEnumerable<(string, Func<Node3D>)> MotorwayTunnels() =>
+    [
+        ("tube, entrance zone", () => Tube(TunnelBoreBuilder.Sample(160f, true, TunnelBoreBuilder.Fitting.None))),
+        ("SOS niche", () => Tube(TunnelBoreBuilder.Sample(24f, false, TunnelBoreBuilder.Fitting.Niche))),
+        ("emergency exit", () => Tube(TunnelBoreBuilder.Sample(24f, false, TunnelBoreBuilder.Fitting.Exit))),
+        ("exit-distance signs", () => Tube(TunnelBoreBuilder.Sample(16f, false, TunnelBoreBuilder.Fitting.Signs))),
+        ("lane-signal gantry", () => Tube(TunnelBoreBuilder.Sample(24f, false, TunnelBoreBuilder.Fitting.Gantry))),
+        ("jet fans", () => Tube(TunnelBoreBuilder.Sample(24f, false, TunnelBoreBuilder.Fitting.Fans))),
+        ("cut-and-cover box", () => Tube(TunnelBoreBuilder.Sample(40f, false, TunnelBoreBuilder.Fitting.None, twin: 10f))),
+    ];
+
+    private static Node3D Tube((Vector3[] V, Color[] C, Vector2[] Uv, Vector2[] Uv2, int[] Ix) sample)
+    {
+        var data = new RoadMeshBuilder.MeshData(sample.V, sample.C, sample.Uv, sample.Uv2, sample.Ix);
+        var material = StyleKit.Material(MaterialRole.Road);
+        FogUniforms.Apply(material);
+        return new MeshInstance3D { Mesh = ChunkNode.ToArrayMesh(data, material) };
+    }
+
     /// <summary>Overhead lines (#1052): a tram's span between facades and between masts, its cantilever, its centre mast, a main line's pair.</summary>
     [Showcase("Terrain", "Overhead line")]
     private static IEnumerable<(string, Func<Node3D>)> OverheadLines() =>

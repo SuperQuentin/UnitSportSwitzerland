@@ -29,7 +29,9 @@ and zone lengths left to **SN 640551** are paywalled: not read; where the game n
 | Vault shape and radius | not in the directives read | - |
 
 **In game**: the kerbs stand at the ribbon's edges (the network stage's carriageway width; at least 4 m a side
-for a motorway, the ASTRA 8 m), walkways 1.00 m out to a near-vertical wall, coated white to 4.0 m over the
+for a motorway, the ASTRA 8 m; at most the envelope less the walkway and 0.25 m). The Geneva A1 tubes carry a
+10.5 m ribbon (two lanes and a shoulder), so their kerbs stand 5.25 m out and the walls 6.25 m: ASTRA's 8 m is the
+least, not what each tube has. Walkways 1.00 m out to a near-vertical wall, coated white to 4.0 m over the
 walkway, then a grey shotcrete vault to the class's crown (`RoadFormat.TunnelHeight`, 6.0 m: kept, the blend keeps
 ground over it, and the carve built the mouths for it). The bore's envelope (`RoadTunnels.HalfWidth`, the
 carve's width) is unchanged: the profile lies inside it, the portal face closes the rest.
@@ -90,6 +92,17 @@ FHB 24 001-10805 "Tunnelportalgestaltung" (2025 V3.00) is about crash protection
 guide walls led into the portal, H2, the 100 m either side assessed together), not looks. **In game**: the face
 rings the tube's own profile (so it meets the bore exactly), a 0.5 m concrete collar stands 1.2 m out of it,
 and splayed wing walls step down along the approach cut.
+
+## Checking it
+
+- `TunnelBoreBuilderTests` (tier 0): ring, spacings, entrance zone, twin box, collision chamfer.
+- Model viewer, `Terrain` / `Motorway tunnel`: entrance zone, niche, exit, signs, gantry, fans, covered cut.
+- `--tunnelshots,<dir>` with `--frame flat --origin E,N --at E,N` on real tiles: finds the motorway bore mouth
+  nearest `--at` (an unshared end not on a tile edge), chains the pieces behind it and saves `portal_drive`,
+  `portal_wide`, `entrance`, `niche` (50 m in, right), `interior` (`--tunnelshotsin <m>`) and `outward`, each once the tiles
+  round the eye have settled. Vernier's north-east mouth: `--at 2496215,1119090` (the south-west mouth's tile
+  2494_1117 is outside the Geneva region). The Bachet covered cut (tile 2498_1114, lines about 3 m apart) shows
+  the box profile.
 
 ## Not done (follow-ups)
 

@@ -8,11 +8,11 @@ using UnitSport.Terrain.Format;
 namespace UnitSport.World;
 
 /// <summary>
-/// <c>--tunnelshots[,DIR]</c> (#2193): pictures of the motorway tunnel nearest <c>--at</c>. It waits for the bores of the
-/// tiles round the camera (<see cref="Terrain.ChunkManager.BoresNear"/>), takes the nearest mouth of a bore at least
-/// <see cref="MinHalf"/> wide (a motorway or expressway tube) and shoots: the portal as a driver comes up to it and from
-/// above to one side, the entrance zone, the interior a few hundred metres in, a look along the right-hand wall
-/// (walkway, niches, signs) and a look back out to the mouth. PNGs in DIR (default <c>test_output/tunnels</c>);
+/// <c>--tunnelshots[,DIR]</c> (#2193): pictures of the motorway tunnel nearest <c>--at</c>. It reads the road tiles round
+/// <c>--at</c> from the chunk source, takes the nearest mouth of a bore at least <see cref="MinHalf"/> wide (a motorway or
+/// expressway tube) and shoots: the portal as a driver comes up to it and from
+/// above to one side, the entrance zone, the interior a few hundred metres in, the first SOS niche
+/// close up (walkway, door, signs) and a look back out to the mouth. PNGs in DIR (default <c>test_output/tunnels</c>);
 /// <c>RESULT: ok</c> when the portal was shot. Windowed (headless draws nothing).
 /// </summary>
 public partial class TunnelShots : Node
@@ -49,25 +49,36 @@ public partial class TunnelShots : Node
         try
         {
             if (GetViewport().GetCamera3D() is not { } cam) { Log("no camera"); return; }
-            var at = cam.GlobalPosition;
-            var lv95 = SpawnPoint.ParseLv95("--at");
-            List<(Vector3[] Path, float Half, float Height)> bores = new();
-            for (int i = 0; i < 480; i++)
-            {
-                if (_chunks() is { Origin: { } origin } chunks)
+            // the road tiles round --at, read from the source: the streamed tiles keep their bores only where collision is built
+            if (SpawnPoint.ParseLv95("--at") is not var (e, n)) { Log("needs --at E,N"); return; }
+            Terrain.ChunkManager? chunks = null;
+            for (int i = 0; i < 240 && (chunks = _chunks()) is not { Origin: not null, Source: not null }; i++) await Wait(0.5);
+            if (chunks is not { Origin: { } origin, Source: { } source }) { Log("no terrain"); return; }
+            var at = origin.ToWorld(e, n, 0);
+            var plannedIn = origin.Frame;   // the views are in this frame: the floating origin moves as the camera travels
+            var centre = TileId.FromLv95(e, n);
+            var bores = new List<(Vector3[] Path, float Half, float Height)>();
+            var seams = new List<bool[]>();   // per bore: whether each end lies on its tile's edge (the neighbour carries on)
+            for (int de = -1; de <= 1; de++)
+                for (int dn = -1; dn <= 1; dn++)
                 {
-                    // from --at itself: the camera only gets there once the player has spawned
-                    if (lv95 is var (e, n)) at = origin.ToWorld(e, n, 0) with { Y = cam.GlobalPosition.Y };
-                    bores = chunks.BoresNear(at, 1500f).Where(b => b.Half >= MinHalf).ToList();
+                    var id = new TileId(centre.E + de, centre.N + dn);
+                    if (await source.LoadRoadsAsync(id) is not { } tile) continue;
+                    foreach (var seg in tile.Segments)
+                    {
+                        if (!RoadTunnels.IsBore(seg) || RoadTunnels.HalfWidth(seg) < MinHalf) continue;
+                        var path = new Vector3[seg.PointCount];
+                        for (int i = 0; i < path.Length; i++)
+                            path[i] = origin.TileToWorld(id, new Vector3(seg.Points[i * 3], seg.Points[i * 3 + 1], seg.Points[i * 3 + 2]));
+                        bool Seam(int i) => seg.Points[i * 3] is < 0.05f or > 999.95f || seg.Points[i * 3 + 2] is < 0.05f or > 999.95f;
+                        bores.Add((path, RoadTunnels.HalfWidth(seg), RoadTunnels.ClearHeight(seg, tile)));
+                        seams.Add([Seam(0), Seam(seg.PointCount - 1)]);
+                        Log($"bore in {id}: {seg.Class}, {seg.PointCount} points, ribbon {seg.Width:F1} m, one-way {seg.Attributes.OneWay}, lanes {seg.Attributes.LanesForward}/{seg.Attributes.LanesBackward}");
+                    }
                 }
-                if (bores.Count > 0 && i >= 20) break;
-                await Wait(0.5);
-            }
-            if (bores.Count == 0) { Log("no motorway bore within 1.5 km of --at"); return; }
-            Log($"{bores.Count} motorway bore pieces near; half widths {string.Join(", ", bores.Select(b => b.Half.ToString("F1")).Distinct())}");
+            if (bores.Count == 0) { Log("no motorway bore in the tiles round --at"); return; }
 
-            var ground = _chunks()!.Ground;
-            // a mouth: a piece end no other piece carries on from, with the ground over it lower than the crown + 3 m
+            // a mouth: a piece end no other piece carries on from, not on a tile edge
             var mouths = new List<(Vector3 Mouth, int Bore, bool AtStart)>();
             for (int b = 0; b < bores.Count; b++)
             {
@@ -75,8 +86,8 @@ public partial class TunnelShots : Node
                 foreach (bool start in new[] { true, false })
                 {
                     var end = start ? p[0] : p[^1];
+                    if (seams[b][start ? 0 : 1]) continue;
                     if (bores.Where((o, k) => k != b).Any(o => o.Path[0].DistanceTo(end) < 0.5f || o.Path[^1].DistanceTo(end) < 0.5f)) continue;
-                    if (ground.TryGetHeight(end, out float h) && h - (end.Y + bores[b].Height) >= RoadTunnels.MouthCover) continue;
                     mouths.Add((end, b, start));
                 }
             }
@@ -99,24 +110,43 @@ public partial class TunnelShots : Node
             var (e1, fe) = Along(line, 25f);
             var se = new Vector3(-fe.Z, 0, fe.X);
             views.Add(("entrance", e1 + se * lane + Vector3.Up * 1.3f, Along(line, 85f).At + se * lane + Vector3.Up * 1.6f));
+            // the first SOS niche: 50 m in, on the right of traffic going in (TunnelBoreBuilder's spacing from the mouth)
+            var (n0, fn) = Along(line, 40f);
+            var sn = new Vector3(-fn.Z, 0, fn.X);
+            views.Add(("niche", n0 - sn * 1.0f + Vector3.Up * 1.6f, Along(line, 50f).At + sn * 6f + Vector3.Up * 1.6f));
             float inner = Mathf.Min(InteriorAt, length - 30f);
             if (inner > 60f)
             {
                 var (pi, fi) = Along(line, inner);
                 var si = new Vector3(-fi.Z, 0, fi.X);
                 views.Add(("interior", pi + si * lane + Vector3.Up * 1.3f, Along(line, inner + 60f).At + si * lane + Vector3.Up * 1.6f));
-                views.Add(("wall", pi + si * 0.5f + Vector3.Up * 1.6f, Along(line, inner + 14f).At + si * 6f + Vector3.Up * 1.2f));
                 var (po, fo) = Along(line, Mathf.Min(140f, inner));
                 var so = new Vector3(-fo.Z, 0, fo.X);
                 views.Add(("outward", po - so * lane + Vector3.Up * 1.3f, m0 - so * lane + Vector3.Up * 2.5f));
             }
-            foreach (var (name, eye, look) in views)
+            foreach (var (name, eye0, look0) in views)
             {
-                cam.GlobalPosition = eye;
-                cam.LookAt(look, Vector3.Up);
-                await Wait(shots == 0 ? 25 : 8);   // the tiles round it stream in (their roads a ring after the ground)
+                // the floating origin moves as the camera travels: each view is mapped from the frame it was planned in
+                cam.GlobalPosition = origin.Since(plannedIn).Point(eye0);
+                cam.LookAt(origin.Since(plannedIn).Point(look0), Vector3.Up);
+                // the tiles round it stream in (their roads a ring after the ground): as the shot runner, until every tile
+                // within 3 rings is complete for 2 s, at most 4 minutes
+                await Wait(3);
+                double held = 0;
+                for (double waited = 0; held < 2 && waited < 120; waited += 0.5)
+                {
+                    var here = cam.GlobalPosition;
+                    held = chunks.SettledNear(here, 3) && chunks.CompleteNear(here, 3) ? held + 0.5 : 0;
+                    await Wait(0.5);
+                }
+                if (held < 2) Log($"{name}: the tiles round it never settled; taken as it is");
+                var eye = origin.Since(plannedIn).Point(eye0);
                 cam.GlobalPosition = eye;   // the fly camera may have eased while it waited
-                cam.LookAt(look, Vector3.Up);
+                cam.LookAt(origin.Since(plannedIn).Point(look0), Vector3.Up);
+                // the HUD off, as --nohud does for --shot
+                foreach (var layer in GetTree().Root.FindChildren("*", "CanvasLayer", true, false).OfType<CanvasLayer>())
+                    if (!layer.IsInGroup(ShotRunner.FilmOverlay)) layer.Visible = false;
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 string path = ProjectSettings.GlobalizePath($"{_dir}/{name}.png");
                 GetViewport().GetTexture().GetImage().SavePng(path);
@@ -142,8 +172,8 @@ public partial class TunnelShots : Node
             {
                 if (used.Contains(b)) continue;
                 var p = bores[b].Path;
-                if (p[0].DistanceTo(line[^1]) < 0.5f) { line.AddRange(p.Skip(1)); used.Add(b); more = true; }
-                else if (p[^1].DistanceTo(line[^1]) < 0.5f) { line.AddRange(p.Reverse().Skip(1)); used.Add(b); more = true; }
+                if (p[0].DistanceTo(line[^1]) < 1.5f) { line.AddRange(p.Skip(1)); used.Add(b); more = true; }
+                else if (p[^1].DistanceTo(line[^1]) < 1.5f) { line.AddRange(p.Reverse().Skip(1)); used.Add(b); more = true; }
             }
         }
         return line;

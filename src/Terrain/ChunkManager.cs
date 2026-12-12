@@ -1400,33 +1400,6 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
     }
 
     /// <summary>
-    /// The tunnel bores of the tiles whose collision is built within <paramref name="radius"/> of a world
-    /// position (plan), each as its centreline in world space with its half width and clear height
-    /// (checks: <c>--tunnelshots</c>, #2193).
-    /// </summary>
-    public List<(Vector3[] Path, float Half, float Height)> BoresNear(Vector3 worldPos, float radius)
-    {
-        var result = new List<(Vector3[], float, float)>();
-        if (_origin == null) return result;
-        foreach (var (id, state) in _chunks)
-        {
-            if (state.Bores is not { Count: > 0 } bores) continue;
-            foreach (var (points, count, half, height) in bores)
-            {
-                var path = new Vector3[count];
-                bool near = false;
-                for (int i = 0; i < count; i++)
-                {
-                    path[i] = _origin.TileToWorld(id, new Vector3(points[i * 3], points[i * 3 + 1], points[i * 3 + 2]));
-                    near |= ((path[i] - worldPos) with { Y = 0 }).Length() <= radius;
-                }
-                if (near) result.Add((path, half, height));
-            }
-        }
-        return result;
-    }
-
-    /// <summary>
     /// Whether a world position is down in a building site's pit (#619): under the ground the height
     /// queries answer, over the pit's floor. A body there is not under the ground.
     /// </summary>
