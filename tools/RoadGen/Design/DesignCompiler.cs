@@ -493,6 +493,27 @@ public static class DesignCompiler
                     $"stop\t{++id}\t{je:F1}\t{jn:F1}\t{road.Uuid}\t0\t{along:F1}\tnode\t{(atEnd ? "end" : "start")}\t{je:F1}\t{jn:F1}\t\t{value}\t\t\t\t{tags}\n")));
             }
         }
+        // turn restrictions (#2228): one via the node, from-road and to-road both ending there
+        foreach (var r in d.Restrictions ?? [])
+        {
+            var (je, jn) = lv95(r.At);
+            (CompiledRoad Road, bool AtEnd)? End(string roadId)
+            {
+                foreach (var road in carriageways)
+                {
+                    if (road.Road.Id != roadId) continue;
+                    if (Dist(road.Points[^1], (je, jn)) < DesignValidator.NodeSnap) return (road, true);
+                    if (Dist(road.Points[0], (je, jn)) < DesignValidator.NodeSnap) return (road, false);
+                }
+                return null;
+            }
+            if (End(r.From) is not var (from, fromEnd) || End(r.To) is not var (to, toEnd))
+                throw new InvalidOperationException($"restrictions[{r.Id}]: roads {r.From} and {r.To} must both end at its node");
+            double along = fromEnd ? Length(from.Points) : 0;
+            var (fe, fn) = fromEnd ? from.Points[^1] : from.Points[0];
+            rows.Add((from.Uuid, string.Create(inv,
+                $"restriction\t{++id}\t{je:F1}\t{jn:F1}\t{from.Uuid}\t0\t{along:F1}\tvia\t{(fromEnd ? "end" : "start")}\t{fe:F1}\t{fn:F1}\t\t{r.Kind}\t{to.Uuid}\t0\t{(toEnd ? "end" : "start")}\t\n")));
+        }
         var sb = new StringBuilder();
         sb.Append(Header("osm_nodes v1", d, e0, n0, e1, n1));
         sb.Append("kind\tosm_id\te\tn\tuuid\tpart\talong_m\tjunction\tline_end\tend_e\tend_n\tdir\tvalue\tto_uuid\tto_part\tto_end\ttags\n");

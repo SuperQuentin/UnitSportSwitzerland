@@ -54,7 +54,8 @@ A flashing green (`FlashingGreen`) is a green to both drivers.
 **The course** (`tools/RoadGen/Design/examples/ontario-junctions.json`, rules `ontario`, LV95 2940-2943 / 1320-1321):
 J1 all-way crossroads, J2 all-way T, J3 tagged two-way stop (`stops` in the design), J4 inferred two-way stop
 (tertiary x residential), J5 first-to-arrive residential four-way, J6 lit crossroads (right on red), J7 one-way into
-one-way lights (left on red); a type B PXO on J4's tertiary arm, 20 m east, with walker endpoints either side. Designs are planned under their `rules` (`TileRewriter.Options.Profile`), but the tiles
+one-way lights (left on red); J6's east arm signed NO RIGHT TURN ON RED (the design's `restrictions`, written as
+P5a's `restriction` rows, read as `NoTurnOnRedSign`); a type B PXO on J4's tertiary arm, 20 m east, with walker endpoints either side. Designs are planned under their `rules` (`TileRewriter.Options.Profile`), but the tiles
 carry no profile on LV95: run the game with `--rules ontario`. `tools/traffic-web/dead-end-endpoints.ts` gives it car
 endpoints at its dead ends (2 a minute each) and walkers at its PXOs.
 
@@ -75,12 +76,12 @@ the hint (`RightOnRedAhead`) and the turn order (`bots/bot-capability-map`).
   yield line, 0 over it with a walker on it, RESULT ok both rules. At 63 cars/min the lights ran at capacity (84 % of the
   last half arrived against the 85 % bar). Signal test region, Ontario rules: 923 turns on red, 0 red runs; 4 movers
   over their stand limit (the lane 381 deadlock main has too).
+- With J6's east arm signed (P5a 49d6f6d9e): right on red on 5 arms, 30 turns on red, none from the signed arm
+  (`sim-check` fails on one), RESULT ok both rules.
 
 ## Not done here
 
 - Timed bans at runtime (`Bans` are exported, not yet obeyed).
-- `NoTurnOnRedSign` is never set by the build yet (no reader for `restriction=no_right_turn_on_red`), so the course has
-  no such arm; the drivers already obey the flag (game and sim).
 - A design crossing is built only within 30 m of a junction, so a mid-block PXO has no walk lane.
 
 ## Checks

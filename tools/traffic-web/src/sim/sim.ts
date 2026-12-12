@@ -112,6 +112,8 @@ export interface Stats {
   signStops: number; turnArrivals: number; turnClashes: number;
   /** #2228: steps a car held at a PXO's yield line for a walker on it; car passes over a PXO with a walker on its crosswalk */
   pxoHolds: number; pxoPasses: number;
+  /** #2228: turns on red from an arm signed NO TURN ON RED (always 0) */
+  signedRedTurns: number;
   crossings: Crossing[];
   longestStill: number;
   /** Who stood longest, where and why (for the checks). */
@@ -136,7 +138,7 @@ export class Simulation {
   cars: Car[] = [];
   readonly stats: Stats = {
     spawned: 0, arrived: 0, lost: 0, noWay: 0, dropped: 0, rerouted: 0, made: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 0 }, done: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 0 },
-    redRuns: [], redTurns: 0, signStops: 0, turnArrivals: 0, turnClashes: 0, pxoHolds: 0, pxoPasses: 0, crossings: [], longestStill: 0, longestWho: "", changes: 0, yieldSeconds: { 2: 0, 4: 0, 8: 0 }, tramTrips: [], halts: 0,
+    redRuns: [], redTurns: 0, signStops: 0, turnArrivals: 0, turnClashes: 0, pxoHolds: 0, pxoPasses: 0, signedRedTurns: 0, crossings: [], longestStill: 0, longestWho: "", changes: 0, yieldSeconds: { 2: 0, 4: 0, 8: 0 }, tramTrips: [], halts: 0,
   };
   /** keep every crossing of a stop line (the checks read them); off in the page */
   record = true;
@@ -1186,7 +1188,7 @@ export class Simulation {
     c.litCycles += sg.cycle;
     // (a rider turning right on red where its arm allows it is not running the red)
     const rightOnRed = c.mode === RIDER && to.move === 4 && !!sg.arms[sg.groups[to.group]?.arm]?.bikeRightOnRed;
-    if (c.redTurn === to.id && a === "red") this.stats.redTurns++;
+    if (c.redTurn === to.id && a === "red") { this.stats.redTurns++; if (to.src.control?.noTurnOnRedSign) this.stats.signedRedTurns++; }
     else if ((a === "red" || a === "redAmber") && !rightOnRed) this.stats.redRuns.push({ car: c.id, mode: c.mode, signal: to.signal, group: to.group, t: this.t, aspect: a });
     if (this.record) {
       const cycle = Math.fround(sg.cycle);

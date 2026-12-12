@@ -40,6 +40,8 @@ public sealed class RoadDesign
     /// (<c>stop=all</c>, an all-way stop) or on the roads listed. Null (not written) = none, as every design before it.
     /// </summary>
     public List<DesignStop>? Stops { get; set; }
+    /// <summary>#2228: turn restrictions at junction nodes (OSM <c>type=restriction</c>), e.g. <c>no_right_turn_on_red</c>.</summary>
+    public List<DesignRestriction>? Restrictions { get; set; }
     public List<DesignTramStop> TramStops { get; set; } = [];
     public List<DesignBuilding> Buildings { get; set; } = [];
     /// <summary>Canton zones by km tile (signal heads, plates and pole colours differ per canton); every other tile is the default zone.</summary>
@@ -282,6 +284,20 @@ public sealed class DesignStop
     public DesignPoint At { get; set; }
     public bool All { get; set; }
     public List<string>? Roads { get; set; }
+}
+
+/// <summary>
+/// A turn restriction at a junction node (#2228): OSM <c>restriction=<see cref="Kind"/></c> from road <see cref="From"/> into road
+/// <see cref="To"/>, both ending at <see cref="At"/>; e.g. <c>no_right_turn_on_red</c> (#2231 reads it as the from-arm's
+/// <c>NoTurnOnRedSign</c>), <c>no_left_turn</c>.
+/// </summary>
+public sealed class DesignRestriction
+{
+    public string Id { get; set; } = "";
+    public DesignPoint At { get; set; }
+    public string From { get; set; } = "";
+    public string To { get; set; } = "";
+    public string Kind { get; set; } = "";
 }
 
 /// <summary>An OSM crossing node on a road, metres from its first point: <c>crossing=KIND</c> (<c>zebra</c>, <c>marked</c>, <c>unmarked</c>, <c>traffic_signals</c>, <c>uncontrolled</c>).</summary>

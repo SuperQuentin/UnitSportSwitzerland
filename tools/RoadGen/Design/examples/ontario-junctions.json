@@ -494,6 +494,15 @@
       "note": "one-way into one-way: left on red"
     }
   ],
+  "restrictions": [
+    {
+      "id": "J6-east-no-rtor",
+      "at": [2500, 1500],
+      "from": "L1",
+      "to": "W31",
+      "kind": "no_right_turn_on_red"
+    }
+  ],
   "crossings": [
     {
       "id": "PXO1",

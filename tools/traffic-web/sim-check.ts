@@ -185,6 +185,7 @@ if (sim.pxoCount > 0) {
 }
 if (st.turnClashes > 0) fail(`${st.turnClashes} steps with two crossing ways inside a turn-taking junction`);
 console.log(`[sim-check] turns on red (${graph.region.rules?.profile ?? "switzerland"}): ${st.redTurns}`);
+if (st.signedRedTurns > 0) fail(`${st.signedRedTurns} turns on red from an arm signed NO TURN ON RED`);
 if (!(graph.region.rules?.rightTurnOnRed ?? false) && st.redTurns > 0) fail(`${st.redTurns} turns on red under rules without them`);
 for (const r of st.redRuns.slice(0, 8)) console.log(`  ${name(r.mode)} ${r.car} at t=${r.t.toFixed(1)}: signal ${r.signal} (${graph.signals[r.signal].name}) group ${r.group} ${r.aspect}`);
 if (st.redRuns.length > 0) fail(`${st.redRuns.length} stop lines crossed on red`);
