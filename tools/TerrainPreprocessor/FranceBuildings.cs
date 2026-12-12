@@ -81,7 +81,9 @@ public static class FranceBuildings
     /// <param name="Wall">Ground to eave, metres.</param>
     /// <param name="Ridge">Ground to ridge, metres: a pitched roof where it exceeds the wall by <see cref="MinPitch"/>.</param>
     /// <param name="Floors">Storeys, or null to count them from the wall as BD TOPO's are.</param>
-    public sealed record Footprint(IReadOnlyList<(double Lat, double Lon)> Ring, double Wall, double Ridge, BuildingKind Kind, byte? Floors = null);
+    /// <param name="Year">The year it was built, or 0 (#2226: tagged or estimated, <see cref="GeoEras"/>).</param>
+    public sealed record Footprint(IReadOnlyList<(double Lat, double Lon)> Ring, double Wall, double Ridge, BuildingKind Kind, byte? Floors = null,
+        ushort Year = 0);
 
     /// <summary>Builds footprints whose heights and use are already known, each whole in the tile under its centroid.</summary>
     public static Dictionary<TTile, List<Building>> BuildFootprints<TTile>(IEnumerable<Footprint> footprints,
@@ -89,14 +91,14 @@ public static class FranceBuildings
     {
         var byTile = new Dictionary<TTile, List<Building>>();
         foreach (var f in footprints)
-            PlaceFootprint(f.Ring, () => (f.Wall, f.Ridge), _ => f.Kind, space, stats, byTile, f.Floors);
+            PlaceFootprint(f.Ring, () => (f.Wall, f.Ridge), _ => f.Kind, space, stats, byTile, f.Floors, f.Year);
         return byTile;
     }
 
     /// <summary>One footprint onto the plane, owned by the tile under its centroid, seated on the ground, walls and roof.</summary>
     private static void PlaceFootprint<TTile>(IReadOnlyList<(double Lat, double Lon)> latLonRing, Func<(double Wall, double Ridge)?> heightsOf,
         Func<double, BuildingKind> classify, IFeatureSpace<TTile> space, Stats stats, Dictionary<TTile, List<Building>> byTile,
-        byte? floors = null) where TTile : notnull
+        byte? floors = null, ushort year = 0) where TTile : notnull
     {
         // on the space's plane from their latitudes and longitudes (#1507)
         var ring = latLonRing.Select(p => space.FromLatLon(p.Lat, p.Lon)).ToList();
@@ -148,7 +150,7 @@ public static class FranceBuildings
         {
             Kind = classify(wallHeight),
             Egid = 0,                       // no EGID in France; the RNB id is a string
-            YearBuilt = 0,                  // BD TOPO carries no construction year
+            YearBuilt = year,               // BD TOPO carries no construction year; a geo footprint's (#2226)
             Floors = floors ?? (byte)Math.Clamp((int)Math.Round(wallHeight / 2.9), 0, 255),
             // the base and ridge heights at the centroid, in the tile's frame (LV95: the altitudes themselves)
             MinY = place(centroidE, centroidN, baseZ).Y,

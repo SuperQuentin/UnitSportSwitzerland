@@ -29,7 +29,7 @@ public static class OsmAreas
 
     /// <summary>The keys an area is kept for (any one of them).</summary>
     /// <summary>Bumped when the kept keys change, so an old cache is not read.</summary>
-    private const int CacheVersion = 2;
+    private const int CacheVersion = 3;
 
     public static readonly string[] AreaKeys =
         ["building", "landuse", "leisure", "natural", "amenity", "water", "waterway", "man_made", "shop", "tourism", "aeroway", "place"];
@@ -39,6 +39,7 @@ public static class OsmAreas
     [
         .. AreaKeys, "type", "building:levels", "height", "roof:shape", "roof:levels", "office", "religion", "crop", "parking",
         "sport", "surface", "craft", "power", "healthcare", "layer", "location", "name", "wetland", "leaf_type", "addr:housenumber",
+        "start_date",
     ];
 
     private static readonly string[] PoiKeys = ["shop", "amenity", "office", "craft", "tourism", "healthcare"];
