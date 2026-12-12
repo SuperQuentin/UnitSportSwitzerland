@@ -19,7 +19,7 @@ public partial class TrafficProbe
     private string _worstBoard = "";
     private bool _trainLinesLogged;
     private int _trainShotFrames;
-    private bool _trainShotTaken;
+    private bool _trainShotTaken, _linesShotTaken;
 
     /// <summary>
     /// Windowed <c>--trafficcheck,&lt;png&gt; ... --trainlines</c>: once a timetabled train stands at a stop, the camera ahead of it
@@ -27,7 +27,22 @@ public partial class TrafficProbe
     /// </summary>
     private void TrainShot()
     {
-        if (_shot is null || _trainShotTaken || _traffic.WatchBus(_at, train: true) is not var (pos, dir, standing, stop)) return;
+        if (_shot is null) return;
+        // the F9 train lines view from above, from 60 s (#76 T2): its ribbons, boards and labels at the point
+        if (!_linesShotTaken && _t >= 60)
+        {
+            _traffic.ShowTrainLines = true;
+            var board = _traffic.TrainBoardNear(_at) ?? _at;
+            var up = board + new Vector3(0f, 110f, 90f);
+            _camera.GlobalTransform = new Transform3D(Player.Flyer.Orient(board - up, Vector3.Up, Vector3.Forward), up);
+            if (_t < 63) return;
+            string lines = _shot.Replace(".png", "_trainlines.png");
+            _linesShotTaken = GetViewport().GetTexture().GetImage().SavePng(lines) == Error.Ok;
+            _traffic.ShowTrainLines = false;
+            GD.Print($"[trafficcheck] train lines view: {_traffic.BusDebugRibbons} ribbons, {_traffic.BusDebugLabels} labels; wrote {lines}");
+            return;
+        }
+        if (_trainShotTaken || _traffic.WatchBus(_at, train: true) is not var (pos, dir, standing, stop)) return;
         if (!standing) { _trainShotFrames = 0; return; }
         var right = new Vector3(-dir.Z, 0f, dir.X).Normalized();
         var eye = pos + dir * 22f + right * 9f + Vector3.Up * 3.5f;

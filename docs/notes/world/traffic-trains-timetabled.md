@@ -43,9 +43,13 @@ runs no trains yet (`server-traffic`; the interface below).
 
 ## Server interface (agreed shape, for `server-traffic`)
 
-A timetabled train goes to clients like a timetabled bus in P6: its line by index into `TrainLines` (the same file on every
-peer), its trip key, its consist index, its path as geometry; under `--servertraffic` a client then runs none of its own.
-Until the server runs trains, each client runs them (the same trips on every client, from `SimNow`).
+Agreed with `server-traffic` (Dec 12, P4 = PR #2187), the trams' record: `Spawn(Id, Kind.Train (2), Look = index into
+`TrainLines` or `TrafficNet.NoLine`, Seed = trip key, Section = `RollingStock` consist, Length = the whole consist)`; the head
+is the first unit's middle (`HeadShift = Offsets[0]`), path behind = `PathBehind + Length`, lateral = `RoadFormat.TrackOffset`,
+doors in the motion's flags, the display from (line, trip) on the client. A client then runs only (path, odo, speed, accel,
+doors): no timetable decision once a `TrainsFromServer` gate is set (as `TramsFromServer`), and stops its own trains on the
+first packet. Server traffic runs only on Earth leaves: the net check goes on the B4 leaves. A signal aspect record would be a
+wire change: the next protocol number after P4's. Until then each client runs the trains (the same trips everywhere, `SimNow`).
 
 ## Check
 
@@ -54,6 +58,11 @@ no probe train, the timetable's; the mapping logged per piece; each arrival's la
 departure's lateness, stops missed. Passes with the tracks' and signals' bars when trains departed, p95 departure lateness
 < 60 s, every head within 2 m of its board, none missed or stuck.
 
+A lead unit crossing the other line in a station throat (a running piece under 150 m within two legs of a station track:
+Lausanne's east throat leaves the platforms over a 110 m piece judged the other way) is counted apart, not as on the right.
+Windowed with a shot (`--trafficcheck,<png>`): `<png>_trainlines.png`, the F9 view over the board nearest `--at` at 60 s, and
+`<png>_train.png`, the first train standing at a stop seen from ahead on its right. The worst bogie names its train (`Came`).
+
 Lausanne: `--frame flat --chunks D:/UnitSportSwitzerland/terrain_chunks --transit-dir <scratch with T1's file>
 --at 2538517,1151654 --trains 4 --seconds 1200 --fixed-fps 60 --traffic 0 --globe off --systems terrain,traffic,physics`.
 
@@ -61,3 +70,11 @@ Lausanne: `--frame flat --chunks D:/UnitSportSwitzerland/terrain_chunks --transi
 
 - The rail graph is 7x7 tiles round the view: Renens (4.4 km west of Lausanne) is outside it from Lausanne.
 - A piece ends at its last mapped stop's extension: a train there leaves (dropped) where the extension ends.
+- A train line whose trips all end at its pattern's last stop terminates there; otherwise (T1 cut the pattern at the region's
+  edge) its trains run on past the last stop to the end of the piece.
+- Dec 12 runs (1200 s, `SimNow`): Lausanne 18 pieces, 8 trains, arrivals p95 1 s, departures p95 28 s, heads 0.36 m, 0 SPAD,
+  0 shared blocks, 0 on the right: RESULT ok. Cornavin (2500280,1118560) 37 pieces, 22 trains, arrivals p95 2 s, departures
+  p95 31 s, heads 0.99 m, 0 SPAD, 0 shared blocks, 0 on the right; RESULT fails only on a random metre-gauge train's bogie
+  2.2 m off its track 1.5 km south (random trains' rails unchanged by T2). Lausanne's boards are ~760 m from the `--at` above.
+- Geneva's gaps, named by the mapping's log: the airport and Eaux-Vives platforms in tunnels unreachable by legal moves,
+  Lancy-Pont-Rouge and Chambésy the same, no platform track for Lancy-Bachet, Chêne-Bourg, Coppet, Nyon, Renens (outside).

@@ -1247,7 +1247,9 @@ public partial class Traffic
             }
             double stood = now - ride.StandSince;
             ride.Holding = true;
-            if (n == last)
+            // a train whose trips go on past the region (#76 T2: T1 cut the pattern at its last stop here) leaves as from any stop
+            bool runsOn = ride.Train && !EndsAtLastStop(map.Line) && map.TableLane[^1] - stopLane > 50f;
+            if (n == last && !runsOn)
             {
                 if (stood >= BusPacing.TerminusStand) ride.Done = true;
                 return 0f;
@@ -1258,8 +1260,13 @@ public partial class Traffic
             ride.Next++;
             ride.StandSince = double.NaN;
         }
-        // past every stop the graph holds of its line (the rest is beyond what is built): done here
-        if (ride.Next > last) ride.Done = true;
+        // past every stop the graph holds of its line (the rest is beyond what is built): done here; a train running on past
+        // its last stop here to the end of its piece first (#76 T2)
+        if (ride.Next > last)
+        {
+            if (ride.Train && map.TableLane[^1] - front > 1f) return limit;
+            ride.Done = true;
+        }
         return 0f;
     }
 

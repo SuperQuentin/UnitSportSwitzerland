@@ -80,7 +80,7 @@ public partial class TrafficProbe
         if (sample) _nextSample = _t + 0.2;
         if (_signals) SignalsSample(sample);   // #2063 phase 6
         if (_trainLines) TrainLinesSample();   // #76 T2
-        foreach (var (u, edge) in sample ? _traffic.TrainBogies : [])
+        foreach (var (u, edge, who) in sample ? _traffic.TrainBogies : [])
         {
             if (Flat(u - _at) > _within) continue;
             if (edge.Class != RoadClass.Railway) { _offRail++; continue; }   // a train's route on a road edge: counted, looked at apart
@@ -92,7 +92,7 @@ public partial class TrafficProbe
             {
                 _worstOff = off;
                 _worstAt = FormattableString.Invariant(
-                    $"{WhereLv95(u)}, world {u.X:F1},{u.Z:F1}, its train on a {edge.Class} edge {edge.Flags} running {edge.Running} {edge.Length:F0} m, {OwnOff(u, edge):F3} m off it, the nearest drawn track from a {_drawnOf[_nearestLine].Flags} edge {_drawnOf[_nearestLine].Length:F0} m{(ReferenceEquals(_drawnOf[_nearestLine], edge) ? " (its own)" : "")}");
+                    $"{WhereLv95(u)}, world {u.X:F1},{u.Z:F1}, its train ({who}) on a {edge.Class} edge {edge.Flags} running {edge.Running} {edge.Length:F0} m, {OwnOff(u, edge):F3} m off it, the nearest drawn track from a {_drawnOf[_nearestLine].Flags} edge {_drawnOf[_nearestLine].Length:F0} m{(ReferenceEquals(_drawnOf[_nearestLine], edge) ? " (its own)" : "")}");
             }
         }
         foreach (var (pos, dir, running, throat) in sample ? _traffic.TrainFronts : [])

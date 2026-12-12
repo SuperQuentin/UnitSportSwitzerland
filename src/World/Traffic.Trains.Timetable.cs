@@ -54,6 +54,21 @@ public partial class Traffic
     private (LaneEdge, bool)? NextRail((LaneEdge Edge, bool Forward) leg) =>
         _railFor is { Bus: { } ride } && TrainPlannedAfter(ride, leg) is { } planned ? planned : NextTrainTrack(_rails!, leg);
 
+    /// <summary>The stop board of a mapped train line nearest <paramref name="near"/> (the F9 view's shot, #76 T2), or null.</summary>
+    public Vector3? TrainBoardNear(Vector3 near)
+    {
+        Vector3? best = null;
+        foreach (var map in _trainSet.Maps)
+            foreach (float lane in map.StopLane)
+            {
+                if (float.IsNaN(lane) || map.LegAt(lane) is not var (leg, arc)) continue;
+                var (e, fwd) = map.Legs[leg];
+                var at = e.Sample(fwd ? arc : e.Length - arc).Pos;
+                if (best is null || MathX.Flat(at - near).LengthSquared() < MathX.Flat(best.Value - near).LengthSquared()) best = at;
+            }
+        return best;
+    }
+
     /// <summary>The planned leg after <paramref name="leg"/> on a timetabled train's map, searched from its own leg on.</summary>
     private static (LaneEdge, bool)? TrainPlannedAfter(BusRide ride, (LaneEdge Edge, bool Forward) leg)
     {
@@ -238,7 +253,8 @@ public partial class Traffic
 
         // forward
         float lastLane = map.StopLane[last], lastLine = (float)tt.StopAt[last];
-        float ahead = last + 1 < tt.StopAt.Length ? Math.Min(TrainPieceReach, (float)(tt.StopAt[last + 1] - lastLine) - 30f) : TrainPieceReach;
+        float ahead = last + 1 < tt.StopAt.Length ? Math.Min(TrainPieceReach, (float)(tt.StopAt[last + 1] - lastLine) - 30f)
+            : EndsAtLastStop(map.Line) ? 0f : TrainPieceReach;
         while (map.LaneEnd - lastLane < ahead && map.Legs.Count < 4000)
         {
             rails.LegalMoves(map.Legs[^1], moves);
@@ -465,6 +481,13 @@ public partial class Traffic
         var dir = MathX.Flat(pts[i] - pts[i - 1]);
         return (pts[i - 1].Lerp(pts[i], t), dir.LengthSquared() > 1e-8f ? dir.Normalized() : Vector3.Forward);
     }
+
+    /// <summary>
+    /// Whether a train line's trips all end at its pattern's last stop (their headsigns name it): a real terminus. Otherwise T1 cut
+    /// the pattern at the region's last stop and the trains run on past it (#76 T2).
+    /// </summary>
+    private static bool EndsAtLastStop(BusLine line) =>
+        line.StopNames.Length > 0 && line.Headsigns.Length > 0 && line.Headsigns.All(h => h == line.StopNames[^1]);
 
     // ---- spawning ------------------------------------------------------------------------
 

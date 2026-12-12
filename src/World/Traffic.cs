@@ -2437,7 +2437,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// Every train unit's two bogie points (#2063, <c>--trafficcheck --tracks</c>): its wheels, on the line where the unit's middle
     /// is not (a 16 m wheelbase cuts a curve or a switch's kink by L²/8R).
     /// </summary>
-    public IEnumerable<(Vector3 At, LaneEdge Edge)> TrainBogies => _trains.SelectMany(t => t.Units.SelectMany((u, i) =>
+    public IEnumerable<(Vector3 At, LaneEdge Edge, string Who)> TrainBogies => _trains.SelectMany(t => t.Units.SelectMany((u, i) =>
     {
         var x = u.GlobalTransform;
         // each rail vehicle's own pivot span (#71); the old box carriages' 8 m
@@ -2446,7 +2446,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         // each bogie with the edge it stands on (#2191: the head's edge told nothing of a bogie on the leg behind)
         var front = t.Route.Legs[t.Route.AtLeg(t.Offsets[i] - half).Leg].Edge;
         var rear = t.Route.Legs[t.Route.AtLeg(t.Offsets[i] + half).Leg].Edge;
-        return new[] { (x.Origin + along, front), (x.Origin - along, rear) };
+        string who = $"{t.Came}{(t.Bus is { } ride ? " " + ride.Map.Line.Number : "")} unit {i} at {t.Speed * 3.6f:F0} km/h";
+        return new[] { (x.Origin + along, front, who), (x.Origin - along, rear, who) };
     }));
 
     /// <summary>Half a carriage's wheelbase, as <see cref="Vehicle.Place"/> sets a train's units between their ends.</summary>
