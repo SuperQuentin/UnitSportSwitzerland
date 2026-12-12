@@ -22,12 +22,14 @@ public partial class TrainServiceNetCheck : Node
     private (int Line, long Trip)? _taken;
     private bool _freed, _aiSeen, _hooked, _done;
     private readonly HashSet<int> _stopsSeen = new();
+    /// <summary>Each remote driver's place at the last sample: standing is not moving between two samples.</summary>
+    private readonly Dictionary<ulong, Vector3> _was = new();
     private double _next, _end;
     private int _samples;
 
     public TrainServiceNetCheck(System.Func<IEnumerable<FootPlayer>> players) => _players = players;
 
-    public override void _Ready() => _end = GameClock.Now + 1500;
+    public override void _Ready() => _end = GameClock.Now + 2400;
 
     public override void _PhysicsProcess(double delta)
     {
@@ -51,7 +53,10 @@ public partial class TrainServiceNetCheck : Node
             foreach (var p in _players())
             {
                 if (p.IsMultiplayerAuthority() || p.RideKindId != (int)RideKind.Train) continue;
-                if (Mathf.Abs(p.Anim.Z) > 0.1f) continue;
+                ulong id = p.GetInstanceId();
+                bool moved = !_was.TryGetValue(id, out var was) || was.DistanceTo(p.GlobalPosition) > 0.05f;
+                _was[id] = p.GlobalPosition;
+                if (moved) continue;
                 foreach (var b in traffic.TrainServiceBoards())
                     if (b.Line == t.Line && MathX.Flat(b.At - p.GlobalPosition).Length() < 40f && _stopsSeen.Add(b.Stop))
                         GD.Print($"[trainservicenet] B: A's train stands at {TrainLines(t.Line)} stop {b.Stop}, its cab {MathX.Flat(b.At - p.GlobalPosition).Length():F1} m from the board");
