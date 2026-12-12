@@ -919,6 +919,7 @@ public static partial class TileRewriter
                 // the written cores' car paths: no old-layout sign stands on one (#1929)
                 var carPaths = layouts is null ? null : new CarPaths(layouts.Where(p => writtenNodes.Contains(p.Node)));
                 EmitPriority(oldPriority, result, block, wanted, grids, buildings, paint, signs, netStats.Priority, carPaths);
+                EmitPxos(plans, crossingNodes, block, wanted, signs, netStats.Priority);   // #2231
                 var openings = new List<PocketOpening>();
                 var townArcs = new Dictionary<(int Node, int Arm), CornerArc>();
                 var pendingGuides = new List<(TileId Home, RoadPaint Guide, Widening Exit, int Node, int ExitArm)>();   // through guides, drawn past an island only (#711)

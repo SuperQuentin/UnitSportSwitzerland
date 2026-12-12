@@ -1205,7 +1205,7 @@ public static partial class TileRewriter
             var prop = props[k];
             if (OnSignalPole(prop)) continue;   // its pole stands clear of the path (#711)
             // a stop's totem and furniture are placed past the path already (#2071: TileRewriter.Stops reads the side's bands)
-            if (prop.Type is PointPropType.BusStop or PointPropType.StopFurniture) continue;
+            if (prop.Type is PointPropType.BusStop or PointPropType.StopFurniture or PointPropType.Pxo) continue;   // (#2231: on the road by design)
             foreach (var seg in segments)
             {
                 if (!seg.Attributes.Left.HasTrack && !seg.Attributes.Right.HasTrack) continue;

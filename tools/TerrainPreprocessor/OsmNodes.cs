@@ -80,6 +80,9 @@ public static class OsmNodes
     /// <summary>The control nodes' own tags (#2217), kept in their rows' <c>tags</c> column.</summary>
     public static readonly HashSet<string> ControlTagKeys = ["highway", "stop", "direction", "traffic_sign"];
 
+    /// <summary>A crossing row's tags in the OSM-only regions (#2231): the Swiss ones and its reference (<c>crossing_ref=pxo:Type_B</c>).</summary>
+    public static readonly HashSet<string> CrossingControlTagKeys = [.. NodeTagKeys, "crossing_ref"];
+
     /// <summary>The relation tags the OSM-only regions read (#2217): the Swiss ones and the conditional restrictions.</summary>
     public static readonly HashSet<string> ControlRelationTagKeys = [.. RelationTagKeys, "restriction:conditional"];
 
@@ -179,7 +182,8 @@ public static class OsmNodes
                 if (kind == "") continue;
                 // a stop's value: all for an all-way stop (stop=all), else empty; its tags its own keys
                 string value = kind == "crossing" ? p.Tags.GetValueOrDefault("crossing", "") : kind == "stop" ? p.Tags.GetValueOrDefault("stop", "") : "";
-                string rowTags = kind is "stop" or "give_way" ? TagString(p.Tags, ControlTagKeys) : tags;
+                string rowTags = kind is "stop" or "give_way" ? TagString(p.Tags, ControlTagKeys)
+                    : controls && kind == "crossing" ? TagString(p.Tags, CrossingControlTagKeys) : tags;
                 rows.Add(new NodeRow(kind, p.Id, p.E, p.N, line.Uuid, line.Part, s.Along, junction, end, endE, endN,
                     dir, value, "", -1, "", rowTags));
                 stats.Snapped[(kind, junction)] = stats.Snapped.GetValueOrDefault((kind, junction)) + 1;
