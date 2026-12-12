@@ -135,6 +135,26 @@ the profile of the junction's home tile (`TileRewriter.PlanControl`):
 - **PXOs**: `EmitPxos`, a `crossing_ref=pxo*` row's foot on its written car line within 5 m.
 - The region report's `control (#2231)` line counts each kind, source, arm, bar, flag, ban, unread condition and PXO.
 
+## London's numbers (Dec 12 2026)
+
+`--cube-network` on P1's 428 London leaves (stamped `ontario`, roads from `ontario-261210.osm.pbf`), 864 s, peak 4.4 GB.
+The stage prints the `control (#2231)` line summed over every frame:
+
+| | Count |
+|---|---|
+| two-way stops | 4,504 (4,341 inferred, the rest tagged) |
+| all-way stops | 125 (OSM `stop=all`, 199 node rows) |
+| first to arrive | 5,343: untagged equal-rank junctions, tees as well as four-ways |
+| lights with turns on red | 408 junction nodes; a divided road's lights are several nodes, against 286 `SGNL` plans |
+| stop arms / bars | 4,849 / 4,830 (the rest unpaved or too narrow for a row) |
+| right on red / left on red / no turn on red | 1,238 / 78 / 0 (London maps no `no_right_turn_on_red`) |
+| timed turn bans | 12, every condition read |
+| PXOs | 2, both of the region's `crossing_ref=pxo*` rows |
+| OSM stops on no arm's way | 14 |
+
+The inferred stops are every junction where a main road outranks the rest. The tertiary/residential ones checked
+on Street View below are a subset. The others, where a secondary or primary road meets a minor street, were not sampled.
+
 ## Street View check of the inferred two-way stops (London, Dec 12 2026)
 
 London's OSM box (`london-box-261210.jsonl`) has **1031** untagged junctions where a tertiary meets residential

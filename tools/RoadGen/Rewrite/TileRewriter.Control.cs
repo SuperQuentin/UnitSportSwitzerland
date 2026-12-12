@@ -199,7 +199,13 @@ public static partial class TileRewriter
                     if (d <= PxoReach && (best is null || d < best.Value.D)) best = (source, foot, ab * (1 / Math.Sqrt(len2)), d);
                 }
             }
-            if (best is not { } b) { stats.Controls.PxosOffLine++; continue; }
+            if (best is not { } b)
+            {
+                // (counted once: by the block its row lies in; every block reads every row)
+                var own = Plane.TileAt(row.E, row.N);
+                if (block.Contains(own) && wanted.Contains(own)) stats.Controls.PxosOffLine++;
+                continue;
+            }
             var tile = Plane.TileAt(b.Foot.X, b.Foot.Y);
             if (!block.Contains(tile) || !wanted.Contains(tile)) continue;
             float road = b.Source.SampleHeight(b.Foot);
