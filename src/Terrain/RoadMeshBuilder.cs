@@ -36,6 +36,8 @@ public static class RoadMeshBuilder
             AppendJunction(junction, vertices, colors, uvs, uv2s, indices);
 
         var joins = FindTypeJoins(tile);
+        // which ends of each tunnel piece are mouths (#2193: a motorway tube's entrance zone, no fans near a portal)
+        var mouths = TunnelMouths(tile, grid);
         // a transition's piece (#818) has its own edges per point, and no type join: its ends are its sections'
         var transitions = SegmentSections.TransitionsOf(tile);
         // the network stage's tiles carry their markings as paint (RoadPaintBuilder), not stripes
@@ -68,7 +70,7 @@ public static class RoadMeshBuilder
             if (seg.Class == RoadClass.Railway && !seg.Attributes.Has(RoadAttrFlags.PavedBed))
                 AppendRails(seg, vertices, colors, uvs, uv2s, indices);
             if ((seg.Flags & RoadFlags.Tunnel) != 0)
-                AppendTunnelBore(seg, tile, vertices, colors, uvs, uv2s, indices);
+                AppendTunnelBore(seg, tile, mouths, vertices, colors, uvs, uv2s, indices);
             if ((seg.Flags & RoadFlags.Bridge) != 0)
                 AppendBridgeStructure(seg, tile.Id, grid, vertices, colors, uvs, uv2s, indices);
         }
@@ -147,6 +149,13 @@ public static class RoadMeshBuilder
                 faces.Add(right[i]); faces.Add(right[i + 1]); faces.Add(left[i + 1]);
             }
             if (!tunnel) continue;
+            if (TunnelBoreBuilder.IsNational(seg))
+            {
+                // a motorway tube (#2193): its walls where they are drawn, and the raised walkways, their kerb
+                // chamfered 45° like a sidewalk's (a foot capsule meets a vertical 18 cm step too steeply, #119)
+                faces.AddRange(TunnelBoreBuilder.CollisionFaces(seg, tile, line));
+                continue;
+            }
             // the bore's walls, floor to crown: a body drifting off the road meets the tunnel's
             // side as it would the drawn arch, rather than driving out of it into the hillside
             var up = new Vector3(0, RoadTunnels.ClearHeight(seg, tile), 0);
@@ -596,6 +605,8 @@ public static class RoadMeshBuilder
         // ribbon stays continuous through corners instead of tearing at each joint.
         int baseIndex = vertices.Count;
         float style = (float)MarkingStyleFor(seg, painted);
+        // a motorway tube's carriageway is lit by its lights (#2193)
+        float glow = TunnelBoreBuilder.IsNational(seg) ? TunnelBoreBuilder.RoadGlow : 0f;
 
         for (int i = 0; i < n; i++)
         {
@@ -640,8 +651,8 @@ public static class RoadMeshBuilder
             colors.Add(vertexColor);
             uvs.Add(new Vector2(along[i], -1f));
             uvs.Add(new Vector2(along[i], 1f));
-            uv2s.Add(new Vector2(style, 0f));
-            uv2s.Add(new Vector2(style, 0f));
+            uv2s.Add(new Vector2(style, glow));
+            uv2s.Add(new Vector2(style, glow));
         }
 
         for (int i = 0; i < n - 1; i++)
@@ -890,7 +901,8 @@ public static class RoadMeshBuilder
     /// <c>TerrainMeshBuilder</c>'s portal wall so both draw the identical arch at the
     /// identical position instead of two independently-computed shapes.
     /// </summary>
-    public readonly record struct TunnelPortal(Vector3 Mouth, Vector3 Inward, float HalfWidth, float Height);
+    /// <param name="Ring">A motorway tube's own profile in the portal's frame (x right looking in, y up, metres; #2193), or null: <see cref="BoreProfile"/>.</param>
+    public readonly record struct TunnelPortal(Vector3 Mouth, Vector3 Inward, float HalfWidth, float Height, Vector2[]? Ring = null);
 
     /// <summary>
     /// Arch cross-section of a tunnel bore as (lateral, up) fractions of half-width and
@@ -980,26 +992,50 @@ public static class RoadMeshBuilder
     public static List<TunnelPortal> ComputeTunnelPortals(RoadTile tile, ChunkGrid? grid)
     {
         var portals = new List<TunnelPortal>();
-        // A tunnel line is cut into pieces (tile seams, junction trims): only an end that does not
-        // carry on into another piece is a mouth (#119). A face at every piece end stood across
-        // the bore inside the tunnel, its outline sized to the ground above.
-        var ends = new Dictionary<(int, int), int>();
+        var mouths = TunnelMouths(tile, grid);
+        foreach (var seg in tile.Segments)
+        {
+            if (!mouths.TryGetValue(seg, out var ends) || !(ends.Start || ends.End)) continue;
+            var path = ExtendedTunnelPath(seg);
+            if (path.Count < 2) continue;
+            var (halfWidth, height) = TunnelDims(seg, tile);
+            // a motorway tube's face rings its own profile (#2193), mirrored for the end mouth, whose inward is against the drawing
+            Vector2[]? Ring(bool start)
+            {
+                if (!TunnelBoreBuilder.IsNational(seg)) return null;
+                var end = start ? new[] { path[0], path[1] } : new[] { path[^2], path[^1] };
+                var sides = TunnelBoreBuilder.Sides(seg, tile, end)[start ? 0 : 1];
+                return start ? TunnelBoreBuilder.Ring(sides.Left, sides.Right, height)
+                    : TunnelBoreBuilder.Ring(sides.Right, sides.Left, height);
+            }
+            if (ends.Start) portals.Add(new TunnelPortal(path[0], path[1], halfWidth, height, Ring(true)));
+            if (ends.End) portals.Add(new TunnelPortal(path[^1], path[^2], halfWidth, height, Ring(false)));
+        }
+        return portals;
+    }
+
+    /// <summary>
+    /// Which ends of each tunnel piece of a tile are mouths: no other piece carries on there (a tunnel line is cut into
+    /// pieces at tile seams and junction trims, #119; a face at every piece end stood across the bore), not a tile seam
+    /// (the neighbour's piece does), and the bore meets the surface there (not a gap in an underground line).
+    /// </summary>
+    public static Dictionary<RoadSegment, (bool Start, bool End)> TunnelMouths(RoadTile tile, ChunkGrid? grid)
+    {
+        var result = new Dictionary<RoadSegment, (bool, bool)>();
+        Dictionary<(int, int), int>? ends = null;
         foreach (var seg in tile.Segments)
             if ((seg.Flags & RoadFlags.Tunnel) != 0 && seg.PointCount >= 2)
                 foreach (int i in new[] { 0, seg.PointCount - 1 })
                 {
+                    ends ??= new Dictionary<(int, int), int>();
                     var key = Key(seg, i);
                     ends[key] = ends.GetValueOrDefault(key) + 1;
                 }
+        if (ends == null) return result;
         foreach (var seg in tile.Segments)
         {
-            if ((seg.Flags & RoadFlags.Tunnel) == 0) continue;
-            var path = ExtendedTunnelPath(seg);
-            if (path.Count < 2) continue;
-
-            var (halfWidth, height) = TunnelDims(seg, tile);
-            // a mouth: no other piece carries on there, not a tile seam (the neighbour's piece
-            // does), and the bore meets the surface there (not a gap in an underground line)
+            if ((seg.Flags & RoadFlags.Tunnel) == 0 || seg.PointCount < 2) continue;
+            float height = RoadTunnels.ClearHeight(seg, tile);
             bool Mouth(int i)
             {
                 var p = Point(seg, i);
@@ -1009,10 +1045,9 @@ public static class RoadMeshBuilder
                 double ground = grid?.SampleHeight(ge, gn) ?? double.NaN;
                 return RoadTunnels.AtSurface(ground, p.Y, height);
             }
-            if (Mouth(0)) portals.Add(new TunnelPortal(path[0], path[1], halfWidth, height));
-            if (Mouth(seg.PointCount - 1)) portals.Add(new TunnelPortal(path[^1], path[^2], halfWidth, height));
+            result[seg] = (Mouth(0), Mouth(seg.PointCount - 1));
         }
-        return portals;
+        return result;
     }
 
     /// <summary>
@@ -1024,7 +1059,7 @@ public static class RoadMeshBuilder
     /// independent guess. Rendered with cull_disabled, so the faces read correctly from
     /// inside the bore.
     /// </summary>
-    private static void AppendTunnelBore(RoadSegment seg, RoadTile tile,
+    private static void AppendTunnelBore(RoadSegment seg, RoadTile tile, Dictionary<RoadSegment, (bool Start, bool End)> mouths,
         List<Vector3> vertices, List<Color> colors, List<Vector2> uvs, List<Vector2> uv2s,
         List<int> indices)
     {
@@ -1033,6 +1068,13 @@ public static class RoadMeshBuilder
         if (m < 2) return;
 
         var (halfWidth, height) = TunnelDims(seg, tile);
+        // a motorway, expressway or ramp tube after ASTRA (#2193)
+        if (TunnelBoreBuilder.IsNational(seg))
+        {
+            var ends = mouths.GetValueOrDefault(seg);
+            TunnelBoreBuilder.Append(seg, tile, path, height, ends.Start, ends.End, vertices, colors, uvs, uv2s, indices);
+            return;
+        }
         int ring = BoreProfile.Length;
         int baseIndex = vertices.Count;
 

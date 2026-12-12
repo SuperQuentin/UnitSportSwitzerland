@@ -29,6 +29,10 @@ public static class RoadPaintBuilder
         var uvs = new List<Vector2>();
         var uv2s = new List<Vector2>();
         var indices = new List<int>();
+        // paint in a motorway tube is lit by its lights, as the carriageway under it (#2193)
+        var tubes = Tubes(tile);
+        float Glow(float x, float y, float z) =>
+            tubes != null && RoadTunnels.Inside(tubes, x, y, z) ? TunnelBoreBuilder.RoadGlow : 0f;
 
         foreach (var paint in tile.Paint)
         {
@@ -42,7 +46,7 @@ public static class RoadPaintBuilder
                     vertices.Add(new Vector3(paint.Vertices[i], paint.Vertices[i + 1] + Lift, paint.Vertices[i + 2]));
                     colors.Add(colour);
                     uvs.Add(Vector2.Zero);
-                    uv2s.Add(new Vector2(Style, 0f));
+                    uv2s.Add(new Vector2(Style, Glow(paint.Vertices[i], paint.Vertices[i + 1], paint.Vertices[i + 2])));
                 }
                 foreach (ushort index in paint.Indices) indices.Add(start + index);
                 continue;
@@ -58,14 +62,14 @@ public static class RoadPaintBuilder
                         vertices.Add(new Vector3(t[k], t[k + 1] + Lift, t[k + 2]));
                         colors.Add(colour);
                         uvs.Add(Vector2.Zero);
-                        uv2s.Add(new Vector2(Style, 0f));
+                        uv2s.Add(new Vector2(Style, Glow(t[k], t[k + 1], t[k + 2])));
                     }
                 continue;
             }
 
             float half = paint.Width * 0.5f;
             foreach (var run in RoadPaintGeometry.Runs(paint))
-                AppendRibbon(run, half, colour, vertices, colors, uvs, uv2s, indices);
+                AppendRibbon(run, half, colour, Glow, vertices, colors, uvs, uv2s, indices);
         }
 
         return vertices.Count == 0
@@ -73,8 +77,18 @@ public static class RoadPaintBuilder
             : new RoadMeshBuilder.MeshData(vertices.ToArray(), colors.ToArray(), uvs.ToArray(), uv2s.ToArray(), indices.ToArray());
     }
 
+    /// <summary>The tile's motorway tubes (#2193), or null when it has none.</summary>
+    private static List<(float[] Points, int Count, float Half, float Height)>? Tubes(RoadTile tile)
+    {
+        List<(float[], int, float, float)>? tubes = null;
+        foreach (var s in tile.Segments)
+            if (TunnelBoreBuilder.IsNational(s))
+                (tubes ??= new()).Add((s.Points, s.PointCount, RoadTunnels.HalfWidth(s), RoadTunnels.ClearHeight(s, tile)));
+        return tubes;
+    }
+
     /// <summary>A flat ribbon along the run, per-vertex bisector like the road ribbon under it.</summary>
-    private static void AppendRibbon(float[] run, float half, Color colour, List<Vector3> vertices,
+    private static void AppendRibbon(float[] run, float half, Color colour, Func<float, float, float, float> glowAt, List<Vector3> vertices,
         List<Color> colors, List<Vector2> uvs, List<Vector2> uv2s, List<int> indices)
     {
         int n = run.Length / 3;
@@ -96,8 +110,9 @@ public static class RoadPaintBuilder
             colors.Add(colour);
             uvs.Add(new Vector2(along, -1f));
             uvs.Add(new Vector2(along, 1f));
-            uv2s.Add(new Vector2(Style, 0f));
-            uv2s.Add(new Vector2(Style, 0f));
+            float glow = glowAt(run[i * 3], run[i * 3 + 1], run[i * 3 + 2]);
+            uv2s.Add(new Vector2(Style, glow));
+            uv2s.Add(new Vector2(Style, glow));
         }
         for (int i = 0; i < n - 1; i++)
         {

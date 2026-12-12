@@ -20,3 +20,5 @@
   tunnels as trenches), the bore runs 1 m past the end, no cut walls line the hole, the height comes
   from `RoadTunnels.ClearHeight` (not the raw cover), the ground over a bore is kept above its crown,
   and bores have floor and wall collision.
+- **Motorway tubes (#2193)**: motorway, expressway and ramp bores are drawn after ASTRA by `TunnelBoreBuilder`
+  (`motorway-tunnels`): walkways, coated walls, lights, niches, exits, signs, portal collar and wing walls.
