@@ -214,14 +214,15 @@ public static partial class TileRewriter
         string? canton = cantons?.CodeAt(jp.Centre.X, jp.Centre.Y);
         bool amber = PedestrianAmber(canton), tramT = RomandyTramHead(canton, jp.Centre.X);
         uint seed = (uint)(long)Math.Round(jp.Centre.X) * 73856093u ^ (uint)(long)Math.Round(jp.Centre.Y) * 19349663u;
-        var plan = SignalPlan.Build(arms, seed, amber, tramT);
+        var timing = Plane.Rules(Plane.TileAt(jp.Centre.X, jp.Centre.Y)).Timing;   // #2231
+        var plan = SignalPlan.Build(arms, seed, amber, tramT, timing);
         // a kerbside bike lane keeps its signal only where a phase holds the right arrow while its riders go; a bike group that
         // finds no phase goes without its signal, not the junction without its plan (as the old layout)
         for (int k = 0; k < arms.Count; k++)
             if (arms[k].BikeSignal && !plan.ThroughWithRightHeld(k) && exterior[k].Arm.HasRight)
             {
                 arms[k] = arms[k] with { BikeSignal = false };
-                plan = SignalPlan.Build(arms, seed, amber, tramT);
+                plan = SignalPlan.Build(arms, seed, amber, tramT, timing);
             }
         // riders who follow the cars' lights (a bike lane with no signal of its own, a left-turn bike lane) and whose slow clearing
         // would lengthen their cars' conflict times by more than LongRiders get a bike group of their own, which can end earlier
@@ -244,17 +245,17 @@ public static partial class TileRewriter
                 if (c.Move == SignalMoves.Left && !arms[k].RiderLeft) { arms[k] = arms[k] with { RiderLeft = true }; rebuild = true; }
                 else if (c.Move != SignalMoves.Left && !arms[k].BikeSignal) { arms[k] = arms[k] with { BikeSignal = true }; rebuild = true; }
             }
-            if (rebuild) { plan = SignalPlan.Build(arms, seed, amber, tramT); stats.RiderGroups++; }
+            if (rebuild) { plan = SignalPlan.Build(arms, seed, amber, tramT, timing); stats.RiderGroups++; }
         }
         if (plan.Validate().Any(e => e.Contains("(Bike arm")))
         {
             for (int k = 0; k < arms.Count; k++) arms[k] = arms[k] with { BikeSignal = false };
-            plan = SignalPlan.Build(arms, seed, amber, tramT);
+            plan = SignalPlan.Build(arms, seed, amber, tramT, timing);
             // (the riders' own right turns too where that was not enough, #1165)
             if (plan.Validate().Any(e => e.Contains("(Bike arm")))
             {
                 for (int k = 0; k < arms.Count; k++) arms[k] = arms[k] with { RiderRight = false, RiderAll = false };
-                plan = SignalPlan.Build(arms, seed, amber, tramT);
+                plan = SignalPlan.Build(arms, seed, amber, tramT, timing);
             }
         }
 
@@ -270,7 +271,7 @@ public static partial class TileRewriter
                 arms[k] = arms[k] with { HalfInM = 0, HalfOutM = 0 };
                 ExteriorPlanner.OneStage(exterior[k]);
             }
-            plan = SignalPlan.Build(arms, seed, amber, tramT);
+            plan = SignalPlan.Build(arms, seed, amber, tramT, timing);
             stats.TwoStageDropped += oneStage.Count;
         }
         if (plan.Validate() is { Count: > 0 })

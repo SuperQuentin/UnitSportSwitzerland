@@ -109,7 +109,7 @@ public static class OsmRoads
             WayTags = new HashSet<string>([.. OsmOverlay.TagKeys, .. OsmRail.WayKeys, .. ExtraWayKeys]),
             KeepTaggedNode = t => OsmNodes.IsRowNode(t) || OsmNodes.IsControl(t) || t.ContainsKey("railway")
                                   || t.GetValueOrDefault("public_transport") == "stop_position",
-            NodeTags = new HashSet<string>([.. OsmNodes.ReadNodeTags, .. OsmNodes.ControlTagKeys, .. OsmRail.NodeKeys]),
+            NodeTags = new HashSet<string>([.. OsmNodes.ReadNodeTags, .. OsmNodes.ControlTagKeys, .. OsmNodes.CrossingControlTagKeys, .. OsmRail.NodeKeys]),
             KeepRelation = OsmNodes.KeepRelation,
             RelationTags = OsmNodes.ControlRelationTagKeys,
         });
@@ -676,12 +676,14 @@ public static class OsmRoads
         var stop = new OsmNodes.Point(2, 100, 0, T("highway", "stop", "stop", "all"));
         var ban = new PbfReader.Relation(100, [new(PbfReader.MemberType.Way, 2, "from"), new(PbfReader.MemberType.Node, 2, "via"), new(PbfReader.MemberType.Way, 1, "to")],
             T("type", "restriction", "restriction:conditional", "no_left_turn @ (Mo-Fr 07:00-09:00)"));
+        var noRed = new PbfReader.Relation(101, [new(PbfReader.MemberType.Way, 2, "from"), new(PbfReader.MemberType.Node, 2, "via"), new(PbfReader.MemberType.Way, 1, "to")],
+            T("type", "restriction", "restriction", "no_right_turn_on_red"));
         var (lat0, lon0) = plane.ToLatLon(-50, -150);
         var (lat1, lon1) = plane.ToLatLon(750, 350);
         var region = new Region
         {
             Pbf = "selfcheck.osm.pbf", Crs = "tm:43,-81,1,0,0:wgs84", Plane = plane, Box = (lat0, lon0, lat1, lon1), Roads = roads, Rails = [],
-            Platforms = [], Points = [stop], RailPoints = [], Relations = [ban], Nodes = nodes,
+            Platforms = [], Points = [stop], RailPoints = [], Relations = [ban, noRed], Nodes = nodes,
             Rules = RulesProfile.Ontario,
         };
         Prepare(region);
@@ -708,7 +710,10 @@ public static class OsmRoads
             Expect(read.Crs == region.Crs, $"the nodes file names its plane ({read.Crs})");
             var stops = read.All.Where(e => e.Kind == UnitSport.Tools.RoadGen.Import.OsmNodesReader.NodeKind.Stop).ToList();
             Expect(stops.Count >= 1 && stops.All(e => e.Value == "all" && e.Junction == UnitSport.Tools.RoadGen.Import.OsmNodesReader.JunctionKind.Node), $"an all-way stop on the junction node ({stops.Count})");
-            var bans = read.All.Where(e => e.Kind == UnitSport.Tools.RoadGen.Import.OsmNodesReader.NodeKind.Restriction).ToList();
+            var restrictions = read.All.Where(e => e.Kind == UnitSport.Tools.RoadGen.Import.OsmNodesReader.NodeKind.Restriction).ToList();
+            var bans = restrictions.Where(e => e.Conditional).ToList();
+            Expect(restrictions.Count(e => e.Value == "no_right_turn_on_red" && !e.Conditional && e.Uuid == "w2") == 1,
+                "no right turn on red kept as its from-way's row (#2231)");
             Expect(bans.Count == 1 && bans[0].Conditional && bans[0].Value == "no_left_turn" && bans[0].Uuid == "w2" && bans[0].ToUuid == "w1"
                 && bans[0].Tags.GetValueOrDefault("conditional") == "Mo-Fr 07:00-09:00", "the conditional ban, its condition kept");
             var overlay = UnitSport.Tools.RoadGen.Import.OsmOverlayReader.TryLoad(Path.Combine(dir, OsmOverlay.FileName))!;

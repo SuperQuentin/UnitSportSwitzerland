@@ -328,7 +328,7 @@ public static class TileCut
         return new RoadSegment
         {
             Class = seg.Class, Surface = seg.Surface, Flags = seg.Flags, Width = seg.Width, Points = pts,
-            Attributes = at with { Flags = flags, Left = Side(at.Left), Right = Side(at.Right) },
+            Attributes = at.Cut(f0 <= 1e-9, f1 >= 1 - 1e-9) with { Flags = flags, Left = Side(at.Left), Right = Side(at.Right) },
             Rail = seg.Rail,
         };
     }

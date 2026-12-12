@@ -27,6 +27,8 @@ public static partial class TileRewriter
     {
         private readonly Dictionary<(string Uuid, int Part), List<OsmNodesReader.Entry>> _byLine = new();
         public int Count { get; private set; }
+        /// <summary>The pedestrian crossovers (#2231, <c>crossing_ref=pxo*</c>): their rows and types, wherever they lie on a line.</summary>
+        public readonly List<(OsmNodesReader.Entry Row, byte Variant)> Pxos = new();
 
         public static CrossingNodes? From(OsmNodesReader? nodes)
         {
@@ -34,6 +36,8 @@ public static partial class TileRewriter
             var r = new CrossingNodes();
             foreach (var e in nodes.All)
             {
+                if (e.Kind == OsmNodesReader.NodeKind.Crossing && PxoVariant.FromOsm(e.Tags.GetValueOrDefault("crossing_ref")) is { } pxo)
+                    r.Pxos.Add((e, pxo));
                 // marked ones are drawn; an unmarked one (no paint, no signals) is kept as data only: at the lights it tells the
                 // arm was mapped and has no crosswalk (#711). crossing=no is on no highway=crossing node, so never read
                 if (e.Kind != OsmNodesReader.NodeKind.Crossing || !(Marked(e) || e.Value == "unmarked")) continue;
