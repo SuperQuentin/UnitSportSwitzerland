@@ -21,8 +21,8 @@ public static class GeoCountStage
 {
     public static bool Wants(IReadOnlyList<string> args) => args.Contains("--cube-counts");
 
-    /// <summary>The most a street the City classes as a neighbourhood street or connector carries (its collectors run 5–15k).</summary>
-    public const int NeighbourhoodMax = 25_000;
+    /// <summary>The most a street the City classes as a neighbourhood street or connector carries (its collectors run 5–15k; Adelaide St N, an arterial it classes so, 26k).</summary>
+    public const int NeighbourhoodMax = 40_000;
 
     public static int Run(IReadOnlyList<string> args)
     {

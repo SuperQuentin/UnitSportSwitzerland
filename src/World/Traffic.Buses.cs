@@ -22,6 +22,11 @@ public sealed class BusLine
     /// <summary>A trolleybus line (#1107's <c>route=trolleybus</c>): its buses are #2071's articulated trolleybuses, poles up.</summary>
     public bool Trolleybus { get; init; }
     public string Number { get; init; } = "";
+    /// <summary>
+    /// The detailed model's livery (<see cref="Avatar.Transit.TransitBuses.Liveries"/>): 0 TPG's on a Swiss line, 1 the catalog
+    /// operator's plain one on a line abroad (#2229: London Transit's buses, no foreign operator's look or logo).
+    /// </summary>
+    public int Livery { get; init; }
     public string Colour { get; init; } = "";
     public string TextColour { get; init; } = "";
     /// <summary>Each trip's destination (its sign), in the timetable's trip order; empty: the last stop's name.</summary>
@@ -1031,7 +1036,7 @@ public partial class Traffic
         if (spec is not null)
         {
             // (undrawn, #2062 P1: bare nodes, no model built)
-            units = Drawn ? ModelUnits(kind, BusDrawn, "Bus", out model) : BareUnits(spec.SectionLengths.Length);
+            units = Drawn ? ModelUnits(kind, BusDrawn, "Bus", out model, map.Line.Livery) : BareUnits(spec.SectionLengths.Length);
             offsets = SectionOffsets(spec, head);
         }
         if (units is null)
@@ -1113,9 +1118,9 @@ public partial class Traffic
     /// standing on the ground; its far boxes drawn to <paramref name="drawn"/> m; the model's own node (its doors, signs and poles)
     /// rides the head unit. Null, nothing left behind, where the factory fails.
     /// </summary>
-    internal static Node3D[]? ModelUnits(Avatar.Transit.TransitVehicleKind kind, float drawn, string name, out Avatar.Transit.TransitVehicle? model)
+    internal static Node3D[]? ModelUnits(Avatar.Transit.TransitVehicleKind kind, float drawn, string name, out Avatar.Transit.TransitVehicle? model, int livery = 0)
     {
-        try { model = Avatar.Transit.TransitVehicleModels.Create(kind, 0); }
+        try { model = Avatar.Transit.TransitVehicleModels.Create(kind, livery); }
         catch (Exception x)
         {
             GD.PushWarning($"[traffic] no {kind} model ({x.Message}): the old meshes");

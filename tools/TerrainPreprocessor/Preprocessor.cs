@@ -140,6 +140,7 @@ public static partial class Preprocessor
         if (GeoLivingStage.Wants(args)) return GeoLivingStage.Run(args);
         // measured traffic (AADT) for such a region (#2229)
         if (GeoCountStage.Wants(args)) return GeoCountStage.Run(args);
+        if (GeoTransitStage.Wants(args)) return GeoTransitStage.Run(args);
 
         if (CubeStage.Wants(args)) return await CubeStage.RunAsync(args, ct);
         // the globe's coarse levels from ETOPO 2022 (#1430 H4), in the same format

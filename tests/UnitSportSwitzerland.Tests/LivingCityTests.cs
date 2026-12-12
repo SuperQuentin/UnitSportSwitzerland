@@ -165,4 +165,69 @@ public class LivingCityTests
         Assert.Equal("Bradley Ave", back[0].Road);
         Assert.Equal(-81.1858, back[0].Line[1].Lon, 7);
     }
+
+    // ---- #2229 buses: GTFS stops on their trip's shape ----
+
+    /// <summary>A shape going east 1 km along 43 N, then north 1 km (metres to degrees near London).</summary>
+    private static List<(double Lat, double Lon)> EastThenNorth()
+    {
+        const double lat = 43.0, lon = -81.25, degN = 1 / 110_574.0;
+        double degE = 1 / (111_320.0 * Math.Cos(lat * Math.PI / 180));
+        return [(lat, lon), (lat, lon + 1000 * degE), (lat + 1000 * degN, lon + 1000 * degE)];
+    }
+
+    [Fact]
+    public void Stops_land_on_the_shape_in_order_on_their_side()
+    {
+        var shape = EastThenNorth();
+        double degN = 1 / 110_574.0, degE = 1 / (111_320.0 * Math.Cos(43.0 * Math.PI / 180));
+        var stops = new List<(double, double)>
+        {
+            (43.0 - 8 * degN, -81.25 + 200 * degE),                 // 8 m south of the eastbound leg: its right
+            (43.0 + 400 * degN, -81.25 + 1000 * degE - 6 * degE),   // 6 m west of the northbound leg: its left
+            (43.0 + 900 * degN, -81.25 + 1000 * degE + 500 * degE), // 500 m off: not on it
+        };
+        var placed = GeoTransitStage.PlaceStops(shape, stops);
+        Assert.Equal(200, placed[0]!.Value.AlongM, 0);
+        Assert.Equal(8, placed[0]!.Value.OffsetM, 0);
+        Assert.Equal(1, placed[0]!.Value.Side);
+        Assert.Equal(1400, placed[1]!.Value.AlongM, 0);
+        Assert.Equal(-1, placed[1]!.Value.Side);
+        Assert.True(placed[2]!.Value.OffsetM > GeoTransitStage.StopReachM);
+    }
+
+    [Fact]
+    public void A_loop_keeps_its_stops_apart()
+    {
+        // out east 1 km and back on the same street: the return stop is the second pass, not the first
+        double degE = 1 / (111_320.0 * Math.Cos(43.0 * Math.PI / 180));
+        var shape = new List<(double, double)> { (43.0, -81.25), (43.0, -81.25 + 1000 * degE), (43.0, -81.25) };
+        var placed = GeoTransitStage.PlaceStops(shape, [(43.0, -81.25 + 300 * degE), (43.0, -81.25 + 900 * degE), (43.0, -81.25 + 300 * degE)]);
+        Assert.Equal(300, placed[0]!.Value.AlongM, 0);
+        Assert.Equal(900, placed[1]!.Value.AlongM, 0);
+        Assert.Equal(1700, placed[2]!.Value.AlongM, 0);
+    }
+
+    [Theory]
+    [InlineData("11011110", 3, 4)]
+    [InlineData("0000", 0, 0)]
+    [InlineData("1111", 0, 4)]
+    [InlineData("1101", 0, 2)]
+    public void The_longest_run_on_the_leaves(string bits, int from, int length) =>
+        Assert.Equal((from, length), GeoTransitStage.LongestRun(bits.Select(c => c == '1').ToList()));
+
+    [Fact]
+    public void A_cut_starts_and_ends_on_its_stops()
+    {
+        var shape = EastThenNorth();
+        var cut = GeoTransitStage.Cut(shape, 250, 1500);
+        double len = 0;
+        for (int i = 1; i < cut.Count; i++)
+        {
+            double dx = (cut[i].Lon - cut[i - 1].Lon) * 111_320.0 * Math.Cos(43.0 * Math.PI / 180), dy = (cut[i].Lat - cut[i - 1].Lat) * 110_574.0;
+            len += Math.Sqrt(dx * dx + dy * dy);
+        }
+        Assert.Equal(1250, len, 0);
+        Assert.Equal(3, cut.Count);
+    }
 }

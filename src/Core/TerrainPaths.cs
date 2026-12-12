@@ -34,6 +34,17 @@ public static class TerrainPaths
     /// The earth world's leaves (#1510, <c>--frame earth</c>): <c>--leaves &lt;dir&gt;</c>, else the chunk folder's
     /// <c>_cube</c> sibling as the build writes it (<c>terrain_chunks_cube</c>), else the chunk folder itself.
     /// </summary>
+    /// <summary>
+    /// Where the timetabled lines' <c>transit_lines.json</c> is read (#2064): <c>--transit-dir</c>, else on the Earth frame the leaf dir
+    /// when it holds one (a region built from OSM and GTFS, #2229), else beside the tiles.
+    /// </summary>
+    public static string FindTransitDir(string chunkDir)
+    {
+        if (CmdArgs.Value("--transit-dir") is { } explicitDir) return explicitDir;
+        if (GameSettings.Current.Frame == WorldFrame.Earth && File.Exists(Path.Combine(FindLeafDir(), Terrain.Format.TransitLineFile.FileName))) return FindLeafDir();
+        return chunkDir;
+    }
+
     public static string FindLeafDir()
     {
         if (CmdArgs.Value("--leaves") is { } explicitDir) return explicitDir;
