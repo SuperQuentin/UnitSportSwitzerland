@@ -247,6 +247,8 @@ internal sealed partial class XrCabControls : Node3D
             // the red emergency button and the doors' button right of the dials
             Add(Kind.Poke, new(0.32f, -0.55f, -0.6f), plus: PlayerInput.Jump);
             Add(Kind.Poke, new(0.45f, -0.55f, -0.55f), plus: PlayerInput.CarDoor);
+            // the service button above the doors' (#76 T3): takes the soonest timetabled trip leaving here, twice ends it
+            Add(Kind.Poke, new(0.45f, -0.45f, -0.6f), plus: PlayerInput.EngineToggle);
             // the horn's valve lever on the desk right of the driver (#2135): gripped and pushed down it sounds while held
             Add(Kind.Hold, new(0.2f, -0.52f, -0.5f), Vector3.Down, PlayerInput.Horn, null);
         }
