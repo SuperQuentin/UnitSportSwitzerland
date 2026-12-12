@@ -182,7 +182,7 @@ public static class CubeRoadStage
         var manifestPath = Path.Combine(region, CubeManifest.FileName);
         var sources = File.Exists(manifestPath) ? CubeManifest.FromJson(File.ReadAllText(manifestPath)).Sources : new List<string>();
         const string tlmSource = "swissTLM3D roads: tunnel portal holes (LV95 -> WGS84 by SwissGeodesy)";
-        if (tlm != null && !sources.Contains(tlmSource)) sources.Add(tlmSource);
+        if ((tlm != null || osmPbf == null) && !sources.Contains(tlmSource)) sources.Add(tlmSource);   // (as before #2217 without OSM)
         string osmSource = $"OpenStreetMap roads and tracks ({Path.GetFileName(osmPbf ?? "")}, (c) OpenStreetMap contributors, ODbL)";
         if (osmPbf != null && !sources.Contains(osmSource)) sources.Add(osmSource);
         LeafWriter.WriteManifest(region, driver.LeafLevel, driver.FrameLevel, sources);

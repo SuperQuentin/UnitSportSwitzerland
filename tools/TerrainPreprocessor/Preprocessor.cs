@@ -330,7 +330,7 @@ public static partial class Preprocessor
             }
         }
 
-        if (osmCheck) return Math.Max(OsmOverlay.SelfCheck(), OsmRail.SelfCheck());   // #2063: the rail overlay too
+        if (osmCheck) return Math.Max(Math.Max(OsmOverlay.SelfCheck(), OsmRail.SelfCheck()), OsmRoads.SelfCheck());   // #2063: the rail overlay too; #2217 OSM's own roads
 
         // ---- tile content hashes (#924): read only the tiles, add their hashes to the manifest -----
         if (hashOnly)
