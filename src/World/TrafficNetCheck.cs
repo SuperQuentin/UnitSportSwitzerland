@@ -45,6 +45,18 @@ public partial class TrafficNetCheck : Node
     }
 
     private void Log(string s) => GD.Print($"[trafficnetcheck {_role}] {s}");
+
+    // the samples of one tick, printed at once: a print per car blocks the main thread for ms on
+    // Windows, and with ~50 cars every half second it starved the server's frames (#2185)
+    private readonly System.Text.StringBuilder _batch = new();
+    private void Line(string s) => _batch.Append("[trafficnetcheck ").Append(_role).Append("] ").Append(s).Append('\n');
+    private void Flush()
+    {
+        if (_batch.Length == 0) return;
+        _batch.Length--;   // GD.Print ends the last line
+        GD.Print(_batch.ToString());
+        _batch.Clear();
+    }
     private static string F(double v) => v.ToString("F3", CultureInfo.InvariantCulture);
 
     private void Finish(bool ok, string why)
@@ -58,6 +70,7 @@ public partial class TrafficNetCheck : Node
     public override void _PhysicsProcess(double delta)
     {
         if (_role != "server" || ServerTraffic.Instance is not { } traffic) return;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         foreach (var (id, host) in traffic.Hosts)
         {
             if (host.Sim is not { } sim) continue;
@@ -72,26 +85,28 @@ public partial class TrafficNetCheck : Node
                 var car = sim.CarAt(i);
                 var p = origin.ToGlobal(car.Head).Ecef;
                 var q = origin.ToGlobal(car.Head + car.Forward).Ecef;
-                Log($"truth {F(at)} {car.Id} {F(p.X)} {F(p.Y)} {F(p.Z)} {F(q.X - p.X)} {F(q.Y - p.Y)} {F(q.Z - p.Z)} {F(car.Speed)} r{id} {F(sim.ClockBehind)}");
+                Line($"truth {F(at)} {car.Id} {F(p.X)} {F(p.Y)} {F(p.Z)} {F(q.X - p.X)} {F(q.Y - p.Y)} {F(q.Z - p.Z)} {F(car.Speed)} r{id} {F(sim.ClockBehind)}");
             }
             for (int i = 0; i < sim.TramCount; i++)
             {
                 var car = sim.TramAt(i).Car;
                 var p = origin.ToGlobal(car.Head).Ecef;
                 var q = origin.ToGlobal(car.Head + car.Forward).Ecef;
-                Log($"truth {F(at)} {car.Id} {F(p.X)} {F(p.Y)} {F(p.Z)} {F(q.X - p.X)} {F(q.Y - p.Y)} {F(q.Z - p.Z)} {F(car.Speed)} r{id} {F(sim.ClockBehind)} tram");
+                Line($"truth {F(at)} {car.Id} {F(p.X)} {F(p.Y)} {F(p.Z)} {F(q.X - p.X)} {F(q.Y - p.Y)} {F(q.Z - p.Z)} {F(car.Speed)} r{id} {F(sim.ClockBehind)} tram");
             }
             for (int i = 0; i < sim.BusCount; i++)
             {
                 var car = sim.BusAt(i).Car;
                 var p = origin.ToGlobal(car.Head).Ecef;
                 var q = origin.ToGlobal(car.Head + car.Forward).Ecef;
-                Log($"truth {F(at)} {car.Id} {F(p.X)} {F(p.Y)} {F(p.Z)} {F(q.X - p.X)} {F(q.Y - p.Y)} {F(q.Z - p.Z)} {F(car.Speed)} r{id} {F(sim.ClockBehind)} bus");
+                Line($"truth {F(at)} {car.Id} {F(p.X)} {F(p.Y)} {F(p.Z)} {F(q.X - p.X)} {F(q.Y - p.Y)} {F(q.Z - p.Z)} {F(car.Speed)} r{id} {F(sim.ClockBehind)} bus");
             }
         }
         // past the newest step: a slow server's step can jump the clock over several instants
         double newest = traffic.Hosts.Values.Select(h => h.Sim?.SteppedAt ?? double.MinValue).DefaultIfEmpty(double.MinValue).Max();
         if (!double.IsNaN(_next) && newest >= _next) _next = Math.Floor(newest / Every) * Every + Every;
+        Flush();
+        Net.ServerStats.Ran("check probe", t0);
     }
 
     // ---- the buses' doors (#2062 P6): every opening and shutting, where it happens and where it is drawn ----
@@ -168,9 +183,10 @@ public partial class TrafficNetCheck : Node
             // held at the end of a path whose next one is late (a starved PC's reliable channel): counted, not compared
             if (view.PastPath(id, now)) { _past++; continue; }
             var p = view.Origin.ToGlobal(at).Ecef;
-            Log($"drawn {F(now)} {id} {F(p.X)} {F(p.Y)} {F(p.Z)}");
+            Line($"drawn {F(now)} {id} {F(p.X)} {F(p.Y)} {F(p.Z)}");
             drawn++;
         }
+        Flush();
         if (drawn > 0) _samples++;
         if (_samples < Samples || BusSeconds > 0 && now - _started < BusSeconds) return;
         double secs = now - _started;
