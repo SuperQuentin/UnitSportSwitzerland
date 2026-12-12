@@ -961,12 +961,13 @@ public partial class Globe : Node
         // the coarser levels under this tile, sampled at its vertices: where its own heights are missing (past the data a
         // level was built from), and under a leaf, whose heights hold a lake's bed (#298) even where it has no water
         float[]? under = null;
+        int underLevel = -1;
         bool leaf = key.Level == Terrain.Leaves.LeafFrames.LeafLevel;
         if (ancestor != null && (leaf || Array.Exists(hs, float.IsNaN)))
         {
             under = new float[n * n];
             Array.Fill(under, float.NaN);
-            GlobeGround.FillFromAncestors(under, n, key, bits, stride, ancestor);
+            underLevel = GlobeGround.FillFromAncestors(under, n, key, bits, stride, ancestor);
             for (int k = 0; k < hs.Length; k++)
                 if (float.IsNaN(hs[k])) hs[k] = under[k];
         }
@@ -1006,7 +1007,9 @@ public partial class Globe : Node
         }
         // a real leaf's heights only: a generated fill leaf holds no bed, and under a mountain the generator lacks (the
         // Salève, past its relief) it stood far under the coarser level and drew a lake on the slope (#1669)
-        if (leaf && beds && under != null && !Array.Exists(under, float.IsNaN))
+        // ... and only under a level that knows the region's lakes (#2195): under ETOPO's global levels alone (a region outside
+        // Switzerland, no pyramid levels of its own) every valley was a lake
+        if (leaf && beds && under != null && underLevel >= GlobeGround.BedLevel && !Array.Exists(under, float.IsNaN))
             for (int j = 0; j < n; j++)
                 for (int i = 0; i < n; i++)
                 {
@@ -1371,6 +1374,32 @@ public partial class Globe : Node
 
     // each tile's ground cover weights (GlobeGround.Weigh), for its children's vertices too
     private readonly ConcurrentDictionary<CubeKey, byte[]> _palette = new();
+
+    /// <summary>
+    /// The photo's palette over a near leaf (#2195): the deepest pyramid tile above it with a colour image, read now when
+    /// no build has read it yet, and the part of it over <paramref name="key"/>; (null, _) off the Earth or with none. A
+    /// leaf with no cover of its own (a region built from heights alone, past Switzerland) is painted from it, as the
+    /// globe paints the ground round it, not the palette's meadow: a green square in the photo's land.
+    /// </summary>
+    public (byte[]? Palette, Vector4 Rect) PhotoOver(CubeKey key)
+    {
+        if (!Earth) return (null, default);
+        for (var k = key; k.Level > 0;)
+        {
+            k = k.Parent;
+            if (!Pyramid.HasColour(k)) continue;
+            if (!_palette.ContainsKey(k))
+            {
+                // a streamed tile is not fetched here (it may block on the network): the nearest one read so far
+                if (Pyramid.IsStreamed(k) || Pyramid.Colour(k, _month) is not { } bytes) break;
+                var image = new Image();
+                if (image.LoadWebpFromBuffer(bytes) != Error.Ok) break;
+                _palette.TryAdd(k, GlobeGround.Weigh(image.GetWidth(), image.GetHeight(), image.GetPixel));
+            }
+            break;
+        }
+        return AncestorPalette(key);
+    }
 
     /// <summary>The nearest ancestor's palette and the part of it over <paramref name="key"/>; none, (null, _).</summary>
     private (byte[]? Palette, Vector4 Rect) AncestorPalette(CubeKey key)
