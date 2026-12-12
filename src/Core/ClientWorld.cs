@@ -1273,7 +1273,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         World.TransitService.Create(this, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>());
         // who drives which timetabled train trip (#76 T3): the same path on the server and every client
         World.TrainService.Create(this, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>());
-        if (Player.TrainServiceCheck.Requested) AddChild(new Player.TrainServiceCheck(() => LocalPlayer));
+        if (Player.TrainServiceCheck.Requested) AddChild(new Player.TrainServiceCheck(() => LocalPlayer, () => Stage == LoadStage.Ready));
         if (Player.TrainServiceNetCheck.Role?.Split(',')[0] == "B") AddChild(new Player.TrainServiceNetCheck(() => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>()));
         if (World.TransitCheck.Role is { } transitRole and not "server") AddChild(new World.TransitCheck(transitRole, () => LocalPlayer));
         if (World.TrafficNetCheck.Role is { } trafficRole and not "server") AddChild(new World.TrafficNetCheck(trafficRole, () => LocalPlayer));

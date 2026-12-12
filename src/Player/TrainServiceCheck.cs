@@ -25,9 +25,11 @@ public partial class TrainServiceCheck : Node
     private static int StopsWanted => int.TryParse(CmdArgs.Value("--trainservicecheck"), out int n) && n > 1 ? n : 3;
 
     private readonly System.Func<FootPlayer?> _player;
+    /// <summary>The world loaded and the start's seat taken: before it, a <c>--seat</c> start would put the body back on foot.</summary>
+    private readonly System.Func<bool> _ready;
     private int _failures;
 
-    public TrainServiceCheck(System.Func<FootPlayer?> player) => _player = player;
+    public TrainServiceCheck(System.Func<FootPlayer?> player, System.Func<bool> ready) => (_player, _ready) = (player, ready);
 
     private void Expect(bool ok, string what)
     {
@@ -70,7 +72,7 @@ public partial class TrainServiceCheck : Node
 
     private async Task Drive()
     {
-        if (!await UntilWall(() => _player() is not null && World.Traffic.Current is { TrainLinesMapped: true }, 240))
+        if (!await UntilWall(() => _ready() && _player() is not null && World.Traffic.Current is { TrainLinesMapped: true }, 900))
         {
             Expect(false, $"the train lines are mapped round the player (player {(_player() is null ? "none" : "here")}, traffic {(World.Traffic.Current is null ? "none" : World.Traffic.Current.TrainLinesMapped ? "mapped" : "not mapped")}, {World.Traffic.TrainLines.Count} lines)");
             return;
@@ -98,7 +100,7 @@ public partial class TrainServiceCheck : Node
         me.GlobalPosition = board.At + Vector3.Up * 1.2f - dir * 1f;
         me.Rotation = new Vector3(0f, Mathf.Atan2(-dir.X, -dir.Z), 0f);
         me.DebugLaunch(me.GlobalPosition, Vector3.Zero);
-        if (!await Until(() => me.IsOnFloor(), 20)) Expect(false, "the body stands at the board");
+        if (!await UntilWall(() => me.IsOnFloor(), 180)) Expect(false, "the body stands at the board");
         await Until(() => false, 0.5);
         Train.Requested = TrainTimetable.ConsistOf(line.Number);
         // the head at the board, on the line's own track run its way (the nearest track may be the next platform's)

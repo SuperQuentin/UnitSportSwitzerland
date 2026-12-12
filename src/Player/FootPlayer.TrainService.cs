@@ -181,6 +181,12 @@ public partial class FootPlayer
             }
             return;
         }
+        // a trip taken standing at its first stop: where the head stands, once it is known along the plan
+        if (float.IsNaN(run.StoodOff) && standing && !float.IsNaN(run.ToBoard))
+        {
+            run.StoodOff = -run.ToBoard;
+            run.StoodOverrun = -run.ToBoard > plan.Beyond[s];
+        }
         // standing at the stop: the doors open, then shut
         if (train.DoorsWanted) run.DoorsOpened = true;
         else if (run.DoorsOpened) run.DoorsShut = true;

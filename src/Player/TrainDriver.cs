@@ -36,6 +36,14 @@ public static class TrainDriver
     public const float StopBrake = 0.6f;
     /// <summary>The least the doors stand open at a stop (s).</summary>
     public const double MinDoorsOpen = 15;
+    /// <summary>
+    /// Pacing to the arrival: the speed the distance needs in the time left (to <see cref="PaceSlack"/> s before it), times
+    /// <see cref="PaceAbove"/> for the start and the stop, never under <see cref="PaceLeast"/> m/s.
+    /// </summary>
+    private const float PaceAbove = 1.25f, PaceLeast = 4f;
+    private const double PaceSlack = 5;
+    /// <summary>The seconds the brake lags at the end of a stop: the room to the board shrinks by the speed times this.</summary>
+    private const float BrakeLead = 0.6f;
 
     public static RideInput ServiceStep(FootPlayer me)
     {
@@ -62,7 +70,12 @@ public static class TrainDriver
         float target = cabTarget;
         if (!float.IsNaN(run.ToBoard))
         {
-            float room = run.ToBoard - 0.4f;
+            // paced to the timetable's arrival (a driver early on a slack timetable runs slower, never waits on the line)
+            int next = Math.Min(run.Next, run.Plan.Last);
+            double left = run.Plan.Arrive[next] - now - PaceSlack;
+            if (left > 1) target = Godot.Mathf.Min(target, Godot.Mathf.Max(PaceLeast, run.ToBoard / (float)left * PaceAbove));
+            // the brake's lag: the lever takes time to bite, the room ahead shrinks by what that time runs
+            float room = run.ToBoard - 0.5f - v * BrakeLead;
             target = Godot.Mathf.Min(target, room <= 0f ? 0f : Godot.Mathf.Max(0.4f, Godot.Mathf.Sqrt(2f * StopBrake * room)));
             if (room <= 0f && v < 3f) return new RideInput(0f, d.Lever > -1f ? 1f : 0f, 0f, true);
         }
