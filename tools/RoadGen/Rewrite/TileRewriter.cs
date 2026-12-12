@@ -1111,7 +1111,8 @@ public static partial class TileRewriter
             allSegments.AddRange(passthrough.Where(x => x.Write).Select(x => x.Segment));
             // motorway entrances and exits (#2192): the added lanes, the gores and their lines, on whole lines
             var rampAreas = new List<RoadAreaProp>();
-            RampPlanner.Plan(allSegments, Get(paint, BlockFrame.Lines), rampAreas, paint.Values.ToList(), ramps);
+            // ... and the pavement they added, for what stands beside those lines (railings, #2197)
+            var rampWidening = RampPlanner.Plan(allSegments, Get(paint, BlockFrame.Lines), rampAreas, paint.Values.ToList(), ramps);
             var allTransitions = Placed(BlockFrame.Lines, transitionsOf.Where(kv => kv.Key != BlockFrame.Band).SelectMany(kv => kv.Value).ToList(), allSegments, netStats.LayoutWrite);   // (the band's: planned, never written)
             var allIslands = islands.Values.SelectMany(x => x).ToList();
             var allBridges = bikeBridges.Values.SelectMany(x => x).ToList();
