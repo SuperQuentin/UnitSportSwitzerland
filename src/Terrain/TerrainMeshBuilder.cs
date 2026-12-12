@@ -475,7 +475,10 @@ public static partial class TerrainMeshBuilder
     private static readonly Color NationalPortalColor = new Color(0.66f, 0.65f, 0.62f);
     private static readonly Color CollarRimColor = new Color(0.74f, 0.73f, 0.70f);
 
-    /// <summary>How far a motorway tube's concrete collar stands out of the portal face, m, and how thick it is.</summary>
+    /// <summary>
+    /// How far a motorway tube's concrete collar stands out of the portal face, m, and how thick it is. Guardrails stop
+    /// on the collar's front: <c>RoadRailing.PortalCollar</c> (#2197) is CollarOut, so change both together.
+    /// </summary>
     private const float CollarOut = 1.2f, CollarThick = 0.5f;
 
     /// <summary>A wing wall's length along the approach, m, and its splay away from the road, radians.</summary>

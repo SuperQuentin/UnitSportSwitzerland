@@ -95,7 +95,8 @@ group them).
 FHB 24 001-10805 "Tunnelportalgestaltung" (2025 V3.00) is about crash protection (no head-on face, guard rails or
 guide walls led into the portal, H2, the 100 m either side assessed together), not looks. **In game**: the face
 rings the tube's own profile (so it meets the bore exactly), a 0.5 m concrete collar stands 1.2 m out of it,
-and splayed wing walls step down along the approach cut.
+and splayed wing walls step down along the approach cut. A guardrail reaching the mouth stops on the collar's front, 1.2 m out, at
+full height with no terminal (ASTRA 11005 §5.2.2; `RoadRailing.PortalCollar`, #2197): change it with `CollarOut`.
 
 ## Checking it
 
