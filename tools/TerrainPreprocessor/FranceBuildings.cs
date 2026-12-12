@@ -34,7 +34,7 @@ public static class FranceBuildings
     private const double FoundationDepth = 0.8;
 
     /// <summary>Eave and ridge must differ by this much before a roof is worth pitching.</summary>
-    private const double MinPitch = 0.6;
+    public const double MinPitch = 0.6;
 
     /// <summary>Below this a "building" is a shed roof, a canopy or a digitising artefact.</summary>
     private const double MinHeight = 1.5;
@@ -65,58 +65,86 @@ public static class FranceBuildings
 
             // The outer ring only. BD TOPO courtyards are rare and a hole in a footprint costs
             // an ear-clipper that handles them; without one, the courtyard is simply filled.
-            // on the space's plane from their latitudes and longitudes (#1507)
-            var ring = feature.LatLonRings[0].Select(p => space.FromLatLon(p.Lat, p.Lon)).ToList();
-            if (ring.Count < 4) { stats.Skipped++; continue; }
-
-            var footprint = CleanRing(ring);
-            if (footprint.Count < 3) { stats.Skipped++; continue; }
-
-            double centroidE = 0, centroidN = 0;
-            foreach (var (e, n) in footprint) { centroidE += e; centroidN += n; }
-            centroidE /= footprint.Count;
-            centroidN /= footprint.Count;
-
-            if (!space.TryOwner(centroidE, centroidN, out var tile)) continue;
-            Place place = (x, y, h) => space.ToLocal(tile, x, y, h);
-
-            double? ground = SampleGround(footprint, centroidE, centroidN, space.Ground.Sample);
-            if (ground == null) { stats.Skipped++; continue; }
-
-            var heights = Heights(feature);
-            if (heights == null) { stats.NoHeight++; continue; }
-            var (wallHeight, ridgeHeight) = heights.Value;
-
-            double baseZ = ground.Value - FoundationDepth;
-            double eaveZ = ground.Value + wallHeight;
-            double ridgeZ = ground.Value + ridgeHeight;
-
-            bool pitched = ridgeZ - eaveZ >= MinPitch;
-            if (pitched) stats.Pitched++; else stats.Flat++;
-
-            var triangles = new List<float>();
-            AppendWalls(triangles, footprint, baseZ, eaveZ, place);
-            if (pitched) AppendPitchedRoof(triangles, footprint, eaveZ, ridgeZ, place);
-            else AppendCap(triangles, footprint, eaveZ, place);
-
-            if (triangles.Count == 0) { stats.Skipped++; continue; }
-
-            if (!byTile.TryGetValue(tile, out var list)) byTile[tile] = list = new List<Building>();
-            list.Add(new Building
-            {
-                Kind = Classify(feature, wallHeight),
-                Egid = 0,                       // no EGID in France; the RNB id is a string
-                YearBuilt = 0,                  // BD TOPO carries no construction year
-                Floors = (byte)Math.Clamp((int)Math.Round(wallHeight / 2.9), 0, 255),
-                // the base and ridge heights at the centroid, in the tile's frame (LV95: the altitudes themselves)
-                MinY = place(centroidE, centroidN, baseZ).Y,
-                MaxY = place(centroidE, centroidN, ridgeZ).Y,
-                Triangles = triangles.ToArray(),
-            });
-            stats.Built++;
+            PlaceFootprint(feature.LatLonRings[0], () => Heights(feature), wall => Classify(feature, wall), space, stats, byTile);
         }
 
         return byTile;
+    }
+
+    /// <summary>
+    /// A footprint with its heights and use, from a source other than BD TOPO (#2218: Ontario's ODB ∪ OSM with heights from
+    /// a DSM): built by the same eave-and-ridge rule.
+    /// </summary>
+    /// <param name="Ring">The outer ring, latitude and longitude (degrees), closed or not.</param>
+    /// <param name="Wall">Ground to eave, metres.</param>
+    /// <param name="Ridge">Ground to ridge, metres: a pitched roof where it exceeds the wall by <see cref="MinPitch"/>.</param>
+    /// <param name="Floors">Storeys, or null to count them from the wall as BD TOPO's are.</param>
+    public sealed record Footprint(IReadOnlyList<(double Lat, double Lon)> Ring, double Wall, double Ridge, BuildingKind Kind, byte? Floors = null);
+
+    /// <summary>Builds footprints whose heights and use are already known, each whole in the tile under its centroid.</summary>
+    public static Dictionary<TTile, List<Building>> BuildFootprints<TTile>(IEnumerable<Footprint> footprints,
+        IFeatureSpace<TTile> space, Stats stats) where TTile : notnull
+    {
+        var byTile = new Dictionary<TTile, List<Building>>();
+        foreach (var f in footprints)
+            PlaceFootprint(f.Ring, () => (f.Wall, f.Ridge), _ => f.Kind, space, stats, byTile, f.Floors);
+        return byTile;
+    }
+
+    /// <summary>One footprint onto the plane, owned by the tile under its centroid, seated on the ground, walls and roof.</summary>
+    private static void PlaceFootprint<TTile>(IReadOnlyList<(double Lat, double Lon)> latLonRing, Func<(double Wall, double Ridge)?> heightsOf,
+        Func<double, BuildingKind> classify, IFeatureSpace<TTile> space, Stats stats, Dictionary<TTile, List<Building>> byTile,
+        byte? floors = null) where TTile : notnull
+    {
+        // on the space's plane from their latitudes and longitudes (#1507)
+        var ring = latLonRing.Select(p => space.FromLatLon(p.Lat, p.Lon)).ToList();
+        if (ring.Count < 4) { stats.Skipped++; return; }
+
+        var footprint = CleanRing(ring);
+        if (footprint.Count < 3) { stats.Skipped++; return; }
+
+        double centroidE = 0, centroidN = 0;
+        foreach (var (e, n) in footprint) { centroidE += e; centroidN += n; }
+        centroidE /= footprint.Count;
+        centroidN /= footprint.Count;
+
+        if (!space.TryOwner(centroidE, centroidN, out var tile)) return;
+        Place place = (x, y, h) => space.ToLocal(tile, x, y, h);
+
+        double? ground = SampleGround(footprint, centroidE, centroidN, space.Ground.Sample);
+        if (ground == null) { stats.Skipped++; return; }
+
+        var heights = heightsOf();
+        if (heights == null) { stats.NoHeight++; return; }
+        var (wallHeight, ridgeHeight) = heights.Value;
+
+        double baseZ = ground.Value - FoundationDepth;
+        double eaveZ = ground.Value + wallHeight;
+        double ridgeZ = ground.Value + ridgeHeight;
+
+        bool pitched = ridgeZ - eaveZ >= MinPitch;
+        if (pitched) stats.Pitched++; else stats.Flat++;
+
+        var triangles = new List<float>();
+        AppendWalls(triangles, footprint, baseZ, eaveZ, place);
+        if (pitched) AppendPitchedRoof(triangles, footprint, eaveZ, ridgeZ, place);
+        else AppendCap(triangles, footprint, eaveZ, place);
+
+        if (triangles.Count == 0) { stats.Skipped++; return; }
+
+        if (!byTile.TryGetValue(tile, out var list)) byTile[tile] = list = new List<Building>();
+        list.Add(new Building
+        {
+            Kind = classify(wallHeight),
+            Egid = 0,                       // no EGID in France; the RNB id is a string
+            YearBuilt = 0,                  // BD TOPO carries no construction year
+            Floors = floors ?? (byte)Math.Clamp((int)Math.Round(wallHeight / 2.9), 0, 255),
+            // the base and ridge heights at the centroid, in the tile's frame (LV95: the altitudes themselves)
+            MinY = place(centroidE, centroidN, baseZ).Y,
+            MaxY = place(centroidE, centroidN, ridgeZ).Y,
+            Triangles = triangles.ToArray(),
+        });
+        stats.Built++;
     }
 
     /// <summary>
@@ -213,7 +241,7 @@ public static class FranceBuildings
     }
 
     /// <summary>Drops the closing duplicate and any coincident points an ear clipper would choke on.</summary>
-    private static List<(double E, double N)> CleanRing(List<(double E, double N)> ring)
+    internal static List<(double E, double N)> CleanRing(List<(double E, double N)> ring)
     {
         var cleaned = new List<(double E, double N)>(ring.Count);
         foreach (var p in ring)
