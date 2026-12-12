@@ -15,6 +15,14 @@ In a window at Lausanne station with the train lines (T1's `transit_lines.json` 
 - [ ] Watch the throat east of the station at speed → trains reach and leave their platform tracks through the crossovers without jumping or a bogie off the rail; on the open line each runs on the left track.
 - [ ] The F9 view → each line's way in its colour along the tracks it uses, the stop boards named with stop and track at each platform, red only where no piece covers the route; it reads as a map of the lines, not clutter.
 
+## Driving a timetabled trip ([#76](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/76) T3)
+
+In a window at Lausanne station with the train lines (`--transit-dir`), a train taken at platform 3 or 4 (`--seat foot`, then the train from the ride picker on the platform's track).
+- [ ] Standing at the platform → the HUD offers the next trip ("Z take R1 Grandson (dep. in 4:10)"); Z takes it; the line and its next stop show; no AI train of that trip turns up.
+- [ ] Drive to the next stop by hand → the board's distance counts down, stopping within 2 m and opening then shutting the doors rates the stop; a hard stop reads as rough braking, an overrun as missed.
+- [ ] The same on a pad (D-pad ↑) and in VR (the desk's service button) → takes and, pressed twice, ends the trip.
+- [ ] At the terminus → the sheet shows each stop's grades and the score, readable and not cluttered.
+
 ## Hardstyle crowd ([#2133](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2133), [#2130](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2130))
 
 In a window, a server with a real hardstyle CD burnt (a 150 BPM track with a break and a drop) in a concert's setlist (`--concert 11 --time 22` at Geneva, `/concert song` to skip to it), standing on the floor and from the stands.

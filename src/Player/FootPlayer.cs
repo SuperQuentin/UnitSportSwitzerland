@@ -3943,6 +3943,13 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             GetViewport().SetInputAsHandled();
             return;
         }
+        // in a train's cab the engine switch takes a timetabled trip, or ends it (#76 T3)
+        if (@event.IsActionPressed(PlayerInput.EngineToggle) && !@event.IsEcho() && _ride is Train && SeatIndex == 0)
+        {
+            ServicePressed();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         // on an e-bike the engine switch is the Bosch remote's mode button (#1167): Off, Eco, Tour, Sport, Turbo
         if (@event.IsActionPressed(PlayerInput.EngineToggle) && !@event.IsEcho() && _ride is Bicycle { Spec.Assist: not null } ebike && SeatIndex == 0)
         {

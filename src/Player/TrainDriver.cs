@@ -24,6 +24,62 @@ public static class TrainDriver
         return new RideInput(0f, d.Lever > 0f ? 1f : 0f, 0f, true);
     }
 
+    /// <summary>
+    /// A timetabled trip's driver (#76 T3): toward the next stop's board on the braking curve (<see cref="StopBrake"/>), the
+    /// cab's target above; standing there, the doors opened, shut again once the departure time has come and they stood open
+    /// <see cref="MinDoorsOpen"/> s, then off; at the terminus the doors opened ends it. Its route is the trip's
+    /// (<see cref="FootPlayer.TakeService"/> set it). Without a trip it holds the cab's target as <see cref="Step"/>.
+    /// </summary>
+    public static Func<RideInput> Service(FootPlayer me) => () => ServiceStep(me);
+
+    /// <summary>The deceleration the service driver plans its stops on (m/s²): under the rating's smooth limit, room for the air.</summary>
+    public const float StopBrake = 0.6f;
+    /// <summary>The least the doors stand open at a stop (s).</summary>
+    public const double MinDoorsOpen = 15;
+
+    public static RideInput ServiceStep(FootPlayer me)
+    {
+        if (me.Service is not { } run || me.TrainState is not { Dynamics: var d, Target: var cabTarget }) return Step(me);
+        float v = Godot.Mathf.Abs(d.Speed);
+        double now = World.Traffic.BusClock();
+        if (!double.IsNaN(run.StoodAt))
+        {
+            // standing at the stop: the doors open, then shut at the departure time, then off
+            int s = Math.Min(run.Next, run.Plan.Last);
+            if (!run.DoorsOpened)
+            {
+                if (!me.TrainDoorsOpen) { me.TrainDoors(); run.OpenedAt = now; }
+                return Hold(d);
+            }
+            if (me.TrainDoorsOpen)
+            {
+                if (now >= run.Plan.Depart[s] && now - run.OpenedAt >= MinDoorsOpen) me.TrainDoors();
+                return Hold(d);
+            }
+            if (me.TrainDoorsMoving) return Hold(d);
+        }
+        // the braking curve to the board, the cab's target above it
+        float target = cabTarget;
+        if (!float.IsNaN(run.ToBoard))
+        {
+            float room = run.ToBoard - 0.4f;
+            target = Godot.Mathf.Min(target, room <= 0f ? 0f : Godot.Mathf.Max(0.4f, Godot.Mathf.Sqrt(2f * StopBrake * room)));
+            if (room <= 0f && v < 3f) return new RideInput(0f, d.Lever > -1f ? 1f : 0f, 0f, true);
+        }
+        return StepTo(d, target);
+    }
+
+    private static RideInput Hold(TrainDynamics d) => new(0f, d.Lever > -0.6f ? 1f : 0f, 0f, true);
+
+    private static RideInput StepTo(TrainDynamics d, float target)
+    {
+        float v = Godot.Mathf.Abs(d.Speed);
+        float over = v - target;
+        if (over < -1f) return new RideInput(d.Lever < 0.75f ? 1f : 0f, 0f, 0f, true);
+        if (over > 0.2f) return new RideInput(0f, d.Lever > -Godot.Mathf.Clamp(over / 2f, 0.3f, 1f) ? 1f : 0f, 0f, true);
+        return new RideInput(0f, d.Lever > 0f ? 1f : 0f, 0f, true);
+    }
+
     /// <summary>Sets the next facing switch for a scripted driver (a bot's route), as A / D do for a player.</summary>
     public static void Choose(FootPlayer me, World.Rail.RouteChoice choice)
     {

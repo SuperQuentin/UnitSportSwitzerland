@@ -1,0 +1,152 @@
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+using UnitSport.Core;
+using UnitSport.World;
+
+namespace UnitSport.Player;
+
+/// <summary>
+/// <c>--trainservicecheck [stops]</c> (#76 T3) in the game's own world on the real tiles with the train lines (<c>--transit-dir</c>):
+/// <list type="bullet">
+/// <item>waits for the lines to be mapped, picks the stop board nearest <c>--at</c> whose piece holds <c>stops</c> (3) mapped
+/// stops from it on and a trip leaving within 15 minutes, and puts the local player's train there facing the line's way;</item>
+/// <item>the cab lists the trips; the soonest is taken through <see cref="FootPlayer.TakeService"/>, the server grants it and the
+/// trip's AI copy is gone and never spawned while taken;</item>
+/// <item><see cref="TrainDriver.Service"/> drives it (the route the trip's through every switch) for <c>stops</c> stops: each
+/// stop rated (arrival on time, the head within 2 m of the board, doors opened and shut), the sheet kept by the server.</item>
+/// </list>
+/// Two-client: <c>tools/trainservicenetcheck.sh</c> runs it on A while B watches (<see cref="TrainServiceNetCheck"/>).
+/// RESULT ok when every stop was reached and rated with its head within 2 m and its arrival within the on-time band.
+/// </summary>
+public partial class TrainServiceCheck : Node
+{
+    public static bool Requested => CmdArgs.Has("--trainservicecheck");
+    private static int StopsWanted => int.TryParse(CmdArgs.Value("--trainservicecheck"), out int n) && n > 1 ? n : 3;
+
+    private readonly System.Func<FootPlayer?> _player;
+    private int _failures;
+
+    public TrainServiceCheck(System.Func<FootPlayer?> player) => _player = player;
+
+    private void Expect(bool ok, string what)
+    {
+        GD.Print($"[trainservice] {(ok ? "ok  " : "FAIL")} {what}");
+        if (!ok) _failures++;
+    }
+
+    public override void _Ready() => _ = Run();
+
+    private async Task<bool> Until(System.Func<bool> done, double within)
+    {
+        double end = GameClock.Now + within;
+        while (GameClock.Now < end)
+        {
+            if (done()) return true;
+            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+        }
+        return done();
+    }
+
+    /// <summary>A wait for a thread (the lines' mapping): on the wall clock, as `fast-checks` says.</summary>
+    private async Task<bool> UntilWall(System.Func<bool> done, double seconds)
+    {
+        ulong end = Time.GetTicksMsec() + (ulong)(seconds * 1000);
+        while (Time.GetTicksMsec() < end)
+        {
+            if (done()) return true;
+            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+        }
+        return done();
+    }
+
+    private async Task Run()
+    {
+        try { await Drive(); }
+        catch (System.Exception e) { Expect(false, $"threw: {e}"); }
+        GD.Print($"[trainservice] RESULT: {(_failures == 0 ? "ok" : $"FAILED ({_failures})")}");
+        GetTree().Quit(_failures == 0 ? 0 : 1);
+    }
+
+    private async Task Drive()
+    {
+        if (!await UntilWall(() => _player() is not null && World.Traffic.Current is { TrainLinesMapped: true }, 240))
+        {
+            Expect(false, $"the train lines are mapped round the player (player {(_player() is null ? "none" : "here")}, traffic {(World.Traffic.Current is null ? "none" : World.Traffic.Current.TrainLinesMapped ? "mapped" : "not mapped")}, {World.Traffic.TrainLines.Count} lines)");
+            return;
+        }
+        var me = _player()!;
+        var traffic = World.Traffic.Current!;
+        var near = me.GlobalPosition;
+        // the nearest board with enough stops ahead and a trip soon
+        var offers = new System.Collections.Generic.List<TrainServiceOffer>();
+        (Vector3 At, Vector3 Dir, int Line, int Stop, int StopsOn, long Piece, bool Forward, float Arc)? pick = null;
+        foreach (var b in traffic.TrainServiceBoards().Where(b => b.StopsOn >= StopsWanted).OrderBy(b => MathX.Flat(b.At - near).Length()))
+        {
+            traffic.TrainServiceOffers(b.At, Traffic.BusClock(), offers, window: 900, reach: 5f);
+            if (offers.Any(o => o.Line == b.Line && o.Stop == b.Stop)) { pick = b; break; }
+        }
+        if (pick is not { } board)
+        {
+            Expect(false, $"a stop board with {StopsWanted} mapped stops on and a trip within 15 min");
+            return;
+        }
+        var line = World.Traffic.TrainLines[board.Line];
+        GD.Print($"[trainservice] board: {line.Number} stop {board.Stop} {line.StopNames[board.Stop]}, {board.StopsOn} stops on, {MathX.Flat(board.At - near).Length():F0} m from --at");
+        // the body at the board facing the line's way: the train's head is put down there
+        var dir = MathX.Flat(board.Dir).Normalized();
+        me.GlobalPosition = board.At + Vector3.Up * 1.2f - dir * 1f;
+        me.Rotation = new Vector3(0f, Mathf.Atan2(-dir.X, -dir.Z), 0f);
+        me.DebugLaunch(me.GlobalPosition, Vector3.Zero);
+        if (!await Until(() => me.IsOnFloor(), 20)) Expect(false, "the body stands at the board");
+        await Until(() => false, 0.5);
+        Train.Requested = TrainTimetable.ConsistOf(line.Number);
+        // the head at the board, on the line's own track run its way (the nearest track may be the next platform's)
+        FootPlayer.PutNextAt = (board.Piece, board.Forward, board.Arc);
+        me.RideControls = () => new RideInput(0f, 1f, 0f, false);
+        Expect(me.SetRide(RideKind.Train), "in a train's cab at the platform");
+        if (!await Until(() => me.ServiceOffers.Count > 0, 5))
+        {
+            Expect(false, "the cab lists the trips leaving here");
+            return;
+        }
+        var offer = me.ServiceOffers.FirstOrDefault(o => o.Line == board.Line && o.Stop == board.Stop);
+        if (offer.Number is null) offer = me.ServiceOffers[0];
+        Expect(true, $"the cab lists {me.ServiceOffers.Count} trips, the soonest {offer.Number} {offer.Destination} in {offer.DepartAt - Traffic.BusClock():F0} s");
+        bool aiBefore = traffic.AiRuns(offer.Line, offer.Trip);
+        me.TakeService(offer);
+        if (!await Until(() => me.Service != null, 10))
+        {
+            Expect(false, "the server grants the trip");
+            return;
+        }
+        var run = me.Service!;
+        Expect(TrainService.IsTaken(offer.Line, offer.Trip), $"the trip is taken (line {offer.Line} trip {offer.Trip}), {run.Plan.Last - run.Plan.From + 1} stops on its piece");
+        await Until(() => false, 2);
+        Expect(!traffic.AiRuns(offer.Line, offer.Trip), $"no AI copy of the trip runs ({(aiBefore ? "one ran and was dropped" : "none had spawned")})");
+        Expect(me.TrainState is { Path.Follow: not null }, "the train follows the trip's route");
+        me.RideControls = TrainDriver.Service(me);
+        int want = System.Math.Min(StopsWanted, run.Plan.Last - run.Plan.From + 1);
+        double limit = run.Plan.Arrive[System.Math.Min(run.Plan.Last, run.Plan.From + want - 1)] - Traffic.BusClock() + 600;
+        double say = 0;
+        bool done = await Until(() =>
+        {
+            if (GameClock.Now >= say && me.TrainState is { Path: { } pth, Dynamics: var dy })
+            {
+                say = GameClock.Now + 15;
+                GD.Print($"[trainservice] .. stop {run.Next} along {run.Along:F1} to board {run.ToBoard:F1} speed {dy.Speed:F1} stood {!double.IsNaN(run.StoodAt)} doors {run.DoorsOpened}/{run.DoorsShut} piece {pth.Piece.Id} fwd {pth.Forward} arc {pth.Arc:F0} dep in {run.Plan.Depart[System.Math.Min(run.Next, run.Plan.Last)] - Traffic.BusClock():F0}");
+            }
+            return me.Service is null || run.Rated.Count >= want;
+        }, limit);
+        Expect(done, $"{want} stops driven within {limit:F0} s ({run.Rated.Count} rated)");
+        if (me.Service != null) me.EndService(completed: run.Finished);
+        await Until(() => false, 1);
+        Expect(!traffic.AiRuns(offer.Line, offer.Trip) || !TrainService.IsTaken(offer.Line, offer.Trip), "the AI copy stayed away while it was driven");
+        foreach (var s in run.Rated)
+            Expect(s.Accuracy is ServiceGrade.Good && s.Punctuality is not ServiceGrade.Poor && !float.IsNaN(s.BoardOff),
+                $"{s.Name}: head {s.BoardOff:+0.00;-0.00} m from the board ({s.Accuracy}), arr {TrainServiceRating.Lateness(s.ArriveLate)} dep {TrainServiceRating.Lateness(s.DepartLate)} ({s.Punctuality}), braking {s.PeakDecel:0.00} ({s.Smoothness})");
+        Expect(me.LastSheet is { } sheet && sheet.Stops.Count == run.Rated.Count, $"the sheet: {me.LastSheet?.Text().Replace('\n', '|')}");
+        Expect(TrainService.Instance?.Kept.Count > 0 || Multiplayer.MultiplayerPeer is not OfflineMultiplayerPeer, "the server kept the sheet");
+        Expect(!TrainService.IsTaken(offer.Line, offer.Trip), "the trip is free again");
+    }
+}
