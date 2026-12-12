@@ -37,6 +37,9 @@ public partial class TrafficNetCheck : Node
     private readonly Func<FootPlayer?> _local;
     private double _next = double.NaN, _started = double.NaN, _t;
     private int _samples, _most, _drawn, _past;
+    /// <summary>#2208: instants with cars drawn near, and those where the game's readers (Traffic.CarsNear, MovingBodiesNear, Describe) missed them.</summary>
+    private int _readerAsks, _readerMisses;
+    private readonly List<PhysicsBody3D> _bodies = new();
     private long _bytesAtStart;
     private bool _done;
 
@@ -158,6 +161,25 @@ public partial class TrafficNetCheck : Node
     /// </summary>
     private static readonly double BusSeconds = CmdArgs.Double("--seconds") ?? (CmdArgs.Has("--busline") ? 420 : 0);
 
+    /// <summary>
+    /// #2208: what the game asks the traffic (a race pilot's <see cref="Traffic.CarsNear"/>, the trainer's
+    /// <see cref="Traffic.MovingBodiesNear"/>, a crash log's <see cref="Traffic.Describe"/>) answers with the server's cars.
+    /// </summary>
+    private void Readers(Vector3 at)
+    {
+        if (Traffic.Current is not { } traffic) return;
+        _readerAsks++;
+        int cars = 0;
+        foreach (var _ in traffic.CarsNear(at, Near)) cars++;
+        traffic.MovingBodiesNear(at, Near, _bodies);
+        // the bodies are the client's own walkers and riders too: a crash log names a car's
+        string? what = null;
+        foreach (var b in _bodies)
+            if ((what = traffic.Describe(b.GetInstanceId())) != null) break;
+        if (cars == 0 || _bodies.Count == 0 || what == null) _readerMisses++;
+        if (_readerAsks == 20) Log($"readers sample: {cars} cars near, {_bodies.Count} bodies, first: {what}");
+    }
+
     public override void _Process(double delta)
     {
         if (_role == "server" || _done) return;
@@ -190,12 +212,16 @@ public partial class TrafficNetCheck : Node
             drawn++;
         }
         Flush();
+        if (drawn > 0) Readers(body);
         if (drawn > 0) _samples++;
         if (_samples < Samples || BusSeconds > 0 && now - _started < BusSeconds) return;
         double secs = now - _started;
         int local = Traffic.Current?.CarCount ?? 0;
         Log($"bytes {net.BytesIn - _bytesAtStart} over {F(secs)} s = {(net.BytesIn - _bytesAtStart) / secs:F0} B/s, {_most} cars held at most, local cosmetic cars {local}; {_past} of {_drawn} samples past their path's end (the next path late)");
         if (BusSeconds > 0) Log($"{_doorEvents} door openings and shuttings drawn");
-        Finish(local == 0 && (BusSeconds == 0 || _doorEvents > 0), $"{_samples} instants with cars drawn, local cars {local}, {_doorEvents} door events");
+        Log($"readers: {_readerMisses} of {_readerAsks} instants with cars drawn near missed by Traffic.CarsNear / MovingBodiesNear / Describe");
+        bool readers = _readerAsks > 0 && _readerMisses <= _readerAsks / 50;
+        Finish(local == 0 && readers && (BusSeconds == 0 || _doorEvents > 0),
+            $"{_samples} instants with cars drawn, local cars {local}, {_doorEvents} door events, readers missed {_readerMisses}/{_readerAsks}");
     }
 }

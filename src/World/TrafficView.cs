@@ -28,6 +28,12 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
         /// <summary>A bus's model (doors, signs, poles), on its head unit.</summary>
         public Avatar.Transit.TransitVehicle? Model;
         public bool Doors;
+        public uint Id;
+        /// <summary>Its last motion's flags: holding, yielding (#2208: a race pilot reads them).</summary>
+        public TrafficWire.Flags Flags;
+        /// <summary>Where it goes over the next <see cref="Traffic.PathSteps"/> half seconds, as at <see cref="AheadAt"/> (reused).</summary>
+        public Vector3[]? Ahead;
+        public double AheadAt = double.NaN;
         public TrafficPath? Path, Before;
         public TrafficMotion.Motion Motion;
         /// <summary>The epoch of <see cref="Motion"/>: the path it runs along.</summary>
@@ -40,6 +46,8 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
     }
 
     private readonly Dictionary<uint, Car> _cars = new();
+    /// <summary>Each unit's body to its car (#2208: the readers ask by body).</summary>
+    private readonly Dictionary<ulong, Car> _byBody = new();
     private readonly Dictionary<uint, (TrafficWire.Path Path, OriginShift Map)> _early = new();
     private bool _quietedLocal;
 
@@ -85,7 +93,7 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
             case TrafficWire.Block.Despawns:
                 for (int k = 0; k < h.Count; k++)
                     if (_cars.Remove(TrafficWire.ReadDespawn(packet, k), out var gone))
-                        foreach (var u in gone.Units) u.QueueFree();
+                        foreach (var u in gone.Units) { _byBody.Remove(u.GetInstanceId()); u.QueueFree(); }
                 break;
             case TrafficWire.Block.Paths:
                 var map = _origin.SinceAnchor(new Terrain.Format.EcefPos(h.X, h.Y, h.Z));
@@ -127,7 +135,9 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
 
     private void Took(uint id, Car car)
     {
+        car.Id = id;
         _cars[id] = car;
+        foreach (var u in car.Units) _byBody[u.GetInstanceId()] = car;
         if (_early.Remove(id, out var early)) TakePath(early.Path, early.Map);
     }
 
@@ -236,7 +246,54 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
             else c.Model.SetDoors(doors);
         }
         c.Doors = doors;
+        c.Flags = m.Flags;
     }
+
+    // ---- what the rest of the game asks the traffic (#2208, P5): Traffic's readers add these answers online ----
+
+    /// <summary>
+    /// The cars drawn within <paramref name="range"/> (flat) of <paramref name="at"/> as a race pilot sees them (<see cref="Traffic.CarsNear"/>):
+    /// where each is, how it moves, where its path takes it over the next <see cref="Traffic.PathSteps"/> × 0.5 s by its motion, and
+    /// whether it is holding (then its path is not where it goes). Each car's path ahead is built once a frame and reused.
+    /// </summary>
+    public IEnumerable<Traffic.CarView> CarsNear(Vector3 at, float range)
+    {
+        double now = ClockSync.SimNow;
+        float r2 = range * range;
+        foreach (var c in _cars.Values)
+        {
+            if (Place(c, now, 0) is not var (pos, forward)) continue;
+            if (new Vector2(pos.X - at.X, pos.Z - at.Z).LengthSquared() >= r2) continue;
+            var ahead = c.Ahead ??= new Vector3[Traffic.PathSteps];
+            if (c.AheadAt != now)
+            {
+                c.AheadAt = now;
+                for (int k = 0; k < ahead.Length; k++) ahead[k] = Place(c, now + 0.5 * (k + 1), 0)?.Pos ?? pos;
+            }
+            float speed = TrafficMotion.Predict(c.Motion, now).Speed;
+            var vel = forward.LengthSquared() > 1e-6f ? forward.Normalized() * speed : Vector3.Zero;
+            yield return new Traffic.CarView(pos, vel, ahead, (c.Flags & TrafficWire.Flags.Holding) != 0);
+        }
+    }
+
+    /// <summary>Adds every drawn unit within <paramref name="range"/> (flat) of <paramref name="at"/> to <paramref name="into"/> (<see cref="Traffic.MovingBodiesNear"/>).</summary>
+    public void MovingBodiesNear(Vector3 at, float range, List<PhysicsBody3D> into)
+    {
+        float r2 = range * range;
+        foreach (var c in _cars.Values)
+            foreach (var u in c.Units)
+                if (u is PhysicsBody3D body && IsInstanceValid(body) && body.Visible
+                    && new Vector2(body.GlobalPosition.X - at.X, body.GlobalPosition.Z - at.Z).LengthSquared() < r2)
+                    into.Add(body);
+    }
+
+    /// <summary>Whether the car with this body is making way for a racer (<see cref="Traffic.Yielding"/>).</summary>
+    public bool Yielding(ulong body) => _byBody.TryGetValue(body, out var c) && (c.Flags & TrafficWire.Flags.Yielding) != 0;
+
+    /// <summary>The server's car with this body in a few words (crash logs).</summary>
+    public string? Describe(ulong body) => _byBody.TryGetValue(body, out var c)
+        ? $"server car {c.Id}, {TrafficMotion.Predict(c.Motion, ClockSync.SimNow).Speed * 3.6f:F0} km/h, flags {c.Flags}, {c.Units.Length} units"
+        : null;
 
     private static float Decay(Car c, double now) => Mathf.Clamp(1f - (float)(now - c.OffAt) / TrafficMotion.Ease, 0f, 1f);
 

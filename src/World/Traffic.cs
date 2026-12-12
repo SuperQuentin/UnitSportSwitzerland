@@ -178,6 +178,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         foreach (var c in _cars.Concat(_trains).Concat(_buses))   // a train at a level crossing too
             if (new Vector2(c.Head.X - at.X, c.Head.Z - at.Z).LengthSquared() < range * range)
                 yield return new CarView(c.Head, c.Vel, c.Path, c.Holding);
+        // online, the server's cars (#2208): this client's own sim then has none
+        if (TrafficNet.Instance?.View is { } view)
+            foreach (var c in view.CarsNear(at, range)) yield return c;
     }
 
     /// <summary>
@@ -201,16 +204,17 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                 if (IsInstanceValid(m.Body) && m.Body.IsInsideTree()
                     && new Vector2(m.Body.GlobalPosition.X - at.X, m.Body.GlobalPosition.Z - at.Z).LengthSquared() < r2)
                     into.Add(m.Body);
+        TrafficNet.Instance?.View?.MovingBodiesNear(at, range, into);
     }
 
     /// <summary>Whether the traffic car with this body is making way for someone (pulled over, slowing): a racer may pass it anywhere it fits.</summary>
-    public bool Yielding(ulong body) => _byBody.TryGetValue(body, out var v) && v.Yield;
+    public bool Yielding(ulong body) => _byBody.TryGetValue(body, out var v) ? v.Yield : TrafficNet.Instance?.View?.Yielding(body) == true;
     private readonly Dictionary<ulong, Vehicle> _byBody = new();
 
     /// <summary>A traffic car's state in a few words (for crash logs).</summary>
     public string? Describe(ulong body) => _byBody.TryGetValue(body, out var v)
         ? $"{v.Speed * 3.6f:F0} km/h, {v.Route.Edge.Class} {v.Route.Edge.Width:F1} m, pull {v.Pull:F1}, hold {v.Holding}, yield {v.Yield}, startle {v.Startle > 0f}, alert {v.Alert:F1}, arc {v.Route.Arc:F0}/{v.Route.Edge.Length:F0}, end degree {_roads?.Degree(v.Route.Forward ? v.Route.Edge.KeyEnd : v.Route.Edge.KeyStart)}, age {(Time.GetTicksMsec() - v.Born) / 1000f:F0} s"
-        : null;
+        : TrafficNet.Instance?.View?.Describe(body);
 
     private LaneGraph? _roads, _rails;
     private TileId? _builtAround;
