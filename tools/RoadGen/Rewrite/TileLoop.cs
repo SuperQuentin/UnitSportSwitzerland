@@ -102,7 +102,7 @@ public sealed class Lv95TileLoop : ITileLoop
             SignalSites = TileRewriter.SignalSites.From(osmNodes),
             Restrictions = TileRewriter.Restrictions.From(osmNodes),   // turns forbidden at an approach (#353)
             Crossings = TileRewriter.CrossingNodes.From(osmNodes),   // pedestrian crossings (#700)
-            Gantries = _gantries, TramStops = data.TramStops, BusStops = data.BusStops,
+            Gantries = _gantries, TramStops = data.TramStops, BusStops = data.BusStops, MotorwaySites = data.MotorwaySites,
         };
     }
 

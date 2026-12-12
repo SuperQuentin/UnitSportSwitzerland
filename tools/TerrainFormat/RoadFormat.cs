@@ -534,6 +534,8 @@ public sealed class RoadTile
     public List<RoadPlatform> Platforms { get; init; } = new();
     /// <summary>#2063 phase 6: railway signals (section <c>RSIG</c>); the blocks between them are built at runtime.</summary>
     public List<RailSignal> RailSignals { get; init; } = new();
+    /// <summary>#2196: motorway signs round the interchanges (section <c>MWSG</c>).</summary>
+    public List<MotorwaySign> MotorwaySigns { get; init; } = new();
 
     /// <summary>The same records (shared, not copied) under another tile name: a leaf's stand-in tile (#1510). A new list goes here too.</summary>
     public RoadTile WithId(TileId id) => new()
@@ -542,7 +544,7 @@ public sealed class RoadTile
         PointProps = PointProps, LinearProps = LinearProps, AreaProps = AreaProps, Signals = Signals, Approaches = Approaches,
         Transitions = Transitions, Parking = Parking, JunctionPaths = JunctionPaths, CatenarySupports = CatenarySupports,
         CatenaryWires = CatenaryWires, Switches = Switches, Stations = Stations, Platforms = Platforms,
-        RailSignals = RailSignals,
+        RailSignals = RailSignals, MotorwaySigns = MotorwaySigns,
     };
 }
 

@@ -28,6 +28,8 @@ public sealed class RegionData
     public List<TileRewriter.BusStop> BusStops { get; private init; } = [];
     /// <summary>The trolleybus lines' routes (#1107), LV95.</summary>
     public List<Vec2[]> TrolleyRoutes { get; private init; } = [];
+    /// <summary>The motorway signs' sites (#2196, <c>motorway_signs.tsv</c> beside the overlay), LV95.</summary>
+    public List<MotorwaySite> MotorwaySites { get; private init; } = [];
 
     /// <summary>The files <paramref name="options"/> names (its overlay, the nodes beside it, SITG, places, tram stops), logged as the LV95 run logs them.</summary>
     public static RegionData Load(TileRewriter.Options options, Action<string> log)
@@ -49,7 +51,10 @@ public sealed class RegionData
             TramStops = options.TramStops is { } stopsPath ? TileRewriter.ReadAllTramStops(stopsPath) : [],
             BusStops = options.TransitLines is { } linesPath ? TileRewriter.ReadBusStops(linesPath) : [],
             TrolleyRoutes = options.TransitLines is { } routesPath ? TileRewriter.ReadTrolleyRoutes(routesPath) : [],
+            MotorwaySites = MotorwaySitesReader.Read(options.MotorwaySigns
+                ?? (options.OsmOverlay is { } signsBeside ? Path.Combine(Path.GetDirectoryName(signsBeside) ?? ".", MotorwaySitesReader.FileName) : null)),
         };
+        if (data.MotorwaySites.Count > 0) log($"  motorway sign sites (#2196): {data.MotorwaySites.Count:N0}");
         if (data.TrolleyRoutes.Count > 0) log($"  trolleybus routes (#1107): {data.TrolleyRoutes.Count:N0} patterns from {options.TransitLines}");
         if (data.BusStops.Count > 0) log($"  bus stops (#2064): {data.BusStops.Count:N0} from {options.TransitLines}");
         if (TileRewriter.SignalSites.From(nodes) is { } sites) log($"  OSM traffic signals: {sites.Count:N0} junction signals");
@@ -119,6 +124,7 @@ public sealed class RegionData
                 return s with { At = new Vec2(x, y), Dir = d / d.Length };
             }).ToList(),
             TrolleyRoutes = TrolleyRoutes.Select(r => r.Select(p => { var (x, y) = fromLv95(p.X, p.Y); return new Vec2(x, y); }).ToArray()).ToList(),
+            MotorwaySites = MotorwaySites.Select(s => s.Moved(fromLv95)).ToList(),
         };
     }
 }
