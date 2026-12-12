@@ -117,11 +117,18 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
 
   Both come from a starved PC: a loopback RTT of 5 s was seen with ten sessions on one machine.
 
+## What reads the traffic (P5a, #2208)
+
+- `Traffic.CarsNear`, `MovingBodiesNear`, `Yielding` and `Describe` add the answers of `TrafficView` (`TrafficNet.Instance.View`)
+  to the local sim's. Online the local sim has no cars, so the race pilots (`AutoPilot.Crossing`, the passing rule), the
+  trainer's ghosts and the crash logs see the server's cars with no change of their own.
+- The view's `CarsNear`: each car's drawn place, its velocity along its path, the path ahead from its held path and motion
+  (`Traffic.PathSteps` half seconds, built once a frame per car and reused), `Holding` from the motion's flags.
+- The check's clients ask the four readers at each instant with cars drawn near and fail when they miss (2 % allowed).
+
 ## Not yet
 
 - P4: trains, walkers and riders (trams are in).
-- P5: interactions.
-  - Online, `CarsNear`, `Yielding` and `MovingBodiesNear` still read the local sim, which is quiet then.
-  - Race pilots and the trainer see no cars online with server traffic on.
-  - Knocks, and the server's cars stopping for a client's car.
+- P5: knocks, the server's cars stopping for a client's car, `ClearAround` as a server request, the traffic tool and the
+  debug views on the server's state, the movie recorder from the view, a race through server traffic.
 - Server traffic on the generated ground.
