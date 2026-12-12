@@ -128,3 +128,20 @@ the profile of the junction's home tile (`TileRewriter.PlanControl`):
   months and sunrise give null (counted, the move kept).
 - **PXOs**: `EmitPxos`, a `crossing_ref=pxo*` row's foot on its written car line within 5 m.
 - The region report's `control (#2231)` line counts each kind, source, arm, bar, flag, ban, unread condition and PXO.
+
+## Street View check of the inferred two-way stops (London, Dec 12 2026)
+
+London's OSM box (`london-box-261210.jsonl`) has **1031** untagged junctions where a tertiary meets residential
+or unclassified streets: 131 four-ways and 900 tees, with no stop, give-way or signal node within 30 m. The plan's
+94 was the four-ways of a narrower count. I drew a seeded sample of 20 (`random.seed(2231)`) and looked down the minor arm
+toward the junction from 20 m back. The thumbnail was aimed from the panorama Google snapped to.
+
+| Seen | Count |
+|---|---|
+| STOP on the minor arm | 13 |
+| YIELD on the minor arm (the minor road still gives way) | 2 |
+| nothing (uncontrolled) | 1 |
+| panorama on the main road, or the sign out of frame | 4 |
+
+**13 of 16 judged (81 %) are exactly right, and in 15 of 16 (94 %) the minor arm gives way.** A wrong guess
+costs a STOP where a YIELD stands. No sample was an all-way stop.
