@@ -6,6 +6,9 @@
 #   tools/trafficnetcheck.sh
 #   BUS=1 [BUS_SECONDS=420] tools/trafficnetcheck.sh   with the fixture's bus line: also each bus's doors drawn open and shut within
 #                                                     1 s of the server's, A's within 0.5 s of B's (#2062 P6)
+#   TRAM=1 CHUNKS=<tiles> [TRANSIT=<dir of transit_lines.json>] [TRAM_AT=E,N] [TRAM_SECONDS=420] tools/trafficnetcheck.sh
+#                                                     the server's trams (#2062 P4) on real tiles with tram lines (no fixture has
+#                                                     tracks), the same bars, the timetabled trams' doors too
 # (GODOT = the editor executable, docs/notes/general/godot-exe.md)
 . "$(dirname "$0")/lib/twoclient.sh" trafficnet
 PORT=${PORT:-7874}
@@ -13,7 +16,16 @@ WORLD=(--world fixture --chunks fixture:junction --date 2027-07-15 --systems net
 # BUS=1: the fixture's timetabled bus line too (#2062 P6), the clients 420 s for a trip to pass its stops
 CT=240
 if [ -n "${BUS:-}" ]; then WORLD+=(--busline fixture); CT=$((240 + ${BUS_SECONDS:-420})); fi
-tc_server $((CT + 60)) 120 "$OUT/trafficnet_server.log" --server --port $PORT "${WORLD[@]}" --servertraffic --trafficnetcheck server
+if [ -n "${TRAM:-}" ]; then
+  if [ -z "${CHUNKS:-}" ]; then echo "[trafficnet] RESULT: FAILED (TRAM=1 needs CHUNKS=<tiles with tram lines>)"; exit 1; fi
+  # central Geneva by default (trams 12, 15, 17, 18); the clients' own trams stop with the server's first packet
+  WORLD=(--frame flat --globe off --chunks "$CHUNKS" --at "${TRAM_AT:-2500300,1118400}" --date 2027-07-15 --time 12
+    --systems network,physics,terrain,traffic --seconds "${TRAM_SECONDS:-420}")
+  [ -n "${TRANSIT:-}" ] && WORLD+=(--transit-dir "$TRANSIT")
+  CT=$((300 + ${TRAM_SECONDS:-420}))
+fi
+LISTEN=120; [ -n "${TRAM:-}" ] && LISTEN=240
+tc_server $((CT + 60)) $LISTEN "$OUT/trafficnet_server.log" --server --port $PORT "${WORLD[@]}" --servertraffic --trafficnetcheck server
 tc_client $CT "$OUT/trafficnet_A.log" --connect 127.0.0.1:$PORT --name A "${WORLD[@]}" --trafficnetcheck a &
 A=$!
 sleep 6

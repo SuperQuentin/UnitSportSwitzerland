@@ -123,7 +123,7 @@ public partial class TrafficNet : Node
             var car = sim.CarAt(i);
             bool van = (car.Look & Traffic.CarLookVan) != 0;
             var spawn = new TrafficWire.Spawn(car.Id, van ? TrafficWire.Kind.Van : TrafficWire.Kind.Car, (ushort)(car.Look & 0xFF), 0, 0, 0, van ? 5.2f : 4.4f);
-            Offer(held, spawn, car, 0, PathBehind, sim, false, i, origin, body, toAnchor, stamp);
+            Offer(held, spawn, car, 0, PathBehind, sim, Mover.Car, i, origin, body, toAnchor, stamp);
         }
         // the timetabled buses (#2062 P6): their line (an index into the lines every peer loads), trip, doors
         for (int i = 0; i < sim.BusCount; i++)
@@ -134,7 +134,16 @@ public partial class TrafficNet : Node
                 (ushort)bus.Line, (uint)bus.Trip, 0, 0, bus.Length);
             // its path behind covers its whole body (an 18 m bus's rear section rides it)
             float behind = PathBehind + bus.Length;
-            Offer(held, spawn, bus.Car, bus.Doors ? TrafficWire.Flags.Doors : 0, behind, sim, true, i, origin, body, toAnchor, stamp);
+            Offer(held, spawn, bus.Car, bus.Doors ? TrafficWire.Flags.Doors : 0, behind, sim, Mover.Bus, i, origin, body, toAnchor, stamp);
+        }
+        // the trams (#2062 P4): a timetabled one's line and trip, a random one's livery; its build in the spawn's section
+        for (int i = 0; i < sim.TramCount; i++)
+        {
+            var tram = sim.TramAt(i);
+            var spawn = new TrafficWire.Spawn(tram.Car.Id, TrafficWire.Kind.Tram, tram.Line < 0 ? NoLine : (ushort)tram.Line,
+                tram.Line < 0 ? tram.Livery : (uint)tram.Trip, 0, (byte)tram.Consist, tram.Length);
+            Offer(held, spawn, tram.Car, tram.Doors ? TrafficWire.Flags.Doors : 0, PathBehind + tram.Length, sim, Mover.Tram, i, origin,
+                body, toAnchor, stamp);
         }
         foreach (var (id, h) in held.ToList())
             if (!h.Seen) { _despawns.Add(id); held.Remove(id); }
@@ -142,6 +151,11 @@ public partial class TrafficNet : Node
     }
 
     private int _spawned;
+
+    /// <summary>A tram's look when it runs no line (a random tram, #2062 P4): its seed is then its livery.</summary>
+    public const ushort NoLine = ushort.MaxValue;
+
+    private enum Mover { Car, Bus, Tram }
     private static readonly bool DiagOn = System.Environment.GetEnvironmentVariable("TRAFFICNET_DIAG") == "1";
 
     /// <summary>
@@ -149,7 +163,7 @@ public partial class TrafficNet : Node
     /// runs short or puts it off where it is; a motion when the peer's prediction drifts, or its flags change.
     /// </summary>
     private void Offer(Dictionary<uint, Held> held, in TrafficWire.Spawn spawn, in Traffic.NetCar car, TrafficWire.Flags extra, float behind,
-        Traffic sim, bool bus, int index, WorldOrigin origin, GlobalPos body, OriginShift toAnchor, double stamp)
+        Traffic sim, Mover mover, int index, WorldOrigin origin, GlobalPos body, OriginShift toAnchor, double stamp)
     {
         float d = (float)origin.ToGlobal(car.Head).HorizontalDistanceTo(body);
         held.TryGetValue(car.Id, out var h);
@@ -166,7 +180,13 @@ public partial class TrafficNet : Node
             || theirs.At(car.Odo, car.Lateral).Pos.DistanceTo(toAnchor.Point(car.Head)) > OffPath;
         if (repath)
         {
-            float ahead = bus ? sim.BusPath(index, behind, PathAhead, 1f, _line, out int head) : sim.CarPath(index, behind, PathAhead, 1f, _line, out head);
+            int head;
+            float ahead = mover switch
+            {
+                Mover.Bus => sim.BusPath(index, behind, PathAhead, 1f, _line, out head),
+                Mover.Tram => sim.TramPath(index, behind, PathAhead, 1f, _line, out head),
+                _ => sim.CarPath(index, behind, PathAhead, 1f, _line, out head),
+            };
             // the line behind the head exactly `behind` m long by its geometry: the path's start is then behind m before the odometer
             TrafficPath.TrimBehind(_line, head, behind);
             for (int k = 0; k < _line.Count; k++) _line[k] = toAnchor.Point(_line[k]);

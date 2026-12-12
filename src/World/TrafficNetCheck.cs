@@ -62,7 +62,7 @@ public partial class TrafficNetCheck : Node
         {
             if (host.Sim is not { } sim) continue;
             Doors(sim);
-            if (sim.CarCount + sim.BusCount == 0) continue;
+            if (sim.CarCount + sim.BusCount + sim.TramCount == 0) continue;
             double at = sim.SteppedAt;
             if (double.IsNaN(_next)) _next = Math.Ceiling(at / Every) * Every;
             if (at < _next) continue;
@@ -73,6 +73,13 @@ public partial class TrafficNetCheck : Node
                 var p = origin.ToGlobal(car.Head).Ecef;
                 var q = origin.ToGlobal(car.Head + car.Forward).Ecef;
                 Log($"truth {F(at)} {car.Id} {F(p.X)} {F(p.Y)} {F(p.Z)} {F(q.X - p.X)} {F(q.Y - p.Y)} {F(q.Z - p.Z)} {F(car.Speed)} r{id} {F(sim.ClockBehind)}");
+            }
+            for (int i = 0; i < sim.TramCount; i++)
+            {
+                var car = sim.TramAt(i).Car;
+                var p = origin.ToGlobal(car.Head).Ecef;
+                var q = origin.ToGlobal(car.Head + car.Forward).Ecef;
+                Log($"truth {F(at)} {car.Id} {F(p.X)} {F(p.Y)} {F(p.Z)} {F(q.X - p.X)} {F(q.Y - p.Y)} {F(q.Z - p.Z)} {F(car.Speed)} r{id} {F(sim.ClockBehind)} tram");
             }
             for (int i = 0; i < sim.BusCount; i++)
             {
@@ -103,6 +110,15 @@ public partial class TrafficNetCheck : Node
             // (lag: how far the sim's time is behind the clock, catching up: the clock's now is when it was decided and sent)
             Log($"doors {F(sim.SteppedAt)} {bus.Car.Id} {(bus.Doors ? 1 : 0)} lag {F(sim.ClockBehind)} line {bus.Line} trip {bus.Trip} minute {F(sim.SteppedAt % 3600 / 60)}");
         }
+        // the timetabled trams' too (#2062 P4)
+        for (int i = 0; i < sim.TramCount; i++)
+        {
+            var tram = sim.TramAt(i);
+            if (tram.Line < 0) continue;
+            if (_doors.TryGetValue(tram.Car.Id, out bool was) ? was == tram.Doors : !tram.Doors) { _doors[tram.Car.Id] = tram.Doors; continue; }
+            _doors[tram.Car.Id] = tram.Doors;
+            Log($"doors {F(sim.SteppedAt)} {tram.Car.Id} {(tram.Doors ? 1 : 0)} lag {F(sim.ClockBehind)} tram line {tram.Line} trip {tram.Trip} minute {F(sim.SteppedAt % 3600 / 60)}");
+        }
     }
 
     /// <summary>A client: each held bus's doors as it draws them, now.</summary>
@@ -118,8 +134,11 @@ public partial class TrafficNetCheck : Node
         }
     }
 
-    /// <summary>With buses (<c>--busline</c>): the clients run this long (s of the simulation clock) for a trip to pass its stops.</summary>
-    private static readonly double BusSeconds = CmdArgs.Has("--busline") ? CmdArgs.Double("--seconds") ?? 420 : 0;
+    /// <summary>
+    /// With buses (<c>--busline</c>) or trams (<c>--seconds</c> on a world with tram lines, #2062 P4): the clients run this long (s of the
+    /// simulation clock) for a trip to pass its stops.
+    /// </summary>
+    private static readonly double BusSeconds = CmdArgs.Double("--seconds") ?? (CmdArgs.Has("--busline") ? 420 : 0);
 
     public override void _Process(double delta)
     {

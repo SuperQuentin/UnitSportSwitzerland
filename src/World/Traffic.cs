@@ -597,7 +597,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (_rides is not null || _riders.Count > 0)
             StepMovers(MoverKind.Rider, GeneratorsOnly ? null : _rides, focus, dt, GeneratorsOnly ? int.MaxValue : Want(MoverKind.Rider, night));
         mode = ModeTime(MoverKind.Rider, mode, _riders.Count);
-        if (_tramLines is not null || _trams.Count > 0) StepTrams(focus, dt, Want(MoverKind.Tram, night));
+        if (!_tramsFromServer && (_tramLines is not null || _trams.Count > 0)) StepTrams(focus, dt, Want(MoverKind.Tram, night));
         ModeTime(MoverKind.Tram, mode, _trams.Count);
         StepDebugDraw(delta);
         StepBusDebug(delta);
@@ -2589,30 +2589,48 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// <summary>Car <paramref name="i"/> of <see cref="CarCount"/>, as the server sends it.</summary>
     public NetCar CarAt(int i) => NetOf(_cars[i]);
 
-    private static NetCar NetOf(Vehicle c)
+    private static NetCar NetOf(Vehicle c) => NetOf(c, CarLine);
+
+    /// <summary>
+    /// What a peer is sent of <paramref name="c"/> (#2062): its head is its first unit's middle, <see cref="Vehicle.Offsets"/>[0] behind
+    /// the route's head (a car's and a bus's 0, a tram's half its head section), and its odometer counts there; its offset is from the
+    /// line its path follows (<see cref="PathOf"/>, each leg's line pushed aside by <paramref name="line"/>).
+    /// </summary>
+    private static NetCar NetOf(Vehicle c, LineOffset line)
     {
-        var (_, dir) = c.Route.At(0f);
+        float shift = c.HeadShift;
+        var (_, dir) = c.Route.At(shift);
         var right = new Vector3(-dir.Z, 0f, dir.X);
-        // from the line CarPath sends (the lane line under the body), not its leg's: a road's line is its centre, a junction path's
+        // from the line PathOf sends (the lane line under the body), not its leg's: a road's line is its centre, a junction path's
         // the lane, and across a join the body is on both
         float lateral = right.LengthSquared() > 1e-6f
-            ? (c.Head - BodyLine(c.Route, 0f, c.HalfOf(0), c.Habit)).Dot(right.Normalized()) : 0f;
-        return new NetCar(c.Id, c.Look, c.Head, dir, c.Speed, c.Odo, lateral, c.Holding, c.Yield);
+            ? (c.Head - BodyLine(c.Route, shift, c.HalfOf(0), c.Habit, line)).Dot(right.Normalized()) : 0f;
+        return new NetCar(c.Id, c.Look, c.Head, dir, c.Speed, c.Odo - shift, lateral, c.Holding, c.Yield);
     }
+
+    /// <summary>How far right of a leg's own line a vehicle of <paramref name="habit"/> keeps on it (m).</summary>
+    private delegate float LineOffset(LaneEdge edge, bool forward, uint habit);
+
+    /// <summary>A car's (and a bus's) line: its usual place right of a road's centre, a junction path's lane itself.</summary>
+    private static readonly LineOffset CarLine = KeepRight;
+
+    /// <summary>A tram's line: its track's offset from the edge (<see cref="TramLateralOf"/>).</summary>
+    private static readonly LineOffset TramLine = (e, _, _) => TramLateralOf(e);
 
     /// <summary>
     /// The line of car <paramref name="i"/>'s route from <paramref name="behind"/> m behind its head to as far ahead as its legs are
     /// chosen (at most <paramref name="ahead"/> m), a point every <paramref name="step"/> m, into <paramref name="into"/>; returns the
     /// metres it covers ahead of the head.
     /// </summary>
-    public float CarPath(int i, float behind, float ahead, float step, List<Vector3> into, out int head) => PathOf(_cars[i], behind, ahead, step, into, out head);
+    public float CarPath(int i, float behind, float ahead, float step, List<Vector3> into, out int head) => PathOf(_cars[i], behind, ahead, step, into, out head, CarLine);
 
-    private static float PathOf(Vehicle v, float behind, float ahead, float step, List<Vector3> into, out int head)
+    private static float PathOf(Vehicle v, float behind, float ahead, float step, List<Vector3> into, out int head, LineOffset line)
     {
         into.Clear();
         var r = v.Route;
-        // what is chosen ahead: the rest of this leg and the legs after it
-        float known = r.Legs[r.Leg].Edge.Length - r.Arc;
+        // from the first unit's middle (NetOf's head), as far ahead as is chosen: the rest of this leg and the legs after it
+        float shift = v.HeadShift;
+        float known = r.Legs[r.Leg].Edge.Length - r.Arc + shift;
         for (int k = r.Leg + 1; k < r.Legs.Count; k++) known += r.Legs[k].Edge.Length;
         float to = Mathf.Min(ahead, known);
         uint habit = v.Habit;
@@ -2622,27 +2640,29 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         // a join as the car does instead of stepping sideways (a sent offset from a step's turned line put a swerving car 2.6 m off)
         float half = v.HalfOf(0);
         int back = Mathf.CeilToInt(behind / step);
-        for (int k = back; k > 0; k--) into.Add(BodyLine(r, k * step, half, habit));
+        for (int k = back; k > 0; k--) into.Add(BodyLine(r, shift + k * step, half, habit, line));
         head = into.Count;
-        for (float d = 0f; d < to; d += step) into.Add(BodyLine(r, -d, half, habit));
-        into.Add(BodyLine(r, -to, half, habit));
+        for (float d = 0f; d < to; d += step) into.Add(BodyLine(r, shift - d, half, habit, line));
+        into.Add(BodyLine(r, shift - to, half, habit, line));
         return to;
     }
 
-    private static Vector3 BodyLine(Route r, float back, float half, uint habit) => (LaneLine(r, back - half, habit) + LaneLine(r, back + half, habit)) * 0.5f;
+    private static Vector3 BodyLine(Route r, float back, float half, uint habit, LineOffset line) =>
+        (LaneLine(r, back - half, habit, line) + LaneLine(r, back + half, habit, line)) * 0.5f;
 
     /// <summary>
-    /// The line a car of <paramref name="habit"/> keeps on its route <paramref name="back"/> m behind its head: each leg's line pushed
-    /// right by the car's usual offset on that leg (a road's line is its centre; a junction path's is the lane itself, offset 0),
-    /// so it runs on through the joins and a car on it has no offset but a lane change's or a pull's (#2062 P3).
+    /// The line a vehicle of <paramref name="habit"/> keeps on its route <paramref name="back"/> m behind its head: each leg's line pushed
+    /// right by its usual offset on that leg (<paramref name="line"/>: a car's on a road from its centre, on a junction path 0; a
+    /// tram's its track's), so it runs on through the joins and a vehicle on it has no offset but a lane change's or a pull's (#2062 P3).
     /// </summary>
-    private static Vector3 LaneLine(Route r, float back, uint habit)
+    private static Vector3 LaneLine(Route r, float back, uint habit, LineOffset line)
     {
         var (p, dir, leg) = r.AtLeg(back);
         var (edge, forward) = r.Legs[leg];
         var side = new Vector3(-dir.Z, 0f, dir.X);
-        return side.LengthSquared() > 1e-6f ? p + side.Normalized() * KeepRight(edge, forward, habit) : p;
+        return side.LengthSquared() > 1e-6f ? p + side.Normalized() * line(edge, forward, habit) : p;
     }
+
     /// <summary>Cars driving an edge against its stored or inferred one-way direction (must stay 0).</summary>
     public int WrongWayCars => _cars.Count(c => c.Route.Edge.OneWay != 0 && c.Route.Forward != c.Route.Edge.OneWay > 0);
     public int OneWayEdges => _roads?.Edges.Count(e => e.OneWay != 0) ?? 0;
@@ -2730,6 +2750,10 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         /// <summary>#2062 P3: the server's id for it, what it looks like (a car: paint index, <see cref="CarLookVan"/>), metres driven along its route.</summary>
         public uint Id;
         public ushort Look;
+        /// <summary>A tram's build, livery and end sections' half lengths, as the server sends it (#2062 P4).</summary>
+        public TramConsist Consist;
+        public uint Livery;
+        public float HeadHalf, TailHalf;
         public float Odo;
         /// <summary>World velocity of the head (from where it was last step), for a racer's sensing.</summary>
         public Vector3 Vel;
@@ -2802,6 +2826,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         }
 
         private static Vector3 Side(Vector3 dir) => new Vector3(-dir.Z, 0, dir.X).Normalized();
+
+        /// <summary>Its first unit's middle behind the route's head (m): a car's and a bus's 0, a tram's half its head section.</summary>
+        public float HeadShift => Offsets.Length > 0 ? Offsets[0] : 0f;
 
         /// <summary>Unit <paramref name="i"/>'s half span between the ends <see cref="Place"/> puts on the route (m).</summary>
         public float HalfOf(int i) => Halves is { } halves ? halves[i] : UnitHalf > 0f ? UnitHalf : i == 0 && Units.Length == 1 ? 1.4f : 8f;
