@@ -208,12 +208,23 @@ public sealed class LambertConformalSource : ISourceProjection
 /// Switzerland that states no better one. Canada's CGVD2013 is defined by CGG2013a, which differs from EGM2008 by
 /// decimetres, smoothly (no seam inside a region); it is added only if a lake or a seam shows it (the plan's call).
 /// </summary>
-public sealed class Egm2008SeaLevel : ISeaLevel
+/// <remarks>
+/// Gridded (<see cref="IGriddedSeaLevel"/>): bilinear in a 0.25° grid, so kinked at its lines (43° N crosses London);
+/// <see cref="LeafTransform"/> interpolates the latitude and longitude and reads the grid at every point, so two frames
+/// agree on a shared edge to a micrometre (interpolating the undulation itself missed by a few µm there). The longitude
+/// is not continuous across ±180°: a leaf straddling the antimeridian (Fiji, Chukotka) needs it unwrapped first.
+/// </remarks>
+public sealed class Egm2008SeaLevel : IGriddedSeaLevel
 {
     public static readonly Egm2008SeaLevel Instance = new();
 
     public double Undulation(double latDeg, double lonDeg) =>
         Egm2008.Available ? Egm2008.Undulation(latDeg, lonDeg) : throw new InvalidOperationException("the EGM2008 grid is not in this build");
+
+    /// <summary>No smooth part: the grid is read at the latitude (a) and longitude (b).</summary>
+    public (double Smooth, double A, double B) Split(double latDeg, double lonDeg) => (0, latDeg, lonDeg);
+
+    public double Grid(double a, double b) => Undulation(a, b);
 }
 
 /// <summary>

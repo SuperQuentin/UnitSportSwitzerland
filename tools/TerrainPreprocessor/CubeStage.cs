@@ -29,6 +29,12 @@ public static class CubeStage
     {
         public List<string> In { get; } = new();
         public List<string> Dems { get; } = new();
+        /// <summary><c>--geo-dem [GRID@]PATH[,dz]</c>: elevation models anywhere on Earth, by latitude and longitude (#2195).</summary>
+        public List<string> GeoDems { get; } = new();
+        /// <summary><c>--cube-geo-points CSV</c>: reference heights (lat,lon,height above EGM2008) the check holds the leaves to (#2195).</summary>
+        public List<string> GeoPoints { get; } = new();
+        /// <summary><c>--cube-geo-box S,W,N,E</c> (degrees): only the leaves whose probes fall inside (#2195).</summary>
+        public (double S, double W, double N, double E)? GeoBox;
         public string? Out, Cache, Tlm, Buildings, Terr;
         public int Level = 14, Bits = -1, Bundle = -1, CacheTiles = 300, Jobs = Environment.ProcessorCount;
         public (double MinE, double MinN, double MaxE, double MaxN)? Box;
@@ -46,6 +52,13 @@ public static class CubeStage
                 case "--cube": break;
                 case "--in": o.In.Add(args[++i]); break;
                 case "--dem": o.Dems.Add(args[++i]); break;
+                case "--geo-dem": o.GeoDems.Add(args[++i]); break;
+                case "--cube-geo-points": o.GeoPoints.Add(args[++i]); break;
+                case "--cube-geo-box":
+                    var g = args[++i].Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+                    if (g.Length != 4 || g[0] >= g[2] || g[1] >= g[3]) { Console.Error.WriteLine("--cube-geo-box S,W,N,E (degrees)"); return 2; }
+                    o.GeoBox = (g[0], g[1], g[2], g[3]);
+                    break;
                 case "--rgealti": o.Dems.Add("lambert93," + args[++i] + ",-0.28"); break;
                 case "--cube-out": o.Out = args[++i]; break;
                 case "--cube-cache": o.Cache = args[++i]; break;
@@ -89,21 +102,26 @@ public static class CubeStage
             var p = d.Split(',');
             dems.Add(new ForeignDem(DemProjection.Parse(p[0]), p[1], p.Length > 2 ? double.Parse(p[2], CultureInfo.InvariantCulture) : 0) { Jobs = o.Jobs, CacheBytes = 2048L << 20 });
         }
-        var src = new CubeHeightSource(swiss, dems);
+        var geo = o.GeoDems.Select(GeoDem.Parse).ToList();
+        var src = new CubeHeightSource(swiss, dems, geo);
         Console.WriteLine($"cube: level {o.Level}, {1 << o.Bits} cells a tile, bundles at level {o.Bundle}; "
-            + $"swissALTI3D {string.Join(" + ", swiss.Select(s => $"{s.Tiles.Count} tiles at {s.Spacing.ToString(CultureInfo.InvariantCulture)} m"))}, {dems.Count} foreign DEM(s)");
+            + $"swissALTI3D {string.Join(" + ", swiss.Select(s => $"{s.Tiles.Count} tiles at {s.Spacing.ToString(CultureInfo.InvariantCulture)} m"))}, {dems.Count} foreign DEM(s)"
+            + string.Concat(geo.Select(g => $", {g.Name} ({g.FileCount} file(s))")));
 
         if (o.Dump != null) return CubeCheck.Dump(o, CubeKey.Parse(o.Dump));
         if (o.CheckOnly) return CubeCheck.Run(o, src);
 
         var sw = Stopwatch.StartNew();
-        var (keys, french) = SelectTiles(o, swiss, dems);
-        var driver = new FrameDriver(keys, 0, SwissSeaLevel.Instance, o.Bundle);
+        var (keys, french) = SelectTiles(o, swiss, dems, geo);
+        if (keys.Count == 0) { Console.Error.WriteLine("cube: no leaf has data under it (check --cube-box / --cube-geo-box)"); return 1; }
+        // a region of geo sources alone works above their sea level (EGM2008); Switzerland's stays LHN95
+        var driver = new FrameDriver(keys, 0, src.GeoOnly ? geo[0].Crs.SeaLevel : SwissSeaLevel.Instance, o.Bundle);
         Console.WriteLine($"cube: {keys.Count} tiles to build ({french.Count} with foreign data) in {driver.Frames.Count} frames, chosen in {sw.Elapsed.TotalSeconds:F1} s");
 
         var sources = new List<string>();
         foreach (var s in swiss) sources.Add($"swissALTI3D {s.Spacing.ToString(CultureInfo.InvariantCulture)} m (LHN95 -> WGS84 by SwissGeodesy)");
         foreach (var d in dems) sources.Add($"{d.Name} (dz {d.OffsetZ.ToString(CultureInfo.InvariantCulture)} m)");
+        foreach (var g in geo) sources.Add($"{g.Name} (heights over its sea level, {g.Crs.SeaLevel.GetType().Name}, to the ellipsoid)");
 
         SqliteConnection? tlm = o.Tlm != null ? GeoPackageReader.Open(o.Tlm) : null;
         SqliteConnection? b3d = o.Buildings != null ? GeoPackageReader.Open(o.Buildings) : null;
@@ -205,9 +223,10 @@ public static class CubeStage
     /// data, a 100 m lattice of probe points, each giving the cell it falls in (<see cref="FrameDriver.LeavesUnderLv95"/>).
     /// The second set is the cells with foreign data (for BD TOPO).
     /// </summary>
-    private static (HashSet<CubeKey> Keys, HashSet<CubeKey> Foreign) SelectTiles(Options o, List<SwissAltiSource> swiss, List<ForeignDem> dems)
+    private static (HashSet<CubeKey> Keys, HashSet<CubeKey> Foreign) SelectTiles(Options o, List<SwissAltiSource> swiss, List<ForeignDem> dems, List<GeoDem> geo)
     {
         var keys = FrameDriver.LeavesUnderLv95(swiss.SelectMany(s => s.Tiles).Distinct(), o.Level, o.Box);
+
         var foreign = new HashSet<CubeKey>();
         foreach (var dem in dems)
         {
@@ -217,6 +236,14 @@ public static class CubeStage
             foreign.UnionWith(FrameDriver.LeavesUnderLv95(tiles, o.Level, o.Box));
         }
         keys.UnionWith(foreign);
+        if (o.GeoBox is { } q)
+        {
+            // the Swiss and foreign leaves kept to the box too, by their centres
+            keys.RemoveWhere(k => k.Centre is var c && (c.LatDeg < q.S || c.LatDeg > q.N || c.LonDeg < q.W || c.LonDeg > q.E));
+            foreign.IntersectWith(keys);
+        }
+        // the geo sources state their own coverage, probing their own grids (#2195)
+        foreach (var g in geo) keys.UnionWith(g.Leaves(o.Level, o.GeoBox));
         return (keys, foreign);
     }
 

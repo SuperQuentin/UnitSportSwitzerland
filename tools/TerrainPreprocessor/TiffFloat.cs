@@ -29,6 +29,8 @@ public sealed class TiffFloat : IDisposable
     /// <summary>Geographic position of pixel (0,0)'s centre and the pixel size, from the GeoTIFF tags.</summary>
     public double OriginX, OriginY, PixelX, PixelY;
     public float? NoData;
+    /// <summary>The CRS's EPSG code from the geokeys (ProjectedCSTypeGeoKey, else GeographicTypeGeoKey), if stated (#2195).</summary>
+    public int? Epsg;
 
     private bool _bigEndian, _tiled;
     private int _compression, _predictor, _tileW, _tileH, _rowsPerStrip;
@@ -54,6 +56,13 @@ public sealed class TiffFloat : IDisposable
     {
         int rowBytes = BlockW * 4;
         var raw = new byte[(long)rowBytes * BlockH];
+        if (_tiled && _counts[by * ((Width + _tileW - 1) / _tileW) + bx] == 0)
+        {
+            // a sparse tile (never written; GDAL's COGs leave empty ones so): nodata where the file has one, as GDAL reads it
+            var empty = new float[BlockW * BlockH];
+            if (NoData is { } nd) Array.Fill(empty, nd);
+            return empty;
+        }
         if (_tiled)
             DecodeChunk(by * ((Width + _tileW - 1) / _tileW) + bx, raw);
         else
@@ -226,7 +235,11 @@ public sealed class TiffFloat : IDisposable
         // GTRasterTypeGeoKey (1025): 1 = the tie point is a pixel's corner, 2 = its centre
         int rasterType = 1;
         for (int k = 4; k + 3 < geoKeys.Length; k += 4)
+        {
             if (geoKeys[k] == 1025 && geoKeys[k + 1] == 0) rasterType = (int)geoKeys[k + 3];
+            if (geoKeys[k] == 3072 && geoKeys[k + 1] == 0 && geoKeys[k + 3] is > 0 and < 32767) Epsg = (int)geoKeys[k + 3];
+            if (geoKeys[k] == 2048 && geoKeys[k + 1] == 0 && geoKeys[k + 3] is > 0 and < 32767) Epsg ??= (int)geoKeys[k + 3];
+        }
         PixelX = scale[0];
         PixelY = scale[1];
         double half = rasterType == 2 ? 0 : 0.5;
