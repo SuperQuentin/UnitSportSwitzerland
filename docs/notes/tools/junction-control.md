@@ -96,7 +96,8 @@ signs do. `PointPropType` 12 is #2223's `OtmSign`.
 
 ### 4. The JSON export (web sim, `roadgen-json-export`)
 
-Additive, written only where present, so a Swiss export keeps its bytes:
+Additive, written only where present. A Swiss export keeps its bytes except for the header's `aspect` enum list,
+which gains `"flashingGreen":6,"flashingDontWalk":7` (measured on the test region: that is the whole difference):
 - a car lane leaving a road end that carries a control: `control: {junction, source, arm, stopBack?, rightOnRed?,
   leftOnRed?, noTurnOnRedSign?, bans?: [{moves, windows: [{days, from, to}]}]}`, the enum names camel-cased
   (`"twoWayStop"`, `"allWayStop"`, `"firstToArrive"`, `"signal"`, `"priority"`; arm `"free"`, `"yield"`, `"stop"`,
