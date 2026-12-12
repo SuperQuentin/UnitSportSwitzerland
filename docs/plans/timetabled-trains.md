@@ -19,6 +19,19 @@ What this builds on, all merged:
 
 ## 1. Data: rail lines from GTFS (phase T1)
 
+**Status (Dec 12 2026): done**, `feat/76-train-lines-data`. Measured and decided in T1:
+- The Swiss feed names Romandie's lines by `route_short_name` (`R1`-`R9` for the Vaud RER, renamed from S; `RE33`; `IR90`;
+  the Léman Express `RL1`-`RL7` in SBB's rows), not `trip_short_name`. A short name repeats across the country, so only the
+  route rows stopping in the region are read.
+- The region rule for trains: the stops from the first in the region to the last (not 80% of the line), so a line through
+  Lausanne to Brig keeps its Léman part.
+- The route is TLM's axes, no OSM fallback needed (stops at most 4 m off them on D:).
+- Through-running: one pattern per direction, the GTFS direction's main stop sequence.
+- Platform numbers: the sector letters are dropped (`3AB` → `3`). OSM numbers a halt's line tracks 106/206 where the timetable
+  says 1/2, so a third of the stops find their platform by place (within 20 m of the GTFS platform point), not by number: T2's
+  mapping does the same.
+- D: (20 Jan 2026, 10:00): 14 lines, 222 stops, all matched; `docs/notes/tools/transit-lines.md` has the numbers.
+
 The same command and model as the buses: `TerrainPreprocessor --transit ... --transit-line <agency>:<line>` (or the list
 file), written into `<chunks>/transit_lines.json`.
 
