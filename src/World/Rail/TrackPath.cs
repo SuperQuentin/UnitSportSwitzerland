@@ -129,6 +129,19 @@ public sealed class TrackPath
     }
 
     /// <summary>
+    /// A timetabled service's route (#76 T3): given the leg the path ends on and the moves off it, the move to take (its index),
+    /// or -1 where the driver's <see cref="Choice"/> decides. Set or cleared through <see cref="SetFollow"/>.
+    /// </summary>
+    public Func<TrackLeg, List<TrackMove>, int>? Follow { get; private set; }
+
+    /// <summary>Follows a service's route from the next leg on (the legs planned past the head's leg are planned again).</summary>
+    public void SetFollow(Func<TrackLeg, List<TrackMove>, int>? follow)
+    {
+        Follow = follow;
+        if (Leg + 1 < Legs.Count) { Legs.RemoveRange(Leg + 1, Legs.Count - Leg - 1); _via.RemoveRange(Leg + 1, _via.Count - Leg - 1); }
+    }
+
+    /// <summary>
     /// The facing switches ahead of the head within <paramref name="within"/> metres, on the legs planned: how far, which, and the
     /// route set (straight or diverging), with its diverging speed.
     /// </summary>
@@ -305,7 +318,8 @@ public sealed class TrackPath
     {
         _net.Next(Legs[^1], _moves);
         if (_moves.Count == 0) return false;
-        var move = Pick(_moves, Legs[^1]);
+        int follow = Follow?.Invoke(Legs[^1], _moves) ?? -1;
+        var move = follow >= 0 && follow < _moves.Count ? _moves[follow] : Pick(_moves, Legs[^1]);
         Legs.Add(move.Leg);
         _via.Add((move.Role, move.SwitchId, move.DivergingKmh));
         return true;

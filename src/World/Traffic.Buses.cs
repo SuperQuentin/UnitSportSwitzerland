@@ -115,6 +115,8 @@ public partial class Traffic
         public int MappingEpoch;
         public IReadOnlyList<BusLine>? MappingLines;
         public readonly HashSet<long> Live = new();
+        /// <summary>AI trains dropped because a driver took their trip (#76 T3).</summary>
+        public int TakenAway;
         public readonly Dictionary<long, double> Done = new();
         public double SpawnAt;
         public int Spawned, Dropped, Stuck, Snaps;
@@ -225,6 +227,8 @@ public partial class Traffic
         public readonly List<float> LegStart = new();
         public readonly List<float> TableLane = new(), TableLine = new();
         public float[] StopLane = [];
+        /// <summary>A train line's (#76 T3): how far each stop's platform runs on past its board (m; NaN unmapped): past it, a stop overrun.</summary>
+        public float[] PlatformBeyond = [];
         /// <summary>How long it took (ms), and why it stopped short of the route's end (null: it did not).</summary>
         public double Ms;
         public string? Stopped;
@@ -738,9 +742,12 @@ public partial class Traffic
             ride.Holding = false;
             BusDue(b, ride, now);
             float far = FromFoci(b.Head, focus);
+            // a trip a driver took (#76 T3): its AI copy goes at once
+            bool taken = set.Train && TakenByADriver(ride.Map, ride.Run);
+            if (taken) set.TakenAway++;
             // a bus with riders aboard (#2105 B1b) is never dropped for being far or stuck: its riders are where it is
             bool boarded = BoardedBus(b);
-            if (!ride.Done && !ride.Left && (boarded || far < (set.Train ? TimedTrainDespawn : BusDespawn) && b.Stuck < 30f))
+            if (!ride.Done && !ride.Left && !taken && (boarded || far < (set.Train ? TimedTrainDespawn : BusDespawn) && b.Stuck < 30f))
             {
                 if (!set.Tram && !set.Train) FollowWire(b, ride);
                 BusCatchUp(b, ride, now, focus);
@@ -749,7 +756,7 @@ public partial class Traffic
             if (ride.Done) set.Done[ride.Key] = now;
             if (b.Stuck >= 30f) set.Stuck++;
             if (set.Dropped < 20)
-                GD.Print($"[{set.Word}] dropped {ride.Map.Line.Name} trip {ride.Key}: {(ride.Done ? "done" : ride.Left ? "off its piece" : b.Stuck >= 30f ? "stuck" : "far")} at {ride.Map.LineOf(BusLaneFront(b)):F0} m along, next stop {ride.Next}, {far:F0} m from the view");
+                GD.Print($"[{set.Word}] dropped {ride.Map.Line.Name} trip {ride.Key}: {(ride.Done ? "done" : ride.Left ? "off its piece" : taken ? "taken by a driver" : b.Stuck >= 30f ? "stuck" : "far")} at {ride.Map.LineOf(BusLaneFront(b)):F0} m along, next stop {ride.Next}, {far:F0} m from the view");
             set.Dropped++;
             set.Live.Remove(ride.Key);
             foreach (var u in b.Units) _byBody.Remove(u.GetInstanceId());
@@ -773,6 +780,7 @@ public partial class Traffic
                 if (!BusService.Runs(run.Trip, BusSkyHourAt(map.Line.Timetable.ArriveAt(run, 0)))) continue;
                 long key = BusKey(map, run);
                 if (set.Live.Contains(key) || set.Done.ContainsKey(key)) continue;
+                if (set.Train && TakenByADriver(map, run)) continue;
                 if (set.Train) SpawnTimedTrain(map, run, key, now, focus);
                 else if (set.Tram) SpawnTimedTram(map, run, key, now, focus);
                 else SpawnBus(map, run, key, now, focus);

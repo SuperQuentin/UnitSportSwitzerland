@@ -375,6 +375,7 @@ public partial class ControlsHelp : CanvasLayer
             new("Reverser: forward / back, standing", Keys: "{shift_up} / {shift_down}", Pad: "{shift_up} / {shift_down}"),
             new("Doors, standing", PlayerInput.CarDoor),
             new("Horn (hold): the high tone, then the low", PlayerInput.Horn),
+            new("Standing at a platform: take the soonest timetabled trip leaving it; in service, twice: end it (VR: the desk's service button)", PlayerInput.EngineToggle),
             new("Answer the deadman (any control does too)", PlayerInput.TuckBoost),
             new("Cab view (chase, cab with your body, cab without)", PlayerInput.CameraToggle),
         }),
