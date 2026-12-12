@@ -48,6 +48,9 @@ rail graph: a dedicated server builds no `Traffic`, so no rail network or mapped
   stops on and a trip within 15 min, the train's head put there (`FootPlayer.PutNextAt`, the check's seam: the nearest track
   may be the next platform's), the soonest trip taken, its AI copy gone, `TrainDriver.Service` drives; RESULT ok when every
   stop is rated with the head within 2 m and not late. About 25 min wall at Lausanne (an 8 min wait for the departure).
+- Online the timetable's phase is the server's wall clock: the check takes, within 3 km of `--at`, the board whose trip
+  leaves soonest (up to an hour) and waits on the platform until it is 10 min away (the cab lists 15 min).
+- A driven train is 8 m in the interest rules (`Net/Interest.SizeOf`): seen from about 4 km, not the walker's 1 km.
 - `tools/trainservicenetcheck.sh` (`TRAINSERVICE_TRANSIT=` a dir with T1's `transit_lines.json`): server + A (the check) + B
   (`--trainservicenet B`, `TrainServiceNetCheck`): the record arrives and goes, no AI copy runs while taken, A's train seen
   standing at three boards.
