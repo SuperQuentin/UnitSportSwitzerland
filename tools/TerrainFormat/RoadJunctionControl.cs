@@ -46,9 +46,9 @@ public enum ArmControl : byte
 public enum ArmFlags : byte
 {
     None = 0,
-    /// <summary>Cars in the rightmost lane may turn right on a red after stopping, yielding to walkers and traffic (HTA s. 144(19)).</summary>
+    /// <summary>Cars in the rightmost lane may turn right on a red after stopping, yielding to walkers and traffic (HTA s. 144(19)(a)).</summary>
     RightOnRed = 1,
-    /// <summary>A one-way into a one-way: the left turn on a red, the same way (HTA s. 144(19.1)).</summary>
+    /// <summary>A one-way into a one-way: the left turn on a red, the same way (HTA s. 144(19)(b)).</summary>
     LeftOnRed = 2,
     /// <summary>A NO RIGHT TURN ON RED sign (OTM Book 5 Rb-79) stands on this approach; it is why <see cref="RightOnRed"/> is not set.</summary>
     NoTurnOnRedSign = 4,
@@ -56,7 +56,8 @@ public enum ArmFlags : byte
 
 /// <summary>
 /// A window of a timed rule (#2231): the days it holds (Monday bit 0 ... Sunday bit 6) and its minutes of the local day,
-/// <see cref="From"/> inclusive to <see cref="To"/> exclusive; <c>To &lt; From</c> runs past midnight (from the named day into the next).
+/// <see cref="From"/> inclusive to <see cref="To"/> exclusive; <c>To &lt; From</c> runs past midnight (from the named day into the next),
+/// <c>To == From</c> is the whole day.
 /// </summary>
 public readonly record struct TimeWindow(byte Days, ushort From, ushort To)
 {
@@ -67,11 +68,78 @@ public readonly record struct TimeWindow(byte Days, ushort From, ushort To)
     {
         int day = ((int)local.DayOfWeek + 6) % 7;   // Monday 0
         int minute = local.Hour * 60 + local.Minute;
-        if (From <= To) return (Days & (1 << day)) != 0 && minute >= From && minute < To;
+        if (From == To) return (Days & (1 << day)) != 0;
+        if (From < To) return (Days & (1 << day)) != 0 && minute >= From && minute < To;
         // past midnight: the evening part on a named day, the morning part on the day after one
         if (minute >= From) return (Days & (1 << day)) != 0;
         int before = (day + 6) % 7;
         return minute < To && (Days & (1 << before)) != 0;
+    }
+}
+
+/// <summary>
+/// The subset of OSM's <c>opening_hours</c> syntax a turn condition uses (#2231): rules of weekdays and time ranges, e.g.
+/// <c>Mo-Fr 07:00-09:00,15:00-18:00</c>, <c>Mo,We 7:00-9:00</c>, <c>Sa-Su 10:00-02:00</c>, <c>07:00-19:00</c> (every day).
+/// Rules may be split by <c>;</c> or by <c>,</c> (the region files write <c>;</c> as <c>,</c>). Anything else (holidays, months,
+/// sunrise, week numbers, <c>off</c>) gives null: the caller counts it and keeps the move, as an untimed graph did.
+/// </summary>
+public static class OpeningHours
+{
+    private static readonly string[] DayNames = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+
+    public static List<TimeWindow>? Parse(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var windows = new List<TimeWindow>();
+        byte days = TimeWindow.EveryDay, pending = 0;
+        foreach (var raw in text.Split([',', ';']))
+        {
+            var token = raw.Trim();
+            if (token.Length == 0) continue;
+            // a token: [days] [time range] ; days alone carry into the next token ("Mo,We 07:00-09:00")
+            int space = token.IndexOf(' ');
+            string head = space < 0 ? token : token[..space], rest = space < 0 ? "" : token[(space + 1)..].Trim();
+            if (Days(head) is { } d)
+            {
+                pending |= d;
+                if (rest.Length == 0) continue;
+                days = pending;
+                pending = 0;
+                token = rest;
+            }
+            else if (pending != 0) return null;   // days that no time followed
+            if (Range(token) is not var (from, to)) return null;
+            windows.Add(new TimeWindow(days, from, to));
+        }
+        return windows.Count == 0 || pending != 0 ? null : windows;
+    }
+
+    private static byte? Days(string s)
+    {
+        int dash = s.IndexOf('-');
+        int a = Array.IndexOf(DayNames, dash < 0 ? s : s[..dash]);
+        int b = dash < 0 ? a : Array.IndexOf(DayNames, s[(dash + 1)..]);
+        if (a < 0 || b < 0) return null;
+        byte bits = 0;
+        for (int i = a; ; i = (i + 1) % 7) { bits |= (byte)(1 << i); if (i == b) break; }   // Fr-Mo wraps over the weekend
+        return bits;
+    }
+
+    private static (ushort From, ushort To)? Range(string s)
+    {
+        int dash = s.IndexOf('-');
+        if (dash < 0 || Minute(s[..dash]) is not { } from || Minute(s[(dash + 1)..]) is not { } to) return null;
+        return (from, to == 24 * 60 ? (ushort)0 : to);   // 24:00 is the day's end: a window to midnight
+    }
+
+    private static ushort? Minute(string s)
+    {
+        var parts = s.Trim().Split(':');
+        if (parts.Length != 2 || !int.TryParse(parts[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int h)
+            || !int.TryParse(parts[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int m)
+            || parts[1].Length != 2 || h > 24 || m > 59 || h == 24 && m != 0)
+            return null;
+        return (ushort)(h * 60 + m);
     }
 }
 
