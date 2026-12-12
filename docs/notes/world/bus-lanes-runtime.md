@@ -89,3 +89,12 @@ drive them, take their junction paths on their own signal groups, and the cars k
   `RoadSide` (`WithoutPlannedAway`): a bus lane counts on a transition only where a `BusLane` strip goes that way, so buses no longer
   aim for a lane that is not planned and the probe splits the cars' seconds. Not yet done: the same rule at a mouth without a
   transition (an approach whose `LANE` record has no `Bus` lane while the road's attributes have one).
+- **Real Geneva after the D: rebuild of Dec 11 (#2163's, with #2112's junction bus lanes; TPG 8 only through `--transit-dir`, 600 s)**:
+  **ok**. Graph: 630 road edges with a bus lane, 344 bus paths, 163 transitions with a bus strip, 41 bus-only approaches. Buses in
+  their lane 83 % (466 of 564 s), 15 bus paths and 55 cars' paths taken, 27 stops at red (10 on a bus group), 0 red runs; cars
+  0.9 s in a bus lane (1 entry) of 2135 s on such roads; 16 arrivals, worst 32 s late. Towards Grand-Saconnex the bus took the bus
+  path at 23 of 23 junctions with one on its arm; towards Veyrier at 13 of 24 (8 have no bus path its way). The run needs
+  `--frame flat --globe off --systems terrain,traffic,physics`: with every system on it never reaches the check.
+- **Cars without buses** (Geneva, `--trafficcheck --traffic 60 --seconds 300`, an empty `--transit-dir`), this branch against main:
+  no regression. Both fail only on two cars standing body on body (68 s here, 171 s on main: an old fault), 26 against 19 km/h
+  average at the end, 0 red runs either way.
