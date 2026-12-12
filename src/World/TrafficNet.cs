@@ -10,7 +10,7 @@ namespace UnitSport.World;
 
 /// <summary>
 /// The server's traffic sent to its players (#2062 P3, <c>docs/plans/server-traffic.md</c> section 2.5), at
-/// <c>World/TrafficNet</c> on the server and every client. Cars first; trains, trams, walkers and riders are P4.
+/// <c>World/TrafficNet</c> on the server and every client. Cars, timetabled buses (P6) and trams (P4); trains, walkers and riders are still to come.
 /// <list type="bullet">
 /// <item><b>Server</b>: every <see cref="Round"/> s, for each player, the cars of its region's host (<see cref="ServerTraffic"/>)
 /// within <see cref="TrafficInterest.Range"/> of its body (hysteresis): a new one gets its <b>spawn</b> (kind, look) and its
