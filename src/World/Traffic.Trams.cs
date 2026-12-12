@@ -70,6 +70,9 @@ public partial class Traffic
         var (spot, _) = edge.Sample(arc);
         foreach (var t in _trams)
             if (MathX.Flat(t.Head - spot).Length() < TramSpawnClear) return;
+        // out of sight of every focus (a server's region has several players, #2062 P4)
+        foreach (var f in _foci)
+            if (MathX.Flat(f - spot).Length() < TramLook.SpawnMin) return;
         bool forward = edge.OneWay switch { 1 => true, -1 => false, _ => _rng.Next(2) == 0 };
         var lengths = _rng.Next(2) == 0 ? TramShort : TramLong;
         float length = TramGangway * (lengths.Length - 1);
@@ -203,6 +206,8 @@ public partial class Traffic
         tram.Speed = Mathf.MoveToward(tram.Speed, target, (target > tram.Speed ? TramAccel : TramHardBrake) * dt);
         var before = tram.Head;
         bool moved = route.Advance(tram.Speed * dt, next);
+        // its odometer, as a car's: the server sends its trams by it (#2062 P4)
+        tram.Odo += tram.Speed * dt;
         route.Trim(tram.Offsets[^1] + 20f);
         tram.Place(TramLateralFn);
         tram.Vel = dt > 0f ? MathX.Flat(tram.Head - before) / dt : Vector3.Zero;
@@ -384,5 +389,105 @@ public partial class Traffic
             foreach (var t in _trams) top = Mathf.Max(top, t.Speed);
             return top;
         }
+    }
+
+    // ---- the server's trams, as it sends them (#2062 P4) ----
+
+    /// <summary>How a tram is built, as a peer is told (<see cref="Net.TrafficWire.Spawn.Section"/>): the box sections short or long, or #2071's models.</summary>
+    public enum TramConsist : byte { BoxShort = 0, BoxLong = 1, Tango = 2, Flexity = 3 }
+
+    /// <summary>
+    /// A tram as the server sends it (#2062 P4): as a car (<see cref="NetCar"/>: its head is its head section's middle), its line (an
+    /// index into <see cref="TramLines"/>, -1 for a random tram) and trip, its consist, its livery (a random tram's), its doors (open
+    /// while a timetabled tram stands at a stop), its whole length.
+    /// </summary>
+    public readonly record struct NetTram(NetCar Car, int Line, int Trip, TramConsist Consist, uint Livery, bool Doors, float Length);
+
+    public int TramCount => _trams.Count;
+
+    /// <summary>Tram <paramref name="i"/> of <see cref="TramCount"/>, as the server sends it.</summary>
+    public NetTram TramAt(int i)
+    {
+        var t = _trams[i];
+        int line = -1, trip = 0;
+        bool doors = false;
+        if (t.Bus is { } ride)
+        {
+            for (int k = 0; k < TramLines.Count; k++)
+                if (ReferenceEquals(TramLines[k], ride.Map.Line)) { line = k; break; }
+            trip = ride.Run.Trip;
+            doors = !double.IsNaN(ride.StandSince);
+        }
+        return new NetTram(NetOf(t, TramLine), line, trip, t.Consist, t.Livery, doors, t.Offsets[^1] + t.TailHalf - t.Offsets[0] + t.HeadHalf);
+    }
+
+    /// <summary><see cref="CarPath"/> for tram <paramref name="i"/>: on its track's line, from its head section's middle.</summary>
+    public float TramPath(int i, float behind, float ahead, float step, List<Vector3> into, out int head) =>
+        PathOf(_trams[i], behind, ahead, step, into, out head, TramLine);
+
+    /// <summary>
+    /// The server's trams are drawn from what it sends (#2062 P4): this client runs none of its own, timetabled or random (and drops
+    /// those it had).
+    /// </summary>
+    public bool TramsFromServer
+    {
+        get => _tramsFromServer;
+        set
+        {
+            _tramsFromServer = value;
+            if (!value) return;
+            foreach (var t in _trams)
+            {
+                foreach (var u in t.Units) _byBody.Remove(u.GetInstanceId());
+                t.Free();
+            }
+            _trams.Clear();
+            _tramSet.Vehicles.Clear();
+            _tramSet.Live.Clear();
+        }
+    }
+    private bool _tramsFromServer;
+
+    /// <summary>
+    /// A server's tram as a client draws it (#2062 P4, <see cref="TrafficView"/>): #2071's Tango or Flexity, each section its own solid
+    /// unit, its signs from <paramref name="line"/> and <paramref name="trip"/>; or the box sections, short or long, in
+    /// <paramref name="livery"/>. Each unit's middle behind the head section's middle in <paramref name="offsets"/>.
+    /// </summary>
+    internal static Node3D[] NetTramUnits(TramConsist consist, uint livery, BusLine? line, int trip, string name, Material body,
+        Material lamps, out float[] offsets, out Avatar.Transit.TransitVehicle? model)
+    {
+        model = null;
+        var kind = consist switch
+        {
+            TramConsist.Tango => Avatar.Transit.TransitVehicleKind.TramTango,
+            TramConsist.Flexity => Avatar.Transit.TransitVehicleKind.TramFlexity,
+            _ => (Avatar.Transit.TransitVehicleKind?)null,
+        };
+        if (kind is { } k && ModelUnits(k, TramLook.Drawn, name, out model) is { } units && model != null)
+        {
+            offsets = SectionOffsets(model.Spec, model.Spec.SectionLengths[0] * 0.5f);
+            if (line != null) model.SetDestination(line.Number, line.Colour, line.TextColour, line.Destination(trip));
+            return units;
+        }
+        model = null;
+        var lengths = consist == TramConsist.BoxShort || kind == Avatar.Transit.TransitVehicleKind.TramFlexity ? TramShort : TramLong;
+        units = new Node3D[lengths.Length];
+        offsets = new float[lengths.Length];
+        float back = 0f;
+        for (int i = 0; i < lengths.Length; i++)
+        {
+            offsets[i] = back + lengths[i] * 0.5f - lengths[0] * 0.5f;
+            back += lengths[i] + TramGangway;
+            var (mesh, lamp) = Avatar.TrafficModeMeshBuilder.TramSection((int)livery, lengths[i], i == 0, i == lengths.Length - 1,
+                i == lengths.Length / 2, i > 0);
+            var node = new AnimatableBody3D { SyncToPhysics = false, Name = $"{name}{i}" };
+            node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = mesh, MaterialOverride = body, VisibilityRangeEnd = TramLook.Drawn }));
+            node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = lamp, MaterialOverride = lamps, VisibilityRangeEnd = TramLook.Drawn }));
+            var size = new Vector3(TramLook.Size.X, TramLook.Size.Y, lengths[i]);
+            node.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Position = new Vector3(0f, size.Y * 0.5f, 0f) });
+            units[i] = node;
+        }
+        if (line != null) Avatar.TrafficBusMeshBuilder.TramSigns(units[0], lengths[0], units[^1], lengths[^1], line.Number, line.Destination(trip));
+        return units;
     }
 }

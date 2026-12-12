@@ -62,6 +62,9 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
     public IEnumerable<uint> Ids => _cars.Keys;
     public Vector3? DrawnAt(uint id, double t) => _cars.TryGetValue(id, out var c) ? Place(c, t, 0)?.Pos : null;
 
+    /// <summary>For checks: car <paramref name="id"/> is a bus or a tram (several units).</summary>
+    public bool Transit(uint id) => _cars.TryGetValue(id, out var c) && c.Offsets.Length > 1;
+
     /// <summary>For checks: whether car <paramref name="id"/> is a bus with its doors open now.</summary>
     public bool DoorsOpen(uint id) => _cars.TryGetValue(id, out var c) && c.Doors;
 
@@ -101,6 +104,7 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
         _quietedLocal = true;
         local.CarBudget = () => 0;
         local.BusesFromServer = true;
+        local.TramsFromServer = true;
         local.ClearAround(local.Focus?.Invoke() ?? Vector3.Zero, 100_000f);
     }
 
@@ -108,6 +112,7 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
     {
         if (_cars.ContainsKey(s.Id)) return;
         if (s.Kind is TrafficWire.Kind.Bus or TrafficWire.Kind.Trolleybus) { SpawnBus(s); return; }
+        if (s.Kind == TrafficWire.Kind.Tram) { SpawnTram(s); return; }
         bool van = s.Kind == TrafficWire.Kind.Van;
         var paint = TrafficMeshBuilder.Paints[Mathf.Clamp(s.Look, 0, TrafficMeshBuilder.Paints.Length - 1)];
         var (body, lamps) = TrafficMeshBuilder.Car(paint, van);
@@ -156,6 +161,24 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
             if (line != null) TrafficBusMeshBuilder.Signs(node, line.Number, line.Destination((int)s.Seed));
             (units, model) = ([node], null);
         }
+        foreach (var u in units)
+        {
+            u.Visible = false;
+            AddChild(u);
+        }
+        Took(s.Id, new Car { Units = units, Offsets = offsets, Model = model });
+    }
+
+    /// <summary>
+    /// A tram (#2062 P4): a timetabled one's line (the spawn's look, an index into the lines every peer loads) and trip (its seed) on
+    /// its signs, a random one's livery (its seed); its build from the spawn's section (<see cref="Traffic.TramConsist"/>).
+    /// </summary>
+    private void SpawnTram(TrafficWire.Spawn s)
+    {
+        bool timed = s.Look != TrafficNet.NoLine;
+        var line = timed && s.Look < Traffic.TramLines.Count ? Traffic.TramLines[s.Look] : null;
+        var units = Traffic.NetTramUnits((Traffic.TramConsist)s.Section, timed ? 0u : s.Seed, line, (int)s.Seed, $"Tram{s.Id}_",
+            _body!, _lamps!, out var offsets, out var model);
         foreach (var u in units)
         {
             u.Visible = false;
