@@ -87,6 +87,8 @@ public partial class BoardCheck : Node
     /// <summary>Where the line's stop <see cref="Stop"/> is (world) and the way its buses go there.</summary>
     private static (Vector3 At, Vector3 Dir)? StopPlace(FootPlayer me)
     {
+        // the fixture's line, as the first bus would load it
+        BusProbe.UseFixtureLineIfAsked();
         if (Traffic.BusLines.Count == 0 || me.Origin is not { } origin) return null;
         var line = Traffic.BusLines[0];
         double along = line.Timetable.StopAt[Stop];

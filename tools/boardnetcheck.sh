@@ -5,11 +5,12 @@
 # checks A is drawn seated on its own copy of the bus while it drives (95 % within 0.1 m of the seat). Fails if a registered bus
 # ever moved with its doors open. The flat fixture; no terrain data.
 #   tools/boardnetcheck.sh
-# (GODOT = the editor executable, docs/notes/general/godot-exe.md)
+# (GODOT = the editor executable, docs/notes/general/godot-exe.md; BOARDNET_EXTRA="--globe off" in a worktree without the globe files)
 . "$(dirname "$0")/lib/twoclient.sh" boardnet
 PORT=${PORT:-7876}
-WORLD=(--world fixture --chunks fixture:junction --date 2027-07-15 --time 12 --busline fixture --systems network,physics,traffic)
-tc_server 1000 120 "$OUT/boardnet_server.log" --server --port $PORT "${WORLD[@]}" --servertraffic --boardcheck server
+WORLD=(--world fixture --chunks fixture:junction --date 2027-07-15 --time 12 --busline fixture --systems network,physics,traffic ${BOARDNET_EXTRA:-})
+tc_server 1000 120 "$OUT/boardnet_server.log" --server --port $PORT "${WORLD[@]}" --servertraffic --boardcheck server \
+  || { echo "[boardnetcheck] RESULT: FAILED (the server did not start, see $OUT/boardnet_server.log)"; tc_stop; exit 1; }
 tc_client 960 "$OUT/boardnet_A.log" --connect 127.0.0.1:$PORT --name A "${WORLD[@]}" --boardcheck a &
 A=$!
 sleep 6
