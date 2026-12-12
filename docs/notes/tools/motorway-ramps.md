@@ -71,6 +71,14 @@ What the main line still differs from ASTRA 11001 (left as #117 built it):
    - polylines for the lines.
    - The carriageway's right Randlinie already laid along its pieces (`RoadPaint.AlongSegment`) is cut between the
      stations where it is replaced. Across the junction caps inside a lane, the left Randlinie and the Leitlinien are drawn.
+5. **Tilings (#1660).** A span reaches up to 800 m along its carriageway (`RampPlanner.SpanReach`: a weaving lane's
+   ramps and gores), far past the 50 m a block usually writes beside its tiles. So a block writes every motorway,
+   expressway and ramp line within that reach (`TileRewriter.ReachOf`), and keeps only what lies in its tiles.
+   - Without it, a block whose tiles a lane runs into might lack the ramp or the carriageway piece just past its edge.
+     That block then plans nothing there, and the lane's lines stop at the tile edge. The rotated 610 m tiling at Nyon
+     did exactly this before the fix: 19 paint bins differed.
+   - Check: `RoadGen --tiling-check --box 2505000,1138000,2506999,1139999` on a scratch copy. All 6 tilings pass,
+     about 9 min.
 
 ## Numbers
 

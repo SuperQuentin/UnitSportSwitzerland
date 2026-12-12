@@ -55,6 +55,13 @@ public static class RampPlanner
     public const double AttachReach = 4.0, AttachTurnDeg = 35;
     /// <summary>Stations along strips and lines, m; strips and hatch are cut into pieces this long (a record goes whole to the tile of its middle).</summary>
     public const double Step = 2.5, PieceLength = 25;
+    /// <summary>
+    /// How far a span reaches along its carriageway from any of its records, m: a weaving lane from an entrance's node to the next
+    /// exit's (an entrance's 300 m lane, <see cref="WeaveJoin"/>, an exit's 175 m and the two gores to <see cref="GoreMax"/>),
+    /// rounded up. A block writes (and so plans on) every motorway and ramp line this close to its tiles (TileRewriter, #1660),
+    /// so each block a span's records fall in sees all of it.
+    /// </summary>
+    public const double SpanReach = 800;
 
     public sealed class Stats
     {

@@ -476,8 +476,8 @@ public static partial class TileRewriter
             using var blockFrame = Plane.Use(frame);
             foreach (var line in whole)
             {
-                bool write = line.Parts.Any(p => block.Contains(p.Tile)) || Beside(line, block, real);
                 var segment = LineJoin.ToSegment(line, frame, BlockFrame.Lines);
+                bool write = line.Parts.Any(p => block.Contains(p.Tile)) || Beside(line, block, real, ReachOf(segment.Class));
                 // Aerial ropeways and watercourses are carried in the same file but are not
                 // carriageways, and must not enter the graph. A cableway would be snapped to
                 // the road it flies over; a stream confluence would be handed a junction
@@ -2095,15 +2095,25 @@ public static partial class TileRewriter
     /// </summary>
     private const double WriteReach = 50;
 
-    /// <summary>Whether a line passes within <see cref="WriteReach"/> of a tile of the block (sampled every 10 m along it).</summary>
-    private static bool Beside(LineJoin.Line line, HashSet<TileId> block, IUnits real)
+    /// <summary>
+    /// How far a motorway's records reach from the lines they are planned on (#2192): an entrance's or exit's added lane, gore and
+    /// lines run up to <c>RampPlanner.SpanReach</c> along the carriageway from the ramp's node, so every block they reach into
+    /// plans them from the same carriageways and ramps.
+    /// </summary>
+    private static double ReachOf(RoadClass c) => c is RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp ? RampPlanner.SpanReach : WriteReach;
+
+    /// <summary>Whether a line passes within <paramref name="reach"/> of a tile of the block (sampled every 10 m along it).</summary>
+    private static bool Beside(LineJoin.Line line, HashSet<TileId> block, IUnits real, double reach = WriteReach)
     {
         var pts = line.Points;
         bool Near(double x, double y)
         {
+            if (block.Contains(real.TileAt(x, y))) return true;
+            // the eight points round it at the reach, and halfway for a reach longer than the smallest tile
             for (int dx = -1; dx <= 1; dx++)
                 for (int dy = -1; dy <= 1; dy++)
-                    if (block.Contains(real.TileAt(x + dx * WriteReach, y + dy * WriteReach))) return true;
+                    if (block.Contains(real.TileAt(x + dx * reach, y + dy * reach))
+                        || (reach > WriteReach && block.Contains(real.TileAt(x + dx * reach * 0.5, y + dy * reach * 0.5)))) return true;
             return false;
         }
         if (pts.Count > 0 && Near(pts[0].X, pts[0].Y)) return true;
