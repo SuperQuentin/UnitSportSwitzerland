@@ -103,7 +103,9 @@ public partial class CountdownBoard : Node3D
             if (i > 0) { _a.Append('\n'); _b.Append('\n'); _c.Append('\n'); }
             _a.Append(t.Line.Number);
             _b.Append(t.Destination.ToUpperInvariant());
-            int m = StopTimes.MinutesTo(now, _next[i].At);
+            // the line's live delay (#2105 B3): its vehicles on the boarding contract say how late they run
+            double late = TransitService.Instance?.LineDelay(t.Line.Number) ?? 0;
+            int m = StopTimes.MinutesTo(now, _next[i].At + late);
             // a vehicle within the minute shows as arriving, as TPG's board does
             if (m == 0) _c.Append('>'); else _c.Append(m).Append('\'');
         }

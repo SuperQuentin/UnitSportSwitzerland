@@ -36,7 +36,7 @@ public sealed class TrafficTransit : Traffic.IBoarding
 
     private static TransitService.Vehicle? Of(uint id) => TransitService.Instance?.OfKey(TrafficDeckHost.KeyOf(id));
 
-    public void Arrived(uint id, int stop, double departAt)
+    public void Arrived(uint id, int stop, double departAt, double late)
     {
         if (TransitService.Instance is not { } service) return;
         var v = Of(id);
@@ -50,13 +50,52 @@ public sealed class TrafficTransit : Traffic.IBoarding
                 LineOf(Traffic.BusLines[bus.Line]));
         }
         v.Arrived(stop, departAt);
+        v.SetDelay(late);
     }
 
     public bool MayLeave(uint id) => Of(id)?.MayLeave ?? true;
 
-    public void Departing(uint id, int next) => Of(id)?.Departing(next);
+    public void Departing(uint id, int next, double late)
+    {
+        if (Of(id) is not { } v) return;
+        v.Departing(next);
+        v.SetDelay(late);
+    }
 
     public bool Boarded(uint id) => Of(id)?.Boarded ?? false;
+
+    public bool Serves(uint id, int stop)
+    {
+        var v = Of(id);
+        ServiceLine? line = v?.Line;
+        if (line == null)
+        {
+            int i = _sim.BusIndexOf(id);
+            if (i < 0) return true;
+            int index = _sim.BusAt(i).Line;
+            if (index < 0 || index >= Traffic.BusLines.Count) return true;
+            line = LineOf(Traffic.BusLines[index]);
+        }
+        int last = line.Stops.Length - 1;
+        bool requested = v is { StopRequested: true } && v.NextStop == stop;
+        return StopRules.Serves(stop, last, requested, stop >= 0 && stop <= last && Waiting(line.Stops[stop]));
+    }
+
+    /// <summary>Anyone on foot waiting at a stop (players and bots, #837): near its pole and not walking off (<see cref="StopRules.Waiting"/>).</summary>
+    private bool Waiting(ServiceStop stop)
+    {
+        if (TransitService.Instance is not { } service) return false;
+        var pole = _origin.ToWorld(stop.At);
+        foreach (var p in service.Players)
+        {
+            if (!GodotObject.IsInstanceValid(p) || p.Aboard || p.Ride != RideKind.OnFoot || p.RidingWith != 0) continue;
+            var at = _origin.ToWorld(p.Global);
+            if (Mathf.Abs(at.Y - pole.Y) > 6f) continue;
+            var v = p.WorldVelocity;
+            if (StopRules.Waiting(at.X - pole.X, at.Z - pole.Z, v.X, v.Z)) return true;
+        }
+        return false;
+    }
 
     private static readonly Dictionary<BusLine, ServiceLine> _lines = new();
 
@@ -74,12 +113,22 @@ public sealed class TrafficTransit : Traffic.IBoarding
         return _lines[line] = new ServiceLine(TransitKind.Bus, line.Number.Length > 0 ? line.Number : line.Name, stops);
     }
 
+    /// <summary>The point <paramref name="along"/> m along the line's route (its stop's pole where the data gives none).</summary>
     private static GlobalPos Nearest(BusLine line, double along)
     {
-        int best = 0;
-        for (int k = 1; k < line.RouteAt.Length && k < line.Route.Length; k++)
-            if (System.Math.Abs(line.RouteAt[k] - along) < System.Math.Abs(line.RouteAt[best] - along)) best = k;
-        return line.Route.Length > 0 ? line.Route[best] : default;
+        int n = System.Math.Min(line.RouteAt.Length, line.Route.Length);
+        if (n == 0) return default;
+        for (int k = 1; k < n; k++)
+        {
+            if (line.RouteAt[k] < along) continue;
+            double span = line.RouteAt[k] - line.RouteAt[k - 1];
+            double u = span < 1e-6 ? 0 : (along - line.RouteAt[k - 1]) / span;
+            var a = line.Route[k - 1];
+            var b = line.Route[k];
+            var (ea, eb) = (a.Ecef, b.Ecef);
+            return GlobalPos.On(a.Body, new Terrain.Format.EcefPos(ea.X + (eb.X - ea.X) * u, ea.Y + (eb.Y - ea.Y) * u, ea.Z + (eb.Z - ea.Z) * u));
+        }
+        return line.Route[n - 1];
     }
 
     /// <summary>A sim's bus as a transit vehicle: where its middle is, the walked bus it is, its doors (the sim's, set by the service).</summary>

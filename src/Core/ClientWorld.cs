@@ -1271,6 +1271,10 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (World.SignalNetProbe.Requested) AddChild(new World.SignalNetProbe(server: false));
         // boarding the vehicles the server runs on lines (#2105); offline this world is the server and its players are its own
         World.TransitService.Create(this, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>());
+        // who drives which timetabled train trip (#76 T3): the same path on the server and every client
+        World.TrainService.Create(this, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>());
+        if (Player.TrainServiceCheck.Requested) AddChild(new Player.TrainServiceCheck(() => LocalPlayer, () => Stage == LoadStage.Ready));
+        if (Player.TrainServiceNetCheck.Role?.Split(',')[0] == "B") AddChild(new Player.TrainServiceNetCheck(() => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>()));
         if (World.TransitCheck.Role is { } transitRole and not "server") AddChild(new World.TransitCheck(transitRole, () => LocalPlayer));
         if (World.BoardCheck.Role is { } boardRole and not "server") AddChild(new World.BoardCheck(boardRole, () => _onFoot ? LocalPlayer : null));
         if (World.TrafficNetCheck.Role is { } trafficRole and not "server") AddChild(new World.TrafficNetCheck(trafficRole, () => LocalPlayer));
@@ -2989,7 +2993,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // walking about in a vehicle, or sat in one somebody else hosts (#158, #162)
             else if (p.Aboard)
             {
-                if (p.DeckHint is { } deckHint) yield return (PlayerInput.InteractMount, deckHint);
+                // seated aboard a timetabled bus or tram (#2105 B2): the stop button by the seat, E stands up
+                if (p.Sitting)
+                {
+                    if (p.StopButtonLive) yield return (PlayerInput.RequestStop, "Request the stop");
+                    yield return (PlayerInput.InteractMount, "Stand up");
+                }
+                else if (p.DeckHint is { } deckHint) yield return (PlayerInput.InteractMount, deckHint);
                 // floating aboard the shuttle (#1493): the stick pushes off toward the look, Jump / Crouch up and down
                 foreach (var floatHint in p.FloatHints()) yield return floatHint;
                 yield return (PlayerInput.CameraToggle, "Camera");

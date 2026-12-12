@@ -954,6 +954,47 @@ public partial class FootPlayer
         return true;
     }
 
+    // ---- the stop button aboard a timetabled bus or tram (#2105 B2) -------------------------------
+
+    /// <summary>How near a pole's stop button a standing rider must be (m, flat, in its section's frame).</summary>
+    private const float StopButtonReach = 0.6f;
+
+    /// <summary>
+    /// Whether this rider may ask for the next stop now: aboard (standing at a pole's button, or seated by its own) a vehicle on a
+    /// line that drives between stops, the stop not asked yet. False otherwise (the button then does what it did before).
+    /// </summary>
+    public bool StopButtonLive
+    {
+        get
+        {
+            if (!Aboard || World.TransitService.Instance is not { } transit || !transit.OnLine(DeckOn)) return false;
+            if (transit.RecordOf(DeckOn) is not { Doors: World.TransitDwell.Phase.Driving, StopRequested: false }) return false;
+            return Sitting || StopButtonInReach();
+        }
+    }
+
+    /// <summary>A pole (its stop button at hand height) within <see cref="StopButtonReach"/> of where this rider stands.</summary>
+    private bool StopButtonInReach()
+    {
+        if (!_decks.TryGetValue(DeckOn, out var set) || SectionFrame(set.Host, DeckSection) is not { } node) return false;
+        var local = node.GlobalTransform.Orthonormalized().AffineInverse() * GlobalPosition;
+        foreach (var (deck, _, _) in set.Sections)
+            if (deck.Section == DeckSection && deck.Holds.Any(h => new Vector2(local.X, local.Z).DistanceTo(h) < StopButtonReach)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The stop button: E or G at a pole standing, <c>request_stop</c> (G / X) seated, a VR hand gripping the button by the seat or
+    /// on the pole (#2105 B2). The server lights the lamp for every peer. True when it was pressed.
+    /// </summary>
+    public bool TryRequestStop()
+    {
+        if (!StopButtonLive || World.TransitService.Instance is not { } transit) return false;
+        transit.RequestStop(DeckOn, this);
+        PassengerService.Say("Stop requested.");
+        return true;
+    }
+
     /// <summary>What E does walking about aboard, for the on-screen hints: sit down, take the wheel, or nothing in reach (null).</summary>
     public string? DeckHint
     {
@@ -961,6 +1002,7 @@ public partial class FootPlayer
         {
             if (!Aboard || HostNamed(DeckOn) is not { } host || RideOfHost(host) is not { } ride) return null;
             if (HatchHint is { } hatch) return hatch;
+            if (!Sitting && StopButtonLive) return "Request the stop";
             int seat = SeatNear(host, ride, GlobalPosition, 1.3f);
             if (seat < 0) return null;
             if (seat > 0) return "Sit down";

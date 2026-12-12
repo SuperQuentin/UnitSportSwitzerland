@@ -13,14 +13,22 @@ public partial class Traffic
     /// <summary>What the bus driver asks of the boarding service, by the bus's id (the one the server sends it by).</summary>
     public interface IBoarding
     {
-        /// <summary>Standing at stop <paramref name="stop"/>, due to leave at <paramref name="departAt"/> (the simulation clock).</summary>
-        void Arrived(uint id, int stop, double departAt);
+        /// <summary>
+        /// Standing at stop <paramref name="stop"/>, due to leave at <paramref name="departAt"/> (the simulation clock),
+        /// <paramref name="late"/> s behind its timetable (ahead if negative; #2105 B3: the displays' delay).
+        /// </summary>
+        void Arrived(uint id, int stop, double departAt, double late);
         /// <summary>Its dwell is over and its doors shut: it may go (true for a bus the service does not know).</summary>
         bool MayLeave(uint id);
-        /// <summary>Leaving for stop <paramref name="next"/>.</summary>
-        void Departing(uint id, int next);
+        /// <summary>Leaving for stop <paramref name="next"/>, <paramref name="late"/> s behind its timetable.</summary>
+        void Departing(uint id, int next, double late);
         /// <summary>Anyone aboard: never snapped, dropped or ended.</summary>
         bool Boarded(uint id);
+        /// <summary>
+        /// Whether it stands at stop <paramref name="stop"/> (#2105 B2, <see cref="StopRules"/>): its ends always, else only when a rider
+        /// asked or someone waits there; otherwise it goes through.
+        /// </summary>
+        bool Serves(uint id, int stop);
     }
 
     /// <summary>The server's boarding service, null where nobody boards (a client, offline, a probe).</summary>

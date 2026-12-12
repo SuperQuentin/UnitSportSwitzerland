@@ -19,6 +19,9 @@ public sealed class OsmRailNodesReader
 
     public List<Node> Nodes { get; } = new();
 
+    /// <summary>The plane the positions are on (#2217): null for LV95, else the header's <c>crs=</c> (<see cref="OsmNodesReader.Crs"/>).</summary>
+    public string? Crs { get; private set; }
+
     public static OsmRailNodesReader? TryLoad(string path) => File.Exists(path) ? Parse(File.ReadLines(path)) : null;
 
     public static OsmRailNodesReader Parse(IEnumerable<string> lines)
@@ -26,7 +29,8 @@ public sealed class OsmRailNodesReader
         var reader = new OsmRailNodesReader();
         foreach (var line in lines)
         {
-            if (line.Length == 0 || line[0] == '#' || line.StartsWith("kind\t", StringComparison.Ordinal)) continue;
+            if (line.Length > 0 && line[0] == '#') { reader.Crs ??= OsmNodesReader.HeaderCrs(line); continue; }
+            if (line.Length == 0 || line.StartsWith("kind\t", StringComparison.Ordinal)) continue;
             var c = line.Split('\t');
             if (c.Length < 10) continue;
             reader.Nodes.Add(new Node(c[0], long.Parse(c[1], CultureInfo.InvariantCulture), D(c[2]), D(c[3]), c[4],

@@ -24,6 +24,22 @@ In a window, Cartoon, summer day: the London leaves with P3's stages (`docs/note
 - [ ] Walk to the Thames at the Forks (`/tp 42.9838 -81.2565`), into the water and along the bank → the water sits in its bed, shallow (2 m at most), no sheet over land or step at a leaf edge; trees on the bank stand on the ground.
 - [ ] Look at a French village near Geneva (Annemasse) after a rebuild with this branch → its BD TOPO buildings have roofs from above (they were roofless before).
 
+## London, Ontario's roads from OSM (PR [#2221](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2221), [#2217](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2217))
+
+In a window, Cartoon, summer day: the London leaves with roads (`--cube-profiles`, `--cube-roads --cube-osm ...`, then `--cube-network`, as in `docs/notes/tools/osm-roads.md`), launched as for the bare ground above, `--at 42.9849,-81.2453 --date 2027-07-15 --time 12`, with traffic on.
+- [ ] Drive a car from Wellington Rd south of the Thames north into downtown, west along Dundas St and north up Richmond St → every street is there and joined at its junctions; lanes and widths look like a North American downtown (two lanes each way on Wellington, one-way pairs downtown), no step at a bridge's ends over the Thames.
+- [ ] Stop at a signalised junction downtown (Dundas and Richmond) and at an all-way stop in a residential street → lights stand at the signalised one and traffic obeys them; the all-way stop is not yet drawn or obeyed (P5's work), note what traffic does there.
+- [ ] Drive Highway 401 and an interchange ramp → both carriageways apart, the ramps join them; note anything a P4 profile must change (the Swiss paint and signs are expected until then).
+- [ ] Walk along a downtown street → sidewalks on the sides OSM maps them, none floating or cut by a junction.
+
+## Toronto time in London ([#2219](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2219), [#2216](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2216))
+
+In a window on London's stamped leaves (`--frame earth --leaves E:/UnitSportSwitzerland/scratch/ontario-p4/london_cube --chunks <an empty folder with a cube_global junction beside it> --at 42.9849,-81.2453 --date 2027-07-15 --time 18`; no `--sun`: play takes the real sun).
+- [ ] Take the phone out → its clock reads 12:00 (Toronto, summer time), not 18:00; the sun stands high.
+- [ ] In VR, look at the watch → it reads the same Toronto hour as the phone.
+- [ ] `/time` → "It is 12:xx Toronto time (18:xx Swiss time)"; `/time set 15:00` → the phone reads 15:00.
+- [ ] Fly back toward Switzerland with `/tp` to Geneva → the phone reads Swiss time again, as before.
+
 ## Timetabled trains ([#76](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/76) T2)
 
 In a window at Lausanne station with the train lines (T1's `transit_lines.json` through `--transit-dir` until D:'s rebuild), on foot on a platform and flying beside the line east of the station; F9 → Traffic → Train lines on.
@@ -31,6 +47,14 @@ In a window at Lausanne station with the train lines (T1's `transit_lines.json` 
 - [ ] Read a standing train's displays → `R2  Bex`-style line and destination on the cab over the windscreen and on both sides, readable from the platform; a random goods train shows none.
 - [ ] Watch the throat east of the station at speed → trains reach and leave their platform tracks through the crossovers without jumping or a bogie off the rail; on the open line each runs on the left track.
 - [ ] The F9 view → each line's way in its colour along the tracks it uses, the stop boards named with stop and track at each platform, red only where no piece covers the route; it reads as a map of the lines, not clutter.
+
+## Driving a timetabled trip ([#76](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/76) T3)
+
+In a window at Lausanne station with the train lines (`--transit-dir`), a train taken at platform 3 or 4 (`--seat foot`, then the train from the ride picker on the platform's track).
+- [ ] Standing at the platform → the HUD offers the next trip ("Z take R1 Grandson (dep. in 4:10)"); Z takes it; the line and its next stop show; no AI train of that trip turns up.
+- [ ] Drive to the next stop by hand → the board's distance counts down, stopping within 2 m and opening then shutting the doors rates the stop; a hard stop reads as rough braking, an overrun as missed.
+- [ ] The same on a pad (D-pad ↑) and in VR (the desk's service button) → takes and, pressed twice, ends the trip.
+- [ ] At the terminus → the sheet shows each stop's grades and the score, readable and not cluttered.
 
 ## Hardstyle crowd ([#2133](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2133), [#2130](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2130))
 
@@ -1725,3 +1749,21 @@ On a region rewritten with #2063 phase 6, `--frame flat`, Lausanne station:
 - [ ] Offline, step onto a road in front of a traffic car too fast to stop: you are knocked over ("RUN OVER!", ragdoll, damage), thrown ahead of it and up, not glitching inside the car.
 - [ ] Online with `--servertraffic` on the server, the same with a server car: knocked over as offline; the other player sees you go limp.
 - [ ] Online, leave a car standing in a lane: the server's cars stop short of it and wait; none drives through it.
+
+## Bus stops and doors ([#2105](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2105) B2)
+
+A server with `--servertraffic --busline fixture` on `--world fixture --chunks fixture:junction`, a client joining (and a second one), on foot at the line's second stop (`(480, 0, 500)`):
+- [ ] Wait by the pole → the bus stops for you; while its doors are open it leans down about 7 cm on the door side and rises again once they shut; three falling beeps just before they close.
+- [ ] Sit aboard: the hint shows "Request the stop" (G / pad X); with nobody asking, the bus drives past the next stop at about 25 km/h without opening.
+- [ ] Press G (pad X; in VR grip while seated) → "Stop requested.", a two-tone bell, a red STOP lamp at the front; the second client sees the lamp and hears the bell; the bus stops at the next stop.
+- [ ] Standing at a pole, E (pad Y; VR grip at the pole) asks for the stop the same way; away from the poles, E does nothing.
+- [ ] Stand in the middle doorway past the departure time → the doors stay open (up to 10 s); step out and they close.
+- [ ] The beeps and the bell are in the sound player (`--sounds`).
+
+## Bus next-stops display ([#2105](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2105) B3)
+
+The same setup as "Bus stops and doors":
+- [ ] Aboard, the screen behind the driver shows the line, its destination, the next three stops with minutes counting down and the terminus; it reads well from a seat (Cartoon).
+- [ ] As the bus stands at a stop: three rising notes as the doors open; the stop just served leaves the list.
+- [ ] A late bus (block it with a car for a minute): the screen's minutes and the stop's countdown board both run late, the second client's the same.
+- [ ] The gong is in the sound player (`--sounds`).

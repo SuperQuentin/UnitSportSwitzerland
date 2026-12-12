@@ -54,7 +54,8 @@ public static partial class TileRewriter
             var r = new Restrictions();
             foreach (var e in nodes.All)
             {
-                if (e.Kind != OsmNodesReader.NodeKind.Restriction || e.ToUuid.Length == 0) continue;
+                // a conditional one (#2217: rush-hour bans) holds only at times: the lane graph keeps the move
+                if (e.Kind != OsmNodesReader.NodeKind.Restriction || e.ToUuid.Length == 0 || e.Conditional) continue;
                 if (!r._byFrom.TryGetValue((e.Uuid, e.Part), out var list)) r._byFrom[(e.Uuid, e.Part)] = list = new();
                 list.Add(e);
             }

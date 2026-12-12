@@ -53,6 +53,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | flat door, its lock (#557) | E / Y at the door | ok: Y, or grip the door; the dial on the stick | keep |
 | public toilet doors: washrooms, stalls, WCs (#1285) | E / Y at the door (the flat door's action) | ok: Y, or grip the door | keep |
 | ride_menu | R / Y with nothing near | ok: Y, wrist menu (#437) | keep |
+| request_stop (#2105 B2): ask a timetabled bus or tram for its next stop | seated aboard: G / X (`request_stop`, before `car_door`); standing: E / Y within 0.6 m of a pole (its button) | ok: seated, grip (the seat's button, `TryInteract(byHand)` → `TryRequestStop`); standing, grip at a pole | keep |
 | car_door / gather | G / X (tap / hold) | ok: X; doors by grip | gather = **grip and pull** the resource |
 | emote_wheel | B / D-pad ↑ | ok: hold R stick ↑, aim with the right hand (#437) | keep |
 | on-foot camera zoom (#1149): far out down to the face | Shift + wheel, = - / hold R3 + right stick up/down (a tap of R3 still switches the view) | n/a: VR is first person (#186), the head is the camera | keep |
@@ -180,6 +181,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | train doors (#71, standing; the door-like action) | G / X | ok: X, or the **doors button** on the desk (`Kind.Poke`) | keep |
 | train deadman (#71): any control answers it; Shift / X alone | Shift / X | ok: X, or any lever | keep |
 | train horn (#2135): held, the high tone then the low | H / D-pad ← | ok: R stick ←, or the **horn lever** on the desk right of the driver gripped and pushed down (`XrCabControls` "train", `Kind.Hold`) | keep |
+| train service (#76 T3): standing at a platform, take the soonest timetabled trip; in service, twice ends it | Z / D-pad ↑ (the engine switch, unused in a train) | ok: the **service button** above the doors' on the desk (`Kind.Poke`) | keep |
 | dig_mode as the roller's vibration (#614) | C / B | ok: the **red button on the console right of the wheel** (`XrCabControls` "roller", `Kind.Poke`) | keep |
 | dig_mode (#611, excavator) | C / B | ok: B, or the **button on the left console** (`XrCabControls` "excavator", `Kind.Poke`) | keep |
 | crane: climb the mast / take the remote / let go (#618) | E / Y at the ladder's foot or the remote's box | ok: Y, or grip there (as E) | **grip the rungs** hand over hand |

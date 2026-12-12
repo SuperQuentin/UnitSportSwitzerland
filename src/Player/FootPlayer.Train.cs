@@ -147,6 +147,8 @@ public partial class FootPlayer
 
         path.WriteIds(_legIds);
         if (!SameLegs(_legIds, TrackLegs)) TrackLegs = _legIds.ToArray();
+        // a timetabled trip (#76 T3): offers, arrival, dwell, departure and the rating
+        if (SeatIndex == 0) ServiceStep(dt, train, path);
         TrainHud(train, path);
         UpdateRideCamera(dt);
     }
@@ -186,24 +188,38 @@ public partial class FootPlayer
     /// The train put on the nearest track within <see cref="TrainReach"/>, facing the way the body looks, its head moved on
     /// until the whole train is on track; refused ("No track here") with the body back on foot.
     /// </summary>
+    /// <summary>
+    /// A check's seam (#76 T3, <see cref="TrainServiceCheck"/>): the next train put down has its head on this piece, run this
+    /// way, this far along it, instead of the nearest track the way the body looks. Taken once.
+    /// </summary>
+    internal static (long Piece, bool Forward, float Arc)? PutNextAt;
+
     private bool PutTrainDown(Train train, ITrackNetwork net, TrainVisual vis)
     {
+        if (PutNextAt is { } at && net.Resolve(at.Piece, out var placed))
+        {
+            PutNextAt = null;
+            return PutTrainOn(train, net, vis, new TrackLeg(placed, at.Forward), at.Arc);
+        }
         if (net.Nearest(GlobalPosition, TrainReach) is not { } spot)
         {
             Announce("No track here", false);
             ApplyRide(RideKind.OnFoot, Vector3.Zero);
             return false;
         }
-        // a parked train got back into keeps its consist (#2135); a new one takes the track's
-        int consist = train.KeepConsist ? train.Consist : Train.ConsistFor(spot.Leg.Piece.Kind);
-        if (consist != train.Consist) train.UseConsist(consist);
-        if (vis.Consist != train.Consist || vis.Reversed != train.Reversed) vis.Build(train.Consist, train.Reversed);
-        TrailerCode = train.Code;
         var heading = -GlobalTransform.Basis.Z;
         var (_, along) = spot.Leg.Piece.Sample(spot.S);
         bool forward = along.Dot(heading) >= 0f;
-        var leg = new TrackLeg(spot.Leg.Piece, forward);
-        var path = new TrackPath(net, new TrackSpot(leg, forward ? spot.S : spot.Leg.Piece.Length - spot.S));
+        return PutTrainOn(train, net, vis, new TrackLeg(spot.Leg.Piece, forward), forward ? spot.S : spot.Leg.Piece.Length - spot.S);
+    }
+
+    private bool PutTrainOn(Train train, ITrackNetwork net, TrainVisual vis, TrackLeg leg, float arc)
+    {
+        // a parked train got back into keeps its consist (#2135); a new one takes the track's
+        if (!train.KeepConsist && Train.ConsistFor(leg.Piece.Kind) is var want && want != train.Consist) train.UseConsist(want);
+        if (vis.Consist != train.Consist || vis.Reversed != train.Reversed) vis.Build(train.Consist, train.Reversed);
+        TrailerCode = train.Code;
+        var path = new TrackPath(net, new TrackSpot(leg, arc));
         float length = RollingStock.Length(train.Spec);
         path.Ensure(500f, length + 30f);
         // not enough track behind (a buffer stop, the end of what is loaded): the head on until the last car is on it
@@ -301,6 +317,8 @@ public partial class FootPlayer
         if ((d.Alarm & TrainAlarm.DeadmanTripped) != 0) t.Append("   DEADMAN BRAKE");
         if ((d.Alarm & TrainAlarm.Intervention) != 0) t.Append("   OVERSPEED BRAKE");
         else if ((d.Alarm & TrainAlarm.Overspeed) != 0) t.Append("   OVERSPEED");
+        if (path.Follow is not null) t.Append("   route: the service's");
+        ServiceHud(t);
         // the controls, as this device names them (InputHints, memoised): the lever, emergency, the next switch, reverser, doors
         t.AppendLine().Append(InputHints.Format(ControlsLine));
         if (t.Length != _trainShown.Length || !t.Equals(_trainShown)) _trainHud.Text = _trainShown = t.ToString();
@@ -379,6 +397,9 @@ public partial class FootPlayer
         right = right.LengthSquared() > 1e-6f ? right.Normalized() : Vector3.Right;
         var door = (_visual as TrainVisual)?.CabDoor(far: false) ?? frame.Origin;
         var spot = door + right * 2.4f + Vector3.Up * 0.5f;
+        // out of the cab: a trip driven ends here (#76 T3)
+        EndService(completed: false);
+        ServiceOffers.Clear();
         train.Path = null;
         train.Horn = false;
         TrackLegs = [];

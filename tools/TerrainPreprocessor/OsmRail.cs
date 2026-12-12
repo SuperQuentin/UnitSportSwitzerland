@@ -36,13 +36,13 @@ public static class OsmRail
     /// <summary>OSM's tracks: what a train or a tram runs on.</summary>
     public static readonly HashSet<string> Tracks = ["rail", "narrow_gauge", "light_rail", "subway", "tram", "funicular", "monorail"];
 
-    private static readonly HashSet<string> WayKeys =
+    internal static readonly HashSet<string> WayKeys =
     [
         "railway", "usage", "service", "railway:track_ref", "maxspeed", "electrified", "gauge", "name", "ref",
         "public_transport", "area", "height", "train", "tram", "level", "covered", "shelter",
     ];
 
-    private static readonly HashSet<string> NodeKeys =
+    internal static readonly HashSet<string> NodeKeys =
     [
         "railway", "public_transport", "train", "name", "uic_ref", "ref", "railway:ref", "railway:switch",
         "railway:signal:direction", "railway:signal:main", "railway:signal:distant", "railway:signal:combined",
