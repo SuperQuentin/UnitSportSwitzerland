@@ -87,8 +87,8 @@ Two things the globe did only off Switzerland, found by the first hand check (PR
 - **A green square.** Leaves with no cover (heights alone) were painted the palette's meadow (`EarthWorld.ColourAt`),
   while the globe paints the land round them from the photo (`GlobeGround.OwnPalette` is 0 past Switzerland's box).
   They now take the globe's photo palette (`Globe.PhotoOver`), as the far leaves already did.
-- Still there, and not London's own: a faint dashed 1-px seam where the near leaves meet the globe's patches (also
-  before the fix).
+- A faint dashed line where the near leaves meet the globe's patches was the globe's skirts lit as rock, in
+  Switzerland too: fixed in #2222 (`terrain/globe-geomorph`).
 - The user's shot was salmon all over, near leaves included: likely the light in that session, not the ground (not reproduced); a
   run with the same settings (`--detail High --horizon 150 --rings 10 --fog on --farband auto`) draws a clear day.
 
