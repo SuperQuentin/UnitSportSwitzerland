@@ -85,6 +85,13 @@ public sealed class LaneEdge
     /// </summary>
     public RoadAttrFlags Yield { get; init; }
 
+    /// <summary>How traffic leaving it at its first and last point is controlled (#2231's <c>JCTL</c>, read by #2228); null where the tile says nothing.</summary>
+    public RoadEndControl? StartControl { get; init; }
+    public RoadEndControl? EndControl { get; init; }
+
+    /// <summary>The control at the end a car leaves it by, driving it <paramref name="forward"/> (or against its drawing).</summary>
+    public RoadEndControl? ControlLeaving(bool forward) => forward ? EndControl : StartControl;
+
     /// <summary>
     /// The approach (#353) this edge's last (<see cref="ApproachAtEnd"/>) or first point
     /// (<see cref="ApproachAtStart"/>) leads into: its lanes, its traffic lights if any, and how
@@ -565,6 +572,7 @@ public sealed partial class LaneGraph
                     Running = seg.Rail?.Running ?? 0,
                     Rail = seg.Rail,
                     Yield = seg.Attributes.Flags & (RoadAttrFlags.YieldAtStart | RoadAttrFlags.YieldAtEnd),
+                    StartControl = seg.Attributes.StartControl, EndControl = seg.Attributes.EndControl,
                     RightLane = rightLane,
                     Transition = transition,
                 };

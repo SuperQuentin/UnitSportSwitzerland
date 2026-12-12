@@ -101,15 +101,47 @@ public sealed partial class LaneGraph
     private sealed record JunctionRule(TurnRule Rule, System.Func<long, (ArmRule, float)> Arm);
 
     /// <summary>
-    /// The rule of one unlit junction: from the tile's junction control where it states one (P5a, <c>JCTL</c>), else the profile's for
-    /// an uncontrolled junction. Null: the give-way rule of the yield bits (a Swiss priority junction), nothing to take turns at.
+    /// The rule of one unlit junction: from the tile's junction control where it states one (#2231, <c>JCTL</c> on the roads' ends: a
+    /// two-way stop, an all-way stop, first to arrive), else the profile's for an uncontrolled junction (a Swiss region driven with
+    /// <c>--rules</c>). Null: the give-way rule of the yield bits (a priority junction), nothing to take turns at.
     /// </summary>
     private JunctionRule? Control(RoadTile tile, RoadJunction junction, List<(RoadJunctionPath Path, LaneEdge Edge)> members, RulesProfile rules)
     {
-        // an arm whose road gives way where it meets the junction: a priority junction
+        // the control each arm's road states at its end into the junction (the edge a path starts from)
+        var arms = new Dictionary<long, RoadEndControl?>();
+        bool yields = false;
         foreach (var (_, edge) in members)
+        {
+            if (arms.ContainsKey(edge.KeyStart)) continue;
+            RoadEndControl? stated = null;
             foreach (var (o, atStart) in Incident(edge.KeyStart))
-                if (o.Path is null && (o.Yield & (atStart ? RoadAttrFlags.YieldAtStart : RoadAttrFlags.YieldAtEnd)) != 0) return null;
+            {
+                if (o.Path is not null || o.Connector) continue;
+                // the end a car leaves the road by into the junction: its last point driven forward, its first against
+                stated ??= atStart ? o.StartControl : o.EndControl;
+                if ((o.Yield & (atStart ? RoadAttrFlags.YieldAtStart : RoadAttrFlags.YieldAtEnd)) != 0) yields = true;
+            }
+            arms[edge.KeyStart] = stated;
+        }
+        var kinds = arms.Values.Where(c => c is not null).Select(c => c!.Junction).Distinct().ToList();
+        if (kinds.Count > 0)
+        {
+            var kind = kinds.Contains(JunctionControl.AllWayStop) ? JunctionControl.AllWayStop
+                : kinds.Contains(JunctionControl.TwoWayStop) ? JunctionControl.TwoWayStop
+                : kinds.Contains(JunctionControl.FirstToArrive) ? JunctionControl.FirstToArrive : JunctionControl.Priority;
+            var rule = kind switch
+            {
+                JunctionControl.AllWayStop => TurnRule.AllWayStop,
+                JunctionControl.TwoWayStop => TurnRule.TwoWayStop,
+                JunctionControl.FirstToArrive => (TurnRule?)TurnRule.FirstToArrive,
+                _ => null,
+            };
+            if (rule is not { } r) return null;
+            return new JunctionRule(r, key => arms.GetValueOrDefault(key) is { Arm: ArmControl.Stop } c ? (ArmRule.Stop, c.StopBack)
+                : r == TurnRule.AllWayStop ? (ArmRule.Stop, 0f) : (ArmRule.Free, 0f));
+        }
+        // nothing stated: a priority junction's yield bits keep the give-way rule; an uncontrolled one takes the profile's
+        if (yields) return null;
         if (rules.MinorFourWay == MinorFourWayControl.FirstToArrive) return new JunctionRule(TurnRule.FirstToArrive, _ => (ArmRule.Free, 0f));
         return null;
     }

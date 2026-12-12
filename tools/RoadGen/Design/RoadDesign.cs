@@ -35,6 +35,11 @@ public sealed class RoadDesign
     /// <summary>Signalised junctions: a <c>highway=traffic_signals</c> node on each of their nodes.</summary>
     public List<DesignSignal> Signals { get; set; } = [];
     public List<DesignCrossing> Crossings { get; set; } = [];
+    /// <summary>
+    /// Stop signs (#2228, for the junction control of #2231): an OSM <c>highway=stop</c> on a junction node, on every road meeting there
+    /// (<c>stop=all</c>, an all-way stop) or on the roads listed. Null (not written) = none, as every design before it.
+    /// </summary>
+    public List<DesignStop>? Stops { get; set; }
     public List<DesignTramStop> TramStops { get; set; } = [];
     public List<DesignBuilding> Buildings { get; set; } = [];
     /// <summary>Canton zones by km tile (signal heads, plates and pole colours differ per canton); every other tile is the default zone.</summary>
@@ -265,6 +270,18 @@ public sealed class DesignSignal
     public List<DesignPoint>? Nodes { get; set; }
     public string? Note { get; set; }
     public Dictionary<string, string?>? Expect { get; set; }
+}
+
+/// <summary>
+/// A stop sign at a junction node (#2228): <see cref="All"/> an all-way stop (<c>stop=all</c>) on every road meeting there; else a stop
+/// for the roads in <see cref="Roads"/> (by id) arriving at the node, the others the through road (a two-way stop).
+/// </summary>
+public sealed class DesignStop
+{
+    public string Id { get; set; } = "";
+    public DesignPoint At { get; set; }
+    public bool All { get; set; }
+    public List<string>? Roads { get; set; }
 }
 
 /// <summary>An OSM crossing node on a road, metres from its first point: <c>crossing=KIND</c> (<c>zebra</c>, <c>marked</c>, <c>unmarked</c>, <c>traffic_signals</c>, <c>uncontrolled</c>).</summary>

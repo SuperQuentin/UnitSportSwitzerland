@@ -1747,10 +1747,18 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         List<(Vector3 Pos, Vector3 Vel)>? obstacles)
     {
         if (car.TurningOnRed) return true;
-        if (approach.Site is not { } site || !site.Rules.RightTurnOnRed || approach.NoTurnOnRed || car.Bus is not null) return false;
+        if (approach.Site is not { } site || car.Bus is not null) return false;
         if (path is not { } p || p.Site != site) return false;
-        if (car.Turn == SignalMoves.Left && !OneWayIntoOneWay(car.Route.Legs, leg)) return false;
         if (car.Turn is not (SignalMoves.Right or SignalMoves.Left)) return false;
+        // the approach's own flags where the tile states them (#2231's JCTL: the profile, the one-ways and a NO RIGHT TURN ON RED sign
+        // already weighed), else the profile's rule: right on red, left one-way into one-way
+        var (edge0, forward0) = car.Route.Legs[leg];
+        if (edge0.ControlLeaving(forward0) is { } stated)
+        {
+            if ((stated.Flags & (car.Turn == SignalMoves.Right ? ArmFlags.RightOnRed : ArmFlags.LeftOnRed)) == 0) return false;
+        }
+        else if (!site.Rules.RightTurnOnRed || approach.NoTurnOnRed
+            || car.Turn == SignalMoves.Left && !OneWayIntoOneWay(car.Route.Legs, leg)) return false;
         double now = Core.GameClock.Now;
         if (car.Speed > StartSpeed || stopAt > RedTurnAtLine) { car.RedStoodSince = -1; return false; }
         if (car.RedStoodSince < 0) car.RedStoodSince = now;

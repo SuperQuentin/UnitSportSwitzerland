@@ -478,6 +478,21 @@ public static class DesignCompiler
             rows.Add((road.Uuid, string.Create(inv,
                 $"signal\t{++id}\t{je:F1}\t{jn:F1}\t{road.Uuid}\t0\t{along:F1}\tnode\t{(atEnd ? "end" : "start")}\t{je:F1}\t{jn:F1}\t\t\t\t\t\thighway=traffic_signals\n")));
         }
+        // stop signs (#2228): a highway=stop on the node for each road arriving there that stops (stop=all: every road)
+        foreach (var stop in d.Stops ?? [])
+        {
+            var (je, jn) = lv95(stop.At);
+            foreach (var road in carriageways)
+            {
+                if (!stop.All && !(stop.Roads?.Contains(road.Road.Id) ?? false)) continue;
+                bool atEnd = Dist(road.Points[^1], (je, jn)) < DesignValidator.NodeSnap;
+                if (!atEnd && Dist(road.Points[0], (je, jn)) >= DesignValidator.NodeSnap) continue;
+                double along = atEnd ? Length(road.Points) : 0;
+                string value = stop.All ? "all" : "", tags = stop.All ? "highway=stop;stop=all" : "highway=stop";
+                rows.Add((road.Uuid, string.Create(inv,
+                    $"stop\t{++id}\t{je:F1}\t{jn:F1}\t{road.Uuid}\t0\t{along:F1}\tnode\t{(atEnd ? "end" : "start")}\t{je:F1}\t{jn:F1}\t\t{value}\t\t\t\t{tags}\n")));
+            }
+        }
         var sb = new StringBuilder();
         sb.Append(Header("osm_nodes v1", d, e0, n0, e1, n1));
         sb.Append("kind\tosm_id\te\tn\tuuid\tpart\talong_m\tjunction\tline_end\tend_e\tend_n\tdir\tvalue\tto_uuid\tto_part\tto_end\ttags\n");
