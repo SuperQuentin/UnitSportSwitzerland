@@ -32,7 +32,7 @@ public static class OsmOverlay
     /// <summary>How far to look for the partner carriageway of a divided line.</summary>
     private const double PartnerSearchM = 40.0;
 
-    private static readonly HashSet<string> TagKeys =
+    internal static readonly HashSet<string> TagKeys =
     [
         "highway", "railway", "area", "oneway", "junction", "lanes", "lanes:forward", "lanes:backward", "width",
         "sidewalk", "sidewalk:left", "sidewalk:right", "sidewalk:both",
@@ -394,7 +394,7 @@ public static class OsmOverlay
         Roundabout = fwd.Roundabout && bwd.Roundabout,
     };
 
-    private static Row MakeRow(TlmLine line, OsmWay w, bool same, double from, double to, ReadOnlySpan<bool> tram)
+    internal static Row MakeRow(TlmLine line, OsmWay w, bool same, double from, double to, ReadOnlySpan<bool> tram)
     {
         var t = w.Tags;
         string hw = t.GetValueOrDefault("highway", "");
