@@ -2948,6 +2948,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // or sit in at its pot) and standing up is walking or jumping off
         if (Sitting)
         {
+            // aboard a timetabled bus or tram (#2105 B2): a VR hand on the button by the seat asks for the stop (the stick stands up)
+            if (byHand && Aboard && TryRequestStop()) return true;
             // a birthday cake on the table (#1423): a slice, before the fondue
             if (Occasions.Birthdays.BirthdayService.TryInteract(this)) return true;
             if (Interiors.PotTables.Near(GlobalPosition) != null)
@@ -3003,7 +3005,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // a bus door's button within reach, inside or out (#162), before anything else here
         if (TryDoorButton()) return true;
         // walking about in a vehicle: a seat, or the wheel (#162)
-        if (Aboard) return TryShuttleHatch() || TryDeckSeat();
+        if (Aboard) return TryShuttleHatch() || TryRequestStop() || TryDeckSeat();
 
         // the radio pointed at (#725): a tap switches it on or off, a hold opens its panel (play a
         // CD, burn one, pick it up); a VR hand gripping it opens the panel straight away
@@ -3968,6 +3970,13 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
 
         if (_ride is Ufo && SeatIndex == 0 && HandleUfoInput(@event))
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        // aboard a timetabled bus or tram (#2105 B2): the stop button, seated by the seat or standing at a pole, before any door
+        if (@event.IsActionPressed(PlayerInput.RequestStop) && !@event.IsEcho() && TryRequestStop())
         {
             GetViewport().SetInputAsHandled();
             return;

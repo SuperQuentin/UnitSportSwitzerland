@@ -4,21 +4,26 @@
 # there with its doors open, sits (the seat asked of the transit service), rides to the next stop and gets off; B, beside the stop,
 # checks A is drawn seated on its own copy of the bus while it drives (95 % within 0.1 m of the seat). Fails if a registered bus
 # ever moved with its doors open. The flat fixture; no terrain data.
-#   tools/boardnetcheck.sh
+# stops (#2105 B2, --boardstops): the bus passes the next stop (nobody waits there, nobody asked: its doors never open), A asks for
+# the one after (G / pad X seated), stands in the middle doorway past the departure time (the doors held), then steps off; B sees
+# the stop lamp lit and A on the pavement beside the bus.
+#   tools/boardnetcheck.sh [stops]
 # (GODOT = the editor executable, docs/notes/general/godot-exe.md; BOARDNET_EXTRA="--globe off" in a worktree without the globe files)
 . "$(dirname "$0")/lib/twoclient.sh" boardnet
 PORT=${PORT:-7876}
+MODE=()
+[ "${1:-}" = stops ] && MODE=(--boardstops)
 WORLD=(--world fixture --chunks fixture:junction --date 2027-07-15 --time 12 --busline fixture --systems network,physics,traffic ${BOARDNET_EXTRA:-})
 tc_server 1000 120 "$OUT/boardnet_server.log" --server --port $PORT "${WORLD[@]}" --servertraffic --boardcheck server \
   || { echo "[boardnetcheck] RESULT: FAILED (the server did not start, see $OUT/boardnet_server.log)"; tc_stop; exit 1; }
-tc_client 960 "$OUT/boardnet_A.log" --connect 127.0.0.1:$PORT --name A "${WORLD[@]}" --boardcheck a &
+tc_client 960 "$OUT/boardnet_A.log" --connect 127.0.0.1:$PORT --name A "${WORLD[@]}" --boardcheck a "${MODE[@]}" &
 A=$!
 sleep 6
-tc_client 960 "$OUT/boardnet_B.log" --connect 127.0.0.1:$PORT --name B "${WORLD[@]}" --boardcheck b
+tc_client 960 "$OUT/boardnet_B.log" --connect 127.0.0.1:$PORT --name B "${WORLD[@]}" --boardcheck b "${MODE[@]}"
 wait $A
 tc_stop
 grep -ah "\[boardcheck server\]\|\[transit\]" "$OUT/boardnet_server.log" | tail -10
-grep -ah "\[boardcheck [ab]\] \(RESULT\|stage\|stepping\|at stop\|A \)" "$OUT/boardnet_A.log" "$OUT/boardnet_B.log" | tail -16
+grep -ah "\[boardcheck [ab]\] \(RESULT\|stage\|stepping\|at stop\|A \|passed\|asked\|the doors\|at the asked\|saw the\)" "$OUT/boardnet_A.log" "$OUT/boardnet_B.log" | tail -16
 if tc_ok 2 "$OUT/boardnet_A.log" "$OUT/boardnet_B.log" && ! grep -aq "MOVED WITH ITS DOORS OPEN" "$OUT/boardnet_server.log"; then
   echo "[boardnetcheck] RESULT: ok"; exit 0
 fi

@@ -1702,3 +1702,13 @@ On a region rewritten with #2063 phase 6, `--frame flat`, Lausanne station:
 - [ ] With AI trains on (F9, Traffic → "Rail blocks" to see the blocks): a signal shows red while its block is held (red in the view) and green once it is free; a distant signal shows orange where its block is held.
 - [ ] With traffic off, every main signal shows red and every distant one orange.
 
+
+## Bus stops and doors ([#2105](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2105) B2)
+
+A server with `--servertraffic --busline fixture` on `--world fixture --chunks fixture:junction`, a client joining (and a second one), on foot at the line's second stop (`(480, 0, 500)`):
+- [ ] Wait by the pole → the bus stops for you; while its doors are open it leans down about 7 cm on the door side and rises again once they shut; three falling beeps just before they close.
+- [ ] Sit aboard: the hint shows "Request the stop" (G / pad X); with nobody asking, the bus drives past the next stop at about 25 km/h without opening.
+- [ ] Press G (pad X; in VR grip while seated) → "Stop requested.", a two-tone bell, a red STOP lamp at the front; the second client sees the lamp and hears the bell; the bus stops at the next stop.
+- [ ] Standing at a pole, E (pad Y; VR grip at the pole) asks for the stop the same way; away from the poles, E does nothing.
+- [ ] Stand in the middle doorway past the departure time → the doors stay open (up to 10 s); step out and they close.
+- [ ] The beeps and the bell are in the sound player (`--sounds`).

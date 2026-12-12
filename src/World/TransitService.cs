@@ -452,6 +452,48 @@ public partial class TransitService : Node
         if (Multiplayer.IsServer() && OfKey(deckKey) is { } v) Button(v);
     }
 
+    // ---- stop requests (#2105 B2) ----
+
+    /// <summary>The server: every body that may ride or wait (players and bots), for the stops' waiting riders.</summary>
+    public IEnumerable<FootPlayer> Players => _players();
+
+    /// <summary>
+    /// The rider: asks for the next stop of the transit vehicle it is aboard (the stop button: by its seat, on a pole). The lamp
+    /// and the ding come back with the vehicle's record. <paramref name="asker"/>: the body asking, on the server (a bot, a check's
+    /// second body), else this peer's player.
+    /// </summary>
+    public void RequestStop(string deckKey, FootPlayer? asker = null)
+    {
+        if (Multiplayer.IsServer())
+        {
+            if (OfKey(deckKey) is { } v && (asker ?? PlayerOf(Multiplayer.GetUniqueId())) is { } who) ServerRequestStop(v, who);
+            return;
+        }
+        if (!OnLine(deckKey)) return;
+        RpcId(1, MethodName.AskStop, deckKey);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void AskStop(string deckKey)
+    {
+        if (Multiplayer.IsServer() && OfKey(deckKey) is { } v && PlayerOf(Multiplayer.GetRemoteSenderId()) is { } who) ServerRequestStop(v, who);
+    }
+
+    /// <summary>
+    /// The server (and a bot's intent, #837): <paramref name="who"/>, aboard <paramref name="v"/>, asks for its next stop. Only while
+    /// it drives (at a stop the doors are open: get off there); true when the lamp is lit now or was already.
+    /// </summary>
+    public bool ServerRequestStop(Vehicle v, FootPlayer who)
+    {
+        if (v.Line == null || !IsInstanceValid(who) || !AboardOf(who, v)) return false;
+        if (v.Dwell.State != TransitDwell.Phase.Driving) return false;
+        if (v.StopRequested) return true;
+        v.StopRequested = true;
+        GD.Print($"[transit] {v.Key}: stop {v.NextStop} requested by {who.Name}");
+        Publish(v);
+        return true;
+    }
+
     // ---- seats ----
 
     /// <summary>

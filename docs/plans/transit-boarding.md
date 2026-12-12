@@ -14,6 +14,13 @@ now with the CGN steamers as its first user**, since they are server-run already
 so B1 does not wait for #2062's P6. This plan's session owns the contract; `transit-standby-2` plugs the steamer into it.
 B2-B6 for buses and trams follow P6 as planned; B7 shrinks to what the steamer needs past B1.
 
+**Status (2026-12-12)**: B1 merged (PR [#2121](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2121)). B1b, the
+server's timetabled buses boarded (`TrafficDeckHost`, `TrafficTransit`), in PR
+[#2214](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2214). B2, stops and doors (request stops, waiting riders,
+passed stops, kneeling, lamp and chimes, `request_stop`), on `feat/2105-bus-stops`; **the terminus turn is moved to a later
+phase**: a boarded bus waits at its terminus until its riders are off (nobody is thrown out), and the next trip back is a
+new bus. B3-B6 next.
+
 **Found while starting B1**: the rider's place aboard is already on the wire. A deck walker replicates `DeckOn` (`v:` +
 a vehicle's name, or a host player's id), `DeckSection`, `DeckPos` and `DeckYaw`, and every other peer draws it on its
 copy of the vehicle (`FootPlayer.PlaceOnDeck`, #162). `NetAboard` below is that, extended to server-run vehicles; the

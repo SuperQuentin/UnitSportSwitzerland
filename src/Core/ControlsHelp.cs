@@ -378,6 +378,12 @@ public partial class ControlsHelp : CanvasLayer
             new("Answer the deadman (any control does too)", PlayerInput.TuckBoost),
             new("Cab view (chase, cab with your body, cab without)", PlayerInput.CameraToggle),
         }),
+        ("Riding a timetabled bus or tram (#2105)", new Row[]
+        {
+            new("Walk aboard by an open door at its stop; E at a seat sits, E again stands", PlayerInput.InteractMount),
+            new("Ask for the next stop, seated (standing: E or G at a pole's button)", PlayerInput.RequestStop),
+            new("A door's button reopens it during the stop", PlayerInput.CarDoor),
+        }),
         ("Paddle steamer", new Row[]
         {
             new("Telegraph: one step ahead / astern (FULL ASTERN .. STOP .. FULL AHEAD)", Keys: "{move_forward} / {move_back}", Pad: "{move_forward} up / down"),

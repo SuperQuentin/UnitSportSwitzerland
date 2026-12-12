@@ -21,6 +21,11 @@ public partial class Traffic
         void Departing(uint id, int next);
         /// <summary>Anyone aboard: never snapped, dropped or ended.</summary>
         bool Boarded(uint id);
+        /// <summary>
+        /// Whether it stands at stop <paramref name="stop"/> (#2105 B2, <see cref="StopRules"/>): its ends always, else only when a rider
+        /// asked or someone waits there; otherwise it goes through.
+        /// </summary>
+        bool Serves(uint id, int stop);
     }
 
     /// <summary>The server's boarding service, null where nobody boards (a client, offline, a probe).</summary>
