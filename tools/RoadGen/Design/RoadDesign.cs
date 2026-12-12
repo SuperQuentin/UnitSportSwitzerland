@@ -53,6 +53,7 @@ public sealed class RoadDesign
     public string? Rules { get; set; }
 
     /// <summary>The profile <see cref="Rules"/> names; Switzerland when none or unknown.</summary>
+    [JsonIgnore]
     public RulesProfileId RulesId => Rules is { } r && RulesProfile.TryParse(r, out var id) ? id : RulesProfileId.Switzerland;
 }
 
