@@ -97,7 +97,7 @@ public static partial class Preprocessor
                 case "--io-jobs" when i + 1 < args.Count && int.TryParse(args[i + 1], out int n): ioJobs = n; i++; break;
                 case "--no-hash" or "--manifest-hash" or "--osm-check" or "--fields-check" or "--export-route-keys"
                     or "--dem-check" or "--rgealti-check" or "--dem-probe"
-                    or "--osm-overlay" or "--landings-file" or "--airports-file" or "--sitg-signs"
+                    or "--osm-overlay" or "--motorway-signs" or "--landings-file" or "--airports-file" or "--sitg-signs"
                     or "--pois" or "--pois-file" or "--poisstats" or "--wikidata" or "--venues" or "--givers" or "--transit" or "--transit-check":
                     return false;
             }
@@ -178,6 +178,7 @@ public static partial class Preprocessor
         bool tramStopsOnly = false;
         // railway stations (#2063 phase 5): standalone with --rail-stations (needs --out and --tlm), into <out>_temp/rail_stations.tsv
         bool railStationsOnly = false;
+        string? motorwaySignsPbf = null;   // #2196: motorway sign sites from OSM, for RoadGen
         bool sitgSigns = false;   // #1110: canton Geneva's direction signs and gantries (SITG) for RoadGen
         // --landings-file: write landings.json elsewhere (reading a live region without touching it)
         string? landingsFile = null;
@@ -310,6 +311,7 @@ public static partial class Preprocessor
                     break;
                 }
                 case "--osm-overlay": osmPbf = args[++i]; break;
+                case "--motorway-signs": motorwaySignsPbf = args[++i]; break;   // #2196
                 case "--osm-check": osmCheck = true; break;
                 case "--fields": fieldsDir = args[++i]; break;
                 case "--osm-pbf": osmFieldsPbf = args[++i]; break;
@@ -481,6 +483,18 @@ public static partial class Preprocessor
             SetStage("water");
             int wrc = WaterStage.Run(outDir, WaterOptions(), ct);
             return wrc != 0 || tlmGpkg == null ? wrc : LandingStage.Run(outDir, tlmGpkg);
+        }
+
+        // ---- motorway signs (#2196): sites round the interchanges from OSM, for RoadGen's rewrite (also run after --osm-overlay) ----
+        if (motorwaySignsPbf != null)
+        {
+            if (outDir == null) { Console.Error.WriteLine("--motorway-signs <pbf> requires --out <chunk dir>"); return 2; }
+            var manifestPath = Path.Combine(outDir, "manifest.json");
+            var region = tilesFile != null ? TileId.ReadList(tilesFile).ToHashSet()
+                : File.Exists(manifestPath) ? TerrainManifest.FromJson(File.ReadAllText(manifestPath)).Tiles.Select(t => t.Id).ToHashSet()
+                : new HashSet<TileId>();
+            SetStage("motorway-signs");
+            return MotorwaySignStage.Run(motorwaySignsPbf, tempDir ?? outDir.TrimEnd('/', '\\') + "_temp", region, jobs, GeoInput.Over(outDir), outDir);
         }
 
         // ---- direction signs (#1110): SITG's signs, gantries and overhead heads in canton Geneva, for RoadGen's rewrite ----

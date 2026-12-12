@@ -138,6 +138,14 @@ public static class CubeTreesStage
             }
         }
 
+        // the ground round the motorway signs and before them (#2196), as the LV95 build's
+        foreach (var (cx, cz, radius) in roads.SelectMany(CoverStage.SignClearings))
+            foreach (int k in lattice.Near(cx - radius, cz - radius, cx + radius, cz + radius))
+            {
+                var (x, z) = lattice.At(k);
+                if ((x - cx) * (x - cx) + (z - cz) * (z - cz) <= radius * radius) blocked[k] = true;
+            }
+
         // the vertex's area and spacing: the leaf's corners on the ellipsoid
         var p00 = key.Vertex(t.Bits, 0, 0, 0);
         double su = p00.DistanceTo(key.Vertex(t.Bits, n, 0, 0)) / n, sv = p00.DistanceTo(key.Vertex(t.Bits, 0, n, 0)) / n;

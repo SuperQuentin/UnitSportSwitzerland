@@ -119,7 +119,9 @@ public static class OsmOverlay
         File.WriteAllText(Path.Combine(tempDir, ReportName), report);
         Console.WriteLine(report.Length > 6000 ? report[..6000] + "\n... (full report in " + ReportName + ")" : report);
         Console.WriteLine($"OSM overlay: {result.Rows.Count} intervals -> {outPath}, {nodeRows.Count} node rows -> {OsmNodes.FileName}, {tramStops.Count} tram stops -> {TramStopStage.OsmFileName}");
-        return OsmRail.Run(pbfPath, tlmGpkg, tempDir, tiles, jobs, geo ?? GeoInput.Over(chunkDir));   // #2063: the rail overlay, its own files
+        int rc = OsmRail.Run(pbfPath, tlmGpkg, tempDir, tiles, jobs, geo ?? GeoInput.Over(chunkDir));   // #2063: the rail overlay, its own files
+        // #2196: the motorway signs' sites round the interchanges, their own file
+        return rc != 0 ? rc : MotorwaySignStage.Run(pbfPath, tempDir, tiles, jobs, geo ?? GeoInput.Over(chunkDir), chunkDir);
     }
 
     internal static List<TlmLine> LoadTlm(string gpkg, TileRegion region)

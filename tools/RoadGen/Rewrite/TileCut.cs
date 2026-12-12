@@ -118,6 +118,7 @@ public static class TileCut
             foreach (var s in src.Stations) Into(lines ? At(s.X, s.Z) : key)?.Stations.Add(s);   // #2063 phase 5
             foreach (var p in src.Platforms) Into(lines ? Centroid(p.Outline) : key)?.Platforms.Add(p);
             foreach (var s in src.RailSignals) Into(lines ? At(s.X, s.Z) : key)?.RailSignals.Add(s);   // #2063 phase 6
+            foreach (var m in src.MotorwaySigns) Into(lines ? At(m.X, m.Z) : key)?.MotorwaySigns.Add(m);   // #2196
             foreach (var l in src.LinearProps)
             {
                 if (!lines) { Into(key)?.LinearProps.Add(l); continue; }

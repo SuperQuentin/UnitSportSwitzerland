@@ -253,6 +253,43 @@ public static class TerrainShowcase
         return node;
     }
 
+    /// <summary>
+    /// Motorway signs round an interchange (#2196, SSV Anhang 2): one of each signal as RoadGen stands it, with the A1's
+    /// Nyon (11) and the Verzweigung at Villars-Sainte-Croix (19) as their words.
+    /// </summary>
+    [Showcase("Terrain", "Motorway sign")]
+    private static IEnumerable<(string, Func<Node3D>)> MotorwaySigns()
+    {
+        foreach (var signal in Enum.GetValues<MotorwaySignal>())
+            yield return ($"4.{(int)signal:00} {signal}", () => RoadProps(MotorwaySignTile(signal)));
+    }
+
+    private static RoadTile MotorwaySignTile(MotorwaySignal signal)
+    {
+        bool branch = signal is MotorwaySignal.Split or MotorwaySignal.Branch or MotorwaySignal.BranchFirst or MotorwaySignal.BranchSecond or MotorwaySignal.LaneSigns;
+        var sign = new MotorwaySign
+        {
+            Signal = signal, Language = signal == MotorwaySignal.ExitGore ? SignLanguage.French : SignLanguage.German,
+            Side = (sbyte)(signal is MotorwaySignal.ExitGore or MotorwaySignal.Split ? 0 : 1),
+            // a gantry over a 2-lane carriageway: foot A 1.4 m past its right edge (x 0), B past its left (x -12.9)
+            EndX = signal == MotorwaySignal.LaneSigns ? -12.9f : 0f,
+            Bottom = signal == MotorwaySignal.LaneSigns ? 5.2f : signal is MotorwaySignal.Motorway or MotorwaySignal.MotorwayEnd
+                or MotorwaySignal.Expressway or MotorwaySignal.ExpresswayEnd ? 1.8f : 2.0f,
+            Distance = signal switch
+            {
+                MotorwaySignal.NextExit or MotorwaySignal.BranchFirst => 1000, MotorwaySignal.ExitAdvance or MotorwaySignal.BranchSecond => 500,
+                MotorwaySignal.Branch => 1500, _ => 0,
+            },
+            Number = branch ? "19" : "11", Name = branch ? "Villars-Sainte-Croix" : "Nyon",
+            Exit = branch ? ["Simplon", "Lausanne-Nord", "Vevey"] : ["Nyon", "St-Cergue"], ExitRefs = branch ? ["A9"] : [],
+            Through = branch ? ["Genève", "Lausanne-Sud"] : ["Gland"], ThroughRefs = branch ? ["A1"] : [],
+            ExitAlong = 3.3f, ThroughAlong = 7.2f,
+        };
+        var tile = new RoadTile { Id = new TileId(0, 0), Segments = new() };
+        tile.MotorwaySigns.Add(sign);
+        return tile;
+    }
+
     /// <summary>Overhead lines (#1052): a tram's span between facades and between masts, its cantilever, its centre mast, a main line's pair.</summary>
     [Showcase("Terrain", "Overhead line")]
     private static IEnumerable<(string, Func<Node3D>)> OverheadLines() =>
