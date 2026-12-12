@@ -452,8 +452,8 @@ public static class FormatCheck
         var town = Seg(RoadClass.Road, 6, 0, 0);
         town = new RoadSegment { Class = town.Class, Surface = town.Surface, Width = 6, Points = town.Points,
             Attributes = new RoadAttributes(RoadAttrFlags.Urban) };
-        return Near(Offsets(Seg(RoadClass.Motorway, w, 1, 2)), -4.85f, -1f, 2.85f)
-            && Near(Offsets(Seg(RoadClass.Motorway, w, -1, 2)), -2.85f, 1f, 4.85f)
+        return Near(Offsets(Seg(RoadClass.Motorway, w, 1, 2)), -4.875f, -1f, 2.875f)   // #2192: a motorway Randlinie is 0.25 m
+            && Near(Offsets(Seg(RoadClass.Motorway, w, -1, 2)), -2.875f, 1f, 4.875f)
             && Offsets(Seg(RoadClass.Road, 5, 0, 0)).Length == 0
             && Near(Offsets(Seg(RoadClass.Road, 6, 0, 0)), -2.775f, 0f, 2.775f)
             && Near(Offsets(town), 0f);

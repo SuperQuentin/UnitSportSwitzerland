@@ -35,9 +35,10 @@
     | Leitlinie built-up (`Urban`) | 3 m dash / 3 m gap | LU 653.201 p. 9 |
     | Leitlinie outside built-up areas | 3 m / 6 m ("Regelfall") | LU 653.201 p. 9; BE ch. 16; ZH ABC |
     | Minimum width for a centre line | 5.5 m built-up, 6.0 m outside | BE ch. 16; FR SPC 906 F (SN 640 862: Leitlinie from 5.50 m) |
-    | Motorway/expressway Leitlinie width | 0.15 m (Schmalstrich) | ASTRA 11001 Normalprofile (2022), **seen only as a search excerpt** |
-    | Motorway/expressway Randlinie width | 0.30 m (Breitstrich) | ASTRA 11001, **search excerpt only**; ASTRA 15002 (2023) 6.2.1 confirms it is wider than the Leitlinie |
-    | Motorway/expressway Leitlinie dash/gap | 6 m / 12 m | **UNVERIFIED**: ASTRA 11001 PDF returned 502 on 2026-10-01; confirm when reachable |
+    | Motorway/expressway Leitlinie width | 0.15 m (Schmalstrich) | ASTRA 15002 (2023) Abb. 5.4/6.2 (0.15 / 0.20), checked for #2192 |
+    | Motorway Randlinie width | 0.25 m; expressway and ramps 0.20 m | ASTRA 11001 (2022) Abb. 7 (0.25 m both edges; the 0.30 m of the old excerpt is a margin beyond the shoulder, not a line), 15002 Abb. 5.4 (0.20 / 0.25); #2192 |
+    | Motorway/expressway Leitlinie dash/gap | 6 m / 12 m | ASTRA 15002 Abb. 5.4, 6.2; VSS 2000/348 Abb. 49 (after SN 640 854a), checked for #2192 |
+    | Entrances and exits: double line, gore chevrons | see `motorway-ramps` | ASTRA 11001 6.2 (#2192) |
     | Colour | white (yellow: bus/bike/pedestrian, orange: works) | SSV Art. 72 al. 2, 73, 74a, 76 |
     | Randlinie between lanes and hard shoulder / road edge | always on Autobahn/Autostrasse | SSV Art. 90 al. 1 |
 
