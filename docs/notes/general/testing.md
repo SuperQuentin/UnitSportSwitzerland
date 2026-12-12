@@ -176,6 +176,12 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
 
 - Sourced by the runner, usable by any script: `guard_wait_ram <GB>`, `guard_lock`/`guard_unlock`,
   `guard_run <timeout_s> <log> cmd...`. Windows (Git Bash) and Linux.
+- **Auto lock (Dec 12 2026)**: a `guard_run` whose command names a Godot binary takes a heavy-run slot for
+  its script (owner `$$`, shared by that script's sibling runs, freed when the script exits) unless one is
+  held already (`guard_lock`, `GUARD_LOCK_HELD`) or `GUARD_AUTO_LOCK=0` (`tools/test.sh` sets it: it admits
+  its own jobs). Before, scripts calling `guard_run` without `guard_lock` (earthcheck, shot queues, probes)
+  ran beside locked checks; with ~10 sessions on 16 GB a two-client check died at the RAM floor 14 times.
+  A Godot started by hand, outside `guard_run`, still takes no slot: wrap it in `guard_lock`.
 - Free RAM: `/proc/meminfo` (`MemAvailable` on Linux; in Git Bash `MemFree` is Windows' free
   physical memory, read in ~30 ms), PowerShell only as a fallback. A check never measured waits for
   `TEST_RAM_GB` (3) in the quick tier, `TEST_HEAVY_RAM_GB` (6) in tiers 2/3; a measured one for its last
