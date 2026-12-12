@@ -34,7 +34,7 @@ public static class TrafficWire
     public enum Block : byte { States = 1, Spawns = 2, Despawns = 3, Paths = 4, Motions = 5 }
 
     /// <summary>What a vehicle is drawn as. New kinds go at the end (the byte is on the wire).</summary>
-    public enum Kind : byte { Car = 0, Van = 1, Train = 2, Tram = 3, Walker = 4, Rider = 5, Bus = 6 }
+    public enum Kind : byte { Car = 0, Van = 1, Train = 2, Tram = 3, Walker = 4, Rider = 5, Bus = 6, Trolleybus = 7 }
 
     [Flags]
     public enum Flags : byte
@@ -48,6 +48,8 @@ public static class TrafficWire
         Braking = 4,
         /// <summary>Moved, not driven, since the last state (a re-placement): the peer snaps instead of easing.</summary>
         Jumped = 8,
+        /// <summary>A bus's or tram's doors are open (standing at its stop, #2062 P6).</summary>
+        Doors = 16,
     }
 
     /// <summary>A vehicle's state, in the anchor's frame.</summary>

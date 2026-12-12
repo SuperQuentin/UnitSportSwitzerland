@@ -13,9 +13,19 @@ Done since:
 - P3's pure part (#2084);
 - P2's hosts (#2102);
 - **P1** (#2125: `Traffic.Drawn`, the clock once a tick, `Foci` / `CarBudget` / `UseGraphs`);
-- **P2** (#2136: every server region's host drives an undrawn `Traffic` at 30 Hz, `--servertrafficcheck`).
+- **P2** (#2136: every server region's host drives an undrawn `Traffic` at 30 Hz, `--servertrafficcheck`);
+- **P3** (#2146: `TrafficNet` sends the cars as spawns, lane-line paths and motions; `TrafficView` dead reckons them on the
+  client; the server's sim steps by the simulation clock; `tools/trafficnetcheck.sh`; protocol 101). Moved to P5:
+  `CarsNear`, `Yielding` and `MovingBodiesNear` answered from the view, and the "a car stops for B's body" part of the bar.
 
-Next: P3's `TrafficNet`, which sends the paths and motions.
+- **P6** (#2158, Dec 11; taken before P4 by the orchestrator's decision: boarding buses waits on it): #2064's driver runs in
+  each region's sim; the buses are sent as kind Bus or Trolleybus with their line, trip and doors, drawn with #2071's model;
+  protocol 103. Paths follow the line under the body, cut behind by their geometry (cars past a junction were drawn 3.5 m
+  short). `BUS=1 tools/trafficnetcheck.sh`: positions worst 0.82 m, 95 % 0.15 m; A against B 95 % 0.017 m; doors within
+  0.27 s of the server, 0.01 s between clients; 616 B/s a client.
+
+Next, after P6: P4 with the trams first (they also fix #2155, two clients' trams 80 m apart), then the rest of P4, then P5,
+then boarding B2+.
 
 ## 1. Today
 

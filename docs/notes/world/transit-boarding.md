@@ -25,11 +25,30 @@ timetabled buses and trams after #2062's P6, trains later.
   and the rider sits on the deck (`FootPlayer.TrySitAboard`: `PoseSit` at the seat's hip, `DeckOn` kept, so the deck
   carries it). Standing up puts it beside the seat as the vehicle is now (`StandUpFromSeat`). Never a claim, never a
   passenger's seat of a host; seat 0 is the crew's. A transit vehicle is not `Enterable` and not `Nearest` from outside.
+  An ask from a body the server does not see aboard yet (neither its `DeckOn` nor its place has come: the ask is a
+  reliable RPC, those ride the state sync a round trip or more behind it under lag) is held and asked again each tick for
+  up to 4 s (`_held`, `AnswerHeld`, logged `[transit] seat N of K held`), not refused (#2184: `transitnetcheck` failed
+  whenever the clock sync's RTT neared 2.4 s, the server seeing A still at its spawn).
 - **Records** (`TransitRecord`, pure: kind, line, next stop, doors' phase, stop lamp, delay, departure, seats taken) go to
   every peer on change, reliably, keyed by the deck key; a client asks for all of them once its world is up.
 - **Check**: `tools/transitnetcheck.sh` (`--transitcheck server|a|b`, flat fixture): a server-run walkable city bus on a
   two-stop test line; A steps aboard (`FootPlayer.StepAboardAt`), sits through the service, rides 120 m seated, steps off at
   stop 1; B checks A is drawn seated within 0.3 m of the taken seat on B's own copy of the bus while it drives; the server
-  logs if it ever moved with a door open. Tier 0: `TransitRulesTests`.
+  logs if it ever moved with a door open. Tier 0: `TransitRulesTests`. A player's train on no line: `tools/trainnetcheck.sh`'s
+  aboard round and `--traincheck N,aboard` (`vehicles/driven-trains`).
+- **A vehicle on no line** (#2135, agreed with #2062's session): `Vehicle.Line` is nullable, `Register(car, null)`. Then no
+  dwell step, the service never writes `Car.Doors` (the driver's `TrainDoors` owns them), the record is `TransitKind.Train`,
+  `Line` `""`, its `Doors` `Open` while `Car.Doors != 0` else `Driving` (shut); `PressButton` / `Button` do nothing, `MayLeave`
+  is always true. `OnLine(key)` tells the two apart: `VehicleManager.Enterable` / `Nearest` skip only vehicles on a line, so a
+  parked player's train is got back into at its cab as before. A player's trains register themselves (`SyncTrains`, twice a
+  second on the server): `Hosted(driver)` under the driver's body name, `Parked(body)` under `v:` + its name.
+- **The id: nothing minted** (#2135): a vehicle's key is its deck key. When a driver parks (`VehicleManager.Park` with the
+  driver, `RequestPark` by its peer) or gets back into a parked train (`RequestClaim`, offline `Claim`), the server calls
+  `Moved(from, to)`: `from` is unregistered at once, riders whose `DeckOn` still says `from` count as `to`'s from that tick
+  (`AboardOf`, 5 s), their seats go to `to` when it registers (`TakeOver`, renumbered with `TrainInterior.Turned` when the
+  train is driven from its other end), and every peer is told (`MovedRpc`): a rider there moves its own `DeckOn` to `to` in
+  the same tick and holds where it is (the train stands) until `to` is here and posed, then stands in its deck or sits in the
+  same seat found again under the body (`FootPlayer.TrainAboard.cs`, `DeckMoving` for checks). `AskSeat` / `LeftSeat` take the
+  asking body on the server (a bot, a check's second body); a rider asking again for its own seat is granted it.
 - **Not yet** (later phases of the plan): stop requests and the stop button, kneeling, NPC passengers, fares, the on-board
   display, the walk up the door on the steamer's gangways with its captain (#379 plugs in through `Hosted`).

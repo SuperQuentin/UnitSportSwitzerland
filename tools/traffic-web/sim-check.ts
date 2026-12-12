@@ -16,7 +16,7 @@
 // - the same seed gives the same positions (two runs of 2 minutes), another seed others.
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { CAR, MODE_NAMES, RIDER, TRAM, WALKER, buildGraph } from "./src/sim/graph.ts";
+import { BUS, CAR, MODE_NAMES, MODE_OF, RIDER, TRAM, WALKER, buildGraph, driven, project, usable as usableBy } from "./src/sim/graph.ts";
 import type { Mode } from "./src/sim/graph.ts";
 import { Simulation } from "./src/sim/sim.ts";
 import type { Car } from "./src/sim/sim.ts";
@@ -30,7 +30,7 @@ const file = statSync(path).isDirectory() ? join(path, "region.json") : path;
 const region = JSON.parse(readFileSync(file, "utf8")) as Region;
 const minutes = opt("--minutes", 10), seed = opt("--seed", 1), rate = opt("--rate", 1);
 const stillLimit = opt("--still-limit", 4 * Math.max(60, ...region.signals.map(s => s.cycle)));
-const MODES: Mode[] = [CAR, RIDER, WALKER, TRAM];
+const MODES: Mode[] = [CAR, RIDER, WALKER, TRAM, BUS];
 const name = (m: number) => MODE_NAMES[m];
 
 let clock = performance.now();
@@ -42,7 +42,14 @@ console.log(`[sim-check] ${file}: ${lanes.length} lanes (${per(m => lanes.filter
   + `${graph.destinations.length} destinations; graph in ${((performance.now() - clock) / 1000).toFixed(2)} s`);
 let bad = 0;
 const fail = (msg: string) => { console.log(`  FAIL ${msg}`); bad++; };
-if (graph.unsnapped.length > 0) fail(`endpoints on no lane: ${graph.unsnapped.join(", ")}`);
+// an endpoint with no lane of its mode within 30 m at all (an imported corner without a sidewalk) is the data's, noted; one with lanes
+// near but none its way is a snapping fault
+const bare = (id: number) => { const e = region.endpoints.find(x => x.id === id)!; const m = MODE_OF[e.mode];
+  return !lanes.some(l => (l.modes & m) && l.kind !== "tie" && l.kind !== "island" && project(l, e.at[0], e.at[1]).dist <= 30); };
+const unsnapped = [...new Set(graph.unsnapped)];
+const noLanes = unsnapped.filter(bare), missed = unsnapped.filter(id => !bare(id));
+if (noLanes.length > 0) console.log(`  note: endpoints with no lane of their mode within 30 m: ${noLanes.join(", ")}`);
+if (missed.length > 0) fail(`endpoints on no lane: ${missed.join(", ")}`);
 for (const g of graph.generators) {
   const reach = g.shares.filter(s => g.spots.some(p => isFinite(graph.destinations[s.dest].cost[p.lane])));
   if (reach.length < g.shares.length)
@@ -163,13 +170,38 @@ if (st.redRuns.length > 0) fail(`${st.redRuns.length} stop lines crossed on red`
 if (st.lost > 0) fail(`${st.lost} movers lost (a lane with no way on)`);
 
 // every lit junction: its car phases pass cars, and every fed group of every mode its movers
-const kindsOf: Record<number, Set<string>> = { 1: new Set(["car", "leftArrow", "rightArrow"]), 2: new Set(["bike"]), 4: new Set(["pedestrian"]), 8: new Set(["tram"]) };
+const kindsOf: Record<number, Set<string>> = { 1: new Set(["car", "leftArrow", "rightArrow"]), 2: new Set(["bike"]), 4: new Set(["pedestrian"]), 8: new Set(["tram"]), 16: new Set(["bus"]) };
 let phases = 0, passed = 0, short = 0, shortPassed = 0;
 const missing: string[] = [];
-const groups: Record<number, [number, number]> = { 1: [0, 0], 2: [0, 0], 4: [0, 0], 8: [0, 0] };
+const groups: Record<number, [number, number]> = { 1: [0, 0], 2: [0, 0], 4: [0, 0], 8: [0, 0], 16: [0, 0] };
 const groupMissing: string[] = [];
+// a group is fed when one of its lanes is on a way a generator of the mode can take to one of its destinations: reachable from a
+// generator's spots (over the joins, and lane changes for cars) and with a way on to a destination (an imported area's edge has
+// lights on arms no generator feeds: noted, not failed)
+const usable: Record<number, Set<number>> = {};
+for (const m of MODES) {
+  const seen = new Set<number>(), stack: number[] = [];
+  for (const gen of graph.generators) if (gen.mode === m) for (const s of gen.spots) stack.push(s.lane);
+  while (stack.length) {
+    const i = stack.pop()!;
+    if (seen.has(i)) continue;
+    seen.add(i);
+    const l = lanes[i];
+    for (const n of l.next) if (usableBy(lanes[n].modes, m)) stack.push(n);
+    if (driven(m)) for (const s of [l.left, l.right]) if (s >= 0 && usableBy(lanes[s].modes, m)) stack.push(s);
+  }
+  usable[m] = new Set([...seen].filter(i => graph.destinations.some(d => d.mode === m && isFinite(d.cost[i]))));
+}
+const unusable: string[] = [];
 graph.signals.forEach((sg, k) => {
-  const fed = (m: Mode) => new Set(lanes.filter(l => l.signal === k && l.group >= 0 && l.modes & m && kindsOf[m].has(sg.groups[l.group].kind)).map(l => l.group));
+  // (a mid-block light's groups by the stop lanes reading them)
+  const lit = lanes.map(l => l.stopLit ?? l);
+  const of = (m: Mode) => lit.filter(l => l.signal === k && l.group >= 0 && l.modes & m && kindsOf[m].has(sg.groups[l.group].kind));
+  const fed = (m: Mode) => {
+    const all = of(m), used = new Set(all.filter(l => usable[m].has(l.id)).map(l => l.group));
+    for (const gi of new Set(all.map(l => l.group))) if (!used.has(gi)) unusable.push(`${sg.name || "signal " + k} group ${gi} (${name(m)})`);
+    return used;
+  };
   const carFed = fed(CAR);
   for (const ph of sg.phases) {
     const green = ph.green.filter(g => carFed.has(g));
@@ -187,6 +219,7 @@ graph.signals.forEach((sg, k) => {
       else groupMissing.push(`${sg.name || "signal " + k} group ${gi} (${sg.groups[gi].kind}, ${name(m)})`);
     }
 });
+if (unusable.length > 0) console.log(`  note: groups on no generator's way to a destination (not checked): ${[...new Set(unusable)].slice(0, 10).join("; ")}${unusable.length > 10 ? "; ..." : ""}`);
 console.log(`[sim-check] lit junctions (${graph.signals.length}): ${passed} of ${phases} car phases of 5 s and more passed cars (slices under 5 s: ${shortPassed} of ${short}); `
   + `fed groups passed: ${per(m => `${groups[m][1]}/${groups[m][0]}`)}`);
 for (const m of missing.slice(0, 8)) console.log(`  none in ${m}`);
@@ -217,6 +250,16 @@ if (has(TRAM)) {
   for (const t of late.slice(0, 4)) console.log(`  late: tram from generator ${t.gen} (${graph.generators[t.gen]?.endpoint.junction} ${graph.generators[t.gen]?.endpoint.arm}), made at ${t.born.toFixed(0)} s, ${(t.at - t.born).toFixed(0)} s for ${t.dist.toFixed(0)} m`);
   if (late.length > 0) fail(`${late.length} tram trips far behind their time`);
   if (sim.waiting(TRAM) > trams.length) fail(`${sim.waiting(TRAM)} trams waiting to start`);
+}
+
+// buses (#2181): made on their headway, along their bus lanes and through their own groups (checked with the fed groups above)
+if (has(BUS)) {
+  const buses = graph.generators.filter(g => g.mode === BUS);
+  const due = buses.reduce((a, g) => a + g.perSecond * minutes * 60, 0);
+  console.log(`[sim-check] buses: ${st.made[BUS]} made of ${due.toFixed(1)} due, ${st.done[BUS]} arrived, ${sim.waiting(BUS)} waiting to start at the end`);
+  // (a handful due: three standard deviations of their Poisson count below it, so chance alone does not fail a short run)
+  if (st.made[BUS] < Math.floor(Math.min(due * 0.6, due - 3 * Math.sqrt(due)))) fail(`buses made ${st.made[BUS]} of ${due.toFixed(1)} due`);
+  if (sim.waiting(BUS) > buses.length) fail(`${sim.waiting(BUS)} buses waiting to start`);
 }
 
 // no gridlock: each stander against the limit times its stop line's saturation (more coming than passing), when that line passes

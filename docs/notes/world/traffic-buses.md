@@ -1,5 +1,9 @@
 # Timetabled buses (#2064)
 
+With server traffic on (`--servertraffic`, #2062 P6), the server runs this driver in each region's sim and sends the buses
+to its players. The client draws them and runs none of its own (`world/server-traffic`). Everything below is the driver
+itself, and what a client does without server traffic.
+
 Cosmetic and local per client like the trams (`traffic-trams`, base `traffic-modes`): every client runs the same trips of
 each line's repeated hour from the **server-owned simulation clock** (`Net.ClockSync.SimNow`, `Traffic.BusClock`), so
 the copies of one trip are in about the same place on every screen with nothing replicated. No boarding (after #2062),

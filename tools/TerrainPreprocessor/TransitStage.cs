@@ -20,7 +20,7 @@ namespace UnitSport.Tools.Preprocessor;
 /// the file into it, where its network stage reads it). Other lines in the file are kept; one of the same id is replaced.
 /// <c>--transit-check</c> is the self-check (synthetic feed and roads, the file's round trip).
 /// </summary>
-public static class TransitStage
+public static partial class TransitStage
 {
     public static bool Wants(IReadOnlyList<string> args) => args.Contains("--transit") || args.Contains("--transit-check");
 
@@ -89,7 +89,10 @@ public static class TransitStage
                 geo = GeoInput.Over(outDir);
             }
             var tramStops = ReadTramStopPoints(temp ?? outDir.TrimEnd('/', '\\') + "_temp");
-            var (built, failed) = Build(geo, region, gtfs, osm, tlm, keys, date, hour, osmOperator, jobs, strict, tramStops);
+            // boats (#379): the region's water and landings
+            var shore = new Lazy<(IShoreSampler, List<Landing>)>(() => (cube ? new BuiltLeaves(outDir) : new LandingStage.TileSampler(outDir, region),
+                File.Exists(Path.Combine(outDir, LandingIndex.FileName)) ? LandingIndex.FromJson(File.ReadAllText(Path.Combine(outDir, LandingIndex.FileName))).Landings : []));
+            var (built, failed) = Build(geo, region, gtfs, osm, tlm, keys, date, hour, osmOperator, jobs, strict, tramStops, shore);
             if (failed) return 1;
             string path = file ?? Path.Combine(outDir, TransitLineFile.FileName);
             var existing = File.Exists(path) ? TransitLineFile.FromJson(File.ReadAllText(path)) : new TransitLineFile();
@@ -103,7 +106,7 @@ public static class TransitStage
             TransitLineFile.Link(existing.Lines);
             existing.Version = TransitLineFile.CurrentVersion;
             if (built.Count > 0 || File.Exists(path)) existing.Write(path);
-            Console.WriteLine($"[transit] {built.Count} of {keys.Count} lines built ({string.Join(", ", built.Select(l => $"{l.Id}: {l.Patterns.Count} patterns, {l.Trips.Count} trips an hour"))}) -> {path}");
+            Console.WriteLine($"[transit] {built.Count} of {keys.Count} lines built ({string.Join(", ", built.Select(l => $"{l.Id}: {l.Patterns.Count} patterns, {l.Trips.Count} trips every {l.PeriodS / 60} min"))}) -> {path}");
             return 0;
         }
         catch (Exception ex) when (ex is InvalidDataException or FormatException)
@@ -124,7 +127,8 @@ public static class TransitStage
     /// with its reason (or, <paramref name="strict"/>, fails the run).
     /// </summary>
     private static (List<TransitLine> Lines, bool Failed) Build(GeoInput geo, HashSet<TileId> region, string gtfsZip, string pbf, string tlmGpkg,
-        List<Gtfs.LineKey> keys, int date, int hour, string osmOperator, int jobs, bool strict, List<(double E, double N)> tramStops)
+        List<Gtfs.LineKey> keys, int date, int hour, string osmOperator, int jobs, bool strict, List<(double E, double N)> tramStops,
+        Lazy<(IShoreSampler Shore, List<Landing> Landings)> shore)
     {
         var clock = Stopwatch.StartNew();
         void Log(string s) => Console.WriteLine($"[transit {clock.Elapsed.TotalSeconds,5:F0} s] {s}");
@@ -138,12 +142,26 @@ public static class TransitStage
 
         // 1. the GTFS hour of every line
         var feeds = Gtfs.ReadMany(gtfsZip, keys, Log);
+        int boatDate = date != 0 ? date : BoatDate;
         if (date == 0) date = Gtfs.TypicalDate(feeds.OfType<Gtfs.LineFeed>().Select(f => f.FeedStart).FirstOrDefault());
         var todo = new List<(Gtfs.LineKey Key, Gtfs.LineFeed Feed, Gtfs.HourResult Hour, List<List<(double E, double N)>> Stops, TransitMode Mode, string OsmRoute)>();
         for (int k = 0; k < keys.Count; k++)
         {
             if (feeds[k] is not { } feed) { Skip(keys[k], "not in the feed"); continue; }
             if (Gtfs.ModeOf(feed.RouteType) is not var (mode, osmRoute)) { Skip(keys[k], $"GTFS route_type {feed.RouteType} is not a mode this step builds"); continue; }
+            if (mode == TransitMode.Boat)
+            {
+                // a boat line's whole day (#379): CGN runs a few boats a day, not a clockface hour
+                var day = Gtfs.Window(feed, boatDate, 0, 86400);
+                Log($"{keys[k]} on {boatDate}, the whole day: {day.TripsRunning} trips run, {day.TripsOtherPattern} on another pattern left out; {day.Patterns.Count} patterns");
+                if (day.Patterns.Count == 0) { Skip(keys[k], "no boats that day"); continue; }
+                var boatStops = day.Patterns.Select(p => p.Stops.Select(s => geo.ToLv95(s.Lat, s.Lon)).ToList()).ToList();
+                if (BuildBoatLine(keys[k], feed, day, boatStops, shore.Value.Shore, shore.Value.Landings, $"GTFS {Path.GetFileName(gtfsZip)} {boatDate}, whole day", Log, out string? whyBoat)
+                    is not { } boat) { Skip(keys[k], whyBoat ?? "not built"); continue; }
+                if (TransitLineFile.Validate(boat) is { Count: > 0 } wrongBoat) { Skip(keys[k], string.Join("; ", wrongBoat)); continue; }
+                built.Add(boat);
+                continue;
+            }
             var hr = Gtfs.Hour(feed, date, hour);
             Log($"{keys[k]} on {date} {hour:00}:00-{hour + 1:00}:00: {hr.TripsRunning} trips run that day, {hr.TripsInHour} leave in the hour, "
                 + $"{hr.TripsOtherPattern} on another pattern left out; {hr.Patterns.Count} patterns");
@@ -154,7 +172,7 @@ public static class TransitStage
             if (inside < InRegionShare) { Skip(keys[k], $"{inside:P0} of its stops in the region"); continue; }
             todo.Add((keys[k], feed, hr, stops, mode, osmRoute));
         }
-        if (todo.Count == 0) return (built, failed);
+        if (todo.Count == 0) return (built, failed);   // boats only: no OSM relations to read
 
         // 2. the OSM relations of the lines, then their ways and nodes, near their stops
         var wanted = todo.Select(t => (t.OsmRoute, t.Key.ShortName)).ToHashSet();
@@ -434,7 +452,7 @@ public static class TransitStage
             bad += problems.Count;
             foreach (var p in problems) Console.WriteLine($"  FAIL {l.Id}: {p}");
             Console.WriteLine($"  {(problems.Count == 0 ? "ok  " : "FAIL")} {l.Id} \"{l.Name}\": {l.Patterns.Count} patterns "
-                + $"({string.Join(", ", l.Patterns.Select(p => $"{p.LengthM / 1000:F1} km, {p.Stops.Count} stops"))}), {l.Trips.Count} trips an hour");
+                + $"({string.Join(", ", l.Patterns.Select(p => $"{p.LengthM / 1000:F1} km, {p.Stops.Count} stops"))}), {l.Trips.Count} trips every {l.PeriodS / 60} min");
         }
         Console.WriteLine(bad == 0 ? $"{path}: {file.Lines.Count} lines passed" : $"{path}: {bad} problems");
         return bad == 0 ? 0 : 1;

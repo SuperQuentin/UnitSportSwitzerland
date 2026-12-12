@@ -226,6 +226,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         {
             var players = _players;
             AddChild(new World.ServerTraffic(trafficEarth.Leaves.RoadsOf, () => players.GetChildren().OfType<Player.FootPlayer>()));
+            // and sent to the players near it (#2062 P3)
+            World.TrafficNet.Create(this, () => players.GetChildren().OfType<Player.FootPlayer>());
         }
         // who may see whom: decided here for everyone, before any player node exists (each
         // player's synchronizer looks it up in _Ready). Line of sight from the 100 m horizon lattice.
@@ -286,6 +288,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
             World.TransitService.Create(this, () => transitPlayers.GetChildren().OfType<Player.FootPlayer>());
         }
         if (World.TransitCheck.Role == "server") AddChild(new World.TransitCheck("server", () => null));
+        if (World.TrafficNetCheck.Role == "server") AddChild(new World.TrafficNetCheck("server", () => null));
         // a replicated-traffic bandwidth prototype (#2062 phase 1, tools/trafficnetproto.sh)
         if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: true));
         // the fill's heights against a client's (#1682, tools/fillagreenetcheck.sh)
@@ -307,6 +310,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         World.ObjectContainers.CreateServer(this, _vehicles, _dropped, _radios, _players);
         // the paddle steamer at the Nyon landing (#303), put back each time its tile loads
         AddChild(new World.SteamerBerth(Ground!));
+        // the timetabled CGN steamers (#379), sailing their boat lines with a bot captain while players are near
+        AddChild(new World.Steamers.SteamerService(Ground!));
         // jetskis and speedboats along the harbour jetties (#383), put back a while after they are taken
         // A320s with airstairs, the AN-124 and the freighter at the airports' stands (#422), put back a while after they are taken
         if (Systems.On(Systems.Airports)) AddChild(new World.AirportStands(Ground!));

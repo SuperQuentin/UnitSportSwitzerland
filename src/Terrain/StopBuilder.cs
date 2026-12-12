@@ -34,10 +34,23 @@ public static class StopBuilder
         }
     }
 
-    /// <summary>A stop's totem: where it stands in the tile, the way its face looks (horizontal), and the pole it is without data.</summary>
-    public readonly record struct Spot(Vector3 Foot, Vector3 Front, StopPiece Pole);
+    /// <summary>What a <see cref="Spot"/> is: a stop's totem, a platform's clock (#2087) or a rail signal (#2087, <c>RSIG</c>).</summary>
+    public enum SpotKind : byte { Stop, Clock, Signal }
 
-    /// <summary>The tile's totems, null when it has none.</summary>
+    /// <summary>
+    /// A node of the tile's furniture, standing at <paramref name="Foot"/> in the tile:
+    /// <list type="bullet">
+    /// <item>a stop's totem: the way its face looks (horizontal) and <paramref name="Pole"/>, the pole it is without data;</item>
+    /// <item>a platform's station clock (<see cref="Rail.RailPlatformBuilder.ClockSpot"/>): its centre, the track's direction
+    /// in <paramref name="Front"/> (its faces look along it) and <paramref name="Stem"/>;</item>
+    /// <item>a rail signal: its mast's foot, <paramref name="Front"/> the way its lamps look (back at the trains it speaks to),
+    /// <paramref name="Head"/> its <see cref="Rail.RailSignalKind"/> and <paramref name="Id"/> the record's <c>SignalId</c>.</item>
+    /// </list>
+    /// </summary>
+    public readonly record struct Spot(Vector3 Foot, Vector3 Front, StopPiece Pole, SpotKind Kind = SpotKind.Stop, float Stem = 0f,
+        Rail.RailSignalKind Head = default, ulong Id = 0);
+
+    /// <summary>The tile's totems, its platforms' clocks and its rail signals (nodes of their own: text, turning hands, lamps), null when it has none.</summary>
     public static Spot[]? Spots(RoadTile tile)
     {
         List<Spot>? spots = null;
@@ -47,6 +60,10 @@ public static class StopBuilder
             var (foot, front, _) = Frame(p);
             (spots ??= new()).Add(new Spot(foot, front, p.Type == PointPropType.TramStop ? StopPiece.TramPole : StopPiece.BusPole));
         }
+        foreach (var c in Rail.RailPlatformBuilder.Clocks(tile))
+            (spots ??= new()).Add(new Spot(c.Centre, c.Along, StopPiece.BusPole, SpotKind.Clock, c.Stem));
+        foreach (var s in tile.RailSignals)
+            if (Rail.RailSignals.SpotOf(s) is { } signal) (spots ??= new()).Add(signal);
         return spots?.ToArray();
     }
 

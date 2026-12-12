@@ -16,6 +16,8 @@ namespace UnitSport.World;
 public partial class TrafficProbe
 {
     private readonly bool _tracks = CmdArgs.Has("--tracks"), _points = CmdArgs.Has("--points");
+    /// <summary>The trains are measured within this of the point (m; <c>--within</c>, default 1,500): a scratch region's rewritten part.</summary>
+    private readonly float _within = CmdArgs.Float("--within") ?? 1500f;
     private int _unitSamples, _onLeft, _onRight, _spawnedTrains, _pastEnd, _offRail;
     private float _worstOff;
     private string _worstAt = "";
@@ -66,9 +68,10 @@ public partial class TrafficProbe
 
         bool sample = _t >= _nextSample;   // five times a second: the measures are not cheap in a station
         if (sample) _nextSample = _t + 0.2;
+        if (_signals) SignalsSample(sample);   // #2063 phase 6
         foreach (var (u, edge) in sample ? _traffic.TrainBogies : [])
         {
-            if (Flat(u - _at) > 1500f) continue;
+            if (Flat(u - _at) > _within) continue;
             if (edge.Class != RoadClass.Railway) { _offRail++; continue; }   // a train's route on a road edge: counted, looked at apart
             float off = Nearest(u, out bool pastEnd);
             if (pastEnd) { _pastEnd++; continue; }   // a train at the end of the loaded rails: its units bunched there
@@ -84,7 +87,7 @@ public partial class TrafficProbe
         foreach (var (pos, dir, running) in sample ? _traffic.TrainFronts : [])
         {
             // the rule is a running line's: a track with a direction of running (a station track, a siding, a metro have none)
-            if (running == 0 || Flat(pos - _at) > 1500f) continue;
+            if (running == 0 || Flat(pos - _at) > _within) continue;
             var right = new Vector3(-dir.Z, 0, dir.X).Normalized();
             bool l = Beside(pos, dir, -right), r = Beside(pos, dir, right);
             if (l == r) continue;
@@ -99,13 +102,14 @@ public partial class TrafficProbe
         if (_t < _seconds) return;
         // --points (#2063 phase 4): trains went through recorded switches by their rules, and every arrival matched a leg
         bool pointsOk = !_points || (_traffic.SwitchMoves > 0 && _traffic.SwitchUnmatched == 0);
-        bool ok = _unitSamples > 0 && _worstOff <= TrackTolerance && _onRight == 0 && _onLeft > 0 && pointsOk;
+        bool signalsOk = !_signals || SignalsReport();
+        bool ok = _unitSamples > 0 && _worstOff <= TrackTolerance && _onRight == 0 && _onLeft > 0 && pointsOk && signalsOk;
         GD.Print(FormattableString.Invariant(
             $"[trafficcheck] switches (#2063 phase 4): {_traffic.Rails?.Switches.Count ?? 0} in the rail graph, {_traffic.SwitchMoves} legs grown through one by its rules, {_traffic.SwitchUnmatched} arrivals no leg of it matched"));
         GD.Print(FormattableString.Invariant(
             $"[trafficcheck] tracks (#2063): {_spawnedTrains} trains put on the rail, {_unitSamples} bogie samples, worst {_worstOff:F3} m off a drawn track (at {_worstAt}); {_pastEnd} past a track's end skipped, {_offRail} of trains whose route edge is not a railway; lead units on a running line beside a second track: on the left {_onLeft}, on the right {_onRight}"));
         GD.Print(ok ? "[trafficcheck] RESULT: ok (trains on their drawn track, on the left)"
-            : FormattableString.Invariant($"[trafficcheck] RESULT: FAILED (worst {_worstOff:F3} m, on the right {_onRight}, on the left {_onLeft}, samples {_unitSamples}{(pointsOk ? "" : ", switches")})"));
+            : FormattableString.Invariant($"[trafficcheck] RESULT: FAILED (worst {_worstOff:F3} m, on the right {_onRight}, on the left {_onLeft}, samples {_unitSamples}{(pointsOk ? "" : ", switches")}{(signalsOk ? "" : ", signals")})"));
         GetTree().Quit(ok ? 0 : 1);
         SetProcess(false);
     }

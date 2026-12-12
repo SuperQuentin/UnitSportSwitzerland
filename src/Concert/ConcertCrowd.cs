@@ -29,11 +29,20 @@ public partial class ConcertCrowd : Node3D
     private const int Batches = 4;
 
     private static readonly StringName UBeat = "beat", UEnergy = "energy", UTint = "tint", UArms = "arms_up",
-        UIr = "ir", UIrCount = "ir_count", UBandsAll = "bands_all", UBandsEffect = "bands_effect";
+        UIr = "ir", UIrCount = "ir_count", UBandsAll = "bands_all", UBandsEffect = "bands_effect",
+        UHardState = "hard_state", UHardStage = "hard_stage";
+
+    /// <summary>What <c>hard_state</c> reads when no hard song plays (no drop: w far in the past).</summary>
+    public static readonly Vector4 NotHard = new(0f, 0f, 0f, 1000f);
+    private Vector4 _hardState = NotHard, _hardStage;
 
     private readonly StagePlan _plan;
     private ShaderMaterial _material = null!;
     public int People { get; private set; }
+
+    /// <summary>The crowd's one material, for the hard-crowd probe (#2130) to read its uniforms.</summary>
+    internal ShaderMaterial Material => _material;
+    internal Vector4 HardState => _hardState;
 
     public ConcertCrowd(StagePlan plan)
     {
@@ -93,6 +102,32 @@ public partial class ConcertCrowd : Node3D
         _material.SetShaderParameter(UEnergy, energy);
         _material.SetShaderParameter(UTint, tint);
         _material.SetShaderParameter(UArms, armsUp);
+    }
+
+    /// <summary>
+    /// A hard electronic song's moment (#2130), sent only when it changed: <paramref name="kickIn"/> 0..1 the
+    /// kick in (0 in a break), <paramref name="crouch"/> 0..1 into the drop, <paramref name="sinceDrop"/> s
+    /// (capped at a minute: then nothing changes), the song's beats a second; the drop's jump rolls out from the stage's front.
+    /// <paramref name="hard"/> false: today's crowd, the arm folded away.
+    /// </summary>
+    public void DriveHard(bool hard, float kickIn, float crouch, float sinceDrop, float beatsPerSecond)
+    {
+        var state = hard ? new Vector4(1f, kickIn, crouch, Math.Min(sinceDrop, 60f)) : NotHard;
+        if (state != _hardState)
+        {
+            _hardState = state;
+            _material.SetShaderParameter(UHardState, state);
+        }
+        if (!hard) return;
+        // the stage's front in the world: moves with the venue (a re-anchor), so checked each frame, sent on change
+        var front = _plan.Round ? Vector2.Zero : _plan.Origin;
+        var at = ToGlobal(new Vector3(front.X, 0f, front.Y));
+        var stage = new Vector4(at.X, at.Y, at.Z, beatsPerSecond);
+        if (stage != _hardStage)
+        {
+            _hardStage = stage;
+            _material.SetShaderParameter(UHardStage, stage);
+        }
     }
 
     /// <summary>The wristbands' emitters and transmitter (#986), sent only when they changed.</summary>
@@ -193,9 +228,10 @@ public partial class ConcertCrowd : Node3D
     // ---- the figure ---------------------------------------------------------------------------------
 
     /// <summary>
-    /// Legs, a shirt, a head and a wristband: four boxes, 48 triangles, the feet at the origin, facing
-    /// −Z. Alpha 1 marks the shirt, 0.25 the band (on the right wrist, hanging by the hip; raised with
-    /// the hands in a chorus).
+    /// Legs, a shirt, a head, a right arm and a wristband: five boxes, 60 triangles, the feet at the origin,
+    /// facing −Z. Alpha 1 marks the shirt, 0.6 the arm (in the shirt's colour; swung about the shoulder on a
+    /// hard song, folded into it otherwise, #2130), 0.25 the band (on the right wrist, hanging by the hip;
+    /// raised with the hands in a chorus).
     /// </summary>
     [Showcase("Concert", "Crowd figure")]
     private static ArrayMesh Figure()
@@ -220,6 +256,7 @@ public partial class ConcertCrowd : Node3D
         Box(new Vector3(-0.17f, 0f, -0.1f), new Vector3(0.17f, 0.8f, 0.1f), new Color(0.12f, 0.13f, 0.18f, 0f));     // jeans
         Box(new Vector3(-0.22f, 0.8f, -0.13f), new Vector3(0.22f, 1.45f, 0.13f), new Color(1f, 1f, 1f, 1f));       // shirt
         Box(new Vector3(-0.1f, 1.47f, -0.11f), new Vector3(0.1f, 1.72f, 0.11f), new Color(0.78f, 0.6f, 0.48f, 0f)); // head
+        Box(new Vector3(0.22f, 0.86f, -0.06f), new Vector3(0.32f, 1.40f, 0.06f), new Color(1f, 1f, 1f, 0.6f));       // arm
         Box(new Vector3(0.22f, 0.78f, -0.06f), new Vector3(0.32f, 0.9f, 0.06f), new Color(0.1f, 0.1f, 0.11f, 0.25f));  // wristband
         using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);

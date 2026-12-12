@@ -107,5 +107,8 @@ cars using the lanes are the runtime's (`bus-runtime`, after #2068).
   (`E:\UnitSportSwitzerland\scratch\bus-data\region`): 904 overlay rows with a bus lane; tiles 2500_1117/2500_1118 rewritten:
   173 pieces with a bus lane, 82 dropped (33 on 2.2 m divided halves, the rest 6-10 m streets with three or four lanes and bike
   lanes); with 3.0 m bus lanes and 2.75 m car lanes it was 144 kept, 116 dropped.
+- **In a design** (#2181): a `busLane` strip of an explicit profile builds the same street (yellow line, "BUS", bus connectors and
+  groups at lights), and the web export makes it a lane of its own the web sim's buses drive (`roadgen-design-model`,
+  `traffic-sim-web`).
 - **Checks**: `BusLaneTests` (the schemes, the overlay row, the codec both ways round, the room rule, the paint). Before a rewrite
   of a region, rerun `--osm-overlay` (the v4 file has no bus columns).

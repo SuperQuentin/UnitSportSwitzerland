@@ -44,11 +44,14 @@ public sealed partial class TrainVisual : Node3D
         Places = RollingStock.Layout(spec);
         Cars = new AnimatableBody3D[Places.Length];
         Rigs = new TrainCarRig[Places.Length];
+        // the gangways between walkable cars open, the others shut (#2135)
+        var open = TrainInterior.OpenEnds(spec);
         for (int k = 0; k < Places.Length; k++)
         {
             var p = Places[k];
             var rig = TrainCarRig.Create(p.Vehicle, p.Flipped, p.BogieFront, p.BogieRear);
             rig.Name = "Visual";
+            rig.SetGangways(open[k].Front, open[k].Rear);
             var body = new AnimatableBody3D { Name = $"Section{k}", TopLevel = true, SyncToPhysics = false };
             body.AddChild(rig);
             var box = rig.NodeBox();

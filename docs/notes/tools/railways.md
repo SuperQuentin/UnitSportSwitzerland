@@ -92,4 +92,22 @@
   (8501120): platforms 1/70, 3/4, 5/6, 7/8, all islands. Before the relations were read, 4 OSM and 3 generated.
   `RoadGen --platform-check [--list]`: every station has an edge (its own, or a neighbour's within 150 m), OSM edges against their
   outline. Debug view `platforms`.
+- **Signals (#2063 phase 6, `Network/RailSignals`, section `RSIG`, `RailSignal`)**, after the platforms, on the written tracks
+  (nodes and moves as the switches': ends within 0.3 m, a leg on within 60 deg of straight):
+  - per platform edge and direction an **exit** signal 20 m before the platform track's first switch past its far end (20 m
+    past the platform where none comes within 500 m; none toward a buffer stop), and **entry** signals walked back through the
+    throat over every legal branch until 300 m pass with no switch (or 1.5 km, or the data's edge): 50 m outside the branch's
+    outermost switch, 100 m before the platform with none; a branch running into another of the station's platform tracks, or
+    onto a siding, yard, spur or industrial track, has none. Both directions on every platform track. One signal per piece,
+    facing and 30 m.
+  - **block** signals on tracks with a direction of running (a double track's), facing it, at along-line metre 750 + k x 1,500
+    of the track's keys (so tiles and blocks agree), none within 600 m of a station signal of the same facing or 100 m of a
+    switch. A single track has none: its block runs station to station.
+  - OSM `railway=signal` with `main` or `combined` and a facing (`osm_rail_nodes.tsv`, the facing turned into the TLM row's
+    drawing) within 3 m of a track and 150 m of a generated signal of the same facing on the same track (pieces joined through
+    plain nodes) takes its place, kind (Combined) and `ref`, one to one, nearest first.
+  - Ids: `RailSignal.IdOf(trackId, along-line metre, facing)`. Mast side away from the partner (as the train sees it), else
+    left; 2.6 m (metre gauge 2.2 m) from the centre. Tied per finished tile (`ResolveRailSignals`: segment, metres, facing).
+  - **No block records in the tiles**: a single track's block is longer than a block's 1 km halo; the game builds blocks over
+    the loaded rail graph (`world/traffic-trains`).
 

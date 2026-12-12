@@ -1,0 +1,230 @@
+{
+  "schema": 2,
+  "name": "bus-lane",
+  "label": "#2181",
+  "ids": {
+    "uuidPrefix": "2181",
+    "osmIdBase": 218100
+  },
+  "area": {
+    "origin": [2930000, 1330000],
+    "tilesE": 1,
+    "tilesN": 1,
+    "ground": 500
+  },
+  "roads": [
+    {
+      "id": "A1",
+      "points": [[100, 600], [500, 600]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "primary",
+      "profile": [
+        {
+          "kind": "sidewalk",
+          "width": 2
+        },
+        {
+          "kind": "busLane",
+          "width": 3.25,
+          "travel": "backward"
+        },
+        {
+          "kind": "lane",
+          "width": 3,
+          "travel": "backward",
+          "turn": ["through", "right"]
+        },
+        {
+          "kind": "lane",
+          "width": 3,
+          "travel": "backward",
+          "turn": ["left"]
+        },
+        {
+          "kind": "lane",
+          "width": 3,
+          "travel": "forward",
+          "turn": ["left"]
+        },
+        {
+          "kind": "lane",
+          "width": 3,
+          "travel": "forward",
+          "turn": ["through", "right"]
+        },
+        {
+          "kind": "busLane",
+          "width": 3.25,
+          "travel": "forward"
+        },
+        {
+          "kind": "sidewalk",
+          "width": 2
+        }
+      ]
+    },
+    {
+      "id": "A2",
+      "points": [[500, 600], [900, 600]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "primary",
+      "profile": [
+        {
+          "kind": "sidewalk",
+          "width": 2
+        },
+        {
+          "kind": "busLane",
+          "width": 3.25,
+          "travel": "backward"
+        },
+        {
+          "kind": "lane",
+          "width": 3,
+          "travel": "backward",
+          "turn": ["through", "right"]
+        },
+        {
+          "kind": "lane",
+          "width": 3,
+          "travel": "backward",
+          "turn": ["left"]
+        },
+        {
+          "kind": "lane",
+          "width": 3,
+          "travel": "forward",
+          "turn": ["left"]
+        },
+        {
+          "kind": "lane",
+          "width": 3,
+          "travel": "forward",
+          "turn": ["through", "right"]
+        },
+        {
+          "kind": "busLane",
+          "width": 3.25,
+          "travel": "forward"
+        },
+        {
+          "kind": "sidewalk",
+          "width": 2
+        }
+      ]
+    },
+    {
+      "id": "B1",
+      "points": [[100, 300], [500, 300]],
+      "class": "6m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "profile": [
+        {
+          "kind": "sidewalk",
+          "width": 3
+        },
+        {
+          "kind": "parking",
+          "width": 2
+        },
+        {
+          "kind": "lane",
+          "width": 3,
+          "travel": "backward"
+        },
+        {
+          "kind": "lane",
+          "width": 3,
+          "travel": "forward"
+        },
+        {
+          "kind": "sidewalk",
+          "width": 1.5
+        }
+      ]
+    },
+    {
+      "id": "B2",
+      "points": [[500, 300], [900, 300]],
+      "class": "6m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "profile": [
+        {
+          "kind": "sidewalk",
+          "width": 3
+        },
+        {
+          "kind": "parking",
+          "width": 2
+        },
+        {
+          "kind": "lane",
+          "width": 3,
+          "travel": "backward"
+        },
+        {
+          "kind": "lane",
+          "width": 3,
+          "travel": "forward"
+        },
+        {
+          "kind": "sidewalk",
+          "width": 1.5
+        }
+      ]
+    },
+    {
+      "id": "C1",
+      "points": [[500, 100], [500, 300]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "secondary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "C2",
+      "points": [[500, 300], [500, 600]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "secondary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "C3",
+      "points": [[500, 600], [500, 900]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "secondary",
+      "sidewalk": "both"
+    }
+  ],
+  "signals": [
+    {
+      "id": "J1",
+      "at": [500, 600],
+      "note": "a bus lane each way at their kerbs (3.25 m) beside a left-turn lane and a through-and-right lane each way, across the rule-sized road, at lights"
+    }
+  ],
+  "crossings": [
+    {
+      "id": "X1",
+      "road": "B1",
+      "along": 300,
+      "kind": "zebra"
+    }
+  ],
+  "tramStops": [],
+  "buildings": [],
+  "zones": []
+}

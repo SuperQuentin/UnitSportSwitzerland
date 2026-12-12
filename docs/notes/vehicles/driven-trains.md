@@ -61,8 +61,45 @@
   `RollingStock.Reversed` (slots turned round) and `TrackPath.Reversed` (the head at the old rear). The far end leads in
   `TrailerCode`'s 256 bit (`TrainParking.Code`). A dedicated server keeps it like any vehicle (`MayPark`: an admin's, as
   every conjured vehicle); where its track is not loaded on getting in, it is put down on the nearest track, its consist kept.
-- **Not done**: walking aboard, passengers, a lit cab (the dials are backlit, the cab is not); a parked train the object
+- **Walking aboard** (#2135, #2105's B8 for a player's train; PR #2152): unit cars and coaches are hollow
+  (`Avatar/TrainSaloon`, from one pure layout `Player/TrainInterior`: walls lofted in the livery's bands with the doors'
+  holes, the window band as pillars and panes you see through, roof over a ceiling, floor, end walls with the gangway's
+  passage, hollow half bellows, seats in bays of facing rows 2 + 2, poles at the vestibules, a coach's racks; the furniture a
+  `Saloon` mesh drawn to 150 m, `TrainCarRig.SaloonRange`; locos and wagons stay solid). A deck per car (section = the car as
+  the train runs, in its rig's frame, a turned car's deck `HalfTurned`): floor, ceiling, the skirt under the floor, walls,
+  `DoorShut` leaves and `DoorStep` ramps down to 0.45 m under the rail head (at most 37 deg, every door of every car on the
+  driver's doors: `Train.Doors`, a copy's `Anim.Y`, a parked train's flags), the cab solid (the driver's: a bulkhead with a
+  door shut to riders), end walls shut or with the passage. **Gangways** (`TrainInterior.OpenEnds`): only between two saloons
+  with no cab there (the FLIRT's and the metre-gauge unit's Jakobs joints, coach to coach), never into the loco or between
+  wagons; a shut end shows its gangway door (`TrainCarRig.SetGangways`, set once per consist). Each car's deck runs into the
+  gangway to 0.3 m past the joint, so two decks overlap there and a walker changes `DeckSection` without a jump (3 cm at
+  80 km/h). Seats: `Train.Seats` = the driver's seat in the leading cab, then every seat car by car
+  (`TrainInterior.SeatIndices`), each `SeatAnchor` with its car's `Section`; `StandSpot` in the aisle at its knee room; the
+  same seat from the other end `TrainInterior.Turned`. `DrivenFromInside` false: the cab is got into from its door outside.
+  `FootPlayer.SectionFrame` is a train's `Rigs[k]` (driven or parked), `DeckReachOf` counts each car's place behind the first,
+  the walker is excepted from the cars with a deck (a loco's box stays solid). A copy's ride is its code's train
+  (`Train.OfCode`, the server's too). The boarding contract (`world/transit-boarding`): a player's train is the service's on
+  no line (Hosted by the driver's name, Parked `v:` + name), seats asked of it; parking and getting back in move riders and
+  seats to the new key in the same tick (`TransitService.Moved`, `FootPlayer.TrainAboard.cs`; a seated rider keeps its seat by
+  index, `TrainInterior.Turned` from the other end, snapped onto it as the new form draws it). Bugs fixed on the way: a seated
+  rider faced the seat's back (`TrySitAboard` read the seat's +Z).
+- **Net traps met** (#2135): a copy's consist arrives after its first frames (its `TrainVisual` built again): a deck set kept
+  from before had the old consist's decks and excepted cars that were gone, and the new car boxes walled the door
+  (`ScanDecks` rebuilds a train's set when its `Decks` or `Cars` change). A copy's doors are its pose's (`Anim.Y`), never its
+  idle ride object's. `DeckSection` replicates on change (reliable) and `DeckPos` every send: across a joint they landed apart
+  and other peers drew the walker a car's length off for a frame; the section switch now writes `DeckPos` in the same step and
+  `PlaceOnDeck` holds the last spot (0.3 s at most) until section and place agree. A check reading a copy's place must read it
+  after every `_Process` (`TrainNetProbe.UntilLate`): read before, the copy stood where the last frame put it on cars this
+  frame's physics had moved on (3 m at 80 km/h at a loaded machine's frame rate). The net check's course was laid a metre under
+  A's feet (cars sunk, door lintels at head height): it is laid on the ground now.
+- **Not done**: a lit cab (the dials are backlit, the cab is not); a parked train the object
   containers kept across a restart poses only if the tiles' piece ids are the same.
+- **Checks** (#2135, walking aboard): `--traincheck [consist],aboard[,shots] --world flat` (a second body walks up a door's
+  step at a stand, the train runs at 80 km/h on the fixture with no 60 zone (`FixtureTracks(.., zoneKmh)`), it walks through
+  the gangway into the next car without a jump and sits (the service's seat, the record), stays seated through park and
+  resume; `shots`: `saloon`, `aboard-standing`, `aboard-seated`); `tools/trainnetcheck.sh`'s last round: B walks aboard A's
+  FLIRT, through the gangway at 80 km/h and sits in car 2; A sees B in its car all along and seated within 0.3 m of where B's
+  peer puts it; B stays seated as A parks and gets back in (`TRAINNET_ONLY=aboard` runs that round alone, ~4 min).
 - **Checks**: `--traincheck [consist][,shots|,park] --world flat` (the loop at its switch speed, 100 km/h then the full brake
   within the computed distance, the deadman, every pivot within 5 cm; the horn's bit in `Anim` and its players high then low,
   the doors' slide, beeps and thump, the motors, air, squeal and buzzer players; parking: out refused at speed, parked where it

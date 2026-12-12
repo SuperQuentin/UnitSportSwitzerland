@@ -69,7 +69,10 @@ in a locality (`urban`), 80 outside; SSV Art. 4a and 22).
 What a traffic simulation drives on, worked out once in `JsonWriter.CarGraph.cs` so a reader does not redo the game's joins and lane
 rules from offsets. `lanes[i]`: a polyline (`points`, in its travel direction) with
 
-- `kind`: `road` (a car lane of a piece, `segment` and `forward`: along the drawing; `index` 0 the rightmost), `path` (a junction
+- `kind`: `busLane` (#2181: a transition's `BusLane` strip, `modes` 16 = buses only; in its piece's lane set beside the car lanes,
+  `left`/`right` included, so its joins line up by offset as a car lane's; a bus path's `JPTH` Bus is a `path` of `modes` 16, joined
+  from the bus lane and out onto a bus lane or the nearest car lane; conflicts as a car's with a bus's 1.33 m half width; a rider
+  with no lane of its own rides in the kerbside bus lane and shares it), `road` (a car lane of a piece, `segment` and `forward`: along the drawing; `index` 0 the rightmost), `path` (a junction
   path, `path` its index) or `link` (a straight join across a core without paths: two trimmed road ends within 18 m pointing at each
   other, the game's `JoinTrimmedEnds`; lane k to lane k);
 - `length`, `open [from, to]` (m where it is a car's own lane: a pocket opens part-way, a merging lane closes; by width, 1.5 m),
@@ -127,7 +130,9 @@ How the lanes are made:
 - **plain piece ending at an approach with several car lanes** (the old layout): `LaneApproach.Lateral` before the stop line; a root
   lane starts on the piece's own lane nearest it (the game's `HasLane`, #1172), of two roots on one lane the nearer keeps it.
 - **joins**: a path's first lane is the arriving lane nearest its `from.offset` (open at its end first), its exit the leaving lane
-  nearest `-to.offset`; at a plain node lanes join where their offsets are within 1.2 m (a widening starts a lane), a closing lane
+  nearest `-to.offset`; a car path left with no lane in or out joins a road lane with nothing after (before) it that ends (starts)
+  within 2.5 m of it the same way (#2153: an imported path named a piece with no car lanes); two car paths between the same lanes
+  keep only the first; same-way neighbour lanes closer than a car is wide share (single file); at a plain node lanes join where their offsets are within 1.2 m (a widening starts a lane), a closing lane
   joins nothing (its cars change out first); back-to-back cores join path to path by position.
 - **stop lines**: the approach's line `stopBack` before its road end (and `stopBehind` per lane), moved onto the lane where it lies
   (a short mouth piece after it, or the piece before).

@@ -1205,16 +1205,24 @@ public static class CorePlanner
     /// <summary>How far a point lies outside the ring (0 inside).</summary>
     public static double Outside(IReadOnlyList<Vec2> ring, Vec2 p)
     {
+        // (#2140) the crossings first: inside, no distance is needed; outside, the least squared distance and one root (a root is
+        // monotonic and correctly rounded: the root of the least is the least of the roots, to the bit)
         bool inside = false;
-        double near = double.MaxValue;
         for (int k = 0, l = ring.Count - 1; k < ring.Count; l = k++)
         {
             Vec2 a = ring[k], b = ring[l];
             if ((a.Y > p.Y) != (b.Y > p.Y) && p.X < (b.X - a.X) * (p.Y - a.Y) / (b.Y - a.Y) + a.X) inside = !inside;
+        }
+        if (inside) return 0;
+        if (ring.Count == 0) return double.MaxValue;
+        double near = double.MaxValue;
+        for (int k = 0, l = ring.Count - 1; k < ring.Count; l = k++)
+        {
+            Vec2 a = ring[k], b = ring[l];
             var ab = b - a;
             double t = ab.LengthSquared < 1e-12 ? 0 : Math.Clamp((p - a).Dot(ab) / ab.LengthSquared, 0, 1);
-            near = Math.Min(near, (a + ab * t).DistanceTo(p));
+            near = Math.Min(near, (a + ab * t).DistanceSquaredTo(p));
         }
-        return inside ? 0 : near;
+        return Math.Sqrt(near);
     }
 }

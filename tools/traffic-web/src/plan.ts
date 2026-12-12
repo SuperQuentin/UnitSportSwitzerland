@@ -25,6 +25,7 @@ export function tris(p: Path2D, pts: Pts, idx: number[]) {
 
 const bandColour: Record<string, string> = {
   carriageway: "#5d6168", carLane: "#5d6168", bikeLane: "#5d6168", hatch: "#5d6168", parking: "#4f5359", tram: "#5d6168",   // (#2113: an explicit section's strips)
+  busLane: "#6b5c57",   // (#2181: a bus lane, the asphalt warmed so it reads beside the car lanes)
   island: "#cfccc4", sidewalk: "#cfccc4", path: "#9a7f6e", verge: "#a8c48e", buffer: "#a8c48e",
 };
 const areaColour: Record<string, string> = {
@@ -42,7 +43,7 @@ export function buildLayers(r: Region): Layer[] {
   const layers: Layer[] = [];
   const byColour = new Map<string, Path2D>();
   const fillOf = (c: string) => { let p = byColour.get(c); if (!p) byColour.set(c, p = new Path2D()); return p; };
-  const order = ["verge", "buffer", "sidewalk", "path", "island", "carriageway", "carLane", "bikeLane", "hatch", "parking", "tram"];
+  const order = ["verge", "buffer", "sidewalk", "path", "island", "carriageway", "carLane", "busLane", "bikeLane", "hatch", "parking", "tram"];
   for (const kind of order)
     for (const b of r.plan.bands) if (b.kind === kind) poly(fillOf(bandColour[kind] ?? "#5d6168"), b.polygon);   // filled: no closePath (tris)
   for (const c of r.caps) tris(fillOf("#5d6168"), c.points, c.triangles);

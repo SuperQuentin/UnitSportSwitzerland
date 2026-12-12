@@ -73,6 +73,10 @@ public partial class ServerTraffic : Node
 
     public IReadOnlyDictionary<int, Host> Hosts => _hosts;
 
+    public static ServerTraffic? Instance { get; private set; }
+    public override void _EnterTree() => Instance = this;
+    public override void _ExitTree() { if (Instance == this) Instance = null; }
+
     public ServerTraffic(Func<CubeKey, RoadTile?> roadsOf, Func<IEnumerable<FootPlayer>> bodies)
     {
         Name = NodeName;
@@ -182,11 +186,13 @@ public partial class ServerTraffic : Node
     private Traffic RunSim(Host h)
     {
         if (h.Sim is { } sim && IsInstanceValid(sim)) return sim;
+        LoadBusLines();
         var traffic = new Traffic(null!, h.Region.Origin)
         {
             Name = $"Traffic{h.Region.Id}",
             Drawn = false,
             TickEvery = 2,
+            ClockSteps = true,
             Focus = () => h.World.Count > 0 ? h.World[0] : null,
             Foci = () => h.World,
             CarBudget = () => h.Cars,
@@ -203,6 +209,23 @@ public partial class ServerTraffic : Node
         (h.Region.Root as Node ?? this).AddChild(traffic);
         h.Sim = traffic;
         return traffic;
+    }
+
+    private static bool _busLinesLoaded;
+
+    /// <summary>
+    /// The timetabled bus lines the sims run (#2062 P6): <c>transit_lines.json</c> beside the tiles, as every client reads it (so a
+    /// line's index means the same line on every peer), or the fixture's line (<c>--busline fixture|trolley</c>). Trams stay each
+    /// client's own until P4.
+    /// </summary>
+    private static void LoadBusLines()
+    {
+        if (_busLinesLoaded) return;
+        _busLinesLoaded = true;
+        var lines = BusLinesFromTransit.Load(CmdArgs.Value("--transit-dir") ?? TerrainPaths.FindChunkDir());
+        Traffic.BusLines = lines.Where(l => l.Mode == TransitMode.Bus).ToList();
+        BusProbe.UseFixtureLineIfAsked();
+        GD.Print($"[servertraffic] {Traffic.BusLines.Count} timetabled bus lines");
     }
 
     // ---- --servertrafficcheck ----

@@ -67,6 +67,17 @@ public partial class BusProbe : Node
         CmdArgs.FlagWithShot("--tramcheck") is { Requested: true } trams ? trams : CmdArgs.FlagWithShot("--buscheck");
 
     /// <summary>
+    /// <c>--busline fixture|trolley</c> with no line loaded: the fixture's line (on <c>fixture:junction</c>), for the server's buses and the
+    /// clients that draw them (#2062 P6: every peer the same lines, in the same order).
+    /// </summary>
+    public static void UseFixtureLineIfAsked()
+    {
+        if (Traffic.BusLines.Count > 0) return;
+        string? asked = CmdArgs.Value("--busline");
+        if (asked is "fixture" or "trolley" && FixtureLine(trolleybus: asked == "trolley") is { } fixture) Traffic.BusLines = [fixture];
+    }
+
+    /// <summary>
     /// The fixture's line (on <c>fixture:junction</c>): east along the main road from 60 m past the start, through the T at 700 m,
     /// left at the crossroads at 1400 m and north up its side road; five stops, a trip every 6 minutes, two lines' worth of
     /// times between the stops (70 s for 400 m, 20 s at each), 60 s past the hour first.

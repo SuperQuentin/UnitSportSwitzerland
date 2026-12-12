@@ -72,4 +72,9 @@ One real town bus line baked into `<chunks>/transit_lines.json`, what the game's
   sign's 2.6 m off the track); the rest had no tram stop point within 40 m (Molard, Pont-d'Arve, Avanchets: up to 51 m).
 - **Trolleybuses** (#1107): a bus line also takes OSM `route=trolleybus` relations of its ref; `TransitLine.Trolleybus` is set when
   its route is one (Geneva's 2, 3, 6, 7, 10, 19): its buses run only under the wires RoadGen strings along `trolley_wire=yes` roads.
+- **Boats** (#379, `world/timetabled-steamers`): GTFS `route_type` 4 / 1000-1099 / 1200 is `TransitMode.Boat`, read over a July
+  Tuesday's whole service day (`BoatDate`, `Gtfs.Window`), one trip a direction a period (the line's median headway, N4 45 min),
+  `ServiceFromS`/`ServiceToS` its service day on the sky's clock; the route over the lake (`BoatRoute`) from the landings' berths
+  (`landings.json`), no OSM; trips no shorter than the steamer can run (route ÷ 6 m/s + 3 min). CGN N4 Bellevue - Corsier builds;
+  N3's Yvoire lies outside the D: region.
 - **Not yet**: other towns' lines; boarding (#2062).
