@@ -73,6 +73,16 @@ public static class ControlPlanner
             Rows += d.Rows.Count;
         }
 
+        /// <summary>Adds <paramref name="o"/>'s counts (frames run side by side: the caller locks).</summary>
+        public void Add(Stats o)
+        {
+            for (int i = 0; i < Kinds.Length; i++) Kinds[i] += o.Kinds[i];
+            for (int i = 0; i < Sources.Length; i++) Sources[i] += o.Sources[i];
+            StopArms += o.StopArms; YieldArms += o.YieldArms; RightOnRed += o.RightOnRed; LeftOnRed += o.LeftOnRed;
+            NoTurnOnRed += o.NoTurnOnRed; Rows += o.Rows; UnresolvedTags += o.UnresolvedTags; TimedBans += o.TimedBans;
+            UnreadConditions += o.UnreadConditions; Pxos += o.Pxos; PxosOffLine += o.PxosOffLine;
+        }
+
         /// <summary>One report line; empty where nothing was decided (a Swiss run).</summary>
         public string Format()
         {
