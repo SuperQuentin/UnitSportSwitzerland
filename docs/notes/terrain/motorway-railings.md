@@ -51,7 +51,9 @@ Our choices where the rule's numbers are not public (VSS 40 561, ASTRA 81002):
 - **Shortest run** beside a motorway: 20 m (`HlsMinRunM`; 12 m elsewhere): shorter is mostly terminal.
 - **Added lanes and gores** (#2192): every offset starts from where flush pavement ends, not from the
   line's own edge. `RampPlanner` writes the accel/decel lanes and the paved gores as `Pavement` areas, and
-  `RailingPlanner.Plan(..., paved)` walks out over them at each station (`Pavement.Edge`, to 1 cm). So the
+  `RailingPlanner.Plan(..., paved, widening)` takes at each station the larger of #2192's lookup
+  (`RampPlanner.Widening.Extra`: the added lane, past an exit's nose out to the ramp's right edge, and a ramp's
+  left side over the gore up to the physical nose) and a walk out over the flush pavement (`Pavement.Edge`, to 1 cm). So the
   box rail stands 0.80 m beyond the added lane's shoulder, and no rail stands in a gore. Any future flush
   strip passed in gets the same treatment.
 - **DDLS posts**: each carriageway writes its own plank; the one whose points head east (or due

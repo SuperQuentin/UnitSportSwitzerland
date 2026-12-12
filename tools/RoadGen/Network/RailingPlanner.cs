@@ -61,7 +61,8 @@ public static class RailingPlanner
 
     public static List<RoadLinearProp> Plan(TileId id, IReadOnlyList<RoadSegment> segments,
         IReadOnlyList<RoadLinearProp> walls, IReadOnlyList<int> wallOwners,
-        Func<double, double, double> ground, Stats stats, IReadOnlyList<RoadAreaProp>? paved = null)
+        Func<double, double, double> ground, Stats stats, IReadOnlyList<RoadAreaProp>? paved = null,
+        RampPlanner.Widening? widening = null)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var pavement = paved is { Count: > 0 } ? new Pavement(paved) : null;
@@ -90,8 +91,12 @@ public static class RailingPlanner
                 var kinds = new Kind[stations.Count];
                 var offsets = new double[stations.Count];
                 for (int i = 0; i < stations.Count; i++)
-                    kinds[i] = Judge(segments, si, stations[i], right, pavement?.Edge(stations[i], right, edge) ?? edge,
-                        own, lines, Ground, out offsets[i]);
+                {
+                    // the edge pushed out past added lanes and gores (#2192's lookup) and any flush pavement beside it
+                    var st = stations[i];
+                    double e = Math.Max(edge + (widening?.Extra(seg, right, st.X, st.Z) ?? 0), pavement?.Edge(st, right, edge) ?? edge);
+                    kinds[i] = Judge(segments, si, st, right, e, own, lines, Ground, out offsets[i]);
+                }
                 for (int i = 1; i < kinds.Length - 1; i++)
                     if (kinds[i] == Kind.None && kinds[i - 1] != Kind.None && kinds[i - 1] == kinds[i + 1])
                     {
