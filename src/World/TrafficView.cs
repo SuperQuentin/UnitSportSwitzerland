@@ -62,6 +62,9 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
     public IEnumerable<uint> Ids => _cars.Keys;
     public Vector3? DrawnAt(uint id, double t) => _cars.TryGetValue(id, out var c) ? Place(c, t, 0)?.Pos : null;
 
+    /// <summary>For checks: car <paramref name="id"/> is a bus or a tram (several units).</summary>
+    public bool Transit(uint id) => _cars.TryGetValue(id, out var c) && c.Offsets.Length > 1;
+
     /// <summary>For checks: whether car <paramref name="id"/> is a bus with its doors open now.</summary>
     public bool DoorsOpen(uint id) => _cars.TryGetValue(id, out var c) && c.Doors;
 

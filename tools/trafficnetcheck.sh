@@ -20,12 +20,12 @@ if [ -n "${TRAM:-}" ]; then
   if [ -z "${CHUNKS:-}" ]; then echo "[trafficnet] RESULT: FAILED (TRAM=1 needs CHUNKS=<tiles with tram lines>)"; exit 1; fi
   # central Geneva by default (trams 12, 15, 17, 18); the clients' own trams stop with the server's first packet. The server's
   # traffic runs on the leaves (the earth frame, CHUNKS' _cube sibling or --leaves), never on --frame flat
-  WORLD=(--globe off --chunks "$CHUNKS" --at "${TRAM_AT:-2500956,1117569}" --date 2027-07-15 --time 12
-    --seconds "${TRAM_SECONDS:-420}")
+  WORLD=(--globe off --chunks "$CHUNKS" --at "${TRAM_AT:-2500100,1117500}" --date 2027-07-15 --time 12)
   [ -n "${TRANSIT:-}" ] && WORLD+=(--transit-dir "$TRANSIT")
   # the server the ground and the traffic; the clients only draw what it sends (three Geneva worlds overrun a 16 GB PC)
-  SERVER_SYSTEMS=(--systems network,physics,terrain,traffic --serverstats)
-  CLIENT_SYSTEMS=(--systems network,traffic)
+  # --seconds: the clients' run from their first cars; the server's outlasts them (it ends once both have left)
+  SERVER_SYSTEMS=(--systems network,physics,terrain,traffic --serverstats --seconds $((${TRAM_SECONDS:-420} + 200)))
+  CLIENT_SYSTEMS=(--systems network,traffic --seconds "${TRAM_SECONDS:-420}")
   CT=$((300 + ${TRAM_SECONDS:-420}))
 fi
 LISTEN=120; [ -n "${TRAM:-}" ] && LISTEN=240

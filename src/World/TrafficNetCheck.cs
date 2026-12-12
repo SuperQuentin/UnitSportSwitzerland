@@ -28,6 +28,9 @@ public partial class TrafficNetCheck : Node
 
     public const double Every = 0.5;
     public const float Near = 250f;
+    /// <summary>Buses and trams are sampled this far (m): a timetabled one keeps to its line, so few pass within <see cref="Near"/> of a
+    /// spot in a run; the dead reckoning does not care how far (within the trams' 1300 m of interest, #2062 P4).</summary>
+    public const float TransitNear = 1200f;
     public const int Samples = 60;
 
     private readonly string _role;
@@ -178,7 +181,7 @@ public partial class TrafficNetCheck : Node
         var body = me.GlobalPosition;
         foreach (uint id in view.Ids)
         {
-            if (view.DrawnAt(id, now) is not { } at || at.DistanceTo(body) > Near) continue;
+            if (view.DrawnAt(id, now) is not { } at || at.DistanceTo(body) > (view.Transit(id) ? TransitNear : Near)) continue;
             _drawn++;
             // held at the end of a path whose next one is late (a starved PC's reliable channel): counted, not compared
             if (view.PastPath(id, now)) { _past++; continue; }
