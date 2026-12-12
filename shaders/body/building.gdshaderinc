@@ -618,6 +618,8 @@ vec3 ont_glass(vec2 q, vec2 lo, vec2 hi, bool lit) {
 vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, float busy, float house, inout float glass, inout vec3 glow) {
     vec2 m = vec2(f.x, f.y * sh);                 // metres along and up the wall
     float wall_top = count * sh / 0.78;           // BuildingMeshBuilder.Storeys: the window storeys fill 0.78 of the solid
+    // a flat-roofed slab, tower or block has no roof in that top 0.22: its storeys go up to a parapet
+    if (s == 9 || s == 10 || s == 13 || s == 15) count = max(count, floor((wall_top - 0.8) / sh));
     bool brick = ont_brick_style(s) || (s == 14 && house < 0.5);
     col = brick ? ont_brick(col, m, px) : (s == 3 || s == 5 || s == 14) ? ont_siding(col, m, px) : col;
     float cw = window_spacing;
@@ -627,7 +629,8 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
     float r = hash(cell + 3.3);
     float lit_from = mix(0.86, 0.35 - 0.2 * world_lights, world_night * world_lamps) - busy * 0.45;
     bool lit = hash(cell) > lit_from;
-    float fd = fine_detail(0.05, px);
+    float fd = fine_detail(0.05, px);             // a bar, a moulding
+    float legible = fine_detail(0.4, px);         // a whole window or shopfront: read until a pixel spans 0.4 m
 
     // --- the big boxes: metres up the wall, no storeys --------------------------------------------------------
     if (s == 11 || s == 12) {
@@ -677,13 +680,13 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
         vec3 fascia = r < 0.33 ? vec3(0.10, 0.22, 0.16) : r < 0.66 ? vec3(0.34, 0.08, 0.08) : vec3(0.08, 0.08, 0.09);
         if (pier) return col;
         if (q.y > sh - 0.75 && q.y < sh - 0.15) {
-            col = mix(col, fascia, fd);
+            col = mix(col, fascia, legible);
             if (q.y > sh - 0.6 && q.y < sh - 0.3 && abs(q.x) < 0.9 && fract(q.x / 0.3) < 0.6) col = mix(col, vec3(0.92, 0.82, 0.48), fd);
             return col;
         }
         vec2 lo = vec2(-cw * 0.5 + 0.38, 0.5), hi = vec2(cw * 0.5 - 0.38, sh - 0.85);
-        if (q.y < 0.5) return mix(col, fascia * 1.2, fd);                           // the stall riser
-        if (q.y > hi.y || abs(q.x) > hi.x) return mix(col, fascia * 1.1, fd);        // the frame
+        if (q.y < 0.5) return mix(col, fascia * 1.2, legible);                           // the stall riser
+        if (q.y > hi.y || abs(q.x) > hi.x) return mix(col, fascia * 1.1, legible);        // the frame
         bool bar = abs(q.y - (hi.y - 0.45)) < 0.03 || abs(q.x) < 0.03;
         if (bar) return mix(col, fascia * 1.1, fd);
         glass = 1.0;
@@ -721,7 +724,6 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
     float trim = (brick ? 0.05 : 0.1);
     bool in_trim = abs(q.x) < hw + trim && q.y > y0 - trim && q.y < y1 + trim;
     bool in_glass = abs(q.x) < hw - 0.06 && q.y > y0 + 0.06 && q.y < y1 - 0.06;
-    float legible = fd;
 
     // the balconies of an apartment tower: a slab edge at each floor, rails across every other bay
     if (s == 15 && k >= 1.0) {
@@ -737,7 +739,7 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
         float mid = (y0 + y1) * 0.5;
         bool bar = (kind == 0 && abs(q.y - mid) < 0.035) || ((kind == 1 || kind == 3) && abs(q.x) < 0.03)
             || (kind == 0 && (s == 1 || s == 4 || s == 8) && abs(q.x) < 0.018);
-        if (bar && fine_detail(0.03, px) > 0.0) return mix(col, ont_trim, legible);
+        if (bar && fine_detail(0.03, px) > 0.0) return mix(col, ont_trim, fd);
         glass = legible;
         if (lit) glow = window_lit * legible;
         return mix(col, ont_glass(q, lo, hi, lit), legible);
