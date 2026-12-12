@@ -92,7 +92,7 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
   apart (#2155).
 - `TRAM=1 CHUNKS=<tiles> [TRANSIT=<dir>] tools/trafficnetcheck.sh` runs it on central Geneva; the clients run only
   `network,traffic` (three full Geneva worlds overrun a 16 GB PC). It needs Earth leaves (B4's on D:), stands on the
-  trams' lines (`TRAM_AT`, default Molard), samples buses and trams to 1200 m (`TransitNear`: a timetabled one keeps to its
+  trams' lines (`TRAM_AT`, default 2500100,1117500, where the server's trams were densest), samples buses and trams to 1200 m (`TransitNear`: a timetabled one keeps to its
   line) and grades the trams; cars are only shown. The server's `--seconds` outlasts the clients' (they count from their
   first cars). Measured (Dec 12): trams 0.32 m from the server (95 %), the clients 0.009 m apart, doors within 0.05 s.
 - A check probe never prints per vehicle: `GD.Print` blocks for ms on Windows, and ~50 lines every half second starved the
