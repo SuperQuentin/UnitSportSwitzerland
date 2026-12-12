@@ -24,7 +24,7 @@ if [ -n "${TRAM:-}" ]; then
     --seconds "${TRAM_SECONDS:-420}")
   [ -n "${TRANSIT:-}" ] && WORLD+=(--transit-dir "$TRANSIT")
   # the server the ground and the traffic; the clients only draw what it sends (three Geneva worlds overrun a 16 GB PC)
-  SERVER_SYSTEMS=(--systems network,physics,terrain,traffic)
+  SERVER_SYSTEMS=(--systems network,physics,terrain,traffic --serverstats)
   CLIENT_SYSTEMS=(--systems network,traffic)
   CT=$((300 + ${TRAM_SECONDS:-420}))
 fi

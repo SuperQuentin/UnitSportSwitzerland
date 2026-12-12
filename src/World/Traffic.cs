@@ -518,6 +518,14 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     public override void _PhysicsProcess(double delta)
     {
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        Tick(delta);
+        // a server's sim (#2062): its step in the server's frame costs (--serverstats)
+        if (!Drawn) Net.ServerStats.Ran("traffic sim", t0);
+    }
+
+    private void Tick(double delta)
+    {
         if (TickEvery > 1)
         {
             _tickCarry += delta;

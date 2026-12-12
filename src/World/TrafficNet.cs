@@ -85,6 +85,7 @@ public partial class TrafficNet : Node
         if (_roundIn > 0) return;
         _roundIn += Round;
         if (_roundIn < 0) _roundIn = 0;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         double now = ClockSync.SimNow;
         var regions = Net.Regions.ServerRegions.Instance;
         foreach (var player in _players())
@@ -98,6 +99,7 @@ public partial class TrafficNet : Node
         }
         // peers gone: forget them
         foreach (var gone in _peers.Keys.Where(p => !Multiplayer.GetPeers().Contains((int)p)).ToList()) _peers.Remove(gone);
+        Net.ServerStats.Ran("traffic net", t0);
     }
 
     private readonly List<TrafficWire.Spawn> _spawns = new();
