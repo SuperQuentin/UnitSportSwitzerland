@@ -71,15 +71,16 @@ public static class BridgeBuilder
 
     // ---- colours: concrete, lit faces lighter ------------------------------------------------------------
 
-    private static readonly Color EdgeBeamColor = new(0.70f, 0.69f, 0.66f);
-    private static readonly Color BarrierColor = new(0.74f, 0.73f, 0.70f);
-    private static readonly Color CantileverColor = new(0.46f, 0.45f, 0.43f);
-    private static readonly Color WebColor = new(0.58f, 0.57f, 0.54f);
-    private static readonly Color BottomColor = new(0.40f, 0.39f, 0.37f);
-    private static readonly Color PierColor = new(0.62f, 0.61f, 0.58f);
-    private static readonly Color BearingColor = new(0.26f, 0.26f, 0.27f);
-    private static readonly Color AbutmentColor = new(0.60f, 0.59f, 0.56f);
-    private static readonly Color JointColor = new(0.22f, 0.22f, 0.23f);
+    // the Cartoon grade lifts these a long way: the old slab's greys (0.30-0.52) are where they read as concrete
+    private static readonly Color EdgeBeamColor = new(0.54f, 0.53f, 0.50f);
+    private static readonly Color BarrierColor = new(0.60f, 0.59f, 0.56f);
+    private static readonly Color CantileverColor = new(0.30f, 0.29f, 0.28f);
+    private static readonly Color WebColor = new(0.42f, 0.41f, 0.39f);
+    private static readonly Color BottomColor = new(0.26f, 0.25f, 0.24f);
+    private static readonly Color PierColor = new(0.46f, 0.45f, 0.42f);
+    private static readonly Color BearingColor = new(0.18f, 0.18f, 0.19f);
+    private static readonly Color AbutmentColor = new(0.44f, 0.43f, 0.40f);
+    private static readonly Color JointColor = new(0.20f, 0.20f, 0.21f);
 
     public static Kind KindOf(RoadSegment seg) => seg.Class switch
     {
@@ -512,8 +513,8 @@ public static class BridgeBuilder
     /// and a 130 m column under a gorge crossing looks far worse than an unsupported deck.
     /// </summary>
     private const float MaxPierHeight = 60f;
-    /// <summary>A pier keeps this far off a road or railway's paved edge under the deck.</summary>
-    private const float PierClearance = 1.5f;
+    /// <summary>A pier keeps this far off a road or railway's paved edge under the deck (a motorway's is its hard shoulder's).</summary>
+    private const float PierClearance = 0.5f;
 
     private static void AppendPiers(Deck d, GroundAt ground, List<Obstacle> under, Mesh m)
     {
@@ -600,11 +601,17 @@ public static class BridgeBuilder
             {
                 float at = s + sgn * off;
                 if (at < 2f || at > d.Length - 2f) continue;
-                var (p, _) = Sample(d, at);
-                float footprint = d.S.BoxBottomHalf + 0.5f;
+                var (p, side) = Sample(d, at);
+                var (across, alongHalf) = PierSize(d);
+                var along = new Vector3(side.Z, 0, -side.X);
                 bool blocked = false;
-                foreach (var o in under)
-                    if (Near(o, p, o.Half + PierClearance + footprint) is { } y && y < p.Y - 2f) { blocked = true; break; }
+                // the pier's footprint: its corners and the middles of its long sides
+                for (int c = 0; c < 6 && !blocked; c++)
+                {
+                    var q = p + side * (c < 2 ? 0 : c < 4 ? across : -across) + along * (c % 2 == 0 ? alongHalf : -alongHalf);
+                    foreach (var o in under)
+                        if (Near(o, q, o.Half + PierClearance) is { } y && y < p.Y - 2f) { blocked = true; break; }
+                }
                 if (!blocked) return at;
                 if (off == 0) break;
             }
@@ -619,6 +626,15 @@ public static class BridgeBuilder
         float t = span < 1e-6f ? 0 : Math.Clamp((s - d.Station[i]) / span, 0, 1);
         var side = (d.Side[i] + (d.Side[i + 1] - d.Side[i]) * t).Normalized();
         return (d.Line[i].Lerp(d.Line[i + 1], t), side);
+    }
+
+    /// <summary>The pier's half-extents: across the deck (a box's width, or the two columns' spread) and along it.</summary>
+    private static (float Across, float AlongHalf) PierSize(Deck d)
+    {
+        float deckHalf = d.S.Half + d.S.EdgeBeam;
+        bool box = d.S.Depth >= 1.2f;
+        if (box || deckHalf < 4.5f) return (Math.Max(1.0f, Math.Min(d.S.BoxBottomHalf, deckHalf) * 0.95f), box ? 0.95f : 0.65f);
+        return (deckHalf * 0.75f, 0.55f);
     }
 
     /// <summary>
