@@ -394,6 +394,14 @@ public partial class ChunkNode : Node3D
         _stops = new Node3D { Name = "Stops", Visible = Shows(TileLayers.Roads) };
         foreach (var spot in spots)
         {
+            if (spot.Clock)
+            {
+                // a platform's station clock (#2087): its faces (±x) look along the track
+                var clock = Rail.RailClock.Create(spot.Stem, Rail.RailClock.TileRange);
+                clock.Transform = new Transform3D(new Basis(spot.Front, Vector3.Up, spot.Front.Cross(Vector3.Up)), spot.Foot);
+                _stops.AddChild(clock);
+                continue;
+            }
             var at = Core.GlobalPos.OfTile(tile, spot.Foot.X, spot.Foot.Y, spot.Foot.Z).Ecef;
             // its totem where the timetable data names it, else its mode's plain pole
             Node3D stop = World.Stops.StopBoards.At(at) is { } board ? new World.Stops.StopTotem(board) : StopFurniture.Node(spot.Pole);
