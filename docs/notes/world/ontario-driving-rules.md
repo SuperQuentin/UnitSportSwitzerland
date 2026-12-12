@@ -19,21 +19,62 @@ Ontario's Highway Traffic Act (R.S.O. 1990, c. H.8, "HTA") and the MTO Driver's 
 | Uncontrolled intersection | Yield to a vehicle already in the intersection; arriving at about the same time, the one on the left yields to the one on the right. | HTA s. 135(2), 135(3) |
 | Stop sign (two-way) | Stop at the stop line (else before the crosswalk, else before the intersection), then yield to traffic in the intersection or close enough to be a hazard. | HTA s. 136(1)(a), (b) |
 | All-way stop | Every approach stops; the first to stop goes first; two stopping at once: the one on the right goes first. | HTA s. 136(1), 135(3); Driver's Handbook |
-| Right turn on red | After stopping, a right turn on a red circular light, yielding to pedestrians and traffic, unless a sign prohibits it. | HTA s. 144(19); OTM Book 5 (Rb-79 NO RIGHT TURN ON RED) |
-| Left on red | After stopping, from a one-way street into a one-way street, the same way. | HTA s. 144(19.1)... see note below |
+| Right turn on red | After stopping, a right turn on a red circular light, yielding to pedestrians and traffic, unless a sign prohibits it. | HTA s. 144(19)(a); OTM Book 5 (Rb-79 NO RIGHT TURN ON RED) |
+| Left on red | After stopping, from a one-way street into a one-way street, the same way. | HTA s. 144(19)(b) |
 | Advance green arrow / flashing green | A protected left (and through) while the opposing traffic holds a red. | HTA s. 144(10), 144(12); OTM Book 12 |
 | Pedestrian crossover (PXO) | Stop and yield until the pedestrian has completely crossed the roadway (since 2016). | HTA s. 140(1)(a); OTM Book 15 |
 
-Note: the left-on-red rule is the HTA's subsection following 144(19); the subsection number is checked against the
-consolidated HTA (e-Laws) before the PR is ready, and this table updated.
-
 ## Design
 
-(Filled as the work lands: the junction-control seam, the arrival queue, right on red at the approach, PXOs, the web
-sim's zones, the HUD hint.)
+**Data.** P5a's `JCTL` (`tools/junction-control`) states each arm's control on the road end it leaves: `LaneEdge.StartControl`
+/`EndControl` in the lane graph, `control` on a junction lane in the JSON export (`junction`, `arm`, `stopBack`,
+`rightOnRed`, `leftOnRed`, `noTurnOnRedSign`, `bans`). Where no control is stated (Swiss tiles, exports before it) the
+profile decides: right on red from `RulesProfile.RightTurnOnRed`, left on red one-way into one-way, first to arrive from
+`MinorFourWay`. The rules come first either way: `--rules switzerland` on Ontario-built tiles turns nobody on red.
+
+**Turn-taking** (`World/Rules/JunctionTurns`, plain C#, unit-tested; the web sim's copy `traffic-web/src/sim/turns.ts`):
+one per all-way-stop or first-to-arrive junction (`LaneGraph.TurnSites`, its unlit paths grouped by junction). A car
+arrives at its line (a stop arm: after standing 1 s at the stop bar, `StopBack` from the road's end), then goes when
+nothing inside crosses its way and nobody before it in the order does. The order is total: repeatedly the earliest
+arrival (within `Tie` = 1 s: the one on the right; opposite arms: the left turn yields) that no crossing mover is
+before. Opposite throughs go together. A two-way stop's stop arms stand at the bar, then give way as any yield arm.
+Probe counters: arrivals, sign stops, holds, longest hold, clashes (two crossing ways inside: always 0).
+
+**Turns on red** (`Traffic.TurnOnRed`, sim `redTurnAllowed`): standing at the red line 1 s (+ reaction), then on into
+the path with every way it meets as a yield (`ConflictPoints.OnRed`: crossing walkers and the other arms' cars, the
+own arm's lanes skipped), counted as `RedTurns`, never a red run. A dark left arrow (`Off`) is a permissive left the
+same way.
+
+**The course** (`tools/RoadGen/Design/examples/ontario-junctions.json`, rules `ontario`, LV95 2940-2943 / 1320-1321):
+J1 all-way crossroads, J2 all-way T, J3 tagged two-way stop (`stops` in the design), J4 inferred two-way stop
+(tertiary x residential), J5 first-to-arrive residential four-way, J6 lit crossroads (right on red), J7 one-way into
+one-way lights (left on red). Designs are planned under their `rules` (`TileRewriter.Options.Profile`), but the tiles
+carry no profile on LV95: run the game with `--rules ontario`. `tools/traffic-web/dead-end-endpoints.ts` gives it car
+endpoints at its dead ends.
+
+**HUD** (`World/RedTurnHint`): "Right turn on red: stop, then yield..." while the local player's car is within 25 m of a
+red line facing in, where the rules allow it and no sign forbids it (`Traffic.RightOnRedAhead`). No key: the same on
+keyboard, pad and VR wheel; a CanvasLayer, so on the headset's panel too.
+
+**Bots** drive the same `Traffic` rules when they are traffic; a bot driving a player car would need the same sense as
+the hint (`RightOnRedAhead`) and the turn order (`bots/bot-capability-map`).
+
+## Numbers (Dec 12 2026)
+
+- Course, web sim 10 min (63 cars/min): 346 sign stops, 252 turn-order arrivals, 0 clashes, 31 turns on red, 0 red runs,
+  RESULT ok; under `--rules switzerland` no turn on red.
+- Signal test region, web sim, Ontario rules: 590 turns on red, 0 red runs.
+
+## Not done here
+
+- PXO yielding (P5a's `XING` is not written yet), timed bans at runtime (`Bans` are exported, not yet obeyed),
+  flashing green read as green: the data is P5a's, the drivers' half follows it.
+- P5a gap found here: one arm of a lit one-way pair gets no control record (J7's eastbound arm; the left-on-red comes
+  from the profile fallback).
 
 ## Checks
 
-- `--allwaycheck`, `--rtorcheck` on the Ontario row of the signal test region (`tools/signal-test-region`).
-- The web sim's `sim-check` with both rules.
-- `tools/test.sh net` for the server traffic.
+- `tools/ontario-course.sh [OUT]`: builds the course, its endpoints and JSON, `sim-check` under both rules, then the game's
+  `--allwaycheck`, `--rtorcheck` (Ontario) and `--rtorcheck` (Switzerland: no turn on red) through the guard.
+- `JunctionTurnsTests` (unit).
+- The game's `--trafficcheck` prints turn junctions, arrivals, stops, holds and clashes; a clash fails it.
