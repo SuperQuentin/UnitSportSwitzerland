@@ -1281,6 +1281,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.SteamerCheck.Role is { } steamerRole) AddChild(new Player.SteamerCheck(steamerRole, () => LocalPlayer));
         if (World.Steamers.SteamerLineCheck.Requested) AddChild(new World.Steamers.SteamerLineCheck(() => LocalPlayer));
         if (World.RailSwitchShots.Arg is { Requested: true } switchShots) AddChild(new World.RailSwitchShots(switchShots.Dir));
+        if (World.TunnelShots.Arg is { Requested: true } tunnelShots) AddChild(new World.TunnelShots(tunnelShots.Dir, () => _chunks));   // #2193
         if (Player.SwimCheck.Requested) AddChild(new Player.SwimCheck(() => LocalPlayer));
         if (Player.ClimbCheck.Requested) AddChild(new Player.ClimbCheck(() => LocalPlayer));   // #1225
         if (Items.Fishing.FishProbe.Requested) AddChild(new Items.Fishing.FishProbe(() => LocalPlayer));
