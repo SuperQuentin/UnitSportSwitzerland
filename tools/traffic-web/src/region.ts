@@ -57,6 +57,15 @@ export const SWISS_RULES: Rules = {
   signs: 'swissSsv', speeds: { urban: 50, rural: 80, trunk: 100, motorway: 120 }, zone: 'Europe/Zurich',
 };
 
+/** Ontario's row (the C# table's RulesProfile.Ontario): `--rules ontario` in sim-check drives a Swiss region under it (#2228). */
+export const ONTARIO_RULES: Rules = {
+  profile: 'ontario', signalHeads: 'farSide', rightTurnOnRed: true, minorFourWay: 'firstToArrive', centreLine: 'yellow',
+  signs: 'ontarioOtm', speeds: { urban: 50, rural: 80, trunk: 80, motorway: 100 }, zone: 'America/Toronto',
+};
+
+/** The rows by name (`--rules`). */
+export const RULES_BY_NAME: Record<string, Rules> = { switzerland: SWISS_RULES, ontario: ONTARIO_RULES };
+
 /** The rules a region's traffic follows (#2216). */
 export function rulesOf(region: Region): Rules { return region.rules ?? SWISS_RULES; }
 
@@ -93,6 +102,8 @@ export interface CarLane {
   crossing?: string;
   /** a walkers' lane's other direction */
   reverse?: number;
+  /** #2228: a junction lane a car may not take on its red (OTM Rb-79 NO RIGHT TURN ON RED, OSM restriction=no_right_turn_on_red) */
+  noRedTurn?: boolean;
   /** tram stops along it (m) */
   halts?: number[];
   /** other lanes it runs in (a rider in the car lane, a tram in the street): along this one and along the other */

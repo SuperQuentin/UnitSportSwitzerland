@@ -34,6 +34,7 @@ const SPAWN_QUEUE = 40;   // movers waiting at a generator at most
 const SIBLING = 15;       // m: one on a path off the same lane is still ahead of the next this far into it
 const LAST_GREEN = 2.5;   // s: a walker steps onto a lit crossing only with this much green left (the game's LastGreen)
 const RIGHT_ON_RED = 3.0; // m/s: a rider turning right on red where the arm allows it (5.18, #711)
+const RED_TURN_STOP = 1.0; // s: a car stands this long at its red line before it turns on red (HTA s. 144(19): after stopping; #2228)
 const END_BAND = 4.0;     // m: a zone at a junction lane's end runs on this far past it (a crosswalk's band over the exit), and a car enters with that much room more
 
 export interface Car {
@@ -65,6 +66,8 @@ export interface Car {
   goAt: number;
   still: number;
   amberGo: number;
+  /** the junction lane it turns onto on its red (#2228, right turn on red; -1 none): stopped at the line, it gives way to all there */
+  redTurn: number;
   changedAt: number;
   born: number;
   /** the cycles (s) of the lit junctions it has crossed (a tram's timetable allows a wait at each) */
@@ -95,6 +98,8 @@ export interface Stats {
   /** per mode bit: made and arrived */
   made: Record<number, number>; done: Record<number, number>;
   redRuns: { car: number; mode: Mode; signal: number; group: number; t: number; aspect: Aspect }[];
+  /** cars that turned on their red after stopping (#2228: right on red, left one-way into one-way) */
+  redTurns: number;
   crossings: Crossing[];
   longestStill: number;
   /** Who stood longest, where and why (for the checks). */
@@ -119,7 +124,7 @@ export class Simulation {
   cars: Car[] = [];
   readonly stats: Stats = {
     spawned: 0, arrived: 0, lost: 0, noWay: 0, dropped: 0, rerouted: 0, made: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 0 }, done: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 0 },
-    redRuns: [], crossings: [], longestStill: 0, longestWho: "", changes: 0, yieldSeconds: { 2: 0, 4: 0, 8: 0 }, tramTrips: [], halts: 0,
+    redRuns: [], redTurns: 0, crossings: [], longestStill: 0, longestWho: "", changes: 0, yieldSeconds: { 2: 0, 4: 0, 8: 0 }, tramTrips: [], halts: 0,
   };
   /** keep every crossing of a stop line (the checks read them); off in the page */
   record = true;
@@ -272,7 +277,7 @@ export class Simulation {
         const car: Car = {
           id: this.nextId++, mode, len: P.length, wid: P.width, top, lane: spot.lane, s: arc, v, dest, gen: k, habit, odo: 0, plan: [],
           hist: [{ lane: spot.lane, start: -arc }], lat: 0, from: -1, fromArc: 0, claims: [], claimed: [], gates: [], goAt: -1, still: 0,
-          amberGo: -1, changedAt: -1e9, born: this.t, served: [], dwellUntil: -1, wantSide: 0, mustChange: false, why: "free", lead: -1,
+          amberGo: -1, redTurn: -1, changedAt: -1e9, born: this.t, served: [], dwellUntil: -1, wantSide: 0, mustChange: false, why: "free", lead: -1,
           waitFor: -1, litCycles: 0, queuedShared: 0, changeWhy: "", required: false,
         };
         this.cars.push(car);
@@ -295,7 +300,7 @@ export class Simulation {
     const car: Car = {
       id: this.nextId++, mode: from.mode, len: P.length, wid: P.width, top: from.top, lane, s: from.s, v: from.v, dest, gen, habit: from.habit,
       odo: 0, plan: [], hist: [{ lane, start: -from.s }], lat: 0, from: -1, fromArc: 0, claims: [], claimed: [], gates: [], goAt: from.goAt,
-      still: from.still, amberGo: -1, changedAt: from.changedAt, born: from.born, served: from.served.slice(), dwellUntil: -1, wantSide: 0,
+      still: from.still, amberGo: -1, redTurn: from.redTurn, changedAt: from.changedAt, born: from.born, served: from.served.slice(), dwellUntil: -1, wantSide: 0,
       mustChange: false, why: "free", lead: -1, waitFor: -1, litCycles: from.litCycles, queuedShared: from.queuedShared, changeWhy: "", required: false,
     };
     this.cars.push(car);
@@ -592,6 +597,11 @@ export class Simulation {
             // a rider turning right on red where the arm allows it goes on, slowly (5.18)
             const sg = g.signals[to.signal];
             if (c.mode === RIDER && to.move === 4 && sg.arms[sg.groups[to.group]?.arm]?.bikeRightOnRed) v0 = Math.min(v0, Math.max(RIGHT_ON_RED, Math.sqrt(RIGHT_ON_RED * RIGHT_ON_RED + 2 * P.brake * Math.max(0, toLine))));
+            // a car turning right on red where the rules allow it (#2228): stopped at the line, it goes on into the junction, whose
+            // zones it gives way at, all of them (free)
+            else if (a === "red" && this.redTurnAllowed(c, seq, k, to) && (c.redTurn === to.id || toLine < 2 && c.v < 0.1 && c.still >= RED_TURN_STOP)) {
+              c.redTurn = to.id; c.why = "redTurn";
+            }
             else if (c.amberGo !== l.id || c.v * c.v / (2 * Math.max(0.1, toLine)) < hardBrake) {
               stopAt = Math.min(stopAt, toLine - 0.3); c.why = "red";
               // the first at the line asks for its turn on red and amber, before its green (riders on their longer green held a
@@ -761,6 +771,22 @@ export class Simulation {
     this.stats.rerouted++;
   }
 
+  /**
+   * Whether car `c`, at its red before junction lane `to` (after seq[k]), may turn on red (#2228): the rules allow it (HTA s. 144(19)),
+   * no sign forbids it (`noRedTurn`, OTM Rb-79), and it turns right, or left from a one-way road into a one-way road.
+   */
+  private redTurnAllowed(c: Car, seq: number[], k: number, to: Lane): boolean {
+    if (c.mode !== CAR || !this.rules.rightTurnOnRed || to.src.noRedTurn) return false;
+    if (to.move === 4) return true;
+    if (to.move !== 1) return false;
+    const lanes = this.graph.lanes, segs = this.graph.region.segments;
+    const oneWay = (l: Lane | undefined) => !!l && l.kind === "road" && (segs[l.src.segment]?.oneWay ?? 0) !== 0;
+    let exit: Lane | undefined;
+    for (let i = seq.indexOf(to.id) + 1; i > 0 && i < seq.length; i++) if (!lanes[seq[i]].junction) { exit = lanes[seq[i]]; break; }
+    exit ??= to.next.length > 0 ? lanes[to.next[0]] : undefined;
+    return oneWay(lanes[seq[k]]) && oneWay(exit);
+  }
+
   /** Its arc on `to` beside where it is. */
   private mapped(c: Car, to: Lane): number {
     const p = pointAt(this.graph.lanes[c.lane], c.s);
@@ -776,7 +802,7 @@ export class Simulation {
     // giving way for ZIPPER s takes its turn like the others (a zipper: a stream of cars on the same green kept a rider merging into
     // the car lane waiting 533 s)
     const zipper = z.merge && z.yields && (c.v < 0.5 && c.still >= ZIPPER || this.askLane[z.id] === l.id);
-    const yields = (z.yields && !zipper) || c.mode === RIDER && l.signal >= 0 && l.group >= 0 && stateAt(this.graph.signals[l.signal], l.group, this.t) !== "green";
+    const yields = (z.yields && !zipper) || c.redTurn === l.id || c.mode === RIDER && l.signal >= 0 && l.group >= 0 && stateAt(this.graph.signals[l.signal], l.group, this.t) !== "green";
     if (this.holders[z.id] > 0 && this.holderLane[z.id] !== l.id) {
       // held from the other side: unless it gives way here, it asks for its turn
       if (!yields) this.ask(z, l);
@@ -1024,7 +1050,8 @@ export class Simulation {
     c.litCycles += sg.cycle;
     // (a rider turning right on red where its arm allows it is not running the red)
     const rightOnRed = c.mode === RIDER && to.move === 4 && !!sg.arms[sg.groups[to.group]?.arm]?.bikeRightOnRed;
-    if ((a === "red" || a === "redAmber") && !rightOnRed) this.stats.redRuns.push({ car: c.id, mode: c.mode, signal: to.signal, group: to.group, t: this.t, aspect: a });
+    if (c.redTurn === to.id && a === "red") this.stats.redTurns++;
+    else if ((a === "red" || a === "redAmber") && !rightOnRed) this.stats.redRuns.push({ car: c.id, mode: c.mode, signal: to.signal, group: to.group, t: this.t, aspect: a });
     if (this.record) {
       const cycle = Math.fround(sg.cycle);
       let ct = (this.t + Math.fround(sg.offset)) % cycle;

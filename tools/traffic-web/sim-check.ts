@@ -21,6 +21,7 @@ import type { Mode } from "./src/sim/graph.ts";
 import { Simulation } from "./src/sim/sim.ts";
 import type { Car } from "./src/sim/sim.ts";
 import type { Region } from "./src/region.ts";
+import { RULES_BY_NAME } from "./src/region.ts";
 
 const args = process.argv.slice(2);
 const opt = (name: string, def: number) => { const i = args.indexOf(name); return i >= 0 ? Number(args[i + 1]) : def; };
@@ -28,6 +29,15 @@ const path = args[0];
 if (!path) { console.error("usage: node sim-check.ts <dir|region.json> [--minutes N] [--seed N] [--rate X] [--still-limit S]"); process.exit(1); }
 const file = statSync(path).isDirectory() ? join(path, "region.json") : path;
 const region = JSON.parse(readFileSync(file, "utf8")) as Region;
+// --rules <profile> (#2228): the region driven under another profile's rules (a Swiss test region under Ontario's)
+{
+  const i = args.indexOf("--rules");
+  if (i >= 0) {
+    const r = RULES_BY_NAME[args[i + 1]];
+    if (!r) { console.error(`--rules ${args[i + 1]}: not a profile (${Object.keys(RULES_BY_NAME).join(", ")})`); process.exit(1); }
+    region.rules = r;
+  }
+}
 const minutes = opt("--minutes", 10), seed = opt("--seed", 1), rate = opt("--rate", 1);
 const stillLimit = opt("--still-limit", 4 * Math.max(60, ...region.signals.map(s => s.cycle)));
 const MODES: Mode[] = [CAR, RIDER, WALKER, TRAM, BUS];
@@ -165,6 +175,9 @@ if (overlapCount > 0) fail(`${overlapCount} overlapping pairs`);
 
 const runs = (m: Mode) => st.redRuns.filter(r => r.mode === m);
 console.log(`[sim-check] red runs: ${per(m => runs(m).length)}; crossings counted ${per(m => st.crossings.filter(c => c.mode === m).length)}`);
+// (#2228) turns on red where the rules allow them: some there, and none under rules that do not
+console.log(`[sim-check] turns on red (${graph.region.rules?.profile ?? "switzerland"}): ${st.redTurns}`);
+if (!(graph.region.rules?.rightTurnOnRed ?? false) && st.redTurns > 0) fail(`${st.redTurns} turns on red under rules without them`);
 for (const r of st.redRuns.slice(0, 8)) console.log(`  ${name(r.mode)} ${r.car} at t=${r.t.toFixed(1)}: signal ${r.signal} (${graph.signals[r.signal].name}) group ${r.group} ${r.aspect}`);
 if (st.redRuns.length > 0) fail(`${st.redRuns.length} stop lines crossed on red`);
 if (st.lost > 0) fail(`${st.lost} movers lost (a lane with no way on)`);

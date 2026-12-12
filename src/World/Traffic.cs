@@ -1019,7 +1019,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         }
         target = Mathf.Min(target, GiveWay(car, obstacles));
         // its lane, and the traffic lights (#353)
-        float lights = Approach(car);
+        float lights = Approach(car, obstacles: obstacles);
         FollowTransition(car);
         // a car just spawned starts on the lane it would be in (#818 phase 5: else one spawned close to a junction reaches its path
         // off its lane); after that it eases
@@ -1383,7 +1383,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// oncoming traffic from a shared lane, or there is no room for it past the junction. +∞ when
     /// nothing holds it. With <paramref name="laneOnly"/> only its lane (<see cref="StartLine"/>: no lights read, nothing counted).
     /// </summary>
-    private float Approach(Vehicle car, bool laneOnly = false)
+    private float Approach(Vehicle car, bool laneOnly = false, List<(Vector3 Pos, Vector3 Vel)>? obstacles = null)
     {
         car.AtRed = car.RoomHeld = false;
         // the next approach on its route within reach: it may be a short edge after another (a
@@ -1426,7 +1426,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (!same)
         {
             car.Approach = approach;
-            car.ClearingAmber = car.WasAtRed = car.WaitedPermissive = car.WaitedRoom = false;
+            car.ClearingAmber = car.WasAtRed = car.WaitedPermissive = car.WaitedRoom = car.TurningOnRed = car.DarkArrow = false;
+            car.RedStoodSince = -1;
         }
         if (laneAgain)
         {
@@ -1508,7 +1509,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         // crossing the line on red, unless it was already clearing a yellow it could not stop for
         if (crossed)
         {
-            if (aspect is SignalAspect.Red && !car.ClearingAmber) { RedRuns++; approach.RedRuns++; if (OnBusLanes(car)) BusRedRuns++; }
+            if (car.TurningOnRed) { RedTurns++; approach.RedTurns++; }
+            else if (aspect is SignalAspect.Red && !car.ClearingAmber) { RedRuns++; approach.RedRuns++; if (OnBusLanes(car)) BusRedRuns++; }
             else if (car.ClearingAmber) { AmberClears++; approach.AmberClears++; if (aspect is SignalAspect.Red or SignalAspect.RedAmber) ClearedOnRed++; }
             else
             {
@@ -1520,6 +1522,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         // its lane's line: a bike box in front of it keeps cars back
         // (by its front: the line is where its bumper stops, not its middle, #854)
         float stopAt = toLine - 0.5f - CarFront - (car.LaneIndex >= 0 ? Mathf.Max(0f, approach.Lanes[car.LaneIndex].StopBehind) : 0f);
+        // (#2228) a left arrow gone dark: the left goes on its approach's green, permissive (OTM Book 12's protected-permissive left)
+        car.DarkArrow = aspect == SignalAspect.Off && site.Plan.Groups[car.Group].Kind == SignalGroupKind.LeftArrow;
         if (aspect is SignalAspect.Green or SignalAspect.FlashingAmber or SignalAspect.Off)
         {
             car.ClearingAmber = false;
@@ -1562,6 +1566,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             return float.MaxValue;
         }
         car.ClearingAmber = false;
+        // (#2228) where the rules allow it, a right turn (a left from a one-way into a one-way) on red: stopped at the line, into a gap
+        if (aspect == SignalAspect.Red && TurnOnRed(car, approach, leg, pathAhead, stopAt, obstacles))
+        {
+            car.AtRed = false;
+            return float.MaxValue;
+        }
         if (!car.WasAtRed)
         {
             RedStops++;
@@ -1570,6 +1580,67 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         }
         car.AtRed = car.WasAtRed = true;
         return StopWithin(stopAt);
+    }
+
+    /// <summary>A car stands this long at its red line (s) before it turns on red: a full stop (HTA s. 144(19): "after stopping").</summary>
+    private const double RedTurnStop = 1.0;
+
+    /// <summary>It counts as at its line within this (m) of where it stops for the red: the first in the queue.</summary>
+    private const float RedTurnAtLine = 2f;
+
+    /// <summary>
+    /// Whether a car at its red may turn now (#2228): its junction's rules allow a turn on red (<see cref="RulesProfile.RightTurnOnRed"/>,
+    /// HTA s. 144(19)) and its approach no sign forbids it (<see cref="LaneApproach.NoTurnOnRed"/>, OTM Rb-79); it turns right, or
+    /// left from a one-way into a one-way; it is first in the queue and has stood at the line <see cref="RedTurnStop"/> s; and
+    /// nothing it would meet on its path (<see cref="JunctionPathInfo.Unprotected"/>: walkers on the crossing, the cross road's cars,
+    /// riders and trams on their green, a player) comes within the gap. Once let go it keeps going (<see cref="Vehicle.TurningOnRed"/>),
+    /// as one clearing an amber does.
+    /// </summary>
+    private bool TurnOnRed(Vehicle car, LaneApproach approach, int leg, JunctionPathInfo? path, float stopAt,
+        List<(Vector3 Pos, Vector3 Vel)>? obstacles)
+    {
+        if (car.TurningOnRed) return true;
+        if (approach.Site is not { } site || !site.Rules.RightTurnOnRed || approach.NoTurnOnRed || car.Bus is not null) return false;
+        if (path is not { } p || p.Site != site) return false;
+        if (car.Turn == SignalMoves.Left && !OneWayIntoOneWay(car.Route.Legs, leg)) return false;
+        if (car.Turn is not (SignalMoves.Right or SignalMoves.Left)) return false;
+        double now = Core.GameClock.Now;
+        if (car.Speed > StartSpeed || stopAt > RedTurnAtLine) { car.RedStoodSince = -1; return false; }
+        if (car.RedStoodSince < 0) car.RedStoodSince = now;
+        if (now - car.RedStoodSince < RedTurnStop + car.Reaction) return false;
+        var edge = PathEdge(car.Route.Legs, leg, p);
+        if (edge is null) return false;
+        var none = obstacles ?? _noObstacles;
+        foreach (var y in p.Unprotected)
+            if (Coming(car, edge, y, none)) return false;
+        car.TurningOnRed = true;
+        return true;
+    }
+
+    private static readonly List<(Vector3 Pos, Vector3 Vel)> _noObstacles = new();
+
+    /// <summary>The edge of the route's legs past <paramref name="leg"/> that is junction path <paramref name="p"/>; null when not within reach.</summary>
+    private static LaneEdge? PathEdge(List<(LaneEdge Edge, bool Forward)> legs, int leg, JunctionPathInfo p)
+    {
+        for (int k = leg + 1; k < legs.Count && k <= leg + 4; k++)
+            if (ReferenceEquals(legs[k].Edge.Path, p)) return legs[k].Edge;
+        return null;
+    }
+
+    /// <summary>
+    /// Whether the route turns from a one-way road into a one-way road at the junction after leg <paramref name="leg"/> (#2228: the left
+    /// on red Ontario allows, HTA s. 144(19.1)): the road it arrives on and the road past the junction path both one-way.
+    /// </summary>
+    private static bool OneWayIntoOneWay(List<(LaneEdge Edge, bool Forward)> legs, int leg)
+    {
+        if (legs[leg].Edge.OneWay == 0) return false;
+        for (int k = leg + 1; k < legs.Count && k <= leg + 6; k++)
+        {
+            var e = legs[k].Edge;
+            if (e.Path is not null || e.Connector || e.Length < PathGap) continue;
+            return e.OneWay != 0;
+        }
+        return false;
     }
 
     /// <summary>
@@ -1912,9 +1983,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         for (int i = car.Route.Leg; i < legs.Count && along < GapLook && result == float.MaxValue; i++)
         {
             var (e, forward) = legs[i];
-            if (forward && e.Path is { Yields.Length: > 0 } p)
+            if (forward && e.Path is { } p && (car.TurningOnRed || car.DarkArrow ? p.Unprotected : p.Yields) is { Length: > 0 } yields)
             {
-                var yields = p.Yields;
                 float stop = float.MaxValue;
                 for (int k = 0; k < yields.Length; k++)
                 {
@@ -2124,6 +2194,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public int SignalApproaches => _roads?.Approaches.Count(a => a.Site is not null) ?? 0;
     /// <summary>Since the start (#353): cars that crossed a stop line on red (must stay 0), came to read red and stopped, cleared a yellow they could not stop for, crossed on green (or at a junction without lights), turned left from a pocket, waited at the line to turn left across oncoming traffic, waited for room past the junction.</summary>
     public int RedRuns { get; private set; }
+
+    /// <summary>Since the start (#2228): cars that turned on their red after stopping (right turn on red, left one-way into one-way).</summary>
+    public int RedTurns { get; private set; }
 
     /// <summary>Cars onto a junction path (#818 phase 5), and the largest sideways step at the hand-over onto one and off one (m).</summary>
     public int PathEntries { get; private set; }
@@ -2798,6 +2871,14 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public bool GivingWay;
         /// <summary>Stopping for a red light (#353), clearing a yellow, has stopped for this red; waited to turn left across oncoming traffic, waited for room past the junction.</summary>
         public bool AtRed, ClearingAmber, WasAtRed, WaitedPermissive, WaitedRoom;
+        /// <summary>
+        /// Turning right (or left, one-way into one-way) on its red (#2228, HTA s. 144(19)): stopped at the line and let go into a gap;
+        /// since when it has stood at its red line (game seconds, -1 not standing).
+        /// </summary>
+        public bool TurningOnRed;
+        /// <summary>Turning left on its advance arrow gone dark (#2228, protected-permissive): permissive, it gives way as one turning on red.</summary>
+        public bool DarkArrow;
+        public double RedStoodSince = -1;
         /// <summary>Waiting at its line on green for room past the junction (#1134, the box rule): not stuck, and the cars behind it queue.</summary>
         public bool RoomHeld;
         /// <summary>Waiting before a one-carriageway stretch while one comes the other way (#1134): not stuck, the cars behind queue.</summary>
