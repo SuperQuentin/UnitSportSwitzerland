@@ -86,7 +86,7 @@ public sealed class ChatCompleter
         ("stadium", false, true, "[list [stadium | arena | openair] | <name | town | #n>]", "Travel", "the venues: what plays there, go to one"),
         ("tpa", false, false, "<player>", "Travel", "ask to go to a player"),
         ("tphere", false, false, "<player>", "Travel", "ask a player over"),
-        ("tp", true, true, "<player> | <E> <N>", "Travel", "go to a player or an LV95 point"),
+        ("tp", true, true, "<player> | <E> <N> | <lat> <lon>", "Travel", "go to a player, an LV95 point or a latitude and longitude"),
         ("bring", true, false, "<player>", "Travel", "bring a player to you"),
         ("tpall", true, false, "<town>", "Travel", "send everyone to a town"),
         ("orbit", true, true, "<km>", "Travel", "your UFO onto a circular orbit, 100 km up and more"),

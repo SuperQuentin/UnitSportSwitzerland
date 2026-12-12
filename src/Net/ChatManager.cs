@@ -705,8 +705,8 @@ public partial class ChatManager : Node
                 return;
 
             case "tp":
-                if (!AdminArgs.TryLv95(rest, out double tpE, out double tpN))
-                    Show("Offline: /tp <E> <N> (LV95, e.g. /tp 2600000 1200000); '/tp <player>' needs a multiplayer game.", ChatKind.Error);
+                if (!AdminArgs.TryPlace(rest, out double tpE, out double tpN))
+                    Show("Offline: /tp <E> <N> (LV95, e.g. /tp 2600000 1200000) or /tp <lat> <lon> (e.g. /tp 42.9849 -81.2453); '/tp <player>' needs a multiplayer game.", ChatKind.Error);
                 else if (Teleporter?.TeleportTo(tpE, tpN) == true) Show($"Teleported to {tpE:F0} {tpN:F0}", ChatKind.System);
                 else Show("Nothing to teleport here.", ChatKind.Error);
                 return;
@@ -1927,12 +1927,12 @@ public partial class ChatManager : Node
     {
         if (name.Length == 0)
         {
-            ReplyTo(sender, "Usage: /tp <player> | <E> <N>", ChatKind.Error);
+            ReplyTo(sender, "Usage: /tp <player> | <E> <N> | <lat> <lon>", ChatKind.Error);
             return;
         }
 
-        // an LV95 point (#994): what the F3 overlay and the swisstopo map show
-        if (AdminArgs.TryLv95(name, out double toE, out double toN))
+        // an LV95 point (#994): what the F3 overlay and the swisstopo map show; or a latitude and longitude (#2195)
+        if (AdminArgs.TryPlace(name, out double toE, out double toN))
         {
             if (RefusedInMatch(sender, sender)) return;
             SendTeleport(sender, toE, toN, $"{toE:F0} {toN:F0}");

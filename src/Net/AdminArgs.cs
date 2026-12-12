@@ -96,4 +96,39 @@ public static class AdminArgs
             && e is >= 2_400_000 and <= 2_900_000
             && n is >= 1_000_000 and <= 1_350_000;
     }
+
+    /// <summary>
+    /// A latitude and longitude as typed (#2195): <c>42.9849,-81.2453</c>, <c>42.9849 -81.2453</c> or <c>geo:42.9849,-81.2453</c>,
+    /// degrees on WGS84, latitude first (as maps and GPS give them). Two numbers within ±90 and ±180, so an LV95 pair
+    /// (millions of metres) is never read as one.
+    /// </summary>
+    public static bool TryLatLon(string text, out double lat, out double lon)
+    {
+        lat = lon = 0;
+        string t = text.Trim();
+        if (t.StartsWith("geo:", StringComparison.OrdinalIgnoreCase)) t = t[4..];
+        string[] words = t.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries);
+        return words.Length == 2
+            && double.TryParse(words[0], NumberStyles.Float, CultureInfo.InvariantCulture, out lat)
+            && double.TryParse(words[1], NumberStyles.Float, CultureInfo.InvariantCulture, out lon)
+            && Math.Abs(lat) <= 90 && Math.Abs(lon) <= 180;
+    }
+
+    /// <summary>
+    /// The ellipsoidal height a typed latitude and longitude is put into LV95 notation at (#2195). LV95 is only the
+    /// notation the spawn and <c>/tp</c> still carry places in until G2's step D; a place is then read back at its own
+    /// height, and the two normals part by ~3e-5 m a metre near Bern, ~1.05e-4 at London, Ontario: taken at 0 and read
+    /// back on the ground it is within a few centimetres, at the spawn's 4.8 km preload altitude 0.51 m (the ground then
+    /// settles it vertically).
+    /// </summary>
+    public const double LatLonPlaceHeightM = 0;
+
+    /// <summary><c>/tp</c>'s place: an LV95 point (<see cref="TryLv95"/>) or a latitude and longitude, given back in LV95 notation.</summary>
+    public static bool TryPlace(string text, out double e, out double n)
+    {
+        if (TryLv95(text, out e, out n)) return true;
+        if (!TryLatLon(text, out double lat, out double lon)) return false;
+        (e, n) = UnitSport.Terrain.Format.SwissGeodesy.ToLv95(lat, lon, LatLonPlaceHeightM);
+        return true;
+    }
 }
