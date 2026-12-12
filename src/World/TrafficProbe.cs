@@ -122,7 +122,7 @@ public partial class TrafficProbe : Node
 
         // --merge (#1172): the merge scenario alone, its own end
         if (_merge) { MergeTick(); return; }
-        if (_stay && _shot != null && _placed && _t > CaptureFrom) Capture();
+        if (_stay && _shot != null && _placed && _t > CaptureFrom && !_trainLines) Capture();
         if (_t >= TickFrom && _t - delta < TickFrom) _traffic.ResetTickCost();
         // the test world (#971): its cars from a generator and destination on each arm of the junction, not --dense or --feed
         bool endpoints = _stay && _traffic.GeneratorsOnly;

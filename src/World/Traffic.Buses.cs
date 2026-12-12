@@ -17,7 +17,7 @@ public sealed class BusLine
     public BusTimetable Timetable { get; }
     /// <summary>The line's id (<c>tpg-8</c>), its number as signs show it, its colours (<c>#RRGGBB</c>), as the data gives them.</summary>
     public string Id { get; init; } = "";
-    /// <summary>What runs it (#2070): buses on the road graph (<see cref="Traffic.BusLines"/>), trams on the tram graph (<see cref="Traffic.TramLines"/>).</summary>
+    /// <summary>What runs it (#2070): buses on the road graph (<see cref="Traffic.BusLines"/>), trams on the tram graph (<see cref="Traffic.TramLines"/>), trains on the rail graph (#76, <see cref="Traffic.TrainLines"/>).</summary>
     public Terrain.Format.TransitMode Mode { get; init; } = Terrain.Format.TransitMode.Bus;
     /// <summary>A trolleybus line (#1107's <c>route=trolleybus</c>): its buses are #2071's articulated trolleybuses, poles up.</summary>
     public bool Trolleybus { get; init; }
@@ -29,6 +29,13 @@ public sealed class BusLine
     /// <summary>Each stop's name and the side it serves (+1 right of the route, -1 left).</summary>
     public string[] StopNames { get; init; } = [];
     public int[] StopSides { get; init; } = [];
+    /// <summary>
+    /// A train line's stops (#76 T2): each one's station (the ATLAS number, <c>RSTN</c>'s; 0 none), track (<c>"3"</c>; empty none)
+    /// and the timetable's platform point (GTFS's), which the line is mapped by; empty on a bus or tram line.
+    /// </summary>
+    public int[] StopStations { get; init; } = [];
+    public string[] StopTracks { get; init; } = [];
+    public GlobalPos[] StopPoints { get; init; } = [];
     /// <summary>Where the data matched the route badly (line metres; <c>Bridged</c>: across a gap in OSM's route, else off our roads): the debug view's red.</summary>
     public (double From, double To, bool Bridged)[] BadSpans { get; init; } = [];
 
@@ -96,6 +103,8 @@ public partial class Traffic
     private sealed class LineSet
     {
         public required bool Tram;
+        /// <summary>Trains on the rail graph (#76 T2).</summary>
+        public bool Train;
         public readonly List<Vehicle> Vehicles = new();
         public readonly List<BusMap> Maps = new();
         public LaneGraph? MapsOf;
@@ -109,7 +118,7 @@ public partial class Traffic
         public readonly Dictionary<long, double> Done = new();
         public double SpawnAt;
         public int Spawned, Dropped, Stuck, Snaps;
-        public string Word => Tram ? "trams" : "buses";
+        public string Word => Train ? "trains" : Tram ? "trams" : "buses";
     }
 
     private readonly LineSet _busSet = new() { Tram = false }, _tramSet = new() { Tram = true };
@@ -176,6 +185,8 @@ public partial class Traffic
     {
         /// <summary>A tram on the tram graph (#2070), not a bus: its front is its route's head, its sections laid behind.</summary>
         public bool Tram;
+        /// <summary>A train on the rail graph (#76 T2): its front is its route's head, its consist laid behind.</summary>
+        public bool Train;
         public required BusMap Map;
         public required BusRun Run;
         public required long Key;
@@ -284,6 +295,7 @@ public partial class Traffic
     {
         PrepareLines(_busSet, _roads, BusLines);
         PrepareLines(_tramSet, _tramLines, TramLines);
+        PrepareLines(_trainSet, _rails, TrainLines);
     }
 
     private void PrepareLines(LineSet set, LaneGraph? graph, IReadOnlyList<BusLine> lines)
@@ -327,7 +339,13 @@ public partial class Traffic
         }
         bool tram = set.Tram;
         (set.MappingOf, set.MappingEpoch, set.MappingLines) = (graph, _origin.Epoch, lines);
-        set.Mapping = Task.Run(() => MapBusLines(graph, routes, tram));
+        if (set.Train)
+        {
+            // a train line is mapped by its stops' platforms (#76 T2): their timetable points in this frame too
+            var stops = lines.Select(l => l.StopPoints.Select(p => _origin.ToWorld(p)).ToArray()).ToList();
+            set.Mapping = Task.Run(() => MapTrainLines(graph, routes, stops));
+        }
+        else set.Mapping = Task.Run(() => MapBusLines(graph, routes, tram));
     }
 
     /// <summary>The maps in use from now on: the live vehicles re-laid on them where they were along their lines.</summary>
@@ -340,12 +358,13 @@ public partial class Traffic
         set.MapsOf = graph;
         set.LinesMapped = lines;
         if (set.Tram) NoteTramLineEdges(maps);
+        if (set.Train) NoteTrainLineEdges(maps);
         foreach (var m in maps)
             GD.Print($"[{set.Word}] mapped {m.Line.Name} piece {m.Piece} in {m.Ms:F0} ms: {m.TableLine.FirstOrDefault():F0}-{m.TableLine.LastOrDefault():F0} m of {m.Line.RouteAt[^1]:F0}, "
                 + $"{m.Legs.Count} legs, {m.Ways.Count} {(set.Tram ? "tram" : "bus")} ways ({m.WayMetres:F0} m), {m.StopLane.Count(s => !float.IsNaN(s))}/{m.StopLane.Length} stops"
-                + (set.Tram ? "" : $", {m.BusLaneMetres:F0} m in bus lanes{(m.Line.Trolleybus ? m.Wired > 0f ? $", {m.Wired:F0} m under the wire, {m.Unwired:F0} m off it (poles down there)" : ", no wire data (poles up all along)" : "")}")
+                + (set.Tram || set.Train ? "" : $", {m.BusLaneMetres:F0} m in bus lanes{(m.Line.Trolleybus ? m.Wired > 0f ? $", {m.Wired:F0} m under the wire, {m.Unwired:F0} m off it (poles down there)" : ", no wire data (poles up all along)" : "")}")
                 + $"{(m.Stopped is { } why ? $"; stopped {why} (LV95 {_origin.ToLv95(m.StoppedAt).E:F0},{_origin.ToLv95(m.StoppedAt).N:F0})" : "")}");
-        if (!set.Tram && RecordBusLanes) AuditBusLanes(maps, graph);
+        if (!set.Tram && !set.Train && RecordBusLanes) AuditBusLanes(maps, graph);
         foreach (var (b, line) in where)
         {
             var ride = b.Bus!;
@@ -702,6 +721,7 @@ public partial class Traffic
     {
         if (!_busesFromServer && (_busSet.Maps.Count > 0 || _busSet.Vehicles.Count > 0)) StepLines(_busSet, focus);
         if (!_tramsFromServer && (_tramSet.Maps.Count > 0 || _tramSet.Vehicles.Count > 0)) StepLines(_tramSet, focus);
+        if (_trainSet.Maps.Count > 0 || _trainSet.Vehicles.Count > 0) StepLines(_trainSet, focus);
     }
 
     private void StepLines(LineSet set, Vector3 focus)
@@ -716,9 +736,9 @@ public partial class Traffic
             ride.Holding = false;
             BusDue(b, ride, now);
             float far = FromFoci(b.Head, focus);
-            if (!ride.Done && !ride.Left && far < BusDespawn && b.Stuck < 30f)
+            if (!ride.Done && !ride.Left && far < (set.Train ? TimedTrainDespawn : BusDespawn) && b.Stuck < 30f)
             {
-                if (!set.Tram) FollowWire(b, ride);
+                if (!set.Tram && !set.Train) FollowWire(b, ride);
                 BusCatchUp(b, ride, now, focus);
                 continue;
             }
@@ -732,6 +752,7 @@ public partial class Traffic
             b.Free();
             list.RemoveAt(i);
             if (set.Tram) _trams.Remove(b);
+            if (set.Train) _trains.Remove(b);
         }
         if (now < set.SpawnAt) return;
         set.SpawnAt = now + 1.0;
@@ -748,7 +769,8 @@ public partial class Traffic
                 if (!BusService.Runs(run.Trip, BusSkyHourAt(map.Line.Timetable.ArriveAt(run, 0)))) continue;
                 long key = BusKey(map, run);
                 if (set.Live.Contains(key) || set.Done.ContainsKey(key)) continue;
-                if (set.Tram) SpawnTimedTram(map, run, key, now, focus);
+                if (set.Train) SpawnTimedTrain(map, run, key, now, focus);
+                else if (set.Tram) SpawnTimedTram(map, run, key, now, focus);
                 else SpawnBus(map, run, key, now, focus);
             }
         }
@@ -939,10 +961,10 @@ public partial class Traffic
         return null;
     }
 
-    private LineSet SetOf(BusRide ride) => ride.Tram ? _tramSet : _busSet;
+    private LineSet SetOf(BusRide ride) => ride.Train ? _trainSet : ride.Tram ? _tramSet : _busSet;
 
     /// <summary>How far its front is past its route's head (m): a bus's half length (its route is at its middle); a tram's route head is its nose.</summary>
-    private static float FrontPast(BusRide ride) => ride.Tram ? 0f : ride.Front;
+    private static float FrontPast(BusRide ride) => ride.Tram || ride.Train ? 0f : ride.Front;
 
     /// <summary>Its front's lane metres on its map.</summary>
     private float BusLaneFront(Vehicle b)
@@ -1126,12 +1148,14 @@ public partial class Traffic
         int first = leg;
         float behind = arc;
         // the legs its body lies on: a bus's 12 m, a tram's sections (#2070, to its last one's tail)
-        float body = ride.Tram ? b.Offsets[^1] + 9f : ride.Front + ride.Tail + 4f;
+        float body = ride.Train ? b.Offsets[^1] + (b.Halves?[^1] ?? TrainBogieHalf) + 6f : ride.Tram ? b.Offsets[^1] + 9f : ride.Front + ride.Tail + 4f;
         while (first > 0 && behind < body) { first--; behind += map.Legs[first].Item1.Length; }
         var route = new Route(map.Legs[first].Item1, map.Legs[first].Item2, 0f);
         for (int k = first + 1; k <= leg; k++) route.Legs.Add(map.Legs[k]);
         route.Leg = leg - first;
         route.Arc = arc;
+        // a train at its line's first leg (#76 T2): the tracks behind it for its consist, as a random train's
+        if (ride.Train && first == 0 && behind < body && _rails is { } rails) TrainBackFill(rails, route, body);
         b.Route = route;
         b.Planned = map.Legs;
         b.ClearTrail();
@@ -1160,6 +1184,7 @@ public partial class Traffic
         ride.Due = 0;
         while (ride.Due < stops.Length && due.DepartAt(ride.Run, ride.Due) <= clock) ride.Due++;
         if (ride.Tram) b.Place(TramLateralFn);
+        else if (ride.Train) b.Place(e => Terrain.Format.RoadFormat.TrackOffset(e.Flags));
         else b.Place(_ => b.Offset);
         return true;
     }
@@ -1183,6 +1208,9 @@ public partial class Traffic
         int last = tt.StopAt.Length - 1;
         double now = BusClock();
         float front = BusLaneFront(bus);
+        // a train brakes gently for its stop and dwells at least half a minute (#76 T2)
+        float brake = ride.Train ? TrainTimetable.Brake : (float)BusTimetable.Brake;
+        double minDwell = ride.Train ? TrainTimetable.MinDwell : BusPacing.MinDwell;
         for (int guard = 0; guard <= last + 1 && ride.Next <= last; guard++)
         {
             int n = ride.Next;
@@ -1209,29 +1237,36 @@ public partial class Traffic
                 {
                     double timeLeft = tt.ArriveAt(ride.Run, n) - now;
                     float pace = (float)BusPacing.Pace(Mathf.Max(0f, toStop), timeLeft, limit);
-                    return Mathf.Min(pace, Mathf.Sqrt(2f * (float)BusTimetable.Brake * Mathf.Max(0f, toStop - 0.3f)));
+                    return Mathf.Min(pace, Mathf.Sqrt(2f * brake * Mathf.Max(0f, toStop - 0.3f)));
                 }
                 ride.StandSince = now;
                 // its doors open as it stands at its stop (#2071: the model turns the leaves, nothing rebuilt)
                 bus.Model?.SetDoors(true);
                 NoteBusArrival(now - tt.ArriveAt(ride.Run, n));
-                BusEvent(ride, n, now, BusEventKind.Arrived, front);
+                BusEvent(ride, n, now, BusEventKind.Arrived, front, front - stopLane);
             }
             double stood = now - ride.StandSince;
             ride.Holding = true;
-            if (n == last)
+            // a train whose trips go on past the region (#76 T2: T1 cut the pattern at its last stop here) leaves as from any stop
+            bool runsOn = ride.Train && !EndsAtLastStop(map.Line) && map.TableLane[^1] - stopLane > 50f;
+            if (n == last && !runsOn)
             {
                 if (stood >= BusPacing.TerminusStand) ride.Done = true;
                 return 0f;
             }
-            if (!BusPacing.MayLeave(now, tt.DepartAt(ride.Run, n), stood)) return 0f;
+            if (!BusPacing.MayLeave(now, tt.DepartAt(ride.Run, n), stood, minDwell)) return 0f;
             BusEvent(ride, n, now, BusEventKind.Departed, front);
             bus.Model?.SetDoors(false);
             ride.Next++;
             ride.StandSince = double.NaN;
         }
-        // past every stop the graph holds of its line (the rest is beyond what is built): done here
-        if (ride.Next > last) ride.Done = true;
+        // past every stop the graph holds of its line (the rest is beyond what is built): done here; a train running on past
+        // its last stop here to the end of its piece first (#76 T2)
+        if (ride.Next > last)
+        {
+            if (ride.Train && map.TableLane[^1] - front > 1f) return limit;
+            ride.Done = true;
+        }
         return 0f;
     }
 
@@ -1275,7 +1310,8 @@ public partial class Traffic
     /// What a bus or timetabled tram did at a stop (#2064, #2070): its line, trip key, stop, kind, the clock then, how late against
     /// its time there (arrival or departure; s), where its front was along its line (m), and whether it is a tram.
     /// </summary>
-    public readonly record struct BusStopEvent(string Line, long Trip, int Stop, BusEventKind Kind, double Now, double Late, double At, bool Tram = false);
+    public readonly record struct BusStopEvent(string Line, long Trip, int Stop, BusEventKind Kind, double Now, double Late, double At, bool Tram = false,
+        bool Train = false, float Off = float.NaN);
 
     /// <summary>The events since the probe last took them (only while <see cref="RecordBusEvents"/>).</summary>
     public List<BusStopEvent> BusEvents { get; } = new();
@@ -1293,7 +1329,7 @@ public partial class Traffic
     public int TimedTramsStuck => _tramSet.Stuck;
     public int TimedTramSnaps => _tramSet.Snaps;
 
-    private void BusEvent(BusRide ride, int stop, double now, BusEventKind kind, float front)
+    private void BusEvent(BusRide ride, int stop, double now, BusEventKind kind, float front, float off = float.NaN)
     {
         if (!RecordBusEvents) return;
         var tt = ride.Map.Line.Timetable;
@@ -1302,14 +1338,14 @@ public partial class Traffic
             BusEventKind.Arrived or BusEventKind.Missed => now - tt.ArriveAt(ride.Run, stop),
             _ => now - tt.DepartAt(ride.Run, stop),
         };
-        BusEvents.Add(new BusStopEvent(ride.Map.Line.Name, ride.Key, stop, kind, now, late, ride.Map.LineOf(front), ride.Tram));
+        BusEvents.Add(new BusStopEvent(ride.Map.Line.Name, ride.Key, stop, kind, now, late, ride.Map.LineOf(front), ride.Tram, ride.Train, off));
     }
 
     /// <summary>A bus (or a timetabled tram, <paramref name="tram"/>) to watch (the probe's camera): its head and heading, the one nearest <paramref name="near"/>.</summary>
-    public (Vector3 Pos, Vector3 Dir, bool Standing, string Stop)? WatchBus(Vector3 near, bool tram = false)
+    public (Vector3 Pos, Vector3 Dir, bool Standing, string Stop)? WatchBus(Vector3 near, bool tram = false, bool train = false)
     {
         Vehicle? best = null;
-        foreach (var b in tram ? _tramSet.Vehicles : _buses)
+        foreach (var b in train ? _trainSet.Vehicles : tram ? _tramSet.Vehicles : _buses)
             if (best is null || MathX.Flat(b.Head - near).LengthSquared() < MathX.Flat(best.Head - near).LengthSquared()) best = b;
         if (best is null) return null;
         var ride = best.Bus!;
