@@ -259,6 +259,23 @@ public sealed class RegionHeights
     /// <summary>A leaf's heights, or null when the region has none for it.</summary>
     public CubeTile? Read(CubeKey leaf) => ReadSection(leaf) is { } s ? LeafHeights.Decode(s) : null;
 
+    /// <summary>
+    /// A leaf's rules profile from its entry's head (#2216, <c>--cube-profiles</c>); Switzerland where the region has no
+    /// entry or no profile pass ran. Kept once read.
+    /// </summary>
+    public RulesProfileId ProfileOf(CubeKey leaf) => _profiles.GetOrAdd(leaf, k =>
+    {
+        var frame = k.AncestorAt(FrameLevel);
+        if (!_index.TryGetValue(frame, out var index) || !index.TryGetValue(k, out var at)) return RulesProfileId.Switzerland;
+        using var fs = File.OpenRead(Path.Combine(_dir, CubeBundle.LeafFileName(frame)));
+        fs.Position = at.Offset;
+        var head = new byte[CubeLeafCodec.HeadBytes];
+        fs.ReadExactly(head);
+        return CubeLeafCodec.ReadProfile(head);
+    });
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<CubeKey, RulesProfileId> _profiles = new();
+
     /// <summary>Whether the region has the leaf (an entry in its frame's bundle).</summary>
     public bool Has(CubeKey leaf) => _index.TryGetValue(leaf.AncestorAt(FrameLevel), out var index) && index.ContainsKey(leaf);
 
