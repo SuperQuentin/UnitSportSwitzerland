@@ -117,7 +117,7 @@ public sealed class RegionData
             RailSignals = RailNodes?.Signals(railOnto) ?? [],
             RailPlatforms = RailNodes?.Platforms(railOnto) ?? [], RailStations = RailStations?.On(fromLv95) ?? [],
             SignalSites = TileRewriter.SignalSites.From(nodes), Restrictions = TileRewriter.Restrictions.From(nodes),
-            Crossings = TileRewriter.CrossingNodes.From(nodes),
+            Crossings = TileRewriter.CrossingNodes.From(nodes), Stops = TileRewriter.StopSites.From(nodes),
             Gantries = gantries?.Moved(fromLv95, bearing),
             TramStops = TramStops.Select(s => { var (x, y) = fromLv95(s.At.X, s.At.Y); return (s.Name, new Vec2(x, y)); }).ToList(),
             BusStops = BusStops.Select(s =>
