@@ -92,7 +92,8 @@ export interface LaneControl {
   junction: "priority" | "twoWayStop" | "allWayStop" | "firstToArrive" | "signal";
   source: "tagged" | "inferred" | "default";
   arm: "free" | "yield" | "stop" | "signal";
-  stopBack: number;
+  /** absent: 0 (the export writes it only where a stop bar stands back) */
+  stopBack?: number;
   rightOnRed?: boolean; leftOnRed?: boolean; noTurnOnRedSign?: boolean;
   bans?: { moves: number; windows: { days: number; from: number; to: number }[] }[];
 }

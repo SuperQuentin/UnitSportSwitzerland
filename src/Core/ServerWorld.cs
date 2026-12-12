@@ -286,6 +286,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         {
             var transitPlayers = _players;
             World.TransitService.Create(this, () => transitPlayers.GetChildren().OfType<Player.FootPlayer>());
+            World.TrainService.Create(this, () => transitPlayers.GetChildren().OfType<Player.FootPlayer>());
         }
         if (World.TransitCheck.Role == "server") AddChild(new World.TransitCheck("server", () => null));
         if (World.BoardCheck.Role == "server") AddChild(new World.BoardCheck("server", () => null));

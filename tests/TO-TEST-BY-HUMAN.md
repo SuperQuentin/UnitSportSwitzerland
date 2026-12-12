@@ -40,6 +40,13 @@ In a window on London's stamped leaves (`--frame earth --leaves E:/UnitSportSwit
 - [ ] `/time` → "It is 12:xx Toronto time (18:xx Swiss time)"; `/time set 15:00` → the phone reads 15:00.
 - [ ] Fly back toward Switzerland with `/tp` to Geneva → the phone reads Swiss time again, as before.
 
+## London's junction control: stops, lights, PXOs ([#2232](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2232), [#2231](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2231))
+
+London's leaves built with P5a (`--cube-profiles`, `--cube-roads --cube-osm ...`, `--cube-network`, as in `docs/notes/tools/junction-control.md`), launched as for the roads above, `--date 2027-07-15 --time 12`. The stop rows look like give-way teeth until #2223, and no traffic obeys them until P5b (#2230).
+- [ ] At a residential street meeting a tertiary road (e.g. 43.0109,-81.3021), the residential arm has a row across its lane about 1.5 m short of the through road, and the through road has none.
+- [ ] At a lit junction downtown, a car head goes red straight to green with no red-and-amber, and the amber lasts about 3.3 s on a 50 km/h street. Once P5b or #2223 draws `FlashingDontWalk`, the walkers' heads go WALK → flashing hand → steady hand.
+- [ ] Next to Street View: a few junctions the build marked as inferred two-way stops (`control` with `source: inferred` in the JSON export) do have a STOP on the minor arm.
+
 ## Timetabled trains ([#76](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/76) T2)
 
 In a window at Lausanne station with the train lines (T1's `transit_lines.json` through `--transit-dir` until D:'s rebuild), on foot on a platform and flying beside the line east of the station; F9 → Traffic → Train lines on.
@@ -47,6 +54,14 @@ In a window at Lausanne station with the train lines (T1's `transit_lines.json` 
 - [ ] Read a standing train's displays → `R2  Bex`-style line and destination on the cab over the windscreen and on both sides, readable from the platform; a random goods train shows none.
 - [ ] Watch the throat east of the station at speed → trains reach and leave their platform tracks through the crossovers without jumping or a bogie off the rail; on the open line each runs on the left track.
 - [ ] The F9 view → each line's way in its colour along the tracks it uses, the stop boards named with stop and track at each platform, red only where no piece covers the route; it reads as a map of the lines, not clutter.
+
+## Driving a timetabled trip ([#76](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/76) T3)
+
+In a window at Lausanne station with the train lines (`--transit-dir`), a train taken at platform 3 or 4 (`--seat foot`, then the train from the ride picker on the platform's track).
+- [ ] Standing at the platform → the HUD offers the next trip ("Z take R1 Grandson (dep. in 4:10)"); Z takes it; the line and its next stop show; no AI train of that trip turns up.
+- [ ] Drive to the next stop by hand → the board's distance counts down, stopping within 2 m and opening then shutting the doors rates the stop; a hard stop reads as rough braking, an overrun as missed.
+- [ ] The same on a pad (D-pad ↑) and in VR (the desk's service button) → takes and, pressed twice, ends the trip.
+- [ ] At the terminus → the sheet shows each stop's grades and the score, readable and not cluttered.
 
 ## Hardstyle crowd ([#2133](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2133), [#2130](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2130))
 
@@ -1748,3 +1763,20 @@ In a window, Cartoon, summer day: the course built by `tools/ontario-course.sh` 
 - [ ] Watch J1 (the all-way crossroads at the start) for a few minutes → every car stops at its bar; they go one at a time in the order they stopped, two opposite cars going straight together; none waits forever.
 - [ ] Drive a car to J6's lights (`/tp 2942500 1321450`, heading north) and stop at the red → the line "Right turn on red: stop, then yield…" shows under the middle of the screen while you wait; it goes when the light turns green or you drive off; the same on a pad, and on the VR panel with the wheel.
 - [ ] Watch J6 on red → cars turning right stop at the line first, then turn when nobody is crossing; with `--rules switzerland` none turns on red and the hint never shows.
+## Bus stops and doors ([#2105](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2105) B2)
+
+A server with `--servertraffic --busline fixture` on `--world fixture --chunks fixture:junction`, a client joining (and a second one), on foot at the line's second stop (`(480, 0, 500)`):
+- [ ] Wait by the pole → the bus stops for you; while its doors are open it leans down about 7 cm on the door side and rises again once they shut; three falling beeps just before they close.
+- [ ] Sit aboard: the hint shows "Request the stop" (G / pad X); with nobody asking, the bus drives past the next stop at about 25 km/h without opening.
+- [ ] Press G (pad X; in VR grip while seated) → "Stop requested.", a two-tone bell, a red STOP lamp at the front; the second client sees the lamp and hears the bell; the bus stops at the next stop.
+- [ ] Standing at a pole, E (pad Y; VR grip at the pole) asks for the stop the same way; away from the poles, E does nothing.
+- [ ] Stand in the middle doorway past the departure time → the doors stay open (up to 10 s); step out and they close.
+- [ ] The beeps and the bell are in the sound player (`--sounds`).
+
+## Bus next-stops display ([#2105](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2105) B3)
+
+The same setup as "Bus stops and doors":
+- [ ] Aboard, the screen behind the driver shows the line, its destination, the next three stops with minutes counting down and the terminus; it reads well from a seat (Cartoon).
+- [ ] As the bus stands at a stop: three rising notes as the doors open; the stop just served leaves the list.
+- [ ] A late bus (block it with a car for a minute): the screen's minutes and the stop's countdown board both run late, the second client's the same.
+- [ ] The gong is in the sound player (`--sounds`).

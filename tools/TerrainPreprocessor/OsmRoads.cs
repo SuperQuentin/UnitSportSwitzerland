@@ -109,7 +109,7 @@ public static class OsmRoads
             WayTags = new HashSet<string>([.. OsmOverlay.TagKeys, .. OsmRail.WayKeys, .. ExtraWayKeys]),
             KeepTaggedNode = t => OsmNodes.IsRowNode(t) || OsmNodes.IsControl(t) || t.ContainsKey("railway")
                                   || t.GetValueOrDefault("public_transport") == "stop_position",
-            NodeTags = new HashSet<string>([.. OsmNodes.ReadNodeTags, .. OsmNodes.ControlTagKeys, .. OsmRail.NodeKeys]),
+            NodeTags = new HashSet<string>([.. OsmNodes.ReadNodeTags, .. OsmNodes.ControlTagKeys, .. OsmNodes.CrossingControlTagKeys, .. OsmRail.NodeKeys]),
             KeepRelation = OsmNodes.KeepRelation,
             RelationTags = OsmNodes.ControlRelationTagKeys,
         });

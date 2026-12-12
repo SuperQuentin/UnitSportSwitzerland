@@ -122,7 +122,7 @@ file), written into `<chunks>/transit_lines.json`.
 |---|---|---|
 | T1 | `feat/76-train-lines-data` | `TransitMode.Train`, GTFS rail lines, TLM route, stop platforms, the list file, tier 0 tests |
 | T2 | `feat/76-train-lines-runtime` | mapping onto the rail graph, stop boards, AI timetabled trains, signs, F9 view, the check: **done** (PR #2207; Cornavin's bogie bar fails on a random metre-gauge train, see `world/traffic-trains-timetabled`) |
-| T3 | `feat/76-train-service` | a player or bot driving a trip, HUD, rating, three devices, server records |
+| T3 | `feat/76-train-service` | a player or bot driving a trip, HUD, rating, three devices, server records: **done** (PR #2213; `--trainservicecheck` ok at Lausanne, `tools/trainservicenetcheck.sh` pending a quiet PC, see `world/train-service`) |
 
 T1 data goes onto D: only with the next agreed D: rebuild; until then the checks read a scratch copy of
 `transit_lines.json` (`--transit-dir`), never writing D:.

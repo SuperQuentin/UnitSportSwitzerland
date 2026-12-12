@@ -56,7 +56,7 @@ public static class ControlPlanner
     {
         public readonly int[] Kinds = new int[Enum.GetValues<JunctionControl>().Length];
         public readonly int[] Sources = new int[Enum.GetValues<ControlSource>().Length];
-        public int StopArms, YieldArms, RightOnRed, LeftOnRed, NoTurnOnRed, Rows, UnresolvedTags, TimedBans, UnreadConditions;
+        public int StopArms, YieldArms, RightOnRed, LeftOnRed, NoTurnOnRed, Rows, UnresolvedTags, TimedBans, UnreadConditions, Pxos, PxosOffLine;
 
         public void Count(Decision d)
         {
@@ -76,14 +76,14 @@ public static class ControlPlanner
         /// <summary>One report line; empty where nothing was decided (a Swiss run).</summary>
         public string Format()
         {
-            if (Kinds.Sum() == 0 && UnresolvedTags == 0 && TimedBans == 0 && UnreadConditions == 0) return "";
+            if (Kinds.Sum() == 0 && UnresolvedTags == 0 && TimedBans == 0 && UnreadConditions == 0 && Pxos == 0 && PxosOffLine == 0) return "";
             return string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"      control (#2231): two-way stops {Kinds[(int)JunctionControl.TwoWayStop]:N0}, all-way stops {Kinds[(int)JunctionControl.AllWayStop]:N0}, "
                 + $"first to arrive {Kinds[(int)JunctionControl.FirstToArrive]:N0}, lights with turns on red {Kinds[(int)JunctionControl.Signal]:N0}; "
                 + $"tagged {Sources[(int)ControlSource.Tagged]:N0}, inferred {Sources[(int)ControlSource.Inferred]:N0}, default {Sources[(int)ControlSource.Default]:N0}; "
                 + $"stop arms {StopArms:N0} ({Rows:N0} bars), yield arms {YieldArms:N0}, right on red {RightOnRed:N0}, left on red {LeftOnRed:N0}, "
                 + $"no turn on red {NoTurnOnRed:N0}; OSM stops on no arm's way {UnresolvedTags:N0}; timed turn bans {TimedBans:N0} "
-                + $"({UnreadConditions:N0} conditions not read)\n");
+                + $"({UnreadConditions:N0} conditions not read); pedestrian crossovers {Pxos:N0} ({PxosOffLine:N0} on no written car line)\n");
         }
     }
 

@@ -78,6 +78,40 @@ public readonly record struct TimeWindow(byte Days, ushort From, ushort To)
 }
 
 /// <summary>
+/// A pedestrian crossover's <see cref="RoadPointProp.Variant"/> (#2231, <see cref="PointPropType.Pxo"/>): its type (OTM Book 15
+/// s. 6.3: Level 1 Type A; Level 2 Types B, C, D) in the low bits, <see cref="Beacons"/> where amber flashers are actuated (A, B, C).
+/// </summary>
+public static class PxoVariant
+{
+    public const byte TypeA = 1, TypeB = 2, TypeC = 3, TypeD = 4, Beacons = 0x10;
+
+    public static byte Type(byte variant) => (byte)(variant & 0x0F);
+    public static bool HasBeacons(byte variant) => (variant & Beacons) != 0;
+
+    /// <summary>
+    /// From OSM's <c>crossing_ref</c> (<c>pxo</c>, <c>pxo:Type_B</c>, <c>pxo:C</c>); null for anything else. Unnamed: Type D, signs
+    /// and markings only, the most common in a city's residential streets.
+    /// </summary>
+    public static byte? FromOsm(string? crossingRef)
+    {
+        if (crossingRef is null || !crossingRef.StartsWith("pxo", StringComparison.OrdinalIgnoreCase)) return null;
+        if (crossingRef.Length > 3 && crossingRef[3] != ':') return null;
+        string t = crossingRef.Length > 4 ? crossingRef[4..].Replace("Type_", "", StringComparison.OrdinalIgnoreCase).Replace("Type ", "", StringComparison.OrdinalIgnoreCase).Trim() : "";
+        byte type = t.ToUpperInvariant() switch { "A" or "1" => TypeA, "B" => TypeB, "C" => TypeC, "D" or "2" => TypeD, _ => TypeD };
+        return (byte)(type | (type is TypeA or TypeB or TypeC ? Beacons : 0));
+    }
+}
+
+/// <summary>Pedestrian crossover rules (#2231).</summary>
+public static class PxoRules
+{
+    /// <summary>The yield line ("shark teeth") lies this far before the crosswalk (OTM Book 15 s. 6.2.4.3, p. 48).</summary>
+    public const double YieldLineM = 6.0;
+    /// <summary>The ladder crosswalk's width along the road (Book 15 s. 6.2.4.4, p. 49: at least 2.5 m, 3-4 m typical in a city).</summary>
+    public const double CrosswalkM = 3.0;
+}
+
+/// <summary>
 /// The subset of OSM's <c>opening_hours</c> syntax a turn condition uses (#2231): rules of weekdays and time ranges, e.g.
 /// <c>Mo-Fr 07:00-09:00,15:00-18:00</c>, <c>Mo,We 7:00-9:00</c>, <c>Sa-Su 10:00-02:00</c>, <c>07:00-19:00</c> (every day).
 /// Rules may be split by <c>;</c> or by <c>,</c> (the region files write <c>;</c> as <c>,</c>). Anything else (holidays, months,

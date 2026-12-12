@@ -28,7 +28,7 @@ if has build; then
   "$RG" --design tools/RoadGen/Design/examples/ontario-junctions.json --out "$REGION" > "$OUT/design.log" 2>&1
   grep -a "control (#2231)" "$OUT/design.log" | sed 's/^ */[course] /'
   grep -aq "RESULT: ok" "$OUT/design.log" || { echo "[course] design build failed: $OUT/design.log"; exit 1; }
-  node tools/traffic-web/dead-end-endpoints.ts tools/RoadGen/Design/examples/ontario-junctions.json "$REGION" || exit 1
+  node tools/traffic-web/dead-end-endpoints.ts tools/RoadGen/Design/examples/ontario-junctions.json "$REGION" --per-minute 2 || exit 1
   "$RG" --export-json "$JSON" --chunks "$REGION" > "$OUT/export.log" 2>&1 || { echo "[course] export failed: $OUT/export.log"; exit 1; }
 fi
 

@@ -178,7 +178,7 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
         }
         var car = new Car { Units = units, Offsets = offsets, Model = model };
         // walkable aboard (#2105 B1b): its decks follow the drawn model, its key the server's registration
-        if (model != null) units[0].AddChild(new TrafficDeckHost(s.Id, kind, model, units, () => car.Doors));
+        if (model != null) units[0].AddChild(new TrafficDeckHost(s.Id, kind, model, units, () => car.Doors, line, (int)s.Seed));
         Took(s.Id, car);
     }
 

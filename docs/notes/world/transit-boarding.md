@@ -65,5 +65,30 @@ timetabled buses and trams after #2062's P6, trains later.
   (`BusCatchUp`), dropped for far or stuck, or ended at its terminus. Its doors are the service's from registration
   (`BusRide.ServiceDoors`, sent in the motions' `Doors` flag as before). A rider aboard a traffic bus is not one of its
   region's traffic obstacles (it would stand in its own bus's way).
-- **Not yet** (later phases of the plan): stop requests and the stop button, kneeling, NPC passengers, fares, the on-board
-  display, the walk up the door on the steamer's gangways with its captain (#379 plugs in through `Hosted`).
+- **B2, stops and doors** ([#2105](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2105)): a bus stands only where
+  it is wanted (`StopRules.Serves`: the first stop and the terminus, a stop asked for, a stop someone waits at). **Waiting**
+  (`StopRules.Waiting`, `TrafficTransit.Waiting`): a player or bot on foot within 15 m of the pole and 6 m of its height, not
+  moving away from it faster than 1 m/s. An unserved stop is passed at 25 km/h (`StopRules.PassSpeed`, braked to from
+  `PassZone` before it) and `Departing` moves the record's next stop on. **Asking**: `TransitService.RequestStop(key, asker)`
+  (client RPC `AskStop` → `ServerRequestStop`): an aboard rider, while it drives, lights `StopRequested` for the next stop;
+  seated `request_stop` (G / pad X, the hint "Request the stop"), standing E / pad Y within 0.6 m of a pole (`Holds`: the
+  pole's button, `FootPlayer.StopButtonLive`), VR a grip seated or at a pole. **On every peer from the record** (no wire
+  change): the kneel (`TransitVehicle.SetKneel`, 7 cm down on the door side over 1.5 s while the doors are not shut; not
+  trams), the red "STOP" lamp (`SetStopLamp`), the closing beeps (`TransitSounds.Closing`, entering Closing) and the bell
+  (`TransitSounds.StopAsked`, when the request lights). **Holding the door**: B1's `OnAnyStep` counts riders (`DeckOn` the
+  bus) within 0.3 m of a door step box: standing in the doorway holds it (up to `HoldMax` past the time). A player
+  *outside* on the step is not aboard (the step lies outside the wall, past the `Aboard` box) and does not hold it yet.
+  `tools/boardnetcheck.sh stops` (`--boardstops`): passed, asked, held, off onto the pavement, B sees the lamp.
+- **B3, on-board information** ([#2105](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2105)): the bus's
+  `NextStopsDisplay` (#2071, already in the model) is fed on every peer by `TrafficDeckHost._Process` once a second within
+  40 m of the camera, drawn only when it changes: `LiveTrip.View` (pure, `LiveTripTests`) gives the next three stops before the
+  terminus and the terminus with its minutes, this run's timetable (`LiveTrip.Repeat` finds the hour from the record's next
+  stop and delay) plus the record's `DelaySeconds`, and the terminus's connections (`LiveTrip.Connections`: the other bus and
+  tram lines naming that stop). The server sets the delay from the driver: `IBoarding.Arrived`/`Departing` take how late it
+  is (`now` minus the timetable's arrival or departure). Before a bus registers (its first stop) its display shows the trip
+  on time. The arrival gong (`TransitSounds.Arrival`, three rising notes) as the doors start to open. The stops'
+  `CountdownBoard`s add `TransitService.LineDelay` (the least delay of the line's vehicles on the contract, never below 0) to
+  their minutes. `boardnetcheck.sh` compares what A's and B's displays show at the stop (the same stops; minutes may differ
+  by one, the peers' minutes turning at different frames). The stop's name spoken aloud is not done (no voice synthesis).
+- **Not yet** (later phases of the plan): the terminus turn (a boarded bus waits at its terminus instead of becoming its
+  next trip back), a player outside on a step holding the doors, NPC passengers, fares, the walk up the door on the steamer's gangways with its captain (#379 plugs in through `Hosted`).

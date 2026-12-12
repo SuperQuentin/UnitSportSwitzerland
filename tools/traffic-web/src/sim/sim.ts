@@ -224,7 +224,7 @@ export class Simulation {
    */
   private waitsItsTurn(c: Car, to: Lane, toStart: number, gap: number): boolean {
     const ctl = to.src.control!;
-    const toLine = toStart - ctl.stopBack;
+    const toLine = toStart - (ctl.stopBack ?? 0);
     const first = gap >= toStart - 0.5;   // none ahead short of the junction
     if (ctl.arm === "stop" && c.stoppedFor !== to.id) {
       if (first && toLine < STOP_AT_LINE && c.v < 0.1 && c.still >= STOP_DWELL) { c.stoppedFor = to.id; this.stats.signStops++; }
@@ -773,7 +773,7 @@ export class Simulation {
         const line = toStart - (l.stop ? l.length - l.stop.at : 0) - 0.3;
         // a stop sign or a turn-taking junction (#2228): stop at the line, then take its turn
         if (driven(c.mode) && nextLane.src.control && this.waitsItsTurn(c, nextLane, toStart, gap)) {
-          stopAt = Math.min(stopAt, Math.max(0, toStart - nextLane.src.control.stopBack - 0.3));
+          stopAt = Math.min(stopAt, Math.max(0, toStart - (nextLane.src.control.stopBack ?? 0) - 0.3));
           break;
         }
         if (nextLane.src.control?.junction === "firstToArrive" && driven(c.mode) && toStart < 40)

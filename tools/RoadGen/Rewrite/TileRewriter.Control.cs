@@ -164,4 +164,48 @@ public static partial class TileRewriter
         }
         return r;
     }
+    /// <summary>A PXO's row lies this close to its line's written plan.</summary>
+    private const double PxoReach = 5.0;
+
+    /// <summary>
+    /// The pedestrian crossovers (#2231): a <see cref="PointPropType.Pxo"/> where a <c>crossing_ref=pxo*</c> row lies on a written
+    /// car line, at the row's foot on the line, facing across it, as long as the carriageway is wide. Its signs and markings are
+    /// the street look's (#2223); its rule (drivers wait until the walker has left the roadway, HTA s. 140(1)) the traffic's.
+    /// </summary>
+    private static void EmitPxos(List<(Source Source, List<Vec2> Plan, bool Write, int LinkId)> plans, CrossingNodes? crossings,
+        HashSet<TileId> block, HashSet<TileId> wanted, Dictionary<TileId, List<RoadPointProp>> props, PriorityPlanner.Stats stats)
+    {
+        if (crossings is null || crossings.Pxos.Count == 0) return;
+        foreach (var (row, variant) in crossings.Pxos)
+        {
+            var at = new Vec2(row.E, row.N);
+            (Source Source, Vec2 Foot, Vec2 Along, double D)? best = null;
+            foreach (var (source, plan, write, _) in plans)
+            {
+                if (!write || source.Key is not { } k || k.Uuid != row.Uuid || k.Part != row.Part || plan.Count < 2) continue;
+                if (!PriorityPlanner.IsCarRoad(source.Segment.Class)) continue;
+                for (int i = 0; i + 1 < plan.Count; i++)
+                {
+                    var a = plan[i];
+                    var ab = plan[i + 1] - a;
+                    double len2 = ab.Dot(ab);
+                    if (len2 < 1e-9) continue;
+                    double f = Math.Clamp((at - a).Dot(ab) / len2, 0, 1);
+                    var foot = a + ab * f;
+                    double d = foot.DistanceTo(at);
+                    if (d <= PxoReach && (best is null || d < best.Value.D)) best = (source, foot, ab * (1 / Math.Sqrt(len2)), d);
+                }
+            }
+            if (best is not { } b) { stats.Controls.PxosOffLine++; continue; }
+            var tile = Plane.TileAt(b.Foot.X, b.Foot.Y);
+            if (!block.Contains(tile) || !wanted.Contains(tile)) continue;
+            float road = b.Source.SampleHeight(b.Foot);
+            var local = Local(tile, [b.Foot], _ => road, 0f);
+            var facing = Plane.DirectionToTile(tile, b.Foot, b.Along.Perp);   // across the road
+            float heading = (float)Math.Atan2(-facing.X, facing.Y);
+            Get(props, tile).Add(new RoadPointProp(PointPropType.Pxo, variant, PropFlags.None, local[0], local[1], local[2], heading,
+                (float)Math.Max(2.0, b.Source.Line.Width)));
+            stats.Controls.Pxos++;
+        }
+    }
 }
