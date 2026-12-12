@@ -46,55 +46,85 @@ The ends of one junction are the segment ends meeting at its node; every arm of 
   `LeftOnRed`: a one-way into a one-way. `NoTurnOnRedSign`: a Rb-79 sign stands on this approach (P6a draws it).
 - **Timed bans** (OSM `restriction:conditional=no_left_turn @ (Mo-Fr 07:00-09:00)`, carried by P2's
   `osm_nodes.tsv`): `RoadEndControl.BannedAt(local)` gives the moves banned at a local civil time
-  (`WorldClock.LocalOf`, the leaf's `CivilZone`). The lane graph drops a banned move for new routes; cars already
-  committed finish it. An approach with only a timed ban and no other control is written as `Priority` with its
-  arm's usual control.
-- A Swiss `Priority` junction is never written (the yield bits say it).
+  (`WorldClock.LocalOf`, the leaf's `CivilZone`). The lane graph keeps the move; the traffic drops it for new routes
+  while a ban is active, and cars already committed finish it. A window's `to == from` is the whole day. An approach
+  whose junction has nothing else to say is written as `Priority` (`Signal` at lights) with its arm's usual control
+  (`Yield` where the plan gives way, else `Free`). `except=psv,bicycle` is not carried: the ban holds for every car.
+- A Swiss `Priority` junction is never written (the yield bits say it). `signalArm` is 255 for now: the lane records
+  (`LANE`) already name each approach's plan arm.
+- Every `Stop` or `Yield` approach also has its yield bit set, so a reader before #2231 still gives way there.
 
 ### 2. Signal plans (`SGNL`, version unchanged)
 
-Two new `SignalAspect` values, written only by profiles whose signals use them:
+The intervals are built in, so a reader needs no timing rules: `SignalTiming` (a `RulesProfile` column) only decides
+them at build time. Two new `SignalAspect` values:
 
 | Value | Name | Meaning |
 |---|---|---|
-| 6 | `FlashingGreen` | a car group's flashing advance green: its through and left go, protected (the opposing approach is red) |
-| 7 | `FlashingDontWalk` | a pedestrian group's flashing upraised hand: do not start; the countdown shows the seconds to its end |
+| 6 | `FlashingGreen` | a car group's flashing advance green (HTA s. 144(13)): its through and left go, protected. **Not planned**: OTM Book 12 p. 13 no longer recommends it; reserved for data that shows one |
+| 7 | `FlashingDontWalk` | a pedestrian group's flashing hand (HTA s. 144(27); those on the crossing finish, s. 144(28)): do not start; the countdown shows the seconds to its end |
 
-- **No red-amber** before green (`SignalPlan.RedAmberCar` is the Swiss value; the profile's timing has none).
-- **Pedestrians**: `Green` = WALK, `FlashingDontWalk` = clearance with countdown, `Red` = DON'T WALK. The countdown
-  is not stored: the seconds left to the end of the `FlashingDontWalk` interval.
-- **Permissive left**: a `Car` group whose `Moves` has `Left`: the left goes on its green, yielding to oncoming
-  cars and walkers (the Swiss rule for a shared lane, #1046, unchanged).
-- **Advance green arrow** (protected-permissive): a `LeftArrow` group whose intervals are `Green`, then `Amber`,
-  then `Off`; while it is `Off` the left follows its approach's `Car` group, permissive. A Swiss `LeftArrow` is
-  never `Off` (protected only: red).
-- **All-red**: the gap between a group's `Amber` end and a conflicting group's start, as today; values from the
-  profile's signal timing (OTM Book 12), cited in `traffic-signals`.
+- **No red-amber** before green: under the Ontario timing a car or bike group goes `Red` -> `Green` -> `Amber` -> `Red`.
+- **Pedestrians**: `Green` = WALK, then `FlashingDontWalk` (the clearance, the countdown running), then `Red` = steady
+  hand. The countdown is not stored: the seconds left of the `FlashingDontWalk` interval (OTM Book 12 s. 3.11: during
+  the flashing hand only).
+- **Protected/permissive left**: a `LeftArrow` group goes `Green` -> `Amber` -> **`Off`** while a `Car` group of its
+  approach is `Green`, and `Red` otherwise. While it is `Off` the left follows that circular green, giving way to
+  oncoming cars and walkers. A Swiss `LeftArrow` is never `Off`. Without a pocket the approach's `Car` group's
+  `Moves` has `Left`, as today (the permissive left of #1046).
+- **Timing** (OTM Book 12, July 2024; `tools/TerrainFormat/SignalTiming.cs`): amber by Table 4 (3.0 s at 40 km/h,
+  3.3 at 50, 3.7 at 60 ... 5.5 at 100); all-red `3.6 (W + 6) / V`, at least 1.0 s (s. 3.7, p. 70); 7 s minimum
+  green (Table 3); the left arrow's amber 3.0 s; walk 7 s (5 s squeezed), flashing hand `crossing / 1.0 m/s`, at
+  least 5 s (p. 78-79); cycles 50-120 s (p. 79-80).
 
-### 3. `XING` crossings (new `.road` section)
+### 3. Pedestrian crossovers: `PointPropType.Pxo` (13) point props
 
-```
-version u8 (1), count varint, per crossing:
-  kind u8      CrossingKind: Pxo 1 (Ontario pedestrian crossover); 0 reserved
-  variant u8   PXO type: A 1, B 2, C 3, D 4 (OTM Book 15 s. 6.3: Level 1 Type A, Level 2 Types B-D)
-  flags u8     Beacons 1 (overhead or side-mounted amber flashers, A and B)
-  segment varint, from f32, to f32   the car segment it crosses and the metres along it it spans (its band)
-  ax, ay, az, bx, by, bz f32         its walk line, kerb to kerb, tile-local
-```
+A PXO is a point prop (`PPRP`), not a section of its own, so it rides every cut, leaf transform and stand-in as the
+signs do. `PointPropType` 12 is #2223's `OtmSign`.
 
-A car on a lane crossing a PXO's band stops before it while a walker is on the crossing or stepping onto it, and
-waits until the walker has **left the roadway** (HTA s. 140(1)(a)), not just its lane. Only `crossing_ref=pxo:*`
-nodes are PXOs; other Ontario crossings stay ordinary (walkers wait for a gap).
+- `X, Y, Z`: the middle of its walk line, on the road; `Heading` (radians about +Y, 0 facing -Z): along the walk
+  line, across the road; `Height`: the walk line's length, kerb to kerb (m).
+- `Variant`: `PxoVariant` (`tools/TerrainFormat/RoadJunctionControl.cs`): the type in the low bits (A 1, B 2, C 3,
+  D 4; OTM Book 15 s. 6.3), `Beacons` 0x10 (A, B and C have actuated amber flashers). OSM `crossing_ref=pxo` with no
+  type: D.
+- The yield line (shark teeth) lies `PxoRules.YieldLineM` = 6.0 m before the crosswalk (Book 15 s. 6.2.4.3), the
+  ladder `PxoRules.CrosswalkM` = 3 m wide along the road.
+- A car stops at the yield line while a walker is on the crossing or stepping onto it, and waits until the walker has
+  **left the roadway** (HTA s. 140(1)(c)), not just its lane; no passing within 30 m (s. 140(3)). Only
+  `crossing_ref=pxo*` nodes are PXOs; other Ontario crossings stay ordinary.
+- Nothing draws a `Pxo` yet: every builder skips a type it does not know. Its signs and markings are #2223's.
 
 ### 4. The JSON export (web sim, `roadgen-json-export`)
 
-Written only when the region's `rules` object is (non-Swiss):
-- each car lane at a junction mouth: `control` (`"stop"`, `"allway"`, `"first"`, `"yield"`, `""`), `stopBack`,
-  `rightOnRed`, `leftOnRed` (booleans), `bans` (`[{moves, windows:[{days, from, to}]}]`);
-- signal group intervals: aspects `"flashingGreen"`, `"flashingDontWalk"`, and `"off"` on a `LeftArrow`;
-- `crossings[]`: `kind: "pxo"`, `variant`, `beacons`.
+Additive, written only where present, so a Swiss export keeps its bytes:
+- a car lane leaving a road end that carries a control: `control: {junction, source, arm, stopBack?, rightOnRed?,
+  leftOnRed?, noTurnOnRedSign?, bans?: [{moves, windows: [{days, from, to}]}]}`, the enum names camel-cased
+  (`"twoWayStop"`, `"allWayStop"`, `"firstToArrive"`, `"signal"`, `"priority"`; arm `"free"`, `"yield"`, `"stop"`,
+  `"signal"`);
+- signal group intervals: `"flashingDontWalk"`, `"off"` (a left arrow), `"flashingGreen"` (reserved);
+- top level `pxos: [{at, heading (plan radians, x east, y north), length, type ("A"-"D"), beacons, yieldLine}]`.
 
 ## Where each comes from (the build, `RoadGen`)
 
-Filled as P5a lands: the planner's control per profile, the inferred two-way stops and their Street View sample,
-the OTM Book 12 timing, the PXO placement, numbers on London.
+`ControlPlanner.Decide` (`tools/RoadGen/Junctions/ControlPlanner.cs`), per junction after the priority plan, under
+the profile of the junction's home tile (`TileRewriter.PlanControl`):
+
+| Junction | Control | Source |
+|---|---|---|
+| OSM `stop=all` on any approach, or a stop on every approach | `AllWayStop`, every approach `Stop` | `Tagged` |
+| OSM `highway=stop` / `give_way` on some approaches (`StopSites`: on the approach within 40 m, the arm of its way whose mouth is nearest; on the node within 12 m, the arms its `direction` faces) | `TwoWayStop`: tagged arms `Stop`/`Yield`, other yielding arms the profile's `SideRoadControl`, the rest `Free` | `Tagged` |
+| untagged, a main road outranking the others (`Kind.Main`) and `SideRoadControl = Stop` (Ontario) | `TwoWayStop`, the yielding arms `Stop` | `Inferred` |
+| untagged, equal ranks (`RightBeforeLeft`, `Unresolved`) and `MinorFourWay = FirstToArrive` (Ontario) | `FirstToArrive`, every arm `Free` | `Default` |
+| lights and `RightTurnOnRed` (Ontario) | `Signal`: every approach `RightOnRed` (a NO RIGHT TURN ON RED mapping: `NoTurnOnRedSign` instead); `LeftOnRed` from a one-way into a one-way leaving 45-135 degrees left (HTA s. 144(19)(b)) | `Tagged` |
+| roundabouts, motorway and ramp nodes, one car road | nothing | |
+
+- **Stop bars**: a `Stop` arm's give-way teeth are replaced by a stop row across its approach lanes at
+  `StopAt` = the near edge of the widest road it stops for (as the Wartelinie finds the main road) plus the
+  profile's `StopBarSetbackM` (Ontario 1.5 m: OTM Book 11 s. 3.8, 1.25-3 m), drawn as teeth until #2223 turns
+  Ontario's teeth rows into a 45 cm bar; `stopBack` is that line's distance back from the written segment's end.
+- **Signs**: the yield spots stay; #2223 draws them as STOP (and ALL-WAY under an all-way stop) under the profile.
+- **Timed bans**: `Restrictions.TimedBans` keeps OSM's conditional restrictions apart from the permanent ones;
+  `OpeningHours.Parse` reads weekdays and time ranges (`Mo-Fr 07:00-9:00,15:00-18:00`; `;` written as `,`); holidays,
+  months and sunrise give null (counted, the move kept).
+- **PXOs**: `EmitPxos`, a `crossing_ref=pxo*` row's foot on its written car line within 5 m.
+- The region report's `control (#2231)` line counts each kind, source, arm, bar, flag, ban, unread condition and PXO.

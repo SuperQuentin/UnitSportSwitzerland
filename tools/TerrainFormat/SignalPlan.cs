@@ -1958,7 +1958,8 @@ public sealed class SignalPlan
     private static string Short(SignalAspect a) => a switch
     {
         SignalAspect.Red => "R", SignalAspect.RedAmber => "RA", SignalAspect.Green => "G",
-        SignalAspect.Amber => "A", SignalAspect.FlashingAmber => "F", _ => "-",
+        SignalAspect.Amber => "A", SignalAspect.FlashingAmber => "F",
+        SignalAspect.FlashingGreen => "FG", SignalAspect.FlashingDontWalk => "D", _ => "-",
     };
 
     // ---- self-check --------------------------------------------------------------------------
