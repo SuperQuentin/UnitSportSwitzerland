@@ -180,6 +180,7 @@ public partial class EarthCheck : Node3D
         Position = Position with { Y = h + 2f };
         Log($"ground under the start at {Now:F1} s: {h:F2} m, tile {_ground.TileAt(Position)}");
         LogStreamed("on arrival");
+        Rules();
         // re-anchors before the ground came (a joining client's first frames, #1655) had no ground under the body to ask again
         _shifts = _turns = 0;
         _turnSum = _worstTurnError = _worstTilt = 0;
@@ -189,6 +190,26 @@ public partial class EarthCheck : Node3D
         // as their trims did by chance (#1626: a leaf prepared again from a later view of the fill stood 27 m over its height query); the rays
         // then judge the patches cut again, and the loaded leaves' must still agree with their queries
         if (Earth is { } earth) Log($"patches cut again: {earth.RecutPatches()} standing");
+    }
+
+    /// <summary>
+    /// The rules profile of the leaf under the start and the clock read there (#2216). <c>--earthrules NAME</c> expects that
+    /// profile from the leaf, and under the real sun (<c>--sun real</c>; a check runs the fixed one) its zone on the clock.
+    /// </summary>
+    private void Rules()
+    {
+        var here = _origin.ToGlobal(Position);
+        var known = World.Rules.PlaceRules.KnownAt(here);
+        var rules = Terrain.Format.RulesProfile.Of(known ?? Terrain.Format.RulesProfileId.Switzerland);
+        var zone = World.LocalHours.ZoneAt(here, World.DayNight.RealSun);
+        var date = World.SunPath.Today();
+        Log($"rules here: {rules.Name} ({(known is null ? "no profile known, Switzerland's" : "the leaf's")}); "
+            + $"{(World.DayNight.RealSun ? "real" : "fixed")} sun, {date:yyyy-MM-dd}: {World.TimeCommand.Describe(World.WorldClock.CurrentHour, zone, date)}");
+        if (CmdArgs.Value("--earthrules") is not { } want) return;
+        if (known is null || !Terrain.Format.RulesProfile.TryParse(want, out var id) || id != known)
+            _faults.Add($"the leaf under the start says {(known is null ? "nothing" : rules.Name)}, not {want}");
+        else if (World.DayNight.RealSun && zone != World.ClockZone.Of(rules.Zone))
+            _faults.Add($"the clock reads {zone.Label}, not {rules.Zone.Place} time");
     }
 
     private void Rays()

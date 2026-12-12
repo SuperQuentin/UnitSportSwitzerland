@@ -235,6 +235,11 @@ order below, except where marked as parallel.
   stands is computed from it, as `LocalHours` does for `/time`.
 - Done when: a leaf knows its profile, the London HUD shows Toronto time, and nothing in Switzerland changed
   (coords tier and refshots against a `main` baseline, `general/regression-net`).
+- **Status: done** (#2216, PR #2219, 2026-12-12). The table and how a phase adds its column: `world/rules-profile`.
+  Leaf head byte 10 holds the profile (old leaves Switzerland); `--cube-profiles` stamps it from
+  `ontario-admin4.json` (on E:, cut from OSM); Toronto time through `CivilZone` rules, not `TimeZoneInfo`. Only the
+  zone has behaviour; P5/P6 give the other columns theirs. P2's `OsmSpeed` Ontario defaults should read
+  `RulesProfile.Ontario.Speeds`. The bus night thinning stays on the Swiss hour until P7's timetables.
 
 ### P5 Ontario driving rules (after P2 and P4; coordinated with #2062)
 
