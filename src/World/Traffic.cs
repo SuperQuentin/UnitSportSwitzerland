@@ -1753,11 +1753,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         // the approach's own flags where the tile states them (#2231's JCTL: the profile, the one-ways and a NO RIGHT TURN ON RED sign
         // already weighed), else the profile's rule: right on red, left one-way into one-way
         var (edge0, forward0) = car.Route.Legs[leg];
+        if (!site.Rules.RightTurnOnRed) return false;   // the rules the drivers follow first (--rules, the tile's profile)
         if (edge0.ControlLeaving(forward0) is { } stated)
         {
             if ((stated.Flags & (car.Turn == SignalMoves.Right ? ArmFlags.RightOnRed : ArmFlags.LeftOnRed)) == 0) return false;
         }
-        else if (!site.Rules.RightTurnOnRed || approach.NoTurnOnRed
+        else if (approach.NoTurnOnRed
             || car.Turn == SignalMoves.Left && !OneWayIntoOneWay(car.Route.Legs, leg)) return false;
         double now = Core.GameClock.Now;
         if (car.Speed > StartSpeed || stopAt > RedTurnAtLine) { car.RedStoodSince = -1; return false; }

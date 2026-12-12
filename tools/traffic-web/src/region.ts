@@ -87,6 +87,15 @@ export interface Region {
 /** Another junction lane this one meets: m along this one where a car's body enters and leaves the other's band, the same on the other, and whether this one gives way. */
 export interface LaneConflict { lane: number; at: number; out: number; otherAt: number; otherOut: number; yields: boolean }
 
+export interface LaneControl {
+  junction: "priority" | "twoWayStop" | "allWayStop" | "firstToArrive" | "signal";
+  source: "tagged" | "inferred" | "default";
+  arm: "free" | "yield" | "stop" | "signal";
+  stopBack: number;
+  rightOnRed?: boolean; leftOnRed?: boolean; noTurnOnRedSign?: boolean;
+  bans?: { moves: number; windows: { days: number; from: number; to: number }[] }[];
+}
+
 export interface CarLane {
   /**
    * cars: road (a road piece's lane), path (a junction path, `path` its index), link (a straight join across a core without
@@ -104,6 +113,12 @@ export interface CarLane {
   reverse?: number;
   /** #2228: a junction lane a car may not take on its red (OTM Rb-79 NO RIGHT TURN ON RED, OSM restriction=no_right_turn_on_red) */
   noRedTurn?: boolean;
+  /**
+   * #2228: a junction lane's arm control, from #2231's JCTL at the road end it leaves: the junction's kind, the arm's, where a
+   * stopping car's front stops (m back from the road's end), the turns allowed on red, the turns banned by hour (moves bits; windows:
+   * days bits Mon = 1, minutes from midnight). Absent: none stated (Swiss tiles, every export before it).
+   */
+  control?: LaneControl;
   /** tram stops along it (m) */
   halts?: number[];
   /** other lanes it runs in (a rider in the car lane, a tram in the street): along this one and along the other */

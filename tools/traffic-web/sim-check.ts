@@ -176,6 +176,9 @@ if (overlapCount > 0) fail(`${overlapCount} overlapping pairs`);
 const runs = (m: Mode) => st.redRuns.filter(r => r.mode === m);
 console.log(`[sim-check] red runs: ${per(m => runs(m).length)}; crossings counted ${per(m => st.crossings.filter(c => c.mode === m).length)}`);
 // (#2228) turns on red where the rules allow them: some there, and none under rules that do not
+// (#2228) stop signs and turn-taking junctions: two crossing ways never inside together
+console.log(`[sim-check] stop signs: ${st.signStops} stops; turn-taking junctions: ${sim.turnSiteCount}, ${st.turnArrivals} arrivals, ${st.turnClashes} steps with crossing ways inside together`);
+if (st.turnClashes > 0) fail(`${st.turnClashes} steps with two crossing ways inside a turn-taking junction`);
 console.log(`[sim-check] turns on red (${graph.region.rules?.profile ?? "switzerland"}): ${st.redTurns}`);
 if (!(graph.region.rules?.rightTurnOnRed ?? false) && st.redTurns > 0) fail(`${st.redTurns} turns on red under rules without them`);
 for (const r of st.redRuns.slice(0, 8)) console.log(`  ${name(r.mode)} ${r.car} at t=${r.t.toFixed(1)}: signal ${r.signal} (${graph.signals[r.signal].name}) group ${r.group} ${r.aspect}`);

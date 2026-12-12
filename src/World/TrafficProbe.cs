@@ -72,7 +72,21 @@ public partial class TrafficProbe : Node
         if (CmdArgs.Has("--mode-graphs")) _traffic.ShowModeGraphs = true;
     }
 
-    public static (bool Requested, string? Shot) ParseArgs() => CmdArgs.FlagWithShot("--trafficcheck");
+    /// <summary>
+    /// <c>--trafficcheck</c>, or one of its rule checks (#2228, on the Ontario junction course, <c>tools/ontario-course.sh</c>):
+    /// <c>--allwaycheck</c> (stop signs and turn-taking junctions: cars stopped at their signs, arrived, took turns, never two crossing
+    /// inside, none held past <see cref="TurnHoldFails"/>) and <c>--rtorcheck</c> (turns on red where the rules allow them, none where
+    /// they do not, no red run).
+    /// </summary>
+    public static (bool Requested, string? Shot) ParseArgs()
+    {
+        foreach (var flag in (ReadOnlySpan<string>)["--allwaycheck", "--rtorcheck"])
+            if (CmdArgs.FlagWithShot(flag) is { Requested: true } rule) return rule;
+        return CmdArgs.FlagWithShot("--trafficcheck");
+    }
+
+    /// <summary>s: a car held at a turn-taking junction longer than this fails <c>--allwaycheck</c> (a ring of waits, a lost turn).</summary>
+    public const float TurnHoldFails = 90f;
 
     public override void _Process(double delta)
     {
@@ -180,6 +194,21 @@ public partial class TrafficProbe : Node
         if (_traffic.HotStarts > 0) modeFailure ??= $"{_traffic.HotStarts} generated cars started too fast behind one in their lane";
         // (#2228) two cars inside a turn-taking junction on crossing paths
         if (_traffic.TurnClashes > 0) modeFailure ??= $"{_traffic.TurnClashes} ticks with two cars crossing inside a turn-taking junction";
+        if (CmdArgs.Has("--allwaycheck"))
+        {
+            var (twoWay, allWay, first) = _traffic.TurnSiteCounts;
+            if (allWay + first == 0) modeFailure ??= "no all-way stop or first-to-arrive junction near --at";
+            else if (_traffic.TurnArrivals == 0) modeFailure ??= "no car arrived at a turn-taking junction";
+            else if (twoWay + allWay > 0 && _traffic.TurnStops == 0) modeFailure ??= "no car stopped at a stop sign";
+            else if (_traffic.LongestTurnHold > TurnHoldFails) modeFailure ??= $"a car held {_traffic.LongestTurnHold:F0} s for its turn";
+        }
+        if (CmdArgs.Has("--rtorcheck"))
+        {
+            // the rules where the camera is (--rules overrides the tiles' profile)
+            bool allowed = UnitSport.World.Rules.PlaceRules.Override is { } o ? RulesProfile.Of(o).RightTurnOnRed : _traffic.Rules.RightTurnOnRed;
+            if (allowed && _traffic.RedTurns == 0) modeFailure ??= "no car turned on red where the rules allow it";
+            if (!allowed && _traffic.RedTurns > 0) modeFailure ??= $"{_traffic.RedTurns} turns on red where the rules forbid them";
+        }
         bool ok = _maxCars > 0 && _maxSpeed > 2f && _wrongWay == 0 && _traffic.RedRuns == 0 && modeFailure is null;
         GD.Print(ok ? $"[trafficcheck] RESULT: ok (peak {_maxCars} cars, {_maxTrains} trains, none against a one-way, up to {_givingWay} giving way, "
                         + $"{_signalApproaches} signalised approaches, up to {_atRed} at red, {_traffic.RedStops} stops at red, {_traffic.LinesCrossed} stop lines crossed on green, no red run{ModesSummary()})"

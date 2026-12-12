@@ -89,6 +89,8 @@ public static partial class JsonWriter
             public int Signal = -1, Group = -1;
             public SignalMoves Move;
             public bool GiveWay;
+            /// <summary>A junction lane's arm control (#2231's JCTL at the road end it leaves; #2228 writes it for the web sim); null none stated.</summary>
+            public RoadEndControl? Control;
             /// <summary>A road lane's offset right of its travel from the centreline at its start and end (joins match on them).</summary>
             public double StartOffset, EndOffset;
             /// <summary>A plain road lane: eased onto the path it joins and off the one it comes from.</summary>
@@ -276,6 +278,8 @@ public static partial class JsonWriter
                     int best = NearestLane(into, l => l.EndOffset, p.From.Offset, atEnd: true);
                     if (best >= 0) Join(best, lane);
                     _lanes[lane].GiveWay = _lanes[lane].Signal < 0 && YieldsAt(f.Seg, f.AtEnd);
+                    var attrs = _segments[f.Seg].Seg.Attributes;
+                    _lanes[lane].Control = f.AtEnd ? attrs.EndControl : attrs.StartControl;
                 }
                 else if (_pathFrom[pi].Path >= 0)
                     // two cores back to back: every car path ending where this one starts, on its lane (by position)
@@ -465,6 +469,47 @@ public static partial class JsonWriter
             if (_lanes[from].Next.Contains(to)) return;
             _lanes[from].Next.Add(to);
             _lanes[to].Prev.Add(from);
+        }
+
+        /// <summary>
+        /// A junction lane's control (#2228, from #2231's JCTL): the junction's kind (<c>priority</c>, <c>twoWayStop</c>, <c>allWayStop</c>,
+        /// <c>firstToArrive</c>, <c>signal</c>), the arm's (<c>free</c>, <c>yield</c>, <c>stop</c>, <c>signal</c>), where a stopping car's
+        /// front stops (m back from the road's end), the turns allowed on red and the turns banned by hour (moves bits, windows: days
+        /// bits Mon = 1, minutes from midnight).
+        /// </summary>
+        private void WriteControl(RoadEndControl c)
+        {
+            static string Camel(string s) => char.ToLowerInvariant(s[0]) + s[1..];
+            w.WriteStartObject("control");
+            w.WriteString("junction", Camel(c.Junction.ToString()));
+            w.WriteString("source", Camel(c.Source.ToString()));
+            w.WriteString("arm", Camel(c.Arm.ToString()));
+            Num("stopBack", c.StopBack);
+            if ((c.Flags & ArmFlags.RightOnRed) != 0) w.WriteBoolean("rightOnRed", true);
+            if ((c.Flags & ArmFlags.LeftOnRed) != 0) w.WriteBoolean("leftOnRed", true);
+            if ((c.Flags & ArmFlags.NoTurnOnRedSign) != 0) w.WriteBoolean("noTurnOnRedSign", true);
+            if (c.Bans is { Count: > 0 } bans)
+            {
+                w.WriteStartArray("bans");
+                foreach (var b in bans)
+                {
+                    w.WriteStartObject();
+                    w.WriteNumber("moves", (int)b.Moves);
+                    w.WriteStartArray("windows");
+                    foreach (var t in b.Windows)
+                    {
+                        w.WriteStartObject();
+                        w.WriteNumber("days", t.Days);
+                        w.WriteNumber("from", t.From);
+                        w.WriteNumber("to", t.To);
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+            }
+            w.WriteEndObject();
         }
 
         private bool YieldsAt(int seg, bool atEnd) =>
@@ -1086,6 +1131,7 @@ public static partial class JsonWriter
                 w.WriteNumber("group", l.Group);
                 w.WriteNumber("move", (int)l.Move);
                 w.WriteBoolean("giveWay", l.GiveWay);
+                if (l.Control is { } jc) WriteControl(jc);
                 w.WriteStartArray("conflicts");
                 foreach (var c in l.Conflicts)
                 {
