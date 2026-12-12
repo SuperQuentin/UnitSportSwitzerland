@@ -20,6 +20,9 @@ public partial class TrafficProbe
     private readonly float _within = CmdArgs.Float("--within") ?? 1500f;
     private int _unitSamples, _onLeft, _onRight, _spawnedTrains, _pastEnd, _offRail;
     private float _worstOff;
+    private readonly HashSet<string> _rightSpots = new();
+    private int _besideLine;
+    private float _besideAcross;
     private string _worstAt = "";
     private double _nextSpawn;
     // the drawn tracks near the point, world space: rebuilt when the rail graph is, or the origin moves (#185)
@@ -81,7 +84,7 @@ public partial class TrafficProbe
             {
                 _worstOff = off;
                 _worstAt = FormattableString.Invariant(
-                    $"{WhereLv95(u)}, world {u.X:F1},{u.Z:F1}, its train on a {edge.Class} edge {edge.Flags} running {edge.Running} {edge.Length:F0} m, the nearest drawn track from a {_drawnOf[_nearestLine].Flags} edge");
+                    $"{WhereLv95(u)}, world {u.X:F1},{u.Z:F1}, its train on a {edge.Class} edge {edge.Flags} running {edge.Running} {edge.Length:F0} m, {OwnOff(u, edge):F3} m off it, the nearest drawn track from a {_drawnOf[_nearestLine].Flags} edge {_drawnOf[_nearestLine].Length:F0} m{(ReferenceEquals(_drawnOf[_nearestLine], edge) ? " (its own)" : "")}");
             }
         }
         foreach (var (pos, dir, running) in sample ? _traffic.TrainFronts : [])
@@ -92,10 +95,22 @@ public partial class TrafficProbe
             bool l = Beside(pos, dir, -right), r = Beside(pos, dir, right);
             if (l == r) continue;
             if (r) _onLeft++;
-            else if (_onRight++ < 6 && Origin is { } o)
+            else
             {
-                var (e, n) = o.ToLv95(pos);
-                GD.Print(FormattableString.Invariant($"[trafficcheck] a lead unit on the right at {e:F0},{n:F0}"));
+                _onRight++;
+                // #2191: every spot once per train and edge, with how the train got there
+                if (Origin is { } o && _rightSpots.Count < 60)
+                {
+                    var (e, n) = o.ToLv95(pos);
+                    string why = _traffic.TrainWhy(pos);
+                    string key = why[..Math.Min(why.Length, why.IndexOf(" came", StringComparison.Ordinal) is var b and > 0 ? b : why.Length)] + "@" + why[(why.LastIndexOf('*') + 1)..];
+                    if (_rightSpots.Add(key))
+                    {
+                        var by = _drawnOf[_besideLine];
+                        GD.Print(FormattableString.Invariant(
+                            $"[trafficcheck] a lead unit on the right at {e:F0},{n:F0}: {why}; the track on its left {_besideAcross:F1} m off, from a {by.Class} {by.Kind} edge {by.Length:F0} m running {by.Running}"));
+                    }
+                }
             }
         }
 
@@ -108,6 +123,40 @@ public partial class TrafficProbe
             $"[trafficcheck] switches (#2063 phase 4): {_traffic.Rails?.Switches.Count ?? 0} in the rail graph, {_traffic.SwitchMoves} legs grown through one by its rules, {_traffic.SwitchUnmatched} arrivals no leg of it matched"));
         GD.Print(FormattableString.Invariant(
             $"[trafficcheck] tracks (#2063): {_spawnedTrains} trains put on the rail, {_unitSamples} bogie samples, worst {_worstOff:F3} m off a drawn track (at {_worstAt}); {_pastEnd} past a track's end skipped, {_offRail} of trains whose route edge is not a railway; lead units on a running line beside a second track: on the left {_onLeft}, on the right {_onRight}"));
+        GD.Print(FormattableString.Invariant(
+            $"[trafficcheck] route choices (#2191): {_traffic.KeepLeftGaveUp} keep-left looks out of reach, {_traffic.WrongWayChoices} choices with only the wrong line left"));
+        if (_traffic.Rails is { } dump && CmdArgs.Value("--dumprails") is { } dumpPath && Origin is { } dumpOrigin)
+        {
+            // #2191 diagnosis: every rail edge within --within m, LV95, for a plot
+            var sb = new System.Text.StringBuilder("edge,len,running,kind,flags,switchStart,switchEnd,e,n\n");
+            for (int k = 0; k < dump.Edges.Count; k++)
+            {
+                var de = dump.Edges[k];
+                if (de.Kind != MoverKind.Train || !de.Points.Any(p => Flat(p - _at) < _within)) continue;
+                bool s0 = dump.Switches.ContainsKey(de.KeyStart), s1 = dump.Switches.ContainsKey(de.KeyEnd);
+                foreach (var p in de.Points)
+                {
+                    var (pe, pn) = dumpOrigin.ToLv95(p);
+                    sb.Append(FormattableString.Invariant($"{k},{de.Length:F1},{de.Running},{de.Class},{de.Flags},{s0},{s1},{pe:F2},{pn:F2}\n"));
+                }
+            }
+            System.IO.File.WriteAllText(dumpPath, sb.ToString());
+        }
+        if (_traffic.Rails is { } rg)
+        {
+            var whys = new Dictionary<string, (int N, float M)>();
+            foreach (var (e, was, why) in rg.RunningChanged)
+            {
+                var c = whys.GetValueOrDefault(why);
+                whys[why] = (c.N + 1, c.M + e.Length);
+                var mid = e.Sample(e.Length * 0.5f).Pos;
+                if (Flat(mid - _at) < 2500f)
+                    GD.Print(FormattableString.Invariant($"[trafficcheck]   running {was} -> {e.Running} ({why}) at {WhereLv95(mid)}: edge {e.Length:F0} m"));
+            }
+            GD.Print(FormattableString.Invariant(
+                $"[trafficcheck] running (#2191): edges changed: {string.Join(", ", whys.Select(w => $"{w.Key} {w.Value.N} ({w.Value.M:F0} m)"))}; {rg.RunningConflictsLeft} forced conflicts left"));
+        }
+        foreach (var line in _traffic.TrainChoiceLog) GD.Print("[trafficcheck]   wrong-line choice at " + line);
         GD.Print(ok ? "[trafficcheck] RESULT: ok (trains on their drawn track, on the left)"
             : FormattableString.Invariant($"[trafficcheck] RESULT: FAILED (worst {_worstOff:F3} m, on the right {_onRight}, on the left {_onLeft}, samples {_unitSamples}{(pointsOk ? "" : ", switches")}{(signalsOk ? "" : ", signals")})"));
         GetTree().Quit(ok ? 0 : 1);
@@ -194,23 +243,38 @@ public partial class TrafficProbe
         return best;
     }
 
-    /// <summary>A drawn track parallel to <paramref name="dir"/>, 2.5-6.5 m out on <paramref name="side"/>.</summary>
+    /// <summary>A drawn track parallel to <paramref name="dir"/> and run the other way, 2.5-6.5 m out on <paramref name="side"/>.</summary>
     private bool Beside(Vector3 pos, Vector3 dir, Vector3 side)
     {
         var flat = new Vector3(dir.X, 0, dir.Z).Normalized();
         foreach (var (k, i) in Around(pos + side * 4.5f, 10f))
             {
+                // #2191: the side is told by the line run the other way; a station track or siding (no direction) or a track
+                // run the same way (a turnout joining the line, a four-track line's twin) says nothing of it
+                int running = _drawnOf[k].Running;
+                if (running == 0) continue;
                 var line = _drawn[k];
                 var v = line[i] - line[i - 1];
                 v.Y = 0;
                 float len = v.Length();
-                if (len < 1e-4f || Math.Abs(v.Dot(flat)) < 0.96f * len) continue;
+                if (len < 1e-4f || v.Dot(flat) * running > -0.96f * len) continue;
                 var mid = pos + side * 4.5f;
                 if (PlanDistance(mid, line[i - 1], line[i]) > 2f) continue;
                 float across = (line[i - 1] + v * Math.Clamp((pos - line[i - 1]).Dot(v) / (len * len), 0f, 1f) - pos).Dot(side);
-                if (across is >= 2.5f and <= 6.5f) return true;
+                if (across is >= 2.5f and <= 6.5f)
+                {
+                    (_besideLine, _besideAcross) = (k, across);
+                    return true;
+                }
             }
         return false;
+    }
+
+    private static float OwnOff(Vector3 u, LaneEdge e)
+    {
+        float best = float.MaxValue;
+        for (int i = 1; i < e.Points.Length; i++) best = Math.Min(best, PlanDistance(u, e.Points[i - 1], e.Points[i]));
+        return best;
     }
 
     private static float PlanDistance(Vector3 p, Vector3 a, Vector3 b) => PlanDistance(p, a, b, out _);
