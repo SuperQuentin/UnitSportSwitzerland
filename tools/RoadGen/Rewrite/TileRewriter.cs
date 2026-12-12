@@ -366,6 +366,8 @@ public static partial class TileRewriter
         internal SignalSites? SignalSites { get; init; }
         internal Restrictions? Restrictions { get; init; }
         internal CrossingNodes? Crossings { get; init; }
+        /// <summary>OSM stop and give-way nodes (#2231), read by the rules profile's junction control.</summary>
+        internal StopSites? Stops { get; init; }
         /// <summary>The gantries' data and rule (#1110); null = no gantries.</summary>
         public GantryContext? Gantries { get; init; }
         /// <summary>The region's tram stops on the inputs' plane (#1057, #1507); null = read <see cref="Options.TramStops"/>.</summary>
@@ -438,6 +440,7 @@ public static partial class TileRewriter
             var overlay = inputs.Overlay;
             var cantons = inputs.Cantons;
             var signalSites = inputs.SignalSites;
+            var stopSites = inputs.Stops;
             var restrictions = inputs.Restrictions;
             var crossingNodes = inputs.Crossings;
             var built = new List<RoadTile>();
@@ -564,6 +567,8 @@ public static partial class TileRewriter
                 // roads cross in a dense core (#348)
                 var priority = PlanPriority(result, j => Lights(j, result.Network, field, signalSites,
                     block.Contains(Plane.TileAt(j.Centre.X, j.Centre.Y)) ? netStats.Signals : null), netStats.Signals);
+                // stops, first to arrive and turns on red under each junction's rules profile (#2231)
+                var controls = PlanControl(priority, result, stopSites, block, netStats.Priority);
                 var bikeLayouts = BikePlanner.StrokeLayouts(result.Network, BikeStrokeKey);   // one path layout per street (#120)
                 var trackPaint = new List<(RoadSegment Segment, TileId Tile, bool Start, bool End)>();
                 var lanePaint = new List<(RoadSegment Segment, TileId Tile, double Station, bool Start, bool End)>();
@@ -736,6 +741,7 @@ public static partial class TileRewriter
                         attributes = CrossSectionPlanner.Finish(OsmOverlayReader.Apply(attributes, row), source.Line, count: !band);
 
                     attributes = attributes with { Flags = attributes.Flags | priority.FlagsOf(linkId) };   // #121
+                    attributes = controls.Apply(attributes, linkId, plan);   // #2231
                     var segment = ToSegment(plan, source, attributes);
                     // a trolleybus's wires along the written road (#1107): hung from the overhead line's street spans (#1052)
                     if (!band && attributes.Has(RoadAttrFlags2.TrolleyWire) && PriorityPlanner.IsCarRoad(source.Segment.Class))
