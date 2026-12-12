@@ -45,12 +45,48 @@ public static class RailingBuilder
     public static void Append(RoadTile tile, List<Vector3> vertices, List<Color> colors, List<Vector2> uvs,
         List<Vector2> uv2s, List<int> indices)
     {
+        foreach (var p in tile.LinearProps)
+            if (RoadRailing.IsRailing(p)) AppendRail(p, vertices, colors, uvs, uv2s, indices);
+    }
+
+    /// <summary>
+    /// A steel rail for a line that is not in a tile's props, such as a motorway bridge's Konsolkopf
+    /// (#2194): the face polyline, its points' Y the foot, with the road to the right of the point order
+    /// (reverse the points for the left edge). Variant <see cref="RoadRailing.VariantDoubleBox"/> is the
+    /// 1.15 m LS 2x150'180 of structures, <see cref="RoadRailing.VariantBox"/> the 0.72 m box,
+    /// <see cref="RoadRailing.VariantWBeam"/> the 0.75 m W-beam. Posts stand behind the face every 2 m.
+    /// Draw it with <see cref="AppendRail"/> and collide with <see cref="AppendRailCollision"/>.
+    /// </summary>
+    public static RoadLinearProp Rail(IReadOnlyList<Vector3> face, byte variant = RoadRailing.VariantDoubleBox)
+    {
+        float top = variant switch
+        {
+            RoadRailing.VariantDoubleBox => RoadRailing.DoubleBoxTop,
+            RoadRailing.VariantBox => RoadRailing.BoxTop,
+            _ => RoadRailing.GuardrailTop,
+        };
+        var points = new float[face.Count * 4];
+        for (int i = 0; i < face.Count; i++)
+        {
+            points[i * 4] = face[i].X; points[i * 4 + 1] = face[i].Y; points[i * 4 + 2] = face[i].Z; points[i * 4 + 3] = top;
+        }
+        return new RoadLinearProp
+        {
+            Type = LinearPropType.Guardrail, Variant = variant, Flags = PropFlags.Solid, Points = points,
+            Thickness = variant == RoadRailing.VariantWBeam ? RoadRailing.PostSetback : RoadRailing.BoxDepth + 0.05f,
+            Param = RoadRailing.GuardrailPostSpacing,
+        };
+    }
+
+    /// <summary>One railing prop's beams and posts, in the road mesh's lists.</summary>
+    public static void AppendRail(RoadLinearProp p, List<Vector3> vertices, List<Color> colors, List<Vector2> uvs,
+        List<Vector2> uv2s, List<int> indices)
+    {
+        if (p.PointCount < 2) return;
         var beam = BeamColor.SrgbToLinear();
         var post = PostColor.SrgbToLinear();
         var fence = FenceColor.SrgbToLinear();
-        foreach (var p in tile.LinearProps)
         {
-            if (!RoadRailing.IsRailing(p) || p.PointCount < 2) continue;
             var (line, left, foot, top) = Outline(p);
             void Q(Color c, Vector3 a, Vector3 b, Vector3 cc, Vector3 d) => Quad(vertices, colors, uvs, uv2s, indices, c, a, b, cc, d);
             bool isFence = p.Type == LinearPropType.Fence;
@@ -96,7 +132,7 @@ public static class RailingBuilder
             }
 
             // the posts; a DDLS's partner plank leaves its posts to the beam that owns the row
-            if (median && p.Variant == RoadRailing.MedianPlank) continue;
+            if (median && p.Variant == RoadRailing.MedianPlank) return;
             float spacing = p.Param > 0 ? p.Param : isFence ? RoadRailing.FencePostSpacing : RoadRailing.GuardrailPostSpacing;
             float size = isFence ? FencePost : GuardPost;
             float setback = isFence ? size * 0.5f : p.Thickness;
@@ -194,17 +230,21 @@ public static class RailingBuilder
     {
         var faces = new List<Vector3>();
         foreach (var p in tile.LinearProps)
-        {
-            if (!RoadRailing.IsRailing(p) || (p.Flags & PropFlags.Solid) == 0 || p.PointCount < 2) continue;
-            var (line, _, foot, top) = Outline(p);
-            for (int i = 0; i < line.Length - 1; i++)
-            {
-                int j = i + 1;
-                faces.Add(At(line[i], foot[i] - CollisionBelow)); faces.Add(At(line[j], foot[j] - CollisionBelow)); faces.Add(At(line[j], foot[j] + top[j]));
-                faces.Add(At(line[i], foot[i] - CollisionBelow)); faces.Add(At(line[j], foot[j] + top[j])); faces.Add(At(line[i], foot[i] + top[i]));
-            }
-        }
+            if (RoadRailing.IsRailing(p) && (p.Flags & PropFlags.Solid) != 0) AppendRailCollision(p, faces);
         return faces.ToArray();
+    }
+
+    /// <summary>One railing's collision: a vertical strip along its face, below the foot to the top.</summary>
+    public static void AppendRailCollision(RoadLinearProp p, List<Vector3> faces)
+    {
+        if (p.PointCount < 2) return;
+        var (line, _, foot, top) = Outline(p);
+        for (int i = 0; i < line.Length - 1; i++)
+        {
+            int j = i + 1;
+            faces.Add(At(line[i], foot[i] - CollisionBelow)); faces.Add(At(line[j], foot[j] - CollisionBelow)); faces.Add(At(line[j], foot[j] + top[j]));
+            faces.Add(At(line[i], foot[i] - CollisionBelow)); faces.Add(At(line[j], foot[j] + top[j])); faces.Add(At(line[i], foot[i] + top[i]));
+        }
     }
 
     /// <summary>The face line in plan, its left normals (averaged at the joints), foot heights and tops.</summary>
