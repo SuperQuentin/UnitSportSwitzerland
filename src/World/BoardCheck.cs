@@ -84,7 +84,7 @@ public partial class BoardCheck : Node
                 if (bus.Doors && bus.Car.Speed > 0.3f) Log(string.Create(CultureInfo.InvariantCulture, $"MOVED WITH ITS DOORS OPEN: bus {bus.Car.Id} at {bus.Car.Speed:F1} m/s"));
                 if (log && v.Boarded)
                     Log(string.Create(CultureInfo.InvariantCulture,
-                        $"boarded bus {bus.Car.Id}: {v.Riders.Count} aboard, {v.Seated.Count} seated, doors {v.Dwell.State}, next stop {v.NextStop}, {bus.Car.Speed:F1} m/s, snaps {sim.BusSnaps}"));
+                        $"boarded bus {bus.Car.Id}: {v.Riders.Count} aboard, {v.Seated.Count} seated, doors {v.Dwell.State} (leaves in {v.Dwell.DepartAt - Net.ClockSync.SimNow:F0} s, held on a step {service.HeldOnStep(v)}, may leave {v.Dwell.MayLeave}), next stop {v.NextStop}, {bus.Car.Speed:F1} m/s, snaps {sim.BusSnaps}"));
             }
         }
     }

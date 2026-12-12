@@ -395,6 +395,9 @@ public partial class TransitService : Node
             if (!v.Riders.Contains(who)) v.Seated.Remove(seat);
     }
 
+    /// <summary>Whether someone on a door step holds its doors now (checks' logs).</summary>
+    public bool HeldOnStep(Vehicle v) => OnAnyStep(v);
+
     /// <summary>Anyone aboard standing on one of its door steps (their published place in its section).</summary>
     private bool OnAnyStep(Vehicle v)
     {
