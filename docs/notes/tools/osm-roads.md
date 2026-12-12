@@ -90,3 +90,16 @@ LV95, as before.
 
 `CA:ON:urban` and `CA:urban` 50, `CA:ON:rural` and `CA:rural` 80 (Highway Traffic Act s. 128(1)). A motorway with no value
 gets 100: the 400-series' posted limit, which OSM normally tags as a number (the 401 has 110 here).
+
+## London's numbers (P2, extract 2026-12-10)
+
+- Road stage: 21,295 road parts (2,972 km), 236 track parts, 1,377 divided, 283 bridge and 28 tunnel parts, 20,114
+  raw segments; 74–79 s, peak 2.3 GB. Network stage (`--cube-network`, 4 frames): 426 leaves with roads, 12,080
+  junction records, 285 signalised junctions; 25 min, peak 3.5 GB.
+- Signals against OSM: inside the leaves' box OSM's 426 junction signal nodes merge (45 m) into ~276 junctions; RoadGen
+  built 285 (the leaves reach past the box; OSM's 1 km margin holds the rest of its 367).
+- `--cube-check` PASS (draped road vertices 0.053 % over 1 m). `--longdrivecheck --frame earth --at 42.9745,-81.2370
+  --to 42.9905,-81.2525` (Wellington Rd at the Thames, downtown, Richmond St): ok, 2.48 km, re-anchors 0.1 cm.
+- A Swiss region built by the TLM path is byte-identical to before (26 Geneva leaves, roads and network).
+- The tile stages need the RAM: on the shared 16 GB machine the drive and shots were killed by the guard's floor four
+  times when other sessions ran; `guard_wait_ram 7` before a launch got them through.
