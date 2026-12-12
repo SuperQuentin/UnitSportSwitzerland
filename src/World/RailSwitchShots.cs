@@ -8,7 +8,7 @@ namespace UnitSport.World;
 /// <summary>
 /// <c>--switchshots[,DIR]</c> (#2087): pictures of the switches drawn from #2063's <c>RNOD</c> records near <c>--at</c>: the
 /// nearest left and right turnouts, a crossing or slip, and a buffer stop, each from behind its toe, a little above; then the
-/// nearest two platforms' station clocks, near and wide. PNGs in
+/// nearest two platforms' station clocks, near and wide, and the nearest three signals, far and near. PNGs in
 /// DIR (default <c>test_output/switches</c>); <c>RESULT: ok</c> when at least one switch was shot. Windowed (headless draws nothing).
 /// </summary>
 public partial class RailSwitchShots : Node
@@ -95,6 +95,29 @@ public partial class RailSwitchShots : Node
                     string path = ProjectSettings.GlobalizePath($"{_dir}/clock{i}_{tag}.png");
                     GetViewport().GetTexture().GetImage().SavePng(path);
                     Log($"clock {i} ({tag}) at {clock.GlobalPosition} -> {path}");
+                    shots++;
+                }
+            }
+            // the signals (#2087, RSIG): the nearest three, as a driver comes up to them, from 30 m and from 8 m
+            var signals = Terrain.Rail.RailSignal.Live.Where(IsInstanceValid)
+                .OrderBy(g => (g.GlobalPosition - at) with { Y = 0 } is var d ? d.LengthSquared() : 0).Take(3).ToList();
+            Log($"{Terrain.Rail.RailSignal.Live.Count} signals in the tree");
+            for (int i = 0; i < signals.Count; i++)
+            {
+                var g = signals[i];
+                var face = (g.GlobalTransform.Basis.Z with { Y = 0 }).Normalized();
+                var head = g.GlobalPosition + Vector3.Up * 4.5f;
+                foreach (var (tag, place) in new[] { ("far", face * 30f + Vector3.Up * -1.5f), ("near", face * 8f + Vector3.Up * -2.5f) })
+                {
+                    cam.GlobalPosition = head + place;
+                    cam.LookAt(head, Vector3.Up);
+                    await Wait(tag == "far" ? 8 : 3);
+                    cam.GlobalPosition = head + place;
+                    cam.LookAt(head, Vector3.Up);
+                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    string path = ProjectSettings.GlobalizePath($"{_dir}/signal{i}_{tag}.png");
+                    GetViewport().GetTexture().GetImage().SavePng(path);
+                    Log($"signal {i} ({tag}): {g.Kind} showing {g.Aspect} at {g.GlobalPosition} -> {path}");
                     shots++;
                 }
             }

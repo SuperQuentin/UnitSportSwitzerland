@@ -392,9 +392,19 @@ public partial class ChunkNode : Node3D
         _stops = null;
         if (spots == null) return;
         _stops = new Node3D { Name = "Stops", Visible = Shows(TileLayers.Roads) };
+        Rail.RailSignalLamps? lamps = null;
         foreach (var spot in spots)
         {
-            if (spot.Clock)
+            if (spot.Kind == StopBuilder.SpotKind.Signal)
+            {
+                // a rail signal (#2087, RSIG): its lamps the block's aspect, set by the tile's lamp keeper
+                var signal = Rail.RailSignal.Create(spot.Head, Rail.RailSignals.AspectAtRest(spot.Head), Rail.RailSignals.TileRange);
+                signal.Transform = new Transform3D(new Basis(Vector3.Up.Cross(spot.Front), Vector3.Up, spot.Front), spot.Foot);
+                _stops.AddChild(signal);
+                (lamps ??= new Rail.RailSignalLamps()).Add(signal, spot.Id);
+                continue;
+            }
+            if (spot.Kind == StopBuilder.SpotKind.Clock)
             {
                 // a platform's station clock (#2087): its faces (±x) look along the track
                 var clock = Rail.RailClock.Create(spot.Stem, Rail.RailClock.TileRange);
@@ -408,6 +418,7 @@ public partial class ChunkNode : Node3D
             stop.Transform = new Transform3D(Basis.LookingAt(-spot.Front, Vector3.Up), spot.Foot);
             _stops.AddChild(stop);
         }
+        if (lamps != null) _stops.AddChild(lamps);
         AddChild(_stops);
     }
 

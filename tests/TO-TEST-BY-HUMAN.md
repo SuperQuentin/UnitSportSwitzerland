@@ -1685,3 +1685,12 @@ In a window on the D: region with the N4 line (`--frame flat --steamer-lines <tr
 - [ ] Wait for the steamer → it comes in slowly along the pier, ends a few metres off it, and is drawn in sideways onto the berth; nothing clips through the pier head; the board on its paddle box says "N4 → Corsier GE".
 - [ ] Walk over the gangway while it lies there, stay on the upper deck → it leaves on time, turns out onto the lake and berths at Corsier the same way; you stay aboard.
 - [ ] The second client on the Corsier pier → it sees the same steamer come in, with you standing on its deck.
+
+## Railway signals in game ([#2087](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2087))
+
+On a region rewritten with #2063 phase 6, `--frame flat`, Lausanne station:
+
+- [ ] Each station throat and platform end has a 6 m mast beside the track, its black screen facing the trains coming at it; none stands on a track or a platform.
+- [ ] With AI trains on (F9, Traffic → "Rail blocks" to see the blocks): a signal shows red while its block is held (red in the view) and green once it is free; a distant signal shows orange where its block is held.
+- [ ] With traffic off, every main signal shows red and every distant one orange.
+
