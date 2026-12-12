@@ -36,8 +36,34 @@ export interface Cap { class: string; points: Pts; triangles: number[] }
 export interface Segment { class: string; width: number; oneWay: number; points: Pts }
 export interface Endpoint { id: number; mode: string; at: [number, number]; heading: number; generates: boolean; destination: boolean; perMinute: number; shares: [number, number][]; junction: string; arm: string }
 
+/**
+ * The rules profile's columns (#2216, tools/TerrainFormat/RulesProfile.cs): written only where the region is not Swiss,
+ * so a missing `rules` is SWISS_RULES. P5 of #2183 drives right on red and the minor four-way's control from them.
+ */
+export interface Rules {
+  profile: string;
+  signalHeads: 'nearSide' | 'farSide';
+  rightTurnOnRed: boolean;
+  minorFourWay: 'priorityToRight' | 'firstToArrive';
+  centreLine: 'white' | 'yellow';
+  signs: string;
+  speeds: { urban: number; rural: number; trunk: number; motorway: number };
+  zone: string;
+}
+
+/** Switzerland's row, what a region with no `rules` follows (the C# table's RulesProfile.Switzerland). */
+export const SWISS_RULES: Rules = {
+  profile: 'switzerland', signalHeads: 'nearSide', rightTurnOnRed: false, minorFourWay: 'priorityToRight', centreLine: 'white',
+  signs: 'swissSsv', speeds: { urban: 50, rural: 80, trunk: 100, motorway: 120 }, zone: 'Europe/Zurich',
+};
+
+/** The rules a region's traffic follows (#2216). */
+export function rulesOf(region: Region): Rules { return region.rules ?? SWISS_RULES; }
+
 export interface Region {
   schema: string; version: number; origin: { e: number; n: number }; tiles: [number, number][];
+  /** #2216: the rules profile, absent for Switzerland */
+  rules?: Rules;
   junctions: Junction[]; segments: Segment[]; caps: Cap[]; junctionPaths: JunctionPath[]; approaches: Approach[]; signals: Signal[];
   plan: { bands: Band[]; kerbs: { points: Pts }[]; paint: Paint[]; areas: Area[] };
   endpoints: Endpoint[];

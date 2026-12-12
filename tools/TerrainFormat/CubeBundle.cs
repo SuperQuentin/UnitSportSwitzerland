@@ -91,6 +91,19 @@ public static class CubeBundle
         return index;
     }
 
+    /// <summary>The bundle's own key, from its head.</summary>
+    public static CubeKey ReadBundleKey(Stream s, uint magic = Magic)
+    {
+        var r = new BinaryReader(s);
+        if (r.ReadUInt32() != magic) throw new InvalidDataException($"not a cube bundle ({MagicName(magic)})");
+        r.ReadUInt16();
+        r.ReadUInt16();
+        int face = r.ReadByte();
+        int level = r.ReadByte();
+        r.ReadUInt16();
+        return new CubeKey(face, level, r.ReadInt32(), r.ReadInt32());
+    }
+
     /// <summary>Every tile of a bundle, decoded.</summary>
     public static IEnumerable<CubeTile> ReadAll(string path)
     {
@@ -202,6 +215,12 @@ public sealed class CubeManifest
     /// its colour says (Blue Marble's shore is too dark to read as water). Null (not written) when none.
     /// </summary>
     [JsonPropertyName("lakes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<float>? Lakes { get; set; }
+
+    /// <summary>
+    /// A leaf region's rules profiles other than Switzerland's (#2216, <see cref="RulesProfile.Name"/>), in id order; null (not
+    /// written) when every leaf is Swiss, as every region built before profiles reads.
+    /// </summary>
+    [JsonPropertyName("profiles"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? Profiles { get; set; }
     [JsonPropertyName("tiles")] public List<CubeManifestTile> Tiles { get; set; } = new();
 
     private static readonly JsonSerializerOptions Write = new() { WriteIndented = true, TypeInfoResolver = TerrainJsonContext.Default };
@@ -241,4 +260,10 @@ public sealed class CubeManifestTile
 
     /// <summary>A leaf's (#1507): the kinds of its sections; null (not written) for a pyramid tile.</summary>
     [JsonPropertyName("kinds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? Kinds { get; set; }
+
+    /// <summary>A leaf's rules profile (#2216, <see cref="CubeLeaf.Profile"/>'s name); null (not written) for Switzerland, so a missing one is Swiss.</summary>
+    [JsonPropertyName("profile"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Profile { get; set; }
+
+    /// <summary>The profile's id: Switzerland when none is written or the name is unknown to this build.</summary>
+    [JsonIgnore] public RulesProfileId ProfileId => Profile is { } p && RulesProfile.TryParse(p, out var id) ? id : RulesProfileId.Switzerland;
 }
