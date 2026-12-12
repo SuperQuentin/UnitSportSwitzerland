@@ -82,8 +82,6 @@ the hint (`RightOnRedAhead`) and the turn order (`bots/bot-capability-map`).
 - `NoTurnOnRedSign` is never set by the build yet (no reader for `restriction=no_right_turn_on_red`), so the course has
   no such arm; the drivers already obey the flag (game and sim).
 - A design crossing is built only within 30 m of a junction, so a mid-block PXO has no walk lane.
-- P5a gap found here: one arm of a lit one-way pair gets no control record (J7's eastbound arm; the left-on-red comes
-  from the profile fallback).
 
 ## Checks
 
