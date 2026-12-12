@@ -94,6 +94,14 @@ public static class GlobeGround
     /// </summary>
     public const float BedM = 20f;
 
+    /// <summary>
+    /// The coarsest level that can say a leaf vertex under it is a lake's bed or on a level surface (#2195): the pyramid's
+    /// levels over a region (built from its leaves, 9 to 13) hold its lakes; the global ones (ETOPO, 0 to 4, a sample every
+    /// ~1.2 km at 4) only a smooth surface every valley of a region outside Switzerland lies metres under, and the globe
+    /// drew those valleys round London as lakes at that surface. <see cref="Terrain.Leaves.PyramidBase.MinFinestLevel"/>'s bar.
+    /// </summary>
+    public const int BedLevel = Terrain.Leaves.PyramidBase.MinFinestLevel;
+
     /// <summary>The colour's water weight a level surface needs to be drawn as water (<see cref="Level"/>).</summary>
     public const float WaterHint = 0.2f;
 
@@ -260,11 +268,13 @@ public static class GlobeGround
     /// bilinearly from its four samples when all four are there. The pyramid's Swiss levels were built from the leaves
     /// alone, so past them (the French side of the region) they hold NaN where the global levels above have relief.
     /// </summary>
-    public static void FillFromAncestors(float[] hs, int n, CubeKey key, int bits, int stride, Func<CubeKey, CubeTile?> load)
+    /// <returns>The coarsest level a height was taken from, -1 when none was (#2195: whether that level knows a lake).</returns>
+    public static int FillFromAncestors(float[] hs, int n, CubeKey key, int bits, int stride, Func<CubeKey, CubeTile?> load)
     {
+        int coarsest = -1;
         for (int level = key.Level - 1; level >= 0; level--)
         {
-            if (Array.TrueForAll(hs, h => !float.IsNaN(h))) return;
+            if (Array.TrueForAll(hs, h => !float.IsNaN(h))) return coarsest;
             var up = key.AncestorAt(level);
             if (load(up) is not { } tile) continue;
             int dl = key.Level - level, abits = tile.Bits, side = (1 << abits) + 1;
@@ -281,9 +291,14 @@ public static class GlobeGround
                     float tx = (float)(fx - x0), ty = (float)(fy - y0);
                     float a = tile.HeightAt(x0, y0), b = tile.HeightAt(x0 + 1, y0), c = tile.HeightAt(x0, y0 + 1), d = tile.HeightAt(x0 + 1, y0 + 1);
                     float h = (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
-                    if (!float.IsNaN(h)) hs[k] = h;
+                    if (!float.IsNaN(h))
+                    {
+                        hs[k] = h;
+                        coarsest = level;
+                    }
                 }
         }
+        return coarsest;
     }
 
     /// <summary>
