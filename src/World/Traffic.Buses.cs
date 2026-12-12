@@ -147,7 +147,7 @@ public partial class Traffic
     }
 
     /// <summary><see cref="CarPath"/> for bus <paramref name="i"/>.</summary>
-    public float BusPath(int i, float behind, float ahead, float step, List<Vector3> into, out int head) => PathOf(_buses[i], behind, ahead, step, into, out head);
+    public float BusPath(int i, float behind, float ahead, float step, List<Vector3> into, out int head) => PathOf(_buses[i], behind, ahead, step, into, out head, CarLine);
 
     /// <summary>
     /// The server's timetabled buses are drawn from what it sends (#2062 P6): this client runs none of its own (and drops those it
@@ -720,7 +720,7 @@ public partial class Traffic
     private void StepBuses(Vector3 focus)
     {
         if (!_busesFromServer && (_busSet.Maps.Count > 0 || _busSet.Vehicles.Count > 0)) StepLines(_busSet, focus);
-        if (_tramSet.Maps.Count > 0 || _tramSet.Vehicles.Count > 0) StepLines(_tramSet, focus);
+        if (!_tramsFromServer && (_tramSet.Maps.Count > 0 || _tramSet.Vehicles.Count > 0)) StepLines(_tramSet, focus);
         if (_trainSet.Maps.Count > 0 || _trainSet.Vehicles.Count > 0) StepLines(_trainSet, focus);
     }
 

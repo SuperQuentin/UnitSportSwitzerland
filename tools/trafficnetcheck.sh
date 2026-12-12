@@ -6,6 +6,9 @@
 #   tools/trafficnetcheck.sh
 #   BUS=1 [BUS_SECONDS=420] tools/trafficnetcheck.sh   with the fixture's bus line: also each bus's doors drawn open and shut within
 #                                                     1 s of the server's, A's within 0.5 s of B's (#2062 P6)
+#   TRAM=1 CHUNKS=<tiles with leaves> [TRANSIT=<dir of transit_lines.json>] [TRAM_AT=E,N] [TRAM_SECONDS=420] tools/trafficnetcheck.sh
+#                                                     the server's trams (#2062 P4) on real tiles with tram lines (no fixture has
+#                                                     tracks), the same bars, the timetabled trams' doors too
 # (GODOT = the editor executable, docs/notes/general/godot-exe.md)
 . "$(dirname "$0")/lib/twoclient.sh" trafficnet
 PORT=${PORT:-7874}
@@ -13,11 +16,24 @@ WORLD=(--world fixture --chunks fixture:junction --date 2027-07-15 --systems net
 # BUS=1: the fixture's timetabled bus line too (#2062 P6), the clients 420 s for a trip to pass its stops
 CT=240
 if [ -n "${BUS:-}" ]; then WORLD+=(--busline fixture); CT=$((240 + ${BUS_SECONDS:-420})); fi
-tc_server $((CT + 60)) 120 "$OUT/trafficnet_server.log" --server --port $PORT "${WORLD[@]}" --servertraffic --trafficnetcheck server
-tc_client $CT "$OUT/trafficnet_A.log" --connect 127.0.0.1:$PORT --name A "${WORLD[@]}" --trafficnetcheck a &
+if [ -n "${TRAM:-}" ]; then
+  if [ -z "${CHUNKS:-}" ]; then echo "[trafficnet] RESULT: FAILED (TRAM=1 needs CHUNKS=<tiles with tram lines>)"; exit 1; fi
+  # central Geneva by default (trams 12, 15, 17, 18); the clients' own trams stop with the server's first packet. The server's
+  # traffic runs on the leaves (the earth frame, CHUNKS' _cube sibling or --leaves), never on --frame flat
+  WORLD=(--globe off --chunks "$CHUNKS" --at "${TRAM_AT:-2500100,1117500}" --date 2027-07-15 --time 12)
+  [ -n "${TRANSIT:-}" ] && WORLD+=(--transit-dir "$TRANSIT")
+  # the server the ground and the traffic; the clients only draw what it sends (three Geneva worlds overrun a 16 GB PC)
+  # --seconds: the clients' run from their first cars; the server's outlasts them (it ends once both have left)
+  SERVER_SYSTEMS=(--systems network,physics,terrain,traffic --serverstats --seconds $((${TRAM_SECONDS:-420} + 200)))
+  CLIENT_SYSTEMS=(--systems network,traffic --seconds "${TRAM_SECONDS:-420}")
+  CT=$((300 + ${TRAM_SECONDS:-420}))
+fi
+LISTEN=120; [ -n "${TRAM:-}" ] && LISTEN=240
+tc_server $((CT + 60)) $LISTEN "$OUT/trafficnet_server.log" --server --port $PORT "${WORLD[@]}" ${SERVER_SYSTEMS[@]+"${SERVER_SYSTEMS[@]}"} --servertraffic --trafficnetcheck server
+tc_client $CT "$OUT/trafficnet_A.log" --connect 127.0.0.1:$PORT --name A "${WORLD[@]}" ${CLIENT_SYSTEMS[@]+"${CLIENT_SYSTEMS[@]}"} --trafficnetcheck a &
 A=$!
 sleep 6
-tc_client $CT "$OUT/trafficnet_B.log" --connect 127.0.0.1:$PORT --name B "${WORLD[@]}" --trafficnetcheck b
+tc_client $CT "$OUT/trafficnet_B.log" --connect 127.0.0.1:$PORT --name B "${WORLD[@]}" ${CLIENT_SYSTEMS[@]+"${CLIENT_SYSTEMS[@]}"} --trafficnetcheck b
 wait $A
 tc_stop
 grep -ah "\[servertraffic\]" "$OUT/trafficnet_server.log" | tail -3

@@ -40,6 +40,7 @@ def pct(xs, p):
 
 def main(server, a, b):
     truth = {}  # id -> sorted [(t, pos, fwd, speed)]
+    kinds = {}  # id -> car, bus or tram
     lagged, lagged_clock = [], []
     for kind, f in read(server):
         if kind != "truth":
@@ -52,6 +53,7 @@ def main(server, a, b):
             lagged_clock.append(t + float(f[10]))
             continue
         truth.setdefault(cid, []).append((t, pos, fwd, float(f[8])))
+        kinds[cid] = f[11] if len(f) > 11 else "car"
     for v in truth.values():
         v.sort()
     if lagged:
@@ -73,7 +75,7 @@ def main(server, a, b):
     ok = True
     drawn_by = {}
     for name, path in (("A", a), ("B", b)):
-        errs, vert = [], []
+        errs, vert, by_kind = [], [], {}
         drawn_by[name] = {}
         for kind, f in read(path):
             if kind != "drawn":
@@ -94,11 +96,18 @@ def main(server, a, b):
             moved = tuple(tp[i] + tf[i] * sp * (t - tt) for i in range(3))
             d = [pos[i] - moved[i] for i in range(3)]
             errs.append(math.sqrt(sum(x * x for x in d)))
+            by_kind.setdefault(kinds.get(cid, "car"), []).append(errs[-1])
             up = [moved[i] / math.sqrt(sum(m * m for m in moved)) for i in range(3)]
             vert.append(sum(d[i] * up[i] for i in range(3)))
         print(f"[trafficnetcheck] {name}: {len(errs)} samples paired with the truth: median {pct(errs, 0.5):.3f} m, "
               f"95% {pct(errs, 0.95):.3f} m, worst {max(errs, default=float('nan')):.3f} m; vertical median {pct(vert, 0.5):+.3f} m")
-        if len(errs) < MIN_PAIRS or pct(errs, 0.95) > P95 or max(errs) > WORST:
+        for k, e in sorted(by_kind.items()):
+            print(f"[trafficnetcheck] {name}: {k}s {len(e)} samples: median {pct(e, 0.5):.3f} m, 95% {pct(e, 0.95):.3f} m, "
+                  f"worst {max(e):.3f} m")
+        # with trams (#2062 P4) the trams are what is checked, the cars only shown: their cosmetic drivers' junction jumps
+        # are the cars' own (and checked by the cars' run)
+        graded = by_kind.get("tram", []) if "tram" in kinds.values() else errs
+        if len(graded) < MIN_PAIRS or pct(graded, 0.95) > P95 or max(graded) > WORST:
             ok = False
     # each client samples at its first frame past the instant: B's sample moved on to A's time along the car's true heading
     shared, gaps = set(), []

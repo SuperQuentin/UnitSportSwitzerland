@@ -379,7 +379,18 @@ public partial class Traffic
             units[i].Name = $"Tram{i}";
         }
         var route = new Route(edge, forward, forward ? arc : edge.Length - arc);
-        var v = new Vehicle(route, cruise, offsets, units) { UnitHalf = lengths[0] * 0.5f - 1f, Model = drawnModel };
+        var v = new Vehicle(route, cruise, offsets, units)
+        {
+            UnitHalf = lengths[0] * 0.5f - 1f, Model = drawnModel,
+            // as the server sends it (#2062 P4)
+            Livery = (uint)look, HeadHalf = lengths[0] * 0.5f, TailHalf = lengths[^1] * 0.5f,
+            Consist = model switch
+            {
+                Avatar.Transit.TransitVehicleKind.TramTango => TramConsist.Tango,
+                Avatar.Transit.TransitVehicleKind.TramFlexity => TramConsist.Flexity,
+                _ => lengths.Length == TramLong.Length ? TramConsist.BoxLong : TramConsist.BoxShort,
+            },
+        };
         // a model's sections each turned between its own ends (#2071: a Flexity's 4.6 m middle modules are not its head's 11 m)
         if (model is not null)
         {
