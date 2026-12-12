@@ -61,9 +61,10 @@ public static class RailingPlanner
 
     public static List<RoadLinearProp> Plan(TileId id, IReadOnlyList<RoadSegment> segments,
         IReadOnlyList<RoadLinearProp> walls, IReadOnlyList<int> wallOwners,
-        Func<double, double, double> ground, Stats stats)
+        Func<double, double, double> ground, Stats stats, IReadOnlyList<RoadAreaProp>? paved = null)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        var pavement = paved is { Count: > 0 } ? new Pavement(paved) : null;
         var props = new List<Run>();
         double Ground(double x, double z) => ground(Plane.West(id) + x, Plane.North(id) - z);
         var lines = new EmbankmentPlanner.LineIndex(segments);
@@ -89,7 +90,8 @@ public static class RailingPlanner
                 var kinds = new Kind[stations.Count];
                 var offsets = new double[stations.Count];
                 for (int i = 0; i < stations.Count; i++)
-                    kinds[i] = Judge(segments, si, stations[i], right, edge, own, lines, Ground, out offsets[i]);
+                    kinds[i] = Judge(segments, si, stations[i], right, pavement?.Edge(stations[i], right, edge) ?? edge,
+                        own, lines, Ground, out offsets[i]);
                 for (int i = 1; i < kinds.Length - 1; i++)
                     if (kinds[i] == Kind.None && kinds[i - 1] != Kind.None && kinds[i - 1] == kinds[i + 1])
                     {
@@ -489,4 +491,71 @@ public static class RailingPlanner
     }
 
     private static double Sq(double v) => v * v;
+
+    /// <summary>
+    /// Flush pavement beside the lines, such as a motorway's added lanes and paved gores (#2192): a rail
+    /// stands outside it, so a side's edge is pushed out over it, station by station.
+    /// </summary>
+    private sealed class Pavement
+    {
+        private const double Cell = 16, Probe = 0.25, MaxWidth = 12;
+        private readonly List<(double Ax, double Az, double Bx, double Bz, double Cx, double Cz)> tris = new();
+        private readonly Dictionary<(int, int), List<int>> grid = new();
+
+        public Pavement(IReadOnlyList<RoadAreaProp> areas)
+        {
+            foreach (var a in areas)
+            {
+                if (a.Type != AreaPropType.Pavement) continue;
+                for (int k = 0; k + 2 < a.Indices.Length; k += 3)
+                {
+                    int i0 = a.Indices[k] * 3, i1 = a.Indices[k + 1] * 3, i2 = a.Indices[k + 2] * 3;
+                    var t = ((double)a.Vertices[i0], (double)a.Vertices[i0 + 2], (double)a.Vertices[i1], (double)a.Vertices[i1 + 2],
+                        (double)a.Vertices[i2], (double)a.Vertices[i2 + 2]);
+                    int n = tris.Count;
+                    tris.Add(t);
+                    int x0 = (int)Math.Floor(Math.Min(t.Item1, Math.Min(t.Item3, t.Item5)) / Cell), x1 = (int)Math.Floor(Math.Max(t.Item1, Math.Max(t.Item3, t.Item5)) / Cell);
+                    int z0 = (int)Math.Floor(Math.Min(t.Item2, Math.Min(t.Item4, t.Item6)) / Cell), z1 = (int)Math.Floor(Math.Max(t.Item2, Math.Max(t.Item4, t.Item6)) / Cell);
+                    for (int x = x0; x <= x1; x++)
+                        for (int z = z0; z <= z1; z++)
+                        {
+                            if (!grid.TryGetValue((x, z), out var list)) grid[(x, z)] = list = new List<int>();
+                            list.Add(n);
+                        }
+                }
+            }
+        }
+
+        /// <summary>The side's edge pushed out to where the pavement beyond it ends.</summary>
+        public double Edge(EmbankmentPlanner.Station st, bool right, double edge)
+        {
+            var (sx, sz) = st.Side(right);
+            double d = edge + Probe * 0.5;
+            if (!Inside(st.X + sx * d, st.Z + sz * d)) return edge;
+            while (d < edge + MaxWidth && Inside(st.X + sx * (d + Probe), st.Z + sz * (d + Probe))) d += Probe;
+            // the pavement's own edge lies between d (in) and d + Probe (out): halve the gap to a centimetre
+            double outside = d + Probe;
+            for (int k = 0; k < 5; k++)
+            {
+                double m = (d + outside) * 0.5;
+                if (Inside(st.X + sx * m, st.Z + sz * m)) d = m; else outside = m;
+            }
+            return (d + outside) * 0.5;
+        }
+
+        private bool Inside(double x, double z)
+        {
+            if (!grid.TryGetValue(((int)Math.Floor(x / Cell), (int)Math.Floor(z / Cell)), out var list)) return false;
+            foreach (int n in list)
+            {
+                var t = tris[n];
+                double d1 = Cross(x, z, t.Ax, t.Az, t.Bx, t.Bz), d2 = Cross(x, z, t.Bx, t.Bz, t.Cx, t.Cz), d3 = Cross(x, z, t.Cx, t.Cz, t.Ax, t.Az);
+                if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))) return true;
+            }
+            return false;
+        }
+
+        private static double Cross(double px, double pz, double ax, double az, double bx, double bz) =>
+            (bx - ax) * (pz - az) - (bz - az) * (px - ax);
+    }
 }

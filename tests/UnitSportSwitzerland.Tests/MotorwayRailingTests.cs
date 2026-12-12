@@ -69,6 +69,38 @@ public class MotorwayRailingTests
     }
 
     [Fact]
+    public void An_added_lane_strip_pushes_the_rail_out_past_its_pavement()
+    {
+        // a 4.4 m added lane and shoulder (#2192) flush beside the south carriageway's right edge, x 150..350
+        const float Edge = 500 + 10.5f / 2, Strip = 4.4f, Y = 400;
+        var strip = new RoadAreaProp
+        {
+            Type = AreaPropType.Pavement,
+            Vertices = [150, Y, Edge - 0.05f, 350, Y, Edge - 0.05f, 350, Y, Edge + Strip, 150, Y, Edge + Strip],
+            Indices = [0, 1, 2, 0, 2, 3],
+        };
+        var segments = new List<RoadSegment>
+        {
+            new()
+            {
+                Class = RoadClass.Motorway, Surface = RoadSurface.Paved, Width = 10.5f,
+                Points = [100, Y, 500, 400, Y, 500], Attributes = new RoadAttributes(OneWay: 1),
+            },
+        };
+        var rail = RailingPlanner.Plan(Tile, segments, [], [], (e, n) => Y - 5, new RailingPlanner.Stats(), [strip])
+            .Single(p => p.Type == LinearPropType.Guardrail && p.Points[2] > 500);
+        double At(double x)
+        {
+            int best = 0;
+            for (int i = 1; i < rail.PointCount; i++)
+                if (Math.Abs(rail.Points[i * 4] - x) < Math.Abs(rail.Points[best * 4] - x)) best = i;
+            return rail.Points[best * 4 + 2];
+        }
+        Assert.InRange(At(250), Edge + Strip + RoadRailing.HlsEdgeClearance - 0.05, Edge + Strip + RoadRailing.HlsEdgeClearance + 0.05);
+        Assert.InRange(At(380), Edge + RoadRailing.HlsEdgeClearance - 0.05, Edge + RoadRailing.HlsEdgeClearance + 0.05);
+    }
+
+    [Fact]
     public void Every_free_end_ramps_down_to_the_ground()
     {
         foreach (var p in PlanPair(out _, out _))
