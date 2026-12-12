@@ -161,10 +161,17 @@ public partial class FootPlayer
 
     // ---- hosts ---------------------------------------------------------------------------------
 
-    internal static string KeyOf(Node3D host) => host is FootPlayer p ? p.Name.ToString() : "v:" + host.Name;
+    internal static string KeyOf(Node3D host) => host switch
+    {
+        FootPlayer p => p.Name.ToString(),
+        // a server traffic bus (#2105 B1b): its own key
+        IDeckHost h => h.DeckKey,
+        _ => "v:" + host.Name,
+    };
 
     private Node3D? HostNamed(string key) => key.StartsWith("v:")
         ? VehicleManager.Instance?.GetNodeOrNull<VehicleBody>(key[2..])
+        : key.StartsWith(DeckHosts.Prefix) ? DeckHosts.Of(key)
         : GetParent()?.GetNodeOrNull<FootPlayer>(key) ?? BodyNamed(key);
 
     // a host that is not this player's sibling: offline the player is the lone `Player` node, outside the bots' `Players`
@@ -185,6 +192,7 @@ public partial class FootPlayer
     {
         FootPlayer p when p.Ride != RideKind.OnFoot && !p.RidingAlong => VehicleOf(p),
         VehicleBody { Wrecked: false } v => v.Ride,
+        IDeckHost h => h.DeckRide,
         _ => null,
     };
 
@@ -197,6 +205,7 @@ public partial class FootPlayer
         FootPlayer p => k == 0 ? p._visual : p.GetNodeOrNull<Node3D>($"Section{k}")?.GetNodeOrNull<Node3D>("Visual"),
         // a parked vehicle has no model on a headless peer (a check): its own node is its frame then
         VehicleBody v => k == 0 ? v.Visual ?? v : v.Visual?.GetNodeOrNull<Node3D>($"Section{k}"),
+        IDeckHost h => h.DeckFrame(k),
         _ => null,
     };
 
@@ -210,6 +219,7 @@ public partial class FootPlayer
         VehicleBody { Kind: RideKind.Freighter } parked => Avatar.FreighterLayout.DeckDoors(parked.BusDoors, parked.Ride is Airliner { State.OnGround: false }
             || parked.Velocity.LengthSquared() > Airliner.FlyingSpeed * Airliner.FlyingSpeed),
         VehicleBody v => Airliner.DeckDoors(v.Kind, v.BusDoors),
+        IDeckHost h => h.DeckDoors,
         _ => 0,
     };
 
@@ -436,6 +446,10 @@ public partial class FootPlayer
             // only once its frame stands on the ground (VehicleBody.Posed): a frame later it jumps there
             if (RideOfHost(v) is { Walkable: true } parked && (!holdsOnly || HasHolds(parked)) && v.Posed
                 && v.GlobalPosition.DistanceTo(GlobalPosition) < DeckReachOf(parked)) near.Add(v);
+        // the server's traffic buses (#2105 B1b), once drawn where they are
+        foreach (var h in DeckHosts.All)
+            if (h is IDeckHost { DeckReady: true } && RideOfHost(h) is { Walkable: true } bus && (!holdsOnly || HasHolds(bus))
+                && h.GlobalPosition.DistanceTo(GlobalPosition) < DeckReachOf(bus)) near.Add(h);
 
         var keys = near.Select(KeyOf).ToHashSet();
         foreach (var gone in _decks.Keys.Where(k => !keys.Contains(k) || !IsInstanceValid(_decks[k].Host)).ToList())
@@ -487,6 +501,13 @@ public partial class FootPlayer
         }
         // the vehicle's own hull is not in the way of a player walking up to it or inside it: its deck is
         if (host is CollisionObject3D hull) set.Excepted.Add(hull);
+        // a traffic bus's sections (#2105 B1b): their solid boxes, which its deck replaces for a walker at it
+        if (host is IDeckHost own)
+            foreach (var part in own.DeckHulls)
+            {
+                set.Excepted.Add(part);
+                foreach (var (_, body, _) in set.Sections) if (part is PhysicsBody3D pb) body.AddCollisionExceptionWith(pb);
+            }
         set.Excepted.AddRange(host.GetChildren().OfType<CharacterBody3D>().Where(c => c.Name.ToString().StartsWith("Section")));
         // a train's cars (#2135): each car with a deck, whose deck is what stops a walker there (a loco's box stays solid)
         if ((host is FootPlayer driver ? driver._visual : (host as VehicleBody)?.Visual) is TrainVisual train)
@@ -823,7 +844,8 @@ public partial class FootPlayer
         (Node3D, int, bool)? best = null;
         float bestDist = PassengerService.ButtonReach;
         var hosts = GetTree().GetNodesInGroup(Group).OfType<FootPlayer>().Where(p => p != this).Cast<Node3D>()
-            .Concat(VehicleManager.Instance?.GetChildren().OfType<VehicleBody>() ?? Enumerable.Empty<VehicleBody>());
+            .Concat(VehicleManager.Instance?.GetChildren().OfType<VehicleBody>() ?? Enumerable.Empty<VehicleBody>())
+            .Concat(DeckHosts.All);
         foreach (var host in hosts)
         {
             if (RideOfHost(host) is not { Walkable: true } ride || host.GlobalPosition.DistanceTo(GlobalPosition) > DeckReachOf(ride)) continue;

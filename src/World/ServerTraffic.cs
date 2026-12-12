@@ -201,10 +201,13 @@ public partial class ServerTraffic : Node
             {
                 h.Seen.Clear();
                 foreach (var b in h.Bodies)
-                    if (IsInstanceValid(b)) h.Seen.Add((h.Region.Origin.ToWorld(b.Global), b.WorldVelocity));
+                    // a rider aboard a traffic bus (#2105 B1b) is in it, not in its way
+                    if (IsInstanceValid(b) && !b.DeckOn.StartsWith(DeckHosts.Prefix)) h.Seen.Add((h.Region.Origin.ToWorld(b.Global), b.WorldVelocity));
                 return h.Seen;
             },
         };
+        // its buses boarded by the transit contract (#2105 B1b)
+        TrafficTransit.Attach(traffic, h.Region.Id, h.Region.Origin);
         // in its region's world (its own frame and space), or the server's main one
         (h.Region.Root as Node ?? this).AddChild(traffic);
         h.Sim = traffic;
