@@ -149,7 +149,10 @@ public partial class Handshake : Node
     /// the song cue, the PA level), no longer a cue's index into each peer's own setlist.
     /// 103 (#2062 P6): TrafficWire Kind.Trolleybus and Flags.Doors; World/TrafficNet sends the server's timetabled buses (kind Bus
     /// or Trolleybus, the line's index in transit_lines.json as the look, the trip as the seed).
-    public const int Protocol = 103;
+    /// 104 (#2062 P4, #2185): World/TrafficNet sends the server's trams (kind Tram: a timetabled one's line index in transit_lines.json
+    /// as the look and its trip as the seed, a random one's look TrafficNet.NoLine and its livery as the seed; its build,
+    /// Traffic.TramConsist, in the spawn's Section; its doors in the motions).
+    public const int Protocol = 104;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;
