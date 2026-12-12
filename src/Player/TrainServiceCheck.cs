@@ -28,6 +28,8 @@ public partial class TrainServiceCheck : Node
     /// <summary>The world loaded and the start's seat taken: before it, a <c>--seat</c> start would put the body back on foot.</summary>
     private readonly System.Func<bool> _ready;
     private int _failures;
+    /// <summary>How far from <c>--at</c> a board may be picked (m).</summary>
+    private const float PickWithin = 3000f;
 
     public TrainServiceCheck(System.Func<FootPlayer?> player, System.Func<bool> ready) => (_player, _ready) = (player, ready);
 
@@ -83,15 +85,25 @@ public partial class TrainServiceCheck : Node
         // the nearest board with enough stops ahead and a trip soon
         var offers = new System.Collections.Generic.List<TrainServiceOffer>();
         (Vector3 At, Vector3 Dir, int Line, int Stop, int StopsOn, long Piece, bool Forward, float Arc)? pick = null;
-        foreach (var b in traffic.TrainServiceBoards().Where(b => b.StopsOn >= StopsWanted).OrderBy(b => MathX.Flat(b.At - near).Length()))
+        // the board within PickWithin of --at whose trip leaves soonest: online the timetable's phase is the server's wall
+        // clock, so the nearest board's next trip can be most of an hour away
+        double soonest = double.PositiveInfinity;
+        foreach (var b in traffic.TrainServiceBoards().Where(b => b.StopsOn >= StopsWanted && MathX.Flat(b.At - near).Length() < PickWithin))
         {
-            traffic.TrainServiceOffers(b.At, Traffic.BusClock(), offers, window: 900, reach: 5f);
-            if (offers.Any(o => o.Line == b.Line && o.Stop == b.Stop)) { pick = b; break; }
+            traffic.TrainServiceOffers(b.At, Traffic.BusClock(), offers, window: 3600, reach: 5f);
+            foreach (var o in offers)
+                if (o.Line == b.Line && o.Stop == b.Stop && o.DepartAt < soonest) { soonest = o.DepartAt; pick = b; }
         }
         if (pick is not { } board)
         {
-            Expect(false, $"a stop board with {StopsWanted} mapped stops on and a trip within 15 min");
+            Expect(false, $"a stop board within {PickWithin:F0} m with {StopsWanted} mapped stops on and a trip within an hour");
             return;
+        }
+        // the cab lists the trips leaving within 15 min: wait on the platform until this one is 10 min away
+        if (soonest - Traffic.BusClock() > 600)
+        {
+            GD.Print($"[trainservice] the trip leaves in {soonest - Traffic.BusClock():F0} s: waiting until 10 min before");
+            await Until(() => soonest - Traffic.BusClock() <= 600, 3600);
         }
         var line = World.Traffic.TrainLines[board.Line];
         GD.Print($"[trainservice] board: {line.Number} stop {board.Stop} {line.StopNames[board.Stop]}, {board.StopsOn} stops on, {MathX.Flat(board.At - near).Length():F0} m from --at");

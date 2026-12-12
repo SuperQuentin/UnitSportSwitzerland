@@ -29,7 +29,7 @@ public partial class TrainServiceNetCheck : Node
 
     public TrainServiceNetCheck(System.Func<IEnumerable<FootPlayer>> players) => _players = players;
 
-    public override void _Ready() => _end = GameClock.Now + 2400;
+    public override void _Ready() => _end = GameClock.Now + 4200;
 
     public override void _PhysicsProcess(double delta)
     {
@@ -50,9 +50,12 @@ public partial class TrainServiceNetCheck : Node
             _samples++;
             if (traffic.AiRuns(t.Line, t.Trip) && !_aiSeen) { _aiSeen = true; GD.Print("[trainservicenet] B: an AI copy of the taken trip runs here"); }
             // A's train standing at a board of the line
+            FootPlayer? me = null, driver = null;
             foreach (var p in _players())
             {
-                if (p.IsMultiplayerAuthority() || p.RideKindId != (int)RideKind.Train) continue;
+                if (p.IsMultiplayerAuthority()) { me = p; continue; }
+                if (p.RideKindId != (int)RideKind.Train) continue;
+                driver = p;
                 ulong id = p.GetInstanceId();
                 bool moved = !_was.TryGetValue(id, out var was) || was.DistanceTo(p.GlobalPosition) > 0.05f;
                 _was[id] = p.GlobalPosition;
@@ -61,6 +64,10 @@ public partial class TrainServiceNetCheck : Node
                     if (b.Line == t.Line && MathX.Flat(b.At - p.GlobalPosition).Length() < 40f && _stopsSeen.Add(b.Stop))
                         GD.Print($"[trainservicenet] B: A's train stands at {TrainLines(t.Line)} stop {b.Stop}, its cab {MathX.Flat(b.At - p.GlobalPosition).Length():F1} m from the board");
             }
+            // B goes along, hovering 40 m beside and 30 m above A's cab: the stops are kilometres apart, and B's traffic
+            // (whose AI copies it watches) is built round B
+            if (me != null && driver != null && me.GlobalPosition.DistanceTo(driver.GlobalPosition) > 60f)
+                me.DebugLaunch(driver.GlobalPosition + new Vector3(40f, 30f, 0f), Vector3.Zero);
         }
         if (_freed || GameClock.Now > _end) Finish();
     }

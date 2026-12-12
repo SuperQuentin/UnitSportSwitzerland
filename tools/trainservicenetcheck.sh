@@ -14,11 +14,11 @@ TRANSIT=${TRAINSERVICE_TRANSIT:?a dir holding T1s transit_lines.json}
 WORLD="--frame flat --chunks $CHUNKS --globe off --date 2027-07-15 --time 12 --occasion none --weather clear --traffic 0"
 # the clients: what the trip needs (the tiles, the traffic with its train lines, physics, the network), nothing else
 CLIENT="--systems terrain,traffic,trains,physics,network --fixed-fps 60"
-tc_server 2700 120 $OUT/trainservicenet_server.log --server --port $PORT $WORLD
-tc_client 2600 $OUT/trainservicenet_A.log --connect 127.0.0.1:$PORT --name DriverA $WORLD $CLIENT --transit-dir $TRANSIT --at $AT --trainservicecheck &
+tc_server 5000 120 $OUT/trainservicenet_server.log --server --port $PORT $WORLD
+tc_client 4900 $OUT/trainservicenet_A.log --connect 127.0.0.1:$PORT --name DriverA $WORLD $CLIENT --transit-dir $TRANSIT --at $AT --trainservicecheck &
 A=$!
 B_UD="$OUT/userdata_trainservicenet_B"; mkdir -p "$B_UD"; find "$B_UD" -mindepth 1 -delete
-( tc_userdata "$B_UD"; tc_client 2600 $OUT/trainservicenet_B.log --connect 127.0.0.1:$PORT --name WatcherB $WORLD $CLIENT --transit-dir $TRANSIT --at $AT --nocapture --trainservicenet B )
+( tc_userdata "$B_UD"; tc_client 4900 $OUT/trainservicenet_B.log --connect 127.0.0.1:$PORT --name WatcherB $WORLD $CLIENT --transit-dir $TRANSIT --at $AT --nocapture --trainservicenet B )
 wait $A
 tc_stop
 grep -h "\[trainservice" $OUT/trainservicenet_server.log $OUT/trainservicenet_A.log $OUT/trainservicenet_B.log
