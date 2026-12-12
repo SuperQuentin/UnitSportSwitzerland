@@ -31,6 +31,10 @@ if (Flag("--help") || Flag("-h"))
 if (Flag("--bake"))
     return await Bake.RunAsync(paths);
 
+// ---- HRDEM over a latitude/longitude box (#2195): windows of NRCan's COGs, outside Switzerland's tile map ---------
+if (Arg("--hrdem") is { } hrdemBox)
+    return await HrdemRun(hrdemBox);
+
 if (Flag("--save-location"))
 {
     paths.SaveLocation();
@@ -584,6 +588,43 @@ static string Duration(double seconds) => seconds switch
 static string Slug(string title) =>
     new string(title.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray()).Trim('_');
 
+async Task<int> HrdemRun(string box)
+{
+    var v = box.Split(',').Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+    if (v.Length != 4 || v[0] >= v[2] || v[1] >= v[3])
+    {
+        AnsiConsole.MarkupLine("[red]--hrdem S,W,N,E (degrees, south < north, west < east)[/]");
+        return 2;
+    }
+    string outDir = Arg("--hrdem-out") ?? Path.Combine(paths.Data, "hrdem");
+    var products = (Arg("--hrdem-products") ?? "dtm,dsm").Split(',', StringSplitOptions.RemoveEmptyEntries);
+    string collection = Arg("--hrdem-collection") ?? Hrdem.Mosaic;
+    double margin = Arg("--hrdem-margin") is { } m ? double.Parse(m, CultureInfo.InvariantCulture) : 1500;
+    var parts = await AnsiConsole.Status().StartAsync("Asking the HRDEM catalogue...",
+        _ => Hrdem.PlanAsync(v[0], v[1], v[2], v[3], outDir, products, collection, margin));
+    if (parts.Count == 0)
+    {
+        AnsiConsole.MarkupLine($"[yellow]No {Markup.Escape(collection)} data over {Markup.Escape(box)}.[/]");
+        return 1;
+    }
+    long bytes = 0;
+    foreach (var p in parts)
+    {
+        bool have = File.Exists(p.OutPath) && File.Exists(p.OutPath + ".json");
+        if (!have) bytes += p.Window.Bytes;
+        AnsiConsole.MarkupLine($"  {Markup.Escape(p.Item.Id)} {p.Product}: {p.Window.Width:N0} x {p.Window.Height:N0} px, {p.Window.Tiles:N0} tiles "
+            + $"({p.Window.Sparse:N0} empty), {p.Window.Bytes / 1e6:N0} MB{(have ? " [green](here already)[/]" : "")}");
+    }
+    AnsiConsole.MarkupLine($"To download: [bold]{bytes / 1e6:N0} MB[/] into {Markup.Escape(outDir)} (the COGs themselves are {parts.Count} of 36-111 GB; only these windows move).");
+    if (bytes > 0 && !Flag("--yes") && !AnsiConsole.Confirm("Download?")) return 1;
+    var sw = Stopwatch.StartNew();
+    var (got, files) = await Hrdem.FetchAsync(parts, outDir, progress: (product, done, of) =>
+        Console.Write($"\r  {product}: {done / 1e6:N0} of {of / 1e6:N0} MB   "));
+    Console.WriteLine();
+    AnsiConsole.MarkupLine($"HRDEM: {files} file(s), {got / 1e6:N0} MB in {sw.Elapsed.TotalSeconds:N0} s. {Markup.Escape(Hrdem.Licence)}");
+    return 0;
+}
+
 static void PrintHelp()
 {
     Console.WriteLine("""
@@ -618,6 +659,11 @@ static void PrintHelp()
                                        anything unless --download is given too
           --download                   with --yes: fetch what the plan lists
           --no-download                skip every download; build only what is already here
+        Outside Switzerland (#2195):
+          --hrdem S,W,N,E              NRCan HRDEM 1 m DTM and DSM over a lat/lon box, by windows of the COGs
+            --hrdem-out DIR            where (default <data>/hrdem); the sizes are shown before anything moves
+            --hrdem-products dtm,dsm   which models   --hrdem-collection C (default hrdem-mosaic-1m)
+            --hrdem-margin M           metres round the box (default 1500)   --yes: no question
         Maintenance:
           --bake                       rebuild tools/MapSetup/switzerland.bin from swisstopo (slow, once)
         """);

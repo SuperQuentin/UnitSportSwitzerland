@@ -54,12 +54,18 @@ public class GlobeGroundTests
         var tile = new CubeTile { Key = parent, Bits = bits, Heights = heights };
         var hs = new float[side * side];
         Array.Fill(hs, float.NaN);
-        GlobeGround.FillFromAncestors(hs, side, child, bits, 1, k => k == parent ? tile : null);
+        // the level read is said (#2195): a leaf's beds are taken only under a region's own levels, never ETOPO's
+        Assert.Equal(10, GlobeGround.FillFromAncestors(hs, side, child, bits, 1, k => k == parent ? tile : null));
+        Assert.True(10 >= GlobeGround.BedLevel);
         // child vertex i is parent sample i / 2: 100 at the west edge, 104 at the east
         Assert.Equal(100f, hs[0], 3);
         Assert.Equal(102f, hs[4], 3);
         Assert.Equal(104f, hs[8], 3);
         Assert.Equal(101.5f, hs[5 * side + 3], 3);
+        // nothing missing, or no ancestor: none read
+        Assert.Equal(-1, GlobeGround.FillFromAncestors(hs, side, child, bits, 1, k => k == parent ? tile : null));
+        Array.Fill(hs, float.NaN);
+        Assert.Equal(-1, GlobeGround.FillFromAncestors(hs, side, child, bits, 1, _ => null));
     }
 
     [Fact]
