@@ -18,14 +18,11 @@ Done since:
   client; the server's sim steps by the simulation clock; `tools/trafficnetcheck.sh`; protocol 101). Moved to P5:
   `CarsNear`, `Yielding` and `MovingBodiesNear` answered from the view, and the "a car stops for B's body" part of the bar.
 
-- **P6 in progress** (draft #2158, branch `feat/2062-server-buses`, Nov 30), taken before P4 by the orchestrator's decision
-  (boarding buses waits on it):
-  - Built: #2064's driver runs in each region's sim; the buses are sent as kind Bus or Trolleybus with their line, trip and
-    doors, and drawn with #2071's model; protocol 103.
-  - `BUS=1 tools/trafficnetcheck.sh` passes every bar but the worst sample: doors within 0.09 s of the server and 0.01 s
-    between clients, positions 95 % within 0.25 m.
-  - Left: cars pulling away from a standstill are drawn up to 3.6 m behind on both clients (0.6 % of samples). The PR's
-    hand-over says where to look. Fix, rerun, merge.
+- **P6** (#2158, Dec 11; taken before P4 by the orchestrator's decision: boarding buses waits on it): #2064's driver runs in
+  each region's sim; the buses are sent as kind Bus or Trolleybus with their line, trip and doors, drawn with #2071's model;
+  protocol 103. Paths follow the line under the body, cut behind by their geometry (cars past a junction were drawn 3.5 m
+  short). `BUS=1 tools/trafficnetcheck.sh`: positions worst 0.82 m, 95 % 0.15 m; A against B 95 % 0.017 m; doors within
+  0.27 s of the server, 0.01 s between clients; 616 B/s a client.
 
 Next, after P6: P4 with the trams first (they also fix #2155, two clients' trams 80 m apart), then the rest of P4, then P5,
 then boarding B2+.

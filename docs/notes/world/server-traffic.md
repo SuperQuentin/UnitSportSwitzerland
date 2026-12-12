@@ -31,6 +31,13 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
   - **Path**, reliable: the route line from 10 m behind the head to as far ahead as its legs are chosen, at most 250 m
     (`Traffic.CarPath`).
     - The path is in the region's anchor frame and simplified to 5 cm (`TrafficPath.Simplify`).
+    - Its line is the line under the body (`Traffic.BodyLine`): midway between the lane line half a body ahead and half
+      behind, as `Place` puts the body. The lane line steps sideways at a junction's joins; the body does not.
+    - Its start is cut so the line behind the head is exactly 10 m long by its geometry (`TrafficPath.TrimBehind`), so
+      `S0 = Odo - 10` puts the car on its head. Counted in route metres, a line with a step behind the head was longer:
+      cars past a junction were drawn 3.5 m short and every new path repeated it (#2062 P6).
+    - The motion's offset is measured from that same line (`Traffic.NetOf`).
+    - `TRAFFICNET_DIAG=1` on the server logs every peer prediction over 1 m off the car, split along, sideways and up.
     - It is sent again (with a new epoch) once less than max(40 m, 5 s at the car's speed) of it is left.
     - It is also sent again at once when the server's copy of the path the peer holds puts the car more than 25 cm from
       where it is (`TrafficNet.OffPath`). A lane change or a turnaround moves the route under the car: before this, the
