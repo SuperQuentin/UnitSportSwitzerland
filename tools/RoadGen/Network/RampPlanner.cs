@@ -316,7 +316,8 @@ public static class RampPlanner
                 if (!index.Clear(chain, a, chain.Half + RampStripWidth(chain))) { stats.Blocked++; return true; }
                 return false;
             });
-            list.Sort((x, y) => x.From.CompareTo(y.From));
+            // in the ramps' own order along the carriageway: an exit's lane opens before an entrance just behind it ends
+            list.Sort((x, y) => x.End.CompareTo(y.End));
             // spans: runs of attachments whose lanes join
             var spans = new List<List<Attachment>>();
             foreach (var a in list)
