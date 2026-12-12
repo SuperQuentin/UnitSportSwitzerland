@@ -231,10 +231,13 @@ public static class RailingPlanner
         }
     }
 
-    /// <summary>The ends of every bridge and tunnel line: a rail that reaches one goes on onto the structure.</summary>
-    private static List<(double X, double Z, double Reach)> StructureEnds(IReadOnlyList<RoadSegment> segments)
+    /// <summary>
+    /// The ends of every bridge and tunnel line: a rail that reaches one goes on onto the structure (a bridge)
+    /// or stops at the portal's collar (a tunnel).
+    /// </summary>
+    private static List<(double X, double Z, double Reach, bool Tunnel)> StructureEnds(IReadOnlyList<RoadSegment> segments)
     {
-        var ends = new List<(double, double, double)>();
+        var ends = new List<(double, double, double, bool)>();
         foreach (var seg in segments)
         {
             if ((seg.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) == 0 || seg.PointCount < 2
@@ -242,8 +245,9 @@ public static class RailingPlanner
             double reach = seg.Width * 0.5 + 3.0;
             var p = seg.Points;
             int n = seg.PointCount - 1;
-            ends.Add((p[0], p[2], reach));
-            ends.Add((p[n * 3], p[n * 3 + 2], reach));
+            bool tunnel = (seg.Flags & RoadFlags.Tunnel) != 0;
+            ends.Add((p[0], p[2], reach, tunnel));
+            ends.Add((p[n * 3], p[n * 3 + 2], reach, tunnel));
         }
         return ends;
     }
@@ -253,7 +257,7 @@ public static class RailingPlanner
     /// bridge or tunnel mouth, goes on at full height; every other end ramps down to the ground over
     /// a terminal (swung away from the road unless it stands on a wall's crown).
     /// </summary>
-    private static RoadLinearProp Ends(Run run, List<Run> runs, List<(double X, double Z, double Reach)> mouths, Stats stats)
+    private static RoadLinearProp Ends(Run run, List<Run> runs, List<(double X, double Z, double Reach, bool Tunnel)> mouths, Stats stats)
     {
         var prop = run.Prop;
         if (prop.Type == LinearPropType.Fence || prop.PointCount < 2) return prop;
@@ -269,7 +273,19 @@ public static class RailingPlanner
         bool changed = false;
         foreach (bool last in (ReadOnlySpan<bool>)[false, true])
         {
-            if (Carried(run, last, runs, mouths)) { stats.Connected++; continue; }
+            if (Carried(run, last, runs, mouths, out double collar))
+            {
+                stats.Connected++;
+                if (collar > 0)
+                {
+                    // at a tunnel: the rail stops where the portal's collar begins
+                    if (last) pts.Reverse();
+                    pts = Trim(pts, Math.Min(collar, length / 2));
+                    if (last) pts.Reverse();
+                    changed = true;
+                }
+                continue;
+            }
             if (last) pts.Reverse();
             pts = RoadRailing.Terminal(pts, terminal, flare, outward: last ? -1 : 1);
             if (last) pts.Reverse();
@@ -284,11 +300,22 @@ public static class RailingPlanner
         };
     }
 
-    private static bool Carried(Run run, bool last, List<Run> runs, List<(double X, double Z, double Reach)> mouths)
+    /// <summary>
+    /// Whether an end goes on at full height; at a tunnel mouth <paramref name="collar"/> is how much of it to
+    /// cut off so it stops at the collar's front, <see cref="RoadRailing.PortalCollar"/> before the mouth plane.
+    /// </summary>
+    private static bool Carried(Run run, bool last, List<Run> runs, List<(double X, double Z, double Reach, bool Tunnel)> mouths,
+        out double collar)
     {
+        collar = 0;
         var (x, z, dx, dz) = End(run.Prop, last);
-        foreach (var (mx, mz, reach) in mouths)
-            if (Sq(mx - x) + Sq(mz - z) <= reach * reach) return true;
+        foreach (var (mx, mz, reach, tunnel) in mouths)
+            if (Sq(mx - x) + Sq(mz - z) <= reach * reach)
+            {
+                // the mouth plane lies this far ahead of the end, along the run's heading
+                if (tunnel) collar = Math.Max(0, RoadRailing.PortalCollar - ((mx - x) * dx + (mz - z) * dz));
+                return true;
+            }
         foreach (var other in runs)
         {
             if (other == run || other.Gone || other.Prop.Type == LinearPropType.Fence) continue;
@@ -297,6 +324,26 @@ public static class RailingPlanner
             if (Sq(ox - x) + Sq(oz - z) <= ConnectGap * ConnectGap && dx * odx + dz * odz > 0.5) return true;
         }
         return false;
+    }
+
+    /// <summary>The points with the first <paramref name="cut"/> metres taken off.</summary>
+    private static List<float[]> Trim(List<float[]> pts, double cut)
+    {
+        for (int i = 0; i + 1 < pts.Count; i++)
+        {
+            float[] a = pts[i], b = pts[i + 1];
+            double l = Math.Sqrt(Sq(b[0] - a[0]) + Sq(b[2] - a[2]));
+            if (cut < l)
+            {
+                float t = (float)(cut / Math.Max(1e-9, l));
+                var start = new float[] { a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t };
+                var rest = new List<float[]>(pts.Count - i) { start };
+                rest.AddRange(pts.Skip(i + 1));
+                return rest;
+            }
+            cut -= l;
+        }
+        return pts;
     }
 
     /// <summary>A run's first or last point in plan and its heading there (a unit vector along the point order).</summary>

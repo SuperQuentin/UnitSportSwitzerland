@@ -41,12 +41,19 @@ Our choices where the rule's numbers are not public (VSS 40 561, ASTRA 81002):
   crown ramps but does not swing (it would leave the crown).
 - **Ends that go on**: an end within 2 m of another rail's end heading on the same way, or within
   half a width + 3 m of a bridge or tunnel line's end, keeps its full height (the bridge or portal
-  takes the rail over). Two runs of one system whose end and start lie within 20 m, in line
+  takes the rail over). At a tunnel the rail stops at the portal collar's front, `PortalCollar` 1.2 m
+  before the mouth plane (#2193: the collar's inner face is a wall at kerb half + 1.0 m, and the tube's
+  kerb and walkway run out under it), so it meets the portal instead of running into it. Two runs of one system whose end and start lie within 20 m, in line
   (cos > 0.9 to the chord) with no other line under the chord, join into one.
 - **Median reach**: the DDLS goes where the other carriageway's paved edge is at most 6 m away
   (`MaxMedian`, was 4 m): ASTRA's medians are 2.00-3.50 m, but TLM's A1 pair at Nyon lies 3.1-4.5 m
   apart, and 4 m broke the median into 34-353 m pieces with a ramped gap every few hundred metres.
 - **Shortest run** beside a motorway: 20 m (`HlsMinRunM`; 12 m elsewhere): shorter is mostly terminal.
+- **Added lanes and gores** (#2192): every offset starts from where flush pavement ends, not from the
+  line's own edge. `RampPlanner` writes the accel/decel lanes and the paved gores as `Pavement` areas, and
+  `RailingPlanner.Plan(..., paved)` walks out over them at each station (`Pavement.Edge`, to 1 cm). So the
+  box rail stands 0.80 m beyond the added lane's shoulder, and no rail stands in a gore. Any future flush
+  strip passed in gets the same treatment.
 - **DDLS posts**: each carriageway writes its own plank; the one whose points head east (or due
   south) has `Variant` `MedianPosts` and draws the post row and the spacers across to both planks,
   the other (`MedianPlank`) only its plank. No pairing decision has to agree.

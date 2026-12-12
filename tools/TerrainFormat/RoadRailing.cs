@@ -116,6 +116,13 @@ public static class RoadRailing
     public const float TerminalTop = 0.12f;
     public const double TerminalFlare = 1.0, MinorTerminalFlare = 0.5;
 
+    /// <summary>
+    /// How far a tunnel portal's concrete collar stands out in front of the mouth plane (#2193,
+    /// <c>TerrainMeshBuilder.AppendNationalPortal</c>'s CollarOut). A rail that reaches a bore stops at the
+    /// collar's front and meets the portal there (ASTRA 11005 5.2.2), instead of running into the collar.
+    /// </summary>
+    public const double PortalCollar = 1.2;
+
     /// <summary>Whether a class is a Hochleistungsstrasse (motorway, expressway, their ramps): ASTRA's systems there.</summary>
     public static bool IsHls(RoadClass c) => c is RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp;
 

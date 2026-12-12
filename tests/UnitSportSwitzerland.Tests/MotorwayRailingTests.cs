@@ -101,6 +101,34 @@ public class MotorwayRailingTests
     }
 
     [Fact]
+    public void A_rail_reaching_a_tunnel_stops_at_the_portal_collar_at_full_height()
+    {
+        // a carriageway on an embankment running into a bore at x = 400 (#2193's portal collar 1.2 m out)
+        const float Y = 400;
+        var segments = new List<RoadSegment>
+        {
+            new()
+            {
+                Class = RoadClass.Motorway, Surface = RoadSurface.Paved, Width = 10.5f,
+                Points = [100, Y, 500, 400, Y, 500], Attributes = new RoadAttributes(OneWay: 1),
+            },
+            new()
+            {
+                Class = RoadClass.Motorway, Surface = RoadSurface.Paved, Width = 10.5f, Flags = RoadFlags.Tunnel,
+                Points = [400, Y, 500, 700, Y, 500], Attributes = new RoadAttributes(OneWay: 1),
+            },
+        };
+        var rail = RailingPlanner.Plan(Tile, segments, [], [], (e, n) => Y - 5, new RailingPlanner.Stats())
+            .Single(p => p.Type == LinearPropType.Guardrail && p.Points[2] > 500);
+        // the end at the mouth (whichever the point order puts there) and the free end at x = 100
+        int last = rail.PointCount - 1;
+        int mouth = rail.Points[0] > rail.Points[last * 4] ? 0 : last, free = last - mouth;
+        Assert.InRange(rail.Points[mouth * 4], 400 - RoadRailing.PortalCollar - 0.05, 400 - RoadRailing.PortalCollar + 0.05);
+        Assert.Equal(RoadRailing.BoxTop, rail.Points[mouth * 4 + 3], 3);
+        Assert.Equal(RoadRailing.TerminalTop, rail.Points[free * 4 + 3], 3);
+    }
+
+    [Fact]
     public void Every_free_end_ramps_down_to_the_ground()
     {
         foreach (var p in PlanPair(out _, out _))
