@@ -164,7 +164,7 @@ public sealed record RulesProfile(
         Id: RulesProfileId.Ontario,
         Name: "ontario",
         SignalHeads: SignalHeadSide.FarSide,
-        // HTA s. 144(19): a right turn on a red signal after stopping, yielding to pedestrians and traffic
+        // HTA s. 144(19)(a): a right turn on a red signal after stopping, yielding to pedestrians and traffic
         RightTurnOnRed: true,
         MinorFourWay: MinorFourWayControl.FirstToArrive,
         CentreLine: CentreLineColour.Yellow,

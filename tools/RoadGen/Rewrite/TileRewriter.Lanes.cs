@@ -47,6 +47,8 @@ public static partial class TileRewriter
         /// <summary>The via node lies this close to the junction's centre (the reader snapped the ways within 30 m).</summary>
         private const double Reach = 30.0;
         private readonly Dictionary<(string Uuid, int Part), List<OsmNodesReader.Entry>> _byFrom = new();
+        /// <summary>The conditional ones (#2231): the lane graph keeps the move, the end record carries the ban and its windows.</summary>
+        private readonly Dictionary<(string Uuid, int Part), List<OsmNodesReader.Entry>> _timed = new();
 
         public static Restrictions? From(OsmNodesReader? nodes)
         {
@@ -54,12 +56,49 @@ public static partial class TileRewriter
             var r = new Restrictions();
             foreach (var e in nodes.All)
             {
-                // a conditional one (#2217: rush-hour bans) holds only at times: the lane graph keeps the move
-                if (e.Kind != OsmNodesReader.NodeKind.Restriction || e.ToUuid.Length == 0 || e.Conditional) continue;
-                if (!r._byFrom.TryGetValue((e.Uuid, e.Part), out var list)) r._byFrom[(e.Uuid, e.Part)] = list = new();
+                // a conditional one (#2217: rush-hour bans) holds only at times: the lane graph keeps the move (#2231: TimedBans)
+                if (e.Kind != OsmNodesReader.NodeKind.Restriction || e.ToUuid.Length == 0) continue;
+                var into = e.Conditional ? r._timed : r._byFrom;
+                if (!into.TryGetValue((e.Uuid, e.Part), out var list)) into[(e.Uuid, e.Part)] = list = new();
                 list.Add(e);
             }
             return r;
+        }
+
+        /// <summary>
+        /// The bans that hold only at times from arm <paramref name="from"/> of a junction (#2231), one per window set: a
+        /// <c>no_*</c> one the turn to its to-line's arm, an <c>only_*</c> one every other turn. A condition the
+        /// <see cref="OpeningHours"/> subset cannot read counts in <paramref name="unread"/> and bans nothing; <c>except=</c>
+        /// (buses, bicycles) is not carried: the ban holds for every car.
+        /// </summary>
+        public List<TimedBan>? TimedBans(Junction j, int from, RoadNetwork net, ref int unread)
+        {
+            if (_timed.Count == 0 || net.Links[j.Arms[from].LinkId].Tag is not Source { Key: { } key } || !_timed.TryGetValue((key.Uuid, key.Part), out var list))
+                return null;
+            List<SignalArm>? arms = null;
+            List<TimedBan>? bans = null;
+            foreach (var e in list)
+            {
+                if (new Vec2(e.E, e.N).DistanceTo(j.Centre) > Reach || e.Value == "no_u_turn") continue;
+                if (OpeningHours.Parse(e.Tags.GetValueOrDefault("conditional")) is not { } windows) { unread++; continue; }
+                arms ??= ArmsOf(j, net);
+                int to = -1;
+                for (int k = 0; k < j.Arms.Count && to < 0; k++)
+                    if (k != from && net.Links[j.Arms[k].LinkId].Tag is Source { Key: { } tk } && tk.Uuid == e.ToUuid && tk.Part == e.ToPart) to = k;
+                if (to < 0 || !arms[to].Out) continue;
+                var turn = SignalPlan.Turn(arms, from, to);
+                var moves = SignalMoves.None;
+                if (e.Value.StartsWith("no_", StringComparison.Ordinal)) moves = turn;
+                else if (e.Value.StartsWith("only_", StringComparison.Ordinal))
+                    for (int k = 0; k < arms.Count; k++)
+                        if (k != from && arms[k].Out && SignalPlan.Turn(arms, from, k) != turn) moves |= SignalPlan.Turn(arms, from, k);
+                if (moves == SignalMoves.None) continue;
+                bans ??= new();
+                int same = bans.FindIndex(b => b.Windows.SequenceEqual(windows));
+                if (same >= 0) bans[same] = bans[same] with { Moves = bans[same].Moves | moves };
+                else bans.Add(new TimedBan(moves, windows));
+            }
+            return bans;
         }
 
         /// <summary>

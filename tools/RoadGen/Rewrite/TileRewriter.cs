@@ -568,7 +568,7 @@ public static partial class TileRewriter
                 var priority = PlanPriority(result, j => Lights(j, result.Network, field, signalSites,
                     block.Contains(Plane.TileAt(j.Centre.X, j.Centre.Y)) ? netStats.Signals : null), netStats.Signals);
                 // stops, first to arrive and turns on red under each junction's rules profile (#2231)
-                var controls = PlanControl(priority, result, stopSites, block, netStats.Priority);
+                var controls = PlanControl(priority, result, stopSites, restrictions, block, netStats.Priority);
                 var bikeLayouts = BikePlanner.StrokeLayouts(result.Network, BikeStrokeKey);   // one path layout per street (#120)
                 var trackPaint = new List<(RoadSegment Segment, TileId Tile, bool Start, bool End)>();
                 var lanePaint = new List<(RoadSegment Segment, TileId Tile, double Station, bool Start, bool End)>();

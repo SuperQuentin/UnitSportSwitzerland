@@ -41,7 +41,7 @@ The ends of one junction are the segment ends meeting at its node; every arm of 
 - **FirstToArrive**: an uncontrolled junction under `MinorFourWay.FirstToArrive` (Ontario's untagged minor
   four-ways, HTA s. 135(2)-(3)); every arm `Free`, no stop: yield to whoever arrived first, the right on a tie.
 - **Signal**: the lights' own plan (`SGNL`) governs; the record exists only for the flags. `RightOnRed`: cars
-  in that approach's rightmost lane may turn right on a red after stopping (HTA s. 144(19)), set where the
+  in that approach's rightmost lane may turn right on a red after stopping (HTA s. 144(19)(a)), set where the
   profile allows it (`RulesProfile.RightTurnOnRed`) and no `restriction=no_right_turn_on_red` / sign says no.
   `LeftOnRed`: a one-way into a one-way. `NoTurnOnRedSign`: a Rb-79 sign stands on this approach (P6a draws it).
 - **Timed bans** (OSM `restriction:conditional=no_left_turn @ (Mo-Fr 07:00-09:00)`, carried by P2's
@@ -76,7 +76,7 @@ Two new `SignalAspect` values, written only by profiles whose signals use them:
 ```
 version u8 (1), count varint, per crossing:
   kind u8      CrossingKind: Pxo 1 (Ontario pedestrian crossover); 0 reserved
-  variant u8   PXO level: A 1, B 2, C 3, D 4 (OTM Book 15 s. 3)
+  variant u8   PXO type: A 1, B 2, C 3, D 4 (OTM Book 15 s. 6.3: Level 1 Type A, Level 2 Types B-D)
   flags u8     Beacons 1 (overhead or side-mounted amber flashers, A and B)
   segment varint, from f32, to f32   the car segment it crosses and the metres along it it spans (its band)
   ax, ay, az, bx, by, bz f32         its walk line, kerb to kerb, tile-local

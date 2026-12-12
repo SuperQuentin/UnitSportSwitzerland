@@ -30,8 +30,25 @@ public static class ControlPlanner
         public readonly List<StopRow> Rows = new();
 
         /// <summary>The record an arm's segment end carries, or null where the yield bits say it (Free at a priority junction, no flags).</summary>
-        public RoadEndControl? ControlOf(ArmDecision a, float stopBack) =>
-            new(Kind, Source, a.Control, a.Flags, a.Control == ArmControl.Stop ? stopBack : 0f);
+        public RoadEndControl ControlOf(ArmDecision a, float stopBack, IReadOnlyList<TimedBan>? bans = null) =>
+            new(Kind, Source, a.Control, a.Flags, a.Control == ArmControl.Stop ? stopBack : 0f, Bans: bans);
+
+        /// <summary>
+        /// The record of a junction nothing else controls but a timed ban (#2231): its priority plan as it stands, the yielding
+        /// arms giving way, the lights' arms under the lights.
+        /// </summary>
+        public static Decision Plain(PriorityPlanner.Plan plan, IReadOnlyList<int> carArms)
+        {
+            bool lights = plan.Kind == PriorityPlanner.Kind.Signal;
+            var d = new Decision { Kind = lights ? JunctionControl.Signal : JunctionControl.Priority, Source = ControlSource.Tagged };
+            foreach (int i in carArms)
+            {
+                var a = plan.Arms[i];
+                var control = lights ? ArmControl.Signal : a.Approach && a.Role == PriorityPlanner.Role.Yield ? ArmControl.Yield : ArmControl.Free;
+                d.Arms.Add(new ArmDecision(a.LinkId, a.End, a.Approach, control, ArmFlags.None, 0));
+            }
+            return d;
+        }
     }
 
     /// <summary>The control decided over a run (#2231), for the network stage's report.</summary>
@@ -39,7 +56,7 @@ public static class ControlPlanner
     {
         public readonly int[] Kinds = new int[Enum.GetValues<JunctionControl>().Length];
         public readonly int[] Sources = new int[Enum.GetValues<ControlSource>().Length];
-        public int StopArms, YieldArms, RightOnRed, LeftOnRed, NoTurnOnRed, Rows, UnresolvedTags;
+        public int StopArms, YieldArms, RightOnRed, LeftOnRed, NoTurnOnRed, Rows, UnresolvedTags, TimedBans, UnreadConditions;
 
         public void Count(Decision d)
         {
@@ -59,13 +76,14 @@ public static class ControlPlanner
         /// <summary>One report line; empty where nothing was decided (a Swiss run).</summary>
         public string Format()
         {
-            if (Kinds.Sum() == 0 && UnresolvedTags == 0) return "";
+            if (Kinds.Sum() == 0 && UnresolvedTags == 0 && TimedBans == 0 && UnreadConditions == 0) return "";
             return string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"      control (#2231): two-way stops {Kinds[(int)JunctionControl.TwoWayStop]:N0}, all-way stops {Kinds[(int)JunctionControl.AllWayStop]:N0}, "
                 + $"first to arrive {Kinds[(int)JunctionControl.FirstToArrive]:N0}, lights with turns on red {Kinds[(int)JunctionControl.Signal]:N0}; "
                 + $"tagged {Sources[(int)ControlSource.Tagged]:N0}, inferred {Sources[(int)ControlSource.Inferred]:N0}, default {Sources[(int)ControlSource.Default]:N0}; "
                 + $"stop arms {StopArms:N0} ({Rows:N0} bars), yield arms {YieldArms:N0}, right on red {RightOnRed:N0}, left on red {LeftOnRed:N0}, "
-                + $"no turn on red {NoTurnOnRed:N0}; OSM stops on no arm's way {UnresolvedTags:N0}\n");
+                + $"no turn on red {NoTurnOnRed:N0}; OSM stops on no arm's way {UnresolvedTags:N0}; timed turn bans {TimedBans:N0} "
+                + $"({UnreadConditions:N0} conditions not read)\n");
         }
     }
 
@@ -99,7 +117,7 @@ public static class ControlPlanner
 
         if (plan.Kind == PriorityPlanner.Kind.Signal)
         {
-            // the lights govern; only the turns on red are this planner's (HTA s. 144(19))
+            // the lights govern; only the turns on red are this planner's (HTA s. 144(19)(a), (b))
             if (!rules.RightTurnOnRed) return null;
             bool any = false;
             for (int i = 0; i < n; i++)
@@ -186,7 +204,7 @@ public static class ControlPlanner
     }
 
     /// <summary>
-    /// A one-way arriving at a one-way leaving to its left (HTA s. 144(19.1)): the left on red. The exit is the car arm whose
+    /// A one-way arriving at a one-way leaving to its left (HTA s. 144(19)(b)): the left on red. The exit is the car arm whose
     /// heading turns the driver 45-135 degrees left.
     /// </summary>
     private static bool LeftIntoOneWay(Junction j, RoadNetwork net, PriorityPlanner.Plan plan, PriorityPlanner.LinkInfo?[] infos, bool[] car, int i)

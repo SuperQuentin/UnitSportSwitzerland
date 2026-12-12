@@ -15,7 +15,7 @@ using UnitSport.Tools.RoadGen.Network;
 public static partial class TileRewriter
 {
     /// <summary>One arm end's planned control: its decision, the junction's centre (for the stop bar's distance) and the record's template.</summary>
-    internal readonly record struct EndPlan(ControlPlanner.Decision Decision, ControlPlanner.ArmDecision Arm, Vec2 Centre);
+    internal readonly record struct EndPlan(ControlPlanner.Decision Decision, ControlPlanner.ArmDecision Arm, Vec2 Centre, List<TimedBan>? Bans);
 
     /// <summary>The controls of a block's junctions, by (link, end) (#2231).</summary>
     internal sealed class ControlResult
@@ -30,9 +30,9 @@ public static partial class TileRewriter
         {
             if (Ends.Count == 0 || plan.Count < 2) return a;
             if (Ends.TryGetValue((linkId, LinkEnd.Start), out var s))
-                a = a with { StartControl = s.Decision.ControlOf(s.Arm, StopBack(s, plan[0])) };
+                a = a with { StartControl = s.Decision.ControlOf(s.Arm, StopBack(s, plan[0]), s.Bans) };
             if (Ends.TryGetValue((linkId, LinkEnd.End), out var e))
-                a = a with { EndControl = e.Decision.ControlOf(e.Arm, StopBack(e, plan[^1])) };
+                a = a with { EndControl = e.Decision.ControlOf(e.Arm, StopBack(e, plan[^1]), e.Bans) };
             return a;
         }
 
@@ -119,7 +119,8 @@ public static partial class TileRewriter
     /// profile. A stop arm's give-way teeth are replaced by its stop row (painted as the profile's stop bar), and it gets the
     /// yield bit too, so a reader before #2231 still gives way there.
     /// </summary>
-    private static ControlResult PlanControl(PriorityResult priority, RoadGenResult result, StopSites? stops, HashSet<TileId> block, PriorityPlanner.Stats stats)
+    private static ControlResult PlanControl(PriorityResult priority, RoadGenResult result, StopSites? stops, Restrictions? restrictions,
+        HashSet<TileId> block, PriorityPlanner.Stats stats)
     {
         var r = new ControlResult();
         var net = result.Network;
@@ -132,6 +133,18 @@ public static partial class TileRewriter
             var d = ControlPlanner.Decide(junction, net, plan, InfoOf, rules, tags);
             bool counted = block.Contains(home);
             if (counted) stats.Controls.UnresolvedTags += unresolved;
+
+            // bans by local time, per approaching arm (the lane graph keeps their moves)
+            Dictionary<int, List<TimedBan>>? bans = null;
+            int unread = 0;
+            if (restrictions is not null && plan.Arms.Count == junction.Arms.Count)
+                for (int i = 0; i < junction.Arms.Count; i++)
+                    if (plan.Arms[i].Approach && restrictions.TimedBans(junction, i, net, ref unread) is { } b)
+                        (bans ??= new())[junction.Arms[i].LinkId] = b;
+            if (counted) { stats.Controls.UnreadConditions += unread; stats.Controls.TimedBans += bans?.Values.Sum(b => b.Count) ?? 0; }
+            if (d is null && bans is not null)
+                d = ControlPlanner.Decision.Plain(plan, Enumerable.Range(0, junction.Arms.Count)
+                    .Where(i => InfoOf(net.Links[junction.Arms[i].LinkId]) is { } info && PriorityPlanner.IsCarRoad(info.Class)).ToList());
             if (d is null) continue;
             if (counted) stats.Controls.Count(d);
 
@@ -144,7 +157,7 @@ public static partial class TileRewriter
             foreach (var a in d.Arms)
             {
                 if (!a.Approach && a.Flags == ArmFlags.None) continue;   // nothing arrives on it
-                r.Ends[(a.LinkId, a.End)] = new EndPlan(d, a, junction.Centre);
+                r.Ends[(a.LinkId, a.End)] = new EndPlan(d, a, junction.Centre, a.Approach ? bans?.GetValueOrDefault(a.LinkId) : null);
                 if (a.Approach && a.Control is ArmControl.Stop or ArmControl.Yield)
                     priority.Yield[a.LinkId] = priority.FlagsOf(a.LinkId) | (a.End == LinkEnd.Start ? RoadAttrFlags.YieldAtStart : RoadAttrFlags.YieldAtEnd);
             }

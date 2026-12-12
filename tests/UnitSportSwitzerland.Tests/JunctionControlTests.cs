@@ -140,4 +140,36 @@ public class JunctionControlTests
         Assert.Equal(Lights.GetHashCode(), a.GetHashCode());
         Assert.NotEqual(Lights, a with { Flags = ArmFlags.None });
     }
+    [Theory]
+    // London's conditions, as the region file writes them (";" as ","), and their windows
+    [InlineData("Mo-Fr 07:00-9:00,15:00-18:00", "1F 420-540 1F 900-1080")]
+    [InlineData("Mo-Fr 07:00-18:00", "1F 420-1080")]
+    [InlineData("Mo,We 07:00-09:00", "05 420-540")]
+    [InlineData("Mo-Fr 07:00-09:00, Sa 10:00-12:00", "1F 420-540 20 600-720")]
+    [InlineData("Fr-Mo 22:00-02:00", "71 1320-120")]
+    [InlineData("07:00-19:00", "7F 420-1140")]
+    [InlineData("Su 00:00-24:00", "40 0-0")]
+    public void Opening_hours_subset(string text, string expected)
+    {
+        var w = OpeningHours.Parse(text)!;
+        Assert.Equal(expected, string.Join(" ", w.Select(x => $"{x.Days:X2} {x.From}-{x.To}")));
+    }
+
+    [Theory]
+    [InlineData("PH off")]
+    [InlineData("Mo-Fr sunrise-sunset")]
+    [InlineData("Jan-Mar Mo 07:00-09:00")]
+    [InlineData("Mo-Fr")]
+    [InlineData("7-9")]
+    [InlineData("")]
+    public void Opening_hours_outside_the_subset_give_null(string text) => Assert.Null(OpeningHours.Parse(text));
+
+    [Fact]
+    public void A_whole_day_window_holds_all_day()
+    {
+        var w = OpeningHours.Parse("Su 00:00-24:00")![0];
+        Assert.True(w.Contains(new DateTime(2027, 7, 18, 0, 0, 0)));   // a Sunday
+        Assert.True(w.Contains(new DateTime(2027, 7, 18, 23, 59, 0)));
+        Assert.False(w.Contains(new DateTime(2027, 7, 19, 12, 0, 0)));
+    }
 }
