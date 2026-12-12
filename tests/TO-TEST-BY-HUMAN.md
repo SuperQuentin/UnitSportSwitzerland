@@ -52,6 +52,7 @@ A server with `--servertraffic` (the junction fixture, or real leaves with `--ch
 - [ ] Stand at a junction on both clients side by side → the same cars, in the same paints, at the same places; they turn, stop at the lights and pull away smoothly, never jumping or stuttering
 - [ ] Walk into a car's way, then drive a car next to the traffic → the cars are solid on the client (you bump into them); note what the server's cars do about you (stopping for a client's car is P5)
 - [ ] Fly 1 km away and come back → the cars there go and new ones come in without a pop at close range
+- [ ] With `--busline fixture` on all three (or a region with `transit_lines.json`), wait at a stop on both clients → the same bus, its line number and destination on its signs, pulls up at the same minute, opens its doors, and leaves with them shut; a trolleybus (`--busline trolley`) has its two sections following each other through the turn and its poles up
 
 ## Rail signals and blocks ([#2163](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2163), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
 

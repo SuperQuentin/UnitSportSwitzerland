@@ -30,6 +30,8 @@ public static class TrafficInterest
         TrafficWire.Kind.Tram => 1300f,
         TrafficWire.Kind.Rider => 450f,
         TrafficWire.Kind.Walker => 280f,
+        // a timetabled bus, drawn to 1000 m as a client's own were (#2062 P6)
+        TrafficWire.Kind.Bus or TrafficWire.Kind.Trolleybus => 1000f,
         _ => 650f,   // cars, vans, buses: drawn to 600 m
     };
 

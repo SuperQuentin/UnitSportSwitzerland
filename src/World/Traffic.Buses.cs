@@ -119,6 +119,58 @@ public partial class Traffic
 
     public int BusCount => _buses.Count;
 
+    /// <summary>
+    /// A bus as the server sends it (#2062 P6): as a car (<see cref="NetCar"/>: its head is its first section's middle), and its line
+    /// (an index into <see cref="BusLines"/>, the same file on every peer), its trip (its destination), whether a trolleybus, its
+    /// doors (open while it stands at a stop), its whole length.
+    /// </summary>
+    public readonly record struct NetBus(NetCar Car, int Line, int Trip, bool Trolleybus, bool Doors, float Length);
+
+    /// <summary>Bus <paramref name="i"/> of <see cref="BusCount"/>, as the server sends it.</summary>
+    public NetBus BusAt(int i)
+    {
+        var b = _buses[i];
+        var ride = b.Bus!;
+        int line = -1;
+        for (int k = 0; k < BusLines.Count; k++)
+            if (ReferenceEquals(BusLines[k], ride.Map.Line)) { line = k; break; }
+        return new NetBus(NetOf(b), line, ride.Run.Trip, ride.Map.Line.Trolleybus, !double.IsNaN(ride.StandSince), ride.Front + ride.Tail);
+    }
+
+    /// <summary><see cref="CarPath"/> for bus <paramref name="i"/>.</summary>
+    public float BusPath(int i, float behind, float ahead, float step, List<Vector3> into, out int head) => PathOf(_buses[i], behind, ahead, step, into, out head);
+
+    /// <summary>
+    /// The server's timetabled buses are drawn from what it sends (#2062 P6): this client runs none of its own (and drops those it
+    /// had). Its trams stay its own until P4.
+    /// </summary>
+    public bool BusesFromServer
+    {
+        get => _busesFromServer;
+        set
+        {
+            _busesFromServer = value;
+            if (!value) return;
+            foreach (var b in _buses)
+            {
+                foreach (var u in b.Units) _byBody.Remove(u.GetInstanceId());
+                b.Free();
+            }
+            _buses.Clear();
+            _busSet.Live.Clear();
+        }
+    }
+    private bool _busesFromServer;
+
+    /// <summary>How far <paramref name="p"/> is from what the traffic lives round (flat m): the nearest of its foci on a server (#2062), else the view.</summary>
+    private float FromFoci(Vector3 p, Vector3 focus)
+    {
+        if (Foci == null || _foci.Count == 0) return MathX.Flat(p - focus).Length();
+        float best = float.MaxValue;
+        foreach (var f in _foci) best = Mathf.Min(best, MathX.Flat(p - f).Length());
+        return best;
+    }
+
     /// <summary>What a timetabled bus or tram keeps (#2064, #2070): its line, its trip, the next stop it serves, how long it has stood there.</summary>
     private sealed class BusRide
     {
@@ -592,7 +644,7 @@ public partial class Traffic
     /// <summary>After the cars step: buses and timetabled trams (#2070) spawned where their trips run, put back on time, dropped.</summary>
     private void StepBuses(Vector3 focus)
     {
-        if (_busSet.Maps.Count > 0 || _busSet.Vehicles.Count > 0) StepLines(_busSet, focus);
+        if (!_busesFromServer && (_busSet.Maps.Count > 0 || _busSet.Vehicles.Count > 0)) StepLines(_busSet, focus);
         if (_tramSet.Maps.Count > 0 || _tramSet.Vehicles.Count > 0) StepLines(_tramSet, focus);
     }
 
@@ -607,7 +659,7 @@ public partial class Traffic
             if (ride.Holding) b.Stuck = 0f;
             ride.Holding = false;
             BusDue(b, ride, now);
-            float far = MathX.Flat(b.Head - focus).Length();
+            float far = FromFoci(b.Head, focus);
             if (!ride.Done && !ride.Left && far < BusDespawn && b.Stuck < 30f)
             {
                 BusCatchUp(b, ride, now, focus);
@@ -707,7 +759,7 @@ public partial class Traffic
         if (map.Stopped is not null && map.TableLane[^1] - front < 60f) return;
         var (spot, dir) = map.Legs[leg].Item1.Sample(map.Legs[leg].Item2 ? arc : map.Legs[leg].Item1.Length - arc);
         if (!map.Legs[leg].Item2) dir = -dir;
-        float d = MathX.Flat(spot - focus).Length();
+        float d = FromFoci(spot, focus);
         if (d < BusSpawnMin || d > BusSpawnMax) return;
         foreach (var (pos, _) in _obstacles)
             if (MathX.Flat(pos - spot).Length() < BusSpawnMin) return;
@@ -758,11 +810,11 @@ public partial class Traffic
     /// A line's bus (#2071): a trolleybus line's the articulated trolleybus (TPG's trolleybuses are all 18 m), every other line's the
     /// 12 m city bus (the data says nothing of a diesel line's vehicle, so no 18 m diesel bus yet).
     /// </summary>
-    private static Avatar.Transit.TransitVehicleKind BusKindOf(BusLine line) =>
+    internal static Avatar.Transit.TransitVehicleKind BusKindOf(BusLine line) =>
         line.Trolleybus ? Avatar.Transit.TransitVehicleKind.Trolleybus18 : Avatar.Transit.TransitVehicleKind.Bus12;
 
     /// <summary>A kind's layout (#2071), or null where the factory cannot give it (the old meshes then).</summary>
-    private static Avatar.Transit.TransitVehicleSpec? TransitSpec(Avatar.Transit.TransitVehicleKind kind)
+    internal static Avatar.Transit.TransitVehicleSpec? TransitSpec(Avatar.Transit.TransitVehicleKind kind)
     {
         try { return Avatar.Transit.TransitVehicleModels.Spec(kind); }
         catch (Exception x)
@@ -773,7 +825,7 @@ public partial class Traffic
     }
 
     /// <summary>Each section's middle behind the route's head (m), the head <paramref name="head"/> m behind the front: end to end, a gangway between.</summary>
-    private static float[] SectionOffsets(Avatar.Transit.TransitVehicleSpec spec, float head)
+    internal static float[] SectionOffsets(Avatar.Transit.TransitVehicleSpec spec, float head)
     {
         var offsets = new float[spec.SectionLengths.Length];
         float back = 0f;
@@ -802,7 +854,7 @@ public partial class Traffic
     /// standing on the ground; its far boxes drawn to <paramref name="drawn"/> m; the model's own node (its doors, signs and poles)
     /// rides the head unit. Null, nothing left behind, where the factory fails.
     /// </summary>
-    private static Node3D[]? ModelUnits(Avatar.Transit.TransitVehicleKind kind, float drawn, string name, out Avatar.Transit.TransitVehicle? model)
+    internal static Node3D[]? ModelUnits(Avatar.Transit.TransitVehicleKind kind, float drawn, string name, out Avatar.Transit.TransitVehicle? model)
     {
         try { model = Avatar.Transit.TransitVehicleModels.Create(kind, 0); }
         catch (Exception x)
@@ -965,7 +1017,7 @@ public partial class Traffic
         if (ride.Next > tt.StopAt.Length - 1 || !double.IsNaN(ride.StandSince)) return;
         double late = now - tt.ArriveAt(ride.Run, ride.Next);
         if (late <= BusPacing.SnapLate) return;
-        bool seen = MathX.Flat(b.Head - focus).Length() < BusSeen;
+        bool seen = FromFoci(b.Head, focus) < BusSeen;
         foreach (var (pos, _) in _obstacles) seen |= MathX.Flat(pos - b.Head).Length() < BusSeen;
         if (!BusPacing.Snaps(late, seen)) return;
         var place = tt.Where(ride.Run, now);

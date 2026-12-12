@@ -147,7 +147,9 @@ public partial class Handshake : Node
     /// spawns, paths (geometry in the region's anchor frame), motions along them and despawns (TrafficWire's blocks).
     /// 102 (#2127): World/ConcertService SongState carries the set the server holds (the CDs in order, their lengths,
     /// the song cue, the PA level), no longer a cue's index into each peer's own setlist.
-    public const int Protocol = 102;
+    /// 103 (#2062 P6): TrafficWire Kind.Trolleybus and Flags.Doors; World/TrafficNet sends the server's timetabled buses (kind Bus
+    /// or Trolleybus, the line's index in transit_lines.json as the look, the trip as the seed).
+    public const int Protocol = 103;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

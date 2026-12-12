@@ -23,7 +23,7 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
 
 ## The wire (P3)
 
-`World/TrafficNet` sits at `World/TrafficNet` on the server and on every client. It uses channel 6, and is in protocol 101.
+`World/TrafficNet` sits at `World/TrafficNet` on the server and on every client. It uses channel 6, and is in protocol 102.
 
 - **Server**: every 0.05 s, for each player, it takes the cars of the player's region host. A car is in when it is within
   `TrafficInterest.Range` of the player's body (hysteresis 1.15, 32 spawns a round). What it sends:
@@ -31,6 +31,13 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
   - **Path**, reliable: the route line from 10 m behind the head to as far ahead as its legs are chosen, at most 250 m
     (`Traffic.CarPath`).
     - The path is in the region's anchor frame and simplified to 5 cm (`TrafficPath.Simplify`).
+    - Its line is the line under the body (`Traffic.BodyLine`): midway between the lane line half a body ahead and half
+      behind, as `Place` puts the body. The lane line steps sideways at a junction's joins; the body does not.
+    - Its start is cut so the line behind the head is exactly 10 m long by its geometry (`TrafficPath.TrimBehind`), so
+      `S0 = Odo - 10` puts the car on its head. Counted in route metres, a line with a step behind the head was longer:
+      cars past a junction were drawn 3.5 m short and every new path repeated it (#2062 P6).
+    - The motion's offset is measured from that same line (`Traffic.NetOf`).
+    - `TRAFFICNET_DIAG=1` on the server logs every peer prediction over 1 m off the car, split along, sideways and up.
     - It is sent again (with a new epoch) once less than max(40 m, 5 s at the car's speed) of it is left.
     - It is also sent again at once when the server's copy of the path the peer holds puts the car more than 25 cm from
       where it is (`TrafficNet.OffPath`). A lane change or a turnaround moves the route under the car: before this, the
@@ -48,6 +55,24 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
   - With the first packet, the client's cosmetic cars stop (`CarBudget` 0, cleared).
   - The paths shift with the floating origin (`IOriginShiftAware`).
 
+## Timetabled buses (P6)
+
+- The server runs #2064's driver unchanged in each region's sim.
+  - Its lines: `transit_lines.json` beside the tiles (`ServerTraffic.LoadBusLines`), the same file and order as every client's,
+    or the fixture's line with `--busline fixture|trolley` (`BusProbe.UseFixtureLineIfAsked`, on every peer).
+  - A bus spawns 300-1500 m from the nearest of the region's players and bots, is dropped past 2000 m from all of them, and
+    is put back on time only where none of them is within sight (`Traffic.FromFoci`).
+- `TrafficNet` sends a bus as a car with:
+  - kind `Bus` or `Trolleybus`;
+  - the line's index in `Traffic.BusLines` as its look, and its trip as its seed (the destination);
+  - its whole length; its path reaches its whole body behind its head (the first section's middle);
+  - `Flags.Doors` in its motions while it stands at a stop. A flag change always sends a motion.
+  - Buses are within interest to 1000 m.
+- `TrafficView` draws #2071's model (`Traffic.ModelUnits`: each section a solid unit at `Traffic.SectionOffsets` behind the
+  head, along the path), its signs (`SetDestination` from the line and trip), a trolleybus's poles, and its doors
+  (`SetDoors` on a change, `SnapDoors` with the first motion). Where the model cannot be made, it draws the old blocky bus.
+- With the first packet the client's own buses stop (`Traffic.BusesFromServer`). Its timetabled trams stay its own until P4.
+
 ## The check
 
 `tools/trafficnetcheck.sh` (`--trafficnetcheck server|a|b`) runs a server and two clients on the junction fixture.
@@ -58,6 +83,9 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
   - drawn against truth, moved on to the sample's time: 95 % within 0.5 m, worst 2 m;
   - A's copy against B's copy at the same instant: 95 % within 0.5 m.
 - It also prints the bytes a second each client received (payload only).
+- `BUS=1` adds the fixture's bus line and runs the clients 420 s. Every door opening and shutting a client draws must be
+  within 1 s of the server's, and A's within 0.5 s of B's. The server prints each opening with its line, its trip and the
+  minute of the timetable's hour.
 - Some instants are counted, but kept out of the bars:
   - those while the server's sim lags its clock by more than 0.1 s (the clients extrapolate over the lag);
   - samples of a car held past the end of its path, whose next path is late.
@@ -71,5 +99,4 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
   - Online, `CarsNear`, `Yielding` and `MovingBodiesNear` still read the local sim, which is quiet then.
   - Race pilots and the trainer see no cars online with server traffic on.
   - Knocks, and the server's cars stopping for a client's car.
-- P6: the timetabled buses on the server.
 - Server traffic on the generated ground.

@@ -2587,14 +2587,16 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public readonly record struct NetCar(uint Id, ushort Look, Vector3 Head, Vector3 Forward, float Speed, float Odo, float Lateral, bool Holding, bool Yielding);
 
     /// <summary>Car <paramref name="i"/> of <see cref="CarCount"/>, as the server sends it.</summary>
-    public NetCar CarAt(int i)
+    public NetCar CarAt(int i) => NetOf(_cars[i]);
+
+    private static NetCar NetOf(Vehicle c)
     {
-        var c = _cars[i];
-        var (line, dir) = c.Route.At(0f);
+        var (_, dir) = c.Route.At(0f);
         var right = new Vector3(-dir.Z, 0f, dir.X);
-        // from the car's own lane line (CarPath's), not its leg's: a road's line is its centre, a junction path's the lane
+        // from the line CarPath sends (the lane line under the body), not its leg's: a road's line is its centre, a junction path's
+        // the lane, and across a join the body is on both
         float lateral = right.LengthSquared() > 1e-6f
-            ? (c.Head - line).Dot(right.Normalized()) - KeepRight(c.Route.Edge, c.Route.Forward, c.Habit) : 0f;
+            ? (c.Head - BodyLine(c.Route, 0f, c.HalfOf(0), c.Habit)).Dot(right.Normalized()) : 0f;
         return new NetCar(c.Id, c.Look, c.Head, dir, c.Speed, c.Odo, lateral, c.Holding, c.Yield);
     }
 
@@ -2603,19 +2605,31 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// chosen (at most <paramref name="ahead"/> m), a point every <paramref name="step"/> m, into <paramref name="into"/>; returns the
     /// metres it covers ahead of the head.
     /// </summary>
-    public float CarPath(int i, float behind, float ahead, float step, List<Vector3> into)
+    public float CarPath(int i, float behind, float ahead, float step, List<Vector3> into, out int head) => PathOf(_cars[i], behind, ahead, step, into, out head);
+
+    private static float PathOf(Vehicle v, float behind, float ahead, float step, List<Vector3> into, out int head)
     {
         into.Clear();
-        var r = _cars[i].Route;
+        var r = v.Route;
         // what is chosen ahead: the rest of this leg and the legs after it
         float known = r.Legs[r.Leg].Edge.Length - r.Arc;
         for (int k = r.Leg + 1; k < r.Legs.Count; k++) known += r.Legs[k].Edge.Length;
         float to = Mathf.Min(ahead, known);
-        uint habit = _cars[i].Habit;
-        for (float d = -behind; d < to; d += step) into.Add(LaneLine(r, -d, habit));
-        into.Add(LaneLine(r, -to, habit));
+        uint habit = v.Habit;
+        // the head is a point of its own (into[head]): the line behind it is cut to its length by its geometry, not by the route's
+        // metres (TrafficPath.TrimBehind: the lane line steps sideways at a join, so it is longer than the route there)
+        // each point midway between the lane line half a body ahead and half behind, as Place puts the body: the line runs on through
+        // a join as the car does instead of stepping sideways (a sent offset from a step's turned line put a swerving car 2.6 m off)
+        float half = v.HalfOf(0);
+        int back = Mathf.CeilToInt(behind / step);
+        for (int k = back; k > 0; k--) into.Add(BodyLine(r, k * step, half, habit));
+        head = into.Count;
+        for (float d = 0f; d < to; d += step) into.Add(BodyLine(r, -d, half, habit));
+        into.Add(BodyLine(r, -to, half, habit));
         return to;
     }
+
+    private static Vector3 BodyLine(Route r, float back, float half, uint habit) => (LaneLine(r, back - half, habit) + LaneLine(r, back + half, habit)) * 0.5f;
 
     /// <summary>
     /// The line a car of <paramref name="habit"/> keeps on its route <paramref name="back"/> m behind its head: each leg's line pushed
@@ -2763,7 +2777,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             float lateral = right(Route.Edge);
             for (int i = 0; i < Units.Length; i++)
             {
-                float half = Halves is { } halves ? halves[i] : UnitHalf > 0f ? UnitHalf : i == 0 && Units.Length == 1 ? 1.4f : 8f;
+                float half = HalfOf(i);
                 // each end on its own leg's line, at the offset that line has there: a junction path's line starts and ends on a
                 // lane, the road's is its centre, so across the join the offset changes by that lane's (#854: a car leaving a
                 // path turned across the exit while its front was on the road and its rear still on the path)
@@ -2788,6 +2802,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         }
 
         private static Vector3 Side(Vector3 dir) => new Vector3(-dir.Z, 0, dir.X).Normalized();
+
+        /// <summary>Unit <paramref name="i"/>'s half span between the ends <see cref="Place"/> puts on the route (m).</summary>
+        public float HalfOf(int i) => Halves is { } halves ? halves[i] : UnitHalf > 0f ? UnitHalf : i == 0 && Units.Length == 1 ? 1.4f : 8f;
 
         /// <summary>The yaw from <paramref name="body"/>'s heading to <paramref name="track"/>'s about the vertical, + to the left.</summary>
         private static float YawFrom(Vector3 body, Vector3 track) => Mathf.Atan2(body.Cross(track).Y, body.Dot(track));
