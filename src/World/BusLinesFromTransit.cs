@@ -5,11 +5,12 @@ namespace UnitSport.World;
 
 /// <summary>
 /// The baked lines (#2064, <see cref="TransitLineFile"/>) as the traffic runs them: one <see cref="BusLine"/> per pattern, with its
-/// line's <see cref="BusLine.Mode"/> (buses on the road graph, trams on the tram graph, #2070; other modes are left out).
+/// line's <see cref="BusLine.Mode"/> (buses on the road graph, trams on the tram graph, #2070, trains on the rail graph, #76; boats
+/// are the steamers' own).
 /// </summary>
 public static class BusLinesFromTransit
 {
-    /// <summary>The bus and tram lines in <paramref name="chunksDir"/>'s <c>transit_lines.json</c>; none without the file.</summary>
+    /// <summary>The bus, tram and train lines in <paramref name="chunksDir"/>'s <c>transit_lines.json</c>; none without the file.</summary>
     public static List<BusLine> Load(string chunksDir)
     {
         try { return From(TransitLineFile.Load(chunksDir)); }
@@ -25,7 +26,7 @@ public static class BusLinesFromTransit
         var all = new List<BusLine>();
         foreach (var line in lines)
         {
-            if (line.Mode is not (TransitMode.Bus or TransitMode.Tram)) continue;
+            if (line.Mode is not (TransitMode.Bus or TransitMode.Tram or TransitMode.Train)) continue;
             for (int p = 0; p < line.Patterns.Count; p++)
             {
                 var pattern = line.Patterns[p];
@@ -45,6 +46,9 @@ public static class BusLinesFromTransit
                         Mode = line.Mode, Trolleybus = line.Trolleybus, Id = line.Id, Number = line.Number, Colour = line.Colour, TextColour = line.TextColour,
                         Headsigns = own.Select(t => t.Headsign.Length > 0 ? t.Headsign : pattern.Headsign).ToArray(),
                         StopNames = pattern.Stops.Select(s => s.Name).ToArray(), StopSides = pattern.Stops.Select(s => s.Side).ToArray(),
+                        StopStations = line.Mode == TransitMode.Train ? pattern.Stops.Select(s => s.Station).ToArray() : [],
+                        StopTracks = line.Mode == TransitMode.Train ? pattern.Stops.Select(s => s.Platform).ToArray() : [],
+                        StopPoints = line.Mode == TransitMode.Train ? pattern.Stops.Select(s => GlobalPos.FromEcef(s.Pos)).ToArray() : [],
                         BadSpans = pattern.Spans.Where(s => s.Match != TransitMatch.Matched).Select(s => (s.FromM, s.ToM, s.Match == TransitMatch.Bridged)).ToArray(),
                     });
                 }

@@ -18,7 +18,7 @@ public partial class TrafficProbe
     private readonly bool _tracks = CmdArgs.Has("--tracks"), _points = CmdArgs.Has("--points");
     /// <summary>The trains are measured within this of the point (m; <c>--within</c>, default 1,500): a scratch region's rewritten part.</summary>
     private readonly float _within = CmdArgs.Float("--within") ?? 1500f;
-    private int _unitSamples, _onLeft, _onRight, _spawnedTrains, _pastEnd, _offRail;
+    private int _unitSamples, _onLeft, _onRight, _spawnedTrains, _pastEnd, _offRail, _throatRight;
     private float _worstOff;
     private readonly HashSet<string> _rightSpots = new();
     private int _besideLine;
@@ -58,7 +58,14 @@ public partial class TrafficProbe
         if (!ReferenceEquals(rails, _measuredOn) || Origin.Epoch != _measuredEpoch) DrawnTracks(rails);
 
         // a train on the rail at the point, and another whenever none is near it
-        if (_t >= _nextSpawn && !_traffic.TrainFronts.Any(f => Flat(f.Pos - _at) < 600f) && _traffic.SpawnTrainAt(_at))
+        if (_trainLines && _spawnedTrains == 0)
+        {
+            // the timetable's trains (#76 T2): none put on the rail by the probe, the camera over the point
+            _spawnedTrains = -1;
+            var eye = _at + new Vector3(60f, 80f, 60f);
+            _camera.GlobalTransform = new Transform3D(Player.Flyer.Orient(_at - eye, Vector3.Up, Vector3.Forward), eye);
+        }
+        if (!_trainLines && _t >= _nextSpawn && !_traffic.TrainFronts.Any(f => Flat(f.Pos - _at) < 600f) && _traffic.SpawnTrainAt(_at))
         {
             _spawnedTrains++;
             _nextSpawn = _t + 5;
@@ -72,7 +79,8 @@ public partial class TrafficProbe
         bool sample = _t >= _nextSample;   // five times a second: the measures are not cheap in a station
         if (sample) _nextSample = _t + 0.2;
         if (_signals) SignalsSample(sample);   // #2063 phase 6
-        foreach (var (u, edge) in sample ? _traffic.TrainBogies : [])
+        if (_trainLines) TrainLinesSample();   // #76 T2
+        foreach (var (u, edge, who) in sample ? _traffic.TrainBogies : [])
         {
             if (Flat(u - _at) > _within) continue;
             if (edge.Class != RoadClass.Railway) { _offRail++; continue; }   // a train's route on a road edge: counted, looked at apart
@@ -84,10 +92,10 @@ public partial class TrafficProbe
             {
                 _worstOff = off;
                 _worstAt = FormattableString.Invariant(
-                    $"{WhereLv95(u)}, world {u.X:F1},{u.Z:F1}, its train on a {edge.Class} edge {edge.Flags} running {edge.Running} {edge.Length:F0} m, {OwnOff(u, edge):F3} m off it, the nearest drawn track from a {_drawnOf[_nearestLine].Flags} edge {_drawnOf[_nearestLine].Length:F0} m{(ReferenceEquals(_drawnOf[_nearestLine], edge) ? " (its own)" : "")}");
+                    $"{WhereLv95(u)}, world {u.X:F1},{u.Z:F1}, its train ({who}) on a {edge.Class} edge {edge.Flags} running {edge.Running} {edge.Length:F0} m, {OwnOff(u, edge):F3} m off it, the nearest drawn track from a {_drawnOf[_nearestLine].Flags} edge {_drawnOf[_nearestLine].Length:F0} m{(ReferenceEquals(_drawnOf[_nearestLine], edge) ? " (its own)" : "")}");
             }
         }
-        foreach (var (pos, dir, running) in sample ? _traffic.TrainFronts : [])
+        foreach (var (pos, dir, running, throat) in sample ? _traffic.TrainFronts : [])
         {
             // the rule is a running line's: a track with a direction of running (a station track, a siding, a metro have none)
             if (running == 0 || Flat(pos - _at) > _within) continue;
@@ -95,6 +103,7 @@ public partial class TrafficProbe
             bool l = Beside(pos, dir, -right), r = Beside(pos, dir, right);
             if (l == r) continue;
             if (r) _onLeft++;
+            else if (throat) _throatRight++;   // #76 T2: across the other line in a station throat, to or from a platform track
             else
             {
                 _onRight++;
@@ -118,11 +127,12 @@ public partial class TrafficProbe
         // --points (#2063 phase 4): trains went through recorded switches by their rules, and every arrival matched a leg
         bool pointsOk = !_points || (_traffic.SwitchMoves > 0 && _traffic.SwitchUnmatched == 0);
         bool signalsOk = !_signals || SignalsReport();
-        bool ok = _unitSamples > 0 && _worstOff <= TrackTolerance && _onRight == 0 && _onLeft > 0 && pointsOk && signalsOk;
+        bool linesOk = !_trainLines || TrainLinesReport();
+        bool ok = _unitSamples > 0 && _worstOff <= TrackTolerance && _onRight == 0 && _onLeft > 0 && pointsOk && signalsOk && linesOk;
         GD.Print(FormattableString.Invariant(
             $"[trafficcheck] switches (#2063 phase 4): {_traffic.Rails?.Switches.Count ?? 0} in the rail graph, {_traffic.SwitchMoves} legs grown through one by its rules, {_traffic.SwitchUnmatched} arrivals no leg of it matched"));
         GD.Print(FormattableString.Invariant(
-            $"[trafficcheck] tracks (#2063): {_spawnedTrains} trains put on the rail, {_unitSamples} bogie samples, worst {_worstOff:F3} m off a drawn track (at {_worstAt}); {_pastEnd} past a track's end skipped, {_offRail} of trains whose route edge is not a railway; lead units on a running line beside a second track: on the left {_onLeft}, on the right {_onRight}"));
+            $"[trafficcheck] tracks (#2063): {_spawnedTrains} trains put on the rail, {_unitSamples} bogie samples, worst {_worstOff:F3} m off a drawn track (at {_worstAt}); {_pastEnd} past a track's end skipped, {_offRail} of trains whose route edge is not a railway; lead units on a running line beside a second track: on the left {_onLeft}, on the right {_onRight}; crossing the other line in a station throat {_throatRight}"));
         GD.Print(FormattableString.Invariant(
             $"[trafficcheck] route choices (#2191): {_traffic.KeepLeftGaveUp} keep-left looks out of reach, {_traffic.WrongWayChoices} choices with only the wrong line left"));
         if (_traffic.Rails is { } dump && CmdArgs.Value("--dumprails") is { } dumpPath && Origin is { } dumpOrigin)

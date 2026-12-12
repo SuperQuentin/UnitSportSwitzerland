@@ -157,7 +157,7 @@ public partial class DebugMenuCheck : ChatProbe
     /// </summary>
     private async Task BusViews()
     {
-        foreach (string key in new[] { "buslines", "timetable", "departures" })
+        foreach (string key in new[] { "buslines", "timetable", "departures", "trainlines" })
         {
             var box = _menu.SwitchBox(key);
             await Click(box);
@@ -167,7 +167,7 @@ public partial class DebugMenuCheck : ChatProbe
                 traffic.DrawBusDebugNow();
                 string readout = traffic.BusReadout(Vector3.Zero);
                 Expect(readout.StartsWith("buses"), $"the {key} view adds the buses' stats to the readout");
-                if (key != "departures" && UnitSport.World.Traffic.BusLines.Count > 0) Expect(traffic.BusDebugRibbons > 0, $"the {key} view draws");
+                if (key is not ("departures" or "trainlines") && UnitSport.World.Traffic.BusLines.Count > 0) Expect(traffic.BusDebugRibbons > 0, $"the {key} view draws");
                 GD.Print($"[debugcheck] {key}: {traffic.BusDebugRibbons} ribbons, {traffic.BusDebugLabels} labels; {readout.Replace('\n', '|')}");
             }
             await Click(box);

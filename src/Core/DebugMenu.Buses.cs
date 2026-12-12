@@ -15,5 +15,8 @@ public partial class DebugMenu
             + "a white ghost where the schedule puts each running trip, joined to its bus (#2064).");
         Switch(grid, "departures", "Bus departures", false, on => { if (World.Traffic.Current is { } t) t.ShowBusDepartures = on; },
             "The next departures at the stop nearest the camera, in minutes from now, in the readout below (#2064).");
+        Switch(grid, "trainlines", "Train lines", false, on => { if (World.Traffic.Current is { } t) t.ShowTrainLines = on; },
+            "Each train line's mapped way in its colour, its stop boards named with the stop and track, the route no piece covers red,\n"
+            + "and over each timetabled train its line, trip, lateness, speed and the signal ahead (#76).");
     }
 }
