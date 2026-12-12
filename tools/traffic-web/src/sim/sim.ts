@@ -12,7 +12,7 @@
 //  3. all move (none past the one ahead or a stop point), then the cars that want and can change lanes do, one by one.
 // The lights are signals.ts's stateAt on the plan's own clock.
 
-import { stateAt } from "../signals.ts";
+import { stateAt as planState } from "../signals.ts";
 import { rulesOf } from "../region.ts";
 import type { Aspect, Rules } from "../region.ts";
 import { BUS, CAR, CAR_LENGTH, CHANGE_COST, MODE_NAMES, MODE_PARAMS, RIDER, TRAM, WALKER, changesOf, driven, paceOf, pointAt, project, usable, vmaxAt } from "./graph.ts";
@@ -39,7 +39,9 @@ const RED_TURN_STOP = 1.0; // s: a car stands this long at its red line before i
 const STOP_DWELL = 1.0;   // s: a car stands this long at a stop sign's line before it goes on (HTA s. 136(1)(a): stop, then yield; #2228)
 const STOP_AT_LINE = 2.5; // m: within this of its stop line a standing car has stopped there
 const TURN_ARRIVE = 12;   // m: at a turn-taking junction a car arrives (takes its place in the order) this far from its line
-const END_BAND = 4.0;     // m: a zone at a junction lane's end runs on this far past it (a crosswalk's band over the exit), and a car enters with that much room more
+const END_BAND = 4.0;
+/** A group's aspect as the drivers read it: Ontario's flashing green (an advance green, HTA s. 144(12); #2228) is a green. */
+const stateAt = (...a: Parameters<typeof planState>): Aspect => { const s = planState(...a); return s === "flashingGreen" ? "green" : s; };     // m: a zone at a junction lane's end runs on this far past it (a crosswalk's band over the exit), and a car enters with that much room more
 
 export interface Car {
   id: number;

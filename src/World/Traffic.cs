@@ -1671,7 +1671,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         float stopAt = toLine - 0.5f - CarFront - (car.LaneIndex >= 0 ? Mathf.Max(0f, approach.Lanes[car.LaneIndex].StopBehind) : 0f);
         // (#2228) a left arrow gone dark: the left goes on its approach's green, permissive (OTM Book 12's protected-permissive left)
         car.DarkArrow = aspect == SignalAspect.Off && site.Plan.Groups[car.Group].Kind == SignalGroupKind.LeftArrow;
-        if (aspect is SignalAspect.Green or SignalAspect.FlashingAmber or SignalAspect.Off)
+        // (#2228: Ontario's flashing green, an advance green, is a go: HTA s. 144(12))
+        if (aspect is SignalAspect.Green or SignalAspect.FlashingGreen or SignalAspect.FlashingAmber or SignalAspect.Off)
         {
             car.ClearingAmber = false;
             if (toLine <= 0f) return float.MaxValue;
@@ -2221,7 +2222,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             // there: not coming (#1046: lefts waited inside a whole green for oncoming cars 90 m out, on their way to their red)
             if (i > c.Route.Leg && other.Path is { Site: { } site, Group: >= 0 } op && op.Group < site.Plan.Groups.Count
                 && site.Plan.State(op.Group, _signalNow) is var aspect
-                && !(aspect is SignalAspect.Green or SignalAspect.FlashingAmber or SignalAspect.Off || aspect == SignalAspect.Amber && c.ClearingAmber)
+                && !(aspect is SignalAspect.Green or SignalAspect.FlashingGreen or SignalAspect.FlashingAmber or SignalAspect.Off || aspect == SignalAspect.Amber && c.ClearingAmber)
                 && c.Speed * c.Speed / 12f < d - 1f)
                 continue;
             d += y.Enter;

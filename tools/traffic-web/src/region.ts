@@ -3,7 +3,8 @@
 // north pi/2. Plain types only (erasable TypeScript: build.sh strips them with Node's own stripper, no compiler).
 
 export type Pts = number[];
-export type Aspect = "off" | "red" | "redAmber" | "green" | "amber" | "flashingAmber";
+/** #2231 adds Ontario's `flashingGreen` (an advance green) and `flashingDontWalk` (the walkers' clearance) */
+export type Aspect = "off" | "red" | "redAmber" | "green" | "amber" | "flashingAmber" | "flashingGreen" | "flashingDontWalk";
 
 export interface Junction { name: string; at: [number, number]; signal: number }
 
