@@ -60,6 +60,7 @@ public sealed class ServerTrafficGraphs
         }
         double readMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         var roads = LaneGraph.Build(nearTiles, frame, Traffic.IsCarRoad);
+        roads.AssignCounts(frame);
         roads.JoinTrimmedEnds();
         var rails = LaneGraph.Build(tiles, frame, IsRail, MoverKind.Train);
         // the tram tracks, as a client builds them over its wide tiles (#2062 P4): empty, and cheap, where a region has none

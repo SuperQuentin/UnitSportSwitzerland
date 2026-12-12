@@ -608,6 +608,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
         if (earth)
         {
+            // the region's venues and mapped shops by latitude and longitude (#2229), before its first tile is planned
+            Interiors.RegionLiving.Load(TerrainPaths.FindLeafDir());
             // the flat streamer stays built for what still holds it, but out of the tree: it loads and draws nothing
             _earth = new Terrain.Earth.EarthWorld(EarthLeaves(fixture, source, generated, startE, startN), origin)
                 { Camera = () => GetViewport().GetCamera3D()?.GlobalPosition, Flat = _chunks };
