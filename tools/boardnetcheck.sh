@@ -24,7 +24,16 @@ wait $A
 tc_stop
 grep -ah "\[boardcheck server\]\|\[transit\]" "$OUT/boardnet_server.log" | tail -10
 grep -ah "\[boardcheck [ab]\] \(RESULT\|stage\|stepping\|at stop\|A \|passed\|asked\|the doors\|at the asked\|saw the\)" "$OUT/boardnet_A.log" "$OUT/boardnet_B.log" | tail -16
-if tc_ok 2 "$OUT/boardnet_A.log" "$OUT/boardnet_B.log" && ! grep -aq "MOVED WITH ITS DOORS OPEN" "$OUT/boardnet_server.log"; then
+# the bus's next-stops display (#2105 B3): A's and B's copies show the same stops at the stop (minutes may differ by one)
+DA=$(grep -ah "\[boardcheck a\] display " "$OUT/boardnet_A.log" | head -1)
+SHAPE() { echo "$1" | sed -e 's/^\[boardcheck [ab]\] //' -e "s/[0-9-]*'//g"; }
+echo "[boardnetcheck] A: ${DA:-no display line}"
+B_LINE=$(grep -ah "\[boardcheck b\] display " "$OUT/boardnet_B.log" | head -1)
+echo "[boardnetcheck] B: ${B_LINE:-no display line}"
+DISPLAY_OK=0
+[ -n "$DA" ] && [ -n "$B_LINE" ] && [ "$(SHAPE "$DA")" = "$(SHAPE "$B_LINE")" ] && DISPLAY_OK=1
+[ $DISPLAY_OK = 1 ] || echo "[boardnetcheck] the two displays differ (or one is missing)"
+if [ $DISPLAY_OK = 1 ] && tc_ok 2 "$OUT/boardnet_A.log" "$OUT/boardnet_B.log" && ! grep -aq "MOVED WITH ITS DOORS OPEN" "$OUT/boardnet_server.log"; then
   echo "[boardnetcheck] RESULT: ok"; exit 0
 fi
 echo "[boardnetcheck] RESULT: FAILED (see $OUT/boardnet_*.log)"; exit 1

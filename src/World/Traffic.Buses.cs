@@ -1243,7 +1243,7 @@ public partial class Traffic
                     // past it without standing there
                     BusEvent(ride, n, now, BusEventKind.Missed, front);
                     ride.Next++;
-                    if (!ride.Tram && !ride.Train) Boarding?.Departing(bus.Id, ride.Next);
+                    if (!ride.Tram && !ride.Train) Boarding?.Departing(bus.Id, ride.Next, now - tt.ArriveAt(ride.Run, n));
                     continue;
                 }
                 // a stop nobody waits at nor asked for (#2105 B2): through it at a crawl, its time made up at the next one served
@@ -1264,7 +1264,7 @@ public partial class Traffic
                 // its doors open as it stands at its stop (#2071: the model turns the leaves, nothing rebuilt); the boarding
                 // service's (#2105) once it runs them
                 if (ride.ServiceDoors == null) bus.Model?.SetDoors(true);
-                if (!ride.Tram && !ride.Train) Boarding?.Arrived(bus.Id, n, tt.DepartAt(ride.Run, n));
+                if (!ride.Tram && !ride.Train) Boarding?.Arrived(bus.Id, n, tt.DepartAt(ride.Run, n), now - tt.ArriveAt(ride.Run, n));
                 NoteBusArrival(now - tt.ArriveAt(ride.Run, n));
                 BusEvent(ride, n, now, BusEventKind.Arrived, front, front - stopLane);
             }
@@ -1283,7 +1283,7 @@ public partial class Traffic
             if (!ride.Tram && !ride.Train && Boarding?.MayLeave(bus.Id) == false) return 0f;
             BusEvent(ride, n, now, BusEventKind.Departed, front);
             if (ride.ServiceDoors == null) bus.Model?.SetDoors(false);
-            if (!ride.Tram && !ride.Train) Boarding?.Departing(bus.Id, n + 1);
+            if (!ride.Tram && !ride.Train) Boarding?.Departing(bus.Id, n + 1, now - tt.DepartAt(ride.Run, n));
             ride.Next++;
             ride.StandSince = double.NaN;
         }

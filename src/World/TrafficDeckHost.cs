@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using UnitSport.Avatar.Transit;
 using UnitSport.Player;
@@ -32,12 +33,25 @@ public partial class TrafficDeckHost : Node3D, IDeckHost
     private TransitService? _service;
     private TransitRecord? _was;
     private AudioStreamPlayer3D? _speaker;
+    private readonly BusLine? _line;
+    private readonly int _trip;
+    private double _displayCheck;
+    private double[]? _arrive;
+
+    /// <summary>A display is fed within this distance of the camera (#2105 B3): riders and those at the stop read it.</summary>
+    private const float DisplayRange = 40f;
+
+    // the other lines at each line's terminus, worked out once per line
+    private static readonly Dictionary<BusLine, World.Stops.LineBadge[]> _connections = new();
 
     public string DeckKey { get; }
     public Rideable? DeckRide { get; }
 
-    public TrafficDeckHost(uint id, TransitVehicleKind kind, TransitVehicle model, Node3D[] units, System.Func<bool> doors)
+    public TrafficDeckHost(uint id, TransitVehicleKind kind, TransitVehicle model, Node3D[] units, System.Func<bool> doors,
+        BusLine? line = null, int trip = 0)
     {
+        _line = line;
+        _trip = trip;
         DeckKey = KeyOf(id);
         Name = "DeckHost";
         DeckRide = RideOf(kind);
@@ -84,8 +98,48 @@ public partial class TrafficDeckHost : Node3D, IDeckHost
         {
             if (r.Doors == TransitDwell.Phase.Closing && was.Doors != TransitDwell.Phase.Closing) Play(TransitSounds.Closing);
             if (r.StopRequested && !was.StopRequested) Play(TransitSounds.StopAsked);
+            // standing at a stop (#2105 B3): the arrival chime, the display on that stop
+            if (r.Doors == TransitDwell.Phase.Opening && was.Doors == TransitDwell.Phase.Driving) Play(TransitSounds.Arrival);
         }
         _was = r;
+        _displayCheck = 0;
+    }
+
+    public override void _Process(double delta)
+    {
+        if ((_displayCheck -= delta) > 0) return;
+        _displayCheck = 1.0;
+        if (_model.Display is not { } display || _line == null || !display.IsVisibleInTree()) return;
+        if (GetViewport()?.GetCamera3D() is not { } cam || cam.GlobalPosition.DistanceSquaredTo(display.GlobalPosition) > DisplayRange * DisplayRange)
+            return;
+        display.Show(LiveView(_line, _trip, _service?.RecordOf(DeckKey), Traffic.BusClock()));
+    }
+
+    /// <summary>
+    /// What its display shows now (#2105 B3): this run's next stops and terminus with the record's delay; before the bus is on the
+    /// contract (it registers at its first stop) its trip from the start, on time.
+    /// </summary>
+    private World.Stops.NextStopsView LiveView(BusLine line, int trip, TransitRecord? record, double now)
+    {
+        var tt = line.Timetable;
+        int t = System.Math.Clamp(trip, 0, tt.Trips.Count - 1);
+        var times = tt.Trips[t].Arrive;
+        int next = record?.NextStop ?? 0;
+        double delay = record?.DelaySeconds ?? 0;
+        long repeat = World.Stops.LiveTrip.Repeat(times, next, delay, now, tt.Period);
+        _arrive ??= new double[times.Length];
+        for (int k = 0; k < times.Length; k++) _arrive[k] = times[k] + repeat * tt.Period;
+        var badge = new World.Stops.LineBadge(line.Number.Length > 0 ? line.Number : line.Name, line.Colour, line.TextColour);
+        return World.Stops.LiveTrip.View(badge, line.Destination(trip), line.StopNames, _arrive, next, delay, now, ConnectionsOf(line),
+            World.Stops.StopTimes.HourClock(Traffic.BusSkyHourAt(now)));
+    }
+
+    private static World.Stops.LineBadge[] ConnectionsOf(BusLine line)
+    {
+        if (_connections.TryGetValue(line, out var known)) return known;
+        var last = line.StopNames.Length > 0 ? line.StopNames[^1] : "";
+        return _connections[line] = World.Stops.LiveTrip.Connections(last, line.Number,
+            Traffic.BusLines.Concat(Traffic.TramLines).Where(l => l != line).Select(l => (l.Number, l.Colour, l.TextColour, l.StopNames)));
     }
 
     private void Play(AudioStream sound)
@@ -99,6 +153,9 @@ public partial class TrafficDeckHost : Node3D, IDeckHost
         _speaker.Stream = sound;
         _speaker.Play();
     }
+
+    /// <summary>Its next-stops display (#2105 B3), null on a model without one.</summary>
+    public World.Stops.NextStopsDisplay? Display => _model.Display;
 
     public Node3D? DeckFrame(int section) =>
         section >= 0 && section < _frames.Length && IsInstanceValid(_frames[section]) && _frames[section].IsInsideTree() ? _frames[section] : null;

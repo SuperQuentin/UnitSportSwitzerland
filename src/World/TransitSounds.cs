@@ -4,13 +4,13 @@ using UnitSport.Audio;
 namespace UnitSport.World;
 
 /// <summary>
-/// A timetabled bus's or tram's own sounds aboard (#2105 B2): the doors' closing chime 2 s before they shut, and the ding of a stop
-/// asked for (each built once, static: the sound player lists them by itself). Played on every peer from the vehicle's transit
+/// A timetabled bus's or tram's own sounds aboard (#2105 B2): the doors' closing chime 2 s before they shut, the ding of a stop
+/// asked for, the arrival gong (B3) (each built once, static: the sound player lists them by itself). Played on every peer from the vehicle's transit
 /// record (<see cref="TrafficDeckHost"/>), so riders and those waiting hear the same.
 /// </summary>
 public static class TransitSounds
 {
-    private static AudioStreamWav? _closing, _stop;
+    private static AudioStreamWav? _closing, _stop, _arrival;
 
     /// <summary>The doors closing: three short falling beeps, as Swiss city buses sound them.</summary>
     public static AudioStreamWav Closing => _closing ??= Dsp.OneShot(1.1f, 21051, (_, n) =>
@@ -27,6 +27,16 @@ public static class TransitSounds
         var s = new float[n];
         Bell(s, 987.8f, 0f, 0.9f, 0.32f);
         Bell(s, 784.0f, 0.18f, 1.0f, 0.3f);
+        return s;
+    });
+
+    /// <summary>Standing at a stop (#2105 B3): the gong before the stop's name, three soft rising notes.</summary>
+    public static AudioStreamWav Arrival => _arrival ??= Dsp.OneShot(1.6f, 21053, (_, n) =>
+    {
+        var s = new float[n];
+        Bell(s, 659.3f, 0f, 1.0f, 0.22f);
+        Bell(s, 784.0f, 0.22f, 1.0f, 0.22f);
+        Bell(s, 1046.5f, 0.44f, 1.2f, 0.22f);
         return s;
     });
 

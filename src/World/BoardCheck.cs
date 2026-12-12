@@ -62,8 +62,8 @@ public partial class BoardCheck : Node
         _t += delta;
         if (_done) return;
         if (_role == "server") ServerTick();
-        else if (_role == "a") ATick();
-        else BTick();
+        else if (_role == "a") { ATick(); LogDisplay(); }
+        else { BTick(); LogDisplay(); }
         if (_t > 900 && _role != "server") Finish(false, $"timed out at stage {_stage}");
     }
 
@@ -286,6 +286,30 @@ public partial class BoardCheck : Node
             return frame.GlobalTransform.Orthonormalized() * local;
         }
         return null;
+    }
+
+    // ---- a and b: what the bus's display shows at the stop (#2105 B3) ----
+
+    private readonly Dictionary<string, double> _openSince = new();
+    private readonly HashSet<string> _displayLogged = new();
+
+    /// <summary>
+    /// Once per bus: what its next-stops display shows 3 s after its doors opened at the stop, both peers near it; the script
+    /// compares A's line with B's (the same stops, minutes within one).
+    /// </summary>
+    private void LogDisplay()
+    {
+        if (TransitService.Instance is not { } service) return;
+        foreach (var h in DeckHosts.All)
+        {
+            if (h is not TrafficDeckHost { Display: { } display } host || _displayLogged.Contains(host.DeckKey)) continue;
+            if (service.RecordOf(host.DeckKey) is not { Doors: TransitDwell.Phase.Open } rec || rec.NextStop != Stop) continue;
+            if (!_openSince.TryGetValue(host.DeckKey, out double since)) { _openSince[host.DeckKey] = _t; continue; }
+            if (_t - since < 3 || display.Shown is not { } v) continue;
+            _displayLogged.Add(host.DeckKey);
+            var next = string.Join(", ", v.Next.Select(n => $"{n.Name} {n.Minutes}'"));
+            Log($"display {host.DeckKey} at stop {rec.NextStop}: line {v.Line.Number} to {v.Destination}; {next}; terminus {v.Last.Name} {v.Last.Minutes}' (+{v.Last.Connections.Length} lines), delay {rec.DelaySeconds} s");
+        }
     }
 
     // ---- b: watches A ride ----

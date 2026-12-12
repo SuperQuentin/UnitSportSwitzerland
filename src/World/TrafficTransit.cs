@@ -36,7 +36,7 @@ public sealed class TrafficTransit : Traffic.IBoarding
 
     private static TransitService.Vehicle? Of(uint id) => TransitService.Instance?.OfKey(TrafficDeckHost.KeyOf(id));
 
-    public void Arrived(uint id, int stop, double departAt)
+    public void Arrived(uint id, int stop, double departAt, double late)
     {
         if (TransitService.Instance is not { } service) return;
         var v = Of(id);
@@ -50,11 +50,17 @@ public sealed class TrafficTransit : Traffic.IBoarding
                 LineOf(Traffic.BusLines[bus.Line]));
         }
         v.Arrived(stop, departAt);
+        v.SetDelay(late);
     }
 
     public bool MayLeave(uint id) => Of(id)?.MayLeave ?? true;
 
-    public void Departing(uint id, int next) => Of(id)?.Departing(next);
+    public void Departing(uint id, int next, double late)
+    {
+        if (Of(id) is not { } v) return;
+        v.Departing(next);
+        v.SetDelay(late);
+    }
 
     public bool Boarded(uint id) => Of(id)?.Boarded ?? false;
 
