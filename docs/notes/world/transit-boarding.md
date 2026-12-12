@@ -79,5 +79,16 @@ timetabled buses and trams after #2062's P6, trains later.
   bus) within 0.3 m of a door step box: standing in the doorway holds it (up to `HoldMax` past the time). A player
   *outside* on the step is not aboard (the step lies outside the wall, past the `Aboard` box) and does not hold it yet.
   `tools/boardnetcheck.sh stops` (`--boardstops`): passed, asked, held, off onto the pavement, B sees the lamp.
+- **B3, on-board information** ([#2105](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2105)): the bus's
+  `NextStopsDisplay` (#2071, already in the model) is fed on every peer by `TrafficDeckHost._Process` once a second within
+  40 m of the camera, drawn only when it changes: `LiveTrip.View` (pure, `LiveTripTests`) gives the next three stops before the
+  terminus and the terminus with its minutes, this run's timetable (`LiveTrip.Repeat` finds the hour from the record's next
+  stop and delay) plus the record's `DelaySeconds`, and the terminus's connections (`LiveTrip.Connections`: the other bus and
+  tram lines naming that stop). The server sets the delay from the driver: `IBoarding.Arrived`/`Departing` take how late it
+  is (`now` minus the timetable's arrival or departure). Before a bus registers (its first stop) its display shows the trip
+  on time. The arrival gong (`TransitSounds.Arrival`, three rising notes) as the doors start to open. The stops'
+  `CountdownBoard`s add `TransitService.LineDelay` (the least delay of the line's vehicles on the contract, never below 0) to
+  their minutes. `boardnetcheck.sh` compares what A's and B's displays show at the stop (the same stops; minutes may differ
+  by one, the peers' minutes turning at different frames). The stop's name spoken aloud is not done (no voice synthesis).
 - **Not yet** (later phases of the plan): the terminus turn (a boarded bus waits at its terminus instead of becoming its
-  next trip back), a player outside on a step holding the doors, NPC passengers, fares, the on-board display, the walk up the door on the steamer's gangways with its captain (#379 plugs in through `Hosted`).
+  next trip back), a player outside on a step holding the doors, NPC passengers, fares, the walk up the door on the steamer's gangways with its captain (#379 plugs in through `Hosted`).

@@ -19,7 +19,9 @@ server's timetabled buses boarded (`TrafficDeckHost`, `TrafficTransit`), in PR
 [#2214](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2214). B2, stops and doors (request stops, waiting riders,
 passed stops, kneeling, lamp and chimes, `request_stop`), on `feat/2105-bus-stops`; **the terminus turn is moved to a later
 phase**: a boarded bus waits at its terminus until its riders are off (nobody is thrown out), and the next trip back is a
-new bus. B3-B6 next.
+new bus. B2 merged (PR [#2215](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2215)). B3, the on-board display
+from the live trip, the arrival gong and the stops' boards on the live delay, on `feat/2105-board-info` (the stop name
+spoken is left out: no voice synthesis). B4-B6 next.
 
 **Found while starting B1**: the rider's place aboard is already on the wire. A deck walker replicates `DeckOn` (`v:` +
 a vehicle's name, or a host player's id), `DeckSection`, `DeckPos` and `DeckYaw`, and every other peer draws it on its

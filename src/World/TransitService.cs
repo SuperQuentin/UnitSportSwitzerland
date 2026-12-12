@@ -339,6 +339,18 @@ public partial class TransitService : Node
     /// <summary>Every peer: a vehicle's last record, or null.</summary>
     public TransitRecord? RecordOf(string deckKey) => _records.TryGetValue(deckKey, out var r) ? r : null;
 
+    /// <summary>
+    /// How late line <paramref name="line"/> runs (#2105 B3, the stops' boards): the least delay among its vehicles on the contract,
+    /// never below 0 (a board never shows a bus sooner than its time), 0 when none is. Every peer, from the records.
+    /// </summary>
+    public double LineDelay(string line)
+    {
+        double least = double.MaxValue;
+        foreach (var r in _records.Values)
+            if (r.Line == line && r.DelaySeconds < least) least = r.DelaySeconds;
+        return least == double.MaxValue ? 0 : System.Math.Max(0, least);
+    }
+
     /// <summary>The deck key a deck's host goes by (what <c>DeckOn</c> says aboard it).</summary>
     public static string KeyOf(Node3D host) => host switch
     {

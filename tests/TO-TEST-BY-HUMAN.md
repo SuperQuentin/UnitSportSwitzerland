@@ -1743,3 +1743,11 @@ A server with `--servertraffic --busline fixture` on `--world fixture --chunks f
 - [ ] Standing at a pole, E (pad Y; VR grip at the pole) asks for the stop the same way; away from the poles, E does nothing.
 - [ ] Stand in the middle doorway past the departure time → the doors stay open (up to 10 s); step out and they close.
 - [ ] The beeps and the bell are in the sound player (`--sounds`).
+
+## Bus next-stops display ([#2105](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2105) B3)
+
+The same setup as "Bus stops and doors":
+- [ ] Aboard, the screen behind the driver shows the line, its destination, the next three stops with minutes counting down and the terminus; it reads well from a seat (Cartoon).
+- [ ] As the bus stands at a stop: three rising notes as the doors open; the stop just served leaves the list.
+- [ ] A late bus (block it with a car for a minute): the screen's minutes and the stop's countdown board both run late, the second client's the same.
+- [ ] The gong is in the sound player (`--sounds`).

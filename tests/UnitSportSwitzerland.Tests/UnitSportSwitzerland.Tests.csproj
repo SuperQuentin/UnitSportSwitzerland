@@ -406,6 +406,7 @@
     <Compile Include="..\..\src\World\SunPath.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\AirLift.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Stops\StopTimes.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Stops\LiveTrip.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\Wading.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\CmdArgs.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\CinemaVideo.cs" Link="Game\%(Filename)%(Extension)" />
