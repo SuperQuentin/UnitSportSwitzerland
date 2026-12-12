@@ -49,6 +49,11 @@ public static partial class TileRewriter
         private readonly Dictionary<(string Uuid, int Part), List<OsmNodesReader.Entry>> _byFrom = new();
         /// <summary>The conditional ones (#2231): the lane graph keeps the move, the end record carries the ban and its windows.</summary>
         private readonly Dictionary<(string Uuid, int Part), List<OsmNodesReader.Entry>> _timed = new();
+        /// <summary>No turn on red (#2231: <c>no_right_turn_on_red</c>, <c>no_red_turn</c>): not a ban, the approach's flag.</summary>
+        private readonly Dictionary<(string Uuid, int Part), List<OsmNodesReader.Entry>> _redTurn = new();
+
+        /// <summary>A no-turn-on-red row's value (#2231): it bans no move, so it is never read as a <c>no_*</c> ban.</summary>
+        public static bool IsRedTurn(string value) => value is "no_right_turn_on_red" or "no_red_turn" or "no_turn_on_red";
 
         public static Restrictions? From(OsmNodesReader? nodes)
         {
@@ -58,12 +63,17 @@ public static partial class TileRewriter
             {
                 // a conditional one (#2217: rush-hour bans) holds only at times: the lane graph keeps the move (#2231: TimedBans)
                 if (e.Kind != OsmNodesReader.NodeKind.Restriction || e.ToUuid.Length == 0) continue;
-                var into = e.Conditional ? r._timed : r._byFrom;
+                var into = IsRedTurn(e.Value) ? r._redTurn : e.Conditional ? r._timed : r._byFrom;
                 if (!into.TryGetValue((e.Uuid, e.Part), out var list)) into[(e.Uuid, e.Part)] = list = new();
                 list.Add(e);
             }
             return r;
         }
+
+        /// <summary>Whether OSM forbids turning on red from arm <paramref name="from"/> of a junction (#2231).</summary>
+        public bool NoTurnOnRed(Junction j, int from, RoadNetwork net) =>
+            _redTurn.Count > 0 && net.Links[j.Arms[from].LinkId].Tag is Source { Key: { } key } && _redTurn.TryGetValue((key.Uuid, key.Part), out var list)
+            && list.Any(e => new Vec2(e.E, e.N).DistanceTo(j.Centre) <= Reach);
 
         /// <summary>
         /// The bans that hold only at times from arm <paramref name="from"/> of a junction (#2231), one per window set: a

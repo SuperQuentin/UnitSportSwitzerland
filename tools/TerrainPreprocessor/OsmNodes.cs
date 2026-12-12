@@ -46,6 +46,12 @@ public static class OsmNodes
         "no_left_turn", "no_right_turn", "no_straight_on", "no_u_turn", "only_left_turn", "only_right_turn", "only_straight_on",
     ];
 
+    /// <summary>
+    /// No turn on red from the from-way (#2231, read only for the OSM-only regions): <c>restriction=no_right_turn_on_red</c>
+    /// (North American tagging), <c>no_red_turn</c> and <c>no_turn_on_red</c>. Not a ban: the turn stays allowed on green.
+    /// </summary>
+    public static readonly HashSet<string> RedTurnValues = ["no_right_turn_on_red", "no_red_turn", "no_turn_on_red"];
+
     /// <summary>Highways that make a junction: a signal on a node where these meet is the junction's own signal.</summary>
     private static readonly HashSet<string> CarHighways =
     [
@@ -212,7 +218,7 @@ public static class OsmNodes
             if (!inRegion) { stats.RestrictionsOutside++; continue; }
             stats.Restrictions++;
             if (via.Any(m => m.Type == PbfReader.MemberType.Way)) { stats.RestrictionsViaWay++; continue; }
-            if (!RestrictionValues.Contains(value)) { stats.RestrictionsOther++; continue; }
+            if (!RestrictionValues.Contains(value) && !(controls && RedTurnValues.Contains(value))) { stats.RestrictionsOther++; continue; }
             if (viaNode is not { } v || from == 0 || to == 0)
             {
                 stats.RestrictionsUnmatched++;

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using UnitSport.Terrain.Format;
 using UnitSport.Tools.RoadGen.Geometry;
+using UnitSport.Tools.RoadGen.Junctions;
 using UnitSport.Tools.RoadGen.Network;
 using UnitSport.Tools.RoadGen.Rewrite;
 
@@ -108,11 +109,13 @@ public static class CubeNetworkStage
         // one frame at a time writes each as it is done; side by side, every frame is written at the end in the driver's
         // order: a written bundle's entries move, and the other frames read their margins' heights from it meanwhile
         var done = new System.Collections.Concurrent.ConcurrentDictionary<CubeKey, Dictionary<CubeKey, List<LeafSection>>>();
+        var controls = new ControlPlanner.Stats();   // #2231: the junction control decided, over every frame
         Parallel.ForEach(driver.Frames, new ParallelOptions { MaxDegreeOfParallelism = framesParallel }, plan =>
         {
             var fs = Stopwatch.StartNew();
             var loop = new FrameTileLoop(plan, driver.LeafLevel, heights, raw, chunks, data, gantries, options, block, totals, lv95Ground);
             var stats = TileRewriter.Run(loop, options, _ => { });
+            lock (controls) controls.Add(stats.Network.Priority.Controls);
             if (framesParallel == 1)
             {
                 writer.WriteFrame(plan.Cell, loop.Sections);
@@ -138,6 +141,7 @@ public static class CubeNetworkStage
         Console.WriteLine($"cube network: {totals.Tiles:N0} leaves with roads, {totals.Segments:N0} segments, {totals.Junctions:N0} junction records, "
             + $"{totals.Signals:N0} signals, {totals.Approaches:N0} approaches, {totals.Paint:N0} paint; {sw.Elapsed.TotalSeconds:F0} s, "
             + $"peak {Process.GetCurrentProcess().PeakWorkingSet64 / 1e9:F1} GB");
+        Console.Write(controls.Format());
         return 0;
     }
 
