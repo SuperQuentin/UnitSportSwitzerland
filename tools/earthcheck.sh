@@ -5,6 +5,8 @@
 #   GODOT=<exe> LEAVES=D:/UnitSportSwitzerland/test_b3/b4/terrain_chunks_cube [CHUNKS=] [AT=E,N] [TRAVEL=m] tools/earthcheck.sh [border]
 # TRAVEL: a long drive across several of the frame's turning re-anchors (#1512, one every 3 km; default 4.5 km, one),
 # back and forth along the same 4.5 km
+# RULES=ontario: the leaf under the start must say that rules profile, and under the real sun the clock read there must
+# be its zone (#2216; the run then takes --sun real, a summer date and 18:00 Swiss time, noon in Toronto)
 # output in test_output/earthcheck.log
 . "$(dirname "$0")/lib/guard.sh"
 GODOT=${GODOT:-godot}
@@ -23,7 +25,8 @@ UD="$OUT/userdata_earthcheck"
 ( guard_test_userdata "$UD" ) >/dev/null 2>&1
 if _guard_windows; then UDENV=(env APPDATA="$(cygpath -w "$(cd "$UD" && pwd)")"); else UDENV=(env XDG_DATA_HOME="$(cd "$UD" && pwd)"); fi
 guard_run $((420 + TRAVEL / 30)) "$OUT/earthcheck.log" "${UDENV[@]}" "$GODOT" --headless --path . -- --frame earth --earthcheck \
-  --leaves "$LEAVES" --chunks "$CHUNKS" --at "$AT" --earthtravel "$TRAVEL" ${BARE:+--earthbare}
+  --leaves "$LEAVES" --chunks "$CHUNKS" --at "$AT" --earthtravel "$TRAVEL" ${BARE:+--earthbare} \
+  ${RULES:+--earthrules "$RULES" --sun real --date 2027-07-15 --time 18}
 code=$?
 grep -a "\[earthcheck\]" "$OUT/earthcheck.log" | tail -20
 exit $code
