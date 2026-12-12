@@ -15,12 +15,13 @@ PORT=${PORT:-7874}
 WORLD=(--world fixture --chunks fixture:junction --date 2027-07-15 --systems network,physics,traffic)
 # BUS=1: the fixture's timetabled bus line too (#2062 P6), the clients 420 s for a trip to pass its stops
 CT=240
-if [ -n "${BUS:-}" ]; then WORLD+=(--busline fixture); CT=$((240 + ${BUS_SECONDS:-420})); fi
+# (--noknock: the fixture run's knock and parked car (#2211) only, never with buses or trams)
+if [ -n "${BUS:-}" ]; then WORLD+=(--busline fixture --noknock); CT=$((240 + ${BUS_SECONDS:-420})); fi
 if [ -n "${TRAM:-}" ]; then
   if [ -z "${CHUNKS:-}" ]; then echo "[trafficnet] RESULT: FAILED (TRAM=1 needs CHUNKS=<tiles with tram lines>)"; exit 1; fi
   # central Geneva by default (trams 12, 15, 17, 18); the clients' own trams stop with the server's first packet. The server's
   # traffic runs on the leaves (the earth frame, CHUNKS' _cube sibling or --leaves), never on --frame flat
-  WORLD=(--globe off --chunks "$CHUNKS" --at "${TRAM_AT:-2500100,1117500}" --date 2027-07-15 --time 12)
+  WORLD=(--globe off --chunks "$CHUNKS" --at "${TRAM_AT:-2500100,1117500}" --date 2027-07-15 --time 12 --noknock)
   [ -n "${TRANSIT:-}" ] && WORLD+=(--transit-dir "$TRANSIT")
   # the server the ground and the traffic; the clients only draw what it sends (three Geneva worlds overrun a 16 GB PC)
   # --seconds: the clients' run from their first cars; the server's outlasts them (it ends once both have left)
@@ -39,7 +40,13 @@ tc_stop
 grep -ah "\[servertraffic\]" "$OUT/trafficnet_server.log" | tail -3
 grep -ah "\[servertraffic\] .*bus lines" "$OUT/trafficnet_server.log" | head -1
 grep -ah "\[trafficnetcheck [ab]\] \(RESULT\|bytes\|.*door\)" "$OUT/trafficnet_A.log" "$OUT/trafficnet_B.log"
-if tc_ok 2 "$OUT/trafficnet_A.log" "$OUT/trafficnet_B.log" \
+# the fixture run (#2062 P5): the server's cars stop short of a parked car
+PARK=ok
+if [ -z "${TRAM:-}${BUS:-}" ]; then
+  grep -ah "\[trafficnetcheck server\] park:" "$OUT/trafficnet_server.log"
+  grep -aq "\[trafficnetcheck server\] park: ok" "$OUT/trafficnet_server.log" || PARK=
+fi
+if [ -n "$PARK" ] && tc_ok 2 "$OUT/trafficnet_A.log" "$OUT/trafficnet_B.log" \
    && python tools/trafficnetcheck.py "$OUT/trafficnet_server.log" "$OUT/trafficnet_A.log" "$OUT/trafficnet_B.log"; then
   echo "[trafficnetcheck] RESULT: ok"; exit 0
 fi
