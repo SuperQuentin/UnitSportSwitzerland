@@ -126,9 +126,21 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
   (`Traffic.PathSteps` half seconds, built once a frame per car and reused), `Holding` from the motion's flags.
 - The check's clients ask the four readers at each instant with cars drawn near and fail when they miss (2 % allowed).
 
+## Knocks and parked cars (P5b, #2211)
+
+- A traffic car, bus or tram knocks a player on foot over as any vehicle does (before, no traffic car ever did, the client's own
+  included: `KnockedByVehicle` counted only `VehicleBody` and drivers). The owner judges it: `Traffic.VehicleNear` opens the
+  shape query, `Traffic.VelocityOf(body)` gives the hitter's motion, from the client's own sim or the server's as drawn.
+- The server's region sims mind the parked and driverless `VehicleBody`s within 400 m of their players
+  (`ServerTraffic.ParkedNear`, once a second, `Host.Parked`): standing obstacles, so their cars stop short of a car left on the
+  road. A driven vehicle is its driver's body, already an obstacle.
+- The fixture check: a steps half a second ahead of a server car faster than 8 m/s and must be knocked over (the samples after its
+  step are left out: the cars brake for its body); the server places a car 40 m ahead of one of its cars near a player, which
+  must stand still short of it within 20 s (`park: ok`). A car far from every player went to sleep in its container (#689).
+
 ## Not yet
 
 - P4: trains, walkers and riders (trams are in).
-- P5: knocks, the server's cars stopping for a client's car, `ClearAround` as a server request, the traffic tool and the
+- P5: a stopped player's car hit by traffic (it only depenetrates, no damage), `ClearAround` as a server request, the traffic tool and the
   debug views on the server's state, the movie recorder from the view, a race through server traffic.
 - Server traffic on the generated ground.
