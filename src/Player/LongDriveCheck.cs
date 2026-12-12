@@ -74,10 +74,9 @@ public partial class LongDriveCheck : Node
     public override void _Ready()
     {
         _startMs = Time.GetTicksMsec();
-        if (CmdArgs.Value("--to")?.Split(',') is [var te, var tn]
-            && double.TryParse(te, NumberStyles.Float, CultureInfo.InvariantCulture, out double e)
-            && double.TryParse(tn, NumberStyles.Float, CultureInfo.InvariantCulture, out double n))
-            _to = GlobalPos.FromLv95(e, n, 0);
+        // --to as --at: E,N in LV95 notation or lat,lon (#2217: a drive across London, Ontario)
+        if (SpawnPoint.ParseLv95("--to") is { } dest)
+            _to = GlobalPos.FromLv95(dest.E, dest.N, 0);
         // places known blocked (--avoid E,N;E,N, LV95 notation): planned round from the start, as one found on the way
         foreach (var place in (CmdArgs.Value("--avoid") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
             if (place.Split(',') is [var ae, var an]
