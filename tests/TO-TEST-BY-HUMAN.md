@@ -175,6 +175,7 @@ On a region rewritten with #2063 phase 5 (an E: copy until D: is), `--frame flat
 
 - [ ] Walk from the station's underpass stairs or a ramp onto a platform: you stand on its top, walk its length, step down its sloped end; never sink into it or float over it.
 - [ ] The white line runs 80 cm from the edge along the track, the coping along the edge; a train (#71 later) would not overlap the edge.
+- [ ] Each platform has one SBB clock over its middle line, near its middle: hung from the canopy on a covered one, on a grey post on an open one; its hands show the game's time and the red second hand sweeps, then waits at 12. None stands inside a building or a canopy column.
 
 [#2099](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2099), [#2087](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2087))
 

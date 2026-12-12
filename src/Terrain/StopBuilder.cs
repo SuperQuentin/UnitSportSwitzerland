@@ -34,10 +34,14 @@ public static class StopBuilder
         }
     }
 
-    /// <summary>A stop's totem: where it stands in the tile, the way its face looks (horizontal), and the pole it is without data.</summary>
-    public readonly record struct Spot(Vector3 Foot, Vector3 Front, StopPiece Pole);
+    /// <summary>
+    /// A stop's totem: where it stands in the tile, the way its face looks (horizontal), and the pole it is without data. Or a
+    /// platform's station clock (<paramref name="Clock"/>, #2087): its centre, the track's direction (its faces look along it)
+    /// and its stem (<see cref="Rail.RailPlatformBuilder.ClockSpot"/>).
+    /// </summary>
+    public readonly record struct Spot(Vector3 Foot, Vector3 Front, StopPiece Pole, bool Clock = false, float Stem = 0f);
 
-    /// <summary>The tile's totems, null when it has none.</summary>
+    /// <summary>The tile's totems and its platforms' clocks (nodes of their own, their hands turn), null when it has none.</summary>
     public static Spot[]? Spots(RoadTile tile)
     {
         List<Spot>? spots = null;
@@ -47,6 +51,8 @@ public static class StopBuilder
             var (foot, front, _) = Frame(p);
             (spots ??= new()).Add(new Spot(foot, front, p.Type == PointPropType.TramStop ? StopPiece.TramPole : StopPiece.BusPole));
         }
+        foreach (var c in Rail.RailPlatformBuilder.Clocks(tile))
+            (spots ??= new()).Add(new Spot(c.Centre, c.Along, StopPiece.BusPole, Clock: true, Stem: c.Stem));
         return spots?.ToArray();
     }
 

@@ -73,12 +73,12 @@ public partial class SteamerSigns : Node
             string name = side > 0 ? "LineSignPort" : "LineSignStarboard";
             if (visual.GetNodeOrNull<Label3D>(name) is not { } label)
             {
-                label = new Label3D
+                label = Styles.ZoomRanges.Track(new Label3D
                 {
                     Name = name, FontSize = 96, PixelSize = 0.012f, OutlineSize = 18, Modulate = Colors.White,
                     OutlineModulate = new Color(0.07f, 0.16f, 0.36f), Shaded = false, DoubleSided = false,
                     VisibilityRangeEnd = Range,
-                };
+                });
                 // on the paddle box's face, outboard, its text read from the side
                 label.Position = BoatMeshBuilder.Flip(new Vector3(side * (SteamerMeshBuilder.BoxOut + 0.06f), SteamerMeshBuilder.BoxTop - 1.1f,
                     SteamerMeshBuilder.Z(SteamerMeshBuilder.FunnelAt)));

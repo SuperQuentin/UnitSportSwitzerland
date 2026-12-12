@@ -116,7 +116,12 @@
   outline, which can lie inside a train), From/To cut to the segment (a platform running into the next tile).
 - **Furniture** along the first edge, 2.5 m back (at most half the width): an SBB name board (`StationName`) every 60 m and a bench
   between, the track number (`Ref`) at both ends; a `Covered` platform gets a canopy (columns every 10 m down its middle, a roof slab).
-  The clock (a node) is not placed yet.
+- **Clocks**: one a platform (`RailPlatformBuilder.ClockOf`): on its middle line over the first edge 40 m or longer, at 19 m past a
+  multiple of 60 m from the edge's start nearest its middle (clear of boards, benches and canopy columns); faces along the track.
+  Hung 0.9 m from the canopy on a covered platform, else on a 2.9 m post in the platform mesh. A node each (`RailClock`, its hands
+  turn), placed with the stop totems (`StopBuilder.Spots` -> `ChunkNode.SetStops`, `Spot.Clock`). Meshes shared by every
+  clock; drawn and turned within `RailClock.TileRange` (250 m) of the camera. `--switchshots` also shoots the two nearest clocks.
+  Lausanne: 10 clocks; one end of a platform lies under a building mass from the data, its clock half inside it.
 - **Seen**: Lausanne on #2063's E: copy (`--frame flat --at 2537800,1152000 --shot 110,485,50,-25,0,...`): the islands, their lines and
   canopies.
 
