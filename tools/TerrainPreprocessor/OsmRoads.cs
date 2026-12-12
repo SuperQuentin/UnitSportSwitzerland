@@ -30,21 +30,8 @@ public static class OsmRoads
     /// <summary>A one-way way is one carriageway of a divided road when the other runs the other way this close (as the design import's, #2090).</summary>
     private const double DualMinM = 2.0, DualMaxM = 40.0;
 
-    /// <summary>
-    /// Ontario's lane widths (#2217), where OSM gives no <c>width</c>. The Ontario Traffic Manual sets no lane widths
-    /// (Book 11 marks lanes, it does not size them); the province's municipal guideline is the City of Toronto's Lane
-    /// Widths Guideline v3.0 (2025), built on TAC's Geometric Design Guide for Canadian Roads:
-    /// <list type="bullet">
-    /// <item>a curb lane at 50 km/h or less: target 3.3 m (Table 2); at 60 km/h or more: 3.3–3.5 m (Table 2), 3.5 m where possible;</item>
-    /// <item>a through lane: 3.0–3.3 m at 50 km/h or less, 3.0–3.5 m at 60 km/h or more (Table 5);</item>
-    /// <item>a bus lane: 3.3–3.5 m (Table 11).</item>
-    /// </list>
-    /// One width a road: 3.3 m at 50 km/h or less, 3.5 m above. Motorways and ramps keep the network stage's own lanes.
-    /// </summary>
-    public static double OntarioLaneM(int kmh) => kmh >= 60 ? 3.5 : 3.3;
-
-    /// <summary>The lane widths a run uses: Ontario's (<see cref="OntarioLaneM"/>), or none (the class widths, as the Swiss build).</summary>
-    public enum Lanes { Classes, Ontario }
+    // Lane widths where OSM gives no width come from the region's rules profile (RulesProfile.Lanes: Ontario's from the
+    // City of Toronto's Lane Widths Guideline, cited there; none for Switzerland, whose class widths stay).
 
     /// <summary>A part of an OSM way inside the region: its key, plan on the region's plane, node ids, tags and what it is.</summary>
     public sealed class Part
@@ -87,6 +74,8 @@ public static class OsmRoads
         public required List<OsmRail.Point> RailPoints { get; init; }
         public required List<PbfReader.Relation> Relations { get; init; }
         public required Dictionary<long, (double E, double N)> Nodes { get; init; }
+        /// <summary>The region's rules (#2216): its lane widths (<see cref="RulesProfile.Lanes"/>) and its unposted limits.</summary>
+        public required RulesProfile Rules { get; init; }
         public readonly SortedDictionary<string, int> Skipped = new(StringComparer.Ordinal);
         public int Divided, Bridges, Tunnels;
     }
@@ -102,7 +91,7 @@ public static class OsmRoads
     /// (each way's runs of nodes inside the box are its parts), signal, crossing, stop and rail nodes, and turn restrictions;
     /// every point on a transverse Mercator centred on the box (scale 1 there: true metres within 2 ppm over 20 km).
     /// </summary>
-    public static Region Load(string pbf, (double S, double W, double N, double E) box, Lanes lanes, int jobs)
+    public static Region Load(string pbf, (double S, double W, double N, double E) box, RulesProfile rules, int jobs)
     {
         var clock = Stopwatch.StartNew();
         var inv = CultureInfo.InvariantCulture;
@@ -131,7 +120,7 @@ public static class OsmRoads
         var region = new Region
         {
             Pbf = pbf, Crs = crs, Plane = plane, Box = box, Roads = [], Rails = [], Platforms = [], Nodes = nodes,
-            Points = [], RailPoints = [], Relations = data.Relations,
+            Points = [], RailPoints = [], Relations = data.Relations, Rules = rules,
         };
         foreach (var w in data.Ways)
         {
@@ -173,7 +162,7 @@ public static class OsmRoads
             if (OsmNodes.IsRowNode(t.Tags) || OsmNodes.IsControl(t.Tags)) region.Points.Add(new OsmNodes.Point(t.Id, e, n, t.Tags));
         }
 
-        Prepare(region, lanes);
+        Prepare(region);
         Console.WriteLine($"  {region.Roads.Count:N0} road and {region.Rails.Count:N0} track parts ({region.Divided:N0} divided carriageways, "
             + $"{region.Bridges:N0} bridge and {region.Tunnels:N0} tunnel parts), {region.Platforms.Count:N0} platforms, {region.Points.Count:N0} road nodes, "
             + $"{region.Relations.Count:N0} restrictions; read {readSec:F0} s, total {clock.Elapsed.TotalSeconds:F0} s");
@@ -183,19 +172,19 @@ public static class OsmRoads
     // ---- what a way is -------------------------------------------------------------------------
 
     /// <summary>What each road is, its mapped sidewalks, which one-ways are one carriageway of two, then the structures' heights.</summary>
-    private static void Prepare(Region region, Lanes lanes)
+    private static void Prepare(Region region)
     {
         var sidewalks = region.Roads.Where(p => p.Tags.GetValueOrDefault("footway") == "sidewalk").ToList();
-        region.Roads.RemoveAll(p => !Classify(p, lanes, region.Skipped));
+        region.Roads.RemoveAll(p => !Classify(p, region.Rules.Lanes, region.Skipped));
         Sidewalks(region.Roads, sidewalks);
         foreach (var p in region.Rails) ClassifyRail(p);
-        MarkDivided(region, lanes);
+        MarkDivided(region);
         Structures(region, region.Roads);
         Structures(region, region.Rails);
     }
 
     /// <summary>A road part's class, surface, flags, width and attributes; false (counted) when it is no road of the network.</summary>
-    internal static bool Classify(Part p, Lanes lanes, SortedDictionary<string, int>? skipped = null)
+    internal static bool Classify(Part p, LaneWidths? lanes, SortedDictionary<string, int>? skipped = null)
     {
         var t = p.Tags;
         var way = new DesignWay(p.Id, p.Refs, t);
@@ -260,18 +249,18 @@ public static class OsmRoads
     };
 
     /// <summary>
-    /// The carriageway's width (cm) the network stage starts from (#2217): OSM's <c>width</c>, else with the Ontario lanes
-    /// an ordinary car road's lanes × <see cref="OntarioLaneM"/> (its OSM <c>lanes</c>, else one each way, one on a one-way);
+    /// The carriageway's width (cm) the network stage starts from (#2217): OSM's <c>width</c>, else with a profile's lane widths
+    /// (<see cref="RulesProfile.Lanes"/>) an ordinary car road's lanes × its lane width (its OSM <c>lanes</c>, else one each way, one on a one-way);
     /// 0 (the class width) otherwise. Motorways, expressways and ramps are sized from their lanes by the network stage.
     /// </summary>
-    internal static ushort WidthCm(Dictionary<string, string> t, RoadClass cls, sbyte oneWay, Lanes lanes)
+    internal static ushort WidthCm(Dictionary<string, string> t, RoadClass cls, sbyte oneWay, LaneWidths? lanes)
     {
         if (OsmClasses.Metres(t.GetValueOrDefault("width")) is { } w and > 1 and < 40) return (ushort)Math.Round(w * 100);
-        if (lanes != Lanes.Ontario || cls > RoadClass.Lane || RoadCrossSection.IsHighSpeed(cls)) return 0;
+        if (lanes is not { } widths || cls > RoadClass.Lane || RoadCrossSection.IsHighSpeed(cls)) return 0;
         int count = OsmClasses.Int(t.GetValueOrDefault("lanes")) ?? 0;
         if (count <= 0) count = oneWay != 0 ? 1 : 2;
         int kmh = int.TryParse(OsmSpeed.Kmh(t.GetValueOrDefault("maxspeed")), NumberStyles.None, CultureInfo.InvariantCulture, out int k) ? k : 50;
-        return (ushort)Math.Round(Math.Min(count, 8) * OntarioLaneM(kmh) * 100);
+        return (ushort)Math.Round(Math.Min(count, 8) * widths.At(kmh) * 100);
     }
 
     /// <summary>A track: its gauge, tram, siding and street running, as the TLM extractor flags a rail row (#2063).</summary>
@@ -297,8 +286,9 @@ public static class OsmRoads
     /// every motorway carriageway too; links and rings never. Their width: their lanes × the lane width, as #2153 sizes an
     /// imported design's (the network stage leaves a divided ordinary road at its segment's width).
     /// </summary>
-    private static void MarkDivided(Region region, Lanes lanes)
+    private static void MarkDivided(Region region)
     {
+        var lanes = region.Rules.Lanes;
         // service roads' one-way pairs are drive-through loops and lot lanes, not carriageways
         static string Family(string h) => h.EndsWith("_link", StringComparison.Ordinal) || h is "service" or "track" ? "" : h is "trunk" or "motorway" ? "fast" : h;
         var candidates = region.Roads.Where(p => p.Attr.OneWay != 0 && !p.Attr.Has(RoadAttrFlags.Roundabout) && p.Cls <= RoadClass.Lane
@@ -355,12 +345,12 @@ public static class OsmRoads
             p.Flags |= RoadFlags.Divided;
             region.Divided++;
             float width = RoadFormat.WidthFor(p.Cls, p.Flags);
-            if (lanes == Lanes.Ontario && !RoadCrossSection.IsHighSpeed(p.Cls) && OsmClasses.Metres(p.Tags.GetValueOrDefault("width")) is null)
+            if (lanes is { } widths && !RoadCrossSection.IsHighSpeed(p.Cls) && OsmClasses.Metres(p.Tags.GetValueOrDefault("width")) is null)
             {
                 int count = OsmClasses.Int(p.Tags.GetValueOrDefault("lanes")) ?? 0;
                 if (count <= 0) count = 2;
                 int kmh = int.TryParse(OsmSpeed.Kmh(p.Tags.GetValueOrDefault("maxspeed")), NumberStyles.None, CultureInfo.InvariantCulture, out int k) ? k : 50;
-                width = (float)Math.Max(width, Math.Min(count, 6) * OntarioLaneM(kmh));
+                width = (float)Math.Max(width, Math.Min(count, 6) * widths.At(kmh));
             }
             p.Width = width;
         }
@@ -564,8 +554,8 @@ public static class OsmRoads
             // (footway=sidewalk is skipped), so the road draws it, as the design import does (#2090)
             if (row.SidewalkLeft == "separate" || (row.SidewalkLeft == "" && region.Roads[i].WalkLeft)) row = row with { SidewalkLeft = "yes" };
             if (row.SidewalkRight == "separate" || (row.SidewalkRight == "" && region.Roads[i].WalkRight)) row = row with { SidewalkRight = "yes" };
-            // a limit OSM gives as a type alone, or a 400-series highway with none (OsmSpeed.OntarioDefault)
-            string fallback = OsmSpeed.OntarioDefault(ways[i].Tags.GetValueOrDefault("maxspeed:type"), ways[i].Tags.GetValueOrDefault("highway"));
+            // a limit OSM gives as a type alone, or a motorway with none: the profile's (OsmSpeed.Default)
+            string fallback = OsmSpeed.Default(region.Rules, ways[i].Tags.GetValueOrDefault("maxspeed:type"), ways[i].Tags.GetValueOrDefault("highway"));
             if (row.MaxSpeedFwd == "") row = row with { MaxSpeedFwd = fallback };
             if (row.MaxSpeedBwd == "") row = row with { MaxSpeedBwd = fallback };
             rows.Add(row);
@@ -692,8 +682,9 @@ public static class OsmRoads
         {
             Pbf = "selfcheck.osm.pbf", Crs = "tm:43,-81,1,0,0:wgs84", Plane = plane, Box = (lat0, lon0, lat1, lon1), Roads = roads, Rails = [],
             Platforms = [], Points = [stop], RailPoints = [], Relations = [ban], Nodes = nodes,
+            Rules = RulesProfile.Ontario,
         };
-        Prepare(region, Lanes.Ontario);
+        Prepare(region);
 
         Expect(region.Roads.All(p => p.Tags.GetValueOrDefault("footway") != "sidewalk"), "the sidewalk way is left out");
         Expect(west.WalkLeft && !west.WalkRight, $"the west street's mapped sidewalk is on its left (left {west.WalkLeft}, right {west.WalkRight})");

@@ -115,13 +115,32 @@ public class TurnLanesTests
     public void Osm_maxspeed_reads_as_kmh(string? tag, string kmh) =>
         Assert.Equal(kmh, UnitSport.Tools.Preprocessor.OsmSpeed.Kmh(tag));
 
-    /// <summary>#2217: an Ontario way with no number takes its maxspeed:type, else 100 on a 400-series motorway, else the class default.</summary>
+    /// <summary>
+    /// #2217, #2216: a way with no number takes its maxspeed:type, else its profile's motorway limit on a motorway (Ontario's
+    /// 400-series 100, Switzerland's 120), else the class default.
+    /// </summary>
     [Theory]
-    [InlineData("CA:ON:urban", "residential", "50")]
-    [InlineData("CA:ON:rural", "secondary", "80")]
-    [InlineData("sign", "motorway", "100")]
-    [InlineData(null, "motorway", "100")]
-    [InlineData(null, "primary", "")]
-    public void Ontario_default_limit(string? type, string highway, string kmh) =>
-        Assert.Equal(kmh, UnitSport.Tools.Preprocessor.OsmSpeed.OntarioDefault(type, highway));
+    [InlineData("ontario", "CA:ON:urban", "residential", "50")]
+    [InlineData("ontario", "CA:ON:rural", "secondary", "80")]
+    [InlineData("ontario", "sign", "motorway", "100")]
+    [InlineData("ontario", null, "motorway", "100")]
+    [InlineData("ontario", null, "primary", "")]
+    [InlineData("switzerland", null, "motorway", "120")]
+    [InlineData("switzerland", "CH:rural", "secondary", "80")]
+    public void Default_limit_by_profile(string profile, string? type, string highway, string kmh)
+    {
+        Assert.True(UnitSport.Terrain.Format.RulesProfile.TryParse(profile, out var id));
+        Assert.Equal(kmh, UnitSport.Tools.Preprocessor.OsmSpeed.Default(UnitSport.Terrain.Format.RulesProfile.Of(id), type, highway));
+    }
+
+    /// <summary>#2216: lane widths where OSM gives none come from the profile: Ontario's 3.3 m to 59 km/h, 3.5 m from 60; none in Switzerland.</summary>
+    [Fact]
+    public void Lane_widths_by_profile()
+    {
+        var on = UnitSport.Terrain.Format.RulesProfile.Ontario.Lanes!.Value;
+        Assert.Equal(3.3, on.At(50));
+        Assert.Equal(3.3, on.At(59));
+        Assert.Equal(3.5, on.At(60));
+        Assert.Null(UnitSport.Terrain.Format.RulesProfile.Switzerland.Lanes);
+    }
 }

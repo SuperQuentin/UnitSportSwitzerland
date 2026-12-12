@@ -21,7 +21,7 @@ namespace UnitSport.Tools.Preprocessor;
 ///
 /// <code>
 /// --cube-roads --cube-out REGION --tlm GPKG [--route-keys SQLITE] [--cover-overrides JSON] [--cube-bdtopo]
-///   [--cube-osm PBF [--cube-osm-lanes ontario|classes]] [--cube-box minE,minN,maxE,maxN] [--cube-temp DIR] [--jobs N]
+///   [--cube-osm PBF [--cube-osm-rules PROFILE]] [--cube-box minE,minN,maxE,maxN] [--cube-temp DIR] [--jobs N]
 /// </code>
 /// <c>--cube-osm</c> (#2217, a region with no swissTLM3D: Ontario) takes the roads and tracks from OpenStreetMap
 /// (<see cref="OsmRoads"/>), each way its own overlay row, and writes the region's OSM files into the temporary folder
@@ -47,7 +47,7 @@ public static class CubeRoadStage
         (double MinE, double MinN, double MaxE, double MaxN)? box = null;
         bool bdtopo = false;
         string? osmPbf = null;
-        var osmLanes = OsmRoads.Lanes.Classes;
+        RulesProfile? osmRules = null;
         int jobs = Math.Max(1, Environment.ProcessorCount / 2);
         for (int i = 0; i < args.Count; i++)
         {
@@ -61,14 +61,16 @@ public static class CubeRoadStage
                 case "--cover-overrides": overrides = args[++i]; break;
                 case "--cube-bdtopo": bdtopo = true; break;
                 case "--cube-osm": osmPbf = args[++i]; break;
-                case "--cube-osm-lanes":
-                    osmLanes = args[++i] switch
-                    {
-                        "ontario" => OsmRoads.Lanes.Ontario,
-                        "classes" => OsmRoads.Lanes.Classes,
-                        var x => throw new ArgumentException($"--cube-osm-lanes {x}: ontario or classes"),
-                    };
+                // the OSM roads' rules (#2216: lane widths, unposted limits); by default the leaves' own (--cube-profiles).
+                // --cube-osm-lanes is #2217's name for it: ontario, or classes (no lane widths: Switzerland's row)
+                case "--cube-osm-rules" or "--cube-osm-lanes":
+                {
+                    string word = args[++i];
+                    if (word == "classes") { osmRules = RulesProfile.Switzerland; break; }
+                    if (!RulesProfile.TryParse(word, out var id)) { Console.Error.WriteLine($"{args[i - 1]} {word}: a profile ({string.Join(", ", RulesProfile.All.Select(p => p.Name))})"); return 2; }
+                    osmRules = RulesProfile.Of(id);
                     break;
+                }
                 case "--jobs": jobs = int.Parse(args[++i], CultureInfo.InvariantCulture); break;   // the PBF read's threads; one frame at a time
                 case "--cube-box":
                     var v = args[++i].Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
@@ -95,7 +97,11 @@ public static class CubeRoadStage
         OsmRoads.Region? osm = null;
         if (osmPbf != null)
         {
-            osm = OsmRoads.Load(osmPbf, LatLonBox(wanted, MarginM + 1000), osmLanes, jobs);
+            // one profile for the region's OSM roads: the most common among its leaves. A region across a rules border
+            // would want each way's own leaf's; none is built yet (TODO when one is).
+            osmRules ??= RulesProfile.Of(wanted.GroupBy(heights.ProfileOf).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).First().Key);
+            Console.WriteLine($"  OSM roads under the {osmRules.Name} rules");
+            osm = OsmRoads.Load(osmPbf, LatLonBox(wanted, MarginM + 1000), osmRules, jobs);
             OsmRoads.WriteFiles(osm, temp);
         }
         Console.WriteLine($"cube roads: {wanted.Count} leaves in {driver.Frames.Count} frames; "
@@ -306,6 +312,23 @@ public sealed class RegionHeights
 
     /// <summary>A leaf's heights, or null when the region has none for it.</summary>
     public CubeTile? Read(CubeKey leaf) => ReadSection(leaf) is { } s ? LeafHeights.Decode(s) : null;
+
+    /// <summary>
+    /// A leaf's rules profile from its entry's head (#2216, <c>--cube-profiles</c>); Switzerland where the region has no
+    /// entry or no profile pass ran. Kept once read.
+    /// </summary>
+    public RulesProfileId ProfileOf(CubeKey leaf) => _profiles.GetOrAdd(leaf, k =>
+    {
+        var frame = k.AncestorAt(FrameLevel);
+        if (!_index.TryGetValue(frame, out var index) || !index.TryGetValue(k, out var at)) return RulesProfileId.Switzerland;
+        using var fs = File.OpenRead(Path.Combine(_dir, CubeBundle.LeafFileName(frame)));
+        fs.Position = at.Offset;
+        var head = new byte[CubeLeafCodec.HeadBytes];
+        fs.ReadExactly(head);
+        return CubeLeafCodec.ReadProfile(head);
+    });
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<CubeKey, RulesProfileId> _profiles = new();
 
     /// <summary>Whether the region has the leaf (an entry in its frame's bundle).</summary>
     public bool Has(CubeKey leaf) => _index.TryGetValue(leaf.AncestorAt(FrameLevel), out var index) && index.ContainsKey(leaf);

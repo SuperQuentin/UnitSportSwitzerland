@@ -37,6 +37,9 @@ public sealed class BlockFrame : IUnits
 
     public IUnits Real { get; }
 
+    /// <summary>The real instance's profile (#2216): a block frame only moves the plane.</summary>
+    public RulesProfile Rules(TileId id) => Real.Rules(id);
+
     /// <param name="centre">The frame's centre on the plane (snapped to 2 m: the km caches' lattices stay where they are).</param>
     public BlockFrame(IUnits real, double centreX, double centreY)
     {

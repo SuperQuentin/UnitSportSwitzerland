@@ -39,7 +39,8 @@ public partial class CountdownBoard : Node3D
     {
         _board = board;
         _clock = clock ?? (() => Net.ClockSync.SimNow);
-        _skyHour = skyHour ?? (() => WorldClock.CurrentHour);
+        // the clock on the board is the wall's where it stands (#2216): the camera's, as every board drawn is near it
+        _skyHour = skyHour ?? (() => WorldClock.LocalHour);
         Name = "Countdown";
         var body = new MeshInstance3D { Name = "Housing", Mesh = Mesh };
         StopFurniture.Paint(body);

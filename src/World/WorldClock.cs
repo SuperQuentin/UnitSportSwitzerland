@@ -93,6 +93,37 @@ public static class WorldClock
     /// </summary>
     public static double CurrentHour => DayNight.Instance?.Hour ?? (Active ? Hour : 12.0);
 
+    /// <summary>
+    /// The face the hour is read in where this peer's sky stands (#2216; <see cref="DayNight.Place"/>, the camera's place on
+    /// a client): the zone of the leaf's rules profile (Toronto time in London), Swiss time at home, under the fixed sun and
+    /// on the server, which has no sky (<see cref="LocalHours.ZoneAt(Core.GlobalPos, bool)"/>).
+    /// </summary>
+    public static ClockZone ZoneHere => DayNight.Instance is { } d ? LocalHours.ZoneAt(d.Place, DayNight.RealSun) : ClockZone.Swiss;
+
+    /// <summary>
+    /// The hour on the wall where this peer's sky stands (#2216): <see cref="CurrentHour"/> in <see cref="ZoneHere"/>. What a
+    /// player reads (the phone's and the watch's clock, a stop's display) and what the hours of the places round them keep
+    /// (opening hours); the same as <see cref="CurrentHour"/> in Switzerland.
+    /// </summary>
+    public static double LocalHour => LocalOf(CurrentHour);
+
+    /// <summary>A world clock (Swiss) hour as <see cref="ZoneHere"/> reads it.</summary>
+    public static double LocalOf(double swissHour)
+    {
+        var zone = ZoneHere;
+        return zone.IsSwiss ? swissHour : zone.FromSwiss(swissHour, SunPath.Today());
+    }
+
+    /// <summary>
+    /// The hour on the wall at <paramref name="at"/> (#2216): <see cref="CurrentHour"/> in the zone there. For logic that has a
+    /// place of its own, on the server too (a player's errands).
+    /// </summary>
+    public static double LocalHourAt(Core.GlobalPos at)
+    {
+        var zone = LocalHours.ZoneAt(at, DayNight.RealSun);
+        return zone.IsSwiss ? CurrentHour : zone.FromSwiss(CurrentHour, SunPath.Today());
+    }
+
     static WorldClock() => Core.SkyClock.Live = () => Sky;
 
     private static double _skyAt = double.NaN;
