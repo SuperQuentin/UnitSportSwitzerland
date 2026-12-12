@@ -130,6 +130,9 @@ public static partial class TileRewriter
             var rules = Plane.Rules(home);
             int unresolved = 0;
             var tags = stops?.Tags(junction, net, ref unresolved) ?? new ControlPlanner.ArmTag[junction.Arms.Count];
+            if (restrictions is not null)
+                for (int i = 0; i < tags.Length; i++)
+                    if (tags[i] == ControlPlanner.ArmTag.None && restrictions.NoTurnOnRed(junction, i, net)) tags[i] = ControlPlanner.ArmTag.NoTurnOnRed;
             var d = ControlPlanner.Decide(junction, net, plan, InfoOf, rules, tags);
             bool counted = block.Contains(home);
             if (counted) stats.Controls.UnresolvedTags += unresolved;

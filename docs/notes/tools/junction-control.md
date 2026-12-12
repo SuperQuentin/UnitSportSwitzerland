@@ -121,7 +121,7 @@ the profile of the junction's home tile (`TileRewriter.PlanControl`):
 | OSM `highway=stop` / `give_way` on some approaches (`StopSites`: on the approach within 40 m, the arm of its way whose mouth is nearest; on the node within 12 m, the arms its `direction` faces) | `TwoWayStop`: tagged arms `Stop`/`Yield`, other yielding arms the profile's `SideRoadControl`, the rest `Free` | `Tagged` |
 | untagged, a main road outranking the others (`Kind.Main`) and `SideRoadControl = Stop` (Ontario) | `TwoWayStop`, the yielding arms `Stop` | `Inferred` |
 | untagged, equal ranks (`RightBeforeLeft`, `Unresolved`) and `MinorFourWay = FirstToArrive` (Ontario) | `FirstToArrive`, every arm `Free` | `Default` |
-| lights and `RightTurnOnRed` (Ontario) | `Signal`: every approach `RightOnRed` (a NO RIGHT TURN ON RED mapping: `NoTurnOnRedSign` instead); `LeftOnRed` from a one-way into a one-way leaving 45-135 degrees left (HTA s. 144(19)(b)) | `Tagged` |
+| lights and `RightTurnOnRed` (Ontario) | `Signal`: every approach `RightOnRed` (OSM `restriction=no_right_turn_on_red` / `no_red_turn` / `no_turn_on_red` from that approach's way, kept in `osm_nodes.tsv` only for OSM-only regions and never read as a ban: `NoTurnOnRedSign` instead); `LeftOnRed` from a one-way into a one-way leaving 45-135 degrees left (HTA s. 144(19)(b)) | `Tagged` |
 | roundabouts, motorway and ramp nodes, one car road | nothing | |
 
 - **Stop bars**: a `Stop` arm's give-way teeth are replaced by a stop row across its approach lanes at
