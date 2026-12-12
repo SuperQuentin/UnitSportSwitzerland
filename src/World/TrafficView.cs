@@ -287,6 +287,25 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
                     into.Add(body);
     }
 
+    /// <summary>How the car with this body moves as drawn now (world, m/s): along its path at its motion's speed.</summary>
+    public Vector3? VelocityOf(ulong body)
+    {
+        if (!_byBody.TryGetValue(body, out var c)) return null;
+        double now = ClockSync.SimNow;
+        if (Place(c, now, 0) is not var (_, forward) || forward.LengthSquared() < 1e-6f) return Vector3.Zero;
+        return forward.Normalized() * TrafficMotion.Predict(c.Motion, now).Speed;
+    }
+
+    /// <summary>Whether a drawn unit is within <paramref name="range"/> (flat) of <paramref name="at"/>.</summary>
+    public bool VehicleNear(Vector3 at, float range)
+    {
+        float r2 = range * range;
+        foreach (var c in _cars.Values)
+            foreach (var u in c.Units)
+                if (u.Visible && new Vector2(u.GlobalPosition.X - at.X, u.GlobalPosition.Z - at.Z).LengthSquared() < r2) return true;
+        return false;
+    }
+
     /// <summary>Whether the car with this body is making way for a racer (<see cref="Traffic.Yielding"/>).</summary>
     public bool Yielding(ulong body) => _byBody.TryGetValue(body, out var c) && (c.Flags & TrafficWire.Flags.Yielding) != 0;
 
@@ -309,6 +328,13 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
         // past the end of its motion's path while the other one held covers it (both run on the same odometer): that one
         var other = ReferenceEquals(path, c.Path) ? c.Before : c.Path;
         if ((along < path.S0 || along > path.End) && other != null && along >= other.S0 && along <= other.End) path = other;
+        // past the end of every path held (the next is late): on straight ahead along its last direction rather than held at the
+        // end and jumping on when it comes (a car 12 m behind the server's after a late path, #2211)
+        if (along > path.End)
+        {
+            var (end, dir) = path.At(path.End, lat + c.OffLat * decay);
+            return (end + dir * (along - path.End), dir);
+        }
         return path.At(along, lat + c.OffLat * decay);
     }
 

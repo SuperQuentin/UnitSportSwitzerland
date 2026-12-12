@@ -126,9 +126,34 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
   (`Traffic.PathSteps` half seconds, built once a frame per car and reused), `Holding` from the motion's flags.
 - The check's clients ask the four readers at each instant with cars drawn near and fail when they miss (2 % allowed).
 
+## Knocks and parked cars (P5b, #2211)
+
+- A traffic car, bus or tram knocks a player on foot over as any vehicle does (before, no traffic car ever did, the client's own
+  included: `KnockedByVehicle` counted only `VehicleBody` and drivers). The owner judges it: `Traffic.VehicleNear` opens the
+  shape query, `Traffic.VelocityOf(body)` gives the hitter's motion, from the client's own sim or the server's as drawn.
+- The server's region sims mind the parked and driverless `VehicleBody`s within 400 m of their players
+  (`ServerTraffic.ParkedNear`, once a second, `Host.Parked`). A driven vehicle is its driver's body, already an obstacle.
+  - Each is fed as its middle and four corners (`ParkedHalf` 2.2 m along, `ParkedSide` 0.9 m across): the sims' obstacles are
+    points made for people, which a car stands short of or pulls round (`blocked`, `wantPull`); for its middle alone a car pulled
+    past through its body.
+- Every traffic car (the client's own too) looks ahead for a body in its lane by a second of closing speed or by its stopping
+  distance at `BodyBrake` 6 m/s², whichever is longer: from 20 m/s it braked 25 m short of a standing car and drove into it.
+  Below 12 m/s nothing changed.
+- `TrafficView.Place`: past the end of every path held (the next is late), a car carries on straight along its last direction
+  instead of being held at the end (a car drawn 12 m behind the server's, then jumping on).
+- Motions still carry no lateral rate: a car pulling round something is followed only by the next motion. Sending the rate of
+  `Lateral` made things worse (it jumps at joins and lane changes, held for 2 s: worst 9 m); it needs a smoothed lateral first.
+- The fixture check (`--noknock` skips both steps, as BUS and TRAM runs do):
+  - a steps half a second ahead of a server car faster than 8 m/s and must be knocked over; the samples after its step are left
+    out (the cars brake for its body);
+  - the server parks a car 80 m ahead of one of its cars near a player, on its lane, nose the traffic's way (a car far from every
+    player went to sleep in its container, #689). From when it is an obstacle, no car's nose may come inside its footprint
+    (2.25 m along, 1.8 m across round its middle) and one must come within 15 m in 25 s (`park: ok`); cars already within 50 m
+    then are not judged. The samples within 25 m of it are left out (`parked at` line): the pulls round it.
+
 ## Not yet
 
 - P4: trains, walkers and riders (trams are in).
-- P5: knocks, the server's cars stopping for a client's car, `ClearAround` as a server request, the traffic tool and the
+- P5: a stopped player's car hit by traffic (it only depenetrates, no damage), the lateral rate in motions, `ClearAround` as a server request, the traffic tool and the
   debug views on the server's state, the movie recorder from the view, a race through server traffic.
 - Server traffic on the generated ground.
