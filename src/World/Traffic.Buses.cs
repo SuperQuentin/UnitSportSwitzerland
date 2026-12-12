@@ -782,7 +782,7 @@ public partial class Traffic
             {
                 if (list.Count >= BusMost) return;
                 // its service by the sky's hour at its start (#2064, the user's decision): none at night's end, every other trip at night
-                if (!BusService.Runs(run.Trip, BusSkyHourAt(map.Line.Timetable.ArriveAt(run, 0)))) continue;
+                if (!BusService.Runs(run.Trip, BusLocalHourAt(map.Line.Timetable.ArriveAt(run, 0), map.Line))) continue;
                 long key = BusKey(map, run);
                 if (set.Live.Contains(key) || set.Done.ContainsKey(key)) continue;
                 if (set.Train && TakenByADriver(map, run)) continue;
@@ -967,6 +967,19 @@ public partial class Traffic
     /// </summary>
     public static double BusSkyHourAt(double clock) =>
         WorldClock.Active ? TimeCommand.HourOf(WorldClock.EnvAt(clock), WorldClock.HourShift) : WorldClock.CurrentHour;
+
+    /// <summary>
+    /// The hour on the wall where <paramref name="line"/> runs at a moment of the timetable's clock (#2229): <see cref="BusSkyHourAt"/>
+    /// in the zone of its first stop's rules profile (Toronto time for London's buses, #2216), on the server too, so a line's
+    /// service day and night thinning follow its own city's hours. The same hour as before in Switzerland.
+    /// </summary>
+    public static double BusLocalHourAt(double clock, BusLine line)
+    {
+        double swiss = BusSkyHourAt(clock);
+        if (line.Route.Length == 0) return swiss;
+        var zone = LocalHours.ZoneAt(line.Route[0], DayNight.RealSun);
+        return zone.IsSwiss ? swiss : zone.FromSwiss(swiss, SunPath.Today());
+    }
 
     private static long BusKey(BusMap map, BusRun run) => ((long)map.Index << 48) ^ run.Key;
 
