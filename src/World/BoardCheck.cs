@@ -116,13 +116,30 @@ public partial class BoardCheck : Node
     /// <summary>On the pavement right of the stop (the doors' side), <paramref name="back"/> m behind it.</summary>
     private bool WaitAtStop(FootPlayer me, float back)
     {
-        if (_placed) return true;
-        if (me.NetTime <= 0 || StopPlace(me) is not var (at, dir)) return false;
+        if (_placed)
+        {
+            // the body is handed over only once on foot (ClientWorld.EnterFootMode steps a joining body in under the fly camera);
+            // should anything still move it away, it is said in the log and placed again
+            if (_t - _placedAt < 1 || me.Aboard || me.GlobalPosition.DistanceTo(_spot) < 20f) return true;
+            if (_t - _placedAt > 3) { Log($"moved away from the stop to {me.GlobalPosition}: placed again"); Place(me); }
+            return true;
+        }
+        if (me.NetTime <= 0 || SpawnPoint.Live.Count > 0 || StopPlace(me) is not var (at, dir)) return false;
         var right = new Vector3(-dir.Z, 0f, dir.X);
-        me.DebugLaunch(at + right * 5f - dir * back + Vector3.Up * 0.3f, Vector3.Zero);
+        _spot = at + right * 5f - dir * back + Vector3.Up * 0.3f;
+        Place(me);
         _placed = true;
         Log($"waiting at the stop, {at}");
         return true;
+    }
+
+    private Vector3 _spot;
+    private double _placedAt;
+
+    private void Place(FootPlayer me)
+    {
+        me.DebugLaunch(_spot, Vector3.Zero);
+        _placedAt = _t;
     }
 
     private static TrafficView? View => TrafficNet.Instance?.View;
