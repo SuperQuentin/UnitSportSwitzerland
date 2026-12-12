@@ -4,8 +4,9 @@
 # Ontario, starting with London: the first region outside Europe (G3)
 
 Issue: #2183, under #1443 (G3 "Data only" in `docs/plans/global-tiling.md`). Status: **P0 done** (2026-12-11: data on
-`E:/UnitSportSwitzerland/data/ontario/`, numbers and the look survey in #2183); **P1 in review** (#2195: leaves
-anywhere on Earth, HRDEM windows, `--at lat,lon`; `docs/notes/tools/geo-sources.md`).
+`E:/UnitSportSwitzerland/data/ontario/`, numbers and the look survey in #2183); **P1 done** (2026-12-12, #2195:
+leaves anywhere on Earth, HRDEM windows, `--at lat,lon`; walked and driven on London's bare ground;
+`docs/notes/tools/geo-sources.md`); P2 and P3 next.
 
 ## Goal
 

@@ -77,3 +77,18 @@ tools/TerrainPreprocessor --cube --cube-out <dir> \
 `cube_global` pyramid has only its global levels (0–4, ETOPO); the fill and `LeafBlend` hand over to it at the
 leaves' edge (`terrain/fill-on-pyramid`). The game finds the pyramid beside `--chunks`: point `--chunks` at an empty
 folder next to a `cube_global` (a junction to D:'s) so the LV95 fill does not stretch from Switzerland to Ontario.
+
+Measured in P1 (Cartoon, `--date 2027-07-15 --time 13`, `--occasion none --weather clear`):
+- `GROUND=1 AT=43.02,-81.20 tools/earthcheck.sh` (`GROUND`: leaves of heights alone expect no roads): 441 of 441 rays
+  on the ground (worst 0.0 cm), the ball at −1.4 cm, 4.5 km north-east out of the region into the fill with the ground
+  never missing and 0.00 cm across the re-anchor: **ok**.
+- A car (`--ride car:0,90 --at 43.025,-81.195 --heading 45`) off the region's edge: 2.5 km, stayed on the surface; its
+  two hard knocks (−10 m/s, −8° pitch) are at 580 m and 1,070 m along the line, where the DTM itself rises 3.5 m in
+  20 m and 2 m in 10 m (road embankments kept in the bare-earth model; a ride inside the region meets the same), not
+  at the hand-over. A ride in the fill alone hit one of the fill's generated objects after 34 s; its ground was
+  continuous.
+- `--slopewalk --at 42.9838,-81.2565` (the Thames at the Forks): 25° up 7 m and 40° up 10.4 m, the floor never lost,
+  feet within 13 cm of the drawn ground: ok. Downtown (`42.9849,-81.2453`) has no 25° slope within 150 m.
+- The ground at `--at 42.9849,-81.2453` from a car (`--ride car:0,25,<png>` in a window): bare rolling grass, no step at a leaf edge.
+- The fresh worktree needs `git lfs pull` (the shipped `assets/bodies/earth` pyramid and fonts are LFS) and an import
+  before a run: without them the globe throws "not a cube bundle (CUBB)".
