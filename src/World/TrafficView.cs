@@ -287,6 +287,25 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
                     into.Add(body);
     }
 
+    /// <summary>How the car with this body moves as drawn now (world, m/s): along its path at its motion's speed.</summary>
+    public Vector3? VelocityOf(ulong body)
+    {
+        if (!_byBody.TryGetValue(body, out var c)) return null;
+        double now = ClockSync.SimNow;
+        if (Place(c, now, 0) is not var (_, forward) || forward.LengthSquared() < 1e-6f) return Vector3.Zero;
+        return forward.Normalized() * TrafficMotion.Predict(c.Motion, now).Speed;
+    }
+
+    /// <summary>Whether a drawn unit is within <paramref name="range"/> (flat) of <paramref name="at"/>.</summary>
+    public bool VehicleNear(Vector3 at, float range)
+    {
+        float r2 = range * range;
+        foreach (var c in _cars.Values)
+            foreach (var u in c.Units)
+                if (u.Visible && new Vector2(u.GlobalPosition.X - at.X, u.GlobalPosition.Z - at.Z).LengthSquared() < r2) return true;
+        return false;
+    }
+
     /// <summary>Whether the car with this body is making way for a racer (<see cref="Traffic.Yielding"/>).</summary>
     public bool Yielding(ulong body) => _byBody.TryGetValue(body, out var c) && (c.Flags & TrafficWire.Flags.Yielding) != 0;
 

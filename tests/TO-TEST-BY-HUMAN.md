@@ -1694,3 +1694,9 @@ On a region rewritten with #2063 phase 6, `--frame flat`, Lausanne station:
 - [ ] With AI trains on (F9, Traffic → "Rail blocks" to see the blocks): a signal shows red while its block is held (red in the view) and green once it is free; a distant signal shows orange where its block is held.
 - [ ] With traffic off, every main signal shows red and every distant one orange.
 
+
+## Traffic knocks a player on foot ([#2211](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2211))
+
+- [ ] Offline, step onto a road in front of a traffic car too fast to stop: you are knocked over ("RUN OVER!", ragdoll, damage), thrown ahead of it and up, not glitching inside the car.
+- [ ] Online with `--servertraffic` on the server, the same with a server car: knocked over as offline; the other player sees you go limp.
+- [ ] Online, leave a car standing in a lane: the server's cars stop short of it and wait; none drives through it.

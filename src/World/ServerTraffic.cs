@@ -57,6 +57,8 @@ public partial class ServerTraffic : Node
         /// <summary>The foci in the region's frame (world), and the bodies there (the cars mind them).</summary>
         public readonly List<Vector3> World = new();
         public readonly List<FootPlayer> Bodies = new();
+        /// <summary>The parked and driverless vehicles near its players (#2062 P5): its cars stop short of them too.</summary>
+        public readonly List<Vehicles.VehicleBody> Parked = new();
         /// <summary>Its simulation (#2062 P2): undrawn, on its graphs, round its foci, at 30 Hz; null until its first graphs.</summary>
         public Traffic? Sim;
         internal readonly List<(Vector3 Pos, Vector3 Vel)> Seen = new();
@@ -97,11 +99,39 @@ public partial class ServerTraffic : Node
         if (_check) CheckTick();
     }
 
+    /// <summary>How far from a region's players a parked vehicle is an obstacle to its cars (m): within their traffic's reach.</summary>
+    private const float ParkedRange = 400f;
+
+    /// <summary>
+    /// Every vehicle body on the server stands or rolls with nobody at its wheel (a driven one is its driver's body, already an
+    /// obstacle): each joins the obstacles of the region whose players it is near, so the server's cars stop short of a car left on
+    /// the road as a client's own traffic does (#2062 P5).
+    /// </summary>
+    private void ParkedNear()
+    {
+        if (Vehicles.VehicleManager.Instance is not { } manager) return;
+        float r2 = ParkedRange * ParkedRange;
+        foreach (var child in manager.GetChildren())
+        {
+            if (child is not Vehicles.VehicleBody vb || !vb.IsInsideTree()) continue;
+            var at = vb.Global;
+            foreach (var h in _hosts.Values)
+            {
+                if (h.World.Count == 0) continue;
+                var w = h.Region.Origin.ToWorld(at);
+                bool near = false;
+                foreach (var f in h.World)
+                    if (f.DistanceSquaredTo(w) < r2) { near = true; break; }
+                if (near) { h.Parked.Add(vb); break; }
+            }
+        }
+    }
+
     /// <summary>Every second: the foci per region, the hosts made and dropped, builds started, the budget.</summary>
     private void Review()
     {
         if (ServerRegions.Instance is not { } regions) return;
-        foreach (var h in _hosts.Values) { h.Foci.Clear(); h.Flat.Clear(); h.World.Clear(); h.Bodies.Clear(); }
+        foreach (var h in _hosts.Values) { h.Foci.Clear(); h.Flat.Clear(); h.World.Clear(); h.Bodies.Clear(); h.Parked.Clear(); }
         foreach (var body in _bodies())
         {
             if (!IsInstanceValid(body) || !body.IsInsideTree()) continue;
@@ -116,6 +146,7 @@ public partial class ServerTraffic : Node
             host.World.Add(w);
             host.Bodies.Add(body);
         }
+        ParkedNear();
         var live = regions.All.Select(r => r.Id).ToHashSet();
         foreach (var id in _hosts.Keys.ToList())
         {
@@ -202,6 +233,8 @@ public partial class ServerTraffic : Node
                 h.Seen.Clear();
                 foreach (var b in h.Bodies)
                     if (IsInstanceValid(b)) h.Seen.Add((h.Region.Origin.ToWorld(b.Global), b.WorldVelocity));
+                foreach (var v in h.Parked)
+                    if (IsInstanceValid(v)) h.Seen.Add((h.Region.Origin.ToWorld(v.Global), Vector3.Zero));
                 return h.Seen;
             },
         };

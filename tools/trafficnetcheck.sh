@@ -39,7 +39,13 @@ tc_stop
 grep -ah "\[servertraffic\]" "$OUT/trafficnet_server.log" | tail -3
 grep -ah "\[servertraffic\] .*bus lines" "$OUT/trafficnet_server.log" | head -1
 grep -ah "\[trafficnetcheck [ab]\] \(RESULT\|bytes\|.*door\)" "$OUT/trafficnet_A.log" "$OUT/trafficnet_B.log"
-if tc_ok 2 "$OUT/trafficnet_A.log" "$OUT/trafficnet_B.log" \
+# the fixture run (#2062 P5): the server's cars stop short of a parked car
+PARK=ok
+if [ -z "${TRAM:-}${BUS:-}" ]; then
+  grep -ah "\[trafficnetcheck server\] park:" "$OUT/trafficnet_server.log"
+  grep -aq "\[trafficnetcheck server\] park: ok" "$OUT/trafficnet_server.log" || PARK=
+fi
+if [ -n "$PARK" ] && tc_ok 2 "$OUT/trafficnet_A.log" "$OUT/trafficnet_B.log" \
    && python tools/trafficnetcheck.py "$OUT/trafficnet_server.log" "$OUT/trafficnet_A.log" "$OUT/trafficnet_B.log"; then
   echo "[trafficnetcheck] RESULT: ok"; exit 0
 fi

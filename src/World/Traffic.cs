@@ -207,6 +207,22 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         TrafficNet.Instance?.View?.MovingBodiesNear(at, range, into);
     }
 
+    /// <summary>
+    /// How the traffic vehicle with this body moves (world, m/s), or null when the body is not traffic's: the client's own sim's,
+    /// else the server's as drawn (#2062 P5: a player on foot is knocked by it as by any vehicle).
+    /// </summary>
+    public Vector3? VelocityOf(ulong body) => _byBody.TryGetValue(body, out var v) ? v.Vel : TrafficNet.Instance?.View?.VelocityOf(body);
+
+    /// <summary>Whether a traffic vehicle (this sim's or the server's) is within <paramref name="range"/> (flat) of <paramref name="at"/>. No allocation.</summary>
+    public bool VehicleNear(Vector3 at, float range)
+    {
+        float r2 = range * range;
+        foreach (var list in (ReadOnlySpan<List<Vehicle>>)[_cars, _trains, _trams, _buses])
+            foreach (var v in list)
+                if (new Vector2(v.Head.X - at.X, v.Head.Z - at.Z).LengthSquared() < r2) return true;
+        return TrafficNet.Instance?.View?.VehicleNear(at, range) == true;
+    }
+
     /// <summary>Whether the traffic car with this body is making way for someone (pulled over, slowing): a racer may pass it anywhere it fits.</summary>
     public bool Yielding(ulong body) => _byBody.TryGetValue(body, out var v) ? v.Yield : TrafficNet.Instance?.View?.Yielding(body) == true;
     private readonly Dictionary<ulong, Vehicle> _byBody = new();
