@@ -42,6 +42,8 @@ public static class FranceBuildings
     public sealed class Stats
     {
         public int Built, Pitched, Flat, Skipped, NoHeight;
+        /// <summary>Rings turned round because they ran clockwise in the owner tile's own frame (a plane seen mirrored there).</summary>
+        public int Reversed;
     }
 
     /// <summary>
@@ -110,6 +112,10 @@ public static class FranceBuildings
 
         if (!space.TryOwner(centroidE, centroidN, out var tile)) return;
         Place place = (x, y, h) => space.ToLocal(tile, x, y, h);
+        // Walls face out and roofs up only if the ring runs counter-clockwise seen from above in the tile's own frame
+        // (X east, Z south): CleanRing made it so on the plane, which holds wherever the plane and the tile frame agree
+        // in hand (LV95, the Swiss and French frames); checked here so a frame that does not cannot build inside-out.
+        if (LocalSignedArea(footprint, place) < 0) { footprint.Reverse(); stats.Reversed++; }
 
         double? ground = SampleGround(footprint, centroidE, centroidN, space.Ground.Sample);
         if (ground == null) { stats.Skipped++; return; }
@@ -128,7 +134,12 @@ public static class FranceBuildings
         var triangles = new List<float>();
         AppendWalls(triangles, footprint, baseZ, eaveZ, place);
         if (pitched) AppendPitchedRoof(triangles, footprint, eaveZ, ridgeZ, place);
-        else AppendCap(triangles, footprint, eaveZ, place);
+        else
+        {
+            var cap = new List<float>();
+            AppendCap(cap, footprint, eaveZ, place);
+            AddRoof(triangles, cap);
+        }
 
         if (triangles.Count == 0) { stats.Skipped++; return; }
 
@@ -286,6 +297,22 @@ public static class FranceBuildings
         }
 
         return cleaned;
+    }
+
+    /// <summary>The ring's signed area seen from above in the tile frame's X and −Z (north), at its first point's height.</summary>
+    private static double LocalSignedArea(List<(double E, double N)> ring, Place place)
+    {
+        double sum = 0;
+        var o = place(ring[0].E, ring[0].N, 0);
+        var a = (X: 0.0, Y: 0.0);
+        for (int i = 0; i <= ring.Count; i++)
+        {
+            var p = place(ring[i % ring.Count].E, ring[i % ring.Count].N, 0);
+            var b = (X: (double)p.X - o.X, Y: -((double)p.Z - o.Z));
+            if (i > 0) sum += a.X * b.Y - b.X * a.Y;
+            a = b;
+        }
+        return sum * 0.5;
     }
 
     private static double SignedArea(List<(double E, double N)> ring)
@@ -476,7 +503,7 @@ public static class FranceBuildings
 
             if (!FacesUp(scratch)) continue;
 
-            tris.AddRange(scratch);
+            AddRoof(tris, scratch);
             return;
         }
 
@@ -484,7 +511,23 @@ public static class FranceBuildings
         // concave footprint is itself only as good as the ear clipper.
         var flat = new List<float>();
         AppendCap(flat, ring, eaveZ, place);
-        if (FacesUp(flat)) tris.AddRange(flat);
+        if (FacesUp(flat)) AddRoof(tris, flat);
+    }
+
+    /// <summary>
+    /// A roof built and checked with its right-hand normals up (<see cref="FacesUp"/>), appended the way Godot draws it
+    /// from above: its front face is clockwise seen from the front, so each triangle's last two corners swap and its
+    /// right-hand normal points down, as swissBUILDINGS3D's roofs come. Appended as built, every French and geo roof was a
+    /// back face from above and culled: the walls stood with no roof (#2218, London's shots).
+    /// </summary>
+    private static void AddRoof(List<float> tris, List<float> roof)
+    {
+        for (int t = 0; t + 8 < roof.Count; t += 9)
+        {
+            tris.Add(roof[t]); tris.Add(roof[t + 1]); tris.Add(roof[t + 2]);
+            tris.Add(roof[t + 6]); tris.Add(roof[t + 7]); tris.Add(roof[t + 8]);
+            tris.Add(roof[t + 3]); tris.Add(roof[t + 4]); tris.Add(roof[t + 5]);
+        }
     }
 
     /// <summary>

@@ -205,8 +205,8 @@ public static class CubeBuildingStage
                 + $"stray faces dropped: {extractor.StrayFaces} from {extractor.StrayBuildings} buildings");
         }
         if (franceBox != null)
-            Console.WriteLine($"  French: {franceStats.Built} built ({franceStats.Pitched} pitched, {franceStats.Flat} flat), {franceStats.NoHeight} with no usable height, {franceStats.Skipped} skipped");
-        if (geo) GeoReport(geoStats, geoBuilt);
+            Console.WriteLine($"  French: {franceStats.Built} built ({franceStats.Pitched} pitched, {franceStats.Flat} flat), {franceStats.NoHeight} with no usable height, {franceStats.Skipped} skipped, {franceStats.Reversed} rings turned round in their tile's frame");
+        if (geo) { GeoReport(geoStats, geoBuilt); Console.WriteLine($"  geo: {franceStats.Reversed:N0} rings turned round in their tile's frame (ran clockwise there)"); }
         Console.WriteLine("  by kind: " + string.Join(", ", byKind.Select(kv => $"{kv.Key}={kv.Value}")));
         return 0;
     }
