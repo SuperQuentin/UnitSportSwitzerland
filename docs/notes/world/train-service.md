@@ -51,5 +51,8 @@ rail graph: a dedicated server builds no `Traffic`, so no rail network or mapped
 - `tools/trainservicenetcheck.sh` (`TRAINSERVICE_TRANSIT=` a dir with T1's `transit_lines.json`): server + A (the check) + B
   (`--trainservicenet B`, `TrainServiceNetCheck`): the record arrives and goes, no AI copy runs while taken, A's train seen
   standing at three boards.
+- A direct `--trainservicecheck` run takes about 3.6 GB: run it inside `guard_lock` (`tools/lib/guard.sh`), or other
+  workers' two-client checks die on the RAM floor; the net check takes the lock itself (`twoclient.sh`).
+- Short prints sit in the log's buffer until the game exits: a quiet log is not a hung game.
 - `timeout` around a direct console-exe run kills only the wrapper: the game runs on with its output cut. Stop the tree by
   PID.
