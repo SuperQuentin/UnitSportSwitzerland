@@ -55,6 +55,7 @@ if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
           --platform-check      the tiles' stations and platforms (RSTN, RPLT): an edge at every station, OSM edges on their outline (#2063; --chunks, --tiles, --min %)
           --plan-check          width/lanes/one-way/motorway-offset self-check (synthetic lines)
           --priority-check      junction priority self-check: main road, Wartelinie, signs (#121)
+          --ramp-check          motorway entrances and exits self-check: added lanes, gores, weaving (#2192, synthetic lines)
           --street-check        urban streets self-check: sidewalk widths against synthetic houses (#119)
           --dump-street E,N     corner patches and segment ends near a point, with heights (--chunks DIR)
           --cap-check           no ground junction cap swallows a street: a car road's or track's point over 8 m inside one
@@ -186,6 +187,10 @@ else if (args.Contains("--rail-check"))
     string chunks = ArgValue("--chunks") ?? "terrain_chunks";
     var ids = ArgValue("--tiles") is { } spec ? ParseTiles(spec) : DiscoverTiles(chunks);
     return RailCheck.Run(chunks, ids, double.Parse(ArgValue("--max-overlap") ?? "0.5", CultureInfo.InvariantCulture), Console.WriteLine);
+}
+else if (args.Contains("--ramp-check"))
+{
+    return RampCheck.Run(Console.WriteLine);
 }
 else if (args.Contains("--cap-check"))
 {

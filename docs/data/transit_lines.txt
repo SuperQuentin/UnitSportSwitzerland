@@ -10,3 +10,26 @@
 881:15    # Nations - Palettes
 881:17    # Lancy-Pont-Rouge - Annemasse
 881:18    # CERN - Carouge
+
+# SBB trains (agency 11, #76): their stops in the region, the route on swissTLM3D's railway axes (no OSM). The Vaud RER is
+# R1-R9 in the 2026 feed, the Léman Express RL1-RL7 (SBB's rows; SNCF's L1-L7 are the same trains from France). A short name
+# repeats across the country (R1 is also Delle - Delémont): only the rows stopping in the region are read.
+11:R1     # Grandson - Lausanne - Bex
+11:R2     # Grandson - Lausanne - St-Maurice
+11:R3     # Vallorbe - Lausanne - Vevey
+11:R4     # Le Brassus / Vallorbe - Lausanne - Vevey (no stop in the D: region)
+11:R7     # Vevey - (Montreux) (none in the 10:00 hour)
+11:R8     # Allaman - Lausanne - Payerne
+11:R9     # Allaman - Lausanne
+11:RE33   # Annemasse - Genève - Lausanne - St-Maurice
+11:IR15   # Genève-Aéroport - Lausanne - Luzern
+11:IR57   # Genève-Aéroport - Neuchâtel (none in the 10:00 hour)
+11:IR90   # Genève-Aéroport - Lausanne - Brig
+11:IR95   # Genève-Aéroport - Lausanne - Brig
+11:RL1    # Léman Express: Coppet - Genève - Annemasse - Evian
+11:RL2    # Coppet - Annemasse - Annecy
+11:RL3    # Coppet - Annemasse - St-Gervais
+11:RL4    # Coppet - Annemasse
+11:RL5    # Genève - La Plaine
+11:RL6    # Genève - Bellegarde (none in the 10:00 hour)
+11:RL7    # Annemasse - Vernier (none in the 10:00 hour)

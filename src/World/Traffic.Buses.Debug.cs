@@ -18,6 +18,8 @@ public partial class Traffic
     public bool ShowBusLines { get; set; }
     public bool ShowBusTimetable { get; set; }
     public bool ShowBusDepartures { get; set; }
+    /// <summary>The train lines' view (#76 T2, <c>trainlines</c>): <see cref="DrawTrainLines"/>.</summary>
+    public bool ShowTrainLines { get; set; }
 
     /// <summary>How far from the view the lines' stops and the buses' labels are drawn (m).</summary>
     private const float BusDebugNear = 700f;
@@ -55,7 +57,7 @@ public partial class Traffic
 
     private void StepBusDebug(double dt)
     {
-        if (!ShowBusLines && !ShowBusTimetable)
+        if (!ShowBusLines && !ShowBusTimetable && !ShowTrainLines)
         {
             if (_busDebug is not null) _busDebug.Visible = false;
             for (int i = 0; i < _busLabels.Count; i++) _busLabels[i].Visible = false;
@@ -88,6 +90,7 @@ public partial class Traffic
         double now = BusClock();
         if (ShowBusLines) ribbons += DrawBusLines(mesh, view);
         if (ShowBusTimetable) ribbons += DrawBusTimetable(mesh, view, now);
+        if (ShowTrainLines) ribbons += DrawTrainLines(mesh, view, now);
         if (ribbons == 0) Ribbon(mesh, Vector3.Zero, Vector3.Zero, Colors.Transparent, 0f);
         mesh.SurfaceEnd();
         for (int i = _busLabelsUsed; i < _busLabels.Count; i++) _busLabels[i].Visible = false;
@@ -150,10 +153,72 @@ public partial class Traffic
         return n;
     }
 
+    // ---- trainlines (#76 T2) -------------------------------------------------------------
+
+    /// <summary>
+    /// Each train line's mapped way in its colour (its legs, a pattern's pieces), its stops' boards as posts named with the stop
+    /// and track, the stretches of its route no piece covers red, and over each timetabled train its line, trip, lateness and the
+    /// aspect of the signal ahead.
+    /// </summary>
+    private int DrawTrainLines(ImmediateMesh mesh, Vector3 view, double now)
+    {
+        int n = 0;
+        var lift = Vector3.Up * 0.6f;
+        float far = 4f * BusDebugNear;
+        foreach (var map in _trainSet.Maps)
+        {
+            var colour = LineColour(map.Line);
+            foreach (var (e, _) in map.Legs)
+            {
+                if (MathX.Flat(e.Points[0] - view).Length() > far && MathX.Flat(e.Points[^1] - view).Length() > far) continue;
+                for (int i = 0; i + 1 < e.Points.Length; i++, n++) Ribbon(mesh, e.Points[i] + lift, e.Points[i + 1] + lift, colour, 1.4f);
+            }
+            for (int s = 0; s < map.StopLane.Length; s++)
+            {
+                if (float.IsNaN(map.StopLane[s]) || map.LegAt(map.StopLane[s]) is not var (leg, arc)) continue;
+                var (e, fwd) = map.Legs[leg];
+                var (at, dir) = e.Sample(fwd ? arc : e.Length - arc);
+                if (MathX.Flat(at - view).Length() > BusDebugNear) continue;
+                if (!fwd) dir = -dir;
+                // the board: a post with a bar across the track, the stop's name and track
+                var across = new Vector3(-dir.Z, 0f, dir.X).Normalized() * 2.2f;
+                Ribbon(mesh, at - across + lift, at + across + lift, colour, 0.5f);
+                Ribbon(mesh, at + across, at + across + Vector3.Up * 5f, colour, 0.4f);
+                n += 2;
+                var line = map.Line;
+                string track = s < line.StopTracks.Length && line.StopTracks[s].Length > 0 ? $" track {line.StopTracks[s]}" : "";
+                BusLabel(at + across + Vector3.Up * 6f, $"{line.Number} {(s < line.StopNames.Length ? line.StopNames[s] : $"stop {s}")}{track}", colour, 34);
+            }
+        }
+        // the route where no piece of its line covers it: red
+        foreach (var line in TrainLines)
+        {
+            Vector3 last = default;
+            for (int i = 0; i < line.Route.Length; i++)
+            {
+                var p = _origin.ToWorld(line.Route[i]) + lift;
+                double d = line.RouteAt[i];
+                bool mapped = _trainSet.Maps.Any(m => ReferenceEquals(m.Line, line) && m.TableLine.Count > 0 && d >= m.TableLine[0] && d <= m.TableLine[^1]);
+                if (i > 0 && !mapped && MathX.Flat(p - view).Length() < far) { Ribbon(mesh, last, p, new Color(1f, 0.15f, 0.1f), 0.8f); n++; }
+                last = p;
+            }
+        }
+        foreach (var t in _trainSet.Vehicles)
+        {
+            if (MathX.Flat(t.Head - view).Length() > BusDebugNear) continue;
+            var ride = t.Bus!;
+            double late = BusLate(ride, now);
+            string aspect = _signalLimit.TryGetValue(t, out float limit) ? limit < 0.5f ? "red ahead" : $"signal: {limit * 3.6f:F0} km/h" : "clear";
+            BusLabel(t.Head + Vector3.Up * 7f, string.Format(CultureInfo.InvariantCulture, "{0} {1}  trip {2}\n{3:+0;-0;0} s  {4:F0} km/h  {5}",
+                ride.Map.Line.Number, ride.Map.Line.Destination(ride.Run.Trip), ride.Run.Trip, late, t.Speed * 3.6f, aspect), LateColour(late), 32);
+        }
+        return n;
+    }
+
     // ---- timetable ---------------------------------------------------------------------
 
     private int DrawBusTimetable(ImmediateMesh mesh, Vector3 view, double now) =>
-        DrawTimetable(_busSet, mesh, view, now) + DrawTimetable(_tramSet, mesh, view, now);
+        DrawTimetable(_busSet, mesh, view, now) + DrawTimetable(_tramSet, mesh, view, now) + DrawTimetable(_trainSet, mesh, view, now);
 
     /// <summary>One mode's labels and ghosts (the buses, the timetabled trams #2070: their trip keys are their own set's).</summary>
     private int DrawTimetable(LineSet set, ImmediateMesh mesh, Vector3 view, double now)
@@ -264,7 +329,7 @@ public partial class Traffic
     /// </summary>
     public string BusReadout(Vector3 view)
     {
-        if (!ShowBusLines && !ShowBusTimetable && !ShowBusDepartures) return "";
+        if (!ShowBusLines && !ShowBusTimetable && !ShowBusDepartures && !ShowTrainLines) return "";
         double now = BusClock();
         while (_busSnapTimes.Count > 0 && now - _busSnapTimes.Peek() > 600) _busSnapTimes.Dequeue();
         int Running(IReadOnlyList<BusLine> lines)
@@ -284,6 +349,9 @@ public partial class Traffic
         if (TramLines.Count > 0)
             sb.Append(CultureInfo.InvariantCulture,
                 $"\ntrams  {TramLines.Count} lines, {Running(TramLines)} trips running, {_tramSet.Vehicles.Count} timetabled trams ({TimedTramsSpawned} spawned, {TimedTramSnaps} put back)");
+        if (TrainLines.Count > 0)
+            sb.Append(CultureInfo.InvariantCulture,
+                $"\ntrains {TrainLines.Count} lines, {_trainSet.Maps.Count} pieces mapped, {Running(TrainLines)} trips running, {_trainSet.Vehicles.Count} timetabled trains ({TimedTrainsSpawned} spawned, {TimedTrainSnaps} put back)");
         if (ShowBusDepartures) AppendDepartures(sb, view, now);
         return sb.ToString();
     }
@@ -293,7 +361,7 @@ public partial class Traffic
         // the nearest stop of any line (a place several lines serve shows them all: by its name)
         string? name = null;
         float best = float.MaxValue;
-        foreach (var lines in (ReadOnlySpan<IReadOnlyList<BusLine>>)[BusLines, TramLines])
+        foreach (var lines in (ReadOnlySpan<IReadOnlyList<BusLine>>)[BusLines, TramLines, TrainLines])
         foreach (var line in lines)
             for (int s = 0; s < line.Timetable.StopAt.Length && s < line.StopNames.Length; s++)
             {
@@ -303,10 +371,10 @@ public partial class Traffic
         if (name is null) return;
         sb.Append(CultureInfo.InvariantCulture, $"\nstop   {name} ({best:F0} m)");
         var lateOf = new Dictionary<(BusLine, int, long), double>();
-        foreach (var set in (ReadOnlySpan<LineSet>)[_busSet, _tramSet])
+        foreach (var set in (ReadOnlySpan<LineSet>)[_busSet, _tramSet, _trainSet])
             foreach (var b in set.Vehicles) lateOf[(b.Bus!.Map.Line, b.Bus.Run.Trip, b.Bus.Run.Repeat)] = Math.Max(0, BusLate(b.Bus, now));
         var rows = new List<(double At, string Text)>();
-        foreach (var lines in (ReadOnlySpan<IReadOnlyList<BusLine>>)[BusLines, TramLines])
+        foreach (var lines in (ReadOnlySpan<IReadOnlyList<BusLine>>)[BusLines, TramLines, TrainLines])
         foreach (var line in lines)
         {
             int s = Array.IndexOf(line.StopNames, name);

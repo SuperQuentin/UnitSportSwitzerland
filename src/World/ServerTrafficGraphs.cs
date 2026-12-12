@@ -8,7 +8,7 @@ using UnitSport.Terrain.Leaves;
 namespace UnitSport.World;
 
 /// <summary>
-/// The server traffic's lane graphs (#2062 P2): the car roads and the railway round a region's foci, built off the main
+/// The server traffic's lane graphs (#2062 P2): the car roads, the railway and the tram tracks (P4) round a region's foci, built off the main
 /// thread from the leaves' road sections (<c>EarthLeaves.RoadsOf</c>), in the region's own frame (graphs are world points in
 /// one frame). What is shared between regions is what costs and is frame-free: the leaves' roads as stand-in tiles
 /// (<see cref="TilePlace.OnAnchor"/>), read once whichever region asks. Regions are clusters 2-6 km apart, so their graphs
@@ -30,7 +30,8 @@ public sealed class ServerTrafficGraphs
     public int Held => _tiles.Count;
 
     /// <param name="Around">The foci it was built round (a focus this far from all of them asks for a new build).</param>
-    public sealed record Built(LaneGraph Roads, LaneGraph Rails, int Leaves, int NearLeaves, double ReadMs, double BuildMs,
+    /// <param name="Trams">The tram tracks (#2062 P4), over the same leaves as the rails.</param>
+    public sealed record Built(LaneGraph Roads, LaneGraph Rails, LaneGraph Trams, int Leaves, int NearLeaves, double ReadMs, double BuildMs,
         IReadOnlyList<GlobalPos> Around);
 
     private static bool IsRail(RoadSegment s) =>
@@ -61,8 +62,10 @@ public sealed class ServerTrafficGraphs
         var roads = LaneGraph.Build(nearTiles, frame, Traffic.IsCarRoad);
         roads.JoinTrimmedEnds();
         var rails = LaneGraph.Build(tiles, frame, IsRail, MoverKind.Train);
+        // the tram tracks, as a client builds them over its wide tiles (#2062 P4): empty, and cheap, where a region has none
+        var trams = LaneGraph.BuildTrams(tiles, frame);
         double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
-        return new Built(roads, rails, tiles.Count, nearTiles.Count, readMs, ms - readMs, foci.ToArray());
+        return new Built(roads, rails, trams, tiles.Count, nearTiles.Count, readMs, ms - readMs, foci.ToArray());
     });
 
     /// <summary>A leaf's roads as its stand-in tile, kept once read; null where it has none (asked again next build: a fill leaf may come).</summary>

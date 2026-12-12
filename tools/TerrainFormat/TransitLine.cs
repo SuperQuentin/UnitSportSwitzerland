@@ -17,6 +17,13 @@ public enum TransitMode : byte
     /// <see cref="TransitLine.ServiceToS"/>.
     /// </summary>
     Boat = 2,
+    /// <summary>
+    /// A train (#76): S-Bahn/R, RE and IR lines on the rail network. Its route is a corridor along swissTLM3D's railway axes
+    /// (a double track's centre line), not a track: the runtime picks the tracks inside it, each stop's platform by
+    /// <see cref="TransitStop.Station"/> and <see cref="TransitStop.Platform"/>. A line crossing the region's edge keeps its stops
+    /// inside it (the longest run of them), its trips starting at the first.
+    /// </summary>
+    Train = 3,
 }
 
 /// <summary>
@@ -173,8 +180,17 @@ public sealed class TransitStop
     /// <summary>The stop's public name, e.g. <c>Genève, Plainpalais</c>.</summary>
     public string Name { get; set; } = "";
 
-    /// <summary>The platform or quay letter (GTFS <c>platform_code</c>, e.g. <c>A</c>); empty when the feed has none.</summary>
+    /// <summary>
+    /// The platform or quay letter (GTFS <c>platform_code</c>, e.g. <c>A</c>); a train's track number (<c>3</c>, <c>70</c>,
+    /// <c>3AB</c>); empty when the feed has none.
+    /// </summary>
     public string Platform { get; set; } = "";
+
+    /// <summary>
+    /// The stop place's ATLAS (DiDok) number (GTFS <c>didok</c>, e.g. 8501120 for Lausanne), the number swissTLM3D and the rail
+    /// tiles' stations (<c>RSTN</c>) carry; 0 when the feed has none (#76).
+    /// </summary>
+    public int Station { get; set; }
 
     /// <summary>The GTFS id of the platform the buses use (<c>ch:1:sloid:...</c>), beside the stop place's <see cref="Id"/>.</summary>
     public string PlatformId { get; set; } = "";

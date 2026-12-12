@@ -48,10 +48,19 @@ public static class PaintEmitter
     public const float LineWidth = 0.15f;
 
     /// <summary>
-    /// Randlinie of a motorway/expressway carriageway: 0.20 m (0.20-0.25 m, ASTRA 15002 (2023)
-    /// Abb. 5.4/6.2 after SN 640 854a; see the note).
+    /// Randlinie of an expressway carriageway and of a ramp: 0.20 m (ASTRA 15002 (2023) Abb. 5.4/6.2 after SN 640 854a: 0.20 / 0.25;
+    /// ASTRA 11001 (2022) section 6.2.3: 0.20 m at an Anschluss); see the note.
     /// </summary>
     public const float HighSpeedEdgeWidth = 0.20f;
+
+    /// <summary>Randlinie of a motorway (Nationalstrasse) carriageway: 0.25 m (ASTRA 11001 (2022) Abb. 7, the standard profile, #2192).</summary>
+    public const float MotorwayEdgeWidth = 0.25f;
+
+    /// <summary>A high-speed road's Randlinie width by class (#2192).</summary>
+    public static float HighSpeedEdge(RoadClass c) => c == RoadClass.Motorway ? MotorwayEdgeWidth : HighSpeedEdgeWidth;
+
+    /// <summary>A motorway's or expressway's Leitlinie: 6 m dash, 12 m gap (ASTRA 15002 Abb. 5.4).</summary>
+    public const float HighSpeedDash = 6f, HighSpeedGap = 12f;
 
     /// <summary>
     /// Leitlinie dash and gap: 3 m / 6 m, the SN 640 850a "Regelfall" in and out of built-up areas
@@ -59,7 +68,7 @@ public static class PaintEmitter
     /// cantonal variant); motorways and expressways 6 m / 12 m (ASTRA 15002 Abb. 5.4).
     /// </summary>
     public static (float Dash, float Gap) Leitlinie(RoadSegment seg) =>
-        RoadCrossSection.IsHighSpeed(seg.Class) ? (6f, 12f) : (3f, 6f);
+        RoadCrossSection.IsHighSpeed(seg.Class) ? (HighSpeedDash, HighSpeedGap) : (3f, 6f);
 
     /// <summary>
     /// A rural Randlinie's axis lies this far in from the carriageway edge: 0.15 m clear, then the
@@ -124,7 +133,7 @@ public static class PaintEmitter
         bool oneDirection = a.OneWay != 0 || divided || motorway || seg.Class == RoadClass.Ramp;
 
         // the only solid lines are edge lines (Randlinien): broad on motorways and expressways
-        float solid = RoadCrossSection.IsHighSpeed(seg.Class) ? HighSpeedEdgeWidth : LineWidth;
+        float solid = RoadCrossSection.IsHighSpeed(seg.Class) ? HighSpeedEdge(seg.Class) : LineWidth;
         void Line(float offset, bool dashed)
         {
             if (dashed) AddDashed(seg, offset, station, into, tile);
@@ -401,7 +410,7 @@ public static class PaintEmitter
         var c = seg.Class;
         if (!RoadCrossSection.IsHighSpeed(c)) return false;
         var a = seg.Attributes;
-        float half = seg.Width * 0.5f, lane = RoadCrossSection.LaneWidth(c);
+        float half = seg.Width * 0.5f, lane = RoadCrossSection.LaneWidth(c), edgeW = HighSpeedEdge(c);
 
         if (a.OneWay != 0)
         {
@@ -412,8 +421,8 @@ public static class PaintEmitter
             float left = -half + Math.Min(RoadCrossSection.InnerMargin(c), seg.Width - block);
             float s = a.OneWay;   // travel frame to drawing frame: right of travel is left of the drawing when against it
             // a Randlinie is not part of the lane (ASTRA 11001): it lies just outside it
-            line(s * (left - Math.Min(HighSpeedEdgeWidth * 0.5f, left + half)), false);
-            line(s * (left + block + Math.Min(HighSpeedEdgeWidth * 0.5f, half - left - block)), false);
+            line(s * (left - Math.Min(edgeW * 0.5f, left + half)), false);
+            line(s * (left + block + Math.Min(edgeW * 0.5f, half - left - block)), false);
             for (int k = 1; k < lanes; k++) line(s * (left + k * lane), true);
             return true;
         }
@@ -423,7 +432,7 @@ public static class PaintEmitter
         float all = (back + fwd) * lane;
         if (all > seg.Width + 0.01f) return false;
         float edge = -all * 0.5f;   // the margins share what the lanes leave
-        float outside = Math.Min(HighSpeedEdgeWidth * 0.5f, half + edge);
+        float outside = Math.Min(edgeW * 0.5f, half + edge);
         line(edge - outside, false);
         line(-edge + outside, false);
         for (int k = 1; k < back + fwd; k++) line(edge + k * lane, !(back + fwd >= 4 && k == back));   // #700: solid centre with four lanes or more

@@ -12,7 +12,7 @@ namespace UnitSport.Tools.Preprocessor;
 /// </summary>
 public static class Gtfs
 {
-    public sealed record Stop(string Id, string Name, double Lat, double Lon, string Parent, string Platform = "")
+    public sealed record Stop(string Id, string Name, double Lat, double Lon, string Parent, string Platform = "", int Didok = 0)
     {
         /// <summary>The stop place a platform belongs to (the parent station without GTFS's <c>Parent</c> prefix), else itself.</summary>
         public string Place => Parent.Length == 0 ? Id : Parent.StartsWith("Parent", StringComparison.Ordinal) ? Parent[6..] : Parent;
@@ -214,7 +214,8 @@ public static class Gtfs
         foreach (var r in Rows(zip, "stops.txt"))
             if (stopIds.Contains(r["stop_id"]))
                 stops[r["stop_id"]] = new Stop(r["stop_id"], r["stop_name"],
-                    double.Parse(r["stop_lat"], CultureInfo.InvariantCulture), double.Parse(r["stop_lon"], CultureInfo.InvariantCulture), r["parent_station"], r.GetValueOrDefault("platform_code", ""));
+                    double.Parse(r["stop_lat"], CultureInfo.InvariantCulture), double.Parse(r["stop_lon"], CultureInfo.InvariantCulture), r["parent_station"], r.GetValueOrDefault("platform_code", ""),
+                    int.TryParse(r.GetValueOrDefault("didok", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out int didok) ? didok : 0);
         foreach (var r in Rows(zip, "calendar.txt"))
             if (serviceIds.Contains(r["service_id"]))
                 services[r["service_id"]] = new Service(r["service_id"],
@@ -230,12 +231,16 @@ public static class Gtfs
     public static List<Gtfs.LineKey> ReadList(string path) =>
         File.ReadLines(path).Select(l => (l.IndexOf('#') is var h && h >= 0 ? l[..h] : l).Trim()).Where(l => l.Length > 0).Select(Gtfs.LineKey.Parse).ToList();
 
-    /// <summary>The mode and OSM <c>route</c> value of a GTFS <c>route_type</c>: bus for 700-799 and 3, tram for 900-999 and 0; null for any other.</summary>
+    /// <summary>
+    /// The mode and OSM <c>route</c> value of a GTFS <c>route_type</c>: bus for 700-799 and 3, tram for 900-999 and 0, a boat for
+    /// 4, 1000-1099 and 1200, a train for 2 and 100-117 but 116 (rack railways wait for the metre-gauge lines, #76); null for any other.
+    /// </summary>
     public static (Terrain.Format.TransitMode Mode, string OsmRoute)? ModeOf(string routeType) =>
         int.TryParse(routeType, NumberStyles.Integer, CultureInfo.InvariantCulture, out int t)
             ? t is 3 or (>= 700 and < 800) ? (Terrain.Format.TransitMode.Bus, "bus")
             : t is 0 or (>= 900 and < 1000) ? (Terrain.Format.TransitMode.Tram, "tram")
             : t is 4 or (>= 1000 and < 1100) or 1200 ? (Terrain.Format.TransitMode.Boat, "ferry")
+            : t is 2 or (>= 100 and <= 117 and not 116) ? (Terrain.Format.TransitMode.Train, "train")
             : null
             : null;
 
