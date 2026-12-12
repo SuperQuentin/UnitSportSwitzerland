@@ -6,7 +6,7 @@
 #   tools/trafficnetcheck.sh
 #   BUS=1 [BUS_SECONDS=420] tools/trafficnetcheck.sh   with the fixture's bus line: also each bus's doors drawn open and shut within
 #                                                     1 s of the server's, A's within 0.5 s of B's (#2062 P6)
-#   TRAM=1 CHUNKS=<tiles> [TRANSIT=<dir of transit_lines.json>] [TRAM_AT=E,N] [TRAM_SECONDS=420] tools/trafficnetcheck.sh
+#   TRAM=1 CHUNKS=<tiles with leaves> [TRANSIT=<dir of transit_lines.json>] [TRAM_AT=E,N] [TRAM_SECONDS=420] tools/trafficnetcheck.sh
 #                                                     the server's trams (#2062 P4) on real tiles with tram lines (no fixture has
 #                                                     tracks), the same bars, the timetabled trams' doors too
 # (GODOT = the editor executable, docs/notes/general/godot-exe.md)
@@ -18,8 +18,9 @@ CT=240
 if [ -n "${BUS:-}" ]; then WORLD+=(--busline fixture); CT=$((240 + ${BUS_SECONDS:-420})); fi
 if [ -n "${TRAM:-}" ]; then
   if [ -z "${CHUNKS:-}" ]; then echo "[trafficnet] RESULT: FAILED (TRAM=1 needs CHUNKS=<tiles with tram lines>)"; exit 1; fi
-  # central Geneva by default (trams 12, 15, 17, 18); the clients' own trams stop with the server's first packet
-  WORLD=(--frame flat --globe off --chunks "$CHUNKS" --at "${TRAM_AT:-2500300,1118400}" --date 2027-07-15 --time 12
+  # central Geneva by default (trams 12, 15, 17, 18); the clients' own trams stop with the server's first packet. The server's
+  # traffic runs on the leaves (the earth frame, CHUNKS' _cube sibling or --leaves), never on --frame flat
+  WORLD=(--globe off --chunks "$CHUNKS" --at "${TRAM_AT:-2500956,1117569}" --date 2027-07-15 --time 12
     --seconds "${TRAM_SECONDS:-420}")
   [ -n "${TRANSIT:-}" ] && WORLD+=(--transit-dir "$TRANSIT")
   # the server the ground and the traffic; the clients only draw what it sends (three Geneva worlds overrun a 16 GB PC)

@@ -451,12 +451,16 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// </summary>
     public bool ExternalGraphs { get; private set; }
 
-    /// <summary>The car and rail graphs to drive on, built elsewhere in this traffic's frame (#2062 P1); vehicles on older graphs drive on.</summary>
-    public void UseGraphs(LaneGraph roads, LaneGraph rails)
+    /// <summary>
+    /// The car, rail and tram graphs to drive on, built elsewhere in this traffic's frame (#2062 P1, trams P4); vehicles on older
+    /// graphs drive on. The tram lines are mapped onto the tram graph as a client's are (<c>PrepareBuses</c>).
+    /// </summary>
+    public void UseGraphs(LaneGraph roads, LaneGraph rails, LaneGraph? trams = null)
     {
         ExternalGraphs = true;
         _roads = roads;
         _rails = rails;
+        if (trams is not null) _tramLines = trams;
     }
 
     private readonly List<Vector3> _foci = new();
