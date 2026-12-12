@@ -83,7 +83,7 @@ public static class CubeNetworkStage
         var raw = new RegionHeights(rawDir);
         var wanted = heights.Leaves.Where(k => box is not { } b || InBox(k, b)).ToList();
         if (wanted.Count == 0) { Console.Error.WriteLine($"--cube-network: no leaf with heights in {region}" + (box != null ? " inside the box" : "")); return 2; }
-        var driver = new FrameDriver(wanted, MarginM, SwissSeaLevel.Instance, heights.FrameLevel);
+        var driver = new FrameDriver(wanted, MarginM, CubeRoadStage.SeaLevelOf(region), heights.FrameLevel);
 
         if (planOnly)
         {
@@ -216,12 +216,14 @@ public sealed class FrameTileLoop : ITileLoop
         }
 
         var buildings = new FrameBuildings(heights, frame, units);
+        // (#2217) a region's OSM files on its own plane come through latitude and longitude, exactly
+        (double X, double Y) FromLatLon(double lat, double lon) => frame.Plane.ToPlane(lat, lon);
         Inputs = data.On(units, FromLv95, Bearing, ToLv95,
             roads: id => RawRoads(raw, units, id),
             ground: _ => ground,
             buildings: buildings.For,
             parking: id => RawLots(raw, units, id),
-            gantries: gantries);
+            gantries: gantries, fromLatLon: FromLatLon);
     }
 
     /// <summary>A leaf's raw roads and keys from the temporary <c>.cubl</c>, in the stage's tile-local frame (a fresh copy).</summary>

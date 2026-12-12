@@ -667,8 +667,9 @@ public static partial class TileRewriter
             var far = sp.TowardJunction ? StreetPlanner.Slice(sp.Piece, 0, len - at) : StreetPlanner.Slice(sp.Piece, at, double.PositiveInfinity);
             if (near.Length < 6 || far.Length < 6) return null;
             var a = sp.Piece.Attributes;
-            var nearPiece = Copy(sp.Piece, near, a with { Flags = a.Flags & ~(sp.TowardJunction ? RoadAttrFlags.YieldAtStart : RoadAttrFlags.YieldAtEnd) });
-            var farPiece = Copy(sp.Piece, far, a with { Flags = a.Flags & ~(sp.TowardJunction ? RoadAttrFlags.YieldAtEnd : RoadAttrFlags.YieldAtStart) });
+            // (#2231: an end's control goes with its yield bit)
+            var nearPiece = Copy(sp.Piece, near, a.Cut(keepsStart: !sp.TowardJunction, keepsEnd: sp.TowardJunction));
+            var farPiece = Copy(sp.Piece, far, a.Cut(keepsStart: sp.TowardJunction, keepsEnd: !sp.TowardJunction));
             var pieces = PiecesOf(sp.Whole).ToList();
             int i = pieces.FindIndex(x => ReferenceEquals(x, sp.Piece));
             pieces.RemoveAt(i);

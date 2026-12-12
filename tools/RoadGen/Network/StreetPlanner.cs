@@ -444,7 +444,8 @@ public sealed class StreetPlanner(Facades facades, UrbanField field, StreetPlann
                 {
                     Class = seg.Class, Surface = seg.Surface, Flags = seg.Flags, Width = seg.Width,
                     Points = points,
-                    Attributes = a with
+                    // (#2231: an end's control goes with its yield bit)
+                    Attributes = a.Cut(first == 0, station >= st.Count) with
                     {
                         Flags = l.Urban || r.Urban ? flags | RoadAttrFlags.Urban : flags,
                         Left = Side(a.Left, l, seg.Class, track),

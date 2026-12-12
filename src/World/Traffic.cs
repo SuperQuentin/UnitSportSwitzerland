@@ -207,6 +207,22 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         TrafficNet.Instance?.View?.MovingBodiesNear(at, range, into);
     }
 
+    /// <summary>
+    /// How the traffic vehicle with this body moves (world, m/s), or null when the body is not traffic's: the client's own sim's,
+    /// else the server's as drawn (#2062 P5: a player on foot is knocked by it as by any vehicle).
+    /// </summary>
+    public Vector3? VelocityOf(ulong body) => _byBody.TryGetValue(body, out var v) ? v.Vel : TrafficNet.Instance?.View?.VelocityOf(body);
+
+    /// <summary>Whether a traffic vehicle (this sim's or the server's) is within <paramref name="range"/> (flat) of <paramref name="at"/>. No allocation.</summary>
+    public bool VehicleNear(Vector3 at, float range)
+    {
+        float r2 = range * range;
+        foreach (var list in (ReadOnlySpan<List<Vehicle>>)[_cars, _trains, _trams, _buses])
+            foreach (var v in list)
+                if (new Vector2(v.Head.X - at.X, v.Head.Z - at.Z).LengthSquared() < r2) return true;
+        return TrafficNet.Instance?.View?.VehicleNear(at, range) == true;
+    }
+
     /// <summary>Whether the traffic car with this body is making way for someone (pulled over, slowing): a racer may pass it anywhere it fits.</summary>
     public bool Yielding(ulong body) => _byBody.TryGetValue(body, out var v) ? v.Yield : TrafficNet.Instance?.View?.Yielding(body) == true;
     private readonly Dictionary<ulong, Vehicle> _byBody = new();
@@ -224,6 +240,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     private double _spawnTimer;
     private Material? _bodyMaterial, _lampMaterial;
 
+    /// <summary>The braking a driver counts on to stop for a body in its lane (m/s²): its look ahead covers that stopping distance.</summary>
+    private const float BodyBrake = 6f;
     private const float CarNear = 70f, CarSpawnMin = 180f, CarSpawnMax = 750f, CarDespawn = 950f;
     private const float TrainSpawnMin = 700f, TrainSpawnMax = 2500f, TrainDespawn = 3200f;
     /// <summary>
@@ -1066,9 +1084,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
             // whatever the road says, never drive into a body: anything in front of its own nose, within
             // a car's width of where it actually is (a kinematic box shoves a car it drives into)
+            // looking a second of closing speed ahead, or its stopping distance where that is longer (above 12 m/s): a car at 20 m/s
+            // braked 25 m short of a car standing in its lane and drove into it (#2211)
             var nose = MathX.Flat(oPos - car.Head);
             float noseAhead = nose.Dot(dir), noseSide = Mathf.Abs(nose.X * -dir.Z + nose.Z * dir.X);
-            if (noseAhead > 0f && noseAhead < 6f + car.Extra + Mathf.Max(0f, car.Speed - (oVel.X * dir.X + oVel.Z * dir.Z)) && noseSide < 2.1f && Mathf.Abs(rel.Y) < 3f)
+            float closingIn = Mathf.Max(0f, car.Speed - (oVel.X * dir.X + oVel.Z * dir.Z));
+            if (noseAhead > 0f && noseAhead < 6f + car.Extra + Mathf.Max(closingIn, closingIn * closingIn / (2f * BodyBrake)) && noseSide < 2.1f && Mathf.Abs(rel.Y) < 3f)
             {
                 target = 0f;
                 wantPull = maxPull;

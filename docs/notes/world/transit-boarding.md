@@ -50,5 +50,20 @@ timetabled buses and trams after #2062's P6, trains later.
   the same tick and holds where it is (the train stands) until `to` is here and posed, then stands in its deck or sits in the
   same seat found again under the body (`FootPlayer.TrainAboard.cs`, `DeckMoving` for checks). `AskSeat` / `LeftSeat` take the
   asking body on the server (a bot, a check's second body); a rider asking again for its own seat is granted it.
+- **The server's timetabled buses** (#2105 B1b, `TrafficTransit`, `TrafficDeckHost`, `--boardcheck`,
+  `tools/boardnetcheck.sh`): a third kind of deck host beside a player's ride and a parked `VehicleBody`: `Player/IDeckHost`
+  (key, ride, a frame per section, doors, ready, hulls), found by key in `DeckHosts`; `FootPlayer.Deck.cs`'s `KeyOf`,
+  `HostNamed`, `RideOfHost`, `SectionFrame`, `DoorsOfHost`, `ScanDecks`, `BuildDeck` (the units' boxes excepted) and
+  `ButtonInReach` know it. **Key `t:` + the traffic id**; a server region's sim hands out ids from its own base
+  (`Traffic.StartIdsAt(region << 22)`), so a key names one bus on the whole server. **Client**: `TrafficView.SpawnBus` hangs a
+  `TrafficDeckHost` on the head unit; it is walked as the catalog bus the model is built from (`TransitBuses.Walked`: a `Truck`
+  of that kind, its decks and seats), each section's deck frame a node in the drawn section at `TransitBuses.DeckOffset` (the
+  rig's origin, under the centre of mass at half load, as `Truck` reads its decks): the deck goes where the bus is dead
+  reckoned. **Server**: `ServerTraffic.RunSim` attaches `TrafficTransit` as the sim's `Traffic.Boarding`; the bus driver
+  (`TransitLimit`) calls `Arrived` standing at a stop (the bus registers then, on its first stop: `ServiceLine` from its
+  `BusLine`), waits for `MayLeave` after its own pacing, calls `Departing`; a bus with riders is never snapped
+  (`BusCatchUp`), dropped for far or stuck, or ended at its terminus. Its doors are the service's from registration
+  (`BusRide.ServiceDoors`, sent in the motions' `Doors` flag as before). A rider aboard a traffic bus is not one of its
+  region's traffic obstacles (it would stand in its own bus's way).
 - **Not yet** (later phases of the plan): stop requests and the stop button, kneeling, NPC passengers, fares, the on-board
   display, the walk up the door on the steamer's gangways with its captain (#379 plugs in through `Hosted`).

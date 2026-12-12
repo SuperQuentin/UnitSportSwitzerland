@@ -83,6 +83,15 @@ public readonly record struct DefaultSpeeds(string OsmPrefix, int Urban, int Rur
 }
 
 /// <summary>
+/// A car lane's width where the source gives no carriageway width (#2217), by the road's limit: <see cref="SlowM"/> below
+/// <see cref="FastFromKmh"/>, <see cref="FastM"/> from it. Motorways and ramps keep the network stage's own lanes.
+/// </summary>
+public readonly record struct LaneWidths(double SlowM, double FastM, int FastFromKmh)
+{
+    public double At(int kmh) => kmh >= FastFromKmh ? FastM : SlowM;
+}
+
+/// <summary>
 /// The rules profile (#2216): every choice that differs between countries, as <b>one row per profile</b> of one table.
 /// Code asks the row for a column (<c>RulesProfile.Of(leaf.Profile).CentreLine</c>), never "is this Ontario".
 ///
@@ -102,6 +111,15 @@ public readonly record struct DefaultSpeeds(string OsmPrefix, int Urban, int Rur
 /// <param name="Speeds">The unposted speeds and OSM's implicit values for them.</param>
 /// <param name="Zone">The civil time zone: the HUD, timetables, shop hours and errands read the hour in it.</param>
 /// <param name="Houses">The house catalogue (P6).</param>
+/// <param name="Lanes">
+/// Lane widths for a road source with no width (OSM, #2217): a car road is its lanes × this; null keeps the class widths
+/// (swissTLM3D's own, the Swiss build).
+/// </param>
+/// <param name="SideRoadControl">
+/// What the minor arms of a main-road junction do where nothing is mapped (#2231): give way (the Wartelinie and 3.02) or stop
+/// (a two-way stop, inferred).
+/// </param>
+/// <param name="StopBarSetbackM">A stop bar's setback from the near edge of the road it stops for (m, #2231).</param>
 public sealed record RulesProfile(
     RulesProfileId Id,
     string Name,
@@ -112,7 +130,10 @@ public sealed record RulesProfile(
     SignSet Signs,
     DefaultSpeeds Speeds,
     CivilZone Zone,
-    HouseCatalogue Houses)
+    HouseCatalogue Houses,
+    LaneWidths? Lanes,
+    ArmControl SideRoadControl,
+    double StopBarSetbackM)
 {
     // ------------------------------------------------------------------ the table: one row per profile
 
@@ -128,7 +149,12 @@ public sealed record RulesProfile(
         // VRV Art. 4a: 50 in towns, 80 outside, 100 on Autostrassen, 120 on Autobahnen
         Speeds: new DefaultSpeeds("CH", Urban: 50, Rural: 80, Trunk: 100, Motorway: 120),
         Zone: CivilZone.Zurich,
-        Houses: HouseCatalogue.Swiss);
+        Houses: HouseCatalogue.Swiss,
+        Lanes: null,
+        // SSV Art. 36, 75 al. 4: the minor road gives way at a Wartelinie; a STOP (3.01) only where mapped
+        SideRoadControl: ArmControl.Yield,
+        // the Wartelinie's 0.25 m (Bern handbook p. 41; junction-priority)
+        StopBarSetbackM: 0.25);
 
     /// <summary>
     /// Ontario (#2183): the Highway Traffic Act's rules, MUTCDC and the Ontario Traffic Manual's devices,
@@ -138,7 +164,7 @@ public sealed record RulesProfile(
         Id: RulesProfileId.Ontario,
         Name: "ontario",
         SignalHeads: SignalHeadSide.FarSide,
-        // HTA s. 144(19): a right turn on a red signal after stopping, yielding to pedestrians and traffic
+        // HTA s. 144(19)(a): a right turn on a red signal after stopping, yielding to pedestrians and traffic
         RightTurnOnRed: true,
         MinorFourWay: MinorFourWayControl.FirstToArrive,
         CentreLine: CentreLineColour.Yellow,
@@ -147,7 +173,18 @@ public sealed record RulesProfile(
         // the 400-series are posted 100
         Speeds: new DefaultSpeeds("CA:ON", Urban: 50, Rural: 80, Trunk: 80, Motorway: 100),
         Zone: CivilZone.Toronto,
-        Houses: HouseCatalogue.Ontario);
+        Houses: HouseCatalogue.Ontario,
+        // The OTM sets no lane widths (Book 11 marks lanes, it does not size them); the province's municipal guideline is
+        // the City of Toronto's Lane Widths Guideline v3.0 (Nov 2025), built on TAC's Geometric Design Guide for Canadian
+        // Roads: a curb lane 3.3 m at 50 km/h or less, 3.3-3.5 m from 60 km/h, 3.5 m where possible (Table 2); a through
+        // lane 3.0-3.3 m at 50 km/h or less, 3.0-3.5 m from 60 (Table 5); a bus lane 3.3-3.5 m (Table 11). One width a road.
+        Lanes: new LaneWidths(SlowM: 3.3, FastM: 3.5, FastFromKmh: 60),
+        // the decision of 2026-12-12 (docs/plans/ontario-london.md): stop signs on the minor arms of untagged junctions
+        // where a road outranks them (OTM Book 5 Ra-1; HTA s. 136(1))
+        SideRoadControl: ArmControl.Stop,
+        // OTM Book 11 s. 3.8 (p. 71, 79): with no crosswalk, 1.25-3 m before the projected near edge of the intersecting
+        // road; 1.5 m taken
+        StopBarSetbackM: 1.5);
 
     /// <summary>Every profile, indexed by its <see cref="Id"/>.</summary>
     public static IReadOnlyList<RulesProfile> All { get; } = [Switzerland, Ontario];

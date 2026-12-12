@@ -30,8 +30,38 @@ Done since:
   own trams stop with the first packet, which fixes #2155. `TRAM=1 tools/trafficnetcheck.sh` on central Geneva (B4
   leaves): trams drawn 0.32 m from the server (95 %, 354 samples), the two clients 0.009 m apart, doors within 0.05 s.
 
-Next, after P6: P4 with the trams first (they also fix #2155, two clients' trams 80 m apart), then the rest of P4, then P5,
-then boarding B2+.
+- **P5a, readers** (#2208, PR #2209): `CarsNear`, `MovingBodiesNear`, `Yielding` and `Describe` answered from the view on a
+  client (each car's path ahead from its path record); the check's readers missed 0/60.
+- **P5b, knocks and parked cars** (#2211, PR #2212): traffic knocks a player on foot over (the owner judges, `VelocityOf`,
+  `VehicleNear`); the server's sims treat parked and driverless vehicles within 400 m of players as obstacles (middle and
+  corners); every car looks ahead by its stopping distance; a client carries a car straight on past its last path.
+
+Next: boarding B2+ runs in its own session (#2105). Then P5's remaining pieces, one issue and PR each (hand-over below), and
+the rest of P4 (trains, walkers, riders).
+
+### P5 hand-over (Dec 12, from the session that did P4, P5a and P5b)
+
+What is left of P5, in the suggested order. Each piece: its own issue, `feat/<n>-...` branch, draft PR, `docs/notes/world/
+server-traffic.md` section, and `tools/trafficnetcheck.sh` (fixture) still passing with `BUS=1` too.
+1. **`ClearAround` as a server request.** Today `Traffic.ClearAround` only clears the client's own sim, which no longer drives
+   on a server. A client RPC on `TrafficNet` (channel 6) asks the server to clear the region's sim round a point (a spawn,
+   a teleport, a placed building); the server checks distance to the asker (anti-abuse) and despawns; the clients see normal
+   despawns. No record change, so no protocol bump unless a new message id is added (then bump it, after 104 and whatever
+   boarding (#2105) and trains (#76, T2) took).
+2. **The traffic tool and debug views on the server's state** (admin): today they read the client's empty sim. Either draw
+   from `TrafficView` (what is drawn) or, for admins, a server dump over `TrafficNet`. Start with what the view can answer.
+3. **The movie recorder from the view**: recorded films capture `TrafficView`'s units, not the client sim.
+4. **A race through server traffic**: `tools/racecheck.sh` with traffic on; race pilots' `AutoPilot.Crossing` already reads
+   the view through P5a's `CarsNear`. A bot driving through a junction with server traffic is the second bar.
+5. Small follow-ups: a stopped player's car hit by traffic (it only depenetrates, no damage); a lateral rate in motions so a
+   client follows a car pulling round something (needs `Lateral` smoothed first: sending the raw rate made it worse, 9 m).
+
+Lessons that save time:
+- `tools/trafficnetcheck.sh` needs about 6 GB free; under other sessions the RAM guard kills it: wait for free RAM first.
+- One `GD.Print` per car per instant made 1 s server frames: batch a check's lines (`TrafficNetCheck.Line()`/`Flush()`).
+- Exclude from position pairing what no dead reckoning foresees (a knock, the pulls round a parked car), or the check fails
+  on the test's own disturbance.
+- `KnockedByVehicle` skips players on a deck (`Aboard`), so riders of a boardable bus (#2105) are never knocked by it.
 
 ## 1. Today
 

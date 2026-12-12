@@ -340,7 +340,12 @@ public partial class TransitService : Node
     public TransitRecord? RecordOf(string deckKey) => _records.TryGetValue(deckKey, out var r) ? r : null;
 
     /// <summary>The deck key a deck's host goes by (what <c>DeckOn</c> says aboard it).</summary>
-    public static string KeyOf(Node3D host) => host is VehicleBody b ? "v:" + b.Name : host.Name;
+    public static string KeyOf(Node3D host) => host switch
+    {
+        VehicleBody b => "v:" + b.Name,
+        IDeckHost h => h.DeckKey,
+        _ => host.Name,
+    };
 
     public override void _PhysicsProcess(double delta)
     {

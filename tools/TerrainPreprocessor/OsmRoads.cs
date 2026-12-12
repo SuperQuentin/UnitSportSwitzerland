@@ -1,0 +1,724 @@
+using System.Diagnostics;
+using System.Globalization;
+using UnitSport.Terrain.Format;
+using UnitSport.Tools.RoadGen.Design.Osm;
+using DesignWay = UnitSport.Tools.RoadGen.Design.Osm.OsmWay;
+
+namespace UnitSport.Tools.Preprocessor;
+
+/// <summary>
+/// OpenStreetMap as the road source of a region with no swissTLM3D (#2217, Ontario P2; docs/notes/tools/osm-roads.md):
+/// every OSM way is both the geometry and its attribute row, so there is no conflation. Read once per run over the
+/// region's leaves (<see cref="Load"/>), it gives
+/// <list type="bullet">
+/// <item>each work frame's raw lines (<see cref="Lines"/>) for <see cref="RoadExtractor"/>: the class from
+/// <see cref="OsmClasses"/> (shared with the design import), one-way, the Ontario lane widths, layer, surface; bridges
+/// and tunnels at heights taken from the ground at their open ends (the deck or bore straight between them); keyed
+/// <c>w&lt;way id&gt;</c>, the part, the metres along it, as a TLM line is;</item>
+/// <item>the region's files beside them (<see cref="WriteFiles"/>): <c>osm_overlay.tsv</c> (one row per way part over its
+/// whole length, <see cref="OsmOverlay.MakeRow"/>'s columns), <c>osm_nodes.tsv</c> (signals, crossings, bike boxes, stops,
+/// give-ways and turn restrictions, conditional ones too, snapped by <see cref="OsmNodes.Snap"/> with the ways as their own
+/// lines), <c>osm_rail.tsv</c> and <c>osm_rail_nodes.tsv</c>; positions on the region's own transverse Mercator, named by
+/// the header's <c>crs=</c>.</item>
+/// </list>
+/// </summary>
+public static class OsmRoads
+{
+    /// <summary>Metres above the ground a structure's open end is set at, the drape's offset (<c>RoadExtractor.DrapeOffset</c>).</summary>
+    private const double EndLift = 0.35;
+
+    /// <summary>A one-way way is one carriageway of a divided road when the other runs the other way this close (as the design import's, #2090).</summary>
+    private const double DualMinM = 2.0, DualMaxM = 40.0;
+
+    // Lane widths where OSM gives no width come from the region's rules profile (RulesProfile.Lanes: Ontario's from the
+    // City of Toronto's Lane Widths Guideline, cited there; none for Switzerland, whose class widths stay).
+
+    /// <summary>A part of an OSM way inside the region: its key, plan on the region's plane, node ids, tags and what it is.</summary>
+    public sealed class Part
+    {
+        public required long Id { get; init; }
+        public required int Index { get; init; }
+        public string Uuid => "w" + Id.ToString(CultureInfo.InvariantCulture);
+        public required double[] Lat { get; init; }
+        public required double[] Lon { get; init; }
+        public required double[] E { get; init; }
+        public required double[] N { get; init; }
+        public required long[] Refs { get; init; }
+        public required Dictionary<string, string> Tags { get; init; }
+        public bool Rail { get; init; }
+        public RoadClass Cls { get; set; }
+        public RoadSurface Surface { get; set; }
+        public RoadFlags Flags { get; set; }
+        public float Width { get; set; }
+        public RoadAttributes Attr { get; set; }
+        /// <summary>For a bridge or tunnel: at each end, the open ends of its structure (their lat/lon) and the metres along the structure to them.</summary>
+        public (double Lat, double Lon, double M)[][]? Ends { get; set; }
+        public double Length { get; set; }
+        public bool IsStructure => (Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0;
+        /// <summary>A sidewalk mapped as its own <c>footway=sidewalk</c> way along the left / right of the drawing (<see cref="Sidewalks"/>).</summary>
+        public bool WalkLeft { get; set; }
+        public bool WalkRight { get; set; }
+    }
+
+    /// <summary>What <see cref="Load"/> read: the region's plane, the road and rail parts, the tagged nodes and the restrictions.</summary>
+    public sealed class Region
+    {
+        public required string Pbf { get; init; }
+        public required string Crs { get; init; }
+        public required ISourceProjection Plane { get; init; }
+        public required (double S, double W, double N, double E) Box { get; init; }
+        public required List<Part> Roads { get; init; }
+        public required List<Part> Rails { get; init; }
+        public required List<OsmRail.Way> Platforms { get; init; }
+        public required List<OsmNodes.Point> Points { get; init; }
+        public required List<OsmRail.Point> RailPoints { get; init; }
+        public required List<PbfReader.Relation> Relations { get; init; }
+        public required Dictionary<long, (double E, double N)> Nodes { get; init; }
+        /// <summary>The region's rules (#2216): its lane widths (<see cref="RulesProfile.Lanes"/>) and its unposted limits.</summary>
+        public required RulesProfile Rules { get; init; }
+        public readonly SortedDictionary<string, int> Skipped = new(StringComparer.Ordinal);
+        public int Divided, Bridges, Tunnels;
+    }
+
+    private static readonly HashSet<string> ExtraWayKeys =
+    [
+        "bridge", "tunnel", "layer", "surface", "motorroad", "service", "footway", "access", "motor_vehicle", "maxspeed:type",
+        "bicycle", "embedded", "name", "covered",
+    ];
+
+    /// <summary>
+    /// Reads the PBF over a latitude and longitude box (the region's leaves and a margin): its highways, tracks and platforms
+    /// (each way's runs of nodes inside the box are its parts), signal, crossing, stop and rail nodes, and turn restrictions;
+    /// every point on a transverse Mercator centred on the box (scale 1 there: true metres within 2 ppm over 20 km).
+    /// </summary>
+    public static Region Load(string pbf, (double S, double W, double N, double E) box, RulesProfile rules, int jobs)
+    {
+        var clock = Stopwatch.StartNew();
+        var inv = CultureInfo.InvariantCulture;
+        double lat0 = Math.Round((box.S + box.N) / 2, 3), lon0 = Math.Round((box.W + box.E) / 2, 3);
+        string crs = string.Create(inv, $"tm:{lat0},{lon0},1,0,0:wgs84");
+        var plane = SourceCrs.Parse(crs);
+        Console.WriteLine(string.Create(inv, $"OSM roads: reading {Path.GetFileName(pbf)} ({new FileInfo(pbf).Length / 1e6:N0} MB) over {box.S:F4}..{box.N:F4} N, {box.W:F4}..{box.E:F4} E..."));
+        var data = PbfReader.Read(pbf, jobs, new PbfReader.Filter
+        {
+            KeepNode = (lat, lon) => lat >= box.S && lat <= box.N && lon >= box.W && lon <= box.E,
+            KeepWay = t => t.GetValueOrDefault("area") != "yes"
+                           && (t.ContainsKey("highway")
+                               || (t.TryGetValue("railway", out var r) && (OsmRail.Tracks.Contains(r) || r is "platform" or "platform_edge"))
+                               || t.GetValueOrDefault("public_transport") == "platform"),
+            WayTags = new HashSet<string>([.. OsmOverlay.TagKeys, .. OsmRail.WayKeys, .. ExtraWayKeys]),
+            KeepTaggedNode = t => OsmNodes.IsRowNode(t) || OsmNodes.IsControl(t) || t.ContainsKey("railway")
+                                  || t.GetValueOrDefault("public_transport") == "stop_position",
+            NodeTags = new HashSet<string>([.. OsmNodes.ReadNodeTags, .. OsmNodes.ControlTagKeys, .. OsmRail.NodeKeys]),
+            KeepRelation = OsmNodes.KeepRelation,
+            RelationTags = OsmNodes.ControlRelationTagKeys,
+        });
+        double readSec = clock.Elapsed.TotalSeconds;
+
+        var nodes = new Dictionary<long, (double E, double N)>(data.Nodes.Count);
+        foreach (var (id, ll) in data.Nodes) nodes[id] = plane.FromLatLon(ll.Lat, ll.Lon);
+        var region = new Region
+        {
+            Pbf = pbf, Crs = crs, Plane = plane, Box = box, Roads = [], Rails = [], Platforms = [], Nodes = nodes,
+            Points = [], RailPoints = [], Relations = data.Relations, Rules = rules,
+        };
+        foreach (var w in data.Ways)
+        {
+            bool rail = w.Tags.TryGetValue("railway", out var rv) && OsmRail.Tracks.Contains(rv);
+            bool platform = !rail && !w.Tags.ContainsKey("highway");
+            int index = 0;
+            var lat = new List<double>();
+            var lon = new List<double>();
+            var ids = new List<long>();
+            void Flush()
+            {
+                if (lat.Count >= 2)
+                {
+                    var e = new double[lat.Count];
+                    var n = new double[lat.Count];
+                    for (int i = 0; i < e.Length; i++) (e[i], n[i]) = nodes[ids[i]];
+                    if (platform) region.Platforms.Add(new OsmRail.Way(w.Id, e, n, ids.ToArray(), w.Tags));
+                    else
+                    {
+                        var part = new Part { Id = w.Id, Index = index++, Lat = lat.ToArray(), Lon = lon.ToArray(), E = e, N = n, Refs = ids.ToArray(), Tags = w.Tags, Rail = rail };
+                        part.Length = Length(e, n);
+                        (rail ? region.Rails : region.Roads).Add(part);
+                    }
+                }
+                lat.Clear(); lon.Clear(); ids.Clear();
+            }
+            foreach (long id in w.Refs)
+            {
+                if (!data.Nodes.TryGetValue(id, out var ll)) { Flush(); continue; }
+                lat.Add(ll.Lat); lon.Add(ll.Lon); ids.Add(id);
+            }
+            Flush();
+        }
+        foreach (var t in data.TaggedNodes)
+        {
+            var (e, n) = plane.FromLatLon(t.Lat, t.Lon);
+            if (t.Tags.ContainsKey("railway") || t.Tags.GetValueOrDefault("public_transport") == "stop_position")
+                region.RailPoints.Add(new OsmRail.Point(t.Id, e, n, t.Tags));
+            if (OsmNodes.IsRowNode(t.Tags) || OsmNodes.IsControl(t.Tags)) region.Points.Add(new OsmNodes.Point(t.Id, e, n, t.Tags));
+        }
+
+        Prepare(region);
+        Console.WriteLine($"  {region.Roads.Count:N0} road and {region.Rails.Count:N0} track parts ({region.Divided:N0} divided carriageways, "
+            + $"{region.Bridges:N0} bridge and {region.Tunnels:N0} tunnel parts), {region.Platforms.Count:N0} platforms, {region.Points.Count:N0} road nodes, "
+            + $"{region.Relations.Count:N0} restrictions; read {readSec:F0} s, total {clock.Elapsed.TotalSeconds:F0} s");
+        return region;
+    }
+
+    // ---- what a way is -------------------------------------------------------------------------
+
+    /// <summary>What each road is, its mapped sidewalks, which one-ways are one carriageway of two, then the structures' heights.</summary>
+    private static void Prepare(Region region)
+    {
+        var sidewalks = region.Roads.Where(p => p.Tags.GetValueOrDefault("footway") == "sidewalk").ToList();
+        region.Roads.RemoveAll(p => !Classify(p, region.Rules.Lanes, region.Skipped));
+        Sidewalks(region.Roads, sidewalks);
+        foreach (var p in region.Rails) ClassifyRail(p);
+        MarkDivided(region);
+        Structures(region, region.Roads);
+        Structures(region, region.Rails);
+    }
+
+    /// <summary>A road part's class, surface, flags, width and attributes; false (counted) when it is no road of the network.</summary>
+    internal static bool Classify(Part p, LaneWidths? lanes, SortedDictionary<string, int>? skipped = null)
+    {
+        var t = p.Tags;
+        var way = new DesignWay(p.Id, p.Refs, t);
+        // the design import is flat and skips tunnels; here they are bores
+        if (OsmClasses.SkipReason(way, paths: true) is { } why && !why.StartsWith("a tunnel", StringComparison.Ordinal))
+        {
+            if (skipped != null) skipped[why] = skipped.GetValueOrDefault(why) + 1;
+            return false;
+        }
+        if (OsmClasses.Of(way) is not { } tlm) return false;
+        var cls = RoadFormat.ParseClass(tlm.Class);
+        if (cls == RoadClass.Unknown) return false;
+        string highway = t.GetValueOrDefault("highway", "");
+
+        var flags = StructureFlags(t);
+        if (highway == "steps") flags |= RoadFlags.Stairs;
+        if (highway == "cycleway" || t.GetValueOrDefault("bicycle") == "designated") flags |= RoadFlags.Cycle;
+        if (t.GetValueOrDefault("access") is "private" or "no" || t.GetValueOrDefault("motor_vehicle") is "private" or "no")
+            flags |= RoadFlags.Restricted;
+
+        // one-way in the way's own drawing: the traffic's direction is known exactly, as BD TOPO's sens_de_circulation is
+        bool roundabout = t.GetValueOrDefault("junction") is "roundabout" or "circular";
+        sbyte oneWay = t.GetValueOrDefault("oneway") switch
+        {
+            "yes" or "true" or "1" => 1,
+            "-1" or "reverse" => -1,
+            "no" or "false" or "0" => 0,
+            null when roundabout || highway == "motorway" => 1,
+            _ => 0,
+        };
+
+        var attrFlags = RoadFormat.ParseAttrFlags(roundabout ? "Wahr" : null, tlm.Owner);
+        p.Cls = cls;
+        p.Surface = Surface(t, cls);
+        p.Flags = flags;
+        p.Width = RoadFormat.WidthFor(cls, flags);
+        p.Attr = new RoadAttributes(
+            Flags: attrFlags,
+            OneWay: oneWay,
+            Layer: RoadFormat.LayerFor(t.GetValueOrDefault("layer"), flags),
+            Priority: RoadFormat.PriorityFor(cls, tlm.Importance),
+            WidthCm: WidthCm(t, cls, oneWay, lanes));
+        return true;
+    }
+
+    /// <summary>Bridge and tunnel from <c>bridge</c> / <c>tunnel</c>: a building passage or an avalanche gallery is neither.</summary>
+    private static RoadFlags StructureFlags(Dictionary<string, string> t)
+    {
+        var flags = RoadFlags.None;
+        if (t.TryGetValue("bridge", out var b) && b is not ("no" or "abandoned" or "proposed")) flags |= RoadFlags.Bridge;
+        else if (t.TryGetValue("tunnel", out var u) && u is not ("no" or "building_passage" or "avalanche_protector")) flags |= RoadFlags.Tunnel;
+        return flags;
+    }
+
+    private static RoadSurface Surface(Dictionary<string, string> t, RoadClass cls) => t.GetValueOrDefault("surface") switch
+    {
+        "asphalt" or "concrete" or "concrete:plates" or "concrete:lanes" or "paved" or "paving_stones" or "sett" or "cobblestone"
+            or "chipseal" or "brick" or "metal" or "wood" => RoadSurface.Paved,
+        "unpaved" or "gravel" or "fine_gravel" or "compacted" or "dirt" or "earth" or "ground" or "grass" or "sand" or "mud"
+            or "pebblestone" or "woodchips" or "rock" => RoadSurface.Natural,
+        _ => cls <= RoadClass.Lane ? RoadSurface.Paved : RoadSurface.Unknown,
+    };
+
+    /// <summary>
+    /// The carriageway's width (cm) the network stage starts from (#2217): OSM's <c>width</c>, else with a profile's lane widths
+    /// (<see cref="RulesProfile.Lanes"/>) an ordinary car road's lanes × its lane width (its OSM <c>lanes</c>, else one each way, one on a one-way);
+    /// 0 (the class width) otherwise. Motorways, expressways and ramps are sized from their lanes by the network stage.
+    /// </summary>
+    internal static ushort WidthCm(Dictionary<string, string> t, RoadClass cls, sbyte oneWay, LaneWidths? lanes)
+    {
+        if (OsmClasses.Metres(t.GetValueOrDefault("width")) is { } w and > 1 and < 40) return (ushort)Math.Round(w * 100);
+        if (lanes is not { } widths || cls > RoadClass.Lane || RoadCrossSection.IsHighSpeed(cls)) return 0;
+        int count = OsmClasses.Int(t.GetValueOrDefault("lanes")) ?? 0;
+        if (count <= 0) count = oneWay != 0 ? 1 : 2;
+        int kmh = int.TryParse(OsmSpeed.Kmh(t.GetValueOrDefault("maxspeed")), NumberStyles.None, CultureInfo.InvariantCulture, out int k) ? k : 50;
+        return (ushort)Math.Round(Math.Min(count, 8) * widths.At(kmh) * 100);
+    }
+
+    /// <summary>A track: its gauge, tram, siding and street running, as the TLM extractor flags a rail row (#2063).</summary>
+    private static void ClassifyRail(Part p)
+    {
+        var t = p.Tags;
+        var flags = StructureFlags(t);
+        if (t.GetValueOrDefault("railway") is "narrow_gauge" || (OsmClasses.Int(t.GetValueOrDefault("gauge")) is int g && g < 1400)) flags |= RoadFlags.NarrowGauge;
+        if (t.GetValueOrDefault("railway") is "tram" or "light_rail" or "subway") flags |= RoadFlags.Tramway;
+        if (t.GetValueOrDefault("railway") == "funicular") flags |= RoadFlags.Funicular;
+        var attrFlags = t.GetValueOrDefault("embedded") is "yes" or "partial" ? RoadAttrFlags.OnStreet : RoadAttrFlags.None;
+        var more = t.GetValueOrDefault("service") is "siding" or "yard" or "spur" ? RoadAttrFlags2.RailSiding : RoadAttrFlags2.None;
+        p.Cls = RoadClass.Railway;
+        p.Surface = RoadSurface.Unknown;
+        p.Flags = flags;
+        p.Width = (flags & RoadFlags.NarrowGauge) != 0 ? 3.6f : 4.6f;
+        p.Attr = new RoadAttributes(Flags: attrFlags, Layer: RoadFormat.LayerFor(t.GetValueOrDefault("layer"), flags), More: more);
+    }
+
+    /// <summary>
+    /// One-way car ways with another one-way of their highway family 2-40 m away running the other way over half their
+    /// length are one carriageway of a divided road (<see cref="RoadFlags.Divided"/>, as a TLM <c>richtungsgetrennt</c> line),
+    /// every motorway carriageway too; links and rings never. Their width: their lanes × the lane width, as #2153 sizes an
+    /// imported design's (the network stage leaves a divided ordinary road at its segment's width).
+    /// </summary>
+    private static void MarkDivided(Region region)
+    {
+        var lanes = region.Rules.Lanes;
+        // service roads' one-way pairs are drive-through loops and lot lanes, not carriageways
+        static string Family(string h) => h.EndsWith("_link", StringComparison.Ordinal) || h is "service" or "track" ? "" : h is "trunk" or "motorway" ? "fast" : h;
+        var candidates = region.Roads.Where(p => p.Attr.OneWay != 0 && !p.Attr.Has(RoadAttrFlags.Roundabout) && p.Cls <= RoadClass.Lane
+            && Family(p.Tags.GetValueOrDefault("highway", "")) != "").ToList();
+        // the candidates' segments in 50 m cells, each with its traffic's direction
+        const double Cell = 50;
+        var grid = new Dictionary<(long, long), List<(int Way, int Seg)>>();
+        for (int w = 0; w < candidates.Count; w++)
+        {
+            var p = candidates[w];
+            for (int i = 0; i + 1 < p.E.Length; i++)
+            {
+                double x0 = Math.Min(p.E[i], p.E[i + 1]) - DualMaxM, x1 = Math.Max(p.E[i], p.E[i + 1]) + DualMaxM;
+                double y0 = Math.Min(p.N[i], p.N[i + 1]) - DualMaxM, y1 = Math.Max(p.N[i], p.N[i + 1]) + DualMaxM;
+                for (long cx = (long)Math.Floor(x0 / Cell); cx <= (long)Math.Floor(x1 / Cell); cx++)
+                    for (long cy = (long)Math.Floor(y0 / Cell); cy <= (long)Math.Floor(y1 / Cell); cy++)
+                    {
+                        if (!grid.TryGetValue((cx, cy), out var list)) grid[(cx, cy)] = list = new();
+                        list.Add((w, i));
+                    }
+            }
+        }
+        for (int w = 0; w < candidates.Count; w++)
+        {
+            var p = candidates[w];
+            bool divided = p.Tags.GetValueOrDefault("highway") == "motorway";
+            if (!divided)
+            {
+                string family = Family(p.Tags.GetValueOrDefault("highway", ""));
+                int samples = 0, paired = 0;
+                for (double s = 2.5; s < p.Length; s += 10)
+                {
+                    var (e, n, te, tn) = At(p, s);
+                    double se = te * p.Attr.OneWay, sn = tn * p.Attr.OneWay;   // the traffic's direction
+                    samples++;
+                    if (!grid.TryGetValue(((long)Math.Floor(e / Cell), (long)Math.Floor(n / Cell)), out var near)) continue;
+                    foreach (var (ow, seg) in near)
+                    {
+                        if (ow == w) continue;
+                        var o = candidates[ow];
+                        if (Family(o.Tags.GetValueOrDefault("highway", "")) != family) continue;
+                        double ae = o.E[seg], an = o.N[seg], de = o.E[seg + 1] - ae, dn = o.N[seg + 1] - an, len = Math.Sqrt(de * de + dn * dn);
+                        if (len < 1e-6) continue;
+                        double ue = de / len * o.Attr.OneWay, un = dn / len * o.Attr.OneWay;
+                        if (se * ue + sn * un > -Math.Cos(30 * Math.PI / 180)) continue;   // not running the other way
+                        double t = Math.Clamp(((e - ae) * de + (n - an) * dn) / (len * len), 0, 1);
+                        double d = Math.Sqrt(Sq(e - ae - t * de) + Sq(n - an - t * dn));
+                        if (d >= DualMinM && d <= DualMaxM) { paired++; break; }
+                    }
+                }
+                divided = samples > 0 && paired * 2 >= samples;
+            }
+            if (!divided) continue;
+            p.Flags |= RoadFlags.Divided;
+            region.Divided++;
+            float width = RoadFormat.WidthFor(p.Cls, p.Flags);
+            if (lanes is { } widths && !RoadCrossSection.IsHighSpeed(p.Cls) && OsmClasses.Metres(p.Tags.GetValueOrDefault("width")) is null)
+            {
+                int count = OsmClasses.Int(p.Tags.GetValueOrDefault("lanes")) ?? 0;
+                if (count <= 0) count = 2;
+                int kmh = int.TryParse(OsmSpeed.Kmh(p.Tags.GetValueOrDefault("maxspeed")), NumberStyles.None, CultureInfo.InvariantCulture, out int k) ? k : 50;
+                width = (float)Math.Max(width, Math.Min(count, 6) * widths.At(kmh));
+            }
+            p.Width = width;
+        }
+    }
+
+    /// <summary>How far beside a road's centreline a sidewalk way may run and still be its own (kerb to path, with a boulevard).</summary>
+    private const double WalkMinM = 2.0, WalkMaxM = 22.0;
+
+    /// <summary>
+    /// The sides of a car road with a sidewalk mapped as a way of its own (#2217): London maps nearly every sidewalk as
+    /// <c>footway=sidewalk</c> beside a street that carries no <c>sidewalk</c> tag. A side has one where such a way runs parallel
+    /// (within 25°) 2-22 m off the centreline at 40 % of the road's stations, every 10 m. The footways themselves are not
+    /// imported (the design import's rule), so the road draws its own.
+    /// </summary>
+    internal static void Sidewalks(List<Part> roads, List<Part> walks)
+    {
+        const double Cell = 50;
+        var grid = new Dictionary<(long, long), List<(int Walk, int Seg)>>();
+        for (int w = 0; w < walks.Count; w++)
+        {
+            var p = walks[w];
+            for (int i = 0; i + 1 < p.E.Length; i++)
+                for (long cx = (long)Math.Floor((Math.Min(p.E[i], p.E[i + 1]) - WalkMaxM) / Cell); cx <= (long)Math.Floor((Math.Max(p.E[i], p.E[i + 1]) + WalkMaxM) / Cell); cx++)
+                    for (long cy = (long)Math.Floor((Math.Min(p.N[i], p.N[i + 1]) - WalkMaxM) / Cell); cy <= (long)Math.Floor((Math.Max(p.N[i], p.N[i + 1]) + WalkMaxM) / Cell); cy++)
+                    {
+                        if (!grid.TryGetValue((cx, cy), out var list)) grid[(cx, cy)] = list = new();
+                        list.Add((w, i));
+                    }
+        }
+        double cosMax = Math.Cos(25 * Math.PI / 180);
+        foreach (var r in roads)
+        {
+            if (r.Cls > RoadClass.Lane || RoadCrossSection.IsHighSpeed(r.Cls) || r.Cls == RoadClass.Ramp) continue;
+            int samples = 0, left = 0, right = 0;
+            for (double s = 5; s < r.Length - 2; s += 10)
+            {
+                var (e, n, te, tn) = At(r, s);
+                samples++;
+                if (!grid.TryGetValue(((long)Math.Floor(e / Cell), (long)Math.Floor(n / Cell)), out var near)) continue;
+                bool l = false, rt = false;
+                foreach (var (w, seg) in near)
+                {
+                    var o = walks[w];
+                    double ae = o.E[seg], an = o.N[seg], de = o.E[seg + 1] - ae, dn = o.N[seg + 1] - an, len = Math.Sqrt(de * de + dn * dn);
+                    if (len < 1e-6 || Math.Abs((te * de + tn * dn) / len) < cosMax) continue;
+                    double t = ((e - ae) * de + (n - an) * dn) / (len * len);
+                    if (t < 0 || t > 1) continue;
+                    double qe = ae + t * de - e, qn = an + t * dn - n, d = Math.Sqrt(qe * qe + qn * qn);
+                    if (d < WalkMinM || d > WalkMaxM) continue;
+                    if (te * qn - tn * qe > 0) l = true; else rt = true;   // left of the drawing: the cross product's sign
+                }
+                if (l) left++;
+                if (rt) right++;
+            }
+            if (samples == 0) continue;
+            r.WalkLeft = left * 5 >= samples * 2;
+            r.WalkRight = right * 5 >= samples * 2;
+        }
+    }
+
+    /// <summary>
+    /// Each bridge's and tunnel's open ends (#2217): OSM splits a structure from its approaches, so a structure part's end is
+    /// open where no other part of the same kind of structure ends there. Every structure end learns the open ends of its
+    /// structure nearest along it (at most two), so its height is the ground's there, straight between them (BD TOPO's
+    /// lines are draped whole; the bare-earth DTM has no deck, and the ground under a deck is the river).
+    /// </summary>
+    private static void Structures(Region region, List<Part> parts)
+    {
+        var structures = parts.Where(p => p.IsStructure).ToList();
+        if (structures.Count == 0) return;
+        foreach (var p in structures) { if ((p.Flags & RoadFlags.Bridge) != 0) region.Bridges++; else region.Tunnels++; }
+        // ends per node and kind: (part, end 0 or 1)
+        var at = new Dictionary<(long Node, bool Bridge), List<(int Part, int End)>>();
+        for (int i = 0; i < structures.Count; i++)
+        {
+            bool bridge = (structures[i].Flags & RoadFlags.Bridge) != 0;
+            foreach (int end in (int[])[0, 1])
+            {
+                var key = (end == 0 ? structures[i].Refs[0] : structures[i].Refs[^1], bridge);
+                if (!at.TryGetValue(key, out var list)) at[key] = list = new();
+                list.Add((i, end));
+            }
+        }
+        // Dijkstra along the structure graph from every open end (ends a few hundred: a short search each)
+        var open = at.Where(kv => kv.Value.Count == 1).Select(kv => kv.Key).ToList();
+        var reach = new Dictionary<(int Part, int End), List<(double Lat, double Lon, double M)>>();
+        foreach (var start in open)
+        {
+            var (sp, se) = at[start][0];
+            var s = structures[sp];
+            var origin = se == 0 ? (s.Lat[0], s.Lon[0]) : (s.Lat[^1], s.Lon[^1]);
+            var dist = new Dictionary<(long, bool), double> { [start] = 0 };
+            var queue = new PriorityQueue<(long Node, bool Bridge), double>();
+            queue.Enqueue(start, 0);
+            while (queue.TryDequeue(out var node, out double d))
+            {
+                if (d > dist[node] || d > 5000) continue;
+                foreach (var (pi, end) in at[node])
+                {
+                    Add(reach, (pi, end), (origin.Item1, origin.Item2, d));
+                    var q = structures[pi];
+                    var other = (end == 0 ? q.Refs[^1] : q.Refs[0], node.Bridge);
+                    double nd = d + q.Length;
+                    if (!dist.TryGetValue(other, out double old) || nd < old - 1e-9)
+                    {
+                        dist[other] = nd;
+                        queue.Enqueue(other, nd);
+                    }
+                }
+            }
+        }
+        for (int i = 0; i < structures.Count; i++)
+            structures[i].Ends = [Nearest(reach, (i, 0)), Nearest(reach, (i, 1))];
+
+        static void Add(Dictionary<(int, int), List<(double, double, double)>> r, (int, int) key, (double, double, double) v)
+        {
+            if (!r.TryGetValue(key, out var list)) r[key] = list = new();
+            list.Add(v);
+        }
+        static (double Lat, double Lon, double M)[] Nearest(Dictionary<(int, int), List<(double Lat, double Lon, double M)>> r, (int, int) key) =>
+            r.TryGetValue(key, out var list) ? list.OrderBy(x => x.M).Take(2).ToArray() : [];
+    }
+
+    // ---- per frame -----------------------------------------------------------------------------
+
+    /// <summary>
+    /// The region's parts on a frame's plane, each one <see cref="RoadExtractor.SourceLine"/> (the extractor drapes, densifies,
+    /// cuts and keys them as TLM's). A structure's points carry their height: the ground at its open ends (plus the drape's
+    /// lift), straight between them by the metres along it; where the frame has no ground at either, it is draped.
+    /// </summary>
+    public static List<RoadExtractor.SourceLine> Lines<TTile>(Region region, IRoadSpace<TTile> space) where TTile : struct, IEquatable<TTile>
+    {
+        var lines = new List<RoadExtractor.SourceLine>(region.Roads.Count + region.Rails.Count);
+        foreach (var p in region.Roads.Concat(region.Rails))
+        {
+            var x = new double[p.Lat.Length];
+            var y = new double[p.Lat.Length];
+            var z = new double[p.Lat.Length];
+            for (int i = 0; i < x.Length; i++) (x[i], y[i]) = space.FromLatLon(p.Lat[i], p.Lon[i]);
+            var flags = p.Flags;
+            if (p.IsStructure)
+            {
+                double? h0 = EndHeight(p.Ends![0], space), h1 = EndHeight(p.Ends![1], space);
+                if (h0 is null && h1 is null)
+                    flags &= ~(RoadFlags.Bridge | RoadFlags.Tunnel);   // no ground at any open end in this frame's reach: draped
+                else
+                {
+                    double a = h0 ?? h1!.Value, b = h1 ?? h0!.Value;
+                    double total = Math.Max(Length(x, y), 1e-6), along = 0;
+                    for (int i = 0; i < x.Length; i++)
+                    {
+                        if (i > 0) along += Math.Sqrt(Sq(x[i] - x[i - 1]) + Sq(y[i] - y[i - 1]));
+                        z[i] = a + (b - a) * (along / total);
+                    }
+                }
+            }
+            lines.Add(new RoadExtractor.SourceLine(new GeoPackageReader.Polyline(x, y, z), p.Cls, p.Surface, flags, p.Width,
+                p.Attr, p.Uuid, p.Index));
+        }
+        return lines;
+    }
+
+    /// <summary>A structure end's height: the ground at the open ends it reaches, weighted by the metres to each, plus the drape's lift.</summary>
+    private static double? EndHeight<TTile>((double Lat, double Lon, double M)[] ends, IRoadSpace<TTile> space) where TTile : struct, IEquatable<TTile>
+    {
+        double sum = 0, weights = 0;
+        foreach (var (lat, lon, m) in ends)
+        {
+            var (x, y) = space.FromLatLon(lat, lon);
+            if (space.Ground.Sample(x, y) is not { } g) continue;
+            if (m < 0.01) return g + EndLift;   // the end itself is open
+            sum += (g + EndLift) / m;
+            weights += 1 / m;
+        }
+        return weights > 0 ? sum / weights : null;
+    }
+
+    // ---- the region's files --------------------------------------------------------------------
+
+    /// <summary>
+    /// <c>osm_overlay.tsv</c>, <c>osm_nodes.tsv</c>, <c>osm_rail.tsv</c>, <c>osm_rail_nodes.tsv</c> and a report into
+    /// <paramref name="dir"/>, every position on the region's plane (the header's <c>crs=</c>); the same input gives the same
+    /// bytes (rows sorted as the Swiss overlay's).
+    /// </summary>
+    public static void WriteFiles(Region region, string dir)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        Directory.CreateDirectory(dir);
+        var (minE, minN) = region.Plane.FromLatLon(region.Box.S, region.Box.W);
+        var (maxE, maxN) = region.Plane.FromLatLon(region.Box.N, region.Box.E);
+        string pbfName = Path.GetFileName(region.Pbf);
+        // the "TLM lines" the overlay's and the nodes' code expect are the ways themselves
+        var lines = region.Roads.Select(p => new OsmOverlay.TlmLine(p.Uuid, p.Index, p.Tags.GetValueOrDefault("highway", ""),
+            (p.Flags & RoadFlags.Divided) != 0, p.E, p.N, p.Width / 2)).ToList();
+        var ways = region.Roads.Select(p => new OsmOverlay.OsmWay(p.Id, p.E, p.N, p.Tags, p.Refs)).ToList();
+        var rows = new List<OsmOverlay.Row>(lines.Count);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var row = OsmOverlay.MakeRow(lines[i], ways[i], true, 0, region.Roads[i].Length, [false]);
+            // a sidewalk mapped as its own footway (London maps nearly all of them so): the footway is not imported
+            // (footway=sidewalk is skipped), so the road draws it, as the design import does (#2090)
+            if (row.SidewalkLeft == "separate" || (row.SidewalkLeft == "" && region.Roads[i].WalkLeft)) row = row with { SidewalkLeft = "yes" };
+            if (row.SidewalkRight == "separate" || (row.SidewalkRight == "" && region.Roads[i].WalkRight)) row = row with { SidewalkRight = "yes" };
+            // a limit OSM gives as a type alone, or a motorway with none: the profile's (OsmSpeed.Default)
+            string fallback = OsmSpeed.Default(region.Rules, ways[i].Tags.GetValueOrDefault("maxspeed:type"), ways[i].Tags.GetValueOrDefault("highway"));
+            if (row.MaxSpeedFwd == "") row = row with { MaxSpeedFwd = fallback };
+            if (row.MaxSpeedBwd == "") row = row with { MaxSpeedBwd = fallback };
+            rows.Add(row);
+        }
+        rows.Sort((a, b) => { int c = string.CompareOrdinal(a.Uuid, b.Uuid); return c != 0 ? c : a.Part.CompareTo(b.Part); });
+        // the overlay's and the nodes' headers name the plane after the TLM file they would name: "tlm=none crs=..."
+        string crsName = $"none crs={region.Crs}";
+        string overlay = OsmOverlay.Format(rows, pbfName, crsName, minE, minN, maxE, maxN);
+        File.WriteAllText(Path.Combine(dir, OsmOverlay.FileName), overlay);
+
+        var (nodeRows, stats) = OsmNodes.Snap(lines, ways, rows, region.Points, region.Relations,
+            id => region.Nodes.TryGetValue(id, out var q) ? q : null, controls: true);
+        File.WriteAllText(Path.Combine(dir, OsmNodes.FileName), OsmNodes.Format(nodeRows, pbfName, crsName, minE, minN, maxE, maxN));
+
+        // rail: each track its own row over its length, its nodes snapped onto the tracks
+        var rails = region.Rails.Select(p => new OsmRail.TlmRail(p.Uuid, p.Index, "Zug", p.E, p.N)).ToList();
+        var railWays = region.Rails.Select(p => new OsmRail.Way(p.Id, p.E, p.N, p.Refs, p.Tags)).ToList();
+        var railRows = region.Rails.Select(p => new OsmRail.Row(p.Uuid, p.Index, 0, Math.Round(p.Length, 1), p.Id, true, p.Tags))
+            .OrderBy(r => r.Uuid, StringComparer.Ordinal).ThenBy(r => r.Part).ToList();
+        var railNodes = OsmRail.Nodes(rails, railWays, region.RailPoints, region.Platforms);
+        string head = string.Create(inv, $"osm={pbfName} tlm={crsName} bbox={minE:F0},{minN:F0},{maxE:F0},{maxN:F0}");
+        File.WriteAllText(Path.Combine(dir, OsmRail.FileName), OsmRail.Format(railRows, head));
+        File.WriteAllText(Path.Combine(dir, OsmRail.NodesFileName), OsmRail.FormatNodes(railNodes, head));
+
+        string report = Report(region, rows, nodeRows, stats, railRows, railNodes);
+        File.WriteAllText(Path.Combine(dir, "osm_roads_report.txt"), report);
+        Console.Write(report);
+    }
+
+    private static string Report(Region region, List<OsmOverlay.Row> rows, List<OsmNodes.NodeRow> nodes, OsmNodes.Stats stats,
+        List<OsmRail.Row> railRows, List<OsmRail.NodeRow> railNodes)
+    {
+        var sb = new System.Text.StringBuilder();
+        var inv = CultureInfo.InvariantCulture;
+        sb.Append(inv, $"OSM roads (#2217) from {Path.GetFileName(region.Pbf)}, crs={region.Crs}\n");
+        sb.Append(inv, $"  road parts {region.Roads.Count:N0}, {region.Roads.Sum(p => p.Length) / 1000:N1} km; by class: ")
+            .Append(string.Join(", ", region.Roads.GroupBy(p => p.Cls).OrderBy(g => g.Key).Select(g => string.Create(inv, $"{g.Key} {g.Count()} ({g.Sum(p => p.Length) / 1000:N1} km)"))))
+            .Append('\n');
+        sb.Append("  divided by highway: ").Append(string.Join(", ", region.Roads.Where(p => (p.Flags & RoadFlags.Divided) != 0)
+            .GroupBy(p => p.Tags.GetValueOrDefault("highway", "")).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} {g.Count()}"))).Append('\n');
+        sb.Append(inv, $"  divided carriageways {region.Divided:N0}, bridges {region.Bridges:N0}, tunnels {region.Tunnels:N0}; one-way parts {region.Roads.Count(p => p.Attr.OneWay != 0):N0}\n");
+        sb.Append(inv, $"  rows with lanes {rows.Count(r => r.Lanes != "" || r.LanesFwd != "" || r.LanesBwd != ""):N0}, turn:lanes {rows.Count(r => r.TurnFwd != "" || r.TurnBwd != ""):N0}, ")
+            .Append(inv, $"maxspeed {rows.Count(r => r.MaxSpeedFwd != "" || r.MaxSpeedBwd != ""):N0}, sidewalks {rows.Count(r => r.SidewalkLeft is "yes" || r.SidewalkRight is "yes"):N0}, ")
+            .Append(inv, $"cycleways {rows.Count(r => r.CyclewayLeft is "lane" or "track" || r.CyclewayRight is "lane" or "track"):N0}, bus lanes {rows.Count(r => r.BusLeft != "" || r.BusRight != ""):N0}\n");
+        sb.Append("  skipped ways: ").Append(string.Join(", ", region.Skipped.Select(kv => $"{kv.Key} {kv.Value}"))).Append('\n');
+        sb.Append(inv, $"  nodes: signals {stats.Signals:N0} ({stats.SignalsHighway:N0} highway=traffic_signals, {stats.SignalsUnmatched:N0} on no road), ")
+            .Append(inv, $"crossings {stats.Crossings:N0} ({stats.CrossingsUnmatched:N0} on no road), stop/give-way {stats.Controls:N0} ({stats.ControlsUnmatched:N0} on no road)\n");
+        sb.Append("  node rows: ").Append(string.Join(", ", nodes.GroupBy(r => r.Kind + (r.Kind == "stop" && r.Value == "all" ? " (all-way)" : "") + "/" + r.Junction)
+            .OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} {g.Count()}"))).Append('\n');
+        sb.Append(inv, $"  restrictions: {stats.Restrictions:N0} read, {stats.RestrictionsMapped:N0} mapped ({nodes.Count(r => r.Kind == "restriction" && r.Tags.Contains("conditional=", StringComparison.Ordinal)):N0} conditional), ")
+            .Append(inv, $"{stats.RestrictionsViaWay:N0} via a way, {stats.RestrictionsUnmatched:N0} unmatched, {stats.RestrictionsOther:N0} other values\n");
+        sb.Append(inv, $"  rail: {railRows.Count:N0} track parts, {region.Rails.Sum(p => p.Length) / 1000:N1} km; nodes ")
+            .Append(string.Join(", ", railNodes.GroupBy(n => n.Kind).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} {g.Count()}"))).Append('\n');
+        return sb.ToString();
+    }
+
+    // ---- geometry ------------------------------------------------------------------------------
+
+    private static double Sq(double v) => v * v;
+
+    private static double Length(double[] e, double[] n)
+    {
+        double s = 0;
+        for (int i = 1; i < e.Length; i++) s += Math.Sqrt(Sq(e[i] - e[i - 1]) + Sq(n[i] - n[i - 1]));
+        return s;
+    }
+
+    /// <summary>The point <paramref name="s"/> metres along a part and the unit direction of its drawing there.</summary>
+    private static (double E, double N, double Te, double Tn) At(Part p, double s)
+    {
+        for (int i = 0; i + 1 < p.E.Length; i++)
+        {
+            double de = p.E[i + 1] - p.E[i], dn = p.N[i + 1] - p.N[i], len = Math.Sqrt(de * de + dn * dn);
+            if (s <= len || i + 2 == p.E.Length)
+            {
+                double t = len > 0 ? Math.Clamp(s / len, 0, 1) : 0;
+                return (p.E[i] + t * de, p.N[i] + t * dn, len > 0 ? de / len : 1, len > 0 ? dn / len : 0);
+            }
+            s -= len;
+        }
+        return (p.E[0], p.N[0], 1, 0);
+    }
+    // ---- self-check (--osm-check) ----------------------------------------------------------------
+
+    /// <summary>
+    /// A synthetic crossroads on a transverse Mercator at 43° N: an all-way stop, a conditional left-turn ban, a sidewalk
+    /// mapped as its own way, a divided pair, a bridge of two parts between two approaches; written and read back
+    /// through the readers. Prints what fails; 0 when all hold.
+    /// </summary>
+    public static int SelfCheck()
+    {
+        var fails = new List<string>();
+        void Expect(bool ok, string what) { if (!ok) fails.Add(what); }
+        var plane = SourceCrs.Parse("tm:43,-81,1,0,0:wgs84");
+        var nodes = new Dictionary<long, (double E, double N)>();
+        var roads = new List<Part>();
+        Part Way(long id, Dictionary<string, string> tags, params (long Id, double E, double N)[] pts)
+        {
+            foreach (var q in pts) nodes[q.Id] = (q.E, q.N);
+            var ll = pts.Select(q => plane.ToLatLon(q.E, q.N)).ToArray();
+            var e = pts.Select(q => q.E).ToArray();
+            var n = pts.Select(q => q.N).ToArray();
+            var part = new Part { Id = id, Index = 0, Lat = ll.Select(x => x.LatDeg).ToArray(), Lon = ll.Select(x => x.LonDeg).ToArray(), E = e, N = n, Refs = pts.Select(q => q.Id).ToArray(), Tags = tags, Length = Length(e, n) };
+            roads.Add(part);
+            return part;
+        }
+        Dictionary<string, string> T(params string[] kv) => Enumerable.Range(0, kv.Length / 2).ToDictionary(i => kv[2 * i], i => kv[2 * i + 1]);
+        var west = Way(1, T("highway", "residential"), (1, 0, 0), (2, 100, 0));
+        Way(10, T("highway", "residential"), (2, 100, 0), (3, 200, 0));
+        var south = Way(2, T("highway", "residential"), (4, 100, -100), (2, 100, 0));
+        Way(3, T("highway", "footway", "footway", "sidewalk"), (20, 0, 8), (21, 200, 8));
+        var east = Way(4, T("highway", "secondary", "oneway", "yes", "lanes", "2"), (30, 0, 300), (31, 300, 300));
+        var westbound = Way(5, T("highway", "secondary", "oneway", "yes", "lanes", "2"), (32, 300, 315), (33, 0, 315));
+        Way(6, T("highway", "tertiary"), (40, 500, 0), (41, 550, 0));
+        var deck1 = Way(7, T("highway", "tertiary", "bridge", "yes", "layer", "1"), (41, 550, 0), (42, 600, 0));
+        var deck2 = Way(8, T("highway", "tertiary", "bridge", "yes", "layer", "1"), (42, 600, 0), (43, 650, 0));
+        Way(9, T("highway", "tertiary"), (43, 650, 0), (44, 700, 0));
+        var stop = new OsmNodes.Point(2, 100, 0, T("highway", "stop", "stop", "all"));
+        var ban = new PbfReader.Relation(100, [new(PbfReader.MemberType.Way, 2, "from"), new(PbfReader.MemberType.Node, 2, "via"), new(PbfReader.MemberType.Way, 1, "to")],
+            T("type", "restriction", "restriction:conditional", "no_left_turn @ (Mo-Fr 07:00-09:00)"));
+        var (lat0, lon0) = plane.ToLatLon(-50, -150);
+        var (lat1, lon1) = plane.ToLatLon(750, 350);
+        var region = new Region
+        {
+            Pbf = "selfcheck.osm.pbf", Crs = "tm:43,-81,1,0,0:wgs84", Plane = plane, Box = (lat0, lon0, lat1, lon1), Roads = roads, Rails = [],
+            Platforms = [], Points = [stop], RailPoints = [], Relations = [ban], Nodes = nodes,
+            Rules = RulesProfile.Ontario,
+        };
+        Prepare(region);
+
+        Expect(region.Roads.All(p => p.Tags.GetValueOrDefault("footway") != "sidewalk"), "the sidewalk way is left out");
+        Expect(west.WalkLeft && !west.WalkRight, $"the west street's mapped sidewalk is on its left (left {west.WalkLeft}, right {west.WalkRight})");
+        Expect((east.Flags & RoadFlags.Divided) != 0 && (westbound.Flags & RoadFlags.Divided) != 0, "the one-way pair 15 m apart is divided");
+        Expect((south.Flags & RoadFlags.Divided) == 0, "a two-way street is not divided");
+        Expect(Math.Abs(east.Width - 2 * 3.3) < 0.01, $"a divided carriageway of 2 lanes at 50 km/h is 6.6 m wide ({east.Width})");
+        Expect(west.Attr.WidthCm == 660, $"a two-way residential street is 2 x 3.3 m ({west.Attr.WidthCm} cm)");
+        Expect(east.Attr.OneWay == 1, "a one-way keeps its direction");
+        Expect(deck1.Ends is { Length: 2 } && deck1.Ends[0].Length == 2 && deck1.Ends[0][0].M < 0.01 && Math.Abs(deck1.Ends[0][1].M - 100) < 0.01,
+            "the first deck's west end is open, the bridge's far end 100 m away");
+        Expect(deck1.Ends is { Length: 2 } && deck1.Ends[1].Length == 2 && deck1.Ends[1].All(x => Math.Abs(x.M - 50) < 0.01), "the decks' join lies 50 m from both open ends");
+        Expect(deck2.Attr.Layer == 1, "the deck's layer");
+
+        string dir = Path.Combine(Path.GetTempPath(), "osm_roads_check_" + Environment.ProcessId);
+        try
+        {
+            var quiet = Console.Out;
+            Console.SetOut(TextWriter.Null);
+            try { WriteFiles(region, dir); } finally { Console.SetOut(quiet); }
+            var read = UnitSport.Tools.RoadGen.Import.OsmNodesReader.TryLoad(Path.Combine(dir, OsmNodes.FileName))!;
+            Expect(read.Crs == region.Crs, $"the nodes file names its plane ({read.Crs})");
+            var stops = read.All.Where(e => e.Kind == UnitSport.Tools.RoadGen.Import.OsmNodesReader.NodeKind.Stop).ToList();
+            Expect(stops.Count >= 1 && stops.All(e => e.Value == "all" && e.Junction == UnitSport.Tools.RoadGen.Import.OsmNodesReader.JunctionKind.Node), $"an all-way stop on the junction node ({stops.Count})");
+            var bans = read.All.Where(e => e.Kind == UnitSport.Tools.RoadGen.Import.OsmNodesReader.NodeKind.Restriction).ToList();
+            Expect(bans.Count == 1 && bans[0].Conditional && bans[0].Value == "no_left_turn" && bans[0].Uuid == "w2" && bans[0].ToUuid == "w1"
+                && bans[0].Tags.GetValueOrDefault("conditional") == "Mo-Fr 07:00-09:00", "the conditional ban, its condition kept");
+            var overlay = UnitSport.Tools.RoadGen.Import.OsmOverlayReader.TryLoad(Path.Combine(dir, OsmOverlay.FileName))!;
+            Expect(overlay.Best("w1", 0, 0, 100)?.SidewalkLeft == "yes", "the overlay draws the mapped sidewalk");
+            Expect(overlay.Best("w4", 0, 0, 300)?.OneWay == "1", "the overlay's one-way");
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+
+        foreach (var f in fails) Console.Error.WriteLine("  OSM roads check FAILED: " + f);
+        Console.WriteLine(fails.Count == 0 ? "OSM roads check: all passed" : $"OSM roads check: {fails.Count} failed");
+        return fails.Count == 0 ? 0 : 1;
+    }
+}
