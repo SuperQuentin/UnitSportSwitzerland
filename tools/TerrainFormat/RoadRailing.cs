@@ -100,9 +100,10 @@ public static class RoadRailing
 
     /// <summary>
     /// The median's double guardrail goes where the other carriageway's paved edge lies at most this
-    /// far from this one's (TLM pairs shifted apart by #117 leave 1.4 m).
+    /// far from this one's: ASTRA 11001 4.1.4's medians are 3.00 m (3.50 m special, 2.50 m reduced)
+    /// between the edge lines, and TLM's pairs, shifted apart by #117, leave 1.4 to 4.5 m (A1 at Nyon).
     /// </summary>
-    public const double MaxMedian = 4.0;
+    public const double MaxMedian = 6.0;
 
     /// <summary>
     /// Half the gap between the two planks of a median's double guardrail: the DDLS's spacers put them
@@ -118,8 +119,8 @@ public static class RoadRailing
     /// <summary>Whether a class is a Hochleistungsstrasse (motorway, expressway, their ramps): ASTRA's systems there.</summary>
     public static bool IsHls(RoadClass c) => c is RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp;
 
-    /// <summary>Railing runs shorter than this are dropped.</summary>
-    public const double MinRunM = 12.0;
+    /// <summary>Railing runs shorter than this are dropped (beside a motorway, the longer one: a run there is mostly terminals).</summary>
+    public const double MinRunM = 12.0, HlsMinRunM = 20.0;
 
     /// <summary>How far a post runs on below its foot, into the slope beside the road.</summary>
     public const float PostSink = 0.8f;

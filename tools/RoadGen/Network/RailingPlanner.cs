@@ -361,7 +361,7 @@ public static class RailingPlanner
         if (pts.Count < 2) return;
         double length = 0;
         for (int k = 1; k < pts.Count; k++) length += Math.Sqrt(Sq(pts[k].X - pts[k - 1].X) + Sq(pts[k].Z - pts[k - 1].Z));
-        if (length < RoadRailing.MinRunM - 1e-9) return;
+        if (length < (RoadRailing.IsHls(seg.Class) ? RoadRailing.HlsMinRunM : RoadRailing.MinRunM) - 1e-9) return;
         // the road on the right of the point order: a right-side rail runs against the road
         var ordered = new List<(double X, double Z, double Foot)>(pts);
         if (right) ordered.Reverse();
