@@ -95,17 +95,27 @@ public sealed class RegionData
         Func<double, double, (double X, double Y)> fromLv95, Func<double, double, double, double> bearing, Func<double, double, (double E, double N)> toLv95,
         Func<TileId, (RoadTile? Tile, RawRoads.Key?[]? Keys)> roads, Func<IReadOnlyCollection<TileId>, IGround?> ground,
         Func<TileId, BuildingTile?> buildings, Func<TileId, List<RawParking.Lot>>? parking, GantryContext? gantries,
-        TileRewriter.BuildingCaches? shared = null)
+        TileRewriter.BuildingCaches? shared = null, Func<double, double, (double X, double Y)>? fromLatLon = null)
     {
-        var nodes = Nodes?.Moved(fromLv95);
+        // a file on another plane than LV95 (#2217: OSM's region outside Switzerland, in its own transverse Mercator) through
+        // latitude and longitude onto this one
+        Func<double, double, (double X, double Y)> Onto(string? crs)
+        {
+            if (crs is null) return fromLv95;
+            if (fromLatLon is null) throw new InvalidOperationException($"the region's OSM files are on crs={crs}: the network stage needs a latitude and longitude onto its plane");
+            var source = UnitSport.Terrain.Format.SourceCrs.Parse(crs);
+            return (a, b) => { var (lat, lon) = source.ToLatLon(a, b); return fromLatLon(lat, lon); };
+        }
+        var nodes = Nodes?.Moved(Onto(Nodes.Crs));
+        var railOnto = Onto(RailNodes?.Crs);
         TileRewriter.UncontrolledTramCrossings = TileRewriter.UncontrolledCrossings(nodes);
         return new TileRewriter.Inputs
         {
             Units = units, Roads = roads, Ground = ground, Buildings = buildings, Parking = parking, Shared = shared,
             Overlay = Overlay, OsmRail = Rail, Cantons = Cantons?.On(toLv95),
-            RailNodes = RailNodes?.SwitchNodes(fromLv95) ?? [],
-            RailSignals = RailNodes?.Signals(fromLv95) ?? [],
-            RailPlatforms = RailNodes?.Platforms(fromLv95) ?? [], RailStations = RailStations?.On(fromLv95) ?? [],
+            RailNodes = RailNodes?.SwitchNodes(railOnto) ?? [],
+            RailSignals = RailNodes?.Signals(railOnto) ?? [],
+            RailPlatforms = RailNodes?.Platforms(railOnto) ?? [], RailStations = RailStations?.On(fromLv95) ?? [],
             SignalSites = TileRewriter.SignalSites.From(nodes), Restrictions = TileRewriter.Restrictions.From(nodes),
             Crossings = TileRewriter.CrossingNodes.From(nodes),
             Gantries = gantries?.Moved(fromLv95, bearing),
