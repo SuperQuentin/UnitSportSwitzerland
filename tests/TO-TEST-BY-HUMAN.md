@@ -16,6 +16,14 @@ In a window, Cartoon, summer day: the London leaves built as in `docs/notes/tool
 - [ ] Look from a height (fly) → the region's square of detailed ground sits in the coarser fill without a visible frame of cliffs at its edge.
 - [ ] Fly to about 800 m over the start with your own settings (High, horizon 150 km) and look round, and stay until the far band drops → the near leaves are the colour of the ground round them (no green square), and no water sheets or white lines lie round the region (the first check of PR #2198 showed both).
 
+## London, Ontario's buildings, water and cover (PR [#2220](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2220), [#2218](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2218))
+
+In a window, Cartoon, summer day: the London leaves with P3's stages (`docs/notes/tools/geo-buildings.md`, `geo-cover.md`), started as for the bare ground above (`--at 42.9849,-81.2453 --date 2027-07-15 --time 14`).
+- [ ] Walk downtown round Dundas and Richmond and fly over it → towers, blocks and houses at believable heights, every one with a roof from above (no box seen into), none floating or sunk.
+- [ ] Walk Old East Village (`/tp 42.9887 -81.2316`) → mostly 1–2 storey houses with pitched roofs, sheds and garages behind them, shops along Dundas.
+- [ ] Walk to the Thames at the Forks (`/tp 42.9838 -81.2565`), into the water and along the bank → the water sits in its bed, shallow (2 m at most), no sheet over land or step at a leaf edge; trees on the bank stand on the ground.
+- [ ] Look at a French village near Geneva (Annemasse) after a rebuild with this branch → its BD TOPO buildings have roofs from above (they were roofless before).
+
 ## Timetabled trains ([#76](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/76) T2)
 
 In a window at Lausanne station with the train lines (T1's `transit_lines.json` through `--transit-dir` until D:'s rebuild), on foot on a platform and flying beside the line east of the station; F9 → Traffic → Train lines on.
@@ -1711,3 +1719,9 @@ On a region rewritten with #2063 phase 6, `--frame flat`, Lausanne station:
 - [ ] With AI trains on (F9, Traffic → "Rail blocks" to see the blocks): a signal shows red while its block is held (red in the view) and green once it is free; a distant signal shows orange where its block is held.
 - [ ] With traffic off, every main signal shows red and every distant one orange.
 
+
+## Traffic knocks a player on foot ([#2211](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2211))
+
+- [ ] Offline, step onto a road in front of a traffic car too fast to stop: you are knocked over ("RUN OVER!", ragdoll, damage), thrown ahead of it and up, not glitching inside the car.
+- [ ] Online with `--servertraffic` on the server, the same with a server car: knocked over as offline; the other player sees you go limp.
+- [ ] Online, leave a car standing in a lane: the server's cars stop short of it and wait; none drives through it.

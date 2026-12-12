@@ -115,6 +115,8 @@ public partial class FootPlayer
             if (!_knockNear && Vehicles is { } manager)
                 foreach (var child in manager.GetChildren())
                     _knockNear |= child is UnitSport.Vehicles.VehicleBody vb && vb.GlobalPosition.DistanceSquaredTo(GlobalPosition) < 15f * 15f;
+            // the traffic too, the client's own or the server's (#2062 P5)
+            _knockNear |= World.Traffic.Current?.VehicleNear(GlobalPosition, 15f) == true;
         }
         if (!_knockNear) return false;
         _knockQuery ??= new PhysicsShapeQueryParameters3D { Shape = _capsule, Margin = 0.08f };
@@ -139,6 +141,8 @@ public partial class FootPlayer
                 _knockSeen[id] = (at, frame);
             }
             else if (what is FootPlayer { Ride: not RideKind.OnFoot } driver && driver != this) v = driver.WorldVelocity;
+            // a traffic car, bus or tram (#2062 P5): as its sim moves it, or as the server's is drawn here
+            else if (what is GodotObject o && World.Traffic.Current?.VelocityOf(o.GetInstanceId()) is { } traffic) v = traffic;
             else continue;
             v = v with { Y = 0 };
             var toMe = (GlobalPosition - ((Node3D)what).GlobalPosition) with { Y = 0 };

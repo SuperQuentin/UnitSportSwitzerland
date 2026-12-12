@@ -1,0 +1,251 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Godot;
+using UnitSport.Core;
+using UnitSport.Player;
+
+namespace UnitSport.World;
+
+/// <summary>
+/// <c>--boardcheck server|a|b</c> (#2105 B1b, <c>tools/boardnetcheck.sh</c>): boarding the server's timetabled buses over the
+/// network, on <c>fixture:junction</c>'s bus line (<c>--busline fixture</c>, <c>--servertraffic</c>).
+/// <list type="bullet">
+/// <item><b>server</b>: every second, each registered traffic bus with riders: <c>boarded</c> with its id, riders, doors and the
+/// sim's snap count; <c>MOVED WITH ITS DOORS OPEN</c> if one ever does.</item>
+/// <item><b>a</b>: waits on the pavement at the line's second stop; once a bus stands there with its doors open (its transit record),
+/// steps aboard by a seat, presses E (the seat asked of the service, sat on the deck), rides seated to the next stop, stands up and
+/// steps off. RESULT ok when it rode 100 m+ seated and the doors were never open while the bus moved.</item>
+/// <item><b>b</b>: waits beside A; while A's bus drives, A's copy on B: aboard, seated, and how far from the seat the record says is
+/// taken, on B's own copy of the bus. RESULT ok after 40 samples with 95 % within <see cref="SeatTolerance"/>.</item>
+/// </list>
+/// </summary>
+public partial class BoardCheck : Node
+{
+    public static string? Role => CmdArgs.Value("--boardcheck", notFlag: true);
+
+    /// <summary>B's bar: A's copy this near the seat on B's copy of the bus (m), 95 % of the samples.</summary>
+    public const float SeatTolerance = 0.1f;
+    private const int Stop = 1, Seat = 5;
+
+    private readonly string _role;
+    private readonly Func<FootPlayer?> _local;
+    private double _t, _logAt;
+    private bool _done;
+
+    public BoardCheck(string role, Func<FootPlayer?> local)
+    {
+        Name = "BoardCheck";
+        _role = role;
+        _local = local;
+    }
+
+    private void Log(string s) => GD.Print($"[boardcheck {_role}] {s}");
+
+    private void Finish(bool ok, string why)
+    {
+        if (_done) return;
+        _done = true;
+        Log($"RESULT: {(ok ? "ok" : "FAILED")} ({why})");
+        if (_role != "server") GetTree().Quit(ok ? 0 : 1);
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        _t += delta;
+        if (_done) return;
+        if (_role == "server") ServerTick();
+        else if (_role == "a") ATick();
+        else BTick();
+        if (_t > 900 && _role != "server") Finish(false, $"timed out at stage {_stage}");
+    }
+
+    // ---- the server ----
+
+    private void ServerTick()
+    {
+        if (ServerTraffic.Instance is not { } traffic || TransitService.Instance is not { } service) return;
+        bool log = _t >= _logAt;
+        if (log) _logAt = _t + 1.0;
+        foreach (var host in traffic.Hosts.Values)
+        {
+            if (host.Sim is not { } sim) continue;
+            for (int i = 0; i < sim.BusCount; i++)
+            {
+                var bus = sim.BusAt(i);
+                if (service.OfKey(TrafficDeckHost.KeyOf(bus.Car.Id)) is not { } v) continue;
+                if (bus.Doors && bus.Car.Speed > 0.3f) Log(string.Create(CultureInfo.InvariantCulture, $"MOVED WITH ITS DOORS OPEN: bus {bus.Car.Id} at {bus.Car.Speed:F1} m/s"));
+                if (log && v.Boarded)
+                    Log(string.Create(CultureInfo.InvariantCulture,
+                        $"boarded bus {bus.Car.Id}: {v.Riders.Count} aboard, {v.Seated.Count} seated, doors {v.Dwell.State}, next stop {v.NextStop}, {bus.Car.Speed:F1} m/s, snaps {sim.BusSnaps}"));
+            }
+        }
+    }
+
+    // ---- the stop: where A and B wait ----
+
+    /// <summary>Where the line's stop <see cref="Stop"/> is (world) and the way its buses go there.</summary>
+    private static (Vector3 At, Vector3 Dir)? StopPlace(FootPlayer me)
+    {
+        // the fixture's line, as the first bus would load it
+        BusProbe.UseFixtureLineIfAsked();
+        if (Traffic.BusLines.Count == 0 || me.Origin is not { } origin) return null;
+        var line = Traffic.BusLines[0];
+        double along = line.Timetable.StopAt[Stop];
+        for (int k = 1; k < line.Route.Length; k++)
+        {
+            if (line.RouteAt[k] < along) continue;
+            var a = origin.ToWorld(line.Route[k - 1]);
+            var b = origin.ToWorld(line.Route[k]);
+            float u = (float)((along - line.RouteAt[k - 1]) / System.Math.Max(1e-6, line.RouteAt[k] - line.RouteAt[k - 1]));
+            var dir = (b - a) with { Y = 0 };
+            return (a.Lerp(b, u), dir.Normalized());
+        }
+        return null;
+    }
+
+    private bool _placed;
+
+    /// <summary>On the pavement right of the stop (the doors' side), <paramref name="back"/> m behind it.</summary>
+    private bool WaitAtStop(FootPlayer me, float back)
+    {
+        if (_placed)
+        {
+            // the body is handed over only once on foot (ClientWorld.EnterFootMode steps a joining body in under the fly camera);
+            // should anything still move it away, it is said in the log and placed again
+            if (_t - _placedAt < 1 || me.Aboard || me.GlobalPosition.DistanceTo(_spot) < 20f) return true;
+            if (_t - _placedAt > 3) { Log($"moved away from the stop to {me.GlobalPosition}: placed again"); Place(me); }
+            return true;
+        }
+        if (me.NetTime <= 0 || SpawnPoint.Live.Count > 0 || StopPlace(me) is not var (at, dir)) return false;
+        var right = new Vector3(-dir.Z, 0f, dir.X);
+        _spot = at + right * 5f - dir * back + Vector3.Up * 0.3f;
+        Place(me);
+        _placed = true;
+        Log($"waiting at the stop, {at}");
+        return true;
+    }
+
+    private Vector3 _spot;
+    private double _placedAt;
+
+    private void Place(FootPlayer me)
+    {
+        me.DebugLaunch(_spot, Vector3.Zero);
+        _placedAt = _t;
+    }
+
+    private static TrafficView? View => TrafficNet.Instance?.View;
+
+    // ---- a: rides ----
+
+    private int _stage;
+    private double _stageAt;
+    private string _key = "";
+    private float _rode;
+    private Vector3 _was;
+    private bool _openMoving;
+
+    private void Stage(int s) { _stage = s; _stageAt = _t; Log($"stage {s}"); }
+
+    private void ATick()
+    {
+        if (_local() is not { } me || !WaitAtStop(me, 0f) || TransitService.Instance is not { } service) return;
+        switch (_stage)
+        {
+            case 0:
+                // a bus at the stop, its doors open by the service's record, its deck drawn here
+                foreach (var h in DeckHosts.All)
+                {
+                    if (h is not IDeckHost { DeckReady: true } host || h.GlobalPosition.DistanceTo(me.GlobalPosition) > 25f) continue;
+                    if (service.RecordOf(host.DeckKey) is not { Doors: TransitDwell.Phase.Open } rec || rec.NextStop != Stop) continue;
+                    if (FootPlayer.SeatStandSpot(h, Seat) is not { } spot) continue;
+                    _key = host.DeckKey;
+                    me.StepAboardAt(spot);
+                    Log($"stepping aboard {_key} by seat {Seat}");
+                    Stage(1);
+                    break;
+                }
+                break;
+            case 1:
+                if (me.DeckOn == _key) { me.TryInteract(); Stage(2); }
+                else if (_t - _stageAt > 10) Finish(false, $"not aboard 10 s after stepping in (deck '{me.DeckOn}')");
+                break;
+            case 2:
+                if (me.Sitting && DeckHosts.Of(_key) is { } ridden) { _was = ridden.GlobalPosition; Stage(3); }
+                else if (_t - _stageAt > 10) Finish(false, "the seat was not granted or not sat on");
+                break;
+            case 3:
+            {
+                if (DeckHosts.Of(_key) is not { } bus) { Finish(false, "the bus went from under A"); break; }
+                var rec = service.RecordOf(_key);
+                var now = bus.GlobalPosition;
+                float step = (now - _was).Length();
+                _rode += step;
+                _was = now;
+                if (((IDeckHost)bus).DeckDoors != 0 && step > 0.02f) _openMoving = true;
+                if (!me.Sitting || me.DeckOn != _key) { Finish(false, $"stood up or fell off on the way (deck '{me.DeckOn}', sitting {me.Sitting})"); break; }
+                if (rec is { Doors: TransitDwell.Phase.Open } r && r.NextStop != Stop && _rode > 100f)
+                {
+                    Log(string.Create(CultureInfo.InvariantCulture, $"at stop {r.NextStop} after {_rode:F0} m: standing up"));
+                    me.StandUpFromSeat();
+                    Stage(4);
+                }
+                break;
+            }
+            case 4:
+                if (_t - _stageAt > 1 && DeckHosts.Of(_key) is { } at)
+                {
+                    me.DebugLaunch(at.GlobalPosition + at.GlobalTransform.Basis.X * 5f + Vector3.Up * 0.5f, Vector3.Zero);
+                    Stage(5);
+                }
+                break;
+            case 5:
+                if (me.DeckOn == "")
+                    Finish(_rode >= 100f && !_openMoving, string.Create(CultureInfo.InvariantCulture,
+                        $"rode {_rode:F0} m seated, doors open while moving {_openMoving}, off at the next stop"));
+                else if (_t - _stageAt > 10) Finish(false, $"still aboard after stepping off ('{me.DeckOn}')");
+                break;
+        }
+    }
+
+    // ---- b: watches A ride ----
+
+    private readonly List<float> _offs = new();
+    private Vector3 _busWas;
+    private bool _sawAboard;
+
+    private void BTick()
+    {
+        if (_local() is not { } me || !WaitAtStop(me, 8f)) return;
+        var a = GetTree().GetNodesInGroup(FootPlayer.Group).OfType<FootPlayer>().FirstOrDefault(p => p != me && !p.Npc);
+        if (a == null) return;
+        if (!a.DeckOn.StartsWith(DeckHosts.Prefix))
+        {
+            if (_sawAboard && _offs.Count > 0) Judge();
+            return;
+        }
+        _sawAboard = true;
+        if (DeckHosts.Of(a.DeckOn) is not { } bus || TransitService.Instance?.RecordOf(a.DeckOn) is not { } rec) return;
+        var now = bus.GlobalPosition;
+        float speed = (now - _busWas).Length() * Engine.PhysicsTicksPerSecond;
+        _busWas = now;
+        if (rec.Doors != TransitDwell.Phase.Driving || speed < 3f || a.PoseKind != FootPlayer.PoseSit) return;
+        int taken = -1;
+        var seats = ((IDeckHost)bus).DeckRide!.Seats;
+        for (int i = 1; i < seats.Length; i++) if (rec.Taken(i)) { taken = i; break; }
+        if (taken < 0 || FootPlayer.SeatBodySpot(bus, taken) is not { } seat) return;
+        float off = a.GlobalPosition.DistanceTo(seat);
+        _offs.Add(off);
+        if (_offs.Count % 20 == 1 || off > SeatTolerance)
+            Log(string.Create(CultureInfo.InvariantCulture, $"A {off:F3} m from seat {taken} at {speed:F1} m/s"));
+    }
+
+    private void Judge()
+    {
+        var sorted = _offs.OrderBy(x => x).ToList();
+        float p95 = sorted[(int)(0.95f * (sorted.Count - 1))], worst = sorted[^1];
+        Finish(sorted.Count >= 40 && p95 <= SeatTolerance, string.Create(CultureInfo.InvariantCulture,
+            $"{sorted.Count} samples of A seated on B's copy while the bus drove: 95 % within {p95:F3} m, the worst {worst:F3} m"));
+    }
+}

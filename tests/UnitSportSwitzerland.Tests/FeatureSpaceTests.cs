@@ -56,6 +56,45 @@ public class FeatureSpaceTests
         };
     }
 
+    /// <summary>
+    /// A footprint's solid is drawn the way Godot culls (#2218): its front face is clockwise seen from the front, so a
+    /// wall's right-hand normal points into the building and a roof's points down, as swissBUILDINGS3D's come. Built with
+    /// right-hand normals up, every French and London roof was a back face from above: walls with no roof.
+    /// </summary>
+    [Theory]
+    [InlineData(42.9849, -81.2453, 12.0, 12.0)]  // London: a flat roof, face 4
+    [InlineData(42.9849, -81.2453, 6.0, 9.5)]    // London: pitched
+    [InlineData(46.19, 6.23, 6.0, 9.5)]          // the French side of Geneva, face 0
+    public void Footprint_roofs_face_up_and_walls_out_as_Godot_draws_them(double lat, double lon, double wall, double ridge)
+    {
+        double dLat = 12 / 111_000.0, dLon = 20 / (111_000.0 * Math.Cos(lat * Math.PI / 180));
+        var ring = new List<(double Lat, double Lon)> { (lat, lon), (lat, lon + dLon), (lat + dLat, lon + dLon), (lat + dLat, lon), (lat, lon) };
+        var leaf = CubeKey.FromLatLon(lat + dLat / 2, lon + dLon / 2, Level);
+        var plan = new FrameDriver(Block(leaf, 1), 0, SwissSeaLevel.Instance).Frames.Single(f => f.Core.Contains(leaf));
+        var built = FranceBuildings.BuildFootprints([new FranceBuildings.Footprint(ring, wall, ridge, BuildingKind.House)],
+            new FrameFeatureSpace(plan, new FlatGround(250), 0), new FranceBuildings.Stats());
+        var t = built.Single().Value.Single().Triangles;
+        double cx = 0, cz = 0;
+        for (int i = 0; i < t.Length; i += 3) { cx += t[i]; cz += t[i + 2]; }
+        cx /= t.Length / 3; cz /= t.Length / 3;
+        int roofs = 0, walls = 0;
+        for (int i = 0; i + 8 < t.Length; i += 9)
+        {
+            double ux = t[i + 3] - t[i], uy = t[i + 4] - t[i + 1], uz = t[i + 5] - t[i + 2];
+            double wx = t[i + 6] - t[i], wy = t[i + 7] - t[i + 1], wz = t[i + 8] - t[i + 2];
+            double nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+            double len = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+            if (Math.Abs(ny / len) > 0.25) { Assert.True(ny < 0, "a roof's right-hand normal points down"); roofs++; }
+            else
+            {
+                double mx = (t[i] + t[i + 3] + t[i + 6]) / 3 - cx, mz = (t[i + 2] + t[i + 5] + t[i + 8]) / 3 - cz;
+                Assert.True(nx * mx + nz * mz < 0, "a wall's right-hand normal points into the building");
+                walls++;
+            }
+        }
+        Assert.True(roofs >= 2 && walls >= 8, $"{roofs} roof and {walls} wall triangles");
+    }
+
     [Fact]
     public void A_French_house_lands_at_the_same_Earth_position_from_both_spaces()
     {

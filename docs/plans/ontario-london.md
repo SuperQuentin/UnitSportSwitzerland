@@ -6,7 +6,8 @@
 Issue: #2183, under #1443 (G3 "Data only" in `docs/plans/global-tiling.md`). Status: **P0 done** (2026-12-11: data on
 `E:/UnitSportSwitzerland/data/ontario/`, numbers and the look survey in #2183); **P1 done** (2026-12-12, #2195:
 leaves anywhere on Earth, HRDEM windows, `--at lat,lon`; walked and driven on London's bare ground;
-`docs/notes/tools/geo-sources.md`); P2 and P3 next.
+`docs/notes/tools/geo-sources.md`); **P3 done** (2026-12-12, #2218: buildings, cover, water, canopy trees and fields;
+`docs/notes/tools/geo-buildings.md`, `geo-cover.md`); P2 next.
 
 ## Goal
 
