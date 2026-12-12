@@ -3,6 +3,8 @@
 
 # Road railings (#126)
 
+Motorways, their ramps and medians, the systems, post spacing and terminals since #2197: `motorway-railings`.
+
 - **Kinds**, planned by `tools/RoadGen/Network/RailingPlanner.cs` right after the walls
   (`road-embankments-walls`) into the v3 `LPRP` layer, numbers in `tools/TerrainFormat/RoadRailing.cs`:
   - **On a fill wall's crown** (every generated one): posts in the crown's middle, face toward the
@@ -23,8 +25,8 @@
   and get nothing here.
 - **Prop convention**: points = the rail's road-side face line, y = foot, 4th value = top above
   the foot (0.75 guardrail, 1.0 fence); the road on the RIGHT of the point order, posts on the
-  left (`PostSetback` 0.12 m behind the face, stored as `Thickness`); `Param` = post spacing (4 m
-  guardrail, 2.5 m fence).
+  left (`PostSetback` 0.12 m behind the face, stored as `Thickness`); `Param` = post spacing (2 m
+  guardrail since #2197, 4 m before; 2.5 m fence).
 - **Runtime** (`src/Terrain/RailingBuilder.cs`): guardrail = the W-beam band (0.31 m, folded 5 cm
   toward the road once) plus 0.1 m box posts; fence = a top and a middle rail plus 6 cm posts;
   posts sink 0.8 m below the foot to meet the slope. Drawn into the road mesh (one draw call),
