@@ -29,6 +29,10 @@ public static partial class TileRewriter
     private const double GantryPastEdge = 1.4;
     /// <summary>Panel lower edges above the road (m): roadside (SSV Art. 103 al. 3: 1.50 m min. on motorways; the large panels stand higher), over the carriageway (4.50 m min.), a ramp's pole.</summary>
     private const float RoadsideBottom = 2.0f, OverheadBottom = 5.2f, PoleBottom = 1.8f;
+    /// <summary>A gore sign: how far down the exit its clear spot is looked for, the offsets across tried, the room it needs round its post (m).</summary>
+    private const double GoreReach = 160, GoreMargin = 1.1;
+    private static readonly double[] GoreAcross = [0, -2, 2, -4, 4, -6, 6, -8, 8];
+
     /// <summary>Where the site lies on a bridge or in a tunnel, the sign moves upstream (then downstream) by these steps up to this far (m).</summary>
     private const double StructureStep = 10, StructureReach = 200;
 
@@ -60,9 +64,11 @@ public static partial class TileRewriter
             if (site.Kind == MotorwaySiteKind.Gore)
             {
                 // the gore: the site's point, else on down the carriageway, where no carriageway is within the panel's reach
+                // (OSM's split and TLM's differ by some metres along and across: the clear gap is looked for both ways)
                 Vec2? spot = null;
-                for (double d = 0; d <= 90 && spot is null; d += 5)
-                    if (clear.IsClear(at + dir * d, 1.6)) spot = at + dir * d;
+                for (double d = 0; d <= GoreReach && spot is null; d += 4)
+                    foreach (double across in GoreAcross)
+                        if (clear.IsClear(at + dir * d + dir.Perp * across, GoreMargin)) { spot = at + dir * d + dir.Perp * across; break; }
                 if (spot is not { } g || Carriageway(result, g, dir, ramp: false) is not { } c) { stats.GoreBlocked++; continue; }
                 var branch = site.Branch;
                 Add(new MotorwaySign
