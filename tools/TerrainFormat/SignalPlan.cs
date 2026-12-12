@@ -315,6 +315,15 @@ public sealed class SignalPlan
     /// </summary>
     public SignalPoleColour PoleColour { get; set; }
 
+    /// <summary>
+    /// North American heads across the junction (#2223, Ontario P6a, <c>RulesProfile.SignalHeads</c> = far side): the approach's
+    /// heads stand on its far-right corner, over its lanes on a mast arm (<see cref="OverheadKind.MastArm"/>) and on the post (the
+    /// secondary head), drawn as OTM Book 12's (300 mm lenses, yellow housings, black backplates with a yellow border, walking
+    /// person and hand with a countdown); its poles carry no Swiss priority signs, bike heads or flasher lamps. Bit 7 of the byte
+    /// that holds <see cref="PedestrianAmber"/>: data written before reads false (near side, as every Swiss junction).
+    /// </summary>
+    public bool FarSide { get; set; }
+
     /// <summary>Prints each phase change's wait and the pair that sets it while timing (a debugging aid).</summary>
     public static bool DebugTiming;
 
@@ -1960,7 +1969,14 @@ public sealed class SignalPlan
 /// A canton's colour for its signal poles and overhead structures (#1037): RAL 7001 silver grey where not checked; Basel-Landschaft's
 /// anthracite (DB703, ATS LSA Aussenanlagen 2024), the city of Bern's RAL 7042 traffic grey A (Handbuch LSA 2025).
 /// </summary>
-public enum SignalPoleColour : byte { SilverGrey = 0, Anthracite = 1, TrafficGrey = 2 }
+public enum SignalPoleColour : byte
+{
+    SilverGrey = 0,
+    Anthracite = 1,
+    TrafficGrey = 2,
+    /// <summary>Hot-dip galvanised steel, unpainted (#2223: London, Ontario's poles and mast arms).</summary>
+    Galvanised = 3,
+}
 
 /// <summary>What a signal pole carries (#350): the heads for its arm's approach, and a pedestrian head.</summary>
 [Flags]
@@ -2076,7 +2092,7 @@ public sealed class RoadSignal
             var p = s.Plan;
             w.Write(s.X); w.Write(s.Y); w.Write(s.Z);
             w.Write(p.Cycle); w.Write(p.Offset);
-            w.Write((byte)((p.PedestrianAmber ? 1 : 0) | (p.ArrowPlates ? 2 : 0) | (p.ConflictTimed ? 4 : 0) | ((int)p.PoleColour & 7) << 3 | (p.TramTHead ? 64 : 0)));
+            w.Write((byte)((p.PedestrianAmber ? 1 : 0) | (p.ArrowPlates ? 2 : 0) | (p.ConflictTimed ? 4 : 0) | ((int)p.PoleColour & 7) << 3 | (p.TramTHead ? 64 : 0) | (p.FarSide ? 128 : 0)));
             w.Write(checked((byte)p.Arms.Count));
             w.Write(checked((byte)p.Groups.Count));
             for (int i = 0; i < p.Arms.Count; i++)
@@ -2136,7 +2152,7 @@ public sealed class RoadSignal
             var plan = new SignalPlan
             {
                 Cycle = cycle, Offset = offset, PedestrianAmber = pedAmber, ArrowPlates = arrowPlates, ConflictTimed = conflictTimed,
-                PoleColour = (SignalPoleColour)((kinds >> 3) & 7), TramTHead = (kinds & 64) != 0,
+                PoleColour = (SignalPoleColour)((kinds >> 3) & 7), TramTHead = (kinds & 64) != 0, FarSide = (kinds & 128) != 0,
             };
             var stops = new float[arms * 3];
             for (int i = 0; i < arms; i++)

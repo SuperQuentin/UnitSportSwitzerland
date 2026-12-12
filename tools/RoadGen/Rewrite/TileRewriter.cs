@@ -77,6 +77,11 @@ public static partial class TileRewriter
         bool WriteJunctions = true,
         /// <summary>The canton of each tile; null = <c>switzerland.bin</c>'s (<see cref="Cantons.Find"/>). A test world's own zones (#1038).</summary>
         Cantons? Cantons = null,
+        /// <summary>
+        /// The rules profile each tile's roads are built under where the units do not say (#2223: a design's own, or
+        /// <c>--test-region DIR --rules ontario</c>); null = the units' (<see cref="IUnits.Rules"/>).
+        /// </summary>
+        Func<TileId, RulesProfileId>? Rules = null,
         /// <summary>Called on each tile as it is about to be written (#1038: a test world's border marks); null = none.</summary>
         Action<RoadTile>? Decorate = null,
         /// <summary>
@@ -442,6 +447,7 @@ public static partial class TileRewriter
             var crossingNodes = inputs.Crossings;
             var built = new List<RoadTile>();
             using var units = Plane.Use(inputs.Units);
+            using var rules = Plane.UseRules(options.Rules);
 
             var real = inputs.Units;
             buildings = inputs.Shared?.Footprints ?? new Footprints(inputs.Buildings, real);

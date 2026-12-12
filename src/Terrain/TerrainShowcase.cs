@@ -125,12 +125,18 @@ public static class TerrainShowcase
         // without a left pocket, the right lane's head beside the pole
         ("Permissive left, uncombined arrow", () => TrafficLight(pedestrianAmber: true, bikeHead: false, leftPockets: false, rightPocket: true,
             overhead: OverheadKind.Arm)),
+        // Ontario (#2223, OTM Book 12): the far-right corner's galvanised pole, its mast arm over three lanes beyond the junction (a
+        // head over each through lane, a left-arrow head over the left-turn lane), the secondary head and the walkers' head with
+        // its countdown on the pole, the push button; a corner pole with a walkers' head only; a permissive left (balls only)
+        ("Ontario, mast arm", () => TrafficLight(pedestrianAmber: false, bikeHead: false, ontario: true)),
+        ("Ontario, permissive left", () => TrafficLight(pedestrianAmber: false, bikeHead: false, leftPockets: false, ontario: true)),
+        ("Ontario, corner pole", () => TrafficLight(pedestrianAmber: false, bikeHead: false, ontario: true, ontarioCorner: true)),
     ];
 
     private static Node3D TrafficLight(bool pedestrianAmber, bool arrowPlates = false, bool rightOnRed = false, bool bikeHead = true,
         SignalPoleColour colour = SignalPoleColour.SilverGrey, OverheadKind? overhead = null, bool island = false, bool tram = false,
         bool tramT = false, bool tramTwo = false, bool peds = true, bool leftPockets = true, bool rightPocket = false, bool leftPole = false,
-        int gantry = 0, bool riderRight = false)
+        int gantry = 0, bool riderRight = false, bool ontario = false, bool ontarioCorner = false)
     {
         var plan = SignalPlan.Build(
         [
@@ -144,6 +150,28 @@ public static class TerrainShowcase
         plan.ArrowPlates = arrowPlates;
         plan.PoleColour = colour;
         var tile = Tile();
+        if (ontario)
+        {
+            plan.FarSide = true;
+            plan.PoleColour = SignalPoleColour.Galvanised;
+            var far = new RoadSignal { Stops = new float[12], Plan = plan };
+            if (ontarioCorner) far.Poles.Add(new SignalPole(0, 0, 0, 0f, Mathf.Pi / 2, 0, SignalPoleFlags.Pedestrian));
+            else
+            {
+                far.Poles.Add(new SignalPole(0, 0, 0, 0f, Mathf.Pi / 2, 0, SignalPoleFlags.Main | SignalPoleFlags.Pedestrian));
+                // the lanes to the pole's left (+X): a right-and-through lane, a through lane, the left-turn lane
+                far.Overheads.Add(new SignalOverhead
+                {
+                    Kind = OverheadKind.MastArm, Arm = 0, EndX = 10.5f, Bottom = 5.0f,
+                    Heads = leftPockets
+                        ? [new OverheadHead(3.2f, SignalMoves.Through | SignalMoves.Right), new OverheadHead(6.5f, SignalMoves.Through),
+                           new OverheadHead(9.6f, SignalMoves.Left)]
+                        : [new OverheadHead(3.2f, SignalMoves.Through | SignalMoves.Right), new OverheadHead(6.5f, SignalMoves.Through | SignalMoves.Left)],
+                });
+            }
+            tile.Signals.Add(far);
+            return RoadProps(tile);
+        }
         var signal = new RoadSignal
         {
             Stops = new float[12],

@@ -829,14 +829,19 @@ public static partial class SignalTestRegion
 
     // ---- build ---------------------------------------------------------------------------------
 
-    public static int Run(string chunkDir, string? tempDir, Action<string> log, bool newJunctions = true, bool writeJunctions = true)
+    /// <param name="rules">The rules profile every tile is built under (#2223, <c>--rules ontario</c>: far-side heads, Ontario's paint and
+    /// signs); null = Switzerland's.</param>
+    public static int Run(string chunkDir, string? tempDir, Action<string> log, bool newJunctions = true, bool writeJunctions = true,
+        string? rules = null)
     {
         tempDir ??= RawRoads.DefaultTempDir(chunkDir);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         foreach (string dir in new[] { chunkDir, tempDir })
             if (!Clear(dir, log)) return 1;
 
-        var compiled = Compiled();
+        var built = Build();
+        built.Rules = rules;
+        var compiled = DesignCompiler.Compile(built);
         var design = compiled.Design;
         var junctions = JunctionsOf(design);
         compiled.WriteChunks(chunkDir);
