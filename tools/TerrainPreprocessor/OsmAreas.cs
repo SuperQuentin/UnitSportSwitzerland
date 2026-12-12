@@ -28,6 +28,9 @@ public static class OsmAreas
     public sealed record Data(List<Area> Areas, List<Poi> Pois);
 
     /// <summary>The keys an area is kept for (any one of them).</summary>
+    /// <summary>Bumped when the kept keys change, so an old cache is not read.</summary>
+    private const int CacheVersion = 2;
+
     public static readonly string[] AreaKeys =
         ["building", "landuse", "leisure", "natural", "amenity", "water", "waterway", "man_made", "shop", "tourism", "aeroway", "place"];
 
@@ -35,7 +38,7 @@ public static class OsmAreas
     private static readonly HashSet<string> KeptTags =
     [
         .. AreaKeys, "type", "building:levels", "height", "roof:shape", "roof:levels", "office", "religion", "crop", "parking",
-        "sport", "surface", "craft", "healthcare", "layer", "location", "name", "wetland", "leaf_type", "addr:housenumber",
+        "sport", "surface", "craft", "power", "healthcare", "layer", "location", "name", "wetland", "leaf_type", "addr:housenumber",
     ];
 
     private static readonly string[] PoiKeys = ["shop", "amenity", "office", "craft", "tourism", "healthcare"];
@@ -49,7 +52,7 @@ public static class OsmAreas
         var info = new FileInfo(pbf);
         string key = string.Create(CultureInfo.InvariantCulture,
             $"{Path.GetFileNameWithoutExtension(info.Name)}_{info.Length}_{box.S:F4}_{box.W:F4}_{box.N:F4}_{box.E:F4}");
-        string cache = Path.Combine(cacheDir, $"osm_areas_{key}.json");
+        string cache = Path.Combine(cacheDir, $"osm_areas_v{CacheVersion}_{key}.json");
         if (File.Exists(cache))
         {
             var cached = JsonSerializer.Deserialize<Cached>(File.ReadAllText(cache));

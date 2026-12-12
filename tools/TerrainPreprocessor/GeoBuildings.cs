@@ -162,43 +162,55 @@ public sealed class GeoBuildings
         stats.UseFrom.AddOrUpdate(from, 1, (_, n) => n + 1);
         var range = RangeOf(kind);
 
-        double wall, ridge, median = double.NaN;
-        string? roof = s.Tags?.GetValueOrDefault("roof:shape");
-        if (samples.Count == 0) { Interlocked.Increment(ref stats.NoSamples); (wall, ridge) = (range.DefaultWall, range.DefaultRidge); }
-        else
-        {
-            median = Percentile(samples, 0.5);
-            if (median < BareM)
-            {
-                Interlocked.Increment(ref stats.Bare);
-                (wall, ridge) = (range.DefaultWall, range.DefaultRidge);
-            }
-            else
-            {
-                double p10 = Percentile(samples, 0.1), p90 = Percentile(samples, 0.9), rise = p90 - p10;
-                bool pitched = roof is { } rs ? rs != "flat"
-                    : rise >= 1.0 && area < FlatOverM2 && (median - p10) / rise is >= 0.15 and <= 0.85;
-                (wall, ridge) = pitched ? (p10, p90) : (median, median);
-                double w0 = wall, r0 = ridge;
-                wall = Math.Clamp(wall, range.MinWall, range.MaxWall);
-                ridge = Math.Clamp(ridge - w0 + wall, wall, wall + range.MaxRise);
-                if (Math.Abs(w0 - wall) > 0.5 || Math.Abs(r0 - ridge) > 0.5) Interlocked.Increment(ref stats.Clamped);
-            }
-        }
-        // OSM's storeys, where given, bound the wall
-        if (s.Tags?.GetValueOrDefault("building:levels") is { } lv && double.TryParse(lv, NumberStyles.Float, CultureInfo.InvariantCulture, out double levels) && levels is >= 1 and < 200)
-        {
-            double w = Math.Clamp(wall, levels * 2.6, levels * 3.6 + 1.5);
-            ridge += w - wall;
-            wall = w;
-        }
-        if (ridge - wall < FranceBuildings.MinPitch) ridge = wall;
+        double median = samples.Count > 0 ? Percentile(samples, 0.5) : double.NaN;
+        double? levels = s.Tags?.GetValueOrDefault("building:levels") is { } lv
+            && double.TryParse(lv, NumberStyles.Float, CultureInfo.InvariantCulture, out double l) && l is >= 1 and < 200 ? l : null;
+        var (wall, ridge, how) = Heights(samples, area, range, s.Tags?.GetValueOrDefault("roof:shape"), levels);
+        if (how == HeightFrom.NoSamples) Interlocked.Increment(ref stats.NoSamples);
+        if (how == HeightFrom.Bare) Interlocked.Increment(ref stats.Bare);
+        if (how == HeightFrom.Clamped) Interlocked.Increment(ref stats.Clamped);
         if (kind == BuildingKind.Annex) Interlocked.Increment(ref stats.Sheds);
         if (ridge > wall) Interlocked.Increment(ref stats.Pitched); else Interlocked.Increment(ref stats.Flat);
         stats.ByKind.AddOrUpdate(kind, 1, (_, n) => n + 1);
         stats.Heights.Add((kind, median, wall, ridge, area));
         byte floors = (byte)Math.Clamp((int)Math.Round((wall - 0.5) / 3.0), 1, 255);
         return new FranceBuildings.Footprint(s.Ring, wall, ridge, kind, floors);
+    }
+
+    public enum HeightFrom { Survey, Clamped, Bare, NoSamples }
+
+    /// <summary>
+    /// The eave-and-ridge rule on a footprint's sorted DSM − DTM samples: eave p10 and ridge p90 where the roof is pitched (an
+    /// OSM <c>roof:shape</c> other than flat, or a rise of a metre or more with the median between them: a flat roof with
+    /// plant on it has its median at its p10), flat at the median otherwise; clamped to the use's storeys, bounded by OSM's
+    /// levels where given; the use's defaults where the survey shows ground or nothing.
+    /// </summary>
+    public static (double Wall, double Ridge, HeightFrom How) Heights(List<double> sorted, double areaM2, Range range, string? roofShape, double? levels)
+    {
+        double wall, ridge;
+        var how = HeightFrom.Survey;
+        if (sorted.Count == 0) { how = HeightFrom.NoSamples; (wall, ridge) = (range.DefaultWall, range.DefaultRidge); }
+        else if (Percentile(sorted, 0.5) < BareM) { how = HeightFrom.Bare; (wall, ridge) = (range.DefaultWall, range.DefaultRidge); }
+        else
+        {
+            double median = Percentile(sorted, 0.5), p10 = Percentile(sorted, 0.1), p90 = Percentile(sorted, 0.9), rise = p90 - p10;
+            bool pitched = roofShape is { } rs ? rs != "flat"
+                : rise >= 1.0 && areaM2 < FlatOverM2 && (median - p10) / rise is >= 0.15 and <= 0.85;
+            (wall, ridge) = pitched ? (p10, p90) : (median, median);
+            double w0 = wall, r0 = ridge;
+            wall = Math.Clamp(wall, range.MinWall, range.MaxWall);
+            ridge = Math.Clamp(ridge - w0 + wall, wall, wall + range.MaxRise);
+            if (Math.Abs(w0 - wall) > 0.5 || Math.Abs(r0 - ridge) > 0.5) how = HeightFrom.Clamped;
+        }
+        // OSM's storeys, where given, bound the wall
+        if (levels is { } lv)
+        {
+            double w = Math.Clamp(wall, lv * 2.6, lv * 3.6 + 1.5);
+            ridge += w - wall;
+            wall = w;
+        }
+        if (ridge - wall < FranceBuildings.MinPitch) ridge = wall;
+        return (wall, ridge, how);
     }
 
     /// <summary>DSM − DTM at every metre inside the footprint shrunk by <see cref="ShrinkM"/> (all of it when that leaves under 3).</summary>
