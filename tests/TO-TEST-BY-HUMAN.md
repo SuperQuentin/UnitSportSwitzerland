@@ -1694,3 +1694,10 @@ On a region rewritten with #2063 phase 6, `--frame flat`, Lausanne station:
 - [ ] With AI trains on (F9, Traffic → "Rail blocks" to see the blocks): a signal shows red while its block is held (red in the view) and green once it is free; a distant signal shows orange where its block is held.
 - [ ] With traffic off, every main signal shows red and every distant one orange.
 
+
+## Motorway railings from ASTRA (PR [#2199](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2199), [#2197](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2197))
+
+On tiles rebuilt with this branch (`RoadGen --rewrite`), driving the A1 at the Nyon interchange (`--at 2505500,1139000`).
+- [ ] Drive along the outer box rail, then into it at a shallow angle → the car is stopped by the rail and slides along it, without passing through between the 2 m posts.
+- [ ] Drive onto a ramped terminal at a gore from its low end → the car climbs over or is stopped as with any low prop, with no snag or launch.
+- [ ] Look at the median from the driver's seat → one row of posts with a rail on each face reads as the Swiss double guardrail, not as two separate rails.
