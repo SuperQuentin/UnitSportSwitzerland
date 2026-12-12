@@ -264,7 +264,6 @@ public static partial class BuildingMeshBuilder
         var fr = new DoorFrame(d, v, c, f);
         // front wall, gable, cheeks
         fr.Quad(P(-halfW, -0.4f, 0), P(halfW, -0.4f, 0), P(halfW, wallH, 0), P(-halfW, wallH, 0), Trim);
-        int at = v.Count;
         v.Add(P(-halfW, wallH, 0)); v.Add(P(halfW, wallH, 0)); v.Add(P(0, wallH + gable, 0));
         v.Add(P(-halfW, wallH, 0)); v.Add(P(0, wallH + gable, 0)); v.Add(P(halfW, wallH, 0));
         for (int i = 0; i < 6; i++) { c.Add(Trim); f.Add(0f); }
@@ -277,7 +276,6 @@ public static partial class BuildingMeshBuilder
         fr.Quad(P(-0.5f, 0.05f, 0.02f), P(0.5f, 0.05f, 0.02f), P(0.5f, 1.0f, 0.02f), P(-0.5f, 1.0f, 0.02f), Trim);
         fr.Quad(P(-0.42f, 0.12f, 0.03f), P(0.42f, 0.12f, 0.03f), P(0.42f, 0.93f, 0.03f), P(-0.42f, 0.93f, 0.03f), Glass);
         fr.Quad(P(-0.42f, 0.5f, 0.04f), P(0.42f, 0.5f, 0.04f), P(0.42f, 0.55f, 0.04f), P(-0.42f, 0.55f, 0.04f), Trim);
-        _ = at;
     }
 
     /// <summary>
