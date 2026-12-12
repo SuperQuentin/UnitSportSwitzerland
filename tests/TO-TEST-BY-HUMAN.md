@@ -26,7 +26,7 @@ In a window, Cartoon, summer day: the London leaves with P3's stages (`docs/note
 
 ## London, Ontario's roads from OSM (PR [#2221](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2221), [#2217](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2217))
 
-In a window, Cartoon, summer day: the London leaves with roads (`--cube-roads --cube-osm ... --cube-osm-lanes ontario`, then `--cube-network`, as in `docs/notes/tools/osm-roads.md`), launched as for the bare ground above, `--at 42.9849,-81.2453 --date 2027-07-15 --time 12`, with traffic on.
+In a window, Cartoon, summer day: the London leaves with roads (`--cube-profiles`, `--cube-roads --cube-osm ...`, then `--cube-network`, as in `docs/notes/tools/osm-roads.md`), launched as for the bare ground above, `--at 42.9849,-81.2453 --date 2027-07-15 --time 12`, with traffic on.
 - [ ] Drive a car from Wellington Rd south of the Thames north into downtown, west along Dundas St and north up Richmond St → every street is there and joined at its junctions; lanes and widths look like a North American downtown (two lanes each way on Wellington, one-way pairs downtown), no step at a bridge's ends over the Thames.
 - [ ] Stop at a signalised junction downtown (Dundas and Richmond) and at an all-way stop in a residential street → lights stand at the signalised one and traffic obeys them; the all-way stop is not yet drawn or obeyed (P5's work), note what traffic does there.
 - [ ] Drive Highway 401 and an interchange ramp → both carriageways apart, the ramps join them; note anything a P4 profile must change (the Swiss paint and signs are expected until then).

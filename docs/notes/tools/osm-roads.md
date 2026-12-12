@@ -11,14 +11,17 @@ P4's profile.
 ## Commands
 
 ```
-TerrainPreprocessor --cube-roads --cube-out <region> --cube-osm <ontario-YYMMDD.osm.pbf> --cube-osm-lanes ontario --jobs 8
+TerrainPreprocessor --cube-roads --cube-out <region> --cube-osm <ontario-YYMMDD.osm.pbf> --jobs 8
 TerrainPreprocessor --cube-network --cube-out <region>
 ```
 
 - `--cube-osm` reads the PBF once over the leaves' latitude and longitude box plus 2.6 km (the frames' margin and some
   room). Ontario's 1 GB extract takes about 90 s. The run writes the region's OSM files into the temporary folder
   (`<region>_temp`), where `--cube-network` finds them by default.
-- `--cube-osm-lanes ontario` sizes car roads with Ontario's lane widths (below); `classes` keeps the Swiss class widths.
+- The OSM roads take the rules profile (`world/rules-profile`, #2216) most of the region's leaves carry, so run `--cube-profiles`
+  first: its lane widths (`RulesProfile.Lanes`, below; none in Switzerland's row, which keeps the class widths) and its
+  unposted motorway limit. `--cube-osm-rules ontario` sets it by hand (`--cube-osm-lanes ontario|classes` still reads, `classes`
+  being Switzerland's row). A region across a rules border would want each way's own leaf's profile: not done.
 - Both stages work above the region's own sea level: EGM2008 when the manifest's heights are geo sources alone
   (`CubeRoadStage.SeaLevelOf`), else LHN95 as before.
 - They take no `--cube-box` outside Switzerland (it is in LV95): run whole regions.
@@ -37,7 +40,7 @@ TerrainPreprocessor --cube-network --cube-out <region>
 - **Width**: OSM `width` (1-40 m) when mapped. Otherwise, with the Ontario lanes, an ordinary car road is lanes × lane width
   in `WidthCm`: its OSM `lanes`, else 2 (1 on a one-way). A divided one gets this as its segment width, at least the
   class's 0.55 ×. Motorways, expressways and ramps are sized by the network stage from their lanes.
-- **Ontario lane width** (`OsmRoads.OntarioLaneM`): 3.3 m at 50 km/h or less, 3.5 m above. The Ontario Traffic Manual sets
+- **Ontario lane width** (`RulesProfile.Ontario.Lanes`): 3.3 m below 60 km/h, 3.5 m from 60. The Ontario Traffic Manual sets
   no lane widths (Book 11 marks lanes, it does not size them). The source is the City of Toronto's Lane Widths Guideline
   v3.0 (Nov 2025), which is built on TAC's Geometric Design Guide for Canadian Roads:
   - curb lane: target 3.3 m at 50 km/h or less; 3.3-3.5 m at 60 km/h or more, 3.5 m where possible (Table 2);
@@ -70,7 +73,7 @@ LV95, as before.
 
 - `osm_overlay.tsv`: one row per way part over its whole length (`OsmOverlay.MakeRow`: lanes, `turn:lanes`, sidewalks,
   cycleways, bus lanes, destinations, `maxspeed` per direction). Where OSM gives no number, the limit comes from
-  `maxspeed:type`, or is 100 on a motorway (`OsmSpeed.OntarioDefault`).
+  `maxspeed:type`, or is the profile's motorway limit on a motorway, 100 in Ontario (`OsmSpeed.Default`).
 - `osm_nodes.tsv`: `OsmNodes.Snap` with the ways as their own lines (`controls: true`). It carries signals, crossings and
   bike boxes as before, plus:
   - `stop` and `give_way` rows: `highway=stop|give_way`; a stop's value is `all` for `stop=all`; its tags are `highway stop
