@@ -76,7 +76,7 @@ the hint (`RightOnRedAhead`) and the turn order (`bots/bot-capability-map`).
   yield line, 0 over it with a walker on it, RESULT ok both rules. At 63 cars/min the lights ran at capacity (84 % of the
   last half arrived against the 85 % bar). Signal test region, Ontario rules: 923 turns on red, 0 red runs; 4 movers
   over their stand limit (the lane 381 deadlock main has too).
-- With J6's east arm signed (P5a 49d6f6d9e): right on red on 5 arms, 30 turns on red, none from the signed arm
+- With J6's east arm signed (P5a 1395b0b29): right on red on 5 arms, 30 turns on red, none from the signed arm
   (`sim-check` fails on one), RESULT ok both rules.
 
 ## Not done here
