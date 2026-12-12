@@ -143,7 +143,7 @@ public partial class Traffic
         int line = -1;
         for (int k = 0; k < BusLines.Count; k++)
             if (ReferenceEquals(BusLines[k], ride.Map.Line)) { line = k; break; }
-        return new NetBus(NetOf(b), line, ride.Run.Trip, ride.Map.Line.Trolleybus, !double.IsNaN(ride.StandSince), ride.Front + ride.Tail);
+        return new NetBus(NetOf(b), line, ride.Run.Trip, ride.Map.Line.Trolleybus, ride.ServiceDoors ?? !double.IsNaN(ride.StandSince), ride.Front + ride.Tail);
     }
 
     /// <summary><see cref="CarPath"/> for bus <paramref name="i"/>.</summary>
@@ -208,6 +208,8 @@ public partial class Traffic
         public bool PolesUp;
         /// <summary>The edge it last chose its poles on (#1107: they change only where its edge does).</summary>
         public LaneEdge? PolesOn;
+        /// <summary>Its doors as the boarding service sets them (#2105 B1b); null where no service runs them: open while it stands.</summary>
+        public bool? ServiceDoors;
     }
 
     /// <summary>
@@ -736,7 +738,9 @@ public partial class Traffic
             ride.Holding = false;
             BusDue(b, ride, now);
             float far = FromFoci(b.Head, focus);
-            if (!ride.Done && !ride.Left && far < (set.Train ? TimedTrainDespawn : BusDespawn) && b.Stuck < 30f)
+            // a bus with riders aboard (#2105 B1b) is never dropped for being far or stuck: its riders are where it is
+            bool boarded = BoardedBus(b);
+            if (!ride.Done && !ride.Left && (boarded || far < (set.Train ? TimedTrainDespawn : BusDespawn) && b.Stuck < 30f))
             {
                 if (!set.Tram && !set.Train) FollowWire(b, ride);
                 BusCatchUp(b, ride, now, focus);
@@ -1240,8 +1244,10 @@ public partial class Traffic
                     return Mathf.Min(pace, Mathf.Sqrt(2f * brake * Mathf.Max(0f, toStop - 0.3f)));
                 }
                 ride.StandSince = now;
-                // its doors open as it stands at its stop (#2071: the model turns the leaves, nothing rebuilt)
-                bus.Model?.SetDoors(true);
+                // its doors open as it stands at its stop (#2071: the model turns the leaves, nothing rebuilt); the boarding
+                // service's (#2105) once it runs them
+                if (ride.ServiceDoors == null) bus.Model?.SetDoors(true);
+                if (!ride.Tram && !ride.Train) Boarding?.Arrived(bus.Id, n, tt.DepartAt(ride.Run, n));
                 NoteBusArrival(now - tt.ArriveAt(ride.Run, n));
                 BusEvent(ride, n, now, BusEventKind.Arrived, front, front - stopLane);
             }
@@ -1251,12 +1257,16 @@ public partial class Traffic
             bool runsOn = ride.Train && !EndsAtLastStop(map.Line) && map.TableLane[^1] - stopLane > 50f;
             if (n == last && !runsOn)
             {
-                if (stood >= BusPacing.TerminusStand) ride.Done = true;
+                // its riders get off at the terminus first (#2105 B1b)
+                if (stood >= BusPacing.TerminusStand && !BoardedBus(bus)) ride.Done = true;
                 return 0f;
             }
             if (!BusPacing.MayLeave(now, tt.DepartAt(ride.Run, n), stood, minDwell)) return 0f;
+            // the boarding service's dwell (#2105 B1b): its doors shut, nobody on a step
+            if (!ride.Tram && !ride.Train && Boarding?.MayLeave(bus.Id) == false) return 0f;
             BusEvent(ride, n, now, BusEventKind.Departed, front);
-            bus.Model?.SetDoors(false);
+            if (ride.ServiceDoors == null) bus.Model?.SetDoors(false);
+            if (!ride.Tram && !ride.Train) Boarding?.Departing(bus.Id, n + 1);
             ride.Next++;
             ride.StandSince = double.NaN;
         }
@@ -1275,6 +1285,8 @@ public partial class Traffic
     {
         var tt = ride.Map.Line.Timetable;
         if (ride.Next > tt.StopAt.Length - 1 || !double.IsNaN(ride.StandSince)) return;
+        // never with riders aboard (#2105 B1b): it catches up by speed and shorter dwells
+        if (BoardedBus(b)) return;
         double late = now - tt.ArriveAt(ride.Run, ride.Next);
         if (late <= BusPacing.SnapLate) return;
         bool seen = FromFoci(b.Head, focus) < BusSeen;
