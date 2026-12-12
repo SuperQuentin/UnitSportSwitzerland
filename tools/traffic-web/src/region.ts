@@ -81,7 +81,15 @@ export interface Region {
   carGraph?: CarGraph;
   /** schema 3 (#2101): every mode's lanes */
   laneGraph?: CarGraph;
+  /** #2231: Ontario's pedestrian crossovers (absent where there are none) */
+  pxos?: Pxo[];
 }
+
+/**
+ * A pedestrian crossover (#2231, OTM Book 15): the middle of its walk line, the walk line's heading (plan radians) and length kerb to
+ * kerb, the type A-D, actuated beacons, the yield line's distance before the crosswalk (m).
+ */
+export interface Pxo { at: [number, number]; heading: number; length: number; type: string; beacons: boolean; yieldLine: number }
 
 // ---- #2085 (schema 2): the car lane graph, what the traffic simulation (src/sim/) drives on ----
 

@@ -194,6 +194,8 @@ public partial class TrafficProbe : Node
         if (_traffic.HotStarts > 0) modeFailure ??= $"{_traffic.HotStarts} generated cars started too fast behind one in their lane";
         // (#2228) two cars inside a turn-taking junction on crossing paths
         if (_traffic.TurnClashes > 0) modeFailure ??= $"{_traffic.TurnClashes} ticks with two cars crossing inside a turn-taking junction";
+        if (_traffic.PxoCounts is var (pxos, unmatched) && pxos + unmatched > 0)
+            GD.Print($"[trafficcheck] pedestrian crossovers (#2228): {pxos} on a zebra, {unmatched} on none; cars stood {_traffic.PxoCarSeconds:F0} s at their yield lines");
         if (CmdArgs.Has("--allwaycheck"))
         {
             var (twoWay, allWay, first) = _traffic.TurnSiteCounts;

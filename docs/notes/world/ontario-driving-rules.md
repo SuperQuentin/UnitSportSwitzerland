@@ -45,12 +45,18 @@ the path with every way it meets as a yield (`ConflictPoints.OnRed`: crossing wa
 own arm's lanes skipped), counted as `RedTurns`, never a red run. A dark left arrow (`Off`) is a permissive left the
 same way.
 
+**PXOs** (`LaneGraph.MarkPxos`, sim `findPxos`): a `PointPropType.Pxo` prop (#2231) marks the zebra whose walk line it
+sits on (`WalkCrossing.Pxo`). The cars stop at its yield line, `PxoRules.YieldLineM` = 6 m before the crosswalk, instead
+of 1.5 m, and hold while a walker is anywhere on the crossing, the far half too (HTA s. 140(1)(c)). The game's zebras
+already held for the whole crossing; the sim's zones were per car lane, so it checks the crossing lane and its reverse.
+A flashing green (`FlashingGreen`) is a green to both drivers.
+
 **The course** (`tools/RoadGen/Design/examples/ontario-junctions.json`, rules `ontario`, LV95 2940-2943 / 1320-1321):
 J1 all-way crossroads, J2 all-way T, J3 tagged two-way stop (`stops` in the design), J4 inferred two-way stop
 (tertiary x residential), J5 first-to-arrive residential four-way, J6 lit crossroads (right on red), J7 one-way into
-one-way lights (left on red). Designs are planned under their `rules` (`TileRewriter.Options.Profile`), but the tiles
+one-way lights (left on red); a type B PXO on J4's tertiary arm, 20 m east, with walker endpoints either side. Designs are planned under their `rules` (`TileRewriter.Options.Profile`), but the tiles
 carry no profile on LV95: run the game with `--rules ontario`. `tools/traffic-web/dead-end-endpoints.ts` gives it car
-endpoints at its dead ends.
+endpoints at its dead ends (2 a minute each) and walkers at its PXOs.
 
 **HUD** (`World/RedTurnHint`): "Right turn on red: stop, then yield..." while the local player's car is within 25 m of a
 red line facing in, where the rules allow it and no sign forbids it (`Traffic.RightOnRedAhead`). No key: the same on
@@ -64,11 +70,18 @@ the hint (`RightOnRedAhead`) and the turn order (`bots/bot-capability-map`).
 - Course, web sim 10 min (63 cars/min): 346 sign stops, 252 turn-order arrivals, 0 clashes, 31 turns on red, 0 red runs,
   RESULT ok; under `--rules switzerland` no turn on red.
 - Signal test region, web sim, Ontario rules: 590 turns on red, 0 red runs.
+- After P5a's rebase (its own JSON export, `stopBack` omitted when 0, OTM Book 12 timing): course at 42 cars/min and 8
+  walkers/min, 10 min: 267 sign stops, 191 arrivals, 0 clashes, 33 turns on red, 3080 car steps held at the PXO's
+  yield line, 0 over it with a walker on it, RESULT ok both rules. At 63 cars/min the lights ran at capacity (84 % of the
+  last half arrived against the 85 % bar). Signal test region, Ontario rules: 923 turns on red, 0 red runs; 4 movers
+  over their stand limit (the lane 381 deadlock main has too).
 
 ## Not done here
 
-- PXO yielding (P5a's `XING` is not written yet), timed bans at runtime (`Bans` are exported, not yet obeyed),
-  flashing green read as green: the data is P5a's, the drivers' half follows it.
+- Timed bans at runtime (`Bans` are exported, not yet obeyed).
+- `NoTurnOnRedSign` is never set by the build yet (no reader for `restriction=no_right_turn_on_red`), so the course has
+  no such arm; the drivers already obey the flag (game and sim).
+- A design crossing is built only within 30 m of a junction, so a mid-block PXO has no walk lane.
 - P5a gap found here: one arm of a lit one-way pair gets no control record (J7's eastbound arm; the left-on-red comes
   from the profile fallback).
 

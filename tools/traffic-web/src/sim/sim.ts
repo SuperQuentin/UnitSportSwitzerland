@@ -110,6 +110,8 @@ export interface Stats {
   redTurns: number;
   /** #2228 turn-taking junctions: cars that stopped at a stop sign, arrived at a site, steps two crossing ways were inside together (0) */
   signStops: number; turnArrivals: number; turnClashes: number;
+  /** #2228: steps a car held at a PXO's yield line for a walker on it; car passes over a PXO with a walker on its crosswalk */
+  pxoHolds: number; pxoPasses: number;
   crossings: Crossing[];
   longestStill: number;
   /** Who stood longest, where and why (for the checks). */
@@ -134,7 +136,7 @@ export class Simulation {
   cars: Car[] = [];
   readonly stats: Stats = {
     spawned: 0, arrived: 0, lost: 0, noWay: 0, dropped: 0, rerouted: 0, made: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 0 }, done: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 0 },
-    redRuns: [], redTurns: 0, signStops: 0, turnArrivals: 0, turnClashes: 0, crossings: [], longestStill: 0, longestWho: "", changes: 0, yieldSeconds: { 2: 0, 4: 0, 8: 0 }, tramTrips: [], halts: 0,
+    redRuns: [], redTurns: 0, signStops: 0, turnArrivals: 0, turnClashes: 0, pxoHolds: 0, pxoPasses: 0, crossings: [], longestStill: 0, longestWho: "", changes: 0, yieldSeconds: { 2: 0, 4: 0, 8: 0 }, tramTrips: [], halts: 0,
   };
   /** keep every crossing of a stop line (the checks read them); off in the page */
   record = true;
@@ -175,6 +177,7 @@ export class Simulation {
     this.buckets = graph.lanes.map(() => []);
     this.siteOf = new Int32Array(graph.lanes.length).fill(-1);
     this.findTurnSites();
+    this.findPxos();
   }
 
   /**
@@ -182,6 +185,33 @@ export class Simulation {
    * site where their zones meet (a junction's lanes meet one another: opposite throughs through the turns). Ways cross where a zone
    * joins them (they meet or merge into one exit).
    */
+  /** The walkers' crossings of each PXO (#2228): crossing lane -> its yield line's distance before the crosswalk. */
+  private readonly pxoWalks = new Map<number, number>();
+  get pxoCount(): number { return this.graph.region.pxos?.length ?? 0; }
+
+  /** Finds each PXO's crossing lanes: a crossing whose middle lies within half the walk line of the PXO's (and runs along it). */
+  private findPxos(): void {
+    for (const x of this.graph.region.pxos ?? []) {
+      const hx = Math.cos(x.heading), hy = Math.sin(x.heading);
+      for (const l of this.graph.lanes) {
+        if (l.kind !== "crossing" || l.length < 1) continue;
+        const m = pointAt(l, l.length / 2);
+        if (Math.hypot(m.x - x.at[0], m.y - x.at[1]) > x.length / 2 + 2 || Math.abs(m.dx * hx + m.dy * hy) < 0.7) continue;
+        this.pxoWalks.set(l.id, x.yieldLine);
+      }
+    }
+  }
+
+  /** A walker on crossing lane `walk` (or its other direction): at a PXO, the cars wait until it has left the whole roadway. */
+  private walkerOn(walk: number): boolean {
+    const l = this.graph.lanes[walk];
+    for (const id of [walk, l.reverse]) {
+      if (id < 0) continue;
+      for (const e of this.buckets[id]) if (e.car.mode === WALKER) return true;
+    }
+    return false;
+  }
+
   private findTurnSites(): void {
     const lanes = this.graph.lanes;
     const parent = new Int32Array(lanes.length).map((_, i) => i);
@@ -735,7 +765,15 @@ export class Simulation {
         let held = false;
         for (const z of l.zones) {
           const toZone = along + z.at;
-          if (toZone < -c.len || c.gates.includes(z.id) || toZone > brake + 6) continue;
+          if (toZone < -c.len || c.gates.includes(z.id)) continue;
+          // a PXO (#2228, HTA s. 140(1)(c)): no car passes its yield line while a walker is anywhere on the crosswalk, the far half too
+          const yieldLine = driven(c.mode) ? this.pxoWalks.get(z.other) : undefined;
+          if (yieldLine !== undefined && this.walkerOn(z.other)) {
+            if (toZone > yieldLine - 0.5) {
+              if (toZone <= brake + yieldLine + 6) { stopAt = Math.min(stopAt, Math.max(0, toZone - yieldLine)); held = true; c.why = "pxo"; this.stats.pxoHolds++; break; }
+            } else if (toZone < 0 && toZone > -z.out - c.len) this.stats.pxoPasses++;
+          }
+          if (toZone > brake + 6) continue;
           // (a crosswalk just before a junction: only if the junction's zones could be taken too, else it waits at the line: a turning
           // car waiting for a gap stood on the crosswalk through the walkers' green)
           const beforeJunction = nextLane !== null && nextLane.junction && !c.claimed.includes(nextLane.id) && l.length - z.at < 8;

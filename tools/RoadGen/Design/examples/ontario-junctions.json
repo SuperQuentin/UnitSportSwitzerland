@@ -494,7 +494,15 @@
       "note": "one-way into one-way: left on red"
     }
   ],
-  "crossings": [],
+  "crossings": [
+    {
+      "id": "PXO1",
+      "road": "G1",
+      "along": 20,
+      "kind": "zebra",
+      "tags": { "highway": "crossing", "crossing": "uncontrolled", "crossing_ref": "pxo:B" }
+    }
+  ],
   "stops": [
     {
       "id": "J1-allway-cross",

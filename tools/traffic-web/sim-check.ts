@@ -178,6 +178,11 @@ console.log(`[sim-check] red runs: ${per(m => runs(m).length)}; crossings counte
 // (#2228) turns on red where the rules allow them: some there, and none under rules that do not
 // (#2228) stop signs and turn-taking junctions: two crossing ways never inside together
 console.log(`[sim-check] stop signs: ${st.signStops} stops; turn-taking junctions: ${sim.turnSiteCount}, ${st.turnArrivals} arrivals, ${st.turnClashes} steps with crossing ways inside together`);
+if (sim.pxoCount > 0) {
+  // #2228: at a PXO the cars wait at the yield line until the walker has left the roadway (HTA s. 140(1)(c))
+  console.log(`[sim-check] pedestrian crossovers: ${sim.pxoCount}, ${st.pxoHolds} car steps held at a yield line, ${st.pxoPasses} car steps over one with a walker on it`);
+  if (st.pxoPasses > 0) fail(`${st.pxoPasses} car steps over a PXO with a walker on its crosswalk`);
+}
 if (st.turnClashes > 0) fail(`${st.turnClashes} steps with two crossing ways inside a turn-taking junction`);
 console.log(`[sim-check] turns on red (${graph.region.rules?.profile ?? "switzerland"}): ${st.redTurns}`);
 if (!(graph.region.rules?.rightTurnOnRed ?? false) && st.redTurns > 0) fail(`${st.redTurns} turns on red under rules without them`);

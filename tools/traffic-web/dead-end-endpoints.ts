@@ -3,6 +3,7 @@
 //   node tools/traffic-web/dead-end-endpoints.ts <design.json> <region dir> [--per-minute N]
 // Each dead end 20 m in from the road's end: a generator and a destination (a one-way's start only generates, its end only takes),
 // every destination shared alike. The game and the JSON export read the file as the test region's.
+// Each PXO crossing (a crossing tagged crossing_ref=pxo*) gets a walker endpoint on either kerb, each sending walkers to the other.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,7 +14,8 @@ const [designPath, outDir] = process.argv.slice(2);
 if (!designPath || !outDir) { console.error("usage: node dead-end-endpoints.ts <design.json> <region dir> [--per-minute N]"); process.exit(1); }
 const pm = process.argv.indexOf("--per-minute");
 const perMinute = pm >= 0 ? Number(process.argv[pm + 1]) : 3;
-const design = JSON.parse(readFileSync(designPath, "utf8")) as { area: { origin: [number, number] }; roads: Road[] };
+interface Crossing { road: string; along: number; tags?: Record<string, string> }
+const design = JSON.parse(readFileSync(designPath, "utf8")) as { area: { origin: [number, number] }; roads: Road[]; crossings?: Crossing[] };
 const [ox, oy] = design.area.origin;
 
 const degree = new Map<string, number>();
@@ -37,5 +39,24 @@ ends.forEach((e, i) => {
   rows.push([i + 1, "car", (ox + e.x).toFixed(2), (oy + e.y).toFixed(2), e.heading.toFixed(4), e.generates ? 1 : 0, e.takes ? 1 : 0,
     e.generates ? perMinute : 0, shares, "", ""].join("\t"));
 });
+// the PXOs' walkers: 25 m past it on the sidewalk either side of the road (8 m out), facing the crossing: each walks to it and crosses
+let id = ends.length;
+for (const c of design.crossings ?? []) {
+  if (!(c.tags?.crossing_ref ?? "").startsWith("pxo")) continue;
+  const road = design.roads.find(r => r.id === c.road);
+  if (!road) continue;
+  let left = c.along;
+  for (let i = 0; i + 1 < road.points.length; i++) {
+    const [a, b] = [road.points[i], road.points[i + 1]];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (left > len && i + 2 < road.points.length) { left -= len; continue; }
+    const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len, x = a[0] + ux * left, y = a[1] + uy * left;
+    const sides = [1, -1].map(k => ({ x: x + ux * 25 - uy * 8 * k, y: y + uy * 25 + ux * 8 * k, heading: Math.atan2(-uy, -ux) }));
+    sides.forEach((e, k) => rows.push([id + k + 1, "walker", (ox + e.x).toFixed(2), (oy + e.y).toFixed(2), e.heading.toFixed(4), 1, 1,
+      perMinute * 2, `${id + 2 - k}:1`, "", ""].join("\t")));
+    id += 2;
+    break;
+  }
+}
 writeFileSync(join(outDir, "traffic_endpoints.tsv"), rows.join("\n") + "\n");
 console.log(`[dead-end-endpoints] ${ends.length} endpoints -> ${join(outDir, "traffic_endpoints.tsv")}`);
