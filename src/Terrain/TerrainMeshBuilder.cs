@@ -552,8 +552,9 @@ public static partial class TerrainMeshBuilder
                 float t = i / (float)steps;
                 var foot = start + outward * (WingLength * t);
                 float ground = SampleMaxHeightNear(grid, foot with { Y = road }, 2f);
+                // the ground's line from the face on (the face covers its own height): a wing in a low median
+                // between twin tubes would otherwise rise as a post from the face's top
                 float top = Mathf.Clamp(ground + 0.3f, road + 0.8f, topY);
-                if (i == 0) top = topY;
                 if (i > 0)
                 {
                     var b0 = prev with { Y = floor };

@@ -24,7 +24,8 @@
 // poles and housings, #759). Style 8: the same, on a plate whose back face is black (a signal
 // head's white plate: one face instead of two). Style 9: a motorway tube's surfaces and fittings (#2193), their own
 // colour, no asphalt or snow over them. uv2.y, any style: light of the surface's own (a tube's lights on its walls,
-// its carriageway, its lamps), emission = colour x uv2.y, by day and night; 0 everywhere else.
+// its carriageway, its lamps): such a surface takes no sun or sky, emission = colour x uv2.y, by day and night;
+// 0 everywhere else.
 
 uniform float fog_start = 3500.0;
 uniform float fog_end = 8000.0;
@@ -171,9 +172,18 @@ void fragment() {
     ROUGHNESS = rough;
 #endif
 #ifndef LITE_NO_EMISSION
-    EMISSION = col * (door_light(world_pos, vec3(0.0, 1.0, 0.0)) + glow);
+    if (glow > 0.0) {
+        // a tube lit by its own lights (#2193): no sun or sky reaches it (the styles draw no shadows that
+        // would keep them out), only its glow, a little stronger on facets facing up or down so a
+        // vault's facets read
+        ALBEDO = col * 0.04;
+        EMISSION = col * (door_light(world_pos, vec3(0.0, 1.0, 0.0)) + glow * (0.82 + 0.18 * abs(n.y)));
+    } else {
+        EMISSION = col * door_light(world_pos, vec3(0.0, 1.0, 0.0));
+    }
 #else
-    ALBEDO = col * (1.0 + min(glow, 1.0));
+    // a headset's lite road has no emission: a tube stays lit by the scene, as bright as its glow says
+    ALBEDO = glow > 0.0 ? col * clamp(glow, 0.6, 1.4) : col;
 #endif
 #else
     // under a slope the road is lit as the terrain's snow round it is (terrain.gdshaderinc), or it
@@ -185,7 +195,8 @@ void fragment() {
         float light = retro_steps(clamp(dot(fn, normalize(world_sun_dir)), 0.0, 1.0), 5.0) * 0.55 + 0.45;
         col *= mix(1.0, light, covered);
     }
-    col *= world_tint + door_light(world_pos, vec3(0.0, 1.0, 0.0)) + glow;
+    // a tube (#2193) is lit by its glow alone, not by the daylight tint
+    col *= (glow > 0.0 ? vec3(glow) : world_tint) + door_light(world_pos, vec3(0.0, 1.0, 0.0));
     // valley mist of a running occasion; a no-op on an ordinary day
     col = occasion_mist(col, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, length(VERTEX));
     col = retro_posterize(col, FRAGCOORD.xy);

@@ -47,8 +47,12 @@ carve's width) is unchanged: the profile lies inside it, the portal face closes 
 | LED guide lights | in the kerb, both sides, always on; 12.5 m apart in the adaptation zones and in tunnels under 300 m, 25 m in the interior; 4-6 white diodes, >= 4000 K | 13015 p.25, p.29; ASTRA 13010 §3.6 p.17 |
 | Fire-emergency lights | every 50 m, ~0.5 m over the walkway, off in normal running | 13015 p.24 (not drawn: off) |
 
-**In game**: no real lights. The bore's surfaces carry their own light (road shader style 9, `TunnelGlow`: the
-glow in UV2.y, emission = colour x glow, the same by day and night), brighter in the entrance zone. Luminaires
+**In game**: no real lights. The bore's surfaces carry their own light (road shader style 9, the glow in UV2.y:
+any road surface with a glow takes no sun or sky, only emission = colour x glow, a little more on facets facing up
+or down, the same by day and night), brighter in the entrance zone. The styles draw no shadows, so without this the
+sun lit the walls underground. The glow is the surface's brightness: about 0.85-0.9 for the walls, kerbs and
+painted panels, 2.4 for the darker asphalt and its paint, more for lit signs and lamps. A headset's lite road (no
+emission) keeps the scene's light, scaled by the glow. Luminaires
 are emissive boxes in two rows at the springing of the vault, 6 m apart; the entrance zone (the first 150 m in
 from a mouth where traffic enters, our choice in place of SN 640551's lengths) has a third, near-continuous
 counter-beam row over the axis and the rows 2 m apart. Guide lights are white emissive studs on both kerbs at the

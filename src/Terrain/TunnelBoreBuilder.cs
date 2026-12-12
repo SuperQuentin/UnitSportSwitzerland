@@ -15,13 +15,14 @@ public static class TunnelBoreBuilder
 {
     /// <summary>
     /// Road shader style of a tube's surfaces and fittings: lit by the tunnel's own lights, the glow in uv2.y
-    /// (emission = colour x glow, by day and night). The road shader adds uv2.y's glow to any style; this one also
-    /// keeps the asphalt texture and the snow off.
+    /// (emission = colour x glow, by day and night). Any road surface with a glow takes no sun or sky in the road
+    /// shader, only its glow, so a glow is the surface's brightness; this style also keeps the asphalt texture and the
+    /// snow off.
     /// </summary>
     public const float GlowStyle = 9f;
 
     /// <summary>The carriageway inside a tube: lit by its lights (uv2.y of the ribbon, see <see cref="RoadMeshBuilder"/>).</summary>
-    public const float RoadGlow = 0.45f;
+    public const float RoadGlow = 2.4f;
 
     // ASTRA's numbers (sources in the note)
     public const float KerbHeight = 0.18f;          // FHB 24 001-10201, -10402
@@ -218,10 +219,10 @@ public static class TunnelBoreBuilder
 
     private static float GlowOf(Surface s) => s switch
     {
-        Surface.Kerb => 0.22f,
-        Surface.Walk => 0.18f,
-        Surface.Coat => 0.22f,
-        _ => 0.15f,
+        Surface.Kerb => 0.9f,
+        Surface.Walk => 0.9f,
+        Surface.Coat => 0.85f,
+        _ => 0.85f,
     };
 
     /// <summary>How much brighter the tube's surfaces are at <paramref name="fromEntry"/> m from the mouth traffic enters by.</summary>
@@ -490,9 +491,9 @@ public static class TunnelBoreBuilder
         var side = wall < 0 ? sides.Left : sides.Right;
         float walk = KerbHeight + WalkwayFall;
         // the surround: 1.80 m door (FHB 24 001-10703) and 0.8 m of orange either side, 3.0 m high
-        sink.WallPanel(p, f, r, wall, side, frame.Crown, 1.7f, walk, walk + 3.0f, 0.02f, Orange, 0.55f);
-        sink.WallPanel(p, f, r, wall, side, frame.Crown, 0.9f, walk, walk + 2.3f, 0.035f, DoorOrange, 0.5f);
-        sink.WallPanel(p + f * 0.0f, f, r, wall, side, frame.Crown, 0.3f, walk + 1.35f, walk + 1.85f, 0.05f, new Color(0.55f, 0.66f, 0.72f), 0.7f);
+        sink.WallPanel(p, f, r, wall, side, frame.Crown, 1.7f, walk, walk + 3.0f, 0.02f, Orange, 0.9f);
+        sink.WallPanel(p, f, r, wall, side, frame.Crown, 0.9f, walk, walk + 2.3f, 0.035f, DoorOrange, 0.85f);
+        sink.WallPanel(p + f * 0.0f, f, r, wall, side, frame.Crown, 0.3f, walk + 1.35f, walk + 1.85f, 0.05f, new Color(0.55f, 0.66f, 0.72f), 0.9f);
         // the signs, lit from inside, at right angles to the road: Telefon (SSV 4.81) over Feuerlöscher (4.92), lower edge 2.35 m
         float lower = walk + 2.35f;
         foreach (var (y0, symbol) in new[] { (lower, new Color(0.08f, 0.08f, 0.09f)), (lower + 0.72f, new Color(0.85f, 0.10f, 0.08f)) })
@@ -515,9 +516,9 @@ public static class TunnelBoreBuilder
         var (p, f, r, sides) = frame.At(s);
         var side = wall < 0 ? sides.Left : sides.Right;
         float walk = KerbHeight + WalkwayFall;
-        sink.WallPanel(p, f, r, wall, side, frame.Crown, 1.9f, walk, walk + 3.3f, 0.02f, Green, 0.55f);
-        sink.WallPanel(p, f, r, wall, side, frame.Crown, 1.4f, walk, walk + 3.0f, 0.03f, White, 0.55f);
-        sink.WallPanel(p, f, r, wall, side, frame.Crown, 0.65f, walk, walk + 2.25f, 0.04f, Green, 0.6f);
+        sink.WallPanel(p, f, r, wall, side, frame.Crown, 1.9f, walk, walk + 3.3f, 0.02f, Green, 0.9f);
+        sink.WallPanel(p, f, r, wall, side, frame.Crown, 1.4f, walk, walk + 3.0f, 0.03f, White, 0.85f);
+        sink.WallPanel(p, f, r, wall, side, frame.Crown, 0.65f, walk, walk + 2.25f, 0.04f, Green, 0.9f);
         // sign SSV 4.95 over the door: a white figure through a white door frame, on green
         sink.WallPanel(p, f, r, wall, side, frame.Crown, 0.55f, walk + 2.42f, walk + 2.88f, 0.04f, Green, 2.2f);
         sink.WallPanel(p - f * 0.2f, f, r, wall, side, frame.Crown, 0.1f, walk + 2.5f, walk + 2.8f, 0.05f, White, 2.2f);
@@ -555,7 +556,7 @@ public static class TunnelBoreBuilder
         float left = sides.Left.Wall, right = sides.Right.Wall;
         float y = 5.45f;
         var mid = p + r * ((right - left) * 0.5f);
-        sink.Box(mid + Vector3.Up * (y + 0.12f), r, Vector3.Up, f, new Vector3((left + right) * 0.5f, 0.12f, 0.12f), Steel, 0.3f, top: false);
+        sink.Box(mid + Vector3.Up * (y + 0.12f), r, Vector3.Up, f, new Vector3((left + right) * 0.5f, 0.12f, 0.12f), Steel, 0.8f, top: false);
         float kerbL = sides.Left.Kerb, kerbR = sides.Right.Kerb, width = kerbL + kerbR;
         int lanes = Math.Max(1, Mathf.RoundToInt(width / 4.0f));
         var toward = -f * travel;   // the face traffic sees
@@ -579,8 +580,8 @@ public static class TunnelBoreBuilder
         foreach (int w in new[] { -1, 1 })
         {
             var c = mid + r * (w * 1.15f) + Vector3.Up * (frame.Crown - 0.35f - 0.45f);
-            sink.Cylinder(c, f, r, 0.45f, 1.9f, FanGrey, new Color(0.08f, 0.08f, 0.09f), 0.35f);
-            sink.Box(c + Vector3.Up * 0.55f, r, Vector3.Up, f, new Vector3(0.05f, 0.12f, 1.2f), Steel, 0.3f, top: false);
+            sink.Cylinder(c, f, r, 0.45f, 1.9f, FanGrey, new Color(0.08f, 0.08f, 0.09f), 0.8f);
+            sink.Box(c + Vector3.Up * 0.55f, r, Vector3.Up, f, new Vector3(0.05f, 0.12f, 1.2f), Steel, 0.8f, top: false);
         }
     }
 
