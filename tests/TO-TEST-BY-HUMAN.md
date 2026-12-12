@@ -1725,3 +1725,13 @@ On a region rewritten with #2063 phase 6, `--frame flat`, Lausanne station:
 - [ ] Offline, step onto a road in front of a traffic car too fast to stop: you are knocked over ("RUN OVER!", ragdoll, damage), thrown ahead of it and up, not glitching inside the car.
 - [ ] Online with `--servertraffic` on the server, the same with a server car: knocked over as offline; the other player sees you go limp.
 - [ ] Online, leave a car standing in a lane: the server's cars stop short of it and wait; none drives through it.
+
+## Bus stops and doors ([#2105](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2105) B2)
+
+A server with `--servertraffic --busline fixture` on `--world fixture --chunks fixture:junction`, a client joining (and a second one), on foot at the line's second stop (`(480, 0, 500)`):
+- [ ] Wait by the pole → the bus stops for you; while its doors are open it leans down about 7 cm on the door side and rises again once they shut; three falling beeps just before they close.
+- [ ] Sit aboard: the hint shows "Request the stop" (G / pad X); with nobody asking, the bus drives past the next stop at about 25 km/h without opening.
+- [ ] Press G (pad X; in VR grip while seated) → "Stop requested.", a two-tone bell, a red STOP lamp at the front; the second client sees the lamp and hears the bell; the bus stops at the next stop.
+- [ ] Standing at a pole, E (pad Y; VR grip at the pole) asks for the stop the same way; away from the poles, E does nothing.
+- [ ] Stand in the middle doorway past the departure time → the doors stay open (up to 10 s); step out and they close.
+- [ ] The beeps and the bell are in the sound player (`--sounds`).

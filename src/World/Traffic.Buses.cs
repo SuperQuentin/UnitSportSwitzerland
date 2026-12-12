@@ -1235,7 +1235,16 @@ public partial class Traffic
                     // past it without standing there
                     BusEvent(ride, n, now, BusEventKind.Missed, front);
                     ride.Next++;
+                    if (!ride.Tram && !ride.Train) Boarding?.Departing(bus.Id, ride.Next);
                     continue;
+                }
+                // a stop nobody waits at nor asked for (#2105 B2): through it at a crawl, its time made up at the next one served
+                if (!ride.Tram && !ride.Train && Boarding?.Serves(bus.Id, n) == false)
+                {
+                    double timeLeftThrough = tt.ArriveAt(ride.Run, n) - now;
+                    float through = (float)BusPacing.Pace(Mathf.Max(0f, toStop), timeLeftThrough, limit);
+                    float zone = Mathf.Max(0f, toStop - (float)StopRules.PassZone);
+                    return Mathf.Min(through, Mathf.Sqrt((float)(StopRules.PassSpeed * StopRules.PassSpeed) + 2f * brake * zone));
                 }
                 if (toStop > BusAtStop || bus.Speed > 0.3f)
                 {

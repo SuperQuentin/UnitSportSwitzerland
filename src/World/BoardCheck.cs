@@ -24,6 +24,13 @@ public partial class BoardCheck : Node
 {
     public static string? Role => CmdArgs.Value("--boardcheck", notFlag: true);
 
+    /// <summary>
+    /// <c>--boardstops</c> (#2105 B2): A rides on past a stop nobody waits at (passed: its doors never open), then asks for the next
+    /// one, stands in its door past the departure time (the doors held), and steps off onto the pavement; B sees the stop lamp lit
+    /// and A on the pavement.
+    /// </summary>
+    public static bool Stops => CmdArgs.Has("--boardstops");
+
     /// <summary>B's bar: A's copy this near the seat on B's copy of the bus (m), 95 % of the samples.</summary>
     public const float SeatTolerance = 0.1f;
     private const int Stop = 1, Seat = 5;
@@ -77,7 +84,7 @@ public partial class BoardCheck : Node
                 if (bus.Doors && bus.Car.Speed > 0.3f) Log(string.Create(CultureInfo.InvariantCulture, $"MOVED WITH ITS DOORS OPEN: bus {bus.Car.Id} at {bus.Car.Speed:F1} m/s"));
                 if (log && v.Boarded)
                     Log(string.Create(CultureInfo.InvariantCulture,
-                        $"boarded bus {bus.Car.Id}: {v.Riders.Count} aboard, {v.Seated.Count} seated, doors {v.Dwell.State}, next stop {v.NextStop}, {bus.Car.Speed:F1} m/s, snaps {sim.BusSnaps}"));
+                        $"boarded bus {bus.Car.Id}: {v.Riders.Count} aboard, {v.Seated.Count} seated, doors {v.Dwell.State} (leaves in {v.Dwell.DepartAt - Net.ClockSync.SimNow:F0} s, held on a step {service.HeldOnStep(v)}, may leave {v.Dwell.MayLeave}), next stop {v.NextStop}, {bus.Car.Speed:F1} m/s, snaps {sim.BusSnaps}"));
             }
         }
     }
@@ -145,6 +152,10 @@ public partial class BoardCheck : Node
     private float _rode;
     private Vector3 _was;
     private bool _openMoving;
+    // --boardstops: the stops whose doors opened, the one passed, the request, the door held
+    private readonly HashSet<int> _opened = new();
+    private int _lastNext = -1, _passed = -1;
+    private bool _asked, _held;
 
     private void Stage(int s) { _stage = s; _stageAt = _t; Log($"stage {s}"); }
 
@@ -185,6 +196,30 @@ public partial class BoardCheck : Node
                 _was = now;
                 if (((IDeckHost)bus).DeckDoors != 0 && step > 0.02f) _openMoving = true;
                 if (!me.Sitting || me.DeckOn != _key) { Finish(false, $"stood up or fell off on the way (deck '{me.DeckOn}', sitting {me.Sitting})"); break; }
+                if (Stops && rec is { } seen)
+                {
+                    if (seen.Doors != TransitDwell.Phase.Driving) _opened.Add(seen.NextStop);
+                    // the next stop moved on past one whose doors never opened: passed (nobody waits there, nobody asked)
+                    if (_lastNext >= 0 && seen.NextStop > _lastNext && _lastNext != Stop && !_opened.Contains(_lastNext) && _passed < 0)
+                    {
+                        _passed = _lastNext;
+                        Log($"passed stop {_passed}: its doors never opened");
+                    }
+                    _lastNext = seen.NextStop;
+                    if (_passed >= 0 && !_asked && seen.Doors == TransitDwell.Phase.Driving)
+                    {
+                        _asked = me.TryRequestStop();
+                        Log($"asked for stop {seen.NextStop}: {_asked}");
+                    }
+                    if (seen.Doors == TransitDwell.Phase.Open && seen.NextStop != Stop && seen.NextStop > _passed && _passed >= 0)
+                    {
+                        if (!_asked) { Finish(false, $"stopped at {seen.NextStop} without being asked"); break; }
+                        Log(string.Create(CultureInfo.InvariantCulture, $"at the asked stop {seen.NextStop} after {_rode:F0} m: into the door"));
+                        me.StandUpFromSeat();
+                        Stage(6);
+                    }
+                    break;
+                }
                 if (rec is { Doors: TransitDwell.Phase.Open } r && r.NextStop != Stop && _rode > 100f)
                 {
                     Log(string.Create(CultureInfo.InvariantCulture, $"at stop {r.NextStop} after {_rode:F0} m: standing up"));
@@ -202,11 +237,55 @@ public partial class BoardCheck : Node
                 break;
             case 5:
                 if (me.DeckOn == "")
-                    Finish(_rode >= 100f && !_openMoving, string.Create(CultureInfo.InvariantCulture,
-                        $"rode {_rode:F0} m seated, doors open while moving {_openMoving}, off at the next stop"));
+                {
+                    bool stopsOk = !Stops || _passed >= 0 && _asked && _held;
+                    Finish(_rode >= 100f && !_openMoving && stopsOk, string.Create(CultureInfo.InvariantCulture,
+                        $"rode {_rode:F0} m seated, doors open while moving {_openMoving}, off at the next stop{(Stops ? $"; passed stop {_passed}, asked {_asked}, held the door {_held}" : "")}"));
+                }
                 else if (_t - _stageAt > 10) Finish(false, $"still aboard after stepping off ('{me.DeckOn}')");
                 break;
+            case 6:
+                // --boardstops: in the middle doorway (on its step's inner edge) until 3 s past the departure time
+                if (_t - _stageAt < 1 || DeckHosts.Of(_key) is not { } door || DoorwaySpot(door) is not { } doorway) break;
+                me.StepAboardAt(doorway);
+                Stage(7);
+                break;
+            case 7:
+            {
+                if (service.RecordOf(_key) is not { } held) break;
+                if (held.Doors is TransitDwell.Phase.Closing or TransitDwell.Phase.Ready or TransitDwell.Phase.Driving && _t - _stageAt > 2)
+                {
+                    Finish(false, $"the doors shut on A in the doorway ({held.Doors})");
+                    break;
+                }
+                if (Net.ClockSync.SimNow > held.DepartAt + 3 && held.Doors == TransitDwell.Phase.Open)
+                {
+                    _held = true;
+                    Log(string.Create(CultureInfo.InvariantCulture, $"the doors held open {Net.ClockSync.SimNow - held.DepartAt:F1} s past the departure: stepping off"));
+                    Stage(4);
+                }
+                break;
+            }
         }
+    }
+
+    /// <summary>Just inside the front door of a bus (world): the door step's inner edge, where a rider holds the door.</summary>
+    private static Vector3? DoorwaySpot(Node3D bus)
+    {
+        if (bus is not IDeckHost { DeckRide: { } ride } host) return null;
+        // the first section's last door: the middle one (the front door has the driver's platform beside it)
+        foreach (var deck in ride.Decks)
+        {
+            if (host.DeckFrame(deck.Section) is not { } frame) continue;
+            Avatar.DeckBox? step = null;
+            foreach (var box in deck.Boxes)
+                if (box.Part == Avatar.DeckPart.DoorStep) step = box;
+            if (step is not { } last) continue;
+            // 0.15 m inside the wall's outer face: in the doorway, aboard, and within the step's reach (grown 0.3 m)
+            var local = last.Centre with { X = last.Centre.X - Mathf.Sign(last.Centre.X) * 0.55f, Y = last.Centre.Y + 0.4f };
+            return frame.GlobalTransform.Orthonormalized() * local;
+        }
+        return null;
     }
 
     // ---- b: watches A ride ----
@@ -222,11 +301,17 @@ public partial class BoardCheck : Node
         if (a == null) return;
         if (!a.DeckOn.StartsWith(DeckHosts.Prefix))
         {
-            if (_sawAboard && _offs.Count > 0) Judge();
+            if (_sawAboard && _offs.Count > 0 && (!Stops || OnPavement(a))) Judge();
             return;
         }
         _sawAboard = true;
+        _rideKey = a.DeckOn;
         if (DeckHosts.Of(a.DeckOn) is not { } bus || TransitService.Instance?.RecordOf(a.DeckOn) is not { } rec) return;
+        if (rec.StopRequested && !_sawLamp)
+        {
+            _sawLamp = true;
+            Log($"saw the stop lamp lit for stop {rec.NextStop}");
+        }
         var now = bus.GlobalPosition;
         float speed = (now - _busWas).Length() * Engine.PhysicsTicksPerSecond;
         _busWas = now;
@@ -241,11 +326,25 @@ public partial class BoardCheck : Node
             Log(string.Create(CultureInfo.InvariantCulture, $"A {off:F3} m from seat {taken} at {speed:F1} m/s"));
     }
 
+    private string _rideKey = "";
+    private bool _sawLamp;
+
+    /// <summary>--boardstops: A off its bus, standing on the ground beside it (not in it, not under it), on B's copy.</summary>
+    private bool OnPavement(FootPlayer a)
+    {
+        if (DeckHosts.Of(_rideKey) is not { } bus) return true;
+        var d = a.GlobalPosition - bus.GlobalPosition;
+        float side = Mathf.Abs(d.Dot(bus.GlobalTransform.Basis.X.Normalized()));
+        bool beside = side > 1.4f && Mathf.Abs(d.Y) < 1.5f;
+        if (beside) Log(string.Create(CultureInfo.InvariantCulture, $"A off the bus on the pavement, {side:F1} m beside it"));
+        return beside;
+    }
+
     private void Judge()
     {
         var sorted = _offs.OrderBy(x => x).ToList();
         float p95 = sorted[(int)(0.95f * (sorted.Count - 1))], worst = sorted[^1];
-        Finish(sorted.Count >= 40 && p95 <= SeatTolerance, string.Create(CultureInfo.InvariantCulture,
-            $"{sorted.Count} samples of A seated on B's copy while the bus drove: 95 % within {p95:F3} m, the worst {worst:F3} m"));
+        Finish(sorted.Count >= 40 && p95 <= SeatTolerance && (!Stops || _sawLamp), string.Create(CultureInfo.InvariantCulture,
+            $"{sorted.Count} samples of A seated on B's copy while the bus drove: 95 % within {p95:F3} m, the worst {worst:F3} m{(Stops ? $"; the lamp seen {_sawLamp}" : "")}"));
     }
 }

@@ -2989,7 +2989,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // walking about in a vehicle, or sat in one somebody else hosts (#158, #162)
             else if (p.Aboard)
             {
-                if (p.DeckHint is { } deckHint) yield return (PlayerInput.InteractMount, deckHint);
+                // seated aboard a timetabled bus or tram (#2105 B2): the stop button by the seat, E stands up
+                if (p.Sitting)
+                {
+                    if (p.StopButtonLive) yield return (PlayerInput.RequestStop, "Request the stop");
+                    yield return (PlayerInput.InteractMount, "Stand up");
+                }
+                else if (p.DeckHint is { } deckHint) yield return (PlayerInput.InteractMount, deckHint);
                 // floating aboard the shuttle (#1493): the stick pushes off toward the look, Jump / Crouch up and down
                 foreach (var floatHint in p.FloatHints()) yield return floatHint;
                 yield return (PlayerInput.CameraToggle, "Camera");
