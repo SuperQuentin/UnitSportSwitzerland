@@ -62,7 +62,7 @@ public partial class TunnelShots : Node
             for (int de = -1; de <= 1; de++)
                 for (int dn = -1; dn <= 1; dn++)
                 {
-                    var id = new TileId(centre.E + de, centre.N + dn);
+                    var id = centre.Neighbour(de, dn);
                     if (await source.LoadRoadsAsync(id) is not { } tile) continue;
                     foreach (var seg in tile.Segments)
                     {
