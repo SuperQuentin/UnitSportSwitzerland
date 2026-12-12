@@ -1,0 +1,530 @@
+{
+  "schema": 2,
+  "name": "ontario-junctions",
+  "label": "#2228",
+  "rules": "ontario",
+  "ids": {
+    "uuidPrefix": "2228",
+    "osmIdBase": 222800
+  },
+  "area": {
+    "origin": [
+      2940000,
+      1320000
+    ],
+    "tilesE": 4,
+    "tilesN": 2,
+    "ground": 500,
+    "spawn": [
+      500,
+      500
+    ]
+  },
+  "roads": [
+    {
+      "id": "H0",
+      "points": [
+        [
+          100,
+          500
+        ],
+        [
+          500,
+          500
+        ]
+      ],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "H1",
+      "points": [
+        [
+          500,
+          500
+        ],
+        [
+          1500,
+          500
+        ]
+      ],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "H2",
+      "points": [
+        [
+          1500,
+          500
+        ],
+        [
+          2500,
+          500
+        ]
+      ],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "H3",
+      "points": [
+        [
+          2500,
+          500
+        ],
+        [
+          2900,
+          500
+        ]
+      ],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "V10",
+      "points": [
+        [
+          500,
+          100
+        ],
+        [
+          500,
+          500
+        ]
+      ],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "V11",
+      "points": [
+        [
+          500,
+          500
+        ],
+        [
+          500,
+          900
+        ]
+      ],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "V20",
+      "points": [
+        [
+          1500,
+          500
+        ],
+        [
+          1500,
+          900
+        ]
+      ],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "V30",
+      "points": [
+        [
+          2500,
+          100
+        ],
+        [
+          2500,
+          500
+        ]
+      ],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "V31",
+      "points": [
+        [
+          2500,
+          500
+        ],
+        [
+          2500,
+          900
+        ]
+      ],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "G0",
+      "points": [
+        [
+          100,
+          1500
+        ],
+        [
+          500,
+          1500
+        ]
+      ],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "G1",
+      "points": [
+        [
+          500,
+          1500
+        ],
+        [
+          900,
+          1500
+        ]
+      ],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "K0",
+      "points": [
+        [
+          1100,
+          1500
+        ],
+        [
+          1500,
+          1500
+        ]
+      ],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "K1",
+      "points": [
+        [
+          1500,
+          1500
+        ],
+        [
+          1900,
+          1500
+        ]
+      ],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "W10",
+      "points": [
+        [
+          500,
+          1100
+        ],
+        [
+          500,
+          1500
+        ]
+      ],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "W11",
+      "points": [
+        [
+          500,
+          1500
+        ],
+        [
+          500,
+          1900
+        ]
+      ],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "W20",
+      "points": [
+        [
+          1500,
+          1100
+        ],
+        [
+          1500,
+          1500
+        ]
+      ],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "W21",
+      "points": [
+        [
+          1500,
+          1500
+        ],
+        [
+          1500,
+          1900
+        ]
+      ],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "L0",
+      "points": [
+        [
+          2100,
+          1500
+        ],
+        [
+          2500,
+          1500
+        ]
+      ],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "L1",
+      "points": [
+        [
+          2500,
+          1500
+        ],
+        [
+          2900,
+          1500
+        ]
+      ],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "W30",
+      "points": [
+        [
+          2500,
+          1100
+        ],
+        [
+          2500,
+          1500
+        ]
+      ],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "W31",
+      "points": [
+        [
+          2500,
+          1500
+        ],
+        [
+          2500,
+          1900
+        ]
+      ],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "OE0",
+      "points": [
+        [
+          3100,
+          1000
+        ],
+        [
+          3500,
+          1000
+        ]
+      ],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both",
+      "oneWay": "yes"
+    },
+    {
+      "id": "OE1",
+      "points": [
+        [
+          3500,
+          1000
+        ],
+        [
+          3900,
+          1000
+        ]
+      ],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both",
+      "oneWay": "yes"
+    },
+    {
+      "id": "ON0",
+      "points": [
+        [
+          3500,
+          600
+        ],
+        [
+          3500,
+          1000
+        ]
+      ],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both",
+      "oneWay": "yes"
+    },
+    {
+      "id": "ON1",
+      "points": [
+        [
+          3500,
+          1000
+        ],
+        [
+          3500,
+          1400
+        ]
+      ],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both",
+      "oneWay": "yes"
+    }
+  ],
+  "signals": [
+    {
+      "id": "J6-lights",
+      "at": [
+        2500,
+        1500
+      ],
+      "note": "Ontario lights: right on red, permissive lefts"
+    },
+    {
+      "id": "J7-oneway-lights",
+      "at": [
+        3500,
+        1000
+      ],
+      "note": "one-way into one-way: left on red"
+    }
+  ],
+  "crossings": [],
+  "stops": [
+    {
+      "id": "J1-allway-cross",
+      "at": [
+        500,
+        500
+      ],
+      "all": true
+    },
+    {
+      "id": "J2-allway-t",
+      "at": [
+        1500,
+        500
+      ],
+      "all": true
+    },
+    {
+      "id": "J3-twoway-tagged",
+      "at": [
+        2500,
+        500
+      ],
+      "roads": [
+        "V30",
+        "V31"
+      ]
+    }
+  ],
+  "tramStops": [],
+  "buildings": [],
+  "zones": []
+}
