@@ -129,7 +129,7 @@ decisions were made with the user on 2026-11-08.
   - At every re-anchor (C3): the ground under the body asked again by its Earth position within 1 cm (no pop), up the ellipsoid's within 0.03°, the turn the arc over R within 10 %.
   - Marks asked again after the run within 1 cm.
   - `TRAVEL=<m>` (`--earthtravel`): a long drive across several re-anchors, back and forth along the same 4.5 km (the D: leaf set is sparse: 9 km NE of Geneva its edge leaves have NaN vertices).
-  - Then (PR 2) the leaves round the start furnished: roads, buildings, trees, water, 20 doors on the ground within 600 m, an interior planned behind one. `BARE=1` (`--earthbare`): a start with no town round it needs the roads alone.
+  - Then (PR 2) the leaves round the start furnished: roads, buildings, trees, water, 20 doors on the ground within 600 m, an interior planned behind one. `BARE=1` (`--earthbare`): a start with no town round it needs the roads alone; `GROUND=1` (`--earthground`, #2195): leaves of heights alone (London, Ontario before P2), no roads either.
   - A ray that lands over the ground names its collider: [#1626](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1626), a border leaf's own patch ~27 m over its query in some runs, still open.
 - `--frame earth --earthcheck --chunks fixture:straight` (quick tier, `@realtime`, PR 3): the course's leaves, east along its longest reach and 300 m into its margin at 60 m/s (3.3 km, one re-anchor at 3 km), roads furnished; no town expected.
 - The border into the fill (PR 3): `AT=2578113,1115406 BARE=1 tools/earthcheck.sh` (north of Riddes, NE into the fill).

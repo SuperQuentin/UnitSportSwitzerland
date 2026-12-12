@@ -76,6 +76,12 @@ public partial class EarthCheck : Node3D
     /// </summary>
     public bool ExpectTown { get; init; } = !CmdArgs.Has("--earthbare");
 
+    /// <summary>
+    /// Whether the leaves hold roads: off with <c>--earthground</c>, for leaves built from heights alone (a region outside
+    /// Switzerland before its roads, Ontario P1, #2195); implies <c>--earthbare</c>.
+    /// </summary>
+    public bool ExpectRoads { get; init; } = !CmdArgs.Has("--earthground");
+
     private Task<Interiors.InteriorLayout?>? _plan;
     private Interiors.DoorIndex.Entry _planned;
 
@@ -368,8 +374,8 @@ public partial class EarthCheck : Node3D
         }
         Log($"furnished {earth.FurnishedCount} leaves: {nodes} nodes, roads in {roads}, building meshes {buildings}, tree layers {trees}, water {water}");
         if (earth.FurnishedCount < 4) _faults.Add($"only {earth.FurnishedCount} leaves furnished round the start");
-        if (roads == 0) _faults.Add("no roads drawn on the leaves");
-        if (!ExpectTown) { Finish(); return; }
+        if (roads == 0 && ExpectRoads) _faults.Add("no roads drawn on the leaves");
+        if (!ExpectTown || !ExpectRoads) { Finish(); return; }
         if (buildings == 0) _faults.Add("no buildings drawn on the leaves");
         if (trees == 0) _faults.Add("no trees drawn on the leaves");
         if (water == 0) _faults.Add("no water drawn on the leaves");
