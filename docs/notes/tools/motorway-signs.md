@@ -48,6 +48,10 @@ The placement norm VSS 40 845a is paywalled and was not read; ASTRA 23001 (FHB B
   off bridges and out of tunnels (up to 200 m). A roadside foot stands 1.6 m past the right edge (0.8 m on a ramp),
   the panel reaching away from the road; a 4.69 gantry spans edge to edge. The gore sign searches 160 m along the
   exit and ±8 m across for a clear spot (`PriorityPlanner.Clearance`, margin 1.1 m).
+- A 4.62 waits for the ramps' plan (#2192, `RampPlanner.Plan`'s `ExitLane`s): it stands 1.6 m past the carriageway's
+  edge where its exit's deceleration lane starts (the taper's start, G - 175 m), the point SSV Art. 86 counts from;
+  one with no planned lane within 250 m ahead / 150 m behind keeps the site's spot. The 4.60/4.61 distances still
+  count from OSM's split - 150 m (some tens of metres off).
 - Section `MWSG` (`MotorwaySign`, version 1), strings UTF-8; `TileCut` cuts by the foot, `LeafRecords` maps it to the
   cube frames. `RoadGen --format-check` round trips it.
 - The game: `MotorwaySignBuilder` lays each signal out after the SSV picture (panels, arrows, plates, posts, gantry
@@ -61,4 +65,4 @@ The placement norm VSS 40 845a is paywalled and was not read; ASTRA 23001 (FHB B
 Nyon (A1, LV95 2505500,1139000) on a 16-tile rewrite of the D: copy: 10 of 10 sites placed (4.60 ×2, 4.61 ×2,
 4.62 ×2, 4.63 ×2, 4.01, 4.02). Driver shots: `--frame flat --at 2505000,1138500 --origin 2505000,1138500
 --shot-queue ...` (without `--frame flat` the shot stood in the generated fill). The real ramps' gore and deceleration
-lane come from the OSM split until #2192's ramp geometry lands.
+lane came from the OSM split before #2192's ramp geometry; the 4.62 now stands at its taper.

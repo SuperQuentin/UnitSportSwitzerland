@@ -5,6 +5,7 @@ using UnitSport.Terrain.Format;
 using UnitSport.Tools.RoadGen.Geometry;
 using UnitSport.Tools.RoadGen.Import;
 using UnitSport.Tools.RoadGen.Junctions;
+using UnitSport.Tools.RoadGen.Network;
 
 public static partial class TileRewriter
 {
@@ -13,11 +14,11 @@ public static partial class TileRewriter
     /// <summary>What the motorway signs' placement did, for the region's report.</summary>
     public sealed class MotorwaySignStats
     {
-        public int Sites, Placed, NoCarriageway, OffStructures, GoreBlocked, Overhead;
+        public int Sites, Placed, NoCarriageway, OffStructures, GoreBlocked, Overhead, AtTaper;
         public readonly SortedDictionary<MotorwaySignal, int> BySignal = new();
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
-            $"  motorway signs (#2196): {Placed:N0} placed of {Sites:N0} sites in the blocks ({Overhead:N0} over the carriageway; {NoCarriageway:N0} with no carriageway near, {OffStructures:N0} moved off a bridge or out of a tunnel, {GoreBlocked:N0} gores with no clear spot): ")
+            $"  motorway signs (#2196): {Placed:N0} placed of {Sites:N0} sites in the blocks ({Overhead:N0} over the carriageway; {NoCarriageway:N0} with no carriageway near, {OffStructures:N0} moved off a bridge or out of a tunnel, {GoreBlocked:N0} gores with no clear spot; {AtTaper:N0} 4.62 moved to their exit lane's taper, #2192): ")
             + string.Join(", ", BySignal.Select(kv => string.Create(CultureInfo.InvariantCulture, $"4.{(int)kv.Key:00} {kv.Value:N0}")));
     }
 
@@ -36,6 +37,12 @@ public static partial class TileRewriter
     /// <summary>Where the site lies on a bridge or in a tunnel, the sign moves upstream (then downstream) by these steps up to this far (m).</summary>
     private const double StructureStep = 10, StructureReach = 200;
 
+    /// <summary>A 4.62 waiting for the exits' lanes (#2192): its foot and the traffic's way on the block's plane, the road height.</summary>
+    private sealed record ExitSignPending(MotorwaySign Sign, Vec2 Foot, float Y, Vec2 Traffic);
+
+    /// <summary>A 4.62 moves to the taper of an exit lane this far ahead of it (or behind) and this far across (m).</summary>
+    private const double TaperAhead = 250, TaperBehind = 150, TaperAcross = 20;
+
     /// <summary>The carriageway at a site: its centre point, the traffic's way, the edges right and left of the traffic, the road height.</summary>
     private readonly record struct MotorwayAt(Vec2 Centre, Vec2 Dir, Vec2 Right, Vec2 Left, float Height, int Layer);
 
@@ -46,7 +53,7 @@ public static partial class TileRewriter
     /// carriageways), or by the ramp (a pole). A site on a bridge or in a tunnel moves along the carriageway to the ground.
     /// </summary>
     private static void EmitMotorwaySigns(List<MotorwaySite> sites, RoadGenResult result, HashSet<TileId> block,
-        Dictionary<TileId, List<MotorwaySign>> into, Cantons? cantons, MotorwaySignStats stats)
+        Dictionary<TileId, List<MotorwaySign>> into, Cantons? cantons, MotorwaySignStats stats, List<ExitSignPending> pending)
     {
         if (sites.Count == 0) return;
         var clear = new PriorityPlanner.Clearance(result.Ribbons.Where(r => result.Network.Links[r.LinkId].Tag is Source src && PriorityPlanner.IsCarRoad(src.Segment.Class)),
@@ -129,26 +136,66 @@ public static partial class TileRewriter
                 continue;
             }
             var foot = sideEdge + outward * (ramp ? 0.8 : PanelPastEdge);
+            // where the exit lane starts: placed once the ramps' lanes are planned (PlaceExitSigns)
+            if (signal == MotorwaySignal.ExitDirection && side > 0) { pending.Add(new ExitSignPending(sign, foot, cw.Height, cw.Dir)); continue; }
             Add(sign, foot, foot, cw.Height, cw.Dir);
         }
 
-        void Add(MotorwaySign sign, Vec2 a, Vec2 b, float y, Vec2 traffic)
+        void Add(MotorwaySign sign, Vec2 a, Vec2 b, float y, Vec2 traffic) => AddMotorwaySign(into, block, stats, sign, a, b, y, traffic);
+    }
+
+    /// <summary>
+    /// The 4.62s where their exit's deceleration lane starts (SSV Art. 86 Abs. 2; the lane as <see cref="RampPlanner"/> built it,
+    /// #2192), beside the carriageway's edge there: OSM's split puts them some tens of metres off, and beside the added lane
+    /// they would stand on it. One with no planned lane near stays where the site put it.
+    /// </summary>
+    private static void PlaceExitSigns(List<ExitSignPending> pending, List<RampPlanner.ExitLane> exits, HashSet<TileId> block,
+        Dictionary<TileId, List<MotorwaySign>> into, MotorwaySignStats stats)
+    {
+        // the exits' points on the block's plane (theirs is the lines' tile frame: x east, z south)
+        double west = Plane.West(BlockFrame.Lines), north = Plane.North(BlockFrame.Lines);
+        var lanes = exits.Select(e => (Edge: new Vec2(e.Edge.X + west, north - e.Edge.Z), Y: (float)e.Edge.Y,
+            Dir: new Vec2(e.Fx, -e.Fz), Right: new Vec2(e.Nx, -e.Nz))).ToList();
+        foreach (var p in pending)
         {
-            var home = Plane.TileAt(a.X, a.Y);
-            if (!block.Contains(home)) return;
-            // the panel faces the arriving drivers: against their way
-            var f = Plane.DirectionToTile(home, a, -traffic);
-            sign.X = (float)(a.X - Plane.West(home));
-            sign.Y = y;
-            sign.Z = (float)(Plane.North(home) - a.Y);
-            sign.EndX = (float)(b.X - Plane.West(home));
-            sign.EndY = y;
-            sign.EndZ = (float)(Plane.North(home) - b.Y);
-            sign.Heading = (float)Math.Atan2(-f.X, f.Y);
-            Get(into, home).Add(sign);
-            stats.Placed++;
-            stats.BySignal[sign.Signal] = stats.BySignal.GetValueOrDefault(sign.Signal) + 1;
+            (Vec2 Edge, float Y, Vec2 Dir, Vec2 Right)? best = null;
+            double bestAlong = double.MaxValue;
+            foreach (var l in lanes)
+            {
+                if (l.Dir.Dot(p.Traffic) < 0.8) continue;
+                var d = l.Edge - p.Foot;
+                double along = d.Dot(p.Traffic), across = Math.Abs(d.Dot(p.Traffic.Perp));
+                if (along < -TaperBehind || along > TaperAhead || across > TaperAcross || Math.Abs(along) >= bestAlong) continue;
+                bestAlong = Math.Abs(along);
+                best = l;
+            }
+            if (best is { } b)
+            {
+                stats.AtTaper++;
+                var foot = b.Edge + b.Right * PanelPastEdge;
+                AddMotorwaySign(into, block, stats, p.Sign, foot, foot, b.Y, b.Dir);
+            }
+            else AddMotorwaySign(into, block, stats, p.Sign, p.Foot, p.Foot, p.Y, p.Traffic);
         }
+    }
+
+    private static void AddMotorwaySign(Dictionary<TileId, List<MotorwaySign>> into, HashSet<TileId> block, MotorwaySignStats stats,
+        MotorwaySign sign, Vec2 a, Vec2 b, float y, Vec2 traffic)
+    {
+        var home = Plane.TileAt(a.X, a.Y);
+        if (!block.Contains(home)) return;
+        // the panel faces the arriving drivers: against their way
+        var f = Plane.DirectionToTile(home, a, -traffic);
+        sign.X = (float)(a.X - Plane.West(home));
+        sign.Y = y;
+        sign.Z = (float)(Plane.North(home) - a.Y);
+        sign.EndX = (float)(b.X - Plane.West(home));
+        sign.EndY = y;
+        sign.EndZ = (float)(Plane.North(home) - b.Y);
+        sign.Heading = (float)Math.Atan2(-f.X, f.Y);
+        Get(into, home).Add(sign);
+        stats.Placed++;
+        stats.BySignal[sign.Signal] = stats.BySignal.GetValueOrDefault(sign.Signal) + 1;
     }
 
     /// <summary>

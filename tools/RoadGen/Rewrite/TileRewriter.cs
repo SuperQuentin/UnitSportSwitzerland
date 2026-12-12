@@ -530,6 +530,7 @@ public static partial class TileRewriter
             var coreCorners = new Dictionary<TileId, Dictionary<RoadJunction, List<CornerPlanner.CornerInput>>>();   // ... but their own, given (phase 4)
             var signs = new Dictionary<TileId, List<RoadPointProp>>();
             var motorwaySigns = new Dictionary<TileId, List<MotorwaySign>>();   // #2196
+            var exitSigns = new List<ExitSignPending>();   // #2196: the 4.62s, placed once the exit lanes are planned (#2192)
             var signalRecords = new Dictionary<TileId, List<RoadSignal>>();   // traffic lights (#348)
             var approachRecords = new Dictionary<TileId, List<RoadApproach>>();   // their lanes (#353)
             var bikeBridges = new Dictionary<TileId, List<(RoadAreaProp Band, List<Vec2> Ring)>>();   // paths through junctions (#120)
@@ -1037,7 +1038,7 @@ public static partial class TileRewriter
                     EmitStops(busStops, result, block, signs, StopSideAt, buildings.Contains, paint, netStats.LayoutWrite);
                 }
                 // the motorway signs round the interchanges (#2196), where the preprocessor found sites (motorway_signs.tsv)
-                EmitMotorwaySigns(motorwaySites, result, block, motorwaySigns, cantons, netStats.MotorwaySigns);
+                EmitMotorwaySigns(motorwaySites, result, block, motorwaySigns, cantons, netStats.MotorwaySigns, exitSigns);
                 // the tram beds the walkers' crossings at lights cross, paved under them (#1179)
                 PaveTrackCrossings(output, signalRecords, paint, rails, netStats.LayoutWrite);
 
@@ -1122,7 +1123,9 @@ public static partial class TileRewriter
             allSegments.AddRange(passthrough.Where(x => x.Write).Select(x => x.Segment));
             // motorway entrances and exits (#2192): the added lanes, the gores and their lines, on whole lines
             var rampAreas = new List<RoadAreaProp>();
-            RampPlanner.Plan(allSegments, Get(paint, BlockFrame.Lines), rampAreas, paint.Values.ToList(), ramps);
+            var exitLanes = new List<RampPlanner.ExitLane>();
+            RampPlanner.Plan(allSegments, Get(paint, BlockFrame.Lines), rampAreas, paint.Values.ToList(), ramps, exitLanes);
+            PlaceExitSigns(exitSigns, exitLanes, block, motorwaySigns, netStats.MotorwaySigns);   // #2196: 4.62 where the lane starts
             var allTransitions = Placed(BlockFrame.Lines, transitionsOf.Where(kv => kv.Key != BlockFrame.Band).SelectMany(kv => kv.Value).ToList(), allSegments, netStats.LayoutWrite);   // (the band's: planned, never written)
             var allIslands = islands.Values.SelectMany(x => x).ToList();
             var allBridges = bikeBridges.Values.SelectMany(x => x).ToList();
