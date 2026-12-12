@@ -102,6 +102,9 @@ public partial class ServerTraffic : Node
     /// <summary>How far from a region's players a parked vehicle is an obstacle to its cars (m): within their traffic's reach.</summary>
     private const float ParkedRange = 400f;
 
+    /// <summary>A parked vehicle's ends from its middle (m), as obstacles: a car's, a bus's a little longer.</summary>
+    private const float ParkedHalf = 2.2f, ParkedSide = 0.9f;
+
     /// <summary>
     /// Every vehicle body on the server stands or rolls with nobody at its wheel (a driven one is its driver's body, already an
     /// obstacle): each joins the obstacles of the region whose players it is near, so the server's cars stop short of a car left on
@@ -233,8 +236,20 @@ public partial class ServerTraffic : Node
                 h.Seen.Clear();
                 foreach (var b in h.Bodies)
                     if (IsInstanceValid(b)) h.Seen.Add((h.Region.Origin.ToWorld(b.Global), b.WorldVelocity));
+                // a vehicle as its middle and its four corners: the sims' obstacles are points (made for people), which a car
+                // stands short of or pulls round; for the middle alone it closed to it and pulled past through its body
                 foreach (var v in h.Parked)
-                    if (IsInstanceValid(v)) h.Seen.Add((h.Region.Origin.ToWorld(v.Global), Vector3.Zero));
+                {
+                    if (!IsInstanceValid(v)) continue;
+                    var at = h.Region.Origin.ToWorld(v.Global);
+                    var along = v.GlobalBasis.Z with { Y = 0 };
+                    along = along.LengthSquared() > 1e-6f ? along.Normalized() : Vector3.Forward;
+                    var across = new Vector3(-along.Z, 0f, along.X);
+                    h.Seen.Add((at, Vector3.Zero));
+                    foreach (float a in (ReadOnlySpan<float>)[-ParkedHalf, ParkedHalf])
+                        foreach (float b in (ReadOnlySpan<float>)[-ParkedSide, ParkedSide])
+                            h.Seen.Add((at + along * a + across * b, Vector3.Zero));
+                }
                 return h.Seen;
             },
         };

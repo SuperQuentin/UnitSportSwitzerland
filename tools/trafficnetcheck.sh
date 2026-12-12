@@ -15,12 +15,13 @@ PORT=${PORT:-7874}
 WORLD=(--world fixture --chunks fixture:junction --date 2027-07-15 --systems network,physics,traffic)
 # BUS=1: the fixture's timetabled bus line too (#2062 P6), the clients 420 s for a trip to pass its stops
 CT=240
-if [ -n "${BUS:-}" ]; then WORLD+=(--busline fixture); CT=$((240 + ${BUS_SECONDS:-420})); fi
+# (--noknock: the fixture run's knock and parked car (#2211) only, never with buses or trams)
+if [ -n "${BUS:-}" ]; then WORLD+=(--busline fixture --noknock); CT=$((240 + ${BUS_SECONDS:-420})); fi
 if [ -n "${TRAM:-}" ]; then
   if [ -z "${CHUNKS:-}" ]; then echo "[trafficnet] RESULT: FAILED (TRAM=1 needs CHUNKS=<tiles with tram lines>)"; exit 1; fi
   # central Geneva by default (trams 12, 15, 17, 18); the clients' own trams stop with the server's first packet. The server's
   # traffic runs on the leaves (the earth frame, CHUNKS' _cube sibling or --leaves), never on --frame flat
-  WORLD=(--globe off --chunks "$CHUNKS" --at "${TRAM_AT:-2500100,1117500}" --date 2027-07-15 --time 12)
+  WORLD=(--globe off --chunks "$CHUNKS" --at "${TRAM_AT:-2500100,1117500}" --date 2027-07-15 --time 12 --noknock)
   [ -n "${TRANSIT:-}" ] && WORLD+=(--transit-dir "$TRANSIT")
   # the server the ground and the traffic; the clients only draw what it sends (three Geneva worlds overrun a 16 GB PC)
   # --seconds: the clients' run from their first cars; the server's outlasts them (it ends once both have left)

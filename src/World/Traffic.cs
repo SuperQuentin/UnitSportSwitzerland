@@ -240,6 +240,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     private double _spawnTimer;
     private Material? _bodyMaterial, _lampMaterial;
 
+    /// <summary>The braking a driver counts on to stop for a body in its lane (m/s²): its look ahead covers that stopping distance.</summary>
+    private const float BodyBrake = 6f;
     private const float CarNear = 70f, CarSpawnMin = 180f, CarSpawnMax = 750f, CarDespawn = 950f;
     private const float TrainSpawnMin = 700f, TrainSpawnMax = 2500f, TrainDespawn = 3200f;
     /// <summary>
@@ -1079,9 +1081,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
             // whatever the road says, never drive into a body: anything in front of its own nose, within
             // a car's width of where it actually is (a kinematic box shoves a car it drives into)
+            // looking a second of closing speed ahead, or its stopping distance where that is longer (above 12 m/s): a car at 20 m/s
+            // braked 25 m short of a car standing in its lane and drove into it (#2211)
             var nose = MathX.Flat(oPos - car.Head);
             float noseAhead = nose.Dot(dir), noseSide = Mathf.Abs(nose.X * -dir.Z + nose.Z * dir.X);
-            if (noseAhead > 0f && noseAhead < 6f + car.Extra + Mathf.Max(0f, car.Speed - (oVel.X * dir.X + oVel.Z * dir.Z)) && noseSide < 2.1f && Mathf.Abs(rel.Y) < 3f)
+            float closingIn = Mathf.Max(0f, car.Speed - (oVel.X * dir.X + oVel.Z * dir.Z));
+            if (noseAhead > 0f && noseAhead < 6f + car.Extra + Mathf.Max(closingIn, closingIn * closingIn / (2f * BodyBrake)) && noseSide < 2.1f && Mathf.Abs(rel.Y) < 3f)
             {
                 target = 0f;
                 wantPull = maxPull;

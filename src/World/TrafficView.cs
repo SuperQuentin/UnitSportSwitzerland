@@ -328,6 +328,13 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
         // past the end of its motion's path while the other one held covers it (both run on the same odometer): that one
         var other = ReferenceEquals(path, c.Path) ? c.Before : c.Path;
         if ((along < path.S0 || along > path.End) && other != null && along >= other.S0 && along <= other.End) path = other;
+        // past the end of every path held (the next is late): on straight ahead along its last direction rather than held at the
+        // end and jumping on when it comes (a car 12 m behind the server's after a late path, #2211)
+        if (along > path.End)
+        {
+            var (end, dir) = path.At(path.End, lat + c.OffLat * decay);
+            return (end + dir * (along - path.End), dir);
+        }
         return path.At(along, lat + c.OffLat * decay);
     }
 
