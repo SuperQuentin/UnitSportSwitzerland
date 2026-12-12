@@ -1330,7 +1330,7 @@ public static partial class TileRewriter
             pieces.Add(new RoadSegment
             {
                 Class = seg.Class, Surface = seg.Surface, Flags = seg.Flags, Width = seg.Width, Points = points,
-                Attributes = a with { Flags = flags, Left = Shift(a.Left, left, i0, i1), Right = Shift(a.Right, right, i0, i1) },
+                Attributes = a.Cut(c == 0, c + 2 >= cuts.Count) with { Flags = flags, Left = Shift(a.Left, left, i0, i1), Right = Shift(a.Right, right, i0, i1) },
             });
         }
         return pieces.Count > 0 ? pieces : [seg];
@@ -1459,7 +1459,7 @@ public static partial class TileRewriter
                 result.Add(new RoadSegment
                 {
                     Class = piece.Class, Surface = piece.Surface, Flags = piece.Flags, Width = piece.Width, Points = points,
-                    Attributes = attrs with { Flags = flags, Left = Part(attrs.Left), Right = Part(attrs.Right) },
+                    Attributes = attrs.Cut(k == 0, k + 1 >= parts.Count) with { Flags = flags, Left = Part(attrs.Left), Right = Part(attrs.Right) },
                 });
             }
             lowered = true;
@@ -1524,7 +1524,7 @@ public static partial class TileRewriter
                 result.Add(new RoadSegment
                 {
                     Class = piece.Class, Surface = piece.Surface, Flags = piece.Flags, Width = piece.Width, Points = points,
-                    Attributes = a with { Flags = flags, Left = Part(a.Left, isCut && !cut.Right), Right = Part(a.Right, isCut && cut.Right) },
+                    Attributes = a.Cut(k == 0, k + 1 >= parts.Count) with { Flags = flags, Left = Part(a.Left, isCut && !cut.Right), Right = Part(a.Right, isCut && cut.Right) },
                 });
             }
             start = end;
@@ -1592,7 +1592,7 @@ public static partial class TileRewriter
                     result.Add(new RoadSegment
                     {
                         Class = piece.Class, Surface = piece.Surface, Flags = piece.Flags, Width = piece.Width, Points = points,
-                        Attributes = a with
+                        Attributes = a.Cut(k == 0, k + 1 >= parts.Count) with
                         {
                             Flags = flags,
                             Left = Part(a.Left, isCut && !right),
