@@ -53,6 +53,11 @@ The ends of one junction are the segment ends meeting at its node; every arm of 
 - A Swiss `Priority` junction is never written (the yield bits say it). `signalArm` is 255 for now: the lane records
   (`LANE`) already name each approach's plan arm.
 - Every `Stop` or `Yield` approach also has its yield bit set, so a reader before #2231 still gives way there.
+- The record rides with its yield bit when the junction layout trims a street back to its mouth
+  (`TileRewriter.LayoutWrite`): a piece wholly under the mouth goes, and its junction end passes to the piece left
+  nearest. Before this, that trim dropped both the record and the yield bit. P5b found it on a lit one-way pair's
+  left-on-red arm. The fix also gives two Swiss test-region segments back the yield bit the trim had dropped:
+  segments 102 and 224 of the export, the only Swiss bytes that changed.
 
 ### 2. Signal plans (`SGNL`, version unchanged)
 
