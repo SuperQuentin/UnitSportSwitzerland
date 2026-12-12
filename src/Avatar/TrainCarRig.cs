@@ -348,6 +348,63 @@ public sealed partial class TrainCarRig : Node3D
         }
     }
 
+    private readonly List<Label3D> _signs = new();
+    private string _destination = "";
+
+    /// <summary>The destination displays' amber (SBB's LED matrix) and their plates' black.</summary>
+    private static readonly Color SignAmber = new(1f, 0.72f, 0.2f), SignPlate = new(0.03f, 0.03f, 0.03f);
+
+    /// <summary>
+    /// The line and destination on the vehicle's displays (#76 T2, <c>IR90  Brig</c>): over each cab's windscreen and high on both
+    /// sides, amber on a black plate. Built the first time, the text changed only when it does (once a trip, never per frame);
+    /// empty hides them (a random train shows none).
+    /// </summary>
+    public void SetDestination(string text)
+    {
+        if (text == _destination) return;
+        _destination = text;
+        if (_signs.Count == 0 && text.Length > 0) BuildSigns();
+        foreach (var l in _signs)
+        {
+            l.Text = text;
+            if (l.GetParent() is Node3D plate) plate.Visible = text.Length > 0;
+        }
+    }
+
+    private void BuildSigns()
+    {
+        var box = Parts.Body.GetAabb();
+        float top = box.End.Y, width = box.Size.X;
+        var plateMaterial = new StandardMaterial3D { AlbedoColor = SignPlate, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+        void Sign(string name, Vector3 at, float yaw, float plateWidth)
+        {
+            // the plate faces +Z before it is turned (a quad's front), the text 1 cm in front of it
+            var plate = new MeshInstance3D
+            {
+                Name = name, Position = at, Rotation = new Vector3(0f, yaw, 0f), VisibilityRangeEnd = NearRange * 0.5f,
+                Mesh = new QuadMesh { Size = new Vector2(plateWidth, 0.32f) }, MaterialOverride = plateMaterial,
+            };
+            const float pixel = 0.004f;
+            var label = new Label3D
+            {
+                Name = "Text", Position = new Vector3(0f, 0f, 0.01f), PixelSize = pixel, FontSize = 56, OutlineSize = 0, Modulate = SignAmber,
+                Width = plateWidth / pixel, AutowrapMode = TextServer.AutowrapMode.Off, Shaded = false, DoubleSided = false,
+                VisibilityRangeEnd = NearRange * 0.5f,
+            };
+            plate.AddChild(label);
+            Content.AddChild(plate);
+            _signs.Add(label);
+        }
+        // over each cab's windscreen, facing out of that end (end 0 is the vehicle's own -Z end)
+        for (int end = 0; end < 2; end++)
+            if (Parts.Cabs[end] is not null)
+                Sign($"FrontSign{end}", new Vector3(0f, top - 0.45f, end == 0 ? box.Position.Z - 0.02f : box.End.Z + 0.02f), end == 0 ? Mathf.Pi : 0f, width * 0.55f);
+        // high on both sides, a third of the way along from the vehicle's own front
+        float z = box.Position.Z + box.Size.Z / 3f;
+        Sign("SideSignRight", new Vector3(box.End.X + 0.02f, top - 0.75f, z), Mathf.Pi * 0.5f, 1.6f);
+        Sign("SideSignLeft", new Vector3(box.Position.X - 0.02f, top - 0.75f, z), -Mathf.Pi * 0.5f, 1.6f);
+    }
+
     /// <summary>The driver's eye in the cab at the train's front end (rig space), or null if that end has none.</summary>
     public Vector3? FrontEye()
     {

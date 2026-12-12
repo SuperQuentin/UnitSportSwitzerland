@@ -2452,9 +2452,29 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// <summary>Half a carriage's wheelbase, as <see cref="Vehicle.Place"/> sets a train's units between their ends.</summary>
     private const float TrainBogieHalf = 8f;
 
-    /// <summary>Each train's lead unit, the way it travels and its track's direction of running (#2063, <c>--trafficcheck --tracks</c>).</summary>
-    public IEnumerable<(Vector3 Pos, Vector3 Dir, sbyte Running)> TrainFronts =>
-        _trains.Select(t => (t.Head, t.Route.At(0).Dir, t.Route.Edge.Running));
+    /// <summary>
+    /// Each train's lead unit, the way it travels, its track's direction of running (#2063, <c>--trafficcheck --tracks</c>), and
+    /// whether it is crossing in a station throat (#76 T2): on a piece under <see cref="ThroatPiece"/> m of a running line within two
+    /// legs of a station track (no direction), the way a train reaches a platform across the other line.
+    /// </summary>
+    public IEnumerable<(Vector3 Pos, Vector3 Dir, sbyte Running, bool Throat)> TrainFronts =>
+        _trains.Select(t => (t.Head, t.Route.At(0).Dir, t.Route.Edge.Running, InThroat(t.Route)));
+
+    /// <summary>
+    /// A running line's piece this short (m) joined to a station track is a throat's piece: Lausanne's east throat leads out over
+    /// ladder pieces and a 110 m piece judged the other way before the open line (#76 T2, the timetable's way has no other).
+    /// </summary>
+    private const float ThroatPiece = 150f;
+
+    private static bool InThroat(Route route)
+    {
+        var e = route.Edge;
+        if (e.Running == 0 || e.Length >= ThroatPiece) return false;
+        // a station track within two legs either way
+        for (int k = Math.Max(0, route.Leg - 2); k <= Math.Min(route.Legs.Count - 1, route.Leg + 2); k++)
+            if (k != route.Leg && route.Legs[k].Edge.Running == 0) return true;
+        return false;
+    }
 
     private readonly List<(LaneEdge Edge, bool Forward)> _backMoves = new();
 
@@ -2493,7 +2513,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         return true;
     }
 
-    private bool SpawnTrainOn(LaneEdge edge, float arc, bool? along = null)
+    /// <summary>
+    /// A train with its head <paramref name="arc"/> m along <paramref name="edge"/> (in its drawing), its whole consist on track;
+    /// <paramref name="consist"/> a <see cref="Player.RollingStock.Consists"/> index (a timetabled train's, #76 T2), else drawn for
+    /// the track (a goods train on a line's track: the passenger trains there are the timetable's). False where it may not start.
+    /// </summary>
+    private bool SpawnTrainOn(LaneEdge edge, float arc, bool? along = null, int? consist = null)
     {
         if (!TrainSpawnClear(edge)) return false;   // #2063 phase 6: never onto a track another train holds
         bool narrow = (edge.Flags & RoadFlags.NarrowGauge) != 0;
@@ -2504,13 +2529,15 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var route = new Route(edge, forward, forward ? arc : edge.Length - arc);
 
         // real Swiss rolling stock (#71): the metre-gauge unit on metre gauge and racks, else a FLIRT, an InterCity or a goods train
-        var consist = Player.RollingStock.Consists[Player.RollingStock.ForTrack(narrow, rack, _rng.NextDouble())];
-        var places = Player.RollingStock.Layout(consist);
+        int pick = Player.RollingStock.ForTrack(narrow, rack, _rng.NextDouble());
+        if (consist is null && _trainLineEdges.Contains(edge)) pick = Freight;
+        var train = Player.RollingStock.Consists[consist ?? pick];
+        var places = Player.RollingStock.Layout(train);
         var offsets = new float[places.Length];
         var halves = new float[places.Length];
         var units = new Node3D[places.Length];
         var rigs = new TrainCarRig[places.Length];
-        var open = Player.TrainInterior.OpenEnds(consist);
+        var open = Player.TrainInterior.OpenEnds(train);
         for (int i = 0; i < places.Length; i++)
         {
             var p = places[i];
@@ -2525,8 +2552,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             units[i] = RailUnit(rig);
             units[i].Name = $"Train{i}";   // so a knock can tell a train from a car
         }
-        float top = consist.TopKmh / 3.6f;
-        float speed = Mathf.Min(top, rack ? 7f : narrow ? 16f : consist.Name.Contains("freight") ? 22f : 30f);
+        float top = train.TopKmh / 3.6f;
+        float speed = Mathf.Min(top, rack ? 7f : narrow ? 16f : train.Name.Contains("freight") ? 22f : consist is not null ? top : 30f);
         // the whole train on track: legs behind the spawn edge for the units past its start (#2191: they were bunched at the
         // edge's start, a carriage's chord collapsed and its bogies off the rail in a curve); a held one refuses the spawn
         if (_rails is { } rails && !TrainBackFill(rails, route, offsets[^1] + halves[^1])) return false;
@@ -2542,6 +2569,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         return true;
     }
 
+    /// <summary>The goods train's index in <see cref="Player.RollingStock.Consists"/>.</summary>
+    private const int Freight = 3;
+
     /// <summary>A rail vehicle as a solid unit (#71): its rig and a box from its own meshes' bounds.</summary>
     private static Node3D RailUnit(TrainCarRig rig)
     {
@@ -2555,11 +2585,18 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     private void StepTrain(Vehicle train, float dt)
     {
+        _railFor = train;
         var (_, dir) = train.Route.At(0);
         var (_, aheadDir) = train.Route.At(-40f);
         float turn = Mathf.Acos(Mathf.Clamp(dir.Dot(aheadDir), -1f, 1f));
         float target = train.Cruise;
         if (turn > 0.05f) target = Mathf.Min(target, Mathf.Sqrt(1.2f * 40f / turn));
+        // a timetabled train (#76 T2): its tracks' line speeds, then its timetable's (stand at the stop, pace, brake to the board)
+        if (train.Bus is { } ride)
+        {
+            target = Mathf.Min(target, TrainLineSpeed(train));
+            target = Mathf.Min(target, TransitLimit(train, ride, target));
+        }
         train.Speed = Mathf.MoveToward(train.Speed, target, 0.8f * dt);
         if (_signalLimit.TryGetValue(train, out float red)) train.Speed = Mathf.Min(train.Speed, red);   // #2063 phase 6: short of a red signal
 
@@ -2570,10 +2607,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         // the head's track's offset (#2063: a train from an older tile's doubled axis onto a rewritten tile's own track runs on it)
         train.Place(e => RoadFormat.TrackOffset(e.Flags));
         for (int k = 0; k < PathSteps; k++) train.Path[k] = train.Route.At(-train.Speed * 0.5f * (k + 1)).Pos;
+        _railFor = null;
     }
-
-    // a train cannot take a set of points backwards: only lines that carry straight on (the rule on any graph, trams too: #1060)
-    private (LaneEdge, bool)? NextRail((LaneEdge Edge, bool Forward) leg) => NextTrainTrack(_rails!, leg);   // #2063 phase 6: by the running lines
 
     // ---- bodies --------------------------------------------------------------------------
 

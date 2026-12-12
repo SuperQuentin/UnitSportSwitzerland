@@ -84,6 +84,7 @@ public partial class Traffic
                 foreach (var (e, a, b) in st.Reserved) Hold(e, a, b, t);
         }
         foreach (var t in _trains) Approach(g, t, dt);
+        _railFor = null;
 
         _aspectTimer -= dt;
         if (_aspectTimer > 0) return;
@@ -142,6 +143,7 @@ public partial class Traffic
     private void Approach(LaneGraph g, Vehicle t, float dt)
     {
         if (!_trainSignals.TryGetValue(t, out var st)) _trainSignals[t] = st = new TrainSignals();
+        _railFor = t;   // a timetabled train plans its line's legs (#76 T2)
         t.Route.Plan(SignalLook, NextRail);
         // never into the train ahead, signal or none (a track signalled only the other way, an older tile): stand FollowShort behind it
         if (TrainAhead(t) is { } gap)
