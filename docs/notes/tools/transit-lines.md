@@ -77,4 +77,22 @@ One real town bus line baked into `<chunks>/transit_lines.json`, what the game's
   `ServiceFromS`/`ServiceToS` its service day on the sky's clock; the route over the lake (`BoatRoute`) from the landings' berths
   (`landings.json`), no OSM; trips no shorter than the steamer can run (route ÷ 6 m/s + 3 min). CGN N4 Bellevue - Corsier builds;
   N3's Yvoire lies outside the D: region.
+- **Trains** (#76 T1, `docs/plans/timetabled-trains.md`): GTFS `route_type` 2 and 100-117 but 116 (rack) is `TransitMode.Train`
+  (`TransitStage.Trains.cs`, no OSM). The 2026 feed names Romandie's lines by `route_short_name`: the Vaud RER `R1`-`R9`
+  (renamed from S), `RE33`, `IR15`/`IR57`/`IR90`/`IR95`, the Léman Express `RL1`-`RL7` (SBB's rows; SNCF's `L1`-`L7` are the
+  same trains); RE/IR lines without a number are `RE`/`IR` rows by the dozen, not picked. A short name repeats across the
+  country (SBB's R1 is also Delle - Delémont): only the route rows with a trip calling at two stops in the region are read
+  (`InRegionRows`). Each direction keeps its stops from the first in the region to the last (`TrainLines.Span`: one in a gap of
+  the tiles between them kept, Morges/Allaman/Rolle on D:), its trips starting at the first kept (`Gtfs.KeepStops`). Each stop
+  snaps onto the nearest swissTLM3D heavy-rail axis within 120 m (`RailRoute.Snap`; Annemasse has none, France), the route the
+  shortest way a train runs between them on the axes (`RailRoute.Path`: never turning over 45° from one axis to the next, so no
+  V move through a switch's legs, and leaving a stop the way it arrived), resampled every 10 m on the axes at TLM's height. It
+  is a corridor (a double track's centre line): T2 picks the tracks. `TransitStop.Station` = GTFS `didok` (the ATLAS number,
+  `RSTN`'s), `Platform` = `platform_code` less its sector letters (`TrainLines.NormalisePlatform`: `3AB` → `3`). Ids
+  `sbb-R1` (`TrainLines.OperatorSlug`: the name's acronym). `--transit-check --out <chunks> [--transit-file F]` also matches the
+  train stops in the tiles to their `RSTN` station by number and their platform (`CheckTrainStops`): an `RPLT` edge of that
+  track number, else (OSM numbers a halt's line tracks 106/206 where the timetable says 1/2) a platform of the station within
+  20 m of the GTFS platform point; bar 90%. D: region (20 Jan 2026, 10:00): 14 lines built in 18 s (R1 R2 R3 R8 R9 RE33 IR15 IR90
+  IR95 RL1-RL5; R7 IR57 RL6 RL7 have no trip in that hour, R4 no stop in the region), 222 stops, 10 outside the tiles, 0 without
+  a station, 212 with a track: 142 by number, 70 by place (100%); reruns byte-identical. `StopBoards` leaves trains out until T2.
 - **Not yet**: other towns' lines; boarding (#2062).

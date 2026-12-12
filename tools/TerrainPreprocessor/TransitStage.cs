@@ -28,10 +28,13 @@ public static partial class TransitStage
     {
         if (args.Contains("--transit-check"))
         {
-            // with --out: the region's file too
+            // with --out: the region's file too (or --transit-file's), its train stops against the region's stations (#76)
             int at = args.ToList().IndexOf("--out");
+            int ft = args.ToList().IndexOf("--transit-file");
             int self = SelfCheck();
-            return at >= 0 && at + 1 < args.Count ? Math.Max(self, CheckFile(Path.Combine(args[at + 1], TransitLineFile.FileName))) : self;
+            if (at < 0 || at + 1 >= args.Count) return self;
+            string checkedFile = ft >= 0 && ft + 1 < args.Count ? args[ft + 1] : Path.Combine(args[at + 1], TransitLineFile.FileName);
+            return Math.Max(self, Math.Max(CheckFile(checkedFile), CheckTrainStops(checkedFile, args[at + 1])));
         }
         string? outDir = null, gtfs = null, osm = null, tlm = null, listFile = null, file = null, temp = null;
         var named = new List<string>();
@@ -145,6 +148,7 @@ public static partial class TransitStage
         int boatDate = date != 0 ? date : BoatDate;
         if (date == 0) date = Gtfs.TypicalDate(feeds.OfType<Gtfs.LineFeed>().Select(f => f.FeedStart).FirstOrDefault());
         var todo = new List<(Gtfs.LineKey Key, Gtfs.LineFeed Feed, Gtfs.HourResult Hour, List<List<(double E, double N)>> Stops, TransitMode Mode, string OsmRoute)>();
+        var trains = new List<(Gtfs.LineKey Key, Gtfs.LineFeed Feed, Gtfs.HourResult Hour)>();
         for (int k = 0; k < keys.Count; k++)
         {
             if (feeds[k] is not { } feed) { Skip(keys[k], "not in the feed"); continue; }
@@ -162,17 +166,28 @@ public static partial class TransitStage
                 built.Add(boat);
                 continue;
             }
+            // a train (#76): only the route rows stopping in the region (short names repeat across the country)
+            if (mode == TransitMode.Train) feeds[k] = feed = InRegionRows(geo, region, keys[k], feed, Log);
             var hr = Gtfs.Hour(feed, date, hour);
             Log($"{keys[k]} on {date} {hour:00}:00-{hour + 1:00}:00: {hr.TripsRunning} trips run that day, {hr.TripsInHour} leave in the hour, "
                 + $"{hr.TripsOtherPattern} on another pattern left out; {hr.Patterns.Count} patterns");
             if (hr.Patterns.Count == 0) { Skip(keys[k], "no trips in that hour"); continue; }
+            // a train (#76): its stops in the region, its route on the TLM rail axes, no OSM
+            if (mode == TransitMode.Train) { trains.Add((keys[k], feed, hr)); continue; }
             var stops = hr.Patterns.Select(p => p.Stops.Select(s => geo.ToLv95(s.Lat, s.Lon)).ToList()).ToList();
             var all = stops.SelectMany(s => s).ToList();
             double inside = all.Count(p => region.Contains(TileId.FromLv95(p.E, p.N))) / (double)all.Count;
             if (inside < InRegionShare) { Skip(keys[k], $"{inside:P0} of its stops in the region"); continue; }
             todo.Add((keys[k], feed, hr, stops, mode, osmRoute));
         }
-        if (todo.Count == 0) return (built, failed);   // boats only: no OSM relations to read
+        if (trains.Count > 0)
+            foreach (var (k, line, why) in BuildTrains(geo, region, tlmGpkg, trains, $"GTFS {Path.GetFileName(gtfsZip)} {date} {hour:00}:00", Log))
+            {
+                if (line is null) { Skip(k, why ?? "not built"); continue; }
+                if (TransitLineFile.Validate(line) is { Count: > 0 } wrongTrain) { Skip(k, string.Join("; ", wrongTrain)); continue; }
+                built.Add(line);
+            }
+        if (todo.Count == 0) return (built, failed);   // boats and trains only: no OSM relations to read
 
         // 2. the OSM relations of the lines, then their ways and nodes, near their stops
         var wanted = todo.Select(t => (t.OsmRoute, t.Key.ShortName)).ToHashSet();
@@ -515,6 +530,7 @@ public static partial class TransitStage
         back.Trips[0].DepartS[1] = back.Trips[0].ArriveS[1] - 1;
         back.Patterns[0].Stops[2].DistanceM = 9999;
         Check(TransitLineFile.Validate(back).Count == 2, "validate: a departure before its arrival, a stop off the route");
+        TrainSelfCheck(Check);   // counts through Check
         Console.WriteLine(failures == 0 ? "transit self-check passed" : $"transit self-check: {failures} failed");
         return failures == 0 ? 0 : 1;
     }
