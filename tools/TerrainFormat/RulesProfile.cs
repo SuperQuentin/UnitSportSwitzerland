@@ -1,0 +1,191 @@
+namespace UnitSport.Terrain.Format;
+
+// Plain C#, no Godot: the game, the preprocessor, RoadGen and the browser's RoadGen (tools/RoadGenWasm) all read it.
+
+/// <summary>
+/// Which country's rules and look a place has (#2216, Ontario P4 of #2183). The build decides it for each leaf from
+/// boundaries and stores it in the leaf (<see cref="CubeLeaf.Profile"/>) and the region manifest; nothing looks it up
+/// from a map at runtime. The stored byte is this value, so the numbers never change: a new profile takes the next one.
+/// <see cref="Switzerland"/> is 0, so a leaf written before profiles existed reads as Swiss.
+/// </summary>
+public enum RulesProfileId : byte
+{
+    Switzerland = 0,
+    Ontario = 1,
+}
+
+/// <summary>Where a signal's heads stand: before the stop line on the approach's own corner, or across the junction.</summary>
+public enum SignalHeadSide : byte
+{
+    /// <summary>Swiss (SSV Art. 68-71): heads on the near corner, at the stop line.</summary>
+    NearSide,
+    /// <summary>North American (OTM Book 12): heads across the junction, a primary over the lanes and a secondary on the far-right pole.</summary>
+    FarSide,
+}
+
+/// <summary>What governs a four-way of two minor roads when nothing is signed or tagged there.</summary>
+public enum MinorFourWayControl : byte
+{
+    /// <summary>Swiss priority to the right (VRV Art. 36 Abs. 2): the driver from the right goes first.</summary>
+    PriorityToRight,
+    /// <summary>Ontario's uncontrolled intersection (HTA s. 135): first to arrive goes first, the one on the right on a tie.</summary>
+    FirstToArrive,
+}
+
+/// <summary>The colour of the line between opposing directions.</summary>
+public enum CentreLineColour : byte
+{
+    /// <summary>Swiss (SSV Art. 73): white.</summary>
+    White,
+    /// <summary>Canadian (MUTCDC, OTM Book 11): yellow.</summary>
+    Yellow,
+}
+
+/// <summary>Which sign catalogue a road's signs are drawn from.</summary>
+public enum SignSet : byte
+{
+    /// <summary>The Swiss signalisation ordinance (SSV) set the game has drawn from the start.</summary>
+    SwissSsv,
+    /// <summary>MUTCDC and the Ontario Traffic Manual (Books 5-6 regulatory and warning, Book 8 guide).</summary>
+    OntarioOtm,
+}
+
+/// <summary>Which house builders and styles a place's buildings come from.</summary>
+public enum HouseCatalogue : byte
+{
+    /// <summary>The Swiss houses, chalets and blocks the game has today (GWR uses).</summary>
+    Swiss,
+    /// <summary>Ontario's: brick Victorians, worker cottages, bungalows, ranch houses, strip malls (P6 of #2183).</summary>
+    Ontario,
+}
+
+/// <summary>
+/// The speeds that hold where nothing is posted, km/h, by kind of road; <see cref="OsmPrefix"/> names OSM's implicit
+/// <c>maxspeed</c> values (<c>CH:urban</c>, <c>CA:ON:rural</c>, ...).
+/// </summary>
+public readonly record struct DefaultSpeeds(string OsmPrefix, int Urban, int Rural, int Trunk, int Motorway)
+{
+    /// <summary>The speed an implicit OSM value names (<c>CH:urban</c> 50), or null when it is not this profile's.</summary>
+    public int? Implicit(string value)
+    {
+        if (value.Length <= OsmPrefix.Length + 1 || !value.StartsWith(OsmPrefix, StringComparison.Ordinal)
+            || value[OsmPrefix.Length] != ':')
+            return null;
+        return value.AsSpan(OsmPrefix.Length + 1) switch
+        {
+            "urban" => Urban,
+            "rural" => Rural,
+            "trunk" => Trunk,
+            "motorway" => Motorway,
+            _ => null,
+        };
+    }
+}
+
+/// <summary>
+/// The rules profile (#2216): every choice that differs between countries, as <b>one row per profile</b> of one table.
+/// Code asks the row for a column (<c>RulesProfile.Of(leaf.Profile).CentreLine</c>), never "is this Ontario".
+///
+/// <para>
+/// <b>Adding a column</b> (P5, P6, ...): add a positional parameter here, with its type next to the others above, and
+/// fill it in each row below: the compiler refuses a row that leaves it out. Then the reader asks for it. Notes:
+/// <c>docs/notes/world/rules-profile.md</c>.
+/// </para>
+/// </summary>
+/// <param name="Id">The stored value.</param>
+/// <param name="Name">The lower-case word the command line and the manifest use (<c>switzerland</c>, <c>ontario</c>).</param>
+/// <param name="SignalHeads">Which side of the junction signal heads stand on (P6 draws far-side heads).</param>
+/// <param name="RightTurnOnRed">Drivers may turn right on red after stopping, unless signed (P5 drives it).</param>
+/// <param name="MinorFourWay">The control at an untagged four-way of two minor roads (P5).</param>
+/// <param name="CentreLine">The centre line's colour (P6 paints it).</param>
+/// <param name="Signs">The sign catalogue (P6).</param>
+/// <param name="Speeds">The unposted speeds and OSM's implicit values for them.</param>
+/// <param name="Zone">The civil time zone: the HUD, timetables, shop hours and errands read the hour in it.</param>
+/// <param name="Houses">The house catalogue (P6).</param>
+public sealed record RulesProfile(
+    RulesProfileId Id,
+    string Name,
+    SignalHeadSide SignalHeads,
+    bool RightTurnOnRed,
+    MinorFourWayControl MinorFourWay,
+    CentreLineColour CentreLine,
+    SignSet Signs,
+    DefaultSpeeds Speeds,
+    CivilZone Zone,
+    HouseCatalogue Houses)
+{
+    // ------------------------------------------------------------------ the table: one row per profile
+
+    /// <summary>Switzerland: every rule the game had before profiles (SSV, VRV, SVG Art. 32, Europe/Zurich).</summary>
+    public static readonly RulesProfile Switzerland = new(
+        Id: RulesProfileId.Switzerland,
+        Name: "switzerland",
+        SignalHeads: SignalHeadSide.NearSide,
+        RightTurnOnRed: false,
+        MinorFourWay: MinorFourWayControl.PriorityToRight,
+        CentreLine: CentreLineColour.White,
+        Signs: SignSet.SwissSsv,
+        // VRV Art. 4a: 50 in towns, 80 outside, 100 on Autostrassen, 120 on Autobahnen
+        Speeds: new DefaultSpeeds("CH", Urban: 50, Rural: 80, Trunk: 100, Motorway: 120),
+        Zone: CivilZone.Zurich,
+        Houses: HouseCatalogue.Swiss);
+
+    /// <summary>
+    /// Ontario (#2183): the Highway Traffic Act's rules, MUTCDC and the Ontario Traffic Manual's devices,
+    /// America/Toronto.
+    /// </summary>
+    public static readonly RulesProfile Ontario = new(
+        Id: RulesProfileId.Ontario,
+        Name: "ontario",
+        SignalHeads: SignalHeadSide.FarSide,
+        // HTA s. 144(19): a right turn on a red signal after stopping, yielding to pedestrians and traffic
+        RightTurnOnRed: true,
+        MinorFourWay: MinorFourWayControl.FirstToArrive,
+        CentreLine: CentreLineColour.Yellow,
+        Signs: SignSet.OntarioOtm,
+        // HTA s. 128(1): 50 in a built-up area, 80 elsewhere; no statutory expressway class (posted, 80 unposted);
+        // the 400-series are posted 100
+        Speeds: new DefaultSpeeds("CA:ON", Urban: 50, Rural: 80, Trunk: 80, Motorway: 100),
+        Zone: CivilZone.Toronto,
+        Houses: HouseCatalogue.Ontario);
+
+    /// <summary>Every profile, indexed by its <see cref="Id"/>.</summary>
+    public static IReadOnlyList<RulesProfile> All { get; } = [Switzerland, Ontario];
+
+    // ------------------------------------------------------------------ lookups
+
+    /// <summary>The row of <paramref name="id"/>; Switzerland for a value this build does not know (a newer leaf).</summary>
+    public static RulesProfile Of(RulesProfileId id) => (int)id < All.Count ? All[(int)id] : Switzerland;
+
+    /// <summary>The row of a stored byte (<see cref="Of(RulesProfileId)"/>).</summary>
+    public static RulesProfile Of(byte stored) => Of((RulesProfileId)stored);
+
+    /// <summary>A profile by its <see cref="Name"/> (case ignored), or its number.</summary>
+    public static bool TryParse(string word, out RulesProfileId id)
+    {
+        word = word.Trim();
+        foreach (var p in All)
+            if (string.Equals(p.Name, word, StringComparison.OrdinalIgnoreCase))
+            {
+                id = p.Id;
+                return true;
+            }
+        if (byte.TryParse(word, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out byte b)
+            && b < All.Count)
+        {
+            id = (RulesProfileId)b;
+            return true;
+        }
+        id = RulesProfileId.Switzerland;
+        return false;
+    }
+
+    /// <summary>The speed an implicit OSM <c>maxspeed</c> value names under any profile (<c>CH:rural</c>, <c>CA:ON:urban</c>).</summary>
+    public static int? ImplicitSpeed(string value)
+    {
+        foreach (var p in All)
+            if (p.Speeds.Implicit(value) is { } kmh)
+                return kmh;
+        return null;
+    }
+}

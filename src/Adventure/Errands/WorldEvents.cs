@@ -239,7 +239,8 @@ public partial class WorldEvents : Node3D, IOriginContainer
             if (_cool.TryGetValue((ce, cn), out double until) && now < until) continue;
             if (_live.Values.Any(l => l.Cell == (ce, cn))) continue;
             if (!WorldEventRules.Roll(ce, cn, slot, Mode, out uint seed)) continue;
-            double hour = World.WorldClock.CurrentHour;
+            // the hour on the wall where the player stands (#2216)
+            double hour = World.WorldClock.LocalHourAt(at);
             foreach (var kind in WorldEventRules.Order(seed))
             {
                 if (!WorldEventRules.InSeason(kind, ErrandService.Today / 100 % 100, at.Alt) || !WorldEventRules.Passes(kind, hour, seed)) continue;

@@ -129,12 +129,23 @@ public static partial class JsonWriter
             List<RegionEndpoint> endpoints;
             try { endpoints = TestRegion.SignalTestRegion.Endpoints(built); }
             catch (Exception) { endpoints = []; }
-            return FromTiles(built.RoadTiles, c.OriginE, c.OriginN, c.Places.Places, endpoints);
+            var region = FromTiles(built.RoadTiles, c.OriginE, c.OriginN, c.Places.Places, endpoints);
+            // the design's rules (#2216) where its tiles were built without them
+            if (region.Profile == RulesProfileId.Switzerland) region.Profile = c.Design.RulesId;
+            return region;
         }
+
+        /// <summary>
+        /// Whose rules the region's traffic follows (#2216): the profile most of its tiles carry (<see cref="RoadTile.Profile"/>), or
+        /// its design's. Written as <c>rules</c> only when it is not Switzerland's, so a Swiss region's document is unchanged.
+        /// </summary>
+        public RulesProfileId Profile { get; set; }
 
         private void AddTiles(IEnumerable<RoadTile> tiles)
         {
             Tiles.AddRange(tiles.OrderBy(t => t.Id.E).ThenBy(t => t.Id.N));
+            if (Tiles.Count > 0)
+                Profile = Tiles.GroupBy(t => t.Profile).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).First().Key;
             foreach (var t in Tiles)
             {
                 SignalBase[t] = Signals.Count;
@@ -241,6 +252,7 @@ public static partial class JsonWriter
             w.WriteStartArray("tiles");
             foreach (var t in r.Tiles) { w.WriteStartArray(); w.WriteNumberValue(t.Id.E); w.WriteNumberValue(t.Id.N); w.WriteEndArray(); }
             w.WriteEndArray();
+            if (r.Profile != RulesProfileId.Switzerland) Rules(RulesProfile.Of(r.Profile));
             Enums();
             Junctions();
             Segments();
@@ -328,6 +340,26 @@ public static partial class JsonWriter
         {
             w.WriteStartObject(name);
             foreach (var v in Enum.GetValues<T>()) w.WriteNumber(Name(v), Convert.ToInt64(v, System.Globalization.CultureInfo.InvariantCulture));
+            w.WriteEndObject();
+        }
+
+        // the rules profile's columns the sim reads (#2216; P5 of #2183 drives right on red and the minor four-way from them)
+        private void Rules(RulesProfile p)
+        {
+            w.WriteStartObject("rules");
+            w.WriteString("profile", p.Name);
+            w.WriteString("signalHeads", Name(p.SignalHeads));
+            w.WriteBoolean("rightTurnOnRed", p.RightTurnOnRed);
+            w.WriteString("minorFourWay", Name(p.MinorFourWay));
+            w.WriteString("centreLine", Name(p.CentreLine));
+            w.WriteString("signs", Name(p.Signs));
+            w.WriteStartObject("speeds");
+            w.WriteNumber("urban", p.Speeds.Urban);
+            w.WriteNumber("rural", p.Speeds.Rural);
+            w.WriteNumber("trunk", p.Speeds.Trunk);
+            w.WriteNumber("motorway", p.Speeds.Motorway);
+            w.WriteEndObject();
+            w.WriteString("zone", p.Zone.Iana);
             w.WriteEndObject();
         }
 

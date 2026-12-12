@@ -181,7 +181,7 @@ public sealed class FrameTileLoop : ITileLoop
     {
         Plan = plan;
         _totals = totals;
-        _units = new FrameUnits(plan.Frame, plan.Transform, leafLevel);
+        _units = new FrameUnits(plan.Frame, plan.Transform, leafLevel, heights.ProfileOf);
         var units = _units;
         var frame = plan.Frame;
         IGround ground = lv95Ground ? new Lv95OnPlane(frame, lv95Chunks!) : new FrameGround(frame, heights.Read, leafLevel);
