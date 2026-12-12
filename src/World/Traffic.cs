@@ -2426,7 +2426,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var (edge, arc) = _rails.Edges
             .SelectMany(e => Enumerable.Range(0, (int)(e.Length / 0.5f) + 1).Select(k => (e, s: k * 0.5f)))
             .MinBy(x => x.e.Sample(x.s).Pos.DistanceTo(at));
-        return SpawnTrainOn(edge, arc);
+        if (!SpawnTrainOn(edge, arc)) return false;
+        _trains[^1].Came = "probe";
+        return true;
     }
 
     public IEnumerable<Vector3> TrainUnits => _trains.SelectMany(t => t.Units.Select(u => u.GlobalPosition));
@@ -2439,8 +2441,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     {
         var x = u.GlobalTransform;
         // each rail vehicle's own pivot span (#71); the old box carriages' 8 m
-        var along = -x.Basis.Z.Normalized() * (t.Halves is { } halves ? halves[i] : TrainBogieHalf);
-        return new[] { (x.Origin + along, t.Route.Edge), (x.Origin - along, t.Route.Edge) };
+        float half = t.Halves is { } halves ? halves[i] : TrainBogieHalf;
+        var along = -x.Basis.Z.Normalized() * half;
+        // each bogie with the edge it stands on (#2191: the head's edge told nothing of a bogie on the leg behind)
+        var front = t.Route.Legs[t.Route.AtLeg(t.Offsets[i] - half).Leg].Edge;
+        var rear = t.Route.Legs[t.Route.AtLeg(t.Offsets[i] + half).Leg].Edge;
+        return new[] { (x.Origin + along, front), (x.Origin - along, rear) };
     }));
 
     /// <summary>Half a carriage's wheelbase, as <see cref="Vehicle.Place"/> sets a train's units between their ends.</summary>
@@ -2449,6 +2455,43 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// <summary>Each train's lead unit, the way it travels and its track's direction of running (#2063, <c>--trafficcheck --tracks</c>).</summary>
     public IEnumerable<(Vector3 Pos, Vector3 Dir, sbyte Running)> TrainFronts =>
         _trains.Select(t => (t.Head, t.Route.At(0).Dir, t.Route.Edge.Running));
+
+    private readonly List<(LaneEdge Edge, bool Forward)> _backMoves = new();
+
+    /// <summary>
+    /// Grows <paramref name="route"/> backwards until <paramref name="length"/> m lie behind its head (#2191): each leg behind one
+    /// whose legal moves (<see cref="LaneGraph.LegalMoves"/>) lead onto the first, a line run its way first, then the straightest.
+    /// Stops at a buffer stop or the data's edge (the rear units stand at its end, as before). False when a leg it would take is
+    /// held by another train.
+    /// </summary>
+    private bool TrainBackFill(LaneGraph graph, Route route, float length)
+    {
+        float behind = route.Arc;
+        while (behind < length && route.Legs.Count < 64)
+        {
+            var first = route.Legs[0];
+            long key = first.Forward ? first.Edge.KeyStart : first.Edge.KeyEnd;
+            var (_, t) = first.Edge.Sample(first.Forward ? 0f : first.Edge.Length);
+            var dir = first.Forward ? t : -t;
+            (LaneEdge Edge, bool Forward)? best = null;
+            float score = float.MinValue;
+            foreach (var o in graph.Entering(key))
+            {
+                if (ReferenceEquals(o.Edge, first.Edge)) continue;
+                graph.LegalMoves(o, _backMoves);
+                if (!_backMoves.Contains(first)) continue;
+                var (_, u) = o.Edge.Sample(o.Forward ? o.Edge.Length : 0f);
+                float s = (o.Forward ? u : -u).Dot(dir) + (o.Edge.Running == 0 ? 0f : o.Edge.Running > 0 == o.Forward ? 2f : -2f);
+                if (s > score) (best, score) = (o, s);
+            }
+            if (best is not { } b) return true;
+            if (_rails is { RailSignals.Count: > 0 } && HeldBy(b.Edge, 0f, b.Edge.Length, null)) { SpawnsRefused++; return false; }
+            route.Legs.Insert(0, b);
+            route.Leg++;
+            behind += b.Edge.Length;
+        }
+        return true;
+    }
 
     private bool SpawnTrainOn(LaneEdge edge, float arc, bool? along = null)
     {
@@ -2484,6 +2527,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         }
         float top = consist.TopKmh / 3.6f;
         float speed = Mathf.Min(top, rack ? 7f : narrow ? 16f : consist.Name.Contains("freight") ? 22f : 30f);
+        // the whole train on track: legs behind the spawn edge for the units past its start (#2191: they were bunched at the
+        // edge's start, a carriage's chord collapsed and its bogies off the rail in a curve); a held one refuses the spawn
+        if (_rails is { } rails && !TrainBackFill(rails, route, offsets[^1] + halves[^1])) return false;
         var v = new Vehicle(route, speed, offsets, units)
         {
             Lift = 0.2f,
@@ -2749,6 +2795,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public TrainCarRig[]? Rigs;
         public float Offset;
         public Vector3 Head;
+        /// <summary>How a train came on the rail (#2191 diagnosis): "spot", "signal", "unsignalled", "probe".</summary>
+        public string Came = "spot";
         /// <summary>#2062 P3: the server's id for it, what it looks like (a car: paint index, <see cref="CarLookVan"/>), metres driven along its route.</summary>
         public uint Id;
         public ushort Look;

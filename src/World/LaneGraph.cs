@@ -19,7 +19,7 @@ public sealed class LaneEdge
     public MoverKind Kind { get; init; }
     public RoadFlags Flags { get; init; }
     /// <summary>A track's direction of running (#2063, <c>RATR</c>): +1 along its points, -1 against, 0 both ways or unknown.</summary>
-    public sbyte Running { get; init; }
+    public sbyte Running { get; internal set; }
     /// <summary>The track's rail record (#2063, <c>RATR</c>): partner side, generated or not; null on a road and an older tile.</summary>
     public RoadRail? Rail { get; init; }
     public float Width { get; init; }
@@ -575,6 +575,9 @@ public sealed partial class LaneGraph
         }
         CollectPlatforms(g, tiles, origin);   // #2063 phase 5
         if (kind == MoverKind.Train) CollectRailSignals(g, tiles, origin);   // #2063 phase 6: signals on the edges, their blocks
+        // #2191: running lines made consistent, after the signals (an edge with a block signal keeps its direction);
+        // --runningfix off lists the changes without making them, to compare
+        if (kind == MoverKind.Train) g.JudgeRunning(Core.CmdArgs.Value("--runningfix") != "off");
         var matched = new Dictionary<(LaneEdge, bool), float>();
         var unlit = new List<(RoadJunctionPath, LaneEdge)>();   // car paths of cores without lights (#1057: they give way to trams)
         var busLit = new List<(RoadJunctionPath Path, LaneEdge Edge)>();   // bus paths at the lights (#1107)

@@ -348,22 +348,24 @@ public partial class Traffic
         else if (arriving == -1) SwitchUnmatched++;
         int n = _nextOptions.Count;
         if (n <= 1) return n == 0 ? null : _nextOptions[0];
-        // the ways that keep to the train's own line, if any does; the rest are dropped
-        int keep = 0;
+        // the ways that keep to the train's own line: those shown to (1) if any, else those the look could not settle (0); the
+        // rest are dropped (#2191: a look out of reach counted as keeping, and in Lausanne's throat it ran out on most choices)
+        int best = -1;
         _optionKeeps.Clear();
         foreach (var o in _nextOptions)
         {
-            bool keeps = KeepsLeft(graph, o);
+            int keeps = KeepsLeft(graph, o);
             _optionKeeps.Add(keeps);
-            if (keeps) keep++;
+            best = Math.Max(best, keeps);
         }
-        if (keep > 0 && keep < n)
+        if (best >= 0)
         {
             for (int i = n - 1; i >= 0; i--)
-                if (!_optionKeeps[i]) _nextOptions.RemoveAt(i);
+                if (_optionKeeps[i] < best) _nextOptions.RemoveAt(i);
             n = _nextOptions.Count;
             if (n == 1) return _nextOptions[0];
         }
+        else WrongWayChoice(leg, "every way on leads onto a line run the other way");
         int right = 0, free = 0;
         foreach (var (e, fwd) in _nextOptions)
             if (e.Running == 0) free++;
@@ -380,36 +382,55 @@ public partial class Traffic
         return _nextOptions[0];
     }
 
-    /// <summary>How far over station tracks <see cref="KeepsLeft"/> looks for the line a way leads on to (m).</summary>
-    public const float KeepLeftLook = 1500f;
-    private readonly List<bool> _optionKeeps = new();
-    private readonly List<(LaneEdge Edge, bool Forward)> _aheadMoves = new();
-    private readonly Stack<(LaneEdge Edge, bool Forward, float Dist)> _aheadStack = new();
-    private readonly HashSet<(LaneEdge, bool)> _aheadSeen = new();
+    private readonly List<int> _optionKeeps = new();
 
     /// <summary>
-    /// Whether a train taking <paramref name="option"/> keeps to its own line: a running line run its way, or a station track (no
-    /// direction) from which some legal way, over station tracks only, reaches such a line, a buffer stop or the loaded data's edge
-    /// within <see cref="KeepLeftLook"/> m. False only when every way on runs into a line run the other way.
+    /// Whether a train taking <paramref name="option"/> keeps to its own line (<see cref="LaneGraph.KeepsToLine"/>): 1 yes, 0 not
+    /// known within the look (counted in <see cref="KeepLeftGaveUp"/>), -1 every way on runs into a line run the other way.
     /// </summary>
-    private bool KeepsLeft(LaneGraph graph, (LaneEdge Edge, bool Forward) option)
+    private int KeepsLeft(LaneGraph graph, (LaneEdge Edge, bool Forward) option)
     {
-        if (option.Edge.Running != 0) return option.Edge.Running > 0 == option.Forward;
-        _aheadStack.Clear();
-        _aheadSeen.Clear();
-        _aheadStack.Push((option.Edge, option.Forward, option.Edge.Length));
-        while (_aheadStack.Count > 0)
+        int keeps = graph.KeepsToLine(option, out _);
+        if (keeps == 0) KeepLeftGaveUp++;
+        return keeps;
+    }
+
+    /// <summary>#2191 diagnosis: <see cref="KeepsLeft"/> looks that ran out of reach and said yes; choices left only the wrong line.</summary>
+    public int KeepLeftGaveUp { get; private set; }
+    public int WrongWayChoices { get; private set; }
+    /// <summary>The first few wrong-line choices, where and why (the probe prints them).</summary>
+    public readonly List<string> TrainChoiceLog = new();
+
+    private void WrongWayChoice((LaneEdge Edge, bool Forward) leg, string why)
+    {
+        WrongWayChoices++;
+        if (TrainChoiceLog.Count >= 20) return;
+        var end = leg.Forward ? leg.Edge.Points[^1] : leg.Edge.Points[0];
+        var (e, n) = _origin.ToLv95(end);
+        TrainChoiceLog.Add(FormattableString.Invariant(
+            $"{e:F0},{n:F0} after an edge {leg.Edge.Length:F0} m running {leg.Edge.Running} {(leg.Forward ? "along" : "against")}: {why}"));
+    }
+
+    /// <summary>
+    /// #2191 diagnosis: how the train whose head is at <paramref name="head"/> got there: its legs still held (oldest first), each
+    /// edge's length, direction of running and whether the train runs it along or against its drawing.
+    /// </summary>
+    public string TrainWhy(Vector3 head)
+    {
+        foreach (var t in _trains)
         {
-            var (e, f, d) = _aheadStack.Pop();
-            if (!_aheadSeen.Add((e, f))) continue;
-            if (d >= KeepLeftLook || _aheadSeen.Count > 64) return true;
-            graph.LegalMoves((e, f), _aheadMoves);
-            if (_aheadMoves.Count == 0) return true;   // a buffer stop or the data's edge: no wrong line ahead
-            foreach (var (ne, nf) in _aheadMoves)
-                if (ne.Running == 0) _aheadStack.Push((ne, nf, d + ne.Length));
-                else if (ne.Running > 0 == nf) return true;
+            if (t.Head.DistanceSquaredTo(head) > 0.01f) continue;
+            var parts = new List<string>();
+            for (int i = 0; i < t.Route.Legs.Count && i <= t.Route.Leg + 1; i++)
+            {
+                var (e, f) = t.Route.Legs[i];
+                parts.Add(FormattableString.Invariant(
+                    $"{(i == t.Route.Leg ? "*" : "")}{e.Length:F0}m r{e.Running}{(f ? "+" : "-")}{((e.Flags & UnitSport.Terrain.Format.RoadFlags.DoubleTrack) != 0 ? "D" : "")}"));
+            }
+            return FormattableString.Invariant(
+                $"train {System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(t) % 10000} came {t.Came} at {t.Speed * 3.6f:F0} km/h, arc {t.Route.Arc:F0}, legs {string.Join(" ", parts)}");
         }
-        return false;
+        return "train ?";
     }
 
     /// <summary>A spawned train's head stands this far short of its signal (m).</summary>
@@ -434,11 +455,11 @@ public partial class Traffic
             float at = s.TravelArc - SpawnShort;
             if (at < 5f) continue;
             if (HeldBy(e, 0f, e.Length, null)) { SpawnsRefused++; continue; }
-            SpawnTrainOn(e, s.Forward ? at : e.Length - at, s.Forward);
+            if (SpawnTrainOn(e, s.Forward ? at : e.Length - at, s.Forward)) _trains[^1].Came = "signal";
             return true;
         }
         if (g.RandomSpot(_rng, focus, TrainSpawnMin, TrainSpawnMax, _ => 1f) is var (edge, arc) && !g.SignalledEdges.Contains(edge))
-            SpawnTrainOn(edge, arc);
+            if (SpawnTrainOn(edge, arc)) _trains[^1].Came = "unsignalled";
         return true;
     }
 
