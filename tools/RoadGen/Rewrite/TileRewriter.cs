@@ -421,6 +421,7 @@ public static partial class TileRewriter
         private readonly CornerPlanner.Stats cornerStats = new();
         private readonly RoadHeights.Stats heightStats = new();
         private readonly RailingPlanner.Stats railings = new();
+        private readonly RampPlanner.Stats ramps = new();
         private readonly ParkingStats parkingStats = new();
         // one block's, made in Block: a session-long cache held every building tile it ever saw (#1425)
         private Footprints buildings = null!;
@@ -483,8 +484,8 @@ public static partial class TileRewriter
             using var blockFrame = Plane.Use(frame);
             foreach (var line in whole)
             {
-                bool write = line.Parts.Any(p => block.Contains(p.Tile)) || Beside(line, block, real);
                 var segment = LineJoin.ToSegment(line, frame, BlockFrame.Lines);
+                bool write = line.Parts.Any(p => block.Contains(p.Tile)) || Beside(line, block, real, ReachOf(segment.Class));
                 // Aerial ropeways and watercourses are carried in the same file but are not
                 // carriageways, and must not enter the graph. A cableway would be snapped to
                 // the road it flies over; a stream confluence would be handed a junction
@@ -1119,6 +1120,9 @@ public static partial class TileRewriter
             foreach (var list in output.Values) allSegments.AddRange(list);
             // cableways and watercourses go back exactly as they came in (whole, then cut where they were)
             allSegments.AddRange(passthrough.Where(x => x.Write).Select(x => x.Segment));
+            // motorway entrances and exits (#2192): the added lanes, the gores and their lines, on whole lines
+            var rampAreas = new List<RoadAreaProp>();
+            RampPlanner.Plan(allSegments, Get(paint, BlockFrame.Lines), rampAreas, paint.Values.ToList(), ramps);
             var allTransitions = Placed(BlockFrame.Lines, transitionsOf.Where(kv => kv.Key != BlockFrame.Band).SelectMany(kv => kv.Value).ToList(), allSegments, netStats.LayoutWrite);   // (the band's: planned, never written)
             var allIslands = islands.Values.SelectMany(x => x).ToList();
             var allBridges = bikeBridges.Values.SelectMany(x => x).ToList();
@@ -1154,6 +1158,7 @@ public static partial class TileRewriter
                     AreaProps = [.. islands.TryGetValue(key, out var isl) ? isl : [],
                         .. Unbridged(key, CornerPlanner.Plan(key, allSegments, junctions, facades, cornerStats, allIslands, kerbArcs.GetValueOrDefault(key), pathEnds.GetValueOrDefault(key), allBridges.Select(x => x.Band), coreCorners.GetValueOrDefault(key), allTransitions, bends: lineKey), allBridges, netStats.Bikes),   // sidewalk corners (#119)
                         .. bridges.Select(x => x.Band),
+                        .. lineKey ? rampAreas : [],   // the added lanes and gores (#2192)
                         .. parkAreas.TryGetValue(key, out var pa) ? pa : []],   // car park pad, islands, walks (#499)
                     PointProps = pointProps,
                     Signals = signalRecords.TryGetValue(key, out var sg) ? sg : new List<RoadSignal>(),
@@ -1194,6 +1199,7 @@ public static partial class TileRewriter
             log(cornerStats.Format());
             log(embankments.Format());
             log(railings.Format());
+            log(ramps.Format().TrimEnd('\n'));
             log(parkingStats.Format());
             if (_plannerFailures > 0) log($"  junction planner: {_plannerFailures:N0} plans threw on degenerate geometry and fell back (see the [WARN] lines, #1427)");
             return new Stats(tilesRead, TilesWritten, junctionCount, written, dropped,
@@ -2101,15 +2107,25 @@ public static partial class TileRewriter
     /// </summary>
     private const double WriteReach = 50;
 
-    /// <summary>Whether a line passes within <see cref="WriteReach"/> of a tile of the block (sampled every 10 m along it).</summary>
-    private static bool Beside(LineJoin.Line line, HashSet<TileId> block, IUnits real)
+    /// <summary>
+    /// How far a motorway's records reach from the lines they are planned on (#2192): an entrance's or exit's added lane, gore and
+    /// lines run up to <c>RampPlanner.SpanReach</c> along the carriageway from the ramp's node, so every block they reach into
+    /// plans them from the same carriageways and ramps.
+    /// </summary>
+    private static double ReachOf(RoadClass c) => c is RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp ? RampPlanner.SpanReach : WriteReach;
+
+    /// <summary>Whether a line passes within <paramref name="reach"/> of a tile of the block (sampled every 10 m along it).</summary>
+    private static bool Beside(LineJoin.Line line, HashSet<TileId> block, IUnits real, double reach = WriteReach)
     {
         var pts = line.Points;
         bool Near(double x, double y)
         {
+            if (block.Contains(real.TileAt(x, y))) return true;
+            // the eight points round it at the reach, and halfway for a reach longer than the smallest tile
             for (int dx = -1; dx <= 1; dx++)
                 for (int dy = -1; dy <= 1; dy++)
-                    if (block.Contains(real.TileAt(x + dx * WriteReach, y + dy * WriteReach))) return true;
+                    if (block.Contains(real.TileAt(x + dx * reach, y + dy * reach))
+                        || (reach > WriteReach && block.Contains(real.TileAt(x + dx * reach * 0.5, y + dy * reach * 0.5)))) return true;
             return false;
         }
         if (pts.Count > 0 && Near(pts[0].X, pts[0].Y)) return true;
