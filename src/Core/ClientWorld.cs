@@ -1276,6 +1276,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.TrainServiceCheck.Requested) AddChild(new Player.TrainServiceCheck(() => LocalPlayer, () => Stage == LoadStage.Ready));
         if (Player.TrainServiceNetCheck.Role?.Split(',')[0] == "B") AddChild(new Player.TrainServiceNetCheck(() => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>()));
         if (World.TransitCheck.Role is { } transitRole and not "server") AddChild(new World.TransitCheck(transitRole, () => LocalPlayer));
+        if (World.BoardCheck.Role is { } boardRole and not "server") AddChild(new World.BoardCheck(boardRole, () => _onFoot ? LocalPlayer : null));
         if (World.TrafficNetCheck.Role is { } trafficRole and not "server") AddChild(new World.TrafficNetCheck(trafficRole, () => LocalPlayer));
         if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: false));
         if (_earth != null && Terrain.Earth.FillAgreeProbe.Point is var (fillE, fillN)) AddChild(new Terrain.Earth.FillAgreeProbe(_earth, server: false, fillE, fillN));

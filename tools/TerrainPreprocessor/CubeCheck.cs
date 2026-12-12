@@ -194,6 +194,7 @@ public static class CubeCheck
         Report("BD TOPO feature points against the mesh below", featBd, double.NaN);
         ok &= LeafFeatureCheck(o.Out!, manifest, tiles, water, o.Jobs);
         ok &= GroundCheck(o, src, manifest, tiles, water, sample);
+        foreach (var csv in o.GeoPoints) ok &= GeoPointCheck(csv, manifest, tiles);
         Console.WriteLine(ok ? "check: PASS" : "check: FAIL");
         return ok ? 0 : 1;
     }
@@ -359,7 +360,7 @@ public static class CubeCheck
         {
             var cell = leaf.AncestorAt(manifest.BundleLevel);
             if (!grounds.TryGetValue(cell, out var g))
-                grounds[cell] = g = new FrameGround(new WorkFrame(cell, SwissSeaLevel.Instance), k => tiles.GetValueOrDefault(k), manifest.LeafLevel);
+                grounds[cell] = g = new FrameGround(new WorkFrame(cell, src.GeoOnly ? src.Geo[0].Crs.SeaLevel : SwissSeaLevel.Instance), k => tiles.GetValueOrDefault(k), manifest.LeafLevel);
             return g;
         }
         var grids = new Dictionary<TileId, ChunkGrid>();
@@ -449,6 +450,39 @@ public static class CubeCheck
             }
         }
         return Report("frame ground on edges shared across frames, from both frames (target 1 µm)", across, 1e-6) && misses == 0;
+    }
+
+    /// <summary>
+    /// <c>--cube-geo-points CSV</c> (#2195): the leaf mesh against reference heights read independently of the build,
+    /// one <c>lat,lon,height</c> a line (heights above EGM2008, read by GDAL from the source's own files at its pixel
+    /// centres, their latitude and longitude by PROJ). A median under 1 cm is the bar (the plan's P1 check); points over
+    /// no leaf are counted apart.
+    /// </summary>
+    private static bool GeoPointCheck(string csv, CubeManifest manifest, Dictionary<CubeKey, CubeTile> tiles)
+    {
+        var diffs = new List<double>();
+        int off = 0, lines = 0;
+        foreach (var line in File.ReadLines(csv))
+        {
+            var f = line.Split(',');
+            if (f.Length < 3 || !double.TryParse(f[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double lat)) continue;
+            double lon = double.Parse(f[1], CultureInfo.InvariantCulture), h = double.Parse(f[2], CultureInfo.InvariantCulture);
+            lines++;
+            var p = Ellipsoid.Wgs84.ToEcef(lat * Math.PI / 180, lon * Math.PI / 180, h + Egm2008.Undulation(lat, lon));
+            double above = CubeBuild.AboveMesh(p, manifest.LeafLevel, k => tiles.GetValueOrDefault(k));
+            if (double.IsNaN(above)) { off++; continue; }
+            diffs.Add(-above); // the mesh minus the reference
+        }
+        if (diffs.Count == 0) { Console.WriteLine($"check: {csv}: no point over the leaves ({lines} read)"); return false; }
+        diffs.Sort();
+        double P(double q) => diffs[(int)Math.Min(diffs.Count - 1, q * diffs.Count)] * 100;
+        var abs = diffs.Select(Math.Abs).OrderBy(x => x).ToList();
+        bool pass = Math.Abs(P(0.5)) < 1;
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"  leaf mesh against {Path.GetFileName(csv)} ({diffs.Count} points, {off} over no leaf): mesh - reference p1 {P(0.01):F1} p5 {P(0.05):F1} p25 {P(0.25):F1} "
+            + $"p50 {P(0.5):F2} p75 {P(0.75):F1} p95 {P(0.95):F1} p99 {P(0.99):F1} cm; |d| median {abs[abs.Count / 2] * 100:F2} cm, p90 {abs[(int)(abs.Count * 0.9)] * 100:F1} cm "
+            + $"(bar: median under 1 cm){(pass ? "  ok" : "  OVER")}"));
+        return pass;
     }
 
     /// <summary>

@@ -81,6 +81,7 @@ public partial class TrafficNetCheck : Node
         {
             if (host.Sim is not { } sim) continue;
             Doors(sim);
+            Parked(host, sim);
             if (sim.CarCount + sim.BusCount + sim.TramCount == 0) continue;
             double at = sim.SteppedAt;
             if (double.IsNaN(_next)) _next = Math.Ceiling(at / Every) * Every;
@@ -121,6 +122,101 @@ public partial class TrafficNetCheck : Node
     private int _doorEvents;
 
     /// <summary>The server: each bus's doors as its sim has them, at its step's time.</summary>
+    // ---- the server's cars never drive through a parked car (#2062 P5) ----
+
+    private Vector3 _parkAt, _parkAlong;
+    private double _parkSince = double.NaN, _parkSeen = double.NaN, _parkLog;
+    private float _parkClosest = float.MaxValue;
+    private bool _parkDone;
+    private readonly List<Vector3> _parkLine = new();
+    private readonly HashSet<uint> _parkTooClose = new();
+    /// <summary>
+    /// A car's nose within this of the parked car's middle along it and across it (m) is in its body: the parked car's 4.5 m by 1.8 m,
+    /// across widened by half the passing car's width. A car pulling round it passes closer than a radius would allow.
+    /// </summary>
+    private const float ParkAlong = 2.25f, ParkAcross = 1.8f;
+
+    /// <summary>
+    /// Once both clients are in: a car placed 80 m ahead of a server car near a player, on its lane, nose the traffic's way. From
+    /// when it is one of the sim's obstacles (ServerTraffic.ParkedNear), no server car's nose comes inside its footprint
+    /// (<see cref="ParkAlong"/> by <see cref="ParkAcross"/> round its middle: each stands short of it or pulls round it), and within 25 s one has come within 15 m. A car already within 50 m
+    /// as it became an obstacle is not judged: it could not stop for a car that appeared in front of it.
+    /// </summary>
+    private void Parked(ServerTraffic.Host host, Traffic sim)
+    {
+        if (_parkDone || CmdArgs.Has("--noknock") || Vehicles.VehicleManager.Instance is not { } vehicles) return;
+        if (double.IsNaN(_parkSince))
+        {
+            if (host.Bodies.Count < 2) return;
+            for (int i = 0; i < sim.CarCount; i++)
+            {
+                var car = sim.CarAt(i);
+                if (car.Speed < 6f || car.Holding) continue;
+                // near a player: only those near are obstacles
+                bool near = false;
+                foreach (var f in host.World) near |= f.DistanceTo(car.Head) < 150f;
+                if (!near) continue;
+                if (sim.CarPath(i, 0f, 100f, 1f, _parkLine, out int head) < 85f || _parkLine.Count < head + 82) continue;
+                _parkAt = _parkLine[head + 80];
+                // along its lane, nose the way the traffic goes (a body's Rotation.Y turns -Z, its nose)
+                var lane = _parkLine[head + 81] - _parkAt;
+                _parkAlong = (lane with { Y = 0 }).Normalized();
+                float parkYaw = vehicles.Origin.Frame.GridYawOf(_parkAt, Mathf.Atan2(-lane.X, -lane.Z));
+                _parkSince = sim.SteppedAt;
+                // kind 8: the catalog's first car
+                vehicles.Place(new Vehicles.VehicleState((RideKind)8, host.Region.Origin.ToGlobal(_parkAt), parkYaw, Vector3.Zero, 100f, false, false, 0f,
+                    Vehicles.VehicleState.Now), "park_check");
+                Log($"park: a car placed 80 m ahead of car {car.Id} at {car.Speed:F1} m/s, on its lane");
+                // for the pairing: the cars round it stop and pull out, which no dead reckoning foresees (tools/trafficnetcheck.py)
+                var e = host.Region.Origin.ToGlobal(_parkAt).Ecef;
+                Log($"parked at {F(sim.SteppedAt)} {F(e.X)} {F(e.Y)} {F(e.Z)}");
+                return;
+            }
+            return;
+        }
+        var parked = vehicles.GetNodeOrNull<Vehicles.VehicleBody>("park_check");
+        if (double.IsNaN(_parkSeen))
+        {
+            if (parked == null || !host.Parked.Contains(parked))
+            {
+                if (sim.SteppedAt - _parkSince > 15) { _parkDone = true; Log($"park: FAILED, the parked car {(parked == null ? "never came" : "never became an obstacle")}"); }
+                return;
+            }
+            _parkSeen = sim.SteppedAt;
+            for (int i = 0; i < sim.CarCount; i++)
+                if (sim.CarAt(i) is var c && c.Head.DistanceTo(_parkAt) < 50f) _parkTooClose.Add(c.Id);
+            Log($"park: an obstacle after {_parkSeen - _parkSince:F1} s; {_parkTooClose.Count} cars already within 50 m not judged");
+            return;
+        }
+        for (int i = 0; i < sim.CarCount; i++)
+        {
+            var car = sim.CarAt(i);
+            if (_parkTooClose.Contains(car.Id)) continue;
+            float d = car.Head.DistanceTo(_parkAt);
+            if (d < _parkClosest) _parkClosest = d;
+            var rel = (car.Head - _parkAt) with { Y = 0 };
+            float along = rel.Dot(_parkAlong), across = rel.Dot(new Vector3(-_parkAlong.Z, 0f, _parkAlong.X));
+            if (Mathf.Abs(along) < ParkAlong && Mathf.Abs(across) < ParkAcross)
+            {
+                _parkDone = true;
+                Log($"park: FAILED, car {car.Id} at {car.Speed:F1} m/s drove into the parked car ({along:F1} m along it, {across:F1} m across)");
+                return;
+            }
+            if (d < 15f && sim.SteppedAt >= _parkLog)
+            {
+                _parkLog = sim.SteppedAt + 1;
+                Log($"park: car {car.Id} {car.Speed:F1} m/s {d:F1} m from it");
+            }
+        }
+        if (sim.SteppedAt - _parkSeen > 25)
+        {
+            _parkDone = true;
+            Log(_parkClosest < 15f
+                ? $"park: ok, the cars came within {_parkClosest:F1} m of the parked car's middle and none into it"
+                : $"park: FAILED, no car came within 15 m of the parked car (closest {_parkClosest:F1} m)");
+        }
+    }
+
     private void Doors(Traffic sim)
     {
         for (int i = 0; i < sim.BusCount; i++)
@@ -184,6 +280,7 @@ public partial class TrafficNetCheck : Node
     {
         if (_role == "server" || _done) return;
         _t += delta;
+        if (_knock is { } knock) { Knock(knock); return; }
         if (_t > 200 + BusSeconds) { Finish(false, $"timed out: {_samples} instants with cars drawn, {_most} cars at most"); return; }
         if (TrafficNet.Instance is not { View: { } view } net || _local() is not { } me || ClockSync.Rtt > 0.25) return;
         double now = ClockSync.SimNow;
@@ -221,7 +318,49 @@ public partial class TrafficNetCheck : Node
         if (BusSeconds > 0) Log($"{_doorEvents} door openings and shuttings drawn");
         Log($"readers: {_readerMisses} of {_readerAsks} instants with cars drawn near missed by Traffic.CarsNear / MovingBodiesNear / Describe");
         bool readers = _readerAsks > 0 && _readerMisses <= _readerAsks / 50;
-        Finish(local == 0 && readers && (BusSeconds == 0 || _doorEvents > 0),
-            $"{_samples} instants with cars drawn, local cars {local}, {_doorEvents} door events, readers missed {_readerMisses}/{_readerAsks}");
+        bool ok = local == 0 && readers && (BusSeconds == 0 || _doorEvents > 0);
+        string why = $"{_samples} instants with cars drawn, local cars {local}, {_doorEvents} door events, readers missed {_readerMisses}/{_readerAsks}";
+        // a then stands in a server car's way (#2062 P5): it must be knocked over, as by any vehicle
+        if (_role == "a" && ok && BusSeconds == 0 && !CmdArgs.Has("--noknock"))
+        {
+            _knock = (why, _t);
+            me.Announced += (what, _) => _knocked |= what == "RUN OVER!";
+            Log("knock: stepping in front of a server car");
+            return;
+        }
+        Finish(ok, why);
+    }
+
+    // ---- a knocked over by a server car (#2062 P5) ----
+
+    private (string Why, double Since)? _knock;
+    private bool _knocked;
+    private double _stepAt = double.NegativeInfinity;
+    private int _steps;
+
+    /// <summary>
+    /// Every 3 s until knocked: half a second ahead of a server car moving faster than 8 m/s (too close for it to stop for a's body,
+    /// which it minds as the server sees it), as its path takes it. Knocked within 90 s, or failed.
+    /// </summary>
+    private void Knock((string Why, double Since) knock)
+    {
+        if (_knocked)
+        {
+            Log($"knock: knocked over after {_steps} steps");
+            Finish(true, knock.Why + $", knocked over by a server car after {_steps} steps");
+            return;
+        }
+        if (_t - knock.Since > 90) { Finish(false, knock.Why + $", never knocked over in {_steps} steps"); return; }
+        if (_t - _stepAt < 3 || _local() is not { } me || Traffic.Current is not { } traffic) return;
+        foreach (var c in traffic.CarsNear(me.GlobalPosition, 300f))
+        {
+            if (c.Holding || c.Vel.Length() < 8f) continue;
+            _stepAt = _t;
+            _steps++;
+            me.GlobalPosition = c.Path[0] + Vector3.Up * 0.3f;
+            me.Velocity = Vector3.Zero;
+            Log($"knock: step {_steps} at {F(ClockSync.SimNow)} in front of a car at {c.Vel.Length():F1} m/s");
+            return;
+        }
     }
 }

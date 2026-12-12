@@ -3,6 +3,13 @@
 - **Teleport** (`Core/Teleporter`): resolves *what to move* at the moment of the jump, not at
   construction. Flying camera gets ground + 220 m, a `CharacterBody3D` gets ground + 2 m and
   has its velocity zeroed and its placement pass re-armed.
+- **Places by latitude and longitude** (#2195): every spawn flag that takes `E,N` (`--at`, `--origin`'s kin through
+  `SpawnPoint.ParseLv95`) and `/tp` (offline and the server's) also take `lat,lon` or `geo:lat,lon` (WGS84 degrees,
+  `Net/AdminArgs.TryLatLon`/`TryPlace`): turned into LV95 notation at height 0 (`LatLonPlaceHeightM`) by the rigorous
+  `SwissGeodesy.ToLv95`, so the ~40 callers keep their LV95 signature until D rewrites them. The ground's real height
+  differs from 0, which moves the point along the ellipsoid normal's tilt in LV95's plane: 4 cm at London at
+  h = 0, about 0.5 m at 4.8 km; the arrival settles on the ground anyway. E.g. `--at 42.9849,-81.2453` (London, ON),
+  `/tp 42.9849 -81.2453`.
 - **Between bodies** (#2039, under `--frame earth`): `TeleportTo(body, lat, lon, label, land)` takes a place on any
   body (planetocentric latitude, east longitude; `land` metres east and north of it to arrive at). Off the body the
   anchor is on, or to the Earth from another body, it hands the world over first (`Core/BodyHandover`, shared with
