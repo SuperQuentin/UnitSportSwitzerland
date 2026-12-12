@@ -516,19 +516,52 @@ public static class BridgeBuilder
     /// <summary>A pier keeps this far off a road or railway's paved edge under the deck (a motorway's is its hard shoulder's).</summary>
     private const float PierClearance = 0.5f;
 
-    private static void AppendPiers(Deck d, GroundAt ground, List<Obstacle> under, Mesh m)
+    /// <summary>A pier the builder placed: where along its deck, and its foot on the ground.</summary>
+    /// <param name="Axis">The pier's long axis: across the deck, or along the motorway in a median it stands in.</param>
+    public readonly record struct Pier(RoadSegment Seg, float Station, Vector3 Top, float Ground, Vector3 Axis);
+
+    /// <summary>A place for a pier along the deck; <c>Axis</c> set for a median pier, turned with the road below.</summary>
+    private readonly record struct Station(float S, Vector3? Axis);
+
+    /// <summary>Every pier of the tile's road bridges, as <see cref="Append"/> stands them (for checks).</summary>
+    public static List<Pier> Piers(RoadTile tile, float lift, GroundAt ground)
     {
-        foreach (float s in PierStations(d, under))
+        var piers = new List<Pier>();
+        var under = Obstacles(tile);
+        foreach (var deck in Decks(tile, lift))
         {
-            if (Clear(d, s, under) is not { } at) continue;
+            deck.S = Size(deck, ground, under);
+            piers.AddRange(PlacePiers(deck, ground, under));
+        }
+        return piers;
+    }
+
+    private static IEnumerable<Pier> PlacePiers(Deck d, GroundAt ground, List<Obstacle> under)
+    {
+        foreach (var st in PierStations(d, under))
+        {
+            if (Clear(d, st, under) is not { } at) continue;
             var (p, side) = Sample(d, at);
             float g = ground(p.X, p.Z);
-            float bottom = p.Y - d.S.Depth;
-            float gap = bottom - g;
+            float gap = p.Y - d.S.Depth - g;
             if (gap < MinPierGap || gap > MaxPierHeight) continue;
-            AppendPier(d, p, side, bottom, g, m);
+            yield return new Pier(d.Seg, at, p, g, st.Axis ?? side);
         }
     }
+
+    private static void AppendPiers(Deck d, GroundAt ground, List<Obstacle> under, Mesh m)
+    {
+        foreach (var pier in PlacePiers(d, ground, under))
+            AppendPier(d, pier.Top, pier.Axis, pier.Top.Y - d.S.Depth, pier.Ground, m);
+    }
+
+    /// <summary>The deck's structural depth under its road surface (for checks).</summary>
+    internal static float DepthOf(RoadTile tile, RoadSegment seg, float lift, GroundAt ground) =>
+        Size(Decks(tile, lift).First(d => d.Seg == seg), ground, Obstacles(tile)).Depth;
+
+    /// <summary>The median stations the deck would put piers at (for checks).</summary>
+    internal static List<float> MedianStations(RoadTile tile, RoadSegment seg, float lift) =>
+        [.. Medians(Decks(tile, lift).First(d => d.Seg == seg), Obstacles(tile)).Select(m => m.S)];
 
     /// <summary>
     /// Where the piers go along the deck, in metres from its start. A whole structure in the tile is
@@ -536,12 +569,11 @@ public static class BridgeBuilder
     /// from the cut, half a span off it, so the neighbour's piece, counting from the same point, carries
     /// the rhythm on. Over a motorway, a pier in each median the deck crosses.
     /// </summary>
-    private static List<float> PierStations(Deck d, List<Obstacle> under)
+    private static List<Station> PierStations(Deck d, List<Obstacle> under)
     {
         var list = new List<float>();
         float len = d.Length, span = d.S.Span;
         var medians = Medians(d, under);
-        list.AddRange(medians);
         if (d.TrueStart && d.TrueEnd)
         {
             int spans = Math.Max(1, (int)MathF.Round(len / span));
@@ -555,15 +587,14 @@ public static class BridgeBuilder
         {
             for (float s = span * 0.5f; s < len - span * 0.4f; s += span) list.Add(len - s);
         }
-        if (medians.Count == 0) return list;
         // over a motorway the median piers stand; others only well away from them
-        return [.. medians, .. list.Skip(medians.Count).Where(s => medians.All(md => Math.Abs(md - s) > span * 0.6f))];
+        return [.. medians, .. list.Where(s => medians.All(md => Math.Abs(md.S - s) > span * 0.6f)).Select(s => new Station(s, null))];
     }
 
     /// <summary>The middle of every motorway median the deck crosses (two carriageways within 40 m of each other along it).</summary>
-    private static List<float> Medians(Deck d, List<Obstacle> under)
+    private static List<Station> Medians(Deck d, List<Obstacle> under)
     {
-        var crossings = new List<float>();
+        var crossings = new List<(float S, Vector3 Dir)>();
         foreach (var o in under)
         {
             if (!o.Motorway) continue;
@@ -571,13 +602,22 @@ public static class BridgeBuilder
                 for (int j = 0; j + 1 < o.Line.Length; j++)
                     if (Cross(d.Line[i], d.Line[i + 1], o.Line[j], o.Line[j + 1]) is { } t
                         && d.Line[i].Y - o.Line[j].Y > Clearance)
-                        crossings.Add(d.Station[i] + (d.Station[i + 1] - d.Station[i]) * t);
+                    {
+                        var dir = (o.Line[j + 1] - o.Line[j]) with { Y = 0 };
+                        crossings.Add((d.Station[i] + (d.Station[i + 1] - d.Station[i]) * t, dir.Normalized()));
+                    }
         }
-        crossings.Sort();
-        var medians = new List<float>();
+        crossings.Sort((a, b) => a.S.CompareTo(b.S));
+        var medians = new List<Station>();
         for (int k = 0; k + 1 < crossings.Count; k++)
-            if (crossings[k + 1] - crossings[k] is > 4f and < 40f)
-                medians.Add((crossings[k] + crossings[k + 1]) * 0.5f);
+            if (crossings[k + 1].S - crossings[k].S is > 4f and < 40f)
+            {
+                // the pier's long axis along the carriageways (they run opposite ways: either sign will do)
+                var a = crossings[k].Dir;
+                var b = crossings[k + 1].Dir;
+                var axis = a.Dot(b) < 0 ? a - b : a + b;
+                medians.Add(new Station((crossings[k].S + crossings[k + 1].S) * 0.5f, axis.LengthSquared() < 1e-6f ? null : axis.Normalized()));
+            }
         return medians;
     }
 
@@ -593,15 +633,18 @@ public static class BridgeBuilder
     }
 
     /// <summary>The station itself, or the nearest one within a third of a span whose pier stands clear of the roads under the deck.</summary>
-    private static float? Clear(Deck d, float s, List<Obstacle> under)
+    private static float? Clear(Deck d, Station st, List<Obstacle> under)
     {
-        float reach = d.S.Span / 3f;
+        float s = st.S;
+        // a median pier stays in its median: no sliding along the deck onto a carriageway
+        float reach = st.Axis is null ? d.S.Span / 3f : 0f;
         for (float off = 0; off <= reach; off += 1f)
             for (int sgn = -1; sgn <= 1; sgn += 2)
             {
                 float at = s + sgn * off;
                 if (at < 2f || at > d.Length - 2f) continue;
-                var (p, side) = Sample(d, at);
+                var (p, deckSide) = Sample(d, at);
+                var side = st.Axis ?? deckSide;
                 var (across, alongHalf) = PierSize(d);
                 var along = new Vector3(side.Z, 0, -side.X);
                 bool blocked = false;
