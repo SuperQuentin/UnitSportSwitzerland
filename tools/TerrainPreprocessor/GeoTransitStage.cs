@@ -13,8 +13,9 @@ namespace UnitSport.Tools.Preprocessor;
 /// <c>shapes.txt</c> already draws each trip's path: a pattern's route is the shape most of its trips run, as Earth
 /// positions, and the game maps it onto the leaves' lanes in plan (<c>Traffic.MapBusLines</c>), as it maps a Swiss route.
 /// Each stop is placed on the shape in order (the nearest point past the last stop's), on the side its platform stands.
-/// The timetable is <see cref="Gtfs.Hour"/>'s representative weekday hour, unchanged. Heights: the geoid plus
-/// <see cref="GroundAboveGeoidM"/> (the lanes are matched in plan; a few tens of metres move a point under a millimetre).
+/// The timetable is <see cref="Gtfs.Hour"/>'s representative weekday hour, unchanged. Heights: the leaves' ground under each
+/// point (the game takes a lane only within a few metres of the route's height), the geoid plus <see cref="GroundAboveGeoidM"/>
+/// off the leaves.
 /// </para>
 /// <code>
 /// --cube-gtfs --cube-out REGION --gtfs ZIP --agency NAME [--lines 01,02,...] [--date yyyymmdd] [--hour 12]
@@ -29,7 +30,7 @@ public static partial class GeoTransitStage
     /// <summary>A pattern is kept when at least this many stops in a row lie on the built leaves.</summary>
     public const int MinStops = 5;
 
-    /// <summary>London's ground above the geoid, roughly (240–290 m): the route points' height.</summary>
+    /// <summary>London's ground above the geoid, roughly (240–290 m): a route point's height off the leaves.</summary>
     public const double GroundAboveGeoidM = 260;
 
     public static int Run(IReadOnlyList<string> args)
@@ -70,7 +71,26 @@ public static partial class GeoTransitStage
         int level = heights.Leaves.Count > 0 ? heights.Leaves[0].Level : 14;
         var built = heights.Leaves.ToHashSet();
         bool OnLeaves(double lat, double lon) => built.Contains(CubeKey.FromLatLon(lat, lon, level));
+        var tiles = new Dictionary<CubeKey, CubeTile?>();
+        // the leaf mesh's ellipsoidal height at a point (bilinear between its lattice vertices), null off the leaves
+        double? Ground(double lat, double lon)
+        {
+            var (f, u, v) = CubeSphere.FromLatLon(lat, lon);
+            var leaf = CubeKey.FromFace(f, u, v, level);
+            if (!tiles.TryGetValue(leaf, out var t)) tiles[leaf] = t = built.Contains(leaf) ? heights.Read(leaf) : null;
+            if (t == null) return null;
+            int last = t.Side - 1;
+            double x = Math.Clamp((u - leaf.U0) / leaf.Size * last, 0, last), y = Math.Clamp((v - leaf.V0) / leaf.Size * last, 0, last);
+            int i = Math.Min((int)x, last - 1), j = Math.Min((int)y, last - 1);
+            double fx = x - i, fy = y - j;
+            return (t.HeightAt(i, j) * (1 - fx) + t.HeightAt(i + 1, j) * fx) * (1 - fy) + (t.HeightAt(i, j + 1) * (1 - fx) + t.HeightAt(i + 1, j + 1) * fx) * fy;
+        }
 
+        if (heights.Leaves.Count > 0)
+        {
+            var mid = CubeSphere.ToGeodetic(heights.Leaves[0].Face, heights.Leaves[0].U0 + heights.Leaves[0].Size / 2, heights.Leaves[0].V0 + heights.Leaves[0].Size / 2);
+            Console.WriteLine($"  ground at a leaf's middle ({mid.LatDeg:F5}, {mid.LonDeg:F5}): {Ground(mid.LatDeg, mid.LonDeg):F2} m ellipsoidal");
+        }
         var keys = shortNames.Select(s => new Gtfs.LineKey(agency, s)).ToList();
         var feeds = Gtfs.ReadMany(gtfs, keys, Console.WriteLine);
         var result = new List<TransitLine>();
@@ -79,7 +99,7 @@ public static partial class GeoTransitStage
             if (feeds[k] is not { } feed) continue;
             int day = date > 0 ? date : Gtfs.TypicalDate(feed.FeedStart);
             var hr = Gtfs.Hour(feed, day, hour);
-            var line = BuildLine(keys[k], feed, hr, shapeOf, shapes, OnLeaves, $"{Path.GetFileName(gtfs)} {day} {hour:00}:00", out string? why, Console.WriteLine);
+            var line = BuildLine(keys[k], feed, hr, shapeOf, shapes, OnLeaves, $"{Path.GetFileName(gtfs)} {day} {hour:00}:00", out string? why, Console.WriteLine, Ground);
             if (line == null) { Console.WriteLine($"  line {keys[k].ShortName}: left out ({why})"); continue; }
             result.Add(line);
             Console.WriteLine($"  line {line.Number}: {line.Patterns.Count} patterns, {line.Trips.Count} trips in the hour, "
@@ -101,7 +121,7 @@ public static partial class GeoTransitStage
     /// <summary>One line: each direction's pattern on its trips' shape, the stops on it in order, the hour's trips. Null and why when a pattern cannot be placed.</summary>
     public static TransitLine? BuildLine(Gtfs.LineKey key, Gtfs.LineFeed feed, Gtfs.HourResult hr, IReadOnlyDictionary<string, string> shapeOf,
         IReadOnlyDictionary<string, List<(int Seq, double Lat, double Lon)>> shapes, Func<double, double, bool> onLeaves, string source, out string? why,
-        Action<string>? cutLog = null)
+        Action<string>? cutLog = null, Func<double, double, double?>? ground = null)
     {
         why = null;
         if (hr.Patterns.Count == 0) { why = "no trip in the hour"; return null; }
@@ -142,7 +162,7 @@ public static partial class GeoTransitStage
             for (int i = 0; i < route.Count; i++)
             {
                 if (i > 0) d += Metres(route[i - 1], route[i]);
-                pattern.Route.Add(new TransitRoutePoint(Ecef(route[i].Lat, route[i].Lon), Math.Round(d, 2)));
+                pattern.Route.Add(new TransitRoutePoint(Ecef(route[i].Lat, route[i].Lon, ground), Math.Round(d, 2)));
             }
             pattern.Spans.Add(new TransitRouteSpan(0, Math.Round(d, 2), TransitMatch.Matched));
             for (int s = 0; s < p2.Stops.Count; s++)
@@ -152,7 +172,7 @@ public static partial class GeoTransitStage
                 {
                     Id = p2.Stops[s].Place, Name = p2.Stops[s].Name, PlatformId = p2.Stops[s].Id, Platform = p2.Stops[s].Platform,
                     DistanceM = Math.Round(Math.Clamp(q.AlongM - first, 0, d), 2), Side = q.Side,
-                    Pos = Ecef(p2.Stops[s].Lat, p2.Stops[s].Lon),
+                    Pos = Ecef(p2.Stops[s].Lat, p2.Stops[s].Lon, ground),
                 });
             }
             line.Patterns.Add(pattern);
@@ -164,8 +184,8 @@ public static partial class GeoTransitStage
         return line;
     }
 
-    private static EcefPos Ecef(double lat, double lon) =>
-        new GeoPoint(lat, lon, (Egm2008.Available ? Egm2008.Undulation(lat, lon) : -36) + GroundAboveGeoidM).ToEcef();
+    private static EcefPos Ecef(double lat, double lon, Func<double, double, double?>? ground) =>
+        new GeoPoint(lat, lon, ground?.Invoke(lat, lon) ?? (Egm2008.Available ? Egm2008.Undulation(lat, lon) : -36) + GroundAboveGeoidM).ToEcef();
 
     private static IEnumerable<Dictionary<string, string>> Rows(ZipArchive zip, string name)
     {
