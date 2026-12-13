@@ -166,6 +166,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 () => generatedWorld || !GeneratedOff(args));
         if (leaves != null)
         {
+            // the region's venues and mapped shops (#2229), as every client loads them
+            Interiors.RegionLiving.Load(TerrainPaths.FindLeafDir());
             _earth = new Terrain.Earth.EarthWorld(leaves, origin) { BuildMeshes = false, CommitBudgetMs = commitBudgetMs };
             // what its tiles hold by name: the leaves' stand-ins over the region's files (interiors, the dressing services)
             _earth.Content = _earth.Source(source);

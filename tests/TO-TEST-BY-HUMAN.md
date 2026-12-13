@@ -47,6 +47,16 @@ London's leaves built with P5a (`--cube-profiles`, `--cube-roads --cube-osm ...`
 - [ ] At a lit junction downtown, a car head goes red straight to green with no red-and-amber, and the amber lasts about 3.3 s on a 50 km/h street. Once P5b or #2223 draws `FlashingDontWalk`, the walkers' heads go WALK → flashing hand → steady hand.
 - [ ] Next to Street View: a few junctions the build marked as inferred two-way stops (`control` with `source: inferred` in the JSON export) do have a STOP on the minor arm.
 
+## London, Ontario's living city: shops, venues, places, traffic, buses (PR [#2233](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2233), [#2229](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2229))
+
+The London leaves with P7a's files (`docs/notes/tools/geo-living.md`), started as above, Cartoon, `--date 2027-07-15 --time 12`.
+- [ ] Walk into shops on Dundas between Richmond and Wellington → a clothes shop sells clothes, a convenience store groceries, a pharmacy medicine (the OSM shop, not a random one); no real chain's name shown.
+- [ ] Walk into a restaurant, a pub and a cafe downtown → the venue's inside matches its kind.
+- [ ] Tab place search: "Wortley Village", "Westmount", "London" → each takes you there.
+- [ ] Watch traffic on Wellington Rd and a quiet street (Kensal Park) → the busy road clearly busier.
+- [ ] Wait at King at Wellington (`/tp 42.98437 -81.24483`) → buses stop there every few minutes, their number and destination on the front (1, 2, 13...), a plain livery with no London Transit logo; ride one to its next stops.
+- [ ] The same on a server with a second client → the same buses at the same places on both.
+
 ## London reachable from a normal launch ([#2237](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2237), [#2236](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2236))
 
 Once the coordinator has published London (`tools/publish-region.sh <london> D:/UnitSportSwitzerland/terrain_chunks_cube london`, `docs/notes/tools/region-publish.md`), start the game as usual from the menu, with no flags.

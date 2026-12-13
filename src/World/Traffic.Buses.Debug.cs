@@ -248,7 +248,7 @@ public partial class Traffic
             map.Line.Timetable.Running(now, _busRuns);
             foreach (var run in _busRuns)
             {
-                if (!BusService.Runs(run.Trip, BusSkyHourAt(map.Line.Timetable.ArriveAt(run, 0)))) continue;
+                if (!BusService.Runs(run.Trip, BusLocalHourAt(map.Line.Timetable.ArriveAt(run, 0), map.Line))) continue;
                 var place = map.Line.Timetable.Where(run, now);
                 float front = map.LaneOf(place.Distance);
                 if (float.IsNaN(front) || map.LegAt(front) is not var (leg, arc)) continue;
@@ -339,7 +339,7 @@ public partial class Traffic
             {
                 line.Timetable.Running(now, _busRuns);
                 foreach (var run in _busRuns)
-                    if (BusService.Runs(run.Trip, BusSkyHourAt(line.Timetable.ArriveAt(run, 0)))) running++;
+                    if (BusService.Runs(run.Trip, BusLocalHourAt(line.Timetable.ArriveAt(run, 0), line))) running++;
             }
             return running;
         }
@@ -386,7 +386,7 @@ public partial class Traffic
                 {
                     var run = new BusRun(j, r);
                     double at = tt.DepartAt(run, s);
-                    if (at < now - 30 || at > now + 3600 || !BusService.Runs(j, BusSkyHourAt(tt.ArriveAt(run, 0)))) continue;
+                    if (at < now - 30 || at > now + 3600 || !BusService.Runs(j, BusLocalHourAt(tt.ArriveAt(run, 0), line))) continue;
                     double late = lateOf.TryGetValue((line, j, r), out double l) ? l : 0;
                     int sched = (int)Math.Max(0, Math.Floor((at - now) / 60));
                     int expect = (int)Math.Max(0, Math.Floor((at + late - now) / 60));

@@ -58,7 +58,7 @@ public partial class CountdownBoard : Node3D
     public CountdownBoard() : this(StopTimes.Sample()) { }
 
     /// <summary>Whether a bus run runs (#2064's service by the sky's hour at its start): the countdown skips one thinned at night.</summary>
-    private static readonly Func<int, int, double, bool> Runs = static (_, trip, runStart) => BusService.Runs(trip, Traffic.BusSkyHourAt(runStart));
+    private static readonly Func<int, int, double, bool> Runs = static (_, trip, runStart) => BusService.Runs(trip, WorldClock.LocalOf(Traffic.BusSkyHourAt(runStart)));
 
     private long SkyMinute() => (long)Math.Floor(_skyHour() * 60.0);
 

@@ -1,0 +1,257 @@
+using Godot;
+using UnitSport.Core;
+using static UnitSport.Terrain.StopFurniture;
+
+namespace UnitSport.Terrain;
+
+/// <summary>An Ontario street-furniture piece (#2223).</summary>
+public enum OntarioPiece : byte
+{
+    /// <summary>A wooden distribution pole: crossarm, insulators, a secondary rack and a pole-top transformer.</summary>
+    WoodPole,
+    /// <summary>A wooden pole carrying a cobra-head LED light on a davit bracket.</summary>
+    WoodPoleLight,
+    /// <summary>A galvanised steel pole with one cobra-head arm.</summary>
+    LightSingle,
+    /// <summary>A galvanised steel pole with two arms, back to back (a median's).</summary>
+    LightTwin,
+    /// <summary>A fire hydrant.</summary>
+    Hydrant,
+    /// <summary>A crosswalk bollard at a kerb or refuge.</summary>
+    Bollard,
+    /// <summary>A generic bus-stop pole.</summary>
+    BusStopPole,
+}
+
+/// <summary>
+/// Ontario's street furniture (#2223, P6a of #2183): wooden utility poles with overhead lines, cobra-head LED street lights
+/// (on a wooden pole's davit, and on galvanised single and twin arms), hydrants, crosswalk bollards and a generic bus-stop
+/// pole. Each piece is a <see cref="StopFurniture.Part"/> list built once (origin at its foot, +Z towards the road) and
+/// meshed by <see cref="StopFurniture.Build"/>, cached: nothing here runs per frame. Dimensions: utility practice
+/// (CSA C22.3 No. 1 clearances, a 40 ft class-4 pole) and London's own streets (P0 survey of #2183); what no source
+/// confirms is listed in <c>docs/notes/tools/ontario-street-sources.md</c>. Placement in the world is not done yet: these
+/// are the models (the model viewer, World / Ontario furniture).
+/// </summary>
+public static class OntarioFurniture
+{
+    // ---- colours (sRGB) -------------------------------------------------------------------------
+
+    private static readonly Color Wood = new(0.40f, 0.33f, 0.25f), WoodDark = new(0.30f, 0.24f, 0.18f),
+        Porcelain = new(0.86f, 0.87f, 0.84f), Grey = new(0.55f, 0.58f, 0.56f), Galvanised = new(0.66f, 0.68f, 0.68f),
+        Lens = new(0.92f, 0.92f, 0.86f), Wire = new(0.12f, 0.12f, 0.13f), HydrantYellow = new(0.96f, 0.78f, 0.08f),
+        Cap = new(0.20f, 0.42f, 0.25f), Charcoal = new(0.22f, 0.23f, 0.24f), Reflective = new(0.95f, 0.95f, 0.92f),
+        White = new(0.95f, 0.95f, 0.93f), TransitBlue = new(0.10f, 0.30f, 0.62f), Concrete = new(0.62f, 0.61f, 0.58f);
+
+    // ---- dimensions (m) -------------------------------------------------------------------------
+
+    /// <summary>A 40 ft class-4 wooden pole set 1.8 m deep (10 % + 0.6 m): 10.4 m above ground, 28 cm at the ground, 20 cm at the top.</summary>
+    public const float PoleHeight = 10.4f, PoleFoot = 0.28f, PoleTop = 0.20f;
+
+    /// <summary>An 8 ft (2.44 m) crossarm 0.3 m under the top, three pin insulators on it.</summary>
+    public const float CrossarmLength = 2.44f, CrossarmDrop = 0.3f;
+
+    /// <summary>The secondary (house) rack, 2.5 m under the crossarm (CSA C22.3 No. 1 separations).</summary>
+    public const float RackDrop = 2.5f;
+
+    /// <summary>
+    /// A cobra head's mounting height on a wooden pole's davit (about 8 m, unverified) and on an arterial's steel pole (9.1 m with a
+    /// 2.4 m arm, the GTA lighting tables London's are assumed to match).
+    /// </summary>
+    public const float DavitHeight = 8.0f, SteelHeight = 9.1f;
+
+    /// <summary>An 8 ft (2.44 m) bracket arm reaching over the road.</summary>
+    public const float ArmReach = 2.44f;
+
+    /// <summary>A hydrant's barrel: 0.80 m tall.</summary>
+    public const float HydrantHeight = 0.80f;
+
+    private static readonly Part[][] All = Enum.GetValues<OntarioPiece>().Select(Build).ToArray();
+    private static readonly ArrayMesh?[] Meshes = new ArrayMesh?[All.Length];
+
+    /// <summary>The parts of a piece (shared, never changed).</summary>
+    public static IReadOnlyList<Part> Parts(OntarioPiece piece) => All[(int)piece];
+
+    /// <summary>A piece's mesh, built once.</summary>
+    public static ArrayMesh Mesh(OntarioPiece piece)
+    {
+        lock (Meshes) return Meshes[(int)piece] ??= StopFurniture.Build(All[(int)piece]);
+    }
+
+    /// <summary>A piece as a node with the shared materials.</summary>
+    public static MeshInstance3D Node(OntarioPiece piece)
+    {
+        var node = new MeshInstance3D { Name = piece.ToString(), Mesh = Mesh(piece) };
+        StopFurniture.Paint(node);
+        return node;
+    }
+
+    private static Part[] Build(OntarioPiece piece)
+    {
+        var p = new List<Part>();
+        switch (piece)
+        {
+            case OntarioPiece.WoodPole: WoodenPole(p, transformer: true, light: false); break;
+            case OntarioPiece.WoodPoleLight: WoodenPole(p, transformer: false, light: true); break;
+            case OntarioPiece.LightSingle: SteelPole(p, twin: false); break;
+            case OntarioPiece.LightTwin: SteelPole(p, twin: true); break;
+            case OntarioPiece.Hydrant: Hydrant(p); break;
+            case OntarioPiece.Bollard: Bollard(p); break;
+            case OntarioPiece.BusStopPole: BusStop(p); break;
+        }
+        return p.ToArray();
+    }
+
+    /// <summary>A pole as stacked boxes narrowing from <paramref name="foot"/> to <paramref name="top"/> wide.</summary>
+    private static void Tapered(List<Part> p, float height, float foot, float top, Color colour, int pieces = 4)
+    {
+        for (int k = 0; k < pieces; k++)
+        {
+            float y0 = height * k / pieces, y1 = height * (k + 1) / pieces;
+            float w = foot + (top - foot) * (k + 0.5f) / pieces;
+            p.Add(new Part(new Vector3(0, (y0 + y1) * 0.5f, 0), new Vector3(w, y1 - y0, w), colour));
+        }
+    }
+
+    private static void WoodenPole(List<Part> p, bool transformer, bool light)
+    {
+        Tapered(p, PoleHeight, PoleFoot, PoleTop, Wood);
+        // the crossarm across the line (along x), its braces, three pin insulators
+        float arm = PoleHeight - CrossarmDrop;
+        p.Add(new Part(new Vector3(0, arm, 0), new Vector3(CrossarmLength, 0.11f, 0.09f), WoodDark));
+        p.Add(new Part(new Vector3(-0.35f, arm - 0.25f, 0), new Vector3(0.6f, 0.04f, 0.03f), Grey, Pitch: 0f));
+        p.Add(new Part(new Vector3(0.35f, arm - 0.25f, 0), new Vector3(0.6f, 0.04f, 0.03f), Grey));
+        foreach (float x in (float[])[-1.05f, 0f, 1.05f])
+            p.Add(new Part(new Vector3(x, arm + 0.14f, 0), new Vector3(0.10f, 0.18f, 0.10f), Porcelain));
+        // the secondary rack: three spool insulators down the pole's line side
+        for (int k = 0; k < 3; k++)
+            p.Add(new Part(new Vector3(0, arm - RackDrop - k * 0.25f, -0.16f), new Vector3(0.07f, 0.07f, 0.10f), Porcelain));
+        if (transformer)
+        {
+            // a pole-top transformer can on the field side, its bushing up to the line
+            p.Add(new Part(new Vector3(0, arm - 1.3f, -0.42f), new Vector3(0.48f, 0.85f, 0.48f), Grey));
+            p.Add(new Part(new Vector3(0, arm - 0.80f, -0.42f), new Vector3(0.08f, 0.16f, 0.08f), Porcelain));
+        }
+        if (light) Cobra(p, DavitHeight, 1f, davit: true);
+        // the ground line: a scuffed collar
+        p.Add(new Part(new Vector3(0, 0.15f, 0), new Vector3(PoleFoot + 0.02f, 0.3f, PoleFoot + 0.02f), WoodDark));
+    }
+
+    private static void SteelPole(List<Part> p, bool twin)
+    {
+        // a round tapered galvanised pole on a concrete base
+        p.Add(new Part(new Vector3(0, 0.15f, 0), new Vector3(0.45f, 0.3f, 0.45f), Concrete));
+        p.Add(new Part(new Vector3(0, 0.35f, 0), new Vector3(0.34f, 0.1f, 0.34f), Galvanised));
+        Tapered(p, SteelHeight, 0.21f, 0.11f, Galvanised);
+        Cobra(p, SteelHeight, 1f, davit: false);
+        if (twin) Cobra(p, SteelHeight, -1f, davit: false);
+    }
+
+    /// <summary>
+    /// A cobra-head LED light at <paramref name="height"/> on an arm reaching <see cref="ArmReach"/> towards +Z
+    /// (<paramref name="side"/> 1) or -Z: a wooden pole's davit bracket rises from a clamp, a steel pole's arm leaves its top.
+    /// </summary>
+    private static void Cobra(List<Part> p, float height, float side, bool davit)
+    {
+        float rise = 0.6f, reach = ArmReach;
+        float baseY = davit ? height - rise : height - 0.25f;
+        if (davit) p.Add(new Part(new Vector3(0, baseY, side * 0.14f), new Vector3(0.16f, 0.22f, 0.08f), Grey));   // the clamp
+        // the arm: rising from the pole and levelling to the head
+        float len = MathF.Sqrt(reach * reach * 0.36f + rise * rise);
+        float pitch = -side * MathF.Atan2(rise, reach * 0.6f);   // a turn about x tips +Z down: the arm rises away from the pole
+        p.Add(new Part(new Vector3(0, baseY + rise * 0.5f, side * reach * 0.3f), new Vector3(0.06f, 0.06f, len), Galvanised, Pitch: pitch));
+        p.Add(new Part(new Vector3(0, baseY + rise, side * reach * 0.8f), new Vector3(0.06f, 0.06f, reach * 0.4f), Galvanised));
+        // the head: a flat grey shell, its lens underneath
+        float z = side * (reach + 0.25f);
+        p.Add(new Part(new Vector3(0, baseY + rise, z), new Vector3(0.32f, 0.11f, 0.70f), Grey));
+        p.Add(new Part(new Vector3(0, baseY + rise - 0.065f, z + side * 0.05f), new Vector3(0.26f, 0.02f, 0.46f), Lens));
+    }
+
+    private static void Hydrant(List<Part> p)
+    {
+        // the barrel on its ground flange, the bonnet and its nut, two hose nozzles and the pumper nozzle towards the road
+        p.Add(new Part(new Vector3(0, 0.04f, 0), new Vector3(0.34f, 0.08f, 0.34f), HydrantYellow));
+        p.Add(new Part(new Vector3(0, 0.38f, 0), new Vector3(0.24f, 0.62f, 0.24f), HydrantYellow));
+        p.Add(new Part(new Vector3(0, 0.38f, 0), new Vector3(0.20f, 0.62f, 0.27f), HydrantYellow));
+        p.Add(new Part(new Vector3(0, 0.72f, 0), new Vector3(0.28f, 0.06f, 0.28f), HydrantYellow));
+        p.Add(new Part(new Vector3(0, 0.77f, 0), new Vector3(0.18f, 0.06f, 0.18f), Cap));
+        p.Add(new Part(new Vector3(0, 0.82f, 0), new Vector3(0.05f, 0.05f, 0.05f), Cap));
+        foreach (float x in (float[])[-1f, 1f])
+            p.Add(new Part(new Vector3(x * 0.16f, 0.52f, 0), new Vector3(0.10f, 0.09f, 0.09f), Cap));
+        p.Add(new Part(new Vector3(0, 0.46f, 0.17f), new Vector3(0.14f, 0.14f, 0.10f), Cap));
+    }
+
+    private static void Bollard(List<Part> p)
+    {
+        // a charcoal steel post with a reflective band near its top
+        p.Add(new Part(new Vector3(0, 0.5f, 0), new Vector3(0.15f, 1.0f, 0.15f), Charcoal));
+        p.Add(new Part(new Vector3(0, 0.85f, 0), new Vector3(0.16f, 0.08f, 0.16f), Reflective));
+        p.Add(new Part(new Vector3(0, 1.02f, 0), new Vector3(0.12f, 0.04f, 0.12f), Charcoal));
+    }
+
+    private static void BusStop(List<Part> p)
+    {
+        // a square post, a white plate with a blue band and a bus drawn in blue, on both faces
+        p.Add(new Part(new Vector3(0, 1.4f, 0), new Vector3(0.06f, 2.8f, 0.06f), Galvanised));
+        p.Add(new Part(new Vector3(0, 2.45f, 0.04f), new Vector3(0.45f, 0.60f, 0.02f), White));
+        foreach (float face in (float[])[1f, -1f])
+        {
+            float z = 0.04f + face * 0.012f;
+            p.Add(new Part(new Vector3(0, 2.68f, z), new Vector3(0.45f, 0.14f, 0.005f), TransitBlue));
+            // the bus: body, windows strip, wheels
+            p.Add(new Part(new Vector3(0, 2.38f, z), new Vector3(0.30f, 0.20f, 0.005f), TransitBlue));
+            p.Add(new Part(new Vector3(0, 2.42f, z + face * 0.002f), new Vector3(0.26f, 0.06f, 0.004f), White));
+            foreach (float x in (float[])[-0.09f, 0.09f])
+                p.Add(new Part(new Vector3(x, 2.27f, z + face * 0.002f), new Vector3(0.05f, 0.05f, 0.004f), Charcoal));
+        }
+    }
+
+    /// <summary>
+    /// Overhead lines between two poles <paramref name="span"/> apart along x: the three primaries off the crossarm and the
+    /// secondaries off the rack, each a sagging chain of thin boxes (Pitch turns about x, so the chain is built along z).
+    /// </summary>
+    private static List<Part> Lines(float span)
+    {
+        var p = new List<Part>();
+        float arm = PoleHeight - CrossarmDrop + 0.24f;
+        (float X, float Y, float Sag)[] wires = [(-1.05f, arm, 0.6f), (0f, arm, 0.6f), (1.05f, arm, 0.6f)];
+        var all = wires.Concat(Enumerable.Range(0, 3).Select(k => (0f, PoleHeight - CrossarmDrop - RackDrop - k * 0.25f, 0.9f))).ToList();
+        const int pieces = 8;
+        foreach (var (x, y, sag) in all)
+            for (int k = 0; k < pieces; k++)
+            {
+                float t0 = (float)k / pieces, t1 = (float)(k + 1) / pieces;
+                float y0 = y - 4 * sag * t0 * (1 - t0), y1 = y - 4 * sag * t1 * (1 - t1);
+                float z0 = span * t0, z1 = span * t1, len = MathF.Sqrt((z1 - z0) * (z1 - z0) + (y1 - y0) * (y1 - y0));
+                p.Add(new Part(new Vector3(x, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f), new Vector3(0.025f, 0.025f, len), Wire,
+                    Pitch: MathF.Atan2(y0 - y1, z1 - z0)));
+            }
+        return p;
+    }
+
+    [Showcase("World", "Ontario furniture")]
+    public static IEnumerable<(string Name, Func<Node3D> Make)> Showcase()
+    {
+        foreach (var piece in Enum.GetValues<OntarioPiece>())
+            yield return (piece.ToString(), () => Node(piece));
+        // a residential street's line: three poles 35 m apart with their lines (crossarms across the line), a light on the middle one
+        yield return ("Pole line", () =>
+        {
+            const float span = 35f;
+            var root = new Node3D { Name = "PoleLine" };
+            for (int k = 0; k < 3; k++)
+            {
+                var pole = Node(k == 1 ? OntarioPiece.WoodPoleLight : OntarioPiece.WoodPole);
+                // the crossarm (x) lies across the line, which runs along z: the poles stand on z
+                pole.Position = new Vector3(0, 0, k * span);
+                root.AddChild(pole);
+            }
+            for (int k = 0; k < 2; k++)
+            {
+                var lines = new MeshInstance3D { Name = $"Lines{k}", Mesh = StopFurniture.Build(Lines(span)), Position = new Vector3(0, 0, k * span) };
+                StopFurniture.Paint(lines);
+                root.AddChild(lines);
+            }
+            return root;
+        });
+    }
+}

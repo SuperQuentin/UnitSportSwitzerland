@@ -396,10 +396,10 @@ public enum PointPropType : byte
     TramStop = 9,        // a tram stop's sign beside its track (#1057), facing the arriving trams: they stop with their front at it
     BusStop = 10,        // a timetabled line's stop (#2064): its totem behind the kerb (#2071), facing the arriving buses: they stop with their front at it
     StopFurniture = 11,  // a stop's shelter, bench or bin (#2071); Variant: the StopPiece, its front (+Z) towards the road
-    // 12 is #2223's OtmSign
+    OtmSign = 12,        // an Ontario sign (#2223): STOP, YIELD, MAXIMUM, ONE WAY, a street-name blade ...; Variant: OtmSigns (kind, or SpeedBase + km/h / 10)
     // an Ontario pedestrian crossover (#2231, HTA s. 140; OTM Book 15): at the middle of its walk line on the road, facing along it
     // (Heading), Height its length kerb to kerb; Variant: PxoVariant (type A-D, beacons). Drivers stop for a walker on it and do
-    // not go on until the walker has left the roadway; the yield line lies PxoRules.YieldLineM before it. Drawn by nothing yet.
+    // not go on until the walker has left the roadway; the yield line lies PxoRules.YieldLineM before it. Drawn by #2223 (its signs, ladder and yield line).
     Pxo = 13,
 }
 

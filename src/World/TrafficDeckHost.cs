@@ -131,7 +131,7 @@ public partial class TrafficDeckHost : Node3D, IDeckHost
         for (int k = 0; k < times.Length; k++) _arrive[k] = times[k] + repeat * tt.Period;
         var badge = new World.Stops.LineBadge(line.Number.Length > 0 ? line.Number : line.Name, line.Colour, line.TextColour);
         return World.Stops.LiveTrip.View(badge, line.Destination(trip), line.StopNames, _arrive, next, delay, now, ConnectionsOf(line),
-            World.Stops.StopTimes.HourClock(Traffic.BusSkyHourAt(now)));
+            World.Stops.StopTimes.HourClock(Traffic.BusLocalHourAt(now, line)));
     }
 
     private static World.Stops.LineBadge[] ConnectionsOf(BusLine line)
