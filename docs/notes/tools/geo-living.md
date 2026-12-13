@@ -2,7 +2,10 @@
 
 Three stages fill a region built from OSM (London, Ontario) with what the Swiss build takes from
 swissTLM3D, GWR and the SBB/TPG feeds. Each writes a file into the leaf dir, read back by the stage
-itself, and the game reads it beside the leaves (`Interiors/RegionLiving`, `TerrainPaths.FindTransitDir`).
+itself. The game reads them from the leaf folder and from every `regions/<name>/` under it (#2237's layout:
+London ships beside Switzerland as `<leaves>/regions/london/`), appended: `Interiors/RegionLiving.Load`
+(venues, shops, counts) and `TerrainPaths.FindTransitDirs` (the tiles' `transit_lines.json`, then each region's,
+a line id once).
 
 | stage | file | game |
 |---|---|---|
@@ -36,6 +39,13 @@ itself, and the game reads it beside the leaves (`Interiors/RegionLiving`, `Terr
 
 ## Open
 
-- Bus service hours and night thinning still on the Swiss hour until P4's local time (#2219) lands.
+- Bus hours: `Traffic.BusLocalHourAt`, the zone of the line's first stop (P4's rules profile): London's service day
+  and night thinning on Toronto time, on the server too. Under the fixed sun (shots, checks) every zone reads Swiss,
+  so `--time` is the hour the buses see.
+- Routes stand on the leaf mesh (bilinear on the leaf lattice): `MapBusLine` takes a lane only within 6 m of the
+  route's height, and a flat geoid + 260 m left most of London unmapped.
+- `--buscheck` at King and Wellington (headless, `--traffic 40`): 59 patterns, 17 buses; 180 s: 31 arrivals, worst
+  36.7 s late, none early, none missed, none stuck (the full 600 s killed twice by the guard's free-memory floor).
+  961 of 1 835 stops on a mapped piece; the rest past the lane graph round the camera.
 - Lines 35/36 and the rest of the cut lines come back with a bigger region.
 - A real generic livery (today: the catalog operator's plain one).
