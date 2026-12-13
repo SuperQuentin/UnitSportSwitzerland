@@ -7,6 +7,15 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Swiss street lights by settlement class (PR [#2260](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2260), [#2252](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2252))
+
+In a window, Cartoon, on the western region (`--chunks D:/UnitSportSwitzerland/terrain_chunks`), `--date 2027-07-15`, your own settings.
+- [ ] Walk Geneva's Vieille Ville (`--at 2500390,1117428`) by day, then `/time set 23:00` → round lanterns on cables across the lanes and on black wall arms; candelabra on the wider streets; at night the lenses glow warm and lay soft pools on the ground; nothing floats or stands in a wall.
+- [ ] Servette (`/tp 2499525 1118847`), Jussy (`/tp 2509685 1121198`) and Ovronnaz (`/tp 2584151 1110455`) → grey LED poles on city streets, concrete poles in Jussy, wooden poles in Ovronnaz, none on the roads between villages; no pole in a doorway, a driveway, a zebra or a bus stop.
+- [ ] Walk and drive a car into a pole → it stops you, on a server too; a bot walks round it.
+- [ ] A phone (Very low) → no street lights drawn, nothing else changed; Low/High → lamps appear about 250 m / 450 m away, no pop you find ugly.
+- [ ] A Quest at night in the Vieille Ville → the pools of light look right in both eyes (no doubled or swimming pools).
+
 ## London's Ontario houses (PR [#2227](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2227), [#2226](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2226))
 
 In a window, Cartoon, summer day, on London's leaves stamped Ontario (`--cube-profiles`) and built with this branch's buildings stage: `--frame earth --leaves <london_cube> --chunks <an empty folder beside a cube_global junction> --at 43.006,-81.245 --date 2027-07-15 --time 14`.
