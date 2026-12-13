@@ -64,9 +64,17 @@ public static partial class TileRewriter
         }
         // a marking cut to the core's surface: none drawn off the road (the user, Oct 17)
         List<Vec2> ClipToCore(List<Vec2> pts) => ClipToRing(pts, core.Outline, core.Mouths);
+        // #2242: at far-side lights (Ontario) a crossride (OTM Book 18 s. 4.4.2, Fig. 4.37): no coloured surface where cars cross,
+        // its edges white elephant's feet, 0.5 m squares 0.5 m apart, in place of the yellow dashes
+        bool crossride = plan is { FarSide: true };
+        float edge = crossride ? Crossride.Foot : BikePlanner.LineWidth;
+        PaintType EdgeType = crossride ? PaintType.WhiteDashed : PaintType.YellowDashed;
+        uint EdgeRgba = crossride ? PaintEmitter.White : PaintEmitter.Yellow;
+        float EdgeDash = crossride ? Crossride.Foot : BikePlanner.JunctionDash;
         void Line(List<Vec2> pts, PaintType type, uint rgba, float width, float dash)
         {
             if (pts.Count < 2) return;
+            if (crossride && type == PaintType.BikeCrossing) return;
             Get(paint, home).Add(new RoadPaint
             {
                 Shape = PaintShape.Polyline, Type = type, Rgba = rgba, Width = width, Dash = dash, Gap = dash,
@@ -115,8 +123,8 @@ public static partial class TileRewriter
             }
             // each line half its width inside the lane's edge (OffsetLine moves to the right of the way: the left edge right, the
             // right edge left; the other way round a lane along a kerb had its line half off the road, J7 north-east)
-            Line(ClipToCore(Inset(left, lw * 0.5)), PaintType.YellowDashed, PaintEmitter.Yellow, lw, BikePlanner.JunctionDash);
-            Line(ClipToCore(Inset(right, -lw * 0.5)), PaintType.YellowDashed, PaintEmitter.Yellow, lw, BikePlanner.JunctionDash);
+            Line(ClipToCore(Inset(left, edge * 0.5)), EdgeType, EdgeRgba, edge, EdgeDash);
+            Line(ClipToCore(Inset(right, -edge * 0.5)), EdgeType, EdgeRgba, edge, EdgeDash);
             double length = Length(centre);
             // red on the half or halves where cars cross it in conflict (the old layout's rule, #682; the user, Oct 17); without lights
             // only along the main road (Oct 17: none across it, Sion 2505948,1137484)
@@ -135,8 +143,8 @@ public static partial class TileRewriter
             if (from?.Mouth.Strips.FirstOrDefault(x => x.Id == c.FromId) is not { Kind: StripKind.BikeLane, Way: StripWay.In, Moves: SignalMoves.Right }) continue;
             if (jp.Arms.FirstOrDefault(x => x.Arm == c.ToArm) is not { Normal.CarriesBikesAway: true }) continue;
             if (c.Centre.Count < 2) continue;
-            Line(ClipToCore(Inset(c.Left, lw * 0.5)), PaintType.YellowDashed, PaintEmitter.Yellow, lw, BikePlanner.JunctionDash);
-            Line(ClipToCore(Inset(c.Right, -lw * 0.5)), PaintType.YellowDashed, PaintEmitter.Yellow, lw, BikePlanner.JunctionDash);
+            Line(ClipToCore(Inset(c.Left, edge * 0.5)), EdgeType, EdgeRgba, edge, EdgeDash);
+            Line(ClipToCore(Inset(c.Right, -edge * 0.5)), EdgeType, EdgeRgba, edge, EdgeDash);
             double length = Length(c.Centre);
             if (plan is not null)
                 foreach (var (f, t) in RedRuns(Conflicts(c.Centre, GroupOf(c.FromArm, SignalMoves.Right, bike: true)).Select(h => h.At / length).ToList()))
@@ -223,8 +231,8 @@ public static partial class TileRewriter
             var reds = plan is null && !AlongMain(a.Arm, b.Arm) ? [] : RedRuns(Conflicts(run, riders).Select(h => h.At / runLength).ToList());
             foreach (var (from, to) in reds)
                 Line(Cut(run, from * runLength, to * runLength), PaintType.BikeCrossing, PaintEmitter.Red, (float)(width - 2 * lw - 2 * RedInset), 0);
-            Line(OffsetLine(run, width * 0.5 - lw * 0.5), PaintType.YellowDashed, PaintEmitter.Yellow, lw, BikePlanner.JunctionDash);
-            Line(OffsetLine(run, -(width * 0.5 - lw * 0.5)), PaintType.YellowDashed, PaintEmitter.Yellow, lw, BikePlanner.JunctionDash);
+            Line(OffsetLine(run, width * 0.5 - edge * 0.5), EdgeType, EdgeRgba, edge, EdgeDash);
+            Line(OffsetLine(run, -(width * 0.5 - edge * 0.5)), EdgeType, EdgeRgba, edge, EdgeDash);
             stats.PathCrossings++;
             // the riders' way straight on (the user, #971): from A's path at its mouth over this crossing to B's
             var (centreA, _) = secA.PathBand(right: true)!.Value;
@@ -488,5 +496,11 @@ public static partial class TileRewriter
             if (dd < near) { near = dd; best = i; }
         }
         return v[best * 3 + 1];
+    }
+
+    /// <summary>A crossride's elephant's feet (#2242, OTM Book 18 s. 4.4.2: 0.4 to 0.6 m squares, as far apart): 0.5 m.</summary>
+    private static class Crossride
+    {
+        public const float Foot = 0.5f;
     }
 }

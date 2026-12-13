@@ -401,6 +401,9 @@ public enum PointPropType : byte
     // (Heading), Height its length kerb to kerb; Variant: PxoVariant (type A-D, beacons). Drivers stop for a walker on it and do
     // not go on until the walker has left the roadway; the yield line lies PxoRules.YieldLineM before it. Drawn by #2223 (its signs, ladder and yield line).
     Pxo = 13,
+    // a piece of Ontario street furniture (#2242) RoadGen placed along a street, its front (+Z) towards the road; Variant: the piece
+    // (StreetPieces) and StreetPieces.Wired when overhead lines run to it from the wooden pole before it in the tile's list
+    StreetFurniture = 14,
 }
 
 /// <summary>A prop at one point: a sign on a pole. Y is its foot on the ground.</summary>
@@ -562,6 +565,12 @@ public sealed class RoadTile
     /// <summary>#2063 phase 6: railway signals (section <c>RSIG</c>); the blocks between them are built at runtime.</summary>
     public List<RailSignal> RailSignals { get; init; } = new();
 
+    /// <summary>
+    /// #2242: the street names on the tile's name blades (section <c>STNM</c>), each blade's index in its prop's flags
+    /// (<see cref="OtmSigns.NameOf"/>).
+    /// </summary>
+    public List<string> Names { get; init; } = new();
+
     /// <summary>The same records (shared, not copied) under another tile name: a leaf's stand-in tile (#1510). A new list goes here too.</summary>
     public RoadTile WithId(TileId id) => new()
     {
@@ -569,7 +578,7 @@ public sealed class RoadTile
         PointProps = PointProps, LinearProps = LinearProps, AreaProps = AreaProps, Signals = Signals, Approaches = Approaches,
         Transitions = Transitions, Parking = Parking, JunctionPaths = JunctionPaths, CatenarySupports = CatenarySupports,
         CatenaryWires = CatenaryWires, Switches = Switches, Stations = Stations, Platforms = Platforms,
-        RailSignals = RailSignals, Profile = Profile,
+        RailSignals = RailSignals, Profile = Profile, Names = Names,
     };
 }
 

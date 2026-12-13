@@ -248,6 +248,13 @@ public partial class ServerWorld : Node3D, IOriginContainer
         AddChild(_npcs = World.RaceNpcs.CreateServer(_spawner, _players));
         // bots (#837): bodies the server runs itself, through the same spawner
         AddChild(Bots.BotDirector.CreateServer(_spawner, _players));
+        // on the leaves a bot's route is the leaves' roads (#2239: London's), as a race's below
+        if (_earth is { } botEarth)
+            Bots.BotDriving.LeafRoads = key =>
+            {
+                botEarth.Leaves.Reach(key);
+                return botEarth.Leaves.Get(key)?.Roads;
+            };
 
         // vehicles standing in the world; the server spawns and removes them for everyone
         _vehicles = Vehicles.VehicleManager.Create(this, null, origin);

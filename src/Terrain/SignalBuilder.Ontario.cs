@@ -36,6 +36,9 @@ public static partial class SignalBuilder
     /// above the walk at least (s.5.7 p.164), m.
     /// </summary>
     private const float NaPedHalfWidth = 0.32f, NaPedHalfHeight = 0.19f, NaPedDepth = 0.2f, NaPedFigureX = 0.16f, NaPedLower = 2.75f;
+
+    /// <summary>The countdown's two numerals: their middle right of the head's centre, and their quad's half width and height (135 mm digits), m.</summary>
+    public const float NaCountdownX = 0.16f, NaCountdownHalfWidth = 0.11f, NaCountdownHalfHeight = 0.085f;
     /// <summary>
     /// An accessible push button (OTM Book 12 s.5.7 "Pushbutton Location" p.165, Book 15 s.2.1.4: 1.1 m above the ground at most,
     /// within 1.5 m of the kerb, its tactile arrow along the crossing) and its sign plate above it, m.
@@ -266,5 +269,60 @@ public static partial class SignalBuilder
         if (!cap) return;
         // (wound to face along the axis; the road material is two-sided)
         Polygon(vertices, colors, uvs, uv2s, indices, colour, end);
+    }
+
+    // ---- a crossover's overhead arms (#2242) ---------------------------------------------------
+
+    /// <summary>An overhead crossover pole's side, its arm's, its reach past the kerb, how far before the crosswalk it stands, m.</summary>
+    public const float PxoPole = 0.20f;
+    private const float PxoPoleOut = 0.9f, PxoPoleBefore = 2.5f;
+
+    /// <summary>
+    /// One overhead arm of a Level 1 (Type A) or Type B crossover: its pole's foot and top, the arm's end, the sign's centre, the way it
+    /// faces (the arriving drivers) and their right, and its flashers' lamp centres (Type A: one 300 mm beacon past each end of
+    /// the X; Type B: the rectangular pair under the Ra-5).
+    /// </summary>
+    public readonly record struct PxoOverhead(Vector3 Foot, float Top, Vector3 ArmEnd, Vector3 Sign, Vector3 Front, Vector3 Right, bool Level1, Vector3[] Lamps);
+
+    /// <summary>
+    /// A crossover's overhead arms (OTM Book 15 Tables 10 and 11; O.Reg. 402/15 s. 3-4): for each way its traffic goes, a pole
+    /// <see cref="PxoPoleOut"/> behind the arriving drivers' kerb, <see cref="PxoPoleBefore"/> before the crosswalk (clear of the
+    /// ground assembly), its arm reaching over their half (over the whole road when one-way), the sign over its middle with its
+    /// lower edge <see cref="OtmSigns.OverheadClear"/> over the road. None for Types C and D.
+    /// </summary>
+    public static List<PxoOverhead> PxoOverheads(RoadPointProp p)
+    {
+        var list = new List<PxoOverhead>();
+        if (!PxoVariant.HasOverhead(p.Variant)) return list;
+        bool level1 = PxoVariant.Type(p.Variant) == PxoVariant.TypeA;
+        float s = Mathf.Sin(p.Heading), cs = Mathf.Cos(p.Heading);
+        var c = new Vector3(p.X, p.Y, p.Z);
+        var w = new Vector3(-s, 0, -cs);
+        var r = new Vector3(cs, 0, -s);
+        float half = p.Height * 0.5f;
+        bool oneWay = PxoVariant.IsOneWay(p.Variant);
+        foreach (int way in (ReadOnlySpan<int>)[1, -1])
+        {
+            if (!PxoVariant.Carries(p.Variant, way)) continue;
+            var travel = r * way;
+            var driverRight = -w * way;
+            var foot = c - travel * ((float)PxoRules.CrosswalkM * 0.5f + PxoPoleBefore) + driverRight * (half + PxoPoleOut);
+            float signH = level1 ? OtmSigns.OverheadXHeight : OtmSigns.PxoHeight;
+            float signY = p.Y + OtmSigns.OverheadClear + signH * 0.5f;
+            float top = signY + signH * 0.5f + 0.25f;
+            float reach = PxoPoleOut + (oneWay ? half : half * 0.5f);
+            var sign = foot - driverRight * reach + Vector3.Up * (signY - foot.Y);
+            var armEnd = foot - driverRight * (reach + (level1 ? OtmSigns.OverheadXWidth * 0.5f + OtmSigns.OverheadBeaconOff + OtmSigns.OverheadLamp : OtmSigns.PxoWidth * 0.5f))
+                + Vector3.Up * (top - foot.Y);
+            var front = -travel;
+            var right = new Vector3(front.Z, 0, -front.X);
+            Vector3[] lamps = level1
+                ? [sign - right * (OtmSigns.OverheadXWidth * 0.5f + OtmSigns.OverheadBeaconOff + OtmSigns.OverheadLamp * 0.5f) + front * 0.12f,
+                   sign + right * (OtmSigns.OverheadXWidth * 0.5f + OtmSigns.OverheadBeaconOff + OtmSigns.OverheadLamp * 0.5f) + front * 0.12f]
+                : [sign + Vector3.Down * (signH * 0.5f + 0.12f) - right * 0.17f + front * 0.04f,
+                   sign + Vector3.Down * (signH * 0.5f + 0.12f) + right * 0.17f + front * 0.04f];
+            list.Add(new PxoOverhead(foot, top, armEnd, sign, front, right, level1, lamps));
+        }
+        return list;
     }
 }

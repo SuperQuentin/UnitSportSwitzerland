@@ -91,6 +91,18 @@ A stand-in Partner (peer 2, a body that stands still) replaces a friend where on
 map (glacier look, Höhenfeuer, lake fireworks, echoes, slopes and forest for the world events) or a headset says so in its text and stays
 in the TO-TEST list. Quick check: `--playtest --playtest-smoke ...` with the adv3 flags (`tools/lib/checkmap.txt`).
 
+### The London set (`london-*`, #2239)
+
+`src/Playtest/Scenarios/LondonScenarios.cs`, category "London, Ontario (#2183)": the Ontario slice judged in one game before it
+ships (P7's done bar): driving downtown through the far-side lights, an all-way stop (OSM `stop=all`, 1 km north of downtown), a
+right on red, riding an LTC bus from King and Wellington, walking Dundas St into a shop, Old East Village's houses, the Thames
+bridges at the Forks, the region's north-east edge, Toronto time on the phone. `tools/playtest.sh london` (`london retest`)
+builds and starts the batch downtown with `--playtest-only london-`. Every scenario runs offline on the built region
+`E:/UnitSportSwitzerland/ontario/london` (`LondonScenarios.Leaves`; its `terrain_chunks` sibling holds only a `cube_global`
+junction to the globe), real sun at `--time 18` (Swiss), which is noon in Toronto in July. Build the region with
+`tools/build-london.sh` (#2237) plus P7a's `--cube-counts` and `--cube-gtfs` (`tools/geo-living`). Bots in London are a two-client
+check, not a scenario: `tools/botlondoncheck.sh`.
+
 ## Ledger
 
 `tests/playtests/<id>.json`, one file per scenario (no merge conflicts between people): verdict,
