@@ -78,7 +78,8 @@ public static class StreetLightPlan
         if (roads == null || roads.Segments.Count == 0) return null;
         var map = SettlementMap.For(buildings, roads.Id);
         var grid = new FootprintGrid(buildings);
-        var slots = KerbSlots.FromTile(roads, map, grid.Solids > 0 ? grid.Near : null);
+        // the kerb lamps spaced by the map with its holes filled; the old town's cables and arms by the tile's own classes
+        var slots = KerbSlots.FromTile(roads, StreetLamps.Map(map), grid.Solids > 0 ? grid.Near : null);
         if (doors != null)
             foreach (var d in doors)
                 if (d.Width > 0) slots.BlockDoor(d.Position.X, d.Position.Z, d.Outward.X, d.Outward.Z, d.Width, d.Vehicle);

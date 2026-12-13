@@ -120,6 +120,55 @@ public sealed class SettlementMap
         return new SettlementMap(tile, cells);
     }
 
+    /// <summary>A map from its cells, row by row from the north-west (<see cref="Side"/>² of them): tests and tools.</summary>
+    public static SettlementMap FromCells(TileId tile, SettlementClass[] cells)
+    {
+        if (cells.Length != Side * Side) throw new ArgumentException($"{Side * Side} cells, got {cells.Length}");
+        return new SettlementMap(tile, (SettlementClass[])cells.Clone());
+    }
+
+    /// <summary>
+    /// This map with its holes filled: a cell not <paramref name="kept"/> takes the most common kept class of its 8
+    /// neighbours when at least <paramref name="least"/> of them are kept (ties: the higher class), <paramref name="passes"/>
+    /// times. The street lights read it (#2252): slab blocks in wide lawns leave 25 m cells of a city classed as hamlet or
+    /// open country, and a street through them went dark for a block.
+    /// </summary>
+    public SettlementMap Filled(Func<SettlementClass, bool> kept, int least = 4, int passes = 2)
+    {
+        var cur = (SettlementClass[])_cells.Clone();
+        Span<int> votes = stackalloc int[8];
+        for (int pass = 0; pass < passes; pass++)
+        {
+            var next = (SettlementClass[])cur.Clone();
+            bool changed = false;
+            for (int r = 0; r < Side; r++)
+                for (int c = 0; c < Side; c++)
+                {
+                    if (kept(cur[r * Side + c])) continue;
+                    votes.Clear();
+                    int n = 0;
+                    for (int dr = -1; dr <= 1; dr++)
+                        for (int dc = -1; dc <= 1; dc++)
+                        {
+                            int rr = r + dr, cc = c + dc;
+                            if ((dr == 0 && dc == 0) || rr < 0 || cc < 0 || rr >= Side || cc >= Side) continue;
+                            var k = cur[rr * Side + cc];
+                            if (!kept(k)) continue;
+                            votes[(int)k]++;
+                            n++;
+                        }
+                    if (n < least) continue;
+                    int best = 0;
+                    for (int k = 1; k < 8; k++) if (votes[k] >= votes[best]) best = k;
+                    next[r * Side + c] = (SettlementClass)best;
+                    changed = true;
+                }
+            cur = next;
+            if (!changed) break;
+        }
+        return new SettlementMap(Tile, cur);
+    }
+
     /// <summary>The class of a cell (row north to south, column west to east).</summary>
     public SettlementClass Cell(int row, int col) => _cells[Math.Clamp(row, 0, Side - 1) * Side + Math.Clamp(col, 0, Side - 1)];
 

@@ -86,6 +86,25 @@ public class KerbSlotsTests
     }
 
     [Fact]
+    public void LampsFillTheHolesOfALitArea()
+    {
+        // a city quarter with a hamlet cell and an open 2x2 lawn inside it, and open country beyond column 20
+        var cells = new SettlementClass[SettlementMap.Side * SettlementMap.Side];
+        for (int r = 0; r < SettlementMap.Side; r++)
+            for (int c = 0; c < SettlementMap.Side; c++)
+                cells[r * SettlementMap.Side + c] = c < 20 ? SettlementClass.CityResidential : SettlementClass.OpenCountry;
+        cells[5 * SettlementMap.Side + 5] = SettlementClass.Hamlet;
+        foreach (var (r, c) in new[] { (10, 10), (10, 11), (11, 10), (11, 11) }) cells[r * SettlementMap.Side + c] = SettlementClass.OpenCountry;
+        var lit = StreetLamps.Map(SettlementMap.FromCells(Tile, cells));
+        Assert.Equal(SettlementClass.CityResidential, lit.Cell(5, 5));
+        Assert.Equal(SettlementClass.CityResidential, lit.Cell(10, 10));
+        Assert.Equal(SettlementClass.CityResidential, lit.Cell(11, 11));
+        // the town's edge stays where it is: past it, open country keeps its dark roads
+        Assert.Equal(SettlementClass.OpenCountry, lit.Cell(15, 21));
+        Assert.Equal(SettlementClass.OpenCountry, lit.Cell(15, 30));
+    }
+
+    [Fact]
     public void DoorsAndDrivewaysAreKeptClear()
     {
         var slots = KerbSlots.FromTile(Street(), SettlementMap.Uniform(Tile, SettlementClass.CityResidential));

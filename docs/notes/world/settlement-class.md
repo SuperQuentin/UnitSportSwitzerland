@@ -54,6 +54,10 @@ Rules in order (`Classify`):
   year. So the old share is over *known-year area* and the bar is 1920, not 1900: much of Geneva's
   Vieille Ville is dated 1919. The tile is not enough to tell an old town in a city from an old village.
   The mean storeys and the density make that call.
+- **Holes:** slab blocks in wide lawns leave single 25 m cells of a city classed as hamlet or open
+  country. A reader that needs a continuous area fills them: `SettlementMap.Filled(kept, least, passes)`
+  gives a cell not kept the most common kept class of its 8 neighbours when at least `least` are kept.
+  The street lights use it (`StreetLamps.Map`); the raw map is unchanged for everyone else.
 
 ## Measured (the western region on D:, 2494-2587 / 1108-1162)
 

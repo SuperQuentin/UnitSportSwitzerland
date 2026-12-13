@@ -620,6 +620,12 @@ public static class StreetLamps
     };
 
     /// <summary>
+    /// The map the lamps are spaced by: the tile's classes with the unlit holes of a lit area filled
+    /// (<see cref="SettlementMap.Filled"/>), so a street through a city's lawns or a gap between houses keeps its rhythm.
+    /// </summary>
+    public static SettlementMap Map(SettlementMap map) => map.Filled(c => SpacingFor(c) > 0);
+
+    /// <summary>
     /// The request for one pass: <paramref name="wide"/> the chains at least <see cref="StaggerFrom"/> wide (staggered), else
     /// the narrower ones (one side). The walkway is the allocator's default, so a pole stands on a 2 m sidewalk (a stricter
     /// 1.2 m left every such sidewalk unlit: Geneva's residential streets and Jussy's village road, #2252).
