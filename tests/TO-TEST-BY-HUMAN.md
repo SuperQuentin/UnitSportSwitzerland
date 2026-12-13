@@ -40,6 +40,13 @@ In a window on London's stamped leaves (`--frame earth --leaves E:/UnitSportSwit
 - [ ] `/time` → "It is 12:xx Toronto time (18:xx Swiss time)"; `/time set 15:00` → the phone reads 15:00.
 - [ ] Fly back toward Switzerland with `/tp` to Geneva → the phone reads Swiss time again, as before.
 
+## London's junction control: stops, lights, PXOs ([#2232](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2232), [#2231](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2231))
+
+London's leaves built with P5a (`--cube-profiles`, `--cube-roads --cube-osm ...`, `--cube-network`, as in `docs/notes/tools/junction-control.md`), launched as for the roads above, `--date 2027-07-15 --time 12`. The stop rows look like give-way teeth until #2223, and no traffic obeys them until P5b (#2230).
+- [ ] At a residential street meeting a tertiary road (e.g. 43.0109,-81.3021), the residential arm has a row across its lane about 1.5 m short of the through road, and the through road has none.
+- [ ] At a lit junction downtown, a car head goes red straight to green with no red-and-amber, and the amber lasts about 3.3 s on a 50 km/h street. Once P5b or #2223 draws `FlashingDontWalk`, the walkers' heads go WALK → flashing hand → steady hand.
+- [ ] Next to Street View: a few junctions the build marked as inferred two-way stops (`control` with `source: inferred` in the JSON export) do have a STOP on the minor arm.
+
 ## Timetabled trains ([#76](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/76) T2)
 
 In a window at Lausanne station with the train lines (T1's `transit_lines.json` through `--transit-dir` until D:'s rebuild), on foot on a platform and flying beside the line east of the station; F9 → Traffic → Train lines on.

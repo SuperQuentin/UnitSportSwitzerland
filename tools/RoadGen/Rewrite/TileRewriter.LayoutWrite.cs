@@ -450,6 +450,22 @@ public static partial class TileRewriter
             list.InsertRange(first, pieces);
             finalPieces[whole] = pieces;
         }
+        // a street piece's junction end: its yield bit and its control (#2231)
+        static (bool Yield, RoadEndControl? Control) JunctionEnd(StreetPiece sp)
+        {
+            var at = sp.Piece.Attributes;
+            return sp.TowardJunction ? (at.Has(RoadAttrFlags.YieldAtEnd), at.EndControl) : (at.Has(RoadAttrFlags.YieldAtStart), at.StartControl);
+        }
+        // the piece's attributes with a removed piece's junction end on its own junction end (none carried: its own)
+        static RoadAttributes? Carried(StreetPiece sp, (bool Yield, RoadEndControl? Control)? end)
+        {
+            if (end is not { } e) return null;
+            var at = sp.Piece.Attributes;
+            var bit = sp.TowardJunction ? RoadAttrFlags.YieldAtEnd : RoadAttrFlags.YieldAtStart;
+            var flags = e.Yield ? at.Flags | bit : at.Flags & ~bit;
+            return sp.TowardJunction ? at with { Flags = flags, EndControl = e.Control } : at with { Flags = flags, StartControl = e.Control };
+        }
+
         static RoadSegment Copy(RoadSegment s, float[] points, RoadAttributes? attributes = null) => new()
         {
             Class = s.Class, Surface = s.Surface, Flags = s.Flags, Width = s.Width, Points = points, Attributes = attributes ?? s.Attributes,
@@ -608,6 +624,8 @@ public static partial class TileRewriter
                     // cut off the junction end, piece by piece, each at the mouth's station along the axis (a street run on through a
                     // node has a gap there, today's cap for that node: lengths alone cut that much too far)
                     var byWhole = new Dictionary<RoadSegment, List<RoadSegment>>(ReferenceEqualityComparer.Instance);
+                    // a piece wholly under the mouth goes; its junction end (yield bit, #2231 control) passes to the piece left nearest
+                    (bool Yield, RoadEndControl? Control)? carried = null;
                     foreach (var sp in street)
                     {
                         var v = sp.Piece.Points;
@@ -618,14 +636,15 @@ public static partial class TileRewriter
                         if (sNear >= mouth - 0.01)
                         {
                             // past a node the street was cut back for (today's cap there): run on back to the mouth
-                            if (sNear > mouth + 0.05 && RunOn(a, sp, sNear, mouth) is { } on) { pieces[at] = Copy(sp.Piece, on); touched.Add(sp.Link); }
+                            if (sNear > mouth + 0.05 && RunOn(a, sp, sNear, mouth) is { } on) { pieces[at] = Copy(sp.Piece, on, Carried(sp, carried)); touched.Add(sp.Link); }
+                            else if (carried is not null) { pieces[at] = Copy(sp.Piece, sp.Piece.Points, Carried(sp, carried)); touched.Add(sp.Link); }
                             break;
                         }
                         double len = sp.Length, left = mouth - sNear;
                         touched.Add(sp.Link);
-                        if (len <= left + 0.05) { pieces.RemoveAt(at); continue; }
+                        if (len <= left + 0.05) { carried ??= JunctionEnd(sp); pieces.RemoveAt(at); continue; }
                         var points = sp.TowardJunction ? StreetPlanner.Slice(sp.Piece, 0, len - left) : StreetPlanner.Slice(sp.Piece, left, double.PositiveInfinity);
-                        pieces[at] = Copy(sp.Piece, points);
+                        pieces[at] = Copy(sp.Piece, points, Carried(sp, carried));
                         break;
                     }
                     // (a link the mouth passes whole goes: it lies under the core)
@@ -668,8 +687,9 @@ public static partial class TileRewriter
             var far = sp.TowardJunction ? StreetPlanner.Slice(sp.Piece, 0, len - at) : StreetPlanner.Slice(sp.Piece, at, double.PositiveInfinity);
             if (near.Length < 6 || far.Length < 6) return null;
             var a = sp.Piece.Attributes;
-            var nearPiece = Copy(sp.Piece, near, a with { Flags = a.Flags & ~(sp.TowardJunction ? RoadAttrFlags.YieldAtStart : RoadAttrFlags.YieldAtEnd) });
-            var farPiece = Copy(sp.Piece, far, a with { Flags = a.Flags & ~(sp.TowardJunction ? RoadAttrFlags.YieldAtEnd : RoadAttrFlags.YieldAtStart) });
+            // (#2231: an end's control goes with its yield bit)
+            var nearPiece = Copy(sp.Piece, near, a.Cut(keepsStart: !sp.TowardJunction, keepsEnd: sp.TowardJunction));
+            var farPiece = Copy(sp.Piece, far, a.Cut(keepsStart: sp.TowardJunction, keepsEnd: !sp.TowardJunction));
             var pieces = PiecesOf(sp.Whole).ToList();
             int i = pieces.FindIndex(x => ReferenceEquals(x, sp.Piece));
             pieces.RemoveAt(i);

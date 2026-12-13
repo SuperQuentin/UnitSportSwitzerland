@@ -371,6 +371,8 @@ public static partial class TileRewriter
         internal SignalSites? SignalSites { get; init; }
         internal Restrictions? Restrictions { get; init; }
         internal CrossingNodes? Crossings { get; init; }
+        /// <summary>OSM stop and give-way nodes (#2231), read by the rules profile's junction control.</summary>
+        internal StopSites? Stops { get; init; }
         /// <summary>The gantries' data and rule (#1110); null = no gantries.</summary>
         public GantryContext? Gantries { get; init; }
         /// <summary>The region's tram stops on the inputs' plane (#1057, #1507); null = read <see cref="Options.TramStops"/>.</summary>
@@ -443,6 +445,7 @@ public static partial class TileRewriter
             var overlay = inputs.Overlay;
             var cantons = inputs.Cantons;
             var signalSites = inputs.SignalSites;
+            var stopSites = inputs.Stops;
             var restrictions = inputs.Restrictions;
             var crossingNodes = inputs.Crossings;
             var built = new List<RoadTile>();
@@ -570,6 +573,8 @@ public static partial class TileRewriter
                 // roads cross in a dense core (#348)
                 var priority = PlanPriority(result, j => Lights(j, result.Network, field, signalSites,
                     block.Contains(Plane.TileAt(j.Centre.X, j.Centre.Y)) ? netStats.Signals : null), netStats.Signals);
+                // stops, first to arrive and turns on red under each junction's rules profile (#2231)
+                var controls = PlanControl(priority, result, stopSites, restrictions, block, netStats.Priority);
                 var bikeLayouts = BikePlanner.StrokeLayouts(result.Network, BikeStrokeKey);   // one path layout per street (#120)
                 var trackPaint = new List<(RoadSegment Segment, TileId Tile, bool Start, bool End)>();
                 var lanePaint = new List<(RoadSegment Segment, TileId Tile, double Station, bool Start, bool End)>();
@@ -742,6 +747,7 @@ public static partial class TileRewriter
                         attributes = CrossSectionPlanner.Finish(OsmOverlayReader.Apply(attributes, row), source.Line, count: !band);
 
                     attributes = attributes with { Flags = attributes.Flags | priority.FlagsOf(linkId) };   // #121
+                    attributes = controls.Apply(attributes, linkId, plan);   // #2231
                     var segment = ToSegment(plan, source, attributes);
                     // a trolleybus's wires along the written road (#1107): hung from the overhead line's street spans (#1052)
                     if (!band && attributes.Has(RoadAttrFlags2.TrolleyWire) && PriorityPlanner.IsCarRoad(source.Segment.Class))
@@ -919,6 +925,7 @@ public static partial class TileRewriter
                 // the written cores' car paths: no old-layout sign stands on one (#1929)
                 var carPaths = layouts is null ? null : new CarPaths(layouts.Where(p => writtenNodes.Contains(p.Node)));
                 EmitPriority(oldPriority, result, block, wanted, grids, buildings, paint, signs, netStats.Priority, carPaths);
+                EmitPxos(plans, crossingNodes, block, wanted, signs, netStats.Priority);   // #2231
                 var openings = new List<PocketOpening>();
                 var townArcs = new Dictionary<(int Node, int Arm), CornerArc>();
                 var pendingGuides = new List<(TileId Home, RoadPaint Guide, Widening Exit, int Node, int ExitArm)>();   // through guides, drawn past an island only (#711)
@@ -1339,7 +1346,7 @@ public static partial class TileRewriter
             pieces.Add(new RoadSegment
             {
                 Class = seg.Class, Surface = seg.Surface, Flags = seg.Flags, Width = seg.Width, Points = points,
-                Attributes = a with { Flags = flags, Left = Shift(a.Left, left, i0, i1), Right = Shift(a.Right, right, i0, i1) },
+                Attributes = a.Cut(c == 0, c + 2 >= cuts.Count) with { Flags = flags, Left = Shift(a.Left, left, i0, i1), Right = Shift(a.Right, right, i0, i1) },
             });
         }
         return pieces.Count > 0 ? pieces : [seg];
@@ -1468,7 +1475,7 @@ public static partial class TileRewriter
                 result.Add(new RoadSegment
                 {
                     Class = piece.Class, Surface = piece.Surface, Flags = piece.Flags, Width = piece.Width, Points = points,
-                    Attributes = attrs with { Flags = flags, Left = Part(attrs.Left), Right = Part(attrs.Right) },
+                    Attributes = attrs.Cut(k == 0, k + 1 >= parts.Count) with { Flags = flags, Left = Part(attrs.Left), Right = Part(attrs.Right) },
                 });
             }
             lowered = true;
@@ -1533,7 +1540,7 @@ public static partial class TileRewriter
                 result.Add(new RoadSegment
                 {
                     Class = piece.Class, Surface = piece.Surface, Flags = piece.Flags, Width = piece.Width, Points = points,
-                    Attributes = a with { Flags = flags, Left = Part(a.Left, isCut && !cut.Right), Right = Part(a.Right, isCut && cut.Right) },
+                    Attributes = a.Cut(k == 0, k + 1 >= parts.Count) with { Flags = flags, Left = Part(a.Left, isCut && !cut.Right), Right = Part(a.Right, isCut && cut.Right) },
                 });
             }
             start = end;
@@ -1601,7 +1608,7 @@ public static partial class TileRewriter
                     result.Add(new RoadSegment
                     {
                         Class = piece.Class, Surface = piece.Surface, Flags = piece.Flags, Width = piece.Width, Points = points,
-                        Attributes = a with
+                        Attributes = a.Cut(k == 0, k + 1 >= parts.Count) with
                         {
                             Flags = flags,
                             Left = Part(a.Left, isCut && !right),

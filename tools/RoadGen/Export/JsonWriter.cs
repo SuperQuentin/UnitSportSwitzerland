@@ -262,6 +262,7 @@ public static partial class JsonWriter
             JunctionPaths();
             Approaches();
             Signals();
+            Pxos();
             Plan();
             Endpoints();
             LaneGraph();
@@ -682,6 +683,29 @@ public static partial class JsonWriter
                 w.WriteEndArray();
                 w.WriteEndObject();
             }
+            w.WriteEndArray();
+        }
+
+        // ---- pedestrian crossovers (#2231): written only where a region has one ----
+
+        private void Pxos()
+        {
+            if (!r.Tiles.Any(t => t.PointProps.Any(p => p.Type == PointPropType.Pxo))) return;
+            w.WriteStartArray("pxos");
+            foreach (var tile in r.Tiles)
+                foreach (var p in tile.PointProps)
+                {
+                    if (p.Type != PointPropType.Pxo) continue;
+                    w.WriteStartObject();
+                    Xy("at", tile, p.X, p.Z);
+                    // the walk line's direction in the plan (x east, y north) and its length kerb to kerb
+                    Num("heading", Math.Atan2(Math.Cos(p.Heading), -Math.Sin(p.Heading)), 4);   // (Godot heading h faces (-sin h, cos h))
+                    Num("length", p.Height);
+                    w.WriteString("type", ((char)('A' + PxoVariant.Type(p.Variant) - 1)).ToString());
+                    w.WriteBoolean("beacons", PxoVariant.HasBeacons(p.Variant));
+                    Num("yieldLine", PxoRules.YieldLineM);
+                    w.WriteEndObject();
+                }
             w.WriteEndArray();
         }
 
