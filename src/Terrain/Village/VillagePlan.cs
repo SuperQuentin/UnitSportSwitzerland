@@ -571,7 +571,8 @@ public static class VillagePlan
                 if (s.Class is not (RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp or RoadClass.Major or RoadClass.Road
                     or RoadClass.Minor or RoadClass.Lane or RoadClass.Track or RoadClass.Link or RoadClass.Railway)) continue;
                 if ((s.Flags & (RoadFlags.Tunnel | RoadFlags.Bridge)) != 0) continue;
-                float half = s.Width * 0.5f;
+                // the carriageway and what lies beside it (pavement, verge, bike path): a frontage keeps clear of it all
+                float half = s.Width * 0.5f + Math.Max(s.Attributes.Left.Reach, s.Attributes.Right.Reach);
                 for (int i = 0; i + 1 < s.PointCount; i++)
                 {
                     var a = new Vector2(s.Points[i * 3], s.Points[i * 3 + 2]);
@@ -589,7 +590,7 @@ public static class VillagePlan
 
         private static int Cl(float c) => Math.Clamp((int)Math.Floor(c) + 1, 0, N - 1);
 
-        /// <summary>Plan distance to the nearest carriageway's edge, capped at <see cref="Reach"/> (negative on it).</summary>
+        /// <summary>Plan distance to the nearest street's outer edge (past its pavements), capped at <see cref="Reach"/> (negative on it).</summary>
         public float Edge(Vector2 p)
         {
             var list = _cells[Cl(p.Y / Cell) * N + Cl(p.X / Cell)];

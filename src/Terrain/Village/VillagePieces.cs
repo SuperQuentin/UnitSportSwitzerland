@@ -24,7 +24,7 @@ public static class VillagePieces
     private static readonly Color StoneJura = C(0.70f, 0.66f, 0.56f), StoneValais = C(0.46f, 0.43f, 0.39f), StoneCap = C(0.58f, 0.56f, 0.52f);
     private static readonly Color Concrete = C(0.72f, 0.71f, 0.68f), Railing = C(0.22f, 0.23f, 0.24f);
     private static readonly Color Soil = C(0.33f, 0.23f, 0.15f), Leaf = C(0.30f, 0.52f, 0.20f), LeafPale = C(0.45f, 0.60f, 0.25f), Board = C(0.45f, 0.34f, 0.22f);
-    private static readonly Color Bark = C(0.33f, 0.25f, 0.18f), Crown = C(0.19f, 0.34f, 0.15f), CrownLight = C(0.24f, 0.41f, 0.17f);
+    private static readonly Color Bark = C(0.33f, 0.25f, 0.18f), Crown = C(0.25f, 0.39f, 0.17f), CrownLight = C(0.32f, 0.47f, 0.20f);
     private static readonly Color[] Fruit = [C(0.78f, 0.12f, 0.10f), C(0.85f, 0.70f, 0.15f), C(0.55f, 0.70f, 0.18f), C(0.45f, 0.18f, 0.35f)];
     private static readonly Color LogEnd = C(0.78f, 0.63f, 0.42f), LogEndDark = C(0.66f, 0.50f, 0.32f);
     private static readonly Color[] Cloth = [C(0.92f, 0.92f, 0.90f), C(0.30f, 0.45f, 0.75f), C(0.85f, 0.30f, 0.28f), C(0.95f, 0.80f, 0.25f),
@@ -249,8 +249,24 @@ public static class VillagePieces
     {
         var col = (variant & 1) == 0 ? StoneJura : StoneValais;
         float h = 0.8f + (variant >> 1 & 3) * 0.08f;
-        g.Box(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(len + 0.02f, h + Sink, 0.5f), col);
+        g.Box(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(len + 0.02f, h + Sink, 0.5f), Shade(col, 0.8f));
         g.Box(new Vector3(0, h + 0.06f, 0), new Vector3(len + 0.02f, 0.12f, 0.42f), StoneCap);
+        // the stones: two staggered courses a centimetre proud of each face, every stone its own shade
+        float half = len * 0.5f;
+        for (int course = 0; course < 2; course++)
+        {
+            float y0 = 0.05f + course * h * 0.48f, y1 = y0 + h * 0.42f;
+            float x = -half + (course == 0 ? 0.04f : 0.3f);
+            for (int k = 0; x < half - 0.15f; k++)
+            {
+                float w = 0.42f + ((k * 7 + course * 3 + variant) % 5) * 0.07f;
+                float x1 = Math.Min(x + w, half - 0.04f);
+                var c = Shade(col, 0.9f + ((k * 5 + course * 2 + variant) % 4) * 0.06f);
+                g.Quad(new Vector3(x, y0, 0.26f), new Vector3(x1, y0, 0.26f), new Vector3(x1, y1, 0.26f), new Vector3(x, y1, 0.26f), c);
+                g.Quad(new Vector3(x1, y0, -0.26f), new Vector3(x, y0, -0.26f), new Vector3(x, y1, -0.26f), new Vector3(x1, y1, -0.26f), c);
+                x = x1 + 0.06f;
+            }
+        }
         g.Solid(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(len, h + Sink + 0.1f, 0.5f));
     }
 
@@ -443,8 +459,15 @@ public static class VillagePieces
     private static void Fountain(Geo g)
     {
         const float l = 3.2f, w = 1.2f, h = 0.8f, wall = 0.16f;
-        g.Box(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(l, h + Sink, w), Granite);
-        g.Box(new Vector3(0, h - 0.12f, 0), new Vector3(l - 2 * wall, 0.02f, w - 2 * wall), Water);
+        // an open trough: its floor, four walls and the water a hand below the rim
+        g.Box(new Vector3(0, (0.2f - Sink) * 0.5f, 0), new Vector3(l, 0.2f + Sink, w), Granite);
+        g.Box(new Vector3(0, h * 0.5f, w * 0.5f - wall * 0.5f), new Vector3(l, h, wall), Granite);
+        g.Box(new Vector3(0, h * 0.5f, -w * 0.5f + wall * 0.5f), new Vector3(l, h, wall), Granite);
+        g.Box(new Vector3(l * 0.5f - wall * 0.5f, h * 0.5f, 0), new Vector3(wall, h, w - 2 * wall), Granite);
+        g.Box(new Vector3(-l * 0.5f + wall * 0.5f, h * 0.5f, 0), new Vector3(wall, h, w - 2 * wall), Granite);
+        float wy = h - 0.12f;
+        g.Quad(new Vector3(-l * 0.5f + wall, wy, w * 0.5f - wall), new Vector3(l * 0.5f - wall, wy, w * 0.5f - wall),
+            new Vector3(l * 0.5f - wall, wy, -w * 0.5f + wall), new Vector3(-l * 0.5f + wall, wy, -w * 0.5f + wall), Water);
         g.Box(new Vector3(0, h + 0.03f, w * 0.5f - wall * 0.5f), new Vector3(l, 0.06f, wall), GraniteDark);
         g.Box(new Vector3(0, h + 0.03f, -w * 0.5f + wall * 0.5f), new Vector3(l, 0.06f, wall), GraniteDark);
         // the stock at the -X end
@@ -453,6 +476,8 @@ public static class VillagePieces
         g.Box(new Vector3(sx, 1.76f, 0), new Vector3(0.48f, 0.12f, 0.48f), GraniteDark);
         g.Blob(new Vector3(sx, 1.92f, 0), new Vector3(0.18f, 0.16f, 0.18f), GraniteDark, Granite);
         g.Beam(new Vector3(sx + 0.19f, 1.25f, 0), new Vector3(sx + 0.55f, 1.18f, 0), 0.05f, 0.05f, Brass);
+        // the jet falling into the trough
+        g.Beam(new Vector3(sx + 0.55f, 1.18f, 0), new Vector3(sx + 0.75f, wy, 0), 0.035f, 0.035f, Shade(Water, 1.5f));
         g.Solid(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(l, h + Sink, w));
         g.Solid(new Vector3(sx, 0.85f - Sink * 0.5f, 0), new Vector3(0.38f, 1.7f + Sink, 0.38f));
     }
