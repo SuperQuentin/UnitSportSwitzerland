@@ -560,7 +560,7 @@ public static partial class JsonWriter
                 foreach (var (side, sign) in new (RoadSide, double)[] { (at.Right, 1), (at.Left, -1) })
                 {
                     double before, width;
-                    if (side.SidewalkDm > 0) (before, width) = (side.HasTrack && side.KerbCm > 0 ? (side.VergeDm + side.BikeDm + side.BufferDm) / 10.0 : 0, side.SidewalkDm / 10.0);
+                    if (side.SidewalkDm > 0) (before, width) = (side.KerbCm == 0 ? 0 : side.HasTrack ? (side.VergeDm + side.BikeDm + side.BufferDm) / 10.0 : side.VergeDm / 10.0, side.SidewalkDm / 10.0);   // #2242: past a boulevard
                     else if (side.HasTrack) (before, width) = (side.VergeDm / 10.0, side.BikeDm / 10.0);
                     else continue;
                     var pts = new List<(double X, double Y)>(line.Count);

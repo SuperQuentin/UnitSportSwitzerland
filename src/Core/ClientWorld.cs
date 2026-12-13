@@ -932,6 +932,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // the earth world (#1636): its graphs from the leaves round the view
             if (_earth != null) _traffic.LeafRoads = _earth.Leaves.RoadsOf;
             AddChild(_traffic);
+            // where the rules let a driver turn right on its red, a HUD line says so (#2228)
+            AddChild(new World.RedTurnHint(() => LocalPlayer));
             // the server's traffic, where a server sends it (#2062 P3): drawn here, the local cars giving way to it
             var view = new World.TrafficView(origin);
             AddChild(view);
@@ -2392,6 +2394,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         _offlineSpawner = PlayerReplication.CreateSpawner(origin);
         AddChild(_offlineSpawner);
         AddChild(Bots.BotDirector.CreateOffline(_offlineSpawner, _players, () => _onFoot ? LocalPlayer : null));
+        Bots.BotDriving.LeafRoads = _earth != null ? _earth.Leaves.RoadsOf : null;
         if (Interiors.InteriorManager.Instance is { } interiors) interiors.Players = _players;
     }
 

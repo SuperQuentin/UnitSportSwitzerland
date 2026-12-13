@@ -67,6 +67,12 @@ The London leaves with P7a's files (`docs/notes/tools/geo-living.md`), started a
 - [ ] Wait at King at Wellington (`/tp 42.98437 -81.24483`) → buses stop there every few minutes, their number and destination on the front (1, 2, 13...), a plain livery with no London Transit logo; ride one to its next stops.
 - [ ] The same on a server with a second client → the same buses at the same places on both.
 
+## London, Ontario's playtest (PR [#2241](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2241), [#2239](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2239))
+
+The London set of the playtest suite, nine scenarios in one recorded game: `tools/playtest.sh london`, needs the built region in `E:/UnitSportSwitzerland/ontario/london` (`docs/notes/general/playtest.md`, "The London set"). The far-side heads (#2223), the Ontario houses (#2226) and the stop and right-on-red behaviour (#2230) are judged once they land; until then fail those checklist lines with a note.
+- [ ] Play the batch to the end and End session → every `london-*` scenario has a verdict in `tests/playtests/`; send Claude the session's `report.md`.
+- [ ] Bots on a server in London (`tools/botlondoncheck.sh` ran headless): join one with `--frame earth --leaves E:/UnitSportSwitzerland/ontario/london`, `/bot add 5` downtown → they walk the sidewalks, one drives a parked car along the roads, one goes into a shop on Dundas St.
+
 ## London reachable from a normal launch ([#2237](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2237), [#2236](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2236))
 
 Once the coordinator has published London (`tools/publish-region.sh <london> D:/UnitSportSwitzerland/terrain_chunks_cube london`, `docs/notes/tools/region-publish.md`), start the game as usual from the menu, with no flags.
@@ -1786,6 +1792,12 @@ On a region rewritten with #2063 phase 6, `--frame flat`, Lausanne station:
 - [ ] Online with `--servertraffic` on the server, the same with a server car: knocked over as offline; the other player sees you go limp.
 - [ ] Online, leave a car standing in a lane: the server's cars stop short of it and wait; none drives through it.
 
+## Ontario driving rules: stops, turn order, right on red (PR [#2230](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2230), [#2228](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2228))
+
+In a window, Cartoon, summer day: the course built by `tools/ontario-course.sh` (`STAGES=build`), then `--chunks <OUT>/region --rules ontario --at 2940500,1320500 --date 2027-07-15 --time 12`.
+- [ ] Watch J1 (the all-way crossroads at the start) for a few minutes → every car stops at its bar; they go one at a time in the order they stopped, two opposite cars going straight together; none waits forever.
+- [ ] Drive a car to J6's lights (`/tp 2942500 1321450`, heading north) and stop at the red → the line "Right turn on red: stop, then yield…" shows under the middle of the screen while you wait; it goes when the light turns green or you drive off; the same on a pad, and on the VR panel with the wheel.
+- [ ] Watch J6 on red → cars turning right stop at the line first, then turn when nobody is crossing; with `--rules switzerland` none turns on red and the hint never shows.
 ## Bus stops and doors ([#2105](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2105) B2)
 
 A server with `--servertraffic --busline fixture` on `--world fixture --chunks fixture:junction`, a client joining (and a second one), on foot at the line's second stop (`(480, 0, 500)`):
@@ -1807,8 +1819,16 @@ The same setup as "Bus stops and doors":
 ## Kerbside parking ([#2258](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2258), Street life S4)
 
 On tiles rebuilt with the PR (`RoadGen --rewrite`, then `--cover-only`), Cartoon, `--date 2027-07-15`, daytime:
-- [ ] A residential street: cars along one kerb in painted bays, facing the traffic on that side, none across a driveway you can see, none on a crosswalk.
-- [ ] A centre street: blue zone bays (blue lines), the junction's corner kerb coming out over the strip, no car in the corner.
+- [ ] A residential street: cars along one built-up kerb in painted bays (none along a park, a wood or a field; a village only a few near its centre), facing the traffic on that side, none across a driveway you can see, none on a crosswalk.
+- [ ] A town residential street: blue zone bays (blue lines), cars in runs with empty stretches; a centre street: white bays. The junction's corner kerb coming out over the strip, no car in the corner.
 - [ ] Drive into an empty kerbside bay and park; walk into a parked kerbside car (it is solid), aim at it and get in (it wakes).
 - [ ] Online, a second client sees the same cars in the same bays.
 - [ ] Frame time in a dense centre street with both sides full: no worse than the same street on main.
+
+## London, Ontario's street look in town: furniture, names, PXOs, heads ([#2242](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2242))
+
+The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cube-network`, `docs/notes/tools/ontario-street-sources.md`), Cartoon, `--date 2027-07-15 --time 13`.
+- [ ] Walk up to a pedestrian crossover with flashers: its amber lamps start flashing in turn (ground bar, and on a Type A or B the overhead lamps) and stop about the walk line's length in seconds plus 5 s after you leave.
+- [ ] At a downtown light, watch a walkers' head through a cycle: white walking person, then the orange hand flashing with the seconds counting down beside it, then the steady hand.
+- [ ] On an older residential street, the wooden poles' lines run pole to pole with no line through a house or across the street; walking or driving into a pole, a light or a hydrant stops you.
+- [ ] A corner's green name blades read the real street names from both sides.

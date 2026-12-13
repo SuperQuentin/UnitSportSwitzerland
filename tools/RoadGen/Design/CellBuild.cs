@@ -28,7 +28,7 @@ public sealed class CellRegion
     /// <summary>The cells of a compiled design (its km raw tiles joined and cut again), on a grid of <paramref name="cellM"/> m from the plane's origin.</summary>
     public static CellRegion Of(CompiledDesign compiled, double cellM)
     {
-        var units = new GridUnits(0, 0, 0, cellM);
+        var units = new GridUnits(0, 0, 0, cellM) { Profile = compiled.Design.RulesId };
         var region = compiled.Region;
         var pieces = new List<LineJoin.Piece>();
         foreach (var id in region.RoadTiles)
@@ -159,7 +159,7 @@ public sealed class CellRegion
                 merged.Segments.AddRange(t.Segments);
                 merged.Junctions.AddRange(t.Junctions);
                 merged.Paint.AddRange(t.Paint);
-                merged.PointProps.AddRange(t.PointProps);
+                foreach (var pp in t.PointProps) merged.PointProps.Add(TileCut.Renamed(pp, t, merged));   // #2242: a blade's name into the merged table
                 merged.LinearProps.AddRange(t.LinearProps);
                 merged.AreaProps.AddRange(t.AreaProps);
                 merged.Signals.AddRange(t.Signals);

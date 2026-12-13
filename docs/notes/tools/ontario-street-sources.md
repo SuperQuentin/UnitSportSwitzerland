@@ -1,4 +1,4 @@
-# Ontario street look: sources and numbers (#2223, P6a of #2183)
+# Ontario street look: sources and numbers (#2223, P6a of #2183; #2242, P6a-2)
 
 What the Ontario rules profile (`RulesProfile.Ontario`, #2216) draws on the street, and where each number comes from.
 Code asks the profile's columns (`SignalHeads`, `Markings`, `Signs`), never "is this Ontario". The Swiss look is
@@ -15,6 +15,8 @@ unchanged: the Swiss test region builds byte-identical to `main` (all 31 `.road`
 | OTM Book 11 Pavement Markings | March 2000 (current) | https://otcca.ca/otm/book-11.pdf |
 | OTM Book 15 Pedestrian Crossing Treatments | June 2016 | https://otcca.ca/otm/book-15.pdf |
 | City of London DSRM ch. 2 (transportation), ch. 7 (water) | 2024, 2025 | https://london.ca/sites/default/files/2024-07/2024_dsrm_ch02_transportation.pdf |
+| OTM Book 18 Cycling Facilities | Dec 2021 | https://otc.org/wp-content/uploads/2022/01/OTM-Book-18-Cycling-Facilities-2021.pdf |
+| O.Reg. 402/15 (pedestrian crossover signs) | current | https://www.ontario.ca/laws/regulation/150402 |
 
 ## Signals (Book 12): `SignalBuilder.Ontario.cs`, `TileRewriter.FarSide.cs`
 
@@ -63,7 +65,7 @@ type says "crosswalk bar", only the colour changed. Ladder bars stay 0.5 m / 0.5
 | Ra-4 PEDESTRIAN X (Level 1 PXO) | 600 x 750, black X on white | Book 5 s. 4.2 p. 41 |
 | Ra-5R/L PEDESTRIAN CROSSWALK (Level 2) | 600 x 750, black walking person on white | Book 5 s. 4.2 p. 42 |
 | Ra-4t STOP FOR PEDESTRIANS tab | 450 x 600, under the Ra-4/Ra-5 | Book 5 s. 4.2 p. 41 |
-| Ra-10 NO PASSING HERE TO CROSSING | 600 x 750, red top | Book 5 s. 4.2 p. 41 (not placed) |
+| Ra-10 NO PASSING HERE TO CROSSING | 600 x 750, red top | Book 5 s. 4.2 p. 41; 30 m before each approach on the right (O.Reg. 402/15 s. 4(3)) |
 
 Lower edge 2.0-3.0 m where people walk (Book 1B s. 12.3): 2.1 m. `PointPropType.OtmSign`, the kind in the variant, a
 MAXIMUM's speed as `OtmSigns.SpeedBase + km/h / 10`. RoadGen maps the Swiss junction signs (`OtmSigns.Translate`): the
@@ -78,7 +80,7 @@ pole, which far side has none of, so `FarSideHeads` writes it on the mast-arm po
 ### Pedestrian crossovers (Book 15, Book 5 s. 4.2): `PxoMarkings` (RoadGen `Meshing/`)
 
 From #2231's `PointPropType.Pxo` props (the walk line's middle, its heading, its length): a ladder `PxoRules.CrosswalkM` = 3 m
-wide along the road, 0.6 m bars and gaps 0.3 m in from the road's edges, made as a zebra's yellow triangles so
+wide along the road, 0.6 m bars and gaps (`MarkingRules.CrossingBar/CrossingGap`, Book 15 s. 6.2.4.5 Fig. 12; a junction's ladders too, Swiss 0.5/0.5 by SSV Art. 77) 0.3 m in from the road's edges, made as a zebra's yellow triangles so
 `MarkingRules.Finish` whitens them and adds the ladder's two lines (and walkers and `KerbCheck` find them); a row of shark
 teeth `PxoRules.YieldLineM` = 6 m before it over each way's half (Book 15 s. 6.2.4.3), added after `Finish` (which makes
 junction teeth stop bars); four sign assemblies, each way's right and left kerb, 1 m upstream of the crosswalk (Book 5:
@@ -97,12 +99,57 @@ Rb-79R on J1's far-right mast pole, one ladder, two yield lines and four Ra-5 as
 - Hydrant: yellow barrel, outlet caps in London's flow-class colour (DSRM ch. 7 Table 7-3, class A green).
 - Crosswalk bollard, generic bus-stop pole.
 
+### P6a-2 (#2242): the crossover's gaps
+
+- One-way road (`PxoVariant.OneWayAlong/Against`, from the source line's one-way and the plan's direction): one row of teeth
+  over the whole width (Book 15 Fig. 11), assemblies for its traffic only.
+- Ra-10 30 m before the crosswalk on each approach's right, along the plan (`TileRewriter.Control`, `AlongPlan`).
+- Overhead (`SignalBuilder.PxoOverheads`, drawn by `RoadSignBuilder`): Level 1 (Type A) a Wc-20 X 0.9 x 0.4 m on yellow with a
+  300 mm beacon 0.3 m past each end; Type B an Ra-5 with a flasher bar under it; the sign's lower edge 4.6 m over the road
+  (O.Reg. 402/15 s. 4: 4.5 m at least), on a pole 0.9 m behind each approach's kerb 2.5 m before the crosswalk, reaching over
+  that way's half (the whole road when one-way).
+- Flashers (`SignalBuilder.Lamps.Beacons`, `SignalLamps.ProcessBeacons`): any `FootPlayer` (bots too) within half the walk line
+  plus 3 m starts them for the line's length at 1 m/s plus 5 s; the two lamps of a pair alternate each 0.5 s. Instance colours
+  only, never a mesh rebuild.
+
+## Street furniture, names, blades (#2242): `TileRewriter.StreetLook.cs`, `PointPropType.StreetFurniture`
+
+Placed on whole lines in the block frame (`CollectStreetLines`, `PlaceStreetLook`) where the profile's `StreetLook` is Ontario:
+
+| What | Rule | Source |
+|---|---|---|
+| Wooden poles | 40 m apart on the drawing's left of local straight ("grid") streets (straightness 0.985 over 80 m: the stand-in for pre-1970, ODB has no years), every other with a cobra head, wired to the previous one (`StreetPieces.Wired`) | London's older districts; spacing unverified |
+| Steel lights | right side, 40 m on arterials (class Major and up, or 11 m wide), 55 m on locals; staggered on the left too on two-way arterials 13 m wide | TAC lighting practice, unverified |
+| Hydrants | 150 m on the right | London DSRM ch. 7 |
+| Offset | 0.6 m behind the kerb | Book 12 s. 5.6 |
+| MAXIMUM | 35 m after a junction where the street is posted (arterials, or a limit unlike the profile's urban one), 100 m streets at least | Book 5 s. 7 |
+| ONE WAY | a pair at each junction end of a one-way street that is not divided, 2.5 m in | Book 5 s. 9 |
+| Name blades | two on one corner pole where differently named streets meet, 2.7 m and 2.95 m | London practice |
+| Bus-stop poles | OSM `highway=bus_stop` where no timetabled totem stands within 25 m | OSM |
+| Bollards | OSM `barrier=bollard` off the carriageway | OSM |
+
+Names: OSM's `name` per way (`osm_names.tsv` beside the overlay, `--cube-roads`) into the tile's `RoadTile.Names` (`STNM`,
+UTF-8), a blade's index + 1 in its flags above `OtmSigns.NameShift`; `TileCut.Renamed` moves it into the destination tile's
+table. OSM furniture nodes: `osm_furniture.tsv` (on the region's TM). Nothing within 1.2 m of another prop, on a carriageway or
+in a building. The game: `OntarioFurniture.Append` (with `StopBuilder`), lines between wired poles (three primaries, one
+secondary, 1.2 % sag, none over 60 m), columns for collision; blades double-sided, the name shrunk to fit one line.
+
+## Crossrides and boulevards (#2242)
+
+- Crossrides (Book 18 s. 4.4.2): at far-side lights a riders' crossing gets white elephant's feet 0.5 m squares in place of
+  the yellow dashes and no coloured surface (`TileRewriter.BikeCrossWrite`).
+- Boulevards: `StreetPlanner.Boulevard` = 2 m grass between kerb and a 1.5 m sidewalk on streets below Major, where the room
+  to the facade or next line holds both (London DSRM local/collector sections, unverified widths); `RoadSide.VergeDm` without
+  a path, drawn by `RoadStreetSection.For`, stepped over by the walk lines.
+
+## North American pedestrian heads (#2242)
+
+`SignalLamps` icons `Hand` (Portland orange), `NaWalker` (lunar white), `Countdown` (its own shader: seven-segment digits from
+the instance's custom data, the seconds of `FlashingDontWalk` left, refreshed each whole second); Book 12 s. 2 p. 21-22, s. 5.7.
+
 ## Not verified / not done
 
 - UNVERIFIED: the Ra-5 pictogram (a walking person over bars, simplified); the tab's gap under its sign (25 mm); backboard size; blade letter height; the STOP post's red strip length; wooden pole heights in London; the
   cobra-head davit height; the yellow hydrant barrel (only bollards are "hydrant yellow" in the DSRM).
-- Not done: placement of furniture, speed and ONE WAY signs; street-name blades (no street names in the road data yet);
-  the PXO's Ra-10 NO PASSING sign 30 m upstream, Type A/B overhead signs, flashing (the flashers are dark), the yield
-  lines on a one-way road (each way's half is drawn), a ladder following a curved road (drawn straight and flat at the
-  middle's height); grass boulevards (a P2 cross-section rule); the NA hand icon and live
-  countdown digits in the pedestrian head (static dark digits, the standing figure used for the hand).
+- Not done: a ladder following a curved road (drawn straight and flat at the middle's height); poles by real building
+  ages; London's 4.5 m pole-light cap on locals; push-button actuation by a bot's intent (a bot walking up starts them).
