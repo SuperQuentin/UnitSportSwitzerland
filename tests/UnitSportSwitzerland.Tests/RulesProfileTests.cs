@@ -63,6 +63,7 @@ public class RulesProfileTests
         Assert.Equal(MinorFourWayControl.PriorityToRight, ch.MinorFourWay);
         Assert.Equal(CentreLineColour.White, ch.CentreLine);
         Assert.Equal(SignSet.SwissSsv, ch.Signs);
+        Assert.Equal(MarkingSet.SwissSsv, ch.Markings);
         Assert.Equal(HouseCatalogue.Swiss, ch.Houses);
         Assert.Same(CivilZone.Zurich, ch.Zone);
         // OsmSpeed's CH:* values
@@ -81,6 +82,7 @@ public class RulesProfileTests
         Assert.Equal(MinorFourWayControl.FirstToArrive, on.MinorFourWay);
         Assert.Equal(CentreLineColour.Yellow, on.CentreLine);
         Assert.Equal(SignSet.OntarioOtm, on.Signs);
+        Assert.Equal(MarkingSet.OntarioOtm, on.Markings);
         Assert.Equal(HouseCatalogue.Ontario, on.Houses);
         Assert.Equal("America/Toronto", on.Zone.Iana);
         Assert.Equal(50, RulesProfile.ImplicitSpeed("CA:ON:urban"));
