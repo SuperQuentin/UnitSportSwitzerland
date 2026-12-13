@@ -20,13 +20,17 @@ public static class RegionFolders
         return dirs;
     }
 
-    /// <summary>The regions under <see cref="Folder"/> alone, in name order (ordinal); none without the folder.</summary>
+    /// <summary>
+    /// The regions under <see cref="Folder"/> alone, in name order (ordinal); none without the folder. A folder whose name
+    /// holds a dot is not one (a publish's <c>london.incoming</c>, the copy it replaced, <c>london.pre-20261212-1900</c>).
+    /// </summary>
     public static IReadOnlyList<string> Extra(string leafDir)
     {
         if (string.IsNullOrEmpty(leafDir)) return [];
         string root = Path.Combine(leafDir, Folder);
         if (!Directory.Exists(root)) return [];
-        var dirs = Directory.GetDirectories(root);
+        // a name with a dot is a copy on its way in or out (tools/publish-region.sh: london.incoming, london.pre-<stamp>)
+        var dirs = Directory.GetDirectories(root).Where(d => !Path.GetFileName(d).Contains('.')).ToArray();
         Array.Sort(dirs, StringComparer.Ordinal);
         return dirs;
     }

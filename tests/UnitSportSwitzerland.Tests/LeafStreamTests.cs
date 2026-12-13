@@ -131,6 +131,9 @@ public class LeafStreamTests
             CubeBundle.Write(Path.Combine(londonDir, CubeBundle.LeafFileName(london.AncestorAt(9))), london.AncestorAt(9),
                 [(london, Entry(london, 250f))], CubeBundle.LeafMagic);
             Directory.CreateDirectory(Path.Combine(dir, RegionFolders.Folder, "empty"));
+            // a publish's copies on their way in and out are not regions
+            Directory.CreateDirectory(Path.Combine(dir, RegionFolders.Folder, "london.incoming"));
+            Directory.CreateDirectory(Path.Combine(dir, RegionFolders.Folder, "london.pre-20261212-1900"));
             Assert.Equal(new[] { dir, Path.Combine(dir, RegionFolders.Folder, "empty"), londonDir }, RegionFolders.Dirs(dir));
 
             var store = LeafStore.Open(dir);
