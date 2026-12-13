@@ -83,7 +83,9 @@ public partial class SkinnedFigure : MeshInstance3D
         for (int i = 0; i < skin.BoneCount; i++)
         {
             // author space (+Z forward) to the mesh's (−Z): a half turn either side
-            var m = Flip * (frames[i] * skin.BindInverse[i]) * Flip;
+            var frame = frames[i];
+            if (i == HumanMeshBuilder.BoneHead && _headSquash != 1f) frame *= new Transform3D(Basis.FromScale(new Vector3(1f, _headSquash, 1f)), Vector3.Zero);
+            var m = Flip * (frame * skin.BindInverse[i]) * Flip;
             if (_posed && m.IsEqualApprox(_bones[i])) continue;
             _bones[i] = m;
             RenderingServer.SkeletonBoneSetTransform(_skeleton, i, m);
@@ -106,8 +108,8 @@ public partial class SkinnedFigure : MeshInstance3D
     /// </summary>
     internal HumanMeshBuilder.TailSway NextTailSway(float speed, float phase, float tuck = 0f)
     {
-        double now = Core.RealClock.Now;
-        if (IsInsideTree())
+        double now = TailClock ?? Core.RealClock.Now;
+        if (TailClock == null && IsInsideTree())
         {
             float yaw = GlobalTransform.Basis.GetEuler().Y;
             double dt = now - _lastYawAt;
@@ -122,6 +124,9 @@ public partial class SkinnedFigure : MeshInstance3D
         return new HumanMeshBuilder.TailSway(1f, Mathf.Clamp(speed / 3f, 0f, 1f), phase * Mathf.Tau,
             (float)(now % 3600.0) * 1.3f * _idleRate + _idleOffset, -_turn, tuck, _idleAmp);
     }
+
+    /// <summary>A fixed time for the idle sway (the model viewer's stills at two moments); null = the real clock.</summary>
+    internal double? TailClock { get; set; }
 
     // a suit's own idle sway, seeded from its code so every peer sees the same tail: a rate, a phase offset and an amplitude
     private Fursuit? _seeded;
@@ -141,10 +146,14 @@ public partial class SkinnedFigure : MeshInstance3D
     private Transform3D _tailHip;
     private float _tailSpeed, _tailPhase, _tailTuck;
     private ulong _tailFrame;
+    private float _headSquash = 1f;
 
     internal void NoteTail(in Transform3D hip, float speed, float phase, float tuck)
     {
         _tailHip = hip; _tailSpeed = speed; _tailPhase = phase; _tailTuck = tuck;
+        // a suit's big head and ears are shortened by their own bone while someone sits (under a roof, a canopy)
+        _headSquash = tuck >= 1f ? 0.8f : 1f;
+        if (Skin?.Body.Tail == null) return;
         _tailFrame = Engine.GetProcessFrames();
         SetProcess(true);
     }
@@ -155,7 +164,7 @@ public partial class SkinnedFigure : MeshInstance3D
     /// </summary>
     public override void _Process(double delta)
     {
-        if (Skin?.Body.Tail is not { } tail || _follow != null || !_skeleton.IsValid || _tailFrame == Engine.GetProcessFrames()) return;
+        if (TailClock != null || Skin?.Body.Tail is not { } tail || _follow != null || !_skeleton.IsValid || _tailFrame == Engine.GetProcessFrames()) return;
         if (Net.NetworkManager.DedicatedServer) return;
         var sway = NextTailSway(_tailSpeed, _tailPhase, _tailTuck);
         var bones = (_tailScratch ??= new Transform3D[HumanMeshBuilder.TailBones]);

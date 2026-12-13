@@ -214,6 +214,42 @@ public static partial class HumanMeshBuilder
             {
                 Fursuit = suit, Outfit = Outfit.Empty.With(tee.Slot, tee.Code).With(jeans.Slot, jeans.Code).With(shoes.Slot, shoes.Code),
             })));
+        // leg garments follow the digitigrade curve (#2178): shorts over thigh-highs, cargo pockets over combat boots
+        var shorts = Garments.All.FirstOrDefault(g => g.Shape == GarmentShape.Shorts);
+        var cargo = Garments.All.FirstOrDefault(g => g.Shape == GarmentShape.Cargo);
+        var thighs = Garments.All.FirstOrDefault(g => g.Shape == GarmentShape.ThighHigh);
+        var combat = Garments.All.FirstOrDefault(g => g.Shape == GarmentShape.CombatBoots);
+        if (shorts != null && tee != null && thighs != null)
+            yield return ("Shorts and thigh-highs", () => Figure(Build(HumanPalette.ForRider(2) with
+            {
+                Fursuit = suit, Outfit = Outfit.Empty.With(tee.Slot, tee.Code).With(shorts.Slot, shorts.Code).With(thighs.Slot, thighs.Code),
+            })));
+        if (cargo != null && tee != null && combat != null)
+            yield return ("Cargo pants and combat boots", () => Figure(Build(HumanPalette.ForRider(2) with
+            {
+                Fursuit = suit, Outfit = Outfit.Empty.With(tee.Slot, tee.Code).With(cargo.Slot, cargo.Code).With(combat.Slot, combat.Code),
+            })));
+    }
+
+    // the tail's idle sway at two moments, and the suit seated or riding with its tail tucked and its head shortened (#2178)
+    [Showcase("Fursuits", "Pose")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitPoses()
+    {
+        var suit = Fursuits.Presets[0].Suit;
+        var palette = HumanPalette.ForRider(1) with { Fursuit = suit };
+        Node3D Still(double at, Action<SkinnedFigure> pose) => Skinned(palette, f => { f.TailClock = at; pose(f); });
+        foreach (double at in new[] { 0.0, 1.6 })
+            yield return ($"Standing, tail at {at:0.0} s", () => Still(at, f => PoseStride(f, 0f, 0f)));
+        var kart = KartMeshBuilder.SeatFor(1.05f);
+        yield return ("Driver, kart", () => Still(0.0, f => PoseDriver(f, kart, 0.2f, 0.3f, 0f)));
+        yield return ("Seated, chair, lift or airliner", () =>
+        {
+            var node = Still(0.0, f => SeatedFigure.Pose(f, new SeatAnchor(0, new Vector3(0, 0.45f, 0), 0.2f, 0f)));
+            node.Position = new Vector3(0, 0.45f, 0);
+            return node;
+        });
+        yield return ("Astride, motorbike", () => Still(0.0, f => PoseRider(f, new Vector3(0, 0.8f, -0.1f), new Vector3(0.32f, 1.0f, 0.5f), new Vector3(0.16f, 0.35f, 0.05f))));
+        yield return ("Cyclist", () => Still(0.0, f => PoseCyclist(f, Player.BikeFrame.Default, Player.RidingPosition.Hoods, Player.RidingPosition.Hoods, 1f, 0.5f, 0f, Vector3.Zero)));
     }
 
     [Showcase("Figures")]

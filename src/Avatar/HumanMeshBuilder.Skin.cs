@@ -212,7 +212,7 @@ public static partial class HumanMeshBuilder
         var frames = (_frames ??= new Transform3D[MaxBones]).AsSpan(0, skin.BoneCount);
         // a tail sways with the gait, leans against a turn and idles (bones only, nothing allocated)
         Frames(r, skin.Body, wind, frames, skin.Body.Tail != null ? f.NextTailSway(speed, phase, tuck) : default);
-        if (skin.Body.Tail != null) f.NoteTail(frames[BoneTrunk + 4], speed, phase, tuck);
+        if (skin.Look.Palette.Fursuit != null) f.NoteTail(frames[BoneTrunk + 4], speed, phase, tuck);
         f.Pose(frames);
         if (!skin.Flutters) return;
         f.SetFlutter(SkirtFlutter(wind));

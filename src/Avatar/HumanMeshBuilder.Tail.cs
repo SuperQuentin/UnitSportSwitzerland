@@ -142,8 +142,10 @@ public static partial class HumanMeshBuilder
             {
                 float k = (i + 1f) / TailBones;
                 float yaw = (sway.Walk * 0.34f * Mathf.Sin(sway.Phase - 0.9f * i) + 0.30f * amp * Mathf.Sin(sway.Idle - 0.8f * i)) * (0.35f + 0.65f * k) / 1.6f
-                    + sway.Turn * k * 0.45f;
-                float pitch = (sway.Walk * 0.12f * Mathf.Sin(2f * sway.Phase - 0.9f * i) + 0.08f * amp * Mathf.Sin(sway.Idle * 0.7f - 0.6f * i)) / 1.6f;
+                    + sway.Turn * k * 0.45f
+                    + (i == 0 ? 0.24f * amp * Mathf.Sin(sway.Idle * 0.9f) : 0f);   // the whole tail's slow swing from its root
+                float pitch = (sway.Walk * 0.12f * Mathf.Sin(2f * sway.Phase - 0.9f * i) + 0.08f * amp * Mathf.Sin(sway.Idle * 0.7f - 0.6f * i)) / 1.6f
+                    + (i == 0 ? 0.07f * amp * Mathf.Sin(sway.Idle * 0.6f + 1f) : 0f);
                 var rot = new Basis(Vector3.Up, yaw) * new Basis(Vector3.Right, pitch);
                 var pivot = tail.Local[i];
                 m *= new Transform3D(rot, pivot - rot * pivot);
