@@ -163,7 +163,12 @@ public readonly record struct SignalArm(
     /// Where the bus lane lies beside the arriving car lanes, as <see cref="TramSide"/> (#1107): +1 at the kerb (the cars turning right
     /// from a shared lane cross it and give way, a right arrow never shares its green), -1 at the left edge, 0 none. Not stored.
     /// </summary>
-    sbyte BusSide = 0)
+    sbyte BusSide = 0,
+    /// <summary>
+    /// The arriving car lanes that go straight on (#2246: a big junction's approach has two at least, the user's rule for a protected
+    /// left in Ontario); 0 unknown. Not stored: only the phasing reads it.
+    /// </summary>
+    byte ThroughLanes = 0)
 {
     /// <summary>Whether its walkers cross in two stages, waiting on the island between (#1030).</summary>
     public bool TwoStage => Pedestrians && HalfInM > 0 && HalfOutM > 0;
@@ -210,6 +215,12 @@ public sealed class SignalGroup
     /// <see cref="SignalPlan.TramYellow"/>; not slow); its lead, side conflicts and Romandy red-amber are the trams'.
     /// </summary>
     public bool Bus { get; set; }
+    /// <summary>
+    /// A shared-arrow plan's (<see cref="SignalTiming.SharedArrows"/>) left or right arrow on a head of its own (#2246: a BRT road's
+    /// protected-only left, OTM's full 3-section left-arrow head), not the 4th section of the approach's shared head: it never goes
+    /// dark for the circular green, the turn waits on its red. Stored in the moves byte's bit 6.
+    /// </summary>
+    public bool OwnHead { get; set; }
     /// <summary>A trams' transit group (#1057).</summary>
     public bool IsTram => Kind == SignalGroupKind.Transit && !Bus;
     /// <summary>The cycle, from 0 to <see cref="SignalPlan.Cycle"/>, in order and without gaps.</summary>
@@ -222,7 +233,7 @@ public sealed class SignalGroup
 /// computed, and read at runtime with the server clock (<see cref="State"/>), so every peer shows
 /// the same aspects and nothing is replicated. Rules and values: docs/notes/tools/traffic-signals.md.
 /// </summary>
-public sealed class SignalPlan
+public sealed partial class SignalPlan
 {
     // ---- Swiss values (sources in the note) -------------------------------------------------
 
@@ -1017,9 +1028,16 @@ public sealed class SignalPlan
     /// <param name="tramTHead">Romandy's tram heads (<see cref="TramTHead"/>), set before the timing: their red-amber is
     /// <see cref="TramRedAmberT"/> (#1105: set after, it never applied).</param>
     public static SignalPlan Build(IReadOnlyList<SignalArm> arms, uint seed = 0, bool pedestrianAmber = true, bool tramTHead = false,
-        SignalTiming? timing = null)
+        SignalTiming? timing = null) => Build(arms, seed, pedestrianAmber, tramTHead, timing, 0);
+
+    /// <param name="noRightArrow">Under shared arrows (#2246), the approaches (bit per arm) whose right arrow found no protected green:
+    /// their rights go on the ball.</param>
+    private static SignalPlan Build(IReadOnlyList<SignalArm> arms, uint seed, bool pedestrianAmber, bool tramTHead, SignalTiming? timing,
+        ulong noRightArrow)
     {
         timing ??= SignalTiming.Swiss;
+        // North American heads (#2246): an arrow only where its turn gets a protected phase, leading
+        var scheme = timing.SharedArrows ? OntarioScheme.Of(arms, noRightArrow) : null;
         // (#2231: walkers with a flashing hand have no amber)
         var plan = new SignalPlan { PedestrianAmber = pedestrianAmber && !timing.FlashingDontWalk, TramTHead = tramTHead, Timing = timing };
         plan.Arms.AddRange(arms);
@@ -1041,9 +1059,17 @@ public sealed class SignalPlan
             // light ... same for right turns"), a T's stem with a left and a right lane too, no main lane then; an approach whose one
             // movement a pocket takes (a right turn out, say) is one group
             var pockets = (arms[a].LeftPocket ? SignalMoves.Left : 0) | (arms[a].RightPocket ? SignalMoves.Right : 0);
+            // (shared arrows, #2246: a pocket without a protected phase turns on the ball, from the main group)
+            if (scheme is not null)
+                pockets &= (scheme.Left[a] != OntarioLeft.Permissive ? SignalMoves.Left : 0) | (scheme.RightArrow[a] ? SignalMoves.Right : 0);
             var main = (moves & ~pockets) != SignalMoves.None ? moves & ~pockets
                 : moves is SignalMoves.Left or SignalMoves.Right or SignalMoves.Through ? moves : SignalMoves.None;
-            if ((moves & pockets & SignalMoves.Left) != 0 && main != moves) left[a] = plan.Add(SignalGroupKind.LeftArrow, a, SignalMoves.Left);
+            if ((moves & pockets & SignalMoves.Left) != 0 && main != moves)
+            {
+                left[a] = plan.Add(SignalGroupKind.LeftArrow, a, SignalMoves.Left);
+                // (a BRT road's left on its own full arrow head, protected only, #2246)
+                plan.Groups[left[a]].OwnHead = scheme?.Left[a] == OntarioLeft.Brt;
+            }
             if ((moves & pockets & SignalMoves.Right) != 0 && main != moves) right[a] = plan.Add(SignalGroupKind.RightArrow, a, SignalMoves.Right);
             if (main != SignalMoves.None) car[a] = plan.Add(SignalGroupKind.Car, a, main);
             // the riders go straight on, and turn right beside the cars on their own way (#971: from a path onto the next arm's),
@@ -1085,7 +1111,7 @@ public sealed class SignalPlan
                         plan.Groups[^1].Bus = bus;
                     }
 
-        var phases = Phases(plan, arms, car, left, right);
+        var phases = scheme is { Kind: not OntarioScheme.Shape.Other } ? OntarioPhases(arms, scheme, car, left) : Phases(plan, arms, car, left, right);
         var conflicts = plan.Conflicts();
         // a scheme that would run two crossing movements together (an odd shape): split phasing
         if (phases.Any(p => p.Base.Any(g => p.Base.Any(h => conflicts[g, h] == Conflict.Hard))))
@@ -1133,10 +1159,13 @@ public sealed class SignalPlan
             return false;
         }
         bool changed = false;
+        ulong lonelyRight = 0;
         for (int a = 0; a < arms.Count; a++)
         {
             int r = right[a];
             if (r < 0 || phases.Any(p => p.Green.Contains(r))) continue;
+            // (shared arrows, #2246: no protected green for it, so no arrow: its rights go on the ball)
+            if (scheme is not null) { lonelyRight |= 1UL << a; continue; }
             // (its approach's main lane, or its left arrow on a stem with no main lane, #1119)
             int lane = car[a] >= 0 ? car[a] : left[a];
             var own = lane < 0 ? [] : phases.Where(p => p.Green.Contains(lane)).ToList();
@@ -1146,6 +1175,7 @@ public sealed class SignalPlan
             foreach (var p in own) p.Base.Add(r);
             // (no lane of its own approach anywhere: a phase of its own below, as a lonely group)
         }
+        if (lonelyRight != 0) return Build(arms, seed, pedestrianAmber, tramTHead, timing, noRightArrow | lonelyRight);
         if (changed)
         {
             conflicts = plan.Conflicts();
@@ -1871,7 +1901,9 @@ public sealed class SignalPlan
         for (int g = 0; g < plan.Groups.Count; g++)
         {
             var arrow = plan.Groups[g];
-            if (arrow.Kind != SignalGroupKind.LeftArrow) continue;
+            // (shared arrows, #2246: a right arrow is the right head's 4th section the same way; an arrow on its own head, a BRT
+            // road's protected-only left, never goes dark)
+            if (!(arrow.Kind == SignalGroupKind.LeftArrow || arrow.Kind == SignalGroupKind.RightArrow && plan.Timing.SharedArrows) || arrow.OwnHead) continue;
             var parents = Enumerable.Range(0, plan.Groups.Count)
                 .Where(h => plan.Groups[h].Kind == SignalGroupKind.Car && plan.Groups[h].Arm == arrow.Arm).ToList();
             if (parents.Count == 0) continue;
@@ -2186,7 +2218,8 @@ public sealed class RoadSignal
                 // (a pedestrian group's moves are None: the byte carries its half, #1030; an older reader finds a half as the arm's group)
                 // (a transit group's side of its approach's cars in bits 3-4, #1161; a bus group's bit 5, #1107: masked off before it)
                 w.Write(g.Kind == SignalGroupKind.Pedestrian ? (byte)g.Half
-                    : (byte)((byte)g.Moves | (g.Kind == SignalGroupKind.Transit ? (g.TransitSide < 0 ? 8 : g.TransitSide > 0 ? 16 : 0) | (g.Bus ? 32 : 0) : 0)));
+                    : (byte)((byte)g.Moves | (g.Kind == SignalGroupKind.Transit ? (g.TransitSide < 0 ? 8 : g.TransitSide > 0 ? 16 : 0) | (g.Bus ? 32 : 0) : 0)
+                        | (g.OwnHead ? 64 : 0)));
                 w.Write(checked((sbyte)g.Qualifies));
                 w.Write(checked((ushort)g.Intervals.Count));
                 foreach (var iv in g.Intervals)
@@ -2250,6 +2283,7 @@ public sealed class RoadSignal
                     Kind = kind, Arm = arm, Moves = walkers ? SignalMoves.None : (SignalMoves)(moves & 7), Half = walkers ? (CrossingHalf)moves : CrossingHalf.Whole,
                     TransitSide = kind != SignalGroupKind.Transit ? (sbyte)0 : (moves & 8) != 0 ? (sbyte)-1 : (moves & 16) != 0 ? (sbyte)1 : (sbyte)0,
                     Bus = kind == SignalGroupKind.Transit && (moves & 32) != 0,
+                    OwnHead = kind is SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow && (moves & 64) != 0,
                     Qualifies = r.ReadSByte(),
                 };
                 int count = r.ReadUInt16();

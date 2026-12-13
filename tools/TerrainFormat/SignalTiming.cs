@@ -39,6 +39,13 @@ public sealed record SignalTiming
     /// circular green holds, the left turning on it giving way.
     /// </summary>
     public required bool PermissiveLeft { get; init; }
+    /// <summary>
+    /// Turn arrows are the 4th section of the approach's two shared heads (#2246, the user, from the MTO Driver's Handbook "Traffic
+    /// lights"; OTM Book 12 s. 3.6): an arrow group only where its turn gets a protected phase, and that phase always leads (a lagging
+    /// one under a shared head is a yellow trap); everywhere else the turn goes on the circular green, giving way.
+    /// <see cref="SignalPlan.Build"/> plans such a profile's phases with <c>OntarioScheme</c>.
+    /// </summary>
+    public required bool SharedArrows { get; init; }
 
     public static readonly SignalTiming Swiss = new()
     {
@@ -48,6 +55,7 @@ public sealed record SignalTiming
         AllRed = SignalPlan.AllRed, WalkSpeed = SignalPlan.WalkSpeed,
         PedestrianClearance = m => Math.Clamp(m * (2f / 3f) / SignalPlan.WalkSpeed, 2f, 8f),
         FlashingDontWalk = false, WalkMin = 5f, MinCycle = SignalPlan.MinCycle, MaxCycle = SignalPlan.MaxCycle, PermissiveLeft = false,
+        SharedArrows = false,
     };
 
     /// <summary>
@@ -105,5 +113,8 @@ public sealed record SignalTiming
         MinCycle = 50f, MaxCycle = 120f,
         // s. 3.6 (p. 58-59, Figure 16 p. 62): the leading protected/permissive "advance green", its amber arrow, then permissive
         PermissiveLeft = true,
+        // the user's rules (docs/plans/ontario-london.md, "Ontario signal heads and phases"): permissive at most junctions, a leading
+        // dual left or a one-direction advance only at big ones
+        SharedArrows = true,
     };
 }
