@@ -139,10 +139,13 @@ public static class DormantSlots
 
             // the bay's own roll, off its position so it never moves when a neighbour changes
             ulong h = Hash(Key((long)(bay.X * 100), (long)(bay.Z * 100)), 0xB47);
-            if ((h & 0xFFFF) / 65535.0 > fill) continue;
+            bool kerb = (bay.Flags & ParkingBayFlags.Kerbside) != 0;
+            if ((h & 0xFFFF) / 65535.0 > (kerb ? KerbFill(bay.Zone) : fill)) continue;
 
-            // a parked car faces either way out of its bay, as they do
-            float yaw = bay.Heading + ((h >> 17 & 1) == 0 ? 0f : MathF.PI);
+            // a parked car faces either way out of a lot's bay, as they do; along a kerb or nose in at 45° it faces the traffic
+            // (VRV Art. 18: parked on the right in the direction of travel), as the bay's heading says (#2258)
+            bool keep = kerb && (bay.Flags & (ParkingBayFlags.Parallel | ParkingBayFlags.Angled)) != 0;
+            float yaw = bay.Heading + (keep || (h >> 17 & 1) == 0 ? 0f : MathF.PI);
             var (be, bn) = id.Global(bay.X, bay.Z);
             into.Add(new VehicleSlot(owner, i,
                 be, bn, bay.Y, Wrap(yaw),
@@ -152,6 +155,18 @@ public static class DormantSlots
                 (h >> 40 & 7) == 0 && bay.Kind != ParkingBayKind.Motorcycle));
         }
     }
+
+    /// <summary>
+    /// How full a street's kerbside bays are (#2258), by their zone: a metered centre street's white bays and a blue zone's are
+    /// mostly taken, a quiet street's white ones less, private ones half. A street's own, not the tile's mood: one fill all day,
+    /// since the fleet is worked out once per tile and a car appearing or leaving as the clock turns would pop in sight.
+    /// </summary>
+    public static double KerbFill(ParkingZone zone) => zone switch
+    {
+        ParkingZone.Blue => 0.75,
+        ParkingZone.Private => 0.5,
+        _ => 0.65,
+    };
 
     /// <summary>Water under a marina boat's keel enough to float it, m (#383).</summary>
     public const float MarinaMinDepth = 0.7f;
