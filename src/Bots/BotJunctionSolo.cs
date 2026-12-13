@@ -80,7 +80,7 @@ public partial class BotJunctionSolo : Node
         // the lights: start when they will stay red long enough for it to get there
         if (kind == "red" && site.RedLeft is { } redLeft)
         {
-            if (!await Until(() => redLeft() >= 18.0, 200)) { Expect(false, "its arm turned red with 18 s to run within 200 s"); return; }
+            if (!await Until(() => redLeft() >= 15.0, 200)) { Expect(false, "its group turned red with 15 s to run within 200 s"); return; }
             GD.Print($"{Log} red for {redLeft():F0} s more: go");
         }
 
@@ -105,6 +105,9 @@ public partial class BotJunctionSolo : Node
         Expect(BotDriving.Mounted(bot), $"the bot sits in a {car}");
         var brain = new ToBrain(site.Goal);
         bot.Brain = brain;
+        // what the pilot asks of the car, for the trace
+        RideInput lastInput = default;
+        if (body.RideControls is { } controls) body.RideControls = () => lastInput = controls();
 
         // watch it to the junction and past
         bool stood = false, crossed = false, ranRed = false, onGraph = false;
@@ -124,7 +127,7 @@ public partial class BotJunctionSolo : Node
             float v = body.RideSpeed;
             var guest = bot.Drive.Guest;
             if (guest != null) { lastGuest = guest; onGraph |= guest.OnGraph; }
-            if (++traceTick % 10 == 0) GD.Print($"{Log} t {t:F0} s, {along:F0} m past its line, {v * 3.6f:F0} km/h, guest {(guest is null ? "none" : $"on graph {guest.OnGraph} why \"{guest.Why}\" {guest.Trace}")}");
+            if (++traceTick % 10 == 0) GD.Print($"{Log} t {t:F0} s, {along:F0} m past its line, {v * 3.6f:F0} km/h, guest {(guest is null ? "none" : $"on graph {guest.OnGraph} why \"{guest.Why}\" {guest.Trace}")}; pilot {(bot.Drive.Pilot is { } pl ? $"throttle {lastInput.Throttle:F2} brake {lastInput.Brake:F2} handbrake {lastInput.Handbrake} cap {(pl.D.Cap > 1e6f ? "inf" : pl.D.Cap.ToString("F1"))} junction {(pl.JunctionCap > 1e6f ? "inf" : pl.JunctionCap.ToString("F1"))} seen \"{pl.Seen}\"" : "none")}");
             string why = guest?.Why ?? "";
             if (v < 0.5f && along > -25f && along < 1.5f && why.Length > 0)
             {

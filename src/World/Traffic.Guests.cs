@@ -277,27 +277,14 @@ public partial class Traffic
                 if (paths.Count == 0) continue;
                 float stopBack;
                 Func<double>? redLeft = null;
+                LaneApproach? litArm = null;
                 var approach = fwd ? e.ApproachAtEnd : e.ApproachAtStart;
                 switch (kind)
                 {
                     case "red":
-                        if (approach is not { Approach: { Site: { } site } a, StopBack: var sb }) continue;
+                        if (approach is not { Approach: { Site: not null } a, StopBack: var sb }) continue;
                         stopBack = sb;
-                        var groups = new List<int>();
-                        for (int gi = 0; gi < site.Plan.Groups.Count; gi++)
-                            if (site.Plan.Groups[gi] is { Kind: SignalGroupKind.Car or SignalGroupKind.LeftArrow } g && g.Arm == a.Arm) groups.Add(gi);
-                        if (groups.Count == 0) continue;
-                        redLeft = () =>
-                        {
-                            double now = Terrain.SignalLamps.Clock(), left = double.MaxValue;
-                            foreach (int gi in groups)
-                            {
-                                double t = 0;
-                                while (t < 120 && site.Plan.State(gi, now + t) is SignalAspect.Red or SignalAspect.RedAmber) t += 0.5;
-                                left = Math.Min(left, t);
-                            }
-                            return left;
-                        };
+                        litArm = a;
                         break;
                     case "yield":
                         if ((e.Yield & (fwd ? RoadAttrFlags.YieldAtEnd : RoadAttrFlags.YieldAtStart)) == 0 || approach is { Approach.Site: not null }) continue;
@@ -323,6 +310,19 @@ public partial class Traffic
                 foreach (var (o, of) in roads.Leaving(path.KeyEnd))
                     if (o.Path is null && !o.Connector && CarMay(o, of) && o.Length > 30f) { goal = o.Sample(of ? Mathf.Min(50f, o.Length) : Mathf.Max(0f, o.Length - 50f)).Pos; break; }
                 if (goal is not { } to) { noGoal++; continue; }
+                // the lights: how long the group the car will drive under (its path's, as the car takes it) stays red from now
+                if (litArm is { Site: { } lit } arm)
+                {
+                    var pp = path.Path!;
+                    int grp = pp.Site == lit && pp.Group >= 0 ? pp.Group : GroupFor(lit, arm.Arm, pp.Move);
+                    if (grp < 0) continue;
+                    redLeft = () =>
+                    {
+                        double now = Terrain.SignalLamps.Clock(), t = 0;
+                        while (t < 120 && lit.Plan.State(grp, now + t) is SignalAspect.Red or SignalAspect.RedAmber) t += 0.5;
+                        return t;
+                    };
+                }
                 bestD = d;
                 best = new GuestSite(startAt, MathX.Flat(startDir).Normalized(), to, lineAt, end,
                     $"{kind}: {e.Class} {e.Length:F0} m into {(approach is { Approach.Site: not null } ? "lights" : paths.Exists(p => p.Path?.TurnSite is not null) ? $"a {paths.Find(p => p.Path?.TurnSite is not null)!.Path!.TurnSite!.Rule}" : "a give-way line")}, {d:F0} m from the spot, going {path.Path!.Move}", redLeft);
