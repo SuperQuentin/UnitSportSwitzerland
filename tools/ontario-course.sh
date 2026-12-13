@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # #2228 (Ontario P5b): the Ontario junction course and its driving-rule checks, end to end.
 #   tools/ontario-course.sh [OUT]            (OUT: where the course, its JSON and the logs go; default test_output/ontario-course)
-#   STAGES="build sim game" (default all); SIM_MINUTES=10; GAME_SECONDS=240
+#   STAGES="build sim game" (default all); GAMES="allway-ontario rtor-ontario rtor-swiss ban-ontario" (default all); SIM_MINUTES=10;
+#   GAME_SECONDS=240
 # build: RoadGen builds tools/RoadGen/Design/examples/ontario-junctions.json (rules "ontario": two all-way stops, a tagged and an
 #        inferred two-way stop, a first-to-arrive four-way, two lit junctions with right on red, a one-way pair with left on red),
 #        car endpoints at its dead ends (tools/traffic-web/dead-end-endpoints.ts), the region's JSON export;
@@ -34,7 +35,7 @@ fi
 
 if has sim; then
   for rules in ontario switzerland; do
-    # (#2265: from Monday 08:00, inside J6's rush-hour left ban: cars turn another way there)
+    # (#2265: from Monday 08:55, five minutes inside J6's rush-hour left ban, five after it lifts)
     node tools/traffic-web/sim-check.ts "$JSON" --rules $rules --minutes "${SIM_MINUTES:-10}" --clock "Mo 08:55" --bans 1 > "$OUT/sim-$rules.log" 2>&1
     v=$(grep -a "RESULT" "$OUT/sim-$rules.log" | tail -1)
     echo "[course] sim ($rules): $(grep -aE "stop signs|turns on red|timed turn bans" "$OUT/sim-$rules.log" | tr '\n' ' ')"
@@ -48,6 +49,7 @@ if has game; then
   guard_test_userdata "$OUT/userdata"
   game() {   # name, args...
     local name=$1; shift
+    case " ${GAMES:-$name} " in *" $name "*) ;; *) return 0;; esac
     guard_wait_ram 4 3600 || return 1
     guard_lock 3600 $(( ${GAME_SECONDS:-240} + 300 )) || return 1
     guard_run $(( ${GAME_SECONDS:-240} + 240 )) "$OUT/$name.log" "$GODOT" --headless --path . -- --frame flat --chunks "$REGION" --at "${AT:-2941500,1321000}" \
