@@ -18,11 +18,15 @@ public partial class Traffic
     /// <summary>Whether walkers have landed: their density row shows in the settings (Settings → World, the solo screen).</summary>
     public static bool WalkersReady => true;
 
-    /// <summary>A walker: a 0.5 × 1.7 × 0.4 m orange box at 1.35 m/s ± 25 %, spawned 25 m out while filling, then 60-300 m; dropped past 400 m, drawn to 250 m.</summary>
+    /// <summary>
+    /// A walker: a 0.5 × 1.7 × 0.4 m collision box at 1.35 m/s ± 25 % (times its people's pace, #2253), spawned 20 m out while
+    /// filling, then 30-120 m (a tight ring: the same count reads as a street, not a district); dropped past 170 m.
+    /// Its people are drawn to <see cref="PeopleDrawn"/> (the colour is the debug paths').
+    /// </summary>
     private static readonly MoverLook WalkerLook = new(new Vector3(0.5f, 1.7f, 0.4f), new Color(0.95f, 0.55f, 0.15f),
-        Cruise: 1.35f, Spread: 0.25f, Near: 25f, SpawnMin: 60f, SpawnMax: 300f, Despawn: 400f, Drawn: 250f);
+        Cruise: 1.35f, Spread: 0.25f, Near: 20f, SpawnMin: 30f, SpawnMax: 120f, Despawn: 170f, Drawn: 180f);
 
-    /// <summary>The walk graph covers this far from the middle of the view's kilometre tile (m): 3 × 3 km, past every walker's 400 m.</summary>
+    /// <summary>The walk graph covers this far from the middle of the view's kilometre tile (m): 3 × 3 km, past every walker's 170 m.</summary>
     private const float WalkReach = 1500f;
 
     /// <summary>
@@ -37,7 +41,12 @@ public partial class Traffic
         var g = LaneGraph.BuildWalks(tiles.Near, tiles.Origin, tiles.Roads, around, WalkReach);
         GD.Print($"[traffic] walk graph: {g.Edges.Count} edges from {g.WalkSidewalks} sidewalks, {g.WalkPaths} paths, {g.WalkLit} lit crossings "
             + $"({g.WalkIslands} islands), {g.WalkZebras} zebras ({g.ZebraHits?.Count ?? 0} car edges they cross), {g.WalkUnmarked} unmarked, {g.WalkLinks} links; {g.WalkDropped} crossings left out (no walkway at an end)");
-        return g.Edges.Count == 0 ? null : g;
+        if (g.Edges.Count == 0) return null;
+        // how busy each place is (#2253): the walkers' numbers and spawns follow it
+        var places = WalkerPlaces.Of(g);
+        WalkerPlaces.Keep(g, places);
+        GD.Print($"[traffic] walker places: {places.Summary()}");
+        return g;
     }
 
     private static Vector3 MiddleOf(ModeTiles tiles)
@@ -60,6 +69,9 @@ public partial class Traffic
     {
         m.Lateral = WalkerLine(m, m.Route.Edge);
         m.State = null;
+        // who it is (#2253): one person or two, their looks and pace, by how busy the place is
+        var edge = m.Route.Edge;
+        DressWalker(m, WalkerPlaces.For(_walks)?.Busy(edge.Points[edge.Points.Length / 2]) ?? 0.5f);
     }
 
     /// <summary>
@@ -316,6 +328,7 @@ public partial class Traffic
     {
         if (_walkers.Count == 0 || _walks?.ZebraHits is not { Count: > 0 } hits) return float.MaxValue;
         float result = float.MaxValue;
+        bool pxo = false;
         float along = -car.Route.Arc;
         var legs = car.Route.Legs;
         for (int i = car.Route.Leg; i < legs.Count && along < 50f; i++)
@@ -325,14 +338,17 @@ public partial class Traffic
                 foreach (var (arc, zebra) in list)
                 {
                     if (_now - zebra.Claimed > 0.5) continue;
-                    float gap = along + (forward ? arc : e.Length - arc) - CarFront - 1.5f - 0.5f;
+                    // (a PXO, #2228: at its yield line, 6 m before the crosswalk, OTM Book 15 s. 6.2.4.3)
+                    float back = zebra.Pxo ? (float)PxoRules.YieldLineM : 1.5f;
+                    float gap = along + (forward ? arc : e.Length - arc) - CarFront - back - 0.5f;
                     // its front in the band or past it, or too close to stop: committed
                     if (gap < -0.5f || car.Speed * car.Speed / (2f * ZebraBrake) > gap + 0.5f) continue;
-                    result = Mathf.Min(result, StopWithin(gap));
+                    float v = StopWithin(gap);
+                    if (v < result) (result, pxo) = (v, zebra.Pxo);
                 }
             along += e.Length;
         }
-        if (result < float.MaxValue && car.Speed < StartSpeed) ZebraCarSeconds += dt;
+        if (result < float.MaxValue && car.Speed < StartSpeed) { ZebraCarSeconds += dt; if (pxo) PxoCarSeconds += dt; }
         return result;
     }
 
@@ -344,6 +360,10 @@ public partial class Traffic
 
     /// <summary>Car-seconds stood for a walker at a zebra (#1033).</summary>
     public double ZebraCarSeconds;
+    /// <summary>#2228: car seconds standing at a PXO's yield line (part of <see cref="ZebraCarSeconds"/>).</summary>
+    public double PxoCarSeconds;
+    /// <summary>#2228: the walk graph's PXOs on a zebra, and those on none.</summary>
+    public (int Found, int Unmatched) PxoCounts => (_walks?.Pxos ?? 0, _walks?.PxosUnmatched ?? 0);
 
     /// <summary>
     /// The cars standing at a permissive turn's conflict point (#1046) with a walker on a crossing of the same lights within 20 m:

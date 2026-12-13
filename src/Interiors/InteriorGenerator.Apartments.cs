@@ -67,7 +67,8 @@ public static partial class InteriorGenerator
     /// commercial blocks of three storeys or more, shops below and flats above. Not a bank.
     /// </summary>
     public static BuildingType ApartmentTypeFor(Footprint fp, BuildingKind kind, int storeys, bool bank) =>
-        GarageRule.BlockType(fp.Key.ToString(), fp.Width * fp.Depth, kind, storeys, bank);
+        GarageRule.BlockType(fp.Key.ToString(), fp.Width * fp.Depth, kind, storeys, bank) is var t
+            && t == BuildingType.Apartments && fp.GroundShops ? BuildingType.MixedUse : t;   // shops on a town's street (#2261)
 
     private enum AptFloor { Flats, Shops, Basement }
 

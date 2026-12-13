@@ -35,7 +35,8 @@ public static partial class TileRewriter
     /// follows the replaced pieces.
     /// </summary>
     private static void WriteExplicitStreets(Dictionary<TileId, List<RoadSegment>> output, Dictionary<RoadSegment, List<RoadSegment>> finalPieces,
-        Dictionary<TileId, List<RoadTransition>> transitions, Dictionary<TileId, List<RoadPaint>> paint, ExplicitStats stats)
+        Dictionary<TileId, List<RoadTransition>> transitions, Dictionary<TileId, List<RoadPaint>> paint, ExplicitStats stats,
+        List<(TileId Key, RoadTransition T, RoadSegment Piece, ExplicitSection X)>? written = null)
     {
         var replaced = new Dictionary<RoadSegment, RoadSegment>(ReferenceEqualityComparer.Instance);
         foreach (var (tile, list) in output)
@@ -54,6 +55,7 @@ public static partial class TileRewriter
                 var rt = ExplicitTransition(flagged, x);
                 Get(transitions, tile).Add(rt);
                 ExplicitPaint(rt, flagged, x, Get(paint, tile), stats);
+                written?.Add((tile, rt, flagged, x));   // its parking strips' bays (#2258)
                 stats.Pieces++;
                 stats.Km += rt.Stations[^1] / 1000.0;
             }
@@ -123,7 +125,9 @@ public static partial class TileRewriter
             else if (a.Kind == StripKind.Island || b.Kind == StripKind.Island) continue;   // its kerb is the edge
             else if (a.Kind == StripKind.BikeLane || b.Kind == StripKind.BikeLane)
                 Line(boundary, 0, PaintType.YellowDashed, PaintEmitter.Yellow, BikePlanner.LineWidth, BikePlanner.Dash, BikePlanner.Gap);
-            else if (a.Kind is StripKind.Parking or StripKind.Tram || b.Kind is StripKind.Parking or StripKind.Tram) Solid(boundary);
+            // a parking strip's edge is its bays' (#2258, CutKerbBays: white, blue or yellow, over the runs of bays)
+            else if (a.Kind == StripKind.Parking || b.Kind == StripKind.Parking) continue;
+            else if (a.Kind == StripKind.Tram || b.Kind == StripKind.Tram) Solid(boundary);
             else if (aCar && bCar && a.Travel == b.Travel) Line(boundary, 0, PaintType.WhiteDashed, PaintEmitter.White, PaintEmitter.LineWidth, dash, gap);
             else if (aCar && bCar)
             {
