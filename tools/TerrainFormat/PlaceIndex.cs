@@ -62,6 +62,18 @@ public sealed class PlaceIndex
 
     public string ToJson() => JsonSerializer.Serialize(this, TerrainJson.Info<PlaceIndex>(Options));
 
+    /// <summary>
+    /// Adds another index's places this one lacks (#2229: a region's own <c>places.json</c> beside its leaves, London's
+    /// neighbourhoods, over the chunk folder's Swiss towns). A place with the same name within 50 m is the same one
+    /// (a Swiss cube region repeats the LV95 build's towns).
+    /// </summary>
+    public void Merge(PlaceIndex other)
+    {
+        var have = Places.Select(p => (p.Name, (long)Math.Round(p.E / 50), (long)Math.Round(p.N / 50))).ToHashSet();
+        foreach (var p in other.Places)
+            if (have.Add((p.Name, (long)Math.Round(p.E / 50), (long)Math.Round(p.N / 50)))) Places.Add(p);
+    }
+
     public static PlaceIndex FromJson(string json) =>
         JsonSerializer.Deserialize(json, TerrainJson.Info<PlaceIndex>(Options)) ?? new PlaceIndex();
 

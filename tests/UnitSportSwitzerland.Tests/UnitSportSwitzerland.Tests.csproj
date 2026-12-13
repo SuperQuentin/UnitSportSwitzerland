@@ -556,7 +556,7 @@
     <!-- sources anywhere on Earth (#2195): float GeoTIFFs in their own grid -->
     <Compile Include="..\..\tools\TerrainPreprocessor\TiffFloat.cs;..\..\tools\TerrainPreprocessor\GeoDem.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- London's buildings, cover and fields (#2218): Canadian open data and OSM areas -->
-    <Compile Include="..\..\tools\TerrainPreprocessor\GeoBuildings.cs;..\..\tools\TerrainPreprocessor\GeoCover.cs;..\..\tools\TerrainPreprocessor\GeoClassRaster.cs;..\..\tools\TerrainPreprocessor\OsmAreas.cs;..\..\tools\TerrainPreprocessor\OsmFields.cs;..\..\tools\TerrainPreprocessor\FieldGeometry.cs;..\..\tools\TerrainPreprocessor\PbfReader.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <Compile Include="..\..\tools\TerrainPreprocessor\GeoBuildings.cs;..\..\tools\TerrainPreprocessor\GeoCover.cs;..\..\tools\TerrainPreprocessor\GeoClassRaster.cs;..\..\tools\TerrainPreprocessor\OsmAreas.cs;..\..\tools\TerrainPreprocessor\OsmFields.cs;..\..\tools\TerrainPreprocessor\FieldGeometry.cs;..\..\tools\TerrainPreprocessor\PbfReader.cs;..\..\tools\TerrainPreprocessor\VenueStage.cs;..\..\tools\TerrainPreprocessor\GeoLivingStage.Build.cs;..\..\tools\TerrainPreprocessor\GeoTransitStage.Shape.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- update check (#532): version compare, asset pick, GitHub's JSON, delta updates -->
     <Compile Include="..\..\src\Core\UpdateInfo.cs;..\..\src\Core\BinaryDelta.cs;..\..\src\Core\UpdatePackage.cs;..\..\src\Core\ReleaseNotes.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\Landmarks.cs" Link="Game\%(Filename)%(Extension)" />
@@ -564,6 +564,9 @@
     <Compile Include="..\..\src\Interiors\Castles.List.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the entertainment venues (#1233): matched by footprint in BuildingTypes, the list embedded as in the game -->
     <Compile Include="..\..\src\Interiors\Venues.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- a region's mapped shops by latitude and longitude (#2229) -->
+    <Compile Include="..\..\src\Interiors\ShopPoints.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\TrafficCounts.cs" Link="Game\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\Interiors\venues.tsv.gz" LogicalName="venues.tsv.gz" WithCulture="false" />
     <!-- the farm machines' tanks, codes and draft (#494) -->
     <Compile Include="..\..\src\Farming\MachineLoad.cs" Link="Game\%(Filename)%(Extension)" />

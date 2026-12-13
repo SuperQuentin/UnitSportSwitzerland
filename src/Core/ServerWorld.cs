@@ -166,6 +166,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 () => generatedWorld || !GeneratedOff(args));
         if (leaves != null)
         {
+            // the region's venues and mapped shops (#2229), as every client loads them
+            Interiors.RegionLiving.Load(TerrainPaths.FindLeafDir());
             _earth = new Terrain.Earth.EarthWorld(leaves, origin) { BuildMeshes = false, CommitBudgetMs = commitBudgetMs };
             // what its tiles hold by name: the leaves' stand-ins over the region's files (interiors, the dressing services)
             _earth.Content = _earth.Source(source);
@@ -999,13 +1001,15 @@ public partial class ServerWorld : Node3D, IOriginContainer
     private static PlaceIndex? LoadPlaces()
     {
         string path = System.IO.Path.Combine(TerrainPaths.FindChunkDir(), PlaceIndex.FileName);
-        if (!System.IO.File.Exists(path))
+        var index = System.IO.File.Exists(path) ? PlaceIndex.FromJson(System.IO.File.ReadAllText(path)) : new PlaceIndex();
+        // the earth world's region names beside its leaves (#2229: London's neighbourhoods)
+        PlaceSearchUi.MergeRegionPlaces(index);
+        if (index.Places.Count == 0)
         {
             GD.PushWarning($"[server] {PlaceIndex.FileName} not found; /city and /tpall disabled");
             return null;
         }
 
-        var index = PlaceIndex.FromJson(System.IO.File.ReadAllText(path));
         GD.Print($"[server] {index.Places.Count} places available to /city");
         return index;
     }
