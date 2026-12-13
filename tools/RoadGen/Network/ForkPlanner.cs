@@ -103,7 +103,7 @@ public static class ForkPlanner
     }
 
     /// <summary>The point <paramref name="m"/> metres along a road from its end at the node (its start at a split, its end at a merge).</summary>
-    private static P3 AtFromNode(List<P3> p, bool split, double m)
+    internal static P3 AtFromNode(List<P3> p, bool split, double m)
     {
         var walk = split ? p : Enumerable.Reverse(p).ToList();
         double left = m;

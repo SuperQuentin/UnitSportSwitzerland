@@ -96,6 +96,26 @@ public static class RampCheck
                 string.Create(inv, $"one merge with its gore and chevrons (got {stats.Merges} merges, {stats.Chevrons} chevrons)"));
         }
 
+        // 6. two one-lane ramps merging into one lane (#2269): the right one's lane runs on beside the road after, then tapers
+        {
+            var (stats, ramps, paint, areas) = MergeLaneScene(split: false);
+            Expect("mergelane", ramps.ForkMerges == 1 && ramps.Entrances == 1 && stats.Merges == 0,
+                string.Create(inv, $"one merge given an added lane, no fork gore (got {ramps.ForkMerges} fork merges, {ramps.Entrances} entrances, {stats.Merges} gores)"));
+            double want = RampPlanner.ForkEntryParallel;
+            Expect("mergelane", ramps.LaneM > want - 60 && ramps.LaneM < want + 1,
+                string.Create(inv, $"{ramps.LaneM:F0} m of full lane past G, up to {want:F0} m"));
+            float maxX = areas.Where(a => a.Type == AreaPropType.Pavement).SelectMany(a => a.Vertices.Where((_, i) => i % 3 == 0)).DefaultIfEmpty(0).Max();
+            Expect("mergelane", maxX > 800 && maxX < 1000, string.Create(inv, $"the strip runs on past the merge and ends before the road does (to x {maxX:F0})"));
+            Expect("mergelane", paint.Any(p => p.Dash > 0 && Math.Abs(p.Width - RampPlanner.DoubleStroke) < 0.01f), "a broken stroke of the double line");
+        }
+
+        // 7. the same mirrored: one lane splitting into two ramps widens to two lanes before the split
+        {
+            var (stats, ramps, _, areas) = MergeLaneScene(split: true);
+            Expect("splitlane", ramps.ForkSplits == 1 && ramps.Exits == 1 && stats.Splits == 0 && areas.Count > 0,
+                string.Create(inv, $"one split given an added lane before it (got {ramps.ForkSplits} fork splits, {ramps.Exits} exits, {stats.Splits} gores)"));
+        }
+
         log($"RESULT {(failed == 0 ? "ok" : "FAILED")}: motorway ramps self-check, {failed} failed");
         return failed == 0 ? 0 : 1;
     }
@@ -138,6 +158,28 @@ public static class RampCheck
         };
         var ramp = Ramp(Mirror([(420, 502.5f), (500, 507), (600, 530), (700, 580)]));
         var segments = new List<RoadSegment> { main, branch, ramp };
+        var ramps = new RampPlanner.Stats();
+        var stats = new ForkPlanner.Stats();
+        var paint = new List<RoadPaint>();
+        var areas = new List<RoadAreaProp>();
+        var widening = RampPlanner.Plan(segments, paint, areas, [paint], ramps);
+        ForkPlanner.Plan(segments, paint, areas, widening, stats);
+        return (stats, ramps, paint, areas);
+    }
+
+    /// <summary>
+    /// Two one-lane ramps eastward ending at x 400 (one along z 500, one curving in from the south) and a one-lane ramp from
+    /// x 420 to 1000: a merge whose lanes do not add up. Mirrored in x for a split: the one ramp ends at x 380.
+    /// </summary>
+    private static (ForkPlanner.Stats, RampPlanner.Stats, List<RoadPaint>, List<RoadAreaProp>) MergeLaneScene(bool split)
+    {
+        (float X, float Z)[] Mirror((float X, float Z)[] p) => split ? p.Select(q => (1000 - q.X, q.Z)).Reverse().ToArray() : p;
+        // mirrored, the curving ramp would leave to the north (left): flip it south again so it stays the right one
+        (float X, float Z)[] South((float X, float Z)[] p) => p.Select(q => (q.X, Axis + Math.Abs(q.Z - Axis))).ToArray();
+        var through = Ramp(Mirror([(0, Axis), (400, Axis)]));
+        var joining = Ramp(South(Mirror([(0, 600), (200, 560), (330, 515), (398, 506)])));
+        var after = Ramp(Mirror([(420, Axis), (1000, Axis)]));
+        var segments = new List<RoadSegment> { through, joining, after };
         var ramps = new RampPlanner.Stats();
         var stats = new ForkPlanner.Stats();
         var paint = new List<RoadPaint>();
