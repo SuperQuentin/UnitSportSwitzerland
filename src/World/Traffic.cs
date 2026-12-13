@@ -2585,6 +2585,19 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             if (roads.Count > 0) options = roads;
         }
         else if (options.Any(o => o.Edge.Path is not null)) options = options.Where(o => o.Edge.Path is not null).ToList();
+        // a turn a timed ban forbids at this hour (#2265, OSM restriction:conditional by local time): not taken, if anything else is left;
+        // a generated car whose plan turns there drops it and drives on
+        var timed = TimedBanned(leg);
+        if (timed != SignalMoves.None)
+        {
+            options = WithoutTimedBans(leg, options, timed);
+            if (car?.Planned is not null && PlannedAfter(car, leg) is { } closed && !options.Contains(closed)
+                && (closed.Item1.Path is null || !options.Exists(o => o.Edge.Path?.Move == closed.Item1.Path.Move && o.Edge.KeyEnd == closed.Item1.KeyEnd)))
+            {
+                car.Planned = null;
+                TimedBanReplans++;
+            }
+        }
         // a generated car on its way to a destination (#971): the next leg of it, where it may go there
         if (car is not null && PlannedAfter(car, leg) is { } planned && options.Contains(planned))
         {

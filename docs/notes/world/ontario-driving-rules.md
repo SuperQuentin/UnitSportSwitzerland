@@ -22,6 +22,7 @@ Ontario's Highway Traffic Act (R.S.O. 1990, c. H.8, "HTA") and the MTO Driver's 
 | Right turn on red | After stopping, a right turn on a red circular light, yielding to pedestrians and traffic, unless a sign prohibits it. | HTA s. 144(19)(a); OTM Book 5 (Rb-79 NO RIGHT TURN ON RED) |
 | Left on red | After stopping, from a one-way street into a one-way street, the same way. | HTA s. 144(19)(b) |
 | Advance green arrow / flashing green | A protected left (and through) while the opposing traffic holds a red. | HTA s. 144(10), 144(12); OTM Book 12 |
+| Timed turn ban (a NO LEFT TURN sign with hours) | The turn is prohibited in the hours on the sign's tab; outside them it is allowed. | HTA s. 182(2) (obey a prescribed sign); OTM Book 5 (turn prohibition signs with a time tab); OSM `restriction:conditional` |
 | Pedestrian crossover (PXO) | Stop and yield until the pedestrian has completely crossed the roadway (since 2016). | HTA s. 140(1)(a); OTM Book 15 |
 
 ## Design
@@ -79,14 +80,30 @@ the hint (`RightOnRedAhead`) and the turn order (`bots/bot-capability-map`).
 - With J6's east arm signed (P5a 1395b0b29): right on red on 5 arms, 30 turns on red, none from the signed arm
   (`sim-check` fails on one), RESULT ok both rules.
 
+**Timed bans (#2265).** P5a's `RoadEndControl.Bans` (OSM `restriction:conditional`, a design's restriction `conditional`) are read
+by local civil time: `Traffic.LocalNow()` is the world clock's (Swiss) hour on today's date in the zone of the rules the drivers
+follow (`--rules` first, then the near leaves' profile: Toronto time in London). `NextRoad` drops a banned move from a car's
+choices while the ban holds, if any other way is left, the same place permanent bans are honoured; a generated car whose plan
+turns there drops its plan and drives on (`TimedBanReplans`). A car that took the move before the window began finishes it. The web
+sim's lanes lead to one move each, so a car's choice is made junctions before, by the destination costs: while a ban holds,
+`Simulation.costOf` gives costs with its junction lanes closed (`costTo(..., closed)`, cached per set of closed lanes, rechecked
+once a simulated minute), so cars plan round it, or set off for another destination when it closes the only way; a car already
+in the banned turn's lane when the window opens finishes it. Its `clock` option is the local weekday and minute at t = 0
+(default Monday 08:00); `bannedNow` mirrors `TimeWindow.Contains`, past-midnight windows included. `sim-check` counts cars
+routed round, cars sent elsewhere, and banned turns taken with a lawful way left (fails on one; it caught 2 with the costs
+ignored). Bots on a `RaceRoute` do not route through it.
+
 ## Not done here
 
-- Timed bans at runtime (`Bans` are exported, not yet obeyed).
 - A design crossing is built only within 30 m of a junction, so a mid-block PXO has no walk lane.
 
 ## Checks
 
 - `tools/ontario-course.sh [OUT]`: builds the course, its endpoints and JSON, `sim-check` under both rules, then the game's
-  `--allwaycheck`, `--rtorcheck` (Ontario) and `--rtorcheck` (Switzerland: no turn on red) through the guard.
+  `--allwaycheck`, `--rtorcheck` (Ontario) and `--rtorcheck` (Switzerland: no turn on red), and `--bancheck` at J6 (its
+  rush-hour left ban from W30, Mo-Fr 07:00-09:00, with `--time 14`: 08:00 in Toronto in July) through the guard; the sim runs
+  from `--clock "Mo 08:55"` with `--bans 1` (5 minutes under the ban, 5 after it lifts, so the left's group passes cars too).
+  On the course the left from W30 is the only way to one destination: 7 cars set off elsewhere, none took it; noon and
+  Saturday leave it open.
 - `JunctionTurnsTests` (unit).
 - The game's `--trafficcheck` prints turn junctions, arrivals, stops, holds and clashes; a clash fails it.

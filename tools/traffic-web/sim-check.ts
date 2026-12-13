@@ -39,6 +39,16 @@ const region = JSON.parse(readFileSync(file, "utf8")) as Region;
   }
 }
 const minutes = opt("--minutes", 10), seed = opt("--seed", 1), rate = opt("--rate", 1);
+// --clock "We 14:30" (#2265): the local time the run starts at, which timed turn bans are read by (default Monday 08:00, a rush hour)
+const clock0 = (() => {
+  const i = args.indexOf("--clock");
+  if (i < 0) return undefined;
+  const m = /^(Mo|Tu|We|Th|Fr|Sa|Su) (\d{1,2}):(\d{2})$/.exec(args[i + 1] ?? "");
+  if (!m) { console.error(`--clock ${args[i + 1]}: want "Mo 08:00"`); process.exit(1); }
+  return { day: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].indexOf(m[1]), minute: Number(m[2]) * 60 + Number(m[3]) };
+})();
+// --bans N (#2265): fail unless at least N cars routed round one at a timed turn ban in force
+const bansWanted = opt("--bans", 0);
 const stillLimit = opt("--still-limit", 4 * Math.max(60, ...region.signals.map(s => s.cycle)));
 const MODES: Mode[] = [CAR, RIDER, WALKER, TRAM, BUS];
 const name = (m: number) => MODE_NAMES[m];
@@ -120,7 +130,7 @@ function overlaps(sim: Simulation): [number, number][] {
 
 // ---- the long run ----
 clock = performance.now();
-const sim = new Simulation(graph, seed, { rate });
+const sim = new Simulation(graph, seed, { rate, clock: clock0 });
 const steps = Math.round(minutes * 60 / sim.dt), perSecond = Math.round(1 / sim.dt);
 const pairCount = new Map<string, number>();
 // overlap samples per pair of lanes (the same few places make most of them)
@@ -185,6 +195,14 @@ if (sim.pxoCount > 0) {
 }
 if (st.turnClashes > 0) fail(`${st.turnClashes} steps with two crossing ways inside a turn-taking junction`);
 console.log(`[sim-check] turns on red (${graph.region.rules?.profile ?? "switzerland"}): ${st.redTurns}`);
+{
+  const c = sim.clock, days = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+  const banned = graph.lanes.filter(l => l.src.control?.bans).length;
+  if (banned > 0 || bansWanted > 0)
+    console.log(`[sim-check] timed turn bans (#2265): ${banned} junction lanes under one, from ${days[c.day]} ${String(Math.floor(c.minute / 60)).padStart(2, "0")}:${String(c.minute % 60).padStart(2, "0")}, ${st.timedBanTurns} cars routed round one, ${st.timedBanClosed} set off for another destination while one closed the only way, ${st.timedBanRuns} banned turns taken`);
+  if (st.timedBanTurns + st.timedBanClosed < bansWanted) fail(`${st.timedBanTurns + st.timedBanClosed} cars routed round or away from a timed ban (want ${bansWanted})`);
+  if (st.timedBanRuns > 0) fail(`${st.timedBanRuns} cars took a turn a timed ban forbade while they had a lawful way`);
+}
 if (st.signedRedTurns > 0) fail(`${st.signedRedTurns} turns on red from an arm signed NO TURN ON RED`);
 if (!(graph.region.rules?.rightTurnOnRed ?? false) && st.redTurns > 0) fail(`${st.redTurns} turns on red under rules without them`);
 for (const r of st.redRuns.slice(0, 8)) console.log(`  ${name(r.mode)} ${r.car} at t=${r.t.toFixed(1)}: signal ${r.signal} (${graph.signals[r.signal].name}) group ${r.group} ${r.aspect}`);
