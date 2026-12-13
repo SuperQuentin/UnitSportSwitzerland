@@ -62,5 +62,4 @@ shopfront; an old town's blocks of flats showed blank ground floors.
 - The interior behind a main-door front is the building's own plan (a shop's room, or a house's hall); the units' rooms are
   the planner's shop units. See-through glass is #1321.
 - Awnings and goods have no collision (thin, by the wall).
-- Leaves (`--frame earth`): German words on every leaf (a leaf has no LV95 name to read the language from).
 - No fallback Beiz: villages' restaurants come from OSM (18,642 mapped), as venues.

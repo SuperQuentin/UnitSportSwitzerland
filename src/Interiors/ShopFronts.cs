@@ -407,8 +407,8 @@ public partial class ShopFronts : Node
         node.GetNodeOrNull(NodeName)?.QueueFree();
         if (!doors.Any(ShopDress.Has)) return;
         var id = _ground.ContentName(tile);
-        // the language of the tile's region; a leaf's stand-in (no LV95 to go by) speaks German
-        var (e, n) = Terrain.Leaves.LeafStandIn.TryLeaf(id, out _) ? (2_600_000d, 1_200_000d) : id.Global(500, 500);
+        // the language of the tile's region, read at its middle on the Earth (an LV95 tile and a leaf's stand-in alike)
+        var (e, n, _) = SwissGeodesy.FromWgs84(GlobalPos.OfTile(id, 500, 0, 500).Geodetic);
         if (ShopDress.Build(doors, StreetShops.LanguageOf(e, n), _prop, _letters) is { } dress) node.AddChild(dress);
     }
 }
