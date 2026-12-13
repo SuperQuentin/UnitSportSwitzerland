@@ -43,6 +43,12 @@ public static class TerrainPaths
     }
 
     /// <summary>
+    /// The leaf folder, then each other region published beside it (<c>regions/&lt;name&gt;/</c>, #2236: London beside
+    /// Switzerland), whose region-wide files (<c>places.json</c>, ...) are read from their own folder.
+    /// </summary>
+    public static IReadOnlyList<string> FindRegionDirs() => Terrain.Format.RegionFolders.Dirs(FindLeafDir());
+
+    /// <summary>
     /// The globe's pyramid on this copy's disk, the local install (#1656; no drive letter in the code): <c>--globe DIR</c>,
     /// else the chunk folder's <c>_globe</c> sibling (as <c>_cube</c> is the leaves'), else <c>cube_global</c> beside the
     /// chunk folder (where <c>--cube-global</c>/<c>--cube-swiss</c> write it today); null where none has a manifest, or

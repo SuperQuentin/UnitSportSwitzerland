@@ -118,6 +118,34 @@ public class LeafStreamTests
     }
 
     [Fact]
+    public void Another_region_published_beside_the_leaves_is_one_store_with_them()
+    {
+        // #2236: London's bundles under regions/london beside Switzerland's own
+        string dir = Path.Combine(Path.GetTempPath(), "leafregions_" + Guid.NewGuid().ToString("N"));
+        var london = LeafFrames.LeafAt(42.9837, -81.2496);
+        string londonDir = Path.Combine(dir, RegionFolders.Folder, "london");
+        Directory.CreateDirectory(londonDir);
+        try
+        {
+            CubeBundle.Write(Path.Combine(dir, CubeBundle.LeafFileName(A.AncestorAt(9))), A.AncestorAt(9), [(A, Entry(A, 400f))], CubeBundle.LeafMagic);
+            CubeBundle.Write(Path.Combine(londonDir, CubeBundle.LeafFileName(london.AncestorAt(9))), london.AncestorAt(9),
+                [(london, Entry(london, 250f))], CubeBundle.LeafMagic);
+            Directory.CreateDirectory(Path.Combine(dir, RegionFolders.Folder, "empty"));
+            Assert.Equal(new[] { dir, Path.Combine(dir, RegionFolders.Folder, "empty"), londonDir }, RegionFolders.Dirs(dir));
+
+            var store = LeafStore.Open(dir);
+            Assert.Equal(2, store.Count);
+            Assert.Equal(400f, store.Get(A)!.Heights!.Heights[0]);
+            Assert.Equal(250f, store.Get(london)!.Heights!.Heights[0]);
+            Assert.Equal(new[] { A, london }.OrderBy(k => k.ToString()), LeafIndex.Of(store).Leaves.Keys.OrderBy(k => k.ToString()));
+            // a folder without regions reads as before
+            Assert.Equal(new[] { londonDir }, RegionFolders.Dirs(londonDir).Take(1));
+            Assert.Empty(RegionFolders.Extra(londonDir));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void A_server_indexes_its_bundles_and_a_client_keeps_its_own_leaves_first()
     {
         string dir = Path.Combine(Path.GetTempPath(), "leafstream_" + Guid.NewGuid().ToString("N"));

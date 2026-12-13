@@ -661,6 +661,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // the landings this server uses (#377), whatever its chunk directory holds
         if (World.Landings.Current is { } landings && (landings.Landings.Count > 0 || landings.Jetties.Count > 0))
             _streamer.LandingsOverride = System.Text.Encoding.UTF8.GetBytes(landings.ToJson());
+        // the other regions' places with the chunk folder's (#2236)
+        _streamer.PlacesOverride = _placesOverride;
         if (ParseStreamBandwidth() is { } megabytesPerSecond)
         {
             _streamer.BytesPerSecondPerPeer = (int)(megabytesPerSecond * 1024 * 1024);
@@ -992,21 +994,26 @@ public partial class ServerWorld : Node3D, IOriginContainer
     private static bool InRegion(Terrain.Leaves.EarthLeaves leaves, Terrain.Format.CubeKey key) =>
         leaves.IsReal(key) || (leaves.IsFixture && leaves.Has(key));
 
+    /// <summary>The merged place index served in place of the chunk folder's file (#2236); null when the file is the whole index.</summary>
+    private byte[]? _placesOverride;
+
     /// <summary>
-    /// Reads places.json from the chunk directory. Absent is not fatal — chat still works,
-    /// only /city and /tpall report that the index was never built.
+    /// Reads places.json from the chunk directory, with the places of every other region published beside the leaves
+    /// (#2236: London's, so /city london works and every client's search lists it). Absent is not fatal — chat still
+    /// works, only /city and /tpall report that the index was never built.
     /// </summary>
-    private static PlaceIndex? LoadPlaces()
+    private PlaceIndex? LoadPlaces()
     {
-        string path = System.IO.Path.Combine(TerrainPaths.FindChunkDir(), PlaceIndex.FileName);
-        if (!System.IO.File.Exists(path))
+        var index = PlaceIndex.Gather(TerrainPaths.FindChunkDir(), TerrainPaths.FindRegionDirs(), out int added,
+            (path, e) => GD.PushWarning($"[server] {path} could not be read: {e.Message}"));
+        if (index is null)
         {
             GD.PushWarning($"[server] {PlaceIndex.FileName} not found; /city and /tpall disabled");
             return null;
         }
 
-        var index = PlaceIndex.FromJson(System.IO.File.ReadAllText(path));
-        GD.Print($"[server] {index.Places.Count} places available to /city");
+        if (added > 0) _placesOverride = System.Text.Encoding.UTF8.GetBytes(index.ToJson());
+        GD.Print($"[server] {index.Places.Count} places available to /city{(added > 0 ? $" ({added} from the other regions beside the leaves)" : "")}");
         return index;
     }
 }
