@@ -11,6 +11,8 @@ namespace UnitSport.Avatar;
 /// </summary>
 public partial class SkinnedFigure : MeshInstance3D
 {
+    public SkinnedFigure() => SetProcess(false);
+
     private static readonly StringName FlutterParam = "skirt_flutter";
 
     private Rid _skeleton;
@@ -55,6 +57,7 @@ public partial class SkinnedFigure : MeshInstance3D
         if (look.Palette.Fursuit is { } suit)
         {
             if (!_furred) { _plain = MaterialOverride; _furred = true; }
+            if (!ReferenceEquals(_seeded, suit)) SeedTail(suit);
             var variant = FursuitPaint.MaterialFor(suit);
             if (MaterialOverride != variant) MaterialOverride = variant;
         }
@@ -101,7 +104,7 @@ public partial class SkinnedFigure : MeshInstance3D
     /// A fursuit's tail sway for this pose (#2178): the gait's wag, a slow idle sway, and a lean against the turn this figure is making
     /// (read from its own heading between poses). Allocation-free; presentation time, like the skirt's flutter.
     /// </summary>
-    internal HumanMeshBuilder.TailSway NextTailSway(float speed, float phase)
+    internal HumanMeshBuilder.TailSway NextTailSway(float speed, float phase, float tuck = 0f)
     {
         double now = Core.RealClock.Now;
         if (IsInsideTree())
@@ -116,8 +119,58 @@ public partial class SkinnedFigure : MeshInstance3D
             _lastYaw = yaw;
             _lastYawAt = now;
         }
-        return new HumanMeshBuilder.TailSway(1f, Mathf.Clamp(speed / 3f, 0f, 1f), phase * Mathf.Tau, (float)(now % 3600.0) * 1.3f, -_turn);
+        return new HumanMeshBuilder.TailSway(1f, Mathf.Clamp(speed / 3f, 0f, 1f), phase * Mathf.Tau,
+            (float)(now % 3600.0) * 1.3f * _idleRate + _idleOffset, -_turn, tuck, _idleAmp);
     }
+
+    // a suit's own idle sway, seeded from its code so every peer sees the same tail: a rate, a phase offset and an amplitude
+    private Fursuit? _seeded;
+    private float _idleRate = 1f, _idleOffset, _idleAmp = 1f;
+
+    private void SeedTail(Fursuit suit)
+    {
+        _seeded = suit;
+        uint h = 2166136261u;
+        foreach (char c in suit.Encode()) h = (h ^ c) * 16777619u;
+        _idleRate = 0.8f + (h & 0xFF) / 255f * 0.45f;
+        _idleOffset = ((h >> 8) & 0xFF) / 255f * Mathf.Tau;
+        _idleAmp = 0.85f + ((h >> 16) & 0xFF) / 255f * 0.4f;
+    }
+
+    // what the last pose set the tail from, so the idle sway can go on while the pose does not change
+    private Transform3D _tailHip;
+    private float _tailSpeed, _tailPhase, _tailTuck;
+    private ulong _tailFrame;
+
+    internal void NoteTail(in Transform3D hip, float speed, float phase, float tuck)
+    {
+        _tailHip = hip; _tailSpeed = speed; _tailPhase = phase; _tailTuck = tuck;
+        _tailFrame = Engine.GetProcessFrames();
+        SetProcess(true);
+    }
+
+    /// <summary>
+    /// A standing figure is posed once (<c>FootPoseKey</c>), so its tail goes on swaying here, by its five bones only (no mesh,
+    /// nothing allocated): the same idle sway, smaller and tucked when seated.
+    /// </summary>
+    public override void _Process(double delta)
+    {
+        if (Skin?.Body.Tail is not { } tail || _follow != null || !_skeleton.IsValid || _tailFrame == Engine.GetProcessFrames()) return;
+        if (Net.NetworkManager.DedicatedServer) return;
+        var sway = NextTailSway(_tailSpeed, _tailPhase, _tailTuck);
+        var bones = (_tailScratch ??= new Transform3D[HumanMeshBuilder.TailBones]);
+        HumanMeshBuilder.TailPose(_tailHip, tail, sway, bones);
+        int at = Skin.Body.TailAt;
+        for (int i = 0; i < HumanMeshBuilder.TailBones; i++)
+        {
+            var m = Flip * (bones[i] * Skin.BindInverse[at + i]) * Flip;
+            if (m.IsEqualApprox(_bones[at + i])) continue;
+            _bones[at + i] = m;
+            RenderingServer.SkeletonBoneSetTransform(_skeleton, at + i, m);
+        }
+    }
+
+    private Transform3D[]? _tailScratch;
 
     /// <summary>The lowest a skirt hangs, model space (the shader's <c>skirt_floor</c>), set only when it changes.</summary>
     public void SetFloor(float floor)

@@ -202,13 +202,17 @@ public static partial class HumanMeshBuilder
 
     [ThreadStatic] private static Transform3D[]? _frames;
 
+    /// <summary>A fursuit's tail curled up and shrunk while seated (a car, a chair, a cockpit) or astride (a saddle, a pillion seat).</summary>
+    private const float SeatTuck = 1f, CyclistTuck = 0.7f;
+
     /// <summary>Sets <paramref name="f"/>'s bones to <paramref name="r"/>, its skirt blown by <paramref name="wind"/> (author space, m/s).</summary>
-    private static void PoseRig(SkinnedFigure f, in Rig r, Vector3 wind, float speed = 0f, float phase = 0f)
+    private static void PoseRig(SkinnedFigure f, in Rig r, Vector3 wind, float speed = 0f, float phase = 0f, float tuck = 0f)
     {
         if (f.Skin is not { } skin) return;
         var frames = (_frames ??= new Transform3D[MaxBones]).AsSpan(0, skin.BoneCount);
         // a tail sways with the gait, leans against a turn and idles (bones only, nothing allocated)
-        Frames(r, skin.Body, wind, frames, skin.Body.Tail != null ? f.NextTailSway(speed, phase) : default);
+        Frames(r, skin.Body, wind, frames, skin.Body.Tail != null ? f.NextTailSway(speed, phase, tuck) : default);
+        if (skin.Body.Tail != null) f.NoteTail(frames[BoneTrunk + 4], speed, phase, tuck);
         f.Pose(frames);
         if (!skin.Flutters) return;
         f.SetFlutter(SkirtFlutter(wind));
@@ -264,7 +268,7 @@ public static partial class HumanMeshBuilder
             HipR = plus.Hip, KneeR = plus.Knee, AnkleR = plus.Ankle, ToeR = plus.Toe,
             HipL = minus.Hip, KneeL = minus.Knee, AnkleL = minus.Ankle, ToeL = minus.Toe,
         };
-        PoseRig(f, rig, wind);
+        PoseRig(f, rig, wind, tuck: CyclistTuck);
     }
 
     /// <summary>
@@ -311,15 +315,15 @@ public static partial class HumanMeshBuilder
 
     /// <summary>A driver in its seat holding the wheel at <paramref name="wheelAngle"/>, on the pedals (<see cref="AppendDriver"/>'s).</summary>
     public static void PoseDriver(SkinnedFigure f, DriverSeat seat, float wheelAngle, float throttle, float brake) =>
-        PoseRig(f, DriverRig(seat, wheelAngle, throttle, brake), Vector3.Zero);
+        PoseRig(f, DriverRig(seat, wheelAngle, throttle, brake), Vector3.Zero, tuck: SeatTuck);
 
     /// <summary>A pilot reaching for its controls and pedals (<see cref="AppendPilot"/>'s).</summary>
     public static void PosePilot(SkinnedFigure f, DriverSeat seat, Vector3 handPlusX, Vector3 handMinusX, Vector3 footPlusX, Vector3 footMinusX) =>
-        PoseRig(f, PilotRig(seat, handPlusX, handMinusX, footPlusX, footMinusX), Vector3.Zero);
+        PoseRig(f, PilotRig(seat, handPlusX, handMinusX, footPlusX, footMinusX), Vector3.Zero, tuck: SeatTuck);
 
     /// <summary>A rider astride from its seat, grips and pegs (<see cref="AppendRider"/>'s).</summary>
     public static void PoseRider(SkinnedFigure f, Vector3 seat, Vector3 grip, Vector3 peg, Vector3 wind = default) =>
-        PoseRig(f, RiderRig(seat, grip, peg), wind);
+        PoseRig(f, RiderRig(seat, grip, peg), wind, tuck: CyclistTuck);
 
     /// <summary>
     /// Every bone's frame in <paramref name="r"/>, author space, into <paramref name="frames"/>:

@@ -14,9 +14,10 @@ public static partial class HumanMeshBuilder
     /// <summary>
     /// What sways a tail (set by the pose, never the check): <see cref="Live"/> 1 turns the sway on, <see cref="Walk"/> 0-1 is how
     /// hard the gait wags it, <see cref="Phase"/> the gait's cycle (rad), <see cref="Idle"/> the slow idle sway's phase (rad),
-    /// <see cref="Turn"/> the lean against a turn (rad). The default is neutral: the tail rests on the pelvis.
+    /// <see cref="Turn"/> the lean against a turn (rad), <see cref="Tuck"/> 0-1 how far it is curled up and shrunk against the back
+    /// while seated or riding (so it clips no seat, backrest or door), <see cref="Amp"/> this figure's own idle amplitude. The default is neutral: the tail rests on the pelvis.
     /// </summary>
-    internal readonly record struct TailSway(float Live, float Walk, float Phase, float Idle, float Turn);
+    internal readonly record struct TailSway(float Live, float Walk, float Phase, float Idle, float Turn, float Tuck = 0f, float Amp = 1f);
 
     /// <summary>A look's tail at rest: its joints in the hip ring's frame, each bone's rest frame there, the joints in rest world space.</summary>
     internal sealed class TailRig
@@ -119,16 +120,30 @@ public static partial class HumanMeshBuilder
     private static void TailPose(in Torso torso, TailRig tail, in TailSway sway, Span<Transform3D> bones)
     {
         var (side, up, fwd) = torso.Frame(1f);
-        var hip = new Transform3D(new Basis(side, up, fwd), torso.At(1f));
+        TailPose(new Transform3D(new Basis(side, up, fwd), torso.At(1f)), tail, sway, bones);
+    }
+
+    /// <summary>The tail's bones from the hip ring's frame alone: what a standing figure's idle sway recomputes alone, each frame, with no rig.</summary>
+    internal static void TailPose(in Transform3D hip, TailRig tail, in TailSway sway, Span<Transform3D> bones)
+    {
         var m = Transform3D.Identity;
+        if (sway.Tuck > 0f)
+        {
+            // curled up against the back and shrunk about its root, so a seat, a backrest or a door never meets it
+            float sc = Mathf.Lerp(1f, 0.4f, sway.Tuck);
+            var rot = new Basis(Vector3.Right, sway.Tuck * 1.1f) * Basis.FromScale(new Vector3(sc, sc, sc));
+            var root = tail.Local[0];
+            m = new Transform3D(rot, root - rot * root);
+        }
+        float amp = sway.Amp * (1f - 0.5f * sway.Tuck);
         for (int i = 0; i < TailBones; i++)
         {
             if (sway.Live > 0f)
             {
                 float k = (i + 1f) / TailBones;
-                float yaw = (sway.Walk * 0.34f * Mathf.Sin(sway.Phase - 0.9f * i) + 0.16f * Mathf.Sin(sway.Idle - 0.8f * i)) * (0.35f + 0.65f * k) / 1.6f
+                float yaw = (sway.Walk * 0.34f * Mathf.Sin(sway.Phase - 0.9f * i) + 0.30f * amp * Mathf.Sin(sway.Idle - 0.8f * i)) * (0.35f + 0.65f * k) / 1.6f
                     + sway.Turn * k * 0.45f;
-                float pitch = (sway.Walk * 0.12f * Mathf.Sin(2f * sway.Phase - 0.9f * i) + 0.05f * Mathf.Sin(sway.Idle * 0.7f - 0.6f * i)) / 1.6f;
+                float pitch = (sway.Walk * 0.12f * Mathf.Sin(2f * sway.Phase - 0.9f * i) + 0.08f * amp * Mathf.Sin(sway.Idle * 0.7f - 0.6f * i)) / 1.6f;
                 var rot = new Basis(Vector3.Up, yaw) * new Basis(Vector3.Right, pitch);
                 var pivot = tail.Local[i];
                 m *= new Transform3D(rot, pivot - rot * pivot);
