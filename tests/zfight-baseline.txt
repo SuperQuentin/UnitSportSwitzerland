@@ -1502,3 +1502,4 @@
 2.2	Fursuits / Pose - Cyclist
 2.2	Fursuits / Pose - Seated, chair, lift or airliner
 2.1	Fursuits / Dressed - Cargo pants and combat boots
+1.1	Fursuits / Pose - Driver, kart
