@@ -834,8 +834,8 @@ vec3 stone_slabs(vec3 col, inout vec3 n, vec3 up, vec2 q, float ridge, float px)
 
 // A balcony's railing panel (BuildingMeshBuilder.RailingFlag): q = (metres along, metres up), its kind in UV2.x: 0 glass,
 // 1 bars, 2 a parapet, 3 a chalet's cut boards, 4 wrought iron. False where the panel is open (the pixel is dropped);
-// bars and boards too fine for the pixel stay a solid, darkened panel, so a far railing does not shimmer.
-bool railing(int kind, vec2 q, float px, inout vec3 col, inout float glass) {
+// bars too fine for the pixel are dithered to their cover, boards a solid, darkened panel, so a far railing does not shimmer.
+bool railing(int kind, vec2 q, float px, vec2 frag, inout vec3 col, inout float glass) {
     bool fine = px < 0.012;
     if (kind == 0) {
         // glass: a metal shoe at its foot, the sky in it brightening upward
@@ -884,8 +884,9 @@ bool railing(int kind, vec2 q, float px, inout vec3 col, inout float glass) {
         bar = bar || (q.y > 0.1 && q.y < 0.32 && ring < 0.008);
     }
     if (!fine) {
-        col *= 0.75;
-        return true;
+        // too fine for the pixel: as much of the panel as the bars cover, screen-dithered, so the wall shows through
+        // instead of a solid black panel (and a far railing still does not shimmer)
+        return (kind == 4 ? 0.45 : 0.35) > bayer4(frag);
     }
     return bar;
 }
@@ -1182,7 +1183,7 @@ void fragment() {
         vec2 rq = vec2(facade.x, -1.0 - facade.y);
         float rpx = max(fwidth(rq.x), fwidth(rq.y));
         if (garage_flag > -2.5) {
-            bool solid = railing(int(storey_count + 0.5), rq, rpx, col, glass);
+            bool solid = railing(int(storey_count + 0.5), rq, rpx, FRAGCOORD.xy, col, glass);
 #ifndef NO_DISCARD
             if (!solid) {
                 discard;

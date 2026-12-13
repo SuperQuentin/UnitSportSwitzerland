@@ -81,7 +81,7 @@ public static class Balconies
         new Color(0.45f, 0.33f, 0.25f).SrgbToLinear(), // brown
     ];
     internal static readonly Color Glazing = new Color(0.46f, 0.58f, 0.60f).SrgbToLinear();
-    internal static readonly Color WroughtIron = new Color(0.08f, 0.08f, 0.09f).SrgbToLinear();
+    internal static readonly Color WroughtIron = new Color(0.16f, 0.16f, 0.17f).SrgbToLinear();
     internal static readonly Color Honey = new Color(0.50f, 0.32f, 0.17f).SrgbToLinear();
     internal static readonly Color Burnt = new Color(0.29f, 0.18f, 0.10f).SrgbToLinear();
     internal static readonly Color Terracotta = new Color(0.62f, 0.31f, 0.20f).SrgbToLinear();
