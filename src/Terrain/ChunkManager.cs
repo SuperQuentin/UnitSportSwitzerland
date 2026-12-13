@@ -2310,7 +2310,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         var waterMaterial = _waterMaterial;
         var treeMaterial = _treeMaterial;
         var pierMaterial = PierMaterial;
-        var lightMaterials = StreetLightMaterials;
+        // none drawn on a preset with no street-light range (Very low)
+        var lightMaterials = Lod.StreetLightsToM > 0 ? StreetLightMaterials : null;
         // the landings as of now (#377): their piers ride in the roads mesh and the road collision
         var landings = World.Landings.Current;
         var detail = Detail;
