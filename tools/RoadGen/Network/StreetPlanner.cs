@@ -81,7 +81,7 @@ public sealed class StreetPlanner(Facades facades, UrbanField field, StreetPlann
             return string.Create(c, $"""
                   streets (#119): {UrbanKm:F1} of {CandidateKm:F1} km of candidate roads urban; sidewalks {total / 1000:F2} km (one side each)
                     widths <1.5 {SidewalkM[0] / 1000:F2} km, 1.5-2.5 {SidewalkM[1] / 1000:F2}, 2.5-3.5 {SidewalkM[2] / 1000:F2}, 3.5-5 {SidewalkM[3] / 1000:F2}
-                    urban stations: sidewalk to a facade {Pct(ByFacade)}, front yard {Pct(Yard)}, open {Pct(Open)}, too narrow for one {Pct(TooNarrow)}, stopped by another line {Pct(ByLine)}, a median {Pct(Median)}
+                    urban stations: sidewalk to a facade {Pct(ByFacade)}, front yard {Pct(Yard)}, open {Pct(Open)}, too narrow for one {Pct(TooNarrow)}, stopped by another line {Pct(ByLine)}, a median {Pct(Median)}{(Boulevards > 0 ? $"; behind a boulevard (#2242) {Pct(Boulevards)}" : "")}
                     {Segments:N0} candidate segments -> {Pieces:N0} pieces; planning {Ms / Math.Max(1, Tiles):F1} ms/tile
                 """) + "\n" + Steps();
         }
