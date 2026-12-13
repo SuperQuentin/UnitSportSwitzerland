@@ -29,6 +29,21 @@ public static class StreetShops
 
     private static Index Current => _override ?? Loaded.Value;
 
+    /// <summary>
+    /// <c>--no-streetshops</c>: the ground floors as before #2261 (no shop units added, no main-door fronts, no kinds, no mapped
+    /// shops): the before half of a before/after shot from one build, and the survey's baseline. Set before tiles are read.
+    /// </summary>
+    public static bool Off { get; set; } = OffByArgs();
+
+    private static bool OffByArgs()
+    {
+#if GODOT
+        return CmdArgs.Has("--no-streetshops");
+#else
+        return false;
+#endif
+    }
+
     public static IReadOnlyList<StreetShopRecord> List => Current.Rows;
 
     // ---- which shops a solid holds -----------------------------------------------------------------------------------
@@ -54,38 +69,44 @@ public static class StreetShops
     private static Held[][]? Match(BuildingTile tile)
     {
         var index = Current;
-        if (index.Rows.Count == 0 || Terrain.Leaves.LeafStandIn.TryLeaf(tile.Id, out _)) return null;
+        if (index.Rows.Count == 0) return null;
         var id = tile.Id;
+        // the rows near the tile, in its own frame (x east, z south), through their Earth positions: a flat tile's
+        // kilometre and the eight round it, or a leaf's stand-in and its neighbours (#2229's way)
+        var cells = new List<int[]>();
+        if (Terrain.Leaves.LeafStandIn.TryLeaf(id, out var leaf))
+        {
+            foreach (var key in leaf.Neighbours().Prepend(leaf))
+                if (index.ByLeaf.TryGetValue(key, out var cell)) cells.Add(cell);
+        }
+        else
+        {
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = 1; dz >= -1; dz--)
+                    if (index.ByTile.TryGetValue(id.Neighbour(dx, dz), out var cell)) cells.Add(cell);
+        }
         var near = new List<(int Venue, float X, float Z)>();
-        for (int dx = -1; dx <= 1; dx++)
-            for (int dz = 1; dz >= -1; dz--)
+        var at = new Dictionary<int, (float X, float Z)>();
+        foreach (var cell in cells)
+            foreach (int v in cell)
             {
-                var t = id.Neighbour(dx, dz);
-                if (!index.ByTile.TryGetValue((t.E, t.N), out var cell)) continue;
-                foreach (int v in cell)
-                {
-                    var r = index.Rows[v];
-                    var (x, z) = id.Local(r.E, r.N);
-                    if (x < -Venues.Reach || x > ChunkFormat.TileSizeM + Venues.Reach || z < -Venues.Reach || z > ChunkFormat.TileSizeM + Venues.Reach) continue;
-                    near.Add((v, (float)x, (float)z));
-                }
+                var (x, _, z) = index.Places[v].InTile(id);
+                if (x < -Venues.Reach || x > ChunkFormat.TileSizeM + Venues.Reach || z < -Venues.Reach || z > ChunkFormat.TileSizeM + Venues.Reach) continue;
+                near.Add((v, (float)x, (float)z));
+                at[v] = ((float)x, (float)z);
             }
         var found = Venues.Within(tile, near, new List<(int, int)>());
         if (found.Count == 0) return null;
         var lists = new List<Held>?[tile.Buildings.Count];
         foreach (var (v, b) in found)
-        {
-            var r = index.Rows[v];
-            var (x, z) = id.Local(r.E, r.N);
-            (lists[b] ??= new List<Held>()).Add(new Held(r.Kind, (float)x, (float)z));
-        }
+            (lists[b] ??= new List<Held>()).Add(new Held(index.Rows[v].Kind, at[v].X, at[v].Z));
         return lists.Select(l => l?.ToArray() ?? Array.Empty<Held>()).ToArray();
     }
 
     /// <summary>The play shop (<see cref="Loot.ShopType"/>) the first mapped shop of a solid makes it, for <see cref="BuildingFootprint.ShopOf"/>.</summary>
     public static Loot.ShopType[]? PlayShops(BuildingTile tile)
     {
-        if (Of(tile).ByBuilding is not { } all) return null;
+        if (Off || Of(tile).ByBuilding is not { } all) return null;
         Loot.ShopType[]? shops = null;
         for (int i = 0; i < all.Length; i++)
             foreach (var h in all[i])
@@ -263,6 +284,7 @@ public static class StreetShops
     /// </summary>
     public static bool GroundShops(BuildingTile tile, int index, Vector2 door, Street? street, string key)
     {
+        if (Off) return false;
         var place = PlaceAt(tile, door.X, door.Y);
         if (place is Place.OpenCountry or Place.Hamlet) return false;
         if (HeldBy(tile, index).Any(h => h.Kind != ShopFrontKind.None)) return true;
@@ -276,6 +298,7 @@ public static class StreetShops
     /// </summary>
     public static bool MainFront(BuildingTile tile, int index, Vector2 door, Street? street, bool shopOrBank)
     {
+        if (Off) return false;
         var place = PlaceAt(tile, door.X, door.Y);
         if (place is Place.OpenCountry) return false;
         bool held = HeldBy(tile, index).Any(h => h.Kind != ShopFrontKind.None);
@@ -348,6 +371,7 @@ public static class StreetShops
     public static ShopFrontKind[] Assign(BuildingTile tile, int index, IReadOnlyList<Vector2> doors, IReadOnlyList<string> seeds)
     {
         var kinds = new ShopFrontKind[doors.Count];
+        if (Off) return kinds;
         foreach (var h in HeldBy(tile, index))
         {
             if (h.Kind == ShopFrontKind.None) continue;
@@ -377,10 +401,20 @@ public static class StreetShops
 
     // ---- how a front looks -----------------------------------------------------------------------------------------------
 
-    /// <summary>The word over a front, in the region's language (<see cref="VenueMusic.RegionOf"/>): generic, never a brand.</summary>
-    public static string Word(ShopFrontKind k, VenueMusic.Region region)
+    /// <summary>The language a front speaks.</summary>
+    public enum Language : byte { German, French, Italian }
+
+    /// <summary>
+    /// The language region of an LV95 point, the rule the venues' radio uses (<c>VenueMusic.RegionOf</c>): Romandie west of about
+    /// E 2'570'000, Ticino and the Italian valleys south of N 1'170'000 east of E 2'680'000, German elsewhere.
+    /// </summary>
+    public static Language LanguageOf(double e, double n) =>
+        e < 2_570_000 ? Language.French : n < 1_170_000 && e > 2_680_000 ? Language.Italian : Language.German;
+
+    /// <summary>The word over a front, in the region's language (<see cref="LanguageOf"/>): generic, never a brand.</summary>
+    public static string Word(ShopFrontKind k, Language language)
     {
-        int l = region switch { VenueMusic.Region.French => 1, VenueMusic.Region.Italian => 2, _ => 0 };
+        int l = (int)language;
         string[] w = k switch
         {
             ShopFrontKind.Bakery => ["Bäckerei", "Boulangerie", "Panetteria"],
@@ -422,7 +456,7 @@ public static class StreetShops
     {
         var seen = new HashSet<string>();
         foreach (var k in Enum.GetValues<ShopFrontKind>())
-            foreach (var r in Enum.GetValues<VenueMusic.Region>())
+            foreach (var r in Enum.GetValues<Language>())
             {
                 var w = Word(k, r);
                 if (w.Length > 0 && seen.Add(w)) yield return w;
@@ -498,13 +532,20 @@ public static class StreetShops
     private sealed class Index
     {
         public readonly List<StreetShopRecord> Rows;
-        public readonly Dictionary<(int E, int N), int[]> ByTile;
+        /// <summary>Each row's place on the Earth.</summary>
+        public readonly GlobalPos[] Places;
+        /// <summary>The rows by the flat world's tile under them (<see cref="GlobalPos.Tile"/>).</summary>
+        public readonly Dictionary<TileId, int[]> ByTile;
+        /// <summary>The rows by the Earth leaf holding them.</summary>
+        public readonly Dictionary<CubeKey, int[]> ByLeaf;
 
         public Index(List<StreetShopRecord> rows)
         {
             Rows = rows;
-            ByTile = Enumerable.Range(0, rows.Count)
-                .GroupBy(i => { var t = TileId.FromLv95(rows[i].E, rows[i].N); return (t.E, t.N); })
+            Places = rows.Select(r => GlobalPos.FromEcef(r.Geo.ToEcef())).ToArray();
+            ByTile = Enumerable.Range(0, rows.Count).GroupBy(i => Places[i].Tile).ToDictionary(g => g.Key, g => g.ToArray());
+            ByLeaf = Enumerable.Range(0, rows.Count)
+                .GroupBy(i => CubeKey.FromLatLon(rows[i].Geo.Lat, rows[i].Geo.Lon, CelestialBody.EarthLeafLevel))
                 .ToDictionary(g => g.Key, g => g.ToArray());
         }
     }

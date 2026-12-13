@@ -60,18 +60,22 @@ public enum ShopFrontKind : byte
     VillageShop = 29,
 }
 
-/// <summary>How a row's point was placed against the built tiles when the list was written (<see cref="VenueFix"/>'s meanings).</summary>
-public sealed record StreetShopRecord(string Osm, ShopFrontKind Kind, double E, double N, VenueFix Fix);
+/// <summary>
+/// One shop: where it is on the Earth (WGS84, the base of its solid or the ground in the open: a G2 Earth position, never an
+/// LV95 one), and how its point was placed against the built tiles when the list was written (<see cref="VenueFix"/>'s meanings).
+/// </summary>
+public sealed record StreetShopRecord(string Osm, ShopFrontKind Kind, GeoPoint Geo, VenueFix Fix);
 
 /// <summary>
 /// <c>shops.tsv.gz</c> (#2261): every shop OSM maps in Switzerland, written by <c>TerrainPreprocessor --shops</c> and embedded in
-/// the game. Line 1 is a <c># shops v1</c> header with the source, line 2 the column names, then one row per shop sorted by E, N
-/// and OSM id. Columns: <c>osm kind e n fix</c>. No names: a front shows its kind's word, never a brand (owner, #2250).
+/// the game. Line 1 is a <c># shops v1</c> header with the source, line 2 the column names, then one row per shop sorted by
+/// latitude, longitude and OSM id. Columns: <c>osm kind lat lon h fix</c> (degrees to 1e-7, about a centimetre; the ellipsoidal
+/// height to the centimetre). No names: a front shows its kind's word, never a brand (owner, #2250).
 /// </summary>
 public static class StreetShopFormat
 {
     public const string Header = "# shops v1";
-    public const string Columns = "osm\tkind\te\tn\tfix";
+    public const string Columns = "osm\tkind\tlat\tlon\th\tfix";
 
     /// <summary>
     /// A shop front's kind from an OSM object's <c>shop</c> and <c>amenity</c> values; <see cref="ShopFrontKind.None"/> for
@@ -128,8 +132,8 @@ public static class StreetShopFormat
         w.WriteLine(Columns);
         var inv = CultureInfo.InvariantCulture;
         foreach (var r in rows)
-            w.WriteLine(string.Join('\t', r.Osm, ((int)r.Kind).ToString(inv), r.E.ToString("0.0", inv), r.N.ToString("0.0", inv),
-                ((int)r.Fix).ToString(inv)));
+            w.WriteLine(string.Join('\t', r.Osm, ((int)r.Kind).ToString(inv), r.Geo.Lat.ToString("F7", inv), r.Geo.Lon.ToString("F7", inv),
+                r.Geo.H.ToString("F2", inv), ((int)r.Fix).ToString(inv)));
     }
 
     public static List<StreetShopRecord> Read(Stream stream)
@@ -146,9 +150,9 @@ public static class StreetShopFormat
         {
             if (line.Length == 0) continue;
             var c = line.Split('\t');
-            if (c.Length < 5) throw new InvalidDataException($"shops: {c.Length} columns in \"{line}\"");
-            rows.Add(new StreetShopRecord(c[0], (ShopFrontKind)int.Parse(c[1], inv), double.Parse(c[2], inv), double.Parse(c[3], inv),
-                (VenueFix)int.Parse(c[4], inv)));
+            if (c.Length < 6) throw new InvalidDataException($"shops: {c.Length} columns in \"{line}\"");
+            rows.Add(new StreetShopRecord(c[0], (ShopFrontKind)int.Parse(c[1], inv),
+                new GeoPoint(double.Parse(c[2], inv), double.Parse(c[3], inv), double.Parse(c[4], inv)), (VenueFix)int.Parse(c[5], inv)));
         }
         return rows;
     }

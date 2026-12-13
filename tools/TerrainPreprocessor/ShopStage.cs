@@ -33,11 +33,11 @@ public static class ShopStage
         Console.WriteLine($"shops: {first.TaggedNodes.Count} points, {first.Ways.Count} outlines read ({sw.Elapsed.TotalSeconds:F0} s)");
 
         var geo = GeoInput.Over(chunkDir);
-        var raw = new List<StreetShopRecord>();
+        var raw = new List<(string Osm, ShopFrontKind Kind, double E, double N)>();
         foreach (var n in first.TaggedNodes)
         {
             var (e, nn) = geo.ToLv95(n.Lat, n.Lon);
-            raw.Add(new StreetShopRecord($"n{n.Id}", KindOf(n.Tags), Math.Round(e, 1), Math.Round(nn, 1), VenueFix.Raw));
+            raw.Add(($"n{n.Id}", KindOf(n.Tags), e, nn));
         }
         int open = 0;
         foreach (var w in first.Ways)
@@ -48,7 +48,7 @@ public static class ShopStage
             if (ring.Count < 3) continue;
             if (w.Refs[0] != w.Refs[^1]) { open++; continue; }
             var (e, n) = VenueStage.PointIn(ring);
-            raw.Add(new StreetShopRecord($"w{w.Id}", KindOf(w.Tags), Math.Round(e, 1), Math.Round(n, 1), VenueFix.Raw));
+            raw.Add(($"w{w.Id}", KindOf(w.Tags), e, n));
         }
         raw.RemoveAll(r => r.E < 2480000 || r.E > 2840000 || r.N < 1070000 || r.N > 1300000);
 
@@ -66,11 +66,13 @@ public static class ShopStage
         var rows = new StreetShopRecord[raw.Count];
         Parallel.For(0, raw.Count, new ParallelOptions { MaxDegreeOfParallelism = jobs }, i =>
         {
-            var (fix, e, n) = VenueStage.Snap(raw[i].E, raw[i].N, Tile, out _);
-            rows[i] = raw[i] with { E = e, N = n, Fix = fix };
+            var (fix, e, n) = VenueStage.Snap(raw[i].E, raw[i].N, Tile, out float? baseY);
+            // on the Earth: at the base of its solid, else on the ground (the Plateau's height off the built tiles)
+            double h = baseY is { } y ? y : geo.Ground(e, n) is var g && double.IsFinite(g) ? g : SwissGeodesy.GroundH - 50;
+            rows[i] = new StreetShopRecord(raw[i].Osm, raw[i].Kind, GeoPoint.FromLv95(e, n, h), fix);
         });
 
-        var list = rows.OrderBy(r => r.E).ThenBy(r => r.N).ThenBy(r => r.Osm, StringComparer.Ordinal).ToList();
+        var list = rows.OrderBy(r => Math.Round(r.Geo.Lat, 7)).ThenBy(r => Math.Round(r.Geo.Lon, 7)).ThenBy(r => r.Osm, StringComparer.Ordinal).ToList();
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outFile))!);
         using (var fs = File.Create(outFile))
             StreetShopFormat.Write(fs, $"osm={Path.GetFileName(pbf)} tiles={(chunkDir == null ? "none" : tiles.Values.Count(t => t != null).ToString())}", list);

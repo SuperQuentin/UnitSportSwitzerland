@@ -48,7 +48,7 @@ public static class ShopDress
     /// The dress of a tile's shop fronts, in the tile's frame: the props mesh (prop material) and the words mesh (the atlas's
     /// material). Null when no door has a shop front. <paramref name="region"/> picks the words' language.
     /// </summary>
-    public static Node3D? Build(IEnumerable<DoorSpot> doors, VenueMusic.Region region, Material prop, Material letters)
+    public static Node3D? Build(IEnumerable<DoorSpot> doors, StreetShops.Language region, Material prop, Material letters)
     {
         var props = new MeshScratch();
         var words = new SurfaceTool();
@@ -82,7 +82,7 @@ public static class ShopDress
     }
 
     /// <summary>One front's word, cross, awning and goods into the tile's meshes.</summary>
-    private static void Add(DoorSpot d, Transform3D frame, VenueMusic.Region region, MeshScratch props, SurfaceTool words)
+    private static void Add(DoorSpot d, Transform3D frame, StreetShops.Language region, MeshScratch props, SurfaceTool words)
     {
         var basis = frame.Basis;
         void Box(float x, float y, float z, float w, float h, float dz, Color c, Basis? turn = null) =>
@@ -203,14 +203,14 @@ public static class ShopDress
         foreach (var k in Enum.GetValues<ShopFrontKind>())
         {
             if (k == ShopFrontKind.None) continue;
-            yield return (k.ToString(), () => Showcase(k, VenueMusic.Region.German));
+            yield return (k.ToString(), () => Showcase(k, StreetShops.Language.German));
         }
-        yield return ("Vacant (French)", () => Showcase(ShopFrontKind.Vacant, VenueMusic.Region.French));
-        yield return ("Pharmacy (Italian)", () => Showcase(ShopFrontKind.Pharmacy, VenueMusic.Region.Italian));
+        yield return ("Vacant (French)", () => Showcase(ShopFrontKind.Vacant, StreetShops.Language.French));
+        yield return ("Pharmacy (Italian)", () => Showcase(ShopFrontKind.Pharmacy, StreetShops.Language.Italian));
     }
 
     /// <summary>One front of a kind on a 7.6 m unit, its glass, frame, dress and a wall behind.</summary>
-    public static Node3D Showcase(ShopFrontKind k, VenueMusic.Region region)
+    public static Node3D Showcase(ShopFrontKind k, StreetShops.Language region)
     {
         var root = new Node3D();
         // the door key (its slot) that shows the most of the dress: an awning and goods where the kind has them
@@ -409,6 +409,6 @@ public partial class ShopFronts : Node
         var id = _ground.ContentName(tile);
         // the language of the tile's region; a leaf's stand-in (no LV95 to go by) speaks German
         var (e, n) = Terrain.Leaves.LeafStandIn.TryLeaf(id, out _) ? (2_600_000d, 1_200_000d) : id.Global(500, 500);
-        if (ShopDress.Build(doors, VenueMusic.RegionOf(e, n), _prop, _letters) is { } dress) node.AddChild(dress);
+        if (ShopDress.Build(doors, StreetShops.LanguageOf(e, n), _prop, _letters) is { } dress) node.AddChild(dress);
     }
 }
