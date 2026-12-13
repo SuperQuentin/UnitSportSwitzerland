@@ -119,7 +119,10 @@ public sealed class CompiledDesign
         RawDir: RawRoads.DirFor(tempDir), OsmOverlay: Path.Combine(tempDir, "osm_overlay.tsv"), TramStops: Path.Combine(tempDir, "tram_stops.tsv"),
         NewJunctions: newJunctions, WriteJunctions: writeJunctions,
         Cantons: Cantons, Decorate: Zones.MarkBorders, GantryFacts: Path.Combine(tempDir, "gantry_facts.tsv"),
-        Rules: Design.RulesId is var rules and not RulesProfileId.Switzerland ? _ => rules : null);
+        Rules: Rules);
+
+    /// <summary>The rules the design's tiles are built under (#2265: its <c>rules</c>); null = Switzerland's, the units' own.</summary>
+    public Func<TileId, RulesProfileId>? Rules => Design.RulesId is var rules and not RulesProfileId.Switzerland ? _ => rules : null;
 
     /// <summary>The km tiles a road's pieces lie in, as the build cuts it.</summary>
     public IEnumerable<TileId> TilesOf(CompiledRoad road) => DesignCompiler.SplitAtTiles(road.Points).Select(p => p.Tile).Distinct();
@@ -478,6 +481,46 @@ public static class DesignCompiler
             double along = atEnd ? Length(road.Points) : 0;
             rows.Add((road.Uuid, string.Create(inv,
                 $"signal\t{++id}\t{je:F1}\t{jn:F1}\t{road.Uuid}\t0\t{along:F1}\tnode\t{(atEnd ? "end" : "start")}\t{je:F1}\t{jn:F1}\t\t\t\t\t\thighway=traffic_signals\n")));
+        }
+        // stop signs (#2228): a highway=stop on the node for each road arriving there that stops (stop=all: every road)
+        foreach (var stop in d.Stops ?? [])
+        {
+            var (je, jn) = lv95(stop.At);
+            foreach (var road in carriageways)
+            {
+                if (!stop.All && !(stop.Roads?.Contains(road.Road.Id) ?? false)) continue;
+                bool atEnd = Dist(road.Points[^1], (je, jn)) < DesignValidator.NodeSnap;
+                if (!atEnd && Dist(road.Points[0], (je, jn)) >= DesignValidator.NodeSnap) continue;
+                double along = atEnd ? Length(road.Points) : 0;
+                string value = stop.All ? "all" : "", tags = stop.All ? "highway=stop;stop=all" : "highway=stop";
+                rows.Add((road.Uuid, string.Create(inv,
+                    $"stop\t{++id}\t{je:F1}\t{jn:F1}\t{road.Uuid}\t0\t{along:F1}\tnode\t{(atEnd ? "end" : "start")}\t{je:F1}\t{jn:F1}\t\t{value}\t\t\t\t{tags}\n")));
+            }
+        }
+        // turn restrictions (#2228): one via the node, from-road and to-road both ending there
+        foreach (var r in d.Restrictions ?? [])
+        {
+            var (je, jn) = lv95(r.At);
+            (CompiledRoad Road, bool AtEnd)? End(string roadId)
+            {
+                foreach (var road in carriageways)
+                {
+                    if (road.Road.Id != roadId) continue;
+                    if (Dist(road.Points[^1], (je, jn)) < DesignValidator.NodeSnap) return (road, true);
+                    if (Dist(road.Points[0], (je, jn)) < DesignValidator.NodeSnap) return (road, false);
+                }
+                return null;
+            }
+            if (End(r.From) is not var (from, fromEnd) || End(r.To) is not var (to, toEnd))
+                throw new InvalidOperationException($"restrictions[{r.Id}]: roads {r.From} and {r.To} must both end at its node");
+            double along = fromEnd ? Length(from.Points) : 0;
+            var (fe, fn) = fromEnd ? from.Points[^1] : from.Points[0];
+            // a timed ban (#2265): the row's tags carry its condition, as P2's OSM import writes restriction:conditional
+            if (r.Conditional is { } cond && (cond.Contains(';') || cond.Contains('\t')))
+                throw new InvalidOperationException($"restrictions[{r.Id}].conditional: one rule, no ';' ({cond})");
+            string rowTags = r.Conditional is { } c ? $"conditional={c}" : "";
+            rows.Add((from.Uuid, string.Create(inv,
+                $"restriction\t{++id}\t{je:F1}\t{jn:F1}\t{from.Uuid}\t0\t{along:F1}\tvia\t{(fromEnd ? "end" : "start")}\t{fe:F1}\t{fn:F1}\t\t{r.Kind}\t{to.Uuid}\t0\t{(toEnd ? "end" : "start")}\t{rowTags}\n")));
         }
         var sb = new StringBuilder();
         sb.Append(Header("osm_nodes v1", d, e0, n0, e1, n1));

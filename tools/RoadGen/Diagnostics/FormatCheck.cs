@@ -100,6 +100,7 @@ public static class FormatCheck
         Check(SwitchRoundTrips(out string whySwitch), "switches (RNOD, #2063 phase 4): byte-identical round trip, legs and their segments, a ref, a leg past the tile's segments read as -1, a newer version skipped" + whySwitch);
         Check(StationRoundTrips(out string whyStation), "stations and platforms (RSTN, RPLT, #2063 phase 5): byte-identical round trip, names, refs, flags, the outline, edges and their segments, an edge past the tile's segments read as -1, newer versions skipped" + whyStation);
         Check(RailSignalRoundTrips(out string whySignal), "rail signals (RSIG, #2063 phase 6): byte-identical round trip, every field, a stable id, a segment past the tile's read as -1, a newer version skipped" + whySignal);
+        Check(MotorwaySignRoundTrips(out string whyMotorway), "motorway signs (MWSG, #2196): byte-identical round trip, every field, accents and lists kept, a newer version skipped" + whyMotorway);
         Check(RailRoundTrips(out string whyRail), "rail attributes (RATR, #2063): byte-identical round trip, shared records, track numbers and ids, a segment without one, a newer version skipped, a phase 2 section read" + whyRail);
 
         log(failures == 0 ? "format check passed" : $"format check: {failures} failure(s)");
@@ -386,6 +387,39 @@ public static class FormatCheck
         newer[at + 8]++;
         var skipped = Decode(newer);
         if (skipped.RailSignals.Count != 0 || skipped.Segments.Count != 2) { why = ": a newer version not skipped"; return false; }
+        return true;
+    }
+
+    /// <summary>Two motorway signs (#2196): the bytes round trip, every field kept, UTF-8 names, a newer version skipped.</summary>
+    private static bool MotorwaySignRoundTrips(out string why)
+    {
+        why = "";
+        var tile = new RoadTile { Id = new TileId(2505, 1139), Flags = RoadTileFlags.Network, Segments = [new RoadSegment { Class = RoadClass.Motorway, Width = 11f, Points = [0, 400, 500, 1000, 400, 500] }] };
+        tile.MotorwaySigns.Add(new MotorwaySign
+        {
+            Signal = MotorwaySignal.ExitAdvance, Language = SignLanguage.French, Side = 1, X = 450, Y = 401.5f, Z = 507, Heading = 1.25f, Bottom = 2,
+            Distance = 500, Number = "11", Name = "Nyon", Exit = ["Nyon", "St-Cergue"], Through = ["Gland"], ThroughRefs = ["1"],
+        });
+        tile.MotorwaySigns.Add(new MotorwaySign
+        {
+            Signal = MotorwaySignal.LaneSigns, Language = SignLanguage.German, X = 10, Y = 2, Z = 3, EndX = 40, EndY = 2.5f, EndZ = 4, Heading = -3f, Bottom = 5.2f,
+            Name = "Villars-Sainte-Croix", Exit = ["Genève", "Lausanne-Sud"], ExitRefs = ["1"], Through = ["Simplon"], ThroughRefs = ["9"], ExitAlong = 7.5f, ThroughAlong = 20,
+        });
+        byte[] bytes = Encode(tile);
+        var back = Decode(bytes);
+        if (!Encode(back).AsSpan().SequenceEqual(bytes)) { why = ": not byte-identical"; return false; }
+        if (back.MotorwaySigns.Count != 2) { why = ": records lost"; return false; }
+        if (back.MotorwaySigns[0] is not { Signal: MotorwaySignal.ExitAdvance, Language: SignLanguage.French, Side: 1, X: 450, Y: 401.5f, Z: 507, Heading: 1.25f,
+                Bottom: 2, Distance: 500, Number: "11", Name: "Nyon", Overhead: false } a
+            || !a.Exit.SequenceEqual(["Nyon", "St-Cergue"]) || !a.Through.SequenceEqual(["Gland"]) || !a.ThroughRefs.SequenceEqual(["1"]) || a.ExitRefs.Count != 0
+            || back.MotorwaySigns[1] is not { Signal: MotorwaySignal.LaneSigns, EndX: 40, EndY: 2.5f, EndZ: 4, Bottom: 5.2f, ExitAlong: 7.5f, ThroughAlong: 20, Overhead: true } b
+            || b.Exit[0] != "Genève" || !b.ExitRefs.SequenceEqual(["1"]) || !b.ThroughRefs.SequenceEqual(["9"]))
+        { why = ": fields differ"; return false; }
+        int at = FindTag(bytes, RoadCodec.TagMotorwaySigns);
+        var newer = (byte[])bytes.Clone();
+        newer[at + 8]++;
+        var skipped = Decode(newer);
+        if (skipped.MotorwaySigns.Count != 0 || skipped.Segments.Count != 1) { why = ": a newer version not skipped"; return false; }
         return true;
     }
 

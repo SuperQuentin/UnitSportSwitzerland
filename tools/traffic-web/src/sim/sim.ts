@@ -12,12 +12,13 @@
 //  3. all move (none past the one ahead or a stop point), then the cars that want and can change lanes do, one by one.
 // The lights are signals.ts's stateAt on the plan's own clock.
 
-import { stateAt } from "../signals.ts";
+import { stateAt as planState } from "../signals.ts";
 import { rulesOf } from "../region.ts";
 import type { Aspect, Rules } from "../region.ts";
-import { BUS, CAR, CAR_LENGTH, CHANGE_COST, MODE_NAMES, MODE_PARAMS, RIDER, TRAM, WALKER, changesOf, driven, paceOf, pointAt, project, usable, vmaxAt } from "./graph.ts";
+import { BUS, CAR, CAR_LENGTH, CHANGE_COST, MODE_NAMES, MODE_PARAMS, RIDER, TRAM, WALKER, changesOf, costTo, driven, paceOf, pointAt, project, usable, vmaxAt } from "./graph.ts";
 import type { Graph, Lane, Mode, Zone } from "./graph.ts";
 import { Random } from "./random.ts";
+import { JunctionTurns, moveOf } from "./turns.ts";
 
 // ---- the driver (IDM, Treiber 2000); each mode's body and figures in graph.ts's MODE_PARAMS ----
 const AMBER_BRAKE = 3.0;  // on amber a car stops if it can at this, else it goes (as the game's AmberBrake); a tram at its service brake
@@ -34,7 +35,13 @@ const SPAWN_QUEUE = 40;   // movers waiting at a generator at most
 const SIBLING = 15;       // m: one on a path off the same lane is still ahead of the next this far into it
 const LAST_GREEN = 2.5;   // s: a walker steps onto a lit crossing only with this much green left (the game's LastGreen)
 const RIGHT_ON_RED = 3.0; // m/s: a rider turning right on red where the arm allows it (5.18, #711)
-const END_BAND = 4.0;     // m: a zone at a junction lane's end runs on this far past it (a crosswalk's band over the exit), and a car enters with that much room more
+const RED_TURN_STOP = 1.0; // s: a car stands this long at its red line before it turns on red (HTA s. 144(19): after stopping; #2228)
+const STOP_DWELL = 1.0;   // s: a car stands this long at a stop sign's line before it goes on (HTA s. 136(1)(a): stop, then yield; #2228)
+const STOP_AT_LINE = 2.5; // m: within this of its stop line a standing car has stopped there
+const TURN_ARRIVE = 12;   // m: at a turn-taking junction a car arrives (takes its place in the order) this far from its line
+const END_BAND = 4.0;
+/** A group's aspect as the drivers read it: Ontario's flashing green (an advance green, HTA s. 144(12); #2228) is a green. */
+const stateAt = (...a: Parameters<typeof planState>): Aspect => { const s = planState(...a); return s === "flashingGreen" ? "green" : s; };     // m: a zone at a junction lane's end runs on this far past it (a crosswalk's band over the exit), and a car enters with that much room more
 
 export interface Car {
   id: number;
@@ -65,6 +72,10 @@ export interface Car {
   goAt: number;
   still: number;
   amberGo: number;
+  /** the junction lane it turns onto on its red (#2228, right turn on red; -1 none): stopped at the line, it gives way to all there */
+  redTurn: number;
+  /** #2228: the junction lane it has stopped for at its stop sign (-1 none); the turn-taking site it is known to and its lane there */
+  stoppedFor: number; turnSite: number; turnPath: number;
   changedAt: number;
   born: number;
   /** the cycles (s) of the lit junctions it has crossed (a tram's timetable allows a wait at each) */
@@ -95,6 +106,20 @@ export interface Stats {
   /** per mode bit: made and arrived */
   made: Record<number, number>; done: Record<number, number>;
   redRuns: { car: number; mode: Mode; signal: number; group: number; t: number; aspect: Aspect }[];
+  /** cars that turned on their red after stopping (#2228: right on red, left one-way into one-way) */
+  redTurns: number;
+  /** #2228 turn-taking junctions: cars that stopped at a stop sign, arrived at a site, steps two crossing ways were inside together (0) */
+  signStops: number; turnArrivals: number; turnClashes: number;
+  /** #2228: steps a car held at a PXO's yield line for a walker on it; car passes over a PXO with a walker on its crosswalk */
+  pxoHolds: number; pxoPasses: number;
+  /** #2265: cars whose way a timed ban in force lengthened when they set off: they plan round the banned turn */
+  timedBanTurns: number;
+  /** #2265: cars set off while a timed ban closed the only way to one of their generator's destinations (another one taken) */
+  timedBanClosed: number;
+  /** #2265: cars that took a junction lane a timed ban closed although they had a lawful way on (always 0) */
+  timedBanRuns: number;
+  /** #2228: turns on red from an arm signed NO TURN ON RED (always 0) */
+  signedRedTurns: number;
   crossings: Crossing[];
   longestStill: number;
   /** Who stood longest, where and why (for the checks). */
@@ -119,7 +144,7 @@ export class Simulation {
   cars: Car[] = [];
   readonly stats: Stats = {
     spawned: 0, arrived: 0, lost: 0, noWay: 0, dropped: 0, rerouted: 0, made: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 0 }, done: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 0 },
-    redRuns: [], crossings: [], longestStill: 0, longestWho: "", changes: 0, yieldSeconds: { 2: 0, 4: 0, 8: 0 }, tramTrips: [], halts: 0,
+    redRuns: [], redTurns: 0, signStops: 0, turnArrivals: 0, turnClashes: 0, pxoHolds: 0, pxoPasses: 0, timedBanTurns: 0, timedBanClosed: 0, timedBanRuns: 0, signedRedTurns: 0, crossings: [], longestStill: 0, longestWho: "", changes: 0, yieldSeconds: { 2: 0, 4: 0, 8: 0 }, tramTrips: [], halts: 0,
   };
   /** keep every crossing of a stop line (the checks read them); off in the page */
   record = true;
@@ -137,10 +162,17 @@ export class Simulation {
   private buckets: Entry[][];
   private readonly mergers = new Map<number, Entry[]>();
   private readonly rate: number;
+  /** #2228: the unlit junctions whose cars take turns (all-way stops, first to arrive), and each car junction lane's (-1 none) */
+  private readonly turnSites: JunctionTurns[] = [];
+  private readonly siteOf: Int32Array;
 
   /** `start`: the clock (s) it starts at, empty roads (the lights are on their own clock: the page starts it where they are). */
-  constructor(graph: Graph, seed: number, opts: { dt?: number; rate?: number; start?: number } = {}) {
+  /** #2265: the local civil time at t = 0 (Monday 0, minutes after midnight) the timed turn bans are read by */
+  clock: { day: number; minute: number };
+
+  constructor(graph: Graph, seed: number, opts: { dt?: number; rate?: number; start?: number; clock?: { day: number; minute: number } } = {}) {
     this.graph = graph;
+    this.clock = opts.clock ?? { day: 0, minute: 8 * 60 };
     this.rules = rulesOf(graph.region);
     this.dt = opts.dt ?? 0.1;
     this.rng = new Random(seed);
@@ -155,7 +187,107 @@ export class Simulation {
     this.askSince = new Float64Array(graph.zoneCount);
     this.askLast = new Float64Array(graph.zoneCount).fill(-1e9);
     this.buckets = graph.lanes.map(() => []);
+    this.siteOf = new Int32Array(graph.lanes.length).fill(-1);
+    this.findTurnSites();
+    this.findPxos();
   }
+
+  /**
+   * The junctions where cars take turns (#2228): car junction lanes of an all-way stop or a first-to-arrive junction, joined into one
+   * site where their zones meet (a junction's lanes meet one another: opposite throughs through the turns). Ways cross where a zone
+   * joins them (they meet or merge into one exit).
+   */
+  /** The walkers' crossings of each PXO (#2228): crossing lane -> its yield line's distance before the crosswalk. */
+  private readonly pxoWalks = new Map<number, number>();
+  get pxoCount(): number { return this.graph.region.pxos?.length ?? 0; }
+
+  /** Finds each PXO's crossing lanes: a crossing whose middle lies within half the walk line of the PXO's (and runs along it). */
+  private findPxos(): void {
+    for (const x of this.graph.region.pxos ?? []) {
+      const hx = Math.cos(x.heading), hy = Math.sin(x.heading);
+      for (const l of this.graph.lanes) {
+        if (l.kind !== "crossing" || l.length < 1) continue;
+        const m = pointAt(l, l.length / 2);
+        if (Math.hypot(m.x - x.at[0], m.y - x.at[1]) > x.length / 2 + 2 || Math.abs(m.dx * hx + m.dy * hy) < 0.7) continue;
+        this.pxoWalks.set(l.id, x.yieldLine);
+      }
+    }
+  }
+
+  /** A walker on crossing lane `walk` (or its other direction): at a PXO, the cars wait until it has left the whole roadway. */
+  private walkerOn(walk: number): boolean {
+    const l = this.graph.lanes[walk];
+    for (const id of [walk, l.reverse]) {
+      if (id < 0) continue;
+      for (const e of this.buckets[id]) if (e.car.mode === WALKER) return true;
+    }
+    return false;
+  }
+
+  private findTurnSites(): void {
+    const lanes = this.graph.lanes;
+    const parent = new Int32Array(lanes.length).map((_, i) => i);
+    const root = (i: number): number => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+    const taking = (l: Lane) => l.junction && (l.modes & CAR) !== 0 && (l.src.control?.junction === "allWayStop" || l.src.control?.junction === "firstToArrive");
+    for (const l of lanes) if (taking(l)) for (const z of l.zones) if (taking(lanes[z.other])) parent[root(l.id)] = root(z.other);
+    const index = new Map<number, number>();
+    const crosses = (a: number, b: number) => a !== b && lanes[a].zones.some(z => z.other === b);
+    for (const l of lanes) {
+      if (!taking(l)) continue;
+      const r = root(l.id);
+      let s = index.get(r);
+      if (s === undefined) { s = this.turnSites.length; index.set(r, s); this.turnSites.push(new JunctionTurns(crosses)); }
+      this.siteOf[l.id] = s;
+    }
+  }
+
+  /**
+   * The turn-taking sites before the cars decide (#2228): a car on its junction lane is inside, one past it has left; cars not seen
+   * for a while (rerouted, gone) are forgotten; two crossing ways inside together are counted (never, where the rule holds).
+   */
+  private turnsStep(): void {
+    if (this.turnSites.length === 0) return;
+    for (const c of this.cars) {
+      if (c.turnSite < 0) continue;
+      const site = this.turnSites[c.turnSite];
+      if (c.lane === c.turnPath) { site.enter(c.id); site.seen(c.id, this.t); }
+      else if (!site.knows(c.id) || c.hist.some(h => h.lane === c.turnPath)) { site.leave(c.id); c.turnSite = -1; c.turnPath = -1; }
+    }
+    for (const site of this.turnSites) {
+      site.forget(this.t);
+      if (site.insideClashes() > 0) this.stats.turnClashes++;
+    }
+  }
+
+  /**
+   * Whether car `c`, `toStart` m before junction lane `to` (`gap` to the one ahead), must wait at its line (#2228): at a stop sign's
+   * arm until it has stood there (HTA s. 136(1)(a)); at an all-way stop or a first-to-arrive junction until its turn (HTA s. 135(2)-(3)),
+   * the first at its line in its lane taking its place in the order. Sets why.
+   */
+  private waitsItsTurn(c: Car, to: Lane, toStart: number, gap: number): boolean {
+    const ctl = to.src.control!;
+    const toLine = toStart - (ctl.stopBack ?? 0);
+    const first = gap >= toStart - 0.5;   // none ahead short of the junction
+    if (ctl.arm === "stop" && c.stoppedFor !== to.id) {
+      if (first && toLine < STOP_AT_LINE && c.v < 0.1 && c.still >= STOP_DWELL) { c.stoppedFor = to.id; this.stats.signStops++; }
+      else { c.why = "stopSign"; return true; }
+    }
+    const s = this.siteOf[to.id];
+    if (s < 0 || !first || toLine > TURN_ARRIVE) return false;
+    const site = this.turnSites[s];
+    if (!site.knows(c.id)) {
+      const p = to.pts;
+      site.arrive(c.id, to.id, p[Math.min(p.length - 2, 6)] - p[0], p[Math.min(p.length - 1, 7)] - p[1], moveOf(to.move), this.t);
+      this.stats.turnArrivals++;
+      c.turnSite = s; c.turnPath = to.id;
+    } else site.seen(c.id, this.t);
+    if (site.mayGo(c.id)) return false;
+    c.why = "turnOrder";
+    return true;
+  }
+
+  /** Turn-taking sites and their cars (the page and the checks). */
+  get turnSiteCount(): number { return this.turnSites.length; }
 
   // ---- one step ----
 
@@ -173,6 +305,7 @@ export class Simulation {
       if (to < 0) continue;
       (this.mergers.get(to) ?? this.mergers.set(to, []).get(to)!).push({ car: c, s: this.mapped(c, this.graph.lanes[to]) });
     }
+    this.turnsStep();
     for (let i = 0; i < this.cars.length; i++) {
       const c = this.cars[i];
       this.extendPlan(c);
@@ -209,7 +342,7 @@ export class Simulation {
       if (!this.move(c, ds)) gone.push(c);
       this.release(c);
     }
-    for (const c of gone) this.remove(c);
+    for (const c of gone) { if (c.turnSite >= 0) this.turnSites[c.turnSite].leave(c.id); this.remove(c); }
     this.bucket();
     for (const c of this.cars) if (driven(c.mode)) this.tryChange(c);
     this.t += dt;
@@ -247,12 +380,15 @@ export class Simulation {
       if (this.queue[k] === 0) continue;
       if (!(this.modes & mode)) { this.queue[k] = 0; continue; }
       // a destination by the shares, among those its lanes reach
-      const weights = gen.shares.map(s => gen.spots.some(p => isFinite(g.destinations[s.dest].cost[p.lane])) ? s.weight : 0);
+      const weights = gen.shares.map(s => gen.spots.some(p => isFinite(this.costOf(s.dest)[p.lane])) ? s.weight : 0);
       const pick = this.rng.weighted(weights);
       if (pick < 0) { this.queue[k]--; this.stats.noWay++; continue; }
+      if (this.closedNow().key !== "" && gen.shares.some((s, i) => weights[i] === 0 && s.weight > 0 && gen.spots.some(p => isFinite(g.destinations[s.dest].cost[p.lane]))))
+        this.stats.timedBanClosed++;
       const dest = gen.shares[pick].dest;
-      const cost = g.destinations[dest].cost;
+      const cost = this.costOf(dest);
       const P = MODE_PARAMS[mode];
+      const free = g.destinations[dest].cost;
       // the lane with room, the one that reaches it cheapest first
       const spots = gen.spots.filter(p => isFinite(cost[p.lane])).sort((a, b) => (cost[a.lane] - a.arc / g.lanes[a.lane].limit) - (cost[b.lane] - b.arc / g.lanes[b.lane].limit));
       for (const spot of spots) {
@@ -272,10 +408,11 @@ export class Simulation {
         const car: Car = {
           id: this.nextId++, mode, len: P.length, wid: P.width, top, lane: spot.lane, s: arc, v, dest, gen: k, habit, odo: 0, plan: [],
           hist: [{ lane: spot.lane, start: -arc }], lat: 0, from: -1, fromArc: 0, claims: [], claimed: [], gates: [], goAt: -1, still: 0,
-          amberGo: -1, changedAt: -1e9, born: this.t, served: [], dwellUntil: -1, wantSide: 0, mustChange: false, why: "free", lead: -1,
+          amberGo: -1, redTurn: -1, stoppedFor: -1, turnSite: -1, turnPath: -1, changedAt: -1e9, born: this.t, served: [], dwellUntil: -1, wantSide: 0, mustChange: false, why: "free", lead: -1,
           waitFor: -1, litCycles: 0, queuedShared: 0, changeWhy: "", required: false,
         };
         this.cars.push(car);
+        if (cost !== free && cost[spot.lane] > free[spot.lane] + 1.5) this.stats.timedBanTurns++;
         this.put(spot.lane, car, arc, true);
         this.queue[k]--;
         this.stats.spawned++;
@@ -295,7 +432,7 @@ export class Simulation {
     const car: Car = {
       id: this.nextId++, mode: from.mode, len: P.length, wid: P.width, top: from.top, lane, s: from.s, v: from.v, dest, gen, habit: from.habit,
       odo: 0, plan: [], hist: [{ lane, start: -from.s }], lat: 0, from: -1, fromArc: 0, claims: [], claimed: [], gates: [], goAt: from.goAt,
-      still: from.still, amberGo: -1, changedAt: from.changedAt, born: from.born, served: from.served.slice(), dwellUntil: -1, wantSide: 0,
+      still: from.still, amberGo: -1, redTurn: from.redTurn, stoppedFor: from.stoppedFor, turnSite: -1, turnPath: -1, changedAt: from.changedAt, born: from.born, served: from.served.slice(), dwellUntil: -1, wantSide: 0,
       mustChange: false, why: "free", lead: -1, waitFor: -1, litCycles: from.litCycles, queuedShared: from.queuedShared, changeWhy: "", required: false,
     };
     this.cars.push(car);
@@ -376,12 +513,78 @@ export class Simulation {
 
   /** The next lane after `lane` toward the destination: the cheapest of its mode, a mover's habit picking among near-equal ones. */
   private choose(c: Car, lane: Lane): number {
-    const cost = this.graph.destinations[c.dest].cost, lanes = this.graph.lanes;
+    const cost = this.costFor(c, lane.id), lanes = this.graph.lanes;
     let best = Infinity;
     for (const n of lane.next) if (usable(lanes[n].modes, c.mode)) best = Math.min(best, cost[n]);
     if (!isFinite(best)) return -1;
     const near = lane.next.filter(n => usable(lanes[n].modes, c.mode) && cost[n] <= best + 1.5).sort((a, b) => a - b);
-    return near[c.habit % near.length];
+    const pick = near[c.habit % near.length];
+    return pick;
+  }
+
+  /**
+   * #2265: the route costs to destination `dest` now: the graph's, or while a timed turn ban holds, the same with its junction lanes
+   * closed (OSM restriction:conditional by local time), so a car plans round a banned turn from the junctions before, not at its lane.
+   */
+  costOf(dest: number): Float64Array {
+    const d = this.graph.destinations[dest];
+    if (!driven(d.mode)) return d.cost;
+    const closed = this.closedNow();
+    if (closed.key === "") return d.cost;
+    let cached = this.banCosts.get(dest);
+    if (!cached || cached.key !== closed.key) {
+      cached = { key: closed.key, cost: costTo(this.graph.lanes, d.spots, d.mode, closed.lanes) };
+      this.banCosts.set(dest, cached);
+    }
+    return cached.cost;
+  }
+
+  /** A car's costs: those of `costOf`, unless the ban leaves it no way on from `lane` (caught in a banned lane when it began): the graph's. */
+  private costFor(c: Car, lane: number): Float64Array {
+    const cost = this.costOf(c.dest);
+    return isFinite(cost[lane]) ? cost : this.graph.destinations[c.dest].cost;
+  }
+
+  private banCosts = new Map<number, { key: string; cost: Float64Array }>();
+  private closedAt = -1;
+  private closed: { key: string; lanes: Set<number> } = { key: "", lanes: new Set() };
+  private banLanes: number[] | null = null;
+
+  /** The junction lanes a timed ban closes now, recomputed once a simulated minute. */
+  private closedNow(): { key: string; lanes: Set<number> } {
+    const minute = Math.floor(this.t / 60);
+    if (minute === this.closedAt) return this.closed;
+    this.closedAt = minute;
+    this.banLanes ??= this.graph.lanes.filter(l => l.src.control?.bans).map(l => l.id);
+    const lanes = new Set<number>();
+    for (const id of this.banLanes) { const l = this.graph.lanes[id]; if (l.move & this.bannedNow(l)) lanes.add(id); }
+    const key = [...lanes].join(",");
+    if (key !== this.closed.key) this.closed = { key, lanes };
+    return this.closed;
+  }
+
+  /** The local civil time now: weekday (Monday 0) and minute, from `clock` at t = 0. */
+  localNow(): { day: number; minute: number } {
+    const m = this.clock.day * 1440 + this.clock.minute + Math.floor(this.t / 60);
+    const week = ((m % 10080) + 10080) % 10080;
+    return { day: Math.floor(week / 1440), minute: week % 1440 };
+  }
+
+  /** The moves (SignalMoves bits) a timed ban forbids now from the approach of junction lane `l` (#2265, `TimeWindow.Contains`). */
+  bannedNow(l: Lane): number {
+    const bans = l.src.control?.bans;
+    if (!bans) return 0;
+    const { day, minute } = this.localNow();
+    let moves = 0;
+    for (const b of bans)
+      for (const w of b.windows) {
+        const on = (d: number) => (w.days & (1 << d)) !== 0;
+        const holds = w.from === w.to ? on(day)
+          : w.from < w.to ? on(day) && minute >= w.from && minute < w.to
+          : minute >= w.from ? on(day) : minute < w.to && on((day + 6) % 7);
+        if (holds) { moves |= b.moves; break; }
+      }
+    return moves;
   }
 
   private extendPlan(c: Car): void {
@@ -414,7 +617,7 @@ export class Simulation {
   private via(c: Car, lane: Lane, s: number): number {
     const own = this.straight(c, lane, s);
     if (isFinite(own)) return own;
-    const cost = this.graph.destinations[c.dest].cost;
+    const cost = this.costFor(c, lane.id);
     for (const ranges of [lane.changeLeft, lane.changeRight])
       for (let i = 0; i + 1 < ranges.length; i += 2) if (ranges[i + 1] > s + CAR_LENGTH + 5) return cost[lane.id] - s / lane.limit;
     return Infinity;
@@ -422,7 +625,7 @@ export class Simulation {
 
   /** The route's time from arc s on `lane` without changing lanes (Infinity: it does not get there). */
   private straight(c: Car, lane: Lane, s: number): number {
-    const cost = this.graph.destinations[c.dest].cost, lanes = this.graph.lanes;
+    const cost = this.costFor(c, lane.id), lanes = this.graph.lanes;
     const pace = paceOf(lane, c.mode);
     const arc = this.destArc(c, lane.id);
     if (arc >= s && isFinite(arc)) return (arc - s) / pace;
@@ -592,6 +795,11 @@ export class Simulation {
             // a rider turning right on red where the arm allows it goes on, slowly (5.18)
             const sg = g.signals[to.signal];
             if (c.mode === RIDER && to.move === 4 && sg.arms[sg.groups[to.group]?.arm]?.bikeRightOnRed) v0 = Math.min(v0, Math.max(RIGHT_ON_RED, Math.sqrt(RIGHT_ON_RED * RIGHT_ON_RED + 2 * P.brake * Math.max(0, toLine))));
+            // a car turning right on red where the rules allow it (#2228): stopped at the line, it goes on into the junction, whose
+            // zones it gives way at, all of them (free)
+            else if (a === "red" && this.redTurnAllowed(c, seq, k, to) && (c.redTurn === to.id || toLine < 2 && c.v < 0.1 && c.still >= RED_TURN_STOP)) {
+              c.redTurn = to.id; c.why = "redTurn";
+            }
             else if (c.amberGo !== l.id || c.v * c.v / (2 * Math.max(0.1, toLine)) < hardBrake) {
               stopAt = Math.min(stopAt, toLine - 0.3); c.why = "red";
               // the first at the line asks for its turn on red and amber, before its green (riders on their longer green held a
@@ -639,7 +847,15 @@ export class Simulation {
         let held = false;
         for (const z of l.zones) {
           const toZone = along + z.at;
-          if (toZone < -c.len || c.gates.includes(z.id) || toZone > brake + 6) continue;
+          if (toZone < -c.len || c.gates.includes(z.id)) continue;
+          // a PXO (#2228, HTA s. 140(1)(c)): no car passes its yield line while a walker is anywhere on the crosswalk, the far half too
+          const yieldLine = driven(c.mode) ? this.pxoWalks.get(z.other) : undefined;
+          if (yieldLine !== undefined && this.walkerOn(z.other)) {
+            if (toZone > yieldLine - 0.5) {
+              if (toZone <= brake + yieldLine + 6) { stopAt = Math.min(stopAt, Math.max(0, toZone - yieldLine)); held = true; c.why = "pxo"; this.stats.pxoHolds++; break; }
+            } else if (toZone < 0 && toZone > -z.out - c.len) this.stats.pxoPasses++;
+          }
+          if (toZone > brake + 6) continue;
           // (a crosswalk just before a junction: only if the junction's zones could be taken too, else it waits at the line: a turning
           // car waiting for a gap stood on the crosswalk through the walkers' green)
           const beforeJunction = nextLane !== null && nextLane.junction && !c.claimed.includes(nextLane.id) && l.length - z.at < 8;
@@ -675,6 +891,13 @@ export class Simulation {
         const toStart = along + l.length;
         // (only first in line: one ahead still short of the junction goes first, and a claim held while queueing blocks the others)
         const line = toStart - (l.stop ? l.length - l.stop.at : 0) - 0.3;
+        // a stop sign or a turn-taking junction (#2228): stop at the line, then take its turn
+        if (driven(c.mode) && nextLane.src.control && this.waitsItsTurn(c, nextLane, toStart, gap)) {
+          stopAt = Math.min(stopAt, Math.max(0, toStart - (nextLane.src.control.stopBack ?? 0) - 0.3));
+          break;
+        }
+        if (nextLane.src.control?.junction === "firstToArrive" && driven(c.mode) && toStart < 40)
+          v0 = Math.min(v0, 4 + Math.max(0, toStart - TURN_ARRIVE) * 0.4);
         if (toStart <= brake + 6 && gap >= toStart - 0.5) {
           if (!this.claim(c, k + 1, seq)) stopAt = Math.min(stopAt, c.mode === WALKER ? Math.max(0, toStart - 0.3) : line);
         }
@@ -761,6 +984,27 @@ export class Simulation {
     this.stats.rerouted++;
   }
 
+  /**
+   * Whether car `c`, at its red before junction lane `to` (after seq[k]), may turn on red (#2228): the rules allow it (HTA s. 144(19)),
+   * no sign forbids it (`noRedTurn`, OTM Rb-79), and it turns right, or left from a one-way road into a one-way road.
+   */
+  private redTurnAllowed(c: Car, seq: number[], k: number, to: Lane): boolean {
+    // the rules the drivers follow first (a region driven under rules without turns on red has none, whatever its arms were built for)
+    if (c.mode !== CAR || !this.rules.rightTurnOnRed) return false;
+    // then the arm's own flags where the export states them (#2231: the one-ways and a NO RIGHT TURN ON RED sign weighed)
+    const ctl = to.src.control;
+    if (ctl && ctl.junction === "signal") return to.move === 4 ? !!ctl.rightOnRed : to.move === 1 && !!ctl.leftOnRed;
+    if (to.src.noRedTurn) return false;
+    if (to.move === 4) return true;
+    if (to.move !== 1) return false;
+    const lanes = this.graph.lanes, segs = this.graph.region.segments;
+    const oneWay = (l: Lane | undefined) => !!l && l.kind === "road" && (segs[l.src.segment]?.oneWay ?? 0) !== 0;
+    let exit: Lane | undefined;
+    for (let i = seq.indexOf(to.id) + 1; i > 0 && i < seq.length; i++) if (!lanes[seq[i]].junction) { exit = lanes[seq[i]]; break; }
+    exit ??= to.next.length > 0 ? lanes[to.next[0]] : undefined;
+    return oneWay(lanes[seq[k]]) && oneWay(exit);
+  }
+
   /** Its arc on `to` beside where it is. */
   private mapped(c: Car, to: Lane): number {
     const p = pointAt(this.graph.lanes[c.lane], c.s);
@@ -776,7 +1020,7 @@ export class Simulation {
     // giving way for ZIPPER s takes its turn like the others (a zipper: a stream of cars on the same green kept a rider merging into
     // the car lane waiting 533 s)
     const zipper = z.merge && z.yields && (c.v < 0.5 && c.still >= ZIPPER || this.askLane[z.id] === l.id);
-    const yields = (z.yields && !zipper) || c.mode === RIDER && l.signal >= 0 && l.group >= 0 && stateAt(this.graph.signals[l.signal], l.group, this.t) !== "green";
+    const yields = (z.yields && !zipper) || c.redTurn === l.id || c.mode === RIDER && l.signal >= 0 && l.group >= 0 && stateAt(this.graph.signals[l.signal], l.group, this.t) !== "green";
     if (this.holders[z.id] > 0 && this.holderLane[z.id] !== l.id) {
       // held from the other side: unless it gives way here, it asks for its turn
       if (!yields) this.ask(z, l);
@@ -995,6 +1239,7 @@ export class Simulation {
       if (next < 0) { this.stats.lost++; return false; }
       const i = c.claimed.indexOf(next);
       if (i >= 0) c.claimed.splice(i, 1);
+      if (this.closed.lanes.has(next) && this.closedNow().lanes.has(next) && isFinite(this.costOf(c.dest)[c.lane])) this.stats.timedBanRuns++;
       c.lane = next;
       c.s = over;
       c.from = -1;
@@ -1024,7 +1269,8 @@ export class Simulation {
     c.litCycles += sg.cycle;
     // (a rider turning right on red where its arm allows it is not running the red)
     const rightOnRed = c.mode === RIDER && to.move === 4 && !!sg.arms[sg.groups[to.group]?.arm]?.bikeRightOnRed;
-    if ((a === "red" || a === "redAmber") && !rightOnRed) this.stats.redRuns.push({ car: c.id, mode: c.mode, signal: to.signal, group: to.group, t: this.t, aspect: a });
+    if (c.redTurn === to.id && a === "red") { this.stats.redTurns++; if (to.src.control?.noTurnOnRedSign) this.stats.signedRedTurns++; }
+    else if ((a === "red" || a === "redAmber") && !rightOnRed) this.stats.redRuns.push({ car: c.id, mode: c.mode, signal: to.signal, group: to.group, t: this.t, aspect: a });
     if (this.record) {
       const cycle = Math.fround(sg.cycle);
       let ct = (this.t + Math.fround(sg.offset)) % cycle;

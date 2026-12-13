@@ -62,6 +62,9 @@ public static class RoadCodec
     /// <summary>#2231: the control at segment ends where they meet a junction (<see cref="RoadEndControl"/>): stops, first to arrive, turn on red, timed bans.</summary>
     public static readonly uint TagJunctionControl = FourCC("JCTL");
 
+    /// <summary>#2242: the street names on the tile's name blades (<see cref="RoadTile.Names"/>).</summary>
+    public static readonly uint TagNames = FourCC("STNM");
+
     /// <summary>#2063 phase 4: switches, crossings and buffer stops (<see cref="RoadSwitch"/>).</summary>
     public static readonly uint TagSwitches = FourCC("RNOD");
 
@@ -73,6 +76,9 @@ public static class RoadCodec
 
     /// <summary>#2063 phase 6: railway signals (<see cref="RailSignal"/>).</summary>
     public static readonly uint TagRailSignals = FourCC("RSIG");
+
+    /// <summary>#2196: motorway signs round the interchanges (<see cref="MotorwaySign"/>).</summary>
+    public static readonly uint TagMotorwaySigns = FourCC("MWSG");
 
     private static uint FourCC(string s) => BitConverter.ToUInt32(Encoding.ASCII.GetBytes(s));
 
@@ -220,6 +226,10 @@ public static class RoadCodec
             sections.Add((TagPlatforms, Section(s => RoadPlatform.Write(s, tile.Platforms))));
         if (tile.RailSignals.Count > 0)
             sections.Add((TagRailSignals, Section(s => RailSignal.Write(s, tile.RailSignals))));
+        if (tile.MotorwaySigns.Count > 0)
+            sections.Add((TagMotorwaySigns, Section(s => MotorwaySign.Write(s, tile.MotorwaySigns))));
+        if (tile.Names.Count > 0)
+            sections.Add((TagNames, Section(s => WriteNames(s, tile.Names))));
 
         w.Write((uint)sections.Count);
         foreach (var (tag, payload) in sections)
@@ -456,9 +466,19 @@ public static class RoadCodec
                     if (RoadPlatform.Read(r, (int)count) is { } platforms) tile.Platforms.AddRange(platforms);
                     else input.Position = end;   // a newer section version: skipped whole
                 }
+                else if (tag == TagMotorwaySigns)
+                {
+                    if (MotorwaySign.Read(r) is { } motorwaySigns) tile.MotorwaySigns.AddRange(motorwaySigns);
+                    else input.Position = end;   // a newer section version: skipped whole
+                }
                 else if (tag == TagRailSignals)
                 {
                     if (RailSignal.Read(r, (int)count) is { } signals) tile.RailSignals.AddRange(signals);
+                    else input.Position = end;   // a newer section version: skipped whole
+                }
+                else if (tag == TagNames)
+                {
+                    if (ReadNames(r) is { } names) tile.Names.AddRange(names);
                     else input.Position = end;   // a newer section version: skipped whole
                 }
                 else if (tag == TagJunctionControl)
@@ -896,5 +916,29 @@ public static class RoadCodec
     private static void Skip(BinaryReader r, int n)
     {
         if (n > 0 && r.ReadBytes(n).Length != n) throw new EndOfStreamException();
+    }
+
+    private const byte NamesVersion = 1;
+
+    /// <summary><c>STNM</c> (#2242): <c>version u8, count varint</c>, each name a varint byte count and its UTF-8.</summary>
+    private static void WriteNames(BinaryWriter w, List<string> names)
+    {
+        w.Write(NamesVersion);
+        w.Write7BitEncodedInt(names.Count);
+        foreach (var name in names)
+        {
+            var bytes = System.Text.Encoding.UTF8.GetBytes(name);
+            w.Write7BitEncodedInt(bytes.Length);
+            w.Write(bytes);
+        }
+    }
+
+    private static List<string>? ReadNames(BinaryReader r)
+    {
+        if (r.ReadByte() != NamesVersion) return null;
+        int n = r.Read7BitEncodedInt();
+        var names = new List<string>(n);
+        for (int i = 0; i < n; i++) names.Add(System.Text.Encoding.UTF8.GetString(r.ReadBytes(r.Read7BitEncodedInt())));
+        return names;
     }
 }

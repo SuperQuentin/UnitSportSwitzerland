@@ -174,7 +174,13 @@ guard_wait_ram() {
 
 _guard_lock_pid() { cat "$GUARD_LOCK_DIR/pid" 2>/dev/null; }
 _guard_field() { sed -n "s/^$1=//p" "$GUARD_LOCK_DIR/info" 2>/dev/null; }
-_guard_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0; }   # GNU, then BSD (macOS)
+# GNU, then BSD (macOS). Only a plain number counts: on GNU, `stat -f` is "file system status" and prints a
+# summary block, which broke the callers' arithmetic when `stat -c` failed on a file that had just been removed.
+_guard_mtime() {
+  local t
+  t=$(stat -c %Y "$1" 2>/dev/null) || t=$(stat -f %m "$1" 2>/dev/null) || t=
+  case "$t" in ''|*[!0-9]*) echo 0 ;; *) echo "$t" ;; esac
+}
 
 _guard_drop_lock() {
   rm -f "$GUARD_LOCK_DIR/pid" "$GUARD_LOCK_DIR/info" "$GUARD_LOCK_DIR/beat"

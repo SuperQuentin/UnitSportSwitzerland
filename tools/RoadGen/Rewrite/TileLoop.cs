@@ -91,6 +91,7 @@ public sealed class Lv95TileLoop : ITileLoop
         var wanted = Wanted;
         Inputs = new TileRewriter.Inputs
         {
+            Units = Geometry.Lv95Units.Instance,
             Roads = id => TileRewriter.LoadInput(chunkDir, rawDir, id, stash: wanted.Contains(id) && !options.DryRun),
             Grid = id => TileRewriter.LoadGrid(chunkDir, id),
             Buildings = id => Facades.Read(chunkDir, id),
@@ -103,7 +104,7 @@ public sealed class Lv95TileLoop : ITileLoop
             Restrictions = TileRewriter.Restrictions.From(osmNodes),   // turns forbidden at an approach (#353)
             Crossings = TileRewriter.CrossingNodes.From(osmNodes),   // pedestrian crossings (#700)
             Stops = TileRewriter.StopSites.From(osmNodes),   // stop and give-way nodes (#2231)
-            Gantries = _gantries, TramStops = data.TramStops, BusStops = data.BusStops,
+            Gantries = _gantries, TramStops = data.TramStops, BusStops = data.BusStops, Streets = data.Streets, MotorwaySites = data.MotorwaySites,
         };
     }
 

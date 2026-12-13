@@ -68,7 +68,7 @@ public sealed class StreetPlanner(Facades facades, UrbanField field, StreetPlann
         /// <summary>Sidewalk length per width bucket: &lt;1.5, 1.5-2.5, 2.5-3.5, 3.5-5, metres (one side each).</summary>
         public readonly double[] SidewalkM = new double[4];
         /// <summary>Urban stations by what bounded the sidewalk: a facade, another line, the maximum, nothing.</summary>
-        public int ByFacade, ByLine, Yard, Open, TooNarrow, Median;
+        public int ByFacade, ByLine, Yard, Open, TooNarrow, Median, Boulevards;
         /// <summary>Where a sidewalk runs to a facade: the bare ground there minus the sidewalk's top, in metres.</summary>
         public readonly List<double> FacadeStep = new();
 
@@ -81,7 +81,7 @@ public sealed class StreetPlanner(Facades facades, UrbanField field, StreetPlann
             return string.Create(c, $"""
                   streets (#119): {UrbanKm:F1} of {CandidateKm:F1} km of candidate roads urban; sidewalks {total / 1000:F2} km (one side each)
                     widths <1.5 {SidewalkM[0] / 1000:F2} km, 1.5-2.5 {SidewalkM[1] / 1000:F2}, 2.5-3.5 {SidewalkM[2] / 1000:F2}, 3.5-5 {SidewalkM[3] / 1000:F2}
-                    urban stations: sidewalk to a facade {Pct(ByFacade)}, front yard {Pct(Yard)}, open {Pct(Open)}, too narrow for one {Pct(TooNarrow)}, stopped by another line {Pct(ByLine)}, a median {Pct(Median)}
+                    urban stations: sidewalk to a facade {Pct(ByFacade)}, front yard {Pct(Yard)}, open {Pct(Open)}, too narrow for one {Pct(TooNarrow)}, stopped by another line {Pct(ByLine)}, a median {Pct(Median)}{(Boulevards > 0 ? $"; behind a boulevard (#2242) {Pct(Boulevards)}" : "")}
                     {Segments:N0} candidate segments -> {Pieces:N0} pieces; planning {Ms / Math.Max(1, Tiles):F1} ms/tile
                 """) + "\n" + Steps();
         }
@@ -107,11 +107,21 @@ public sealed class StreetPlanner(Facades facades, UrbanField field, StreetPlann
     /// One side's state over a stretch: urban or not, sidewalk width in decimetres (0 none), and
     /// the bike path layout between the kerb and the sidewalk (#120, <see cref="BikePlanner.Layouts"/>; 0 none).
     /// </summary>
-    private readonly record struct SideState(bool Urban, byte WidthDm, byte Layout = 0)
+    private readonly record struct SideState(bool Urban, byte WidthDm, byte Layout = 0, byte VergeDm = 0)
     {
         /// <summary>Everything beside the carriageway, decimetres.</summary>
-        public int OuterDm => WidthDm + (int)Math.Round(BikePlanner.LayoutWidth(Layout) * 10);
+        public int OuterDm => WidthDm + VergeDm + (int)Math.Round(BikePlanner.LayoutWidth(Layout) * 10);
     }
+
+    /// <summary>
+    /// #2242: a grass boulevard between the kerb and the sidewalk on streets below the arterials, this wide (m; 0: none, Switzerland).
+    /// The Ontario profile's (London Design Specifications and Requirements Manual's local and collector cross-sections: a
+    /// boulevard of about 2 m, a 1.5 m sidewalk behind it), laid where the room to the facade or the next line holds both.
+    /// </summary>
+    public double Boulevard { get; init; }
+
+    /// <summary>The sidewalk behind a boulevard where the facade is far (m).</summary>
+    public const double BoulevardWalk = 1.5;
 
     /// <summary>
     /// A street that should get a separated bike path (#120): the layout its street takes, and
@@ -221,6 +231,28 @@ public sealed class StreetPlanner(Facades facades, UrbanField field, StreetPlann
         return pieces;
     }
 
+    /// <summary>
+    /// What the kerbs of <paramref name="seg"/> offer a parking strip (#2258, <see cref="KerbParkingPlanner"/>): per station every
+    /// <see cref="Step"/> m, whether the street is urban there, and per side what a sidewalk may span (to the facade, less its
+    /// clearance; +inf where none stands within reach), where another line begins, and where a parallel carriageway lies (a median).
+    /// Null for a street that is no candidate (<see cref="IsCandidate"/>) or carries an explicit section already.
+    /// </summary>
+    public KerbParkingPlanner.Room? Room(RoadSegment seg, TileId id, int self)
+    {
+        if (seg.Attributes.Explicit is not null || !IsCandidate(seg)) return null;
+        var stations = Stations(seg);
+        if (stations.Count < 3) return null;
+        double half = Math.Max(seg.Width, seg.Attributes.WidthCm / 100.0) * 0.5;
+        var l = Measure(id, self, stations, half, right: false);
+        var r = Measure(id, self, stations, half, right: true);
+        var urban = Urban(seg, id, stations);
+        var mid = stations[stations.Count / 2];
+        return new KerbParkingPlanner.Room(stations.Select(s => s.Along).ToArray(), urban,
+            new KerbParkingPlanner.SideRoom(l.Free, l.Line, l.Median, l.Facade),
+            new KerbParkingPlanner.SideRoom(r.Free, r.Line, r.Median, r.Facade),
+            field.Density(Plane.West(id) + mid.X, Plane.North(id) - mid.Z), field.Town(Plane.West(id) + mid.X, Plane.North(id) - mid.Z));
+    }
+
     /// <summary>What one side's rays found at every station.</summary>
     private sealed record SideRays(double[] Facade, double[] Free, double[] Line, double[] Median, (double E, double N)?[] FacadeAt, double[] Y);
 
@@ -305,6 +337,7 @@ public sealed class StreetPlanner(Facades facades, UrbanField field, StreetPlann
         bool square = seg.Class == RoadClass.Square;
         var widthDm = new byte[n];
         var layouts = new byte[n];
+        var vergeDm = new byte[n];
         var st = count ? stats : new Stats();   // a second pass counts into a throwaway
         static byte Dm(double w) => (byte)Math.Round(Math.Floor(w / WidthStep + 1e-9) * WidthStep * 10);
         for (int i = 0; i < n; i++)
@@ -358,11 +391,23 @@ public sealed class StreetPlanner(Facades facades, UrbanField field, StreetPlann
             // the sidewalk stops there rather than narrowing, so it runs full width up to a junction
             // and the corner patch (CornerPlanner) joins it to the next one
             if (rays.Line[i] - LineClearance < width) { st.ByLine++; continue; }
+            if (Boulevard > 0 && !square && seg.Class > RoadClass.Major)
+            {
+                // a boulevard and its sidewalk: the whole room by a facade split, else the open sidewalk behind a boulevard
+                double walk = f <= MaxSidewalk ? f - Boulevard : BoulevardWalk;
+                if (walk >= MinSidewalk - 1e-9 && rays.Line[i] - LineClearance >= walk + Boulevard)
+                {
+                    vergeDm[i] = Dm(Boulevard);
+                    widthDm[i] = Dm(walk);
+                    st.Boulevards++;
+                    continue;
+                }
+            }
             widthDm[i] = Dm(width);
         }
 
         var states = new SideState[n];
-        for (int i = 0; i < n; i++) states[i] = new SideState(urban[i], widthDm[i], layouts[i]);
+        for (int i = 0; i < n; i++) states[i] = new SideState(urban[i], widthDm[i], layouts[i], vergeDm[i]);
         MergeShort(states, (int)Math.Round(MinPiece / Step));
         return states;
     }
@@ -393,7 +438,7 @@ public sealed class StreetPlanner(Facades facades, UrbanField field, StreetPlann
                     if (other.OuterDm == 0 || other.OuterDm > me.OuterDm) continue;
                     if (take is not { } t || other.OuterDm > t.OuterDm) take = other;
                 }
-                if (take is null && 2 * (to - from + 1) < shorter) take = me with { WidthDm = 0, Layout = 0 };
+                if (take is null && 2 * (to - from + 1) < shorter) take = me with { WidthDm = 0, Layout = 0, VergeDm = 0 };
                 if (take is not { } apply) continue;
                 for (int k = from; k <= to; k++) s[k] = apply;
                 changed = true;
@@ -473,8 +518,10 @@ public sealed class StreetPlanner(Facades facades, UrbanField field, StreetPlann
             return side with { Bike = kind, BikeDm = BikePlanner.TrackDm, VergeDm = verge, BufferDm = buffer };
         }
         // no path here: an OSM track that did not fit, or a lane on a street that got its paths
-        return side.HasTrack || (track && side.Bike == BikeKind.Lane)
+        side = side.HasTrack || (track && side.Bike == BikeKind.Lane)
             ? side with { Bike = BikeKind.None, BikeDm = 0, VergeDm = 0, BufferDm = 0 } : side;
+        // an Ontario boulevard (#2242): grass between the kerb and the sidewalk, no path
+        return s.VergeDm > 0 ? side with { VergeDm = s.VergeDm } : side;
     }
 
     /// <summary>The part of the polyline from <paramref name="a0"/> to <paramref name="a1"/> metres (plan) along it.</summary>
