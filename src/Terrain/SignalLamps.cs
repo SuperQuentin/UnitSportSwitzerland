@@ -361,6 +361,8 @@ void fragment() {
             _beacons.SetInstanceTransform(i, new Transform3D(t.Basis.Scaled(new Vector3(scale, scale, 1)), t.Origin));
             _beacons.SetInstanceColor(i, AmberOff);
         }
+        // shots and films of a crossover (#2242): its flashers on with no one at its kerb
+        if (Core.CmdArgs.Has("--flash-crossovers")) FlashCrossovers(double.PositiveInfinity);
     }
 
     /// <summary>Looks for walkers at the crossings now and then, and sets the flashers' halves at each blink.</summary>
