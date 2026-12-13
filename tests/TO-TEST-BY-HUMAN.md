@@ -7,6 +7,16 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Walkers as people (PR [#2254](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2254), [#2253](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2253))
+
+In a window, Cartoon, summer day, your own settings (walkers now on by default): a Swiss town centre, e.g. Geneva's Rues Basses (`--at 2500200,1117750 --date 2027-07-15 --time 12`).
+- [ ] Walk the sidewalks → people walking, varied clothes, heights, some in pairs or with a child, some with bags; legs in step with their pace, no sliding.
+- [ ] Watch one walk away to 60-100 m → it turns into a simpler far figure without a visible pop of clothes or colour; no flicker at the switch.
+- [ ] A village (e.g. `/tp 2530500,1152500`) and open country → a handful in the village, none in fields.
+- [ ] `/time set 03:00` in the centre → next to nobody; `/time set 17:30` → busy.
+- [ ] Settings → World → Pedestrians at 0 → none; back to 60 → they come back. An old settings file that had 0 by the old default shows 60 once.
+- [ ] A Quest or a phone in a centre → a few walkers, frame rate as before.
+
 ## London's Ontario houses (PR [#2227](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2227), [#2226](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2226))
 
 In a window, Cartoon, summer day, on London's leaves stamped Ontario (`--cube-profiles`) and built with this branch's buildings stage: `--frame earth --leaves <london_cube> --chunks <an empty folder beside a cube_global junction> --at 43.006,-81.245 --date 2027-07-15 --time 14`.
@@ -1785,6 +1795,29 @@ On a region rewritten with #2063 phase 6, `--frame flat`, Lausanne station:
 - [ ] With AI trains on (F9, Traffic → "Rail blocks" to see the blocks): a signal shows red while its block is held (red in the view) and green once it is free; a distant signal shows orange where its block is held.
 - [ ] With traffic off, every main signal shows red and every distant one orange.
 
+
+## Motorway tunnels after ASTRA (PR [#2201](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2201), [#2193](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2193))
+
+In a window on the Geneva region (`--frame flat --chunks D:/UnitSportSwitzerland/terrain_chunks --at 2496215,1119090 --date 2027-07-15 --time 13`), driving a car into the Vernier tunnel's north-east mouth and through it, then on foot.
+- [ ] Drive in at speed → the brighter entrance zone and the lamp rows read as a lit motorway tunnel, not a glowing box; the lane lines carry on inside; no flicker on the walls or the kerbs.
+- [ ] Brush the kerb and the wall → the car rides up the 18 cm kerb's chamfer onto the walkway and stops at the wall without snagging or launching; it never ends up inside the wall.
+- [ ] On foot, walk along the walkway → you pass an orange SOS niche on the right every 150 m and a green lit exit on the left every 300 m; the blue and green signs are readable and not floating.
+- [ ] At night (`--time 23`) → the tunnel looks the same as by day, and the portal collar and wing walls sit on the ground at both mouths of a covered cut (Bachet, tile 2498_1114).
+
+## Motorway bridges and overpasses (PR [#2200](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2200), [#2194](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2194))
+
+In a window on the D: tiles (`--chunks D:/UnitSportSwitzerland/terrain_chunks`), summer daytime: the A1 between Geneva and Nyon (the Nyon overpass at 2505483,1138967, the Versoix viaduct at 2500187,1126320).
+- [ ] Drive a car along an A1 viaduct, then against its outer edge → the car rides the deck without a bump at the deck joints or a tile cut, and stops at the edge beam and Leitmauer; it does not fall through between the two carriageways' decks.
+- [ ] Drive under the Nyon overpass on the A1 → the median pier stands between the carriageways without touching either, and nothing of the deck comes lower than a lorry's height.
+- [ ] Fly along a viaduct and under it → piers stand on the ground (none floating or sunk deep), spans look even, the deck ends close with an abutment; nothing flickers where the decks meet the roads.
+- [ ] Walk off a deck end in VR → the abutment and wing walls read as one structure, nothing is open underneath.
+
+## Motorway railings from ASTRA (PR [#2199](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2199), [#2197](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2197))
+
+On tiles rebuilt with this branch (`RoadGen --rewrite`), driving the A1 at the Nyon interchange (`--at 2505500,1139000`).
+- [ ] Drive along the outer box rail, then into it at a shallow angle → the car is stopped by the rail and slides along it, without passing through between the 2 m posts.
+- [ ] Drive onto a ramped terminal at a gore from its low end → the car climbs over or is stopped as with any low prop, with no snag or launch.
+- [ ] Look at the median from the driver's seat → one row of posts with a rail on each face reads as the Swiss double guardrail, not as two separate rails.
 
 ## Traffic knocks a player on foot ([#2211](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2211))
 

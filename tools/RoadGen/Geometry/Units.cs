@@ -74,16 +74,12 @@ public interface IUnits
 /// </summary>
 public sealed class Lv95Units : IUnits
 {
-    public static readonly Lv95Units Instance = new(RulesProfileId.Switzerland);
+    public static readonly Lv95Units Instance = new();
 
-    private readonly RulesProfileId _profile;
+    private Lv95Units() { }
 
-    private Lv95Units(RulesProfileId profile) => _profile = profile;
-
-    /// <summary>LV95 with every tile under <paramref name="profile"/> (#2228: a design drawn for Ontario is planned as Ontario's).</summary>
-    public static Lv95Units For(RulesProfileId profile) => profile == RulesProfileId.Switzerland ? Instance : new(profile);
-
-    public RulesProfile Rules(TileId id) => RulesProfile.Of(_profile);
+    /// <summary>Switzerland's: another profile on LV95 tiles comes from the build's <c>TileRewriter.Options.Rules</c> (#2265).</summary>
+    public RulesProfile Rules(TileId id) => RulesProfile.Switzerland;
 
     public double TileSizeM => 1000.0;
     public TileId TileAt(double x, double y) => TileId.FromLv95(x, y);

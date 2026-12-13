@@ -15,7 +15,7 @@
 import { stateAt as planState } from "../signals.ts";
 import { rulesOf } from "../region.ts";
 import type { Aspect, Rules } from "../region.ts";
-import { BUS, CAR, CAR_LENGTH, CHANGE_COST, MODE_NAMES, MODE_PARAMS, RIDER, TRAM, WALKER, changesOf, driven, paceOf, pointAt, project, usable, vmaxAt } from "./graph.ts";
+import { BUS, CAR, CAR_LENGTH, CHANGE_COST, MODE_NAMES, MODE_PARAMS, RIDER, TRAM, WALKER, changesOf, costTo, driven, paceOf, pointAt, project, usable, vmaxAt } from "./graph.ts";
 import type { Graph, Lane, Mode, Zone } from "./graph.ts";
 import { Random } from "./random.ts";
 import { JunctionTurns, moveOf } from "./turns.ts";
@@ -112,6 +112,12 @@ export interface Stats {
   signStops: number; turnArrivals: number; turnClashes: number;
   /** #2228: steps a car held at a PXO's yield line for a walker on it; car passes over a PXO with a walker on its crosswalk */
   pxoHolds: number; pxoPasses: number;
+  /** #2265: cars whose way a timed ban in force lengthened when they set off: they plan round the banned turn */
+  timedBanTurns: number;
+  /** #2265: cars set off while a timed ban closed the only way to one of their generator's destinations (another one taken) */
+  timedBanClosed: number;
+  /** #2265: cars that took a junction lane a timed ban closed although they had a lawful way on (always 0) */
+  timedBanRuns: number;
   /** #2228: turns on red from an arm signed NO TURN ON RED (always 0) */
   signedRedTurns: number;
   crossings: Crossing[];
@@ -138,7 +144,7 @@ export class Simulation {
   cars: Car[] = [];
   readonly stats: Stats = {
     spawned: 0, arrived: 0, lost: 0, noWay: 0, dropped: 0, rerouted: 0, made: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 0 }, done: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 0 },
-    redRuns: [], redTurns: 0, signStops: 0, turnArrivals: 0, turnClashes: 0, pxoHolds: 0, pxoPasses: 0, signedRedTurns: 0, crossings: [], longestStill: 0, longestWho: "", changes: 0, yieldSeconds: { 2: 0, 4: 0, 8: 0 }, tramTrips: [], halts: 0,
+    redRuns: [], redTurns: 0, signStops: 0, turnArrivals: 0, turnClashes: 0, pxoHolds: 0, pxoPasses: 0, timedBanTurns: 0, timedBanClosed: 0, timedBanRuns: 0, signedRedTurns: 0, crossings: [], longestStill: 0, longestWho: "", changes: 0, yieldSeconds: { 2: 0, 4: 0, 8: 0 }, tramTrips: [], halts: 0,
   };
   /** keep every crossing of a stop line (the checks read them); off in the page */
   record = true;
@@ -161,8 +167,12 @@ export class Simulation {
   private readonly siteOf: Int32Array;
 
   /** `start`: the clock (s) it starts at, empty roads (the lights are on their own clock: the page starts it where they are). */
-  constructor(graph: Graph, seed: number, opts: { dt?: number; rate?: number; start?: number } = {}) {
+  /** #2265: the local civil time at t = 0 (Monday 0, minutes after midnight) the timed turn bans are read by */
+  clock: { day: number; minute: number };
+
+  constructor(graph: Graph, seed: number, opts: { dt?: number; rate?: number; start?: number; clock?: { day: number; minute: number } } = {}) {
     this.graph = graph;
+    this.clock = opts.clock ?? { day: 0, minute: 8 * 60 };
     this.rules = rulesOf(graph.region);
     this.dt = opts.dt ?? 0.1;
     this.rng = new Random(seed);
@@ -370,12 +380,15 @@ export class Simulation {
       if (this.queue[k] === 0) continue;
       if (!(this.modes & mode)) { this.queue[k] = 0; continue; }
       // a destination by the shares, among those its lanes reach
-      const weights = gen.shares.map(s => gen.spots.some(p => isFinite(g.destinations[s.dest].cost[p.lane])) ? s.weight : 0);
+      const weights = gen.shares.map(s => gen.spots.some(p => isFinite(this.costOf(s.dest)[p.lane])) ? s.weight : 0);
       const pick = this.rng.weighted(weights);
       if (pick < 0) { this.queue[k]--; this.stats.noWay++; continue; }
+      if (this.closedNow().key !== "" && gen.shares.some((s, i) => weights[i] === 0 && s.weight > 0 && gen.spots.some(p => isFinite(g.destinations[s.dest].cost[p.lane]))))
+        this.stats.timedBanClosed++;
       const dest = gen.shares[pick].dest;
-      const cost = g.destinations[dest].cost;
+      const cost = this.costOf(dest);
       const P = MODE_PARAMS[mode];
+      const free = g.destinations[dest].cost;
       // the lane with room, the one that reaches it cheapest first
       const spots = gen.spots.filter(p => isFinite(cost[p.lane])).sort((a, b) => (cost[a.lane] - a.arc / g.lanes[a.lane].limit) - (cost[b.lane] - b.arc / g.lanes[b.lane].limit));
       for (const spot of spots) {
@@ -399,6 +412,7 @@ export class Simulation {
           waitFor: -1, litCycles: 0, queuedShared: 0, changeWhy: "", required: false,
         };
         this.cars.push(car);
+        if (cost !== free && cost[spot.lane] > free[spot.lane] + 1.5) this.stats.timedBanTurns++;
         this.put(spot.lane, car, arc, true);
         this.queue[k]--;
         this.stats.spawned++;
@@ -499,12 +513,78 @@ export class Simulation {
 
   /** The next lane after `lane` toward the destination: the cheapest of its mode, a mover's habit picking among near-equal ones. */
   private choose(c: Car, lane: Lane): number {
-    const cost = this.graph.destinations[c.dest].cost, lanes = this.graph.lanes;
+    const cost = this.costFor(c, lane.id), lanes = this.graph.lanes;
     let best = Infinity;
     for (const n of lane.next) if (usable(lanes[n].modes, c.mode)) best = Math.min(best, cost[n]);
     if (!isFinite(best)) return -1;
     const near = lane.next.filter(n => usable(lanes[n].modes, c.mode) && cost[n] <= best + 1.5).sort((a, b) => a - b);
-    return near[c.habit % near.length];
+    const pick = near[c.habit % near.length];
+    return pick;
+  }
+
+  /**
+   * #2265: the route costs to destination `dest` now: the graph's, or while a timed turn ban holds, the same with its junction lanes
+   * closed (OSM restriction:conditional by local time), so a car plans round a banned turn from the junctions before, not at its lane.
+   */
+  costOf(dest: number): Float64Array {
+    const d = this.graph.destinations[dest];
+    if (!driven(d.mode)) return d.cost;
+    const closed = this.closedNow();
+    if (closed.key === "") return d.cost;
+    let cached = this.banCosts.get(dest);
+    if (!cached || cached.key !== closed.key) {
+      cached = { key: closed.key, cost: costTo(this.graph.lanes, d.spots, d.mode, closed.lanes) };
+      this.banCosts.set(dest, cached);
+    }
+    return cached.cost;
+  }
+
+  /** A car's costs: those of `costOf`, unless the ban leaves it no way on from `lane` (caught in a banned lane when it began): the graph's. */
+  private costFor(c: Car, lane: number): Float64Array {
+    const cost = this.costOf(c.dest);
+    return isFinite(cost[lane]) ? cost : this.graph.destinations[c.dest].cost;
+  }
+
+  private banCosts = new Map<number, { key: string; cost: Float64Array }>();
+  private closedAt = -1;
+  private closed: { key: string; lanes: Set<number> } = { key: "", lanes: new Set() };
+  private banLanes: number[] | null = null;
+
+  /** The junction lanes a timed ban closes now, recomputed once a simulated minute. */
+  private closedNow(): { key: string; lanes: Set<number> } {
+    const minute = Math.floor(this.t / 60);
+    if (minute === this.closedAt) return this.closed;
+    this.closedAt = minute;
+    this.banLanes ??= this.graph.lanes.filter(l => l.src.control?.bans).map(l => l.id);
+    const lanes = new Set<number>();
+    for (const id of this.banLanes) { const l = this.graph.lanes[id]; if (l.move & this.bannedNow(l)) lanes.add(id); }
+    const key = [...lanes].join(",");
+    if (key !== this.closed.key) this.closed = { key, lanes };
+    return this.closed;
+  }
+
+  /** The local civil time now: weekday (Monday 0) and minute, from `clock` at t = 0. */
+  localNow(): { day: number; minute: number } {
+    const m = this.clock.day * 1440 + this.clock.minute + Math.floor(this.t / 60);
+    const week = ((m % 10080) + 10080) % 10080;
+    return { day: Math.floor(week / 1440), minute: week % 1440 };
+  }
+
+  /** The moves (SignalMoves bits) a timed ban forbids now from the approach of junction lane `l` (#2265, `TimeWindow.Contains`). */
+  bannedNow(l: Lane): number {
+    const bans = l.src.control?.bans;
+    if (!bans) return 0;
+    const { day, minute } = this.localNow();
+    let moves = 0;
+    for (const b of bans)
+      for (const w of b.windows) {
+        const on = (d: number) => (w.days & (1 << d)) !== 0;
+        const holds = w.from === w.to ? on(day)
+          : w.from < w.to ? on(day) && minute >= w.from && minute < w.to
+          : minute >= w.from ? on(day) : minute < w.to && on((day + 6) % 7);
+        if (holds) { moves |= b.moves; break; }
+      }
+    return moves;
   }
 
   private extendPlan(c: Car): void {
@@ -537,7 +617,7 @@ export class Simulation {
   private via(c: Car, lane: Lane, s: number): number {
     const own = this.straight(c, lane, s);
     if (isFinite(own)) return own;
-    const cost = this.graph.destinations[c.dest].cost;
+    const cost = this.costFor(c, lane.id);
     for (const ranges of [lane.changeLeft, lane.changeRight])
       for (let i = 0; i + 1 < ranges.length; i += 2) if (ranges[i + 1] > s + CAR_LENGTH + 5) return cost[lane.id] - s / lane.limit;
     return Infinity;
@@ -545,7 +625,7 @@ export class Simulation {
 
   /** The route's time from arc s on `lane` without changing lanes (Infinity: it does not get there). */
   private straight(c: Car, lane: Lane, s: number): number {
-    const cost = this.graph.destinations[c.dest].cost, lanes = this.graph.lanes;
+    const cost = this.costFor(c, lane.id), lanes = this.graph.lanes;
     const pace = paceOf(lane, c.mode);
     const arc = this.destArc(c, lane.id);
     if (arc >= s && isFinite(arc)) return (arc - s) / pace;
@@ -1159,6 +1239,7 @@ export class Simulation {
       if (next < 0) { this.stats.lost++; return false; }
       const i = c.claimed.indexOf(next);
       if (i >= 0) c.claimed.splice(i, 1);
+      if (this.closed.lanes.has(next) && this.closedNow().lanes.has(next) && isFinite(this.costOf(c.dest)[c.lane])) this.stats.timedBanRuns++;
       c.lane = next;
       c.s = over;
       c.from = -1;
