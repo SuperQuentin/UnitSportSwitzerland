@@ -30,7 +30,7 @@ blocky, **off by default**), Ontario street furniture and lights (`OntarioFurnit
 | S5 | Street trees | Avenue rows and square trees from swissTLM3D single trees / tree rows and OSM `tree_row`/`natural=tree`, plus kerb slots on boulevards. |
 | S6 | Sidewalk clutter | Bike racks with bikes, recycling points (glass/PET/alu), letterboxes, bollards, benches, village fountains (OSM `amenity=fountain`/`drinking_water`), planters. One merged mesh per road tile. |
 | S7 | Ground floors everywhere (**merged** PR #2262) | Fallback shopfronts on central street-facing ground floors without an OSM venue (bakery, pharmacy, hairdresser, kiosk, bank, empty unit "zu vermieten"). |
-| S8 | Overhead layer | Flags (Swiss, cantonal, communal) on poles and facades, signs sticking out at the first floor, festoon/cable lamps in old towns. |
+| S8 | Overhead layer (**in progress**: [#2278](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2278)) | Flags (Swiss, cantonal, communal) on poles and facades, signs sticking out at the first floor, festoon/cable lamps in old towns. |
 | S9 | Ground detail | Manholes, drain grates, cobbles and setts in old towns, paving changes on squares. (Zebra crossings are #292, not here.) |
 | S10 | Village dressing (**merged**: [#2267](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2267), PR [#2268](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2268)) | Gardens with fences and hedges, vegetable patches, woodpiles, hay bales, tractors in yards, Swiss flags on houses, a village square with a fountain and a linden tree. |
 | S11 | Mountain villages | Chalets (log walls, wide low roofs, stone slab roofs in Valais/Ticino), Stadel granaries on stone mushrooms, woodpiles against walls, wooden fences, steep alleys. |
