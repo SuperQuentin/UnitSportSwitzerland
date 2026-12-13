@@ -21,7 +21,7 @@ public sealed class WalkerPlaces
     public const float Cell = 100f;
 
     /// <summary>The 3 x 3 cells' score below which no walker is wanted, and the one a city centre reaches (sidewalk-metre equivalents).</summary>
-    public const float Quiet = 500f, Centre = 6500f;
+    public const float Quiet = 500f, Centre = 4500f;
 
     private readonly Dictionary<(int, int), float> _score = new();
     private readonly Dictionary<(int, int), float> _busy = new();

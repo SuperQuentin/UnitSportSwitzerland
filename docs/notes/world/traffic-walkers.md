@@ -27,8 +27,8 @@ Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the
 - **Built once**: each look's skin and frames are kept by `StreetPeople` (the shared skin cache empties at 128, this one never),
   at most one new skin or bake a frame (`PickLook` takes a built look meanwhile).
 - **How many, where** (`WalkerPlaces`, built with the walk graph on the worker): each 100 m cell scores its sidewalk metres, a
-  quarter of its footpaths and its crossings (lit 30, zebra 20, unmarked 8); busy = ((3 x 3 sum - 500) / 6000)^0.8 in 0..1. The
-  view wants `setting x BusyAround(300 m) x AtHour(local hour)` (next to none 0-5 h, commutes, lunch and 17 h the busiest), and
+  quarter of its footpaths and its crossings (lit 30, zebra 20, unmarked 8); busy = ((3 x 3 sum - 500) / 4000)^0.8 in 0..1 (Geneva: the Rues Basses and Molard reach 1). The
+  view wants `setting x BusyAround(160 m) x AtHour(local hour)` (next to none 0-5 h, commutes, lunch and 17 h the busiest), and
   spawns pick near edges by length x class weight x (0.03 + busy) (`PickWalkerSpot`). **A stand-in for S1's settlement class**
   (#2250): `WalkerPlaces.Busy` is the one function to replace. The cells follow the graph's edges through origin shifts and turns.
 

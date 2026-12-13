@@ -314,7 +314,7 @@ public partial class Traffic
         {
             _wantAt = focus;
             _wantTime = _now;
-            _wantBusy = places.BusyAround(focus, 300f);
+            _wantBusy = places.BusyAround(focus, 160f);
         }
         float hour = WalkerPlaces.AtHour(WorldClock.LocalHour);
         return Mathf.RoundToInt(setting * _wantBusy * hour);
