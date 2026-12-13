@@ -86,6 +86,8 @@ public static partial class HumanMeshBuilder
         var look = Dress(palette, o, top, bottom);
         var fit = AppendBody(s, look, rig, includeLegs, body, head, cover);
         var r = rig;
+        // a digitigrade suit's leg garments follow the fur leg's own curve (#2178)
+        _legFur = LegFurOf(palette.Fursuit, fit.Side);
         // what lies over the body rests with the part it lies on (#724): the trunk unless said otherwise
         using var trunkRest = s.Resting(TrunkRest(r));
 
@@ -106,6 +108,7 @@ public static partial class HumanMeshBuilder
                     LegDetail(s, fit.Shape, fit.Side * side, hip, knee, ankle, toe, bottom, o[WearSlot.Legs], o[WearSlot.Feet]);
                 }
             }
+            _legFur = null;
             // a fursuit's tail (#2178), on the pelvis
             if (palette.Fursuit is { Tail: not FursuitTail.None } tailSuit && MakeTail(tailSuit, fit.Shape, fit.Torso) is { } tailRig)
                 AppendTail(s, tailSuit, tailRig, fit.Torso, r);
@@ -118,6 +121,7 @@ public static partial class HumanMeshBuilder
                 s.OverFloor = false;
             }
         }
+        _legFur = null;
         if (!head) return;
 
         var h = fit.Head;
@@ -593,7 +597,20 @@ public static partial class HumanMeshBuilder
             // a pocket on the outside of each thigh
             var fl = Frame.Along(knee - hip);
             var o = (outward - fl.Up * outward.Dot(fl.Up)).Normalized();
-            s.Box(hip.Lerp(knee, 0.5f) + o * (LegRadius(p, 0.5f) + 0.006f), new Vector3(0.012f, 0.10f, 0.08f), Cols.Of(bottom).B,
+            var at = hip.Lerp(knee, 0.5f);
+            float rad = LegRadius(p, 0.5f);
+            if (_legFur is { } fur)
+            {
+                // on a digitigrade thigh: its fatter, forward-shifted station
+                Span<Vector3> keys = stackalloc Vector3[DigiKeyCount];
+                DigiKeys(keys, p, fur.Pad, Mathf.Max(hip.DistanceTo(knee), 0.05f));
+                Span<Vector3> smooth = stackalloc Vector3[(DigiKeyCount - 1) * 3 + 1];
+                var st = DigiAt(smooth[..Smoothed(keys, smooth, 3)], 0.5f);
+                var side = (fur.Side - fl.Up * fur.Side.Dot(fl.Up)).Normalized();
+                at += fl.Up.Cross(side) * st.Z;
+                rad = st.Y + 0.006f;
+            }
+            s.Box(at + o * (rad + 0.006f), new Vector3(0.012f, 0.10f, 0.08f), Cols.Of(bottom).B,
                 new Basis(fl.Up.Cross(o), fl.Up, o).Orthonormalized());
         }
         if (legs != null && !IsTrousers(bottom))
@@ -660,8 +677,10 @@ public static partial class HumanMeshBuilder
         var shape = Physique.Of(look);
         var outward = hip.X < 0 ? Vector3.Left : Vector3.Right;
         DrawLeg(s, look, shape, hip, knee, ankle, toe, Vector3.Right, hip.X < 0);
+        _legFur = LegFurOf(p.Fursuit, Vector3.Right);
         using var legRest = s.Resting(LegRest(hip, knee, ankle, Vector3.Right, hip.X < 0));
         LegDetail(s, shape, outward, hip, knee, ankle, toe, bottom, o[WearSlot.Legs], o[WearSlot.Feet]);
+        _legFur = null;
     }
 
     // a skirt's rings (#671): fractions of the way from the waistband to the hem, close at the top

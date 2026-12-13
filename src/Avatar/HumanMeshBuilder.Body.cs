@@ -581,26 +581,21 @@ public static partial class HumanMeshBuilder
             // shin below it, all inside the one loft (no pads, no seams), on the same bones
             float pad = suit.Legs == FursuitLegs.Digitigrade ? suit.Factor(Fursuit.Tune.DigiPad, 0.5f) : 0f;
             float th = shape.ThighMid, ca = shape.Calf;
-            ReadOnlySpan<Vector3> digi =
-            [
-                new(-0.035f / thigh, shape.ThighTop, 0f),
-                new(0.25f, th * (1f + 0.22f * pad), th * 0.42f * pad),
-                new(0.55f, th * (1f + 0.28f * pad), th * 0.60f * pad),
-                new(0.85f, shape.Knee * (1f + 0.12f * pad), th * 0.42f * pad),
-                new(1f, shape.Knee * 0.95f, th * 0.24f * pad),
-                new(1.13f, ca * (1f + 0.35f * pad), -ca * 1.05f * pad),
-                new(1.38f, ca * (1f + 0.20f * pad), -ca * 1.25f * pad),
-                new(1.7f, shape.Ankle * 1.0f, -ca * 0.40f * pad),
-                new(2f, shape.Ankle * 0.95f, 0f),
-            ];
-            var keys = pad > 0f ? digi : plain;
+            Span<Vector3> digi = stackalloc Vector3[DigiKeyCount];
+            DigiKeys(digi, shape, pad, thigh);
+            ReadOnlySpan<Vector3> keys = pad > 0f ? digi : plain;
             Span<Vector3> smooth = stackalloc Vector3[(keys.Length - 1) * 3 + 1];
             LimbLoft(s, hip, knee, ankle, smooth[..Smoothed(keys, smooth, 3)], zones, sideAxis);
         }
         else LimbLoft(s, hip, knee, ankle, plain, zones, sideAxis);
         // a net over the bare leg, a few mm proud, from where it starts to the boot
         if (look.LegwearOver && look.Legwear is { } over)
+        {
+            var outer = _legFur;
+            _legFur = LegFurOf(look.Suit, sideAxis);
             LimbBand(s, hip, knee, ankle, Mathf.Clamp(look.LegwearFrom, 0f, 2f), Mathf.Clamp(look.BootFrom, 0f, 2f), shape, arm: false, 0.003f, over);
+            _legFur = outer;
+        }
         using var footRest = s.Resting(FootRest(ankle, toe, sideAxis, left));
         if (look.FurFeet && look.Suit is { } feetSuit)
         {
@@ -608,6 +603,66 @@ public static partial class HumanMeshBuilder
             FeetPaw(s, ankle, toe, sideAxis, look, feetSuit);
         }
         else Boot(s, ankle, toe, sideAxis, look);
+    }
+
+    /// <summary>The digitigrade fur leg's smooth stations (limb parameter, radius, shift): <see cref="DigiKeyCount"/> keys from the pelvis to the ankle.</summary>
+    private const int DigiKeyCount = 9;
+
+    private static void DigiKeys(Span<Vector3> k, Physique shape, float pad, float thigh)
+    {
+        float th = shape.ThighMid, ca = shape.Calf;
+        k[0] = new(-0.035f / thigh, shape.ThighTop, 0f);
+        k[1] = new(0.25f, th * (1f + 0.22f * pad), th * 0.42f * pad);
+        k[2] = new(0.55f, th * (1f + 0.28f * pad), th * 0.60f * pad);
+        k[3] = new(0.85f, shape.Knee * (1f + 0.12f * pad), th * 0.42f * pad);
+        k[4] = new(1f, shape.Knee * 0.95f, th * 0.24f * pad);
+        k[5] = new(1.13f, ca * (1f + 0.35f * pad), -ca * 1.05f * pad);
+        k[6] = new(1.38f, ca * (1f + 0.20f * pad), -ca * 1.25f * pad);
+        k[7] = new(1.7f, shape.Ankle * 1.0f, -ca * 0.40f * pad);
+        k[8] = new(2f, shape.Ankle * 0.95f, 0f);
+    }
+
+    /// <summary>A digitigrade suit's leg while its garments are laid on it: how padded it is, and the side its rings are carried from.</summary>
+    private readonly record struct LegFurState(float Pad, Vector3 Side);
+
+    [ThreadStatic] private static LegFurState? _legFur;
+
+    private static LegFurState? LegFurOf(Fursuit? suit, Vector3 side) =>
+        suit is { Legs: FursuitLegs.Digitigrade } su && su.Factor(Fursuit.Tune.DigiPad, 0.5f) > 0f ? new LegFurState(su.Factor(Fursuit.Tune.DigiPad, 0.5f), side) : null;
+
+    /// <summary>
+    /// A leg garment's band on a digitigrade fur leg (#2178): the same smoothed (t, radius, shift) stations as the fur leg itself, cut to
+    /// <paramref name="t0"/>..<paramref name="t1"/> and <paramref name="proud"/> over it, lofted by <see cref="LimbLoft"/> so it bends the way the leg does.
+    /// </summary>
+    private static void FurLegBand(MeshScratch s, LegFurState fur, Vector3 hip, Vector3 knee, Vector3 ankle, Physique shape, float t0, float t1, float proud, Color colour)
+    {
+        float thigh = Mathf.Max(hip.DistanceTo(knee), 0.05f);
+        Span<Vector3> keys = stackalloc Vector3[DigiKeyCount];
+        DigiKeys(keys, shape, fur.Pad, thigh);
+        Span<Vector3> smooth = stackalloc Vector3[(DigiKeyCount - 1) * 3 + 1];
+        int n = Smoothed(keys, smooth, 3);
+        t0 = Mathf.Max(t0, smooth[0].X);
+        if (t1 - t0 < 1e-3f) return;
+        Span<Vector3> st = stackalloc Vector3[n + 2];
+        int c = 0;
+        st[c++] = DigiAt(smooth[..n], t0);
+        for (int i = 0; i < n; i++)
+            if (smooth[i].X > t0 + 1e-3f && smooth[i].X < t1 - 1e-3f) st[c++] = smooth[i];
+        st[c++] = DigiAt(smooth[..n], t1);
+        // a hand's breadth over the fur: closer than 8 mm and the two shells fight for the pixels (zfight)
+        proud = Mathf.Max(proud + 0.008f, 0.012f);
+        for (int i = 0; i < c; i++) st[i] = new Vector3(st[i].X, st[i].Y + proud, st[i].Z);
+        LimbLoft(s, hip, knee, ankle, st[..c], new Zones(-1f, 99f, 99f, colour, colour, colour, colour, 0f), fur.Side);
+    }
+
+    /// <summary>The smoothed stations' (t, radius, shift) at <paramref name="t"/>.</summary>
+    private static Vector3 DigiAt(ReadOnlySpan<Vector3> smooth, float t)
+    {
+        int i = 0;
+        while (i + 2 < smooth.Length && smooth[i + 1].X < t) i++;
+        var (a, b) = (smooth[i], smooth[i + 1]);
+        float u = b.X - a.X > 1e-5f ? Mathf.Clamp((t - a.X) / (b.X - a.X), 0f, 1f) : 0f;
+        return new Vector3(t, Mathf.Lerp(a.Y, b.Y, u), Mathf.Lerp(a.Z, b.Z, u));
     }
 
     /// <summary>The arm's radius at arm parameter <paramref name="t"/> (shoulder 0, elbow 1, wrist 2), as the body draws it.</summary>
@@ -641,6 +696,11 @@ public static partial class HumanMeshBuilder
     private static void LimbBand(MeshScratch s, Vector3 root, Vector3 joint, Vector3 end, float t0, float t1,
         Physique shape, bool arm, float proud, Color colour, int sides = 7)
     {
+        if (!arm && _legFur is { } fur)
+        {
+            FurLegBand(s, fur, root, joint, end, shape, t0, t1, proud, colour);
+            return;
+        }
         ReadOnlySpan<float> stations = arm ? [0f, 0.5f, 1f, 1.3f, 2f] : [0f, 0.4f, 1f, 1.3f, 2f];
         for (int i = 0; i + 1 < stations.Length; i++)
         {
