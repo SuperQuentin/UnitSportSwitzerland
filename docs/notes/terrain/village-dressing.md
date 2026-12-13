@@ -9,8 +9,10 @@ chunk build from the tile's own buildings, doors and roads.
   collision boxes), `VillageBuilder` (the chunk build's call, the canton lookup, the farms' tractors), `VillageShowcase` (model
   viewer, category "Village"), `VillageSurvey` (`--villagesurvey`).
 - `ChunkManager.StartBuild` calls `VillageBuilder.Build` after the doors are known (`doors`, or the collision build's
-  `linkDoors`). The mesh goes in its own `ChunkNode.SetVillage` instance with the prop material, drawn to
-  `VillageBuilder.DrawToM` (300 m), near field only (stride <= `MaxHoleStride`). The solid pieces' faces join `siteFaces`, so a
+  `linkDoors`). The mesh is cut into 4 x 4 cells of 250 m (by where each piece stands), each its own `ChunkNode.SetVillage`
+  instance with the prop material, drawn to `VillageBuilder.DrawToM` (300 m) plus the cell's half diagonal from its middle;
+  near field only (stride <= `MaxHoleStride`). One tile-wide instance does not work: Godot measures a visibility range to the
+  instance's middle, up to 700 m from a piece at the tile's edge, so the first cut drew nothing near a tile's corner. The solid pieces' faces join `siteFaces`, so a
   collision build makes them wherever it runs: the dedicated server's round bots too (`bots/server-collision`).
 - A pure function of the tile (buildings, their plan boxes from `BuildingTypes`, the main doors, the road tile, the drawn ground,
   the canton): every peer lays the same pieces, no new format and no region rebuild. It is not baked into tiles because it
