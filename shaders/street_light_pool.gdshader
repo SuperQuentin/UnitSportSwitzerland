@@ -17,6 +17,8 @@ void vertex() {
 	float dist = length(view);
 	view *= max(dist - pull, dist * 0.5) / max(dist, 0.001);
 	POSITION = PROJECTION_MATRIX * vec4(view, 1.0);
+	// by day (or lamps out) the pool adds nothing: every vertex off the screen (as colony_lights), so no fragment is drawn
+	if (world_night * world_lamps <= 0.001) POSITION = vec4(2.0, 2.0, 2.0, 1.0);
 }
 
 void fragment() {
