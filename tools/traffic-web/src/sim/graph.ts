@@ -270,11 +270,14 @@ function snapWithin(lanes: Lane[], e: Endpoint, into: boolean, mode: Mode, cos: 
   return spots.length > 0 ? spots : null;
 }
 
-/** Seconds from each lane's start to the destination: a Dijkstra backward over the joins and the lane changes. */
 /** A lane's speed for a mode's route (m/s): its limit, a rider's or walker's own pace at most. */
 export function paceOf(lane: Lane, mode: Mode): number { return Math.min(lane.limit, MODE_PARAMS[mode].top); }
 
-function costTo(lanes: Lane[], spots: Spot[], mode: Mode): Float64Array {
+/**
+ * Seconds from each lane's start to the destination: a Dijkstra backward over the joins and the lane changes. `closed`: lanes no route
+ * may take (#2265: the junction lanes of a timed turn ban in force).
+ */
+export function costTo(lanes: Lane[], spots: Spot[], mode: Mode, closed?: Set<number>): Float64Array {
   const cost = new Float64Array(lanes.length).fill(Infinity);
   // a binary heap of [cost, lane]
   const heap: [number, number][] = [];
@@ -309,7 +312,7 @@ function costTo(lanes: Lane[], spots: Spot[], mode: Mode): Float64Array {
     if (c > cost[l]) continue;
     const lane = lanes[l];
     for (const p of lane.prev) {
-      if (!usable(lanes[p].modes, mode)) continue;
+      if (!usable(lanes[p].modes, mode) || closed?.has(p)) continue;
       const v = c + lanes[p].length / paceOf(lanes[p], mode);
       if (v < cost[p]) { cost[p] = v; push(v, p); }
     }

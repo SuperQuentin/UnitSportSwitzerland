@@ -123,7 +123,10 @@ public static partial class HumanMeshBuilder
         if (Skins.TryGetValue(key, out var skin)) return skin;
         // a full cache is emptied, not evicted by age: a figure keeps the skin it was given
         if (Skins.Count >= 128) Skins.Clear();
-        return Skins[key] = BuildSkin(key);
+        var before = _tinting;
+        _tinting = key.Palette;
+        try { return Skins[key] = BuildSkin(key); }
+        finally { _tinting = before; }
     }
 
     /// <summary>The rig a look is built at: standing at rest, the pointing hand (#889) already pointing along the forearm.</summary>

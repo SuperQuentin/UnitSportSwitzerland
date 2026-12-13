@@ -1,0 +1,191 @@
+using Godot;
+using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Village;
+using Xunit;
+
+namespace UnitSport.Tests;
+
+/// <summary>
+/// Village dressing (#2267, Street life S10): the settlement stand-in, the region, and the plan on a made-up village street: fences
+/// along the street with a gate at each door, none where a house stands at the street, nothing in a town, the church's fountain and
+/// linden, the same plan every time, and which pieces collide.
+/// </summary>
+public sealed class VillageDressingTests
+{
+    private static readonly TileId Tile = new(2550, 1160);
+
+    /// <summary>A 10 x 8 m house with its middle at (x, z) and its door on the +Z side (toward a street south of it).</summary>
+    private static (Building B, Plot Fp) House(int index, float x, float z, BuildingKind kind = BuildingKind.House, float w = 10, float d = 8)
+    {
+        float x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2;
+        var b = new Building
+        {
+            Kind = kind, MinY = 0, MaxY = 8,
+            Triangles = [x0, 8, z0, x1, 8, z0, x1, 8, z1, x0, 8, z0, x1, 8, z1, x0, 8, z1],
+        };
+        // AxisV, the back, is away from the door: AxisU = (-1, 0) makes it -Z
+        var fp = new Plot(new Vector2(x, z), new Vector2(-1, 0), w, d, new Vector3(x, 0, z1), new Vector3(0, 0, 1), 1.0f);
+        return (b, fp);
+    }
+
+    /// <summary>A 6 m street running east-west along z.</summary>
+    private static RoadTile Street(float z) => new()
+    {
+        Id = Tile,
+        Segments = [new RoadSegment { Class = RoadClass.Minor, Surface = RoadSurface.Paved, Width = 6f, Points = [0, 0, z, 1000, 0, z] }],
+    };
+
+    private static VillagePlan.VillageInput Input(List<(Building B, Plot Fp)> houses, RoadTile roads, DressRegion region = DressRegion.Plateau) =>
+        new(Tile, new BuildingTile { Id = Tile, Buildings = houses.Select(h => h.B).ToList() }, houses.Select(h => (Plot?)h.Fp).ToList(),
+            roads, _ => 0f, "VD", region);
+
+    /// <summary>Fourteen houses 20 m apart, their doors 8 m from a street's edge: a village.</summary>
+    private static List<(Building B, Plot Fp)> Row(float doorToEdge = 8f)
+    {
+        var list = new List<(Building, Plot)>();
+        float street = 500f, houseZ = street - 3f - doorToEdge - 4f;
+        for (int i = 0; i < 14; i++) list.Add(House(i, 300 + i * 20, houseZ));
+        return list;
+    }
+
+    private static readonly DressKind[] Fronts = [DressKind.Hedge, DressKind.PicketFence, DressKind.RailFence, DressKind.StoneWall, DressKind.WallFence];
+
+    [Fact]
+    public void AVillageStreetGetsFencesWithAGateAtEachDoor()
+    {
+        var houses = Row();
+        var items = VillagePlan.Plan(Input(houses, Street(500)));
+        var gates = items.Where(i => i.Kind == DressKind.GatePosts).ToList();
+        var fences = items.Where(i => Fronts.Contains(i.Kind)).ToList();
+        Assert.NotEmpty(fences);
+        // the fence line stands about 1.6 m off the carriageway's edge (z 497): between the house's front and the street
+        Assert.All(fences, f => Assert.InRange(f.At.Y, 494.5f, 496.5f));
+        // a gate at each fenced house's door, and no fence piece across it
+        foreach (var g in gates)
+        {
+            Assert.Contains(houses, h => Math.Abs(h.Fp.DoorAt.X - g.At.X) < 0.01f);
+            Assert.DoesNotContain(fences, f => Math.Abs(f.At.X - g.At.X) < VillagePlan.Gate * 0.5f + f.Length * 0.5f - 0.01f);
+        }
+        // regional variety: more than one kind of frontage on fourteen houses
+        Assert.True(fences.Select(f => f.Kind).Distinct().Count() > 1);
+    }
+
+    [Fact]
+    public void AFrontageStopsHalfwayToTheNextHouse()
+    {
+        var houses = Row();
+        var items = VillagePlan.Plan(Input(houses, Street(500)));
+        foreach (var f in items.Where(i => Fronts.Contains(i.Kind)))
+        {
+            // the piece's house is the nearest one; its ends lie within that house's plot (10 m each way of its middle)
+            var owner = houses.MinBy(h => Math.Abs(h.Fp.Center.X - f.At.X));
+            if (owner == houses[0] || owner == houses[^1]) continue;   // the row's ends have no neighbour outside: 14 m
+            Assert.InRange(f.At.X - f.Length / 2, owner.Fp.Center.X - 10.3f, owner.Fp.Center.X + 10.3f);
+            Assert.InRange(f.At.X + f.Length / 2, owner.Fp.Center.X - 10.3f, owner.Fp.Center.X + 10.3f);
+        }
+    }
+
+    [Fact]
+    public void AHouseAtTheStreetHasNoFence()
+    {
+        var items = VillagePlan.Plan(Input(Row(doorToEdge: 1.5f), Street(500)));
+        Assert.DoesNotContain(items, i => Fronts.Contains(i.Kind) || i.Kind == DressKind.GatePosts);
+    }
+
+    [Fact]
+    public void ATownIsLeftAlone()
+    {
+        // a block of 30 x 30 houses 12 m apart is a town by count
+        var list = new List<(Building, Plot)>();
+        for (int i = 0; i < 30; i++)
+            for (int j = 0; j < 30; j++)
+                list.Add(House(list.Count, 300 + i * 14, 300 + j * 14, w: 8, d: 6));
+        var input = Input(list, Street(500));
+        Assert.Equal(Settlement.Town, VillageSense.Of(new VillageSense.Counts(input.Tile, list.Select(h => h.Item2.Center).ToList()), new Vector2(500, 500)));
+        Assert.Empty(VillagePlan.Plan(input));
+    }
+
+    [Fact]
+    public void AFewHousesAreOpenCountryAndTwelveAVillage()
+    {
+        var tile = new BuildingTile { Id = Tile, Buildings = Row().Select(h => h.B).ToList() };
+        var counts = new VillageSense.Counts(tile, Row().Select(h => h.Fp.Center).ToList());
+        Assert.Equal(Settlement.Village, VillageSense.Of(counts, new Vector2(400, 485)));
+        var three = new BuildingTile { Id = Tile, Buildings = Row().Take(3).Select(h => h.B).ToList() };
+        Assert.Equal(Settlement.Open, VillageSense.Of(new VillageSense.Counts(three, Row().Take(3).Select(h => h.Fp.Center).ToList()), new Vector2(320, 485)));
+    }
+
+    [Fact]
+    public void AVillageChurchGetsAFountainAndALinden()
+    {
+        var houses = Row();
+        // the church north of the street at x 700, its door 16 m from the street's edge: room for a square
+        houses.Add(House(houses.Count, 700, 470, BuildingKind.Sacral, w: 12, d: 20));
+        var items = VillagePlan.Plan(Input(houses, Street(500)));
+        var fountain = Assert.Single(items, i => i.Kind == DressKind.Fountain);
+        Assert.Single(items, i => i.Kind == DressKind.Linden);
+        // in front of the door, clear of the carriageway (edge at z 497)
+        Assert.InRange(fountain.At.Y, 485f, 494f);
+        Assert.InRange(fountain.At.X, 690f, 710f);
+    }
+
+    [Fact]
+    public void ThePlanIsTheSameEveryTime()
+    {
+        var a = VillagePlan.Plan(Input(Row(), Street(500)));
+        var b = VillagePlan.Plan(Input(Row(), Street(500)));
+        Assert.Equal(a, b);
+        Assert.NotEmpty(a);
+    }
+
+    [Fact]
+    public void ValaisHasNoPicketsOrRailingWalls()
+    {
+        for (float u = 0; u < 1; u += 0.01f)
+        {
+            Assert.NotEqual(DressKind.PicketFence, VillagePlan.FrontKind(DressRegion.Valais, u));
+            Assert.NotEqual(DressKind.WallFence, VillagePlan.FrontKind(DressRegion.Valais, u));
+            Assert.NotEqual(DressKind.WallFence, VillagePlan.FrontKind(DressRegion.Jura, u));
+        }
+        Assert.True(VillagePlan.WoodShare(DressRegion.Valais) > VillagePlan.WoodShare(DressRegion.Plateau));
+    }
+
+    [Fact]
+    public void RegionsFollowTheCantons()
+    {
+        Assert.Equal(DressRegion.Valais, VillageSense.RegionOf("VS", new TileId(2583, 1113), 480));    // Riddes
+        Assert.Equal(DressRegion.Plateau, VillageSense.RegionOf("VD", new TileId(2538, 1152), 500));   // Lausanne
+        Assert.Equal(DressRegion.Jura, VillageSense.RegionOf("NE", new TileId(2553, 1216), 1000));     // La Chaux-de-Fonds
+        Assert.Equal(DressRegion.Jura, VillageSense.RegionOf("VD", new TileId(2510, 1165), 1000));     // the Vallée de Joux (high)
+        Assert.Equal(DressRegion.Plateau, VillageSense.RegionOf("VD", new TileId(2539, 1181), 435));   // Yverdon's plain (low)
+        Assert.Equal(DressRegion.Plateau, VillageSense.RegionOf("FR", new TileId(2578, 1184), 600));   // Fribourg
+        Assert.Equal(DressRegion.Plateau, VillageSense.RegionOf(null, new TileId(2500, 1100), 400));   // abroad
+    }
+
+    [Fact]
+    public void SolidPiecesCollideAndGardenOnesDoNot()
+    {
+        int Faces(DressKind k, float len = 2.5f)
+        {
+            var g = new VillagePieces.Geo { Mesh = false };
+            VillagePieces.Emit(g, new DressItem(k, new Vector2(10, 10), 0, 0, len), "VD");
+            return g.Faces.Count;
+        }
+        foreach (var k in (DressKind[])[.. Fronts, DressKind.Woodpile, DressKind.Fountain, DressKind.HayBales, DressKind.GatePosts, DressKind.Bench])
+            Assert.True(Faces(k, k == DressKind.HayBales ? 4 : 2.5f) > 0, $"{k} should collide");
+        foreach (var k in (DressKind[])[DressKind.VegetablePatch, DressKind.Flag])
+            Assert.Equal(0, Faces(k));
+    }
+
+    [Fact]
+    public void EveryPieceDrawsSomething()
+    {
+        foreach (var k in Enum.GetValues<DressKind>().Where(k => k != DressKind.Tractor))
+        {
+            var g = new VillagePieces.Geo { Collision = false };
+            VillagePieces.Emit(g, new DressItem(k, Vector2.Zero, 0, 0, k == DressKind.HayBales ? 4 : 2.5f), "VS");
+            Assert.True(g.Indices.Count > 0, $"{k} draws nothing");
+            Assert.All(g.Colors, c => Assert.Equal(0f, c.A));
+        }
+    }
+}

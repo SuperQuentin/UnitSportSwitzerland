@@ -231,7 +231,7 @@ public static class BuildingTypes
 
         var contained = Venues.Contained(tile);
         return new BuildingTypeMap(boxes, groups, Castles.Match(tile), Venues.Match(tile, contained), Venues.Dining(tile, contained),
-            ShopPoints.Match(tile));
+            ShopPoints.Match(tile) ?? StreetShops.PlayShops(tile));
     }
 
     /// <summary>

@@ -199,6 +199,17 @@ public static class VenueStage
 
     private static VenueRecord Place(VenueRecord r, Func<TileId, BuildingTile?> tile, out float? baseY)
     {
+        var (fix, e, n) = Snap(r.E, r.N, tile, out baseY);
+        return r with { E = e, N = n, Fix = fix };
+    }
+
+    /// <summary>
+    /// A point against the built tiles: kept where a solid covers it, moved onto the nearest solid within
+    /// <see cref="SnapReach"/>, else marked open (tiles there) or raw (none). Shared with the street shops (#2261).
+    /// </summary>
+    public static (VenueFix Fix, double E, double N) Snap(double e0, double n0, Func<TileId, BuildingTile?> tile, out float? baseY)
+    {
+        var r = (E: e0, N: n0);
         baseY = null;
         bool any = false;
         (TileId Id, int Index, float Dist)? near = null;
@@ -210,7 +221,7 @@ public static class VenueStage
             for (int i = 0; i < t.Buildings.Count; i++)
             {
                 var b = t.Buildings[i];
-                if (b.Covers(x, z)) { baseY = b.MinY; return r with { Fix = VenueFix.Inside }; }
+                if (b.Covers(x, z)) { baseY = b.MinY; return (VenueFix.Inside, r.E, r.N); }
                 float d = PlanDistance(b, x, z);
                 if (d <= SnapReach && (near == null || d < near.Value.Dist)) near = (id, i, d);
             }
@@ -218,9 +229,9 @@ public static class VenueStage
         if (near is { } s && InsidePoint(s.Id, tile(s.Id)!.Buildings[s.Index]) is { } p)
         {
             baseY = tile(s.Id)!.Buildings[s.Index].MinY;
-            return r with { E = p.E, N = p.N, Fix = VenueFix.Snapped };
+            return (VenueFix.Snapped, p.E, p.N);
         }
-        return r with { Fix = any ? VenueFix.Open : VenueFix.Raw };
+        return (any ? VenueFix.Open : VenueFix.Raw, r.E, r.N);
     }
 
     // the tile holding the point and the eight round it: a solid belongs to the tile holding its centre
