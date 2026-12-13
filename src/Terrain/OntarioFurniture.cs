@@ -110,15 +110,23 @@ public static class OntarioFurniture
             {
                 wires ??= new();
                 wires.Clear();
-                var (fa, na, ra) = Frame(a);
-                float arm = PoleHeight - CrossarmDrop;
-                foreach (float z in ConductorAt) Span(wires, Map(fa, na, ra, new Vector3(0, arm + 0.23f, z)), Map(foot, front, right, new Vector3(0, arm + 0.23f, z)));
-                Span(wires, Map(fa, na, ra, new Vector3(0, arm - RackDrop, SecondaryAt - 0.05f)), Map(foot, front, right, new Vector3(0, arm - RackDrop, SecondaryAt - 0.05f)));
+                WiresBetween(a, p, wires);
                 // the parts are in the world's frame: foot at the origin, axes the world's
                 StopFurniture.AppendParts(wires, Vector3.Zero, Vector3.Back, Vector3.Right, 0f, vertices, colors, uvs, uv2s, indices);
             }
             last = p;
         }
+    }
+
+    /// <summary>The lines from wooden pole <paramref name="a"/> to <paramref name="b"/>, in the world's frame (x right, z back).</summary>
+    public static void WiresBetween(RoadPointProp a, RoadPointProp b, List<Part> into)
+    {
+        var (fa, na, ra) = Frame(a);
+        var (fb, nb, rb) = Frame(b);
+        float arm = PoleHeight - CrossarmDrop;
+        foreach (float z in ConductorAt) Span(into, Map(fa, na, ra, new Vector3(0, arm + 0.23f, z)), Map(fb, nb, rb, new Vector3(0, arm + 0.23f, z)));
+        var rack = new Vector3(0, arm - RackDrop, SecondaryAt - 0.05f);
+        Span(into, Map(fa, na, ra, rack), Map(fb, nb, rb, rack));
     }
 
     private static Vector3 Map(Vector3 foot, Vector3 front, Vector3 right, Vector3 v) => foot + right * v.X + Vector3.Up * v.Y + front * v.Z;
@@ -302,52 +310,32 @@ public static class OntarioFurniture
         }
     }
 
-    /// <summary>
-    /// Overhead lines between two poles <paramref name="span"/> apart along x: the three primaries off the crossarm and the
-    /// secondaries off the rack, each a sagging chain of thin boxes (Pitch turns about x, so the chain is built along z).
-    /// </summary>
-    private static List<Part> Lines(float span)
-    {
-        var p = new List<Part>();
-        float arm = PoleHeight - CrossarmDrop + 0.24f;
-        (float X, float Y, float Sag)[] wires = [(-1.05f, arm, 0.6f), (0f, arm, 0.6f), (1.05f, arm, 0.6f)];
-        var all = wires.Concat(Enumerable.Range(0, 3).Select(k => (0f, PoleHeight - CrossarmDrop - RackDrop - k * 0.25f, 0.9f))).ToList();
-        const int pieces = 8;
-        foreach (var (x, y, sag) in all)
-            for (int k = 0; k < pieces; k++)
-            {
-                float t0 = (float)k / pieces, t1 = (float)(k + 1) / pieces;
-                float y0 = y - 4 * sag * t0 * (1 - t0), y1 = y - 4 * sag * t1 * (1 - t1);
-                float z0 = span * t0, z1 = span * t1, len = MathF.Sqrt((z1 - z0) * (z1 - z0) + (y1 - y0) * (y1 - y0));
-                p.Add(new Part(new Vector3(x, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f), new Vector3(0.025f, 0.025f, len), Wire,
-                    Pitch: MathF.Atan2(y0 - y1, z1 - z0)));
-            }
-        return p;
-    }
-
     [Showcase("World", "Ontario furniture")]
     public static IEnumerable<(string Name, Func<Node3D> Make)> Showcase()
     {
         foreach (var piece in Enum.GetValues<OntarioPiece>())
             yield return (piece.ToString(), () => Node(piece));
-        // a residential street's line: three poles 35 m apart with their lines (crossarms across the line), a light on the middle one
+        // a residential street's line as RoadGen places one (#2242): three poles 35 m apart along x facing the road (+z), wired in turn,
+        // a light on the middle one, the crossarms across the line
         yield return ("Pole line", () =>
         {
             const float span = 35f;
             var root = new Node3D { Name = "PoleLine" };
+            var props = new List<RoadPointProp>();
             for (int k = 0; k < 3; k++)
             {
+                byte v = (byte)((k == 1 ? StreetPieces.WoodPoleLight : StreetPieces.WoodPole) | (k > 0 ? StreetPieces.Wired : 0));
+                props.Add(new RoadPointProp(PointPropType.StreetFurniture, v, PropFlags.Solid, k * span, 0, 0, Mathf.Pi, PoleHeight));
                 var pole = Node(k == 1 ? OntarioPiece.WoodPoleLight : OntarioPiece.WoodPole);
-                // the crossarm (x) lies across the line, which runs along z: the poles stand on z
-                pole.Position = new Vector3(0, 0, k * span);
+                pole.Position = new Vector3(k * span, 0, 0);   // heading pi: front +z, right +x (the piece's own frame)
                 root.AddChild(pole);
             }
-            for (int k = 0; k < 2; k++)
-            {
-                var lines = new MeshInstance3D { Name = $"Lines{k}", Mesh = StopFurniture.Build(Lines(span)), Position = new Vector3(0, 0, k * span) };
-                StopFurniture.Paint(lines);
-                root.AddChild(lines);
-            }
+            var wires = new List<Part>();
+            WiresBetween(props[0], props[1], wires);
+            WiresBetween(props[1], props[2], wires);
+            var lines = new MeshInstance3D { Name = "Lines", Mesh = StopFurniture.Build(wires) };
+            StopFurniture.Paint(lines);
+            root.AddChild(lines);
             return root;
         });
     }
