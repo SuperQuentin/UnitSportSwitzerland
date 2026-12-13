@@ -105,7 +105,7 @@ public static class ShopDress
         var basis = frame.Basis;
         void Box(float x, float y, float z, float w, float h, float dz, Color c, Basis? turn = null) =>
             props.Box(frame * new Vector3(x, y, z), new Vector3(w, h, dz), c, turn is { } t ? basis * t : basis);
-        string seed = $"{d.Index}|{d.Slot}|{d.Position.X:F1}";
+        string seed = Seed(d);
         float half = d.Span / 2, top = d.FrontTop, edge = VenueFront.DoorEdge(d);
         var (fascia, ink) = StreetShops.Colors(d.Front);
 
@@ -225,6 +225,9 @@ public static class ShopDress
         }
     }
 
+    /// <summary>A front's dice: its awning, its goods and its sign.</summary>
+    public static string Seed(DoorSpot d) => $"{d.Index}|{d.Slot}|{d.Position.X:F1}";
+
     /// <summary>A projecting sign: none, an iron bracket with a hanging board, or a lit box.</summary>
     public enum Projecting : byte { None, Board, LitBox }
 
@@ -240,7 +243,8 @@ public static class ShopDress
     /// </summary>
     public static Projecting SignOf(DoorSpot d, string seed)
     {
-        if (d.Front is ShopFrontKind.None or ShopFrontKind.Vacant or ShopFrontKind.Pharmacy || d.Level > 0) return Projecting.None;
+        if (!Terrain.Village.VillageBuilder.Overhead || d.Front is ShopFrontKind.None or ShopFrontKind.Vacant or ShopFrontKind.Pharmacy || d.Level > 0)
+            return Projecting.None;
         if (d.BuildingTop > 0 && d.BuildingTop - d.Position.Y < d.FrontTop + VenueFront.FasciaH + SignOver + 0.6f) return Projecting.None;
         float u = (float)Fnv.Unit(seed + "|projecting");
         return d.Place switch

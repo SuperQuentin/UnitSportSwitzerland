@@ -104,6 +104,9 @@ public static partial class VillagePlan
 
         /// <summary>Every building's main door with its place and use, for the town pass's facade flags (#2278).</summary>
         public IReadOnlyList<TownDoor> Fronts { get; init; } = [];
+
+        /// <summary>The overhead layer (#2278): the town pass and the square's flagpole. Off for a before/after (<c>--nooverhead</c>).</summary>
+        public bool Overhead { get; init; } = true;
     }
 
     /// <summary>
@@ -151,7 +154,7 @@ public static partial class VillagePlan
                 case BuildingKind.Sacral: ctx.Square(i, fp); break;
             }
         }
-        if (!input.FarmsOnly)
+        if (!input.FarmsOnly && input.Overhead)
         {
             ctx.Town();
             ctx.Bridges(counts);
@@ -469,7 +472,7 @@ public static partial class VillagePlan
                         }
                     }
                     // a flagpole on the other side, the Swiss flag (#2278)
-                    if (U(i, SaltSquarePole) < SquarePoleShare)
+                    if (input.Overhead && U(i, SaltSquarePole) < SquarePoleShare)
                     {
                         var f = c - along * (lindenSide >= 0 ? 4.5f : -4.5f);
                         if (FreeSquare(f, 0.6f) && !float.IsNaN(G(f)))

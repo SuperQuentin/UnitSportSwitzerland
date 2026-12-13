@@ -17,6 +17,9 @@ public static class VillageBuilder
     /// <summary>Off for a before/after comparison (<c>--novillage</c>).</summary>
     public static bool Enabled = !Core.CmdArgs.Has("--novillage");
 
+    /// <summary>The overhead layer's flags and flagpoles (#2278), off for a before/after (<c>--nooverhead</c>; the shop signs read it too).</summary>
+    public static bool Overhead = !Core.CmdArgs.Has("--nooverhead");
+
     /// <param name="doors">The tile's doors as the chunk build computed them (<c>BuildingFootprint.ComputeDoors</c>, every building's
     /// main door first): the plan takes each house's main door from here and its box from <c>BuildingTypes</c>, so nothing is
     /// worked out twice.</param>
@@ -80,7 +83,7 @@ public static class VillageBuilder
         }
         canton = CantonOf(id);
         var region = VillageSense.RegionOf(canton, id, Ground(new Vector2(500, 500)));
-        return VillagePlan.Plan(new VillagePlan.VillageInput(id, tile, plots, roads, Ground, canton, region) { FarmsOnly = farmsOnly, Fronts = fronts });
+        return VillagePlan.Plan(new VillagePlan.VillageInput(id, tile, plots, roads, Ground, canton, region) { FarmsOnly = farmsOnly, Fronts = fronts, Overhead = Overhead });
     }
 
     /// <summary>S7's place stand-in as the town pass reads it.</summary>
