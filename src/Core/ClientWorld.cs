@@ -608,6 +608,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
         if (earth)
         {
+            // the region's venues and mapped shops by latitude and longitude (#2229), before its first tile is planned
+            Interiors.RegionLiving.Load(TerrainPaths.FindLeafDir());
             // the flat streamer stays built for what still holds it, but out of the tree: it loads and draws nothing
             _earth = new Terrain.Earth.EarthWorld(EarthLeaves(fixture, source, generated, startE, startN), origin)
                 { Camera = () => GetViewport().GetCamera3D()?.GlobalPosition, Flat = _chunks };
@@ -952,7 +954,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             _traffic.GeneratorRate = (float)(CmdArgs.Double("--traffic-rate") ?? 1.0);
             // the timetabled buses' and trams' lines (#2064, #2070): transit_lines.json beside the tiles, every client reading the
             // same file (--transit-dir <dir>: another folder's, a probe's lines over tiles it must not write)
-            var lines = World.BusLinesFromTransit.Load(CmdArgs.Value("--transit-dir") ?? chunkDir);
+            var lines = World.BusLinesFromTransit.Load(TerrainPaths.FindTransitDirs(chunkDir));
             World.Traffic.BusLines = lines.Where(l => l.Mode == Terrain.Format.TransitMode.Bus).ToList();
             World.Traffic.TramLines = lines.Where(l => l.Mode == Terrain.Format.TransitMode.Tram).ToList();
             World.Traffic.TrainLines = lines.Where(l => l.Mode == Terrain.Format.TransitMode.Train).ToList();

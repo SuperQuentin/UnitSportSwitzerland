@@ -138,6 +138,11 @@ public static partial class SignalBuilder
         foreach (var signal in tile.Signals)
         {
             var colour = PoleColourOf(signal.Plan.PoleColour).SrgbToLinear();
+            if (signal.Plan.FarSide)
+            {
+                AppendFarSide(signal, vertices, colors, uvs, uv2s, indices, colour);   // #2223, Ontario
+                continue;
+            }
             var away = AwayLamps(signal);
             foreach (var lamp in away)
                 FlasherLamp(vertices, colors, uvs, uv2s, indices, lamp.At, lamp.Front, lamp.Right, lamp.BracketA, lamp.BracketB, lamp.Plate,
@@ -395,6 +400,7 @@ public static partial class SignalBuilder
     {
         SignalPoleColour.Anthracite => new Color(0.28f, 0.29f, 0.30f),
         SignalPoleColour.TrafficGrey => new Color(0.56f, 0.57f, 0.57f),
+        SignalPoleColour.Galvanised => Galvanised,
         _ => PoleColour,
     };
 
@@ -411,6 +417,7 @@ public static partial class SignalBuilder
     /// <summary>The heads an overhead structure carries, each over its lanes (with its record): a turn's arrow head, else the approach's main head.</summary>
     private static List<(Head Head, OverheadHead Record)> OverheadHeads(SignalPlan plan, SignalOverhead o)
     {
+        if (o.Kind == OverheadKind.MastArm) return NaArmHeads(plan, o);   // #2223
         var heads = new List<(Head, OverheadHead)>();
         var (front, right) = Frame(o.Heading);
         var a = new Vector3(o.X, o.Y, o.Z);
@@ -644,7 +651,7 @@ public static partial class SignalBuilder
             foreach (var o in signal.Overheads)
             {
                 if (o.Kind == OverheadKind.Span) continue;
-                Box(new Vector3(o.X, o.Y, o.Z), PostHalf);
+                Box(new Vector3(o.X, o.Y, o.Z), o.Kind == OverheadKind.MastArm ? MastBase : PostHalf);
                 if (o.Kind == OverheadKind.Portal) Box(new Vector3(o.EndX, o.EndY, o.EndZ), PostHalf);
             }
         foreach (var foot in GantryFeet(tile)) Box(foot, GantryPostHalf);   // a gantry's posts (#1110)
@@ -702,8 +709,10 @@ public static partial class SignalBuilder
                     {
                         // red standing on the left, green walking on the right, as the walker sees them
                         var figure = new Basis(h.Right * GenevaFigure, Vector3.Up * GenevaFigure, h.Front);
-                        lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(figure, h.Centre - h.Right * GenevaFigureX + face), j, h.Group, Role.Red));
-                        lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(figure, h.Centre + h.Right * GenevaFigureX + face), j, h.Group, Role.Green));
+                        // (a North American head's hand and walking person overlaid in its left half, #2223)
+                        float redX = signal.Plan.FarSide ? -NaPedFigureX : -GenevaFigureX, greenX = signal.Plan.FarSide ? -NaPedFigureX : GenevaFigureX;
+                        lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(figure, h.Centre + h.Right * redX + face), j, h.Group, Role.Red));
+                        lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(figure, h.Centre + h.Right * greenX + face), j, h.Group, Role.Green));
                         continue;
                     }
                     if (h.Shape == Shape.TramT)
@@ -752,7 +761,7 @@ public static partial class SignalBuilder
                             Plate: h.LeftPlate, PlateArrow: h.LeftPlateArrow));
                 }
             // the left turns' flashers on the poles by their crosswalks (#1109)
-            foreach (var lamp in AwayLamps(signal))
+            foreach (var lamp in signal.Plan.FarSide ? [] : AwayLamps(signal))
                 lamps.Lenses.Add(new Lens(Shape.Circle, new Transform3D(new Basis(lamp.Right, Vector3.Up, lamp.Front), lamp.At + lamp.Front * 0.006f),
                     j, lamp.Group, Role.Flash, Blink: lamp.Blink, Plate: lamp.Plate, PlateArrow: lamp.Arrow));
         }
@@ -818,6 +827,7 @@ public static partial class SignalBuilder
     /// <summary>A pole's heads, moved out onto the face of an overhead structure's post where one stands on the pole (#1037).</summary>
     private static List<Head> PoleHeads(RoadSignal signal, SignalPole pole)
     {
+        if (signal.Plan.FarSide) return NaPoleHeads(signal, pole);   // #2223
         var heads = Heads(signal, pole);
         if (!signal.Overheads.Any(o => o.StandsOn(pole.X, pole.Z))) return heads;
         float shift = SignalOverhead.PostHalf - PoleRadius;
@@ -1126,7 +1136,7 @@ public static partial class SignalBuilder
     }
 
     private static void LensFittings(List<Vector3> vertices, List<Color> colors, List<Vector2> uvs, List<Vector2> uv2s, List<int> indices,
-        Vector3 centre, Vector3 right, Vector3 front, float scale, bool square)
+        Vector3 centre, Vector3 right, Vector3 front, float scale, bool square, Color? visor = null)
     {
         float r = LensRadius * scale, rim = RimWidth * scale;
         var rimColour = Rim.SrgbToLinear();
@@ -1150,7 +1160,7 @@ public static partial class SignalBuilder
                      Q((r + rim) * Mathf.Cos(a1), (r + rim) * Mathf.Sin(a1), ringAt), Q(r * Mathf.Cos(a1), r * Mathf.Sin(a1), ringAt)]);
             }
         // the visor: from 20 degrees below the horizontal on one side, over the top, to the other
-        var colour = Housing.SrgbToLinear();
+        var colour = (visor ?? Housing).SrgbToLinear();
         float inner = r + rim + VisorGap * scale, length = VisorLength * scale;
         const float From = -0.35f, To = Mathf.Pi + 0.35f;
         for (int k = 0; k < VisorSegments; k++)

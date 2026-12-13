@@ -232,11 +232,7 @@ public sealed partial class EarthWorld
         Core.Fnv.Resolve ??= ResolveAliases;
         // whose rules hold where (#2216): the profile each leaf was built with
         World.Rules.PlaceRules.Leaves = Leaves.ProfileOf;
-        if (Core.CmdArgs.Value("--rules") is { } rules)
-        {
-            if (RulesProfile.TryParse(rules, out var id)) World.Rules.PlaceRules.Override = id;
-            else GD.PushError($"[earth] --rules {rules}: not a profile ({string.Join(", ", RulesProfile.All.Select(p => p.Name))})");
-        }
+        if (!World.Rules.PlaceRules.ApplyArgs(out var rulesError)) GD.PushError($"[earth] {rulesError}");
     }
 
     public override void _ExitTree()

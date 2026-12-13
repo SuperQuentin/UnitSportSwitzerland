@@ -35,6 +35,9 @@ public sealed class LaneEdge
     /// </summary>
     public int OneWay { get; set; }
 
+    /// <summary>The measured AADT of the stretch it runs along (#2229, <see cref="TrafficCounts"/>); 0 where none was counted.</summary>
+    public int Aadt { get; set; }
+
     /// <summary>
     /// Metres right of the centreline, in the direction of travel, of the rightmost lane when the
     /// edge is one-way (<see cref="RoadCrossSection.RightLaneOffset"/>, #117); 0 for a v1/v2 tile's
@@ -1235,6 +1238,20 @@ public sealed partial class LaneGraph
                 }
             e.OneWay = votes > 0 ? 1 : votes < 0 ? -1 : 0;
         }
+    }
+
+    /// <summary>
+    /// Gives each car lane the AADT of the counted stretch it runs along (#2229, <see cref="TrafficCounts"/>), once built;
+    /// nothing where the region has no counts.
+    /// </summary>
+    public void AssignCounts(OriginFrame origin)
+    {
+        if (!TrafficCounts.Any) return;
+        var lanes = Edges.Where(e => !e.Connector).ToList();
+        var aadt = TrafficCounts.Match(lanes.Select(e => e.Points).ToList(), TrafficCounts.InFrame(origin));
+        int counted = 0;
+        for (int i = 0; i < lanes.Count; i++) if ((lanes[i].Aadt = aadt[i]) > 0) counted++;
+        GD.Print($"[traffic] {counted} of {lanes.Count} car lanes on a counted stretch");
     }
 
     /// <summary>A random edge with a point inside the given distance band from <paramref name="around"/>.</summary>

@@ -261,6 +261,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public override void _Ready()
     {
         Core.RunSeeds.Reseeded += OnReseeded;
+        // --rules in the flat frame too (#2228: a course's LV95 tiles under Ontario's rules); the earth world sets it as well
+        if (!World.Rules.PlaceRules.ApplyArgs(out var rulesError)) GD.PushError($"[traffic] {rulesError}");
         _bodyMaterial = HumanMeshBuilder.Material();
         _lampMaterial = TrafficMeshBuilder.LampMaterial();
     }
@@ -399,6 +401,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             double Ms() => System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
             var roads = LaneGraph.Build(near, origin, IsCarRoad);
+            roads.AssignCounts(origin);
             int deadBefore = roads.DeadEnds;
             roads.JoinTrimmedEnds();
             double roadsMs = Ms();
@@ -716,11 +719,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     /// <summary>Busier roads get more of the cars, as they do.</summary>
     // (never on a junction path: a car out of thin air inside a junction cuts across those with a green light, #854)
-    private static float CarWeight(LaneEdge e) => e.Connector || e.BusOnly ? 0f : e.Class switch   // (#1107: none on a bus-only road)
+    // (#2229: a lane under a counted stretch takes the count's share instead of its class's)
+    private static float CarWeight(LaneEdge e) => e.Connector || e.BusOnly ? 0f : TrafficCounts.Weight(e.Aadt, e.Class switch   // (#1107: none on a bus-only road)
     {
         RoadClass.Motorway or RoadClass.Expressway => 1f, RoadClass.Major => 0.9f,
         RoadClass.Road => 0.7f, RoadClass.Ramp => 0.5f, RoadClass.Minor => 0.35f, _ => 0.12f,
-    };
+    });
 
     /// <summary>
     /// <c>--trafficcheck --at</c> (#353): one more car within <paramref name="within"/> m of a point, while there are

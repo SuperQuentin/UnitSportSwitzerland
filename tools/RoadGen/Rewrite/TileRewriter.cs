@@ -77,6 +77,11 @@ public static partial class TileRewriter
         bool WriteJunctions = true,
         /// <summary>The canton of each tile; null = <c>switzerland.bin</c>'s (<see cref="Cantons.Find"/>). A test world's own zones (#1038).</summary>
         Cantons? Cantons = null,
+        /// <summary>
+        /// The rules profile each tile's roads are built under where the units do not say (#2223: a design's own, or
+        /// <c>--test-region DIR --rules ontario</c>); null = the units' (<see cref="IUnits.Rules"/>).
+        /// </summary>
+        Func<TileId, RulesProfileId>? Rules = null,
         /// <summary>Called on each tile as it is about to be written (#1038: a test world's border marks); null = none.</summary>
         Action<RoadTile>? Decorate = null,
         /// <summary>
@@ -450,6 +455,7 @@ public static partial class TileRewriter
             var crossingNodes = inputs.Crossings;
             var built = new List<RoadTile>();
             using var units = Plane.Use(inputs.Units);
+            using var rules = Plane.UseRules(options.Rules);
 
             var real = inputs.Units;
             buildings = inputs.Shared?.Footprints ?? new Footprints(inputs.Buildings, real);
@@ -1148,10 +1154,16 @@ public static partial class TileRewriter
                 bool lineKey = key == BlockFrame.Lines;
                 var junctions = caps.TryGetValue(key, out var j) ? j : new List<RoadJunction>();
                 var pointProps = signs.TryGetValue(key, out var sp) ? sp : new List<RoadPointProp>();
+                ProfileSigns(pointProps, key);   // #2223: Ontario's STOP for the Swiss yield sign
+                PxoMarkings.AddSigns(pointProps);   // #2223: the crossovers' sign assemblies (#2231's props)
                 if (parkPoints.TryGetValue(key, out var pp)) pointProps.AddRange(pp);   // boom, kiosk, shelter, P sign (#499)
                 var bridges = bikeBridges.TryGetValue(key, out var br) ? br : [];
                 var keyPaint = paint.TryGetValue(key, out var kp) ? kp : new List<RoadPaint>();
                 rails.ClearTrackZones(keyPaint, BlockFrame.Lines, allLights);
+                // the profile's markings (#2223): Ontario's white bike lines and ladder crosswalks; the Swiss tiles unchanged
+                PxoMarkings.AddBars(pointProps, keyPaint);   // #2223: the crossovers' ladders, whitened by Finish
+                MarkingRules.For(key).Finish(keyPaint);
+                PxoMarkings.AddYieldLines(pointProps, keyPaint);   // (their teeth after Finish, which makes junction teeth bars)
                 sources[key] = new RoadTile
                 {
                     Id = key, Segments = lineKey ? allSegments : [], Junctions = junctions,

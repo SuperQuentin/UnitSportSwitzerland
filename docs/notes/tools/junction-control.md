@@ -97,7 +97,8 @@ signs do. `PointPropType` 12 is #2223's `OtmSign`.
 - A car stops at the yield line while a walker is on the crossing or stepping onto it, and waits until the walker has
   **left the roadway** (HTA s. 140(1)(c)), not just its lane; no passing within 30 m (s. 140(3)). Only
   `crossing_ref=pxo*` nodes are PXOs; other Ontario crossings stay ordinary.
-- Nothing draws a `Pxo` yet: every builder skips a type it does not know. Its signs and markings are #2223's.
+- The game draws no `Pxo` prop itself (every builder skips a type it does not know): RoadGen's `PxoMarkings` (#2223) paints its
+  ladder and yield lines and adds its sign assemblies as `OtmSign` props (`ontario-street-sources`).
 
 ### 4. The JSON export (web sim, `roadgen-json-export`)
 
@@ -126,9 +127,10 @@ the profile of the junction's home tile (`TileRewriter.PlanControl`):
 
 - **Stop bars**: a `Stop` arm's give-way teeth are replaced by a stop row across its approach lanes at
   `StopAt` = the near edge of the widest road it stops for (as the Wartelinie finds the main road) plus the
-  profile's `StopBarSetbackM` (Ontario 1.5 m: OTM Book 11 s. 3.8, 1.25-3 m), drawn as teeth until #2223 turns
-  Ontario's teeth rows into a 45 cm bar; `stopBack` is that line's distance back from the written segment's end.
-- **Signs**: the yield spots stay; #2223 draws them as STOP (and ALL-WAY under an all-way stop) under the profile.
+  profile's `StopBarSetbackM` (Ontario 1.5 m: OTM Book 11 s. 3.8, 1.25-3 m), drawn as a 45 cm bar under
+  Ontario's markings (#2223, `MarkingRules.Finish`); `stopBack` is that line's distance back from the written segment's end.
+- **Signs**: the yield spots stay; #2223 draws them as STOP, STOP + ALL-WAY under an all-way stop (spots added on its
+  through arms) or YIELD on a give-way arm, and a `NoTurnOnRedSign` approach's Rb-79R on its mast-arm pole (`TileRewriter.OtmSignHints`).
 - **Timed bans**: `Restrictions.TimedBans` keeps OSM's conditional restrictions apart from the permanent ones;
   `OpeningHours.Parse` reads weekdays and time ranges (`Mo-Fr 07:00-9:00,15:00-18:00`; `;` written as `,`); holidays,
   months and sunrise give null (counted, the move kept).
