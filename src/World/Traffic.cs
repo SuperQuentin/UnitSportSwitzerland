@@ -1587,15 +1587,19 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                 // a junction path chosen (#818 phase 5): its move, the lane it starts from, the group it goes on
                 car.Turn = path.Move;
                 car.LaneIndex = approach.LaneNearest(path.FromOffset, OnBusLanes(car));
-                car.Group = path.Site is not null && path.Site == approach.Site && path.Group >= 0 ? path.Group
+                int group = path.Site is not null && path.Site == approach.Site && path.Group >= 0 ? path.Group
                     : approach.Site is { } s ? GroupFor(s, approach.Arm, car.Turn) : -1;
+                if (group != car.Group) { car.GroupWas = car.Group; car.GroupChangedAt = _signalNow; }
+                car.Group = group;
             }
             else if (approach is not null)
             {
                 car.Turn = TurnOf(approach, WayPast(legs, leg));
                 // (#1107) a bus keeps to the bus lane where it takes its turn (its path not in sight yet: past a transition's piece)
                 car.LaneIndex = OnBusLanes(car) && approach.BusLaneFor(car.Turn) is var busLane and >= 0 ? busLane : approach.LaneFor(car.Turn, car.Habit);
-                car.Group = approach.Site is { } s ? GroupFor(s, approach.Arm, car.Turn) : -1;
+                int group = approach.Site is { } s ? GroupFor(s, approach.Arm, car.Turn) : -1;
+                if (group != car.Group) { car.GroupWas = car.Group; car.GroupChangedAt = _signalNow; }
+                car.Group = group;
             }
         }
         // (#818 phase 5) the path ahead with no lane record to steer by (an unlit junction, an arm without pockets): the car eases
@@ -1661,7 +1665,16 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (crossed)
         {
             if (car.TurningOnRed) { RedTurns++; approach.RedTurns++; }
-            else if (aspect is SignalAspect.Red && !car.ClearingAmber) { RedRuns++; approach.RedRuns++; if (OnBusLanes(car)) BusRedRuns++; }
+            else if (aspect is SignalAspect.Red && !car.ClearingAmber)
+            {
+                RedRuns++; approach.RedRuns++; if (OnBusLanes(car)) BusRedRuns++;
+                // which car, group and phase, for the probe's verdict (a rare line)
+                var g = site.Plan.Groups[car.Group];
+                GD.Print($"[trafficcheck] red run: car {car.Id} arm {approach.Arm} lane {car.LaneIndex} turn {car.Turn} group {car.Group} ({g.Kind}, "
+                    + $"{g.Moves}) red, changes in {site.Plan.UntilChange(car.Group, _signalNow):0.0} s, was group {car.GroupWas} "
+                    + $"({(car.GroupWas >= 0 ? site.Plan.State(car.GroupWas, _signalNow).ToString() : "-")}) changed {(car.GroupChangedAt >= 0 ? _signalNow - car.GroupChangedAt : -1):0.0} s ago, "
+                    + $"speed {car.Speed:0.0} m/s, at red before {car.WasAtRed}, path ahead {(pathAhead is null ? "none" : pathAhead.Move.ToString())}, cycle {site.Plan.Cycle:0} s at {_signalNow % site.Plan.Cycle:0.0}");
+            }
             else if (car.ClearingAmber) { AmberClears++; approach.AmberClears++; if (aspect is SignalAspect.Red or SignalAspect.RedAmber) ClearedOnRed++; }
             else
             {
@@ -3061,6 +3074,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public float TurnHeldFor;
         /// <summary>Turning left on its advance arrow gone dark (#2228, protected-permissive): permissive, it gives way as one turning on red.</summary>
         public bool DarkArrow;
+        /// <summary>The group it went by before its last change and when it changed (the signal clock, s): a red run's log line.</summary>
+        public int GroupWas = -1;
+        public double GroupChangedAt = -1;
         public double RedStoodSince = -1;
         /// <summary>Waiting at its line on green for room past the junction (#1134, the box rule): not stuck, and the cars behind it queue.</summary>
         public bool RoomHeld;
