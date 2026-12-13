@@ -55,7 +55,7 @@ A flashing green (`FlashingGreen`) is a green to both drivers.
 J1 all-way crossroads, J2 all-way T, J3 tagged two-way stop (`stops` in the design), J4 inferred two-way stop
 (tertiary x residential), J5 first-to-arrive residential four-way, J6 lit crossroads (right on red), J7 one-way into
 one-way lights (left on red); J6's east arm signed NO RIGHT TURN ON RED (the design's `restrictions`, written as
-P5a's `restriction` rows, read as `NoTurnOnRedSign`); a type B PXO on J4's tertiary arm, 20 m east, with walker endpoints either side. Designs are planned under their `rules` (`TileRewriter.Options.Profile`), but the tiles
+P5a's `restriction` rows, read as `NoTurnOnRedSign`); a type B PXO on J4's tertiary arm, 20 m east, with walker endpoints either side. Designs are planned under their `rules` (`TileRewriter.Options.Rules`, the one way to set a build's rules since #2265: designs, `--test-region --rules`; the cube stages read each leaf's stamped profile through the units), but the tiles
 carry no profile on LV95: run the game with `--rules ontario`. `tools/traffic-web/dead-end-endpoints.ts` gives it car
 endpoints at its dead ends (2 a minute each) and walkers at its PXOs.
 

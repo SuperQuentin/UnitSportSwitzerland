@@ -119,7 +119,10 @@ public sealed class CompiledDesign
         RawDir: RawRoads.DirFor(tempDir), OsmOverlay: Path.Combine(tempDir, "osm_overlay.tsv"), TramStops: Path.Combine(tempDir, "tram_stops.tsv"),
         NewJunctions: newJunctions, WriteJunctions: writeJunctions,
         Cantons: Cantons, Decorate: Zones.MarkBorders, GantryFacts: Path.Combine(tempDir, "gantry_facts.tsv"),
-        Rules: Design.RulesId is var rules and not RulesProfileId.Switzerland ? _ => rules : null, Profile: Design.RulesId);
+        Rules: Rules);
+
+    /// <summary>The rules the design's tiles are built under (#2265: its <c>rules</c>); null = Switzerland's, the units' own.</summary>
+    public Func<TileId, RulesProfileId>? Rules => Design.RulesId is var rules and not RulesProfileId.Switzerland ? _ => rules : null;
 
     /// <summary>The km tiles a road's pieces lie in, as the build cuts it.</summary>
     public IEnumerable<TileId> TilesOf(CompiledRoad road) => DesignCompiler.SplitAtTiles(road.Points).Select(p => p.Tile).Distinct();

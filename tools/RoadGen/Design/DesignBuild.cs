@@ -145,7 +145,7 @@ public sealed class DesignBuild
     /// <summary>The stage's options for an in-memory build: no paths, the design's cantons and border marks.</summary>
     public static TileRewriter.Options StageOptions(CompiledDesign compiled, DesignBuildOptions options) => new(
         BlockSize: options.BlockSize, NewJunctions: options.NewJunctions, WriteJunctions: options.WriteJunctions,
-        Cantons: compiled.Cantons, Decorate: compiled.Zones.MarkBorders, Profile: compiled.Design.RulesId);
+        Cantons: compiled.Cantons, Decorate: compiled.Zones.MarkBorders, Rules: compiled.Rules);
 
     /// <summary>
     /// <paramref name="edited"/> built from this build (#2077): only the roads the edit reaches are planned again, every other tile is
