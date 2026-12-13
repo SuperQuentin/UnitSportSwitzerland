@@ -42,10 +42,11 @@ public class InteractOutlineTests
     /// <summary>The prompts made outside an <c>Interaction</c> on purpose: how many in the method, and why.</summary>
     private static readonly Dictionary<string, (int Count, string Why)> Allowed = new()
     {
-        ["src/Core/ClientWorld.cs:Prompts"] = (12,
+        ["src/Core/ClientWorld.cs:Prompts"] = (13,
             "the prompt bar: a world item and a radio (Highlight.Pointed outlines them), a vehicle's door (VehicleReach); "
             + "acts with no thing: the ski lift's wait and letting go, the crane's controls let go, a deck's hint, "
-            + "standing up (three times: a stand, a deck, a cinema seat #1279), getting out, the dance (twice), the rope's let go / haul and the pot's seat (#1266)"),
+            + "standing up (three times: a stand, a deck, a cinema seat #1279), getting out, the dance (twice), the rope's let go / haul and the pot's seat (#1266), "
+            + "a bus rider's request for the stop (#2105 B2)"),
         ["src/BattleRoyale/BrHud.cs:_Draw"] = (1, "the drop's jump from the plane: no thing"),
         ["src/Interiors/Games/TableGamePlay.cs:Prompts"] = (2, "standing at a pool table, a dartboard, a game: a place and a bot are the game's own, the game is the whole view (#1324)"),
         ["src/Interiors/Pinball/PinballPlay.cs:Prompts"] = (1, "the prompt bar's rows at a pinball machine (a phone's pills, #1353): Start is the machine's own button, the machine is the whole view"),
