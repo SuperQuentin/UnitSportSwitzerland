@@ -2551,6 +2551,26 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         siteFaces = siteFaces is { Length: > 0 } ? [.. siteFaces, .. stadium.Faces] : stadium.Faces;
                     }
 
+                    // a village's dressing (#2267): gardens, fences, woodpiles, farmyards, the fountain, planned from the
+                    // tile's own buildings and roads, the same on every peer; drawn near, collided wherever collision is built
+                    bool villageMeshWanted = wantBuildings && pierMaterial != null && nearField;
+                    if (bTile != null && (villageMeshWanted || wantCollision))
+                    {
+                        var villageRoads = roadTile ?? await source.LoadRoadsAsync(id, ct);
+                        ct.ThrowIfCancellationRequested();
+                        if (Village.VillageBuilder.Build(id, bTile, villageRoads, grid, villageMeshWanted, wantCollision) is { } village)
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            if (village.Mesh is { } villageData)
+                            {
+                                if (siteMesh == null) siteMesh = ChunkNode.ToPropMesh(villageData, pierMaterial!);
+                                else ChunkNode.WithPiers(siteMesh, villageData, pierMaterial!);
+                            }
+                            if (wantCollision && village.Faces.Length > 0)
+                                siteFaces = siteFaces is { Length: > 0 } ? [.. siteFaces, .. village.Faces] : village.Faces;
+                        }
+                    }
+
                     if (wantBuildings && bTile != null && buildingMaterial != null)
                     {
                         // Doors face the street, so they need the road tile even when the roads
