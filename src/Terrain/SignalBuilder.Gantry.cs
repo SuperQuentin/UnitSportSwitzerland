@@ -175,6 +175,7 @@ public static partial class SignalBuilder
     public static List<GantryText>? GantryTexts(RoadTile tile)
     {
         List<GantryText>? texts = null;
+        foreach (var signal in tile.Signals) NaPlaqueTexts(signal, ref texts);   // #2242: a transit pair's TRANSIT SIGNAL plaque
         foreach (var signal in tile.Signals)
             foreach (var g in signal.Gantries)
             {

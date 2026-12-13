@@ -8,8 +8,8 @@ using UnitSport.Tools.RoadGen.Layout;
 /// North American signal heads across the junction (#2223, Ontario P6a of #2183), where the rules profile's
 /// <see cref="RulesProfile.SignalHeads"/> is <see cref="SignalHeadSide.FarSide"/>. The near-side planner still places the corner
 /// poles (they keep only their walkers' heads and push buttons); each approach then gets a galvanised mast-arm pole on its far-right
-/// corner and a mast arm reaching left over the lanes it drives into, a head hung over each of its lanes (OTM Book 12, as London
-/// builds them). The pole carries the approach's secondary head. Laid out from the junction's own plan (its arms' axes, the
+/// corner and a mast arm reaching left over the lanes it drives into (OTM Book 12, as London builds them), its two heads hung
+/// over the lanes (#2242, the user: no heads on the poles; <see cref="NaHeadKind"/>). Laid out from the junction's own plan (its arms' axes, the
 /// approach's lanes at its stop line), not a copy of the near-side planner. Sources: <c>docs/notes/tools/ontario-street-sources.md</c>.
 /// </summary>
 public static partial class TileRewriter
@@ -37,8 +37,11 @@ public static partial class TileRewriter
     /// measured to the bottom of the head or backboard; s.5.5 Table 25 p.154: 5.0 m desirable), m.
     /// </summary>
     private const float FarHeadClearance = 5.0f;
-    /// <summary>The secondary head stands this far across from the primary at least and at most (OTM Book 12 s.5.6 p.161: 5.0 m least, 22 m absolute most), m.</summary>
-    private const double SecondaryLeast = 5.0, SecondaryMost = 22.0;
+    /// <summary>
+    /// A bus lane's two transit heads hang this far apart, centre to centre (#2242, the user: "two normal heads close together"; a
+    /// 300 mm head's backplate is ~0.64 m wide), m.
+    /// </summary>
+    private const double TransitApart = 0.8;
     /// <summary>A far-side pole within this of a corner pole already planned stands on it (one pole per corner, m).</summary>
     private const double FarShareCorner = 1.5;
 
@@ -68,8 +71,8 @@ public static partial class TileRewriter
             var middle = axis.At(m0 + stop, (lanes.Min(l => l.Span.From) + laneRight) * 0.5);
 
             // the far-right corner: the straight exit's left kerb (the arm's own kerb as its arriving drivers see it)
-            Vec2? foot = null, leftFoot = null;
-            float lift = 0f, leftLift = 0f;
+            Vec2? foot = null;
+            float lift = 0f;
             int exit = -1;
             double best = FarStraight;
             for (int j = 0; j < jp.Arms.Count; j++)
@@ -87,9 +90,6 @@ public static partial class TileRewriter
                 Vec2 Pj(double s, double o) => aj.Axis!.At(mj + s, o);
                 if (ClearFoot(new PoleSpot(station, RightKerb: false, OnRefuge: false, SignalPoleFlags.None), ej, aj, Pj, clear) is var (f, l))
                     (foot, lift) = (f, l);
-                // the far-left corner for the secondary head: the exit's right kerb
-                if (ClearFoot(new PoleSpot(station, RightKerb: true, OnRefuge: false, SignalPoleFlags.None), ej, aj, Pj, clear) is var (lf, ll))
-                    (leftFoot, leftLift) = (lf, ll);
             }
             // no exit ahead (a T's stem) or no room at its kerb: the far kerb along the approach's middle, right of its lanes
             if (foot is null)
@@ -115,19 +115,32 @@ public static partial class TileRewriter
                     (near, share) = (dd, i);
             if (share >= 0) atLocal = [poles[share].X, poles[share].Y, poles[share].Z];
 
-            // the arm reaches to the drivers' left, square to their way; a head where each lane's middle line meets it
+            // the arm reaches to the drivers' left, square to their way, its heads where they hang across the approach (#2242, the
+            // user's Ontario heads): two ball heads over its lanes, one over each half (over a lone lane's two edges), whatever the lane
+            // count; a BRT approach's own left-arrow head over its left lanes and its bus lane's transit pair close together
             var dir = -right;
-            var heads = new List<OverheadHead>();
-            bool rightArrow = plan.Groups.Any(g => g.Kind == SignalGroupKind.RightArrow && g.Arm == k);
-            foreach (var (span, moves) in lanes)
+            var shared = plan.HeadsOf(k);
+            var lefts = shared.OwnLeft >= 0 ? lanes.Where(l => l.Moves == SignalMoves.Left).ToList() : [];
+            var balls = lanes.Where(l => !lefts.Contains(l)).ToList();
+            if (balls.Count == 0) (balls, lefts) = (lanes, []);
+            var wanted = new List<(double Offset, SignalMoves Kind)>();
+            double from = balls.Min(l => l.Span.From), to = balls.Max(l => l.Span.To);
+            if (balls.Count == 1) wanted.AddRange([(from, NaHeadKind.LeftHead), (to, NaHeadKind.RightHead)]);
+            else wanted.AddRange([(from + (to - from) * 0.25, NaHeadKind.LeftHead), (from + (to - from) * 0.75, NaHeadKind.RightHead)]);
+            if (lefts.Count > 0) wanted.Add(((lefts.Min(l => l.Span.From) + lefts.Max(l => l.Span.To)) * 0.5, NaHeadKind.OwnLeft));
+            if (shared.Transit.Count > 0 && Enumerable.Range(0, sec.Strips.Count).Where(i => sec.Strips[i].IsBusLane && sec.Strips[i].Way == StripWay.In)
+                    .Select(i => sec.Span(i)).ToList() is { Count: > 0 } bus)
             {
-                // (a right-turn lane has no head of its own without a right arrow: it turns on the through heads' green)
-                if (moves == SignalMoves.Right && !rightArrow) continue;
-                var c = axis.At(m0 + stop, (span.From + span.To) * 0.5);
-                double along = (c - at).Dot(dir);
+                double c = (bus.Min(b => b.From) + bus.Max(b => b.To)) * 0.5;
+                wanted.AddRange([(c - TransitApart * 0.5, NaHeadKind.Transit), (c + TransitApart * 0.5, NaHeadKind.Transit)]);
+            }
+            var heads = new List<OverheadHead>();
+            foreach (var (offset, kind) in wanted)
+            {
+                double along = (axis.At(m0 + stop, offset) - at).Dot(dir);
                 if (along < MastBase) continue;
                 if (along > MastReach - MastBeyond) { stats.FarSideHeadsOutOfReach++; continue; }
-                heads.Add(new OverheadHead((float)along, moves));
+                heads.Add(new OverheadHead((float)along, kind));
             }
             if (heads.Count == 0) { stats.FarSideNoHeads++; continue; }
             heads.Sort((x, y) => x.Along.CompareTo(y.Along));
@@ -142,23 +155,6 @@ public static partial class TileRewriter
                 Kind = OverheadKind.MastArm, Arm = (byte)k, X = atLocal[0], Y = atLocal[1], Z = atLocal[2],
                 EndX = tipLocal[0], EndY = atLocal[1], EndZ = tipLocal[2], Bottom = road + FarHeadClearance, Heading = heading, Heads = heads,
             });
-            // the secondary head (OTM Book 12 s.5.6 p.161-162): on the far-left corner, 5-22 m across from the primary (the mast arm's
-            // head over the curb lane); on the mast arm's pole where the far-left has no room or lies outside that span
-            double primary = heads[0].Along;
-            float[] second = atLocal;
-            if (leftFoot is { } lfoot && (lfoot - (at + dir * primary)).Dot(dir) is var apart && apart >= SecondaryLeast && apart <= SecondaryMost)
-            {
-                second = Local(home, [lfoot], p => sampleAt(a, p), leftLift);
-                int corner = -1;
-                double nearL = FarShareCorner;
-                for (int i = 0; i < poles.Count; i++)
-                    if (Math.Sqrt((poles[i].X - second[0]) * (poles[i].X - second[0]) + (poles[i].Z - second[2]) * (poles[i].Z - second[2])) is var dl && dl < nearL)
-                        (nearL, corner) = (dl, i);
-                if (corner >= 0) second = [poles[corner].X, poles[corner].Y, poles[corner].Z];
-                stats.FarSideSecondaryLeft++;
-            }
-            poles.Add(new SignalPole(second[0], second[1], second[2], Heading(home, second == atLocal ? at : leftFoot!.Value, u), heading,
-                (byte)k, SignalPoleFlags.Main));
             // a NO RIGHT TURN ON RED plate (#2231's NoTurnOnRedSign) on the mast-arm pole, its top at the heads' bottom, facing the
             // arriving drivers: Book 5's Rb-79R stands by the signal it governs, far side
             foreach (var sign in ex.Signs)
@@ -172,6 +168,8 @@ public static partial class TileRewriter
             stats.FarSideHeads += heads.Count;
             if (exit < 0) stats.FarSideAcrossT++;
             if (share >= 0) stats.FarSideOnCorner++;
+            if (shared.OwnLeft >= 0) stats.FarSideOwnLeft++;
+            if (shared.Transit.Count > 0) stats.FarSideTransit++;
             // (OTM Book 12 s.5.6 p.160: the primary head 12 m least, 15 m preferred, 55 m most past the stop line) counted, not enforced
             double past = (at - middle).Dot(travel);
             if (past < 12 || past > 55) stats.FarSideOutOfRange++;
