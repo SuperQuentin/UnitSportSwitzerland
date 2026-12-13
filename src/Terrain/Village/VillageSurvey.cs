@@ -67,18 +67,18 @@ public static class VillageSurvey
                 foreach (var it in items.Where(i => i.Kind is DressKind.Fountain or DressKind.HayBales or DressKind.Tractor or DressKind.GatePosts or DressKind.Woodpile or DressKind.VegetablePatch or DressKind.LaundryLine or DressKind.Flag or DressKind.Linden or DressKind.Bench))
                 {
                     var (e, n) = id.Global(it.At.X, it.At.Y);
-                    GD.Print($"[villagesurvey] {id.E},{id.N} {it.Kind} at {e:F0},{n:F0} ground {it.Y:F1} yaw {Mathf.RadToDeg(it.Yaw):F0}");
+                    GD.Print($"[villagesurvey] {id} {it.Kind} at {e:F0},{n:F0} ground {it.Y:F1} yaw {Mathf.RadToDeg(it.Yaw):F0}");
                 }
             double Ms(long a, long b) => (b - a) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-            var region = VillageSense.RegionOf(canton, id, (float)grid.SampleMeshHeight(id.E * 1000 + 500, id.N * 1000 + 500));
+            var region = VillageSense.RegionOf(canton, id, (float)grid.SampleMeshHeight(id.Centre.Item1, id.Centre.Item2));
             rows.Add((id, canton ?? "-", region, open, village, town, items.Count, items.GroupBy(i => i.Kind).ToDictionary(k => k.Key, k => k.Count()),
                 Ms(t0, t1), Ms(t1, t2), g.Vertices.Count, g.Faces.Count / 3));
         });
         GD.Print($"[villagesurvey] planned in {sw.Elapsed.TotalSeconds:F1} s");
 
-        var all = rows.OrderBy(r => r.Id.E).ThenBy(r => r.Id.N).ToList();
+        var all = rows.OrderBy(r => r.Id.Lv95Box.West).ThenBy(r => r.Id.Lv95Box.South).ToList();
         foreach (var r in all.Where(r => r.Items > 0 || ids.Count <= 40))
-            GD.Print($"[villagesurvey] {r.Id.E},{r.Id.N} {r.Canton} {r.Region}: buildings open {r.Open} village {r.Village} town {r.Town}; {r.Items} pieces ("
+            GD.Print($"[villagesurvey] {r.Id} {r.Canton} {r.Region}: buildings open {r.Open} village {r.Village} town {r.Town}; {r.Items} pieces ("
                 + string.Join(", ", r.Kinds.OrderBy(k => k.Key).Select(k => $"{k.Value} {k.Key}")) + $"); plan {r.PlanMs:F1} ms, draw {r.DrawMs:F1} ms, "
                 + $"{r.Vertices} vertices, {r.Faces} collision triangles");
         if (all.Count == 0) { GD.Print("RESULT villagesurvey FAIL no tiles"); return 1; }

@@ -160,7 +160,8 @@ public static class VillagePlan
     /// <summary>A stable number for a building and a purpose, the same on every peer.</summary>
     public static ulong Hash(TileId id, int index, int salt)
     {
-        ulong h = (ulong)(uint)id.E * 0x9E3779B97F4A7C15UL ^ (ulong)(uint)id.N * 0xC2B2AE3D27D4EB4FUL ^ (ulong)index * 0x165667B19E3779F9UL ^ (ulong)salt * 0x27D4EB2F165667C5UL;
+        var (te, tn) = id;
+        ulong h = (ulong)(uint)te * 0x9E3779B97F4A7C15UL ^ (ulong)(uint)tn * 0xC2B2AE3D27D4EB4FUL ^ (ulong)index * 0x165667B19E3779F9UL ^ (ulong)salt * 0x27D4EB2F165667C5UL;
         h ^= h >> 33; h *= 0xFF51AFD7ED558CCDUL;
         h ^= h >> 33; h *= 0xC4CEB9FE1A85EC53UL;
         h ^= h >> 33;

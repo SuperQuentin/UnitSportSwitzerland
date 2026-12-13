@@ -764,7 +764,7 @@ public partial class DormantVehicles : Node3D, IOriginContainer
         foreach (var t in Terrain.Village.VillageBuilder.Tractors(id, tile!, roads, grid))
         {
             var (e, n) = id.Global(t.At.X, t.At.Y);
-            var slot = new VehicleSlot($"farm{id.E}_{id.N}_{t.Building}", 0, e, n, t.Y, DormantSlots.Wrap(t.Yaw),
+            var slot = new VehicleSlot($"farm{id}_{t.Building}", 0, e, n, t.Y, DormantSlots.Wrap(t.Yaw),
                 FarmTractors[t.Variant % FarmTractors.Length], (byte)(t.Variant >> 2 & 3), false);
             into.Add(slot with { Height = GroundUnder(grid, slot, true) });
         }

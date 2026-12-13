@@ -93,7 +93,8 @@ public static class VillageSense
             case "VS": return DressRegion.Valais;
             case "JU" or "NE": return DressRegion.Jura;
             case "VD" or "BE" or "SO" or "BL" or "AG":
-                double e = id.E + 0.5, n = id.N + 0.5;
+                var (ce, cn) = id.Centre;
+                double e = ce / 1000.0, n = cn / 1000.0;
                 return n - 1150 > (e - 2500) * 0.75 && groundM > 650 ? DressRegion.Jura : DressRegion.Plateau;
             default: return DressRegion.Plateau;
         }

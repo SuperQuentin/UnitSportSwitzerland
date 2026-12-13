@@ -102,5 +102,9 @@ public static class VillageBuilder
     });
 
     /// <summary>The canton's code ("VD", "VS"...) of a tile, or null outside the country map (abroad, an earth leaf's stand-in).</summary>
-    public static string? CantonOf(TileId id) => Map.CountryData.InGrid(id.E, id.N) ? Country.Value?.CantonAt(id)?.Code : null;
+    public static string? CantonOf(TileId id)
+    {
+        var (e, n) = id;
+        return Map.CountryData.InGrid(e, n) ? Country.Value?.CantonAt(id)?.Code : null;
+    }
 }
