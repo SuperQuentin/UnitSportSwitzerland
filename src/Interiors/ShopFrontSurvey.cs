@@ -107,6 +107,11 @@ public static class ShopFrontSurvey
                 var (ce, cn) = id.Global(cam.X, cam.Z);
                 var (e0, n0) = id.Global(0, 0);
                 sb.AppendLine($"  shot: --origin {e0:F0},{n0:F0} --shot {cam.X:F1},g1.7,{cam.Z:F1},4,{yaw:F1},8,<png>   (camera E {ce:F0} N {cn:F0}, front {best.Front})");
+                // the same front face on, from across the street, a little to one side
+                var face = best.Position + o * 12f + along * 4f;
+                var at = best.Position + Vector3.Up * 1.5f - face;
+                float faceYaw = Mathf.RadToDeg(MathF.Atan2(-at.X, -at.Z));
+                sb.AppendLine($"  front: {face.X:F1},g1.7,{face.Z:F1},0,{faceYaw:F1}");
             }
             bool town = places.Keys.Any(k => k is StreetShops.Place.OldTown or StreetShops.Place.CityCentre);
             if (town && units + mains == 0) { ok = false; sb.AppendLine("  BAD: a town tile with no shop front"); }

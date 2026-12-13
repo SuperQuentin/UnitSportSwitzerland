@@ -325,15 +325,26 @@ public static partial class ShopSignAtlas
 
         public override async void _Ready()
         {
-            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-            var image = GetTexture()?.GetImage();
-            if (image != null && !image.IsEmpty())
+            // a busy start (the world loading) can hand back the target before the words are on it: a blank copy would
+            // leave every sign without letters for the session, so copy only once something is drawn, asking again if not
+            for (int tries = 1; tries <= 30; tries++)
             {
-                image.GenerateMipmaps();
-                _material?.SetShaderParameter("atlas", ImageTexture.CreateFromImage(image));
-                QueueFree();
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                var image = GetTexture()?.GetImage();
+                if (image != null && !image.IsEmpty() && image.GetUsedRect().Size.X > 0)
+                {
+                    image.GenerateMipmaps();
+                    _material?.SetShaderParameter("atlas", ImageTexture.CreateFromImage(image));
+                    GD.Print($"[shops] sign atlas drawn ({_layout.Count} words, {image.GetWidth()}x{image.GetHeight()}, try {tries})");
+                    QueueFree();
+                    return;
+                }
+                RenderTargetUpdateMode = UpdateMode.Once;
+                GetChild<Control>(0).QueueRedraw();
             }
+            // still blank: keep the live target on the material rather than nothing
+            GD.PushWarning("[shops] the sign atlas stayed blank: words drawn from the live viewport");
         }
 
         private sealed partial class Canvas : Control
@@ -402,13 +413,31 @@ public partial class ShopFronts : Node
 
     private static void OnUnfurnished(GroundTile tile, ChunkNode node) => node.GetNodeOrNull(NodeName)?.QueueFree();
 
+    private static int _told;
+
     private void OnFurnished(GroundTile tile, ChunkNode node, DoorSpot[] doors)
     {
         node.GetNodeOrNull(NodeName)?.QueueFree();
-        if (!doors.Any(ShopDress.Has)) return;
-        var id = _ground.ContentName(tile);
-        // the language of the tile's region, read at its middle on the Earth (an LV95 tile and a leaf's stand-in alike)
-        var (e, n, _) = SwissGeodesy.FromWgs84(GlobalPos.OfTile(id, 500, 0, 500).Geodetic);
-        if (ShopDress.Build(doors, StreetShops.LanguageOf(e, n), _prop, _letters) is { } dress) node.AddChild(dress);
+        int fronts = doors.Count(ShopDress.Has);
+        if (fronts == 0) return;
+        try
+        {
+            var id = _ground.ContentName(tile);
+            // the language of the tile's region, read at its middle on the Earth (an LV95 tile and a leaf's stand-in alike)
+            var (e, n, _) = SwissGeodesy.FromWgs84(GlobalPos.OfTile(id, 500, 0, 500).Geodetic);
+            var language = StreetShops.LanguageOf(e, n);
+            var dress = ShopDress.Build(doors, language, _prop, _letters);
+            if (dress != null) node.AddChild(dress);
+            // the first few tiles dressed, so a log says the dress is there (a handful of lines a session)
+            if (_told < 5)
+            {
+                _told++;
+                GD.Print($"[shops] {id}: {fronts} fronts dressed in {language}, {(dress == null ? "no dress" : dress.GetChildCount() + " meshes")}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PushError($"[shops] dressing a tile's fronts failed: {ex}");
+        }
     }
 }
