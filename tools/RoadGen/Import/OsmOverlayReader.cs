@@ -18,7 +18,8 @@ public sealed class OsmOverlayReader
         string CyclewayLeft, string CyclewayRight, bool Roundabout, bool Tram,
         TurnMove[] TurnLanesFwd, TurnMove[] TurnLanesBwd, int MaxSpeedFwd = 0, int MaxSpeedBwd = 0,
         string BikeLanesFwd = "", string BikeLanesBwd = "", string DestFwd = "", string DestBwd = "", string DestLanesFwd = "", string DestLanesBwd = "",
-        sbyte BusLeft = 0, sbyte BusRight = 0, bool TrolleyWire = false, ExplicitSection? Explicit = null)
+        sbyte BusLeft = 0, sbyte BusRight = 0, bool TrolleyWire = false, ExplicitSection? Explicit = null,
+        string ParkingLeft = "", string ParkingRight = "")
     {
         /// <summary>A bus lane on either edge (#1107, v5).</summary>
         public bool HasBusLane => BusLeft != 0 || BusRight != 0;
@@ -61,7 +62,8 @@ public sealed class OsmOverlayReader
                 c.Length > 27 ? c[26] : "", c.Length > 27 ? c[27] : "",   // v4: destination_lanes_fwd, destination_lanes_bwd
                 c.Length > 29 ? Travel(c[28]) : (sbyte)0, c.Length > 29 ? Travel(c[29]) : (sbyte)0,   // v5: bus_left, bus_right (#1107)
                 c.Length > 30 && c[30] == "1",   // v6: trolley_wire (#1107)
-                c.Length > 31 ? ExplicitSection.Parse(c[31]) : null));   // v7: profile, an explicit cross section (#2113, designs only)
+                c.Length > 31 ? ExplicitSection.Parse(c[31]) : null,   // v7: profile, an explicit cross section (#2113, designs only)
+                c.Length > 33 ? c[32] : "", c.Length > 33 ? c[33] : ""));   // v8: parking_left, parking_right (#2258), TLM drawing order
             reader.RowCount++;
         }
         return reader;
