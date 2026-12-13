@@ -110,12 +110,19 @@ public static class CubeNetworkStage
         // order: a written bundle's entries move, and the other frames read their margins' heights from it meanwhile
         var done = new System.Collections.Concurrent.ConcurrentDictionary<CubeKey, Dictionary<CubeKey, List<LeafSection>>>();
         var controls = new ControlPlanner.Stats();   // #2231: the junction control decided, over every frame
+        var cycles = new int[7];                     // #2246: shared-arrow cycles, over every frame
         Parallel.ForEach(driver.Frames, new ParallelOptions { MaxDegreeOfParallelism = framesParallel }, plan =>
         {
             var fs = Stopwatch.StartNew();
             var loop = new FrameTileLoop(plan, driver.LeafLevel, heights, raw, chunks, data, gantries, options, block, totals, lv95Ground);
             var stats = TileRewriter.Run(loop, options, _ => { });
             lock (controls) controls.Add(stats.Network.Priority.Controls);
+            var lw = stats.Network.LayoutWrite;
+            lock (cycles)
+            {
+                cycles[0] += lw.SharedPermissive; cycles[1] += lw.SharedProtected; cycles[2] += lw.SharedDualLefts; cycles[3] += lw.SharedAdvanceLefts;
+                cycles[4] += lw.SharedRightArrows; cycles[5] += lw.SharedBrtJunctions; cycles[6] += lw.SharedBrtLefts;
+            }
             if (framesParallel == 1)
             {
                 writer.WriteFrame(plan.Cell, loop.Sections);
@@ -142,6 +149,9 @@ public static class CubeNetworkStage
             + $"{totals.Signals:N0} signals, {totals.Approaches:N0} approaches, {totals.Paint:N0} paint; {sw.Elapsed.TotalSeconds:F0} s, "
             + $"peak {Process.GetCurrentProcess().PeakWorkingSet64 / 1e9:F1} GB");
         Console.Write(controls.Format());
+        if (cycles[0] + cycles[1] > 0)
+            Console.WriteLine($"      cycles (#2246): {cycles[0]:N0} junctions permissive only, {cycles[1]:N0} with protected turns ({cycles[2]:N0} dual-left arrows, "
+                + $"{cycles[3]:N0} advance arrows, {cycles[4]:N0} right arrows), {cycles[5]:N0} BRT junctions with {cycles[6]:N0} protected-only left heads");
         return 0;
     }
 
