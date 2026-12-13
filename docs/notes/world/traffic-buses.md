@@ -42,6 +42,8 @@ simulation clock modulo 3600 s: it is not the sky's hour.
   between lane metres and line metres (a bus's front) reads its stops and its schedule. A line the graph holds only in
   parts maps in **pieces**; a bus leaving its piece is dropped (`Left`), not finished, so its trip can show again on the
   next piece. A bus's `Planned` is the map's legs, and `NextRoad` gives a bus its planned leg before anything else.
+  A map that drives 1 km of road without getting on along its route (`BusCircleMost`, #2251: London's lines past Western
+  University circled a loop of streets beside their own to the 20,000-leg guard, 2 s each) ends its piece where it last did.
   Live buses are re-laid on a new map where they were along the line.
 - Lines: `World/BusLinesFromTransit` reads `transit_lines.json` beside the tiles (`TransitLineFile`, #2067), one
   `BusLine` per bus pattern (trams are not buses: `TransitMode`), `ClientWorld` sets `Traffic.BusLines`.
