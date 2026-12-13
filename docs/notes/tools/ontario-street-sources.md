@@ -60,9 +60,33 @@ type says "crosswalk bar", only the colour changed. Ladder bars stay 0.5 m / 0.5
 | Street-name blade | 200 high, white on green | Book 8 |
 | 400-series guide | white on green | Book 8 |
 
+| Ra-4 PEDESTRIAN X (Level 1 PXO) | 600 x 750, black X on white | Book 5 s. 4.2 p. 41 |
+| Ra-5R/L PEDESTRIAN CROSSWALK (Level 2) | 600 x 750, black walking person on white | Book 5 s. 4.2 p. 42 |
+| Ra-4t STOP FOR PEDESTRIANS tab | 450 x 600, under the Ra-4/Ra-5 | Book 5 s. 4.2 p. 41 |
+| Ra-10 NO PASSING HERE TO CROSSING | 600 x 750, red top | Book 5 s. 4.2 p. 41 (not placed) |
+
 Lower edge 2.0-3.0 m where people walk (Book 1B s. 12.3): 2.1 m. `PointPropType.OtmSign`, the kind in the variant, a
 MAXIMUM's speed as `OtmSigns.SpeedBase + km/h / 10`. RoadGen maps the Swiss junction signs (`OtmSigns.Translate`): the
-minor road's yield sign becomes a STOP, the main-road diamond goes (P5 decides all-way stops and yields).
+main-road diamond goes; the minor road's yield spot becomes what #2231's control says (`junction-control`). While RoadGen
+builds, a give-way spot carries a hint in its variant's high bits (`OtmSigns.Hint*`, the Swiss size in the low four bits:
+`RoadSigns.SizeMask`), set by `TileRewriter.OtmSignHints` right after `ControlPlanner.Decide`: STOP on a Stop arm, STOP +
+ALL-WAY under an all-way stop (its through arms get spots of their own), YIELD on a tagged give-way arm, no hint (STOP) where
+nothing was decided. A lit approach with `ArmFlags.NoTurnOnRedSign` gets a hinted spot too; the layout puts it on the main
+pole, which far side has none of, so `FarSideHeads` writes it on the mast-arm pole with its top at the heads' bottom
+(Book 5: Rb-79R by the signal it governs). Translate turns hints into kinds in `ProfileSigns`.
+
+### Pedestrian crossovers (Book 15, Book 5 s. 4.2): `PxoMarkings` (RoadGen `Meshing/`)
+
+From #2231's `PointPropType.Pxo` props (the walk line's middle, its heading, its length): a ladder `PxoRules.CrosswalkM` = 3 m
+wide along the road, 0.6 m bars and gaps 0.3 m in from the road's edges, made as a zebra's yellow triangles so
+`MarkingRules.Finish` whitens them and adds the ladder's two lines (and walkers and `KerbCheck` find them); a row of shark
+teeth `PxoRules.YieldLineM` = 6 m before it over each way's half (Book 15 s. 6.2.4.3), added after `Finish` (which makes
+junction teeth stop bars); four sign assemblies, each way's right and left kerb, 1 m upstream of the crosswalk (Book 5:
+within 2 m) and 0.6 m out (at most 4 m): Ra-4 over Ra-4t on Type A, Ra-5R/L over Ra-4t on B-D, a dark two-lamp flasher bar
+under the tab where `PxoVariant.Beacons` (A-C). A `crossing_ref=pxo*` row gets no zebra of its own (`CrossingNodes`).
+The Ontario test region (`--rules ontario`) adds OSM rows for an all-way stop on J3, NO RIGHT TURN ON RED on J1's west
+approach and a Type C crossover 250 m west of J1 (`SignalTestRegion.OntarioControlRows`); it writes 3 STOP + ALL-WAY, one
+Rb-79R on J1's far-right mast pole, one ladder, two yield lines and four Ra-5 assemblies.
 
 ## Furniture: `OntarioFurniture.cs` (models only, World / Ontario furniture)
 
@@ -75,9 +99,10 @@ minor road's yield sign becomes a STOP, the main-road diamond goes (P5 decides a
 
 ## Not verified / not done
 
-- UNVERIFIED: backboard size; blade letter height; the STOP post's red strip length; wooden pole heights in London; the
+- UNVERIFIED: the Ra-5 pictogram (a walking person over bars, simplified); the tab's gap under its sign (25 mm); backboard size; blade letter height; the STOP post's red strip length; wooden pole heights in London; the
   cobra-head davit height; the yellow hydrant barrel (only bollards are "hydrant yellow" in the DSRM).
-- Not done: placement of furniture, speed, ONE WAY and NO RIGHT TURN ON RED signs (they need P2's OSM tags); street-name
-  blades (no street names in the road data yet); PXO markings and signs (Book 15: shark teeth 300-600 mm base, yield line
-  6.0 m before the crosswalk, Ra-4/Ra-5 600 x 750); grass boulevards (a P2 cross-section rule); the NA hand icon and live
+- Not done: placement of furniture, speed and ONE WAY signs; street-name blades (no street names in the road data yet);
+  the PXO's Ra-10 NO PASSING sign 30 m upstream, Type A/B overhead signs, flashing (the flashers are dark), the yield
+  lines on a one-way road (each way's half is drawn), a ladder following a curved road (drawn straight and flat at the
+  middle's height); grass boulevards (a P2 cross-section rule); the NA hand icon and live
   countdown digits in the pedestrian head (static dark digits, the standing figure used for the hand).
