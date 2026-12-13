@@ -33,8 +33,10 @@ public static partial class RoadSignBuilder
     public static void Append(RoadTile tile, List<Vector3> vertices, List<Color> colors, List<Vector2> uvs,
         List<Vector2> uv2s, List<int> indices)
     {
+        MotorwaySignBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // #2196
         foreach (var p in tile.PointProps)
         {
+            if (p.Type == PointPropType.Pxo) { AppendPxoOverhead(p, vertices, colors, uvs, uv2s, indices); continue; }   // #2242
             if (!IsSign(p)) continue;
             if (p.Type == PointPropType.OtmSign) { AppendOtm(p, vertices, colors, uvs, uv2s, indices); continue; }   // #2223
             var (foot, front, right) = Frame(p);
@@ -142,7 +144,7 @@ public static partial class RoadSignBuilder
         List<Label>? labels = null;
         foreach (var p in tile.PointProps)
         {
-            if (p.Type == PointPropType.OtmSign) { OtmLabels(p, labels ??= new()); continue; }   // #2223
+            if (p.Type == PointPropType.OtmSign) { OtmLabels(tile, p, labels ??= new()); continue; }   // #2223
             if (p.Type != PointPropType.CantonSign) continue;
             var (foot, front, right) = Frame(p);
             float w = RoadSigns.CantonSignWidth * 0.5f, middle = p.Height - RoadSigns.CantonSignHeight * 0.5f;
@@ -151,6 +153,7 @@ public static partial class RoadSignBuilder
             var at = foot + front * (PlateOffset + 0.02f) + Vector3.Up * middle + right * ((from + to) * 0.5f);
             (labels ??= new()).Add(new Label(at, front, RoadSigns.CantonName(p.Variant), to - from));
         }
+        if (MotorwaySignBuilder.Labels(tile) is { } motorway) (labels ??= new()).AddRange(motorway);   // #2196
         return labels?.ToArray();
     }
 
@@ -191,6 +194,22 @@ public static partial class RoadSignBuilder
                 faces.Add(a0); faces.Add(b1); faces.Add(a1);
             }
         }
+        MotorwaySignBuilder.CollisionFaces(tile, faces);   // #2196: the motorway signs' posts
+        // a crossover's overhead poles (#2242)
+        foreach (var p in tile.PointProps)
+            if (p.Type == PointPropType.Pxo)
+                foreach (var o in SignalBuilder.PxoOverheads(p))
+                {
+                    const float r = PxoPole * 0.5f;
+                    Vector3[] c = [new(-r, 0, -r), new(r, 0, -r), new(r, 0, r), new(-r, 0, r)];
+                    for (int k = 0; k < 4; k++)
+                    {
+                        Vector3 a0 = o.Foot + c[k] + Vector3.Down * Sink, b0 = o.Foot + c[(k + 1) % 4] + Vector3.Down * Sink;
+                        Vector3 a1 = a0 with { Y = o.Top }, b1 = b0 with { Y = o.Top };
+                        faces.Add(a0); faces.Add(b0); faces.Add(b1);
+                        faces.Add(a0); faces.Add(b1); faces.Add(a1);
+                    }
+                }
         return faces.ToArray();
     }
 

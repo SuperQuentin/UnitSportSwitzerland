@@ -939,6 +939,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // the earth world (#1636): its graphs from the leaves round the view
             if (_earth != null) _traffic.LeafRoads = _earth.Leaves.RoadsOf;
             AddChild(_traffic);
+            // where the rules let a driver turn right on its red, a HUD line says so (#2228)
+            AddChild(new World.RedTurnHint(() => LocalPlayer));
             // the server's traffic, where a server sends it (#2062 P3): drawn here, the local cars giving way to it
             var view = new World.TrafficView(origin);
             AddChild(view);
@@ -1298,6 +1300,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.SteamerCheck.Role is { } steamerRole) AddChild(new Player.SteamerCheck(steamerRole, () => LocalPlayer));
         if (World.Steamers.SteamerLineCheck.Requested) AddChild(new World.Steamers.SteamerLineCheck(() => LocalPlayer));
         if (World.RailSwitchShots.Arg is { Requested: true } switchShots) AddChild(new World.RailSwitchShots(switchShots.Dir));
+        if (World.TunnelShots.Arg is { Requested: true } tunnelShots) AddChild(new World.TunnelShots(tunnelShots.Dir, () => _chunks));   // #2193
         if (Player.SwimCheck.Requested) AddChild(new Player.SwimCheck(() => LocalPlayer));
         if (Player.ClimbCheck.Requested) AddChild(new Player.ClimbCheck(() => LocalPlayer));   // #1225
         if (Items.Fishing.FishProbe.Requested) AddChild(new Items.Fishing.FishProbe(() => LocalPlayer));
@@ -2399,6 +2402,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         _offlineSpawner = PlayerReplication.CreateSpawner(origin);
         AddChild(_offlineSpawner);
         AddChild(Bots.BotDirector.CreateOffline(_offlineSpawner, _players, () => _onFoot ? LocalPlayer : null));
+        Bots.BotDriving.LeafRoads = _earth != null ? _earth.Leaves.RoadsOf : null;
         if (Interiors.InteriorManager.Instance is { } interiors) interiors.Players = _players;
     }
 

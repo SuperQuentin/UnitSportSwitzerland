@@ -12,7 +12,7 @@ using UnitSport.Terrain.Format;
 /// </summary>
 public static class PxoMarkings
 {
-    /// <summary>Ladder bars 0.6 m wide with 0.6 m gaps (OTM Book 11 s. 4.3.4), kept this far in from each road edge, m.</summary>
+    /// <summary>Ladder bars 0.6 m wide with 0.6 m gaps (OTM Book 15 s. 6.2.4.5, as <see cref="MarkingRules.Ontario"/>), kept this far in from each road edge, m.</summary>
     public const float Bar = 0.6f, Gap = 0.6f, EdgeMargin = 0.3f;
 
     /// <summary>The yield line starts this far right of the road's middle (the centre line's room) and stops this far in from its edge, m.</summary>
@@ -67,11 +67,14 @@ public static class PxoMarkings
     public static List<RoadPaint> YieldLines(RoadPointProp pxo)
     {
         var lines = new List<RoadPaint>();
-        float from = TeethFromMiddle, to = pxo.Height * 0.5f - TeethFromEdge;
+        // a one-way road's one line runs across its whole width (#2242, OTM Book 15 Fig. 11: every lane of the approach)
+        bool oneWay = PxoVariant.IsOneWay(pxo.Variant);
+        float from = oneWay ? -(pxo.Height * 0.5f - TeethFromEdge) : TeethFromMiddle, to = pxo.Height * 0.5f - TeethFromEdge;
         if (to - from < RoadSigns.ToothBase) return lines;
         float at = (float)(PxoRules.CrosswalkM * 0.5 + PxoRules.YieldLineM);
         foreach (float way in (ReadOnlySpan<float>)[1f, -1f])
         {
+            if (!PxoVariant.Carries(pxo.Variant, (int)way)) continue;
             // drivers going +r come from -r and have -w on their right; those going -r the other way round
             var v = new List<float>();
             Put(v, pxo, -way * at, -way * from);
@@ -96,6 +99,7 @@ public static class PxoMarkings
         var (_, _, r) = Frame(pxo);
         foreach (float way in (ReadOnlySpan<float>)[1f, -1f])
         {
+            if (!PxoVariant.Carries(pxo.Variant, (int)way)) continue;   // #2242: a one-way road's assemblies face its traffic only
             // facing the drivers going way * r: toward -way * r
             float fx = -way * r.X, fz = -way * r.Z;
             float heading = MathF.Atan2(-fx, -fz);

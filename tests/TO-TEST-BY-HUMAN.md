@@ -67,6 +67,12 @@ The London leaves with P7a's files (`docs/notes/tools/geo-living.md`), started a
 - [ ] Wait at King at Wellington (`/tp 42.98437 -81.24483`) → buses stop there every few minutes, their number and destination on the front (1, 2, 13...), a plain livery with no London Transit logo; ride one to its next stops.
 - [ ] The same on a server with a second client → the same buses at the same places on both.
 
+## London, Ontario's playtest (PR [#2241](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2241), [#2239](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2239))
+
+The London set of the playtest suite, nine scenarios in one recorded game: `tools/playtest.sh london`, needs the built region in `E:/UnitSportSwitzerland/ontario/london` (`docs/notes/general/playtest.md`, "The London set"). The far-side heads (#2223), the Ontario houses (#2226) and the stop and right-on-red behaviour (#2230) are judged once they land; until then fail those checklist lines with a note.
+- [ ] Play the batch to the end and End session → every `london-*` scenario has a verdict in `tests/playtests/`; send Claude the session's `report.md`.
+- [ ] Bots on a server in London (`tools/botlondoncheck.sh` ran headless): join one with `--frame earth --leaves E:/UnitSportSwitzerland/ontario/london`, `/bot add 5` downtown → they walk the sidewalks, one drives a parked car along the roads, one goes into a shop on Dundas St.
+
 ## London reachable from a normal launch ([#2237](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2237), [#2236](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2236))
 
 Once the coordinator has published London (`tools/publish-region.sh <london> D:/UnitSportSwitzerland/terrain_chunks_cube london`, `docs/notes/tools/region-publish.md`), start the game as usual from the menu, with no flags.
@@ -1780,12 +1786,41 @@ On a region rewritten with #2063 phase 6, `--frame flat`, Lausanne station:
 - [ ] With traffic off, every main signal shows red and every distant one orange.
 
 
+## Motorway tunnels after ASTRA (PR [#2201](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2201), [#2193](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2193))
+
+In a window on the Geneva region (`--frame flat --chunks D:/UnitSportSwitzerland/terrain_chunks --at 2496215,1119090 --date 2027-07-15 --time 13`), driving a car into the Vernier tunnel's north-east mouth and through it, then on foot.
+- [ ] Drive in at speed → the brighter entrance zone and the lamp rows read as a lit motorway tunnel, not a glowing box; the lane lines carry on inside; no flicker on the walls or the kerbs.
+- [ ] Brush the kerb and the wall → the car rides up the 18 cm kerb's chamfer onto the walkway and stops at the wall without snagging or launching; it never ends up inside the wall.
+- [ ] On foot, walk along the walkway → you pass an orange SOS niche on the right every 150 m and a green lit exit on the left every 300 m; the blue and green signs are readable and not floating.
+- [ ] At night (`--time 23`) → the tunnel looks the same as by day, and the portal collar and wing walls sit on the ground at both mouths of a covered cut (Bachet, tile 2498_1114).
+
+## Motorway bridges and overpasses (PR [#2200](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2200), [#2194](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2194))
+
+In a window on the D: tiles (`--chunks D:/UnitSportSwitzerland/terrain_chunks`), summer daytime: the A1 between Geneva and Nyon (the Nyon overpass at 2505483,1138967, the Versoix viaduct at 2500187,1126320).
+- [ ] Drive a car along an A1 viaduct, then against its outer edge → the car rides the deck without a bump at the deck joints or a tile cut, and stops at the edge beam and Leitmauer; it does not fall through between the two carriageways' decks.
+- [ ] Drive under the Nyon overpass on the A1 → the median pier stands between the carriageways without touching either, and nothing of the deck comes lower than a lorry's height.
+- [ ] Fly along a viaduct and under it → piers stand on the ground (none floating or sunk deep), spans look even, the deck ends close with an abutment; nothing flickers where the decks meet the roads.
+- [ ] Walk off a deck end in VR → the abutment and wing walls read as one structure, nothing is open underneath.
+
+## Motorway railings from ASTRA (PR [#2199](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2199), [#2197](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2197))
+
+On tiles rebuilt with this branch (`RoadGen --rewrite`), driving the A1 at the Nyon interchange (`--at 2505500,1139000`).
+- [ ] Drive along the outer box rail, then into it at a shallow angle → the car is stopped by the rail and slides along it, without passing through between the 2 m posts.
+- [ ] Drive onto a ramped terminal at a gore from its low end → the car climbs over or is stopped as with any low prop, with no snag or launch.
+- [ ] Look at the median from the driver's seat → one row of posts with a rail on each face reads as the Swiss double guardrail, not as two separate rails.
+
 ## Traffic knocks a player on foot ([#2211](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2211))
 
 - [ ] Offline, step onto a road in front of a traffic car too fast to stop: you are knocked over ("RUN OVER!", ragdoll, damage), thrown ahead of it and up, not glitching inside the car.
 - [ ] Online with `--servertraffic` on the server, the same with a server car: knocked over as offline; the other player sees you go limp.
 - [ ] Online, leave a car standing in a lane: the server's cars stop short of it and wait; none drives through it.
 
+## Ontario driving rules: stops, turn order, right on red (PR [#2230](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2230), [#2228](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2228))
+
+In a window, Cartoon, summer day: the course built by `tools/ontario-course.sh` (`STAGES=build`), then `--chunks <OUT>/region --rules ontario --at 2940500,1320500 --date 2027-07-15 --time 12`.
+- [ ] Watch J1 (the all-way crossroads at the start) for a few minutes → every car stops at its bar; they go one at a time in the order they stopped, two opposite cars going straight together; none waits forever.
+- [ ] Drive a car to J6's lights (`/tp 2942500 1321450`, heading north) and stop at the red → the line "Right turn on red: stop, then yield…" shows under the middle of the screen while you wait; it goes when the light turns green or you drive off; the same on a pad, and on the VR panel with the wheel.
+- [ ] Watch J6 on red → cars turning right stop at the line first, then turn when nobody is crossing; with `--rules switzerland` none turns on red and the hint never shows.
 ## Bus stops and doors ([#2105](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2105) B2)
 
 A server with `--servertraffic --busline fixture` on `--world fixture --chunks fixture:junction`, a client joining (and a second one), on foot at the line's second stop (`(480, 0, 500)`):
@@ -1803,3 +1838,20 @@ The same setup as "Bus stops and doors":
 - [ ] As the bus stands at a stop: three rising notes as the doors open; the stop just served leaves the list.
 - [ ] A late bus (block it with a car for a minute): the screen's minutes and the stop's countdown board both run late, the second client's the same.
 - [ ] The gong is in the sound player (`--sounds`).
+
+## Kerbside parking ([#2258](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2258), Street life S4)
+
+On tiles rebuilt with the PR (`RoadGen --rewrite`, then `--cover-only`), Cartoon, `--date 2027-07-15`, daytime:
+- [ ] A residential street: cars along one built-up kerb in painted bays (none along a park, a wood or a field; a village only a few near its centre), facing the traffic on that side, none across a driveway you can see, none on a crosswalk.
+- [ ] A town residential street: blue zone bays (blue lines), cars in runs with empty stretches; a centre street: white bays. The junction's corner kerb coming out over the strip, no car in the corner.
+- [ ] Drive into an empty kerbside bay and park; walk into a parked kerbside car (it is solid), aim at it and get in (it wakes).
+- [ ] Online, a second client sees the same cars in the same bays.
+- [ ] Frame time in a dense centre street with both sides full: no worse than the same street on main.
+
+## London, Ontario's street look in town: furniture, names, PXOs, heads ([#2242](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2242))
+
+The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cube-network`, `docs/notes/tools/ontario-street-sources.md`), Cartoon, `--date 2027-07-15 --time 13`.
+- [ ] Walk up to a pedestrian crossover with flashers: its amber lamps start flashing in turn (ground bar, and on a Type A or B the overhead lamps) and stop about the walk line's length in seconds plus 5 s after you leave.
+- [ ] At a downtown light, watch a walkers' head through a cycle: white walking person, then the orange hand flashing with the seconds counting down beside it, then the steady hand.
+- [ ] On an older residential street, the wooden poles' lines run pole to pole with no line through a house or across the street; walking or driving into a pole, a light or a hydrant stops you.
+- [ ] A corner's green name blades read the real street names from both sides.

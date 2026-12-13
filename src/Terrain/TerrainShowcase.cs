@@ -43,11 +43,14 @@ public static class TerrainShowcase
                 PointPropType.CantonSign => [0, RoadSigns.CantonVariant("GE"), RoadSigns.CantonVariant("VD")],
                 // Ontario's signs (#2223): every kind, and a MAXIMUM 50
                 PointPropType.OtmSign => [.. Enum.GetValues<OtmSignKind>().Select(k => (byte)k), OtmSigns.Speed(50)],
+                // Ontario's crossovers with overhead signs (#2242): Level 1 (Type A) and Type B, two-way and one-way
+                PointPropType.Pxo => [PxoVariant.TypeA | PxoVariant.Beacons, PxoVariant.TypeB | PxoVariant.Beacons,
+                    PxoVariant.TypeA | PxoVariant.Beacons | PxoVariant.OneWayAlong],
                 _ => [0],
             };
             foreach (byte variant in variants)
             {
-                float height = type == PointPropType.OtmSign ? OtmSigns.Height(variant) : PropHeight(type);
+                float height = type == PointPropType.OtmSign ? OtmSigns.Height(variant) : type == PointPropType.Pxo ? 10f : PropHeight(type);   // a crossover: its road's width
                 var tile = Tile(new RoadPointProp(type, variant, PropFlags.Solid, 0, 0, 0, 0f, height));
                 if (Arrays(tile).Vertices.Length == 0) continue;   // a type no builder draws yet
                 string name = type == PointPropType.OtmSign ? $"Ontario sign {OtmSigns.KindOf(variant)?.ToString() ?? $"MAXIMUM {OtmSigns.SpeedOf(variant)}"}"
@@ -283,6 +286,64 @@ public static class TerrainShowcase
         foreach (var label in RoadSignBuilder.Labels(tile) ?? []) node.AddChild(RoadSignBuilder.Make(label));
         foreach (var label in RoadSignBuilder.GantryLabels(tile) ?? []) node.AddChild(RoadSignBuilder.Make(label));   // #1110
         return node;
+    }
+
+    /// <summary>Motorway tubes after ASTRA (#2193): the entrance zone, each fitting in a short piece, the cut-and-cover box.</summary>
+    [Showcase("Terrain", "Motorway tunnel")]
+    private static IEnumerable<(string, Func<Node3D>)> MotorwayTunnels() =>
+    [
+        ("tube, entrance zone", () => Tube(TunnelBoreBuilder.Sample(160f, true, TunnelBoreBuilder.Fitting.None))),
+        ("SOS niche", () => Tube(TunnelBoreBuilder.Sample(24f, false, TunnelBoreBuilder.Fitting.Niche))),
+        ("emergency exit", () => Tube(TunnelBoreBuilder.Sample(24f, false, TunnelBoreBuilder.Fitting.Exit))),
+        ("exit-distance signs", () => Tube(TunnelBoreBuilder.Sample(16f, false, TunnelBoreBuilder.Fitting.Signs))),
+        ("lane-signal gantry", () => Tube(TunnelBoreBuilder.Sample(24f, false, TunnelBoreBuilder.Fitting.Gantry))),
+        ("jet fans", () => Tube(TunnelBoreBuilder.Sample(24f, false, TunnelBoreBuilder.Fitting.Fans))),
+        ("cut-and-cover box", () => Tube(TunnelBoreBuilder.Sample(40f, false, TunnelBoreBuilder.Fitting.None, twin: 10f))),
+    ];
+
+    private static Node3D Tube((Vector3[] V, Color[] C, Vector2[] Uv, Vector2[] Uv2, int[] Ix) sample)
+    {
+        var data = new RoadMeshBuilder.MeshData(sample.V, sample.C, sample.Uv, sample.Uv2, sample.Ix);
+        var material = StyleKit.Material(MaterialRole.Road);
+        FogUniforms.Apply(material);
+        return new MeshInstance3D { Mesh = ChunkNode.ToArrayMesh(data, material) };
+    }
+
+    /// <summary>
+    /// Motorway signs round an interchange (#2196, SSV Anhang 2): one of each signal as RoadGen stands it, with the A1's
+    /// Nyon (11) and the Verzweigung at Villars-Sainte-Croix (19) as their words.
+    /// </summary>
+    [Showcase("Terrain", "Motorway sign")]
+    private static IEnumerable<(string, Func<Node3D>)> MotorwaySigns()
+    {
+        foreach (var signal in Enum.GetValues<MotorwaySignal>())
+            yield return ($"4.{(int)signal:00} {signal}", () => RoadProps(MotorwaySignTile(signal)));
+    }
+
+    private static RoadTile MotorwaySignTile(MotorwaySignal signal)
+    {
+        bool branch = signal is MotorwaySignal.Split or MotorwaySignal.Branch or MotorwaySignal.BranchFirst or MotorwaySignal.BranchSecond or MotorwaySignal.LaneSigns;
+        var sign = new MotorwaySign
+        {
+            Signal = signal, Language = signal == MotorwaySignal.ExitGore ? SignLanguage.French : SignLanguage.German,
+            Side = (sbyte)(signal is MotorwaySignal.ExitGore or MotorwaySignal.Split ? 0 : 1),
+            // a gantry over a 2-lane carriageway: foot A 1.4 m past its right edge (x 0), B past its left (x -12.9)
+            EndX = signal == MotorwaySignal.LaneSigns ? -12.9f : 0f,
+            Bottom = signal == MotorwaySignal.LaneSigns ? 5.2f : signal is MotorwaySignal.Motorway or MotorwaySignal.MotorwayEnd
+                or MotorwaySignal.Expressway or MotorwaySignal.ExpresswayEnd ? 1.8f : 2.0f,
+            Distance = signal switch
+            {
+                MotorwaySignal.NextExit or MotorwaySignal.BranchFirst => 1000, MotorwaySignal.ExitAdvance or MotorwaySignal.BranchSecond => 500,
+                MotorwaySignal.Branch => 1500, _ => 0,
+            },
+            Number = branch ? "19" : "11", Name = branch ? "Villars-Sainte-Croix" : "Nyon",
+            Exit = branch ? ["Simplon", "Lausanne-Nord", "Vevey"] : ["Nyon", "St-Cergue"], ExitRefs = branch ? ["A9"] : [],
+            Through = branch ? ["Genève", "Lausanne-Sud"] : ["Gland"], ThroughRefs = branch ? ["A1"] : [],
+            ExitAlong = 3.3f, ThroughAlong = 7.2f,
+        };
+        var tile = new RoadTile { Id = new TileId(0, 0), Segments = new() };
+        tile.MotorwaySigns.Add(sign);
+        return tile;
     }
 
     /// <summary>Overhead lines (#1052): a tram's span between facades and between masts, its cantilever, its centre mast, a main line's pair.</summary>

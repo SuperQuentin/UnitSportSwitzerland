@@ -22,7 +22,10 @@
 // second surface, colour from the vertex, uv = (along, lateral across the line in [-1,1]).
 // Style 7: a prop in the road mesh that keeps its own colour, no asphalt over it (traffic-light
 // poles and housings, #759). Style 8: the same, on a plate whose back face is black (a signal
-// head's white plate: one face instead of two).
+// head's white plate: one face instead of two). Style 9: a motorway tube's surfaces and fittings (#2193), their own
+// colour, no asphalt or snow over them. uv2.y, any style: light of the surface's own (a tube's lights on its walls,
+// its carriageway, its lamps): such a surface takes no sun or sky, emission = colour x uv2.y, by day and night;
+// 0 everywhere else.
 
 uniform float fog_start = 3500.0;
 uniform float fog_end = 8000.0;
@@ -51,6 +54,7 @@ uniform sampler2D tex_gravel : source_color, filter_linear_mipmap_anisotropic, r
 
 varying vec2 surf;   // along, lateral
 varying float style;
+varying float glow;   // uv2.y: the surface's own light (#2193)
 varying vec3 world_pos;
 // the tile's own frame, as the terrain's: where the ski slopes' map is (#887)
 varying vec3 local_vertex;
@@ -61,6 +65,7 @@ void vertex() {
     local_vertex = VERTEX;
     surf = UV;
     style = UV2.x;
+    glow = UV2.y;
     // the Earth's drop first (#187), then the lift toward the eye from where it is drawn
     vec4 view = CURVED(MODELVIEW_MATRIX * vec4(VERTEX, 1.0), world_pos);
     float dist = length(view.xyz);
@@ -167,7 +172,18 @@ void fragment() {
     ROUGHNESS = rough;
 #endif
 #ifndef LITE_NO_EMISSION
-    EMISSION = col * door_light(world_pos, vec3(0.0, 1.0, 0.0));
+    if (glow > 0.0) {
+        // a tube lit by its own lights (#2193): no sun or sky reaches it (the styles draw no shadows that
+        // would keep them out), only its glow, a little stronger on facets facing up or down so a
+        // vault's facets read
+        ALBEDO = col * 0.04;
+        EMISSION = col * (door_light(world_pos, vec3(0.0, 1.0, 0.0)) + glow * (0.82 + 0.18 * abs(n.y)));
+    } else {
+        EMISSION = col * door_light(world_pos, vec3(0.0, 1.0, 0.0));
+    }
+#else
+    // a headset's lite road has no emission: a tube stays lit by the scene, as bright as its glow says
+    ALBEDO = glow > 0.0 ? col * clamp(glow, 0.6, 1.4) : col;
 #endif
 #else
     // under a slope the road is lit as the terrain's snow round it is (terrain.gdshaderinc), or it
@@ -179,7 +195,8 @@ void fragment() {
         float light = retro_steps(clamp(dot(fn, normalize(world_sun_dir)), 0.0, 1.0), 5.0) * 0.55 + 0.45;
         col *= mix(1.0, light, covered);
     }
-    col *= world_tint + door_light(world_pos, vec3(0.0, 1.0, 0.0));
+    // a tube (#2193) is lit by its glow alone, not by the daylight tint
+    col *= (glow > 0.0 ? vec3(glow) : world_tint) + door_light(world_pos, vec3(0.0, 1.0, 0.0));
     // valley mist of a running occasion; a no-op on an ordinary day
     col = occasion_mist(col, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, length(VERTEX));
     col = retro_posterize(col, FRAGCOORD.xy);

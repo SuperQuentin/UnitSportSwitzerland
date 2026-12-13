@@ -1,5 +1,7 @@
 # Bridges
 
+- **Road bridges are `BridgeBuilder`'s since #2194** (`bridge-structures`); what follows is the plain slab footbridges
+  and railways keep.
 - **Bridges**: `kunstbaute = Bruecke` segments keep their surveyed deck Z and get a deck
   slab (soffit + side fascia), edge parapets, and piers spaced ~25 m
   (`RoadMeshBuilder.AppendBridgeStructure`). Piers sample the terrain via the tile's

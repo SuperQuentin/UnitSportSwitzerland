@@ -32,6 +32,7 @@ public static class StopBuilder
             var (foot, front, right) = Frame(p);
             StopFurniture.AppendTo((StopPiece)p.Variant, foot, front, right, Sink, vertices, colors, uvs, uv2s, indices);
         }
+        OntarioFurniture.Append(tile, vertices, colors, uvs, uv2s, indices);   // #2242: Ontario's poles, lights, hydrants and lines
     }
 
     /// <summary>What a <see cref="Spot"/> is: a stop's totem, a platform's clock (#2087) or a rail signal (#2087, <c>RSIG</c>).</summary>
@@ -81,6 +82,7 @@ public static class StopBuilder
             else if (IsPiece(p))
                 StopFurniture.CollisionFaces((StopPiece)p.Variant, foot, front, right, Sink, faces);
         }
+        OntarioFurniture.CollisionFaces(tile, faces);   // #2242
         return faces.ToArray();
     }
 

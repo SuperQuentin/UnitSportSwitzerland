@@ -115,6 +115,37 @@ joining.
   added lane, and 18 overlapping pairs. These counts include the blocks' overlap.
 - **Check:** the `fork` and `merge` scenes of `--ramp-check`. `RAMP_DEBUG=1` on a rewrite prints each fork candidate and its samples ("[fork]" lines on stderr).
 
+## Merge and split lanes at forks whose lanes do not add up (#2269)
+
+TLM draws an interchange the way a map needs it, so two 1-lane ramps joining into one lane meet at a single point. In
+reality the lanes run on side by side, and a road widens before it splits. `RampPlanner.ForkLanes`, run inside
+`RampPlanner.Plan`, handles a fork found by `ForkPlanner`'s rule with exactly two roads whose lanes add up to more than
+the single road's.
+
+- **The line:** the left road and the single road are one carriageway (`Through`), followed up to 500 m each way
+  through the next pieces in line. The carriageway takes the single road's lanes.
+- **The right road** attaches to that line like a ramp to a carriageway (`Attach`): an entrance at a merge, an exit at a
+  split. It gets the added lane, double line, gore and right-line cut that ramps get (`Emit`). A ramp end already
+  attached to a real carriageway is left alone.
+- **Lengths** (`ForkLane`):
+  - Merge: solid line to 100 m past G, full lane to 400 m past G, then a 60 m taper.
+  - Split: a 60 m taper, then 150 m of full lane before G.
+  - `Fit` shortens the full lane to stay on the line's roads. Below 30 m of full lane (`ForkMinParallel`) the node
+    keeps its #2244 fork gore and is counted "too short".
+- **Sources** (research Dec 13 2026):
+  - ASTRA 11001 V4.00 §6.2.4, p. 58: where two 1-lane ramps join, the two-lane profile applies from G. They add lanes;
+    nothing tapers at the join.
+  - ASTRA 11001 Abb. 35, p. 59 (an entrance with lane addition): solid line 100 m past G, then a 300 m weaving area,
+    then a taper whose length is left to VSS 40 261.
+  - RAA 2008, through T. Richter, *Planung von Autobahnen und Landstraßen* (2016), Tab. 10.7 and 10.5:
+    - ER 1 (merge): 150 m parallel and a 60 m taper.
+    - AR 1 (one ramp lane with a deceleration lane): 150 m and 60 m.
+    - The table extracted badly; 150 is a reading of a merged cell.
+  - VSS 40 261 and 40 854A have the Swiss numbers and are paywalled. No free Swiss source covers a 1-lane ramp
+    splitting in two.
+- **Check:** the `mergelane` and `splitlane` scenes of `--ramp-check`. The stats line "merge and split lanes (#2269)"
+  counts the merges and splits given a lane and those too short for one.
+
 ## Numbers
 
 - **Nyon (2 tiles, 2505_1138-1139):** 2 exits and 2 entrances, 0.65 km of added lane, 34 chevrons, 4 caps crossed.

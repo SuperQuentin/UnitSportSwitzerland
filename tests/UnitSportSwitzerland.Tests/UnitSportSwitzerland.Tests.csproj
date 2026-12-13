@@ -32,6 +32,7 @@
     <Compile Include="..\..\src\World\LocalHours.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- whose rules hold at a place (#2216): the leaf lookup LocalHours reads the zone through -->
     <Compile Include="..\..\src\World\Rules\PlaceRules.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Rules\JunctionTurns.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\SpectatorSpeed.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\SpectatorFrame.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\TargetList.cs" Link="Game\%(Filename)%(Extension)" />
@@ -89,7 +90,10 @@
     <Compile Include="..\..\src\Concert\Mvr\RigData.Bodies.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\Mvr\GdtfBody.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\Mvr\MvrCollision.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\BridgeBuilder.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\CollisionReach.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- #2193: a motorway tube's profile and fittings after ASTRA (Godot maths only) -->
+    <Compile Include="..\..\src\Terrain\TunnelBoreBuilder.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Net\Regions\RegionPlanner.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Net\BodySight.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- #2062: the server traffic's packets, interest and client tracks (Godot maths only) -->
