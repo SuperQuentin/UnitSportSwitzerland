@@ -61,7 +61,9 @@ public static partial class BuildingMeshBuilder
         {
             gaps = new List<Balconies.DoorGap>(doors.Length);
             foreach (var d in doors)
-                gaps.Add(new Balconies.DoorGap(d.Position, d.Outward, d.Width, d.Height,
+                // a glazed front (Span, #1292; on main doors too since #2262) is kept clear across its whole width: its
+                // fascia, awning and a pharmacy's cross stand there
+                gaps.Add(new Balconies.DoorGap(d.Position, d.Outward, Math.Max(d.Width, d.Span), d.Height,
                     d.Shop != Loot.ShopType.None || d.Bank || d.Venue != 0 || d.Unit || d.Span > 0f));
         }
         return Balconies.Plan(b, index, style, storey, count, frames, cover, gaps);
