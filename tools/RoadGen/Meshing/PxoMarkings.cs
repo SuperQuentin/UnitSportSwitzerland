@@ -12,7 +12,7 @@ using UnitSport.Terrain.Format;
 /// </summary>
 public static class PxoMarkings
 {
-    /// <summary>Ladder bars 0.6 m wide with 0.6 m gaps (OTM Book 11 s. 4.3.4), kept this far in from each road edge, m.</summary>
+    /// <summary>Ladder bars 0.6 m wide with 0.6 m gaps (OTM Book 15 s. 6.2.4.5, as <see cref="MarkingRules.Ontario"/>), kept this far in from each road edge, m.</summary>
     public const float Bar = 0.6f, Gap = 0.6f, EdgeMargin = 0.3f;
 
     /// <summary>The yield line starts this far right of the road's middle (the centre line's room) and stops this far in from its edge, m.</summary>
