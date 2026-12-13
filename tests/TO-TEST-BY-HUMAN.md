@@ -1786,12 +1786,25 @@ On a region rewritten with #2063 phase 6, `--frame flat`, Lausanne station:
 - [ ] With traffic off, every main signal shows red and every distant one orange.
 
 
+## Motorway railings from ASTRA (PR [#2199](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2199), [#2197](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2197))
+
+On tiles rebuilt with this branch (`RoadGen --rewrite`), driving the A1 at the Nyon interchange (`--at 2505500,1139000`).
+- [ ] Drive along the outer box rail, then into it at a shallow angle → the car is stopped by the rail and slides along it, without passing through between the 2 m posts.
+- [ ] Drive onto a ramped terminal at a gore from its low end → the car climbs over or is stopped as with any low prop, with no snag or launch.
+- [ ] Look at the median from the driver's seat → one row of posts with a rail on each face reads as the Swiss double guardrail, not as two separate rails.
+
 ## Traffic knocks a player on foot ([#2211](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2211))
 
 - [ ] Offline, step onto a road in front of a traffic car too fast to stop: you are knocked over ("RUN OVER!", ragdoll, damage), thrown ahead of it and up, not glitching inside the car.
 - [ ] Online with `--servertraffic` on the server, the same with a server car: knocked over as offline; the other player sees you go limp.
 - [ ] Online, leave a car standing in a lane: the server's cars stop short of it and wait; none drives through it.
 
+## Ontario driving rules: stops, turn order, right on red (PR [#2230](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2230), [#2228](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2228))
+
+In a window, Cartoon, summer day: the course built by `tools/ontario-course.sh` (`STAGES=build`), then `--chunks <OUT>/region --rules ontario --at 2940500,1320500 --date 2027-07-15 --time 12`.
+- [ ] Watch J1 (the all-way crossroads at the start) for a few minutes → every car stops at its bar; they go one at a time in the order they stopped, two opposite cars going straight together; none waits forever.
+- [ ] Drive a car to J6's lights (`/tp 2942500 1321450`, heading north) and stop at the red → the line "Right turn on red: stop, then yield…" shows under the middle of the screen while you wait; it goes when the light turns green or you drive off; the same on a pad, and on the VR panel with the wheel.
+- [ ] Watch J6 on red → cars turning right stop at the line first, then turn when nobody is crossing; with `--rules switzerland` none turns on red and the hint never shows.
 ## Bus stops and doors ([#2105](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2105) B2)
 
 A server with `--servertraffic --busline fixture` on `--world fixture --chunks fixture:junction`, a client joining (and a second one), on foot at the line's second stop (`(480, 0, 500)`):
@@ -1809,6 +1822,15 @@ The same setup as "Bus stops and doors":
 - [ ] As the bus stands at a stop: three rising notes as the doors open; the stop just served leaves the list.
 - [ ] A late bus (block it with a car for a minute): the screen's minutes and the stop's countdown board both run late, the second client's the same.
 - [ ] The gong is in the sound player (`--sounds`).
+
+## Kerbside parking ([#2258](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2258), Street life S4)
+
+On tiles rebuilt with the PR (`RoadGen --rewrite`, then `--cover-only`), Cartoon, `--date 2027-07-15`, daytime:
+- [ ] A residential street: cars along one built-up kerb in painted bays (none along a park, a wood or a field; a village only a few near its centre), facing the traffic on that side, none across a driveway you can see, none on a crosswalk.
+- [ ] A town residential street: blue zone bays (blue lines), cars in runs with empty stretches; a centre street: white bays. The junction's corner kerb coming out over the strip, no car in the corner.
+- [ ] Drive into an empty kerbside bay and park; walk into a parked kerbside car (it is solid), aim at it and get in (it wakes).
+- [ ] Online, a second client sees the same cars in the same bays.
+- [ ] Frame time in a dense centre street with both sides full: no worse than the same street on main.
 
 ## London, Ontario's street look in town: furniture, names, PXOs, heads ([#2242](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2242))
 

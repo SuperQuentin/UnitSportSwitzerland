@@ -91,6 +91,7 @@ public sealed class Lv95TileLoop : ITileLoop
         var wanted = Wanted;
         Inputs = new TileRewriter.Inputs
         {
+            Units = Geometry.Lv95Units.For(options.Profile),
             Roads = id => TileRewriter.LoadInput(chunkDir, rawDir, id, stash: wanted.Contains(id) && !options.DryRun),
             Grid = id => TileRewriter.LoadGrid(chunkDir, id),
             Buildings = id => Facades.Read(chunkDir, id),

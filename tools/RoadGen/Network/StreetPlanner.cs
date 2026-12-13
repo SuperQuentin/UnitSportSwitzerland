@@ -231,6 +231,28 @@ public sealed class StreetPlanner(Facades facades, UrbanField field, StreetPlann
         return pieces;
     }
 
+    /// <summary>
+    /// What the kerbs of <paramref name="seg"/> offer a parking strip (#2258, <see cref="KerbParkingPlanner"/>): per station every
+    /// <see cref="Step"/> m, whether the street is urban there, and per side what a sidewalk may span (to the facade, less its
+    /// clearance; +inf where none stands within reach), where another line begins, and where a parallel carriageway lies (a median).
+    /// Null for a street that is no candidate (<see cref="IsCandidate"/>) or carries an explicit section already.
+    /// </summary>
+    public KerbParkingPlanner.Room? Room(RoadSegment seg, TileId id, int self)
+    {
+        if (seg.Attributes.Explicit is not null || !IsCandidate(seg)) return null;
+        var stations = Stations(seg);
+        if (stations.Count < 3) return null;
+        double half = Math.Max(seg.Width, seg.Attributes.WidthCm / 100.0) * 0.5;
+        var l = Measure(id, self, stations, half, right: false);
+        var r = Measure(id, self, stations, half, right: true);
+        var urban = Urban(seg, id, stations);
+        var mid = stations[stations.Count / 2];
+        return new KerbParkingPlanner.Room(stations.Select(s => s.Along).ToArray(), urban,
+            new KerbParkingPlanner.SideRoom(l.Free, l.Line, l.Median, l.Facade),
+            new KerbParkingPlanner.SideRoom(r.Free, r.Line, r.Median, r.Facade),
+            field.Density(Plane.West(id) + mid.X, Plane.North(id) - mid.Z), field.Town(Plane.West(id) + mid.X, Plane.North(id) - mid.Z));
+    }
+
     /// <summary>What one side's rays found at every station.</summary>
     private sealed record SideRays(double[] Facade, double[] Free, double[] Line, double[] Median, (double E, double N)?[] FacadeAt, double[] Y);
 

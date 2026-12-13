@@ -316,6 +316,7 @@ public partial class Traffic
     {
         if (_walkers.Count == 0 || _walks?.ZebraHits is not { Count: > 0 } hits) return float.MaxValue;
         float result = float.MaxValue;
+        bool pxo = false;
         float along = -car.Route.Arc;
         var legs = car.Route.Legs;
         for (int i = car.Route.Leg; i < legs.Count && along < 50f; i++)
@@ -325,14 +326,17 @@ public partial class Traffic
                 foreach (var (arc, zebra) in list)
                 {
                     if (_now - zebra.Claimed > 0.5) continue;
-                    float gap = along + (forward ? arc : e.Length - arc) - CarFront - 1.5f - 0.5f;
+                    // (a PXO, #2228: at its yield line, 6 m before the crosswalk, OTM Book 15 s. 6.2.4.3)
+                    float back = zebra.Pxo ? (float)PxoRules.YieldLineM : 1.5f;
+                    float gap = along + (forward ? arc : e.Length - arc) - CarFront - back - 0.5f;
                     // its front in the band or past it, or too close to stop: committed
                     if (gap < -0.5f || car.Speed * car.Speed / (2f * ZebraBrake) > gap + 0.5f) continue;
-                    result = Mathf.Min(result, StopWithin(gap));
+                    float v = StopWithin(gap);
+                    if (v < result) (result, pxo) = (v, zebra.Pxo);
                 }
             along += e.Length;
         }
-        if (result < float.MaxValue && car.Speed < StartSpeed) ZebraCarSeconds += dt;
+        if (result < float.MaxValue && car.Speed < StartSpeed) { ZebraCarSeconds += dt; if (pxo) PxoCarSeconds += dt; }
         return result;
     }
 
@@ -344,6 +348,10 @@ public partial class Traffic
 
     /// <summary>Car-seconds stood for a walker at a zebra (#1033).</summary>
     public double ZebraCarSeconds;
+    /// <summary>#2228: car seconds standing at a PXO's yield line (part of <see cref="ZebraCarSeconds"/>).</summary>
+    public double PxoCarSeconds;
+    /// <summary>#2228: the walk graph's PXOs on a zebra, and those on none.</summary>
+    public (int Found, int Unmatched) PxoCounts => (_walks?.Pxos ?? 0, _walks?.PxosUnmatched ?? 0);
 
     /// <summary>
     /// The cars standing at a permissive turn's conflict point (#1046) with a walker on a crossing of the same lights within 20 m:

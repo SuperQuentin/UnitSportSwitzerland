@@ -87,6 +87,7 @@ public static class DesignValidator
         Ids("roads", d.Roads, r => r.Id);
         Ids("signals", d.Signals, s => s.Id);
         Ids("crossings", d.Crossings, c => c.Id);
+        Ids("restrictions", d.Restrictions ?? [], r => r.Id);
         Ids("tramStops", d.TramStops, t => t.Id);
         Ids("buildings", d.Buildings, b => b.Id);
 
