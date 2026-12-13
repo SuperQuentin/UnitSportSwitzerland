@@ -43,11 +43,14 @@ public static class TerrainShowcase
                 PointPropType.CantonSign => [0, RoadSigns.CantonVariant("GE"), RoadSigns.CantonVariant("VD")],
                 // Ontario's signs (#2223): every kind, and a MAXIMUM 50
                 PointPropType.OtmSign => [.. Enum.GetValues<OtmSignKind>().Select(k => (byte)k), OtmSigns.Speed(50)],
+                // Ontario's crossovers with overhead signs (#2242): Level 1 (Type A) and Type B, two-way and one-way
+                PointPropType.Pxo => [PxoVariant.TypeA | PxoVariant.Beacons, PxoVariant.TypeB | PxoVariant.Beacons,
+                    PxoVariant.TypeA | PxoVariant.Beacons | PxoVariant.OneWayAlong],
                 _ => [0],
             };
             foreach (byte variant in variants)
             {
-                float height = type == PointPropType.OtmSign ? OtmSigns.Height(variant) : PropHeight(type);
+                float height = type == PointPropType.OtmSign ? OtmSigns.Height(variant) : type == PointPropType.Pxo ? 10f : PropHeight(type);   // a crossover: its road's width
                 var tile = Tile(new RoadPointProp(type, variant, PropFlags.Solid, 0, 0, 0, 0f, height));
                 if (Arrays(tile).Vertices.Length == 0) continue;   // a type no builder draws yet
                 string name = type == PointPropType.OtmSign ? $"Ontario sign {OtmSigns.KindOf(variant)?.ToString() ?? $"MAXIMUM {OtmSigns.SpeedOf(variant)}"}"

@@ -14,29 +14,15 @@ public static class RegionLiving
     public const string VenuesFile = "venues.tsv.gz";
 
     /// <summary>
-    /// The folders a region's files may be in (#2237's layout): the leaf folder, then each <c>regions/&lt;name&gt;/</c> under it in
-    /// name order, so London ships beside Switzerland on the server. (#2237 adds <c>RegionFolders.Dirs</c>, the same rule.)
+    /// Every region's venues, shops and counts under <paramref name="leafDir"/> (<see cref="RegionFolders.Dirs"/>: the leaf
+    /// folder, then each <c>regions/&lt;name&gt;/</c>, #2236), appended, then set once.
     /// </summary>
-    public static IReadOnlyList<string> Dirs(string leafDir)
-    {
-        var dirs = new List<string> { leafDir };
-        string root = System.IO.Path.Combine(leafDir, "regions");
-        if (!string.IsNullOrEmpty(leafDir) && System.IO.Directory.Exists(root))
-        {
-            var more = System.IO.Directory.GetDirectories(root);
-            Array.Sort(more, StringComparer.Ordinal);
-            dirs.AddRange(more);
-        }
-        return dirs;
-    }
-
-    /// <summary>Every region's venues, shops and counts under <paramref name="leafDir"/> (<see cref="Dirs"/>), appended, then set once.</summary>
     public static void Load(string leafDir)
     {
         var venues = new List<VenueRecord>();
         var shops = new List<ShopPoint>();
         var counts = new List<TrafficCount>();
-        foreach (var dir in Dirs(leafDir))
+        foreach (var dir in RegionFolders.Dirs(leafDir))
         {
             try
             {

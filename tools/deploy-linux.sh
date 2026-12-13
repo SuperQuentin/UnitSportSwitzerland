@@ -27,7 +27,7 @@ done
 [ $NOLEAVES = 1 ] && S_LEAVES=0
 
 # --- config: tools/deploy.env, but variables already set in the environment win ---
-VARS="DEPLOY_HOST DEPLOY_PORT_SSH DEPLOY_DIR DEPLOY_CHUNKS_DIR DEPLOY_LEAVES_DIR LEAVES LEAVES_SRC FRAME GAME_PORT WEB_PORTS MDNS_NAME SERVER_ARGS SPACE_MARGIN_MB CHUNKS_SRC GODOT TILES TILES_DOMAIN TILES_URL TILES_PRECOMPRESS WEB_MEDIA WEB_ANTENNAS"
+VARS="DEPLOY_HOST DEPLOY_PORT_SSH DEPLOY_DIR DEPLOY_CHUNKS_DIR DEPLOY_LEAVES_DIR LEAVES LEAVES_SRC REGIONS_SRC FRAME GAME_PORT WEB_PORTS MDNS_NAME SERVER_ARGS SPACE_MARGIN_MB CHUNKS_SRC GODOT TILES TILES_DOMAIN TILES_URL TILES_PRECOMPRESS WEB_MEDIA WEB_ANTENNAS"
 VARS+=" LAYOUTS LAYOUTS_ADMINS LAYOUTS_PUBLIC_URL LAYOUTS_DB LAYOUTS_PORT LAYOUTS_TRUSTED_PROXIES SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS SMTP_FROM"
 VARS+=" NAKAMA NAKAMA_DIR NAKAMA_PORT NAKAMA_URL ACCOUNTS NAKAMA_ADMIN_EMAILS DASHBOARD ADMIN_HTTP_PORT"
 for v in $VARS; do [ -n "${!v+x}" ] && eval "_keep_$v=\${$v}"; done
@@ -348,7 +348,15 @@ fi
 # and a release client has the shipped levels only (docs/notes/general/linux-deploy.md, "Earth").
 if [ $S_LEAVES != 0 ]; then
   if [ -z "${LEAVES_SRC:-}" ]; then chunks_src; LEAVES_SRC=${CHUNKS_SRC%/}_cube; fi
-  if [ ! -f "$LEAVES_SRC/cube_manifest.json" ]; then
+  # the other regions published beside the leaves (#2236, tools/publish-region.sh: London), each a folder of its own
+  REGIONS_SRC=${REGIONS_SRC:-$LEAVES_SRC/regions}
+  regions=()
+  if [ -d "$REGIONS_SRC" ]; then
+    for r in "$REGIONS_SRC"/*/; do r=${r%/}; n=${r##*/}; [[ $n == *.* ]] && continue; [ -f "$r/cube_manifest.json" ] && regions+=("$n"); done
+  fi
+  if [ ! -f "$LEAVES_SRC/cube_manifest.json" ] && [ ${#regions[@]} -gt 0 ]; then
+    say "Leaves: none of their own in $LEAVES_SRC, only its regions"
+  elif [ ! -f "$LEAVES_SRC/cube_manifest.json" ]; then
     [ $S_LEAVES = 1 ] && die "no $LEAVES_SRC/cube_manifest.json: set LEAVES_SRC= to the built leaves (B4's: D:/UnitSportSwitzerland/test_b3/b4/terrain_chunks_cube)"
     say "Leaves: none in $LEAVES_SRC (set LEAVES_SRC=), skipped"
   else
@@ -361,6 +369,15 @@ if [ $S_LEAVES != 0 ]; then
     # an earth server reads the leaves' index once: it was stopped above and starts again on the new set (step 6)
     if [ $stopped = 1 ]; then echo "  the server was stopped for the new leaves: it starts again below"; fi
   fi
+  for n in "${regions[@]}"; do
+    say "Region $n: $REGIONS_SRC/$n -> $DEPLOY_HOST:$LEAVES_DIR/regions/$n"
+    rx "mkdir -p $(qd "$LEAVES_DIR/regions/$n")"
+    sync_files "region-$n" "$REGIONS_SRC/$n" "$LEAVES_DIR/regions/$n" cube_manifest.json
+    if [ $CHECK = 1 ]; then
+      rq "test -f $(qd "$LEAVES_DIR/regions/$n/cube_manifest.json")" && echo "  on the host: region $n present" \
+        || echo "  on the host: region $n not there yet"
+    fi
+  done
 fi
 
 # --- 5b. gzip copies for the HTTP mirror (#651), made on the host --------------------------------------

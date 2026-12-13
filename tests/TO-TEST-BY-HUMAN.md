@@ -7,6 +7,16 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## London's Ontario houses (PR [#2227](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2227), [#2226](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2226))
+
+In a window, Cartoon, summer day, on London's leaves stamped Ontario (`--cube-profiles`) and built with this branch's buildings stage: `--frame earth --leaves <london_cube> --chunks <an empty folder beside a cube_global junction> --at 43.006,-81.245 --date 2027-07-15 --time 14`.
+- [ ] Walk Old North's streets (the start) → red-brick two-storey houses with white sash windows and porches on columns; no shutters anywhere; you can climb a porch's steps onto its deck.
+- [ ] `/tp` to Old East Village (42.991,-81.226) → small buff-brick and siding cottages with porches; along Dundas, brick shopfronts with cornices.
+- [ ] `/tp` to White Oaks (42.932,-81.236) → low brick ranch houses with white double garage doors on their fronts.
+- [ ] Downtown (42.984,-81.249) at night (`/time set 22:00`) → lit shopfronts and office windows, a strip mall's sign band lit.
+- [ ] A phone or a Quest in London → plain flat windows (no Ontario facade there), nothing broken.
+- [ ] Back in Switzerland (Geneva) → houses look as before, shutters included.
+
 ## London, Ontario's bare ground (PR [#2198](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2198), [#2195](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2195))
 
 In a window, Cartoon, summer day: the London leaves built as in `docs/notes/tools/geo-sources.md`, `--frame earth --leaves <london_cube> --chunks <an empty folder beside a cube_global junction> --at 42.9849,-81.2453 --date 2027-07-15 --time 12`.
@@ -56,6 +66,21 @@ The London leaves with P7a's files (`docs/notes/tools/geo-living.md`), started a
 - [ ] Watch traffic on Wellington Rd and a quiet street (Kensal Park) → the busy road clearly busier.
 - [ ] Wait at King at Wellington (`/tp 42.98437 -81.24483`) → buses stop there every few minutes, their number and destination on the front (1, 2, 13...), a plain livery with no London Transit logo; ride one to its next stops.
 - [ ] The same on a server with a second client → the same buses at the same places on both.
+
+## London, Ontario's playtest (PR [#2241](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2241), [#2239](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2239))
+
+The London set of the playtest suite, nine scenarios in one recorded game: `tools/playtest.sh london`, needs the built region in `E:/UnitSportSwitzerland/ontario/london` (`docs/notes/general/playtest.md`, "The London set"). The far-side heads (#2223), the Ontario houses (#2226) and the stop and right-on-red behaviour (#2230) are judged once they land; until then fail those checklist lines with a note.
+- [ ] Play the batch to the end and End session → every `london-*` scenario has a verdict in `tests/playtests/`; send Claude the session's `report.md`.
+- [ ] Bots on a server in London (`tools/botlondoncheck.sh` ran headless): join one with `--frame earth --leaves E:/UnitSportSwitzerland/ontario/london`, `/bot add 5` downtown → they walk the sidewalks, one drives a parked car along the roads, one goes into a shop on Dundas St.
+
+## London reachable from a normal launch ([#2237](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2237), [#2236](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2236))
+
+Once the coordinator has published London (`tools/publish-region.sh <london> D:/UnitSportSwitzerland/terrain_chunks_cube london`, `docs/notes/tools/region-publish.md`), start the game as usual from the menu, with no flags.
+- [ ] Keyboard: M opens the adventure map; its Town search button, type "London", Enter: you stand in London, Ontario, on its streets and buildings. M again with an empty box lists London among the towns.
+- [ ] Pad: the quick menu's Map, then the adventure map's Town search with the D-pad and A; type with the on-screen keyboard or pick London from the list with the stick and A.
+- [ ] VR: the wrist menu's Map, point at Town search, then at London in the list and pull the trigger.
+- [ ] Online, on a server with London published (`deploy-linux.sh --leaves` with `REGIONS_SRC`): a player who never had London's files finds it in M and lands on streamed ground; `/city London` in chat does the same.
+- [ ] Back to Switzerland the same way (M, Town search, "Bern"): the Swiss world is as before.
 
 ## Timetabled trains ([#76](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/76) T2)
 
@@ -1790,3 +1815,11 @@ The same setup as "Bus stops and doors":
 - [ ] As the bus stands at a stop: three rising notes as the doors open; the stop just served leaves the list.
 - [ ] A late bus (block it with a car for a minute): the screen's minutes and the stop's countdown board both run late, the second client's the same.
 - [ ] The gong is in the sound player (`--sounds`).
+
+## London, Ontario's street look in town: furniture, names, PXOs, heads ([#2242](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2242))
+
+The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cube-network`, `docs/notes/tools/ontario-street-sources.md`), Cartoon, `--date 2027-07-15 --time 13`.
+- [ ] Walk up to a pedestrian crossover with flashers: its amber lamps start flashing in turn (ground bar, and on a Type A or B the overhead lamps) and stop about the walk line's length in seconds plus 5 s after you leave.
+- [ ] At a downtown light, watch a walkers' head through a cycle: white walking person, then the orange hand flashing with the seconds counting down beside it, then the steady hand.
+- [ ] On an older residential street, the wooden poles' lines run pole to pole with no line through a house or across the street; walking or driving into a pole, a light or a hydrant stops you.
+- [ ] A corner's green name blades read the real street names from both sides.

@@ -170,44 +170,29 @@ public partial class PlaceSearchUi : CanvasLayer
     /// </summary>
     private void LoadIndex()
     {
-        foreach (string dir in new[] { TerrainPaths.FindChunkDir(), TerrainPaths.FindCacheDir() })
-        {
-            string path = System.IO.Path.Combine(dir, PlaceIndex.FileName);
-            if (!System.IO.File.Exists(path)) continue;
+        // this copy's own data: the chunk folder's towns and every other region's beside the leaves (#2236: London)
+        var own = PlaceIndex.Gather(TerrainPaths.FindChunkDir(), TerrainPaths.FindRegionDirs(), out _,
+            (path, e) => GD.PushWarning($"[places] {path} could not be read: {e.Message}"));
+        if (own is { Places.Count: > 0 }) { _index = own; return; }
 
+        // a streaming client: the server's index (its regions merged in), once it came
+        string cached = System.IO.Path.Combine(TerrainPaths.FindCacheDir(), PlaceIndex.FileName);
+        if (System.IO.File.Exists(cached))
+        {
             try
             {
-                _index = PlaceIndex.FromJson(System.IO.File.ReadAllText(path));
-                MergeRegionPlaces(_index);
+                _index = PlaceIndex.FromJson(System.IO.File.ReadAllText(cached));
                 if (_index.Places.Count > 0) return;
             }
             catch (Exception e)
             {
-                GD.PushWarning($"[places] {path} could not be read: {e.Message}");
+                GD.PushWarning($"[places] {cached} could not be read: {e.Message}");
             }
         }
-
-        // a region of its own with no Swiss towns at all (London alone, #2229): its own names
-        var region = new PlaceIndex();
-        MergeRegionPlaces(region);
-        if (region.Places.Count > 0) { _index = region; return; }
 
         GD.PushWarning(
             $"[places] no {PlaceIndex.FileName} found. Run the preprocessor with "
             + "--places --gwr <gwr data.sqlite>, or join a server and it will be sent.");
-    }
-
-    /// <summary>
-    /// The earth world's region names beside its leaves (#2229: <c>--cube-living</c>'s OSM places, London's neighbourhoods),
-    /// added to <paramref name="index"/> where the leaves are not the chunk folder.
-    /// </summary>
-    internal static void MergeRegionPlaces(PlaceIndex index)
-    {
-        string leaves = TerrainPaths.FindLeafDir(), path = System.IO.Path.Combine(leaves, PlaceIndex.FileName);
-        if (System.IO.Path.GetFullPath(leaves).TrimEnd('/', '\\') == System.IO.Path.GetFullPath(TerrainPaths.FindChunkDir()).TrimEnd('/', '\\')
-            || !System.IO.File.Exists(path)) return;
-        try { index.Merge(PlaceIndex.FromJson(System.IO.File.ReadAllText(path))); }
-        catch (Exception e) { GD.PushWarning($"[places] {path} could not be read: {e.Message}"); }
     }
 
     /// <summary>Re-reads the index after one arrives from the server, and refreshes the list.</summary>

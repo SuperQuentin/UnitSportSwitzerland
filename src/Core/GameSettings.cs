@@ -665,6 +665,9 @@ public sealed class GameSettings
             var test = TestProfile();
             test.Clamp();
             test.ApplyCommandLine(CmdArgs.All);
+            // the engine's own --resolution WxH (before "--") sizes the test window: a 1600x900 shot run (#2238);
+            // without it the profile's 640x360 holds
+            if (EngineResolution() is var (w, h)) { test.WindowWidth = w; test.WindowHeight = h; test.Clamp(); }
             if (WantsGeneratedWorld(CmdArgs.All)) test.GeneratedFill = true;
             Current = test;
             GD.Print($"[settings] test profile: rings={test.RenderDistanceRings} horizon={test.HorizonKm}km detail={test.Detail} "
@@ -722,6 +725,20 @@ public sealed class GameSettings
     /// writes settings.json and plays on <see cref="TestProfile"/>, the same on every machine.
     /// </summary>
     public static bool TestRun => MouseCapture.TestWindow;
+
+    /// <summary>
+    /// The size an engine <c>--resolution WxH</c> opened the window at (#2238), null without one. The engine consumes the
+    /// flag (it never reaches <see cref="OS.GetCmdlineArgs"/>), so it shows as a first window other than the project's size.
+    /// </summary>
+    private static (int W, int H)? EngineResolution()
+    {
+        if (DisplayServer.GetName() == "headless") return null;
+        int Setting(string key, int fallback) => ProjectSettings.HasSetting(key) ? ProjectSettings.GetSetting(key).AsInt32() : fallback;
+        int w = Setting("display/window/size/window_width_override", 0), h = Setting("display/window/size/window_height_override", 0);
+        var project = (w > 0 ? w : Setting("display/window/size/viewport_width", 1152), h > 0 ? h : Setting("display/window/size/viewport_height", 648));
+        var opened = DisplayServer.WindowGetSize();
+        return opened.X > 0 && opened.Y > 0 && (opened.X, opened.Y) != project ? (opened.X, opened.Y) : null;
+    }
 
     /// <summary>
     /// What every check runs on (#1411): the code defaults, fixed with the repo, at the least a world needs

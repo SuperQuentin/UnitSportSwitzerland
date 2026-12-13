@@ -576,6 +576,199 @@ vec3 castle_wall(vec3 col, vec2 q, float h, float len, bool level, bool foot, in
     return col;
 }
 
+#ifndef STANDALONE
+// (a standalone headset or a phone keeps the plain flat windows: the full facade is too big for an Adreno's compiler)
+// --- Ontario's facades (#2226, docs/notes/terrain/ontario-houses.md) ---------------------------
+// OntarioHouses' style rides in the wall colour's alpha (style / 16; 1 = none, the Swiss facade above): Canadian
+// modular brick or clapboard, sash, casement and picture windows in white trim and never a shutter; downtown's
+// shopfronts, cornices, office ribbons, curtain walls; a strip mall's storefronts under its sign band.
+const vec3 ont_trim = vec3(0.90, 0.90, 0.88);
+
+bool ont_brick_style(int s) {
+    return s == 1 || s == 2 || s == 4 || s == 6 || s == 7 || s == 8 || s == 13;
+}
+
+// running bond of Canadian modular brick (0.20 x 0.067 m with its joint), each brick its own firing
+vec3 ont_brick(vec3 col, vec2 m, float px) {
+    float f = fine_detail(0.067, px);
+    if (f <= 0.0) return col;
+    float row = floor(m.y / 0.067);
+    float bx = m.x / 0.20 + 0.5 * mod(row, 2.0);
+    vec2 ib = vec2(fract(bx) * 0.20, fract(m.y / 0.067) * 0.067);
+    float joint = min(min(ib.x, 0.20 - ib.x), min(ib.y, 0.067 - ib.y));
+    col *= mix(1.0, 0.88 + 0.22 * hash(vec2(floor(bx), row)), f);
+    return mix(col, vec3(0.60, 0.58, 0.54), step(joint, 0.007) * fine_detail(0.02, px) * f);
+}
+
+// clapboard siding: 0.18 m laps, a shadow line under each
+vec3 ont_siding(vec3 col, vec2 m, float px) {
+    float l = fract(m.y / 0.18);
+    return col * mix(1.0, l < 0.13 ? 0.80 : mix(0.98, 1.03, l), fine_detail(0.18, px));
+}
+
+// glass at q in its opening [lo, hi]: lit warm, or dark with the sky's sheen toward its head
+vec3 ont_glass(vec2 q, vec2 lo, vec2 hi, bool lit) {
+    if (lit) return window_lit;
+    float up = clamp((q.y - lo.y) / max(hi.y - lo.y, 0.01), 0.0, 1.0);
+    return mix(window_color, vec3(0.50, 0.60, 0.70), 0.12 + 0.28 * up);
+}
+
+// The facade of an Ontario building: col is the wall's colour, f the facade varying (u metres along, v storeys), sh the
+// storey height, count the window storeys, px metres a pixel spans. Writes how much is glass and what glows at night.
+vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, float busy, float house, inout float glass, inout vec3 glow) {
+    vec2 m = vec2(f.x, f.y * sh);                 // metres along and up the wall
+    float wall_top = count * sh / 0.78;           // BuildingMeshBuilder.Storeys: the window storeys fill 0.78 of the solid
+    // a flat-roofed slab, tower or block has no roof in that top 0.22: its storeys go up to a parapet
+    if (s == 9 || s == 10 || s == 13 || s == 15) count = max(count, floor((wall_top - 0.8) / sh));
+    bool brick = ont_brick_style(s) || (s == 14 && house < 0.5);
+    col = brick ? ont_brick(col, m, px) : (s == 3 || s == 5 || s == 14) ? ont_siding(col, m, px) : col;
+    float cw = window_spacing;
+    float k = floor(f.y);
+    vec2 cell = vec2(floor(f.x / cw), k);
+    vec2 q = vec2((fract(f.x / cw) - 0.5) * cw, fract(f.y) * sh); // metres from the cell's middle, up its storey
+    float r = hash(cell + 3.3);
+    float lit_from = mix(0.86, 0.35 - 0.2 * world_lights, world_night * world_lamps) - busy * 0.45;
+    bool lit = hash(cell) > lit_from;
+    float fd = fine_detail(0.05, px);             // a bar, a moulding
+    float legible = fine_detail(0.4, px);         // a whole window or shopfront: read until a pixel spans 0.4 m
+
+    // --- the big boxes: metres up the wall, no storeys --------------------------------------------------------
+    if (s == 11 || s == 12) {
+        float unit = floor(f.x / 8.0);              // a strip mall's tenants, 8 m each
+        vec3 sign = hash(vec2(unit, 1.7)) < 0.33 ? vec3(0.62, 0.10, 0.08) : hash(vec2(unit, 1.7)) < 0.66 ? vec3(0.10, 0.22, 0.45) : vec3(0.12, 0.35, 0.20);
+        if (s == 11) {
+            float uu = fract(f.x / 8.0) * 8.0;
+            if (m.y > 3.0 && m.y < 4.1) {
+                col = sign;                          // the sign band, a word of light letters in each tenant's panel
+                bool letter = m.y > 3.3 && m.y < 3.8 && abs(uu - 4.0) < 2.2 && fract(uu / 0.45) < 0.62;
+                if (letter) { col = vec3(0.97, 0.95, 0.88); glow += col * 0.6; }
+            } else if (m.y > 0.3 && m.y < 2.8 && uu > 0.35 && uu < 7.65) {
+                bool frame = abs(uu - 4.0) < 0.05 || fract((uu - 0.35) / 1.82) < 0.03 || m.y > 2.72 || m.y < 0.38;
+                col = frame ? vec3(0.55, 0.57, 0.60) : ont_glass(vec2(uu, m.y), vec2(0.35, 0.3), vec2(7.65, 2.8), hash(vec2(unit, 9.0)) > lit_from);
+                if (!frame) { glass = 1.0; if (hash(vec2(unit, 9.0)) > lit_from) glow = window_lit; }
+            } else if (m.y >= 2.8 && m.y <= 3.0) {
+                col *= 0.75;                         // the canopy's shadow
+            }
+        } else {
+            // a big box: ribbed metal panels, a sign band high up, a glazed entrance where the band's word is
+            col *= mix(1.0, fract(f.x / 0.6) < 0.08 ? 0.86 : 1.0, fine_detail(0.06, px));
+            float band0 = max(4.0, wall_top - 2.4);
+            if (m.y > band0 && m.y < band0 + 1.4) col = mix(col, sign, 0.85);
+            if (m.y < band0 && abs(fract(f.x / 60.0) * 60.0 - 30.0) < 4.0 && m.y < 3.2) {
+                col = ont_glass(m, vec2(0.0), vec2(1.0, 3.2), lit);
+                glass = 1.0;
+                if (lit) glow = window_lit;
+            }
+        }
+        return col;
+    }
+
+    // --- the cornice of a commercial row or a corner store, over its top storey -------------------------------
+    if ((s == 7 || s == 8) && f.y >= count) {
+        float t = wall_top - m.y;
+        if (t < 0.32) col = mix(col, ont_trim * 0.95, fd);                       // the cornice's moulding
+        else if (t < 0.42) col *= mix(1.0, 0.55, fd);                           // its shadow
+        else if (t < 0.6) col = mix(col, (fract(f.x / 0.28) < 0.5 ? ont_trim : ont_trim * 0.6), fd); // dentils
+        else if (t < 1.2) col *= mix(1.0, 1.12, fd);                            // the frieze
+        return col;
+    }
+    if (f.y >= count - 0.22) return col;
+
+    // --- a shopfront on the ground storey downtown --------------------------------------------------------------
+    if ((s == 7 || s == 8) && k < 0.5) {
+        bool pier = abs(q.x) > cw * 0.5 - 0.3;
+        vec3 fascia = r < 0.33 ? vec3(0.10, 0.22, 0.16) : r < 0.66 ? vec3(0.34, 0.08, 0.08) : vec3(0.08, 0.08, 0.09);
+        if (pier) return col;
+        if (q.y > sh - 0.75 && q.y < sh - 0.15) {
+            col = mix(col, fascia, legible);
+            if (q.y > sh - 0.6 && q.y < sh - 0.3 && abs(q.x) < 0.9 && fract(q.x / 0.3) < 0.6) col = mix(col, vec3(0.92, 0.82, 0.48), fd);
+            return col;
+        }
+        vec2 lo = vec2(-cw * 0.5 + 0.38, 0.5), hi = vec2(cw * 0.5 - 0.38, sh - 0.85);
+        if (q.y < 0.5) return mix(col, fascia * 1.2, legible);                           // the stall riser
+        if (q.y > hi.y || abs(q.x) > hi.x) return mix(col, fascia * 1.1, legible);        // the frame
+        bool bar = abs(q.y - (hi.y - 0.45)) < 0.03 || abs(q.x) < 0.03;
+        if (bar) return mix(col, fascia * 1.1, fd);
+        glass = 1.0;
+        bool shop_lit = lit || world_night * world_lamps > 0.5 && r > 0.3;
+        if (shop_lit) glow = window_lit;
+        return ont_glass(q, lo, hi, shop_lit);
+    }
+
+    // --- an office slab's ribbons, a glass tower's curtain wall ------------------------------------------------
+    if (s == 9 || s == 10) {
+        float mull = fract(f.x / 1.6);
+        bool mullion = (mull < 0.035 || mull > 0.965) && fine_detail(0.04, px) > 0.0;
+        float g0 = s == 10 ? 0.0 : (k < 0.5 ? 0.15 : 0.95), g1 = s == 10 ? sh : sh - (k < 0.5 ? 0.3 : 0.45);
+        if (q.y < g0 || q.y > g1) return s == 10 ? col : mix(col, col * 1.05, fd);
+        bool spandrel = s == 10 && (q.y < 0.85 || q.y > sh - 0.12);
+        if (mullion || (s == 10 && abs(q.y - 0.85) < 0.025)) return mix(col, vec3(0.30, 0.32, 0.34), fd);
+        bool on = hash(vec2(floor(f.x / 1.6), k)) > lit_from;
+        vec3 g = ont_glass(q, vec2(0.0, g0), vec2(1.0, g1), on && !spandrel);
+        if (s == 10) g = mix(g, col * 1.25, spandrel ? 0.75 : 0.35);
+        glass = 1.0;
+        if (on && !spandrel) glow = window_lit;
+        return g;
+    }
+
+    // --- houses and blocks: one window to a cell ------------------------------------------------------------
+    float hw = 0.48, y0 = 0.85, y1 = min(sh - 0.45, 2.45);
+    int kind = 0; // 0 sash, 1 casement pair, 2 picture, 3 slider
+    if (s == 5) { if (r < 0.35 && k < 0.5) { hw = 1.0; y0 = 0.9; y1 = 2.1; kind = 2; } else { hw = 0.55; y0 = 0.95; y1 = 2.05; kind = 1; } }
+    else if (s == 6) { hw = 0.85; y0 = 1.0; y1 = 2.05; kind = 3; }
+    else if (s == 14) { hw = 0.6; y0 = 0.8; y1 = 2.2; kind = 1; }
+    else if (s == 15) { hw = 0.7; y0 = 0.9; y1 = min(sh - 0.4, 2.2); kind = 3; }
+    else if (s == 7 || s == 8) { hw = 0.5; y0 = 0.75; y1 = sh - 0.55; }
+    // a cell of a short wall run with no room for it keeps its wall (BlankWallFlag already took the runs too short)
+    vec2 lo = vec2(-hw, y0), hi = vec2(hw, y1);
+    float trim = (brick ? 0.05 : 0.1);
+    bool in_trim = abs(q.x) < hw + trim && q.y > y0 - trim && q.y < y1 + trim;
+    bool in_glass = abs(q.x) < hw - 0.06 && q.y > y0 + 0.06 && q.y < y1 - 0.06;
+
+    // the balconies of an apartment tower: a slab edge at each floor, rails across every other bay
+    if (s == 15 && k >= 1.0) {
+        bool balcony = r < 0.5 && abs(q.x) < cw * 0.5 - 0.1;
+        if (q.y < 0.16 && balcony) return mix(col, vec3(0.84, 0.83, 0.80), legible);
+        if (balcony && q.y < 1.05) {
+            bool picket = fract(q.x / 0.12) < 0.3 || q.y > 0.98;
+            return mix(col, picket ? vec3(0.22, 0.24, 0.26) : col * 0.82, legible);
+        }
+    }
+    if (in_glass) {
+        // the sash's meeting rail, the casements' mullion, the slider's meeting stile; 2-over-2 muntins on a Victorian sash
+        float mid = (y0 + y1) * 0.5;
+        bool bar = (kind == 0 && abs(q.y - mid) < 0.035) || ((kind == 1 || kind == 3) && abs(q.x) < 0.03)
+            || (kind == 0 && (s == 1 || s == 4 || s == 8) && abs(q.x) < 0.018);
+        if (bar && fine_detail(0.03, px) > 0.0) return mix(col, ont_trim, fd);
+        glass = legible;
+        if (lit) glow = window_lit * legible;
+        return mix(col, ont_glass(q, lo, hi, lit), legible);
+    }
+    if (in_trim) {
+        // the frame, with a shadow along its head and one jamb inside the opening
+        bool reveal = abs(q.x) < hw && q.y > y0 && q.y < y1 && (q.y > y1 - 0.06 || q.x < -hw + 0.06);
+        return mix(col, reveal ? ont_trim * 0.7 : ont_trim, legible);
+    }
+    if (brick && abs(q.x) < hw + 0.12) {
+        // over a brick window: a segmental arch of rubbed brick on a Victorian front, a soldier course on a later one
+        bool arch = s == 1 || s == 2 || s == 4 || s == 7 || s == 8;
+        float spring = y1 + trim;
+        float crown = arch ? 0.1 * (1.0 - (q.x * q.x) / ((hw + 0.12) * (hw + 0.12))) : 0.0;
+        if (q.y > spring && q.y < spring + 0.22 + crown) {
+            vec3 v = arch ? mix(col * 1.18, vec3(0.86, 0.76, 0.56), 0.25) : col * 0.9;
+            float joints = fract(q.x / 0.067) < 0.12 ? 0.85 : 1.0;
+            return mix(col, v * joints, legible);
+        }
+        // the stone sill
+        if (q.y < y0 - trim && q.y > y0 - trim - 0.09) return mix(col, vec3(0.80, 0.78, 0.72), legible);
+        if (q.y < y0 - trim - 0.09 && q.y > y0 - trim - 0.16) return col * mix(1.0, 0.75, legible);
+    }
+    // a band of trim at each floor on a siding house: the skirt board at its foot
+    if (!brick && m.y < 0.35) return mix(col, ont_trim * 0.8, legible);
+    return col;
+}
+#endif
+
 void vertex() {
     PATTERN_VERTEX
     world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -642,6 +835,9 @@ void fragment() {
     vec3 glow = vec3(0.0);
     bool garage_wall = garage_flag > 1.5 && garage_flag < 2.5;
     bool castle = garage_flag > 3.5 && roof_kind < 0.5;
+    // an Ontario building's style (OntarioHouses): the wall colour's alpha x 16; 1 (16) on every Swiss wall, so 0
+    int ont = castle || roof_kind > 0.5 ? 0 : int(floor(COLOR.a * 16.0 + 0.5));
+    ont = ont >= 16 ? 0 : ont;
     if (castle && facade.y >= 0.0) {
         float cpx = max(fwidth(facade.x), detail);
         // the wall's seed, rounded: the interpolated tangent jitters in its last bits, and the hash
@@ -653,6 +849,21 @@ void fragment() {
         float rest = bits - variant * 4.0;
         col = castle_wall(col, facade, storey_count, wall_frame.z, mod(rest, 2.0) > 0.5, rest > 1.5, int(variant),
             seed, COLOR.a, cpx, glow);
+#ifndef STANDALONE
+    } else if (ont > 0 && !garage_wall && facade.y >= 0.0 && detail < 0.6) {
+        // an Ontario building (#2226): its own facade, no shutters; past the far stand-in's fade, the plain wall
+        float opx = max(fwidth(facade.x), detail * max(wall_frame.z, 0.5));
+        float near_ = 1.0 - smoothstep(0.5 * world_building_box_from, 0.7 * world_building_box_from,
+            length(world_pos - CAMERA_POSITION_WORLD));
+        float og = 0.0;
+        vec3 oglow = vec3(0.0);
+        vec3 oc = ontario_facade(ont, col, facade, max(wall_frame.z, 0.5), storey_count,
+            opx, occupancy(world_pos), hash(floor(pattern_xz(world_pos) / 24.0) + 0.7), og, oglow);
+        float fade = near_ * clamp(1.0 - detail / 0.6, 0.0, 1.0);
+        col = mix(col, oc, fade);
+        glass = og * fade;
+        glow = oglow * fade;
+#endif
     } else if (!garage_wall && facade.y >= 0.0 && facade.y < top && detail < 0.6) {
         float u = facade.x;
         float wall_v = fract(facade.y);

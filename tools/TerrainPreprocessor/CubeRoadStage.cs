@@ -90,7 +90,7 @@ public static class CubeRoadStage
         var heights = new RegionHeights(region);
         var wanted = heights.Leaves.Where(k => box is not { } b || InBox(k, b)).ToList();
         if (wanted.Count == 0) { Console.Error.WriteLine($"--cube-roads: no leaf with heights in {region}" + (box != null ? " inside the box" : "")); return 2; }
-        var driver = new FrameDriver(wanted, MarginM, SeaLevelOf(region), heights.FrameLevel);
+        var driver = new FrameDriver(wanted, MarginM, heights.SeaLevel, heights.FrameLevel);
         // without swissTLM3D (France alone, Brest) only BD TOPO's roads are written
         var extractor = tlm != null ? new RoadExtractor(tlm, routeKeys) : osmPbf != null ? new RoadExtractor() : null;
         // OSM's roads (#2217): read once over the leaves and the frames' margin, the region's files into the temp folder
@@ -213,20 +213,6 @@ public static class CubeRoadStage
         return new LeafParkingLot(lot.Cover, lot.Source, pts);
     }
 
-    /// <summary>
-    /// The sea level a region's frames work above (#2217): EGM2008 for a region of geo sources alone (its manifest names
-    /// only <c>Egm2008SeaLevel</c> heights, as <c>--cube</c> chose them: Ontario), else Switzerland's LHN95.
-    /// </summary>
-    public static ISeaLevel SeaLevelOf(string region)
-    {
-        var path = Path.Combine(region, CubeManifest.FileName);
-        if (!File.Exists(path)) return SwissSeaLevel.Instance;
-        var sources = CubeManifest.FromJson(File.ReadAllText(path)).Sources;
-        bool geoOnly = sources.Any(s => s.Contains("Egm2008SeaLevel", StringComparison.Ordinal))
-            && !sources.Any(s => s.StartsWith("swissALTI3D", StringComparison.Ordinal) || s.Contains("(dz ", StringComparison.Ordinal));
-        return geoOnly ? Egm2008SeaLevel.Instance : SwissSeaLevel.Instance;
-    }
-
     /// <summary>The latitude and longitude box round leaves' centres, <paramref name="marginM"/> metres past them (the PBF read).</summary>
     public static (double S, double W, double N, double E) LatLonBox(IReadOnlyCollection<CubeKey> leaves, double marginM)
     {
@@ -265,9 +251,27 @@ public sealed class RegionHeights
 
     public int FrameLevel { get; }
 
+    /// <summary>The sea level the region's frames work above (<see cref="SeaLevelOf"/>): every stage builds its frames on it.</summary>
+    public ISeaLevel SeaLevel { get; }
+
+    /// <summary>
+    /// The sea level a region's frames work above (#2217, every stage since #2238): EGM2008 for a region of geo sources alone (its manifest names
+    /// only <c>Egm2008SeaLevel</c> heights, as <c>--cube</c> chose them: Ontario), else Switzerland's LHN95.
+    /// </summary>
+    public static ISeaLevel SeaLevelOf(string region)
+    {
+        var path = Path.Combine(region, CubeManifest.FileName);
+        if (!File.Exists(path)) return SwissSeaLevel.Instance;
+        var sources = CubeManifest.FromJson(File.ReadAllText(path)).Sources;
+        bool geoOnly = sources.Any(s => s.Contains("Egm2008SeaLevel", StringComparison.Ordinal))
+            && !sources.Any(s => s.StartsWith("swissALTI3D", StringComparison.Ordinal) || s.Contains("(dz ", StringComparison.Ordinal));
+        return geoOnly ? Egm2008SeaLevel.Instance : SwissSeaLevel.Instance;
+    }
+
     public RegionHeights(string dir)
     {
         _dir = dir;
+        SeaLevel = SeaLevelOf(dir);
         var leaves = new List<CubeKey>();
         int frameLevel = WorkFrame.Level;
         foreach (var path in Directory.EnumerateFiles(dir, "*.cubl").Order(StringComparer.Ordinal))

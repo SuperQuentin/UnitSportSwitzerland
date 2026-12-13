@@ -77,7 +77,7 @@ public static class CubeTreesStage
         var clock = Stopwatch.StartNew();
         var heights = new RegionHeights(region);
         var wanted = heights.Leaves.Where(k => box is not { } b || CubeRoadStage.InBox(k, b)).ToList();
-        var driver = new FrameDriver(wanted, 0, SwissSeaLevel.Instance, heights.FrameLevel);
+        var driver = new FrameDriver(wanted, 0, heights.SeaLevel, heights.FrameLevel);
         var writer = new LeafWriter(region, driver.FrameLevel, [LeafKind.Trees]);
         var stats = new Stats();
         using var conn = tlm == null ? null : GeoPackageReader.Open(tlm);

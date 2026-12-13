@@ -181,7 +181,7 @@ public sealed partial class LaneGraph
                     float before, width, lift;
                     if (side.SidewalkDm > 0)
                     {
-                        before = side.HasTrack && side.KerbCm > 0 ? (side.VergeDm + side.BikeDm + side.BufferDm) / 10f : 0f;
+                        before = side.KerbCm == 0 ? 0f : side.HasTrack ? (side.VergeDm + side.BikeDm + side.BufferDm) / 10f : side.VergeDm / 10f;   // #2242: past a boulevard
                         (width, lift) = (side.SidewalkDm / 10f, side.KerbCm / 100f);
                     }
                     else if (side.HasTrack)

@@ -64,6 +64,8 @@ public static partial class BuildingMeshBuilder
         var types = BuildingTypes.For(tile);
         bool castles = types.HasCastles;
         if ((doors == null || doors.Length == 0) && !castles && ground == null) return data;
+        // Ontario's porches, dormers and garage doors at the main doors (#2226)
+        var ontario = doors is { Length: > 0 } ? OntarioStyles(tile) : null;
 
         int capacity = (doors?.Length ?? 0) * 120;
         var v = new List<Vector3>(capacity);
@@ -72,6 +74,7 @@ public static partial class BuildingMeshBuilder
         foreach (var d in doors ?? Array.Empty<Interiors.DoorSpot>())
             // a building site's doors are its office's (#822), drawn with the containers
             if (d.Width > 0 && Drawn(tile.Buildings[d.Index])) AppendDoor(v, c, f, d, KindOf(tile.Buildings[d.Index], types.TypeOf(d.Index)));
+        if (ontario != null) AppendOntarioParts(tile, ontario, doors!, v, c, f);
         // a castle's crenellations, oriels, flags and finials, and its ruins' broken walls (#859)
         var ruins = new FacadeSink();
         if (castles) AppendCastles(tile, types, v, c, f, ruins);
@@ -220,6 +223,7 @@ public static partial class BuildingMeshBuilder
     public static MeshData? BuildProxies(BuildingTile tile)
     {
         var types = BuildingTypes.For(tile);
+        var ontario = OntarioStyles(tile);
         var verts = new List<Vector3>();
         var colors = new List<Color>();
         var edges = new Dictionary<(long, long), (Vector3 A, Vector3 B, Vector2 Inside, int Count)>();
@@ -231,6 +235,11 @@ public static partial class BuildingMeshBuilder
             var kind = KindOf(b, type);
             var wall = WallColor(kind, b.YearBuilt, type).SrgbToLinear();
             var roof = RoofColor(kind, type).SrgbToLinear();
+            if (ontario?[bi] is { } os && os != OntarioStyle.None)
+            {
+                wall = OntarioHouses.Wall(os, OntarioSeed(b, bi)).SrgbToLinear();
+                roof = OntarioHouses.Roof(os, b.MaxY - b.MinY > 0f && StyleRoofPitched(b), OntarioSeed(b, bi)).SrgbToLinear();
+            }
             float bottom = b.MinY;
             // the roof: every triangle with an area seen from above that is not the floor
             edges.Clear();
@@ -301,6 +310,8 @@ public static partial class BuildingMeshBuilder
     public static MeshData? Build(BuildingTile tile, Styles.MeshDetail detail = Styles.MeshDetail.Low)
     {
         var types = BuildingTypes.For(tile);
+        // Ontario's catalogue (#2226): each building's style, null outside it (Switzerland: nothing changes)
+        var ontario = OntarioStyles(tile);
         // a ruin is drawn as its broken walls (AppendRuin), not as its surveyed solid
         var rebuilt = new bool[tile.Buildings.Count];
         bool anyRuin = false;
@@ -342,6 +353,15 @@ public static partial class BuildingMeshBuilder
             // a castle's shutter paint rides in the wall colour's alpha, which nothing else reads
             if (castle) wall.A = dress.Paint;
             var roof = (castle ? dress.Roof : RoofColor(kind, type)).SrgbToLinear();
+            // an Ontario building's dress: its colours, and its facade code in the wall's alpha for the shader
+            var style = !castle && part == BuildingPart.None && ontario != null ? ontario[bi] : OntarioStyle.None;
+            if (style != OntarioStyle.None)
+            {
+                uint seed = OntarioSeed(b, bi);
+                wall = OntarioHouses.Wall(style, seed).SrgbToLinear();
+                wall.A = OntarioHouses.Alpha(style);
+                roof = OntarioHouses.Roof(style, StyleRoofPitched(b), seed).SrgbToLinear();
+            }
             var (storey, storeyCount) = part switch
             {
                 // facade v in metres; the slits, windows and corbels are the shader's, per wall run
