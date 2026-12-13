@@ -1803,3 +1803,12 @@ The same setup as "Bus stops and doors":
 - [ ] As the bus stands at a stop: three rising notes as the doors open; the stop just served leaves the list.
 - [ ] A late bus (block it with a car for a minute): the screen's minutes and the stop's countdown board both run late, the second client's the same.
 - [ ] The gong is in the sound player (`--sounds`).
+
+## Kerbside parking ([#2258](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2258), Street life S4)
+
+On tiles rebuilt with the PR (`RoadGen --rewrite`, then `--cover-only`), Cartoon, `--date 2027-07-15`, daytime:
+- [ ] A residential street: cars along one kerb in painted bays, facing the traffic on that side, none across a driveway you can see, none on a crosswalk.
+- [ ] A centre street: blue zone bays (blue lines), the junction's corner kerb coming out over the strip, no car in the corner.
+- [ ] Drive into an empty kerbside bay and park; walk into a parked kerbside car (it is solid), aim at it and get in (it wakes).
+- [ ] Online, a second client sees the same cars in the same bays.
+- [ ] Frame time in a dense centre street with both sides full: no worse than the same street on main.
