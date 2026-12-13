@@ -323,6 +323,9 @@ function costTo(lanes: Lane[], spots: Spot[], mode: Mode): Float64Array {
   return cost;
 }
 
+/** m past a stop line within which a lit junction lane makes it that junction's line, not a mid-block light's (#2228) */
+const LIT_AHEAD = 30;
+
 export function buildGraph(region: Region): Graph {
   const source = region.laneGraph ?? region.carGraph;
   if (!source) throw new Error(`region.json version ${region.version} has no lane graph: export it with RoadGen schema 3 or later (#2101)`);
@@ -362,9 +365,23 @@ export function buildGraph(region: Region): Graph {
   }
   // mid-block lights: a stop line whose lane leads into no junction lane reads its approach lane's group itself (cars drove through
   // Geneva's lit crossings on straight streets: the light was read only from the junction lane after a stop line)
+  // (#2228: a lit junction lane a short way on, past a lane piece between the stop line and the core (#818's transitions), is the
+  // light's lane: read as mid-block, every car there took the through group whatever its turn, and none turned on red)
+  const litAhead = (l: Lane, from: number): boolean => {
+    const todo: [Lane, number][] = [[l, l.length - from]];
+    for (let i = 0; i < todo.length && i < 32; i++) {
+      const [at, run] = todo[i];
+      for (const n of at.next) {
+        const nl = lanes[n];
+        if (nl.junction) { if (nl.signal >= 0) return true; continue; }
+        if (run < LIT_AHEAD) todo.push([nl, run + nl.length]);
+      }
+    }
+    return false;
+  };
   for (const l of lanes) {
     const st = l.src.stop;
-    if (!l.stop || !st || l.next.some(n => lanes[n].junction)) continue;
+    if (!l.stop || !st || litAhead(l, l.stop.at)) continue;
     const ap = region.approaches?.[st.approach];
     const al = ap && st.lane >= 0 ? ap.lanes[st.lane] : undefined;
     const gs = al ? [al.groups.through, al.groups.left, al.groups.right].filter(x => x !== undefined && x >= 0) : [];
