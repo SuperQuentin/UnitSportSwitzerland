@@ -34,7 +34,7 @@ public partial class FootPlayer
     public float PhoneBackdrop { get; set; }
 
     /// <summary>How dark the world behind the phone is now, 0..1: a hidden teleport waits for 1.</summary>
-    public float PhoneBackdropShown => _backdropShown;
+    public float PhoneBackdropShown => PhoneInEyes ? (PhoneCover >= 1f ? 1f : 0f) : _backdropShown;
 
     /// <summary>−1..1 each way: the open phone leans a little toward the cursor (the owner's controller sets it).</summary>
     public Vector2 PhoneTilt { get; set; }
@@ -91,6 +91,7 @@ public partial class FootPlayer
     {
         if (!IsMultiplayerAuthority())
             PhoneFold = Mathf.MoveToward(PhoneFold, PhoneState >= PhoneOpenState ? 1f : 0f, dt / Phone.PhoneModel.UnfoldSeconds);
+        StepPhoneGlint();
         bool held = _walker != null && HandLocal is not null && Ride == RideKind.OnFoot && !RidingAlong && !IsSwimming && !IsClimbing && !Ragdolled
                     && IsPhonePose(_itemArmCur) && _itemArmBlend > 0.3f;
         if (!held)
@@ -114,7 +115,7 @@ public partial class FootPlayer
     }
 
     private static bool IsPhonePose(Avatar.ItemArmPose pose) =>
-        pose is Avatar.ItemArmPose.Phone or Avatar.ItemArmPose.PhoneOpen or Avatar.ItemArmPose.PhoneRaised or Avatar.ItemArmPose.PhoneSelfie;
+        pose is Avatar.ItemArmPose.Phone or Avatar.ItemArmPose.PhoneOpen or Avatar.ItemArmPose.PhoneOpenDown or Avatar.ItemArmPose.PhoneRaised or Avatar.ItemArmPose.PhoneSelfie or Avatar.ItemArmPose.PhoneSelfieFar;
 
     /// <summary>
     /// The phone in this body's frame: gripped by its right edge in the item hand, its screens turned
@@ -162,6 +163,10 @@ public partial class FootPlayer
     {
         StepPhone(dt);
         if (_camera == null) return;
+        // a suit's eyes (#2178): the open phone is seen reflected in them, not dollied onto
+        bool eyes = PhoneInEyes;
+        float camAppNow = Mathf.SmoothStep(0f, 1f, PhoneCameraApp);
+        float swing = eyes ? Mathf.SmoothStep(0f, 1f, PhoneFold) * (1f - camAppNow) : 0f;
         float look = Mathf.SmoothStep(0f, 1f, PhoneLook), cover = Mathf.SmoothStep(0f, 1f, PhoneCover);
         if (look <= 0f || _phoneModel is not { Visible: true } || XR.XrSession.Active)
         {
@@ -172,6 +177,7 @@ public partial class FootPlayer
                 _phoneNear = float.NaN;
             }
             _phoneSeen.Origin = new Vector3(float.NaN, 0, 0);
+            ApplyPhoneEyes(0f, 0f);
             ShowBackdrop(0f, dt);
             return;
         }
@@ -196,15 +202,18 @@ public partial class FootPlayer
             if (selfie > 0f) app = app.InterpolateWith(PhoneSelfieView(_phoneSeen), selfie);
             target = target.InterpolateWith(app, camApp);
         }
-        if (cover > 0f) target = target.InterpolateWith(PhoneScreenView(_phoneSeen), cover);
+        if (swing > 0f) target = target.InterpolateWith(PhoneEyeView(cover), swing);
+        else if (cover > 0f) target = target.InterpolateWith(PhoneScreenView(_phoneSeen), cover);
         _camera.GlobalTransform = _camera.GlobalTransform.InterpolateWith(target, look);
         // the screen ends up a few centimetres from the lens
         _camera.Near = Mathf.Lerp(_phoneNear, 0.01f, look);
         // set from the saved FOV each frame, not eased from the last: the game's own easing starts again from it
-        _camera.Fov = Mathf.Lerp(Mathf.Lerp(_phoneFov, Mathf.Lerp(PhoneShoulderFov, PhoneFov, cover), look), CameraAppFov, camApp * (1f - cover));
+        float lensFov = eyes ? Mathf.Lerp(PhoneShoulderFov, EyeFov, swing) : Mathf.Lerp(PhoneShoulderFov, PhoneFov, cover);
+        _camera.Fov = Mathf.Lerp(Mathf.Lerp(_phoneFov, lensFov, look), CameraAppFov, camApp * (1f - cover));
         // on its way to the map or behind the raised phone the lens passes the face: the body is seen
         // from the eye then (only its shadow drawn), the phone stays
-        if (cover > 0.12f || camApp > 0.4f) SeeBodyFromEye(true);
+        if (swing <= 0f && cover > 0.12f || camApp > 0.4f) SeeBodyFromEye(true);
+        ApplyPhoneEyes(swing, cover);
         ShowBackdrop(PhoneBackdrop, dt);
     }
 
@@ -366,6 +375,8 @@ public partial class FootPlayer
     {
         cover = false;
         if (_camera == null || _phoneModel is not { Visible: true } model) return null;
+        // in a suit's eyes the screen is the reflection: the window's point on the eye, through the warp drawn
+        if (model.Fold > 0.99f && PhoneCover > 0f && PhoneInEyes) return PhoneEyeScreenPoint(window);
         if (model.Fold < 0.01f) cover = true;
         else if (model.Fold <= 0.99f) return null;
         var phone = model.GlobalTransform.Orthonormalized();

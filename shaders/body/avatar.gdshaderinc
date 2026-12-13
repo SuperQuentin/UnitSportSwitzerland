@@ -343,10 +343,12 @@ void fragment() {
         // the plain figure
     } else if (v_fx == 11) {
         vec4 face = face_px(UV, v_face, base, TIME);
-        if (face.a < 0.5) {
+        vec4 phone = face_phone.x > 0.0 ? face_phone_px(UV, v_face) : vec4(0.0);
+        if (face.a < 0.5 && phone.a <= 0.0) {
             discard;
         }
-        ALBEDO = face.rgb;
+        ALBEDO = face.rgb * (1.0 - phone.a);
+        EMISSION = phone.rgb;
     } else if (v_fx == 16) {
         // a fursuit's fur: the suit's own colours and paint layers, from its texture
         vec3 fn = normalize(cross(dFdx(v_pos), dFdy(v_pos)));

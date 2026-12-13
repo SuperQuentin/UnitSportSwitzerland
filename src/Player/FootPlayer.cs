@@ -2193,8 +2193,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (PhoneState != 0) return PhoneState switch
         {
             PhoneCameraState => Avatar.ItemArmPose.PhoneRaised,
-            PhoneSelfieState => Avatar.ItemArmPose.PhoneSelfie,
-            PhoneOpenState => Avatar.ItemArmPose.PhoneOpen,
+            PhoneSelfieState => string.IsNullOrEmpty(FursuitCode) ? Avatar.ItemArmPose.PhoneSelfie : Avatar.ItemArmPose.PhoneSelfieFar,
+            PhoneOpenState => string.IsNullOrEmpty(FursuitCode) ? Avatar.ItemArmPose.PhoneOpen : Avatar.ItemArmPose.PhoneOpenDown,
             _ => Avatar.ItemArmPose.Phone,
         };
         var def = Items.ItemDefs.Get((Items.ItemId)HeldItemId);
@@ -2235,7 +2235,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         {
             // the lifted poses (raised as a camera, a selfie) sit on the open one: from one to the other
             // the phone comes back down to it first
-            static bool Lifted(Avatar.ItemArmPose p) => p is Avatar.ItemArmPose.PhoneRaised or Avatar.ItemArmPose.PhoneSelfie;
+            static bool Lifted(Avatar.ItemArmPose p) => p is Avatar.ItemArmPose.PhoneRaised or Avatar.ItemArmPose.PhoneSelfie or Avatar.ItemArmPose.PhoneSelfieFar;
             float goal;
             if (Lifted(want) && Lifted(_itemArmCur) && want != _itemArmCur)
             {

@@ -94,6 +94,29 @@ public static partial class HumanMeshBuilder
         return (eye.Y, Mathf.Abs(eye.X));
     }
 
+    /// <summary>
+    /// Where a fursuit's near-the-viewer eye is, for the phone camera (#2178): in the head bone's own space (author space, the bone's axes
+    /// are the head's side, up and front times its length), the way the eye faces, and the face grid's unit (1/16 of the band) in the same space.
+    /// <paramref name="right"/> is the figure's right eye. Taken from the rest rig: the bone-local numbers do not depend on its size.
+    /// </summary>
+    internal static (Vector3 Eye, Vector3 Normal, float Unit) FurEye(Physique shape, Avatar.Face.FaceGenome face, bool right)
+    {
+        var rig = RestRig;
+        var head = new Head(rig, ShoulderLine(rig), shape.Head, shape.Jaw, shape.Dome, shape.Fur);
+        float len = (rig.HeadTop - rig.HeadBase).Length();
+        float spacing = 3.3f + 0.35f * Mathf.Clamp(face.EyeSpacing, 0, 3);
+        float eyeY = 6.9f + 0.45f * Mathf.Clamp(face.EyeHeight, 0, 3);
+        float u = (8f - spacing) / 16f;
+        float height = 0.235f * (1f - eyeY / 16f);
+        float Angle(float k) => Mathf.DegToRad(Mathf.Lerp(156f, 24f, k));
+        var p = head.Point(height, Angle(right ? u : 1f - u), 0.010f);
+        Vector3 Local(Vector3 v) => new(v.Dot(head.Side), v.Dot(head.UpAxis), v.Dot(head.Fwd));
+        var radial = p - head.Centre(height);
+        radial -= head.UpAxis * radial.Dot(head.UpAxis);
+        float width = (head.Point(height, Angle(0f)) - head.Point(height, Angle(1f))).Length() * 1.06f;
+        return (Local(p - rig.HeadBase) / len, Local(radial.Normalized()), width / 16f / len);
+    }
+
     // ---- the head's species parts ----
 
     private readonly partial struct Head

@@ -82,6 +82,10 @@ public enum ItemArmPose
     PhoneRaised,
     /// <summary>A selfie (#889): the phone held up and out at arm's length in the right hand, the left arm loose, the head tipped toward it.</summary>
     PhoneSelfie,
+    /// <summary>A selfie in a fursuit (#2178): the same, the arm straight out to its full reach, so the lens takes in the whole big head and its ears.</summary>
+    PhoneSelfieFar,
+    /// <summary>The open phone in a fursuit (#2178): as <see cref="PhoneOpen"/>, the head tipped down to look at it.</summary>
+    PhoneOpenDown,
 }
 
 /// <summary>Colours for one figure. Kept separate so riders can be told apart at distance.</summary>
@@ -383,7 +387,7 @@ public static partial class HumanMeshBuilder
     /// </summary>
     private static Rig ApplyArms(Rig rig, ItemArmPose arm, float blend) =>
         // the raised phone (#889) is the open phone lifted: its blend runs 0..1 into the open pose, 1..2 up to the face
-        arm is ItemArmPose.PhoneRaised or ItemArmPose.PhoneSelfie
+        arm is ItemArmPose.PhoneRaised or ItemArmPose.PhoneSelfie or ItemArmPose.PhoneSelfieFar
             ? ApplyArmsOnce(ApplyArmsOnce(rig, ItemArmPose.PhoneOpen, Mathf.Min(blend, 1f)), arm, blend - 1f)
             : ApplyArmsOnce(rig, arm, blend);
 
@@ -425,6 +429,7 @@ public static partial class HumanMeshBuilder
                 dir = new Vector3(0f, -0.4f, 1f); break;
             case ItemArmPose.Phone:
             case ItemArmPose.PhoneOpen:
+            case ItemArmPose.PhoneOpenDown:
                 // the right hand grips the phone's right edge in front of the chest, the left its other
                 // edge: a hand's width across folded, the open phone's 17 cm once it has opened (#889)
                 item = new(s * 0.07f, rig.Chest.Y - 0.06f, rig.Chest.Z + 0.27f);
@@ -443,6 +448,11 @@ public static partial class HumanMeshBuilder
                 item = new(s * 0.30f, rig.HeadBase.Y + 0.10f, rig.Chest.Z + 0.42f);
                 support = Reduce(rig.WristR, rest);
                 dir = new Vector3(s * 0.3f, 1f, 0.2f); break;
+            case ItemArmPose.PhoneSelfieFar:
+                // the arm straight out and up to the right, a hair short of its length (the elbow would stretch past it)
+                item = rig.ShoulderL + new Vector3(s * 0.25f, 0.22f, 0.95f).Normalized() * (UpperArmLength + ForearmLength) * 0.97f;
+                support = Reduce(rig.WristR, rest);
+                dir = new Vector3(s * 0.3f, 1f, 0.2f); break;
             default:   // Hold
                 item = new(s * 0.19f, rig.Waist.Y + 0.05f, rig.Waist.Z + 0.30f);
                 support = Reduce(rig.WristR, rest);
@@ -458,7 +468,8 @@ public static partial class HumanMeshBuilder
         var fore = (rig.WristL - rig.ElbowL).Normalized();
         // head down onto the stock: the crown tips forward a little; in a selfie it leans toward the phone
         var headTop = arm == ItemArmPose.ShoulderAim ? rig.HeadTop + new Vector3(0, -0.012f, 0.04f) * blend
-            : arm == ItemArmPose.PhoneSelfie ? rig.HeadTop + new Vector3(s * 0.05f, -0.012f, 0.01f) * blend
+            : arm is ItemArmPose.PhoneSelfie or ItemArmPose.PhoneSelfieFar ? rig.HeadTop + new Vector3(s * 0.05f, -0.012f, 0.01f) * blend
+            : arm == ItemArmPose.PhoneOpenDown ? rig.HeadTop + new Vector3(0f, -0.035f, 0.07f) * blend
             : rig.HeadTop;
         return rig with
         {

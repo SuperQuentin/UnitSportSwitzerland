@@ -67,6 +67,14 @@ public partial class PhoneProbe : Node
             me.LookYaw += Mathf.Pi;
             await Wait(0.6);
             Shot("phone_0c_zoom_face.png");
+            if (me.PhoneInEyes)
+            {
+                // what another player sees of an open phone in these eyes: a soft glint of its wallpaper (#2178)
+                me.ShowGlintForShot(0.8f);
+                await Wait(0.4);
+                Shot("fursuit_phone_eyes/glint.png");
+                me.ShowGlintForShot(0f);
+            }
             me.LookYaw -= Mathf.Pi;
             for (int i = 0; i < 9; i++) await Key(Godot.Key.Minus, 0.05);
             await Wait(0.8);
@@ -94,10 +102,21 @@ public partial class PhoneProbe : Node
         // open: the hinge, the camera onto the screen, then the full-screen picture
         await Press(PlayerInput.Phone, 0.25);
         Shot("phone_4_opening.png");
+        if (me.PhoneInEyes)
+        {
+            // a suit (#2178): the lens swings round and holds on the eye, the reflection large; a picture every 0.15 s
+            for (int i = 0; i < 16; i++)
+            {
+                Shot($"fursuit_phone_eyes/open_{i:D2}.png");
+                Log($"eyes {i}: fold {me.PhoneFold:F2} cover {me.PhoneCover:F2} backdrop {me.PhoneBackdropShown:F2}");
+                await Wait(0.15);
+            }
+        }
         await Wait(1.0);
         Check(phone.IsCovering, "Up again opens it and the screen covers the view");
         Check(me.PhoneState == FootPlayer.PhoneOpenState, $"open on the wire (state {me.PhoneState})");
         if (Platform.IsTouch) Check(me.PhoneCover > 0f, $"touch: Home is seen square on, enlarged ({me.PhoneCover:F2})");
+        else if (me.PhoneInEyes) Check(me.PhoneCover >= 1f, $"in a suit the lens is held on the eye ({me.PhoneCover:F2})");
         else Check(me.PhoneCover == 0f, "home is seen in the hands, not square on");
         // the cursor over the screen: the free hand's index finger comes to point at it
         var mid = me.CameraOrNull is { } eye && me.PhoneModel is { } pm

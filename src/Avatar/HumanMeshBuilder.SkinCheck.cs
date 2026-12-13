@@ -107,7 +107,7 @@ public static partial class HumanMeshBuilder
         foreach (var arm in Enum.GetValues<ItemArmPose>())
             if (arm != ItemArmPose.None)
             {
-                poses.Add(($"arm {arm}", ApplyArms(RigFor(HumanPose.Standing), arm, arm is ItemArmPose.PhoneRaised or ItemArmPose.PhoneSelfie ? 2f : 1f)));
+                poses.Add(($"arm {arm}", ApplyArms(RigFor(HumanPose.Standing), arm, arm is ItemArmPose.PhoneRaised or ItemArmPose.PhoneSelfie or ItemArmPose.PhoneSelfieFar ? 2f : 1f)));
                 poses.Add(($"arm {arm} half", ApplyArms(GaitRig(1.6f, 0.4f), arm, 0.5f)));
             }
         poses.Add(("vr reach", ApplyVr(RigFor(HumanPose.Standing), new VrArms(new Vector3(0.3f, -0.1f, -0.5f), new Vector3(-0.2f, 0.2f, -0.4f)))));
