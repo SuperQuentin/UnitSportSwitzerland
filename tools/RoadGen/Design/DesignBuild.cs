@@ -11,7 +11,7 @@ public sealed record BuiltTile(RoadTile Tile, byte[] Bytes);
 
 /// <summary>How a design is built: the stage's block size (km per side, its halo a tile around) and the junction planner's mode.</summary>
 /// <param name="CellM">The cells a design is planned on (m, #2123), overriding its <see cref="DesignArea.CellM"/>; 1000 = the km tiles.</param>
-public sealed record DesignBuildOptions(int BlockSize = 6, bool NewJunctions = true, bool WriteJunctions = true, double? CellM = null);
+public sealed record DesignBuildOptions(int BlockSize = 6, bool NewJunctions = true, bool WriteJunctions = true, double? CellM = null, bool KerbParking = true);
 
 /// <summary>
 /// A design built in memory (#2069): <see cref="DesignCompiler.Compile"/> then the network stage over a <see cref="MemoryTileLoop"/>,
@@ -145,7 +145,7 @@ public sealed class DesignBuild
     /// <summary>The stage's options for an in-memory build: no paths, the design's cantons and border marks.</summary>
     public static TileRewriter.Options StageOptions(CompiledDesign compiled, DesignBuildOptions options) => new(
         BlockSize: options.BlockSize, NewJunctions: options.NewJunctions, WriteJunctions: options.WriteJunctions,
-        Cantons: compiled.Cantons, Decorate: compiled.Zones.MarkBorders, Profile: compiled.Design.RulesId);
+        Cantons: compiled.Cantons, Decorate: compiled.Zones.MarkBorders, KerbParking: options.KerbParking, Profile: compiled.Design.RulesId);
 
     /// <summary>
     /// <paramref name="edited"/> built from this build (#2077): only the roads the edit reaches are planned again, every other tile is

@@ -1694,8 +1694,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         // its lane's line: a bike box in front of it keeps cars back
         // (by its front: the line is where its bumper stops, not its middle, #854)
         float stopAt = toLine - 0.5f - CarFront - (car.LaneIndex >= 0 ? Mathf.Max(0f, approach.Lanes[car.LaneIndex].StopBehind) : 0f);
-        // (#2228) a left arrow gone dark: the left goes on its approach's green, permissive (OTM Book 12's protected-permissive left)
-        car.DarkArrow = aspect == SignalAspect.Off && site.Plan.Groups[car.Group].Kind == SignalGroupKind.LeftArrow;
+        // (#2228) a turn arrow gone dark: the turn goes on its approach's green, permissive, yielding to what crosses it (OTM Book 12's
+        // protected-permissive left; #2246's shared right arrow the same)
+        car.DarkArrow = aspect == SignalAspect.Off && site.Plan.Groups[car.Group].Kind is SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow;
         // (#2228: Ontario's flashing green, an advance green, is a go: HTA s. 144(12))
         if (aspect is SignalAspect.Green or SignalAspect.FlashingGreen or SignalAspect.FlashingAmber or SignalAspect.Off)
         {
