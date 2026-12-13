@@ -135,6 +135,28 @@ public static partial class TileRewriter
     /// <summary>The unlit middle stages of each signal written (#1176): their walkers' lines go with the signal's, no group (255).</summary>
     internal static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SignalPlan, List<(Vec2 A, Vec2 B)>> UnlitStages = new();
 
+    /// <summary>A shared-arrow plan's turns for the region report (#2246): an arrow green with its own ball is an advance, else a dual left.</summary>
+    private static void CountShared(SignalPlan plan, LayoutWriteStats stats)
+    {
+        bool any = false, brt = false;
+        for (int g = 0; g < plan.Groups.Count; g++)
+        {
+            var group = plan.Groups[g];
+            if (group.Kind == SignalGroupKind.RightArrow) { stats.SharedRightArrows++; any = true; }
+            if (group.Kind != SignalGroupKind.LeftArrow) continue;
+            any = true;
+            if (group.OwnHead) { stats.SharedBrtLefts++; brt = true; continue; }
+            int ball = plan.HeadsOf(group.Arm).Ball;
+            bool withBall = ball >= 0 && group.Intervals.Any(iv => iv.Aspect == SignalAspect.Green
+                && plan.Groups[ball].Intervals.Any(b => b.Aspect == SignalAspect.Green && b.From < iv.To - 0.05f && b.To > iv.From + 0.05f));
+            if (withBall) stats.SharedAdvanceLefts++;
+            else stats.SharedDualLefts++;
+        }
+        if (brt) stats.SharedBrtJunctions++;
+        if (any) stats.SharedProtected++;
+        else stats.SharedPermissive++;
+    }
+
     private static SignalPlan? WriteSignals(JunctionPlan jp, RoadGenResult result, Dictionary<TileId, List<RoadSignal>> signals,
         Dictionary<TileId, List<RoadApproach>> approaches, Cantons? cantons, SignalStats signalStats, LayoutWriteStats stats,
         Dictionary<TileId, List<RoadPointProp>> signs, Func<Vec2, bool> clear, Func<Vec2, bool>? building = null,
@@ -296,6 +318,7 @@ public static partial class TileRewriter
         stats.RiderRights += plan.Groups.Count(g => g is { Kind: SignalGroupKind.Bike, Moves: SignalMoves.Right });
         stats.RiderBoxes += Enumerable.Range(0, arms.Count).Count(k => arms[k].RiderBox && plan.Groups.Any(g => g.Kind == SignalGroupKind.Bike && g.Arm == k && g.Moves == SignalMoves.Left));
         stats.RiderBoxAll += plan.Groups.Count(SignalPlan.BoxRiders);
+        if (plan.Timing.SharedArrows) CountShared(plan, stats);
         plan.PoleColour = farSide ? SignalPoleColour.Galvanised : PoleColour(canton);
         plan.FarSide = farSide;
 
