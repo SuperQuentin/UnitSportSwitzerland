@@ -33,11 +33,13 @@ public static class ForkPlanner
 
     public sealed class Stats
     {
-        public int Splits, Merges, Chevrons, Crowded, Ramps, NoGore;
+        public int Splits, Merges, Gores, Chevrons, Ramps, NoGore;
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
-            $"    motorway forks (#2244): {Splits:N0} splits and {Merges:N0} merges with their gores, {Chevrons:N0} chevrons; left as they were: a ramp with its added lane {Ramps:N0}, three or more roads at the node {Crowded:N0}, no room for a gore {NoGore:N0}\n");
+            $"    motorway forks (#2244): {Splits:N0} splits and {Merges:N0} merges, {Gores:N0} gores between their roads, {Chevrons:N0} chevrons; left as they were: a node with a ramp's added lane {Ramps:N0}, two roads with no gore between them (overlapping, never apart) {NoGore:N0}\n");
     }
+
+    private static readonly bool Dbg = Environment.GetEnvironmentVariable("RAMP_DEBUG") is not null;
 
     private static bool IsRoad(RoadSegment s) =>
         s.Class is RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp && s.Attributes.OneWay != 0 && s.PointCount >= 2
@@ -70,22 +72,32 @@ public static class ForkPlanner
                     near.Add(j);
                 }
                 if (near.Count < 2) continue;
-                if (near.Count > 2) { stats.Crowded++; continue; }
-                if (ramps.Handles(roads[near[0]]) || ramps.Handles(roads[near[1]]) || ramps.Handles(roads[u])) { stats.Ramps++; continue; }
-                // which branch is on the left of travel: their points a little way from the node, in u's frame
+                if (Dbg) Console.Error.WriteLine(string.Create(CultureInfo.InvariantCulture, $"[fork] {(split ? "split" : "merge")} at ({node.X:F0},{node.Z:F0}) {roads[u].Class} {roads[u].Width:F1}: {string.Join(", ", near.Select(j => string.Create(CultureInfo.InvariantCulture, $"{roads[j].Class} {roads[j].Width:F1} {(split ? pts[j][0] : pts[j][^1]).X:F0},{(split ? pts[j][0] : pts[j][^1]).Z:F0}")))}"));
+                if (ramps.Handles(roads[u]) || near.Any(j => ramps.Handles(roads[j]))) { stats.Ramps++; continue; }
+                // the roads from left to right of travel: their points a little way from the node, in u's frame
                 double Side(int j)
                 {
                     var p = AtFromNode(pts[j], split, SideProbe);
                     return (p.X - node.X) * -fz + (p.Z - node.Z) * fx;   // + right of travel
                 }
-                int left = near[0], right = near[1];
-                if (Side(left) > Side(right)) (left, right) = (right, left);
-                if (Fork(roads[u], pts[u], roads[left], pts[left], roads[right], pts[right], split, paint, areas, stats))
+                var order = near.OrderBy(Side).ToList();
+                // u's lanes shared out among them from the left (in proportion when theirs do not add up to u's)
+                var (_, _, _, uLanes) = RampPlanner.Layout(roads[u]);
+                int sum = order.Sum(j => RampPlanner.Layout(roads[j]).Lanes);
+                int gores = 0, leftLanes = 0;
+                for (int k = 0; k + 1 < order.Count; k++)
                 {
-                    if (split) stats.Splits++;
-                    else stats.Merges++;
+                    leftLanes += RampPlanner.Layout(roads[order[k]]).Lanes;
+                    double share = sum == uLanes ? leftLanes : uLanes * (double)leftLanes / Math.Max(1, sum);
+                    int l = order[k], r = order[k + 1];
+                    if (Fork(roads[u], pts[u], roads[l], pts[l], roads[r], pts[r], split, share, paint, areas, stats)) gores++;
+                    else stats.NoGore++;
                 }
-                else stats.NoGore++;
+                if (gores == 0) continue;
+                CapLines(roads[u], pts[u], order.Select(j => (roads[j], pts[j])).ToList(), sum == uLanes, split, paint);
+                if (split) stats.Splits++;
+                else stats.Merges++;
+                stats.Gores += gores;
             }
         }
     }
@@ -104,7 +116,12 @@ public static class ForkPlanner
         return walk[^1];
     }
 
-    private static bool Fork(RoadSegment u, List<P3> up, RoadSegment l, List<P3> lp, RoadSegment r, List<P3> rp, bool split,
+    /// <summary>
+    /// The gore between two neighbouring roads at u's node, <paramref name="share"/> of u's lanes left of it: G on that lane line
+    /// at the node, the outline to both facing Randlinien, pavement to the physical nose, the chevrons. False when the two never
+    /// stand apart (overlapping pieces).
+    /// </summary>
+    private static bool Fork(RoadSegment u, List<P3> up, RoadSegment l, List<P3> lp, RoadSegment r, List<P3> rp, bool split, double share,
         List<RoadPaint> paint, List<RoadAreaProp> areas, Stats stats)
     {
         var (uHalf, uLaneRight, uLane, uLanes) = RampPlanner.Layout(u);
@@ -141,10 +158,11 @@ public static class ForkPlanner
             samples.Add((a, b, ap, bp, gap));
             if (gap >= RampPlanner.NoseGap || bAtEnd) break;
         }
-        if (samples.Count < 2 || samples[^1].PavedGap < RampPlanner.NoseGap * 0.5) return false;
+        if (Dbg) Console.Error.WriteLine(string.Create(CultureInfo.InvariantCulture, $"[fork]   samples {samples.Count}, gaps {string.Join(" ", samples.Where((_, i) => i % 4 == 0 || i == samples.Count - 1).Select(q => q.PavedGap.ToString("F1", CultureInfo.InvariantCulture)))}"));
+        // (a nose already at the roads' ends: the junction cap holds them apart, the gore lies in it)
+        if (samples.Count == 0 || samples[^1].PavedGap < RampPlanner.NoseGap * 0.5) return false;
 
-        // G: on the joining road's lane line where its lanes divide (in proportion when the two do not add up to its lanes)
-        double share = lLanes + rLanes == uLanes ? lLanes : uLanes * (double)lLanes / Math.Max(1, lLanes + rLanes);
+        // G: on the joining road's lane line where its lanes divide
         double divide = uLaneLeft + share * uLane;
         var node = split ? up[^1] : up[0];
         var (nx, nz) = RightNormal(up, split);
@@ -152,7 +170,7 @@ public static class ForkPlanner
 
         // the gore's axis from G through the middles of the facing lines
         var axis = RampPlanner.Chain.Of(new[] { g }.Concat(samples.Select(s => Mid(s.A, s.B))));
-        if (axis.P.Count < 3) return false;
+        if (axis.P.Count < 2) return false;
 
         // 1. pavement between the ribbons where they stand apart, up to the nose
         var v = new List<float>();
@@ -177,25 +195,9 @@ public static class ForkPlanner
             idx = new();
         }
 
-        // 2. the outline from G to each road's facing Randlinie, and the cap's other lines
+        // 2. the outline from G to each road's facing Randlinie
         Straight(paint, g, samples[0].A, (float)lEdge, 0, 0);
         Straight(paint, g, samples[0].B, (float)rEdge, 0, 0);
-        var uOff = (P3 p, double t) => (p.X + nx * t, p.Y, p.Z + nz * t);
-        var lStart = split ? lp[0] : lp[^1];
-        var rStart = split ? rp[0] : rp[^1];
-        var (lnx, lnz) = RightNormal(lp, !split);
-        var (rnx, rnz) = RightNormal(rp, !split);
-        P3 LOff(double t) => (lStart.X + lnx * t, lStart.Y, lStart.Z + lnz * t);
-        P3 ROff(double t) => (rStart.X + rnx * t, rStart.Y, rStart.Z + rnz * t);
-        Straight(paint, uOff(node, uLaneLeft - uEdge * 0.5), LOff(lLaneLeft - lEdge * 0.5), (float)lEdge, 0, 0);
-        Straight(paint, uOff(node, uLaneRight + uEdge * 0.5), ROff(rLaneRight + rEdge * 0.5), (float)rEdge, 0, 0);
-        if (lLanes + rLanes == uLanes)
-            for (int k = 1; k < uLanes; k++)
-            {
-                if (k == lLanes) continue;   // the lane line that becomes the gore at G
-                var to = k < lLanes ? LOff(lLaneLeft + k * lLane) : ROff(rLaneLeft + (k - lLanes) * rLane);
-                Straight(paint, uOff(node, uLaneLeft + k * uLane), to, PaintEmitter.LineWidth, PaintEmitter.HighSpeedDash, PaintEmitter.HighSpeedGap);
-            }
 
         // 3. chevrons from G toward the nose, each a V whose point is toward G
         var bounds = samples.Select(s => (S: axis.Project(Mid(s.A, s.B).X, Mid(s.A, s.B).Z).S,
@@ -242,6 +244,42 @@ public static class ForkPlanner
             ci = new();
         }
         return true;
+    }
+
+    /// <summary>
+    /// Across the junction cap between u and its roads (left to right): u's outer Randlinien to the outermost roads' and, when
+    /// the roads' lanes add up to u's, each Leitlinie to the lane line it becomes (the ones where two roads part are the gores').
+    /// </summary>
+    private static void CapLines(RoadSegment u, List<P3> up, List<(RoadSegment Seg, List<P3> Pts)> roads, bool conserved, bool split, List<RoadPaint> paint)
+    {
+        var node = split ? up[^1] : up[0];
+        var (nx, nz) = RightNormal(up, split);
+        var (_, uLaneRight, uLane, uLanes) = RampPlanner.Layout(u);
+        double uLaneLeft = uLaneRight - uLanes * uLane, uEdge = PaintEmitter.HighSpeedEdge(u.Class);
+        P3 UOff(double t) => (node.X + nx * t, node.Y, node.Z + nz * t);
+        P3 Off((RoadSegment Seg, List<P3> Pts) r, double t)
+        {
+            var end = split ? r.Pts[0] : r.Pts[^1];
+            var (rx, rz) = RightNormal(r.Pts, !split);
+            return (end.X + rx * t, end.Y, end.Z + rz * t);
+        }
+        var first = roads[0];
+        var last = roads[^1];
+        var (_, fRight, fLane, fLanes) = RampPlanner.Layout(first.Seg);
+        var (_, lRight, _, _) = RampPlanner.Layout(last.Seg);
+        float fEdge = PaintEmitter.HighSpeedEdge(first.Seg.Class), lEdge = PaintEmitter.HighSpeedEdge(last.Seg.Class);
+        Straight(paint, UOff(uLaneLeft - uEdge * 0.5), Off(first, fRight - fLanes * fLane - fEdge * 0.5), fEdge, 0, 0);
+        Straight(paint, UOff(uLaneRight + uEdge * 0.5), Off(last, lRight + lEdge * 0.5), lEdge, 0, 0);
+        if (!conserved) return;
+        int k = 0;
+        foreach (var r in roads)
+        {
+            var (_, rRight, rLane, rLanes) = RampPlanner.Layout(r.Seg);
+            for (int q = 1; q < rLanes; q++)
+                Straight(paint, UOff(uLaneLeft + (k + q) * uLane), Off(r, rRight - rLanes * rLane + q * rLane),
+                    PaintEmitter.LineWidth, PaintEmitter.HighSpeedDash, PaintEmitter.HighSpeedGap);
+            k += rLanes;
+        }
     }
 
     /// <summary>The right normal of travel at a road's start (<paramref name="atEnd"/> false) or end.</summary>
