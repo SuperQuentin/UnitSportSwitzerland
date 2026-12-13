@@ -105,6 +105,9 @@ carriageways are one end) and the ends into roads, then decides:
   a 4th section shows `SignalPlan.ArrowSection(state)` (off, amber, green; no red).
 - **The traffic**: on a green arrow the turn goes protected; on `Off` it turns on the ball and yields; an `OwnHead` left never
   yield-turns; centre-lane buses follow their transit group.
+- **Kerb-side bus lanes** (King St, Queens Ave) keep the ordinary rules: no transit group under Ontario's plan
+  (`OntarioScheme.CentreBus` is true only for a BRT road's arms), their buses on the cars' groups (JPTH bus paths by
+  `PathGroup`'s fallback, the JSON approach lanes by `LaneGroup`'s, when the arm has no bus transit group at all).
 - An odd shape (over four ends, two arriving arms at one end) keeps split phasing, every left permissive but a BRT road's.
 
 ### 3. Pedestrian crossovers: `PointPropType.Pxo` (13) point props
