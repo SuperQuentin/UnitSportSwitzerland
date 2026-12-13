@@ -424,6 +424,7 @@ public static partial class TileRewriter
         private readonly RoadHeights.Stats heightStats = new();
         private readonly RailingPlanner.Stats railings = new();
         private readonly RampPlanner.Stats ramps = new();
+        private readonly ForkPlanner.Stats forks = new();
         private readonly ParkingStats parkingStats = new();
         // one block's, made in Block: a session-long cache held every building tile it ever saw (#1425)
         private Footprints buildings = null!;
@@ -1126,6 +1127,8 @@ public static partial class TileRewriter
             var rampAreas = new List<RoadAreaProp>();
             // ... and the pavement they added, for what stands beside those lines (railings, #2197)
             var rampWidening = RampPlanner.Plan(allSegments, Get(paint, BlockFrame.Lines), rampAreas, paint.Values.ToList(), ramps);
+            // where a motorway, a branch or a ramp splits in two or two merge, with no lane added: the painted gore (#2244)
+            ForkPlanner.Plan(allSegments, Get(paint, BlockFrame.Lines), rampAreas, rampWidening, forks);
             var allTransitions = Placed(BlockFrame.Lines, transitionsOf.Where(kv => kv.Key != BlockFrame.Band).SelectMany(kv => kv.Value).ToList(), allSegments, netStats.LayoutWrite);   // (the band's: planned, never written)
             var allIslands = islands.Values.SelectMany(x => x).ToList();
             var allBridges = bikeBridges.Values.SelectMany(x => x).ToList();
@@ -1208,6 +1211,7 @@ public static partial class TileRewriter
             log(embankments.Format());
             log(railings.Format());
             log(ramps.Format().TrimEnd('\n'));
+            log(forks.Format().TrimEnd('\n'));
             log(parkingStats.Format());
             if (_plannerFailures > 0) log($"  junction planner: {_plannerFailures:N0} plans threw on degenerate geometry and fell back (see the [WARN] lines, #1427)");
             return new Stats(tilesRead, TilesWritten, junctionCount, written, dropped,
