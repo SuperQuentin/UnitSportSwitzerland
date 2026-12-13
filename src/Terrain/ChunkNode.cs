@@ -51,6 +51,9 @@ public partial class ChunkNode : Node3D
         if (_stops != null) _stops.Visible = Shows(TileLayers.Roads);
         if (_buildingInstance != null) _buildingInstance.Visible = Shows(TileLayers.Buildings);
         if (_siteInstance != null) _siteInstance.Visible = Shows(TileLayers.Buildings);
+        if (_villageCells != null)
+            foreach (var cell in _villageCells)
+                if (cell != null) cell.Visible = Shows(TileLayers.Buildings);
         if (_siteCranes != null) _siteCranes.Visible = Shows(TileLayers.Buildings);
         if (_cellInstances != null)
             foreach (var cell in _cellInstances) cell.Visible = Shows(TileLayers.Buildings);
@@ -472,6 +475,41 @@ public partial class ChunkNode : Node3D
         Swap(_siteInstance, mesh);
     }
 
+    private MeshInstance3D?[]? _villageCells;
+
+    /// <summary>
+    /// The tile's village dressing (#2267): gardens, fences, woodpiles, farmyards, one prop mesh per 250 m cell, each drawn to
+    /// <see cref="Village.VillageBuilder.DrawToM"/> from its own middle, dropped with the buildings. Null clears it.
+    /// </summary>
+    public void SetVillage(ArrayMesh?[]? cells)
+    {
+        if (_villageCells != null)
+            foreach (var old in _villageCells)
+            {
+                if (old == null) continue;
+                var mesh = old.Mesh;
+                old.Mesh = null;
+                mesh?.Dispose();
+                old.QueueFree();
+            }
+        _villageCells = null;
+        if (cells == null) return;
+        _villageCells = new MeshInstance3D?[cells.Length];
+        // the cell's half diagonal: a piece at its far corner is drawn to about DrawToM
+        float range = Village.VillageBuilder.DrawToM + Village.VillageBuilder.CellM * 0.71f;
+        for (int c = 0; c < cells.Length; c++)
+        {
+            if (cells[c] is not { } mesh) continue;
+            var instance = new MeshInstance3D
+            {
+                Name = $"Village{c}", Mesh = mesh, Visible = Shows(TileLayers.Buildings),
+                VisibilityRangeEnd = range, VisibilityRangeEndMargin = 20f,
+            };
+            AddChild(instance);
+            _villageCells[c] = instance;
+        }
+    }
+
     /// <summary>
     /// The tile has left the building ring (#553): its building mesh goes. The trees and the water,
     /// committed with the buildings, stay: they are drawn far past it.
@@ -480,6 +518,7 @@ public partial class ChunkNode : Node3D
     {
         ClearCells();
         SetSites(null);
+        SetVillage(null);
         if (_buildingInstance?.Mesh is not { } mesh) return;
         _buildingInstance.Mesh = null;
         mesh.Dispose();
@@ -1101,6 +1140,7 @@ public partial class ChunkNode : Node3D
     {
         ClearCells();
         ClearRoadCells();
+        SetVillage(null);
         NearTrees.Unregister(this);
         foreach (var instance in new[] { _meshInstance, _roadInstance, _buildingInstance, _siteInstance, _waterInstance })
         {
