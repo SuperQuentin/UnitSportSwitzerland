@@ -19,6 +19,7 @@ using UnitSport.Tools.RoadGen.Geometry;
 /// <param name="LadderCrosswalk">A crosswalk's bars are closed by a transverse line on each side (a ladder).</param>
 /// <param name="GiveWayStopBar">Where the Swiss paint a give-way row of teeth, a stop bar this wide (the minor road's STOP,
 /// <c>OtmSigns.Translate</c>); 0 keeps the teeth.</param>
+/// <param name="CrossingBar">A crosswalk's bar across the road, m; <see cref="CrossingGap"/> the clear space between two.</param>
 public sealed record MarkingRules(
     float LineWidth,
     uint CentreRgba,
@@ -28,7 +29,8 @@ public sealed record MarkingRules(
     float RuralDash, float RuralGap,
     uint RiderAndCrossingRgba,
     bool LadderCrosswalk,
-    float GiveWayStopBar)
+    float GiveWayStopBar,
+    float CrossingBar, float CrossingGap)
 {
     /// <summary>
     /// Ontario's centre-line yellow: OTM Book 11 s. 3.2 "traffic yellow" road paint, a deeper amber than the Swiss signal
@@ -49,13 +51,16 @@ public sealed record MarkingRules(
         RuralDash: 3f, RuralGap: 6f,
         RiderAndCrossingRgba: PaintEmitter.Yellow,
         LadderCrosswalk: false,
-        GiveWayStopBar: 0);
+        GiveWayStopBar: 0,
+        // SSV Art. 77 / Bern Normalien: 50 cm bars, 50 cm gaps
+        CrossingBar: 0.5f, CrossingGap: 0.5f);
 
     /// <summary>
     /// Ontario (OTM Book 11, 2000 and its 2021 update; MUTCDC Part C): 10 cm lines (s. 3.2.1), a yellow centre line
     /// (s. 3.3.1), two 10 cm solid yellow lines 10 cm apart where passing is barred (s. 3.3.2), broken lines 3 m / 6 m in
     /// towns and 3 m / 9 m outside (s. 3.2.2), white bike lines (OTM Book 18 s. 4.3), ladder crosswalks (s. 4.3.4), a
-    /// 45 cm stop bar at a STOP (s. 4.2: 30-60 cm).
+    /// 45 cm stop bar at a STOP (s. 4.2: 30-60 cm), ladder bars 60 cm wide 60 cm apart (OTM Book 15 s. 6.2.4.5, Fig. 12;
+    /// O.Reg. 402/15 s. 8(3): 45-60 cm each).
     /// </summary>
     public static readonly MarkingRules Ontario = new(
         LineWidth: 0.10f,
@@ -65,7 +70,8 @@ public sealed record MarkingRules(
         RuralDash: 3f, RuralGap: 9f,
         RiderAndCrossingRgba: PaintEmitter.White,
         LadderCrosswalk: true,
-        GiveWayStopBar: 0.45f);
+        GiveWayStopBar: 0.45f,
+        CrossingBar: 0.6f, CrossingGap: 0.6f);
 
     /// <summary>The row of a marking set.</summary>
     public static MarkingRules Of(MarkingSet set) => set == MarkingSet.OntarioOtm ? Ontario : Swiss;
