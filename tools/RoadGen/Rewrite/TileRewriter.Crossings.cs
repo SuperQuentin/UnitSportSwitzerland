@@ -15,7 +15,7 @@ using UnitSport.Tools.RoadGen.Network;
 public static partial class TileRewriter
 {
     /// <summary>Bars 0.50 m wide at 0.50 m gaps, along the arm 3 m deep, a stop line's width clear of the cars' line.</summary>
-    private const double ZebraBar = 0.5, ZebraGap = 0.5, ZebraDepth = 3.0, ZebraClear = 0.3;
+    private const double ZebraDepth = 3.0, ZebraClear = 0.3;
 
     /// <summary>A crossing beside a tight corner turns at most this far from square to the arm (#700, the user's cap), radians.</summary>
     private const double MaxCrossingSkew = Math.PI / 6;
@@ -37,6 +37,9 @@ public static partial class TileRewriter
         double pathR = Strip(rightSide), pathL = Strip(leftSide);
         double s1 = stopAt - ZebraClear, s0 = s1 - ZebraDepth;
         if (s0 < 0.2) return;
+        // the bars and gaps of the tile's marking rules (#2242: Ontario's ladder 0.6 / 0.6 m, the Swiss zebra 0.5 / 0.5 m)
+        var marking = MarkingRules.For(source.Tile);
+        double bar = marking.CrossingBar, barGap = marking.CrossingGap;
         var verts = new List<float>();
         var index = new List<ushort>();
         void Quad(double a0, double a1, double l0, double l1, float lift)
@@ -62,15 +65,15 @@ public static partial class TileRewriter
         // bars only where the walkers cross traffic (#700, the user's rule): the carriageway and a path, not a verge or buffer
         // (grass, or its paved cut) nor a refuge island (gap)
         static bool OnPath(RoadSide s, double d) => d >= s.VergeDm / 10.0 && d <= (s.VergeDm + s.BikeDm) / 10.0;
-        for (double l = start; l + ZebraBar <= end + 1e-6; l += ZebraBar + ZebraGap)
+        for (double l = start; l + bar <= end + 1e-6; l += bar + barGap)
         {
-            double centre = l + ZebraBar * 0.5;
+            double centre = l + bar * 0.5;
             if (centre > hi && !OnPath(rightSide, centre - hi) || centre < lo && !OnPath(leftSide, lo - centre)) continue;
             if (gap is { } g && centre > g.From && centre < g.To) continue;
             float lift = centre > hi ? RoadStreetSection.HeightAt(rightSide, (float)(centre - hi))
                 : centre < lo ? RoadStreetSection.HeightAt(leftSide, (float)(lo - centre)) : 0f;
             double shift = Shift(centre);
-            Quad(s0 - shift, s1 - shift, l, l + ZebraBar, lift);
+            Quad(s0 - shift, s1 - shift, l, l + bar, lift);
         }
         if (verts.Count == 0) return;
         // the kerbs either side are sloped where the walkers cross (#711): the bars' stretch of the street, and the mouth when they

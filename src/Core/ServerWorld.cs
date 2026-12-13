@@ -166,6 +166,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 () => generatedWorld || !GeneratedOff(args));
         if (leaves != null)
         {
+            // the region's venues and mapped shops (#2229), as every client loads them
+            Interiors.RegionLiving.Load(TerrainPaths.FindLeafDir());
             _earth = new Terrain.Earth.EarthWorld(leaves, origin) { BuildMeshes = false, CommitBudgetMs = commitBudgetMs };
             // what its tiles hold by name: the leaves' stand-ins over the region's files (interiors, the dressing services)
             _earth.Content = _earth.Source(source);
@@ -246,6 +248,13 @@ public partial class ServerWorld : Node3D, IOriginContainer
         AddChild(_npcs = World.RaceNpcs.CreateServer(_spawner, _players));
         // bots (#837): bodies the server runs itself, through the same spawner
         AddChild(Bots.BotDirector.CreateServer(_spawner, _players));
+        // on the leaves a bot's route is the leaves' roads (#2239: London's), as a race's below
+        if (_earth is { } botEarth)
+            Bots.BotDriving.LeafRoads = key =>
+            {
+                botEarth.Leaves.Reach(key);
+                return botEarth.Leaves.Get(key)?.Roads;
+            };
 
         // vehicles standing in the world; the server spawns and removes them for everyone
         _vehicles = Vehicles.VehicleManager.Create(this, null, origin);
@@ -286,8 +295,10 @@ public partial class ServerWorld : Node3D, IOriginContainer
         {
             var transitPlayers = _players;
             World.TransitService.Create(this, () => transitPlayers.GetChildren().OfType<Player.FootPlayer>());
+            World.TrainService.Create(this, () => transitPlayers.GetChildren().OfType<Player.FootPlayer>());
         }
         if (World.TransitCheck.Role == "server") AddChild(new World.TransitCheck("server", () => null));
+        if (World.BoardCheck.Role == "server") AddChild(new World.BoardCheck("server", () => null));
         if (World.TrafficNetCheck.Role == "server") AddChild(new World.TrafficNetCheck("server", () => null));
         // a replicated-traffic bandwidth prototype (#2062 phase 1, tools/trafficnetproto.sh)
         if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: true));
@@ -659,6 +670,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // the landings this server uses (#377), whatever its chunk directory holds
         if (World.Landings.Current is { } landings && (landings.Landings.Count > 0 || landings.Jetties.Count > 0))
             _streamer.LandingsOverride = System.Text.Encoding.UTF8.GetBytes(landings.ToJson());
+        // the other regions' places with the chunk folder's (#2236)
+        _streamer.PlacesOverride = _placesOverride;
         if (ParseStreamBandwidth() is { } megabytesPerSecond)
         {
             _streamer.BytesPerSecondPerPeer = (int)(megabytesPerSecond * 1024 * 1024);
@@ -990,21 +1003,26 @@ public partial class ServerWorld : Node3D, IOriginContainer
     private static bool InRegion(Terrain.Leaves.EarthLeaves leaves, Terrain.Format.CubeKey key) =>
         leaves.IsReal(key) || (leaves.IsFixture && leaves.Has(key));
 
+    /// <summary>The merged place index served in place of the chunk folder's file (#2236); null when the file is the whole index.</summary>
+    private byte[]? _placesOverride;
+
     /// <summary>
-    /// Reads places.json from the chunk directory. Absent is not fatal — chat still works,
-    /// only /city and /tpall report that the index was never built.
+    /// Reads places.json from the chunk directory, with the places of every other region published beside the leaves
+    /// (#2236: London's, so /city london works and every client's search lists it). Absent is not fatal — chat still
+    /// works, only /city and /tpall report that the index was never built.
     /// </summary>
-    private static PlaceIndex? LoadPlaces()
+    private PlaceIndex? LoadPlaces()
     {
-        string path = System.IO.Path.Combine(TerrainPaths.FindChunkDir(), PlaceIndex.FileName);
-        if (!System.IO.File.Exists(path))
+        var index = PlaceIndex.Gather(TerrainPaths.FindChunkDir(), TerrainPaths.FindRegionDirs(), out int added,
+            (path, e) => GD.PushWarning($"[server] {path} could not be read: {e.Message}"));
+        if (index is null)
         {
             GD.PushWarning($"[server] {PlaceIndex.FileName} not found; /city and /tpall disabled");
             return null;
         }
 
-        var index = PlaceIndex.FromJson(System.IO.File.ReadAllText(path));
-        GD.Print($"[server] {index.Places.Count} places available to /city");
+        if (added > 0) _placesOverride = System.Text.Encoding.UTF8.GetBytes(index.ToJson());
+        GD.Print($"[server] {index.Places.Count} places available to /city{(added > 0 ? $" ({added} from the other regions beside the leaves)" : "")}");
         return index;
     }
 }

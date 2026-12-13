@@ -62,6 +62,13 @@ public sealed class BuildingTile
 {
     public TileId Id { get; init; }
     public required List<Building> Buildings { get; init; }
+
+    /// <summary>
+    /// The rules profile of the leaf the tile came from (#2216, <see cref="CubeLeaf.Profile"/>): not in the tile's bytes, set
+    /// as a leaf's buildings are read. The builders take their house catalogue from it (<c>RulesProfile.Of(Profile).Houses</c>);
+    /// Switzerland for an LV95 tile.
+    /// </summary>
+    public RulesProfileId Profile { get; set; }
 }
 
 public static class BuildingFormat

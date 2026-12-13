@@ -32,7 +32,7 @@ public static class OsmOverlay
     /// <summary>How far to look for the partner carriageway of a divided line.</summary>
     private const double PartnerSearchM = 40.0;
 
-    private static readonly HashSet<string> TagKeys =
+    internal static readonly HashSet<string> TagKeys =
     [
         "highway", "railway", "area", "oneway", "junction", "lanes", "lanes:forward", "lanes:backward", "width",
         "sidewalk", "sidewalk:left", "sidewalk:right", "sidewalk:both",
@@ -45,6 +45,9 @@ public static class OsmOverlay
         "destination:lanes", "destination:lanes:forward", "destination:lanes:backward",
         // bus lanes (#1107): every scheme OsmBusLanes reads; a trolleybus's wires along the way
         .. OsmBusLanes.Keys, "trolley_wire",
+        // kerbside parking (#2258): the current scheme and the older parking:lane one
+        "parking:left", "parking:right", "parking:both", "parking:lane:left", "parking:lane:right", "parking:lane:both",
+        "parking:left:orientation", "parking:right:orientation", "parking:both:orientation",
     ];
 
     private static readonly HashSet<string> IgnoredHighways =
@@ -65,7 +68,7 @@ public static class OsmOverlay
         string SidewalkLeft, string SidewalkRight, string CyclewayLeft, string CyclewayRight,
         string TurnFwd, string TurnBwd, bool Roundabout, bool Tram, string MaxSpeedFwd = "", string MaxSpeedBwd = "",
         string BikeFwd = "", string BikeBwd = "", string DestFwd = "", string DestBwd = "", string DestLanesFwd = "", string DestLanesBwd = "",
-        string BusLeft = "", string BusRight = "", string TrolleyWire = "");
+        string BusLeft = "", string BusRight = "", string TrolleyWire = "", string ParkingLeft = "", string ParkingRight = "");
 
     public sealed record Conflict(string Uuid, int Part, double From, double To, long Way, double E, double N, string Reason);
 
@@ -394,7 +397,7 @@ public static class OsmOverlay
         Roundabout = fwd.Roundabout && bwd.Roundabout,
     };
 
-    private static Row MakeRow(TlmLine line, OsmWay w, bool same, double from, double to, ReadOnlySpan<bool> tram)
+    internal static Row MakeRow(TlmLine line, OsmWay w, bool same, double from, double to, ReadOnlySpan<bool> tram)
     {
         var t = w.Tags;
         string hw = t.GetValueOrDefault("highway", "");
@@ -452,7 +455,27 @@ public static class OsmOverlay
             same ? fwdDest : bwdDest, same ? bwdDest : fwdDest, same ? fwdDestLanes : bwdDestLanes, same ? bwdDestLanes : fwdDestLanes,
             bl, br,
             // trolleybus wires (#1107): yes 1, no 0, unknown empty
-            t.GetValueOrDefault("trolley_wire") switch { "yes" => "1", "no" => "0", _ => "" });
+            t.GetValueOrDefault("trolley_wire") switch { "yes" => "1", "no" => "0", _ => "" },
+            // kerbside parking (#2258), per side of the way, swapped against TLM's drawing
+            same ? Parking(t, "left") : Parking(t, "right"), same ? Parking(t, "right") : Parking(t, "left"));
+    }
+
+    /// <summary>
+    /// OSM's kerbside parking on one side of the way (#2258), as one word: <c>lane</c>/<c>street_side</c>/<c>on_kerb</c>/... with
+    /// its orientation (<c>parallel</c>, <c>diagonal</c>, <c>perpendicular</c>) where tagged, <c>no</c>, <c>separate</c>, or empty
+    /// where unmapped. The current scheme (<c>parking:&lt;side&gt;=lane</c> + <c>parking:&lt;side&gt;:orientation</c>) first, then
+    /// the older <c>parking:lane:&lt;side&gt;=parallel|diagonal|perpendicular|no_parking|...</c>.
+    /// </summary>
+    internal static string Parking(Dictionary<string, string> t, string side)
+    {
+        string? v = t.GetValueOrDefault($"parking:{side}") ?? t.GetValueOrDefault("parking:both");
+        if (v is not null)
+        {
+            if (v is "no" or "separate") return v;
+            string? o = t.GetValueOrDefault($"parking:{side}:orientation") ?? t.GetValueOrDefault("parking:both:orientation");
+            return o is "parallel" or "diagonal" or "perpendicular" ? o : v;
+        }
+        return t.GetValueOrDefault($"parking:lane:{side}") ?? t.GetValueOrDefault("parking:lane:both") ?? "";
     }
 
     private static string Int(string? v) => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n.ToString(CultureInfo.InvariantCulture) : "";
@@ -469,20 +492,21 @@ public static class OsmOverlay
 
     public const string Header = "uuid\tpart\tfrom_m\tto_m\tosm_way\tdir\thighway\toneway\tlanes\tlanes_fwd\tlanes_bwd\twidth"
         + "\tsidewalk_left\tsidewalk_right\tcycleway_left\tcycleway_right\tturn_lanes_fwd\tturn_lanes_bwd\troundabout\ttram\tmaxspeed_fwd\tmaxspeed_bwd\tbicycle_lanes_fwd\tbicycle_lanes_bwd"
-        + "\tdestination_fwd\tdestination_bwd\tdestination_lanes_fwd\tdestination_lanes_bwd\tbus_left\tbus_right\ttrolley_wire";
+        + "\tdestination_fwd\tdestination_bwd\tdestination_lanes_fwd\tdestination_lanes_bwd\tbus_left\tbus_right\ttrolley_wire\tprofile\tparking_left\tparking_right";
 
     public static string Format(List<Row> rows, string pbfName, string tlmName, double minE, double minN, double maxE, double maxN)
     {
         var sb = new StringBuilder();
         sb.Append(CultureInfo.InvariantCulture,
-            $"# osm_overlay v6 osm={pbfName} tlm={tlmName} bbox={minE:F0},{minN:F0},{maxE:F0},{maxN:F0} (c) OpenStreetMap contributors, ODbL\n");
+            $"# osm_overlay v8 osm={pbfName} tlm={tlmName} bbox={minE:F0},{minN:F0},{maxE:F0},{maxN:F0} (c) OpenStreetMap contributors, ODbL\n");
         sb.Append(Header).Append('\n');
         foreach (var r in rows)
             sb.Append(CultureInfo.InvariantCulture,
                 $"{r.Uuid}\t{r.Part}\t{r.From:F1}\t{r.To:F1}\t{r.Way}\t{(r.SameDir ? '+' : '-')}\t{Clean(r.Highway)}\t{r.OneWay}\t{r.Lanes}\t{r.LanesFwd}\t{r.LanesBwd}\t{r.Width}"
                 + $"\t{Clean(r.SidewalkLeft)}\t{Clean(r.SidewalkRight)}\t{Clean(r.CyclewayLeft)}\t{Clean(r.CyclewayRight)}"
                 + $"\t{Clean(r.TurnFwd)}\t{Clean(r.TurnBwd)}\t{(r.Roundabout ? 1 : 0)}\t{(r.Tram ? 1 : 0)}\t{r.MaxSpeedFwd}\t{r.MaxSpeedBwd}\t{Clean(r.BikeFwd)}\t{Clean(r.BikeBwd)}"
-                + $"\t{Clean(r.DestFwd)}\t{Clean(r.DestBwd)}\t{Clean(r.DestLanesFwd)}\t{Clean(r.DestLanesBwd)}\t{r.BusLeft}\t{r.BusRight}\t{r.TrolleyWire}\n");
+                + $"\t{Clean(r.DestFwd)}\t{Clean(r.DestBwd)}\t{Clean(r.DestLanesFwd)}\t{Clean(r.DestLanesBwd)}\t{r.BusLeft}\t{r.BusRight}\t{r.TrolleyWire}"
+                + $"\t\t{Clean(r.ParkingLeft)}\t{Clean(r.ParkingRight)}\n");   // (v7's profile column: designs only, empty here)
         return sb.ToString();
     }
 

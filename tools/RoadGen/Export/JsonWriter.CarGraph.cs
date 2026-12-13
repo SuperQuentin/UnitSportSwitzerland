@@ -89,6 +89,8 @@ public static partial class JsonWriter
             public int Signal = -1, Group = -1;
             public SignalMoves Move;
             public bool GiveWay;
+            /// <summary>The control of the road end it leaves (#2231, <c>JCTL</c>): stops, first to arrive, turns on red, timed bans.</summary>
+            public RoadEndControl? Control;
             /// <summary>A road lane's offset right of its travel from the centreline at its start and end (joins match on them).</summary>
             public double StartOffset, EndOffset;
             /// <summary>A plain road lane: eased onto the path it joins and off the one it comes from.</summary>
@@ -276,6 +278,7 @@ public static partial class JsonWriter
                     int best = NearestLane(into, l => l.EndOffset, p.From.Offset, atEnd: true);
                     if (best >= 0) Join(best, lane);
                     _lanes[lane].GiveWay = _lanes[lane].Signal < 0 && YieldsAt(f.Seg, f.AtEnd);
+                    _lanes[lane].Control = ControlAt(f.Seg, f.AtEnd);
                 }
                 else if (_pathFrom[pi].Path >= 0)
                     // two cores back to back: every car path ending where this one starts, on its lane (by position)
@@ -356,7 +359,7 @@ public static partial class JsonWriter
                         var link = new GLane
                         {
                             Kind = "link", Junction = true, Pts = pts, Cum = Cumulative(pts), Move = move, From = ea.P, To = eb.P,
-                            GiveWay = YieldsAt(ea.Seg, ea.AtEnd), HalfWidth = 1.5f,
+                            GiveWay = YieldsAt(ea.Seg, ea.AtEnd), Control = ControlAt(ea.Seg, ea.AtEnd), HalfWidth = 1.5f,
                         };
                         link.OpenTo = link.Length;
                         int li = _lanes.Count;
@@ -466,6 +469,48 @@ public static partial class JsonWriter
             _lanes[from].Next.Add(to);
             _lanes[to].Prev.Add(from);
         }
+
+        /// <summary>
+        /// A lane's road-end control (#2231; <c>docs/notes/tools/junction-control.md</c>): written only where there is one, so a
+        /// region without any keeps its bytes.
+        /// </summary>
+        private void WriteControl(RoadEndControl c)
+        {
+            static string Camel(string s) => char.ToLowerInvariant(s[0]) + s[1..];
+            w.WriteStartObject("control");
+            w.WriteString("junction", Camel(c.Junction.ToString()));
+            w.WriteString("source", Camel(c.Source.ToString()));
+            w.WriteString("arm", Camel(c.Arm.ToString()));
+            if (c.StopBack > 0) Num("stopBack", c.StopBack);
+            if ((c.Flags & ArmFlags.RightOnRed) != 0) w.WriteBoolean("rightOnRed", true);
+            if ((c.Flags & ArmFlags.LeftOnRed) != 0) w.WriteBoolean("leftOnRed", true);
+            if ((c.Flags & ArmFlags.NoTurnOnRedSign) != 0) w.WriteBoolean("noTurnOnRedSign", true);
+            if (c.Bans is { Count: > 0 } bans)
+            {
+                w.WriteStartArray("bans");
+                foreach (var ban in bans)
+                {
+                    w.WriteStartObject();
+                    w.WriteNumber("moves", (int)ban.Moves);
+                    w.WriteStartArray("windows");
+                    foreach (var win in ban.Windows)
+                    {
+                        w.WriteStartObject();
+                        w.WriteNumber("days", win.Days);
+                        w.WriteNumber("from", win.From);
+                        w.WriteNumber("to", win.To);
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+            }
+            w.WriteEndObject();
+        }
+
+        private RoadEndControl? ControlAt(int seg, bool atEnd) =>
+            atEnd ? _segments[seg].Seg.Attributes.EndControl : _segments[seg].Seg.Attributes.StartControl;
 
         private bool YieldsAt(int seg, bool atEnd) =>
             (_segments[seg].Seg.Attributes.Flags & (atEnd ? RoadAttrFlags.YieldAtEnd : RoadAttrFlags.YieldAtStart)) != 0;
@@ -1086,6 +1131,7 @@ public static partial class JsonWriter
                 w.WriteNumber("group", l.Group);
                 w.WriteNumber("move", (int)l.Move);
                 w.WriteBoolean("giveWay", l.GiveWay);
+                if (l.Control is { } jc) WriteControl(jc);
                 w.WriteStartArray("conflicts");
                 foreach (var c in l.Conflicts)
                 {

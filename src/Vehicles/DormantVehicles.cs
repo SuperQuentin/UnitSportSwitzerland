@@ -110,6 +110,24 @@ public partial class DormantVehicles : Node3D, IOriginContainer
     private readonly List<TileId> _drop = new();
     private double _sinceCheck = CheckEvery;
 
+    // ---- the pooled bodies (#2258) ----------------------------------------------------------
+    // A street's kerbside cars (`VehicleSlot.Pooled`) are solid only near an anchor, as the trees' trunks are
+    // (`TreeColliders`): a Geneva or Lausanne 3 x 3 holds 4,000-5,000 kerbside bays against 500-750 lot bays, and one
+    // body each with the tile was a node storm on the main thread every time a tile came in.
+
+    /// <summary>A pooled car is solid within this of an anchor, or of where the anchor will be in <see cref="PoolAhead"/>.</summary>
+    private const float PoolM = 60f;
+    private const float PoolAhead = 1.5f;   // seconds of travel, the speed capped at 40 m/s
+    private const double PoolEvery = 0.1;
+    private const int PoolBudget = 24;   // bodies made in one pass
+
+    /// <summary>The live pooled bodies by slot (owner, ordinal): a tuple, so the 10 Hz pass allocates no key.</summary>
+    private readonly Dictionary<(string Owner, int Ordinal), DormantBody> _pooled = new();
+    private readonly HashSet<(string Owner, int Ordinal)> _poolWanted = new();
+    private readonly List<(string Owner, int Ordinal)> _poolGone = new();
+    private readonly List<Vector3> _poolAt = new();
+    private double _sincePool = PoolEvery;
+
     /// <param name="ground">The world's ground, flat or leaves (#1684): its anchors, collision and tile files (<see cref="IWorldGround.Content"/>).</param>
     public DormantVehicles(IWorldGround ground, WorldOrigin origin)
     {
@@ -515,6 +533,8 @@ public partial class DormantVehicles : Node3D, IOriginContainer
     /// </summary>
     public override void _Process(double delta)
     {
+        _sincePool += delta;
+        if (_sincePool >= PoolEvery) { _sincePool = 0; PoolNear(); }
         _sinceCheck += delta;
         if (_sinceCheck < CheckEvery) return;
         _sinceCheck = 0;
@@ -606,7 +626,7 @@ public partial class DormantVehicles : Node3D, IOriginContainer
         int slots = 0, bodies = 0;
         foreach (var (_, list) in _slots) slots += list.Count;
         foreach (var (_, list) in _solid) bodies += list.Count;
-        GD.Print($"[dormant] {_slots.Count} tiles, {slots} slots, {bodies} bodies, {GetChildCount()} nodes");
+        GD.Print($"[dormant] {_slots.Count} tiles, {slots} slots, {bodies} bodies (+{_pooled.Count} pooled), {GetChildCount()} nodes");
     }
 
     /// <summary>
@@ -854,7 +874,8 @@ public partial class DormantVehicles : Node3D, IOriginContainer
     /// </summary>
     private void Draw(TileId id)
     {
-        Clear(id);
+        // a redraw keeps the pooled bodies (#2258): freed here, the cars beside a player were ghosts until the next pass
+        Clear(id, keepPooled: true);
         if (!_slots.TryGetValue(id, out var slots)) return;
 
         // Every body of the tile, cars and lorries, in ONE list: the lorries' used to be stored and
@@ -877,20 +898,86 @@ public partial class DormantVehicles : Node3D, IOriginContainer
                 _awake.Add(KeyOf(s));
                 continue;
             }
-            if (LookOf(s) is not { } look) continue;
-            var body = new DormantBody
-            {
-                Slot = s,
-                Position = WorldOf(s),
-                Basis = new Basis(Vector3.Up, _origin.WorldYawInTile(s.Tile, s.Yaw)),
-            };
-            foreach (var (pose, shape) in look.Boxes)
-                body.AddChild(new CollisionShape3D { Shape = shape, Transform = pose });
-            AddChild(body);
-            bodies.Add(body);
+            // a kerbside car's body comes from the pool round the anchors (#2258)
+            if (s.Pooled) continue;
+            if (Body(s) is { } body) bodies.Add(body);
         }
         _solid[id] = bodies;
         DrawLooks(id);
+    }
+
+    /// <summary>One slot's solid boxes, added under this node; null when its look is unknown.</summary>
+    private DormantBody? Body(VehicleSlot s)
+    {
+        if (LookOf(s) is not { } look) return null;
+        var body = new DormantBody
+        {
+            Slot = s,
+            Position = WorldOf(s),
+            Basis = new Basis(Vector3.Up, _origin.WorldYawInTile(s.Tile, s.Yaw)),
+        };
+        foreach (var (pose, shape) in look.Boxes)
+            body.AddChild(new CollisionShape3D { Shape = shape, Transform = pose });
+        AddChild(body);
+        return body;
+    }
+
+    /// <summary>
+    /// Ten times a second: the pooled slots (#2258) within <see cref="PoolM"/> of an anchor, or of where it is heading, get
+    /// their bodies, at most <see cref="PoolBudget"/> a pass, and those left behind lose theirs. Distances only, no
+    /// allocation: the slots' keys are tuples and every list is reused.
+    /// </summary>
+    private void PoolNear()
+    {
+        _poolAt.Clear();
+        // off the Earth (#1850) no tile's fleet is near, as Restock decides
+        if (_ground.Origin?.Body is null or Core.BodyId.Earth)
+            foreach (var anchor in _ground.Anchors)
+            {
+                if (!IsInstanceValid(anchor) || !anchor.IsInsideTree()) continue;
+                var at = anchor.GlobalPosition;
+                _poolAt.Add(at);
+                var v = anchor switch
+                {
+                    CharacterBody3D c => c.Velocity,
+                    RigidBody3D r => r.LinearVelocity,
+                    _ => Vector3.Zero,
+                } with { Y = 0 };
+                if (v.LengthSquared() > 4f) _poolAt.Add(at + v.LimitLength(40f) * PoolAhead);
+            }
+
+        _poolWanted.Clear();
+        int made = 0;
+        const float reach2 = PoolM * PoolM;
+        if (_poolAt.Count > 0)
+            foreach (var (_, slots) in _slots)
+                foreach (var s in slots)
+                {
+                    if (!s.Pooled) continue;
+                    var p = WorldOf(s);
+                    bool near = false;
+                    foreach (var a in _poolAt)
+                        if ((p - a).LengthSquared() <= reach2) { near = true; break; }
+                    if (!near) continue;
+                    var key = (s.Owner, s.Ordinal);
+                    if (_pooled.ContainsKey(key)) { _poolWanted.Add(key); continue; }
+                    if (made >= PoolBudget) continue;
+                    // awake, or its vehicle still in the world: no dormant body (as Draw decides)
+                    if (_awake.Contains(KeyOf(s)) || VehicleManager.Instance?.GetNodeOrNull(s.NodeName) != null) continue;
+                    if (Body(s) is not { } body) continue;
+                    _pooled[key] = body;
+                    _poolWanted.Add(key);
+                    made++;
+                }
+
+        _poolGone.Clear();
+        foreach (var (key, _) in _pooled)
+            if (!_poolWanted.Contains(key)) _poolGone.Add(key);
+        foreach (var key in _poolGone)
+        {
+            _pooled[key].QueueFree();
+            _pooled.Remove(key);
+        }
     }
 
     /// <summary>
@@ -1012,12 +1099,21 @@ public partial class DormantVehicles : Node3D, IOriginContainer
     /// </summary>
     private void Forget(TileId id, string key)
     {
-        if (!_solid.TryGetValue(id, out var bodies)) return;
-        for (int i = bodies.Count - 1; i >= 0; i--)
+        if (_solid.TryGetValue(id, out var bodies))
+            for (int i = bodies.Count - 1; i >= 0; i--)
+            {
+                if (KeyOf(bodies[i].Slot) != key) continue;
+                bodies[i].QueueFree();
+                bodies.RemoveAt(i);
+                DrawLooks(id);
+                return;
+            }
+        // a kerbside car (#2258): its body is the pool's, if it is near at all, and it is drawn all the same
+        if (!_slots.TryGetValue(id, out var slots)) return;
+        foreach (var s in slots)
         {
-            if (KeyOf(bodies[i].Slot) != key) continue;
-            bodies[i].QueueFree();
-            bodies.RemoveAt(i);
+            if (!s.Pooled || KeyOf(s) != key) continue;
+            if (_pooled.Remove((s.Owner, s.Ordinal), out var body)) body.QueueFree();
             DrawLooks(id);
             return;
         }
@@ -1044,11 +1140,15 @@ public partial class DormantVehicles : Node3D, IOriginContainer
     }
 
 
-    private void Clear(TileId id)
+    private void Clear(TileId id, bool keepPooled = false)
     {
         if (_drawn.Remove(id, out var list)) Free(list);
         if (_solid.Remove(id, out var bodies))
             foreach (var b in bodies) b.QueueFree();
+        // the tile's pooled bodies (#2258) go with its fleet
+        if (!keepPooled && _pooled.Count > 0 && _slots.TryGetValue(id, out var slots))
+            foreach (var s in slots)
+                if (s.Pooled && _pooled.Remove((s.Owner, s.Ordinal), out var body)) body.QueueFree();
     }
 
     private static void Free(List<MultiMeshInstance3D> list)

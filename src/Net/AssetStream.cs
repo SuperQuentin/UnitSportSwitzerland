@@ -208,11 +208,11 @@ public static class AssetStream
 
     /// <summary>
     /// Kinds a client may fetch from the HTTP mirror (#651): files that sit in the chunk directory as
-    /// they are. Not the manifest or the landings (a server may serve an override in their place),
-    /// nor CDs (another directory).
+    /// they are. Not the manifest, the landings or the places (a server may serve an override in their place: #2236
+    /// merges other regions' places), nor CDs (another directory).
     /// </summary>
     public static bool ServedOverHttp(AssetKind kind) =>
-        kind is not (AssetKind.Manifest or AssetKind.Landings or AssetKind.Cd or AssetKind.HttpBase or AssetKind.Digest
+        kind is not (AssetKind.Manifest or AssetKind.Landings or AssetKind.Places or AssetKind.Cd or AssetKind.HttpBase or AssetKind.Digest
             or AssetKind.LeafIndex or AssetKind.Leaf or AssetKind.PyramidIndex or AssetKind.Pyramid);
 
     /// <summary>

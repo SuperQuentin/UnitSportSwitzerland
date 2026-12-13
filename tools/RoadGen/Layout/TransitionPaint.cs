@@ -21,20 +21,26 @@ public sealed record TransitionMark(int Strip, double Station, PaintArrow Arrow,
 /// <param name="SolidCentre">Its centre line is solid (four lanes or more, #700).</param>
 /// <param name="EdgeLines">Randlinien (outside built-up areas).</param>
 /// <param name="Dash">Its Leitlinie's dash and gap.</param>
-public readonly record struct StreetPaint(bool CentreLine, bool SolidCentre, bool EdgeLines, float Dash, float Gap)
+/// <param name="Rules">The marking rules of its tile's profile (#2223); null: the Swiss.</param>
+public readonly record struct StreetPaint(bool CentreLine, bool SolidCentre, bool EdgeLines, float Dash, float Gap, MarkingRules? Rules = null)
 {
+    /// <summary>The marking rules, the Swiss where none were given.</summary>
+    public MarkingRules Marking => Rules ?? MarkingRules.Swiss;
+
     /// <summary>A town street of a carriageway that wide: a dashed centre line where it is wide enough, no edge lines.</summary>
     public static StreetPaint Town(double width) => new(width >= PaintEmitter.MinCentreLineWidth(true), false, false, 3f, 6f);
 
     /// <summary>What <see cref="PaintEmitter.Emit"/> paints on <paramref name="seg"/> (a two-way street's rules; one way: no centre line).</summary>
-    public static StreetPaint Of(RoadSegment seg)
+    public static StreetPaint Of(RoadSegment seg, TileId? tile = null)
     {
+        var rules = MarkingRules.For(tile);
         var a = seg.Attributes;
         bool oneWay = a.OneWay != 0 || (seg.Flags & RoadFlags.Divided) != 0 || RoadCrossSection.IsHighSpeed(seg.Class) || seg.Class == RoadClass.Ramp;
         bool urban = a.Has(RoadAttrFlags.Urban);
         bool centre = !oneWay && !BikePlanner.IsKernfahrbahn(seg.Width, a.Left, a.Right) && seg.Width >= PaintEmitter.MinCentreLineWidth(urban);
-        var (dash, gap) = PaintEmitter.Leitlinie(seg);
-        return new StreetPaint(centre, centre && Math.Max(1, (int)a.LanesBackward) + Math.Max(1, (int)a.LanesForward) >= 4, centre && !urban, dash, gap);
+        var (dash, gap) = PaintEmitter.Leitlinie(seg, rules);
+        return new StreetPaint(centre, centre && Math.Max(1, (int)a.LanesBackward) + Math.Max(1, (int)a.LanesForward) >= 4, centre && !urban, dash, gap,
+            rules.IsSwiss ? null : rules);
     }
 }
 
@@ -67,7 +73,7 @@ public static class TransitionPaint
     /// <summary>A lane line's 3/3 dashes in a pocket's storage and lead-in (#123).</summary>
     public const float LaneDash = 3f, LaneGap = 3f;
 
-    private enum Style { None, Solid, Dashed, LaneChange, Bike, BikePocket, BikeSolid, BikeCross, Bus }
+    private enum Style { None, Solid, Dashed, LaneChange, Bike, BikePocket, BikeSolid, BikeCross, Bus, CentreSolid, CentreDashed }
 
     /// <param name="nearStop">Where the arriving traffic stops at the mouth end (m out from the mouth, its stop line or bar): the solid
     /// stretches and the arrows count from there (the exterior, phase 4); <paramref name="farStop"/> the same at a shared transition's far end.</param>
@@ -115,6 +121,16 @@ public static class TransitionPaint
         void Close((int, double) key, double at)
         {
             if (!open.Remove(key, out var run) || at - run.From < 0.05 || run.Style == Style.None) return;
+            if (run.Style is Style.CentreSolid or Style.CentreDashed)
+            {
+                // a profile's own centre line (#2223, OTM Book 11 s. 3.3): yellow, two lines where solid
+                var r = street.Marking;
+                bool solid = run.Style == Style.CentreSolid;
+                foreach (float d in r.CentreOffsets(solid))
+                    m.Lines.Add(new TransitionLine(key.Item1, key.Item2 + d, run.From, at, r.CentreType(solid), r.CentreRgba, r.LineWidth,
+                        solid ? 0 : street.Dash, solid ? 0 : street.Gap));
+                return;
+            }
             m.Lines.Add(LineOf(key.Item1, key.Item2, run.From, at, run.Style, street));
         }
         var openBefore = new HashSet<int>();
@@ -206,13 +222,16 @@ public static class TransitionPaint
             // runs, split where a solid stretch by a mouth starts or ends inside the interval: lanes the last 10 m, the centre
             // line 20 m at the lights
             double[] cuts = [s0, .. new[] { nearStop, nearStop + SolidToMouth, nearStop + SolidAtLights, t.Length - farStop - SolidToMouth, t.Length - farStop - SolidAtLights }.Where(x => x > s0 + 1e-6 && x < s1 - 1e-6).Order(), s1];
+            // a profile with its own centre line (#2223): the centre boundary's solid and broken runs are that line
+            Style Centred(int boundary, Style s) => street.Rules is null || boundary != CentreBoundary(t, i) ? s
+                : s switch { Style.Solid => Style.CentreSolid, Style.Dashed => Style.CentreDashed, _ => s };
             for (int c = 0; c + 1 < cuts.Length; c++)
             {
                 double a0 = cuts[c], a1 = cuts[c + 1], mid = (a0 + a1) * 0.5;
                 var now = new Dictionary<(int, double), Style>();
                 foreach (var key in bare)
                     if (key.Item1 == CentreBoundary(t, i) && ((lights && mid < nearStop + SolidAtLights) || (farLights && t.Far is not null && mid > t.Length - farStop - SolidAtLights)))
-                        now[key] = Style.Solid;
+                        now[key] = Centred(key.Item1, Style.Solid);
                 foreach (var (key, given) in lines)
                 {
                     var style = between.TryGetValue(key, out var b0) && b0 == Style.BikePocket ? Style.BikePocket : given;
@@ -222,7 +241,7 @@ public static class TransitionPaint
                     if (between.TryGetValue(key, out var b) && b != Style.BikePocket) s = b;
                     if (boxed.Contains(key) && mid < nearStop) s = Style.None;
                     if (key.Item1 == CentreBoundary(t, i) && ((lights && mid < nearStop + SolidAtLights) || (farLights && t.Far is not null && mid > t.Length - farStop - SolidAtLights)) && s == Style.Dashed) s = Style.Solid;
-                    now[key] = s;
+                    now[key] = Centred(key.Item1, s);
                 }
                 foreach (var key in open.Keys.ToList())
                     if (!now.TryGetValue(key, out var s) || s != open[key].Style) Close(key, a0);
