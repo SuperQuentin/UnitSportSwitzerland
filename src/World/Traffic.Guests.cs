@@ -26,6 +26,8 @@ public partial class Traffic
         /// <summary>The speed the junction rules allow now (m/s, +∞ none), and what holds it ("" when nothing does).</summary>
         public float Limit = float.MaxValue;
         public string Why = "";
+        /// <summary>With <c>--botlog</c>: its leg, the next junction path ahead, its turn's state and the limit, for a check's trace.</summary>
+        public string Trace = "";
         /// <summary>Whether it is on the lane graph, and the metres to its next stop line (+∞ none).</summary>
         public bool OnGraph;
         public float ToLine = float.MaxValue;
@@ -126,6 +128,7 @@ public partial class Traffic
         bool wasHeld = g.Held.Length > 0;
         g.Limit = JunctionRules(car, dt, _guestObstacles, out _);
         g.ToLine = car.ToLine;
+        if (LogGuests) g.Trace = GuestTrace(car, g.Limit);
         g.RedRuns += RedRuns - runs;
         g.RedTurns += RedTurns - turns;
         g.Why = car.AtRed ? "red" : car.GivingWay ? "yield" : car.TurnHeld || car.TurnAt is not null && !car.TurnStopped && g.Limit < 3f ? "turn"
@@ -143,6 +146,22 @@ public partial class Traffic
         if (held.Length > 0 && held != g.Held && LogGuests)
             GD.Print($"[traffic] guest {g.Id} stands for {held}, {car.ToLine:F1} m to its line (waits red {g.RedWaits} yield {g.YieldWaits} turn {g.TurnWaits} gap {g.GapWaits}, red runs {g.RedRuns})");
         if (held.Length > 0 || !wasHeld || car.Speed > 1f) g.Held = held;
+    }
+
+    private static string GuestTrace(Vehicle car, float limit)
+    {
+        var legs = car.Route.Legs;
+        var (here, f0) = legs[car.Route.Leg];
+        float along = here.Length - car.Route.Arc;
+        string next = "none";
+        for (int i = car.Route.Leg + 1; i < legs.Count; i++)
+        {
+            var (e, f) = legs[i];
+            if (e.Path is { } p) { next = $"path {p.Move} site {(p.TurnSite is { } ts ? ts.Rule.ToString() : "-")} arm {p.Arm} fwd {f} in {along:F0} m"; break; }
+            along += e.Length;
+        }
+        return $"leg {car.Route.Leg}/{legs.Count} arc {car.Route.Arc:F0}/{here.Length:F0} {(here.Path is { } hp ? $"on path {hp.Move}" : "on road")}; next {next}; "
+            + $"turnAt {car.TurnAt is not null} stopped {car.TurnStopped} arrived {car.TurnArrived} v {car.Speed:F1} limit {(limit > 1e6f ? "inf" : limit.ToString("F1"))}";
     }
 
     /// <summary>Metres of planned legs left ahead of the guest's head.</summary>

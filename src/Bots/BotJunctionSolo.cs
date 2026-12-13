@@ -109,6 +109,7 @@ public partial class BotJunctionSolo : Node
         // watch it to the junction and past
         bool stood = false, crossed = false, ranRed = false, onGraph = false;
         World.Traffic.Guest? lastGuest = null;
+        int traceTick = 0;
         float standAlong = float.NaN, crossSpeed = 0f;
         double standFor = 0, t = 0;
         string whyAtStand = "";
@@ -123,6 +124,7 @@ public partial class BotJunctionSolo : Node
             float v = body.RideSpeed;
             var guest = bot.Drive.Guest;
             if (guest != null) { lastGuest = guest; onGraph |= guest.OnGraph; }
+            if (++traceTick % 10 == 0) GD.Print($"{Log} t {t:F0} s, {along:F0} m past its line, {v * 3.6f:F0} km/h, guest {(guest is null ? "none" : $"on graph {guest.OnGraph} why \"{guest.Why}\" {guest.Trace}")}");
             string why = guest?.Why ?? "";
             if (v < 0.5f && along > -25f && along < 1.5f && why.Length > 0)
             {
