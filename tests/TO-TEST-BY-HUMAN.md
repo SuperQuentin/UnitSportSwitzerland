@@ -7,6 +7,15 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Street ground: setts, paving, covers and grates (PR [#2277](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2277), [#2276](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2276))
+
+In a window, Cartoon, summer day: Geneva's old town (`--at 2500230,1117420 --date 2027-07-15 --time 11`).
+- [ ] Walk the narrow lanes of the Vieille-Ville → small grey setts in courses on the carriageway, paving slabs on the sidewalks; no shimmer or moire when you look down the lane.
+- [ ] Walk a kerbed town street → a round manhole cover in a lane every 40-50 m or so, drain grates in the gutter by the kerb; none floating, flickering or cut by the road.
+- [ ] Drive a car down a lane at speed and look far ahead → covers and grates fade out in the distance without popping in late close up.
+- [ ] Lausanne's centre (`/tp 2538130,1152630`) → setts on the narrow streets round the Palud, paving stones on its squares.
+- [ ] A Quest or a phone in Geneva's old town → setts and covers draw, frame rate as before.
+
 ## Walkers as people (PR [#2254](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2254), [#2253](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2253))
 
 In a window, Cartoon, summer day, your own settings (walkers now on by default): a Swiss town centre, e.g. Geneva's Rues Basses (`--at 2500200,1117750 --date 2027-07-15 --time 12`).
