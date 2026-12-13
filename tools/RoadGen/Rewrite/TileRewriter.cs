@@ -94,7 +94,12 @@ public static partial class TileRewriter
         /// The most tiles a block reads past its halo to follow its lines to their ends (#1660, <see cref="Close"/>); 0 = none (a
         /// source that makes tiles on demand, the game's generated leaves: a line leaving the halo is then cut where it leaves it).
         /// </summary>
-        int CloseTiles = 64);
+        int CloseTiles = 64,
+        /// <summary>
+        /// The rules profile an LV95 build's tiles are planned under (#2228: a design's <c>rules</c>, so a course drawn for Ontario gets its
+        /// stops, turns on red and markings); Switzerland's by default, as every build before it.
+        /// </summary>
+        RulesProfileId Profile = RulesProfileId.Switzerland);
 
     public sealed record Stats(
         int TilesRead, int TilesWritten, int Junctions, int SegmentsWritten, int SegmentsDropped,

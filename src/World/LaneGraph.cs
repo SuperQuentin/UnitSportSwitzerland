@@ -1,6 +1,7 @@
 using Godot;
 using UnitSport.Core;
 using UnitSport.Terrain.Format;
+using UnitSport.World.Rules;
 
 namespace UnitSport.World;
 
@@ -86,6 +87,13 @@ public sealed class LaneEdge
     /// with a main road (#121, v3 tiles; none in v1/v2).
     /// </summary>
     public RoadAttrFlags Yield { get; init; }
+
+    /// <summary>How traffic leaving it at its first and last point is controlled (#2231's <c>JCTL</c>, read by #2228); null where the tile says nothing.</summary>
+    public RoadEndControl? StartControl { get; init; }
+    public RoadEndControl? EndControl { get; init; }
+
+    /// <summary>The control at the end a car leaves it by, driving it <paramref name="forward"/> (or against its drawing).</summary>
+    public RoadEndControl? ControlLeaving(bool forward) => forward ? EndControl : StartControl;
 
     /// <summary>
     /// The approach (#353) this edge's last (<see cref="ApproachAtEnd"/>) or first point
@@ -230,6 +238,24 @@ public sealed record JunctionPathInfo(SignalMoves Move, float FromOffset, float 
 {
     /// <summary>Where its cars give way to another movement on its green (#1046, <see cref="ConflictPoints"/>), nearest first.</summary>
     public PathYield[] Yields { get; set; } = [];
+
+    /// <summary>
+    /// Where its cars give way when their own signal does not protect them (#2228, <see cref="ConflictPoints.OnRed"/>): turning on their
+    /// red (right turn on red), or turning left on an advance arrow gone dark (permissive after a protected-permissive arrow). Every
+    /// other group's movement its path meets, nearest first; whichever of them has its green then is the one that comes. Empty where
+    /// neither can happen.
+    /// </summary>
+    public PathYield[] Unprotected { get; set; } = [];
+
+    /// <summary>
+    /// The unlit junction whose drivers take turns that this path crosses (#2228: stops, all-way stops, first to arrive), its index there,
+    /// the rule and stop line (m back from the mouth) of the arm it leaves, and its heading into the junction (x east, y north). Null off one.
+    /// </summary>
+    public JunctionTurnSite? TurnSite { get; set; }
+    public int TurnIndex { get; set; }
+    public ArmRule Arm { get; set; }
+    public float StopBack { get; set; }
+    public Vector2 Heading { get; set; }
 }
 
 /// <summary>
@@ -247,6 +273,9 @@ public sealed class SignalSite
 {
     public required SignalPlan Plan { get; init; }
     public required Vector3[] Out { get; init; }
+
+    /// <summary>The rules its drivers follow (#2228): its tile's leaf's profile (<see cref="LaneGraph.RulesOf"/>), right turn on red among them.</summary>
+    public RulesProfile Rules { get; init; } = RulesProfile.Switzerland;
 
     /// <summary>The riders' paths through it (#971, the debug drawing; riders are not traffic): their line (world) and group.</summary>
     public List<(Vector3[] Points, int Group, SignalMoves Move)> Rides { get; } = new();
@@ -288,6 +317,8 @@ public sealed class LaneApproach
     public SignalSite? Site { get; init; }
     public int Arm { get; init; }
     public SignalMoves Banned { get; init; }
+    /// <summary>A sign forbids turning on red here (#2228: OTM Rb-79, OSM <c>restriction=no_right_turn_on_red</c>).</summary>
+    public bool NoTurnOnRed { get; set; }
     /// <summary>Its cars may enter without room past the junction (#1134, <see cref="RoadApproach.AllowBlock"/>).</summary>
     public bool AllowBlock { get; init; }
     /// <summary>The original lane's centre, metres right of the road's centre line; the lanes' offsets are from it.</summary>
@@ -309,7 +340,7 @@ public sealed class LaneApproach
     public float Reach { get; private init; }
 
     // ---- --trafficcheck (#353) ----
-    public int RedStops, RedRuns, AmberClears, GreenCrossings, PocketLefts, PermissiveWaits, RoomWaits;
+    public int RedStops, RedRuns, RedTurns, AmberClears, GreenCrossings, PocketLefts, PermissiveWaits, RoomWaits;
     /// <summary>The furthest a car crossed the line from where its lane is, m.</summary>
     public float LaneError;
     /// <summary>Per lane: cars that crossed the line in it, and the sum of how far right of their usual line they were then, m.</summary>
@@ -544,6 +575,7 @@ public sealed partial class LaneGraph
                     Running = seg.Rail?.Running ?? 0,
                     Rail = seg.Rail,
                     Yield = seg.Attributes.Flags & (RoadAttrFlags.YieldAtStart | RoadAttrFlags.YieldAtEnd),
+                    StartControl = seg.Attributes.StartControl, EndControl = seg.Attributes.EndControl,
                     RightLane = rightLane,
                     Transition = transition,
                 };
@@ -593,7 +625,7 @@ public sealed partial class LaneGraph
                 var plan = tile.Signals[k].Plan;
                 var outs = new Vector3[plan.Arms.Count];
                 for (int a = 0; a < outs.Length; a++) outs[a] = place.Out(plan.Arms[a].Heading);
-                g.Signals.Add(sites[k] = new SignalSite { Plan = plan, Out = outs });
+                g.Signals.Add(sites[k] = new SignalSite { Plan = plan, Out = outs, Rules = RulesOf(tile) });
                 Vector3[] World(float[] f)
                 {
                     var v = new Vector3[f.Length / 3];
@@ -717,9 +749,11 @@ public sealed partial class LaneGraph
                 else unlit.Add((jpath, edge));
             }
             for (int k = 0; k < sites.Length; k++)
-                if (ways[k].Any(w => w.Edge is not null)) Yields(sites[k].Plan, tile.Signals[k].ConflictLines, ways[k]);
+                if (ways[k].Any(w => w.Edge is not null)) Yields(sites[k].Plan, sites[k].Rules, tile.Signals[k].ConflictLines, ways[k]);
             // without lights its cars give way to its trams (#1057)
             TramYields(tile, unlit);
+            // (#2228) the junctions without lights whose drivers take turns: stops, all-way stops, first to arrive
+            if (kind == MoverKind.Car) g.TurnSitesOf(tile, unlit);
             unlit.Clear();
             // the lanes of every approach the tile records (#353), then any signalised approach it does not (an older tile)
             var recorded = new HashSet<(int, int)>();
@@ -890,7 +924,7 @@ public sealed partial class LaneGraph
     /// The points where each car path of a lit junction gives way (#1046): its <paramref name="ways"/> (car paths with their edges,
     /// riders' paths) and its walkers' lines (<c>CPAR</c>, #979; none in an older tile), all in the signal's tile's frame.
     /// </summary>
-    private static void Yields(SignalPlan plan, List<RoadConflictLine> lines, List<(ConflictWay Way, LaneEdge? Edge)> ways)
+    private static void Yields(SignalPlan plan, RulesProfile rules, List<RoadConflictLine> lines, List<(ConflictWay Way, LaneEdge? Edge)> ways)
     {
         foreach (var line in lines)
             if (line.Mover == ConflictMover.Walker) ways.Add((new ConflictWay(line.Points, line.Group, ConflictMover.Walker, SignalMoves.None, ZebraHalf), null));
@@ -901,8 +935,19 @@ public sealed partial class LaneGraph
             if (ways[i].Edge is not { Path: { } path }) continue;
             path.Yields = ConflictPoints.For(plan, conflicts, all, i)
                 .Select(y => new PathYield(y.At, y.Out, all[y.Other].Group, all[y.Other].Mover, ways[y.Other].Edge, y.Enter)).ToArray();
+            // (#2228) where it turns on its red, or on a left arrow gone dark, it gives way to everything it meets
+            bool arrow = path.Group >= 0 && path.Group < plan.Groups.Count && plan.Groups[path.Group].Kind == SignalGroupKind.LeftArrow;
+            if (rules.RightTurnOnRed && path.Move is SignalMoves.Right or SignalMoves.Left || arrow)
+                path.Unprotected = ConflictPoints.OnRed(all, i)
+                    .Select(y => new PathYield(y.At, y.Out, all[y.Other].Group, all[y.Other].Mover, ways[y.Other].Edge, y.Enter)).ToArray();
         }
     }
+
+    /// <summary>
+    /// The rules a tile's roads follow (#2228): <c>--rules</c>' profile where one is forced (a fixture or test region laid out under
+    /// another profile, <see cref="PlaceRules.Override"/>), else the profile of the leaf the tile came from (#2216).
+    /// </summary>
+    public static RulesProfile RulesOf(RoadTile tile) => RulesProfile.Of(PlaceRules.Override ?? tile.Profile);
 
     /// <summary>Its edges that are a transition's pieces, whose lanes cars follow (#818 phase 5).</summary>
     public int Transitions { get; private set; }
