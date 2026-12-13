@@ -19,6 +19,18 @@ public enum OtmSignKind : byte
     StreetName = 6,
     /// <summary>A 400-series guide sign on two posts: white on green.</summary>
     Guide400 = 7,
+    /// <summary>A Level 1 (Type A) pedestrian crossover's Ra-4 PEDESTRIAN X over its Ra-4t STOP FOR PEDESTRIANS tab (#2231).</summary>
+    PxoX = 8,
+    /// <summary>A Level 2 (Types B-D) crossover's Ra-5R RIGHT SIDE PEDESTRIAN CROSSWALK over its Ra-4t tab, on the drivers' right.</summary>
+    PxoWalkRight = 9,
+    /// <summary>Ra-5L LEFT SIDE PEDESTRIAN CROSSWALK over its Ra-4t tab, on the drivers' left (the far kerb or a median).</summary>
+    PxoWalkLeft = 10,
+    /// <summary><see cref="PxoX"/> with a pair of amber flashers under it (Types A-C, <see cref="PxoVariant.Beacons"/>).</summary>
+    PxoXBeacons = 11,
+    /// <summary><see cref="PxoWalkRight"/> with its amber flashers.</summary>
+    PxoWalkRightBeacons = 12,
+    /// <summary><see cref="PxoWalkLeft"/> with its amber flashers.</summary>
+    PxoWalkLeftBeacons = 13,
 }
 
 /// <summary>
@@ -68,6 +80,44 @@ public static class OtmSigns
     /// <summary>A 400-series guide sign's panel on two posts (Book 8: white legend on green), 2.1 m clear under it.</summary>
     public const float GuideWidth = 4.2f, GuideHeight = 2.4f, GuideClear = 2.1f;
 
+    /// <summary>
+    /// Ra-4 PEDESTRIAN X and Ra-5L/R PEDESTRIAN CROSSWALK: 600 x 750 mm; the Ra-4t STOP FOR PEDESTRIANS tab under them 450 x 600 mm
+    /// (OTM Book 5, Dec 2021, s. 4.2 p. 41-42). The tab is mounted under the sign (s. 4.2), with no gap given: 25 mm here.
+    /// </summary>
+    public const float PxoWidth = 0.60f, PxoHeight = 0.75f, PxoTabWidth = 0.45f, PxoTabHeight = 0.60f, PxoTabGap = 0.025f;
+
+    /// <summary>A crossover's flashers (Book 15 Types A-C): a black bar with two amber lamps under the tab, as wide as the sign.</summary>
+    public const float BeaconHeight = 0.18f, BeaconGap = 0.05f;
+
+    /// <summary>
+    /// A crossover's sign assembly stands this far upstream of its crosswalk's near edge (Book 5 s. 4.2: within 2 m upstream) and
+    /// this far out from the road's edge (s. 4.2: at most 4 m).
+    /// </summary>
+    public const float PxoUpstream = 1.0f, PxoOut = 0.6f;
+
+    /// <summary>Whether a kind is a crossover's sign assembly.</summary>
+    public static bool IsPxo(OtmSignKind? kind) => kind is >= OtmSignKind.PxoX and <= OtmSignKind.PxoWalkLeftBeacons;
+
+    /// <summary>Whether a crossover's assembly carries its flashers.</summary>
+    public static bool HasBeacons(OtmSignKind? kind) => kind is >= OtmSignKind.PxoXBeacons and <= OtmSignKind.PxoWalkLeftBeacons;
+
+    /// <summary>The crossover sign a <see cref="PxoVariant"/> puts on a side: Type A the Ra-4 both sides, B-D the Ra-5R/L.</summary>
+    public static OtmSignKind PxoSign(byte pxoVariant, bool right)
+    {
+        bool level1 = PxoVariant.Type(pxoVariant) == PxoVariant.TypeA;
+        var kind = level1 ? OtmSignKind.PxoX : right ? OtmSignKind.PxoWalkRight : OtmSignKind.PxoWalkLeft;
+        return PxoVariant.HasBeacons(pxoVariant) ? kind + 3 : kind;
+    }
+
+    /// <summary>
+    /// Hints a Swiss give-way sign spot carries in its variant's high bits while RoadGen builds an Ontario tile (#2223, from #2231's
+    /// <c>RoadEndControl</c>): what <see cref="Translate"/> turns it into. The low bits keep its Swiss size; a Swiss tile never has them.
+    /// </summary>
+    public const byte HintMask = 0xF0, HintStop = 0x10, HintAllWay = 0x20, HintYield = 0x30, HintNoTurnOnRed = 0x40;
+
+    /// <summary><paramref name="variant"/> with <paramref name="hint"/> in place of its hint bits.</summary>
+    public static byte Hinted(byte variant, byte hint) => (byte)((variant & ~HintMask) | hint);
+
     /// <summary>A STOP post's red retroreflective strip starts this high and runs up to the plate (OTM Book 5, unverified length).</summary>
     public const float StripFrom = 0.6f;
 
@@ -87,6 +137,7 @@ public static class OtmSigns
             OtmSignKind.OneWayRight or OtmSignKind.OneWayLeft => (OneWayWidth, OneWayHeight),
             OtmSignKind.StreetName => (BladeWidth, BladeHeight),
             OtmSignKind.Guide400 => (GuideWidth, GuideHeight),
+            var k when IsPxo(k) => (PxoWidth, PxoHeight + PxoTabGap + PxoTabHeight + (HasBeacons(k) ? BeaconGap + BeaconHeight : 0)),
             _ => (StopSide, StopSide),
         };
     }
@@ -96,14 +147,21 @@ public static class OtmSigns
         (KindOf(variant) == OtmSignKind.Guide400 ? GuideClear : LowerEdge) + Plate(variant).Height;
 
     /// <summary>
-    /// The sign a Swiss junction sign becomes under <paramref name="set"/> (#2223): the minor road's "Kein Vortritt" a STOP
-    /// (most Ontario side streets stop; P5 settles which yield), the main road's "Hauptstrasse" nothing (no Ontario
-    /// equivalent: the main road is the one without signs). Null: no sign there. Every other sign is kept.
+    /// The sign a Swiss junction sign becomes under <paramref name="set"/> (#2223): the minor road's "Kein Vortritt" what its
+    /// hint says (#2231's control: STOP, STOP with ALL-WAY, YIELD, or a lit approach's NO RIGHT TURN ON RED), a STOP without
+    /// one (most Ontario side streets stop); the main road's "Hauptstrasse" nothing (no Ontario equivalent: the main road is
+    /// the one without signs). Null: no sign there. Every other sign is kept.
     /// </summary>
     public static (PointPropType Type, byte Variant)? Translate(PointPropType type, byte variant, SignSet set) =>
         set != SignSet.OntarioOtm ? (type, variant) : type switch
         {
-            PointPropType.YieldSign => (PointPropType.OtmSign, (byte)OtmSignKind.Stop),
+            PointPropType.YieldSign => (PointPropType.OtmSign, (byte)((variant & HintMask) switch
+            {
+                HintAllWay => OtmSignKind.StopAllWay,
+                HintYield => OtmSignKind.Yield,
+                HintNoTurnOnRed => OtmSignKind.NoRightTurnOnRed,
+                _ => OtmSignKind.Stop,
+            })),
             PointPropType.MainRoadSign => null,
             _ => (type, variant),
         };

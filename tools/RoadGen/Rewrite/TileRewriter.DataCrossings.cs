@@ -37,7 +37,10 @@ public static partial class TileRewriter
             foreach (var e in nodes.All)
             {
                 if (e.Kind == OsmNodesReader.NodeKind.Crossing && PxoVariant.FromOsm(e.Tags.GetValueOrDefault("crossing_ref")) is { } pxo)
+                {
                     r.Pxos.Add((e, pxo));
+                    continue;   // its ladder, teeth and signs are the crossover's (#2223, PxoMarkings), not a zebra's
+                }
                 // marked ones are drawn; an unmarked one (no paint, no signals) is kept as data only: at the lights it tells the
                 // arm was mapped and has no crosswalk (#711). crossing=no is on no highway=crossing node, so never read
                 if (e.Kind != OsmNodesReader.NodeKind.Crossing || !(Marked(e) || e.Value == "unmarked")) continue;

@@ -444,7 +444,7 @@ public static partial class TileRewriter
                 }
             }
         }
-        if (farSide) FarSideHeads(jp, exterior, arms, plan, home, clear, poles, overheads, stats, SampleAt);   // #2223
+        if (farSide) FarSideHeads(jp, exterior, arms, plan, home, clear, poles, overheads, stats, SampleAt, Get(signs, home));   // #2223
         // the trams' heads (#1161, the user: "as long as it sits at least on the right of the stop line, the closer the better (if
         // there is an island)"): on a pole of their own right of the tram's stop line, as close to its track as the tram allows, where
         // that spot is off the carriageway and clear (a central reservation, a bed's side); else on the arm's pole nearest to the

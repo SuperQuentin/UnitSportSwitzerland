@@ -15,6 +15,8 @@ public static partial class RoadSignBuilder
     // OTM Book 5 s. 1.6 colours: regulatory red, white, black; Book 8 guide green
     private static readonly Color OtmRed = new(0.74f, 0.09f, 0.12f);
     private static readonly Color OtmGreen = new(0.0f, 0.42f, 0.25f);
+    // a crossover's flasher lens, unlit (MUTCDC amber)
+    private static readonly Color BeaconAmber = new(0.85f, 0.55f, 0.08f);
 
     /// <summary>A layer's step in front of the one behind it.</summary>
     private const float Layer = 0.01f;
@@ -68,6 +70,54 @@ public static partial class RoadSignBuilder
         var face = foot + front * offset;
         Vector3 Mid(float y) => face + Vector3.Up * y;
 
+        if (OtmSigns.IsPxo(kind))
+        {
+            // a crossover's assembly (OTM Book 5 s. 4.2): the Ra-4 or Ra-5 sign (black legend and border on white), the Ra-4t tab
+            // under it, and on Types A-C a bar of two amber flashers under that (drawn dark: nothing flashes yet)
+            var sc = Mid(top - OtmSigns.PxoHeight * 0.5f);
+            Poly(Back, Rect(sc - front * PlateThickness, OtmSigns.PxoWidth * 0.5f, OtmSigns.PxoHeight * 0.5f));
+            Poly(Black, Rect(sc, OtmSigns.PxoWidth * 0.5f, OtmSigns.PxoHeight * 0.5f));
+            Poly(White, Rect(sc + front * Layer, OtmSigns.PxoWidth * 0.5f - 0.02f, OtmSigns.PxoHeight * 0.5f - 0.02f));
+            var ink = sc + front * (2 * Layer);
+            Vector3 P(float x, float y) => ink + right * x + Vector3.Up * y;
+            void Stroke(float x0, float y0, float x1, float y1, float t)
+            {
+                var d = new Vector2(x1 - x0, y1 - y0).Normalized() * (t * 0.5f);
+                Poly(Black, [P(x0 + d.Y, y0 - d.X), P(x1 + d.Y, y1 - d.X), P(x1 - d.Y, y1 + d.X), P(x0 - d.Y, y0 + d.X)]);
+            }
+            if (kind is OtmSignKind.PxoX or OtmSignKind.PxoXBeacons)
+            {
+                // Ra-4: the large X
+                Stroke(-0.21f, -0.29f, 0.21f, 0.29f, 0.10f);
+                Stroke(-0.21f, 0.29f, 0.21f, -0.29f, 0.10f);
+            }
+            else
+            {
+                // Ra-5R/L: a walking person over the crosswalk's bars, walking into the road (left on the right side's sign)
+                float m = kind is OtmSignKind.PxoWalkRight or OtmSignKind.PxoWalkRightBeacons ? -1f : 1f;
+                Poly(Black, Octagon(P(0.03f * m, 0.25f), right, 0.05f));
+                Stroke(0.02f * m, 0.18f, -0.03f * m, 0.0f, 0.09f);                                      // body
+                Stroke(-0.03f * m, 0.0f, 0.08f * m, -0.17f, 0.06f);                                     // front leg
+                Stroke(-0.03f * m, 0.0f, -0.12f * m, -0.17f, 0.06f);                                    // back leg
+                Stroke(0.01f * m, 0.15f, 0.11f * m, 0.04f, 0.05f);                                      // front arm
+                Stroke(0.0f, 0.15f, -0.10f * m, 0.06f, 0.05f);                                          // back arm
+                for (int k = -2; k <= 2; k++) Stroke(k * 0.1f - 0.03f, -0.27f, k * 0.1f + 0.03f, -0.27f, 0.04f);   // the crosswalk
+            }
+            float tabTop = top - OtmSigns.PxoHeight - OtmSigns.PxoTabGap;
+            var tc = Mid(tabTop - OtmSigns.PxoTabHeight * 0.5f);
+            Poly(Back, Rect(tc - front * PlateThickness, OtmSigns.PxoTabWidth * 0.5f, OtmSigns.PxoTabHeight * 0.5f));
+            Poly(Black, Rect(tc, OtmSigns.PxoTabWidth * 0.5f, OtmSigns.PxoTabHeight * 0.5f));
+            Poly(White, Rect(tc + front * Layer, OtmSigns.PxoTabWidth * 0.5f - 0.015f, OtmSigns.PxoTabHeight * 0.5f - 0.015f));
+            if (OtmSigns.HasBeacons(kind))
+            {
+                var bc = Mid(tabTop - OtmSigns.PxoTabHeight - OtmSigns.BeaconGap - OtmSigns.BeaconHeight * 0.5f);
+                Poly(Back, Rect(bc - front * PlateThickness, OtmSigns.PxoWidth * 0.5f, OtmSigns.BeaconHeight * 0.5f));
+                Poly(Black, Rect(bc, OtmSigns.PxoWidth * 0.5f, OtmSigns.BeaconHeight * 0.5f));
+                foreach (float x in (ReadOnlySpan<float>)[-0.17f, 0.17f])
+                    Poly(BeaconAmber, Rect(bc + front * Layer + right * x, 0.09f, OtmSigns.BeaconHeight * 0.5f - 0.03f));
+            }
+            return;
+        }
         if (OtmSigns.SpeedOf(p.Variant) is not null || kind == OtmSignKind.NoRightTurnOnRed)
         {
             // Rb-1, Rb-79R: black legend and a thin black border on white (Book 5 s. 3.1)
@@ -184,6 +234,11 @@ public static partial class RoadSignBuilder
                 break;
             case OtmSignKind.NoRightTurnOnRed:
                 Add(At((top + bottom) * 0.5f), "NO\nRIGHT TURN\nON RED", w, Black, 1.25f);
+                break;
+            case var k when OtmSigns.IsPxo(k):
+                // Ra-4t: STOP FOR PEDESTRIANS (Book 5 s. 4.2), in the tab under the sign
+                Add(At(top - OtmSigns.PxoHeight - OtmSigns.PxoTabGap - OtmSigns.PxoTabHeight * 0.5f), "STOP\nFOR\nPEDESTRIANS",
+                    OtmSigns.PxoTabWidth, Black, 1.05f);
                 break;
             case OtmSignKind.OneWayRight:
             case OtmSignKind.OneWayLeft:

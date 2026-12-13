@@ -150,6 +150,7 @@ public static partial class TileRewriter
                     .Where(i => InfoOf(net.Links[junction.Arms[i].LinkId]) is { } info && PriorityPlanner.IsCarRoad(info.Class)).ToList());
             if (d is null) continue;
             if (counted) stats.Controls.Count(d);
+            OtmSignHints(junction, net, plan, d, rules);   // #2223: STOP, ALL-WAY, YIELD, NO RIGHT TURN ON RED
 
             var stopping = d.Arms.Where(a => a.Control == ArmControl.Stop).Select(a => a.LinkId).ToHashSet();
             if (stopping.Count > 0)

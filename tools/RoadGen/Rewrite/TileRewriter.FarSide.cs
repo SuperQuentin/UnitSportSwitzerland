@@ -49,7 +49,7 @@ public static partial class TileRewriter
     /// </summary>
     private static void FarSideHeads(JunctionPlan jp, List<ArmExterior> exterior, List<SignalArm> arms, SignalPlan plan, TileId home,
         Func<Vec2, bool> clear, List<SignalPole> poles, List<SignalOverhead> overheads, LayoutWriteStats stats,
-        Func<ArmPlan, Vec2, float> sampleAt)
+        Func<ArmPlan, Vec2, float> sampleAt, List<RoadPointProp> signs)
     {
         for (int k = 0; k < arms.Count; k++)
         {
@@ -159,6 +159,15 @@ public static partial class TileRewriter
             }
             poles.Add(new SignalPole(second[0], second[1], second[2], Heading(home, second == atLocal ? at : leftFoot!.Value, u), heading,
                 (byte)k, SignalPoleFlags.Main));
+            // a NO RIGHT TURN ON RED plate (#2231's NoTurnOnRedSign) on the mast-arm pole, its top at the heads' bottom, facing the
+            // arriving drivers: Book 5's Rb-79R stands by the signal it governs, far side
+            foreach (var sign in ex.Signs)
+                if (sign.OnMainPole && sign.Type == PointPropType.YieldSign && (sign.Variant & OtmSigns.HintMask) == OtmSigns.HintNoTurnOnRed)
+                {
+                    signs.Add(new RoadPointProp(sign.Type, sign.Variant, PropFlags.Solid | PropFlags.OnSignalPole, atLocal[0], atLocal[1], atLocal[2],
+                        heading, road + FarHeadClearance - atLocal[1]));
+                    stats.FarSideNoTurnOnRed++;
+                }
             stats.FarSideArms++;
             stats.FarSideHeads += heads.Count;
             if (exit < 0) stats.FarSideAcrossT++;

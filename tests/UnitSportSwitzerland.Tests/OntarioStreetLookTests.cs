@@ -123,4 +123,69 @@ public class OntarioStreetLookTests
         Assert.Equal(OtmSigns.LowerEdge + OtmSigns.StopSide + OtmSigns.AllWayGap + OtmSigns.AllWayHeight,
             OtmSigns.Height((byte)OtmSignKind.StopAllWay), 4);
     }
+
+    [Fact]
+    public void Control_hints_pick_the_Ontario_sign_and_keep_the_Swiss_size()
+    {
+        byte Kind(byte hint) => OtmSigns.Translate(PointPropType.YieldSign, OtmSigns.Hinted(RoadSigns.Small, hint), SignSet.OntarioOtm)!.Value.Variant;
+        Assert.Equal((byte)OtmSignKind.Stop, Kind(OtmSigns.HintStop));
+        Assert.Equal((byte)OtmSignKind.StopAllWay, Kind(OtmSigns.HintAllWay));
+        Assert.Equal((byte)OtmSignKind.Yield, Kind(OtmSigns.HintYield));
+        Assert.Equal((byte)OtmSignKind.NoRightTurnOnRed, Kind(OtmSigns.HintNoTurnOnRed));
+        // the hint bits leave the Swiss size where RoadGen still measures the spot
+        byte hinted = OtmSigns.Hinted(RoadSigns.Small, OtmSigns.HintAllWay);
+        Assert.Equal(RoadSigns.Side(PointPropType.YieldSign, RoadSigns.Small), RoadSigns.Side(PointPropType.YieldSign, hinted));
+        Assert.Equal(RoadSigns.Border(PointPropType.YieldSign, RoadSigns.Small), RoadSigns.Border(PointPropType.YieldSign, hinted));
+    }
+
+    [Fact]
+    public void Crossover_signs_follow_the_type()
+    {
+        Assert.Equal(OtmSignKind.PxoX, OtmSigns.PxoSign(PxoVariant.TypeA, right: false));
+        Assert.Equal(OtmSignKind.PxoXBeacons, OtmSigns.PxoSign(PxoVariant.TypeA | PxoVariant.Beacons, right: true));
+        Assert.Equal(OtmSignKind.PxoWalkRight, OtmSigns.PxoSign(PxoVariant.TypeD, right: true));
+        Assert.Equal(OtmSignKind.PxoWalkLeftBeacons, OtmSigns.PxoSign(PxoVariant.TypeC | PxoVariant.Beacons, right: false));
+        // Book 5 s. 4.2: 600 x 750 over a 450 x 600 tab; the flashers under it
+        var (w, h) = OtmSigns.Plate((byte)OtmSignKind.PxoWalkRight);
+        Assert.Equal(0.60f, w);
+        Assert.Equal(0.75f + OtmSigns.PxoTabGap + 0.60f, h, 4);
+        Assert.True(OtmSigns.Plate((byte)OtmSignKind.PxoWalkRightBeacons).Height > h);
+    }
+
+    [Fact]
+    public void A_crossover_gets_a_ladder_two_yield_lines_and_four_signs()
+    {
+        // a 10 m road running east-west (heading: the walk line north, 0 facing -Z)
+        var pxo = new RoadPointProp(PointPropType.Pxo, PxoVariant.TypeD, PropFlags.None, 100, 5, 200, 0f, 10f);
+        var bars = PxoMarkings.Bars(pxo)!;
+        Assert.Equal(PaintType.YellowSolid, bars.Type);
+        Assert.Equal(PaintShape.Triangles, bars.Shape);
+        int quads = bars.Vertices.Length / 12;
+        Assert.Equal(8, quads);   // (10 - 2 x 0.3 + 0.6) / 1.2, rounded down
+        // each bar 3 m along the road (x), 0.6 across it (z)
+        Assert.Equal(PxoRules.CrosswalkM, bars.Vertices[3] - bars.Vertices[0], 3);
+        // Ontario whitens it and adds the ladder's two lines
+        var paint = new List<RoadPaint> { bars };
+        MarkingRules.Of(MarkingSet.OntarioOtm).Finish(paint);
+        Assert.Equal(3, paint.Count);
+        Assert.All(paint, x => Assert.NotEqual(PaintEmitter.Yellow, x.Rgba));
+
+        var teeth = PxoMarkings.YieldLines(pxo);
+        Assert.Equal(2, teeth.Count);
+        foreach (var t in teeth)
+        {
+            Assert.Equal(PaintType.SharkTooth, t.Type);
+            // 1.5 + 6 m from the walk line, each over its own half of the road
+            Assert.Equal(PxoRules.CrosswalkM * 0.5 + PxoRules.YieldLineM, Math.Abs(t.Vertices[0] - 100), 3);
+            Assert.True(Math.Sign(t.Vertices[2] - 200) == Math.Sign(t.Vertices[5] - 200));
+        }
+        // drivers going east (+x) have the south (+z) on their right: their row, west of the crossing, runs north to south
+        var east = teeth.Single(t => t.Vertices[0] < 100);
+        Assert.True(east.Vertices[5] > east.Vertices[2]);
+
+        var signs = PxoMarkings.Signs(pxo);
+        Assert.Equal(4, signs.Count);
+        Assert.Equal(2, signs.Count(x => x.Variant == (byte)OtmSignKind.PxoWalkRight));
+        Assert.All(signs, x => Assert.True(Math.Abs(x.Z - 200) > 5f));   // beyond the road's edges
+    }
 }
