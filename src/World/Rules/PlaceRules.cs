@@ -30,13 +30,13 @@ public static class PlaceRules
     public static RulesProfileId? Override { get; set; }
 
     /// <summary>
-    /// Sets <see cref="Override"/> from <c>--rules NAME</c> (#2228: in either frame, the flat world's checks too); false with the
+    /// Sets <see cref="Override"/> from <c>--rules NAME</c> (<paramref name="name"/>) (#2228: in either frame, the flat world's checks too); false with the
     /// error when the name is not a profile. No <c>--rules</c>: nothing changes.
     /// </summary>
-    public static bool ApplyArgs(out string? error)
+    public static bool Apply(string? name, out string? error)
     {
         error = null;
-        if (CmdArgs.Value("--rules") is not { } name) return true;
+        if (name is null) return true;
         if (RulesProfile.TryParse(name, out var id)) { Override = id; return true; }
         error = $"--rules {name}: not a profile ({string.Join(", ", System.Linq.Enumerable.Select(RulesProfile.All, p => p.Name))})";
         return false;
