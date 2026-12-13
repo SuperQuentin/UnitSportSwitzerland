@@ -363,7 +363,7 @@ public sealed class GameSettings
     public int TrafficWalkers { get; set; } = DefaultWalkers;
 
     /// <summary>The walkers' default (#2253): measured in a dense centre (the PR's frame times).</summary>
-    public const int DefaultWalkers = 60;
+    public const int DefaultWalkers = 120;
 
     /// <summary>
     /// Marks a file saved since walkers became people (#2253): one without it that says 0 walkers had them off by the old

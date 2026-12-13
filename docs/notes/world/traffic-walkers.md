@@ -3,7 +3,7 @@
 Pedestrians on the shared base (`traffic-modes`): local and cosmetic per client, not replicated. A walker is a 0.5 x 1.7 x 0.4 m
 collision box (`WalkerLook`, 1.35 m/s +-25 %, times its people's pace) drawn as people since #2253 (below); the blocky
 `TrafficModeMeshBuilder.Walker` (#1147) stays in the model viewer only. **On by default** since #2253: `GameSettings.TrafficWalkers`
-60 (phone 20, standalone headset 12, the test profile 0), the count of a city centre at its busiest hour; a settings file saved
+120 (phone 20, standalone headset 12, the test profile 0), the count of a city centre at its busiest hour; a settings file saved
 while they were off by default is given the default once (`WalkersPeople` marker). 0..300 in Settings, `--walkers N`.
 In the test world walkers come only from its sidewalk generators, whatever the setting (#1134, `traffic-generators`).
 Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the rules), `World/TrafficProbe.Walkers.cs` (the check),
@@ -27,7 +27,8 @@ Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the
 - **Built once**: each look's skin and frames are kept by `StreetPeople` (the shared skin cache empties at 128, this one never),
   at most one new skin or bake a frame (`PickLook` takes a built look meanwhile).
 - **How many, where** (`WalkerPlaces`, built with the walk graph on the worker): each 100 m cell scores its sidewalk metres, a
-  quarter of its footpaths and its crossings (lit 30, zebra 20, unmarked 8); busy = ((3 x 3 sum - 500) / 4000)^0.8 in 0..1 (Geneva: the Rues Basses and Molard reach 1). The
+  quarter of its footpaths and its crossings (lit 30, zebra 20, unmarked 8); busy = ((3 x 3 sum - 500) / 4000)^0.8 in 0..1 (Geneva: the Rues Basses and Molard reach 1). They spawn
+  20 m out while the view fills, then 30-120 m, and go past 170 m: at 50-160 m and 60 a Geneva street showed one or two people. The
   view wants `setting x BusyAround(160 m) x AtHour(local hour)` (next to none 0-5 h, commutes, lunch and 17 h the busiest), and
   spawns pick near edges by length x class weight x (0.03 + busy) (`PickWalkerSpot`). **A stand-in for S1's settlement class**
   (#2250): `WalkerPlaces.Busy` is the one function to replace. The cells follow the graph's edges through origin shifts and turns.
