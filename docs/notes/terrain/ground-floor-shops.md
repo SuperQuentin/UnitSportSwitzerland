@@ -40,12 +40,16 @@ shopfront; an old town's blocks of flats showed blank ground floors.
 ## How it looks
 
 - `VenueFront` paints the fascia in the kind's colour (`StreetShops.Colors`) and a vacant unit's glass grey.
-- `ShopDress` (client, `ShopFronts` on `TileFurnished`, like `VenueFronts`): per tile **two meshes**, never a node per shop
+- `ShopDress` (client, `ShopFronts` on the chunk ground's `TileFurnished`: the earth ground furnishes no LV95 tile): per
+  **128 m cell** two meshes, never a node per shop. Godot measures a draw range to the mesh's AABB centre, so one tile-wide
+  mesh with a 200 m range vanished whenever the tile's middle was 200 m off; a cell's range is 200 m plus its half-diagonal
   (`perf-static-city`): the props (prop material: a pharmacy's green cross out from the wall, lit at night by its lamp alpha;
   striped awnings with valance, box and arms; fruit crates, flower buckets, a newspaper stand, a postcard rack, a hire rack)
   and the words (`shaders/shop_sign.gdshader`, quads from `ShopSignAtlas`). Drawn to 200 m like the shop signs.
 - `ShopSignAtlas`: every word (`StreetShops.AllWords`, three languages by `VenueMusic.RegionOf`) laid out from Saira's
-  measures, drawn once by a 2D viewport, copied into a mipmapped texture, the viewport freed. A leaf's stand-in speaks German.
+  measures, drawn once by a 2D viewport, copied into a mipmapped texture, the viewport freed (retried until the image is not
+  blank). A word's quad maps only its line's band (ascent to descent), not the cell's empty margins. The language is read at the
+  tile's middle on the Earth (`GlobalPos.OfTile`), so leaves' stand-ins work too.
 - `BankSigns` leaves a door with a shop front to it (no plate over a glazed shop).
 - Model viewer: `Interiors / Shop front` (every kind, a vacant unit in French, a pharmacy in Italian).
 
@@ -57,9 +61,18 @@ shopfront; an old town's blocks of flats showed blank ground floors.
 - `StreetShopFormatTests` (unit): tags to kinds, the file byte-identical through a round trip, kind numbers.
 - Plan version 41.
 
+- `--why E,N` (with the survey): every building within 60 m of the point, its doors (units, fronts, outward) and the rule that
+  gave its ground floor shops or not (`StreetShops.Why`, null outside the probe: the rules cost nothing extra).
+- Shots on LV95 tiles need `--frame flat` while D: has no earth leaves there; `--rings 3` keeps a shot launch under the
+  guard's RAM floor.
+
 ## Known limits
 
 - The interior behind a main-door front is the building's own plan (a shop's room, or a house's hall); the units' rooms are
   the planner's shop units. See-through glass is #1321.
 - Awnings and goods have no collision (thin, by the wall).
 - No fallback Beiz: villages' restaurants come from OSM (18,642 mapped), as venues.
+- Older, not S7: on sloped streets (Lausanne centre, Ovronnaz) the pavement runs above a building's base and the ground
+  floor sinks in a dark band, with or without shops (`tests/TO-TEST-BY-HUMAN.md`).
+- `VenueFront`'s tile-wide glass mesh (400 m) has the same AABB-centre range issue; `VenueSigns`/`VenueTerraces` subscribe to
+  the earth ground and may not dress LV95 tiles.

@@ -30,8 +30,8 @@ public static class ShopDress
     /// <summary>A cell's draw range, m.</summary>
     public static readonly float CellRangeM = DrawnM + CellM * 0.7072f;
 
-    /// <summary>The word's letters' height on the fascia, m, and the margin they keep from its ends.</summary>
-    public const float LetterH = 0.36f, LetterMargin = 0.25f;
+    /// <summary>The word's line height on the fascia (ascent to descent: capitals are about 0.6 of it), m, and the margin it keeps from the fascia's ends.</summary>
+    public const float LetterH = 0.42f, LetterMargin = 0.25f;
 
     /// <summary>How far out an awning reaches, m, how far it falls over that, and its valance.</summary>
     public const float AwningOut = 1.2f, AwningDrop = 0.4f, Valance = 0.15f;
@@ -291,14 +291,17 @@ public static partial class ShopSignAtlas
             var font = NeonSign.SignFont();
             var layout = new Dictionary<string, (Rect2I, float)>();
             int x = 0, y = 0;
+            // Saira's line is about 1.2 em (ascent 0.95, descent 0.25): the band when no font is at hand (a headless test)
+            float ascent = font?.GetAscent(FontSize) ?? FontSize * 0.95f, descent = font?.GetDescent(FontSize) ?? FontSize * 0.25f;
+            int bandH = Math.Min(CellH, (int)MathF.Ceiling(ascent + descent) + 2), bandTop = (CellH - bandH) / 2;
             foreach (var w in StreetShops.AllWords())
             {
                 // Saira's average glyph is about 0.55 of the em: the measure when no font is at hand (a headless test)
                 float px = font != null ? font.GetStringSize(w, HorizontalAlignment.Left, -1, FontSize).X : w.Length * FontSize * 0.55f;
                 int pw = (int)MathF.Ceiling(px) + 8;
                 if (x + pw > Width) { x = 0; y += CellH; }
-                // the cell's middle band of the line: from a cap's top to the baseline and a little under
-                layout[w] = (new Rect2I(x, y, pw, CellH), pw / (float)CellH);
+                // the line's own band of the cell (ascent over descent, centred as the canvas draws it), not the cell's margins
+                layout[w] = (new Rect2I(x, y + bandTop, pw, bandH), pw / (float)bandH);
                 x += pw;
             }
             _height = (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(y + CellH));
@@ -380,7 +383,7 @@ public static partial class ShopSignAtlas
                 foreach (var (word, (px, _)) in _layout)
                 {
                     // the line centred in its cell
-                    float baseline = px.Position.Y + (CellH - (ascent + descent)) / 2 + ascent;
+                    float baseline = px.Position.Y + (px.Size.Y - (ascent + descent)) / 2 + ascent;
                     DrawString(font, new Vector2(px.Position.X + 4, baseline), word, HorizontalAlignment.Left, -1, FontSize, Colors.White);
                 }
             }

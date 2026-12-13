@@ -32,6 +32,40 @@ public static class ShopFrontSurvey
         var sb = new StringBuilder();
         bool ok = true;
         var allKinds = new Dictionary<ShopFrontKind, int>();
+        // --why E,N: the buildings round a point, each with the rule that gave its ground floor shops or not
+        if (CmdArgs.Value("--why") is { } why)
+        {
+            var parts = why.Split(',');
+            double we = double.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
+            double wn = double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+            var wid = TileId.FromLv95(we, wn);
+            var (wx, wz) = wid.Local(we, wn);
+            var near = new Vector3((float)wx, 0, (float)wz);
+            var wroads = src.LoadRoadsAsync(wid).GetAwaiter().GetResult();
+            if (src.LoadBuildingsAsync(wid).GetAwaiter().GetResult() is { } wtile)
+            {
+                StreetShops.Why = new();
+                var wdoors = BuildingFootprint.ComputeDoors(wtile, wroads, null);
+                string stem = Terrain.Leaves.LeafTileName.FileStem(wid);
+                sb.AppendLine($"why round {we:F0},{wn:F0} (tile {stem}, {wx:F0},{wz:F0}):");
+                foreach (var g in wdoors.GroupBy(d => d.Index)
+                             .Where(g => g.Any(d => (d.Position with { Y = 0 }).DistanceTo(near) < 60f))
+                             .OrderBy(g => g.Min(d => (d.Position with { Y = 0 }).DistanceTo(near))))
+                {
+                    var b = wtile.Buildings[g.Key];
+                    var (_, storeys) = InteriorGenerator.Storeys(b);
+                    string reason = StreetShops.Why.TryGetValue($"{stem}_{g.Key}", out var r) ? r : "no rule ran (no main door found on a street wall)";
+                    var main = g.First(d => d.Slot == 0);
+                    sb.AppendLine($"  #{g.Key} {b.Kind} {storeys} storeys, {g.Count()} doors ({g.Count(d => d.Unit)} unit, {g.Count(ShopDress.Has)} dressed), " +
+                                  $"main door {(main.Position with { Y = 0 }).DistanceTo(near):F0} m away: {reason}");
+                    foreach (var d in g)
+                        sb.AppendLine($"     door {d.Slot}: {d.Position.X - near.X:F0},{d.Position.Z - near.Z:F0} from the point, out {d.Outward.X:F1},{d.Outward.Z:F1}" +
+                                      $"{(d.Unit ? " unit" : "")}{(d.Span > 0 ? $" front {d.Span:F1} m" : "")} {d.Front}");
+                }
+                StreetShops.Why = null;
+            }
+        }
+
         // the list's one-time load, then one discarded pass each way on the first tile (JIT, caches), so the per-tile
         // times below compare like with like
         var load = Stopwatch.StartNew();

@@ -972,7 +972,10 @@ public static class BuildingFootprint
         if (map.TypeOf(index) != BuildingType.None || map.VenueOf(index) >= 0 || map.DiningOf(index).Count > 0
             || b.Kind is not (BuildingKind.House or BuildingKind.Apartment or BuildingKind.Commercial or BuildingKind.Other)
             || BuildingTypes.SiteFor(fp.Key.ToString(), b.Kind, fp.Width, fp.Depth, b.MaxY - b.MinY) != BuildingType.None)
+        {
+            if (StreetShops.Why != null) StreetShops.Tell(fp.Key.ToString(), $"{b.Kind}, typed {map.TypeOf(index)}, venue {map.VenueOf(index)}: not a shop candidate", false);
             return fp;
+        }
         var d = fp.Door;
         var at = new Vector2(d.Position.X, d.Position.Z);
         var street = streets.NearestStreet(at, 40f);
@@ -982,7 +985,7 @@ public static class BuildingFootprint
         var block = GarageRule.BlockType(key, fp.Width * fp.Depth, b.Kind, storeys, bank);
         if (block == BuildingType.Apartments)
             return StreetShops.GroundShops(tile, index, at, street, key) ? fp with { GroundShops = true } : fp;
-        if (block != BuildingType.None) return fp;
+        if (block != BuildingType.None) { if (StreetShops.Why != null) StreetShops.Tell(key, $"{b.Kind}, {storeys} storeys: a {block} block", false); return fp; }
 
         var shop = ShopOf(fp, Loot.ShopTables.IsRural(tile.Buildings.Count));
         bool sells = shop is not (Loot.ShopType.None or Loot.ShopType.Garage or Loot.ShopType.FarmCoop or Loot.ShopType.Ikea);

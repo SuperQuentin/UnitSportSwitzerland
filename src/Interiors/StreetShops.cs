@@ -286,10 +286,22 @@ public static class StreetShops
     {
         if (Off) return false;
         var place = PlaceAt(tile, door.X, door.Y);
-        if (place is Place.OpenCountry or Place.Hamlet) return false;
-        if (HeldBy(tile, index).Any(h => h.Kind != ShopFrontKind.None)) return true;
-        if (street is not { } s || s.Distance > FacingM || s.Class is RoadClass.Track or RoadClass.Path or RoadClass.Link) return false;
-        return Fnv.Unit(key + "|groundshops") < ShopShare(place, IsMain(s.Class));
+        if (place is Place.OpenCountry or Place.Hamlet) return Why == null ? false : Tell(key, $"flats, {place}: no shops", false);
+        if (HeldBy(tile, index).Any(h => h.Kind != ShopFrontKind.None)) return Why == null ? true : Tell(key, $"flats, {place}: holds a mapped shop", true);
+        if (street is not { } s) return Why == null ? false : Tell(key, $"flats, {place}: no street within 40 m of the door", false);
+        if (s.Distance > FacingM || s.Class is RoadClass.Track or RoadClass.Path or RoadClass.Link)
+            return Why == null ? false : Tell(key, $"flats, {place}: street {s.Class} {s.Distance:F1} m from the door (over {FacingM} m or not a street)", false);
+        float share = ShopShare(place, IsMain(s.Class)), roll = (float)Fnv.Unit(key + "|groundshops");
+        return Why == null ? roll < share : Tell(key, $"flats, {place}, {s.Class} {s.Distance:F1} m: share {share:F2}, roll {roll:F2}", roll < share);
+    }
+
+    /// <summary>Why each building's ground floor got shops or not, by footprint key, while the survey asks (<c>--why</c>); null otherwise.</summary>
+    internal static System.Collections.Concurrent.ConcurrentDictionary<string, string>? Why;
+
+    internal static bool Tell(string key, string reason, bool result)
+    {
+        if (Why != null) Why[key] = (result ? "shops: " : "none: ") + reason;
+        return result;
     }
 
     /// <summary>
