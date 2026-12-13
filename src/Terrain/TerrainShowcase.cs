@@ -46,9 +46,6 @@ public static class TerrainShowcase
                 // Ontario's crossovers with overhead signs (#2242): Level 1 (Type A) and Type B, two-way and one-way
                 PointPropType.Pxo => [PxoVariant.TypeA | PxoVariant.Beacons, PxoVariant.TypeB | PxoVariant.Beacons,
                     PxoVariant.TypeA | PxoVariant.Beacons | PxoVariant.OneWayAlong],
-                // Ontario's street furniture (#2242): every piece as RoadGen places it
-                PointPropType.StreetFurniture => [StreetPieces.WoodPole, StreetPieces.WoodPoleLight, StreetPieces.LightSingle, StreetPieces.LightTwin,
-                    StreetPieces.Hydrant, StreetPieces.Bollard, StreetPieces.BusStopPole],
                 _ => [0],
             };
             foreach (byte variant in variants)
