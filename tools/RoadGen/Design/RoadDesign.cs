@@ -298,6 +298,11 @@ public sealed class DesignRestriction
     public string From { get; set; } = "";
     public string To { get; set; } = "";
     public string Kind { get; set; } = "";
+    /// <summary>
+    /// When it holds, as OSM's <c>restriction:conditional</c> condition (#2265: <c>Mo-Fr 07:00-09:00</c>, opening-hours syntax, one
+    /// rule: no <c>;</c>); null = always.
+    /// </summary>
+    public string? Conditional { get; set; }
 }
 
 /// <summary>An OSM crossing node on a road, metres from its first point: <c>crossing=KIND</c> (<c>zebra</c>, <c>marked</c>, <c>unmarked</c>, <c>traffic_signals</c>, <c>uncontrolled</c>).</summary>

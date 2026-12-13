@@ -76,11 +76,11 @@ public partial class TrafficProbe : Node
     /// <c>--trafficcheck</c>, or one of its rule checks (#2228, on the Ontario junction course, <c>tools/ontario-course.sh</c>):
     /// <c>--allwaycheck</c> (stop signs and turn-taking junctions: cars stopped at their signs, arrived, took turns, never two crossing
     /// inside, none held past <see cref="TurnHoldFails"/>) and <c>--rtorcheck</c> (turns on red where the rules allow them, none where
-    /// they do not, no red run).
+    /// they do not, no red run); <c>--bancheck</c> (#2265: a timed turn ban in force by local time turned cars another way).
     /// </summary>
     public static (bool Requested, string? Shot) ParseArgs()
     {
-        foreach (var flag in (ReadOnlySpan<string>)["--allwaycheck", "--rtorcheck"])
+        foreach (var flag in (ReadOnlySpan<string>)["--allwaycheck", "--rtorcheck", "--bancheck"])
             if (CmdArgs.FlagWithShot(flag) is { Requested: true } rule) return rule;
         return CmdArgs.FlagWithShot("--trafficcheck");
     }
@@ -196,6 +196,8 @@ public partial class TrafficProbe : Node
         if (_traffic.TurnClashes > 0) modeFailure ??= $"{_traffic.TurnClashes} ticks with two cars crossing inside a turn-taking junction";
         if (_traffic.PxoCounts is var (pxos, unmatched) && pxos + unmatched > 0)
             GD.Print($"[trafficcheck] pedestrian crossovers (#2228): {pxos} on a zebra, {unmatched} on none; cars stood {_traffic.PxoCarSeconds:F0} s at their yield lines");
+        GD.Print($"[trafficcheck] timed turn bans (#2265) at local {_traffic.LocalNow():ddd HH:mm}: {_traffic.TimedBanTurns} choices turned another way, {_traffic.TimedBanReplans} plans dropped");
+        if (CmdArgs.Has("--bancheck") && _traffic.TimedBanTurns == 0) modeFailure ??= "no car turned another way at a timed turn ban in force";
         if (CmdArgs.Has("--allwaycheck"))
         {
             var (twoWay, allWay, first) = _traffic.TurnSiteCounts;
