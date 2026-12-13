@@ -222,7 +222,11 @@ public readonly record struct RoadAttributes(
     RoadAttrFlags2 More = RoadAttrFlags2.None,
     // #2113: the explicit cross section a design gave the road, while the network stage plans; never in ATTR (a file holds it as
     // the segment's TRNS section), so a decoded record has none
-    ExplicitSection? Explicit = null)
+    ExplicitSection? Explicit = null,
+    // #2231: the control where traffic leaves the segment at its first / last point (stops, first to arrive, turn on red,
+    // timed bans); never in ATTR (a file holds it in JCTL)
+    RoadEndControl? StartControl = null,
+    RoadEndControl? EndControl = null)
 {
     /// <summary>Bytes written per record: the v3 24 and each side's shift (#120: 2 x 2 ushort).</summary>
     public const int RecordSize = 32;
@@ -230,6 +234,18 @@ public readonly record struct RoadAttributes(
     public const int BaseRecordSize = 24;
     public bool Has(RoadAttrFlags f) => (Flags & f) != 0;
     public bool Has(RoadAttrFlags2 f) => (More & f) != 0;
+
+    /// <summary>
+    /// The record for a piece cut from this segment (#2231): the yield bit and the control of an end the piece does not keep
+    /// (<paramref name="keepsStart"/>, <paramref name="keepsEnd"/>) dropped, as no junction is there.
+    /// </summary>
+    public RoadAttributes Cut(bool keepsStart, bool keepsEnd)
+    {
+        var flags = Flags;
+        if (!keepsStart) flags &= ~RoadAttrFlags.YieldAtStart;
+        if (!keepsEnd) flags &= ~RoadAttrFlags.YieldAtEnd;
+        return this with { Flags = flags, StartControl = keepsStart ? StartControl : null, EndControl = keepsEnd ? EndControl : null };
+    }
 }
 
 /// <summary>Header flags word (0 in v1/v2).</summary>
@@ -380,6 +396,14 @@ public enum PointPropType : byte
     TramStop = 9,        // a tram stop's sign beside its track (#1057), facing the arriving trams: they stop with their front at it
     BusStop = 10,        // a timetabled line's stop (#2064): its totem behind the kerb (#2071), facing the arriving buses: they stop with their front at it
     StopFurniture = 11,  // a stop's shelter, bench or bin (#2071); Variant: the StopPiece, its front (+Z) towards the road
+    OtmSign = 12,        // an Ontario sign (#2223): STOP, YIELD, MAXIMUM, ONE WAY, a street-name blade ...; Variant: OtmSigns (kind, or SpeedBase + km/h / 10)
+    // an Ontario pedestrian crossover (#2231, HTA s. 140; OTM Book 15): at the middle of its walk line on the road, facing along it
+    // (Heading), Height its length kerb to kerb; Variant: PxoVariant (type A-D, beacons). Drivers stop for a walker on it and do
+    // not go on until the walker has left the roadway; the yield line lies PxoRules.YieldLineM before it. Drawn by #2223 (its signs, ladder and yield line).
+    Pxo = 13,
+    // a piece of Ontario street furniture (#2242) RoadGen placed along a street, its front (+Z) towards the road; Variant: the piece
+    // (StreetPieces) and StreetPieces.Wired when overhead lines run to it from the wooden pole before it in the tile's list
+    StreetFurniture = 14,
 }
 
 /// <summary>A prop at one point: a sign on a pole. Y is its foot on the ground.</summary>
@@ -509,6 +533,12 @@ public sealed class RoadTile
 
     public RoadTileFlags Flags { get; set; }
 
+    /// <summary>
+    /// The rules profile of the leaf the tile came from (#2216, <see cref="CubeLeaf.Profile"/>): not in the tile's bytes, set
+    /// as a leaf's roads are read (the traffic's graphs on every peer read it here); Switzerland for an LV95 tile.
+    /// </summary>
+    public RulesProfileId Profile { get; set; }
+
     // v3 layers, empty in v1/v2 files
     public List<RoadPaint> Paint { get; init; } = new();
     public List<RoadPointProp> PointProps { get; init; } = new();
@@ -537,6 +567,12 @@ public sealed class RoadTile
     /// <summary>#2196: motorway signs round the interchanges (section <c>MWSG</c>).</summary>
     public List<MotorwaySign> MotorwaySigns { get; init; } = new();
 
+    /// <summary>
+    /// #2242: the street names on the tile's name blades (section <c>STNM</c>), each blade's index in its prop's flags
+    /// (<see cref="OtmSigns.NameOf"/>).
+    /// </summary>
+    public List<string> Names { get; init; } = new();
+
     /// <summary>The same records (shared, not copied) under another tile name: a leaf's stand-in tile (#1510). A new list goes here too.</summary>
     public RoadTile WithId(TileId id) => new()
     {
@@ -544,7 +580,7 @@ public sealed class RoadTile
         PointProps = PointProps, LinearProps = LinearProps, AreaProps = AreaProps, Signals = Signals, Approaches = Approaches,
         Transitions = Transitions, Parking = Parking, JunctionPaths = JunctionPaths, CatenarySupports = CatenarySupports,
         CatenaryWires = CatenaryWires, Switches = Switches, Stations = Stations, Platforms = Platforms,
-        RailSignals = RailSignals, MotorwaySigns = MotorwaySigns,
+        RailSignals = RailSignals, MotorwaySigns = MotorwaySigns, Profile = Profile, Names = Names,
     };
 }
 

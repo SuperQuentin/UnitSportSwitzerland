@@ -106,7 +106,8 @@ public static class TileCut
                 Into(lines ? Centroid(p.Vertices) : key)?.Paint.Add(p);
             }
             foreach (var j in src.Junctions) Into(lines ? Centroid(j.Vertices) : key)?.Junctions.Add(j);
-            foreach (var pp in src.PointProps) Into(lines ? At(pp.X, pp.Z) : key)?.PointProps.Add(pp);
+            foreach (var pp in src.PointProps)
+                if (Into(lines ? At(pp.X, pp.Z) : key) is { } into) into.PointProps.Add(Renamed(pp, src, into));
             foreach (var a in src.AreaProps) Into(lines ? Centroid(a.Vertices) : key)?.AreaProps.Add(a);
             foreach (var s in src.Signals) Into(lines ? At(s.X, s.Z) : key)?.Signals.Add(s);
             foreach (var a in src.Approaches) Into(lines ? At(a.X, a.Z) : key)?.Approaches.Add(a);
@@ -329,7 +330,7 @@ public static class TileCut
         return new RoadSegment
         {
             Class = seg.Class, Surface = seg.Surface, Flags = seg.Flags, Width = seg.Width, Points = pts,
-            Attributes = at with { Flags = flags, Left = Side(at.Left), Right = Side(at.Right) },
+            Attributes = at.Cut(f0 <= 1e-9, f1 >= 1 - 1e-9) with { Flags = flags, Left = Side(at.Left), Right = Side(at.Right) },
             Rail = seg.Rail,
         };
     }
@@ -465,5 +466,14 @@ public static class TileCut
         public (float X, float Y, float Z) Point(float x, float y, float z) => ((float)(x + dx), y, (float)(z + dz));
         public float Godot(float heading, float x, float y, float z) => heading;
         public float Math(float angle, float x, float y, float z) => angle;
+    }
+
+    /// <summary>A name blade's prop as its new tile names its street (#2242): the name carried into that tile's table.</summary>
+    internal static RoadPointProp Renamed(RoadPointProp p, RoadTile from, RoadTile into)
+    {
+        if (OtmSigns.NameOf(from, p) is not { } name) return p;
+        int i = into.Names.IndexOf(name);
+        if (i < 0) { i = into.Names.Count; into.Names.Add(name); }
+        return p with { Flags = OtmSigns.Named(p.Flags, i) };
     }
 }

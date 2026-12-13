@@ -24,6 +24,9 @@ public sealed class LaneGraphTracks : GraphTracks
     public override Core.OriginFrame Frame => _graph?.Frame ?? NoFrame;
     private static readonly Core.OriginFrame NoFrame = new(0, 0, 0);
 
+    /// <summary>The track piece id a rail edge gets here (#76 T3: a service's plan names its legs by it).</summary>
+    public static long PieceId(LaneEdge e) => TrackIds.Piece(e.KeyStart, e.KeyEnd, (long)Mathf.Round(e.Length * 100f));
+
     /// <summary>Whether any rail is loaded.</summary>
     public bool Loaded => _graph is { Edges.Count: > 0 };
 
@@ -46,7 +49,7 @@ public sealed class LaneGraphTracks : GraphTracks
                 {
                     Points = e.Points, Cumulative = e.Cumulative, Limits = PolylinePiece.CurveLimits(e.Points, e.Cumulative, top),
                     // the middle "key": the length in cm tells apart two tracks between the same two switches
-                    Id = TrackIds.Piece(e.KeyStart, e.KeyEnd, (long)Mathf.Round(e.Length * 100f)),
+                    Id = PieceId(e),
                     Kind = kind, Running = e.Running, StartKey = e.KeyStart, EndKey = e.KeyEnd,
                     Lateral = RoadFormat.TrackOffset(e.Flags),
                 });

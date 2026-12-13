@@ -65,6 +65,7 @@
   still, then logs the CPU and GPU time of the 120 frames after it against the 30 before (#185):
   what a shift costs the renderer. Time it with no shot right after it (saving a PNG stalls the
   GPU); picture it in a second run, with settles of 0 for the very next frames.
+- `--flash-crossovers`: every pedestrian crossover's amber flashers on from the start (#2242; otherwise a walker at the kerb starts them), for shots and films
 - `--origin E,N` (LV95): pins the starting world origin (under `--frame earth`, the anchor), so shots at fixed world coordinates stay put
   when the manifest's suggested origin moves. The floating origin still moves it as the camera
   travels (`ShotRunner` maps queued shots from that first frame); add `--originshift 1000000` to

@@ -339,8 +339,25 @@ public partial class TransitService : Node
     /// <summary>Every peer: a vehicle's last record, or null.</summary>
     public TransitRecord? RecordOf(string deckKey) => _records.TryGetValue(deckKey, out var r) ? r : null;
 
+    /// <summary>
+    /// How late line <paramref name="line"/> runs (#2105 B3, the stops' boards): the least delay among its vehicles on the contract,
+    /// never below 0 (a board never shows a bus sooner than its time), 0 when none is. Every peer, from the records.
+    /// </summary>
+    public double LineDelay(string line)
+    {
+        double least = double.MaxValue;
+        foreach (var r in _records.Values)
+            if (r.Line == line && r.DelaySeconds < least) least = r.DelaySeconds;
+        return least == double.MaxValue ? 0 : System.Math.Max(0, least);
+    }
+
     /// <summary>The deck key a deck's host goes by (what <c>DeckOn</c> says aboard it).</summary>
-    public static string KeyOf(Node3D host) => host is VehicleBody b ? "v:" + b.Name : host.Name;
+    public static string KeyOf(Node3D host) => host switch
+    {
+        VehicleBody b => "v:" + b.Name,
+        IDeckHost h => h.DeckKey,
+        _ => host.Name,
+    };
 
     public override void _PhysicsProcess(double delta)
     {
@@ -389,6 +406,9 @@ public partial class TransitService : Node
         foreach (var (seat, who) in v.Seated.ToList())
             if (!v.Riders.Contains(who)) v.Seated.Remove(seat);
     }
+
+    /// <summary>Whether someone on a door step holds its doors now (checks' logs).</summary>
+    public bool HeldOnStep(Vehicle v) => OnAnyStep(v);
 
     /// <summary>Anyone aboard standing on one of its door steps (their published place in its section).</summary>
     private bool OnAnyStep(Vehicle v)
@@ -445,6 +465,48 @@ public partial class TransitService : Node
     {
         // a button only reopens doors during a dwell: harmless from anyone, so no reach check
         if (Multiplayer.IsServer() && OfKey(deckKey) is { } v) Button(v);
+    }
+
+    // ---- stop requests (#2105 B2) ----
+
+    /// <summary>The server: every body that may ride or wait (players and bots), for the stops' waiting riders.</summary>
+    public IEnumerable<FootPlayer> Players => _players();
+
+    /// <summary>
+    /// The rider: asks for the next stop of the transit vehicle it is aboard (the stop button: by its seat, on a pole). The lamp
+    /// and the ding come back with the vehicle's record. <paramref name="asker"/>: the body asking, on the server (a bot, a check's
+    /// second body), else this peer's player.
+    /// </summary>
+    public void RequestStop(string deckKey, FootPlayer? asker = null)
+    {
+        if (Multiplayer.IsServer())
+        {
+            if (OfKey(deckKey) is { } v && (asker ?? PlayerOf(Multiplayer.GetUniqueId())) is { } who) ServerRequestStop(v, who);
+            return;
+        }
+        if (!OnLine(deckKey)) return;
+        RpcId(1, MethodName.AskStop, deckKey);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void AskStop(string deckKey)
+    {
+        if (Multiplayer.IsServer() && OfKey(deckKey) is { } v && PlayerOf(Multiplayer.GetRemoteSenderId()) is { } who) ServerRequestStop(v, who);
+    }
+
+    /// <summary>
+    /// The server (and a bot's intent, #837): <paramref name="who"/>, aboard <paramref name="v"/>, asks for its next stop. Only while
+    /// it drives (at a stop the doors are open: get off there); true when the lamp is lit now or was already.
+    /// </summary>
+    public bool ServerRequestStop(Vehicle v, FootPlayer who)
+    {
+        if (v.Line == null || !IsInstanceValid(who) || !AboardOf(who, v)) return false;
+        if (v.Dwell.State != TransitDwell.Phase.Driving) return false;
+        if (v.StopRequested) return true;
+        v.StopRequested = true;
+        GD.Print($"[transit] {v.Key}: stop {v.NextStop} requested by {who.Name}");
+        Publish(v);
+        return true;
     }
 
     // ---- seats ----

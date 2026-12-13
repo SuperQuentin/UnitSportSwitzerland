@@ -76,6 +76,26 @@ public static class RampCheck
                 $"a left-hand exit is left as it was (left-hand {stats.LeftHand}, {areas.Count} strips)");
         }
 
+        // 4. a two-lane carriageway splitting into a one-lane branch (left) and a ramp (right) across a 20 m cap (#2244)
+        {
+            var (stats, ramps, paint, areas) = ForkScene(split: true);
+            Expect("fork", stats.Splits == 1 && stats.Merges == 0 && ramps.Exits == 0,
+                string.Create(inv, $"one split with its gore, no added lane (got {stats.Splits} splits, {stats.Merges} merges, {ramps.Exits} exits)"));
+            Expect("fork", stats.Chevrons >= 3, $"{stats.Chevrons} chevrons (3 or more)");
+            Expect("fork", areas.Count > 0 && areas.All(a => a.Vertices.Where((_, i) => i % 3 == 0).All(x => x > 400 && x < 600)),
+                "pavement between the two roads, past the cap and before the nose");
+            // G on the carriageway's lane line (z 500 - 5.25 + 0.5 + 3.75 = 499.0), at its end (x 400)
+            Expect("fork", paint.Any(p => p.Shape == PaintShape.Polyline && Math.Abs(p.Vertices[0] - 400) < 0.01 && Math.Abs(p.Vertices[2] - 499.0) < 0.05),
+                "the gore's outline starts at G on the lane line where the lanes divide");
+        }
+
+        // 5. the same mirrored: a branch and a ramp joining into a two-lane carriageway
+        {
+            var (stats, ramps, _, _) = ForkScene(split: false);
+            Expect("merge", stats.Merges == 1 && stats.Splits == 0 && ramps.Entrances == 0 && stats.Chevrons >= 3,
+                string.Create(inv, $"one merge with its gore and chevrons (got {stats.Merges} merges, {stats.Chevrons} chevrons)"));
+        }
+
         log($"RESULT {(failed == 0 ? "ok" : "FAILED")}: motorway ramps self-check, {failed} failed");
         return failed == 0 ? 0 : 1;
     }
@@ -95,6 +115,36 @@ public static class RampCheck
         var areas = new List<RoadAreaProp>();
         var widening = RampPlanner.Plan(segments, paint, areas, [paint], stats);
         return (stats, paint, areas, widening, main);
+    }
+
+    /// <summary>
+    /// A two-lane carriageway eastward along z 500 ending at x 400; a one-lane motorway branch bending left (north) and a ramp
+    /// bending right from x 420 (a split). Mirrored in x for a merge: the two end at x 380, the carriageway starts at x 400.
+    /// </summary>
+    private static (ForkPlanner.Stats, RampPlanner.Stats, List<RoadPaint>, List<RoadAreaProp>) ForkScene(bool split)
+    {
+        (float X, float Z)[] Mirror((float X, float Z)[] p) => split ? p : p.Select(q => (800 - q.X, q.Z)).Reverse().ToArray();
+        var main = new RoadSegment
+        {
+            Class = RoadClass.Motorway, Surface = RoadSurface.Paved, Width = MotorwayWidth,
+            Points = Mirror([(0, Axis), (400, Axis)]).SelectMany(p => new[] { p.X, 0f, p.Z }).ToArray(),
+            Attributes = new RoadAttributes(OneWay: 1, LanesForward: 2),
+        };
+        var branch = new RoadSegment
+        {
+            Class = RoadClass.Motorway, Surface = RoadSurface.Paved, Width = 6.8f,
+            Points = Mirror([(420, 498), (500, 494), (600, 470), (700, 420)]).SelectMany(p => new[] { p.X, 0f, p.Z }).ToArray(),
+            Attributes = new RoadAttributes(OneWay: 1, LanesForward: 1),
+        };
+        var ramp = Ramp(Mirror([(420, 502.5f), (500, 507), (600, 530), (700, 580)]));
+        var segments = new List<RoadSegment> { main, branch, ramp };
+        var ramps = new RampPlanner.Stats();
+        var stats = new ForkPlanner.Stats();
+        var paint = new List<RoadPaint>();
+        var areas = new List<RoadAreaProp>();
+        var widening = RampPlanner.Plan(segments, paint, areas, [paint], ramps);
+        ForkPlanner.Plan(segments, paint, areas, widening, stats);
+        return (stats, ramps, paint, areas);
     }
 
     private static RoadSegment Ramp((float X, float Z)[] pts) => new()

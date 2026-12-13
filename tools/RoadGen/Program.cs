@@ -69,6 +69,7 @@ if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
           --test-region DIR     the traffic-lights test region (#386): flat tiles, designed junctions, OSM signal
                                  nodes, then the network stage; prints the junction table (--temp DIR: raw input,
                                  default DIR_temp). Clears DIR first, only if this command wrote it
+                                 --rules ontario: every tile under that rules profile (#2223: far-side heads, Ontario's paint)
           --design FILE --out DIR  (#2069) a drawn design (JSON, docs/notes/tools/roadgen-design-model.md) built into a chunk
                                  directory as the test region is (--temp DIR: raw input, default DIR_temp; --block-size N, default 6);
                                  FILE "test-region" is the test region's design. Clears DIR first, only if a design command wrote it
@@ -246,7 +247,7 @@ else if (ArgValue("--test-region") is { } regionDir)
             (double.Parse(en[0], CultureInfo.InvariantCulture), double.Parse(en[1], CultureInfo.InvariantCulture));
     }
     return UnitSport.Tools.RoadGen.TestRegion.SignalTestRegion.Run(regionDir, ArgValue("--temp"), Console.WriteLine,
-        newJunctions: ArgValue("--junctions") != "old", writeJunctions: ArgValue("--junctions") is null or "write");
+        newJunctions: ArgValue("--junctions") != "old", writeJunctions: ArgValue("--junctions") is null or "write", rules: ArgValue("--rules"));
 }
 else if (ArgValue("--export-json") is { } jsonDir)
 {

@@ -86,6 +86,26 @@ public static class RampPlanner
         public double Half, LaneRight, Lane, Shoulder, EdgeWidth;
         public double Length => S[^1];
 
+        /// <summary>A line through these points (consecutive duplicates dropped) with its stations and per-vertex right normals.</summary>
+        public static Chain Of(IEnumerable<(double X, double Y, double Z)> points)
+        {
+            var c = new Chain();
+            foreach (var q in points)
+            {
+                if (c.P.Count > 0 && Dist(c.P[^1], q) < 1e-3) continue;
+                c.S.Add(c.P.Count == 0 ? 0 : c.S[^1] + Dist(c.P[^1], q));
+                c.P.Add(q);
+            }
+            for (int q = 0; q < c.P.Count; q++)
+            {
+                var a = c.P[Math.Max(0, q - 1)];
+                var b = c.P[Math.Min(c.P.Count - 1, q + 1)];
+                double fx = b.X - a.X, fz = b.Z - a.Z, l = Math.Sqrt(fx * fx + fz * fz);
+                c.N.Add(l < 1e-9 ? (0, 1) : (-fz / l, fx / l));
+            }
+            return c;
+        }
+
         public (double X, double Y, double Z, double Nx, double Nz, double Fx, double Fz) At(double s)
         {
             s = Math.Clamp(s, 0, Length);
@@ -131,7 +151,7 @@ public static class RampPlanner
         && (s.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) == 0 && s.Surface == RoadSurface.Paved;
 
     /// <summary>A segment's points in its travel order, plan (x, z) with heights.</summary>
-    private static List<(double X, double Y, double Z)> Travel(RoadSegment s)
+    internal static List<(double X, double Y, double Z)> Travel(RoadSegment s)
     {
         var p = s.Points;
         var list = new List<(double, double, double)>(s.PointCount);
@@ -140,7 +160,7 @@ public static class RampPlanner
         return list;
     }
 
-    private static (double X, double Z) Heading(List<(double X, double Y, double Z)> pts, bool atEnd)
+    internal static (double X, double Z) Heading(List<(double X, double Y, double Z)> pts, bool atEnd)
     {
         int n = pts.Count;
         var (a, b) = atEnd ? (pts[Math.Max(0, n - 2)], pts[n - 1]) : (pts[0], pts[1]);
@@ -151,7 +171,7 @@ public static class RampPlanner
         return l < 1e-9 ? (1, 0) : (dx / l, dz / l);
     }
 
-    private static double Dist((double X, double Y, double Z) a, (double X, double Y, double Z) b) =>
+    internal static double Dist((double X, double Y, double Z) a, (double X, double Y, double Z) b) =>
         Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
 
     /// <summary>A one-way high-speed carriageway's lane block in its travel frame: the right lane's outer edge, the lane width.</summary>
@@ -307,6 +327,13 @@ public static class RampPlanner
         internal void AddGore(RoadSegment ramp, Chain c, double s0, double s1, double half) => gores.Add((ramp, c, s0, s1, half));
 
         public bool IsEmpty => lanes.Count == 0 && gores.Count == 0;
+
+        /// <summary>Whether this ramp got its added lane and gore here (a fork gore then leaves its node alone, #2244).</summary>
+        internal bool Handles(RoadSegment ramp)
+        {
+            foreach (var g in gores) if (ReferenceEquals(g.Ramp, ramp)) return true;
+            return false;
+        }
 
         /// <summary>
         /// Metres of added pavement beyond <paramref name="seg"/>'s paved edge on one side (<paramref name="right"/> in its drawing
@@ -726,7 +753,7 @@ public static class RampPlanner
     }
 
     /// <summary>A stroke as a thin quad from (s, t) to (s, t), plan width <paramref name="width"/>.</summary>
-    private static void Stroke(Chain c, List<float> v, List<ushort> idx, (double S, double T) p0, (double S, double T) p1, double width)
+    internal static void Stroke(Chain c, List<float> v, List<ushort> idx, (double S, double T) p0, (double S, double T) p1, double width)
     {
         var a = c.Off(p0.S, p0.T);
         var b = c.Off(p1.S, p1.T);
@@ -823,7 +850,7 @@ public static class RampPlanner
         }
     }
 
-    private static List<double> Stations(double from, double to)
+    internal static List<double> Stations(double from, double to)
     {
         var list = new List<double>();
         if (to <= from) return list;
@@ -832,7 +859,7 @@ public static class RampPlanner
         return list;
     }
 
-    private static void Add(List<float> v, (double X, double Y, double Z) p)
+    internal static void Add(List<float> v, (double X, double Y, double Z) p)
     {
         v.Add((float)p.X);
         v.Add((float)p.Y);

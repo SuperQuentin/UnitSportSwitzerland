@@ -94,6 +94,12 @@ public partial class ChunkStreamer : Node
     public byte[]? LandingsOverride { get; set; }
 
     /// <summary>
+    /// Served in place of <c>places.json</c> (#2236): the chunk folder's places with those of every other region published
+    /// beside the leaves (London's), so a client searches what <c>/city</c> resolves. Null: the file in the chunk directory.
+    /// </summary>
+    public byte[]? PlacesOverride { get; set; }
+
+    /// <summary>
     /// Server: the HTTP mirror of the chunk directory (<c>--tiles-url</c>, #651), handed to every
     /// client that asks for <see cref="AssetKind.HttpBase"/>. Null: tiles stream over ENet only.
     /// </summary>
@@ -324,6 +330,7 @@ public partial class ChunkStreamer : Node
         var manifestOverride = assetKind switch   // read on the main thread
         {
             AssetKind.Landings => LandingsOverride,
+            AssetKind.Places => PlacesOverride,
             AssetKind.HttpBase => TilesUrl is { } url ? System.Text.Encoding.UTF8.GetBytes(url) : null,
             // the Earth's leaves (a body other than 0 named by the tile's E, AssetStream.CubeSection: none served yet)
             AssetKind.LeafIndex => tile.E == 0 ? LeafIndexBytes : null,
@@ -336,8 +343,9 @@ public partial class ChunkStreamer : Node
             ? tile.E == 0 ? PyramidIndexTask : BodyIndexTask(tile.E) : null;
         var digestManifest = ManifestOverride;
         var digestLandings = LandingsOverride;
+        var digestPlaces = PlacesOverride;
         System.Threading.Tasks.Task.Run(() => _prepared.Enqueue(assetKind == AssetKind.Digest
-            ? PrepareDigest(peer, requestId, directory, digestManifest, digestLandings)
+            ? PrepareDigest(peer, requestId, directory, digestManifest, digestLandings, digestPlaces)
             : Prepare(peer, requestId, assetKind, path, pyramidIndex != null ? pyramidIndex.GetAwaiter().GetResult() : manifestOverride)));
     }
 
@@ -504,13 +512,14 @@ public partial class ChunkStreamer : Node
     private sealed record Prepared(long Peer, uint RequestId, byte[]? Wire, int RawLength, uint Crc, bool Compressed, bool Missing);
 
     /// <summary>The digest (#1380): hashes of the index as served and of every region file, small and never deflated.</summary>
-    private static Prepared PrepareDigest(long peer, uint requestId, string directory, byte[]? manifestOverride, byte[]? landingsOverride)
+    private static Prepared PrepareDigest(long peer, uint requestId, string directory, byte[]? manifestOverride, byte[]? landingsOverride,
+        byte[]? placesOverride)
     {
         try
         {
             int before = AssetDigest.Builds;
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var built = AssetDigest.BuildCached(directory, manifestOverride, landingsOverride);
+            var built = AssetDigest.BuildCached(directory, manifestOverride, landingsOverride, placesOverride);
             if (AssetDigest.Builds != before) GD.Print($"[stream] join digest built in {clock.ElapsedMilliseconds} ms");
             else GD.Print($"[stream] join digest from the cache in {clock.Elapsed.TotalMilliseconds:F1} ms");
             if (built is not { } digest)
@@ -530,7 +539,7 @@ public partial class ChunkStreamer : Node
         try
         {
             byte[] payload;
-            if (kind is AssetKind.Manifest or AssetKind.Landings or AssetKind.HttpBase or AssetKind.LeafIndex or AssetKind.PyramidIndex
+            if (kind is AssetKind.Manifest or AssetKind.Landings or AssetKind.Places or AssetKind.HttpBase or AssetKind.LeafIndex or AssetKind.PyramidIndex
                 && manifestOverride is { } manifest)
                 payload = manifest;
             else if (kind is AssetKind.HttpBase or AssetKind.LeafIndex or AssetKind.Leaf or AssetKind.PyramidIndex or AssetKind.Pyramid)

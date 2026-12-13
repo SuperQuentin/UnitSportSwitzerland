@@ -197,6 +197,7 @@ public partial class Traffic
                         }
                         float lane = map.LegStart[^1] + reachedBoard;
                         map.StopLane[n] = lane;
+                        map.PlatformBeyond[n] = reached.To - reachedBoard;
                         map.TableLane.Add(lane);
                         map.TableLine.Add((float)tt.StopAt[n]);
                         (lastLeg, lastArc) = (reached.Leg, reachedBoard);
@@ -208,9 +209,11 @@ public partial class Traffic
                 // a new piece from here
                 map = new BusMap { Line = line, Index = index, Piece = piece++ };
                 map.StopLane = Enumerable.Repeat(float.NaN, tt.StopAt.Length).ToArray();
+                map.PlatformBeyond = Enumerable.Repeat(float.NaN, tt.StopAt.Length).ToArray();
                 map.Legs.Add(t.Leg);
                 map.LegStart.Add(0f);
                 map.StopLane[n] = board;
+                map.PlatformBeyond[n] = t.To - board;
                 map.TableLane.Add(board);
                 map.TableLine.Add((float)tt.StopAt[n]);
                 (lastLeg, lastArc) = (t.Leg, board);

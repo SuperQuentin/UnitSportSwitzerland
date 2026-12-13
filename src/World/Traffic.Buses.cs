@@ -22,6 +22,11 @@ public sealed class BusLine
     /// <summary>A trolleybus line (#1107's <c>route=trolleybus</c>): its buses are #2071's articulated trolleybuses, poles up.</summary>
     public bool Trolleybus { get; init; }
     public string Number { get; init; } = "";
+    /// <summary>
+    /// The detailed model's livery (<see cref="Avatar.Transit.TransitBuses.Liveries"/>): 0 TPG's on a Swiss line, 1 the catalog
+    /// operator's plain one on a line abroad (#2229: London Transit's buses, no foreign operator's look or logo).
+    /// </summary>
+    public int Livery { get; init; }
     public string Colour { get; init; } = "";
     public string TextColour { get; init; } = "";
     /// <summary>Each trip's destination (its sign), in the timetable's trip order; empty: the last stop's name.</summary>
@@ -115,6 +120,8 @@ public partial class Traffic
         public int MappingEpoch;
         public IReadOnlyList<BusLine>? MappingLines;
         public readonly HashSet<long> Live = new();
+        /// <summary>AI trains dropped because a driver took their trip (#76 T3).</summary>
+        public int TakenAway;
         public readonly Dictionary<long, double> Done = new();
         public double SpawnAt;
         public int Spawned, Dropped, Stuck, Snaps;
@@ -143,7 +150,7 @@ public partial class Traffic
         int line = -1;
         for (int k = 0; k < BusLines.Count; k++)
             if (ReferenceEquals(BusLines[k], ride.Map.Line)) { line = k; break; }
-        return new NetBus(NetOf(b), line, ride.Run.Trip, ride.Map.Line.Trolleybus, !double.IsNaN(ride.StandSince), ride.Front + ride.Tail);
+        return new NetBus(NetOf(b), line, ride.Run.Trip, ride.Map.Line.Trolleybus, ride.ServiceDoors ?? !double.IsNaN(ride.StandSince), ride.Front + ride.Tail);
     }
 
     /// <summary><see cref="CarPath"/> for bus <paramref name="i"/>.</summary>
@@ -208,6 +215,8 @@ public partial class Traffic
         public bool PolesUp;
         /// <summary>The edge it last chose its poles on (#1107: they change only where its edge does).</summary>
         public LaneEdge? PolesOn;
+        /// <summary>Its doors as the boarding service sets them (#2105 B1b); null where no service runs them: open while it stands.</summary>
+        public bool? ServiceDoors;
     }
 
     /// <summary>
@@ -223,6 +232,8 @@ public partial class Traffic
         public readonly List<float> LegStart = new();
         public readonly List<float> TableLane = new(), TableLine = new();
         public float[] StopLane = [];
+        /// <summary>A train line's (#76 T3): how far each stop's platform runs on past its board (m; NaN unmapped): past it, a stop overrun.</summary>
+        public float[] PlatformBeyond = [];
         /// <summary>How long it took (ms), and why it stopped short of the route's end (null: it did not).</summary>
         public double Ms;
         public string? Stopped;
@@ -736,7 +747,12 @@ public partial class Traffic
             ride.Holding = false;
             BusDue(b, ride, now);
             float far = FromFoci(b.Head, focus);
-            if (!ride.Done && !ride.Left && far < (set.Train ? TimedTrainDespawn : BusDespawn) && b.Stuck < 30f)
+            // a trip a driver took (#76 T3): its AI copy goes at once
+            bool taken = set.Train && TakenByADriver(ride.Map, ride.Run);
+            if (taken) set.TakenAway++;
+            // a bus with riders aboard (#2105 B1b) is never dropped for being far or stuck: its riders are where it is
+            bool boarded = BoardedBus(b);
+            if (!ride.Done && !ride.Left && !taken && (boarded || far < (set.Train ? TimedTrainDespawn : BusDespawn) && b.Stuck < 30f))
             {
                 if (!set.Tram && !set.Train) FollowWire(b, ride);
                 BusCatchUp(b, ride, now, focus);
@@ -745,7 +761,7 @@ public partial class Traffic
             if (ride.Done) set.Done[ride.Key] = now;
             if (b.Stuck >= 30f) set.Stuck++;
             if (set.Dropped < 20)
-                GD.Print($"[{set.Word}] dropped {ride.Map.Line.Name} trip {ride.Key}: {(ride.Done ? "done" : ride.Left ? "off its piece" : b.Stuck >= 30f ? "stuck" : "far")} at {ride.Map.LineOf(BusLaneFront(b)):F0} m along, next stop {ride.Next}, {far:F0} m from the view");
+                GD.Print($"[{set.Word}] dropped {ride.Map.Line.Name} trip {ride.Key}: {(ride.Done ? "done" : ride.Left ? "off its piece" : taken ? "taken by a driver" : b.Stuck >= 30f ? "stuck" : "far")} at {ride.Map.LineOf(BusLaneFront(b)):F0} m along, next stop {ride.Next}, {far:F0} m from the view");
             set.Dropped++;
             set.Live.Remove(ride.Key);
             foreach (var u in b.Units) _byBody.Remove(u.GetInstanceId());
@@ -766,9 +782,10 @@ public partial class Traffic
             {
                 if (list.Count >= BusMost) return;
                 // its service by the sky's hour at its start (#2064, the user's decision): none at night's end, every other trip at night
-                if (!BusService.Runs(run.Trip, BusSkyHourAt(map.Line.Timetable.ArriveAt(run, 0)))) continue;
+                if (!BusService.Runs(run.Trip, BusLocalHourAt(map.Line.Timetable.ArriveAt(run, 0), map.Line))) continue;
                 long key = BusKey(map, run);
                 if (set.Live.Contains(key) || set.Done.ContainsKey(key)) continue;
+                if (set.Train && TakenByADriver(map, run)) continue;
                 if (set.Train) SpawnTimedTrain(map, run, key, now, focus);
                 else if (set.Tram) SpawnTimedTram(map, run, key, now, focus);
                 else SpawnBus(map, run, key, now, focus);
@@ -951,6 +968,19 @@ public partial class Traffic
     public static double BusSkyHourAt(double clock) =>
         WorldClock.Active ? TimeCommand.HourOf(WorldClock.EnvAt(clock), WorldClock.HourShift) : WorldClock.CurrentHour;
 
+    /// <summary>
+    /// The hour on the wall where <paramref name="line"/> runs at a moment of the timetable's clock (#2229): <see cref="BusSkyHourAt"/>
+    /// in the zone of its first stop's rules profile (Toronto time for London's buses, #2216), on the server too, so a line's
+    /// service day and night thinning follow its own city's hours. The same hour as before in Switzerland.
+    /// </summary>
+    public static double BusLocalHourAt(double clock, BusLine line)
+    {
+        double swiss = BusSkyHourAt(clock);
+        if (line.Route.Length == 0) return swiss;
+        var zone = LocalHours.ZoneAt(line.Route[0], DayNight.RealSun);
+        return zone.IsSwiss ? swiss : zone.FromSwiss(swiss, SunPath.Today());
+    }
+
     private static long BusKey(BusMap map, BusRun run) => ((long)map.Index << 48) ^ run.Key;
 
     /// <summary>The piece of <paramref name="line"/> holding <paramref name="along"/> line metres, or null.</summary>
@@ -1019,7 +1049,7 @@ public partial class Traffic
         if (spec is not null)
         {
             // (undrawn, #2062 P1: bare nodes, no model built)
-            units = Drawn ? ModelUnits(kind, BusDrawn, "Bus", out model) : BareUnits(spec.SectionLengths.Length);
+            units = Drawn ? ModelUnits(kind, BusDrawn, "Bus", out model, map.Line.Livery) : BareUnits(spec.SectionLengths.Length);
             offsets = SectionOffsets(spec, head);
         }
         if (units is null)
@@ -1101,9 +1131,9 @@ public partial class Traffic
     /// standing on the ground; its far boxes drawn to <paramref name="drawn"/> m; the model's own node (its doors, signs and poles)
     /// rides the head unit. Null, nothing left behind, where the factory fails.
     /// </summary>
-    internal static Node3D[]? ModelUnits(Avatar.Transit.TransitVehicleKind kind, float drawn, string name, out Avatar.Transit.TransitVehicle? model)
+    internal static Node3D[]? ModelUnits(Avatar.Transit.TransitVehicleKind kind, float drawn, string name, out Avatar.Transit.TransitVehicle? model, int livery = 0)
     {
-        try { model = Avatar.Transit.TransitVehicleModels.Create(kind, 0); }
+        try { model = Avatar.Transit.TransitVehicleModels.Create(kind, livery); }
         catch (Exception x)
         {
             GD.PushWarning($"[traffic] no {kind} model ({x.Message}): the old meshes");
@@ -1231,7 +1261,16 @@ public partial class Traffic
                     // past it without standing there
                     BusEvent(ride, n, now, BusEventKind.Missed, front);
                     ride.Next++;
+                    if (!ride.Tram && !ride.Train) Boarding?.Departing(bus.Id, ride.Next, now - tt.ArriveAt(ride.Run, n));
                     continue;
+                }
+                // a stop nobody waits at nor asked for (#2105 B2): through it at a crawl, its time made up at the next one served
+                if (!ride.Tram && !ride.Train && Boarding?.Serves(bus.Id, n) == false)
+                {
+                    double timeLeftThrough = tt.ArriveAt(ride.Run, n) - now;
+                    float through = (float)BusPacing.Pace(Mathf.Max(0f, toStop), timeLeftThrough, limit);
+                    float zone = Mathf.Max(0f, toStop - (float)StopRules.PassZone);
+                    return Mathf.Min(through, Mathf.Sqrt((float)(StopRules.PassSpeed * StopRules.PassSpeed) + 2f * brake * zone));
                 }
                 if (toStop > BusAtStop || bus.Speed > 0.3f)
                 {
@@ -1240,8 +1279,10 @@ public partial class Traffic
                     return Mathf.Min(pace, Mathf.Sqrt(2f * brake * Mathf.Max(0f, toStop - 0.3f)));
                 }
                 ride.StandSince = now;
-                // its doors open as it stands at its stop (#2071: the model turns the leaves, nothing rebuilt)
-                bus.Model?.SetDoors(true);
+                // its doors open as it stands at its stop (#2071: the model turns the leaves, nothing rebuilt); the boarding
+                // service's (#2105) once it runs them
+                if (ride.ServiceDoors == null) bus.Model?.SetDoors(true);
+                if (!ride.Tram && !ride.Train) Boarding?.Arrived(bus.Id, n, tt.DepartAt(ride.Run, n), now - tt.ArriveAt(ride.Run, n));
                 NoteBusArrival(now - tt.ArriveAt(ride.Run, n));
                 BusEvent(ride, n, now, BusEventKind.Arrived, front, front - stopLane);
             }
@@ -1251,12 +1292,16 @@ public partial class Traffic
             bool runsOn = ride.Train && !EndsAtLastStop(map.Line) && map.TableLane[^1] - stopLane > 50f;
             if (n == last && !runsOn)
             {
-                if (stood >= BusPacing.TerminusStand) ride.Done = true;
+                // its riders get off at the terminus first (#2105 B1b)
+                if (stood >= BusPacing.TerminusStand && !BoardedBus(bus)) ride.Done = true;
                 return 0f;
             }
             if (!BusPacing.MayLeave(now, tt.DepartAt(ride.Run, n), stood, minDwell)) return 0f;
+            // the boarding service's dwell (#2105 B1b): its doors shut, nobody on a step
+            if (!ride.Tram && !ride.Train && Boarding?.MayLeave(bus.Id) == false) return 0f;
             BusEvent(ride, n, now, BusEventKind.Departed, front);
-            bus.Model?.SetDoors(false);
+            if (ride.ServiceDoors == null) bus.Model?.SetDoors(false);
+            if (!ride.Tram && !ride.Train) Boarding?.Departing(bus.Id, n + 1, now - tt.DepartAt(ride.Run, n));
             ride.Next++;
             ride.StandSince = double.NaN;
         }
@@ -1275,6 +1320,8 @@ public partial class Traffic
     {
         var tt = ride.Map.Line.Timetable;
         if (ride.Next > tt.StopAt.Length - 1 || !double.IsNaN(ride.StandSince)) return;
+        // never with riders aboard (#2105 B1b): it catches up by speed and shorter dwells
+        if (BoardedBus(b)) return;
         double late = now - tt.ArriveAt(ride.Run, ride.Next);
         if (late <= BusPacing.SnapLate) return;
         bool seen = FromFoci(b.Head, focus) < BusSeen;

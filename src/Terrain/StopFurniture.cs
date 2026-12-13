@@ -22,10 +22,14 @@ namespace UnitSport.Terrain;
 public static class StopFurniture
 {
     /// <summary>One box of a piece, in its own frame (x right, y up, z towards the road); <see cref="Glass"/> parts are panes.</summary>
-    public readonly record struct Part(Vector3 Centre, Vector3 Size, Color Colour, bool Glass = false, float Pitch = 0f)
+    public readonly record struct Part(Vector3 Centre, Vector3 Size, Color Colour, bool Glass = false, float Pitch = 0f, float Yaw = 0f)
     {
-        /// <summary>The box's turn about its centre: <see cref="Pitch"/> radians about x (a roof pitched to the back).</summary>
-        public Basis Turn => Pitch == 0f ? Basis.Identity : new Basis(Vector3.Right, Pitch);
+        /// <summary>
+        /// The box's turn about its centre: <see cref="Pitch"/> radians about x (a roof pitched to the back), then <see cref="Yaw"/>
+        /// about y (#2242: a wire's heading).
+        /// </summary>
+        public Basis Turn => Yaw != 0f ? new Basis(Vector3.Up, Yaw) * new Basis(Vector3.Right, Pitch)
+            : Pitch == 0f ? Basis.Identity : new Basis(Vector3.Right, Pitch);
     }
 
     // ---- colours (sRGB) -------------------------------------------------------------------------
@@ -418,10 +422,15 @@ public static class StopFurniture
     /// in as a tinted opaque sheet: a road tile has one opaque material.
     /// </summary>
     public static void AppendTo(StopPiece piece, Vector3 foot, Vector3 front, Vector3 right, float sink,
+        List<Vector3> vertices, List<Color> colors, List<Vector2> uvs, List<Vector2> uv2s, List<int> indices) =>
+        AppendParts(All[(int)piece], foot, front, right, sink, vertices, colors, uvs, uv2s, indices);
+
+    /// <summary>Any parts as <see cref="AppendTo"/> appends a piece's (#2242: Ontario's street furniture and its wires).</summary>
+    public static void AppendParts(IReadOnlyList<Part> parts, Vector3 foot, Vector3 front, Vector3 right, float sink,
         List<Vector3> vertices, List<Color> colors, List<Vector2> uvs, List<Vector2> uv2s, List<int> indices)
     {
         var lists = new Lists(vertices, colors, uvs, uv2s, indices);
-        foreach (var part in All[(int)piece])
+        foreach (var part in parts)
         {
             var colour = part.Glass ? new Color(part.Colour.R, part.Colour.G, part.Colour.B) * 0.8f : part.Colour;
             if (part.Glass) Pane(lists, part, colour.SrgbToLinear(), part.Turn, foot, right, front);

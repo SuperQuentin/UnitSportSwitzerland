@@ -6,7 +6,7 @@
 #   GODOT=<exe> [WINDOWED=1 CLIENT_ARGS="--screen 1"] tools/botcheck.sh   screenshots: test_output/bots_a_{bots,down}.png (windowed)
 # EARTH=1 plays it under --frame earth on built leaves (#1513, G2 C4): the server's frame ENU on EarthWorld, its bots on
 # the leaves' collision patches, each client in an ENU frame of its own on the same leaves (default Geneva).
-#   EARTH=1 [LEAVES=<dir>] [CHUNKS=<dir>] [AT=E,N] tools/botcheck.sh
+#   EARTH=1 [LEAVES=<dir>] [CHUNKS=<dir>] [AT=E,N or LAT,LON] tools/botcheck.sh   (London, Ontario: tools/botlondoncheck.sh)
 . "$(dirname "$0")/lib/twoclient.sh" bots
 WORLD=(--generated-world)
 CWORLD=()
@@ -20,7 +20,8 @@ if [ -n "${EARTH:-}" ]; then
 else
   AT=2583250,1113250
 fi
-AT_B="$(( ${AT%,*} + 12 )),${AT#*,}"   # never on top of A
+# B stands beside A: 12 m east in LV95, or 0.0001 deg north (11 m) for a lat,lon AT (#2239)
+AT_B=$(awk -v a="$AT" 'BEGIN { split(a, p, ","); if (index(a, ".")) printf "%.6f,%s", p[1] + 0.0001, p[2]; else printf "%d,%s", p[1] + 12, p[2] }')
 PORT=7836
 tc_server 560 120 "$OUT/bots_server.log" --server "${WORLD[@]}" --port $PORT --no-query --admin-password botcheck --bots 3 --botsat $AT --botlog
 client() { tc_client 480 "$OUT/bots_$1.log" --connect 127.0.0.1:$PORT --name "Bot$1" --cache "$OUT/bots_cache_$1" \

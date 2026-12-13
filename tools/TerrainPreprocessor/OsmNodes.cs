@@ -46,6 +46,12 @@ public static class OsmNodes
         "no_left_turn", "no_right_turn", "no_straight_on", "no_u_turn", "only_left_turn", "only_right_turn", "only_straight_on",
     ];
 
+    /// <summary>
+    /// No turn on red from the from-way (#2231, read only for the OSM-only regions): <c>restriction=no_right_turn_on_red</c>
+    /// (North American tagging), <c>no_red_turn</c> and <c>no_turn_on_red</c>. Not a ban: the turn stays allowed on green.
+    /// </summary>
+    public static readonly HashSet<string> RedTurnValues = ["no_right_turn_on_red", "no_red_turn", "no_turn_on_red"];
+
     /// <summary>Highways that make a junction: a signal on a node where these meet is the junction's own signal.</summary>
     private static readonly HashSet<string> CarHighways =
     [
@@ -74,6 +80,18 @@ public static class OsmNodes
 
     public static bool KeepRelation(Dictionary<string, string> t) => t.GetValueOrDefault("type") == "restriction";
 
+    /// <summary>A stop or give-way sign node (#2217, read only for the OSM-only regions): <c>highway=stop|give_way</c>.</summary>
+    public static bool IsControl(Dictionary<string, string> t) => t.GetValueOrDefault("highway") is "stop" or "give_way";
+
+    /// <summary>The control nodes' own tags (#2217), kept in their rows' <c>tags</c> column.</summary>
+    public static readonly HashSet<string> ControlTagKeys = ["highway", "stop", "direction", "traffic_sign"];
+
+    /// <summary>A crossing row's tags in the OSM-only regions (#2231): the Swiss ones and its reference (<c>crossing_ref=pxo:Type_B</c>).</summary>
+    public static readonly HashSet<string> CrossingControlTagKeys = [.. NodeTagKeys, "crossing_ref"];
+
+    /// <summary>The relation tags the OSM-only regions read (#2217): the Swiss ones and the conditional restrictions.</summary>
+    public static readonly HashSet<string> ControlRelationTagKeys = [.. RelationTagKeys, "restriction:conditional"];
+
     /// <summary>A tagged OSM node in LV95.</summary>
     public sealed record Point(long Id, double E, double N, Dictionary<string, string> Tags);
 
@@ -94,6 +112,8 @@ public static class OsmNodes
         public int SignalsUnmatched, AslUnmatched;
         /// <summary>Pedestrian crossing nodes read (#700), and those on no TLM line.</summary>
         public int Crossings, CrossingsUnmatched;
+        /// <summary>Stop and give-way nodes read (#2217, the OSM-only regions), and those on no line.</summary>
+        public int Controls, ControlsUnmatched;
         public int Restrictions, RestrictionsMapped, RestrictionsViaWay, RestrictionsUnmatched, RestrictionsOther, RestrictionsOutside;
         /// <summary>How each row was placed (overlay row, the way's own geometry, nearest line) and why some were not.</summary>
         public readonly SortedDictionary<string, int> How = new(StringComparer.Ordinal);
@@ -115,7 +135,7 @@ public static class OsmNodes
     /// </summary>
     public static (List<NodeRow> Rows, Stats Stats) Snap(IReadOnlyList<TlmLine> tlm, IReadOnlyList<OsmWay> osm,
         IReadOnlyList<Row> overlay, IReadOnlyList<Point> points, IReadOnlyList<PbfReader.Relation> relations,
-        Func<long, (double E, double N)?> position)
+        Func<long, (double E, double N)?> position, bool controls = false)
     {
         var ctx = new Context(tlm, osm, overlay, points, relations);
         var rows = new List<NodeRow>();
@@ -124,7 +144,10 @@ public static class OsmNodes
         foreach (var p in points)
         {
             bool signal = IsSignal(p.Tags), asl = IsAsl(p.Tags), crossing = IsCrossing(p.Tags);
-            string kind0 = signal ? "signal" : asl ? "asl" : "crossing";
+            // stop and give-way signs (#2217): only where the caller reads them (the OSM-only regions)
+            string control = controls && IsControl(p.Tags) ? p.Tags["highway"] : "";
+            if (!signal && !asl && !crossing && control == "") continue;
+            string kind0 = signal ? "signal" : asl ? "asl" : crossing ? "crossing" : control;
             if (signal)
             {
                 stats.Signals++;
@@ -133,6 +156,7 @@ public static class OsmNodes
             }
             if (asl) stats.Asl++;
             if (crossing) stats.Crossings++;
+            if (control != "") stats.Controls++;
 
             var (snap, why) = ctx.SnapPoint(p);
             if (snap is not { } s)
@@ -141,6 +165,7 @@ public static class OsmNodes
                 if (signal) stats.SignalsUnmatched++;
                 if (asl) stats.AslUnmatched++;
                 if (crossing) stats.CrossingsUnmatched++;
+                if (control != "") stats.ControlsUnmatched++;
                 continue;
             }
             stats.Count(kind0, s.How + (why != "" ? " (" + why + ")" : ""));
@@ -158,11 +183,15 @@ public static class OsmNodes
                 _ => "",
             };
             string tags = TagString(p.Tags);
-            foreach (var kind in (string[])[signal ? "signal" : "", asl ? "asl" : "", crossing ? "crossing" : ""])
+            foreach (var kind in (string[])[signal ? "signal" : "", asl ? "asl" : "", crossing ? "crossing" : "", control])
             {
                 if (kind == "") continue;
+                // a stop's value: all for an all-way stop (stop=all), else empty; its tags its own keys
+                string value = kind == "crossing" ? p.Tags.GetValueOrDefault("crossing", "") : kind == "stop" ? p.Tags.GetValueOrDefault("stop", "") : "";
+                string rowTags = kind is "stop" or "give_way" ? TagString(p.Tags, ControlTagKeys)
+                    : controls && kind == "crossing" ? TagString(p.Tags, CrossingControlTagKeys) : tags;
                 rows.Add(new NodeRow(kind, p.Id, p.E, p.N, line.Uuid, line.Part, s.Along, junction, end, endE, endN,
-                    dir, kind == "crossing" ? p.Tags.GetValueOrDefault("crossing", "") : "", "", -1, "", tags));
+                    dir, value, "", -1, "", rowTags));
                 stats.Snapped[(kind, junction)] = stats.Snapped.GetValueOrDefault((kind, junction)) + 1;
             }
         }
@@ -170,6 +199,13 @@ public static class OsmNodes
         foreach (var rel in relations)
         {
             string value = rel.Tags.GetValueOrDefault("restriction") ?? rel.Tags.GetValueOrDefault("restriction:motorcar") ?? "";
+            // a conditional restriction (#2217, the OSM-only regions): "no_left_turn @ (Mo-Fr 07:00-09:00)", its condition kept
+            string condition = "";
+            if (controls && value == "" && rel.Tags.TryGetValue("restriction:conditional", out var cond) && cond.IndexOf('@') is int at and > 0)
+            {
+                value = cond[..at].Trim();
+                condition = cond[(at + 1)..].Trim().TrimStart('(').TrimEnd(')').Trim();
+            }
             var via = rel.Members.Where(m => m.Role == "via").ToList();
             long from = rel.Members.FirstOrDefault(m => m.Role == "from" && m.Type == PbfReader.MemberType.Way).Ref;
             long to = rel.Members.FirstOrDefault(m => m.Role == "to" && m.Type == PbfReader.MemberType.Way).Ref;
@@ -182,7 +218,7 @@ public static class OsmNodes
             if (!inRegion) { stats.RestrictionsOutside++; continue; }
             stats.Restrictions++;
             if (via.Any(m => m.Type == PbfReader.MemberType.Way)) { stats.RestrictionsViaWay++; continue; }
-            if (!RestrictionValues.Contains(value)) { stats.RestrictionsOther++; continue; }
+            if (!RestrictionValues.Contains(value) && !(controls && RedTurnValues.Contains(value))) { stats.RestrictionsOther++; continue; }
             if (viaNode is not { } v || from == 0 || to == 0)
             {
                 stats.RestrictionsUnmatched++;
@@ -201,6 +237,7 @@ public static class OsmNodes
             double fAlong = fEnd == "start" ? 0 : ctx.Length(fl);
             var (fe, fn) = End(tlm[fl], fEnd);
             string except = rel.Tags.TryGetValue("except", out var ex) ? "except=" + Clean(ex).Replace(';', ',') : "";
+            if (condition != "") except = "conditional=" + Clean(condition).Replace(';', ',') + (except != "" ? ";" + except : "");
             rows.Add(new NodeRow("restriction", rel.Id, v.E, v.N, tlm[fl].Uuid, tlm[fl].Part, fAlong, "via", fEnd, fe, fn,
                 "", value, tlm[tl].Uuid, tlm[tl].Part, tEnd, except));
             stats.RestrictionsMapped++;
@@ -228,8 +265,8 @@ public static class OsmNodes
         end == "start" ? (line.E[0], line.N[0]) : (line.E[^1], line.N[^1]);
 
     /// <summary><c>k=v;k=v</c> sorted by key; a <c>;</c> inside a value becomes <c>,</c>.</summary>
-    private static string TagString(Dictionary<string, string> t) =>
-        string.Join(';', t.Where(kv => NodeTagKeys.Contains(kv.Key)).OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + "=" + Clean(kv.Value).Replace(';', ',')));
+    private static string TagString(Dictionary<string, string> t, IReadOnlySet<string>? keys = null) =>
+        string.Join(';', t.Where(kv => (keys ?? NodeTagKeys).Contains(kv.Key)).OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + "=" + Clean(kv.Value).Replace(';', ',')));
 
     private static string Clean(string v) => v.Replace('\t', ' ').Replace('\n', ' ');
 

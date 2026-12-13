@@ -119,6 +119,7 @@ public sealed class LeafWriter
         };
         manifest.Sources.AddRange(sources);
         var kinds = new SortedSet<LeafKind>();
+        var profiles = new SortedSet<RulesProfileId>();
         foreach (var path in Directory.EnumerateFiles(dir, "*.cubl").OrderBy(p => p, StringComparer.Ordinal))
         {
             using var fs = File.OpenRead(path);
@@ -136,6 +137,13 @@ public sealed class LeafWriter
                 entry.CopyTo(padded, 0);
                 var table = CubeLeafCodec.ReadTable(padded).Table;
                 var tile = new CubeManifestTile { Key = key.ToString(), Bytes = length, Kinds = table.Select(t => t.Kind.ToString()).ToList() };
+                // the profile (#2216) written only where it is not Switzerland's: a Swiss region's manifest is unchanged
+                var profile = CubeLeafCodec.ReadProfile(head);
+                if (profile != RulesProfileId.Switzerland)
+                {
+                    tile.Profile = RulesProfile.Of(profile).Name;
+                    profiles.Add(profile);
+                }
                 foreach (var t in table) kinds.Add(t.Kind);
                 if (table.FirstOrDefault(t => t.Kind == LeafKind.Heights) is { Length: >= CubeTileCodec.HeaderBytes } h)
                 {
@@ -148,6 +156,7 @@ public sealed class LeafWriter
             }
         }
         manifest.Kinds.AddRange(kinds.Select(k => k.ToString()));
+        if (profiles.Count > 0) manifest.Profiles = profiles.Select(p => RulesProfile.Of(p).Name).ToList();
         manifest.Tiles.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
         File.WriteAllText(Path.Combine(dir, CubeManifest.FileName), manifest.ToJson());
         return manifest;

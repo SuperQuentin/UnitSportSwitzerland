@@ -58,6 +58,14 @@ public interface IUnits
     /// (2r+1)² square, east outer, north inner; a frame: its leaves' neighbours, across face edges).
     /// </summary>
     IEnumerable<TileId> Around(TileId id, int ring);
+
+    /// <summary>
+    /// The rules profile tile <paramref name="id"/>'s roads are built under (#2216): its leaf's, as the build stored it
+    /// (<see cref="CubeLeaf.Profile"/>), on the frame instance given the region's; Switzerland's everywhere else (the LV95
+    /// build, the test region; a design's cells take its <c>rules</c>, #2228). The planner, signs, signal plans and markings ask it for a column
+    /// (<c>Plane.Rules(tile).CentreLine</c>), never "is this Ontario" (<c>docs/notes/world/rules-profile.md</c>).
+    /// </summary>
+    RulesProfile Rules(TileId id) => RulesProfile.Switzerland;
 }
 
 /// <summary>
@@ -66,9 +74,16 @@ public interface IUnits
 /// </summary>
 public sealed class Lv95Units : IUnits
 {
-    public static readonly Lv95Units Instance = new();
+    public static readonly Lv95Units Instance = new(RulesProfileId.Switzerland);
 
-    private Lv95Units() { }
+    private readonly RulesProfileId _profile;
+
+    private Lv95Units(RulesProfileId profile) => _profile = profile;
+
+    /// <summary>LV95 with every tile under <paramref name="profile"/> (#2228: a design drawn for Ontario is planned as Ontario's).</summary>
+    public static Lv95Units For(RulesProfileId profile) => profile == RulesProfileId.Switzerland ? Instance : new(profile);
+
+    public RulesProfile Rules(TileId id) => RulesProfile.Of(_profile);
 
     public double TileSizeM => 1000.0;
     public TileId TileAt(double x, double y) => TileId.FromLv95(x, y);
@@ -135,6 +150,25 @@ public static class Plane
     public static bool Inside(TileId id, double x, double z) => Units.Inside(id, x, z);
     public static bool OnAnyEdge(double x, double y, double eps) => Units.OnAnyEdge(x, y, eps);
     public static IEnumerable<TileId> Around(TileId id, int ring) => Units.Around(id, ring);
+    public static RulesProfile Rules(TileId id) => _rules is { } r ? RulesProfile.Of(r(id)) : Units.Rules(id);
+
+    [ThreadStatic] private static Func<TileId, RulesProfileId>? _rules;
+
+    /// <summary>
+    /// Builds under <paramref name="rules"/> (a tile's profile) until the scope is disposed, over the units' own (#2223: a design's
+    /// rules, the test region under Ontario's); null keeps the units'.
+    /// </summary>
+    public static RulesScope UseRules(Func<TileId, RulesProfileId>? rules)
+    {
+        var scope = new RulesScope(_rules);
+        if (rules is not null) _rules = rules;
+        return scope;
+    }
+
+    public readonly struct RulesScope(Func<TileId, RulesProfileId>? previous) : IDisposable
+    {
+        public void Dispose() => _rules = previous;
+    }
 
     /// <summary>A segment's vertex <paramref name="i"/> on the plane (<c>RoadSegment.Lv95</c> on <see cref="Lv95Units"/>).</summary>
     public static (double X, double Y) PointOf(RoadSegment seg, TileId tile, int i) =>
