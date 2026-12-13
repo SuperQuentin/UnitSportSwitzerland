@@ -314,7 +314,84 @@ void fragment() {
     {
         var node = new SignalLamps { Name = "SignalLamps" };
         node.Fill(lamps);
+        node.FillBeacons(lamps);
         return node;
+    }
+
+    // ---- a crossover's flashers (#2242) ---------------------------------------------------------
+
+    /// <summary>The crossovers' flashers: one MultiMesh, per lamp its crossing and which of its pair it is.</summary>
+    private MultiMesh? _beacons;
+    private SignalBuilder.Beacon[] _beaconLamps = [];
+    private (Vector3 Centre, float Reach, float Flash)[] _crossings = [];
+    /// <summary>Per crossing, the clock time its flashers stop (a walker at its kerb started them).</summary>
+    private double[] _flashUntil = [];
+    private double _nextBeacon, _nextSense;
+
+    /// <summary>How often a crossing looks for a walker at its kerb, s (a push button's press, O.Reg. 402/15 s. 4(9)).</summary>
+    private const double SenseEvery = 0.25;
+
+    /// <summary>Forces every crossover's flashers on until a clock time (the model viewer and shots).</summary>
+    public void FlashCrossovers(double until) => Array.Fill(_flashUntil, until);
+
+    private void FillBeacons(SignalBuilder.Lamps lamps)
+    {
+        if (lamps.Beacons.Count == 0) return;
+        _beaconLamps = lamps.Beacons.ToArray();
+        _crossings = lamps.Crossings.ToArray();
+        _flashUntil = new double[_crossings.Length];
+        Array.Fill(_flashUntil, double.NegativeInfinity);
+        _beacons = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseColors = true,
+            Mesh = LensMesh(Icon.Round),
+            InstanceCount = _beaconLamps.Length,
+        };
+        AddChild(new MultiMeshInstance3D
+        {
+            Name = "Beacons", Multimesh = _beacons, MaterialOverride = Material(Icon.Round),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+        for (int i = 0; i < _beaconLamps.Length; i++)
+        {
+            // a 300 mm overhead beacon, a bar's 180 mm lamp (the lens mesh is 180 mm)
+            float scale = _beaconLamps[i].Round ? OtmSigns.OverheadLamp / (2 * SignalBuilder.LensRadius) : 1f;
+            var t = _beaconLamps[i].Transform;
+            _beacons.SetInstanceTransform(i, new Transform3D(t.Basis.Scaled(new Vector3(scale, scale, 1)), t.Origin));
+            _beacons.SetInstanceColor(i, AmberOff);
+        }
+    }
+
+    /// <summary>Looks for walkers at the crossings now and then, and sets the flashers' halves at each blink.</summary>
+    private void ProcessBeacons(double now)
+    {
+        if (_beacons is null) return;
+        if (now >= _nextSense)
+        {
+            _nextSense = now + SenseEvery;
+            foreach (var node in GetTree().GetNodesInGroup(Player.FootPlayer.Group))
+            {
+                if (node is not Node3D walker) continue;
+                var at = ToLocal(walker.GlobalPosition);
+                for (int c = 0; c < _crossings.Length; c++)
+                {
+                    var (centre, reach, flash) = _crossings[c];
+                    if (new Vector2(at.X - centre.X, at.Z - centre.Z).Length() <= reach && Math.Abs(at.Y - centre.Y) < 4f
+                        && _flashUntil[c] < now + flash - 1)
+                        _flashUntil[c] = now + flash;
+                }
+            }
+        }
+        if (now < _nextBeacon) return;
+        long half = (long)Math.Floor(now / BlinkHalf);
+        _nextBeacon = (half + 1) * BlinkHalf + 0.005;
+        for (int i = 0; i < _beaconLamps.Length; i++)
+        {
+            var b = _beaconLamps[i];
+            bool on = now < _flashUntil[b.Crossing] && (half + b.Phase) % 2 == 0;   // the pair alternates
+            _beacons.SetInstanceColor(i, on ? AmberOn : AmberOff);
+        }
     }
 
     private void Fill(SignalBuilder.Lamps lamps)
@@ -383,6 +460,7 @@ void fragment() {
         double now = Clock();
         for (int j = 0; j < _plans.Length; j++)
             if (now >= _next[j]) _next[j] = Recolour(j, now);
+        ProcessBeacons(now);
     }
 
     /// <summary>Sets a junction's lenses for <paramref name="now"/>; returns when they next change.</summary>

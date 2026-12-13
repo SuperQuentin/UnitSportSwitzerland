@@ -35,6 +35,7 @@ public static partial class RoadSignBuilder
     {
         foreach (var p in tile.PointProps)
         {
+            if (p.Type == PointPropType.Pxo) { AppendPxoOverhead(p, vertices, colors, uvs, uv2s, indices); continue; }   // #2242
             if (!IsSign(p)) continue;
             if (p.Type == PointPropType.OtmSign) { AppendOtm(p, vertices, colors, uvs, uv2s, indices); continue; }   // #2223
             var (foot, front, right) = Frame(p);
@@ -191,6 +192,21 @@ public static partial class RoadSignBuilder
                 faces.Add(a0); faces.Add(b1); faces.Add(a1);
             }
         }
+        // a crossover's overhead poles (#2242)
+        foreach (var p in tile.PointProps)
+            if (p.Type == PointPropType.Pxo)
+                foreach (var o in PxoOverheads(p))
+                {
+                    const float r = PxoPole * 0.5f;
+                    Vector3[] c = [new(-r, 0, -r), new(r, 0, -r), new(r, 0, r), new(-r, 0, r)];
+                    for (int k = 0; k < 4; k++)
+                    {
+                        Vector3 a0 = o.Foot + c[k] + Vector3.Down * Sink, b0 = o.Foot + c[(k + 1) % 4] + Vector3.Down * Sink;
+                        Vector3 a1 = a0 with { Y = o.Top }, b1 = b0 with { Y = o.Top };
+                        faces.Add(a0); faces.Add(b0); faces.Add(b1);
+                        faces.Add(a0); faces.Add(b1); faces.Add(a1);
+                    }
+                }
         return faces.ToArray();
     }
 

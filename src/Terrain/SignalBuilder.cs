@@ -105,7 +105,14 @@ public static partial class SignalBuilder
     {
         public readonly List<SignalPlan> Plans = new();
         public readonly List<Lens> Lenses = new();
+        /// <summary>#2242: the crossovers' amber flashers, each lit by its crossing's walker (<see cref="Crossings"/>).</summary>
+        public readonly List<Beacon> Beacons = new();
+        /// <summary>A crossover a walker starts its flashers at: its middle (tile-local), how near counts, how long they flash (s).</summary>
+        public readonly List<(Vector3 Centre, float Reach, float Flash)> Crossings = new();
     }
+
+    /// <summary>A crossover flasher's lamp (#2242): where it faces, its crossing, which of a pair it is (they alternate), round or a bar.</summary>
+    public readonly record struct Beacon(Transform3D Transform, int Crossing, int Phase, bool Round);
 
     /// <summary>
     /// A head on a pole: its centre, the way it faces and its right as the viewer sees it, its group, its lenses; its flasher on its
@@ -677,8 +684,10 @@ public static partial class SignalBuilder
     /// <summary>The tile's lenses, or null when it has no signal heads.</summary>
     public static Lamps? BuildLamps(RoadTile tile)
     {
-        if (tile.Signals.Count == 0) return null;
+        bool beacons = tile.PointProps.Exists(p => p.Type == PointPropType.Pxo && PxoVariant.HasBeacons(p.Variant));
+        if (tile.Signals.Count == 0 && !beacons) return null;
         var lamps = new Lamps();
+        if (beacons) AddBeacons(tile, lamps);   // #2242
         foreach (var signal in tile.Signals)
         {
             int j = lamps.Plans.Count;
@@ -772,7 +781,46 @@ public static partial class SignalBuilder
         }
         // the heads in the gantries' bands (#1110)
         for (int j = 0; j < tile.Signals.Count; j++) GantryLenses(tile.Signals[j], j, lamps);
-        return lamps.Lenses.Count == 0 ? null : lamps;
+        return lamps.Lenses.Count == 0 && lamps.Beacons.Count == 0 ? null : lamps;
+    }
+
+    /// <summary>
+    /// The crossovers' flashers (#2242, OTM Book 15 Types A-C): each crossover with beacons a crossing (its walk line's middle, reached
+    /// within half its length and 3 m; flashing for its length at 1 m/s and 5 s more, O.Reg. 402/15 s. 4(9)), the lamps of its overhead
+    /// arms and of every flasher bar on a ground assembly near it.
+    /// </summary>
+    private static void AddBeacons(RoadTile tile, Lamps lamps)
+    {
+        foreach (var p in tile.PointProps)
+        {
+            if (p.Type != PointPropType.Pxo || !PxoVariant.HasBeacons(p.Variant)) continue;
+            int crossing = lamps.Crossings.Count;
+            lamps.Crossings.Add((new Vector3(p.X, p.Y, p.Z), p.Height * 0.5f + 3f, p.Height / 1.0f + 5f));
+            foreach (var o in RoadSignBuilder.PxoOverheads(p))
+                for (int k = 0; k < o.Lamps.Length; k++)
+                    lamps.Beacons.Add(new Beacon(new Transform3D(new Basis(o.Right, Vector3.Up, o.Front), o.Lamps[k]), crossing, k, o.Level1));
+        }
+        foreach (var p in tile.PointProps)
+        {
+            if (p.Type != PointPropType.OtmSign || !OtmSigns.HasBeacons(OtmSigns.KindOf(p.Variant))) continue;
+            // the nearest crossing in the tile (an assembly stands within a few metres of its crossover)
+            int crossing = -1;
+            float best = 15f * 15f;
+            for (int i = 0; i < lamps.Crossings.Count; i++)
+            {
+                float d = new Vector2(lamps.Crossings[i].Centre.X - p.X, lamps.Crossings[i].Centre.Z - p.Z).LengthSquared();
+                if (d < best) { best = d; crossing = i; }
+            }
+            if (crossing < 0) continue;
+            var front = new Vector3(-Mathf.Sin(p.Heading), 0f, -Mathf.Cos(p.Heading));
+            var right = new Vector3(front.Z, 0f, -front.X);
+            // the bar under the tab (RoadSignBuilder.AppendOtm): its two lamps
+            float y = p.Height - OtmSigns.PxoHeight - OtmSigns.PxoTabGap - OtmSigns.PxoTabHeight - OtmSigns.BeaconGap - OtmSigns.BeaconHeight * 0.5f;
+            var face = new Vector3(p.X, p.Y + y, p.Z) + front * (OtmSigns.PoleDiameter * 0.5f + 0.01f + 0.025f);
+            int k = 0;
+            foreach (float x in (ReadOnlySpan<float>)[-0.17f, 0.17f])
+                lamps.Beacons.Add(new Beacon(new Transform3D(new Basis(right, Vector3.Up, front), face + right * x), crossing, k++, false));
+        }
     }
 
     /// <summary>

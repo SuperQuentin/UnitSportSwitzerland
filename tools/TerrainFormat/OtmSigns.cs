@@ -31,6 +31,8 @@ public enum OtmSignKind : byte
     PxoWalkRightBeacons = 12,
     /// <summary><see cref="PxoWalkLeft"/> with its amber flashers.</summary>
     PxoWalkLeftBeacons = 13,
+    /// <summary>Ra-10 NO PASSING HERE TO CROSSING: 30 m before a crossover on the right (O.Reg. 402/15 s. 4(3), 7(4); #2242).</summary>
+    PxoNoPassing = 14,
 }
 
 /// <summary>
@@ -95,6 +97,19 @@ public static class OtmSigns
     /// </summary>
     public const float PxoUpstream = 1.0f, PxoOut = 0.6f;
 
+    /// <summary>Ra-10 NO PASSING HERE TO CROSSING: 600 x 750 mm (Book 5 s. 4.2 p. 42), its upper fifth red (#2242).</summary>
+    public const float NoPassingWidth = 0.60f, NoPassingHeight = 0.75f;
+
+    /// <summary>The Ra-10 stands this far before the crossover's near edge (O.Reg. 402/15 s. 4(3): 30 m), m.</summary>
+    public const float NoPassingBefore = 30f;
+
+    /// <summary>
+    /// A Level 1 crossover's overhead X (Wc-20, O.Reg. 402/15 s. 3(1) 4: about 40 cm high, 90 cm wide) and a Type B's overhead
+    /// Ra-5 (600 x 750); their lower edge 4.5 m over the road's crown at least (s. 4), the beacons 0.3 m clear of the X's ends
+    /// (s. 4(7)), 300 mm lamps.
+    /// </summary>
+    public const float OverheadXWidth = 0.90f, OverheadXHeight = 0.40f, OverheadClear = 4.6f, OverheadBeaconOff = 0.3f, OverheadLamp = 0.30f;
+
     /// <summary>Whether a kind is a crossover's sign assembly.</summary>
     public static bool IsPxo(OtmSignKind? kind) => kind is >= OtmSignKind.PxoX and <= OtmSignKind.PxoWalkLeftBeacons;
 
@@ -150,6 +165,7 @@ public static class OtmSigns
             OtmSignKind.StreetName => (BladeWidth, BladeHeight),
             OtmSignKind.Guide400 => (GuideWidth, GuideHeight),
             var k when IsPxo(k) => (PxoWidth, PxoHeight + PxoTabGap + PxoTabHeight + (HasBeacons(k) ? BeaconGap + BeaconHeight : 0)),
+            OtmSignKind.PxoNoPassing => (NoPassingWidth, NoPassingHeight),
             _ => (StopSide, StopSide),
         };
     }
@@ -183,6 +199,7 @@ public static class OtmSigns
     {
         OtmSignKind.Stop or OtmSignKind.StopAllWay => "STOP",
         OtmSignKind.NoRightTurnOnRed => "NO\nRIGHT TURN\nON RED",
+        OtmSignKind.PxoNoPassing => "NO\nPASSING\nHERE TO\nCROSSING",
         OtmSignKind.OneWayRight or OtmSignKind.OneWayLeft => "ONE WAY",
         _ => null,
     };
