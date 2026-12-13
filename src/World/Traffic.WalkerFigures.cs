@@ -62,7 +62,13 @@ public partial class Traffic
     {
         public readonly Person[] People = new Person[2];
         public int Count;
+        /// <summary>The edge its two people were last laid out for (side by side or one behind), and where each is going.</summary>
+        public LaneEdge? LaidOn;
+        public Vector3 Want0, Want1;
     }
+
+    /// <summary>A single walker's collision box and a pair's (both people in it, side by side or one behind).</summary>
+    private static readonly Vector3 PairBox = new(1.0f, 1.7f, 1.2f);
 
     private Material? _peopleMaterial;
 
@@ -106,7 +112,11 @@ public partial class Traffic
         else g.People[1].Root.Visible = false;
         m.Cruise *= pace;
         m.Speed = m.Cruise;
+        if (m.Shape.Shape is BoxShape3D box) box.Size = g.Count == 2 ? PairBox : WalkerLook.Size;
+        g.LaidOn = null;
         LayOut(m, g);
+        g.People[0].Root.Position = g.Want0;
+        g.People[1].Root.Position = g.Want1;
     }
 
     /// <summary>A look whose skin is built, or this one built now if no other look was built this frame (else a built one like it).</summary>
@@ -147,27 +157,30 @@ public partial class Traffic
         p.Root.Visible = true;
     }
 
-    /// <summary>The two people side by side about the walker's line (0.6 m apart, a child closer), or one behind on a narrow walkway.</summary>
+    /// <summary>
+    /// Where its people go about the walker's line: one on it; two side by side (0.6 m apart, a child 0.45) on a walkway 1.8 m
+    /// wide or a crossing, else one behind the other. Set when its edge changes; the people ease there (<see cref="DrawWalkers"/>).
+    /// </summary>
     private static void LayOut(SlowMover m, WalkerGroup g)
     {
+        if (g.LaidOn == m.Route.Edge) return;
+        g.LaidOn = m.Route.Edge;
         if (g.Count == 1)
         {
-            g.People[0].Root.Position = Vector3.Zero;
+            g.Want0 = g.Want1 = Vector3.Zero;
             return;
         }
-        bool child = g.People[1].Look.Child;
-        float apart = child ? 0.45f : 0.6f;
-        bool wide = m.Route.Edge.Width >= 1.8f || LaneGraph.CrossingOf(m.Route.Edge) is not null;
-        if (wide)
+        float apart = g.People[1].Look.Child ? 0.45f : 0.6f;
+        if (m.Route.Edge.Width >= 1.8f || LaneGraph.CrossingOf(m.Route.Edge) is not null)
         {
-            g.People[0].Root.Position = new Vector3(-apart * 0.5f, 0f, 0f);
-            g.People[1].Root.Position = new Vector3(apart * 0.5f, 0f, 0f);
+            g.Want0 = new Vector3(-apart * 0.5f, 0f, 0f);
+            g.Want1 = new Vector3(apart * 0.5f, 0f, 0f);
         }
         else
         {
             // one behind the other (+Z is behind: the body faces -Z), the second a little to the side
-            g.People[0].Root.Position = new Vector3(0f, 0f, -0.45f);
-            g.People[1].Root.Position = new Vector3(0.15f, 0f, 0.45f);
+            g.Want0 = new Vector3(0f, 0f, -0.45f);
+            g.Want1 = new Vector3(0.15f, 0f, 0.45f);
         }
     }
 
@@ -189,10 +202,24 @@ public partial class Traffic
         {
             if (m.Visual is not WalkerGroup g) continue;
             float d = m.Head.DistanceTo(eye);
+            if (g.Count == 2)
+            {
+                LayOut(m, g);
+                Ease(g.People[0].Root, g.Want0, dt);
+                Ease(g.People[1].Root, g.Want1, dt);
+            }
             for (int i = 0; i < g.Count; i++)
                 if (DrawPerson(g.People[i], m.Speed, d, dt)) skinned++;
         }
         _skinnedCount = skinned;
+    }
+
+    /// <summary>A person stepping over to its place in the pair (0.7 m/s), its node set only while it moves.</summary>
+    private static void Ease(Node3D person, Vector3 want, float dt)
+    {
+        var at = person.Position;
+        if (at.IsEqualApprox(want)) return;
+        person.Position = at.MoveToward(want, 0.7f * dt);
     }
 
     /// <summary>One person this tick (see <see cref="DrawWalkers"/>): true when it is skinned.</summary>
