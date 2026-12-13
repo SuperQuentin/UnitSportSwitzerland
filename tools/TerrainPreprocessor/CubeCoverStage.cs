@@ -68,7 +68,7 @@ public static class CubeCoverStage
         var heights = new RegionHeights(region);
         var wanted = heights.Leaves.Where(k => box is not { } b || CubeRoadStage.InBox(k, b)).ToList();
         if (wanted.Count == 0) { Console.Error.WriteLine($"--cube-cover: no leaf with heights in {region}"); return 2; }
-        var driver = new FrameDriver(wanted, 0, SwissSeaLevel.Instance, heights.FrameLevel);
+        var driver = new FrameDriver(wanted, 0, heights.SeaLevel, heights.FrameLevel);
         Console.WriteLine($"cube cover: {wanted.Count} leaves in {driver.Frames.Count} frames");
         var writer = new LeafWriter(region, driver.FrameLevel, [LeafKind.Cover], [LatticeKind.Cover]);
         var histogram = new SortedDictionary<CoverClass, long>();
@@ -118,7 +118,7 @@ public static class CubeCoverStage
         var heights = new RegionHeights(region);
         var wanted = heights.Leaves.Where(k => box is not { } b || CubeRoadStage.InBox(k, b)).ToList();
         if (wanted.Count == 0) { Console.Error.WriteLine($"--cube-cover: no leaf with heights in {region}"); return 2; }
-        var driver = new FrameDriver(wanted, 0, SwissSeaLevel.Instance, heights.FrameLevel);
+        var driver = new FrameDriver(wanted, 0, heights.SeaLevel, heights.FrameLevel);
         var osm = OsmAreas.Load(osmPbf, (geoBox.S - 0.05, geoBox.W - 0.05, geoBox.N + 0.05, geoBox.E + 0.05),
             Path.Combine(temp ?? region.TrimEnd('/', '\\') + "_temp", "osm"), jobs);
         var stats = new GeoCover.Stats();
