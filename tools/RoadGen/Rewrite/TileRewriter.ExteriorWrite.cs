@@ -189,7 +189,9 @@ public static partial class TileRewriter
                 RiderAll: riderAll,
                 // a bus lane's buses (#1107): their transit groups, on their side of the cars as a tram's (TramSide keys on the place alone)
                 BusMoves: transit?.GetValueOrDefault((arms.Count, TransitMode.Bus)).Moves ?? SignalMoves.None,
-                BusSide: transit is not null && transit.TryGetValue((arms.Count, TransitMode.Bus), out var bus) ? TramSide(mouth, bus.Lateral) : (sbyte)0));
+                BusSide: transit is not null && transit.TryGetValue((arms.Count, TransitMode.Bus), out var bus) ? TramSide(mouth, bus.Lateral) : (sbyte)0,
+                // a big junction's approaches have two through lanes at least (#2246: Ontario's protected lefts)
+                ThroughLanes: (byte)Math.Min(255, ins.Count(l => (l.Moves & SignalMoves.Through) != 0))));
         }
         if (arms.Count(x => x.In) < 2) return null;
         RidersRightOnRed(jp, arms, exterior, stats);

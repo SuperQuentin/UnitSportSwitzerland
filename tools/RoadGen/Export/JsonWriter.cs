@@ -776,6 +776,8 @@ public static partial class JsonWriter
                     w.WriteString("half", Name(group.Half));
                     w.WriteNumber("qualifies", group.Qualifies);
                     w.WriteNumber("tramSide", group.TransitSide);
+                    // (an Ontario BRT road's left on its own full arrow head, protected only: never "off", #2246; written only where set)
+                    if (group.OwnHead) w.WriteBoolean("ownHead", true);
                     w.WriteStartArray("intervals");
                     foreach (var iv in group.Intervals)
                     {
