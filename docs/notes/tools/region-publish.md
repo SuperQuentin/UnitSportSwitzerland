@@ -28,8 +28,10 @@ terrain_chunks_cube/                 the leaf folder (FindLeafDir: --leaves, els
     place of the file (`ChunkStreamer.PlacesOverride`, hashed in the join digest; places no longer go through the HTTP
     mirror, which only holds the chunk folder's). The place search (M) reads it offline. Ambience, occasions and the
     Battle Royale still read the chunk folder's towns only: Swiss events stay in Switzerland.
-  - P7a's files (`venues.tsv.gz`, `shops.tsv.gz`, `traffic_counts.tsv`, `transit_lines.json`, #2229): its readers take
-    the region folders too (told to P7a; until then London works only as the leaf folder's sole content).
+  - P7a's files (#2229): `RegionLiving.Load` appends every region's `venues.tsv.gz`, `shops.tsv.gz` and
+    `traffic_counts.tsv`; `TerrainPaths.FindTransitDirs` adds each region's `transit_lines.json` after the tiles'.
+    These are read from this copy's disk only: a streaming client without the region's folder has London's ground,
+    buildings, roads and names (from the server), but not its venues, shops or bus lines (a follow-up).
 
 ## The way there
 
