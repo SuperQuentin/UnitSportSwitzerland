@@ -49,7 +49,7 @@ if has game; then
     local name=$1; shift
     guard_wait_ram 4 3600 || return 1
     guard_lock 3600 $(( ${GAME_SECONDS:-240} + 300 )) || return 1
-    guard_run $(( ${GAME_SECONDS:-240} + 240 )) "$OUT/$name.log" "$GODOT" --headless --path . -- --frame flat --chunks "$REGION" --at 2941500,1321000 \
+    guard_run $(( ${GAME_SECONDS:-240} + 240 )) "$OUT/$name.log" "$GODOT" --headless --path . -- --frame flat --chunks "$REGION" --at "${AT:-2941500,1321000}" \
       --traffic 80 --generated off --seconds "${GAME_SECONDS:-240}" --date 2027-07-15 "$@"
     local code=$?
     guard_unlock
@@ -57,8 +57,9 @@ if has game; then
     [ $code -eq 0 ] || fails=$((fails + 1))
   }
   game allway-ontario --allwaycheck --rules ontario
-  game rtor-ontario --rtorcheck --rules ontario
-  game rtor-swiss --rtorcheck --rules switzerland
+  # right on red over J6's lights (design 2500,1500; the course's middle is 1.1 km from them)
+  AT=2942500,1321500 game rtor-ontario --rtorcheck --rules ontario
+  AT=2942500,1321500 game rtor-swiss --rtorcheck --rules switzerland
 fi
 
 [ $fails -eq 0 ] && echo "[course] RESULT: ok" || echo "[course] RESULT: FAILED ($fails)"
