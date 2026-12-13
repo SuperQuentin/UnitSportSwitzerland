@@ -54,14 +54,25 @@ public partial class BalconyCheck : Node
             var cover = new RoofCover(tile, _ => true);
             var pieces = new System.Collections.Generic.Dictionary<Balconies.BalconyKind, int>();
             int most = 0, mostAt = -1;
+            var best = new System.Collections.Generic.Dictionary<Balconies.BalconyKind, (int Count, Balconies.Balcony First)>();
             for (int i = 0; i < tile.Buildings.Count; i++)
             {
                 var style = BuildingMeshBuilder.DressOf(tile, i).Style;
                 if (style.Kind == Balconies.BalconyKind.None) continue;
-                int c = BuildingMeshBuilder.PlanBalconies(tile, i, style, cover).Count;
+                var plan = BuildingMeshBuilder.PlanBalconies(tile, i, style, cover);
+                int c = plan.Count;
                 pieces[style.Kind] = pieces.GetValueOrDefault(style.Kind) + c;
                 if (c > most) { most = c; mostAt = i; }
+                if (c > 0 && c > best.GetValueOrDefault(style.Kind).Count) best[style.Kind] = (c, plan[0]);
             }
+            // where to look at each kind from (--spots): 22 m out from its sunniest facade, eye high, facing it
+            if (CmdArgs.Has("--spots"))
+                foreach (var (kind, (count, first)) in best)
+                {
+                    var eye = first.Origin + first.Along * ((first.Start + first.End) / 2f) + first.Out * 22f;
+                    float bearing = Mathf.PosMod(Mathf.RadToDeg(Mathf.Atan2(-first.Out.X, first.Out.Z)), 360f);
+                    GD.Print($"[balcony]   spot {kind} ({count} pieces): {GlobalPos.OfTile(tile.Id, eye.X, eye.Y, eye.Z).Lv95} bearing {bearing:F0}");
+                }
             GD.Print($"[balcony]   pieces {string.Join(", ", pieces.Select(kv => $"{kv.Key} {kv.Value}"))}; most {most} on building {mostAt}"
                 + (mostAt >= 0 ? $" ({tile.Buildings[mostAt].Kind}, {tile.Buildings[mostAt].TriangleCount} triangles, {tile.Buildings[mostAt].Floors} floors)" : ""));
         }
