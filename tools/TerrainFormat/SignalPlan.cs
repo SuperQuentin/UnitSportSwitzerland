@@ -1104,7 +1104,8 @@ public sealed partial class SignalPlan
         for (int a = 0; a < arms.Count; a++)
             foreach (bool bus in (ReadOnlySpan<bool>)[false, true])
                 foreach (var move in (ReadOnlySpan<SignalMoves>)[SignalMoves.Left, SignalMoves.Through, SignalMoves.Right])
-                    if (((bus ? arms[a].BusMoves : arms[a].TramMoves) & move) != 0)
+                    // (under Ontario's rules only a BRT road's centre lane: a kerb-side bus lane's buses go on the car ball, #2246)
+                    if (((bus ? arms[a].BusMoves : arms[a].TramMoves) & move) != 0 && !(bus && scheme is not null && !scheme.CentreBus[a]))
                     {
                         transit.Add(plan.Add(SignalGroupKind.Transit, a, move));
                         plan.Groups[^1].TransitSide = bus ? arms[a].BusSide : arms[a].TramSide;

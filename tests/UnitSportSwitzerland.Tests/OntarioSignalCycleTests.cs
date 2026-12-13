@@ -209,4 +209,16 @@ public class OntarioSignalCycleTests(ITestOutputHelper output)
         var back = RoadSignal.Read(new BinaryReader(ms))![0].Plan;
         Assert.Equal(plan.Groups.Select(g => g.OwnHead), back.Groups.Select(g => g.OwnHead));
     }
+    [Fact]
+    public void A_kerb_side_bus_lane_keeps_the_ordinary_rules()
+    {
+        // King St: an undivided road with a bus lane at the kerb (BusSide +1): its buses go on the car ball, no transit group
+        var arms = Cross([false, false, false, false], through: 1);
+        arms[0] = arms[0] with { BusMoves = SignalMoves.Through | SignalMoves.Right, BusSide = 1 };
+        var plan = Build(arms);
+        Assert.DoesNotContain(plan.Groups, g => g.Kind == SignalGroupKind.Transit);
+        Assert.Empty(plan.HeadsOf(0).Transit);
+        // the same lane under the Swiss rules keeps its transit group
+        Assert.Contains(SignalPlan.Build(arms, seed: 5).Groups, g => g is { Kind: SignalGroupKind.Transit, Bus: true });
+    }
 }
