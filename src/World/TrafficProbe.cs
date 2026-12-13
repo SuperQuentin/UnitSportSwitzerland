@@ -94,7 +94,7 @@ public partial class TrafficProbe : Node
         if (_crossing) { Crossing(); return; }
         if (_tracks) { Tracks(); return; }
         // with --at (#353) the camera stays over that point, so the traffic lives around it
-        if (!_placed && _stay && _traffic.Roads is { } near)
+        if (!_placed && _stay && _traffic.Roads is { Edges.Count: > 0 } near)
         {
             // looking down on the junction from 45 m up (--cam-height H, #971: more of the arms' queues in view), a third of that south
             var at = _camera.GlobalPosition;

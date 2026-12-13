@@ -49,7 +49,7 @@ if has game; then
     local name=$1; shift
     guard_wait_ram 4 3600 || return 1
     guard_lock 3600 $(( ${GAME_SECONDS:-240} + 300 )) || return 1
-    guard_run $(( ${GAME_SECONDS:-240} + 240 )) "$OUT/$name.log" "$GODOT" --headless --path . -- --chunks "$REGION" --at 2941500,1321000 \
+    guard_run $(( ${GAME_SECONDS:-240} + 240 )) "$OUT/$name.log" "$GODOT" --headless --path . -- --frame flat --chunks "$REGION" --at 2941500,1321000 \
       --traffic 80 --generated off --seconds "${GAME_SECONDS:-240}" --date 2027-07-15 "$@"
     local code=$?
     guard_unlock
