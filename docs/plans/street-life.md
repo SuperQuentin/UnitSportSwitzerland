@@ -26,7 +26,7 @@ blocky, **off by default**), Ontario street furniture and lights (`OntarioFurnit
 | S1 | **Settlement class + kerb slots + street lights** | Foundation: a settlement class per place (old town, city centre, city residential, suburb, village, mountain village, hamlet, open country) from building density, GWR and OSM places, usable at build time and runtime. A kerb-slot allocator along sidewalks (and village road edges) that later phases share so lamps, trees, racks and parked cars never overlap doors, stops, crossings or each other. Swiss lamp families by class: old-town wall brackets and lamps hung on cables across the street, modern city poles, suburban poles, village concrete/wood poles, none in open country. Lit at night. |
 | S2 | **Walkers people want to look at** | Walkers as `SkinnedFigure`s (varied clothes, ages, some with bags, dogs, prams later), on by default at a modest count scaled by settlement class and hour, cheap (no mesh rebuilds, LOD). |
 | S3 | **Balconies and regional facades** | Balconies on flats (slab + railing, glass/metal/concrete by era), loggias, flower boxes; mountain chalets with wooden balconies, carved railings and geraniums; Ticino/Valais stone. |
-| S4 | Kerbside parked cars | Deterministic per tile from the kerb slots (same on every peer and the server), static, collidable for players and bots, blue/white zone bay paint. |
+| S4 | Kerbside parking bays, designed by the road | **Not random cars.** RoadGen's road design lays the bays: the existing `parking` strip (`DesignProfiles`, VSS 40 291) planned on urban streets by rule (OSM `parking:*` tags where mapped, else by street width and settlement class), cut into individual bays (parallel / angled / perpendicular, blue and white zones, gaps at driveways, crossings, junction corners, stops), painted, and written as bays in the tile's `PARK` section, so the existing dormant-vehicle fleet (`DormantSlots.ForParking`, the car-park system of #499) fills them: same cars on every peer, promotable to a real vehicle when touched, bots collide with them. Explicit design profiles (`roadgen-design-model`) get their bays the same way. |
 | S5 | Street trees | Avenue rows and square trees from swissTLM3D single trees / tree rows and OSM `tree_row`/`natural=tree`, plus kerb slots on boulevards. |
 | S6 | Sidewalk clutter | Bike racks with bikes, recycling points (glass/PET/alu), letterboxes, bollards, benches, village fountains (OSM `amenity=fountain`/`drinking_water`), planters. One merged mesh per road tile. |
 | S7 | Ground floors everywhere | Fallback shopfronts on central street-facing ground floors without an OSM venue (bakery, pharmacy, hairdresser, kiosk, bank, empty unit "zu vermieten"). |
@@ -39,8 +39,8 @@ blocky, **off by default**), Ontario street furniture and lights (`OntarioFurnit
 ## Decided without the user (Dec 13, the user may revise)
 
 - Every phase builds in Cartoon first; PS1 and Realistic only keep working.
-- Parked cars are deterministic from tile data (no replication), static and collidable on server and
-  clients; pushing them stays with #990.
+- (User, Dec 13) Parked cars reuse the car-park system (#499 `PARK` bays + dormant vehicles) and their bays come from the
+  road design, matching the street: never cars scattered at random.
 - Walkers on by default at a modest count, density by settlement class; the setting stays.
 - Performance is a hard bar: shots must show no frame-time regression in a dense centre (perf notes:
   `perf-static-city`, `perf-no-per-frame-allocations`, `no-mesh-rebuild-per-frame`).
@@ -49,5 +49,5 @@ blocky, **off by default**), Ontario street furniture and lights (`OntarioFurnit
 
 ## Order
 
-S1, S2 and S3 in parallel (separate files). S4, S5 and S6 need S1's slots. S7-S11 after, from the
+S1, S2 and S3 in parallel (separate files). S4 runs in RoadGen and needs nothing from S1 (S1's kerb slots must stay clear of S4's bays' kerb gaps). S5 and S6 need S1's slots. S7-S11 after, from the
 audit (S12) after each merge.
