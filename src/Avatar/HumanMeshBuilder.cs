@@ -449,8 +449,12 @@ public static partial class HumanMeshBuilder
                 support = Reduce(rig.WristR, rest);
                 dir = new Vector3(s * 0.3f, 1f, 0.2f); break;
             case ItemArmPose.PhoneSelfieFar:
-                // the arm straight out and up to the right, a hair short of its length (the elbow would stretch past it)
-                item = rig.ShoulderL + new Vector3(s * 0.25f, 0.22f, 0.95f).Normalized() * (UpperArmLength + ForearmLength) * 0.97f;
+                {
+                    // held up and out to above the eyes, as a real selfie is: toward a point in front of the (big) head at its top, as far as the arm reaches
+                    var want = new Vector3(s * 0.06f, rig.HeadTop.Y + 0.03f, rig.HeadBase.Z + 0.62f) - rig.ShoulderL;
+                    float reach = (UpperArmLength + ForearmLength) * 0.97f;
+                    item = rig.ShoulderL + want.Normalized() * Mathf.Min(want.Length(), reach);
+                }
                 support = Reduce(rig.WristR, rest);
                 dir = new Vector3(s * 0.3f, 1f, 0.2f); break;
             default:   // Hold
@@ -468,7 +472,8 @@ public static partial class HumanMeshBuilder
         var fore = (rig.WristL - rig.ElbowL).Normalized();
         // head down onto the stock: the crown tips forward a little; in a selfie it leans toward the phone
         var headTop = arm == ItemArmPose.ShoulderAim ? rig.HeadTop + new Vector3(0, -0.012f, 0.04f) * blend
-            : arm is ItemArmPose.PhoneSelfie or ItemArmPose.PhoneSelfieFar ? rig.HeadTop + new Vector3(s * 0.05f, -0.012f, 0.01f) * blend
+            : arm == ItemArmPose.PhoneSelfie ? rig.HeadTop + new Vector3(s * 0.05f, -0.012f, 0.01f) * blend
+            : arm == ItemArmPose.PhoneSelfieFar ? rig.HeadTop + new Vector3(s * 0.02f, 0.008f, -0.01f) * blend
             : arm == ItemArmPose.PhoneOpenDown ? rig.HeadTop + new Vector3(0f, -0.015f, 0.035f) * blend
             : rig.HeadTop;
         return rig with

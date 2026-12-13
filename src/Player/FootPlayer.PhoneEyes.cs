@@ -73,7 +73,7 @@ public partial class FootPlayer
         // that scale up the bone (a little more for the ears), and head and ears fit a sphere of about 2 of it
         float scale = figure.Skin?.Body.Shape.Head ?? 1f;
         float len = head.Basis.Y.Length();
-        return (_walker.GlobalTransform * (head.Origin + head.Basis.Y * (0.75f * scale)), 2.1f * scale * len * _walker.GlobalBasis.Y.Length());
+        return (_walker.GlobalTransform * (head.Origin + head.Basis.Y * (0.75f * scale)), 1.0f * scale * len * _walker.GlobalBasis.Y.Length());
     }
 
     /// <summary>The held eye's centre in the world, for the checks (null when not in a suit's eyes).</summary>

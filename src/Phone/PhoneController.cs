@@ -521,6 +521,9 @@ public partial class PhoneController : Node
     /// The back lens where the phone's is, looking out of its back, its zoom gliding to the step picked.
     /// Turned for a selfie it films its owner, whose body the eye's camera leaves out (drawn from the eye).
     /// </summary>
+    /// <summary>The view a suit's selfie frames its head with, degrees (the cover shows its tall middle, so the head fits across it too).</summary>
+    private const float SuitSelfieFov = 80f;
+
     private void AimLens(FootPlayer p, float dt)
     {
         if (p.PhoneModel is not { Visible: true } phone || p.CameraOrNull is not { } eye) return;
@@ -532,7 +535,15 @@ public partial class PhoneController : Node
             var suit = p.SuitHead();
             var face = suit?.Centre ?? p.GlobalPosition + Vector3.Up * 1.58f;
             var at = lens.GlobalPosition;
-            if (at.DistanceSquaredTo(face) > 0.01f) lens.GlobalTransform = new Transform3D(Basis.LookingAt(face - at, phone.GlobalBasis.Y), at);
+            // a suit's big head does not fit an arm's length away: the lens stands off along the line from the head to the hand, a touch above
+            // the face (it looks slightly down at it), far enough that head and ears fill the frame at a natural angle
+            if (suit is { } big)
+            {
+                var from = (at - face).Normalized() + Vector3.Up * 0.25f;
+                float stand = big.Radius * 1.3f / Mathf.Tan(Mathf.DegToRad(SuitSelfieFov * 0.5f));
+                at = face + from.Normalized() * Mathf.Max(stand, at.DistanceTo(face));
+            }
+            if (at.DistanceSquaredTo(face) > 0.01f) lens.GlobalTransform = new Transform3D(Basis.LookingAt(face - at, Vector3.Up), at);
         }
         // a zoom eases in, as a phone's does between its lenses
         // a selfie wide, at arm's length the face and what is behind it; a zoom eases in, as a phone's does between its lenses
@@ -540,7 +551,7 @@ public partial class PhoneController : Node
         // a suit's big head and ears (#2178) are taken in whole: the lens widens just enough, by the longer side of the cover's shape
         if (_selfie && p.SuitHead() is { } head)
         {
-            float need = Mathf.Atan(head.Radius * 1.1f / Mathf.Max(lens.GlobalPosition.DistanceTo(head.Centre), 0.1f));
+            float need = Mathf.Atan(head.Radius * 1.05f / Mathf.Max(lens.GlobalPosition.DistanceTo(head.Centre), 0.1f));
             // the lens is wide but the cover shows its tall middle: the vertical view must hold the head, and its share across the cover's width too
             float tall = Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(need) * PhoneModel.CoverSize.Y / PhoneModel.CoverSize.X));
             fov = Mathf.Max(fov, Mathf.Min(tall, 120f));

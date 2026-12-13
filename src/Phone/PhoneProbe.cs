@@ -207,7 +207,15 @@ public partial class PhoneProbe : Node
 
         // a selfie, the foldable's way: F turns the open phone round, the main camera films the player, the cover shows it
         string? first = phone.LastPhoto;
-        await Key(Godot.Key.F, 1.0);
+        await Key(Godot.Key.F, 2.5);
+        if (me.SuitHead() is { } sh)
+        {
+            // where the selfie lens stands against the head (a suit's): distance, height above its centre, and how far its view is off the centre
+            var lensAt = phone.Screens.Lens.GlobalPosition;
+            var toHead = sh.Centre - lensAt;
+            float off = Mathf.RadToDeg((-phone.Screens.Lens.GlobalBasis.Z).AngleTo(toHead));
+            Log($"selfie lens: {toHead.Length():F2} m from the head centre, {lensAt.Y - sh.Centre.Y:+0.00;-0.00} m above it, view {off:F1} deg off it, fov {phone.Screens.Lens.Fov:F0}, head radius {sh.Radius:F2}, arm blend {me.PhoneFold:F2}");
+        }
         Check(me.PhoneState == FootPlayer.PhoneSelfieState, $"F turns the phone round for a selfie (state {me.PhoneState})");
         Shot("phone_9_selfie.png");
         await Key(Godot.Key.Enter, 1.5);
