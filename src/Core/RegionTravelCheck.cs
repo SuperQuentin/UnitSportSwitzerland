@@ -75,6 +75,14 @@ public partial class RegionTravelCheck : Node
             Finish("no teleporter or place search");
             return;
         }
+        // a copy with no region beside its leaves has nothing to reach (a check run without the data)
+        if (RegionFolders.Extra(TerrainPaths.FindLeafDir()).Count == 0)
+        {
+            Log($"no region beside the leaves in {TerrainPaths.FindLeafDir()}: skipped");
+            GD.Print("[regiontravel] RESULT: ok (skipped)");
+            GetTree().Quit(0);
+            return;
+        }
         // where a normal launch starts, standing
         float start = await Standing(240);
         if (tp.ActiveTarget() is not { } body) { Finish("nothing to move"); return; }
