@@ -54,8 +54,11 @@ public sealed record SlotRequest(SlotKind Kind, float Spacing)
     /// <summary>Road edges without a sidewalk too (a village road's verge).</summary>
     public bool RoadEdges { get; init; } = true;
 
-    /// <summary>The walkway a slot on a sidewalk leaves free beside it (m): none where the sidewalk is narrower.</summary>
-    public float Walkway { get; init; } = 1.2f;
+    /// <summary>
+    /// The walkway a slot on a sidewalk leaves free beside it (m): the slot moves up to the kerb for it, and is not placed
+    /// where the sidewalk is narrower still. 1.0 m lets a lamp stand on the common 2 m sidewalk.
+    /// </summary>
+    public float Walkway { get; init; } = 1.0f;
 
     /// <summary>Kept this far from a junction's paved core (m): a corner's sight lines and its crossings.</summary>
     public float JunctionClear { get; init; } = 4f;
@@ -520,7 +523,8 @@ public sealed class KerbSlots
         else if (walk)
         {
             off = p.WalkFrom + req.FromKerb;
-            // the walkway left beside it, on the building side
+            // the walkway left beside it, on the building side: closer to the kerb (its radius and 10 cm) before giving up
+            if (p.WalkTo - (off + req.Radius) < req.Walkway) off = p.WalkFrom + MathF.Min(req.FromKerb, req.Radius + 0.1f);
             if (p.WalkTo - (off + req.Radius) < req.Walkway) return false;
         }
         else off = p.WalkTo > 0 ? p.WalkTo + req.FromKerb : req.FromKerb;   // past a verge or path, else the carriageway's edge
