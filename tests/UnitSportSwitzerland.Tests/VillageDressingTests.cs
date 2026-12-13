@@ -263,6 +263,33 @@ public sealed class VillageDressingTests
     }
 
     [Fact]
+    public void ADividedBridgeGetsPolesOnlyOnItsOuterParapets()
+    {
+        var list = new List<(Building B, Plot Fp)>();
+        for (int i = 0; i < 30; i++)
+            for (int j = 0; j < 30; j++)
+                list.Add(House(list.Count, 300 + i * 14, 300 + j * 14, w: 8, d: 6));
+        // two 7 m carriageways 8 m apart (centre to centre): the gap between them is 1 m
+        var roads = new RoadTile
+        {
+            Id = Tile,
+            Segments =
+            [
+                new RoadSegment { Class = RoadClass.Road, Surface = RoadSurface.Paved, Width = 7f, Flags = RoadFlags.Bridge, Points = [400, 20, 496, 600, 20, 496] },
+                new RoadSegment { Class = RoadClass.Road, Surface = RoadSurface.Paved, Width = 7f, Flags = RoadFlags.Bridge, Points = [600, 20, 504, 400, 20, 504] },
+            ],
+        };
+        var input = new VillagePlan.VillageInput(Tile, new BuildingTile { Id = Tile, Buildings = list.Select(h => h.B).ToList() },
+            list.Select(_ => (Plot?)null).ToList(), roads, _ => 0f, "GE", DressRegion.Plateau);
+        var poles = VillagePlan.Plan(input).Where(i => i.Kind == DressKind.Flagpole).ToList();
+        Assert.NotEmpty(poles);
+        // outside both decks, never between them, and never two within the clearance
+        Assert.All(poles, p => Assert.True(p.At.Y < 496 - 3.5f || p.At.Y > 504 + 3.5f, $"pole at {p.At}"));
+        foreach (var a in poles)
+            Assert.DoesNotContain(poles, b => !ReferenceEquals(a, b) && a.At != b.At ? a.At.DistanceTo(b.At) < VillagePlan.BridgePoleClear - 0.01f : false);
+    }
+
+    [Fact]
     public void ABridgeInOpenCountryGetsNoFlagpole()
     {
         var few = new List<(Building B, Plot Fp)> { House(0, 100, 100), House(1, 900, 900) };

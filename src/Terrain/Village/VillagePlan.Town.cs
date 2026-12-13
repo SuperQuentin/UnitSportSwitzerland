@@ -39,7 +39,7 @@ public static partial class VillagePlan
     public const float HotelTop = 14f;
 
     /// <summary>Flagpoles along a bridge: this far apart on each side (staggered), from this far in from its ends, m; the shortest bridge that gets them.</summary>
-    public const float BridgePoleGap = 24f, BridgePoleIn = 6f, BridgeMinM = 30f;
+    public const float BridgePoleGap = 24f, BridgePoleIn = 6, BridgePoleClear = 8f, BridgeTownR = 200f, PoleReachM = 30f, BridgeMinM = 30f;
 
     /// <summary>A tile's bridge poles at most: a long viaduct in a town is a few dozen, not hundreds.</summary>
     public const int BridgePolesMax = 48;
@@ -110,6 +110,12 @@ public static partial class VillagePlan
         {
             if (input.Roads == null) return;
             int poles = 0;
+            // every bridge deck of the tile: a divided bridge is several segments side by side, and a pole on one's inner side
+            // would stand on the other's carriageway
+            var decks = input.Roads.Segments.Where(s => (s.Flags & RoadFlags.Bridge) != 0).ToList();
+            var boxes = decks.Select(Box).ToList();
+            var near = new List<RoadSegment>();
+            var placed = new List<Vector2>();
             for (int si = 0; si < input.Roads.Segments.Count && poles < BridgePolesMax; si++)
             {
                 var seg = input.Roads.Segments[si];
@@ -120,7 +126,15 @@ public static partial class VillagePlan
                 for (int i = 0; i + 1 < seg.PointCount; i++) length += P(seg, i).DistanceTo(P(seg, i + 1));
                 if (length < BridgeMinM) continue;
                 var mid = P(seg, seg.PointCount / 2);
+                // the decks a pole of this one could meet: those whose boxes come within reach of its own
+                var own = Box(seg).Grow(Half(seg) + 1.5f + PoleReachM);
+                near.Clear();
+                for (int d = 0; d < decks.Count; d++)
+                    if (!ReferenceEquals(decks[d], seg) && boxes[d].Intersects(own)) near.Add(decks[d]);
                 var place = VillageSense.Of(counts, mid);
+                // S10's count reads a city's dense blocks as a village; the doors' places (S7's stand-in) know a town's streets
+                if (place != Settlement.Town && input.Fronts.Any(f => f.Place >= TownPlace.Quarter && f.At.DistanceSquaredTo(mid) < BridgeTownR * BridgeTownR))
+                    place = Settlement.Town;
                 // a town's bridges; a village's long ones, every other one
                 if (place == Settlement.Open || (place == Settlement.Village && (length < 2 * BridgeMinM || Unit(Hash(input.Id, si, SaltBridge)) < 0.5f)))
                     continue;
@@ -130,14 +144,65 @@ public static partial class VillagePlan
                 {
                     if (!At(seg, t, out var p, out float y, out var dir)) break;
                     var side = new Vector2(-dir.Y, dir.X) * (k % 2 == 0 ? 1 : -1);
+                    // past any other deck beside this one (a divided bridge's other carriageway, a footway on its own): the outer parapet
                     var at = p + side * off;
+                    float o = off;
+                    for (int hop = 0; hop < 4 && DeckAt(near, seg, at) is { } other; hop++)
+                    {
+                        o = Math.Max(o, (Nearest(other, p) - p).Dot(side) + Half(other) + 0.35f);
+                        at = p + side * o;
+                    }
                     if (at.X < 0.5f || at.Y < 0.5f || at.X > ChunkFormat.TileSizeM - 0.5f || at.Y > ChunkFormat.TileSizeM - 0.5f) continue;
+                    if (OnADeck(near, seg, at) || placed.Any(q => q.DistanceSquaredTo(at) < BridgePoleClear * BridgePoleClear)) continue;
+                    placed.Add(at);
                     // the banner hangs over the deck's side, its arm along the road
                     int flag = k % 3 == 1 && input.Canton != null ? FlagCanton : k % 3 == 2 ? CommuneFlag(input.Id) : FlagSwiss;
                     items.Add(new DressItem(DressKind.Flagpole, at, y, YawOf(-side), 0, flag));
                     poles++;
                 }
             }
+        }
+
+        /// <summary>Whether a spot lies on another bridge segment's deck or in the gap beside it (a median): within its carriageway and side reach plus 1.5 m.</summary>
+        private static bool OnADeck(List<RoadSegment> decks, RoadSegment own, Vector2 at) => DeckAt(decks, own, at) != null;
+
+        /// <summary>The other deck a spot lies on or beside (see <see cref="OnADeck"/>), or null.</summary>
+        private static RoadSegment? DeckAt(List<RoadSegment> decks, RoadSegment own, Vector2 at)
+        {
+            foreach (var d in decks)
+            {
+                if (ReferenceEquals(d, own)) continue;
+                float half = Half(d) + 1.5f;
+                if (Nearest(d, at).DistanceSquaredTo(at) < half * half) return d;
+            }
+            return null;
+        }
+
+        /// <summary>A segment's centreline box, grown by its half width.</summary>
+        private static Rect2 Box(RoadSegment d)
+        {
+            var r = new Rect2(P(d, 0), Vector2.Zero);
+            for (int i = 1; i < d.PointCount; i++) r = r.Expand(P(d, i));
+            return r.Grow(Half(d));
+        }
+
+        /// <summary>A deck's half width: its carriageway and its wider side's reach.</summary>
+        private static float Half(RoadSegment d) => d.Width * 0.5f + Math.Max(d.Attributes.Left.Reach, d.Attributes.Right.Reach);
+
+        /// <summary>The point of a segment's centreline nearest a spot.</summary>
+        private static Vector2 Nearest(RoadSegment d, Vector2 at)
+        {
+            var best = P(d, 0);
+            float bestD = float.MaxValue;
+            for (int i = 0; i + 1 < d.PointCount; i++)
+            {
+                var a = P(d, i);
+                var ab = P(d, i + 1) - a;
+                float t = ab.LengthSquared() > 1e-6f ? Mathf.Clamp((at - a).Dot(ab) / ab.LengthSquared(), 0, 1) : 0;
+                var q = a + ab * t;
+                if (q.DistanceSquaredTo(at) < bestD) { bestD = q.DistanceSquaredTo(at); best = q; }
+            }
+            return best;
         }
 
         private static Vector2 P(RoadSegment s, int i) => new(s.Points[i * 3], s.Points[i * 3 + 2]);
