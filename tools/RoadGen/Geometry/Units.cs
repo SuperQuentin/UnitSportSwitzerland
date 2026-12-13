@@ -143,7 +143,25 @@ public static class Plane
     public static bool Inside(TileId id, double x, double z) => Units.Inside(id, x, z);
     public static bool OnAnyEdge(double x, double y, double eps) => Units.OnAnyEdge(x, y, eps);
     public static IEnumerable<TileId> Around(TileId id, int ring) => Units.Around(id, ring);
-    public static RulesProfile Rules(TileId id) => Units.Rules(id);
+    public static RulesProfile Rules(TileId id) => _rules is { } r ? RulesProfile.Of(r(id)) : Units.Rules(id);
+
+    [ThreadStatic] private static Func<TileId, RulesProfileId>? _rules;
+
+    /// <summary>
+    /// Builds under <paramref name="rules"/> (a tile's profile) until the scope is disposed, over the units' own (#2223: a design's
+    /// rules, the test region under Ontario's); null keeps the units'.
+    /// </summary>
+    public static RulesScope UseRules(Func<TileId, RulesProfileId>? rules)
+    {
+        var scope = new RulesScope(_rules);
+        if (rules is not null) _rules = rules;
+        return scope;
+    }
+
+    public readonly struct RulesScope(Func<TileId, RulesProfileId>? previous) : IDisposable
+    {
+        public void Dispose() => _rules = previous;
+    }
 
     /// <summary>A segment's vertex <paramref name="i"/> on the plane (<c>RoadSegment.Lv95</c> on <see cref="Lv95Units"/>).</summary>
     public static (double X, double Y) PointOf(RoadSegment seg, TileId tile, int i) =>

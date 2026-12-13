@@ -558,3 +558,7 @@ Part names (approach, mouth, lead-in, closing line, storage, setback, ...): `int
   the next arm's sidewalk corner (it stands on the widening, over part of the crossing:
   2499132,1116455); rejected poles are dropped, not moved along the kerb; overhead direction signs on portals, horizontal heads,
   heads on house fronts, the tram wire itself (#1037's not done).
+
+## Far-side heads (#2223)
+
+Under a profile whose `SignalHeads` is `FarSide` (Ontario) the plan carries `FarSide` and the heads stand across the junction on mast arms (`OverheadKind.MastArm`, `TileRewriter.FarSide`); no near-side heads, gantries or Swiss overheads. Numbers and sources: `tools/ontario-street-sources`.

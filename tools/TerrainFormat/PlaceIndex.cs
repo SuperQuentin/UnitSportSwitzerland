@@ -63,15 +63,47 @@ public sealed class PlaceIndex
     public string ToJson() => JsonSerializer.Serialize(this, TerrainJson.Info<PlaceIndex>(Options));
 
     /// <summary>
-    /// Adds another index's places this one lacks (#2229: a region's own <c>places.json</c> beside its leaves, London's
-    /// neighbourhoods, over the chunk folder's Swiss towns). A place with the same name within 50 m is the same one
-    /// (a Swiss cube region repeats the LV95 build's towns).
+    /// Adds another index's places this one lacks (#2229, #2236: a region's own <c>places.json</c>, London's, over the chunk
+    /// folder's Swiss towns). A place with the same name within 50 m is the same one (a Swiss cube region repeats the LV95
+    /// build's towns). Returns how many were added.
     /// </summary>
-    public void Merge(PlaceIndex other)
+    public int Merge(PlaceIndex other)
     {
         var have = Places.Select(p => (p.Name, (long)Math.Round(p.E / 50), (long)Math.Round(p.N / 50))).ToHashSet();
+        int added = 0;
         foreach (var p in other.Places)
-            if (have.Add((p.Name, (long)Math.Round(p.E / 50), (long)Math.Round(p.N / 50)))) Places.Add(p);
+            if (have.Add((p.Name, (long)Math.Round(p.E / 50), (long)Math.Round(p.N / 50)))) { Places.Add(p); added++; }
+        return added;
+    }
+
+    /// <summary>
+    /// The places of a copy's data (#2236): the chunk folder's file, then each leaf region's (<see cref="RegionFolders"/>),
+    /// merged; a region folder that is the chunk folder is read once. Null when no folder holds one. <paramref name="added"/>:
+    /// how many came from the regions, beyond the chunk folder's (0: the chunk folder's file is the whole index).
+    /// </summary>
+    public static PlaceIndex? Gather(string chunkDir, IEnumerable<string> regionDirs, out int added, Action<string, Exception>? onError = null)
+    {
+        added = 0;
+        PlaceIndex? index = Read(chunkDir, onError);
+        string chunkFull = Full(chunkDir);
+        foreach (var dir in regionDirs)
+        {
+            if (Full(dir) == chunkFull || Read(dir, onError) is not { } region) continue;
+            if (index is null) { index = region; added += region.Places.Count; }
+            else added += index.Merge(region);
+        }
+        return index;
+
+        static string Full(string d) => string.IsNullOrEmpty(d) ? "" : Path.GetFullPath(d).TrimEnd('/', '\\');
+    }
+
+    private static PlaceIndex? Read(string dir, Action<string, Exception>? onError)
+    {
+        if (string.IsNullOrEmpty(dir)) return null;
+        string path = Path.Combine(dir, FileName);
+        if (!File.Exists(path)) return null;
+        try { return FromJson(File.ReadAllText(path)); }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { onError?.Invoke(path, e); return null; }
     }
 
     public static PlaceIndex FromJson(string json) =>

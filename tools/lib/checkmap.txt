@@ -1523,3 +1523,4 @@ src/World/Bodies/UfoMoonCheck  full   --ufomooncheck --frame earth --chunks fixt
 src/Player/Ufo                 full   --ufomooncheck --frame earth --chunks fixture:straight
 src/World/Bodies/Ring          full   --ringcheck --frame earth --chunks fixture:straight
 src/World/Bodies/SaturnRings   full   --ringcheck --frame earth --chunks fixture:straight
+src/Core/RegionTravelCheck full  --regiontravelcheck London
