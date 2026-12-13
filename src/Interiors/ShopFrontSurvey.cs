@@ -32,6 +32,23 @@ public static class ShopFrontSurvey
         var sb = new StringBuilder();
         bool ok = true;
         var allKinds = new Dictionary<ShopFrontKind, int>();
+        // the list's one-time load, then one discarded pass each way on the first tile (JIT, caches), so the per-tile
+        // times below compare like with like
+        var load = Stopwatch.StartNew();
+        int listed = StreetShops.List.Count;
+        sb.AppendLine($"list: {listed} mapped shops read in {load.Elapsed.TotalMilliseconds:F0} ms");
+        if (names.Length > 0)
+        {
+            var p0 = names[0].Split('_');
+            var id0 = new TileId(int.Parse(p0[0]), int.Parse(p0[1]));
+            var roads0 = src.LoadRoadsAsync(id0).GetAwaiter().GetResult();
+            foreach (bool offWarm in new[] { true, false })
+            {
+                StreetShops.Off = offWarm;
+                if (src.LoadBuildingsAsync(id0).GetAwaiter().GetResult() is { } warm) BuildingFootprint.ComputeDoors(warm, roads0, null);
+            }
+            StreetShops.Off = false;
+        }
         foreach (var name in names)
         {
             var p = name.Split('_');
