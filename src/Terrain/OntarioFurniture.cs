@@ -106,7 +106,7 @@ public static class OntarioFurniture
             var (foot, front, right) = Frame(p);
             StopFurniture.AppendParts(All[(int)piece], foot, front, right, Sink, vertices, colors, uvs, uv2s, indices);
             if (!StreetPieces.IsWoodPole(p.Variant)) continue;
-            if (StreetPieces.IsWired(p.Variant) && last is { } a)
+            if (StreetPieces.IsWired(p.Variant) && last is { } a && SameLine(a, p))
             {
                 wires ??= new();
                 wires.Clear();
@@ -116,6 +116,21 @@ public static class OntarioFurniture
             }
             last = p;
         }
+    }
+
+    /// <summary>
+    /// Whether two wooden poles stand on one line: both facing the same way (one side of one street) and the second along the
+    /// street from the first, not across it. A wired pole whose predecessor in the tile is another street's (a tile's first pole
+    /// of a line, after the tile cut) gets no span rather than one through the block.
+    /// </summary>
+    private static bool SameLine(RoadPointProp a, RoadPointProp b)
+    {
+        var (fa, na, _) = Frame(a);
+        var (fb, nb, _) = Frame(b);
+        if (na.Dot(nb) < 0.94f) return false;   // within about 20 degrees
+        var d = new Vector3(fb.X - fa.X, 0, fb.Z - fa.Z);
+        float len = d.Length();
+        return len <= MaxSpan && Mathf.Abs(d.Dot(na)) <= 0.25f * len;
     }
 
     /// <summary>The lines from wooden pole <paramref name="a"/> to <paramref name="b"/>, in the world's frame (x right, z back).</summary>
