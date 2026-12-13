@@ -143,10 +143,11 @@ public static class ShopDress
             }
             else
             {
-                // a lit box on a short arm
+                // a lit box on a short arm: a light panel in a fascia-coloured rim, lettered in the fascia's colour
                 Box(x, y - 0.25f, 0.08f, 0.12f, 0.30f, 0.12f, Iron);
-                Box(x, y - 0.25f, 0.62f, 0.16f, BoxH, BoxW, PropColors.Lamp(fascia.R, fascia.G, fascia.B));
-                SideWords(word, frame, x, y - 0.25f, 0.62f, 0.085f, BoxW, ink, words);
+                Box(x, y - 0.25f, 0.62f, 0.15f, BoxH + 0.06f, BoxW + 0.06f, board);
+                Box(x, y - 0.25f, 0.62f, 0.17f, BoxH - 0.06f, BoxW - 0.06f, PropColors.Lamp(0.96f, 0.94f, 0.86f));
+                SideWords(word, frame, x, y - 0.25f, 0.62f, 0.09f, BoxW, fascia with { A = ink.A }, words);
             }
         }
 

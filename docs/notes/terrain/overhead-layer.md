@@ -23,7 +23,7 @@ What hangs over a Swiss street at the first floor. S1 (#2260) has the cable and 
 - **Communal flags** (`VillagePlan.CommuneFlag`, `VillagePieces.FlagCell`): two heraldic tinctures split per fess, per pale,
   quartered or per bend, from a hash of the 3 km cell (neighbouring tiles agree). No coats of arms: none can be drawn cleanly
   at a metre of cloth.
-- **Flagpoles** (`DressKind.Flagpole`): 7 m, a 1.35 m arm with a banner hanging from it (no wind: a banner reads where a
+- **Flagpoles** (`DressKind.Flagpole`): 8 m, a 1.65 m arm with a 1.5 m banner hanging from it (no wind: a banner reads where a
   limp flag would not). Along a bridge's parapets (`RoadFlags.Bridge`, Major/Road/Minor/Lane, 30 m or longer; in a town, or
   every other long one in a village), staggered every 12 m, Swiss, canton and commune in turn, 48 a tile at most. Beside a
   village square's fountain (70 %, the Swiss flag, opposite the linden).
@@ -32,7 +32,7 @@ What hangs over a Swiss street at the first floor. S1 (#2260) has the cable and 
 ## Projecting signs (the shop fronts' dress)
 
 - `ShopDress.SignOf`: an old town's shop fronts 65 % (an iron bracket, strut and scroll, a 0.75 x 0.55 m board in the fascia's
-  colour hung from two rings), a centre's 35 % (70 % of them a lit box, lamp alpha so it glows at night); never a vacant
+  colour hung from two rings), a centre's 35 % (70 % of them a lit box: a light panel in a fascia-coloured rim, lettered in the fascia colour, lamp alpha so it glows at night); never a vacant
   unit, a pharmacy (its cross is its sign) or an upper door, and only under the building's top. At the front's far end from
   the pharmacy cross's, `SignOver` (1.6 m) over the fascia.
 - The word on both faces (`SideWords`: a frame turned a quarter each way so the word reads left to right from either side

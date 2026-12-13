@@ -478,18 +478,18 @@ public static class VillagePieces
     }
 
     /// <summary>
-    /// A freestanding flagpole, 7 m, with a 1.3 m arm at its top along X and a 1.2 m banner hanging from it (no wind, so a banner
+    /// A freestanding flagpole, 8 m, with a 1.65 m arm at its top along X and a 1.5 m banner hanging from it (no wind, so a banner
     /// reads where a flag would droop round its pole); a collar at its foot. Collides as its shaft.
     /// </summary>
     private static void Flagpole(Geo g, int variant, string? canton)
     {
-        const float h = 7f;
+        const float h = 8f;
         g.Prism(new Vector3(0, -Sink, 0), 0.07f, 0.05f, h + Sink, 6, Pole);
         g.Prism(new Vector3(0, -Sink, 0), 0.16f, 0.16f, 0.35f + Sink, 6, Concrete);
         g.Blob(new Vector3(0, h + 0.05f, 0), new Vector3(0.09f, 0.09f, 0.09f), Brass, Brass, sides: 6);
-        g.Beam(new Vector3(0, h - 0.15f, 0), new Vector3(1.35f, h - 0.15f, 0), 0.04f, 0.04f, Pole);
+        g.Beam(new Vector3(0, h - 0.15f, 0), new Vector3(1.65f, h - 0.15f, 0), 0.04f, 0.04f, Pole);
         // the banner across the arm, its face along Z
-        const float side = 1.2f;
+        const float side = 1.5f;
         float cell = side / 6f, top = h - 0.22f;
         for (int i = 0; i < 6; i++)
             for (int j = 0; j < 6; j++)
