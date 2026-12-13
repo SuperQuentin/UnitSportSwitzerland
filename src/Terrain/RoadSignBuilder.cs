@@ -195,7 +195,7 @@ public static partial class RoadSignBuilder
         // a crossover's overhead poles (#2242)
         foreach (var p in tile.PointProps)
             if (p.Type == PointPropType.Pxo)
-                foreach (var o in PxoOverheads(p))
+                foreach (var o in SignalBuilder.PxoOverheads(p))
                 {
                     const float r = PxoPole * 0.5f;
                     Vector3[] c = [new(-r, 0, -r), new(r, 0, -r), new(r, 0, r), new(-r, 0, r)];

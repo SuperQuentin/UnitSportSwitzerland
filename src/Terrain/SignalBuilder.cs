@@ -796,7 +796,7 @@ public static partial class SignalBuilder
             if (p.Type != PointPropType.Pxo || !PxoVariant.HasBeacons(p.Variant)) continue;
             int crossing = lamps.Crossings.Count;
             lamps.Crossings.Add((new Vector3(p.X, p.Y, p.Z), p.Height * 0.5f + 3f, p.Height / 1.0f + 5f));
-            foreach (var o in RoadSignBuilder.PxoOverheads(p))
+            foreach (var o in SignalBuilder.PxoOverheads(p))
                 for (int k = 0; k < o.Lamps.Length; k++)
                     lamps.Beacons.Add(new Beacon(new Transform3D(new Basis(o.Right, Vector3.Up, o.Front), o.Lamps[k]), crossing, k, o.Level1));
         }
