@@ -20,8 +20,11 @@
   without it either way, as before (the coin is drawn either way, so pinned film seeds keep their stream).
   Check: `--trafficcheck --at E,N --tracks [--seconds N]` (`TrafficProbe.Tracks`): a train on the rail at the point (another
   whenever none is within 600 m); every frame each unit's plan distance to the nearest track the renderer draws from the same
-  edges, and each lead unit beside exactly one parallel track 2.5-6.5 m off counted on the left (that track on its right) or
-  the right; fails past 5 cm or on any lead on the right. `--points` (#2063 phase 4): also fails unless trains went through
+  edges, and each lead unit on a running line beside exactly one parallel track run the other way 2.5-6.5 m off counted on
+  the left (that track on its right) or the right (#2191: a station track, a siding or a track run the same way, a turnout
+  joining the line, tells nothing); fails past 5 cm or on any lead on the right. A lead on the right is logged once per train
+  and edge with how it got there (`Traffic.TrainWhy`: spawn kind, legs with their running); `--dumprails <csv> [--within m]`
+  writes the rail edges (LV95 points, running, flags) for a plot. `--points` (#2063 phase 4): also fails unless trains went through
   recorded switches (`SwitchMoves`) and every arrival matched a leg (`SwitchUnmatched` 0). Lausanne: 32 moves, 0 unmatched.
 - **Switches (#2063 phase 4)**: at a node with an `RNOD` record a train takes only the switch's legal moves (`LaneGraph.SwitchSite`):
   trunk to straight or diverging and back, a diamond's straight pairs, a slip's far side; legs matched by their chord 20 m out.
@@ -39,7 +42,19 @@
   wrong line), else on unsignalled track; never on an edge another holds. Route choice (`NextTrainTrack`): at a facing switch
   a running line run its way, a station track (no direction) half the time, a line run the other way only when nothing else
   leads on; a station track only if some legal way on from it over station tracks reaches a line run the train's way, a buffer
-  stop or the data's edge within 1.5 km (`KeepsLeft`; switch by switch, a tenth of Lausanne's lead samples ran on the right). A train's sideways offset is its head edge's (`RoadFormat.TrackOffset`): from an older tile's doubled axis onto a
+  stop or the data's edge within 1.5 km or 512 edges (`LaneGraph.KeepsToLine`, three-way: keeps / not known / wrong; the
+  ways shown to keep win over those not known, which win over the wrong ones). A spawned train's route is grown backwards
+  over legal moves until the whole consist stands on track (`TrainBackFill`; its rear units were bunched at the spawn edge's
+  start, bogies off a curve).
+- **Running made consistent (#2191, `LaneGraph.JudgeRunning`, after the signals)**: the build's per-line running left a few
+  pieces between switches where a train run its way had only a line run the other way ahead (a "forced conflict": every legal
+  way on, over station tracks, `KeepsToLine` -1; 8 in Lausanne). Each is resolved by turning the side whose line-track
+  partner (a track with a direction, 2.5-6.5 m to one side only) clearly lies on the wrong side, else by taking the direction
+  off the shorter piece (a crossover or merge, then used only where it leads on to a line run its way); edges with an
+  open-line block signal keep theirs. Then any edge its partner clearly contradicts is turned where that makes no conflict
+  anywhere. `--runningfix off` lists without changing; the probe prints the changes and the conflicts left. Lausanne 600 s:
+  none 18 (703 m), turned 2 (160 m), 0 conflicts left, 0 leads on the right (was 249 of 11,339). The build tool
+  (`RailTracks`) now picks an axis's partner side by nearer-neighbour votes (an inner track of four pairs with the nearer). A train's sideways offset is its head edge's (`RoadFormat.TrackOffset`): from an older tile's doubled axis onto a
   rewritten tile's own track it runs on the rail. Aspects twice a second: stop while any train holds a block's tracks
   (`Traffic.SignalStop`, `Rail.RailNetwork.AspectOf`). `Rail.RailNetwork`: the `ITrackNetwork` seam (`LaneGraphTracks`) plus
   switches, stations, platforms, signals, blocks and aspects (`Traffic.RailNet`, `RailNetwork.Current`), what #71 and #76 route

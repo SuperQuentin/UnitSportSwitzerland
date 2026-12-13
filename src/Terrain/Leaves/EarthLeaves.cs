@@ -191,6 +191,17 @@ public sealed class EarthLeaves : ILeafSource
         return Filled(key) ? Cached(key)?.Roads : null;
     }
 
+    /// <summary>
+    /// A leaf's rules profile (#2216): the region's leaf's as its entry gave it, a fixture leaf's as it was built; null for a
+    /// fill leaf (no build decided one) or one not read yet. Never reads or makes a leaf: safe per frame.
+    /// </summary>
+    public RulesProfileId? ProfileOf(CubeKey key)
+    {
+        if (Real.ProfileOf(key) is { } p) return p;
+        if (_fixtureHas?.Invoke(key) == true) return Cached(key)?.Profile;
+        return null;
+    }
+
     public CubeLeafContent? Cached(CubeKey key)
     {
         if (_made.TryGetValue(key, out var lazy)) return lazy.IsValueCreated ? lazy.Value : null;

@@ -32,6 +32,9 @@ public sealed class LeafStore : ILeafSource
     private readonly ConcurrentDictionary<CubeKey, Lazy<CubeLeafContent?>> _cache = new();
     private readonly ConcurrentQueue<CubeKey> _order = new();
 
+    /// <summary>Each leaf's rules profile (#2216) as its entry's head gave it, kept once read (a byte a leaf, never dropped).</summary>
+    private readonly ConcurrentDictionary<CubeKey, RulesProfileId> _profiles = new();
+
     /// <summary>The server's leaves that this copy's disk lacks, and how to read them; null offline or before the index came.</summary>
     private volatile Remote? _remote;
 
@@ -62,13 +65,16 @@ public sealed class LeafStore : ILeafSource
     /// <summary>A store with no leaves on disk, to be fed by a server (<see cref="UseRemote"/>).</summary>
     public static LeafStore None(int kept = DefaultKept) => new("", new Dictionary<CubeKey, (string, long, int)>(), new Dictionary<string, uint>(), kept);
 
-    /// <summary>Every <c>.cubl</c> bundle in <paramref name="dir"/>, indexed. Empty if it holds none.</summary>
+    /// <summary>
+    /// Every <c>.cubl</c> bundle in <paramref name="dir"/> and in each of its other regions (<see cref="RegionFolders"/>,
+    /// #2236: London's beside Switzerland's), indexed. Empty if it holds none.
+    /// </summary>
     public static LeafStore Open(string dir, int kept = DefaultKept)
     {
         var index = new Dictionary<CubeKey, (string, long, int)>();
         var stamps = new Dictionary<string, uint>();
-        if (Directory.Exists(dir))
-            foreach (var path in Directory.EnumerateFiles(dir, "*.cubl"))
+        foreach (var region in Directory.Exists(dir) ? RegionFolders.Dirs(dir) : [])
+            foreach (var path in Directory.EnumerateFiles(region, "*.cubl"))
             {
                 using var fs = File.OpenRead(path);
                 var rows = CubeBundle.ReadIndex(fs, CubeBundle.LeafMagic);
@@ -119,6 +125,12 @@ public sealed class LeafStore : ILeafSource
     /// <summary>The stamp of the bundle that holds a leaf on disk (<see cref="LeafIndex.StampOf"/>); 0 where none.</summary>
     public uint Stamp(CubeKey key) => _index.TryGetValue(key, out var at) && _stamps.TryGetValue(at.Path, out uint s) ? s : 0;
 
+    /// <summary>
+    /// A leaf's rules profile (#2216, <see cref="CubeLeaf.Profile"/>) once any of its sections has been read (the near
+    /// leaves always are); null before, or where the region holds none. Never touches the disk: safe per frame.
+    /// </summary>
+    public RulesProfileId? ProfileOf(CubeKey key) => _profiles.TryGetValue(key, out var p) ? p : null;
+
     /// <summary>A leaf decoded, null where the region holds none or a remote one did not come. Reads on the first ask.</summary>
     public CubeLeafContent? Get(CubeKey key)
     {
@@ -148,7 +160,7 @@ public sealed class LeafStore : ILeafSource
     public CubeTile? HeightsOf(CubeKey key)
     {
         if (Cached(key) is { } held) return held.Heights;
-        return Entry(key, LeafKind.Heights) is { } bytes && CubeLeafCodec.ReadSection(bytes, LeafKind.Heights) is { } s ? LeafHeights.Decode(s) : null;
+        return Entry(key, LeafKind.Heights) is { } bytes && Noted(key, bytes) && CubeLeafCodec.ReadSection(bytes, LeafKind.Heights) is { } s ? LeafHeights.Decode(s) : null;
     }
 
     /// <summary>
@@ -173,13 +185,15 @@ public sealed class LeafStore : ILeafSource
                 if (kind == kinds[0]) return null;
                 continue;
             }
+            Noted(key, bytes!);
+            c.Profile = _profiles[key];
             if (CubeLeafCodec.ReadSection(bytes!, kind) is not { } s) continue;
             switch (kind)
             {
                 case LeafKind.Heights: c.Heights = LeafHeights.Decode(s); break;
                 case LeafKind.Cover: c.Cover = LeafCover.Decode(s); break;
                 case LeafKind.Water: c.Water = LeafWater.Decode(s); break;
-                case LeafKind.Buildings: c.Buildings = LeafBuildings.Decode(s); break;
+                case LeafKind.Buildings: c.Buildings = LeafBuildings.Decode(s); c.Buildings.Profile = c.Profile; break;
                 case LeafKind.Trees: c.Trees = LeafTrees.Decode(s); break;
                 default: throw new ArgumentException($"{kind} is not read alone", nameof(kinds));
             }
@@ -195,7 +209,10 @@ public sealed class LeafStore : ILeafSource
     public RoadTile? RoadsOf(CubeKey key)
     {
         if (Cached(key) is { } held) return held.Roads;
-        return Entry(key, LeafKind.Roads) is { } bytes && CubeLeafCodec.ReadSection(bytes, LeafKind.Roads) is { } s ? LeafRoads.Decode(s) : null;
+        if (Entry(key, LeafKind.Roads) is not { } bytes || !Noted(key, bytes) || CubeLeafCodec.ReadSection(bytes, LeafKind.Roads) is not { } s) return null;
+        var roads = LeafRoads.Decode(s);
+        roads.Profile = _profiles[key];
+        return roads;
     }
 
     /// <summary>A leaf's entry as the bundle holds it (what a server sends); null where this copy's disk has none.</summary>
@@ -227,7 +244,15 @@ public sealed class LeafStore : ILeafSource
     {
         if (Entry(key) is not { } bytes) return null;
         var c = CubeLeafContent.Decode(bytes);
+        _profiles[key] = c.Profile;
         Dress?.Invoke(c);
         return c;
+    }
+
+    /// <summary>Keeps the entry's profile (its head); true, so it chains in a pattern.</summary>
+    private bool Noted(CubeKey key, byte[] entry)
+    {
+        _profiles[key] = CubeLeafCodec.ReadProfile(entry);
+        return true;
     }
 }

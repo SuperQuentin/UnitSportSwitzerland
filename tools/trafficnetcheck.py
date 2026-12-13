@@ -8,6 +8,10 @@ import re
 import sys
 
 LINE = re.compile(r"\[trafficnetcheck (\w+)\] (truth|drawn) (.*)")
+KNOCK = re.compile(r"\[trafficnetcheck a\] knock: step \d+ at (\S+)")
+PARKED = re.compile(r"\[trafficnetcheck server\] parked at (\S+) (\S+) (\S+) (\S+)")
+# the server parks a car in a lane (#2211): the cars round it stop and pull out; their samples within this (m) are left out
+PARK_ROUND = 25.0
 # the bar: drawn within this of the truth (95th percentile, worst), and the clients' copies within this of each other
 P95, WORST, PEERS_P95, MIN_PAIRS = 0.5, 2.0, 0.5, 100
 # a server whose sim is this far behind its clock (catching up after a stall, a starved PC) sends what its clients must
@@ -40,6 +44,7 @@ def pct(xs, p):
 
 def main(server, a, b):
     truth = {}  # id -> sorted [(t, pos, fwd, speed)]
+    kinds = {}  # id -> car, bus or tram
     lagged, lagged_clock = [], []
     for kind, f in read(server):
         if kind != "truth":
@@ -52,6 +57,7 @@ def main(server, a, b):
             lagged_clock.append(t + float(f[10]))
             continue
         truth.setdefault(cid, []).append((t, pos, fwd, float(f[8])))
+        kinds[cid] = f[11] if len(f) > 11 else "car"
     for v in truth.values():
         v.sort()
     if lagged:
@@ -70,10 +76,33 @@ def main(server, a, b):
     def near_flip(cid, t):
         return any(a - 0.5 <= t <= b + 0.5 for a, b in flips.get(cid, ()))
 
+    # a steps in front of a server car to be knocked over (#2062 P5): from then on the cars stop for its body, which no dead
+    # reckoning foresees; the samples after its first step are left out
+    knock_at = float("inf")
+    with open(a, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = KNOCK.search(line)
+            if m:
+                knock_at = min(knock_at, float(m.group(1)))
+    parked = None
+    with open(server, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = PARKED.search(line)
+            if m:
+                parked = (float(m.group(1)), tuple(float(m.group(i)) for i in (2, 3, 4)))
+    if parked:
+        print(f"[trafficnetcheck] a car parked in a lane at {parked[0]:.1f} s: samples within {PARK_ROUND:.0f} m of it from then on left out")
+
+    def near_park(t, pos):
+        return parked is not None and t >= parked[0] and math.dist(pos, parked[1]) < PARK_ROUND
+
+    if knock_at < float("inf"):
+        print(f"[trafficnetcheck] a stepped in front of a car at {knock_at:.1f} s: samples from then on left out")
+
     ok = True
     drawn_by = {}
     for name, path in (("A", a), ("B", b)):
-        errs, vert = [], []
+        errs, vert, by_kind = [], [], {}
         drawn_by[name] = {}
         for kind, f in read(path):
             if kind != "drawn":
@@ -81,7 +110,7 @@ def main(server, a, b):
             t, cid = float(f[0]), int(f[1])
             pos = tuple(map(float, f[2:5]))
             drawn_by[name][(round(t / 0.5), cid)] = (t, pos)
-            if cid not in truth or near_lag(lag_at, t) or near_flip(cid, t):
+            if cid not in truth or near_lag(lag_at, t) or near_flip(cid, t) or t >= knock_at - 0.5 or near_park(t, pos):
                 continue
             k = bisect.bisect_left(times[cid], t)
             near = [j for j in (k - 1, k) if 0 <= j < len(times[cid])]
@@ -94,17 +123,24 @@ def main(server, a, b):
             moved = tuple(tp[i] + tf[i] * sp * (t - tt) for i in range(3))
             d = [pos[i] - moved[i] for i in range(3)]
             errs.append(math.sqrt(sum(x * x for x in d)))
+            by_kind.setdefault(kinds.get(cid, "car"), []).append(errs[-1])
             up = [moved[i] / math.sqrt(sum(m * m for m in moved)) for i in range(3)]
             vert.append(sum(d[i] * up[i] for i in range(3)))
         print(f"[trafficnetcheck] {name}: {len(errs)} samples paired with the truth: median {pct(errs, 0.5):.3f} m, "
               f"95% {pct(errs, 0.95):.3f} m, worst {max(errs, default=float('nan')):.3f} m; vertical median {pct(vert, 0.5):+.3f} m")
-        if len(errs) < MIN_PAIRS or pct(errs, 0.95) > P95 or max(errs) > WORST:
+        for k, e in sorted(by_kind.items()):
+            print(f"[trafficnetcheck] {name}: {k}s {len(e)} samples: median {pct(e, 0.5):.3f} m, 95% {pct(e, 0.95):.3f} m, "
+                  f"worst {max(e):.3f} m")
+        # with trams (#2062 P4) the trams are what is checked, the cars only shown: their cosmetic drivers' junction jumps
+        # are the cars' own (and checked by the cars' run)
+        graded = by_kind.get("tram", []) if "tram" in kinds.values() else errs
+        if len(graded) < MIN_PAIRS or pct(graded, 0.95) > P95 or max(graded) > WORST:
             ok = False
     # each client samples at its first frame past the instant: B's sample moved on to A's time along the car's true heading
     shared, gaps = set(), []
     for k in set(drawn_by["A"]) & set(drawn_by["B"]):
         (ta, pa), (tb, pb) = drawn_by["A"][k], drawn_by["B"][k]
-        if near_lag(lag_at, ta) or near_flip(k[1], ta):
+        if near_lag(lag_at, ta) or near_flip(k[1], ta) or ta >= knock_at - 0.5 or near_park(ta, pa):
             continue
         if k[1] not in truth:
             continue

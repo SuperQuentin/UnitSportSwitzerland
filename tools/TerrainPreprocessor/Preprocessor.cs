@@ -131,10 +131,16 @@ public static partial class Preprocessor
         if (CubeTestRegion.Wants(args)) return CubeTestRegion.Run(args);
         // two cube regions section by section (#1711, D1's bar)
         if (CubeDigest.Wants(args)) return CubeDigest.Run(args);
+        if (CubeProfileStage.Wants(args)) return CubeProfileStage.Run(args);
         // lake and river beds on work frames (#1507, G2 B3 PR 6), over a --cube region's heights and cover
         if (CubeWaterStage.Wants(args)) return CubeWaterStage.Run(args, ct);
         // the cube-sphere tiler (#1443, G1): its own options, beside the LV95 build
         if (CubeBuildingStage.Wants(args)) return await CubeBuildingStage.RunAsync(args, ct);
+        // venues, shops and place names from OSM for a region built from OSM (#2229, Ontario P7a)
+        if (GeoLivingStage.Wants(args)) return GeoLivingStage.Run(args);
+        // measured traffic (AADT) for such a region (#2229)
+        if (GeoCountStage.Wants(args)) return GeoCountStage.Run(args);
+        if (GeoTransitStage.Wants(args)) return GeoTransitStage.Run(args);
 
         if (CubeStage.Wants(args)) return await CubeStage.RunAsync(args, ct);
         // the globe's coarse levels from ETOPO 2022 (#1430 H4), in the same format
@@ -330,7 +336,7 @@ public static partial class Preprocessor
             }
         }
 
-        if (osmCheck) return Math.Max(OsmOverlay.SelfCheck(), OsmRail.SelfCheck());   // #2063: the rail overlay too
+        if (osmCheck) return Math.Max(Math.Max(OsmOverlay.SelfCheck(), OsmRail.SelfCheck()), OsmRoads.SelfCheck());   // #2063: the rail overlay too; #2217 OSM's own roads
 
         // ---- tile content hashes (#924): read only the tiles, add their hashes to the manifest -----
         if (hashOnly)

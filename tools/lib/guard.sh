@@ -327,9 +327,57 @@ _guard_kill_tree() {
 # fatal error - Can't add a client handler"), so it is plain sleep; guard_run no longer polls at all.
 guard_nap() { sleep "$1"; }
 
+# Auto lock (Dec 12 2026): a guard_run that starts a Godot takes a heavy-run slot for its script when nobody
+# above it holds one. Scripts that sourced guard.sh and called guard_run without guard_lock (earthcheck.sh,
+# shot queues, hand-written probes) ran beside the locked checks, and on a 16 GB machine shared by ~10
+# sessions one two-client check was killed at the RAM floor 14 times in a row. The slot is owned by the
+# script's own PID ($$), so the sibling runs a two-client script starts in the background share it instead of
+# waiting on each other; it is released when that script exits (its heartbeat stops, the next taker finds the
+# owner gone). Skipped when the lock is held already (guard_lock in this shell, GUARD_LOCK_HELD from a caller
+# such as tools/test.sh) or with GUARD_AUTO_LOCK=0 (tools/test.sh admits its own jobs by RAM). Only a run
+# whose command names a Godot binary takes it: builds, dotnet test and tool exes do not.
+GUARD_AUTO_LOCK=${GUARD_AUTO_LOCK:-1}
+_guard_auto_lock() {
+  [ "$GUARD_AUTO_LOCK" = 1 ] && [ "$_guard_have_lock" != 1 ] && [ -z "${GUARD_LOCK_HELD:-}" ] || return 0
+  local a godot=0 owner=$$ s waited=0 max=${GUARD_AUTO_LOCK_WAIT:-3600} owner_beat quick=0
+  for a; do [[ "${a##*/}" == *[Gg][Oo][Dd][Oo][Tt]* ]] && { godot=1; break; }; done
+  [ "$godot" = 1 ] || return 0
+  while :; do
+    # a sibling run of this same script took it already (the pid file is written just after mkdir)
+    for (( s = 0; s < GUARD_SLOTS; s++ )); do
+      GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
+      [ "$(_guard_lock_pid)" = "$owner" ] && { GUARD_SLOT=$s; export GUARD_SLOT GUARD_LOCK_HELD=auto; return 0; }
+    done
+    for (( s = 0; s < GUARD_SLOTS; s++ )); do
+      GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
+      if _guard_take_slot; then
+        echo "$owner" > "$GUARD_LOCK_DIR/pid"
+        printf 'started=%s\nmax_hold=%s\nwhat=%s\n' "$(date +%s)" "${GUARD_AUTO_HOLD:-10800}" "${GUARD_WHAT:-auto: $0}" > "$GUARD_LOCK_DIR/info"
+        touch "$GUARD_LOCK_DIR/beat"
+        owner_beat=$GUARD_LOCK_DIR
+        ( while kill -0 "$owner" 2>/dev/null && [ -d "$owner_beat" ]; do touch "$owner_beat/beat" 2>/dev/null; sleep "$GUARD_BEAT"; done ) > /dev/null 2>&1 &
+        GUARD_SLOT=$s
+        export GUARD_SLOT GUARD_LOCK_HELD=auto
+        echo "[guard] auto lock: heavy-run slot $s/$GUARD_SLOTS taken for $0 (PID $owner) after ${waited}s" >&2
+        return 0
+      fi
+    done
+    GUARD_LOCK_DIR=$_guard_lock_base
+    # a sibling may have just made the slot and not yet written its pid: look again shortly before queueing
+    if [ "${quick:-0}" -lt 5 ]; then quick=$(( ${quick:-0} + 1 )); sleep 0.2; continue; fi
+    if [ "$waited" -ge "$max" ]; then
+      echo "[guard] auto lock: all $GUARD_SLOTS heavy-run slots still held after ${waited}s: $(guard_status | head -1)" >&2
+      return 1
+    fi
+    [ $(( waited % 120 )) -eq 0 ] && { echo "[guard] auto lock: waiting for a heavy-run slot for $0"; guard_status; } >&2
+    sleep 2; waited=$(( waited + 2 ))
+  done
+}
+
 guard_run() {
   local timeout_s=$1 log=$2 pid wd code why
   shift 2
+  _guard_auto_lock "$@" || return 1
   mkdir -p "$(dirname "$log")"
   # its own process group on Linux, so the timeout can take its children down with it
   if command -v setsid > /dev/null && ! _guard_windows; then

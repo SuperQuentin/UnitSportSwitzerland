@@ -122,13 +122,16 @@ public sealed class BotVisit
         {
             case Phase.Find:
             {
-                (string Door, Vector3 At, Vector3 Out)? best = null;
+                // a shop or a venue (the region's map names them, #2239) before anyone's house: the nearest of those when any is
+                // in reach, else the nearest door
+                (string Door, Vector3 At, Vector3 Out, bool Public)? best = null;
                 float bestD = float.MaxValue;
                 foreach (var d in im.BotDoorsNear(body, FindRadius))
                 {
                     if (_tried.Contains(d.Door)) continue;
                     float dist = body.GlobalPosition.DistanceTo(d.At);
-                    if (dist < bestD) (best, bestD) = (d, dist);
+                    bool better = best is not { } cur ? true : d.Public != cur.Public ? d.Public : dist < bestD;
+                    if (better) (best, bestD) = (d, dist);
                 }
                 // the tiles' doors are worked out in the background: ask again in a while, then give up
                 if (best is not { } b)
@@ -138,6 +141,7 @@ public sealed class BotVisit
                     return true;
                 }
                 (_door, _doorAt) = (b.Door, b.At + b.Out * 1.5f);
+                if (b.Public) GD.Print($"[bots] {body.Name} \"{bot.Profile.Name}\" heads for a shop or venue ({b.Door}, {bestD:F0} m)");
                 _toDoorMetres = bestD;
                 Go(Phase.ToDoor, now);
                 return false;

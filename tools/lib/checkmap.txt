@@ -1093,6 +1093,11 @@ src/Bots/Bot.cs          net    tools/botindoorsolo.sh
 src/Bots/WanderBrain     net    tools/botindoorcheck.sh
 src/Interiors/InteriorManager.Bots net tools/botindoorcheck.sh
 src/Interiors/InteriorNav net   tools/botindoorcheck.sh
+# #2239: bots in London, Ontario (real leaves, skipped without the region): drive on the leaves' roads, visit a shop on them
+src/Bots/BotDriving      full   tools/botlondoncheck.sh
+src/Bots/BotVisit        full   tools/botlondoncheck.sh
+src/Interiors/InteriorManager.Bots full tools/botlondoncheck.sh
+tools/botlondoncheck     full   tools/botlondoncheck.sh
 src/Bots/Bot.cs          net    tools/regioncheck.sh
 src/Core/OriginShifter   net    tools/regioncheck.sh
 tools/regioncheck        net    tools/regioncheck.sh
@@ -1518,3 +1523,10 @@ src/World/Bodies/UfoMoonCheck  full   --ufomooncheck --frame earth --chunks fixt
 src/Player/Ufo                 full   --ufomooncheck --frame earth --chunks fixture:straight
 src/World/Bodies/Ring          full   --ringcheck --frame earth --chunks fixture:straight
 src/World/Bodies/SaturnRings   full   --ringcheck --frame earth --chunks fixture:straight
+# #2228 (Ontario P5b): stop signs, turn order and turns on red on the Ontario junction course (RoadGen + web sim + 3 probes)
+src/World/Rules/JunctionTurns      full  tools/ontario-course.sh
+src/World/LaneGraph.Turns          full  tools/ontario-course.sh
+src/World/Traffic.RedTurnHint      full  tools/ontario-course.sh
+tools/traffic-web/src/sim/turns    full  tools/ontario-course.sh
+tools/RoadGen/Design/examples/ontario-junctions full tools/ontario-course.sh
+src/Core/RegionTravelCheck full  --regiontravelcheck London

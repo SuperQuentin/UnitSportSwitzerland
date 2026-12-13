@@ -67,6 +67,37 @@ public static class ConflictPoints
         return list;
     }
 
+    /// <summary>Another movement starting this close to this one's start (m) comes from the same arm: its lanes run beside, not across.</summary>
+    private const float SameArm = 8f;
+
+    /// <summary>
+    /// The points along car way <paramref name="mine"/> where its cars give way when they turn on their own red (#2228, Ontario's
+    /// right turn on red, HTA s. 144(19)): every movement of another group its path meets, cars, riders, trams and walkers alike
+    /// (whichever of them has its green then is the one that comes), not those from its own arm. Nearest first; the walkers'
+    /// line, written both ways, once.
+    /// </summary>
+    public static List<YieldPoint> OnRed(IReadOnlyList<ConflictWay> ways, int mine)
+    {
+        var list = new List<YieldPoint>();
+        var me = ways[mine];
+        if (me.Mover != ConflictMover.Car || me.Points.Length < 6) return list;
+        for (int k = 0; k < ways.Count; k++)
+        {
+            var other = ways[k];
+            if (k == mine || other.Group == me.Group || other.Points.Length < 6) continue;
+            if (other.Mover != ConflictMover.Walker && Flat(me.Points[0] - other.Points[0], me.Points[2] - other.Points[2]) < SameArm) continue;
+            if (Meet(me, CarBody, other, OwnBody(other)) is not var (at, outAt, enter)) continue;
+            int same = other.Mover == ConflictMover.Walker
+                ? list.FindIndex(y => ways[y.Other].Group == other.Group && ways[y.Other].Mover == ConflictMover.Walker) : -1;
+            if (same < 0) list.Add(new YieldPoint(k, at, outAt, enter));
+            else if (list[same].At > at) list[same] = new YieldPoint(k, at, outAt, enter);
+        }
+        list.Sort((a, b) => a.At.CompareTo(b.At));
+        return list;
+    }
+
+    private static float Flat(float dx, float dz) => MathF.Sqrt(dx * dx + dz * dz);
+
     /// <summary>The width one mover takes about its own line (m): a car's, a rider's or a tram's body, a walker's.</summary>
     private static float OwnBody(ConflictWay w) => w.Mover switch { ConflictMover.Car => CarBody, ConflictMover.Bike => 0.5f, ConflictMover.Tram => TramBody, _ => 0.3f };
 

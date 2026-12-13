@@ -48,10 +48,19 @@ public static class PaintEmitter
     public const float LineWidth = 0.15f;
 
     /// <summary>
-    /// Randlinie of a motorway/expressway carriageway: 0.20 m (0.20-0.25 m, ASTRA 15002 (2023)
-    /// Abb. 5.4/6.2 after SN 640 854a; see the note).
+    /// Randlinie of an expressway carriageway and of a ramp: 0.20 m (ASTRA 15002 (2023) Abb. 5.4/6.2 after SN 640 854a: 0.20 / 0.25;
+    /// ASTRA 11001 (2022) section 6.2.3: 0.20 m at an Anschluss); see the note.
     /// </summary>
     public const float HighSpeedEdgeWidth = 0.20f;
+
+    /// <summary>Randlinie of a motorway (Nationalstrasse) carriageway: 0.25 m (ASTRA 11001 (2022) Abb. 7, the standard profile, #2192).</summary>
+    public const float MotorwayEdgeWidth = 0.25f;
+
+    /// <summary>A high-speed road's Randlinie width by class (#2192).</summary>
+    public static float HighSpeedEdge(RoadClass c) => c == RoadClass.Motorway ? MotorwayEdgeWidth : HighSpeedEdgeWidth;
+
+    /// <summary>A motorway's or expressway's Leitlinie: 6 m dash, 12 m gap (ASTRA 15002 Abb. 5.4).</summary>
+    public const float HighSpeedDash = 6f, HighSpeedGap = 12f;
 
     /// <summary>
     /// Leitlinie dash and gap: 3 m / 6 m, the SN 640 850a "Regelfall" in and out of built-up areas
@@ -59,7 +68,7 @@ public static class PaintEmitter
     /// cantonal variant); motorways and expressways 6 m / 12 m (ASTRA 15002 Abb. 5.4).
     /// </summary>
     public static (float Dash, float Gap) Leitlinie(RoadSegment seg) =>
-        RoadCrossSection.IsHighSpeed(seg.Class) ? (6f, 12f) : (3f, 6f);
+        RoadCrossSection.IsHighSpeed(seg.Class) ? (HighSpeedDash, HighSpeedGap) : (3f, 6f);
 
     /// <summary>
     /// A rural Randlinie's axis lies this far in from the carriageway edge: 0.15 m clear, then the
@@ -123,12 +132,28 @@ public static class PaintEmitter
         bool motorway = seg.Class is RoadClass.Motorway or RoadClass.Expressway;
         bool oneDirection = a.OneWay != 0 || divided || motorway || seg.Class == RoadClass.Ramp;
 
+        // the marking rules of the tile's profile (#2223): the Swiss rules change nothing below
+        var rules = MarkingRules.For(tile);
         // the only solid lines are edge lines (Randlinien): broad on motorways and expressways
-        float solid = RoadCrossSection.IsHighSpeed(seg.Class) ? HighSpeedEdgeWidth : LineWidth;
+        float solid = RoadCrossSection.IsHighSpeed(seg.Class) ? HighSpeedEdge(seg.Class) : rules.LineWidth;
         void Line(float offset, bool dashed)
         {
-            if (dashed) AddDashed(seg, offset, station, into, tile);
+            if (dashed) AddDashed(seg, offset, station, into, tile, rules);
             else Add(into, RoadPaint.AlongSegment(seg, PaintType.WhiteSolid, White, solid, 0, 0, offset));
+        }
+        // the line between opposing directions: the Swiss one white like the rest, Ontario's yellow and double where solid
+        // (OTM Book 11 s. 3.3)
+        void Centre(float offset, bool dashed)
+        {
+            if (rules.IsSwiss) { Line(offset, dashed); return; }
+            if (dashed)
+            {
+                var (dash, gap) = Leitlinie(seg, rules);
+                AddDashed(seg, offset, station, into, rules.CentreType(false), rules.CentreRgba, rules.LineWidth, dash, gap, tile);
+                return;
+            }
+            foreach (float d in rules.CentreOffsets(true))
+                Add(into, RoadPaint.AlongSegment(seg, rules.CentreType(true), rules.CentreRgba, rules.LineWidth, 0, 0, offset + d));
         }
 
         if (CrossSectionLines(seg, Line)) return;
@@ -155,7 +180,11 @@ public static class PaintEmitter
             // with four lanes or more the centre line is solid (a Sicherheitslinie: no crossing into the oncoming lanes, #700)
             bool solidCentre = back + fwd >= 4;
             for (int k = 1; k < back + fwd; k++)   // k == back is the centre
-                Line(RoadCrossSection.TwoWayLineOffset(seg.Width, leftBike, rightBike, back, fwd, k), !(solidCentre && k == back));
+            {
+                float at = RoadCrossSection.TwoWayLineOffset(seg.Width, leftBike, rightBike, back, fwd, k);
+                if (k == back) Centre(at, !solidCentre);
+                else Line(at, true);
+            }
             // Randlinien outside built-up areas, on roads wide enough for a centre line too (BE
             // Handbuch Markierung 1 p. 17, Stadt Bern C 2.10.11; inside a town only exceptionally);
             // none beside a bike lane
@@ -401,7 +430,7 @@ public static class PaintEmitter
         var c = seg.Class;
         if (!RoadCrossSection.IsHighSpeed(c)) return false;
         var a = seg.Attributes;
-        float half = seg.Width * 0.5f, lane = RoadCrossSection.LaneWidth(c);
+        float half = seg.Width * 0.5f, lane = RoadCrossSection.LaneWidth(c), edgeW = HighSpeedEdge(c);
 
         if (a.OneWay != 0)
         {
@@ -412,8 +441,8 @@ public static class PaintEmitter
             float left = -half + Math.Min(RoadCrossSection.InnerMargin(c), seg.Width - block);
             float s = a.OneWay;   // travel frame to drawing frame: right of travel is left of the drawing when against it
             // a Randlinie is not part of the lane (ASTRA 11001): it lies just outside it
-            line(s * (left - Math.Min(HighSpeedEdgeWidth * 0.5f, left + half)), false);
-            line(s * (left + block + Math.Min(HighSpeedEdgeWidth * 0.5f, half - left - block)), false);
+            line(s * (left - Math.Min(edgeW * 0.5f, left + half)), false);
+            line(s * (left + block + Math.Min(edgeW * 0.5f, half - left - block)), false);
             for (int k = 1; k < lanes; k++) line(s * (left + k * lane), true);
             return true;
         }
@@ -423,18 +452,25 @@ public static class PaintEmitter
         float all = (back + fwd) * lane;
         if (all > seg.Width + 0.01f) return false;
         float edge = -all * 0.5f;   // the margins share what the lanes leave
-        float outside = Math.Min(HighSpeedEdgeWidth * 0.5f, half + edge);
+        float outside = Math.Min(edgeW * 0.5f, half + edge);
         line(edge - outside, false);
         line(-edge + outside, false);
         for (int k = 1; k < back + fwd; k++) line(edge + k * lane, !(back + fwd >= 4 && k == back));   // #700: solid centre with four lanes or more
         return true;
     }
 
-    private static void AddDashed(RoadSegment seg, float offset, double station, List<RoadPaint> into, TileId? tile)
+    private static void AddDashed(RoadSegment seg, float offset, double station, List<RoadPaint> into, TileId? tile, MarkingRules rules)
     {
-        var (dash, gap) = Leitlinie(seg);
-        AddDashed(seg, offset, station, into, PaintType.WhiteDashed, White, LineWidth, dash, gap, tile);
+        var (dash, gap) = Leitlinie(seg, rules);
+        AddDashed(seg, offset, station, into, PaintType.WhiteDashed, White, rules.LineWidth, dash, gap, tile);
     }
+
+    /// <summary>
+    /// A broken line's dash and gap under <paramref name="rules"/>: <see cref="Leitlinie(RoadSegment)"/> for the Swiss, the
+    /// set's town or country dashes otherwise (motorways keep their own).
+    /// </summary>
+    public static (float Dash, float Gap) Leitlinie(RoadSegment seg, MarkingRules rules) =>
+        rules.IsSwiss || RoadCrossSection.IsHighSpeed(seg.Class) ? Leitlinie(seg) : rules.Broken(seg.Attributes.Has(RoadAttrFlags.Urban));
 
     /// <summary>A dashed line along the segment, phased on its TLM line's metre so dashes run on across seams.</summary>
     public static void AddDashed(RoadSegment seg, float offset, double station, List<RoadPaint> into,

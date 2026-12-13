@@ -829,18 +829,24 @@ public static partial class SignalTestRegion
 
     // ---- build ---------------------------------------------------------------------------------
 
-    public static int Run(string chunkDir, string? tempDir, Action<string> log, bool newJunctions = true, bool writeJunctions = true)
+    /// <param name="rules">The rules profile every tile is built under (#2223, <c>--rules ontario</c>: far-side heads, Ontario's paint and
+    /// signs); null = Switzerland's.</param>
+    public static int Run(string chunkDir, string? tempDir, Action<string> log, bool newJunctions = true, bool writeJunctions = true,
+        string? rules = null)
     {
         tempDir ??= RawRoads.DefaultTempDir(chunkDir);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         foreach (string dir in new[] { chunkDir, tempDir })
             if (!Clear(dir, log)) return 1;
 
-        var compiled = Compiled();
+        var built = Build();
+        built.Rules = rules;
+        var compiled = DesignCompiler.Compile(built);
         var design = compiled.Design;
         var junctions = JunctionsOf(design);
         compiled.WriteChunks(chunkDir);
         compiled.WriteSources(tempDir);
+        if (rules is "ontario") OntarioControlRows(tempDir);
         var roadTiles = compiled.Region.RoadTiles;
         string about = About(junctions);
         foreach (string dir in new[] { chunkDir, tempDir })
@@ -913,6 +919,22 @@ public static partial class SignalTestRegion
     /// The region's source files beside its raw roads (#1711, D1: the LV95 build and the leaves' read the same ones): the OSM
     /// overlay, J14's and J15's tram stops and the signal and crossing nodes.
     /// </summary>
+    /// <summary>
+    /// Under <c>--rules ontario</c> (#2223), OSM rows that exercise #2231's controls the design does not draw: an all-way stop on
+    /// J3 (the unlit town T), NO RIGHT TURN ON RED on J1's west approach, and a Type C crossover (with flashers) 250 m along
+    /// J1's west road. The Swiss build writes none, so its bytes stay as they were.
+    /// </summary>
+    private static void OntarioControlRows(string tempDir)
+    {
+        string[] rows =
+        [
+            "stop\t386601\t2912500.0\t1322448.0\t{386-J3S}\t0\t6.0\tnode\tstart\t2912500.0\t1322448.0\t\tall\t\t\t\thighway=stop;stop=all",
+            "restriction\t386602\t2910490.0\t1322500.0\t{386-A0}\t0\t440.0\tapproach\tend\t2910500.0\t1322500.0\t\tno_right_turn_on_red\t{386-A0}\t0\tend\ttype=restriction;restriction=no_right_turn_on_red",
+            "crossing\t386603\t2910250.0\t1322500.0\t{386-A0}\t0\t200.0\tapproach\tend\t2910500.0\t1322500.0\t\tmarked\t\t\t\thighway=crossing;crossing=marked;crossing_ref=pxo:C",
+        ];
+        File.AppendAllLines(Path.Combine(tempDir, "osm_nodes.tsv"), rows);
+    }
+
     public static void WriteSources(string tempDir) => Compiled().WriteRegionFiles(tempDir);
 
     /// <summary>The region's LV95 km tiles (its design's notation).</summary>

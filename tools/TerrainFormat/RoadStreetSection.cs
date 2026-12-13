@@ -70,6 +70,8 @@ public static class RoadStreetSection
             bands.Add((StreetSurface.Track, side.BikeDm / 10f, path));
             if (side.BufferDm > 0) bands.Add((StreetSurface.Buffer, side.BufferDm / 10f, path));
         }
+        // an Ontario boulevard (#2242): grass between the kerb and the sidewalk, at the sidewalk's height
+        else if (side.VergeDm > 0 && side.SidewalkDm > 0 && kerb > 0) bands.Add((StreetSurface.Verge, side.VergeDm / 10f, kerb));
         if (side.SidewalkDm > 0)
             bands.Add((kerb > 0 ? StreetSurface.Sidewalk : StreetSurface.Paving, side.SidewalkDm / 10f, kerb));
         return Of(bands, lowered);

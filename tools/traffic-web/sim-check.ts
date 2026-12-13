@@ -21,6 +21,7 @@ import type { Mode } from "./src/sim/graph.ts";
 import { Simulation } from "./src/sim/sim.ts";
 import type { Car } from "./src/sim/sim.ts";
 import type { Region } from "./src/region.ts";
+import { RULES_BY_NAME } from "./src/region.ts";
 
 const args = process.argv.slice(2);
 const opt = (name: string, def: number) => { const i = args.indexOf(name); return i >= 0 ? Number(args[i + 1]) : def; };
@@ -28,6 +29,15 @@ const path = args[0];
 if (!path) { console.error("usage: node sim-check.ts <dir|region.json> [--minutes N] [--seed N] [--rate X] [--still-limit S]"); process.exit(1); }
 const file = statSync(path).isDirectory() ? join(path, "region.json") : path;
 const region = JSON.parse(readFileSync(file, "utf8")) as Region;
+// --rules <profile> (#2228): the region driven under another profile's rules (a Swiss test region under Ontario's)
+{
+  const i = args.indexOf("--rules");
+  if (i >= 0) {
+    const r = RULES_BY_NAME[args[i + 1]];
+    if (!r) { console.error(`--rules ${args[i + 1]}: not a profile (${Object.keys(RULES_BY_NAME).join(", ")})`); process.exit(1); }
+    region.rules = r;
+  }
+}
 const minutes = opt("--minutes", 10), seed = opt("--seed", 1), rate = opt("--rate", 1);
 const stillLimit = opt("--still-limit", 4 * Math.max(60, ...region.signals.map(s => s.cycle)));
 const MODES: Mode[] = [CAR, RIDER, WALKER, TRAM, BUS];
@@ -165,6 +175,18 @@ if (overlapCount > 0) fail(`${overlapCount} overlapping pairs`);
 
 const runs = (m: Mode) => st.redRuns.filter(r => r.mode === m);
 console.log(`[sim-check] red runs: ${per(m => runs(m).length)}; crossings counted ${per(m => st.crossings.filter(c => c.mode === m).length)}`);
+// (#2228) turns on red where the rules allow them: some there, and none under rules that do not
+// (#2228) stop signs and turn-taking junctions: two crossing ways never inside together
+console.log(`[sim-check] stop signs: ${st.signStops} stops; turn-taking junctions: ${sim.turnSiteCount}, ${st.turnArrivals} arrivals, ${st.turnClashes} steps with crossing ways inside together`);
+if (sim.pxoCount > 0) {
+  // #2228: at a PXO the cars wait at the yield line until the walker has left the roadway (HTA s. 140(1)(c))
+  console.log(`[sim-check] pedestrian crossovers: ${sim.pxoCount}, ${st.pxoHolds} car steps held at a yield line, ${st.pxoPasses} car steps over one with a walker on it`);
+  if (st.pxoPasses > 0) fail(`${st.pxoPasses} car steps over a PXO with a walker on its crosswalk`);
+}
+if (st.turnClashes > 0) fail(`${st.turnClashes} steps with two crossing ways inside a turn-taking junction`);
+console.log(`[sim-check] turns on red (${graph.region.rules?.profile ?? "switzerland"}): ${st.redTurns}`);
+if (st.signedRedTurns > 0) fail(`${st.signedRedTurns} turns on red from an arm signed NO TURN ON RED`);
+if (!(graph.region.rules?.rightTurnOnRed ?? false) && st.redTurns > 0) fail(`${st.redTurns} turns on red under rules without them`);
 for (const r of st.redRuns.slice(0, 8)) console.log(`  ${name(r.mode)} ${r.car} at t=${r.t.toFixed(1)}: signal ${r.signal} (${graph.signals[r.signal].name}) group ${r.group} ${r.aspect}`);
 if (st.redRuns.length > 0) fail(`${st.redRuns.length} stop lines crossed on red`);
 if (st.lost > 0) fail(`${st.lost} movers lost (a lane with no way on)`);
@@ -192,6 +214,7 @@ for (const m of MODES) {
   }
   usable[m] = new Set([...seen].filter(i => graph.destinations.some(d => d.mode === m && isFinite(d.cost[i]))));
 }
+const turnsOnRed = graph.region.rules?.rightTurnOnRed ?? false;
 const unusable: string[] = [];
 graph.signals.forEach((sg, k) => {
   // (a mid-block light's groups by the stop lanes reading them)
@@ -215,7 +238,9 @@ graph.signals.forEach((sg, k) => {
   for (const m of MODES)
     for (const gi of fed(m)) {
       groups[m][0]++;
-      if (st.crossings.some(c => c.mode === m && c.signal === k && c.group === gi && c.aspect !== "red" && c.aspect !== "redAmber")) groups[m][1]++;
+      // (#2228: where the rules allow turning on red, a right-turn group whose cars all went on red before its arrow has passed them)
+      if (st.crossings.some(c => c.mode === m && c.signal === k && c.group === gi
+        && (c.aspect !== "red" && c.aspect !== "redAmber" || turnsOnRed && m === CAR && c.aspect === "red"))) groups[m][1]++;
       else groupMissing.push(`${sg.name || "signal " + k} group ${gi} (${sg.groups[gi].kind}, ${name(m)})`);
     }
 });
