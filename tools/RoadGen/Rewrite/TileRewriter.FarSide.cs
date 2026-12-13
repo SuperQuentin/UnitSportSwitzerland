@@ -39,9 +39,9 @@ public static partial class TileRewriter
     private const float FarHeadClearance = 5.0f;
     /// <summary>
     /// A bus lane's two transit heads hang this far apart, centre to centre (#2242, the user: "two normal heads close together"; a
-    /// 300 mm head's backplate is ~0.64 m wide), m.
+    /// 300 mm head's backplate is ~0.64 m wide, its visors and fittings a little more), m.
     /// </summary>
-    private const double TransitApart = 0.8;
+    private const double TransitApart = 1.0;
     /// <summary>A far-side pole within this of a corner pole already planned stands on it (one pole per corner, m).</summary>
     private const double FarShareCorner = 1.5;
 

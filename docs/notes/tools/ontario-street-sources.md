@@ -31,7 +31,7 @@ unchanged: the Swiss test region builds byte-identical to `main` (all 31 `.road`
   from #2246's `SignalPlan.HeadsOf`, so the cycle stays the plan's. Lamps are instance colours: the 4th section is an amber and
   a green lens in one place, the lit one drawn over the dark one; NA arrows are lit on black in every colour (no masked disc).
 - **BRT (Highbury Ave N)**: the left lane's own 3-section left-arrow head (red, amber, green arrows), and over the centre bus
-  lane two ball heads 0.8 m apart on the transit group under a TRANSIT SIGNAL plaque (750 x 450 mm black-bordered white:
+  lane two ball heads 1.0 m apart on the transit group under a TRANSIT SIGNAL plaque (750 x 450 mm black-bordered white:
   its size is not in Book 12, taken). The pair hangs higher by its plaque.
 - Viewer: Terrain > Traffic light > "Ontario heads, 2-5" (each MTO display held: `RoadProps(hold:)` stops the lamps) and "BRT".
 - 300 mm lenses; backboards: traffic yellow preferred, dark green or black by local policy (London: black), a 75 mm

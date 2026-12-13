@@ -114,8 +114,13 @@ public static partial class SignalBuilder
             w * 0.5f, depth * 0.5f, half, CornerRadius * h.Scale, NaYellow);
         float pitch = Pitch * h.Scale;
         for (int k = 0; k < h.Lenses; k++)
-            LensFittings(vertices, colors, uvs, uv2s, indices, h.Centre + Vector3.Up * (half - pitch * (k + 0.5f)),
-                h.Right, h.Front, h.Scale, square: false, visor: NaYellow);
+        {
+            var lens = h.Centre + Vector3.Up * (half - pitch * (k + 0.5f));
+            LensFittings(vertices, colors, uvs, uv2s, indices, lens, h.Right, h.Front, h.Scale, square: false, visor: NaYellow);
+            // an arrow lens is lit on black (#2242): its glyph alone, the housing's yellow hidden behind it
+            if (h.Shape != Shape.Circle || k == 3)
+                Polygon(vertices, colors, uvs, uv2s, indices, NaBlack.SrgbToLinear(), Circle(lens + h.Front * 0.003f, h.Right, LensRadius * h.Scale, 14));
+        }
     }
 
     /// <summary>
@@ -239,6 +244,8 @@ public static partial class SignalBuilder
     /// is not in OTM Book 12, 750 x 450 mm black on white is taken), m.
     /// </summary>
     private const float NaPlaqueHalfWidth = 0.375f, NaPlaqueHalfHeight = 0.225f, NaPlaqueGap = 0.05f;
+    /// <summary>The plaque's letters' label scale (a 0.1 m font: two words of 120 mm letters on the 750 mm plate).</summary>
+    private const float NaPlaqueLetters = 1.0f;
 
     /// <summary>Where a mast arm's TRANSIT SIGNAL plaque hangs: its middle under its transit pair, its front and right; null without one.</summary>
     private static (Vector3 Centre, Vector3 Front, Vector3 Right)? NaTransitPlaque(SignalPlan plan, SignalOverhead o)
@@ -259,8 +266,8 @@ public static partial class SignalBuilder
             if (o.Kind == OverheadKind.MastArm && NaTransitPlaque(signal.Plan, o) is var (c, front, _))
             {
                 var face = c + front * 0.06f;
-                (texts ??= new()).Add(new GantryText(face + Vector3.Up * 0.09f, front, "TRANSIT", NaPlaqueHalfWidth * 1.8f, true));
-                (texts ??= new()).Add(new GantryText(face - Vector3.Up * 0.09f, front, "SIGNAL", NaPlaqueHalfWidth * 1.8f, true));
+                (texts ??= new()).Add(new GantryText(face + Vector3.Up * 0.09f, front, "TRANSIT", NaPlaqueHalfWidth * 1.9f, true, NaPlaqueLetters));
+                (texts ??= new()).Add(new GantryText(face - Vector3.Up * 0.09f, front, "SIGNAL", NaPlaqueHalfWidth * 1.9f, true, NaPlaqueLetters));
             }
     }
 

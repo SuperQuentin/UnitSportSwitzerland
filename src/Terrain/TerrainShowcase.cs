@@ -205,7 +205,7 @@ public static class TerrainShowcase
             Kind = OverheadKind.MastArm, Arm = 0, EndX = display == OntarioDisplay.Brt ? 14f : 7.6f, Bottom = 5.0f,
             Heads = display == OntarioDisplay.Brt
                 ? [new OverheadHead(2.6f, NaHeadKind.RightHead), new OverheadHead(5.4f, NaHeadKind.LeftHead), new OverheadHead(8.75f, NaHeadKind.OwnLeft),
-                   new OverheadHead(11.85f, NaHeadKind.Transit), new OverheadHead(12.65f, NaHeadKind.Transit)]
+                   new OverheadHead(11.75f, NaHeadKind.Transit), new OverheadHead(12.75f, NaHeadKind.Transit)]
                 : [new OverheadHead(3.2f, NaHeadKind.RightHead), new OverheadHead(6.6f, NaHeadKind.LeftHead)],
         };
         var tile = Tile();
