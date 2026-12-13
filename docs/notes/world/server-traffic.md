@@ -151,6 +151,20 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
     (2.25 m along, 1.8 m across round its middle) and one must come within 15 m in 25 s (`park: ok`); cars already within 50 m
     then are not judged. The samples within 25 m of it are left out (`parked at` line): the pulls round it.
 
+## Bots' junction rules, rules-only hosts (#2248)
+
+- Every earth server makes `ServerTraffic`; without `--servertraffic` it is **rules-only** (`RulesOnly`): hosts
+  only round bots at the wheel (`ServerTraffic.BotDriving`), their `Sim` with `Traffic.RulesOnly` (no cars, trains,
+  walkers, riders or trams, no bus lines), and no `TrafficNet` (nothing on the wire). It is there for the lane
+  graph, the signal heads and the junctions' turn orders the bots' guests need.
+- A **guest** (`Traffic.Guests.cs`) is a mover the traffic does not drive: `GuestOf(id)` (dropped unseen for 2 s),
+  its position, velocity and route ahead written by its owner, a `Vehicle` (`Guest = true`) on the legs that
+  route maps onto (`MapGuest`: `BusOnward` + `Follows`, remapped each second or when it strays 5 m), stepped by
+  `StepGuests` through `JunctionRules` (the cars' give way, turns, lights, gap and zebra step, one method since
+  #2248) with the tick's obstacles less its own body. Its `Limit` is what the junction allows it; with
+  `--servertraffic` the cars and the bots' guests take turns at the same all-way stops.
+- `bots/vehicles` for the bot's side.
+
 ## Not yet
 
 - P4: trains, walkers and riders (trams are in).

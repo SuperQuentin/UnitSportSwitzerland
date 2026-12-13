@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Godot;
 using UnitSport.Core;
 using UnitSport.Terrain;
+using UnitSport.Terrain.Format;
 
 namespace UnitSport.World;
 
@@ -215,6 +216,89 @@ public partial class Traffic
         else car.Route = new Route(edge, forward, startArc);
         car.Planned = legs;
         return true;
+    }
+
+    /// <summary>
+    /// A junction to drive a guest through (#2248, <c>--botjunctioncheck</c>): where to start (<paramref name="before"/> m before its
+    /// stop line, on a road into it), which way, where to go (50 m into the road the straight-on path, else any, leads onto), the stop
+    /// line, and how long its arm's car groups stay red from now (lights; null elsewhere).
+    /// </summary>
+    public sealed record GuestSite(Vector3 Start, Vector3 Dir, Vector3 Goal, Vector3 Line, Vector3 Junction, string What, Func<double>? RedLeft);
+
+    /// <summary>
+    /// The nearest junction to <paramref name="near"/> of a kind: <c>red</c> a lit approach, <c>yield</c> a give-way line (no lights),
+    /// <c>allway</c> an arm of an all-way stop. The road into it runs straight for <paramref name="before"/> m and more; null with none.
+    /// </summary>
+    public GuestSite? FindGuestSite(string kind, Vector3 near, float before = 70f)
+    {
+        if (_roads is not { } roads) return null;
+        GuestSite? best = null;
+        float bestD = float.MaxValue;
+        foreach (var e in roads.Edges)
+        {
+            if (e.Path is not null || e.Connector || e.BusOnly || e.Length < before + 10f) continue;
+            foreach (bool fwd in (ReadOnlySpan<bool>)[true, false])
+            {
+                if (!CarMay(e, fwd)) continue;
+                var end = fwd ? e.Points[^1] : e.Points[0];
+                float d = MathX.FlatLength(end - near);
+                if (d >= bestD) continue;
+                long key = fwd ? e.KeyEnd : e.KeyStart;
+                var paths = new List<LaneEdge>();
+                foreach (var (o, of) in roads.Leaving(key)) if (of && o.Path is not null && !o.BusOnly) paths.Add(o);
+                if (paths.Count == 0) continue;
+                float stopBack;
+                Func<double>? redLeft = null;
+                var approach = fwd ? e.ApproachAtEnd : e.ApproachAtStart;
+                switch (kind)
+                {
+                    case "red":
+                        if (approach is not { Approach: { Site: { } site } a, StopBack: var sb }) continue;
+                        stopBack = sb;
+                        var groups = new List<int>();
+                        for (int gi = 0; gi < site.Plan.Groups.Count; gi++)
+                            if (site.Plan.Groups[gi] is { Kind: SignalGroupKind.Car or SignalGroupKind.LeftArrow } g && g.Arm == a.Arm) groups.Add(gi);
+                        if (groups.Count == 0) continue;
+                        redLeft = () =>
+                        {
+                            double now = Terrain.SignalLamps.Clock(), left = double.MaxValue;
+                            foreach (int gi in groups)
+                            {
+                                double t = 0;
+                                while (t < 120 && site.Plan.State(gi, now + t) is SignalAspect.Red or SignalAspect.RedAmber) t += 0.5;
+                                left = Math.Min(left, t);
+                            }
+                            return left;
+                        };
+                        break;
+                    case "yield":
+                        if ((e.Yield & (fwd ? RoadAttrFlags.YieldAtEnd : RoadAttrFlags.YieldAtStart)) == 0 || approach is { Approach.Site: not null }) continue;
+                        if (paths.Exists(p => p.Path is { TurnSite: not null } || p.Path?.Site is not null)) continue;
+                        stopBack = 2f;
+                        break;
+                    case "allway":
+                        if (!paths.Exists(p => p.Path is { TurnSite.Rule: TurnRule.AllWayStop })) continue;
+                        stopBack = paths.Find(p => p.Path is { TurnSite: not null })!.Path!.StopBack;
+                        break;
+                    default: return null;
+                }
+                // straight into it over the last `before` m
+                var (lineAt, lineDir) = e.Sample(fwd ? e.Length - stopBack : stopBack);
+                var (startAt, startDir) = e.Sample(fwd ? e.Length - stopBack - before : stopBack + before);
+                if (!fwd) { lineDir = -lineDir; startDir = -startDir; }
+                if (MathX.Flat(lineDir).Normalized().Dot(MathX.Flat(startDir).Normalized()) < 0.95f) continue;
+                // where to: past the straight-on path (else the first), 50 m into the road it leads onto
+                var path = paths.Find(p => p.Path!.Move == SignalMoves.Through) ?? paths[0];
+                Vector3? goal = null;
+                foreach (var (o, of) in roads.Leaving(path.KeyEnd))
+                    if (o.Path is null && !o.Connector && CarMay(o, of) && o.Length > 30f) { goal = o.Sample(of ? Mathf.Min(50f, o.Length) : Mathf.Max(0f, o.Length - 50f)).Pos; break; }
+                if (goal is not { } to) continue;
+                bestD = d;
+                best = new GuestSite(startAt, MathX.Flat(startDir).Normalized(), to, lineAt, end,
+                    $"{kind}: {e.Class} {e.Length:F0} m into {(approach is { Approach.Site: not null } ? "lights" : paths.Exists(p => p.Path?.TurnSite is not null) ? $"a {paths.Find(p => p.Path?.TurnSite is not null)!.Path!.TurnSite!.Rule}" : "a give-way line")}, {d:F0} m from the spot, going {path.Path!.Move}", redLeft);
+            }
+        }
+        return best;
     }
 
     /// <summary>Whether a car may drive <paramref name="e"/> <paramref name="forward"/> (not against a one-way, not a bus-only way).</summary>
