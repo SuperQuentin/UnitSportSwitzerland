@@ -137,6 +137,11 @@ internal sealed class OntarioScheme
     public OntarioLeft[] Left { get; }
     /// <summary>Per arm, whether its right pocket gets an arrow (the 4th section of the right head).</summary>
     public bool[] RightArrow { get; }
+    /// <summary>
+    /// Per arm, whether its bus lane is a BRT road's centre lane, the only one given a transit group: a kerb-side bus lane keeps the
+    /// ordinary rules (the user), its buses on the car ball as the cars beside them.
+    /// </summary>
+    public bool[] CentreBus { get; }
     /// <summary>Per end, its arriving arm (-1: none, a one-way out).</summary>
     public List<int> Approach { get; } = new();
     /// <summary>The roads through the junction: pairs of ends about opposite.</summary>
@@ -150,6 +155,7 @@ internal sealed class OntarioScheme
     {
         Left = new OntarioLeft[arms];
         RightArrow = new bool[arms];
+        CentreBus = new bool[arms];
     }
 
     /// <summary>A divided road's carriageways lie within this of each other (as <see cref="SignalPlan.Twin"/>).</summary>
@@ -178,6 +184,7 @@ internal sealed class OntarioScheme
                 }
             ends.Add(end);
         }
+        for (int a = 0; a < arms.Count; a++) s.CentreBus[a] = Brt(arms, a, ends[endOf[a]].Count);
         foreach (var end in ends)
         {
             var ins = end.Where(a => arms[a].In).ToList();
