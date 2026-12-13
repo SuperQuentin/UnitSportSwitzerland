@@ -83,7 +83,8 @@ public static partial class SignalBuilder
     /// <summary>The riders' right-turn head (#1165) stands this far right of the through riders' head: a housing and a hand between.</summary>
     private const float BikeRightBeside = HeadWidth * BikeScale + 0.06f;
 
-    public enum Role : byte { Red, Amber, Green, Flash }
+    /// <summary>A lens's lamp; <see cref="Countdown"/> a North American walkers' head's numerals (#2242), drawn by a shader from its instance data.</summary>
+    public enum Role : byte { Red, Amber, Green, Flash, Countdown }
 
     /// <summary>One lens: its instanced shape and transform (tile-local, +Z toward the viewer), which junction and group light it, and as what.</summary>
     /// <param name="Flash">A yellow lens that also flashes with this flasher group (#971: a bike head's, its riders turning right
@@ -713,6 +714,10 @@ public static partial class SignalBuilder
                         float redX = signal.Plan.FarSide ? -NaPedFigureX : -GenevaFigureX, greenX = signal.Plan.FarSide ? -NaPedFigureX : GenevaFigureX;
                         lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(figure, h.Centre + h.Right * redX + face), j, h.Group, Role.Red));
                         lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(figure, h.Centre + h.Right * greenX + face), j, h.Group, Role.Green));
+                        // (and its countdown's numerals in the right half, #2242: a quad in metres, its digits the shader's)
+                        if (signal.Plan.FarSide)
+                            lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(new Basis(h.Right, Vector3.Up, h.Front), h.Centre + h.Right * NaCountdownX + face * 2.5f),
+                                j, h.Group, Role.Countdown));
                         continue;
                     }
                     if (h.Shape == Shape.TramT)

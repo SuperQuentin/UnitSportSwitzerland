@@ -118,6 +118,18 @@ public static class OtmSigns
     /// <summary><paramref name="variant"/> with <paramref name="hint"/> in place of its hint bits.</summary>
     public static byte Hinted(byte variant, byte hint) => (byte)((variant & ~HintMask) | hint);
 
+    /// <summary>A name blade's street (#2242): its index in <see cref="RoadTile.Names"/>, plus one, in its prop's flags above this bit.</summary>
+    public const int NameShift = 4;
+
+    /// <summary>A blade's flags naming <see cref="RoadTile.Names"/>[<paramref name="index"/>].</summary>
+    public static PropFlags Named(PropFlags flags, int index) => (PropFlags)(((int)flags & ((1 << NameShift) - 1)) | ((index + 1) << NameShift));
+
+    /// <summary>The index in <see cref="RoadTile.Names"/> a blade's flags give, null for none.</summary>
+    public static int? NameIndex(PropFlags flags) => ((int)flags >> NameShift) is int n and > 0 ? n - 1 : null;
+
+    /// <summary>The street a blade names in <paramref name="tile"/>, null for none.</summary>
+    public static string? NameOf(RoadTile tile, RoadPointProp p) => NameIndex(p.Flags) is int i && i < tile.Names.Count ? tile.Names[i] : null;
+
     /// <summary>A STOP post's red retroreflective strip starts this high and runs up to the plate (OTM Book 5, unverified length).</summary>
     public const float StripFrom = 0.6f;
 
@@ -174,4 +186,18 @@ public static class OtmSigns
         OtmSignKind.OneWayRight or OtmSignKind.OneWayLeft => "ONE WAY",
         _ => null,
     };
+}
+
+/// <summary>
+/// The pieces of Ontario street furniture a <see cref="PointPropType.StreetFurniture"/> prop's variant names (#2242), the game's
+/// <c>OntarioPiece</c> values; <see cref="Wired"/> marks a wooden pole the overhead lines reach from the one before it.
+/// </summary>
+public static class StreetPieces
+{
+    public const byte WoodPole = 0, WoodPoleLight = 1, LightSingle = 2, LightTwin = 3, Hydrant = 4, Bollard = 5, BusStopPole = 6;
+    public const byte Wired = 0x80, PieceMask = 0x7F;
+
+    public static byte Piece(byte variant) => (byte)(variant & PieceMask);
+    public static bool IsWoodPole(byte variant) => Piece(variant) is WoodPole or WoodPoleLight;
+    public static bool IsWired(byte variant) => (variant & Wired) != 0;
 }

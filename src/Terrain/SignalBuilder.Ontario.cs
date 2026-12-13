@@ -36,6 +36,9 @@ public static partial class SignalBuilder
     /// above the walk at least (s.5.7 p.164), m.
     /// </summary>
     private const float NaPedHalfWidth = 0.32f, NaPedHalfHeight = 0.19f, NaPedDepth = 0.2f, NaPedFigureX = 0.16f, NaPedLower = 2.75f;
+
+    /// <summary>The countdown's two numerals: their middle right of the head's centre, and their quad's half width and height (135 mm digits), m.</summary>
+    public const float NaCountdownX = 0.16f, NaCountdownHalfWidth = 0.11f, NaCountdownHalfHeight = 0.085f;
     /// <summary>
     /// An accessible push button (OTM Book 12 s.5.7 "Pushbutton Location" p.165, Book 15 s.2.1.4: 1.1 m above the ground at most,
     /// within 1.5 m of the kerb, its tactile arrow along the crossing) and its sign plate above it, m.
