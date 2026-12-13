@@ -99,6 +99,12 @@ public readonly record struct KerbSlot(SlotKind Kind, float X, float Y, float Z,
 public sealed class KerbSlots
 {
     /// <summary>A street the allocator serves by default: a car street in town or village (not a motorway, ramp, track or path).</summary>
+    /// <summary>
+    /// The circle kept clear round a marked bay's centre (m). A parallel bay's centre lies about 1.2 m out from the kerb, so this
+    /// keeps a slot 0.5 m inside the sidewalk off the middle ~3.6 m of the bay (the car's doors) and lets it stand at the bay's ends.
+    /// </summary>
+    public const float BayClear = 2.2f;
+
     public static bool IsStreet(RoadClass c) => c is RoadClass.Major or RoadClass.Road or RoadClass.Minor or RoadClass.Lane or RoadClass.Square;
 
     /// <summary>A line the allocator chains: a street, or a footway (an old town's lanes, <see cref="Chains"/>).</summary>
@@ -283,6 +289,9 @@ public sealed class KerbSlots
                 Block(pts[last * 3], pts[last * 3 + 2], 3f);
             }
         }
+        // marked bays (PARK: car parks, #499; kerbside strips, S4 #2259): the middle of each kept clear, where a parked
+        // car's doors open, so a pole beside a strip stands at a bay's end, between two cars
+        foreach (var bay in roads.Parking) Block(bay.X, bay.Z, BayClear);
         foreach (var p in roads.PointProps)
         {
             float r = p.Type switch

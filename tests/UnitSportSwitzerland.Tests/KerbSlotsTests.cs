@@ -79,6 +79,25 @@ public class KerbSlotsTests
     }
 
     [Fact]
+    public void SlotsStandAtTheEndsOfKerbsideBays()
+    {
+        var roads = Street();
+        // a strip of parallel bays along the south kerb (z = 504), 6 m each, centres 1.2 m out from it
+        for (float x = 200; x <= 500; x += 6)
+            roads.Parking.Add(new ParkingBay(x, 400, 502.8f, MathF.PI / 2, default, default));
+        var slots = KerbSlots.FromTile(roads, SettlementMap.Uniform(Tile, SettlementClass.CityResidential));
+        var got = slots.Take(new SlotRequest(SlotKind.Lamp, 30));
+        var beside = got.Where(s => s.Z > 500 && s.X > 197 && s.X < 503).ToList();
+        Assert.NotEmpty(beside);
+        foreach (var s in beside)
+        {
+            float u = ((s.X - 200) % 6 + 6) % 6;
+            float fromMiddle = 3 - MathF.Abs(u - 3);   // 0 beside a bay's middle, 3 at its end
+            Assert.True(fromMiddle >= 1.9f, $"lamp at x {s.X} beside a bay's middle");
+        }
+    }
+
+    [Fact]
     public void NoSpacingMeansNoSlots()
     {
         var slots = KerbSlots.FromTile(Street(), SettlementMap.Uniform(Tile, SettlementClass.OpenCountry));

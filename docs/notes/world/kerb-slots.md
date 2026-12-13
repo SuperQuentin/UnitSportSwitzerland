@@ -5,8 +5,9 @@
 
 `Terrain.Format.KerbSlots` (`tools/TerrainFormat/KerbSlots.cs`) hands out positions along a road tile's
 sidewalks, and along road edges with no sidewalk (village roads). Every phase that puts things beside
-the street asks it, so nothing lands on top of anything else: lamps (S1), parked cars (S4), trees (S5),
-bike racks, bins, benches and bollards (S6). Slots stay clear of:
+the street asks it, so nothing lands on top of anything else: lamps (S1), trees (S5), bike racks, bins,
+benches and bollards (S6). Parked cars (S4, PR #2259) are **not** slots: RoadGen lays kerbside parking
+strips cut into bays in the tile's `PARK` section, and the slots keep clear of those bays. Slots stay clear of:
 
 - doors and driveways;
 - stops, crossings and junction corners;
@@ -33,7 +34,7 @@ var lamps = slots.Take(new SlotRequest(SlotKind.Lamp, 30)
     Sides = SlotSides.Staggered, FromKerb = 0.6f, JunctionClear = 3,
 });
 var trees = slots.Take(new SlotRequest(SlotKind.Tree, 12) { Radius = 1.2f, NeedsSidewalk = true });
-var cars = slots.Take(new SlotRequest(SlotKind.ParkedCar, 6) { FromKerb = -1.1f, Radius = 2.6f, JunctionClear = 5 });
+var racks = slots.Take(new SlotRequest(SlotKind.BikeRack, 40) { Radius = 1.0f, NeedsSidewalk = true });
 ```
 
 - Coordinates are tile-local metres: x east, y altitude, z south from the NW corner.
@@ -78,6 +79,8 @@ The rhythm: the first slot sits half a spacing in. After each slot the next is t
 - lowered-kerb pieces (crossings): ±(half width + 2.5 m);
 - zebras: 2.5 m along the stripe box;
 - signal poles: 0.8 m;
+- marked bays (`RoadTile.Parking`, `PARK`): a 2.2 m circle round each bay's centre (`KerbSlots.BayClear`), so beside a
+  kerbside strip a slot stands at a bay's end, between two cars, never beside a car's doors;
 - the walkers' conflict-line ends at lights: 3 m;
 - point props by type:
   - stop furniture: 1.5 m, shelters 4 m;
