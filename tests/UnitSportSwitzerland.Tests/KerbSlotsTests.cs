@@ -69,6 +69,23 @@ public class KerbSlotsTests
     }
 
     [Fact]
+    public void StreetLampsLightA2mSidewalkStreetAndAVillageRoad()
+    {
+        // the game's own request (#2252: a stricter walkway left every 2 m sidewalk unlit, Geneva's residential streets)
+        foreach (var (cls, spacing) in new[] { (SettlementClass.CityResidential, 30f), (SettlementClass.Village, 38f) })
+        {
+            var slots = KerbSlots.FromTile(Street(), SettlementMap.Uniform(Tile, cls));
+            var widths = slots.Chains.Select(c => c.Width).ToArray();
+            var got = new List<KerbSlot>();
+            foreach (bool wide in new[] { true, false }) got.AddRange(slots.Take(StreetLamps.Request(wide, widths)));
+            // an 8 m street: one side, a lamp every spacing along its 800 m, on the sidewalk
+            Assert.Single(got.Select(s => s.RightOfSegment).Distinct());
+            Assert.InRange(got.Count, (int)(700 / spacing), (int)(800 / spacing) + 1);
+            Assert.All(got, s => Assert.True(s.OnSidewalk));
+        }
+    }
+
+    [Fact]
     public void DoorsAndDrivewaysAreKeptClear()
     {
         var slots = KerbSlots.FromTile(Street(), SettlementMap.Uniform(Tile, SettlementClass.CityResidential));

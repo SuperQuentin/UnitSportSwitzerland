@@ -597,3 +597,40 @@ public sealed class KerbSlots
         return MathF.Sqrt(ex * ex + ez * ez);
     }
 }
+
+/// <summary>
+/// The street lights' kerb request (#2252), here beside the allocator so the tests run the very request the game plans with:
+/// the spacing by settlement class, both sides staggered from <see cref="StaggerFrom"/>, else one side.
+/// </summary>
+public static class StreetLamps
+{
+    /// <summary>A carriageway this wide or wider gets lights on both sides, staggered.</summary>
+    public const float StaggerFrom = 9f;
+
+    /// <summary>The spacing of kerb lights by settlement class (0: none). Sources in <c>world/street-lights</c>.</summary>
+    public static float SpacingFor(SettlementClass c) => c switch
+    {
+        SettlementClass.OldTown => 22f,
+        SettlementClass.CityCentre => 28f,
+        SettlementClass.CityResidential => 30f,
+        SettlementClass.Suburb => 30f,
+        SettlementClass.Village => 38f,
+        SettlementClass.MountainVillage => 35f,
+        _ => 0f,
+    };
+
+    /// <summary>
+    /// The request for one pass: <paramref name="wide"/> the chains at least <see cref="StaggerFrom"/> wide (staggered), else
+    /// the narrower ones (one side). The walkway is the allocator's default, so a pole stands on a 2 m sidewalk (a stricter
+    /// 1.2 m left every such sidewalk unlit: Geneva's residential streets and Jussy's village road, #2252).
+    /// </summary>
+    public static SlotRequest Request(bool wide, IReadOnlyList<float> chainWidths) => new(SlotKind.Lamp, 30f)
+    {
+        SpacingFor = SpacingFor,
+        Radius = 0.4f,
+        FromKerb = 0.6f,
+        JunctionClear = 3f,
+        Sides = wide ? SlotSides.Staggered : SlotSides.One,
+        Lines = line => (chainWidths[line.Chain] >= StaggerFrom) == wide,
+    };
+}

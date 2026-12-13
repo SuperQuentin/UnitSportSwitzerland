@@ -31,19 +31,10 @@ public static class StreetLightPlan
     public const float BracketReach = 10f;
 
     /// <summary>A carriageway this wide or wider gets lights on both sides, staggered.</summary>
-    public const float StaggerFrom = 9f;
+    public const float StaggerFrom = StreetLamps.StaggerFrom;
 
     /// <summary>The spacing of kerb lights by settlement class (0: none).</summary>
-    public static float SpacingFor(SettlementClass c) => c switch
-    {
-        SettlementClass.OldTown => 22f,
-        SettlementClass.CityCentre => 28f,
-        SettlementClass.CityResidential => 30f,
-        SettlementClass.Suburb => 30f,
-        SettlementClass.Village => 38f,
-        SettlementClass.MountainVillage => 35f,
-        _ => 0f,
-    };
+    public static float SpacingFor(SettlementClass c) => StreetLamps.SpacingFor(c);
 
     /// <summary>The pole a kerb slot gets by its class and sidewalk.</summary>
     public static StreetLightPiece PieceFor(in KerbSlot slot) => slot.Class switch
@@ -178,16 +169,7 @@ public static class StreetLightPlan
         // wide streets on both sides, staggered; the narrower ones on one side
         foreach (bool wide in (ReadOnlySpan<bool>)[true, false])
         {
-            var req = new SlotRequest(SlotKind.Lamp, 30f)
-            {
-                SpacingFor = SpacingFor,
-                Radius = 0.4f,
-                FromKerb = 0.6f,
-                Walkway = 1.2f,
-                JunctionClear = 3f,
-                Sides = wide ? SlotSides.Staggered : SlotSides.One,
-                Lines = line => (chainWidth[line.Chain] >= StaggerFrom) == wide,
-            };
+            var req = StreetLamps.Request(wide, chainWidth);
             foreach (var slot in slots.Take(req))
             {
                 var piece = PieceFor(slot);

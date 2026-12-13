@@ -62,8 +62,11 @@ and every peer place the same poles.
    - otherwise a wall arm on a wall within 10 m, sides alternating.
 
    The spot is blocked for the kerb pass.
-2. **Kerb pass.** Two `KerbSlots` requests, both with `SpacingFor = StreetLightPlan.SpacingFor`,
-   `FromKerb` 0.6 m and `JunctionClear` 3 m:
+2. **Kerb pass.** Two `KerbSlots` requests, `StreetLamps.Request` (in `KerbSlots.cs`, so the unit
+   tests run the game's request): `SpacingFor = StreetLamps.SpacingFor`, `FromKerb` 0.6 m,
+   `JunctionClear` 3 m and the allocator's 1.0 m walkway, so a pole stands on a 2 m sidewalk. A
+   1.2 m walkway left every 2 m sidewalk unlit (half of Geneva's residential lamps, two thirds of
+   Jussy's); `StreetLampsLightA2mSidewalkStreetAndAVillageRoad` guards it:
    - chains with a carriageway of 9 m or more: staggered;
    - narrower chains: one side.
 

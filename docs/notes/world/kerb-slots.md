@@ -30,9 +30,9 @@ foreach (var d in rawDoors)                                      // ComputeDoors
 // most important first: every slot handed out blocks the requests after it
 var lamps = slots.Take(new SlotRequest(SlotKind.Lamp, 30)
 {
-    SpacingFor = StreetLightPlan.SpacingFor,     // by settlement class; 0 = none there (open country, hamlets)
+    SpacingFor = StreetLamps.SpacingFor,         // by settlement class; 0 = none there (open country, hamlets)
     Sides = SlotSides.Staggered, FromKerb = 0.6f, JunctionClear = 3,
-});
+});                                              // the game's own: StreetLamps.Request(wide, chainWidths)
 var trees = slots.Take(new SlotRequest(SlotKind.Tree, 12) { Radius = 1.2f, NeedsSidewalk = true });
 var racks = slots.Take(new SlotRequest(SlotKind.BikeRack, 40) { Radius = 1.0f, NeedsSidewalk = true });
 ```
