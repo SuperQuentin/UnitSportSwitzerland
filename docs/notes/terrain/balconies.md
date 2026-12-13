@@ -25,7 +25,11 @@
   (shop, bank, venue, unit, glazed front) within 1.2 m, nor over a door whose head reaches its floor.
 - **Railings, flowers are the shader's** (`building.gdshaderinc`): a panel's UV = (metres along, -1 - metres up), UV2 =
   (`RailingKind`, `RailingFlag` -2) or (bloom palette, `FlowerFlag` -3). Bars and wrought iron (rings) and a chalet's
-  cut boards discard their gaps; too fine for the pixel (12 mm), the panel stays solid and darker so it never shimmers.
+  cut boards discard their gaps; too fine for the pixel (12 mm), bars and wrought iron are dithered (`bayer4`) to
+  their cover (35 %, 45 % for rings) so a far rail reads as a see-through grey, never a black panel; boards stay solid.
+  Chalet flower boxes (`blooms`): mostly red geraniums (65 % red, 20 % mixed, 15 % pink, no purple) in clumps from two
+  octaves of value noise, over a band of hanging leaves, the top edge broken (discarded above the clump); a third of
+  chalet balconies carry no box.
   Glass is glossy. `NO_DISCARD` builds (phones) darken the gaps instead.
 - **Budget** (`Balconies.MaxPieces` = 48 a building): facades are taken whole, sunniest then longest first, until the
   next would pass it. Without it one old-town block in Geneva (2 862 triangles, planned window by window) got 1 621
@@ -41,5 +45,7 @@
   untouched (they see it as part of the building mesh). **Not walkable and not collided** (decided in #2255): collision
   must not depend on the style (the server has none), and every block's balconies in a city tile would add tens of
   thousands of collision faces; only a flying player reaches them.
+- **Where to look**: `--balconycheck --spots` prints, per tile and kind, an LV95 eye 22 m out from the sunniest piece
+  with the bearing to it: the camera spots for before/after shots (`tools/refshot-poses.py` lines).
 - Checks: model viewer `--models,<dir> --modelsonly Balcony --style cartoon` (`BalconyShowcase`: one sample per era and
   look, south front toward +z); unit tests `BalconiesTests`.
