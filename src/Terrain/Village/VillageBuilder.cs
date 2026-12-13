@@ -57,10 +57,17 @@ public static class VillageBuilder
         canton = null;
         var candidates = VillagePlan.Candidates(tile, out _);
         if (farmsOnly) candidates.RemoveAll(i => tile.Buildings[i].Kind != BuildingKind.Agricultural);
-        if (candidates.Count == 0) return [];
         var main = new DoorSpot?[tile.Buildings.Count];
         foreach (var d in doors)
             if (d.Slot == 0 && d.Width > 0 && d.Index >= 0 && d.Index < main.Length) main[d.Index] ??= d;
+        // the town pass's doors (#2278): every main door in a village or a town, with its place and its building's use
+        var fronts = new List<TownDoor>();
+        if (!farmsOnly)
+            foreach (var m in main)
+                if (m is { } d && TownPlaceOf(d.Place) is var place && place != TownPlace.Other)
+                    fronts.Add(new TownDoor(d.Index, new Vector2(d.Position.X, d.Position.Z), new Vector2(d.Outward.X, d.Outward.Z),
+                        d.Position.Y, d.BuildingTop, place, UseOf(d)));
+        if (candidates.Count == 0 && fronts.Count == 0 && !HasBridge(roads)) return [];
         var boxes = BuildingTypes.For(tile).Boxes;
         var plots = new Plot?[tile.Buildings.Count];
         foreach (int i in candidates)
@@ -73,8 +80,31 @@ public static class VillageBuilder
         }
         canton = CantonOf(id);
         var region = VillageSense.RegionOf(canton, id, Ground(new Vector2(500, 500)));
-        return VillagePlan.Plan(new VillagePlan.VillageInput(id, tile, plots, roads, Ground, canton, region) { FarmsOnly = farmsOnly });
+        return VillagePlan.Plan(new VillagePlan.VillageInput(id, tile, plots, roads, Ground, canton, region) { FarmsOnly = farmsOnly, Fronts = fronts });
     }
+
+    /// <summary>S7's place stand-in as the town pass reads it.</summary>
+    public static TownPlace TownPlaceOf(StreetShops.Place p) => p switch
+    {
+        StreetShops.Place.OldTown => TownPlace.OldTown,
+        StreetShops.Place.CityCentre => TownPlace.Centre,
+        StreetShops.Place.CityResidential or StreetShops.Place.Suburb => TownPlace.Quarter,
+        StreetShops.Place.Village or StreetShops.Place.MountainVillage => TownPlace.Village,
+        _ => TownPlace.Other,
+    };
+
+    /// <summary>What a door's building is to the town pass.</summary>
+    public static TownUse UseOf(DoorSpot d) => d.Bank ? TownUse.Bank : d.Kind switch
+    {
+        BuildingKind.Civic => TownUse.Civic,
+        BuildingKind.Sacral => TownUse.Church,
+        BuildingKind.Commercial => TownUse.Commercial,
+        BuildingKind.Apartment => d.Front != ShopFrontKind.None || d.Venue > 0 ? TownUse.Shops : TownUse.Flats,
+        BuildingKind.House => TownUse.House,
+        _ => TownUse.Other,
+    };
+
+    private static bool HasBridge(RoadTile? roads) => roads != null && roads.Segments.Any(s => (s.Flags & RoadFlags.Bridge) != 0);
 
     /// <summary>
     /// The farms' tractors (#2267), for the dormant fleet: the farm buildings' main doors from their own footprints (the same door
