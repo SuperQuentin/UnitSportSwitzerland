@@ -5,7 +5,7 @@
 - **Geometry, built once, `MeshDetail.High` only** (Cartoon and above): `BuildingMeshBuilder.Balconies.cs` appends
   them to the tile's building mesh after the roof overhangs, in the same `FacadeSink`. One mesh, one draw, as before;
   PS1 (Low) and collision are unchanged. Nothing moves or is rebuilt per frame.
-- **Who gets which** (`StyleOf`, by GWR kind, year and roof; a hash of the building picks within an era):
+- **Who gets which** (`Balconies.StyleOf`, by GWR kind, year and roof; a hash of the building picks within an era):
   - old (before 1920, or no year under a pitched roof: GWR gives most old buildings no `GBAUJ`): French rails across a
     whole storey's windows (the first storey always, others at 40 %) on a stone ledge, flower boxes on sills;
   - 1920-45 and 1946-59: slabs with bar railings over two window columns, stacked;
@@ -15,7 +15,7 @@
   - a house: one slab (two storeys at most); commercial: French rails on old ones only; churches, works, typed
     buildings (`BuildingType`), castles, Ontario tiles, garages and hall venues: none;
   - a mountain chalet (`regional-facades`): wide timber balconies with cut-board railings and geraniums.
-- **Where** (`PlanBalconies`): wall runs with whole window columns (`WallRuns`, `windows`), from the first storey up
+- **Where** (`Balconies.Plan`, pure and unit-tested; `BuildingMeshBuilder.PlanBalconies` hands it the wall runs and doors): wall runs with whole window columns (`WallRuns`, `windows`), from the first storey up
   (a ground floor's doors and shop fronts are never under one). Slabs, bands, loggias and chalet balconies on walls
   facing the sun (`out.z - 0.4 out.x > 0.2`: south to west; a block with none gets its sunniest wall unless it faces
   north); French rails and flower boxes on any wall, centred on the shader's window cells (u 0.3-0.7 of a column).
@@ -27,8 +27,16 @@
   (`RailingKind`, `RailingFlag` -2) or (bloom palette, `FlowerFlag` -3). Bars and wrought iron (rings) and a chalet's
   cut boards discard their gaps; too fine for the pixel (12 mm), the panel stays solid and darker so it never shimmers.
   Glass is glossy. `NO_DISCARD` builds (phones) darken the gaps instead.
-- **Cost**: a slab balcony is about 30 triangles (slab 10, three panels both ways 12, coping), a French rail about 20, a
-  flower box about 18. See the PR #2256 for the measured tile counts and frame times.
+- **Budget** (`Balconies.MaxPieces` = 48 a building): facades are taken whole, sunniest then longest first, until the
+  next would pass it. Without it one old-town block in Geneva (2 862 triangles, planned window by window) got 1 621
+  pieces and the tile's triangles tripled. Pieces draw only what the street sees: a French rail is a ledge's top and
+  front and the rail's outer face (6 triangles), a flower box 8, a slab balcony about 22 (slab 10, the front rail both
+  ways, end rails outward, coping top and front).
+- **Measured** (`--balconycheck --chunks <dir>`, `BalconyCheck`: the High mesh of real tiles with and without, and the
+  pieces by kind): nine tiles of Geneva, Lausanne and Valais villages +32 % triangles (Geneva's old town +15-37 %,
+  Lausanne's 1960s blocks +28-43 %, a Valais village +25-30 %), build time +14 %. The full mesh stops at the box
+  proxies' distance, so far tiles carry none. `--no-balconies` (`BuildingMeshBuilder.StreetDressOff`) builds without
+  balconies and regional looks, for before/after shots and frame times from one build.
 - **Interiors**: a balcony stands in front of the facade only; door portals and the interiors' own windows are
   untouched (they see it as part of the building mesh). **Not walkable and not collided** (decided in #2255): collision
   must not depend on the style (the server has none), and every block's balconies in a city tile would add tens of

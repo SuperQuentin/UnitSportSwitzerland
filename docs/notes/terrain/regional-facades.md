@@ -23,4 +23,5 @@
   Ticino houses 0.35/0.25.
 - **The far stand-in** (`BuildProxies`) takes the same timber or stone colour.
 - Not yet (S11): log corners (Gwätt), carved friezes, Stadel granaries, Engadin houses (white render and sgraffito:
-  Engadin is GR, so it reads as chalets today).
+  Engadin is GR, so it reads as chalets today). The stand-in also dresses Jura and Jorat villages above 780 m in the
+  chalet cantons (Vaud's Chalet-à-Gobet gets 31 chalets): S1's settlement class is meant to tell them apart.
