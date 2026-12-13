@@ -95,7 +95,18 @@ public static partial class TileRewriter
                 var can = CanOf(armsHere, i);
                 var banned = need?.Banned ?? restrictions?.Banned(junction, i, net, scratchLanes) ?? SignalMoves.None;
                 ArmWants wants;
-                if (need?.Wished is { } wished)
+                // a one-way or divided carriageway at the lights takes no pocket (TurnLaneRoad), but where the place's rules run
+                // shared arrows (#2246, Ontario) OSM's turn:lanes still say what its own lanes do: a BRT road's left-only lane
+                // beside its centre bus lane (Highbury Avenue), a divided arterial's left lanes for its protected arrows
+                var ownData = need is null && lights && arm.Approach && Plane.Rules(Plane.TileAt(junction.Centre.X, junction.Centre.Y)).Timing.SharedArrows
+                    && !Internal(net.Links[arm.LinkId], junction, signalNodes)
+                    ? WishedLanes(overlay, net.Links[arm.LinkId], arm.End, can & ~banned) : null;
+                if (ownData is { } own)
+                {
+                    var lanes = DataLanes.OwnFolded(own, CarLanesIn(so.Segment, atEnd), can & ~banned);
+                    wants = new ArmWants(lights, can, banned, [], lanes, [], BikeBetween: false, LeftTurnBikeLane: false, FromData: true);
+                }
+                else if (need?.Wished is { } wished)
                 {
                     // OSM's turn:lanes are the truth (the user): its lanes beyond the carriageway's are the pockets, at any speed
                     var data = DataLanes.Of(wished, need.OwnLanes, can & ~banned);

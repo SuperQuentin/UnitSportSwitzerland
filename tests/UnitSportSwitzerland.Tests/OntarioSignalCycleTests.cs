@@ -1,4 +1,5 @@
 using UnitSport.Terrain.Format;
+using UnitSport.Tools.RoadGen.Layout;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -209,6 +210,18 @@ public class OntarioSignalCycleTests(ITestOutputHelper output)
         var back = RoadSignal.Read(new BinaryReader(ms))![0].Plan;
         Assert.Equal(plan.Groups.Select(g => g.OwnHead), back.Groups.Select(g => g.OwnHead));
     }
+    [Fact]
+    public void A_one_way_carriageways_turn_lanes_say_what_its_own_lanes_do()
+    {
+        // Highbury Ave N's carriageway (one-way, so no pocket): OSM's none|left|none|none less the centre bus lane, on its 3 car lanes;
+        // the left-only lane is what makes the BRT left (a LeftPocket arm), the rest keep every allowed move
+        const SignalMoves All = SignalMoves.Left | SignalMoves.Through | SignalMoves.Right;
+        Assert.Equal([SignalMoves.Left, All, All], DataLanes.OwnFolded([SignalMoves.Left, SignalMoves.None, SignalMoves.None], 3, All));
+        // more lanes listed than the carriageway has: the left ones fold onto its first lane, never into a pocket
+        Assert.Equal([SignalMoves.Left | SignalMoves.Through, SignalMoves.Right],
+            DataLanes.OwnFolded([SignalMoves.Left, SignalMoves.Left, SignalMoves.Through, SignalMoves.Right], 2, All));
+    }
+
     [Fact]
     public void A_kerb_side_bus_lane_keeps_the_ordinary_rules()
     {
