@@ -7,6 +7,16 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## London's Ontario houses (PR [#2227](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2227), [#2226](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2226))
+
+In a window, Cartoon, summer day, on London's leaves stamped Ontario (`--cube-profiles`) and built with this branch's buildings stage: `--frame earth --leaves <london_cube> --chunks <an empty folder beside a cube_global junction> --at 43.006,-81.245 --date 2027-07-15 --time 14`.
+- [ ] Walk Old North's streets (the start) → red-brick two-storey houses with white sash windows and porches on columns; no shutters anywhere; you can climb a porch's steps onto its deck.
+- [ ] `/tp` to Old East Village (42.991,-81.226) → small buff-brick and siding cottages with porches; along Dundas, brick shopfronts with cornices.
+- [ ] `/tp` to White Oaks (42.932,-81.236) → low brick ranch houses with white double garage doors on their fronts.
+- [ ] Downtown (42.984,-81.249) at night (`/time set 22:00`) → lit shopfronts and office windows, a strip mall's sign band lit.
+- [ ] A phone or a Quest in London → plain flat windows (no Ontario facade there), nothing broken.
+- [ ] Back in Switzerland (Geneva) → houses look as before, shutters included.
+
 ## London, Ontario's bare ground (PR [#2198](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2198), [#2195](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2195))
 
 In a window, Cartoon, summer day: the London leaves built as in `docs/notes/tools/geo-sources.md`, `--frame earth --leaves <london_cube> --chunks <an empty folder beside a cube_global junction> --at 42.9849,-81.2453 --date 2027-07-15 --time 12`.
