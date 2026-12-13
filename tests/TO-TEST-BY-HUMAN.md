@@ -17,6 +17,11 @@ Character menu (P on foot, or Character on the title), Fursuit tab; headless che
 - [ ] Save as a name, restart the game → it is in the list; Load puts it on; Delete asks first. Damage `user://fursuits.json` by hand → the menu opens, the list is empty and `fursuits.json.bak` is there.
 - [ ] Online with two players: wear a suit, the other sees it (also on a bike or a seat); change a colour → they see it within a moment; Wear suit off → plain figure.
 - [ ] Bots (`/bot add` a dozen) → about one in ten wears a suit.
+- [ ] Phone out in a suit with a big head and ears (third person and first person; folded, then open) → the lens stands further back and the phone is not hidden by your own head; the paw may cross it, the head does not. Try the Toonie dog and a tall-eared suit.
+- [ ] Stand still in a suit (and look at a friend's suit online) → the tail sways slowly all the time, each suit a little differently; sit in a car, truck, bus, bike, moto, kart, chairlift, airliner seat → the tail is tucked up and short, never through the seat, door or floor.
+- [ ] A suit with big ears in a low car, a cockpit and under a bus roof → head and ears (seated they are about 20% shorter) clear the roof or canopy; none pokes out through it. Say which vehicles still poke.
+- [ ] Digitigrade suit in jeans, shorts, thigh-highs, knee socks, combat boots, cargo pants → the garment follows the bent leg, with no fur through it, side-on and from behind.
+- [ ] The Swiss presets (Bernese, St. Bernard, Alpine ibex, Chamois, Alpine marmot, Lynx, Golden eagle, Bern bear) in the Preset dropdown → each reads as its animal and is cute; the ibex horns are big and ridged, swept back, and do not poke through a hat.
 
 ## Hardstyle crowd ([#2133](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2133), [#2130](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2130))
 
