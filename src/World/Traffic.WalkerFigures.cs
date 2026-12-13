@@ -216,7 +216,7 @@ public partial class Traffic
     }
 
     /// <summary><c>--walkerlog</c>: every 5 s how many walkers there are, how many people are drawn near and far, and the nearest.</summary>
-    private static readonly bool WalkerLog = CmdArgs.Has("walkerlog");
+    private static readonly bool WalkerLog = CmdArgs.Has("--walkerlog");
     private double _walkerLogAt = double.NegativeInfinity;
 
     private void LogWalkers(Vector3 eye)
