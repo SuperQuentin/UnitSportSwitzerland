@@ -33,6 +33,7 @@ public static partial class RoadSignBuilder
     public static void Append(RoadTile tile, List<Vector3> vertices, List<Color> colors, List<Vector2> uvs,
         List<Vector2> uv2s, List<int> indices)
     {
+        MotorwaySignBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // #2196
         foreach (var p in tile.PointProps)
         {
             if (p.Type == PointPropType.Pxo) { AppendPxoOverhead(p, vertices, colors, uvs, uv2s, indices); continue; }   // #2242
@@ -152,6 +153,7 @@ public static partial class RoadSignBuilder
             var at = foot + front * (PlateOffset + 0.02f) + Vector3.Up * middle + right * ((from + to) * 0.5f);
             (labels ??= new()).Add(new Label(at, front, RoadSigns.CantonName(p.Variant), to - from));
         }
+        if (MotorwaySignBuilder.Labels(tile) is { } motorway) (labels ??= new()).AddRange(motorway);   // #2196
         return labels?.ToArray();
     }
 
@@ -192,6 +194,7 @@ public static partial class RoadSignBuilder
                 faces.Add(a0); faces.Add(b1); faces.Add(a1);
             }
         }
+        MotorwaySignBuilder.CollisionFaces(tile, faces);   // #2196: the motorway signs' posts
         // a crossover's overhead poles (#2242)
         foreach (var p in tile.PointProps)
             if (p.Type == PointPropType.Pxo)

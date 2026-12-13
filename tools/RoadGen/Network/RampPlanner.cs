@@ -297,6 +297,14 @@ public static class RampPlanner
     }
 
     /// <summary>
+    /// An exit the planner built a deceleration lane for, in the segments' frame (x east, z south), for the motorway signs
+    /// (#2196): <see cref="Edge"/> the carriageway's right paved edge where the lane's taper starts (SSV Art. 86 counts the
+    /// signs' distances from there; 4.62 stands there), the traffic's way and its right there, the nose G and the physical nose P.
+    /// </summary>
+    public readonly record struct ExitLane((double X, double Y, double Z) Edge, double Fx, double Fz, double Nx, double Nz,
+        (double X, double Z) G, (double X, double Z) P);
+
+    /// <summary>
     /// The pavement a plan added beside the lines it was planned on (#2197 asked for it): what stands beside a carriageway (a
     /// railing, its clearance) starts from the added lane's outer edge, and beside a ramp from the paved gore's far side.
     /// </summary>
@@ -358,7 +366,8 @@ public static class RampPlanner
         }
     }
 
-    public static Widening Plan(List<RoadSegment> segments, List<RoadPaint> paint, List<RoadAreaProp> areas, IEnumerable<List<RoadPaint>> allPaint, Stats stats)
+    public static Widening Plan(List<RoadSegment> segments, List<RoadPaint> paint, List<RoadAreaProp> areas, IEnumerable<List<RoadPaint>> allPaint, Stats stats,
+        List<ExitLane>? exits = null)
     {
         var widening = new Widening();
         var carriageways = segments.Where(IsCarriageway).ToList();
@@ -406,6 +415,15 @@ public static class RampPlanner
                 if (!index.Clear(chain, a, chain.Half + RampStripWidth(chain))) { stats.Blocked++; return true; }
                 return false;
             });
+            if (exits is not null)
+                foreach (var a in list.Where(a => a.Exit))
+                {
+                    var at = chain.At(a.From);
+                    var g = chain.Off(a.G, OuterStroke(chain));
+                    (double S, double T) p = a.PavedLeft.Count > 0 ? a.PavedLeft.MaxBy(q => q.S) : (a.End, chain.Half);
+                    var nose = chain.Off(p.S, p.T);
+                    exits.Add(new ExitLane(chain.Off(a.From, chain.Half), at.Fx, at.Fz, at.Nx, at.Nz, (g.X, g.Z), (nose.X, nose.Z)));
+                }
             // in the ramps' own order along the carriageway: an exit's lane opens before an entrance just behind it ends
             list.Sort((x, y) => x.End.CompareTo(y.End));
             // spans: runs of attachments whose lanes join
