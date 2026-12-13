@@ -102,7 +102,7 @@ public static class ShopFrontSurvey
             var on = BuildingFootprint.ComputeDoors(tile, roads, null);
             double onMs = sw.Elapsed.TotalMilliseconds;
 
-            var places = new Dictionary<StreetShops.Place, int>();
+            var places = new Dictionary<SettlementClass, int>();
             foreach (var d in on.Where(d => d.Slot == 0 && d.Width > 0))
             {
                 var pl = StreetShops.PlaceAt(tile, d.Position.X, d.Position.Z);
@@ -147,7 +147,7 @@ public static class ShopFrontSurvey
                 float faceYaw = Mathf.RadToDeg(MathF.Atan2(-at.X, -at.Z));
                 sb.AppendLine($"  front: {face.X:F1},g1.7,{face.Z:F1},0,{faceYaw:F1}");
             }
-            bool town = places.Keys.Any(k => k is StreetShops.Place.OldTown or StreetShops.Place.CityCentre);
+            bool town = places.Keys.Any(k => k is SettlementClass.OldTown or SettlementClass.CityCentre);
             if (town && units + mains == 0) { ok = false; sb.AppendLine("  BAD: a town tile with no shop front"); }
         }
         sb.AppendLine($"all kinds: {string.Join(", ", allKinds.OrderByDescending(k => k.Value).Select(k => $"{k.Key} {k.Value}"))}");
