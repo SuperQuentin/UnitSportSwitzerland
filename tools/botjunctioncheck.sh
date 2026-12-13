@@ -11,7 +11,7 @@ CASES=${CASES:-red yield allway}
 CHUNKS=${CHUNKS:-D:/UnitSportSwitzerland/terrain_chunks}
 LEAVES=${LEAVES:-D:/UnitSportSwitzerland/test_b3/b4/terrain_chunks_cube}   # the D: region's earth leaves (Geneva)
 GENEVA=${GENEVA:-2500956,1117569}   # Geneva, the densest leaf: lit junctions on every side, give-way lines on the side streets
-LONDON=${LONDON:-E:/UnitSportSwitzerland/scratch/ontario-p7a/london}
+LONDON=${LONDON:-E:/UnitSportSwitzerland/scratch/2248/london}   # leaves built after #2231 (JCTL junction control)
 LONDON_AT=${LONDON_AT:-42.9905,-81.2350}   # Old East Village's grid of all-way stops
 LONDON_CHUNKS=${LONDON_CHUNKS:-}           # an empty chunks folder with a cube_global junction beside it (docs: ontario notes)
 fails=0 ran=0

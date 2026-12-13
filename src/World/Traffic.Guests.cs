@@ -238,12 +238,14 @@ public partial class Traffic
     /// </summary>
     public GuestSite? FindGuestSite(string kind, Vector3 near, float before = 70f)
     {
+        LastSiteSearch = "no road graph";
         if (_roads is not { } roads) return null;
         GuestSite? best = null;
         float bestD = float.MaxValue;
+        int ofKind = 0, tooShort = 0, bent = 0, noGoal = 0;
         foreach (var e in roads.Edges)
         {
-            if (e.Path is not null || e.Connector || e.BusOnly || e.Length < before + 10f) continue;
+            if (e.Path is not null || e.Connector || e.BusOnly) continue;
             foreach (bool fwd in (ReadOnlySpan<bool>)[true, false])
             {
                 if (!CarMay(e, fwd)) continue;
@@ -289,24 +291,30 @@ public partial class Traffic
                         break;
                     default: return null;
                 }
+                ofKind++;
+                if (e.Length < before + 10f) { tooShort++; continue; }
                 // straight into it over the last `before` m
                 var (lineAt, lineDir) = e.Sample(fwd ? e.Length - stopBack : stopBack);
                 var (startAt, startDir) = e.Sample(fwd ? e.Length - stopBack - before : stopBack + before);
                 if (!fwd) { lineDir = -lineDir; startDir = -startDir; }
-                if (MathX.Flat(lineDir).Normalized().Dot(MathX.Flat(startDir).Normalized()) < 0.95f) continue;
+                if (MathX.Flat(lineDir).Normalized().Dot(MathX.Flat(startDir).Normalized()) < 0.95f) { bent++; continue; }
                 // where to: past the straight-on path (else the first), 50 m into the road it leads onto
                 var path = paths.Find(p => p.Path!.Move == SignalMoves.Through) ?? paths[0];
                 Vector3? goal = null;
                 foreach (var (o, of) in roads.Leaving(path.KeyEnd))
                     if (o.Path is null && !o.Connector && CarMay(o, of) && o.Length > 30f) { goal = o.Sample(of ? Mathf.Min(50f, o.Length) : Mathf.Max(0f, o.Length - 50f)).Pos; break; }
-                if (goal is not { } to) continue;
+                if (goal is not { } to) { noGoal++; continue; }
                 bestD = d;
                 best = new GuestSite(startAt, MathX.Flat(startDir).Normalized(), to, lineAt, end,
                     $"{kind}: {e.Class} {e.Length:F0} m into {(approach is { Approach.Site: not null } ? "lights" : paths.Exists(p => p.Path?.TurnSite is not null) ? $"a {paths.Find(p => p.Path?.TurnSite is not null)!.Path!.TurnSite!.Rule}" : "a give-way line")}, {d:F0} m from the spot, going {path.Path!.Move}", redLeft);
             }
         }
+        LastSiteSearch = $"{kind}: {ofKind} approaches of the kind nearer than the best, {tooShort} shorter than {before + 10f:F0} m, {bent} bent, {noGoal} with no road on";
         return best;
     }
+
+    /// <summary>What the last <see cref="FindGuestSite"/> saw (for a check's failure line).</summary>
+    public string LastSiteSearch { get; private set; } = "";
 
     /// <summary>Whether a car may drive <paramref name="e"/> <paramref name="forward"/> (not against a one-way, not a bus-only way).</summary>
     private static bool CarMay(LaneEdge e, bool forward) => !e.BusOnly && (e.OneWay == 0 || e.OneWay > 0 == forward);

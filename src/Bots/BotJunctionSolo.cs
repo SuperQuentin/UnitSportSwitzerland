@@ -67,7 +67,9 @@ public partial class BotJunctionSolo : Node
         if (!await Until(() => Traffic.Current?.Roads is { Edges.Count: > 0 }, 120)) { Expect(false, "the traffic has its road graph"); return; }
         var traffic = Traffic.Current!;
         // the graph round the bot built (the traffic's graphs follow the camera, which is over the player)
-        if (traffic.FindGuestSite(kind, body.GlobalPosition) is not { } site) { Expect(false, $"a {kind} junction near the bot"); return; }
+        // the road straight for 70 m into it, or 40 m in a town of short blocks
+        if ((traffic.FindGuestSite(kind, body.GlobalPosition) ?? traffic.FindGuestSite(kind, body.GlobalPosition, 40f)) is not { } site)
+        { Expect(false, $"a {kind} junction near the bot ({traffic.LastSiteSearch})"); return; }
         GD.Print($"{Log} {site.What}; line at {site.Line}, start {site.Start}, goal {site.Goal}");
         bot.Brain = new HoldBrain();
 
@@ -86,10 +88,16 @@ public partial class BotJunctionSolo : Node
         var car = (RideKind)8;
         if (Rideable.Create(car) is not { IsVehicle: true } ride || body.Origin is not { } origin) { Expect(false, "a car to drive"); return; }
         float yaw = Mathf.Atan2(-site.Dir.X, -site.Dir.Z);
-        var at = site.Start + Vector3.Up * 0.6f;
-        if (body.Terrain?.TryGetSurface(site.Start, out float g) == true) at.Y = g + 0.6f;
+        // the player moved there just now: the ground and its collision stream in first, then the bot stands at the start on foot
+        float g = 0f;
+        if (!await Until(() => body.Terrain?.TryGetSurface(site.Start, out g) == true, 120)) { Expect(false, "the ground at the start streamed in"); return; }
+        var at = site.Start;
+        at.Y = g + 0.6f;
         body.GlobalPosition = at;
         body.Velocity = Vector3.Zero;
+        if (!await Until(() => { if (body.IsOnFloor()) return true; if (body.GlobalPosition.Y < g - 2f) { body.GlobalPosition = at; body.Velocity = Vector3.Zero; } return false; }, 120))
+        { Expect(false, "the bot stands at the start"); return; }
+        at = body.GlobalPosition + Vector3.Up * 0.6f;
         await Frames(5);
         body.TakeVehicle(new VehicleState(car, origin.ToGlobal(at), yaw, Vector3.Zero, ride.MaxHealth, EngineOn: true, Wrecked: false,
             Throttle: 0f, SpawnedAt: 0), 0);
@@ -99,7 +107,8 @@ public partial class BotJunctionSolo : Node
         bot.Brain = brain;
 
         // watch it to the junction and past
-        bool stood = false, crossed = false, ranRed = false;
+        bool stood = false, crossed = false, ranRed = false, onGraph = false;
+        World.Traffic.Guest? lastGuest = null;
         float standAlong = float.NaN, crossSpeed = 0f;
         double standFor = 0, t = 0;
         string whyAtStand = "";
@@ -113,6 +122,7 @@ public partial class BotJunctionSolo : Node
             float along = MathX.Flat(pos - site.Line).Dot(site.Dir);
             float v = body.RideSpeed;
             var guest = bot.Drive.Guest;
+            if (guest != null) { lastGuest = guest; onGraph |= guest.OnGraph; }
             string why = guest?.Why ?? "";
             if (v < 0.5f && along > -25f && along < 1.5f && why.Length > 0)
             {
@@ -128,10 +138,10 @@ public partial class BotJunctionSolo : Node
             if (guest is { RedRuns: > 0 }) ranRed = true;
             if (along > 6f && !crossed) { crossed = true; crossSpeed = v; GD.Print($"{Log} past its line at {t:F1} s, {v * 3.6f:F0} km/h"); }
         }
-        var gst = bot.Drive.Guest;
-        GD.Print($"{Log} guest: on graph {gst?.OnGraph}, waits red {gst?.RedWaits} yield {gst?.YieldWaits} turn {gst?.TurnWaits} gap {gst?.GapWaits}, red runs {gst?.RedRuns}, turns on red {gst?.RedTurns}; why now \"{gst?.Why}\"");
+        var gst = bot.Drive.Guest ?? lastGuest;
+        GD.Print($"{Log} guest: {(gst is null ? "never made" : "made")}, on graph at some point {onGraph}, waits red {gst?.RedWaits} yield {gst?.YieldWaits} turn {gst?.TurnWaits} gap {gst?.GapWaits}, red runs {gst?.RedRuns}, turns on red {gst?.RedTurns}; why now \"{gst?.Why}\"");
         string want = kind switch { "red" => "red", "yield" => "yield", _ => "turn" };
-        Expect(gst is { OnGraph: true } || crossed, "the bot drove on the traffic's lane graph");
+        Expect(onGraph, "the bot drove on the traffic's lane graph");
         Expect(stood && (whyAtStand == want || kind == "allway" && whyAtStand.Length > 0),
             stood ? $"it stood {(-standAlong):F1} m before its line for \"{whyAtStand}\" ({standFor:F1} s; wanted \"{want}\")" : $"it stood before its line for \"{want}\"");
         Expect(!stood || standAlong <= 1.0f, $"it stood short of its line ({standAlong:F1} m past it)");
