@@ -167,7 +167,7 @@ public static class DormantSlots
     /// </summary>
     public static double KerbFill(ParkingZone zone) => zone switch
     {
-        ParkingZone.Blue => 0.6,
+        ParkingZone.Blue => 0.7,   // a Geneva residential blue zone is 70-85 % taken
         ParkingZone.Private => 0.45,
         _ => 0.55,
     };

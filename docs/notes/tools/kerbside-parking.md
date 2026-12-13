@@ -57,7 +57,7 @@ runtime scatters cars.
 - **Order (wire contract)**: a dormant slot's ordinal indexes `PARK`. `KerbBaysLast` (after `TileCut`) puts every lot bay
   first in its planner's order, then the kerbside bays (`ParkingBayFlags.Kerbside`) by place; adding kerbside bays never moves a
   lot's car. Pinned in `KerbParkingTests`.
-- **Fill** (`DormantSlots.KerbFill(zone, e, n)`): means blue 0.6, white 0.55, private 0.45, moved by up to ±0.45 by a smooth
+- **Fill** (`DormantSlots.KerbFill(zone, e, n)`): means blue 0.7, white 0.55, private 0.45, moved by up to ±0.45 by a smooth
   value noise on a 40 m LV95 lattice, so a street has full and empty runs, not an even sprinkle; per bay hashed from its place
   (not the tile's mood, not the hour: the fleet is worked out once per tile, and cars appearing as the clock turns would pop in
   sight).
