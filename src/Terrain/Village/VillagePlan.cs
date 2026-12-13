@@ -461,7 +461,7 @@ public static class VillagePlan
         /// <summary>A spot on a square: clear of buildings and 1.5 m off the carriageway (a square is paved up to the road).</summary>
         private bool FreeSquare(Vector2 p, float r) =>
             p.X > r && p.Y > r && p.X < ChunkFormat.TileSizeM - r && p.Y < ChunkFormat.TileSizeM - r
-            && boxes.Near(p, r + 0.5f) < 0 && roads.Edge(p) > r + 1.5f;
+            && boxes.Near(p, r + 0.5f) < 0 && roads.Edge(p, carriageway: true) > r + 1.5f;
     }
 
     // ---- what is near a point ----------------------------------------------------------------------------------------------
@@ -559,7 +559,7 @@ public static class VillagePlan
         // a piece is listed in the cells within this of it: every question the plan asks is answered nearer than this
         private const float Cell = 20f, Reach = 10f;
         private const int N = (int)(ChunkFormat.TileSizeM / Cell) + 2;   // one cell of margin each way
-        private readonly List<(Vector2 A, Vector2 B, float Half)>?[] _cells = new List<(Vector2, Vector2, float)>?[N * N];
+        private readonly List<(Vector2 A, Vector2 B, float Half, float Side)>?[] _cells = new List<(Vector2, Vector2, float, float)>?[N * N];
         public bool Empty { get; }
 
         public RoadReach(RoadTile? roads)
@@ -571,18 +571,18 @@ public static class VillagePlan
                 if (s.Class is not (RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp or RoadClass.Major or RoadClass.Road
                     or RoadClass.Minor or RoadClass.Lane or RoadClass.Track or RoadClass.Link or RoadClass.Railway)) continue;
                 if ((s.Flags & (RoadFlags.Tunnel | RoadFlags.Bridge)) != 0) continue;
-                // the carriageway and what lies beside it (pavement, verge, bike path): a frontage keeps clear of it all
-                float half = s.Width * 0.5f + Math.Max(s.Attributes.Left.Reach, s.Attributes.Right.Reach);
+                // the carriageway, and what lies beside it (pavement, verge, bike path): a frontage keeps clear of it all
+                float half = s.Width * 0.5f, side = Math.Max(s.Attributes.Left.Reach, s.Attributes.Right.Reach);
                 for (int i = 0; i + 1 < s.PointCount; i++)
                 {
                     var a = new Vector2(s.Points[i * 3], s.Points[i * 3 + 2]);
                     var b = new Vector2(s.Points[i * 3 + 3], s.Points[i * 3 + 5]);
-                    float r = Reach + half;
+                    float r = Reach + half + side;
                     int x0 = Cl((Math.Min(a.X, b.X) - r) / Cell), x1 = Cl((Math.Max(a.X, b.X) + r) / Cell);
                     int z0 = Cl((Math.Min(a.Y, b.Y) - r) / Cell), z1 = Cl((Math.Max(a.Y, b.Y) + r) / Cell);
                     for (int z = z0; z <= z1; z++)
                         for (int x = x0; x <= x1; x++)
-                            (_cells[z * N + x] ??= new()).Add((a, b, half));
+                            (_cells[z * N + x] ??= new()).Add((a, b, half, side));
                     Empty = false;
                 }
             }
@@ -590,17 +590,20 @@ public static class VillagePlan
 
         private static int Cl(float c) => Math.Clamp((int)Math.Floor(c) + 1, 0, N - 1);
 
-        /// <summary>Plan distance to the nearest street's outer edge (past its pavements), capped at <see cref="Reach"/> (negative on it).</summary>
-        public float Edge(Vector2 p)
+        /// <summary>
+        /// Plan distance to the nearest street's outer edge, past its pavements and verges (<paramref name="carriageway"/>: to the
+        /// carriageway's edge, for a square paved up to the road), capped at <see cref="Reach"/> (negative on it).
+        /// </summary>
+        public float Edge(Vector2 p, bool carriageway = false)
         {
             var list = _cells[Cl(p.Y / Cell) * N + Cl(p.X / Cell)];
             if (list == null) return Reach;
             float best = Reach;
-            foreach (var (a, b, half) in list)
+            foreach (var (a, b, half, side) in list)
             {
                 var ab = b - a;
                 float t = ab.LengthSquared() < 1e-6f ? 0 : Mathf.Clamp((p - a).Dot(ab) / ab.LengthSquared(), 0, 1);
-                best = Math.Min(best, (a + ab * t).DistanceTo(p) - half);
+                best = Math.Min(best, (a + ab * t).DistanceTo(p) - half - (carriageway ? 0f : side));
             }
             return best;
         }
@@ -612,7 +615,7 @@ public static class VillagePlan
             if (list == null) return null;
             float best = float.MaxValue;
             Vector2? dir = null;
-            foreach (var (a, b, half) in list)
+            foreach (var (a, b, half, _) in list)
             {
                 var ab = b - a;
                 if (ab.LengthSquared() < 1e-6f) continue;
