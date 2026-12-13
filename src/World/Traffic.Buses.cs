@@ -486,9 +486,29 @@ public partial class Traffic
         // on, leg by leg: of the ways on, the one that follows the route
         var leg = behind.Legs[^1];
         var options = new List<(LaneEdge Edge, bool Forward)>();
+        // (#2251) where the map last got on along the route: its table's length, its legs and ways then, the lane metres there
+        int tableAtProgress = map.TableLine.Count, legsAtProgress = map.Legs.Count, waysAtProgress = 0;
+        float laneAtProgress = lane, wayMetresAtProgress = 0f;
         for (int guard = 0; guard < 20000; guard++)
         {
             if (map.TableLine.Count > 0 && map.TableLine[^1] >= at[^1] - 1f) break;
+            if (map.TableLine.Count > tableAtProgress)
+                (tableAtProgress, legsAtProgress, waysAtProgress, laneAtProgress, wayMetresAtProgress)
+                    = (map.TableLine.Count, map.Legs.Count, map.Ways.Count, lane, map.WayMetres);
+            else if (lane - laneAtProgress > BusCircleMost)
+            {
+                // ways that each follow the route a little but never on along it (a loop of streets round a campus beside the
+                // route's own loop: 20,000 legs and 2 s a line in London): the piece ends where it last got on, as at a gap
+                var back = leg.Forward ? leg.Edge.Points[^1] : leg.Edge.Points[0];
+                map.Legs.RemoveRange(legsAtProgress, map.Legs.Count - legsAtProgress);
+                map.LegStart.RemoveRange(legsAtProgress, map.LegStart.Count - legsAtProgress);
+                map.Ways.RemoveRange(waysAtProgress, map.Ways.Count - waysAtProgress);
+                map.WayMetres = wayMetresAtProgress;
+                map.StoppedAt = back;
+                map.Stopped = $"at {map.TableLine[^1]:F0} m along: {lane - laneAtProgress:F0} m of roads that never got on along the route";
+                stoppedAt = cursor;
+                break;
+            }
             BusOnward(roads, leg, options, tram);
             (LaneEdge, bool)? pick = null, busPick = null;
             float least = BusMapStray, closest = float.MaxValue, busLeast = BusMapStray;
@@ -579,6 +599,12 @@ public partial class Traffic
 
     /// <summary>A bus way runs at most this far along the route before a road takes it up again (m); else the line's piece ends.</summary>
     private const float BusWayMost = 2000f;
+
+    /// <summary>
+    /// #2251: a map that drives this far (m) without getting on along its route ends its piece where it last did. Every leg that
+    /// follows the route adds to the table within its own length; a bus way is at most <see cref="BusWayMost"/>, and adds as it goes.
+    /// </summary>
+    private const float BusCircleMost = 1000f;
 
     /// <summary>
     /// The road that takes the route up again past <paramref name="lineAt"/> line metres: the first route point from there on with a
