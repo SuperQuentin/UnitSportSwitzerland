@@ -665,6 +665,9 @@ public sealed class GameSettings
             var test = TestProfile();
             test.Clamp();
             test.ApplyCommandLine(CmdArgs.All);
+            // the engine's own --resolution WxH (before "--") sizes the test window: a 1600x900 shot run (#2238);
+            // without it the profile's 640x360 holds
+            if (EngineResolution(OS.GetCmdlineArgs()) is var (w, h)) { test.WindowWidth = w; test.WindowHeight = h; test.Clamp(); }
             if (WantsGeneratedWorld(CmdArgs.All)) test.GeneratedFill = true;
             Current = test;
             GD.Print($"[settings] test profile: rings={test.RenderDistanceRings} horizon={test.HorizonKm}km detail={test.Detail} "
@@ -722,6 +725,17 @@ public sealed class GameSettings
     /// writes settings.json and plays on <see cref="TestProfile"/>, the same on every machine.
     /// </summary>
     public static bool TestRun => MouseCapture.TestWindow;
+
+    /// <summary>The engine's <c>--resolution WxH</c> among its own arguments, if given (#2238).</summary>
+    internal static (int W, int H)? EngineResolution(IReadOnlyList<string> args)
+    {
+        for (int i = 0; i < args.Count - 1; i++)
+            if (args[i] == "--resolution" && args[i + 1].Split('x') is [var ws, var hs]
+                && int.TryParse(ws, NumberStyles.Integer, CultureInfo.InvariantCulture, out int w)
+                && int.TryParse(hs, NumberStyles.Integer, CultureInfo.InvariantCulture, out int h) && w > 0 && h > 0)
+                return (w, h);
+        return null;
+    }
 
     /// <summary>
     /// What every check runs on (#1411): the code defaults, fixed with the repo, at the least a world needs

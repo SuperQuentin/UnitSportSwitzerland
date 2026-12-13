@@ -84,7 +84,7 @@ public static class CubeNetworkStage
         var raw = new RegionHeights(rawDir);
         var wanted = heights.Leaves.Where(k => box is not { } b || InBox(k, b)).ToList();
         if (wanted.Count == 0) { Console.Error.WriteLine($"--cube-network: no leaf with heights in {region}" + (box != null ? " inside the box" : "")); return 2; }
-        var driver = new FrameDriver(wanted, MarginM, CubeRoadStage.SeaLevelOf(region), heights.FrameLevel);
+        var driver = new FrameDriver(wanted, MarginM, heights.SeaLevel, heights.FrameLevel);
 
         if (planOnly)
         {
