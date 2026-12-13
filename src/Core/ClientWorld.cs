@@ -586,7 +586,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // occlusion culling with the buildings round the camera as occluders (#553)
         _chunks.ApplyOcclusion();
         _chunks.PierMaterial = pierMaterial;
-        _chunks.StreetLightMaterials = (streetLampMaterial, StreetLights.PoolMaterial());
+        // the street lights (#2252); --streetlights off draws none (a before/after picture, a frame-time A/B), poles still collide
+        if (CmdArgs.Value("--streetlights") != "off")
+            _chunks.StreetLightMaterials = (streetLampMaterial, StreetLights.PoolMaterial());
         // the landings and jetties (#377) before the first tile builds: their piers ride in its build
         World.Landings.Use(await World.Landings.LoadAsync(_cache));
         if (fallback != null) _chunks.UseFallback(fallback, _cache.Invalidate);
