@@ -18,7 +18,10 @@ public partial class Traffic
     /// <summary>Whether walkers have landed: their density row shows in the settings (Settings → World, the solo screen).</summary>
     public static bool WalkersReady => true;
 
-    /// <summary>A walker: a 0.5 × 1.7 × 0.4 m orange box at 1.35 m/s ± 25 %, spawned 25 m out while filling, then 60-300 m; dropped past 400 m, drawn to 250 m.</summary>
+    /// <summary>
+    /// A walker: a 0.5 × 1.7 × 0.4 m collision box at 1.35 m/s ± 25 % (times its people's pace, #2253), spawned 25 m out while
+    /// filling, then 60-300 m; dropped past 400 m. Its people are drawn to <see cref="PeopleDrawn"/> (the colour is the debug paths').
+    /// </summary>
     private static readonly MoverLook WalkerLook = new(new Vector3(0.5f, 1.7f, 0.4f), new Color(0.95f, 0.55f, 0.15f),
         Cruise: 1.35f, Spread: 0.25f, Near: 25f, SpawnMin: 60f, SpawnMax: 300f, Despawn: 400f, Drawn: 250f);
 
@@ -37,7 +40,12 @@ public partial class Traffic
         var g = LaneGraph.BuildWalks(tiles.Near, tiles.Origin, tiles.Roads, around, WalkReach);
         GD.Print($"[traffic] walk graph: {g.Edges.Count} edges from {g.WalkSidewalks} sidewalks, {g.WalkPaths} paths, {g.WalkLit} lit crossings "
             + $"({g.WalkIslands} islands), {g.WalkZebras} zebras ({g.ZebraHits?.Count ?? 0} car edges they cross), {g.WalkUnmarked} unmarked, {g.WalkLinks} links; {g.WalkDropped} crossings left out (no walkway at an end)");
-        return g.Edges.Count == 0 ? null : g;
+        if (g.Edges.Count == 0) return null;
+        // how busy each place is (#2253): the walkers' numbers and spawns follow it
+        var places = WalkerPlaces.Of(g);
+        WalkerPlaces.Keep(g, places);
+        GD.Print($"[traffic] walker places: {places.Summary()}");
+        return g;
     }
 
     private static Vector3 MiddleOf(ModeTiles tiles)
@@ -60,6 +68,9 @@ public partial class Traffic
     {
         m.Lateral = WalkerLine(m, m.Route.Edge);
         m.State = null;
+        // who it is (#2253): one person or two, their looks and pace, by how busy the place is
+        var edge = m.Route.Edge;
+        DressWalker(m, WalkerPlaces.For(_walks)?.Busy(edge.Points[edge.Points.Length / 2]) ?? 0.5f);
     }
 
     /// <summary>
