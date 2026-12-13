@@ -41,7 +41,10 @@ public readonly record struct VehicleSlot(
     float Load = 0.5f,
     // Taken away, it comes back (#554): a marina's boats are put back at their places a while after
     // one is taken, once nobody is near. A parked car does not: whoever drove it off has it.
-    bool Respawns = false)
+    bool Respawns = false,
+    // Solid only near an anchor (#2258): a street's kerbside cars, thousands on a city tile's 3 x 3, get their bodies from a
+    // pool round the players as the trees' trunks do, not one each with the tile (`DormantVehicles.PoolNear`).
+    bool Pooled = false)
 {
     /// <summary>The tile its place and yaw are in (an earth leaf's stand-in past <c>LeafStandIn.FirstPlaceE</c>, #1799).</summary>
     public TileId Tile => TileId.FromLv95(E, N);
@@ -152,7 +155,8 @@ public static class DormantSlots
                 carKinds[(int)(h >> 20 & 0xFFFF) % carKinds.Count],
                 (byte)(h >> 36 & 7),
                 // a van or estate in roughly one bay in eight, and never in a motorcycle bay
-                (h >> 40 & 7) == 0 && bay.Kind != ParkingBayKind.Motorcycle));
+                (h >> 40 & 7) == 0 && bay.Kind != ParkingBayKind.Motorcycle,
+                Pooled: kerb));
         }
     }
 
