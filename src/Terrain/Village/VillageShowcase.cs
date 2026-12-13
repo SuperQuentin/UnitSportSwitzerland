@@ -8,20 +8,19 @@ public static class VillageShowcase
 {
     // ---- the model viewer --------------------------------------------------------------------------------------------------
 
-    /// <summary>One piece by itself, as a mesh with the shared vertex-colour material.</summary>
+    /// <summary>
+    /// One piece by itself, built as the game builds it: the tile's prop mesh under the style kit's prop material (vertex colours,
+    /// both faces, its own shading), not the viewer's default material, which drew every piece a flat grey cutout.
+    /// </summary>
     public static ArrayMesh Mesh(DressItem it, string? canton = "VD")
     {
         var g = new VillagePieces.Geo { Collision = false };
         VillagePieces.Emit(g, it with { At = Vector2.Zero, Y = 0, Yaw = 0 }, canton);
-        var mesh = new ArrayMesh();
-        if (g.Indices.Count == 0) return mesh;
-        using var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Godot.Mesh.ArrayType.Max);
-        arrays[(int)Godot.Mesh.ArrayType.Vertex] = g.Vertices.ToArray();
-        arrays[(int)Godot.Mesh.ArrayType.Color] = g.Colors.Select(c => c with { A = 1f }).ToArray();
-        arrays[(int)Godot.Mesh.ArrayType.Index] = g.Indices.ToArray();
-        mesh.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arrays);
-        return mesh;
+        if (g.Indices.Count == 0) return new ArrayMesh();
+        var material = UnitSport.Styles.StyleKit.Material(UnitSport.Styles.MaterialRole.Prop);
+        material.SetShaderParameter("flicker", 0f);
+        FogUniforms.Apply(material);
+        return ChunkNode.ToPropMesh(new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray()), material);
     }
 
     /// <summary>Every piece, each variant that looks different.</summary>
