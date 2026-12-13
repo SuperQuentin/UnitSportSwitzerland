@@ -35,7 +35,8 @@ terrain_chunks_cube/                 the leaf folder (FindLeafDir: --leaves, els
 
 ## The way there
 
-No new action: London is a place in the place search, so every device already reaches it. M on the keyboard, the quick
+No new action: London is a place in the place search, so every device already reaches it. Adventuring (a normal launch's
+default), Map opens the adventure map and its Town search button opens the place search; otherwise Map opens it at once. M on the keyboard, the quick
 menu's Map on a pad, the wrist menu or the hand map in VR (`xr/vr-action-map`); type "London" or pick it from the list
 (422,324 buildings: it heads the Earth page's list). Bots and the console: `/city London` on the server
 (`bots/bot-capability-map`). The jump is the ordinary Earth one (`Teleporter.TeleportTo`, LV95 notation as a formula),

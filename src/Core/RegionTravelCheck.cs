@@ -100,6 +100,15 @@ public partial class RegionTravelCheck : Node
         Input.ParseInputEvent(new InputEventAction { Action = PlayerInput.Teleport, Pressed = true });
         await Frames(0.3);
         Input.ParseInputEvent(new InputEventAction { Action = PlayerInput.Teleport, Pressed = false });
+        await Frames(0.2);
+        // adventuring (a normal launch's default), Map is the adventure map: its Town search button opens the place search
+        if (!search.IsOpen && GetTree().Root.FindChild("AdventureMap", true, false) is Node map)
+        {
+            var town = map.FindChildren("*", nameof(Button), true, false).OfType<Button>().FirstOrDefault(b => b.Text == "Town search");
+            Log($"the Map action opened the adventure map; its Town search button: {(town is null ? "missing" : "pressed")}");
+            town?.EmitSignal(BaseButton.SignalName.Pressed);
+            await Frames(0.3);
+        }
         Expect(search.IsOpen, "the Map action opened the place search");
         var box = search.FindChildren("*", nameof(LineEdit), true, false).OfType<LineEdit>().FirstOrDefault();
         var list = search.FindChildren("*", nameof(ItemList), true, false).OfType<ItemList>().FirstOrDefault();
