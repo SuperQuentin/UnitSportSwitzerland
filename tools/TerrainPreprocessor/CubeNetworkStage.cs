@@ -110,12 +110,13 @@ public static class CubeNetworkStage
         // order: a written bundle's entries move, and the other frames read their margins' heights from it meanwhile
         var done = new System.Collections.Concurrent.ConcurrentDictionary<CubeKey, Dictionary<CubeKey, List<LeafSection>>>();
         var controls = new ControlPlanner.Stats();   // #2231: the junction control decided, over every frame
+        var look = new TileRewriter.StreetLookStats();   // #2242: the street look placed, over every frame
         Parallel.ForEach(driver.Frames, new ParallelOptions { MaxDegreeOfParallelism = framesParallel }, plan =>
         {
             var fs = Stopwatch.StartNew();
             var loop = new FrameTileLoop(plan, driver.LeafLevel, heights, raw, chunks, data, gantries, options, block, totals, lv95Ground);
             var stats = TileRewriter.Run(loop, options, _ => { });
-            lock (controls) controls.Add(stats.Network.Priority.Controls);
+            lock (controls) { controls.Add(stats.Network.Priority.Controls); look.Add(stats.Network.StreetLook); }
             if (framesParallel == 1)
             {
                 writer.WriteFrame(plan.Cell, loop.Sections);
@@ -142,6 +143,7 @@ public static class CubeNetworkStage
             + $"{totals.Signals:N0} signals, {totals.Approaches:N0} approaches, {totals.Paint:N0} paint; {sw.Elapsed.TotalSeconds:F0} s, "
             + $"peak {Process.GetCurrentProcess().PeakWorkingSet64 / 1e9:F1} GB");
         Console.Write(controls.Format());
+        if (look.Streets > 0) Console.WriteLine("    " + look);
         return 0;
     }
 

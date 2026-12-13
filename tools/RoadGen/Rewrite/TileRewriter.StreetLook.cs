@@ -153,6 +153,13 @@ public static partial class TileRewriter
     {
         public int Streets, WoodPoles, Lights, Hydrants, SpeedSigns, OneWaySigns, NamePoles, BusStopPoles, Bollards, Rejected;
 
+        /// <summary>Adds another run's counts (the cube stage's frames).</summary>
+        public void Add(StreetLookStats o)
+        {
+            Streets += o.Streets; WoodPoles += o.WoodPoles; Lights += o.Lights; Hydrants += o.Hydrants; SpeedSigns += o.SpeedSigns;
+            OneWaySigns += o.OneWaySigns; NamePoles += o.NamePoles; BusStopPoles += o.BusStopPoles; Bollards += o.Bollards; Rejected += o.Rejected;
+        }
+
         public override string ToString() => string.Create(CultureInfo.InvariantCulture,
             $"street look (#2242): {Streets:N0} streets, {WoodPoles:N0} wooden poles, {Lights:N0} steel lights, {Hydrants:N0} hydrants, "
             + $"{SpeedSigns:N0} MAXIMUM, {OneWaySigns:N0} ONE WAY, {NamePoles:N0} name poles, {BusStopPoles:N0} bus-stop poles, {Bollards:N0} bollards; "
