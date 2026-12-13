@@ -236,12 +236,29 @@ public static class GroundCheck
         }
         float Raw(Vector3 p) { var (e, n) = bt.Id.Global(p.X, p.Z); return (float)full.SampleMeshHeight(e, n); }
         say($"  at {ae:F0},{an:F0}: raw {Raw(point):F2} walk {At(walk, point):F2} drawn {At(seen, point):F2}");
-        foreach (var g in doors.GroupBy(d => d.Index).Where(g => g.Any(d => (d.Position with { Y = 0 }).DistanceTo(point) < 30f)))
+        bool Near(Building b)
         {
-            var b = bt.Buildings[g.Key];
+            var t = b.Triangles;
+            for (int i = 0; i + 2 < t.Length; i += 3)
+                if (new Vector2(t[i] - point.X, t[i + 2] - point.Z).Length() < 30f) return true;
+            return false;
+        }
+        for (int bi = 0; bi < bt.Buildings.Count; bi++)
+        {
+            var b = bt.Buildings[bi];
+            var own = doors.Where(d => d.Index == bi).ToList();
+            if (!Near(b) && !own.Any(d => (d.Position with { Y = 0 }).DistanceTo(point) < 30f)) continue;
             var (storeyH, storeys) = InteriorGenerator.Storeys(b);
-            say($"  #{g.Key} {b.Kind} base {b.MinY:F2} top {b.MaxY:F2}, {storeys} storeys of {storeyH:F2} m");
-            foreach (var d in g)
+            // the ground along the solid's outline: its lowest and highest, against the base
+            float lo = float.MaxValue, hi = float.MinValue;
+            for (int i = 0; i + 2 < b.Triangles.Length; i += 3)
+            {
+                if (MathF.Abs(b.Triangles[i + 1] - b.MinY) > 0.05f) continue;
+                var v = new Vector3(b.Triangles[i], 0, b.Triangles[i + 2]);
+                float w = At(walk, v); lo = Mathf.Min(lo, w); hi = Mathf.Max(hi, w);
+            }
+            say($"  #{bi} {b.Kind} base {b.MinY:F2} top {b.MaxY:F2}, {storeys} storeys of {storeyH:F2} m; walk at its base corners {lo:F2}..{hi:F2}; {own.Count} doors");
+            foreach (var d in own)
             {
                 var f = d.Position + d.Outward * 0.8f;
                 say($"    slot {d.Slot}{(d.Unit ? " unit" : "")}{(d.Span > 0 ? " front" : "")} at {d.Position.X - point.X:F0},{d.Position.Z - point.Z:F0}: sill {d.Position.Y:F2} (base+{d.Position.Y - b.MinY:F2}) h {d.Height:F2} steps {d.Steps}"
