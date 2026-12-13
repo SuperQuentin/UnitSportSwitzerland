@@ -171,6 +171,16 @@ public static class ForkPlanner
         // the gore's axis from G through the middles of the facing lines
         var axis = RampPlanner.Chain.Of(new[] { g }.Concat(samples.Select(s => Mid(s.A, s.B))));
         if (axis.P.Count < 2) return false;
+        // the physical nose along the axis: the walk's last sample; or, when the cap already holds the roads apart at their
+        // ends, where the straight sides from G stand far enough apart for both shoulders and NoseGap (the gore is a
+        // triangle there, its width growing from G)
+        double nose = axis.Length;
+        if (samples[0].PavedGap >= RampPlanner.NoseGap)
+        {
+            double shoulders = Math.Max(0, lHalf - (lLaneRight + lEdge * 0.5)) + Math.Max(0, (rLaneLeft - rEdge * 0.5) + rHalf);
+            double w0 = RampPlanner.Dist(samples[0].A, samples[0].B);
+            nose = axis.S[1] * Math.Clamp((shoulders + RampPlanner.NoseGap) / Math.Max(1e-9, w0), 0, 1);
+        }
 
         // 1. pavement between the ribbons where they stand apart, up to the nose
         var v = new List<float>();
@@ -196,8 +206,9 @@ public static class ForkPlanner
         }
 
         // 2. the outline from G to each road's facing Randlinie
-        Straight(paint, g, samples[0].A, (float)lEdge, 0, 0);
-        Straight(paint, g, samples[0].B, (float)rEdge, 0, 0);
+        // (to where each Randlinie starts: the right road's may begin well before the point across from the left's)
+        Straight(paint, g, lLine[0], (float)lEdge, 0, 0);
+        Straight(paint, g, rLine[0], (float)rEdge, 0, 0);
 
         // 3. chevrons from G toward the nose, each a V whose point is toward G
         var bounds = samples.Select(s => (S: axis.Project(Mid(s.A, s.B).X, Mid(s.A, s.B).Z).S,
@@ -222,7 +233,7 @@ public static class ForkPlanner
         var cv = new List<float>();
         var ci = new List<ushort>();
         double pieceStart = double.NaN;
-        for (double s = RampPlanner.ChevronStep * 0.5; s < axis.Length - 0.5; s += RampPlanner.ChevronStep)
+        for (double s = RampPlanner.ChevronStep * 0.5; s < nose - 0.5; s += RampPlanner.ChevronStep)
         {
             var (lo, hi) = Across(s);
             double w = hi - lo - 2 * inset;
