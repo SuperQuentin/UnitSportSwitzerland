@@ -142,7 +142,7 @@ public static partial class RoadSignBuilder
         List<Label>? labels = null;
         foreach (var p in tile.PointProps)
         {
-            if (p.Type == PointPropType.OtmSign) { OtmLabels(p, labels ??= new()); continue; }   // #2223
+            if (p.Type == PointPropType.OtmSign) { OtmLabels(tile, p, labels ??= new()); continue; }   // #2223
             if (p.Type != PointPropType.CantonSign) continue;
             var (foot, front, right) = Frame(p);
             float w = RoadSigns.CantonSignWidth * 0.5f, middle = p.Height - RoadSigns.CantonSignHeight * 0.5f;

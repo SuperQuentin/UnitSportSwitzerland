@@ -178,7 +178,13 @@ public static partial class RoadSignBuilder
                 // white legend and border on green (Book 8)
                 var c = Mid((top + bottom) * 0.5f);
                 float edge = kind == OtmSignKind.Guide400 ? 0.05f : 0.012f;
-                Poly(Back, Rect(c - front * PlateThickness, w * 0.5f, h * 0.5f));
+                if (kind == OtmSignKind.StreetName)
+                {
+                    // a blade reads from both sides (#2242): its back is a face too
+                    Poly(White, Rect(c - front * PlateThickness, w * 0.5f, h * 0.5f));
+                    Poly(OtmGreen, Rect(c - front * (PlateThickness + Layer), w * 0.5f - edge, h * 0.5f - edge));
+                }
+                else Poly(Back, Rect(c - front * PlateThickness, w * 0.5f, h * 0.5f));
                 Poly(White, Rect(c, w * 0.5f, h * 0.5f));
                 Poly(OtmGreen, Rect(c + front * Layer, w * 0.5f - edge, h * 0.5f - edge));
                 if (kind == OtmSignKind.Guide400)
@@ -207,7 +213,7 @@ public static partial class RoadSignBuilder
     }
 
     /// <summary>An Ontario sign's words: white on a STOP and on green, black elsewhere; letter sizes after Book 5's tables.</summary>
-    private static void OtmLabels(RoadPointProp p, List<Label> labels)
+    private static void OtmLabels(RoadTile? tile, RoadPointProp p, List<Label> labels)
     {
         var (foot, front, right) = Frame(p);
         var (w, h) = OtmSigns.Plate(p.Variant);
@@ -245,8 +251,14 @@ public static partial class RoadSignBuilder
                 Add(At((top + bottom) * 0.5f, kind == OtmSignKind.OneWayRight ? -0.08f : 0.08f), "ONE WAY", w * 0.6f, Black, 0.95f);
                 break;
             case OtmSignKind.StreetName:
-                Add(At((top + bottom) * 0.5f), BladeSample, w, GantryInk, 1.1f);
+            {
+                // the street's name (#2242: the tile's STNM), on both faces of the blade, smaller for a long name to keep one line
+                string name = (tile is null ? null : OtmSigns.NameOf(tile, p)) ?? BladeSample;
+                float scale = Mathf.Min(1.1f, 13f / Mathf.Max(1, name.Length));
+                Add(At((top + bottom) * 0.5f), name, w, GantryInk, scale);
+                labels.Add(new Label(foot - front * offset + Vector3.Up * ((top + bottom) * 0.5f), -front, name, w, GantryInk, scale));
                 break;
+            }
             case OtmSignKind.Guide400:
                 Add(At(bottom + h * 0.30f), GuideSample[(GuideSample.IndexOf('\n') + 1)..], w, GantryInk, 2.6f);
                 Add(At(top - h * 0.23f), GuideSample[..GuideSample.IndexOf('\n')], 0.6f, Black, 2.4f);
