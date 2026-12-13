@@ -116,6 +116,19 @@ public class BalconiesTests
     }
 
     [Fact]
+    public void A_glazed_front_keeps_its_whole_width_clear_on_the_first_storey()
+    {
+        // an 8 m shop front round a door in the middle of the south wall (#2262: main doors get fronts too); the
+        // builder hands its gap as wide as the front
+        var tile = Tile(Block(0, 30, 0, 12, 16, year: 1956));
+        var front = new DoorGap(new Vector3(15, 0, 12.02f), new Vector3(0, 0, 1), 8f, 2.3f, Signed: true);
+        var first = Plan(tile, Slab, doors: [front]).Where(b => b.Out.Z > 0.9f && b.Floor < 4f).ToList();
+        Assert.NotEmpty(first); // the slab at the wall's far end stays
+        // u runs west along the south wall from its east end: the front covers u 11..19, kept clear 1.2 m more
+        Assert.All(first, b => Assert.True(b.End < 15f - 4f - 1.2f || b.Start > 15f + 4f + 1.2f, $"{b.Start:F2}-{b.End:F2} over the front"));
+    }
+
+    [Fact]
     public void A_house_has_one_or_two_balconies_at_most()
     {
         var house = Block(0, 12, 0, 10, 6.4f, year: 1976, floors: 2, kind: BuildingKind.House);
