@@ -24,18 +24,69 @@ public sealed class KerbParkingTests
     };
 
     /// <summary>A 100 m street measured every 2 m: <paramref name="left"/> and <paramref name="right"/> m free beside each kerb.</summary>
-    private static KerbParkingPlanner.Room Room(double left, double right, double density = 0.42, int wallAt = -1, double wall = 0)
+    /// <summary>... a facade at the room's end on a fronted side, none within reach on an open one; <paramref name="town"/> the town measure.</summary>
+    private static KerbParkingPlanner.Room Room(double left, double right, double density = 0.42, int wallAt = -1, double wall = 0,
+        bool leftFronted = true, bool rightFronted = true, double town = 1.0)
     {
         int n = 51;
         var along = Enumerable.Range(0, n).Select(i => i * 2.0).ToArray();
-        KerbParkingPlanner.SideRoom Side(double free)
+        KerbParkingPlanner.SideRoom Side(double free, bool fronted)
         {
-            var f = Enumerable.Repeat(free, n).ToArray();
+            var f = Enumerable.Repeat(fronted ? free : double.PositiveInfinity, n).ToArray();
             if (wallAt >= 0) f[wallAt] = wall;
             return new(f, Enumerable.Repeat(double.PositiveInfinity, n).ToArray(), Enumerable.Repeat(double.PositiveInfinity, n).ToArray(),
                 f.Select(x => x + 0.2).ToArray());
         }
-        return new(along, Enumerable.Repeat(true, n).ToArray(), Side(left), Side(right), density);
+        return new(along, Enumerable.Repeat(true, n).ToArray(), Side(left, leftFronted), Side(right, rightFronted), density, town);
+    }
+
+    [Fact]
+    public void A_side_no_facade_fronts_gets_no_strip()
+    {
+        // a park or a wood along the right: all the room in the world, nothing to park for; the houses' side parks
+        var c = KerbParkingPlanner.Plan(Street(), 6f, Room(4, 8, density: 0.6, rightFronted: false), null, null)!;
+        Assert.Equal(KerbParkingPlanner.Layout.Parallel, c.Left);
+        Assert.Equal(KerbParkingPlanner.Layout.None, c.Right);
+        // open on both sides (a street through a park): none
+        Assert.Null(KerbParkingPlanner.Plan(Street(), 6f, Room(8, 8, density: 0.6, leftFronted: false, rightFronted: false), null, null));
+        // OSM mapped is trusted all the same
+        Assert.NotNull(KerbParkingPlanner.Plan(Street(), 6f, Room(8, 8, leftFronted: false, rightFronted: false), "lane", null));
+    }
+
+    [Fact]
+    public void A_village_parks_only_in_its_core_and_on_one_side()
+    {
+        double village = UrbanField.TownAt - 0.1;
+        // an ordinary village street, as dense as a town's: none
+        Assert.Null(KerbParkingPlanner.Plan(Street(), 6f, Room(4, 4, density: 0.6, town: village), null, null));
+        Assert.NotNull(KerbParkingPlanner.Plan(Street(), 6f, Room(4, 4, density: 0.6), null, null));
+        // its core: about one street in three, one side, even with room on both
+        var core = Room(4, 4, density: KerbParkingPlanner.VillageCoreAt, town: village);
+        int parked = 0;
+        for (int k = 0; k < 300; k++)
+        {
+            var seg = Street();
+            seg = new RoadSegment { Class = seg.Class, Surface = seg.Surface, Width = seg.Width, Points = [k * 3.1f, 0, 7, k * 3.1f, 0, -93], Attributes = seg.Attributes };
+            if (KerbParkingPlanner.Plan(seg, 6f, core, null, null) is not { } c) continue;
+            parked++;
+            Assert.True(c.Left == KerbParkingPlanner.Layout.None ^ c.Right == KerbParkingPlanner.Layout.None);
+            Assert.NotEqual(KerbParkingPlanner.Layout.Angled, c.Left == KerbParkingPlanner.Layout.None ? c.Right : c.Left);
+        }
+        Assert.InRange(parked, 300 / KerbParkingPlanner.VillageOneIn - 35, 300 / KerbParkingPlanner.VillageOneIn + 35);
+    }
+
+    [Fact]
+    public void Kerbside_fill_averages_its_zones_mean_and_comes_in_runs()
+    {
+        // along a 20 km line every 5 m: the mean holds; bays 5 m apart agree far more often than bays 500 m apart
+        int n = 4000;
+        var fill = Enumerable.Range(0, n).Select(i => DormantSlots.KerbFill(ParkingZone.Blue, 2_500_000 + i * 5.0, 1_117_003.0)).ToArray();
+        Assert.InRange(fill.Average(), DormantSlots.KerbFill(ParkingZone.Blue) - 0.05, DormantSlots.KerbFill(ParkingZone.Blue) + 0.05);
+        Assert.Contains(fill, f => f < 0.35);
+        Assert.Contains(fill, f => f > 0.85);
+        double Step(int k) => Enumerable.Range(0, n - k).Average(i => Math.Abs(fill[i] - fill[i + k]));
+        Assert.True(Step(1) * 4 < Step(100), $"near {Step(1):F3} far {Step(100):F3}");
+        Assert.True(DormantSlots.KerbFill(ParkingZone.White) < DormantSlots.KerbFill(ParkingZone.Blue));
     }
 
     [Fact]
@@ -208,9 +259,18 @@ public sealed class KerbParkingTests
     }
 
     /// <summary>A residential street (4m Strasse, Gemeinde) between two through roads, lined with houses 9 m off its line.</summary>
-    private static RoadDesign Residential(double houseOff = 9)
+    /// <summary>
+    /// A residential street between W and E lined by houses <paramref name="houseOff"/> m back; <paramref name="town"/>: in a quarter
+    /// of blocks filling the tile (a town), else alone in the fields (a village street).
+    /// </summary>
+    private static RoadDesign Residential(double houseOff = 9, bool town = true)
     {
         var buildings = new List<DesignBuilding>();
+        if (town)
+            for (int x = 10; x < 1000; x += 40)
+                for (int y = 10; y < 1000; y += 40)
+                    if (Math.Abs(y + 6 - 500) > 40 && Math.Abs(x + 6 - 100) > 25 && Math.Abs(x + 6 - 500) > 25)
+                        buildings.Add(new DesignBuilding { Id = $"Q{x}_{y}", Min = new(x, y), Max = new(x + 12, y + 12), Height = 12 });
         for (int i = 0; i < 18; i++)
         {
             double x = 130 + i * 20;
@@ -244,6 +304,9 @@ public sealed class KerbParkingTests
         // every bay between the houses, on the street's own side of them
         Assert.All(kerb, b => Assert.InRange(1000 - b.Z, 500 - 9, 500 + 9));
         Assert.All(kerb, b => Assert.InRange(b.X, 100, 500));
+
+        // the same street alone in the fields is a village's: no marked bays
+        Assert.DoesNotContain(Assert.Single(DesignBuild.Run(Residential(town: false)).RoadTiles).Parking, b => (b.Flags & ParkingBayFlags.Kerbside) != 0);
 
         // without kerbside parking the same street is a plain rule street
         var plain = DesignBuild.Run(Residential(), new DesignBuildOptions(KerbParking: false));

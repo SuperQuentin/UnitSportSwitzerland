@@ -240,7 +240,7 @@ public sealed class StreetPlanner(Facades facades, UrbanField field, StreetPlann
         return new KerbParkingPlanner.Room(stations.Select(s => s.Along).ToArray(), urban,
             new KerbParkingPlanner.SideRoom(l.Free, l.Line, l.Median, l.Facade),
             new KerbParkingPlanner.SideRoom(r.Free, r.Line, r.Median, r.Facade),
-            field.Density(Plane.West(id) + mid.X, Plane.North(id) - mid.Z));
+            field.Density(Plane.West(id) + mid.X, Plane.North(id) - mid.Z), field.Town(Plane.West(id) + mid.X, Plane.North(id) - mid.Z));
     }
 
     /// <summary>What one side's rays found at every station.</summary>

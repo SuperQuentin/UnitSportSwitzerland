@@ -36,7 +36,11 @@ public static partial class TileRewriter
         if (!KerbParkingPlanner.Candidate(segment, row)) return null;
         if (streets.Room(segment, tile, self) is not { } room) return null;
         float width = segment.Attributes.WidthCm > 0 ? segment.Attributes.WidthCm / 100f : segment.Width;
-        if (KerbParkingPlanner.Plan(segment, width, room, row?.ParkingLeft, row?.ParkingRight) is not { } kerb) return null;
+        var kerb = KerbParkingPlanner.Plan(segment, width, room, row?.ParkingLeft, row?.ParkingRight);
+        if (KerbDump)
+            Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"[kerbdump] {tile.E}_{tile.N} {Plane.West(tile) + segment.Points[segment.Points.Length / 6 * 3]:F0} {Plane.North(tile) - segment.Points[segment.Points.Length / 6 * 3 + 2]:F0} d={room.Density:F2} t={room.Town:F2} fl={KerbParkingPlanner.Fronted(room, room.Left):F2} fr={KerbParkingPlanner.Fronted(room, room.Right):F2} len={room.Along[^1]:F0} -> {kerb?.Left}/{kerb?.Right}"));
+        if (kerb is null) return null;
         var x = kerb.Section;
         if (stats is not null)
         {
@@ -73,11 +77,18 @@ public static partial class TileRewriter
     /// <summary>Bay lines, m (SSV Art. 79: parking markings 10-12 cm).</summary>
     public const float KerbLineWidth = 0.10f;
 
-    /// <summary>Settlement density (<see cref="UrbanField"/>) from which kerbside bays are blue zone, and from which white and metered (a centre).</summary>
-    public const double BlueZoneAt = 0.45, MeteredAt = 0.6;
+    /// <summary>
+    /// A town's kerbside bays are blue zone (a residential quarter's, the most of them in Swiss cities), white and metered in its
+    /// centre: <see cref="UrbanField.Town"/> from <see cref="CentreTownAt"/> and the street's density from <see cref="MeteredAt"/>.
+    /// A village's few bays are white.
+    /// </summary>
+    public const double MeteredAt = 0.95, CentreTownAt = 0.93;
 
-    /// <summary>One street side in this many in a quiet street is private (yellow, reserved for a house or a business).</summary>
-    public const int PrivateOneIn = 9;
+    /// <summary><c>KERB_DUMP=1</c>: one line per measured candidate street (density, town, frontage, choice), for tuning the rule.</summary>
+    private static readonly bool KerbDump = Environment.GetEnvironmentVariable("KERB_DUMP") == "1";
+
+    /// <summary>One street side in this many is private (yellow, reserved for a house or a business).</summary>
+    public const int PrivateOneIn = 12;
 
     /// <summary>What a pitch along the kerb is for each layout: a parallel bay's length, a 45° bay's 2.5 m over sin 45°, a square bay's width.</summary>
     public static double KerbPitch(KerbParkingPlanner.Layout l) => l switch
@@ -170,7 +181,7 @@ public static partial class TileRewriter
             var free = KerbFree(length, gaps);
             stats.Gaps += gaps.Count;
             var mid = line[line.Count / 2];
-            double density = field.Density(mid.X, mid.Y);
+            double density = field.Density(mid.X, mid.Y), town = field.Town(mid.X, mid.Y);
 
             for (int k = x.FirstCarriageway; k <= x.LastCarriageway; k++)
             {
@@ -180,8 +191,8 @@ public static partial class TileRewriter
                 var layout = KerbParkingPlanner.OfDepth(x.Strips[k].Width);
                 // the traffic beside it: a one-way street's, else keep right (the right side's along the drawing)
                 int travel = x.OneWay != 0 ? x.OneWay : rightSide ? 1 : -1;
-                var zone = density >= MeteredAt ? ParkingZone.White : density >= BlueZoneAt ? ParkingZone.Blue
-                    : (int)(KerbHash(line[0], rightSide) % PrivateOneIn) == 0 ? ParkingZone.Private : ParkingZone.White;
+                var zone = (int)(KerbHash(line[0], rightSide) % PrivateOneIn) == 0 ? ParkingZone.Private
+                    : town < UrbanField.TownAt || town >= CentreTownAt && density >= MeteredAt ? ParkingZone.White : ParkingZone.Blue;
                 var (o0, o1) = rt.SpanAt(k, 0);
                 // the strip's edge on the lane's side and on the kerb's
                 double laneEdge = rightSide ? o0 : o1, kerbEdge = rightSide ? o1 : o0, middle = (o0 + o1) * 0.5;

@@ -19,8 +19,15 @@ runtime scatters cars.
   30 m long. Measured by `StreetPlanner.Room` (its own facade rays, every 2 m, the first and last 8 m skipped): a side holds
   the strip where the room to the facade (and to any other line) at the 10th percentile of its stations fits the lanes'
   widening + the strip + a 1.5 m sidewalk (a house corner at the kerb along under a tenth of the street does not stop it).
-- **Sides**: both on a two-way street whose settlement density (`UrbanField`) is at least 0.5 and has room both sides; else the
-  roomier side (ties: right of the drawing). **45°** (4.6 m) on a `Road` class street of a dense centre (density >= 0.55,
+- **Only a side facades front** (coordinator's review, Dec 13): a side takes a strip only where a facade stands within the
+  rays' 15 m along at least half its measured stations (`FrontShare`); a street through a park, along a wood, a stream or a
+  field parks on its houses' side or not at all. OSM-mapped parking is trusted regardless.
+- **Town or village** (`UrbanField.Town`: the mean density at a 3 x 3 grid 350 m apart, about a 1 km square; a town from 0.7: Lausanne's and Geneva's quarters 0.8-0.95, Riddes' centre 0.55-0.69):
+  a stand-in for S1's settlement class (#2252, PR #2260, not in RoadGen yet). In a village marked bays are rare, so only its core
+  parks: density >= 0.95 (`VillageCoreAt`), one side, fronted along 80 % of it, no 45° bays, and one such street in three
+  (`VillageOneIn`, hashed from its first point): the rest unmarked.
+- **Sides**: in a town, both on a two-way street whose settlement density (`UrbanField`) is at least 0.5 and has room both sides;
+  else the roomier side (ties: right of the drawing). **45°** (4.6 m) on a `Road` class street of a dense centre (density >= 0.55,
   60 m+) with 4.6 + 2 m of room; **square** (5.0 m) only where OSM says so or a design's strip is that deep.
 - **The section**: `walk | park | car (-) | car (+) | park | walk`, lanes widened to 2.75 m where the class width is less (the
   room given on both sides), the sidewalk what is left (to the facade, else StreetPlanner's ordinary 2 m), in 0.5 m steps.
@@ -40,16 +47,20 @@ runtime scatters cars.
   + 5 m each way (VRV Art. 18 al. 2), a bus or tram stop's sign 15 m each way.
 - **Facing**: with the traffic beside the strip (keep right; a one-way's way), a 45° bay nose in toward the kerb, a square one
   into it. The fleet keeps that heading for kerbside parallel and 45° bays (a lot's car still faces either way).
-- **Zone** (`ParkingZone`, the record's pad byte, so a version 1 reader skips it): density >= 0.6 white (metered centre),
-  >= 0.45 blue (blue zone), else white, and one quiet street side in nine private (yellow), hashed from the side.
+- **Zone** (`ParkingZone`, the record's pad byte, so a version 1 reader skips it): in a town blue (blue zone, most residential
+  streets of Swiss cities), white and metered in its centre (town >= 0.93 and density >= 0.95: about a quarter of the Geneva/Lausanne
+  sub-region's strip length); a village's few bays white; one
+  street side in twelve private (yellow), hashed from the side.
 - **Paint**: the strip's edge along the lane over each run of bays and a divider at every bay's end, 10 cm, in the zone's colour
   (`PaintEmitter.Blue`, `Yellow`, `White`), as geometry (`PNT2`), cut at tile edges by `TileCut`. `ExplicitPaint` no longer
   draws a parking strip's edge itself.
 - **Order (wire contract)**: a dormant slot's ordinal indexes `PARK`. `KerbBaysLast` (after `TileCut`) puts every lot bay
   first in its planner's order, then the kerbside bays (`ParkingBayFlags.Kerbside`) by place; adding kerbside bays never moves a
   lot's car. Pinned in `KerbParkingTests`.
-- **Fill** (`DormantSlots.KerbFill`): blue 0.75, white 0.65, private 0.5, per bay hashed from its place (not the tile's mood,
-  not the hour: the fleet is worked out once per tile, and cars appearing as the clock turns would pop in sight).
+- **Fill** (`DormantSlots.KerbFill(zone, e, n)`): means blue 0.6, white 0.55, private 0.45, moved by up to ±0.45 by a smooth
+  value noise on a 40 m LV95 lattice, so a street has full and empty runs, not an even sprinkle; per bay hashed from its place
+  (not the tile's mood, not the hour: the fleet is worked out once per tile, and cars appearing as the clock turns would pop in
+  sight).
 
 ## What it does not do (gaps)
 
@@ -60,6 +71,11 @@ runtime scatters cars.
   in the export, so no bay or car there.
 - A bot drives round the cars (their `DormantBody` on the server near an anchor) and a car may stop in an empty bay (the strip is
   carriageway asphalt), but no brain parks in one or wakes a kerbside car (`DormantVehicles.Wake` is the seam).
+
+## Tuning
+
+`KERB_DUMP=1` on `RoadGen --rewrite` prints one `[kerbdump]` line per measured candidate street: tile, middle point, density,
+town, each side's frontage, length and the choice.
 
 ## Checks
 

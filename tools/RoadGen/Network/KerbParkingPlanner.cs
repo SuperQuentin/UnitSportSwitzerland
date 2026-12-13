@@ -14,8 +14,9 @@ using UnitSport.Tools.RoadGen.Import;
 /// Rules (docs/notes/tools/kerbside-parking.md): OSM's <c>parking:left|right|both</c> where mapped (overlay v8); else a municipal,
 /// urban, at-grade two-way street of one lane each way or a one-way street of one lane, no bike, bus or tram lane, no roundabout,
 /// at most 50 km/h, at least <see cref="MinLength"/> long, with room between kerb and facade for the strip and a
-/// <see cref="StreetPlanner.MinSidewalk"/> sidewalk along <see cref="Share"/> of it. One side in a quarter, both in a dense one
-/// (<see cref="BothSidesAt"/>); 45° bays on a wide street of a dense centre. Never on a federal or cantonal road (the
+/// <see cref="StreetPlanner.MinSidewalk"/> sidewalk along <see cref="Share"/> of it, on a side a row of facades fronts
+/// (<see cref="FrontShare"/>). One side in a quarter, both in a dense one (<see cref="BothSidesAt"/>); 45° bays on a wide street of a
+/// dense centre. Outside a town (<see cref="UrbanField.Town"/>) only the village core's streets, on one side. Never on a federal or cantonal road (the
 /// Hauptstrassen: SSV Art. 18/19 forbid stopping on many, and the towns keep their through roads clear), a bridge, in a tunnel,
 /// on a square.
 /// </para>
@@ -26,8 +27,11 @@ public static class KerbParkingPlanner
     /// <summary>One side's rays, per station (see <see cref="StreetPlanner.Room"/>).</summary>
     public readonly record struct SideRoom(double[] Free, double[] Line, double[] Median, double[] Facade);
 
-    /// <summary>A street's measured kerbs: stations along it (m), urban at each, the two sides, the settlement density at its middle.</summary>
-    public sealed record Room(double[] Along, bool[] Urban, SideRoom Left, SideRoom Right, double Density);
+    /// <summary>
+    /// A street's measured kerbs: stations along it (m), urban at each, the two sides, the settlement density at its middle, and the
+    /// town measure there (<see cref="UrbanField.Town"/>: a town at <see cref="UrbanField.TownAt"/>, else a village).
+    /// </summary>
+    public sealed record Room(double[] Along, bool[] Urban, SideRoom Left, SideRoom Right, double Density, double Town = 1.0);
 
     public enum Layout : byte { None, Parallel, Angled, Perpendicular }
 
@@ -48,6 +52,21 @@ public static class KerbParkingPlanner
 
     /// <summary>... and from which a wide street with the room for it gets 45° bays.</summary>
     public const double AngledAt = 0.55;
+
+    /// <summary>
+    /// The share of a side's measured stations that must have a facade within the rays' reach (15 m past the kerb) for that side to
+    /// take a strip: a side along a park, a wood, a stream or a field has nothing to park for, whatever room it has (#2258 review).
+    /// </summary>
+    public const double FrontShare = 0.5;
+
+    /// <summary>
+    /// Outside a town (<see cref="UrbanField.TownAt"/>) marked bays are rare (a few near the centre, the shop, the church): only a
+    /// street of the village's core, this dense, gets a strip, on one side, fronted along <see cref="VillageFrontShare"/> of it,
+    /// and only one such street in <see cref="VillageOneIn"/> (hashed from its first point): the shop's, the church's, the rest
+    /// unmarked.
+    /// </summary>
+    public const double VillageCoreAt = 0.95, VillageFrontShare = 0.8;
+    public const int VillageOneIn = 3;
 
     /// <summary>A lane is widened to at least this where the strip goes in (<c>MouthPlanner.LaneMin</c>, VSS 40 201).</summary>
     public const double LaneMin = 2.75;
@@ -142,10 +161,15 @@ public static class KerbParkingPlanner
         }
         else
         {
+            // a village: its core only, one side, well fronted; a town: any side a row of facades fronts
+            bool town = room.Town >= UrbanField.TownAt;
+            if (!town && (room.Density < VillageCoreAt || StreetHash(seg) % VillageOneIn != 0)) return null;
+            double front = town ? FrontShare : VillageFrontShare;
             bool Fits(double room, Layout layout) => room >= extra + DepthOf(layout) + StreetPlanner.MinSidewalk;
-            bool lOk = Fits(left, Layout.Parallel), rOk = Fits(right, Layout.Parallel);
+            bool lOk = Fits(left, Layout.Parallel) && Fronted(room, room.Left) >= front;
+            bool rOk = Fits(right, Layout.Parallel) && Fronted(room, room.Right) >= front;
             if (!lOk && !rOk) return null;
-            if (a.OneWay == 0 && lOk && rOk && room.Density >= BothSidesAt) (l, r) = (Layout.Parallel, Layout.Parallel);
+            if (town && a.OneWay == 0 && lOk && rOk && room.Density >= BothSidesAt) (l, r) = (Layout.Parallel, Layout.Parallel);
             else
             {
                 // one side: the roomier; a tie to the right of the drawing
@@ -153,7 +177,7 @@ public static class KerbParkingPlanner
                 (l, r) = rightSide ? (Layout.None, Layout.Parallel) : (Layout.Parallel, Layout.None);
             }
             // a wide street in a dense centre: 45° bays where they fit (Schrägparkierung)
-            if (seg.Class == RoadClass.Road && room.Density >= AngledAt && length >= 2 * MinLength)
+            if (town && seg.Class == RoadClass.Road && room.Density >= AngledAt && length >= 2 * MinLength)
             {
                 double wide = extra + AngledDepth + 2.0;
                 if (r == Layout.Parallel && right >= wide) r = Layout.Angled;
@@ -192,6 +216,32 @@ public static class KerbParkingPlanner
         if (r != Layout.None) strips.Add(new(StripKind.Parking, Cm(DepthOf(r))));
         if (walkR is { } wr) strips.Add(new(StripKind.Sidewalk, Cm(wr)));
         return new Choice(new ExplicitSection(strips), l, r, fromOsm);
+    }
+
+    /// <summary>A street's own number, from its first point (tile-local cm): the same street rolls the same on every rebuild.</summary>
+    internal static uint StreetHash(RoadSegment seg)
+    {
+        uint h = 2166136261;
+        for (int i = 0; i < 3 && i < seg.Points.Length; i++)
+        {
+            int v = (int)Math.Round(seg.Points[i] * 100);
+            for (int b = 0; b < 4; b++) { h ^= (byte)(v >> (b * 8)); h *= 16777619; }
+        }
+        return h;
+    }
+
+    /// <summary>The share of the measured stations at which a facade stands on this side within the rays' reach.</summary>
+    internal static double Fronted(Room room, SideRoom side)
+    {
+        double length = room.Along[^1];
+        int measured = 0, fronted = 0;
+        for (int i = 0; i < room.Along.Length; i++)
+        {
+            if (room.Along[i] < EndSkip || room.Along[i] > length - EndSkip) continue;
+            measured++;
+            if (!double.IsPositiveInfinity(side.Facade[i])) fronted++;
+        }
+        return measured == 0 ? 0 : (double)fronted / measured;
     }
 
     /// <summary>
