@@ -86,6 +86,35 @@ What the main line still differs from ASTRA 11001 (left as #117 built it):
    - Check: `RoadGen --tiling-check --box 2505000,1138000,2506999,1139999` on a scratch copy. All 6 tilings pass,
      about 9 min.
 
+## Forks and merges (#2244)
+
+`ForkPlanner`, run right after `RampPlanner` on the same whole lines. It handles a node where one one-way motorway,
+expressway or ramp splits into several one-way roads, or several merge into one, with no lane added beside a carriageway
+that goes on. Examples: a Verzweigung, a 2-lane branch splitting into a 1-lane branch and an exit ramp, two ramps
+joining.
+
+- **Found by:** the roads whose start (split) or end (merge) lies within 60 m of the joining road's end (across the
+  junction cap), heading within 40° of it, and beside it by at most both half widths + 8 m. Two or more such roads
+  make a fork.
+  - A node where a ramp got its added lane (`Widening.Handles`) is left to `RampPlanner`.
+- **Per neighbouring pair** (left to right of travel), one gore:
+  - **G** lies at the joining road's end, on its lane line where the lanes divide. The joining road's lanes are shared
+    out from the left; in proportion when the roads' lanes do not add up to its own.
+  - The outline runs from G to both facing Randlinien.
+  - **The physical nose:** the walk goes along the left road's facing Randlinie until the two paved edges stand
+    `NoseGap` (1 m) apart.
+    - Pavement fills the space between the ribbons where they already stand apart.
+    - The chevrons point to G.
+    - Where the junction cap already holds the roads apart, the nose is at their ends and the whole gore lies in the cap.
+  - Two roads that never stand apart (overlapping TLM pieces) get nothing, and are counted.
+- **Across the cap:** the joining road's outer Randlinien run to the outermost roads'. When the lanes add up, each
+  Leitlinie runs to the lane line it becomes.
+- **Why:** at Perly (A1, Geneva, 2496740,1113240) TLM draws the fork's branches as 1-lane Autobahn pieces (6.8 m) and the
+  ramps meet them at the branches' ends. Before #2244, 3 ramps got a layout and every split was bare pavement.
+- **Perly (4 blocks, 54 tiles):** 13 splits and 21 merges, 34 gores, 72 chevrons. Left alone: 7 nodes with a ramp's
+  added lane, and 18 overlapping pairs. These counts include the blocks' overlap.
+- **Check:** the `fork` and `merge` scenes of `--ramp-check`. `RAMP_DEBUG=1` on a rewrite prints each fork candidate and its samples ("[fork]" lines on stderr).
+
 ## Numbers
 
 - **Nyon (2 tiles, 2505_1138-1139):** 2 exits and 2 entrances, 0.65 km of added lane, 34 chevrons, 4 caps crossed.
@@ -97,6 +126,7 @@ What the main line still differs from ASTRA 11001 (left as #117 built it):
   use it.
 - **Railings:** a right-side guardrail planned from the carriageway's edge does not know the strip (told to the railings
   session).
-- **Lane drops and lane additions** (an exit taking a through lane, an entrance adding one) are not built: such ramps get
-  the same added lane as the others.
+- **Lane drops and lane additions on a carriageway that goes on** (an exit taking a through lane, an entrance adding
+  one, with the pieces chained across): such ramps get the same added lane as the others. Where the carriageway's pieces
+  end at the node instead, the ramp gets a fork gore (#2244).
 - **Bridges and tunnels:** interchanges on a bridge or in a tunnel get nothing.
