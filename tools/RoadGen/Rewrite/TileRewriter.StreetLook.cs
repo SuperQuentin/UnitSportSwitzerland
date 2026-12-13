@@ -23,6 +23,9 @@ using UnitSport.Tools.RoadGen.Network;
 /// </summary>
 public static partial class TileRewriter
 {
+    /// <summary>An Ontario boulevard's width, m (#2242: London DSRM's local and collector sections, about 2 m; see StreetPlanner.Boulevard).</summary>
+    private const double OntarioBoulevard = 2.0;
+
     /// <summary>A written car street of the block: its final pieces in order, what it is, its name and limits.</summary>
     internal sealed record StreetLine(List<RoadSegment> Pieces, RoadClass Class, sbyte OneWay, bool Divided, string? Name,
         int SpeedFwd, int SpeedBwd, int StartNode, int EndNode, bool StartsAtJunction, bool EndsAtJunction);

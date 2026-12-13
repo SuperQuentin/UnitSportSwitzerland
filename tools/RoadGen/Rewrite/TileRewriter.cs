@@ -671,14 +671,16 @@ public static partial class TileRewriter
                     }
                 }
                 var streetPieces = new Dictionary<RoadSegment, List<RoadSegment>>(ReferenceEqualityComparer.Instance);
+                // #2242: the profile's boulevards
+                double boulevard = Plane.Rules(BlockFrame.Lines).Street == StreetLook.Ontario ? OntarioBoulevard : 0;
                 var streets = new StreetPlanner(facades, field, obstacles, streetStats,
-                    grids is null ? null : (e, n) => SampleGround(grids, e, n));
+                    grids is null ? null : (e, n) => SampleGround(grids, e, n)) { Boulevard = boulevard };
                 // the band's streets (#818): planned as their own block plans them, uncounted, kept apart from the block's
                 var bandOutput = new Dictionary<TileId, List<RoadSegment>>();
                 var bandSegmentOf = new Dictionary<int, (RoadSegment, TileId, RoadSegment)>();
                 var bandStation = new Dictionary<int, (double Station, bool Start, bool End)>();
                 var bandStreets = new StreetPlanner(facades, field, obstacles, new StreetPlanner.Stats(),
-                    grids is null ? null : (e, n) => SampleGround(grids, e, n));
+                    grids is null ? null : (e, n) => SampleGround(grids, e, n)) { Boulevard = boulevard };
                 var bandPaint = new List<RoadPaint>();
                 // the block's electrified rail pieces as written, and every rail line (halo too) to keep masts off (#1052)
                 var catenaryRails = new List<CatenaryPlanner.Rail>();
