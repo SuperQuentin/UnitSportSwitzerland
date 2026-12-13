@@ -1,0 +1,113 @@
+using Godot;
+using UnitSport.Terrain.Format;
+
+namespace UnitSport.Terrain;
+
+/// <summary>
+/// A building's regional dress in the mountains (#2255, S3 of #2250): none (the Swiss render everywhere else), a timber
+/// chalet on a masonry base (Bernese Oberland, Graubünden, the Vaud and Fribourg Alps; honey timber), an old Valais chalet
+/// (timber burnt dark by the sun, stone-slab roof), or a Ticino stone house (rubble gneiss walls, stone-slab roof).
+/// </summary>
+public enum RegionalLook : byte { None = 0, Chalet = 1, DarkChalet = 2, TicinoStone = 3 }
+
+/// <summary>
+/// Which buildings wear a <see cref="RegionalLook"/>, and how it is carried to the shader: the wall colour's alpha holds
+/// <c>(255 - look) / 255</c> (248..254: above every Ontario code, which the shader reads as <c>floor(a * 16 + 0.5) &lt; 16</c>,
+/// and below 255, every plain Swiss wall), a stone-slab roof <c>254 / 255</c> in its roof colour's alpha.
+/// docs/notes/terrain/regional-facades.md.
+/// </summary>
+public static class RegionalLooks
+{
+    /// <summary>The cantons whose mountain villages are timber chalets.</summary>
+    private static readonly HashSet<string> ChaletCantons = new(StringComparer.OrdinalIgnoreCase)
+        { "BE", "GR", "VD", "FR", "UR", "OW", "NW", "SZ", "GL", "SG", "AI", "AR", "LU" };
+
+    /// <summary>A chalet village from this altitude up (Grindelwald 1034 m, Saanen 1010 m, Lauterbrunnen 800 m), metres.</summary>
+    public const float ChaletFrom = 780f;
+
+    /// <summary>Ticino's stone villages from this altitude up (the valleys' villages, not Lugano or Locarno), metres.</summary>
+    public const float StoneFrom = 380f;
+
+    private static readonly Lazy<Map.CountryData?> Country = new(() =>
+    {
+        try { return Map.CountryData.LoadEmbedded(); }
+        catch (Exception) { return null; }
+    });
+
+    /// <summary>The canton a tile lies in ("" off the Swiss lattice or with no country data, e.g. a leaf's stand-in).</summary>
+    public static string CantonOf(BuildingTile tile)
+    {
+        if (tile.Profile != RulesProfileId.Switzerland || !Map.CountryData.InGrid(tile.Id.E, tile.Id.N)) return "";
+        return Country.Value?.CantonAt(tile.Id)?.Code ?? "";
+    }
+
+    /// <summary>
+    /// <b>The settlement stand-in</b>: whether a place is a mountain village, from its canton and altitude alone. S1's
+    /// settlement class (#2250) replaces this one function; nothing else here asks where a building is.
+    /// </summary>
+    public static RegionalLook MountainVillage(string canton, float altitude)
+    {
+        if (canton.Equals("TI", StringComparison.OrdinalIgnoreCase)) return altitude >= StoneFrom ? RegionalLook.TicinoStone : RegionalLook.None;
+        if (canton.Equals("VS", StringComparison.OrdinalIgnoreCase)) return altitude >= ChaletFrom ? RegionalLook.DarkChalet : RegionalLook.None;
+        return ChaletCantons.Contains(canton) && altitude >= ChaletFrom ? RegionalLook.Chalet : RegionalLook.None;
+    }
+
+    /// <summary>
+    /// A building's look: its place's (<see cref="MountainVillage"/>), if it is a kind that wears it. A chalet is a house,
+    /// a small block of flats or a hotel of up to five storeys under a pitched roof; a Ticino stone house a house, barn or
+    /// annex from before 1950 (or of no known year: the old ones have none) under a pitched roof.
+    /// </summary>
+    public static RegionalLook Of(RegionalLook place, Building b, bool pitched)
+    {
+        if (place == RegionalLook.None || !pitched) return RegionalLook.None;
+        if (place == RegionalLook.TicinoStone)
+            return b.Kind is BuildingKind.House or BuildingKind.Agricultural or BuildingKind.Annex or BuildingKind.Other
+                && (b.YearBuilt == 0 || b.YearBuilt < 1950) && b.MaxY - b.MinY < 16f ? place : RegionalLook.None;
+        bool small = b.Floors == 0 ? b.MaxY - b.MinY < 19f : b.Floors <= 5;
+        return b.Kind is BuildingKind.House or BuildingKind.Apartment or BuildingKind.Commercial or BuildingKind.Agricultural
+            && small && b.MaxY - b.MinY >= 4f ? place : RegionalLook.None;
+    }
+
+    /// <summary>Whether a look's roof is laid in stone slabs (Ticino's piode, old Valais chalets').</summary>
+    public static bool StoneRoof(RegionalLook look, ushort year) =>
+        look == RegionalLook.TicinoStone || look == RegionalLook.DarkChalet && (year == 0 || year < 1960);
+
+    /// <summary>The wall alpha that carries a look to the shader (1 for none).</summary>
+    public static float Alpha(RegionalLook look) => look == RegionalLook.None ? 1f : (255 - (int)look) / 255f;
+
+    /// <summary>The roof alpha of a stone-slab roof (1 for tiles).</summary>
+    public const float StoneRoofAlpha = 254f / 255f;
+
+    /// <summary>
+    /// A look's wall colour (sRGB): a chalet's timber, honey or burnt dark (the shader whitewashes or lays stone on its
+    /// masonry ground storey), a Ticino house's grey gneiss. The far stand-in takes it whole.
+    /// </summary>
+    public static Color Wall(RegionalLook look, uint seed) => look switch
+    {
+        RegionalLook.Chalet => (seed & 1) == 0 ? new Color(0.58f, 0.39f, 0.22f) : new Color(0.50f, 0.33f, 0.18f),
+        RegionalLook.DarkChalet => (seed & 1) == 0 ? new Color(0.34f, 0.22f, 0.13f) : new Color(0.29f, 0.19f, 0.12f),
+        RegionalLook.TicinoStone => (seed % 3) switch
+        {
+            0 => new Color(0.63f, 0.61f, 0.57f),
+            1 => new Color(0.58f, 0.57f, 0.55f),
+            _ => new Color(0.66f, 0.62f, 0.55f),
+        },
+        _ => Colors.White,
+    };
+
+    /// <summary>A look's roof colour (sRGB): grey stone slabs, or a chalet's dark brown tiles and shingles.</summary>
+    public static Color Roof(RegionalLook look, ushort year) => StoneRoof(look, year)
+        ? new Color(0.47f, 0.46f, 0.44f)
+        : new Color(0.38f, 0.31f, 0.27f);
+
+    /// <summary>
+    /// A chalet's eaves: far past the walls, the gable's verges most of all (Bernese chalets carry 1.5 m and more over the
+    /// gable front); a Ticino house's roof sits close on its walls.
+    /// </summary>
+    public static RoofOverhangs.Reach? Reach(RegionalLook look) => look switch
+    {
+        RegionalLook.Chalet or RegionalLook.DarkChalet => new RoofOverhangs.Reach(1.1f, 1.3f),
+        RegionalLook.TicinoStone => new RoofOverhangs.Reach(0.35f, 0.25f),
+        _ => null,
+    };
+}
