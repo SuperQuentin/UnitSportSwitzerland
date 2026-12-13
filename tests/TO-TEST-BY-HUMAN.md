@@ -7,6 +7,16 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Ground-floor shops (PR [#2262](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2262), [#2261](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2261))
+
+In a window, Cartoon, summer day (`--date 2027-07-15 --time 13`), on the Swiss tiles.
+- [ ] Walk Geneva's Rues Basses and old town (`/tp 2500790 1117647`) → most ground floors under the flats are shops: glazed fronts with a coloured sign band and a French word (Boulangerie, Pharmacie, Coiffure...), some striped awnings, fruit crates or flowers by a few doors; no brand names.
+- [ ] Open a shop unit's door → it opens onto a shop room (not a flat's hall), and the flats' own door still leads upstairs.
+- [ ] Lausanne (`/tp 2537285 1152946`) and a village (Ovronnaz, `/tp 2584306 1110321`) → fewer shops off the main streets; the village has a Dorfladen/Épicerie-style shop, a post and a souvenir or sports-rental shop.
+- [ ] `/time set 20:30` on the same street → sign words and the pharmacy's green cross glow; nothing flickers or z-fights on the sign band.
+- [ ] A Quest or phone in Geneva's old town → the same fronts, frame time steady (signs are one atlas and two meshes a tile).
+- [ ] Balconies (S3) on a block with a shop unit → none hangs over a shop's sign or awning.
+
 ## London's Ontario houses (PR [#2227](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2227), [#2226](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2226))
 
 In a window, Cartoon, summer day, on London's leaves stamped Ontario (`--cube-profiles`) and built with this branch's buildings stage: `--frame earth --leaves <london_cube> --chunks <an empty folder beside a cube_global junction> --at 43.006,-81.245 --date 2027-07-15 --time 14`.
