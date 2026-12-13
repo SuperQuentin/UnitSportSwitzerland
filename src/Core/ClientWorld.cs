@@ -532,12 +532,14 @@ public partial class ClientWorld : Node3D, IOriginContainer
         pierMaterial.SetShaderParameter("flicker", 0f);
         // far trees as billboards, before the first tile builds them
         var treeFarMaterial = StyleKit.Material(MaterialRole.TreeFar);
+        // the street lights (#2252): the prop material with lit lenses, and their pools of light
+        var streetLampMaterial = StreetLights.LampMaterial();
         StyleKit.TreeFarMaterial = StyleKit.TreeLod ? treeFarMaterial : null;
         AddChild(new CameraGlobal { Origin = origin });
 
         // Fog is a setting now (off by default: the far horizon is the point). Every world
         // material carries the uniforms, so the toggle just re-pushes two floats to each.
-        _worldMaterials = new[] { material, roadMaterial, buildingMaterial, treeMaterial, waterMaterial, treeFarMaterial, pierMaterial };
+        _worldMaterials = new[] { material, roadMaterial, buildingMaterial, treeMaterial, waterMaterial, treeFarMaterial, pierMaterial, streetLampMaterial };
         foreach (var m in _worldMaterials) FogUniforms.Apply(m);
         // a named handler, unsubscribed in _ExitTree: the event is static and outlives this world
         GameSettings.Changed += OnSettingsChanged;
@@ -584,6 +586,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // occlusion culling with the buildings round the camera as occluders (#553)
         _chunks.ApplyOcclusion();
         _chunks.PierMaterial = pierMaterial;
+        _chunks.StreetLightMaterials = (streetLampMaterial, StreetLights.PoolMaterial());
         // the landings and jetties (#377) before the first tile builds: their piers ride in its build
         World.Landings.Use(await World.Landings.LoadAsync(_cache));
         if (fallback != null) _chunks.UseFallback(fallback, _cache.Invalidate);

@@ -33,6 +33,9 @@ public sealed record SlotRequest(SlotKind Kind, float Spacing)
     /// <summary>The spacing by settlement class (0: no slots there); null: <see cref="Spacing"/> everywhere.</summary>
     public Func<SettlementClass, float>? SpacingFor { get; init; }
 
+    /// <summary>Which kerb lines are served (null: all of them), after <see cref="Roads"/>.</summary>
+    public Func<KerbSlots.KerbLine, bool>? Lines { get; init; }
+
     /// <summary>The road classes served (null: car streets, <see cref="KerbSlots.IsStreet"/>).</summary>
     public Func<RoadClass, bool>? Roads { get; init; }
 
@@ -67,10 +70,10 @@ public sealed record SlotRequest(SlotKind Kind, float Spacing)
 /// One slot handed out: where it stands (tile-local, its foot at <see cref="Y"/>, the sidewalk's top or the road edge), the
 /// kerb's direction (<see cref="AlongX"/>, <see cref="AlongZ"/>, the street's way) and the way away from the road
 /// (<see cref="OutX"/>, <see cref="OutZ"/>, towards the buildings), the settlement class there, the segment and side it
-/// belongs to, and the sidewalk's width (0 on a road edge).
+/// belongs to, the sidewalk's width (0 on a road edge), the kerb's own point and the street's grade along the kerb (rise per metre).
 /// </summary>
 public readonly record struct KerbSlot(SlotKind Kind, float X, float Y, float Z, float AlongX, float AlongZ, float OutX, float OutZ,
-    SettlementClass Class, int Segment, bool RightOfSegment, float SidewalkWidth, float KerbX, float KerbZ)
+    SettlementClass Class, int Segment, bool RightOfSegment, float SidewalkWidth, float KerbX, float KerbZ, float Grade)
 {
     /// <summary>On a sidewalk (else a road edge).</summary>
     public bool OnSidewalk => SidewalkWidth > 0;
@@ -438,7 +441,7 @@ public sealed class KerbSlots
         var oneSide = req.Sides == SlotSides.One ? PickSides() : null;
         foreach (var line in _lines)
         {
-            if (!roads(line.Class)) continue;
+            if (!roads(line.Class) || req.Lines?.Invoke(line) == false) continue;
             if (oneSide != null && oneSide[line.Chain] != line.Right) continue;
             float phase = req.Sides == SlotSides.Staggered && !line.Right ? 0.5f : 0f;
             // the first slot half a spacing in (a staggered left side one more half): the class at the line's start, else 20 m
@@ -526,14 +529,15 @@ public sealed class KerbSlots
         if (!IsClear(x, z, req.Radius)) return false;
         if (_solid != null && _solid(x, z, req.Radius + 0.2f)) return false;
         // the direction along the kerb
-        var (nx, nz) = Sample(line, MathF.Min(line.Length, at + 0.5f), 0, out _, out _, out _);
-        var (bx, bz) = Sample(line, MathF.Max(0, at - 0.5f), 0, out _, out _, out _);
+        var (nx, nz) = Sample(line, MathF.Min(line.Length, at + 2f), 0, out var pn, out _, out _);
+        var (bx, bz) = Sample(line, MathF.Max(0, at - 2f), 0, out var pb, out _, out _);
         float dx = nx - bx, dz = nz - bz, dl = MathF.Sqrt(dx * dx + dz * dz);
+        float grade = dl > 0.5f ? (pn.CY - pb.CY) / dl : 0f;
         if (dl < 1e-4f) { dx = -az; dz = ax; dl = 1; }
         float y = p.CY + (req.FromKerb >= 0 ? (walk ? p.WalkHeight : 0f) : 0f);
         var cls = _map?.At(x, z) ?? SettlementClass.OpenCountry;
         if (req.SpacingFor != null && req.SpacingFor(cls) <= 0) return false;
-        slot = new KerbSlot(req.Kind, x, y, z, dx / dl, dz / dl, ax, az, cls, p.Segment, p.RightOfSegment, walk ? p.WalkTo - p.WalkFrom : 0f, kx, kz);
+        slot = new KerbSlot(req.Kind, x, y, z, dx / dl, dz / dl, ax, az, cls, p.Segment, p.RightOfSegment, walk ? p.WalkTo - p.WalkFrom : 0f, kx, kz, grade);
         return true;
     }
 

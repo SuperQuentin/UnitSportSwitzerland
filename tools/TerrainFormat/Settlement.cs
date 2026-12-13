@@ -164,6 +164,15 @@ public sealed class SettlementMap
         return new SettlementMap(tile.Id, cells);
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BuildingTile, SettlementMap> Cache = new();
+
+    /// <summary>
+    /// The map of a tile's buildings, computed once per decoded tile (kept while the tile is): every reader of one tile
+    /// (street lights, walkers, parked cars) shares it. No buildings: open country under <paramref name="id"/>.
+    /// </summary>
+    public static SettlementMap For(BuildingTile? tile, TileId id = default) =>
+        tile == null ? Uniform(id, SettlementClass.OpenCountry) : Cache.GetValue(tile, t => Of(t, id));
+
     /// <summary>The sample of the cell holding a tile-local point, as <see cref="Of"/> classifies it (checks and tuning).</summary>
     public static Settlement.Sample SampleAt(BuildingTile tile, float x, float z) =>
         new Sums(tile).Sample(Math.Clamp((int)(z / CellM), 0, Side - 1), Math.Clamp((int)(x / CellM), 0, Side - 1));
