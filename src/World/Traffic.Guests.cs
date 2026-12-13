@@ -1,0 +1,264 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using UnitSport.Core;
+using UnitSport.Terrain;
+
+namespace UnitSport.World;
+
+/// <summary>
+/// Guests (#2248): drivers the traffic does not move (a server-run bot at the wheel of a player's car) that obey the same junction
+/// rules as its cars. A guest is a <see cref="Vehicle"/> kept on the lane graph where its driver is, on the legs that follow the
+/// driver's own route (<see cref="Planned"/>, mapped as a bus line is: <see cref="BusOnward"/>, <see cref="Follows"/>), and stepped
+/// each tick through <see cref="JunctionRules"/> after the cars; the speed that step allows is the guest's
+/// <see cref="Guest.Limit"/>, which the driver's pilot obeys. Its turns at an all-way stop are taken in the junction's turn order
+/// with the cars. The driver's body is already one of the traffic's obstacles; the guest's own rules leave it out.
+/// </summary>
+public partial class Traffic
+{
+    /// <summary>A guest's handle: the driver writes where it is and where it goes, the traffic writes what the rules allow.</summary>
+    public sealed class Guest
+    {
+        /// <summary>The driver's head (front middle) and velocity in this traffic's world, and its route from there on (≥ 2 points, in driving order).</summary>
+        public Vector3 Position, Velocity;
+        public readonly List<Vector3> Ahead = new();
+        /// <summary>The speed the junction rules allow now (m/s, +∞ none), and what holds it ("" when nothing does).</summary>
+        public float Limit = float.MaxValue;
+        public string Why = "";
+        /// <summary>Whether it is on the lane graph, and the metres to its next stop line (+∞ none).</summary>
+        public bool OnGraph;
+        public float ToLine = float.MaxValue;
+        /// <summary>Since it was made (#2248, the checks): times it stood for a red, a yield, its turn, a gap or a zebra; times it crossed a stop line on red, and turned on red.</summary>
+        public int RedWaits, YieldWaits, TurnWaits, GapWaits, RedRuns, RedTurns;
+        internal double Seen;
+        internal double MappedAt = double.NegativeInfinity;
+        internal string Held = "";
+    }
+
+    private readonly Dictionary<long, Guest> _guests = new();
+    /// <summary>Each guest's car on the lane graph (none until it is first mapped).</summary>
+    private readonly Dictionary<Guest, Vehicle> _guestCars = new();
+    private readonly List<(Vector3 Pos, Vector3 Vel)> _guestObstacles = new();
+    private Dictionary<long, List<(LaneEdge Edge, float Arc)>>? _guestGrid;
+    private LaneGraph? _guestGridOf;
+
+    /// <summary>A guest is dropped after this long without its driver writing to it (s).</summary>
+    private const double GuestForget = 2.0;
+
+    /// <summary>A guest's legs are mapped again every this (s), or at once once the driver is this far off them (m) or they run out within this (m).</summary>
+    private const double GuestRemap = 1.0;
+    private const float GuestOff = 5f, GuestPlanAhead = 150f;
+
+    /// <summary>The guest <paramref name="id"/> (made the first time): the driver writes to it before each tick it means to obey.</summary>
+    public Guest GuestOf(long id)
+    {
+        if (!_guests.TryGetValue(id, out var g)) _guests[id] = g = new Guest();
+        g.Seen = _now;
+        return g;
+    }
+
+    /// <summary>Drops guest <paramref name="id"/> (its driver got out): out of any turn order it stood in.</summary>
+    public void DropGuest(long id)
+    {
+        if (!_guests.Remove(id, out var g)) return;
+        if (_guestCars.Remove(g, out var car)) LeaveTurn(car);
+    }
+
+    /// <summary>The traffic's world position of <paramref name="at"/> (the guests' drivers live in their own frames).</summary>
+    public Vector3 ToSim(GlobalPos at) => _origin.ToWorld(at);
+
+    /// <summary>Whether <paramref name="origin"/> is this traffic's own (positions need no conversion).</summary>
+    public bool SameOrigin(WorldOrigin? origin) => ReferenceEquals(origin, _origin);
+
+    private List<long>? _guestDrop;
+
+    /// <summary>After the cars: every guest on its legs, through the cars' junction step.</summary>
+    private void StepGuests(float dt, List<(Vector3 Pos, Vector3 Vel)> obstacles)
+    {
+        if (_guests.Count == 0 || _roads is not { } roads) return;
+        _guestDrop?.Clear();
+        foreach (var (id, g) in _guests)
+        {
+            if (_now - g.Seen > GuestForget) { (_guestDrop ??= new()).Add(id); continue; }
+            StepGuest(g, roads, dt, obstacles);
+        }
+        if (_guestDrop is { Count: > 0 }) foreach (var id in _guestDrop) DropGuest(id);
+    }
+
+    private void StepGuest(Guest g, LaneGraph roads, float dt, List<(Vector3 Pos, Vector3 Vel)> obstacles)
+    {
+        g.Limit = float.MaxValue;
+        g.Why = "";
+        g.ToLine = float.MaxValue;
+        if (g.Ahead.Count < 2) { g.OnGraph = false; return; }
+        var car = _guestCars.GetValueOrDefault(g);
+        // on its legs: carried on by how far the driver went along them
+        if (car is not null && g.OnGraph)
+        {
+            var (head, dir) = car.Route.At(0);
+            float along = MathX.Flat(g.Position - head).Dot(MathX.Flat(dir));
+            if (along > 0f) car.Route.Advance(along, leg => PlannedAfter(car, leg));
+            else car.Route.Arc = Mathf.Max(0f, car.Route.Arc + along);
+            car.Route.Trim(30f);
+        }
+        if (car is null || !g.OnGraph || _now - g.MappedAt > GuestRemap || MathX.FlatLength(g.Position - car.Route.At(0).Pos) > GuestOff
+            || PlannedLeft(car) < GuestPlanAhead && g.Ahead.Count > 2)
+        {
+            g.MappedAt = _now;
+            if (!MapGuest(g, roads)) { g.OnGraph = false; if (car is not null) LeaveTurn(car); return; }
+            car = _guestCars[g];
+        }
+        g.OnGraph = true;
+        car.Speed = MathX.FlatLength(g.Velocity);
+        car.Vel = MathX.Flat(g.Velocity);
+        car.Head = g.Position;
+        car.Route.Plan(ApproachLookAhead + 20f, leg => PlannedAfter(car, leg));
+        // the obstacles less the driver's own body
+        _guestObstacles.Clear();
+        foreach (var o in obstacles) if (MathX.FlatLength(o.Pos - g.Position) > 3f) _guestObstacles.Add(o);
+        int runs = RedRuns, turns = RedTurns;
+        bool wasHeld = g.Held.Length > 0;
+        g.Limit = JunctionRules(car, dt, _guestObstacles, out _);
+        g.ToLine = car.ToLine;
+        g.RedRuns += RedRuns - runs;
+        g.RedTurns += RedTurns - turns;
+        g.Why = car.AtRed ? "red" : car.GivingWay ? "yield" : car.TurnHeld || car.TurnAt is not null && !car.TurnStopped && g.Limit < 3f ? "turn"
+            : car.GapWaiting || car.GapHeld ? "gap" : g.Limit < 3f ? "zebra" : "";
+        // a wait counted once, when it first holds the guest to a stand
+        string held = car.Speed < 0.5f && g.Limit < 1f ? g.Why : "";
+        if (held.Length > 0 && held != g.Held)
+            switch (held)
+            {
+                case "red": g.RedWaits++; break;
+                case "yield": g.YieldWaits++; break;
+                case "turn": g.TurnWaits++; break;
+                case "gap": g.GapWaits++; break;
+            }
+        if (held.Length > 0 || !wasHeld || car.Speed > 1f) g.Held = held;
+    }
+
+    /// <summary>Metres of planned legs left ahead of the guest's head.</summary>
+    private static float PlannedLeft(Vehicle car)
+    {
+        if (car.Planned is not { } way) return 0f;
+        int k = way.IndexOf(car.Route.Legs[car.Route.Leg]);
+        if (k < 0) return 0f;
+        float left = way[k].Item1.Length - car.Route.Arc;
+        for (int i = k + 1; i < way.Count; i++) left += way[i].Item1.Length;
+        return left;
+    }
+
+    /// <summary>
+    /// Puts the guest on the lane graph where its driver is, facing its way (a road or a junction path within
+    /// <see cref="BusMapNear"/> m, cars allowed that way), and plans its legs along the driver's route as a bus line's are mapped.
+    /// False when no lane carries it there (off the roads, a car park, the wrong way up a one-way).
+    /// </summary>
+    private bool MapGuest(Guest g, LaneGraph roads)
+    {
+        var grid = GuestGrid(roads);
+        var pts = g.Ahead;
+        var at = new List<float>(pts.Count) { 0f };
+        for (int i = 1; i < pts.Count; i++) at.Add(at[i - 1] + MathX.FlatLength(pts[i] - pts[i - 1]));
+        // its heading: along its route over the first few metres
+        int k0 = 1;
+        while (k0 < pts.Count - 1 && at[k0] < 4f) k0++;
+        var heading = MathX.Flat(pts[k0] - pts[0]);
+        if (heading.LengthSquared() < 1e-4f) return false;
+        heading = heading.Normalized();
+        (LaneEdge Edge, bool Forward, float Arc)? start = null;
+        float best = BusMapNear;
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                if (!grid.TryGetValue(BusCell(g.Position, dx, dz), out var list)) continue;
+                foreach (var (e, arc) in list)
+                {
+                    // the nearest point of the edge's segment from this sample on
+                    float s = NearestArc(e, arc, g.Position);
+                    var (p, t) = e.Sample(s);
+                    float d = MathX.FlatLength(p - g.Position);
+                    // (a path's line is its lane's: the driver is anywhere across the junction, so a path counts a little nearer only when it is the way)
+                    if (d >= best || Mathf.Abs(p.Y - g.Position.Y) > 4f) continue;
+                    float align = MathX.Flat(t).Normalized().Dot(heading);
+                    bool fwd = align > 0f;
+                    if (Mathf.Abs(align) < 0.8f || !CarMay(e, fwd) || e.Path is not null && !fwd) continue;
+                    best = d;
+                    start = (e, fwd, fwd ? s : e.Length - s);
+                }
+            }
+        if (start is not var (edge, forward, startArc)) return false;
+        var legs = new List<(LaneEdge, bool)> { (edge, forward) };
+        var options = new List<(LaneEdge Edge, bool Forward)>();
+        var leg = (edge, forward);
+        int cursor = 0;
+        float planned = edge.Length - startArc;
+        for (int guard = 0; guard < 64 && planned < at[^1] + 20f; guard++)
+        {
+            BusOnward(roads, leg, options);
+            (LaneEdge, bool)? pick = null;
+            float least = BusMapStray;
+            foreach (var o in options)
+            {
+                if (o.Edge.BusOnly || !CarMay(o.Edge, o.Forward)) continue;
+                float score = Follows(o, pts, at, cursor);
+                if (score < least) (least, pick) = (score, o);
+            }
+            if (pick is not { } next) break;
+            legs.Add(next);
+            planned += next.Item1.Length;
+            var end = next.Item2 ? next.Item1.Points[^1] : next.Item1.Points[0];
+            cursor = Project(end, pts, at, cursor, 400f).Seg;
+            leg = next;
+        }
+        if (!_guestCars.TryGetValue(g, out var car))
+            _guestCars[g] = car = new Vehicle(new Route(edge, forward, startArc), 0f, new[] { 0f }, Array.Empty<Node3D>()) { Guest = true, Reaction = 0.75f };
+        else car.Route = new Route(edge, forward, startArc);
+        car.Planned = legs;
+        return true;
+    }
+
+    /// <summary>Whether a car may drive <paramref name="e"/> <paramref name="forward"/> (not against a one-way, not a bus-only way).</summary>
+    private static bool CarMay(LaneEdge e, bool forward) => !e.BusOnly && (e.OneWay == 0 || e.OneWay > 0 == forward);
+
+    /// <summary>The arc on <paramref name="e"/> nearest <paramref name="p"/>, from the sample at <paramref name="arc"/> over its two segments.</summary>
+    private static float NearestArc(LaneEdge e, float arc, Vector3 p)
+    {
+        int i = Array.BinarySearch(e.Cumulative, arc);
+        if (i < 0) i = ~i;
+        i = Math.Clamp(i, 0, e.Points.Length - 1);
+        float bestS = arc, bestD = float.MaxValue;
+        for (int j = Math.Max(0, i - 1); j <= Math.Min(e.Points.Length - 2, i); j++)
+        {
+            var a = MathX.Flat(e.Points[j]);
+            var ab = MathX.Flat(e.Points[j + 1]) - a;
+            float len2 = ab.LengthSquared();
+            float u = len2 < 1e-6f ? 0f : Mathf.Clamp((MathX.Flat(p) - a).Dot(ab) / len2, 0f, 1f);
+            float d = (MathX.Flat(p) - (a + ab * u)).Length();
+            if (d < bestD) (bestD, bestS) = (d, e.Cumulative[j] + (e.Cumulative[j + 1] - e.Cumulative[j]) * u);
+        }
+        return bestS;
+    }
+
+    /// <summary>
+    /// The road graph's roads and junction paths on the 20 m bus grid, a sample every 5 m (a straight's points lie far apart; connectors
+    /// left out), built once per graph and again after an origin shift.
+    /// </summary>
+    private Dictionary<long, List<(LaneEdge Edge, float Arc)>> GuestGrid(LaneGraph roads)
+    {
+        if (_guestGrid is { } grid && ReferenceEquals(_guestGridOf, roads)) return grid;
+        grid = new();
+        foreach (var e in roads.Edges)
+        {
+            if (e.Connector) continue;
+            for (float s = 0f; ; s = Mathf.Min(s + 5f, e.Length))
+            {
+                long c = BusCell(e.Sample(s).Pos, 0, 0);
+                if (!grid.TryGetValue(c, out var list)) grid[c] = list = new();
+                list.Add((e, s));
+                if (s >= e.Length) break;
+            }
+        }
+        (_guestGrid, _guestGridOf) = (grid, roads);
+        return grid;
+    }
+}

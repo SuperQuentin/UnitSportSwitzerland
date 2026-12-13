@@ -165,6 +165,12 @@ public sealed class AutoPilot
     /// <summary>A top speed in m/s it never goes past, whatever the line allows (a probe's drive on open roads, #1710); none by default.</summary>
     public float MaxSpeed = float.MaxValue;
 
+    /// <summary>
+    /// What the junction ahead allows now (m/s; #2248: a bot at the wheel under the traffic's rules, <c>Bots/BotJunctions</c>): it
+    /// never goes past it, and standing for it (a red, its turn, a gap) is not being held up, so it is never put back on the line for it.
+    /// </summary>
+    public float JunctionCap = float.MaxValue;
+
     public float Arc => Route.Line.Arc[D.Near];
     public string Label => Spec?.Label ?? Player.Vehicle?.Label ?? "Runner";
     private CarSpec S => Spec!;
@@ -296,7 +302,7 @@ public sealed class AutoPilot
         // Standing still for 10 s with the race on, whatever holds it (a jam of racers and traffic
         // each waiting for the other — measured: all six cars parked at 170 m for ten minutes):
         // put back on the line past it, the way a game unsticks a car
-        _held = motion.Speed < 1f && !Finished ? _held + dt : 0f;
+        _held = motion.Speed < 1f && !Finished && JunctionCap >= 1f ? _held + dt : 0f;
         if (_held > 3f && _held - dt <= 3f || _held > 6f && _held - dt <= 6f) Log?.Invoke($"{Label}: held {_held:F0} s ({Seen})");
         if (_held > 10f) { _held = 0f; ResetToLine($"held up ({(Seen.Length > 0 ? Seen : "nothing seen")})"); }
         var input = Policy(ref D, Player.GlobalPosition, motion, dt, live: true);
@@ -864,7 +870,7 @@ public sealed class AutoPilot
         float steer = Mathf.Clamp(-angle * 2.6f * Mathf.Clamp(15f / Mathf.Max(v, 1f), 0.25f, 1f), -1f, 1f);
 
         // this car's own speed along its own profile, a beat ahead
-        float want = Mathf.Min(Mathf.Min(d.Cap, MaxSpeed), Mathf.Min(Profile[d.Near], Profile[line.IndexAt(s0 + v * 0.3f)]));
+        float want = Mathf.Min(Mathf.Min(d.Cap, Mathf.Min(MaxSpeed, JunctionCap)), Mathf.Min(Profile[d.Near], Profile[line.IndexAt(s0 + v * 0.3f)]));
         // off the line toward the inside of a bend (beside a rival, up the inside): a tighter radius
         // than the profile's, √(R'/R) of its speed
         float kHere = line.Curvature[line.IndexAt(s0 + v * 0.3f)];
