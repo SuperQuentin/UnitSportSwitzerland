@@ -77,6 +77,22 @@ public static class VillagePieces
             if (bottom) Quad(P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), P(-1, -1, 1), side);
         }
 
+        /// <summary>A slat seen from the front and the top only (a rail, a board): two quads where a box is five.</summary>
+        public void Slat(Vector3 centre, Vector3 size, Color col)
+        {
+            var h = size * 0.5f;
+            Vector3 P(float x, float y, float z) => centre + new Vector3(x * h.X, y * h.Y, z * h.Z);
+            Quad(P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1), Shade(col, 0.9f));
+            Quad(P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1), col);
+        }
+
+        /// <summary>Two crossed upright quads (a fruit, a bean plant): reads as a blob from any side for eight vertices.</summary>
+        public void Cross(Vector3 c, float w, float h, Color col)
+        {
+            Quad(c + new Vector3(-w, -h, 0), c + new Vector3(w, -h, 0), c + new Vector3(w, h, 0), c + new Vector3(-w, h, 0), col);
+            Quad(c + new Vector3(0, -h, -w), c + new Vector3(0, -h, w), c + new Vector3(0, h, w), c + new Vector3(0, h, -w), Shade(col, 0.88f));
+        }
+
         /// <summary>A box along an arbitrary edge: from <paramref name="a"/> to <paramref name="b"/>, <paramref name="w"/> by <paramref name="h"/> across.</summary>
         public void Beam(Vector3 a, Vector3 b, float w, float h, Color col)
         {
@@ -122,9 +138,8 @@ public static class VillagePieces
         }
 
         /// <summary>A low-poly blob (a crown, a hedge's top, a cabbage): an octagonal bipyramid with a middle band, radii per axis.</summary>
-        public void Blob(Vector3 c, Vector3 r, Color col, Color light)
+        public void Blob(Vector3 c, Vector3 r, Color col, Color light, int sides = 8)
         {
-            const int sides = 8;
             var top = c + new Vector3(0, r.Y, 0);
             var bottom = c - new Vector3(0, r.Y, 0);
             for (int s = 0; s < sides; s++)
@@ -183,6 +198,7 @@ public static class VillagePieces
             case DressKind.HayBales: Bales(g, (int)it.Length, it.Variant); break;
             case DressKind.Fountain: Fountain(g); break;
             case DressKind.Linden: Linden(g); break;
+            case DressKind.Tractor: break;   // a dormant vehicle, drawn by the fleet
         }
         g.T = Transform3D.Identity;
     }
@@ -199,20 +215,20 @@ public static class VillagePieces
         g.Solid(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(len, h + Sink, 0.7f));
     }
 
-    /// <summary>A picket fence, 1 m: posts at the ends, two rails, pickets every 0.25 m; white-painted or plain wood.</summary>
+    /// <summary>A picket fence, 1 m: posts at the ends, two rails, pickets every 0.28 m; white-painted or plain wood.</summary>
     private static void Picket(Geo g, float len, int variant)
     {
         var col = (variant & 1) == 0 ? PaintWhite : Wood;
         float half = len * 0.5f;
         g.Box(new Vector3(-half + 0.04f, (1.05f - Sink) * 0.5f, 0), new Vector3(0.09f, 1.05f + Sink, 0.09f), Shade(col, 0.9f));
-        g.Box(new Vector3(0, 0.30f, -0.05f), new Vector3(len, 0.07f, 0.04f), Shade(col, 0.85f));
-        g.Box(new Vector3(0, 0.75f, -0.05f), new Vector3(len, 0.07f, 0.04f), Shade(col, 0.85f));
-        int n = Math.Max(1, (int)(len / 0.25f));
+        g.Slat(new Vector3(0, 0.30f, -0.06f), new Vector3(len, 0.07f, 0.03f), Shade(col, 0.85f));
+        g.Slat(new Vector3(0, 0.75f, -0.06f), new Vector3(len, 0.07f, 0.03f), Shade(col, 0.85f));
+        // pickets every 0.28 m, each one quad with its top cut to a point on one side
+        int n = Math.Max(1, (int)(len / 0.28f));
         for (int i = 0; i < n; i++)
         {
             float x = -half + (i + 0.5f) * len / n;
-            g.Quad(new Vector3(x - 0.045f, 0.05f, 0), new Vector3(x + 0.045f, 0.05f, 0), new Vector3(x + 0.045f, 0.92f, 0), new Vector3(x - 0.045f, 0.92f, 0), col);
-            g.Tri(new Vector3(x - 0.045f, 0.92f, 0), new Vector3(x + 0.045f, 0.92f, 0), new Vector3(x, 1.0f, 0), col);
+            g.Quad(new Vector3(x - 0.05f, 0.05f, 0), new Vector3(x + 0.05f, 0.05f, 0), new Vector3(x + 0.05f, 0.93f, 0), new Vector3(x - 0.05f, 1.0f, 0), col);
         }
         g.Solid(new Vector3(0, 0.45f, -0.03f), new Vector3(len, 1.0f, 0.12f));
     }
@@ -222,9 +238,9 @@ public static class VillagePieces
     {
         var col = (variant & 2) == 0 ? WoodGrey : Larch;
         float half = len * 0.5f;
-        g.Prism(new Vector3(-half + 0.06f, -Sink, 0), 0.07f, 0.07f, 1.15f + Sink, 5, col);
+        g.Prism(new Vector3(-half + 0.06f, -Sink, 0), 0.07f, 0.07f, 1.15f + Sink, 4, col);
         foreach (float y in (ReadOnlySpan<float>)[0.35f, 0.70f, 1.02f])
-            g.Box(new Vector3(0, y, -0.06f), new Vector3(len, 0.09f, 0.05f), Shade(col, 0.9f));
+            g.Slat(new Vector3(0, y, -0.06f), new Vector3(len, 0.09f, 0.05f), Shade(col, 0.9f));
         g.Solid(new Vector3(0, 0.55f, -0.03f), new Vector3(len, 1.2f, 0.14f));
     }
 
@@ -243,8 +259,8 @@ public static class VillagePieces
     {
         float half = len * 0.5f;
         g.Box(new Vector3(0, (0.45f - Sink) * 0.5f, 0), new Vector3(len + 0.02f, 0.45f + Sink, 0.25f), Concrete);
-        g.Box(new Vector3(0, 1.08f, 0), new Vector3(len, 0.05f, 0.05f), Railing);
-        int n = Math.Max(1, (int)(len / 0.15f));
+        g.Slat(new Vector3(0, 1.08f, 0), new Vector3(len, 0.05f, 0.05f), Railing);
+        int n = Math.Max(1, (int)(len / 0.3f));
         for (int i = 0; i < n; i++)
         {
             float x = -half + (i + 0.5f) * len / n;
@@ -279,39 +295,34 @@ public static class VillagePieces
     private static void Patch(Geo g, int variant)
     {
         const float w = 3.0f, d = 4.5f;
-        g.Box(new Vector3(0, 0.02f, 0), new Vector3(w, 0.20f + Sink * 0.4f, d), Soil);
-        foreach (float sx in (ReadOnlySpan<float>)[-1f, 1f])
-            g.Box(new Vector3(sx * (w * 0.5f + 0.03f), 0.08f, 0), new Vector3(0.05f, 0.25f, d + 0.1f), Board);
-        foreach (float sz in (ReadOnlySpan<float>)[-1f, 1f])
-            g.Box(new Vector3(0, 0.08f, sz * (d * 0.5f + 0.03f)), new Vector3(w + 0.1f, 0.25f, 0.05f), Board);
-        int rows = 4;
+        // the board edge, a little proud of the soil inside it
+        g.Box(new Vector3(0, -0.05f, 0), new Vector3(w + 0.1f, 0.30f + Sink * 0.4f, d + 0.1f), Board);
+        g.Box(new Vector3(0, 0.0f, 0), new Vector3(w, 0.22f + Sink * 0.4f, d), Soil);
+        const int rows = 4;
         for (int r = 0; r < rows; r++)
         {
             float x = -w * 0.5f + (r + 0.5f) * w / rows;
-            bool beans = (variant + r) % 4 == 3;
-            for (int k = 0; k < 6; k++)
+            if ((variant + r) % 4 == 3)
             {
-                float z = -d * 0.5f + (k + 0.5f) * d / 6;
-                if (beans)
-                {
-                    g.Prism(new Vector3(x, 0.1f, z), 0.02f, 0.015f, 1.6f, 3, WoodDark, cap: false);
-                    g.Blob(new Vector3(x, 1.0f, z), new Vector3(0.18f, 0.55f, 0.18f), Leaf, LeafPale);
-                }
-                else g.Blob(new Vector3(x, 0.22f, z), new Vector3(0.22f, 0.13f, 0.22f), (r + variant) % 2 == 0 ? Leaf : LeafPale, LeafPale);
+                // beans up their sticks
+                for (int k = 0; k < 4; k++)
+                    g.Cross(new Vector3(x, 0.9f, -d * 0.5f + (k + 0.5f) * d / 4), 0.16f, 0.75f, Leaf);
             }
+            // a row of greens, lettuce or cabbages: a low ridge
+            else g.Box(new Vector3(x, 0.2f, 0), new Vector3(0.38f, 0.2f, d - 0.4f), (r + variant) % 2 == 0 ? Leaf : LeafPale);
         }
     }
 
     /// <summary>A fruit tree (apple, pear, plum, cherry by <paramref name="variant"/>): a 1.6 m trunk, a round crown, fruit in it.</summary>
     private static void FruitTree(Geo g, int variant)
     {
-        g.Prism(new Vector3(0, -Sink, 0), 0.13f, 0.10f, 1.8f + Sink, 6, Bark, cap: false);
-        g.Blob(new Vector3(0, 2.7f, 0), new Vector3(1.7f, 1.3f, 1.7f), Crown, CrownLight);
+        g.Prism(new Vector3(0, -Sink, 0), 0.13f, 0.10f, 1.8f + Sink, 4, Bark, cap: false);
+        g.Blob(new Vector3(0, 2.7f, 0), new Vector3(1.7f, 1.3f, 1.7f), Crown, CrownLight, sides: 6);
         var fruit = Fruit[variant & 3];
-        for (int k = 0; k < 9; k++)
+        for (int k = 0; k < 4; k++)
         {
-            float a = k * 2.399f, r = 1.25f + 0.25f * (k % 3) / 2f;
-            g.Box(new Vector3(Mathf.Cos(a) * r, 2.2f + (k % 4) * 0.35f, Mathf.Sin(a) * r), new Vector3(0.14f, 0.14f, 0.14f), fruit);
+            float a = k * 2.399f, r = 1.45f + 0.15f * (k % 2);
+            g.Cross(new Vector3(Mathf.Cos(a) * r, 2.3f + (k % 3) * 0.4f, Mathf.Sin(a) * r), 0.08f, 0.08f, fruit);
         }
         g.Solid(new Vector3(0, 1.0f, 0), new Vector3(0.28f, 2.0f + Sink, 0.28f));
     }
@@ -350,13 +361,13 @@ public static class VillagePieces
         g.Box(new Vector3(0, (h - Sink) * 0.5f, -d * 0.5f + 0.25f), new Vector3(len, h + Sink, d), WoodDark);
         // the log ends: staggered rows of little faces on the front
         float half = len * 0.5f;
-        int rows = 7, cols = Math.Max(2, (int)(len / 0.17f));
+        int rows = 4, cols = Math.Max(2, (int)(len / 0.34f));
         for (int r = 0; r < rows; r++)
             for (int c = 0; c < cols; c++)
             {
                 float x = -half + (c + 0.5f + (r % 2) * 0.5f) * len / (cols + 0.5f);
                 float y = 0.1f + (r + 0.5f) * (h - 0.1f) / rows;
-                float s = 0.075f;
+                float s = 0.14f;
                 var col = (r * 3 + c) % 4 == 0 ? LogEndDark : LogEnd;
                 g.Quad(new Vector3(x - s, y - s, 0.26f), new Vector3(x + s, y - s, 0.26f), new Vector3(x + s, y + s, 0.26f), new Vector3(x - s, y + s, 0.26f), col);
             }
@@ -416,7 +427,7 @@ public static class VillagePieces
             {
                 var saved = g.T;
                 g.T = g.T * new Transform3D(new Basis(Vector3.Up, Mathf.Pi * 0.5f), Vector3.Zero);
-                g.Drum(new Vector3(0, r - 0.05f, x), r, w, 10, straw ? Straw : Wrap, straw ? StrawEnd : WrapEnd);
+                g.Drum(new Vector3(0, r - 0.05f, x), r, w, 8, straw ? Straw : Wrap, straw ? StrawEnd : WrapEnd);
                 g.T = saved;
             }
         }

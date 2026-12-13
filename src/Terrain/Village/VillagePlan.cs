@@ -9,15 +9,19 @@ public enum DressKind : byte
     Hedge, PicketFence, RailFence, StoneWall, WallFence, GatePosts,
     VegetablePatch, FruitTree, LaundryLine, Woodpile, Bench, Flag,
     HayBales, Fountain, Linden,
+    /// <summary>Not drawn: where a farm's tractor is parked, a dormant vehicle (<c>DormantSlots.ForFarm</c>).</summary>
+    Tractor,
 }
 
 /// <summary>
 /// One piece of dressing, tile-local: <see cref="At"/> its foot's middle on the plan (x east, z south), <see cref="Y"/> the ground
 /// it stands on, <see cref="Yaw"/> about +Y turning the piece's +Z (its front: the street, the open side) to the tile's plan,
-/// <see cref="Length"/> along its X for the pieces that run (fences, hedges, walls, woodpiles, bales: their count), and a
-/// <see cref="Variant"/> (a colour, a canton's flag as <see cref="VillagePlan.FlagVariant"/>, a tree's fruit).
+/// <see cref="Length"/> along its X for the pieces that run (fences, hedges, walls, woodpiles, bales: their count), a
+/// <see cref="Variant"/> (a colour, a canton's flag as <see cref="VillagePlan.FlagCanton"/>, a tree's fruit), and the
+/// <see cref="Building"/> it belongs to where that names it (a tractor's slot). A <see cref="DressKind.Tractor"/>'s yaw is a
+/// vehicle's: 0 faces -Z.
 /// </summary>
-public readonly record struct DressItem(DressKind Kind, Vector2 At, float Y, float Yaw, float Length, int Variant = 0);
+public readonly record struct DressItem(DressKind Kind, Vector2 At, float Y, float Yaw, float Length, int Variant = 0, int Building = -1);
 
 /// <summary>
 /// A building as the plan sees it: its plan box (middle, the long axis <see cref="AxisU"/>, width along it, depth across) and its main
@@ -27,6 +31,19 @@ public sealed record Plot(Vector2 Center, Vector2 AxisU, float Width, float Dept
 {
     /// <summary>The back, away from the door's side.</summary>
     public Vector2 AxisV => new(-AxisU.Y, AxisU.X);
+
+    /// <summary>
+    /// A plot from any oriented box: turned so <see cref="AxisU"/> runs along the door's facade and <see cref="AxisV"/> points away
+    /// from the door, as a building's footprint has it.
+    /// </summary>
+    public static Plot Of(Vector2 center, Vector2 axisU, float width, float depth, Vector3 doorAt, Vector3 doorOut, float doorWidth)
+    {
+        var o = new Vector2(doorOut.X, doorOut.Z);
+        var v = new Vector2(-axisU.Y, axisU.X);
+        if (Math.Abs(axisU.Dot(o)) > Math.Abs(v.Dot(o))) { axisU = v; (width, depth) = (depth, width); }
+        if (new Vector2(-axisU.Y, axisU.X).Dot(o) > 0) axisU = -axisU;
+        return new Plot(center, axisU, width, depth, doorAt, doorOut, doorWidth);
+    }
 }
 
 /// <summary>
@@ -39,7 +56,7 @@ public sealed record Plot(Vector2 Center, Vector2 AxisU, float Width, float Dept
 /// crosses it; on the free ground beside and behind it a vegetable patch, fruit trees and a laundry line; against a side wall a
 /// woodpile; by the door a bench; on the facade a Swiss or cantonal flag. A farm building gets hay bales beside it. A village
 /// church gets the square in front of it: a trough fountain and a linden tree. Rules and numbers:
-/// <c>docs/notes/world/village-dressing.md</c>.
+/// <c>docs/notes/terrain/village-dressing.md</c>.
 /// </para>
 /// </summary>
 public static class VillagePlan
@@ -47,13 +64,16 @@ public static class VillagePlan
     /// <summary>The fence stands this far from the carriageway's edge (a verge or a narrow pavement); a door nearer than <see cref="FrontMin"/> to it has none.</summary>
     public const float FenceToRoad = 1.6f, FrontMin = 2.5f;
 
+    /// <summary>A house's door further than this from a carriageway (along its way out) has no street frontage.</summary>
+    public const float FrontReach = 25f;
+
     /// <summary>A plot's frontage runs at most this far each way from the door, and stops this near another building.</summary>
     public const float FrontHalfMax = 14f, BuildingClear = 1.2f;
 
     /// <summary>A gate's opening (a garden gate; a farm's or a garage's yard entrance is <see cref="YardGate"/>).</summary>
     public const float Gate = 1.2f, YardGate = 3.5f;
 
-    /// <summary>A run of fence is cut into pieces of at most this length (each piece stands on its own ground).</summary>
+    /// <summary>A run of fence is cut into pieces of at most this length, a hedge or a wall 1.6 times it (each piece stands on its own ground).</summary>
     public const float PieceMax = 2.5f;
 
     /// <summary>Free ground for a garden piece: so far from any building and the carriageway, this level.</summary>
@@ -63,14 +83,21 @@ public static class VillagePlan
     public const float PatchShare = 0.45f, TreeShare = 0.6f, LaundryShare = 0.2f, BenchShare = 0.3f, FlagShare = 0.12f;
 
     private const int SaltFront = 1, SaltPatch = 2, SaltTree = 3, SaltLaundry = 4, SaltWood = 5, SaltBench = 6, SaltFlag = 7, SaltBale = 8,
-        SaltFlagKind = 9, SaltVariant = 10;
+        SaltFlagKind = 9, SaltVariant = 10, SaltTractor = 11;
+
+    /// <summary>The share of farm buildings with a tractor parked in front of the door, and how far out (its middle) it stands.</summary>
+    public const float TractorShare = 0.55f, TractorOut = 7f;
 
     /// <summary>A flag's <see cref="DressItem.Variant"/>: 0 the Swiss flag, 1 the canton's (<see cref="VillageInput.Canton"/>).</summary>
     public const int FlagSwiss = 0, FlagCanton = 1;
 
     /// <summary>What the plan reads: the tile, its plots (index-aligned with its buildings, null where none), roads, ground.</summary>
     public sealed record VillageInput(TileId Id, BuildingTile Tile, IReadOnlyList<Plot?> Plots, RoadTile? Roads,
-        Func<Vector2, float> Ground, string? Canton, DressRegion Region);
+        Func<Vector2, float> Ground, string? Canton, DressRegion Region)
+    {
+        /// <summary>Plan the farms' tractors alone (the dormant fleet's provider): nothing drawn, no house looked at.</summary>
+        public bool FarmsOnly { get; init; }
+    }
 
     /// <summary>
     /// The buildings the plan dresses: houses and farm buildings outside towns, churches in villages. The chunk build computes
@@ -109,6 +136,7 @@ public static class VillagePlan
         {
             if (fps[i] is not { } fp || fp.Width <= 0 || fp.Depth <= 0) continue;
             var place = VillageSense.Of(counts, centres[i]);
+            if (input.FarmsOnly && tile.Buildings[i].Kind != BuildingKind.Agricultural) continue;
             switch (tile.Buildings[i].Kind)
             {
                 case BuildingKind.House: ctx.House(i, fp, place); break;
@@ -210,12 +238,16 @@ public static class VillagePlan
         {
             if (roads.Empty) return;
             // the line: on the door's path toward the street, where the carriageway's edge is FenceToRoad away
-            float edge0 = roads.Edge(doorAt);
-            if (edge0 > 25f || edge0 < FrontMin) return;
+            if (roads.Edge(doorAt) < FrontMin) return;
+            // sphere-traced: the edge's distance is a true distance (capped), so stepping by what is left never steps over it
             float t = 0;
-            for (; t < 25f; t += 0.25f)
-                if (roads.Edge(doorAt + outward * t) <= FenceToRoad) break;
-            if (t >= 25f || t < 0.75f) return;
+            while (t < FrontReach)
+            {
+                float left = roads.Edge(doorAt + outward * t) - FenceToRoad;
+                if (left <= 0.05f) break;
+                t += Math.Max(0.1f, left);
+            }
+            if (t >= FrontReach || t < 0.75f) return;
             var kind = force ?? FrontKind(input.Region, U(i, SaltFront));
             if (kind is not { } k) return;
             var mid = doorAt + outward * t;
@@ -247,7 +279,9 @@ public static class VillagePlan
         private void Run(DressKind k, Vector2 origin, Vector2 dir, float from, float to, Vector2 outward, int variant)
         {
             float len = to - from;
-            int n = Math.Max(1, (int)Math.Ceiling(len / PieceMax));
+            // a hedge or a wall is one box a piece: long pieces; a fence's posts stand at its pieces' ends
+            float most = k is DressKind.Hedge or DressKind.StoneWall or DressKind.WallFence ? PieceMax * 1.6f : PieceMax;
+            int n = Math.Max(1, (int)Math.Ceiling(len / most));
             float piece = len / n;
             for (int p = 0; p < n; p++)
             {
@@ -354,8 +388,18 @@ public static class VillagePlan
             outward = outward.Normalized();
             var along = new Vector2(-outward.Y, outward.X);
             float hw = fp.Width * 0.5f, hd = fp.Depth * 0.5f;
+            // the tractor, parked facing the barn's door in the yard in front of it
+            var doorAt = new Vector2(fp.DoorAt.X, fp.DoorAt.Z);
+            if (U(i, SaltTractor) < TractorShare)
+            {
+                var spot = doorAt + outward * TractorOut;
+                if (spot.X > 3 && spot.Y > 3 && spot.X < ChunkFormat.TileSizeM - 3 && spot.Y < ChunkFormat.TileSizeM - 3
+                    && boxes.Near(spot, 2.6f) < 0 && roads.Edge(spot) > 2.5f && !float.IsNaN(G(spot)))
+                    items.Add(new DressItem(DressKind.Tractor, spot, G(spot), YawOf(outward), 0, (int)(H(i, SaltTractor) >> 8 & 0xFF), i));
+            }
+            if (input.FarmsOnly) return;
             // a farm's frontage: a wider yard gate where its door's way meets the street, the rest as the region fences fields
-            if (fp.Width < 40f) Front(i, new Vector2(fp.DoorAt.X, fp.DoorAt.Z), outward, along, YardGate,
+            if (fp.Width < 40f) Front(i, doorAt, outward, along, YardGate,
                 input.Region == DressRegion.Plateau ? DressKind.RailFence : null);
             // hay bales beside the barn: a row along a side wall, 2 m out
             float side = (H(i, SaltBale) & 1) == 0 ? 1 : -1;
@@ -507,7 +551,8 @@ public static class VillagePlan
     /// <summary>The carriageways' pieces on a 20 m lattice: the distance from a point to the nearest edge, and the street's direction there.</summary>
     private sealed class RoadReach
     {
-        private const float Cell = 20f, Reach = 30f;
+        // a piece is listed in the cells within this of it: every question the plan asks is answered nearer than this
+        private const float Cell = 20f, Reach = 10f;
         private const int N = (int)(ChunkFormat.TileSizeM / Cell) + 2;   // one cell of margin each way
         private readonly List<(Vector2 A, Vector2 B, float Half)>?[] _cells = new List<(Vector2, Vector2, float)>?[N * N];
         public bool Empty { get; }
@@ -539,7 +584,7 @@ public static class VillagePlan
 
         private static int Cl(float c) => Math.Clamp((int)Math.Floor(c) + 1, 0, N - 1);
 
-        /// <summary>Plan distance to the nearest carriageway's edge, capped at 30 m (negative on it).</summary>
+        /// <summary>Plan distance to the nearest carriageway's edge, capped at <see cref="Reach"/> (negative on it).</summary>
         public float Edge(Vector2 p)
         {
             var list = _cells[Cl(p.Y / Cell) * N + Cl(p.X / Cell)];
