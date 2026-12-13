@@ -84,7 +84,7 @@ public static class CubeNetworkStage
         var raw = new RegionHeights(rawDir);
         var wanted = heights.Leaves.Where(k => box is not { } b || InBox(k, b)).ToList();
         if (wanted.Count == 0) { Console.Error.WriteLine($"--cube-network: no leaf with heights in {region}" + (box != null ? " inside the box" : "")); return 2; }
-        var driver = new FrameDriver(wanted, MarginM, CubeRoadStage.SeaLevelOf(region), heights.FrameLevel);
+        var driver = new FrameDriver(wanted, MarginM, heights.SeaLevel, heights.FrameLevel);
 
         if (planOnly)
         {
@@ -110,13 +110,14 @@ public static class CubeNetworkStage
         // order: a written bundle's entries move, and the other frames read their margins' heights from it meanwhile
         var done = new System.Collections.Concurrent.ConcurrentDictionary<CubeKey, Dictionary<CubeKey, List<LeafSection>>>();
         var controls = new ControlPlanner.Stats();   // #2231: the junction control decided, over every frame
+        var look = new TileRewriter.StreetLookStats();   // #2242: the street look placed, over every frame
         var cycles = new int[7];                     // #2246: shared-arrow cycles, over every frame
         Parallel.ForEach(driver.Frames, new ParallelOptions { MaxDegreeOfParallelism = framesParallel }, plan =>
         {
             var fs = Stopwatch.StartNew();
             var loop = new FrameTileLoop(plan, driver.LeafLevel, heights, raw, chunks, data, gantries, options, block, totals, lv95Ground);
             var stats = TileRewriter.Run(loop, options, _ => { });
-            lock (controls) controls.Add(stats.Network.Priority.Controls);
+            lock (controls) { controls.Add(stats.Network.Priority.Controls); look.Add(stats.Network.StreetLook); }
             var lw = stats.Network.LayoutWrite;
             lock (cycles)
             {
@@ -152,6 +153,7 @@ public static class CubeNetworkStage
         if (cycles[0] + cycles[1] > 0)
             Console.WriteLine($"      cycles (#2246): {cycles[0]:N0} junctions permissive only, {cycles[1]:N0} with protected turns ({cycles[2]:N0} dual-left arrows, "
                 + $"{cycles[3]:N0} advance arrows, {cycles[4]:N0} right arrows), {cycles[5]:N0} BRT junctions with {cycles[6]:N0} protected-only left heads");
+        if (look.Streets > 0) Console.WriteLine("    " + look);
         return 0;
     }
 
@@ -252,7 +254,7 @@ public sealed class FrameTileLoop : ITileLoop
             Paint = d.Paint, PointProps = d.PointProps, LinearProps = d.LinearProps, AreaProps = d.AreaProps,
             Signals = d.Signals, Approaches = d.Approaches, Transitions = d.Transitions, Parking = d.Parking,
             JunctionPaths = d.JunctionPaths, CatenarySupports = d.CatenarySupports, CatenaryWires = d.CatenaryWires, Switches = d.Switches,
-            Stations = d.Stations, Platforms = d.Platforms, RailSignals = d.RailSignals,
+            Stations = d.Stations, Platforms = d.Platforms, RailSignals = d.RailSignals, Names = d.Names,
         };
         LeafRecords.FromLeaf(tile, units, id);
         RawRoads.Key?[]? keys = raw.ReadKind(leaf, LeafKind.RoadKeys) is { } ks

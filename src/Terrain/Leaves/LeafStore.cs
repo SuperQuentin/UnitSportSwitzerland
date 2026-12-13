@@ -65,13 +65,16 @@ public sealed class LeafStore : ILeafSource
     /// <summary>A store with no leaves on disk, to be fed by a server (<see cref="UseRemote"/>).</summary>
     public static LeafStore None(int kept = DefaultKept) => new("", new Dictionary<CubeKey, (string, long, int)>(), new Dictionary<string, uint>(), kept);
 
-    /// <summary>Every <c>.cubl</c> bundle in <paramref name="dir"/>, indexed. Empty if it holds none.</summary>
+    /// <summary>
+    /// Every <c>.cubl</c> bundle in <paramref name="dir"/> and in each of its other regions (<see cref="RegionFolders"/>,
+    /// #2236: London's beside Switzerland's), indexed. Empty if it holds none.
+    /// </summary>
     public static LeafStore Open(string dir, int kept = DefaultKept)
     {
         var index = new Dictionary<CubeKey, (string, long, int)>();
         var stamps = new Dictionary<string, uint>();
-        if (Directory.Exists(dir))
-            foreach (var path in Directory.EnumerateFiles(dir, "*.cubl"))
+        foreach (var region in Directory.Exists(dir) ? RegionFolders.Dirs(dir) : [])
+            foreach (var path in Directory.EnumerateFiles(region, "*.cubl"))
             {
                 using var fs = File.OpenRead(path);
                 var rows = CubeBundle.ReadIndex(fs, CubeBundle.LeafMagic);

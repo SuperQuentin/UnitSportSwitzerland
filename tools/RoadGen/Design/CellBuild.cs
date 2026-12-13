@@ -159,7 +159,7 @@ public sealed class CellRegion
                 merged.Segments.AddRange(t.Segments);
                 merged.Junctions.AddRange(t.Junctions);
                 merged.Paint.AddRange(t.Paint);
-                merged.PointProps.AddRange(t.PointProps);
+                foreach (var pp in t.PointProps) merged.PointProps.Add(TileCut.Renamed(pp, t, merged));   // #2242: a blade's name into the merged table
                 merged.LinearProps.AddRange(t.LinearProps);
                 merged.AreaProps.AddRange(t.AreaProps);
                 merged.Signals.AddRange(t.Signals);

@@ -85,8 +85,23 @@ public static class PxoVariant
 {
     public const byte TypeA = 1, TypeB = 2, TypeC = 3, TypeD = 4, Beacons = 0x10;
 
+    /// <summary>
+    /// #2242: a one-way road's crossover: traffic only along the prop's road direction (<c>r</c> = (cos h, -sin h) in the tile,
+    /// x east, z south), or only against it. Neither: both ways.
+    /// </summary>
+    public const byte OneWayAlong = 0x20, OneWayAgainst = 0x40;
+
     public static byte Type(byte variant) => (byte)(variant & 0x0F);
     public static bool HasBeacons(byte variant) => (variant & Beacons) != 0;
+
+    /// <summary>Whether traffic goes along the road direction (<paramref name="way"/> +1) or against it (-1) at the crossover.</summary>
+    public static bool Carries(byte variant, int way) => way > 0 ? (variant & OneWayAgainst) == 0 : (variant & OneWayAlong) == 0;
+
+    /// <summary>The crossover's road is one-way.</summary>
+    public static bool IsOneWay(byte variant) => (variant & (OneWayAlong | OneWayAgainst)) != 0;
+
+    /// <summary>Level 1 (Type A) and Type B carry overhead signs (OTM Book 15 Tables 10, 11; O.Reg. 402/15 s. 3, 6).</summary>
+    public static bool HasOverhead(byte variant) => Type(variant) is TypeA or TypeB;
 
     /// <summary>
     /// From OSM's <c>crossing_ref</c> (<c>pxo</c>, <c>pxo:Type_B</c>, <c>pxo:C</c>); null for anything else. Unnamed: Type D, signs

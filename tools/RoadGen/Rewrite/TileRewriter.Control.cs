@@ -183,7 +183,7 @@ public static partial class TileRewriter
         foreach (var (row, variant) in crossings.Pxos)
         {
             var at = new Vec2(row.E, row.N);
-            (Source Source, Vec2 Foot, Vec2 Along, double D)? best = null;
+            (Source Source, Vec2 Foot, Vec2 Along, double D, List<Vec2> Plan)? best = null;
             foreach (var (source, plan, write, _) in plans)
             {
                 if (!write || source.Key is not { } k || k.Uuid != row.Uuid || k.Part != row.Part || plan.Count < 2) continue;
@@ -197,7 +197,7 @@ public static partial class TileRewriter
                     double f = Math.Clamp((at - a).Dot(ab) / len2, 0, 1);
                     var foot = a + ab * f;
                     double d = foot.DistanceTo(at);
-                    if (d <= PxoReach && (best is null || d < best.Value.D)) best = (source, foot, ab * (1 / Math.Sqrt(len2)), d);
+                    if (d <= PxoReach && (best is null || d < best.Value.D)) best = (source, foot, ab * (1 / Math.Sqrt(len2)), d, plan);
                 }
             }
             if (best is not { } b)
@@ -213,9 +213,92 @@ public static partial class TileRewriter
             var local = Local(tile, [b.Foot], _ => road, 0f);
             var facing = Plane.DirectionToTile(tile, b.Foot, b.Along.Perp);   // across the road
             float heading = (float)Math.Atan2(-facing.X, facing.Y);
-            Get(props, tile).Add(new RoadPointProp(PointPropType.Pxo, variant, PropFlags.None, local[0], local[1], local[2], heading,
-                (float)Math.Max(2.0, b.Source.Line.Width)));
+            // #2242: a one-way road's traffic along the prop's road direction (b.Along, the plan's) or against it
+            byte pv = variant;
+            sbyte oneWay = b.Source.Line.OneWay;
+            if (oneWay != 0)
+            {
+                bool drawingAlong = DrawingDirection(b.Source, b.Foot).Dot(b.Along) >= 0;
+                pv |= (oneWay > 0) == drawingAlong ? PxoVariant.OneWayAlong : PxoVariant.OneWayAgainst;
+            }
+            float width = (float)Math.Max(2.0, b.Source.Line.Width);
+            Get(props, tile).Add(new RoadPointProp(PointPropType.Pxo, pv, PropFlags.None, local[0], local[1], local[2], heading, width));
             stats.Controls.Pxos++;
+            // the Ra-10 NO PASSING 30 m before it on each approach's right, along the plan (#2242, O.Reg. 402/15 s. 4(3))
+            if (Plane.Rules(tile).Signs == SignSet.OntarioOtm)
+                foreach (int way in (ReadOnlySpan<int>)[1, -1])
+                {
+                    if (!PxoVariant.Carries(pv, way)) continue;
+                    double back = PxoRules.CrosswalkM * 0.5 + OtmSigns.NoPassingBefore;
+                    if (AlongPlan(b.Plan, b.Foot, -way * back) is not { } on) continue;
+                    var travel = on.Dir * way;
+                    // the arriving drivers' right: travel turned clockwise
+                    var spot = on.At + new Vec2(travel.Y, -travel.X) * (width * 0.5 + OtmSigns.PxoOut + 0.3);
+                    var home = Plane.TileAt(spot.X, spot.Y);
+                    if (!block.Contains(home) || !wanted.Contains(home)) continue;
+                    float y = b.Source.SampleHeight(on.At);
+                    var at10 = Local(home, [spot], _ => y, 0f);
+                    var face = Plane.DirectionToTile(home, spot, travel * -1);
+                    byte v = (byte)OtmSignKind.PxoNoPassing;
+                    Get(props, home).Add(new RoadPointProp(PointPropType.OtmSign, v, PropFlags.Solid, at10[0], at10[1], at10[2],
+                        (float)Math.Atan2(-face.X, face.Y), OtmSigns.Height(v)));
+                }
         }
+    }
+
+    /// <summary>The source's drawing direction at the point of its original line nearest <paramref name="p"/> (#2242).</summary>
+    private static Vec2 DrawingDirection(Source source, Vec2 p)
+    {
+        Vec2 best = new(1, 0);
+        double bestD = double.MaxValue;
+        for (int i = 1; i < source.Plan.Length; i++)
+        {
+            var a = source.Plan[i - 1];
+            var ab = source.Plan[i] - a;
+            double l2 = ab.Dot(ab);
+            if (l2 < 1e-12) continue;
+            double t = Math.Clamp((p - a).Dot(ab) / l2, 0, 1);
+            double d = p.DistanceTo(a + ab * t);
+            if (d < bestD) { bestD = d; best = ab * (1 / Math.Sqrt(l2)); }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// The point <paramref name="metres"/> along <paramref name="plan"/> from <paramref name="from"/> (on it), forward (positive) or
+    /// back, and the plan's direction there; null past its ends.
+    /// </summary>
+    private static (Vec2 At, Vec2 Dir)? AlongPlan(List<Vec2> plan, Vec2 from, double metres)
+    {
+        // where from lies: the nearest segment and its fraction
+        int seg = 0;
+        double bestD = double.MaxValue, at = 0, travelled = 0;
+        for (int i = 0; i + 1 < plan.Count; i++)
+        {
+            var ab = plan[i + 1] - plan[i];
+            double len = Math.Sqrt(ab.Dot(ab));
+            if (len < 1e-9) continue;
+            double t = Math.Clamp((from - plan[i]).Dot(ab) / (len * len), 0, 1);
+            double d = from.DistanceTo(plan[i] + ab * t);
+            if (d < bestD) { bestD = d; seg = i; at = travelled + t * len; }
+            travelled += len;
+        }
+        double target = at + metres;
+        if (target < 0 || target > travelled) return null;
+        double gone = 0;
+        for (int i = 0; i + 1 < plan.Count; i++)
+        {
+            var ab = plan[i + 1] - plan[i];
+            double len = Math.Sqrt(ab.Dot(ab));
+            if (len < 1e-9) continue;
+            if (gone + len >= target)
+            {
+                var dir = ab * (1 / len);
+                return (plan[i] + dir * (target - gone), dir);
+            }
+            gone += len;
+        }
+        _ = seg;
+        return null;
     }
 }

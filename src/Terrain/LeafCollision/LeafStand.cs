@@ -112,6 +112,7 @@ public sealed class LeafStand
             // a garage door's access road is drivable ground (#558), a stoop's steps are climbed (#1417)
             extra.AddRange(BuildingMeshBuilder.LinkFaces(doors));
             extra.AddRange(BuildingMeshBuilder.StoopFaces(doors));
+            extra.AddRange(BuildingMeshBuilder.PorchFaces(buildings, doors));
         }
         return new LeafStand
         {
