@@ -99,6 +99,9 @@ public partial class Traffic
 
     private const int BusMost = 40;
 
+    /// <summary>#2251: at most this many of a line set's vehicles spawned in one of its once-a-second passes (each builds a model and its signs).</summary>
+    private const int LineSpawnsPerTick = 4;
+
     /// <summary>
     /// One mode's timetabled lines as the traffic runs them (#2064 the buses on the road graph, #2070 the trams on the tram graph):
     /// the lines mapped onto the graph in use, the mapping under way, the vehicles running trips, the trips live and done, and the
@@ -801,12 +804,15 @@ public partial class Traffic
         // trips long finished are forgotten
         if (set.Done.Count > 0)
             foreach (var key in set.Done.Where(kv => now - kv.Value > 7200).Select(kv => kv.Key).ToList()) set.Done.Remove(key);
+        int before = list.Count;
         foreach (var map in set.Maps)
         {
             map.Line.Timetable.Running(now, _busRuns);
             foreach (var run in _busRuns)
             {
                 if (list.Count >= BusMost) return;
+                // (#2251) a few a second: London's first second put 40 buses' models and signs in one physics frame (1.4 s)
+                if (list.Count - before >= LineSpawnsPerTick) return;
                 // its service by the sky's hour at its start (#2064, the user's decision): none at night's end, every other trip at night
                 if (!BusService.Runs(run.Trip, BusLocalHourAt(map.Line.Timetable.ArriveAt(run, 0), map.Line))) continue;
                 long key = BusKey(map, run);
