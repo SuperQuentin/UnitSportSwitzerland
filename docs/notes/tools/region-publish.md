@@ -50,7 +50,8 @@ tools/publish-region.sh OUT LEAF_ROOT london [--dry-run]
 
 - `build-london.sh`: heights (HRDEM DTM), profiles (Ontario boundary), roads (OSM), buildings (ODB + OSM + DSM), network
   (P5a's junction control), cover (OLC + OSM + OHN), water, paving (`--cube-cover-network`), trees (DSM canopy), fields
-  (ACI), living (P7a's `--cube-living`, when the preprocessor has it), and `--cube-check-only`. Sources under
+  (ACI), P7a's living (`--cube-living`: names, venues, shops), counts (`--cube-counts`: the city's and MTO's AADT) and
+  gtfs (`--cube-gtfs`: LTC's buses), and `--cube-check-only`. Sources under
   `E:/UnitSportSwitzerland/data/ontario` (each overridable by environment); the preprocessor is built into `OUT.bin`, the
   logs in `OUT.logs`, the temp in `OUT_temp`.
 - `publish-region.sh`: checks first and changes nothing on a failure (the manifest, the bundles, a plain lower-case name,

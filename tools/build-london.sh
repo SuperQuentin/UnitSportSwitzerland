@@ -4,10 +4,10 @@
 #
 #   tools/build-london.sh OUT [FROM=<stage>]      e.g. tools/build-london.sh E:/UnitSportSwitzerland/scratch/london
 #
-# Stages: heights profiles roads buildings network cover water paving trees fields living check. FROM= starts at one
+# Stages: heights profiles roads buildings network cover water paving trees fields living counts gtfs check. FROM= starts at one
 # (the folder keeps what the earlier ones wrote). Each stage's log is OUT.logs/<stage>.log; the temp is OUT_temp.
 # Sources (override any by environment): ONTARIO=E:/UnitSportSwitzerland/data/ontario, its HRDEM DTM and DSM, the
-# Ontario OSM extract, ODB, OLC, ACI, OHN, the Ontario boundary. TP= a built TerrainPreprocessor (default: built here
+# Ontario OSM extract, ODB, OLC, ACI, OHN, the Ontario boundary, the traffic counts and LTC's GTFS. TP= a built TerrainPreprocessor (default: built here
 # into OUT.bin, never inside the project). Peak RAM ~4.5 GB (the network stage), ~40 min on 8 threads.
 set -euo pipefail
 OUT=${1:?usage: tools/build-london.sh OUT [FROM=stage]}
@@ -23,11 +23,15 @@ ACI=${ACI:-$ONTARIO/landcover/aci-2025-london-30m-utm17.tif}
 OHN_WATER=${OHN_WATER:-$ONTARIO/ohn/ohn-waterbody.geojson}
 OHN_COURSES=${OHN_COURSES:-$ONTARIO/ohn/ohn-watercourse.geojson}
 BOUNDARY=${BOUNDARY:-$ONTARIO/boundary/ontario-admin4.json}
+GTFS=${GTFS:-$(ls "$ONTARIO"/gtfs/ltc-google_transit-*.zip | tail -1)}
+COUNTS_CITY1=${COUNTS_CITY1:-$ONTARIO/traffic/london-traffic-volumes-1.geojson}
+COUNTS_CITY2=${COUNTS_CITY2:-$ONTARIO/traffic/london-traffic-volumes-2.geojson}
+COUNTS_MTO=${COUNTS_MTO:-$ONTARIO/traffic/mto-historical-aadt-london.geojson}
 BOX=${BOX:-42.925,-81.31,43.03,-81.19}   # P0's London box (#2183); the leaves reach past it by up to a leaf
 JOBS=${JOBS:-8}
 TEMP=${OUT%/}_temp
 LOGS=${OUT%/}.logs
-for f in "$DTM" "$DSM" "$PBF" "$ODB" "$OLC" "$ACI" "$OHN_WATER" "$OHN_COURSES" "$BOUNDARY"; do
+for f in "$DTM" "$DSM" "$PBF" "$ODB" "$OLC" "$ACI" "$OHN_WATER" "$OHN_COURSES" "$BOUNDARY" "$GTFS" "$COUNTS_CITY1" "$COUNTS_CITY2" "$COUNTS_MTO"; do
   [ -f "$f" ] || { echo "[london] missing source: $f" >&2; exit 1; }
 done
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -38,7 +42,7 @@ if [ -z "${TP:-}" ]; then
 fi
 mkdir -p "$OUT" "$TEMP" "$LOGS"
 
-STAGES=(heights profiles roads buildings network cover water paving trees fields living check)
+STAGES=(heights profiles roads buildings network cover water paving trees fields living counts gtfs check)
 started=0
 run() {  # run <stage> <args...>: skipped before FROM, logged, stops the build on a failure
   local stage=$1; shift
@@ -64,12 +68,11 @@ run water     --cube-water --cube-out "$OUT" --water-max-depth 2.0
 run paving    --cube-cover-network --cube-out "$OUT"
 run trees     --cube-trees --cube-out "$OUT" --cube-temp "$TEMP" --geo-dsm "$DSM" --geo-dtm "$DTM" --land-cover "$OLC"
 run fields    --cube-fields --cube-out "$OUT" --cube-geo-box "$BOX" --osm-pbf "$PBF" --cube-temp "$TEMP" --crops "$ACI"
-# P7a's living city (#2229: names, venues, shops, counts, buses), once the preprocessor has the stage
-if grep -qs -- '"--cube-living"' "$ROOT"/tools/TerrainPreprocessor/*.cs; then
-  run living  --cube-living --cube-out "$OUT" --osm-pbf "$PBF" --cube-geo-box "$BOX" --temp "$TEMP"
-else
-  [ "$FROM" = living ] && started=1
-  echo "[london] living: this preprocessor has no --cube-living (#2229 not merged): the region gets no places.json, venues or buses"
-fi
+# P7a's living city (#2229, docs/notes/tools/geo-living.md): names, venues and shops; AADT counts; LTC's buses
+run living    --cube-living --cube-out "$OUT" --osm-pbf "$PBF" --cube-geo-box "$BOX" --temp "$TEMP"
+run counts    --cube-counts --cube-out "$OUT" --cube-geo-box "$BOX" \
+  --counts "$COUNTS_CITY1|VolumeCount|london|2023|StreetName" --counts "$COUNTS_CITY2|VolumeCount|london|2023|StreetName" \
+  --counts "$COUNTS_MTO|AADT19|mto|2019|HIGHWAY"
+run gtfs      --cube-gtfs --cube-out "$OUT" --gtfs "$GTFS" --agency "London Transit"
 run check     --cube --cube-check-only --cube-out "$OUT" --geo-dem "$DTM"
 echo "[london] built: $OUT ($(du -sh "$OUT" | cut -f1), $(ls "$OUT"/*.cubl | wc -l) bundles); logs in $LOGS"
