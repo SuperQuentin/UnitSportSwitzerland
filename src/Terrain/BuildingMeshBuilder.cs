@@ -244,7 +244,8 @@ public static partial class BuildingMeshBuilder
             // a mountain village's chalet or stone house (#2255): its timber or stone, its slab roof
             else if (canton.Length > 0 && type == BuildingType.None && types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0
                 && RegionalLooks.MountainVillage(canton, b.MinY) != RegionalLook.None
-                && RegionalLooks.Of(RegionalLooks.MountainVillage(canton, b.MinY), b, StyleRoofPitched(b)) is var look and not RegionalLook.None)
+                && RegionalLooks.Of(RegionalLooks.MountainVillage(canton, b.MinY), b, StyleRoofPitched(b), OntarioSeed(b, bi)) is var look
+                and not RegionalLook.None)
             {
                 wall = ApplyAge(RegionalLooks.Wall(look, OntarioSeed(b, bi)), b.YearBuilt).SrgbToLinear();
                 roof = RegionalLooks.Roof(look, b.YearBuilt).SrgbToLinear();
@@ -441,9 +442,14 @@ public static partial class BuildingMeshBuilder
             }
             // a mountain village's chalet or Ticino stone house (#2255): its colours, and its look in the wall's alpha
             var look = RegionalLook.None;
+            var balconyLook = RegionalLook.None;
             uint seed = OntarioSeed(b, bi);
             if (canton.Length > 0 && !castle && part == BuildingPart.None && type == BuildingType.None && style == OntarioStyle.None)
-                look = RegionalLooks.Of(RegionalLooks.MountainVillage(canton, b.MinY), b, roofSpans.Count > 0);
+            {
+                var place = RegionalLooks.MountainVillage(canton, b.MinY);
+                look = RegionalLooks.Of(place, b, roofSpans.Count > 0, seed);
+                balconyLook = RegionalLooks.BalconyLook(place, look, b, roofSpans.Count > 0);
+            }
             if (look != RegionalLook.None)
             {
                 wall = ApplyAge(RegionalLooks.Wall(look, seed), b.YearBuilt).SrgbToLinear();
@@ -463,7 +469,7 @@ public static partial class BuildingMeshBuilder
             if (overhangs != null && !StreetDressOff && storey > 0f && storeyCount >= 2 && !castle && part == BuildingPart.None
                 && type == BuildingType.None && style == OntarioStyle.None && uv2.Y == 0f)
             {
-                var balconies = Balconies.StyleOf(b, look, roofSpans.Count > 0, seed, storeyCount);
+                var balconies = Balconies.StyleOf(b, balconyLook, roofSpans.Count > 0, seed, storeyCount);
                 if (balconies.Kind != Balconies.BalconyKind.None)
                 {
                     cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i]);

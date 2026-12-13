@@ -172,15 +172,43 @@ public class BalconiesTests
     public void Only_pitched_houses_and_small_blocks_wear_the_look()
     {
         var chalet = Block(0, 12, 0, 10, 10, year: 1900, floors: 3, kind: BuildingKind.House);
-        Assert.Equal(RegionalLook.Chalet, RegionalLooks.Of(RegionalLook.Chalet, chalet, true));
-        Assert.Equal(RegionalLook.None, RegionalLooks.Of(RegionalLook.Chalet, chalet, false)); // a flat roof: a modern box
+        uint timber = Enumerable.Range(1, 100).Select(i => (uint)i).First(s => !RegionalLooks.Plastered(chalet, s));
+        Assert.Equal(RegionalLook.Chalet, RegionalLooks.Of(RegionalLook.Chalet, chalet, true, timber));
+        Assert.Equal(RegionalLook.None, RegionalLooks.Of(RegionalLook.Chalet, chalet, false, timber)); // a flat roof: a modern box
         var tower = Block(0, 30, 0, 12, 30, floors: 9);
-        Assert.Equal(RegionalLook.None, RegionalLooks.Of(RegionalLook.Chalet, tower, true));
+        Assert.Equal(RegionalLook.None, RegionalLooks.Of(RegionalLook.Chalet, tower, true, timber));
         var school = Block(0, 30, 0, 12, 10, floors: 3, kind: BuildingKind.Civic);
-        Assert.Equal(RegionalLook.None, RegionalLooks.Of(RegionalLook.Chalet, school, true));
+        Assert.Equal(RegionalLook.None, RegionalLooks.Of(RegionalLook.Chalet, school, true, timber));
         var modern = Block(0, 12, 0, 10, 8, year: 1995, floors: 2, kind: BuildingKind.House);
-        Assert.Equal(RegionalLook.None, RegionalLooks.Of(RegionalLook.TicinoStone, modern, true)); // Ticino's new houses are rendered
+        Assert.Equal(RegionalLook.None, RegionalLooks.Of(RegionalLook.TicinoStone, modern, true, timber)); // Ticino's new houses are rendered
     }
+
+    [Fact]
+    public void A_chalet_village_keeps_a_share_of_plastered_houses()
+    {
+        var old = At(Block(0, 12, 0, 10, 10, year: 1900, floors: 3, kind: BuildingKind.House), 1200f); // up the valley
+        var villa = At(Block(0, 12, 0, 10, 8, year: 1990, floors: 2, kind: BuildingKind.House), 820f); // near the valley floor, recent
+        float Share(Building b) => Enumerable.Range(0, 4000).Count(i => RegionalLooks.Plastered(b, OntarioLikeSeed(i))) / 4000f;
+        Assert.InRange(Share(old), 0.20f, 0.30f);
+        Assert.InRange(Share(villa), 0.45f, 0.55f);
+    }
+
+    [Fact]
+    public void A_chalet_village_block_is_plaster_with_timber_balconies()
+    {
+        var block = Block(0, 24, 0, 12, 18, floors: 6);
+        Assert.Equal(RegionalLook.None, RegionalLooks.Of(RegionalLook.DarkChalet, block, true, 7));
+        Assert.Equal(RegionalLook.DarkChalet, RegionalLooks.BalconyLook(RegionalLook.DarkChalet, RegionalLook.None, block, true));
+        Assert.Equal(BalconyKind.Chalet, StyleOf(block, RegionalLook.DarkChalet, true, 7, 6).Kind);
+        // a plastered house of the village keeps its era's balconies, not timber
+        var house = Block(0, 12, 0, 10, 8, year: 1990, floors: 2, kind: BuildingKind.House);
+        Assert.Equal(RegionalLook.None, RegionalLooks.BalconyLook(RegionalLook.DarkChalet, RegionalLook.None, house, true));
+    }
+
+    private static Building At(Building b, float y) =>
+        new() { Kind = b.Kind, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = y, MaxY = y + b.MaxY - b.MinY, Triangles = b.Triangles };
+
+    private static uint OntarioLikeSeed(int i) => (uint)(i * 7919 + 12345) ^ ((uint)i << 13);
 
     [Fact]
     public void The_look_rides_in_the_alpha_above_every_Ontario_code_and_below_a_plain_wall()

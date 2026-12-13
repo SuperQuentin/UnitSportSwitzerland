@@ -1002,8 +1002,11 @@ void fragment() {
             col = vec3(0.70, 0.68, 0.62);
         }
 #else
-        if (reg == 3 || base && reg == 2) {
-            col = rubble_stone(reg == 3 ? col : vec3(0.42, 0.40, 0.37), facade.x, y_m, rpx);
+        if (reg == 3) {
+            col = rubble_stone(col, facade.x, y_m, rpx);
+        } else if (base && reg == 2) {
+            // an old Valais chalet's stone base, whitewashed: the courses show faintly through the lime
+            col = mix(rubble_stone(vec3(0.70, 0.68, 0.62), facade.x, y_m, rpx), vec3(0.80, 0.78, 0.72), 0.65);
         } else if (base) {
             col = vec3(0.70, 0.68, 0.62); // whitewashed masonry
         } else {

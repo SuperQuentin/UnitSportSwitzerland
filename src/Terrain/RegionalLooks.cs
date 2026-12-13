@@ -40,20 +40,42 @@ public static class RegionalLooks
     }
 
     /// <summary>
-    /// A building's look: its place's (<see cref="MountainVillage"/>), if it is a kind that wears it. A chalet is a house,
-    /// a small block of flats or a hotel of up to five storeys under a pitched roof; a Ticino stone house a house, barn or
-    /// annex from before 1950 (or of no known year: the old ones have none) under a pitched roof.
+    /// A building's look: its place's (<see cref="MountainVillage"/>), if it is a kind that wears it and its seed does
+    /// not make it one of the village's plastered houses (<see cref="Plastered"/>). A chalet is a house, a small block of
+    /// flats or a hotel of up to four storeys under a pitched roof; a Ticino stone house a house, barn or annex from before
+    /// 1950 (or of no known year: the old ones have none) under a pitched roof.
     /// </summary>
-    public static RegionalLook Of(RegionalLook place, Building b, bool pitched)
+    public static RegionalLook Of(RegionalLook place, Building b, bool pitched, uint seed)
     {
         if (place == RegionalLook.None || !pitched) return RegionalLook.None;
         if (place == RegionalLook.TicinoStone)
             return b.Kind is BuildingKind.House or BuildingKind.Agricultural or BuildingKind.Annex or BuildingKind.Other
                 && (b.YearBuilt == 0 || b.YearBuilt < 1950) && b.MaxY - b.MinY < 16f ? place : RegionalLook.None;
-        bool small = b.Floors == 0 ? b.MaxY - b.MinY < 19f : b.Floors <= 5;
         return b.Kind is BuildingKind.House or BuildingKind.Apartment or BuildingKind.Commercial or BuildingKind.Agricultural
-            && small && b.MaxY - b.MinY >= 4f ? place : RegionalLook.None;
+            && !Big(b) && b.MaxY - b.MinY >= 4f && !Plastered(b, seed) ? place : RegionalLook.None;
     }
+
+    /// <summary>Above four storeys (or 15.5 m with no storey count): a block, plastered even in a chalet village.</summary>
+    public static bool Big(Building b) => b.Floors == 0 ? b.MaxY - b.MinY >= 15.5f : b.Floors > 4;
+
+    /// <summary>
+    /// A chalet village's plastered houses: not every house is timber (old stone houses, newer villas). About a quarter,
+    /// more of those built since 1970 and more down toward the valley floor (within 250 m of <see cref="ChaletFrom"/>).
+    /// </summary>
+    public static bool Plastered(Building b, uint seed)
+    {
+        float share = 0.25f + (b.YearBuilt >= 1970 ? 0.15f : 0f) + (b.MinY < ChaletFrom + 250f ? 0.1f : 0f);
+        return ((seed * 2654435761u) >> 8) / 16777216f < share;
+    }
+
+    /// <summary>
+    /// The look a building's balconies take: its own, or in a chalet village a plastered block's timber balconies (the
+    /// village's big blocks of flats and hotels: plaster walls, wooden balconies).
+    /// </summary>
+    public static RegionalLook BalconyLook(RegionalLook place, RegionalLook look, Building b, bool pitched) =>
+        look != RegionalLook.None ? look
+        : place is RegionalLook.Chalet or RegionalLook.DarkChalet && pitched && Big(b)
+          && b.Kind is BuildingKind.Apartment or BuildingKind.Commercial ? place : RegionalLook.None;
 
     /// <summary>Whether a look's roof is laid in stone slabs (Ticino's piode, old Valais chalets').</summary>
     public static bool StoneRoof(RegionalLook look, ushort year) =>
