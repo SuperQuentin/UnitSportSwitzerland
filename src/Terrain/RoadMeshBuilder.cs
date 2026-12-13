@@ -14,7 +14,9 @@ public static class RoadMeshBuilder
 
 
     /// <param name="detail">The visual style's mesh detail: Cartoon's rounds the signal plates' corners (#759).</param>
-    public static MeshData? Build(RoadTile tile, ChunkGrid? grid = null, Styles.MeshDetail detail = Styles.MeshDetail.Low)
+    /// <param name="ground">Stands bridge piers and abutments on this ground instead of <paramref name="grid"/>'s (the model viewer's samples).</param>
+    public static MeshData? Build(RoadTile tile, ChunkGrid? grid = null, Styles.MeshDetail detail = Styles.MeshDetail.Low,
+        BridgeBuilder.GroundAt? ground = null)
     {
         // Bridge piers, cableway pylons and wall footings are grown from the ground up, so a
         // decimated grid would stand them on a 20 m approximation of it.
@@ -69,9 +71,17 @@ public static class RoadMeshBuilder
                 AppendRails(seg, vertices, colors, uvs, uv2s, indices);
             if ((seg.Flags & RoadFlags.Tunnel) != 0)
                 AppendTunnelBore(seg, tile, vertices, colors, uvs, uv2s, indices);
-            if ((seg.Flags & RoadFlags.Bridge) != 0)
+            // road bridges are BridgeBuilder's (#2194); footbridges and railways keep the plain slab
+            if ((seg.Flags & RoadFlags.Bridge) != 0 && BridgeBuilder.KindOf(seg) == BridgeBuilder.Kind.Plain)
                 AppendBridgeStructure(seg, tile.Id, grid, vertices, colors, uvs, uv2s, indices);
         }
+        var id = tile.Id;
+        ground ??= grid is null ? null : (x, z) =>
+        {
+            var (e, n) = id.Global(x, z);
+            return (float)grid.SampleHeight(e, n);
+        };
+        BridgeBuilder.Append(tile, BridgeLift, ground, vertices, colors, uvs, uv2s, indices);   // road bridges (#2194)
         RoadWallBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // retaining walls (#125)
         RailingBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);    // guardrails and fences (#126)
         IslandBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);     // roundabout islands (#122)
@@ -108,6 +118,8 @@ public static class RoadMeshBuilder
     public static Vector3[] BuildBridgeCollisionFaces(RoadTile tile)
     {
         var faces = new List<Vector3>();
+        // a road deck's walkable top runs out over its edge beams (#2194), as drawn
+        var decks = BridgeBuilder.Decks(tile, BridgeLift).ToDictionary(d => d.Seg);
 
         foreach (var seg in tile.Segments)
         {
@@ -136,9 +148,10 @@ public static class RoadMeshBuilder
                 forward.Y = 0;
                 if (forward.LengthSquared() < 1e-8f) forward = Vector3.Forward;
                 forward = forward.Normalized();
-                var side = new Vector3(-forward.Z, 0, forward.X) * half;
-                left[i] = p - side;
-                right[i] = p + side;
+                var side = new Vector3(-forward.Z, 0, forward.X);
+                var deck = tunnel ? null : decks.GetValueOrDefault(seg);
+                left[i] = p - side * (half + (deck?.BeamLeft[i] ?? 0));
+                right[i] = p + side * (half + (deck?.BeamRight[i] ?? 0));
             }
 
             for (int i = 0; i < n - 1; i++)
