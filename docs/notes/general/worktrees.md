@@ -4,6 +4,10 @@
   run in parallel; switching branches there mixes up their uncommitted changes.
 - Work on a branch in a sibling worktree: `git worktree add ../UnitSportSwitzerland-<issue#> -b feat/<issue#>-name main`
   (after `git pull` on `main`). Build, run and test from inside that worktree.
+- **A new worktree may hold Git LFS pointer stubs, not the files** (Dec 13 2026: the app's `.claude/worktrees/*` had 291 each):
+  `GlobeData.Earth` then throws "not a cube bundle", the model viewer crashes with the globe on, every world launch hangs
+  until its timeout, and the import fails on the images. Run `git lfs pull` in the worktree before its first Godot run;
+  `git lfs ls-files | grep ' - '` lists stubs (`*` = real file).
 - Never `git checkout` / `git switch` in the main checkout. If you find it off `main`, say so
   instead of leaving it there.
 - When the branch is merged: `git worktree remove ../UnitSportSwitzerland-<issue#>`.

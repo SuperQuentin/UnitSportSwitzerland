@@ -41,7 +41,8 @@
   rings in `cover_overrides.json` exist because of it).
 - **Bay order is a wire contract**: a dormant vehicle's slot ordinal is an index into `PARK`
   (`dormant-vehicles`), so reordering bays would move every parked car in the region. Pinned in
-  `ParkingPlannerTests`.
+  `ParkingPlannerTests`. Kerbside bays (#2258, `tools/kerbside-parking`) come after every lot bay of
+  the tile (`TileRewriter.KerbBaysLast`, flag `Kerbside`), their zone in the record's pad byte.
 - **The fringe between the outermost bay and the lot edge** keeps its cover colour but loses its bay
   pattern, because `CoverStage` rewrote those cells to `CoverClass.ParkingPaved` (`parking-lots`).
   A lot the planner rejected is untouched and still shows the old world-aligned grid.
