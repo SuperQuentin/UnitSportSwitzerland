@@ -64,7 +64,7 @@ public static class VillageSurvey
             var t2 = System.Diagnostics.Stopwatch.GetTimestamp();
             // the landmarks of a listed tile, for a camera: the church squares, the farms and their tractors
             if (CmdArgs.Has("--villagedump"))
-                foreach (var it in items.Where(i => i.Kind is DressKind.Fountain or DressKind.HayBales or DressKind.Tractor))
+                foreach (var it in items.Where(i => i.Kind is DressKind.Fountain or DressKind.HayBales or DressKind.Tractor or DressKind.GatePosts or DressKind.Woodpile or DressKind.VegetablePatch))
                 {
                     var (e, n) = id.Global(it.At.X, it.At.Y);
                     GD.Print($"[villagesurvey] {id.E},{id.N} {it.Kind} at {e:F0},{n:F0} ground {it.Y:F1} yaw {Mathf.RadToDeg(it.Yaw):F0}");

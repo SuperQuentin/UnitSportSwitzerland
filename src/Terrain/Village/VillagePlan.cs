@@ -259,6 +259,9 @@ public static class VillagePlan
                 if (Math.Abs(a.Dot(along)) > 0.6f) { along = a; outward = new Vector2(along.Y, -along.X); if (outward.Dot(mid - doorAt) < 0) outward = -outward; }
             }
             int variant = (int)(H(i, SaltVariant) & 0xFF);
+            // a wall's stone is the region's: grey rubble in the Valais, pale limestone elsewhere
+            if (k == DressKind.StoneWall) variant = (variant & ~1) | (input.Region == DressRegion.Valais ? 1 : 0);
+            bool fenced = false;
             foreach (int side in (ReadOnlySpan<int>)[-1, 1])
             {
                 float from = gate * 0.5f, to = from;
@@ -271,8 +274,10 @@ public static class VillagePlan
                 }
                 if (to - from < 1.0f) continue;
                 Run(k, mid, along * side, from, to, outward, variant);
+                fenced = true;
             }
-            items.Add(new DressItem(DressKind.GatePosts, mid, G(mid), YawOf(outward), gate, (int)k));
+            // posts only where a frontage stands beside them
+            if (fenced && !float.IsNaN(G(mid))) items.Add(new DressItem(DressKind.GatePosts, mid, G(mid), YawOf(outward), gate, (int)k | (variant & 0xFF) << 8));
         }
 
         /// <summary>A straight run cut into pieces of at most <see cref="PieceMax"/>, each on its own ground.</summary>

@@ -51,7 +51,9 @@ public partial class ChunkNode : Node3D
         if (_stops != null) _stops.Visible = Shows(TileLayers.Roads);
         if (_buildingInstance != null) _buildingInstance.Visible = Shows(TileLayers.Buildings);
         if (_siteInstance != null) _siteInstance.Visible = Shows(TileLayers.Buildings);
-        if (_villageInstance != null) _villageInstance.Visible = Shows(TileLayers.Buildings);
+        if (_villageCells != null)
+            foreach (var cell in _villageCells)
+                if (cell != null) cell.Visible = Shows(TileLayers.Buildings);
         if (_siteCranes != null) _siteCranes.Visible = Shows(TileLayers.Buildings);
         if (_cellInstances != null)
             foreach (var cell in _cellInstances) cell.Visible = Shows(TileLayers.Buildings);
@@ -473,34 +475,39 @@ public partial class ChunkNode : Node3D
         Swap(_siteInstance, mesh);
     }
 
-    private MeshInstance3D? _villageInstance;
+    private MeshInstance3D?[]? _villageCells;
 
     /// <summary>
-    /// The tile's village dressing (#2267): gardens, fences, woodpiles, farmyards, one mesh with the prop material, drawn to
-    /// <see cref="Village.VillageBuilder.DrawToM"/> and dropped with the buildings. Null clears it.
+    /// The tile's village dressing (#2267): gardens, fences, woodpiles, farmyards, one prop mesh per 250 m cell, each drawn to
+    /// <see cref="Village.VillageBuilder.DrawToM"/> from its own middle, dropped with the buildings. Null clears it.
     /// </summary>
-    public void SetVillage(ArrayMesh? mesh)
+    public void SetVillage(ArrayMesh?[]? cells)
     {
-        if (mesh == null)
-        {
-            if (_villageInstance?.Mesh is { } old)
+        if (_villageCells != null)
+            foreach (var old in _villageCells)
             {
-                _villageInstance.Mesh = null;
-                old.Dispose();
+                if (old == null) continue;
+                var mesh = old.Mesh;
+                old.Mesh = null;
+                mesh?.Dispose();
+                old.QueueFree();
             }
-            return;
-        }
-        if (_villageInstance == null)
+        _villageCells = null;
+        if (cells == null) return;
+        _villageCells = new MeshInstance3D?[cells.Length];
+        // the cell's half diagonal: a piece at its far corner is drawn to about DrawToM
+        float range = Village.VillageBuilder.DrawToM + Village.VillageBuilder.CellM * 0.71f;
+        for (int c = 0; c < cells.Length; c++)
         {
-            _villageInstance = new MeshInstance3D
+            if (cells[c] is not { } mesh) continue;
+            var instance = new MeshInstance3D
             {
-                Name = "Village", Visible = Shows(TileLayers.Buildings),
-                VisibilityRangeEnd = Village.VillageBuilder.DrawToM, VisibilityRangeEndMargin = 20f,
-                VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
+                Name = $"Village{c}", Mesh = mesh, Visible = Shows(TileLayers.Buildings),
+                VisibilityRangeEnd = range, VisibilityRangeEndMargin = 20f,
             };
-            AddChild(_villageInstance);
+            AddChild(instance);
+            _villageCells[c] = instance;
         }
-        Swap(_villageInstance, mesh);
     }
 
     /// <summary>
@@ -1133,8 +1140,9 @@ public partial class ChunkNode : Node3D
     {
         ClearCells();
         ClearRoadCells();
+        SetVillage(null);
         NearTrees.Unregister(this);
-        foreach (var instance in new[] { _meshInstance, _roadInstance, _buildingInstance, _siteInstance, _villageInstance, _waterInstance })
+        foreach (var instance in new[] { _meshInstance, _roadInstance, _buildingInstance, _siteInstance, _waterInstance })
         {
             var mesh = instance?.Mesh;
             if (mesh == null) continue;

@@ -474,7 +474,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         ArrayMesh? Sites = null, Construction.CraneRig[]? Cranes = null,
         List<Construction.PitCut>? Pits = null, RoadSignBuilder.Label[]? SignNames = null,
         ArrayMesh?[]? BuildingProxies = null, ArrayMesh?[]? RoadCells = null, ArrayMesh?[]? RoadPaintCells = null,
-        StopBuilder.Spot[]? StopSpots = null, ArrayMesh? Village = null);
+        StopBuilder.Spot[]? StopSpots = null, ArrayMesh?[]? Village = null);
 
     private Material? _roadMaterial;
     private Material? _buildingMaterial;
@@ -2241,7 +2241,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         r.Roads?.Dispose();
         r.Buildings?.Dispose();
         r.Sites?.Dispose();
-        r.Village?.Dispose();
+        if (r.Village != null)
+            foreach (var cell in r.Village) cell?.Dispose();
         if (r.Cranes != null)
             foreach (var crane in r.Cranes) crane.Dispose();
         if (r.BuildingCells != null)
@@ -2505,7 +2506,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 Vector3[][]? buildingFaces = null;
                 Interiors.DoorSpot[]? doors = null;
                 ArrayMesh? siteMesh = null;
-                ArrayMesh? villageMesh = null;
+                ArrayMesh?[]? villageMesh = null;
                 Construction.CraneRig[]? craneRigs = null;
                 Vector3[]? siteFaces = null;
                 Vector3[]? officeFaces = null;
@@ -2616,7 +2617,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         if (Village.VillageBuilder.Build(id, bTile, villageRoads, grid, dressDoors, villageMeshWanted, wantCollision) is { } village)
                         {
                             ct.ThrowIfCancellationRequested();
-                            if (village.Mesh is { } villageData) villageMesh = ChunkNode.ToPropMesh(villageData, pierMaterial!);
+                            if (village.Cells is { } villageCells)
+                                villageMesh = villageCells.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, pierMaterial!) : null).ToArray();
                             if (wantCollision && village.Faces.Length > 0)
                                 siteFaces = siteFaces is { Length: > 0 } ? [.. siteFaces, .. village.Faces] : village.Faces;
                         }

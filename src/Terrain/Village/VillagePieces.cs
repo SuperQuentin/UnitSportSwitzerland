@@ -21,10 +21,10 @@ public static class VillagePieces
     private static readonly Color HedgeGreen = C(0.20f, 0.38f, 0.16f), HedgeDark = C(0.15f, 0.30f, 0.12f);
     private static readonly Color PaintWhite = C(0.90f, 0.89f, 0.85f), Wood = C(0.52f, 0.38f, 0.24f), WoodDark = C(0.36f, 0.26f, 0.17f),
         WoodGrey = C(0.55f, 0.52f, 0.47f), Larch = C(0.48f, 0.32f, 0.20f);
-    private static readonly Color StoneJura = C(0.80f, 0.77f, 0.68f), StoneValais = C(0.56f, 0.55f, 0.52f), StoneCap = C(0.66f, 0.64f, 0.60f);
+    private static readonly Color StoneJura = C(0.70f, 0.66f, 0.56f), StoneValais = C(0.46f, 0.43f, 0.39f), StoneCap = C(0.58f, 0.56f, 0.52f);
     private static readonly Color Concrete = C(0.72f, 0.71f, 0.68f), Railing = C(0.22f, 0.23f, 0.24f);
     private static readonly Color Soil = C(0.33f, 0.23f, 0.15f), Leaf = C(0.30f, 0.52f, 0.20f), LeafPale = C(0.45f, 0.60f, 0.25f), Board = C(0.45f, 0.34f, 0.22f);
-    private static readonly Color Bark = C(0.33f, 0.25f, 0.18f), Crown = C(0.25f, 0.45f, 0.18f), CrownLight = C(0.32f, 0.52f, 0.22f);
+    private static readonly Color Bark = C(0.33f, 0.25f, 0.18f), Crown = C(0.19f, 0.34f, 0.15f), CrownLight = C(0.24f, 0.41f, 0.17f);
     private static readonly Color[] Fruit = [C(0.78f, 0.12f, 0.10f), C(0.85f, 0.70f, 0.15f), C(0.55f, 0.70f, 0.18f), C(0.45f, 0.18f, 0.35f)];
     private static readonly Color LogEnd = C(0.78f, 0.63f, 0.42f), LogEndDark = C(0.66f, 0.50f, 0.32f);
     private static readonly Color[] Cloth = [C(0.92f, 0.92f, 0.90f), C(0.30f, 0.45f, 0.75f), C(0.85f, 0.30f, 0.28f), C(0.95f, 0.80f, 0.25f),
@@ -188,7 +188,7 @@ public static class VillagePieces
             case DressKind.RailFence: Rails(g, it.Length, it.Variant); break;
             case DressKind.StoneWall: Wall(g, it.Length, it.Variant); break;
             case DressKind.WallFence: WallFence(g, it.Length); break;
-            case DressKind.GatePosts: GatePosts(g, it.Length, (DressKind)it.Variant); break;
+            case DressKind.GatePosts: GatePosts(g, it.Length, (DressKind)(it.Variant & 0xFF), it.Variant >> 8); break;
             case DressKind.VegetablePatch: Patch(g, it.Variant); break;
             case DressKind.FruitTree: FruitTree(g, it.Variant); break;
             case DressKind.LaundryLine: Laundry(g, it.Length, it.Variant); break;
@@ -270,15 +270,15 @@ public static class VillagePieces
     }
 
     /// <summary>The posts either side of a gate's opening, as the frontage they close (<paramref name="front"/>).</summary>
-    private static void GatePosts(Geo g, float gap, DressKind front)
+    private static void GatePosts(Geo g, float gap, DressKind front, int variant)
     {
         var col = front switch
         {
-            DressKind.StoneWall => StoneJura,
+            DressKind.StoneWall => (variant & 1) == 0 ? StoneJura : StoneValais,
             DressKind.WallFence => Concrete,
             DressKind.Hedge => WoodDark,
-            DressKind.PicketFence => PaintWhite,
-            _ => WoodGrey,
+            DressKind.PicketFence => (variant & 1) == 0 ? PaintWhite : Wood,
+            _ => (variant & 2) == 0 ? WoodGrey : Larch,
         };
         float s = front is DressKind.StoneWall or DressKind.WallFence ? 0.40f : 0.14f;
         float h = front is DressKind.StoneWall or DressKind.WallFence ? 1.15f : 1.25f;

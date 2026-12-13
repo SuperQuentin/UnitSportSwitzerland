@@ -11,7 +11,7 @@ namespace UnitSport.Terrain.Village;
 /// </summary>
 public static class VillageBuilder
 {
-    /// <summary>The dressing is drawn to this far from the camera (the tile's whole mesh, by its bounds): a fence is a few pixels past it.</summary>
+    /// <summary>The dressing is drawn to about this far from the camera (each cell's mesh, by its middle plus its half diagonal): a fence is a few pixels past it.</summary>
     public const float DrawToM = 300f;
 
     /// <summary>Off for a before/after comparison (<c>--novillage</c>).</summary>
@@ -20,18 +20,35 @@ public static class VillageBuilder
     /// <param name="doors">The tile's doors as the chunk build computed them (<c>BuildingFootprint.ComputeDoors</c>, every building's
     /// main door first): the plan takes each house's main door from here and its box from <c>BuildingTypes</c>, so nothing is
     /// worked out twice.</param>
-    public static (PierMeshBuilder.MeshData? Mesh, Vector3[] Faces, int Pieces)? Build(TileId id, BuildingTile? tile, RoadTile? roads,
+    public static (PierMeshBuilder.MeshData?[]? Cells, Vector3[] Faces, int Pieces)? Build(TileId id, BuildingTile? tile, RoadTile? roads,
         ChunkGrid grid, IReadOnlyList<DoorSpot>? doors, bool mesh, bool collision)
     {
         if (!Enabled || tile == null || doors == null || tile.Buildings.Count == 0 || grid.Stride != 1 || !(mesh || collision)) return null;
         var items = Plan(id, tile, roads, grid, doors, out string? canton);
         if (items.Count == 0) return null;
-        var g = new VillagePieces.Geo { Mesh = mesh, Collision = collision };
-        foreach (var it in items) VillagePieces.Emit(g, it, canton);
-        PierMeshBuilder.MeshData? data = mesh && g.Indices.Count > 0
-            ? new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray()) : null;
-        return (data, g.Faces.ToArray(), items.Count);
+        // one mesh per cell, so each is drawn by its own distance (a whole tile's box middle is up to 700 m off a piece)
+        var cells = new VillagePieces.Geo[Cells * Cells];
+        var faces = new VillagePieces.Geo { Mesh = false, Collision = collision };
+        foreach (var it in items)
+        {
+            int cx = Math.Clamp((int)(it.At.X / CellM), 0, Cells - 1), cz = Math.Clamp((int)(it.At.Y / CellM), 0, Cells - 1);
+            if (mesh) VillagePieces.Emit(cells[cz * Cells + cx] ??= new VillagePieces.Geo { Collision = false }, it, canton);
+            if (collision) VillagePieces.Emit(faces, it, canton);
+        }
+        PierMeshBuilder.MeshData?[]? data = null;
+        if (mesh)
+        {
+            data = new PierMeshBuilder.MeshData?[cells.Length];
+            for (int c = 0; c < cells.Length; c++)
+                if (cells[c] is { Indices.Count: > 0 } g)
+                    data[c] = new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray());
+        }
+        return (data, faces.Faces.ToArray(), items.Count);
     }
+
+    /// <summary>The dressing's mesh cells: <see cref="Cells"/>² of <see cref="CellM"/> m, by where each piece stands.</summary>
+    public const int Cells = 4;
+    public const float CellM = 250f;
 
     /// <summary>The tile's plan: the candidates' boxes and main doors, the drawn ground, the canton and region.</summary>
     public static List<DressItem> Plan(TileId id, BuildingTile tile, RoadTile? roads, ChunkGrid grid, IReadOnlyList<DoorSpot> doors,
