@@ -67,6 +67,15 @@ The London leaves with P7a's files (`docs/notes/tools/geo-living.md`), started a
 - [ ] Wait at King at Wellington (`/tp 42.98437 -81.24483`) → buses stop there every few minutes, their number and destination on the front (1, 2, 13...), a plain livery with no London Transit logo; ride one to its next stops.
 - [ ] The same on a server with a second client → the same buses at the same places on both.
 
+## London reachable from a normal launch ([#2237](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2237), [#2236](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2236))
+
+Once the coordinator has published London (`tools/publish-region.sh <london> D:/UnitSportSwitzerland/terrain_chunks_cube london`, `docs/notes/tools/region-publish.md`), start the game as usual from the menu, with no flags.
+- [ ] Keyboard: M opens the adventure map; its Town search button, type "London", Enter: you stand in London, Ontario, on its streets and buildings. M again with an empty box lists London among the towns.
+- [ ] Pad: the quick menu's Map, then the adventure map's Town search with the D-pad and A; type with the on-screen keyboard or pick London from the list with the stick and A.
+- [ ] VR: the wrist menu's Map, point at Town search, then at London in the list and pull the trigger.
+- [ ] Online, on a server with London published (`deploy-linux.sh --leaves` with `REGIONS_SRC`): a player who never had London's files finds it in M and lands on streamed ground; `/city London` in chat does the same.
+- [ ] Back to Switzerland the same way (M, Town search, "Bern"): the Swiss world is as before.
+
 ## Timetabled trains ([#76](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/76) T2)
 
 In a window at Lausanne station with the train lines (T1's `transit_lines.json` through `--transit-dir` until D:'s rebuild), on foot on a platform and flying beside the line east of the station; F9 → Traffic → Train lines on.
