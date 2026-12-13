@@ -111,10 +111,10 @@ public static partial class BuildingMeshBuilder
                     float finTop = bc.Top ? bc.Storey * 0.85f : bc.Storey - slab;
                     if (bc.FinStart) Block(sink, P, a0 - 0.18f, a0, -slab, finTop, 0f, depth, style.Slab, false);
                     if (bc.FinEnd) Block(sink, P, a1, a1 + 0.18f, -slab, finTop, 0f, depth, style.Slab, false);
-                    // a chalet's geraniums along its railing, outside, on brackets
-                    if (style.Flowers && chalet)
+                    // a chalet's geraniums along its railing, outside, on brackets; about one balcony in three bare
+                    if (style.Flowers && chalet && Odds(seed, 40 + (int)(a0 * 10f) + 7 * (int)bc.Floor) >= 0.3f)
                         FlowerBox(sink, P, a0 + 0.3f, a1 - 0.3f, rail - 0.32f, depth + 0.02f, 0.22f, style.Bloom, style.Rail);
-                    else if (style.Flowers && Odds(seed, (int)(a0 * 10f) + (int)bc.Floor) < 0.5f)
+                    else if (style.Flowers && !chalet && Odds(seed, (int)(a0 * 10f) + (int)bc.Floor) < 0.5f)
                         FlowerBox(sink, P, a0 + 0.2f, Mathf.Min(a1 - 0.2f, a0 + 1.4f), rail - 0.3f, depth + 0.02f, 0.2f, style.Bloom, Terracotta);
                     break;
                 }

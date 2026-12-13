@@ -891,18 +891,33 @@ bool railing(int kind, vec2 q, float px, vec2 frag, inout vec3 col, inout float 
     return bar;
 }
 
-// A flower box's plants (BuildingMeshBuilder.FlowerFlag): leaves and blooms by cell; the palette in UV2.x (0 red
-// geraniums, 1 pink, 2 red and white, 3 purple petunias). Far off, the bed's average colour.
-vec3 blooms(vec3 leaf, vec2 q, float palette, float px) {
+// A flower box's plants (BuildingMeshBuilder.FlowerFlag): q = (metres along, metres over the box's lip, 0.24 at the
+// top); the palette in UV2.x (0 red geraniums, 1 pink, 2 red and white, 3 purple petunias). Clumps along the box with a
+// broken top edge (false where a pixel is above it: dropped), a band of dark leaves hanging over the lip, blooms above.
+// Far off, the bed's average colour, solid.
+bool blooms(inout vec3 col, vec2 q, float palette, float px) {
+    // the clumps: a height along the box from two octaves of value noise, low between clumps
+    float x = q.x / 0.45;
+    float n0 = mix(hash(vec2(floor(x), palette)), hash(vec2(floor(x) + 1.0, palette)), smoothstep(0.0, 1.0, fract(x)));
+    float x2 = q.x / 0.13;
+    float n1 = mix(hash(vec2(floor(x2), 5.0)), hash(vec2(floor(x2) + 1.0, 5.0)), smoothstep(0.0, 1.0, fract(x2)));
+    float top = 0.24 * clamp(0.25 + 0.85 * n0 + 0.2 * (n1 - 0.5), 0.15, 1.0);
+    bool near = px < 0.03;
+    if (near && q.y > top) {
+        return false;
+    }
     vec2 c = floor(q / 0.07);
     vec2 f = fract(q / 0.07) - 0.5;
     float h = hash(c + palette * 7.0);
-    float r = 0.28 + 0.16 * hash(c + 3.1);
-    vec3 bloom = palette < 0.5 ? vec3(0.85, 0.08, 0.08) : palette < 1.5 ? vec3(0.95, 0.38, 0.62)
-               : palette < 2.5 ? (h < 0.75 ? vec3(0.88, 0.07, 0.07) : vec3(0.95)) : vec3(0.52, 0.16, 0.62);
-    vec3 green = leaf * (0.75 + 0.5 * hash(c + 9.0));
-    float on = h > 0.42 && length(f) < r ? 1.0 : 0.0;
-    return mix(green, bloom, mix(0.45, on, fine_detail(0.04, px)));
+    float r = 0.34 + 0.16 * hash(c + 3.1);
+    vec3 bloom = palette < 0.5 ? vec3(0.86, 0.06, 0.06) : palette < 1.5 ? vec3(0.95, 0.38, 0.62)
+               : palette < 2.5 ? (h < 0.8 ? vec3(0.88, 0.07, 0.07) : vec3(0.95)) : vec3(0.52, 0.16, 0.62);
+    vec3 green = vec3(0.10, 0.22, 0.06) * (0.75 + 0.5 * hash(c + 9.0));
+    // dark leaves hang over the lip; blooms above them, thicker toward the clump's crown
+    float band = 1.0 - smoothstep(0.05, 0.09, q.y);
+    float on = h > mix(0.18, 0.5, band) && length(f) < r ? 1.0 : 0.0;
+    col = mix(green, bloom, mix(0.6 * (1.0 - band * 0.6), on, fine_detail(0.04, px)));
+    return true;
 }
 
 void vertex() {
@@ -1192,7 +1207,12 @@ void fragment() {
             col *= solid ? 1.0 : 0.6;
 #endif
         } else {
-            col = blooms(col, rq, storey_count, rpx);
+            bool plant = blooms(col, rq, storey_count, rpx);
+#ifndef NO_DISCARD
+            if (!plant) {
+                discard;
+            }
+#endif
         }
     }
 

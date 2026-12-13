@@ -103,7 +103,10 @@ public static class Balconies
         if (look is RegionalLook.Chalet or RegionalLook.DarkChalet)
         {
             var wood = look == RegionalLook.DarkChalet ? Burnt : Honey;
-            return new BalconyStyle(BalconyKind.Chalet, RailingKind.Boards, 1.25f, true, wood, wood, bloom);
+            // a chalet's geraniums: mostly red, some red and white, a few pink; never petunias
+            float g = Odds(seed, 3);
+            int geraniums = g < 0.65f ? 0 : g < 0.85f ? 2 : 1;
+            return new BalconyStyle(BalconyKind.Chalet, RailingKind.Boards, 1.25f, true, wood, wood, geraniums);
         }
         if (look == RegionalLook.TicinoStone)
             return r < 0.45f ? new BalconyStyle(BalconyKind.French, RailingKind.Wrought, 0.25f, r < 0.25f, Concrete, WroughtIron, bloom)
