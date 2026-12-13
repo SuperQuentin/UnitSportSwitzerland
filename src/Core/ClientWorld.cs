@@ -1228,6 +1228,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // M opens the teleport search over any town that has terrain
         _places = PlaceSearchUi.Create(_teleporter);
         AddChild(_places);
+        // a region published beside the leaves reached through the place search (#2236)
+        if (RegionTravelCheck.Requested && _worldOrigin is { } travelOrigin) AddChild(new RegionTravelCheck(this, travelOrigin));
 
         // R picks what you travel as. Same rule as the teleporter: the player node is resolved
         // at the moment of the press, because in multiplayer it is spawned by the server and
@@ -2393,6 +2395,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         _offlineSpawner = PlayerReplication.CreateSpawner(origin);
         AddChild(_offlineSpawner);
         AddChild(Bots.BotDirector.CreateOffline(_offlineSpawner, _players, () => _onFoot ? LocalPlayer : null));
+        Bots.BotDriving.LeafRoads = _earth != null ? _earth.Leaves.RoadsOf : null;
         if (Interiors.InteriorManager.Instance is { } interiors) interiors.Players = _players;
     }
 
