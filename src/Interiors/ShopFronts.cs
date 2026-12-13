@@ -21,7 +21,7 @@ public static class ShopDress
     public const float DrawnM = 200f;
 
     /// <summary>The word's letters' height on the fascia, m, and the margin they keep from its ends.</summary>
-    public const float LetterH = 0.30f, LetterMargin = 0.25f;
+    public const float LetterH = 0.36f, LetterMargin = 0.25f;
 
     /// <summary>How far out an awning reaches, m, how far it falls over that, and its valance.</summary>
     public const float AwningOut = 1.2f, AwningDrop = 0.4f, Valance = 0.15f;
