@@ -335,6 +335,10 @@ Every new model is in the model viewer (`[Showcase]`), checked with `--models`. 
 - Checks: model viewer shots; downtown and suburb refshots; parity of the Swiss look (Cartoon refshots on `main`'s
   baseline: no change in Switzerland).
 - Done when: the user looks at London and recognises an Ontario city, from shots and a playtest.
+- **Status, buildings (P6b)**: built (#2226, PR #2227, 2026-12-12): 15 styles picked by use, storeys, plan and year,
+  years from OSM `start_date` or the lot pattern (`tools/geo-eras`), shader facades (brick, clapboard, sash and
+  casement windows, no shutters), porches, dormers and garage doors at the main door (`terrain/ontario-houses`);
+  Swiss Cartoon refshots unchanged. Waits on the user's look at London and a playtest.
 
 ### P7 Living city (after P5 and P6)
 
