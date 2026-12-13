@@ -128,7 +128,11 @@ public static partial class TileRewriter
             if (balls.Count == 1) wanted.AddRange([(from, NaHeadKind.LeftHead), (to, NaHeadKind.RightHead)]);
             else wanted.AddRange([(from + (to - from) * 0.25, NaHeadKind.LeftHead), (from + (to - from) * 0.75, NaHeadKind.RightHead)]);
             if (lefts.Count > 0) wanted.Add(((lefts.Min(l => l.Span.From) + lefts.Max(l => l.Span.To)) * 0.5, NaHeadKind.OwnLeft));
-            if (shared.Transit.Count > 0 && Enumerable.Range(0, sec.Strips.Count).Where(i => sec.Strips[i].IsBusLane && sec.Strips[i].Way == StripWay.In)
+            // (a centre-running bus lane only, left of every car lane: a kerb-side one keeps the ordinary rules, the user's BRT rule;
+            // none where the mouth dropped it)
+            double carsFrom = lanes.Min(l => l.Span.From);
+            if (shared.Transit.Count > 0 && Enumerable.Range(0, sec.Strips.Count)
+                    .Where(i => sec.Strips[i].IsBusLane && sec.Strips[i].Way == StripWay.In && sec.Span(i).To <= carsFrom + 0.01)
                     .Select(i => sec.Span(i)).ToList() is { Count: > 0 } bus)
             {
                 double c = (bus.Min(b => b.From) + bus.Max(b => b.To)) * 0.5;
@@ -168,8 +172,8 @@ public static partial class TileRewriter
             stats.FarSideHeads += heads.Count;
             if (exit < 0) stats.FarSideAcrossT++;
             if (share >= 0) stats.FarSideOnCorner++;
-            if (shared.OwnLeft >= 0) stats.FarSideOwnLeft++;
-            if (shared.Transit.Count > 0) stats.FarSideTransit++;
+            if (heads.Any(h => h.Moves == NaHeadKind.OwnLeft)) stats.FarSideOwnLeft++;
+            if (heads.Any(h => h.Moves == NaHeadKind.Transit)) stats.FarSideTransit++;
             // (OTM Book 12 s.5.6 p.160: the primary head 12 m least, 15 m preferred, 55 m most past the stop line) counted, not enforced
             double past = (at - middle).Dot(travel);
             if (past < 12 || past > 55) stats.FarSideOutOfRange++;
