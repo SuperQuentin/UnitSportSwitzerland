@@ -32,7 +32,7 @@ blocky, **off by default**), Ontario street furniture and lights (`OntarioFurnit
 | S7 | Ground floors everywhere | Fallback shopfronts on central street-facing ground floors without an OSM venue (bakery, pharmacy, hairdresser, kiosk, bank, empty unit "zu vermieten"). |
 | S8 | Overhead layer | Flags (Swiss, cantonal, communal) on poles and facades, signs sticking out at the first floor, festoon/cable lamps in old towns. |
 | S9 | Ground detail | Manholes, drain grates, cobbles and setts in old towns, paving changes on squares. (Zebra crossings are #292, not here.) |
-| S10 | Village dressing | Gardens with fences and hedges, vegetable patches, woodpiles, hay bales, tractors in yards, Swiss flags on houses, a village square with a fountain and a linden tree. |
+| S10 | Village dressing (**in progress**: [#2267](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2267)) | Gardens with fences and hedges, vegetable patches, woodpiles, hay bales, tractors in yards, Swiss flags on houses, a village square with a fountain and a linden tree. |
 | S11 | Mountain villages | Chalets (log walls, wide low roofs, stone slab roofs in Valais/Ticino), Stadel granaries on stone mushrooms, woodpiles against walls, wooden fences, steep alleys. |
 | S12 | Look audit loop | Shots at fixed spots in the four place types (summer date, daytime, Cartoon), compared after each phase; new gaps become new rows here. |
 
