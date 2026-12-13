@@ -31,6 +31,8 @@ Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the
   view wants `setting x BusyAround(160 m) x AtHour(local hour)` (next to none 0-5 h, commutes, lunch and 17 h the busiest), and
   spawns pick near edges by length x class weight x (0.03 + busy) (`PickWalkerSpot`). **A stand-in for S1's settlement class**
   (#2250): `WalkerPlaces.Busy` is the one function to replace. The cells follow the graph's edges through origin shifts and turns.
+- **`--walkerlog`**: a `[walkers]` line every 5 s from drawn traffic (walkers and people, within 50 m, the nearest, drawn
+  skinned and far, the busy read, the near range): what a shot run saw.
 
 ## The walk graph (`LaneGraph.BuildWalks`, worker thread, 3 x 3 km about the view's tile)
 

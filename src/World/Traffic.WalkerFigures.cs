@@ -212,6 +212,33 @@ public partial class Traffic
                 if (DrawPerson(g.People[i], m.Speed, d, dt)) skinned++;
         }
         _skinnedCount = skinned;
+        if (WalkerLog && _now - _walkerLogAt > 5.0) LogWalkers(eye);
+    }
+
+    /// <summary><c>--walkerlog</c>: every 5 s how many walkers there are, how many people are drawn near and far, and the nearest.</summary>
+    private static readonly bool WalkerLog = CmdArgs.Has("walkerlog");
+    private double _walkerLogAt = double.NegativeInfinity;
+
+    private void LogWalkers(Vector3 eye)
+    {
+        _walkerLogAt = _now;
+        int people = 0, near = 0, far = 0, within50 = 0;
+        float nearest = float.MaxValue;
+        foreach (var m in _walkers)
+        {
+            if (m.Visual is not WalkerGroup g) continue;
+            float d = MathX.FlatDistance(m.Head, eye);
+            nearest = Mathf.Min(nearest, d);
+            if (d < 50f) within50++;
+            for (int i = 0; i < g.Count; i++)
+            {
+                people++;
+                if (!g.People[i].Root.Visible) continue;
+                if (g.People[i].Skinned) near++;
+                else if (g.People[i].Far.Visible) far++;
+            }
+        }
+        GD.Print(FormattableString.Invariant($"[walkers] {_walkers.Count} walkers ({people} people), {within50} within 50 m, nearest {nearest:0} m; drawn {near} skinned, {far} far; busy {_wantBusy:0.00}, near range {_skinnedRange:0} m"));
     }
 
     /// <summary>A person stepping over to its place in the pair (0.7 m/s), its node set only while it moves.</summary>
