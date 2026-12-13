@@ -567,16 +567,13 @@ public static class StreetShops
         try
         {
             using var s = typeof(StreetShops).Assembly.GetManifestResourceStream(ResourceName);
-            if (s == null)
-            {
-                GD.PushWarning($"[shops] no embedded {ResourceName}: no mapped shop is recognised");
-                return new Index(new List<StreetShopRecord>());
-            }
+            // only the game's assembly embeds the list: the unit tests compile this file without it (no GD there: no engine)
+            if (s == null) return new Index(new List<StreetShopRecord>());
             return new Index(StreetShopFormat.Read(s));
         }
         catch (Exception e)
         {
-            GD.PushWarning($"[shops] {ResourceName}: {e.Message}");
+            Console.Error.WriteLine($"[shops] {ResourceName}: {e.Message}");
             return new Index(new List<StreetShopRecord>());
         }
     }
