@@ -363,7 +363,9 @@ public static class VillagePieces
             float z = k % 2 == 0 ? -0.4f : 0.4f;
             float w = 0.45f + (k * 7 + variant) % 3 * 0.2f, h = 0.5f + (k * 5 + variant) % 3 * 0.18f;
             var col = Cloth[(k * 3 + variant) % Cloth.Length];
-            g.Quad(new Vector3(x - w * 0.5f, 1.80f - h, z), new Vector3(x + w * 0.5f, 1.80f - h, z), new Vector3(x + w * 0.5f, 1.80f, z), new Vector3(x - w * 0.5f, 1.80f, z), col);
+            // hung just under the line: a top edge inside the line's box would lie a few millimetres off its face and fight it
+            const float top = 1.785f;
+            g.Quad(new Vector3(x - w * 0.5f, top - h, z), new Vector3(x + w * 0.5f, top - h, z), new Vector3(x + w * 0.5f, top, z), new Vector3(x - w * 0.5f, top, z), col);
         }
     }
 
@@ -475,9 +477,9 @@ public static class VillagePieces
         g.Box(new Vector3(sx, 0.85f - Sink * 0.5f, 0), new Vector3(0.38f, 1.7f + Sink, 0.38f), Granite);
         g.Box(new Vector3(sx, 1.76f, 0), new Vector3(0.48f, 0.12f, 0.48f), GraniteDark);
         g.Blob(new Vector3(sx, 1.92f, 0), new Vector3(0.18f, 0.16f, 0.18f), GraniteDark, Granite);
-        g.Beam(new Vector3(sx + 0.19f, 1.25f, 0), new Vector3(sx + 0.55f, 1.18f, 0), 0.05f, 0.05f, Brass);
+        g.Beam(new Vector3(sx + 0.12f, 1.26f, 0), new Vector3(sx + 0.55f, 1.18f, 0), 0.05f, 0.05f, Brass);   // its end inside the stock, not on its face
         // the jet falling into the trough
-        g.Beam(new Vector3(sx + 0.55f, 1.18f, 0), new Vector3(sx + 0.75f, wy, 0), 0.035f, 0.035f, Shade(Water, 1.5f));
+        g.Beam(new Vector3(sx + 0.50f, 1.19f, 0), new Vector3(sx + 0.76f, wy - 0.03f, 0), 0.028f, 0.028f, Shade(Water, 1.5f));   // from inside the spout to under the surface: no end of it lies on another face
         g.Solid(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(l, h + Sink, w));
         g.Solid(new Vector3(sx, 0.85f - Sink * 0.5f, 0), new Vector3(0.38f, 1.7f + Sink, 0.38f));
     }
