@@ -11,6 +11,12 @@ public enum OverheadKind : byte
     Portal = 2,
     /// <summary>A tram street's span wire between two anchor poles at the kerbs, the heads hung from it.</summary>
     Span = 3,
+    /// <summary>
+    /// A North American mast arm (#2223, Ontario P6a): a round tapered galvanised pole on the approach's far-right corner and a round
+    /// tapered arm reaching left over the lanes beyond the junction, a head hung over each lane (OTM Book 12); the pole carries the
+    /// approach's secondary head facing it.
+    /// </summary>
+    MastArm = 4,
 }
 
 /// <summary>A 300 mm head over the lanes (#1037): metres along its structure from foot A, and the moves of the lanes under it.</summary>

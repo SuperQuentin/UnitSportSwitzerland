@@ -71,6 +71,9 @@
 - **Profile** (v7, #2113, `roadgen-design-model`): `profile` after `trolley_wire`, an explicit cross section's strips
   (`ExplicitSection.Text`, e.g. `walk:200|car:300:-|car:325:+|bike:150:+|walk:200`, cm), empty none. Only RoadGen's design compiler
   writes it, and only for a design with a profile; the reader's `Row.Explicit` (sides, width and lanes from it).
+- **Kerbside parking** (v8, #2258, `kerbside-parking`): `parking_left parking_right` after `profile` (which the preprocessor
+  now writes, empty), in TLM drawing order: one word per side (`OsmOverlay.Parking`: `parking:<side>` with its `:orientation`,
+  else the older `parking:lane:<side>`), empty unmapped; the reader's `Row.ParkingLeft/Right`.
 - **Bus lanes** (v5, #1107, `bus-lanes`): `bus_left bus_right` after `destination_lanes_bwd`, `+`/`-`/empty: a bus lane on TLM's
   left/right edge, its buses with or against TLM's drawing (`OsmBusLanes`: busway, psv:lanes/bus:lanes, lanes:psv/lanes:bus).
 - **`destination`** (v4, #1110, `direction-signs`): `destination_fwd destination_bwd destination_lanes_fwd

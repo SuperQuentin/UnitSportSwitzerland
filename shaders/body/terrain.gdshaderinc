@@ -222,6 +222,12 @@ void fragment() {
     vec3 sn = normalize(smooth_normal);
     n = normalize(mix(n, sn, smoothstep(0.8, 0.55, sn.y)));
 #endif
+    // a globe tile's skirt (UV2.x 1 on its dropped rim, World/Globe/Globe.cs Build, #2222): a crack guard, lit as the
+    // ground it hangs from. Lit by its own vertical facet it read as rock, a dashed grey line where the near leaves'
+    // edge dips under the globe's coarser one
+    if (UV2.x > 0.0) {
+        n = normalize(smooth_normal);
+    }
 
 #ifdef VERTEX_FINISH
     vec3 col = mix(v_col, v_col_flat, sub_pixel);

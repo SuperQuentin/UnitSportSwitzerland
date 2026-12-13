@@ -1,5 +1,7 @@
 namespace UnitSport.Tools.RoadGen.Design;
 
+using UnitSport.Terrain.Format;
+
 using System.Text.Json.Serialization;
 
 /// <summary>
@@ -33,6 +35,13 @@ public sealed class RoadDesign
     /// <summary>Signalised junctions: a <c>highway=traffic_signals</c> node on each of their nodes.</summary>
     public List<DesignSignal> Signals { get; set; } = [];
     public List<DesignCrossing> Crossings { get; set; } = [];
+    /// <summary>
+    /// Stop signs (#2228, for the junction control of #2231): an OSM <c>highway=stop</c> on a junction node, on every road meeting there
+    /// (<c>stop=all</c>, an all-way stop) or on the roads listed. Null (not written) = none, as every design before it.
+    /// </summary>
+    public List<DesignStop>? Stops { get; set; }
+    /// <summary>#2228: turn restrictions at junction nodes (OSM <c>type=restriction</c>), e.g. <c>no_right_turn_on_red</c>.</summary>
+    public List<DesignRestriction>? Restrictions { get; set; }
     public List<DesignTramStop> TramStops { get; set; } = [];
     public List<DesignBuilding> Buildings { get; set; } = [];
     /// <summary>Canton zones by km tile (signal heads, plates and pole colours differ per canton); every other tile is the default zone.</summary>
@@ -42,6 +51,17 @@ public sealed class RoadDesign
     /// page showing the design shows <see cref="DesignSource.Attribution"/> linked to <see cref="DesignSource.Url"/>. Null = drawn.
     /// </summary>
     public DesignSource? Source { get; set; }
+
+    /// <summary>
+    /// The rules profile the design is built and simulated under (#2216, <see cref="RulesProfile.Name"/>: <c>switzerland</c>,
+    /// <c>ontario</c>); null (not written) is Switzerland's, as every design before it. Its tiles carry it
+    /// (<see cref="RoadTile.Profile"/>), and the export hands it to the web sim (<c>rules</c>).
+    /// </summary>
+    public string? Rules { get; set; }
+
+    /// <summary>The profile <see cref="Rules"/> names; Switzerland when none or unknown.</summary>
+    [JsonIgnore]
+    public RulesProfileId RulesId => Rules is { } r && RulesProfile.TryParse(r, out var id) ? id : RulesProfileId.Switzerland;
 }
 
 /// <summary>
@@ -252,6 +272,32 @@ public sealed class DesignSignal
     public List<DesignPoint>? Nodes { get; set; }
     public string? Note { get; set; }
     public Dictionary<string, string?>? Expect { get; set; }
+}
+
+/// <summary>
+/// A stop sign at a junction node (#2228): <see cref="All"/> an all-way stop (<c>stop=all</c>) on every road meeting there; else a stop
+/// for the roads in <see cref="Roads"/> (by id) arriving at the node, the others the through road (a two-way stop).
+/// </summary>
+public sealed class DesignStop
+{
+    public string Id { get; set; } = "";
+    public DesignPoint At { get; set; }
+    public bool All { get; set; }
+    public List<string>? Roads { get; set; }
+}
+
+/// <summary>
+/// A turn restriction at a junction node (#2228): OSM <c>restriction=<see cref="Kind"/></c> from road <see cref="From"/> into road
+/// <see cref="To"/>, both ending at <see cref="At"/>; e.g. <c>no_right_turn_on_red</c> (#2231 reads it as the from-arm's
+/// <c>NoTurnOnRedSign</c>), <c>no_left_turn</c>.
+/// </summary>
+public sealed class DesignRestriction
+{
+    public string Id { get; set; } = "";
+    public DesignPoint At { get; set; }
+    public string From { get; set; } = "";
+    public string To { get; set; } = "";
+    public string Kind { get; set; } = "";
 }
 
 /// <summary>An OSM crossing node on a road, metres from its first point: <c>crossing=KIND</c> (<c>zebra</c>, <c>marked</c>, <c>unmarked</c>, <c>traffic_signals</c>, <c>uncontrolled</c>).</summary>

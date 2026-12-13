@@ -4,7 +4,10 @@
 # Ontario, starting with London: the first region outside Europe (G3)
 
 Issue: #2183, under #1443 (G3 "Data only" in `docs/plans/global-tiling.md`). Status: **P0 done** (2026-12-11: data on
-`E:/UnitSportSwitzerland/data/ontario/`, numbers and the look survey in #2183); P1 next, nothing built.
+`E:/UnitSportSwitzerland/data/ontario/`, numbers and the look survey in #2183); **P1 done** (2026-12-12, #2195:
+leaves anywhere on Earth, HRDEM windows, `--at lat,lon`; walked and driven on London's bare ground;
+`docs/notes/tools/geo-sources.md`); **P3 done** (2026-12-12, #2218: buildings, cover, water, canopy trees and fields;
+`docs/notes/tools/geo-buildings.md`, `geo-cover.md`); P2 next.
 
 ## Goal
 
@@ -23,6 +26,12 @@ source, rule, sign and house is Swiss.
 | Road geometry | **OSM is the primary source.** OSM ways become the road network directly, and RoadGen networks them with its usual rules. The same path works anywhere on Earth, which is what G3 is for. The Ontario Road Network (ORN) is only a later check on lanes and speeds. |
 | Ground | **NRCan HRDEM 1 m**: ground and surface models, COGs in a STAC catalogue. Ontario's 0.5 m lidar DTM fills HRDEM's gaps. A 30 m model (NRCan MRDEM, or Copernicus GLO-30) covers the rest of the province. |
 | Ontario content in the first slice | **The full Ontario look and rules in slice 1**, not data only: all-way stops, far-side signal heads, right turn on red for AI drivers (and the related rules), Ontario signs and markings, Ontario houses and street furniture. |
+| Untagged tertiary/residential junctions (P5, 2026-12-12) | **Two-way stops are inferred**: stop signs on the residential arms of untagged tertiary/residential junctions; the tertiary road has priority. P5 checks a sample on Street View first and reports the share it got right. |
+| Shipping London (2026-12-12) | **London ships once the slice looks done** (end of P7): until then its leaves stay behind `--leaves`; then they go into D:'s terrain, the server and a release, with a way there (map, teleport). The bar then holds on `main` without dev flags. |
+| Reference manuals (2026-12-12) | **Markings, signs and signals follow the Canadian and Ontario manuals**, as the Swiss ones follow SSV/VSS: TAC's MUTCDC (Manual of Uniform Traffic Control Devices for Canada), and above all the **Ontario Traffic Manual** (OTM): Book 11 for pavement markings, Book 12 for signals, Books 5–6 for regulatory and warning signs, Book 15 for pedestrian crossings and PXOs. Rules come from Ontario's Highway Traffic Act (all-way stops, right turn on red). Where a manual is paywalled, use the freely published OTM books and drawings, the way `swiss-lsa-sources` stands in for VSS. Every dimension (line widths, dash/gap lengths, stop-bar setback, head heights, sign sizes) is cited to its book and section in the note or code comment. |
+| Ontario signal heads and phases (2026-12-13, the user, from the MTO Driver's Handbook "Traffic lights") | **Heads only hung over the road on the far side** (mast arm or span wire), **none on the poles**. **Two heads per approach**, whatever the lane count, spread over the approach's lanes (one over each half). **Most junctions are permissive only**: one green-ball phase per road, lefts yield. **A protected left phase only at big junctions**: left-turn lanes and at least two through lanes on every approach. There a leading dual left (red ball + green left arrow on both sides, then red ball + amber arrow) comes before the permissive through phase. **One-direction advance** (green ball + green arrow for one direction, the other on red) is also used. The arrow is a **4th section under the ball** (off, amber or green), **on the left head only** for a left arrow and **on the right head only** for a right arrow; no separate left-turn heads. **Protected lefts are always leading, never lagging**: with the arrow sharing the through head, a lagging left would create a yellow trap (one side's ball turns amber while the opposing through still runs). A lagging left is allowed only where an approach has its own full left-arrow head. |
+| London's BRT junctions (2026-12-13, the user) | **Where an approach has a centre-running bus lane, the lefts are protected only**: full left-arrow heads (their own 3-section arrow head), lefts go on the green arrow and wait on the red arrow, no permissive left; lagging lefts are allowed there. **Transit signals** for the bus lane are two normal heads close together with a "TRANSIT SIGNAL" plaque. **Found from OSM**: a divided road (one-way carriageways) whose `bus:lanes` has its leftmost lane `designated` is centre-running. In the London box that is Highbury Avenue North (the East London Link, `bus:lanes=designated\|yes\|yes\|yes` with `turn:lanes=none\|left\|none\|none`). King St, Queens Ave and Ridout St carry kerb-side bus lanes (rightmost `designated`), which keep the ordinary rules. |
+| The trailer (2026-12-12) | **After P1–P7** (P8 comes later): a **60–90 s** trailer made in the game's trailer studio. Flyovers of London, the Thames and downtown; an all-way stop and a right on red; LTC buses; title cards for Canada / Ontario / London; the game's own music. An MP4 for the user. |
 
 Proposed, not yet agreed (decided in the phase that needs it, and asked if it is a big call):
 - The **rules profile** is decided by the build and stored in the leaves, never looked up from a map at runtime
@@ -84,11 +93,13 @@ WorldCover), ODbL (OSM). Every one of them goes into the in-game credits
 
 ## The first slice's area
 
-**London core, about 10 × 10 km**: 42.94–43.03° N, 81.31–81.19° W. It holds downtown, the forks of the Thames,
-Western University, Old East Village, the Highbury Avenue expressway along the east edge and the first farm fields
-to the north-east. Highway 401 and its Highbury interchange lie just outside, 0.5–1 km south-east (42.93 N): the
-south edge would have to move to 42.925 N for them. Fanshawe Lake is 1.3 km north-east of the box. About 280 level-14 leaves, about 30 MB of heights. Sizes of each download are stated before it
-starts (`MapSetup`'s rule, #1580).
+**London core, about 10 × 12 km**: 42.925–43.03° N, 81.31–81.19° W. It holds downtown, the forks of the Thames,
+Western University, Old East Village, the Highbury Avenue expressway along the east edge, the first farm fields
+to the north-east, and (with the south edge at 42.925 N, set in P1) Highway 401 and its Highbury interchange.
+Fanshawe Lake is 1.3 km north-east of the box. **428 level-14 leaves in 4 work frames, 49.8 MB of heights**
+(measured in P1, #2195: whole leaves, so the leaves reach past the box by up to a leaf); the HRDEM windows under it
+(DTM and DSM, 1 m, with a 1.5 km margin) are 1.9 GB. Sizes of each download are stated before it starts
+(`MapSetup`'s rule, #1580).
 
 ## Phases
 
@@ -226,6 +237,11 @@ order below, except where marked as parallel.
   stands is computed from it, as `LocalHours` does for `/time`.
 - Done when: a leaf knows its profile, the London HUD shows Toronto time, and nothing in Switzerland changed
   (coords tier and refshots against a `main` baseline, `general/regression-net`).
+- **Status: done** (#2216, PR #2219, 2026-12-12). The table and how a phase adds its column: `world/rules-profile`.
+  Leaf head byte 10 holds the profile (old leaves Switzerland); `--cube-profiles` stamps it from
+  `ontario-admin4.json` (on E:, cut from OSM); Toronto time through `CivilZone` rules, not `TimeZoneInfo`. Only the
+  zone has behaviour; P5/P6 give the other columns theirs. P2's `OsmSpeed` Ontario defaults should read
+  `RulesProfile.Ontario.Speeds`. The bus night thinning stays on the Swiss hour until P7's timetables.
 
 ### P5 Ontario driving rules (after P2 and P4; coordinated with #2062)
 
@@ -321,6 +337,10 @@ Every new model is in the model viewer (`[Showcase]`), checked with `--models`. 
 - Checks: model viewer shots; downtown and suburb refshots; parity of the Swiss look (Cartoon refshots on `main`'s
   baseline: no change in Switzerland).
 - Done when: the user looks at London and recognises an Ontario city, from shots and a playtest.
+- **Status, buildings (P6b)**: built (#2226, PR #2227, 2026-12-12): 15 styles picked by use, storeys, plan and year,
+  years from OSM `start_date` or the lot pattern (`tools/geo-eras`), shader facades (brick, clapboard, sash and
+  casement windows, no shutters), porches, dormers and garage doors at the main door (`terrain/ontario-houses`);
+  Swiss Cartoon refshots unchanged. Waits on the user's look at London and a playtest.
 
 ### P7 Living city (after P5 and P6)
 

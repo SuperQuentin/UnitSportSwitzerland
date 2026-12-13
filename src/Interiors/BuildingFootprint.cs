@@ -112,6 +112,9 @@ public sealed record Footprint(
     /// </summary>
     public IReadOnlyList<DoorSpot> Extra { get; init; } = Array.Empty<DoorSpot>();
 
+    /// <summary>The shop the region's map names in this building (#2229, <see cref="ShopPoints"/>); None where it names none.</summary>
+    public Loot.ShopType OsmShop { get; init; }
+
     /// <summary>Every door of the building, the main one first.</summary>
     public IEnumerable<DoorSpot> Doors => Extra.Count == 0 ? [Door] : Extra.Prepend(Door);
 
@@ -157,10 +160,15 @@ public static class BuildingFootprint
     /// <summary>
     /// A building's shop (#273), the same pure function of the tile as <see cref="IsBank"/>, so the
     /// server's plan (<see cref="InteriorLayout.Shop"/>) and every client's door sign agree.
-    /// <paramref name="rural"/>: its tile is countryside (<see cref="Loot.ShopTables.IsRural"/>).
+    /// <paramref name="rural"/>: its tile is countryside (<see cref="Loot.ShopTables.IsRural"/>). A shop the map names in it
+    /// (#2229, <see cref="Footprint.OsmShop"/>) decides what a shop building sells; it makes no shop of a building the hash
+    /// would not (a house, a bank).
     /// </summary>
-    public static Loot.ShopType ShopOf(Footprint fp, bool rural) =>
-        Loot.ShopTables.TypeFor(fp.Key.ToString(), fp.Kind, fp.Width * fp.Depth, IsBank(fp), rural);
+    public static Loot.ShopType ShopOf(Footprint fp, bool rural)
+    {
+        var drawn = Loot.ShopTables.TypeFor(fp.Key.ToString(), fp.Kind, fp.Width * fp.Depth, IsBank(fp), rural);
+        return drawn != Loot.ShopType.None && fp.Kind == BuildingKind.Commercial && fp.OsmShop != Loot.ShopType.None ? fp.OsmShop : drawn;
+    }
 
     /// <summary>Rooms need somewhere to stand; a 1.5 m shed is still entered, as a 3 m box.</summary>
     public const float MinSide = 3.0f;
@@ -923,6 +931,7 @@ public static class BuildingFootprint
             Mathf.Clamp(width2, MinSide, MaxSide), Mathf.Clamp(depth2, MinSide, MaxSide), door)
         {
             Extra = extras,
+            OsmShop = map.OsmShopOf(index),
         };
 
         // ---- doors of their own (#1292): each shop unit's and each dining venue's -------------------

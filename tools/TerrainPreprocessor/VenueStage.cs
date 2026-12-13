@@ -152,7 +152,8 @@ public static class VenueStage
         return 0;
     }
 
-    private static VenueRecord Record(string osm, Dictionary<string, string> t, double e, double n) =>
+    /// <summary>A venue row from its OSM tags, at E/N (the geo stage's rows give 0 and their <c>Geo</c>, #2229).</summary>
+    internal static VenueRecord Record(string osm, Dictionary<string, string> t, double e, double n) =>
         new(osm, KindOf(t), Math.Round(e, 1), Math.Round(n, 1), VenueFix.Raw, FlagsOf(t), CountOf(t), CuisineOf(t),
             t.GetValueOrDefault("name") ?? "");
 

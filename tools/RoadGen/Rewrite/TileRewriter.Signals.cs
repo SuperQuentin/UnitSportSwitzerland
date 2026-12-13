@@ -593,6 +593,7 @@ public static partial class TileRewriter
 
             string? canton = cantons?.CodeAt(junction.Centre.X, junction.Centre.Y);
             bool amber = PedestrianAmber(canton);
+            var timing = Plane.Rules(Plane.TileAt(junction.Centre.X, junction.Centre.Y)).Timing;   // #2231
             uint seed = (uint)(long)Math.Round(junction.Centre.X) * 73856093u ^ (uint)(long)Math.Round(junction.Centre.Y) * 19349663u;
             // riders may turn right on red (the user's rule, #711: SSV Art. 69a, signal 5.18) where the street directly on the right
             // has a bike lane or path on the side they join and the approach gives them a line of their own
@@ -613,7 +614,7 @@ public static partial class TileRewriter
                 arms[a] = arms[a] with { BikeRightOnRed = true };
                 stats.BikeRightOnRed++;
             }
-            var signalPlan = SignalPlan.Build(arms, seed, amber);
+            var signalPlan = SignalPlan.Build(arms, seed, amber, timing: timing);
             // layout (a) only where the plan gives the kerbside bike lane a phase with the right arrow
             // red; else the weave must come before the line: layout (b), and the plan again (#351)
             for (bool forced = true; forced;)
@@ -625,7 +626,7 @@ public static partial class TileRewriter
                     lanes.BikeBetween = lanes.Forced = true;
                     arms[index] = arms[index] with { BikeSignal = false };
                     stats.BikeSignals--;
-                    signalPlan = SignalPlan.Build(arms, seed, amber);
+                    signalPlan = SignalPlan.Build(arms, seed, amber, timing: timing);
                     forced = true;
                     break;
                 }
@@ -635,7 +636,7 @@ public static partial class TileRewriter
             {
                 stats.BikeSignals -= arms.Count(a => a.BikeSignal);
                 for (int a = 0; a < arms.Count; a++) arms[a] = arms[a] with { BikeSignal = false };
-                signalPlan = SignalPlan.Build(arms, seed, amber);
+                signalPlan = SignalPlan.Build(arms, seed, amber, timing: timing);
             }
             if (signalPlan.Validate() is { Count: > 0 } errors)
             {

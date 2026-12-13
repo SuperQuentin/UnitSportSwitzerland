@@ -24,6 +24,14 @@ public sealed class GridUnits : IUnits
     public double AngleDeg { get; }
     public double CellM { get; }
 
+    /// <summary>
+    /// The rules profile every cell's roads are built under (#2228: a design's <c>rules</c>, so a design drawn for Ontario plans its stops,
+    /// turns on red and markings as Ontario's); Switzerland by default.
+    /// </summary>
+    public RulesProfileId Profile { get; init; } = RulesProfileId.Switzerland;
+
+    public RulesProfile Rules(TileId id) => RulesProfile.Of(Profile);
+
     private readonly double _cos, _sin;
 
     public GridUnits(double originX, double originY, double angleDeg, double cellM)

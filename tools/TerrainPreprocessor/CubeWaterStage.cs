@@ -28,7 +28,7 @@ namespace UnitSport.Tools.Preprocessor;
 /// </list>
 ///
 /// <code>
-/// --cube-water --cube-out REGION [--bathy DIR] [--cube-temp DIR] [--jobs N]
+/// --cube-water --cube-out REGION [--bathy DIR] [--cube-temp DIR] [--jobs N] [--water-max-depth M]
 /// </code>
 /// </summary>
 public static class CubeWaterStage
@@ -114,6 +114,7 @@ public static class CubeWaterStage
         string? region = null, temp = null, bathyDir = null;
         int jobs = Math.Max(1, Environment.ProcessorCount / 2);
         CubeKey? debug = null;
+        double maxDepthCap = double.PositiveInfinity;
         for (int i = 0; i < args.Count; i++)
         {
             switch (args[i])
@@ -122,6 +123,9 @@ public static class CubeWaterStage
                 case "--cube-out": region = args[++i]; break;
                 case "--cube-temp": temp = args[++i]; break;
                 case "--bathy": bathyDir = args[++i]; break;
+                // the deepest any synthetic bed gets (#2218: London's Thames is a shallow river, a metre or two in summer,
+                // where the rule by area would give its 2 km² 9 m; the rule's channel profile still shapes it)
+                case "--water-max-depth": maxDepthCap = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
                 case "--jobs": jobs = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
                 // one leaf solved and described, nothing written (a check)
                 case "--cube-water-debug": debug = CubeKey.Parse(args[++i]); break;
@@ -197,7 +201,7 @@ public static class CubeWaterStage
         }
         foreach (var b in bodies.Values)
         {
-            b.MaxDepth = WaterBed.MaxDepthForArea(b.AreaM2);
+            b.MaxDepth = Math.Min(WaterBed.MaxDepthForArea(b.AreaM2), maxDepthCap);
             b.SurveyLevel = b.ModeLevel();
         }
         var rootOf = new int[total + 1];
@@ -232,7 +236,7 @@ public static class CubeWaterStage
         }
 
         // ---- C: beds and levels, frame by frame -----------------------------------------------------------
-        var driver = new FrameDriver(leaves, 0, SwissSeaLevel.Instance, heights.FrameLevel);
+        var driver = new FrameDriver(leaves, 0, heights.SeaLevel, heights.FrameLevel);
         var writer = new LeafWriter(region, driver.FrameLevel, [LeafKind.Heights, LeafKind.Water], [LatticeKind.Heights, LatticeKind.Water]);
         var bodyLock = new object();
         long seamSamples = 0, seamCopied = 0, wetAll = 0, surveyedAll = 0, filledAll = 0;
@@ -337,7 +341,7 @@ public static class CubeWaterStage
         }
         if (!any && !hadWater)
             return gaps ? new LeafData { S = new LeafSummary { Key = key, Cells = n }, Wet = wet, SurfaceCm = Array.Empty<int>() } : null;
-        var t = new LeafTransform(new WorkFrame(key.AncestorAt(heights.FrameLevel), SwissSeaLevel.Instance), key, tile.Bits);
+        var t = new LeafTransform(new WorkFrame(key.AncestorAt(heights.FrameLevel), heights.SeaLevel), key, tile.Bits);
         var surface = new int[side * side];
         for (int j = 0; j <= n; j++)
             for (int i = 0; i <= n; i++)
