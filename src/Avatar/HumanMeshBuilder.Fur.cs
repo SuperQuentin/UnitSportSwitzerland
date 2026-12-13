@@ -215,6 +215,9 @@ public static partial class HumanMeshBuilder
         private static readonly float[] EarBlade = [0f, 0.9f, 0.4f, 1f, 0.75f, 0.7f, 0.95f, 0.36f, 1f, 0.2f];
         private static readonly float[] EarHorn = [0f, 1f, 0.35f, 0.78f, 0.7f, 0.5f, 0.92f, 0.3f, 1f, 0.2f];
 
+        private static readonly float[] EarIbex = [0f, 1f, 0.08f, 0.96f, 0.17f, 0.92f, 0.26f, 0.88f, 0.35f, 0.82f, 0.44f, 0.76f, 0.53f, 0.68f, 0.62f, 0.6f, 0.71f, 0.5f, 0.8f, 0.4f, 0.89f, 0.3f, 1f, 0.16f];
+        private static readonly float[] EarHook = [0f, 1f, 0.15f, 0.9f, 0.3f, 0.8f, 0.45f, 0.7f, 0.6f, 0.6f, 0.75f, 0.46f, 0.9f, 0.3f, 1f, 0.16f];
+
         private static EarSpec EarOf(FursuitEars kind) => kind switch
         {
             FursuitEars.Cat => new(0.200f, 38f, 0.115f, 0.075f, 0.030f, 0.34f, -0.05f, 0f, false, EarTri),
@@ -228,6 +231,8 @@ public static partial class HumanMeshBuilder
             FursuitEars.Floppy => new(0.200f, 38f, 0.190f, 0.062f, 0.026f, 1.05f, 0f, 1.05f, true, EarOval),
             FursuitEars.Horse => new(0.200f, 38f, 0.125f, 0.048f, 0.028f, 0.26f, -0.12f, 0f, false, EarTri),
             FursuitEars.Fin => new(0.145f, 22f, 0.150f, 0.060f, 0.012f, 1.20f, 0.35f, 0f, true, EarBlade),
+            FursuitEars.Ibex => new(0.215f, 34f, 0.27f, 0.040f, 0.040f, 0.30f, 0.0f, 0f, false, EarIbex),
+            FursuitEars.Hooked => new(0.215f, 34f, 0.15f, 0.030f, 0.030f, 0.12f, 0.0f, 0f, false, EarHook),
             _ => new(0.200f, 38f, 0.095f, 0.030f, 0.030f, 0.30f, 0.30f, 0f, false, EarHorn),   // Horns
         };
 
@@ -244,7 +249,8 @@ public static partial class HumanMeshBuilder
             // generous by default, most on the kemono's round head
             float size = suit.Factor(Fursuit.Tune.EarSize, 0.5f) * (_fur == 1 ? 1.0f : _fur == 2 ? 0.95f : 0.9f);
             float tilt = (suit.EarTilt - 128) / 128f * 0.6f;
-            bool horns = kind == FursuitEars.Horns;
+            bool arc = kind is FursuitEars.Ibex or FursuitEars.Hooked;
+            bool horns = kind == FursuitEars.Horns || arc;
             var outer = (horns ? suit.Accent : suit.Main).ToColor();
             var inner = suit.Accent.ToColor();
             int n = e.Profile.Length / 2;
@@ -265,9 +271,18 @@ public static partial class HumanMeshBuilder
                 for (int i = 0; i < n; i++)
                 {
                     float t = e.Profile[i * 2];
-                    centres[i] = root + dir * (length * t) - UpAxis * (length * e.Droop * t * t * 0.9f)
-                        + (horns ? -Fwd * (length * 0.5f * t * t) : Vector3.Zero);
+                    if (arc)
+                    {
+                        // a horn swept back along an arc (an ibex's all the way round, a chamois's hooked at the tip), out a little to its side
+                        float a = (kind == FursuitEars.Ibex ? 2.0f * t : 2.1f * t * t) + 0.1f;
+                        float r = length / (kind == FursuitEars.Ibex ? 2.0f : 1.25f);
+                        centres[i] = root + outward * (length * 0.18f * t) + UpAxis * (r * Mathf.Sin(a)) - Fwd * (r * (1f - Mathf.Cos(a)));
+                    }
+                    else
+                        centres[i] = root + dir * (length * t) - UpAxis * (length * e.Droop * t * t * 0.9f)
+                            + (horns ? -Fwd * (length * 0.5f * t * t) : Vector3.Zero);
                     float w = e.Profile[i * 2 + 1];
+                    if (arc && i > 0 && i < n - 1 && (i & 1) == 1) w *= 0.84f;   // the growth rings
                     radii[i] = new Vector2(width * w, thick * (0.55f + 0.45f * w));
                 }
                 // a hanging ear and a fin are wide along the head's length, thin across it
