@@ -62,14 +62,35 @@ public static class RampPlanner
     /// so each block a span's records fall in sees all of it.
     /// </summary>
     public const double SpanReach = 800;
+    /// <summary>
+    /// The shortest full lane a fork's added lane keeps when the roads around it are too short for the whole of it (#2269), m;
+    /// shorter and the node keeps its fork gore.
+    /// </summary>
+    public const double ForkMinParallel = 30;
+
+    /// <summary>An added lane's lengths, m: an exit's taper and full lane before G; an entrance's solid stretch, full lane and taper past G.</summary>
+    internal readonly record struct Lengths(double ExitTaper, double ExitParallel, double EntrySolid, double EntryParallel, double EntryTaper);
+    /// <summary>A ramp at a carriageway (SN 640 261, ASTRA 15002 Abb. 6.4).</summary>
+    internal static readonly Lengths CarriagewayLane = new(ExitTaper, ExitParallel, EntrySolid, EntryParallel, EntryTaper);
+    /// <summary>Two ramps or a ramp and a branch meeting at a fork whose lanes do not add up (#2269; sources in the note).</summary>
+    internal static readonly Lengths ForkLane = new(ForkExitTaper, ForkExitParallel, ForkEntrySolid, ForkEntryParallel, ForkEntryTaper);
+    /// <summary>
+    /// A split: the road widens to two lanes 150 m before G after a 60 m taper (RAA 2008 AR 1; no Swiss rule is free). A merge:
+    /// both lanes run on from G (ASTRA 11001 6.2.4: the two-lane profile from G), the solid line 100 m and the full lane to 400 m
+    /// (ASTRA 11001 Abb. 35's 100 + 300 m), then a 60 m taper (RAA 2008 ER 1), all as far as the road after the merge allows.
+    /// </summary>
+    public const double ForkExitTaper = 60, ForkExitParallel = 150, ForkEntrySolid = 100, ForkEntryParallel = 400, ForkEntryTaper = 60;
 
     public sealed class Stats
     {
         public int Exits, Entrances, Weaves, LeftHand, Structure, TwoLane, Unattached, Blocked, NoRoom, CapsCrossed, Chevrons, Strips;
+        /// <summary>Forks whose lanes do not add up (#2269): merges and splits given an added lane, and those too short for one.</summary>
+        public int ForkMerges, ForkSplits, ForkShort;
         public double LaneM;
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
-            $"    motorway ramps (#2192): {Exits:N0} exits and {Entrances:N0} entrances with their lanes ({LaneM / 1000:F2} km of added lane, {Strips:N0} strip pieces), {Weaves:N0} joined into weaving lanes, {Chevrons:N0} gore chevrons, {CapsCrossed:N0} caps crossed by the carriageway's lines; left as they were: left-hand {LeftHand:N0}, at a bridge or tunnel {Structure:N0}, three lanes or more {TwoLane:N0}, over another road {Blocked:N0}, no room on the carriageway {NoRoom:N0}; ramp ends meeting no carriageway {Unattached:N0}\n");
+            $"    motorway ramps (#2192): {Exits:N0} exits and {Entrances:N0} entrances with their lanes ({LaneM / 1000:F2} km of added lane, {Strips:N0} strip pieces), {Weaves:N0} joined into weaving lanes, {Chevrons:N0} gore chevrons, {CapsCrossed:N0} caps crossed by the carriageway's lines; left as they were: left-hand {LeftHand:N0}, at a bridge or tunnel {Structure:N0}, three lanes or more {TwoLane:N0}, over another road {Blocked:N0}, no room on the carriageway {NoRoom:N0}; ramp ends meeting no carriageway {Unattached:N0}\n"
+            + $"    merge and split lanes (#2269): {ForkMerges:N0} merges and {ForkSplits:N0} splits whose lanes do not add up given an added lane (counted with the entrances and exits above); too short for one {ForkShort:N0}\n");
     }
 
     // ---- a carriageway as one line through the caps ----------------------------------------------------------------------------
@@ -84,6 +105,8 @@ public static class RampPlanner
         public readonly List<RoadSegment> Pieces = new();
         public RoadClass Class;
         public double Half, LaneRight, Lane, Shoulder, EdgeWidth;
+        /// <summary>The added lanes' lengths along this carriageway.</summary>
+        public Lengths L = CarriagewayLane;
         public double Length => S[^1];
 
         /// <summary>A line through these points (consecutive duplicates dropped) with its stations and per-vertex right normals.</summary>
@@ -230,37 +253,15 @@ public static class RampPlanner
         for (int i = 0; i < n; i++)
         {
             if (seen[i] || (prev[i] >= 0 && !IsCycleHead(i, prev))) continue;
-            var c = new Chain();
-            var first = carriageways[i];
-            var (half, laneRight, lane, _) = Layout(first);
-            c.Class = first.Class;
-            c.Half = half;
-            c.LaneRight = laneRight;
-            c.Lane = lane;
-            c.Shoulder = RoadCrossSection.Shoulder(first.Class);
-            c.EdgeWidth = PaintEmitter.HighSpeedEdge(first.Class);
+            var pieces = new List<RoadSegment>();
+            var lines = new List<List<(double X, double Y, double Z)>>();
             for (int k = i; k >= 0 && !seen[k]; k = next[k])
             {
                 seen[k] = true;
-                c.Pieces.Add(carriageways[k]);
-                var list = pts[k];
-                for (int q = 0; q < list.Count; q++)
-                {
-                    if (c.P.Count > 0 && Dist(c.P[^1], list[q]) < 1e-3) continue;
-                    if (c.P.Count > 0) c.EdgeSeg.Add(q == 0 ? null : carriageways[k]);   // the first edge into a piece crosses its cap
-                    c.S.Add(c.P.Count == 0 ? 0 : c.S[^1] + Dist(c.P[^1], list[q]));
-                    c.P.Add(list[q]);
-                }
+                pieces.Add(carriageways[k]);
+                lines.Add(pts[k]);
             }
-            if (c.P.Count < 2) continue;
-            for (int q = 0; q < c.P.Count; q++)
-            {
-                var a = c.P[Math.Max(0, q - 1)];
-                var b = c.P[Math.Min(c.P.Count - 1, q + 1)];
-                double fx = b.X - a.X, fz = b.Z - a.Z, l = Math.Sqrt(fx * fx + fz * fz);
-                c.N.Add(l < 1e-9 ? (0, 1) : (-fz / l, fx / l));
-            }
-            chains.Add(c);
+            if (Through(pieces, lines, carriageways[i]) is { } c) chains.Add(c);
         }
         return chains;
 
@@ -279,6 +280,161 @@ public static class RampPlanner
         }
     }
 
+    /// <summary>One line through these pieces in travel order (null when it has under two points), with <paramref name="layout"/>'s lanes.</summary>
+    private static Chain? Through(IReadOnlyList<RoadSegment> pieces, IReadOnlyList<List<(double X, double Y, double Z)>> pts, RoadSegment layout)
+    {
+        var c = new Chain();
+        var (half, laneRight, lane, _) = Layout(layout);
+        c.Class = layout.Class;
+        c.Half = half;
+        c.LaneRight = laneRight;
+        c.Lane = lane;
+        c.Shoulder = RoadCrossSection.Shoulder(layout.Class);
+        c.EdgeWidth = PaintEmitter.HighSpeedEdge(layout.Class);
+        for (int k = 0; k < pieces.Count; k++)
+        {
+            c.Pieces.Add(pieces[k]);
+            var list = pts[k];
+            for (int q = 0; q < list.Count; q++)
+            {
+                if (c.P.Count > 0 && Dist(c.P[^1], list[q]) < 1e-3) continue;
+                if (c.P.Count > 0) c.EdgeSeg.Add(q == 0 ? null : pieces[k]);   // the first edge into a piece crosses its cap
+                c.S.Add(c.P.Count == 0 ? 0 : c.S[^1] + Dist(c.P[^1], list[q]));
+                c.P.Add(list[q]);
+            }
+        }
+        if (c.P.Count < 2) return null;
+        for (int q = 0; q < c.P.Count; q++)
+        {
+            var a = c.P[Math.Max(0, q - 1)];
+            var b = c.P[Math.Min(c.P.Count - 1, q + 1)];
+            double fx = b.X - a.X, fz = b.Z - a.Z, l = Math.Sqrt(fx * fx + fz * fz);
+            c.N.Add(l < 1e-9 ? (0, 1) : (-fz / l, fx / l));
+        }
+        return c;
+    }
+
+    // ---- forks whose lanes do not add up (#2269) ---------------------------------------------------------------------------
+
+    private static bool IsForkRoad(RoadSegment s) =>
+        s.Class is RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp && s.Attributes.OneWay != 0 && s.PointCount >= 2
+        && (s.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) == 0 && s.Surface == RoadSurface.Paved;
+
+    /// <summary>How far a fork's carriageway is followed past its two roads, each way, at most, m (an added lane's length and more).</summary>
+    private const double ForkRun = 500;
+
+    /// <summary>
+    /// Where two one-way roads merge into one, or one splits into two, and the lanes do not add up (two 1-lane ramps becoming one
+    /// lane, a 1-lane branch splitting in two): the roads do not meet at a point, as TLM draws them. The left road and the single
+    /// one are one carriageway, and the right road joins it as an entrance (its lane running on beside the carriageway, then
+    /// tapering) or leaves it as an exit (the carriageway widening to two lanes before the split), with
+    /// <see cref="ForkLane"/> lengths. Ramp ends already attached to a carriageway (<paramref name="attached"/>) are left alone.
+    /// </summary>
+    private static IEnumerable<(Chain Chain, Attachment A)> ForkLanes(List<RoadSegment> segments, HashSet<(RoadSegment, bool)> attached, Stats stats)
+    {
+        var roads = segments.Where(IsForkRoad).ToList();
+        var pts = roads.Select(Travel).ToList();
+        int n = roads.Count;
+        double cos = Math.Cos(ForkPlanner.ForkTurnDeg * Math.PI / 180), cosRun = Math.Cos(ChainTurnDeg * Math.PI / 180);
+        var near = new List<int>(4);
+        for (int u = 0; u < n; u++)
+            foreach (bool split in new[] { true, false })
+            {
+                // a split: two roads start where u ends; a merge: two end where u starts (ForkPlanner's rule)
+                var node = split ? pts[u][^1] : pts[u][0];
+                var (fx, fz) = Heading(pts[u], split);
+                near.Clear();
+                for (int j = 0; j < n; j++)
+                {
+                    if (j == u) continue;
+                    var q = split ? pts[j][0] : pts[j][^1];
+                    double dx = q.X - node.X, dz = q.Z - node.Z, d = Math.Sqrt(dx * dx + dz * dz);
+                    double along = (dx * fx + dz * fz) * (split ? 1 : -1), lat = Math.Abs(dx * -fz + dz * fx);
+                    if (d > ForkPlanner.ForkReach || along < -2 || lat > (roads[u].Width + roads[j].Width) * 0.5 + ForkPlanner.ForkSide) continue;
+                    var (gx, gz) = Heading(pts[j], !split);
+                    if (gx * fx + gz * fz < cos) continue;
+                    near.Add(j);
+                }
+                if (near.Count != 2) continue;
+                double Side(int j)
+                {
+                    var p = ForkPlanner.AtFromNode(pts[j], split, ForkPlanner.SideProbe);
+                    return (p.X - node.X) * -fz + (p.Z - node.Z) * fx;   // + right of travel
+                }
+                int l = Side(near[0]) <= Side(near[1]) ? near[0] : near[1], r = l == near[0] ? near[1] : near[0];
+                if (Layout(roads[l]).Lanes + Layout(roads[r]).Lanes <= Layout(roads[u]).Lanes) continue;   // they add up: ForkPlanner's gore
+                if (attached.Contains((roads[r], split))) continue;
+                if (Layout(roads[r]).Lanes > 2) { stats.TwoLane++; continue; }
+
+                // the carriageway: the left road and u, followed on each way
+                var line = split ? new List<int> { u, l } : new List<int> { l, u };
+                Follow(line, back: true);
+                Follow(line, back: false);
+                var chain = Through(line.Select(k => roads[k]).ToList(), line.Select(k => pts[k]).ToList(), roads[u]);
+                if (chain is null) continue;
+                chain.L = ForkLane;
+                double sNode = chain.Project(node.X, node.Z).S;
+                var a = Attach(chain, roads[r], pts[r], split, sNode);
+                if (a is null || !Fit(chain, a)) { stats.ForkShort++; continue; }
+                a.Fork = true;
+                if (split) stats.ForkSplits++;
+                else stats.ForkMerges++;
+                yield return (chain, a);
+            }
+
+        // the one road running on from the line's first (last) piece, a few pieces up to ForkRun
+        void Follow(List<int> line, bool back)
+        {
+            double run = 0;
+            for (int guard = 0; guard < 8 && run < ForkRun; guard++)
+            {
+                int at = back ? line[0] : line[^1];
+                var end = back ? pts[at][0] : pts[at][^1];
+                var (hx, hz) = Heading(pts[at], !back);
+                int best = -1;
+                double bestD = double.MaxValue;
+                for (int j = 0; j < n; j++)
+                {
+                    if (line.Contains(j)) continue;
+                    var q = back ? pts[j][^1] : pts[j][0];
+                    double dx = q.X - end.X, dz = q.Z - end.Z, d = Math.Sqrt(dx * dx + dz * dz);
+                    double along = (dx * hx + dz * hz) * (back ? -1 : 1), off = Math.Abs(dx * -hz + dz * hx);
+                    if (d > ChainGap || along < -1 || off > ChainOffLine + d * 0.05) continue;
+                    var (gx, gz) = Heading(pts[j], back);
+                    if (gx * hx + gz * hz < cosRun) continue;
+                    if (d < bestD) { bestD = d; best = j; }
+                }
+                if (best < 0) return;
+                if (back) line.Insert(0, best);
+                else line.Add(best);
+                for (int i = 1; i < pts[best].Count; i++) run += Dist(pts[best][i - 1], pts[best][i]);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Shortens a fork's full lane so the added lane stays on its carriageway's line; false when even
+    /// <see cref="ForkMinParallel"/> does not fit.
+    /// </summary>
+    private static bool Fit(Chain c, Attachment a)
+    {
+        if (a.Exit)
+        {
+            double over = 1 - a.From;
+            if (over <= 0) return true;
+            if (a.FullTo - (a.Full + over) < ForkMinParallel) return false;
+            a.Full += over;
+            a.From += over;
+            return true;
+        }
+        double past = a.To - (c.Length - 1);
+        if (past <= 0) return true;
+        if (a.FullTo - past - a.Full < c.L.EntrySolid + ForkMinParallel) return false;
+        a.FullTo -= past;
+        a.To -= past;
+        return true;
+    }
+
     // ---- attachments -------------------------------------------------------------------------------------------------------
 
     private sealed class Attachment
@@ -286,6 +442,8 @@ public static class RampPlanner
         public required Chain Chain;
         public required RoadSegment Ramp;
         public bool Exit;
+        /// <summary>A fork's added lane (#2269), not a ramp at a carriageway.</summary>
+        public bool Fork;
         /// <summary>The ramp's first (exit) or last (entrance) metre on the chain, and the nose G.</summary>
         public double End, G;
         /// <summary>The gore's outer outline (the ramp's left edge line) as (s, t) from G to P, and the ramp's paved left edge from End to P.</summary>
@@ -371,9 +529,9 @@ public static class RampPlanner
     {
         var widening = new Widening();
         var carriageways = segments.Where(IsCarriageway).ToList();
-        if (carriageways.Count == 0) return widening;
         var chains = Chains(carriageways);
         var byChain = chains.ToDictionary(c => c, _ => new List<Attachment>());
+        var attached = new HashSet<(RoadSegment, bool)>(new EndComparer());
         double cosAttach = Math.Cos(AttachTurnDeg * Math.PI / 180);
 
         foreach (var ramp in segments)
@@ -401,8 +559,13 @@ public static class RampPlanner
                 var a = Attach(on, ramp, rp, exit, at.S);
                 if (a is null) { stats.NoRoom++; continue; }
                 byChain[on].Add(a);
+                attached.Add((ramp, exit));
             }
         }
+
+        // forks and merges whose lanes do not add up (#2269): the right road leaves (joins) the left one's line with its lane
+        foreach (var (chain, a) in ForkLanes(segments, attached, stats))
+            byChain[chain] = [a];
 
         var index = new Clearance(segments);
         foreach (var (chain, list) in byChain)
@@ -416,7 +579,7 @@ public static class RampPlanner
                 return false;
             });
             if (exits is not null)
-                foreach (var a in list.Where(a => a.Exit))
+                foreach (var a in list.Where(a => a.Exit && !a.Fork))
                 {
                     var at = chain.At(a.From);
                     var g = chain.Off(a.G, OuterStroke(chain));
@@ -436,6 +599,13 @@ public static class RampPlanner
             foreach (var span in spans) Emit(chain, span, paint, areas, allPaint, stats, widening);
         }
         return widening;
+    }
+
+    /// <summary>A ramp end, by reference (segments of equal value are still two roads).</summary>
+    private sealed class EndComparer : IEqualityComparer<(RoadSegment Seg, bool Exit)>
+    {
+        public bool Equals((RoadSegment Seg, bool Exit) x, (RoadSegment Seg, bool Exit) y) => ReferenceEquals(x.Seg, y.Seg) && x.Exit == y.Exit;
+        public int GetHashCode((RoadSegment Seg, bool Exit) e) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(e.Seg) * 2 + (e.Exit ? 1 : 0);
     }
 
     /// <summary>A lane may run on from an entrance into a later exit (weaving); never from an exit into anything.</summary>
@@ -511,16 +681,16 @@ public static class RampPlanner
         if (exit)
         {
             a.FullTo = a.G;
-            a.Full = a.G - ExitParallel;
-            a.From = a.Full - ExitTaper;
+            a.Full = a.G - c.L.ExitParallel;
+            a.From = a.Full - c.L.ExitTaper;
             a.To = a.End;
         }
         else
         {
             a.From = a.End;
             a.Full = a.G;
-            a.FullTo = a.G + EntryParallel;
-            a.To = a.FullTo + EntryTaper;
+            a.FullTo = a.G + c.L.EntryParallel;
+            a.To = a.FullTo + c.L.EntryTaper;
         }
         return a;
     }
@@ -658,8 +828,8 @@ public static class RampPlanner
             else Line(c, paint, a.From, a.G, _ => MainEdgeLine(c), edgeW, 0, 0);
         }
         // between the through lane and the added one
-        double lineFrom = first.Exit ? first.From : first.G + EntrySolid, lineTo = last.Exit ? last.G : last.FullTo;
-        if (!first.Exit) Line(c, paint, first.G, first.G + EntrySolid, _ => MainEdgeLine(c), edgeW, 0, 0);   // the acceleration area: no lane change yet
+        double lineFrom = first.Exit ? first.From : first.G + c.L.EntrySolid, lineTo = last.Exit ? last.G : last.FullTo;
+        if (!first.Exit) Line(c, paint, first.G, first.G + c.L.EntrySolid, _ => MainEdgeLine(c), edgeW, 0, 0);   // the acceleration area: no lane change yet
         if (weave)
             Line(c, paint, lineFrom, lineTo, _ => c.LaneRight + DoubleStroke * 0.5 + DoubleGap * 0.5, DoubleStroke, PaintEmitter.HighSpeedDash, PaintEmitter.HighSpeedGap);   // a weaving lane: a Leitlinie
         else
