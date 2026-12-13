@@ -111,7 +111,7 @@ joining.
   Leitlinie runs to the lane line it becomes.
 - **Why:** at Perly (A1, Geneva, 2496740,1113240) TLM draws the fork's branches as 1-lane Autobahn pieces (6.8 m) and the
   ramps meet them at the branches' ends. Before #2244, 3 ramps got a layout and every split was bare pavement.
-- **Perly (4 blocks, 54 tiles):** 13 splits and 21 merges, 34 gores, 72 chevrons. Left alone: 7 nodes with a ramp's
+- **Perly (4 blocks, 54 tiles):** 13 splits and 21 merges, 34 gores, 37 chevrons; most gores are short, because TLM's branches already stand apart at their nodes, so the nose lies in the cap. Left alone: 7 nodes with a ramp's
   added lane, and 18 overlapping pairs. These counts include the blocks' overlap.
 - **Check:** the `fork` and `merge` scenes of `--ramp-check`. `RAMP_DEBUG=1` on a rewrite prints each fork candidate and its samples ("[fork]" lines on stderr).
 
