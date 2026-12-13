@@ -201,12 +201,41 @@ public partial class FootPlayer
         // the screen ends up a few centimetres from the lens
         _camera.Near = Mathf.Lerp(_phoneNear, 0.01f, look);
         // set from the saved FOV each frame, not eased from the last: the game's own easing starts again from it
-        _camera.Fov = Mathf.Lerp(Mathf.Lerp(_phoneFov, PhoneFov, look), CameraAppFov, camApp * (1f - cover));
+        _camera.Fov = Mathf.Lerp(Mathf.Lerp(_phoneFov, Mathf.Lerp(PhoneShoulderFov, PhoneFov, cover), look), CameraAppFov, camApp * (1f - cover));
         // on its way to the map or behind the raised phone the lens passes the face: the body is seen
         // from the eye then (only its shadow drawn), the phone stays
         if (cover > 0.12f || camApp > 0.4f) SeeBodyFromEye(true);
         ShowBackdrop(PhoneBackdrop, dt);
     }
+
+    /// <summary>
+    /// A fursuit's big head and ears (#2178) sit between the over-the-shoulder lens and the phone and hide it: the lens is pushed out
+    /// sideways until the line to the phone clears a sphere round the head. The view narrows by the longer way, so the phone keeps its size.
+    /// </summary>
+    private Vector3 PhoneLensClearOfHead(Vector3 lens, Vector3 at, Vector3 outward)
+    {
+        _shoulderZoom = 1f;
+        if (string.IsNullOrEmpty(FursuitCode) || _walker is not Avatar.SkinnedFigure { HasHead: true } figure) return lens;
+        var head = figure.HeadPose;
+        var centre = _walker.GlobalTransform * (head.Origin + head.Basis.Y * 0.8f);
+        const float Clear = 0.62f;
+        float before = lens.DistanceTo(at);
+        for (int step = 0; step < 12; step++)
+        {
+            var seg = at - lens;
+            float len2 = seg.LengthSquared();
+            if (len2 < 1e-6f) break;
+            float u = Mathf.Clamp((centre - lens).Dot(seg) / len2, 0f, 1f);
+            if ((lens + seg * u).DistanceTo(centre) >= Clear) break;
+            lens += outward * 0.1f;
+        }
+        _shoulderZoom = Mathf.Max(lens.DistanceTo(at) / Mathf.Max(before, 0.01f), 1f);
+        return lens;
+    }
+
+    private float _shoulderZoom = 1f;
+
+    private float PhoneShoulderFov => Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(PhoneFov) * 0.5f) / _shoulderZoom));
 
     /// <summary>The camera app's lens: wide enough that the world shows round the raised phone.</summary>
     private const float CameraAppFov = 52f;
@@ -225,7 +254,7 @@ public partial class FootPlayer
         var at = phone * Phone.PhoneModel.CoverScreenCentre.Lerp(Phone.PhoneModel.InnerScreenCentre, open);
         // open, a third closer: the phone and the finger on it fill the middle of the picture
         float k = Mathf.Lerp(1f, 0.68f, open);
-        var lens = at + (Vector3.Up * 0.6f + right * (0.42f * _shoulderSide) - ahead * 0.2f) * k;
+        var lens = PhoneLensClearOfHead(at + (Vector3.Up * 0.6f + right * (0.42f * _shoulderSide) - ahead * 0.2f) * k, at, right * _shoulderSide);
         // the phone's long side up the picture: it reads upright, as a phone held up to read does
         return new Transform3D(Basis.LookingAt(at - lens, phone.Basis.Y), lens);
     }
