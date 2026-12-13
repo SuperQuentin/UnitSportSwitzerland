@@ -20,6 +20,16 @@ public static class ShopDress
     /// <summary>How far the words and the props are drawn, m: the shop signs' range (#553).</summary>
     public const float DrawnM = 200f;
 
+    /// <summary>
+    /// A tile's dress is batched by square cells of this side, m: a draw range is measured to a mesh's middle, so one mesh
+    /// for a whole tile hid every front more than <see cref="DrawnM"/> from the tile's middle. A cell's meshes are drawn to
+    /// <see cref="DrawnM"/> plus its half diagonal, so each front shows to at least <see cref="DrawnM"/>.
+    /// </summary>
+    public const float CellM = 128f;
+
+    /// <summary>A cell's draw range, m.</summary>
+    public static readonly float CellRangeM = DrawnM + CellM * 0.7072f;
+
     /// <summary>The word's letters' height on the fascia, m, and the margin they keep from its ends.</summary>
     public const float LetterH = 0.36f, LetterMargin = 0.25f;
 
@@ -50,35 +60,43 @@ public static class ShopDress
     /// </summary>
     public static Node3D? Build(IEnumerable<DoorSpot> doors, StreetShops.Language region, Material prop, Material letters)
     {
-        var props = new MeshScratch();
-        var words = new SurfaceTool();
-        words.Begin(Mesh.PrimitiveType.Triangles);
-        int count = 0;
+        // the fronts by cell, in door order (the meshes' bytes follow the doors)
+        var cells = new Dictionary<(int, int), List<(DoorSpot D, Transform3D Frame)>>();
         foreach (var d in doors)
         {
             if (!Has(d) || VenueSigns.Frame(d) is not { } frame) continue;
-            Add(d, frame, region, props, words);
-            count++;
+            var key = ((int)MathF.Floor(d.Position.X / CellM), (int)MathF.Floor(d.Position.Z / CellM));
+            if (!cells.TryGetValue(key, out var list)) cells[key] = list = new();
+            list.Add((d, frame));
         }
-        if (count == 0) return null;
+        if (cells.Count == 0) return null;
         var root = new Node3D { Name = "ShopDress" };
-        root.AddChild(new MeshInstance3D
+        foreach (var ((cx, cz), list) in cells)
         {
-            Name = "Props",
-            Mesh = props.Build(),
-            MaterialOverride = prop,
-            Rotation = new Vector3(0, Mathf.Pi, 0),   // MeshScratch hands its meshes back turned half round
-            VisibilityRangeEnd = DrawnM,
-        });
-        root.AddChild(new MeshInstance3D
-        {
-            Name = "Words",
-            Mesh = words.Commit(),
-            MaterialOverride = letters,
-            VisibilityRangeEnd = DrawnM,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        });
-        return Styles.ZoomRanges.TrackTree(root);
+            var props = new MeshScratch();
+            var words = new SurfaceTool();
+            words.Begin(Mesh.PrimitiveType.Triangles);
+            foreach (var (d, frame) in list) Add(d, frame, region, props, words);
+            if (props.Build() is { } propMesh && propMesh.GetSurfaceCount() > 0)
+                root.AddChild(new MeshInstance3D
+                {
+                    Name = $"Props_{cx}_{cz}",
+                    Mesh = propMesh,
+                    MaterialOverride = prop,
+                    Rotation = new Vector3(0, Mathf.Pi, 0),   // MeshScratch hands its meshes back turned half round
+                    VisibilityRangeEnd = CellRangeM,
+                });
+            if (words.Commit() is { } wordMesh && wordMesh.GetSurfaceCount() > 0)
+                root.AddChild(new MeshInstance3D
+                {
+                    Name = $"Words_{cx}_{cz}",
+                    Mesh = wordMesh,
+                    MaterialOverride = letters,
+                    VisibilityRangeEnd = CellRangeM,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                });
+        }
+        return root.GetChildCount() == 0 ? null : Styles.ZoomRanges.TrackTree(root);
     }
 
     /// <summary>One front's word, cross, awning and goods into the tile's meshes.</summary>
