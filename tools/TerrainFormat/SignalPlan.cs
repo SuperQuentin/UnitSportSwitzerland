@@ -11,6 +11,17 @@ public enum SignalAspect : byte
     Amber = 4,
     /// <summary>The flashing yellow lamp beside a green whose turn crosses a pedestrian or bike green (SSV Art. 68 al. 3).</summary>
     FlashingAmber = 5,
+    /// <summary>
+    /// A car group's flashing advance green (#2231; HTA s. 144(13)): its through and left go together, protected, while the
+    /// opposing approach is red. The flashing circular green is "no longer a recommended practice" (OTM Book 12, July 2024, p. 13);
+    /// RoadGen plans a left arrow instead and keeps this aspect for an older junction data says shows one.
+    /// </summary>
+    FlashingGreen = 6,
+    /// <summary>
+    /// A pedestrian group's flashing upraised hand (#2231; HTA s. 144(27), those on the crossing finish: s. 144(28)): do not
+    /// start crossing. A countdown shows the seconds to its end, during this interval only (OTM Book 12 s. 3.11, p. 90-91).
+    /// </summary>
+    FlashingDontWalk = 7,
 }
 
 public enum SignalGroupKind : byte
@@ -235,6 +246,8 @@ public sealed class SignalPlan
 
     /// <summary>Whether the trams lead (#1057; RoadGen turns it off where the leads would take the cycle past <see cref="MaxCycle"/>). Not stored.</summary>
     public bool TramLeads { get; set; } = true;
+    /// <summary>The rules it was timed under (#2231): the profile's; not stored (the intervals are), <see cref="SignalTiming.Swiss"/> when read.</summary>
+    public SignalTiming Timing { get; set; } = SignalTiming.Swiss;
     /// <summary>A pedestrian clears 2/3 of the crossing at this pace in the clearance time (2-8 s).</summary>
     public const float WalkSpeed = 1.2f;
     /// <summary>The green of a leading or lagging left-turn phase whose pocket's storage is unknown; the time the cycle budgets for one.</summary>
@@ -245,7 +258,7 @@ public sealed class SignalPlan
     /// to 120s, and then only allow overflow but report until 1120 lands"): too many phases. Kept as it is (no group dropped from
     /// the timing, no lead dropped) and reported. Not stored: <see cref="Cycle"/> tells.
     /// </summary>
-    public bool Overflows => Cycle > MaxCycle + 0.05f;
+    public bool Overflows => Cycle > Timing.MaxCycle + 0.05f;
     /// <summary>Whether the last timing had to squeeze its greens below what they wanted to stay within <see cref="MaxCycle"/> (#1161). Not stored.</summary>
     public bool Squeezed { get; private set; }
     /// <summary>The phases of the plan as built (0 for a plan read from a tile: the groups' intervals carry it). Not stored.</summary>
@@ -315,6 +328,15 @@ public sealed class SignalPlan
     /// </summary>
     public SignalPoleColour PoleColour { get; set; }
 
+    /// <summary>
+    /// North American heads across the junction (#2223, Ontario P6a, <c>RulesProfile.SignalHeads</c> = far side): the approach's
+    /// heads stand on its far-right corner, over its lanes on a mast arm (<see cref="OverheadKind.MastArm"/>) and on the post (the
+    /// secondary head), drawn as OTM Book 12's (300 mm lenses, yellow housings, black backplates with a yellow border, walking
+    /// person and hand with a countdown); its poles carry no Swiss priority signs, bike heads or flasher lamps. Bit 7 of the byte
+    /// that holds <see cref="PedestrianAmber"/>: data written before reads false (near side, as every Swiss junction).
+    /// </summary>
+    public bool FarSide { get; set; }
+
     /// <summary>Prints each phase change's wait and the pair that sets it while timing (a debugging aid).</summary>
     public static bool DebugTiming;
 
@@ -353,7 +375,7 @@ public sealed class SignalPlan
                 bool more = false;
                 foreach (var (k, g, from, end) in slowEnds)
                 {
-                    float most = Math.Max(0f, end - from - MinGreen);
+                    float most = Math.Max(0f, end - from - Timing.MinGreen);
                     if (most < limits.GetValueOrDefault((k, g), float.PositiveInfinity) - 0.05f) { limits[(k, g)] = most; more = true; }
                 }
                 if (!more) break;
@@ -468,7 +490,7 @@ public sealed class SignalPlan
                 if (b.Aspect is SignalAspect.Red or SignalAspect.RedAmber)
                     held += Math.Max(0, Math.Min(a.To, b.To) - Math.Max(a.From, b.From));
         }
-        return held >= MinGreen - 1e-3;
+        return held >= Timing.MinGreen - 1e-3;
     }
 
     // ---- movements and conflicts -------------------------------------------------------------
@@ -788,7 +810,7 @@ public sealed class SignalPlan
         if (watch.Count == 0) return null;
         if (Watched(flasher, conflicts, SignalMoves.Left | SignalMoves.Right).Count == watch.Count) return Groups[flasher];
         int g = Groups[flasher].Qualifies;
-        float Walk(int h) => Groups[h].Kind == SignalGroupKind.Pedestrian ? CrossingOf(h) / WalkSpeed : 0f;
+        float Walk(int h) => Groups[h].Kind == SignalGroupKind.Pedestrian ? CrossingOf(h) / Timing.WalkSpeed : 0f;
         bool Active(int h, double t)
         {
             if (State(h, t) == SignalAspect.Green) return true;
@@ -828,7 +850,7 @@ public sealed class SignalPlan
 
     private bool Warned(int g, int h, Conflict[,] conflicts, bool together) =>
         GivesWayTo(g, h, conflicts)
-        && (!together || GreenTogether(g, h, Groups[h].Kind == SignalGroupKind.Pedestrian ? CrossingOf(h) / WalkSpeed : 0f));
+        && (!together || GreenTogether(g, h, Groups[h].Kind == SignalGroupKind.Pedestrian ? CrossingOf(h) / Timing.WalkSpeed : 0f));
 
     /// <summary>The turns of car group <paramref name="g"/> that cross group <paramref name="h"/> (walkers or riders), by <see cref="Conflicts"/>' rules.</summary>
     private SignalMoves TurnsAcross(int g, int h, List<Movement> moves)
@@ -994,9 +1016,12 @@ public sealed class SignalPlan
     /// <param name="seed">A stable number for the junction (e.g. its LV95 key): the cycle offset.</param>
     /// <param name="tramTHead">Romandy's tram heads (<see cref="TramTHead"/>), set before the timing: their red-amber is
     /// <see cref="TramRedAmberT"/> (#1105: set after, it never applied).</param>
-    public static SignalPlan Build(IReadOnlyList<SignalArm> arms, uint seed = 0, bool pedestrianAmber = true, bool tramTHead = false)
+    public static SignalPlan Build(IReadOnlyList<SignalArm> arms, uint seed = 0, bool pedestrianAmber = true, bool tramTHead = false,
+        SignalTiming? timing = null)
     {
-        var plan = new SignalPlan { PedestrianAmber = pedestrianAmber, TramTHead = tramTHead };
+        timing ??= SignalTiming.Swiss;
+        // (#2231: walkers with a flashing hand have no amber)
+        var plan = new SignalPlan { PedestrianAmber = pedestrianAmber && !timing.FlashingDontWalk, TramTHead = tramTHead, Timing = timing };
         plan.Arms.AddRange(arms);
         var car = new int[arms.Count];
         var left = new int[arms.Count];
@@ -1350,10 +1375,10 @@ public sealed class SignalPlan
     public float PassingTime(int g) => Groups[g].Kind switch
     {
         SignalGroupKind.Pedestrian or SignalGroupKind.Flasher => 0,
-        SignalGroupKind.Bike => YellowBike,
+        SignalGroupKind.Bike => Timing.YellowBike,
         // (a bus at the cars' amber, #1107)
         SignalGroupKind.Transit when !Groups[g].Bus => TramYellow(Arms[Groups[g].Arm].SpeedKmh),
-        _ => Yellow(Arms[Groups[g].Arm].SpeedKmh),
+        _ => Timing.CarAmber(Arms[Groups[g].Arm].SpeedKmh),
     };
 
     /// <summary>
@@ -1380,11 +1405,12 @@ public sealed class SignalPlan
         var group = Groups[g];
         return group.Kind switch
         {
-            SignalGroupKind.Pedestrian => Math.Clamp(CrossingOf(g) * (2f / 3f) / WalkSpeed, 2f, 8f),
-            SignalGroupKind.Bike => YellowBike,
+            SignalGroupKind.Pedestrian => Timing.PedestrianClearance(CrossingOf(g)),
+            SignalGroupKind.Bike => Timing.YellowBike,
             SignalGroupKind.Flasher => 0,
             SignalGroupKind.Transit when !group.Bus => TramYellow(Arms[group.Arm].SpeedKmh),
-            _ => Yellow(Arms[group.Arm].SpeedKmh),
+            SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow => Timing.ArrowAmber(Arms[group.Arm].SpeedKmh),
+            _ => Timing.CarAmber(Arms[group.Arm].SpeedKmh),
         };
     }
 
@@ -1394,15 +1420,15 @@ public sealed class SignalPlan
     /// car a few metres past the stop line and the cars that follow need a moment to reach the
     /// conflict (the entry time), so 1 s: the red-yellow overlaps its last second of yellow.
     /// </summary>
-    private float AllRedAfter(int g) => Groups[g].Kind is SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow or SignalGroupKind.Pedestrian ? AllRedAfterArrow : AllRed;
+    private float AllRedAfter(int g) => Groups[g].Kind is SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow or SignalGroupKind.Pedestrian ? Timing.AllRedAfterArrow : Timing.AllRedAfterCar(this, g);
 
     private float RedAmberOf(int g) => Groups[g].Kind switch
     {
         SignalGroupKind.Pedestrian or SignalGroupKind.Flasher => 0,
-        SignalGroupKind.Bike => RedAmberBike,
+        SignalGroupKind.Bike => Timing.RedAmberBike,
         // (the head's: a bus's T head too, #1107)
         SignalGroupKind.Transit when TramTHead => TramRedAmberT,
-        _ => RedAmberCar,
+        _ => Timing.RedAmberCar,
     };
 
     /// <summary>How far a pedestrian group's walkers cross (m): their half of a two-stage crossing (#1030), else kerb to kerb.</summary>
@@ -1431,7 +1457,7 @@ public sealed class SignalPlan
     /// </summary>
     public List<IslandWait> IslandWaits(Func<int, float>? walk = null)
     {
-        walk ??= g => CrossingOf(g) / WalkSpeed;
+        walk ??= g => CrossingOf(g) / Timing.WalkSpeed;
         var list = new List<IslandWait>();
         if (Cycle <= 0) return list;
         foreach (var (g, y) in StagePairs())
@@ -1627,7 +1653,7 @@ public sealed class SignalPlan
             if (before != i)
                 foreach (int g in phases[before].Green.Where(g => BoxRiders(plan.Groups[g]) && !phases[i].Green.Contains(g) && !next.Green.Contains(g)))
                     foreach (int h in starting.Where(h => Timed(g, h)))
-                        wait[i][h] = Math.Max(wait[i][h], times[g, h] - MinGreen - (before < i ? inter[before] : 0f));
+                        wait[i][h] = Math.Max(wait[i][h], times[g, h] - plan.Timing.MinGreen - (before < i ? inter[before] : 0f));
             foreach (int b in starting.Where(b => Leads(b, starting)))
                 foreach (int h in starting.Where(h => plan.Groups[h].Kind == SignalGroupKind.Car && conflicts[b, h] == Conflict.Permissive))
                     wait[i][h] = Math.Max(wait[i][h], wait[i][b] + BikeLead);
@@ -1665,7 +1691,7 @@ public sealed class SignalPlan
                     need -= phases[k].FixedGreen + inter[(k - 1 + n) % n];
                 cap = Math.Max(cap, need);
             }
-            p.Cap = Math.Max(MinGreen, cap);
+            p.Cap = Math.Max(plan.Timing.MinGreen, cap);
         }
 
         // the phases share the target cycle by weight, none past its cap: the time a capped one saves shortens the cycle (the
@@ -1678,28 +1704,28 @@ public sealed class SignalPlan
             // (a stretch for an island wait comes out of the shared green: the cycle keeps its length, #1030)
             float share = Math.Max(0, cycle - phases.Sum(p => pass == 0 ? p.Budget : p.FixedGreen) - inter.Sum() - phases.Sum(p => p.Extra));
             foreach (var p in phases)
-                p.GreenTime = p.FixedGreen > 0 ? p.FixedGreen : weights > 0 ? Math.Max(MinGreen, Math.Min(p.Cap, share * p.Weight / weights)) : MinGreen;
+                p.GreenTime = p.FixedGreen > 0 ? p.FixedGreen : weights > 0 ? Math.Max(plan.Timing.MinGreen, Math.Min(p.Cap, share * p.Weight / weights)) : plan.Timing.MinGreen;
             // a pedestrian green at least as long as its crossing's clearance, never under the minimum
             foreach (var p in phases)
             {
-                float need = p.Green.Where(g => plan.Groups[g].Kind == SignalGroupKind.Pedestrian).Select(_ => 5f).DefaultIfEmpty(MinGreen).Max();
+                float need = p.Green.Where(g => plan.Groups[g].Kind == SignalGroupKind.Pedestrian).Select(_ => plan.Timing.WalkMin).DefaultIfEmpty(plan.Timing.MinGreen).Max();
                 p.GreenTime = MathF.Round(Math.Max(p.GreenTime, need), 1) + p.Extra;
             }
             float total = phases.Sum(p => p.GreenTime) + inter.Sum();
-            if (total <= MaxCycle || pass == 1) { cycle = total; break; }
-            cycle = MaxCycle;
+            if (total <= plan.Timing.MaxCycle || pass == 1) { cycle = total; break; }
+            cycle = plan.Timing.MaxCycle;
         }
         // still over the maximum (#1161, the user: "squeeze to 120s, and then only allow overflow but report"): every green down
         // toward its minimum (4 s, a walkers' 5 s), the fixed turn phases' queue-clearing greens and the island stretches' extra
         // included, by what each has above it; the intergreens (conflict times, leads) stay. Past that the plan overflows
         plan.Squeezed = false;
-        if (cycle > MaxCycle + 0.05f)
+        if (cycle > plan.Timing.MaxCycle + 0.05f)
         {
-            float Floor(Phase p) => p.Green.Any(g => plan.Groups[g].Kind == SignalGroupKind.Pedestrian) ? 5f : MinGreen;
+            float Floor(Phase p) => p.Green.Any(g => plan.Groups[g].Kind == SignalGroupKind.Pedestrian) ? 5f : plan.Timing.MinGreen;
             float room = phases.Sum(p => Math.Max(0f, p.GreenTime - Floor(p)));
             if (room > 0.05f)
             {
-                float cut = Math.Min(1f, (cycle - MaxCycle) / room);
+                float cut = Math.Min(1f, (cycle - plan.Timing.MaxCycle) / room);
                 foreach (var p in phases)
                 {
                     float above = Math.Max(0f, p.GreenTime - Floor(p));
@@ -1712,12 +1738,12 @@ public sealed class SignalPlan
             }
         }
         // every phase short (#982): never under the minimum cycle, the shares stretched by weight (the fixed phases where none is shared)
-        if (cycle < MinCycle && n > 1)
+        if (cycle < plan.Timing.MinCycle && n > 1)
         {
             var stretch = phases.Where(p => p.FixedGreen <= 0).ToList();
             if (stretch.Count == 0) stretch = phases;
             float w = stretch.Sum(p => p.FixedGreen > 0 ? 1 : p.Weight);
-            foreach (var p in stretch) p.GreenTime = MathF.Round(p.GreenTime + (MinCycle - cycle) * (p.FixedGreen > 0 ? 1 : p.Weight) / w, 1);
+            foreach (var p in stretch) p.GreenTime = MathF.Round(p.GreenTime + (plan.Timing.MinCycle - cycle) * (p.FixedGreen > 0 ? 1 : p.Weight) / w, 1);
             cycle = phases.Sum(p => p.GreenTime) + inter.Sum();
         }
         plan.Cycle = MathF.Round(cycle, 1);
@@ -1751,7 +1777,7 @@ public sealed class SignalPlan
                 if (times is not null && n > 1 && shift[k].TryGetValue(g, out float sooner))
                 {
                     slowEnds?.Add((k, g, from, to));
-                    to = Math.Max(from + MinGreen, to + MathF.Round(sooner, 1));
+                    to = Math.Max(from + plan.Timing.MinGreen, to + MathF.Round(sooner, 1));
                 }
                 // a bike leads its approach by up to BikeLead s, once whatever it conflicts with has cleared (without conflict
                 // times, and only where it leads, #979)
@@ -1761,8 +1787,8 @@ public sealed class SignalPlan
                     int prev = (i - 1 + n) % n;
                     float prevEnd = start[prev] + phases[prev].GreenTime - (prev > i ? plan.Cycle : 0);
                     float clear = phases[prev].Green.Where(h => conflicts[g, h] == Conflict.Hard && !phases[i].Green.Contains(h))
-                        .Select(plan.ClearanceOf).DefaultIfEmpty(-AllRed).Max();
-                    from = Math.Max(from - BikeLead, prevEnd + clear + AllRed + RedAmberBike);
+                        .Select(plan.ClearanceOf).DefaultIfEmpty(-plan.Timing.AllRed).Max();
+                    from = Math.Max(from - BikeLead, prevEnd + clear + plan.Timing.AllRed + plan.Timing.RedAmberBike);
                 }
                 // a tram leads the cars starting with it by up to its lead (TramLeadOf), once whatever it conflicts with has cleared
                 // (without conflict times, #1057)
@@ -1779,14 +1805,17 @@ public sealed class SignalPlan
                 spans.Add((from, to));
             }
             plan.Groups[g].Intervals.Clear();
+            bool walkers = plan.Groups[g].Kind == SignalGroupKind.Pedestrian;
+            // (#2231: a flashing hand after the walk where the rules have one)
             plan.Groups[g].Intervals.AddRange(Lay(spans, plan.Cycle, plan.ClearanceOf(g), plan.RedAmberOf(g),
-                plan.Groups[g].Kind == SignalGroupKind.Pedestrian && !plan.PedestrianAmber));
+                walkers && !plan.PedestrianAmber && !plan.Timing.FlashingDontWalk,
+                walkers && plan.Timing.FlashingDontWalk ? SignalAspect.FlashingDontWalk : SignalAspect.Amber));
         }
 
         // flashers: on while their group is green and a pedestrian or bike group it yields to is green too, or a crossing's walkers are
         // still on it: the last to step off as its green ended crosses it at the walking speed (the user, #979: it went off as the
         // walkers' green ended, with them still on the zebra)
-        float Walk(int h) => plan.Groups[h].Kind == SignalGroupKind.Pedestrian ? plan.CrossingOf(h) / WalkSpeed : 0f;
+        float Walk(int h) => plan.Groups[h].Kind == SignalGroupKind.Pedestrian ? plan.CrossingOf(h) / plan.Timing.WalkSpeed : 0f;
         bool Active(int h, double t)
         {
             if (plan.State(h, t) == SignalAspect.Green) return true;
@@ -1829,10 +1858,55 @@ public sealed class SignalPlan
             fl.Intervals.Clear();
             fl.Intervals.AddRange(list);
         }
+
+        if (plan.Timing.PermissiveLeft) Permissive(plan);
+    }
+
+    /// <summary>
+    /// A left arrow protected then permissive (#2231, OTM Book 12 s. 3.6, Figure 16 p. 62): its red goes dark while a car group of
+    /// its approach is green, the left then turning on that circular green, giving way. Its own green and amber stay.
+    /// </summary>
+    private static void Permissive(SignalPlan plan)
+    {
+        for (int g = 0; g < plan.Groups.Count; g++)
+        {
+            var arrow = plan.Groups[g];
+            if (arrow.Kind != SignalGroupKind.LeftArrow) continue;
+            var parents = Enumerable.Range(0, plan.Groups.Count)
+                .Where(h => plan.Groups[h].Kind == SignalGroupKind.Car && plan.Groups[h].Arm == arrow.Arm).ToList();
+            if (parents.Count == 0) continue;
+            var cuts = new SortedSet<float> { 0, plan.Cycle };
+            foreach (var iv in arrow.Intervals) { cuts.Add(iv.From); cuts.Add(iv.To); }
+            foreach (int h in parents) foreach (var iv in plan.Groups[h].Intervals) { cuts.Add(iv.From); cuts.Add(iv.To); }
+            var list = new List<SignalInterval>();
+            float prev = -1;
+            foreach (float c in cuts)
+            {
+                if (prev >= 0 && c > prev + 1e-4f)
+                {
+                    float mid = (prev + c) * 0.5f;
+                    var own = Aspect(arrow.Intervals, mid);
+                    var aspect = own == SignalAspect.Red && parents.Any(h => Aspect(plan.Groups[h].Intervals, mid) == SignalAspect.Green)
+                        ? SignalAspect.Off : own;
+                    if (list.Count > 0 && list[^1].Aspect == aspect) list[^1] = list[^1] with { To = c };
+                    else list.Add(new SignalInterval(aspect, prev, c));
+                }
+                prev = c;
+            }
+            arrow.Intervals.Clear();
+            arrow.Intervals.AddRange(list);
+        }
+
+        static SignalAspect Aspect(List<SignalInterval> list, float t)
+        {
+            foreach (var iv in list) if (t >= iv.From && t < iv.To) return iv.Aspect;
+            return SignalAspect.Red;
+        }
     }
 
     /// <summary>Green spans (may run past the cycle's end) as a closed list of intervals over [0, cycle).</summary>
-    private static List<SignalInterval> Lay(List<(float From, float To)> spans, float cycle, float clearance, float redAmber, bool redAfterGreen)
+    private static List<SignalInterval> Lay(List<(float From, float To)> spans, float cycle, float clearance, float redAmber, bool redAfterGreen,
+        SignalAspect clearanceAspect = SignalAspect.Amber)
     {
         var raw = new List<SignalInterval>();
         foreach (var (from, to) in spans)
@@ -1840,7 +1914,7 @@ public sealed class SignalPlan
             if (to - from >= cycle - 1e-3) return [new SignalInterval(SignalAspect.Green, 0, cycle)];
             if (redAmber > 0) raw.Add(new SignalInterval(SignalAspect.RedAmber, from - redAmber, from));
             raw.Add(new SignalInterval(SignalAspect.Green, from, to));
-            if (!redAfterGreen) raw.Add(new SignalInterval(SignalAspect.Amber, to, to + clearance));
+            if (!redAfterGreen) raw.Add(new SignalInterval(clearanceAspect, to, to + clearance));
         }
         // wrap into [0, cycle), split at the seam
         var cut = new List<SignalInterval>();
@@ -1893,7 +1967,8 @@ public sealed class SignalPlan
     private static string Short(SignalAspect a) => a switch
     {
         SignalAspect.Red => "R", SignalAspect.RedAmber => "RA", SignalAspect.Green => "G",
-        SignalAspect.Amber => "A", SignalAspect.FlashingAmber => "F", _ => "-",
+        SignalAspect.Amber => "A", SignalAspect.FlashingAmber => "F",
+        SignalAspect.FlashingGreen => "FG", SignalAspect.FlashingDontWalk => "D", _ => "-",
     };
 
     // ---- self-check --------------------------------------------------------------------------
@@ -1909,6 +1984,9 @@ public sealed class SignalPlan
         var errors = new List<string>();
         var conflicts = Conflicts();
         int n = Groups.Count;
+        // (#2231) a plan whose car groups show no red-amber goes from red straight to green, and a protected/permissive arrow from dark
+        bool redAmber = Groups.Any(gr => gr.Kind is not (SignalGroupKind.Pedestrian or SignalGroupKind.Flasher)
+            && gr.Intervals.Any(iv => iv.Aspect == SignalAspect.RedAmber));
         for (int g = 0; g < n; g++)
         {
             var list = Groups[g].Intervals;
@@ -1931,8 +2009,10 @@ public sealed class SignalPlan
                 var before = ring[(i - 1 + ring.Count) % ring.Count].Aspect;
                 var after = ring[(i + 1) % ring.Count].Aspect;
                 bool ped = Groups[g].Kind == SignalGroupKind.Pedestrian;
-                if (!ped && before != SignalAspect.RedAmber) errors.Add($"group {g} turns green from {before}");
+                if (!ped && before != SignalAspect.RedAmber && (redAmber || before is not (SignalAspect.Red or SignalAspect.Off)))
+                    errors.Add($"group {g} turns green from {before}");
                 if ((!ped || PedestrianAmber) && after != SignalAspect.Amber) errors.Add($"group {g} leaves green to {after}");
+                if (ped && !PedestrianAmber && after is not (SignalAspect.Red or SignalAspect.FlashingDontWalk)) errors.Add($"group {g} leaves the walk to {after}");
                 if (ring[i].To - ring[i].From < MinGreen - 1e-3) errors.Add($"group {g} green for {ring[i].To - ring[i].From:F1} s");
             }
         }
@@ -1960,7 +2040,14 @@ public sealed class SignalPlan
 /// A canton's colour for its signal poles and overhead structures (#1037): RAL 7001 silver grey where not checked; Basel-Landschaft's
 /// anthracite (DB703, ATS LSA Aussenanlagen 2024), the city of Bern's RAL 7042 traffic grey A (Handbuch LSA 2025).
 /// </summary>
-public enum SignalPoleColour : byte { SilverGrey = 0, Anthracite = 1, TrafficGrey = 2 }
+public enum SignalPoleColour : byte
+{
+    SilverGrey = 0,
+    Anthracite = 1,
+    TrafficGrey = 2,
+    /// <summary>Hot-dip galvanised steel, unpainted (#2223: London, Ontario's poles and mast arms).</summary>
+    Galvanised = 3,
+}
 
 /// <summary>What a signal pole carries (#350): the heads for its arm's approach, and a pedestrian head.</summary>
 [Flags]
@@ -2076,7 +2163,7 @@ public sealed class RoadSignal
             var p = s.Plan;
             w.Write(s.X); w.Write(s.Y); w.Write(s.Z);
             w.Write(p.Cycle); w.Write(p.Offset);
-            w.Write((byte)((p.PedestrianAmber ? 1 : 0) | (p.ArrowPlates ? 2 : 0) | (p.ConflictTimed ? 4 : 0) | ((int)p.PoleColour & 7) << 3 | (p.TramTHead ? 64 : 0)));
+            w.Write((byte)((p.PedestrianAmber ? 1 : 0) | (p.ArrowPlates ? 2 : 0) | (p.ConflictTimed ? 4 : 0) | ((int)p.PoleColour & 7) << 3 | (p.TramTHead ? 64 : 0) | (p.FarSide ? 128 : 0)));
             w.Write(checked((byte)p.Arms.Count));
             w.Write(checked((byte)p.Groups.Count));
             for (int i = 0; i < p.Arms.Count; i++)
@@ -2136,7 +2223,7 @@ public sealed class RoadSignal
             var plan = new SignalPlan
             {
                 Cycle = cycle, Offset = offset, PedestrianAmber = pedAmber, ArrowPlates = arrowPlates, ConflictTimed = conflictTimed,
-                PoleColour = (SignalPoleColour)((kinds >> 3) & 7), TramTHead = (kinds & 64) != 0,
+                PoleColour = (SignalPoleColour)((kinds >> 3) & 7), TramTHead = (kinds & 64) != 0, FarSide = (kinds & 128) != 0,
             };
             var stops = new float[arms * 3];
             for (int i = 0; i < arms; i++)

@@ -50,6 +50,18 @@ public enum SignSet : byte
     OntarioOtm,
 }
 
+/// <summary>Which pavement-marking rules a road's lines follow: widths, dashes, double lines, crosswalk bars.</summary>
+public enum MarkingSet : byte
+{
+    /// <summary>Swiss (SSV Art. 72-79, SN 640 850a): 15 cm lines, a single centre line, yellow bike lines and zebras.</summary>
+    SwissSsv,
+    /// <summary>
+    /// Ontario (OTM Book 11, MUTCDC Part C): 10 cm lines, a double solid yellow where passing is barred, 3/9 m rural dashes,
+    /// white bike lines, ladder crosswalks.
+    /// </summary>
+    OntarioOtm,
+}
+
 /// <summary>Which house builders and styles a place's buildings come from.</summary>
 public enum HouseCatalogue : byte
 {
@@ -108,6 +120,7 @@ public readonly record struct LaneWidths(double SlowM, double FastM, int FastFro
 /// <param name="MinorFourWay">The control at an untagged four-way of two minor roads (P5).</param>
 /// <param name="CentreLine">The centre line's colour (P6 paints it).</param>
 /// <param name="Signs">The sign catalogue (P6).</param>
+/// <param name="Markings">The pavement-marking rules (P6, RoadGen's <c>MarkingRules</c>).</param>
 /// <param name="Speeds">The unposted speeds and OSM's implicit values for them.</param>
 /// <param name="Zone">The civil time zone: the HUD, timetables, shop hours and errands read the hour in it.</param>
 /// <param name="Houses">The house catalogue (P6).</param>
@@ -115,6 +128,12 @@ public readonly record struct LaneWidths(double SlowM, double FastM, int FastFro
 /// Lane widths for a road source with no width (OSM, #2217): a car road is its lanes × this; null keeps the class widths
 /// (swissTLM3D's own, the Swiss build).
 /// </param>
+/// <param name="SideRoadControl">
+/// What the minor arms of a main-road junction do where nothing is mapped (#2231): give way (the Wartelinie and 3.02) or stop
+/// (a two-way stop, inferred).
+/// </param>
+/// <param name="StopBarSetbackM">A stop bar's setback from the near edge of the road it stops for (m, #2231).</param>
+/// <param name="Timing">The rules signal plans are timed under (#2231): ambers, all-reds, walks, the left arrows.</param>
 public sealed record RulesProfile(
     RulesProfileId Id,
     string Name,
@@ -123,10 +142,14 @@ public sealed record RulesProfile(
     MinorFourWayControl MinorFourWay,
     CentreLineColour CentreLine,
     SignSet Signs,
+    MarkingSet Markings,
     DefaultSpeeds Speeds,
     CivilZone Zone,
     HouseCatalogue Houses,
-    LaneWidths? Lanes)
+    LaneWidths? Lanes,
+    ArmControl SideRoadControl,
+    double StopBarSetbackM,
+    SignalTiming Timing)
 {
     // ------------------------------------------------------------------ the table: one row per profile
 
@@ -139,11 +162,17 @@ public sealed record RulesProfile(
         MinorFourWay: MinorFourWayControl.PriorityToRight,
         CentreLine: CentreLineColour.White,
         Signs: SignSet.SwissSsv,
+        Markings: MarkingSet.SwissSsv,
         // VRV Art. 4a: 50 in towns, 80 outside, 100 on Autostrassen, 120 on Autobahnen
         Speeds: new DefaultSpeeds("CH", Urban: 50, Rural: 80, Trunk: 100, Motorway: 120),
         Zone: CivilZone.Zurich,
         Houses: HouseCatalogue.Swiss,
-        Lanes: null);
+        Lanes: null,
+        // SSV Art. 36, 75 al. 4: the minor road gives way at a Wartelinie; a STOP (3.01) only where mapped
+        SideRoadControl: ArmControl.Yield,
+        // the Wartelinie's 0.25 m (Bern handbook p. 41; junction-priority)
+        StopBarSetbackM: 0.25,
+        Timing: SignalTiming.Swiss);
 
     /// <summary>
     /// Ontario (#2183): the Highway Traffic Act's rules, MUTCDC and the Ontario Traffic Manual's devices,
@@ -153,11 +182,12 @@ public sealed record RulesProfile(
         Id: RulesProfileId.Ontario,
         Name: "ontario",
         SignalHeads: SignalHeadSide.FarSide,
-        // HTA s. 144(19): a right turn on a red signal after stopping, yielding to pedestrians and traffic
+        // HTA s. 144(19)(a): a right turn on a red signal after stopping, yielding to pedestrians and traffic
         RightTurnOnRed: true,
         MinorFourWay: MinorFourWayControl.FirstToArrive,
         CentreLine: CentreLineColour.Yellow,
         Signs: SignSet.OntarioOtm,
+        Markings: MarkingSet.OntarioOtm,
         // HTA s. 128(1): 50 in a built-up area, 80 elsewhere; no statutory expressway class (posted, 80 unposted);
         // the 400-series are posted 100
         Speeds: new DefaultSpeeds("CA:ON", Urban: 50, Rural: 80, Trunk: 80, Motorway: 100),
@@ -167,7 +197,15 @@ public sealed record RulesProfile(
         // the City of Toronto's Lane Widths Guideline v3.0 (Nov 2025), built on TAC's Geometric Design Guide for Canadian
         // Roads: a curb lane 3.3 m at 50 km/h or less, 3.3-3.5 m from 60 km/h, 3.5 m where possible (Table 2); a through
         // lane 3.0-3.3 m at 50 km/h or less, 3.0-3.5 m from 60 (Table 5); a bus lane 3.3-3.5 m (Table 11). One width a road.
-        Lanes: new LaneWidths(SlowM: 3.3, FastM: 3.5, FastFromKmh: 60));
+        Lanes: new LaneWidths(SlowM: 3.3, FastM: 3.5, FastFromKmh: 60),
+        // the decision of 2026-12-12 (docs/plans/ontario-london.md): stop signs on the minor arms of untagged junctions
+        // where a road outranks them (OTM Book 5 Ra-1; HTA s. 136(1))
+        SideRoadControl: ArmControl.Stop,
+        // OTM Book 11 s. 3.8 (p. 71, 79): with no crosswalk, 1.25-3 m before the projected near edge of the intersecting
+        // road; 1.5 m taken
+        StopBarSetbackM: 1.5,
+        // OTM Book 12 (July 2024): SignalTiming.Ontario's sources
+        Timing: SignalTiming.Ontario);
 
     /// <summary>Every profile, indexed by its <see cref="Id"/>.</summary>
     public static IReadOnlyList<RulesProfile> All { get; } = [Switzerland, Ontario];

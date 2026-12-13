@@ -272,7 +272,7 @@ public partial class ServerTraffic : Node
     {
         if (_busLinesLoaded) return;
         _busLinesLoaded = true;
-        var lines = BusLinesFromTransit.Load(CmdArgs.Value("--transit-dir") ?? TerrainPaths.FindChunkDir());
+        var lines = BusLinesFromTransit.Load(TerrainPaths.FindTransitDirs(TerrainPaths.FindChunkDir()));
         Traffic.BusLines = lines.Where(l => l.Mode == TransitMode.Bus).ToList();
         Traffic.TramLines = lines.Where(l => l.Mode == TransitMode.Tram).ToList();
         BusProbe.UseFixtureLineIfAsked();

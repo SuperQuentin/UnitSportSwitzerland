@@ -12,7 +12,7 @@ namespace UnitSport.Terrain;
 /// (<see cref="StopFurniture"/>, #2071). Dimensions:
 /// <see cref="RoadSigns"/> (docs/notes/tools/junction-priority.md).
 /// </summary>
-public static class RoadSignBuilder
+public static partial class RoadSignBuilder
 {
     private static readonly Color Pole = new(0.62f, 0.63f, 0.64f);      // galvanised steel
     private static readonly Color Red = new(0.78f, 0.10f, 0.12f);
@@ -27,7 +27,7 @@ public static class RoadSignBuilder
     /// <summary>The plate's face stands this far in front of the pole's axis, its back this far behind the face.</summary>
     private const float PlateOffset = RoadSigns.PoleDiameter * 0.5f + 0.01f, PlateThickness = 0.01f;
 
-    public static bool IsSign(RoadPointProp p) => p.Type is PointPropType.YieldSign or PointPropType.MainRoadSign or PointPropType.CantonSign;
+    public static bool IsSign(RoadPointProp p) => p.Type is PointPropType.YieldSign or PointPropType.MainRoadSign or PointPropType.CantonSign or PointPropType.OtmSign;
 
     /// <summary>Appends every sign of the tile to a road mesh under construction.</summary>
     public static void Append(RoadTile tile, List<Vector3> vertices, List<Color> colors, List<Vector2> uvs,
@@ -36,6 +36,7 @@ public static class RoadSignBuilder
         foreach (var p in tile.PointProps)
         {
             if (!IsSign(p)) continue;
+            if (p.Type == PointPropType.OtmSign) { AppendOtm(p, vertices, colors, uvs, uv2s, indices); continue; }   // #2223
             var (foot, front, right) = Frame(p);
             float plate = RoadSigns.PlateHeight(p.Type, p.Variant);
             float top = p.Height, bottom = p.Height - plate;
@@ -141,6 +142,7 @@ public static class RoadSignBuilder
         List<Label>? labels = null;
         foreach (var p in tile.PointProps)
         {
+            if (p.Type == PointPropType.OtmSign) { OtmLabels(p, labels ??= new()); continue; }   // #2223
             if (p.Type != PointPropType.CantonSign) continue;
             var (foot, front, right) = Frame(p);
             float w = RoadSigns.CantonSignWidth * 0.5f, middle = p.Height - RoadSigns.CantonSignHeight * 0.5f;
@@ -177,7 +179,7 @@ public static class RoadSignBuilder
         {
             if (!IsSign(p) || (p.Flags & PropFlags.Solid) == 0) continue;
             var (foot, front, right) = Frame(p);
-            float r = RoadSigns.PoleDiameter * 0.5f;
+            float r = (p.Type == PointPropType.OtmSign ? OtmSigns.PoleDiameter : RoadSigns.PoleDiameter) * 0.5f;
             var corners = new[] { front * r + right * r, front * r - right * r, -front * r - right * r, -front * r + right * r };
             for (int k = 0; k < 4; k++)
             {

@@ -66,3 +66,7 @@
     red crossings, no centre line on a Kernfahrbahn, no Randlinie beside a lane: `bike-infrastructure`.
   - No paint LOD: roads are only built within `RoadMaxDist` (4 rings) and never rebuilt per
     stride, so a coarse-ring skip has nothing to hook into; the dither takes far lines out.
+
+## Other countries' markings (#2223)
+
+`MarkingRules` holds what a `RulesProfile.Markings` set changes (Ontario: OTM Book 11); the Swiss row changes nothing. See `tools/ontario-street-sources`.

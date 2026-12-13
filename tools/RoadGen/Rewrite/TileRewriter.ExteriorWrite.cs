@@ -213,20 +213,30 @@ public static partial class TileRewriter
         }
         string? canton = cantons?.CodeAt(jp.Centre.X, jp.Centre.Y);
         bool amber = PedestrianAmber(canton), tramT = RomandyTramHead(canton, jp.Centre.X);
+        // North American heads across the junction where the place's rules say so (#2223, Ontario P6a): walkers' heads of two
+        // aspects (walking person, hand), no bike heads or riders' groups (OTM Book 12 has none at London's junctions)
+        bool farSide = Plane.Rules(home).SignalHeads == SignalHeadSide.FarSide;
+        if (farSide)
+        {
+            (amber, tramT) = (false, false);
+            for (int k = 0; k < arms.Count; k++)
+                arms[k] = arms[k] with { BikeSignal = false, BikeRightOnRed = false, RiderRight = false, RiderAll = false, RiderLeft = false };
+        }
         uint seed = (uint)(long)Math.Round(jp.Centre.X) * 73856093u ^ (uint)(long)Math.Round(jp.Centre.Y) * 19349663u;
-        var plan = SignalPlan.Build(arms, seed, amber, tramT);
+        var timing = Plane.Rules(Plane.TileAt(jp.Centre.X, jp.Centre.Y)).Timing;   // #2231
+        var plan = SignalPlan.Build(arms, seed, amber, tramT, timing);
         // a kerbside bike lane keeps its signal only where a phase holds the right arrow while its riders go; a bike group that
         // finds no phase goes without its signal, not the junction without its plan (as the old layout)
         for (int k = 0; k < arms.Count; k++)
             if (arms[k].BikeSignal && !plan.ThroughWithRightHeld(k) && exterior[k].Arm.HasRight)
             {
                 arms[k] = arms[k] with { BikeSignal = false };
-                plan = SignalPlan.Build(arms, seed, amber, tramT);
+                plan = SignalPlan.Build(arms, seed, amber, tramT, timing);
             }
         // riders who follow the cars' lights (a bike lane with no signal of its own, a left-turn bike lane) and whose slow clearing
         // would lengthen their cars' conflict times by more than LongRiders get a bike group of their own, which can end earlier
         // (the user, #979: only where it is long)
-        if (jp.Core is { } ridersCore && ridersCore.Connectors.Any(c => c.Kind == ConnectorKind.Bike))
+        if (!farSide && jp.Core is { } ridersCore && ridersCore.Connectors.Any(c => c.Kind == ConnectorKind.Bike))
         {
             int GroupOfPath(Connector c) => PathGroup(plan, jp.Arms.FindIndex(x => x.Arm == c.FromArm), c.Move, c.Kind);
             bool Shared(ConflictTimes.Line l) => l.Mover == ConflictTimes.Mover.Bike && plan.Groups[l.Group].Kind != SignalGroupKind.Bike;
@@ -244,17 +254,17 @@ public static partial class TileRewriter
                 if (c.Move == SignalMoves.Left && !arms[k].RiderLeft) { arms[k] = arms[k] with { RiderLeft = true }; rebuild = true; }
                 else if (c.Move != SignalMoves.Left && !arms[k].BikeSignal) { arms[k] = arms[k] with { BikeSignal = true }; rebuild = true; }
             }
-            if (rebuild) { plan = SignalPlan.Build(arms, seed, amber, tramT); stats.RiderGroups++; }
+            if (rebuild) { plan = SignalPlan.Build(arms, seed, amber, tramT, timing); stats.RiderGroups++; }
         }
         if (plan.Validate().Any(e => e.Contains("(Bike arm")))
         {
             for (int k = 0; k < arms.Count; k++) arms[k] = arms[k] with { BikeSignal = false };
-            plan = SignalPlan.Build(arms, seed, amber, tramT);
+            plan = SignalPlan.Build(arms, seed, amber, tramT, timing);
             // (the riders' own right turns too where that was not enough, #1165)
             if (plan.Validate().Any(e => e.Contains("(Bike arm")))
             {
                 for (int k = 0; k < arms.Count; k++) arms[k] = arms[k] with { RiderRight = false, RiderAll = false };
-                plan = SignalPlan.Build(arms, seed, amber, tramT);
+                plan = SignalPlan.Build(arms, seed, amber, tramT, timing);
             }
         }
 
@@ -270,7 +280,7 @@ public static partial class TileRewriter
                 arms[k] = arms[k] with { HalfInM = 0, HalfOutM = 0 };
                 ExteriorPlanner.OneStage(exterior[k]);
             }
-            plan = SignalPlan.Build(arms, seed, amber, tramT);
+            plan = SignalPlan.Build(arms, seed, amber, tramT, timing);
             stats.TwoStageDropped += oneStage.Count;
         }
         if (plan.Validate() is { Count: > 0 })
@@ -284,7 +294,8 @@ public static partial class TileRewriter
         stats.RiderRights += plan.Groups.Count(g => g is { Kind: SignalGroupKind.Bike, Moves: SignalMoves.Right });
         stats.RiderBoxes += Enumerable.Range(0, arms.Count).Count(k => arms[k].RiderBox && plan.Groups.Any(g => g.Kind == SignalGroupKind.Bike && g.Arm == k && g.Moves == SignalMoves.Left));
         stats.RiderBoxAll += plan.Groups.Count(SignalPlan.BoxRiders);
-        plan.PoleColour = PoleColour(canton);
+        plan.PoleColour = farSide ? SignalPoleColour.Galvanised : PoleColour(canton);
+        plan.FarSide = farSide;
 
         float SampleAt(ArmPlan a, Vec2 p) => net.Links[a.LinkId].Tag is Source s ? s.SampleHeight(p) : 0f;
         var stops = new float[arms.Count * 3];
@@ -348,6 +359,8 @@ public static partial class TileRewriter
                 // (on the island where there is one, the left kerb's pole keeping the walkers' head alone, #1000)
                 var flags = p.Flags | (!p.RightKerb && (p.OnRefuge || ex.Refuge is null) && arms[k].LeftPocket ? SignalPoleFlags.Second : SignalPoleFlags.None);
                 if (!arms[k].In) flags &= ~(SignalPoleFlags.Main | SignalPoleFlags.Second);
+                // (far side, #2223: the corner poles keep their walkers' heads; the cars' heads stand across the junction)
+                if (farSide && (flags &= ~(SignalPoleFlags.Main | SignalPoleFlags.Second)) == SignalPoleFlags.None) continue;
                 var pole = new SignalPole(local[0], local[1], local[2], Heading(home, foot, u), Heading(home, foot, p.RightKerb ? -right : right), (byte)k, flags);
                 poles.Add(pole);
                 if (p.OnRefuge) refugeFoot = (foot, local[1]);
@@ -369,6 +382,7 @@ public static partial class TileRewriter
                     stats.SignsOnPoles++;
                 }
             }
+            if (farSide) continue;   // no near-side fallback, gantry or Swiss overhead (#2223)
             // (#1709) no spot on the right kerb is clear (a crossing road's carriageway, a core, a building): the approach's main head
             // goes on its left, the second head's place (SSV Art. 68: heads stand on the right and may be repeated on the left;
             // a head on neither side leaves the drivers without one): on the left pole, else a pole of its own at the left kerb
@@ -430,6 +444,7 @@ public static partial class TileRewriter
                 }
             }
         }
+        if (farSide) FarSideHeads(jp, exterior, arms, plan, home, clear, poles, overheads, stats, SampleAt, Get(signs, home));   // #2223
         // the trams' heads (#1161, the user: "as long as it sits at least on the right of the stop line, the closer the better (if
         // there is an island)"): on a pole of their own right of the tram's stop line, as close to its track as the tram allows, where
         // that spot is off the carriageway and clear (a central reservation, a bed's side); else on the arm's pole nearest to the

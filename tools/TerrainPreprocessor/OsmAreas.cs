@@ -29,7 +29,7 @@ public static class OsmAreas
 
     /// <summary>The keys an area is kept for (any one of them).</summary>
     /// <summary>Bumped when the kept keys change, so an old cache is not read.</summary>
-    private const int CacheVersion = 3;
+    private const int CacheVersion = 4;   // 3 is #2227's (start_date); 4 adds the living city's tags (#2229) and keeps 3's
 
     public static readonly string[] AreaKeys =
         ["building", "landuse", "leisure", "natural", "amenity", "water", "waterway", "man_made", "shop", "tourism", "aeroway", "place"];
@@ -40,9 +40,13 @@ public static class OsmAreas
         .. AreaKeys, "type", "building:levels", "height", "roof:shape", "roof:levels", "office", "religion", "crop", "parking",
         "sport", "surface", "craft", "power", "healthcare", "layer", "location", "name", "wetland", "leaf_type", "addr:housenumber",
         "start_date",
+        // the living city (#2229): what a venue's sign and room read (VenueStage), a chain's brand, a place's size
+        "cuisine", "outdoor_seating", "billiards", "darts", "pinball", "table_soccer", "live_music", "karaoke", "lanes", "screen",
+        "amusement_arcade", "disused", "brand", "brand:wikidata", "population",
     ];
 
-    private static readonly string[] PoiKeys = ["shop", "amenity", "office", "craft", "tourism", "healthcare"];
+    // place and leisure (#2229): place names and bowling alleys; GeoBuildings.FromTags reads neither, so no building's use changes
+    private static readonly string[] PoiKeys = ["shop", "amenity", "office", "craft", "tourism", "healthcare", "place", "leisure"];
 
     private static bool KeepArea(Dictionary<string, string> t) =>
         AreaKeys.Any(t.ContainsKey) && t.GetValueOrDefault("area") != "no";
