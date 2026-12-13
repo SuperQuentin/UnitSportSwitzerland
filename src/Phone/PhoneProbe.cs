@@ -119,6 +119,11 @@ public partial class PhoneProbe : Node
                 Check(me.PhoneScreenPoint(new Vector2(5f, 5f), out _) == null, "a point off the eye is not on the screen");
                 Check(me.PhoneBackdropShown >= 1f && me.PhoneBackdrop == 0f, "held counts as covered, with no black sheet over the world");
             }
+            phone.Open(PhoneScreens.Page.Contacts);
+            await Wait(0.8);
+            Shot("fursuit_phone_eyes/contacts.png");
+            phone.Open(PhoneScreens.Page.Home);
+            await Wait(0.5);
         }
         await Wait(1.0);
         Check(phone.IsCovering, "Up again opens it and the screen covers the view");

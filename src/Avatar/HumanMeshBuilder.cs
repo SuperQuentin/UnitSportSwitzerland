@@ -469,7 +469,7 @@ public static partial class HumanMeshBuilder
         // head down onto the stock: the crown tips forward a little; in a selfie it leans toward the phone
         var headTop = arm == ItemArmPose.ShoulderAim ? rig.HeadTop + new Vector3(0, -0.012f, 0.04f) * blend
             : arm is ItemArmPose.PhoneSelfie or ItemArmPose.PhoneSelfieFar ? rig.HeadTop + new Vector3(s * 0.05f, -0.012f, 0.01f) * blend
-            : arm == ItemArmPose.PhoneOpenDown ? rig.HeadTop + new Vector3(0f, -0.035f, 0.07f) * blend
+            : arm == ItemArmPose.PhoneOpenDown ? rig.HeadTop + new Vector3(0f, -0.015f, 0.035f) * blend
             : rig.HeadTop;
         return rig with
         {

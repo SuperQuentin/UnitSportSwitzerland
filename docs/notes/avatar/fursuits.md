@@ -46,3 +46,6 @@ on the server. A row in `bots/bot-capability-map` (a look, nothing new they do).
 ## Checks
 `FursuitCodeTests`, `FursuitDesignsTests` (unit); `--skincheck` (suit looks); `tools/fursuitcheck.sh` (net tier, headless, two
 clients: B decodes A's code, its walker has the suit's palette and fur material, follows a change, a refused bad code, off).
+
+## Phone in the eyes
+Open phone in a suit (not VR, not the Camera app): `FootPlayer.PhoneEyes.cs`: the lens swings to a low angle under the face (the head tips down, the face's gaze goes to the phone, arm pose `PhoneOpenDown`) and the face shader reflects the live inner screen in both big eyes (`face_phone_px`, global `phone_eye_tex`, instance `face_phone`), mildly bowed, unmirrored; the mouse is mapped through the same warp (`PhoneEyeScreenPoint`); others see only a wallpaper-coloured glint; the selfie arm reaches straight out (`PhoneSelfieFar`) and its lens widens to the head. See `ui/phone`.
