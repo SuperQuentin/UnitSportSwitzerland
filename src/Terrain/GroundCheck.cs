@@ -236,6 +236,8 @@ public static class GroundCheck
         }
         float Raw(Vector3 p) { var (e, n) = bt.Id.Global(p.X, p.Z); return (float)full.SampleMeshHeight(e, n); }
         say($"  at {ae:F0},{an:F0}: raw {Raw(point):F2} walk {At(walk, point):F2} drawn {At(seen, point):F2}");
+        // the game keeps only the doors that open onto a planned room (DoorWarden): mark the rest
+        var opens = DoorWarden.Openable(bt, doors).Select(d => (d.Index, d.Slot)).ToHashSet();
         bool Near(Building b)
         {
             var t = b.Triangles;
@@ -261,7 +263,7 @@ public static class GroundCheck
             foreach (var d in own)
             {
                 var f = d.Position + d.Outward * 0.8f;
-                say($"    slot {d.Slot}{(d.Unit ? " unit" : "")}{(d.Span > 0 ? " front" : "")} at {d.Position.X - point.X:F0},{d.Position.Z - point.Z:F0}: sill {d.Position.Y:F2} (base+{d.Position.Y - b.MinY:F2}) h {d.Height:F2} steps {d.Steps}"
+                say($"    slot {d.Slot}{(d.Unit ? " unit" : "")}{(d.Span > 0 ? " front" : "")}{(opens.Contains((d.Index, d.Slot)) ? "" : " DROPPED")} at {d.Position.X - point.X:F0},{d.Position.Z - point.Z:F0}: sill {d.Position.Y:F2} (base+{d.Position.Y - b.MinY:F2}) h {d.Height:F2} steps {d.Steps}"
                     + $" | front raw {Raw(f):F2} walk {At(walk, f):F2} drawn {At(seen, f):F2}");
             }
         }
