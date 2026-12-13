@@ -103,7 +103,8 @@ that no 2 m sidewalk leaves, and the class map's holes.
   street lamp).
   - `prop.gdshaderinc` gained `uniform float glow_base`: MultiMesh lamps use `INSTANCE_CUSTOM.y`,
     plain meshes have none.
-  - The pools use the same two globals, so by day they add nothing.
+  - The pools use the same two globals. By day (or with the lamps out) their vertex shader puts every
+    vertex off the screen, as `colony_lights` does, so they draw no fragment at all.
 - **Nodes.** `ChunkNode.SetStreetLights(cells, drawnM)`: one `MeshInstance3D` per cell, shadows off,
   `VisibilityRangeEnd = LodPolicy.StreetLightsToM`, tracked by `ZoomRanges`. The draw ranges are:
 
