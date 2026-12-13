@@ -13,37 +13,64 @@ public static class RegionLiving
 {
     public const string VenuesFile = "venues.tsv.gz";
 
+    /// <summary>
+    /// The folders a region's files may be in (#2237's layout): the leaf folder, then each <c>regions/&lt;name&gt;/</c> under it in
+    /// name order, so London ships beside Switzerland on the server. (#2237 adds <c>RegionFolders.Dirs</c>, the same rule.)
+    /// </summary>
+    public static IReadOnlyList<string> Dirs(string leafDir)
+    {
+        var dirs = new List<string> { leafDir };
+        string root = System.IO.Path.Combine(leafDir, "regions");
+        if (!string.IsNullOrEmpty(leafDir) && System.IO.Directory.Exists(root))
+        {
+            var more = System.IO.Directory.GetDirectories(root);
+            Array.Sort(more, StringComparer.Ordinal);
+            dirs.AddRange(more);
+        }
+        return dirs;
+    }
+
+    /// <summary>Every region's venues, shops and counts under <paramref name="leafDir"/> (<see cref="Dirs"/>), appended, then set once.</summary>
     public static void Load(string leafDir)
     {
-        string venues = System.IO.Path.Combine(leafDir, VenuesFile), shops = System.IO.Path.Combine(leafDir, ShopPointFormat.FileName);
-        try
+        var venues = new List<VenueRecord>();
+        var shops = new List<ShopPoint>();
+        var counts = new List<TrafficCount>();
+        foreach (var dir in Dirs(leafDir))
         {
-            if (System.IO.File.Exists(venues))
+            try
             {
-                using var f = System.IO.File.OpenRead(venues);
-                var rows = VenueFormat.Read(f);
-                Venues.Region = rows;
-                GD.Print($"[living] {rows.Count(r => r.Geo != null)} venues from {venues}");
+                string v = System.IO.Path.Combine(dir, VenuesFile), s = System.IO.Path.Combine(dir, ShopPointFormat.FileName),
+                    c = System.IO.Path.Combine(dir, TrafficCountFormat.FileName);
+                if (System.IO.File.Exists(v))
+                {
+                    using var f = System.IO.File.OpenRead(v);
+                    var rows = VenueFormat.Read(f);
+                    venues.AddRange(rows);
+                    GD.Print($"[living] {rows.Count(r => r.Geo != null)} venues from {v}");
+                }
+                if (System.IO.File.Exists(c))
+                {
+                    using var r = new System.IO.StreamReader(c);
+                    var rows = TrafficCountFormat.Read(r);
+                    counts.AddRange(rows);
+                    GD.Print($"[living] {rows.Count} counted traffic stretches from {c}");
+                }
+                if (System.IO.File.Exists(s))
+                {
+                    using var f = System.IO.File.OpenRead(s);
+                    var rows = ShopPointFormat.Read(f);
+                    shops.AddRange(rows);
+                    GD.Print($"[living] {rows.Count} mapped shops from {s}");
+                }
             }
-            string counts = System.IO.Path.Combine(leafDir, TrafficCountFormat.FileName);
-            if (System.IO.File.Exists(counts))
+            catch (Exception e)
             {
-                using var r = new System.IO.StreamReader(counts);
-                var rows = TrafficCountFormat.Read(r);
-                World.TrafficCounts.Region = rows;
-                GD.Print($"[living] {rows.Count} counted traffic stretches from {counts}");
-            }
-            if (System.IO.File.Exists(shops))
-            {
-                using var f = System.IO.File.OpenRead(shops);
-                var rows = ShopPointFormat.Read(f);
-                ShopPoints.Region = rows;
-                GD.Print($"[living] {rows.Count} mapped shops from {shops}");
+                GD.PushWarning($"[living] {dir}: {e.Message}");
             }
         }
-        catch (Exception e)
-        {
-            GD.PushWarning($"[living] {leafDir}: {e.Message}");
-        }
+        if (venues.Count > 0) Venues.Region = venues;
+        if (counts.Count > 0) World.TrafficCounts.Region = counts;
+        if (shops.Count > 0) ShopPoints.Region = shops;
     }
 }

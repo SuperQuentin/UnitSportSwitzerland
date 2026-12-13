@@ -952,7 +952,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             _traffic.GeneratorRate = (float)(CmdArgs.Double("--traffic-rate") ?? 1.0);
             // the timetabled buses' and trams' lines (#2064, #2070): transit_lines.json beside the tiles, every client reading the
             // same file (--transit-dir <dir>: another folder's, a probe's lines over tiles it must not write)
-            var lines = World.BusLinesFromTransit.Load(TerrainPaths.FindTransitDir(chunkDir));
+            var lines = World.BusLinesFromTransit.Load(TerrainPaths.FindTransitDirs(chunkDir));
             World.Traffic.BusLines = lines.Where(l => l.Mode == Terrain.Format.TransitMode.Bus).ToList();
             World.Traffic.TramLines = lines.Where(l => l.Mode == Terrain.Format.TransitMode.Tram).ToList();
             World.Traffic.TrainLines = lines.Where(l => l.Mode == Terrain.Format.TransitMode.Train).ToList();

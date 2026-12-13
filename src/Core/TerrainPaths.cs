@@ -34,23 +34,28 @@ public static class TerrainPaths
     /// The earth world's leaves (#1510, <c>--frame earth</c>): <c>--leaves &lt;dir&gt;</c>, else the chunk folder's
     /// <c>_cube</c> sibling as the build writes it (<c>terrain_chunks_cube</c>), else the chunk folder itself.
     /// </summary>
-    /// <summary>
-    /// Where the timetabled lines' <c>transit_lines.json</c> is read (#2064): <c>--transit-dir</c>, else on the Earth frame the leaf dir
-    /// when it holds one (a region built from OSM and GTFS, #2229), else beside the tiles.
-    /// </summary>
-    public static string FindTransitDir(string chunkDir)
-    {
-        if (CmdArgs.Value("--transit-dir") is { } explicitDir) return explicitDir;
-        if (GameSettings.Current.Frame == WorldFrame.Earth && File.Exists(Path.Combine(FindLeafDir(), Terrain.Format.TransitLineFile.FileName))) return FindLeafDir();
-        return chunkDir;
-    }
-
     public static string FindLeafDir()
     {
         if (CmdArgs.Value("--leaves") is { } explicitDir) return explicitDir;
         var chunks = FindChunkDir().TrimEnd('/', '\\');
         var cube = chunks + "_cube";
         return Directory.Exists(cube) ? cube : chunks;
+    }
+
+    /// <summary>
+    /// Where the timetabled lines' <c>transit_lines.json</c> files are read (#2064): <c>--transit-dir</c> alone, else beside the tiles
+    /// (on the Earth frame the leaf folder's file in its place when it holds one, #2229), then on the Earth frame every
+    /// <c>regions/&lt;name&gt;/</c> under the leaf folder that holds one (#2237's layout: London beside Switzerland).
+    /// </summary>
+    public static IReadOnlyList<string> FindTransitDirs(string chunkDir)
+    {
+        if (CmdArgs.Value("--transit-dir") is { } explicitDir) return [explicitDir];
+        if (GameSettings.Current.Frame != WorldFrame.Earth) return [chunkDir];
+        string file = Terrain.Format.TransitLineFile.FileName, leaves = FindLeafDir();
+        var dirs = new List<string> { File.Exists(Path.Combine(leaves, file)) ? leaves : chunkDir };
+        foreach (var dir in Interiors.RegionLiving.Dirs(leaves).Skip(1))
+            if (File.Exists(Path.Combine(dir, file))) dirs.Add(dir);
+        return dirs;
     }
 
     /// <summary>

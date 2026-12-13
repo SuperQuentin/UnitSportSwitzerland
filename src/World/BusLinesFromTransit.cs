@@ -21,6 +21,22 @@ public static class BusLinesFromTransit
         }
     }
 
+    /// <summary>Every folder's lines (<see cref="Core.TerrainPaths.FindTransitDirs"/>), a line id read once (the first folder's wins).</summary>
+    public static List<BusLine> Load(IReadOnlyList<string> dirs)
+    {
+        if (dirs.Count == 1) return Load(dirs[0]);
+        var all = new List<BusLine>();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var dir in dirs)
+        {
+            var lines = Load(dir);
+            var fresh = lines.Where(l => l.Id.Length == 0 || !ids.Contains(l.Id)).ToList();
+            foreach (var l in fresh) all.Add(l);
+            foreach (var l in fresh) ids.Add(l.Id);
+        }
+        return all;
+    }
+
     public static List<BusLine> From(IEnumerable<TransitLine> lines)
     {
         var all = new List<BusLine>();
