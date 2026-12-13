@@ -194,6 +194,7 @@ public static partial class Preprocessor
         string? castlesFile = null;
         // venues (#1232): bowling centres, cinemas, arcades, restaurants and bars from OSM, into venues.tsv.gz the game embeds
         string? venuesFile = null;
+        string? shopsFile = null;
         // errand givers (#1339): post offices, dairies, Beizen and farms from OSM and the built tiles, into givers.tsv.gz the game embeds
         string? giversFile = null;
         // points of interest (#1224): standalone with --pois (needs --out, --tlm), and after every --places pass
@@ -264,6 +265,7 @@ public static partial class Preprocessor
                 case "--airports-file": airportsFile = args[++i]; break;
                 case "--castles": castlesFile = args[++i]; break;
                 case "--venues": venuesFile = args[++i]; break;
+                case "--shops": shopsFile = args[++i]; break;
                 case "--givers": giversFile = args[++i]; break;
                 case "--pois": poisOnly = true; break;
                 case "--pois-file": poisFile = args[++i]; break;
@@ -383,6 +385,17 @@ public static partial class Preprocessor
                 : new HashSet<TileId>();
             SetStage("fields");
             return FieldStage.Run(fieldsDir, osmFieldsPbf, gwrPath, outDir, region, jobs);
+        }
+
+        // ---- street shops (#2261): OSM shops, pharmacies, banks and post offices; snapped to solids where tiles are built
+        if (shopsFile != null)
+        {
+            if (airportsOsm == null)
+            {
+                Console.Error.WriteLine("--shops <shops.tsv.gz> requires --osm <switzerland .osm.pbf> (and --out <chunk dir> to snap points onto built solids)");
+                return 2;
+            }
+            return ShopStage.Run(outDir, airportsOsm, shopsFile, jobs);
         }
 
         // ---- venues (#1232): OSM bowling centres, cinemas, arcades, restaurants, bars; snapped to solids where tiles are built

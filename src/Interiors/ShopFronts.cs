@@ -1,0 +1,414 @@
+using Godot;
+using UnitSport.Avatar;
+using UnitSport.Core;
+using UnitSport.Occasions;
+using UnitSport.Terrain;
+using UnitSport.Terrain.Format;
+
+namespace UnitSport.Interiors;
+
+/// <summary>
+/// What a shop's glazed front wears (#2261, street life S7, <see cref="StreetShops"/>): its word on the fascia
+/// (<see cref="VenueFront"/> paints the fascia in the kind's colour), a pharmacy's green cross out from the wall, a striped
+/// awning over the glass, crates of fruit, buckets of flowers or a newspaper stand on the sidewalk. Built per tile into two
+/// meshes, never one node per shop (<c>perf-static-city</c>): every prop of the tile's fronts in one vertex-coloured mesh with the
+/// prop material (the cross lit at night through its lamp alpha), every word in one mesh of quads cut from a shared glyph atlas
+/// (<see cref="ShopSignAtlas"/>), lit from behind at night. Drawn to <see cref="DrawnM"/> like the shop signs.
+/// </summary>
+public static class ShopDress
+{
+    /// <summary>How far the words and the props are drawn, m: the shop signs' range (#553).</summary>
+    public const float DrawnM = 200f;
+
+    /// <summary>The word's letters' height on the fascia, m, and the margin they keep from its ends.</summary>
+    public const float LetterH = 0.30f, LetterMargin = 0.25f;
+
+    /// <summary>How far out an awning reaches, m, how far it falls over that, and its valance.</summary>
+    public const float AwningOut = 1.2f, AwningDrop = 0.4f, Valance = 0.15f;
+
+    /// <summary>Whether a door wears a shop's dress: a glazed front with a kind and no venue.</summary>
+    public static bool Has(DoorSpot d) => VenueFront.Has(d) && d.Front != ShopFrontKind.None && d.Venue <= 0;
+
+    private static readonly Color Cream = PropColors.Matte(0.95f, 0.92f, 0.84f), Iron = PropColors.Matte(0.12f, 0.12f, 0.13f),
+        Wood = PropColors.Matte(0.52f, 0.36f, 0.20f), Cross = PropColors.Lamp(0.10f, 0.85f, 0.30f), Leaf = PropColors.Matte(0.16f, 0.42f, 0.14f);
+
+    private static readonly Color[] Fruit =
+    {
+        PropColors.Matte(0.80f, 0.10f, 0.08f), PropColors.Matte(0.95f, 0.55f, 0.08f), PropColors.Matte(0.55f, 0.75f, 0.15f),
+        PropColors.Matte(0.95f, 0.85f, 0.20f), PropColors.Matte(0.45f, 0.12f, 0.35f),
+    };
+
+    private static readonly Color[] Blooms =
+    {
+        PropColors.Matte(0.90f, 0.20f, 0.35f), PropColors.Matte(0.98f, 0.85f, 0.25f), PropColors.Matte(0.70f, 0.40f, 0.85f),
+        PropColors.Matte(0.98f, 0.98f, 0.96f), PropColors.Matte(0.98f, 0.50f, 0.15f),
+    };
+
+    /// <summary>
+    /// The dress of a tile's shop fronts, in the tile's frame: the props mesh (prop material) and the words mesh (the atlas's
+    /// material). Null when no door has a shop front. <paramref name="region"/> picks the words' language.
+    /// </summary>
+    public static Node3D? Build(IEnumerable<DoorSpot> doors, VenueMusic.Region region, Material prop, Material letters)
+    {
+        var props = new MeshScratch();
+        var words = new SurfaceTool();
+        words.Begin(Mesh.PrimitiveType.Triangles);
+        int count = 0;
+        foreach (var d in doors)
+        {
+            if (!Has(d) || VenueSigns.Frame(d) is not { } frame) continue;
+            Add(d, frame, region, props, words);
+            count++;
+        }
+        if (count == 0) return null;
+        var root = new Node3D { Name = "ShopDress" };
+        root.AddChild(new MeshInstance3D
+        {
+            Name = "Props",
+            Mesh = props.Build(),
+            MaterialOverride = prop,
+            Rotation = new Vector3(0, Mathf.Pi, 0),   // MeshScratch hands its meshes back turned half round
+            VisibilityRangeEnd = DrawnM,
+        });
+        root.AddChild(new MeshInstance3D
+        {
+            Name = "Words",
+            Mesh = words.Commit(),
+            MaterialOverride = letters,
+            VisibilityRangeEnd = DrawnM,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+        return Styles.ZoomRanges.TrackTree(root);
+    }
+
+    /// <summary>One front's word, cross, awning and goods into the tile's meshes.</summary>
+    private static void Add(DoorSpot d, Transform3D frame, VenueMusic.Region region, MeshScratch props, SurfaceTool words)
+    {
+        var basis = frame.Basis;
+        void Box(float x, float y, float z, float w, float h, float dz, Color c, Basis? turn = null) =>
+            props.Box(frame * new Vector3(x, y, z), new Vector3(w, h, dz), c, turn is { } t ? basis * t : basis);
+        string seed = $"{d.Index}|{d.Slot}|{d.Position.X:F1}";
+        float half = d.Span / 2, top = d.FrontTop, edge = VenueFront.DoorEdge(d);
+        var (fascia, ink) = StreetShops.Colors(d.Front);
+
+        // the word, centred on the fascia's face
+        Word(StreetShops.Word(d.Front, region), frame, d.Span, top + VenueFront.FasciaH / 2, 0.085f, ink, words);
+
+        // a pharmacy's green cross, out from the wall at the front's end, lit at night
+        if (d.Front == ShopFrontKind.Pharmacy)
+        {
+            float x = half - 0.15f, y = top + VenueFront.FasciaH + 0.45f;
+            Box(x, y, 0.30f, 0.06f, 0.06f, 0.60f, Iron);
+            Box(x, y, 0.62f, 0.10f, 0.56f, 0.18f, Cross);
+            Box(x, y, 0.62f, 0.10f, 0.18f, 0.56f, Cross);
+        }
+
+        // a striped awning from the fascia's foot over the glass, its valance hanging at the front
+        if (StreetShops.HasAwning(d.Front, seed))
+        {
+            int n = Math.Max(2, (int)MathF.Round(d.Span / 0.45f));
+            float sw = d.Span / n, len = MathF.Sqrt(AwningOut * AwningOut + AwningDrop * AwningDrop);
+            var tilt = new Basis(Vector3.Right, MathF.Atan2(AwningDrop, AwningOut));
+            var stripe = Fnv.Unit(seed + "|stripe") < 0.5 ? Cream : PropColors.Matte(fascia.R, fascia.G, fascia.B);
+            var other = PropColors.Matte(fascia.R, fascia.G, fascia.B);
+            if (stripe == other) stripe = Cream;
+            for (int k = 0; k < n; k++)
+            {
+                float x = -half + sw * (k + 0.5f);
+                var c = k % 2 == 0 ? stripe : other;
+                Box(x, top - AwningDrop / 2, 0.10f + AwningOut / 2, sw + 0.002f, 0.025f, len, c, tilt);
+                Box(x, top - AwningDrop - Valance / 2, 0.10f + AwningOut, sw + 0.002f, Valance, 0.02f, c);
+            }
+            // the box it rolls into and two arms
+            Box(0, top + 0.02f, 0.14f, d.Span, 0.10f, 0.10f, Iron);
+            foreach (int side in new[] { -1, 1 })
+                Box(side * (half - 0.05f), top - AwningDrop / 2, 0.10f + AwningOut / 2, 0.03f, 0.03f, len, Iron, tilt);
+        }
+
+        // what stands outside, either side of the door, never on a stoop
+        var goods = StreetShops.GoodsOf(d.Front, seed);
+        if (goods == StreetShops.Goods.None || d.Steps > 0) return;
+        float room = half - edge - 0.2f;
+        if (room < 0.8f) return;
+        float gx = edge + 0.2f + Math.Min(room, 1.4f) / 2;
+        int sides = room >= 1.4f ? 2 : 1;
+        for (int s = 0; s < sides; s++)
+        {
+            float x = (s == 0 ? -1 : 1) * gx;
+            switch (goods)
+            {
+                case StreetShops.Goods.FruitCrates:
+                    // a sloping stand with three crates
+                    Box(x, 0.35f, 0.45f, 1.2f, 0.70f, 0.55f, Wood);
+                    for (int k = 0; k < 3; k++)
+                        Box(x - 0.4f + 0.4f * k, 0.74f, 0.45f, 0.36f, 0.08f, 0.48f, Fruit[(int)(Fnv.Unit($"{seed}|fruit{s}{k}") * Fruit.Length) % Fruit.Length]);
+                    break;
+                case StreetShops.Goods.Flowers:
+                    for (int k = 0; k < 3; k++)
+                    {
+                        float bx = x - 0.35f + 0.35f * k;
+                        Box(bx, 0.18f, 0.40f, 0.26f, 0.36f, 0.26f, PropColors.Matte(0.30f, 0.32f, 0.36f));
+                        Box(bx, 0.46f, 0.40f, 0.30f, 0.22f, 0.30f, Leaf);
+                        Box(bx, 0.60f, 0.40f, 0.24f, 0.10f, 0.24f, Blooms[(int)(Fnv.Unit($"{seed}|bloom{s}{k}") * Blooms.Length) % Blooms.Length]);
+                    }
+                    break;
+                case StreetShops.Goods.Newspapers:
+                    if (s > 0) break;
+                    // a stand with the day's front pages
+                    Box(x, 0.55f, 0.30f, 0.60f, 1.10f, 0.25f, Iron);
+                    for (int k = 0; k < 3; k++)
+                        Box(x, 0.35f + 0.32f * k, 0.43f, 0.48f, 0.26f, 0.02f, k == 1 ? PropColors.Matte(0.85f, 0.15f, 0.12f) : Cream);
+                    break;
+                case StreetShops.Goods.Postcards:
+                    if (s > 0) break;
+                    Box(x, 0.80f, 0.40f, 0.40f, 1.60f, 0.40f, Iron);
+                    for (int k = 0; k < 4; k++)
+                        Box(x, 0.45f + 0.32f * k, 0.40f, 0.44f, 0.22f, 0.44f, Blooms[(k + (int)(Fnv.Unit(seed + "|cards") * 5)) % Blooms.Length]);
+                    break;
+                case StreetShops.Goods.Rack:
+                    if (s > 0) break;
+                    // a rail with things hung on it: skis and bikes for hire, clothes on sale
+                    Box(x - 0.55f, 0.65f, 0.40f, 0.04f, 1.30f, 0.04f, Iron);
+                    Box(x + 0.55f, 0.65f, 0.40f, 0.04f, 1.30f, 0.04f, Iron);
+                    Box(x, 1.28f, 0.40f, 1.14f, 0.04f, 0.04f, Iron);
+                    for (int k = 0; k < 5; k++)
+                        Box(x - 0.44f + 0.22f * k, 0.85f, 0.40f, 0.12f, 0.80f, 0.10f, Fruit[(k + (int)(Fnv.Unit(seed + "|rack") * 5)) % Fruit.Length]);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>A word's quad on a fascia <paramref name="span"/> wide, its middle <paramref name="y"/> up and <paramref name="z"/> out of the wall.</summary>
+    private static void Word(string word, Transform3D frame, float span, float y, float z, Color ink, SurfaceTool words)
+    {
+        if (word.Length == 0 || ShopSignAtlas.Rect(word) is not { } r) return;
+        float h = LetterH, w = h * r.Aspect, most = span - 2 * LetterMargin;
+        if (w > most) { h *= most / w; w = most; }
+        if (h < 0.08f) return;
+        var n = frame.Basis * Vector3.Back;
+        // clockwise seen from the street: Godot's front face
+        foreach (var (x, yy) in new[] { (-1, -1), (1, 1), (1, -1), (-1, -1), (-1, 1), (1, 1) })
+        {
+            words.SetNormal(n);
+            words.SetColor(ink);
+            words.SetUV(new Vector2(x < 0 ? r.U0 : r.U1, yy < 0 ? r.V1 : r.V0));
+            words.AddVertex(frame * new Vector3(x * w / 2, y + yy * h / 2, z));
+        }
+    }
+
+    /// <summary>A shop of each kind in the model viewer, on a wall, in German.</summary>
+    [Showcase("Interiors", "Shop front")]
+    private static IEnumerable<(string Name, Func<Node3D> Make)> ShowcaseFronts()
+    {
+        foreach (var k in Enum.GetValues<ShopFrontKind>())
+        {
+            if (k == ShopFrontKind.None) continue;
+            yield return (k.ToString(), () => Showcase(k, VenueMusic.Region.German));
+        }
+        yield return ("Vacant (French)", () => Showcase(ShopFrontKind.Vacant, VenueMusic.Region.French));
+        yield return ("Pharmacy (Italian)", () => Showcase(ShopFrontKind.Pharmacy, VenueMusic.Region.Italian));
+    }
+
+    /// <summary>One front of a kind on a 7.6 m unit, its glass, frame, dress and a wall behind.</summary>
+    public static Node3D Showcase(ShopFrontKind k, VenueMusic.Region region)
+    {
+        var root = new Node3D();
+        // the door key (its slot) that shows the most of the dress: an awning and goods where the kind has them
+        DoorSpot d = default;
+        int best = -1;
+        for (int slot = 1; slot < 120; slot++)
+        {
+            var c = new DoorSpot(0, Vector3.Zero, Vector3.Back, BuildingFootprint.UnitDoorWidth, DoorBudget.ServiceHeight)
+            {
+                Unit = true, Span = 7.6f, FrontTop = VenueFront.Top, Front = k, Slot = slot,
+            };
+            string seed = $"{c.Index}|{c.Slot}|{c.Position.X:F1}";
+            int score = (StreetShops.HasAwning(k, seed) ? 1 : 0) + (StreetShops.GoodsOf(k, seed) != StreetShops.Goods.None ? 1 : 0);
+            if (score > best) { best = score; d = c; }
+        }
+        var prop = Styles.StyleKit.Material(Styles.MaterialRole.Prop);
+        if (VenueFront.Build([d], prop, VenueFront.GlassMaterial()) is { } front) root.AddChild(front);
+        if (Build([d], region, prop, ShopSignAtlas.Material(root)) is { } dress) root.AddChild(dress);
+        root.AddChild(new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(d.Span + 4f, 6f, 0.2f) },
+            Position = new Vector3(0, 3f, -0.13f),
+        });
+        return root;
+    }
+}
+
+/// <summary>
+/// Every word a shop front can show (<see cref="StreetShops.AllWords"/>) drawn once in Saira into one texture, white on clear:
+/// the words' mesh takes its quads from it, so a tile's words are one draw (#2261). Drawn by a 2D viewport on first use, then
+/// copied into a mipmapped texture and the viewport freed. The layout (each word's rectangle) needs no rendering: it is
+/// measured from the font, so meshes can be built before the texture exists.
+/// </summary>
+public static partial class ShopSignAtlas
+{
+    public const int Width = 2048, CellH = 64, FontSize = 46;
+
+    public readonly record struct Cell(float U0, float V0, float U1, float V1, float Aspect);
+
+    private static Dictionary<string, (Rect2I Px, float Aspect)>? _layout;
+    private static int _height;
+    private static ShaderMaterial? _material;
+    private static bool _drawn;
+    private static readonly object Gate = new();
+
+    /// <summary>A word's place in the atlas, or null for a word not in it.</summary>
+    public static Cell? Rect(string word)
+    {
+        var layout = Layout();
+        if (!layout.TryGetValue(word, out var e)) return null;
+        return new Cell(e.Px.Position.X / (float)Width, e.Px.Position.Y / (float)_height, e.Px.End.X / (float)Width,
+            e.Px.End.Y / (float)_height, e.Aspect);
+    }
+
+    private static Dictionary<string, (Rect2I Px, float Aspect)> Layout()
+    {
+        lock (Gate)
+        {
+            if (_layout != null) return _layout;
+            var font = NeonSign.SignFont();
+            var layout = new Dictionary<string, (Rect2I, float)>();
+            int x = 0, y = 0;
+            foreach (var w in StreetShops.AllWords())
+            {
+                // Saira's average glyph is about 0.55 of the em: the measure when no font is at hand (a headless test)
+                float px = font != null ? font.GetStringSize(w, HorizontalAlignment.Left, -1, FontSize).X : w.Length * FontSize * 0.55f;
+                int pw = (int)MathF.Ceiling(px) + 8;
+                if (x + pw > Width) { x = 0; y += CellH; }
+                // the cell's middle band of the line: from a cap's top to the baseline and a little under
+                layout[w] = (new Rect2I(x, y, pw, CellH), pw / (float)CellH);
+                x += pw;
+            }
+            _height = (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(y + CellH));
+            return _layout = layout;
+        }
+    }
+
+    /// <summary>
+    /// The words' material: <c>shop_sign.gdshader</c> with the atlas. The first call on a client parents the viewport that
+    /// draws the atlas to <paramref name="host"/> (it frees itself once copied).
+    /// </summary>
+    public static ShaderMaterial Material(Node host)
+    {
+        Layout();
+        _material ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/shop_sign.gdshader") };
+        if (!_drawn && DisplayServer.GetName() != "headless")
+        {
+            _drawn = true;
+            var vp = new AtlasViewport(_layout!, _height);
+            host.CallDeferred(Node.MethodName.AddChild, vp);
+            _material.SetShaderParameter("atlas", vp.GetTexture());
+        }
+        return _material;
+    }
+
+    /// <summary>Draws the atlas once, hands the material a mipmapped copy and frees itself.</summary>
+    private sealed partial class AtlasViewport : SubViewport
+    {
+        private readonly Dictionary<string, (Rect2I Px, float Aspect)> _layout;
+
+        public AtlasViewport(Dictionary<string, (Rect2I, float)> layout, int height)
+        {
+            _layout = layout;
+            Size = new Vector2I(Width, height);
+            TransparentBg = true;
+            Disable3D = true;
+            RenderTargetUpdateMode = UpdateMode.Once;
+            AddChild(new Canvas(layout));
+        }
+
+        public AtlasViewport() : this(new(), 64) { }
+
+        public override async void _Ready()
+        {
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            var image = GetTexture()?.GetImage();
+            if (image != null && !image.IsEmpty())
+            {
+                image.GenerateMipmaps();
+                _material?.SetShaderParameter("atlas", ImageTexture.CreateFromImage(image));
+                QueueFree();
+            }
+        }
+
+        private sealed partial class Canvas : Control
+        {
+            private readonly Dictionary<string, (Rect2I Px, float Aspect)> _layout;
+
+            public Canvas(Dictionary<string, (Rect2I, float)> layout) => _layout = layout;
+
+            public Canvas() : this(new()) { }
+
+            public override void _Draw()
+            {
+                if (NeonSign.SignFont() is not { } font) return;
+                float ascent = font.GetAscent(FontSize), descent = font.GetDescent(FontSize);
+                foreach (var (word, (px, _)) in _layout)
+                {
+                    // the line centred in its cell
+                    float baseline = px.Position.Y + (CellH - (ascent + descent)) / 2 + ascent;
+                    DrawString(font, new Vector2(px.Position.X + 4, baseline), word, HorizontalAlignment.Left, -1, FontSize, Colors.White);
+                }
+            }
+        }
+    }
+}
+
+/// <summary>
+/// Client only: the dress of a tile's shop fronts (#2261, <see cref="ShopDress"/>), one node per tile on
+/// <see cref="IWorldGround.TileFurnished"/> like <see cref="VenueFronts"/>, parented to the tile's node.
+/// </summary>
+public partial class ShopFronts : Node
+{
+    private const string NodeName = "ShopDress";
+
+    private readonly IWorldGround _ground;
+    private ShaderMaterial _prop = null!;
+    private ShaderMaterial _letters = null!;
+
+    public ShopFronts(IWorldGround ground)
+    {
+        Name = "ShopFronts";
+        _ground = ground;
+    }
+
+    public ShopFronts() : this(null!) { }
+
+    public override void _Ready()
+    {
+        _prop = Styles.StyleKit.Material(Styles.MaterialRole.Prop);
+        _prop.SetShaderParameter("flicker", 0f);
+        FogUniforms.Apply(_prop);
+        _letters = ShopSignAtlas.Material(this);
+        GameSettings.Changed += ApplyFog;
+        _ground.TileFurnished += OnFurnished;
+        _ground.TileUnfurnished += OnUnfurnished;
+    }
+
+    private void ApplyFog() => FogUniforms.Apply(_prop);
+
+    public override void _ExitTree()
+    {
+        GameSettings.Changed -= ApplyFog;
+        if (_ground == null) return;
+        _ground.TileFurnished -= OnFurnished;
+        _ground.TileUnfurnished -= OnUnfurnished;
+    }
+
+    private static void OnUnfurnished(GroundTile tile, ChunkNode node) => node.GetNodeOrNull(NodeName)?.QueueFree();
+
+    private void OnFurnished(GroundTile tile, ChunkNode node, DoorSpot[] doors)
+    {
+        node.GetNodeOrNull(NodeName)?.QueueFree();
+        if (!doors.Any(ShopDress.Has)) return;
+        var id = _ground.ContentName(tile);
+        // the language of the tile's region; a leaf's stand-in (no LV95 to go by) speaks German
+        var (e, n) = Terrain.Leaves.LeafStandIn.TryLeaf(id, out _) ? (2_600_000d, 1_200_000d) : id.Global(500, 500);
+        if (ShopDress.Build(doors, VenueMusic.RegionOf(e, n), _prop, _letters) is { } dress) node.AddChild(dress);
+    }
+}
