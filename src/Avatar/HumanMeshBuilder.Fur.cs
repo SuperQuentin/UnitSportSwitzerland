@@ -8,7 +8,7 @@ namespace UnitSport.Avatar;
 public static partial class HumanMeshBuilder
 {
     // the parts a fur vertex is tagged with beyond FursuitRegion's (the shader's fur_covers reads them): the trunk and neck, an ear's body
-    private const FursuitRegion TagTrunk = (FursuitRegion)18, TagEar = (FursuitRegion)19;
+    private const FursuitRegion TagTrunk = (FursuitRegion)18, TagEar = (FursuitRegion)19, TagHorn = (FursuitRegion)20;
 
     /// <summary>Tags what is drawn in the scope as fur of <paramref name="part"/> (the suit's four colours); nothing when the look has no suit.</summary>
     private static MeshScratch.FurScope FurOf(MeshScratch s, BodyLook look, FursuitRegion part) =>
@@ -254,8 +254,8 @@ public static partial class HumanMeshBuilder
             FursuitEars.Floppy => new(0.200f, 38f, 0.190f, 0.062f, 0.026f, 1.05f, 0f, 1.05f, true, EarOval),
             FursuitEars.Horse => new(0.200f, 38f, 0.125f, 0.048f, 0.028f, 0.26f, -0.12f, 0f, false, EarTri),
             FursuitEars.Fin => new(0.145f, 22f, 0.150f, 0.060f, 0.012f, 1.20f, 0.35f, 0f, true, EarBlade),
-            FursuitEars.Ibex => new(0.215f, 34f, 0.27f, 0.040f, 0.040f, 0.30f, 0.0f, 0f, false, EarIbex),
-            FursuitEars.Hooked => new(0.215f, 34f, 0.15f, 0.030f, 0.030f, 0.12f, 0.0f, 0f, false, EarHook),
+            FursuitEars.Ibex => new(0.205f, 24f, 0.27f, 0.075f, 0.068f, 0.30f, 0.0f, 0f, false, EarIbex),
+            FursuitEars.Hooked => new(0.215f, 34f, 0.105f, 0.034f, 0.034f, 0.12f, 0.0f, 0f, false, EarHook),
             _ => new(0.200f, 38f, 0.095f, 0.030f, 0.030f, 0.30f, 0.30f, 0f, false, EarHorn),   // Horns
         };
 
@@ -297,22 +297,23 @@ public static partial class HumanMeshBuilder
                     if (arc)
                     {
                         // a horn swept back along an arc (an ibex's all the way round, a chamois's hooked at the tip), out a little to its side
-                        float a = (kind == FursuitEars.Ibex ? 2.0f * t : 2.1f * t * t) + 0.1f;
-                        float r = length / (kind == FursuitEars.Ibex ? 2.0f : 1.25f);
-                        centres[i] = root + outward * (length * 0.18f * t) + UpAxis * (r * Mathf.Sin(a)) - Fwd * (r * (1f - Mathf.Cos(a)));
+                        float a = kind == FursuitEars.Ibex ? 1.8f * t + 0.3f : 1.7f * t * t + 0.05f;
+                        float r = length / (kind == FursuitEars.Ibex ? 1.9f : 1.3f);
+                        centres[i] = root + outward * (length * (kind == FursuitEars.Ibex ? 0.42f : 0.18f) * t) + UpAxis * (r * Mathf.Sin(a)) - Fwd * (r * (1f - Mathf.Cos(a)));
                     }
                     else
                         centres[i] = root + dir * (length * t) - UpAxis * (length * e.Droop * t * t * 0.9f)
                             + (horns ? -Fwd * (length * 0.5f * t * t) : Vector3.Zero);
                     float w = e.Profile[i * 2 + 1];
-                    if (arc && i > 0 && i < n - 1 && (i & 1) == 1) w *= 0.84f;   // the growth rings
+                    if (arc && i > 0 && i < n - 1 && (i & 1) == 1) w *= kind == FursuitEars.Ibex ? 0.7f : 0.84f;   // the growth rings
                     radii[i] = new Vector2(width * w, thick * (0.55f + 0.45f * w));
                 }
                 // a hanging ear and a fin are wide along the head's length, thin across it
                 var across = e.Flat ? Fwd : Side;
-                using (s.Furring(TagEar, suit))
+                // a true horn (an ibex's, a chamois's) is its own part, so a head layer's colour does not cover it
+                using (s.Furring(arc ? TagHorn : TagEar, suit))
                     FurLoft(s, centres[..(tipAt + 1)], radii[..(tipAt + 1)], across, outer, 10);
-                using (s.Furring(FursuitRegion.EarTips, suit))
+                using (s.Furring(arc ? TagHorn : FursuitRegion.EarTips, suit))
                     FurLoft(s, centres[tipAt..], radii[tipAt..], across, outer, 10);
                 if (horns || kind == FursuitEars.Fin) continue;
                 // the inner ear: a thinner dish over the shell's front (a hanging ear's face toward the head), to just short of the tip

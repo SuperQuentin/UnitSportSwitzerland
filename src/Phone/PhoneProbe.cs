@@ -111,6 +111,14 @@ public partial class PhoneProbe : Node
                 Log($"eyes {i}: fold {me.PhoneFold:F2} cover {me.PhoneCover:F2} backdrop {me.PhoneBackdropShown:F2}");
                 await Wait(0.15);
             }
+            // the mouse on the reflection: the eye's middle is the screen's middle, a point off the eye is nothing
+            if (me.PhoneEyeCentre is { } centre && me.CameraOrNull is { } lens)
+            {
+                var uv = me.PhoneScreenPoint(lens.UnprojectPosition(centre), out _);
+                Check(uv is { } onEye && onEye.DistanceTo(new Vector2(0.5f, 0.5f)) < 0.08f, $"the mouse on the near eye's middle is the screen's middle ({uv?.ToString() ?? "none"})");
+                Check(me.PhoneScreenPoint(new Vector2(5f, 5f), out _) == null, "a point off the eye is not on the screen");
+                Check(me.PhoneBackdropShown >= 1f && me.PhoneBackdrop == 0f, "held counts as covered, with no black sheet over the world");
+            }
         }
         await Wait(1.0);
         Check(phone.IsCovering, "Up again opens it and the screen covers the view");
@@ -125,7 +133,7 @@ public partial class PhoneProbe : Node
         var atWindow = GetViewport().GetScreenTransform() * mid;
         Input.ParseInputEvent(new InputEventMouseMotion { Position = atWindow, GlobalPosition = atWindow });
         await Wait(0.4);
-        Check(me.PhonePointTip != null || Platform.IsTouch, $"the cursor on the screen: the index finger points at it (cursor at {phone.CursorUv?.ToString() ?? "none"}, mouse {mid})");
+        Check(me.PhonePointTip != null || Platform.IsTouch || me.PhoneInEyes, $"the cursor on the screen: the index finger points at it (cursor at {phone.CursorUv?.ToString() ?? "none"}, mouse {mid})");
         Log($"finger: tip {me.PhonePointTip}, built {me.DrawnPoint}, body {me.GlobalPosition}, phone {me.PhoneModel?.GlobalPosition}");
         Shot("phone_5_open.png");
         Save(phone.Screens.Inner, "phone_5_open_screen.png");

@@ -69,8 +69,11 @@ public partial class FootPlayer
     {
         if (string.IsNullOrEmpty(FursuitCode) || _walker is not Avatar.SkinnedFigure { HasHead: true } figure) return null;
         var head = figure.HeadPose;
+        // the head's bone frame is scaled by its length; its profile by the suit's head scale over 0.19: the skull's middle is about 0.6 of
+        // that scale up the bone (a little more for the ears), and head and ears fit a sphere of about 2 of it
+        float scale = figure.Skin?.Body.Shape.Head ?? 1f;
         float len = head.Basis.Y.Length();
-        return (_walker.GlobalTransform * (head.Origin + head.Basis.Y * 0.8f), 1.9f * len * _walker.GlobalBasis.Y.Length());
+        return (_walker.GlobalTransform * (head.Origin + head.Basis.Y * (0.75f * scale)), 2.1f * scale * len * _walker.GlobalBasis.Y.Length());
     }
 
     /// <summary>The held eye's centre in the world, for the checks (null when not in a suit's eyes).</summary>

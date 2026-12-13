@@ -175,7 +175,7 @@ public static class Fursuits
                 L(FursuitRegion.NeckChest, FursuitPattern.Solid, cream), L(FursuitRegion.Belly, FursuitPattern.Solid, cream),
                 L(FursuitRegion.Legs, FursuitPattern.Tips, cream, 4), L(FursuitRegion.TailTip, FursuitPattern.Solid, cream))),
             ("Alpine ibex", Species(FursuitHead.Kemono, FursuitLegs.Digitigrade, FursuitBuild.Padded, FursuitEars.Ibex, FursuitMuzzle.Short, FursuitTail.Bunny,
-                FursuitTufts.Cheeks, FursuitPaws.Hooves, C(158, 132, 102), C(226, 208, 176), C(196, 164, 112), C(52, 42, 38), 1,
+                FursuitTufts.None, FursuitPaws.Hooves, C(158, 132, 102), C(226, 208, 176), C(96, 80, 68), C(52, 42, 38), 1,
                 L(FursuitRegion.Belly, FursuitPattern.Solid, C(226, 208, 176)), L(FursuitRegion.Back, FursuitPattern.Gradient, C(104, 82, 64), 5, 3),
                 L(FursuitRegion.Legs, FursuitPattern.Tips, C(70, 56, 46), 4), L(FursuitRegion.Muzzle, FursuitPattern.Solid, C(226, 208, 176)))),
             ("Chamois", Species(FursuitHead.Kemono, FursuitLegs.Digitigrade, FursuitBuild.Slim, FursuitEars.Hooked, FursuitMuzzle.Short, FursuitTail.Bunny,
