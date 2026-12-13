@@ -5,7 +5,7 @@ using Microsoft.Win32.SafeHandles;
 namespace UnitSport.Tools.Preprocessor;
 
 /// <summary>
-/// Reads single-band float32 GeoTIFFs block by block, with no GDAL (#936, #965): classic TIFF or
+/// Reads single-band float32 (or 8-bit unsigned, as floats: class rasters, #2218) GeoTIFFs block by block, with no GDAL (#936, #965): classic TIFF or
 /// BigTIFF, either byte order, strips or tiles, no compression / LZW / deflate, horizontal (2) or
 /// floating-point (3) predictor. That covers IGN RGE ALTI (LZW strips), BEV's ALS-DTM (50 km tiled
 /// LZW BigTIFFs, 10 GB decoded — never read whole) and Bolzano's WCS output (big-endian tiles).
@@ -29,6 +29,11 @@ public sealed class TiffFloat : IDisposable
     /// <summary>Geographic position of pixel (0,0)'s centre and the pixel size, from the GeoTIFF tags.</summary>
     public double OriginX, OriginY, PixelX, PixelY;
     public float? NoData;
+    /// <summary>The CRS's EPSG code from the geokeys (ProjectedCSTypeGeoKey, else GeographicTypeGeoKey), if stated (#2195).</summary>
+    public int? Epsg;
+
+    /// <summary>Bytes a sample: 4 (float32) or 1 (an unsigned byte, read as its value: a class raster's code).</summary>
+    public int SampleBytes { get; private set; } = 4;
 
     private bool _bigEndian, _tiled;
     private int _compression, _predictor, _tileW, _tileH, _rowsPerStrip;
@@ -52,8 +57,15 @@ public sealed class TiffFloat : IDisposable
     /// </summary>
     public float[] ReadBlock(int bx, int by)
     {
-        int rowBytes = BlockW * 4;
+        int rowBytes = BlockW * SampleBytes;
         var raw = new byte[(long)rowBytes * BlockH];
+        if (_tiled && _counts[by * ((Width + _tileW - 1) / _tileW) + bx] == 0)
+        {
+            // a sparse tile (never written; GDAL's COGs leave empty ones so): nodata where the file has one, as GDAL reads it
+            var empty = new float[BlockW * BlockH];
+            if (NoData is { } nd) Array.Fill(empty, nd);
+            return empty;
+        }
         if (_tiled)
             DecodeChunk(by * ((Width + _tileW - 1) / _tileW) + bx, raw);
         else
@@ -65,6 +77,20 @@ public sealed class TiffFloat : IDisposable
             }
 
         var data = new float[BlockW * BlockH];
+        if (SampleBytes == 1)
+        {
+            for (int r = 0; r < BlockH; r++)
+            {
+                byte prev = 0;
+                for (int c = 0; c < BlockW; c++)
+                {
+                    byte v = raw[r * rowBytes + c];
+                    if (_predictor == 2) { v = (byte)(v + prev); prev = v; }
+                    data[r * BlockW + c] = v;
+                }
+            }
+            return data;
+        }
         if (_predictor == 3)
         {
             // floating point: bytes differenced along the row, laid out as byte planes, MSB plane first
@@ -200,8 +226,9 @@ public sealed class TiffFloat : IDisposable
             }
         }
 
-        if (bits != 32 || format != 3 || samples != 1)
-            throw new InvalidDataException($"{Path}: expected one float32 band (bits {bits}, format {format}, samples {samples})");
+        if (bits == 8 && format == 1 && samples == 1 && _predictor != 3) SampleBytes = 1;
+        else if (bits != 32 || format != 3 || samples != 1)
+            throw new InvalidDataException($"{Path}: expected one float32 or uint8 band (bits {bits}, format {format}, samples {samples})");
         if (_compression is not (1 or 5 or 8 or 32946) || _predictor is not (1 or 2 or 3))
             throw new InvalidDataException($"{Path}: compression {_compression} / predictor {_predictor} not supported");
         if (matrix.Length >= 8 && (scale.Length < 2 || tie.Length < 6))
@@ -226,7 +253,11 @@ public sealed class TiffFloat : IDisposable
         // GTRasterTypeGeoKey (1025): 1 = the tie point is a pixel's corner, 2 = its centre
         int rasterType = 1;
         for (int k = 4; k + 3 < geoKeys.Length; k += 4)
+        {
             if (geoKeys[k] == 1025 && geoKeys[k + 1] == 0) rasterType = (int)geoKeys[k + 3];
+            if (geoKeys[k] == 3072 && geoKeys[k + 1] == 0 && geoKeys[k + 3] is > 0 and < 32767) Epsg = (int)geoKeys[k + 3];
+            if (geoKeys[k] == 2048 && geoKeys[k + 1] == 0 && geoKeys[k + 3] is > 0 and < 32767) Epsg ??= (int)geoKeys[k + 3];
+        }
         PixelX = scale[0];
         PixelY = scale[1];
         double half = rasterType == 2 ? 0 : 0.5;

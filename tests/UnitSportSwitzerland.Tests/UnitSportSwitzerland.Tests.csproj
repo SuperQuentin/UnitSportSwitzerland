@@ -30,6 +30,8 @@
     <ProjectReference Include="..\..\tools\RoadGen\RoadGen.csproj" />
     <Compile Include="..\..\src\World\TimeCommand.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\LocalHours.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- whose rules hold at a place (#2216): the leaf lookup LocalHours reads the zone through -->
+    <Compile Include="..\..\src\World\Rules\PlaceRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\SpectatorSpeed.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\SpectatorFrame.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\TargetList.cs" Link="Game\%(Filename)%(Extension)" />
@@ -37,7 +39,10 @@
     <Compile Include="..\..\src\Player\SpaceOrbit.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\SurfaceReach.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\MoverKind.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Steamers\SteamerPilot.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\BusTimetable.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\TrainTimetable.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\TrainServiceRating.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\NarrowPass.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Snow\SnowWeather.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Snow\SnowModel.cs" Link="Game\%(Filename)%(Extension)" />
@@ -318,6 +323,7 @@
     <!-- traffic-light heads (#350): the lens layout, Godot maths only -->
     <Compile Include="..\..\src\Terrain\SignalBuilder.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\SignalBuilder.Gantry.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\SignalBuilder.Ontario.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\SignalGlyphs.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the water pass's exact distance transform (#298); the rest of the preprocessor is not linked -->
     <Compile Include="..\..\tools\TerrainPreprocessor\DistanceTransform.cs" Link="Tools\%(Filename)%(Extension)" />
@@ -333,6 +339,7 @@
     <!-- timetabled buses (#2064): the GTFS hour and the route along the roads -->
     <Compile Include="..\..\tools\TerrainPreprocessor\Gtfs.cs" Link="Tools\%(Filename)%(Extension)" />
     <Compile Include="..\..\tools\TerrainPreprocessor\BusRoute.cs" Link="Tools\%(Filename)%(Extension)" />
+    <Compile Include="..\..\tools\TerrainPreprocessor\RailRoute.cs;..\..\tools\TerrainPreprocessor\TrainLines.cs" Link="Tools\%(Filename)%(Extension)" />
     <!-- adventure places (#1224): PoiStage's pure rules and the runtime catalogue -->
     <Compile Include="..\..\tools\TerrainPreprocessor\PoiPick.cs" Link="Tools\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Places\PoiCatalogue.cs" Link="Game\%(Filename)%(Extension)" />
@@ -404,6 +411,7 @@
     <Compile Include="..\..\src\World\SunPath.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\AirLift.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Stops\StopTimes.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Stops\LiveTrip.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\Wading.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\CmdArgs.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\CinemaVideo.cs" Link="Game\%(Filename)%(Extension)" />
@@ -541,11 +549,17 @@
     <Compile Include="..\..\tools\TerrainPreprocessor\RoadSpace.cs;..\..\tools\TerrainPreprocessor\PolylineClipper.cs;..\..\tools\TerrainPreprocessor\GeoPackageReader.cs;..\..\tools\TerrainPreprocessor\CoverExtractor.cs;..\..\tools\TerrainPreprocessor\FrameCoverSpace.cs;..\..\tools\TerrainPreprocessor\WaterWindow.cs;..\..\tools\TerrainPreprocessor\CubeWaterLattice.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- OSM maxspeed to km/h for the overlay (#711): pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\OsmSpeed.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <!-- the build's rules profile per leaf (#2216): boundaries, the decision, the stamping pass -->
+    <Compile Include="..\..\tools\TerrainPreprocessor\LeafProfiles.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <Compile Include="..\..\tools\TerrainPreprocessor\OsmBusLanes.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the railway stations' choice (#2063 phase 5): heavy rail only, trams left out -->
     <Compile Include="..\..\tools\TerrainPreprocessor\RailStationStage.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the neighbours' terrain (#965): their grids from LV95, and the gap fill: pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\DemProjection.cs;..\..\tools\TerrainPreprocessor\XyzParser.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <!-- sources anywhere on Earth (#2195): float GeoTIFFs in their own grid -->
+    <Compile Include="..\..\tools\TerrainPreprocessor\TiffFloat.cs;..\..\tools\TerrainPreprocessor\GeoDem.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <!-- London's buildings, cover and fields (#2218): Canadian open data and OSM areas -->
+    <Compile Include="..\..\tools\TerrainPreprocessor\GeoBuildings.cs;..\..\tools\TerrainPreprocessor\GeoCover.cs;..\..\tools\TerrainPreprocessor\GeoClassRaster.cs;..\..\tools\TerrainPreprocessor\OsmAreas.cs;..\..\tools\TerrainPreprocessor\OsmFields.cs;..\..\tools\TerrainPreprocessor\FieldGeometry.cs;..\..\tools\TerrainPreprocessor\PbfReader.cs;..\..\tools\TerrainPreprocessor\VenueStage.cs;..\..\tools\TerrainPreprocessor\GeoLivingStage.Build.cs;..\..\tools\TerrainPreprocessor\GeoTransitStage.Shape.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- update check (#532): version compare, asset pick, GitHub's JSON, delta updates -->
     <Compile Include="..\..\src\Core\UpdateInfo.cs;..\..\src\Core\BinaryDelta.cs;..\..\src\Core\UpdatePackage.cs;..\..\src\Core\ReleaseNotes.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\Landmarks.cs" Link="Game\%(Filename)%(Extension)" />
@@ -553,6 +567,9 @@
     <Compile Include="..\..\src\Interiors\Castles.List.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the entertainment venues (#1233): matched by footprint in BuildingTypes, the list embedded as in the game -->
     <Compile Include="..\..\src\Interiors\Venues.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- a region's mapped shops by latitude and longitude (#2229) -->
+    <Compile Include="..\..\src\Interiors\ShopPoints.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\TrafficCounts.cs" Link="Game\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\Interiors\venues.tsv.gz" LogicalName="venues.tsv.gz" WithCulture="false" />
     <!-- the farm machines' tanks, codes and draft (#494) -->
     <Compile Include="..\..\src\Farming\MachineLoad.cs" Link="Game\%(Filename)%(Extension)" />

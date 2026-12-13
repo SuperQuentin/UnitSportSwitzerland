@@ -358,6 +358,10 @@ public static class LeafPhoto
 public sealed class CubeLeafContent
 {
     public required CubeKey Key { get; init; }
+
+    /// <summary>Whose rules and look the leaf has (#2216, <see cref="CubeLeaf.Profile"/>): Switzerland for a leaf built before profiles.</summary>
+    public RulesProfileId Profile { get; set; }
+
     public CubeTile? Heights { get; set; }
     public byte[]? Cover { get; set; }
     /// <summary>Hole quads, sorted (<see cref="LeafHoles.Quad"/>).</summary>
@@ -395,7 +399,7 @@ public sealed class CubeLeafContent
 
     public static CubeLeafContent From(CubeLeaf leaf)
     {
-        var c = new CubeLeafContent { Key = leaf.Key };
+        var c = new CubeLeafContent { Key = leaf.Key, Profile = leaf.Profile };
         foreach (var s in leaf.Sections)
         {
             if (ReadsUpTo(s.Kind) is not { } max || s.Version > max)
@@ -417,6 +421,9 @@ public sealed class CubeLeafContent
                 case LeafKind.Photo: c.Photo = LeafPhoto.Decode(s); break;
             }
         }
+        // the leaf's profile on what is read from it (#2216): the traffic and the builders see it there
+        if (c.Roads != null) c.Roads.Profile = leaf.Profile;
+        if (c.Buildings != null) c.Buildings.Profile = leaf.Profile;
         return c;
     }
 
@@ -445,7 +452,7 @@ public sealed class CubeLeafContent
         return list;
     }
 
-    public CubeLeaf ToLeaf() => new() { Key = Key, Sections = Sections() };
+    public CubeLeaf ToLeaf() => new() { Key = Key, Profile = Profile, Sections = Sections() };
 
     public byte[] Encode() => CubeLeafCodec.Encode(ToLeaf());
 }

@@ -7,11 +7,16 @@
 import type { CarLane, Endpoint, Region, Signal } from "../region.ts";
 
 /** The modes' bits (laneGraph.modes). */
-export const CAR = 1, RIDER = 2, WALKER = 4, TRAM = 8;
-export type Mode = 1 | 2 | 4 | 8;
-export const MODE_NAMES: Record<number, string> = { 1: "car", 2: "rider", 4: "walker", 8: "tram" };
+export const CAR = 1, RIDER = 2, WALKER = 4, TRAM = 8, BUS = 16;
+export type Mode = 1 | 2 | 4 | 8 | 16;
+export const MODE_NAMES: Record<number, string> = { 1: "car", 2: "rider", 4: "walker", 8: "tram", 16: "bus" };
 /** An endpoint's mode (the export's names) as a bit. */
-export const MODE_OF: Record<string, Mode> = { car: 1, bike: 2, rider: 2, walker: 4, tram: 8 };
+export const MODE_OF: Record<string, Mode> = { car: 1, bike: 2, rider: 2, walker: 4, tram: 8, bus: 16 };
+
+/** Whether a mode may move on a lane of these modes (#2181: a bus drives the car lanes too, a car never a bus lane). */
+export function usable(laneModes: number, mode: Mode): boolean { return (laneModes & (mode === BUS ? CAR | BUS : mode)) !== 0; }
+/** A mode driven as a car is (lane changes, the zipper, room past a junction): cars and buses. */
+export function driven(mode: Mode): boolean { return mode === CAR || mode === BUS; }
 
 /**
  * Each mode's body and driver: length and width (m), top speed (m/s, a car its lane's limit), acceleration and comfortable braking
@@ -24,6 +29,8 @@ export const MODE_PARAMS: Record<number, ModeParams> = {
   2: { length: 1.8, width: 0.6, top: 5.5, accel: 1.0, brake: 1.5, headway: 0.8, gap: 1.0, lateral: 2.5, sections: 1 },
   4: { length: 0.5, width: 0.5, top: 1.3, accel: 0.8, brake: 1.5, headway: 0.5, gap: 0.4, lateral: 4.0, sections: 1 },
   8: { length: 26.4, width: 2.4, top: Infinity, accel: 1.0, brake: 1.2, headway: 1.5, gap: 3.0, lateral: 1.0, sections: 3 },
+  // (#2181: a 12 m city bus, 2.55 m wide; gentler than a car, as its standing passengers need)
+  16: { length: 12, width: 2.55, top: Infinity, accel: 1.2, brake: 1.5, headway: 1.5, gap: 2.5, lateral: 1.5, sections: 1 },
 };
 
 /** A car's length and width (m), and the half width two lanes must keep apart for cars side by side. */
@@ -302,13 +309,13 @@ function costTo(lanes: Lane[], spots: Spot[], mode: Mode): Float64Array {
     if (c > cost[l]) continue;
     const lane = lanes[l];
     for (const p of lane.prev) {
-      if (!(lanes[p].modes & mode)) continue;
+      if (!usable(lanes[p].modes, mode)) continue;
       const v = c + lanes[p].length / paceOf(lanes[p], mode);
       if (v < cost[p]) { cost[p] = v; push(v, p); }
     }
-    // a lane beside it whose cars may change over to it: one change more (cars only)
-    if (mode === CAR) for (const [side, ranges] of [[lane.right, "changeLeft"], [lane.left, "changeRight"]] as [number, "changeLeft" | "changeRight"][]) {
-      if (side < 0 || lanes[side][ranges].length === 0) continue;
+    // a lane beside it whose cars may change over to it: one change more (cars and buses)
+    if (driven(mode)) for (const [side, ranges] of [[lane.right, "changeLeft"], [lane.left, "changeRight"]] as [number, "changeLeft" | "changeRight"][]) {
+      if (side < 0 || lanes[side][ranges].length === 0 || !usable(lanes[side].modes, mode)) continue;
       const v = c + CHANGE_KEY + CHANGE_COST;
       if (v < cost[side]) { cost[side] = v; push(v, side); }
     }
@@ -349,7 +356,7 @@ export function buildGraph(region: Region): Graph {
     if (l.next.length === 0 && after.length > 0) { let s = l.openTo; while (s > l.openFrom && !clear(s, after)) s -= 0.5; l.openTo = s; }
   }
   for (const l of lanes) {
-    if (l.modes !== CAR) continue;
+    if (l.modes !== CAR && l.modes !== BUS) continue;
     l.changeLeft = changeRanges(l, l.left >= 0 ? lanes[l.left] : undefined);
     l.changeRight = changeRanges(l, l.right >= 0 ? lanes[l.right] : undefined);
   }

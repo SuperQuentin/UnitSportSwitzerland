@@ -77,6 +77,11 @@ public static partial class TileRewriter
         bool WriteJunctions = true,
         /// <summary>The canton of each tile; null = <c>switzerland.bin</c>'s (<see cref="Cantons.Find"/>). A test world's own zones (#1038).</summary>
         Cantons? Cantons = null,
+        /// <summary>
+        /// The rules profile each tile's roads are built under where the units do not say (#2223: a design's own, or
+        /// <c>--test-region DIR --rules ontario</c>); null = the units' (<see cref="IUnits.Rules"/>).
+        /// </summary>
+        Func<TileId, RulesProfileId>? Rules = null,
         /// <summary>Called on each tile as it is about to be written (#1038: a test world's border marks); null = none.</summary>
         Action<RoadTile>? Decorate = null,
         /// <summary>
@@ -133,6 +138,8 @@ public static partial class TileRewriter
         public readonly RailSwitches.Stats Switches = new();
         /// <summary>Stations and platforms (#2063 phase 5).</summary>
         public readonly RailPlatforms.Stats Platforms = new();
+        /// <summary>Rail signals (#2063 phase 6).</summary>
+        public readonly RailSignals.Stats RailSignals = new();
         public readonly PriorityPlanner.Stats Priority = new();
         public readonly BikePlanner.Stats Bikes = new();
         /// <summary>Whole lines (#1660): raw pieces joined across cuts, tiles read past the halo to close a line, lines cut when written.</summary>
@@ -155,7 +162,7 @@ public static partial class TileRewriter
                     urban     {Urban:N0} ({UrbanKm:F1} km)   roundabout {Roundabout:N0}
                     OSM       {Osm:N0} ({OsmKm:F1} km) on {OsmTiles} tiles flagged OSM
                     bytes     {Bytes / 1024.0:F0} KB, {(double)Bytes / Math.Max(1, tiles) / 1024:F1} KB/tile, max {MaxBytes / 1024.0:F1} KB ({MaxBytesTile}), deflated on the wire {(double)DeflatedBytes / Math.Max(1, tiles) / 1024:F1} KB/tile
-                """) + "\n" + FormatParts(tiles) + "\n" + Paint.Format(tiles) + "\n" + Carriageways.Format() + "\n" + Roundabouts.Format() + "\n" + Rail.Format() + "\n" + Tracks.Format() + "\n" + Switches.Format() + "\n" + Platforms.Format() + "\n" + Catenary.Format() + "\n" + Priority.Format() + "\n" + TurnLanes.Format() + "\n" + Signals.Format() + Lanes.Format() + "\n" + Bikes.Format() + "\n" + Network.BusLanePlanner.Report() + "\n" + string.Create(CultureInfo.InvariantCulture,
+                """) + "\n" + FormatParts(tiles) + "\n" + Paint.Format(tiles) + "\n" + Carriageways.Format() + "\n" + Roundabouts.Format() + "\n" + Rail.Format() + "\n" + Tracks.Format() + "\n" + Switches.Format() + "\n" + Platforms.Format() + "\n" + RailSignals.Format() + "\n" + Catenary.Format() + "\n" + Priority.Format() + "\n" + TurnLanes.Format() + "\n" + Signals.Format() + Lanes.Format() + "\n" + Bikes.Format() + "\n" + Network.BusLanePlanner.Report() + "\n" + string.Create(CultureInfo.InvariantCulture,
                     $"    whole lines (#1660): {PiecesJoined:N0} raw pieces joined across cuts, {LinesClosed:N0} lines followed past the halo ({TilesClosed:N0} tiles read), {LinesLeftOpen:N0} left open; written: {Cut.Segments:N0} segments, {Cut.Cut:N0} cut into {Cut.Pieces:N0} pieces, {Cut.PaintCut:N0} paint lines and {Cut.TransitionsCut:N0} transitions cut, {Cut.PropsCut:N0} walls cut, {Cut.Orphans} orphans")
                 + (Layouts.Count > 0 ? "\n" + Layout.JunctionPlan.Summary(Layouts) + "\n" + Layout.JunctionPlan.CoreSummary(Layouts) + "\n" + Merge.Summary() + "\n" + Layout.JunctionPlan.TransitionSummary(Layouts) + (LayoutWrite.Junctions + LayoutWrite.Skipped > 0 ? "\n" + LayoutWrite.Format() : "") : "")
                 + (Explicit.Pieces > 0 ? "\n" + Explicit.Format() : "");
@@ -358,16 +365,22 @@ public static partial class TileRewriter
         /// <summary>OSM's platforms and swissTLM3D's railway stations on the inputs' plane (#2063 phase 5).</summary>
         public List<RailPlatforms.OsmPlatform> RailPlatforms { get; init; } = [];
         public List<RailPlatforms.Station> RailStations { get; init; } = [];
+        /// <summary>OSM's rail signals with a facing on the inputs' plane (#2063 phase 6).</summary>
+        public List<RailSignals.OsmSignal> RailSignals { get; init; } = [];
         internal Cantons? Cantons { get; init; }
         internal SignalSites? SignalSites { get; init; }
         internal Restrictions? Restrictions { get; init; }
         internal CrossingNodes? Crossings { get; init; }
+        /// <summary>OSM stop and give-way nodes (#2231), read by the rules profile's junction control.</summary>
+        internal StopSites? Stops { get; init; }
         /// <summary>The gantries' data and rule (#1110); null = no gantries.</summary>
         public GantryContext? Gantries { get; init; }
         /// <summary>The region's tram stops on the inputs' plane (#1057, #1507); null = read <see cref="Options.TramStops"/>.</summary>
         public List<(string Name, Vec2 At)>? TramStops { get; init; }
         /// <summary>The region's bus stops on the inputs' plane (#2064); null = read <see cref="Options.TransitLines"/>.</summary>
         public List<BusStop>? BusStops { get; init; }
+        /// <summary>The region's trolleybus routes on the inputs' plane (#1107); null = read <see cref="Options.TransitLines"/>.</summary>
+        public List<Vec2[]>? TrolleyRoutes { get; init; }
         /// <summary>The plane the inputs are on and its tiles (#1507); LV95 unless a frame says otherwise.</summary>
         public IUnits Units { get; init; } = Lv95Units.Instance;
     }
@@ -410,6 +423,7 @@ public static partial class TileRewriter
         private readonly CornerPlanner.Stats cornerStats = new();
         private readonly RoadHeights.Stats heightStats = new();
         private readonly RailingPlanner.Stats railings = new();
+        private readonly RampPlanner.Stats ramps = new();
         private readonly ParkingStats parkingStats = new();
         // one block's, made in Block: a session-long cache held every building tile it ever saw (#1425)
         private Footprints buildings = null!;
@@ -417,6 +431,9 @@ public static partial class TileRewriter
         private readonly List<(string Name, Vec2 At)> tramStops = inputs.TramStops ?? (options.TramStops is { } stopsPath ? ReadAllTramStops(stopsPath) : []);
         /// <summary>The region's bus stops (#2064, <see cref="Options.TransitLines"/>), none without the file.</summary>
         private readonly List<BusStop> busStops = inputs.BusStops ?? (options.TransitLines is { } linesPath ? ReadBusStops(linesPath) : []);
+
+        /// <summary>The region's trolleybus routes (#1107, <see cref="Options.TransitLines"/>), none without the file.</summary>
+        private readonly List<Vec2[]> trolleyRoutes = inputs.TrolleyRoutes ?? (options.TransitLines is { } routesPath ? ReadTrolleyRoutes(routesPath) : []);
 
         /// <summary>
         /// Rewrites one block: its tiles and a halo of <see cref="Options.Halo"/> read for context;
@@ -428,10 +445,12 @@ public static partial class TileRewriter
             var overlay = inputs.Overlay;
             var cantons = inputs.Cantons;
             var signalSites = inputs.SignalSites;
+            var stopSites = inputs.Stops;
             var restrictions = inputs.Restrictions;
             var crossingNodes = inputs.Crossings;
             var built = new List<RoadTile>();
             using var units = Plane.Use(inputs.Units);
+            using var rules = Plane.UseRules(options.Rules);
 
             var real = inputs.Units;
             buildings = inputs.Shared?.Footprints ?? new Footprints(inputs.Buildings, real);
@@ -466,8 +485,8 @@ public static partial class TileRewriter
             using var blockFrame = Plane.Use(frame);
             foreach (var line in whole)
             {
-                bool write = line.Parts.Any(p => block.Contains(p.Tile)) || Beside(line, block, real);
                 var segment = LineJoin.ToSegment(line, frame, BlockFrame.Lines);
+                bool write = line.Parts.Any(p => block.Contains(p.Tile)) || Beside(line, block, real, ReachOf(segment.Class));
                 // Aerial ropeways and watercourses are carried in the same file but are not
                 // carriageways, and must not enter the graph. A cableway would be snapped to
                 // the road it flies over; a stream confluence would be handed a junction
@@ -520,6 +539,7 @@ public static partial class TileRewriter
             var stationRecords = new List<RoadStation>();   // #2063 phase 5: likewise
             var platformRecords = new List<RoadPlatform>();
             var platformEnds = new Dictionary<RoadPlatform, (float AX, float AZ, float BX, float BZ)[]>(ReferenceEqualityComparer.Instance);
+            var railSignalRecords = new List<RailSignal>();   // #2063 phase 6: likewise
 
             // the full-res terrain of the block and its halo: the height audit and the walls (#125)
             var grids = inputs.GroundOver(context);
@@ -553,6 +573,8 @@ public static partial class TileRewriter
                 // roads cross in a dense core (#348)
                 var priority = PlanPriority(result, j => Lights(j, result.Network, field, signalSites,
                     block.Contains(Plane.TileAt(j.Centre.X, j.Centre.Y)) ? netStats.Signals : null), netStats.Signals);
+                // stops, first to arrive and turns on red under each junction's rules profile (#2231)
+                var controls = PlanControl(priority, result, stopSites, restrictions, block, netStats.Priority);
                 var bikeLayouts = BikePlanner.StrokeLayouts(result.Network, BikeStrokeKey);   // one path layout per street (#120)
                 var trackPaint = new List<(RoadSegment Segment, TileId Tile, bool Start, bool End)>();
                 var lanePaint = new List<(RoadSegment Segment, TileId Tile, double Station, bool Start, bool End)>();
@@ -668,7 +690,8 @@ public static partial class TileRewriter
                     {
                         railTracks.Add(plan);
                         if (RailTracks.Handles(source.Segment))
-                            switchTracks.Add(new RailSwitches.Track(plan, q => source.SampleHeight(q), source.Segment.Flags, source.Segment.Rail?.TrackId ?? 0, write, source.Segment.Rail));
+                            switchTracks.Add(new RailSwitches.Track(plan, q => source.SampleHeight(q), source.Segment.Flags, source.Segment.Rail?.TrackId ?? 0, write, source.Segment.Rail,
+                                source.Key is { } lk ? lk.FromM + source.AlongOf(plan[0]) : null));
                         if (write && CatenaryPlanner.Electrified(source.Segment))
                         {
                             double fromM = source.Key is { } rk ? rk.FromM : 0;
@@ -724,12 +747,14 @@ public static partial class TileRewriter
                         attributes = CrossSectionPlanner.Finish(OsmOverlayReader.Apply(attributes, row), source.Line, count: !band);
 
                     attributes = attributes with { Flags = attributes.Flags | priority.FlagsOf(linkId) };   // #121
+                    attributes = controls.Apply(attributes, linkId, plan);   // #2231
                     var segment = ToSegment(plan, source, attributes);
                     // a trolleybus's wires along the written road (#1107): hung from the overhead line's street spans (#1052)
                     if (!band && attributes.Has(RoadAttrFlags2.TrolleyWire) && PriorityPlanner.IsCarRoad(source.Segment.Class))
                         catenaryRails.Add(new CatenaryPlanner.Rail(plan, plan.Select(source.SampleHeight).ToArray(), source.Segment.Flags, Street: true,
                             Embedded: false, source.Key is { } tk ? tk.FromM + source.AlongOf(plan[0]) : 0, source.Tile,
-                            CatenaryPlanner.TrolleyOffsets(attributes, attributes.WidthCm > 0 ? attributes.WidthCm / 100f : source.Segment.Width)));
+                            CatenaryPlanner.TrolleyOffsets(attributes, attributes.WidthCm > 0 ? attributes.WidthCm / 100f : source.Segment.Width),
+                            attributes.OneWay));
                     // sidewalks (#119): the segment is planned here (its paint follows the built-up
                     // rules) but written whole until the turn lanes (#123) have read it; then it is cut
                     // where its cross-section changes. Paint is laid on the whole line, so dashes run on
@@ -773,15 +798,31 @@ public static partial class TileRewriter
                 if (switchTracks.Count > 0)
                 {
                     double west = Plane.West(BlockFrame.Lines), north = Plane.North(BlockFrame.Lines);
+                    var switchNodes = new List<Vec2>();
                     foreach (var planned in RailSwitches.Plan(switchTracks, inputs.RailNodes,
                                  (q, h) => ((float)(q.X - west), (float)h, (float)(north - q.Y)), netStats.Switches))
+                    {
                         if (planned.Write) switchRecords.Add(planned.Switch);
+                        if (planned.Switch.Kind != SwitchKind.BufferStop) switchNodes.Add(planned.At);
+                    }
                     // stations and their platforms (#2063 phase 5) beside the same tracks
                     var (plannedStations, plannedPlatforms) = RailPlatforms.Plan(switchTracks, inputs.RailStations, inputs.RailPlatforms,
                         (q, h) => ((float)(q.X - west), (float)h, (float)(north - q.Y)), q => block.Contains(Plane.TileAt(q.X, q.Y)), netStats.Platforms);
                     foreach (var ps in plannedStations) if (ps.Write) stationRecords.Add(ps.Station);
                     foreach (var pp in plannedPlatforms)
                         if (pp.Write) { platformRecords.Add(pp.Platform); platformEnds[pp.Platform] = pp.Ends; }
+                    // signals (#2063 phase 6): the stations' entry and exit, the open line's blocks, OSM's in their place
+                    var signalEdges = new List<RailSignals.Edge>();
+                    foreach (var pp in plannedPlatforms)
+                        for (int k = 0; k < pp.Platform.Edges.Length && k < pp.Ends.Length; k++)
+                        {
+                            var (ax, az, bx, bz) = pp.Ends[k];
+                            signalEdges.Add(new RailSignals.Edge(pp.Platform.StationId, pp.Platform.Edges[k].TrackId,
+                                new Vec2(west + ax, north - az), new Vec2(west + bx, north - bz), pp.Platform.Edges[k].Ref));
+                        }
+                    foreach (var ps in RailSignals.Plan(switchTracks, switchNodes, signalEdges, inputs.RailSignals,
+                                 (q, h) => ((float)(q.X - west), (float)h, (float)(north - q.Y)), q => block.Contains(Plane.TileAt(q.X, q.Y)), netStats.RailSignals))
+                        if (ps.Write) railSignalRecords.Add(ps.Signal);
                 }
                 if (catenaryRails.Count > 0)
                 {
@@ -791,6 +832,8 @@ public static partial class TileRewriter
                     var onPath = BikePaths(output, streetPieces, 0.3);
                     CatenaryPlanner.Plan(catenaryRails, railTracks, buildings.Contains, q => off.IsClear(q, 0.3) && !onPath(q), catenarySupports, catenaryWires,
                         netStats.Catenary);
+                    // the trolleybus pairs across the junction cores (#1107): the lines' moves, frogs, crossings
+                    TrolleyJunctions.Connect(catenaryRails, trolleyRoutes.Count > 0 ? trolleyRoutes : null, catenarySupports, catenaryWires, netStats.Catenary);
                 }
 
                 foreach (var junction in result.Junctions)
@@ -882,6 +925,7 @@ public static partial class TileRewriter
                 // the written cores' car paths: no old-layout sign stands on one (#1929)
                 var carPaths = layouts is null ? null : new CarPaths(layouts.Where(p => writtenNodes.Contains(p.Node)));
                 EmitPriority(oldPriority, result, block, wanted, grids, buildings, paint, signs, netStats.Priority, carPaths);
+                EmitPxos(plans, crossingNodes, block, wanted, signs, netStats.Priority);   // #2231
                 var openings = new List<PocketOpening>();
                 var townArcs = new Dictionary<(int Node, int Arm), CornerArc>();
                 var pendingGuides = new List<(TileId Home, RoadPaint Guide, Widening Exit, int Node, int ExitArm)>();   // through guides, drawn past an island only (#711)
@@ -1078,6 +1122,10 @@ public static partial class TileRewriter
             foreach (var list in output.Values) allSegments.AddRange(list);
             // cableways and watercourses go back exactly as they came in (whole, then cut where they were)
             allSegments.AddRange(passthrough.Where(x => x.Write).Select(x => x.Segment));
+            // motorway entrances and exits (#2192): the added lanes, the gores and their lines, on whole lines
+            var rampAreas = new List<RoadAreaProp>();
+            // ... and the pavement they added, for what stands beside those lines (railings, #2197)
+            var rampWidening = RampPlanner.Plan(allSegments, Get(paint, BlockFrame.Lines), rampAreas, paint.Values.ToList(), ramps);
             var allTransitions = Placed(BlockFrame.Lines, transitionsOf.Where(kv => kv.Key != BlockFrame.Band).SelectMany(kv => kv.Value).ToList(), allSegments, netStats.LayoutWrite);   // (the band's: planned, never written)
             var allIslands = islands.Values.SelectMany(x => x).ToList();
             var allBridges = bikeBridges.Values.SelectMany(x => x).ToList();
@@ -1101,10 +1149,16 @@ public static partial class TileRewriter
                 bool lineKey = key == BlockFrame.Lines;
                 var junctions = caps.TryGetValue(key, out var j) ? j : new List<RoadJunction>();
                 var pointProps = signs.TryGetValue(key, out var sp) ? sp : new List<RoadPointProp>();
+                ProfileSigns(pointProps, key);   // #2223: Ontario's STOP for the Swiss yield sign
+                PxoMarkings.AddSigns(pointProps);   // #2223: the crossovers' sign assemblies (#2231's props)
                 if (parkPoints.TryGetValue(key, out var pp)) pointProps.AddRange(pp);   // boom, kiosk, shelter, P sign (#499)
                 var bridges = bikeBridges.TryGetValue(key, out var br) ? br : [];
                 var keyPaint = paint.TryGetValue(key, out var kp) ? kp : new List<RoadPaint>();
                 rails.ClearTrackZones(keyPaint, BlockFrame.Lines, allLights);
+                // the profile's markings (#2223): Ontario's white bike lines and ladder crosswalks; the Swiss tiles unchanged
+                PxoMarkings.AddBars(pointProps, keyPaint);   // #2223: the crossovers' ladders, whitened by Finish
+                MarkingRules.For(key).Finish(keyPaint);
+                PxoMarkings.AddYieldLines(pointProps, keyPaint);   // (their teeth after Finish, which makes junction teeth bars)
                 sources[key] = new RoadTile
                 {
                     Id = key, Segments = lineKey ? allSegments : [], Junctions = junctions,
@@ -1113,6 +1167,7 @@ public static partial class TileRewriter
                     AreaProps = [.. islands.TryGetValue(key, out var isl) ? isl : [],
                         .. Unbridged(key, CornerPlanner.Plan(key, allSegments, junctions, facades, cornerStats, allIslands, kerbArcs.GetValueOrDefault(key), pathEnds.GetValueOrDefault(key), allBridges.Select(x => x.Band), coreCorners.GetValueOrDefault(key), allTransitions, bends: lineKey), allBridges, netStats.Bikes),   // sidewalk corners (#119)
                         .. bridges.Select(x => x.Band),
+                        .. lineKey ? rampAreas : [],   // the added lanes and gores (#2192)
                         .. parkAreas.TryGetValue(key, out var pa) ? pa : []],   // car park pad, islands, walks (#499)
                     PointProps = pointProps,
                     Signals = signalRecords.TryGetValue(key, out var sg) ? sg : new List<RoadSignal>(),
@@ -1125,10 +1180,12 @@ public static partial class TileRewriter
                     Switches = lineKey ? switchRecords : [],   // #2063 phase 4
                     Stations = lineKey ? stationRecords : [],   // #2063 phase 5
                     Platforms = lineKey ? platformRecords : [],
+                    RailSignals = lineKey ? railSignalRecords : [],   // #2063 phase 6
                 };
             }
             var finished = TileCut.Cut(sources, frame, t => block.Contains(t) && wanted.Contains(t) && loaded.ContainsKey(t), netStats.Cut);
             foreach (var t in finished.Values) ResolveSwitchLegs(t);   // #2063 phase 4: each leg's segment in its tile
+            foreach (var t in finished.Values) ResolveRailSignals(t);   // #2063 phase 6: each signal's segment, metres along it and facing
             foreach (var (id, t) in finished)   // #2063 phase 5: each platform edge's segment and metres along it in its tile
                 ResolvePlatformEdges(t, platformEnds, (float)(frame.West(BlockFrame.Lines) - frame.Real.West(id)), (float)(frame.Real.North(id) - frame.North(BlockFrame.Lines)));
             foreach (var id in block)
@@ -1150,6 +1207,7 @@ public static partial class TileRewriter
             log(cornerStats.Format());
             log(embankments.Format());
             log(railings.Format());
+            log(ramps.Format().TrimEnd('\n'));
             log(parkingStats.Format());
             if (_plannerFailures > 0) log($"  junction planner: {_plannerFailures:N0} plans threw on degenerate geometry and fell back (see the [WARN] lines, #1427)");
             return new Stats(tilesRead, TilesWritten, junctionCount, written, dropped,
@@ -1291,7 +1349,7 @@ public static partial class TileRewriter
             pieces.Add(new RoadSegment
             {
                 Class = seg.Class, Surface = seg.Surface, Flags = seg.Flags, Width = seg.Width, Points = points,
-                Attributes = a with { Flags = flags, Left = Shift(a.Left, left, i0, i1), Right = Shift(a.Right, right, i0, i1) },
+                Attributes = a.Cut(c == 0, c + 2 >= cuts.Count) with { Flags = flags, Left = Shift(a.Left, left, i0, i1), Right = Shift(a.Right, right, i0, i1) },
             });
         }
         return pieces.Count > 0 ? pieces : [seg];
@@ -1420,7 +1478,7 @@ public static partial class TileRewriter
                 result.Add(new RoadSegment
                 {
                     Class = piece.Class, Surface = piece.Surface, Flags = piece.Flags, Width = piece.Width, Points = points,
-                    Attributes = attrs with { Flags = flags, Left = Part(attrs.Left), Right = Part(attrs.Right) },
+                    Attributes = attrs.Cut(k == 0, k + 1 >= parts.Count) with { Flags = flags, Left = Part(attrs.Left), Right = Part(attrs.Right) },
                 });
             }
             lowered = true;
@@ -1485,7 +1543,7 @@ public static partial class TileRewriter
                 result.Add(new RoadSegment
                 {
                     Class = piece.Class, Surface = piece.Surface, Flags = piece.Flags, Width = piece.Width, Points = points,
-                    Attributes = a with { Flags = flags, Left = Part(a.Left, isCut && !cut.Right), Right = Part(a.Right, isCut && cut.Right) },
+                    Attributes = a.Cut(k == 0, k + 1 >= parts.Count) with { Flags = flags, Left = Part(a.Left, isCut && !cut.Right), Right = Part(a.Right, isCut && cut.Right) },
                 });
             }
             start = end;
@@ -1553,7 +1611,7 @@ public static partial class TileRewriter
                     result.Add(new RoadSegment
                     {
                         Class = piece.Class, Surface = piece.Surface, Flags = piece.Flags, Width = piece.Width, Points = points,
-                        Attributes = a with
+                        Attributes = a.Cut(k == 0, k + 1 >= parts.Count) with
                         {
                             Flags = flags,
                             Left = Part(a.Left, isCut && !right),
@@ -2057,15 +2115,25 @@ public static partial class TileRewriter
     /// </summary>
     private const double WriteReach = 50;
 
-    /// <summary>Whether a line passes within <see cref="WriteReach"/> of a tile of the block (sampled every 10 m along it).</summary>
-    private static bool Beside(LineJoin.Line line, HashSet<TileId> block, IUnits real)
+    /// <summary>
+    /// How far a motorway's records reach from the lines they are planned on (#2192): an entrance's or exit's added lane, gore and
+    /// lines run up to <c>RampPlanner.SpanReach</c> along the carriageway from the ramp's node, so every block they reach into
+    /// plans them from the same carriageways and ramps.
+    /// </summary>
+    private static double ReachOf(RoadClass c) => c is RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp ? RampPlanner.SpanReach : WriteReach;
+
+    /// <summary>Whether a line passes within <paramref name="reach"/> of a tile of the block (sampled every 10 m along it).</summary>
+    private static bool Beside(LineJoin.Line line, HashSet<TileId> block, IUnits real, double reach = WriteReach)
     {
         var pts = line.Points;
         bool Near(double x, double y)
         {
+            if (block.Contains(real.TileAt(x, y))) return true;
+            // the eight points round it at the reach, and halfway for a reach longer than the smallest tile
             for (int dx = -1; dx <= 1; dx++)
                 for (int dy = -1; dy <= 1; dy++)
-                    if (block.Contains(real.TileAt(x + dx * WriteReach, y + dy * WriteReach))) return true;
+                    if (block.Contains(real.TileAt(x + dx * reach, y + dy * reach))
+                        || (reach > WriteReach && block.Contains(real.TileAt(x + dx * reach * 0.5, y + dy * reach * 0.5)))) return true;
             return false;
         }
         if (pts.Count > 0 && Near(pts[0].X, pts[0].Y)) return true;

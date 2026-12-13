@@ -211,7 +211,8 @@ public static partial class JsonWriter
                     case StripKind.Path when first >= 0 && (forward ? k > last : k < first):
                         if (Outer(k, path)) path = k;
                         break;
-                    case StripKind.CarLane when x.Travel == travel:
+                    // (#2181: a bus lane at the kerb is where a rider without a lane of its own rides, as Swiss bus lanes let them)
+                    case StripKind.CarLane or StripKind.BusLane when x.Travel == travel:
                         if (Outer(k, car)) car = k;
                         break;
                 }
@@ -432,7 +433,7 @@ public static partial class JsonWriter
             const double Step = 2;
             var carGrid = new SegGrid(16);
             for (int ci = 0; ci < _lanes.Count; ci++)
-                if (_lanes[ci].Modes == ModeCar && !_lanes[ci].Junction)
+                if (_lanes[ci].Modes is ModeCar or ModeBus && !_lanes[ci].Junction)   // (#2181: a rider at the kerb rides in the bus lane)
                     for (int i = 0; i + 1 < _lanes[ci].Pts.Count; i++) carGrid.Add(_lanes[ci].Pts[i], _lanes[ci].Pts[i + 1], ci * 10000 + i);
             foreach (int li in movers)
             {
@@ -462,7 +463,7 @@ public static partial class JsonWriter
                     var q = PointOn(l, s);
                     var (tx, ty) = DirAt(l, s);
                     var hits = new SortedDictionary<int, (double Arc, double D)>();
-                    carGrid.Visit(q, q, reach, (a, b, owner) =>
+                    carGrid.Visit(q, q, reach + BusHalf - CarHalf, (a, b, owner) =>
                     {
                         int ci = owner / 10000, i = owner % 10000;
                         // (car lanes with each other: only the lanes beside it, each pair once)
@@ -475,7 +476,8 @@ public static partial class JsonWriter
                         var p = ClosestOnSegment(q, a, b);
                         double d = Dist(p, q);
                         var (cx, cy) = Unit(ab);
-                        if (d > reach || tx * cx + ty * cy < 0.7) return;
+                        // (a bus lane's movers are a bus's width: #2181)
+                        if (d > reach + (_lanes[ci].Modes == ModeBus ? BusHalf - CarHalf : 0) || tx * cx + ty * cy < 0.7) return;
                         if (!hits.TryGetValue(ci, out var h) || d < h.D) hits[ci] = (_lanes[ci].Cum[i] + Dist(a, p), d);
                     });
                     foreach (int ci in open.Keys.ToList()) if (!hits.ContainsKey(ci)) Flush(ci);

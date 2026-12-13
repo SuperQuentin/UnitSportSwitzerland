@@ -170,18 +170,62 @@ public static class RailStation
 public partial class RailClock : Node3D
 {
     public const float Diameter = 0.8f;
+    /// <summary>How far a tile's clock is drawn and turned, m (an 80 cm face: a few pixels past it).</summary>
+    public const float TileRange = 250f;
 
     private Node3D[] _hour = [], _minute = [], _second = [];
+    /// <summary>The clocks in the tree now (checks: <c>--switchshots</c> pictures the nearest).</summary>
+    public static readonly HashSet<RailClock> Live = new();
+    public override void _EnterTree() => Live.Add(this);
+    public override void _ExitTree() => Live.Remove(this);
 
-    /// <summary>A clock, its centre at the node, faces ±x, hung from a stem up to <paramref name="stem"/> m over its centre (0: none).</summary>
-    public static RailClock Create(float stem = 0.9f)
+    /// <summary>Squared distance from the camera past which the hands stand still (0: always turned).</summary>
+    private float _turnWithin2;
+
+    /// <summary>
+    /// The clock's meshes, built once and shared by every clock (#2087: a station's clocks are a tile's furniture, built at
+    /// each tile commit): its body by stem, its hands by face.
+    /// </summary>
+    private static readonly System.Collections.Generic.Dictionary<(int Part, float Arg), ArrayMesh> Meshes = new();
+
+    private static MeshInstance3D Shared(string name, int part, float arg, System.Func<RailParts> build, float range)
     {
-        var c = new RailClock { Name = "Clock" };
+        if (!Meshes.TryGetValue((part, arg), out var mesh)) Meshes[(part, arg)] = mesh = build().Build();
+        var node = new MeshInstance3D { Name = name, Mesh = mesh, MaterialOverride = StopFurniture.BodyMaterial };
+        if (range > 0f)
+        {
+            node.VisibilityRangeEnd = range;
+            Styles.ZoomRanges.Track(node);
+        }
+        return node;
+    }
+
+    /// <summary>
+    /// A clock, its centre at the node, faces ±x, hung from a stem up to <paramref name="stem"/> m over its centre (0: none).
+    /// <paramref name="range"/>: drawn and turned to that far from the camera, m (0: always, the viewer's).
+    /// </summary>
+    public static RailClock Create(float stem = 0.9f, float range = 0f)
+    {
+        var c = new RailClock { Name = "Clock", _turnWithin2 = range * range };
+        c.AddChild(Shared("Body", 0, stem, () => Body(stem), range));
+        var hours = new List<Node3D>(); var minutes = new List<Node3D>(); var seconds = new List<Node3D>();
+        float r = Diameter * 0.5f;
+        foreach (float side in (ReadOnlySpan<float>)[1f, -1f])
+        {
+            hours.Add(Hand(c, Shared("Mesh", 1, side, () => HandParts(side, 0.118f, r * 0.62f, 0.045f, -0.08f), range)));
+            minutes.Add(Hand(c, Shared("Mesh", 2, side, () => HandParts(side, 0.122f, r * 0.88f, 0.036f, -0.08f), range)));
+            seconds.Add(Hand(c, Shared("Mesh", 3, side, () => SecondParts(side), range), "Second"));
+        }
+        c._hour = hours.ToArray(); c._minute = minutes.ToArray(); c._second = seconds.ToArray();
+        return c;
+    }
+
+    private static RailParts Body(float stem)
+    {
         var body = new RailParts();
         float r = Diameter * 0.5f;
         if (stem > r) body.Box(new Vector3(0, (r + stem) * 0.5f, 0), new Vector3(0.05f, stem - r, 0.05f), RailGeometry.Mast);
         body.Prism(Vector3.Zero, Vector3.Right, Diameter + 0.06f, 0.22f, RailGeometry.Mast, 32);
-        var hours = new List<Node3D>(); var minutes = new List<Node3D>(); var seconds = new List<Node3D>();
         foreach (float side in (ReadOnlySpan<float>)[1f, -1f])
         {
             body.Prism(new Vector3(side * 0.112f, 0, 0), Vector3.Right, Diameter, 0.004f, RailGeometry.White, 32);
@@ -194,37 +238,34 @@ public partial class RailClock : Node3D
                 var at = new Vector3(side * 0.116f, Mathf.Cos(a) * rad, -Mathf.Sin(a) * rad * side);
                 body.Add(new RailPart(at, new Vector3(0.004f, len, wid), RailGeometry.Black, new Basis(Vector3.Right, -a * side)));
             }
-            hours.Add(Hand(c, side, 0.118f, r * 0.62f, 0.045f, -0.08f, RailGeometry.Black));
-            minutes.Add(Hand(c, side, 0.122f, r * 0.88f, 0.036f, -0.08f, RailGeometry.Black));
-            seconds.Add(SecondHand(c, side));
         }
-        c.AddChild(body.Node("Body"));
-        c._hour = hours.ToArray(); c._minute = minutes.ToArray(); c._second = seconds.ToArray();
-        return c;
+        return body;
     }
 
-    private static Node3D Hand(Node3D clock, float side, float x, float length, float width, float tail, Color colour)
+    private static Node3D Hand(Node3D clock, MeshInstance3D mesh, string name = "Hand")
     {
-        var pivot = new Node3D { Name = "Hand" };
-        var p = new RailParts();
-        p.Box(new Vector3(side * x, (length + tail) * 0.5f, 0), new Vector3(0.006f, length - tail, width), colour);
-        pivot.AddChild(p.Node("Mesh"));
+        var pivot = new Node3D { Name = name };
+        pivot.AddChild(mesh);
         clock.AddChild(pivot);
         return pivot;
     }
 
-    private static Node3D SecondHand(Node3D clock, float side)
+    private static RailParts HandParts(float side, float x, float length, float width, float tail)
     {
-        var pivot = new Node3D { Name = "Second" };
+        var p = new RailParts();
+        p.Box(new Vector3(side * x, (length + tail) * 0.5f, 0), new Vector3(0.006f, length - tail, width), RailGeometry.Black);
+        return p;
+    }
+
+    private static RailParts SecondParts(float side)
+    {
         var p = new RailParts();
         float r = Diameter * 0.5f;
         var red = RailGeometry.SbbRed;
         p.Box(new Vector3(side * 0.128f, (r * 0.62f - 0.10f) * 0.5f, 0), new Vector3(0.005f, r * 0.62f + 0.10f, 0.012f), red);
         p.Prism(new Vector3(side * 0.128f, r * 0.62f, 0), Vector3.Right, 0.085f, 0.005f, red, 16);
         p.Prism(new Vector3(side * 0.13f, 0, 0), Vector3.Right, 0.03f, 0.006f, red, 10);
-        pivot.AddChild(p.Node("Mesh"));
-        clock.AddChild(pivot);
-        return pivot;
+        return p;
     }
 
     /// <summary>Hour of day in [0, 24): the sky's (<see cref="World.WorldClock.CurrentHour"/>; noon in the model viewer, which has no sky).</summary>
@@ -232,6 +273,9 @@ public partial class RailClock : Node3D
 
     public override void _Process(double delta)
     {
+        // a tile's clocks (#2087) stand in every loaded station: only a drawn one turns its hands
+        if (!IsVisibleInTree()) return;
+        if (_turnWithin2 > 0f && GetViewport()?.GetCamera3D() is { } eye && eye.GlobalPosition.DistanceSquaredTo(GlobalPosition) > _turnWithin2) return;
         double hour = HourNow();
         double secondsOfDay = hour * 3600.0;
         int minuteOfDay = (int)(secondsOfDay / 60.0);

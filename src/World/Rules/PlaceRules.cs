@@ -1,0 +1,42 @@
+using System;
+using UnitSport.Core;
+using UnitSport.Terrain.Format;
+
+namespace UnitSport.World.Rules;
+
+// Plain C# (linked into the unit tests).
+
+/// <summary>
+/// Whose rules hold at a place (#2216): the rules profile of the leaf under it, as the build stored it
+/// (<see cref="CubeLeaf.Profile"/>), never a map lookup at runtime. The world in play hands its leaves' lookup over
+/// (<see cref="Leaves"/>, set by <c>EarthWorld</c> on a client and on the server); a place on a leaf not read yet, on the
+/// generated fill or in a flat world has none known (<see cref="KnownAt"/> null), and <see cref="At"/> is Switzerland's
+/// there, the rules everything had before profiles. Read per frame: never touches the disk.
+///
+/// <para>
+/// Readers ask for a column of the row (<c>PlaceRules.At(p).Zone</c>, <c>.RightTurnOnRed</c>), never "is this Ontario":
+/// <c>docs/notes/world/rules-profile.md</c>.
+/// </para>
+/// </summary>
+public static class PlaceRules
+{
+    /// <summary>The leaf level profiles are stored at: the Earth's leaves.</summary>
+    public const int LeafLevel = CelestialBody.EarthLeafLevel;
+
+    /// <summary>The world in play's profile per leaf, null where it knows none; null with no leaf world.</summary>
+    public static Func<CubeKey, RulesProfileId?>? Leaves { get; set; }
+
+    /// <summary>One profile everywhere (<c>--rules ontario</c>: a check or a fixture course laid out under another profile).</summary>
+    public static RulesProfileId? Override { get; set; }
+
+    /// <summary>The profile stored for the leaf under <paramref name="at"/>; null where none is known.</summary>
+    public static RulesProfileId? KnownAt(GlobalPos at)
+    {
+        if (Override is { } o) return o;
+        if (Leaves is not { } lookup) return null;
+        return lookup(CubeKey.FromEcef(at.ToEcef(), LeafLevel));
+    }
+
+    /// <summary>The rules at <paramref name="at"/>: the leaf's profile, Switzerland where none is known.</summary>
+    public static RulesProfile At(GlobalPos at) => RulesProfile.Of(KnownAt(at) ?? RulesProfileId.Switzerland);
+}

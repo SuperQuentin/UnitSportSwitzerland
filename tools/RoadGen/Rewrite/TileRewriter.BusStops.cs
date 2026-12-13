@@ -42,4 +42,27 @@ public static partial class TileRewriter
                 }
         return stops;
     }
+
+    /// <summary>
+    /// The routes of the region's trolleybus lines (#1107, <see cref="TransitLine.Trolleybus"/>) in LV95, each pattern's in driving
+    /// order: which moves the overhead strings across a junction core (<see cref="Network.TrolleyJunctions"/>). Empty without the
+    /// file or with no trolleybus line in it.
+    /// </summary>
+    public static List<Vec2[]> ReadTrolleyRoutes(string path)
+    {
+        var routes = new List<Vec2[]>();
+        if (!File.Exists(path)) return routes;
+        foreach (var line in TransitLineFile.FromJson(File.ReadAllText(path)).Lines.Where(l => l.Trolleybus))
+            foreach (var pattern in line.Patterns)
+            {
+                var pts = new List<Vec2>(pattern.Route.Count);
+                foreach (var p in pattern.Route)
+                {
+                    var (e, n, _) = SwissGeodesy.FromEcef(p.Pos);
+                    pts.Add(new Vec2(e, n));
+                }
+                if (pts.Count >= 2) routes.Add([.. pts]);
+            }
+        return routes;
+    }
 }

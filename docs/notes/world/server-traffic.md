@@ -23,7 +23,7 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
 
 ## The wire (P3)
 
-`World/TrafficNet` sits at `World/TrafficNet` on the server and on every client. It uses channel 6, and is in protocol 101.
+`World/TrafficNet` sits at `World/TrafficNet` on the server and on every client. It uses channel 6, and is in protocol 104.
 
 - **Server**: every 0.05 s, for each player, it takes the cars of the player's region host. A car is in when it is within
   `TrafficInterest.Range` of the player's body (hysteresis 1.15, 32 spawns a round). What it sends:
@@ -31,6 +31,13 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
   - **Path**, reliable: the route line from 10 m behind the head to as far ahead as its legs are chosen, at most 250 m
     (`Traffic.CarPath`).
     - The path is in the region's anchor frame and simplified to 5 cm (`TrafficPath.Simplify`).
+    - Its line is the line under the body (`Traffic.BodyLine`): midway between the lane line half a body ahead and half
+      behind, as `Place` puts the body. The lane line steps sideways at a junction's joins; the body does not.
+    - Its start is cut so the line behind the head is exactly 10 m long by its geometry (`TrafficPath.TrimBehind`), so
+      `S0 = Odo - 10` puts the car on its head. Counted in route metres, a line with a step behind the head was longer:
+      cars past a junction were drawn 3.5 m short and every new path repeated it (#2062 P6).
+    - The motion's offset is measured from that same line (`Traffic.NetOf`).
+    - `TRAFFICNET_DIAG=1` on the server logs every peer prediction over 1 m off the car, split along, sideways and up.
     - It is sent again (with a new epoch) once less than max(40 m, 5 s at the car's speed) of it is left.
     - It is also sent again at once when the server's copy of the path the peer holds puts the car more than 25 cm from
       where it is (`TrafficNet.OffPath`). A lane change or a turnaround moves the route under the car: before this, the
@@ -48,6 +55,49 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
   - With the first packet, the client's cosmetic cars stop (`CarBudget` 0, cleared).
   - The paths shift with the floating origin (`IOriginShiftAware`).
 
+## Timetabled buses (P6)
+
+- The server runs #2064's driver unchanged in each region's sim.
+  - Its lines: `transit_lines.json` beside the tiles (`ServerTraffic.LoadBusLines`), the same file and order as every client's,
+    or the fixture's line with `--busline fixture|trolley` (`BusProbe.UseFixtureLineIfAsked`, on every peer).
+  - A bus spawns 300-1500 m from the nearest of the region's players and bots, is dropped past 2000 m from all of them, and
+    is put back on time only where none of them is within sight (`Traffic.FromFoci`).
+- `TrafficNet` sends a bus as a car with:
+  - kind `Bus` or `Trolleybus`;
+  - the line's index in `Traffic.BusLines` as its look, and its trip as its seed (the destination);
+  - its whole length; its path reaches its whole body behind its head (the first section's middle);
+  - `Flags.Doors` in its motions while it stands at a stop. A flag change always sends a motion.
+  - Buses are within interest to 1000 m.
+- `TrafficView` draws #2071's model (`Traffic.ModelUnits`: each section a solid unit at `Traffic.SectionOffsets` behind the
+  head, along the path), its signs (`SetDestination` from the line and trip), a trolleybus's poles, and its doors
+  (`SetDoors` on a change, `SnapDoors` with the first motion). Where the model cannot be made, it draws the old blocky bus.
+- With the first packet the client's own buses stop (`Traffic.BusesFromServer`).
+
+## Trams (P4, #2185)
+
+- The server's sims run the trams: timetabled ones on `Traffic.TramLines` (the tram lines of the same
+  `transit_lines.json`, `ServerTraffic.LoadBusLines`) and random ones off the lines. A random tram spawns only where none of
+  the region's players and bots is within `TramLook.SpawnMin` (`_foci`), so none appears in sight of anyone.
+- `TrafficNet` sends a tram as kind `Tram` with:
+  - its build (`TramConsist`: box short, box long, Tango, Flexity) in the spawn's section byte;
+  - its line's index in `Traffic.TramLines` as its look and its trip as its seed, or `TrafficNet.NoLine` and its livery for a
+    random tram;
+  - its whole length, its path reaching its whole body behind its head;
+  - its head is the first section's middle (`Vehicle.HeadShift`): the sent odometer is `Odo - shift`, the path and the
+    offset are on the tram's own line (`Traffic.TramLine`, the track's lateral) rather than a car's keep-right;
+  - `Flags.Doors` while a timetabled tram stands at a stop.
+- `TrafficView.SpawnTram` builds it with `Traffic.NetTramUnits` (the #2071 model when the build has one, else the box
+  sections and their signs) and places each section behind the head along the path, as for a bus.
+- With the first packet the client's own trams stop (`Traffic.TramsFromServer`): two clients no longer draw their own trams
+  apart (#2155).
+- `TRAM=1 CHUNKS=<tiles> [TRANSIT=<dir>] tools/trafficnetcheck.sh` runs it on central Geneva; the clients run only
+  `network,traffic` (three full Geneva worlds overrun a 16 GB PC). It needs Earth leaves (B4's on D:), stands on the
+  trams' lines (`TRAM_AT`, default 2500100,1117500, where the server's trams were densest), samples buses and trams to 1200 m (`TransitNear`: a timetabled one keeps to its
+  line) and grades the trams; cars are only shown. The server's `--seconds` outlasts the clients' (they count from their
+  first cars). Measured (Dec 12): trams 0.32 m from the server (95 %), the clients 0.009 m apart, doors within 0.05 s.
+- A check probe never prints per vehicle: `GD.Print` blocks for ms on Windows, and ~50 lines every half second starved the
+  server's frames to 1 s (the sims then lag their clock). One print per instant (`TrafficNetCheck.Line`/`Flush`).
+
 ## The check
 
 `tools/trafficnetcheck.sh` (`--trafficnetcheck server|a|b`) runs a server and two clients on the junction fixture.
@@ -58,18 +108,52 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
   - drawn against truth, moved on to the sample's time: 95 % within 0.5 m, worst 2 m;
   - A's copy against B's copy at the same instant: 95 % within 0.5 m.
 - It also prints the bytes a second each client received (payload only).
+- `BUS=1` adds the fixture's bus line and runs the clients 420 s. Every door opening and shutting a client draws must be
+  within 1 s of the server's, and A's within 0.5 s of B's. The server prints each opening with its line, its trip and the
+  minute of the timetable's hour.
 - Some instants are counted, but kept out of the bars:
   - those while the server's sim lags its clock by more than 0.1 s (the clients extrapolate over the lag);
   - samples of a car held past the end of its path, whose next path is late.
 
   Both come from a starved PC: a loopback RTT of 5 s was seen with ten sessions on one machine.
 
+## What reads the traffic (P5a, #2208)
+
+- `Traffic.CarsNear`, `MovingBodiesNear`, `Yielding` and `Describe` add the answers of `TrafficView` (`TrafficNet.Instance.View`)
+  to the local sim's. Online the local sim has no cars, so the race pilots (`AutoPilot.Crossing`, the passing rule), the
+  trainer's ghosts and the crash logs see the server's cars with no change of their own.
+- The view's `CarsNear`: each car's drawn place, its velocity along its path, the path ahead from its held path and motion
+  (`Traffic.PathSteps` half seconds, built once a frame per car and reused), `Holding` from the motion's flags.
+- The check's clients ask the four readers at each instant with cars drawn near and fail when they miss (2 % allowed).
+
+## Knocks and parked cars (P5b, #2211)
+
+- A traffic car, bus or tram knocks a player on foot over as any vehicle does (before, no traffic car ever did, the client's own
+  included: `KnockedByVehicle` counted only `VehicleBody` and drivers). The owner judges it: `Traffic.VehicleNear` opens the
+  shape query, `Traffic.VelocityOf(body)` gives the hitter's motion, from the client's own sim or the server's as drawn.
+- The server's region sims mind the parked and driverless `VehicleBody`s within 400 m of their players
+  (`ServerTraffic.ParkedNear`, once a second, `Host.Parked`). A driven vehicle is its driver's body, already an obstacle.
+  - Each is fed as its middle and four corners (`ParkedHalf` 2.2 m along, `ParkedSide` 0.9 m across): the sims' obstacles are
+    points made for people, which a car stands short of or pulls round (`blocked`, `wantPull`); for its middle alone a car pulled
+    past through its body.
+- Every traffic car (the client's own too) looks ahead for a body in its lane by a second of closing speed or by its stopping
+  distance at `BodyBrake` 6 m/s², whichever is longer: from 20 m/s it braked 25 m short of a standing car and drove into it.
+  Below 12 m/s nothing changed.
+- `TrafficView.Place`: past the end of every path held (the next is late), a car carries on straight along its last direction
+  instead of being held at the end (a car drawn 12 m behind the server's, then jumping on).
+- Motions still carry no lateral rate: a car pulling round something is followed only by the next motion. Sending the rate of
+  `Lateral` made things worse (it jumps at joins and lane changes, held for 2 s: worst 9 m); it needs a smoothed lateral first.
+- The fixture check (`--noknock` skips both steps, as BUS and TRAM runs do):
+  - a steps half a second ahead of a server car faster than 8 m/s and must be knocked over; the samples after its step are left
+    out (the cars brake for its body);
+  - the server parks a car 80 m ahead of one of its cars near a player, on its lane, nose the traffic's way (a car far from every
+    player went to sleep in its container, #689). From when it is an obstacle, no car's nose may come inside its footprint
+    (2.25 m along, 1.8 m across round its middle) and one must come within 15 m in 25 s (`park: ok`); cars already within 50 m
+    then are not judged. The samples within 25 m of it are left out (`parked at` line): the pulls round it.
+
 ## Not yet
 
-- P4: trains, trams, walkers and riders.
-- P5: interactions.
-  - Online, `CarsNear`, `Yielding` and `MovingBodiesNear` still read the local sim, which is quiet then.
-  - Race pilots and the trainer see no cars online with server traffic on.
-  - Knocks, and the server's cars stopping for a client's car.
-- P6: the timetabled buses on the server.
+- P4: trains, walkers and riders (trams are in).
+- P5: a stopped player's car hit by traffic (it only depenetrates, no damage), the lateral rate in motions, `ClearAround` as a server request, the traffic tool and the
+  debug views on the server's state, the movie recorder from the view, a race through server traffic.
 - Server traffic on the generated ground.

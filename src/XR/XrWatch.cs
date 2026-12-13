@@ -136,7 +136,8 @@ internal sealed partial class XrWatch : Node3D
         _wait -= dt;
         if (_wait > 0f) return;
         _wait = Every;
-        double hour = World.DayNight.Instance?.Hour ?? 12.0;
+        // the hour where the player stands (#2216: Toronto time in London)
+        double hour = World.DayNight.Instance != null ? World.WorldClock.LocalHour : 12.0;
         int h = (int)hour % 24, m = (int)((hour - Math.Floor(hour)) * 60.0);
         Set(_time, $"{h:00}:{m:00}");
         Set(_alt, player != null ? $"{player.Global.Alt:0} m" : "");

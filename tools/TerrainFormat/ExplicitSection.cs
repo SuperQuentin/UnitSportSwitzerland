@@ -87,8 +87,23 @@ public sealed class ExplicitSection : IEquatable<ExplicitSection>
     }
 
     /// <summary>
+    /// The bus lane on a side (#2181): the one nearest that kerb with only bike lanes and parking between, and its travel; 0 cm without.
+    /// </summary>
+    public (int Cm, sbyte Travel) EdgeBusLane(bool right)
+    {
+        if (FirstCarriageway < 0) return (0, 0);
+        int step = right ? -1 : 1;
+        for (int k = right ? LastCarriageway : FirstCarriageway; k >= FirstCarriageway && k <= LastCarriageway; k += step)
+        {
+            if (Strips[k].Kind == StripKind.BusLane) return (Strips[k].WidthCm, Strips[k].Travel);
+            if (Strips[k].Kind is not (StripKind.Parking or StripKind.BikeLane)) return (0, 0);
+        }
+        return (0, 0);
+    }
+
+    /// <summary>
     /// A side as <see cref="RoadSide"/> holds it, for what reads the record rather than the section (corners, blend, cover, signs):
-    /// the sidewalk, verge, path and buffer widths summed by kind, a painted bike lane at the edge, a 12 cm kerb beside any band.
+    /// the sidewalk, verge, path and buffer widths summed by kind, a painted bike lane at the edge, its bus lane (#2181), a 12 cm kerb beside any band.
     /// <paramref name="kerbCm"/> the kerb a side with bands gets.
     /// </summary>
     public RoadSide Side(bool right, byte kerbCm = 12)
@@ -106,8 +121,9 @@ public sealed class ExplicitSection : IEquatable<ExplicitSection>
         bool bands = walk + verge + path + buffer > 0;
         int lane = path > 0 ? 0 : EdgeBikeLaneCm(right);
         var bike = path > 0 ? BikeKind.Track : lane > 0 ? BikeKind.Lane : BikeKind.None;
+        var (bus, busTravel) = EdgeBusLane(right);
         return new RoadSide(SidewalkDm: Dm(walk), Bike: bike, BikeDm: Dm(path > 0 ? path : lane), KerbCm: bands ? kerbCm : (byte)0,
-            VergeDm: Dm(verge), BufferDm: path > 0 ? Dm(buffer) : (byte)0);
+            VergeDm: Dm(verge), BufferDm: path > 0 ? Dm(buffer) : (byte)0, BusDm: bus > 0 ? Dm(bus) : (byte)0, BusTravel: bus > 0 ? busTravel : (sbyte)0);
     }
 
     // ---- text
@@ -129,9 +145,8 @@ public sealed class ExplicitSection : IEquatable<ExplicitSection>
         _ => throw new ArgumentOutOfRangeException(nameof(k)),
     };
 
-    // (a bus lane, #1107, is no explicit strip: a design's profile has no bus kind, so the text never reads one)
     private static readonly Dictionary<string, StripKind> Kinds =
-        Enum.GetValues<StripKind>().Where(k => k != StripKind.BusLane).ToDictionary(Code, k => k, StringComparer.Ordinal);
+        Enum.GetValues<StripKind>().ToDictionary(Code, k => k, StringComparer.Ordinal);
 
     private static string Format(Strip s)
     {

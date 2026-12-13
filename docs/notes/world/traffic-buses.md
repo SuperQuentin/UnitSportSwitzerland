@@ -1,5 +1,9 @@
 # Timetabled buses (#2064)
 
+With server traffic on (`--servertraffic`, #2062 P6), the server runs this driver in each region's sim and sends the buses
+to its players. The client draws them and runs none of its own (`world/server-traffic`). Everything below is the driver
+itself, and what a client does without server traffic.
+
 Cosmetic and local per client like the trams (`traffic-trams`, base `traffic-modes`): every client runs the same trips of
 each line's repeated hour from the **server-owned simulation clock** (`Net.ClockSync.SimNow`, `Traffic.BusClock`), so
 the copies of one trip are in about the same place on every screen with nothing replicated. No boarding (after #2062),
@@ -58,6 +62,9 @@ simulation clock modulo 3600 s: it is not the sky's hour.
 - `Avatar/TrafficBusMeshBuilder`: the blocky 12 m low-floor bus (#1147 style), four generic liveries, now only the
   fallback where the factory throws; model viewer Traffic → `Bus, <livery>`. (`Avatar/BusMeshBuilder` is the player's
   drivable heavy bus, which #2071's buses are built from.)
+
+Bus lanes (#1107): a bus keeps to a road's bus lane, takes the junctions' bus paths on their bus groups, runs a contraflow lane;
+trolleybuses lower their poles off the wire: `bus-lanes-runtime`.
 
 ## Service hours (the user's decision)
 

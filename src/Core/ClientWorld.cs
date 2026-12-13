@@ -608,6 +608,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
         if (earth)
         {
+            // the region's venues and mapped shops by latitude and longitude (#2229), before its first tile is planned
+            Interiors.RegionLiving.Load(TerrainPaths.FindLeafDir());
             // the flat streamer stays built for what still holds it, but out of the tree: it loads and draws nothing
             _earth = new Terrain.Earth.EarthWorld(EarthLeaves(fixture, source, generated, startE, startN), origin)
                 { Camera = () => GetViewport().GetCamera3D()?.GlobalPosition, Flat = _chunks };
@@ -708,6 +710,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new Vehicles.DormantVehicles(Ground!, dormantOrigin));
         // the paddle steamer at the Nyon landing (#303): likewise
         AddChild(new World.SteamerBerth(Ground));
+        // the timetabled CGN steamers (#379): offline the game runs them, online the server
+        AddChild(new World.Steamers.SteamerService(Ground));
+        AddChild(new World.Steamers.SteamerSigns());
         // jetskis and speedboats along the harbour jetties (#383): likewise
         // A320s with airstairs, the AN-124 and the freighter at the airports' stands (#422), put back a while after they are taken
         if (Systems.On(Systems.Airports)) AddChild(new World.AirportStands(Ground!));
@@ -947,9 +952,10 @@ public partial class ClientWorld : Node3D, IOriginContainer
             _traffic.GeneratorRate = (float)(CmdArgs.Double("--traffic-rate") ?? 1.0);
             // the timetabled buses' and trams' lines (#2064, #2070): transit_lines.json beside the tiles, every client reading the
             // same file (--transit-dir <dir>: another folder's, a probe's lines over tiles it must not write)
-            var lines = World.BusLinesFromTransit.Load(CmdArgs.Value("--transit-dir") ?? chunkDir);
+            var lines = World.BusLinesFromTransit.Load(TerrainPaths.FindTransitDirs(chunkDir));
             World.Traffic.BusLines = lines.Where(l => l.Mode == Terrain.Format.TransitMode.Bus).ToList();
             World.Traffic.TramLines = lines.Where(l => l.Mode == Terrain.Format.TransitMode.Tram).ToList();
+            World.Traffic.TrainLines = lines.Where(l => l.Mode == Terrain.Format.TransitMode.Train).ToList();
         }
         if (Systems.On(Systems.Npcs) && World.NpcWatch.FromArgs() is { } npcWatch) AddChild(npcWatch);
         if (_traffic != null && World.TrafficProbe.ParseArgs() is { Requested: true } tcheck)
@@ -1267,7 +1273,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (World.SignalNetProbe.Requested) AddChild(new World.SignalNetProbe(server: false));
         // boarding the vehicles the server runs on lines (#2105); offline this world is the server and its players are its own
         World.TransitService.Create(this, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>());
+        // who drives which timetabled train trip (#76 T3): the same path on the server and every client
+        World.TrainService.Create(this, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>());
+        if (Player.TrainServiceCheck.Requested) AddChild(new Player.TrainServiceCheck(() => LocalPlayer, () => Stage == LoadStage.Ready));
+        if (Player.TrainServiceNetCheck.Role?.Split(',')[0] == "B") AddChild(new Player.TrainServiceNetCheck(() => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>()));
         if (World.TransitCheck.Role is { } transitRole and not "server") AddChild(new World.TransitCheck(transitRole, () => LocalPlayer));
+        if (World.BoardCheck.Role is { } boardRole and not "server") AddChild(new World.BoardCheck(boardRole, () => _onFoot ? LocalPlayer : null));
         if (World.TrafficNetCheck.Role is { } trafficRole and not "server") AddChild(new World.TrafficNetCheck(trafficRole, () => LocalPlayer));
         if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: false));
         if (_earth != null && Terrain.Earth.FillAgreeProbe.Point is var (fillE, fillN)) AddChild(new Terrain.Earth.FillAgreeProbe(_earth, server: false, fillE, fillN));
@@ -1276,6 +1287,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.BoatTrailerCheck.Role is { } trailerRole) AddChild(new Player.BoatTrailerCheck(trailerRole, () => LocalPlayer));
         if (Player.TractorCheck.Role is { } tractorRole) AddChild(new Player.TractorCheck(tractorRole, () => LocalPlayer));
         if (Player.SteamerCheck.Role is { } steamerRole) AddChild(new Player.SteamerCheck(steamerRole, () => LocalPlayer));
+        if (World.Steamers.SteamerLineCheck.Requested) AddChild(new World.Steamers.SteamerLineCheck(() => LocalPlayer));
         if (World.RailSwitchShots.Arg is { Requested: true } switchShots) AddChild(new World.RailSwitchShots(switchShots.Dir));
         if (Player.SwimCheck.Requested) AddChild(new Player.SwimCheck(() => LocalPlayer));
         if (Player.ClimbCheck.Requested) AddChild(new Player.ClimbCheck(() => LocalPlayer));   // #1225
@@ -2987,7 +2999,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // walking about in a vehicle, or sat in one somebody else hosts (#158, #162)
             else if (p.Aboard)
             {
-                if (p.DeckHint is { } deckHint) yield return (PlayerInput.InteractMount, deckHint);
+                // seated aboard a timetabled bus or tram (#2105 B2): the stop button by the seat, E stands up
+                if (p.Sitting)
+                {
+                    if (p.StopButtonLive) yield return (PlayerInput.RequestStop, "Request the stop");
+                    yield return (PlayerInput.InteractMount, "Stand up");
+                }
+                else if (p.DeckHint is { } deckHint) yield return (PlayerInput.InteractMount, deckHint);
                 // floating aboard the shuttle (#1493): the stick pushes off toward the look, Jump / Crouch up and down
                 foreach (var floatHint in p.FloatHints()) yield return floatHint;
                 yield return (PlayerInput.CameraToggle, "Camera");

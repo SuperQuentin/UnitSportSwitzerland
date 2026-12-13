@@ -166,6 +166,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 () => generatedWorld || !GeneratedOff(args));
         if (leaves != null)
         {
+            // the region's venues and mapped shops (#2229), as every client loads them
+            Interiors.RegionLiving.Load(TerrainPaths.FindLeafDir());
             _earth = new Terrain.Earth.EarthWorld(leaves, origin) { BuildMeshes = false, CommitBudgetMs = commitBudgetMs };
             // what its tiles hold by name: the leaves' stand-ins over the region's files (interiors, the dressing services)
             _earth.Content = _earth.Source(source);
@@ -286,8 +288,10 @@ public partial class ServerWorld : Node3D, IOriginContainer
         {
             var transitPlayers = _players;
             World.TransitService.Create(this, () => transitPlayers.GetChildren().OfType<Player.FootPlayer>());
+            World.TrainService.Create(this, () => transitPlayers.GetChildren().OfType<Player.FootPlayer>());
         }
         if (World.TransitCheck.Role == "server") AddChild(new World.TransitCheck("server", () => null));
+        if (World.BoardCheck.Role == "server") AddChild(new World.BoardCheck("server", () => null));
         if (World.TrafficNetCheck.Role == "server") AddChild(new World.TrafficNetCheck("server", () => null));
         // a replicated-traffic bandwidth prototype (#2062 phase 1, tools/trafficnetproto.sh)
         if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: true));
@@ -310,6 +314,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         World.ObjectContainers.CreateServer(this, _vehicles, _dropped, _radios, _players);
         // the paddle steamer at the Nyon landing (#303), put back each time its tile loads
         AddChild(new World.SteamerBerth(Ground!));
+        // the timetabled CGN steamers (#379), sailing their boat lines with a bot captain while players are near
+        AddChild(new World.Steamers.SteamerService(Ground!));
         // jetskis and speedboats along the harbour jetties (#383), put back a while after they are taken
         // A320s with airstairs, the AN-124 and the freighter at the airports' stands (#422), put back a while after they are taken
         if (Systems.On(Systems.Airports)) AddChild(new World.AirportStands(Ground!));
@@ -995,13 +1001,15 @@ public partial class ServerWorld : Node3D, IOriginContainer
     private static PlaceIndex? LoadPlaces()
     {
         string path = System.IO.Path.Combine(TerrainPaths.FindChunkDir(), PlaceIndex.FileName);
-        if (!System.IO.File.Exists(path))
+        var index = System.IO.File.Exists(path) ? PlaceIndex.FromJson(System.IO.File.ReadAllText(path)) : new PlaceIndex();
+        // the earth world's region names beside its leaves (#2229: London's neighbourhoods)
+        PlaceSearchUi.MergeRegionPlaces(index);
+        if (index.Places.Count == 0)
         {
             GD.PushWarning($"[server] {PlaceIndex.FileName} not found; /city and /tpall disabled");
             return null;
         }
 
-        var index = PlaceIndex.FromJson(System.IO.File.ReadAllText(path));
         GD.Print($"[server] {index.Places.Count} places available to /city");
         return index;
     }

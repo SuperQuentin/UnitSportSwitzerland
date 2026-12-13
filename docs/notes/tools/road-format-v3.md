@@ -137,6 +137,11 @@
   edges' From/To), edges u8, per edge segment zigzag varint (-1: in another tile), trackId u64 (`RATR`'s), side u8 (Left 1 / Right
   2 of the segment's drawing), from, to (m along the segment from its first point; past its ends where the platform runs on into
   the next tile's piece; with -1 along the track's whole line), offset (track centre to edge, m) f32, ref string (the track number).
+- **`RSIG`** rail signals (#2063 phase 6, `RailSignal.cs`, `railways`), in the tile holding the point: `version u8` (1), `count
+  varint`, per record x y z dirX dirZ f32 (on the track centre; dir the trains it faces run), kind role side u8 (Main 1, Distant 2,
+  Combined 3, Block 4; Entry 1, Exit 2, Block 3; mast Left 1 / Right 2 as the train sees it), offset f32 (centre to mast), segment
+  zigzag varint (-1: in another tile), along f32 (m from its first point), facing i8 (+1 along its drawing), trackId u64, name
+  string, signalId u64, osmId i64, stationId u64 (0 block), flags u16 (Osm, Generated). No block records: built at runtime.
 - **Varying along a link** (a sidewalk width per sample, OSM lanes changing mid-line): the
   stage splits the segment; attributes are per segment. Segments already meet end to end at
   tile seams and junction trims.

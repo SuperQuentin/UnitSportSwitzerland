@@ -37,10 +37,20 @@ public sealed class BlockFrame : IUnits
 
     public IUnits Real { get; }
 
+    /// <summary>
+    /// The real instance's profile (#2216): a block frame only moves the plane. Whole lines (<see cref="Lines"/>,
+    /// <see cref="Band"/>) are no real tile: they take the block's profile (#2223), the one most of its tiles have.
+    /// </summary>
+    public RulesProfile Rules(TileId id) => IsWhole(id) ? _whole ?? RulesProfile.Switzerland : Real.Rules(id);
+
+    private readonly RulesProfile? _whole;
+
     /// <param name="centre">The frame's centre on the plane (snapped to 2 m: the km caches' lattices stay where they are).</param>
-    public BlockFrame(IUnits real, double centreX, double centreY)
+    /// <param name="whole">The profile of the block's whole lines; null: the Swiss.</param>
+    public BlockFrame(IUnits real, double centreX, double centreY, RulesProfile? whole = null)
     {
         Real = real;
+        _whole = whole;
         double cx = 2 * Math.Round(centreX / 2), cy = 2 * Math.Round(centreY / 2);
         _west = cx - Centre;
         _north = cy + Centre;
@@ -55,7 +65,10 @@ public sealed class BlockFrame : IUnits
             double w = real.West(id), n = real.North(id);
             (x0, x1, y0, y1) = (Math.Min(x0, w), Math.Max(x1, w + real.TileSizeM), Math.Min(y0, n - real.TileSizeM), Math.Max(y1, n));
         }
-        return block.Count == 0 ? new BlockFrame(real, 0, 0) : new BlockFrame(real, (x0 + x1) / 2, (y0 + y1) / 2);
+        if (block.Count == 0) return new BlockFrame(real, 0, 0);
+        // the block's profile: the most of its tiles', the lowest id on a tie (a block astride a border is rare)
+        var whole = block.GroupBy(real.Rules).OrderByDescending(g => g.Count()).ThenBy(g => g.Key.Id).First().Key;
+        return new BlockFrame(real, (x0 + x1) / 2, (y0 + y1) / 2, whole);
     }
 
     public double TileSizeM => Real.TileSizeM;

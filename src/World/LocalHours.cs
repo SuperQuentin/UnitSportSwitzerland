@@ -8,22 +8,27 @@ namespace UnitSport.World;
 // Plain C# (linked into the unit tests).
 
 /// <summary>
-/// A clock face <c>/time</c> reads and sets in (#1801): Swiss civil time, or a fixed offset from UTC.
+/// A clock face <c>/time</c> reads and sets in (#1801): Swiss civil time, a fixed offset from UTC, or a place's
+/// civil zone with its summer time (#2216: the rules profile's, <see cref="RulesProfile.Zone"/>, America/Toronto).
 /// The world keeps one clock, on Swiss time (<see cref="WorldClock"/>); a zone only turns an hour
 /// typed or shown into that clock's hour and back.
 /// </summary>
-public readonly record struct ClockZone(double? UtcOffset)
+public readonly record struct ClockZone(double? UtcOffset, CivilZone? Civil = null)
 {
     /// <summary>Swiss civil time (CET / CEST): the world clock's own face.</summary>
     public static readonly ClockZone Swiss = new((double?)null);
 
-    public bool IsSwiss => UtcOffset is null;
+    /// <summary>A civil zone's face; Switzerland's is <see cref="Swiss"/> itself.</summary>
+    public static ClockZone Of(CivilZone zone) => zone == CivilZone.Zurich ? Swiss : new ClockZone(null, zone);
 
-    /// <summary>"Swiss time", "UTC", "UTC+8", "UTC-3:30".</summary>
+    public bool IsSwiss => UtcOffset is null && Civil is null;
+
+    /// <summary>"Swiss time", "Toronto time", "UTC", "UTC+8", "UTC-3:30".</summary>
     public string Label
     {
         get
         {
+            if (Civil is { } c) return $"{c.Place} time";
             if (UtcOffset is not { } h) return "Swiss time";
             if (h == 0) return "UTC";
             int minutes = (int)Math.Round(Math.Abs(h) * 60);
@@ -35,13 +40,27 @@ public readonly record struct ClockZone(double? UtcOffset)
     /// <summary>Swiss civil time's offset from UTC on <paramref name="date"/>: 1, or 2 in summer time (read at noon).</summary>
     public static int SwissOffset(DateOnly date) => SwissTime.Offset(SwissTime.ToUtc(date, 12));
 
-    /// <summary>This zone's hour as the world clock's (Swiss) hour on <paramref name="date"/>.</summary>
-    public double ToSwiss(double hour, DateOnly date) =>
-        UtcOffset is { } h ? TimeCommand.Wrap(hour - h + SwissOffset(date)) : TimeCommand.Wrap(hour);
+    /// <summary>
+    /// This zone's hour as the world clock's (Swiss) hour on <paramref name="date"/>. A civil zone's is exact at the instant:
+    /// the hour on the zone's wall the day <paramref name="date"/>'s Swiss noon falls on, read back on the Swiss wall.
+    /// </summary>
+    public double ToSwiss(double hour, DateOnly date)
+    {
+        if (Civil is { } c)
+        {
+            var noon = SwissTime.ToUtc(date, 12);
+            var utc = c.ToUtc(DateOnly.FromDateTime(c.ToLocal(noon)), hour);
+            return TimeCommand.Wrap(utc.AddHours(SwissTime.Offset(utc)).TimeOfDay.TotalHours);
+        }
+        return UtcOffset is { } h ? TimeCommand.Wrap(hour - h + SwissOffset(date)) : TimeCommand.Wrap(hour);
+    }
 
-    /// <summary>The world clock's (Swiss) hour as this zone's on <paramref name="date"/>.</summary>
-    public double FromSwiss(double swissHour, DateOnly date) =>
-        UtcOffset is { } h ? TimeCommand.Wrap(swissHour + h - SwissOffset(date)) : TimeCommand.Wrap(swissHour);
+    /// <summary>The world clock's (Swiss) hour as this zone's on <paramref name="date"/> (a civil zone's exact at the instant, summer time and all).</summary>
+    public double FromSwiss(double swissHour, DateOnly date)
+    {
+        if (Civil is { } c) return TimeCommand.Wrap(c.ToLocal(SwissTime.ToUtc(date, swissHour)).TimeOfDay.TotalHours);
+        return UtcOffset is { } h ? TimeCommand.Wrap(swissHour + h - SwissOffset(date)) : TimeCommand.Wrap(swissHour);
+    }
 
     /// <summary>
     /// A zone word: <c>swiss</c> / <c>ch</c> / <c>cet</c> / <c>cest</c>, <c>utc</c> / <c>gmt</c>,
@@ -143,12 +162,18 @@ public static class LocalHours
     }
 
     /// <summary>
-    /// The zone a player at <paramref name="at"/> is in: Swiss time at home or under the fixed sun
-    /// (<paramref name="realSun"/> false), otherwise UTC + the longitude / 15°.
+    /// The zone a player at <paramref name="at"/> is in: Swiss time under the fixed sun (<paramref name="realSun"/>
+    /// false); the civil zone of the leaf's rules profile where the build stored one (#2216: Toronto time in London,
+    /// <see cref="Rules.PlaceRules"/>); Swiss time at home; otherwise UTC + the longitude / 15°.
     /// </summary>
-    public static ClockZone ZoneAt(GlobalPos at, bool realSun)
+    public static ClockZone ZoneAt(GlobalPos at, bool realSun) => ZoneAt(at, realSun, Rules.PlaceRules.KnownAt(at));
+
+    /// <summary><see cref="ZoneAt(GlobalPos, bool)"/> with the place's profile given (null: none known).</summary>
+    public static ClockZone ZoneAt(GlobalPos at, bool realSun, RulesProfileId? profile)
     {
-        if (!realSun || IsHome(at)) return ClockZone.Swiss;
+        if (!realSun) return ClockZone.Swiss;
+        if (profile is { } p && p != RulesProfileId.Switzerland) return ClockZone.Of(RulesProfile.Of(p).Zone);
+        if (IsHome(at)) return ClockZone.Swiss;
         var (_, lon) = LatLon(at);
         double offset = Math.Round(lon / 15.0);
         if (offset > 12) offset -= 24;

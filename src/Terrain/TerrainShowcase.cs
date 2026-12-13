@@ -41,13 +41,17 @@ public static class TerrainShowcase
                 PointPropType.TicketBarrier => [0, 1],   // boom down, up
                 // the test region's zones (#1038): the default one, Geneva, Vaud
                 PointPropType.CantonSign => [0, RoadSigns.CantonVariant("GE"), RoadSigns.CantonVariant("VD")],
+                // Ontario's signs (#2223): every kind, and a MAXIMUM 50
+                PointPropType.OtmSign => [.. Enum.GetValues<OtmSignKind>().Select(k => (byte)k), OtmSigns.Speed(50)],
                 _ => [0],
             };
             foreach (byte variant in variants)
             {
-                var tile = Tile(new RoadPointProp(type, variant, PropFlags.Solid, 0, 0, 0, 0f, PropHeight(type)));
+                float height = type == PointPropType.OtmSign ? OtmSigns.Height(variant) : PropHeight(type);
+                var tile = Tile(new RoadPointProp(type, variant, PropFlags.Solid, 0, 0, 0, 0f, height));
                 if (Arrays(tile).Vertices.Length == 0) continue;   // a type no builder draws yet
-                string name = type == PointPropType.CantonSign ? $"{type} {RoadSigns.CantonCode(variant) ?? "default"}"
+                string name = type == PointPropType.OtmSign ? $"Ontario sign {OtmSigns.KindOf(variant)?.ToString() ?? $"MAXIMUM {OtmSigns.SpeedOf(variant)}"}"
+                    : type == PointPropType.CantonSign ? $"{type} {RoadSigns.CantonCode(variant) ?? "default"}"
                     : variants.Length > 1 ? $"{type} {variant}" : type.ToString();
                 yield return (name, () => RoadProps(tile));
             }
@@ -125,12 +129,18 @@ public static class TerrainShowcase
         // without a left pocket, the right lane's head beside the pole
         ("Permissive left, uncombined arrow", () => TrafficLight(pedestrianAmber: true, bikeHead: false, leftPockets: false, rightPocket: true,
             overhead: OverheadKind.Arm)),
+        // Ontario (#2223, OTM Book 12): the far-right corner's galvanised pole, its mast arm over three lanes beyond the junction (a
+        // head over each through lane, a left-arrow head over the left-turn lane), the secondary head and the walkers' head with
+        // its countdown on the pole, the push button; a corner pole with a walkers' head only; a permissive left (balls only)
+        ("Ontario, mast arm", () => TrafficLight(pedestrianAmber: false, bikeHead: false, ontario: true)),
+        ("Ontario, permissive left", () => TrafficLight(pedestrianAmber: false, bikeHead: false, leftPockets: false, ontario: true)),
+        ("Ontario, corner pole", () => TrafficLight(pedestrianAmber: false, bikeHead: false, ontario: true, ontarioCorner: true)),
     ];
 
     private static Node3D TrafficLight(bool pedestrianAmber, bool arrowPlates = false, bool rightOnRed = false, bool bikeHead = true,
         SignalPoleColour colour = SignalPoleColour.SilverGrey, OverheadKind? overhead = null, bool island = false, bool tram = false,
         bool tramT = false, bool tramTwo = false, bool peds = true, bool leftPockets = true, bool rightPocket = false, bool leftPole = false,
-        int gantry = 0, bool riderRight = false)
+        int gantry = 0, bool riderRight = false, bool ontario = false, bool ontarioCorner = false)
     {
         var plan = SignalPlan.Build(
         [
@@ -144,6 +154,28 @@ public static class TerrainShowcase
         plan.ArrowPlates = arrowPlates;
         plan.PoleColour = colour;
         var tile = Tile();
+        if (ontario)
+        {
+            plan.FarSide = true;
+            plan.PoleColour = SignalPoleColour.Galvanised;
+            var far = new RoadSignal { Stops = new float[12], Plan = plan };
+            if (ontarioCorner) far.Poles.Add(new SignalPole(0, 0, 0, 0f, Mathf.Pi / 2, 0, SignalPoleFlags.Pedestrian));
+            else
+            {
+                far.Poles.Add(new SignalPole(0, 0, 0, 0f, Mathf.Pi / 2, 0, SignalPoleFlags.Main | SignalPoleFlags.Pedestrian));
+                // the lanes to the pole's left (+X): a right-and-through lane, a through lane, the left-turn lane
+                far.Overheads.Add(new SignalOverhead
+                {
+                    Kind = OverheadKind.MastArm, Arm = 0, EndX = 10.5f, Bottom = 5.0f,
+                    Heads = leftPockets
+                        ? [new OverheadHead(3.2f, SignalMoves.Through | SignalMoves.Right), new OverheadHead(6.5f, SignalMoves.Through),
+                           new OverheadHead(9.6f, SignalMoves.Left)]
+                        : [new OverheadHead(3.2f, SignalMoves.Through | SignalMoves.Right), new OverheadHead(6.5f, SignalMoves.Through | SignalMoves.Left)],
+                });
+            }
+            tile.Signals.Add(far);
+            return RoadProps(tile);
+        }
         var signal = new RoadSignal
         {
             Stops = new float[12],
@@ -262,7 +294,63 @@ public static class TerrainShowcase
         ("Tram cantilever", () => OverheadLine(CatenaryLine.Tram, span: false, walls: false)),
         ("Tram centre mast", () => OverheadLine(CatenaryLine.Tram, span: false, walls: false, centre: true)),
         ("Main line cantilevers", () => OverheadLine(CatenaryLine.Main, span: false, walls: false)),
+        ("Trolleybus span on facades", () => TrolleyLine(junction: false)),
+        ("Trolleybus frog and crossing", () => TrolleyLine(junction: true)),
     ];
+
+    /// <summary>
+    /// A two-way trolleybus street along X (#1107): a 7 m carriageway, a pair of wires over each direction's lane, a span on facades
+    /// at x = -12; with <paramref name="junction"/>, the eastbound pair splits at a frog past x = 0 into straight on and a left turn
+    /// whose pair crosses the westbound pair at a crossing piece, as RoadGen strings a junction core.
+    /// </summary>
+    private static Node3D TrolleyLine(bool junction)
+    {
+        float y = RoadCatenary.TrolleyWire, half = RoadCatenary.TrolleyGap * 0.5f, lane = 1.75f;
+        var tile = Tile();
+        // eastbound (+X) keeps right: +Z; westbound: -Z
+        foreach (float c in (ReadOnlySpan<float>)[lane, -lane])
+            foreach (float side in (ReadOnlySpan<float>)[-half, half])
+                tile.CatenaryWires.Add(new CatenaryWire { Line = CatenaryLine.Trolley, Points = [-25f, y, c + side, 0f, y, c + side, 25f, y, c + side] });
+        tile.CatenarySupports.Add(new CatenarySupport
+        {
+            Kind = CatenarySupportKind.Span, Line = CatenaryLine.Trolley, AX = -12f, AZ = -9f, AWall = true, BX = -12f, BZ = 9f, BWall = true, WireY = y,
+            Over = [-12f, lane - half, -12f, lane + half, -12f, -lane - half, -12f, -lane + half],
+        });
+        if (junction)
+        {
+            // from the eastbound pair at x = 0 a left turn (to -Z), across the westbound pair, a quarter circle of 10 m
+            foreach (float side in (ReadOnlySpan<float>)[-half, half])
+            {
+                var pts = new List<float>();
+                for (int i = 0; i <= 12; i++)
+                {
+                    float ang = i / 12f * MathF.PI * 0.5f, r = 10f + lane - side;
+                    pts.AddRange([MathF.Sin(ang) * r, y, lane - 10f - lane + MathF.Cos(ang) * r]);
+                }
+                tile.CatenaryWires.Add(new CatenaryWire { Line = CatenaryLine.Trolley, Points = [.. pts] });
+            }
+            tile.CatenarySupports.Add(new CatenarySupport
+            {
+                Kind = CatenarySupportKind.Frog, Line = CatenaryLine.Trolley, AX = 1.2f, AZ = lane, AWall = true, BX = 2.2f, BZ = lane, BWall = true, WireY = y, Over = [],
+            });
+            // where the turn (radius 10 + lane round (0, -10)) meets z = -lane
+            float r0 = 10f + lane, cz = -10f, dz = -lane - cz, x = MathF.Sqrt(r0 * r0 - dz * dz);
+            var tangent = new Vector2(dz, -x).Normalized();
+            tile.CatenarySupports.Add(new CatenarySupport
+            {
+                Kind = CatenarySupportKind.Crossing, Line = CatenaryLine.Trolley, AX = x, AZ = -lane, AWall = true,
+                BX = x + tangent.X, BZ = -lane + tangent.Y, BWall = true, WireY = y, Over = [],
+            });
+        }
+        var node = RoadProps(tile);
+        foreach (float z in (ReadOnlySpan<float>)[-9.5f, 9.5f])
+            node.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(14f, 10f, 1f) }, Position = new Vector3(-12f, 5f, z),
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.78f, 0.74f, 0.66f) },
+            });
+        return node;
+    }
 
     // a double track along X (tracks at z = -2.2 and +2.2, the rails' top at y 0), 40 m of wire, its supports at x = 0
     private static Node3D OverheadLine(CatenaryLine line, bool span, bool walls, bool centre = false)

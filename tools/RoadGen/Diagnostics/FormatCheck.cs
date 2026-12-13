@@ -99,6 +99,7 @@ public static class FormatCheck
         Check(JunctionPathRoundTrips(out string whyPath), "junction path (JPTH): byte-identical round trip, ends and points kept, a newer version skipped" + whyPath);
         Check(SwitchRoundTrips(out string whySwitch), "switches (RNOD, #2063 phase 4): byte-identical round trip, legs and their segments, a ref, a leg past the tile's segments read as -1, a newer version skipped" + whySwitch);
         Check(StationRoundTrips(out string whyStation), "stations and platforms (RSTN, RPLT, #2063 phase 5): byte-identical round trip, names, refs, flags, the outline, edges and their segments, an edge past the tile's segments read as -1, newer versions skipped" + whyStation);
+        Check(RailSignalRoundTrips(out string whySignal), "rail signals (RSIG, #2063 phase 6): byte-identical round trip, every field, a stable id, a segment past the tile's read as -1, a newer version skipped" + whySignal);
         Check(RailRoundTrips(out string whyRail), "rail attributes (RATR, #2063): byte-identical round trip, shared records, track numbers and ids, a segment without one, a newer version skipped, a phase 2 section read" + whyRail);
 
         log(failures == 0 ? "format check passed" : $"format check: {failures} failure(s)");
@@ -354,6 +355,40 @@ public static class FormatCheck
         return true;
     }
 
+    /// <summary>Two rail signals (#2063 phase 6): the bytes round trip, every field kept, ids stable.</summary>
+    private static bool RailSignalRoundTrips(out string why)
+    {
+        why = "";
+        RoadSegment Track(float z) => new() { Class = RoadClass.Railway, Width = 4.6f, Points = [400, 400, z, 600, 400, z] };
+        var tile = new RoadTile { Id = new TileId(2600, 1200), Flags = RoadTileFlags.Network, Segments = [Track(500), Track(510)] };
+        ulong id = RailSignal.IdOf(0x1234_5678_9ABC_DEF0UL, 1234.4, 1);
+        tile.RailSignals.Add(new RailSignal
+        {
+            X = 450, Y = 400, Z = 500, DirX = 1, DirZ = 0, Kind = RailSignalKind.Combined, Role = RailSignalRole.Entry, Side = PlatformSide.Left,
+            Offset = RailSignal.StandardOffset, Segment = 1, Along = 50, Facing = 1, TrackId = 0x1234_5678_9ABC_DEF0UL, Name = "D68",
+            SignalId = id, OsmId = 206927132, StationId = 77, Flags = RailSignalFlags.Osm,
+        });
+        tile.RailSignals.Add(new RailSignal { X = 1, Y = 2, Z = 3, DirX = 0, DirZ = -1, Kind = RailSignalKind.Block, Role = RailSignalRole.Block, Side = PlatformSide.Right,
+            Offset = RailSignal.MetreOffset, Segment = -1, Along = -3, Facing = -1, TrackId = 9, Name = "Bk 2.3", SignalId = RailSignal.IdOf(9, 2250, -1), Flags = RailSignalFlags.Generated });
+        byte[] bytes = Encode(tile);
+        var back = Decode(bytes);
+        if (!Encode(back).AsSpan().SequenceEqual(bytes)) { why = ": not byte-identical"; return false; }
+        if (back.RailSignals.Count != 2) { why = ": records lost"; return false; }
+        if (back.RailSignals[0] is not { X: 450, Z: 500, DirX: 1, Kind: RailSignalKind.Combined, Role: RailSignalRole.Entry, Side: PlatformSide.Left, Segment: 1, Along: 50, Facing: 1,
+                TrackId: 0x1234_5678_9ABC_DEF0UL, Name: "D68", OsmId: 206927132, StationId: 77, Flags: RailSignalFlags.Osm } a || a.SignalId != id
+            || back.RailSignals[1] is not { Kind: RailSignalKind.Block, Segment: -1, Along: -3, Facing: -1, Name: "Bk 2.3", Offset: RailSignal.MetreOffset })
+        { why = ": fields differ"; return false; }
+        if (id == 0 || id != RailSignal.IdOf(0x1234_5678_9ABC_DEF0UL, 1233.6, 1) || id == RailSignal.IdOf(0x1234_5678_9ABC_DEF0UL, 1234, -1)) { why = ": ids not stable"; return false; }
+        int at = FindTag(bytes, RoadCodec.TagRailSignals);
+        var cut = RailSignal.Read(new BinaryReader(new MemoryStream(bytes, at + 8, bytes.Length - at - 8)), 1);
+        if (cut is null || cut[0].Segment != -1) { why = ": a segment past the tile's kept"; return false; }
+        var newer = (byte[])bytes.Clone();
+        newer[at + 8]++;
+        var skipped = Decode(newer);
+        if (skipped.RailSignals.Count != 0 || skipped.Segments.Count != 2) { why = ": a newer version not skipped"; return false; }
+        return true;
+    }
+
     private static int FindTag(byte[] bytes, uint tag)
     {
         for (int i = 0; i + 4 <= bytes.Length; i++)
@@ -417,8 +452,8 @@ public static class FormatCheck
         var town = Seg(RoadClass.Road, 6, 0, 0);
         town = new RoadSegment { Class = town.Class, Surface = town.Surface, Width = 6, Points = town.Points,
             Attributes = new RoadAttributes(RoadAttrFlags.Urban) };
-        return Near(Offsets(Seg(RoadClass.Motorway, w, 1, 2)), -4.85f, -1f, 2.85f)
-            && Near(Offsets(Seg(RoadClass.Motorway, w, -1, 2)), -2.85f, 1f, 4.85f)
+        return Near(Offsets(Seg(RoadClass.Motorway, w, 1, 2)), -4.875f, -1f, 2.875f)   // #2192: a motorway Randlinie is 0.25 m
+            && Near(Offsets(Seg(RoadClass.Motorway, w, -1, 2)), -2.875f, 1f, 4.875f)
             && Offsets(Seg(RoadClass.Road, 5, 0, 0)).Length == 0
             && Near(Offsets(Seg(RoadClass.Road, 6, 0, 0)), -2.775f, 0f, 2.775f)
             && Near(Offsets(town), 0f);

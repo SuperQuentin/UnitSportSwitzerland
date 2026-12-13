@@ -230,11 +230,19 @@ public sealed partial class EarthWorld
         Origin.StandIns = StandInFrame;
         // a stand-in building's seeds from its Earth identity whenever they are asked, its leaf read or not yet (#1704)
         Core.Fnv.Resolve ??= ResolveAliases;
+        // whose rules hold where (#2216): the profile each leaf was built with
+        World.Rules.PlaceRules.Leaves = Leaves.ProfileOf;
+        if (Core.CmdArgs.Value("--rules") is { } rules)
+        {
+            if (RulesProfile.TryParse(rules, out var id)) World.Rules.PlaceRules.Override = id;
+            else GD.PushError($"[earth] --rules {rules}: not a profile ({string.Join(", ", RulesProfile.All.Select(p => p.Name))})");
+        }
     }
 
     public override void _ExitTree()
     {
         _gone = true;
+        if (World.Rules.PlaceRules.Leaves == (Func<CubeKey, RulesProfileId?>)Leaves.ProfileOf) World.Rules.PlaceRules.Leaves = null;
         if (Origin.StandIns == StandInFrame) Origin.StandIns = null;
         if (Core.Fnv.Resolve == ResolveAliases) Core.Fnv.Resolve = null;
     }

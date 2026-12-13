@@ -178,6 +178,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         foreach (var c in _cars.Concat(_trains).Concat(_buses))   // a train at a level crossing too
             if (new Vector2(c.Head.X - at.X, c.Head.Z - at.Z).LengthSquared() < range * range)
                 yield return new CarView(c.Head, c.Vel, c.Path, c.Holding);
+        // online, the server's cars (#2208): this client's own sim then has none
+        if (TrafficNet.Instance?.View is { } view)
+            foreach (var c in view.CarsNear(at, range)) yield return c;
     }
 
     /// <summary>
@@ -201,16 +204,33 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                 if (IsInstanceValid(m.Body) && m.Body.IsInsideTree()
                     && new Vector2(m.Body.GlobalPosition.X - at.X, m.Body.GlobalPosition.Z - at.Z).LengthSquared() < r2)
                     into.Add(m.Body);
+        TrafficNet.Instance?.View?.MovingBodiesNear(at, range, into);
+    }
+
+    /// <summary>
+    /// How the traffic vehicle with this body moves (world, m/s), or null when the body is not traffic's: the client's own sim's,
+    /// else the server's as drawn (#2062 P5: a player on foot is knocked by it as by any vehicle).
+    /// </summary>
+    public Vector3? VelocityOf(ulong body) => _byBody.TryGetValue(body, out var v) ? v.Vel : TrafficNet.Instance?.View?.VelocityOf(body);
+
+    /// <summary>Whether a traffic vehicle (this sim's or the server's) is within <paramref name="range"/> (flat) of <paramref name="at"/>. No allocation.</summary>
+    public bool VehicleNear(Vector3 at, float range)
+    {
+        float r2 = range * range;
+        foreach (var list in (ReadOnlySpan<List<Vehicle>>)[_cars, _trains, _trams, _buses])
+            foreach (var v in list)
+                if (new Vector2(v.Head.X - at.X, v.Head.Z - at.Z).LengthSquared() < r2) return true;
+        return TrafficNet.Instance?.View?.VehicleNear(at, range) == true;
     }
 
     /// <summary>Whether the traffic car with this body is making way for someone (pulled over, slowing): a racer may pass it anywhere it fits.</summary>
-    public bool Yielding(ulong body) => _byBody.TryGetValue(body, out var v) && v.Yield;
+    public bool Yielding(ulong body) => _byBody.TryGetValue(body, out var v) ? v.Yield : TrafficNet.Instance?.View?.Yielding(body) == true;
     private readonly Dictionary<ulong, Vehicle> _byBody = new();
 
     /// <summary>A traffic car's state in a few words (for crash logs).</summary>
     public string? Describe(ulong body) => _byBody.TryGetValue(body, out var v)
         ? $"{v.Speed * 3.6f:F0} km/h, {v.Route.Edge.Class} {v.Route.Edge.Width:F1} m, pull {v.Pull:F1}, hold {v.Holding}, yield {v.Yield}, startle {v.Startle > 0f}, alert {v.Alert:F1}, arc {v.Route.Arc:F0}/{v.Route.Edge.Length:F0}, end degree {_roads?.Degree(v.Route.Forward ? v.Route.Edge.KeyEnd : v.Route.Edge.KeyStart)}, age {(Time.GetTicksMsec() - v.Born) / 1000f:F0} s"
-        : null;
+        : TrafficNet.Instance?.View?.Describe(body);
 
     private LaneGraph? _roads, _rails;
     private TileId? _builtAround;
@@ -220,6 +240,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     private double _spawnTimer;
     private Material? _bodyMaterial, _lampMaterial;
 
+    /// <summary>The braking a driver counts on to stop for a body in its lane (m/s²): its look ahead covers that stopping distance.</summary>
+    private const float BodyBrake = 6f;
     private const float CarNear = 70f, CarSpawnMin = 180f, CarSpawnMax = 750f, CarDespawn = 950f;
     private const float TrainSpawnMin = 700f, TrainSpawnMax = 2500f, TrainDespawn = 3200f;
     /// <summary>
@@ -377,6 +399,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             double Ms() => System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
             var roads = LaneGraph.Build(near, origin, IsCarRoad);
+            roads.AssignCounts(origin);
             int deadBefore = roads.DeadEnds;
             roads.JoinTrimmedEnds();
             double roadsMs = Ms();
@@ -451,12 +474,16 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// </summary>
     public bool ExternalGraphs { get; private set; }
 
-    /// <summary>The car and rail graphs to drive on, built elsewhere in this traffic's frame (#2062 P1); vehicles on older graphs drive on.</summary>
-    public void UseGraphs(LaneGraph roads, LaneGraph rails)
+    /// <summary>
+    /// The car, rail and tram graphs to drive on, built elsewhere in this traffic's frame (#2062 P1, trams P4); vehicles on older
+    /// graphs drive on. The tram lines are mapped onto the tram graph as a client's are (<c>PrepareBuses</c>).
+    /// </summary>
+    public void UseGraphs(LaneGraph roads, LaneGraph rails, LaneGraph? trams = null)
     {
         ExternalGraphs = true;
         _roads = roads;
         _rails = rails;
+        if (trams is not null) _tramLines = trams;
     }
 
     private readonly List<Vector3> _foci = new();
@@ -514,6 +541,14 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     public override void _PhysicsProcess(double delta)
     {
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        Tick(delta);
+        // a server's sim (#2062): its step in the server's frame costs (--serverstats)
+        if (!Drawn) Net.ServerStats.Ran("traffic sim", t0);
+    }
+
+    private void Tick(double delta)
+    {
         if (TickEvery > 1)
         {
             _tickCarry += delta;
@@ -543,7 +578,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var s = GameSettings.Current;
         float night = DayNight.Instance?.Night ?? 0f;
         int wantCars = CarBudget?.Invoke() ?? Mathf.RoundToInt(s.TrafficCars * Mathf.Lerp(1f, 0.45f, night));
-        int wantTrains = s.Trains ? 3 : 0;
+        int wantTrains = TrainTarget ?? (s.Trains ? 3 : 0);
 
         if (_refill)
         {
@@ -579,6 +614,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         foreach (var car in _cars) StepCar(car, dt, obstacles);
         foreach (var bus in _buses) StepCar(bus, dt, obstacles);
         DoubledMost = Math.Max(DoubledMost, DoubledNow);
+        SignalTrains(dt);   // #2063 phase 6: each train's limit from the signal ahead
         foreach (var train in _trains) StepTrain(train, dt);
         _tickCars += _cars.Count;
         _tickUs[_ticks++ % _tickUs.Length] = (float)((System.Diagnostics.Stopwatch.GetTimestamp() - tick) * 1e6 / System.Diagnostics.Stopwatch.Frequency);
@@ -596,7 +632,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (_rides is not null || _riders.Count > 0)
             StepMovers(MoverKind.Rider, GeneratorsOnly ? null : _rides, focus, dt, GeneratorsOnly ? int.MaxValue : Want(MoverKind.Rider, night));
         mode = ModeTime(MoverKind.Rider, mode, _riders.Count);
-        if (_tramLines is not null || _trams.Count > 0) StepTrams(focus, dt, Want(MoverKind.Tram, night));
+        if (!_tramsFromServer && (_tramLines is not null || _trams.Count > 0)) StepTrams(focus, dt, Want(MoverKind.Tram, night));
         ModeTime(MoverKind.Tram, mode, _trams.Count);
         StepDebugDraw(delta);
         StepBusDebug(delta);
@@ -680,11 +716,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     /// <summary>Busier roads get more of the cars, as they do.</summary>
     // (never on a junction path: a car out of thin air inside a junction cuts across those with a green light, #854)
-    private static float CarWeight(LaneEdge e) => e.Connector ? 0f : e.Class switch
+    // (#2229: a lane under a counted stretch takes the count's share instead of its class's)
+    private static float CarWeight(LaneEdge e) => e.Connector || e.BusOnly ? 0f : TrafficCounts.Weight(e.Aadt, e.Class switch   // (#1107: none on a bus-only road)
     {
         RoadClass.Motorway or RoadClass.Expressway => 1f, RoadClass.Major => 0.9f,
         RoadClass.Road => 0.7f, RoadClass.Ramp => 0.5f, RoadClass.Minor => 0.35f, _ => 0.12f,
-    };
+    });
 
     /// <summary>
     /// <c>--trafficcheck --at</c> (#353): one more car within <paramref name="within"/> m of a point, while there are
@@ -959,7 +996,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         OverlapLongest = Mathf.Max(OverlapLongest, car.Overlap);
         target = Mathf.Min(target, behindCrosser);
 
-        float half = edge.Width * 0.5f, keep = KeepRight(edge, car.Route.Forward, car.Habit);
+        float half = edge.Width * 0.5f, keep = Keep(car, edge, car.Route.Forward);
         bool twoWay = (edge.Flags & RoadFlags.Divided) == 0 && edge.OneWay == 0;
         // a lane of its own each way is 7.5 m of road; on less, meeting means someone makes room
         bool narrow = twoWay && edge.Width < 7.5f;
@@ -1046,9 +1083,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
             // whatever the road says, never drive into a body: anything in front of its own nose, within
             // a car's width of where it actually is (a kinematic box shoves a car it drives into)
+            // looking a second of closing speed ahead, or its stopping distance where that is longer (above 12 m/s): a car at 20 m/s
+            // braked 25 m short of a car standing in its lane and drove into it (#2211)
             var nose = MathX.Flat(oPos - car.Head);
             float noseAhead = nose.Dot(dir), noseSide = Mathf.Abs(nose.X * -dir.Z + nose.Z * dir.X);
-            if (noseAhead > 0f && noseAhead < 6f + car.Extra + Mathf.Max(0f, car.Speed - (oVel.X * dir.X + oVel.Z * dir.Z)) && noseSide < 2.1f && Mathf.Abs(rel.Y) < 3f)
+            float closingIn = Mathf.Max(0f, car.Speed - (oVel.X * dir.X + oVel.Z * dir.Z));
+            if (noseAhead > 0f && noseAhead < 6f + car.Extra + Mathf.Max(closingIn, closingIn * closingIn / (2f * BodyBrake)) && noseSide < 2.1f && Mathf.Abs(rel.Y) < 3f)
             {
                 target = 0f;
                 wantPull = maxPull;
@@ -1224,7 +1264,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (sideTaken == 0f || Mathf.Sign(aim - car.Lane) != sideTaken)
             car.Lane = Mathf.MoveToward(car.Lane, aim, 0.35f * car.Speed * dt);
         float lane = car.Lane;
-        car.Place(e => KeepRight(e, car.Route.Forward, car.Habit) + pull + lane);
+        car.Place(e => Keep(car, e, car.Route.Forward) + pull + lane);
+        if (RecordBusLanes) BusLaneSample(car, pull + lane, dt);
         car.Vel = dt > 0f ? MathX.Flat(car.Head - before) / dt : Vector3.Zero;
         if (first && car.FromEndpoint) CheckStart(car);
         // where its lane takes it, 0.5 s apart at this speed: a racer reads it to see it coming out of a side road
@@ -1379,6 +1420,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             var (e, f) = legs[i];
             // (#1134: read from as far as 300 m, so a car settles in its lane early, but not past a junction before it)
             if (i > car.Route.Leg && e.Path is not null) break;
+            // (#1107) a bus not past its line's legs (beyond its terminus its route turns round: no lane to take for that)
+            if (i > car.Route.Leg && OnBusLanes(car) && !OnLine(car, legs[i])) break;
             float rem = i == car.Route.Leg ? e.Length - car.Route.Arc : e.Length;
             if ((f ? e.ApproachAtEnd : e.ApproachAtStart) is var (a, back))
             {
@@ -1414,14 +1457,15 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             {
                 // a junction path chosen (#818 phase 5): its move, the lane it starts from, the group it goes on
                 car.Turn = path.Move;
-                car.LaneIndex = approach.LaneNearest(path.FromOffset);
+                car.LaneIndex = approach.LaneNearest(path.FromOffset, OnBusLanes(car));
                 car.Group = path.Site is not null && path.Site == approach.Site && path.Group >= 0 ? path.Group
                     : approach.Site is { } s ? GroupFor(s, approach.Arm, car.Turn) : -1;
             }
             else if (approach is not null)
             {
                 car.Turn = TurnOf(approach, WayPast(legs, leg));
-                car.LaneIndex = approach.LaneFor(car.Turn, car.Habit);
+                // (#1107) a bus keeps to the bus lane where it takes its turn (its path not in sight yet: past a transition's piece)
+                car.LaneIndex = OnBusLanes(car) && approach.BusLaneFor(car.Turn) is var busLane and >= 0 ? busLane : approach.LaneFor(car.Turn, car.Habit);
                 car.Group = approach.Site is { } s ? GroupFor(s, approach.Arm, car.Turn) : -1;
             }
         }
@@ -1437,7 +1481,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                 {
                     var (road, roadForward) = legs[i - 1];
                     float onto = Mathf.Clamp((PathLeadIn - toPath) / (PathLeadIn - 10f), 0f, 1f);
-                    car.LaneAim = next.FromOffset - KeepRight(road, roadForward, car.Habit);
+                    car.LaneAim = next.FromOffset - Keep(car, road, roadForward);
                     car.LaneWanted = car.LaneAim * onto;
                     break;
                 }
@@ -1452,14 +1496,16 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         {
             float d = Mathf.Max(0f, toLine);
             float onto = Mathf.Clamp((approach.Reach + 15f - d) / 15f, 0f, 1f);
-            float centre = approach.LaneCentre - KeepRight(car.Route.Edge, car.Route.Forward, car.Habit);
+            float centre = approach.LaneCentre - Keep(car, car.Route.Edge, car.Route.Forward);
             car.LaneWanted = centre * onto + approach.Lateral(car.LaneIndex, d);
             car.LaneAim = centre + approach.Lateral(car.LaneIndex, 0f);
             // (#1172) on a road that already has its lane here (an artery's lanes run on before the record's 24 m of them): straight to
             // it, not to the original lane's centre first. Upstream every car rode its usual line, so a queue longer than the record
             // stood in one or two lanes (J13's west arm: L 0, T 5, T 9, TR 20 at its longest)
-            if (HasLane(car.Route.Edge, car.Route.Forward, KeepRight(car.Route.Edge, car.Route.Forward, car.Habit) + car.LaneAim))
+            if (HasLane(car.Route.Edge, car.Route.Forward, Keep(car, car.Route.Edge, car.Route.Forward) + car.LaneAim))
                 car.LaneWanted = car.LaneAim;
+            // a bus in the bus lane (#1107): the lane runs along the road, so it stays in it (its usual line is the lane's centre)
+            if (approach.Lanes[car.LaneIndex].Kind == ApproachLaneKind.Bus) car.LaneWanted = car.LaneAim;
         }
         if (laneOnly) return float.MaxValue;
         bool crossed = before > 0f && before < float.MaxValue && toLine <= 0f;
@@ -1472,7 +1518,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             approach.LaneError = Mathf.Max(approach.LaneError, Mathf.Abs(car.Lane - car.LaneWanted));
             approach.Crossings[car.LaneIndex]++;
             // from the original lane's centre, as the records give the lanes (car.Lane is from its usual line)
-            approach.OffsetSum[car.LaneIndex] += car.Lane - (approach.LaneCentre - KeepRight(car.Route.Edge, car.Route.Forward, car.Habit));
+            approach.OffsetSum[car.LaneIndex] += car.Lane - (approach.LaneCentre - Keep(car, car.Route.Edge, car.Route.Forward));
         }
 
         if (approach.Site is not { } site || car.Group < 0)
@@ -1485,7 +1531,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         // crossing the line on red, unless it was already clearing a yellow it could not stop for
         if (crossed)
         {
-            if (aspect is SignalAspect.Red && !car.ClearingAmber) { RedRuns++; approach.RedRuns++; }
+            if (aspect is SignalAspect.Red && !car.ClearingAmber) { RedRuns++; approach.RedRuns++; if (OnBusLanes(car)) BusRedRuns++; }
             else if (car.ClearingAmber) { AmberClears++; approach.AmberClears++; if (aspect is SignalAspect.Red or SignalAspect.RedAmber) ClearedOnRed++; }
             else
             {
@@ -1539,7 +1585,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             return float.MaxValue;
         }
         car.ClearingAmber = false;
-        if (!car.WasAtRed) { RedStops++; approach.RedStops++; }
+        if (!car.WasAtRed)
+        {
+            RedStops++;
+            approach.RedStops++;
+            if (OnBusLanes(car)) { BusRedStops++; if (site.Plan.Groups[car.Group].Bus) BusGroupStops++; }
+        }
         car.AtRed = car.WasAtRed = true;
         return StopWithin(stopAt);
     }
@@ -2078,7 +2129,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         foreach (var c in _cars)
         {
             if (c.Approach != approach || c.ToLine <= -2f || c.ToLine >= within || c.Speed >= 0.5f) continue;
-            float off = c.Lane - (approach.LaneCentre - KeepRight(c.Route.Edge, c.Route.Forward, c.Habit));
+            float off = c.Lane - (approach.LaneCentre - Keep(c, c.Route.Edge, c.Route.Forward));
             int best = -1;
             float bestGap = float.MaxValue, d = Mathf.Max(0f, c.ToLine);
             for (int k = 0; k < approach.Lanes.Length; k++)
@@ -2155,10 +2206,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// <summary>
     /// Right-hand traffic: an undivided road is shared, so each car keeps to the rightmost lane of its
     /// direction (#700: where the road has the lanes and a car's habit takes the next lane in: a third of
-    /// them on 2+ lanes), clear of a painted bike lane.
+    /// them on 2+ lanes), clear of a painted bike lane and a bus lane (#1107). A timetabled bus (<paramref name="bus"/>) keeps to the
+    /// bus lane's centre where its way has one.
     /// </summary>
-    internal static float KeepRight(LaneEdge e, bool forward, uint habit)
+    internal static float KeepRight(LaneEdge e, bool forward, uint habit, bool bus = false)
     {
+        if (bus && e.Path is null && e.BusLane(forward) is { } busLane) return busLane;
         // the next lane in only where it lies on the carriageway (#1937): a one-way of two lanes narrower than them has its line
         // on the centre (RightLaneOffset 0), and a lane in from there stood 3.3 m left, on the twin carriageway beside it
         if (e.OneWay != 0)
@@ -2170,6 +2223,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         return lanes > 1 && habit % 3 == 0 ? right - e.LaneWidth : right;
     }
 
+    /// <summary>A car's (or a bus's, #1107) usual line on <paramref name="e"/> driven <paramref name="forward"/>: <see cref="KeepRight"/>.</summary>
+    private static float Keep(Vehicle car, LaneEdge e, bool forward) => KeepRight(e, forward, car.Habit, OnBusLanes(car));
+
+    /// <summary>A timetabled bus (#1107; not a timetabled tram): it drives the bus lanes, takes the bus paths.</summary>
+    private static bool OnBusLanes(Vehicle car) => car.Bus is { Tram: false };
+
     /// <summary>
     /// A car moved onto another edge: onto a junction path (#818 phase 5) or off one, its line carries over (a path has no lane
     /// offset of its own: it starts on its lane and ends on the exit's), and it eases back to its usual line from there.
@@ -2179,8 +2238,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var to = car.Route.Edge;
         if (to.Path is { } onto && from.Path is null)
         {
-            car.Lane = KeepRight(from, fromForward, car.Habit) + car.Lane - onto.FromOffset;
+            car.Lane = Keep(car, from, fromForward) + car.Lane - onto.FromOffset;
             PathEntries++;
+            if (OnBusLanes(car)) { if (to.BusOnly) BusPathsTaken++; else BusCarPathsTaken++; }
             if (car.Wants is var (wantAt, want) && want != SignalMoves.None && (fromForward ? from.ApproachAtEnd : from.ApproachAtStart) is var (here, _) && here == wantAt)
             {
                 FedMoves[onto.Move switch { SignalMoves.Left => 0, SignalMoves.Through => 1, _ => 2 }]++;
@@ -2193,14 +2253,14 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         {
             // the path ends on the exit lane: -ToOffset right of a driver leaving along the exit (ToOffset is right of one arriving)
             PathStepOut = Mathf.Max(PathStepOut, Mathf.Abs(car.Lane));
-            car.Lane = car.Lane - off.ToOffset - KeepRight(to, car.Route.Forward, car.Habit);
+            car.Lane = car.Lane - off.ToOffset - Keep(car, to, car.Route.Forward);
             // leaving onto a transition (an exit's hatch, lanes merging): the lane the path ends on, followed along it
-            car.Strip = to.StripAt(car.Route.Forward, atTravelEnd: false, -off.ToOffset);
+            car.Strip = to.StripAt(car.Route.Forward, atTravelEnd: false, -off.ToOffset, OnBusLanes(car));
         }
         else if (from.Path is null && to.Path is null && from.Connector == to.Connector)
             // from one piece of a road to the next: it stays where it is (the pieces' usual lines differ with their widths), then
             // eases on from there, steering (#854: it jumped over where a road widens; was only where a transition steers it)
-            car.Lane += KeepRight(from, fromForward, car.Habit) - KeepRight(to, car.Route.Forward, car.Habit);
+            car.Lane += Keep(car, from, fromForward) - Keep(car, to, car.Route.Forward);
     }
 
     /// <summary>
@@ -2230,7 +2290,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var r = MathX.Flat(at - p);
         if (Mathf.Abs(r.Dot(t)) > 4f) return false;
         var (edge, forward) = (car.Route.Edge, car.Route.Forward);
-        float now = edge.Path is not null ? car.Lane : KeepRight(edge, forward, car.Habit) + car.Pull + car.Lane;
+        float now = edge.Path is not null ? car.Lane : Keep(car, edge, forward) + car.Pull + car.Lane;
         float then = LineAhead(car, leg, ahead);
         float lat = r.Dot(side);
         return lat >= Mathf.Min(now, then) - AheadWidth && lat <= Mathf.Max(now, then) + AheadWidth;
@@ -2255,7 +2315,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             int strip = here ? car.Strip : -1;
             for (int i = leg + 1; strip < 0 && i < legs.Count; i++)
             {
-                if (legs[i].Edge.Path is { } path) { strip = legs[i - 1].Edge.StripAt(legs[i - 1].Forward, atTravelEnd: true, path.FromOffset); break; }
+                if (legs[i].Edge.Path is { } path) { strip = legs[i - 1].Edge.StripAt(legs[i - 1].Forward, atTravelEnd: true, path.FromOffset, OnBusLanes(car)); break; }
                 if (legs[i].Edge.Transition is null) break;
             }
             if (strip >= 0 && e.LaneAt(f, Mathf.Clamp(s, 0f, e.Length), strip) is { } lane) return lane;
@@ -2263,13 +2323,13 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var (edge, forward) = (car.Route.Edge, car.Route.Forward);
         if (edge.Path is null && car.Approach is { MultiLane: true } a && car.LaneIndex >= 0 && car.ToLine < float.MaxValue)
         {
-            float keep = KeepRight(edge, forward, car.Habit);
-            if (HasLane(edge, forward, keep + car.LaneAim)) return keep + car.LaneAim;
+            float keep = Keep(car, edge, forward);
+            if (HasLane(edge, forward, keep + car.LaneAim) || a.Lanes[car.LaneIndex].Kind == ApproachLaneKind.Bus) return keep + car.LaneAim;
             float d = Mathf.Max(0f, car.ToLine - ahead);
             float onto = Mathf.Clamp((a.Reach + 15f - d) / 15f, 0f, 1f);
             return a.LaneCentre * onto + keep * (1f - onto) + a.Lateral(car.LaneIndex, d);
         }
-        return here ? KeepRight(e, f, car.Habit) + car.Pull + car.LaneWanted : KeepRight(e, f, car.Habit);
+        return here ? Keep(car, e, f) + car.Pull + car.LaneWanted : Keep(car, e, f);
     }
 
     /// <summary>
@@ -2288,7 +2348,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             if (e.Path is { } path)
             {
                 var (mouth, mouthForward) = legs[i - 1];
-                int strip = mouth.StripAt(mouthForward, atTravelEnd: true, path.FromOffset);
+                int strip = mouth.StripAt(mouthForward, atTravelEnd: true, path.FromOffset, OnBusLanes(car));
                 if (strip >= 0 && car.Strip < 0 && count) TransitionFollows++;
                 car.Strip = strip;
                 break;
@@ -2296,7 +2356,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             if (e.Transition is null) break;   // a stretch of street at its normal section before the junction
         }
         if (car.Strip < 0 || edge.LaneAt(forward, car.Route.Arc, car.Strip) is not { } lane) return;
-        car.LaneWanted = lane - KeepRight(edge, forward, car.Habit);
+        car.LaneWanted = lane - Keep(car, edge, forward);
     }
 
     private (LaneEdge, bool)? NextRoad((LaneEdge Edge, bool Forward) leg, Vehicle? car = null)
@@ -2390,6 +2450,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     private void SpawnTrain(Vector3 focus)
     {
+        if (SpawnTrainBySignal(focus)) return;   // #2063 phase 6: on signalled rails a train starts short of a signal
         if (_rails!.RandomSpot(_rng, focus, TrainSpawnMin, TrainSpawnMax, _ => 1f) is not var (edge, arc)) return;
         SpawnTrainOn(edge, arc);
     }
@@ -2404,7 +2465,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var (edge, arc) = _rails.Edges
             .SelectMany(e => Enumerable.Range(0, (int)(e.Length / 0.5f) + 1).Select(k => (e, s: k * 0.5f)))
             .MinBy(x => x.e.Sample(x.s).Pos.DistanceTo(at));
-        SpawnTrainOn(edge, arc);
+        if (!SpawnTrainOn(edge, arc)) return false;
+        _trains[^1].Came = "probe";
         return true;
     }
 
@@ -2414,38 +2476,108 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// Every train unit's two bogie points (#2063, <c>--trafficcheck --tracks</c>): its wheels, on the line where the unit's middle
     /// is not (a 16 m wheelbase cuts a curve or a switch's kink by L²/8R).
     /// </summary>
-    public IEnumerable<(Vector3 At, LaneEdge Edge)> TrainBogies => _trains.SelectMany(t => t.Units.SelectMany((u, i) =>
+    public IEnumerable<(Vector3 At, LaneEdge Edge, string Who)> TrainBogies => _trains.SelectMany(t => t.Units.SelectMany((u, i) =>
     {
         var x = u.GlobalTransform;
         // each rail vehicle's own pivot span (#71); the old box carriages' 8 m
-        var along = -x.Basis.Z.Normalized() * (t.Halves is { } halves ? halves[i] : TrainBogieHalf);
-        return new[] { (x.Origin + along, t.Route.Edge), (x.Origin - along, t.Route.Edge) };
+        float half = t.Halves is { } halves ? halves[i] : TrainBogieHalf;
+        var along = -x.Basis.Z.Normalized() * half;
+        // each bogie with the edge it stands on (#2191: the head's edge told nothing of a bogie on the leg behind)
+        var front = t.Route.Legs[t.Route.AtLeg(t.Offsets[i] - half).Leg].Edge;
+        var rear = t.Route.Legs[t.Route.AtLeg(t.Offsets[i] + half).Leg].Edge;
+        string who = $"{t.Came}{(t.Bus is { } ride ? " " + ride.Map.Line.Number : "")} unit {i} at {t.Speed * 3.6f:F0} km/h";
+        return new[] { (x.Origin + along, front, who), (x.Origin - along, rear, who) };
     }));
 
     /// <summary>Half a carriage's wheelbase, as <see cref="Vehicle.Place"/> sets a train's units between their ends.</summary>
     private const float TrainBogieHalf = 8f;
 
-    /// <summary>Each train's lead unit, the way it travels and its track's direction of running (#2063, <c>--trafficcheck --tracks</c>).</summary>
-    public IEnumerable<(Vector3 Pos, Vector3 Dir, sbyte Running)> TrainFronts =>
-        _trains.Select(t => (t.Head, t.Route.At(0).Dir, t.Route.Edge.Running));
+    /// <summary>
+    /// Each train's lead unit, the way it travels, its track's direction of running (#2063, <c>--trafficcheck --tracks</c>), and
+    /// whether it is crossing in a station throat (#76 T2): on a piece under <see cref="ThroatPiece"/> m of a running line within two
+    /// legs of a station track (no direction), the way a train reaches a platform across the other line.
+    /// </summary>
+    public IEnumerable<(Vector3 Pos, Vector3 Dir, sbyte Running, bool Throat)> TrainFronts =>
+        _trains.Select(t => (t.Head, t.Route.At(0).Dir, t.Route.Edge.Running, InThroat(t.Route)));
 
-    private void SpawnTrainOn(LaneEdge edge, float arc)
+    /// <summary>
+    /// A running line's piece this short (m) joined to a station track is a throat's piece: Lausanne's east throat leads out over
+    /// ladder pieces and a 110 m piece judged the other way before the open line (#76 T2, the timetable's way has no other).
+    /// </summary>
+    private const float ThroatPiece = 150f;
+
+    private static bool InThroat(Route route)
     {
+        var e = route.Edge;
+        if (e.Running == 0 || e.Length >= ThroatPiece) return false;
+        // a station track within two legs either way
+        for (int k = Math.Max(0, route.Leg - 2); k <= Math.Min(route.Legs.Count - 1, route.Leg + 2); k++)
+            if (k != route.Leg && route.Legs[k].Edge.Running == 0) return true;
+        return false;
+    }
+
+    private readonly List<(LaneEdge Edge, bool Forward)> _backMoves = new();
+
+    /// <summary>
+    /// Grows <paramref name="route"/> backwards until <paramref name="length"/> m lie behind its head (#2191): each leg behind one
+    /// whose legal moves (<see cref="LaneGraph.LegalMoves"/>) lead onto the first, a line run its way first, then the straightest.
+    /// Stops at a buffer stop or the data's edge (the rear units stand at its end, as before). False when a leg it would take is
+    /// held by another train.
+    /// </summary>
+    private bool TrainBackFill(LaneGraph graph, Route route, float length)
+    {
+        float behind = route.Arc;
+        while (behind < length && route.Legs.Count < 64)
+        {
+            var first = route.Legs[0];
+            long key = first.Forward ? first.Edge.KeyStart : first.Edge.KeyEnd;
+            var (_, t) = first.Edge.Sample(first.Forward ? 0f : first.Edge.Length);
+            var dir = first.Forward ? t : -t;
+            (LaneEdge Edge, bool Forward)? best = null;
+            float score = float.MinValue;
+            foreach (var o in graph.Entering(key))
+            {
+                if (ReferenceEquals(o.Edge, first.Edge)) continue;
+                graph.LegalMoves(o, _backMoves);
+                if (!_backMoves.Contains(first)) continue;
+                var (_, u) = o.Edge.Sample(o.Forward ? o.Edge.Length : 0f);
+                float s = (o.Forward ? u : -u).Dot(dir) + (o.Edge.Running == 0 ? 0f : o.Edge.Running > 0 == o.Forward ? 2f : -2f);
+                if (s > score) (best, score) = (o, s);
+            }
+            if (best is not { } b) return true;
+            if (_rails is { RailSignals.Count: > 0 } && HeldBy(b.Edge, 0f, b.Edge.Length, null)) { SpawnsRefused++; return false; }
+            route.Legs.Insert(0, b);
+            route.Leg++;
+            behind += b.Edge.Length;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// A train with its head <paramref name="arc"/> m along <paramref name="edge"/> (in its drawing), its whole consist on track;
+    /// <paramref name="consist"/> a <see cref="Player.RollingStock.Consists"/> index (a timetabled train's, #76 T2), else drawn for
+    /// the track (a goods train on a line's track: the passenger trains there are the timetable's). False where it may not start.
+    /// </summary>
+    private bool SpawnTrainOn(LaneEdge edge, float arc, bool? along = null, int? consist = null)
+    {
+        if (!TrainSpawnClear(edge)) return false;   // #2063 phase 6: never onto a track another train holds
         bool narrow = (edge.Flags & RoadFlags.NarrowGauge) != 0;
         bool rack = (edge.Flags & RoadFlags.RackRailway) != 0;
         // the track's direction of running where the tile has one (#2063: Swiss double track runs on the left), else either way
         bool coin = _rng.Next(2) == 0;   // drawn either way: the random stream stays as a pinned film's seed had it (#924)
-        bool forward = edge.Running != 0 ? edge.Running > 0 : coin;
+        bool forward = along ?? (edge.Running != 0 ? edge.Running > 0 : coin);
         var route = new Route(edge, forward, forward ? arc : edge.Length - arc);
 
         // real Swiss rolling stock (#71): the metre-gauge unit on metre gauge and racks, else a FLIRT, an InterCity or a goods train
-        var consist = Player.RollingStock.Consists[Player.RollingStock.ForTrack(narrow, rack, _rng.NextDouble())];
-        var places = Player.RollingStock.Layout(consist);
+        int pick = Player.RollingStock.ForTrack(narrow, rack, _rng.NextDouble());
+        if (consist is null && _trainLineEdges.Contains(edge)) pick = Freight;
+        var train = Player.RollingStock.Consists[consist ?? pick];
+        var places = Player.RollingStock.Layout(train);
         var offsets = new float[places.Length];
         var halves = new float[places.Length];
         var units = new Node3D[places.Length];
         var rigs = new TrainCarRig[places.Length];
-        var open = Player.TrainInterior.OpenEnds(consist);
+        var open = Player.TrainInterior.OpenEnds(train);
         for (int i = 0; i < places.Length; i++)
         {
             var p = places[i];
@@ -2460,8 +2592,11 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             units[i] = RailUnit(rig);
             units[i].Name = $"Train{i}";   // so a knock can tell a train from a car
         }
-        float top = consist.TopKmh / 3.6f;
-        float speed = Mathf.Min(top, rack ? 7f : narrow ? 16f : consist.Name.Contains("freight") ? 22f : 30f);
+        float top = train.TopKmh / 3.6f;
+        float speed = Mathf.Min(top, rack ? 7f : narrow ? 16f : train.Name.Contains("freight") ? 22f : consist is not null ? top : 30f);
+        // the whole train on track: legs behind the spawn edge for the units past its start (#2191: they were bunched at the
+        // edge's start, a carriage's chord collapsed and its bogies off the rail in a curve); a held one refuses the spawn
+        if (_rails is { } rails && !TrainBackFill(rails, route, offsets[^1] + halves[^1])) return false;
         var v = new Vehicle(route, speed, offsets, units)
         {
             Lift = 0.2f,
@@ -2471,7 +2606,11 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         };
         AddVehicle(v);
         _trains.Add(v);
+        return true;
     }
+
+    /// <summary>The goods train's index in <see cref="Player.RollingStock.Consists"/>.</summary>
+    private const int Freight = 3;
 
     /// <summary>A rail vehicle as a solid unit (#71): its rig and a box from its own meshes' bounds.</summary>
     private static Node3D RailUnit(TrainCarRig rig)
@@ -2486,23 +2625,30 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     private void StepTrain(Vehicle train, float dt)
     {
+        _railFor = train;
         var (_, dir) = train.Route.At(0);
         var (_, aheadDir) = train.Route.At(-40f);
         float turn = Mathf.Acos(Mathf.Clamp(dir.Dot(aheadDir), -1f, 1f));
         float target = train.Cruise;
         if (turn > 0.05f) target = Mathf.Min(target, Mathf.Sqrt(1.2f * 40f / turn));
+        // a timetabled train (#76 T2): its tracks' line speeds, then its timetable's (stand at the stop, pace, brake to the board)
+        if (train.Bus is { } ride)
+        {
+            target = Mathf.Min(target, TrainLineSpeed(train));
+            target = Mathf.Min(target, TransitLimit(train, ride, target));
+        }
         train.Speed = Mathf.MoveToward(train.Speed, target, 0.8f * dt);
+        if (_signalLimit.TryGetValue(train, out float red)) train.Speed = Mathf.Min(train.Speed, red);   // #2063 phase 6: short of a red signal
 
         // the end of the loaded railway: the train leaves the world there
         train.Odo += train.Speed * dt;
         if (!train.Route.Advance(train.Speed * dt, NextRail)) train.Stuck += 99f;
         train.Route.Trim(train.Offsets[^1] + 30f);
-        train.Place(_ => train.Offset);
+        // the head's track's offset (#2063: a train from an older tile's doubled axis onto a rewritten tile's own track runs on it)
+        train.Place(e => RoadFormat.TrackOffset(e.Flags));
         for (int k = 0; k < PathSteps; k++) train.Path[k] = train.Route.At(-train.Speed * 0.5f * (k + 1)).Pos;
+        _railFor = null;
     }
-
-    // a train cannot take a set of points backwards: only lines that carry straight on (the rule on any graph, trams too: #1060)
-    private (LaneEdge, bool)? NextRail((LaneEdge Edge, bool Forward) leg) => NextTrack(_rails!, leg);
 
     // ---- bodies --------------------------------------------------------------------------
 
@@ -2582,48 +2728,81 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public readonly record struct NetCar(uint Id, ushort Look, Vector3 Head, Vector3 Forward, float Speed, float Odo, float Lateral, bool Holding, bool Yielding);
 
     /// <summary>Car <paramref name="i"/> of <see cref="CarCount"/>, as the server sends it.</summary>
-    public NetCar CarAt(int i)
+    public NetCar CarAt(int i) => NetOf(_cars[i]);
+
+    private static NetCar NetOf(Vehicle c) => NetOf(c, CarLine);
+
+    /// <summary>
+    /// What a peer is sent of <paramref name="c"/> (#2062): its head is its first unit's middle, <see cref="Vehicle.Offsets"/>[0] behind
+    /// the route's head (a car's and a bus's 0, a tram's half its head section), and its odometer counts there; its offset is from the
+    /// line its path follows (<see cref="PathOf"/>, each leg's line pushed aside by <paramref name="line"/>).
+    /// </summary>
+    private static NetCar NetOf(Vehicle c, LineOffset line)
     {
-        var c = _cars[i];
-        var (line, dir) = c.Route.At(0f);
+        float shift = c.HeadShift;
+        var (_, dir) = c.Route.At(shift);
         var right = new Vector3(-dir.Z, 0f, dir.X);
-        // from the car's own lane line (CarPath's), not its leg's: a road's line is its centre, a junction path's the lane
+        // from the line PathOf sends (the lane line under the body), not its leg's: a road's line is its centre, a junction path's
+        // the lane, and across a join the body is on both
         float lateral = right.LengthSquared() > 1e-6f
-            ? (c.Head - line).Dot(right.Normalized()) - KeepRight(c.Route.Edge, c.Route.Forward, c.Habit) : 0f;
-        return new NetCar(c.Id, c.Look, c.Head, dir, c.Speed, c.Odo, lateral, c.Holding, c.Yield);
+            ? (c.Head - BodyLine(c.Route, shift, c.HalfOf(0), c, line)).Dot(right.Normalized()) : 0f;
+        return new NetCar(c.Id, c.Look, c.Head, dir, c.Speed, c.Odo - shift, lateral, c.Holding, c.Yield);
     }
+
+    /// <summary>How far right of a leg's own line vehicle <paramref name="v"/> keeps on it (m).</summary>
+    private delegate float LineOffset(Vehicle v, LaneEdge edge, bool forward);
+
+    /// <summary>A car's (and a bus's) line: its usual place right of a road's centre (a bus's on its bus lane), a junction path's lane itself.</summary>
+    private static readonly LineOffset CarLine = Keep;
+
+    /// <summary>A tram's line: its track's offset from the edge (<see cref="TramLateralOf"/>).</summary>
+    private static readonly LineOffset TramLine = (_, e, _) => TramLateralOf(e);
 
     /// <summary>
     /// The line of car <paramref name="i"/>'s route from <paramref name="behind"/> m behind its head to as far ahead as its legs are
     /// chosen (at most <paramref name="ahead"/> m), a point every <paramref name="step"/> m, into <paramref name="into"/>; returns the
     /// metres it covers ahead of the head.
     /// </summary>
-    public float CarPath(int i, float behind, float ahead, float step, List<Vector3> into)
+    public float CarPath(int i, float behind, float ahead, float step, List<Vector3> into, out int head) => PathOf(_cars[i], behind, ahead, step, into, out head, CarLine);
+
+    private static float PathOf(Vehicle v, float behind, float ahead, float step, List<Vector3> into, out int head, LineOffset line)
     {
         into.Clear();
-        var r = _cars[i].Route;
-        // what is chosen ahead: the rest of this leg and the legs after it
-        float known = r.Legs[r.Leg].Edge.Length - r.Arc;
+        var r = v.Route;
+        // from the first unit's middle (NetOf's head), as far ahead as is chosen: the rest of this leg and the legs after it
+        float shift = v.HeadShift;
+        float known = r.Legs[r.Leg].Edge.Length - r.Arc + shift;
         for (int k = r.Leg + 1; k < r.Legs.Count; k++) known += r.Legs[k].Edge.Length;
         float to = Mathf.Min(ahead, known);
-        uint habit = _cars[i].Habit;
-        for (float d = -behind; d < to; d += step) into.Add(LaneLine(r, -d, habit));
-        into.Add(LaneLine(r, -to, habit));
+        // the head is a point of its own (into[head]): the line behind it is cut to its length by its geometry, not by the route's
+        // metres (TrafficPath.TrimBehind: the lane line steps sideways at a join, so it is longer than the route there)
+        // each point midway between the lane line half a body ahead and half behind, as Place puts the body: the line runs on through
+        // a join as the car does instead of stepping sideways (a sent offset from a step's turned line put a swerving car 2.6 m off)
+        float half = v.HalfOf(0);
+        int back = Mathf.CeilToInt(behind / step);
+        for (int k = back; k > 0; k--) into.Add(BodyLine(r, shift + k * step, half, v, line));
+        head = into.Count;
+        for (float d = 0f; d < to; d += step) into.Add(BodyLine(r, shift - d, half, v, line));
+        into.Add(BodyLine(r, shift - to, half, v, line));
         return to;
     }
 
+    private static Vector3 BodyLine(Route r, float back, float half, Vehicle v, LineOffset line) =>
+        (LaneLine(r, back - half, v, line) + LaneLine(r, back + half, v, line)) * 0.5f;
+
     /// <summary>
-    /// The line a car of <paramref name="habit"/> keeps on its route <paramref name="back"/> m behind its head: each leg's line pushed
-    /// right by the car's usual offset on that leg (a road's line is its centre; a junction path's is the lane itself, offset 0),
-    /// so it runs on through the joins and a car on it has no offset but a lane change's or a pull's (#2062 P3).
+    /// The line vehicle <paramref name="v"/> keeps on its route <paramref name="back"/> m behind its head: each leg's line pushed
+    /// right by its usual offset on that leg (<paramref name="line"/>: a car's on a road from its centre, on a junction path 0; a
+    /// tram's its track's), so it runs on through the joins and a vehicle on it has no offset but a lane change's or a pull's (#2062 P3).
     /// </summary>
-    private static Vector3 LaneLine(Route r, float back, uint habit)
+    private static Vector3 LaneLine(Route r, float back, Vehicle v, LineOffset line)
     {
         var (p, dir, leg) = r.AtLeg(back);
         var (edge, forward) = r.Legs[leg];
         var side = new Vector3(-dir.Z, 0f, dir.X);
-        return side.LengthSquared() > 1e-6f ? p + side.Normalized() * KeepRight(edge, forward, habit) : p;
+        return side.LengthSquared() > 1e-6f ? p + side.Normalized() * line(v, edge, forward) : p;
     }
+
     /// <summary>Cars driving an edge against its stored or inferred one-way direction (must stay 0).</summary>
     public int WrongWayCars => _cars.Count(c => c.Route.Edge.OneWay != 0 && c.Route.Forward != c.Route.Edge.OneWay > 0);
     public int OneWayEdges => _roads?.Edges.Count(e => e.OneWay != 0) ?? 0;
@@ -2690,6 +2869,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public (LaneApproach At, SignalMoves Move)? Wants;
         /// <summary>Placed on its lane at its first step.</summary>
         public bool Placed;
+        /// <summary>A car inside a bus lane at its last sample (#1107, <see cref="RecordBusLanes"/>).</summary>
+        public bool InBusLane;
         public float Lift;
         /// <summary>Half the distance between a unit's front and rear bogies (m); 0: a car's 1.4, a carriage's 8 (#1060: a tram section's own).</summary>
         public float UnitHalf;
@@ -2708,9 +2889,15 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public TrainCarRig[]? Rigs;
         public float Offset;
         public Vector3 Head;
+        /// <summary>How a train came on the rail (#2191 diagnosis): "spot", "signal", "unsignalled", "probe".</summary>
+        public string Came = "spot";
         /// <summary>#2062 P3: the server's id for it, what it looks like (a car: paint index, <see cref="CarLookVan"/>), metres driven along its route.</summary>
         public uint Id;
         public ushort Look;
+        /// <summary>A tram's build, livery and end sections' half lengths, as the server sends it (#2062 P4).</summary>
+        public TramConsist Consist;
+        public uint Livery;
+        public float HeadHalf, TailHalf;
         public float Odo;
         /// <summary>World velocity of the head (from where it was last step), for a racer's sensing.</summary>
         public Vector3 Vel;
@@ -2758,7 +2945,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             float lateral = right(Route.Edge);
             for (int i = 0; i < Units.Length; i++)
             {
-                float half = Halves is { } halves ? halves[i] : UnitHalf > 0f ? UnitHalf : i == 0 && Units.Length == 1 ? 1.4f : 8f;
+                float half = HalfOf(i);
                 // each end on its own leg's line, at the offset that line has there: a junction path's line starts and ends on a
                 // lane, the road's is its centre, so across the join the offset changes by that lane's (#854: a car leaving a
                 // path turned across the exit while its front was on the road and its rear still on the path)
@@ -2783,6 +2970,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         }
 
         private static Vector3 Side(Vector3 dir) => new Vector3(-dir.Z, 0, dir.X).Normalized();
+
+        /// <summary>Its first unit's middle behind the route's head (m): a car's and a bus's 0, a tram's half its head section.</summary>
+        public float HeadShift => Offsets.Length > 0 ? Offsets[0] : 0f;
+
+        /// <summary>Unit <paramref name="i"/>'s half span between the ends <see cref="Place"/> puts on the route (m).</summary>
+        public float HalfOf(int i) => Halves is { } halves ? halves[i] : UnitHalf > 0f ? UnitHalf : i == 0 && Units.Length == 1 ? 1.4f : 8f;
 
         /// <summary>The yaw from <paramref name="body"/>'s heading to <paramref name="track"/>'s about the vertical, + to the left.</summary>
         private static float YawFrom(Vector3 body, Vector3 track) => Mathf.Atan2(body.Cross(track).Y, body.Dot(track));

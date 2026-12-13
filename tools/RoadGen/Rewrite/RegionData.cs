@@ -26,6 +26,8 @@ public sealed class RegionData
     public GantryContext? Gantries { get; private init; }
     public List<(string Name, Vec2 At)> TramStops { get; private init; } = [];
     public List<TileRewriter.BusStop> BusStops { get; private init; } = [];
+    /// <summary>The trolleybus lines' routes (#1107), LV95.</summary>
+    public List<Vec2[]> TrolleyRoutes { get; private init; } = [];
 
     /// <summary>The files <paramref name="options"/> names (its overlay, the nodes beside it, SITG, places, tram stops), logged as the LV95 run logs them.</summary>
     public static RegionData Load(TileRewriter.Options options, Action<string> log)
@@ -46,7 +48,9 @@ public sealed class RegionData
                 ? RailStationsReader.TryLoad(Path.Combine(Path.GetDirectoryName(stationsBeside) ?? ".", RailStationsReader.FileName)) : null,
             TramStops = options.TramStops is { } stopsPath ? TileRewriter.ReadAllTramStops(stopsPath) : [],
             BusStops = options.TransitLines is { } linesPath ? TileRewriter.ReadBusStops(linesPath) : [],
+            TrolleyRoutes = options.TransitLines is { } routesPath ? TileRewriter.ReadTrolleyRoutes(routesPath) : [],
         };
+        if (data.TrolleyRoutes.Count > 0) log($"  trolleybus routes (#1107): {data.TrolleyRoutes.Count:N0} patterns from {options.TransitLines}");
         if (data.BusStops.Count > 0) log($"  bus stops (#2064): {data.BusStops.Count:N0} from {options.TransitLines}");
         if (TileRewriter.SignalSites.From(nodes) is { } sites) log($"  OSM traffic signals: {sites.Count:N0} junction signals");
         if (overlay is not null) log($"  OSM overlay: {overlay.RowCount:N0} rows from {options.OsmOverlay}");
@@ -91,18 +95,29 @@ public sealed class RegionData
         Func<double, double, (double X, double Y)> fromLv95, Func<double, double, double, double> bearing, Func<double, double, (double E, double N)> toLv95,
         Func<TileId, (RoadTile? Tile, RawRoads.Key?[]? Keys)> roads, Func<IReadOnlyCollection<TileId>, IGround?> ground,
         Func<TileId, BuildingTile?> buildings, Func<TileId, List<RawParking.Lot>>? parking, GantryContext? gantries,
-        TileRewriter.BuildingCaches? shared = null)
+        TileRewriter.BuildingCaches? shared = null, Func<double, double, (double X, double Y)>? fromLatLon = null)
     {
-        var nodes = Nodes?.Moved(fromLv95);
+        // a file on another plane than LV95 (#2217: OSM's region outside Switzerland, in its own transverse Mercator) through
+        // latitude and longitude onto this one
+        Func<double, double, (double X, double Y)> Onto(string? crs)
+        {
+            if (crs is null) return fromLv95;
+            if (fromLatLon is null) throw new InvalidOperationException($"the region's OSM files are on crs={crs}: the network stage needs a latitude and longitude onto its plane");
+            var source = UnitSport.Terrain.Format.SourceCrs.Parse(crs);
+            return (a, b) => { var (lat, lon) = source.ToLatLon(a, b); return fromLatLon(lat, lon); };
+        }
+        var nodes = Nodes?.Moved(Onto(Nodes.Crs));
+        var railOnto = Onto(RailNodes?.Crs);
         TileRewriter.UncontrolledTramCrossings = TileRewriter.UncontrolledCrossings(nodes);
         return new TileRewriter.Inputs
         {
             Units = units, Roads = roads, Ground = ground, Buildings = buildings, Parking = parking, Shared = shared,
             Overlay = Overlay, OsmRail = Rail, Cantons = Cantons?.On(toLv95),
-            RailNodes = RailNodes?.SwitchNodes(fromLv95) ?? [],
-            RailPlatforms = RailNodes?.Platforms(fromLv95) ?? [], RailStations = RailStations?.On(fromLv95) ?? [],
+            RailNodes = RailNodes?.SwitchNodes(railOnto) ?? [],
+            RailSignals = RailNodes?.Signals(railOnto) ?? [],
+            RailPlatforms = RailNodes?.Platforms(railOnto) ?? [], RailStations = RailStations?.On(fromLv95) ?? [],
             SignalSites = TileRewriter.SignalSites.From(nodes), Restrictions = TileRewriter.Restrictions.From(nodes),
-            Crossings = TileRewriter.CrossingNodes.From(nodes),
+            Crossings = TileRewriter.CrossingNodes.From(nodes), Stops = TileRewriter.StopSites.From(nodes),
             Gantries = gantries?.Moved(fromLv95, bearing),
             TramStops = TramStops.Select(s => { var (x, y) = fromLv95(s.At.X, s.At.Y); return (s.Name, new Vec2(x, y)); }).ToList(),
             BusStops = BusStops.Select(s =>
@@ -113,6 +128,7 @@ public sealed class RegionData
                 var d = new Vec2(x1 - x, y1 - y);
                 return s with { At = new Vec2(x, y), Dir = d / d.Length };
             }).ToList(),
+            TrolleyRoutes = TrolleyRoutes.Select(r => r.Select(p => { var (x, y) = fromLv95(p.X, p.Y); return new Vec2(x, y); }).ToArray()).ToList(),
         };
     }
 }
