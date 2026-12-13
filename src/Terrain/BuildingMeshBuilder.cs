@@ -224,7 +224,7 @@ public static partial class BuildingMeshBuilder
     {
         var types = BuildingTypes.For(tile);
         var ontario = OntarioStyles(tile);
-        string canton = ontario == null ? RegionalLooks.CantonOf(tile) : "";
+        string canton = ontario == null && !StreetDressOff ? CantonOf(tile) : "";
         var verts = new List<Vector3>();
         var colors = new List<Color>();
         var edges = new Dictionary<(long, long), (Vector3 A, Vector3 B, Vector2 Inside, int Count)>();
@@ -349,7 +349,7 @@ public static partial class BuildingMeshBuilder
         var overhangs = detail == Styles.MeshDetail.High ? new FacadeSink() : null;
         RoofCover? cover = null;
         // the mountain villages' chalets and stone houses (#2255): the tile's canton, once
-        string canton = ontario == null ? RegionalLooks.CantonOf(tile) : "";
+        string canton = ontario == null && !StreetDressOff ? CantonOf(tile) : "";
 
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
@@ -460,14 +460,14 @@ public static partial class BuildingMeshBuilder
                 AppendOverhangs(RoofOverhangs.Plan(b, bi, RegionalLooks.Reach(look) ?? RoofOverhangs.For(kind), cover), roofSpans, roof, wall, kind, overhangs);
             }
             // High: balconies, French rails and flower boxes by the building's era and look (#2255)
-            if (overhangs != null && storey > 0f && storeyCount >= 2 && !castle && part == BuildingPart.None
+            if (overhangs != null && !StreetDressOff && storey > 0f && storeyCount >= 2 && !castle && part == BuildingPart.None
                 && type == BuildingType.None && style == OntarioStyle.None && uv2.Y == 0f)
             {
-                var balconies = StyleOf(b, look, roofSpans.Count > 0, seed, storeyCount);
-                if (balconies.Kind != BalconyKind.None)
+                var balconies = Balconies.StyleOf(b, look, roofSpans.Count > 0, seed, storeyCount);
+                if (balconies.Kind != Balconies.BalconyKind.None)
                 {
                     cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i]);
-                    AppendBalconies(PlanBalconies(b, bi, balconies, runs, cover, doors), balconies, seed, overhangs);
+                    AppendBalconies(PlanBalconies(b, bi, balconies, storey, storeyCount, runs, cover, doors), balconies, seed, overhangs);
                 }
             }
             // the flat roof's extent in the axis frame (along, across); most large flat roofs

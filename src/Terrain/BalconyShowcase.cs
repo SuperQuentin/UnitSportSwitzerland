@@ -14,31 +14,31 @@ namespace UnitSport.Terrain;
 public static class BalconyShowcase
 {
     /// <summary>One sample: the kind it wants, its tile and altitude, use, year, storeys, plan, eave and ridge, the ridge's way.</summary>
-    private readonly record struct Sample(string Name, BuildingMeshBuilder.BalconyKind Want, TileId Tile, float Ground,
+    private readonly record struct Sample(string Name, Balconies.BalconyKind Want, TileId Tile, float Ground,
         BuildingKind Kind, ushort Year, byte Floors, float W, float D, float Eave, float Ridge, bool RidgeAlongZ);
 
     private static readonly TileId Zurich = new(2683, 1248), Grindelwald = new(2645, 1163), Ernen = new(2653, 1138), Maggia = new(2690, 1130);
 
     private static readonly Sample[] Samples =
     {
-        new("Old town house, French balconies", BuildingMeshBuilder.BalconyKind.French, Zurich, 410f, BuildingKind.Apartment, 1885, 4, 13f, 11f, 12.5f, 17f, false),
-        new("Old house, flower boxes", BuildingMeshBuilder.BalconyKind.Sill, Zurich, 410f, BuildingKind.House, 1905, 3, 10f, 9f, 9f, 13f, false),
-        new("1930s block, small slabs", BuildingMeshBuilder.BalconyKind.Slab, Zurich, 410f, BuildingKind.Apartment, 1934, 4, 20f, 11f, 12f, 16f, false),
-        new("1950s block, slabs with bars", BuildingMeshBuilder.BalconyKind.Slab, Zurich, 410f, BuildingKind.Apartment, 1956, 4, 24f, 11f, 12f, 16f, false),
-        new("1960s block, balcony bands", BuildingMeshBuilder.BalconyKind.Band, Zurich, 410f, BuildingKind.Apartment, 1966, 6, 32f, 12f, 17.5f, 17.5f, false),
-        new("1970s block, loggias", BuildingMeshBuilder.BalconyKind.Loggia, Zurich, 410f, BuildingKind.Apartment, 1974, 7, 30f, 13f, 20f, 20f, false),
-        new("1990s block, slabs", BuildingMeshBuilder.BalconyKind.Slab, Zurich, 410f, BuildingKind.Apartment, 1994, 4, 22f, 12f, 12f, 15.5f, false),
-        new("New block, glass railings", BuildingMeshBuilder.BalconyKind.Slab, Zurich, 410f, BuildingKind.Apartment, 2016, 5, 26f, 14f, 15f, 15f, false),
-        new("1970s house", BuildingMeshBuilder.BalconyKind.Slab, Zurich, 410f, BuildingKind.House, 1976, 2, 12f, 10f, 6.2f, 9f, false),
-        new("Bernese Oberland chalet", BuildingMeshBuilder.BalconyKind.Chalet, Grindelwald, 1050f, BuildingKind.House, 1910, 3, 11f, 13f, 8.5f, 12.5f, true),
-        new("Chalet block of flats", BuildingMeshBuilder.BalconyKind.Chalet, Grindelwald, 1050f, BuildingKind.Apartment, 1985, 4, 16f, 14f, 11f, 15.5f, true),
-        new("Valais chalet, stone roof", BuildingMeshBuilder.BalconyKind.Chalet, Ernen, 1200f, BuildingKind.House, 1780, 3, 9f, 10f, 8f, 11f, true),
-        new("Ticino stone house", BuildingMeshBuilder.BalconyKind.French, Maggia, 650f, BuildingKind.House, 0, 3, 8f, 9f, 8f, 10.5f, true),
-        new("Ticino stone house, flower boxes", BuildingMeshBuilder.BalconyKind.Sill, Maggia, 650f, BuildingKind.House, 0, 2, 9f, 8f, 6f, 8.5f, false),
+        new("Old town house, French balconies", Balconies.BalconyKind.French, Zurich, 410f, BuildingKind.Apartment, 1885, 4, 13f, 11f, 12.5f, 17f, false),
+        new("Old house, flower boxes", Balconies.BalconyKind.Sill, Zurich, 410f, BuildingKind.House, 1905, 3, 10f, 9f, 9f, 13f, false),
+        new("1930s block, small slabs", Balconies.BalconyKind.Slab, Zurich, 410f, BuildingKind.Apartment, 1934, 4, 20f, 11f, 12f, 16f, false),
+        new("1950s block, slabs with bars", Balconies.BalconyKind.Slab, Zurich, 410f, BuildingKind.Apartment, 1956, 4, 24f, 11f, 12f, 16f, false),
+        new("1960s block, balcony bands", Balconies.BalconyKind.Band, Zurich, 410f, BuildingKind.Apartment, 1966, 6, 32f, 12f, 17.5f, 17.5f, false),
+        new("1970s block, loggias", Balconies.BalconyKind.Loggia, Zurich, 410f, BuildingKind.Apartment, 1974, 7, 30f, 13f, 20f, 20f, false),
+        new("1990s block, slabs", Balconies.BalconyKind.Slab, Zurich, 410f, BuildingKind.Apartment, 1994, 4, 22f, 12f, 12f, 15.5f, false),
+        new("New block, glass railings", Balconies.BalconyKind.Slab, Zurich, 410f, BuildingKind.Apartment, 2016, 5, 26f, 14f, 15f, 15f, false),
+        new("1970s house", Balconies.BalconyKind.Slab, Zurich, 410f, BuildingKind.House, 1976, 2, 12f, 10f, 6.2f, 9f, false),
+        new("Bernese Oberland chalet", Balconies.BalconyKind.Chalet, Grindelwald, 1050f, BuildingKind.House, 1910, 3, 11f, 13f, 8.5f, 12.5f, true),
+        new("Chalet block of flats", Balconies.BalconyKind.Chalet, Grindelwald, 1050f, BuildingKind.Apartment, 1985, 4, 16f, 14f, 11f, 15.5f, true),
+        new("Valais chalet, stone roof", Balconies.BalconyKind.Chalet, Ernen, 1200f, BuildingKind.House, 1780, 3, 9f, 10f, 8f, 11f, true),
+        new("Ticino stone house", Balconies.BalconyKind.French, Maggia, 650f, BuildingKind.House, 0, 3, 8f, 9f, 8f, 10.5f, true),
+        new("Ticino stone house, flower boxes", Balconies.BalconyKind.Sill, Maggia, 650f, BuildingKind.House, 0, 2, 9f, 8f, 6f, 8.5f, false),
     };
 
     [Showcase("Terrain", "Balcony")]
-    private static IEnumerable<(string, Func<Node3D>)> Balconies() =>
+    private static IEnumerable<(string, Func<Node3D>)> AllSamples() =>
         Samples.Select(s => (s.Name, (Func<Node3D>)(() => Build(s))));
 
     /// <summary>The tile a sample stands on: moved along x a metre at a time until its style is the kind the sample shows.</summary>

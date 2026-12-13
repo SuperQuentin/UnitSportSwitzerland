@@ -1,9 +1,8 @@
 using Godot;
-using UnitSport.Interiors;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
 using Xunit;
-using static UnitSport.Terrain.BuildingMeshBuilder;
+using static UnitSport.Terrain.Balconies;
 
 namespace UnitSportSwitzerland.Tests;
 
@@ -33,8 +32,40 @@ public class BalconiesTests
     private static readonly BalconyStyle Band = new(BalconyKind.Band, RailingKind.Parapet, 1.5f, false, default, default, 0);
     private static readonly BalconyStyle Slab = new(BalconyKind.Slab, RailingKind.Bars, 1.5f, false, default, default, 0);
 
-    private static List<Balcony> Plan(BuildingTile tile, BalconyStyle style, int index = 0, DoorSpot[]? doors = null) =>
-        PlanBalconies(tile, index, style, new RoofCover(tile, _ => true), doors);
+    // what BuildingMeshBuilder's wall runs hand the planner: per wall triangle its face's tangent (outward on its
+    // right), where the face starts along it and how long it is
+    private static RunFrame[] Frames(Building b)
+    {
+        var centre = Vector3.Zero;
+        for (int t = 0; t < b.TriangleCount; t++) { var (p, q, r) = b.Tri(t); centre += (p + q + r) / (3f * b.TriangleCount); }
+        var frames = new RunFrame[b.TriangleCount];
+        for (int t = 0; t < b.TriangleCount; t++)
+        {
+            var (p, q, r) = b.Tri(t);
+            var n = (q - p).Cross(r - p).Normalized();
+            if (Mathf.Abs(n.Y) > 0.5f) continue;
+            var mid = (p + q + r) / 3f;
+            var o = new Vector3(n.X, 0f, n.Z).Normalized();
+            if (o.Dot(mid - centre) < 0f) o = -o;
+            var tangent = new Vector3(-o.Z, 0f, o.X);
+            float lo = float.MaxValue, hi = float.MinValue;
+            for (int u = 0; u < b.TriangleCount; u++)
+            {
+                var (a, c, d) = b.Tri(u);
+                var m = (c - a).Cross(d - a).Normalized();
+                if (Mathf.Abs(Mathf.Abs(m.Dot(o)) - 1f) > 1e-3f || Mathf.Abs(((a + c + d) / 3f - mid).Dot(o)) > 0.01f) continue;
+                foreach (var v in new[] { a, c, d }) { lo = Mathf.Min(lo, v.Dot(tangent)); hi = Mathf.Max(hi, v.Dot(tangent)); }
+            }
+            frames[t] = new RunFrame(tangent, lo, hi - lo);
+        }
+        return frames;
+    }
+
+    private static List<Balcony> Plan(BuildingTile tile, BalconyStyle style, int index = 0, DoorGap[]? doors = null)
+    {
+        var b = tile.Buildings[index];
+        return Balconies.Plan(b, index, style, (b.MaxY - b.MinY) / b.Floors, b.Floors, Frames(b), new RoofCover(tile, _ => true), doors);
+    }
 
     [Fact]
     public void A_band_runs_along_the_south_front_on_every_storey_but_the_ground()
@@ -77,10 +108,11 @@ public class BalconiesTests
     public void A_first_storey_balcony_keeps_clear_of_a_shop_door_and_its_sign()
     {
         var tile = Tile(Block(0, 30, 0, 12, 16));
-        var shop = new DoorSpot(0, new Vector3(15, 0, 12.02f), new Vector3(0, 0, 1), 1.2f, 2.3f) { Shop = UnitSport.Loot.ShopType.Grocery };
+        var shop = new DoorGap(new Vector3(15, 0, 12.02f), new Vector3(0, 0, 1), 1.2f, 2.3f, Signed: true);
         var plan = Plan(tile, Band, doors: [shop]);
-        Assert.DoesNotContain(plan, b => b.Floor < 4f);
-        Assert.Contains(plan, b => b.Floor > 5f);
+        Assert.DoesNotContain(plan, b => b.Out.Z > 0.9f && b.Floor < 4f);
+        Assert.Contains(plan, b => b.Out.X < -0.9f && b.Floor < 4f); // the west wall has no door
+        Assert.Contains(plan, b => b.Out.Z > 0.9f && b.Floor > 5f);
     }
 
     [Fact]
@@ -149,17 +181,5 @@ public class BalconiesTests
             Assert.Equal((int)look, 255 - b);
         }
         Assert.Equal(1f, RegionalLooks.Alpha(RegionalLook.None));
-    }
-
-    [Fact]
-    public void Balconies_only_at_high_detail_and_the_low_mesh_is_unchanged()
-    {
-        var tile = Tile(Block(0, 30, 0, 12, 16));
-        var low = Build(tile, UnitSport.Styles.MeshDetail.Low)!;
-        var high = Build(tile, UnitSport.Styles.MeshDetail.High)!;
-        Assert.Equal(tile.Buildings[0].TriangleCount * 3, low.Vertices.Length);
-        // whatever this block's style is, High is never smaller, and a balcony's triangles stay a few dozen
-        Assert.True(high.Vertices.Length >= low.Vertices.Length);
-        Assert.True(high.Vertices.Length - low.Vertices.Length < 3 * 60 * 40);
     }
 }

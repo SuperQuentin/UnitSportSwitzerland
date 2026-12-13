@@ -384,6 +384,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new Interiors.IkeaProbe { Name = "IkeaProbe" });
             return;
         }
+        // what balconies and regional looks cost on real tiles (#2255): no world, no server
+        if (Terrain.BalconyCheck.ParseArgs())
+        {
+            MouseCapture.Disabled = true;
+            AddChild(new Terrain.BalconyCheck { Name = "BalconyCheck" });
+            return;
+        }
         // a house drawn on the web is the interior the game plans (#1186)
         if (Interiors.HouseLayoutCheck.Requested)
         {

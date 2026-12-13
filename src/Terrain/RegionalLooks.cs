@@ -28,19 +28,6 @@ public static class RegionalLooks
     /// <summary>Ticino's stone villages from this altitude up (the valleys' villages, not Lugano or Locarno), metres.</summary>
     public const float StoneFrom = 380f;
 
-    private static readonly Lazy<Map.CountryData?> Country = new(() =>
-    {
-        try { return Map.CountryData.LoadEmbedded(); }
-        catch (Exception) { return null; }
-    });
-
-    /// <summary>The canton a tile lies in ("" off the Swiss lattice or with no country data, e.g. a leaf's stand-in).</summary>
-    public static string CantonOf(BuildingTile tile)
-    {
-        if (tile.Profile != RulesProfileId.Switzerland || !Map.CountryData.InGrid(tile.Id.E, tile.Id.N)) return "";
-        return Country.Value?.CantonAt(tile.Id)?.Code ?? "";
-    }
-
     /// <summary>
     /// <b>The settlement stand-in</b>: whether a place is a mountain village, from its canton and altitude alone. S1's
     /// settlement class (#2250) replaces this one function; nothing else here asks where a building is.
