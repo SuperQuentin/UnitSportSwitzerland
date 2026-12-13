@@ -63,6 +63,8 @@ public static class GroundCheck
             // the doors as the build gets them: the stride-1 grid for rings 0-2 (strides 1, 2, 4), none at the coarse ring
             var doorsFine = BuildingFootprint.ComputeDoors(bt, roads, full);
             var doorsCoarse = BuildingFootprint.ComputeDoors(bt, roads, null);
+            StreetFronts(bt, doorsFine, full, roads, Say);
+            if (CmdArgs.Value(CmdArgs.All, "--ground-at") is { } atArg) Dump(bt, doorsFine, full, roads, atArg, Say);
             foreach (int s in Strides)
             {
                 var drawn = s == 1 ? full : full.Decimate(s);
@@ -146,6 +148,110 @@ public static class GroundCheck
 
     private static bool Near(BuildingMeshBuilder.Footing f, Vector3 a, Vector3 b) =>
         (f.A.DistanceTo(a) < 0.02f && f.B.DistanceTo(b) < 0.02f) || (f.A.DistanceTo(b) < 0.02f && f.B.DistanceTo(a) < 0.02f);
+
+    /// <summary>
+    /// Street fronts (#2271): every drawn door with a road's blend within <see cref="StreetReachM"/> in front, its sill
+    /// against the surface walked 0.8 m in front (the collision floor: the stride-1 ground with the road blend at
+    /// clearance 0, the road's and sidewalk's own height where they lie) and against the raw ground there. Binned by how
+    /// far the walk stands over the sill; "blend" counts the doors buried only by the blend (the raw ground is under the
+    /// sill), "seat" those whose raw ground already buries them (a base seated under the street).
+    /// </summary>
+    private static void StreetFronts(BuildingTile bt, DoorSpot[] doors, ChunkGrid full, RoadTile? roads, Action<string> say)
+    {
+        if (roads == null) { say("  street fronts: no road tile"); return; }
+        var blend = TerrainMeshBuilder.ComputeRoadBlend(roads);
+        var walk = TerrainMeshBuilder.BuildCollisionMap(full, null, blend);
+        var touched = new HashSet<int>(blend.Cells);
+        int size = full.Size;
+        float Walk(Vector3 p)
+        {
+            float u = Mathf.Clamp(p.X, 0, size - 1.001f), v = Mathf.Clamp(p.Z, 0, size - 1.001f);
+            int c = (int)u, r = (int)v; float fu = u - c, fv = v - r;
+            float a = Mathf.Lerp(walk[r * size + c], walk[r * size + c + 1], fu), b = Mathf.Lerp(walk[(r + 1) * size + c], walk[(r + 1) * size + c + 1], fu);
+            return Mathf.Lerp(a, b, fv);
+        }
+        float Raw(Vector3 p) { var (e, n) = bt.Id.Global(p.X, p.Z); return (float)full.SampleMeshHeight(e, n); }
+        bool Street(DoorSpot d)
+        {
+            for (float t = 0.5f; t <= StreetReachM; t += 0.5f)
+            {
+                var q = d.Position + d.Outward * t;
+                int c = Mathf.RoundToInt(q.X), r = Mathf.RoundToInt(q.Z);
+                if (c >= 0 && r >= 0 && c < size && r < size && touched.Contains(r * size + c)) return true;
+            }
+            return false;
+        }
+        string[] bins = ["<0.1", "0.1-0.9", "0.9-2.6", ">2.6"];
+        int Bin(float over) => over < 0.1f ? 0 : over < 0.9f ? 1 : over < 2.6f ? 2 : 3;
+        var all = new int[4]; var fronts = new int[4];
+        int byBlend = 0, bySeat = 0, total = 0;
+        var worst = new List<(float Over, string What)>();
+        foreach (var d in doors)
+        {
+            if (d.Width <= 0 || d.Vehicle || !BuildingMeshBuilder.Drawn(bt.Buildings[d.Index]) || !Street(d)) continue;
+            total++;
+            var along = new Vector3(-d.Outward.Z, 0, d.Outward.X);
+            float hw = Mathf.Min(d.Width / 2, 1.5f);
+            var front = d.Position + d.Outward * 0.8f;
+            float w = Mathf.Max(Walk(front), Mathf.Max(Walk(front - along * hw), Walk(front + along * hw)));
+            float raw = Mathf.Max(Raw(front), Mathf.Max(Raw(front - along * hw), Raw(front + along * hw)));
+            float over = w - d.Position.Y;
+            int bin = Bin(over);
+            all[bin]++;
+            if (d.Span > 0) fronts[bin]++;
+            if (bin > 0)
+            {
+                if (raw - d.Position.Y < 0.1f) byBlend++; else bySeat++;
+                var at = bt.Id.Global(d.Position.X, d.Position.Z);
+                worst.Add((over, $"--at {at.E:F0},{at.N:F0} #{d.Index} slot {d.Slot}{(d.Span > 0 ? " front" : "")} sill {d.Position.Y:F2} walk {w:F2} raw {raw:F2}"));
+            }
+        }
+        string Hist(int[] h) => string.Join(" ", h.Select((c, i) => $"{bins[i]}:{c}"));
+        say($"  street fronts: {total} street doors, walk over sill {Hist(all)}; glazed fronts {Hist(fronts)}; buried by the blend {byBlend}, by the seat {bySeat}"
+            + (worst.Count > 0 ? "; worst: " + string.Join(" | ", worst.OrderByDescending(w => w.Over).Take(5).Select(w => $"{w.Over:F2} m {w.What}")) : ""));
+    }
+
+    /// <summary>
+    /// <c>--ground-at E,N</c>: the buildings within 30 m of a point (in this tile), each with its base, top and storeys,
+    /// and every door's sill against the raw ground, the walk (collision, blend at clearance 0) and the drawn ground
+    /// (blend at the visual clearance) 0.8 m in front; then the same three at the point itself.
+    /// </summary>
+    private static void Dump(BuildingTile bt, DoorSpot[] doors, ChunkGrid full, RoadTile? roads, string atArg, Action<string> say)
+    {
+        var en = atArg.Split(',');
+        if (en.Length != 2 || !double.TryParse(en[0], out double ae) || !double.TryParse(en[1], out double an)) return;
+        if (TileId.FromLv95(ae, an) != bt.Id) return;
+        var (lx, lz) = bt.Id.Local(ae, an);
+        var point = new Vector3((float)lx, 0, (float)lz);
+        var blend = roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null;
+        var walk = TerrainMeshBuilder.BuildCollisionMap(full, null, blend);
+        var seen = TerrainMeshBuilder.DequantizedHeights(full);
+        if (blend != null) TerrainMeshBuilder.ApplyRoadBlend(seen, blend, TerrainMeshBuilder.VisualBlendClearance);
+        int size = full.Size;
+        float At(float[] map, Vector3 p)
+        {
+            float u = Mathf.Clamp(p.X, 0, size - 1.001f), v = Mathf.Clamp(p.Z, 0, size - 1.001f);
+            int c = (int)u, r = (int)v; float fu = u - c, fv = v - r;
+            return Mathf.Lerp(Mathf.Lerp(map[r * size + c], map[r * size + c + 1], fu), Mathf.Lerp(map[(r + 1) * size + c], map[(r + 1) * size + c + 1], fu), fv);
+        }
+        float Raw(Vector3 p) { var (e, n) = bt.Id.Global(p.X, p.Z); return (float)full.SampleMeshHeight(e, n); }
+        say($"  at {ae:F0},{an:F0}: raw {Raw(point):F2} walk {At(walk, point):F2} drawn {At(seen, point):F2}");
+        foreach (var g in doors.GroupBy(d => d.Index).Where(g => g.Any(d => (d.Position with { Y = 0 }).DistanceTo(point) < 30f)))
+        {
+            var b = bt.Buildings[g.Key];
+            var (storeyH, storeys) = InteriorGenerator.Storeys(b);
+            say($"  #{g.Key} {b.Kind} base {b.MinY:F2} top {b.MaxY:F2}, {storeys} storeys of {storeyH:F2} m");
+            foreach (var d in g)
+            {
+                var f = d.Position + d.Outward * 0.8f;
+                say($"    slot {d.Slot}{(d.Unit ? " unit" : "")}{(d.Span > 0 ? " front" : "")} at {d.Position.X - point.X:F0},{d.Position.Z - point.Z:F0}: sill {d.Position.Y:F2} (base+{d.Position.Y - b.MinY:F2}) h {d.Height:F2} steps {d.Steps}"
+                    + $" | front raw {Raw(f):F2} walk {At(walk, f):F2} drawn {At(seen, f):F2}");
+            }
+        }
+    }
+
+    /// <summary>A door is a street door when the road blend reaches this close in front of it, m.</summary>
+    private const float StreetReachM = 6f;
 
     private static void Doors(BuildingTile bt, DoorSpot[] doors, ChunkGrid drawn, int stride, Action<string> say)
     {
