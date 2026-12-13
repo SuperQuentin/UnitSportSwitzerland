@@ -79,14 +79,16 @@ and every peer place the same poles.
 visual and the collision builds share it. Costs on a dense Geneva tile: see `world/kerb-slots`
 (about 170 ms on the worker, once).
 
-Placed in the western region on D:
+Kerb lamps in the western region on D: (the kerb pass alone, doors not blocked, by the probe; the
+old town's cables and wall arms come on top). "First" is the plan before two fixes: a 1.2 m walkway
+that no 2 m sidewalk leaves, and the class map's holes.
 
-| Tile | Lights |
-|---|---|
-| Geneva Vieille Ville and Rues Basses (2500_1117) | 582 |
-| Servette (2499_1118) | 561 |
-| Jussy (2509_1121) | 52 |
-| Ovronnaz (2584_1110) | 67 |
+| Tile | First | Now |
+|---|---|---|
+| Geneva Vieille Ville and Rues Basses (2500_1117) | 335 | 600 |
+| Servette (2499_1118) | 308 | 588 |
+| Jussy (2509_1121) | 26 | 73 |
+| Ovronnaz (2584_1110) | 31 | 120 |
 
 ## Drawing, night and cost
 
