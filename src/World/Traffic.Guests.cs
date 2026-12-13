@@ -31,6 +31,8 @@ public partial class Traffic
         public float ToLine = float.MaxValue;
         /// <summary>Since it was made (#2248, the checks): times it stood for a red, a yield, its turn, a gap or a zebra; times it crossed a stop line on red, and turned on red.</summary>
         public int RedWaits, YieldWaits, TurnWaits, GapWaits, RedRuns, RedTurns;
+        /// <summary>Its driver's id, for the log.</summary>
+        public long Id { get; internal init; }
         internal double Seen;
         internal double MappedAt = double.NegativeInfinity;
         internal string Held = "";
@@ -43,6 +45,9 @@ public partial class Traffic
     private Dictionary<long, List<(LaneEdge Edge, float Arc)>>? _guestGrid;
     private LaneGraph? _guestGridOf;
 
+    /// <summary>Logs each wait a guest stands for (<c>--botlog</c>: the bots' junction waits in a server's log).</summary>
+    public static bool LogGuests { get; set; } = Core.CmdArgs.Has("--botlog");
+
     /// <summary>A guest is dropped after this long without its driver writing to it (s).</summary>
     private const double GuestForget = 2.0;
 
@@ -53,7 +58,7 @@ public partial class Traffic
     /// <summary>The guest <paramref name="id"/> (made the first time): the driver writes to it before each tick it means to obey.</summary>
     public Guest GuestOf(long id)
     {
-        if (!_guests.TryGetValue(id, out var g)) _guests[id] = g = new Guest();
+        if (!_guests.TryGetValue(id, out var g)) _guests[id] = g = new Guest { Id = id };
         g.Seen = _now;
         return g;
     }
@@ -135,6 +140,8 @@ public partial class Traffic
                 case "turn": g.TurnWaits++; break;
                 case "gap": g.GapWaits++; break;
             }
+        if (held.Length > 0 && held != g.Held && LogGuests)
+            GD.Print($"[traffic] guest {g.Id} stands for {held}, {car.ToLine:F1} m to its line (waits red {g.RedWaits} yield {g.YieldWaits} turn {g.TurnWaits} gap {g.GapWaits}, red runs {g.RedRuns})");
         if (held.Length > 0 || !wasHeld || car.Speed > 1f) g.Held = held;
     }
 
