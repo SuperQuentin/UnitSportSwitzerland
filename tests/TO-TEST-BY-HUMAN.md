@@ -1869,6 +1869,17 @@ On tiles rebuilt with the PR (`RoadGen --rewrite`, then `--cover-only`), Cartoon
 - [ ] Online, a second client sees the same cars in the same bays.
 - [ ] Frame time in a dense centre street with both sides full: no worse than the same street on main.
 
+## Village dressing ([#2267](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2267), Street life S10)
+
+Cartoon, `--date 2027-07-15`, daytime, any village on the D: tiles (Riddes for the Valais):
+- [ ] Walk a village lane: garden fences, hedges and low walls along the street with a gate gap at each door, vegetable patches and fruit trees beside and behind houses, a woodpile against some walls, a bench by some doors, a few flags; nothing in a town centre.
+- [ ] Walk into a fence, a hedge, a woodpile, a bale and the fountain: each is solid; walk through a gate's gap and through a vegetable patch.
+- [ ] Drive a car slowly into a garden fence: it stops the car like a wall (no launch, no fall through).
+- [ ] A village church: a trough fountain and a big linden tree on its square, neither on the road.
+- [ ] Online with bots: a bot walking a village street does not pass through a fence (the server builds the dressing's collision).
+- [ ] VR: the pieces look right at standing height (fence 1 m, hedge 1.2-1.5 m, bench seat 45 cm).
+- [ ] Frame time walking through a village: no worse than with `--novillage`.
+
 ## London, Ontario's street look in town: furniture, names, PXOs, heads ([#2242](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2242))
 
 The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cube-network`, `docs/notes/tools/ontario-street-sources.md`), Cartoon, `--date 2027-07-15 --time 13`.
