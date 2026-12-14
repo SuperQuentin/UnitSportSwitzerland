@@ -73,6 +73,9 @@ public sealed record SlotRequest(SlotKind Kind, float Spacing)
     /// such as a bench stands along a straight stretch, never across a line's end or round a corner. 0: no check.
     /// </summary>
     public float Straight { get; init; }
+
+    /// <summary>A last test on a slot that passed every other, with its kerb line; false: no slot there. Null: none.</summary>
+    public Func<KerbSlots.KerbLine, KerbSlot, bool>? Where { get; init; }
 }
 
 /// <summary>
@@ -664,7 +667,68 @@ public sealed class KerbSlots
         var cls = _map?.At(x, z) ?? SettlementClass.OpenCountry;
         if (req.SpacingFor != null && req.SpacingFor(cls) <= 0) return false;
         slot = new KerbSlot(req.Kind, x, y, z, dx / dl, dz / dl, ax, az, cls, p.Segment, p.RightOfSegment, walk ? p.WalkTo - p.WalkFrom : 0f, kx, kz, grade);
+        if (req.Where != null && !req.Where(line, slot)) { slot = default; return false; }
         return true;
+    }
+
+    // the street chains' centreline pieces by 16 m cell, for BesideWider (built on first use)
+    private Dictionary<long, List<(int Chain, int Point)>>? _chainCells;
+    private const float ChainCell = 16f;
+
+    /// <summary>
+    /// Whether (x, z), on chain <paramref name="chain"/> heading (alongX, alongZ), lies beside a wider street running the same
+    /// way (#2286: a quay's lane, a boulevard's service lane): another street chain at least <paramref name="minWidth"/> wide
+    /// whose carriageway edge is within <paramref name="reach"/> of the point, and whose way there is within about 25 degrees
+    /// of this one (a lane leaving it at a junction does not count).
+    /// </summary>
+    public bool BesideWider(int chain, float x, float z, float alongX, float alongZ, float minWidth, float reach)
+    {
+        _chainCells ??= ChainCells();
+        float r = reach + 10f;   // the widest carriageway's half
+        int x0 = (int)MathF.Floor((x - r) / ChainCell), x1 = (int)MathF.Floor((x + r) / ChainCell);
+        int z0 = (int)MathF.Floor((z - r) / ChainCell), z1 = (int)MathF.Floor((z + r) / ChainCell);
+        for (int cz = z0; cz <= z1; cz++)
+            for (int cx = x0; cx <= x1; cx++)
+            {
+                if (!_chainCells.TryGetValue(((long)cz << 32) ^ (uint)cx, out var list)) continue;
+                foreach (var (c, i) in list)
+                {
+                    var ch = _chains[c];
+                    if (c == chain || ch.Width < minWidth) continue;
+                    var pts = ch.Points;
+                    float ax = pts[i * 3], az = pts[i * 3 + 2], bx = pts[i * 3 + 3], bz = pts[i * 3 + 5];
+                    if (SegDist(x, z, ax, az, bx, bz) - ch.Width * 0.5f > reach) continue;
+                    float dx = bx - ax, dz = bz - az, dl = MathF.Sqrt(dx * dx + dz * dz);
+                    if (dl < 1e-3f) continue;
+                    if (MathF.Abs((dx * alongX + dz * alongZ) / dl) >= 0.9f) return true;
+                }
+            }
+        return false;
+    }
+
+    private Dictionary<long, List<(int Chain, int Point)>> ChainCells()
+    {
+        var cells = new Dictionary<long, List<(int, int)>>();
+        for (int c = 0; c < _chains.Count; c++)
+        {
+            var ch = _chains[c];
+            if (!IsStreet(ch.Class)) continue;
+            var pts = ch.Points;
+            for (int i = 0; i + 1 < ch.PointCount; i++)
+            {
+                float ax = pts[i * 3], az = pts[i * 3 + 2], bx = pts[i * 3 + 3], bz = pts[i * 3 + 5];
+                int x0 = (int)MathF.Floor(MathF.Min(ax, bx) / ChainCell), x1 = (int)MathF.Floor(MathF.Max(ax, bx) / ChainCell);
+                int z0 = (int)MathF.Floor(MathF.Min(az, bz) / ChainCell), z1 = (int)MathF.Floor(MathF.Max(az, bz) / ChainCell);
+                for (int cz = z0; cz <= z1; cz++)
+                    for (int cx = x0; cx <= x1; cx++)
+                    {
+                        long key = ((long)cz << 32) ^ (uint)cx;
+                        if (!cells.TryGetValue(key, out var list)) cells[key] = list = new List<(int, int)>();
+                        list.Add((c, i));
+                    }
+            }
+        }
+        return cells;
     }
 
     /// <summary>
@@ -738,18 +802,36 @@ public static class StreetLamps
     /// </summary>
     public static SettlementMap Map(SettlementMap map) => map.Filled(c => SpacingFor(c) > 0);
 
+    /// <summary>A lane this narrow (m) is lit by a wider street beside it rather than by lamps of its own (#2286).</summary>
+    public const float LaneBelow = 6f;
+
+    /// <summary>
+    /// How far from a wider lit street's carriageway edge (m) a lane's lamp would stand in that street's light (#2286). A
+    /// boulevard's service lane or a quay's lane a few metres off gets none; a promenade farther out keeps its own row.
+    /// </summary>
+    public const float LitBesideReach = 10f;
+
     /// <summary>
     /// The request for one pass: <paramref name="wide"/> the chains at least <see cref="StaggerFrom"/> wide (staggered), else
     /// the narrower ones (one side). The walkway is the allocator's default, so a pole stands on a 2 m sidewalk (a stricter
-    /// 1.2 m left every such sidewalk unlit: Geneva's residential streets and Jussy's village road, #2252).
+    /// 1.2 m left every such sidewalk unlit: Geneva's residential streets and Jussy's village road, #2252). A lane narrower
+    /// than <see cref="LaneBelow"/> running beside a street lit on both sides gets no lamps within
+    /// <see cref="LitBesideReach"/> of it: a second row a few metres from the first threw its pools onto the grass (#2286).
     /// </summary>
-    public static SlotRequest Request(bool wide, IReadOnlyList<float> chainWidths) => new(SlotKind.Lamp, 30f)
+    public static SlotRequest Request(bool wide, KerbSlots slots)
     {
-        SpacingFor = SpacingFor,
-        Radius = 0.4f,
-        FromKerb = 0.6f,
-        JunctionClear = 3f,
-        Sides = wide ? SlotSides.Staggered : SlotSides.One,
-        Lines = line => (chainWidths[line.Chain] >= StaggerFrom) == wide,
-    };
+        var widths = new float[slots.Chains.Count];
+        for (int i = 0; i < widths.Length; i++) widths[i] = slots.Chains[i].Width;
+        return new SlotRequest(SlotKind.Lamp, 30f)
+        {
+            SpacingFor = SpacingFor,
+            Radius = 0.4f,
+            FromKerb = 0.6f,
+            JunctionClear = 3f,
+            Sides = wide ? SlotSides.Staggered : SlotSides.One,
+            Lines = line => (widths[line.Chain] >= StaggerFrom) == wide,
+            Where = wide ? null : (line, s) => widths[line.Chain] >= LaneBelow
+                || !slots.BesideWider(line.Chain, s.X, s.Z, s.AlongX, s.AlongZ, StaggerFrom, LitBesideReach),
+        };
+    }
 }

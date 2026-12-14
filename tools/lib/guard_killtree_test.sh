@@ -73,6 +73,19 @@ bash -c '. "'"$here"'/guard.sh"; guard_lock 60 600 || exit 1
   guard_unlock' 2> /dev/null
 if [ -e "$tmp/n2.ran" ] && [ -e "$tmp/n3.ran" ] && grep -q "rc 0" "$tmp/n3.rc" && ! grep -q waiting "$tmp/n3.log"; then echo "[killtree] need-once: ok"
 else echo "[killtree] need-once: FAILED ($(cat "$tmp/n3.rc" 2>/dev/null), $(cat "$tmp/n3.log"))"; fails=$(( fails + 1 )); fi
+# mixed code (#2305's first version wedged the slot): a holder whose run waited, released by code from before
+# #2305 (rm pid/info/beat, then rmdir), leaves no slot behind; the next hold waits again (the old marker is not its)
+bash -c '. "'"$here"'/guard.sh"; guard_lock 60 600 || exit 1
+  GUARD_NEED_MB=1 guard_run 10 "$TMPD/n4.log" true
+  _guard_beat_pid=; _guard_have_lock=0
+  rm -f "$GUARD_LOCK_DIR/pid" "$GUARD_LOCK_DIR/info" "$GUARD_LOCK_DIR/beat"; rmdir "$GUARD_LOCK_DIR"' 2> /dev/null
+if [ ! -d "$GUARD_LOCK_DIR" ]; then echo "[killtree] old-code release: ok"
+else echo "[killtree] old-code release: FAILED, the slot is left with $(ls -A "$GUARD_LOCK_DIR")"; fails=$(( fails + 1 )); rm -rf "$GUARD_LOCK_DIR"; fi
+bash -c '. "'"$here"'/guard.sh"; guard_lock 60 600 || exit 1
+  GUARD_NEED_MB=99999999 GUARD_NEED_WAIT=2 guard_run 10 "$TMPD/n5.log" touch "$TMPD/n5.ran"; echo "rc $?" > "$TMPD/n5.rc"
+  guard_unlock' 2> /dev/null
+if grep -q "rc 75" "$tmp/n5.rc" && [ ! -e "$tmp/n5.ran" ]; then echo "[killtree] next hold waits again: ok"
+else echo "[killtree] next hold waits again: FAILED ($(cat "$tmp/n5.rc"))"; fails=$(( fails + 1 )); fi
 
 sweep
 rm -rf "$tmp"
