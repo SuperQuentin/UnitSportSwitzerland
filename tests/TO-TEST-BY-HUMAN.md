@@ -7,6 +7,15 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Sidewalk clutter (PR [#2298](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2298), [#2297](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2297))
+
+In a window, Cartoon, summer day (`--date 2027-07-15 --time 11 --occasion none`):
+- [ ] Walk Lausanne's centre (`--at 2538130,1152630`) → benches, green or grey bins, bike racks with a bike or two, poster columns, cabinets and post boxes on the wider sidewalks; nothing blocks a door, a crossing or a stop
+- [ ] Walk Geneva's Vieille-Ville (`--at 2500300,1117350`) → nothing on the narrow lanes; benches, bins and planters on the squares; bollards either side of each zebra
+- [ ] A village (Jussy, `--at 2509685,1121198`) → a bench, a bin, a cabinet or a Robidog here and there, no city pieces
+- [ ] Walk and drive a car into a bench, a bollard and a poster column → they stop you, on a server too; a Robidog and a post box let you brush past
+- [ ] A Quest or a phone (Very low) → no clutter drawn, frame rate unchanged; Low → it fades out at about 140 m
+
 ## Street ground: setts, paving, covers and grates (PR [#2277](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2277), [#2276](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2276))
 
 In a window, Cartoon, summer day: Geneva's old town (`--at 2500230,1117420 --date 2027-07-15 --time 11`).
