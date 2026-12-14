@@ -442,6 +442,25 @@ public sealed partial class SignalPlan
     /// <summary>The aspect of a group at server time <paramref name="t"/> (seconds).</summary>
     public SignalAspect State(int group, double t) => State(Groups[group], t);
 
+    /// <summary>
+    /// The aspect a driver reads for a group (#2291): <see cref="State(int, double)"/>, except that a shared turn arrow (the 4th section
+    /// of its approach's ball head, one that goes dark in the cycle, never a BRT left's own head) red while a ball of its approach is
+    /// amber reads that amber: the head shows the amber ball and a dark section (OTM Book 12 s. 3.6), so a left that went on the dark
+    /// arrow clears on the amber as on the ball. The heads still draw <see cref="State(int, double)"/>.
+    /// </summary>
+    public SignalAspect DriverState(int group, double t)
+    {
+        var aspect = State(group, t);
+        var arrow = Groups[group];
+        if (aspect != SignalAspect.Red || arrow.OwnHead || arrow.Kind is not (SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow)) return aspect;
+        bool dark = false;
+        foreach (var iv in arrow.Intervals) if (iv.Aspect == SignalAspect.Off) { dark = true; break; }
+        if (!dark) return aspect;
+        for (int h = 0; h < Groups.Count; h++)
+            if (Groups[h].Kind == SignalGroupKind.Car && Groups[h].Arm == arrow.Arm && State(h, t) == SignalAspect.Amber) return SignalAspect.Amber;
+        return aspect;
+    }
+
     /// <summary>The aspect of <paramref name="group"/> (one of this plan's, or a detached one like <see cref="LeftFlash"/>'s) at server time <paramref name="t"/>.</summary>
     public SignalAspect State(SignalGroup group, double t)
     {

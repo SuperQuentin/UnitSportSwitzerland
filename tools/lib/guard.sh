@@ -197,6 +197,8 @@ _guard_mtime() {
   case "$t" in ''|*[!0-9]*) echo 0 ;; *) echo "$t" ;; esac
 }
 
+# (`ram` inside the slot: what #2305's first version left there; a holder on the code from before it could not
+# rmdir past it, and the slot stood with no owner for 38 min. Cleared here; nothing is written there any more)
 _guard_drop_lock() {
   rm -f "$GUARD_LOCK_DIR/pid" "$GUARD_LOCK_DIR/info" "$GUARD_LOCK_DIR/beat" "$GUARD_LOCK_DIR/ram"
   rmdir "$GUARD_LOCK_DIR" 2>/dev/null
@@ -527,20 +529,24 @@ _guard_auto_lock() {
 
 # A run that waited 85 min for the slot, then died at startup on the RAM floor, lost it all (#2280): the
 # first run of a hold waits for its need with the slot kept (the heartbeat goes on, nobody jumps in), and
-# gives up with a message, never half-way. Once per hold (the slot's `ram` file): a two-client script's
-# clients start beside a server already using what was waited for. Without a slot (test.sh admits its jobs
-# by RAM itself) or with GUARD_NEED_MB=0 there is no wait.
+# gives up with a message, never half-way. Once per hold: a two-client script's clients start beside a server
+# already using what was waited for. The hold is the slot's pid and started time, written to `<slot>.ram`
+# beside the lock dir, never in it (code from before #2305 drops a slot with `rmdir`, which a file it does not
+# know about defeats), and a marker another hold left is just not this hold's. Without a slot (test.sh admits
+# its jobs by RAM itself) or with GUARD_NEED_MB=0 there is no wait.
 _guard_need_wait() {
-  local log=$1 need=${GUARD_NEED_MB:-4000} max=${GUARD_NEED_WAIT:-600} dir waited=0 cap
+  local log=$1 need=${GUARD_NEED_MB:-4000} max=${GUARD_NEED_WAIT:-600} dir hold waited=0 cap
   [ "$need" -gt 0 ] 2>/dev/null || return 0
   [ "$_guard_have_lock" = 1 ] || [ -n "${GUARD_LOCK_HELD:-}" ] || return 0
   dir=$(_guard_slot_dir "${GUARD_SLOT:-0}")
-  [ -d "$dir" ] && [ ! -e "$dir/ram" ] || return 0
+  hold="$(cat "$dir/pid" 2>/dev/null) $(sed -n 's/^started=//p' "$dir/info" 2>/dev/null)"
+  [ "$hold" != " " ] || return 0
+  [ "$(cat "$dir.ram" 2>/dev/null)" = "$hold" ] && return 0
   cap=$(guard_ram_cap_mb)
   [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
   while :; do
     _guard_free_into
-    if [ "$GUARD_FREE" -ge "$need" ]; then touch "$dir/ram" 2>/dev/null; return 0; fi
+    if [ "$GUARD_FREE" -ge "$need" ]; then echo "$hold" > "$dir.ram" 2>/dev/null; return 0; fi
     if [ "$waited" -ge "$max" ]; then
       echo "[guard] holding slot ${GUARD_SLOT:-0}: only ${GUARD_FREE} MB free after ${waited}s, the run needs ${need} MB (GUARD_NEED_MB): not started" | tee -a "$log" >&2
       return 1

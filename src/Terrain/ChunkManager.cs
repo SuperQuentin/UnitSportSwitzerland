@@ -474,7 +474,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         ArrayMesh? Sites = null, Construction.CraneRig[]? Cranes = null,
         List<Construction.PitCut>? Pits = null, RoadSignBuilder.Label[]? SignNames = null,
         ArrayMesh?[]? BuildingProxies = null, ArrayMesh?[]? RoadCells = null, ArrayMesh?[]? RoadPaintCells = null,
-        StopBuilder.Spot[]? StopSpots = null, ArrayMesh?[]? StreetLightCells = null, ArrayMesh?[]? Village = null);
+        StopBuilder.Spot[]? StopSpots = null, ArrayMesh?[]? StreetLightCells = null, ArrayMesh?[]? Village = null,
+        ArrayMesh?[]? ClutterCells = null);
 
     private Material? _roadMaterial;
     private Material? _buildingMaterial;
@@ -1670,6 +1671,9 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 // the street lights (#2252) ride with the building cells, or are cleared with them
                 if (result.StreetLightCells != null || state.HasBuildings)
                     EnsureNode(result.Id, state).SetStreetLights(result.StreetLightCells, Lod.StreetLightsToM);
+                // the sidewalk clutter (#2297), likewise
+                if (result.ClutterCells != null || state.HasBuildings)
+                    EnsureNode(result.Id, state).SetStreetClutter(result.ClutterCells, Lod.StreetClutterToM);
                 // the village dressing (#2267), or none, likewise
                 if (result.Village != null || state.HasBuildings)
                     EnsureNode(result.Id, state).SetVillage(result.Village);
@@ -2255,6 +2259,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
             foreach (var cell in r.BuildingCells) cell?.Dispose();
         if (r.StreetLightCells != null)
             foreach (var cell in r.StreetLightCells) cell?.Dispose();
+        if (r.ClutterCells != null)
+            foreach (var cell in r.ClutterCells) cell?.Dispose();
         r.Water?.Dispose();
         r.Trees?.Dispose();
     }
@@ -2317,6 +2323,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         var pierMaterial = PierMaterial;
         // none drawn on a preset with no street-light range (Very low)
         var lightMaterials = Lod.StreetLightsToM > 0 ? StreetLightMaterials : null;
+        // and no clutter on one with no clutter range (Very low, #2297)
+        bool clutterDrawn = Lod.StreetClutterToM > 0;
         // the landings as of now (#377): their piers ride in the roads mesh and the road collision
         var landings = World.Landings.Current;
         var detail = Detail;
@@ -2522,6 +2530,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 Vector3[]? officeFaces = null;
                 ArrayMesh?[]? streetLightCells = null;
                 Vector3[]? streetLightFaces = null;
+                ArrayMesh?[]? clutterCells = null;
+                Vector3[]? clutterFaces = null;
                 List<StreetTree>? streetTrees = null;
                 List<Construction.ConstructionSite>? sites = null;
                 // the pits (#619): planned again whenever the buildings are read, else as last known
@@ -2596,6 +2606,15 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                             }
                             if (wantCollision) streetLightFaces = [.. StreetLights.CollisionFaces(lightPlan.Lights), .. StreetLights.TrunkFaces(lightPlan.Trees)];
                         }
+                        // the sidewalk clutter (#2297): on the kerb slots the lights left, from the same raw doors
+                        if (StreetClutterPlan.For(doorRoads, bTile, rawDoors, planTrees) is { } clutter)
+                        {
+                            bool clutterMesh = cells && pierMaterial != null && clutterDrawn;
+                            var built = StreetClutterPlan.Build(clutter, clutterMesh, wantCollision);
+                            if (built.Cells is { } clutterData)
+                                clutterCells = clutterData.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, pierMaterial!) : null).ToArray();
+                            if (wantCollision) clutterFaces = built.Faces;
+                        }
                         if (BuildingMeshBuilder.Build(bTile, doors, detail, grid, stride) is { } buildingData)
                         {
                             ct.ThrowIfCancellationRequested();
@@ -2636,6 +2655,9 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                             ct.ThrowIfCancellationRequested();
                             if (StreetLightPlan.For(linkRoads, bTile, rawLinks, linkTrees) is { } linkPlan)
                                 streetLightFaces = [.. StreetLights.CollisionFaces(linkPlan.Lights), .. StreetLights.TrunkFaces(linkPlan.Trees)];
+                            // and the solid clutter (#2297)
+                            if (StreetClutterPlan.For(linkRoads, bTile, rawLinks, linkTrees) is { } linkClutter)
+                                clutterFaces = StreetClutterPlan.CollisionFaces(linkClutter);
                         }
                         villageDoors = linkDoors;
                         buildingFaces = ChunkNode.SplitByCell(bTile != null
@@ -2763,6 +2785,9 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 // the street lights' poles (#2252)
                 if (wantCollision && streetLightFaces is { Length: > 0 })
                     siteFaces = siteFaces is { Length: > 0 } ? [.. siteFaces, .. streetLightFaces] : streetLightFaces;
+                // the solid clutter: benches, racks, bollards, columns (#2297)
+                if (wantCollision && clutterFaces is { Length: > 0 })
+                    siteFaces = siteFaces is { Length: > 0 } ? [.. siteFaces, .. clutterFaces] : clutterFaces;
                 // and so are the building sites' slabs, flights and scaffold lifts (#608)
                 if (wantCollision && siteFaces is { Length: > 0 })
                 {
@@ -2820,7 +2845,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     bridgeCollision, stageMs, doors, bores, waterLayer, lamps,
                     buildingCells, occluders?.Vertices, occluders?.Indices, siteMesh, craneRigs, plannedPits, signNames,
                     BuildingProxies: buildingProxies, RoadCells: roadCellMeshes, RoadPaintCells: roadPaintCells, StopSpots: stopSpots,
-                    StreetLightCells: streetLightCells, Village: villageMesh));
+                    StreetLightCells: streetLightCells, Village: villageMesh, ClutterCells: clutterCells));
             }
             catch (OperationCanceledException)
             {

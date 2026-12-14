@@ -645,7 +645,7 @@ public static partial class TerrainMeshBuilder
     }
 
     /// <summary>Full-resolution heights, straight off the grid, with no road blending.</summary>
-    private static float[] DequantizedHeights(ChunkGrid grid)
+    internal static float[] DequantizedHeights(ChunkGrid grid)
     {
         grid.RequireFull(nameof(DequantizedHeights));
         var map = new float[ChunkFormat.GridSize * ChunkFormat.GridSize];

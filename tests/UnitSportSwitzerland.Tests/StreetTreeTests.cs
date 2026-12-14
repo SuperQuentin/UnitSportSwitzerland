@@ -27,9 +27,8 @@ public class StreetTreeTests
     {
         var map = SettlementMap.Uniform(Tile, cls);
         var slots = KerbSlots.FromTile(roads, map);
-        var widths = slots.Chains.Select(c => c.Width).ToArray();
         var lamps = new List<KerbSlot>();
-        foreach (bool wide in new[] { true, false }) lamps.AddRange(slots.Take(StreetLamps.Request(wide, widths)));
+        foreach (bool wide in new[] { true, false }) lamps.AddRange(slots.Take(StreetLamps.Request(wide, slots)));
         return (StreetTreeLayout.Plan(slots, own, osm, null, map, roads), lamps, slots);
     }
 

@@ -81,6 +81,12 @@ public sealed class LodPolicy
     /// </summary>
     public float StreetLightsToM { get; init; } = 400f;
 
+    /// <summary>
+    /// The sidewalk clutter (#2297, benches, bins, racks, bollards) is drawn to this far, per 125 m cell: knee-high pieces past
+    /// it are a pixel or two; 0 none at all (a headset's VeryLow).
+    /// </summary>
+    public float StreetClutterToM { get; init; } = 200f;
+
     /// <summary>Extra rings a chunk may drift out before being unloaded (hysteresis).</summary>
     public int UnloadSlack { get; init; } = 1;
 
@@ -140,12 +146,12 @@ public sealed class LodPolicy
         rings.Add(new Ring(maxRings, FarStride));
 
         // far buildings as their boxes and the road markings cut off, nearer the lower the preset (#1216)
-        (float boxFrom, float paintTo, float lightsTo) = detail switch
+        (float boxFrom, float paintTo, float lightsTo, float clutterTo) = detail switch
         {
-            DetailPreset.VeryLow => (300f, 250f, 0f),
-            DetailPreset.Low => (600f, 500f, 250f),
-            DetailPreset.High => (2000f, 0f, 450f),
-            _ => (1000f, 1000f, 350f),
+            DetailPreset.VeryLow => (300f, 250f, 0f, 0f),
+            DetailPreset.Low => (600f, 500f, 250f, 140f),
+            DetailPreset.High => (2000f, 0f, 450f, 260f),
+            _ => (1000f, 1000f, 350f, 200f),
         };
         return new LodPolicy
         {
@@ -153,6 +159,7 @@ public sealed class LodPolicy
             BuildingBoxFromM = boxFrom,
             RoadPaintToM = paintTo,
             StreetLightsToM = lightsTo,
+            StreetClutterToM = clutterTo,
             Rings = rings.ToArray(),
             RoadMaxDist = Math.Min(roads, maxRings),
             // "--buildingrings N": how far buildings reach, to measure what they cost (#1112)

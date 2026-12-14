@@ -167,7 +167,7 @@ public static partial class InteriorGenerator
             Kind = BuildingKind.Sacral,
             Type = BuildingType.Church,
             TriangleCount = hallB.TriangleCount,
-            MinY = hallB.MinY,
+            MinY = hallB.FloorY,
             MaxY = hallB.MaxY,
             CenterX = center.X,
             CenterZ = center.Y,
