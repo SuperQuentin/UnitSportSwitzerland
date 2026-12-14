@@ -60,6 +60,9 @@ src/XR/                  quick  --vrposecheck
 src/Audio/Cd/            quick  --beatcheck
 src/Audio/               quick  --earscheck --world fixture --view third
 src/Items/Radio          quick  --radiopanelcheck --world fixture
+# #2126 (windowed, so full): the song a radio shows is the song it plays (a client's own burn kept out of the server's list)
+src/Items/Radio          full   tools/radiosongcheck.sh
+src/Audio/Cd/CdLibrary   full   tools/radiosongcheck.sh
 src/Player/FootPlayer.Ears quick --earscheck --world fixture --view third
 src/Avatar/              quick  --meshcheck
 src/Avatar/              quick  --outfitcheck
@@ -140,6 +143,9 @@ src/Concert/             quick --concertwalkcheck --world flat
 src/Concert/Pogo         quick --pogocheck --world fixture
 src/Player/FootPlayer.cs quick --pogocheck --world fixture
 src/Concert/             net   tools/concertnetcheck.sh
+# #2127, #2126: the setlist the server holds, on a late joiner too; each peer's PA against its desk
+src/Concert/ConcertService net tools/concertsongcheck.sh
+src/Concert/ConcertMusic  net tools/concertsongcheck.sh
 # #608: a body walks every storey of hand-made sites' shells, on their real collision
 src/Terrain/Construction/ quick --shellwalkcheck --world flat
 src/Terrain/BuildingMeshBuilder quick --shellwalkcheck --world flat
@@ -713,6 +719,8 @@ src/Net/                 full   tools/loadtest.sh 4 testsh 60
 # generated fill (#1861). The song is not needed: stills only pin its hash
 src/Trailer/             full   tools/trailer.sh stills 2,3,9
 tools/lib/               quick  tools/lib/guard_selftest.sh
+tools/lib/               quick  tools/lib/guard_queue_test.sh
+tools/lib/               quick  tools/lib/guard_killtree_test.sh
 src/Player/Pigeon        quick  --flycheck pigeon --world flat
 src/Player/FlightCheck   quick  --flycheck pigeon --world flat
 src/Player/Ufo           quick  --flycheck ufo --world flat
@@ -1022,6 +1030,8 @@ src/Player/Excavator     quick  --collidecheck --world flat --targets machines/
 src/Player/WheelLoader   quick  --collidecheck --world flat --targets machines/
 src/Player/Telehandler   quick  --collidecheck --world flat --targets machines/
 src/Player/Flight        quick  --collidecheck --world flat --targets aircraft/
+src/Terrain/StreetClutter  quick  --collidecheck --world flat --targets street/
+src/Core/Collision/      quick  --collidecheck --world flat --targets street/
 src/Player/Airliner      quick  --collidecheck --world flat --targets aircraft/
 src/Player/Truck         quick  --collidecheck --world flat --targets trucks/
 src/Player/Boat          quick  --collidecheck --world flat --targets boats/
@@ -1087,6 +1097,11 @@ src/Bots/Bot.cs          net    tools/botindoorsolo.sh
 src/Bots/WanderBrain     net    tools/botindoorcheck.sh
 src/Interiors/InteriorManager.Bots net tools/botindoorcheck.sh
 src/Interiors/InteriorNav net   tools/botindoorcheck.sh
+# #2239: bots in London, Ontario (real leaves, skipped without the region): drive on the leaves' roads, visit a shop on them
+src/Bots/BotDriving      full   tools/botlondoncheck.sh
+src/Bots/BotVisit        full   tools/botlondoncheck.sh
+src/Interiors/InteriorManager.Bots full tools/botlondoncheck.sh
+tools/botlondoncheck     full   tools/botlondoncheck.sh
 src/Bots/Bot.cs          net    tools/regioncheck.sh
 src/Core/OriginShifter   net    tools/regioncheck.sh
 tools/regioncheck        net    tools/regioncheck.sh
@@ -1462,12 +1477,23 @@ src/Terrain/Fixture/FixtureLeaves quick --pistecheck --chunks fixture:fun --traf
 # #1811: back into the body after a long spectator flight: upright, its camera sane, a poisoned view put right
 src/Core/SpaceLandingCheck quick @realtime --frame earth --spacelandcheck home --chunks fixture:straight --traffic 0
 src/Player/FootPlayer.Sane quick @realtime --frame earth --spacelandcheck home --chunks fixture:straight --traffic 0
+src/World/Bodies/MoonNetProbe   net    tools/moonnetcheck.sh
+src/World/Bodies/ServerBod      net    tools/moonnetcheck.sh
+src/Net/FarMarkers              net    tools/moonnetcheck.sh
+src/Net/BodySight               net    tools/moonnetcheck.sh
+src/Net/InterestService         net    tools/moonnetcheck.sh
+src/Net/Regions/                net    tools/moonnetcheck.sh
+src/Net/NetPlace                net    tools/moonnetcheck.sh
+src/Items/TelescopeView         net    tools/moonnetcheck.sh
 src/World/Bodies/SpectatorCross  quick  --spectatorcrosscheck --frame earth --chunks fixture:straight
 src/Player/SpectatorCamera       quick  --spectatorcrosscheck --frame earth --chunks fixture:straight
 src/Player/SpectatorCamera       quick  --spectatorframecheck --frame earth --chunks fixture:straight
 src/Player/SpectatorFrame        quick  --spectatorframecheck --frame earth --chunks fixture:straight
 src/World/Bodies/SpectatorFrame  quick  --spectatorframecheck --frame earth --chunks fixture:straight
 src/World/Bodies/BodyLook      full      --bodyviewcheck --frame earth --chunks fixture:straight --bodies E:/UnitSportSwitzerland/planets
+src/World/Moon/ServerColonies     net    tools/colonynetcheck.sh
+src/World/Moon/ColonyDoors        net    tools/colonynetcheck.sh
+src/World/Moon/ColonyNetProbe     net    tools/colonynetcheck.sh
 src/World/Bodies/SkyOrder      full      --skyordercheck --frame earth --chunks fixture:straight --bodies E:/UnitSportSwitzerland/planets
 shaders/common/sky_cover      full      --skyordercheck --frame earth --chunks fixture:straight --bodies E:/UnitSportSwitzerland/planets
 shaders/common/body_globe     full      --skyordercheck --frame earth --chunks fixture:straight --bodies E:/UnitSportSwitzerland/planets
@@ -1501,3 +1527,10 @@ src/World/Bodies/UfoMoonCheck  full   --ufomooncheck --frame earth --chunks fixt
 src/Player/Ufo                 full   --ufomooncheck --frame earth --chunks fixture:straight
 src/World/Bodies/Ring          full   --ringcheck --frame earth --chunks fixture:straight
 src/World/Bodies/SaturnRings   full   --ringcheck --frame earth --chunks fixture:straight
+# #2228 (Ontario P5b): stop signs, turn order and turns on red on the Ontario junction course (RoadGen + web sim + 3 probes)
+src/World/Rules/JunctionTurns      full  tools/ontario-course.sh
+src/World/LaneGraph.Turns          full  tools/ontario-course.sh
+src/World/Traffic.RedTurnHint      full  tools/ontario-course.sh
+tools/traffic-web/src/sim/turns    full  tools/ontario-course.sh
+tools/RoadGen/Design/examples/ontario-junctions full tools/ontario-course.sh
+src/Core/RegionTravelCheck full  --regiontravelcheck London

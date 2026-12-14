@@ -367,6 +367,24 @@ public partial class ControlsHelp : CanvasLayer
             new("Work: run the boom out / in (hold)", Keys: "{shift_up} / {shift_down}", Pad: "RB / LB"),
             new("Work: tilt the forks back / down (hold)", Keys: "{arm_bucket_curl} / {arm_bucket_dump}", Pad: "right stick ← →"),
         }),
+        ("Train (#71)", new Row[]
+        {
+            new("Controller lever: power notches up / brake notches (it stays where it is left)", Keys: "{throttle} / {brake}", Pad: "{throttle} / {brake}"),
+            new("Emergency brake", PlayerInput.Jump),
+            new("Next facing switch: left / right (again: straight)", Keys: "{move_left} / {move_right}", Pad: "{move_left} / {move_right}"),
+            new("Reverser: forward / back, standing", Keys: "{shift_up} / {shift_down}", Pad: "{shift_up} / {shift_down}"),
+            new("Doors, standing", PlayerInput.CarDoor),
+            new("Horn (hold): the high tone, then the low", PlayerInput.Horn),
+            new("Standing at a platform: take the soonest timetabled trip leaving it; in service, twice: end it (VR: the desk's service button)", PlayerInput.EngineToggle),
+            new("Answer the deadman (any control does too)", PlayerInput.TuckBoost),
+            new("Cab view (chase, cab with your body, cab without)", PlayerInput.CameraToggle),
+        }),
+        ("Riding a timetabled bus or tram (#2105)", new Row[]
+        {
+            new("Walk aboard by an open door at its stop; E at a seat sits, E again stands", PlayerInput.InteractMount),
+            new("Ask for the next stop, seated (standing: E or G at a pole's button)", PlayerInput.RequestStop),
+            new("A door's button reopens it during the stop", PlayerInput.CarDoor),
+        }),
         ("Paddle steamer", new Row[]
         {
             new("Telegraph: one step ahead / astern (FULL ASTERN .. STOP .. FULL AHEAD)", Keys: "{move_forward} / {move_back}", Pad: "{move_forward} up / down"),

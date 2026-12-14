@@ -86,7 +86,7 @@ public sealed class ChatCompleter
         ("stadium", false, true, "[list [stadium | arena | openair] | <name | town | #n>]", "Travel", "the venues: what plays there, go to one"),
         ("tpa", false, false, "<player>", "Travel", "ask to go to a player"),
         ("tphere", false, false, "<player>", "Travel", "ask a player over"),
-        ("tp", true, true, "<player> | <E> <N>", "Travel", "go to a player or an LV95 point"),
+        ("tp", true, true, "<player> | <E> <N> | <lat> <lon>", "Travel", "go to a player, an LV95 point or a latitude and longitude"),
         ("bring", true, false, "<player>", "Travel", "bring a player to you"),
         ("tpall", true, false, "<town>", "Travel", "send everyone to a town"),
         ("orbit", true, true, "<km>", "Travel", "your UFO onto a circular orbit, 100 km up and more"),
@@ -120,7 +120,7 @@ public sealed class ChatCompleter
         ("invites", false, false, "", "Activities", "invites open to you and from you"),
         ("accept", false, false, "[player | kind | #id]", "Activities", "accept an invite"),
         ("decline", false, false, "[player | kind | #id]", "Activities", "turn an invite down"),
-        ("concert", false, true, "join | host [seed] | release | status | song [list | next | prev | <n | title> | stop | play | auto] | cue <go | section | fx ...> | input artnet|sacn|osc|all [on|off] | patch | debug | export | import <file> | rigs | videos | xchange | view | camera", "Concerts & media", "go to a hosted show, host one, run it"),
+        ("concert", false, true, "join | host [seed] | release | status | song [list | next | prev | <n | title> | stop | play | auto] | cue <go | section | fx ...> | input artnet|sacn|osc|all [on|off] | patch | debug | export | import <file> | rigs | videos | xchange | view | camera | desk", "Concerts & media", "go to a hosted show, host one, run it"),
         ("cd", false, true, "[analysis | reanalyse [stale | all | <id>]]", "Concerts & media", "the CDs' music analysis"),
         ("clip", false, true, "start <name> [seconds] [delay] | stop", "Concerts & media", "record a clip"),
         ("clear", false, true, "[player]", "Items & money", "empty an inventory (cash kept)"),
@@ -263,8 +263,8 @@ public sealed class ChatCompleter
                 string sub = words.Length > 1 ? words[1].ToLowerInvariant() : "";
                 options = argIndex switch
                 {
-                    0 => ["join", "host", "release", "status", "song", "cue", "input", "patch", "debug", "export", "import", "rigs", "videos", "xchange", "view", "ndi", "snap", "camera"],
-                    1 when sub == "song" => ["list", "next", "prev", "restart", "stop", "play", "auto"],
+                    0 => ["join", "host", "release", "status", "song", "cue", "input", "patch", "debug", "export", "import", "rigs", "videos", "xchange", "view", "ndi", "snap", "camera", "desk", "volume"],
+                    1 when sub == "song" => ["list", "library", "next", "prev", "restart", "seek", "up", "down", "add", "remove", "shuffle", "stop", "play", "pa", "auto"],
                     1 when sub == "camera" => ["take", "leave", "list"],
                     1 when sub == "cue" => ["go", "calm", "groove", "chorus", "peak", "blackout", "release", "bpm", "master", "flames", "co2", "confetti", "gerbs", "pyro", "camera"],
                     1 when sub == "input" => ["artnet", "sacn", "osc", "all", "status"],

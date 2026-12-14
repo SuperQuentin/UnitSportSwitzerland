@@ -183,6 +183,11 @@ public partial class PlayerInput : Node
     public const string Tune = "tune";
     /// <summary>Open or shut a parked car's door without getting in (on foot beside it; never from the seat).</summary>
     public const string CarDoor = "car_door";
+    /// <summary>
+    /// Seated aboard a timetabled bus or tram (#2105 B2): ask for the next stop (G / pad X, as a door's button; standing, E or G at a
+    /// pole's button; VR: the hand on the button).
+    /// </summary>
+    public const string RequestStop = "request_stop";
     /// <summary>The travel picker (<see cref="Player.RideUi"/>): mounts, equipment and, for an admin, vehicles.</summary>
     public const string RideMenu = "ride_menu";
     /// <summary>
@@ -780,6 +785,8 @@ public partial class PlayerInput : Node
         // a door is a tap beside a car.
         Bind(Tune, Keys(Key.T), Button(JoyButton.DpadDown));
         Bind(CarDoor, Keys(Key.G), Button(JoyButton.X));
+        // seated aboard a timetabled bus or tram (#2105 B2): the stop button by the seat; G / X has no door to work there
+        Bind(RequestStop, Keys(Key.G), Button(JoyButton.X));
         Bind(Help, Keys(Key.F1));
         Bind(DebugMenu, Keys(Key.F9));
         // F5 is free everywhere: the quick-save key of other games, and this keeps the last minutes

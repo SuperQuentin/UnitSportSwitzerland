@@ -86,6 +86,8 @@ public sealed class RoadExtractor
     {
         "objektart", "kunstbaute", "anzahl_spuren", "verkehrsmittel",
         "zahnradbahn", "standseilbahn", "ausser_betrieb", "auf_strasse",
+        // #2063: the row's key for the OSM rail overlay, and TLM's siding flag (a track's role where OSM gives none)
+        "uuid", "anschlussgleis",
     };
 
     /// <summary>Aerial ropeways carry only the type and the geometry.</summary>
@@ -94,9 +96,19 @@ public sealed class RoadExtractor
     /// <summary><c>verlauf</c> says whether the channel is on the surface or in a pipe.</summary>
     private static readonly string[] WaterColumns = { "objektart", "verlauf" };
 
-    private readonly string _gpkgPath;
+    private readonly string? _gpkgPath;
     private readonly HashSet<string> _cycleUuids = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _mtbUuids = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A line from a source other than swissTLM3D (#2217, OSM's ways outside Switzerland): on the space's plane, its heights
+    /// above sea level used only where it is a structure (bridge, tunnel), keyed for its overlay row like a TLM line.
+    /// </summary>
+    public sealed record SourceLine(GeoPackageReader.Polyline Line, RoadClass Cls, RoadSurface Surface, RoadFlags Flags,
+        float Width, RoadAttributes Attr, string Uuid, int Part);
+
+    /// <summary>An extractor of other sources' lines alone (no swissTLM3D, #2217).</summary>
+    public RoadExtractor() { }
 
     public RoadExtractor(string gpkgPath, string? routeKeysPath)
     {
@@ -127,9 +139,9 @@ public sealed class RoadExtractor
     /// work frame's leaves. Its ground (<see cref="IRoadSpace{TTile}.Ground"/>) returns the terrain altitude at a
     /// plane position, or null where there is none (the road keeps its TLM Z when a whole piece has none).
     /// </summary>
-    public Extraction<TTile> Extract<TTile>(IRoadSpace<TTile> space) where TTile : struct, IEquatable<TTile>
+    public Extraction<TTile> Extract<TTile>(IRoadSpace<TTile> space, IReadOnlyList<SourceLine>? lines = null) where TTile : struct, IEquatable<TTile>
     {
-        var pass = new Extraction<TTile>(this, space);
+        var pass = new Extraction<TTile>(this, space, lines);
         pass.Run();
         return pass;
     }
@@ -144,9 +156,12 @@ public sealed class RoadExtractor
         private readonly IRoadSpace<TTile> _space;
         private readonly Func<double, double, double?> _heightOf;
 
-        internal Extraction(RoadExtractor owner, IRoadSpace<TTile> space)
+        private readonly IReadOnlyList<SourceLine>? _lines;
+
+        internal Extraction(RoadExtractor owner, IRoadSpace<TTile> space, IReadOnlyList<SourceLine>? lines = null)
         {
             _owner = owner;
+            _lines = lines;
             _space = space;
             _heightOf = space.Ground.Sample;
         }
@@ -209,21 +224,27 @@ public sealed class RoadExtractor
             Tiles = result;
             if (tiles.Count == 0) return result;
 
-            // lines look at their neighbours (bridge ends, tunnel portals), hence the ring
-            var region = _space.Lv95Region(TileRegion.RingM);
-
             _pending.Clear();
             SourceKeys.Clear();
             foreach (var t in tiles) SourceKeys[t] = new List<RawRoads.Key?>();
             _structureEnds.Clear();
             _structureEndCount.Clear();
 
-            using var conn = GeoPackageReader.Open(_owner._gpkgPath);
-            ExtractRoads(conn, region);
-            ExtractRailways(conn, region);
-            ExtractAerial(conn, region);
-            ExtractWatercourses(conn, region);
-            ExtractDefences(conn, region);
+            if (_owner._gpkgPath is { } gpkg)
+            {
+                // lines look at their neighbours (bridge ends, tunnel portals), hence the ring
+                var region = _space.Lv95Region(TileRegion.RingM);
+                using var conn = GeoPackageReader.Open(gpkg);
+                ExtractRoads(conn, region);
+                ExtractRailways(conn, region);
+                ExtractAerial(conn, region);
+                ExtractWatercourses(conn, region);
+                ExtractDefences(conn, region);
+            }
+            // other sources' lines (#2217), after TLM's: the same drape, structure ends, portals and keys
+            foreach (var l in _lines ?? [])
+                if (l.Line.Count >= 2)
+                    _pending.Add(new PendingLine(l.Line, l.Cls, l.Surface, l.Flags, l.Width, l.Attr, l.Uuid, l.Part));
 
             // Where a deck or bore ends, note the height it ends at. The approach road is a
             // separate TLM feature, so this is the only way it can learn what to ramp up to —
@@ -360,8 +381,9 @@ public sealed class RoadExtractor
 
                 // auf_strasse: the track runs in a street (#124); the network stage embeds it
                 var attrFlags = IsTrue(Str(reader, 7)) ? RoadAttrFlags.OnStreet : RoadAttrFlags.None;
+                var more = IsTrue(Str(reader, 9)) ? RoadAttrFlags2.RailSiding : RoadAttrFlags2.None;
                 Collect(reader, RoadClass.Railway, RoadSurface.Unknown, flags, width,
-                    new RoadAttributes(Flags: attrFlags, Layer: RoadFormat.LayerFor(null, flags)));
+                    new RoadAttributes(Flags: attrFlags, Layer: RoadFormat.LayerFor(null, flags), More: more), uuid: Str(reader, 8));
             }
         }
 

@@ -1,0 +1,11 @@
+<!--
+  #2088: what a trimmed host (the browser's RoadGen, tools/RoadGenWasm) may leave out of this assembly. Read by the trimmer
+  only; an untrimmed build (the game, the tools) keeps everything. A host turns a feature off with
+  <RuntimeHostConfigurationOption Include="<feature>" Value="false" Trim="true" />.
+-->
+<linker>
+  <!-- the EGM2008 geoid grid (1.7 MB, Egm2008.cs): only the cube leaves read it; without it Egm2008.Available is false -->
+  <assembly fullname="TerrainFormat" feature="UnitSport.Terrain.Format.Egm2008.IsSupported" featurevalue="false">
+    <resource name="egm2008_15min.gz" action="remove" />
+  </assembly>
+</linker>

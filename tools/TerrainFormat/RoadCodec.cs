@@ -56,6 +56,30 @@ public static class RoadCodec
     /// <summary>#1110: gantries with lane signs over approaches, their heads embedded where lit (<see cref="SignGantry"/>).</summary>
     public static readonly uint TagGantries = FourCC("GNTY");
 
+    /// <summary>#2063: per-track rail attributes (<see cref="RoadRail"/>).</summary>
+    public static readonly uint TagRail = FourCC("RATR");
+
+    /// <summary>#2231: the control at segment ends where they meet a junction (<see cref="RoadEndControl"/>): stops, first to arrive, turn on red, timed bans.</summary>
+    public static readonly uint TagJunctionControl = FourCC("JCTL");
+
+    /// <summary>#2242: the street names on the tile's name blades (<see cref="RoadTile.Names"/>).</summary>
+    public static readonly uint TagNames = FourCC("STNM");
+
+    /// <summary>#2063 phase 4: switches, crossings and buffer stops (<see cref="RoadSwitch"/>).</summary>
+    public static readonly uint TagSwitches = FourCC("RNOD");
+
+    /// <summary>#2063 phase 5: railway stations (<see cref="RoadStation"/>).</summary>
+    public static readonly uint TagStations = FourCC("RSTN");
+
+    /// <summary>#2063 phase 5: railway platforms (<see cref="RoadPlatform"/>).</summary>
+    public static readonly uint TagPlatforms = FourCC("RPLT");
+
+    /// <summary>#2063 phase 6: railway signals (<see cref="RailSignal"/>).</summary>
+    public static readonly uint TagRailSignals = FourCC("RSIG");
+
+    /// <summary>#2196: motorway signs round the interchanges (<see cref="MotorwaySign"/>).</summary>
+    public static readonly uint TagMotorwaySigns = FourCC("MWSG");
+
     private static uint FourCC(string s) => BitConverter.ToUInt32(Encoding.ASCII.GetBytes(s));
 
     /// <param name="legacySections">Write the pre-#116b ATTR and PANT payloads (format self-check only).</param>
@@ -190,6 +214,22 @@ public static class RoadCodec
             sections.Add((TagOverheads, Section(s => SignalOverhead.Write(s, tile.Signals))));
         if (tile.Signals.Any(s => s.Gantries.Count > 0))
             sections.Add((TagGantries, Section(s => SignGantry.Write(s, tile.Signals))));
+        if (tile.Segments.Any(x => x.Rail is not null))
+            sections.Add((TagRail, Section(s => RoadRail.Write(s, tile.Segments))));
+        if (tile.Segments.Any(x => x.Attributes.StartControl is not null || x.Attributes.EndControl is not null))
+            sections.Add((TagJunctionControl, Section(s => RoadEndControl.Write(s, tile.Segments))));
+        if (tile.Switches.Count > 0)
+            sections.Add((TagSwitches, Section(s => RoadSwitch.Write(s, tile.Switches))));
+        if (tile.Stations.Count > 0)
+            sections.Add((TagStations, Section(s => RoadStation.Write(s, tile.Stations))));
+        if (tile.Platforms.Count > 0)
+            sections.Add((TagPlatforms, Section(s => RoadPlatform.Write(s, tile.Platforms))));
+        if (tile.RailSignals.Count > 0)
+            sections.Add((TagRailSignals, Section(s => RailSignal.Write(s, tile.RailSignals))));
+        if (tile.MotorwaySigns.Count > 0)
+            sections.Add((TagMotorwaySigns, Section(s => MotorwaySign.Write(s, tile.MotorwaySigns))));
+        if (tile.Names.Count > 0)
+            sections.Add((TagNames, Section(s => WriteNames(s, tile.Names))));
 
         w.Write((uint)sections.Count);
         foreach (var (tag, payload) in sections)
@@ -263,6 +303,8 @@ public static class RoadCodec
         List<(int Paint, int Segment)>? references = null;
         List<RoadTransition.Raw>? transitions = null;
         List<RoadJunctionPath.Raw>? junctionPaths = null;
+        RoadRail?[]? rails = null;
+        List<(int Segment, bool AtEnd, RoadEndControl Control)>? controls = null;
         var tile = new RoadTile
         {
             Id = id, Segments = new List<RoadSegment>((int)count), Junctions = junctions,
@@ -409,6 +451,46 @@ public static class RoadCodec
                     junctionPaths = RoadJunctionPath.Read(r);
                     if (junctionPaths is null) input.Position = end;   // a newer section version: skipped whole
                 }
+                else if (tag == TagSwitches)
+                {
+                    if (RoadSwitch.Read(r, (int)count) is { } switches) tile.Switches.AddRange(switches);
+                    else input.Position = end;   // a newer section version: skipped whole
+                }
+                else if (tag == TagStations)
+                {
+                    if (RoadStation.Read(r) is { } stations) tile.Stations.AddRange(stations);
+                    else input.Position = end;   // a newer section version: skipped whole
+                }
+                else if (tag == TagPlatforms)
+                {
+                    if (RoadPlatform.Read(r, (int)count) is { } platforms) tile.Platforms.AddRange(platforms);
+                    else input.Position = end;   // a newer section version: skipped whole
+                }
+                else if (tag == TagMotorwaySigns)
+                {
+                    if (MotorwaySign.Read(r) is { } motorwaySigns) tile.MotorwaySigns.AddRange(motorwaySigns);
+                    else input.Position = end;   // a newer section version: skipped whole
+                }
+                else if (tag == TagRailSignals)
+                {
+                    if (RailSignal.Read(r, (int)count) is { } signals) tile.RailSignals.AddRange(signals);
+                    else input.Position = end;   // a newer section version: skipped whole
+                }
+                else if (tag == TagNames)
+                {
+                    if (ReadNames(r) is { } names) tile.Names.AddRange(names);
+                    else input.Position = end;   // a newer section version: skipped whole
+                }
+                else if (tag == TagJunctionControl)
+                {
+                    controls = RoadEndControl.Read(r);
+                    if (controls is null) input.Position = end;   // a newer section version: skipped whole
+                }
+                else if (tag == TagRail)
+                {
+                    rails = RoadRail.Read(r, (int)count);
+                    if (rails is null) input.Position = end;   // a newer section version: skipped whole
+                }
                 else if (tag == TagParking)
                 {
                     if (ParkingBay.Read(r) is { } bays) tile.Parking.AddRange(bays);
@@ -420,6 +502,13 @@ public static class RoadCodec
             }
         }
 
+        // junction control (#2231) onto its segments' attributes
+        if (controls is not null && attributes is not null)
+            foreach (var (si, atEnd, control) in controls)
+            {
+                if (si >= attributes.Length) throw new InvalidDataException($"JCTL on segment {si} of {attributes.Length}");
+                attributes[si] = atEnd ? attributes[si] with { EndControl = control } : attributes[si] with { StartControl = control };
+            }
         for (int i = 0; i < raw.Count; i++)
         {
             var (cls, surface, flags, width, points) = raw[i];
@@ -428,6 +517,7 @@ public static class RoadCodec
                 Class = cls, Surface = surface, Flags = flags, Width = width, Points = points,
                 Attributes = attributes is null ? default
                     : (tile.Flags & RoadTileFlags.Bikes) != 0 ? attributes[i] : WithoutBikes(attributes[i]),
+                Rail = rails?[i],
             });
         }
         if (references is not null)
@@ -592,12 +682,14 @@ public static class RoadCodec
     {
         var index = new Dictionary<RoadAttributes, int>();
         var order = new List<RoadAttributes>();
+        // the end controls (#2231) are JCTL's, not the record's: segments differing only there share it
+        static RoadAttributes Key(RoadAttributes a) => a.StartControl is null && a.EndControl is null ? a : a with { StartControl = null, EndControl = null };
         foreach (var seg in tile.Segments)
-            if (index.TryAdd(seg.Attributes, order.Count)) order.Add(seg.Attributes);
+            if (index.TryAdd(Key(seg.Attributes), order.Count)) order.Add(Key(seg.Attributes));
         s.Write7BitEncodedInt(order.Count);
         s.Write((byte)RoadAttributes.RecordSize);
         foreach (var a in order) WriteAttributes(s, a);
-        foreach (var seg in tile.Segments) s.Write7BitEncodedInt(index[seg.Attributes]);
+        foreach (var seg in tile.Segments) s.Write7BitEncodedInt(index[Key(seg.Attributes)]);
     }
 
     private readonly record struct PaintStyle(PaintShape Shape, PaintType Type, byte Variant, uint Rgba, float Width, float Dash, float Gap);
@@ -718,17 +810,22 @@ public static class RoadCodec
 
     private static void WriteAttributes(BinaryWriter w, RoadAttributes a)
     {
-        w.Write((ushort)a.Flags);
+        // #1107: a bus lane's travel as two flag bits (only where it is not the side's usual way), its width in the pad word
+        var flags = a.Flags & ~(RoadAttrFlags.BusLeftAlong | RoadAttrFlags.BusRightAgainst);
+        if (a.Left.HasBusLane && a.Left.BusTravel > 0) flags |= RoadAttrFlags.BusLeftAlong;
+        if (a.Right.HasBusLane && a.Right.BusTravel < 0) flags |= RoadAttrFlags.BusRightAgainst;
+        w.Write((ushort)flags);
         w.Write(a.OneWay);
         w.Write(a.Layer);
         w.Write(a.LanesForward);
         w.Write(a.LanesBackward);
         w.Write(a.Priority);
-        w.Write((byte)0);
+        w.Write((byte)a.More);   // #1107: the pad byte older readers skip
         w.Write(a.WidthCm);
         WriteSide(w, a.Left);
         WriteSide(w, a.Right);
-        w.Write((ushort)0);
+        // the pad word older readers skip: each side's bus lane width (#1107), 0 = none
+        w.Write((ushort)((a.Left.HasBusLane ? a.Left.BusDm : 0) | (a.Right.HasBusLane ? a.Right.BusDm : 0) << 8));
         // #120: each side's shift off the ribbon's edge, after the 24 B older readers stop at
         w.Write(a.Left.ShiftStartCm); w.Write(a.Left.ShiftEndCm);
         w.Write(a.Right.ShiftStartCm); w.Write(a.Right.ShiftEndCm);
@@ -750,11 +847,18 @@ public static class RoadCodec
         var flags = (RoadAttrFlags)r.ReadUInt16();
         sbyte oneWay = r.ReadSByte(), layer = r.ReadSByte();
         byte fwd = r.ReadByte(), bwd = r.ReadByte(), priority = r.ReadByte();
-        r.ReadByte();
+        var more = (RoadAttrFlags2)r.ReadByte();
         ushort width = r.ReadUInt16();
         var left = ReadSide(r);
         var right = ReadSide(r);
-        r.ReadUInt16();
+        ushort bus = r.ReadUInt16();
+        if (bus != 0)
+        {
+            byte leftBus = (byte)(bus & 0xFF), rightBus = (byte)(bus >> 8);
+            if (leftBus > 0) left = left with { BusDm = leftBus, BusTravel = (sbyte)((flags & RoadAttrFlags.BusLeftAlong) != 0 ? 1 : -1) };
+            if (rightBus > 0) right = right with { BusDm = rightBus, BusTravel = (sbyte)((flags & RoadAttrFlags.BusRightAgainst) != 0 ? -1 : 1) };
+        }
+        flags &= ~(RoadAttrFlags.BusLeftAlong | RoadAttrFlags.BusRightAgainst);
         int read = RoadAttributes.BaseRecordSize;
         if (recordSize >= RoadAttributes.RecordSize)
         {
@@ -763,7 +867,7 @@ public static class RoadCodec
             read = RoadAttributes.RecordSize;
         }
         Skip(r, recordSize - read);
-        return new RoadAttributes(flags, oneWay, layer, fwd, bwd, priority, width, left, right);
+        return new RoadAttributes(flags, oneWay, layer, fwd, bwd, priority, width, left, right, more);
     }
 
     /// <summary>A record from before #120: OSM's cycleway tags, never planned, are not drawn (<see cref="RoadTileFlags.Bikes"/>).</summary>
@@ -812,5 +916,29 @@ public static class RoadCodec
     private static void Skip(BinaryReader r, int n)
     {
         if (n > 0 && r.ReadBytes(n).Length != n) throw new EndOfStreamException();
+    }
+
+    private const byte NamesVersion = 1;
+
+    /// <summary><c>STNM</c> (#2242): <c>version u8, count varint</c>, each name a varint byte count and its UTF-8.</summary>
+    private static void WriteNames(BinaryWriter w, List<string> names)
+    {
+        w.Write(NamesVersion);
+        w.Write7BitEncodedInt(names.Count);
+        foreach (var name in names)
+        {
+            var bytes = System.Text.Encoding.UTF8.GetBytes(name);
+            w.Write7BitEncodedInt(bytes.Length);
+            w.Write(bytes);
+        }
+    }
+
+    private static List<string>? ReadNames(BinaryReader r)
+    {
+        if (r.ReadByte() != NamesVersion) return null;
+        int n = r.Read7BitEncodedInt();
+        var names = new List<string>(n);
+        for (int i = 0; i < n; i++) names.Add(System.Text.Encoding.UTF8.GetString(r.ReadBytes(r.Read7BitEncodedInt())));
+        return names;
     }
 }

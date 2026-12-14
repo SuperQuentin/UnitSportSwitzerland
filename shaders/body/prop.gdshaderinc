@@ -23,6 +23,8 @@ uniform vec3 fog_color : source_color = vec3(0.72, 0.78, 0.86);
 uniform float flicker = 1.0;
 // an imported 3D file's texture (#973, ConcertRig.Objects), times the vertex colour; small and
 // nearest-filtered, the PS1 look. Unset (every other prop) it is white and changes nothing.
+// a whole mesh's glow when it is no MultiMesh (#2252: the street lamps baked per tile), added to INSTANCE_CUSTOM.y's
+uniform float glow_base = 0.0;
 uniform sampler2D albedo_texture : source_color, filter_nearest, repeat_enable, hint_default_white;
 
 varying vec3 world_pos;
@@ -32,7 +34,7 @@ varying float glow_gain;
 void vertex() {
     world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     seed = INSTANCE_CUSTOM.x;
-    glow_gain = INSTANCE_CUSTOM.y;
+    glow_gain = INSTANCE_CUSTOM.y + glow_base;
     POSITION = retro_snap(CURVED_CLIP(PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0), world_pos));
 }
 

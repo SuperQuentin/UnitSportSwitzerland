@@ -45,9 +45,25 @@ public partial class ThermalCues : Node3D
         speck.Material = new StandardMaterial3D
         {
             AlbedoColor = tint,
+            // a round, soft-edged speck, so a far one reads as a mote of dust, not a tile
+            AlbedoTexture = new GradientTexture2D
+            {
+                Width = 32, Height = 32, Fill = GradientTexture2D.FillEnum.Radial,
+                FillFrom = new Vector2(0.5f, 0.5f), FillTo = new Vector2(1f, 0.5f),
+                Gradient = new Gradient
+                {
+                    Offsets = [0f, 0.55f, 1f],
+                    Colors = [Colors.White, Colors.White, new Color(1f, 1f, 1f, 0f)],
+                },
+            },
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
+            // a speck is a pilot's cue seen from tens of metres off: one drifting past a street-level camera
+            // filled the view as a flat 1.2 m cream square (Dec 14 2026), so specks fade in from 15 to 60 m
+            DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelAlpha,
+            DistanceFadeMinDistance = 15f,
+            DistanceFadeMaxDistance = 60f,
         };
         var cloud = new SphereMesh { Radius = 40f, Height = 36f, RadialSegments = 10, Rings = 5 };
         var cloudMaterial = new StandardMaterial3D

@@ -47,7 +47,7 @@ public class TramTests
     {
         var plan = Crossroads(SignalMoves.Through, SignalMoves.Through);
         Assert.Empty(plan.Validate());
-        var trams = Enumerable.Range(0, plan.Groups.Count).Where(g => plan.Groups[g].Kind == SignalGroupKind.Tram).ToList();
+        var trams = Enumerable.Range(0, plan.Groups.Count).Where(g => plan.Groups[g].Kind == SignalGroupKind.Transit).ToList();
         Assert.Equal(2, trams.Count);
         var conflicts = plan.Conflicts();
         foreach (int t in trams)
@@ -69,7 +69,7 @@ public class TramTests
     {
         var plan = Crossroads(SignalMoves.Left, SignalMoves.None);
         Assert.Empty(plan.Validate());
-        int tram = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Tram);
+        int tram = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Transit);
         int oncoming = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Car && g.Arm == 2);
         Assert.Equal(SignalPlan.Conflict.Hard, plan.Conflicts()[tram, oncoming]);
         Assert.Contains(plan.Groups[tram].Intervals, iv => iv.Aspect == SignalAspect.Green);
@@ -80,7 +80,7 @@ public class TramTests
     {
         var plan = Crossroads(SignalMoves.None, SignalMoves.Through);
         var conflicts = plan.Conflicts();
-        int tram = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Tram);
+        int tram = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Transit);
         // the east approach's main lane (its lefts in a pocket here: build one without)
         var shared = SignalPlan.Build(
         [
@@ -90,7 +90,7 @@ public class TramTests
             new SignalArm(-Math.PI / 2, true, true),
         ], 7);
         int car = shared.Groups.FindIndex(g => g.Kind == SignalGroupKind.Car && g.Arm == 0);
-        int t2 = shared.Groups.FindIndex(g => g.Kind == SignalGroupKind.Tram);
+        int t2 = shared.Groups.FindIndex(g => g.Kind == SignalGroupKind.Transit);
         Assert.Equal(SignalPlan.Conflict.Permissive, shared.Conflicts()[car, t2]);
         // at a point: the car's left path across the tram's straight way (tile-local x, y, z)
         float[] left = [10, 0, 3, 0, 0, 3, -2, 0, 0, -3, 0, -15];
@@ -120,7 +120,7 @@ public class TramTests
                 new SignalArm(-Math.PI / 2, true, true, Pedestrians: true, TramMoves: moves),
             ], 3);
             Assert.Empty(plan.Validate());
-            Assert.All(plan.Groups.Where(g => g.Kind == SignalGroupKind.Tram), g => Assert.Contains(g.Intervals, iv => iv.Aspect == SignalAspect.Green));
+            Assert.All(plan.Groups.Where(g => g.Kind == SignalGroupKind.Transit), g => Assert.Contains(g.Intervals, iv => iv.Aspect == SignalAspect.Green));
         }
     }
 
@@ -141,7 +141,7 @@ public class TramTests
         // the user: "a short leading signal (1 sec)"
         var plan = Crossroads(SignalMoves.Through, SignalMoves.None);
         Assert.Empty(plan.Validate());
-        int tram = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Tram);
+        int tram = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Transit);
         int car = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Car && g.Arm == 0);
         var trams = Starts(plan, tram);
         foreach (float s in Starts(plan, car).Where(s => trams.Any(t => Ahead(plan, s, t) < 5)))
@@ -160,7 +160,7 @@ public class TramTests
             new SignalArm(-Math.PI / 2, true, true),
         ], 7);
         Assert.Empty(plan.Validate());
-        int tram = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Tram);
+        int tram = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Transit);
         int oncoming = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Car && g.Arm == 0);
         var trams = Starts(plan, tram);
         var cars = Starts(plan, oncoming);
@@ -174,7 +174,7 @@ public class TramTests
         // the user: one head per direction, its arrow on its plate
         var plan = Crossroads(SignalMoves.Left | SignalMoves.Through, SignalMoves.None);
         Assert.Empty(plan.Validate());
-        var trams = plan.Groups.Where(g => g.Kind == SignalGroupKind.Tram).ToList();
+        var trams = plan.Groups.Where(g => g.Kind == SignalGroupKind.Transit).ToList();
         Assert.Equal([SignalMoves.Left, SignalMoves.Through], trams.Select(g => g.Moves));
         Assert.All(trams, g => Assert.Contains(g.Intervals, iv => iv.Aspect == SignalAspect.Green));
     }
@@ -186,8 +186,8 @@ public class TramTests
         // east branching straight on and left: the straight tram goes with its cars while the left one still waits for the
         // oncoming cars, so there is a time with through on go and left on stop
         var plan = Crossroads(SignalMoves.Left | SignalMoves.Through, SignalMoves.None);
-        int through = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Tram && g.Moves == SignalMoves.Through);
-        int left = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Tram && g.Moves == SignalMoves.Left);
+        int through = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Transit && g.Moves == SignalMoves.Through);
+        int left = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Transit && g.Moves == SignalMoves.Left);
         Assert.True(through >= 0 && left >= 0 && through != left);
         Assert.Equal(plan.Groups[through].Arm, plan.Groups[left].Arm);
         Assert.Contains(plan.Groups[left].Intervals, iv => iv.Aspect == SignalAspect.Green);
@@ -217,7 +217,7 @@ public class TramTests
                 new SignalArm(-Math.PI / 2, true, true, Pedestrians: true, SpeedKmh: kmh),
             ], 1105, tramTHead: romandy);
             Assert.Empty(plan.Validate());
-            int tram = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Tram);
+            int tram = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Transit);
             int car = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Car && g.Arm == 0);
             float Amber(int g) => plan.Groups[g].Intervals.Where(iv => iv.Aspect == SignalAspect.Amber).Sum(iv => iv.To - iv.From);
             Assert.Equal(amber, Amber(tram), 0.05f);
@@ -242,7 +242,7 @@ public class TramTests
                 new SignalArm(-Math.PI / 2, true, true, Pedestrians: true),
             ], 1105, tramTHead: romandy);
             Assert.Equal(romandy, plan.TramTHead);
-            var tram = plan.Groups.First(g => g.Kind == SignalGroupKind.Tram);
+            var tram = plan.Groups.First(g => g.Kind == SignalGroupKind.Transit);
             float redAmber = tram.Intervals.Where(iv => iv.Aspect == SignalAspect.RedAmber).Sum(iv => iv.To - iv.From);
             Assert.Equal(romandy ? SignalPlan.TramRedAmberT : 2f, redAmber, 0.05f);
         }
@@ -319,9 +319,9 @@ public class TramTests
         var conflicts = plan.Conflicts();
         for (int arm = 0; arm <= 2; arm += 2)
         {
-            int tram = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Tram && g.Arm == arm);
+            int tram = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Transit && g.Arm == arm);
             int car = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Car && g.Arm == arm);
-            Assert.Equal(-1, plan.Groups[tram].TramSide);
+            Assert.Equal(-1, plan.Groups[tram].TransitSide);
             Assert.Equal(SignalPlan.Conflict.Permissive, conflicts[tram, car]);
             bool together = false;
             for (double s = 0.05; s < plan.Cycle; s += 0.1)
@@ -336,7 +336,7 @@ public class TramTests
         var plan = Reserved(leftPockets: true);
         Assert.Empty(plan.Validate());
         var conflicts = plan.Conflicts();
-        int tram = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Tram && g.Arm == 0);
+        int tram = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.Transit && g.Arm == 0);
         int arrow = plan.Groups.FindIndex(g => g.Kind == SignalGroupKind.LeftArrow && g.Arm == 0);
         Assert.Equal(SignalPlan.Conflict.Hard, conflicts[tram, arrow]);
         for (double s = 0.05; s < plan.Cycle; s += 0.1)
@@ -349,7 +349,7 @@ public class TramTests
             new SignalArm(Math.PI, true, true, LeftPocket: true, Rank: 2),
             new SignalArm(-Math.PI / 2, true, true),
         ], 1161);
-        int t2 = street.Groups.FindIndex(g => g.Kind == SignalGroupKind.Tram);
+        int t2 = street.Groups.FindIndex(g => g.Kind == SignalGroupKind.Transit);
         int a2 = street.Groups.FindIndex(g => g.Kind == SignalGroupKind.LeftArrow && g.Arm == 0);
         Assert.Equal(SignalPlan.Conflict.None, street.Conflicts()[t2, a2]);
     }
@@ -438,15 +438,15 @@ public class TramTests
         Assert.Equal(9f, plan.CrossingOf(middle));
         var conflicts = plan.Conflicts();
         // the eastbound trams entering by its arm and the westbound ones leaving by its twin
-        foreach (int tram in Enumerable.Range(0, plan.Groups.Count).Where(g => plan.Groups[g].Kind == SignalGroupKind.Tram))
+        foreach (int tram in Enumerable.Range(0, plan.Groups.Count).Where(g => plan.Groups[g].Kind == SignalGroupKind.Transit))
             Assert.Equal(SignalPlan.Conflict.Hard, conflicts[middle, tram]);
-        Assert.All(Enumerable.Range(0, plan.Groups.Count).Where(g => plan.Groups[g].Kind != SignalGroupKind.Tram),
+        Assert.All(Enumerable.Range(0, plan.Groups.Count).Where(g => plan.Groups[g].Kind != SignalGroupKind.Transit),
             g => Assert.NotEqual(SignalPlan.Conflict.Hard, conflicts[middle, g]));
         // green while the trams are red, never with them
         Assert.Contains(plan.Groups[middle].Intervals, iv => iv.Aspect == SignalAspect.Green);
         for (double t = 0.05; t < plan.Cycle; t += 0.1)
             if (plan.State(middle, t) == SignalAspect.Green)
-                Assert.All(Enumerable.Range(0, plan.Groups.Count).Where(g => plan.Groups[g].Kind == SignalGroupKind.Tram),
+                Assert.All(Enumerable.Range(0, plan.Groups.Count).Where(g => plan.Groups[g].Kind == SignalGroupKind.Transit),
                     g => Assert.NotEqual(SignalAspect.Green, plan.State(g, t)));
     }
 

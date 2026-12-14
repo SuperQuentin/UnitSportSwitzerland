@@ -55,3 +55,13 @@ choices, not per tick.
 ## How to check
 `--trafficcheck --traffic 150` (cars and average speeds every 5 s), and a `--perflog` run
 (`physics_ms` p50/p99 and `gc0` in `frames.csv`), before and after.
+
+## #2062: the cost in CPU time, per mode (Nov 2026)
+On a loaded PC the wall clock above is mostly the wait for a core (p99 30-110 ms a tick on the shared D: PC). The probe
+also prints `mode cost a tick in CPU time` (`Core.CpuClock`: the thread's cycles, `QueryThreadCycleTime`; the wall clock
+off Windows): the car and train steps, the whole tick (spawns and culls in), walkers, riders, trams. `--tickfrom S` times
+from S s (a map on leaves builds its graphs in 40-80 s), `--trafficmem` prints the managed heap the graphs and movers hold
+(after the RESULT line, by `Forget`). Measured on B4's data (`docs/plans/server-traffic.md` section 2): a car ~30-38 us a
+tick (3x the 11 us above: the rules added since), walker 5.5 us, rider 16 us, tram 96 us; graphs 17-22 MB. The
+replication prototype beside it: `tools/trafficnetproto.sh` (`Net/TrafficNetProto`, packed 20-21 B a vehicle against
+80-87 B through a synchronizer per node).

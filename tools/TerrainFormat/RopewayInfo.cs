@@ -32,13 +32,14 @@ public sealed class RopewayInfoIndex
 
     private static readonly JsonSerializerOptions Options = new()
     {
+        TypeInfoResolver = TerrainJsonContext.Default,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    public string ToJson() => JsonSerializer.Serialize(this, Options);
+    public string ToJson() => JsonSerializer.Serialize(this, TerrainJson.Info<RopewayInfoIndex>(Options));
 
-    public static RopewayInfoIndex FromJson(string json) => JsonSerializer.Deserialize<RopewayInfoIndex>(json, Options) ?? new();
+    public static RopewayInfoIndex FromJson(string json) => JsonSerializer.Deserialize(json, TerrainJson.Info<RopewayInfoIndex>(Options)) ?? new();
 
     /// <summary>The aerialway whose ends match the line's (either way round), both within <paramref name="reach"/> m; the nearest such.</summary>
     public RopewayInfo? Match(double e0, double n0, double e1, double n1, double reach = 60)

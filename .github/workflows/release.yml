@@ -4,11 +4,13 @@
 name: Release
 
 on:
+  # Release on merge is OFF since 2026-11-29: the owner's account is billing-locked, so every merge queued a
+  # run that failed in 2 s. Manual runs only. To turn it back on, restore this trigger:
   # pull_request_target, not pull_request: the closed event then carries a write token even when the
   # merged PR came from a fork, and nothing from the PR branch is ever checked out (we build main's tip).
-  pull_request_target:
-    types: [closed]
-    branches: [main]
+  # pull_request_target:
+  #   types: [closed]
+  #   branches: [main]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -90,8 +92,18 @@ jobs:
         if: steps.settle.outputs.skip != '1'
         run: cp tools/ci/export_presets.cfg export_presets.cfg
 
+      # JDK 17 for Godot's Android Gradle build (8.11.1 runs on 17-23). Pinned, not the image default:
+      # ubuntu-latest moved to Ubuntu 26 (JDK 25, "Unsupported class file major version 69") and
+      # v0.214-v0.290 shipped no APK. Godot seeds its java_sdk_path from JAVA_HOME, which this sets.
+      - name: Set up JDK 17
+        if: steps.settle.outputs.skip != '1'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
       # The APK's signing key (#544), from repo secrets; without them release.sh skips the APK.
-      # The runner image already has the Android SDK (ANDROID_HOME) and JDK 17 (JAVA_HOME).
+      # The runner image has the Android SDK (ANDROID_HOME).
       - name: Android release keystore
         if: steps.settle.outputs.skip != '1'
         env:

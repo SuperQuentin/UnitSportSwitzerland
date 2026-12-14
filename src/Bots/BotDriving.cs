@@ -52,6 +52,13 @@ public sealed class BotDrive
 /// </summary>
 public static class BotDriving
 {
+    /// <summary>
+    /// The earth world's roads by leaf (#2239), set by the world that runs the bots (server or offline) when it is on the leaves:
+    /// a bot's route is then planned on them, as a race's (<c>RaceManager.LeafRoads</c>), never on LV95 tiles that are not
+    /// there (London, Ontario). Null on the flat world.
+    /// </summary>
+    public static System.Func<CubeKey, RoadTile?>? LeafRoads { get; set; }
+
     /// <summary>How close it gets in from (a player's reach, about).</summary>
     public const float Reach = 3.2f;
     /// <summary>Within this of where it was going, or of the route's end, it stops and gets out.</summary>
@@ -93,7 +100,10 @@ public static class BotDriving
     public static bool GetIn(Bot bot, VehicleBody car, PhysicsDirectSpaceState3D space, double now)
     {
         if (!GodotObject.IsInstanceValid(car)) return false;
-        var entry = bot.Body.FromFrame(car.Origin, car.Ride.EntryPoint != Vector3.Zero ? car.ToGlobal(car.Ride.EntryPoint) : car.GlobalPosition);
+        // a vehicle off the Earth (#2000: a Moon colony's rover, parked in the server's main frame) is where its exact place
+        // says, in the bot's frame (its main-frame position means nothing there): its middle, not its door
+        var entry = car.Global.Body != Core.BodyId.Earth ? bot.Body.WhereIs(car)
+            : bot.Body.FromFrame(car.Origin, car.Ride.EntryPoint != Vector3.Zero ? car.ToGlobal(car.Ride.EntryPoint) : car.GlobalPosition);
         if (entry.DistanceTo(bot.Body.GlobalPosition) > Reach + car.Ride.ParkedBox.Size.X * 0.5f)
         {
             BotSkills.MoveTo(bot, entry, run: true, 1.5f, space, now);
@@ -127,7 +137,7 @@ public static class BotDriving
             {
                 if (body.Terrain?.Content is not { } source || body.Origin is not { } origin) return Stop(drive, Progress.Failed, "no terrain");
                 drive.Goal = goal;
-                drive.Planning = RaceRoute.BuildAsync(source, origin, body.GlobalPosition, default, RoadClass.Minor, goal);
+                drive.Planning = RaceRoute.BuildAsync(source, origin.Frame, body.GlobalPosition, default, RoadClass.Minor, goal, LeafRoads);
                 return Progress.Planning;
             }
             if (!drive.Planning.IsCompleted) return Progress.Planning;

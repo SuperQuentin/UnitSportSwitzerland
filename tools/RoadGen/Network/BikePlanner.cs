@@ -158,7 +158,8 @@ public static class BikePlanner
         foreach (var line in lines)
         {
             var s = line.Segment;
-            if (!IsCandidate(s)) { line.BikeWhy = Why.NotCandidate; continue; }
+            // an explicit cross section (#2113) has the bike lanes and paths its strips have, none the rules add
+            if (!IsCandidate(s) || line.Explicit is not null) { line.BikeWhy = Why.NotCandidate; continue; }
             line.BikeWanted = true;
             double km = line.Length / 1000;
             if (line.Write) { stats.Candidates++; stats.CandidateKm += km; }

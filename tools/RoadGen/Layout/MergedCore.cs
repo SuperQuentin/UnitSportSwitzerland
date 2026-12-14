@@ -100,7 +100,7 @@ public static class MergedCore
             {
                 // onto the inner street: the kerb lane turning right, else the lane by its centre line
                 bool right = Angles.Normalize(here.Heading - arm.Heading - Math.PI) < 0;
-                if (OutLane(here.Mouth, c.Kind, right, c.Width) is not { } onto) { ok = false; break; }
+                if (OutLane(here.Mouth, c.Kind, right, c.Width, c.Move) is not { } onto) { ok = false; break; }
                 legs.Add(Leg(at, c, arm.Arm, lane, here.Arm, onto));
                 streets.Add((here, there, onto.Offset));
                 // the same lane arriving at the far member (its offset seen from there)
@@ -254,18 +254,29 @@ public static class MergedCore
         {
             FromArm = fromArm, FromId = from.Id, ToArm = toArm, ToId = to.Id, Move = move.Move, Kind = move.Kind, Width = from.Width, ToWidth = to.Width,
             FromOffset = from.Offset, ToOffset = to.Offset,
-            MinRadius = move.Kind == ConnectorKind.Car ? CorePlanner.CarInner + (from.Width + to.Width) * 0.25 : Math.Max(1, CorePlanner.CarInner - from.Width) + from.Width * 0.5,
+            MinRadius = move.Kind is ConnectorKind.Car or ConnectorKind.Bus ? CorePlanner.CarInner + (from.Width + to.Width) * 0.25 : Math.Max(1, CorePlanner.CarInner - from.Width) + from.Width * 0.5,
         };
         m.LegOf[key] = leg;
         m.Legs.Add(leg);
         return leg;
     }
 
-    /// <summary>The lane a move takes leaving along an inner street: a car's kerb lane turning right, else the one by the centre line; a rider's bike lane, else the kerb side of the kerb lane.</summary>
-    private static (int Id, double Offset, double Width)? OutLane(Section s, ConnectorKind kind, bool right, double width)
+    /// <summary>
+    /// The lane a move takes leaving along an inner street: a car's kerb lane turning right, else the one by the centre line; a
+    /// rider's bike lane, else the kerb side of the kerb lane; a bus's bus lane (#1107), else the kerb lane (the centre's for a
+    /// bus turning left).
+    /// </summary>
+    private static (int Id, double Offset, double Width)? OutLane(Section s, ConnectorKind kind, bool right, double width, SignalMoves move)
     {
         var outs = s.CarLanes(StripWay.Out).Reverse().ToList();
         if (outs.Count == 0) return null;
+        if (kind == ConnectorKind.Bus)
+        {
+            int bus = Enumerable.Range(0, s.Strips.Count).FirstOrDefault(j => s.Strips[j].IsBusLane && s.Strips[j].Way == StripWay.Out, -1);
+            if (bus >= 0) return (s.Strips[bus].Id, Mid(s.Span(bus)), s.Strips[bus].Width);
+            var o = move == SignalMoves.Left ? outs[0] : outs[^1];
+            return (o.Strip.Id, Mid(s.Span(o.Index)), o.Strip.Width);
+        }
         if (kind == ConnectorKind.Car)
         {
             var o = right ? outs[^1] : outs[0];
@@ -279,7 +290,8 @@ public static class MergedCore
     private static int InLaneId(Section s, ConnectorKind kind, double offset)
     {
         var lanes = Enumerable.Range(0, s.Strips.Count)
-            .Where(j => s.Strips[j].Way == StripWay.In && (s.Strips[j].Kind == StripKind.CarLane || kind == ConnectorKind.Bike && s.Strips[j].Kind == StripKind.BikeLane)).ToList();
+            .Where(j => s.Strips[j].Way == StripWay.In && (s.Strips[j].Kind == StripKind.CarLane || kind == ConnectorKind.Bike && s.Strips[j].Kind == StripKind.BikeLane
+                || kind == ConnectorKind.Bus && s.Strips[j].Kind == StripKind.BusLane)).ToList();
         return lanes.Count == 0 ? 0 : s.Strips[lanes.MinBy(j => Math.Abs(Mid(s.Span(j)) - offset))].Id;
     }
 

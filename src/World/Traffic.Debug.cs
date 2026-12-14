@@ -235,7 +235,7 @@ public partial class Traffic
     {
         var (edge, forward) = legs[i];
         if (edge.Path is not null) return 0f;
-        float usual = KeepRight(edge, forward, car.Habit);
+        float usual = Keep(car, edge, forward);
         if (strip >= 0 && edge.LaneAt(forward, along, strip) is { } lane) return lane;
         if ((forward ? edge.ApproachAtEnd : edge.ApproachAtStart) is var (approach, back) && approach.MultiLane
             && i + 1 < legs.Count && legs[i + 1].Edge.Path is { } path)

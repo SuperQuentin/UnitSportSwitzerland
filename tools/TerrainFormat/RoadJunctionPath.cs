@@ -5,7 +5,8 @@ namespace UnitSport.Terrain.Format;
 /// (#971: round the core, over the next arm's bike crossing or round the corner; its ends on the paths, not on a lane).
 /// </summary>
 /// <remarks><c>Tram</c> (#1057): a tram track through the core, its ends on the track's centreline where it crosses the mouths (not the road's), the offset that of the track the trams run on (a line mapped with two tracks: its right one); the game ties it to the tram tracks, not the roads.</remarks>
-public enum JunctionPathKind : byte { Car = 0, Bike = 1, Path = 2, Tram = 3 }
+/// <remarks><c>Bus</c> (#1107): a bus lane's way through the core, from its stop line on to the exit's bus lane, else its kerb lane; buses only (cars, riders and trams ignore it).</remarks>
+public enum JunctionPathKind : byte { Car = 0, Bike = 1, Path = 2, Tram = 3, Bus = 4 }
 
 /// <summary>
 /// One end of a junction path (#818, #709): where its road meets the core's mouth, a point on the road's centreline (tile-local

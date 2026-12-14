@@ -17,6 +17,11 @@ public enum RigKind : byte
     Steadicam,
     /// <summary>A drone: anywhere above and round the stadium.</summary>
     Drone,
+    /// <summary>
+    /// A head-cam on the lead artist (#2059): it goes where their head goes, facing where it faces
+    /// (<see cref="CameraRig.Mount"/>); an operator only looks a little round that way and zooms.
+    /// </summary>
+    Head,
 }
 
 /// <summary>
@@ -44,6 +49,19 @@ public sealed class CameraRig
     public bool Hidden { get; init; }
     /// <summary>A crew member works it (#985): how far below the lens their feet are (a jib's: at its base); 0 nobody stands at it.</summary>
     public float Crewed { get; init; }
+    /// <summary>
+    /// A track's rails' top over the floor under them (#2059): 0 on the floor, a riser's or a trestle's height. The
+    /// dolly's deck rides <see cref="Carriage"/> over the rails, its lens <see cref="Dolly"/> over the deck.
+    /// </summary>
+    public float Rise { get; init; }
+    /// <summary>How tall a view (metres at its target) it keeps on its own: its zoom follows the distance; 0 rests at <see cref="FovRest"/>.</summary>
+    public float Frame { get; init; }
+    /// <summary>
+    /// A wire cam's no-fly column (#2059): a round stage's rig in the middle of its box, centre (X, Z) and top (Y),
+    /// <see cref="ColumnRadius"/> wide; 0 none (an end stage's box stops in front of it).
+    /// </summary>
+    public Vector3 Column { get; init; }
+    public float ColumnRadius { get; init; }
 
     /// <summary>
     /// The ground it takes on the pitch (#985), stadium frame, <paramref name="margin"/> round its kit and
@@ -72,6 +90,15 @@ public sealed class CameraRig
     public float FovTight { get; init; } = 8f;
     public float FovRest { get; init; } = 45f;
 
+    /// <summary>
+    /// A head-cam's mount, set every frame from the artist's posed head (<see cref="ConcertCameras"/>, smoothed): every
+    /// peer poses the artists from the same beat, so every peer computes the same; its look is relative to it.
+    /// </summary>
+    public Transform3D Mount = Transform3D.Identity;
+
+    /// <summary>How far an operator may turn a head-cam from the way the head faces: yaw, pitch (radians).</summary>
+    public const float HeadYaw = 0.6f, HeadPitch = 0.4f;
+
     // where it is now
     public float S, Boom = 0.5f;
     public Vector3 P;
@@ -85,6 +112,7 @@ public sealed class CameraRig
         RigKind.Rail => A.Lerp(B, Mathf.Clamp(S, 0f, 1f)),
         RigKind.Jib => JibHead(),
         RigKind.Fixed => A,
+        RigKind.Head => Mount.Origin,
         _ => P,
     };
 
@@ -104,7 +132,7 @@ public sealed class CameraRig
     }
 
     /// <summary>The camera's look, from its yaw and pitch (−Z forward at yaw 0).</summary>
-    public Basis Basis => Basis.FromEuler(new Vector3(Pitch, Yaw, 0));
+    public Basis Basis => Kind == RigKind.Head ? Mount.Basis * Basis.FromEuler(new Vector3(Pitch, Yaw, 0)) : Basis.FromEuler(new Vector3(Pitch, Yaw, 0));
 
     /// <summary>Aims it at a point (an unoperated camera follows its target).</summary>
     public void AimAt(Vector3 at)
@@ -123,6 +151,12 @@ public sealed class CameraRig
         {
             case RigKind.Rail: S = 0.5f + 0.5f * s(0.12); break;
             case RigKind.Jib: S = 0.8f * s(0.17); Boom = 0.5f + 0.45f * s(0.11, 1f); break;
+            case RigKind.Wire when ColumnRadius > 0:
+                // round the stage's rig, never through it: an orbit that breathes in and out
+                float o = (float)(t * 0.05), far = Math.Max(ColumnRadius, Math.Min(BoxMax.X - Column.X, BoxMax.Z - Column.Z));
+                float rad = Mathf.Lerp(ColumnRadius, far, 0.5f + 0.5f * s(0.07));
+                P = new Vector3(Column.X + rad * MathF.Cos(o), Mathf.Lerp(BoxMin.Y, BoxMax.Y, 0.5f + 0.4f * s(0.05, 2f)), Column.Z + rad * MathF.Sin(o)).Clamp(BoxMin, BoxMax);
+                break;
             case RigKind.Wire:
                 P = new Vector3(Mathf.Lerp(BoxMin.X, BoxMax.X, 0.5f + 0.45f * s(0.07)), Mathf.Lerp(BoxMin.Y, BoxMax.Y, 0.5f + 0.4f * s(0.05, 2f)),
                     Mathf.Lerp(BoxMin.Z, BoxMax.Z, 0.5f + 0.45f * s(0.09, 1f)));
@@ -135,8 +169,31 @@ public sealed class CameraRig
                 P = A + new Vector3(BoxMax.X * MathF.Cos(a), Mathf.Lerp(BoxMax.Y, BoxMax.Z, 0.5f + 0.5f * s(0.03)), BoxMax.X * MathF.Sin(a));
                 break;
         }
-        AimAt(Target(t));
-        Fov = FovRest;
+        if (Kind == RigKind.Head)
+        {
+            // straight out of the artist's eyes
+            Yaw = Pitch = 0f;
+            Fov = FovRest;
+            return;
+        }
+        var at = Target(t);
+        AimAt(at);
+        Fov = Frame > 0 ? Mathf.Clamp(Mathf.RadToDeg(2f * MathF.Atan(Frame / 2f / Math.Max(1f, at.DistanceTo(Position)))), FovTight, FovWide) : FovRest;
+    }
+
+    /// <summary>A wire cam's point pushed out of its no-fly column (<see cref="Column"/>), then kept in its box.</summary>
+    private Vector3 Clear(Vector3 p)
+    {
+        if (ColumnRadius > 0 && p.Y < Column.Y)
+        {
+            var d = new Vector2(p.X - Column.X, p.Z - Column.Z);
+            if (d.LengthSquared() < ColumnRadius * ColumnRadius)
+            {
+                d = d.LengthSquared() < 1e-4f ? Vector2.Right : d.Normalized();
+                p = new Vector3(Column.X + d.X * ColumnRadius, p.Y, Column.Z + d.Y * ColumnRadius);
+            }
+        }
+        return p.Clamp(BoxMin, BoxMax);
     }
 
     /// <summary>
@@ -146,6 +203,14 @@ public sealed class CameraRig
     /// </summary>
     public void Drive(Vector2 move, float rise, Vector2 look, float zoom, float dt)
     {
+        if (Kind == RigKind.Head)
+        {
+            // a look round the way the head faces, and the zoom: the artist carries it
+            Yaw = Mathf.Clamp(Yaw - look.X, -HeadYaw, HeadYaw);
+            Pitch = Mathf.Clamp(Pitch - look.Y, -HeadPitch, HeadPitch);
+            Fov = Mathf.Clamp(Fov * MathF.Exp(-zoom * dt * 1.2f), FovTight, FovWide);
+            return;
+        }
         Yaw -= look.X;
         Pitch = Mathf.Clamp(Pitch - look.Y, -1.45f, 1.2f);
         Fov = Mathf.Clamp(Fov * MathF.Exp(-zoom * dt * 1.2f), FovTight, FovWide);
@@ -172,7 +237,7 @@ public sealed class CameraRig
                 var p = P + (right * move.X + fwd * move.Y) * speed * dt + Vector3.Up * (Kind == RigKind.Steadicam ? 0 : rise * speed * 0.6f * dt);
                 P = Kind switch
                 {
-                    RigKind.Wire => p.Clamp(BoxMin, BoxMax),
+                    RigKind.Wire => Clear(p),
                     RigKind.Steadicam => A + ((p - A) with { Y = 0 }).LimitLength(BoxMax.X),
                     _ => p with { Y = Mathf.Clamp(p.Y, BoxMax.Y, BoxMax.Z) },
                 };
@@ -195,19 +260,31 @@ public sealed class CameraRig
         "FOH long lens", "Pit dolly", "Side track", "Wire cam", "Jib", "Steadicam", "Crowd", "Wide FOH", "Wide far stand", "Drone", "Artist POV",
     };
 
-    /// <summary>A tripod's lens over its platform, and a dolly's over the dolly's deck (<see cref="ConcertCameras"/> draws them so).</summary>
-    public const float Tripod = 1.35f, Dolly = 1.29f;
+    /// <summary>
+    /// A tripod's lens over its platform, a dolly's over the dolly's deck, and the deck over the rails' top (its
+    /// wheels; <see cref="ConcertCameras"/> draws them so).
+    /// </summary>
+    public const float Tripod = 1.35f, Dolly = 1.29f, Carriage = 0.2f;
 
-    /// <summary>A concert's camera rigs, placed from its stage: the order is the cameras' numbers.</summary>
-    public static List<CameraRig> For(StagePlan plan)
+    /// <summary>
+    /// A concert's camera rigs, placed from its stage: the order is the cameras' numbers. <paramref name="floor"/>
+    /// is the floor's height at a point of the stadium frame (a stadium's protection floor, an arena's, an open
+    /// air's slope; 0 without): the tracks and the jib stand on it, never sunk under it or floating over it (#2059).
+    /// </summary>
+    /// <remarks>
+    /// <paramref name="artistAt"/> is where the lead artist is now (their head, smoothed; null until posed): what the
+    /// cameras on the artist aim at, so they follow them; without it, the lead's mark on the deck.
+    /// </remarks>
+    public static List<CameraRig> For(StagePlan plan, Func<Vector2, float>? floor = null, Func<Vector3?>? artistAt = null)
     {
+        floor ??= _ => 0f;
+        float Floor(Vector3 p) => floor(new Vector2(p.X, p.Z));
         var e = plan.Event;
         var s = e.Stadium;
         float h = e.DeckHeight, hw = e.Width / 2, d = plan.Round ? 0 : e.Depth;
         Vector3 Sp(float x, float y, float z) => plan.StagePoint(x, y, z);
         var artist = Sp(0, h + 1.5f, plan.Round ? 0 : -d * 0.35f);
-        Func<double, Vector3> onArtist = _ => artist;
-        var deckFront = Sp(0, h + 1.2f, -1f);
+        Func<double, Vector3> onArtist = artistAt == null ? _ => artist : _ => artistAt() ?? artist;
         float hu = s.FrontHalfU - 4f, hv = s.FrontHalfV - 4f;
         // the deck's front edge along the stage's axis: a round deck's is half its width out
         float front = plan.Round ? hw : 0f;
@@ -220,17 +297,62 @@ public sealed class CameraRig
         float track = Math.Min(hw + 6f, (sideways ? s.FrontHalfV : s.FrontHalfU) - 2.2f);
         // and short of the floor's far corners (cut off by the seats) ahead of the deck
         float trackEnd = Math.Min(plan.Round ? 30f : 45f, (plan.Round ? s.FrontHalfV : 2 * (sideways ? s.FrontHalfU : s.FrontHalfV) - 1.5f - d) - 3f - s.FrontCorner);
+        // a track between two points of the floor (stage frame), its lens at least `lens` up (stage frame) and
+        // `over` over the floor: the rails on the floor, or on a riser or a trestle that tall (#2059)
+        CameraRig Track(string name, float x0, float z0, float x1, float z1, float lens, float over, Func<double, Vector3> target, float fov, float frame)
+        {
+            Vector3 a = Sp(x0, 0, z0), b = Sp(x1, 0, z1);
+            float fa = Floor(a), fb = Floor(b), under = (fa + fb) / 2;
+            float rise = Math.Max(0f, Math.Max(lens, under + over) - under - Dolly - Carriage);
+            float up = rise + Carriage + Dolly;
+            return new CameraRig
+            {
+                Name = name, Kind = RigKind.Rail, A = a + Vector3.Up * (fa + up), B = b + Vector3.Up * (fb + up), Rise = rise,
+                Target = target, FovRest = fov, Frame = frame, Crewed = Dolly,
+            };
+        }
+        // a thrust's catwalk runs out through the pit: the pit dolly's track keeps to stage left of it
+        float pitEnd = e.Layout == StageLayout.Thrust ? -3.2f : hw - 2f;
+        // the wire cam's box under the roof's underside (where its cables are anchored), clear of the stage:
+        // in front of an end stage's roof, flown PA and screens, round a round stage's rig
+        float underside = s.RoofInner - s.RoofThickness, top = Math.Min(26f, underside - 4f), bottom = Math.Min(7f, top - 2f);
+        var lo = new Vector3(-hu, bottom, -hv);
+        var hi = new Vector3(hu, top, hv);
+        if (!plan.Round)
+        {
+            var stop = Sp(0, 0, front + 6f);
+            var ahead = Sp(0, 0, 1) - Sp(0, 0, 0);
+            if (MathF.Abs(ahead.X) > MathF.Abs(ahead.Z))
+            {
+                if (ahead.X > 0) lo.X = Math.Min(Math.Max(lo.X, stop.X), hi.X - 4f);
+                else hi.X = Math.Max(Math.Min(hi.X, stop.X), lo.X + 4f);
+            }
+            else if (ahead.Z > 0) lo.Z = Math.Min(Math.Max(lo.Z, stop.Z), hi.Z - 4f);
+            else hi.Z = Math.Max(Math.Min(hi.Z, stop.Z), lo.Z + 4f);
+        }
+        var centre = Sp(0, 0, 0);
         var list = new List<CameraRig>
         {
             new() { Name = "FOH long lens", Kind = RigKind.Fixed, A = fohDeck + lift - across * 0.7f, Target = onArtist, FovRest = 14f, FovTight = 4f, Crewed = Tripod },
-            new() { Name = "Pit dolly", Kind = RigKind.Rail, A = Sp(-hw + 2f, 1.5f, front + 1.3f), B = Sp(hw - 2f, 1.5f, front + 1.3f), Target = onArtist, FovRest = 40f, Crewed = Dolly },
-            new() { Name = "Side track", Kind = RigKind.Rail, A = Sp(-track, 1.7f, 4f), B = Sp(-track, 1.7f, trackEnd), Target = _ => deckFront, FovRest = 35f, Crewed = Dolly },
+            // the pit dolly's lens a metre over the deck: under it, the deck's edge hid the artist, and just over
+            // it the floor lights along the edge hid their legs
+            Track("Pit dolly", -hw + 2f, front + 1.3f, pitEnd, front + 1.3f, h + 1.1f, 0f, onArtist, 40f, 0f),
+            // the side track on a trestle, its lens over the crowd's heads looking down past them at the artist (on
+            // the floor it filmed the backs of heads); its zoom keeps the artist's size from both ends
+            // in the round it runs along the deck's side, between its corner towers' lines of sight
+            Track("Side track", -track, plan.Round ? 3f - hw : 4f, -track, plan.Round ? hw - 3f : trackEnd, h + 4f, 6.5f, onArtist, 35f, 7f),
             new()
             {
-                Name = "Wire cam", Kind = RigKind.Wire, P = new Vector3(0, 16f, 0),
-                BoxMin = new Vector3(-hu, 7f, -hv), BoxMax = new Vector3(hu, 26f, hv), Target = onArtist, FovRest = 55f,
+                Name = "Wire cam", Kind = RigKind.Wire, P = ((lo + hi) / 2) with { Y = Math.Clamp(16f, bottom, top) },
+                BoxMin = lo, BoxMax = hi, Target = onArtist, FovRest = 55f,
+                // a round stage's rig: its corner towers and flown PA (hw + 3.2 out each way) and the canopy over its grid
+                Column = plan.Round ? new Vector3(centre.X, e.RoofHeight + 4f, centre.Z) : default, ColumnRadius = plan.Round ? (hw + 4f) * 1.42f : 0f,
             },
-            new() { Name = "Jib", Kind = RigKind.Jib, A = Sp(hw * 0.55f, 0f, front + 7f), B = Sp(0, 0, front - 1f) - Sp(hw * 0.55f, 0f, front + 7f), Arm = 9f, Target = onArtist, FovRest = 42f, Crewed = 1f },
+            new()
+            {
+                Name = "Jib", Kind = RigKind.Jib, A = Sp(hw * 0.55f, 0f, front + 7f) + Vector3.Up * Floor(Sp(hw * 0.55f, 0f, front + 7f)),
+                B = Sp(0, 0, front - 1f) - Sp(hw * 0.55f, 0f, front + 7f), Arm = 9f, Target = onArtist, FovRest = 42f, Crewed = 1f,
+            },
             // the steadicam works the deck's front corner, the crowd camera on the other: never between the artist and the crowd
             new() { Name = "Steadicam", Kind = RigKind.Steadicam, A = Sp(hw * 0.72f, h + 1.6f, plan.Round ? hw * 0.6f : -3f), BoxMax = new Vector3(Math.Min(2.5f, hw * 0.25f), 0, 0), Target = onArtist, FovRest = 60f, Crewed = 1.6f },
             new() { Name = "Crowd", Kind = RigKind.Fixed, A = Sp(-(hw - 1.2f), h + 2.2f, plan.Round ? hw - 1.2f : -0.8f), Target = _ => Sp(0, 1.5f, 25f), FovRest = 70f },
@@ -242,13 +364,18 @@ public sealed class CameraRig
                 Name = "Drone", Kind = RigKind.Drone, A = Vector3.Zero, P = new Vector3(120f, 70f, 0),
                 BoxMax = new Vector3(120f, 45f, 110f), Target = _ => new Vector3(0, 5f, 0), FovRest = 55f,
             },
-            // the artist's own head-cam: nothing to see of it
-            new() { Name = "Artist POV", Kind = RigKind.Fixed, A = artist + Sp(0, 0, 0.4f) - Sp(0, 0, 0), Target = _ => Sp(0, 2f, 30f), FovRest = 75f, Hidden = true },
+            // the artist's own head-cam: nothing to see of it; it rides the lead's head (Mount), from their mark until posed
+            new()
+            {
+                Name = "Artist POV", Kind = RigKind.Head, A = artist, Mount = new Transform3D(Basis.LookingAt(Sp(0, 0, 1) - Sp(0, 0, 0), Vector3.Up), artist),
+                Target = _ => Sp(0, 2f, 30f), FovRest = 75f, Hidden = true,
+            },
         };
         foreach (var r in list)
         {
             r.Fov = r.FovRest;
             if (r.Kind == RigKind.Steadicam) r.P = r.A;
+            if (r.Kind == RigKind.Wire) r.P = r.Clear(r.P);
         }
         return list;
     }

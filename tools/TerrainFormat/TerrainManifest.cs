@@ -55,10 +55,27 @@ public sealed class TerrainManifest
         return this;
     }
 
-    public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
+    /// <summary>
+    /// Parses a saved index and adopts its height format only if it is from the world starting at
+    /// (<paramref name="originE"/>, <paramref name="originN"/>); null (and the format untouched) for another
+    /// world's index, whose tiles are ignored and whose format must not flip the process's decoder.
+    /// </summary>
+    public static TerrainManifest? ReadForOrigin(string json, double originE, double originN)
+    {
+        var manifest = FromJson(json);
+        if (Math.Abs(manifest.SuggestedOriginLv95.E - originE) > 0.5
+            || Math.Abs(manifest.SuggestedOriginLv95.N - originN) > 0.5)
+            return null;
+        return manifest.UseFormat();
+    }
+
+    /// <summary><see cref="JsonOptions"/> over the generated metadata (#2088): what this file's own reads and writes use.</summary>
+    private static readonly JsonSerializerOptions GeneratedOptions = TerrainJson.Generated(JsonOptions);
+
+    public string ToJson() => JsonSerializer.Serialize(this, TerrainJson.Info<TerrainManifest>(GeneratedOptions));
 
     public static TerrainManifest FromJson(string json) =>
-        JsonSerializer.Deserialize<TerrainManifest>(json, JsonOptions)
+        JsonSerializer.Deserialize(json, TerrainJson.Info<TerrainManifest>(GeneratedOptions))
         ?? throw new InvalidDataException("Empty terrain manifest");
 }
 

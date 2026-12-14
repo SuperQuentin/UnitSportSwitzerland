@@ -226,7 +226,7 @@ public partial class Traffic
         float bestD = reach * reach;
         foreach (var e in graph.Edges)
         {
-            if (e.Connector || e.Path is not null) continue;
+            if (e.Connector || e.Path is not null || e.BusOnly && kind == MoverKind.Car) continue;   // (#1107: no car on a bus-only road)
             if (kind == MoverKind.Rider && LaneGraph.RideOf(e) is null) continue;
             var p = e.Points;
             for (int i = 0; i + 1 < p.Length; i++)
@@ -554,6 +554,7 @@ public partial class Traffic
         for (int i = _trams.Count - 1; i >= 0; i--)
         {
             var tram = _trams[i];
+            if (tram.Bus is not null) continue;   // a timetabled tram (#2070) runs its line to its end
             int took = DestinationPassed(MoverKind.Tram, tram.Route);
             if (took == 0) continue;
             ArrivedBy[(tram.FromId, took)] = ArrivedBy.GetValueOrDefault((tram.FromId, took)) + 1;

@@ -8,10 +8,11 @@ namespace UnitSport.Terrain;
 /// a red-bordered white triangle on its tip) and "Hauptstrasse" (3.03, a yellow square on its
 /// corner with a white and a black band), each on a grey pole. Low-poly: a square pole, the plate
 /// as a flat two-sided outline and face (the road material draws both sides). Collision is the
-/// pole only, a thin box any vehicle can hit; the plate is above a car. Dimensions:
+/// pole only, a thin box any vehicle can hit; the plate is above a car. A tram stop is the stop furniture family's tram pole
+/// (<see cref="StopFurniture"/>, #2071). Dimensions:
 /// <see cref="RoadSigns"/> (docs/notes/tools/junction-priority.md).
 /// </summary>
-public static class RoadSignBuilder
+public static partial class RoadSignBuilder
 {
     private static readonly Color Pole = new(0.62f, 0.63f, 0.64f);      // galvanised steel
     private static readonly Color Red = new(0.78f, 0.10f, 0.12f);
@@ -26,15 +27,18 @@ public static class RoadSignBuilder
     /// <summary>The plate's face stands this far in front of the pole's axis, its back this far behind the face.</summary>
     private const float PlateOffset = RoadSigns.PoleDiameter * 0.5f + 0.01f, PlateThickness = 0.01f;
 
-    public static bool IsSign(RoadPointProp p) => p.Type is PointPropType.YieldSign or PointPropType.MainRoadSign or PointPropType.CantonSign or PointPropType.TramStop;
+    public static bool IsSign(RoadPointProp p) => p.Type is PointPropType.YieldSign or PointPropType.MainRoadSign or PointPropType.CantonSign or PointPropType.OtmSign;
 
     /// <summary>Appends every sign of the tile to a road mesh under construction.</summary>
     public static void Append(RoadTile tile, List<Vector3> vertices, List<Color> colors, List<Vector2> uvs,
         List<Vector2> uv2s, List<int> indices)
     {
+        MotorwaySignBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // #2196
         foreach (var p in tile.PointProps)
         {
+            if (p.Type == PointPropType.Pxo) { AppendPxoOverhead(p, vertices, colors, uvs, uv2s, indices); continue; }   // #2242
             if (!IsSign(p)) continue;
+            if (p.Type == PointPropType.OtmSign) { AppendOtm(p, vertices, colors, uvs, uv2s, indices); continue; }   // #2223
             var (foot, front, right) = Frame(p);
             float plate = RoadSigns.PlateHeight(p.Type, p.Variant);
             float top = p.Height, bottom = p.Height - plate;
@@ -53,9 +57,7 @@ public static class RoadSignBuilder
 
             var centre = foot + front * PlateOffset + Vector3.Up * ((top + bottom) * 0.5f);
             float side = RoadSigns.Side(p.Type, p.Variant), border = RoadSigns.Border(p.Type, p.Variant);
-            if (p.Type == PointPropType.TramStop)
-                TramStopPlate(vertices, colors, uvs, uv2s, indices, centre, front, right);
-            else if (p.Type == PointPropType.CantonSign)
+            if (p.Type == PointPropType.CantonSign)
                 CantonPlate(vertices, colors, uvs, uv2s, indices, p.Variant, centre, front, right);
             else if (p.Type == PointPropType.YieldSign)
             {
@@ -123,33 +125,6 @@ public static class RoadSignBuilder
         }
     }
 
-    private static readonly Color StopGreen = new(0.05f, 0.42f, 0.24f), TramBlue = new(0.12f, 0.25f, 0.55f);
-
-    /// <summary>
-    /// A tram stop's sign (#1057): an upright white plate with a green edge, a blue tram on it (its body, windows, wheels and the
-    /// pantograph's bow). Low-poly, as the other signs.
-    /// </summary>
-    private static void TramStopPlate(List<Vector3> vertices, List<Color> colors, List<Vector2> uvs, List<Vector2> uv2s, List<int> indices,
-        Vector3 centre, Vector3 front, Vector3 right)
-    {
-        float w = RoadSigns.TramStopWidth * 0.5f, h = RoadSigns.TramStopHeight * 0.5f;
-        Vector3[] Rect(Vector3 c, float x0, float y0, float x1, float y1) =>
-            [c + right * x0 + Vector3.Up * y0, c + right * x1 + Vector3.Up * y0, c + right * x1 + Vector3.Up * y1, c + right * x0 + Vector3.Up * y1];
-        Polygon(vertices, colors, uvs, uv2s, indices, Back.SrgbToLinear(), Rect(centre - front * PlateThickness, -w, -h, w, h));
-        Polygon(vertices, colors, uvs, uv2s, indices, StopGreen.SrgbToLinear(), Rect(centre, -w, -h, w, h));
-        Polygon(vertices, colors, uvs, uv2s, indices, White.SrgbToLinear(), Rect(centre + front * 0.001f, -w + 0.03f, -h + 0.03f, w - 0.03f, h - 0.03f));
-        var c = centre + front * 0.002f;
-        var blue = TramBlue.SrgbToLinear();
-        Polygon(vertices, colors, uvs, uv2s, indices, blue, Rect(c, -0.16f, -0.12f, 0.16f, 0.08f));                 // the body
-        Polygon(vertices, colors, uvs, uv2s, indices, blue, Rect(c, -0.02f, 0.08f, 0.02f, 0.15f));                  // the pantograph
-        Polygon(vertices, colors, uvs, uv2s, indices, blue, Rect(c, -0.09f, 0.15f, 0.09f, 0.18f));                  // its bow
-        Polygon(vertices, colors, uvs, uv2s, indices, blue, Rect(c, -0.13f, -0.18f, -0.07f, -0.13f));               // the wheels
-        Polygon(vertices, colors, uvs, uv2s, indices, blue, Rect(c, 0.07f, -0.18f, 0.13f, -0.13f));
-        var white = White.SrgbToLinear();
-        foreach (float x in (ReadOnlySpan<float>)[-0.12f, -0.02f, 0.08f])
-            Polygon(vertices, colors, uvs, uv2s, indices, white, Rect(c + front * 0.001f, x, -0.02f, x + 0.07f, 0.05f));   // its windows
-    }
-
     /// <summary>A canton's shield in two fields: Geneva's yellow and red side by side, Vaud's white over green; others grey.</summary>
     private static (Color First, Color Second, bool SideBySide) Arms(string? canton) => canton switch
     {
@@ -169,6 +144,7 @@ public static class RoadSignBuilder
         List<Label>? labels = null;
         foreach (var p in tile.PointProps)
         {
+            if (p.Type == PointPropType.OtmSign) { OtmLabels(tile, p, labels ??= new()); continue; }   // #2223
             if (p.Type != PointPropType.CantonSign) continue;
             var (foot, front, right) = Frame(p);
             float w = RoadSigns.CantonSignWidth * 0.5f, middle = p.Height - RoadSigns.CantonSignHeight * 0.5f;
@@ -177,12 +153,13 @@ public static class RoadSignBuilder
             var at = foot + front * (PlateOffset + 0.02f) + Vector3.Up * middle + right * ((from + to) * 0.5f);
             (labels ??= new()).Add(new Label(at, front, RoadSigns.CantonName(p.Variant), to - from));
         }
+        if (MotorwaySignBuilder.Labels(tile) is { } motorway) (labels ??= new()).AddRange(motorway);   // #2196
         return labels?.ToArray();
     }
 
     /// <summary>The destinations on the tile's gantry signs (#1110): white letters on green and blue, black on white, larger than a canton sign's.</summary>
     public static Label[]? GantryLabels(RoadTile tile) =>
-        SignalBuilder.GantryTexts(tile)?.Select(t => new Label(t.Position, t.Front, t.Text, t.Width, t.Dark ? Black : GantryInk, GantryScale)).ToArray();
+        SignalBuilder.GantryTexts(tile)?.Select(t => new Label(t.Position, t.Front, t.Text, t.Width, t.Dark ? Black : GantryInk, t.Scale > 0 ? t.Scale : GantryScale)).ToArray();
 
     private static readonly Color GantryInk = new(0.97f, 0.97f, 0.97f);
     private const float GantryScale = 2.6f;
@@ -205,7 +182,7 @@ public static class RoadSignBuilder
         {
             if (!IsSign(p) || (p.Flags & PropFlags.Solid) == 0) continue;
             var (foot, front, right) = Frame(p);
-            float r = RoadSigns.PoleDiameter * 0.5f;
+            float r = (p.Type == PointPropType.OtmSign ? OtmSigns.PoleDiameter : RoadSigns.PoleDiameter) * 0.5f;
             var corners = new[] { front * r + right * r, front * r - right * r, -front * r - right * r, -front * r + right * r };
             for (int k = 0; k < 4; k++)
             {
@@ -217,6 +194,22 @@ public static class RoadSignBuilder
                 faces.Add(a0); faces.Add(b1); faces.Add(a1);
             }
         }
+        MotorwaySignBuilder.CollisionFaces(tile, faces);   // #2196: the motorway signs' posts
+        // a crossover's overhead poles (#2242)
+        foreach (var p in tile.PointProps)
+            if (p.Type == PointPropType.Pxo)
+                foreach (var o in SignalBuilder.PxoOverheads(p))
+                {
+                    const float r = PxoPole * 0.5f;
+                    Vector3[] c = [new(-r, 0, -r), new(r, 0, -r), new(r, 0, r), new(-r, 0, r)];
+                    for (int k = 0; k < 4; k++)
+                    {
+                        Vector3 a0 = o.Foot + c[k] + Vector3.Down * Sink, b0 = o.Foot + c[(k + 1) % 4] + Vector3.Down * Sink;
+                        Vector3 a1 = a0 with { Y = o.Top }, b1 = b0 with { Y = o.Top };
+                        faces.Add(a0); faces.Add(b0); faces.Add(b1);
+                        faces.Add(a0); faces.Add(b1); faces.Add(a1);
+                    }
+                }
         return faces.ToArray();
     }
 

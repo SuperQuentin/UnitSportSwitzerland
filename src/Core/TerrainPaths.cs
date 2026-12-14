@@ -43,6 +43,28 @@ public static class TerrainPaths
     }
 
     /// <summary>
+    /// Where the timetabled lines' <c>transit_lines.json</c> files are read (#2064): <c>--transit-dir</c> alone, else beside the tiles
+    /// (on the Earth frame the leaf folder's file in its place when it holds one, #2229), then on the Earth frame every
+    /// <c>regions/&lt;name&gt;/</c> under the leaf folder that holds one (#2237's layout: London beside Switzerland).
+    /// </summary>
+    public static IReadOnlyList<string> FindTransitDirs(string chunkDir)
+    {
+        if (CmdArgs.Value("--transit-dir") is { } explicitDir) return [explicitDir];
+        if (GameSettings.Current.Frame != WorldFrame.Earth) return [chunkDir];
+        string file = Terrain.Format.TransitLineFile.FileName, leaves = FindLeafDir();
+        var dirs = new List<string> { File.Exists(Path.Combine(leaves, file)) ? leaves : chunkDir };
+        foreach (var dir in Terrain.Format.RegionFolders.Extra(leaves))
+            if (File.Exists(Path.Combine(dir, file))) dirs.Add(dir);
+        return dirs;
+    }
+
+    /// <summary>
+    /// The leaf folder, then each other region published beside it (<c>regions/&lt;name&gt;/</c>, #2236: London beside
+    /// Switzerland), whose region-wide files (<c>places.json</c>, ...) are read from their own folder.
+    /// </summary>
+    public static IReadOnlyList<string> FindRegionDirs() => Terrain.Format.RegionFolders.Dirs(FindLeafDir());
+
+    /// <summary>
     /// The globe's pyramid on this copy's disk, the local install (#1656; no drive letter in the code): <c>--globe DIR</c>,
     /// else the chunk folder's <c>_globe</c> sibling (as <c>_cube</c> is the leaves'), else <c>cube_global</c> beside the
     /// chunk folder (where <c>--cube-global</c>/<c>--cube-swiss</c> write it today); null where none has a manifest, or

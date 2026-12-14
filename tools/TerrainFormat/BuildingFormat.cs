@@ -34,6 +34,16 @@ public sealed class Building
     public float MaxY { get; init; }
     public required float[] Triangles { get; init; } // 9 floats per triangle
 
+    /// <summary>
+    /// How far the ground floor stands over <see cref="MinY"/>, m (#2271): the preprocessor seats a solid 0.8 m under its
+    /// footprint's median ground, so the floor is lifted to the street walked in front of it. Not in the tile's bytes:
+    /// set once as the tile is loaded, at the top of every peer's chain (<c>FloorLift.Apply</c> in the game), 0 elsewhere.
+    /// </summary>
+    public float FloorLift { get; set; }
+
+    /// <summary>The ground floor's level: <see cref="MinY"/> plus <see cref="FloorLift"/>.</summary>
+    public float FloorY => MinY + FloorLift;
+
     public int TriangleCount => Triangles.Length / 9;
 
     /// <summary>
@@ -62,6 +72,13 @@ public sealed class BuildingTile
 {
     public TileId Id { get; init; }
     public required List<Building> Buildings { get; init; }
+
+    /// <summary>
+    /// The rules profile of the leaf the tile came from (#2216, <see cref="CubeLeaf.Profile"/>): not in the tile's bytes, set
+    /// as a leaf's buildings are read. The builders take their house catalogue from it (<c>RulesProfile.Of(Profile).Houses</c>);
+    /// Switzerland for an LV95 tile.
+    /// </summary>
+    public RulesProfileId Profile { get; set; }
 }
 
 public static class BuildingFormat

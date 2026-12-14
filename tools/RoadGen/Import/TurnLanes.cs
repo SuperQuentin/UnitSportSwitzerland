@@ -60,4 +60,23 @@ public static class TurnLanes
     public const TurnMove AnyLeft = TurnMove.Left | TurnMove.SlightLeft | TurnMove.SharpLeft;
     /// <summary>Any right movement (right, slight, sharp).</summary>
     public const TurnMove AnyRight = TurnMove.Right | TurnMove.SlightRight | TurnMove.SharpRight;
+
+    /// <summary>
+    /// The entries of the car lanes alone (#1107): OSM's <c>turn:lanes</c> lists every lane of its direction, a bus lane's too,
+    /// where the piece's car lanes are the rest (<c>BusLanePlanner</c>). A bus lane at the direction's kerb (its right, a two-way
+    /// road's usual one) is the last entry, one at its left edge (a one-way's lane with the flow on the way's other side) the
+    /// first; each one the piece <paramref name="at"/> keeps going <paramref name="withDrawing"/> (TLM's drawing, as the
+    /// overlay's forward list) is taken out, the car lanes' kept (one at least). A contraflow bus lane is not in the list; one
+    /// <c>BusLanePlanner</c> dropped for room is a car lane again and keeps its entry. The same array where none is taken out.
+    /// </summary>
+    public static TurnMove[] WithoutBusLanes(TurnMove[] lanes, UnitSport.Terrain.Format.RoadAttributes at, bool withDrawing)
+    {
+        int travel = withDrawing ? 1 : -1;
+        var kerb = withDrawing ? at.Right : at.Left;
+        var far = withDrawing ? at.Left : at.Right;
+        int from = 0, to = lanes.Length;
+        if (kerb.HasBusLane && Math.Sign(kerb.BusTravel) == travel && to - from > 1) to--;
+        if (far.HasBusLane && Math.Sign(far.BusTravel) == travel && to - from > 1) from++;
+        return from == 0 && to == lanes.Length ? lanes : lanes[from..to];
+    }
 }

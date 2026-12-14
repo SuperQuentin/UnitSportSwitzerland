@@ -148,7 +148,7 @@ public static class CubePisteStage
         var heights = new RegionHeights(region);
         var wanted = heights.Leaves.Where(k => box is not { } b || CubeFrames.InBox(k, b)).ToList();
         if (wanted.Count == 0) { Console.Error.WriteLine($"--cube-pistes: no leaf with heights in {region}"); return 2; }
-        var driver = new FrameDriver(wanted, 0, SwissSeaLevel.Instance, heights.FrameLevel);
+        var driver = new FrameDriver(wanted, 0, heights.SeaLevel, heights.FrameLevel);
         // the leaves' latitude and longitude box, 3 km wider (as the LV95 build's round its tiles)
         double la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
         foreach (var k in wanted) { var c = k.Centre; (la0, la1, lo0, lo1) = (Math.Min(la0, c.LatDeg), Math.Max(la1, c.LatDeg), Math.Min(lo0, c.LonDeg), Math.Max(lo1, c.LonDeg)); }

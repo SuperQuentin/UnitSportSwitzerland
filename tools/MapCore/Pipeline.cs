@@ -403,6 +403,21 @@ public static partial class Planner
             Run = r => r.Download(() => SwissDownload.OsmAsync(p.OsmDir, r.Progress, r.Cancellation)),
         });
 
+        // ---- the Swiss GTFS timetable (#2064), for the timetabled lines: with the OSM layer, whose route relations they follow
+        bool wantTransit = c.Layers.HasFlag(Layers.Osm) && wantRoads;
+        const long gtfsZip = 290_000_000;
+        steps.Add(new Step
+        {
+            Title = "Download timetable",
+            Detail = "the Swiss GTFS timetable (opentransportdata.swiss, free), for the timetabled bus and tram lines",
+            DownloadBytes = wantTransit && p.GtfsZip == null ? gtfsZip : 0,
+            DiskBytes = wantTransit && p.GtfsZip == null ? gtfsZip : 0,
+            DiskPath = p.GtfsDir,
+            Seconds = gtfsZip / stats.EffectiveDownload + 3,
+            Skip = !wantTransit ? "OSM layer off" : p.GtfsZip != null ? "already here" : null,
+            Run = r => r.Download(() => SwissDownload.GtfsAsync(p.GtfsDir, r.Progress, r.Cancellation)),
+        });
+
         // ---- farm fields (#494) -----------------------------------------------------------------
         bool wantFields = c.Layers.HasFlag(Layers.Fields);
         bool haveLwb = Directory.Exists(p.LwbDir) && Directory.EnumerateFiles(p.LwbDir, "lwb_nutzungsflaechen_*_lv95.zip").Any();
@@ -502,6 +517,26 @@ public static partial class Planner
                 if (p.TlmGpkg is not { } tlm) { r.Fail("no swissTLM3D GeoPackage in " + p.TlmDir); return Task.FromResult(false); }
                 if (p.OsmPbf is not { } pbf) { r.Fail("no switzerland-*.osm.pbf in " + p.OsmDir); return Task.FromResult(false); }
                 return r.Tool("TerrainPreprocessor", ["--out", p.Chunks, "--tlm", tlm, "--osm-overlay", pbf], LineProgress.None);
+            },
+        });
+
+        // the timetabled lines (#2064) of TransitLines.DefaultFile whose stops lie in the built region, before the extraction:
+        // the network stage at its end stands their stop props (transit_lines.json in the chunks)
+        bool transitLayer = c.Layers.HasFlag(Layers.Osm) && wantRoads;
+        steps.Add(new Step
+        {
+            Title = "Timetabled lines",
+            Detail = "the listed bus and tram lines' weekday hour from GTFS on their OSM routes (transit_lines.json)",
+            Seconds = 60,
+            Skip = !transitLayer ? "OSM layer off"
+                 : toBuild.Count == 0 && featureTiles.Count == 0 && File.Exists(Path.Combine(p.Chunks, TransitLineFile.FileName)) ? "lines up to date" : null,
+            Run = r =>
+            {
+                if (p.TlmGpkg is not { } tlm) { r.Fail("no swissTLM3D GeoPackage in " + p.TlmDir); return Task.FromResult(false); }
+                if (p.OsmPbf is not { } pbf) { r.Fail("no switzerland-*.osm.pbf in " + p.OsmDir); return Task.FromResult(false); }
+                if (p.GtfsZip is not { } gtfs) { r.Fail("no gtfs_fp*.zip in " + p.GtfsDir); return Task.FromResult(false); }
+                var list = Path.Combine(p.RepoRoot, "docs", "data", "transit_lines.txt");
+                return r.Tool("TerrainPreprocessor", ["--transit", "--out", p.Chunks, "--tlm", tlm, "--osm", pbf, "--gtfs", gtfs, "--transit-lines", list], LineProgress.None);
             },
         });
 

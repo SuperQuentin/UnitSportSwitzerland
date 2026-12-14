@@ -553,6 +553,19 @@ public partial class ConcertBroadcast : CanvasLayer
 
     private static int StadiumIndex(ConcertRig rig) => Array.IndexOf(Terrain.Stadiums.StadiumCatalog.All, rig.Event.Stadium);
 
+    /// <summary>
+    /// The operator's controls for a rig (#2059): only what it takes (<see cref="CameraRig.Drive"/>). A track or a
+    /// Steadicam moves but does not rise, a tripod and the artist's head-cam only aim and zoom (the head-cam a little
+    /// round the way the head faces), a jib, the wire cam and the drone move and rise.
+    /// </summary>
+    private static string FinderHint(RigKind kind) => kind switch
+    {
+        RigKind.Rail or RigKind.Steadicam => "{move_forward} move · mouse, right stick: aim · {cam_zoom_in}/{cam_zoom_out} zoom · {cam_cut} cut to air · {ui_cancel} leave",
+        RigKind.Fixed => "mouse, right stick: aim · {cam_zoom_in}/{cam_zoom_out} zoom · {cam_cut} cut to air · {ui_cancel} leave",
+        RigKind.Head => "mouse, right stick: look round a little · {cam_zoom_in}/{cam_zoom_out} zoom · {cam_cut} cut to air · {ui_cancel} leave",
+        _ => "{move_forward} move · {fly_up}/{fly_down} up/down · mouse, right stick: aim · {cam_zoom_in}/{cam_zoom_out} zoom · {cam_cut} cut to air · {ui_cancel} leave",
+    };
+
     private string CameraCommand(string[] a)
     {
         if (Rig is not { } rig || ConcertService.Instance is not { } svc) return "No concert here.";
@@ -658,7 +671,7 @@ public partial class ConcertBroadcast : CanvasLayer
             if (_view.Texture != want) _view.Texture = want;
             string caption = operating
                 ? $"CAM {_cam + 1} {ConcertCameras.Names[_cam]} · {(cams.OnAir == _cam ? "ON AIR" : "off air")} · zoom {cams.Rigs[_cam].Fov:F0}°\n"
-                  + InputHints.Format("{move_forward} move · {fly_up}/{fly_down} up/down · mouse, right stick: aim · {cam_zoom_in}/{cam_zoom_out} zoom · {cam_cut} cut to air · {ui_cancel} leave")
+                  + InputHints.Format(FinderHint(cams.Rigs[_cam].Kind))
                 : $"{rig!.Event.Artist} · CAM {cams.OnAir + 1} {ConcertCameras.Names[cams.OnAir]}{(cams.Manual ? "" : " · auto")}";
             if (_caption.Text != caption) _caption.Text = caption;
         }
