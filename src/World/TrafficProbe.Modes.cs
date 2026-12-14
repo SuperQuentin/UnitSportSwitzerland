@@ -52,6 +52,8 @@ public partial class TrafficProbe
         WalkersTick(delta);
         RidersTick(delta);
         TramsTick(delta);
+        // #2272 (temporary): memory once a second, the same timeline with and without bus lines
+        if (BusMemoryCheck.LogOn && (int)_t != (int)(_t - delta)) BusMemoryCheck.Note($"t={_t:F0}s");
         if (ModesOn && (int)(_t / 5) != (int)((_t - delta) / 5))
             GD.Print($"[trafficcheck] t={_t:F0}s modes: walkers {_traffic.CountOf(MoverKind.Walker)} (avg {_traffic.AverageSpeedOf(MoverKind.Walker) * 3.6f:F1} km/h, "
                 + $"graph {_traffic.GraphOf(MoverKind.Walker)?.Edges.Count ?? 0} edges), riders {_traffic.CountOf(MoverKind.Rider)} (avg {_traffic.AverageSpeedOf(MoverKind.Rider) * 3.6f:F1} km/h, "
