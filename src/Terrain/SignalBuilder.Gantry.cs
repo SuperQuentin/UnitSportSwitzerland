@@ -168,13 +168,14 @@ public static partial class SignalBuilder
         }
     }
 
-    /// <summary>A line of a gantry sign's destinations (#1110), tile-local: its middle, the way the sign faces, the text, the width it fits in, dark letters (on a white sign).</summary>
-    public readonly record struct GantryText(Vector3 Position, Vector3 Front, string Text, float Width, bool Dark);
+    /// <summary>A line of a gantry sign's destinations (#1110), tile-local: its middle, the way the sign faces, the text, the width it fits in, dark letters (on a white sign); its letters' scale, 0 a gantry's (#2242: a plaque's are smaller).</summary>
+    public readonly record struct GantryText(Vector3 Position, Vector3 Front, string Text, float Width, bool Dark, float Scale = 0f);
 
     /// <summary>The destinations on the tile's gantry signs (#1110), a line each (drawn as <c>Label3D</c>s by <c>RoadSignBuilder.GantryLabels</c>); null when none.</summary>
     public static List<GantryText>? GantryTexts(RoadTile tile)
     {
         List<GantryText>? texts = null;
+        foreach (var signal in tile.Signals) NaPlaqueTexts(signal, ref texts);   // #2242: a transit pair's TRANSIT SIGNAL plaque
         foreach (var signal in tile.Signals)
             foreach (var g in signal.Gantries)
             {
