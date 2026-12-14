@@ -47,12 +47,12 @@ public static class VillageSurvey
             var grid = src.LoadChunkAsync(id).GetAwaiter().GetResult();
             if (grid == null) return;
             var centres = tile.Buildings.Select(VillagePlan.Centre).ToList();
-            var counts = new VillageSense.Counts(tile, centres);
+            var map = SettlementMap.For(tile, id);
             int open = 0, village = 0, town = 0;
             for (int i = 0; i < tile.Buildings.Count; i++)
             {
                 if (tile.Buildings[i].Kind is BuildingKind.Annex or BuildingKind.Garage) continue;
-                switch (VillageSense.Of(counts, centres[i])) { case Settlement.Open: open++; break; case Settlement.Village: village++; break; default: town++; break; }
+                switch (VillageSense.Of(map, centres[i])) { case Settlement.Open: open++; break; case Settlement.Village: village++; break; default: town++; break; }
             }
             // the doors are the chunk build's own (computed for its buildings anyway): not the dressing's cost
             var doors = Interiors.DoorWarden.Openable(tile, Interiors.BuildingFootprint.ComputeDoors(tile, roads, grid));

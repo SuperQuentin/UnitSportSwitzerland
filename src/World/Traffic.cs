@@ -383,8 +383,39 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                     catch (Exception) { /* no roads there */ }
                 }
             var near = tiles.Where(t => Math.Abs(t.Id.E - here.E) <= 2 && Math.Abs(t.Id.N - here.N) <= 2).ToList();
-            BuildGraphs(tiles, near, origin, wanted, epoch, here.ToString(), null, () => _builtAround = here);
+            // S1's settlement maps of the walk graph's 3 x 3 tiles (#2285): how busy the sidewalks are by place
+            var placeAt = (wanted & Bit(MoverKind.Walker)) != 0 ? await PlacesAround(source, here, origin) : null;
+            BuildGraphs(tiles, near, origin, wanted, epoch, here.ToString(), null, () => _builtAround = here, placeAt);
         });
+    }
+
+    /// <summary>
+    /// On a worker: S1's settlement maps (#2252) of the 3 x 3 tiles round <paramref name="here"/> (the walk graph's reach), as a
+    /// sampler of <paramref name="origin"/>'s frame for <see cref="WalkerPlaces"/>. The caching source keeps the decoded
+    /// tiles, and the maps are cached per tile: a rebuild on the next tile reads mostly the same ones.
+    /// </summary>
+    private static async Task<Func<Vector3, SettlementClass?>?> PlacesAround(IChunkSource source, TileId here, OriginFrame origin)
+    {
+        var maps = new Dictionary<TileId, SettlementMap>();
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                var id = here.Neighbour(dx, dz);
+                try
+                {
+                    if (await source.LoadBuildingsAsync(id) is { } b) maps[id] = SettlementMap.For(b, id);
+                }
+                catch (Exception) { /* no buildings there: the walkers' own stand-in */ }
+            }
+        if (maps.Count == 0) return null;
+        return at =>
+        {
+            var (e, n) = origin.ToLv95(at);
+            var id = TileId.FromLv95(e, n);
+            if (!maps.TryGetValue(id, out var map)) return null;
+            var local = origin.TileLocal(id, at);
+            return map.At(local.X, local.Z);
+        };
     }
 
     /// <summary>
@@ -394,7 +425,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// moves on (before, the exception was lost and the traffic never rebuilt again).
     /// </summary>
     private void BuildGraphs(List<RoadTile> tiles, List<RoadTile> near, OriginFrame origin, uint wanted, int epoch, string here,
-        Vector3? around, Action built)
+        Vector3? around, Action built, Func<Vector3, SettlementClass?>? placeAt = null)
     {
         try
         {
@@ -409,7 +440,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             double railsMs = Ms();
             // the modes' own graphs (#1060), each from its builder in its own file: none unless its density asks for movers
             var (walks, rides, trams) = wanted == 0 ? default
-                : BuildModeGraphs(new ModeTiles(tiles, near, origin, roads, rails) { Around = around }, wanted);
+                : BuildModeGraphs(new ModeTiles(tiles, near, origin, roads, rails) { Around = around, PlaceAt = placeAt }, wanted);
             if (walks is not null || rides is not null || trams is not null)
                 GD.Print($"[traffic] around {here}: {walks?.Edges.Count ?? 0} walk edges, {rides?.Edges.Count ?? 0} ride edges, {trams?.Edges.Count ?? 0} tram edges");
             int divided = roads.Edges.Count(x => (x.Flags & RoadFlags.Divided) != 0);

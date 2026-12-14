@@ -65,7 +65,8 @@ public sealed partial class EarthWorld
         if (stand.Roads is { } roads && m.Road is { } roadMaterial)
         {
             f.RoadCount = roads.Segments.Count;
-            if (RoadMeshBuilder.Build(roads, grid, detail) is { } roadData)
+            // the street ground's old town from the stand-in tile's buildings (S1's map, #2296)
+            if (RoadMeshBuilder.Build(roads, grid, detail, places: SettlementMap.For(stand.Buildings, stand.Id)) is { } roadData)
             {
                 var paint = RoadPaintBuilder.Build(roads);
                 if (_gone) return null;
