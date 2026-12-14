@@ -15,6 +15,11 @@ Part names (approach, mouth, lead-in, closing line, storage, setback, ...): `int
   only if a `highway=traffic_signals` (not a pedestrian-only `crossing=traffic_signals`) anchors
   within 12 m of its centre: on its node, or on an approach of one of its arms' TLM lines (anchored
   at that line's end); any shape with 3+ car arms (`SignalShape`: a T too). Elsewhere the rule.
+  **Interchange terminals** (#2324): from data, a motorway ramp's end may be one of the arms (`SignalShape(ramps: true)`)
+  where at least two other car roads meet it, as a parclo's or diamond's terminal: the exit in, the loop or entrance out. Never
+  inferred. Before, any ramp arm ruled lights out, so OSM's lights at real terminals were dropped. A ramp's approach gets no
+  bike lane, box or advanced line (`riders`, `TileRewriter.Layout`); its end keeps one lane (`TurnLaneRoad` takes no ramp, so
+  OSM's `turn:lanes` on the ramp's last metres are not used yet).
 - **Junctions of several nodes**: a link under 30 m between two signalised nodes (`Internal`) is
   inside one junction (tram tracks, a divided road's carriageways): no stop line, not an
   approach, no pocket. A node left with fewer than 2 approaches gets no record.

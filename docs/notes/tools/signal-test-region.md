@@ -109,9 +109,15 @@ the network's 8 tiles (`IsRegionTile`; the design's `area.omit` leaves out the r
   from a built place (chunks plus `roads_raw`, `osm_overlay.tsv`, `osm_nodes.tsv`, `motorway_signs.tsv`). It lists where the
   place's motorways cross its edges, the joint to draw to. Perly's is 197 KB (two tiles at 5 m); the region moves it by whole
   km (tiles keep their local coordinates), lifts the raw roads' heights, moves the node and sign rows, merges the overlay.
+- **Tests hold the designed junctions** (`SignalTestRegion.IsPerlyTile`, the fixture's `Designed()`): Perly's real junctions are
+  not designed to the region's rules and fail some of them (34 junction paths off their lanes on 2910_1317, a hatch with no
+  closing line at 2910702,1316827, a lit arm with no main head at 2910454,1316754; logged on #2300). The parclo's terminals J25
+  and J26 are lit and their exits carry no bike lane (`The_parclos_terminals_are_lit_and_their_exits_have_no_bike_lane`). The
+  hatch test leaves motorway gores out (#2333: their chevrons stop short of the ramp's edge near the tip). The in-memory
+  design build (the browser's, no Perly) matches the files on the junction rows byte for byte.
 - **Checks**: `--test-region` RESULT ok (32 s with Perly); the cube twin (`--cube-test-region --compare`) takes the same ground
-  and lines (`RawLine.Above`, Perly's pieces with their source keys). Its five failing kinds are main's (J4-J6 rows' poles and
-  stop lines, three signals' look); one Perly junction on the seam between its two tiles stands 1.3 m apart in height.
+  and lines (`RawLine.Above`, Perly's pieces with their source keys). Its five failing kinds are main's (poles and stop lines
+  near 2913256,1323768, three signals' look near 2913500,1322500); one Perly junction on the seam between its two tiles stands 1.3 m apart in height.
 
 ## On cube leaves (#1647, G2 C7)
 

@@ -34,6 +34,12 @@ public static partial class SignalTestRegion
     /// <summary>Whether a km tile of the area's rectangle is built: the junction rows' tiles, and the highway network's.</summary>
     public static bool IsRegionTile(int e, int n) => n >= JunctionRowsN || HighwayTiles.Contains((e, n));
 
+    /// <summary>
+    /// Whether a km tile is one of Perly's (#2324): real data, its junctions as swissTLM3D and OSM have them, not designed to the
+    /// region's rules; the region's checks of its designed junctions leave them out.
+    /// </summary>
+    public static bool IsPerlyTile(int e, int n) => e == PerlyTileE && n is PerlyTileN or PerlyTileN + 1;
+
     /// <summary>The first tile row of the junction rows (the area before #2324).</summary>
     public const int JunctionRowsN = 1320;
 
