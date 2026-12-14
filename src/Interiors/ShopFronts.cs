@@ -167,10 +167,11 @@ public static class ShopDress
                 Box(x, top - AwningDrop / 2, 0.10f + AwningOut / 2, sw + 0.002f, 0.025f, len, c, tilt);
                 Box(x, top - AwningDrop - Valance / 2, 0.10f + AwningOut, sw + 0.002f, Valance, 0.02f, c);
             }
-            // the box it rolls into and two arms
+            // the box it rolls into and two arms, under the canvas: centred in it, their faces lay 2.5 mm off the canvas's (#2310)
             Box(0, top + 0.02f, 0.14f, d.Span, 0.10f, 0.10f, Iron);
+            var under = tilt * new Vector3(0, -(0.025f + 0.03f) / 2 - 0.01f, 0);
             foreach (int side in new[] { -1, 1 })
-                Box(side * (half - 0.05f), top - AwningDrop / 2, 0.10f + AwningOut / 2, 0.03f, 0.03f, len, Iron, tilt);
+                Box(side * (half - 0.05f), top - AwningDrop / 2 + under.Y, 0.10f + AwningOut / 2 + under.Z, 0.03f, 0.03f, len, Iron, tilt);
         }
 
         // what stands outside, either side of the door, never on a stoop
