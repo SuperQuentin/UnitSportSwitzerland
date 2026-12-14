@@ -193,7 +193,7 @@ public static class OsmRoads
         var t = p.Tags;
         var way = new DesignWay(p.Id, p.Refs, t);
         // the design import is flat and skips tunnels; here they are bores
-        if (OsmClasses.SkipReason(way, paths: true) is { } why && !why.StartsWith("a tunnel", StringComparison.Ordinal))
+        if (OsmClasses.SkipReason(way, paths: true, busways: true) is { } why && !why.StartsWith("a tunnel", StringComparison.Ordinal))
         {
             if (skipped != null) skipped[why] = skipped.GetValueOrDefault(why) + 1;
             return false;
@@ -221,6 +221,8 @@ public static class OsmRoads
         };
 
         var attrFlags = RoadFormat.ParseAttrFlags(roundabout ? "Wahr" : null, tlm.Owner);
+        // a bus-only road (#2317), as the Swiss overlay reads one (#1107): no car is routed onto it, buses map onto it
+        if (highway == "busway") attrFlags |= RoadAttrFlags.BusOnly;
         p.Cls = cls;
         p.Surface = Surface(t, cls);
         p.Flags = flags;
@@ -701,6 +703,7 @@ public static class OsmRoads
         var deck1 = Way(7, T("highway", "tertiary", "bridge", "yes", "layer", "1"), (41, 550, 0), (42, 600, 0));
         var deck2 = Way(8, T("highway", "tertiary", "bridge", "yes", "layer", "1"), (42, 600, 0), (43, 650, 0));
         Way(9, T("highway", "tertiary"), (43, 650, 0), (44, 700, 0));
+        var busway = Way(11, T("highway", "busway", "lanes", "2"), (44, 700, 0), (45, 700, 200));
         var stop = new OsmNodes.Point(2, 100, 0, T("highway", "stop", "stop", "all"));
         var ban = new PbfReader.Relation(100, [new(PbfReader.MemberType.Way, 2, "from"), new(PbfReader.MemberType.Node, 2, "via"), new(PbfReader.MemberType.Way, 1, "to")],
             T("type", "restriction", "restriction:conditional", "no_left_turn @ (Mo-Fr 07:00-09:00)"));
@@ -727,6 +730,8 @@ public static class OsmRoads
             "the first deck's west end is open, the bridge's far end 100 m away");
         Expect(deck1.Ends is { Length: 2 } && deck1.Ends[1].Length == 2 && deck1.Ends[1].All(x => Math.Abs(x.M - 50) < 0.01), "the decks' join lies 50 m from both open ends");
         Expect(deck2.Attr.Layer == 1, "the deck's layer");
+        Expect(region.Roads.Contains(busway) && busway.Attr.Has(RoadAttrFlags.BusOnly) && busway.Attr.OneWay == 0,
+            "a highway=busway is kept as a two-way bus-only road (#2317)");
 
         string dir = Path.Combine(Path.GetTempPath(), "osm_roads_check_" + Environment.ProcessId);
         try
@@ -747,6 +752,7 @@ public static class OsmRoads
             var overlay = UnitSport.Tools.RoadGen.Import.OsmOverlayReader.TryLoad(Path.Combine(dir, OsmOverlay.FileName))!;
             Expect(overlay.Best("w1", 0, 0, 100)?.SidewalkLeft == "yes", "the overlay draws the mapped sidewalk");
             Expect(overlay.Best("w4", 0, 0, 300)?.OneWay == "1", "the overlay's one-way");
+            Expect(overlay.Best("w11", 0, 0, 200)?.Busway == true, "the overlay's busway row, read as bus-only (#2317)");
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
 
