@@ -9,6 +9,8 @@ cd "$(dirname "$0")/../.." || exit 1
 tmp="${TMPDIR:-${TEMP:-/tmp}}/unitsport-guard-queue.$$"
 mkdir -p "$tmp"
 export GUARD_LOCK_DIR="$tmp/heavy.lock" GUARD_QUEUE_DIR="$tmp/heavy.queue" GUARD_BEAT=1 GUARD_STALE=4 GUARD_SLOTS=1
+# the wait for RAM before a slot's first run is guard_killtree_test.sh's: off here
+export GUARD_NEED_MB=0
 . tools/lib/guard.sh
 fails=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
