@@ -39,9 +39,6 @@ public partial class ConcertCrew : Node3D
     private readonly List<Body> _bodies = new();
     private float _t;
 
-    /// <summary>A stadium's protection floor's top: what a jib operator stands on (the rigs are placed on the pitch).</summary>
-    public float FloorTop { get; init; }
-
     public ConcertCrew(StagePlan plan, LightDesk desk, ConcertCameras cameras)
     {
         _plan = plan;
@@ -171,7 +168,7 @@ public partial class ConcertCrew : Node3D
             var d = (lens - rig.A) with { Y = 0 };
             var dir = d.LengthSquared() > 1e-4f ? d.Normalized() : Vector3.Forward;
             yaw = Mathf.Atan2(-dir.X, -dir.Z);
-            feet = rig.A + new Vector3(dir.Z, 0, -dir.X) * 0.75f - dir * 0.3f + Vector3.Up * FloorTop;
+            feet = rig.A + new Vector3(dir.Z, 0, -dir.X) * 0.75f - dir * 0.3f;
         }
         else
         {

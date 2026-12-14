@@ -17,7 +17,7 @@ public partial class FootPlayer
     private string _deckMoveFrom = "";
     private double _deckMoveUntil;
 
-    private static double Now => Time.GetTicksMsec() / 1000.0;
+    private static double Now => UnitSport.Core.GameClock.Now;
 
     /// <summary>For checks: the train this rider is aboard changed form and its new form is not here yet.</summary>
     public bool DeckMoving => _deckMoveUntil > 0;

@@ -24,7 +24,7 @@ public partial class VenuePatrons : Node3D
     public static readonly double? ForcedHour = Core.CmdArgs.Double("--patronhour");
 
     /// <summary>The game hour at a moment of the shared clock, or <see cref="ForcedHour"/>.</summary>
-    public static double HourAt(double now) => ForcedHour ?? World.WorldClock.HourAt(now);
+    public static double HourAt(double now) => ForcedHour ?? World.WorldClock.LocalOf(World.WorldClock.HourAt(now));
 
     /// <summary>Skinned, moving figures at most; the rest are still copies.</summary>
     public const int NearMost = 32;

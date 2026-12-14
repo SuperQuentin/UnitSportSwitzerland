@@ -15,6 +15,14 @@ public enum CatenarySupportKind : byte
     Span = 1,
     /// <summary>A mast between a double track (A, its foot) with an arm out to each track (<see cref="CatenarySupport.Over"/>).</summary>
     CentreMast = 2,
+    /// <summary>
+    /// A trolleybus switch frog (#1107) hung in a pair's two wires at A, where the pair splits into two or more or two or more join
+    /// into it; B a metre along the way it lies. No foot: written with both ends as walls, so a build before it draws a short
+    /// span between wall plates there, never a mast in the junction.
+    /// </summary>
+    Frog = 3,
+    /// <summary>A crossing piece (#1107) at A where a trolleybus pair crosses another pair or a tram's wire; B a metre along the pair. No foot, as a frog.</summary>
+    Crossing = 4,
 }
 
 /// <summary>

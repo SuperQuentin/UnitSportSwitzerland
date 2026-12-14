@@ -207,6 +207,42 @@ public static partial class TileRewriter
         }
     }
 
+    /// <summary>
+    /// Ties each of the tile's rail signals (#2063 phase 6) to the tile's rail segment carrying its track id within 0.5 m of its
+    /// point: the metres along that segment from its first point, and its facing against the segment's drawing. A signal whose
+    /// track piece is in another tile keeps -1.
+    /// </summary>
+    private static void ResolveRailSignals(RoadTile tile)
+    {
+        foreach (var sg in tile.RailSignals)
+        {
+            int best = -1;
+            float bestD = 0.5f, along = 0, ux = 0, uz = 0;
+            for (int i = 0; i < tile.Segments.Count; i++)
+            {
+                var seg = tile.Segments[i];
+                if (seg.Class != RoadClass.Railway || seg.Rail?.TrackId != sg.TrackId || seg.PointCount < 2) continue;
+                var p = seg.Points;
+                float at = 0;
+                for (int j = 1; j < seg.PointCount; j++)
+                {
+                    float x0 = p[(j - 1) * 3], z0 = p[(j - 1) * 3 + 2], dx = p[j * 3] - x0, dz = p[j * 3 + 2] - z0;
+                    float l = MathF.Sqrt(dx * dx + dz * dz);
+                    if (l < 1e-5f) continue;
+                    float t = Math.Clamp(((sg.X - x0) * dx + (sg.Z - z0) * dz) / l, 0, l);
+                    float fx = x0 + dx / l * t - sg.X, fz = z0 + dz / l * t - sg.Z;
+                    float d = MathF.Sqrt(fx * fx + fz * fz);
+                    if (d < bestD) (best, bestD, along, ux, uz) = (i, d, at + t, dx / l, dz / l);
+                    at += l;
+                }
+            }
+            sg.Segment = best;
+            if (best < 0) continue;
+            sg.Along = along;
+            sg.Facing = (sbyte)(ux * sg.DirX + uz * sg.DirZ >= 0 ? 1 : -1);
+        }
+    }
+
     /// <summary>A segment's points on the plane (tile-local x, z to east, north).</summary>
     private static List<Vec2> PlanOf(RoadSegment seg, TileId tile)
     {

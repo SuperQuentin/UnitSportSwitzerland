@@ -82,6 +82,21 @@
   first load, never cleared) and a sticky `_fetchFailed`: a new CD loaded the *old* file on the new
   CD's clock, everywhere, so "Play" looked like it did nothing. Everything loaded or fetching is now
   keyed by CD id (`RadioSpeaker.TryLoad`); `LoadedCd`/`LoadedLength` let the probe check the file.
+- **Shown song vs heard song (#2126).** The panel showed one song and the radio played another
+  because the *list* was wrong, not the speaker: a client's `CdLibrary` loads its own folder at
+  start (before it is online) and burns what it lacks there (an exported game's default CDs, the
+  chess type beat in a fresh user dir). A burn (or re-analysis) still running when the server's list
+  arrived landed in that list under its *local* id, so the panel showed the local song's title and
+  length for an id whose audio, fetched from the server, is another song; `Save()` then wrote the
+  server's list into the client's own `library.json`, so offline the ids pointed at other local
+  files for good. Now such a result goes to the client's own folder only (`CdLibrary.KeepOwn`) and
+  the server's list is never touched. The radio code itself (modes, next/prev, held, thrown, the
+  remote peer) showed no mismatch: `RadioUi.Showing` (what the panel shows) against the speaker's
+  `LoadedCd`, `LoadedLength` and `HeardPosition`, every frame. **Check:** `tools/radiosongcheck.sh`
+  (full tier: two windowed clients, ~4 min, port 7823): a row, next x3 faster than the server
+  answers, previous, Repeat / Play the list / Shuffle over CDs that run out by themselves, Play once
+  to silence, on a thrown radio and then picked up in the hand; the op has its own user dir with a
+  song burning as it joins; the watcher judges the same radio as a remote peer.
 - **Loudness.** Since #734 each radio has its own volume, shared, that sets its gain and reach (`docs/notes/items/beat-field.md`); the panel slider turns it, the slider can also scrub the song (the progress bar). Before: `RadioSpeaker`: −8 dB base, unit size 3, max 45 m (was 0 dB, 8, 120 m — it drowned
   the world), on the Music bus (the panel slider is Settings' Music volume) and muffled by walls
   and doorways (`docs/notes/audio/hearing.md`).

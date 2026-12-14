@@ -17,6 +17,9 @@ public partial class SignalLamps : Node3D
     private static readonly Color RedOn = new(1.0f, 0.10f, 0.05f), RedOff = new(0.16f, 0.03f, 0.02f);
     private static readonly Color AmberOn = new(1.0f, 0.60f, 0.04f), AmberOff = new(0.16f, 0.10f, 0.02f);
     private static readonly Color GreenOn = new(0.15f, 1.0f, 0.55f), GreenOff = new(0.02f, 0.13f, 0.08f);
+    // OTM Book 12 s. 2 p. 21: the hand and numerals Portland orange, the walking person lunar white (#2242)
+    private static readonly Color HandOn = new(1.0f, 0.42f, 0.04f), HandOff = new(0.13f, 0.07f, 0.03f);
+    private static readonly Color WalkerOn = new(0.92f, 0.95f, 1.0f), WalkerOff = new(0.09f, 0.09f, 0.1f);
 
     /// <summary>Flashing yellow: on for half a second, off for half a second, on the server clock.</summary>
     private const double BlinkHalf = 0.5;
@@ -36,16 +39,22 @@ public partial class SignalLamps : Node3D
         TramStop, TramDot, TramGo, TramLeft, TramRight,
         // Romandy's T head (#1057): its bar across and its bar upright, each flashing before the other comes
         TramTStop, TramTGo,
+        // a North American walkers' head (#2242, OTM Book 12 s. 2 p. 21-22): the Portland orange hand, the lunar white walking person,
+        // the countdown's orange numerals (s. 5.7 p. 166), drawn by their own shader from the instance's custom data
+        Hand, NaWalker, Countdown,
     }
-    private const int IconCount = 21;
+    private const int IconCount = 24;
     /// <summary>The arrows, and how many there are before their masks.</summary>
     private static readonly Icon[] Arrows = [Icon.LeftArrow, Icon.RightArrow, Icon.Straight, Icon.StraightLeft, Icon.StraightRight];
 
     private static Icon IconOf(SignalBuilder.Lens lens, SignalPlan plan)
     {
+        if (lens.Shape == SignalBuilder.Shape.Square && plan.FarSide)
+            return lens.Role switch { SignalBuilder.Role.Red => Icon.Hand, SignalBuilder.Role.Countdown => Icon.Countdown, _ => Icon.NaWalker };
         var icon = SymbolOf(lens, plan);
         int arrow = Array.IndexOf(Arrows, icon);
-        return arrow >= 0 && lens.Role is SignalBuilder.Role.Red or SignalBuilder.Role.Amber ? (Icon)((int)Icon.LeftArrowMask + arrow) : icon;
+        // (a North American arrow is lit on black in every colour, #2242: no lit disc round a dark arrow)
+        return arrow >= 0 && !plan.FarSide && lens.Role is SignalBuilder.Role.Red or SignalBuilder.Role.Amber ? (Icon)((int)Icon.LeftArrowMask + arrow) : icon;
     }
 
     private static Icon SymbolOf(SignalBuilder.Lens lens, SignalPlan plan) => lens.Shape switch
@@ -97,6 +106,7 @@ public partial class SignalLamps : Node3D
     private static Material Material(Icon icon)
     {
         if (Materials[(int)icon] is { } done) return done;
+        if (icon == Icon.Countdown) return Materials[(int)icon] = CountdownMaterial();
         _shader ??= new Shader { Code = @"
 shader_type spatial;
 render_mode unshaded, cull_disabled;
@@ -199,7 +209,75 @@ void fragment() {
     }
 
     /// <summary>A car head's lens blooms and grows with distance; a pedestrian or bike lens does not, nor Romandy's dotted tram T (#1105).</summary>
-    private static bool Blooms(Icon icon) => icon is not (Icon.Standing or Icon.Walking or Icon.Bike or Icon.TramTStop or Icon.TramTGo);
+    private static bool Blooms(Icon icon) => icon is not (Icon.Standing or Icon.Walking or Icon.Bike or Icon.TramTStop or Icon.TramTGo
+        or Icon.Hand or Icon.NaWalker or Icon.Countdown);
+
+    /// <summary>
+    /// The countdown's numerals (#2242, OTM Book 12 s. 5.7 p. 166): a quad whose two seven-segment digits the fragment shader draws
+    /// from the instance's custom data (<c>x</c>: the seconds shown, below 0 none), lit in the instance's colour; what is not a
+    /// segment is not drawn, so the head's dark digit plates show through. A count changes the instance's data, never a mesh.
+    /// The pull toward the eye is a lens's (<see cref="Material"/>).
+    /// </summary>
+    private static Material CountdownMaterial() => new ShaderMaterial { Shader = new Shader { Code = @"
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+#include ""res://shaders/common/curvature.gdshaderinc""
+const float ROAD_DEPTH_BIAS = 0.0004, FAR_LIFT_START = 800.0, FAR_LIFT_RATE = 0.001, FAR_LIFT_MAX = 2.0;
+const float LENS_BIAS = 0.0004;
+varying flat float shown;
+void vertex() {
+    shown = INSTANCE_CUSTOM.x;
+    vec3 centre = (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+    vec4 view = CURVED(MODELVIEW_MATRIX * vec4(VERTEX, 1.0), MODEL_MATRIX[3].xyz);
+    float dist = length(view.xyz);
+    float lift = clamp((dist - FAR_LIFT_START) * FAR_LIFT_RATE, 0.0, FAR_LIFT_MAX);
+    view.xyz *= 1.0 - lift / max(dist, 1.0) - ROAD_DEPTH_BIAS - LENS_BIAS;
+    POSITION = PROJECTION_MATRIX * view;
+}
+// a segment from a to b, w thick: 1 inside
+float seg(vec2 p, vec2 a, vec2 b, float w) {
+    vec2 ab = b - a;
+    float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
+    return step(length(p - a - ab * t), w);
+}
+// digit d's segments at p in its cell (0..1 both ways, y up): a top, b top right, c bottom right, d bottom, e bottom left, f top left, g middle
+float digit(vec2 p, int d) {
+    int bits = d == 0 ? 63 : d == 1 ? 6 : d == 2 ? 91 : d == 3 ? 79 : d == 4 ? 102 : d == 5 ? 109 : d == 6 ? 125 : d == 7 ? 7 : d == 8 ? 127 : 111;
+    float w = 0.09, l = 0.2, r = 0.8, b = 0.1, m = 0.5, t = 0.9;
+    float on = 0.0;
+    if ((bits & 1) != 0) on = max(on, seg(p, vec2(l, t), vec2(r, t), w));
+    if ((bits & 2) != 0) on = max(on, seg(p, vec2(r, t), vec2(r, m), w));
+    if ((bits & 4) != 0) on = max(on, seg(p, vec2(r, m), vec2(r, b), w));
+    if ((bits & 8) != 0) on = max(on, seg(p, vec2(l, b), vec2(r, b), w));
+    if ((bits & 16) != 0) on = max(on, seg(p, vec2(l, m), vec2(l, b), w));
+    if ((bits & 32) != 0) on = max(on, seg(p, vec2(l, t), vec2(l, m), w));
+    if ((bits & 64) != 0) on = max(on, seg(p, vec2(l, m), vec2(r, m), w));
+    return on;
+}
+void fragment() {
+    int n = int(round(shown));
+    if (n < 0) discard;
+    n = min(n, 99);
+    vec2 uv = vec2(UV.x, 1.0 - UV.y);
+    float on = uv.x >= 0.5 ? digit(vec2(uv.x * 2.0 - 1.0, uv.y), n % 10) : (n >= 10 ? digit(vec2(uv.x * 2.0, uv.y), n / 10) : 0.0);
+    if (on < 0.5) discard;
+    ALBEDO = COLOR.rgb;
+}" } };
+
+    /// <summary>The countdown's quad (<see cref="SignalBuilder.NaCountdownHalfWidth"/> by <see cref="SignalBuilder.NaCountdownHalfHeight"/>, facing +Z, UV 0..1 left to right and top to bottom).</summary>
+    private static Mesh CountdownMesh()
+    {
+        float w = SignalBuilder.NaCountdownHalfWidth, h = SignalBuilder.NaCountdownHalfHeight;
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = new Vector3[] { new(-w, -h, 0), new(w, -h, 0), new(w, h, 0), new(-w, h, 0) };
+        arrays[(int)Mesh.ArrayType.Normal] = new Vector3[] { Vector3.Back, Vector3.Back, Vector3.Back, Vector3.Back };
+        arrays[(int)Mesh.ArrayType.TexUV] = new Vector2[] { new(0, 1), new(1, 1), new(1, 0), new(0, 0) };
+        arrays[(int)Mesh.ArrayType.Index] = new[] { 0, 1, 2, 0, 2, 3 };
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        return mesh;
+    }
 
     private SignalPlan[] _plans = [];
     private SignalBuilder.Lens[] _lenses = [];
@@ -237,7 +315,86 @@ void fragment() {
     {
         var node = new SignalLamps { Name = "SignalLamps" };
         node.Fill(lamps);
+        node.FillBeacons(lamps);
         return node;
+    }
+
+    // ---- a crossover's flashers (#2242) ---------------------------------------------------------
+
+    /// <summary>The crossovers' flashers: one MultiMesh, per lamp its crossing and which of its pair it is.</summary>
+    private MultiMesh? _beacons;
+    private SignalBuilder.Beacon[] _beaconLamps = [];
+    private (Vector3 Centre, float Reach, float Flash)[] _crossings = [];
+    /// <summary>Per crossing, the clock time its flashers stop (a walker at its kerb started them).</summary>
+    private double[] _flashUntil = [];
+    private double _nextBeacon, _nextSense;
+
+    /// <summary>How often a crossing looks for a walker at its kerb, s (a push button's press, O.Reg. 402/15 s. 4(9)).</summary>
+    private const double SenseEvery = 0.25;
+
+    /// <summary>Forces every crossover's flashers on until a clock time (the model viewer and shots).</summary>
+    public void FlashCrossovers(double until) => Array.Fill(_flashUntil, until);
+
+    private void FillBeacons(SignalBuilder.Lamps lamps)
+    {
+        if (lamps.Beacons.Count == 0) return;
+        _beaconLamps = lamps.Beacons.ToArray();
+        _crossings = lamps.Crossings.ToArray();
+        _flashUntil = new double[_crossings.Length];
+        Array.Fill(_flashUntil, double.NegativeInfinity);
+        _beacons = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseColors = true,
+            Mesh = LensMesh(Icon.Round),
+            InstanceCount = _beaconLamps.Length,
+        };
+        AddChild(new MultiMeshInstance3D
+        {
+            Name = "Beacons", Multimesh = _beacons, MaterialOverride = Material(Icon.Round),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+        for (int i = 0; i < _beaconLamps.Length; i++)
+        {
+            // a 300 mm overhead beacon, a bar's 180 mm lamp (the lens mesh is 180 mm)
+            float scale = _beaconLamps[i].Round ? OtmSigns.OverheadLamp / (2 * SignalBuilder.LensRadius) : 1f;
+            var t = _beaconLamps[i].Transform;
+            _beacons.SetInstanceTransform(i, new Transform3D(t.Basis.Scaled(new Vector3(scale, scale, 1)), t.Origin));
+            _beacons.SetInstanceColor(i, AmberOff);
+        }
+        // shots and films of a crossover (#2242): its flashers on with no one at its kerb
+        if (Core.CmdArgs.Has("--flash-crossovers")) FlashCrossovers(double.PositiveInfinity);
+    }
+
+    /// <summary>Looks for walkers at the crossings now and then, and sets the flashers' halves at each blink.</summary>
+    private void ProcessBeacons(double now)
+    {
+        if (_beacons is null) return;
+        if (now >= _nextSense)
+        {
+            _nextSense = now + SenseEvery;
+            foreach (var node in GetTree().GetNodesInGroup(Player.FootPlayer.Group))
+            {
+                if (node is not Node3D walker) continue;
+                var at = ToLocal(walker.GlobalPosition);
+                for (int c = 0; c < _crossings.Length; c++)
+                {
+                    var (centre, reach, flash) = _crossings[c];
+                    if (new Vector2(at.X - centre.X, at.Z - centre.Z).Length() <= reach && Math.Abs(at.Y - centre.Y) < 4f
+                        && _flashUntil[c] < now + flash - 1)
+                        _flashUntil[c] = now + flash;
+                }
+            }
+        }
+        if (now < _nextBeacon) return;
+        long half = (long)Math.Floor(now / BlinkHalf);
+        _nextBeacon = (half + 1) * BlinkHalf + 0.005;
+        for (int i = 0; i < _beaconLamps.Length; i++)
+        {
+            var b = _beaconLamps[i];
+            bool on = now < _flashUntil[b.Crossing] && (half + b.Phase) % 2 == 0;   // the pair alternates
+            _beacons.SetInstanceColor(i, on ? AmberOn : AmberOff);
+        }
     }
 
     private void Fill(SignalBuilder.Lamps lamps)
@@ -255,6 +412,7 @@ void fragment() {
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
                 UseColors = true,
+                UseCustomData = s == (int)Icon.Countdown,
                 Mesh = LensMesh((Icon)s),
                 InstanceCount = counts[s],
             };
@@ -305,6 +463,7 @@ void fragment() {
         double now = Clock();
         for (int j = 0; j < _plans.Length; j++)
             if (now >= _next[j]) _next[j] = Recolour(j, now);
+        ProcessBeacons(now);
     }
 
     /// <summary>Sets a junction's lenses for <paramref name="now"/>; returns when they next change.</summary>
@@ -320,6 +479,27 @@ void fragment() {
             var lens = _lenses[i];
             var aspect = plan.State(lens.Group, t);
             if (aspect == SignalAspect.FlashingAmber) blinking = true;
+            if (_icon[i] >= Icon.Hand)
+            {
+                // a North American walkers' head (#2242): the hand steady on red, flashing through the clearance with the countdown
+                // of its seconds beside it, the walking person on the walk
+                if (aspect == SignalAspect.FlashingDontWalk) blinking = true;
+                var mm = _multi[(int)_icon[i]]!;
+                if (_icon[i] == Icon.Countdown)
+                {
+                    double left = aspect == SignalAspect.FlashingDontWalk ? plan.UntilChange(lens.Group, t) / PlanSpeed : -1;
+                    mm.SetInstanceColor(_slot[i], HandOn);
+                    mm.SetInstanceCustomData(_slot[i], new Color(left < 0 ? -1f : (float)Math.Ceiling(left - 1e-3), 0, 0, 0));
+                    // the next whole second, never later than the blink
+                    if (left >= 0) until = Math.Min(until, left - Math.Floor(left - 1e-3));
+                }
+                else
+                    mm.SetInstanceColor(_slot[i], _icon[i] == Icon.Hand
+                        ? aspect == SignalAspect.Red || aspect == SignalAspect.FlashingDontWalk && blinkOn ? HandOn : HandOff
+                        : aspect == SignalAspect.Green ? WalkerOn : WalkerOff);
+                until = Math.Min(until, plan.UntilChange(lens.Group, t) / PlanSpeed);
+                continue;
+            }
             var colour = _icon[i] >= Icon.TramTStop ? TramTColour(lens.Role, aspect, blinkOn)
                 : _icon[i] >= Icon.TramStop ? TramColour(lens.Role, aspect) : Colour(lens.Role, aspect, blinkOn);
             if (_icon[i] >= Icon.TramTStop && aspect is SignalAspect.Amber or SignalAspect.RedAmber) blinking = true;
@@ -393,6 +573,7 @@ void fragment() {
     private static Mesh LensMesh(Icon key)
     {
         if (Meshes[(int)key] is { } done) return done;
+        if (key == Icon.Countdown) return Meshes[(int)key] = CountdownMesh();
         var icon = key;   // a mask draws its arrow's symbol: the cache stays under the mask
         float r = SignalBuilder.LensRadius;
         var flat = new Flat(icon == Icon.Bike ? r * 0.5f : r);   // a 100 mm bike lens (#351)
@@ -419,6 +600,15 @@ void fragment() {
                 flat.Line(new(-0.09f, -0.12f), new(-0.1f, -0.84f), 0.14f);
                 flat.Line(new(0.09f, -0.12f), new(0.1f, -0.84f), 0.14f);
                 break;
+            case Icon.Hand:
+                // the raised hand (OTM Book 12 Fig. 2's "don't walk"): the palm, four fingers up, the thumb out to the left
+                flat.Fan([new(-0.36f, -0.55f), new(0.30f, -0.55f), new(0.34f, 0.12f), new(-0.40f, 0.12f)]);
+                foreach (var (x, top) in (ReadOnlySpan<(float, float)>)[(-0.30f, 0.62f), (-0.10f, 0.76f), (0.10f, 0.72f), (0.27f, 0.55f)])
+                    flat.Line(new(x, 0.05f), new(x, top), 0.15f);
+                flat.Line(new(-0.36f, -0.12f), new(-0.66f, 0.22f), 0.16f);
+                flat.Fan([new(-0.26f, -0.86f), new(0.22f, -0.86f), new(0.26f, -0.5f), new(-0.32f, -0.5f)]);
+                break;
+            case Icon.NaWalker:
             case Icon.Walking:
                 // the green figure, striding to the right (shared with a flasher's plate, #1109)
                 foreach (var polygon in SignalGlyphs.Walker()) flat.Fan(polygon);

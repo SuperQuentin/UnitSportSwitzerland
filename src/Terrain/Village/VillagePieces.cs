@@ -1,0 +1,586 @@
+using Godot;
+
+namespace UnitSport.Terrain.Village;
+
+/// <summary>
+/// The village dressing's pieces (#2267): low-poly boxes, prisms and blobs in vertex colours (raw linear, alpha 0: no glow, as the
+/// prop shader takes them), written straight into a tile's prop mesh lists, and the solid ones' collision boxes. Each piece is
+/// authored at its foot's middle, +Z its front (the street, the open side), X along it; a running piece (fence, hedge, wall,
+/// woodpile) is <see cref="DressItem.Length"/> long along X. Any thread. Every piece is in the model viewer under "Village".
+/// </summary>
+public static class VillagePieces
+{
+    /// <summary>A piece reaches this far below its foot, so it meets the ground whatever the lattice does between its points.</summary>
+    public const float Sink = 0.35f;
+
+    private static Color C(float r, float g, float b) => new Color(r, g, b).SrgbToLinear() with { A = 0f };
+
+    /// <summary>A colour darkened or lightened by <paramref name="k"/>, still with no glow.</summary>
+    private static Color Shade(Color c, float k) => new(c.R * k, c.G * k, c.B * k, 0f);
+
+    private static readonly Color HedgeGreen = C(0.20f, 0.38f, 0.16f), HedgeDark = C(0.15f, 0.30f, 0.12f);
+    private static readonly Color PaintWhite = C(0.90f, 0.89f, 0.85f), Wood = C(0.52f, 0.38f, 0.24f), WoodDark = C(0.36f, 0.26f, 0.17f),
+        WoodGrey = C(0.55f, 0.52f, 0.47f), Larch = C(0.48f, 0.32f, 0.20f);
+    private static readonly Color StoneJura = C(0.70f, 0.66f, 0.56f), StoneValais = C(0.46f, 0.43f, 0.39f), StoneCap = C(0.58f, 0.56f, 0.52f);
+    private static readonly Color Concrete = C(0.72f, 0.71f, 0.68f), Railing = C(0.22f, 0.23f, 0.24f);
+    private static readonly Color Soil = C(0.33f, 0.23f, 0.15f), Leaf = C(0.30f, 0.52f, 0.20f), LeafPale = C(0.45f, 0.60f, 0.25f), Board = C(0.45f, 0.34f, 0.22f);
+    private static readonly Color Bark = C(0.33f, 0.25f, 0.18f), Crown = C(0.25f, 0.39f, 0.17f), CrownLight = C(0.32f, 0.47f, 0.20f);
+    private static readonly Color[] Fruit = [C(0.78f, 0.12f, 0.10f), C(0.85f, 0.70f, 0.15f), C(0.55f, 0.70f, 0.18f), C(0.45f, 0.18f, 0.35f)];
+    private static readonly Color LogEnd = C(0.78f, 0.63f, 0.42f), LogEndDark = C(0.66f, 0.50f, 0.32f);
+    private static readonly Color[] Cloth = [C(0.92f, 0.92f, 0.90f), C(0.30f, 0.45f, 0.75f), C(0.85f, 0.30f, 0.28f), C(0.95f, 0.80f, 0.25f),
+        C(0.55f, 0.75f, 0.85f), C(0.90f, 0.60f, 0.70f), C(0.40f, 0.62f, 0.35f), C(0.85f, 0.85f, 0.82f)];
+    private static readonly Color Wrap = C(0.92f, 0.93f, 0.90f), Straw = C(0.86f, 0.73f, 0.40f), StrawEnd = C(0.78f, 0.64f, 0.34f), WrapEnd = C(0.84f, 0.85f, 0.82f);
+    private static readonly Color Granite = C(0.62f, 0.62f, 0.60f), GraniteDark = C(0.50f, 0.50f, 0.49f), Water = C(0.25f, 0.45f, 0.60f), Brass = C(0.70f, 0.58f, 0.25f);
+    private static readonly Color Pole = C(0.75f, 0.75f, 0.73f);
+
+    /// <summary>The lists a tile's dressing is drawn into, and its collision triangles.</summary>
+    public sealed class Geo
+    {
+        public readonly List<Vector3> Vertices = new();
+        public readonly List<Color> Colors = new();
+        public readonly List<int> Indices = new();
+        public readonly List<Vector3> Faces = new();
+        public bool Mesh = true, Collision = true;
+        public Transform3D T = Transform3D.Identity;
+
+        public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col)
+        {
+            if (!Mesh) return;
+            int i0 = Vertices.Count;
+            Vertices.Add(T * a); Vertices.Add(T * b); Vertices.Add(T * c); Vertices.Add(T * d);
+            for (int k = 0; k < 4; k++) Colors.Add(col);
+            // the prop material is cull_disabled: one winding does
+            Indices.Add(i0); Indices.Add(i0 + 1); Indices.Add(i0 + 2);
+            Indices.Add(i0); Indices.Add(i0 + 2); Indices.Add(i0 + 3);
+        }
+
+        public void Tri(Vector3 a, Vector3 b, Vector3 c, Color col)
+        {
+            if (!Mesh) return;
+            int i0 = Vertices.Count;
+            Vertices.Add(T * a); Vertices.Add(T * b); Vertices.Add(T * c);
+            for (int k = 0; k < 3; k++) Colors.Add(col);
+            Indices.Add(i0); Indices.Add(i0 + 1); Indices.Add(i0 + 2);
+        }
+
+        /// <summary>An axis-aligned box (in the piece's frame) from its centre and size; the sides a shade darker than the top.</summary>
+        public void Box(Vector3 centre, Vector3 size, Color col, bool bottom = false)
+        {
+            var h = size * 0.5f;
+            Vector3 P(float x, float y, float z) => centre + new Vector3(x * h.X, y * h.Y, z * h.Z);
+            var side = Shade(col, 0.86f);
+            Quad(P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1), col);
+            Quad(P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1), side);
+            Quad(P(-1, -1, -1), P(1, -1, -1), P(1, 1, -1), P(-1, 1, -1), side);
+            Quad(P(-1, -1, -1), P(-1, -1, 1), P(-1, 1, 1), P(-1, 1, -1), Shade(side, 0.95f));
+            Quad(P(1, -1, -1), P(1, -1, 1), P(1, 1, 1), P(1, 1, -1), Shade(side, 0.95f));
+            if (bottom) Quad(P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), P(-1, -1, 1), side);
+        }
+
+        /// <summary>A slat seen from the front and the top only (a rail, a board): two quads where a box is five.</summary>
+        public void Slat(Vector3 centre, Vector3 size, Color col)
+        {
+            var h = size * 0.5f;
+            Vector3 P(float x, float y, float z) => centre + new Vector3(x * h.X, y * h.Y, z * h.Z);
+            Quad(P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1), Shade(col, 0.9f));
+            Quad(P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1), col);
+        }
+
+        /// <summary>Two crossed upright quads (a fruit, a bean plant): reads as a blob from any side for eight vertices.</summary>
+        public void Cross(Vector3 c, float w, float h, Color col)
+        {
+            Quad(c + new Vector3(-w, -h, 0), c + new Vector3(w, -h, 0), c + new Vector3(w, h, 0), c + new Vector3(-w, h, 0), col);
+            Quad(c + new Vector3(0, -h, -w), c + new Vector3(0, -h, w), c + new Vector3(0, h, w), c + new Vector3(0, h, -w), Shade(col, 0.88f));
+        }
+
+        /// <summary>A box along an arbitrary edge: from <paramref name="a"/> to <paramref name="b"/>, <paramref name="w"/> by <paramref name="h"/> across.</summary>
+        public void Beam(Vector3 a, Vector3 b, float w, float h, Color col)
+        {
+            var d = b - a;
+            float len = d.Length();
+            if (len < 1e-4f) return;
+            var x = d / len;
+            var up = Math.Abs(x.Y) > 0.9f ? Vector3.Forward : Vector3.Up;
+            var z = x.Cross(up).Normalized();
+            var y = z.Cross(x);
+            var saved = T;
+            T = T * new Transform3D(new Basis(x, y, z), (a + b) * 0.5f);
+            Box(Vector3.Zero, new Vector3(len, h, w), col);
+            T = saved;
+        }
+
+        /// <summary>An upright prism of <paramref name="sides"/> sides, radius r at the foot and r2 at the top.</summary>
+        public void Prism(Vector3 foot, float r, float r2, float height, int sides, Color col, bool cap = true)
+        {
+            for (int s = 0; s < sides; s++)
+            {
+                float a0 = s * Mathf.Tau / sides, a1 = (s + 1) * Mathf.Tau / sides;
+                var d0 = new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)); var d1 = new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1));
+                float shade = 0.82f + 0.18f * (0.5f + 0.5f * Mathf.Cos(a0 - 0.8f));
+                Quad(foot + d0 * r, foot + d1 * r, foot + d1 * r2 + Vector3.Up * height, foot + d0 * r2 + Vector3.Up * height, Shade(col, shade));
+                if (cap) Tri(foot + Vector3.Up * height, foot + d0 * r2 + Vector3.Up * height, foot + d1 * r2 + Vector3.Up * height, col);
+            }
+        }
+
+        /// <summary>A lying cylinder along X (a bale): radius r, length len, centred on <paramref name="c"/>.</summary>
+        public void Drum(Vector3 c, float r, float len, int sides, Color col, Color ends)
+        {
+            for (int s = 0; s < sides; s++)
+            {
+                float a0 = s * Mathf.Tau / sides, a1 = (s + 1) * Mathf.Tau / sides;
+                var d0 = new Vector3(0, Mathf.Sin(a0), Mathf.Cos(a0)) * r; var d1 = new Vector3(0, Mathf.Sin(a1), Mathf.Cos(a1)) * r;
+                var hx = new Vector3(len * 0.5f, 0, 0);
+                float shade = 0.80f + 0.20f * Mathf.Max(0, Mathf.Sin((a0 + a1) * 0.5f));
+                Quad(c - hx + d0, c + hx + d0, c + hx + d1, c - hx + d1, Shade(col, shade));
+                Tri(c - hx, c - hx + d0, c - hx + d1, ends);
+                Tri(c + hx, c + hx + d1, c + hx + d0, ends);
+            }
+        }
+
+        /// <summary>A low-poly blob (a crown, a hedge's top, a cabbage): an octagonal bipyramid with a middle band, radii per axis.</summary>
+        public void Blob(Vector3 c, Vector3 r, Color col, Color light, int sides = 8)
+        {
+            var top = c + new Vector3(0, r.Y, 0);
+            var bottom = c - new Vector3(0, r.Y, 0);
+            for (int s = 0; s < sides; s++)
+            {
+                float a0 = s * Mathf.Tau / sides, a1 = (s + 1) * Mathf.Tau / sides;
+                Vector3 Ring(float a, float y, float k) => c + new Vector3(Mathf.Cos(a) * r.X * k, y, Mathf.Sin(a) * r.Z * k);
+                var u0 = Ring(a0, r.Y * 0.45f, 0.85f); var u1 = Ring(a1, r.Y * 0.45f, 0.85f);
+                var l0 = Ring(a0, -r.Y * 0.35f, 0.95f); var l1 = Ring(a1, -r.Y * 0.35f, 0.95f);
+                bool lit = Mathf.Cos((a0 + a1) * 0.5f - 0.8f) > 0;
+                Tri(top, u1, u0, light);
+                Quad(u0, u1, l1, l0, lit ? light : col);
+                Tri(bottom, l0, l1, Shade(col, 0.8f));
+            }
+        }
+
+        /// <summary>A solid box for collision, in the piece's frame: a fence's, a wall's, a woodpile's whole block.</summary>
+        public void Solid(Vector3 centre, Vector3 size)
+        {
+            if (!Collision) return;
+            var h = size * 0.5f;
+            Vector3 P(float x, float y, float z) => T * (centre + new Vector3(x * h.X, y * h.Y, z * h.Z));
+            foreach (var (a, b, c, d) in (ReadOnlySpan<(Vector3, Vector3, Vector3, Vector3)>)
+            [
+                (P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1)),
+                (P(-1, -1, -1), P(-1, -1, 1), P(1, -1, 1), P(1, -1, -1)),
+                (P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1)),
+                (P(1, -1, -1), P(-1, -1, -1), P(-1, 1, -1), P(1, 1, -1)),
+                (P(-1, -1, -1), P(-1, 1, -1), P(-1, 1, 1), P(-1, -1, 1)),
+                (P(1, -1, 1), P(1, 1, 1), P(1, 1, -1), P(1, -1, -1)),
+            ])
+            {
+                Faces.Add(a); Faces.Add(b); Faces.Add(c);
+                Faces.Add(a); Faces.Add(c); Faces.Add(d);
+            }
+        }
+    }
+
+    /// <summary>Draws (and collides) one planned piece into the tile's lists.</summary>
+    public static void Emit(Geo g, DressItem it, string? canton)
+    {
+        g.T = new Transform3D(new Basis(Vector3.Up, it.Yaw), new Vector3(it.At.X, it.Y, it.At.Y));
+        switch (it.Kind)
+        {
+            case DressKind.Hedge: Hedge(g, it.Length, it.Variant); break;
+            case DressKind.PicketFence: Picket(g, it.Length, it.Variant); break;
+            case DressKind.RailFence: Rails(g, it.Length, it.Variant); break;
+            case DressKind.StoneWall: Wall(g, it.Length, it.Variant); break;
+            case DressKind.WallFence: WallFence(g, it.Length); break;
+            case DressKind.GatePosts: GatePosts(g, it.Length, (DressKind)(it.Variant & 0xFF), it.Variant >> 8); break;
+            case DressKind.VegetablePatch: Patch(g, it.Variant); break;
+            case DressKind.FruitTree: FruitTree(g, it.Variant); break;
+            case DressKind.LaundryLine: Laundry(g, it.Length, it.Variant); break;
+            case DressKind.Woodpile: Woodpile(g, it.Length, it.Variant); break;
+            case DressKind.Bench: Bench(g, it.Length); break;
+            case DressKind.Flag: Flag(g, it.Variant == VillagePlan.FlagCanton ? canton ?? "CH" : "CH"); break;
+            case DressKind.FacadeFlag: FacadeFlag(g, it.Variant, canton); break;
+            case DressKind.Flagpole: Flagpole(g, it.Variant, canton); break;
+            case DressKind.HayBales: Bales(g, (int)it.Length, it.Variant); break;
+            case DressKind.Fountain: Fountain(g); break;
+            case DressKind.Linden: Linden(g); break;
+            case DressKind.Tractor: break;   // a dormant vehicle, drawn by the fleet
+        }
+        g.T = Transform3D.Identity;
+    }
+
+    // ---- the frontage ------------------------------------------------------------------------------------------------------
+
+    /// <summary>A clipped hedge (beech or thuja), 1.1-1.5 m, 0.7 m deep, its top a little narrower.</summary>
+    private static void Hedge(Geo g, float len, int variant)
+    {
+        float h = 1.1f + (variant & 3) * 0.12f;
+        var col = (variant & 4) == 0 ? HedgeGreen : HedgeDark;
+        g.Box(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(len + 0.05f, h + Sink, 0.7f), col);
+        g.Box(new Vector3(0, h + 0.06f, 0), new Vector3(len, 0.12f, 0.55f), Shade(col, 1.1f));
+        g.Solid(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(len, h + Sink, 0.7f));
+    }
+
+    /// <summary>A picket fence, 1 m: posts at the ends, two rails, pickets every 0.28 m; white-painted or plain wood.</summary>
+    private static void Picket(Geo g, float len, int variant)
+    {
+        var col = (variant & 1) == 0 ? PaintWhite : Wood;
+        float half = len * 0.5f;
+        g.Box(new Vector3(-half + 0.04f, (1.05f - Sink) * 0.5f, 0), new Vector3(0.09f, 1.05f + Sink, 0.09f), Shade(col, 0.9f));
+        g.Slat(new Vector3(0, 0.30f, -0.06f), new Vector3(len, 0.07f, 0.03f), Shade(col, 0.85f));
+        g.Slat(new Vector3(0, 0.75f, -0.06f), new Vector3(len, 0.07f, 0.03f), Shade(col, 0.85f));
+        // pickets every 0.28 m, each one quad with its top cut to a point on one side
+        int n = Math.Max(1, (int)(len / 0.28f));
+        for (int i = 0; i < n; i++)
+        {
+            float x = -half + (i + 0.5f) * len / n;
+            g.Quad(new Vector3(x - 0.05f, 0.05f, 0), new Vector3(x + 0.05f, 0.05f, 0), new Vector3(x + 0.05f, 0.93f, 0), new Vector3(x - 0.05f, 1.0f, 0), col);
+        }
+        g.Solid(new Vector3(0, 0.45f, -0.03f), new Vector3(len, 1.0f, 0.12f));
+    }
+
+    /// <summary>A post-and-rail fence of plain or greyed wood (a pasture's, a Valais garden's): posts each end, three rails.</summary>
+    private static void Rails(Geo g, float len, int variant)
+    {
+        var col = (variant & 2) == 0 ? WoodGrey : Larch;
+        float half = len * 0.5f;
+        g.Prism(new Vector3(-half + 0.06f, -Sink, 0), 0.07f, 0.07f, 1.15f + Sink, 4, col);
+        foreach (float y in (ReadOnlySpan<float>)[0.35f, 0.70f, 1.02f])
+            g.Slat(new Vector3(0, y, -0.06f), new Vector3(len, 0.09f, 0.05f), Shade(col, 0.9f));
+        g.Solid(new Vector3(0, 0.55f, -0.03f), new Vector3(len, 1.2f, 0.14f));
+    }
+
+    /// <summary>A dry-stone wall (Jura: pale limestone) or a rubble wall (Valais: grey), 0.9 m with a cap course.</summary>
+    private static void Wall(Geo g, float len, int variant)
+    {
+        var col = (variant & 1) == 0 ? StoneJura : StoneValais;
+        float h = 0.8f + (variant >> 1 & 3) * 0.08f;
+        g.Box(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(len + 0.02f, h + Sink, 0.5f), Shade(col, 0.8f));
+        g.Box(new Vector3(0, h + 0.06f, 0), new Vector3(len + 0.02f, 0.12f, 0.42f), StoneCap);
+        // the stones: two staggered courses a centimetre proud of each face, every stone its own shade
+        float half = len * 0.5f;
+        for (int course = 0; course < 2; course++)
+        {
+            float y0 = 0.05f + course * h * 0.48f, y1 = y0 + h * 0.42f;
+            float x = -half + (course == 0 ? 0.04f : 0.3f);
+            for (int k = 0; x < half - 0.15f; k++)
+            {
+                float w = 0.42f + ((k * 7 + course * 3 + variant) % 5) * 0.07f;
+                float x1 = Math.Min(x + w, half - 0.04f);
+                var c = Shade(col, 0.9f + ((k * 5 + course * 2 + variant) % 4) * 0.06f);
+                g.Quad(new Vector3(x, y0, 0.26f), new Vector3(x1, y0, 0.26f), new Vector3(x1, y1, 0.26f), new Vector3(x, y1, 0.26f), c);
+                g.Quad(new Vector3(x1, y0, -0.26f), new Vector3(x, y0, -0.26f), new Vector3(x, y1, -0.26f), new Vector3(x1, y1, -0.26f), c);
+                x = x1 + 0.06f;
+            }
+        }
+        g.Solid(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(len, h + Sink + 0.1f, 0.5f));
+    }
+
+    /// <summary>A low concrete wall with dark railings on it (a newer house's), 1.1 m in all.</summary>
+    private static void WallFence(Geo g, float len)
+    {
+        float half = len * 0.5f;
+        g.Box(new Vector3(0, (0.45f - Sink) * 0.5f, 0), new Vector3(len + 0.02f, 0.45f + Sink, 0.25f), Concrete);
+        g.Slat(new Vector3(0, 1.08f, 0), new Vector3(len, 0.05f, 0.05f), Railing);
+        int n = Math.Max(1, (int)(len / 0.3f));
+        for (int i = 0; i < n; i++)
+        {
+            float x = -half + (i + 0.5f) * len / n;
+            g.Quad(new Vector3(x - 0.015f, 0.45f, 0), new Vector3(x + 0.015f, 0.45f, 0), new Vector3(x + 0.015f, 1.08f, 0), new Vector3(x - 0.015f, 1.08f, 0), Railing);
+        }
+        g.Solid(new Vector3(0, 0.45f, 0), new Vector3(len, 1.15f, 0.25f));
+    }
+
+    /// <summary>The posts either side of a gate's opening, as the frontage they close (<paramref name="front"/>).</summary>
+    private static void GatePosts(Geo g, float gap, DressKind front, int variant)
+    {
+        var col = front switch
+        {
+            DressKind.StoneWall => (variant & 1) == 0 ? StoneJura : StoneValais,
+            DressKind.WallFence => Concrete,
+            DressKind.Hedge => WoodDark,
+            DressKind.PicketFence => (variant & 1) == 0 ? PaintWhite : Wood,
+            _ => (variant & 2) == 0 ? WoodGrey : Larch,
+        };
+        float s = front is DressKind.StoneWall or DressKind.WallFence ? 0.40f : 0.14f;
+        float h = front is DressKind.StoneWall or DressKind.WallFence ? 1.15f : 1.25f;
+        foreach (float x in (ReadOnlySpan<float>)[-gap * 0.5f - s * 0.5f, gap * 0.5f + s * 0.5f])
+        {
+            g.Box(new Vector3(x, (h - Sink) * 0.5f, 0), new Vector3(s, h + Sink, s), col);
+            g.Solid(new Vector3(x, (h - Sink) * 0.5f, 0), new Vector3(s, h + Sink, s));
+        }
+    }
+
+    // ---- the garden --------------------------------------------------------------------------------------------------------
+
+    /// <summary>A vegetable patch, 3 x 4.5 m: a board edge, dug soil, rows of greens (lettuce, cabbages, beans on sticks).</summary>
+    private static void Patch(Geo g, int variant)
+    {
+        const float w = 3.0f, d = 4.5f;
+        // the board edge, a little proud of the soil inside it
+        g.Box(new Vector3(0, -0.05f, 0), new Vector3(w + 0.1f, 0.30f + Sink * 0.4f, d + 0.1f), Board);
+        g.Box(new Vector3(0, 0.0f, 0), new Vector3(w, 0.22f + Sink * 0.4f, d), Soil);
+        const int rows = 4;
+        for (int r = 0; r < rows; r++)
+        {
+            float x = -w * 0.5f + (r + 0.5f) * w / rows;
+            if ((variant + r) % 4 == 3)
+            {
+                // beans up their sticks
+                for (int k = 0; k < 4; k++)
+                    g.Cross(new Vector3(x, 0.9f, -d * 0.5f + (k + 0.5f) * d / 4), 0.16f, 0.75f, Leaf);
+            }
+            // a row of greens, lettuce or cabbages: a low ridge
+            else g.Box(new Vector3(x, 0.2f, 0), new Vector3(0.38f, 0.2f, d - 0.4f), (r + variant) % 2 == 0 ? Leaf : LeafPale);
+        }
+    }
+
+    /// <summary>A fruit tree (apple, pear, plum, cherry by <paramref name="variant"/>): a 1.6 m trunk, a round crown, fruit in it.</summary>
+    private static void FruitTree(Geo g, int variant)
+    {
+        g.Prism(new Vector3(0, -Sink, 0), 0.13f, 0.10f, 1.8f + Sink, 4, Bark, cap: false);
+        g.Blob(new Vector3(0, 2.7f, 0), new Vector3(1.7f, 1.3f, 1.7f), Crown, CrownLight, sides: 6);
+        var fruit = Fruit[variant & 3];
+        for (int k = 0; k < 4; k++)
+        {
+            float a = k * 2.399f, r = 1.45f + 0.15f * (k % 2);
+            g.Cross(new Vector3(Mathf.Cos(a) * r, 2.3f + (k % 3) * 0.4f, Mathf.Sin(a) * r), 0.08f, 0.08f, fruit);
+        }
+        g.Solid(new Vector3(0, 1.0f, 0), new Vector3(0.28f, 2.0f + Sink, 0.28f));
+    }
+
+    /// <summary>A laundry line: two T posts <paramref name="len"/> apart, three lines, washing pegged on them.</summary>
+    private static void Laundry(Geo g, float len, int variant)
+    {
+        float half = len * 0.5f;
+        foreach (float x in (ReadOnlySpan<float>)[-half, half])
+        {
+            g.Prism(new Vector3(x, -Sink, 0), 0.04f, 0.04f, 1.85f + Sink, 4, Pole);
+            g.Box(new Vector3(x, 1.82f, 0), new Vector3(0.05f, 0.05f, 0.9f), Pole);
+            g.Solid(new Vector3(x, 0.9f, 0), new Vector3(0.1f, 1.8f + Sink, 0.1f));
+        }
+        foreach (float z in (ReadOnlySpan<float>)[-0.4f, 0f, 0.4f])
+            g.Box(new Vector3(0, 1.80f, z), new Vector3(len, 0.012f, 0.012f), PaintWhite);
+        // the washing: shirts, towels, sheets of a few colours, on the outer lines
+        int n = 5 + variant % 3;
+        for (int k = 0; k < n; k++)
+        {
+            float x = -half + 0.4f + k * (len - 0.8f) / Math.Max(1, n - 1);
+            float z = k % 2 == 0 ? -0.4f : 0.4f;
+            float w = 0.45f + (k * 7 + variant) % 3 * 0.2f, h = 0.5f + (k * 5 + variant) % 3 * 0.18f;
+            var col = Cloth[(k * 3 + variant) % Cloth.Length];
+            // hung just under the line: a top edge inside the line's box would lie a few millimetres off its face and fight it
+            const float top = 1.785f;
+            g.Quad(new Vector3(x - w * 0.5f, top - h, z), new Vector3(x + w * 0.5f, top - h, z), new Vector3(x + w * 0.5f, top, z), new Vector3(x - w * 0.5f, top, z), col);
+        }
+    }
+
+    /// <summary>
+    /// Firewood stacked against a wall, <paramref name="len"/> long, 1.4 m high, 0.5 m deep, the log ends out; under a plank roof on
+    /// some (<paramref name="variant"/> bit 0). Its back (-Z) is the wall.
+    /// </summary>
+    private static void Woodpile(Geo g, float len, int variant)
+    {
+        const float h = 1.4f, d = 0.5f;
+        g.Box(new Vector3(0, (h - Sink) * 0.5f, -d * 0.5f + 0.25f), new Vector3(len, h + Sink, d), WoodDark);
+        // the log ends: staggered rows of little faces on the front
+        float half = len * 0.5f;
+        int rows = 4, cols = Math.Max(2, (int)(len / 0.34f));
+        for (int r = 0; r < rows; r++)
+            for (int c = 0; c < cols; c++)
+            {
+                float x = -half + (c + 0.5f + (r % 2) * 0.5f) * len / (cols + 0.5f);
+                float y = 0.1f + (r + 0.5f) * (h - 0.1f) / rows;
+                float s = 0.14f;
+                var col = (r * 3 + c) % 4 == 0 ? LogEndDark : LogEnd;
+                g.Quad(new Vector3(x - s, y - s, 0.26f), new Vector3(x + s, y - s, 0.26f), new Vector3(x + s, y + s, 0.26f), new Vector3(x - s, y + s, 0.26f), col);
+            }
+        if ((variant & 1) != 0) g.Box(new Vector3(0, h + 0.08f, 0.05f), new Vector3(len + 0.3f, 0.05f, d + 0.3f), WoodGrey);
+        g.Solid(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(len, h + Sink, d));
+    }
+
+    /// <summary>A wooden bench against the wall by the door, <paramref name="len"/> long, facing out (+Z).</summary>
+    private static void Bench(Geo g, float len)
+    {
+        float half = len * 0.5f - 0.15f;
+        g.Box(new Vector3(0, 0.45f, 0.05f), new Vector3(len, 0.05f, 0.38f), Wood);
+        g.Box(new Vector3(0, 0.75f, -0.15f), new Vector3(len, 0.28f, 0.04f), Wood);
+        foreach (float x in (ReadOnlySpan<float>)[-half, half])
+            g.Box(new Vector3(x, (0.45f - Sink) * 0.5f, 0.0f), new Vector3(0.06f, 0.45f + Sink, 0.36f), WoodDark);
+        g.Solid(new Vector3(0, (0.47f - Sink) * 0.5f, 0.03f), new Vector3(len, 0.47f + Sink, 0.4f));
+    }
+
+    /// <summary>A flag on a short pole out from the facade at the door, slanting up, the canton's or the Swiss.</summary>
+    private static void Flag(Geo g, string canton)
+    {
+        // the pole leaves the wall (-Z) 2.6 m up, out and up at 35°, 1.6 m long; the cloth hangs from its outer end
+        var root = new Vector3(0, 2.6f, -0.1f);
+        var tip = root + new Vector3(0, Mathf.Sin(0.61f), Mathf.Cos(0.61f)) * 1.6f;
+        g.Beam(root, tip, 0.04f, 0.04f, Pole);
+        g.Box(root, new Vector3(0.12f, 0.12f, 0.06f), Railing);
+        const float side = 0.9f;
+        float cell = side / 6f;
+        // square cloth hanging down from the pole's outer part, across the pole (in X)
+        for (int i = 0; i < 6; i++)
+            for (int j = 0; j < 6; j++)
+            {
+                float x0 = -side * 0.5f + i * cell, y1 = tip.Y - 0.05f - j * cell;
+                float z = tip.Z - 0.1f;
+                var col = CantonFlags.Cell(canton, i, j).SrgbToLinear() with { A = 0f };
+                g.Quad(new Vector3(x0, y1 - cell, z), new Vector3(x0 + cell, y1 - cell, z), new Vector3(x0 + cell, y1, z), new Vector3(x0, y1, z), col);
+            }
+    }
+
+    // ---- the overhead layer (#2278) ----------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// One cell of a flag's 6 x 6 grid (sRGB): the Swiss flag, the canton's (<see cref="CantonFlags"/>), or a commune's: two of the
+    /// heraldic colours from the variant's upper bits, split across, down or quartered (no coats of arms at this size).
+    /// </summary>
+    public static Color FlagCell(int variant, string? canton, int i, int j)
+    {
+        switch (variant & 0xFF)
+        {
+            case VillagePlan.FlagCanton: return CantonFlags.Cell(canton ?? "CH", i, j);
+            case VillagePlan.FlagCommune:
+            {
+                int key = variant >> 8;
+                var a = Heraldic[key % Heraldic.Length];
+                var b = Heraldic[(key / Heraldic.Length + 1 + key % Heraldic.Length) % Heraldic.Length];
+                if (a == b) b = Heraldic[(key + 1) % Heraldic.Length];
+                return (key >> 6 & 3) switch
+                {
+                    0 => j < 3 ? a : b,                   // per fess
+                    1 => i < 3 ? a : b,                   // per pale
+                    2 => (i < 3) == (j < 3) ? a : b,      // quartered
+                    _ => i + j < 6 ? a : b,               // per bend sinister
+                };
+            }
+            default: return CantonFlags.Cell("CH", i, j);
+        }
+    }
+
+    // the tinctures a commune's field takes: gules, argent, azure, or, vert, sable
+    private static readonly Color[] Heraldic =
+    {
+        new(0.85f, 0.10f, 0.12f), new(0.96f, 0.96f, 0.94f), new(0.05f, 0.35f, 0.72f), new(0.98f, 0.80f, 0.10f),
+        new(0.05f, 0.55f, 0.25f), new(0.08f, 0.08f, 0.08f),
+    };
+
+    /// <summary>
+    /// A flag on a facade at the first floor: the pole leaves the wall (-Z) <see cref="VillagePlan.FacadeFlagUp"/> m over the sill, out
+    /// and up at 30°, 2.2 m long; a 1.2 m square cloth hangs from its outer part, face to the street.
+    /// </summary>
+    private static void FacadeFlag(Geo g, int variant, string? canton)
+    {
+        var root = new Vector3(0, VillagePlan.FacadeFlagUp, -0.1f);
+        var tip = root + new Vector3(0, Mathf.Sin(0.52f), Mathf.Cos(0.52f)) * 2.2f;
+        g.Beam(root, tip, 0.05f, 0.05f, Pole);
+        g.Box(root, new Vector3(0.16f, 0.16f, 0.08f), Railing);
+        g.Blob(tip, new Vector3(0.06f, 0.06f, 0.06f), Brass, Brass, sides: 4);
+        FlagCloth(g, variant, canton, new Vector3(0, tip.Y - 0.06f, tip.Z - 0.15f), 1.2f);
+    }
+
+    /// <summary>
+    /// A freestanding flagpole, 8 m, with a 1.65 m arm at its top along X and a 1.5 m banner hanging from it (no wind, so a banner
+    /// reads where a flag would droop round its pole); a collar at its foot. Collides as its shaft.
+    /// </summary>
+    private static void Flagpole(Geo g, int variant, string? canton)
+    {
+        const float h = 8f;
+        g.Prism(new Vector3(0, -Sink, 0), 0.07f, 0.05f, h + Sink, 6, Pole);
+        g.Prism(new Vector3(0, -Sink, 0), 0.16f, 0.16f, 0.35f + Sink, 6, Concrete);
+        g.Blob(new Vector3(0, h + 0.05f, 0), new Vector3(0.09f, 0.09f, 0.09f), Brass, Brass, sides: 6);
+        g.Beam(new Vector3(0, h - 0.15f, 0), new Vector3(1.65f, h - 0.15f, 0), 0.04f, 0.04f, Pole);
+        // the banner across the arm, its face along Z
+        const float side = 1.5f;
+        float cell = side / 6f, top = h - 0.22f;
+        for (int i = 0; i < 6; i++)
+            for (int j = 0; j < 6; j++)
+            {
+                float x0 = 0.1f + i * cell, y1 = top - j * cell;
+                var col = FlagCell(variant, canton, i, j).SrgbToLinear() with { A = 0f };
+                g.Quad(new Vector3(x0, y1 - cell, 0), new Vector3(x0 + cell, y1 - cell, 0), new Vector3(x0 + cell, y1, 0), new Vector3(x0, y1, 0), col);
+            }
+        g.Solid(new Vector3(0, h * 0.5f, 0), new Vector3(0.2f, h + Sink, 0.2f));
+    }
+
+    /// <summary>A square cloth <paramref name="side"/> m, its top middle at <paramref name="top"/>, hanging in X (face along Z).</summary>
+    private static void FlagCloth(Geo g, int variant, string? canton, Vector3 top, float side)
+    {
+        float cell = side / 6f;
+        for (int i = 0; i < 6; i++)
+            for (int j = 0; j < 6; j++)
+            {
+                float x0 = top.X - side * 0.5f + i * cell, y1 = top.Y - j * cell;
+                var col = FlagCell(variant, canton, i, j).SrgbToLinear() with { A = 0f };
+                g.Quad(new Vector3(x0, y1 - cell, top.Z), new Vector3(x0 + cell, y1 - cell, top.Z), new Vector3(x0 + cell, y1, top.Z), new Vector3(x0, y1, top.Z), col);
+            }
+    }
+
+    // ---- the farm ----------------------------------------------------------------------------------------------------------
+
+    /// <summary><paramref name="n"/> round bales in a row along X, 1.25 m across, wrapped white (silage) or straw (<paramref name="variant"/> 1).</summary>
+    private static void Bales(Geo g, int n, int variant)
+    {
+        const float r = 0.62f, w = 1.2f;
+        bool straw = (variant & 1) != 0;
+        float len = n * 1.3f;
+        for (int k = 0; k < n; k++)
+        {
+            float x = -len * 0.5f + (k + 0.5f) * 1.3f;
+            // round bales stand on their flat end in a yard as often as they lie: every third stands
+            if (k % 3 == 2)
+            {
+                g.Prism(new Vector3(x, -0.05f, 0), r, r, w, 8, straw ? Straw : Wrap);
+            }
+            else
+            {
+                var saved = g.T;
+                g.T = g.T * new Transform3D(new Basis(Vector3.Up, Mathf.Pi * 0.5f), Vector3.Zero);
+                g.Drum(new Vector3(0, r - 0.05f, x), r, w, 8, straw ? Straw : Wrap, straw ? StrawEnd : WrapEnd);
+                g.T = saved;
+            }
+        }
+        g.Solid(new Vector3(0, r - 0.05f, 0), new Vector3(len, 2 * r, 1.25f));
+    }
+
+    // ---- the square --------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A Swiss village fountain: a long stone trough (3.2 x 1.2 m, 0.8 m high) full of water, the stock at one end (a squared pillar
+    /// with a cap) and a brass spout over the water. Along X.
+    /// </summary>
+    private static void Fountain(Geo g)
+    {
+        const float l = 3.2f, w = 1.2f, h = 0.8f, wall = 0.16f;
+        // an open trough: its floor, four walls and the water a hand below the rim
+        g.Box(new Vector3(0, (0.2f - Sink) * 0.5f, 0), new Vector3(l, 0.2f + Sink, w), Granite);
+        g.Box(new Vector3(0, h * 0.5f, w * 0.5f - wall * 0.5f), new Vector3(l, h, wall), Granite);
+        g.Box(new Vector3(0, h * 0.5f, -w * 0.5f + wall * 0.5f), new Vector3(l, h, wall), Granite);
+        g.Box(new Vector3(l * 0.5f - wall * 0.5f, h * 0.5f, 0), new Vector3(wall, h, w - 2 * wall), Granite);
+        g.Box(new Vector3(-l * 0.5f + wall * 0.5f, h * 0.5f, 0), new Vector3(wall, h, w - 2 * wall), Granite);
+        float wy = h - 0.12f;
+        g.Quad(new Vector3(-l * 0.5f + wall, wy, w * 0.5f - wall), new Vector3(l * 0.5f - wall, wy, w * 0.5f - wall),
+            new Vector3(l * 0.5f - wall, wy, -w * 0.5f + wall), new Vector3(-l * 0.5f + wall, wy, -w * 0.5f + wall), Water);
+        g.Box(new Vector3(0, h + 0.03f, w * 0.5f - wall * 0.5f), new Vector3(l, 0.06f, wall), GraniteDark);
+        g.Box(new Vector3(0, h + 0.03f, -w * 0.5f + wall * 0.5f), new Vector3(l, 0.06f, wall), GraniteDark);
+        // the stock at the -X end
+        float sx = -l * 0.5f - 0.2f;
+        g.Box(new Vector3(sx, 0.85f - Sink * 0.5f, 0), new Vector3(0.38f, 1.7f + Sink, 0.38f), Granite);
+        g.Box(new Vector3(sx, 1.76f, 0), new Vector3(0.48f, 0.12f, 0.48f), GraniteDark);
+        g.Blob(new Vector3(sx, 1.92f, 0), new Vector3(0.18f, 0.16f, 0.18f), GraniteDark, Granite);
+        g.Beam(new Vector3(sx + 0.12f, 1.26f, 0), new Vector3(sx + 0.55f, 1.18f, 0), 0.05f, 0.05f, Brass);   // its end inside the stock, not on its face
+        // the jet falling into the trough
+        g.Beam(new Vector3(sx + 0.50f, 1.19f, 0), new Vector3(sx + 0.76f, wy - 0.03f, 0), 0.028f, 0.028f, Shade(Water, 1.5f));   // from inside the spout to under the surface: no end of it lies on another face
+        g.Solid(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(l, h + Sink, w));
+        g.Solid(new Vector3(sx, 0.85f - Sink * 0.5f, 0), new Vector3(0.38f, 1.7f + Sink, 0.38f));
+    }
+
+    /// <summary>The village linden: a 3 m trunk 0.8 m thick, a broad crown 13 m high in all.</summary>
+    private static void Linden(Geo g)
+    {
+        g.Prism(new Vector3(0, -Sink, 0), 0.45f, 0.35f, 3.4f + Sink, 8, Bark, cap: false);
+        g.Beam(new Vector3(0, 3.0f, 0), new Vector3(1.8f, 5.0f, 0.6f), 0.3f, 0.3f, Bark);
+        g.Beam(new Vector3(0, 3.0f, 0), new Vector3(-1.5f, 5.2f, -0.9f), 0.3f, 0.3f, Bark);
+        g.Blob(new Vector3(0, 8.0f, 0), new Vector3(5.8f, 4.6f, 5.8f), Crown, CrownLight);
+        g.Blob(new Vector3(1.6f, 10.4f, -0.8f), new Vector3(3.6f, 2.6f, 3.6f), Crown, CrownLight);
+        g.Solid(new Vector3(0, 1.6f, 0), new Vector3(0.85f, 3.4f + Sink, 0.85f));
+    }
+}

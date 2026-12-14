@@ -47,6 +47,28 @@ public sealed class UrbanField(Facades facades)
         return (v00 * (1 - fx) + v10 * fx) * (1 - fy) + (v01 * (1 - fx) + v11 * fx) * fy;
     }
 
+    /// <summary>
+    /// How much of a town a place is part of (#2258): the mean <see cref="Density"/> at a 3 x 3 grid <see cref="TownStep"/> apart round
+    /// it (each already a ±150 m box), so about a 1 km square. A village core is as dense as a city street at hand, but fields lie
+    /// within half a kilometre of it; a town's quarters run on. A stand-in for S1's settlement class (#2252) until that is in RoadGen.
+    /// </summary>
+    public double Town(double e, double n)
+    {
+        double sum = 0;
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+                sum += Density(e + dx * TownStep, n + dy * TownStep);
+        return sum / 9;
+    }
+
+    public const double TownStep = 350.0;
+
+    /// <summary>
+    /// A place is a town (not a village) from this <see cref="Town"/> measure: Lausanne's and Geneva's quarters read 0.8-0.95,
+    /// Riddes' centre 0.55-0.69 (the field's walls count within 18 m, so a village core is as dense at hand as a city's).
+    /// </summary>
+    public const double TownAt = 0.7;
+
     /// <summary>0 rural, 1 urban: a smoothstep of the density between <see cref="RuralBelow"/> and <see cref="UrbanAt"/>.</summary>
     public double Weight(double e, double n)
     {

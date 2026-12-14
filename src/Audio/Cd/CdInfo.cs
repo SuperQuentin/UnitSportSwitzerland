@@ -32,6 +32,9 @@ public sealed record CdInfo(int Id, string Title, float Duration, float Bpm, flo
         Converters = { new JsonStringEnumConverter() },
     };
 
+    /// <summary>Hard electronic (#2130, <see cref="HardDance"/>): derived from the analysis at load, never stored or sent.</summary>
+    [JsonIgnore] public bool Hard => HardDance.Is(this);
+
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
     public static CdInfo? FromJson(string json)

@@ -50,6 +50,8 @@ public static class StopBoards
             List<TransitLine> lines;
             try { lines = TransitLineFile.Load(Core.TerrainPaths.FindChunkDir()); }
             catch (Exception e) { Godot.GD.PushWarning($"[stops] transit_lines.json not read: {e.Message}"); lines = []; }
+            // a train's platform is no stop pole (#76: its displays come with the timetabled trains, T2)
+            lines = lines.Where(l => l.Mode != TransitMode.Train).ToList();
             _boards = Build(lines);
             if (_boards.Count > 0) Godot.GD.Print($"[stops] {_boards.Count} platforms' boards from {lines.Count} lines (#2071)");
             return _boards;

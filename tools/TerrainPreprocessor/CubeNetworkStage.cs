@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using UnitSport.Terrain.Format;
 using UnitSport.Tools.RoadGen.Geometry;
+using UnitSport.Tools.RoadGen.Junctions;
 using UnitSport.Tools.RoadGen.Network;
 using UnitSport.Tools.RoadGen.Rewrite;
 
@@ -83,7 +84,7 @@ public static class CubeNetworkStage
         var raw = new RegionHeights(rawDir);
         var wanted = heights.Leaves.Where(k => box is not { } b || InBox(k, b)).ToList();
         if (wanted.Count == 0) { Console.Error.WriteLine($"--cube-network: no leaf with heights in {region}" + (box != null ? " inside the box" : "")); return 2; }
-        var driver = new FrameDriver(wanted, MarginM, SwissSeaLevel.Instance, heights.FrameLevel);
+        var driver = new FrameDriver(wanted, MarginM, heights.SeaLevel, heights.FrameLevel);
 
         if (planOnly)
         {
@@ -108,11 +109,21 @@ public static class CubeNetworkStage
         // one frame at a time writes each as it is done; side by side, every frame is written at the end in the driver's
         // order: a written bundle's entries move, and the other frames read their margins' heights from it meanwhile
         var done = new System.Collections.Concurrent.ConcurrentDictionary<CubeKey, Dictionary<CubeKey, List<LeafSection>>>();
+        var controls = new ControlPlanner.Stats();   // #2231: the junction control decided, over every frame
+        var look = new TileRewriter.StreetLookStats();   // #2242: the street look placed, over every frame
+        var cycles = new int[7];                     // #2246: shared-arrow cycles, over every frame
         Parallel.ForEach(driver.Frames, new ParallelOptions { MaxDegreeOfParallelism = framesParallel }, plan =>
         {
             var fs = Stopwatch.StartNew();
             var loop = new FrameTileLoop(plan, driver.LeafLevel, heights, raw, chunks, data, gantries, options, block, totals, lv95Ground);
             var stats = TileRewriter.Run(loop, options, _ => { });
+            lock (controls) { controls.Add(stats.Network.Priority.Controls); look.Add(stats.Network.StreetLook); }
+            var lw = stats.Network.LayoutWrite;
+            lock (cycles)
+            {
+                cycles[0] += lw.SharedPermissive; cycles[1] += lw.SharedProtected; cycles[2] += lw.SharedDualLefts; cycles[3] += lw.SharedAdvanceLefts;
+                cycles[4] += lw.SharedRightArrows; cycles[5] += lw.SharedBrtJunctions; cycles[6] += lw.SharedBrtLefts;
+            }
             if (framesParallel == 1)
             {
                 writer.WriteFrame(plan.Cell, loop.Sections);
@@ -138,6 +149,11 @@ public static class CubeNetworkStage
         Console.WriteLine($"cube network: {totals.Tiles:N0} leaves with roads, {totals.Segments:N0} segments, {totals.Junctions:N0} junction records, "
             + $"{totals.Signals:N0} signals, {totals.Approaches:N0} approaches, {totals.Paint:N0} paint; {sw.Elapsed.TotalSeconds:F0} s, "
             + $"peak {Process.GetCurrentProcess().PeakWorkingSet64 / 1e9:F1} GB");
+        Console.Write(controls.Format());
+        if (cycles[0] + cycles[1] > 0)
+            Console.WriteLine($"      cycles (#2246): {cycles[0]:N0} junctions permissive only, {cycles[1]:N0} with protected turns ({cycles[2]:N0} dual-left arrows, "
+                + $"{cycles[3]:N0} advance arrows, {cycles[4]:N0} right arrows), {cycles[5]:N0} BRT junctions with {cycles[6]:N0} protected-only left heads");
+        if (look.Streets > 0) Console.WriteLine("    " + look);
         return 0;
     }
 
@@ -181,7 +197,7 @@ public sealed class FrameTileLoop : ITileLoop
     {
         Plan = plan;
         _totals = totals;
-        _units = new FrameUnits(plan.Frame, plan.Transform, leafLevel);
+        _units = new FrameUnits(plan.Frame, plan.Transform, leafLevel, heights.ProfileOf);
         var units = _units;
         var frame = plan.Frame;
         IGround ground = lv95Ground ? new Lv95OnPlane(frame, lv95Chunks!) : new FrameGround(frame, heights.Read, leafLevel);
@@ -216,12 +232,14 @@ public sealed class FrameTileLoop : ITileLoop
         }
 
         var buildings = new FrameBuildings(heights, frame, units);
+        // (#2217) a region's OSM files on its own plane come through latitude and longitude, exactly
+        (double X, double Y) FromLatLon(double lat, double lon) => frame.Plane.ToPlane(lat, lon);
         Inputs = data.On(units, FromLv95, Bearing, ToLv95,
             roads: id => RawRoads(raw, units, id),
             ground: _ => ground,
             buildings: buildings.For,
             parking: id => RawLots(raw, units, id),
-            gantries: gantries);
+            gantries: gantries, fromLatLon: FromLatLon);
     }
 
     /// <summary>A leaf's raw roads and keys from the temporary <c>.cubl</c>, in the stage's tile-local frame (a fresh copy).</summary>
@@ -236,7 +254,7 @@ public sealed class FrameTileLoop : ITileLoop
             Paint = d.Paint, PointProps = d.PointProps, LinearProps = d.LinearProps, AreaProps = d.AreaProps,
             Signals = d.Signals, Approaches = d.Approaches, Transitions = d.Transitions, Parking = d.Parking,
             JunctionPaths = d.JunctionPaths, CatenarySupports = d.CatenarySupports, CatenaryWires = d.CatenaryWires, Switches = d.Switches,
-            Stations = d.Stations, Platforms = d.Platforms,
+            Stations = d.Stations, Platforms = d.Platforms, RailSignals = d.RailSignals, MotorwaySigns = d.MotorwaySigns, Names = d.Names,
         };
         LeafRecords.FromLeaf(tile, units, id);
         RawRoads.Key?[]? keys = raw.ReadKind(leaf, LeafKind.RoadKeys) is { } ks

@@ -20,16 +20,57 @@
   without it either way, as before (the coin is drawn either way, so pinned film seeds keep their stream).
   Check: `--trafficcheck --at E,N --tracks [--seconds N]` (`TrafficProbe.Tracks`): a train on the rail at the point (another
   whenever none is within 600 m); every frame each unit's plan distance to the nearest track the renderer draws from the same
-  edges, and each lead unit beside exactly one parallel track 2.5-6.5 m off counted on the left (that track on its right) or
-  the right; fails past 5 cm or on any lead on the right. `--points` (#2063 phase 4): also fails unless trains went through
+  edges, and each lead unit on a running line beside exactly one parallel track run the other way 2.5-6.5 m off counted on
+  the left (that track on its right) or the right (#2191: a station track, a siding or a track run the same way, a turnout
+  joining the line, tells nothing); fails past 5 cm or on any lead on the right. A lead on the right is logged once per train
+  and edge with how it got there (`Traffic.TrainWhy`: spawn kind, legs with their running); `--dumprails <csv> [--within m]`
+  writes the rail edges (LV95 points, running, flags) for a plot. `--points` (#2063 phase 4): also fails unless trains went through
   recorded switches (`SwitchMoves`) and every arrival matched a leg (`SwitchUnmatched` 0). Lausanne: 32 moves, 0 unmatched.
 - **Switches (#2063 phase 4)**: at a node with an `RNOD` record a train takes only the switch's legal moves (`LaneGraph.SwitchSite`):
   trunk to straight or diverging and back, a diamond's straight pairs, a slip's far side; legs matched by their chord 20 m out.
+  The rule is `LaneGraph.LegalMoves` (the trains' `NextTrack` and the blocks' walk share it).
+- **Signals and blocks (#2063 phase 6, `Traffic.Signals`, `LaneGraph.RailSignals`)**: the rail graph places each `RSIG` signal on
+  the nearest rail edge within 1 m (`RailSignalSite`: edge, arc, the way its trains run) and walks a block from each over every
+  legal branch to the next signal of its direction (`RailBlock`, 6 km at most). A train looks 700 m ahead for a signal facing it;
+  it passes only when its own route from the signal to the next one (3 km at most) is held by no other train (units and
+  reservations, by stretches of edges whichever way a train runs, so a single track's two directions exclude each other), and
+  then reserves it, from its own head on (the stretch up to the signal stays held: replaced by the new block alone, it let a
+  train the other way clear onto a station track ahead of it, head-on). Otherwise it brakes (0.6 m/s2) to stand 20 m short; every 6 s standing it chooses its way beyond the signal
+  again (another station track), and after 180 s it leaves the world (two trains facing each other on a single track). Signal
+  or none, a train stands 30 m behind another train's units on its way (`TrainAhead`: a track signalled only the other way, an
+  older tile). On signalled rails a train starts 60 m short of a signal facing its track's running (never in mid-block, never
+  wrong line), else on unsignalled track; never on an edge another holds. Route choice (`NextTrainTrack`): at a facing switch
+  a running line run its way, a station track (no direction) half the time, a line run the other way only when nothing else
+  leads on; a station track only if some legal way on from it over station tracks reaches a line run the train's way, a buffer
+  stop or the data's edge within 1.5 km or 512 edges (`LaneGraph.KeepsToLine`, three-way: keeps / not known / wrong; the
+  ways shown to keep win over those not known, which win over the wrong ones). A spawned train's route is grown backwards
+  over legal moves until the whole consist stands on track (`TrainBackFill`; its rear units were bunched at the spawn edge's
+  start, bogies off a curve).
+- **Running made consistent (#2191, `LaneGraph.JudgeRunning`, after the signals)**: the build's per-line running left a few
+  pieces between switches where a train run its way had only a line run the other way ahead (a "forced conflict": every legal
+  way on, over station tracks, `KeepsToLine` -1; 8 in Lausanne). Each is resolved by turning the side whose line-track
+  partner (a track with a direction, 2.5-6.5 m to one side only) clearly lies on the wrong side, else by taking the direction
+  off the shorter piece (a crossover or merge, then used only where it leads on to a line run its way); edges with an
+  open-line block signal keep theirs. Then any edge its partner clearly contradicts is turned where that makes no conflict
+  anywhere. `--runningfix off` lists without changing; the probe prints the changes and the conflicts left. Lausanne 600 s:
+  none 18 (703 m), turned 2 (160 m), 0 conflicts left, 0 leads on the right (was 249 of 11,339). The build tool
+  (`RailTracks`) now picks an axis's partner side by nearer-neighbour votes (an inner track of four pairs with the nearer). A train's sideways offset is its head edge's (`RoadFormat.TrackOffset`): from an older tile's doubled axis onto a
+  rewritten tile's own track it runs on the rail. Aspects twice a second: stop while any train holds a block's tracks
+  (`Traffic.SignalStop`, `Rail.RailNetwork.AspectOf`). `Rail.RailNetwork`: the `ITrackNetwork` seam (`LaneGraphTracks`) plus
+  switches, stations, platforms, signals, blocks and aspects (`Traffic.RailNet`, `RailNetwork.Current`), what #71 and #76 route
+  on. Check: `--trafficcheck --at E,N --tracks --signals [--trains N] [--within M]` (`TrafficProbe.Signals`): pairs of trains on
+  one signalled edge with no signal between them (fails on any, printing where and how each runs), held at red, moved on,
+  cleared, past at danger, gave up, spawns refused; `--within` (default 1,500 m) keeps the tracks' bars to a scratch region's
+  rewritten part (its seam with older tiles' doubled axes is not this check's).
 - **Junction ends joined** (`LaneGraph.JoinTrimmedEnds`, #85): the road generator trims roads back from
   their junction polygon, so ends at a junction do not share a key; unjoined, every such junction was a
   dead end and cars turned round on the spot mid-junction. Ends nothing else meets, ≤ 18 m apart and
   pointing at each other, get a straight connector edge (`LaneEdge.Connector`; Mollendruz tile: 400 dead ends → 36).
   `Degree`/`Leaving` also look in the 8 neighbouring snap cells (two ends 0.1 m apart can round apart).
+- **The rail graph is railways alone** (#2251): `LaneGraph.Build` stops after the switches, platforms, rail signals and running
+  for any kind but cars. The lights, junction paths, yields and approaches below are the cars'. Before, the rail graph, read over the
+  wide 7 × 7 km square, took every car junction path there: 31,854 "rail" edges round London for 712 rail segments.
+  `--trafficcheck --tracks` fails on a rail-graph edge that is not a railway.
 - **Approaches** (#353, `LaneApproach`, records `LANE` in `road-format-v3`, built in `turn-lanes`):
   `LaneGraph.Build` ties every `LANE` record (and, in an older tile, every signalised `SGNL`
   approach, as one lane with all its movements) to the edge end nearest its stop point, within

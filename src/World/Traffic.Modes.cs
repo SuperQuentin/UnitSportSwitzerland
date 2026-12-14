@@ -30,6 +30,12 @@ public partial class Traffic
     {
         /// <summary>The view's place the build was made around, in <see cref="Origin"/>'s frame; null: the middle of the near tiles (LV95).</summary>
         public Vector3? Around { get; init; }
+
+        /// <summary>
+        /// S1's settlement class at a point of <see cref="Origin"/>'s frame (#2252, #2285), null where no map was read (a leaf,
+        /// a tile with no buildings file): the walkers' busy-ness by place (<see cref="WalkerPlaces"/>).
+        /// </summary>
+        public Func<Vector3, SettlementClass?>? PlaceAt { get; init; }
     }
 
     /// <summary>The walkers', riders' and trams' graphs (#1060); null until their mode is wanted and its builder returns one.</summary>
@@ -119,6 +125,8 @@ public partial class Traffic
         /// <summary>A rider's rear wheel (#1134, as a car's rear axle): it trails the front at the wheelbase, the box laid between.</summary>
         public Vector3 Rear;
         public bool RearSet;
+        /// <summary>What draws it besides its body: a walker's people (#2253, <c>WalkerGroup</c>); null undrawn or for a rider.</summary>
+        public object? Visual;
 
         public SlowMover(MoverKind kind, AnimatableBody3D body, CollisionShape3D shape, Func<SlowMover, (LaneEdge, bool), (LaneEdge, bool)?> next)
         {
@@ -150,7 +158,7 @@ public partial class Traffic
     /// if any) and a collision box of <paramref name="size"/>, standing on the ground (its origin at the bottom, -Z forward like
     /// the cars). For a tram, one per section.
     /// </summary>
-    private AnimatableBody3D BoxUnit(MoverKind kind, Vector3 size, float drawn, out CollisionShape3D shape, Mesh body, Mesh? lamps = null)
+    private AnimatableBody3D BoxUnit(MoverKind kind, Vector3 size, float drawn, out CollisionShape3D shape, Mesh? body, Mesh? lamps = null)
     {
         var node = new AnimatableBody3D { SyncToPhysics = false, Name = kind.ToString() };
         // undrawn (#2062 P1, the server's simulation): no mesh, and a shape that collides with nothing
@@ -161,7 +169,8 @@ public partial class Traffic
             node.AddChild(shape);
             return node;
         }
-        node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = body, MaterialOverride = _bodyMaterial, VisibilityRangeEnd = drawn }));
+        // (a walker's people are drawn by their own nodes, #2253: no body mesh)
+        if (body is not null) node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = body, MaterialOverride = _bodyMaterial, VisibilityRangeEnd = drawn }));
         if (lamps is not null) node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = lamps, MaterialOverride = _lampMaterial, VisibilityRangeEnd = drawn }));
         shape = new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Position = new Vector3(0f, size.Y * 0.5f, 0f) };
         node.AddChild(shape);
@@ -180,10 +189,12 @@ public partial class Traffic
         else
         {
             var look = LookOf(kind);
-            var body = BoxUnit(kind, look.Size, look.Drawn, out var shape, kind == MoverKind.Walker
-                ? Avatar.TrafficModeMeshBuilder.Walker(_rng.Next()) : Avatar.TrafficModeMeshBuilder.Rider(_rng.Next()));
+            // a walker is people (#2253: skinned figures, their own nodes), a rider its blocky bike (#1147); undrawn, neither
+            var body = BoxUnit(kind, look.Size, look.Drawn, out var shape, kind == MoverKind.Walker || !Drawn ? null
+                : Avatar.TrafficModeMeshBuilder.Rider(_rng.Next()));
             AddChild(body);
             m = new SlowMover(kind, body, shape, NextMover);
+            if (kind == MoverKind.Walker && Drawn) m.Visual = NewWalkerGroup(body);
         }
         m.Speed = m.Stuck = m.Wait = 0f;
         m.Holding = m.InLane = false;
@@ -199,6 +210,7 @@ public partial class Traffic
     {
         m.Body.Visible = false;
         m.Shape.SetDeferred(DisabledName, true);
+        UndressWalker(m);
         (m.Kind == MoverKind.Walker ? _walkerPool : _riderPool).Push(m);
     }
 
@@ -210,7 +222,10 @@ public partial class Traffic
     private void SpawnMover(MoverKind kind, LaneGraph graph, Vector3 focus, float minDist, float maxDist)
     {
         Func<LaneEdge, float> weight = kind == MoverKind.Walker ? WalkerWeight : RiderWeight;
-        if (graph.RandomSpot(_rng, focus, minDist, maxDist, weight) is not var (edge, arc)) return;
+        // a walker where its place is busy (#2253, WalkerPlaces), when its graph has places (the probe's own near graph has none)
+        var found = kind == MoverKind.Walker && WalkerPlaces.For(graph) is { } places ? PickWalkerSpot(graph, places, focus, minDist, maxDist)
+            : graph.RandomSpot(_rng, focus, minDist, maxDist, weight);
+        if (found is not var (edge, arc)) return;
         var (spot, _) = edge.Sample(arc);
         var list = MoversOf(kind);
         foreach (var o in list)
@@ -263,8 +278,8 @@ public partial class Traffic
     private readonly List<(LaneEdge Edge, bool Forward)> _nextOptions = new();
 
     /// <summary>Legs grown through a recorded switch by its rules, and arrivals no leg of it matched (#2063 phase 4, <c>--trafficcheck --tracks</c>).</summary>
-    public int SwitchMoves { get; private set; }
-    public int SwitchUnmatched { get; private set; }
+    public int SwitchMoves { get; protected set; }
+    public int SwitchUnmatched { get; protected set; }
 
     /// <summary>
     /// The default way on at a junction of <paramref name="graph"/> (#1060): any edge leaving it but the one it came on, at random;
@@ -312,6 +327,7 @@ public partial class Traffic
             // at the end of its way (no leg on): gone in a few ticks; standing without waiting on purpose: stuck
             m.Stuck = ended ? m.Stuck + 5f : m.Speed < 0.1f && !m.Holding ? m.Stuck + dt : 0f;
         }
+        if (kind == MoverKind.Walker) DrawWalkers(dt);
         for (int i = list.Count - 1; i >= 0; i--)
         {
             var m = list[i];
@@ -379,7 +395,18 @@ public partial class Traffic
             units[i].Name = $"Tram{i}";
         }
         var route = new Route(edge, forward, forward ? arc : edge.Length - arc);
-        var v = new Vehicle(route, cruise, offsets, units) { UnitHalf = lengths[0] * 0.5f - 1f, Model = drawnModel };
+        var v = new Vehicle(route, cruise, offsets, units)
+        {
+            UnitHalf = lengths[0] * 0.5f - 1f, Model = drawnModel,
+            // as the server sends it (#2062 P4)
+            Livery = (uint)look, HeadHalf = lengths[0] * 0.5f, TailHalf = lengths[^1] * 0.5f,
+            Consist = model switch
+            {
+                Avatar.Transit.TransitVehicleKind.TramTango => TramConsist.Tango,
+                Avatar.Transit.TransitVehicleKind.TramFlexity => TramConsist.Flexity,
+                _ => lengths.Length == TramLong.Length ? TramConsist.BoxLong : TramConsist.BoxShort,
+            },
+        };
         // a model's sections each turned between its own ends (#2071: a Flexity's 4.6 m middle modules are not its head's 11 m)
         if (model is not null)
         {
@@ -415,33 +442,10 @@ public partial class Traffic
     /// </summary>
     private (LaneEdge, bool)? NextTrack(LaneGraph graph, (LaneEdge Edge, bool Forward) leg)
     {
-        long key = leg.Forward ? leg.Edge.KeyEnd : leg.Edge.KeyStart;
-        var (_, dir) = leg.Edge.Sample(leg.Forward ? leg.Edge.Length : 0f);
-        if (!leg.Forward) dir = -dir;
-        _nextOptions.Clear();
-        // a recorded switch (#2063 phase 4): only the moves its kind allows, from the leg the train arrives along
-        var site = graph.Switches.GetValueOrDefault(key);
-        // legs are told apart by their chord 20 m out, as the record has them: a diverging leg's tangent at the node is the straight one's
-        var node = leg.Edge.Sample(leg.Forward ? leg.Edge.Length : 0f).Pos;
-        int arriving = site?.LegOf(leg.Edge.Sample(leg.Forward ? Math.Max(0f, leg.Edge.Length - 20f) : Math.Min(leg.Edge.Length, 20f)).Pos - node) ?? -1;
-        foreach (var o in graph.Leaving(key))
-        {
-            if (o.Edge == leg.Edge) continue;
-            var (_, t) = o.Edge.Sample(o.Forward ? 0f : o.Edge.Length);
-            var outDir = o.Forward ? t : -t;
-            if (site is not null && arriving >= 0)
-            {
-                var far = o.Edge.Sample(o.Forward ? Math.Min(o.Edge.Length, 20f) : Math.Max(0f, o.Edge.Length - 20f)).Pos;
-                if (site.Allows(arriving, site.LegOf(far - node))) _nextOptions.Add(o);
-                continue;
-            }
-            if (outDir.Dot(dir) > 0.5f) _nextOptions.Add(o);
-        }
-        if (site is not null)
-        {
-            if (arriving >= 0) SwitchMoves++;
-            else SwitchUnmatched++;
-        }
+        // a recorded switch (#2063 phase 4): only the moves its kind allows, from the leg the train arrives along (LaneGraph.LegalMoves)
+        int arriving = graph.LegalMoves(leg, _nextOptions);
+        if (arriving >= 0) SwitchMoves++;
+        else if (arriving == -1) SwitchUnmatched++;
         if (_nextOptions.Count == 0) return null;
         return _nextOptions[_rng.Next(_nextOptions.Count)];
     }

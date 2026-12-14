@@ -87,6 +87,7 @@ public static class DesignValidator
         Ids("roads", d.Roads, r => r.Id);
         Ids("signals", d.Signals, s => s.Id);
         Ids("crossings", d.Crossings, c => c.Id);
+        Ids("restrictions", d.Restrictions ?? [], r => r.Id);
         Ids("tramStops", d.TramStops, t => t.Id);
         Ids("buildings", d.Buildings, b => b.Id);
 
@@ -140,9 +141,9 @@ public static class DesignValidator
                     if (s.Width is { } sw2 && !(sw2 is >= 1 and <= 40)) Error(r.Id, $"{sat}.width", $"{F(sw2)} m: 1 to 40 m");
                     foreach (var (v, name) in new[] { (s.BusLeft, "busLeft"), (s.BusRight, "busRight") })
                         if (v is not null && v is not ("+" or "-")) Error(r.Id, $"{sat}.{name}", $"\"{v}\": + (its buses with the drawing) or - (against it)");
-                    // an explicit cross section (#2113) has no bus kind: its strips are the street, so a bus lane beside one is not built
+                    // an explicit cross section (#2113): its strips are the street, a bus lane among them (#2181)
                     if ((s.BusLeft ?? s.BusRight) is not null && (s.Profile ?? r.Profile) is not null)
-                        Warn(r.Id, $"{sat}.{(s.BusLeft is not null ? "busLeft" : "busRight")}", "ignored: an explicit profile's strips are the street, and it has no bus lane");
+                        Warn(r.Id, $"{sat}.{(s.BusLeft is not null ? "busLeft" : "busRight")}", "ignored: an explicit profile's strips are the street (a busLane strip is its bus lane)");
                     foreach (var (list, name) in new[] { (s.BikeForward, "bikeForward"), (s.BikeBackward, "bikeBackward"), (s.DestinationForward, "destinationForward"), (s.DestinationBackward, "destinationBackward") })
                         if (list?.Any(BadTag) == true) Error(r.Id, $"{sat}.{name}", "no '|', ';', tab or line break in a value");
                     foreach (var (list, name) in new[] { (s.DestinationLanesForward, "destinationLanesForward"), (s.DestinationLanesBackward, "destinationLanesBackward") })

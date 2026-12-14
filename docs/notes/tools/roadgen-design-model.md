@@ -77,6 +77,13 @@ changes (the test region's chunks and raw input stay byte-identical to main's, c
   strip pairs: lane lines dashed, the centre line dashed (solid with 4+ lanes), a bike lane's yellow dashes, parking and tram
   strips solid-edged, a median solid-outlined and striped, Randlinien out of town. The game, the export (`TransitionLanes`) and
   the lane graph read it as any transition. New `StripKind`s `Parking`, `Tram` (in the carriageway, no traffic).
+- **Bus lanes** (#2181): kind `busLane` 2.75-4.5 m (`BusLanePlanner`'s narrowest to a lane's most), `travel` required, no
+  arrows, at its buses' kerb (no car lane on its right; left for one going backward: parking or a bike lane may lie beyond). Its
+  text code `bus` (`bus:325:+`); `ExplicitSection.Side` gives the side's `RoadSide.BusDm/BusTravel` (`EdgeBusLane`). Junctions:
+  `Section.Explicit` gives it an In/Out way, so the core planner lays #1107's bus connectors (`JPTH` Bus) and transit groups from
+  it. The street: its strip in `TRNS` with its travel, a solid yellow line beside a car or bus lane and the yellow "BUS" letters
+  (`PaintEmitter.BusText`, 15 m in, then every 60 m). Example `tools/RoadGen/Design/examples/bus-lane.json` (J1 at lights:
+  a bus lane each way at the kerb, a left-turn and a through-right lane each way); `BusLaneProfileTests`.
 - **Limits**: a segment takes its dominant row's profile, so a profile changing between two junctions changes at a segment, not
   mid-way. A junction the planner leaves to the old layout (#123 pockets) widens beside the section by the rules.
 - **Checks**: `--design-check tools/RoadGen/Design/examples/explicit-sections.json` (with three profile edits: a lane widened,

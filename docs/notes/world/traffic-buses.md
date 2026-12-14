@@ -1,5 +1,9 @@
 # Timetabled buses (#2064)
 
+With server traffic on (`--servertraffic`, #2062 P6), the server runs this driver in each region's sim and sends the buses
+to its players. The client draws them and runs none of its own (`world/server-traffic`). Everything below is the driver
+itself, and what a client does without server traffic.
+
 Cosmetic and local per client like the trams (`traffic-trams`, base `traffic-modes`): every client runs the same trips of
 each line's repeated hour from the **server-owned simulation clock** (`Net.ClockSync.SimNow`, `Traffic.BusClock`), so
 the copies of one trip are in about the same place on every screen with nothing replicated. No boarding (after #2062),
@@ -38,6 +42,8 @@ simulation clock modulo 3600 s: it is not the sky's hour.
   between lane metres and line metres (a bus's front) reads its stops and its schedule. A line the graph holds only in
   parts maps in **pieces**; a bus leaving its piece is dropped (`Left`), not finished, so its trip can show again on the
   next piece. A bus's `Planned` is the map's legs, and `NextRoad` gives a bus its planned leg before anything else.
+  A map that drives 1 km of road without getting on along its route (`BusCircleMost`, #2251: London's lines past Western
+  University circled a loop of streets beside their own to the 20,000-leg guard, 2 s each) ends its piece where it last did.
   Live buses are re-laid on a new map where they were along the line.
 - Lines: `World/BusLinesFromTransit` reads `transit_lines.json` beside the tiles (`TransitLineFile`, #2067), one
   `BusLine` per bus pattern (trams are not buses: `TransitMode`), `ClientWorld` sets `Traffic.BusLines`.
@@ -58,6 +64,9 @@ simulation clock modulo 3600 s: it is not the sky's hour.
 - `Avatar/TrafficBusMeshBuilder`: the blocky 12 m low-floor bus (#1147 style), four generic liveries, now only the
   fallback where the factory throws; model viewer Traffic → `Bus, <livery>`. (`Avatar/BusMeshBuilder` is the player's
   drivable heavy bus, which #2071's buses are built from.)
+
+Bus lanes (#1107): a bus keeps to a road's bus lane, takes the junctions' bus paths on their bus groups, runs a contraflow lane;
+trolleybuses lower their poles off the wire: `bus-lanes-runtime`.
 
 ## Service hours (the user's decision)
 
@@ -101,6 +110,11 @@ simulation clock modulo 3600 s: it is not the sky's hour.
   fixture's ground is not drawn).
 - `tools/busnetcheck.sh`: server + two clients on the same fixture, B 20 s after A; fails if the two copies of a trip
   are more than `BUS_APART` m apart at a due time.
+- `--busmemcheck [N] [--busmemlines <dir>]` (`World/BusMemoryCheck`, #2272, no world, `QuickChecks`): builds N (40)
+  drawn buses as `Traffic` spawns them (`ModelUnits`, signs, the next-stops screen shown), then N screens alone, frees
+  each set, and logs per bus the working set, the managed heap after a full collection, Godot's static memory and its
+  object and node counts. `--busmemlines` also reads a folder's `transit_lines.json` as `BusLinesFromTransit.Load` does
+  and logs what the lines take. The first answer to "do the buses cost memory?".
 
 ## Measured (Nov 29 2026, Windows, headless `--fixed-fps 60`, a loaded machine)
 
@@ -117,3 +131,14 @@ simulation clock modulo 3600 s: it is not the sky's hour.
   rest past the graph; 19 bus ways each (1042 m, 977 m). 87 arrivals, mean -8.8 s, p95 50.9 s, worst 61.2 s late,
   earliest -117 s; none early, none missed, none stuck; 12 buses, 3 put back on time. GTFS times are whole minutes with
   0 s hops between close stops, so a minute late is the timetable's grain: **N = 90 s** for a real line.
+
+## Memory (#2272, Dec 14 2026, Windows, headless)
+
+- `--busmemcheck 40`: a drawn bus costs **about 0.6 MB** (0.53 MB of Godot memory, 125 objects, 73 nodes); its
+  next-stops screen alone 0.39 MB of that; freeing returns it. London's 59 lines (163 trips, 16 785 route points, 2 MB of
+  JSON) take **10 MB** read (`--busmemlines`).
+- London, 60 s `--trafficcheck --traffic 20` at 42.9849,-81.2453 on one build: with its lines peaked at **3 708 MB**
+  (16 buses, +1 150 nodes), without them at **4 858 MB**. The managed heap alone ended at 1.3 GB and 3.0 GB: the spread
+  between two runs of the same world is over 1 GB, all in .NET garbage, so a single pair of runs cannot show a cost
+  under that. #2257's "870 MB for the buses" was that spread. Compare memory on several runs, or on Godot's static
+  memory and node counts, never on one peak working set.

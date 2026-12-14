@@ -73,6 +73,7 @@ public sealed class MemoryTileLoop : ITileLoop
 
         Inputs = new TileRewriter.Inputs
         {
+            Units = Geometry.Lv95Units.Instance,
             Roads = id =>
             {
                 _reading?.Add(id);
@@ -93,6 +94,7 @@ public sealed class MemoryTileLoop : ITileLoop
             Overlay = data.Overlay, Cantons = data.Cantons, SignalSites = TileRewriter.SignalSites.From(nodes),
             Restrictions = TileRewriter.Restrictions.From(nodes),
             Crossings = TileRewriter.CrossingNodes.From(nodes),
+            Stops = TileRewriter.StopSites.From(nodes),   // stop and give-way nodes (#2231)
             Gantries = _gantries, TramStops = data.TramStops, Shared = shared,
         };
     }

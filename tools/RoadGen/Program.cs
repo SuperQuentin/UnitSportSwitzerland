@@ -55,6 +55,7 @@ if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
           --platform-check      the tiles' stations and platforms (RSTN, RPLT): an edge at every station, OSM edges on their outline (#2063; --chunks, --tiles, --min %)
           --plan-check          width/lanes/one-way/motorway-offset self-check (synthetic lines)
           --priority-check      junction priority self-check: main road, Wartelinie, signs (#121)
+          --ramp-check          motorway entrances and exits self-check: added lanes, gores, weaving (#2192, synthetic lines)
           --street-check        urban streets self-check: sidewalk widths against synthetic houses (#119)
           --dump-street E,N     corner patches and segment ends near a point, with heights (--chunks DIR)
           --cap-check           no ground junction cap swallows a street: a car road's or track's point over 8 m inside one
@@ -68,6 +69,7 @@ if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
           --test-region DIR     the traffic-lights test region (#386): flat tiles, designed junctions, OSM signal
                                  nodes, then the network stage; prints the junction table (--temp DIR: raw input,
                                  default DIR_temp). Clears DIR first, only if this command wrote it
+                                 --rules ontario: every tile under that rules profile (#2223: far-side heads, Ontario's paint)
           --design FILE --out DIR  (#2069) a drawn design (JSON, docs/notes/tools/roadgen-design-model.md) built into a chunk
                                  directory as the test region is (--temp DIR: raw input, default DIR_temp; --block-size N, default 6);
                                  FILE "test-region" is the test region's design. Clears DIR first, only if a design command wrote it
@@ -187,6 +189,10 @@ else if (args.Contains("--rail-check"))
     var ids = ArgValue("--tiles") is { } spec ? ParseTiles(spec) : DiscoverTiles(chunks);
     return RailCheck.Run(chunks, ids, double.Parse(ArgValue("--max-overlap") ?? "0.5", CultureInfo.InvariantCulture), Console.WriteLine);
 }
+else if (args.Contains("--ramp-check"))
+{
+    return RampCheck.Run(Console.WriteLine);
+}
 else if (args.Contains("--cap-check"))
 {
     return CapCheck.Run(ArgValue("--chunks") ?? "terrain_chunks", ArgValue("--at"), args.Contains("--list"), Console.WriteLine);
@@ -241,7 +247,7 @@ else if (ArgValue("--test-region") is { } regionDir)
             (double.Parse(en[0], CultureInfo.InvariantCulture), double.Parse(en[1], CultureInfo.InvariantCulture));
     }
     return UnitSport.Tools.RoadGen.TestRegion.SignalTestRegion.Run(regionDir, ArgValue("--temp"), Console.WriteLine,
-        newJunctions: ArgValue("--junctions") != "old", writeJunctions: ArgValue("--junctions") is null or "write");
+        newJunctions: ArgValue("--junctions") != "old", writeJunctions: ArgValue("--junctions") is null or "write", rules: ArgValue("--rules"));
 }
 else if (ArgValue("--export-json") is { } jsonDir)
 {
@@ -342,7 +348,8 @@ else if (args.Contains("--rewrite"))
         SitgSigns: args.Contains("--no-sitg") ? null : Path.Combine(temp, "sitg_signs.tsv"), Places: Path.Combine(chunks, "places.json"),
         GantryFacts: Path.Combine(temp, "gantry_facts.tsv"), Gantries: !args.Contains("--no-gantries"),
         NewJunctions: ArgValue("--junctions") != "old", WriteJunctions: ArgValue("--junctions") is null or "write",
-        KeepPlans: !args.Contains("--drop-plans")), Console.WriteLine);   // #1425: --drop-plans = the nationwide memory bound
+        KeepPlans: !args.Contains("--drop-plans"),
+        MotorwaySigns: args.Contains("--no-motorway-signs") ? null : Path.Combine(temp, UnitSport.Tools.RoadGen.Import.MotorwaySitesReader.FileName)), Console.WriteLine);   // #1425: --drop-plans = the nationwide memory bound
     }
     catch (TileRewriter.AlreadyRewrittenException e)
     {

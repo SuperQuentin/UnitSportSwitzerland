@@ -12,8 +12,12 @@ public readonly record struct TlmClass(string Class, string Importance, string O
 /// </summary>
 public static class OsmClasses
 {
-    /// <summary>Why a way is no road of the design, or null when it is one (<paramref name="paths"/>: footways, paths, cycleways and tracks are).</summary>
-    public static string? SkipReason(OsmWay w, bool paths)
+    /// <summary>
+    /// Why a way is no road of the design, or null when it is one (<paramref name="paths"/>: footways, paths, cycleways and tracks are;
+    /// <paramref name="busways"/>: <c>highway=busway</c> is, a bus-only road, #2317: the leaves' OSM road source takes them, the design
+    /// import has no bus-only road and skips them).
+    /// </summary>
+    public static string? SkipReason(OsmWay w, bool paths, bool busways = false)
     {
         string? h = w.Tag("highway");
         if (h is null) return "no highway";
@@ -23,7 +27,7 @@ public static class OsmClasses
         if (h == "service" && w.Tag("service") is "driveway" or "parking_aisle" or "drive-through" or "emergency_access")
             return $"service={w.Tag("service")}";
         if (h is "proposed" or "construction" or "abandoned" or "razed" or "disused" or "platform" or "corridor" or "elevator"
-            or "raceway" or "bus_stop" or "rest_area" or "services" or "busway" or "bus_guideway" or "escape")
+            or "raceway" or "bus_stop" or "rest_area" or "services" or "bus_guideway" or "escape" || h == "busway" && !busways)
             return $"highway={h}";
         if (IsPath(h)) return paths ? null : $"highway={h} (paths are imported only when asked for)";
         if (h == "pedestrian") return paths ? null : "highway=pedestrian (no cars; imported with the paths)";
@@ -62,6 +66,8 @@ public static class OsmClasses
             "unclassified" or "residential" or "road" => new(Sized("4m Strasse", 2, "6m Strasse"), "k_W", "Gemeinde"),
             "living_street" => new(Sized("4m Strasse", 99, "4m Strasse"), "k_W", "Gemeinde"),
             "service" => new(Sized("3m Strasse", 2, "4m Strasse"), "k_W", "Privat"),
+            // a bus-only road (#2317: Ottawa's and Mississauga's Transitways, York's rapidways): a lane each way, sized as a street
+            "busway" => new(Sized("6m Strasse", 3, "8m Strasse"), "Verbindungsstrasse", "Gemeinde"),
             "track" or "cycleway" or "pedestrian" => new("2m Weg", "k_W", "Gemeinde"),
             "footway" or "path" or "bridleway" or "steps" => new("1m Weg", "k_W", "Gemeinde"),
             _ => null,
