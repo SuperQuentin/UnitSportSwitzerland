@@ -96,7 +96,7 @@ public readonly record struct DoorSpot(int Index, Vector3 Position, Vector3 Outw
     /// What kind of place the door stands in (<see cref="StreetShops.PlaceAt"/>, S1's stand-in): an old town's shops hang projecting
     /// signs and its houses flags (#2278, street life S8). Set on every door <c>ComputeDoors</c> gives a footprint; not part of its key.
     /// </summary>
-    public StreetShops.Place Place { get; init; }
+    public SettlementClass Place { get; init; }
 
     /// <summary>The top of the door's building, m, as <see cref="Position"/>'s Y: what a flag or a sign on its facade stays under. 0 where unknown.</summary>
     public float BuildingTop { get; init; }

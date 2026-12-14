@@ -87,12 +87,12 @@ public static class VillageBuilder
     }
 
     /// <summary>S7's place stand-in as the town pass reads it.</summary>
-    public static TownPlace TownPlaceOf(StreetShops.Place p) => p switch
+    public static TownPlace TownPlaceOf(SettlementClass p) => p switch
     {
-        StreetShops.Place.OldTown => TownPlace.OldTown,
-        StreetShops.Place.CityCentre => TownPlace.Centre,
-        StreetShops.Place.CityResidential or StreetShops.Place.Suburb => TownPlace.Quarter,
-        StreetShops.Place.Village or StreetShops.Place.MountainVillage => TownPlace.Village,
+        SettlementClass.OldTown => TownPlace.OldTown,
+        SettlementClass.CityCentre => TownPlace.Centre,
+        SettlementClass.CityResidential or SettlementClass.Suburb => TownPlace.Quarter,
+        SettlementClass.Village or SettlementClass.MountainVillage => TownPlace.Village,
         _ => TownPlace.Other,
     };
 

@@ -250,8 +250,8 @@ public static class ShopDress
         float u = (float)Fnv.Unit(seed + "|projecting");
         return d.Place switch
         {
-            StreetShops.Place.OldTown when u < OldTownSignShare => Projecting.Board,
-            StreetShops.Place.CityCentre when u < CentreSignShare => u < CentreSignShare * CentreBoxShare ? Projecting.LitBox : Projecting.Board,
+            SettlementClass.OldTown when u < OldTownSignShare => Projecting.Board,
+            SettlementClass.CityCentre when u < CentreSignShare => u < CentreSignShare * CentreBoxShare ? Projecting.LitBox : Projecting.Board,
             _ => Projecting.None,
         };
     }
@@ -298,13 +298,13 @@ public static class ShopDress
         yield return ("Vacant (French)", () => Showcase(ShopFrontKind.Vacant, StreetShops.Language.French));
         yield return ("Pharmacy (Italian)", () => Showcase(ShopFrontKind.Pharmacy, StreetShops.Language.Italian));
         // the projecting signs (#2278)
-        yield return ("Bakery, old town: hanging sign", () => Showcase(ShopFrontKind.Bakery, StreetShops.Language.German, StreetShops.Place.OldTown));
-        yield return ("Boutique, centre: lit box (French)", () => Showcase(ShopFrontKind.Boutique, StreetShops.Language.French, StreetShops.Place.CityCentre, Projecting.LitBox));
+        yield return ("Bakery, old town: hanging sign", () => Showcase(ShopFrontKind.Bakery, StreetShops.Language.German, SettlementClass.OldTown));
+        yield return ("Boutique, centre: lit box (French)", () => Showcase(ShopFrontKind.Boutique, StreetShops.Language.French, SettlementClass.CityCentre, Projecting.LitBox));
     }
 
     /// <summary>One front of a kind on a 7.6 m unit, its glass, frame, dress and a wall behind.</summary>
     /// <param name="place">The place the front stands in: an old town or a centre shows a projecting sign (<paramref name="sign"/>'s kind, a board by default).</param>
-    public static Node3D Showcase(ShopFrontKind k, StreetShops.Language region, StreetShops.Place place = StreetShops.Place.Village,
+    public static Node3D Showcase(ShopFrontKind k, StreetShops.Language region, SettlementClass place = SettlementClass.Village,
         Projecting sign = Projecting.Board)
     {
         var root = new Node3D();
@@ -319,7 +319,7 @@ public static class ShopDress
             };
             string seed = $"{c.Index}|{c.Slot}|{c.Position.X:F1}";
             int score = (StreetShops.HasAwning(k, seed) ? 1 : 0) + (StreetShops.GoodsOf(k, seed) != StreetShops.Goods.None ? 1 : 0)
-                + (place is StreetShops.Place.OldTown or StreetShops.Place.CityCentre && SignOf(c, seed) == sign ? 4 : 0);
+                + (place is SettlementClass.OldTown or SettlementClass.CityCentre && SignOf(c, seed) == sign ? 4 : 0);
             if (score > best) { best = score; d = c; }
         }
         var prop = Styles.StyleKit.Material(Styles.MaterialRole.Prop);
