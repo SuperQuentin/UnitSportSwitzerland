@@ -411,12 +411,15 @@ public partial class PhoneProbe : Node
     }
 
     private Camera3D? _shotCam, _shotEye;
+    private bool _frameHead;
 
     /// <summary>A camera of the probe's own at <paramref name="offset"/> (in the player's frame) from the phone, looking a little below it.</summary>
     private void OwnCamera(FootPlayer me, Vector3 offset, float aimDown, float fov = 40f)
     {
         _shotEye = me.CameraOrNull;
         var target = me.PhoneModel is { Visible: true } m ? m.GlobalPosition : me.GlobalPosition + Vector3.Up * 1.2f;
+        // a suit on the stick: the head and the phone together, not the phone alone
+        if (_frameHead && me.SuitHead() is { } suitHead) target = (target + suitHead.Centre) * 0.5f;
         var cam = new Camera3D { Fov = fov };
         AddChild(cam);
         cam.GlobalPosition = target + me.GlobalBasis * offset;
@@ -436,6 +439,14 @@ public partial class PhoneProbe : Node
     /// extends, the stick extended with the phone in its clamp seen from the front and side, the selfie taken (the lens is the phone), the stick
     /// going back and gone. Pictures in <c>test_output/fursuit_glove/selfie_stick/</c>; the numbers in <c>[phonecheck] stick</c> lines.
     /// </summary>
+    /// <summary>Logs where the lens really is against the head: distance, the head's angular radius and the lens's vertical view.</summary>
+    private void LensAt(FootPlayer me, PhoneController phone, string what)
+    {
+        if (me.SuitHead() is not { } head || phone.Screens.Lens is not { } lens) return;
+        float d = head.Centre.DistanceTo(lens.GlobalPosition);
+        Log($"lens {what}: progress {me.SelfieStickProgress:F2}, {d:F2} m from the head centre, head {Mathf.RadToDeg(Mathf.Asin(Mathf.Min(1f, head.Radius / d))):F1} deg of {lens.Fov / 2f:F1}, tip {me.SelfieStick?.TipLength:F2} m");
+    }
+
     private async Task StickShots(FootPlayer me, PhoneController phone)
     {
         const string dir = "fursuit_glove/selfie_stick/";
@@ -450,16 +461,20 @@ public partial class PhoneProbe : Node
         Shot(dir + "0_camera_app.png");
         Report("before");
         await Key(Godot.Key.F, 0.0);
+        _frameHead = true;
         foreach (float at in new[] { 0.12f, 0.12f, 0.12f, 0.12f })
         {
             await Wait(at);
-            OwnCamera(me, new Vector3(1.0f, 0.25f, -1.6f), 0.0f, 45f);
+            LensAt(me, phone, "extend");
+            OwnCamera(me, new Vector3(2.0f, 0.3f, -2.4f), 0.0f, 50f);
             await Wait(0.06);
             Shot(dir + $"1_extending_{Time.GetTicksMsec() % 100000}.png");
             DropOwnCamera();
             Report("mid");
         }
-        await Wait(1.5);
+        for (int i = 0; i < 40 && me.SelfieStickProgress < 1f; i++) { await Wait(0.1); LensAt(me, phone, "settling"); }
+        await Wait(0.8);
+        LensAt(me, phone, "done");
         Check(me.PhoneState == FootPlayer.PhoneSelfieState, $"F turns the phone round for a selfie (state {me.PhoneState})");
         Report("out");
         Check(me.SelfieStick is { Visible: true } && me.SelfieStickProgress >= 1f, "the stick is out and extended");
@@ -469,15 +484,15 @@ public partial class PhoneProbe : Node
             Log($"stick lens: {toHead.Length():F2} m from the head centre, head radius {head.Radius:F2}, fov {lens.Fov:F0}, phone to lens {lens.GlobalPosition.DistanceTo(me.PhoneModel!.GlobalPosition):F2} m");
         }
         Shot(dir + "2_selfie_own_view.png");
-        OwnCamera(me, new Vector3(1.0f, 0.25f, -1.6f), 0.0f, 45f);
+        OwnCamera(me, new Vector3(2.0f, 0.3f, -2.4f), 0.0f, 50f);
         await Wait(0.3);
         Shot(dir + "3_third_front_right.png");
         DropOwnCamera();
-        OwnCamera(me, new Vector3(-1.9f, 0.3f, -0.2f), 0.0f, 45f);
+        OwnCamera(me, new Vector3(-3.0f, 0.3f, -0.4f), 0.0f, 50f);
         await Wait(0.3);
         Shot(dir + "4_third_side.png");
         DropOwnCamera();
-        OwnCamera(me, new Vector3(0.4f, 0.1f, -0.7f), 0.0f, 40f);
+        OwnCamera(me, new Vector3(0.5f, 0.1f, -0.8f), 0.0f, 40f);
         await Wait(0.3);
         Shot(dir + "5_clamp_closeup.png");
         DropOwnCamera();
@@ -496,7 +511,7 @@ public partial class PhoneProbe : Node
         foreach (float at in new[] { 0.12f, 0.12f, 0.12f })
         {
             await Wait(at);
-            OwnCamera(me, new Vector3(1.0f, 0.25f, -1.6f), 0.0f, 45f);
+            OwnCamera(me, new Vector3(2.0f, 0.3f, -2.4f), 0.0f, 50f);
             await Wait(0.06);
             Shot(dir + $"8_retracting_{Time.GetTicksMsec() % 100000}.png");
             DropOwnCamera();
@@ -505,7 +520,7 @@ public partial class PhoneProbe : Node
         await Wait(1.2);
         Report("after");
         Check(me.SelfieStick is not { Visible: true }, "the stick is hidden again");
-        OwnCamera(me, new Vector3(1.0f, 0.25f, -1.6f), 0.0f, 45f);
+        OwnCamera(me, new Vector3(2.0f, 0.3f, -2.4f), 0.0f, 50f);
         await Wait(0.3);
         Shot(dir + "9_stick_gone.png");
         DropOwnCamera();

@@ -16,11 +16,11 @@ public partial class SelfieStick : Node3D
 {
     /// <summary>The grip, and how far from its bottom the hand holds it.</summary>
     public const float GripLength = 0.16f, HoldAt = 0.075f;
-    /// <summary>Four tubes of 17 cm that slide out of the grip, each 15.5 cm further than the one before it at most.</summary>
+    /// <summary>Four tubes of 31 cm that slide out of the grip, each 24 cm further than the one before it at most.</summary>
     public const int Segments = 4;
-    private const float SegmentLength = 0.17f;
+    private const float SegmentLength = 0.31f;
     /// <summary>The longest it goes: the grip and what the four tubes add.</summary>
-    public const float MaxLength = GripLength + Segments * 0.155f;
+    public const float MaxLength = GripLength + Segments * 0.24f;
 
     private static readonly Color Rubber = new(0.10f, 0.10f, 0.12f), Metal = new(0.78f, 0.80f, 0.84f), MetalDark = new(0.62f, 0.64f, 0.70f),
         Joint = new(0.16f, 0.16f, 0.19f);

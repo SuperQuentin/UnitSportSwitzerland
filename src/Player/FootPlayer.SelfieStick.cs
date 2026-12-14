@@ -23,8 +23,8 @@ public partial class FootPlayer
     private const float StickSeconds = 0.6f, StickAppear = 0.2f;
 
     /// <summary>The vertical view the selfie is framed for, degrees, and the margin round the head (ears and all).</summary>
-    public const float StickFov = 68f;
-    private const float StickHeadMargin = 1.25f;
+    public const float StickFov = 75f;
+    private const float StickHeadMargin = 1.1f, StickEarReach = 1.75f;
 
     /// <summary>Whether this figure's selfie is taken on the stick: a suit's, not through a VR owner's real hand.</summary>
     internal bool UsesSelfieStick => !string.IsNullOrEmpty(FursuitCode) && !(IsMultiplayerAuthority() && XR.XrSession.Active);
@@ -75,8 +75,9 @@ public partial class FootPlayer
         flat = flat.LengthSquared() > 1e-4f ? flat.Normalized() : Vector3.Forward;
         const float lift = 0.18f;
         var away = (flat * Mathf.Cos(lift) + Vector3.Up * Mathf.Sin(lift)).Normalized();
-        float aspect = Phone.PhoneModel.CoverSize.Y / Phone.PhoneModel.CoverSize.X;
-        float want3 = StickHeadMargin * radius * aspect / Mathf.Tan(Mathf.DegToRad(StickFov * 0.5f));
+        // the cover is narrow: its width holds the head and its ears, which reach further sideways than the sphere's radius
+        float across = Phone.PhoneModel.CoverSize.X / Phone.PhoneModel.CoverSize.Y;
+        float want3 = StickHeadMargin * radius * StickEarReach / (across * Mathf.Tan(Mathf.DegToRad(StickFov * 0.5f)));
         // never closer than the hand, never further than the stick reaches from it
         float fromHand = Mathf.Clamp(want3 - rel.Length(), 0.06f, Phone.SelfieStick.MaxLength - Phone.SelfieStick.HoldAt);
         var target = hand + (centre + away * (rel.Length() + fromHand) - hand).Normalized() * fromHand;
