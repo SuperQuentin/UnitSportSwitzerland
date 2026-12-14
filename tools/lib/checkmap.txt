@@ -719,6 +719,7 @@ src/Net/                 full   tools/loadtest.sh 4 testsh 60
 # generated fill (#1861). The song is not needed: stills only pin its hash
 src/Trailer/             full   tools/trailer.sh stills 2,3,9
 tools/lib/               quick  tools/lib/guard_selftest.sh
+tools/lib/               quick  tools/lib/guard_queue_test.sh
 src/Player/Pigeon        quick  --flycheck pigeon --world flat
 src/Player/FlightCheck   quick  --flycheck pigeon --world flat
 src/Player/Ufo           quick  --flycheck ufo --world flat

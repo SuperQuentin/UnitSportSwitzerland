@@ -44,7 +44,7 @@ public partial class Traffic
     /// <summary>How finely the squares are sampled for the leaves they touch (m): well under a leaf's ~610 m side.</summary>
     private const double LeafSampleStep = 150;
 
-    /// <summary>Leaves' roads as stand-in tiles, kept across builds (a leaf is read once while the view stays near).</summary>
+    /// <summary>Leaves' roads as stand-in tiles, kept across builds (a leaf is read once while the view stays near); those of the last build's square alone.</summary>
     private readonly ConcurrentDictionary<CubeKey, RoadTile> _leafTiles = new();
 
     private const int LeafTilesKept = 600;
@@ -74,6 +74,11 @@ public partial class Traffic
                     tiles.Add(t);
                     if (nearKeys.Contains(key)) near.Add(t);
                 }
+                // (#2251) only the square's leaves kept: after a jump the old place's were held until 600 had been read (the
+                // Swiss start's ~200 road tiles beside London's); the next build 800 m on shares most of the square
+                var wideSet = new HashSet<CubeKey>(wideKeys);
+                foreach (var key in _leafTiles.Keys)
+                    if (!wideSet.Contains(key)) _leafTiles.TryRemove(key, out _);
             }
             catch (Exception x)
             {
