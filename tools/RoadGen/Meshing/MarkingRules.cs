@@ -20,6 +20,11 @@ using UnitSport.Tools.RoadGen.Geometry;
 /// <param name="GiveWayStopBar">Where the Swiss paint a give-way row of teeth, a stop bar this wide (the minor road's STOP,
 /// <c>OtmSigns.Translate</c>); 0 keeps the teeth.</param>
 /// <param name="CrossingBar">A crosswalk's bar across the road, m; <see cref="CrossingGap"/> the clear space between two.</param>
+/// <param name="Crossrides">A bike lane or path carried across a junction is a crossride (#2323, OTM Book 18 s. 4.4.2, Fig. 4.37): no
+/// coloured surface where the cars cross it, its edges white elephant's feet; else the Swiss red over the conflict halves (#682).</param>
+/// <param name="BikeConflictRgba">The surface where cars cross the riders' way outside a junction's crossings (#2323): a bike
+/// lane's opening beside a right pocket, a bike box. The Swiss red (<see cref="PaintEmitter.Red"/>, no box surface: the user,
+/// Oct 17), Ontario's green (<see cref="ConflictGreen"/>).</param>
 public sealed record MarkingRules(
     float LineWidth,
     uint CentreRgba,
@@ -30,8 +35,19 @@ public sealed record MarkingRules(
     uint RiderAndCrossingRgba,
     bool LadderCrosswalk,
     float GiveWayStopBar,
-    float CrossingBar, float CrossingGap)
+    float CrossingBar, float CrossingGap,
+    bool Crossrides, uint BikeConflictRgba)
 {
+    /// <summary>
+    /// Ontario's green conflict-zone surface (#2323): OTM Book 18 (2021) marks bike boxes and the places cars cross a bike lane
+    /// in green (the section is not checked here: the 2021 PDF's link was gone, see <c>ontario-street-sources</c>); no colour
+    /// value is given in what this branch read, so this is a chosen traffic green, toned down as <see cref="PaintEmitter.Red"/> is.
+    /// </summary>
+    public const uint ConflictGreen = 0x3F8F4EFF;
+
+    /// <summary>A crossride's elephant's feet (OTM Book 18 s. 4.4.2): 0.5 m squares 0.5 m apart along each edge.</summary>
+    public const float CrossrideFoot = 0.5f;
+
     /// <summary>
     /// Ontario's centre-line yellow: OTM Book 11 s. 3.2 "traffic yellow" road paint, a deeper amber than the Swiss signal
     /// yellow of the bike lines (<see cref="PaintEmitter.Yellow"/>). Its own value also tells the centre line apart from
@@ -53,7 +69,8 @@ public sealed record MarkingRules(
         LadderCrosswalk: false,
         GiveWayStopBar: 0,
         // SSV Art. 77 / Bern Normalien: 50 cm bars, 50 cm gaps
-        CrossingBar: 0.5f, CrossingGap: 0.5f);
+        CrossingBar: 0.5f, CrossingGap: 0.5f,
+        Crossrides: false, BikeConflictRgba: PaintEmitter.Red);
 
     /// <summary>
     /// Ontario (OTM Book 11, 2000 and its 2021 update; MUTCDC Part C): 10 cm lines (s. 3.2.1), a yellow centre line
@@ -71,7 +88,8 @@ public sealed record MarkingRules(
         RiderAndCrossingRgba: PaintEmitter.White,
         LadderCrosswalk: true,
         GiveWayStopBar: 0.45f,
-        CrossingBar: 0.6f, CrossingGap: 0.6f);
+        CrossingBar: 0.6f, CrossingGap: 0.6f,
+        Crossrides: true, BikeConflictRgba: ConflictGreen);
 
     /// <summary>The row of a marking set.</summary>
     public static MarkingRules Of(MarkingSet set) => set == MarkingSet.OntarioOtm ? Ontario : Swiss;

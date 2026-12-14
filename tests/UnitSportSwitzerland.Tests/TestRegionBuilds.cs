@@ -17,14 +17,20 @@ public static class TestRegionBuilds
     private static readonly Lazy<Build> Written = new(() => Run("unitsport-386-", newJunctions: true, writeJunctions: true));
     private static readonly Lazy<Build> Planned = new(() => Run("unitsport-818-", newJunctions: true, writeJunctions: false));
 
+    // #2323: the planner writing its junctions with every tile under Ontario's rules (--rules ontario)
+    private static readonly Lazy<Build> WrittenOntario = new(() => Run("unitsport-2323-", newJunctions: true, writeJunctions: true, rules: "ontario"));
+
     public static Build Get(bool writeJunctions) => writeJunctions ? Written.Value : Planned.Value;
 
-    private static Build Run(string prefix, bool newJunctions, bool writeJunctions)
+    /// <summary>The written test region under Ontario's rules profile (#2223's <c>--rules ontario</c>).</summary>
+    public static Build Ontario => WrittenOntario.Value;
+
+    private static Build Run(string prefix, bool newJunctions, bool writeJunctions, string? rules = null)
     {
         string dir = Path.Combine(Path.GetTempPath(), prefix + Guid.NewGuid().ToString("N"));
         AppDomain.CurrentDomain.ProcessExit += (_, _) => Delete(dir);
         var log = new List<string>();
-        int code = SignalTestRegion.Run(dir, null, log.Add, newJunctions, writeJunctions);
+        int code = SignalTestRegion.Run(dir, null, log.Add, newJunctions, writeJunctions, rules);
         return new Build(dir, code, log);
     }
 
