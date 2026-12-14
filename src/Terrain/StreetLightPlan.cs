@@ -176,11 +176,10 @@ public static class StreetLightPlan
 
     private static void Kerbs(KerbSlots slots, List<StreetLight> lights)
     {
-        var chainWidth = slots.Chains.Select(c => c.Width).ToArray();
         // wide streets on both sides, staggered; the narrower ones on one side
         foreach (bool wide in (ReadOnlySpan<bool>)[true, false])
         {
-            var req = StreetLamps.Request(wide, chainWidth);
+            var req = StreetLamps.Request(wide, slots);
             foreach (var slot in slots.Take(req))
             {
                 var piece = PieceFor(slot);
