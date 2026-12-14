@@ -94,6 +94,7 @@ public partial class FootPlayer
         StepPhoneGlint();
         bool held = _walker != null && HandLocal is not null && Ride == RideKind.OnFoot && !RidingAlong && !IsSwimming && !IsClimbing && !Ragdolled
                     && IsPhonePose(_itemArmCur) && _itemArmBlend > 0.3f;
+        StepGloves(held, dt);
         if (!held)
         {
             if (_phoneModel != null) _phoneModel.Visible = false;
@@ -112,6 +113,25 @@ public partial class FootPlayer
         if (IsMultiplayerAuthority() && XR.XrSession.Active && PhoneVrPose is { } real) _phoneModel.GlobalTransform = real;
         else _phoneModel.Transform = PhoneInHands();
         _phoneModel.Visible = true;
+    }
+
+    /// <summary>0..1 how far each of a suit's paws is off its hand (the item hand's, then the other's), eased on every peer from the phone state.</summary>
+    private float _gloveL, _gloveR;
+    private const float GloveSeconds = 0.25f;
+
+    /// <summary>
+    /// A suit's paws (#2178) cannot hold a phone: while it is out the paw of the hand that holds it, and of the one that cups or taps it, comes
+    /// off and hangs from its wrist strap (a selfie's free hand keeps its paw). Eased over 0.25 s on the two paw bones only; nothing moves when it is settled.
+    /// </summary>
+    private void StepGloves(bool held, float dt)
+    {
+        bool suit = !string.IsNullOrEmpty(FursuitCode);
+        if (!suit && _gloveL == 0f && _gloveR == 0f) return;
+        float wantL = suit && held ? 1f : 0f;
+        float wantR = wantL > 0f && PhoneState != PhoneSelfieState ? 1f : 0f;
+        _gloveL = Mathf.MoveToward(_gloveL, wantL, dt / GloveSeconds);
+        _gloveR = Mathf.MoveToward(_gloveR, wantR, dt / GloveSeconds);
+        if (_walker is Avatar.SkinnedFigure figure) figure.SetGloves(_gloveL, _gloveR);
     }
 
     private static bool IsPhonePose(Avatar.ItemArmPose pose) =>

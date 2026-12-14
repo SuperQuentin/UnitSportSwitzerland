@@ -181,6 +181,36 @@ public partial class SkinnedFigure : MeshInstance3D
 
     private Transform3D[]? _tailScratch;
 
+    /// <summary>How far each paw of a suit is off its hand, 0 on to 1 hanging from its wrist strap (the rig's left, then right hand; #2178).</summary>
+    internal float GloveOffL { get; private set; }
+    internal float GloveOffR { get; private set; }
+    private Transform3D _handL, _handR;
+
+    /// <summary>The hand bones' frames as last posed, so a paw's easing can move its two bones alone, with no new pose.</summary>
+    internal void NoteHands(in Transform3D left, in Transform3D right) => (_handL, _handR) = (left, right);
+
+    /// <summary>
+    /// Takes a suit's paws off their hands (0 on .. 1 off: the phone is out, #2178): only the two paw bones move, from the hands' last pose; a
+    /// new pose carries the amounts on. Nothing is allocated and nothing ticks: the caller eases the amounts and calls this when they change.
+    /// </summary>
+    public void SetGloves(float left, float right)
+    {
+        if (left == GloveOffL && right == GloveOffR) return;
+        (GloveOffL, GloveOffR) = (left, right);
+        if (_follow != null || Skin is not { Body.Gloves: true } skin || !_skeleton.IsValid || !_posed) return;
+        int at = skin.Body.GloveAt;
+        SetBone(skin, at, HumanMeshBuilder.GloveFrame(_handL, -1f, left));
+        SetBone(skin, at + 1, HumanMeshBuilder.GloveFrame(_handR, 1f, right));
+    }
+
+    private void SetBone(FigureSkin skin, int i, in Transform3D frame)
+    {
+        var m = Flip * (frame * skin.BindInverse[i]) * Flip;
+        if (m.IsEqualApprox(_bones[i])) return;
+        _bones[i] = m;
+        RenderingServer.SkeletonBoneSetTransform(_skeleton, i, m);
+    }
+
     /// <summary>The lowest a skirt hangs, model space (the shader's <c>skirt_floor</c>), set only when it changes.</summary>
     public void SetFloor(float floor)
     {

@@ -184,7 +184,7 @@ public static partial class HumanMeshBuilder
                 Face = FursuitColours.FaceOf(suit), Eyes = Appearance.EyeColours[suit.EyeColour % Appearance.EyeColours.Length], HairStyle = HairStyle.None,
                 // the eye-size tune picks the genome's size step (neutral 1, the largest at the top)
                 Genome = FaceGenome.Preset(FursuitColours.FaceOf(suit)) with { EyeSize = Mathf.Clamp(suit.EyeSize / 85, 0, 2), MouthHeight = 3 },
-                Suit = suit, FurHands = o[WearSlot.Hands] == null, FurFeet = o[WearSlot.Feet] == null,
+                Suit = suit, FurHands = o[WearSlot.Hands] == null, FurFeet = o[WearSlot.Feet] == null, HandSkin = p.Skin,
             };
         }
         if (o.IsEmpty) return look;

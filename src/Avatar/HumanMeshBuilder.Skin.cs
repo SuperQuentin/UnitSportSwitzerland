@@ -60,14 +60,15 @@ public static partial class HumanMeshBuilder
     /// How many bones a skinned figure has (<see cref="FigureSkin.BoneCount"/>): the body's, and a
     /// skirt's after them; bone 0 is its origin, which never moves.
     /// </summary>
-    public const int BodyBones = BoneSkirt, MaxBones = BoneSkirt + 2 * SkirtBoneCount + TailBones;
+    public const int BodyBones = BoneSkirt, MaxBones = BoneSkirt + 2 * SkirtBoneCount + TailBones + 2;
 
     /// <summary>A skirt's bones, and as many again for a tier under it (<see cref="SkirtBones"/>).</summary>
     private const int SkirtBoneCount = SkirtLevels * SkirtSectors;
 
     // ---- the parts a vertex is drawn for (MeshScratch.RestMap.Part)
     private const int PartTrunk = 1, PartArmL = 2, PartArmR = 3, PartLegL = 4, PartLegR = 5, PartFootL = 6, PartFootR = 7,
-        PartHead = 8, PartNeck = 9, PartSkirt = 10, PartTier = 11, PartCollar = 12;   // 13: PartTail (Tail.cs)
+        PartHead = 8, PartNeck = 9, PartSkirt = 10, PartTier = 11, PartCollar = 12,   // 13: PartTail (Tail.cs)
+        PartGloveL = 14, PartGloveR = 15, PartStrapL = 16, PartStrapR = 17;   // a suit's paws and their wrist straps (Gloves)
 
     /// <summary>The trunk station (0..16) a skirt hangs from: its waistband is at spine 2.</summary>
     private const int SkirtStation = 8;
@@ -105,8 +106,14 @@ public static partial class HumanMeshBuilder
         /// <summary>The tail's first bone.</summary>
         public int TailAt => BoneSkirt + SkirtBones;
 
-        /// <summary>The bones it is posed by: the body's, a skirt's, a tier's, a tail's.</summary>
-        public int Bones => TailAt + (Tail != null ? TailBones : 0);
+        /// <summary>Whether its suit's paws ride on bones of their own (#2178), left then right, so a paw can come off a hand that holds a phone.</summary>
+        public bool Gloves;
+
+        /// <summary>The paws' first bone.</summary>
+        public int GloveAt => TailAt + (Tail != null ? TailBones : 0);
+
+        /// <summary>The bones it is posed by: the body's, a skirt's, a tier's, a tail's, the paws'.</summary>
+        public int Bones => GloveAt + (Gloves ? 2 : 0);
 
         public static SkinBody Of(HumanPalette palette)
         {
@@ -116,6 +123,7 @@ public static partial class HumanMeshBuilder
                 Top = top,
                 Bottom = top is { CoversBottom: true } ? null : palette.Outfit[WearSlot.Bottom],
                 Shape = Physique.Of(palette.Appearance.Build, palette.Fursuit),
+                Gloves = palette.Fursuit != null && palette.Outfit[WearSlot.Hands] == null,
             };
         }
     }
@@ -211,8 +219,9 @@ public static partial class HumanMeshBuilder
         if (f.Skin is not { } skin) return;
         var frames = (_frames ??= new Transform3D[MaxBones]).AsSpan(0, skin.BoneCount);
         // a tail sways with the gait, leans against a turn and idles (bones only, nothing allocated)
-        Frames(r, skin.Body, wind, frames, skin.Body.Tail != null ? f.NextTailSway(speed, phase, tuck) : default);
+        Frames(r, skin.Body, wind, frames, skin.Body.Tail != null ? f.NextTailSway(speed, phase, tuck) : default, f.GloveOffL, f.GloveOffR);
         if (skin.Look.Palette.Fursuit != null) f.NoteTail(frames[BoneTrunk + 4], speed, phase, tuck);
+        if (skin.Body.Gloves) f.NoteHands(frames[BoneArmL + 3], frames[BoneArmR + 3]);
         f.Pose(frames);
         if (!skin.Flutters) return;
         f.SetFlutter(SkirtFlutter(wind));
@@ -329,7 +338,7 @@ public static partial class HumanMeshBuilder
     /// Every bone's frame in <paramref name="r"/>, author space, into <paramref name="frames"/>:
     /// joint math only. <paramref name="wind"/> blows a skirt's hem downwind (<see cref="AppendSkirt"/>).
     /// </summary>
-    private static void Frames(in Rig r, SkinBody body, Vector3 wind, Span<Transform3D> frames, in TailSway sway = default)
+    private static void Frames(in Rig r, SkinBody body, Vector3 wind, Span<Transform3D> frames, in TailSway sway = default, float gloveL = 0f, float gloveR = 0f)
     {
         frames[0] = Transform3D.Identity;
         var torso = new Torso(r, body.Shape);
@@ -373,6 +382,29 @@ public static partial class HumanMeshBuilder
 
         if (body.SkirtBones > 0) SkirtBones(r, torso, body, frames[BoneTrunk + SkirtStation], wind, frames.Slice(BoneSkirt, body.SkirtBones));
         if (body.Tail is { } tail) TailPose(torso, tail, sway, frames.Slice(body.TailAt, TailBones));
+        if (body.Gloves)
+        {
+            frames[body.GloveAt] = GloveFrame(frames[BoneArmL + 3], -1f, gloveL);
+            frames[body.GloveAt + 1] = GloveFrame(frames[BoneArmR + 3], 1f, gloveR);
+        }
+    }
+
+    /// <summary>How far the paw hangs from the wrist when it is off (#2178): out to the side, down, and its cuff at the end of a strap.</summary>
+    private const float GloveDrop = 0.06f, GloveOut = 0.03f, GloveTurn = 0.35f, StrapLength = 0.07f;
+
+    /// <summary>
+    /// A paw's bone (#2178): the hand's own frame while it is on (<paramref name="off"/> 0), and at 1 hanging below the wrist a little to the outside
+    /// (<paramref name="side"/>: -1 the rig's left hand, +1 its right), its fingers down, turned a little about the way down, as it dangles from its strap.
+    /// </summary>
+    internal static Transform3D GloveFrame(in Transform3D hand, float side, float off)
+    {
+        if (off <= 0f) return hand;
+        float e = Mathf.SmoothStep(0f, 1f, Mathf.Min(off, 1f));
+        var along = hand.Basis.Y.Normalized();
+        var turn = new Quaternion(along, Vector3.Down).Normalized();
+        var rot = new Basis(Quaternion.Identity.Slerp(turn, e)) * new Basis(Vector3.Down, side * GloveTurn * e);
+        var rotated = rot * hand.Basis;
+        return new Transform3D(rotated, hand.Origin + (Vector3.Right * (side * GloveOut) + Vector3.Down * GloveDrop) * e);
     }
 
     /// <summary>
@@ -671,6 +703,10 @@ public static partial class HumanMeshBuilder
             PartNeck => new(BoneNeck),
             PartCollar => new(BoneCollar),
             PartTail => Tail(p),
+            PartGloveL => new(_body.GloveAt),
+            PartGloveR => new(_body.GloveAt + 1),
+            PartStrapL => Strap(p, _r.ElbowL, _r.WristL, BoneArmL + 3, _body.GloveAt),
+            PartStrapR => Strap(p, _r.ElbowR, _r.WristR, BoneArmR + 3, _body.GloveAt + 1),
             PartSkirt => Skirt(p),
             PartTier => Tier(p),
             _ => new(0),
@@ -726,6 +762,13 @@ public static partial class HumanMeshBuilder
             float w = (DrapeAt[ring] - DrapeAt[i0]) / (1f - DrapeAt[i0]);
             int point = (ring - 1) * SkirtSectors + (next < 0.5f ? q : (q + 1) % SkirtSectors);
             return new(BoneSkirt + point, BoneSkirt + SkirtBoneCount + point, w);
+        }
+
+        /// <summary>A strap's vertex: from the hand's bone at the wrist to the paw's at its cuff, along the hand.</summary>
+        private static MeshScratch.BoneWeights Strap(Vector3 p, Vector3 elbow, Vector3 wrist, int hand, int glove)
+        {
+            float t = Mathf.Clamp((p - wrist).Dot((wrist - elbow).Normalized()) / StrapLength, 0f, 1f);
+            return t < 1e-3f ? new(hand) : t > 0.999f ? new(glove) : new(hand, glove, t);
         }
 
         /// <summary>A tail's vertex: between the two bones either side of its place along the rest chain.</summary>

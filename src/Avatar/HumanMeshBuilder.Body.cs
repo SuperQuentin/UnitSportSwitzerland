@@ -298,6 +298,8 @@ public readonly record struct BodyLook(BodyBuild Build, Color Skin)
     public Fursuit? Suit { get; init; }
     /// <summary>Mittens (no gloves worn) and feetpaws (no shoes worn) of the suit; the pads are its pads colour.</summary>
     public bool FurHands { get; init; }
+    /// <summary>The wearer's own skin under a suit's paws (#2178): the human hands drawn inside them, shown when a paw comes off.</summary>
+    public Color? HandSkin { get; init; }
     public bool FurFeet { get; init; }
 
     /// <summary>A plain figure of <paramref name="a"/>: no clothes picked, the default jersey, shorts and shoes.</summary>
@@ -526,8 +528,18 @@ public static partial class HumanMeshBuilder
                 // pointing (#889), the hand bends at the wrist along its own way: it is drawn as from an
                 // elbow straight behind it on that line
                 bool point = !left && r.PointDirR != Vector3.Zero;
-                using (FurOf(s, look, FursuitRegion.HandsPaws))
-                    Hand(s, point ? wrist - r.PointDirR : elbow, wrist, side, shape.Hand, palm, fingers, point, r.Fist, look.FurHands ? look.Suit : null);
+                if (look.FurHands && look.Suit is { } paws && look.HandSkin is { } handSkin)
+                {
+                    // under a suit's paw, the wearer's own hand on the same hand bone (the paw rides on a bone of its own, so it can come off)
+                    Hand(s, point ? wrist - r.PointDirR : elbow, wrist, side, Physique.Of(look.Build).Hand, handSkin, handSkin, point, r.Fist, null, snug: true);
+                    if (!point && !r.Fist && !ForceFist)
+                        using (FurOf(s, look, FursuitRegion.HandsPaws))
+                        using (s.Resting(ArmRest(r, left) with { Part = left ? PartGloveL : PartGloveR }))
+                            Mitten(s, HandFrameOf(elbow, wrist, side, shape.Hand), wrist, fingers, paws, left);
+                }
+                else
+                    using (FurOf(s, look, FursuitRegion.HandsPaws))
+                        Hand(s, point ? wrist - r.PointDirR : elbow, wrist, side, shape.Hand, palm, fingers, point, r.Fist, look.FurHands ? look.Suit : null);
             }
         }
         if (!head) return fit;
@@ -890,7 +902,7 @@ public static partial class HumanMeshBuilder
     /// <summary>The viewer's close-ups of the grip build the unposed figure with closed fists (the game's is <c>FigureLook.Fist</c>).</summary>
     [ThreadStatic] private static bool ForceFist;
 
-    private static void Hand(MeshScratch s, Vector3 elbow, Vector3 wrist, float side, float scale, Color palm, Color fingers, bool point = false, bool fist = false, Fursuit? suit = null)
+    private static void Hand(MeshScratch s, Vector3 elbow, Vector3 wrist, float side, float scale, Color palm, Color fingers, bool point = false, bool fist = false, Fursuit? suit = null, bool snug = false)
     {
         fist |= ForceFist;
         if (fist) scale = 1f;   // the grip is described at one hand size (HandGrip), so the sword sits in it whatever the build
@@ -934,6 +946,7 @@ public static partial class HumanMeshBuilder
 
         var thumbRoot = wrist + dir * 0.022f * k + thumbSide * 0.028f * k;
         var thumbDir = fist ? (dir * 0.45f + n * 0.55f - thumbSide * 0.40f).Normalized()   // over the curled fingers
+            : snug ? (dir * 0.75f + thumbSide * 0.55f + n * 0.12f).Normalized()   // lying along the side, inside a paw's thumb
             : (dir * 0.65f + thumbSide * 0.5f + n * 0.45f).Normalized();
         s.Tube(thumbRoot, thumbRoot + thumbDir * 0.055f * k, 0.013f * k, 0.009f * k, fingers, 5);
     }

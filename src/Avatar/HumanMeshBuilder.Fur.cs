@@ -428,7 +428,7 @@ public static partial class HumanMeshBuilder
     /// pad on the palm side, in the hand's own frame (<see cref="HandFrameOf"/>), so the bone and the grip are the hand's. The
     /// suit's <see cref="FursuitPaws"/> adds small rounded claws, toe beans (pads shown) or turns the toes into one hoof.
     /// </summary>
-    private static void Mitten(MeshScratch s, in HandFrame h, Vector3 wrist, Color fur, Fursuit suit)
+    private static void Mitten(MeshScratch s, in HandFrame h, Vector3 wrist, Color fur, Fursuit suit, bool left = false)
     {
         float k = h.Scale;
         var (dir, thumbSide, n) = (h.Along, h.Thumb, h.Inward);
@@ -471,6 +471,17 @@ public static partial class HumanMeshBuilder
                 for (int i = 0; i < 4; i++)
                     s.RoundedBox(knuckles + thumbSide * ((1.5f - i) * 0.0215f * k) + dir * ((toe[i] + 0.012f) * k) + n * 0.006f * k,
                         new Vector3(0.015f, 0.024f, 0.016f) * k, claw, basis, 4, 8);
+            }
+        // the wrist strap (#2178): when the paw comes off for a phone it hangs from the wrist on two bands to a bar across its cuff; closed,
+        // it is inside the arm and the paw. Each vertex rides between the hand's bone (the wrist end) and the paw's (the cuff end).
+        if (s.Rest is { } rest)
+            using (s.Resting(rest with { Part = left ? PartStrapL : PartStrapR }))
+            using (s.Furring(FursuitRegion.Pads, suit))
+            {
+                var strap = suit.Accent.ToColor();
+                for (int i = -1; i <= 1; i += 2)
+                    s.Box(wrist + dir * (StrapLength * 0.5f) + thumbSide * (i * 0.028f), new Vector3(0.014f, StrapLength, 0.007f), strap, basis);
+                s.Box(wrist + dir * StrapLength, new Vector3(0.075f, 0.012f, 0.008f), strap, basis);
             }
     }
 
