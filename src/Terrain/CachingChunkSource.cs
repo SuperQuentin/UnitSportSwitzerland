@@ -19,7 +19,7 @@ namespace UnitSport.Terrain;
 /// It is also where the export prefetcher puts what it fetches ahead of the clock.
 /// </para>
 /// </summary>
-public sealed class CachingChunkSource : IChunkSource
+public sealed partial class CachingChunkSource : IChunkSource
 {
     private readonly IChunkSource _inner;
     private readonly long _budgetBytes;
@@ -82,12 +82,19 @@ public sealed class CachingChunkSource : IChunkSource
         GetAsync(AssetSlot.Buildings, id, async () =>
             {
                 var tile = await _inner.LoadBuildingsAsync(id, ct).ConfigureAwait(false);
-                if (tile == null || FloorLift.Off) return tile;
+                bool lift = false;
+                LiftsFloors(ref lift);
+                if (tile == null || !lift) return tile;
                 var grid = await LoadChunkAsync(id, ct).ConfigureAwait(false);
                 var roads = await LoadRoadsAsync(id, ct).ConfigureAwait(false);
-                FloorLift.Apply(tile, grid, roads);
+                LiftFloors(tile, grid, roads);
                 return tile;
             }, Weigh);
+
+    // In CachingChunkSource.FloorLift.cs, which the unit tests leave out (FloorLift needs the mesh builders): without it
+    // the tests' cache loads buildings as stored.
+    static partial void LiftsFloors(ref bool on);
+    static partial void LiftFloors(BuildingTile tile, ChunkGrid? grid, RoadTile? roads);
 
     public Task<byte[]?> LoadCoverAsync(TileId id, CancellationToken ct = default) =>
         GetAsync(AssetSlot.Cover, id, () => _inner.LoadCoverAsync(id, ct), c => c.LongLength + 32);
