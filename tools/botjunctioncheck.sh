@@ -6,6 +6,8 @@
 #   allway  an all-way stop on London's leaves (Ontario rules): it stops at its line and goes in its turn
 #   GODOT=<exe> [CASES="red yield allway"] [LEAVES=<Swiss leaves>] [LONDON=<leaves>] tools/botjunctioncheck.sh
 # The cases run one after another, each under the guard's lock (tools/lib/twoclient.sh takes it once for the script).
+# one Godot on earth leaves peaked at 3.3 GB (Dec 13-14 runs): wait for that much free before it starts (#2305)
+export GUARD_NEED_MB=${GUARD_NEED_MB:-3800}
 . "$(dirname "$0")/lib/twoclient.sh" botjunction
 CASES=${CASES:-red yield allway}
 CHUNKS=${CHUNKS:-D:/UnitSportSwitzerland/terrain_chunks}
