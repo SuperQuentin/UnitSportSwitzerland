@@ -142,6 +142,8 @@ public static partial class TileRewriter
         for (int g = 0; g < plan.Groups.Count; g++)
         {
             var group = plan.Groups[g];
+            // (a bus transit group under these rules is a BRT road's centre lane's: kerb-side buses go on the car ball)
+            if (group is { Kind: SignalGroupKind.Transit, Bus: true }) brt = true;
             if (group.Kind == SignalGroupKind.RightArrow) { stats.SharedRightArrows++; any = true; }
             if (group.Kind != SignalGroupKind.LeftArrow) continue;
             any = true;

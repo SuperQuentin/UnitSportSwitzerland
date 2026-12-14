@@ -150,10 +150,10 @@ public static class CubeNetworkStage
             + $"{totals.Signals:N0} signals, {totals.Approaches:N0} approaches, {totals.Paint:N0} paint; {sw.Elapsed.TotalSeconds:F0} s, "
             + $"peak {Process.GetCurrentProcess().PeakWorkingSet64 / 1e9:F1} GB");
         Console.Write(controls.Format());
-        if (look.Streets > 0) Console.WriteLine("    " + look);
         if (cycles[0] + cycles[1] > 0)
             Console.WriteLine($"      cycles (#2246): {cycles[0]:N0} junctions permissive only, {cycles[1]:N0} with protected turns ({cycles[2]:N0} dual-left arrows, "
                 + $"{cycles[3]:N0} advance arrows, {cycles[4]:N0} right arrows), {cycles[5]:N0} BRT junctions with {cycles[6]:N0} protected-only left heads");
+        if (look.Streets > 0) Console.WriteLine("    " + look);
         return 0;
     }
 
