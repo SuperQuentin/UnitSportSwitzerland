@@ -1174,6 +1174,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     RunCommand = line => _chat?.Send(line),
                     // under --frame earth the real ground is the leaf store's (#2294: a film abroad has no LV95 tiles)
                     Leaves = _earth?.Store,
+                    WorldGround = _earth?.Ground,
+                    GroundIdle = _earth != null ? () => EarthIdle : null,
                 };
             }),
 #endif
