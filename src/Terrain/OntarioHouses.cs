@@ -133,8 +133,10 @@ public static class OntarioHouses
         new(0.68f, 0.73f, 0.62f), new(0.90f, 0.85f, 0.63f), new(0.55f, 0.62f, 0.68f),
     };
     private static readonly Color[] RanchBrick = { new(0.62f, 0.40f, 0.31f), new(0.73f, 0.60f, 0.47f), new(0.52f, 0.35f, 0.27f), new(0.70f, 0.50f, 0.40f) };
-    // the towers (#2328): precast concrete from pale to buff and brown, the slabs' and towers' brick, the glass
-    private static readonly Color[] Precast = { new(0.72f, 0.71f, 0.67f), new(0.74f, 0.68f, 0.57f), new(0.62f, 0.60f, 0.56f), new(0.56f, 0.48f, 0.40f) };
+    // the towers (#2328): precast concrete, the slabs' and towers' brick, the glass. The precast is London's: the light
+    // warm panels of the newer towers (Azure, King and Lyle), the weathered grey of the 1970s slabs (City Centre), buff
+    // and brown exposed-aggregate panels; no paper white (0.76 read as white in the sun), concrete still
+    private static readonly Color[] Precast = { new(0.69f, 0.67f, 0.62f), new(0.60f, 0.59f, 0.56f), new(0.70f, 0.64f, 0.54f), new(0.56f, 0.48f, 0.40f) };
     private static readonly Color[] TowerBrick = { new(0.52f, 0.36f, 0.27f), new(0.80f, 0.70f, 0.50f), new(0.45f, 0.30f, 0.24f), new(0.62f, 0.44f, 0.33f) };
     private static readonly Color[] TowerGlass = { new(0.24f, 0.34f, 0.40f), new(0.20f, 0.24f, 0.28f), new(0.28f, 0.38f, 0.34f), new(0.36f, 0.31f, 0.25f) };
     private static readonly Color[] CondoGlass = { new(0.38f, 0.55f, 0.60f), new(0.30f, 0.44f, 0.52f), new(0.42f, 0.52f, 0.50f) };
