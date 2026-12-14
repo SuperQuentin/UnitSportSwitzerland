@@ -161,8 +161,10 @@ public static class StreetClutter
                 Lines = line => !lane[line.Chain],
                 Radius = Radius(k), FromKerb = FromKerb(k), NeedsSidewalk = NeedsSidewalk(k),
                 Walkway = k == ClutterKind.BikeRack ? 0.8f : 1.2f, JunctionClear = 5f,
+                // a bench along a straight stretch of sidewalk, never across a line's end or round a corner (#2314)
+                Straight = k == ClutterKind.Bench ? BenchStraight : 0f,
             };
-            foreach (var slot in slots.Take(street)) items.Add(Item(k, slot));
+            foreach (var slot in slots.Take(street)) Add(k, slot);
             if (SquareSpacing(k, SettlementClass.CityCentre) <= 0) continue;
             var square = new SlotRequest(SlotKind.Other, 20f)
             {
@@ -170,10 +172,25 @@ public static class StreetClutter
                 Roads = r => r == RoadClass.Square,
                 Radius = Radius(k), FromKerb = FromKerb(k), Walkway = 0.8f, JunctionClear = 2f,
             };
-            foreach (var slot in slots.Take(square)) items.Add(Item(k, slot));
+            foreach (var slot in slots.Take(square)) Add(k, slot);
         }
         return items;
+
+        void Add(ClutterKind k, in KerbSlot slot)
+        {
+            items.Add(Item(k, slot));
+            if (k != ClutterKind.Bench) return;
+            // a metre clear past either end: no cabinet, post box or bin against a bench's arm (#2314)
+            foreach (float e in (ReadOnlySpan<float>)[-BenchEndBlock, BenchEndBlock])
+                slots.Block(slot.X + slot.AlongX * e, slot.Z + slot.AlongZ * e, BenchEndRadius);
+        }
     }
+
+    /// <summary>A bench's straight sidewalk either side of its middle (m): its half-length and a metre and a half.</summary>
+    public const float BenchStraight = 2.4f;
+
+    /// <summary>The circles blocked past a bench's ends (centre from its middle, radius, m): ~1.2 m clear of its arms.</summary>
+    public const float BenchEndBlock = 1.5f, BenchEndRadius = 0.6f;
 
     private static ClutterItem Item(ClutterKind k, in KerbSlot s) =>
         new(k, new Vector3(s.X, s.Y, s.Z), new Vector3(-s.OutX, 0, -s.OutZ), (int)(Hash(s.X, s.Z) & 0xFFFF));

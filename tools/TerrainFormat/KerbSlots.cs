@@ -67,6 +67,12 @@ public sealed record SlotRequest(SlotKind Kind, float Spacing)
     public float Slide { get; init; } = float.NaN;
 
     public SlotSides Sides { get; init; } = SlotSides.Both;
+
+    /// <summary>
+    /// The kerb runs straight (within 20 degrees), the slot squarely across it, and keeps the slot's sidewalk this far along either side (m): a long piece
+    /// such as a bench stands along a straight stretch, never across a line's end or round a corner. 0: no check.
+    /// </summary>
+    public float Straight { get; init; }
 }
 
 /// <summary>
@@ -605,6 +611,27 @@ public sealed class KerbSlots
         return false;
     }
 
+    /// <summary>
+    /// The kerb at <paramref name="at"/> ± <paramref name="reach"/> on the line, both within its length, its chord before the
+    /// slot and its chord after turned less than 20 degrees from each other (the across direction is blended over a whole piece,
+    /// so a bend shows in the kerb's points, not in it), the slot's across (<paramref name="ax"/>, <paramref name="az"/>) square
+    /// to that kerb within 20 degrees (it is blended too: near a bend it leans), and a sidewalk reaching <paramref name="walk"/> at both ends (0: any).
+    /// </summary>
+    private static bool StraightAt(KerbLine line, float at, float reach, float ax, float az, float walk)
+    {
+        if (at - reach < 0 || at + reach > line.Length) return false;
+        var (bx, bz) = Sample(line, at - reach, 0, out var pb, out _, out _);
+        var (mx, mz) = Sample(line, at, 0, out _, out _, out _);
+        var (nx, nz) = Sample(line, at + reach, 0, out var pn, out _, out _);
+        float ux = mx - bx, uz = mz - bz, vx = nx - mx, vz = nz - mz;
+        float lu = MathF.Sqrt(ux * ux + uz * uz), lv = MathF.Sqrt(vx * vx + vz * vz);
+        if (lu < 1e-3f || lv < 1e-3f || (ux * vx + uz * vz) / (lu * lv) < 0.94f) return false;
+        // and the slot's across square to the kerb (within 20 degrees): what stands there faces the street
+        float wx = ux / lu + vx / lv, wz = uz / lu + vz / lv, lw = MathF.Sqrt(wx * wx + wz * wz);
+        if (MathF.Abs(wx * ax + wz * az) / lw > 0.34f) return false;
+        return walk <= 0 || (pb.WalkTo >= walk && pn.WalkTo >= walk);
+    }
+
     private bool Candidate(SlotRequest req, KerbLine line, float at, out KerbSlot slot)
     {
         slot = default;
@@ -626,6 +653,7 @@ public sealed class KerbSlots
         if (NearJunction(x, z, req.JunctionClear)) return false;
         if (!IsClear(x, z, req.Radius)) return false;
         if (_solid != null && _solid(x, z, req.Radius + 0.2f)) return false;
+        if (req.Straight > 0 && !StraightAt(line, at, req.Straight, ax, az, walk ? off + req.Radius : 0f)) return false;
         // the direction along the kerb
         var (nx, nz) = Sample(line, MathF.Min(line.Length, at + 2f), 0, out var pn, out _, out _);
         var (bx, bz) = Sample(line, MathF.Max(0, at - 2f), 0, out var pb, out _, out _);
