@@ -363,12 +363,20 @@ public static partial class TileRewriter
                     List<Vec2> Curve(double oa, double ob, bool simplify = true) =>
                         square is null ? Bezier(oa, ob, simplify)
                             : square.Line(ca + da * oa, ua, cb + db * ob, Vec2.FromHeading(b.OutwardHeading), oa - xa, ob - xb);
-                    void Add(List<Vec2> line, PaintType type, uint rgba, float width, float dash) =>
+                    // #2323: a profile with crossrides (Ontario, OTM Book 18 s. 4.4.2) paints no surface across the junction and
+                    // its dashed edges as white elephant's feet; the Swiss keep the red and the yellow dashes
+                    bool crossride = MarkingRules.For(home).Crossrides;
+                    void Add(List<Vec2> line, PaintType type, uint rgba, float width, float dash)
+                    {
+                        if (crossride && type == PaintType.BikeCrossing) return;
+                        if (crossride && type == PaintType.YellowDashed && dash == BikePlanner.JunctionDash)
+                            (type, rgba, width, dash) = (PaintType.WhiteDashed, PaintEmitter.White, MarkingRules.CrossrideFoot, MarkingRules.CrossrideFoot);
                         Get(paint, home).Add(new RoadPaint
                         {
                             Shape = PaintShape.Polyline, Type = type, Rgba = rgba, Width = width, Dash = dash, Gap = dash,
                             Vertices = Local(home, line, p => HeightAt(anchors, p), 0f),
                         });
+                    }
                     float lw = BikePlanner.LineWidth;
 
                     if (sa.HasLane && sb.HasLane)
