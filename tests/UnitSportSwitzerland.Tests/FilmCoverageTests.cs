@@ -99,4 +99,25 @@ public class FilmCoverageTests
         Assert.Empty(FilmCoverage.MissingLeaves(new[] { need }, _ => true));
         Assert.Equal(leaves.Count, FilmCoverage.MissingLeaves(new[] { need }, _ => false).Count);
     }
+
+    /// <summary>
+    /// A film abroad (#2294): London, Ontario's downtown in LV95 notation (as <c>Spot.Geo</c> makes it); its leaves
+    /// within the region radius are real ground, a few km² of them, far fewer than the flat world's 5 km disc.
+    /// </summary>
+    [Fact]
+    public void A_region_film_needs_its_leaves_within_the_region_radius_only()
+    {
+        var (e, n, _) = Terrain.Format.SwissGeodesy.FromWgs84(new Terrain.Format.Geodetic(42.9836, -81.2497, 0));
+        var need = new FilmCoverage.Need(e, n, double.NaN, Eye: true);
+        var at = Terrain.Format.SwissGeodesy.ToEcef(e, n, 0);
+        var g = Terrain.Format.Ellipsoid.Wgs84.ToGeodetic(at);
+        Assert.InRange(g.LatDeg, 42.9835, 42.9837);
+        Assert.InRange(g.LonDeg, -81.2498, -81.2496);
+        var region = FilmCoverage.MissingLeaves(new[] { need }, _ => false, radius: FilmCoverage.RegionRadius);
+        var whole = FilmCoverage.MissingLeaves(new[] { need }, _ => false);
+        Assert.InRange(region.Count, 12, 40); // pi 1.5 km² over leaves of ~0.4 km², and the rim's
+        Assert.True(whole.Count > 4 * region.Count);
+        Assert.All(region, leaf => Assert.True(
+            Terrain.Format.Ellipsoid.Wgs84.ToEcef(leaf.Centre with { H = 0 }).DistanceTo(at) < 2200, leaf.ToString()));
+    }
 }

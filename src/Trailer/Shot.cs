@@ -25,6 +25,45 @@ public readonly record struct Spot(double E, double N, float H = 0f, bool Agl = 
 
     /// <summary><see cref="Toward"/> along a bearing from true north: the local turn its LV95 numbers still need (until G2 D).</summary>
     public Spot TowardTrue(float trueBearing, float metres) => Toward(trueBearing + ConvergenceDeg, metres);
+
+    // ---- abroad, by latitude and longitude (#2294) ------------------------------------------------
+
+    /// <summary>
+    /// A place by latitude and longitude (WGS84 degrees: OSM, a map, a survey) in LV95 notation, rigorously, as
+    /// <c>--at lat,lon</c> takes it (#2195): a film abroad on cube leaves (London, Ontario). Far from Bern the LV95
+    /// grid's metres are not the ground's (1.7 of them a metre at London) and its north turns away from true north:
+    /// write such a film's offsets with <see cref="Ahead"/> and its bearings from true north (<see cref="Shot.TrueNorth"/>).
+    /// </summary>
+    public static Spot Geo(double lat, double lon, float h = 0f, bool agl = true)
+    {
+        var (e, n, _) = Terrain.Format.SwissGeodesy.FromWgs84(new Terrain.Format.Geodetic(lat, lon, 0));
+        return new Spot(e, n, h, agl);
+    }
+
+    /// <summary>Its latitude and longitude, WGS84 degrees (the inverse of <see cref="Geo"/>).</summary>
+    public (double Lat, double Lon) LatLon
+    {
+        get
+        {
+            var g = Terrain.Format.SwissGeodesy.ToWgs84(E, N, 0);
+            return (g.LatDeg, g.LonDeg);
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="metres"/> on the ground along a bearing from true north (0 north, 90 east), same height:
+    /// <see cref="Toward"/> for a film written in latitudes and longitudes, true anywhere on the Earth (to ~0.3 %).
+    /// </summary>
+    public Spot Ahead(float trueBearing, float metres)
+    {
+        const double R = 6_371_000;
+        var g = Terrain.Format.SwissGeodesy.ToWgs84(E, N, 0);
+        double b = Mathf.DegToRad(trueBearing), lat = g.LatDeg * Math.PI / 180;
+        double dLat = metres * Math.Cos(b) / R, dLon = metres * Math.Sin(b) / (R * Math.Cos(lat));
+        var (e, n, _) = Terrain.Format.SwissGeodesy.FromWgs84(
+            new Terrain.Format.Geodetic(g.LatDeg + dLat * 180 / Math.PI, g.LonDeg + dLon * 180 / Math.PI, g.H));
+        return this with { E = e, N = n };
+    }
 }
 
 /// <summary>
@@ -43,6 +82,8 @@ public sealed record Pt
     public static implicit operator Pt(Spot s) => new() { World = s };
     public static Pt At(double e, double n, float agl) => new() { World = new Spot(e, n, agl) };
     public static Pt Alt(double e, double n, float alt) => new() { World = Spot.Alt(e, n, alt) };
+    /// <summary>A place by latitude and longitude, <paramref name="agl"/> m above the ground (<see cref="Spot.Geo"/>, #2294).</summary>
+    public static Pt Geo(double lat, double lon, float agl) => new() { World = Spot.Geo(lat, lon, agl) };
 
     /// <summary>In actor <paramref name="actor"/>'s frame: metres to its right, above its feet, behind it.</summary>
     public static Pt On(int actor, float right = 0f, float up = 1f, float back = 0f) =>
@@ -356,6 +397,12 @@ public sealed record Shot
     public required int Bars { get; init; }
     /// <summary>The feature it shows, for the log and the storyboard.</summary>
     public string Feature { get; init; } = "";
+    /// <summary>
+    /// Its bearings (actors, props, sightings, craft, the camera's <see cref="Pt.Dir"/>) are written from true north
+    /// already, not from LV95's grid north (#2294): a film abroad written in latitudes and longitudes
+    /// (<see cref="Spot.Geo"/>), where the grid's north is far from true.
+    /// </summary>
+    public bool TrueNorth { get; init; }
 
     /// <summary>Hour of the day when it rolls (pre-roll included).</summary>
     public double Hour { get; init; } = 11;

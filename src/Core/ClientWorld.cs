@@ -1169,7 +1169,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
             new(() => Trailer.TrailerDirector.Requested, ToolAnchor.Own, _ =>
             {
                 FreeSpectator();
-                return new Trailer.TrailerDirector(_spectator!, chunks, origin) { RunCommand = line => _chat?.Send(line) };
+                return new Trailer.TrailerDirector(_spectator!, chunks, origin)
+                {
+                    RunCommand = line => _chat?.Send(line),
+                    // under --frame earth the real ground is the leaf store's (#2294: a film abroad has no LV95 tiles)
+                    Leaves = _earth?.Store,
+                };
             }),
 #endif
             new(() => ShotRunner.ParseArgs() != null, ToolAnchor.Own, _ =>

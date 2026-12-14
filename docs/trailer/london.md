@@ -1,0 +1,83 @@
+# London, Ontario: trailer script (#2294, the last step of #2183)
+
+A 86 s trailer for the game's first city outside Europe: London, Ontario, built from Canadian open data and
+OpenStreetMap on the game's Earth (#2183). It names no feature: it shows a summer day in the city, from the
+title cards to the evening light. Shots in `src/Trailer/LondonScript.cs`, filmed with `FILM=london tools/trailer.sh`.
+
+- **Song**: *Voxel Revolution* (Kevin MacLeod, CC BY 4.0), the trailers' own. 123 BPM, bar *k* starts at
+  `0.186 + (k − 1) × 1.951` s. The film runs bars 1–44 (0:00–1:26): the intro, groove A, section B, the breakdown
+  and the drop's first four bars, the song fading out over the last 2.5 s (`tools/trailer.sh`'s cut).
+- **Look**: Cartoon; 15 July 2027; no occasion, clear weather (no snow); the real sun on Toronto's hours (EDT),
+  09:00 to 20:00, as the London playtest runs it.
+- **Ground**: London's region folder (`tools/build-london.sh`, #2236) under `--frame earth`. Every leaf within
+  1.5 km of an eye or an actor is real; the generated fill past the 10 × 12 km box may show on the horizon.
+- **Places**: P0's survey (#2183) and OSM. London's streets run on a turned grid: "north-south" streets at
+  160° / 340° from true north, "east-west" ones at 69° / 249°. The script writes its places in latitude and
+  longitude, offsets in metres on the ground and bearings from true north (`Spot.Geo`, `Spot.Ahead`,
+  `Shot.TrueNorth`).
+
+| Place | Lat, lon | What is there |
+|---|---|---|
+| The Forks | 42.98137, −81.25749 | the North Thames joins the Thames (OSM's shared node) |
+| Downtown | 42.98360, −81.24970 | Dundas St at Richmond St |
+| Dundas / Adelaide | 42.98870, −81.23160 | signals, LTC lines |
+| Highbury / Oxford | 43.00827, −81.20956 | Highbury Ave N's rapid-transit lanes, arrow heads |
+| Adelaide / Kipps | 43.01770, −81.24590 | a signalised T: right on red |
+| Waterloo / Grosvenor | 43.00100, −81.25030 | Old North, an all-way stop (OSM `stop=all`) |
+| Lorne / English | 42.99330, −81.22830 | Old East Village's cottages |
+| Elgin / Flora | 42.98170, −81.19880 | postwar houses |
+| Westmount / Viscount | 42.95160, −81.27250 | a 1970s suburb |
+
+## The shots
+
+Bars, the time in the film, the hour in Toronto, then the camera and what reads on screen.
+
+### Intro: the title cards (bars 1–7, 0:00–0:13.9)
+
+1. **CANADA** · bars 1–2 · 0:00.0–0:04.1 · 09:00. High over the south of the city (500 m), looking north over the
+   whole of it to the horizon, drifting north. Fade in; title card *CANADA*.
+2. **ONTARIO** · bars 3–4 · 0:04.1–0:08.0 · 09:12. Up the Thames from the west at 150 m, the river's woods below,
+   downtown's towers ahead. Title card *ONTARIO*.
+3. **LONDON** · bars 5–7 · 0:08.0–0:13.9 · 09:24. Down from 260 m to 120 m over the Forks toward downtown. Title card
+   *LONDON*.
+
+### Groove A: the city at work (bars 8–24, 0:13.9–0:47.0)
+
+4. **The Forks** · bars 8–9 · 10:00. Low (30 m) over the water where the branches meet. *THE FORKS OF THE THAMES · 10:00*.
+5. **Downtown** · bars 10–11 · 10:20. Dundas St eastward from Richmond at a walker's eye, the far-side signal heads
+   on their mast arms, traffic. *DOWNTOWN · DUNDAS ST · 10:20*.
+6. **LTC** · bars 12–13 · 10:36. Dundas at Adelaide from the corner: LTC's buses through the lights.
+   *LONDON TRANSIT · DUNDAS ST AT ADELAIDE*.
+7. **Rapid transit** · bars 14–16 · 11:00. Highbury Ave N from the south, a crane rising from 5 m to 13 m to the
+   arrow heads over the rapid-transit lanes; a bus in its lane. *HIGHBURY AVE N · RAPID TRANSIT*.
+8. **Right on red** · bars 17–18 · 11:30. Adelaide at Kipps from the corner at eye height: a car stops at the red,
+   then turns right. *RIGHT ON RED*.
+9. **All-way stop** · bars 19–20 · 12:30. Waterloo at Grosvenor from the corner: the four STOP / ALL-WAY signs,
+   cars stopping and going in turn. *ALL-WAY STOP · OLD NORTH · 12:30*.
+10. **Old North** · bars 21–22 · 13:00. A dolly up Waterloo St, looking west at the brick houses and their porches.
+    *OLD NORTH*.
+11. **Old East** · bars 23–24 · 13:30. A dolly along Lorne Ave, Old East Village's cottages on its north side.
+    *OLD EAST VILLAGE*.
+
+### Section B: the neighbourhoods from above (bars 25–30, 0:47.0–0:58.7)
+
+12. **Postwar** · bars 25–26 · 15:00. A slow orbit at 70 m over Elgin St's storey-and-a-half houses.
+13. **The suburbs** · bars 27–28 · 15:30. Westmount's crescents from 130 m.
+14. **The North Thames** · bars 29–30 · 16:00. Up the North Thames from the Forks at 70 m, its banks wooded.
+
+### Breakdown: the day goes down (bars 31–40, 0:58.7–1:18.2)
+
+15. **Downtown rising** · bars 31–34 · 18:00. From the water at the Forks up to 180 m over downtown's towers. *18:00*.
+16. **Dundas at evening** · bars 35–37 · 19:00. High on Richmond, down Dundas to the east, buses and cars below.
+17. **Golden hour** · bars 38–40 · 19:48. From the east at 350 m into the low sun, the whole city below.
+
+### The drop: the end card (bars 41–44, 1:18.2–1:26.0)
+
+18. **LONDON, ONTARIO** · bars 41–44 · 20:00. A pull-back from downtown, 120 m to 420 m. End card *LONDON, ONTARIO*,
+    under it *Canadian open data and OpenStreetMap, on the game's Earth*. Fade out with the song.
+
+## Credits and licences
+
+The song: "Voxel Revolution" Kevin MacLeod (incompetech.com), CC BY 4.0. The ground and the city: HRDEM (NRCan,
+Open Government Licence – Canada), the Open Database of Buildings (Statistics Canada, OGL – Canada), City of London
+open data, LTC's GTFS, OpenStreetMap contributors (ODbL), as `docs/plans/ontario-london.md` lists them.

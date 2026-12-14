@@ -1,0 +1,198 @@
+using System;
+using System.Collections.Generic;
+using UnitSport.Terrain.Format;
+
+namespace UnitSport.Trailer;
+
+/// <summary>
+/// London, Ontario (#2294, the last step of #2183): the city on its cube leaves, as <c>docs/trailer/london.md</c> writes
+/// it. Title cards Canada, Ontario, London; flyovers of the city, the Forks of the Thames and downtown; LTC's buses
+/// and Highbury Ave N's rapid transit; a right on red and an all-way stop from the street; Old North and Old East's
+/// houses. A July day in Toronto's hours, 09:00 to sunset, on the first 44 bars of the trailers' song (86 s), the
+/// last four on its drop.
+/// <para>
+/// Written in latitudes and longitudes (<see cref="Spot.Geo"/>, the places of P0's survey), offsets in metres on
+/// the ground (<see cref="Spot.Ahead"/>) and bearings from true north (<see cref="Shot.TrueNorth"/>): LV95's grid is
+/// neither metres nor north this far from Bern. London's streets run on a turned grid: the "north-south" ones at
+/// 160° / 340°, the "east-west" ones at 69° / 249°.
+/// </para>
+/// </summary>
+public static class LondonScript
+{
+    /// <summary>The film's day (the calendar's for the whole render): mid-July, no occasion, no snow.</summary>
+    public static readonly DateOnly Date = new(2027, 7, 15);
+
+    /// <summary>The trailers' song to the end of bar 44 (86.0 s), the first four bars of its drop; the cut fades it out.</summary>
+    internal static readonly Song S = Song.VoxelRevolution with { End = Song.VoxelRevolution.Bar(45) };
+
+    /// <summary>An hour on Toronto's wall (EDT) as the world clock's (Swiss) hour, which <see cref="Shot.Hour"/> is.</summary>
+    private static double Toronto(double hour) => World.ClockZone.Of(CivilZone.Toronto).ToSwiss(hour, Date);
+
+    // ---- the places (P0's survey, #2183; OSM's streets) ----------------------------------------------
+
+    /// <summary>The Forks of the Thames: the North Thames joins the Thames (OSM's shared node).</summary>
+    private static readonly Spot Forks = Spot.Geo(42.98137, -81.25749);
+    /// <summary>Downtown: Dundas St at Richmond St.</summary>
+    private static readonly Spot Downtown = Spot.Geo(42.98360, -81.24970);
+    /// <summary>Dundas St at Adelaide St N, an LTC corner east of downtown.</summary>
+    private static readonly Spot DundasAdelaide = Spot.Geo(42.98870, -81.23160);
+    /// <summary>Highbury Ave N at Oxford St E: the rapid transit's lanes and their arrow heads.</summary>
+    private static readonly Spot Highbury = Spot.Geo(43.00827, -81.20956);
+    /// <summary>Adelaide St N at Kipps Ln: a signalised T, a right on red.</summary>
+    private static readonly Spot Kipps = Spot.Geo(43.01770, -81.24590);
+    /// <summary>Waterloo St at Grosvenor St, Old North: an all-way stop (OSM's stop=all).</summary>
+    private static readonly Spot OldNorth = Spot.Geo(43.00100, -81.25030);
+    /// <summary>Lorne Ave at English St, Old East Village.</summary>
+    private static readonly Spot OldEast = Spot.Geo(42.99330, -81.22830);
+    /// <summary>Elgin St at Flora St: postwar storey-and-a-half houses.</summary>
+    private static readonly Spot Postwar = Spot.Geo(42.98170, -81.19880);
+    /// <summary>Westmount at Viscount Rd: a 1970s suburb.</summary>
+    private static readonly Spot Suburb = Spot.Geo(42.95160, -81.27250);
+
+    /// <summary>The bearings of London's turned grid, from true north.</summary>
+    private const float GridN = 340f, GridS = 160f, GridE = 69f, GridW = 249f;
+
+    /// <summary>A shot of the film: Cartoon, no occasion, bearings from true north, at a Toronto hour.</summary>
+    private static Shot Make(int number, string name, int bar, int bars, double torontoHour, IReadOnlyList<Key> keys) => new()
+    {
+        Number = number, Name = name, FromBar = bar, Bars = bars, Song = S, Hour = Toronto(torontoHour),
+        Style = "cartoon", Occasion = "none", TrueNorth = true, Traffic = 30, Keys = keys,
+    };
+
+    private static Caption Card(double t, double seconds, string text, string? sub = null) => new(t, seconds, text, sub, Title: true);
+
+    public static readonly IReadOnlyList<Shot> Shots = new List<Shot>
+    {
+        // ---- intro: the title cards (bars 1-7) ---------------------------------------------------------
+        Make(1, "Canada", 1, 2, 9.0,
+        [
+            // high over the south of the city, looking north over it to the horizon
+            new(0, Spot.Geo(42.9420, -81.2420, 520), Spot.Geo(42.9900, -81.2450, 120), 24),
+            new(4.1, Spot.Geo(42.9460, -81.2420, 500), Spot.Geo(42.9940, -81.2450, 120), 24),
+        ]) with { FadeIn = 1.0, Captions = [Card(0.6, 3.2, "CANADA")] },
+
+        Make(2, "Ontario", 3, 2, 9.2,
+        [
+            // up the Thames from the west, the river's woods below, downtown ahead
+            new(0, Spot.Geo(42.9700, -81.2950, 160), Forks.Up(20), 28),
+            new(3.9, Spot.Geo(42.9715, -81.2880, 150), Forks.Up(20), 28),
+        ]) with { Captions = [Card(0.3, 3.4, "ONTARIO")] },
+
+        Make(3, "London", 5, 3, 9.4,
+        [
+            // down toward downtown over the Forks
+            new(0, Forks.Ahead(225, 650).Up(260), Downtown.Up(30), 30),
+            new(5.9, Forks.Ahead(225, 250).Up(120), Downtown.Up(30), 30),
+        ]) with { Captions = [Card(0.5, 5.0, "LONDON")] },
+
+        // ---- groove A: the city at work (bars 8-24) --------------------------------------------------
+        Make(4, "The Forks", 8, 2, 10.0,
+        [
+            // low over the water where the two branches meet
+            new(0, Forks.Ahead(200, 220).Up(35), Forks.Up(2), 24),
+            new(3.9, Forks.Ahead(215, 150).Up(28), Forks.Up(2), 24),
+        ]) with { Supers = [new(0.3, 3.3, "THE FORKS OF THE THAMES · 10:00")] },
+
+        Make(5, "Downtown", 10, 2, 10.3,
+        [
+            // Dundas St eastward from Richmond, at a walker's eye
+            new(0, Downtown.Ahead(GridW, 90).Ahead(GridS, 6).Up(1.7f), Downtown.Ahead(GridE, 120).Up(4), 28),
+            new(3.9, Downtown.Ahead(GridW, 70).Ahead(GridS, 6).Up(1.7f), Downtown.Ahead(GridE, 140).Up(4), 28),
+        ]) with { Supers = [new(0.3, 3.3, "DOWNTOWN · DUNDAS ST · 10:20")] },
+
+        Make(6, "LTC", 12, 2, 10.6,
+        [
+            // Dundas and Adelaide from the corner: buses through the lights
+            new(0, DundasAdelaide.Ahead(GridS + 45, 28).Up(3.5f), DundasAdelaide.Up(2), 28),
+            new(3.9, DundasAdelaide.Ahead(GridS + 40, 26).Up(4.0f), DundasAdelaide.Up(2), 28),
+        ]) with { Supers = [new(0.3, 3.3, "LONDON TRANSIT · DUNDAS ST AT ADELAIDE")] },
+
+        Make(7, "Rapid transit", 14, 3, 11.0,
+        [
+            // Highbury Ave N from the south, rising to the arrow heads over its rapid-transit lanes
+            new(0, Highbury.Ahead(GridS, 80).Up(5), Highbury.Up(5), 35),
+            new(5.9, Highbury.Ahead(GridS, 55).Up(13), Highbury.Up(5), 35),
+        ]) with { Supers = [new(0.3, 4.5, "HIGHBURY AVE N · RAPID TRANSIT")] },
+
+        Make(8, "Right on red", 17, 2, 11.5,
+        [
+            // Adelaide at Kipps from the corner: a car turns right on the red
+            new(0, Kipps.Ahead(GridS + 30, 22).Up(1.6f), Kipps.Ahead(GridN, 8).Up(1.2f), 24),
+            new(3.9, Kipps.Ahead(GridS + 25, 21).Up(1.6f), Kipps.Ahead(GridN, 8).Up(1.2f), 24),
+        ]) with { Supers = [new(0.3, 3.3, "RIGHT ON RED")] },
+
+        Make(9, "All-way stop", 19, 2, 12.5,
+        [
+            // Waterloo at Grosvenor, Old North: everyone stops, first come first go
+            new(0, OldNorth.Ahead(GridN + 45, 20).Up(1.6f), OldNorth.Up(1), 24),
+            new(3.9, OldNorth.Ahead(GridN + 50, 19).Up(1.6f), OldNorth.Up(1), 24),
+        ]) with { Supers = [new(0.3, 3.3, "ALL-WAY STOP · OLD NORTH · 12:30")] },
+
+        Make(10, "Old North", 21, 2, 13.0,
+        [
+            // up Waterloo St past brick houses and porches, looking west at them
+            new(0, OldNorth.Ahead(GridN, 70).Up(2.2f), OldNorth.Ahead(GridN, 70).Ahead(GridW, 30).Up(4), 28),
+            new(3.9, OldNorth.Ahead(GridN, 105).Up(2.2f), OldNorth.Ahead(GridN, 105).Ahead(GridW, 30).Up(4), 28),
+        ]) with { Supers = [new(0.3, 3.3, "OLD NORTH")] },
+
+        Make(11, "Old East", 23, 2, 13.5,
+        [
+            // along Lorne Ave, Old East Village's cottages on its north side
+            new(0, OldEast.Ahead(GridE, 40).Up(2.2f), OldEast.Ahead(GridE, 40).Ahead(GridN, 28).Up(3.5f), 28),
+            new(3.9, OldEast.Ahead(GridE, 5).Up(2.2f), OldEast.Ahead(GridE, 5).Ahead(GridN, 28).Up(3.5f), 28),
+        ]) with { Supers = [new(0.3, 3.3, "OLD EAST VILLAGE")] },
+
+        // ---- section B: the neighbourhoods from above (bars 25-30) ----------------------------------
+        Make(12, "Postwar", 25, 2, 15.0,
+        [
+            new(0, Postwar.Ahead(GridS, 140).Up(70), Postwar.Up(3), 30),
+            new(3.9, Postwar.Ahead(GridS + 25, 140).Up(70), Postwar.Up(3), 30),
+        ]),
+
+        Make(13, "The suburbs", 27, 2, 15.5,
+        [
+            new(0, Suburb.Ahead(200, 300).Up(140), Suburb.Up(5), 28),
+            new(3.9, Suburb.Ahead(180, 260).Up(130), Suburb.Up(5), 28),
+        ]),
+
+        Make(14, "The North Thames", 29, 2, 16.0,
+        [
+            // up the North Thames from the Forks, its banks wooded
+            new(0, Forks.Ahead(340, 500).Up(70), Forks.Ahead(345, 1400).Up(10), 26),
+            new(3.9, Forks.Ahead(340, 700).Up(70), Forks.Ahead(345, 1600).Up(10), 26),
+        ]),
+
+        // ---- breakdown: the day goes down (bars 31-40) ----------------------------------------------
+        Make(15, "Downtown rising", 31, 4, 18.0,
+        [
+            // from the water at the Forks up over downtown's towers
+            new(0, Forks.Ahead(250, 120).Up(15), Downtown.Up(40), 26),
+            new(7.8, Forks.Ahead(250, 220).Up(180), Downtown.Up(40), 26),
+        ]) with { Supers = [new(0.5, 3.5, "18:00")] },
+
+        Make(16, "Dundas at evening", 35, 3, 19.0,
+        [
+            // high on Richmond, down Dundas to the east
+            new(0, Downtown.Ahead(GridW, 30).Up(28), Downtown.Ahead(GridE, 400).Up(2), 30),
+            new(5.9, Downtown.Ahead(GridW, 10).Up(34), Downtown.Ahead(GridE, 420).Up(2), 30),
+        ]),
+
+        Make(17, "Golden hour", 38, 3, 19.8,
+        [
+            // from the east into the low sun, the whole city below
+            new(0, Downtown.Ahead(75, 3200).Up(380), Downtown.Up(30), 24),
+            new(5.9, Downtown.Ahead(75, 2800).Up(350), Downtown.Up(30), 24),
+        ]),
+
+        // ---- the drop: the end card (bars 41-44) -------------------------------------------------------
+        Make(18, "London, Ontario", 41, 4, 20.0,
+        [
+            new(0, Downtown.Ahead(200, 250).Up(120), Downtown.Up(20), 28),
+            new(7.8, Downtown.Ahead(200, 700).Up(420), Downtown.Up(20), 28),
+        ]) with
+        {
+            FadeOut = 1.5,
+            Captions = [Card(0.8, 6.5, "LONDON, ONTARIO", "Canadian open data and OpenStreetMap, on the game's Earth")],
+        },
+    };
+}

@@ -142,7 +142,8 @@ public partial class TrailerDirector : Node
     /// <see cref="StoryScript"/>), <c>showcase</c> (the first cut, <see cref="TrailerScript"/>) or
     /// <c>drognens</c> (the music clip at the barracks, <see cref="DrognensScript"/>, #717),
     /// <c>fondue</c> ("The Stolen Fondue", <see cref="FondueScript"/>, #864) or
-    /// <c>tourist</c> ("The Alien Tourist", <see cref="TouristScript"/>, #865).
+    /// <c>tourist</c> ("The Alien Tourist", <see cref="TouristScript"/>, #865) or
+    /// <c>london</c> (London, Ontario on cube leaves, <see cref="LondonScript"/>, #2294).
     /// </summary>
     public static IReadOnlyList<Shot> Film => CmdArgs.Value("--trailer-film") switch
     {
@@ -154,6 +155,7 @@ public partial class TrailerDirector : Node
         "doors" => UfoDemoScript.Doors,
         "fondue" => FondueScript.Shots,
         "tourist" => TouristScript.Shots,
+        "london" => LondonScript.Shots,
         _ => StoryScript.Shots,
     };
 
@@ -169,6 +171,7 @@ public partial class TrailerDirector : Node
     /// </summary>
     public static DateOnly FilmDate => FilmName switch
     {
+        "london" => LondonScript.Date,
         _ => new DateOnly(2026, 7, 15),
     };
 
@@ -389,6 +392,7 @@ public partial class TrailerDirector : Node
     /// </summary>
     private static Shot TrueNorthOf(Shot shot)
     {
+        if (shot.TrueNorth) return shot;
         static float Conv(Spot at) => at.ConvergenceDeg;
         float focus = Conv(Focus(shot));
         return shot with
@@ -900,6 +904,7 @@ public partial class TrailerDirector : Node
     private bool CheckTerrain()
     {
         _terrainWait += GetProcessDeltaTime();
+        if (Leaves != null) return CheckLeaves(Leaves);
         if (_chunks.Source == null && _terrainWait < 60) return false;
         _terrainChecked = true;
         int real = _chunks.AvailableTileCount;
@@ -944,6 +949,45 @@ public partial class TrailerDirector : Node
         }
         else GD.Print("[trailer] every shot's ground is real");
         if (abroad.Count > 0) GD.Print($"[trailer] {abroad.Count} tile(s) in view are abroad (no Swiss survey): the generated fill shows there, allowed");
+        return true;
+    }
+
+    /// <summary>
+    /// Under <c>--frame earth</c>, the real ground is the leaf store's (#2294): the region folder of a film abroad
+    /// (London, Ontario: <c>--leaves</c>) has no LV95 tiles. Null in the flat world.
+    /// </summary>
+    public Terrain.Leaves.LeafStore? Leaves { get; init; }
+
+    /// <summary>
+    /// <see cref="CheckTerrain"/> on cube leaves (#2294): every leaf within <see cref="FilmCoverage.RegionRadius"/> of a
+    /// shot's eyes and actors must be a built one (<see cref="FilmCoverage.MissingLeaves"/>); past it a region's
+    /// generated fill may show on the horizon. No real leaf at all stops the run, as no real tile does.
+    /// </summary>
+    private bool CheckLeaves(Terrain.Leaves.LeafStore leaves)
+    {
+        _terrainChecked = true;
+        GD.Print($"[trailer] real leaves: {leaves.Count} (leaves {CmdArgs.Value("--leaves") ?? "the chunk folder's _cube"})");
+        if (_scouting) return true;
+        if (leaves.Count == 0 && !AllowGenerated)
+        {
+            GD.PrintErr("[trailer] no real leaves: every shot would be the generated fill (--leaves?). --trailer-allow-generated to film it anyway");
+            Enter(Phase.Finished);
+            GD.Print("[trailer] RESULT: FAILED (no real terrain)");
+            GetTree().Quit(3);
+            return false;
+        }
+        var none = new Dictionary<(int, int), float>();
+        int bad = 0;
+        foreach (var shot in _shots)
+        {
+            var missing = FilmCoverage.MissingLeaves(Needs(shot, none), leaves.Has, radius: FilmCoverage.RegionRadius);
+            if (missing.Count == 0) continue;
+            bad++;
+            GD.PrintErr($"[trailer] shot {shot.Number}: {missing.Count} leaf(s) round its cameras and actors are not built "
+                + $"(the generated fill would show), e.g. {string.Join(" ", missing.Take(4).Select(k => k.ToString()))}");
+            if (!AllowGenerated) _failures++;
+        }
+        if (bad == 0) GD.Print("[trailer] every shot's ground is real leaves");
         return true;
     }
 

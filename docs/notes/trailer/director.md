@@ -9,6 +9,16 @@
   the features shown only through what they do) and `showcase` (`TrailerScript`, the storyboard
   `docs/trailer/storyboard.md`: one feature a shot). The story reuses the showcase's helpers,
   places and machine constants (`internal`, `using static`).
+- **Films abroad** (#2294, `london`: `LondonScript`, `docs/trailer/london.md`): a film on another region's cube
+  leaves. `tools/trailer.sh` runs `FILM=london` under `--frame earth` on `LEAVES` (default the London playtest's
+  `E:/UnitSportSwitzerland/ontario/london`, `CHUNKS` its empty `terrain_chunks` beside a `cube_global` junction),
+  `--sun real --weather clear`. Spots stay LV95 notation (`WorldOrigin.ToWorld` goes through ECEF), made from a
+  latitude and longitude by `Spot.Geo` (the rigorous `SwissGeodesy`, as `--at lat,lon`) and moved in metres on the
+  ground by `Spot.Ahead(trueBearing, m)`: at London LV95's grid is 1.7 of its metres a ground metre and its north
+  far from true, so `Toward` is wrong there. `Shot.TrueNorth`: the shot's bearings are from true north already
+  (`TrueNorthOf` leaves them). Hours: `Shot.Hour` is the world (Swiss) clock; the script turns Toronto's wall hours
+  into it (`ClockZone.Of(CivilZone.Toronto).ToSwiss`). The film runs 44 of the song's bars (`Song with { End }`),
+  the cut fading it out.
 - **One shot** (`TrailerDirector`): `Next` (style through the chat's `/style`, the sea state, the
   traffic count, the clock held at the shot's hour, `Traffic.Forget()`, the origin moved to the place
   with `OriginShifter.ShiftTo`) → `Stage` (the camera at its first key until
@@ -154,7 +164,10 @@
   2026-10-19); a shot that fails is reported with its tiles
   and fails the run, and all of them go to `test_output/trailer/<film>/missing_tiles.txt` (`E-N` a
   line, for `MapSetup --tiles-file`). `--trailer-allow-generated` films it anyway (tests, the
-  fixture demo). Sets are skipped (far under the ground).
+  fixture demo). Sets are skipped (far under the ground). Under `--frame earth` (the world hands the director
+  its leaf store, `TrailerDirector.Leaves`) the check is on leaves (`CheckLeaves`, `FilmCoverage.MissingLeaves`):
+  every leaf within `RegionRadius` (1.5 km) of an eye or actor must be built; a region is a box of a few km, so
+  its generated fill may show on the horizon (#2294). No real leaf at all stops the run as no tile does.
 - **The film kit** (#882, `film-kit` note): scripted jumps, fights, hats, swimmers, saucer actors and
   UFO props (crashed, landed, the mothership) with real beams, walking down a ramp, beamable props,
   parked vehicles, placed looks, built pieces, item cues (fishing lines), the game's screens on cue,

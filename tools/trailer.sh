@@ -5,7 +5,10 @@
 # TrailerScript.cs), FILM=drognens (the music clip, docs/trailer/drognens.md, DrognensScript.cs),
 # FILM=fondue ("The Stolen Fondue", docs/trailer/fondue.md, FondueScript.cs, #864),
 # FILM=tourist ("The Alien Tourist", docs/trailer/tourist.md, TouristScript.cs, #865) and
-# FILM=invasion ("Invasion, Swiss Style", docs/trailer/invasion.md, InvasionScript.cs, #866).
+# FILM=invasion ("Invasion, Swiss Style", docs/trailer/invasion.md, InvasionScript.cs, #866) and
+# FILM=london (London, Ontario on its cube leaves, docs/trailer/london.md, LondonScript.cs, #2294: under
+# --frame earth on LEAVES, the region folder, with CHUNKS an empty folder beside a cube_global junction;
+# defaults: the London playtest's E:/UnitSportSwitzerland/ontario/london and .../ontario/terrain_chunks).
 #
 #   tools/trailer.sh preview [shots]   play in a window, each shot with its part of the song
 #   tools/trailer.sh stills  [shots]   first, middle and last frame of each shot as PNGs (at --fixed-fps 30, as render)
@@ -76,6 +79,13 @@ song=$TRAILERS/$(echo "$title" | tr 'A-Z ' 'a-z_').mp3
 located() {
   [ -f "$1" ] && sed -n 's/.*"chunks"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" | head -1
 }
+# London (#2294): its region's leaves under the Earth frame, the real sun on Toronto's day
+film=()
+if [ "$FILM" = london ]; then
+  LEAVES=${LEAVES:-E:/UnitSportSwitzerland/ontario/london}
+  CHUNKS=${CHUNKS:-E:/UnitSportSwitzerland/ontario/terrain_chunks}
+  film=(--frame earth --leaves "$LEAVES" --sun real --weather clear)
+fi
 if [ -z "${CHUNKS:-}" ]; then
   if [ -f terrain_chunks/manifest.json ]; then CHUNKS=terrain_chunks
   elif [ -n "$(located terrain_location.json)" ]; then CHUNKS=$(located terrain_location.json)
@@ -85,8 +95,10 @@ if [ -z "${CHUNKS:-}" ]; then
 fi
 case $CHUNKS in
   fixture:*) ;;
-  *) [ -f "$CHUNKS/manifest.json" ] || echo "warning: no manifest.json in $CHUNKS: the director will find no real tiles" >&2 ;;
+  *) [ "$FILM" = london ] || [ -f "$CHUNKS/manifest.json" ] || echo "warning: no manifest.json in $CHUNKS: the director will find no real tiles" >&2 ;;
 esac
+
+[ "$FILM" = london ] && [ ! -f "$LEAVES/cube_manifest.json" ] && echo "warning: no cube_manifest.json in $LEAVES: no London leaves" >&2
 
 # the song only for what plays or cuts it
 if [ "$mode" != stills ] && [ "$mode" != lines ] && [ ! -f "$song" ]; then
@@ -138,7 +150,7 @@ extra=()
 # GODOT_ARGS: engine arguments, before the "--" (GODOT_ARGS="--screen 1")
 engine=()
 [ -n "${GODOT_ARGS:-}" ] && read -r -a engine <<< "$GODOT_ARGS"
-game=(--chunks "$CHUNKS" --title "trailer $mode $shots" --trailer "$shots" --trailer-film "$FILM" --trailer-size "$SIZE" "${pins[@]}" ${log[@]+"${log[@]}"} ${extra[@]+"${extra[@]}"})
+game=(--chunks "$CHUNKS" --title "trailer $mode $shots" --trailer "$shots" --trailer-film "$FILM" --trailer-size "$SIZE" "${pins[@]}" ${film[@]+"${film[@]}"} ${log[@]+"${log[@]}"} ${extra[@]+"${extra[@]}"})
 # TEST_FRAME=earth|flat (#1710, as tools/test.sh passes it): the film in that frame
 [ -n "${TEST_FRAME:-}" ] && game+=(--frame "$TEST_FRAME")
 
@@ -158,8 +170,11 @@ cut_film() {
   start=$(cat "${first%.mp4}.start" 2>/dev/null || echo 0)
   : > "$out/shots/list.txt"
   for f in "$out"/shots/shot*.mp4; do echo "file '$(basename "$f")'" >> "$out/shots/list.txt"; done
+  # a film shorter than its song (London's 44 bars, #2294) fades the song out over its last 2.5 s
+  local fade=()
+  [ "$FILM" = london ] && fade=(-af "afade=t=out:st=83.5:d=2.5")
   ffmpeg -y -loglevel error -f concat -safe 0 -i "$out/shots/list.txt" -ss "$start" -i "$song" \
-    -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart "$out/trailer.mp4"
+    -map 0:v -map 1:a -c:v copy ${fade[@]+"${fade[@]}"} -c:a aac -b:a 192k -shortest -movflags +faststart "$out/trailer.mp4"
   subtitle_tracks "$out"
   ffmpeg -y -loglevel error -i "$out/trailer.mp4" -map 0 -c:v libx264 -preset medium -crf 23 -c:a aac -b:a 160k \
     -c:s copy -movflags +faststart "$out/trailer_share.mp4"
