@@ -2437,8 +2437,13 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     // the grid lets bridge piers and cableway pylons find their footing.
                     // Build returns null for a tile whose road segments are all watercourses
                     // (meshed separately, below) or aerial-only with nothing left to draw.
+                    // the street ground's old town (S1's settlement map, #2296): the tile's buildings, read here before the
+                    // building stage (the caching source keeps the decoded tile for it; the map is cached per tile too)
+                    var places = roadTile != null && roadMaterial != null && roadTile.Segments.Count > 0
+                        ? SettlementMap.For(await source.LoadBuildingsAsync(id, ct), id) : null;
+                    ct.ThrowIfCancellationRequested();
                     if (roadTile != null && roadMaterial != null
-                        && RoadMeshBuilder.Build(roadTile, grid, detail) is { } roadData)
+                        && RoadMeshBuilder.Build(roadTile, grid, detail, places: places) is { } roadData)
                     {
                         ct.ThrowIfCancellationRequested();
                         var paintData = RoadPaintBuilder.Build(roadTile);
