@@ -35,7 +35,7 @@ public sealed partial class EarthWorld
         public SignalBuilder.Lamps? Lamps;
         public RoadSignBuilder.Label[]? SignNames;
         public StopBuilder.Spot[]? StopSpots;
-        public ArrayMesh?[]? BuildingCells, Proxies;
+        public ArrayMesh?[]? BuildingCells, Proxies, StreetLightCells;
         public Vector3[]? OccluderVertices;
         public int[]? OccluderIndices;
         public ArrayMesh? Sites;
@@ -85,6 +85,15 @@ public sealed partial class EarthWorld
                 if (RoadSignBuilder.GantryLabels(roads) is { } gantry) f.SignNames = [.. f.SignNames ?? [], .. gantry];
                 f.StopSpots = StopBuilder.Spots(roads);
             }
+        }
+
+        // the street lights (#2252) and the street trees' pits (#2289), planned with the stand-in
+        if ((stand.StreetLights is { Count: > 0 } || stand.StreetTrees is { Count: > 0 }) && flat.StreetLightMaterials is { } lm
+            && StreetLights.Build(stand.StreetLights ?? [], stand.StreetTrees) is { } lightCells)
+        {
+            f.StreetLightCells = new ArrayMesh?[lightCells.Lights.Length];
+            for (int c = 0; c < f.StreetLightCells.Length; c++)
+                f.StreetLightCells[c] = StreetLights.CellMesh(lightCells.Lights[c], lightCells.Pools[c], lm.Lamp, lm.Pool);
         }
 
         List<Construction.PitCut>? pits = null;
@@ -139,6 +148,15 @@ public sealed partial class EarthWorld
         if (content.Trees is { Count: > 0 } leafTrees && m.Tree is { } treeMaterial)
         {
             var trees = LeafStandIn.Trees(leafTrees);
+            // the street trees the plan draws (#2289)
+            if (stand.StreetTrees is { } streetTrees)
+                foreach (var t in streetTrees)
+                {
+                    if (!t.Draw) continue;
+                    float y = t.Y;
+                    if (float.IsNaN(y)) { var (e, n) = stand.Id.Global(t.X, t.Z); y = (float)grid.SampleMeshHeight(e, n); }
+                    trees.Add(new TreeInstance(t.X, y, t.Z, t.Height, StreetTreeLayout.KindOf(t.Species)));
+                }
             // a tree does not stand in a pit (#619)
             if (pits is { Count: > 0 }) trees = trees.Where(t => !pits.Any(p => p.Rect.Contains(new Vector2(t.X, t.Z), 1f))).ToList();
             f.TreeCount = trees.Count;
@@ -192,6 +210,7 @@ public sealed partial class EarthWorld
         if (f.BuildingCells != null)
             node.SetBuildingCells(f.BuildingCells, f.OccluderVertices, f.OccluderIndices, f.Proxies, flat?.Lod.BuildingBoxFromM ?? 1000f);
         if (f.Sites != null) node.SetSites(f.Sites, f.Cranes, flat?.PierMaterial);
+        if (f.StreetLightCells != null) node.SetStreetLights(f.StreetLightCells, flat?.Lod.StreetLightsToM ?? 350f);
         DoorIndex.SetTile(f.Id, node.Transform, f.Doors);
         TileFurnished?.Invoke(GroundTile.FromLeaf(key), node, f.Doors);
         flat?.RaiseFurnished(GroundTile.FromLeaf(key), node, f.Doors);

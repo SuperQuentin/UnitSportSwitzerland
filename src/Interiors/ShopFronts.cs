@@ -105,7 +105,7 @@ public static class ShopDress
         var basis = frame.Basis;
         void Box(float x, float y, float z, float w, float h, float dz, Color c, Basis? turn = null) =>
             props.Box(frame * new Vector3(x, y, z), new Vector3(w, h, dz), c, turn is { } t ? basis * t : basis);
-        string seed = $"{d.Index}|{d.Slot}|{d.Position.X:F1}";
+        string seed = Seed(d);
         float half = d.Span / 2, top = d.FrontTop, edge = VenueFront.DoorEdge(d);
         var (fascia, ink) = StreetShops.Colors(d.Front);
 
@@ -119,6 +119,36 @@ public static class ShopDress
             Box(x, y, 0.30f, 0.06f, 0.06f, 0.60f, Iron);
             Box(x, y, 0.62f, 0.10f, 0.56f, 0.18f, Cross);
             Box(x, y, 0.62f, 0.10f, 0.18f, 0.56f, Cross);
+        }
+
+        // a sign sticking out at the first floor (#2278): an old town's iron bracket and board, a centre's lit box
+        var sign = SignOf(d, seed);
+        if (sign != Projecting.None)
+        {
+            float x = -half + 0.35f, y = top + VenueFront.FasciaH + SignOver;
+            var board = PropColors.Matte(fascia.R, fascia.G, fascia.B);
+            string word = StreetShops.Word(d.Front, region);
+            if (sign == Projecting.Board)
+            {
+                // the bracket out from a wall plate, a strut under it, a scroll at its end; the board hung from two rings
+                Box(x, y, 0.06f, 0.10f, 0.30f, 0.04f, Iron);
+                Box(x, y, 0.55f, 0.04f, 0.04f, 1.0f, Iron);
+                var strut = new Basis(Vector3.Right, -0.55f);
+                Box(x, y - 0.22f, 0.30f, 0.03f, 0.03f, 0.55f, Iron, strut);
+                Box(x, y + 0.05f, 1.02f, 0.03f, 0.10f, 0.10f, Iron);
+                Box(x, y - 0.06f, 0.35f, 0.02f, 0.10f, 0.02f, Iron);
+                Box(x, y - 0.06f, 0.85f, 0.02f, 0.10f, 0.02f, Iron);
+                Box(x, y - 0.11f - SignH / 2, 0.60f, 0.05f, SignH, SignW, board);
+                SideWords(word, frame, x, y - 0.11f - SignH / 2, 0.60f, 0.031f, SignW, ink, words);
+            }
+            else
+            {
+                // a lit box on a short arm: a light panel in a fascia-coloured rim, lettered in the fascia's colour
+                Box(x, y - 0.25f, 0.08f, 0.12f, 0.30f, 0.12f, Iron);
+                Box(x, y - 0.25f, 0.62f, 0.15f, BoxH + 0.06f, BoxW + 0.06f, board);
+                Box(x, y - 0.25f, 0.62f, 0.17f, BoxH - 0.06f, BoxW - 0.06f, PropColors.Lamp(0.96f, 0.94f, 0.86f));
+                SideWords(word, frame, x, y - 0.25f, 0.62f, 0.09f, BoxW, fascia with { A = ink.A }, words);
+            }
         }
 
         // a striped awning from the fascia's foot over the glass, its valance hanging at the front
@@ -196,11 +226,53 @@ public static class ShopDress
         }
     }
 
+    /// <summary>A front's dice: its awning, its goods and its sign.</summary>
+    public static string Seed(DoorSpot d) => $"{d.Index}|{d.Slot}|{d.Position.X:F1}";
+
+    /// <summary>A projecting sign: none, an iron bracket with a hanging board, or a lit box.</summary>
+    public enum Projecting : byte { None, Board, LitBox }
+
+    /// <summary>The sign's bracket over the fascia's top, m: the first floor's sill. The board's and the box's sizes, m.</summary>
+    public const float SignOver = 1.6f, SignH = 0.55f, SignW = 0.75f, BoxH = 0.6f, BoxW = 0.85f;
+
+    /// <summary>Shares of an old town's and a centre's shop fronts with a projecting sign, and the centre's share of those that are lit boxes.</summary>
+    public const float OldTownSignShare = 0.65f, CentreSignShare = 0.35f, CentreBoxShare = 0.7f;
+
+    /// <summary>
+    /// A shop front's projecting sign (#2278): old towns and city centres only, not a vacant unit, nor a pharmacy (its cross is its
+    /// sign), and only under its building's top.
+    /// </summary>
+    public static Projecting SignOf(DoorSpot d, string seed)
+    {
+        if (!Terrain.Village.VillageBuilder.Overhead || d.Front is ShopFrontKind.None or ShopFrontKind.Vacant or ShopFrontKind.Pharmacy || d.Level > 0)
+            return Projecting.None;
+        if (d.BuildingTop > 0 && d.BuildingTop - d.Position.Y < d.FrontTop + VenueFront.FasciaH + SignOver + 0.6f) return Projecting.None;
+        float u = (float)Fnv.Unit(seed + "|projecting");
+        return d.Place switch
+        {
+            SettlementClass.OldTown when u < OldTownSignShare => Projecting.Board,
+            SettlementClass.CityCentre when u < CentreSignShare => u < CentreSignShare * CentreBoxShare ? Projecting.LitBox : Projecting.Board,
+            _ => Projecting.None,
+        };
+    }
+
+    /// <summary>A sign's word on both its faces, the sign standing out of the wall at <paramref name="x"/>, its middle <paramref name="z"/> out.</summary>
+    private static void SideWords(string word, Transform3D frame, float x, float y, float z, float half, float span, Color ink, SurfaceTool words)
+    {
+        foreach (int side in new[] { 1, -1 })
+        {
+            // a frame whose +Z is the face's normal (+X or -X of the front's), its X running along the sign so the word reads
+            var face = new Transform3D(frame.Basis * new Basis(Vector3.Up, side * Mathf.Pi / 2), frame * new Vector3(x, 0, z));
+            Word(word, face, span, y, half + 0.004f, ink, words, 0.24f, 0.06f);
+        }
+    }
+
     /// <summary>A word's quad on a fascia <paramref name="span"/> wide, its middle <paramref name="y"/> up and <paramref name="z"/> out of the wall.</summary>
-    private static void Word(string word, Transform3D frame, float span, float y, float z, Color ink, SurfaceTool words)
+    private static void Word(string word, Transform3D frame, float span, float y, float z, Color ink, SurfaceTool words,
+        float letterH = LetterH, float margin = LetterMargin)
     {
         if (word.Length == 0 || ShopSignAtlas.Rect(word) is not { } r) return;
-        float h = LetterH, w = h * r.Aspect, most = span - 2 * LetterMargin;
+        float h = letterH, w = h * r.Aspect, most = span - 2 * margin;
         if (w > most) { h *= most / w; w = most; }
         if (h < 0.08f) return;
         var n = frame.Basis * Vector3.Back;
@@ -225,10 +297,15 @@ public static class ShopDress
         }
         yield return ("Vacant (French)", () => Showcase(ShopFrontKind.Vacant, StreetShops.Language.French));
         yield return ("Pharmacy (Italian)", () => Showcase(ShopFrontKind.Pharmacy, StreetShops.Language.Italian));
+        // the projecting signs (#2278)
+        yield return ("Bakery, old town: hanging sign", () => Showcase(ShopFrontKind.Bakery, StreetShops.Language.German, SettlementClass.OldTown));
+        yield return ("Boutique, centre: lit box (French)", () => Showcase(ShopFrontKind.Boutique, StreetShops.Language.French, SettlementClass.CityCentre, Projecting.LitBox));
     }
 
     /// <summary>One front of a kind on a 7.6 m unit, its glass, frame, dress and a wall behind.</summary>
-    public static Node3D Showcase(ShopFrontKind k, StreetShops.Language region)
+    /// <param name="place">The place the front stands in: an old town or a centre shows a projecting sign (<paramref name="sign"/>'s kind, a board by default).</param>
+    public static Node3D Showcase(ShopFrontKind k, StreetShops.Language region, SettlementClass place = SettlementClass.Village,
+        Projecting sign = Projecting.Board)
     {
         var root = new Node3D();
         // the door key (its slot) that shows the most of the dress: an awning and goods where the kind has them
@@ -238,10 +315,11 @@ public static class ShopDress
         {
             var c = new DoorSpot(0, Vector3.Zero, Vector3.Back, BuildingFootprint.UnitDoorWidth, DoorBudget.ServiceHeight)
             {
-                Unit = true, Span = 7.6f, FrontTop = VenueFront.Top, Front = k, Slot = slot,
+                Unit = true, Span = 7.6f, FrontTop = VenueFront.Top, Front = k, Slot = slot, Place = place, BuildingTop = 9f,
             };
             string seed = $"{c.Index}|{c.Slot}|{c.Position.X:F1}";
-            int score = (StreetShops.HasAwning(k, seed) ? 1 : 0) + (StreetShops.GoodsOf(k, seed) != StreetShops.Goods.None ? 1 : 0);
+            int score = (StreetShops.HasAwning(k, seed) ? 1 : 0) + (StreetShops.GoodsOf(k, seed) != StreetShops.Goods.None ? 1 : 0)
+                + (place is SettlementClass.OldTown or SettlementClass.CityCentre && SignOf(c, seed) == sign ? 4 : 0);
             if (score > best) { best = score; d = c; }
         }
         var prop = Styles.StyleKit.Material(Styles.MaterialRole.Prop);
@@ -249,8 +327,8 @@ public static class ShopDress
         if (Build([d], region, prop, ShopSignAtlas.Material(root)) is { } dress) root.AddChild(dress);
         root.AddChild(new MeshInstance3D
         {
-            Mesh = new BoxMesh { Size = new Vector3(d.Span + 4f, 6f, 0.2f) },
-            Position = new Vector3(0, 3f, -0.13f),
+            Mesh = new BoxMesh { Size = new Vector3(d.Span + 4f, 8f, 0.2f) },
+            Position = new Vector3(0, 4f, -0.13f),
         });
         return root;
     }

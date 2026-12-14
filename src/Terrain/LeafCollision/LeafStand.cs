@@ -49,6 +49,12 @@ public sealed class LeafStand
     /// <summary>The doors of the buildings (in the tile's frame), as <c>BuildingFootprint.ComputeDoors</c> gives a tile's; null without buildings.</summary>
     public DoorSpot[]? Doors { get; init; }
 
+    /// <summary>The street lights (#2252, <see cref="StreetLightPlan"/>) in the tile's frame; null with none.</summary>
+    public List<StreetLight>? StreetLights { get; init; }
+
+    /// <summary>The street trees (#2289, <see cref="StreetTreeLayout"/>) in the tile's frame, planned with the lights; null with none.</summary>
+    public List<StreetTree>? StreetTrees { get; init; }
+
     /// <summary>
     /// What collides with the buildings besides their shells, in the tile's frame: the site offices' walls, garage links
     /// and stoops (the faces C2 left to C1), in the buildings' body an open doorway lets a walker through (#1704).
@@ -89,6 +95,8 @@ public sealed class LeafStand
 
         var sites = new List<ConstructionSite>();
         DoorSpot[]? doors = null;
+        List<StreetLight>? lights = null;
+        List<StreetTree>? streetTrees = null;
         var extra = new List<Vector3>();
         var siteFaces = new List<Vector3>();
         var pits = new List<PitCut>();
@@ -108,7 +116,24 @@ public sealed class LeafStand
                 }
             }
             // a door its plan has no doorway for is not there (#1766)
-            doors = DoorWarden.Openable(buildings, BuildingFootprint.ComputeDoors(buildings, roads, grid, sites));
+            var rawDoors = BuildingFootprint.ComputeDoors(buildings, roads, grid, sites);
+            doors = DoorWarden.Openable(buildings, rawDoors);
+            // the street lights (#2252), from the doors before the warden's filter: their poles collide like a building
+            // and the street trees (#2289) on the same slots, their trunks in pits colliding too
+            var ownTrees = leaf.Trees is { Count: > 0 } lt ? LeafStandIn.Trees(lt) : null;
+            if (StreetLightPlan.For(roads, buildings, rawDoors, ownTrees) is { } plan)
+            {
+                if (plan.Lights.Count > 0)
+                {
+                    lights = plan.Lights;
+                    extra.AddRange(Terrain.StreetLights.CollisionFaces(lights));
+                }
+                if (plan.Trees.Count > 0)
+                {
+                    streetTrees = plan.Trees;
+                    extra.AddRange(Terrain.StreetLights.TrunkFaces(streetTrees));
+                }
+            }
             // a garage door's access road is drivable ground (#558), a stoop's steps are climbed (#1417)
             extra.AddRange(BuildingMeshBuilder.LinkFaces(doors));
             extra.AddRange(BuildingMeshBuilder.StoopFaces(doors));
@@ -117,7 +142,7 @@ public sealed class LeafStand
         return new LeafStand
         {
             Leaf = leaf.Key, Id = id, Grid = grid, Nearest = nearest, Roads = roads, Buildings = buildings,
-            Sites = sites, Pits = pits, Doors = doors, ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
+            Sites = sites, Pits = pits, Doors = doors, StreetLights = lights, StreetTrees = streetTrees, ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
         };
     }
 

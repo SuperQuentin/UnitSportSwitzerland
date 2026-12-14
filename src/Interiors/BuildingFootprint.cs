@@ -93,6 +93,15 @@ public readonly record struct DoorSpot(int Index, Vector3 Position, Vector3 Outw
     public ShopFrontKind Front { get; init; }
 
     /// <summary>
+    /// What kind of place the door stands in (<see cref="StreetShops.PlaceAt"/>, S1's stand-in): an old town's shops hang projecting
+    /// signs and its houses flags (#2278, street life S8). Set on every door <c>ComputeDoors</c> gives a footprint; not part of its key.
+    /// </summary>
+    public SettlementClass Place { get; init; }
+
+    /// <summary>The top of the door's building, m, as <see cref="Position"/>'s Y: what a flag or a sign on its facade stays under. 0 where unknown.</summary>
+    public float BuildingTop { get; init; }
+
+    /// <summary>
     /// Storeys above its building's ground floor the door opens onto (#827): a site office's upper
     /// container, off its walkway. 0, the ground floor, on every other door. Not part of its key.
     /// </summary>
@@ -360,10 +369,13 @@ public static class BuildingFootprint
             {
                 Kind = kind, Bank = fp != null && IsBank(fp), Shop = shop, Venue = venue,
                 Top = types.VenueOf(i) >= 0 ? tile.Buildings[i].MaxY : 0f,
+                Place = fp != null ? StreetShops.PlaceAt(tile, fp.Door.Position.X, fp.Door.Position.Z) : default,
+                BuildingTop = tile.Buildings[i].MaxY,
                 WholeHall = Venues.Planned(Venues.HallOf(types, i)) && Venues.WholeBuilding(tile.Buildings[i]),
             });
             if (fp == null) continue;
-            foreach (var extra in fp.Extra) doors.Add(extra with { Kind = kind });
+            foreach (var extra in fp.Extra)
+                doors.Add(extra with { Kind = kind, Place = StreetShops.PlaceAt(tile, extra.Position.X, extra.Position.Z), BuildingTop = tile.Buildings[i].MaxY });
         }
         return doors.ToArray();
     }

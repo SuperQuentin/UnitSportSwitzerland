@@ -53,7 +53,8 @@ public partial class SignalLamps : Node3D
             return lens.Role switch { SignalBuilder.Role.Red => Icon.Hand, SignalBuilder.Role.Countdown => Icon.Countdown, _ => Icon.NaWalker };
         var icon = SymbolOf(lens, plan);
         int arrow = Array.IndexOf(Arrows, icon);
-        return arrow >= 0 && lens.Role is SignalBuilder.Role.Red or SignalBuilder.Role.Amber ? (Icon)((int)Icon.LeftArrowMask + arrow) : icon;
+        // (a North American arrow is lit on black in every colour, #2242: no lit disc round a dark arrow)
+        return arrow >= 0 && !plan.FarSide && lens.Role is SignalBuilder.Role.Red or SignalBuilder.Role.Amber ? (Icon)((int)Icon.LeftArrowMask + arrow) : icon;
     }
 
     private static Icon SymbolOf(SignalBuilder.Lens lens, SignalPlan plan) => lens.Shape switch
