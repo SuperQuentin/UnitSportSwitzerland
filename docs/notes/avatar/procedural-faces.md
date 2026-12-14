@@ -74,6 +74,18 @@ Replaced the #394 face atlas (16×16 pixel faces drawn from text). Plan: `docs/p
   lines (gloom purple, cold blue, sick green) over the bare skin: the face band cannot see the skin colour.
   The 19 presets at rest are pixel-identical to before. Head fx (exclaim, zzz, hearts, steam...): the
   `// head fx:` comment on each case of `FaceExpressions.Of`, drawn since phase B (`head-fx`).
+- **Eyes that still read on small genomes (#2168)**: on narrow almond eyes the lidded moods were slits. Now
+  (all in `face.gdshaderinc`, no new uniform): (1) what an expression lowers (the cut, squint, a lower
+  `face_eyes` open) stops with the lid's edge just over the iris's catchlight, the whole lid lifted so its
+  slant stays, and a smug lower lid stops under the pupil; the blink, the shape's own rest lid (sleepy,
+  droopy) and the shut eyes (blink, Happy arcs, Tight, Flat, Cross, a shut `open < 0.16`) are not held back.
+  (2) Any expression grows the eyes by up to 20 % (capped at 1.3 with Big's own growth), by its strength:
+  the largest of |smile|, |brow|, blush, squint, |brow skew|, read from the uniforms it already has, so it
+  eases in and out with them and is exactly 0 at rest and idle (lip sync moves jaw and wide only, which do
+  not count). (3) Drawn eyes (Cross, Hearts, Spirals, Sparkle, Blank, Teary, Star, Big) are at least
+  1.75 x 2.0 face units. The 19 presets at rest stay pixel-identical (`--bodies faces` diff at 2400x1350).
+  Check: `--bodies lidded` (the lidded moods on the dreamy preset with dark red hair, then on calm's plain
+  almonds).
 - **Held faces (#2168, phase B)**: a face picked on the emote wheel's Faces pages (`player/emote-wheel`) is
   `FootPlayer.HeldFace`, replicated (protocol 103), shown for its life (`HeldFaces.LifeOf`: 6 s, 3 for
   Surprised/Shocked, 10 for Sleepy/Knocked out) from its last pick, then let go by the authority (`player/emote-wheel`). **Priority** (`HeldFaces.Mood`, unit

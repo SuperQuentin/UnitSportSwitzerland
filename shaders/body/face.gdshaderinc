@@ -312,8 +312,18 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
     }
     // #2168: big, teary and sparkling eyes are eyes a size up
     float grow = special == 17 ? 1.22 : (special == 12 ? 1.12 : (special == 6 ? 1.08 : 1.0));
+    // and any expression opens the eyes a size up as it comes on, up to a fifth for a strong one, easing
+    // back with it (how far its smile, brows, blush, squint and skew are from rest; 0 at rest and idle)
+    float strength = clamp(max(max(abs(face_mouth.x), abs(face_mouth.w)), max(max(face_mood.x, face_mood.y), abs(face_extra.z))), 0.0, 1.0);
+    grow = max(grow, min(grow * (1.0 + 0.2 * strength), 1.3));
     float rx = sh.x * size * grow;
     float ry = sh.y * size * grow;
+    if (special == 1 || special == 2 || special == 3 || special == 6 || special == 9 || special == 12 || special == 13 || special == 17) {
+        // drawn eyes (crosses, hearts, spirals, sparkles, blanks, tears, stars, big) are drawn at least
+        // this big, so they read the same on small eyes as on big ones
+        rx = max(rx, 1.75);
+        ry = max(ry, 2.0);
+    }
     vec2 d = vec2(lx - ec.x, p.y - ec.y);
     vec2 e = vec2(d.x, d.y + sh.z * d.x);
     float idle = face_idle;
@@ -416,8 +426,22 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
             return vec4(FACE_LINE, 1.0);
         }
     } else {
+        float ir = min(rx, ry * 0.8) * iris_k * (special == 17 ? 0.72 : 1.0);
+        float side = right ? -1.0 : 1.0;   // +gaze.x is +lx for the left eye, -lx for the right
+        vec2 ic = vec2(side * gaze.x * max(rx - ir * 0.8, 0.0), gaze.y * max(ry - ir, 0.0) * 0.6 + ry * 0.12);
+        vec2 hl = ic + vec2(-0.38 * ir * side, -0.42 * ir);   // the catchlight, lit from the viewer's upper left
+        bool sparkly = special == 6 || special == 12;
+        float hr = max(px * 0.75, ir * (sparkly ? 0.32 : 0.22));
         float lid = -ry + (1.0 - open) * ry * 1.9 + (cut + slope * e.x / rx) * ry;
-        float low = under * ry;
+        // #2168: what an expression lowers (its cut, squint, narrowing) stops with the lid's edge just over
+        // the catchlight, the whole lid lifted so its slant stays: a lidded eye on a narrow genome is still
+        // an eye, not a slit. The blink and the shape's own rest lid are not held back.
+        float open_free = clamp(mix(1.0, face_blink(seed, t), idle) * (1.0 - sh.w), 0.0, 1.0);
+        float lid_free = -ry + (1.0 - open_free) * ry * 1.9;
+        float lid_at_hl = -ry + (1.0 - open) * ry * 1.9 + (cut + slope * hl.x / rx) * ry;
+        float lid_cap = hl.y - hr - half_px * 1.6;
+        lid -= max(lid_at_hl - max(lid_cap, lid_free), 0.0);
+        float low = max(under * ry, ic.y + ir * 0.45 + half_px);   // a raised lower lid stops under the pupil
         if (r <= 1.0) {
             if (e.y < lid - half_px) {
                 // above the lid: skin
@@ -436,7 +460,6 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
             } else if (shape == 8) {
                 // an alien's eye (#880): all dark, a big shine and a small one lit from the viewer's
                 // upper left, moving a little with the gaze, and a crescent of the eye colour below
-                float side = right ? -1.0 : 1.0;
                 // a smile pushes the lower lid up into a happy arch
                 float happy = clamp(face_mouth.x, 0.0, 1.0);
                 float f = 1.0 - clamp((e.x * e.x) / (rx * rx), 0.0, 1.0);
@@ -459,15 +482,10 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
                 }
                 return vec4(mix(FACE_LINE, iris_col, 0.1), 1.0);
             } else {
-                float ir = min(rx, ry * 0.8) * iris_k * (special == 17 ? 0.72 : 1.0);
-                float side = right ? -1.0 : 1.0;   // +gaze.x is +lx for the left eye, -lx for the right
-                vec2 ic = vec2(side * gaze.x * max(rx - ir * 0.8, 0.0), gaze.y * max(ry - ir, 0.0) * 0.6 + ry * 0.12);
                 float dl = length(e - ic);
                 bool wet = special == 12 && e.y > ry * 0.5;   // teary: a pool of tears along the lower lid
                 if (dl <= ir) {
-                    vec2 hl = ic + vec2(-0.38 * ir * side, -0.42 * ir);   // lit from the viewer's upper left
-                    bool sparkly = special == 6 || special == 12;
-                    if (lit && length(e - hl) <= max(px * 0.75, ir * (sparkly ? 0.32 : 0.22))) {
+                    if (lit && length(e - hl) <= hr) {
                         return vec4(1.0);
                     }
                     if (sparkly && length(e - (ic + vec2(0.4 * ir * side, 0.42 * ir))) <= max(px * 0.55, ir * 0.16)) {

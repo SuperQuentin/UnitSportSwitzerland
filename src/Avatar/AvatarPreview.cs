@@ -674,6 +674,7 @@ public partial class AvatarPreview : Node3D
     /// jersey; <c>crowd</c>: ten seeded figures, as NPCs and players who never chose get them; <c>looks</c>: six styled looks; <c>faces</c>: every
     /// face close up, four to a row; <c>expressions</c> / <c>expressions2</c>: the #657 <see cref="Face.FaceExpression"/>s, on a big-eyed and a small-eyed face;
     /// <c>expressions3</c>-<c>6</c>: all of them in enum order, half a page each, big-eyed (3, 4) then small-eyed (5, 6) (#2168);
+/// <c>lidded</c>: lidded moods on narrow almond eyes (#2168's eye fix);
     /// <c>seeded</c>: sixteen faces made up from seeds (<see cref="FaceGenome.ForSeed"/>); <c>lipsync</c>: the mouth through a sung line (#1153); <c>heads</c>: the looks' heads and hair; <c>walk</c>: the builds mid-stride. Long lens, turned
     /// three-quarters (or by --view degrees).
     /// </summary>
@@ -813,6 +814,26 @@ public partial class AvatarPreview : Node3D
                 var look = (big ? looks[3] : guys[1]).Look with { Face = big ? 0 : 6, HairStyle = HairStyle.None };
                 foreach (var e in page is "expressions3" or "expressions5" ? all.Take(firstHalf) : all.Skip(firstHalf))
                     Add(e.ToString(), look, Face.FaceExpressions.Of(e));
+                Grid(7);
+                break;
+            }
+            case "lidded":
+            {
+                // #2168: lidded moods on narrow lashed almond eyes (the dreamy preset), dark skin and dark red hair,
+                // as a player wore them in a playtest; then the calm preset's plain almonds
+                var dreamy = new BodyLook(BodyBuild.Slim, new Color(0.42f, 0.30f, 0.27f))
+                {
+                    Hair = new Color(0.40f, 0.08f, 0.05f), HairStyle = HairStyle.BluntBangs, Face = 14, Eyes = new Color(0.30f, 0.50f, 0.95f),
+                };
+                var lidded = new[]
+                {
+                    Face.FaceExpression.Neutral, Face.FaceExpression.Smug, Face.FaceExpression.Mischievous, Face.FaceExpression.Angry,
+                    Face.FaceExpression.Sad, Face.FaceExpression.Sleepy, Face.FaceExpression.Thinking, Face.FaceExpression.Disgusted,
+                    Face.FaceExpression.Exhausted, Face.FaceExpression.Pouting, Face.FaceExpression.Focused, Face.FaceExpression.Happy,
+                    Face.FaceExpression.Excited, Face.FaceExpression.InLove,
+                };
+                foreach (var e in lidded) Add(e.ToString(), dreamy, Face.FaceExpressions.Of(e));
+                foreach (var e in lidded) Add(e.ToString(), dreamy with { Face = 1, HairStyle = HairStyle.None }, Face.FaceExpressions.Of(e));
                 Grid(7);
                 break;
             }
