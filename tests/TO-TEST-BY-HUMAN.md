@@ -7,6 +7,27 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Ground-floor shops (PR [#2262](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2262), [#2261](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2261))
+
+In a window, Cartoon, summer day (`--date 2027-07-15 --time 13`), on the Swiss tiles.
+- [ ] Walk Geneva's Rues Basses and old town (`/tp 2500790 1117647`) → most ground floors under the flats are shops: glazed fronts with a coloured sign band and a French word (Boulangerie, Pharmacie, Coiffure...), some striped awnings, fruit crates or flowers by a few doors; no brand names.
+- [ ] Open a shop unit's door → it opens onto a shop room (not a flat's hall), and the flats' own door still leads upstairs.
+- [ ] Lausanne (`/tp 2537285 1152946`) and a village (Ovronnaz, `/tp 2584306 1110321`) → fewer shops off the main streets; the village has a Dorfladen/Épicerie-style shop, a post and a souvenir or sports-rental shop.
+- [ ] `/time set 20:30` on the same street → sign words and the pharmacy's green cross glow; nothing flickers or z-fights on the sign band.
+- [ ] A Quest or phone in Geneva's old town → the same fronts, frame time steady (signs are one atlas and two meshes a tile).
+- [ ] Balconies (S3) on a block with a shop unit → none hangs over a shop's sign or awning.
+- [ ] Known, older than this PR: on a sloped town street (Lausanne `--frame flat --at 2538862,1152561`, Ovronnaz `--at 2584320,1110317`) the pavement can run above a building's base, its ground floor (shop fronts included) sunk in a dark band below the walk, the same with `--no-streetshops` → note whether it reads as a bug in play; doors settle on the terrain grid, not the pavement (`terrain/ground-contact`). Also on a flat Geneva street (`--frame flat --at 2500084,1118425`): block #19's whole ground floor with 9 shop units is under the pavement. Tracked in [#2271](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2271).
+
+## Walkers as people (PR [#2254](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2254), [#2253](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2253))
+
+In a window, Cartoon, summer day, your own settings (walkers now on by default): a Swiss town centre, e.g. Geneva's Rues Basses (`--at 2500200,1117750 --date 2027-07-15 --time 12`).
+- [ ] Walk the sidewalks → people walking, varied clothes, heights, some in pairs or with a child, some with bags; legs in step with their pace, no sliding.
+- [ ] Watch one walk away to 60-100 m → it turns into a simpler far figure without a visible pop of clothes or colour; no flicker at the switch.
+- [ ] A village (e.g. `/tp 2530500,1152500`) and open country → a handful in the village, none in fields.
+- [ ] `/time set 03:00` in the centre → next to nobody; `/time set 17:30` → busy.
+- [ ] Settings → World → Pedestrians at 0 → none; back to 60 → they come back. An old settings file that had 0 by the old default shows 60 once.
+- [ ] A Quest or a phone in a centre → a few walkers, frame rate as before.
+
 ## London's Ontario houses (PR [#2227](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2227), [#2226](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2226))
 
 In a window, Cartoon, summer day, on London's leaves stamped Ontario (`--cube-profiles`) and built with this branch's buildings stage: `--frame earth --leaves <london_cube> --chunks <an empty folder beside a cube_global junction> --at 43.006,-81.245 --date 2027-07-15 --time 14`.
@@ -1786,6 +1807,22 @@ On a region rewritten with #2063 phase 6, `--frame flat`, Lausanne station:
 - [ ] With traffic off, every main signal shows red and every distant one orange.
 
 
+## Motorway tunnels after ASTRA (PR [#2201](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2201), [#2193](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2193))
+
+In a window on the Geneva region (`--frame flat --chunks D:/UnitSportSwitzerland/terrain_chunks --at 2496215,1119090 --date 2027-07-15 --time 13`), driving a car into the Vernier tunnel's north-east mouth and through it, then on foot.
+- [ ] Drive in at speed → the brighter entrance zone and the lamp rows read as a lit motorway tunnel, not a glowing box; the lane lines carry on inside; no flicker on the walls or the kerbs.
+- [ ] Brush the kerb and the wall → the car rides up the 18 cm kerb's chamfer onto the walkway and stops at the wall without snagging or launching; it never ends up inside the wall.
+- [ ] On foot, walk along the walkway → you pass an orange SOS niche on the right every 150 m and a green lit exit on the left every 300 m; the blue and green signs are readable and not floating.
+- [ ] At night (`--time 23`) → the tunnel looks the same as by day, and the portal collar and wing walls sit on the ground at both mouths of a covered cut (Bachet, tile 2498_1114).
+
+## Motorway bridges and overpasses (PR [#2200](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2200), [#2194](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2194))
+
+In a window on the D: tiles (`--chunks D:/UnitSportSwitzerland/terrain_chunks`), summer daytime: the A1 between Geneva and Nyon (the Nyon overpass at 2505483,1138967, the Versoix viaduct at 2500187,1126320).
+- [ ] Drive a car along an A1 viaduct, then against its outer edge → the car rides the deck without a bump at the deck joints or a tile cut, and stops at the edge beam and Leitmauer; it does not fall through between the two carriageways' decks.
+- [ ] Drive under the Nyon overpass on the A1 → the median pier stands between the carriageways without touching either, and nothing of the deck comes lower than a lorry's height.
+- [ ] Fly along a viaduct and under it → piers stand on the ground (none floating or sunk deep), spans look even, the deck ends close with an abutment; nothing flickers where the decks meet the roads.
+- [ ] Walk off a deck end in VR → the abutment and wing walls read as one structure, nothing is open underneath.
+
 ## Motorway railings from ASTRA (PR [#2199](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2199), [#2197](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2197))
 
 On tiles rebuilt with this branch (`RoadGen --rewrite`), driving the A1 at the Nyon interchange (`--at 2505500,1139000`).
@@ -1831,6 +1868,17 @@ On tiles rebuilt with the PR (`RoadGen --rewrite`, then `--cover-only`), Cartoon
 - [ ] Drive into an empty kerbside bay and park; walk into a parked kerbside car (it is solid), aim at it and get in (it wakes).
 - [ ] Online, a second client sees the same cars in the same bays.
 - [ ] Frame time in a dense centre street with both sides full: no worse than the same street on main.
+
+## Village dressing ([#2267](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2267), Street life S10)
+
+Cartoon, `--date 2027-07-15`, daytime, any village on the D: tiles (Riddes for the Valais):
+- [ ] Walk a village lane: garden fences, hedges and low walls along the street with a gate gap at each door, vegetable patches and fruit trees beside and behind houses, a woodpile against some walls, a bench by some doors, a few flags; nothing in a town centre.
+- [ ] Walk into a fence, a hedge, a woodpile, a bale and the fountain: each is solid; walk through a gate's gap and through a vegetable patch.
+- [ ] Drive a car slowly into a garden fence: it stops the car like a wall (no launch, no fall through).
+- [ ] A village church: a trough fountain and a big linden tree on its square, neither on the road.
+- [ ] Online with bots: a bot walking a village street does not pass through a fence (the server builds the dressing's collision).
+- [ ] VR: the pieces look right at standing height (fence 1 m, hedge 1.2-1.5 m, bench seat 45 cm).
+- [ ] Frame time walking through a village: no worse than with `--novillage`.
 
 ## London, Ontario's street look in town: furniture, names, PXOs, heads ([#2242](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2242))
 

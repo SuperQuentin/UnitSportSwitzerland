@@ -409,9 +409,12 @@ public static partial class TerrainMeshBuilder
         float faceTopRel = outerTopAbs - portal.Mouth.Y;
         float faceBottomRel = floor - portal.Mouth.Y;
 
-        var ring = RoadMeshBuilder.BoreProfile;
+        // a motorway tube's own profile (#2193), in fractions of half width and height as the plain arch's
+        var ring = portal.Ring is { } own
+            ? Array.ConvertAll(own, q => (q.X / portal.HalfWidth, q.Y / portal.Height))
+            : RoadMeshBuilder.BoreProfile;
         int baseIndex = verts.Count;
-        var linear = PortalColor.SrgbToLinear();
+        var linear = (portal.Ring != null ? NationalPortalColor : PortalColor).SrgbToLinear();
 
         // Pair each arch vertex with a point on the enclosing disc-derived rectangle, found
         // by pushing outward from the arch centre until that bound is met — same approach
@@ -463,6 +466,116 @@ public static partial class TerrainMeshBuilder
         Quad(l0 with { Y = topY }, r0 with { Y = topY }, r1 with { Y = topY }, l1 with { Y = topY }, slabColor);
         Quad(l0 with { Y = springing.Y }, l0 with { Y = topY }, l1 with { Y = topY }, l1 with { Y = springing.Y }, linear);
         Quad(r0 with { Y = springing.Y }, r0 with { Y = topY }, r1 with { Y = topY }, r1 with { Y = springing.Y }, linear);
+
+        if (portal.Ring is { } tube)
+            AppendNationalPortal(portal, tube, grid, forward, side, outerRadius, topY, floor, verts, cols, idx);
+    }
+
+    /// <summary>A motorway portal's concrete (#2193): lighter than the cut walls, as the tube's collar and wing walls.</summary>
+    private static readonly Color NationalPortalColor = new Color(0.66f, 0.65f, 0.62f);
+    private static readonly Color CollarRimColor = new Color(0.74f, 0.73f, 0.70f);
+
+    /// <summary>
+    /// How far a motorway tube's concrete collar stands out of the portal face, m, and how thick it is. Guardrails stop
+    /// on the collar's front: <c>RoadRailing.PortalCollar</c> (#2197) is CollarOut, so change both together.
+    /// </summary>
+    private const float CollarOut = 1.2f, CollarThick = 0.5f;
+
+    /// <summary>A wing wall's length along the approach, m, and its splay away from the road, radians.</summary>
+    private const float WingLength = 10f, WingSplay = 0.35f;
+
+    /// <summary>
+    /// A motorway tube's portal (#2193, <c>docs/notes/tools/motorway-tunnels.md</c>): a concrete collar
+    /// <see cref="CollarOut"/> out of the face round the tube's wall and vault (its inside the tube's own surface,
+    /// its outside and front rim concrete), and a wing wall from each side of the face, splayed out along the
+    /// approach and stepping down with the ground it holds back (the raw grid, so the wall stands where the cut
+    /// is), never under 0.8 m over the road.
+    /// </summary>
+    private static void AppendNationalPortal(RoadMeshBuilder.TunnelPortal portal, Vector2[] tube, ChunkGrid grid,
+        Vector3 forward, Vector3 side, float outerRadius, float topY, float floor,
+        List<Vector3> verts, List<Color> cols, List<int> idx)
+    {
+        var concrete = NationalPortalColor.SrgbToLinear();
+        var rim = CollarRimColor.SrgbToLinear();
+        var tubeWall = new Color(0.93f, 0.93f, 0.90f).SrgbToLinear();
+        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col)
+        {
+            int i0 = verts.Count;
+            verts.Add(a); verts.Add(b); verts.Add(c); verts.Add(d);
+            for (int k = 0; k < 4; k++) cols.Add(col);
+            idx.Add(i0); idx.Add(i0 + 1); idx.Add(i0 + 2);
+            idx.Add(i0); idx.Add(i0 + 2); idx.Add(i0 + 3);
+            // both ways round: the terrain material culls back faces, and a collar is seen from in and out
+            idx.Add(i0); idx.Add(i0 + 2); idx.Add(i0 + 1);
+            idx.Add(i0); idx.Add(i0 + 3); idx.Add(i0 + 2);
+        }
+        Vector3 At(Vector2 q, float outward) => portal.Mouth + side * q.X + Vector3.Up * q.Y - forward * outward;
+
+        // the collar, from wall foot to wall foot (ring points 2 .. n-3: past the kerbs and walkways)
+        var centre = new Vector2(0, tube[tube.Length / 2].Y * 0.4f);
+        int first = 2, last = tube.Length - 3;
+        for (int k = first; k < last; k++)
+        {
+            Vector2 a = tube[k], b = tube[k + 1];
+            Vector2 Out(Vector2 q)
+            {
+                var d = q - centre;
+                return q + (d.LengthSquared() > 1e-6f ? d.Normalized() : Vector2.Up) * CollarThick;
+            }
+            Vector2 ao = Out(a), bo = Out(b);
+            // inside: the tube carried on out of the face
+            Quad(At(a, 0f), At(b, 0f), At(b, CollarOut), At(a, CollarOut), tubeWall);
+            // outside, and the front rim
+            Quad(At(ao, 0f), At(bo, 0f), At(bo, CollarOut), At(ao, CollarOut), concrete);
+            Quad(At(a, CollarOut), At(b, CollarOut), At(bo, CollarOut), At(ao, CollarOut), rim);
+        }
+        // the collar's feet on the walkways
+        foreach (int k in new[] { first, last })
+        {
+            var a = tube[k];
+            var d = a - centre;
+            var ao = a + (d.LengthSquared() > 1e-6f ? d.Normalized() : Vector2.Up) * CollarThick;
+            Quad(At(a, 0f), At(ao, 0f), At(ao, CollarOut), At(a, CollarOut), rim);
+        }
+
+        // the wing walls: from the face's sides, splayed out along the approach
+        float road = portal.Mouth.Y;
+        const int steps = 5;
+        const float thick = 0.45f;
+        foreach (int w in new[] { -1, 1 })
+        {
+            var outward = (-forward * Mathf.Cos(WingSplay) + side * (w * Mathf.Sin(WingSplay))).Normalized();
+            var start = portal.Mouth + side * (w * (outerRadius - thick));
+            var normal = new Vector3(-outward.Z, 0, outward.X) * w;   // toward the road
+            if (normal.Dot(side * -w) < 0) normal = -normal;
+            Vector3 prev = default;
+            float prevTop = 0;
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i / (float)steps;
+                var foot = start + outward * (WingLength * t);
+                float ground = SampleMaxHeightNear(grid, foot with { Y = road }, 2f);
+                // the ground's line from the face on (the face covers its own height): a wing in a low median
+                // between twin tubes would otherwise rise as a post from the face's top
+                float top = Mathf.Clamp(ground + 0.3f, road + 0.8f, topY);
+                if (i > 0)
+                {
+                    var b0 = prev with { Y = floor };
+                    var b1 = foot with { Y = floor };
+                    var t0 = prev with { Y = prevTop };
+                    var t1 = foot with { Y = top };
+                    var back = -normal * thick;
+                    Quad(b0, b1, t1, t0, concrete);                          // the face toward the road
+                    Quad(b0 + back, b1 + back, t1 + back, t0 + back, concrete);
+                    Quad(t0, t1, t1 + back, t0 + back, rim);                 // the coping
+                }
+                prev = foot;
+                prevTop = top;
+            }
+            // the wall's end
+            var e0 = prev with { Y = floor };
+            Quad(e0, e0 - normal * thick, (prev - normal * thick) with { Y = prevTop }, prev with { Y = prevTop }, rim);
+        }
     }
 
     /// <summary>How far back over the bore the portal block's slab reaches (covers the punched hole).</summary>

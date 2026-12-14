@@ -613,6 +613,10 @@ public sealed partial class LaneGraph
         // #2191: running lines made consistent, after the signals (an edge with a block signal keeps its direction);
         // --runningfix off lists the changes without making them, to compare
         if (kind == MoverKind.Train) g.JudgeRunning(Core.CmdArgs.Value("--runningfix") != "off");
+        // what follows is the cars' alone (#2251): the lights, the junction paths, their yields and approaches, the trolley wires.
+        // A rail graph (read over the wide square) took every car path there as an edge: 31,854 "rail" edges round London for
+        // 712 rail segments, seconds of build and hundreds of MB, and a random train could be put on a junction's car path
+        if (kind != MoverKind.Car) return g;
         var matched = new Dictionary<(LaneEdge, bool), float>();
         var unlit = new List<(RoadJunctionPath, LaneEdge)>();   // car paths of cores without lights (#1057: they give way to trams)
         var busLit = new List<(RoadJunctionPath Path, LaneEdge Edge)>();   // bus paths at the lights (#1107)

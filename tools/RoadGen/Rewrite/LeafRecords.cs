@@ -211,6 +211,15 @@ public static class LeafRecords
             if (dl > 1e-6f) (sg.DirX, sg.DirZ) = ((x2 - x) / dl, (z2 - z) / dl);
         }
 
+        // #2196: motorway signs at their feet, their facing turned with them (the panel's height is above its foot)
+        foreach (var ms in tile.MotorwaySigns)
+        {
+            float heading = m.Godot(ms.Heading, ms.X, ms.Y, ms.Z);
+            (ms.EndX, ms.EndY, ms.EndZ) = m.Point(ms.EndX, ms.EndY, ms.EndZ);
+            (ms.X, ms.Y, ms.Z) = m.Point(ms.X, ms.Y, ms.Z);
+            ms.Heading = heading;
+        }
+
         JunctionPathEnd End(JunctionPathEnd e)
         {
             var (x, y, z) = m.Point(e.X, e.Y, e.Z);

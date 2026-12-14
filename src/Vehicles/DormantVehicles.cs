@@ -663,6 +663,7 @@ public partial class DormantVehicles : Node3D, IOriginContainer
                     Yards(source, id, buildings, roads, list, stacks, ct);
                     Sites(source, id, buildings, roads, list, stacks, ct);
                     Marina(source, id, list, ct);
+                    Farms(source, id, buildings, roads, list, ct);
                     // a fixture course's own parked vehicles (#1396, the fun world's pit row, apron and yard)
                     if (Terrain.Fixture.FixtureChunkSource.Fleet.TryGetValue(id, out var course)) list.AddRange(course);
                     // nothing parks inside a stadium (#885): the bowl stands on mapped car parks; ordinals stay
@@ -745,6 +746,28 @@ public partial class DormantVehicles : Node3D, IOriginContainer
             if (grid != null) into[i] = s with { Height = GroundUnder(grid, s, goods) };
         }
         pallets.AddRange(SiteYards.Pallets(tile, roads, grid, fronts));
+    }
+
+    /// <summary>The farm tractors a farmyard holds (#2267): every rideable farm tractor of the catalogue.</summary>
+    private static readonly int[] FarmTractors = HeavyCatalog.All.Where(h => h.Class == HeavyClass.FarmTractor).Select(h => (int)h.Kind).ToArray();
+
+    /// <summary>
+    /// The farms' provider (#2267, Street life S10): a tractor parked in front of the barn door of about half the farm buildings
+    /// outside towns, where the village dressing's plan puts it (<see cref="Terrain.Village.VillageBuilder.Tractors"/>), owned by the
+    /// building (<c>farm{E}_{N}_{index}</c>, ordinal 0). Skipped on a tile with no farm, which reads no grid.
+    /// </summary>
+    private static void Farms(IChunkSource source, TileId id, BuildingTile? tile, RoadTile? roads, List<VehicleSlot> into, CancellationToken ct)
+    {
+        if (FarmTractors.Length == 0 || !Terrain.Village.VillageBuilder.HasFarm(tile)) return;
+        var grid = source.LoadChunkAsync(id, ct).GetAwaiter().GetResult();
+        if (grid == null) return;
+        foreach (var t in Terrain.Village.VillageBuilder.Tractors(id, tile!, roads, grid))
+        {
+            var (e, n) = id.Global(t.At.X, t.At.Y);
+            var slot = new VehicleSlot($"farm{id}_{t.Building}", 0, e, n, t.Y, DormantSlots.Wrap(t.Yaw),
+                FarmTractors[t.Variant % FarmTractors.Length], (byte)(t.Variant >> 2 & 3), false);
+            into.Add(slot with { Height = GroundUnder(grid, slot, true) });
+        }
     }
 
     /// <summary>
