@@ -1910,6 +1910,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             UpdateLiftSeat();
             // an NPC or a bot reads no keys (#837): a server has no look actions at all
             if (!Npc) ApplyStickLook(dt);
+            TickHeldFace();   // #2168: a picked face's time, mounted or not
             // walkable vehicles nearby: their decks where they are drawn, and this player with one it stands on
             using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Deck2, Bot)) CarryOnDeck(dt);
             if (RidingWith != 0)

@@ -14,6 +14,10 @@
   the effect changes; the shader billboards and moves them off `TIME` (pop and bob, rise and fade, puffs off
   both sides, twinkle, a world-space orbit, falling flakes, quivering lines). CPU per frame: the node's
   position. No mesh is built, nothing is allocated.
+- **Fade out**: when a face is let go (its life up, "No face", another face without effects) `Show(None)`
+  starts a 0.5 s fade (`HeadFxNode.FadeSeconds`, about the face's own ease back): `Step(dt)` sets one float
+  per quad (`instance uniform float fx_life`, 1 down to 0) that scales the dither alpha, then hides the quads.
+  It runs from the drawn state on every peer, so no timer travels; `HeadFxShown` reads None from the start of it.
 - **Glyphs**: one 176x16 atlas made once from text art in `HeadFxNode.Art` (16 px cells, a dark outline on every
   glyph so it reads on sky and snow), sampled `filter_nearest`. Fades are a 4x4 ordered dither, not blending:
   nothing to sort. Unshaded: the same in every style (checked Cartoon and PS1).

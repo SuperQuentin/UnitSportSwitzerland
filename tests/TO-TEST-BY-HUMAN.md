@@ -11,7 +11,7 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 
 A windowed client, Cartoon (then `/style ps1`), on foot, third person; for the last two a second client.
 - [ ] Hold B, page with the mouse wheel past the four emote pages → five "Faces" pages (ring dots), each slot that expression on a big-eyed face in your skin and eye colour, blinking now and then; the names readable
-- [ ] Pick a dance, then a face on a Faces page → the dance goes on, the face changes, its effect shows over the head (e.g. Proud: sparkles); opening the wheel again lands on that Faces page; "No face" (top of the first) clears it
+- [ ] Pick a dance, then a face on a Faces page → the dance goes on, the face changes, its effect shows over the head (e.g. Proud: sparkles); opening the wheel again lands on that Faces page; after about 6 s it eases back to no face by itself (the effect fading with it), still dancing; picking it again restarts it; "No face" (top of the first) clears it at once
 - [ ] Same with a pad: D-pad up held, D-pad left / right pages, right stick aims, let go → as with the mouse; from the quick menu (latched) A picks a face
 - [ ] In VR: hold the right stick up, aim with the right hand, page → a face is held; in one's own eye view nothing floats over the head, a second player sees the effect
 - [ ] A second client looks at you from 5, 15 and 35 m while you hold Shocked, In love, Sleepy → the face and its effect read at 5 m, are still recognisable at 15 m, and are gone past 30 m; nothing in the way of the name tag

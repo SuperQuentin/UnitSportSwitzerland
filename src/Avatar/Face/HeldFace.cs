@@ -23,14 +23,36 @@ public enum HeadFx
 }
 
 /// <summary>
-/// The face a player holds (#2168): picked on the emote wheel's Faces pages, replicated as
-/// <c>FootPlayer.HeldFace</c> (a <see cref="FaceExpression"/>, 0 Neutral = none), drawn until changed.
-/// The pages, the names, what each face puts over the head, and which face wins.
+/// The face a player picks (#2168): on the emote wheel's Faces pages, replicated as
+/// <c>FootPlayer.HeldFace</c> (a <see cref="FaceExpression"/>, 0 Neutral = none), shown for its
+/// <see cref="LifeOf"/> and then let go. The pages, the names, the lifetimes, what each face puts over the
+/// head, and which face wins.
 /// </summary>
 public static class HeldFaces
 {
     /// <summary>The last expression there is: a replicated number past it draws as none.</summary>
     public const FaceExpression Last = FaceExpression.Proud;
+
+    /// <summary>How long a picked face shows before it eases back to none, s.</summary>
+    public const double LifeSeconds = 6.0;
+
+    /// <summary>
+    /// How long <paramref name="e"/> shows, s: <see cref="LifeSeconds"/>, a start shorter (a gasp is
+    /// over fast), dozing and lying knocked out longer.
+    /// </summary>
+    public static double LifeOf(FaceExpression e) => e switch
+    {
+        FaceExpression.Surprised or FaceExpression.Shocked => 3.0,
+        FaceExpression.Sleepy or FaceExpression.KnockedOut => 10.0,
+        _ => LifeSeconds,
+    };
+
+    /// <summary>
+    /// Whether <paramref name="e"/>, picked at <paramref name="pickedAt"/> (game clock), has had its time
+    /// at <paramref name="now"/>. No face never expires. A new pick, the same face or another, restarts it.
+    /// </summary>
+    public static bool Expired(FaceExpression e, double pickedAt, double now) =>
+        e != FaceExpression.Neutral && now - pickedAt >= LifeOf(e);
 
     /// <summary>All expressions, so a held number reads safely whatever a peer sent.</summary>
     public static FaceExpression Clamp(int value) =>

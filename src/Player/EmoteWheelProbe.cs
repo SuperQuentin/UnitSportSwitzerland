@@ -8,8 +8,8 @@ namespace UnitSport.Player;
 /// <c>--emotewheelcheck</c> (#404), offline, <c>--world fixture</c>: the emote wheel driven with real
 /// input events. Hold B, push the captured mouse up, let go: the first emote plays with no music
 /// anywhere. Again on the next page, aimed at its third slot. A tap stops it, a second tap plays it
-/// again, Esc closes the wheel without a change, E stops the emote. A face off a Faces page (#2168) is
-/// held over the dance, with its head effects, and the page's top slot lets it go. Windowed, it saves
+/// again, Esc closes the wheel without a change, E stops the emote. A face off a Faces page (#2168) shows
+/// over the dance, with its head effects, goes by itself after its life, and the page's top slot lets it go at once. Windowed, it saves
 /// <c>test_output/emotewheel_*.png</c> and <c>test_output/faces/phaseB/*.png</c>. Read the <c>[emotewheel]</c> lines.
 /// </summary>
 public partial class EmoteWheelProbe : Node
@@ -98,7 +98,18 @@ public partial class EmoteWheelProbe : Node
         var fx = me.BodyFromEye ? Avatar.Face.HeadFx.None : Avatar.Face.HeldFaces.HeadFxOf(proud);
         Check(me.HeadFxShown == fx, $"over the head: {fx} (shows {me.HeadFxShown})");
         Shot("faces/phaseB/dance_held_face.png");
-        // opened again it is back on that Faces page: its top slot lets the face go
+        // its time up, it goes by itself, and the dance goes on
+        double life = Avatar.Face.HeldFaces.LifeOf(proud);
+        for (int i = 0; i < 100 && me.HeldFace != 0; i++) await Wait(0.1);
+        Check(me.HeldExpression == Avatar.Face.FaceExpression.Neutral, $"after its {life:F0} s the face is let go ({me.HeldExpression})");
+        await Wait(Avatar.Face.HeadFxNode.FadeSeconds + 0.3);
+        Check(me.FaceMood != proud && me.HeadFxShown == Avatar.Face.HeadFx.None && me.Emote == expect,
+            $"back to the dance's face ({me.FaceMood}), nothing over the head ({me.HeadFxShown}), still dancing ({me.Emote})");
+        // opened again it is back on that Faces page: picked again, then its top slot lets it go at once
+        await Hold(true);
+        await Aim(faceSlot * Mathf.Tau / Avatar.Face.HeldFaces.Pages[facePage].Length);
+        await Hold(false);
+        Check(me.HeldExpression == proud && me.HeldFaceLeft > life - 1.5, $"picked again: {proud} for a fresh {me.HeldFaceLeft:F1} s");
         await Hold(true);
         await Aim(0f);
         await Hold(false);

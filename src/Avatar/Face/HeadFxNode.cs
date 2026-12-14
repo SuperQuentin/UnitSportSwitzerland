@@ -15,7 +15,10 @@ public partial class HeadFxNode : Node3D
 {
     private const int Pool = 8;
     private const int Cell = 16;
-    private static readonly StringName USlot = "fx_slot";
+    private static readonly StringName USlot = "fx_slot", ULife = "fx_life";
+    /// <summary>How long a let-go effect takes to fade out, s: about the face's own ease back.</summary>
+    public const float FadeSeconds = 0.5f;
+    private float _fade;
     private static readonly StringName UGlyphs = "glyphs", UCount = "glyph_count";
 
     private static QuadMesh? _quad;
@@ -129,11 +132,24 @@ public partial class HeadFxNode : Node3D
         }
     }
 
-    /// <summary>Shows <paramref name="fx"/> (several bits at once is fine), nothing for <see cref="HeadFx.None"/>; a no-op when unchanged.</summary>
+    /// <summary>
+    /// Shows <paramref name="fx"/> (several bits at once is fine); <see cref="HeadFx.None"/> fades what shows
+    /// out over <see cref="FadeSeconds"/> (<see cref="Step"/>). A no-op when unchanged.
+    /// </summary>
     public void Show(HeadFx fx)
     {
         if (fx == Shown) return;
         Shown = fx;
+        if (fx == HeadFx.None)
+        {
+            _fade = FadeSeconds;
+            return;
+        }
+        if (_fade > 0f)
+        {
+            _fade = 0f;
+            foreach (var s in _slots) s.SetInstanceShaderParameter(ULife, 1f);
+        }
         int n = 0;
         foreach (var (kind, quads) in Recipes)
         {
@@ -147,6 +163,24 @@ public partial class HeadFxNode : Node3D
             }
         }
         for (; n < Pool; n++) _slots[n].Visible = false;
+    }
+
+    /// <summary>One frame of a fade out: one float per quad while it lasts, then the quads hidden.</summary>
+    public void Step(float dt)
+    {
+        if (_fade <= 0f) return;
+        _fade -= dt;
+        float life = Mathf.Max(0f, _fade) / FadeSeconds;
+        foreach (var s in _slots)
+        {
+            if (!s.Visible) continue;
+            if (_fade > 0f) s.SetInstanceShaderParameter(ULife, life);
+            else
+            {
+                s.Visible = false;
+                s.SetInstanceShaderParameter(ULife, 1f);
+            }
+        }
     }
 
     /// <summary>The quads showing now, for probes.</summary>

@@ -25,7 +25,9 @@ public partial class FootPlayer
 
     /// <summary>
     /// The face picked on the emote wheel's Faces pages (#2168): a <see cref="FaceExpression"/>, 0
-    /// (Neutral) none, held until changed whatever the body does. Replicated on change like
+    /// (Neutral) none, shown for <see cref="HeldFaces.LifeOf"/> (6 s, a few faces shorter or longer) from
+    /// its last pick, whatever the body does, then let go by the body's authority (<see cref="TickHeldFace"/>):
+    /// the copies follow through the same replication. Replicated on change like
     /// <see cref="DanceId"/>, written by the body's authority (the owner, or the server for a bot) through
     /// <see cref="SetHeldFace"/>; every peer reads it through <see cref="HeldExpression"/>, which draws a
     /// number out of range as none. Drawn wherever the walker's own face is (on foot, swimming,
@@ -46,7 +48,23 @@ public partial class FootPlayer
     {
         if (!IsMultiplayerAuthority() || (int)face < 0 || face > HeldFaces.Last) return false;
         HeldFace = (int)face;
+        _heldAt = Core.GameClock.Now;   // a new pick, the same face or another, restarts its time
         return true;
+    }
+
+    /// <summary>When the held face was picked, on the game clock (the authority's only).</summary>
+    private double _heldAt;
+
+    /// <summary>Seconds left of the held face, for probes (the authority's only; 0 without one).</summary>
+    public double HeldFaceLeft => HeldFace == 0 ? 0.0 : Math.Max(0.0, HeldFaces.LifeOf(HeldExpression) - (Core.GameClock.Now - _heldAt));
+
+    /// <summary>
+    /// The authority lets a held face go once its time is up (#2168), every frame whatever the body does;
+    /// every copy follows through the replicated <see cref="HeldFace"/>. A recording's puppet keeps what it was given.
+    /// </summary>
+    private void TickHeldFace()
+    {
+        if (HeldFace != 0 && !Puppet && HeldFaces.Expired(HeldExpression, _heldAt, Core.GameClock.Now)) HeldFace = 0;
     }
 
     /// <summary>
@@ -90,18 +108,18 @@ public partial class FootPlayer
         if (!HeldFaces.HeldShows(Down == 1, Downed, HeldExpression) && DanceFaceNow() is { } face)
         {
             _face.Step(walker, face, look, dt, ease: _singing ? FaceAnimator.LipEase : 9f);
-            ShowHeadFx(walker, HeadFx.None);
+            ShowHeadFx(walker, HeadFx.None, dt);
         }
         else
         {
             var mood = FaceMood;
             _face.Step(walker, mood, look, dt);
-            ShowHeadFx(walker, posed && !BodyFromEye ? HeldFaces.HeadFxOf(mood) : HeadFx.None);
+            ShowHeadFx(walker, posed && !BodyFromEye ? HeldFaces.HeadFxOf(mood) : HeadFx.None, dt);
         }
     }
 
     /// <summary>The effects over the head (#2168): a node under the figure, made the first time one shows, at the head's mount.</summary>
-    private void ShowHeadFx(Avatar.SkinnedFigure walker, HeadFx fx)
+    private void ShowHeadFx(Avatar.SkinnedFigure walker, HeadFx fx, float dt)
     {
         if (_headFx is not { } node || !IsInstanceValid(node) || node.GetParent() != walker)
         {
@@ -109,6 +127,7 @@ public partial class FootPlayer
             walker.AddChild(node = _headFx = new HeadFxNode());
         }
         node.Show(fx);
+        node.Step(dt);   // a let-go effect fades out as the face eases back
         if (fx != HeadFx.None) node.Position = _poseMounts.Head;
     }
 

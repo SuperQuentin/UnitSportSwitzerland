@@ -66,6 +66,32 @@ public class HeldFaceTests
     }
 
     [Fact]
+    public void A_picked_face_lasts_its_life_then_expires()
+    {
+        Assert.Equal(6.0, HeldFaces.LifeOf(FaceExpression.Proud));
+        Assert.Equal(HeldFaces.LifeSeconds, HeldFaces.LifeOf(FaceExpression.Smug));
+        Assert.True(HeldFaces.LifeOf(FaceExpression.Shocked) < HeldFaces.LifeSeconds);
+        Assert.True(HeldFaces.LifeOf(FaceExpression.Sleepy) > HeldFaces.LifeSeconds);
+        Assert.All(Enum.GetValues<FaceExpression>(), e => Assert.InRange(HeldFaces.LifeOf(e), 1.0, 30.0));
+        Assert.False(HeldFaces.Expired(FaceExpression.Proud, 100.0, 105.9));
+        Assert.True(HeldFaces.Expired(FaceExpression.Proud, 100.0, 106.0));
+        Assert.True(HeldFaces.Expired(FaceExpression.Shocked, 100.0, 103.0));
+        // no face never expires
+        Assert.False(HeldFaces.Expired(FaceExpression.Neutral, 0.0, 1e6));
+    }
+
+    [Fact]
+    public void A_new_pick_restarts_the_time()
+    {
+        // picked at 100, picked again (the same face) at 104: still on at 108, gone at 110
+        double picked = 100.0;
+        Assert.False(HeldFaces.Expired(FaceExpression.Happy, picked, 104.0));
+        picked = 104.0;
+        Assert.False(HeldFaces.Expired(FaceExpression.Happy, picked, 108.0));
+        Assert.True(HeldFaces.Expired(FaceExpression.Happy, picked, 110.0));
+    }
+
+    [Fact]
     public void Every_face_has_a_name()
     {
         foreach (var e in Enum.GetValues<FaceExpression>()) Assert.False(string.IsNullOrWhiteSpace(HeldFaces.Name(e)));

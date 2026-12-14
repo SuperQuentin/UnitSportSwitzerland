@@ -10,6 +10,8 @@ uniform sampler2D glyphs : source_color, filter_nearest;
 uniform float glyph_count = 11.0;
 // (glyph row, motion, phase 0..1, the motion's own number), set by HeadFxNode.Show
 instance uniform vec4 fx_slot = vec4(0.0);
+// 1 shown, down to 0 over the last half second once the face is let go (HeadFxNode.Step)
+instance uniform float fx_life = 1.0;
 
 varying float v_alpha;
 varying flat float v_glyph;
@@ -79,7 +81,7 @@ void vertex() {
     vec3 world = centre + right * v.x + INV_VIEW_MATRIX[1].xyz * v.y;
     VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
     NORMAL = vec3(0.0, 0.0, 1.0);
-    v_alpha = alpha;
+    v_alpha = alpha * fx_life;
     v_glyph = fx_slot.x;
 }
 

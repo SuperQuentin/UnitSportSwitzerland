@@ -75,7 +75,8 @@ Replaced the #394 face atlas (16×16 pixel faces drawn from text). Plan: `docs/p
   The 19 presets at rest are pixel-identical to before. Head fx (exclaim, zzz, hearts, steam...): the
   `// head fx:` comment on each case of `FaceExpressions.Of`, drawn since phase B (`head-fx`).
 - **Held faces (#2168, phase B)**: a face picked on the emote wheel's Faces pages (`player/emote-wheel`) is
-  `FootPlayer.HeldFace`, replicated (protocol 103), held until changed. **Priority** (`HeldFaces.Mood`, unit
+  `FootPlayer.HeldFace`, replicated (protocol 103), shown for its life (`HeldFaces.LifeOf`: 6 s, 3 for
+  Surprised/Shocked, 10 for Sleepy/Knocked out) from its last pick, then let go by the authority (`player/emote-wheel`). **Priority** (`HeldFaces.Mood`, unit
   tested): a blow's grimace (`FaceAnimator.Hurt`, 0.7 s) over everything; then knocked out (`Down` 1: Out) and
   downed (Pain); then the held face; then the emote's, the dance's to the music (`DanceFace`, which stands aside
   for a held face), a radio dance's or a selfie's; then none. Blinks and glances keep running where the eyes
