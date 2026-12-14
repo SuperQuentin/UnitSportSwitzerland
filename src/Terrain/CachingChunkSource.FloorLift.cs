@@ -26,6 +26,11 @@ public sealed partial class CachingChunkSource
 
     partial void KnownLifts(TileId id, BuildingTile tile, ref bool known)
     {
+        // a generated tile is not lifted: its roads are staged from its neighbours' buildings, read through this cache, so
+        // lifting it (which reads its roads) lifted its neighbours, which read theirs: full grids and staged roads built
+        // outward across the generated world, a check past 6.4 GB from 3.3 (#2271). Its houses stand 0.8 m under their
+        // lowest corner, not under a median, as before the lift
+        if (_inner is FallbackChunkSource fill && fill.Covers(id)) { known = true; return; }
         (double Print, float[] Lifts) kept;
         lock (_lifts)
             if (!_lifts.TryGetValue(id, out kept)) return;
