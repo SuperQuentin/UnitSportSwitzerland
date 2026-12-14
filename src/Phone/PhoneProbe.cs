@@ -52,6 +52,7 @@ public partial class PhoneProbe : Node
         if (me == null || phone == null) { Log("RESULT: FAIL no local player or no phone"); GetTree().Quit(1); return; }
         await Wait(1.0);
         Shot("phone_0_before.png");
+        if (CmdArgs.Has("--gloveshots")) { await GloveShots(me, phone); return; }
 
         // the camera's own zoom (#1149, #1369): the plain wheel zooms whatever is held (Shift too: it is sprint),
         // in to the face, the hotbar left as it was; - back out
@@ -349,6 +350,66 @@ public partial class PhoneProbe : Node
         Log(_failed == 0 ? "RESULT: ok" : $"RESULT: FAIL {_failed}");
         GetTree().Quit(_failed == 0 ? 0 : 1);
     }
+
+    /// <summary>
+    /// <c>--phonecheck --gloveshots</c> (#2178, windowed, in a suit): the phone out, folded then open, with a camera of the probe's own
+    /// standing in front of the player (the paw on its strap, the human hand on the phone), a close-up of the paw, and the phone put away
+    /// with the paw back on; the player's own view too. Pictures in <c>test_output/fursuit_glove/</c>.
+    /// </summary>
+    private async Task GloveShots(FootPlayer me, PhoneController phone)
+    {
+        string tag = CmdArgs.Has("--view") && System.Array.IndexOf(OS.GetCmdlineUserArgs(), "first") >= 0 ? "first" : "third";
+        void Look(Vector3 offset, float aimDown, string file)
+        {
+            var eye = me.CameraOrNull;
+            var target = me.PhoneModel is { Visible: true } m ? m.GlobalPosition : me.GlobalPosition + Vector3.Up * 1.2f;
+            var basis = me.GlobalBasis;
+            var cam = new Camera3D { Fov = 40f };
+            AddChild(cam);
+            cam.GlobalPosition = target + basis * offset;
+            cam.LookAt(target + Vector3.Down * aimDown, Vector3.Up);
+            cam.MakeCurrent();
+            _shotCam = cam;
+            _shotEye = eye;
+        }
+        async Task Take(string file)
+        {
+            await Wait(0.25);
+            Shot($"fursuit_glove/{tag}_{file}.png");
+            if (_shotCam != null) { _shotCam.ClearCurrent(); _shotCam.QueueFree(); _shotCam = null; }
+            _shotEye?.MakeCurrent();
+        }
+        Shot($"fursuit_glove/{tag}_0_paws_on_own_view.png");
+        Look(new Vector3(0.9f, 0.25f, -1.5f), 0.12f, "");
+        await Take("1_paws_on");
+        await Press(PlayerInput.Phone, 0.3);
+        await Wait(0.9);
+        Shot($"fursuit_glove/{tag}_2_folded_own_view.png");
+        Log($"paws off: left {me.GlovesOff.X:F2} right {me.GlovesOff.Y:F2}");
+        Look(new Vector3(0.9f, 0.25f, -1.5f), 0.12f, "");
+        await Take("3_folded");
+        Look(new Vector3(0.45f, -0.05f, -0.65f), 0.14f, "");
+        await Take("4_folded_closeup");
+        Look(new Vector3(-0.7f, 0.1f, -0.7f), 0.1f, "");
+        await Take("4b_folded_closeup_left");
+        await Press(PlayerInput.Phone, 0.25);
+        await Wait(1.6);
+        Shot($"fursuit_glove/{tag}_5_open_own_view.png");
+        Look(new Vector3(0.9f, 0.25f, -1.5f), 0.12f, "");
+        await Take("6_open");
+        Look(new Vector3(0.5f, -0.1f, -0.7f), 0.15f, "");
+        await Take("7_open_closeup");
+        await Hold(Godot.Key.Escape, PhoneController.StowHoldSeconds + 0.6);
+        for (int i = 0; i < 30 && phone.IsOut; i++) await Wait(0.1);
+        await Wait(0.8);
+        Log($"away: paws off left {me.GlovesOff.X:F2} right {me.GlovesOff.Y:F2}");
+        Look(new Vector3(0.9f, 0.25f, -1.5f), 0.0f, "");
+        await Take("8_away_paws_on");
+        Log(_failed == 0 ? "RESULT: ok" : $"RESULT: FAIL {_failed}");
+        GetTree().Quit(0);
+    }
+
+    private Camera3D? _shotCam, _shotEye;
 
     /// <summary>The window pixels where uv (0..1) of the inner or cover screen is, as a parsed event wants them.</summary>
     private Vector2 WindowAt(FootPlayer me, Vector2 uv, bool cover)

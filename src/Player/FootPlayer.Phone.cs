@@ -117,6 +117,9 @@ public partial class FootPlayer
 
     /// <summary>0..1 how far each of a suit's paws is off its hand (the item hand's, then the other's), eased on every peer from the phone state.</summary>
     private float _gloveL, _gloveR;
+
+    /// <summary>How far each suit paw is off its hand now (the item hand's, then the other's), for the checks.</summary>
+    internal Vector2 GlovesOff => new(_gloveL, _gloveR);
     private const float GloveSeconds = 0.25f;
 
     /// <summary>

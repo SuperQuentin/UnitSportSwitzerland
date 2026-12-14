@@ -390,7 +390,7 @@ public static partial class HumanMeshBuilder
     }
 
     /// <summary>How far the paw hangs from the wrist when it is off (#2178): out to the side, down, and its cuff at the end of a strap.</summary>
-    private const float GloveDrop = 0.06f, GloveOut = 0.03f, GloveTurn = 0.35f, StrapLength = 0.07f;
+    private const float GloveDrop = 0.085f, GloveOut = 0.05f, GloveTurn = 0.35f, StrapLength = 0.10f;
 
     /// <summary>
     /// A paw's bone (#2178): the hand's own frame while it is on (<paramref name="off"/> 0), and at 1 hanging below the wrist a little to the outside
