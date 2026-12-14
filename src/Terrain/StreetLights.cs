@@ -294,10 +294,13 @@ public static class StreetLights
     /// <summary>A cell's pools: flat quads, UV -1..1 across each, the lamps' colour.</summary>
     public sealed record PoolData(Vector3[] Vertices, Color[] Colors, Vector2[] Uvs, int[] Indices);
 
-    /// <summary>The lights' parts in one list per cell, and a quad under each for its pool; null when there are none.</summary>
-    public static CellMeshes? Build(IReadOnlyList<StreetLight> lights, float sink = 0.4f)
+    /// <summary>
+    /// The lights' parts in one list per cell, and a quad under each for its pool, with the street trees' pits (#2289,
+    /// <see cref="PitParts"/>) in the same cells; null when there are none.
+    /// </summary>
+    public static CellMeshes? Build(IReadOnlyList<StreetLight> lights, IReadOnlyList<StreetTree>? trees = null, float sink = 0.4f)
     {
-        if (lights.Count == 0) return null;
+        if (lights.Count == 0 && (trees == null || !trees.Any(t => t.Pit != TreePit.None))) return null;
         int cells = BuildingOcclusion.Cells;
         float cellM = 1000f / cells;
         var verts = new List<Vector3>?[cells * cells];
@@ -316,6 +319,17 @@ public static class StreetLights
             foreach (var part in PartsOf(l)) Box(v, col, ix, part, l.Foot, right, front, OnPole(l.Piece) ? sink : 0f);
             Pool(pv[c] ??= new(), pc[c] ??= new(), pu[c] ??= new(), pi[c] ??= new(), l);
         }
+        if (trees != null)
+            foreach (var t in trees)
+            {
+                if (t.Pit == TreePit.None || float.IsNaN(t.Y)) continue;
+                int c = Math.Clamp((int)(t.X / cellM), 0, cells - 1) + Math.Clamp((int)(t.Z / cellM), 0, cells - 1) * cells;
+                var v = verts[c] ??= new(); var col = cols[c] ??= new(); var ix = idx[c] ??= new();
+                var front = new Vector3(t.AlongX, 0, t.AlongZ);
+                if (front.LengthSquared() < 0.5f) front = Vector3.Forward;
+                var right = new Vector3(front.Z, 0, -front.X);
+                foreach (var part in PitParts(t.Pit)) Box(v, col, ix, part, new Vector3(t.X, t.Y, t.Z), right, front, 0f);
+            }
         var meshes = new PierMeshBuilder.MeshData?[cells * cells];
         var pools = new PoolData?[cells * cells];
         for (int c = 0; c < meshes.Length; c++)
@@ -324,6 +338,66 @@ public static class StreetLights
             if (pv[c] is { } q) pools[c] = new PoolData(q.ToArray(), pc[c]!.ToArray(), pu[c]!.ToArray(), pi[c]!.ToArray());
         }
         return new CellMeshes(meshes, pools);
+    }
+
+    // ---- tree pits (#2289) ------------------------------------------------------------------------
+
+    private static readonly Color GrateIron = Body(0.15f, 0.15f, 0.16f), GrateRib = Body(0.27f, 0.27f, 0.28f),
+        Soil = Body(0.30f, 0.22f, 0.15f), Granite = Body(0.66f, 0.64f, 0.60f);
+
+    private static readonly Part[] GrateParts = BuildPit(TreePit.Grate), SoilParts = BuildPit(TreePit.Soil);
+
+    /// <summary>
+    /// A tree pit's parts round its trunk, flush on the sidewalk (feet at its top, in the kerb's frame): a grate is an iron plate
+    /// in a frame with ribs round the trunk's opening; a soil pit a square of earth behind a low granite edging.
+    /// </summary>
+    public static IReadOnlyList<Part> PitParts(TreePit pit) => pit switch
+    {
+        TreePit.Grate => GrateParts,
+        TreePit.Soil => SoilParts,
+        _ => Array.Empty<Part>(),
+    };
+
+    private static Part[] BuildPit(TreePit pit)
+    {
+        float s = StreetTreeLayout.PitSize, half = s * 0.5f;
+        var p = new List<Part>();
+        if (pit == TreePit.Grate)
+        {
+            p.Add(new Part(new Vector3(0, 0.012f, 0), new Vector3(s, 0.024f, s), GrateIron));
+            // the frame and two rings of ribs, the trunk's opening bare
+            foreach (float r in (ReadOnlySpan<float>)[half - 0.04f, 0.46f, 0.30f])
+            {
+                float w = r == half - 0.04f ? 0.08f : 0.05f;
+                p.Add(new Part(new Vector3(0, 0.03f, r), new Vector3(r * 2 + w, 0.014f, w), GrateRib));
+                p.Add(new Part(new Vector3(0, 0.03f, -r), new Vector3(r * 2 + w, 0.014f, w), GrateRib));
+                p.Add(new Part(new Vector3(r, 0.03f, 0), new Vector3(w, 0.014f, r * 2 - w), GrateRib));
+                p.Add(new Part(new Vector3(-r, 0.03f, 0), new Vector3(w, 0.014f, r * 2 - w), GrateRib));
+            }
+        }
+        else
+        {
+            p.Add(new Part(new Vector3(0, 0.008f, 0), new Vector3(s - 0.16f, 0.016f, s - 0.16f), Soil));
+            p.Add(new Part(new Vector3(0, 0.05f, half - 0.06f), new Vector3(s, 0.10f, 0.12f), Granite));
+            p.Add(new Part(new Vector3(0, 0.05f, -half + 0.06f), new Vector3(s, 0.10f, 0.12f), Granite));
+            p.Add(new Part(new Vector3(half - 0.06f, 0.05f, 0), new Vector3(0.12f, 0.10f, s - 0.24f), Granite));
+            p.Add(new Part(new Vector3(-half + 0.06f, 0.05f, 0), new Vector3(0.12f, 0.10f, s - 0.24f), Granite));
+        }
+        return p.ToArray();
+    }
+
+    /// <summary>The trunks of the street trees in pits (#2289): a column each, collided like a lamp's pole.</summary>
+    public static Vector3[] TrunkFaces(IReadOnlyList<StreetTree> trees, float sink = 0.4f)
+    {
+        var faces = new List<Vector3>();
+        foreach (var t in trees)
+        {
+            if (!t.Collides || float.IsNaN(t.Y)) continue;
+            float side = Math.Clamp(t.Height * 0.03f, 0.25f, 0.6f);
+            StopFurniture.CollisionBox(new Part(new Vector3(0, 1.5f, 0), new Vector3(side, 3f, side), Colors.White),
+                new Vector3(t.X, t.Y, t.Z), Vector3.Forward, Vector3.Right, sink, faces);
+        }
+        return faces.ToArray();
     }
 
     /// <summary>A light's pool: a quad under its head (an oval for an arm's head, <see cref="ArmHead"/>), tilted with the street's grade, its corners' UV at ±1.</summary>

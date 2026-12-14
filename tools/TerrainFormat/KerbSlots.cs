@@ -437,6 +437,91 @@ public sealed class KerbSlots
         return new KerbLine { Points = pts.ToArray(), Stations = at, Class = cls, Right = right, Chain = chain };
     }
 
+    // ---- where a point stands -------------------------------------------------------------------------
+
+    /// <summary>
+    /// A point against its nearest kerb line (#2289): the line, the station along it, the kerb point there and its across
+    /// direction (towards the buildings), and <see cref="Across"/>, how far the point stands out from the kerb (negative: on the
+    /// carriageway side of it).
+    /// </summary>
+    public readonly record struct KerbPlace(int Line, float Station, float Across, KerbPoint Point, float KerbX, float KerbZ, float AX, float AZ)
+    {
+        /// <summary>The line has a sidewalk here.</summary>
+        public bool HasSidewalk => Point.WalkTo - Point.WalkFrom > 0.3f;
+
+        /// <summary>The point stands on the sidewalk's band.</summary>
+        public bool OnSidewalk => HasSidewalk && Across >= Point.WalkFrom && Across <= Point.WalkTo;
+
+        /// <summary>The sidewalk's top here (the street's height off it).</summary>
+        public float SidewalkY => Point.CY + (HasSidewalk ? Point.WalkHeight : 0f);
+
+        /// <summary>The point at <paramref name="across"/> out from the kerb here.</summary>
+        public (float X, float Z) At(float across) => (KerbX + AX * across, KerbZ + AZ * across);
+    }
+
+    private Dictionary<long, List<(int Line, int I)>>? _segments;
+
+    /// <summary>The nearest kerb line's place within <paramref name="reach"/> of (x, z) in plan; null when none is that close.</summary>
+    public KerbPlace? Nearest(float x, float z, float reach)
+    {
+        _segments ??= KerbSegments();
+        int c0 = (int)MathF.Floor((x - reach) / SegmentCell), c1 = (int)MathF.Floor((x + reach) / SegmentCell);
+        int r0 = (int)MathF.Floor((z - reach) / SegmentCell), r1 = (int)MathF.Floor((z + reach) / SegmentCell);
+        float best = reach;
+        int bestLine = -1;
+        float bestStation = 0;
+        for (int r = r0; r <= r1; r++)
+            for (int c = c0; c <= c1; c++)
+            {
+                if (!_segments.TryGetValue(((long)r << 32) ^ (uint)c, out var list)) continue;
+                foreach (var (li, i) in list)
+                {
+                    var line = _lines[li];
+                    var (ax, az) = KerbOf(line.Points[i]);
+                    var (bx, bz) = KerbOf(line.Points[i + 1]);
+                    float dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+                    float t = l2 > 0 ? Math.Clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0;
+                    float ex = ax + dx * t - x, ez = az + dz * t - z, d = MathF.Sqrt(ex * ex + ez * ez);
+                    if (d >= best) continue;
+                    best = d;
+                    bestLine = li;
+                    bestStation = line.Stations[i] + (line.Stations[i + 1] - line.Stations[i]) * t;
+                }
+            }
+        if (bestLine < 0) return null;
+        var (kx, kz) = Sample(_lines[bestLine], bestStation, 0, out var p, out float nax, out float naz);
+        float across = (x - kx) * nax + (z - kz) * naz;
+        return new KerbPlace(bestLine, bestStation, across, p, kx, kz, nax, naz);
+
+        static (float X, float Z) KerbOf(in KerbPoint p) => (p.CX + p.AX * p.Kerb, p.CZ + p.AZ * p.Kerb);
+    }
+
+    private const float SegmentCell = 16f;
+
+    private Dictionary<long, List<(int, int)>> KerbSegments()
+    {
+        var hash = new Dictionary<long, List<(int, int)>>();
+        for (int li = 0; li < _lines.Count; li++)
+        {
+            var pts = _lines[li].Points;
+            for (int i = 0; i + 1 < pts.Length; i++)
+            {
+                float ax = pts[i].CX + pts[i].AX * pts[i].Kerb, az = pts[i].CZ + pts[i].AZ * pts[i].Kerb;
+                float bx = pts[i + 1].CX + pts[i + 1].AX * pts[i + 1].Kerb, bz = pts[i + 1].CZ + pts[i + 1].AZ * pts[i + 1].Kerb;
+                int c0 = (int)MathF.Floor(MathF.Min(ax, bx) / SegmentCell), c1 = (int)MathF.Floor(MathF.Max(ax, bx) / SegmentCell);
+                int r0 = (int)MathF.Floor(MathF.Min(az, bz) / SegmentCell), r1 = (int)MathF.Floor(MathF.Max(az, bz) / SegmentCell);
+                for (int r = r0; r <= r1; r++)
+                    for (int c = c0; c <= c1; c++)
+                    {
+                        long key = ((long)r << 32) ^ (uint)c;
+                        if (!hash.TryGetValue(key, out var list)) hash[key] = list = new List<(int, int)>(4);
+                        list.Add((li, i));
+                    }
+            }
+        }
+        return hash;
+    }
+
     // ---- requests -------------------------------------------------------------------------------------
 
     /// <summary>

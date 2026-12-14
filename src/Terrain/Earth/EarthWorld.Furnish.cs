@@ -87,9 +87,9 @@ public sealed partial class EarthWorld
             }
         }
 
-        // the street lights (#2252), planned with the stand-in
-        if (stand.StreetLights is { Count: > 0 } lights && flat.StreetLightMaterials is { } lm
-            && StreetLights.Build(lights) is { } lightCells)
+        // the street lights (#2252) and the street trees' pits (#2289), planned with the stand-in
+        if ((stand.StreetLights is { Count: > 0 } || stand.StreetTrees is { Count: > 0 }) && flat.StreetLightMaterials is { } lm
+            && StreetLights.Build(stand.StreetLights ?? [], stand.StreetTrees) is { } lightCells)
         {
             f.StreetLightCells = new ArrayMesh?[lightCells.Lights.Length];
             for (int c = 0; c < f.StreetLightCells.Length; c++)
@@ -148,6 +148,15 @@ public sealed partial class EarthWorld
         if (content.Trees is { Count: > 0 } leafTrees && m.Tree is { } treeMaterial)
         {
             var trees = LeafStandIn.Trees(leafTrees);
+            // the street trees the plan draws (#2289)
+            if (stand.StreetTrees is { } streetTrees)
+                foreach (var t in streetTrees)
+                {
+                    if (!t.Draw) continue;
+                    float y = t.Y;
+                    if (float.IsNaN(y)) { var (e, n) = stand.Id.Global(t.X, t.Z); y = (float)grid.SampleMeshHeight(e, n); }
+                    trees.Add(new TreeInstance(t.X, y, t.Z, t.Height, StreetTreeLayout.KindOf(t.Species)));
+                }
             // a tree does not stand in a pit (#619)
             if (pits is { Count: > 0 }) trees = trees.Where(t => !pits.Any(p => p.Rect.Contains(new Vector2(t.X, t.Z), 1f))).ToList();
             f.TreeCount = trees.Count;

@@ -196,6 +196,7 @@ public static partial class Preprocessor
         // venues (#1232): bowling centres, cinemas, arcades, restaurants and bars from OSM, into venues.tsv.gz the game embeds
         string? venuesFile = null;
         string? shopsFile = null;
+        string? streetTreesFile = null;
         // errand givers (#1339): post offices, dairies, Beizen and farms from OSM and the built tiles, into givers.tsv.gz the game embeds
         string? giversFile = null;
         // points of interest (#1224): standalone with --pois (needs --out, --tlm), and after every --places pass
@@ -267,6 +268,7 @@ public static partial class Preprocessor
                 case "--castles": castlesFile = args[++i]; break;
                 case "--venues": venuesFile = args[++i]; break;
                 case "--shops": shopsFile = args[++i]; break;
+                case "--streettrees": streetTreesFile = args[++i]; break;
                 case "--givers": giversFile = args[++i]; break;
                 case "--pois": poisOnly = true; break;
                 case "--pois-file": poisFile = args[++i]; break;
@@ -387,6 +389,17 @@ public static partial class Preprocessor
                 : new HashSet<TileId>();
             SetStage("fields");
             return FieldStage.Run(fieldsDir, osmFieldsPbf, gwrPath, outDir, region, jobs);
+        }
+
+        // ---- street trees (#2289): OSM tree points and sampled tree rows, on the ground where tiles are built
+        if (streetTreesFile != null)
+        {
+            if (airportsOsm == null)
+            {
+                Console.Error.WriteLine("--streettrees <street_trees.tsv.gz> requires --osm <switzerland .osm.pbf> (and --out <chunk dir> for the ground's height)");
+                return 2;
+            }
+            return StreetTreeStage.Run(outDir, airportsOsm, streetTreesFile, jobs);
         }
 
         // ---- street shops (#2261): OSM shops, pharmacies, banks and post offices; snapped to solids where tiles are built
