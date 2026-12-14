@@ -19,10 +19,10 @@ using UnitSport.Terrain.Format;
 /// </summary>
 public static class LinkSeams
 {
-    /// <summary>The longest stub taken for a seam, m (Perly's are 0.8 and 6.3).</summary>
-    public const double MaxLength = 12;
-    /// <summary>Over this (m) a road's moved end eases back onto its own line.</summary>
-    public const double EaseM = 30;
+    /// <summary>The longest stub taken for a seam, m (Perly's run from 0.8 to 15.7; the one joining the A1 to its fork's branch is 13.6).</summary>
+    public const double MaxLength = 16;
+    /// <summary>Over at least this (m), and over <see cref="EasePerM"/> times the stub's length, a road's moved end eases back onto its own line.</summary>
+    public const double EaseM = 30, EasePerM = 3;
     /// <summary>Ends this close meet (the network's snap).</summary>
     private const double Snap = 0.75;
 
@@ -81,12 +81,13 @@ public static class LinkSeams
             var nodeRoad = lines[near[0].Line].Segment;
             int ni = near[0].Start ? 0 : (nodeRoad.PointCount - 1) * 3;
             float nx = nodeRoad.Points[ni], ny = nodeRoad.Points[ni + 1], nz = nodeRoad.Points[ni + 2];
+            double ease = Math.Max(EaseM, EasePerM * Length(link));
             foreach (var (j, start) in far)
             {
                 var s = lines[j].Segment;
                 // the road's end moved onto the node, the move eased out along its first metres (as the motorway offset drags a
                 // ramp, CrossSectionPlanner.TaperM): its heading barely turns; a bridge road keeps its own height
-                var pts = Dragged(s.Points, start, nx, nz, EaseM);
+                var pts = Dragged(s.Points, start, nx, nz, ease);
                 int fi = start ? 0 : pts.Length - 3;
                 if ((s.Flags & RoadFlags.Bridge) == (nodeRoad.Flags & RoadFlags.Bridge)) pts[fi + 1] = ny;
                 var old = lines[j];

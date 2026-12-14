@@ -813,6 +813,30 @@ public static class CrossSectionPlanner
         Check(a.LanesForward == 0 && a.LanesBackward == 2 && a.WidthCm == 1050, "one-way lanes all in the travel direction");
         Check(Math.Abs(RoadCrossSection.RightLaneOffset(RoadClass.Motorway, 10.5f, 2) - 0.875f) < 1e-4
             && RoadCrossSection.RightLaneOffset(RoadClass.Motorway, 6.05f, 2) == 0, "right lane 0.875 m right of a 10.5 m carriageway's centre; 0 on v2 widths");
+
+        // #2300: a 7 m stub link from a motorway node to a ramp's start is a seam: dropped, the ramp's start moved onto the
+        // node, eased back onto its own line over LinkSeams.EaseM; a stub that also meets a minor road stays
+        var mIn = Make(RoadClass.Motorway, div, default, (2602000, 1199000), (2602300, 1199000));
+        var mOut = Make(RoadClass.Motorway, div, default, (2602300, 1199000), (2602600, 1199000));
+        var stub = Make(RoadClass.Link, RoadFlags.None, default, (2602300, 1199000), (2602306, 1198996.5));
+        var exit = Make(RoadClass.Ramp, div, default, (2602306, 1198996.5), (2602346, 1198990), (2602500, 1198950));
+        var minorIn = Make(RoadClass.Motorway, div, default, (2603000, 1199000), (2603300, 1199000));
+        var minorStub = Make(RoadClass.Link, RoadFlags.None, default, (2603300, 1199000), (2603306, 1198996.5));
+        var minorRamp = Make(RoadClass.Ramp, div, default, (2603306, 1198996.5), (2603400, 1198960));
+        var minorRoad = Make(RoadClass.Minor, RoadFlags.None, default, (2603306, 1198996.5), (2603306, 1198900));
+        var seams = new List<Line> { mIn, mOut, stub, exit, minorIn, minorStub, minorRamp, minorRoad };
+        var seamStats = new Stats();
+        int gone = LinkSeams.Collapse(seams, seamStats);
+        var moved = seams.First(l => l.Segment.Class == RoadClass.Ramp && l.Segment.Points[0] < mIn.Segment.Points[0] + 1000).Segment;
+        float nodeX = mOut.Segment.Points[0], nodeZ = mOut.Segment.Points[2];
+        Check(gone == 1 && !seams.Contains(stub) && seams.Contains(minorStub), $"stub link between motorway roads dropped, one beside a minor road kept (dropped {gone})");
+        Check(Math.Abs(moved.Points[0] - nodeX) < 0.01 && Math.Abs(moved.Points[2] - nodeZ) < 0.01,
+            "the ramp's start moved onto the motorway node");
+        // its points from LinkSeams.EaseM on are where they were (the 40 m point: (2602346, 1198990))
+        bool kept = false;
+        for (int i = 0; i < moved.PointCount; i++)
+            kept |= Math.Abs(moved.Points[i * 3] - (2602346 - Plane.West(tile))) < 0.01 && Math.Abs(moved.Points[i * 3 + 2] - (Plane.North(tile) - 1198990)) < 0.01;
+        Check(kept, "the ramp's line from the ease on is untouched");
         return ok;
     }
 
