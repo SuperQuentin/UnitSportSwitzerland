@@ -36,6 +36,8 @@ public partial class ConcertDeskProbe : Node
         if (!ok) _failed++;
     }
 
+    private void Check(bool ok, string what) => Check(ok, (FormattableString)$"{what}");
+
     private async Task Press(string action)
     {
         Input.ParseInputEvent(new InputEventAction { Action = action, Pressed = true });
@@ -100,7 +102,7 @@ public partial class ConcertDeskProbe : Node
         await Click("Confetti", 0.1);
         Check(rig.Patch.Fixtures.Where(f => f.Type.Kind == FixtureKind.Confetti).Any(f => rig.Patch.Get01(f, Attr.Fire) > 0.5f), $"'Confetti' fires the cannons");
         Shot("desk_peak.png");
-        var slider = ConcertDeskUi.Instance!.FindChildren("*", "HSlider", true, false).OfType<HSlider>().FirstOrDefault();
+        var slider = ConcertDeskUi.Instance!.FindChild("master", true, false) as HSlider;
         if (slider != null)
         {
             slider.Value = 0.4;
@@ -109,11 +111,161 @@ public partial class ConcertDeskProbe : Node
         }
         Check(MathF.Abs(rig.Desk.Master - 0.4f) < 0.01f, $"the master fader pulls the rig down ({rig.Desk.Master:F2})");
         await Xchange(svc);
+        await Cameras();
+        await Music();
+        await Tabs();
 
         await Press("ui_cancel");
         await Wait(0.4);
         Check(ConcertDeskUi.Instance?.IsOpen == false, $"Esc closes it");
+        await Anywhere(me);
         Finish(null);
+    }
+
+    /// <summary>
+    /// The camera switcher (#2060): Cut puts a rig on air, Operate takes one (the desk closes), the card says who has it;
+    /// the thumbnail asks the program viewport to render only while the tab is in front.
+    /// </summary>
+    private async Task Cameras()
+    {
+        var rig = ConcertRig.Live.Values.First();   // the Pull above built the set's rig again
+        var ui = ConcertDeskUi.Instance!;
+        ui.SelectTab("cameras");
+        await Wait(0.6);
+        Check(ConcertCameras.ProgramWanted > 0, $"the Cameras tab asks for the program render ({ConcertCameras.ProgramWanted})");
+        var cut = ui.FindChild("cut_3", true, false) as Button;
+        Check(cut != null, "the camera grid has a Cut button for camera 3");
+        cut?.EmitSignal(BaseButton.SignalName.Pressed);
+        await Wait(2.5);
+        Check(rig.Cameras.OnAir == 2, $"'Cut' on camera 3 puts it on air ({rig.Cameras.OnAir + 1})");
+        Shot("desk_cameras_cut.png");
+        ui.SelectTab("show");
+        await Wait(0.3);
+        Check(ConcertCameras.ProgramWanted == 0, $"leaving the Cameras tab stops the program render ({ConcertCameras.ProgramWanted})");
+        ui.SelectTab("cameras");
+        await Wait(0.4);
+        (ui.FindChild("op_5", true, false) as Button)?.EmitSignal(BaseButton.SignalName.Pressed);
+        await Wait(2.0);
+        Check(!ui.IsOpen, "'Operate' closes the desk for the viewfinder");
+        Check(rig.Cameras.Rigs[4].Operator != 0, $"and takes camera 5 ({rig.Cameras.Rigs[4].Operator})");
+        ConcertService.RunLocal("/concert camera leave");
+        await Wait(0.8);
+        Check(rig.Cameras.Rigs[4].Operator == 0, "'/concert camera leave' frees it");
+        await Press(PlayerInput.InteractMount);
+        await Wait(0.5);
+        Check(ui.IsOpen, "E opens the desk again");
+    }
+
+    /// <summary>
+    /// The Music tab (#2127): the setlist's rows, Next, a song moved up, a CD taken out and added back from the
+    /// library, the PA level for everyone and my own concert volume, each checked on the set the service holds.
+    /// </summary>
+    private async Task Music()
+    {
+        var ui = ConcertDeskUi.Instance!;
+        var svc = ConcertService.Instance;
+        var rig = ConcertRig.Live.Values.First();
+        ui.SelectTab("music");
+        await Wait(0.8);
+        int n = rig.Music.Setlist.Count;
+        Check(n == 0 || ui.FindChild("song_play_1", true, false) is Button, $"the Music tab lists the set ({n} songs) with a Play button a row");
+        Shot("desk_music.png");
+        if (n < 3) { GD.Print($"[concertdesk] fewer than 3 CDs in the library: the setlist edits are skipped"); return; }
+        int before = rig.Music.SongIndex;
+        await Click("Next", 1.0);
+        Check(svc?.SetOf(0) is { } held && rig.Music.SongIndex == (before + 1) % n, $"'Next' plays the next song ({before + 1} -> {rig.Music.SongIndex + 1} of {n}), the set held by the server");
+        int second = rig.Music.Setlist[1].Id;
+        (ui.FindChild("song_up_2", true, false) as Button)?.EmitSignal(BaseButton.SignalName.Pressed);
+        await Wait(0.8);
+        Check(rig.Music.Setlist[0].Id == second, $"'Up' on row 2 moves it first ({rig.Music.Setlist[0].Id}, wanted {second})");
+        int last = rig.Music.Setlist[^1].Id;
+        (ui.FindChild($"song_remove_{n}", true, false) as Button)?.EmitSignal(BaseButton.SignalName.Pressed);
+        await Wait(0.8);
+        Check(rig.Music.Setlist.Count == n - 1 && rig.Music.Setlist.All(c => c.Id != last), $"'Remove' on the last row takes CD {last} out ({rig.Music.Setlist.Count} songs)");
+        var picker = ui.FindChild("add_picker", true, false) as OptionButton;
+        int at = -1;
+        for (int i = 0; picker != null && i < picker.ItemCount; i++) if (picker.GetItemText(i).StartsWith(Audio.Cd.CdLibrary.Instance?.Find(last)?.Title ?? "?", StringComparison.Ordinal)) at = i;
+        Check(at >= 0, $"the Add picker offers it again ({picker?.ItemCount} CDs)");
+        if (picker != null && at >= 0) picker.Selected = at;
+        await Click("Add", 0.8);
+        Check(rig.Music.Setlist.Count == n && rig.Music.Setlist[^1].Id == last, $"'Add' puts it back at the end ({rig.Music.Setlist.Count} songs)");
+        if (ui.FindChild("pa", true, false) is HSlider pa)
+        {
+            pa.Value = 0.6;
+            pa.EmitSignal(Slider.SignalName.DragEnded, true);
+            await Wait(0.6);
+        }
+        Check(MathF.Abs(rig.Music.PaLevel - 0.6f) < 0.01f && rig.Music.Speakers.All(s => MathF.Abs(s.Level - 0.6f) < 0.01f), $"the PA level fader sets the hangs for everyone ({rig.Music.PaLevel:F2})");
+        float mine = GameSettings.Current.ConcertVolume;
+        if (ui.FindChild("my_volume", true, false) is HSlider my)
+        {
+            my.Value = 0.5;
+            my.EmitSignal(Slider.SignalName.DragEnded, true);
+            await Wait(0.3);
+        }
+        int bus = AudioServer.GetBusIndex(ConcertSound.BusName);
+        Check(MathF.Abs(GameSettings.Current.ConcertVolume - 0.5f) < 0.01f && bus >= 0 && MathF.Abs(AudioServer.GetBusVolumeDb(bus) - Audio.SfxBus.SliderDb(0.5f)) < 0.1f,
+            $"'My volume' is this machine's Concert bus ({GameSettings.Current.ConcertVolume:F2}, {(bus >= 0 ? AudioServer.GetBusVolumeDb(bus) : float.NaN):F1} dB)");
+        Shot("desk_music_edited.png");
+        ConcertSound.SetVolume(FormattableString.Invariant($"{mine:F2}"));
+        await Click("Tonight's set", 0.6);
+        Check(svc?.SetOf(0) == null, "'Tonight's set' gives the venue its set from the seed back");
+    }
+
+    /// <summary>Every tab at the window sizes asked: the panel inside the window, an info bubble, a shot of each.</summary>
+    private async Task Tabs()
+    {
+        var ui = ConcertDeskUi.Instance!;
+        bool windowed = DisplayServer.GetName() != "headless";
+        foreach (var size in windowed ? new[] { new Vector2I(1280, 720), new Vector2I(2560, 1440) } : new[] { new Vector2I(0, 0) })
+        {
+            if (windowed)
+            {
+                DisplayServer.WindowSetSize(size);
+                await Wait(1.0);
+            }
+            foreach (var (id, _) in ConcertDeskUi.TabList)
+            {
+                ui.SelectTab(id);
+                await Wait(0.7);
+                var r = ui.PanelRect;
+                var v = ui.ViewSize;
+                Check(r.Position.X >= 0 && r.Position.Y >= 0 && r.End.X <= v.X + 0.5f && r.End.Y <= v.Y + 0.5f, $"{id} at {size.X}x{size.Y}: the panel fits the window ({r.Position} {r.Size} in {v}), scrolls: {ui.Scrolls}");
+                if (id == "show")
+                {
+                    var marker = ButtonNamed(ui, "i");
+                    marker?.EmitSignal(BaseButton.SignalName.MouseEntered);
+                    await Wait(0.3);
+                    Check(ui.BubbleText?.Contains("/concert") == true, $"an info marker's bubble names its command ({ui.BubbleText})");
+                    Shot($"desk_{id}_{size.X}_bubble.png");
+                    marker?.EmitSignal(BaseButton.SignalName.MouseExited);
+                }
+                Shot($"desk_{id}_{size.X}.png");
+            }
+        }
+    }
+
+    /// <summary>Open from anywhere (#2060): <c>/concert desk</c> far from the console opens it and walking away does not close it.</summary>
+    private async Task Anywhere(FootPlayer me)
+    {
+        var rig = ConcertRig.Live.Values.First();
+        var ui = ConcertDeskUi.Instance!;
+        if (ui.IsOpen) { await Press("ui_cancel"); await Wait(0.4); }
+        var desk = rig.ToGlobal(rig.Plan!.Desk);
+        me.GlobalPosition += new Vector3(40, 0, 0);
+        me.Velocity = Vector3.Zero;
+        await Wait(1.0);
+        Check(ConcertDeskUi.At(me) == null && me.GlobalPosition.DistanceTo(desk) > ConcertDeskUi.WalkAway, "the player stands far from the console");
+        Check(ConcertDeskUi.CanOpenAnywhere, "a concert is up to open from anywhere (the quick menu's wedge)");
+        string reply = ConcertService.RunLocal("/concert desk") ?? "(null)";
+        await Wait(1.5);
+        Check(ui.IsOpen, $"'/concert desk' opens it far from the console ({reply})");
+        Shot("desk_anywhere.png");
+        await Wait(1.0);
+        Check(ui.IsOpen, "and it stays open: no walk-away close");
+        await Press("ui_cancel");
+        await Wait(0.4);
+        Check(!ui.IsOpen, "Esc closes it");
     }
 
     /// <summary>
@@ -122,6 +274,7 @@ public partial class ConcertDeskProbe : Node
     /// </summary>
     private async Task Xchange(ConcertService? svc)
     {
+        ConcertDeskUi.Instance!.SelectTab("network");
         ConcertMvrTool.Xchange(new[] { "on", "DeskCheck", "local" }, null);   // the button's "on" would open the LAN
         var desk = new Mvr.MvrXchangeStation("DeskCheck", "Probe console", Mvr.MvrXchange.NewUuid()) { SaveFolder = OS.GetUserDataDir() + "/concert/xchange_probe" };
         desk.Start(System.Net.IPAddress.Loopback, 0, discovery: false);

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using UnitSport.Terrain;
 
@@ -104,6 +105,11 @@ public partial class SpawnPoint : Node
     /// </summary>
     public static (double E, double N)? ParseOrigin() => ParseLv95("--origin") ?? Interiors.InteriorManager.EnterLv95();
 
+    /// <summary>
+    /// A place flag's value in LV95 notation: <c>E,N</c>, or a latitude and longitude (<c>lat,lon</c> or
+    /// <c>geo:lat,lon</c>, #2195), put into LV95 notation for the callers that still carry places so until G2's step D
+    /// (<see cref="Net.AdminArgs.TryPlace"/>).
+    /// </summary>
     public static (double E, double N)? ParseLv95(string flag)
     {
         var args = CmdArgs.All;
@@ -111,15 +117,27 @@ public partial class SpawnPoint : Node
         for (int i = 0; i < args.Length - 1; i++)
             if (args[i] == flag)
             {
+                if (Net.AdminArgs.TryLatLon(args[i + 1], out _, out _) && Net.AdminArgs.TryPlace(args[i + 1], out double ge, out double gn))
+                    return (ge, gn);
                 var parts = args[i + 1].Split(',');
                 if (parts.Length == 2
                     && double.TryParse(parts[0], System.Globalization.NumberStyles.Float, inv, out double e)
                     && double.TryParse(parts[1], System.Globalization.NumberStyles.Float, inv, out double n))
                     return (e, n);
-                GD.PushWarning($"[spawn] could not read {flag} {args[i + 1]}, expected E,N in LV95");
+                GD.PushWarning($"[spawn] could not read {flag} {args[i + 1]}, expected E,N in LV95 or lat,lon");
             }
         return null;
     }
+
+    /// <summary>
+    /// The spawn points in the tree, queued for deletion or not (#2137): the client world asks every frame whether
+    /// one of its own is still pending, and finding them by walking its children cost a tenth of its main thread.
+    /// </summary>
+    public static IReadOnlyList<SpawnPoint> Live => _live;
+    private static readonly List<SpawnPoint> _live = new();
+
+    public override void _EnterTree() => _live.Add(this);
+    public override void _ExitTree() => _live.Remove(this);
 
     public override void _Process(double delta)
     {

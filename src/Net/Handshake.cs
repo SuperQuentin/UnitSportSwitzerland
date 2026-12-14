@@ -132,7 +132,27 @@ public partial class Handshake : Node
     /// 94: saves in Earth positions (#1503, G2 A2b): the adventure's pins and travel sections (version 2) hold their place as
     /// "at": {x, y, z} ECEF in the section's JSON, which SectionSync carries as it is (93 flattened it to x, y, z at the edge).
     /// 95: World/ChunkStream RequestCubeAsset (#1655, G2 C7: a cube tile's asset by its key and section), AssetKind.LeafIndex 20 and Leaf 21.
-    public const int Protocol = 95;
+    /// 96: G2 D2's flip (#1726): earth the default; the stores re-keyed off LV95 tiles (containers by cube cell, woken
+    /// slots v3, the adventure's chests/collect/fog by Earth cells), so a client and a server agree on the new keys.
+    /// 97: online between bodies (#1852, C3b of #1430; the next free number after D2's 96, taken again at merge if one came
+    /// first): FootPlayer.NetBody and NetPlace.NetBody (a BodyId sent before the three doubles), GlobalPos.Write's _b off
+    /// the Earth, World/FarMarkers Markers (every player out of a peer's interest, once a second), World/Chat SentToBody (an
+    /// admin's /goto).
+    /// 98 (#2105 B1): World/Transit's RPCs (RequestAll, Record, Gone, RequestSeat, SeatAnswer, RequestStand,
+    /// RequestButton): the boarding contract's records, seats and door buttons.
+    /// 99: FootPlayer.TrackLegs (#71: a driven train's legs, long[] on change) and RideKind.Train 206, its consist in TrailerCode.
+    /// 100: a parked train (#2135): VehicleState "track" (the legs' ids, long[]) and "tarc" (the head's metres along them), a
+    /// train's consist, leading end, reverser and doors in its Flags, and TrailerCode's 256 bit (driven from the far end).
+    /// 101 (#2062 P3): World/TrafficNet Reliable and Unreliable (channel 6): the server's cars to the players near them, as
+    /// spawns, paths (geometry in the region's anchor frame), motions along them and despawns (TrafficWire's blocks).
+    /// 102 (#2127): World/ConcertService SongState carries the set the server holds (the CDs in order, their lengths,
+    /// the song cue, the PA level), no longer a cue's index into each peer's own setlist.
+    /// 103 (#2062 P6): TrafficWire Kind.Trolleybus and Flags.Doors; World/TrafficNet sends the server's timetabled buses (kind Bus
+    /// or Trolleybus, the line's index in transit_lines.json as the look, the trip as the seed).
+    /// 104 (#2062 P4, #2185): World/TrafficNet sends the server's trams (kind Tram: a timetabled one's line index in transit_lines.json
+    /// as the look and its trip as the seed, a random one's look TrafficNet.NoLine and its livery as the seed; its build,
+    /// Traffic.TramConsist, in the spawn's Section; its doors in the motions).
+    public const int Protocol = 104;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

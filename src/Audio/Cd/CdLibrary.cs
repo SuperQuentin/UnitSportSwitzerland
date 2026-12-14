@@ -403,6 +403,14 @@ public partial class CdLibrary : Node
                 QueueVocal(cd.Id, true);
                 continue;
             }
+            // burnt for this computer's own folder before it joined a server (an exported game's default
+            // CDs at start, #2126): its id names another song in the server's list, which it must not touch
+            if (!Owns)
+            {
+                KeepOwn(cd.Id, _ => cd);
+                GD.Print($"[cd] CD {cd.Id} ready, kept in this computer's own list (joined a server meanwhile): {cd.Describe()}");
+                continue;
+            }
             _all[cd.Id] = Note(cd);
             Save();
             GD.Print($"[cd] CD {cd.Id} ready: {cd.Describe()}");
@@ -522,6 +530,13 @@ public partial class CdLibrary : Node
     {
         _reanalysing = false;
         if (noFfmpeg) { _noFfmpeg = true; _stale.Clear(); return; }
+        // queued for this computer's own folder before it joined a server (#2126): the server's CD of
+        // that id is another song, so the block goes to the own list only
+        if (!personal && !Owns)
+        {
+            if (analysis != null) KeepOwn(id, mine => mine == null ? null : mine with { Analysis = analysis });
+            return;
+        }
         var list = personal ? _personal : _all;
         if (analysis == null || !list.TryGetValue(id, out var cd)) return;
         cd = cd with { Analysis = analysis };
@@ -559,6 +574,21 @@ public partial class CdLibrary : Node
     }
 
     private void Save() => SaveIndex(Directory, _all);
+
+    /// <summary>
+    /// Rewrites one CD of this computer's own folder (its index and its .json) while the list in
+    /// memory is a server's (#2126): <paramref name="change"/> gets the CD as the index has it (null
+    /// when absent) and returns the new one, or null to leave it.
+    /// </summary>
+    private static void KeepOwn(int id, Func<CdInfo?, CdInfo?> change)
+    {
+        var own = LoadIndex(Directory).ToDictionary(c => c.Id);
+        if (change(own.GetValueOrDefault(id)) is not { } cd) return;
+        own[id] = cd;
+        SaveIndex(Directory, own);
+        try { Core.JsonStore.Save(Path.Combine(Directory, $"{id}.json"), cd, CdInfo.Json); }
+        catch (Exception e) { GD.PushWarning($"[cd] could not save CD {id}: {e.Message}"); }
+    }
 
     /// <summary>
     /// An exported game (not a check burning its own) forgets the checks' fixture CDs and deletes

@@ -1,7 +1,10 @@
 namespace UnitSport.Terrain.Format;
 
-/// <summary>Whose overhead line (#1052): a tram's single contact wire, or a main line's catenary (a messenger above the contact wire).</summary>
-public enum CatenaryLine : byte { Tram = 0, Main = 1 }
+/// <summary>
+/// Whose overhead line (#1052): a tram's single contact wire, a main line's catenary (a messenger above the contact wire), or a
+/// trolleybus's pair of wires over a road lane (#1107; a build before it draws them as tram wires).
+/// </summary>
+public enum CatenaryLine : byte { Tram = 0, Main = 1, Trolley = 2 }
 
 /// <summary>What holds an overhead line up at one place (#1052).</summary>
 public enum CatenarySupportKind : byte
@@ -12,6 +15,14 @@ public enum CatenarySupportKind : byte
     Span = 1,
     /// <summary>A mast between a double track (A, its foot) with an arm out to each track (<see cref="CatenarySupport.Over"/>).</summary>
     CentreMast = 2,
+    /// <summary>
+    /// A trolleybus switch frog (#1107) hung in a pair's two wires at A, where the pair splits into two or more or two or more join
+    /// into it; B a metre along the way it lies. No foot: written with both ends as walls, so a build before it draws a short
+    /// span between wall plates there, never a mast in the junction.
+    /// </summary>
+    Frog = 3,
+    /// <summary>A crossing piece (#1107) at A where a trolleybus pair crosses another pair or a tram's wire; B a metre along the pair. No foot, as a frog.</summary>
+    Crossing = 4,
 }
 
 /// <summary>
@@ -54,6 +65,12 @@ public static class RoadCatenary
     /// hangs this far below its span or arm (m).
     /// </summary>
     public const float SystemHeight = 1.2f, DropperStep = 9f, TramHang = 0.35f;
+
+    /// <summary>
+    /// The trolleybus overhead (#1107), one source for the planner that strings it and the vehicles whose poles touch it (#2071):
+    /// the wires this high over the road (m) and a pair this far apart.
+    /// </summary>
+    public const float TrolleyWire = 5.5f, TrolleyGap = 0.6f;
 
     public static void Write(BinaryWriter w, IReadOnlyList<CatenarySupport> supports, IReadOnlyList<CatenaryWire> wires)
     {

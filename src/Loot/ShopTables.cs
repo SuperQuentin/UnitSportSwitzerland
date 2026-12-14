@@ -106,6 +106,38 @@ public static class ShopTables
         return ShopType.None;
     }
 
+    /// <summary>
+    /// What a shop the map names sells (#2229, Ontario P7a): its OSM tag (<c>shop=supermarket</c>, <c>amenity=pharmacy</c>)
+    /// to the nearest of the game's counters, or <see cref="ShopType.None"/> where none fits (a hairdresser, a bank, a car
+    /// dealer: the building's hash decides, as with no tag). The same counters as in Switzerland: a generic one does.
+    /// </summary>
+    public static ShopType TypeOfOsm(string tag)
+    {
+        if (tag == "amenity=pharmacy") return ShopType.Pharmacy;
+        if (!tag.StartsWith("shop=", StringComparison.Ordinal)) return ShopType.None;
+        return tag.AsSpan(5) switch
+        {
+            "supermarket" or "grocery" or "greengrocer" or "bakery" or "butcher" or "deli" or "alcohol" or "beverages" or "wine"
+                or "food" or "frozen_food" or "health_food" or "seafood" or "cheese" or "pastry" or "dairy"
+                => ShopType.Grocery,
+            "convenience" or "kiosk" or "newsagent" or "tobacco" or "e-cigarette" or "lottery" or "variety_store" or "confectionery"
+                or "books" or "stationery" or "gift" or "ticket" => ShopType.Kiosk,
+            "chemist" or "pharmacy" or "medical_supply" or "cosmetics" or "perfumery" or "herbalist" or "optician" or "hearing_aids"
+                => ShopType.Pharmacy,
+            "hardware" or "doityourself" or "trade" or "paint" or "garden_centre" or "building_materials" or "houseware" or "tools"
+                or "locksmith" or "furniture" or "kitchen" or "flooring" or "bathroom_furnishing" or "lighting" or "pet" => ShopType.Hardware,
+            "sports" or "outdoor" or "bicycle" or "fishing" or "golf" or "ski" or "scuba_diving" or "swimming_pool" => ShopType.Sport,
+            "weapons" or "hunting" => ShopType.GunShop,
+            "clothes" or "shoes" or "boutique" or "fashion" or "fashion_accessories" or "jewelry" or "bag" or "department_store"
+                or "second_hand" or "charity" or "watches" or "tailor" or "fabric" or "leather" => ShopType.Boutique,
+            "electronics" or "mobile_phone" or "computer" or "hifi" or "video_games" or "appliance" or "camera" or "telecommunication"
+                or "music" or "games" => ShopType.Electronics,
+            "car_repair" or "tyres" or "car_parts" or "motorcycle_repair" => ShopType.Garage,
+            "farm" or "agrarian" or "feed" => ShopType.FarmCoop,
+            _ => ShopType.None,
+        };
+    }
+
     /// <summary>The chance <see cref="TypeFor"/> gives a shop or office building this type.</summary>
     public static double TypeShare(ShopType type, bool rural)
     {

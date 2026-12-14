@@ -48,10 +48,19 @@ public static class PaintEmitter
     public const float LineWidth = 0.15f;
 
     /// <summary>
-    /// Randlinie of a motorway/expressway carriageway: 0.20 m (0.20-0.25 m, ASTRA 15002 (2023)
-    /// Abb. 5.4/6.2 after SN 640 854a; see the note).
+    /// Randlinie of an expressway carriageway and of a ramp: 0.20 m (ASTRA 15002 (2023) Abb. 5.4/6.2 after SN 640 854a: 0.20 / 0.25;
+    /// ASTRA 11001 (2022) section 6.2.3: 0.20 m at an Anschluss); see the note.
     /// </summary>
     public const float HighSpeedEdgeWidth = 0.20f;
+
+    /// <summary>Randlinie of a motorway (Nationalstrasse) carriageway: 0.25 m (ASTRA 11001 (2022) Abb. 7, the standard profile, #2192).</summary>
+    public const float MotorwayEdgeWidth = 0.25f;
+
+    /// <summary>A high-speed road's Randlinie width by class (#2192).</summary>
+    public static float HighSpeedEdge(RoadClass c) => c == RoadClass.Motorway ? MotorwayEdgeWidth : HighSpeedEdgeWidth;
+
+    /// <summary>A motorway's or expressway's Leitlinie: 6 m dash, 12 m gap (ASTRA 15002 Abb. 5.4).</summary>
+    public const float HighSpeedDash = 6f, HighSpeedGap = 12f;
 
     /// <summary>
     /// Leitlinie dash and gap: 3 m / 6 m, the SN 640 850a "Regelfall" in and out of built-up areas
@@ -59,7 +68,7 @@ public static class PaintEmitter
     /// cantonal variant); motorways and expressways 6 m / 12 m (ASTRA 15002 Abb. 5.4).
     /// </summary>
     public static (float Dash, float Gap) Leitlinie(RoadSegment seg) =>
-        RoadCrossSection.IsHighSpeed(seg.Class) ? (6f, 12f) : (3f, 6f);
+        RoadCrossSection.IsHighSpeed(seg.Class) ? (HighSpeedDash, HighSpeedGap) : (3f, 6f);
 
     /// <summary>
     /// A rural Randlinie's axis lies this far in from the carriageway edge: 0.15 m clear, then the
@@ -123,18 +132,34 @@ public static class PaintEmitter
         bool motorway = seg.Class is RoadClass.Motorway or RoadClass.Expressway;
         bool oneDirection = a.OneWay != 0 || divided || motorway || seg.Class == RoadClass.Ramp;
 
+        // the marking rules of the tile's profile (#2223): the Swiss rules change nothing below
+        var rules = MarkingRules.For(tile);
         // the only solid lines are edge lines (Randlinien): broad on motorways and expressways
-        float solid = RoadCrossSection.IsHighSpeed(seg.Class) ? HighSpeedEdgeWidth : LineWidth;
+        float solid = RoadCrossSection.IsHighSpeed(seg.Class) ? HighSpeedEdge(seg.Class) : rules.LineWidth;
         void Line(float offset, bool dashed)
         {
-            if (dashed) AddDashed(seg, offset, station, into, tile);
+            if (dashed) AddDashed(seg, offset, station, into, tile, rules);
             else Add(into, RoadPaint.AlongSegment(seg, PaintType.WhiteSolid, White, solid, 0, 0, offset));
+        }
+        // the line between opposing directions: the Swiss one white like the rest, Ontario's yellow and double where solid
+        // (OTM Book 11 s. 3.3)
+        void Centre(float offset, bool dashed)
+        {
+            if (rules.IsSwiss) { Line(offset, dashed); return; }
+            if (dashed)
+            {
+                var (dash, gap) = Leitlinie(seg, rules);
+                AddDashed(seg, offset, station, into, rules.CentreType(false), rules.CentreRgba, rules.LineWidth, dash, gap, tile);
+                return;
+            }
+            foreach (float d in rules.CentreOffsets(true))
+                Add(into, RoadPaint.AlongSegment(seg, rules.CentreType(true), rules.CentreRgba, rules.LineWidth, 0, 0, offset + d));
         }
 
         if (CrossSectionLines(seg, Line)) return;
 
-        // bike lanes (#120) take their width off the carriageway's edges; the car lanes share the rest
-        float leftBike = a.Left.HasLane ? a.Left.BikeDm / 10f : 0f, rightBike = a.Right.HasLane ? a.Right.BikeDm / 10f : 0f;
+        // bike lanes (#120) and bus lanes inside them (#1107) take their width off the carriageway's edges; the car lanes share the rest
+        float leftBike = a.Left.EdgeLanes, rightBike = a.Right.EdgeLanes;
         if (oneDirection)
         {
             int lanes = Math.Max(a.LanesForward, a.LanesBackward);
@@ -155,7 +180,11 @@ public static class PaintEmitter
             // with four lanes or more the centre line is solid (a Sicherheitslinie: no crossing into the oncoming lanes, #700)
             bool solidCentre = back + fwd >= 4;
             for (int k = 1; k < back + fwd; k++)   // k == back is the centre
-                Line(RoadCrossSection.TwoWayLineOffset(seg.Width, leftBike, rightBike, back, fwd, k), !(solidCentre && k == back));
+            {
+                float at = RoadCrossSection.TwoWayLineOffset(seg.Width, leftBike, rightBike, back, fwd, k);
+                if (k == back) Centre(at, !solidCentre);
+                else Line(at, true);
+            }
             // Randlinien outside built-up areas, on roads wide enough for a centre line too (BE
             // Handbuch Markierung 1 p. 17, Stadt Bern C 2.10.11; inside a town only exceptionally);
             // none beside a bike lane
@@ -167,6 +196,108 @@ public static class PaintEmitter
         }
 
         if (bikeLanes) BikeLanes(seg, station, into, startsAtJunction, endsAtJunction, tile: tile);
+        BusLanes(seg, into, startsAtJunction, endsAtJunction);
+    }
+
+    // ---- bus lanes (#1107) ---------------------------------------------------------------------
+
+    /// <summary>
+    /// A bus lane's line (SSV Art. 74 al. 4 and 6.20: a yellow line, solid where cars may not cross into it): 0.20 m, as the
+    /// Stadt Bern Normalien draw the Busstreifen's (C 2.10.5; the width is <b>not checked against the sheet</b>, it was not reachable).
+    /// </summary>
+    public const float BusLineWidth = 0.20f;
+
+    /// <summary>The "BUS" letters (SSV 6.22 Markierung "BUS"): each this long along the lane and wide across it, this far apart (m).</summary>
+    public const float BusLetterLength = 2.0f, BusLetterWidth = 0.45f, BusLetterGap = 0.20f;
+
+    /// <summary>
+    /// The first "BUS" this far past the end its buses come in at (past the mouth's crosswalk: at 6 m it lay on the zebra in
+    /// Geneva); then one every <see cref="BusTextEvery"/>, none on a piece under <see cref="BusTextMinLength"/> (m).
+    /// </summary>
+    public const float BusTextFromEnd = 15f, BusTextEvery = 60f, BusTextMinLength = 30f;
+
+    /// <summary>
+    /// The bus lanes of a segment (#1107): a solid yellow line at each one's inner edge (inside its side's bike lane) and the
+    /// yellow "BUS" across its middle, read by the buses coming along it: one near the end they come in at where that is a
+    /// junction or a dead end, then one every <see cref="BusTextEvery"/> m.
+    /// </summary>
+    public static void BusLanes(RoadSegment seg, List<RoadPaint> into, bool startsAtJunction, bool endsAtJunction)
+    {
+        if (seg.Surface != RoadSurface.Paved || seg.Class > RoadClass.Minor || seg.PointCount < 2) return;
+        var a = seg.Attributes;
+        float half = seg.Width * 0.5f;
+        foreach (bool right in (ReadOnlySpan<bool>)[false, true])
+        {
+            var side = right ? a.Right : a.Left;
+            if (!side.HasBusLane || side.ShiftStartCm != side.ShiftEndCm) continue;
+            float sign = right ? 1f : -1f, edge = half + side.ShiftStartCm / 100f - (side.HasLane ? side.BikeDm / 10f : 0f);
+            float bus = side.BusDm / 10f;
+            Add(into, RoadPaint.AlongSegment(seg, PaintType.YellowSolid, Yellow, BusLineWidth, 0, 0, sign * (edge - bus)));
+            float mid = sign * (edge - bus * 0.5f);
+            double length = RoadPaintGeometry.Length(RoadPaintGeometry.Offset(seg, RoadPaint.FileOffset(mid)));
+            if (length < BusTextMinLength) continue;
+            bool along = side.BusTravel > 0;
+            // where its buses come in: the start for a lane along the drawing, the end against it
+            bool atEntry = along ? startsAtJunction : endsAtJunction;
+            double first = atEntry ? BusTextFromEnd : BusTextEvery * 0.5;
+            for (double d = first; d + BusLetterLength <= length - BusTextFromEnd * 0.5; d += BusTextEvery)
+            {
+                // d metres past the entry, the letters' near edge there
+                double from = along ? d : length - d - BusLetterLength;
+                var cut = RoadPaintGeometry.Along(seg, RoadPaint.FileOffset(mid), (float)from, (float)(from + BusLetterLength));
+                if (cut.Length < 6) continue;
+                float[] back = along ? cut[..3] : cut[^3..], front = along ? cut[^3..] : cut[..3];
+                Add(into, BusText(back, front));
+            }
+        }
+    }
+
+    // the letters in a unit box each, x across (0 left, 1 right as the driver reads), y along (0 near the driver, 1 far):
+    // block letters of bars (x0, y0, x1, y1), strokes 0.27 of a letter's width across and 0.09 of its length along
+    private static readonly (float X0, float Y0, float X1, float Y1)[][] BusLetters =
+    [
+        // B
+        [(0f, 0f, 0.27f, 1f), (0.27f, 0.91f, 0.8f, 1f), (0.27f, 0.455f, 0.8f, 0.545f), (0.27f, 0f, 0.8f, 0.09f),
+         (0.73f, 0.545f, 1f, 0.91f), (0.73f, 0.09f, 1f, 0.455f)],
+        // U
+        [(0f, 0.09f, 0.27f, 1f), (0.73f, 0.09f, 1f, 1f), (0f, 0f, 1f, 0.09f)],
+        // S
+        [(0f, 0.91f, 1f, 1f), (0f, 0.545f, 0.27f, 0.91f), (0f, 0.455f, 1f, 0.545f), (0.73f, 0.09f, 1f, 0.455f), (0f, 0f, 1f, 0.09f)],
+    ];
+
+    /// <summary>
+    /// "BUS" as paint triangles between <paramref name="back"/> (the letters' near edge's middle, tile-local xyz) and
+    /// <paramref name="front"/> (their far edge's): read upright by a driver coming from the back, the word across the lane.
+    /// Triangles, like the arrows: any build draws them.
+    /// </summary>
+    public static RoadPaint BusText(float[] back, float[] front)
+    {
+        float fx = front[0] - back[0], fz = front[2] - back[2], len = MathF.Sqrt(fx * fx + fz * fz);
+        fx /= len; fz /= len;
+        float rx = -fz, rz = fx;   // the driver's right (x east, z south)
+        float word = BusLetters.Length * BusLetterWidth + (BusLetters.Length - 1) * BusLetterGap;
+        var v = new List<float>();
+        var idx = new List<ushort>();
+        for (int k = 0; k < BusLetters.Length; k++)
+        {
+            float left = -word * 0.5f + k * (BusLetterWidth + BusLetterGap);
+            foreach (var (x0, y0, x1, y1) in BusLetters[k])
+            {
+                ushort i0 = (ushort)(v.Count / 3);
+                foreach (var (x, y) in (ReadOnlySpan<(float, float)>)[(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+                {
+                    float across = left + x * BusLetterWidth, t = y;
+                    v.Add(back[0] + fx * t * len + rx * across);
+                    v.Add(back[1] + (front[1] - back[1]) * t);
+                    v.Add(back[2] + fz * t * len + rz * across);
+                }
+                idx.AddRange([i0, (ushort)(i0 + 1), (ushort)(i0 + 2), i0, (ushort)(i0 + 2), (ushort)(i0 + 3)]);
+            }
+        }
+        return new RoadPaint
+        {
+            Shape = PaintShape.Triangles, Type = PaintType.BusText, Rgba = Yellow, Vertices = v.ToArray(), Indices = idx.ToArray(),
+        };
     }
 
     /// <summary>
@@ -299,7 +430,7 @@ public static class PaintEmitter
         var c = seg.Class;
         if (!RoadCrossSection.IsHighSpeed(c)) return false;
         var a = seg.Attributes;
-        float half = seg.Width * 0.5f, lane = RoadCrossSection.LaneWidth(c);
+        float half = seg.Width * 0.5f, lane = RoadCrossSection.LaneWidth(c), edgeW = HighSpeedEdge(c);
 
         if (a.OneWay != 0)
         {
@@ -310,8 +441,8 @@ public static class PaintEmitter
             float left = -half + Math.Min(RoadCrossSection.InnerMargin(c), seg.Width - block);
             float s = a.OneWay;   // travel frame to drawing frame: right of travel is left of the drawing when against it
             // a Randlinie is not part of the lane (ASTRA 11001): it lies just outside it
-            line(s * (left - Math.Min(HighSpeedEdgeWidth * 0.5f, left + half)), false);
-            line(s * (left + block + Math.Min(HighSpeedEdgeWidth * 0.5f, half - left - block)), false);
+            line(s * (left - Math.Min(edgeW * 0.5f, left + half)), false);
+            line(s * (left + block + Math.Min(edgeW * 0.5f, half - left - block)), false);
             for (int k = 1; k < lanes; k++) line(s * (left + k * lane), true);
             return true;
         }
@@ -321,18 +452,25 @@ public static class PaintEmitter
         float all = (back + fwd) * lane;
         if (all > seg.Width + 0.01f) return false;
         float edge = -all * 0.5f;   // the margins share what the lanes leave
-        float outside = Math.Min(HighSpeedEdgeWidth * 0.5f, half + edge);
+        float outside = Math.Min(edgeW * 0.5f, half + edge);
         line(edge - outside, false);
         line(-edge + outside, false);
         for (int k = 1; k < back + fwd; k++) line(edge + k * lane, !(back + fwd >= 4 && k == back));   // #700: solid centre with four lanes or more
         return true;
     }
 
-    private static void AddDashed(RoadSegment seg, float offset, double station, List<RoadPaint> into, TileId? tile)
+    private static void AddDashed(RoadSegment seg, float offset, double station, List<RoadPaint> into, TileId? tile, MarkingRules rules)
     {
-        var (dash, gap) = Leitlinie(seg);
-        AddDashed(seg, offset, station, into, PaintType.WhiteDashed, White, LineWidth, dash, gap, tile);
+        var (dash, gap) = Leitlinie(seg, rules);
+        AddDashed(seg, offset, station, into, PaintType.WhiteDashed, White, rules.LineWidth, dash, gap, tile);
     }
+
+    /// <summary>
+    /// A broken line's dash and gap under <paramref name="rules"/>: <see cref="Leitlinie(RoadSegment)"/> for the Swiss, the
+    /// set's town or country dashes otherwise (motorways keep their own).
+    /// </summary>
+    public static (float Dash, float Gap) Leitlinie(RoadSegment seg, MarkingRules rules) =>
+        rules.IsSwiss || RoadCrossSection.IsHighSpeed(seg.Class) ? Leitlinie(seg) : rules.Broken(seg.Attributes.Has(RoadAttrFlags.Urban));
 
     /// <summary>A dashed line along the segment, phased on its TLM line's metre so dashes run on across seams.</summary>
     public static void AddDashed(RoadSegment seg, float offset, double station, List<RoadPaint> into,

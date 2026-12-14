@@ -25,13 +25,20 @@ public sealed class FrameUnits : IUnits
     private readonly int _level;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<TileId, (double West, double North, double Spacing)> _boxes = new();
 
-    public FrameUnits(WorkFrame frame, Func<CubeKey, LeafTransform> transform, int level = 14)
+    private readonly Func<CubeKey, RulesProfileId>? _profiles;
+
+    /// <param name="profiles">Each leaf's stored rules profile (#2216, the region's leaf heads); null, Switzerland's everywhere.</param>
+    public FrameUnits(WorkFrame frame, Func<CubeKey, LeafTransform> transform, int level = 14, Func<CubeKey, RulesProfileId>? profiles = null)
     {
         if (level > 14) throw new ArgumentOutOfRangeException(nameof(level), "a TileId names leaves up to level 14");
         _frame = frame;
         _transform = transform;
         _level = level;
+        _profiles = profiles;
     }
+
+    /// <summary>The leaf's stored profile (#2216).</summary>
+    public RulesProfile Rules(TileId id) => _profiles is { } p ? RulesProfile.Of(p(Leaf(id))) : RulesProfile.Switzerland;
 
     public WorkFrame Frame => _frame;
 

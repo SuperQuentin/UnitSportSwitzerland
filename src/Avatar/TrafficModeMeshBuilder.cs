@@ -292,6 +292,17 @@ public static class TrafficModeMeshBuilder
             yield return ($"Tram, {Liveries[i].Name}", () => Tram(livery, [9f, 7f, 9f]));
         }
         yield return ("Tram section, front cab", () => WithLamps(TramSection(0, 9f, true, false, false, false)));
+        // a timetabled tram's signs (#2070): a real trip's line and destination, a long one, on both consists
+        foreach (var (number, destination, lengths) in new[] { ("12", "Thônex, Moillesulaz", new[] { 9f, 7f, 9f }),
+            ("18", "Grand-Lancy, Palettes", new[] { 8.6f, 6.4f, 8.6f, 6.4f, 8.6f }) })
+            yield return ($"Tram, signs: {number} {destination}", () =>
+            {
+                var root = Tram(1, lengths);
+                var head = root.GetChild<Node3D>(0);
+                var tail = root.GetChild<Node3D>(root.GetChildCount() - 1);
+                TrafficBusMeshBuilder.TramSigns(head, lengths[0], tail, lengths[^1], number, destination);
+                return root;
+            });
 
         static Node3D Tram(int livery, float[] lengths)
         {

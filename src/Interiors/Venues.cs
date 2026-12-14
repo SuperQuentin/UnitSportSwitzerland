@@ -44,7 +44,18 @@ public static class Venues
     }
     private static Index? _override;
 
-    private static Index Current => _override ?? Loaded.Value;
+    private static Index Current => _override ?? _withRegion ?? Loaded.Value;
+
+    /// <summary>
+    /// The embedded list and a region's own (#2229: <c>venues.tsv.gz</c> beside a region's leaves, every row by latitude and
+    /// longitude), appended after the embedded rows so their indices stay. Matched on the leaves only (<see cref="Contained"/>).
+    /// Set before the region's tiles are read, on every peer alike; null drops it.
+    /// </summary>
+    public static IReadOnlyList<VenueRecord>? Region
+    {
+        set => _withRegion = value is not { Count: > 0 } ? null : new Index(Loaded.Value.Rows.Concat(value.Where(r => r.Geo != null)).ToList());
+    }
+    private static Index? _withRegion;
 
     public static VenueRecord At(int venue) => Current.Rows[venue];
 
@@ -141,6 +152,21 @@ public static class Venues
         var id = tile.Id;
         var found = new List<(int, int)>();
         var near = new List<(int Venue, float X, float Z)>();
+        // a leaf's stand-in (#2229): the rows by latitude and longitude on the leaf and round it, in the stand-in's frame
+        if (Terrain.Leaves.LeafStandIn.TryLeaf(id, out var leaf))
+        {
+            foreach (var key in leaf.Neighbours().Prepend(leaf))
+            {
+                if (!index.ByLeaf.TryGetValue(key, out var cell)) continue;
+                foreach (int v in cell)
+                {
+                    var (x, _, z) = Core.GlobalPos.FromEcef(index.Rows[v].Geo!.Value.ToEcef()).InTile(id);
+                    if (x < -Reach || x > ChunkFormat.TileSizeM + Reach || z < -Reach || z > ChunkFormat.TileSizeM + Reach) continue;
+                    near.Add((v, (float)x, (float)z));
+                }
+            }
+            return Within(tile, near, found);
+        }
         // the tile and the eight round it, in the tile's own frame (x east, z south; #1443)
         for (int dx = -1; dx <= 1; dx++)
             for (int dz = 1; dz >= -1; dz--)
@@ -155,6 +181,12 @@ public static class Venues
                     near.Add((v, (float)x, (float)z));
                 }
             }
+        return Within(tile, near, found);
+    }
+
+    /// <summary>Which solid of the tile covers each point near it (in the tile's frame), in list order.</summary>
+    internal static List<(int Venue, int Building)> Within(BuildingTile tile, List<(int Venue, float X, float Z)> near, List<(int, int)> found)
+    {
         if (near.Count == 0) return found;
         near.Sort((a, b) => a.Venue.CompareTo(b.Venue));
 
@@ -209,11 +241,17 @@ public static class Venues
         /// <summary>Venue indices by the kilometre tile holding their point.</summary>
         public readonly Dictionary<(int E, int N), int[]> ByTile;
 
+        /// <summary>The rows by latitude and longitude (a region's, #2229), by the leaf holding their point.</summary>
+        public readonly Dictionary<CubeKey, int[]> ByLeaf;
+
         public Index(List<VenueRecord> rows)
         {
             Rows = rows;
-            ByTile = Enumerable.Range(0, rows.Count)
+            ByTile = Enumerable.Range(0, rows.Count).Where(i => rows[i].Geo == null)
                 .GroupBy(i => { var t = TileId.FromLv95(rows[i].E, rows[i].N); return (t.E, t.N); })
+                .ToDictionary(g => g.Key, g => g.ToArray());
+            ByLeaf = Enumerable.Range(0, rows.Count).Where(i => rows[i].Geo != null)
+                .GroupBy(i => CubeKey.FromLatLon(rows[i].Geo!.Value.Lat, rows[i].Geo!.Value.Lon, Core.CelestialBody.EarthLeafLevel))
                 .ToDictionary(g => g.Key, g => g.ToArray());
         }
     }

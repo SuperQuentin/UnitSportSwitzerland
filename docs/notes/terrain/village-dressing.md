@@ -1,0 +1,136 @@
+# Village dressing (#2267, Street life S10)
+
+Villages read as villages from the lane: gardens, frontages, woodpiles, farmyards and the church square, laid per tile in the
+chunk build from the tile's own buildings, doors and roads.
+
+## Where it runs
+
+- `src/Terrain/Village/`: `VillageSense` (settlement from S1's class, region), `VillagePlan` (the pure plan), `VillagePieces` (meshes and
+  collision boxes), `VillageBuilder` (the chunk build's call, the canton lookup, the farms' tractors), `VillageShowcase` (model
+  viewer, category "Village"), `VillageSurvey` (`--villagesurvey`).
+- `ChunkManager.StartBuild` calls `VillageBuilder.Build` after the doors are known (`doors`, or the collision build's
+  `linkDoors`). The mesh is cut into 4 x 4 cells of 250 m (by where each piece stands), each its own `ChunkNode.SetVillage`
+  instance with the prop material, drawn to `VillageBuilder.DrawToM` (300 m) plus the cell's half diagonal from its middle;
+  near field only (stride <= `MaxHoleStride`). One tile-wide instance does not work: Godot measures a visibility range to the
+  instance's middle, up to 700 m from a piece at the tile's edge, so the first cut drew nothing near a tile's corner. The solid pieces' faces join `siteFaces`, so a
+  collision build makes them wherever it runs: the dedicated server's round bots too (`bots/server-collision`).
+- A pure function of the tile (buildings, their plan boxes from `BuildingTypes`, the main doors, the road tile, the drawn ground,
+  the canton): every peer lays the same pieces, no new format and no region rebuild. It is not baked into tiles because it
+  follows the doors, which are themselves computed at runtime.
+- `--novillage` turns it off (before/after shots, frame-time comparisons).
+- Not on earth leaves yet (`EarthWorld.Furnish` and the collision patches): a follow-up.
+
+## The settlement (S1's class, #2285)
+
+`VillageSense.Of(map, at)` reads S1's `SettlementMap` (`docs/notes/world/settlement-class.md`). The map's 25 m cells are far
+finer than a village, so it votes over the 7 x 7 cells round the point (175 m), not the one cell:
+
+- **town**: at least 4 cells of city residential, centre or old town, and more than half the window's built cells
+  (open country left out). Nothing is laid.
+- **village**: else, from 3 cells of village, mountain village, suburb or town. Suburbs count as villages: their villas have
+  the hedges and fences.
+- **open**: else (hamlets and fields).
+
+Open and village differ only in the church square (villages only) and bridge flagpoles (#2278). So the one change a player sees
+at an edge is town against the rest, and the vote keeps it from flipping house by house. Measured against the old count
+(±300 m, 420 buildings) on D: tiles:
+- Geneva's and Lausanne's houses in the centre and old town were "village" by count and are town now;
+- Riddes' villa quarter (suburb) stays dressed;
+- Jussy and the Ovronnaz chalets are unchanged;
+- part of 2508_1143, a residential core S1 classes as city residential, is now left alone.
+
+Only houses, farm buildings and churches are dressed: a town's blocks of flats never get a garden, whatever the class says. So a
+villa suburb reads as a village and gets hedges and fences, which is what a Swiss villa suburb has. On the 626 D: tiles most
+building tiles read as village; a city centre reads as town.
+
+## Regions
+
+`VillageSense.RegionOf(canton, tile, ground)`:
+
+- Valais: VS.
+- Jura: JU and NE; also VD, BE, SO, BL and AG north-west of a line from Vallorbe to Aarau and above 650 m (so the Plateau towns
+  at the Jura's foot stay Plateau).
+- Plateau: everything else.
+
+S11 (mountain villages) will add its own. What the region changes:
+
+- the frontage mix (`FrontKind`): no picket fences or railings on walls in the Valais (dry-stone walls, larch rail fences,
+  some hedges), dry-stone walls first in the Jura, hedges and pickets first on the Plateau;
+- the woodpile share (Valais 60 %, Jura 45 %, Plateau 30 %);
+- a farm's frontage: rail fences on the Plateau, the region's mix elsewhere.
+
+## The plan, per house
+
+1. **Frontage.**
+   - The fence line is found by sphere-tracing from the main door outward until the carriageway's edge is 1.6 m away
+     (`FenceToRoad`).
+   - None if the door is under 2.5 m from the edge (a house at the street), or no edge comes within 25 m.
+   - The line turns to the street's own direction where that is close to the door's facade.
+   - It runs each way from a gate gap (1.2 m; 3.5 m for a farm yard) and stops at:
+     - the plot's edge: the Voronoi midpoint to the next house, sheds and garages having no plot;
+     - another building's box;
+     - the carriageway;
+     - the tile's edge;
+     - 14 m.
+   - It is cut into pieces of at most 2.5 m (hedges and walls 4 m), each standing on its own ground.
+   - The type is by region and the building's hash; 10-15 % of houses have none.
+2. **Garden**, on free (1 m from buildings, 3 m from the carriageway), level (0.7 m), in-plot spots beside and behind the house:
+   - a 3 x 4.5 m vegetable patch (45 %);
+   - one to three fruit trees (60 %);
+   - a laundry line (20 %).
+3. **Walls.**
+   - A woodpile against a side wall (the regional share).
+   - A bench beside the door (30 %).
+   - A flag beside the door (12 %): the Swiss flag, or the canton's for 40 % of them (`CantonFlags`, shared with the castles).
+4. **Farm building:**
+   - a tractor spot 7 m out from the barn door (55 %, see below);
+   - the yard's frontage;
+   - three to six round bales along a side wall, wrapped or straw, a third standing on end;
+   - a woodpile against the house end;
+   - sometimes a flag.
+5. **Village church** (sacral, in a village): a granite trough fountain with its stock and spout 6-14 m out from the door, and a
+   linden 7 m beside it. There is no fountain data in the pipeline, so this is the village's fountain; S6 (sidewalk clutter)
+   skips fountains.
+
+## Tractors
+
+`DormantVehicles.Farms` is the fleet's farm provider:
+
+- It runs on tiles with a farm building outside towns (`VillageBuilder.HasFarm`).
+- It reads the grid and computes the farm buildings' own footprints (the same main door `ComputeDoors` gives the chunk build),
+  then parks a farm tractor of the catalogue at the plan's `Tractor` spot, facing the barn.
+- The slot is named `farm{E}_{N}_{index}`, ordinal 0.
+- It is woken, driven and collided like any dormant vehicle.
+
+## Collision
+
+Boxes where a player walks or drives into them:
+
+- fences, hedges, walls, gate posts;
+- woodpiles, bales;
+- the fountain and its stock;
+- benches, fruit-tree trunks, the linden's trunk, laundry posts.
+
+Not collided: vegetable patches and flags (walked through). The faces go through `ChunkNode.SplitByCell` like a site's shell.
+
+## Cost (626 D: tiles, `--villagesurvey`)
+
+- Pieces: 276k on 581 tiles. Hedges 52k, pickets 52k, fruit trees 36k, rail fences 28k, gates 26k.
+- Plan: 39 ms a tile on a worker thread. The doors are the chunk build's own and are not counted.
+- Draw: 11 ms.
+- The densest villa-suburb tiles are worst: about 200k vertices and 32k collision triangles, plan 60 ms, draw 35 ms.
+- First cut, before the doors were shared and the pieces trimmed: plan 111 ms (worst 762), 770k vertices worst.
+- What made it cheap:
+  - The road index lists a piece only in cells within 10 m of it.
+  - The walk toward the street is sphere-traced (it used 0.25 m steps).
+  - Pickets, rails and slats are quads, not boxes.
+  - Fruit and beans are crossed quads.
+  - The woodpile's log ends sit on a 0.34 m grid.
+
+## Checks
+
+- `VillageDressingTests` (unit): a village street's fences and gates, frontages stopping halfway, a house at the street, a town
+  left alone, the church square, determinism, regions, which pieces collide.
+- `--villagesurvey [--tiles ...] [--villagedump]`: real tiles, per tile and in all; the dump prints fountain, bale and tractor
+  positions for cameras.
+- Before/after shots: `--novillage`.

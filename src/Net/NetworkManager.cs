@@ -12,9 +12,12 @@ public partial class NetworkManager : Node
     /// <summary>
     /// A peer is dropped only after this long without an answer (ENet's default, ~5 s, cut off
     /// a Quest whose first draw of a city compiled its shaders for 5 s, #1112), and always by
-    /// <see cref="StallMaxMs"/>. A clean quit says goodbye and is not delayed by either.
+    /// <see cref="StallMaxMs"/>. A clean quit says goodbye and is not delayed by either. The most
+    /// was 30 s until a phone joining froze 25 s and then a few more slow frames (#2137, Mono
+    /// compiling the local player's largest methods): 60 s rides out such a join; a peer that
+    /// vanished without a goodbye (a crash, a lost network) lingers that long.
     /// </summary>
-    public const int StallMinMs = 15000, StallMaxMs = 30000;
+    public const int StallMinMs = 15000, StallMaxMs = 60000;
 
     /// <summary>Gives a connected peer <see cref="StallMinMs"/> before ENet gives up on it.</summary>
     private static void TolerateStalls(ENetMultiplayerPeer enet, int peerId) =>

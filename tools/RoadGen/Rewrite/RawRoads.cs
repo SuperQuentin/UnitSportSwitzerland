@@ -33,18 +33,25 @@ public static class RawRoads
 
         string keysPath = KeysPath(rawDir, tile.Id);
         if (keys is null) { File.Delete(keysPath); return; }
-        var lines = keys.Select(k => k is { } key
-            ? string.Create(CultureInfo.InvariantCulture, $"{key.Uuid}\t{key.Part}\t{key.FromM:F2}")
-            : "-");
-        File.WriteAllText(keysPath, string.Join('\n', lines) + "\n");
+        File.WriteAllText(keysPath, KeysText(keys));
     }
+
+    /// <summary>A <c>.keys</c> file's text, a line per segment (#2069: an in-memory region keeps it, read back by <see cref="ParseKeys"/>).</summary>
+    public static string KeysText(IReadOnlyList<Key?> keys) => string.Join('\n', keys.Select(k => k is { } key
+        ? string.Create(CultureInfo.InvariantCulture, $"{key.Uuid}\t{key.Part}\t{key.FromM:F2}")
+        : "-")) + "\n";
 
     /// <summary>Keys aligned with the raw tile's segments, or null when there is no key file.</summary>
     public static Key?[]? ReadKeys(string rawDir, TileId id, int segmentCount)
     {
         string path = KeysPath(rawDir, id);
         if (!File.Exists(path)) return null;
-        var lines = File.ReadAllLines(path);
+        return ParseKeys(File.ReadAllLines(path), segmentCount);
+    }
+
+    /// <summary>The keys in a <c>.keys</c> file's lines, or null when they do not match the tile's segments.</summary>
+    public static Key?[]? ParseKeys(string[] lines, int segmentCount)
+    {
         if (lines.Length != segmentCount) return null;   // stale: written for another tile version
         var keys = new Key?[segmentCount];
         for (int i = 0; i < lines.Length; i++)

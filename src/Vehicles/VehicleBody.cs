@@ -229,6 +229,8 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
         Velocity = s.Velocity;
         // parked in a hold (#418, VehicleBody.Hold.cs): carried, no physics of its own
         BeginHold(s);
+        // a parked train (#2135, VehicleBody.Train.cs): rail-locked, asleep for good
+        BeginTrain(s);
 
         var box = Ride.ParkedBox;
         // a ship's hull as drawn (#378), else the box
@@ -298,12 +300,14 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
             _visual = Ride.BuildParkedVisual((int)Math.Max(1, Owner));
             _visual.Name = "Visual";
             AddChild(_visual);
+            TrainBoxesOff();
             if (Multiplayer.MultiplayerPeer is not (null or OfflineMultiplayerPeer) && !Multiplayer.IsServer()) FadeAtRange(_visual);
             // parked near music (#734): the body bounces on its springs, the wheels and the collider stay
             if (_visual is Items.IBeatReactive reactive) Items.BeatField.Add(reactive, _visual);
             else if (_visual.FindChildren("*", "", true, false).OfType<Items.IBeatReactive>().FirstOrDefault() is { } inner)
                 Items.BeatField.Add(inner, _visual);
-            Hurtbox.Fit(_visual);
+            // (a train's cars are top-level sections, posed on the track: no one box round the frame)
+            if (Ride is not Train) Hurtbox.Fit(_visual);
             if (Ride is Helicopter or Plane or Airliner or IEngined)
             {
                 var profile = Ride is IEngined parked ? parked.Sound
@@ -311,6 +315,14 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
                 _engineSound = new EngineSynth(profile, spatial: true, seed: (int)Math.Max(1, Owner));
                 AddChild(_engineSound);
             }
+        }
+        else if (Ride is Train)
+        {
+            // a parked train (#2135) headless too: its cars are its collision, posed on the track wherever there are rails
+            _visual = Ride.BuildParkedVisual(1);
+            _visual.Name = "Visual";
+            AddChild(_visual);
+            TrainBoxesOff();
         }
         else if (Ride is Truck or ParkedTrailer or Boat or Airliner { Walkable: true })
         {
@@ -390,6 +402,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
         Visible = false;
         SetPhysicsProcess(false);
         RemoveFromGroup(Group);
+        RetireTrain();
     }
 
     /// <summary>What this vehicle is right now, for handing it to a driver.</summary>
@@ -413,7 +426,9 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
             : Ride is IBed { HasBed: true } bed ? bed.FlagsWithBed(_initial.Flags, BedLoad) : _initial.Flags, _initial.Load,
         _initial.Radio, _initial.Cd,
         // in a hold (#418): its carrier now (it may have changed hands since it was parked) and its spot
-        HoldPlace.Key, HoldPlace.Section, HoldPlace.Pos, HoldPlace.Yaw, _initial.Oid);
+        HoldPlace.Key, HoldPlace.Section, HoldPlace.Pos, HoldPlace.Yaw, _initial.Oid,
+        // a parked train never moves (#2135): its place on the track as it was parked
+        _initial.Track, _initial.TrackArc);
 
     /// <summary>Which vehicle this is to the object containers (#689); 0 = not persisted.</summary>
     public long Oid => _initial.Oid;
@@ -456,14 +471,19 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
     public override void _PhysicsProcess(double delta)
     {
         // a parked bus: people walking in it or up to its doors do not shove it (#162)
-        if (Ride.Walkable) FootPlayer.WatchGuests(this, Ride, _guests, new PhysicsBody3D[] { this }, k => k == 0 ? Visual ?? this : Visual?.GetNodeOrNull<Node3D>($"Section{k}"));
+        // (a parked train's cars are kinematic and never shoved: nothing to watch, #2135)
+        if (Ride.Walkable && Ride is not Train) FootPlayer.WatchGuests(this, Ride, _guests, new PhysicsBody3D[] { this }, k => k == 0 ? Visual ?? this : Visual?.GetNodeOrNull<Node3D>($"Section{k}"));
         float dt = (float)delta;
         _life += dt;
         ReleaseIgnored();
+        // a parked train is rail-locked (#2135): no physics at all, whatever would wake it
+        if (Ride is Train) return;
         // airstairs in the way of an aircraft taxiing off are shoved clear, asleep or not (#417)
         if (Ride is Airstairs) PushAirstairs(dt);
         // in a UFO's tractor beam (#861, VehicleBody.Beam.cs): the beam moves it
         if (BeamHolding(dt)) return;
+        // a transit vehicle's pilot on the server (#2105, VehicleBody.Transit.cs): the pilot moves it
+        if (PilotHolding(dt)) return;
         if (_asleep || _inHold) return;
 
         // Parked in a garage or a barn: down where the interiors are, on a floor that is only there
@@ -668,6 +688,8 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
         // in a hold (#418): where the carrier is drawn now, before anything is drawn from it
         if (_inHold && !Wrecked) FollowCarrier(dt);
         if (RestingFar()) return;
+        // a parked train's cars on the track (#2135), on change only
+        if (Ride is Train) StandTrain(dt);
 
         // airstairs: posed where they stand, the platform at the sill they are docked at (#417)
         if (Ride is Airstairs stairs) StandAirstairs(stairs, dt);

@@ -176,6 +176,30 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
 
 - Sourced by the runner, usable by any script: `guard_wait_ram <GB>`, `guard_lock`/`guard_unlock`,
   `guard_run <timeout_s> <log> cmd...`. Windows (Git Bash) and Linux.
+- **Auto lock (Dec 12 2026)**: a `guard_run` whose command names a Godot binary takes a heavy-run slot for
+  its script (owner `$$`, shared by that script's sibling runs, freed when the script exits) unless one is
+  held already (`guard_lock`, `GUARD_LOCK_HELD`) or `GUARD_AUTO_LOCK=0` (`tools/test.sh` sets it: it admits
+  its own jobs). Before, scripts calling `guard_run` without `guard_lock` (earthcheck, shot queues, probes)
+  ran beside locked checks; with ~10 sessions on 16 GB a two-client check died at the RAM floor 14 times.
+  A Godot started by hand, outside `guard_run`, still takes no slot: wrap it in `guard_lock`.
+- **Fair queue (#2280, Dec 13 2026)**: `guard_lock` and the auto lock wait in a first-come, first-served queue.
+  A waiter drops a ticket in `$TEMP/unitsport-heavy.queue/<ns time>-<pid>` and takes a free slot only when fewer
+  live tickets are older than its own than there are free slots, so a loop that releases and retakes at once gets
+  a new ticket behind everyone waiting (one such loop once won three releases in a row from a waiter of 4 h). A
+  ticket whose PID is gone or that no poll touched for `GUARD_STALE` s is removed by the next waiter. Code sourced
+  before the change leaves no ticket and races as before. **Re-entrant**: a slot held by this process or a parent
+  (walked through `/proc/<pid>/ppid`) counts as held: a script holding the lock that runs `tools/refshots.sh` or
+  `tools/test.sh` no longer waits on itself (53 slot minutes lost); the child owns nothing and its `guard_unlock`
+  does nothing. The auto lock holds **2700 s at most** (`GUARD_AUTO_HOLD` only lowers it). `bash tools/lib/guard.sh
+  status` (or `tools/test.sh lock`) prints the holders, then the queue in order. `tools/lib/guard_queue_test.sh`
+  checks it all (~40 s, a private lock).
+- **A slot's runs die with it (#2280, Dec 14 2026)**: `guard_run`'s timeout kills the whole Windows tree (every
+  `/proc/<pid>/winpid` read first, leaves first, `taskkill /T` each: a Godot behind `env ... | tee` ran 1h40 past
+  its timeout), and `guard_unlock` and a slot lost past its max kill the Godots the holder still runs. **RAM before
+  the launch**: holding a slot, the first `guard_run` of the hold waits up to `GUARD_NEED_WAIT` (600) s for
+  `GUARD_NEED_MB` (4000) free, the slot kept, and returns 75 unstarted if it never comes (runs waited 85 min for
+  the slot, then died at startup on the RAM floor). `tools/test.sh` sets `GUARD_NEED_MB=0` (it admits by RAM
+  itself). `tools/lib/guard_killtree_test.sh` (~50 s, a fake Godot, a private lock).
 - Free RAM: `/proc/meminfo` (`MemAvailable` on Linux; in Git Bash `MemFree` is Windows' free
   physical memory, read in ~30 ms), PowerShell only as a fallback. A check never measured waits for
   `TEST_RAM_GB` (3) in the quick tier, `TEST_HEAVY_RAM_GB` (6) in tiers 2/3; a measured one for its last

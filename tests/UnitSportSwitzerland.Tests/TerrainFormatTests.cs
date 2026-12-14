@@ -11,6 +11,25 @@ public class TerrainFormatTests
 {
     private static readonly TileId Id = new(2579, 1109);
 
+    private static string IndexJson(int version, double e, double n) =>
+        new TerrainManifest { FormatVersion = version, SuggestedOriginLv95 = new Lv95Point { E = e, N = n } }.ToJson();
+
+    [Fact]
+    public void Cached_index_of_another_origin_leaves_the_height_format_alone()
+    {
+        ChunkFormat.Use(2);
+        try
+        {
+            Assert.Null(TerrainManifest.ReadForOrigin(IndexJson(3, 2600000, 1200000), 2579000, 1109000));
+            Assert.Equal(2, ChunkFormat.Version);
+
+            var same = TerrainManifest.ReadForOrigin(IndexJson(3, 2579000, 1109000), 2579000, 1109000);
+            Assert.NotNull(same);
+            Assert.Equal(3, ChunkFormat.Version);
+        }
+        finally { ChunkFormat.Use(2); }
+    }
+
     private static ushort[] RandomHeights(int size, int seed)
     {
         var rng = new Random(seed);

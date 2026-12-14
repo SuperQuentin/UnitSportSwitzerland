@@ -40,6 +40,12 @@ public sealed class Paths
     public string GwrDir => Path.Combine(Data, "gwr");
     public string RoutesDir => Path.Combine(Data, "routes");
     public string OsmDir => Path.Combine(Data, "osm");
+    /// <summary>The Swiss GTFS timetable (#2064, opentransportdata.swiss, no account): <c>gtfs_fp{year}_{date}.zip</c>.</summary>
+    public string GtfsDir => Path.Combine(Data, "gtfs");
+    /// <summary>The newest GTFS zip here, or null.</summary>
+    public string? GtfsZip => Directory.Exists(GtfsDir)
+        ? Directory.EnumerateFiles(GtfsDir, "gtfs_fp*.zip").OrderByDescending(f => f, StringComparer.Ordinal).FirstOrDefault()
+        : null;
     public string LwbDir => Path.Combine(Data, "lwb");
     /// <summary>swissBATHY3D lake zips (#298, <c>swiss_data.py swissbathy3d</c>); without them every bed is synthetic.</summary>
     public string BathyDir => Path.Combine(Data, "bathy3d");

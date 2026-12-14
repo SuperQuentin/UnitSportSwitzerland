@@ -393,6 +393,11 @@ public static class StyleKit
         if (GameSettings.Lean && path.Replace(".gdshader", "_standalone.gdshader") is var standalone
             && ResourceLoader.Exists(standalone))
             path = standalone;
+        // a phone's own variant where a style has one (#2159): Cartoon's full building shader does not link on an
+        // Adreno 630's driver, and the error it raised on a worker thread could hang the game
+        else if (Core.Platform.IsMobile && path.Replace(".gdshader", "_mobile.gdshader") is var mobile
+            && ResourceLoader.Exists(mobile))
+            path = mobile;
         if (role == MaterialRole.Terrain && Core.CmdArgs.Has("--plainterrain")) path = "res://shaders/debug_plain_terrain.gdshader";
         if (role == MaterialRole.Terrain && Core.CmdArgs.Has("--litterrain")) path = "res://shaders/debug_lit_terrain.gdshader";
         if (role == MaterialRole.Terrain && Core.CmdArgs.Int("--terrainvariant") is int tv) path = $"res://shaders/debug_terrain_variant_{tv}.gdshader";

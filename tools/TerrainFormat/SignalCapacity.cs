@@ -125,7 +125,7 @@ public static class SignalCapacity
                 {
                     if (plan.Groups[g].Kind != SignalGroupKind.Car || conflicts[g, h] != SignalPlan.Conflict.Permissive) continue;
                     var other = plan.Groups[h];
-                    if (other.Kind is SignalGroupKind.Car or SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow or SignalGroupKind.Tram)
+                    if (other.Kind is SignalGroupKind.Car or SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow or SignalGroupKind.Transit)
                     {
                         if (turn != SignalMoves.Left) continue;
                         toCars = true;
@@ -155,7 +155,7 @@ public static class SignalCapacity
         {
             bool own = bikeArms.Contains(from);
             if (own != (plan.Groups[groups[0]].Kind == SignalGroupKind.Bike)) continue;
-            if (!own && plan.Groups[groups[0]].Kind is SignalGroupKind.Pedestrian or SignalGroupKind.Tram or SignalGroupKind.Flasher) continue;
+            if (!own && plan.Groups[groups[0]].Kind is SignalGroupKind.Pedestrian or SignalGroupKind.Transit or SignalGroupKind.Flasher) continue;
             var lanes = lanesOf(from) ?? [];
             float n = LanesFor(lanes, ApproachLaneKind.Bike, turn, ArmMoves(plan, from, ApproachLaneKind.Bike));
             if (n <= 0f && own) n = 1f;   // a separated path round the corner

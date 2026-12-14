@@ -620,6 +620,8 @@ public static class PriorityPlanner
         public int MainWithSideRoad, YieldingArms, YieldNoApproach, TeethRows, Teeth, NoTeethUnpaved, CentreLines, Guides, NearEndsJoined;
         public readonly SortedDictionary<string, int> Placed = new(StringComparer.Ordinal);
         public readonly SortedDictionary<string, int> Rejected = new(StringComparer.Ordinal);
+        /// <summary>The control beyond the priority plan (#2231).</summary>
+        public readonly ControlPlanner.Stats Controls = new();
 
         public void Reject(PointPropType type, string why) =>
             Rejected[$"{type} {why}"] = Rejected.GetValueOrDefault($"{type} {why}") + 1;
@@ -636,6 +638,7 @@ public static class PriorityPlanner
             sb.Append(c, $"with a yielding road {MainWithSideRoad:N0}, traffic lights {Kinds[(int)Kind.Signal]:N0}, roundabout {Kinds[(int)Kind.Roundabout]:N0}, right-before-left {Kinds[(int)Kind.RightBeforeLeft]:N0}, ");
             sb.Append(c, $"equal ranks {Kinds[(int)Kind.Unresolved]:N0}, motorway/ramp {Kinds[(int)Kind.HighSpeed]:N0}, ");
             sb.Append(c, $"one car road {Kinds[(int)Kind.Minor]:N0}, no road {Kinds[(int)Kind.NotRoad]:N0}\n");
+            sb.Append(Controls.Format());
             sb.Append(c, $"      yielding arms {YieldingArms:N0} (+{YieldNoApproach:N0} one-way away), Wartelinien {TeethRows:N0} ({Teeth:N0} teeth), unpaved no teeth {NoTeethUnpaved:N0}, main centre lines {CentreLines:N0} and {Guides:N0} edge guide lines, near ends joined {NearEndsJoined:N0}\n");
             sb.Append("      signs placed ");
             sb.Append(string.Join(", ", Placed.Select(kv => $"{kv.Key} {kv.Value:N0}")));

@@ -7,7 +7,7 @@ namespace UnitSport.Adventure.Navigation;
 /// <summary>
 /// The navigation plan's models (#1226), each built once (<c>general/no-mesh-rebuild-per-frame</c>), vertex-coloured
 /// boxes with the origin at the foot: the four travel signs (the SBB pole with its clock and blue board, the yellow
-/// PostAuto stop sign with the horn, a lake landing's board, a ropeway station's board), each lit (unlocked) and dark
+/// PostAuto stop pole with the horn (the stop furniture family's, #2071), a lake landing's board, a ropeway station's board), each lit (unlocked) and dark
 /// (locked), drawn as <see cref="MultiMesh"/> instances by <see cref="TravelSigns"/>; and the guide's ground chevron
 /// (<see cref="GuideArrow"/>), amber with a dark outline so it reads on snow, grass and asphalt.
 /// </summary>
@@ -57,24 +57,8 @@ public static class NavMeshBuilder
         PoiMarkerMeshBuilder.Box(st, new Vector3(0, 0.03f, 0), new Vector3(0.4f, 0.06f, 0.4f), Grey);
     });
 
-    /// <summary>The PostAuto stop: a yellow plate with the black horn, a "H" timetable box under it.</summary>
-    private static ArrayMesh PostAuto(bool lit) => PoiMarkerMeshBuilder.Build(st =>
-    {
-        var plate = lit ? PostYellow : new Color(0.45f, 0.38f, 0.12f);
-        // the pole behind the plate, 5 mm clear of it
-        PoiMarkerMeshBuilder.Box(st, new Vector3(0, 1.3f, -0.05f), new Vector3(0.08f, 2.6f, 0.04f), Grey);
-        PoiMarkerMeshBuilder.Box(st, new Vector3(0, 2.4f, 0), new Vector3(0.6f, 0.45f, 0.05f), plate);
-        // the horn: a bell and a looped tube, in black on the face
-        // (each part stands 1 cm proud of the plate and clear of the next: no shared faces, no z-fight)
-        foreach (float z in new[] { 0.036f })
-        {
-            PoiMarkerMeshBuilder.Box(st, new Vector3(-0.125f, 2.4f, z), new Vector3(0.21f, 0.05f, 0.01f), Black);
-            PoiMarkerMeshBuilder.Box(st, new Vector3(0.0575f, 2.4f, z), new Vector3(0.055f, 0.16f, 0.01f), Black);
-            PoiMarkerMeshBuilder.Box(st, new Vector3(0.145f, 2.4f, z), new Vector3(0.1f, 0.24f, 0.01f), Black);
-        }
-        PoiMarkerMeshBuilder.Box(st, new Vector3(0, 1.75f, 0.07f), new Vector3(0.36f, 0.5f, 0.04f), lit ? White : Grey);
-        PoiMarkerMeshBuilder.Box(st, new Vector3(0, 0.03f, 0), new Vector3(0.3f, 0.06f, 0.3f), Grey);
-    });
+    /// <summary>The PostAuto stop: the stop furniture family's PostAuto pole (#2071), its plate and timetable case dimmed when locked.</summary>
+    private static ArrayMesh PostAuto(bool lit) => Terrain.StopFurniture.Mesh(Terrain.Format.StopPiece.PostAutoPole, lit);
 
     /// <summary>A lake landing: two posts and a wide blue board with a white wave.</summary>
     private static ArrayMesh Landing(bool lit) => PoiMarkerMeshBuilder.Build(st =>

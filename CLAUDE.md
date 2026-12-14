@@ -18,7 +18,7 @@ occasions, adventure, core, ui, xr, styles, farming, general. New knowledge goes
 `headless-exit-139` (read the RESULT line), `godot-exe`, `graphify` (optional),
 `worktrees` (main checkout stays on `main`), `local-release` (`tools/release.sh` builds and uploads a release, run by hand),
 `build-features` (`UNITSPORT_FEATURES`: an export leaves out the dev tools it does not list, e.g. the trailer studio; `#if TRAILER` at its call sites; the editor has all),
-`release-on-merge` (a merged PR releases on GitHub Actions; bursts coalesce into one release, at most one an hour),
+`release-on-merge` (**off since Nov 29 2026**, owner's account billing-locked: release by hand with `tools/release.sh` or `gh workflow run Release`),
 `feature-clips` (`/clip`, `tools/record-clip.sh`: GIFs of a feature, shown in the next release),
 `linux-deploy` (`tools/deploy-linux.sh` builds and deploys the Linux server over SSH; the earth leaves, and the D2 protocol 96 runbook),
 `twoclient-checks` (server + two-client `tools/*check.sh` go through `tools/lib/twoclient.sh`),

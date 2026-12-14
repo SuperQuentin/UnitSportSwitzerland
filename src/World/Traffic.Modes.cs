@@ -30,6 +30,12 @@ public partial class Traffic
     {
         /// <summary>The view's place the build was made around, in <see cref="Origin"/>'s frame; null: the middle of the near tiles (LV95).</summary>
         public Vector3? Around { get; init; }
+
+        /// <summary>
+        /// S1's settlement class at a point of <see cref="Origin"/>'s frame (#2252, #2285), null where no map was read (a leaf,
+        /// a tile with no buildings file): the walkers' busy-ness by place (<see cref="WalkerPlaces"/>).
+        /// </summary>
+        public Func<Vector3, SettlementClass?>? PlaceAt { get; init; }
     }
 
     /// <summary>The walkers', riders' and trams' graphs (#1060); null until their mode is wanted and its builder returns one.</summary>
@@ -53,7 +59,7 @@ public partial class Traffic
         if (GeneratorsOnly) return _endpointModes;
         var s = GameSettings.Current;
         return (s.TrafficWalkers > 0 ? Bit(MoverKind.Walker) : 0u) | (s.TrafficRiders > 0 ? Bit(MoverKind.Rider) : 0u)
-            | (s.Trams > 0 ? Bit(MoverKind.Tram) : 0u);
+            | (s.Trams > 0 || TramLines.Count > 0 ? Bit(MoverKind.Tram) : 0u);   // (#2070: a tram line's timetabled trams need the graph too)
     }
 
     /// <summary>The modes' graphs for one rebuild (on the worker thread): each wanted mode's builder, the others none.</summary>
@@ -119,6 +125,8 @@ public partial class Traffic
         /// <summary>A rider's rear wheel (#1134, as a car's rear axle): it trails the front at the wheelbase, the box laid between.</summary>
         public Vector3 Rear;
         public bool RearSet;
+        /// <summary>What draws it besides its body: a walker's people (#2253, <c>WalkerGroup</c>); null undrawn or for a rider.</summary>
+        public object? Visual;
 
         public SlowMover(MoverKind kind, AnimatableBody3D body, CollisionShape3D shape, Func<SlowMover, (LaneEdge, bool), (LaneEdge, bool)?> next)
         {
@@ -150,10 +158,19 @@ public partial class Traffic
     /// if any) and a collision box of <paramref name="size"/>, standing on the ground (its origin at the bottom, -Z forward like
     /// the cars). For a tram, one per section.
     /// </summary>
-    private AnimatableBody3D BoxUnit(MoverKind kind, Vector3 size, float drawn, out CollisionShape3D shape, Mesh body, Mesh? lamps = null)
+    private AnimatableBody3D BoxUnit(MoverKind kind, Vector3 size, float drawn, out CollisionShape3D shape, Mesh? body, Mesh? lamps = null)
     {
         var node = new AnimatableBody3D { SyncToPhysics = false, Name = kind.ToString() };
-        node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = body, MaterialOverride = _bodyMaterial, VisibilityRangeEnd = drawn }));
+        // undrawn (#2062 P1, the server's simulation): no mesh, and a shape that collides with nothing
+        if (!Drawn)
+        {
+            node.CollisionLayer = node.CollisionMask = 0;
+            shape = new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Position = new Vector3(0f, size.Y * 0.5f, 0f), Disabled = true };
+            node.AddChild(shape);
+            return node;
+        }
+        // (a walker's people are drawn by their own nodes, #2253: no body mesh)
+        if (body is not null) node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = body, MaterialOverride = _bodyMaterial, VisibilityRangeEnd = drawn }));
         if (lamps is not null) node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = lamps, MaterialOverride = _lampMaterial, VisibilityRangeEnd = drawn }));
         shape = new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Position = new Vector3(0f, size.Y * 0.5f, 0f) };
         node.AddChild(shape);
@@ -172,10 +189,12 @@ public partial class Traffic
         else
         {
             var look = LookOf(kind);
-            var body = BoxUnit(kind, look.Size, look.Drawn, out var shape, kind == MoverKind.Walker
-                ? Avatar.TrafficModeMeshBuilder.Walker(_rng.Next()) : Avatar.TrafficModeMeshBuilder.Rider(_rng.Next()));
+            // a walker is people (#2253: skinned figures, their own nodes), a rider its blocky bike (#1147); undrawn, neither
+            var body = BoxUnit(kind, look.Size, look.Drawn, out var shape, kind == MoverKind.Walker || !Drawn ? null
+                : Avatar.TrafficModeMeshBuilder.Rider(_rng.Next()));
             AddChild(body);
             m = new SlowMover(kind, body, shape, NextMover);
+            if (kind == MoverKind.Walker && Drawn) m.Visual = NewWalkerGroup(body);
         }
         m.Speed = m.Stuck = m.Wait = 0f;
         m.Holding = m.InLane = false;
@@ -191,6 +210,7 @@ public partial class Traffic
     {
         m.Body.Visible = false;
         m.Shape.SetDeferred(DisabledName, true);
+        UndressWalker(m);
         (m.Kind == MoverKind.Walker ? _walkerPool : _riderPool).Push(m);
     }
 
@@ -202,7 +222,10 @@ public partial class Traffic
     private void SpawnMover(MoverKind kind, LaneGraph graph, Vector3 focus, float minDist, float maxDist)
     {
         Func<LaneEdge, float> weight = kind == MoverKind.Walker ? WalkerWeight : RiderWeight;
-        if (graph.RandomSpot(_rng, focus, minDist, maxDist, weight) is not var (edge, arc)) return;
+        // a walker where its place is busy (#2253, WalkerPlaces), when its graph has places (the probe's own near graph has none)
+        var found = kind == MoverKind.Walker && WalkerPlaces.For(graph) is { } places ? PickWalkerSpot(graph, places, focus, minDist, maxDist)
+            : graph.RandomSpot(_rng, focus, minDist, maxDist, weight);
+        if (found is not var (edge, arc)) return;
         var (spot, _) = edge.Sample(arc);
         var list = MoversOf(kind);
         foreach (var o in list)
@@ -254,6 +277,10 @@ public partial class Traffic
 
     private readonly List<(LaneEdge Edge, bool Forward)> _nextOptions = new();
 
+    /// <summary>Legs grown through a recorded switch by its rules, and arrivals no leg of it matched (#2063 phase 4, <c>--trafficcheck --tracks</c>).</summary>
+    public int SwitchMoves { get; protected set; }
+    public int SwitchUnmatched { get; protected set; }
+
     /// <summary>
     /// The default way on at a junction of <paramref name="graph"/> (#1060): any edge leaving it but the one it came on, at random;
     /// at a dead end back the way it came (if that edge may be taken that way), else none (it stops: culled as stuck).
@@ -300,6 +327,7 @@ public partial class Traffic
             // at the end of its way (no leg on): gone in a few ticks; standing without waiting on purpose: stuck
             m.Stuck = ended ? m.Stuck + 5f : m.Speed < 0.1f && !m.Holding ? m.Stuck + dt : 0f;
         }
+        if (kind == MoverKind.Walker) DrawWalkers(dt);
         for (int i = list.Count - 1; i >= 0; i--)
         {
             var m = list[i];
@@ -324,6 +352,9 @@ public partial class Traffic
         foreach (var t in _trams)
             foreach (var u in t.Units) _byBody.Remove(u.GetInstanceId());
         _trams.Clear();
+        // the timetabled ones (#2070) were among them
+        _tramSet.Vehicles.Clear();
+        _tramSet.Live.Clear();
         _crossers.Clear();
     }
 
@@ -336,41 +367,73 @@ public partial class Traffic
     /// A tram of <paramref name="lengths"/>.Length box sections (#1060, each <see cref="TramLook"/>'s width and height, its own
     /// length, <paramref name="gap"/> m between them) with its head <paramref name="arc"/> m along <paramref name="edge"/>, going
     /// <paramref name="forward"/>, at <paramref name="cruise"/> m/s: a <see cref="Vehicle"/> like a train, its sections at fixed
-    /// offsets on one route. Added to the trams.
+    /// offsets on one route. Added to the trams. Its livery at random, or <paramref name="livery"/> (a line's, #2070). With
+    /// <paramref name="model"/> (a timetabled tram, #2071) drawn as that detailed model (<paramref name="lengths"/> and
+    /// <paramref name="gap"/> its spec's), each section a unit; as the box sections where the factory fails.
     /// </summary>
-    private Vehicle AddTram(LaneEdge edge, bool forward, float arc, float[] lengths, float gap, float cruise)
+    private Vehicle AddTram(LaneEdge edge, bool forward, float arc, float[] lengths, float gap, float cruise, int? livery = null,
+        Avatar.Transit.TransitVehicleKind? model = null)
     {
         var offsets = new float[lengths.Length];
-        var units = new Node3D[lengths.Length];
-        int livery = _rng.Next();
+        int look = livery ?? _rng.Next();
+        Avatar.Transit.TransitVehicle? drawnModel = null;
+        // (undrawn, #2062 P1: no model built; the box sections' bare bodies below)
+        var units = model is { } kind && Drawn ? ModelUnits(kind, TramLook.Drawn, "Tram", out drawnModel) : null;
+        bool boxes = units is null;
+        units ??= new Node3D[lengths.Length];
         float back = 0f;
         for (int i = 0; i < lengths.Length; i++)
         {
             offsets[i] = back + lengths[i] * 0.5f;
             back += lengths[i] + gap;
+            if (!boxes) continue;
             var size = new Vector3(TramLook.Size.X, TramLook.Size.Y, lengths[i]);
-            var (body, lamps) = Avatar.TrafficModeMeshBuilder.TramSection(livery, lengths[i], i == 0, i == lengths.Length - 1,
-                i == lengths.Length / 2, i > 0);
+            // (undrawn, #2062 P1: no mesh built; BoxUnit makes a bare body)
+            var (body, lamps) = Drawn ? Avatar.TrafficModeMeshBuilder.TramSection(look, lengths[i], i == 0, i == lengths.Length - 1,
+                i == lengths.Length / 2, i > 0) : (null!, null!);
             units[i] = BoxUnit(MoverKind.Tram, size, TramLook.Drawn, out _, body, lamps);
             units[i].Name = $"Tram{i}";
         }
         var route = new Route(edge, forward, forward ? arc : edge.Length - arc);
-        var v = new Vehicle(route, cruise, offsets, units) { UnitHalf = lengths[0] * 0.5f - 1f };
+        var v = new Vehicle(route, cruise, offsets, units)
+        {
+            UnitHalf = lengths[0] * 0.5f - 1f, Model = drawnModel,
+            // as the server sends it (#2062 P4)
+            Livery = (uint)look, HeadHalf = lengths[0] * 0.5f, TailHalf = lengths[^1] * 0.5f,
+            Consist = model switch
+            {
+                Avatar.Transit.TransitVehicleKind.TramTango => TramConsist.Tango,
+                Avatar.Transit.TransitVehicleKind.TramFlexity => TramConsist.Flexity,
+                _ => lengths.Length == TramLong.Length ? TramConsist.BoxLong : TramConsist.BoxShort,
+            },
+        };
+        // a model's sections each turned between its own ends (#2071: a Flexity's 4.6 m middle modules are not its head's 11 m)
+        if (model is not null)
+        {
+            var halves = new float[lengths.Length];
+            for (int i = 0; i < halves.Length; i++) halves[i] = Mathf.Max(1f, lengths[i] * 0.5f - 1f);
+            v.Halves = halves;
+        }
         AddVehicle(v);
         _trams.Add(v);
         return v;
     }
 
-    /// <summary>The trams' tick (#1060): spawns (<c>SpawnTram</c>, four times a second while there are fewer than wanted), steps (<c>StepTram</c>), the cull.</summary>
+    /// <summary>
+    /// The trams' tick (#1060): spawns (<c>SpawnTram</c>, four times a second while there are fewer than wanted), steps
+    /// (<c>StepTram</c>), the cull. The timetabled trams (#2070) are stepped here too but spawned and dropped by their lines
+    /// (<see cref="StepBuses"/>): they count neither against the wanted number nor in the cull.
+    /// </summary>
     private void StepTrams(Vector3 focus, float dt, int want)
     {
+        int timed = _tramSet.Vehicles.Count;
         if (!GeneratorsOnly && _tramLines is { Edges.Count: > 0 } && (_tramTimer -= dt) <= 0)
         {
             _tramTimer = 0.25;
-            if (_trams.Count < want) SpawnTram(focus);
+            if (_trams.Count - timed < want) SpawnTram(focus);
         }
         foreach (var t in _trams) StepTram(t, dt);
-        Cull(_trams, focus, TramLook.Despawn, GeneratorsOnly ? int.MaxValue : want);
+        Cull(_trams, focus, TramLook.Despawn, GeneratorsOnly ? int.MaxValue : want + timed);
     }
 
     /// <summary>
@@ -379,16 +442,10 @@ public partial class Traffic
     /// </summary>
     private (LaneEdge, bool)? NextTrack(LaneGraph graph, (LaneEdge Edge, bool Forward) leg)
     {
-        long key = leg.Forward ? leg.Edge.KeyEnd : leg.Edge.KeyStart;
-        var (_, dir) = leg.Edge.Sample(leg.Forward ? leg.Edge.Length : 0f);
-        if (!leg.Forward) dir = -dir;
-        _nextOptions.Clear();
-        foreach (var o in graph.Leaving(key))
-        {
-            if (o.Edge == leg.Edge) continue;
-            var (_, t) = o.Edge.Sample(o.Forward ? 0f : o.Edge.Length);
-            if ((o.Forward ? t : -t).Dot(dir) > 0.5f) _nextOptions.Add(o);
-        }
+        // a recorded switch (#2063 phase 4): only the moves its kind allows, from the leg the train arrives along (LaneGraph.LegalMoves)
+        int arriving = graph.LegalMoves(leg, _nextOptions);
+        if (arriving >= 0) SwitchMoves++;
+        else if (arriving == -1) SwitchUnmatched++;
         if (_nextOptions.Count == 0) return null;
         return _nextOptions[_rng.Next(_nextOptions.Count)];
     }

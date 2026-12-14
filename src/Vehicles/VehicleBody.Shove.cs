@@ -43,7 +43,8 @@ public partial class VehicleBody
     /// </summary>
     public void TakeShove(Vector3 kick, Vector3 at)
     {
-        if (Wrecked || _inHold || Ride is Flyer or Boat or Airstairs) return;
+        // (a parked train is rail-locked, #2135)
+        if (Wrecked || _inHold || Ride is Flyer or Boat or Airstairs or Train) return;
         // where it was struck, from its middle: origin-free, so it means the same on every peer
         var lever = (at - GlobalPosition) with { Y = 0 };
         if (IsMultiplayerAuthority()) Shove(kick, lever);

@@ -166,6 +166,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 () => generatedWorld || !GeneratedOff(args));
         if (leaves != null)
         {
+            // the region's venues and mapped shops (#2229), as every client loads them
+            Interiors.RegionLiving.Load(TerrainPaths.FindLeafDir());
             _earth = new Terrain.Earth.EarthWorld(leaves, origin) { BuildMeshes = false, CommitBudgetMs = commitBudgetMs };
             // what its tiles hold by name: the leaves' stand-ins over the region's files (interiors, the dressing services)
             _earth.Content = _earth.Source(source);
@@ -218,7 +220,17 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 return (c, c.Ground);
             },
             MakeExtras = (terrain, frame) => terrain is ChunkManager c ? new World.TreeColliders(c, frame) : null,
+            // a region on another body (#1852, under --frame earth): collision generated from that body's heights
+            MakeBodyGround = _earth != null ? World.Bodies.ServerBodies.Ground : null,
         });
+        // the server's traffic round its regions' players and bots (#2062 P2; opt-in until it is sent, P3): on leaves only
+        if (_earth is { } trafficEarth && World.ServerTraffic.Requested)
+        {
+            var players = _players;
+            AddChild(new World.ServerTraffic(trafficEarth.Leaves.RoadsOf, () => players.GetChildren().OfType<Player.FootPlayer>()));
+            // and sent to the players near it (#2062 P3)
+            World.TrafficNet.Create(this, () => players.GetChildren().OfType<Player.FootPlayer>());
+        }
         // who may see whom: decided here for everyone, before any player node exists (each
         // player's synchronizer looks it up in _Ready). Line of sight from the 100 m horizon lattice.
         // Under --frame earth (#1513): the ray between Earth positions over the loaded leaves, the cube pyramid beyond.
@@ -236,6 +248,13 @@ public partial class ServerWorld : Node3D, IOriginContainer
         AddChild(_npcs = World.RaceNpcs.CreateServer(_spawner, _players));
         // bots (#837): bodies the server runs itself, through the same spawner
         AddChild(Bots.BotDirector.CreateServer(_spawner, _players));
+        // on the leaves a bot's route is the leaves' roads (#2239: London's), as a race's below
+        if (_earth is { } botEarth)
+            Bots.BotDriving.LeafRoads = key =>
+            {
+                botEarth.Leaves.Reach(key);
+                return botEarth.Leaves.Get(key)?.Roads;
+            };
 
         // vehicles standing in the world; the server spawns and removes them for everyone
         _vehicles = Vehicles.VehicleManager.Create(this, null, origin);
@@ -272,6 +291,17 @@ public partial class ServerWorld : Node3D, IOriginContainer
         if (WorldChoice.FunActive) World.WorldClock.Start(World.Fun.FunWorld.DuskHour, 0);
         // the traffic lights' group states on the server clock, for tools/signalnetcheck.sh (#353)
         if (World.SignalNetProbe.Requested) AddChild(new World.SignalNetProbe(server: true));
+        // boarding the vehicles the server runs on lines (#2105): World/Transit, the same path on every client
+        {
+            var transitPlayers = _players;
+            World.TransitService.Create(this, () => transitPlayers.GetChildren().OfType<Player.FootPlayer>());
+            World.TrainService.Create(this, () => transitPlayers.GetChildren().OfType<Player.FootPlayer>());
+        }
+        if (World.TransitCheck.Role == "server") AddChild(new World.TransitCheck("server", () => null));
+        if (World.BoardCheck.Role == "server") AddChild(new World.BoardCheck("server", () => null));
+        if (World.TrafficNetCheck.Role == "server") AddChild(new World.TrafficNetCheck("server", () => null));
+        // a replicated-traffic bandwidth prototype (#2062 phase 1, tools/trafficnetproto.sh)
+        if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: true));
         // the fill's heights against a client's (#1682, tools/fillagreenetcheck.sh)
         if (_earth != null && Terrain.Earth.FillAgreeProbe.Point is var (fillE, fillN)) AddChild(new Terrain.Earth.FillAgreeProbe(_earth, server: true, fillE, fillN));
         if (_earth != null && Terrain.Earth.DressCheck.Stop is var (dressE, dressN)) AddChild(new Terrain.Earth.DressCheck(_earth, server: true, dressE, dressN));
@@ -291,9 +321,13 @@ public partial class ServerWorld : Node3D, IOriginContainer
         World.ObjectContainers.CreateServer(this, _vehicles, _dropped, _radios, _players);
         // the paddle steamer at the Nyon landing (#303), put back each time its tile loads
         AddChild(new World.SteamerBerth(Ground!));
+        // the timetabled CGN steamers (#379), sailing their boat lines with a bot captain while players are near
+        AddChild(new World.Steamers.SteamerService(Ground!));
         // jetskis and speedboats along the harbour jetties (#383), put back a while after they are taken
         // A320s with airstairs, the AN-124 and the freighter at the airports' stands (#422), put back a while after they are taken
         if (Systems.On(Systems.Airports)) AddChild(new World.AirportStands(Ground!));
+        // the Moon colonies' airlocks online: the server owns their cycles (#2000), at World/ColonyDoors on every peer
+        AddChild(new World.Moon.ColonyDoors());
 
         // gunfire: clients send their rounds here to be relayed; the server flies none of them
         Combat.CombatManager.Create(this, null, origin, server: true);
@@ -487,6 +521,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         _placed.NameOf = _chat.NameOfPeer;
         // one player at a time at each set-up telescope (#1440)
         Items.Telescopes.Create(this, server: true);
+        // every player out of a peer's interest, once a second: the telescope's labels (#1852)
+        if (_interest != null && _players != null) FarMarkers.CreateServer(this, _interest, _players);
         // player birthdays (#1423): who celebrates today, the wishes, the cakes' slices, the birthday fireworks
         _birthdays = Occasions.Birthdays.BirthdayService.Create(this, origin, server: true, networked: true);
         _birthdays.BodyOf = peer => _players?.GetNodeOrNull<Player.FootPlayer>(Net.PlayerReplication.NodeName(peer));
@@ -634,6 +670,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // the landings this server uses (#377), whatever its chunk directory holds
         if (World.Landings.Current is { } landings && (landings.Landings.Count > 0 || landings.Jetties.Count > 0))
             _streamer.LandingsOverride = System.Text.Encoding.UTF8.GetBytes(landings.ToJson());
+        // the other regions' places with the chunk folder's (#2236)
+        _streamer.PlacesOverride = _placesOverride;
         if (ParseStreamBandwidth() is { } megabytesPerSecond)
         {
             _streamer.BytesPerSecondPerPeer = (int)(megabytesPerSecond * 1024 * 1024);
@@ -948,6 +986,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 ? (float)GlobalPos.FromEcef(Ellipsoid.Wgs84.ToEcef(g with { H = h })).Alt : null;
         });
         if (pyramid != null) interest.Sight = (a, b) => EarthSight.Clear(a.Ecef, b.Ecef, Ellipsoidal);
+        // on another body (#1852): a target's height above that body's ground
+        interest.BodyGround = World.Bodies.ServerBodies.HeightUnder;
         return interest;
     }
 
@@ -963,21 +1003,26 @@ public partial class ServerWorld : Node3D, IOriginContainer
     private static bool InRegion(Terrain.Leaves.EarthLeaves leaves, Terrain.Format.CubeKey key) =>
         leaves.IsReal(key) || (leaves.IsFixture && leaves.Has(key));
 
+    /// <summary>The merged place index served in place of the chunk folder's file (#2236); null when the file is the whole index.</summary>
+    private byte[]? _placesOverride;
+
     /// <summary>
-    /// Reads places.json from the chunk directory. Absent is not fatal — chat still works,
-    /// only /city and /tpall report that the index was never built.
+    /// Reads places.json from the chunk directory, with the places of every other region published beside the leaves
+    /// (#2236: London's, so /city london works and every client's search lists it). Absent is not fatal — chat still
+    /// works, only /city and /tpall report that the index was never built.
     /// </summary>
-    private static PlaceIndex? LoadPlaces()
+    private PlaceIndex? LoadPlaces()
     {
-        string path = System.IO.Path.Combine(TerrainPaths.FindChunkDir(), PlaceIndex.FileName);
-        if (!System.IO.File.Exists(path))
+        var index = PlaceIndex.Gather(TerrainPaths.FindChunkDir(), TerrainPaths.FindRegionDirs(), out int added,
+            (path, e) => GD.PushWarning($"[server] {path} could not be read: {e.Message}"));
+        if (index is null)
         {
             GD.PushWarning($"[server] {PlaceIndex.FileName} not found; /city and /tpall disabled");
             return null;
         }
 
-        var index = PlaceIndex.FromJson(System.IO.File.ReadAllText(path));
-        GD.Print($"[server] {index.Places.Count} places available to /city");
+        if (added > 0) _placesOverride = System.Text.Encoding.UTF8.GetBytes(index.ToJson());
+        GD.Print($"[server] {index.Places.Count} places available to /city{(added > 0 ? $" ({added} from the other regions beside the leaves)" : "")}");
         return index;
     }
 }
