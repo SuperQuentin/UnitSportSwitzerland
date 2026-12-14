@@ -32,7 +32,9 @@ public static class StreetTreeShowcase
         FogUniforms.Apply(material);
         float height = StreetTreeLayout.UsualHeight(species);
         var buffers = ChunkNode.BuildTreeBuffers(new[] { new TreeInstance(0, 0, 0, height, StreetTreeLayout.KindOf(species)) });
-        var meshes = ChunkNode.BuildTreeMeshes(buffers, material, new Aabb(new Vector3(-20, -1, -20), new Vector3(40, 50, 40)), detail);
+        // the box the viewer frames: the tree's own crown and height, not a tile's
+        float r = height * 0.4f;
+        var meshes = ChunkNode.BuildTreeMeshes(buffers, material, new Aabb(new Vector3(-r, -0.5f, -r), new Vector3(2 * r, height + 1f, 2 * r)), detail);
         root.AddChild(new MultiMeshInstance3D { Multimesh = species == StreetTreeSpecies.Conifer ? meshes.Conifers : meshes.Broadleaves });
         root.AddChild(Pit(pit));
         return root;
