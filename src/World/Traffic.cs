@@ -1665,6 +1665,15 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         // crossing the line on red, unless it was already clearing a yellow it could not stop for
         if (crossed)
         {
+            // (#2291) --arrowcheck-brt: each timetabled bus's lane, group and aspect at a lit stop line (a few an hour)
+            if (LogBusCrossings && car.Bus is { Tram: false } ride)
+            {
+                var bg = site.Plan.Groups[car.Group];
+                string laneKind = car.LaneIndex >= 0 && car.LaneIndex < approach.Lanes.Length ? approach.Lanes[car.LaneIndex].Kind.ToString() : "none";
+                GD.Print($"[buses] stop line: bus {car.Id} line {ride.Map.Line.Number} arm {approach.Arm} lane {car.LaneIndex} ({laneKind}), "
+                    + $"on a bus path {OnBusPath(legs, leg)}, group {car.Group} ({bg.Kind}{(bg.Bus ? ", bus" : "")}) {aspect}, at "
+                    + $"{_origin.ToLv95(car.Route.Edge.Points[0]).E:F0},{_origin.ToLv95(car.Route.Edge.Points[0]).N:F0}");
+            }
             if (car.TurningOnRed) { RedTurns++; approach.RedTurns++; }
             else if (aspect is SignalAspect.Red && !car.ClearingAmber)
             {
@@ -2468,6 +2477,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     /// <summary>A timetabled bus (#1107; not a timetabled tram): it drives the bus lanes, takes the bus paths.</summary>
     private static bool OnBusLanes(Vehicle car) => car.Bus is { Tram: false };
+    private static readonly bool LogBusCrossings = CmdArgs.Has("--arrowcheck-brt");
+    private static bool OnBusPath(List<(LaneEdge Edge, bool Forward)> legs, int leg)
+    {
+        for (int k = leg; k < legs.Count; k++) if (legs[k].Edge.Path is not null) return legs[k].Edge.BusOnly;
+        return false;
+    }
 
     /// <summary>
     /// A car moved onto another edge: onto a junction path (#818 phase 5) or off one, its line carries over (a path has no lane
