@@ -136,7 +136,7 @@ public static class StreetTreeLayout
         NeedsSidewalk = true,
         Walkway = 1.5f,
         JunctionClear = 6f,
-        Slide = 3f,
+        Slide = 2f,
         Sides = SlotSides.Both,
         Lines = lines,
         Roads = c => c is RoadClass.Major or RoadClass.Road or RoadClass.Minor,
