@@ -68,6 +68,7 @@ var racks = slots.Take(new SlotRequest(SlotKind.BikeRack, 40) { Radius = 1.0f, N
 | `Slide` | spacing / 3 | how far a slot may move along the kerb from its rhythm's spot to find room (0, ±0.5, ±1 ... m) |
 | `Sides` | Both | `Both`: each side on its own rhythm. `Staggered`: the left half a spacing on. `One`: per chain, the side with more sidewalk, else the right |
 | `Straight` | 0 | the kerb runs straight (chords before and after within 20°), the slot square to it, and its sidewalk stays, this far either side (m): a bench is not put round a bend or across a line's end, where the blended across leans (#2314) |
+| `Clear` | 0 | extra room from what was blocked before (m), on top of `Radius`, without widening the slot's circle or the walkway it needs: a bench keeps a pay machine, a signal cabinet or a stop's bin a metre off its arms (#2314) |
 
 The rhythm: the first slot sits half a spacing in. After each slot the next is tried one spacing on
 (the class's spacing *there*). A spot with no room tries the slide, then moves on by the slide.

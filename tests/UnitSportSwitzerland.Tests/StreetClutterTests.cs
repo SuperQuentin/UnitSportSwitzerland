@@ -124,6 +124,27 @@ public class StreetClutterTests
     }
 
     [Fact]
+    public void ABenchKeepsAMetreFromAPropAlreadyThere()
+    {
+        // a pay machine every 9 m on both sidewalks, on the benches' line: a bench fits between two, its arms a metre clear (#2314)
+        var tile = Street();
+        var props = new List<RoadPointProp>();
+        for (float x = 150; x < 860; x += 9)
+            foreach (float z in (ReadOnlySpan<float>)[495f, 505f])
+                props.Add(new RoadPointProp(PointPropType.TicketKiosk, 0, 0, x, 0, z, 0, 1.4f));
+        tile.PointProps.AddRange(props);
+        var benches = Place(tile, SettlementClass.CityCentre).Where(i => i.Kind == ClutterKind.Bench).ToList();
+        Assert.NotEmpty(benches);
+        foreach (var bench in benches)
+            foreach (var p in props)
+            {
+                float along = MathF.Max(MathF.Abs(p.X - bench.Foot.X) - 0.9f, 0), across = p.Z - bench.Foot.Z;
+                float d = MathF.Sqrt(along * along + across * across);
+                Assert.True(d >= 1.2f, $"a pay machine's middle {d:0.00} m from a bench's arm");
+            }
+    }
+
+    [Fact]
     public void AStraightRequestSkipsACorner()
     {
         // an L: along x to 500, then along z; a 2.4 m straight check finds no slot within 2.4 m of the bend

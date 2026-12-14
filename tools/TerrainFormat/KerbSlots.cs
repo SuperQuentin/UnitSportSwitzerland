@@ -74,6 +74,12 @@ public sealed record SlotRequest(SlotKind Kind, float Spacing)
     /// </summary>
     public float Straight { get; init; }
 
+    /// <summary>
+    /// Extra room kept from what was already there (m), on top of <see cref="Radius"/>, without widening the slot's own circle or
+    /// the walkway it needs: a bench keeps a cabinet, a pay machine or a stop's pole a metre off its arms. 0: none.
+    /// </summary>
+    public float Clear { get; init; }
+
     /// <summary>A last test on a slot that passed every other, with its kerb line; false: no slot there. Null: none.</summary>
     public Func<KerbSlots.KerbLine, KerbSlot, bool>? Where { get; init; }
 }
@@ -654,7 +660,7 @@ public sealed class KerbSlots
         else off = p.WalkTo > 0 ? p.WalkTo + req.FromKerb : req.FromKerb;   // past a verge or path, else the carriageway's edge
         float x = kx + ax * off, z = kz + az * off;
         if (NearJunction(x, z, req.JunctionClear)) return false;
-        if (!IsClear(x, z, req.Radius)) return false;
+        if (!IsClear(x, z, req.Radius + req.Clear)) return false;
         if (_solid != null && _solid(x, z, req.Radius + 0.2f)) return false;
         if (req.Straight > 0 && !StraightAt(line, at, req.Straight, ax, az, walk ? off + req.Radius : 0f)) return false;
         // the direction along the kerb
