@@ -40,11 +40,29 @@ public static partial class HumanMeshBuilder
     /// <summary>A garment's three colours with its finish on: the main one always, the trims only on a special.</summary>
     private readonly record struct Cols(Color A, Color B, Color C)
     {
-        public static Cols Of(Garment g) => new(
-            Garments.Fx(g.A, g.Finish),
-            g.IsSpecial ? Garments.Fx(g.B, g.Finish) : g.B,
-            g.IsSpecial ? Garments.Fx(g.C, g.Finish) : g.C);
+        public static Cols Of(Garment g) => TintOf(g) is { } tint
+            // a crowd's colour (#2253): the trim a shade of it (stripes, bands, strings), no finish (no camo, no glitter)
+            ? new(Garments.Fx(tint, Finish.None), Garments.Fx(Shade(tint, 0.72f), Finish.None), Garments.Fx(g.C, Finish.None))
+            : new(
+                Garments.Fx(g.A, g.Finish),
+                g.IsSpecial ? Garments.Fx(g.B, g.Finish) : g.B,
+                g.IsSpecial ? Garments.Fx(g.C, g.Finish) : g.C);
     }
+
+    /// <summary>
+    /// The palette of the figure being built (#2253, street walkers): its garment tints (<see cref="HumanPalette.TopTint"/> and
+    /// the others) recolour a garment's main colour, so a crowd wears the catalogue's shapes in its own colours. Set only around
+    /// a skin's build (<see cref="Skin"/>); the player's own figure has no tints, so its clothes are the catalogue's.
+    /// </summary>
+    [ThreadStatic] private static HumanPalette? _tinting;
+
+    private static Color? TintOf(Garment g) => _tinting is not { } p ? null : g.Slot switch
+    {
+        WearSlot.Top => p.TopTint,
+        WearSlot.Bottom => p.BottomTint,
+        WearSlot.Head => p.HatTint,
+        _ => null,
+    };
 
     /// <summary>A colour darker or lighter by <paramref name="k"/>, its finish (alpha) kept.</summary>
     private static Color Shade(Color c, float k) => new(Mathf.Clamp(c.R * k, 0, 1), Mathf.Clamp(c.G * k, 0, 1), Mathf.Clamp(c.B * k, 0, 1), c.A);

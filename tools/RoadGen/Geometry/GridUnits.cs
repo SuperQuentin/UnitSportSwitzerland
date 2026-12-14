@@ -24,13 +24,8 @@ public sealed class GridUnits : IUnits
     public double AngleDeg { get; }
     public double CellM { get; }
 
-    /// <summary>
-    /// The rules profile every cell's roads are built under (#2228: a design's <c>rules</c>, so a design drawn for Ontario plans its stops,
-    /// turns on red and markings as Ontario's); Switzerland by default.
-    /// </summary>
-    public RulesProfileId Profile { get; init; } = RulesProfileId.Switzerland;
-
-    public RulesProfile Rules(TileId id) => RulesProfile.Of(Profile);
+    /// <summary>Switzerland's: a design's own rules come from the build's <c>TileRewriter.Options.Rules</c> (#2265).</summary>
+    public RulesProfile Rules(TileId id) => RulesProfile.Switzerland;
 
     private readonly double _cos, _sin;
 

@@ -61,5 +61,5 @@ check "with its traps run" '[[ $out == *trapped* ]]'
 check "and its children dead" '! ps -ef | grep -q "[s]leep 5[12]"'
 check "free RAM is read ($(guard_free_mb) MB)" '[ "$(guard_free_mb)" -gt 0 ]'
 
-_guard_drop_lock
+_guard_drop_lock; rm -rf "$GUARD_QUEUE_DIR"
 [ "$fails" -eq 0 ] && echo "RESULT: ok" || echo "RESULT: FAILED ($fails)"

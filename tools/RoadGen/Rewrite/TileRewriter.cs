@@ -78,8 +78,9 @@ public static partial class TileRewriter
         /// <summary>The canton of each tile; null = <c>switzerland.bin</c>'s (<see cref="Cantons.Find"/>). A test world's own zones (#1038).</summary>
         Cantons? Cantons = null,
         /// <summary>
-        /// The rules profile each tile's roads are built under where the units do not say (#2223: a design's own, or
-        /// <c>--test-region DIR --rules ontario</c>); null = the units' (<see cref="IUnits.Rules"/>).
+        /// The rules profile each tile's roads are built under where the units do not say: the one way to set a build's rules (#2223, #2265:
+        /// a design's own <c>rules</c>, <c>--test-region DIR --rules ontario</c>); null = the units' (<see cref="IUnits.Rules"/>: a leaf's
+        /// stamped profile on the cube stages, Switzerland on LV95).
         /// </summary>
         Func<TileId, RulesProfileId>? Rules = null,
         /// <summary>Called on each tile as it is about to be written (#1038: a test world's border marks); null = none.</summary>
@@ -100,11 +101,6 @@ public static partial class TileRewriter
         /// into bays in <c>PARK</c>. False: none (the streets as before).
         /// </summary>
         bool KerbParking = true,
-        /// <summary>
-        /// The rules profile an LV95 build's tiles are planned under (#2228: a design's <c>rules</c>, so a course drawn for Ontario gets its
-        /// stops, turns on red and markings); Switzerland's by default, as every build before it.
-        /// </summary>
-        RulesProfileId Profile = RulesProfileId.Switzerland,
         /// <summary><c>motorway_signs.tsv</c> (#2196, the preprocessor's <c>--motorway-signs</c> or <c>--osm-overlay</c>); null or missing = no motorway signs.</summary>
         string? MotorwaySigns = null);
 

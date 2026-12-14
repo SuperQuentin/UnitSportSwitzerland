@@ -501,6 +501,14 @@
       "from": "L1",
       "to": "W31",
       "kind": "no_right_turn_on_red"
+    },
+    {
+      "id": "J6-north-rush-no-left",
+      "at": [2500, 1500],
+      "from": "W30",
+      "to": "L0",
+      "kind": "no_left_turn",
+      "conditional": "Mo-Fr 07:00-09:00"
     }
   ],
   "crossings": [

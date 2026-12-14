@@ -73,7 +73,7 @@ public sealed class MemoryTileLoop : ITileLoop
 
         Inputs = new TileRewriter.Inputs
         {
-            Units = Geometry.Lv95Units.For(options.Profile),
+            Units = Geometry.Lv95Units.Instance,
             Roads = id =>
             {
                 _reading?.Add(id);

@@ -9,9 +9,10 @@ public class SignalTimingTests(ITestOutputHelper output)
 {
     private static readonly double[] Headings = [Math.PI / 2, 0, -Math.PI / 2, Math.PI];
 
+    // (a left lane gets an arrow only at a big junction, two through lanes on every approach, #2246)
     private static List<SignalArm> Crossroads(bool pockets, float kmh = 60, float crossingM = 14) =>
         Enumerable.Range(0, 4).Select(i => new SignalArm(Headings[i], true, true, LeftPocket: pockets, Pedestrians: true,
-            SpeedKmh: kmh, CrossingM: crossingM)).ToList();
+            SpeedKmh: kmh, CrossingM: crossingM, ThroughLanes: 2)).ToList();
 
     private SignalPlan Ontario(bool pockets, float kmh = 60)
     {
