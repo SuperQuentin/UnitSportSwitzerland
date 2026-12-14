@@ -200,7 +200,8 @@ public partial class TrafficProbe : Node
         if (CmdArgs.Has("--bancheck") && _traffic.TimedBanTurns == 0) modeFailure ??= "no car turned another way at a timed turn ban in force";
         GD.Print($"[trafficcheck] turn arrows (#2265): {_traffic.ArrowTurns} turns on a shared head's arrow, {_traffic.OwnHeadTurns} on a BRT left's own head, "
             + $"{_traffic.DarkArrowTurns} on a dark arrow (permissive, giving way); {_traffic.TransitBusCrossings} buses on their transit group");
-        // --arrowcheck: turns on a shared arrow's green and on a dark arrow; --arrowcheck-brt: on a BRT left's own head, and buses on their transit group
+        // --arrowcheck: turns on a shared arrow's green and on a dark arrow; --arrowcheck-brt: on a BRT left's own head (buses on their
+        // transit group only reported: London's timetabled buses pass a given BRT junction a few times an hour)
         if (CmdArgs.Has("--arrowcheck"))
         {
             if (_traffic.ArrowTurns == 0) modeFailure ??= "no car turned on a turn arrow's green";
@@ -209,7 +210,6 @@ public partial class TrafficProbe : Node
         if (CmdArgs.Has("--arrowcheck-brt"))
         {
             if (_traffic.OwnHeadTurns == 0) modeFailure ??= "no car turned on a BRT left's own arrow head";
-            else if (_traffic.TransitBusCrossings == 0) modeFailure ??= "no bus crossed on its transit group";
         }
         if (CmdArgs.Has("--allwaycheck"))
         {

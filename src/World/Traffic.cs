@@ -1660,7 +1660,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             return float.MaxValue;
         }
         if (toLine > SignalLookAhead || toLine < -0.5f) return float.MaxValue;
-        var aspect = site.Plan.State(car.Group, _signalNow);
+        // (#2291) a shared arrow red behind its approach's amber ball reads amber: a left that went on the dark arrow clears on it
+        var aspect = site.Plan.DriverState(car.Group, _signalNow);
         // crossing the line on red, unless it was already clearing a yellow it could not stop for
         if (crossed)
         {
