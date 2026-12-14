@@ -128,7 +128,10 @@ public partial class TrafficProbe
         bool pointsOk = !_points || (_traffic.SwitchMoves > 0 && _traffic.SwitchUnmatched == 0);
         bool signalsOk = !_signals || SignalsReport();
         bool linesOk = !_trainLines || TrainLinesReport();
-        bool ok = _unitSamples > 0 && _worstOff <= TrackTolerance && _onRight == 0 && _onLeft > 0 && pointsOk && signalsOk && linesOk;
+        // (#2251) the rail graph holds railways alone: it once took every car junction path of the wide square
+        int notRail = _traffic.Rails?.Edges.Count(e => e.Class != RoadClass.Railway) ?? 0;
+        bool ok = _unitSamples > 0 && _worstOff <= TrackTolerance && _onRight == 0 && _onLeft > 0 && pointsOk && signalsOk && linesOk && notRail == 0;
+        GD.Print(FormattableString.Invariant($"[trafficcheck] rail graph: {_traffic.Rails?.Edges.Count ?? 0} edges, {notRail} of them not a railway (#2251)"));
         GD.Print(FormattableString.Invariant(
             $"[trafficcheck] switches (#2063 phase 4): {_traffic.Rails?.Switches.Count ?? 0} in the rail graph, {_traffic.SwitchMoves} legs grown through one by its rules, {_traffic.SwitchUnmatched} arrivals no leg of it matched"));
         GD.Print(FormattableString.Invariant(
