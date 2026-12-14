@@ -494,6 +494,25 @@ public static class RampPlanner
         }
 
         /// <summary>
+        /// Whether this ramp got its added lane and gore at the node at (x, z) (within <see cref="ForkPlanner.ForkReach"/> of the
+        /// gore): a road whose other end leaves a fork beside an added lane may still split at this end with no lane added (#2300:
+        /// at Perly the 2-lane branch leaving the A1 splits again into the ramp to La Praille and the branch on).
+        /// </summary>
+        internal bool HandlesAt(RoadSegment ramp, double x, double z)
+        {
+            foreach (var g in gores)
+            {
+                if (!ReferenceEquals(g.Ramp, ramp)) continue;
+                foreach (double st in (ReadOnlySpan<double>)[g.S0, g.S1])
+                {
+                    var p = g.Chain.Off(st, 0);
+                    if (Math.Sqrt((p.X - x) * (p.X - x) + (p.Z - z) * (p.Z - z)) <= ForkPlanner.ForkReach) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Metres of added pavement beyond <paramref name="seg"/>'s paved edge on one side (<paramref name="right"/> in its drawing
         /// order) at a point (x, z) on its line; 0 where nothing was added. A carriageway's travel right along an added lane (past
         /// an exit's nose out to the ramp's right edge); a ramp's travel left, toward the carriageway, up to the physical nose: all

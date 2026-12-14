@@ -73,7 +73,7 @@ public static class ForkPlanner
                 }
                 if (near.Count < 2) continue;
                 if (Dbg) Console.Error.WriteLine(string.Create(CultureInfo.InvariantCulture, $"[fork] {(split ? "split" : "merge")} at ({node.X:F0},{node.Z:F0}) {roads[u].Class} {roads[u].Width:F1}: {string.Join(", ", near.Select(j => string.Create(CultureInfo.InvariantCulture, $"{roads[j].Class} {roads[j].Width:F1} {(split ? pts[j][0] : pts[j][^1]).X:F0},{(split ? pts[j][0] : pts[j][^1]).Z:F0}")))}"));
-                if (ramps.Handles(roads[u]) || near.Any(j => ramps.Handles(roads[j]))) { stats.Ramps++; continue; }
+                if (ramps.HandlesAt(roads[u], node.X, node.Z) || near.Any(j => ramps.HandlesAt(roads[j], node.X, node.Z))) { stats.Ramps++; continue; }
                 // the roads from left to right of travel: their points a little way from the node, in u's frame
                 double Side(int j)
                 {
