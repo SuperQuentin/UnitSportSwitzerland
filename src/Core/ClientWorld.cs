@@ -155,6 +155,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         (() => Interiors.ShopSurvey.Requested, Interiors.ShopSurvey.Run),
         (() => Interiors.ShopFrontSurvey.Requested, Interiors.ShopFrontSurvey.Run),
         (() => World.LaneQuery.Requested, World.LaneQuery.Run),
+        (() => World.BusMemoryCheck.Requested, () => World.BusMemoryCheck.Run(this)),
         (() => Terrain.Construction.ConstructionCheck.Requested, Terrain.Construction.ConstructionCheck.Run),
         (() => Terrain.Construction.PitSurvey.Requested, Terrain.Construction.PitSurvey.Run),
         (() => Terrain.Village.VillageSurvey.Requested, Terrain.Village.VillageSurvey.Run),
