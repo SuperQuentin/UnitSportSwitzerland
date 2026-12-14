@@ -1,0 +1,89 @@
+using Godot;
+using UnitSport.Interiors;
+using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Village;
+
+namespace UnitSport.Terrain;
+
+/// <summary>
+/// Where a tile's sidewalk clutter stands (#2297): a pure function of the tile's roads, buildings and doors, so every peer and the
+/// server place the same pieces (and collide with them). Its own <see cref="KerbSlots"/> over the tile, as the street lights'
+/// (<see cref="StreetLightPlan"/>) is built, with the doors and the lights' feet blocked first: the lights keep their slots and
+/// the clutter takes the rest (<see cref="StreetClutter.Place"/>). The lights' cached allocator is never taken from: it is shared.
+/// </summary>
+public static class StreetClutterPlan
+{
+    /// <summary>Off for a before/after comparison (<c>--noclutter</c>).</summary>
+    public static bool Enabled = !Core.CmdArgs.Has("--noclutter");
+
+    private sealed record Cached(RoadTile Roads, List<ClutterItem>? Items);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, Cached> Cache = new();
+
+    /// <summary>
+    /// <see cref="Plan"/>, kept per building tile (or road tile with none) and its road tile while they live: the visual and the
+    /// collision builds of a tile, and every rebuild, ask for it.
+    /// </summary>
+    public static List<ClutterItem>? For(RoadTile? roads, BuildingTile? buildings, IReadOnlyList<DoorSpot>? doors)
+    {
+        if (roads == null || !Enabled) return null;
+        object key = (object?)buildings ?? roads;
+        lock (Cache)
+            if (Cache.TryGetValue(key, out var hit) && ReferenceEquals(hit.Roads, roads)) return hit.Items;
+        var items = Plan(roads, buildings, doors);
+        lock (Cache) Cache.AddOrUpdate(key, new Cached(roads, items));
+        return items;
+    }
+
+    /// <summary>The tile's clutter; <paramref name="doors"/> every door before the warden's filter (the same on every peer). Null: none.</summary>
+    public static List<ClutterItem>? Plan(RoadTile? roads, BuildingTile? buildings, IReadOnlyList<DoorSpot>? doors)
+    {
+        if (roads == null || roads.Segments.Count == 0 || buildings == null || buildings.Buildings.Count == 0) return null;
+        var map = SettlementMap.For(buildings, roads.Id);
+        var grid = new FootprintGrid(buildings);
+        var slots = KerbSlots.FromTile(roads, map, grid.Solids > 0 ? grid.Near : null);
+        if (doors != null)
+            foreach (var d in doors)
+                if (d.Width > 0) slots.BlockDoor(d.Position.X, d.Position.Z, d.Outward.X, d.Outward.Z, d.Width, d.Vehicle);
+        // the lights first: their poles keep the room they were given
+        if (StreetLightPlan.For(roads, buildings, doors) is { } lights)
+            foreach (var l in lights.Lights)
+                slots.Block(l.Foot.X, l.Foot.Z, 0.7f);
+        var items = StreetClutter.Place(slots, map, roads);
+        return items.Count > 0 ? items : null;
+    }
+
+    /// <summary>The clutter's mesh cells: <see cref="Cells"/>² of <see cref="CellM"/> m, by where each piece stands.</summary>
+    public const int Cells = 8;
+    public const float CellM = 125f;
+
+    /// <summary>
+    /// The tile's clutter as one prop mesh per cell (null where a cell has none) and the solid pieces' collision faces. Built once
+    /// per tile on the worker; nothing is rebuilt per frame.
+    /// </summary>
+    public static (PierMeshBuilder.MeshData?[]? Cells, Vector3[] Faces) Build(IReadOnlyList<ClutterItem> items, bool mesh, bool collision)
+    {
+        var cells = new VillagePieces.Geo?[Cells * Cells];
+        var faces = new VillagePieces.Geo { Mesh = false, Collision = collision };
+        foreach (var it in items)
+        {
+            if (mesh)
+            {
+                int cx = Math.Clamp((int)(it.Foot.X / CellM), 0, Cells - 1), cz = Math.Clamp((int)(it.Foot.Z / CellM), 0, Cells - 1);
+                StreetClutter.Emit(cells[cz * Cells + cx] ??= new VillagePieces.Geo { Collision = false }, it);
+            }
+            if (collision && StreetClutter.Solid(it.Kind)) StreetClutter.Emit(faces, it);
+        }
+        PierMeshBuilder.MeshData?[]? data = null;
+        if (mesh)
+        {
+            data = new PierMeshBuilder.MeshData?[cells.Length];
+            for (int c = 0; c < cells.Length; c++)
+                if (cells[c] is { Indices.Count: > 0 } g)
+                    data[c] = new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray());
+        }
+        return (data, faces.Faces.ToArray());
+    }
+
+    /// <summary>The collision faces of a tile's solid clutter (the server's and the leaves').</summary>
+    public static Vector3[] CollisionFaces(IReadOnlyList<ClutterItem> items) => Build(items, mesh: false, collision: true).Faces;
+}

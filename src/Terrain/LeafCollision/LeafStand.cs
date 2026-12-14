@@ -52,6 +52,9 @@ public sealed class LeafStand
     /// <summary>The street lights (#2252, <see cref="StreetLightPlan"/>) in the tile's frame; null with none.</summary>
     public List<StreetLight>? StreetLights { get; init; }
 
+    /// <summary>The sidewalk clutter (#2297, <see cref="StreetClutterPlan"/>) in the tile's frame; null with none.</summary>
+    public List<ClutterItem>? Clutter { get; init; }
+
     /// <summary>
     /// What collides with the buildings besides their shells, in the tile's frame: the site offices' walls, garage links
     /// and stoops (the faces C2 left to C1), in the buildings' body an open doorway lets a walker through (#1704).
@@ -93,6 +96,7 @@ public sealed class LeafStand
         var sites = new List<ConstructionSite>();
         DoorSpot[]? doors = null;
         List<StreetLight>? lights = null;
+        List<ClutterItem>? clutter = null;
         var extra = new List<Vector3>();
         var siteFaces = new List<Vector3>();
         var pits = new List<PitCut>();
@@ -120,6 +124,12 @@ public sealed class LeafStand
                 lights = plan.Lights;
                 extra.AddRange(Terrain.StreetLights.CollisionFaces(lights));
             }
+            // the sidewalk clutter (#2297): its solid pieces collide like the poles
+            if (StreetClutterPlan.For(roads, buildings, rawDoors) is { } placed)
+            {
+                clutter = placed;
+                extra.AddRange(StreetClutterPlan.CollisionFaces(placed));
+            }
             // a garage door's access road is drivable ground (#558), a stoop's steps are climbed (#1417)
             extra.AddRange(BuildingMeshBuilder.LinkFaces(doors));
             extra.AddRange(BuildingMeshBuilder.StoopFaces(doors));
@@ -128,7 +138,7 @@ public sealed class LeafStand
         return new LeafStand
         {
             Leaf = leaf.Key, Id = id, Grid = grid, Nearest = nearest, Roads = roads, Buildings = buildings,
-            Sites = sites, Pits = pits, Doors = doors, StreetLights = lights, ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
+            Sites = sites, Pits = pits, Doors = doors, StreetLights = lights, Clutter = clutter, ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
         };
     }
 
