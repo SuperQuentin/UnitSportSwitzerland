@@ -630,7 +630,7 @@ public static partial class JsonWriter
             return any;
         }
 
-        /// <summary>The group a lane's move goes on: riders the arm's bike group with it (else the cars'), trams and buses their transit group (#1107).</summary>
+        /// <summary>The group a lane's move goes on: riders the arm's bike group with it (else the cars'), trams and buses their transit group (#1107; an Ontario kerb-side bus lane the cars', #2246).</summary>
         private static int LaneGroup(SignalPlan plan, int arm, ApproachLaneKind kind, SignalMoves turn)
         {
             var want = kind switch { ApproachLaneKind.Bike => SignalGroupKind.Bike, ApproachLaneKind.Tram or ApproachLaneKind.Bus => SignalGroupKind.Transit, _ => SignalGroupKind.Car };
@@ -639,7 +639,10 @@ public static partial class JsonWriter
                 for (int g = 0; g < plan.Groups.Count; g++)
                     if (plan.Groups[g].Arm == arm && plan.Groups[g].Kind == want && (want != SignalGroupKind.Transit || plan.Groups[g].Bus == (kind == ApproachLaneKind.Bus))
                         && (plan.Groups[g].Moves & turn) != 0) return g;
-                if (want == SignalGroupKind.Transit) return -1;
+                // (a bus lane whose arm has no bus transit group at all, an Ontario kerb-side one: its buses go on the cars' groups, as
+                // its junction paths do, #2246)
+                if (want == SignalGroupKind.Transit && !(kind == ApproachLaneKind.Bus
+                    && !plan.Groups.Any(x => x.Arm == arm && x is { Kind: SignalGroupKind.Transit, Bus: true }))) return -1;
             }
             return CarGroup(plan, arm, turn);
         }
@@ -776,6 +779,8 @@ public static partial class JsonWriter
                     w.WriteString("half", Name(group.Half));
                     w.WriteNumber("qualifies", group.Qualifies);
                     w.WriteNumber("tramSide", group.TransitSide);
+                    // (an Ontario BRT road's left on its own full arrow head, protected only: never "off", #2246; written only where set)
+                    if (group.OwnHead) w.WriteBoolean("ownHead", true);
                     w.WriteStartArray("intervals");
                     foreach (var iv in group.Intervals)
                     {

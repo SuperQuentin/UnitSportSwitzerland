@@ -72,6 +72,9 @@ export interface Car {
   goAt: number;
   still: number;
   amberGo: number;
+  /** the lane whose line it stood at on green, first in line, waiting for a gap to turn left (-1 none): it clears on the amber or the
+   * red (#2246: a permissive left's "sneaker", in the junction already, as Ontario drivers do), and its crossing is no red run */
+  sneak: number;
   /** the junction lane it turns onto on its red (#2228, right turn on red; -1 none): stopped at the line, it gives way to all there */
   redTurn: number;
   /** #2228: the junction lane it has stopped for at its stop sign (-1 none); the turn-taking site it is known to and its lane there */
@@ -408,7 +411,7 @@ export class Simulation {
         const car: Car = {
           id: this.nextId++, mode, len: P.length, wid: P.width, top, lane: spot.lane, s: arc, v, dest, gen: k, habit, odo: 0, plan: [],
           hist: [{ lane: spot.lane, start: -arc }], lat: 0, from: -1, fromArc: 0, claims: [], claimed: [], gates: [], goAt: -1, still: 0,
-          amberGo: -1, redTurn: -1, stoppedFor: -1, turnSite: -1, turnPath: -1, changedAt: -1e9, born: this.t, served: [], dwellUntil: -1, wantSide: 0, mustChange: false, why: "free", lead: -1,
+          amberGo: -1, sneak: -1, redTurn: -1, stoppedFor: -1, turnSite: -1, turnPath: -1, changedAt: -1e9, born: this.t, served: [], dwellUntil: -1, wantSide: 0, mustChange: false, why: "free", lead: -1,
           waitFor: -1, litCycles: 0, queuedShared: 0, changeWhy: "", required: false,
         };
         this.cars.push(car);
@@ -432,7 +435,7 @@ export class Simulation {
     const car: Car = {
       id: this.nextId++, mode: from.mode, len: P.length, wid: P.width, top: from.top, lane, s: from.s, v: from.v, dest, gen, habit: from.habit,
       odo: 0, plan: [], hist: [{ lane, start: -from.s }], lat: 0, from: -1, fromArc: 0, claims: [], claimed: [], gates: [], goAt: from.goAt,
-      still: from.still, amberGo: -1, redTurn: from.redTurn, stoppedFor: from.stoppedFor, turnSite: -1, turnPath: -1, changedAt: from.changedAt, born: from.born, served: from.served.slice(), dwellUntil: -1, wantSide: 0,
+      still: from.still, amberGo: -1, sneak: -1, redTurn: from.redTurn, stoppedFor: from.stoppedFor, turnSite: -1, turnPath: -1, changedAt: from.changedAt, born: from.born, served: from.served.slice(), dwellUntil: -1, wantSide: 0,
       mustChange: false, why: "free", lead: -1, waitFor: -1, litCycles: from.litCycles, queuedShared: from.queuedShared, changeWhy: "", required: false,
     };
     this.cars.push(car);
@@ -788,7 +791,7 @@ export class Simulation {
       // a stop line on this lane: the light of the junction lane after it
       if (l.stop && along + l.stop.at >= -0.01 && c.mode !== WALKER) {
         const to = this.litAfter(seq, k, l);
-        if (to && to.group >= 0) {
+        if (to && to.group >= 0 && c.sneak !== l.id) {
           const a = stateAt(g.signals[to.signal], to.group, this.t);
           const toLine = along + l.stop.at;
           if (a === "red" || a === "redAmber") {
@@ -899,7 +902,15 @@ export class Simulation {
         if (nextLane.src.control?.junction === "firstToArrive" && driven(c.mode) && toStart < 40)
           v0 = Math.min(v0, 4 + Math.max(0, toStart - TURN_ARRIVE) * 0.4);
         if (toStart <= brake + 6 && gap >= toStart - 0.5) {
-          if (!this.claim(c, k + 1, seq)) stopAt = Math.min(stopAt, c.mode === WALKER ? Math.max(0, toStart - 0.3) : line);
+          if (!this.claim(c, k + 1, seq)) {
+            stopAt = Math.min(stopAt, c.mode === WALKER ? Math.max(0, toStart - 0.3) : line);
+            // first at its line on green, turning left and giving way: it is in the junction already, so it clears on the amber or
+            // the red (#2246: Ontario's permissive lefts starved behind steady oncoming traffic, 42 cars past their limit)
+            if (c.mode === CAR && l.stop && c.sneak < 0 && line < 0.6 && c.v < 0.5 && (c.why === "gap" || c.why === "zone" || c.why === "turn")) {
+              const lit = this.litAfter(seq, k, l);
+              if (lit && lit.group >= 0 && lit.move === 1 && stateAt(g.signals[lit.signal], lit.group, this.t) === "green") c.sneak = l.id;
+            }
+          }
         }
         // never into a junction without its zones: behind one still short of it this binds nothing, and once that one is in, this
         // one claims in the same step (a follower went in on the heels of the car ahead and met a car crossing)
@@ -1269,8 +1280,11 @@ export class Simulation {
     c.litCycles += sg.cycle;
     // (a rider turning right on red where its arm allows it is not running the red)
     const rightOnRed = c.mode === RIDER && to.move === 4 && !!sg.arms[sg.groups[to.group]?.arm]?.bikeRightOnRed;
+    // (nor a left turner that waited at its line on green and clears now)
+    const sneaker = c.sneak === lane.id;
+    if (sneaker) c.sneak = -1;
     if (c.redTurn === to.id && a === "red") { this.stats.redTurns++; if (to.src.control?.noTurnOnRedSign) this.stats.signedRedTurns++; }
-    else if ((a === "red" || a === "redAmber") && !rightOnRed) this.stats.redRuns.push({ car: c.id, mode: c.mode, signal: to.signal, group: to.group, t: this.t, aspect: a });
+    else if ((a === "red" || a === "redAmber") && !rightOnRed && !sneaker) this.stats.redRuns.push({ car: c.id, mode: c.mode, signal: to.signal, group: to.group, t: this.t, aspect: a });
     if (this.record) {
       const cycle = Math.fround(sg.cycle);
       let ct = (this.t + Math.fround(sg.offset)) % cycle;
