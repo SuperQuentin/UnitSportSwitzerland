@@ -146,6 +146,31 @@ the single road's.
 - **Check:** the `mergelane` and `splitlane` scenes of `--ramp-check`. The stats line "merge and split lanes (#2269)"
   counts the merges and splits given a lane and those too short for one.
 
+## Perly's forks as the user drove them (#2300)
+
+- **Stub links** (`Network/LinkSeams.cs`, before the cross-section plan):
+  - TLM joins some ramps and branches to the motorway node through a few metres of `Verbindung` (`RoadClass.Link`).
+  - Built as a road, such a stub was a fourth arm: a kerb arc, a sidewalk scrap, a grass hole at the gore's end, and on
+    the A1a bridge a ground piece that kept the bridge ramp off the bridge's node.
+  - A Link of at most 16 m that meets only motorways, expressways and ramps at both ends is dropped. The roads at its
+    far end (the end fewer of them meet) have their end moved onto the node, the move eased out over 3x the stub's
+    length (at least 30 m).
+  - Perly's run from 0.8 to 15.7 m; the A1 fork's branch hangs off a 13.6 m one. 17 dropped on 2496_1112-1113.
+  - Check: the stub-link scene of `--plan-check`.
+- **Lanes at a motorway core** (`CorePlanner.HighSpeedConnectors`, any junction `PriorityPlanner` calls `HighSpeed`):
+  - The street rule gave every lane every move its marks allow, so both lanes of a 2-lane branch fed both roads at its
+    split. The paths crossed, and the wider turn pushed the branch's mouth 33 m back.
+  - At a fork the arriving lanes are shared out in order, from the left: the road leaving furthest left takes as many
+    as it has lanes. At a merge each arriving road takes the exit's lanes on its own side: one turning right into the
+    exit joins on its left. Shares are in proportion when the counts do not add up, at least one lane each.
+  - No bus or bike connectors there.
+  - Check: `MotorwayForkCoreTests`.
+- **The motorway offset at a node** (`CrossSectionPlanner.Shift`): where carriageways of different widths meet, the
+  node's mean shift was applied at the end point only, kinking the last metres. It is now eased in over `TaperM`.
+- **Fork gores per node** (`RampPlanner.Widening.HandlesAt`): a road given an added lane at one end was skipped as "a
+  ramp's" at its other end too. At Perly the 2-lane branch leaving the A1 splits again toward La Praille. The check is
+  now per node: 2 splits and 3 merges get gores on 2496_1112-1113, up from 0 and 1.
+
 ## Numbers
 
 - **Nyon (2 tiles, 2505_1138-1139):** 2 exits and 2 entrances, 0.65 km of added lane, 34 chevrons, 4 caps crossed.
