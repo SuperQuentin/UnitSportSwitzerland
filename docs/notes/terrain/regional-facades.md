@@ -5,9 +5,16 @@
 - **The look** (`RegionalLooks`, `RegionalLook`): `Chalet` (honey timber, Bernese Oberland, Graubünden, the Vaud,
   Fribourg and central Alps), `DarkChalet` (Valais: timber burnt dark, whitewashed stone base, stone-slab roof when before
   1960 or of no year), `TicinoStone` (rubble gneiss, stone-slab roof).
-- **The settlement stand-in**: `RegionalLooks.MountainVillage(canton, altitude)` is the one function that asks where a
-  building is (canton from `CountryData.CantonAt(tile.Id)`, the embedded map; altitude the solid's base): chalet cantons
-  from 780 m, Valais from 780 m, Ticino from 380 m. **S1's settlement class replaces this function** (and only it).
+- **Where**: `RegionalLooks.MountainVillage(canton, altitude, place)` is the one function that asks where a building is.
+  It takes the canton (`CountryData.CantonAt(tile.Id)`, the embedded map), the solid's base altitude, and S1's settlement
+  class at the footprint's middle (`RegionalLooks.PlaceOf`, the tile's `SettlementMap`, #2285).
+  - A city centre or an old town: never.
+  - Ticino: stone from 380 m, but not in a suburb or residential quarter (villas above Lugano).
+  - Valais: dark chalets from 780 m (the Rhône's floor is below 700 m).
+  - The chalet cantons: S1's mountain villages, or anything from 1000 m (`Settlement.MountainFromM`). The old 780 m rule
+    dressed the Jorat (Chalet-à-Gobet, Épalinges) and the low Jura in chalets: on the D: tiles the 780-1000 m band was
+    1 381 village and 1 106 suburb buildings, all Plateau or Jura. Lower Alpine villages in the chalet cantons
+    (Lauterbrunnen 800 m, Château-d'Oex 960 m) now stay plastered too: S1 cannot tell them from the Jorat.
   Off the Swiss lattice (a leaf's stand-in tile, Ontario) the canton is "" and nothing changes.
 - **Which buildings** (`RegionalLooks.Of`): pitched roofs only (a flat-roofed box in Verbier stays a box); a chalet is a
   house, a block of flats, a hotel or a farm building of up to five storeys; a Ticino stone house a house, barn or annex
@@ -42,5 +49,5 @@
   - Isérables (2585_1112): 55 granaries, 10 barns; La Tzoumaz 8 and 1; Ovronnaz 7 and 3.
   - `--no-mountain` (`RegionalLooks.MountainOff`) turns S11 off: main's looks and dressing, for before/after.
 - Not yet: log corners (Gwätt), carved friezes, Engadin houses (white render and sgraffito:
-  Engadin is GR, so it reads as chalets today). The stand-in also dresses Jura and Jorat villages above 780 m in the
-  chalet cantons (Vaud's Chalet-à-Gobet gets 31 chalets): S1's settlement class is meant to tell them apart.
+  Engadin is GR, so it reads as chalets today). The Jura's villages above 1000 m (St-Cergue) are S1 mountain villages
+  and still get chalets.

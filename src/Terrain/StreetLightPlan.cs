@@ -47,25 +47,31 @@ public static class StreetLightPlan
         _ => StreetLightPiece.VillageConcrete,
     };
 
-    /// <summary>What the plan read and made (checks and the probe).</summary>
-    public sealed record Result(List<StreetLight> Lights, SettlementMap Map, KerbSlots Slots, int Cables, int Brackets, int Poles);
+    /// <summary>
+    /// What the plan read and made (checks and the probe): the lights, and the street trees (#2289) planted on the same slots after
+    /// them (<see cref="StreetTreeLayout"/>).
+    /// </summary>
+    public sealed record Result(List<StreetLight> Lights, SettlementMap Map, KerbSlots Slots, int Cables, int Brackets, int Poles,
+        List<StreetTree> Trees);
 
-    private sealed record Cached(RoadTile Roads, Result? Result);
+    private sealed record Cached(RoadTile Roads, int TreeCount, Result? Result);
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, Cached> Cache = new();
 
     /// <summary>
     /// <see cref="Plan"/>, kept per building tile (or road tile with none) and its road tile while they live: the visual and the
     /// collision builds of a tile, and every rebuild, ask for it (~170 ms on a dense centre). Door positions do not depend
-    /// on the ground grid the door pass was given, so the first caller's doors stand for all.
+    /// on the ground grid the door pass was given, so the first caller's doors stand for all. <paramref name="trees"/>: the tile's
+    /// own tree list (<c>.trees</c>), which the street trees keep clear of and add pits to; every caller passes it.
     /// </summary>
-    public static Result? For(RoadTile? roads, BuildingTile? buildings, IReadOnlyList<DoorSpot>? doors)
+    public static Result? For(RoadTile? roads, BuildingTile? buildings, IReadOnlyList<DoorSpot>? doors, IReadOnlyList<TreeInstance>? trees)
     {
         if (roads == null) return null;
         object key = (object?)buildings ?? roads;
+        int treeCount = trees?.Count ?? -1;
         lock (Cache)
-            if (Cache.TryGetValue(key, out var hit) && ReferenceEquals(hit.Roads, roads)) return hit.Result;
-        var result = Plan(roads, buildings, doors);
-        lock (Cache) Cache.AddOrUpdate(key, new Cached(roads, result));
+            if (Cache.TryGetValue(key, out var hit) && ReferenceEquals(hit.Roads, roads) && hit.TreeCount == treeCount) return hit.Result;
+        var result = Plan(roads, buildings, doors, trees);
+        lock (Cache) Cache.AddOrUpdate(key, new Cached(roads, treeCount, result));
         return result;
     }
 
@@ -73,7 +79,7 @@ public static class StreetLightPlan
     /// The tile's street lights. <paramref name="doors"/>: every door of its buildings as <c>ComputeDoors</c> gives them (before
     /// the warden's filter, which differs between peers), kept clear with their driveways. Null roads: none.
     /// </summary>
-    public static Result? Plan(RoadTile? roads, BuildingTile? buildings, IReadOnlyList<DoorSpot>? doors)
+    public static Result? Plan(RoadTile? roads, BuildingTile? buildings, IReadOnlyList<DoorSpot>? doors, IReadOnlyList<TreeInstance>? trees = null)
     {
         if (roads == null || roads.Segments.Count == 0) return null;
         var map = SettlementMap.For(buildings, roads.Id);
@@ -88,7 +94,11 @@ public static class StreetLightPlan
         if (grid.Solids > 0) OldTown(slots, map, grid, lights, ref cables, ref brackets);
         int before = lights.Count;
         Kerbs(slots, lights);
-        return new Result(lights, map, slots, cables, brackets, lights.Count - before);
+        // the street trees (#2289) after the lamps, on the same slots: never on a lamp, a door, a stop, a crossing or a bay
+        var streetTrees = StreetTrees.Enabled
+            ? StreetTreeLayout.Plan(slots, trees, StreetTrees.InTile(roads.Id), grid.Solids > 0 ? (x, z) => grid.Near(x, z, 0.3f) : null, map, roads)
+            : new List<StreetTree>();
+        return new Result(lights, map, slots, cables, brackets, lights.Count - before, streetTrees);
     }
 
     private static void OldTown(KerbSlots slots, SettlementMap map, FootprintGrid grid, List<StreetLight> lights, ref int cables, ref int brackets)
@@ -166,11 +176,10 @@ public static class StreetLightPlan
 
     private static void Kerbs(KerbSlots slots, List<StreetLight> lights)
     {
-        var chainWidth = slots.Chains.Select(c => c.Width).ToArray();
         // wide streets on both sides, staggered; the narrower ones on one side
         foreach (bool wide in (ReadOnlySpan<bool>)[true, false])
         {
-            var req = StreetLamps.Request(wide, chainWidth);
+            var req = StreetLamps.Request(wide, slots);
             foreach (var slot in slots.Take(req))
             {
                 var piece = PieceFor(slot);

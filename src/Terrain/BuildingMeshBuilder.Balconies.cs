@@ -36,7 +36,7 @@ public static partial class BuildingMeshBuilder
         var b = tile.Buildings[index];
         bool pitched = StyleRoofPitched(b);
         string canton = CantonOf(tile);
-        var place = canton.Length > 0 ? RegionalLooks.MountainVillage(canton, b.MinY) : RegionalLook.None;
+        var place = canton.Length > 0 ? RegionalLooks.MountainVillage(canton, b.MinY, RegionalLooks.PlaceOf(tile, b)) : RegionalLook.None;
         uint seed = OntarioSeed(b, index);
         var look = RegionalLooks.Of(place, b, pitched, seed);
         return (look, Balconies.StyleOf(b, RegionalLooks.BalconyLook(place, look, b, pitched), pitched, seed, Storeys(b).Count));

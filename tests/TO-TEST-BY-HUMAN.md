@@ -7,6 +7,23 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Sidewalk clutter (PR [#2298](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2298), [#2297](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2297))
+
+In a window, Cartoon, summer day (`--date 2027-07-15 --time 11 --occasion none`):
+- [ ] Walk Lausanne's centre (`--at 2538130,1152630`) → benches, green or grey bins, bike racks with a bike or two, poster columns, cabinets and post boxes on the wider sidewalks; nothing blocks a door, a crossing or a stop
+- [ ] Walk Geneva's Vieille-Ville (`--at 2500300,1117350`) → nothing on the narrow lanes; benches, bins and planters on the squares; bollards either side of each zebra
+- [ ] A village (Jussy, `--at 2509685,1121198`) → a bench, a bin, a cabinet or a Robidog here and there, no city pieces
+- [ ] Walk and drive a car into a bench, a bollard and a poster column → they stop you, on a server too; a Robidog and a post box let you brush past
+- [ ] A Quest or a phone (Very low) → no clutter drawn, frame rate unchanged; Low → it fades out at about 140 m
+
+## Street trees (PR [#2290](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2290), [#2289](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2289), Street life S5)
+
+In a window, Cartoon, on the western region (`--chunks D:/UnitSportSwitzerland/terrain_chunks`), `--date 2027-07-15`, your own settings.
+- [ ] Geneva's right-bank quays (`--at 2500751,1118697`) and Lausanne's centre (`--at 2538515,1152445`) → trees along the wide streets in iron grates, limes and planes, two or three between lamps; none in a doorway, on a zebra, a bus stop or a parking bay; no tree standing in the road or in a wall.
+- [ ] A residential street (`/tp 2499525 1118847`) and a median between two carriageways (`/tp 2537120 1152395`) → smaller trees in soil squares with a granite edge; a row down the median's middle; no tree on a tram track.
+- [ ] Walk and drive into a tree in a grate → the trunk stops you, on a server too; a tree in a park does not (as before).
+- [ ] Fly over a city centre at Low and High → street trees thin and turn to billboards far off like the other trees; no pop you find ugly; frame rate as before.
+
 ## Street ground: setts, paving, covers and grates (PR [#2277](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2277), [#2276](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2276))
 
 In a window, Cartoon, summer day: Geneva's old town (`--at 2500230,1117420 --date 2027-07-15 --time 11`).
@@ -34,7 +51,7 @@ In a window, Cartoon, summer day (`--date 2027-07-15 --time 13`), on the Swiss t
 - [ ] `/time set 20:30` on the same street → sign words and the pharmacy's green cross glow; nothing flickers or z-fights on the sign band.
 - [ ] A Quest or phone in Geneva's old town → the same fronts, frame time steady (signs are one atlas and two meshes a tile).
 - [ ] Balconies (S3) on a block with a shop unit → none hangs over a shop's sign or awning.
-- [ ] Known, older than this PR: on a sloped town street (Lausanne `--frame flat --at 2538862,1152561`, Ovronnaz `--at 2584320,1110317`) the pavement can run above a building's base, its ground floor (shop fronts included) sunk in a dark band below the walk, the same with `--no-streetshops` → note whether it reads as a bug in play; doors settle on the terrain grid, not the pavement (`terrain/ground-contact`). Also on a flat Geneva street (`--frame flat --at 2500084,1118425`): block #19's whole ground floor with 9 shop units is under the pavement. Tracked in [#2271](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2271).
+- [ ] #2271 ground floors lifted to the street: on a flat Geneva street (`--frame flat --at 2500084,1118425`), block #19's ground floor shows its shop fronts and doors at pavement level, with no band sunk under the walk; walk along it and through a door (the shop interior's floor should meet the sill). On a sloped street (Lausanne `--frame flat --at 2538862,1152561`, Ovronnaz `--at 2584320,1110317`) → note any ground floor still sunk under the pavement or doors floating over it (`terrain/floor-lift`; compare with `--no-floorlift`).
 
 ## Walkers as people (PR [#2254](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2254), [#2253](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2253))
 

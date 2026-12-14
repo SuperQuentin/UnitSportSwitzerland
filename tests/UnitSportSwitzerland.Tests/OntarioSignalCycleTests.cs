@@ -77,6 +77,27 @@ public class OntarioSignalCycleTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_dark_arrow_red_behind_an_amber_ball_reads_amber_to_drivers()
+    {
+        // #2291: a left that went on the dark arrow (display 4) clears on the ball's amber; the head still draws the arrow red, and
+        // only that: a red ball keeps the arrow red, a BRT left's own head is never read another way
+        var plan = Build(Cross([true, true, true, true]));
+        int behindAmber = 0;
+        foreach (int a in (ReadOnlySpan<int>)[0, 2])
+        {
+            var heads = plan.HeadsOf(a);
+            foreach (double t in Times(plan))
+            {
+                SignalAspect ball = At(plan, heads.Ball, t), arrow = At(plan, heads.LeftArrow, t), driver = plan.DriverState(heads.LeftArrow, t - plan.Offset);
+                if (arrow == SignalAspect.Red && ball == SignalAspect.Amber) { Assert.Equal(SignalAspect.Amber, driver); behindAmber++; }
+                else Assert.Equal(arrow, driver);
+                Assert.Equal(ball, plan.DriverState(heads.Ball, t - plan.Offset));
+            }
+        }
+        Assert.True(behindAmber > 0, "the arrows go red behind an amber ball");
+    }
+
+    [Fact]
     public void One_left_lane_gets_a_one_direction_advance_display_2()
     {
         // north has its left lane, south none: north's advance, south red
@@ -191,6 +212,7 @@ public class OntarioSignalCycleTests(ITestOutputHelper output)
             Assert.Equal(-1, heads.LeftArrow);
             Assert.True(plan.Groups[heads.OwnLeft].OwnHead);
             Assert.DoesNotContain(plan.Groups[heads.OwnLeft].Intervals, iv => iv.Aspect == SignalAspect.Off);
+            Assert.All(Times(plan), t => Assert.Equal(At(plan, heads.OwnLeft, t), plan.DriverState(heads.OwnLeft, t - plan.Offset)));
             Assert.Equal(SignalMoves.Through, plan.Groups[heads.Ball].Moves & ~SignalMoves.Right);
             Assert.Single(heads.Transit);
             int bus = heads.Transit[0];

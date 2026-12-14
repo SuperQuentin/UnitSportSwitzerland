@@ -38,14 +38,34 @@ public static class RegionalLooks
     public const float StoneFrom = 380f;
 
     /// <summary>
-    /// <b>The settlement stand-in</b>: whether a place is a mountain village, from its canton and altitude alone. S1's
-    /// settlement class (#2250) replaces this one function; nothing else here asks where a building is.
+    /// Whether a building stands in a mountain village, and which look the village wears: its canton, its altitude and S1's
+    /// settlement class at it (#2252, <see cref="PlaceOf"/>, #2285). The one function here that asks where a building is:
+    /// <list type="bullet">
+    /// <item>a city centre or an old town never (Sion's, Brig's or a resort's core are plastered);</item>
+    /// <item>Ticino: stone from <see cref="StoneFrom"/>, but not in a suburb or a residential quarter (the villas on Lugano's
+    /// hills);</item>
+    /// <item>Valais: dark chalets from <see cref="ChaletFrom"/> (the Rhône's floor is below 700 m: everything above it is the
+    /// side valleys);</item>
+    /// <item>the chalet cantons: S1's mountain villages, or anything from its <see cref="Settlement.MountainFromM"/>. Below
+    /// that, the Jorat, the low Jura and the Emmental's hills are Plateau and Jura villages, not chalet ones (the old 780 m
+    /// rule dressed Chalet-à-Gobet in chalets).</item>
+    /// </list>
     /// </summary>
-    public static RegionalLook MountainVillage(string canton, float altitude)
+    public static RegionalLook MountainVillage(string canton, float altitude, SettlementClass place)
     {
-        if (canton.Equals("TI", StringComparison.OrdinalIgnoreCase)) return altitude >= StoneFrom ? RegionalLook.TicinoStone : RegionalLook.None;
+        if (place is SettlementClass.CityCentre or SettlementClass.OldTown) return RegionalLook.None;
+        if (canton.Equals("TI", StringComparison.OrdinalIgnoreCase))
+            return altitude >= StoneFrom && place is not (SettlementClass.Suburb or SettlementClass.CityResidential) ? RegionalLook.TicinoStone : RegionalLook.None;
         if (canton.Equals("VS", StringComparison.OrdinalIgnoreCase)) return altitude >= ChaletFrom ? RegionalLook.DarkChalet : RegionalLook.None;
-        return ChaletCantons.Contains(canton) && altitude >= ChaletFrom ? RegionalLook.Chalet : RegionalLook.None;
+        return ChaletCantons.Contains(canton) && (place == SettlementClass.MountainVillage || altitude >= Settlement.MountainFromM)
+            ? RegionalLook.Chalet : RegionalLook.None;
+    }
+
+    /// <summary>S1's settlement class at a building's footprint middle (the tile's map, computed once per tile).</summary>
+    public static SettlementClass PlaceOf(BuildingTile tile, Building b)
+    {
+        var (x, z, _) = SettlementMap.Footprint(b);
+        return SettlementMap.For(tile, tile.Id).At(x, z);
     }
 
     /// <summary>

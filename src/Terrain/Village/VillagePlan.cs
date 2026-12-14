@@ -138,17 +138,15 @@ public static partial class VillagePlan
     /// The buildings the plan dresses: houses and farm buildings outside towns, churches in villages. The chunk build computes
     /// footprints for these alone (a footprint costs a door search); every other building is only a box to keep clear of.
     /// </summary>
-    public static List<int> Candidates(BuildingTile tile, out VillageSense.Counts counts)
+    public static List<int> Candidates(BuildingTile tile, out SettlementMap map)
     {
-        var centres = new Vector2[tile.Buildings.Count];
-        for (int i = 0; i < centres.Length; i++) centres[i] = Centre(tile.Buildings[i]);
-        counts = new VillageSense.Counts(tile, centres);
+        map = SettlementMap.For(tile, tile.Id);
         var list = new List<int>();
         for (int i = 0; i < tile.Buildings.Count; i++)
         {
             var kind = tile.Buildings[i].Kind;
             if (kind is not (BuildingKind.House or BuildingKind.Agricultural or BuildingKind.Sacral)) continue;
-            var place = VillageSense.Of(counts, centres[i]);
+            var place = VillageSense.Of(map, Centre(tile.Buildings[i]));
             if (place == Settlement.Town || (kind == BuildingKind.Sacral && place != Settlement.Village)) continue;
             list.Add(i);
         }
@@ -161,7 +159,7 @@ public static partial class VillagePlan
         var tile = input.Tile;
         var fps = input.Plots;
         if (tile.Buildings.Count == 0) return items;
-        var candidates = Candidates(tile, out var counts);
+        var candidates = Candidates(tile, out var map);
         var boxes = new BoxIndex(tile, fps);
         var centres = boxes.Centres;
         var roads = new RoadReach(input.Roads);
@@ -170,7 +168,7 @@ public static partial class VillagePlan
         foreach (int i in candidates)
         {
             if (fps[i] is not { } fp || fp.Width <= 0 || fp.Depth <= 0) continue;
-            var place = VillageSense.Of(counts, centres[i]);
+            var place = VillageSense.Of(map, centres[i]);
             if (input.FarmsOnly && tile.Buildings[i].Kind != BuildingKind.Agricultural) continue;
             switch (tile.Buildings[i].Kind)
             {
@@ -180,11 +178,11 @@ public static partial class VillagePlan
             }
         }
         // a mountain village's steep alleys (#2283): steps up its footpaths, dry-stone walls along its lanes
-        if (input.Region == DressRegion.Mountain && !input.FarmsOnly && input.Roads != null) ctx.Alleys(counts);
+        if (input.Region == DressRegion.Mountain && !input.FarmsOnly && input.Roads != null) ctx.Alleys(map);
         if (!input.FarmsOnly && input.Overhead)
         {
             ctx.Town();
-            ctx.Bridges(counts);
+            ctx.Bridges(map);
         }
         return items;
     }
@@ -445,7 +443,7 @@ public static partial class VillagePlan
         /// <see cref="WallDrop"/> or more, a parapet wall, and where it rises as much, a retaining wall. Stretches are the road
         /// tile's own (draped, so short on a slope); bridges and tunnels have none.
         /// </summary>
-        public void Alleys(VillageSense.Counts counts)
+        public void Alleys(SettlementMap map)
         {
             foreach (var s in input.Roads!.Segments)
             {
@@ -463,7 +461,7 @@ public static partial class VillagePlan
                     var dir = flat / len;
                     var mid = new Vector2((a.X + b.X) * 0.5f, (a.Z + b.Z) * 0.5f);
                     if (mid.X < 1 || mid.Y < 1 || mid.X > ChunkFormat.TileSizeM - 1 || mid.Y > ChunkFormat.TileSizeM - 1) continue;
-                    if (VillageSense.Of(counts, mid) != Settlement.Village) continue;
+                    if (VillageSense.Of(map, mid) != Settlement.Village) continue;
                     float y = (a.Y + b.Y) * 0.5f;
                     if (path && Math.Abs(b.Y - a.Y) >= StepsGrade * len)
                     {

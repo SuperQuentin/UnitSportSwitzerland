@@ -9,26 +9,24 @@ namespace UnitSport.Terrain;
 /// alone (nothing per frame).
 ///
 /// <para>
-/// <b>Old town is a stand-in for S1's settlement class</b> (#2250): <see cref="OldTownCells"/> scores each 100 m cell by
-/// the narrow town streets (<see cref="RoadAttrFlags.Urban"/>, at most <see cref="NarrowWidth"/> m) within 150 m, the
-/// tight web of lanes an old core is made of; a suburb's streets are as narrow but far fewer to the hectare. S1 replaces
-/// this one function.
+/// <b>Old town is S1's</b> (#2252, #2296): the tile's <see cref="SettlementMap"/>, its old-town cells with their holes filled
+/// (<see cref="OldTownCells"/>). With no map (a fixture, the model viewer, a tile with no buildings) nothing is old town.
 /// </para>
 /// </summary>
 public static class StreetGround
 {
-    /// <summary>A tile is this many cells a side, each <see cref="CellSize"/> m.</summary>
-    public const int Cells = 10;
-    public const float CellSize = 100f;
+    /// <summary>A tile is this many cells a side, each <see cref="CellSize"/> m: S1's map's grid.</summary>
+    public const int Cells = SettlementMap.Side;
+    public const float CellSize = SettlementMap.CellM;
 
-    /// <summary>A street this wide or narrower counts toward an old town (a TLM 4 m street, a 3 m lane, a square's way).</summary>
+    /// <summary>A street this wide or narrower gets setts in an old town (a TLM 4 m street, a 3 m lane, a square's way).</summary>
     public const float NarrowWidth = 5.5f;
 
     /// <summary>
-    /// Narrow town street metres within the 3 x 3 cells (300 m square) from which a cell is old town (measured on the
-    /// Geneva, Lausanne and village tiles: see the PR).
+    /// A cell not classed old town is one when at least this many of its 8 neighbours are (one pass): a square or a wide
+    /// block inside the old town, classed centre by its own numbers, keeps its setts.
     /// </summary>
-    public const float OldTownMetres = 1500f;
+    public const int FillLeast = 5;
 
     public enum Ground : byte { Asphalt, Setts, Paving }
 
@@ -67,56 +65,19 @@ public static class StreetGround
         return c >= 0 && oldTown[c];
     }
 
-    /// <summary>Whether each 100 m cell of <paramref name="tile"/> is old town, row by row from the north-west (x east, z south).</summary>
-    public static bool[] OldTownCells(RoadTile tile)
+    /// <summary>
+    /// Whether each 25 m cell of the tile is old town, row by row from the north-west (x east, z south): S1's
+    /// <see cref="SettlementClass.OldTown"/> cells, holes filled (<see cref="FillLeast"/>). Null map: none.
+    /// </summary>
+    public static bool[] OldTownCells(SettlementMap? map)
     {
-        var metres = NarrowMetres(tile);
         var old = new bool[Cells * Cells];
-        for (int cz = 0; cz < Cells; cz++)
-        for (int cx = 0; cx < Cells; cx++)
-            old[cz * Cells + cx] = Around(metres, cx, cz) >= OldTownMetres;
+        if (map == null) return old;
+        var filled = map.Filled(c => c == SettlementClass.OldTown, FillLeast, 1);
+        for (int r = 0; r < Cells; r++)
+        for (int c = 0; c < Cells; c++)
+            old[r * Cells + c] = filled.Cell(r, c) == SettlementClass.OldTown;
         return old;
-    }
-
-    /// <summary>The narrow town street metres in each cell of <paramref name="tile"/>.</summary>
-    public static float[] NarrowMetres(RoadTile tile)
-    {
-        var metres = new float[Cells * Cells];
-        foreach (var s in tile.Segments)
-        {
-            if (!Narrow(s)) continue;
-            var p = s.Points;
-            for (int i = 0; i + 1 < s.PointCount; i++)
-            {
-                float x0 = p[i * 3], z0 = p[i * 3 + 2], x1 = p[i * 3 + 3], z1 = p[i * 3 + 5];
-                float len = MathF.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0));
-                int steps = Math.Max(1, (int)MathF.Ceiling(len / 5f));
-                for (int k = 0; k < steps; k++)
-                {
-                    float t = (k + 0.5f) / steps;
-                    int c = CellOf(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t);
-                    if (c >= 0) metres[c] += len / steps;
-                }
-            }
-        }
-        return metres;
-    }
-
-    /// <summary>The metres of the 3 x 3 cells round (<paramref name="cx"/>, <paramref name="cz"/>), the tile's edge cells counted from inside.</summary>
-    public static float Around(float[] metres, int cx, int cz)
-    {
-        float sum = 0f;
-        int n = 0;
-        for (int dz = -1; dz <= 1; dz++)
-        for (int dx = -1; dx <= 1; dx++)
-        {
-            int x = cx + dx, z = cz + dz;
-            if (x < 0 || z < 0 || x >= Cells || z >= Cells) continue;
-            sum += metres[z * Cells + x];
-            n++;
-        }
-        // a cell at the tile's edge sees fewer neighbours: scaled to nine, as if the street web carried on
-        return n == 0 ? 0f : sum * 9f / n;
     }
 
     /// <summary>A narrow town street: a kerbed street (or a square, a town lane) no wider than <see cref="NarrowWidth"/>, at grade.</summary>

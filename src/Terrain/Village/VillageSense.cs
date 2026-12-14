@@ -22,74 +22,55 @@ public enum Settlement : byte
 public enum DressRegion : byte { Plateau, Jura, Valais, Mountain }
 
 /// <summary>
-/// The village dressing's view of a tile (#2267, Street life S10): settlement by the tile's own buildings, region by its canton
-/// (<c>VillageBuilder.CantonOf</c>, the embedded country map). A stand-in for S1's settlement class (#2252, PR #2260, not merged): <see cref="Of"/> is the one call
-/// to swap for <c>SettlementMap.For(tile).At(x, z)</c> when it lands. Pure and thread-safe: the chunk build's workers call it.
+/// The village dressing's view of a tile (#2267, Street life S10): settlement from S1's settlement class (#2252,
+/// <see cref="SettlementMap"/>, #2285), region by its canton (<c>VillageBuilder.CantonOf</c>, the embedded country map).
+/// Pure and thread-safe: the chunk build's workers call it.
 /// </summary>
 public static class VillageSense
 {
-    /// <summary>Buildings are counted in cells this wide (m), and summed over a window this many cells out each way.</summary>
-    public const float CellM = 50f;
-    public const int Reach = 6;   // ±300 m
+    /// <summary>The vote's window: this many 25 m cells either way (7 x 7 cells, 175 m).</summary>
+    public const int Reach = 3;
+
+    /// <summary>A place is a town from this many town cells in the window, and only when they are more than half its built cells.</summary>
+    public const int TownCells = 4;
+
+    /// <summary>A place is a village from this many village or town cells in the window; else open country.</summary>
+    public const int VillageCells = 3;
 
     /// <summary>
-    /// A place is a town from this many buildings within ±300 m, or from <see cref="TownBlocks"/> of them that are blocks of
-    /// flats, shops, offices or works; a village from <see cref="VillageAt"/>; else open country.
+    /// The settlement at tile-local (x, z), by a vote of S1's classes over the 175 m round it, so that a house at a village's
+    /// edge or in a hole of the map does not flip from its neighbours (25 m cells are far finer than a village):
+    /// <list type="bullet">
+    /// <item>town cells are city residential and up: a town when they are at least <see cref="TownCells"/> and more than
+    /// half the window's built cells (open country left out);</item>
+    /// <item>village cells are villages, mountain villages and suburbs (a suburb's villas have the gardens, hedges and fences
+    /// this dressing lays); hamlets count as built but neither;</item>
+    /// <item>else a village from <see cref="VillageCells"/> village or town cells, else open country.</item>
+    /// </list>
     /// </summary>
-    public const int TownAt = 420, TownBlocks = 70, VillageAt = 10;
-
-    /// <summary>A tile's buildings counted on a 50 m lattice (all, and the town kinds), for <see cref="Of"/>.</summary>
-    public sealed class Counts
+    public static Settlement Of(SettlementMap map, Vector2 at)
     {
-        private const int N = (int)(ChunkFormat.TileSizeM / CellM);   // 20
-        private readonly int[] _all = new int[(N + 1) * (N + 1)], _town = new int[(N + 1) * (N + 1)];
-
-        public Counts(BuildingTile tile, IReadOnlyList<Vector2> centres)
-        {
-            var all = new int[N * N];
-            var town = new int[N * N];
-            for (int i = 0; i < tile.Buildings.Count; i++)
+        int r0 = (int)MathF.Floor(at.Y / SettlementMap.CellM), c0 = (int)MathF.Floor(at.X / SettlementMap.CellM);
+        int town = 0, village = 0, built = 0;
+        for (int r = Math.Max(0, r0 - Reach); r <= Math.Min(SettlementMap.Side - 1, r0 + Reach); r++)
+            for (int c = Math.Max(0, c0 - Reach); c <= Math.Min(SettlementMap.Side - 1, c0 + Reach); c++)
             {
-                var b = tile.Buildings[i];
-                if (b.Kind is BuildingKind.Annex or BuildingKind.Garage) continue;   // a shed is no house
-                int cx = Math.Clamp((int)(centres[i].X / CellM), 0, N - 1), cz = Math.Clamp((int)(centres[i].Y / CellM), 0, N - 1);
-                all[cz * N + cx]++;
-                if (b.Kind is BuildingKind.Apartment or BuildingKind.Commercial or BuildingKind.Industrial) town[cz * N + cx]++;
+                var k = map.Cell(r, c);
+                if (k == SettlementClass.OpenCountry) continue;
+                built++;
+                if (k >= SettlementClass.CityResidential) town++;
+                else if (k >= SettlementClass.Village) village++;
             }
-            // summed-area tables
-            for (int z = 0; z < N; z++)
-                for (int x = 0; x < N; x++)
-                {
-                    int k = (z + 1) * (N + 1) + x + 1;
-                    _all[k] = all[z * N + x] + _all[k - 1] + _all[k - (N + 1)] - _all[k - N - 2];
-                    _town[k] = town[z * N + x] + _town[k - 1] + _town[k - (N + 1)] - _town[k - N - 2];
-                }
-        }
-
-        /// <summary>Buildings (all, town kinds) within ±<see cref="Reach"/> cells of the cell holding tile-local (x, z).</summary>
-        public (int All, int Town) Around(Vector2 at)
-        {
-            int cx = Math.Clamp((int)(at.X / CellM), 0, N - 1), cz = Math.Clamp((int)(at.Y / CellM), 0, N - 1);
-            int x0 = Math.Max(0, cx - Reach), x1 = Math.Min(N - 1, cx + Reach), z0 = Math.Max(0, cz - Reach), z1 = Math.Min(N - 1, cz + Reach);
-            int Sum(int[] s) => s[(z1 + 1) * (N + 1) + x1 + 1] - s[z0 * (N + 1) + x1 + 1] - s[(z1 + 1) * (N + 1) + x0] + s[z0 * (N + 1) + x0];
-            // a window cut by the tile's edge counts what it holds, scaled to a whole one: the edge is no field
-            float share = (float)((x1 - x0 + 1) * (z1 - z0 + 1)) / ((2 * Reach + 1) * (2 * Reach + 1));
-            return ((int)(Sum(_all) / share), (int)(Sum(_town) / share));
-        }
-    }
-
-    /// <summary>The settlement at tile-local (x, z): the stand-in for S1's class (see the type's summary).</summary>
-    public static Settlement Of(Counts counts, Vector2 at)
-    {
-        var (all, town) = counts.Around(at);
-        if (all >= TownAt || town >= TownBlocks) return Settlement.Town;
-        return all >= VillageAt ? Settlement.Village : Settlement.Open;
+        if (town >= TownCells && 2 * town > built) return Settlement.Town;
+        return village >= VillageCells || town >= VillageCells ? Settlement.Village : Settlement.Open;
     }
 
     /// <summary>
     /// The dressing's region: Valais by its canton; the Jura by JU and NE, and by the Jura's own side of VD, BE, SO, BL and AG
     /// (north-west of a line from Vallorbe to Aarau, above 650 m: the Plateau's towns at its foot stay Plateau); else the Plateau.
-    /// Outside the Jura, a mountain village where the buildings are chalets or Ticino stone houses (#2283).
+    /// Outside the Jura, a mountain village where the buildings are chalets or Ticino stone houses (#2283), asked of the
+    /// buildings' own rule at the tile's ground with a village's settlement class (the tile is one region; in the chalet
+    /// cantons that means from 1000 m, S1's mountain line).
     /// </summary>
     public static DressRegion RegionOf(string? canton, TileId id, float groundM)
     {
@@ -101,7 +82,7 @@ public static class VillageSense
             _ => DressRegion.Plateau,
         };
         // a mountain village (#2283): the buildings' chalet stand-in, so the two agree; the Jura's high valleys stay Jura
-        return region != DressRegion.Jura && !RegionalLooks.MountainOff && canton != null && RegionalLooks.MountainVillage(canton, groundM) != RegionalLook.None
+        return region != DressRegion.Jura && !RegionalLooks.MountainOff && canton != null && RegionalLooks.MountainVillage(canton, groundM, SettlementClass.Village) != RegionalLook.None
             ? DressRegion.Mountain : region;
     }
 

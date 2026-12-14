@@ -59,6 +59,8 @@ public partial class ChunkNode : Node3D
             foreach (var cell in _cellInstances) cell.Visible = Shows(TileLayers.Buildings);
         if (_streetLights != null)
             foreach (var cell in _streetLights) cell.Visible = Shows(TileLayers.Buildings);
+        if (_streetClutter != null)
+            foreach (var cell in _streetClutter) cell.Visible = Shows(TileLayers.Buildings);
         if (_waterInstance != null) _waterInstance.Visible = Shows(TileLayers.Water);
         ApplyTreeDensity();
     }
@@ -521,6 +523,7 @@ public partial class ChunkNode : Node3D
         ClearCells();
         SetSites(null);
         SetStreetLights(null, 0f);
+        SetStreetClutter(null, 0f);
         SetVillage(null);
         if (_buildingInstance?.Mesh is not { } mesh) return;
         _buildingInstance.Mesh = null;
@@ -530,6 +533,43 @@ public partial class ChunkNode : Node3D
     private MeshInstance3D[]? _cellInstances;
     private OccluderInstance3D? _occluder;
     private MeshInstance3D[]? _streetLights;
+    private MeshInstance3D[]? _streetClutter;
+
+    /// <summary>
+    /// The tile's sidewalk clutter (#2297, <see cref="StreetClutter"/>): a prop mesh per 125 m cell, each drawn to
+    /// <paramref name="drawnM"/> past its middle and its half diagonal, with the buildings. Null clears it.
+    /// </summary>
+    public void SetStreetClutter(ArrayMesh?[]? cells, float drawnM)
+    {
+        if (_streetClutter != null)
+            foreach (var cell in _streetClutter)
+            {
+                var mesh = cell.Mesh;
+                cell.Mesh = null;
+                mesh?.Dispose();
+                cell.QueueFree();
+            }
+        _streetClutter = null;
+        if (cells == null || drawnM <= 0f)
+        {
+            if (cells != null) foreach (var m in cells) m?.Dispose();
+            return;
+        }
+        var list = new List<MeshInstance3D>();
+        float range = drawnM + StreetClutterPlan.CellM * 0.71f;
+        for (int c = 0; c < cells.Length; c++)
+        {
+            if (cells[c] is not { } mesh) continue;
+            var instance = new MeshInstance3D
+            {
+                Name = $"StreetClutter{c}", Mesh = mesh, Visible = Shows(TileLayers.Buildings),
+                VisibilityRangeEnd = range, VisibilityRangeEndMargin = 15f,
+            };
+            AddChild(instance);
+            list.Add(instance);
+        }
+        _streetClutter = list.ToArray();
+    }
 
     /// <summary>
     /// The tile's street lights (#2252, <see cref="StreetLights"/>): a mesh per 125 m cell (the lights and their pools of light),
@@ -743,9 +783,9 @@ public partial class ChunkNode : Node3D
 
     public static TreeBuffers BuildTreeBuffers(IReadOnlyList<TreeInstance> trees)
     {
-        // Kind: 0 conifer, 1 shrub, 2 fruit tree, 3 surveyed solitary broadleaf
+        // Kind: 0 conifer, 1 shrub, 2 fruit tree, 3 surveyed solitary broadleaf, 4-9 street trees (#2289, StreetTreeLayout.Kind*)
         var (cone, coneCount) = Pack(trees, t => t.Kind is 0 or 1);
-        var (crown, crownCount) = Pack(trees, t => t.Kind is 2 or 3);
+        var (crown, crownCount) = Pack(trees, t => t.Kind >= 2);
         return new TreeBuffers(cone, coneCount, crown, crownCount);
     }
 
@@ -774,6 +814,13 @@ public partial class ChunkNode : Node3D
                 1 => 0.42f,   // shrub
                 2 => 0.34f,   // fruit tree — small and dense
                 3 => 0.40f,   // solitary broadleaf — wide, nothing crowding it
+                // street trees (#2289): planes spread widest, limes dense and rounded, small trees compact
+                StreetTreeLayout.KindPlane => 0.42f,
+                StreetTreeLayout.KindLime => 0.36f,
+                StreetTreeLayout.KindMaple => 0.38f,
+                StreetTreeLayout.KindChestnut => 0.40f,
+                StreetTreeLayout.KindSmall => 0.40f,
+                StreetTreeLayout.KindStreetBroadleaf => 0.38f,
                 _ => 0.26f,   // conifer
             };
             float radius = t.Height * slenderness;
@@ -785,6 +832,13 @@ public partial class ChunkNode : Node3D
                 1 => new Color(0.30f, 0.36f, 0.20f),
                 2 => new Color(0.28f + v * 0.06f, 0.40f + v * 0.07f, 0.18f + v * 0.04f),
                 3 => new Color(0.21f + v * 0.08f, 0.35f + v * 0.10f, 0.16f + v * 0.05f),
+                // street trees: a plane's light yellow-green, a lime's fresh green, a chestnut's dark, the small trees' varied
+                StreetTreeLayout.KindPlane => new Color(0.32f + v * 0.05f, 0.43f + v * 0.06f, 0.19f + v * 0.03f),
+                StreetTreeLayout.KindLime => new Color(0.24f + v * 0.05f, 0.40f + v * 0.06f, 0.15f + v * 0.04f),
+                StreetTreeLayout.KindMaple => new Color(0.25f + v * 0.08f, 0.38f + v * 0.06f, 0.14f + v * 0.04f),
+                StreetTreeLayout.KindChestnut => new Color(0.15f + v * 0.04f, 0.29f + v * 0.06f, 0.11f + v * 0.03f),
+                StreetTreeLayout.KindSmall => new Color(0.27f + v * 0.12f, 0.38f + v * 0.08f, 0.17f + v * 0.06f),
+                StreetTreeLayout.KindStreetBroadleaf => new Color(0.22f + v * 0.08f, 0.37f + v * 0.09f, 0.16f + v * 0.05f),
                 _ => new Color(0.13f + v * 0.07f, 0.24f + v * 0.09f, 0.12f + v * 0.05f),
             }).SrgbToLinear();
 

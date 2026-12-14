@@ -5,7 +5,7 @@ chunk build from the tile's own buildings, doors and roads.
 
 ## Where it runs
 
-- `src/Terrain/Village/`: `VillageSense` (settlement stand-in, region), `VillagePlan` (the pure plan), `VillagePieces` (meshes and
+- `src/Terrain/Village/`: `VillageSense` (settlement from S1's class, region), `VillagePlan` (the pure plan), `VillagePieces` (meshes and
   collision boxes), `VillageBuilder` (the chunk build's call, the canton lookup, the farms' tractors), `VillageShowcase` (model
   viewer, category "Village"), `VillageSurvey` (`--villagesurvey`).
 - `ChunkManager.StartBuild` calls `VillageBuilder.Build` after the doors are known (`doors`, or the collision build's
@@ -20,14 +20,24 @@ chunk build from the tile's own buildings, doors and roads.
 - `--novillage` turns it off (before/after shots, frame-time comparisons).
 - Not on earth leaves yet (`EarthWorld.Furnish` and the collision patches): a follow-up.
 
-## The settlement stand-in
+## The settlement (S1's class, #2285)
 
-`VillageSense.Of` is the one call to swap for S1's settlement class (#2252, PR #2260). It counts the tile's buildings (not annexes
-or garages) on a 50 m lattice within ±300 m of a point (a window cut by the tile's edge is scaled to a whole one):
+`VillageSense.Of(map, at)` reads S1's `SettlementMap` (`docs/notes/world/settlement-class.md`). The map's 25 m cells are far
+finer than a village, so it votes over the 7 x 7 cells round the point (175 m), not the one cell:
 
-- a town from 420 buildings, or from 70 blocks of flats, shops, offices or works;
-- a village from 10;
-- else open country.
+- **town**: at least 4 cells of city residential, centre or old town, and more than half the window's built cells
+  (open country left out). Nothing is laid.
+- **village**: else, from 3 cells of village, mountain village, suburb or town. Suburbs count as villages: their villas have
+  the hedges and fences.
+- **open**: else (hamlets and fields).
+
+Open and village differ only in the church square (villages only) and bridge flagpoles (#2278). So the one change a player sees
+at an edge is town against the rest, and the vote keeps it from flipping house by house. Measured against the old count
+(±300 m, 420 buildings) on D: tiles:
+- Geneva's and Lausanne's houses in the centre and old town were "village" by count and are town now;
+- Riddes' villa quarter (suburb) stays dressed;
+- Jussy and the Ovronnaz chalets are unchanged;
+- part of 2508_1143, a residential core S1 classes as city residential, is now left alone.
 
 Only houses, farm buildings and churches are dressed: a town's blocks of flats never get a garden, whatever the class says. So a
 villa suburb reads as a village and gets hedges and fences, which is what a Swiss villa suburb has. On the 626 D: tiles most

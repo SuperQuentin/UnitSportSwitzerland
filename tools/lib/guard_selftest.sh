@@ -4,10 +4,13 @@
 # Usage: bash tools/lib/guard_selftest.sh   -> prints RESULT: ok / RESULT: FAILED
 cd "$(dirname "$0")/../.." || exit 1
 export GUARD_LOCK_DIR="${TMPDIR:-${TEMP:-/tmp}}/unitsport-guard-selftest.$$.lock" GUARD_BEAT=1 GUARD_STALE=4 GUARD_SLOTS=1
+# the wait for RAM before a slot's first run is guard_killtree_test.sh's: off here
+export GUARD_NEED_MB=0
 . tools/lib/guard.sh
 fails=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
-took() { local t0=$SECONDS; ( guard_lock 30 && guard_unlock ) 2>/dev/null; echo $(( SECONDS - t0 )); }
+# the seconds guard_lock took: the unlock is not counted (it walks the process tree for Godots left running)
+took() { local t0=$SECONDS t; t=$( ( guard_lock 30 > /dev/null && echo $(( SECONDS - t0 )); guard_unlock ) 2>/dev/null ); echo "${t:-99}"; }
 
 # 1. owner killed without unlocking -> taken over without waiting for the heartbeat
 ( guard_lock; kill -9 "$(_guard_lock_pid)" ) 2>/dev/null; sleep 1
@@ -32,8 +35,8 @@ wait $live 2>/dev/null
 
 # 4b. slots (#1008): with two, a second run takes slot 1 at once while slot 0 is held, and says so
 ( guard_lock; sleep 6; guard_unlock ) & live=$!; sleep 1
-t0=$SECONDS; slot=$( GUARD_SLOTS=2; guard_lock 30 > /dev/null 2>&1 && echo "$GUARD_SLOT"; guard_unlock )
-check "a second slot taken at once (slot $slot, $(( SECONDS - t0 ))s)" '[ "$slot" = 1 ] && [ $(( SECONDS - t0 )) -le 3 ]'
+t0=$SECONDS; read -r slot dt < <( GUARD_SLOTS=2; guard_lock 30 > /dev/null 2>&1 && echo "$GUARD_SLOT $(( SECONDS - t0 ))"; guard_unlock 2>/dev/null )
+check "a second slot taken at once (slot $slot, ${dt}s)" '[ "$slot" = 1 ] && [ "${dt:-99}" -le 3 ]'
 wait $live 2>/dev/null
 GUARD_LOCK_DIR=$_guard_lock_base; ( GUARD_SLOTS=2; GUARD_LOCK_DIR=$(_guard_slot_dir 1); _guard_drop_lock )
 

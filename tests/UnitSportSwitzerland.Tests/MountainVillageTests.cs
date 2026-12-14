@@ -144,7 +144,7 @@ public sealed class MountainVillageTests
         var roads = new RoadTile
         {
             Id = Isérables,
-            Segments = [new RoadSegment { Class = RoadClass.Lane, Width = 3f, Points = [300, 8, 520, 330, 8, 520, 360, 8, 520] }],
+            Segments = [new RoadSegment { Class = RoadClass.Lane, Width = 3f, Points = [380, 8, 520, 410, 8, 520, 440, 8, 520] }],
         };
         float Step(Vector2 p) => p.Y > 521f ? 6.5f : p.Y < 519f ? 9.5f : 8f;
         var input = Steep(roads) with { Ground = Step };
