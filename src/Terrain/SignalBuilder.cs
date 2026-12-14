@@ -123,7 +123,7 @@ public static partial class SignalBuilder
         float Scale = 1f, bool SideBySide = false, SignalMoves? Arrow = null, SignalPlate Plate = SignalPlate.None,
         SignalMoves PlateArrow = SignalMoves.None, bool LeftFlasher = false, float FlasherSide = 1f, float LeftSide = -1f,
         SignalGroup? FlasherBlink = null, SignalPlate LeftPlate = SignalPlate.None, SignalMoves LeftPlateArrow = SignalMoves.None,
-        SignalGroup? LeftBlink = null)
+        SignalGroup? LeftBlink = null, int ArrowGroup = -1, Shape ArrowShape = Shape.Circle)
     {
         /// <summary>Half the housing's height.</summary>
         public float Half => SideBySide ? GenevaHalfHeight : Lenses * Pitch * Scale * 0.5f;
@@ -735,6 +735,22 @@ public static partial class SignalBuilder
                         // and the bar upright under it (go), in lens radii (SignalLamps)
                         lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(basis, h.Centre + face), j, h.Group, Role.Red));
                         lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(basis, h.Centre + face), j, h.Group, Role.Green));
+                        continue;
+                    }
+                    if (signal.Plan.FarSide && h.Lenses >= 3 && h.Shape is Shape.Circle or Shape.LeftArrow or Shape.RightArrow)
+                    {
+                        // a North American head (#2242, the user's Ontario heads): red, amber, green top down, its ball or its own arrows,
+                        // no flashing ambers; a 4th section's arrow its arrow group's, amber or green and dark otherwise
+                        // (SignalPlan.ArrowSection: it has no red lamp), a lens each in the one section, the lit one drawn over the dark
+                        for (int k = 0; k < 3; k++)
+                            lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(basis, h.Centre + Vector3.Up * (half - pitch * (k + 0.5f)) + face), j,
+                                h.Group, (Role)k, Arrow: h.Arrow));
+                        if (h.ArrowGroup >= 0)
+                        {
+                            var fourth = new Transform3D(basis, h.Centre + Vector3.Up * (half - pitch * 3.5f) + face);
+                            lamps.Lenses.Add(new Lens(h.ArrowShape, fourth, j, h.ArrowGroup, Role.Amber));
+                            lamps.Lenses.Add(new Lens(h.ArrowShape, fourth, j, h.ArrowGroup, Role.Green));
+                        }
                         continue;
                     }
                     var shown = h.Shape == Shape.Circle && h.Lenses == 3 ? h.Arrow ?? ArrowMoves(signal.Plan, h.Group) : SignalMoves.Left | SignalMoves.Right;
