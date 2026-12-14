@@ -42,6 +42,9 @@ case $TIER in
   *) echo "usage: tools/test.sh unit|quick|net|full [area] | coords | lock | stop" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/.."
+# no shared compiler server: VBCSCompiler stays resident for minutes after a build (5 GB seen, Dec 13 2026) and
+# pushes the machine's other runs under the guard's RAM floor; MSBuild reads this env var as the property
+export UseSharedCompilation=${UseSharedCompilation:-false}
 _slots_given=${GUARD_SLOTS:-}
 . tools/lib/guard.sh
 [ "$TIER" = lock ] && { guard_status; exit 0; }

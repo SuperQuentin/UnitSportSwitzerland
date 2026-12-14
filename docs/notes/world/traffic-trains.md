@@ -67,6 +67,10 @@
   dead end and cars turned round on the spot mid-junction. Ends nothing else meets, ≤ 18 m apart and
   pointing at each other, get a straight connector edge (`LaneEdge.Connector`; Mollendruz tile: 400 dead ends → 36).
   `Degree`/`Leaving` also look in the 8 neighbouring snap cells (two ends 0.1 m apart can round apart).
+- **The rail graph is railways alone** (#2251): `LaneGraph.Build` stops after the switches, platforms, rail signals and running
+  for any kind but cars. The lights, junction paths, yields and approaches below are the cars'. Before, the rail graph, read over the
+  wide 7 × 7 km square, took every car junction path there: 31,854 "rail" edges round London for 712 rail segments.
+  `--trafficcheck --tracks` fails on a rail-graph edge that is not a railway.
 - **Approaches** (#353, `LaneApproach`, records `LANE` in `road-format-v3`, built in `turn-lanes`):
   `LaneGraph.Build` ties every `LANE` record (and, in an older tile, every signalised `SGNL`
   approach, as one lane with all its movements) to the edge end nearest its stop point, within
