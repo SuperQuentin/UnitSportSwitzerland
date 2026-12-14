@@ -98,6 +98,8 @@ public partial class FootPlayer
         if (!held)
         {
             if (_phoneModel != null) _phoneModel.Visible = false;
+            // put away mid-selfie: the stick goes with it
+            if (_stickT > 0f) StepSelfieStick(false, dt, out _, out _);
             return;
         }
         if (_phoneModel == null)
@@ -111,7 +113,12 @@ public partial class FootPlayer
         _phoneTurn = Mathf.MoveToward(_phoneTurn, PhoneState == PhoneSelfieState ? 1f : 0f, dt / 0.45f);
         // in VR the owner holds it in the real hand (#920); everyone else sees it in the figure's
         if (IsMultiplayerAuthority() && XR.XrSession.Active && PhoneVrPose is { } real) _phoneModel.GlobalTransform = real;
-        else _phoneModel.Transform = PhoneInHands();
+        else
+        {
+            var inHands = PhoneInHands();
+            // a suit's selfie is taken on a stick (#2178): the phone travels from the hands to its clamp
+            _phoneModel.Transform = StepSelfieStick(true, dt, out var mounted, out float travel) ? inHands.InterpolateWith(mounted, travel) : inHands;
+        }
         _phoneModel.Visible = true;
     }
 

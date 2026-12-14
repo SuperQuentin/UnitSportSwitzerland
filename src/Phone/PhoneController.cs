@@ -537,7 +537,7 @@ public partial class PhoneController : Node
             var at = lens.GlobalPosition;
             // a suit's big head does not fit an arm's length away: the lens stands off along the line from the head to the hand, a touch above
             // the face (it looks slightly down at it), far enough that head and ears fill the frame at a natural angle
-            if (suit is { } big)
+            if (suit is { } big && !p.UsesSelfieStick)
             {
                 var from = (at - face).Normalized() + Vector3.Up * 0.25f;
                 float stand = big.Radius * 1.3f / Mathf.Tan(Mathf.DegToRad(SuitSelfieFov * 0.5f));
@@ -547,14 +547,14 @@ public partial class PhoneController : Node
         }
         // a zoom eases in, as a phone's does between its lenses
         // a selfie wide, at arm's length the face and what is behind it; a zoom eases in, as a phone's does between its lenses
-        float fov = _selfie ? SelfieFov : _screens.LensFovNow;
+        float fov = _selfie ? (p.UsesSelfieStick && p.SuitHead() != null ? FootPlayer.StickFov : SelfieFov) : _screens.LensFovNow;
         // a suit's big head and ears (#2178) are taken in whole: the lens widens just enough, by the longer side of the cover's shape
         if (_selfie && p.SuitHead() is { } head)
         {
             float need = Mathf.Atan(head.Radius * 1.05f / Mathf.Max(lens.GlobalPosition.DistanceTo(head.Centre), 0.1f));
             // the lens is wide but the cover shows its tall middle: the vertical view must hold the head, and its share across the cover's width too
             float tall = Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(need) * PhoneModel.CoverSize.Y / PhoneModel.CoverSize.X));
-            fov = Mathf.Max(fov, Mathf.Min(tall, 120f));
+            fov = Mathf.Max(fov, Mathf.Min(tall, p.UsesSelfieStick ? 90f : 120f));
         }
         lens.Fov = Mathf.Lerp(lens.Fov, fov, MathX.Damp(7f, dt));
         // what the eye sees, less the viewmodel layer; a selfie also sees the body the eye leaves out
