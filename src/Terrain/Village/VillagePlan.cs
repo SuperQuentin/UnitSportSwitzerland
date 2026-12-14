@@ -11,6 +11,10 @@ public enum DressKind : byte
     HayBales, Fountain, Linden,
     /// <summary>Not drawn: where a farm's tractor is parked, a dormant vehicle (<c>DormantSlots.ForFarm</c>).</summary>
     Tractor,
+    /// <summary>A flag on a pole slanting out of a facade at the first floor (#2278): its flag in <see cref="DressItem.Variant"/>.</summary>
+    FacadeFlag,
+    /// <summary>A freestanding flagpole with a banner hanging from its arm (#2278): a bridge's parapet, a village square.</summary>
+    Flagpole,
 }
 
 /// <summary>
@@ -59,7 +63,7 @@ public sealed record Plot(Vector2 Center, Vector2 AxisU, float Width, float Dept
 /// <c>docs/notes/terrain/village-dressing.md</c>.
 /// </para>
 /// </summary>
-public static class VillagePlan
+public static partial class VillagePlan
 {
     /// <summary>The fence stands this far from the carriageway's edge (a verge or a narrow pavement); a door nearer than <see cref="FrontMin"/> to it has none.</summary>
     public const float FenceToRoad = 1.6f, FrontMin = 2.5f;
@@ -97,6 +101,12 @@ public static class VillagePlan
     {
         /// <summary>Plan the farms' tractors alone (the dormant fleet's provider): nothing drawn, no house looked at.</summary>
         public bool FarmsOnly { get; init; }
+
+        /// <summary>Every building's main door with its place and use, for the town pass's facade flags (#2278).</summary>
+        public IReadOnlyList<TownDoor> Fronts { get; init; } = [];
+
+        /// <summary>The overhead layer (#2278): the town pass and the square's flagpole. Off for a before/after (<c>--nooverhead</c>).</summary>
+        public bool Overhead { get; init; } = true;
     }
 
     /// <summary>
@@ -144,6 +154,11 @@ public static class VillagePlan
                 case BuildingKind.Sacral: ctx.Square(i, fp); break;
             }
         }
+        if (!input.FarmsOnly && input.Overhead)
+        {
+            ctx.Town();
+            ctx.Bridges(counts);
+        }
         return items;
     }
 
@@ -187,7 +202,7 @@ public static class VillagePlan
 
     // ---- the plan's working state ----------------------------------------------------------------------------------------
 
-    private sealed class Ctx(VillageInput input, BoxIndex boxes, RoadReach roads, Vector2[] centres, List<DressItem> items)
+    private sealed partial class Ctx(VillageInput input, BoxIndex boxes, RoadReach roads, Vector2[] centres, List<DressItem> items)
     {
         private float G(Vector2 p) => input.Ground(p);
         private ulong H(int i, int salt) => Hash(input.Id, i, salt);
@@ -445,14 +460,23 @@ public static class VillagePlan
                     if (!FreeSquare(c, 2.2f) || !Level(c, along, outward, 1.8f, 0.8f, out float y)) continue;
                     items.Add(new DressItem(DressKind.Fountain, c, y, YawOf(along), 0));
                     // the linden: beside the fountain, away from the church
+                    float lindenSide = 0;
                     foreach (float ls in (ReadOnlySpan<float>)[7f, -7f])
                     {
                         var l = c + along * ls + outward * 2f;
                         if (FreeSquare(l, 1.5f) && !float.IsNaN(G(l)))
                         {
                             items.Add(new DressItem(DressKind.Linden, l, G(l), Unit(H(i, SaltTree)) * Mathf.Tau, 0));
+                            lindenSide = ls;
                             break;
                         }
+                    }
+                    // a flagpole on the other side, the Swiss flag (#2278)
+                    if (input.Overhead && U(i, SaltSquarePole) < SquarePoleShare)
+                    {
+                        var f = c - along * (lindenSide >= 0 ? 4.5f : -4.5f);
+                        if (FreeSquare(f, 0.6f) && !float.IsNaN(G(f)))
+                            items.Add(new DressItem(DressKind.Flagpole, f, G(f), YawOf(outward), 0, FlagSwiss));
                     }
                     return;
                 }
