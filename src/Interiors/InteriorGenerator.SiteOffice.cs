@@ -78,7 +78,7 @@ public static partial class InteriorGenerator
             Key = key.ToString(),
             Kind = BuildingKind.UnderConstruction,
             TriangleCount = b.TriangleCount,
-            MinY = b.MinY,
+            MinY = b.FloorY,
             MaxY = b.MaxY,
             CenterX = center.X,
             CenterZ = center.Z,

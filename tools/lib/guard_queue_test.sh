@@ -9,6 +9,8 @@ cd "$(dirname "$0")/../.." || exit 1
 tmp="${TMPDIR:-${TEMP:-/tmp}}/unitsport-guard-queue.$$"
 mkdir -p "$tmp"
 export GUARD_LOCK_DIR="$tmp/heavy.lock" GUARD_QUEUE_DIR="$tmp/heavy.queue" GUARD_BEAT=1 GUARD_STALE=4 GUARD_SLOTS=1
+# the wait for RAM before a slot's first run is guard_killtree_test.sh's: off here
+export GUARD_NEED_MB=0
 . tools/lib/guard.sh
 fails=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
@@ -44,17 +46,19 @@ printf 'pid=%s\nqueued=0\nwhat=dead\n' "$dead" > "$GUARD_QUEUE_DIR/0000000000000
 printf 'pid=%s\nqueued=0\nwhat=stale\n' "$alive" > "$GUARD_QUEUE_DIR/00000000000000000002-$alive"
 touch -d '@'$(( $(date +%s) - 60 )) "$GUARD_QUEUE_DIR/00000000000000000002-$alive" 2>/dev/null \
   || touch -t "$(date -r $(( $(date +%s) - 60 )) +%Y%m%d%H%M.%S 2>/dev/null)" "$GUARD_QUEUE_DIR/00000000000000000002-$alive"
-t0=$SECONDS; ( guard_lock 20 2>/dev/null && guard_unlock ); rc=$?
-check "dead and stale tickets skipped and removed (rc $rc, $(( SECONDS - t0 ))s)" \
-  '[ "$rc" = 0 ] && [ $(( SECONDS - t0 )) -le 3 ] && [ -z "$(ls -A "$GUARD_QUEUE_DIR")" ]'
+# took: the seconds guard_lock took, the unlock not counted (it walks the process tree for Godots left running)
+took() { local t0=$SECONDS; ( guard_lock 20 > /dev/null && echo $(( SECONDS - t0 )); guard_unlock ) 2>/dev/null; }
+t=$(took); rc=$?; [ -n "$t" ] || rc=1
+check "dead and stale tickets skipped and removed (rc $rc, ${t}s)" \
+  '[ "$rc" = 0 ] && [ "$t" -le 3 ] && [ -z "$(ls -A "$GUARD_QUEUE_DIR")" ]'
 
 # 3. a waiter on the old code (no ticket: mkdir in a loop) takes the slot and lets it go; the queue goes on
 ( until mkdir "$GUARD_LOCK_DIR" 2>/dev/null; do sleep 0.5; done; echo "$BASHPID" > "$GUARD_LOCK_DIR/pid"; sleep 2
   rm -f "$GUARD_LOCK_DIR/pid"; rmdir "$GUARD_LOCK_DIR" ) & old=$!; pids+=($old)
 sleep 0.5
-t0=$SECONDS; ( guard_lock 20 2>/dev/null && guard_unlock ); rc=$?
-check "an old-code holder is waited for, then the slot passes ($(( SECONDS - t0 ))s)" \
-  '[ "$rc" = 0 ] && [ $(( SECONDS - t0 )) -ge 1 ] && [ $(( SECONDS - t0 )) -le 5 ]'
+t=$(took); rc=0; [ -n "$t" ] || rc=1
+check "an old-code holder is waited for, then the slot passes (${t}s)" \
+  '[ "$rc" = 0 ] && [ "$t" -ge 1 ] && [ "$t" -le 5 ]'
 
 # 4. re-entrance: a child (a script that locks by itself) of the holder runs at once, under its lock
 guard_lock 20 60 2>/dev/null

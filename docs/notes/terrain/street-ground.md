@@ -1,0 +1,31 @@
+# Street ground: setts, paving, covers and grates (#2276, street life S9)
+
+All in the tile's road mesh and the road shader, built when the tile loads, never per frame.
+
+- **Where old town is** (`StreetGround.OldTownCells`): S1's settlement class (#2252, #2296), the tile's `SettlementMap`
+  (25 m cells), its `OldTown` cells with holes filled (a cell with 5 of 8 old-town neighbours, one pass: a square classed
+  centre keeps its setts). `RoadMeshBuilder.Build(..., places:)` takes the map: the chunk build reads the tile's buildings
+  for it just before the road mesh (the caching source keeps the decoded tile for the building stage, and the map is
+  cached per tile), the earth frame's stand-in tile its own buildings. No map (fixtures, the bridge showcase, `--roadperf`):
+  no old town. Narrow kerbed street metres that get setts, the old stand-in (100 m cells with 1500 m of narrow streets
+  within 300 m) against S1:
+  - Geneva 2500_1117 1698 -> 2819 m, 2499_1117 1429 -> 1278, 2499_1116 (Plainpalais) 1093 -> 316;
+  - Lausanne 2538_1152 2473 -> 3834, 2537_1152 219 -> 1589;
+  - Riddes 146 -> 0. Hermance (2507_1128) stays asphalt: S1 classes it a village, not a small old town (its old share
+    and density fall short).
+- **What a way gets** (`StreetGround.Of`): a Square way (at grade) paving stones; a narrow kerbed street in an old-town cell
+  (at its middle point) setts; else asphalt as before. Junction caps the same from their class and centroid. Sidewalk tops
+  get paving stones in an old town and on flush paving (`RoadStreetBuilder`: `Side.Paved`, area props by their first vertex).
+- **Drawn by** `shaders/body/road.gdshaderinc`, uv2.x styles 10 (paving 0.6 x 0.4 m), 11 (setts 0.2 m), on world axes
+  (`pattern_xz`, so also on the earth frame), running bond, a shade per stone, joints faded by `fwidth` before they alias.
+- **Covers and grates** (`StreetFittings`): small quads 12 mm over the road, styles 12/13, pulled toward the eye like paint
+  (`paint_depth_bias`), discarded once under 6 px. Kerbed streets at grade at least 3 m wide: a cover every 35-55 m in a
+  lane (sides by turns, the middle under 5 m), a grate in the gutter of each side with a sidewalk every 18-28 m; nothing within
+  4 m of a segment's end. Spacing from a hash of tile and segment index: the same on every build and peer. Counts per km²:
+  Geneva 2500_1117 309 covers / 677 grates, Lausanne 2538_1152 272 / 697, Hermance 2507_1128 34 / 86.
+- **Not used:** OSM `surface=sett|cobblestone|paving_stones` and `highway=pedestrian` areas. No `surface` tag reaches the
+  Swiss tiles (`OsmOverlay.TagKeys`, `RoadSurface` is Paved/Natural/Unknown); they need RoadGen and a tile rebuild (a
+  follow-up, `RoadAttrFlags2` has free bits).
+- **Check:** model viewer `--modelsonly "street ground"` (old-town lanes, a town street, a square; `--modelslook 0,0,0,12`
+  for a close look). Aimed shots: pick a cover or a sett lane's position from the tile with `StreetFittings.Append` /
+  `StreetGround.Of` in a scratch console (both run without the engine) and stand a few metres short of it.

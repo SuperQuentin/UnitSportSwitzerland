@@ -29,8 +29,12 @@ TerrainPreprocessor --cube-network --cube-out <region>
 ## From a way to a raw line
 
 - **Class**: `RoadGen/Design/Osm/OsmClasses` (the design import's table, shared, not copied), then `RoadFormat.ParseClass`. It
-  skips what the design import skips (`footway=sidewalk|crossing`, driveways, parking aisles, construction, busways), with a
+  skips what the design import skips (`footway=sidewalk|crossing`, driveways, parking aisles, construction), with a
   count in the report. Paths are kept. Tunnels are kept here, because the cube build has levels.
+- **Busways** (#2317): `highway=busway` is kept here as a bus-only road (`RoadAttrFlags.BusOnly` in `Classify` and its
+  overlay row read so, as the Swiss path reads one, #1107), class `6m Strasse` (`8m` from 3 lanes): Ottawa's and Mississauga's
+  Transitways, York's rapidways. The design import still skips it (`SkipReason(..., busways: false)`): a design has no bus-only road.
+  `highway=construction` stays skipped: a busway being built (London's East London Link, #2312) appears once it is retagged.
 - **Priority** from the table's importance (`RoadFormat.PriorityFor`); **owner** and **roundabout** as TLM's attribute flags.
 - **One-way** in the attributes (`oneway=yes|-1`, a ring, a motorway), as BD TOPO sets it: the network stage keeps a
   source's own direction.

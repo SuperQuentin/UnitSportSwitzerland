@@ -159,7 +159,7 @@ public static partial class RoadSignBuilder
 
     /// <summary>The destinations on the tile's gantry signs (#1110): white letters on green and blue, black on white, larger than a canton sign's.</summary>
     public static Label[]? GantryLabels(RoadTile tile) =>
-        SignalBuilder.GantryTexts(tile)?.Select(t => new Label(t.Position, t.Front, t.Text, t.Width, t.Dark ? Black : GantryInk, GantryScale)).ToArray();
+        SignalBuilder.GantryTexts(tile)?.Select(t => new Label(t.Position, t.Front, t.Text, t.Width, t.Dark ? Black : GantryInk, t.Scale > 0 ? t.Scale : GantryScale)).ToArray();
 
     private static readonly Color GantryInk = new(0.97f, 0.97f, 0.97f);
     private const float GantryScale = 2.6f;

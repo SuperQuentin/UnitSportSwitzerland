@@ -15,8 +15,9 @@ public static class RoadMeshBuilder
 
     /// <param name="detail">The visual style's mesh detail: Cartoon's rounds the signal plates' corners (#759).</param>
     /// <param name="ground">Stands bridge piers and abutments on this ground instead of <paramref name="grid"/>'s (the model viewer's samples).</param>
+    /// <param name="places">The tile's settlement map (S1, #2252): its old town gets setts and paved sidewalks (#2276, #2296). Null: none.</param>
     public static MeshData? Build(RoadTile tile, ChunkGrid? grid = null, Styles.MeshDetail detail = Styles.MeshDetail.Low,
-        BridgeBuilder.GroundAt? ground = null)
+        BridgeBuilder.GroundAt? ground = null, SettlementMap? places = null)
     {
         // Bridge piers, cableway pylons and wall footings are grown from the ground up, so a
         // decimated grid would stand them on a 20 m approximation of it.
@@ -34,8 +35,10 @@ public static class RoadMeshBuilder
         var uv2s = new List<Vector2>(quadCount * 4);
         var indices = new List<int>(quadCount * 6);
 
+        // which 25 m cells are old town (S1's map): setts in its narrow streets, paving on its sidewalks (#2276, #2296)
+        var oldTown = StreetGround.OldTownCells(places);
         foreach (var junction in tile.Junctions)
-            AppendJunction(junction, vertices, colors, uvs, uv2s, indices);
+            AppendJunction(junction, StreetGround.Of(junction, oldTown), vertices, colors, uvs, uv2s, indices);
 
         var joins = FindTypeJoins(tile);
         // which ends of each tunnel piece are mouths (#2193: a motorway tube's entrance zone, no fans near a portal)
@@ -67,7 +70,7 @@ public static class RoadMeshBuilder
             if (seg.Class == RoadClass.Railway && seg.Attributes.Has(RoadAttrFlags.Embedded)) continue;
             var sections = transitions[i] is { } tr ? SegmentSections.Of(seg, tr) : null;
             AppendSegment(seg, sections is null ? joins[i] : default, sections,
-                painted, vertices, colors, uvs, uv2s, indices);
+                painted, StreetGround.Of(seg, oldTown), vertices, colors, uvs, uv2s, indices);
             // a town tram's track lies in paving (#119): its grooves are paint, no raised rails
             if (seg.Class == RoadClass.Railway && !seg.Attributes.Has(RoadAttrFlags.PavedBed))
                 AppendRails(seg, vertices, colors, uvs, uv2s, indices);
@@ -95,7 +98,8 @@ public static class RoadMeshBuilder
         ParkingBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);    // car park barrier, kiosk, shelter, P (#499)
         StopBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);       // stop shelters, benches, bins (#2071)
         SignalBuilder.Append(tile, vertices, colors, uvs, uv2s, indices, rounded: detail == Styles.MeshDetail.High);   // traffic-light poles and heads (#350)
-        RoadStreetBuilder.Append(tile, vertices, colors, uvs, uv2s, indices); // sidewalks (#119)
+        RoadStreetBuilder.Append(tile, oldTown, vertices, colors, uvs, uv2s, indices); // sidewalks (#119), paved in an old town (#2276)
+        StreetFittings.Append(tile, vertices, colors, uvs, uv2s, indices);    // manhole covers and drain grates (#2276)
 
         return vertices.Count == 0
             ? null
@@ -228,7 +232,7 @@ public static class RoadMeshBuilder
         Points = Array.Empty<float>(),
     });
 
-    private static void AppendJunction(RoadJunction junction, List<Vector3> vertices,
+    private static void AppendJunction(RoadJunction junction, StreetGround.Ground ground, List<Vector3> vertices,
         List<Color> colors, List<Vector2> uvs, List<Vector2> uv2s, List<int> indices)
     {
         int n = junction.VertexCount;
@@ -249,7 +253,7 @@ public static class RoadMeshBuilder
                 junction.Vertices[i * 3 + 2]));
             colors.Add(color);
             uvs.Add(new Vector2(0f, 0f));
-            uv2s.Add(new Vector2((float)MarkingStyle.None, 0f));
+            uv2s.Add(new Vector2(StreetGround.StyleOf(ground, (float)MarkingStyle.None), 0f));
         }
 
         for (int i = 0; i + 2 < junction.Indices.Length; i += 3)
@@ -582,7 +586,8 @@ public static class RoadMeshBuilder
             ends[key] = (segment, atStart, 1);
     }
 
-    private static void AppendSegment(RoadSegment seg, in RoadJoin join, SegmentSections? sections, bool painted, List<Vector3> vertices,
+    private static void AppendSegment(RoadSegment seg, in RoadJoin join, SegmentSections? sections, bool painted,
+        StreetGround.Ground ground, List<Vector3> vertices,
         List<Color> colors, List<Vector2> uvs, List<Vector2> uv2s, List<int> indices)
     {
         int n = seg.PointCount;
@@ -617,7 +622,7 @@ public static class RoadMeshBuilder
         // Per-vertex offset direction = bisector of adjacent segment directions, so the
         // ribbon stays continuous through corners instead of tearing at each joint.
         int baseIndex = vertices.Count;
-        float style = (float)MarkingStyleFor(seg, painted);
+        float style = StreetGround.StyleOf(ground, (float)MarkingStyleFor(seg, painted));
         // a motorway tube's carriageway is lit by its lights (#2193)
         float glow = TunnelBoreBuilder.IsNational(seg) ? TunnelBoreBuilder.RoadGlow : 0f;
 

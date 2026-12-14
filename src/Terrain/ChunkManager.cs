@@ -474,7 +474,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         ArrayMesh? Sites = null, Construction.CraneRig[]? Cranes = null,
         List<Construction.PitCut>? Pits = null, RoadSignBuilder.Label[]? SignNames = null,
         ArrayMesh?[]? BuildingProxies = null, ArrayMesh?[]? RoadCells = null, ArrayMesh?[]? RoadPaintCells = null,
-        StopBuilder.Spot[]? StopSpots = null, ArrayMesh?[]? Village = null);
+        StopBuilder.Spot[]? StopSpots = null, ArrayMesh?[]? StreetLightCells = null, ArrayMesh?[]? Village = null,
+        ArrayMesh?[]? ClutterCells = null);
 
     private Material? _roadMaterial;
     private Material? _buildingMaterial;
@@ -566,6 +567,9 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
     /// they are not drawn (their collision still is).
     /// </summary>
     public Material? PierMaterial { get; set; }
+
+    /// <summary>The street lights' body and lamp material (Prop role, lit lenses) and their pools of light (#2252); null: none drawn.</summary>
+    public (Material Lamp, Material Pool)? StreetLightMaterials { get; set; }
 
     /// <summary>The materials a tile's furniture is drawn with: the earth world draws its leaves' with the same (#1510).</summary>
     public (Material? Road, Material? Building, Material? Tree, Material? Water, Material? Prop) FurnishMaterials =>
@@ -1545,8 +1549,12 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         int inFlight = Volatile.Read(ref _buildsInFlight);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         if (!_workersReleased)
-            while (Volatile.Read(ref _buildsInFlight) > 0 && clock.ElapsedMilliseconds < 3000)
-                Thread.Sleep(5);
+            // the gate open meanwhile: a worker waiting for it would hold the drain up (#2274)
+            Core.RenderGate.WhileOpen(() =>
+            {
+                while (Volatile.Read(ref _buildsInFlight) > 0 && clock.ElapsedMilliseconds < 3000)
+                    Thread.Sleep(5);
+            });
         // finished results nobody will commit: their meshes go now rather than with the GC
         while (_ready.TryDequeue(out var r)) Release(r);
         GD.Print($"[terrain] exit: {inFlight} builds in flight, waited {clock.ElapsedMilliseconds} ms");
@@ -1664,6 +1672,12 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 // the building sites' shells (#608), or none: a rebuild without them clears them
                 if (result.Sites != null || state.HasBuildings)
                     EnsureNode(result.Id, state).SetSites(result.Sites, result.Cranes, PierMaterial);
+                // the street lights (#2252) ride with the building cells, or are cleared with them
+                if (result.StreetLightCells != null || state.HasBuildings)
+                    EnsureNode(result.Id, state).SetStreetLights(result.StreetLightCells, Lod.StreetLightsToM);
+                // the sidewalk clutter (#2297), likewise
+                if (result.ClutterCells != null || state.HasBuildings)
+                    EnsureNode(result.Id, state).SetStreetClutter(result.ClutterCells, Lod.StreetClutterToM);
                 // the village dressing (#2267), or none, likewise
                 if (result.Village != null || state.HasBuildings)
                     EnsureNode(result.Id, state).SetVillage(result.Village);
@@ -2237,6 +2251,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
 
     private static void Release(BuildResult r)
     {
+        using var gate = Core.RenderGate.Hold();   // freed off the main thread too: the dummy renderer's store (#2274)
         r.Mesh?.Dispose();
         r.Roads?.Dispose();
         r.Buildings?.Dispose();
@@ -2247,6 +2262,10 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
             foreach (var crane in r.Cranes) crane.Dispose();
         if (r.BuildingCells != null)
             foreach (var cell in r.BuildingCells) cell?.Dispose();
+        if (r.StreetLightCells != null)
+            foreach (var cell in r.StreetLightCells) cell?.Dispose();
+        if (r.ClutterCells != null)
+            foreach (var cell in r.ClutterCells) cell?.Dispose();
         r.Water?.Dispose();
         r.Trees?.Dispose();
     }
@@ -2307,6 +2326,10 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         var waterMaterial = _waterMaterial;
         var treeMaterial = _treeMaterial;
         var pierMaterial = PierMaterial;
+        // none drawn on a preset with no street-light range (Very low)
+        var lightMaterials = Lod.StreetLightsToM > 0 ? StreetLightMaterials : null;
+        // and no clutter on one with no clutter range (Very low, #2297)
+        bool clutterDrawn = Lod.StreetClutterToM > 0;
         // the landings as of now (#377): their piers ride in the roads mesh and the road collision
         var landings = World.Landings.Current;
         var detail = Detail;
@@ -2427,8 +2450,13 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     // the grid lets bridge piers and cableway pylons find their footing.
                     // Build returns null for a tile whose road segments are all watercourses
                     // (meshed separately, below) or aerial-only with nothing left to draw.
+                    // the street ground's old town (S1's settlement map, #2296): the tile's buildings, read here before the
+                    // building stage (the caching source keeps the decoded tile for it; the map is cached per tile too)
+                    var places = roadTile != null && roadMaterial != null && roadTile.Segments.Count > 0
+                        ? SettlementMap.For(await source.LoadBuildingsAsync(id, ct), id) : null;
+                    ct.ThrowIfCancellationRequested();
                     if (roadTile != null && roadMaterial != null
-                        && RoadMeshBuilder.Build(roadTile, grid, detail) is { } roadData)
+                        && RoadMeshBuilder.Build(roadTile, grid, detail, places: places) is { } roadData)
                     {
                         ct.ThrowIfCancellationRequested();
                         var paintData = RoadPaintBuilder.Build(roadTile);
@@ -2438,7 +2466,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         {
                             roadCellMeshes = ChunkNode.ToArrayMeshes(ChunkNode.SplitByCell(roadData), roadMaterial);
                             if (paintData != null) roadPaintCells = ChunkNode.ToArrayMeshes(ChunkNode.SplitByCell(paintData), roadMaterial);
-                            roads = new ArrayMesh();
+                            using (Core.RenderGate.Hold()) roads = new ArrayMesh();   // #2274
                         }
                         else
                         {
@@ -2510,6 +2538,11 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 Construction.CraneRig[]? craneRigs = null;
                 Vector3[]? siteFaces = null;
                 Vector3[]? officeFaces = null;
+                ArrayMesh?[]? streetLightCells = null;
+                Vector3[]? streetLightFaces = null;
+                ArrayMesh?[]? clutterCells = null;
+                Vector3[]? clutterFaces = null;
+                List<StreetTree>? streetTrees = null;
                 List<Construction.ConstructionSite>? sites = null;
                 // the pits (#619): planned again whenever the buildings are read, else as last known
                 List<Construction.PitCut>? plannedPits = null;
@@ -2565,7 +2598,33 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         var doorRoads = roadTile ?? await source.LoadRoadsAsync(id, ct);
                         ct.ThrowIfCancellationRequested();
                         // a door its plan has no doorway for is not drawn (#1766)
-                        doors = Interiors.DoorWarden.Openable(bTile, Interiors.BuildingFootprint.ComputeDoors(bTile, doorRoads, grid.Stride == 1 ? grid : null, sites));
+                        var rawDoors = Interiors.BuildingFootprint.ComputeDoors(bTile, doorRoads, grid.Stride == 1 ? grid : null, sites);
+                        doors = Interiors.DoorWarden.Openable(bTile, rawDoors);
+                        // the street lights (#2252) and trees (#2289): from the doors before the warden's filter and the tile's
+                        // own trees, the same on every peer
+                        var planTrees = treeList ?? await source.LoadTreesAsync(id, ct);
+                        ct.ThrowIfCancellationRequested();
+                        if (StreetLightPlan.For(doorRoads, bTile, rawDoors, planTrees) is { } lightPlan
+                            && (lightPlan.Lights.Count > 0 || lightPlan.Trees.Count > 0))
+                        {
+                            streetTrees = lightPlan.Trees;
+                            if (cells && lightMaterials is { } lm && StreetLights.Build(lightPlan.Lights, lightPlan.Trees) is { } lightCells)
+                            {
+                                streetLightCells = new ArrayMesh?[lightCells.Lights.Length];
+                                for (int c = 0; c < streetLightCells.Length; c++)
+                                    streetLightCells[c] = StreetLights.CellMesh(lightCells.Lights[c], lightCells.Pools[c], lm.Lamp, lm.Pool);
+                            }
+                            if (wantCollision) streetLightFaces = [.. StreetLights.CollisionFaces(lightPlan.Lights), .. StreetLights.TrunkFaces(lightPlan.Trees)];
+                        }
+                        // the sidewalk clutter (#2297): on the kerb slots the lights left, from the same raw doors
+                        if (StreetClutterPlan.For(doorRoads, bTile, rawDoors, planTrees) is { } clutter)
+                        {
+                            bool clutterMesh = cells && pierMaterial != null && clutterDrawn;
+                            var built = StreetClutterPlan.Build(clutter, clutterMesh, wantCollision);
+                            if (built.Cells is { } clutterData)
+                                clutterCells = clutterData.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, pierMaterial!) : null).ToArray();
+                            if (wantCollision) clutterFaces = built.Faces;
+                        }
                         if (BuildingMeshBuilder.Build(bTile, doors, detail, grid, stride) is { } buildingData)
                         {
                             ct.ThrowIfCancellationRequested();
@@ -2599,7 +2658,16 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         {
                             var linkRoads = roadTile ?? await source.LoadRoadsAsync(id, ct);
                             ct.ThrowIfCancellationRequested();
-                            linkDoors = Interiors.DoorWarden.Openable(bTile, Interiors.BuildingFootprint.ComputeDoors(bTile, linkRoads, grid.Stride == 1 ? grid : null, sites));
+                            var rawLinks = Interiors.BuildingFootprint.ComputeDoors(bTile, linkRoads, grid.Stride == 1 ? grid : null, sites);
+                            linkDoors = Interiors.DoorWarden.Openable(bTile, rawLinks);
+                            // the street lights' poles and the street trees' trunks collide on the server too (#2252, #2289)
+                            var linkTrees = await source.LoadTreesAsync(id, ct);
+                            ct.ThrowIfCancellationRequested();
+                            if (StreetLightPlan.For(linkRoads, bTile, rawLinks, linkTrees) is { } linkPlan)
+                                streetLightFaces = [.. StreetLights.CollisionFaces(linkPlan.Lights), .. StreetLights.TrunkFaces(linkPlan.Trees)];
+                            // and the solid clutter (#2297)
+                            if (StreetClutterPlan.For(linkRoads, bTile, rawLinks, linkTrees) is { } linkClutter)
+                                clutterFaces = StreetClutterPlan.CollisionFaces(linkClutter);
                         }
                         villageDoors = linkDoors;
                         buildingFaces = ChunkNode.SplitByCell(bTile != null
@@ -2627,6 +2695,20 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 }
                 var pits = plannedPits ?? cachedPits;
 
+                // the street trees the plan draws (#2289): OSM's and the kerb fill, a tree kind each species
+                if (treeList != null && streetTrees is { Count: > 0 })
+                {
+                    var withStreet = new List<TreeInstance>(treeList.Count + streetTrees.Count);
+                    withStreet.AddRange(treeList);
+                    foreach (var t in streetTrees)
+                    {
+                        if (!t.Draw) continue;
+                        float y = t.Y;
+                        if (float.IsNaN(y)) { var (e, n) = id.Global(t.X, t.Z); y = (float)grid.SampleMeshHeight(e, n); }
+                        withStreet.Add(new TreeInstance(t.X, y, t.Z, t.Height, StreetTreeLayout.KindOf(t.Species)));
+                    }
+                    treeList = withStreet;
+                }
                 if (treeList is { Count: > 0 } && treeMaterial != null)
                 {
                     if (pits is { Count: > 0 })
@@ -2710,6 +2792,12 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         for (int c = 0; c < cells.Length; c++)
                             if (cells[c].Length > 0) bridgeCollision[c] = [.. bridgeCollision[c], .. cells[c]];
                 }
+                // the street lights' poles (#2252)
+                if (wantCollision && streetLightFaces is { Length: > 0 })
+                    siteFaces = siteFaces is { Length: > 0 } ? [.. siteFaces, .. streetLightFaces] : streetLightFaces;
+                // the solid clutter: benches, racks, bollards, columns (#2297)
+                if (wantCollision && clutterFaces is { Length: > 0 })
+                    siteFaces = siteFaces is { Length: > 0 } ? [.. siteFaces, .. clutterFaces] : clutterFaces;
                 // and so are the building sites' slabs, flights and scaffold lifts (#608)
                 if (wantCollision && siteFaces is { Length: > 0 })
                 {
@@ -2756,7 +2844,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 if (heldMesh != null)
                 {
                     if (tailMesh == null) tailMesh = heldMesh;
-                    else heldMesh.Dispose();
+                    else using (Core.RenderGate.Hold()) heldMesh.Dispose();   // #2274
                 }
 
                 Lap(StTail, stageMs, clock);
@@ -2766,7 +2854,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     holes, cover, buildings, buildingFaces, wantBuildings, trees, water,
                     bridgeCollision, stageMs, doors, bores, waterLayer, lamps,
                     buildingCells, occluders?.Vertices, occluders?.Indices, siteMesh, craneRigs, plannedPits, signNames,
-                    BuildingProxies: buildingProxies, RoadCells: roadCellMeshes, RoadPaintCells: roadPaintCells, StopSpots: stopSpots, Village: villageMesh));
+                    BuildingProxies: buildingProxies, RoadCells: roadCellMeshes, RoadPaintCells: roadPaintCells, StopSpots: stopSpots,
+                    StreetLightCells: streetLightCells, Village: villageMesh, ClutterCells: clutterCells));
             }
             catch (OperationCanceledException)
             {
