@@ -277,10 +277,11 @@ public static partial class SignalTestRegion
             var keyLines = (keys ?? RawRoads.KeysText(new RawRoads.Key?[tile.Segments.Count])).Split('\n', StringSplitOptions.RemoveEmptyEntries);
             var segments = new List<RoadSegment>();
             var kept = new List<string>();
+            var cut = CutAtJoint(tile.Segments, rid);
             for (int k = 0; k < tile.Segments.Count; k++)
             {
                 var seg = tile.Segments[k];
-                if (CutAtJoint(seg, rid)) { dropped++; continue; }
+                if (cut[k]) { dropped++; continue; }
                 for (int i = 1; i < seg.Points.Length; i += 3) seg.Points[i] += (float)lift;
                 segments.Add(seg);
                 string keyLine = k < keyLines.Length ? keyLines[k] : "-";
@@ -352,6 +353,40 @@ public static partial class SignalTestRegion
     /// that went on east: its cut end would meet the network's motorway there), or any other within <see cref="JointClear"/> (a road
     /// bridging the A1 right at the edge). Left out whole, its road ends at the junction it came from. The A1's carriageways stay.
     /// </summary>
+    private static bool[] CutAtJoint(List<RoadSegment> segs, TileId real)
+    {
+        var cut = segs.Select(s => CutAtJoint(s, real)).ToArray();
+        // then the stubs a cut leaves: a short piece (a swissTLM3D link) hanging off a cut piece's end goes too, and on, so the
+        // junction the cut road came from closes as a bend instead of a core with stubs (#2324: a blob on the bridge by the joint)
+        static (float, float) End(RoadSegment s, bool last) { int i = last ? s.Points.Length - 3 : 0; return (s.Points[i], s.Points[i + 2]); }
+        static bool Meet((float X, float Z) a, (float X, float Z) b) => Math.Abs(a.X - b.X) < 0.5f && Math.Abs(a.Z - b.Z) < 0.5f;
+        for (bool more = true; more;)
+        {
+            more = false;
+            var loose = new List<(float, float)>();
+            for (int k = 0; k < segs.Count; k++)
+                if (cut[k] && segs[k].Points.Length >= 6) { loose.Add(End(segs[k], false)); loose.Add(End(segs[k], true)); }
+            for (int k = 0; k < segs.Count; k++)
+            {
+                var s = segs[k];
+                if (cut[k] || s.Class is RoadClass.Motorway || s.Points.Length < 6 || Length(s) > StubMax) continue;
+                if (loose.Any(p => Meet(p, End(s, false)) || Meet(p, End(s, true)))) { cut[k] = true; more = true; }
+            }
+        }
+        return cut;
+    }
+
+    /// <summary>The longest stub a cut takes along with it, m.</summary>
+    private const double StubMax = 20;
+
+    private static double Length(RoadSegment s)
+    {
+        double len = 0;
+        for (int i = 3; i + 2 < s.Points.Length; i += 3)
+            len += Math.Sqrt(Math.Pow(s.Points[i] - s.Points[i - 3], 2) + Math.Pow(s.Points[i + 2] - s.Points[i - 1], 2));
+        return len;
+    }
+
     private static bool CutAtJoint(RoadSegment seg, TileId real)
     {
         if (seg.Class is RoadClass.Motorway) return false;
