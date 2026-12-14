@@ -26,6 +26,11 @@ public enum StreetLightPiece : byte
     OldTownCandelabra,
     /// <summary>An old town's pendant lamp hung on a cable from facade to facade across a lane.</summary>
     OldTownCable,
+    /// <summary>
+    /// A town street's LED head on an anthracite arm 6 m up a facade: where the sidewalk is too narrow for a pole and no lamp
+    /// reaches (#2307, a centre's 1.2 m sidewalks).
+    /// </summary>
+    CityWall,
 }
 
 /// <summary>
@@ -71,6 +76,9 @@ public static class StreetLights
     /// <summary>The candelabra's lantern top.</summary>
     public const float CandelabraHeight = 4.3f;
 
+    /// <summary>A facade's LED arm (its head).</summary>
+    public const float WallHeight = 6f;
+
     /// <summary>How far each piece's head reaches from its foot along <see cref="StreetLight.Front"/> (pools sit under it).</summary>
     public static float Reach(StreetLightPiece piece) => piece switch
     {
@@ -79,6 +87,7 @@ public static class StreetLights
         StreetLightPiece.VillageConcrete => 1.45f,
         StreetLightPiece.MountainWood => 1.0f,
         StreetLightPiece.OldTownBracket => 1.0f,
+        StreetLightPiece.CityWall => 1.3f,
         _ => 0f,
     };
 
@@ -92,6 +101,7 @@ public static class StreetLights
         StreetLightPiece.MountainWood => 6.5f,
         StreetLightPiece.OldTownBracket => 5.5f,
         StreetLightPiece.OldTownCandelabra => 5f,
+        StreetLightPiece.CityWall => 6.5f,
         _ => 7f,
     };
 
@@ -110,7 +120,8 @@ public static class StreetLights
         foot + front * (Reach(piece) + (ArmHead(piece) ? PoolOut * PoolAcross * PoolRadius(piece) : 0f));
 
     /// <summary>Whether a piece stands on the ground on a pole (collided), not on a wall or a cable.</summary>
-    public static bool OnPole(StreetLightPiece piece) => piece is not (StreetLightPiece.OldTownBracket or StreetLightPiece.OldTownCable);
+    public static bool OnPole(StreetLightPiece piece) => piece is not (StreetLightPiece.OldTownBracket or StreetLightPiece.OldTownCable
+        or StreetLightPiece.CityWall);
 
     /// <summary>A pole's collision column: its side at the foot and its height.</summary>
     public static (float Side, float Height) Column(StreetLightPiece piece) => piece switch
@@ -147,6 +158,7 @@ public static class StreetLights
             case StreetLightPiece.OldTownBracket: Bracket(p); break;
             case StreetLightPiece.OldTownCandelabra: Candelabra(p); break;
             case StreetLightPiece.OldTownCable: CableSpan(p, span); break;
+            case StreetLightPiece.CityWall: Wall(p); break;
         }
         return p.ToArray();
     }
@@ -245,6 +257,14 @@ public static class StreetLights
         Arm(p, BracketHeight - 0.40f, BracketHeight, 0.6f, 0.035f, Iron);
         p.Add(new Part(new Vector3(0, BracketHeight + 0.06f, 0.92f), new Vector3(0.05f, 0.12f, 0.05f), Iron));
         Lantern(p, BracketHeight, 1.0f);
+    }
+
+    private static void Wall(List<Part> p)
+    {
+        // the wall plate, the arm rising a little out from the wall, the flat head at its end
+        p.Add(new Part(new Vector3(0, WallHeight - 0.2f, 0.03f), new Vector3(0.16f, 0.4f, 0.06f), Anthracite));
+        Arm(p, WallHeight - 0.25f, WallHeight, 1.0f, 0.06f, Anthracite);
+        LedHead(p, WallHeight, Reach(StreetLightPiece.CityWall), 0.55f, 0.26f);
     }
 
     private static void Candelabra(List<Part> p)
