@@ -458,9 +458,9 @@ public static partial class HumanMeshBuilder
                 dir = new Vector3(s * 0.3f, 1f, 0.2f); break;
             case ItemArmPose.PhoneSelfieFar:
                 {
-                    // held up and out to above the eyes, as a real selfie is: toward a point in front of the (big) head at its top, as far as the arm reaches
-                    var want = new Vector3(s * 0.06f, rig.HeadTop.Y + 0.03f, rig.HeadBase.Z + 0.62f) - rig.ShoulderL;
-                    float reach = (UpperArmLength + ForearmLength) * 0.97f;
+                    // held out and a little up to about shoulder height, well in front of the (big) head, the arm nearly straight: a selfie stick's grip, the stick carrying the phone on from there (#2178)
+                    var want = new Vector3(s * 0.05f, rig.ShoulderL.Y + 0.10f, rig.HeadBase.Z + 0.80f) - rig.ShoulderL;
+                    float reach = (UpperArmLength + ForearmLength) * 0.995f;
                     item = rig.ShoulderL + want.Normalized() * Mathf.Min(want.Length(), reach);
                 }
                 support = Reduce(rig.WristR, rest);
