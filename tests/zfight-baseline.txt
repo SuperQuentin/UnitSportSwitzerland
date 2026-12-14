@@ -1497,9 +1497,15 @@
 6127.4	World / Travel signs - PostAuto sign locked
 6127.4	World / Travel signs - PostAuto sign unlocked
 7.4	Fursuits / Preset - Alpine ibex
-7.4	Fursuits / Preset - Chamois
+12.9	Fursuits / Preset - Chamois
 2.2	Fursuits / Pose - Astride, motorbike
 2.2	Fursuits / Pose - Cyclist
 2.2	Fursuits / Pose - Seated, chair, lift or airliner
 2.1	Fursuits / Dressed - Cargo pants and combat boots
 1.1	Fursuits / Pose - Driver, kart
+
+321.4	Items / Selfie stick - extended with a phone
+579.6	Items / Selfie stick - retracted
+159.1	Items / Selfie stick - extended
+402.3	Items / Selfie stick - half out
+12.4	Unlisted / SelfieStick.GripMesh
