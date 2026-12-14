@@ -43,6 +43,9 @@ public sealed class GeoBuildings
         public int Osm, Odb, OdbDropped, Sheds, Bare, Clamped, Pitched, Flat, NoSamples;
         public readonly ConcurrentDictionary<BuildingKind, int> ByKind = new();
         public readonly ConcurrentDictionary<string, int> UseFrom = new();
+        /// <summary>Years from OSM's start_date, years estimated from a house's lot pattern (#2226), and the eras they fell in.</summary>
+        public int YearsTagged, YearsEstimated;
+        public readonly ConcurrentDictionary<string, int> ByEra = new();
         /// <summary>Per footprint: the DSM − DTM median read, the wall and ridge built (for the report against the DSM).</summary>
         public readonly ConcurrentBag<(BuildingKind Kind, double Median, double Wall, double Ridge, double AreaM2)> Heights = new();
     }
@@ -150,8 +153,37 @@ public sealed class GeoBuildings
             var cDtm = new GeoDem.Cursor();
             for (int i = range.Item1; i < range.Item2; i++) result[i] = Make(sources[i], stats, ref cDsm, ref cDtm);
         });
-        return result.OfType<FranceBuildings.Footprint>().ToList();
+        var built = result.OfType<FranceBuildings.Footprint>().ToList();
+        // the year: a tagged start_date, else a house's lot pattern (GeoEras)
+        var facts = built.Select(f =>
+        {
+            var ring = f.Ring as (double Lat, double Lon)[] ?? f.Ring.ToArray();
+            var c = Centroid(ring);
+            return (c.Lat, c.Lon, f.Kind, AreaM2(ring), (int)(f.Floors ?? 0), f.Year);
+        }).ToList();
+        var csv = Environment.GetEnvironmentVariable("GEO_ERAS_CSV") is { Length: > 0 } path ? new StreamWriter(path) : null;
+        csv?.WriteLine("lat,lon,area,floors,houses,two_share,median_m2,outbuildings,year");
+        var years = GeoEras.Years(facts, out stats.YearsTagged, out stats.YearsEstimated, csv == null ? null : (i, lot, y) =>
+            csv.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"{facts[i].Lat:F6},{facts[i].Lon:F6},{facts[i].Item4:F0},{facts[i].Item5},{lot.Houses},{lot.TwoStoreyShare:F2},{lot.MedianHouseM2:F0},{lot.Outbuildings},{y}")));
+        csv?.Dispose();
+        for (int i = 0; i < built.Count; i++)
+        {
+            if (years[i] != 0) stats.ByEra.AddOrUpdate(EraName(years[i]), 1, (_, n) => n + 1);
+            built[i] = built[i] with { Year = years[i] };
+        }
+        return built;
     }
+
+    /// <summary>The era a year falls in, for the stage's report.</summary>
+    public static string EraName(ushort year) => year switch
+    {
+        < 1920 => "before 1920",
+        < 1946 => "1920-45",
+        < 1966 => "1946-65",
+        < 1990 => "1966-89",
+        _ => "1990 on",
+    };
 
     private FranceBuildings.Footprint? Make(Source s, Stats stats, ref GeoDem.Cursor cDsm, ref GeoDem.Cursor cDtm)
     {
@@ -174,7 +206,7 @@ public sealed class GeoBuildings
         stats.ByKind.AddOrUpdate(kind, 1, (_, n) => n + 1);
         stats.Heights.Add((kind, median, wall, ridge, area));
         byte floors = (byte)Math.Clamp((int)Math.Round((wall - 0.5) / 3.0), 1, 255);
-        return new FranceBuildings.Footprint(s.Ring, wall, ridge, kind, floors);
+        return new FranceBuildings.Footprint(s.Ring, wall, ridge, kind, floors, GeoEras.ParseStartDate(s.Tags?.GetValueOrDefault("start_date")));
     }
 
     public enum HeightFrom { Survey, Clamped, Bare, NoSamples }

@@ -236,7 +236,7 @@ public static class CubeWaterStage
         }
 
         // ---- C: beds and levels, frame by frame -----------------------------------------------------------
-        var driver = new FrameDriver(leaves, 0, SwissSeaLevel.Instance, heights.FrameLevel);
+        var driver = new FrameDriver(leaves, 0, heights.SeaLevel, heights.FrameLevel);
         var writer = new LeafWriter(region, driver.FrameLevel, [LeafKind.Heights, LeafKind.Water], [LatticeKind.Heights, LatticeKind.Water]);
         var bodyLock = new object();
         long seamSamples = 0, seamCopied = 0, wetAll = 0, surveyedAll = 0, filledAll = 0;
@@ -341,7 +341,7 @@ public static class CubeWaterStage
         }
         if (!any && !hadWater)
             return gaps ? new LeafData { S = new LeafSummary { Key = key, Cells = n }, Wet = wet, SurfaceCm = Array.Empty<int>() } : null;
-        var t = new LeafTransform(new WorkFrame(key.AncestorAt(heights.FrameLevel), SwissSeaLevel.Instance), key, tile.Bits);
+        var t = new LeafTransform(new WorkFrame(key.AncestorAt(heights.FrameLevel), heights.SeaLevel), key, tile.Bits);
         var surface = new int[side * side];
         for (int j = 0; j <= n; j++)
             for (int i = 0; i <= n; i++)

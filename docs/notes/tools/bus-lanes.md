@@ -14,7 +14,8 @@ cars using the lanes are the runtime's (`bus-runtime`, after #2068).
   2. `psv:lanes` / `bus:lanes` (`:forward`/`:backward`, the plain key a one-way's): `designated` last = the direction's kerb,
      first of several on a one-way = the way's other edge; first on a two-way road = a central lane, counted, not modelled;
   3. `lanes:psv` / `lanes:bus` counts: the direction's kerb.
-  `highway=busway` is a road for buses only: the reader's `RoadAttrFlags.BusOnly` (12 overlay rows in the whole D: region).
+  `highway=busway` is a road for buses only: the reader's `RoadAttrFlags.BusOnly` (12 overlay rows in the whole D: region). A region
+  built from OSM alone (`osm-roads`) imports them as bus-only roads too (#2317).
 - **Overlay v5** (`osm-overlay`): `bus_left bus_right` after `destination_lanes_bwd`, `+`/`-`/empty in TLM's drawing frame (the
   sides swap and the sign turns where OSM is drawn the other way; a split approach's left from its backward branch). Readers
   older than v5 ignore them; the reader gates on 30 columns.

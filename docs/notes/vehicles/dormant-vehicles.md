@@ -58,9 +58,15 @@
   decode), one tile at a time.
 - **Collision** is one `DormantBody` (a `StaticBody3D`) per slot with the look's boxes — the parked
   hull plus each further section's, as `VehicleBody` takes them — whose shapes are shared by every
-  slot of that look. Created with the tile rather than pooled by distance the way `TreeColliders`
-  pools its trunks; if `--perflog` ever says otherwise, pooling is the next step. A ghost car you
-  walk through would be worse than no car.
+  slot of that look. A lot's or a yard's are created with the tile. A ghost car you walk through
+  would be worse than no car.
+- **Kerbside cars are pooled** (#2258, `VehicleSlot.Pooled`): a street's parked cars get their body
+  only within 60 m of an anchor or of where it will be in 1.5 s (speed capped at 40 m/s), 10 times a
+  second, at most 24 made a pass (`PoolNear`, the `TreeColliders` way). A Geneva or Lausanne 3 x 3
+  holds 4,000-5,000 kerbside bays against 500-750 lot bays: per tile they were 3,772 bodies and
+  6,477 nodes round the Chêne street of the shots, pooled 1,180 bodies (+17 pooled) and 3,902 nodes.
+  A redraw keeps them (`Clear(id, keepPooled: true)`); a wake frees its pooled body and redraws the
+  tile even when it had none (far away).
 - **All of a tile's bodies are in one list** (`_solid[id]`), lorries included. The lorries' were once
   stored and then overwritten by the cars', so `Clear` never freed them and every redraw stacked
   another copy. A wake (`Forget`) frees that one slot's body and redoes the tile's instancers from

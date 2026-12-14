@@ -153,9 +153,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
         (() => Interiors.ShapedCheck.Requested, Interiors.ShapedCheck.Run),
         (() => Interiors.OutlineSurvey.Requested, Interiors.OutlineSurvey.Run),
         (() => Interiors.ShopSurvey.Requested, Interiors.ShopSurvey.Run),
+        (() => Interiors.ShopFrontSurvey.Requested, Interiors.ShopFrontSurvey.Run),
         (() => World.LaneQuery.Requested, World.LaneQuery.Run),
+        (() => World.BusMemoryCheck.Requested, () => World.BusMemoryCheck.Run(this)),
         (() => Terrain.Construction.ConstructionCheck.Requested, Terrain.Construction.ConstructionCheck.Run),
         (() => Terrain.Construction.PitSurvey.Requested, Terrain.Construction.PitSurvey.Run),
+        (() => Terrain.Village.VillageSurvey.Requested, Terrain.Village.VillageSurvey.Run),
         (() => Terrain.GroundCheck.Requested, Terrain.GroundCheck.Run),
         (() => Terrain.Stadiums.StadiumCheck.Requested, Terrain.Stadiums.StadiumCheck.Run),
         (() => Concert.ConcertCheck.Requested, Concert.ConcertCheck.Run),
@@ -384,6 +387,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new Interiors.IkeaProbe { Name = "IkeaProbe" });
             return;
         }
+        // what balconies and regional looks cost on real tiles (#2255): no world, no server
+        if (Terrain.BalconyCheck.ParseArgs())
+        {
+            MouseCapture.Disabled = true;
+            AddChild(new Terrain.BalconyCheck { Name = "BalconyCheck" });
+            return;
+        }
         // a house drawn on the web is the interior the game plans (#1186)
         if (Interiors.HouseLayoutCheck.Requested)
         {
@@ -532,12 +542,14 @@ public partial class ClientWorld : Node3D, IOriginContainer
         pierMaterial.SetShaderParameter("flicker", 0f);
         // far trees as billboards, before the first tile builds them
         var treeFarMaterial = StyleKit.Material(MaterialRole.TreeFar);
+        // the street lights (#2252): the prop material with lit lenses, and their pools of light
+        var streetLampMaterial = StreetLights.LampMaterial();
         StyleKit.TreeFarMaterial = StyleKit.TreeLod ? treeFarMaterial : null;
         AddChild(new CameraGlobal { Origin = origin });
 
         // Fog is a setting now (off by default: the far horizon is the point). Every world
         // material carries the uniforms, so the toggle just re-pushes two floats to each.
-        _worldMaterials = new[] { material, roadMaterial, buildingMaterial, treeMaterial, waterMaterial, treeFarMaterial, pierMaterial };
+        _worldMaterials = new[] { material, roadMaterial, buildingMaterial, treeMaterial, waterMaterial, treeFarMaterial, pierMaterial, streetLampMaterial };
         foreach (var m in _worldMaterials) FogUniforms.Apply(m);
         // a named handler, unsubscribed in _ExitTree: the event is static and outlives this world
         GameSettings.Changed += OnSettingsChanged;
@@ -584,6 +596,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // occlusion culling with the buildings round the camera as occluders (#553)
         _chunks.ApplyOcclusion();
         _chunks.PierMaterial = pierMaterial;
+        // the street lights (#2252); --streetlights off draws none (a before/after picture, a frame-time A/B), poles still collide
+        if (CmdArgs.Value("--streetlights") != "off")
+            _chunks.StreetLightMaterials = (streetLampMaterial, StreetLights.PoolMaterial());
         // the landings and jetties (#377) before the first tile builds: their piers ride in its build
         World.Landings.Use(await World.Landings.LoadAsync(_cache));
         if (fallback != null) _chunks.UseFallback(fallback, _cache.Invalidate);
@@ -830,6 +845,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.BankSigns(_chunks));
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueSigns(Ground!));   // neon over every venue (#1232)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueFronts(_chunks));   // glazed fronts of shop units and venues (#1292)
+        if (Systems.On(Systems.Interiors)) AddChild(new Interiors.ShopFronts(_chunks!.Ground));   // shop signs, awnings and goods on the fronts (#2261): the tiles VenueFronts dresses
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueTerraces(Ground!, WorldSource!));   // tables out front (#1243)
         // the IKEA totem out by the road (#501), the same tile hook as the door signs
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.IkeaPylon(_chunks));
@@ -932,6 +948,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // the earth world (#1636): its graphs from the leaves round the view
             if (_earth != null) _traffic.LeafRoads = _earth.Leaves.RoadsOf;
             AddChild(_traffic);
+            // where the rules let a driver turn right on its red, a HUD line says so (#2228)
+            AddChild(new World.RedTurnHint(() => LocalPlayer));
             // the server's traffic, where a server sends it (#2062 P3): drawn here, the local cars giving way to it
             var view = new World.TrafficView(origin);
             AddChild(view);
@@ -1226,6 +1244,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // M opens the teleport search over any town that has terrain
         _places = PlaceSearchUi.Create(_teleporter);
         AddChild(_places);
+        // a region published beside the leaves reached through the place search (#2236)
+        if (RegionTravelCheck.Requested && _worldOrigin is { } travelOrigin) AddChild(new RegionTravelCheck(this, travelOrigin));
 
         // R picks what you travel as. Same rule as the teleporter: the player node is resolved
         // at the moment of the press, because in multiplayer it is spawned by the server and
@@ -1289,6 +1309,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.SteamerCheck.Role is { } steamerRole) AddChild(new Player.SteamerCheck(steamerRole, () => LocalPlayer));
         if (World.Steamers.SteamerLineCheck.Requested) AddChild(new World.Steamers.SteamerLineCheck(() => LocalPlayer));
         if (World.RailSwitchShots.Arg is { Requested: true } switchShots) AddChild(new World.RailSwitchShots(switchShots.Dir));
+        if (World.TunnelShots.Arg is { Requested: true } tunnelShots) AddChild(new World.TunnelShots(tunnelShots.Dir, () => _chunks));   // #2193
         if (Player.SwimCheck.Requested) AddChild(new Player.SwimCheck(() => LocalPlayer));
         if (Player.ClimbCheck.Requested) AddChild(new Player.ClimbCheck(() => LocalPlayer));   // #1225
         if (Items.Fishing.FishProbe.Requested) AddChild(new Items.Fishing.FishProbe(() => LocalPlayer));
@@ -2394,6 +2415,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         _offlineSpawner = PlayerReplication.CreateSpawner(origin);
         AddChild(_offlineSpawner);
         AddChild(Bots.BotDirector.CreateOffline(_offlineSpawner, _players, () => _onFoot ? LocalPlayer : null));
+        Bots.BotDriving.LeafRoads = _earth != null ? _earth.Leaves.RoadsOf : null;
         if (Interiors.InteriorManager.Instance is { } interiors) interiors.Players = _players;
     }
 

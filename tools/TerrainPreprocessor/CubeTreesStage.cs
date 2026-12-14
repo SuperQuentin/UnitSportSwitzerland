@@ -77,7 +77,7 @@ public static class CubeTreesStage
         var clock = Stopwatch.StartNew();
         var heights = new RegionHeights(region);
         var wanted = heights.Leaves.Where(k => box is not { } b || CubeRoadStage.InBox(k, b)).ToList();
-        var driver = new FrameDriver(wanted, 0, SwissSeaLevel.Instance, heights.FrameLevel);
+        var driver = new FrameDriver(wanted, 0, heights.SeaLevel, heights.FrameLevel);
         var writer = new LeafWriter(region, driver.FrameLevel, [LeafKind.Trees]);
         var stats = new Stats();
         using var conn = tlm == null ? null : GeoPackageReader.Open(tlm);
@@ -173,6 +173,14 @@ public static class CubeTreesStage
                 }
             }
         }
+
+        // the ground round the motorway signs and before them (#2196), as the LV95 build's
+        foreach (var (cx, cz, radius) in roads.SelectMany(CoverStage.SignClearings))
+            foreach (int k in lattice.Near(cx - radius, cz - radius, cx + radius, cz + radius))
+            {
+                var (x, z) = lattice.At(k);
+                if ((x - cx) * (x - cx) + (z - cz) * (z - cz) <= radius * radius) blocked[k] = true;
+            }
 
         // the vertex's area and spacing: the leaf's corners on the ellipsoid
         var p00 = key.Vertex(t.Bits, 0, 0, 0);

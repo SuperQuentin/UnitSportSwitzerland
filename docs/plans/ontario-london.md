@@ -337,6 +337,10 @@ Every new model is in the model viewer (`[Showcase]`), checked with `--models`. 
 - Checks: model viewer shots; downtown and suburb refshots; parity of the Swiss look (Cartoon refshots on `main`'s
   baseline: no change in Switzerland).
 - Done when: the user looks at London and recognises an Ontario city, from shots and a playtest.
+- **Status, buildings (P6b)**: built (#2226, PR #2227, 2026-12-12): 15 styles picked by use, storeys, plan and year,
+  years from OSM `start_date` or the lot pattern (`tools/geo-eras`), shader facades (brick, clapboard, sash and
+  casement windows, no shutters), porches, dormers and garage doors at the main door (`terrain/ontario-houses`);
+  Swiss Cartoon refshots unchanged. Waits on the user's look at London and a playtest.
 
 ### P7 Living city (after P5 and P6)
 
@@ -345,6 +349,9 @@ Every new model is in the model viewer (`[Showcase]`), checked with `--models`. 
 - Generators fed by the AADT counts.
 - LTC buses from GTFS on #2064's stack.
 - Bots on all of it (`general/new-feature-bots`: the server paths exist through P5).
+- **Walkers' paths** (2026-12-14): London's leaves carry them since P2 (OSM footway/path/steps as Path, 438.7 km;
+  `sidewalk=*` and `footway=sidewalk` as SidewalkDm, 6,032 rows). The trailer's empty streets came from the test
+  settings profile (TrafficWalkers 0 since #2253), not the data. Still to see: a walk graph with edges in London.
 - Done when: a playtest of London with traffic, buses and walkers, recorded in `tests/playtests/`.
 
 ### P8 The rest of Ontario

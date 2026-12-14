@@ -1,10 +1,45 @@
 # Traffic walkers (#1033)
 
-Pedestrians as blocky figures (`TrafficModeMeshBuilder.Walker`, #1147; `WalkerLook`, 0.5 x 1.7 x 0.4 m, 1.35 m/s +-25 %) on the shared base (`traffic-modes`): local and
-cosmetic per client, not replicated. Off by default, the user's choice (`GameSettings.TrafficWalkers` 0, 0..300 in Settings,
-x0.3 at night), `--walkers N`.
+Pedestrians on the shared base (`traffic-modes`): local and cosmetic per client, not replicated. A walker is a 0.5 x 1.7 x 0.4 m
+collision box (`WalkerLook`, 1.35 m/s +-25 %, times its people's pace) drawn as people since #2253 (below); the blocky
+`TrafficModeMeshBuilder.Walker` (#1147) stays in the model viewer only. **On by default** since #2253: `GameSettings.TrafficWalkers`
+120 (phone 20, standalone headset 12, the test profile 0), the count of a city centre at its busiest hour; a settings file saved
+while they were off by default is given the default once (`WalkersPeople` marker). 0..300 in Settings, `--walkers N`.
 In the test world walkers come only from its sidewalk generators, whatever the setting (#1134, `traffic-generators`).
-Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the rules), `World/TrafficProbe.Walkers.cs` (the check).
+Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the rules), `World/TrafficProbe.Walkers.cs` (the check),
+`World/Traffic.WalkerFigures.cs` (the people, LOD, spawns by place), `World/WalkerPlaces.cs` (busy by place and hour),
+`Avatar/StreetPeople.cs` (looks, skins, far frames, bags).
+
+## People (#2253, street life S2)
+
+- **Who**: `StreetPeople.Adult(i)` (40 looks) and `Child(i)` (8): `Appearance.ForSeed` bodies, a fifth older (grey hair, felt hat
+  more often, 0.78 pace), catalogue garments for the shapes (tee, polo, long sleeve, hoodie, field jacket; jeans, shorts, two
+  skirts; sneakers, boots; beanie, felt hat; glasses, shades) recoloured in street colours by `HumanPalette.TopTint/BottomTint/
+  HatTint` (read by the clothing's `Cols.Of` only while `HumanMeshBuilder.Skin` builds that look; a player's clothes have none).
+  Heights by node scale (0.9-1.08; children 0.55-0.7): the rig is everyone's, so a child's legs are posed at `speed / scale`
+  (no-slip). Bags (`StreetBag`: backpack, shoulder bag, shopping bag) are rigid meshes on the person's node, in the model viewer.
+- **Groups**: a walker is one person or two (`DressWalker`, from its habit): pairs 10 % in a village to 25 % in a centre, a
+  grown-up with a child 7 %; side by side 0.6 m apart (a child 0.45) on a walkway 1.8 m wide or a crossing, else one behind.
+  The two never share a look (#2331, `WalkerPairs`): the partner's is any other, and a look standing in for one not built
+  yet (`PickLook`, one built a frame) is never the partner's; in a session's first frames that fallback made twins.
+- **Drawn** (`DrawWalkers`, after the step): within 40 m a `SkinnedFigure` posed by its bones (`PoseStride`, every tick within
+  15 m, 12 Hz further; standing posed once); the near range shrinks while more than 28 figures are in it. Past it a flipbook of
+  baked frames (`StreetPeople.Frame`: 4 stride frames and one standing, baked once per look from a posed figure) on a plain
+  mesh, no skinning, no shadow, the mesh swapped only on a new frame. Nothing past 180 m, bags past 70 m.
+- **Built once**: each look's skin and frames are kept by `StreetPeople` (the shared skin cache empties at 128, this one never),
+  at most one new skin or bake a frame (`PickLook` takes a built look meanwhile).
+- **How many, where** (`WalkerPlaces`, built with the walk graph on the worker): each 100 m cell with a walkway takes the mean
+  busy-ness of S1's settlement class (#2252, #2285) at its 16 25 m points: old town and centre 1, city residential 0.45, suburb
+  0.2, village 0.12, mountain village 0.08, hamlet 0.03, open country 0 (`WalkerPlaces.BusyOf`). The traffic reads the 3 x 3
+  tiles' buildings for it (`Traffic.PlacesAround`, flat frame only). Where no map was read (the earth frame's leaves, a tile
+  with no buildings) the old stand-in: the cell's sidewalk metres, a quarter of its footpaths and its crossings (lit 30, zebra
+  20, unmarked 8), busy = ((3 x 3 sum - 500) / 4000)^0.8. They spawn
+  20 m out while the view fills, then 30-120 m, and go past 170 m: at 50-160 m and 60 a Geneva street showed one or two people. The
+  view wants `setting x BusyAround(160 m) x AtHour(local hour)` (next to none 0-5 h, commutes, lunch and 17 h the busiest), and
+  spawns pick near edges by length x class weight x (0.03 + busy) (`PickWalkerSpot`). The log's `walker places` line says how
+  many cells came from S1's map. The cells follow the graph's edges through origin shifts and turns.
+- **`--walkerlog`**: a `[walkers]` line every 5 s from drawn traffic (walkers and people, within 50 m, the nearest, drawn
+  skinned and far, the busy read, the near range): what a shot run saw.
 
 ## The walk graph (`LaneGraph.BuildWalks`, worker thread, 3 x 3 km about the view's tile)
 

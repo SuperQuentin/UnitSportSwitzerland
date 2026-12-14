@@ -3,12 +3,15 @@
 // north pi/2. Plain types only (erasable TypeScript: build.sh strips them with Node's own stripper, no compiler).
 
 export type Pts = number[];
-export type Aspect = "off" | "red" | "redAmber" | "green" | "amber" | "flashingAmber";
+/** #2231 adds Ontario's `flashingGreen` (an advance green) and `flashingDontWalk` (the walkers' clearance) */
+export type Aspect = "off" | "red" | "redAmber" | "green" | "amber" | "flashingAmber" | "flashingGreen" | "flashingDontWalk";
 
 export interface Junction { name: string; at: [number, number]; signal: number }
 
 export interface Group {
   kind: string; arm: number; moves: number; half: string; qualifies: number; tramSide: number;
+  /** #2246: a BRT left's protected-only arrow on a 3-section head of its own (never dark); absent otherwise */
+  ownHead?: boolean;
   /** [aspect, from, to] over one cycle, in order and without gaps (floats as written: Math.fround gives the plan's own value) */
   intervals: [Aspect, number, number][];
   /** [approach, lane] pairs, junction path and conflict line indices this group controls */
@@ -57,6 +60,15 @@ export const SWISS_RULES: Rules = {
   signs: 'swissSsv', speeds: { urban: 50, rural: 80, trunk: 100, motorway: 120 }, zone: 'Europe/Zurich',
 };
 
+/** Ontario's row (the C# table's RulesProfile.Ontario): `--rules ontario` in sim-check drives a Swiss region under it (#2228). */
+export const ONTARIO_RULES: Rules = {
+  profile: 'ontario', signalHeads: 'farSide', rightTurnOnRed: true, minorFourWay: 'firstToArrive', centreLine: 'yellow',
+  signs: 'ontarioOtm', speeds: { urban: 50, rural: 80, trunk: 80, motorway: 100 }, zone: 'America/Toronto',
+};
+
+/** The rows by name (`--rules`). */
+export const RULES_BY_NAME: Record<string, Rules> = { switzerland: SWISS_RULES, ontario: ONTARIO_RULES };
+
 /** The rules a region's traffic follows (#2216). */
 export function rulesOf(region: Region): Rules { return region.rules ?? SWISS_RULES; }
 
@@ -71,12 +83,30 @@ export interface Region {
   carGraph?: CarGraph;
   /** schema 3 (#2101): every mode's lanes */
   laneGraph?: CarGraph;
+  /** #2231: Ontario's pedestrian crossovers (absent where there are none) */
+  pxos?: Pxo[];
 }
+
+/**
+ * A pedestrian crossover (#2231, OTM Book 15): the middle of its walk line, the walk line's heading (plan radians) and length kerb to
+ * kerb, the type A-D, actuated beacons, the yield line's distance before the crosswalk (m).
+ */
+export interface Pxo { at: [number, number]; heading: number; length: number; type: string; beacons: boolean; yieldLine: number }
 
 // ---- #2085 (schema 2): the car lane graph, what the traffic simulation (src/sim/) drives on ----
 
 /** Another junction lane this one meets: m along this one where a car's body enters and leaves the other's band, the same on the other, and whether this one gives way. */
 export interface LaneConflict { lane: number; at: number; out: number; otherAt: number; otherOut: number; yields: boolean }
+
+export interface LaneControl {
+  junction: "priority" | "twoWayStop" | "allWayStop" | "firstToArrive" | "signal";
+  source: "tagged" | "inferred" | "default";
+  arm: "free" | "yield" | "stop" | "signal";
+  /** absent: 0 (the export writes it only where a stop bar stands back) */
+  stopBack?: number;
+  rightOnRed?: boolean; leftOnRed?: boolean; noTurnOnRedSign?: boolean;
+  bans?: { moves: number; windows: { days: number; from: number; to: number }[] }[];
+}
 
 export interface CarLane {
   /**
@@ -93,6 +123,14 @@ export interface CarLane {
   crossing?: string;
   /** a walkers' lane's other direction */
   reverse?: number;
+  /** #2228: a junction lane a car may not take on its red (OTM Rb-79 NO RIGHT TURN ON RED, OSM restriction=no_right_turn_on_red) */
+  noRedTurn?: boolean;
+  /**
+   * #2228: a junction lane's arm control, from #2231's JCTL at the road end it leaves: the junction's kind, the arm's, where a
+   * stopping car's front stops (m back from the road's end), the turns allowed on red, the turns banned by hour (moves bits; windows:
+   * days bits Mon = 1, minutes from midnight). Absent: none stated (Swiss tiles, every export before it).
+   */
+  control?: LaneControl;
   /** tram stops along it (m) */
   halts?: number[];
   /** other lanes it runs in (a rider in the car lane, a tram in the street): along this one and along the other */

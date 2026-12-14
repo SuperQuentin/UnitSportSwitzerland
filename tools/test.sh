@@ -42,6 +42,9 @@ case $TIER in
   *) echo "usage: tools/test.sh unit|quick|net|full [area] | coords | lock | stop" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/.."
+# no shared compiler server: VBCSCompiler stays resident for minutes after a build (5 GB seen, Dec 13 2026) and
+# pushes the machine's other runs under the guard's RAM floor; MSBuild reads this env var as the property
+export UseSharedCompilation=${UseSharedCompilation:-false}
 _slots_given=${GUARD_SLOTS:-}
 . tools/lib/guard.sh
 [ "$TIER" = lock ] && { guard_status; exit 0; }
@@ -55,6 +58,8 @@ export GUARD_SLOTS
 # the runner admits its jobs itself (slots for net/full, RAM for quick): guard_run's auto lock stays off in
 # everything it starts, or a quick tier's parallel checks would queue on the slots one by one
 export GUARD_AUTO_LOCK=0
+# and it waits for each job's measured peak RAM itself: guard_run's wait before a slot's first run stays off too
+export GUARD_NEED_MB=0
 OUT=test_output/tests
 PIDFILE=$OUT/test.pid
 # stop (#1409): the run's whole tree from its PID file, never by name; stopping the shell that started it
@@ -683,8 +688,8 @@ if [ ${#CHECKS[@]} -gt 0 ]; then
     t0=$SECONDS
     guard_run "$TIMEOUT" "$OUT/build.log" dotnet build UnitSportSwitzerland.csproj
     code=$?
-    # a fresh worktree has no .godot/ yet: import once, headless
-    if [ $code = 0 ] && [ ! -d .godot ]; then
+    # a fresh worktree has no imported assets yet (dotnet build makes .godot/mono first, so test the import cache): import once, headless
+    if [ $code = 0 ] && [ ! -d .godot/imported ]; then
       guard_run "$TIMEOUT" "$OUT/import.log" "$GODOT" --headless --path . --import
       code=$?
     fi

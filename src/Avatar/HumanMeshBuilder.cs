@@ -116,6 +116,14 @@ public sealed record HumanPalette(
     public Fursuit? Fursuit { get; init; }
 
     /// <summary>
+    /// A crowd's own colours over the catalogue's (#2253, street walkers): the worn top's, bottom's and hat's main colour, null the
+    /// garment's own. Only NPC looks set them (a player's clothes are the items they own).
+    /// </summary>
+    public Color? TopTint { get; init; }
+    public Color? BottomTint { get; init; }
+    public Color? HatTint { get; init; }
+
+    /// <summary>
     /// The air streaming past the figure, m/s in its author space (+Z forward): riding forward at
     /// v is (0, 0, −v), falling is up. Skirts and robes stream with it and flutter
     /// (<see cref="FigureWind"/> measures it from a node's motion). Zero: they hang still.

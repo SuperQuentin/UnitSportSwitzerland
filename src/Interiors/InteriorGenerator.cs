@@ -108,7 +108,7 @@ public static partial class InteriorGenerator
             Key = fp.Key.ToString(),
             Kind = b.Kind,
             TriangleCount = b.TriangleCount,
-            MinY = b.MinY,
+            MinY = b.FloorY,   // the floor lifted to the street (#2271): a plan made before or without the lift no longer matches
             MaxY = b.MaxY,
             CenterX = fp.Center.X,
             CenterZ = fp.Center.Y,

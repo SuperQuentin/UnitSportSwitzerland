@@ -1,0 +1,143 @@
+using Godot;
+using UnitSport.Interiors;
+using UnitSport.Terrain.Format;
+
+namespace UnitSport.Terrain.Village;
+
+/// <summary>
+/// A tile's village dressing (#2267) for the chunk build: plans it (<see cref="VillagePlan"/>) and draws every piece into one prop
+/// mesh, with the solid pieces' collision faces for the tile's site collision (so the server builds them round bots too, like the
+/// building sites' shells). Built on the near field only (stride 1): the pieces are a metre or two, nothing to see from farther.
+/// </summary>
+public static class VillageBuilder
+{
+    /// <summary>The dressing is drawn to about this far from the camera (each cell's mesh, by its middle plus its half diagonal): a fence is a few pixels past it.</summary>
+    public const float DrawToM = 300f;
+
+    /// <summary>Off for a before/after comparison (<c>--novillage</c>).</summary>
+    public static bool Enabled = !Core.CmdArgs.Has("--novillage");
+
+    /// <summary>The overhead layer's flags and flagpoles (#2278), off for a before/after (<c>--nooverhead</c>; the shop signs read it too).</summary>
+    public static bool Overhead = !Core.CmdArgs.Has("--nooverhead");
+
+    /// <param name="doors">The tile's doors as the chunk build computed them (<c>BuildingFootprint.ComputeDoors</c>, every building's
+    /// main door first): the plan takes each house's main door from here and its box from <c>BuildingTypes</c>, so nothing is
+    /// worked out twice.</param>
+    public static (PierMeshBuilder.MeshData?[]? Cells, Vector3[] Faces, int Pieces)? Build(TileId id, BuildingTile? tile, RoadTile? roads,
+        ChunkGrid grid, IReadOnlyList<DoorSpot>? doors, bool mesh, bool collision)
+    {
+        if (!Enabled || tile == null || doors == null || tile.Buildings.Count == 0 || grid.Stride != 1 || !(mesh || collision)) return null;
+        var items = Plan(id, tile, roads, grid, doors, out string? canton);
+        if (items.Count == 0) return null;
+        // one mesh per cell, so each is drawn by its own distance (a whole tile's box middle is up to 700 m off a piece)
+        var cells = new VillagePieces.Geo[Cells * Cells];
+        var faces = new VillagePieces.Geo { Mesh = false, Collision = collision };
+        foreach (var it in items)
+        {
+            int cx = Math.Clamp((int)(it.At.X / CellM), 0, Cells - 1), cz = Math.Clamp((int)(it.At.Y / CellM), 0, Cells - 1);
+            if (mesh) VillagePieces.Emit(cells[cz * Cells + cx] ??= new VillagePieces.Geo { Collision = false }, it, canton);
+            if (collision) VillagePieces.Emit(faces, it, canton);
+        }
+        PierMeshBuilder.MeshData?[]? data = null;
+        if (mesh)
+        {
+            data = new PierMeshBuilder.MeshData?[cells.Length];
+            for (int c = 0; c < cells.Length; c++)
+                if (cells[c] is { Indices.Count: > 0 } g)
+                    data[c] = new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray());
+        }
+        return (data, faces.Faces.ToArray(), items.Count);
+    }
+
+    /// <summary>The dressing's mesh cells: <see cref="Cells"/>² of <see cref="CellM"/> m, by where each piece stands.</summary>
+    public const int Cells = 4;
+    public const float CellM = 250f;
+
+    /// <summary>The tile's plan: the candidates' boxes and main doors, the drawn ground, the canton and region.</summary>
+    public static List<DressItem> Plan(TileId id, BuildingTile tile, RoadTile? roads, ChunkGrid grid, IReadOnlyList<DoorSpot> doors,
+        out string? canton, bool farmsOnly = false)
+    {
+        canton = null;
+        var candidates = VillagePlan.Candidates(tile, out _);
+        if (farmsOnly) candidates.RemoveAll(i => tile.Buildings[i].Kind != BuildingKind.Agricultural);
+        var main = new DoorSpot?[tile.Buildings.Count];
+        foreach (var d in doors)
+            if (d.Slot == 0 && d.Width > 0 && d.Index >= 0 && d.Index < main.Length) main[d.Index] ??= d;
+        // the town pass's doors (#2278): every main door in a village or a town, with its place and its building's use
+        var fronts = new List<TownDoor>();
+        if (!farmsOnly)
+            foreach (var m in main)
+                if (m is { } d && TownPlaceOf(d.Place) is var place && place != TownPlace.Other)
+                    fronts.Add(new TownDoor(d.Index, new Vector2(d.Position.X, d.Position.Z), new Vector2(d.Outward.X, d.Outward.Z),
+                        d.Position.Y, d.BuildingTop, place, UseOf(d)));
+        if (candidates.Count == 0 && fronts.Count == 0 && !HasBridge(roads)) return [];
+        var boxes = BuildingTypes.For(tile).Boxes;
+        var plots = new Plot?[tile.Buildings.Count];
+        foreach (int i in candidates)
+            if (boxes[i] is { } box && main[i] is { } door)
+                plots[i] = Plot.Of(box.Center, box.AxisU, box.Width, box.Depth, door.Position, door.Outward, door.Width);
+        float Ground(Vector2 p)
+        {
+            var (e, n) = id.Global(p.X, p.Y);
+            return (float)grid.SampleMeshHeight(e, n);
+        }
+        canton = CantonOf(id);
+        var region = VillageSense.RegionOf(canton, id, Ground(new Vector2(500, 500)));
+        return VillagePlan.Plan(new VillagePlan.VillageInput(id, tile, plots, roads, Ground, canton, region) { FarmsOnly = farmsOnly, Fronts = fronts, Overhead = Overhead });
+    }
+
+    /// <summary>S7's place stand-in as the town pass reads it.</summary>
+    public static TownPlace TownPlaceOf(SettlementClass p) => p switch
+    {
+        SettlementClass.OldTown => TownPlace.OldTown,
+        SettlementClass.CityCentre => TownPlace.Centre,
+        SettlementClass.CityResidential or SettlementClass.Suburb => TownPlace.Quarter,
+        SettlementClass.Village or SettlementClass.MountainVillage => TownPlace.Village,
+        _ => TownPlace.Other,
+    };
+
+    /// <summary>What a door's building is to the town pass.</summary>
+    public static TownUse UseOf(DoorSpot d) => d.Bank ? TownUse.Bank : d.Kind switch
+    {
+        BuildingKind.Civic => TownUse.Civic,
+        BuildingKind.Sacral => TownUse.Church,
+        BuildingKind.Commercial => TownUse.Commercial,
+        BuildingKind.Apartment => d.Front != ShopFrontKind.None || d.Venue > 0 ? TownUse.Shops : TownUse.Flats,
+        BuildingKind.House => TownUse.House,
+        _ => TownUse.Other,
+    };
+
+    private static bool HasBridge(RoadTile? roads) => roads != null && roads.Segments.Any(s => (s.Flags & RoadFlags.Bridge) != 0);
+
+    /// <summary>
+    /// The farms' tractors (#2267), for the dormant fleet: the farm buildings' main doors from their own footprints (the same door
+    /// <c>ComputeDoors</c> gives the chunk build, so the spot matches the yard the dressing is drawn round), then the plan's
+    /// tractor spots. Worker thread.
+    /// </summary>
+    public static List<DressItem> Tractors(TileId id, BuildingTile tile, RoadTile? roads, ChunkGrid grid)
+    {
+        var farms = VillagePlan.Candidates(tile, out _).Where(i => tile.Buildings[i].Kind == BuildingKind.Agricultural).ToList();
+        if (farms.Count == 0) return [];
+        var fps = BuildingFootprint.Compute(tile, farms, roads, grid);
+        var doors = fps.Where(f => f != null).Select(f => f!.Door).ToList();
+        return Plan(id, tile, roads, grid, doors, out _, farmsOnly: true).Where(i => i.Kind == DressKind.Tractor).ToList();
+    }
+
+    /// <summary>Whether a tile has a farm building outside a town, the one thing the fleet's farm provider needs (no grid read otherwise).</summary>
+    public static bool HasFarm(BuildingTile? tile) =>
+        Enabled && tile is { Buildings.Count: > 0 } && tile.Buildings.Any(b => b.Kind == BuildingKind.Agricultural)
+        && VillagePlan.Candidates(tile, out _).Any(i => tile.Buildings[i].Kind == BuildingKind.Agricultural);
+
+    private static readonly Lazy<Map.CountryData?> Country = new(() =>
+    {
+        try { return Map.CountryData.LoadEmbedded(); }
+        catch { return null; }
+    });
+
+    /// <summary>The canton's code ("VD", "VS"...) of a tile, or null outside the country map (abroad, an earth leaf's stand-in).</summary>
+    public static string? CantonOf(TileId id)
+    {
+        var (e, n) = id;
+        return Map.CountryData.InGrid(e, n) ? Country.Value?.CantonAt(id)?.Code : null;
+    }
+}

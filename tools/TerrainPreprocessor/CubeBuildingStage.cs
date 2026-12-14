@@ -137,7 +137,7 @@ public static class CubeBuildingStage
                 + $"{geoStats.OdbDropped:N0} ODB under an OSM one) in {sw.Elapsed.TotalSeconds:F0} s");
         }
 
-        var driver = new FrameDriver(wanted, margin, SwissSeaLevel.Instance, manifest.BundleLevel);
+        var driver = new FrameDriver(wanted, margin, RegionHeights.SeaLevelOf(dir), manifest.BundleLevel);
         var writer = new LeafWriter(dir, manifest.BundleLevel, new[] { LeafKind.Buildings });
         Console.WriteLine($"cube buildings: {wanted.Count} leaves in {driver.Frames.Count} frames, margin {margin} m; setup {sw.Elapsed.TotalSeconds:F1} s");
 
@@ -206,7 +206,9 @@ public static class CubeBuildingStage
         }
         if (franceBox != null)
             Console.WriteLine($"  French: {franceStats.Built} built ({franceStats.Pitched} pitched, {franceStats.Flat} flat), {franceStats.NoHeight} with no usable height, {franceStats.Skipped} skipped, {franceStats.Reversed} rings turned round in their tile's frame");
-        if (geo) { GeoReport(geoStats, geoBuilt); Console.WriteLine($"  geo: {franceStats.Reversed:N0} rings turned round in their tile's frame (ran clockwise there)"); }
+        if (geo) { GeoReport(geoStats, geoBuilt);
+            Console.WriteLine($"  geo years: {geoStats.YearsTagged:N0} from start_date, {geoStats.YearsEstimated:N0} houses from their lot pattern; "
+                + string.Join(", ", geoStats.ByEra.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} {kv.Value:N0}"))); Console.WriteLine($"  geo: {franceStats.Reversed:N0} rings turned round in their tile's frame (ran clockwise there)"); }
         Console.WriteLine("  by kind: " + string.Join(", ", byKind.Select(kv => $"{kv.Key}={kv.Value}")));
         return 0;
     }

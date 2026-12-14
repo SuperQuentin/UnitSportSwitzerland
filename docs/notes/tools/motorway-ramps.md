@@ -86,6 +86,66 @@ What the main line still differs from ASTRA 11001 (left as #117 built it):
    - Check: `RoadGen --tiling-check --box 2505000,1138000,2506999,1139999` on a scratch copy. All 6 tilings pass,
      about 9 min.
 
+## Forks and merges (#2244)
+
+`ForkPlanner`, run right after `RampPlanner` on the same whole lines. It handles a node where one one-way motorway,
+expressway or ramp splits into several one-way roads, or several merge into one, with no lane added beside a carriageway
+that goes on. Examples: a Verzweigung, a 2-lane branch splitting into a 1-lane branch and an exit ramp, two ramps
+joining.
+
+- **Found by:** the roads whose start (split) or end (merge) lies within 60 m of the joining road's end (across the
+  junction cap), heading within 40° of it, and beside it by at most both half widths + 8 m. Two or more such roads
+  make a fork.
+  - A node where a ramp got its added lane (`Widening.Handles`) is left to `RampPlanner`.
+- **Per neighbouring pair** (left to right of travel), one gore:
+  - **G** lies at the joining road's end, on its lane line where the lanes divide. The joining road's lanes are shared
+    out from the left; in proportion when the roads' lanes do not add up to its own.
+  - The outline runs from G to both facing Randlinien.
+  - **The physical nose:** the walk goes along the left road's facing Randlinie until the two paved edges stand
+    `NoseGap` (1 m) apart.
+    - Pavement fills the space between the ribbons where they already stand apart.
+    - The chevrons point to G.
+    - Where the junction cap already holds the roads apart, the nose is at their ends and the whole gore lies in the cap.
+  - Two roads that never stand apart (overlapping TLM pieces) get nothing, and are counted.
+- **Across the cap:** the joining road's outer Randlinien run to the outermost roads'. When the lanes add up, each
+  Leitlinie runs to the lane line it becomes.
+- **Why:** at Perly (A1, Geneva, 2496740,1113240) TLM draws the fork's branches as 1-lane Autobahn pieces (6.8 m) and the
+  ramps meet them at the branches' ends. Before #2244, 3 ramps got a layout and every split was bare pavement.
+- **Perly (4 blocks, 54 tiles):** 13 splits and 21 merges, 34 gores, 37 chevrons; most gores are short, because TLM's branches already stand apart at their nodes, so the nose lies in the cap. Left alone: 7 nodes with a ramp's
+  added lane, and 18 overlapping pairs. These counts include the blocks' overlap.
+- **Check:** the `fork` and `merge` scenes of `--ramp-check`. `RAMP_DEBUG=1` on a rewrite prints each fork candidate and its samples ("[fork]" lines on stderr).
+
+## Merge and split lanes at forks whose lanes do not add up (#2269)
+
+TLM draws an interchange the way a map needs it, so two 1-lane ramps joining into one lane meet at a single point. In
+reality the lanes run on side by side, and a road widens before it splits. `RampPlanner.ForkLanes`, run inside
+`RampPlanner.Plan`, handles a fork found by `ForkPlanner`'s rule with exactly two roads whose lanes add up to more than
+the single road's.
+
+- **The line:** the left road and the single road are one carriageway (`Through`), followed up to 500 m each way
+  through the next pieces in line. The carriageway takes the single road's lanes.
+- **The right road** attaches to that line like a ramp to a carriageway (`Attach`): an entrance at a merge, an exit at a
+  split. It gets the added lane, double line, gore and right-line cut that ramps get (`Emit`). A ramp end already
+  attached to a real carriageway is left alone.
+- **Lengths** (`ForkLane`):
+  - Merge: solid line to 100 m past G, full lane to 400 m past G, then a 60 m taper.
+  - Split: a 60 m taper, then 150 m of full lane before G.
+  - `Fit` shortens the full lane to stay on the line's roads. Below 30 m of full lane (`ForkMinParallel`) the node
+    keeps its #2244 fork gore and is counted "too short".
+- **Sources** (research Dec 13 2026):
+  - ASTRA 11001 V4.00 §6.2.4, p. 58: where two 1-lane ramps join, the two-lane profile applies from G. They add lanes;
+    nothing tapers at the join.
+  - ASTRA 11001 Abb. 35, p. 59 (an entrance with lane addition): solid line 100 m past G, then a 300 m weaving area,
+    then a taper whose length is left to VSS 40 261.
+  - RAA 2008, through T. Richter, *Planung von Autobahnen und Landstraßen* (2016), Tab. 10.7 and 10.5:
+    - ER 1 (merge): 150 m parallel and a 60 m taper.
+    - AR 1 (one ramp lane with a deceleration lane): 150 m and 60 m.
+    - The table extracted badly; 150 is a reading of a merged cell.
+  - VSS 40 261 and 40 854A have the Swiss numbers and are paywalled. No free Swiss source covers a 1-lane ramp
+    splitting in two.
+- **Check:** the `mergelane` and `splitlane` scenes of `--ramp-check`. The stats line "merge and split lanes (#2269)"
+  counts the merges and splits given a lane and those too short for one.
+
 ## Numbers
 
 - **Nyon (2 tiles, 2505_1138-1139):** 2 exits and 2 entrances, 0.65 km of added lane, 34 chevrons, 4 caps crossed.
@@ -97,6 +157,7 @@ What the main line still differs from ASTRA 11001 (left as #117 built it):
   use it.
 - **Railings:** a right-side guardrail planned from the carriageway's edge does not know the strip (told to the railings
   session).
-- **Lane drops and lane additions** (an exit taking a through lane, an entrance adding one) are not built: such ramps get
-  the same added lane as the others.
+- **Lane drops and lane additions on a carriageway that goes on** (an exit taking a through lane, an entrance adding
+  one, with the pieces chained across): such ramps get the same added lane as the others. Where the carriageway's pieces
+  end at the node instead, the ramp gets a fork gore (#2244).
 - **Bridges and tunnels:** interchanges on a bridge or in a tunnel get nothing.

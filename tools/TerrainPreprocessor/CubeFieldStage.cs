@@ -67,7 +67,7 @@ public static class CubeFieldStage
         var heights = new RegionHeights(region);
         var wanted = heights.Leaves.Where(k => box is not { } b || CubeFrames.InBox(k, b)).ToList();
         if (wanted.Count == 0) { Console.Error.WriteLine($"--cube-fields: no leaf with heights in {region}"); return 2; }
-        var driver = new FrameDriver(wanted, 0, SwissSeaLevel.Instance, heights.FrameLevel);
+        var driver = new FrameDriver(wanted, 0, heights.SeaLevel, heights.FrameLevel);
         var fields = geoBox is { } gb && pbf != null
             ? ReadGeo(pbf, gb, crops, Path.Combine(temp ?? region.TrimEnd('/', '\\') + "_temp", "osm"), jobs)
             : Read(lwbDir, pbf, gwr, jobs);

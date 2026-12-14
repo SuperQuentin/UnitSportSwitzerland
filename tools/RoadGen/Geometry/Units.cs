@@ -62,7 +62,7 @@ public interface IUnits
     /// <summary>
     /// The rules profile tile <paramref name="id"/>'s roads are built under (#2216): its leaf's, as the build stored it
     /// (<see cref="CubeLeaf.Profile"/>), on the frame instance given the region's; Switzerland's everywhere else (the LV95
-    /// build, the editor's designs, the test region). The planner, signs, signal plans and markings ask it for a column
+    /// build, the test region; a design's cells take its <c>rules</c>, #2228). The planner, signs, signal plans and markings ask it for a column
     /// (<c>Plane.Rules(tile).CentreLine</c>), never "is this Ontario" (<c>docs/notes/world/rules-profile.md</c>).
     /// </summary>
     RulesProfile Rules(TileId id) => RulesProfile.Switzerland;
@@ -77,6 +77,9 @@ public sealed class Lv95Units : IUnits
     public static readonly Lv95Units Instance = new();
 
     private Lv95Units() { }
+
+    /// <summary>Switzerland's: another profile on LV95 tiles comes from the build's <c>TileRewriter.Options.Rules</c> (#2265).</summary>
+    public RulesProfile Rules(TileId id) => RulesProfile.Switzerland;
 
     public double TileSizeM => 1000.0;
     public TileId TileAt(double x, double y) => TileId.FromLv95(x, y);

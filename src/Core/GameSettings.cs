@@ -351,12 +351,25 @@ public sealed class GameSettings
 
     /// <summary>
     /// The traffic modes beyond cars and trains (#1060, tracking #1058): walkers (#1033) and riders (#1056) around the player in
-    /// daytime (fewer at night), trams on the street tracks (#1057). 0 by default, also once a mode has landed (the user's choice
-    /// for walkers, #1033); a mode's row shows in the settings once it lands (
+    /// daytime (fewer at night), trams on the street tracks (#1057); a mode's row shows in the settings once it lands (
     /// <see cref="World.Traffic.WalkersReady"/>, <see cref="World.Traffic.RidersReady"/>, <see cref="World.Traffic.TramsReady"/>);
     /// <c>--walkers N</c>, <c>--bikes N</c>, <c>--trams N</c> for one run.
+    /// <para>
+    /// Walkers (#2253, street life S2): people on by default since they are skinned figures; the number is a city centre's at
+    /// its busiest hour, the place and the hour thin it (<see cref="World.WalkerPlaces"/>): a village has a handful, open
+    /// country none. A file saved while they were off by default (0) is given the default once (<see cref="WalkersPeople"/>).
+    /// </para>
     /// </summary>
-    public int TrafficWalkers { get; set; }
+    public int TrafficWalkers { get; set; } = DefaultWalkers;
+
+    /// <summary>The walkers' default (#2253): measured in a dense centre (the PR's frame times).</summary>
+    public const int DefaultWalkers = 120;
+
+    /// <summary>
+    /// Marks a file saved since walkers became people (#2253): one without it that says 0 walkers had them off by the old
+    /// default, not by choice, and is read as <see cref="DefaultWalkers"/> once; a 0 chosen since is kept.
+    /// </summary>
+    public bool WalkersPeople { get; set; } = true;
     /// <summary>Riders (#1056): 30 by day, like a town's cyclists around the cars' 35.</summary>
     public int TrafficRiders { get; set; } = 30;
     public int Trams { get; set; }
@@ -671,6 +684,9 @@ public sealed class GameSettings
             var test = TestProfile();
             test.Clamp();
             test.ApplyCommandLine(CmdArgs.All);
+            // the engine's own --resolution WxH (before "--") sizes the test window: a 1600x900 shot run (#2238);
+            // without it the profile's 640x360 holds
+            if (EngineResolution() is var (w, h)) { test.WindowWidth = w; test.WindowHeight = h; test.Clamp(); }
             if (WantsGeneratedWorld(CmdArgs.All)) test.GeneratedFill = true;
             Current = test;
             GD.Print($"[settings] test profile: rings={test.RenderDistanceRings} horizon={test.HorizonKm}km detail={test.Detail} "
@@ -702,6 +718,8 @@ public sealed class GameSettings
                     loaded.MusicVolume = old;
                 if (!text.Contains("\"cartoonDefault\"", StringComparison.OrdinalIgnoreCase) && loaded.VisualStyle == Styles.VisualStyle.Ps1)
                     loaded.VisualStyle = Styles.StyleKit.Default;
+                if (!text.Contains("\"walkersPeople\"", StringComparison.OrdinalIgnoreCase) && loaded.TrafficWalkers == 0)
+                    loaded.TrafficWalkers = Platform.IsStandaloneVr ? StandaloneWalkers : Platform.IsMobile ? MobileWalkers : DefaultWalkers;
                 if (Platform.IsStandaloneVr) loaded.MigrateStandalone();
             }
             else if (OldRadioVolume() is float old) loaded.MusicVolume = old;
@@ -730,6 +748,20 @@ public sealed class GameSettings
     public static bool TestRun => MouseCapture.TestWindow;
 
     /// <summary>
+    /// The size an engine <c>--resolution WxH</c> opened the window at (#2238), null without one. The engine consumes the
+    /// flag (it never reaches <see cref="OS.GetCmdlineArgs"/>), so it shows as a first window other than the project's size.
+    /// </summary>
+    private static (int W, int H)? EngineResolution()
+    {
+        if (DisplayServer.GetName() == "headless") return null;
+        int Setting(string key, int fallback) => ProjectSettings.HasSetting(key) ? ProjectSettings.GetSetting(key).AsInt32() : fallback;
+        int w = Setting("display/window/size/window_width_override", 0), h = Setting("display/window/size/window_height_override", 0);
+        var project = (w > 0 ? w : Setting("display/window/size/viewport_width", 1152), h > 0 ? h : Setting("display/window/size/viewport_height", 648));
+        var opened = DisplayServer.WindowGetSize();
+        return opened.X > 0 && opened.Y > 0 && (opened.X, opened.Y) != project ? (opened.X, opened.Y) : null;
+    }
+
+    /// <summary>
     /// What every check runs on (#1411): the code defaults, fixed with the repo, at the least a world needs
     /// to stand up, so a full run leaves the machine to the person at it. Detail Low, not VeryLow: the
     /// near terrain's LOD rings stay as a player's. A check that needs more asks on its command line
@@ -750,7 +782,12 @@ public sealed class GameSettings
         // a probe holds an item and waits on the other peer for longer than the 8 s holster (#1369): the
         // flag's ghost read None and A's torch went dark on B; PhoneProbe turns it on to check the holster itself
         AutoHolster = false,
+        // walkers only where a check asks for them (--walkers N, #2253: on by default for players)
+        TrafficWalkers = 0,
     };
+
+    /// <summary>The walkers' default on a phone and on a standalone headset (#2253): a centre's handful.</summary>
+    public const int MobileWalkers = 20, StandaloneWalkers = 12;
 
     /// <summary>
     /// A test run's process below normal priority (#1411), headless or windowed, server or client: the
@@ -802,6 +839,7 @@ public sealed class GameSettings
         RenderScale = 0.6f;
         TrafficCars = 10;
         TrafficRiders = 8;
+        TrafficWalkers = MobileWalkers;
         CockpitMirrors = false;
         CommitBudgetMs = 3;
         MaxConcurrentBuilds = 0; // auto, which ChunkManager caps on a phone
@@ -822,6 +860,7 @@ public sealed class GameSettings
         VrMsaa = 2;                        // 4x halves the screen bins' size: ~10 ms more
         TrafficCars = 6;
         TrafficRiders = 4;
+        TrafficWalkers = StandaloneWalkers;
         ReplayMinutes = 1;                 // the replay holds what it saw that long (Movie/WorldRecorder): memory
     }
 

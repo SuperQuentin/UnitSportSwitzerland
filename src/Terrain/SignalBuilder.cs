@@ -83,7 +83,8 @@ public static partial class SignalBuilder
     /// <summary>The riders' right-turn head (#1165) stands this far right of the through riders' head: a housing and a hand between.</summary>
     private const float BikeRightBeside = HeadWidth * BikeScale + 0.06f;
 
-    public enum Role : byte { Red, Amber, Green, Flash }
+    /// <summary>A lens's lamp; <see cref="Countdown"/> a North American walkers' head's numerals (#2242), drawn by a shader from its instance data.</summary>
+    public enum Role : byte { Red, Amber, Green, Flash, Countdown }
 
     /// <summary>One lens: its instanced shape and transform (tile-local, +Z toward the viewer), which junction and group light it, and as what.</summary>
     /// <param name="Flash">A yellow lens that also flashes with this flasher group (#971: a bike head's, its riders turning right
@@ -104,7 +105,14 @@ public static partial class SignalBuilder
     {
         public readonly List<SignalPlan> Plans = new();
         public readonly List<Lens> Lenses = new();
+        /// <summary>#2242: the crossovers' amber flashers, each lit by its crossing's walker (<see cref="Crossings"/>).</summary>
+        public readonly List<Beacon> Beacons = new();
+        /// <summary>A crossover a walker starts its flashers at: its middle (tile-local), how near counts, how long they flash (s).</summary>
+        public readonly List<(Vector3 Centre, float Reach, float Flash)> Crossings = new();
     }
+
+    /// <summary>A crossover flasher's lamp (#2242): where it faces, its crossing, which of a pair it is (they alternate), round or a bar.</summary>
+    public readonly record struct Beacon(Transform3D Transform, int Crossing, int Phase, bool Round);
 
     /// <summary>
     /// A head on a pole: its centre, the way it faces and its right as the viewer sees it, its group, its lenses; its flasher on its
@@ -115,7 +123,7 @@ public static partial class SignalBuilder
         float Scale = 1f, bool SideBySide = false, SignalMoves? Arrow = null, SignalPlate Plate = SignalPlate.None,
         SignalMoves PlateArrow = SignalMoves.None, bool LeftFlasher = false, float FlasherSide = 1f, float LeftSide = -1f,
         SignalGroup? FlasherBlink = null, SignalPlate LeftPlate = SignalPlate.None, SignalMoves LeftPlateArrow = SignalMoves.None,
-        SignalGroup? LeftBlink = null)
+        SignalGroup? LeftBlink = null, int ArrowGroup = -1, Shape ArrowShape = Shape.Circle)
     {
         /// <summary>Half the housing's height.</summary>
         public float Half => SideBySide ? GenevaHalfHeight : Lenses * Pitch * Scale * 0.5f;
@@ -676,8 +684,10 @@ public static partial class SignalBuilder
     /// <summary>The tile's lenses, or null when it has no signal heads.</summary>
     public static Lamps? BuildLamps(RoadTile tile)
     {
-        if (tile.Signals.Count == 0) return null;
+        bool beacons = tile.PointProps.Exists(p => p.Type == PointPropType.Pxo && PxoVariant.HasBeacons(p.Variant));
+        if (tile.Signals.Count == 0 && !beacons) return null;
         var lamps = new Lamps();
+        if (beacons) AddBeacons(tile, lamps);   // #2242
         foreach (var signal in tile.Signals)
         {
             int j = lamps.Plans.Count;
@@ -713,6 +723,10 @@ public static partial class SignalBuilder
                         float redX = signal.Plan.FarSide ? -NaPedFigureX : -GenevaFigureX, greenX = signal.Plan.FarSide ? -NaPedFigureX : GenevaFigureX;
                         lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(figure, h.Centre + h.Right * redX + face), j, h.Group, Role.Red));
                         lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(figure, h.Centre + h.Right * greenX + face), j, h.Group, Role.Green));
+                        // (and its countdown's numerals in the right half, #2242: a quad in metres, its digits the shader's)
+                        if (signal.Plan.FarSide)
+                            lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(new Basis(h.Right, Vector3.Up, h.Front), h.Centre + h.Right * NaCountdownX + face * 2.5f),
+                                j, h.Group, Role.Countdown));
                         continue;
                     }
                     if (h.Shape == Shape.TramT)
@@ -721,6 +735,22 @@ public static partial class SignalBuilder
                         // and the bar upright under it (go), in lens radii (SignalLamps)
                         lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(basis, h.Centre + face), j, h.Group, Role.Red));
                         lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(basis, h.Centre + face), j, h.Group, Role.Green));
+                        continue;
+                    }
+                    if (signal.Plan.FarSide && h.Lenses >= 3 && h.Shape is Shape.Circle or Shape.LeftArrow or Shape.RightArrow)
+                    {
+                        // a North American head (#2242, the user's Ontario heads): red, amber, green top down, its ball or its own arrows,
+                        // no flashing ambers; a 4th section's arrow its arrow group's, amber or green and dark otherwise
+                        // (SignalPlan.ArrowSection: it has no red lamp), a lens each in the one section, the lit one drawn over the dark
+                        for (int k = 0; k < 3; k++)
+                            lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(basis, h.Centre + Vector3.Up * (half - pitch * (k + 0.5f)) + face), j,
+                                h.Group, (Role)k, Arrow: h.Arrow));
+                        if (h.ArrowGroup >= 0)
+                        {
+                            var fourth = new Transform3D(basis, h.Centre + Vector3.Up * (half - pitch * 3.5f) + face);
+                            lamps.Lenses.Add(new Lens(h.ArrowShape, fourth, j, h.ArrowGroup, Role.Amber));
+                            lamps.Lenses.Add(new Lens(h.ArrowShape, fourth, j, h.ArrowGroup, Role.Green));
+                        }
                         continue;
                     }
                     var shown = h.Shape == Shape.Circle && h.Lenses == 3 ? h.Arrow ?? ArrowMoves(signal.Plan, h.Group) : SignalMoves.Left | SignalMoves.Right;
@@ -767,7 +797,46 @@ public static partial class SignalBuilder
         }
         // the heads in the gantries' bands (#1110)
         for (int j = 0; j < tile.Signals.Count; j++) GantryLenses(tile.Signals[j], j, lamps);
-        return lamps.Lenses.Count == 0 ? null : lamps;
+        return lamps.Lenses.Count == 0 && lamps.Beacons.Count == 0 ? null : lamps;
+    }
+
+    /// <summary>
+    /// The crossovers' flashers (#2242, OTM Book 15 Types A-C): each crossover with beacons a crossing (its walk line's middle, reached
+    /// within half its length and 3 m; flashing for its length at 1 m/s and 5 s more, O.Reg. 402/15 s. 4(9)), the lamps of its overhead
+    /// arms and of every flasher bar on a ground assembly near it.
+    /// </summary>
+    private static void AddBeacons(RoadTile tile, Lamps lamps)
+    {
+        foreach (var p in tile.PointProps)
+        {
+            if (p.Type != PointPropType.Pxo || !PxoVariant.HasBeacons(p.Variant)) continue;
+            int crossing = lamps.Crossings.Count;
+            lamps.Crossings.Add((new Vector3(p.X, p.Y, p.Z), p.Height * 0.5f + 3f, p.Height / 1.0f + 5f));
+            foreach (var o in SignalBuilder.PxoOverheads(p))
+                for (int k = 0; k < o.Lamps.Length; k++)
+                    lamps.Beacons.Add(new Beacon(new Transform3D(new Basis(o.Right, Vector3.Up, o.Front), o.Lamps[k]), crossing, k, o.Level1));
+        }
+        foreach (var p in tile.PointProps)
+        {
+            if (p.Type != PointPropType.OtmSign || !OtmSigns.HasBeacons(OtmSigns.KindOf(p.Variant))) continue;
+            // the nearest crossing in the tile (an assembly stands within a few metres of its crossover)
+            int crossing = -1;
+            float best = 15f * 15f;
+            for (int i = 0; i < lamps.Crossings.Count; i++)
+            {
+                float d = new Vector2(lamps.Crossings[i].Centre.X - p.X, lamps.Crossings[i].Centre.Z - p.Z).LengthSquared();
+                if (d < best) { best = d; crossing = i; }
+            }
+            if (crossing < 0) continue;
+            var front = new Vector3(-Mathf.Sin(p.Heading), 0f, -Mathf.Cos(p.Heading));
+            var right = new Vector3(front.Z, 0f, -front.X);
+            // the bar under the tab (RoadSignBuilder.AppendOtm): its two lamps
+            float y = p.Height - OtmSigns.PxoHeight - OtmSigns.PxoTabGap - OtmSigns.PxoTabHeight - OtmSigns.BeaconGap - OtmSigns.BeaconHeight * 0.5f;
+            var face = new Vector3(p.X, p.Y + y, p.Z) + front * (OtmSigns.PoleDiameter * 0.5f + 0.01f + 0.025f);
+            int k = 0;
+            foreach (float x in (ReadOnlySpan<float>)[-0.17f, 0.17f])
+                lamps.Beacons.Add(new Beacon(new Transform3D(new Basis(right, Vector3.Up, front), face + right * x), crossing, k++, false));
+        }
     }
 
     /// <summary>

@@ -135,6 +135,30 @@ public static partial class TileRewriter
     /// <summary>The unlit middle stages of each signal written (#1176): their walkers' lines go with the signal's, no group (255).</summary>
     internal static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SignalPlan, List<(Vec2 A, Vec2 B)>> UnlitStages = new();
 
+    /// <summary>A shared-arrow plan's turns for the region report (#2246): an arrow green with its own ball is an advance, else a dual left.</summary>
+    private static void CountShared(SignalPlan plan, LayoutWriteStats stats)
+    {
+        bool any = false, brt = false;
+        for (int g = 0; g < plan.Groups.Count; g++)
+        {
+            var group = plan.Groups[g];
+            // (a bus transit group under these rules is a BRT road's centre lane's: kerb-side buses go on the car ball)
+            if (group is { Kind: SignalGroupKind.Transit, Bus: true }) brt = true;
+            if (group.Kind == SignalGroupKind.RightArrow) { stats.SharedRightArrows++; any = true; }
+            if (group.Kind != SignalGroupKind.LeftArrow) continue;
+            any = true;
+            if (group.OwnHead) { stats.SharedBrtLefts++; brt = true; continue; }
+            int ball = plan.HeadsOf(group.Arm).Ball;
+            bool withBall = ball >= 0 && group.Intervals.Any(iv => iv.Aspect == SignalAspect.Green
+                && plan.Groups[ball].Intervals.Any(b => b.Aspect == SignalAspect.Green && b.From < iv.To - 0.05f && b.To > iv.From + 0.05f));
+            if (withBall) stats.SharedAdvanceLefts++;
+            else stats.SharedDualLefts++;
+        }
+        if (brt) stats.SharedBrtJunctions++;
+        if (any) stats.SharedProtected++;
+        else stats.SharedPermissive++;
+    }
+
     private static SignalPlan? WriteSignals(JunctionPlan jp, RoadGenResult result, Dictionary<TileId, List<RoadSignal>> signals,
         Dictionary<TileId, List<RoadApproach>> approaches, Cantons? cantons, SignalStats signalStats, LayoutWriteStats stats,
         Dictionary<TileId, List<RoadPointProp>> signs, Func<Vec2, bool> clear, Func<Vec2, bool>? building = null,
@@ -189,7 +213,9 @@ public static partial class TileRewriter
                 RiderAll: riderAll,
                 // a bus lane's buses (#1107): their transit groups, on their side of the cars as a tram's (TramSide keys on the place alone)
                 BusMoves: transit?.GetValueOrDefault((arms.Count, TransitMode.Bus)).Moves ?? SignalMoves.None,
-                BusSide: transit is not null && transit.TryGetValue((arms.Count, TransitMode.Bus), out var bus) ? TramSide(mouth, bus.Lateral) : (sbyte)0));
+                BusSide: transit is not null && transit.TryGetValue((arms.Count, TransitMode.Bus), out var bus) ? TramSide(mouth, bus.Lateral) : (sbyte)0,
+                // a big junction's approaches have two through lanes at least (#2246: Ontario's protected lefts)
+                ThroughLanes: (byte)Math.Min(255, ins.Count(l => (l.Moves & SignalMoves.Through) != 0))));
         }
         if (arms.Count(x => x.In) < 2) return null;
         RidersRightOnRed(jp, arms, exterior, stats);
@@ -294,6 +320,7 @@ public static partial class TileRewriter
         stats.RiderRights += plan.Groups.Count(g => g is { Kind: SignalGroupKind.Bike, Moves: SignalMoves.Right });
         stats.RiderBoxes += Enumerable.Range(0, arms.Count).Count(k => arms[k].RiderBox && plan.Groups.Any(g => g.Kind == SignalGroupKind.Bike && g.Arm == k && g.Moves == SignalMoves.Left));
         stats.RiderBoxAll += plan.Groups.Count(SignalPlan.BoxRiders);
+        if (plan.Timing.SharedArrows) CountShared(plan, stats);
         plan.PoleColour = farSide ? SignalPoleColour.Galvanised : PoleColour(canton);
         plan.FarSide = farSide;
 
@@ -809,6 +836,14 @@ public static partial class TileRewriter
                     {
                         // the box's yellow sides and the bike symbol in it, the riders facing the junction; no red surface (the user, Oct 17)
                         double c = (b.Left + b.Right) * 0.5;
+                        // #2323: a profile with crossrides (Ontario) fills the box in its conflict colour (green), under its lines
+                        if (MarkingRules.For(tile) is { Crossrides: true } boxRules && b.Right - b.Left > 2 * BikePlanner.LineWidth)
+                            into.Add(new RoadPaint
+                            {
+                                Shape = PaintShape.Polyline, Type = PaintType.BikeCrossing, Rgba = boxRules.BikeConflictRgba,
+                                Width = (float)(b.Right - b.Left - 2 * BikePlanner.LineWidth),
+                                Vertices = Local(tile, [P(b.From, c), P(b.To, c)], source.SampleHeight, 0f),
+                            });
                         foreach (double o in (ReadOnlySpan<double>)[b.Left + 0.075, b.Right - 0.075])
                             into.Add(new RoadPaint
                             {

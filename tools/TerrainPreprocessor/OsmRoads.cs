@@ -76,6 +76,8 @@ public static class OsmRoads
         public required Dictionary<long, (double E, double N)> Nodes { get; init; }
         /// <summary>The region's rules (#2216): its lane widths (<see cref="RulesProfile.Lanes"/>) and its unposted limits.</summary>
         public required RulesProfile Rules { get; init; }
+        /// <summary>#2242: bus-stop poles and bollards mapped as nodes (<see cref="FurnitureOf"/>), on the plane.</summary>
+        public List<(string Kind, long Id, double E, double N)> Furniture { get; } = [];
         public readonly SortedDictionary<string, int> Skipped = new(StringComparer.Ordinal);
         public int Divided, Bridges, Tunnels;
     }
@@ -108,8 +110,9 @@ public static class OsmRoads
                                || t.GetValueOrDefault("public_transport") == "platform"),
             WayTags = new HashSet<string>([.. OsmOverlay.TagKeys, .. OsmRail.WayKeys, .. ExtraWayKeys]),
             KeepTaggedNode = t => OsmNodes.IsRowNode(t) || OsmNodes.IsControl(t) || t.ContainsKey("railway")
-                                  || t.GetValueOrDefault("public_transport") == "stop_position",
-            NodeTags = new HashSet<string>([.. OsmNodes.ReadNodeTags, .. OsmNodes.ControlTagKeys, .. OsmNodes.CrossingControlTagKeys, .. OsmRail.NodeKeys]),
+                                  || t.GetValueOrDefault("public_transport") == "stop_position" || FurnitureOf(t) is not null,
+            NodeTags = new HashSet<string>([.. OsmNodes.ReadNodeTags, .. OsmNodes.ControlTagKeys, .. OsmNodes.CrossingControlTagKeys, .. OsmRail.NodeKeys,
+                "highway", "barrier"]),
             KeepRelation = OsmNodes.KeepRelation,
             RelationTags = OsmNodes.ControlRelationTagKeys,
         });
@@ -160,6 +163,7 @@ public static class OsmRoads
             if (t.Tags.ContainsKey("railway") || t.Tags.GetValueOrDefault("public_transport") == "stop_position")
                 region.RailPoints.Add(new OsmRail.Point(t.Id, e, n, t.Tags));
             if (OsmNodes.IsRowNode(t.Tags) || OsmNodes.IsControl(t.Tags)) region.Points.Add(new OsmNodes.Point(t.Id, e, n, t.Tags));
+            if (FurnitureOf(t.Tags) is { } kind) region.Furniture.Add((kind, t.Id, e, n));
         }
 
         Prepare(region);
@@ -189,7 +193,7 @@ public static class OsmRoads
         var t = p.Tags;
         var way = new DesignWay(p.Id, p.Refs, t);
         // the design import is flat and skips tunnels; here they are bores
-        if (OsmClasses.SkipReason(way, paths: true) is { } why && !why.StartsWith("a tunnel", StringComparison.Ordinal))
+        if (OsmClasses.SkipReason(way, paths: true, busways: true) is { } why && !why.StartsWith("a tunnel", StringComparison.Ordinal))
         {
             if (skipped != null) skipped[why] = skipped.GetValueOrDefault(why) + 1;
             return false;
@@ -217,6 +221,8 @@ public static class OsmRoads
         };
 
         var attrFlags = RoadFormat.ParseAttrFlags(roundabout ? "Wahr" : null, tlm.Owner);
+        // a bus-only road (#2317), as the Swiss overlay reads one (#1107): no car is routed onto it, buses map onto it
+        if (highway == "busway") attrFlags |= RoadAttrFlags.BusOnly;
         p.Cls = cls;
         p.Surface = Surface(t, cls);
         p.Flags = flags;
@@ -530,6 +536,19 @@ public static class OsmRoads
 
     // ---- the region's files --------------------------------------------------------------------
 
+    /// <summary>The street names file (#2242): each named way's key and its <c>name</c>, for RoadGen's name blades.</summary>
+    public const string NamesFileName = "osm_names.tsv";
+
+    /// <summary>The street furniture file (#2242): mapped bus stops and bollards, for RoadGen's furniture pass.</summary>
+    public const string FurnitureFileName = "osm_furniture.tsv";
+
+    /// <summary>
+    /// What a node is as street furniture (#2242): <c>bus_stop</c> (<c>highway=bus_stop</c>), <c>bollard</c>
+    /// (<c>barrier=bollard</c>); null otherwise. Poles, lights and hydrants are placed by rule: London maps few of them.
+    /// </summary>
+    public static string? FurnitureOf(IReadOnlyDictionary<string, string> t) =>
+        t.GetValueOrDefault("highway") == "bus_stop" ? "bus_stop" : t.GetValueOrDefault("barrier") == "bollard" ? "bollard" : null;
+
     /// <summary>
     /// <c>osm_overlay.tsv</c>, <c>osm_nodes.tsv</c>, <c>osm_rail.tsv</c>, <c>osm_rail_nodes.tsv</c> and a report into
     /// <paramref name="dir"/>, every position on the region's plane (the header's <c>crs=</c>); the same input gives the same
@@ -579,6 +598,17 @@ public static class OsmRoads
         string head = string.Create(inv, $"osm={pbfName} tlm={crsName} bbox={minE:F0},{minN:F0},{maxE:F0},{maxN:F0}");
         File.WriteAllText(Path.Combine(dir, OsmRail.FileName), OsmRail.Format(railRows, head));
         File.WriteAllText(Path.Combine(dir, OsmRail.NodesFileName), OsmRail.FormatNodes(railNodes, head));
+
+        // #2242: the ways' names and the mapped furniture, sorted, for RoadGen's street look
+        var names = new System.Text.StringBuilder("# osm_names v1 (c) OpenStreetMap contributors, ODbL\nuuid\tname\n");
+        foreach (var (uuid, name) in region.Roads.Where(p => !string.IsNullOrWhiteSpace(p.Tags.GetValueOrDefault("name")))
+                     .Select(p => (p.Uuid, Name: p.Tags["name"].Replace('\t', ' ').Trim())).Distinct().OrderBy(x => x.Uuid, StringComparer.Ordinal))
+            names.Append(uuid).Append('\t').Append(name).Append('\n');
+        File.WriteAllText(Path.Combine(dir, NamesFileName), names.ToString());
+        var furniture = new System.Text.StringBuilder(string.Create(inv, $"# osm_furniture v1 crs={region.Crs} (c) OpenStreetMap contributors, ODbL\nkind\tid\te\tn\n"));
+        foreach (var (kind, id, e, n) in region.Furniture.OrderBy(f => f.Id))
+            furniture.Append(string.Create(inv, $"{kind}\t{id}\t{e:F2}\t{n:F2}\n"));
+        File.WriteAllText(Path.Combine(dir, FurnitureFileName), furniture.ToString());
 
         string report = Report(region, rows, nodeRows, stats, railRows, railNodes);
         File.WriteAllText(Path.Combine(dir, "osm_roads_report.txt"), report);
@@ -673,6 +703,7 @@ public static class OsmRoads
         var deck1 = Way(7, T("highway", "tertiary", "bridge", "yes", "layer", "1"), (41, 550, 0), (42, 600, 0));
         var deck2 = Way(8, T("highway", "tertiary", "bridge", "yes", "layer", "1"), (42, 600, 0), (43, 650, 0));
         Way(9, T("highway", "tertiary"), (43, 650, 0), (44, 700, 0));
+        var busway = Way(11, T("highway", "busway", "lanes", "2"), (44, 700, 0), (45, 700, 200));
         var stop = new OsmNodes.Point(2, 100, 0, T("highway", "stop", "stop", "all"));
         var ban = new PbfReader.Relation(100, [new(PbfReader.MemberType.Way, 2, "from"), new(PbfReader.MemberType.Node, 2, "via"), new(PbfReader.MemberType.Way, 1, "to")],
             T("type", "restriction", "restriction:conditional", "no_left_turn @ (Mo-Fr 07:00-09:00)"));
@@ -699,6 +730,8 @@ public static class OsmRoads
             "the first deck's west end is open, the bridge's far end 100 m away");
         Expect(deck1.Ends is { Length: 2 } && deck1.Ends[1].Length == 2 && deck1.Ends[1].All(x => Math.Abs(x.M - 50) < 0.01), "the decks' join lies 50 m from both open ends");
         Expect(deck2.Attr.Layer == 1, "the deck's layer");
+        Expect(region.Roads.Contains(busway) && busway.Attr.Has(RoadAttrFlags.BusOnly) && busway.Attr.OneWay == 0,
+            "a highway=busway is kept as a two-way bus-only road (#2317)");
 
         string dir = Path.Combine(Path.GetTempPath(), "osm_roads_check_" + Environment.ProcessId);
         try
@@ -719,6 +752,7 @@ public static class OsmRoads
             var overlay = UnitSport.Tools.RoadGen.Import.OsmOverlayReader.TryLoad(Path.Combine(dir, OsmOverlay.FileName))!;
             Expect(overlay.Best("w1", 0, 0, 100)?.SidewalkLeft == "yes", "the overlay draws the mapped sidewalk");
             Expect(overlay.Best("w4", 0, 0, 300)?.OneWay == "1", "the overlay's one-way");
+            Expect(overlay.Best("w11", 0, 0, 200)?.Busway == true, "the overlay's busway row, read as bus-only (#2317)");
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
 

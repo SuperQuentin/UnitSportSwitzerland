@@ -207,7 +207,8 @@ public static class TransitionPaint
                 if (right is { } r1) between[(here[p + 1], 0)] = ArrivingBike(r1) ? Style.None : opening ? lineStyle : FromKerb(here[p]) ? Style.BikeSolid : Style.BikePocket;
                 if (opening)
                 {
-                    // red over it in pieces about a metre long, each as wide as the lane there (it may open from nothing)
+                    // red over it in pieces about a metre long, each as wide as the lane there (it may open from nothing); #2323: the profile's
+                    // conflict colour (Ontario's green)
                     var wl = t.Strips[here[p]].Widths;
                     int pieces = Math.Max(1, (int)Math.Ceiling(s1 - s0));
                     for (int q = 0; q < pieces; q++)
@@ -215,7 +216,7 @@ public static class TransitionPaint
                         double f0 = (double)q / pieces, f1 = (double)(q + 1) / pieces;
                         float w = (float)Math.Min(wl[i] + (wl[i + 1] - wl[i]) * f0, wl[i] + (wl[i + 1] - wl[i]) * f1);
                         float band = w - 2 * BikePlanner.LineWidth - 0.1f;
-                        if (band > 0.3f) m.Lines.Add(new TransitionLine(here[p], w * 0.5, s0 + (s1 - s0) * f0, s0 + (s1 - s0) * f1, PaintType.BikeCrossing, PaintEmitter.Red, band, 0, 0));
+                        if (band > 0.3f) m.Lines.Add(new TransitionLine(here[p], w * 0.5, s0 + (s1 - s0) * f0, s0 + (s1 - s0) * f1, PaintType.BikeCrossing, street.Marking.BikeConflictRgba, band, 0, 0));
                     }
                 }
             }
