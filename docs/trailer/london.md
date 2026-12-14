@@ -45,9 +45,16 @@ Bars, the time in the film, the hour in Toronto, then the camera and what reads 
 
 4. **The Forks** · bars 8–9 · 10:00. Low (30 m) over the water where the branches meet. *THE FORKS OF THE THAMES · 10:00*.
 5. **Downtown** · bars 10–11 · 10:20. Dundas St eastward from Richmond at a walker's eye, the far-side signal heads
-   on their mast arms, traffic. *DOWNTOWN · DUNDAS ST · 10:20*.
-6. **LTC** · bars 12–13 · 10:36. Dundas at Adelaide from the corner: LTC's buses through the lights.
-   *LONDON TRANSIT · DUNDAS ST AT ADELAIDE*.
+   on their mast arms, a scripted car each way and four walkers on the sidewalks. *DOWNTOWN · DUNDAS ST · 10:20*.
+6. **LTC** · bars 12–13 · 10:36. Dundas at Adelaide from the corner: a scripted LTC 2 (*2B Bonaventure via
+   Dundas*, the line's GTFS colour) comes in from the left as the roll starts, crosses Adelaide and slows for the
+   far-side stop; a car each way, walkers at the corners. *LONDON TRANSIT · DUNDAS ST AT ADELAIDE*.
+
+The street shots script who is in them (`Shot.Cast`, `Shot.Coaches`): the traffic spawns its cars 180 m and its buses
+300 m from the camera, and London's leaves carry no walk lines yet, so ambient traffic leaves a 4 s street shot empty.
+The cars drive on a held throttle (`Drive.Controls`: the race routes need the flat world's roads); the bus is the bus
+lines' own model in the game's plain livery (no operator's logo, as #2229 decided for London's buses), moved by the
+director along a straight line (`Coach`).
 7. **Rapid transit** · bars 14–16 · 11:00. Highbury Ave N from the south, a crane rising from 5 m to 13 m to the
    arrow heads over the rapid-transit lanes; a bus in its lane. *HIGHBURY AVE N · RAPID TRANSIT*.
 8. **Right on red** · bars 17–18 · 11:30. Adelaide at Kipps from the corner at eye height: a car stops at the red,

@@ -54,6 +54,12 @@
   `Board` spot, then `PlaceBoat` on the water. `Dance`, `Item` (held), `Doors` (the freighter's
   ramp is bit 3), `Trailer`, `Lights`, `Seed` (looks). `StopAt` stops a `Follow` driver at an arc
   (3 m/s² of braking).
+- **Scripted buses** (`Shot.Coaches`, a `Coach` each, #2294; `TrailerDirector.Coaches.cs`): the bus lines' own 12 m
+  model (`TransitVehicleModels`, a livery), its signs set (line, headsign, colours), moved by the director from the go
+  along the straight line `From` to `To` on the ground at `Speed`, braking at 1.2 m/s² to stand at `StopAt` m, then
+  kneeling and opening its doors. No collision. For a bus in frame: the traffic spawns its buses 300 m out (cars 180 m),
+  so ambient traffic leaves a short street shot empty. Under `--frame earth` the race routes (`Drive.Road`/`Follow`)
+  find no roads (`RouteBook` reads the flat world's source): cars there drive on `Drive.Controls`.
 - **Characters** (`Character`: a name, a chat colour, an `Appearance` and the clothes worn): a
   `Cast.Who` has the same face and clothes in every shot. `FromDoor` puts one on the step of the
   front door nearest its spot, the door opened (`InteriorManager.OpenDoorForCamera`). `Aboard` puts

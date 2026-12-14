@@ -710,6 +710,7 @@ public partial class TrailerDirector : Node
         _tracks?.Dispose();
         _tracks = _tracksDir != null ? TrackDump.Start(_tracksDir, shot.Number) : null;
         foreach (var a in _actors) a.Go(Others);
+        StartCoaches(shot);
         _moving = 0;
         _preroll = 0;
         _shotCamera!.Reset();
@@ -729,6 +730,7 @@ public partial class TrailerDirector : Node
     {
         var shot = _shot!;
         _preroll += delta;
+        MoveCoaches(_preroll);
         if (_tracks != null) DumpTracks(_preroll - shot.Preroll);
         _shotCamera!.Apply(_camera, 0, delta);
         if (_preroll < shot.Preroll) return;
@@ -741,6 +743,7 @@ public partial class TrailerDirector : Node
     {
         var shot = _shot!;
         _t = 0;
+        _rollFrom = _preroll;
         foreach (var ufo in shot.Ufos) StageUfo(ufo);
         _shotCamera!.Reset();
         if (World.DayNight.Instance is { } clock)
@@ -802,8 +805,12 @@ public partial class TrailerDirector : Node
             EndShot();
             return;
         }
+        MoveCoaches(_rollFrom + _t);
         Frame(delta);
     }
+
+    /// <summary>The pre-roll's length as it ran, s: the go's clock at the roll's first frame.</summary>
+    private double _rollFrom;
 
     private int _levelWarned = -1;
 

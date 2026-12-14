@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using Godot;
+using UnitSport.Player;
+using static UnitSport.Trailer.TrailerScript;
 using UnitSport.Terrain.Format;
 
 namespace UnitSport.Trailer;
@@ -61,6 +64,32 @@ public static class LondonScript
         Style = "cartoon", Occasion = "none", TrueNorth = true, Traffic = 30, Keys = keys,
     };
 
+    // ---- the street's people (#2294): the traffic spawns its cars 180 m out and its buses 300 m out, and London's leaves
+    // carry no walk lines yet (0 walk edges), so a street shot scripts who is in it
+
+    /// <summary>An everyday car <paramref name="ahead"/> m along <paramref name="bearing"/> from <paramref name="at"/>, in the lane
+    /// <paramref name="side"/> m right of the centreline, driving that way on a light throttle.</summary>
+    private static Cast Driver(Spot at, float bearing, float ahead, float side, RideKind car, float throttle, int seed) => new()
+    {
+        Ride = car, At = at.Ahead(bearing, ahead).Ahead(bearing + 90f, side), Heading = bearing,
+        Drive = Drive.Controls, Controls = _ => Pedal(throttle), Seed = seed, Lights = true,
+    };
+
+    /// <summary>A walker on the sidewalk <paramref name="side"/> m right of the centreline, <paramref name="ahead"/> m along, walking
+    /// <paramref name="facing"/> at a stroll.</summary>
+    private static Cast Walker(Spot at, float bearing, float ahead, float side, float facing, float pace, int seed) => new()
+    {
+        At = at.Ahead(bearing, ahead).Ahead(bearing + 90f, side), Heading = facing,
+        Drive = Drive.Walk, Walk = _ => (new Vector2(0f, pace), false), Seed = seed,
+    };
+
+    /// <summary>The everyday cars: the Prius, the Yaris, the older Prius and the pickup.</summary>
+    private static readonly RideKind Prius = Car(29), Yaris = Car(26), OldPrius = Car(27), Pickup = Heavy(5);
+
+    /// <summary>LTC's 2 Dundas (GTFS <c>lt-02</c>: its colours and a trip's headsign, from <c>transit_lines.json</c>).</summary>
+    private static Coach Dundas2(Spot from, Spot to, float speed, float stopAt) =>
+        new(from, to, "2", "2B Bonaventure via Dundas", speed, stopAt, Colour: "#75AAAE", TextColour: "#000000");
+
     private static Caption Card(double t, double seconds, string text, string? sub = null) => new(t, seconds, text, sub, Title: true);
 
     public static readonly IReadOnlyList<Shot> Shots = new List<Shot>
@@ -101,7 +130,20 @@ public static class LondonScript
             // Dundas St (Dundas Place) eastward from Richmond, on its centreline at a walker's eye
             new(0, Downtown.Ahead(GridE, 15).Up(1.8f), Downtown.Ahead(GridE, 220).Up(4), 28),
             new(3.9, Downtown.Ahead(GridE, 35).Up(1.8f), Downtown.Ahead(GridE, 240).Up(4), 28),
-        ]) with { Supers = [new(0.3, 3.3, "DOWNTOWN · DUNDAS ST · 10:20")] },
+        ]) with
+        {
+            Supers = [new(0.3, 3.3, "DOWNTOWN · DUNDAS ST · 10:20")],
+            // a car away down the eastbound lane, one coming up the westbound, walkers on both sidewalks
+            Cast =
+            [
+                Driver(Downtown, GridE, 75, 2.5f, Prius, 0.3f, 51),
+                Driver(Downtown, GridW, -190, 2.5f, Pickup, 0.35f, 52),
+                Walker(Downtown, GridE, 45, -8.5f, GridE, 0.45f, 53),
+                Walker(Downtown, GridE, 62, -8.8f, GridW, 0.5f, 54),
+                Walker(Downtown, GridE, 38, 8.5f, GridW, 0.45f, 55),
+                Walker(Downtown, GridE, 80, 8.8f, GridE, 0.4f, 56),
+            ],
+        },
 
         Make(6, "LTC", 12, 2, 10.6,
         [
@@ -109,7 +151,24 @@ public static class LondonScript
             // the south-west corner's sidewalk: Adelaide and Dundas are both about 14 m kerb to kerb
             new(0, DundasAdelaide.Ahead(GridS, 12).Ahead(GridW, 11).Up(3.5f), DundasAdelaide.Ahead(GridE, 15).Up(2), 28),
             new(3.9, DundasAdelaide.Ahead(GridS, 12).Ahead(GridW, 10).Up(4.0f), DundasAdelaide.Ahead(GridE, 15).Up(2), 28),
-        ]) with { Supers = [new(0.3, 3.3, "LONDON TRANSIT · DUNDAS ST AT ADELAIDE")] },
+        ]) with
+        {
+            Supers = [new(0.3, 3.3, "LONDON TRANSIT · DUNDAS ST AT ADELAIDE")],
+            // the 2 eastbound comes in from the left as the roll starts, crosses Adelaide and slows for the far-side stop;
+            // a car westbound, walkers at the corners
+            Coaches =
+            [
+                Dundas2(DundasAdelaide.Ahead(GridW, 20).Ahead(GridS, 2.2f), DundasAdelaide.Ahead(GridE, 120).Ahead(GridS, 2.2f), 7f, 48f),
+            ],
+            Cast =
+            [
+                Driver(DundasAdelaide, GridW, -70, 2.2f, Yaris, 0.3f, 61),
+                Driver(DundasAdelaide, GridE, 55, 2.2f, OldPrius, 0.25f, 62),
+                Walker(DundasAdelaide, GridE, 18, -9f, GridE, 0.45f, 63),
+                Walker(DundasAdelaide, GridE, 30, 9f, GridW, 0.45f, 64),
+                Walker(DundasAdelaide, GridN, 20, 9f, GridS, 0.4f, 65),
+            ],
+        },
 
         Make(7, "Rapid transit", 14, 3, 11.0,
         [
