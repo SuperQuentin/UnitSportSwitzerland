@@ -321,11 +321,7 @@ public partial class Traffic
             try { maps = done.Result; }
             catch (Exception x) { GD.PushError($"[{set.Word}] mapping the lines failed: {x.GetBaseException()}"); }
             if (maps is not null && set.MappingOf == graph && set.MappingEpoch == _origin.Epoch && ReferenceEquals(set.MappingLines, lines))
-            {
-                BusMemoryCheck.Note($"{set.Word} mapping done, {maps.Count} maps, before install");
                 InstallBusMaps(set, maps, graph, lines);
-                BusMemoryCheck.Note($"{set.Word} maps installed");
-            }
             set.Mapping = null;
             // (a mapping that threw is not tried again on this graph)
             if (maps is null) (set.MapsOf, set.LinesMapped) = (graph, lines);
@@ -1117,7 +1113,6 @@ public partial class Traffic
         _buses.Add(v);
         _busSet.Live.Add(key);
         _busSet.Spawned++;
-        BusMemoryCheck.Note($"bus {_buses.Count} spawned ({map.Line.Number})");
     }
 
     /// <summary>

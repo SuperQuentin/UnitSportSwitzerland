@@ -104,18 +104,6 @@ public static class BusMemoryCheck
         return units;
     }
 
-    /// <summary><c>--busmemlog</c> (#2272, temporary): the game logs its memory at each bus mapping installed and each bus spawned.</summary>
-    public static readonly bool LogOn = CmdArgs.Has("--busmemlog");
-
-    /// <summary>One <c>--busmemlog</c> line: no collection (it runs in the game), the working set, its peak, Godot's memory and counts.</summary>
-    public static void Note(string what)
-    {
-        if (!LogOn) return;
-        using var p = System.Diagnostics.Process.GetCurrentProcess();
-        GD.Print(FormattableString.Invariant(
-            $"[{Tag}] {Time.GetTicksMsec() / 1000.0:F1}s {what}: working set {System.Environment.WorkingSet >> 20} MB (peak {p.PeakWorkingSet64 >> 20}), managed {GC.GetTotalMemory(false) >> 20} MB, Godot static {OS.GetStaticMemoryUsage() >> 20} MB, objects {Performance.GetMonitor(Performance.Monitor.ObjectCount):F0}, nodes {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount):F0}, resources {Performance.GetMonitor(Performance.Monitor.ObjectResourceCount):F0}"));
-    }
-
     private static void Free(Node3D[] units)
     {
         foreach (var u in units) u.Free();
