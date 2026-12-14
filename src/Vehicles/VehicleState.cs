@@ -53,12 +53,18 @@ public readonly record struct VehicleState(
     float CarrierYaw = 0f,
     // which vehicle this is to the object containers (#689): given by the server when it first
     // enters the world and kept through every sleep, wake and restart; 0 = not persisted
-    long Oid = 0)
+    long Oid = 0,
+    // a train's place on its track (#2135): the legs' ids rearmost first (TrackPath.WriteIds) and the head's metres along
+    // them (TrackPath.Along); every peer poses its cars from them in its own rail network. Its consist is in Flags.
+    long[]? Track = null,
+    float TrackArc = 0f)
 {
     /// <summary>The ride this state is: a car with its preset and parts, a truck with its trailer, a lone trailer.</summary>
     public Rideable? CreateRide()
     {
         if (Kind == RideKind.Trailer) return new ParkedTrailer(Train, Angles);
+        // a train with its consist, the end it leads from, its reverser and doors (#2135)
+        if (Kind == RideKind.Train) return Player.Train.Parked(Flags);
         if (HeavyCatalog.For(Kind) is { } heavy)
         {
             var truck = new Truck(heavy, Train, Load);
@@ -126,6 +132,11 @@ public readonly record struct VehicleState(
         ["cd"] = Cd,
         };
         if (Oid != 0) d["oid"] = Oid;
+        if (Track is { Length: > 0 })
+        {
+            d["track"] = Track;
+            d["tarc"] = TrackArc;
+        }
         if (Carrier != "")
         {
             d["carrier"] = Carrier;
@@ -184,7 +195,13 @@ public readonly record struct VehicleState(
         d.TryGetValue("csec", out var csec) ? Mathf.Clamp(csec.AsInt32(), 0, 15) : 0,
         d.TryGetValue("cpos", out var cpos) ? cpos.AsVector3().LimitLength(100f) : default,
         d.TryGetValue("cyaw", out var cyaw) ? cyaw.AsSingle() : 0f,
-        d.TryGetValue("oid", out var oid) ? oid.AsInt64() : 0);
+        d.TryGetValue("oid", out var oid) ? oid.AsInt64() : 0,
+        // from another peer: at most MaxTrackLegs legs, the head on them
+        d.TryGetValue("track", out var track) && track.AsInt64Array() is { Length: > 0 and <= MaxTrackLegs } legs ? legs : null,
+        d.TryGetValue("tarc", out var tarc) ? Mathf.Clamp(tarc.AsSingle(), 0f, 100_000f) : 0f);
+
+    /// <summary>The most legs a parked train's <see cref="Track"/> may name (#2135): a train and a little either side, on short pieces.</summary>
+    public const int MaxTrackLegs = 64;
 
     /// <summary>Parked in a hold (#418): carried by <see cref="Carrier"/>.</summary>
     public bool InHold => Carrier != "";

@@ -35,7 +35,7 @@ The junction planner's cores (`junction-planner`) take the tram tracks running t
 - **`JPTH` kind `Tram`**: points on the track the trams run on, ends where the track's line crosses the mouths (not the road's
   axis), offsets as the track lies right of its line (+ at the start, - at the end, the usual convention), width 2.4 m, the
   approach's tram group at lights, -1 without.
-- **Signal group** (`SignalGroupKind.Tram`, `SignalArm.TramMoves`, not stored): one per approach a tram enters by and per
+- **Signal group** (`SignalGroupKind.Transit`, called `Tram` until #1107, same value 6; a bus lane's groups the same kind with `SignalGroup.Bus`, `bus-lanes`; `SignalArm.TramMoves`, not stored): one per approach a tram enters by and per
   direction its trams take there (left, straight, right: the user, a head per direction; transit gets directional signals on a
   single track, never combined: through can be go while left is stop, `OneTrackBranching_TimesEachDirectionOnItsOwn`, each
   tram path takes its own direction's group by `TramGroup`), added after every other group (plans
@@ -78,7 +78,7 @@ The junction planner's cores (`junction-planner`) take the tram tracks running t
   right among the others; its moves the trams'.
 - **Poles** (the user: "pole only, repeated on both sides if repeater pole"; #1161: "as long as it sits at least on the right of
   the stop line, the closer the better (if there is an island)", and "a tram head can be on the left pole, just like for cars. It's
-  just not mandatory, the one on the right is"): `SignalPoleFlags.Tram` (32). The mandatory head right of the tram's own stop line:
+  just not mandatory, the one on the right is"): `SignalPoleFlags.Transit` (32, `Tram` until #1107; a flagged pole carries every transit head of its arm, a bus lane's too). The mandatory head right of the tram's own stop line:
   on a pole of its own `TramPoleAside` 1.7 m right of the track where that is off the carriageway (half a metre past its kerb,
   `TramPoleSpot`) and clear (a reservation between track and cars, a bed's far side), else on the arm's pole nearest to the right of
   the track (J16: the reservation side's kerb pole; a track in the street: the right kerb's main pole). A repeat on the approach's

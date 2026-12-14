@@ -29,6 +29,7 @@
   pending start by the gap): replies already queued behind a stall are handled first. Seen on Android
   joining a server: 18 s and 65 s without a frame while joining (first-use JIT, slow frames), the 30 s
   timeout expiring answers the server had sent (instrumented: received and answered at once).
+  The stall itself was found in #2137: Mono compiling `FootPlayer`'s generated bridge members (`core/mono-jit-phone`).
 - **A grid that could not be fetched yet is not remembered (#1816).** `NetworkChunkSource` answers null
   for "no server link yet", a timeout or a cancelled build, and keeps no record of it; `CachingChunkSource`
   above it used to store that null as "this tile has none". A join from the menu yields frames while the world

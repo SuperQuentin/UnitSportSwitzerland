@@ -1,0 +1,65 @@
+# #2095: the road-drawing web app (#2066) on GitHub Pages. NOT ACTIVE: this file is kept here, outside .github/workflows/, so it
+# can never run or deploy by itself. Publishing a public site is the repository owner's decision. To publish:
+#   1. Settings > Pages > Build and deployment > Source: "GitHub Actions".
+#   2. Copy this file to .github/workflows/traffic-web-pages.yml and merge it.
+#   3. Actions > "Road web app on GitHub Pages" > Run workflow (it only runs by hand: workflow_dispatch, no push trigger).
+# The site lands at https://<owner>.github.io/<repo>/ (the editor; region.html the lights viewer, about.html the licences).
+# Steps: docs/notes/tools/traffic-web-hosting.md. The build is tools/traffic-web/build.sh dist (AOT publish ~10 min on a PC).
+name: Road web app on GitHub Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: traffic-web-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          sparse-checkout: |
+            tools
+            LICENSE
+            global.json
+
+      - name: Set up .NET (global.json's SDK)
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: wasm-tools workload (AOT)
+        run: dotnet workload install wasm-tools
+
+      - name: Set up Node (type stripping)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Build the static site
+        run: tools/traffic-web/build.sh dist "$RUNNER_TEMP/traffic-web"
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/traffic-web/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

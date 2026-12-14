@@ -114,7 +114,7 @@ public sealed class AssetDigest
         return hash;
     }
 
-    private sealed record Built(string Stamp, byte[]? Manifest, byte[]? Landings, AssetDigest? Digest);
+    private sealed record Built(string Stamp, byte[]? Manifest, byte[]? Landings, byte[]? Places, AssetDigest? Digest);
 
     private static volatile Built? _last;
     private static int _builds;
@@ -139,30 +139,31 @@ public sealed class AssetDigest
     /// (by identity: the server sets each once) are unchanged. Every join asks; the digest of a nationwide
     /// index is not hashed again for each. Thread-safe: two first requests may both build, the last wins.
     /// </summary>
-    public static AssetDigest? BuildCached(string directory, byte[]? manifestOverride, byte[]? landingsOverride)
+    public static AssetDigest? BuildCached(string directory, byte[]? manifestOverride, byte[]? landingsOverride, byte[]? placesOverride = null)
     {
         string stamp = StampOf(directory);
-        if (_last is { } c && c.Stamp == stamp && ReferenceEquals(c.Manifest, manifestOverride) && ReferenceEquals(c.Landings, landingsOverride))
+        if (_last is { } c && c.Stamp == stamp && ReferenceEquals(c.Manifest, manifestOverride) && ReferenceEquals(c.Landings, landingsOverride)
+            && ReferenceEquals(c.Places, placesOverride))
             return c.Digest;
-        var digest = Build(directory, manifestOverride, landingsOverride);
-        _last = new Built(stamp, manifestOverride, landingsOverride, digest);
+        var digest = Build(directory, manifestOverride, landingsOverride, placesOverride);
+        _last = new Built(stamp, manifestOverride, landingsOverride, placesOverride, digest);
         Interlocked.Increment(ref _builds);
         return digest;
     }
 
     /// <summary>
     /// The digest of what a server serves from <paramref name="directory"/>; an override replaces the
-    /// manifest or landings file (what <c>ChunkStreamer</c> sends instead of it). Null without a manifest.
+    /// manifest, landings or places file (what <c>ChunkStreamer</c> sends instead of it). Null without a manifest.
     /// </summary>
-    public static AssetDigest? Build(string directory, byte[]? manifestOverride, byte[]? landingsOverride)
+    public static AssetDigest? Build(string directory, byte[]? manifestOverride, byte[]? landingsOverride, byte[]? placesOverride = null)
     {
         string? manifest = manifestOverride != null ? JoinCache.Sha256Hex(manifestOverride) : HashOf(Path.Combine(directory, "manifest.json"));
         if (manifest == null) return null;
         var digest = new AssetDigest { Manifest = manifest };
         foreach (string name in JoinCache.RegionFiles)
         {
-            string? hash = name == LandingIndex.FileName && landingsOverride != null
-                ? JoinCache.Sha256Hex(landingsOverride)
+            string? hash = name == LandingIndex.FileName && landingsOverride != null ? JoinCache.Sha256Hex(landingsOverride)
+                : name == PlaceIndex.FileName && placesOverride != null ? JoinCache.Sha256Hex(placesOverride)
                 : HashOf(Path.Combine(directory, name));
             if (hash != null) digest.Files[name] = hash;
         }

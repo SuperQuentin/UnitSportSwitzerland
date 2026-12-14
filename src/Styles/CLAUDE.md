@@ -19,6 +19,8 @@ touches its topic; search with `grep -ril <word> docs/notes/styles`.
 - `assets` — Git LFS, assets/ASSETS.md, texture import settings (edited by hand), regenerating trees and impostors, ModelCatalog
 - `cartoon` — Cartoon: lit wrappers, cel light (shadow faded at the terminator against acne, hard shadows), grade, sky/haze/sun, who casts shadows, toon figures, smooth figures (`MeshScratch.Smooth`, #311), settings entry
 
+- `adreno-building-shader` — #2159: Cartoon's full building shader does not link on an Adreno 630 (PSEUDOIMUL32); Godot's error on the worker thread entered C# during a Mono GC and hung the game: a phone uses `<shader>_mobile.gdshader` (`StyleKit.Configure`), `cartoon_building_mobile` = the Quest Very Low build (STANDALONE, NO_DISCARD)
+
 ## Commands
 
 - `commands` — --style, /style, --bake-impostors, --style-report, --tree-lod, --tree-near, tools/style-shots.sh (Windows, pixel checks, when to discard a run), chat lines in --shot-queue

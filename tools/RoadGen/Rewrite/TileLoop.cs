@@ -26,6 +26,12 @@ public interface ITileLoop
 
     /// <summary>After the last block: what the run writes besides its tiles.</summary>
     void Finish();
+
+    /// <summary>
+    /// Before block <paramref name="index"/> of <see cref="Blocks"/> runs (#2069): a loop that records what each block reads (the
+    /// partial rebuild's dependencies, <see cref="MemoryTileLoop"/>) starts its block's record here.
+    /// </summary>
+    void BeginBlock(int index) { }
 }
 
 /// <summary>
@@ -85,14 +91,20 @@ public sealed class Lv95TileLoop : ITileLoop
         var wanted = Wanted;
         Inputs = new TileRewriter.Inputs
         {
+            Units = Geometry.Lv95Units.Instance,
             Roads = id => TileRewriter.LoadInput(chunkDir, rawDir, id, stash: wanted.Contains(id) && !options.DryRun),
             Grid = id => TileRewriter.LoadGrid(chunkDir, id),
             Buildings = id => Facades.Read(chunkDir, id),
             Parking = id => RawParking.Read(parkDir, id),
-            Overlay = data.Overlay, Cantons = data.Cantons, SignalSites = TileRewriter.SignalSites.From(osmNodes),
+            Overlay = data.Overlay, OsmRail = data.Rail, Cantons = data.Cantons,
+            RailNodes = data.RailNodes?.SwitchNodes((e, n) => (e, n)) ?? [],
+            RailSignals = data.RailNodes?.Signals((e, n) => (e, n)) ?? [],
+            RailPlatforms = data.RailNodes?.Platforms((e, n) => (e, n)) ?? [], RailStations = data.RailStations?.On((e, n) => (e, n)) ?? [],
+            SignalSites = TileRewriter.SignalSites.From(osmNodes),
             Restrictions = TileRewriter.Restrictions.From(osmNodes),   // turns forbidden at an approach (#353)
             Crossings = TileRewriter.CrossingNodes.From(osmNodes),   // pedestrian crossings (#700)
-            Gantries = _gantries, TramStops = data.TramStops,
+            Stops = TileRewriter.StopSites.From(osmNodes),   // stop and give-way nodes (#2231)
+            Gantries = _gantries, TramStops = data.TramStops, BusStops = data.BusStops, Streets = data.Streets, MotorwaySites = data.MotorwaySites,
         };
     }
 
@@ -113,7 +125,7 @@ public sealed class Lv95TileLoop : ITileLoop
     }
 
     /// <summary>The tiles in <paramref name="size"/> km blocks of the LV95 grid.</summary>
-    private static List<HashSet<TileId>> GroupIntoBlocks(IReadOnlyList<TileId> tiles, int size)
+    internal static List<HashSet<TileId>> GroupIntoBlocks(IReadOnlyList<TileId> tiles, int size)
     {
         var blocks = new Dictionary<(int, int), HashSet<TileId>>();
         foreach (var id in tiles)

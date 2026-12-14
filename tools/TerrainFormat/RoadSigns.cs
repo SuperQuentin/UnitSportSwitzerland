@@ -13,21 +13,24 @@ public static class RoadSigns
     /// <summary>Signal variant: <see cref="Normal"/> on main and secondary roads, <see cref="Small"/> allowed inside localities (SSV Art. 102 al. 2).</summary>
     public const byte Normal = 0, Small = 1;
 
+    /// <summary>The bits of a variant that give its size; the rest are <c>OtmSigns</c>' hints while RoadGen builds an Ontario tile (#2223).</summary>
+    public const byte SizeMask = 0x0F;
+
     /// <summary>
     /// Side of the plate in metres (SSV Anhang 1 III): 3.02 triangle 90 cm normal / 60 cm small,
     /// 3.03 square (stood on a corner) 50 cm normal / 35 cm small.
     /// </summary>
     public static float Side(PointPropType type, byte variant) => type switch
     {
-        PointPropType.MainRoadSign => variant == Small ? 0.35f : 0.50f,
-        _ => variant == Small ? 0.60f : 0.90f,
+        PointPropType.MainRoadSign => (variant & SizeMask) == Small ? 0.35f : 0.50f,
+        _ => (variant & SizeMask) == Small ? 0.60f : 0.90f,
     };
 
     /// <summary>Red (3.02) or black (3.03) border width, SSV Anhang 1 III.</summary>
     public static float Border(PointPropType type, byte variant) => type switch
     {
-        PointPropType.MainRoadSign => variant == Small ? 0.02f : 0.025f,
-        _ => variant == Small ? 0.05f : 0.07f,
+        PointPropType.MainRoadSign => (variant & SizeMask) == Small ? 0.02f : 0.025f,
+        _ => (variant & SizeMask) == Small ? 0.05f : 0.07f,
     };
 
     /// <summary>Plate height: an equilateral triangle's, a diamond's diagonal, or a canton sign's rectangle.</summary>
@@ -35,7 +38,7 @@ public static class RoadSigns
     {
         PointPropType.MainRoadSign => Side(type, variant) * MathF.Sqrt(2f),
         PointPropType.CantonSign => CantonSignHeight,
-        PointPropType.TramStop => TramStopHeight,
+        PointPropType.TramStop or PointPropType.BusStop => TramStopHeight,
         _ => Side(type, variant) * MathF.Sqrt(3f) * 0.5f,
     };
 

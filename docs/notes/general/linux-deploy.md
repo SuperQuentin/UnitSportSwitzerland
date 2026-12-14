@@ -99,6 +99,8 @@
   - `--check` adds a "Server" block. It shows whether `current` is a release (it updates itself, `net/server-update`) or a
     deploy build (it stays as deployed); the running server's `[frame]` and leaf count; and the `--leaves`/`--frame` in
     `start-server.sh`.
+- **Other regions** (#2236, `tools/region-publish`): each `REGIONS_SRC/<name>` (default `LEAVES_SRC/regions`) synced to
+  `DEPLOY_LEAVES_DIR/regions/<name>` in the same step. With `LEAVES_SRC` on the NAS, set `REGIONS_SRC=D:/UnitSportSwitzerland/terrain_chunks_cube/regions`.
 - **Not the `cube_global` pyramid.** The fill outside the leaves must stand on the same base on the server and every
   client (`GameLeaves`: a client and the server make the same fill leaf). A release has only the shipped levels 0-2
   (`res://assets/bodies/earth`), on which `PyramidBase.Open` gives null, so the fill stands on the generator's relief.
@@ -181,5 +183,5 @@ The steps below keep it to the `/update` download (1-2 min).
   compare frames. `FRAME=flat` (then `--restart`) is only for a server whose clients also run `--frame flat`.
 - **D2's own rollback** (G2 D plan §6): a PR setting the default back (protocol stays 96), merged and released, then
   `/update` on the server. About 20 min with a dispatched release, or up to 1.5 h with the hourly gap.
-- **Back to 95:** `ln -sfn releases/v0.251.0 current` in `DEPLOY_DIR`, plus `--no-auto-update` in `server-args.local`,
+- **Back to 95:** `ln -sfn releases/<the last release before D2> current` (protocol 95, `gh release list`) in `DEPLOY_DIR`, plus `--no-auto-update` in `server-args.local`,
   plus a restart. Every 96 client is then refused, so this is only for when D2's server itself is broken.

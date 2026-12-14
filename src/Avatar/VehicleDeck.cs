@@ -71,6 +71,27 @@ public sealed record VehicleDeck(int Section, DeckBox[] Boxes, Aabb Aboard, Vect
     public Vector2[]? Plan { get; init; }
 
     /// <summary>
+    /// The same deck turned half round about the vertical (#2135: a rail car turned round in its consist, its rig's frame
+    /// facing the other way from the vehicle's own): every box, the aboard box, holds, plan, buttons and holds for vehicles.
+    /// </summary>
+    public VehicleDeck HalfTurned()
+    {
+        var half = new Basis(Vector3.Up, Mathf.Pi);
+        static Vector3 P(Vector3 p) => new(-p.X, p.Y, -p.Z);
+        static Vector2 Q(Vector2 p) => new(-p.X, -p.Y);
+        var a = Aboard;
+        return this with
+        {
+            Boxes = Boxes.Select(b => b with { Centre = P(b.Centre), Basis = (half * b.Basis).Orthonormalized() }).ToArray(),
+            Aboard = new Aabb(new Vector3(-(a.Position.X + a.Size.X), a.Position.Y, -(a.Position.Z + a.Size.Z)), a.Size),
+            Holds = Holds.Select(Q).ToArray(),
+            Plan = Plan?.Select(Q).ToArray(),
+            Buttons = Buttons.Select(b => b with { At = P(b.At), Normal = P(b.Normal) }).ToArray(),
+            CargoBays = CargoBays.Select(c => new CargoBay(P(c.Centre), c.Size) { Only = c.Only }).ToArray(),
+        };
+    }
+
+    /// <summary>
     /// Standing at <paramref name="local"/> (node frame) is being aboard: inside the box grown by
     /// <paramref name="grow"/>, and within <paramref name="grow"/> of the plan when there is one.
     /// </summary>

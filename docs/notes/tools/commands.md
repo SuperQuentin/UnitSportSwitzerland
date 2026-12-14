@@ -34,6 +34,8 @@
   `dotnet run --project tools/TerrainPreprocessor -c Release -- --out terrain_chunks --tlm <tlm.gpkg> --landings [--landings-file <path>]`
   (reads the built `.terr`/`.water`/`.road`, writes `landings.json`; under a second).
 - Tram stops (#1057, `tram-approaches`): `dotnet run --project tools/TerrainPreprocessor -c Release -- --out <chunks> --tlm <tlm.gpkg> --tram-stops`
+- Railway stations (#2063 phase 5, `railways`): `dotnet run --project tools/TerrainPreprocessor -c Release -- --out <chunks> --tlm <tlm.gpkg> --rail-stations`
+  (into `<chunks>_temp/rail_stations.tsv`, read by the rewrite beside `osm_rail_nodes.tsv`; seconds); check `RoadGen --platform-check --chunks DIR [--tiles] [--list]`.
   writes `<chunks>_temp/tram_stops.tsv` (TLM stops within 25 m of a tram track); the next `RoadGen --rewrite` stands their signs.
 - Airports (#422, `world/airports`): `dotnet run --project tools/TerrainPreprocessor -c Release -- --out terrain_chunks --tlm <tlm.gpkg> --osm <data>/osm/switzerland-YYMMDD.osm.pbf --airports [--airports-file <path>]`
   (reads the manifest, `.terr`, `.bldg` and the PBF, writes `airports.json`; seconds; the game: `--airports <file>` tries one out).

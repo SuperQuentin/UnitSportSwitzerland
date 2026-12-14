@@ -118,7 +118,46 @@ public static class CoverStage
                 }
             }
         }
+
+        foreach (var (x, z, radius) in tiles.SelectMany(SignClearings))
+            MarkDisc(mask, x, z, radius, spacing);
         return mask;
+    }
+
+    /// <summary>Half a motorway sign panel's reach from its foot (the widest, 4.69's, run to about 6 m).</summary>
+    private const double SignHalfSpan = 3.0;
+
+    /// <summary>How far before a motorway sign no tree stands in front of it.</summary>
+    private const double SignSightLine = 40.0;
+
+    /// <summary>
+    /// Discs no tree grows in round a tile's motorway signs (#2196): the panel and the ground just before it, so no tree
+    /// hides a sign from the drivers it faces (a tree at a sign's foot did at Nyon's 4.61). In the tile's road frame.
+    /// </summary>
+    public static IEnumerable<(double X, double Z, double Radius)> SignClearings(RoadTile tile)
+    {
+        foreach (var s in tile.MotorwaySigns)
+        {
+            double h = s.Heading;
+            var (tx, tz) = (Math.Sin(h), Math.Cos(h));       // the arriving drivers' way, x east, z south
+            var (rx, rz) = (-tz, tx);                         // their right
+            var (cx, cz) = s.Overhead ? ((s.X + s.EndX) * 0.5, (s.Z + s.EndZ) * 0.5)
+                : (s.X + s.Side * rx * SignHalfSpan, s.Z + s.Side * rz * SignHalfSpan);
+            for (double back = 0; back <= SignSightLine; back += 2)
+                yield return (cx - tx * back, cz - tz * back, SignHalfSpan + 1.5);
+        }
+    }
+
+    private static void MarkDisc(bool[] mask, double x, double z, double radius, double spacing)
+    {
+        int cells = (int)Math.Ceiling(radius / spacing), c0 = (int)(x / spacing), r0 = (int)(z / spacing);
+        for (int dr = -cells; dr <= cells; dr++)
+            for (int dc = -cells; dc <= cells; dc++)
+            {
+                int c = c0 + dc, r = r0 + dr;
+                if ((uint)c >= CoverFormat.Size || (uint)r >= CoverFormat.Size || dc * dc + dr * dr > cells * cells) continue;
+                mask[r * CoverFormat.Size + c] = true;
+            }
     }
 
     /// <summary>How far past a town street's paved edge (its sidewalks included) the open ground is paved.</summary>

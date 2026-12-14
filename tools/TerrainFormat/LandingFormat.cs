@@ -216,14 +216,15 @@ public sealed class LandingIndex
 
     private static readonly JsonSerializerOptions Options = new()
     {
+        TypeInfoResolver = TerrainJsonContext.Default,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = false,
     };
 
-    public string ToJson() => JsonSerializer.Serialize(this, Options);
+    public string ToJson() => JsonSerializer.Serialize(this, TerrainJson.Info<LandingIndex>(Options));
 
     public static LandingIndex FromJson(string json) =>
-        JsonSerializer.Deserialize<LandingIndex>(json, Options) ?? new LandingIndex();
+        JsonSerializer.Deserialize(json, TerrainJson.Info<LandingIndex>(Options)) ?? new LandingIndex();
 
     /// <summary>Every ribbon, landings' and jetties'.</summary>
     public IEnumerable<PierRibbon> Ribbons()

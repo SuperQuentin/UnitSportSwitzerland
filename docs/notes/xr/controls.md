@@ -65,7 +65,7 @@ The full per-action design and rules: `xr/vr-action-map`.
     (`XrControlNames.GateOf`, unit tested): 1 3 5 ahead, 2 4 6 back, reverse left of 1.
   - Pokes, the tip within 3.5 cm: bus kneel and destination, airliner parking brake and
     autopilot, car radio previous / next / panel.
-  - Places are guesses at each dash, not its drawn switches. `--xrcab truck-h-bus|truck-seq|car|airliner|steamer`
+  - Places are guesses at each dash, not its drawn switches. `--xrcab truck-h-bus|truck-seq|car|airliner|steamer|train`
     builds a set round any view, for checks with `--xrsim`.
 - **Flying with the arms (#438, `XrRig.BodyFlight`)**, added to the left stick: the pigeon flaps
   when both hands beat down faster than 1.6 m/s; the wingsuit, hands over 1 m apart, rolls toward

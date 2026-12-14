@@ -623,23 +623,38 @@ public partial class PhoneScreens : Node
     private const int RecentsShown = 3, NearShown = 4, TownsShown = 8;
 
     private const string RecentsFile = "user://phone_recents.json";
+    /// <summary>The recents under earth (#1726, G2 D2): the places as ECEF triples, converted from the flat file's LV95 pairs once.</summary>
+    private static string EarthRecentsFile => EarthStores.Earth(RecentsFile);
+    private static bool Earth => GameSettings.Current.Frame == WorldFrame.Earth;
     private static bool _recentsLoaded;
 
-    /// <summary>Recents kept between sessions: the places' LV95 coordinates, matched back to the index.</summary>
-    private static void LoadRecents(PlaceIndex places)
+    /// <summary>A place as the earth file names it: its ECEF on the ground (altitude 0).</summary>
+    private static GlobalPos EarthOf(Place p) => GlobalPos.FromLv95(p.E, p.N, 0);
+
+    /// <summary>Recents kept between sessions: the places' coordinates, matched back to the index within a metre.</summary>
+    private static void LoadRecents(IReadOnlyList<Place> all)
     {
         if (_recentsLoaded) return;
         _recentsLoaded = true;
         try
         {
-            if (!Godot.FileAccess.FileExists(RecentsFile)) return;
-            using var f = Godot.FileAccess.Open(RecentsFile, Godot.FileAccess.ModeFlags.Read);
+            bool earth = Earth, convert = earth && !Godot.FileAccess.FileExists(EarthRecentsFile);
+            string file = earth && !convert ? EarthRecentsFile : RecentsFile;
+            if (!Godot.FileAccess.FileExists(file)) return;
+            using var f = Godot.FileAccess.Open(file, Godot.FileAccess.ModeFlags.Read);
             if (Json.ParseString(f.GetAsText()).Obj is not Godot.Collections.Array list) return;
             foreach (var item in list)
-                if (item.Obj is Godot.Collections.Array pair && pair.Count == 2
-                    && places.Places.FirstOrDefault(p => p.Lv95 is var (pe, pn) && Math.Abs(pe - (double)pair[0]) < 1 && Math.Abs(pn - (double)pair[1]) < 1) is { } place
-                    && !Recents.Contains(place))
-                    Recents.Add(place);
+            {
+                if (item.Obj is not Godot.Collections.Array a) continue;
+                // a flat pair (LV95, the flat file and its conversion) or an earth triple (ECEF)
+                GlobalPos? at = a.Count == 2 ? GlobalPos.FromLv95((double)a[0], (double)a[1], 0)
+                    : a.Count == 3 ? GlobalPos.FromWire((double)a[0], (double)a[1], (double)a[2]) : null;
+                Place? place = at is { } g ? all.FirstOrDefault(p => EarthOf(p).DistanceTo(g) < 1) : null;
+                if (place != null && !Recents.Contains(place)) Recents.Add(place);
+            }
+            f.Close();
+            // the flat file's LV95 pairs, read once into the earth file; the flat one stays for a rollback
+            if (convert) SaveRecents();
         }
         catch (Exception e) { GD.PushWarning($"[phone] recents not read: {e.Message}"); }
     }
@@ -648,9 +663,22 @@ public partial class PhoneScreens : Node
     {
         try
         {
+            bool earth = Earth;
             var list = new Godot.Collections.Array();
-            foreach (var p in Recents.Take(RecentsShown)) list.Add(new Godot.Collections.Array { p.E, p.N });
-            using var f = Godot.FileAccess.Open(RecentsFile, Godot.FileAccess.ModeFlags.Write);
+            foreach (var p in Recents.Take(RecentsShown))
+            {
+                if (!earth)
+                {
+                    var (e, n, _) = EarthOf(p).Lv95;   // the flat file's pair, to the millimetre
+                    list.Add(new Godot.Collections.Array { e, n });
+                    continue;
+                }
+                var (x, y, z) = EarthOf(p).ToWire();
+                list.Add(new Godot.Collections.Array { x, y, z });
+            }
+            string file = earth ? EarthRecentsFile : RecentsFile;
+            DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(file.GetBaseDir()));
+            using var f = Godot.FileAccess.Open(file, Godot.FileAccess.ModeFlags.Write);
             f.StoreString(Json.Stringify(list));
         }
         catch (Exception e) { GD.PushWarning($"[phone] recents not saved: {e.Message}"); }
@@ -670,7 +698,7 @@ public partial class PhoneScreens : Node
     internal static void BuildRows(PlaceIndex places, string q, PlaceKind? kind, GlobalPos? here, List<MapRow> into)
     {
         into.Clear();
-        LoadRecents(places);
+        LoadRecents(places.Places);
         bool Fits(Place p) => kind == null || p.Kind == kind;
         string Dist(Place p) => here is { } h ? $"   ·  {Distance(h, p)}" : "";
         q = q.Trim();
@@ -728,7 +756,7 @@ public partial class PhoneScreens : Node
             SetText(_mapHint, "No map here.");
             return;
         }
-        LoadRecents(places);
+        LoadRecents(places.All);
         foreach (var (chip, kind, name) in _chips) chip.Text = _mapKind == kind ? $"● {name}" : name;
         SetText(_mapHint, !Permissions.CanTeleport ? "This server does not allow travelling: ask a player in Contacts to bring you." : "");
         BuildRows(places, _query.Text, _mapKind, Here?.Invoke(), _rows);

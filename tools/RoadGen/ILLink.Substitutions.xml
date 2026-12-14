@@ -1,0 +1,11 @@
+<!--
+  #2088: what a trimmed host (the browser's RoadGen, tools/RoadGenWasm) may leave out of this assembly. Read by the trimmer
+  only; an untrimmed build (RoadGen, the NAS run's published tool, #1794) keeps everything. A host turns a feature off with
+  <RuntimeHostConfigurationOption Include="<feature>" Value="false" Trim="true" />.
+-->
+<linker>
+  <!-- the cantons built in (switzerland.bin, TileRewriter.Cantons.Embedded): a design brings its own zones -->
+  <assembly fullname="RoadGen" feature="UnitSport.Tools.RoadGen.EmbeddedCantons.IsSupported" featurevalue="false">
+    <resource name="switzerland.bin" action="remove" />
+  </assembly>
+</linker>

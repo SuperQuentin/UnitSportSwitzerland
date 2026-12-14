@@ -10,28 +10,37 @@ using UnitSport.Tools.RoadGen.Network;
 /// </summary>
 public sealed record TransitionLine(int Boundary, double Offset, double From, double To, PaintType Type, uint Rgba, float Width, float Dash, float Gap);
 
-/// <summary>An arrow or a bike symbol in a strip of a transition: its tail's station, and which way it points (toward the near mouth or the far one).</summary>
-public sealed record TransitionMark(int Strip, double Station, PaintArrow Arrow, bool Bike, bool TowardFar);
+/// <summary>
+/// An arrow, a bike symbol or the "BUS" letters (<see cref="Bus"/>, #1107: <see cref="PaintEmitter.BusLetterLength"/> along, ending at
+/// <see cref="Station"/>) in a strip of a transition: its tail's station, and which way it points (toward the near mouth or the far one).
+/// </summary>
+public sealed record TransitionMark(int Strip, double Station, PaintArrow Arrow, bool Bike, bool TowardFar, bool Bus = false);
 
 /// <summary>What the street paints where the transition meets it (<see cref="PaintEmitter"/>'s rules for its segment).</summary>
 /// <param name="CentreLine">The street has a centre line (two-way, wide enough, no Kernfahrbahn).</param>
 /// <param name="SolidCentre">Its centre line is solid (four lanes or more, #700).</param>
 /// <param name="EdgeLines">Randlinien (outside built-up areas).</param>
 /// <param name="Dash">Its Leitlinie's dash and gap.</param>
-public readonly record struct StreetPaint(bool CentreLine, bool SolidCentre, bool EdgeLines, float Dash, float Gap)
+/// <param name="Rules">The marking rules of its tile's profile (#2223); null: the Swiss.</param>
+public readonly record struct StreetPaint(bool CentreLine, bool SolidCentre, bool EdgeLines, float Dash, float Gap, MarkingRules? Rules = null)
 {
+    /// <summary>The marking rules, the Swiss where none were given.</summary>
+    public MarkingRules Marking => Rules ?? MarkingRules.Swiss;
+
     /// <summary>A town street of a carriageway that wide: a dashed centre line where it is wide enough, no edge lines.</summary>
     public static StreetPaint Town(double width) => new(width >= PaintEmitter.MinCentreLineWidth(true), false, false, 3f, 6f);
 
     /// <summary>What <see cref="PaintEmitter.Emit"/> paints on <paramref name="seg"/> (a two-way street's rules; one way: no centre line).</summary>
-    public static StreetPaint Of(RoadSegment seg)
+    public static StreetPaint Of(RoadSegment seg, TileId? tile = null)
     {
+        var rules = MarkingRules.For(tile);
         var a = seg.Attributes;
         bool oneWay = a.OneWay != 0 || (seg.Flags & RoadFlags.Divided) != 0 || RoadCrossSection.IsHighSpeed(seg.Class) || seg.Class == RoadClass.Ramp;
         bool urban = a.Has(RoadAttrFlags.Urban);
         bool centre = !oneWay && !BikePlanner.IsKernfahrbahn(seg.Width, a.Left, a.Right) && seg.Width >= PaintEmitter.MinCentreLineWidth(urban);
-        var (dash, gap) = PaintEmitter.Leitlinie(seg);
-        return new StreetPaint(centre, centre && Math.Max(1, (int)a.LanesBackward) + Math.Max(1, (int)a.LanesForward) >= 4, centre && !urban, dash, gap);
+        var (dash, gap) = PaintEmitter.Leitlinie(seg, rules);
+        return new StreetPaint(centre, centre && Math.Max(1, (int)a.LanesBackward) + Math.Max(1, (int)a.LanesForward) >= 4, centre && !urban, dash, gap,
+            rules.IsSwiss ? null : rules);
     }
 }
 
@@ -50,9 +59,11 @@ public sealed class TransitionMarkings
 /// pocket or a hatch and the last <see cref="SolidAtLights"/> m at the lights, else the street's; anything beside a hatch the
 /// hatch's solid outline (so a lead-in hatch's diagonal boundary with its pocket is the angled closing line), its stripes leaning
 /// with the traffic, none under <see cref="HatchMinWidth"/> x <see cref="HatchMinLength"/> m (the centre line alone); a bike lane
-/// its yellow dashed line; the carriageway's edges the street's Randlinien, none beside a bike lane. Arrows two per arriving car
+/// its yellow dashed line; a bus lane beside a car lane the solid yellow bus line (#1107, <see cref="PaintEmitter.BusLineWidth"/>);
+/// the carriageway's edges the street's Randlinien, none beside a bike or bus lane. Arrows two per arriving car
 /// lane in the storage (tips <see cref="ArrowFirst"/> and <see cref="ArrowApart"/> m on, 8 m in a short one), a bike symbol at
-/// each bike lane's mouth end. Pure: stations and offsets as the transition counts them.
+/// each bike lane's mouth end, the "BUS" letters <see cref="PaintEmitter.BusTextFromEnd"/> m past the end a bus lane's buses come in
+/// at. Pure: stations and offsets as the transition counts them.
 /// </summary>
 public static class TransitionPaint
 {
@@ -62,7 +73,7 @@ public static class TransitionPaint
     /// <summary>A lane line's 3/3 dashes in a pocket's storage and lead-in (#123).</summary>
     public const float LaneDash = 3f, LaneGap = 3f;
 
-    private enum Style { None, Solid, Dashed, LaneChange, Bike, BikePocket, BikeSolid, BikeCross }
+    private enum Style { None, Solid, Dashed, LaneChange, Bike, BikePocket, BikeSolid, BikeCross, Bus, CentreSolid, CentreDashed }
 
     /// <param name="nearStop">Where the arriving traffic stops at the mouth end (m out from the mouth, its stop line or bar): the solid
     /// stretches and the arrows count from there (the exterior, phase 4); <paramref name="farStop"/> the same at a shared transition's far end.</param>
@@ -110,6 +121,16 @@ public static class TransitionPaint
         void Close((int, double) key, double at)
         {
             if (!open.Remove(key, out var run) || at - run.From < 0.05 || run.Style == Style.None) return;
+            if (run.Style is Style.CentreSolid or Style.CentreDashed)
+            {
+                // a profile's own centre line (#2223, OTM Book 11 s. 3.3): yellow, two lines where solid
+                var r = street.Marking;
+                bool solid = run.Style == Style.CentreSolid;
+                foreach (float d in r.CentreOffsets(solid))
+                    m.Lines.Add(new TransitionLine(key.Item1, key.Item2 + d, run.From, at, r.CentreType(solid), r.CentreRgba, r.LineWidth,
+                        solid ? 0 : street.Dash, solid ? 0 : street.Gap));
+                return;
+            }
             m.Lines.Add(LineOf(key.Item1, key.Item2, run.From, at, run.Style, street));
         }
         var openBefore = new HashSet<int>();
@@ -127,8 +148,10 @@ public static class TransitionPaint
             {
                 var a = t.Strips[here[j]].Strip;
                 // the carriageway's left edge
-                if (j == 0 && street.EdgeLines && a.Kind != StripKind.BikeLane) Put(here[j], PaintEmitter.EdgeLineInset, Style.Solid);
-                if (j == here.Count - 1 && street.EdgeLines && a.Kind != StripKind.BikeLane) Put(here[j] + 1, -PaintEmitter.EdgeLineInset, Style.Solid);
+                // (none beside a bike lane nor a bus lane: their yellow line is the edge)
+                bool edge = street.EdgeLines && a.Kind is not (StripKind.BikeLane or StripKind.BusLane);
+                if (j == 0 && edge) Put(here[j], PaintEmitter.EdgeLineInset, Style.Solid);
+                if (j == here.Count - 1 && edge) Put(here[j] + 1, -PaintEmitter.EdgeLineInset, Style.Solid);
                 if (j == here.Count - 1) continue;
                 var b = t.Strips[here[j + 1]].Strip;
                 int boundary = here[j + 1];
@@ -184,7 +207,8 @@ public static class TransitionPaint
                 if (right is { } r1) between[(here[p + 1], 0)] = ArrivingBike(r1) ? Style.None : opening ? lineStyle : FromKerb(here[p]) ? Style.BikeSolid : Style.BikePocket;
                 if (opening)
                 {
-                    // red over it in pieces about a metre long, each as wide as the lane there (it may open from nothing)
+                    // red over it in pieces about a metre long, each as wide as the lane there (it may open from nothing); #2323: the profile's
+                    // conflict colour (Ontario's green)
                     var wl = t.Strips[here[p]].Widths;
                     int pieces = Math.Max(1, (int)Math.Ceiling(s1 - s0));
                     for (int q = 0; q < pieces; q++)
@@ -192,20 +216,23 @@ public static class TransitionPaint
                         double f0 = (double)q / pieces, f1 = (double)(q + 1) / pieces;
                         float w = (float)Math.Min(wl[i] + (wl[i + 1] - wl[i]) * f0, wl[i] + (wl[i + 1] - wl[i]) * f1);
                         float band = w - 2 * BikePlanner.LineWidth - 0.1f;
-                        if (band > 0.3f) m.Lines.Add(new TransitionLine(here[p], w * 0.5, s0 + (s1 - s0) * f0, s0 + (s1 - s0) * f1, PaintType.BikeCrossing, PaintEmitter.Red, band, 0, 0));
+                        if (band > 0.3f) m.Lines.Add(new TransitionLine(here[p], w * 0.5, s0 + (s1 - s0) * f0, s0 + (s1 - s0) * f1, PaintType.BikeCrossing, street.Marking.BikeConflictRgba, band, 0, 0));
                     }
                 }
             }
             // runs, split where a solid stretch by a mouth starts or ends inside the interval: lanes the last 10 m, the centre
             // line 20 m at the lights
             double[] cuts = [s0, .. new[] { nearStop, nearStop + SolidToMouth, nearStop + SolidAtLights, t.Length - farStop - SolidToMouth, t.Length - farStop - SolidAtLights }.Where(x => x > s0 + 1e-6 && x < s1 - 1e-6).Order(), s1];
+            // a profile with its own centre line (#2223): the centre boundary's solid and broken runs are that line
+            Style Centred(int boundary, Style s) => street.Rules is null || boundary != CentreBoundary(t, i) ? s
+                : s switch { Style.Solid => Style.CentreSolid, Style.Dashed => Style.CentreDashed, _ => s };
             for (int c = 0; c + 1 < cuts.Length; c++)
             {
                 double a0 = cuts[c], a1 = cuts[c + 1], mid = (a0 + a1) * 0.5;
                 var now = new Dictionary<(int, double), Style>();
                 foreach (var key in bare)
                     if (key.Item1 == CentreBoundary(t, i) && ((lights && mid < nearStop + SolidAtLights) || (farLights && t.Far is not null && mid > t.Length - farStop - SolidAtLights)))
-                        now[key] = Style.Solid;
+                        now[key] = Centred(key.Item1, Style.Solid);
                 foreach (var (key, given) in lines)
                 {
                     var style = between.TryGetValue(key, out var b0) && b0 == Style.BikePocket ? Style.BikePocket : given;
@@ -215,7 +242,7 @@ public static class TransitionPaint
                     if (between.TryGetValue(key, out var b) && b != Style.BikePocket) s = b;
                     if (boxed.Contains(key) && mid < nearStop) s = Style.None;
                     if (key.Item1 == CentreBoundary(t, i) && ((lights && mid < nearStop + SolidAtLights) || (farLights && t.Far is not null && mid > t.Length - farStop - SolidAtLights)) && s == Style.Dashed) s = Style.Solid;
-                    now[key] = s;
+                    now[key] = Centred(key.Item1, s);
                 }
                 foreach (var key in open.Keys.ToList())
                     if (!now.TryGetValue(key, out var s) || s != open[key].Style) Close(key, a0);
@@ -253,6 +280,8 @@ public static class TransitionPaint
             return acrossCentre ? Style.Solid : Style.None;
         }
         if (a.Kind == StripKind.BikeLane || b.Kind == StripKind.BikeLane) return Style.Bike;
+        // a bus lane's solid yellow line (#1107, SSV 6.20), as the plain pieces paint it
+        if (a.IsBusLane && (b.IsCarLane || b.IsBusLane) || b.IsBusLane && a.IsCarLane) return Style.Bus;
         if (!a.IsCarLane || !b.IsCarLane) return Style.Solid;
         if (a.Way == b.Way) return a.Way == StripWay.In || Pocket(a.Id) || Pocket(b.Id) ? Style.LaneChange : Style.Dashed;
         // the centre line
@@ -267,6 +296,7 @@ public static class TransitionPaint
         Style.LaneChange => new(boundary, offset, from, to, PaintType.WhiteDashed, PaintEmitter.White, PaintEmitter.LineWidth, LaneDash, LaneGap),
         Style.BikeSolid => new(boundary, offset, from, to, PaintType.YellowSolid, PaintEmitter.Yellow, BikePlanner.LineWidth, 0, 0),
         Style.BikeCross => new(boundary, offset, from, to, PaintType.YellowDashed, PaintEmitter.Yellow, BikePlanner.LineWidth, BikePlanner.JunctionDash, BikePlanner.JunctionDash),
+        Style.Bus => new(boundary, offset, from, to, PaintType.YellowSolid, PaintEmitter.Yellow, PaintEmitter.BusLineWidth, 0, 0),
         _ => new(boundary, offset, from, to, PaintType.YellowDashed, PaintEmitter.Yellow, BikePlanner.LineWidth, BikePlanner.Dash, BikePlanner.Gap),
     };
 
@@ -344,6 +374,7 @@ public static class TransitionPaint
             if (t.WidthAt(k, 0) < 1e-3 && (t.Far is null || t.WidthAt(k, t.Length) < 1e-3)) continue;
             if (x.Kind == StripKind.BikeLane && t.WidthAt(k, BikePlanner.SymbolFromEnd) > 0.9 && t.Length > BikePlanner.SymbolFromEnd + BikePlanner.SymbolSize)
                 into.Add(new TransitionMark(k, BikePlanner.SymbolFromEnd + BikePlanner.SymbolSize, PaintArrow.None, true, x.Way == StripWay.Out));
+            if (x.IsBusLane && BusText(t, k) is { } bus) into.Add(bus);
             if (!arrows || !x.IsCarLane || x.Way != StripWay.In || x.Moves == SignalMoves.None) continue;
             var arrow = ArrowOf(x.Moves);
             if (!PaintEmitter.HasArrow(arrow)) continue;
@@ -353,6 +384,33 @@ public static class TransitionPaint
                 if (tail <= t.Length && t.WidthAt(k, tail) > 2.4 && t.WidthAt(k, tip) > 2.4) into.Add(new TransitionMark(k, tail, arrow, false, false));
             }
         }
+    }
+
+    /// <summary>A bus lane's letters are drawn only where it is this wide under them (m): the word (1.75 m) and a margin.</summary>
+    public const double BusTextMinWidth = 2.4;
+
+    /// <summary>
+    /// The "BUS" letters of bus lane strip <paramref name="k"/> (#1107), as a plain piece places them
+    /// (<see cref="PaintEmitter.BusLanes"/>): <see cref="PaintEmitter.BusTextFromEnd"/> m past the end its buses come in at (an
+    /// arriving lane's from the far end, a departing one's from the mouth), read by them; none where the lane runs under
+    /// <see cref="PaintEmitter.BusTextMinLength"/> m in the transition or is too narrow under the letters.
+    /// </summary>
+    private static TransitionMark? BusText(Transition t, int k)
+    {
+        var x = t.Strips[k].Strip;
+        if (x.Way == StripWay.None) return null;
+        double present = 0, step = 0.5;
+        for (double s = 0; s < t.Length; s += step)
+            if (t.WidthAt(k, Math.Min(t.Length, s + step * 0.5)) > 0.05) present += Math.Min(step, t.Length - s);
+        if (present < PaintEmitter.BusTextMinLength) return null;
+        bool arriving = x.Way == StripWay.In;
+        double letters = PaintEmitter.BusLetterLength;
+        // the letters' near edge (as the buses meet it) BusTextFromEnd past their entry; Station is the end further from the mouth
+        double far = arriving ? t.Length - PaintEmitter.BusTextFromEnd : PaintEmitter.BusTextFromEnd + letters;
+        double near = far - letters;
+        if (near < 0 || far > t.Length) return null;
+        if (t.WidthAt(k, near) < BusTextMinWidth || t.WidthAt(k, far) < BusTextMinWidth || t.WidthAt(k, (near + far) * 0.5) < BusTextMinWidth) return null;
+        return new TransitionMark(k, far, PaintArrow.None, false, !arriving, Bus: true);
     }
 
     private static PaintArrow ArrowOf(SignalMoves m) =>

@@ -83,7 +83,8 @@ public static partial class SignalBuilder
     /// <summary>The riders' right-turn head (#1165) stands this far right of the through riders' head: a housing and a hand between.</summary>
     private const float BikeRightBeside = HeadWidth * BikeScale + 0.06f;
 
-    public enum Role : byte { Red, Amber, Green, Flash }
+    /// <summary>A lens's lamp; <see cref="Countdown"/> a North American walkers' head's numerals (#2242), drawn by a shader from its instance data.</summary>
+    public enum Role : byte { Red, Amber, Green, Flash, Countdown }
 
     /// <summary>One lens: its instanced shape and transform (tile-local, +Z toward the viewer), which junction and group light it, and as what.</summary>
     /// <param name="Flash">A yellow lens that also flashes with this flasher group (#971: a bike head's, its riders turning right
@@ -104,7 +105,14 @@ public static partial class SignalBuilder
     {
         public readonly List<SignalPlan> Plans = new();
         public readonly List<Lens> Lenses = new();
+        /// <summary>#2242: the crossovers' amber flashers, each lit by its crossing's walker (<see cref="Crossings"/>).</summary>
+        public readonly List<Beacon> Beacons = new();
+        /// <summary>A crossover a walker starts its flashers at: its middle (tile-local), how near counts, how long they flash (s).</summary>
+        public readonly List<(Vector3 Centre, float Reach, float Flash)> Crossings = new();
     }
+
+    /// <summary>A crossover flasher's lamp (#2242): where it faces, its crossing, which of a pair it is (they alternate), round or a bar.</summary>
+    public readonly record struct Beacon(Transform3D Transform, int Crossing, int Phase, bool Round);
 
     /// <summary>
     /// A head on a pole: its centre, the way it faces and its right as the viewer sees it, its group, its lenses; its flasher on its
@@ -115,7 +123,7 @@ public static partial class SignalBuilder
         float Scale = 1f, bool SideBySide = false, SignalMoves? Arrow = null, SignalPlate Plate = SignalPlate.None,
         SignalMoves PlateArrow = SignalMoves.None, bool LeftFlasher = false, float FlasherSide = 1f, float LeftSide = -1f,
         SignalGroup? FlasherBlink = null, SignalPlate LeftPlate = SignalPlate.None, SignalMoves LeftPlateArrow = SignalMoves.None,
-        SignalGroup? LeftBlink = null)
+        SignalGroup? LeftBlink = null, int ArrowGroup = -1, Shape ArrowShape = Shape.Circle)
     {
         /// <summary>Half the housing's height.</summary>
         public float Half => SideBySide ? GenevaHalfHeight : Lenses * Pitch * Scale * 0.5f;
@@ -138,6 +146,11 @@ public static partial class SignalBuilder
         foreach (var signal in tile.Signals)
         {
             var colour = PoleColourOf(signal.Plan.PoleColour).SrgbToLinear();
+            if (signal.Plan.FarSide)
+            {
+                AppendFarSide(signal, vertices, colors, uvs, uv2s, indices, colour);   // #2223, Ontario
+                continue;
+            }
             var away = AwayLamps(signal);
             foreach (var lamp in away)
                 FlasherLamp(vertices, colors, uvs, uv2s, indices, lamp.At, lamp.Front, lamp.Right, lamp.BracketA, lamp.BracketB, lamp.Plate,
@@ -395,6 +408,7 @@ public static partial class SignalBuilder
     {
         SignalPoleColour.Anthracite => new Color(0.28f, 0.29f, 0.30f),
         SignalPoleColour.TrafficGrey => new Color(0.56f, 0.57f, 0.57f),
+        SignalPoleColour.Galvanised => Galvanised,
         _ => PoleColour,
     };
 
@@ -411,6 +425,7 @@ public static partial class SignalBuilder
     /// <summary>The heads an overhead structure carries, each over its lanes (with its record): a turn's arrow head, else the approach's main head.</summary>
     private static List<(Head Head, OverheadHead Record)> OverheadHeads(SignalPlan plan, SignalOverhead o)
     {
+        if (o.Kind == OverheadKind.MastArm) return NaArmHeads(plan, o);   // #2223
         var heads = new List<(Head, OverheadHead)>();
         var (front, right) = Frame(o.Heading);
         var a = new Vector3(o.X, o.Y, o.Z);
@@ -644,7 +659,7 @@ public static partial class SignalBuilder
             foreach (var o in signal.Overheads)
             {
                 if (o.Kind == OverheadKind.Span) continue;
-                Box(new Vector3(o.X, o.Y, o.Z), PostHalf);
+                Box(new Vector3(o.X, o.Y, o.Z), o.Kind == OverheadKind.MastArm ? MastBase : PostHalf);
                 if (o.Kind == OverheadKind.Portal) Box(new Vector3(o.EndX, o.EndY, o.EndZ), PostHalf);
             }
         foreach (var foot in GantryFeet(tile)) Box(foot, GantryPostHalf);   // a gantry's posts (#1110)
@@ -669,8 +684,10 @@ public static partial class SignalBuilder
     /// <summary>The tile's lenses, or null when it has no signal heads.</summary>
     public static Lamps? BuildLamps(RoadTile tile)
     {
-        if (tile.Signals.Count == 0) return null;
+        bool beacons = tile.PointProps.Exists(p => p.Type == PointPropType.Pxo && PxoVariant.HasBeacons(p.Variant));
+        if (tile.Signals.Count == 0 && !beacons) return null;
         var lamps = new Lamps();
+        if (beacons) AddBeacons(tile, lamps);   // #2242
         foreach (var signal in tile.Signals)
         {
             int j = lamps.Plans.Count;
@@ -702,8 +719,14 @@ public static partial class SignalBuilder
                     {
                         // red standing on the left, green walking on the right, as the walker sees them
                         var figure = new Basis(h.Right * GenevaFigure, Vector3.Up * GenevaFigure, h.Front);
-                        lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(figure, h.Centre - h.Right * GenevaFigureX + face), j, h.Group, Role.Red));
-                        lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(figure, h.Centre + h.Right * GenevaFigureX + face), j, h.Group, Role.Green));
+                        // (a North American head's hand and walking person overlaid in its left half, #2223)
+                        float redX = signal.Plan.FarSide ? -NaPedFigureX : -GenevaFigureX, greenX = signal.Plan.FarSide ? -NaPedFigureX : GenevaFigureX;
+                        lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(figure, h.Centre + h.Right * redX + face), j, h.Group, Role.Red));
+                        lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(figure, h.Centre + h.Right * greenX + face), j, h.Group, Role.Green));
+                        // (and its countdown's numerals in the right half, #2242: a quad in metres, its digits the shader's)
+                        if (signal.Plan.FarSide)
+                            lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(new Basis(h.Right, Vector3.Up, h.Front), h.Centre + h.Right * NaCountdownX + face * 2.5f),
+                                j, h.Group, Role.Countdown));
                         continue;
                     }
                     if (h.Shape == Shape.TramT)
@@ -712,6 +735,22 @@ public static partial class SignalBuilder
                         // and the bar upright under it (go), in lens radii (SignalLamps)
                         lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(basis, h.Centre + face), j, h.Group, Role.Red));
                         lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(basis, h.Centre + face), j, h.Group, Role.Green));
+                        continue;
+                    }
+                    if (signal.Plan.FarSide && h.Lenses >= 3 && h.Shape is Shape.Circle or Shape.LeftArrow or Shape.RightArrow)
+                    {
+                        // a North American head (#2242, the user's Ontario heads): red, amber, green top down, its ball or its own arrows,
+                        // no flashing ambers; a 4th section's arrow its arrow group's, amber or green and dark otherwise
+                        // (SignalPlan.ArrowSection: it has no red lamp), a lens each in the one section, the lit one drawn over the dark
+                        for (int k = 0; k < 3; k++)
+                            lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(basis, h.Centre + Vector3.Up * (half - pitch * (k + 0.5f)) + face), j,
+                                h.Group, (Role)k, Arrow: h.Arrow));
+                        if (h.ArrowGroup >= 0)
+                        {
+                            var fourth = new Transform3D(basis, h.Centre + Vector3.Up * (half - pitch * 3.5f) + face);
+                            lamps.Lenses.Add(new Lens(h.ArrowShape, fourth, j, h.ArrowGroup, Role.Amber));
+                            lamps.Lenses.Add(new Lens(h.ArrowShape, fourth, j, h.ArrowGroup, Role.Green));
+                        }
                         continue;
                     }
                     var shown = h.Shape == Shape.Circle && h.Lenses == 3 ? h.Arrow ?? ArrowMoves(signal.Plan, h.Group) : SignalMoves.Left | SignalMoves.Right;
@@ -752,13 +791,52 @@ public static partial class SignalBuilder
                             Plate: h.LeftPlate, PlateArrow: h.LeftPlateArrow));
                 }
             // the left turns' flashers on the poles by their crosswalks (#1109)
-            foreach (var lamp in AwayLamps(signal))
+            foreach (var lamp in signal.Plan.FarSide ? [] : AwayLamps(signal))
                 lamps.Lenses.Add(new Lens(Shape.Circle, new Transform3D(new Basis(lamp.Right, Vector3.Up, lamp.Front), lamp.At + lamp.Front * 0.006f),
                     j, lamp.Group, Role.Flash, Blink: lamp.Blink, Plate: lamp.Plate, PlateArrow: lamp.Arrow));
         }
         // the heads in the gantries' bands (#1110)
         for (int j = 0; j < tile.Signals.Count; j++) GantryLenses(tile.Signals[j], j, lamps);
-        return lamps.Lenses.Count == 0 ? null : lamps;
+        return lamps.Lenses.Count == 0 && lamps.Beacons.Count == 0 ? null : lamps;
+    }
+
+    /// <summary>
+    /// The crossovers' flashers (#2242, OTM Book 15 Types A-C): each crossover with beacons a crossing (its walk line's middle, reached
+    /// within half its length and 3 m; flashing for its length at 1 m/s and 5 s more, O.Reg. 402/15 s. 4(9)), the lamps of its overhead
+    /// arms and of every flasher bar on a ground assembly near it.
+    /// </summary>
+    private static void AddBeacons(RoadTile tile, Lamps lamps)
+    {
+        foreach (var p in tile.PointProps)
+        {
+            if (p.Type != PointPropType.Pxo || !PxoVariant.HasBeacons(p.Variant)) continue;
+            int crossing = lamps.Crossings.Count;
+            lamps.Crossings.Add((new Vector3(p.X, p.Y, p.Z), p.Height * 0.5f + 3f, p.Height / 1.0f + 5f));
+            foreach (var o in SignalBuilder.PxoOverheads(p))
+                for (int k = 0; k < o.Lamps.Length; k++)
+                    lamps.Beacons.Add(new Beacon(new Transform3D(new Basis(o.Right, Vector3.Up, o.Front), o.Lamps[k]), crossing, k, o.Level1));
+        }
+        foreach (var p in tile.PointProps)
+        {
+            if (p.Type != PointPropType.OtmSign || !OtmSigns.HasBeacons(OtmSigns.KindOf(p.Variant))) continue;
+            // the nearest crossing in the tile (an assembly stands within a few metres of its crossover)
+            int crossing = -1;
+            float best = 15f * 15f;
+            for (int i = 0; i < lamps.Crossings.Count; i++)
+            {
+                float d = new Vector2(lamps.Crossings[i].Centre.X - p.X, lamps.Crossings[i].Centre.Z - p.Z).LengthSquared();
+                if (d < best) { best = d; crossing = i; }
+            }
+            if (crossing < 0) continue;
+            var front = new Vector3(-Mathf.Sin(p.Heading), 0f, -Mathf.Cos(p.Heading));
+            var right = new Vector3(front.Z, 0f, -front.X);
+            // the bar under the tab (RoadSignBuilder.AppendOtm): its two lamps
+            float y = p.Height - OtmSigns.PxoHeight - OtmSigns.PxoTabGap - OtmSigns.PxoTabHeight - OtmSigns.BeaconGap - OtmSigns.BeaconHeight * 0.5f;
+            var face = new Vector3(p.X, p.Y + y, p.Z) + front * (OtmSigns.PoleDiameter * 0.5f + 0.01f + 0.025f);
+            int k = 0;
+            foreach (float x in (ReadOnlySpan<float>)[-0.17f, 0.17f])
+                lamps.Beacons.Add(new Beacon(new Transform3D(new Basis(right, Vector3.Up, front), face + right * x), crossing, k++, false));
+        }
     }
 
     /// <summary>
@@ -803,7 +881,7 @@ public static partial class SignalBuilder
         Shape.RightArrow => SignalMoves.Right,
         Shape.Bike => plan.Groups[h.Group].Moves is var m and not SignalMoves.None ? m : SignalMoves.Through,
         // a tram head shows its direction where its approach's trams have more than one (#1057)
-        Shape.Tram or Shape.TramT => plan.Groups.Count(g => g.Kind == SignalGroupKind.Tram && g.Arm == plan.Groups[h.Group].Arm) > 1 ? plan.Groups[h.Group].Moves : SignalMoves.None,
+        Shape.Tram or Shape.TramT => plan.Groups.Count(g => g.Kind == SignalGroupKind.Transit && g.Arm == plan.Groups[h.Group].Arm) > 1 ? plan.Groups[h.Group].Moves : SignalMoves.None,
         Shape.Circle => h.Arrow ?? ArrowMoves(plan, h.Group),
         _ => SignalMoves.None,
     };
@@ -818,6 +896,7 @@ public static partial class SignalBuilder
     /// <summary>A pole's heads, moved out onto the face of an overhead structure's post where one stands on the pole (#1037).</summary>
     private static List<Head> PoleHeads(RoadSignal signal, SignalPole pole)
     {
+        if (signal.Plan.FarSide) return NaPoleHeads(signal, pole);   // #2223
         var heads = Heads(signal, pole);
         if (!signal.Overheads.Any(o => o.StandsOn(pole.X, pole.Z))) return heads;
         float shift = SignalOverhead.PostHalf - PoleRadius;
@@ -903,7 +982,7 @@ public static partial class SignalBuilder
             // (left of a left flasher, #1109)
             else TramHeads(plan, pole, heads, foot, front, right, lower, !main ? row.Count - centre : -(centre + 1 + leftLamps), !main ? 1 : -1);
         }
-        else if ((pole.Flags & SignalPoleFlags.Tram) != 0)
+        else if ((pole.Flags & SignalPoleFlags.Transit) != 0)
         {
             var (front, right) = Frame(pole.CarHeading);
             TramHeads(plan, pole, heads, foot, front, right, ped ? CarLowerEdgeAbovePedestrian : CarLowerEdge, 0, -1);
@@ -933,14 +1012,15 @@ public static partial class SignalBuilder
     }
 
     /// <summary>
-    /// A pole's tram bar heads (#1057, flagged <see cref="SignalPoleFlags.Tram"/>): one per tram group of its arm, a black housing of
+    /// A pole's tram bar heads (#1057, flagged <see cref="SignalPoleFlags.Transit"/>): one per transit group of its arm (a bus lane's
+    /// too, #1107: the same head), a black housing of
     /// three lamps (the bar across, the dot, the bar upright or slanted), no plate, at the car heads' height beside them on the
     /// road's side (<paramref name="slot"/> head spacings from the pole along <paramref name="right"/>, then on by
     /// <paramref name="step"/>), facing the arriving trams.
     /// </summary>
     private static void TramHeads(SignalPlan plan, SignalPole pole, List<Head> heads, Vector3 foot, Vector3 front, Vector3 right, float lower, int slot, int step)
     {
-        if ((pole.Flags & SignalPoleFlags.Tram) == 0) return;
+        if ((pole.Flags & SignalPoleFlags.Transit) == 0) return;
         // (one head per direction, left to right as the tram driver sees them: laid outward from the pole either way)
         int count = plan.Groups.Count;
         bool t = plan.TramTHead;
@@ -949,7 +1029,7 @@ public static partial class SignalBuilder
         for (int k = 0; k < count; k++)
         {
             int g = step > 0 ? k : count - 1 - k;
-            if (plan.Groups[g].Kind != SignalGroupKind.Tram || plan.Groups[g].Arm != pole.Arm) continue;
+            if (plan.Groups[g].Kind != SignalGroupKind.Transit || plan.Groups[g].Arm != pole.Arm) continue;
             var at = foot + front * InFront + right * x + Vector3.Up * (lower + (t ? 1f : 1.5f) * Pitch);
             heads.Add(t ? new Head(at, front, right, g, Shape.TramT, 1, false) : new Head(at, front, right, g, Shape.Tram, 3, false));
             x += step * (t ? TramPack : HeadSpacing);
@@ -967,11 +1047,11 @@ public static partial class SignalBuilder
     private static void RomandyTramHeads(SignalPlan plan, SignalPole pole, List<Head> heads, Vector3 foot, Vector3 front, Vector3 right,
         float lower, int cars, int centre)
     {
-        if ((pole.Flags & SignalPoleFlags.Tram) == 0) return;
+        if ((pole.Flags & SignalPoleFlags.Transit) == 0) return;
         var trams = new List<int>(3);
         // left to right as the tram driver sees them (the plan adds an arm's tram groups left, through, right)
         for (int g = 0; g < plan.Groups.Count; g++)
-            if (plan.Groups[g].Kind == SignalGroupKind.Tram && plan.Groups[g].Arm == pole.Arm) trams.Add(g);
+            if (plan.Groups[g].Kind == SignalGroupKind.Transit && plan.Groups[g].Arm == pole.Arm) trams.Add(g);
         if (trams.Count == 0) return;
         float frame = BorderGap + BorderWidth, panel = trams.Count > 1 ? ArrowPanel : 0f;
         // (a flasher on the right of the rightmost car head: one on a head's left stands where nothing goes, #1109)
@@ -1125,7 +1205,7 @@ public static partial class SignalBuilder
     }
 
     private static void LensFittings(List<Vector3> vertices, List<Color> colors, List<Vector2> uvs, List<Vector2> uv2s, List<int> indices,
-        Vector3 centre, Vector3 right, Vector3 front, float scale, bool square)
+        Vector3 centre, Vector3 right, Vector3 front, float scale, bool square, Color? visor = null)
     {
         float r = LensRadius * scale, rim = RimWidth * scale;
         var rimColour = Rim.SrgbToLinear();
@@ -1149,7 +1229,7 @@ public static partial class SignalBuilder
                      Q((r + rim) * Mathf.Cos(a1), (r + rim) * Mathf.Sin(a1), ringAt), Q(r * Mathf.Cos(a1), r * Mathf.Sin(a1), ringAt)]);
             }
         // the visor: from 20 degrees below the horizontal on one side, over the top, to the other
-        var colour = Housing.SrgbToLinear();
+        var colour = (visor ?? Housing).SrgbToLinear();
         float inner = r + rim + VisorGap * scale, length = VisorLength * scale;
         const float From = -0.35f, To = Mathf.Pi + 0.35f;
         for (int k = 0; k < VisorSegments; k++)

@@ -9,6 +9,10 @@
   ahead of the hub, pedal arm and pads, mirror rim) kept next to its builder (`CarMeshBuilder.Kit` in
   `CarCabin.cs`, `HeavyCabin.Kit`), plus the per-call dial and lamp arguments. A new kind of cockpit is
   a new `CockpitSpec`, not a new copy.
+- A cockpit with no wheel to look through (a train's desk, #2135) takes `new Panel(face, eye, trim)`: the plane through
+  `face` square to the eye. Dials seen from further off pass `tickWidth`/`sides` to `DialFace` and `width`/`cap` to
+  `Needle` (the defaults are the cars' and heavies' meshes, unchanged); `Panel.Marker` is a set mark on a rim (a speed
+  limit), turned like a needle, in `CockpitKit.SetMark`.
 - Dial ticks are absolute lengths: a car passes `0.013f, 0.007f`, a heavy `0.22f * radius, 0.12f * radius`.
 - The shared dial colours (`Dial`, `Tick`, `RedBand`, `Needle`, `Bezel`, `MirrorFace`) live in
   `CockpitKit` only. `Trim` stays per vehicle (a car's is darker), so it is in the spec.

@@ -124,7 +124,7 @@ public static class CubeCoverNetworkStage
         var clock = Stopwatch.StartNew();
         var heights = new RegionHeights(region);
         var wanted = heights.Leaves.Where(k => box is not { } b || CubeRoadStage.InBox(k, b)).ToList();
-        var driver = new FrameDriver(wanted, 0, SwissSeaLevel.Instance, heights.FrameLevel);
+        var driver = new FrameDriver(wanted, 0, heights.SeaLevel, heights.FrameLevel);
         var field = new UrbanField(facades != null ? new Facades(facades) : new Facades(new RegionBuildings(heights).Lv95Tile));
         var fieldLock = new object();
         double Density(double e, double n) { lock (fieldLock) return field.Density(e, n); }

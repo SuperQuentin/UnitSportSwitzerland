@@ -22,6 +22,13 @@ public partial class Traffic
     /// </summary>
     public Func<CubeKey, RoadTile?>? LeafRoads { get; set; }
 
+    /// <summary>
+    /// The rules profile most of the near leaves' roads were built under (#2216, <see cref="RoadTile.Profile"/>): what the
+    /// drivers round the view follow (P5 of #2183 reads its columns: right turn on red, the minor four-way's control). Each
+    /// tile in the graphs keeps its own leaf's profile for rules that change at a border. Switzerland on LV95 tiles.
+    /// </summary>
+    public RulesProfile Rules { get; private set; } = RulesProfile.Switzerland;
+
     /// <summary>Where the graphs were last built around (the earth world's <see cref="_builtAround"/>).</summary>
     private GlobalPos? _builtLeaf;
 
@@ -37,7 +44,7 @@ public partial class Traffic
     /// <summary>How finely the squares are sampled for the leaves they touch (m): well under a leaf's ~610 m side.</summary>
     private const double LeafSampleStep = 150;
 
-    /// <summary>Leaves' roads as stand-in tiles, kept across builds (a leaf is read once while the view stays near).</summary>
+    /// <summary>Leaves' roads as stand-in tiles, kept across builds (a leaf is read once while the view stays near); those of the last build's square alone.</summary>
     private readonly ConcurrentDictionary<CubeKey, RoadTile> _leafTiles = new();
 
     private const int LeafTilesKept = 600;
@@ -67,14 +74,22 @@ public partial class Traffic
                     tiles.Add(t);
                     if (nearKeys.Contains(key)) near.Add(t);
                 }
+                // (#2251) only the square's leaves kept: after a jump the old place's were held until 600 had been read (the
+                // Swiss start's ~200 road tiles beside London's); the next build 800 m on shares most of the square
+                var wideSet = new HashSet<CubeKey>(wideKeys);
+                foreach (var key in _leafTiles.Keys)
+                    if (!wideSet.Contains(key)) _leafTiles.TryRemove(key, out _);
             }
             catch (Exception x)
             {
                 GD.PushError($"[traffic] reading the leaves round {here} failed: {x}");
                 tiles = near = new();
             }
+            // whose rules the near roads are built under (#2216): each tile carries its leaf's profile for the graphs
+            Rules = RulesProfile.Of(near.Count == 0 ? RulesProfileId.Switzerland
+                : near.GroupBy(t => t.Profile).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).First().Key);
             GD.Print($"[traffic] leaves round {here}: {tiles.Count} with roads ({near.Count} near) read in "
-                + $"{System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:F0} ms");
+                + $"{System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:F0} ms; rules {Rules.Name}");
             BuildGraphs(tiles, near, origin, wanted, epoch, $"leaf {here} ({near.Count} leaves near, {tiles.Count} wide)", focus,
                 () => _builtLeaf = at);
         });

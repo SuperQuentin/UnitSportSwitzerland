@@ -127,7 +127,7 @@ public sealed partial class LaneGraph
             // the riders' own ways through the junctions (#971): a bike lane's on to the exit's lane, a path's round the core
             foreach (var jpath in tile.JunctionPaths)
             {
-                if (jpath.Kind == JunctionPathKind.Car || jpath.PointCount < 2) continue;
+                if (jpath.Kind is not (JunctionPathKind.Bike or JunctionPathKind.Path) || jpath.PointCount < 2) continue;
                 var site = jpath.Signal >= 0 && site0 + jpath.Signal < roads.Signals.Count && jpath.Signal < tile.Signals.Count
                     ? roads.Signals[site0 + jpath.Signal] : null;
                 var edge = PathEdge(tile, jpath, origin, new JunctionPathInfo(jpath.Move, jpath.From.Offset, jpath.To.Offset, site, site is null ? -1 : jpath.Group));

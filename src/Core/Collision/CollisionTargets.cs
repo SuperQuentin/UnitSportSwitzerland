@@ -85,6 +85,21 @@ public static class CollisionTargets
         // walls, open to the sky, for the drawing and for the collision alike
         foreach (var (name, castle, size) in Interiors.PortalDemo.CastleSamples())
             yield return new("Castles", name, (_, at) => Castle(castle, size, at));
+        // the sidewalk clutter's solid pieces (#2297), drawn and collided as a tile's cell bakes them
+        foreach (var kind in Enum.GetValues<Terrain.ClutterKind>())
+            if (Terrain.StreetClutter.Solid(kind))
+                yield return new("Street", kind.ToString(), (_, at) => Clutter(kind, at));
+    }
+
+    /// <summary>A clutter piece as its tile's cell draws and collides it, its foot at <paramref name="at"/>.</summary>
+    private static Node3D Clutter(Terrain.ClutterKind kind, Transform3D at)
+    {
+        var item = new Terrain.ClutterItem(kind, Vector3.Zero, Vector3.Back, kind == Terrain.ClutterKind.BikeRack ? 3 : 0);
+        var body = new StaticBody3D { Name = $"clutter_{kind}", Transform = at };
+        body.AddChild(new MeshInstance3D { Name = "Mesh", Mesh = Terrain.StreetClutterShowcase.Mesh(kind, item.Variant) });
+        // as the tile's site collision holds them: both windings solid (ChunkNode's bridge cells)
+        body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = Terrain.StreetClutterPlan.CollisionFaces([item]), BackfaceCollision = true } });
+        return body;
     }
 
     /// <summary>A castle sample's solid as a tile draws and collides it, its matched point at <paramref name="at"/>.</summary>

@@ -1555,7 +1555,8 @@ public partial class PhoneController : Node
 
     private static string ClockText()
     {
-        double h = World.WorldClock.CurrentHour;
+        // the hour where the player stands (#2216: Toronto time in London)
+        double h = World.WorldClock.LocalHour;
         int minutes = (int)(h * 60) % (24 * 60);
         return $"{minutes / 60:00}:{minutes % 60:00}";
     }
