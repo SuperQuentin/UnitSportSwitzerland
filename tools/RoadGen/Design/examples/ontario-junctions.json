@@ -13,7 +13,7 @@
       1320000
     ],
     "tilesE": 4,
-    "tilesN": 2,
+    "tilesN": 3,
     "ground": 500,
     "spawn": [
       500,
@@ -474,6 +474,202 @@
       "highway": "secondary",
       "sidewalk": "both",
       "oneWay": "yes"
+    },
+    {
+      "owner": "Gemeinde",
+      "sidewalk": "both",
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "highway": "primary",
+      "id": "BW",
+      "points": [
+        [
+          100,
+          2500
+        ],
+        [
+          1000,
+          2500
+        ]
+      ],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 900,
+          "lanes": 6,
+          "turnForward": [
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ],
+          "turnBackward": [
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "owner": "Gemeinde",
+      "sidewalk": "both",
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "highway": "primary",
+      "id": "BE",
+      "points": [
+        [
+          1000,
+          2500
+        ],
+        [
+          1900,
+          2500
+        ]
+      ],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 900,
+          "lanes": 6,
+          "turnForward": [
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ],
+          "turnBackward": [
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "owner": "Gemeinde",
+      "sidewalk": "both",
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "highway": "primary",
+      "id": "BS",
+      "points": [
+        [
+          1000,
+          2100
+        ],
+        [
+          1000,
+          2500
+        ]
+      ],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 6,
+          "turnForward": [
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ],
+          "turnBackward": [
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "owner": "Gemeinde",
+      "sidewalk": "both",
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "highway": "primary",
+      "id": "BN",
+      "points": [
+        [
+          1000,
+          2500
+        ],
+        [
+          1000,
+          2900
+        ]
+      ],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 6,
+          "turnForward": [
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ],
+          "turnBackward": [
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ]
+        }
+      ]
     }
   ],
   "signals": [
@@ -492,19 +688,33 @@
         1300
       ],
       "note": "one-way into one-way: left on red"
+    },
+    {
+      "id": "J8-big-dual-left",
+      "at": [
+        1000,
+        2500
+      ],
+      "note": "#2246 big junction: every approach two through lanes and a left lane, so both roads get a leading dual left, then the ball with the arrow dark"
     }
   ],
   "restrictions": [
     {
       "id": "J6-east-no-rtor",
-      "at": [2500, 1500],
+      "at": [
+        2500,
+        1500
+      ],
       "from": "L1",
       "to": "W31",
       "kind": "no_right_turn_on_red"
     },
     {
       "id": "J6-north-rush-no-left",
-      "at": [2500, 1500],
+      "at": [
+        2500,
+        1500
+      ],
       "from": "W30",
       "to": "L0",
       "kind": "no_left_turn",
@@ -517,7 +727,11 @@
       "road": "G1",
       "along": 20,
       "kind": "zebra",
-      "tags": { "highway": "crossing", "crossing": "uncontrolled", "crossing_ref": "pxo:B" }
+      "tags": {
+        "highway": "crossing",
+        "crossing": "uncontrolled",
+        "crossing_ref": "pxo:B"
+      }
     }
   ],
   "stops": [
