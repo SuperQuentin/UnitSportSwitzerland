@@ -57,9 +57,52 @@ public class OntarioHousesTests
         {
             float a = OntarioHouses.Alpha(s);
             Assert.True(a < 1f);
-            // the shader's read: floor(a * 16 + 0.5), even through an 8-bit vertex colour
-            Assert.Equal((int)s, (int)MathF.Floor(MathF.Round(a * 255f) / 255f * 16f + 0.5f));
+            // the shader's read: floor(a * 32 + 0.5), even through an 8-bit vertex colour (#2328), and under its 31
+            int read = (int)MathF.Floor(MathF.Round(a * 255f) / 255f * 32f + 0.5f);
+            Assert.Equal((int)s, read);
+            Assert.True(read < 31);
         }
+        // a mountain village's look (#2255, 248-254 / 255) and a Swiss wall (255) read as no style
+        for (int b = 248; b <= 255; b++) Assert.True((int)MathF.Floor(b / 255f * 32f + 0.5f) >= 31);
+    }
+
+    [Theory]
+    // London's high-rise flats (#2328): a year decides; with none, the height
+    [InlineData(1970, 14, OntarioStyle.ApartmentTower)]
+    [InlineData(2016, 14, OntarioStyle.GlassCondo)]
+    [InlineData(0, 28, OntarioStyle.GlassCondo)]
+    [InlineData(0, 8, OntarioStyle.ApartmentTower)]
+    [InlineData(1925, 4, OntarioStyle.BrickBlock)]
+    public void Flats_by_year_and_height(int year, int floors, OntarioStyle want) =>
+        Assert.Equal(want, Pick(BuildingKind.Apartment, (ushort)year, floors, 600f));
+
+    [Fact]
+    public void A_third_of_the_mid_height_towers_with_no_year_are_condos()
+    {
+        int condos = 0;
+        for (uint seed = 0; seed < 600; seed++) if (Pick(BuildingKind.Apartment, 0, 18, 600f, seed) == OntarioStyle.GlassCondo) condos++;
+        Assert.InRange(condos, 150, 270);
+    }
+
+    [Fact]
+    public void Towers_keep_their_facade_to_the_distance_and_nothing_else_does()
+    {
+        var towers = Enum.GetValues<OntarioStyle>().Where(OntarioHouses.Tower).ToHashSet();
+        Assert.Equal(new HashSet<OntarioStyle> { OntarioStyle.OfficeSlab, OntarioStyle.GlassTower, OntarioStyle.ApartmentTower, OntarioStyle.GlassCondo }, towers);
+    }
+
+    [Fact]
+    public void Slab_and_apartment_towers_come_in_concrete_and_brick_the_shader_tells_apart()
+    {
+        // ont_brick_tower: linear red over 2.45 x its blue is brick
+        static bool Brick(Godot.Color c) { var l = c.SrgbToLinear(); return l.R > 2.45f * l.B; }
+        foreach (var style in new[] { OntarioStyle.OfficeSlab, OntarioStyle.ApartmentTower })
+        {
+            var seen = new HashSet<bool>();
+            for (uint seed = 0; seed < 400; seed++) seen.Add(Brick(OntarioHouses.Wall(style, seed)));
+            Assert.Equal(new HashSet<bool> { true, false }, seen);
+        }
+        for (uint seed = 0; seed < 100; seed++) Assert.False(Brick(OntarioHouses.Wall(OntarioStyle.GlassCondo, seed)));
     }
 
     [Fact]
