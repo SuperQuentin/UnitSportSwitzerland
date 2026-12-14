@@ -39,11 +39,14 @@ public sealed record MarkingRules(
     bool Crossrides, uint BikeConflictRgba)
 {
     /// <summary>
-    /// Ontario's green conflict-zone surface (#2323): OTM Book 18 (2021) marks bike boxes and the places cars cross a bike lane
-    /// in green (the section is not checked here: the 2021 PDF's link was gone, see <c>ontario-street-sources</c>); no colour
-    /// value is given in what this branch read, so this is a chosen traffic green, toned down as <see cref="PaintEmitter.Red"/> is.
+    /// Ontario's green surface (#2323) for bike boxes and the stretch where cars cross a bike lane into a turn lane: the uses US
+    /// MUTCD 11th edition s. 3H.06 para. 02 allows green for (C, E), which Ontario practice follows (OTM Book 18 itself was not
+    /// read: its 2021 PDF is too large to fetch here). The colour lies inside the daytime green-pavement chromaticity box,
+    /// corners (0.230, 0.754), (0.266, 0.500), (0.367, 0.500), (0.444, 0.555) (NCDOT special provision "Green Bike Lane
+    /// Pavement Markings", rev. 2026-04-21): sRGB 4A9A3C is x 0.314, y 0.515, toned down for the Cartoon palette
+    /// as <see cref="PaintEmitter.Red"/> is.
     /// </summary>
-    public const uint ConflictGreen = 0x3F8F4EFF;
+    public const uint ConflictGreen = 0x4A9A3CFF;
 
     /// <summary>A crossride's elephant's feet (OTM Book 18 s. 4.4.2): 0.5 m squares 0.5 m apart along each edge.</summary>
     public const float CrossrideFoot = 0.5f;
