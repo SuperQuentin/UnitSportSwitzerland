@@ -522,6 +522,8 @@ public static partial class TileRewriter
             }
 
             // separate tracks (#2063): one track per rail line, a missing partner generated, before anything reads the lines
+            // TLM's stub links between a ramp and the motorway it leaves (#2300): seams, not roads; joined before anything reads the ends
+            LinkSeams.Collapse(lines, netStats.Carriageways);
             PlanTracks(lines, context, inputs.OsmRail, netStats.Tracks);
             CrossSectionPlanner.Plan(lines, overlay, netStats.Carriageways);
             // road heights against the ground (#119), before anything reads them

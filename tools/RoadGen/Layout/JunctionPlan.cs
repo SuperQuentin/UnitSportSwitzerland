@@ -125,6 +125,11 @@ public sealed class JunctionPlan
     /// </summary>
     public bool Local { get; init; }
     /// <summary>
+    /// A motorway junction (<see cref="Junctions.PriorityPlanner.Kind.HighSpeed"/>: a fork, a merge, a ramp's ends; #2300): its
+    /// lanes are shared out among the roads in order (<see cref="CorePlanner.Connectors"/>), no lane into two of them.
+    /// </summary>
+    public bool HighSpeed { get; init; }
+    /// <summary>
     /// Every car arm a service road in OSM (a driveway, a parking aisle, a garage ramp; #854, the user, Oct 19: such a junction is
     /// a paved apron): its core is flush, no kerb or sidewalk corner round it, and it is <see cref="Local"/>.
     /// </summary>

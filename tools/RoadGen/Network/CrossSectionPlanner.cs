@@ -103,6 +103,8 @@ public static class CrossSectionPlanner
         public int Ramps, RampsOsm, RampsConnectivity, RampsFallback, RampsBoth, RampsAgree, OsmChecked, OsmAgree;
         public int RoundaboutLines, OsmOneWay, OsmLanes, OsmWidth, OsmPriority, ConnectivityConflicts;
         public int ShiftedLines, PinnedEnds, DraggedLines, LooseAttachments;
+        /// <summary>Stub links between motorway roads dropped (#2300, <see cref="LinkSeams"/>) and the road ends they were joined onto.</summary>
+        public int SeamLinks, SeamEnds;
         /// <summary>Where a piece was turned to agree with the carriageway it carries on into (#1876), for the log.</summary>
         public readonly SortedSet<string> ChainTurned = new(StringComparer.Ordinal);
         public double ShiftedKm;
@@ -127,6 +129,7 @@ public static class CrossSectionPlanner
             sb.Append(c, $"    roundabout lines oriented {RoundaboutLines:N0}; connectivity conflicts {ConnectivityConflicts}\n");
             sb.Append(c, $"    OSM overrides: one-way {OsmOneWay:N0}, lanes {OsmLanes:N0}, width {OsmWidth:N0}, priority {OsmPriority:N0}\n");
             sb.Append(c, $"    motorway offset: {ShiftedLines:N0} lines ({ShiftedKm:F1} km) shifted, {PinnedEnds} ends pinned at tunnels, {DraggedLines} attached lines dragged, {LooseAttachments} ends touching a shifted line off its nodes\n");
+            sb.Append(c, $"    stub links between motorway roads (#2300): {SeamLinks:N0} dropped, joined onto {SeamEnds:N0} road ends\n");
             sb.Append(c, $"    lanes above the class default (#700): {CrowdedLines:N0} lines, {CrowdedWidened:N0} wider than their class width; class, lanes (back+fwd), class width -> width: lines, km\n");
             foreach (var (k, v) in CrowdedKm)
                 sb.Append(c, $"      {k.Item1,-8} {k.Item2,-10} {k.Item3:0.0} -> {k.Item4:0.0} m: {v.Lines:N0} lines, {v.Km:F2} km\n");
@@ -603,6 +606,17 @@ public static class CrossSectionPlanner
             var plan = line.Plan;
             if (own.TryGetValue(line, out var d))
             {
+                // the node's displacement (the mean of the lines meeting there) eased in over TaperM rather than at the end point
+                // alone: carriageways of different widths meeting (a 2-lane branch splitting into two 1-lane ones, #2300) would
+                // kink their last few metres by the difference, hidden under a deep junction cap until the cap shrank
+                var ds = node[Key(plan[0])] - d[0];
+                var de = node[Key(plan[^1])] - d[^1];
+                double ease = Math.Min(TaperM, line.Length * 0.5), along = 0;
+                for (int i = 0; i < plan.Length; i++)
+                {
+                    if (i > 0) along += plan[i].DistanceTo(plan[i - 1]);
+                    if (ease > 1e-9) d[i] += ds * Math.Max(0, 1 - along / ease) + de * Math.Max(0, 1 - (line.Length - along) / ease);
+                }
                 d[0] = node[Key(plan[0])];
                 d[^1] = node[Key(plan[^1])];
                 Apply(line, d);
