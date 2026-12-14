@@ -475,7 +475,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         List<Construction.PitCut>? Pits = null, RoadSignBuilder.Label[]? SignNames = null,
         ArrayMesh?[]? BuildingProxies = null, ArrayMesh?[]? RoadCells = null, ArrayMesh?[]? RoadPaintCells = null,
         StopBuilder.Spot[]? StopSpots = null, ArrayMesh?[]? StreetLightCells = null, ArrayMesh?[]? Village = null,
-        ArrayMesh?[]? ClutterCells = null);
+        ArrayMesh?[]? ClutterCells = null, StreetLife? StreetLife = null);
 
     private Material? _roadMaterial;
     private Material? _buildingMaterial;
@@ -1674,6 +1674,9 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 // the sidewalk clutter (#2297), likewise
                 if (result.ClutterCells != null || state.HasBuildings)
                     EnsureNode(result.Id, state).SetStreetClutter(result.ClutterCells, Lod.StreetClutterToM);
+                // and what the street's stationary people read (#2318), before the furnished event that places them
+                if (result.StreetLife != null || state.HasBuildings)
+                    EnsureNode(result.Id, state).StreetLife = result.StreetLife;
                 // the village dressing (#2267), or none, likewise
                 if (result.Village != null || state.HasBuildings)
                     EnsureNode(result.Id, state).SetVillage(result.Village);
@@ -2531,6 +2534,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 ArrayMesh?[]? streetLightCells = null;
                 Vector3[]? streetLightFaces = null;
                 ArrayMesh?[]? clutterCells = null;
+                StreetLife? streetLife = null;
                 Vector3[]? clutterFaces = null;
                 List<StreetTree>? streetTrees = null;
                 List<Construction.ConstructionSite>? sites = null;
@@ -2615,6 +2619,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                                 clutterCells = clutterData.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, pierMaterial!) : null).ToArray();
                             if (wantCollision) clutterFaces = built.Faces;
                         }
+                        // what the street's stationary people (#2318) stand by: the benches, the place's class, the stops
+                        if (cells) streetLife = new StreetLife(StreetClutterPlan.For(doorRoads, bTile, rawDoors, planTrees), SettlementMap.For(bTile, id), doorRoads);
                         if (BuildingMeshBuilder.Build(bTile, doors, detail, grid, stride) is { } buildingData)
                         {
                             ct.ThrowIfCancellationRequested();
@@ -2845,7 +2851,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     bridgeCollision, stageMs, doors, bores, waterLayer, lamps,
                     buildingCells, occluders?.Vertices, occluders?.Indices, siteMesh, craneRigs, plannedPits, signNames,
                     BuildingProxies: buildingProxies, RoadCells: roadCellMeshes, RoadPaintCells: roadPaintCells, StopSpots: stopSpots,
-                    StreetLightCells: streetLightCells, Village: villageMesh, ClutterCells: clutterCells));
+                    StreetLightCells: streetLightCells, Village: villageMesh, ClutterCells: clutterCells, StreetLife: streetLife));
             }
             catch (OperationCanceledException)
             {
