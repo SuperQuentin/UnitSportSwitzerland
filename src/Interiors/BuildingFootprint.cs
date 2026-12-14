@@ -508,8 +508,8 @@ public static class BuildingFootprint
             float groundHere = grid != null
                 ? (float)MeshHeight(grid, tile.Id, mid)
                 : b.MinY + 0.8f;
-            if (!CutAt(a, c, d, Math.Max(groundHere, b.MinY) + 1.0f, out var p0, out var p1)) continue;
-            cuts.Add(((p0 + p1) * 0.5f, n, Math.Max(groundHere, b.MinY)));
+            if (!CutAt(a, c, d, Math.Max(groundHere, b.FloorY) + 1.0f, out var p0, out var p1)) continue;
+            cuts.Add(((p0 + p1) * 0.5f, n, Math.Max(groundHere, b.FloorY)));
             var t = new Vector2(-n.Y, n.X);
             float u0 = t.Dot(p0), u1 = t.Dot(p1);
             f.Spans.Add((Math.Min(u0, u1), Math.Max(u0, u1)));
@@ -587,7 +587,7 @@ public static class BuildingFootprint
             float ground = grid != null
                 ? (float)MeshHeight(grid, tile.Id, xz)
                 : b.MinY + 0.8f;
-            float baseY = Math.Max(ground, b.MinY);
+            float baseY = Math.Max(ground, b.FloorY);
             // every door stops under the eave, not just a barn's (#509): a 2.6 m shed used to take
             // the 2.8 m door of a works and push it through its own roof
             float headroom = box.Eave - baseY;
@@ -689,7 +689,7 @@ public static class BuildingFootprint
                 float ground = grid != null
                     ? (float)MeshHeight(grid, tile.Id, xz)
                     : b.MinY + 0.8f;
-                float baseY = Math.Max(ground, b.MinY);
+                float baseY = Math.Max(ground, b.FloorY);
                 if (ground < b.MinY - 0.6f || ground > b.MaxY - bays.Height - 0.3f) continue;
                 var bay = new DoorSpot(index,
                     new Vector3(xz.X + main.Normal.X * 0.03f, baseY, xz.Y + main.Normal.Y * 0.03f),
@@ -755,7 +755,7 @@ public static class BuildingFootprint
                     if (s - gw / 2 < main.S0 + DoorBudget.EndMargin || s + gw / 2 > main.S1 - DoorBudget.EndMargin) return Why($"the front wall run ends before the lane (run {main.S1 - main.S0:F1} of {frontW:F1}, door at {s - main.S0:F1} x {x:F1})");
                     if (Covered(xz)) return Why("covered by another solid");
                     float ground = GroundAt(xz);
-                    float baseY = Math.Max(ground, b.MinY);
+                    float baseY = Math.Max(ground, b.FloorY);
                     float gh = Math.Min(GarageRule.Height, box.Eave - baseY - DoorUnderEave);
                     if (gh < 2.2f || ground < b.MinY - 0.6f || ground > b.MaxY - gh - 0.3f) return Why("the wall is too low or on stilts there");
                     var link = GarageLink.Choose(xz + main.Normal * 0.03f, main.Normal, roads.Streets.Roads);
@@ -891,7 +891,7 @@ public static class BuildingFootprint
                     float ground = grid != null
                         ? (float)MeshHeight(grid, tile.Id, xz)
                         : b.MinY + 0.8f;
-                    float baseY = Math.Max(ground, b.MinY);
+                    float baseY = Math.Max(ground, b.FloorY);
                     // not on stilts over a slope, not on the buried side of a hillside house, and
                     // not on a solid too low to take a door at all. An extra door is a fixed
                     // pedestrian size, so a wall with no room for one simply does not get one
@@ -1063,7 +1063,7 @@ public static class BuildingFootprint
             var xz = c.Normal * c.Offset + t * s;
             // never on a courtyard the roof closes round (#1304): no street there, no room planned on that wall
             if (covered(xz) || courtyard(xz, c.Normal)) return null;
-            float ground = groundAt(xz), baseY = Math.Max(ground, b.MinY);
+            float ground = groundAt(xz), baseY = Math.Max(ground, b.FloorY);
             if (ground < b.MinY - 0.6f || ground > b.MaxY - h - 0.3f || eave - baseY - DoorUnderEave < h) return null;
             span = Math.Min(span, 2 * Math.Min(s - c.S0, c.S1 - s) - 0.2f);
             // the glass stops short of every other door on the wall: a front never runs over the lobby's door

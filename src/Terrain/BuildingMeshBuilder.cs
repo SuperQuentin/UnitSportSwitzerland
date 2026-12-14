@@ -522,7 +522,7 @@ public static partial class BuildingMeshBuilder
                     tangent = run.Tangent;
                     // a castle wall measures from its own run: v metres above the run's foot, UV2 =
                     // (the run's height, the flag saying whether its head is level)
-                    float baseY = castle ? run.Bottom : b.MinY;
+                    float baseY = castle ? run.Bottom : b.FloorY;   // under the lifted floor v < 0: a plain plinth (#2271)
                     uvA = FacadeUv(a, run, baseY, storey);
                     uvB = FacadeUv(c, run, baseY, storey);
                     uvC = FacadeUv(d, run, baseY, storey);
@@ -774,7 +774,8 @@ public static partial class BuildingMeshBuilder
             or BuildingKind.Industrial or BuildingKind.UnderConstruction)
             return (0f, 0);
 
-        float wallHeight = b.MaxY - b.MinY;
+        // the storeys stand on the ground floor, lifted to the street (#2271), not on the solid's sunk base
+        float wallHeight = b.MaxY - b.FloorY;
         if (wallHeight < 3f) return (0f, 0); // too small to read as a facade
 
         // the pitched roof occupies the upper part of the solid

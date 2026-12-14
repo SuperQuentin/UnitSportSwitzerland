@@ -61,9 +61,11 @@ public static class GroundCheck
             measured++;
             Say($"== {name} tile {id.E},{id.N}: {bt.Buildings.Count} buildings");
             // the doors as the build gets them: the stride-1 grid for rings 0-2 (strides 1, 2, 4), none at the coarse ring
+            FloorLift.Apply(bt, full, roads);   // as the game's chain does (#2271); --no-floorlift for the before
             var doorsFine = BuildingFootprint.ComputeDoors(bt, roads, full);
             var doorsCoarse = BuildingFootprint.ComputeDoors(bt, roads, null);
             StreetFronts(bt, doorsFine, full, roads, Say);
+            Floors(bt, full, roads, Say);
             if (CmdArgs.Value(CmdArgs.All, "--ground-at") is { } atArg) Dump(bt, doorsFine, full, roads, atArg, Say);
             foreach (int s in Strides)
             {
@@ -267,6 +269,33 @@ public static class GroundCheck
                     + $" | front raw {Raw(f):F2} walk {At(walk, f):F2} drawn {At(seen, f):F2}");
             }
         }
+    }
+
+    /// <summary>
+    /// Ground floors against the street (#2271): for every building with storeys on a street, the median walked ground
+    /// along its street-facing base over its ground floor (<see cref="Building.FloorY"/>), binned; over 0.9 m the
+    /// ground-floor windows (their sill about 0.9 m up) are under the pavement.
+    /// </summary>
+    private static void Floors(BuildingTile bt, ChunkGrid full, RoadTile? roads, Action<string> say)
+    {
+        var blend = roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null;
+        var walk = TerrainMeshBuilder.BuildCollisionMap(full, null, blend);
+        var touched = blend != null ? new HashSet<int>(blend.Cells) : new HashSet<int>();
+        string[] bins = ["<0.3", "0.3-0.9", "0.9-2.6", ">2.6"];
+        var h = new int[4];
+        int lifted = 0;
+        float liftSum = 0;
+        foreach (var b in bt.Buildings)
+        {
+            if (!BuildingMeshBuilder.Drawn(b) || BuildingMeshBuilder.Storeys(b).Count <= 0) continue;
+            float w = FloorLift.StreetWalk(b, walk, touched, full.Size, out bool street);
+            if (!street || float.IsNaN(w)) continue;
+            float over = w - b.FloorY;
+            h[over < 0.3f ? 0 : over < 0.9f ? 1 : over < 2.6f ? 2 : 3]++;
+            if (b.FloorLift > 0.01f) { lifted++; liftSum += b.FloorLift; }
+        }
+        say($"  ground floors on a street: street over the floor {string.Join(" ", h.Select((c, i) => $"{bins[i]}:{c}"))}; lifted {lifted}"
+            + (lifted > 0 ? $", by {liftSum / lifted:F2} m on average" : ""));
     }
 
     /// <summary>A door is a street door when the road blend reaches this close in front of it, m.</summary>
