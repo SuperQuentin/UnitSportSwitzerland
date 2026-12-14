@@ -294,16 +294,16 @@ public static class LondonScript
             // from the water at the Forks up over downtown's towers
             new(0, Forks.Ahead(250, 120).Up(30), Downtown.Up(40), 26),   // 15 m up, a bank tree filled a third of the frame
             new(7.8, Forks.Ahead(250, 220).Up(180), Downtown.Up(40), 26),
-        ]) with { Supers = [new(0.5, 3.5, "18:00")] },
+        ]) with { Supers = [new(0.5, 3.5, "DOWNTOWN FROM THE FORKS · 18:00")] },
 
-        Make(16, "Dundas at evening", 35, 3, 19.0,
+        Make(16, "Dundas at evening", 35, 3, 19.6,
         [
             // high on Richmond, down Dundas to the east
             new(0, Downtown.Ahead(GridW, 30).Up(28), Downtown.Ahead(GridE, 400).Up(2), 30),
             new(5.9, Downtown.Ahead(GridW, 10).Up(34), Downtown.Ahead(GridE, 420).Up(2), 30),
         ]),
 
-        Make(17, "Golden hour", 38, 3, 19.8,
+        Make(17, "Golden hour", 38, 3, 20.45,   // the sun 4-5° up: London sets about 21:05 EDT on Jul 15 (19:48 had it 11° up, flat)
         [
             // from the east into the low sun, the whole city below
             new(0, Downtown.Ahead(75, 3200).Up(380), Downtown.Up(30), 24),
@@ -311,7 +311,7 @@ public static class LondonScript
         ]),
 
         // ---- the drop: the end card (bars 41-44) -------------------------------------------------------
-        Make(18, "London, Ontario", 41, 4, 20.0,
+        Make(18, "London, Ontario", 41, 4, 20.6,
         [
             new(0, Downtown.Ahead(200, 250).Up(120), Downtown.Up(20), 28),
             new(7.8, Downtown.Ahead(200, 700).Up(420), Downtown.Up(20), 28),

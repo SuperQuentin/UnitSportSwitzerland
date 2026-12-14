@@ -80,13 +80,14 @@ director along a straight line (`Coach`).
 
 ### Breakdown: the day goes down (bars 31–40, 0:58.7–1:18.2)
 
-15. **Downtown rising** · bars 31–34 · 18:00. From the water at the Forks up to 180 m over downtown's towers. *18:00*.
-16. **Dundas at evening** · bars 35–37 · 19:00. High on Richmond, down Dundas to the east, buses and cars below.
-17. **Golden hour** · bars 38–40 · 19:48. From the east at 350 m into the low sun, the whole city below.
+15. **Downtown rising** · bars 31–34 · 18:00. From the water at the Forks (30 m up, clear of the bank trees) up to 180 m over downtown's towers. *DOWNTOWN FROM THE FORKS · 18:00*.
+16. **Dundas at evening** · bars 35–37 · 19:36. High on Richmond, down Dundas to the east, buses and cars below.
+17. **Golden hour** · bars 38–40 · 20:27. From the east at 350 m into the low sun, the whole city below. London sets about 21:05
+    EDT on July 15: at 20:27 the sun is 4–5° up (at 19:48 it was 11° and the light flat).
 
 ### The drop: the end card (bars 41–44, 1:18.2–1:26.0)
 
-18. **LONDON, ONTARIO** · bars 41–44 · 20:00. A pull-back from downtown, 120 m to 420 m. End card *LONDON, ONTARIO*,
+18. **LONDON, ONTARIO** · bars 41–44 · 20:36. A pull-back from downtown, 120 m to 420 m. End card *LONDON, ONTARIO*,
     under it *Canadian open data and OpenStreetMap, on the game's Earth*. Fade out with the song.
 
 ## Credits and licences
