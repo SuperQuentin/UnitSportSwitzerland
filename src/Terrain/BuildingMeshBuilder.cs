@@ -450,6 +450,14 @@ public static partial class BuildingMeshBuilder
                 look = RegionalLooks.Of(place, b, roofSpans.Count > 0, seed);
                 balconyLook = RegionalLooks.BalconyLook(place, look, b, roofSpans.Count > 0);
             }
+            // a farm building's look (#2283) is drawn on a facade in metres, like a garage's: Storeys gives a barn none
+            if (look is RegionalLook.Granary or RegionalLook.Barn or RegionalLook.Rustico && storey <= 0f)
+            {
+                storey = 1f;
+                storeyCount = Math.Max(1, (int)(b.MaxY - b.MinY));
+                uv2 = new Vector2(storeyCount, 0f);
+                WallRuns(b, spireFrom, runs);
+            }
             if (look != RegionalLook.None)
             {
                 wall = ApplyAge(RegionalLooks.Wall(look, seed), b.YearBuilt).SrgbToLinear();

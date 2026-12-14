@@ -1015,7 +1015,8 @@ void fragment() {
     if (reg > 0) {
         float rpx = max(fwidth(facade.x), detail * max(wall_frame.z, 0.5));
         float y_m = facade.y * max(wall_frame.z, 0.5);
-        bool base = (reg < 3 || reg == 5) && facade.y < 1.0 && storey_count > 1.5;
+        // a chalet's ground storey; a barn's stable (its facade in metres: the first 2.4 m)
+        bool base = reg < 3 ? facade.y < 1.0 && storey_count > 1.5 : reg == 5 && y_m < 2.4 && storey_count > 4.5;
 #ifdef STANDALONE
         if (base) {
             col = vec3(0.70, 0.68, 0.62);
