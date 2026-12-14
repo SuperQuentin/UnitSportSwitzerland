@@ -87,8 +87,8 @@ public static class LondonScript
     private static readonly RideKind Prius = Car(29), Yaris = Car(26), OldPrius = Car(27), Pickup = Heavy(5);
 
     /// <summary>LTC's 2 Dundas (GTFS <c>lt-02</c>: its colours and a trip's headsign, from <c>transit_lines.json</c>).</summary>
-    private static Coach Dundas2(Spot from, Spot to, float speed, float stopAt) =>
-        new(from, to, "2", "2B Bonaventure via Dundas", speed, stopAt, Colour: "#75AAAE", TextColour: "#000000");
+    private static Coach Dundas2(Spot from, Spot to, float speed, float stopAt, string headsign = "2B Bonaventure via Dundas") =>
+        new(from, to, "2", headsign, speed, stopAt, Colour: "#75AAAE", TextColour: "#000000");
 
     /// <summary>LTC's 4 to Fanshawe College (GTFS <c>lt-04</c>), up Highbury Ave N.</summary>
     private static Coach Fanshawe4(Spot from, Spot to, float speed, float stopAt) =>
@@ -175,15 +175,16 @@ public static class LondonScript
         ]) with
         {
             Supers = [new(0.3, 3.3, "LONDON TRANSIT · DUNDAS ST AT ADELAIDE")],
-            // the 2 eastbound comes in from the left as the roll starts, crosses Adelaide and slows for the far-side stop;
-            // a car westbound, walkers at the corners
+            // the 2 westbound comes toward the camera down Dundas, slowing for Adelaide, so its front sign reads
+            // (front three-quarter); cars eastbound, walkers at the corners
             Coaches =
             [
-                Dundas2(DundasAdelaide.Ahead(GridW, 20).Ahead(GridS, 2.2f), DundasAdelaide.Ahead(GridE, 120).Ahead(GridS, 2.2f), 7f, 48f),
+                Dundas2(DundasAdelaide.Ahead(GridE, 70).Ahead(GridN, 2.2f), DundasAdelaide.Ahead(GridW, 40).Ahead(GridN, 2.2f), 8f, 50f,
+                    "2B Natural Science via Dundas"),
             ],
             Cast =
             [
-                Driver(DundasAdelaide, GridW, -70, 2.2f, Yaris, 0.3f, 61),
+                Driver(DundasAdelaide, GridE, -60, 2.2f, Yaris, 0.3f, 61),
                 Driver(DundasAdelaide, GridE, 55, 2.2f, OldPrius, 0.25f, 62),
                 Walker(DundasAdelaide, GridE, 18, -9f, GridE, 0.45f, 63),
                 Walker(DundasAdelaide, GridE, 30, 9f, GridW, 0.45f, 64),
@@ -235,19 +236,21 @@ public static class LondonScript
 
         Make(9, "All-way stop", 19, 2, 12.5,
         [
-            // Waterloo at Grosvenor, Old North: everyone stops, first come first go
-            new(0, OldNorth.Ahead(GridN + 45, 20).Up(1.6f), OldNorth.Up(1), 24),
-            new(3.9, OldNorth.Ahead(GridN + 50, 19).Up(1.6f), OldNorth.Up(1), 24),
+            // Waterloo at Grosvenor, Old North (OSM: highway=stop, stop=all): from the west sidewalk of the south leg, so the
+            // northbound STOP sign on the right faces the camera; crosswalks about 10 m out on every leg
+            new(0, OldNorth.Ahead(GridS, 28).Ahead(GridW, 6).Up(1.6f), OldNorth.Ahead(GridW, 1).Up(1.4f), 36),
+            new(3.9, OldNorth.Ahead(GridS, 26).Ahead(GridW, 6).Up(1.6f), OldNorth.Ahead(GridW, 1).Up(1.4f), 36),
         ]) with
         {
             Supers = [new(0.3, 3.3, "ALL-WAY STOP · OLD NORTH · 12:30")],
-            // from the north-east corner the camera sees the box and the south and west legs (two-lane roads, OSM):
-            // the car first at the south line goes, the one at the west line waits its turn, a third rolls up behind
+            // the car first at the south line goes, the one facing it from the north goes next, the one at the west line
+            // waits its turn, a fourth rolls up behind the first (two-lane roads, OSM)
             Cast =
             [
-                Waiting(OldNorth, GridN, -8, 1.75f, OldPrius, 2.6, 0.35f, 0f, 91),
-                Waiting(OldNorth, GridE, -8, 1.75f, Yaris, 4.6, 0.3f, 0f, 92),
-                Arriving(OldNorth, GridN, -45, 1.75f, Prius, 0.2f, 4.0, 93),
+                Waiting(OldNorth, GridN, -13, 1.75f, OldPrius, 2.6, 0.35f, 0f, 91),
+                Waiting(OldNorth, GridE, -14, 1.75f, Yaris, 4.6, 0.3f, 0f, 92),
+                Waiting(OldNorth, GridS, -13, 1.75f, Pickup, 3.8, 0.3f, 0f, 94),
+                Arriving(OldNorth, GridN, -50, 1.75f, Prius, 0.2f, 4.0, 93),
             ],
         },
 

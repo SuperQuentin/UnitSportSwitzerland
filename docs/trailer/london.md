@@ -46,9 +46,9 @@ Bars, the time in the film, the hour in Toronto, then the camera and what reads 
 4. **The Forks** · bars 8–9 · 10:00. Low (30 m) over the water where the branches meet. *THE FORKS OF THE THAMES · 10:00*.
 5. **Downtown** · bars 10–11 · 10:20. Dundas St eastward from Richmond at a walker's eye, the far-side signal heads
    on their mast arms, a scripted car each way and four walkers on the sidewalks. *DOWNTOWN · DUNDAS ST · 10:20*.
-6. **LTC** · bars 12–13 · 10:36. Dundas at Adelaide from the corner: a scripted LTC 2 (*2B Bonaventure via
-   Dundas*, the line's GTFS colour) comes in from the left as the roll starts, crosses Adelaide and slows for the
-   far-side stop; a car each way, walkers at the corners. *LONDON TRANSIT · DUNDAS ST AT ADELAIDE*.
+6. **LTC** · bars 12–13 · 10:36. Dundas at Adelaide from the corner: a scripted LTC 2 (*2B Natural Science via
+   Dundas*, the line's GTFS colour) comes toward the camera down Dundas westbound, slowing for Adelaide, its front sign
+   in a front three-quarter view; cars eastbound, walkers at the corners. *LONDON TRANSIT · DUNDAS ST AT ADELAIDE*.
 
 The street shots script who is in them (`Shot.Cast`, `Shot.Coaches`): the traffic spawns its cars 180 m and its buses
 300 m from the camera, so ambient traffic alone leaves a 4 s street shot nearly empty. (The ambient walkers do come:
@@ -62,8 +62,10 @@ director along a straight line (`Coach`).
 8. **Right on red** · bars 17–18 · 11:30. Adelaide at Kipps from the corner at eye height, aimed at the mouth of
    Kipps Lane: a car stands at Kipps' line, then turns right onto Adelaide's kerb lane while Adelaide's traffic
    passes. *RIGHT ON RED*.
-9. **All-way stop** · bars 19–20 · 12:30. Waterloo at Grosvenor from the corner: the four STOP / ALL-WAY signs,
-   cars stopping and going in turn: the car at the south line goes, the one at the west line waits, a third rolls up.
+9. **All-way stop** · bars 19–20 · 12:30. Waterloo at Grosvenor from the south leg's sidewalk, the northbound STOP sign
+   facing the camera,
+   cars stopping and going in turn: the car at the south line goes, then the one facing it from the north, the one at
+   the west line waits, a fourth rolls up.
    *ALL-WAY STOP · OLD NORTH · 12:30*.
 10. **Old North** · bars 21–22 · 13:00. A dolly up Waterloo St, looking west at the brick houses and their porches.
     *OLD NORTH*.
