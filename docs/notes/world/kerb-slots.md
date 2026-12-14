@@ -33,7 +33,7 @@ var lamps = slots.Take(new SlotRequest(SlotKind.Lamp, 30)
     SpacingFor = StreetLamps.SpacingFor,         // by settlement class; 0 = none there (open country, hamlets)
     Sides = SlotSides.Staggered, FromKerb = 0.6f, JunctionClear = 3,
 });                                              // the game's own: StreetLamps.Request(wide, chainWidths)
-var trees = slots.Take(new SlotRequest(SlotKind.Tree, 12) { Radius = 1.2f, NeedsSidewalk = true });
+var trees = slots.Take(StreetTreeLayout.Request(lines));          // S5's real request (#2289): world/street-trees
 var racks = slots.Take(new SlotRequest(SlotKind.BikeRack, 40) { Radius = 1.0f, NeedsSidewalk = true });
 ```
 
@@ -99,6 +99,14 @@ The caller adds what the road tile does not know:
 
 `IsClear(x, z, r)` and `NearJunction(x, z, clear)` answer the same questions for a caller's own
 placement (old-town brackets, a fountain on a square).
+
+`Nearest(x, z, reach)` (#2289) places a point against its nearest kerb line. It gives a `KerbPlace`: the
+line, the station, the kerb point there, and `Across`, how far out from the kerb the point stands
+(negative: on the carriageway). `OnSidewalk`, `SidewalkY` and `At(across)` answer the rest. S5 uses it to
+put mapped trees on the sidewalk and to find the kerb facing across a median.
+
+**Order in the game** (`StreetLightPlan.Plan`): old-town cables and arms, kerb lamps, then the street
+trees (OSM and the tile's trees blocked, kerb fill, medians). S6's furniture comes after the trees.
 
 ## Kerb lines
 
