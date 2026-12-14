@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # #2228 (Ontario P5b): the Ontario junction course and its driving-rule checks, end to end.
 #   tools/ontario-course.sh [OUT]            (OUT: where the course, its JSON and the logs go; default test_output/ontario-course)
-#   STAGES="build sim game" (default all); GAMES="allway-ontario rtor-ontario rtor-swiss ban-ontario" (default all); SIM_MINUTES=10;
+#   STAGES="build sim game" (default all); GAMES="allway-ontario rtor-ontario rtor-swiss ban-ontario arrows-j8" (default all); SIM_MINUTES=10;
 #   GAME_SECONDS=240
 # build: RoadGen builds tools/RoadGen/Design/examples/ontario-junctions.json (rules "ontario": two all-way stops, a tagged and an
 #        inferred two-way stop, a first-to-arrive four-way, two lit junctions with right on red, a one-way pair with left on red),
 #        car endpoints at its dead ends (tools/traffic-web/dead-end-endpoints.ts), the region's JSON export;
 # sim:   the web sim (tools/traffic-web/sim-check.ts) under Ontario's rules (stops, turn order, turns on red, no red run, no clash)
-#        and under Switzerland's (no turn on red);
+#        and under Switzerland's (no turn on red), with J8's protected and dark-arrow turns (#2265);
 # game:  --allwaycheck and --rtorcheck at the course's middle under --rules ontario (the tiles carry the design's planning, not
-#        its profile), --rtorcheck under Switzerland's, and --bancheck at J6 in its rush-hour ban (#2265), each through the guard.
+#        its profile), --rtorcheck under Switzerland's, and --bancheck at J6 in its rush-hour ban (#2265), --arrowcheck at J8 (#2265), each through the guard.
 # RoadGen is built outside the project (a build under it broke the game's debug trails): into $TMPDIR.
 set -u
 cd "$(dirname "$0")/.."
@@ -36,7 +36,7 @@ fi
 if has sim; then
   for rules in ontario switzerland; do
     # (#2265: from Monday 08:55, five minutes inside J6's rush-hour left ban, five after it lifts)
-    node tools/traffic-web/sim-check.ts "$JSON" --rules $rules --minutes "${SIM_MINUTES:-10}" --clock "Mo 08:55" --bans 1 > "$OUT/sim-$rules.log" 2>&1
+    node tools/traffic-web/sim-check.ts "$JSON" --rules $rules --minutes "${SIM_MINUTES:-10}" --clock "Mo 08:55" --bans 1 --arrows 1 > "$OUT/sim-$rules.log" 2>&1
     v=$(grep -a "RESULT" "$OUT/sim-$rules.log" | tail -1)
     echo "[course] sim ($rules): $(grep -aE "stop signs|turns on red|timed turn bans" "$OUT/sim-$rules.log" | tr '\n' ' ')"
     echo "[course] sim ($rules): $v"
@@ -56,7 +56,7 @@ if has game; then
       --traffic 80 --generated off --seconds "${GAME_SECONDS:-240}" --date 2027-07-15 "$@"
     local code=$?
     guard_unlock
-    echo "[course] $name: $(grep -a "turn junctions\|timed turn bans\|RESULT" "$OUT/$name.log" | tail -3 | tr '\n' ' ')"
+    echo "[course] $name: $(grep -a "turn junctions\|timed turn bans\|turn arrows\|RESULT" "$OUT/$name.log" | tail -3 | tr '\n' ' ')"
     [ $code -eq 0 ] || fails=$((fails + 1))
   }
   game allway-ontario --allwaycheck --rules ontario
@@ -65,6 +65,8 @@ if has game; then
   AT=2942500,1321500 game rtor-swiss --rtorcheck --rules switzerland
   # J6's rush-hour left ban (Mo-Fr 07:00-09:00 local): Thursday 14:00 Swiss summer time is 08:00 in Toronto (#2265)
   AT=2942500,1321500 game ban-ontario --bancheck --rules ontario --time 14
+  # J8's leading dual left (#2246): turns on the arrows' green, then on the dark arrows behind the ball's green (#2265)
+  AT=2941000,1322500 game arrows-j8 --arrowcheck --rules ontario
 fi
 
 [ $fails -eq 0 ] && echo "[course] RESULT: ok" || echo "[course] RESULT: FAILED ($fails)"

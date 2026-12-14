@@ -1681,6 +1681,15 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                 LinesCrossed++;
                 approach.GreenCrossings++;
                 if (car.WasAtRed) Discharged(approach, car.LaneIndex);
+                // (#2265) turn arrows: protected on a shared head's arrow or a BRT left's own head, permissive on a dark one; buses on their transit group
+                var crossedOn = site.Plan.Groups[car.Group];
+                if (crossedOn.Kind is SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow)
+                {
+                    if (aspect == SignalAspect.Off) DarkArrowTurns++;
+                    else if (crossedOn.OwnHead) OwnHeadTurns++;
+                    else ArrowTurns++;
+                }
+                else if (crossedOn.Kind == SignalGroupKind.Transit && crossedOn.Bus) TransitBusCrossings++;
             }
         }
         // its lane's line: a bike box in front of it keeps cars back
@@ -2395,6 +2404,11 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public int RedStops { get; private set; }
     public int AmberClears { get; private set; }
     public int LinesCrossed { get; private set; }
+    /// <summary>#2265: stop lines crossed on a shared head's turn arrow (green or amber), on a BRT left's own arrow head, on a dark arrow (permissive, giving way), and by buses on their transit group.</summary>
+    public int ArrowTurns { get; private set; }
+    public int OwnHeadTurns { get; private set; }
+    public int DarkArrowTurns { get; private set; }
+    public int TransitBusCrossings { get; private set; }
     public int PocketLefts { get; private set; }
     public int PermissiveWaits { get; private set; }
     public int RoomWaits { get; private set; }

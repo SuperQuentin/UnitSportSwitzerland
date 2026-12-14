@@ -80,7 +80,7 @@ public partial class TrafficProbe : Node
     /// </summary>
     public static (bool Requested, string? Shot) ParseArgs()
     {
-        foreach (var flag in (ReadOnlySpan<string>)["--allwaycheck", "--rtorcheck", "--bancheck"])
+        foreach (var flag in (ReadOnlySpan<string>)["--allwaycheck", "--rtorcheck", "--bancheck", "--arrowcheck"])
             if (CmdArgs.FlagWithShot(flag) is { Requested: true } rule) return rule;
         return CmdArgs.FlagWithShot("--trafficcheck");
     }
@@ -198,6 +198,19 @@ public partial class TrafficProbe : Node
             GD.Print($"[trafficcheck] pedestrian crossovers (#2228): {pxos} on a zebra, {unmatched} on none; cars stood {_traffic.PxoCarSeconds:F0} s at their yield lines");
         GD.Print($"[trafficcheck] timed turn bans (#2265) at local {_traffic.LocalNow():ddd HH:mm}: {_traffic.TimedBanTurns} choices turned another way, {_traffic.TimedBanReplans} plans dropped");
         if (CmdArgs.Has("--bancheck") && _traffic.TimedBanTurns == 0) modeFailure ??= "no car turned another way at a timed turn ban in force";
+        GD.Print($"[trafficcheck] turn arrows (#2265): {_traffic.ArrowTurns} turns on a shared head's arrow, {_traffic.OwnHeadTurns} on a BRT left's own head, "
+            + $"{_traffic.DarkArrowTurns} on a dark arrow (permissive, giving way); {_traffic.TransitBusCrossings} buses on their transit group");
+        // --arrowcheck: turns on a shared arrow's green and on a dark arrow; --arrowcheck-brt: on a BRT left's own head, and buses on their transit group
+        if (CmdArgs.Has("--arrowcheck"))
+        {
+            if (_traffic.ArrowTurns == 0) modeFailure ??= "no car turned on a turn arrow's green";
+            else if (_traffic.DarkArrowTurns == 0) modeFailure ??= "no car turned on a dark arrow";
+        }
+        if (CmdArgs.Has("--arrowcheck-brt"))
+        {
+            if (_traffic.OwnHeadTurns == 0) modeFailure ??= "no car turned on a BRT left's own arrow head";
+            else if (_traffic.TransitBusCrossings == 0) modeFailure ??= "no bus crossed on its transit group";
+        }
         if (CmdArgs.Has("--allwaycheck"))
         {
             var (twoWay, allWay, first) = _traffic.TurnSiteCounts;
