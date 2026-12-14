@@ -559,7 +559,7 @@ public partial class PhoneController : Node
         bool down = _pressed || RealClock.Now < _tapUntil;
         _touch = Mathf.MoveToward(_touch, down ? 1f : 0f, dt / 0.08f);
         p.PhonePointTip = hands && uv is { } at ? p.PhoneScreenToWorld(at, cover, Mathf.Lerp(Hover, Touching, _touch)) : null;
-        p.PhonePointDir = p.PhonePointTip != null ? p.PhoneFingerWay() : null;
+        p.PhonePointDir = p.PhonePointTip != null ? p.PhoneFingerWay(_stage == Stage.Open && p.PhoneShoulderOn) : null;
     }
 
     /// <summary>A key pressed what is selected: the finger taps it.</summary>
