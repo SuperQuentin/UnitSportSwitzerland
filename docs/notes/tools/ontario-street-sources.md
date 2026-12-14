@@ -21,16 +21,25 @@ unchanged: the Swiss test region builds byte-identical to `main` (all 31 `.road`
 ## Signals (Book 12): `SignalBuilder.Ontario.cs`, `TileRewriter.FarSide.cs`
 
 - `SignalPlan.FarSide` (style bit 128) and `OverheadKind.MastArm`; `SignalPoleColour.Galvanised`.
-- Primary heads over the lanes on a mast arm from the **far-right** corner, 12 m (15 preferred) to 55 m past the stop
-  line, a head per through lane over the 1/2-3/4 point of its receiving lane (s. 5.3). Clearance 4.5 m least, 5.0 m
-  desirable over lanes (we use 5.0); 2.75 m beside the road.
-- Secondary head on the **far-left** corner, 5-22 m from the primary; on the mast pole when the far-left has no room.
+- Heads over the lanes on a mast arm from the **far-right** corner, 12 m (15 preferred) to 55 m past the stop line (s. 5.3).
+  Clearance 4.5 m least, 5.0 m desirable over lanes (we use 5.0, to the lowest backplate of the arm's tallest stack).
+- **The user's heads (#2242, from the MTO Driver's Handbook "Traffic lights"; `docs/plans/ontario-london.md`)** override
+  Book 12's head per lane and far-left secondary: **two heads per approach**, hung over the road only (none on poles), over
+  the approach's lane halves (a lone lane: its two edges). A protected left is a **4th section under the left head's ball**
+  (left arrow, amber or green, dark otherwise: `SignalPlan.ArrowSection`), a right arrow likewise under the right head; no
+  separate turn heads. Kinds in `OverheadHead.Moves`: `NaHeadKind` (`LeftHead`, `RightHead`, `OwnLeft`, `Transit`); the groups
+  from #2246's `SignalPlan.HeadsOf`, so the cycle stays the plan's. Lamps are instance colours: the 4th section is an amber and
+  a green lens in one place, the lit one drawn over the dark one; NA arrows are lit on black in every colour (no masked disc).
+- **BRT (Highbury Ave N)**: the left lane's own 3-section left-arrow head (red, amber, green arrows), and over the centre bus
+  lane two ball heads 1.0 m apart on the transit group under a TRANSIT SIGNAL plaque (750 x 450 mm black-bordered white:
+  its size is not in Book 12, taken). The pair hangs higher by its plaque.
+- Viewer: Terrain > Traffic light > "Ontario heads, 2-5" (each MTO display held: `RoadProps(hold:)` stops the lamps) and "BRT".
 - 300 mm lenses; backboards: traffic yellow preferred, dark green or black by local policy (London: black), a 75 mm
   yellow retroreflective border (s. 4.6).
 - Pedestrian heads: bottom at 2.75 m or more; hand Portland orange, walker lunar white; countdown numerals 135 mm or more.
 - Push buttons at most 1.1 m high, within 1.5 m of the curb (APS).
-- RoadGen stats line "far-side mast arms (#2223)": arms, heads, corners shared, secondaries on the far-left, approaches out
-  of the 12-55 m range, lanes out of the 14 m arm's reach.
+- RoadGen stats line "far-side mast arms (#2223)": arms, heads, corners shared, BRT approaches with an own left head and
+  with a transit pair, approaches out of the 12-55 m range, heads out of the 14 m arm's reach.
 
 ## Markings (Book 11): `MarkingRules` (RoadGen `Meshing/`)
 

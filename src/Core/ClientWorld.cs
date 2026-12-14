@@ -153,9 +153,11 @@ public partial class ClientWorld : Node3D, IOriginContainer
         (() => Interiors.ShapedCheck.Requested, Interiors.ShapedCheck.Run),
         (() => Interiors.OutlineSurvey.Requested, Interiors.OutlineSurvey.Run),
         (() => Interiors.ShopSurvey.Requested, Interiors.ShopSurvey.Run),
+        (() => Interiors.ShopFrontSurvey.Requested, Interiors.ShopFrontSurvey.Run),
         (() => World.LaneQuery.Requested, World.LaneQuery.Run),
         (() => Terrain.Construction.ConstructionCheck.Requested, Terrain.Construction.ConstructionCheck.Run),
         (() => Terrain.Construction.PitSurvey.Requested, Terrain.Construction.PitSurvey.Run),
+        (() => Terrain.Village.VillageSurvey.Requested, Terrain.Village.VillageSurvey.Run),
         (() => Terrain.GroundCheck.Requested, Terrain.GroundCheck.Run),
         (() => Terrain.Stadiums.StadiumCheck.Requested, Terrain.Stadiums.StadiumCheck.Run),
         (() => Concert.ConcertCheck.Requested, Concert.ConcertCheck.Run),
@@ -384,6 +386,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new Interiors.IkeaProbe { Name = "IkeaProbe" });
             return;
         }
+        // what balconies and regional looks cost on real tiles (#2255): no world, no server
+        if (Terrain.BalconyCheck.ParseArgs())
+        {
+            MouseCapture.Disabled = true;
+            AddChild(new Terrain.BalconyCheck { Name = "BalconyCheck" });
+            return;
+        }
         // a house drawn on the web is the interior the game plans (#1186)
         if (Interiors.HouseLayoutCheck.Requested)
         {
@@ -532,12 +541,14 @@ public partial class ClientWorld : Node3D, IOriginContainer
         pierMaterial.SetShaderParameter("flicker", 0f);
         // far trees as billboards, before the first tile builds them
         var treeFarMaterial = StyleKit.Material(MaterialRole.TreeFar);
+        // the street lights (#2252): the prop material with lit lenses, and their pools of light
+        var streetLampMaterial = StreetLights.LampMaterial();
         StyleKit.TreeFarMaterial = StyleKit.TreeLod ? treeFarMaterial : null;
         AddChild(new CameraGlobal { Origin = origin });
 
         // Fog is a setting now (off by default: the far horizon is the point). Every world
         // material carries the uniforms, so the toggle just re-pushes two floats to each.
-        _worldMaterials = new[] { material, roadMaterial, buildingMaterial, treeMaterial, waterMaterial, treeFarMaterial, pierMaterial };
+        _worldMaterials = new[] { material, roadMaterial, buildingMaterial, treeMaterial, waterMaterial, treeFarMaterial, pierMaterial, streetLampMaterial };
         foreach (var m in _worldMaterials) FogUniforms.Apply(m);
         // a named handler, unsubscribed in _ExitTree: the event is static and outlives this world
         GameSettings.Changed += OnSettingsChanged;
@@ -584,6 +595,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // occlusion culling with the buildings round the camera as occluders (#553)
         _chunks.ApplyOcclusion();
         _chunks.PierMaterial = pierMaterial;
+        // the street lights (#2252); --streetlights off draws none (a before/after picture, a frame-time A/B), poles still collide
+        if (CmdArgs.Value("--streetlights") != "off")
+            _chunks.StreetLightMaterials = (streetLampMaterial, StreetLights.PoolMaterial());
         // the landings and jetties (#377) before the first tile builds: their piers ride in its build
         World.Landings.Use(await World.Landings.LoadAsync(_cache));
         if (fallback != null) _chunks.UseFallback(fallback, _cache.Invalidate);
@@ -830,6 +844,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.BankSigns(_chunks));
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueSigns(Ground!));   // neon over every venue (#1232)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueFronts(_chunks));   // glazed fronts of shop units and venues (#1292)
+        if (Systems.On(Systems.Interiors)) AddChild(new Interiors.ShopFronts(_chunks!.Ground));   // shop signs, awnings and goods on the fronts (#2261): the tiles VenueFronts dresses
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueTerraces(Ground!, WorldSource!));   // tables out front (#1243)
         // the IKEA totem out by the road (#501), the same tile hook as the door signs
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.IkeaPylon(_chunks));

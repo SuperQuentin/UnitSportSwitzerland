@@ -87,6 +87,21 @@ public readonly record struct DoorSpot(int Index, Vector3 Position, Vector3 Outw
     public float FrontTop { get; init; }
 
     /// <summary>
+    /// What the shop behind this door's glazed front is (#2261, <see cref="StreetShops"/>): its sign, its awning and what stands
+    /// outside. <see cref="ShopFrontKind.None"/> on every door with no shop front (a venue's door shows the venue). Not part of its key.
+    /// </summary>
+    public ShopFrontKind Front { get; init; }
+
+    /// <summary>
+    /// What kind of place the door stands in (<see cref="StreetShops.PlaceAt"/>, S1's stand-in): an old town's shops hang projecting
+    /// signs and its houses flags (#2278, street life S8). Set on every door <c>ComputeDoors</c> gives a footprint; not part of its key.
+    /// </summary>
+    public SettlementClass Place { get; init; }
+
+    /// <summary>The top of the door's building, m, as <see cref="Position"/>'s Y: what a flag or a sign on its facade stays under. 0 where unknown.</summary>
+    public float BuildingTop { get; init; }
+
+    /// <summary>
     /// Storeys above its building's ground floor the door opens onto (#827): a site office's upper
     /// container, off its walkway. 0, the ground floor, on every other door. Not part of its key.
     /// </summary>
@@ -114,6 +129,12 @@ public sealed record Footprint(
 
     /// <summary>The shop the region's map names in this building (#2229, <see cref="ShopPoints"/>); None where it names none.</summary>
     public Loot.ShopType OsmShop { get; init; }
+
+    /// <summary>
+    /// A block of flats whose ground floor is shop units (#2261, <see cref="StreetShops.GroundShops"/>): it faces a street of a town
+    /// centre or holds a mapped shop, so it is planned as shops under flats (<see cref="BuildingType.MixedUse"/>).
+    /// </summary>
+    public bool GroundShops { get; init; }
 
     /// <summary>Every door of the building, the main one first.</summary>
     public IEnumerable<DoorSpot> Doors => Extra.Count == 0 ? [Door] : Extra.Prepend(Door);
@@ -348,10 +369,13 @@ public static class BuildingFootprint
             {
                 Kind = kind, Bank = fp != null && IsBank(fp), Shop = shop, Venue = venue,
                 Top = types.VenueOf(i) >= 0 ? tile.Buildings[i].MaxY : 0f,
+                Place = fp != null ? StreetShops.PlaceAt(tile, fp.Door.Position.X, fp.Door.Position.Z) : default,
+                BuildingTop = tile.Buildings[i].MaxY,
                 WholeHall = Venues.Planned(Venues.HallOf(types, i)) && Venues.WholeBuilding(tile.Buildings[i]),
             });
             if (fp == null) continue;
-            foreach (var extra in fp.Extra) doors.Add(extra with { Kind = kind });
+            foreach (var extra in fp.Extra)
+                doors.Add(extra with { Kind = kind, Place = StreetShops.PlaceAt(tile, extra.Position.X, extra.Position.Z), BuildingTop = tile.Buildings[i].MaxY });
         }
         return doors.ToArray();
     }
@@ -934,6 +958,9 @@ public static class BuildingFootprint
             OsmShop = map.OsmShopOf(index),
         };
 
+        // ---- shops on the ground floor (#2261): shop units under flats, or a glazed front round a shop's main door ----------
+        if (found && door.Width > 0 && main != null) built = ShopGround(tile, index, map, built, main, extras, roads.Streets);
+
         // ---- doors of their own (#1292): each shop unit's and each dining venue's -------------------
         if (!found || door.Width <= 0) return built;
         float GroundOf(Vector2 xz) => grid != null
@@ -941,6 +968,58 @@ public static class BuildingFootprint
             : b.MinY + 0.8f;
         var own = OwnDoors(tile, index, map, built, ranked, Covered, Under, Courtyard, GroundOf, box.Eave, d => Settle(d, out _));
         return own.Count == 0 ? built : built with { Extra = extras.Concat(own).ToList() };
+    }
+
+    /// <summary>
+    /// A building's ground floor as a town's street sees it (#2261, <see cref="StreetShops"/>): a block of flats facing a town
+    /// centre's street (or holding a mapped shop) is planned as shops under flats (<see cref="Footprint.GroundShops"/>; its units get
+    /// their doors in <see cref="OwnDoors"/>); a shop, a bank or a house holding a mapped shop gets a glazed front round its main
+    /// door, as wide as five bays where its wall holds them. Not a landmark, a hall venue, a building holding dining venues (their
+    /// own fronts), an industrial site, a church or a shed.
+    /// </summary>
+    private static Footprint ShopGround(BuildingTile tile, int index, BuildingTypeMap map, Footprint fp, Cand main,
+        List<DoorSpot> extras, RoadPoints streets)
+    {
+        var b = tile.Buildings[index];
+        if (map.TypeOf(index) != BuildingType.None || map.VenueOf(index) >= 0 || map.DiningOf(index).Count > 0
+            || b.Kind is not (BuildingKind.House or BuildingKind.Apartment or BuildingKind.Commercial or BuildingKind.Other)
+            || BuildingTypes.SiteFor(fp.Key.ToString(), b.Kind, fp.Width, fp.Depth, b.MaxY - b.MinY) != BuildingType.None)
+        {
+            if (StreetShops.Why != null) StreetShops.Tell(fp.Key.ToString(), $"{b.Kind}, typed {map.TypeOf(index)}, venue {map.VenueOf(index)}: not a shop candidate", false);
+            return fp;
+        }
+        var d = fp.Door;
+        var at = new Vector2(d.Position.X, d.Position.Z);
+        var street = streets.NearestStreet(at, 40f);
+        var (storeyH, storeys) = InteriorGenerator.Storeys(b);
+        string key = fp.Key.ToString();
+        bool bank = IsBank(fp);
+        var block = GarageRule.BlockType(key, fp.Width * fp.Depth, b.Kind, storeys, bank);
+        if (block == BuildingType.Apartments)
+            return StreetShops.GroundShops(tile, index, at, street, key) ? fp with { GroundShops = true } : fp;
+        if (block != BuildingType.None) { if (StreetShops.Why != null) StreetShops.Tell(key, $"{b.Kind}, {storeys} storeys: a {block} block", false); return fp; }
+
+        var shop = ShopOf(fp, Loot.ShopTables.IsRural(tile.Buildings.Count));
+        bool sells = shop is not (Loot.ShopType.None or Loot.ShopType.Garage or Loot.ShopType.FarmCoop or Loot.ShopType.Ikea);
+        if (!StreetShops.MainFront(tile, index, at, street, sells || bank)) return fp;
+        float glassTop = Math.Min(VenueFront.Top, storeyH - InteriorGenerator.Slab - 0.3f);
+        if (glassTop < Math.Max(DoorBudget.ServiceHeight, d.Height) + 0.3f) return fp;
+        // five bays round the door where the wall holds them, cut short of every other door on it
+        var t = new Vector2(-main.Normal.Y, main.Normal.X);
+        float s = t.Dot(at);
+        float span = Math.Min(d.Width + 4 * VenueFront.Bay, 2 * Math.Min(s - main.S0, main.S1 - s) - 0.2f);
+        foreach (var q in extras)
+        {
+            var qp = new Vector2(q.Position.X, q.Position.Z);
+            if (Math.Abs(main.Normal.Dot(qp) - main.Offset) > 0.5f || new Vector2(q.Outward.X, q.Outward.Z).Dot(main.Normal) < 0.9f) continue;
+            span = Math.Min(span, 2 * (Math.Abs(t.Dot(qp) - s) - q.Width / 2 - 0.3f));
+        }
+        if (span < VenueFront.MinSpan) return fp;
+        var place = StreetShops.PlaceAt(tile, at.X, at.Y);
+        var kind = StreetShops.Assign(tile, index, [at], [key + "|0"])[0];
+        if (StreetShops.HeldBy(tile, index).Count == 0)
+            kind = bank ? ShopFrontKind.Bank : StreetShops.FrontOfPlayShop(shop, place, key) is var k && k != ShopFrontKind.None ? k : kind;
+        return fp with { Door = d with { Span = span, FrontTop = glassTop, Front = StreetShops.Localise(kind, place) } };
     }
 
     /// <summary>Time spent asking the apartment planner for a block's units (#1292), Stopwatch ticks, for <c>--shopsurvey</c>.</summary>
@@ -1069,6 +1148,14 @@ public static class BuildingFootprint
                             < new Vector2(extra[best].Position.X, extra[best].Position.Z).DistanceSquaredTo(p)))
                         best = i;
                 if (best >= 0) extra[best] = extra[best] with { Venue = vi + 1 };
+            }
+            // what each glazed unit no venue took sells (#2261): the mapped shops first, the place's mix for the rest
+            var free = Enumerable.Range(0, extra.Count).Where(i => extra[i].Venue == 0 && extra[i].Span > 0).ToList();
+            if (free.Count > 0)
+            {
+                var kinds = StreetShops.Assign(tile, index, free.Select(i => new Vector2(extra[i].Position.X, extra[i].Position.Z)).ToList(),
+                    free.Select(i => $"{fp.Key}|{extra[i].Slot}").ToList());
+                for (int k = 0; k < free.Count; k++) extra[free[k]] = extra[free[k]] with { Front = kinds[k] };
             }
             return extra;
         }
@@ -1302,7 +1389,7 @@ public static class BuildingFootprint
     private sealed class RoadPoints
     {
         private const float Cell = 20f;
-        private readonly Dictionary<(int, int), List<Vector2>> _cells = new();
+        private readonly Dictionary<(int, int), List<(Vector2 P, RoadClass C)>> _cells = new();
 
         /// <summary>The streets' and motorways' centrelines, for a garage door's road link (#558); empty in the paths index.</summary>
         public readonly List<GarageLink.Road> Roads = new();
@@ -1330,7 +1417,7 @@ public static class BuildingFootprint
                     var p = new Vector2(s.Points[i * 3], s.Points[i * 3 + 2]);
                     var k = ((int)MathF.Floor(p.X / Cell), (int)MathF.Floor(p.Y / Cell));
                     if (!r._cells.TryGetValue(k, out var list)) r._cells[k] = list = new();
-                    list.Add(p);
+                    list.Add((p, s.Class));
                 }
             }
             return r;
@@ -1346,12 +1433,31 @@ public static class BuildingFootprint
             for (int x = cx - span; x <= cx + span; x++)
                 for (int z = cz - span; z <= cz + span; z++)
                     if (_cells.TryGetValue((x, z), out var list))
-                        foreach (var p in list)
+                        foreach (var (p, _) in list)
                         {
                             float d = p.DistanceSquaredTo(at);
                             if (d < bestD) { bestD = d; best = p; }
                         }
             return best;
+        }
+
+        /// <summary>The nearest street vertex's distance and class within <paramref name="reach"/> (#2261), or null.</summary>
+        public StreetShops.Street? NearestStreet(Vector2 at, float reach)
+        {
+            if (_cells.Count == 0) return null;
+            int span = (int)MathF.Ceiling(reach / Cell);
+            int cx = (int)MathF.Floor(at.X / Cell), cz = (int)MathF.Floor(at.Y / Cell);
+            StreetShops.Street? best = null;
+            float bestD = reach * reach;
+            for (int x = cx - span; x <= cx + span; x++)
+                for (int z = cz - span; z <= cz + span; z++)
+                    if (_cells.TryGetValue((x, z), out var list))
+                        foreach (var (p, c) in list)
+                        {
+                            float d = p.DistanceSquaredTo(at);
+                            if (d < bestD) { bestD = d; best = new StreetShops.Street(0, c); }
+                        }
+            return best is { } s ? s with { Distance = MathF.Sqrt(bestD) } : null;
         }
     }
 }

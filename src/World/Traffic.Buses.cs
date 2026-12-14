@@ -99,6 +99,9 @@ public partial class Traffic
 
     private const int BusMost = 40;
 
+    /// <summary>#2251: at most this many of a line set's vehicles spawned in one of its once-a-second passes (each builds a model and its signs).</summary>
+    private const int LineSpawnsPerTick = 4;
+
     /// <summary>
     /// One mode's timetabled lines as the traffic runs them (#2064 the buses on the road graph, #2070 the trams on the tram graph):
     /// the lines mapped onto the graph in use, the mapping under way, the vehicles running trips, the trips live and done, and the
@@ -486,9 +489,29 @@ public partial class Traffic
         // on, leg by leg: of the ways on, the one that follows the route
         var leg = behind.Legs[^1];
         var options = new List<(LaneEdge Edge, bool Forward)>();
+        // (#2251) where the map last got on along the route: its table's length, its legs and ways then, the lane metres there
+        int tableAtProgress = map.TableLine.Count, legsAtProgress = map.Legs.Count, waysAtProgress = 0;
+        float laneAtProgress = lane, wayMetresAtProgress = 0f;
         for (int guard = 0; guard < 20000; guard++)
         {
             if (map.TableLine.Count > 0 && map.TableLine[^1] >= at[^1] - 1f) break;
+            if (map.TableLine.Count > tableAtProgress)
+                (tableAtProgress, legsAtProgress, waysAtProgress, laneAtProgress, wayMetresAtProgress)
+                    = (map.TableLine.Count, map.Legs.Count, map.Ways.Count, lane, map.WayMetres);
+            else if (lane - laneAtProgress > BusCircleMost)
+            {
+                // ways that each follow the route a little but never on along it (a loop of streets round a campus beside the
+                // route's own loop: 20,000 legs and 2 s a line in London): the piece ends where it last got on, as at a gap
+                var back = leg.Forward ? leg.Edge.Points[^1] : leg.Edge.Points[0];
+                map.Legs.RemoveRange(legsAtProgress, map.Legs.Count - legsAtProgress);
+                map.LegStart.RemoveRange(legsAtProgress, map.LegStart.Count - legsAtProgress);
+                map.Ways.RemoveRange(waysAtProgress, map.Ways.Count - waysAtProgress);
+                map.WayMetres = wayMetresAtProgress;
+                map.StoppedAt = back;
+                map.Stopped = $"at {map.TableLine[^1]:F0} m along: {lane - laneAtProgress:F0} m of roads that never got on along the route";
+                stoppedAt = cursor;
+                break;
+            }
             BusOnward(roads, leg, options, tram);
             (LaneEdge, bool)? pick = null, busPick = null;
             float least = BusMapStray, closest = float.MaxValue, busLeast = BusMapStray;
@@ -579,6 +602,12 @@ public partial class Traffic
 
     /// <summary>A bus way runs at most this far along the route before a road takes it up again (m); else the line's piece ends.</summary>
     private const float BusWayMost = 2000f;
+
+    /// <summary>
+    /// #2251: a map that drives this far (m) without getting on along its route ends its piece where it last did. Every leg that
+    /// follows the route adds to the table within its own length; a bus way is at most <see cref="BusWayMost"/>, and adds as it goes.
+    /// </summary>
+    private const float BusCircleMost = 1000f;
 
     /// <summary>
     /// The road that takes the route up again past <paramref name="lineAt"/> line metres: the first route point from there on with a
@@ -775,12 +804,15 @@ public partial class Traffic
         // trips long finished are forgotten
         if (set.Done.Count > 0)
             foreach (var key in set.Done.Where(kv => now - kv.Value > 7200).Select(kv => kv.Key).ToList()) set.Done.Remove(key);
+        int before = list.Count;
         foreach (var map in set.Maps)
         {
             map.Line.Timetable.Running(now, _busRuns);
             foreach (var run in _busRuns)
             {
                 if (list.Count >= BusMost) return;
+                // (#2251) a few a second: London's first second put 40 buses' models and signs in one physics frame (1.4 s)
+                if (list.Count - before >= LineSpawnsPerTick) return;
                 // its service by the sky's hour at its start (#2064, the user's decision): none at night's end, every other trip at night
                 if (!BusService.Runs(run.Trip, BusLocalHourAt(map.Line.Timetable.ArriveAt(run, 0), map.Line))) continue;
                 long key = BusKey(map, run);

@@ -6,16 +6,27 @@
 #                                      at least 3 GB; 32 GB: about 22 GB)
 #   guard_lock [max_wait_s] [max_hold_s]  take a slot of the machine-wide heavy-run lock (GUARD_SLOTS of them,
 #                                      #1008), queueing when all are held; sets GUARD_SLOT (0..);
-#                                      max_hold_s (default 3600) is how long you may keep it
+#                                      max_hold_s (default 3600) is how long you may keep it. First come,
+#                                      first served (#2280): see "Queue" below. A slot a parent process
+#                                      holds counts as held: the call returns at once and owns nothing
 #   guard_unlock                       release it (put it in your EXIT trap)
-#   guard_status                       who holds the lock, since when, last heartbeat
+#   guard_status                       who holds the lock, since when, last heartbeat, then the queue in order
+#                                      (also `bash tools/lib/guard.sh status`)
+# Queue (#2280): a waiter drops a ticket, $GUARD_QUEUE_DIR/<20-digit ns time>-<pid> (its info; its mtime is the
+# waiter's heartbeat, touched on every 2 s poll), and takes a free slot only when fewer live tickets are older
+# than its own than there are free slots. A ticket whose PID is gone or whose mtime is older than GUARD_STALE s
+# is removed by the next waiter that looks. A holder that releases and calls guard_lock again gets a new ticket,
+# behind everyone already waiting. Waiters still running the code from before (sourced before the change) leave
+# no ticket and race for a free slot as they always did; nothing they leave needs handling.
 # A lock is taken over as stale, without waiting, when its owner's PID is gone, when its heartbeat
 # (touched every GUARD_BEAT s by a helper that dies with the owner) is older than GUARD_STALE s,
 # or when it has been held longer than the owner's max_hold_s + 120 s.
 #   guard_run <timeout_s> <log> cmd... run cmd with its output in log; kill its process tree,
 #                                      and only that, if it overruns (124) or if free RAM falls under
 #                                      GUARD_MIN_FREE_MB, or if cmd's own memory passes GUARD_MAX_MB
-#                                      (137). Otherwise returns cmd's exit code.
+#                                      (137). Otherwise returns cmd's exit code. Holding a slot, its first
+#                                      run of the hold waits up to GUARD_NEED_WAIT (600) s for GUARD_NEED_MB
+#                                      (4000) free before it starts, the slot kept; else 75, nothing started
 #   guard_test_userdata <dir>          the Godots started after it get a fresh, quiet user:// in <dir> (#1378):
 #                                      APPDATA / XDG_DATA_HOME exported; on macOS prefix the Godot run with
 #                                      ${GUARD_GODOT_ENV[@]+"${GUARD_GODOT_ENV[@]}"} (HOME, never exported)
@@ -59,6 +70,10 @@ if [ -z "${GUARD_SLOTS:-}" ]; then
 fi
 GUARD_SLOT=${GUARD_SLOT:-0}
 _guard_slot_dir() { if [ "$1" = 0 ]; then echo "$_guard_lock_base"; else echo "$_guard_lock_base.$1"; fi; }
+# the waiters' tickets (#2280): $TEMP/unitsport-heavy.queue beside $TEMP/unitsport-heavy.lock
+GUARD_QUEUE_DIR=${GUARD_QUEUE_DIR:-${_guard_lock_base%.lock}.queue}
+# the most an auto lock may hold (#2280): 2700 s, the agreed slot per stage; GUARD_AUTO_HOLD only lowers it
+GUARD_AUTO_HOLD_CAP=2700
 GUARD_POLL=${GUARD_POLL:-10}
 GUARD_BEAT=${GUARD_BEAT:-10}
 GUARD_STALE=${GUARD_STALE:-45}
@@ -183,7 +198,7 @@ _guard_mtime() {
 }
 
 _guard_drop_lock() {
-  rm -f "$GUARD_LOCK_DIR/pid" "$GUARD_LOCK_DIR/info" "$GUARD_LOCK_DIR/beat"
+  rm -f "$GUARD_LOCK_DIR/pid" "$GUARD_LOCK_DIR/info" "$GUARD_LOCK_DIR/beat" "$GUARD_LOCK_DIR/ram"
   rmdir "$GUARD_LOCK_DIR" 2>/dev/null
 }
 
@@ -222,7 +237,94 @@ guard_status() {
   done
   GUARD_LOCK_DIR=$keep
   [ "$held" = 0 ] && echo "[guard] lock free ($GUARD_SLOTS slots)"
+  _guard_queue_status "$now"
   return 0
+}
+
+# the queue in ticket order, oldest first; a dead or stale ticket is shown as such (the next waiter removes it)
+_guard_queue_status() {
+  local now=$1 f name pid n=0 queued what note
+  for f in "$GUARD_QUEUE_DIR"/*; do
+    [ -f "$f" ] || continue
+    n=$(( n + 1 )); name=${f##*/}; pid=${name##*-}
+    queued=$(sed -n 's/^queued=//p' "$f" 2>/dev/null); what=$(sed -n 's/^what=//p' "$f" 2>/dev/null)
+    note=
+    if ! kill -0 "$pid" 2>/dev/null; then note=" (DEAD: its PID is gone)"
+    elif [ $(( now - $(_guard_mtime "$f") )) -gt "$GUARD_STALE" ]; then note=" (STALE: no poll for $(( now - $(_guard_mtime "$f") ))s)"; fi
+    echo "[guard] queue $n: PID $pid ($what), waiting $(( now - ${queued:-$now} ))s$note"
+  done
+  [ "$n" = 0 ] && echo "[guard] queue empty"
+  return 0
+}
+
+# the parent of PID $1 into _guard_ppid_of: Git Bash's /proc/<pid>/ppid, Linux's /proc/<pid>/stat, else ps
+_guard_ppid_into() {
+  local s=
+  _guard_ppid_of=
+  if [ -r "/proc/$1/ppid" ]; then read -r _guard_ppid_of < "/proc/$1/ppid" 2>/dev/null
+  elif [ -r "/proc/$1/stat" ]; then
+    read -r s < "/proc/$1/stat" 2>/dev/null
+    s=${s##*) }; _guard_ppid_of=${s#* }; _guard_ppid_of=${_guard_ppid_of%% *}
+  else _guard_ppid_of=$(ps -o ppid= -p "$1" 2>/dev/null | tr -dc '0-9'); fi
+  case $_guard_ppid_of in ''|*[!0-9]*) _guard_ppid_of=0 ;; esac
+}
+
+# Re-entrance (#2280): true, with GUARD_SLOT and GUARD_LOCK_DIR on that slot, when a live slot is owned by this
+# process or one of its ancestors: a script holding the lock that runs tools/refshots.sh or tools/test.sh (which
+# lock by themselves) waited on itself before, 53 slot minutes on Dec 13 2026. The walk follows the parent chain
+# as this shell sees it; a native Windows process between the two (python, PowerShell) ends the chain there.
+_guard_held_above() {
+  local p=${BASHPID:-$(exec sh -c 'echo $PPID')} chain=" " n=0 s pid keep=$GUARD_LOCK_DIR
+  while [ "${p:-0}" -gt 1 ] && [ "$n" -lt 64 ]; do
+    chain="$chain$p "; _guard_ppid_into "$p"; p=$_guard_ppid_of; n=$(( n + 1 ))
+  done
+  for (( s = 0; s < GUARD_SLOTS; s++ )); do
+    GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
+    pid=$(_guard_lock_pid)
+    if [ -n "$pid" ] && [[ $chain == *" $pid "* ]] && [ -z "$(_guard_stale_reason)" ]; then GUARD_SLOT=$s; return 0; fi
+  done
+  GUARD_LOCK_DIR=$keep
+  return 1
+}
+
+# a new ticket for this waiter, at the back of the queue: _guard_ticket. $1 what, $2 max_hold
+_guard_ticket=
+_guard_ticket_new() {
+  local ns me=${BASHPID:-$(exec sh -c 'echo $PPID')}
+  ns=$(date +%s%N 2>/dev/null)
+  case $ns in ''|*[!0-9]*) ns=$(date +%s)000000000 ;; esac   # macOS's date has no %N
+  mkdir -p "$GUARD_QUEUE_DIR" 2>/dev/null
+  _guard_ticket=$GUARD_QUEUE_DIR/$(printf '%020d' "$ns")-$me
+  printf 'pid=%s\nqueued=%s\nmax_hold=%s\nwhat=%s\n' "$me" "$(date +%s)" "$2" "$1" > "$_guard_ticket"
+}
+
+_guard_ticket_drop() { [ -n "$_guard_ticket" ] && rm -f "$_guard_ticket"; _guard_ticket=; }
+
+# one poll of the queue: touches our ticket (re-made at the back if a waiter judged it stale and removed it),
+# removes dead and stale ones, and is true when our turn has come: fewer live tickets ahead than free slots.
+# $1 what, $2 max_hold (for a re-made ticket)
+_guard_my_turn() {
+  local f name pid now ahead=0 free=0 s keep=$GUARD_LOCK_DIR mine=${_guard_ticket##*/}
+  [ -f "$_guard_ticket" ] && touch "$_guard_ticket" 2>/dev/null || { _guard_ticket_new "$1" "$2"; mine=${_guard_ticket##*/}; }
+  now=$(date +%s)
+  for f in "$GUARD_QUEUE_DIR"/*; do
+    [ -f "$f" ] || continue
+    name=${f##*/}
+    [ "$name" = "$mine" ] && continue
+    pid=${name##*-}
+    if ! kill -0 "$pid" 2>/dev/null || [ $(( now - $(_guard_mtime "$f") )) -gt "$GUARD_STALE" ]; then
+      echo "[guard] queue: removing the ticket of PID $pid (gone, or no poll for over ${GUARD_STALE}s)" >&2
+      rm -f "$f"; continue
+    fi
+    [[ $name < $mine ]] && ahead=$(( ahead + 1 ))
+  done
+  [ "$ahead" -ge "$GUARD_SLOTS" ] && return 1
+  for (( s = 0; s < GUARD_SLOTS; s++ )); do
+    GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
+    { [ ! -d "$GUARD_LOCK_DIR" ] || [ -n "$(_guard_stale_reason)" ]; } && free=$(( free + 1 ))
+  done
+  GUARD_LOCK_DIR=$keep
+  [ "$ahead" -lt "$free" ]
 }
 
 # takes slot dir $GUARD_LOCK_DIR if it is free, or stale (then taken over); true on success
@@ -246,21 +348,31 @@ _guard_self_pid() { if [ -n "${BASHPID:-}" ]; then echo "$BASHPID"; else sh -c '
 _guard_my_pid=
 
 guard_lock() {
-  local max=${1:-3600} hold=${2:-3600} waited=0 s
+  local max=${1:-3600} hold=${2:-3600} waited=0 s what=${GUARD_WHAT:-$0 $*}
+  if _guard_held_above; then
+    export GUARD_SLOT GUARD_LOCK_HELD=${GUARD_LOCK_HELD:-nested}
+    echo "[guard] heavy-run slot $GUARD_SLOT is held by PID $(_guard_lock_pid), a parent of this one: running under it" >&2
+    return 0
+  fi
+  _guard_ticket_new "$what" "$hold"
   while :; do
-    # the first free slot, slot 0 first: a lone run keeps today's lock and ports
-    for (( s = 0; s < GUARD_SLOTS; s++ )); do
-      GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
-      _guard_take_slot && break 2
-    done
+    # our turn: the first free slot, slot 0 first (a lone run keeps today's lock and ports)
+    if _guard_my_turn "$what" "$hold"; then
+      for (( s = 0; s < GUARD_SLOTS; s++ )); do
+        GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
+        _guard_take_slot && break 2
+      done
+    fi
     GUARD_LOCK_DIR=$_guard_lock_base
     if [ "$waited" -ge "$max" ]; then
       echo "[guard] all $GUARD_SLOTS heavy-run slots still held after ${waited}s: $(guard_status | head -1)" >&2
+      _guard_ticket_drop
       return 1
     fi
     [ $(( waited % 120 )) -eq 0 ] && guard_status >&2
     sleep 2; waited=$(( waited + 2 ))
   done
+  _guard_ticket_drop
   GUARD_SLOT=$s
   export GUARD_SLOT
   _guard_self_pid > "$GUARD_LOCK_DIR/pid"
@@ -270,9 +382,14 @@ max_hold=%s
 what=%s
 ' "$(date +%s)" "$hold" "${GUARD_WHAT:-$0 $*}" > "$GUARD_LOCK_DIR/info"
   touch "$GUARD_LOCK_DIR/beat"
-  # heartbeat: dies with its owner, so a dead or PID-reused owner goes stale in GUARD_STALE s
+  # heartbeat: dies with its owner, so a dead or PID-reused owner goes stale in GUARD_STALE s. A slot taken
+  # over (held past max_hold + 120 s) is no longer this owner's: the beat stops touching the new holder's
+  # file and kills the Godots the owner still runs, which would otherwise go on outside any slot (#2280)
   local owner=$_guard_my_pid
-  ( while kill -0 "$owner" 2>/dev/null && [ -d "$GUARD_LOCK_DIR" ]; do touch "$GUARD_LOCK_DIR/beat" 2>/dev/null; sleep "$GUARD_BEAT"; done ) &
+  ( while kill -0 "$owner" 2>/dev/null && [ -d "$GUARD_LOCK_DIR" ]; do
+      if [ "$(_guard_lock_pid)" != "$owner" ]; then _guard_kill_godots "$owner" "lost the slot (held past its max)"; break; fi
+      touch "$GUARD_LOCK_DIR/beat" 2>/dev/null; sleep "$GUARD_BEAT"
+    done ) &
   _guard_beat_pid=$!
   _guard_have_lock=1
 }
@@ -281,8 +398,24 @@ guard_unlock() {
   [ "$_guard_have_lock" = 1 ] || return 0
   [ -n "$_guard_beat_pid" ] && kill "$_guard_beat_pid" 2>/dev/null
   _guard_beat_pid=
+  # a Godot this holder started and left running would go on outside the slot (#2280)
+  _guard_kill_godots "$_guard_my_pid" "released the slot"
   [ "$(_guard_lock_pid)" = "$_guard_my_pid" ] && _guard_drop_lock
   _guard_have_lock=0
+}
+
+# _guard_kill_godots <owner> <why>: kill every Godot under a slot's owner (Git Bash / Linux tree, each with
+# its own process tree), never the owner or anything else (#2280)
+_guard_kill_godots() {
+  local owner=$1 p name
+  [ -n "$owner" ] || return 0
+  for p in $(_guard_tree "$owner"); do
+    [ "$p" = "$owner" ] && continue
+    name=$(cat "/proc/$p/exename" 2>/dev/null || cat "/proc/$p/comm" 2>/dev/null || ps -o comm= -p "$p" 2>/dev/null)
+    [[ "${name##*/}" == *[Gg][Oo][Dd][Oo][Tt]* ]] || continue
+    echo "[guard] PID $owner $2: killing its Godot, PID $p, and its children" >&2
+    _guard_kill_tree "$p"
+  done
 }
 
 # a PID and all its descendants as Git Bash / Linux sees them (ps -ef pid/ppid), the PID first
@@ -313,11 +446,14 @@ _guard_kill_tree() {
   if _guard_windows; then
     # taskkill /T follows Windows parentage only: a process Git Bash forked is not the Windows child
     # of its bash, so walk the Git Bash tree too; /T then takes each one's native children (the
-    # real Godot under its _console.exe wrapper)
-    for p in $(_guard_tree "$pid"); do
-      [ -r "/proc/$p/winpid" ] && taskkill //F //T //PID "$(cat "/proc/$p/winpid")" > /dev/null 2>&1
-      kill -KILL "$p" 2>/dev/null
-    done
+    # real Godot under its _console.exe wrapper). Every Windows PID is read before anything dies, and the
+    # tree dies leaves first, its root last: once a parent is killed its children's /proc entries can go
+    # (#2280)
+    local tree w wins=
+    tree=$(_guard_tree "$pid")
+    for p in $tree; do w=$(cat "/proc/$p/winpid" 2>/dev/null) && wins="$w $wins"; done
+    for w in $wins; do taskkill //F //T //PID "$w" > /dev/null 2>&1; done
+    for p in $tree; do kill -KILL "$p" 2>/dev/null; done
   else
     # the tree first: once its root is dead, its children belong to init and cannot be found (macOS
     # has no setsid, so there is no process group to kill instead)
@@ -345,20 +481,28 @@ guard_nap() { sleep "$1"; }
 GUARD_AUTO_LOCK=${GUARD_AUTO_LOCK:-1}
 _guard_auto_lock() {
   [ "$GUARD_AUTO_LOCK" = 1 ] && [ "$_guard_have_lock" != 1 ] && [ -z "${GUARD_LOCK_HELD:-}" ] || return 0
-  local a godot=0 owner=$$ s waited=0 max=${GUARD_AUTO_LOCK_WAIT:-3600} owner_beat quick=0
+  local a godot=0 owner=$$ s waited=0 max=${GUARD_AUTO_LOCK_WAIT:-3600} owner_beat quick=0 hold what=${GUARD_WHAT:-auto: $0}
   for a; do [[ "${a##*/}" == *[Gg][Oo][Dd][Oo][Tt]* ]] && { godot=1; break; }; done
   [ "$godot" = 1 ] || return 0
+  # a parent holds a slot (#2280): run under it
+  if _guard_held_above; then export GUARD_SLOT GUARD_LOCK_HELD=nested; return 0; fi
+  # held for 2700 s at most (#2280): a job asking 10800 kept the one slot of a shared machine for hours
+  hold=${GUARD_AUTO_HOLD:-$GUARD_AUTO_HOLD_CAP}
+  case $hold in ''|*[!0-9]*) hold=$GUARD_AUTO_HOLD_CAP ;; esac
+  [ "$hold" -gt "$GUARD_AUTO_HOLD_CAP" ] && hold=$GUARD_AUTO_HOLD_CAP
+  _guard_ticket_new "$what" "$hold"
   while :; do
     # a sibling run of this same script took it already (the pid file is written just after mkdir)
     for (( s = 0; s < GUARD_SLOTS; s++ )); do
       GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
-      [ "$(_guard_lock_pid)" = "$owner" ] && { GUARD_SLOT=$s; export GUARD_SLOT GUARD_LOCK_HELD=auto; return 0; }
+      [ "$(_guard_lock_pid)" = "$owner" ] && { _guard_ticket_drop; GUARD_SLOT=$s; export GUARD_SLOT GUARD_LOCK_HELD=auto; return 0; }
     done
-    for (( s = 0; s < GUARD_SLOTS; s++ )); do
+    _guard_my_turn "$what" "$hold" && for (( s = 0; s < GUARD_SLOTS; s++ )); do
       GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
       if _guard_take_slot; then
         echo "$owner" > "$GUARD_LOCK_DIR/pid"
-        printf 'started=%s\nmax_hold=%s\nwhat=%s\n' "$(date +%s)" "${GUARD_AUTO_HOLD:-10800}" "${GUARD_WHAT:-auto: $0}" > "$GUARD_LOCK_DIR/info"
+        _guard_ticket_drop
+        printf 'started=%s\nmax_hold=%s\nwhat=%s\n' "$(date +%s)" "$hold" "$what" > "$GUARD_LOCK_DIR/info"
         touch "$GUARD_LOCK_DIR/beat"
         owner_beat=$GUARD_LOCK_DIR
         ( while kill -0 "$owner" 2>/dev/null && [ -d "$owner_beat" ]; do touch "$owner_beat/beat" 2>/dev/null; sleep "$GUARD_BEAT"; done ) > /dev/null 2>&1 &
@@ -373,10 +517,36 @@ _guard_auto_lock() {
     if [ "${quick:-0}" -lt 5 ]; then quick=$(( ${quick:-0} + 1 )); sleep 0.2; continue; fi
     if [ "$waited" -ge "$max" ]; then
       echo "[guard] auto lock: all $GUARD_SLOTS heavy-run slots still held after ${waited}s: $(guard_status | head -1)" >&2
+      _guard_ticket_drop
       return 1
     fi
     [ $(( waited % 120 )) -eq 0 ] && { echo "[guard] auto lock: waiting for a heavy-run slot for $0"; guard_status; } >&2
     sleep 2; waited=$(( waited + 2 ))
+  done
+}
+
+# A run that waited 85 min for the slot, then died at startup on the RAM floor, lost it all (#2280): the
+# first run of a hold waits for its need with the slot kept (the heartbeat goes on, nobody jumps in), and
+# gives up with a message, never half-way. Once per hold (the slot's `ram` file): a two-client script's
+# clients start beside a server already using what was waited for. Without a slot (test.sh admits its jobs
+# by RAM itself) or with GUARD_NEED_MB=0 there is no wait.
+_guard_need_wait() {
+  local log=$1 need=${GUARD_NEED_MB:-4000} max=${GUARD_NEED_WAIT:-600} dir waited=0 cap
+  [ "$need" -gt 0 ] 2>/dev/null || return 0
+  [ "$_guard_have_lock" = 1 ] || [ -n "${GUARD_LOCK_HELD:-}" ] || return 0
+  dir=$(_guard_slot_dir "${GUARD_SLOT:-0}")
+  [ -d "$dir" ] && [ ! -e "$dir/ram" ] || return 0
+  cap=$(guard_ram_cap_mb)
+  [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
+  while :; do
+    _guard_free_into
+    if [ "$GUARD_FREE" -ge "$need" ]; then touch "$dir/ram" 2>/dev/null; return 0; fi
+    if [ "$waited" -ge "$max" ]; then
+      echo "[guard] holding slot ${GUARD_SLOT:-0}: only ${GUARD_FREE} MB free after ${waited}s, the run needs ${need} MB (GUARD_NEED_MB): not started" | tee -a "$log" >&2
+      return 1
+    fi
+    [ "$waited" -eq 0 ] && echo "[guard] holding slot ${GUARD_SLOT:-0}: ${GUARD_FREE} MB free, waiting up to ${max}s for ${need} MB before starting" | tee -a "$log" >&2
+    sleep "$GUARD_POLL"; waited=$(( waited + GUARD_POLL ))
   done
 }
 
@@ -385,11 +555,13 @@ guard_run() {
   shift 2
   _guard_auto_lock "$@" || return 1
   mkdir -p "$(dirname "$log")"
+  : > "$log"
+  _guard_need_wait "$log" || return 75
   # its own process group on Linux, so the timeout can take its children down with it
   if command -v setsid > /dev/null && ! _guard_windows; then
-    setsid "$@" > "$log" 2>&1 < /dev/null &
+    setsid "$@" >> "$log" 2>&1 < /dev/null &
   else
-    "$@" > "$log" 2>&1 < /dev/null &
+    "$@" >> "$log" 2>&1 < /dev/null &
   fi
   pid=$!
   why="${TMPDIR:-${TEMP:-/tmp}}/guard_run.$$.$pid"
@@ -422,7 +594,10 @@ guard_run() {
   ) &
   wd=$!
   wait "$pid"; code=$?
-  kill "$wd" 2>/dev/null; wait "$wd" 2>/dev/null
+  # a watchdog that wrote its code is killing the tree: the root's death ends the wait above while the rest
+  # still runs, so let it finish (killing it there left a Godot behind `env ... | tee` running 1h40 past
+  # its timeout, #2280); else it is still polling and goes
+  if [ -s "$why" ]; then wait "$wd" 2>/dev/null; else kill "$wd" 2>/dev/null; wait "$wd" 2>/dev/null; fi
   [ -s "$why" ] && code=$(cat "$why")
   rm -f "$why"
   _guard_note_peak "$log"
@@ -498,3 +673,11 @@ guard_frame_check() {
   done
   return $bad
 }
+
+# run, not sourced: `bash tools/lib/guard.sh status` prints the holders and the queue (#2280)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  case ${1:-status} in
+    status) guard_status ;;
+    *) echo "usage: bash tools/lib/guard.sh status" >&2; exit 2 ;;
+  esac
+fi

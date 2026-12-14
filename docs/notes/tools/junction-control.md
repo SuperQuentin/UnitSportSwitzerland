@@ -82,6 +82,39 @@ them at build time. Two new `SignalAspect` values:
   green (Table 3); the left arrow's amber 3.0 s; walk 7 s (5 s squeezed), flashing hand `crossing / 1.0 m/s`, at
   least 5 s (p. 78-79); cycles 50-120 s (p. 79-80).
 
+### 2a. Ontario's cycles: which turns get arrows (#2246, the user's correction)
+
+`SignalTiming.SharedArrows` (Ontario): an arrow is the **4th section of the approach's shared heads** (two heads per approach,
+over the lanes on the far side), so an arrow group exists **only where its turn gets a protected phase**, and that phase always
+**leads**. `OntarioScheme` (`tools/TerrainFormat/SignalPlan.Ontario.cs`) groups the arms into road ends (a divided road's two
+carriageways are one end) and the ends into roads, then decides:
+
+| Junction | Lefts | Phases per road |
+|---|---|---|
+| most (an approach with fewer than 2 through lanes, `SignalArm.ThroughLanes`) | permissive, on the ball, no arrow group: the `Car` group carries `Left` | one green-ball phase |
+| big (every approach ≥2 through lanes), left lanes on both sides | `OntarioLeft.Dual`: red ball + green arrow both sides, then red ball + amber arrow | dual left, then permissive (green ball, arrow `Off`) |
+| big, a left lane on one side only (a tee's main road into the stem too) | `Advance`: green ball + green arrow, the opposing ball red | advance, then permissive |
+| a BRT road: an arriving carriageway of a divided road with its bus lane at its left edge (`BusSide` -1: OSM `bus:lanes` leftmost `designated` on a one-way) | `Brt`: protected only, `SignalGroup.OwnHead` (moves byte bit 6, JSON `ownHead`): a full 3-section arrow head, **never `Off`** | the lefts, then the through with the buses' transit group (its 1 s lead) |
+
+- **Rights**: a `RightArrow` group only where the approach has a right lane and the crossing road has a protected left phase, kept
+  only where a phase gives it a conflict-free green (the crossing road's dual left); it goes `Off` for its ball like a left arrow.
+  Everywhere else the rights go on the ball.
+- **No yellow trap**: both balls of a road end together (`OntarioSignalCycleTests.No_yellow_trap_lefts_always_lead` over every
+  shape; the check finds the Swiss lead-lag plan's trap).
+- **Heads** (the drawing's contract): `SignalPlan.HeadsOf(arm)` -> `SharedHeads(Ball, LeftArrow, RightArrow, OwnLeft, Transit)`;
+  a 4th section shows `SignalPlan.ArrowSection(state)` (off, amber, green; no red).
+- **The traffic**: on a green arrow the turn goes protected; on `Off` it turns on the ball and yields; an `OwnHead` left never
+  yield-turns; centre-lane buses follow their transit group.
+- **Kerb-side bus lanes** (King St, Queens Ave) keep the ordinary rules: no transit group under Ontario's plan
+  (`OntarioScheme.CentreBus` is true only for a BRT road's arms), their buses on the cars' groups (JPTH bus paths by
+  `PathGroup`'s fallback, the JSON approach lanes by `LaneGroup`'s, when the arm has no bus transit group at all).
+- An odd shape (over four ends, two arriving arms at one end) keeps split phasing, every left permissive but a BRT road's.
+- **The left lane comes from OSM's `turn:lanes`** even where the carriageway takes no pocket: a one-way or divided approach
+  fails `TurnLaneRoad`, so `NeedsOf` is null and every lane once got every move (Highbury had no `LeftPocket`, so no BRT left).
+  Under shared-arrow rules `TileRewriter.Layout` puts the wish (bus lane's entry stripped by `WishedLanes`) on the own lanes,
+  any lanes past them folded onto the outer ones (`DataLanes.OwnFolded`); Swiss rules never reach it. The cycles line counts a
+  junction with a centre-bus transit group as BRT.
+
 ### 3. Pedestrian crossovers: `PointPropType.Pxo` (13) point props
 
 A PXO is a point prop (`PPRP`), not a section of its own, so it rides every cut, leaf transform and stand-in as the

@@ -39,6 +39,9 @@ are the reference for behaviour; the export carries the geometry the game works 
      - **lights** (`signals.ts`'s `stateAt` on the junction lane after the stop line): red or red-amber, stop 0.3 m before the line;
        amber, stop if it can at 3 m/s², else go if it is over the line before the red at the speed it will drive there (the
        junction's limit and first curve), else stop harder (up to 6 m/s²); a car that went checks again as it nears the line;
+       a **sneaker** (#2246): the first car turning left that stood at its line on green held by a gap, a zone or the other
+       side's turn (`Car.sneak`) is in the junction already: it goes on the amber or red when its zones are free, and its crossing is
+       no red run (Ontario's permissive lefts starved without it: 42 cars over their limit on the Ontario test region, 2 with it);
      - **junctions**: never entered without its zones; the first car in line, within its braking distance + 6 m of a junction lane, claims every conflict zone of
        the junction lanes ahead at once (two cores back to back are one chain), all or none: not held from another lane, its turn if
        a car from the other side has waited 2 s (zones with no rule take turns), a 4.5 s gap in the other's traffic where its lane

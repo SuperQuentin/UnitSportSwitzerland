@@ -44,7 +44,7 @@ public static class VenueFront
     public static float SpanFor(VenueType t, float doorWidth) => doorWidth + (BaysFor(t) - 1) * Bay;
 
     /// <summary>Whether a door has a front.</summary>
-    public static bool Has(DoorSpot d) => d.Unit && d.Span > 0 && d.Width > 0 && d.FrontTop > 0;
+    public static bool Has(DoorSpot d) => d.Span > 0 && d.Width > 0 && d.FrontTop > 0;   // a unit's, a venue's or a shop's main door (#2261)
 
     /// <summary>The bays each side of the door: as many 1.1 m bays as the glass beside it holds, at least one.</summary>
     public static int BaysBeside(DoorSpot d) => Math.Max(1, (int)MathF.Round((d.Span / 2 - DoorEdge(d)) / Bay));
@@ -71,7 +71,7 @@ public static class VenueFront
     /// <summary>The glass's tint: the venue's palette, a shop's pale (#1292).</summary>
     public static Color Tint(DoorSpot d)
     {
-        if (d.Venue <= 0) return new Color(1.0f, 0.98f, 0.92f);
+        if (d.Venue <= 0) return d.Front == ShopFrontKind.Vacant ? new Color(0.55f, 0.55f, 0.58f) : new Color(1.0f, 0.98f, 0.92f);
         return InteriorGenerator.DiningRoomOf(Venues.At(d.Venue - 1)) switch
         {
             RoomType.Gaststube => new Color(1.0f, 0.78f, 0.52f),
@@ -89,6 +89,12 @@ public static class VenueFront
     /// <summary>A fascia's paint: one of a few, by the door.</summary>
     private static Color Fascia(DoorSpot d)
     {
+        // a shop's own colours (#2261)
+        if (d.Front != ShopFrontKind.None && d.Venue <= 0)
+        {
+            var c = StreetShops.Colors(d.Front).Fascia;
+            return PropColors.Matte(c.R, c.G, c.B);
+        }
         var paints = new[]
         {
             PropColors.Matte(0.16f, 0.22f, 0.20f), PropColors.Matte(0.40f, 0.10f, 0.10f), PropColors.Matte(0.12f, 0.16f, 0.30f),
