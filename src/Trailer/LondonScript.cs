@@ -64,8 +64,8 @@ public static class LondonScript
         Style = "cartoon", Occasion = "none", TrueNorth = true, Traffic = 30, Keys = keys,
     };
 
-    // ---- the street's people (#2294): the traffic spawns its cars 180 m out and its buses 300 m out, and London's leaves
-    // carry no walk lines yet (0 walk edges), so a street shot scripts who is in it
+    // ---- the street's people (#2294): the traffic spawns its cars 180 m out and its buses 300 m out, so a 4 s street shot
+    // alone is nearly empty: a street shot scripts who is in it
 
     /// <summary>An everyday car <paramref name="ahead"/> m along <paramref name="bearing"/> from <paramref name="at"/>, in the lane
     /// <paramref name="side"/> m right of the centreline, driving that way on a light throttle.</summary>
@@ -89,6 +89,27 @@ public static class LondonScript
     /// <summary>LTC's 2 Dundas (GTFS <c>lt-02</c>: its colours and a trip's headsign, from <c>transit_lines.json</c>).</summary>
     private static Coach Dundas2(Spot from, Spot to, float speed, float stopAt) =>
         new(from, to, "2", "2B Bonaventure via Dundas", speed, stopAt, Colour: "#75AAAE", TextColour: "#000000");
+
+    /// <summary>LTC's 4 to Fanshawe College (GTFS <c>lt-04</c>), up Highbury Ave N.</summary>
+    private static Coach Fanshawe4(Spot from, Spot to, float speed, float stopAt) =>
+        new(from, to, "4", "4B Fanshawe College via Downtown", speed, stopAt, Colour: "#A685BC", TextColour: "#000000");
+
+    /// <summary>A car standing at its stop line, held on the brake, that pulls away at <paramref name="goAt"/> s after the
+    /// actors start (the roll starts 2 s in), steering <paramref name="steer"/> (+ right).</summary>
+    private static Cast Waiting(Spot at, float bearing, float ahead, float side, RideKind car, double goAt, float throttle,
+        float steer, int seed) => new()
+    {
+        Ride = car, At = at.Ahead(bearing, ahead).Ahead(bearing + 90f, side), Heading = bearing, Drive = Drive.Controls,
+        Controls = t => t < goAt ? Pedal(0f, 0f, 1f) : Pedal(throttle, steer), Seed = seed, Lights = true,
+    };
+
+    /// <summary>A car rolling up to a queue: a light throttle until <paramref name="brakeAt"/> s, then braking.</summary>
+    private static Cast Arriving(Spot at, float bearing, float ahead, float side, RideKind car, float throttle, double brakeAt,
+        int seed) => new()
+    {
+        Ride = car, At = at.Ahead(bearing, ahead).Ahead(bearing + 90f, side), Heading = bearing, Drive = Drive.Controls,
+        Controls = t => t < brakeAt ? Pedal(throttle) : Pedal(0f, 0f, 0.5f), Seed = seed, Lights = true,
+    };
 
     private static Caption Card(double t, double seconds, string text, string? sub = null) => new(t, seconds, text, sub, Title: true);
 
@@ -175,22 +196,60 @@ public static class LondonScript
             // Highbury Ave N from the south, rising to the arrow heads over its rapid-transit lanes
             new(0, Highbury.Ahead(GridS, 80).Up(5), Highbury.Up(5), 35),
             new(5.9, Highbury.Ahead(GridS, 55).Up(13), Highbury.Up(5), 35),
-        ]) with { Supers = [new(0.3, 4.5, "HIGHBURY AVE N · RAPID TRANSIT")] },
+        ]) with
+        {
+            Supers = [new(0.3, 4.5, "HIGHBURY AVE N · RAPID TRANSIT")],
+            // the spot is the northbound carriageway's node at Oxford (OSM: 4 lanes, left|none|none|right, bearing 340):
+            // the 4 to Fanshawe College comes up under the camera in the second lane from the kerb and slows for the stop
+            // line 12 m short of Oxford; cars beside it
+            Coaches = [Fanshawe4(Highbury.Ahead(GridS, 105).Ahead(GridE, 1.75f), Highbury.Ahead(GridS, 5).Ahead(GridE, 1.75f), 10f, 93f)],
+            Cast =
+            [
+                Arriving(Highbury, GridN, -70, -1.75f, Prius, 0.25f, 5.0, 71),
+                Arriving(Highbury, GridN, -45, 5.25f, Pickup, 0.2f, 4.0, 72),
+                Arriving(Highbury, GridN, -110, -5.25f, Yaris, 0.35f, 6.0, 73),
+            ],
+        },
 
         Make(8, "Right on red", 17, 2, 11.5,
         [
             // Adelaide at Kipps from the corner: a car turns right on the red
             // from the sidewalk south of the T, past Adelaide's five lanes (about 18 m kerb to kerb)
-            new(0, Kipps.Ahead(GridS, 22).Ahead(GridW, 12).Up(1.6f), Kipps.Ahead(GridN, 8).Up(1.2f), 24),
-            new(3.9, Kipps.Ahead(GridS, 21).Ahead(GridW, 12).Up(1.6f), Kipps.Ahead(GridN, 8).Up(1.2f), 24),
-        ]) with { Supers = [new(0.3, 3.3, "RIGHT ON RED")] },
+            // aimed at the mouth of Kipps Lane (the T's east leg), where its westbound right lane turns north onto Adelaide
+            new(0, Kipps.Ahead(GridS, 22).Ahead(GridW, 12).Up(1.6f), Kipps.Ahead(GridN, 6).Ahead(GridE, 6).Up(1.2f), 24),
+            new(3.9, Kipps.Ahead(GridS, 21).Ahead(GridW, 12).Up(1.6f), Kipps.Ahead(GridN, 6).Ahead(GridE, 6).Up(1.2f), 24),
+        ]) with
+        {
+            Supers = [new(0.3, 3.3, "RIGHT ON RED")],
+            // OSM: Adelaide 6 lanes south of the T (4 northbound, left|||right), Kipps 3 (2 westbound, left|none).
+            // A car stands at Kipps' line in the right lane, waits a second into the roll, and turns right on full lock:
+            // a 5.5 m turn from 3.5 m north of Kipps' centreline lands it in Adelaide's kerb lane, 8.75 m east of hers.
+            // Adelaide's own traffic passes behind it.
+            Cast =
+            [
+                Waiting(Kipps, GridW, -14, 3.5f, Prius, 3.0, 0.35f, 1f, 81),
+                Driver(Kipps, GridS, -70, 5.25f, Yaris, 0.3f, 82),
+                Driver(Kipps, GridN, -55, 1.75f, Pickup, 0.3f, 83),
+            ],
+        },
 
         Make(9, "All-way stop", 19, 2, 12.5,
         [
             // Waterloo at Grosvenor, Old North: everyone stops, first come first go
             new(0, OldNorth.Ahead(GridN + 45, 20).Up(1.6f), OldNorth.Up(1), 24),
             new(3.9, OldNorth.Ahead(GridN + 50, 19).Up(1.6f), OldNorth.Up(1), 24),
-        ]) with { Supers = [new(0.3, 3.3, "ALL-WAY STOP · OLD NORTH · 12:30")] },
+        ]) with
+        {
+            Supers = [new(0.3, 3.3, "ALL-WAY STOP · OLD NORTH · 12:30")],
+            // from the north-east corner the camera sees the box and the south and west legs (two-lane roads, OSM):
+            // the car first at the south line goes, the one at the west line waits its turn, a third rolls up behind
+            Cast =
+            [
+                Waiting(OldNorth, GridN, -8, 1.75f, OldPrius, 2.6, 0.35f, 0f, 91),
+                Waiting(OldNorth, GridE, -8, 1.75f, Yaris, 4.6, 0.3f, 0f, 92),
+                Arriving(OldNorth, GridN, -45, 1.75f, Prius, 0.2f, 4.0, 93),
+            ],
+        },
 
         Make(10, "Old North", 21, 2, 13.0,
         [

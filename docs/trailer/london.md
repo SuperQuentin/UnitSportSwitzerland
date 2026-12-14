@@ -51,16 +51,20 @@ Bars, the time in the film, the hour in Toronto, then the camera and what reads 
    far-side stop; a car each way, walkers at the corners. *LONDON TRANSIT · DUNDAS ST AT ADELAIDE*.
 
 The street shots script who is in them (`Shot.Cast`, `Shot.Coaches`): the traffic spawns its cars 180 m and its buses
-300 m from the camera, and London's leaves carry no walk lines yet, so ambient traffic leaves a 4 s street shot empty.
+300 m from the camera, so ambient traffic alone leaves a 4 s street shot nearly empty. (The ambient walkers do come:
+`tools/trailer.sh` passes `--walkers 120`, since a pinned run is a test run and the test profile has none.)
 The cars drive on a held throttle (`Drive.Controls`: the race routes need the flat world's roads); the bus is the bus
 lines' own model in the game's plain livery (no operator's logo, as #2229 decided for London's buses), moved by the
 director along a straight line (`Coach`).
 7. **Rapid transit** · bars 14–16 · 11:00. Highbury Ave N from the south, a crane rising from 5 m to 13 m to the
-   arrow heads over the rapid-transit lanes; a bus in its lane. *HIGHBURY AVE N · RAPID TRANSIT*.
-8. **Right on red** · bars 17–18 · 11:30. Adelaide at Kipps from the corner at eye height: a car stops at the red,
-   then turns right. *RIGHT ON RED*.
+   arrow heads over the rapid-transit lanes; a scripted LTC 4 (*4B Fanshawe College via Downtown*) comes up under
+   the camera and slows for the line at Oxford, cars beside it. *HIGHBURY AVE N · RAPID TRANSIT*.
+8. **Right on red** · bars 17–18 · 11:30. Adelaide at Kipps from the corner at eye height, aimed at the mouth of
+   Kipps Lane: a car stands at Kipps' line, then turns right onto Adelaide's kerb lane while Adelaide's traffic
+   passes. *RIGHT ON RED*.
 9. **All-way stop** · bars 19–20 · 12:30. Waterloo at Grosvenor from the corner: the four STOP / ALL-WAY signs,
-   cars stopping and going in turn. *ALL-WAY STOP · OLD NORTH · 12:30*.
+   cars stopping and going in turn: the car at the south line goes, the one at the west line waits, a third rolls up.
+   *ALL-WAY STOP · OLD NORTH · 12:30*.
 10. **Old North** · bars 21–22 · 13:00. A dolly up Waterloo St, looking west at the brick houses and their porches.
     *OLD NORTH*.
 11. **Old East** · bars 23–24 · 13:30. A dolly along Lorne Ave, Old East Village's cottages on its north side.
