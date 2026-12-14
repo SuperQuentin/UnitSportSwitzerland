@@ -96,7 +96,7 @@ public static class StreetLightPlan
         Kerbs(slots, lights);
         // the street trees (#2289) after the lamps, on the same slots: never on a lamp, a door, a stop, a crossing or a bay
         var streetTrees = StreetTrees.Enabled
-            ? StreetTreeLayout.Plan(slots, trees, StreetTrees.InTile(roads.Id), grid.Solids > 0 ? (x, z) => grid.Near(x, z, 0.3f) : null, map)
+            ? StreetTreeLayout.Plan(slots, trees, StreetTrees.InTile(roads.Id), grid.Solids > 0 ? (x, z) => grid.Near(x, z, 0.3f) : null, map, roads)
             : new List<StreetTree>();
         return new Result(lights, map, slots, cables, brackets, lights.Count - before, streetTrees);
     }

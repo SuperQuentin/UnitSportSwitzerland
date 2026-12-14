@@ -30,7 +30,7 @@ public class StreetTreeTests
         var widths = slots.Chains.Select(c => c.Width).ToArray();
         var lamps = new List<KerbSlot>();
         foreach (bool wide in new[] { true, false }) lamps.AddRange(slots.Take(StreetLamps.Request(wide, widths)));
-        return (StreetTreeLayout.Plan(slots, own, osm, null, map), lamps, slots);
+        return (StreetTreeLayout.Plan(slots, own, osm, null, map, roads), lamps, slots);
     }
 
     [Fact]
@@ -149,6 +149,35 @@ public class StreetTreeTests
         Assert.Equal(18f, back[0].Height);
         Assert.True(back[1].Row);
         Assert.Equal(46.2044, back[0].Geo.Lat, 6);
+    }
+
+    /// <summary>Two one-way 7 m carriageways along x, <paramref name="gap"/> metres of ground between their kerbs, 3.5 m outer sidewalks.</summary>
+    private static RoadTile DualCarriageway(float gap, bool tram = false)
+    {
+        RoadSegment Carriageway(float z, bool rightWalk) => new()
+        {
+            Class = RoadClass.Major, Surface = RoadSurface.Paved, Width = 7,
+            Points = [100, 400, z, 500, 400, z, 900, 400, z],
+            Attributes = new RoadAttributes(Flags: RoadAttrFlags.Urban, WidthCm: 700, LanesForward: 2, LanesBackward: 0,
+                Left: new RoadSide(SidewalkDm: rightWalk ? (byte)0 : (byte)35), Right: new RoadSide(SidewalkDm: rightWalk ? (byte)35 : (byte)0)),
+        };
+        float north = 500 - gap / 2 - 3.5f, south = 500 + gap / 2 + 3.5f;
+        var segs = new List<RoadSegment> { Carriageway(north, false), Carriageway(south, true) };
+        if (tram) segs.Add(new RoadSegment { Class = RoadClass.Railway, Surface = RoadSurface.Paved, Width = 3, Points = [100, 400, 500, 900, 400, 500] });
+        return new RoadTile { Id = Tile, Segments = segs, Flags = RoadTileFlags.Network };
+    }
+
+    [Fact]
+    public void AMedianBetweenTwoCarriagewaysIsPlantedOnceDownItsMiddle()
+    {
+        var (trees, _, _) = Plan(DualCarriageway(6), SettlementClass.CityCentre);
+        var median = trees.Where(t => t.Source == StreetTreeSource.Median).ToList();
+        Assert.InRange(median.Count, 50, 68);   // 800 m at 12 m, once (not from both kerbs)
+        Assert.All(median, t => { Assert.InRange(t.Z, 499.5f, 500.5f); Assert.True(t.Collides); Assert.Equal(TreePit.None, t.Pit); });
+        // too narrow, too wide, or a tram down the middle: none
+        Assert.DoesNotContain(Plan(DualCarriageway(2), SettlementClass.CityCentre).Trees, t => t.Source == StreetTreeSource.Median);
+        Assert.DoesNotContain(Plan(DualCarriageway(20), SettlementClass.CityCentre).Trees, t => t.Source == StreetTreeSource.Median);
+        Assert.DoesNotContain(Plan(DualCarriageway(6, tram: true), SettlementClass.CityCentre).Trees, t => t.Source == StreetTreeSource.Median);
     }
 
     [Fact]

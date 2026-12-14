@@ -20,6 +20,8 @@ public enum StreetTreeSource : byte
     Osm = 1,
     /// <summary>A tree of the tile's own list (TLM's surveyed singles, planters): only its pit and trunk are added.</summary>
     Tile = 2,
+    /// <summary>Planted down a median between two carriageways.</summary>
+    Median = 3,
 }
 
 /// <summary>
@@ -29,8 +31,8 @@ public enum StreetTreeSource : byte
 public readonly record struct StreetTree(float X, float Y, float Z, StreetTreeSpecies Species, float Height, TreePit Pit, bool Draw,
     StreetTreeSource Source, float AlongX, float AlongZ)
 {
-    /// <summary>A tree in a pit on the sidewalk has a trunk that collides.</summary>
-    public bool Collides => Pit != TreePit.None;
+    /// <summary>A tree in a pit on the sidewalk, or down a median, has a trunk that collides.</summary>
+    public bool Collides => Pit != TreePit.None || Source == StreetTreeSource.Median;
 }
 
 /// <summary>An OSM tree in a tile's frame (x east, z south).</summary>
@@ -147,7 +149,7 @@ public static class StreetTreeLayout
     /// <paramref name="osm"/> the OSM trees in the tile's frame, <paramref name="inBuilding"/> (x, z) whether a solid stands there.
     /// </summary>
     public static List<StreetTree> Plan(KerbSlots slots, IReadOnlyList<TreeInstance>? tileTrees, IReadOnlyList<OsmTree>? osm,
-        Func<float, float, bool>? inBuilding, SettlementMap? map)
+        Func<float, float, bool>? inBuilding, SettlementMap? map, RoadTile? roads = null)
     {
         var trees = new List<StreetTree>();
         var perLine = new int[slots.Lines.Count];
@@ -217,7 +219,132 @@ public static class StreetTreeLayout
             trees.Add(new StreetTree(s.X, s.Y, s.Z, species, UsualHeight(species) * Vary(s.X, s.Z), PitFor(s.Class), true,
                 StreetTreeSource.Kerb, s.AlongX, s.AlongZ));
         }
+        Medians(slots, roads, own, inBuilding, map, perLine, trees);
         return trees;
+    }
+
+    /// <summary>A median between two carriageways this wide (kerb to kerb) is planted, every <see cref="MedianSpacing"/>.</summary>
+    public const float MedianMin = 2.5f, MedianMax = 12f, MedianSpacing = 12f;
+
+    /// <summary>
+    /// The planted medians: where a kerb line of a city street faces another carriageway's kerb <see cref="MedianMin"/> to
+    /// <see cref="MedianMax"/> away across ground no road, rail or building crosses, a row of trees down the strip's middle (on
+    /// the lower of the two kerb lines' chains only, so a median is planted once). No pit (grass or a planted bed), but the
+    /// trunk collides: a car leaving the road meets it.
+    /// </summary>
+    private static void Medians(KerbSlots slots, RoadTile? roads, TreeHash own, Func<float, float, bool>? inBuilding, SettlementMap? map,
+        int[] perLine, List<StreetTree> trees)
+    {
+        var lines = slots.Lines;
+        var centrelines = roads != null ? new SegmentHash(roads) : null;
+        for (int li = 0; li < lines.Count; li++)
+        {
+            var line = lines[li];
+            if (line.Class is not (RoadClass.Major or RoadClass.Road) || line.Length < MedianSpacing * 2 || perLine[li] > 0) continue;
+            for (float st = MedianSpacing * 0.5f; st < line.Length - 2f; st += MedianSpacing)
+            {
+                // the kerb here and the way out from it
+                if (!KerbAt(slots, li, st, out var kx, out var kz, out var ax, out var az, out var y)) continue;
+                var cls = map?.At(kx, kz) ?? SettlementClass.OpenCountry;
+                if (SpacingFor(cls) <= 0) continue;
+                // the facing kerb: the first point out where another chain's kerb line is underfoot
+                float width = 0;
+                int other = -1;
+                for (float d = 1f; d <= MedianMax + 0.5f; d += 1f)
+                {
+                    if (slots.Nearest(kx + ax * d, kz + az * d, 0.6f) is { } at && lines[at.Line].Chain != line.Chain)
+                    {
+                        if (at.AX * ax + at.AZ * az > -0.8f) break;   // a cross street's kerb, not a facing carriageway
+                        width = d;
+                        other = at.Line;
+                        break;
+                    }
+                }
+                if (other < 0 || width < MedianMin || lines[other].Chain < line.Chain) continue;
+                float mx = kx + ax * width * 0.5f, mz = kz + az * width * 0.5f;
+                if (slots.NearJunction(mx, mz, 6f) || !slots.IsClear(mx, mz, 1.5f) || own.Near(mx, mz, 4f)) continue;
+                if (inBuilding?.Invoke(mx, mz) == true) continue;
+                if (centrelines != null && centrelines.Crosses(kx + ax * 0.3f, kz + az * 0.3f, kx + ax * (width - 0.3f), kz + az * (width - 0.3f))) continue;
+                var species = FillSpecies(cls, slots.Chains[line.Chain].Width + width);
+                trees.Add(new StreetTree(mx, y, mz, species, UsualHeight(species) * Vary(mx, mz), TreePit.None, true,
+                    StreetTreeSource.Median, -az, ax));
+                slots.Block(mx, mz, 1.5f);
+            }
+        }
+    }
+
+    private static bool KerbAt(KerbSlots slots, int line, float station, out float x, out float z, out float ax, out float az, out float y)
+    {
+        var l = slots.Lines[line];
+        var st = l.Stations;
+        int i = Array.BinarySearch(st, station);
+        if (i < 0) i = ~i - 1;
+        i = Math.Clamp(i, 0, st.Length - 2);
+        float seg = st[i + 1] - st[i], t = seg > 1e-5f ? Math.Clamp((station - st[i]) / seg, 0, 1) : 0;
+        var a = l.Points[i];
+        var b = l.Points[i + 1];
+        float L(float u, float v) => u + (v - u) * t;
+        ax = L(a.AX, b.AX); az = L(a.AZ, b.AZ);
+        float n = MathF.Sqrt(ax * ax + az * az);
+        x = z = y = 0;
+        if (n < 1e-4f) return false;
+        ax /= n; az /= n;
+        float kerb = L(a.Kerb, b.Kerb);
+        x = L(a.CX, b.CX) + ax * kerb;
+        z = L(a.CZ, b.CZ) + az * kerb;
+        // a median's ground: its sidewalk's top where it has one, else the street's edge
+        y = L(a.CY, b.CY) + (MathF.Min(a.WalkTo, b.WalkTo) > 0.3f ? MathF.Min(a.WalkHeight, b.WalkHeight) : 0f);
+        return true;
+    }
+
+    /// <summary>A road tile's centrelines (every class: streets, paths, rails, trams) hashed for "does one cross this stretch".</summary>
+    private sealed class SegmentHash
+    {
+        private readonly Dictionary<long, List<(float AX, float AZ, float BX, float BZ)>> _cells = new();
+        private const float Cell = 16f;
+
+        public SegmentHash(RoadTile roads)
+        {
+            foreach (var seg in roads.Segments)
+            {
+                var p = seg.Points;
+                for (int i = 0; i + 5 < p.Length; i += 3)
+                {
+                    float ax = p[i], az = p[i + 2], bx = p[i + 3], bz = p[i + 5];
+                    int c0 = (int)MathF.Floor(MathF.Min(ax, bx) / Cell), c1 = (int)MathF.Floor(MathF.Max(ax, bx) / Cell);
+                    int r0 = (int)MathF.Floor(MathF.Min(az, bz) / Cell), r1 = (int)MathF.Floor(MathF.Max(az, bz) / Cell);
+                    if ((c1 - c0 + 1) * (r1 - r0 + 1) > 64) continue;
+                    for (int r = r0; r <= r1; r++)
+                        for (int c = c0; c <= c1; c++)
+                        {
+                            long key = ((long)r << 32) ^ (uint)c;
+                            if (!_cells.TryGetValue(key, out var l)) _cells[key] = l = new();
+                            l.Add((ax, az, bx, bz));
+                        }
+                }
+            }
+        }
+
+        /// <summary>Whether a centreline crosses the stretch (x0, z0)-(x1, z1).</summary>
+        public bool Crosses(float x0, float z0, float x1, float z1)
+        {
+            int c0 = (int)MathF.Floor(MathF.Min(x0, x1) / Cell), c1 = (int)MathF.Floor(MathF.Max(x0, x1) / Cell);
+            int r0 = (int)MathF.Floor(MathF.Min(z0, z1) / Cell), r1 = (int)MathF.Floor(MathF.Max(z0, z1) / Cell);
+            for (int r = r0; r <= r1; r++)
+                for (int c = c0; c <= c1; c++)
+                    if (_cells.TryGetValue(((long)r << 32) ^ (uint)c, out var l))
+                        foreach (var (ax, az, bx, bz) in l)
+                            if (Intersect(x0, z0, x1, z1, ax, az, bx, bz)) return true;
+            return false;
+        }
+
+        private static bool Intersect(float px, float pz, float qx, float qz, float ax, float az, float bx, float bz)
+        {
+            static float Cross(float ox, float oz, float ux, float uz, float vx, float vz) => (ux - ox) * (vz - oz) - (uz - oz) * (vx - ox);
+            float d1 = Cross(ax, az, bx, bz, px, pz), d2 = Cross(ax, az, bx, bz, qx, qz);
+            float d3 = Cross(px, pz, qx, qz, ax, az), d4 = Cross(px, pz, qx, qz, bx, bz);
+            return (d1 > 0) != (d2 > 0) && (d3 > 0) != (d4 > 0);
+        }
     }
 
     private static int ChainOf(KerbSlots slots, in KerbSlot s) =>
