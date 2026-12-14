@@ -292,7 +292,7 @@ public static class LondonScript
         Make(15, "Downtown rising", 31, 4, 18.0,
         [
             // from the water at the Forks up over downtown's towers
-            new(0, Forks.Ahead(250, 120).Up(15), Downtown.Up(40), 26),
+            new(0, Forks.Ahead(250, 120).Up(30), Downtown.Up(40), 26),   // 15 m up, a bank tree filled a third of the frame
             new(7.8, Forks.Ahead(250, 220).Up(180), Downtown.Up(40), 26),
         ]) with { Supers = [new(0.5, 3.5, "18:00")] },
 
