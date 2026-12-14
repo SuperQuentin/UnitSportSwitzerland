@@ -113,7 +113,10 @@
   comes in (into the screen, up it and to the right: from in front, not along the forearm from the
   shoulder, which is behind the screen) and the hand bends there (`Rig.PointDirR`); `Hand(point)` draws
   the index straight down the hand's middle to exactly that tip, the others curled. WASD plays a 0.24 s
-  swipe of the finger across the screen. Keyed to 4 mm in `FootPoseKey.Point`.
+  swipe of the finger across the screen. Keyed to 4 mm in `FootPoseKey.Point`. Over the shoulder (#1825) the
+  finger comes up from below the glass instead (`PhoneFingerWay(graze: true)`), the arm from the lower left,
+  and the shots put the cursor at the right end of a list row: only the fingertip is on the row, the names stay
+  in view (`branch_open_contacts_*`).
 - **Views** (until #1825: now no app goes square on, see the end of this note): folded, high over the shoulder; open on an app, the same a third closer onto the open
   phone, the hand working it in view; **only the map** (and Travelling) went square on: the lens closes
   in first (`PhoneCover`), then the world fades to black behind it over 0.4 s (`PhoneBackdrop` set only

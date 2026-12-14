@@ -64,7 +64,7 @@ public partial class PhoneProbe
         await Wait(0.8);
         if (phone.Screens.FocusUv() is { } row)
         {
-            var at = WindowAt(me, row, false);
+            var at = WindowAt(me, new Vector2(0.85f, row.Y + 0.117f), false);   // the second row, at its right end
             Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
             await Wait(0.4);
         }

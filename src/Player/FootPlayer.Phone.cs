@@ -53,12 +53,15 @@ public partial class FootPlayer
     public Vector3? PhonePointDir { get; set; }
 
     /// <summary>The way a finger comes onto the phone's screen in view: into the glass, up it and to the right.</summary>
-    public Vector3? PhoneFingerWay()
+    public Vector3? PhoneFingerWay(bool graze = false)
     {
         if (_phoneModel is not { Visible: true }) return null;
         var b = _phoneModel.GlobalBasis.Orthonormalized();
         // into the glass and up it, from below and only a little from the side: the hand stays under the screen and the finger lies over what is
         // below the fingertip (the 0.5 / 0.35 of before swept it across the page, #1825)
+        // over the shoulder the hand lies along the glass from its lower-left corner, so only the fingertip reaches the row under the cursor
+        // and the rest of a list stays in view
+        if (graze) return (-b.Z * 0.3f + b.Y * 0.7f + b.X * 0.65f).Normalized();
         return (-b.Z * 0.93f + b.Y * 0.3f + b.X * 0.12f).Normalized();
     }
 
