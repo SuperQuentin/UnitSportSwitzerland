@@ -50,21 +50,43 @@ public partial class RegionTravelCheck : Node
         while (RealClock.Now < until) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
-    /// <summary>Waits on the wall clock (the ground is built on threads) until the active body stands on ground.</summary>
+    /// <summary>
+    /// Waits on the wall clock (the ground is built on threads) until the ground is under the active body: a body that walks
+    /// standing on it, a flying camera (a headless launch keeps it, #2251) once the same height over it holds for 2 s.
+    /// </summary>
     private async Task<float> Standing(double seconds)
     {
-        double until = RealClock.Now + seconds;
-        float over = float.NaN;
+        double until = RealClock.Now + seconds, steadySince = double.NaN;
+        float over = float.NaN, last = float.NaN;
         while (RealClock.Now < until)
         {
             if (Teleporter.Instance?.ActiveTarget() is { } t && _world.GroundForChecks?.TryGetSurface(t.GlobalPosition, out float y) == true)
             {
                 over = t.GlobalPosition.Y - y;
-                if (over is > -0.6f and < 2.5f && (t is not CharacterBody3D body || body.IsOnFloor())) return over;
+                if (t is CharacterBody3D body)
+                {
+                    if (over is > -0.6f and < 2.5f && body.IsOnFloor()) return over;
+                }
+                else
+                {
+                    if (float.IsNaN(last) || System.Math.Abs(over - last) > 0.5f) steadySince = RealClock.Now;
+                    else if (RealClock.Now - steadySince > 2) return over;
+                    last = over;
+                }
             }
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         }
         return over;
+    }
+
+    /// <summary>#2251: the process's working set and the managed heap after a full collection (what a jump left held), MB.</summary>
+    private static void LogMemory(string when)
+    {
+        System.GC.Collect();
+        System.GC.WaitForPendingFinalizers();
+        System.GC.Collect();
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        Log($"memory {when}: working set {self.WorkingSet64 >> 20} MB (peak {self.PeakWorkingSet64 >> 20} MB), managed {System.GC.GetTotalMemory(false) >> 20} MB after a full collection");
     }
 
     private async Task Run()
@@ -86,6 +108,8 @@ public partial class RegionTravelCheck : Node
         // where a normal launch starts, standing
         float start = await Standing(240);
         if (tp.ActiveTarget() is not { } body) { Finish("nothing to move"); return; }
+        bool walks = body is CharacterBody3D;
+        LogMemory("at the start");
         var from = _origin.ToGlobal(body.GlobalPosition).Geodetic;
         Log($"start: {from.LatDeg:F4}, {from.LonDeg:F4}, {start:F1} m over the ground; leaves from {TerrainPaths.FindLeafDir()}, "
             + $"regions beside them: {string.Join(", ", RegionFolders.Extra(TerrainPaths.FindLeafDir()).Select(System.IO.Path.GetFileName))}");
@@ -127,11 +151,16 @@ public partial class RegionTravelCheck : Node
         Expect(_arrived && !search.IsOpen, $"the jump arrived ({RealClock.Now - t0:F0} s) and the search closed");
         float over = await Standing(240);
         if (tp.ActiveTarget() is not { } there) { Finish("nothing arrived"); return; }
+        // (what the region's ground and traffic hold once they settle)
+        await Frames(20);
+        LogMemory("20 s after arriving");
         var at = _origin.ToGlobal(there.GlobalPosition);
         var g = at.Geodetic;
         double dLat = System.Math.Abs(g.LatDeg - geo.Lat), dLon = System.Math.Abs(g.LonDeg - geo.Lon) * System.Math.Cos(geo.Lat * System.Math.PI / 180);
         Expect(dLat < 0.01 && dLon < 0.01, $"at {g.LatDeg:F4}, {g.LonDeg:F4} (the place {geo.Lat:F4}, {geo.Lon:F4})");
-        Expect(over is > -0.6f and < 2.5f, $"standing: {over:F2} m over the ground, {RealClock.Now - t0:F0} s after Enter");
+        // a walker stands on the region's ground; the flying camera a headless launch keeps arrives as high over it as it left
+        Expect(walks ? over is > -0.6f and < 2.5f : System.Math.Abs(over - start) < 5f,
+            $"{(walks ? "standing" : $"the flying camera over the ground as at the start ({start:F1} m)")}: {over:F2} m over the ground, {RealClock.Now - t0:F0} s after Enter");
         var rules = World.Rules.PlaceRules.KnownAt(at);
         Expect(rules is { } r && r != RulesProfileId.Switzerland,
             $"the leaf underfoot is the region's real one: rules profile {(rules is { } k ? RulesProfile.Of(k).Name : "none (the fill)")}");

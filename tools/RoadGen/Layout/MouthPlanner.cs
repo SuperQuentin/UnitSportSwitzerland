@@ -60,6 +60,19 @@ public readonly record struct DataLanes(SignalMoves[] Left, SignalMoves[] Own, S
             for (int k = 0; k < n; k++) lanes[k] = middle[Math.Max(0, k - (n - middle.Length))];
         return new DataLanes(wish[..left], lanes, wish[(m - right)..], folded);
     }
+
+    /// <summary>
+    /// The own lanes with no pocket (#2246, a one-way or divided carriageway at Ontario's lights): what OSM lists past the
+    /// carriageway's own folds its moves onto the outer lanes (the left pockets' onto the first, the right ones' onto the last).
+    /// </summary>
+    public static SignalMoves[] OwnFolded(SignalMoves[] wished, int own, SignalMoves allowed)
+    {
+        var data = Of(wished, own, allowed);
+        var lanes = data.Own.ToArray();
+        foreach (var m in data.Left) lanes[0] |= m;
+        foreach (var m in data.Right) lanes[^1] |= m;
+        return lanes;
+    }
 }
 
 /// <summary>
