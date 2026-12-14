@@ -822,7 +822,7 @@ vec3 barn_boards(vec3 col, float u, float y, float px) {
 
 // A granary's stilts (#2283): the dark gap under its log box, darkest at the back; the posts and their round stone
 // slabs are geometry in front of it (BuildingMeshBuilder.AppendGranary). y metres up from the foot.
-const float GRANARY_STILTS = 1.0;   // metres: the gap under the box, to the slabs' tops (BuildingMeshBuilder.GranaryStilts)
+const float GRANARY_STILTS = 1.0;   // metres: the gap under the box, to the slabs' tops (Granaries.Stilts)
 vec3 granary_stilts(float y) {
     return vec3(0.05, 0.045, 0.04) * (0.7 + 0.5 * y / GRANARY_STILTS);
 }

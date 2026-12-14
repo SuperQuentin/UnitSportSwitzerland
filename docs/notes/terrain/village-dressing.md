@@ -42,7 +42,11 @@ building tiles read as village; a city centre reads as town.
   at the Jura's foot stay Plateau).
 - Plateau: everything else.
 
-S11 (mountain villages) will add its own. What the region changes:
+- Mountain (#2283, S11): outside the Jura, wherever `RegionalLooks.MountainVillage` dresses the buildings as chalets or
+  Ticino stone (the same stand-in, so the two agree; Riddes on the valley floor stays Valais, Isérables and Ovronnaz are
+  Mountain). `--no-mountain` turns it off.
+
+What the region changes:
 
 - the frontage mix (`FrontKind`): no picket fences or railings on walls in the Valais (dry-stone walls, larch rail fences,
   some hedges), dry-stone walls first in the Jura, hedges and pickets first on the Plateau;
@@ -81,6 +85,21 @@ S11 (mountain villages) will add its own. What the region changes:
 5. **Village church** (sacral, in a village): a granite trough fountain with its stock and spout 6-14 m out from the door, and a
    linden 7 m beside it. There is no fountain data in the pipeline, so this is the village's fountain; S6 (sidewalk clutter)
    skips fountains.
+
+## Mountain villages (#2283, S11)
+
+- Frontages: dry-stone walls 30 %, larch rail fences 45 %, hedges 5 %, none 20 %; stone walls in Valais grey.
+- Woodpiles on 75 % of houses, along the side wall's whole depth (less 0.8 m, up to 7 m), 1.95 m high and 0.6 m deep
+  (`WoodTall`, variant bit 4): the winter's wood stacked under the eave.
+- Granaries (farm buildings up to 50 m² in plan) stand bare: no tractor, bales or woodpile.
+- `Alleys`: on every stretch of the road tile inside the village (the settlement stand-in at its middle):
+  - a footpath (`Path`) climbing 15 % or more gets `Steps`: treads of about 32 cm as wide as the path, each half a riser
+    proud of the drawn ramp at its front and sunk as much at its back (4 triangles a step), not collided;
+  - a lane, minor road, track or path at least 2 m long gets a `RetainingWall` on a side where the drawn ground 2.2 m past
+    the edge is 1 m or more below the road (a parapet from the low ground to 0.5 m over the road) or 1.6 m past it is 1 m or
+    more above (the bank's face from the road up to the ground behind, at most 2.5 m), 0.3 m off the edge, collided.
+- Isérables (2585_1112): 338 step stretches, 864 wall stretches, 130 k vertices, plan 22 ms; La Tzoumaz 272 and 460;
+  Ovronnaz 239 and 368 (plan 117 ms: the slowest tile).
 
 ## Tractors
 

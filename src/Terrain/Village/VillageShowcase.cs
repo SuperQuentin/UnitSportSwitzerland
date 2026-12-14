@@ -51,5 +51,9 @@ public static class VillageShowcase
         yield return ("Hay bales (straw)", () => M(I(DressKind.HayBales, 4, 1)));
         yield return ("Fountain", () => M(I(DressKind.Fountain)));
         yield return ("Linden", () => M(I(DressKind.Linden)));
+        // a mountain village's (#2283)
+        yield return ("Woodpile (mountain, along the wall)", () => M(I(DressKind.Woodpile, 6f, VillagePlan.WoodTall)));
+        yield return ("Steps up a footpath", () => M(I(DressKind.Steps, 4f, VillagePlan.StepsVariant(1.2f, 1.2f)), "VS"));
+        yield return ("Retaining wall", () => M(I(DressKind.RetainingWall, 4f, 180), "VS"));
     }
 }

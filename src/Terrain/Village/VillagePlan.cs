@@ -466,12 +466,14 @@ public static class VillagePlan
                         if (boxes.Near(foot, 0.5f) >= 0 || roads.Edge(foot, carriageway: true) < 0.2f) continue;
                         float g = G(foot), below = G(mid + o * (half + 2.2f)), above = G(mid + o * (half + 1.6f));
                         if (float.IsNaN(g) || float.IsNaN(below)) continue;
-                        float h;
-                        if (y - below >= WallDrop) h = y + Parapet - g;                           // a drop: a parapet over it
-                        else if (above - y >= WallDrop) h = Math.Min(above, y + WallMax) - g;     // a bank: its retaining face
+                        // a drop: a parapet from the low ground to over the lane; a bank: its face from the lane up (its foot at the
+                        // lane's level, the drawn cut's slope behind it)
+                        float h, foot0;
+                        if (y - below >= WallDrop) { foot0 = g; h = y + Parapet - g; }
+                        else if (above - y >= WallDrop) { foot0 = Math.Min(g, y); h = Math.Min(above, y + WallMax) - foot0; }
                         else continue;
                         if (h < 0.4f) continue;
-                        items.Add(new DressItem(DressKind.RetainingWall, foot, g, YawOf(-o), len, (int)MathF.Round(Math.Min(h, 4f) * 100f)));
+                        items.Add(new DressItem(DressKind.RetainingWall, foot, foot0, YawOf(-o), len, (int)MathF.Round(Math.Min(h, 4f) * 100f)));
                     }
                 }
             }

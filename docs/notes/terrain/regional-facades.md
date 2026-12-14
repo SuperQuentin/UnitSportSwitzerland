@@ -27,6 +27,20 @@
 - **Eaves**: chalets reach 1.1 m at the eave and 1.3 m at the verge (`RegionalLooks.Reach`, through `RoofOverhangs`),
   Ticino houses 0.35/0.25.
 - **The far stand-in** (`BuildProxies`) takes the same timber or stone colour.
-- Not yet (S11): log corners (Gwätt), carved friezes, Stadel granaries, Engadin houses (white render and sgraffito:
+- **Farm buildings (#2283, S11)**: a mountain village's barns, stables, granaries and annexes built before 1980 (or of no
+  year), 2.5-14 m tall, under a pitched roof: `Granary` (look 4) in a Valais village up to 50 m² in plan (`PlanArea`:
+  the roofs from above), `Barn` (5) for the rest (and in the chalet cantons at any size), `Rustico` (6) in Ticino. Barns
+  at the village's edge and hay barns in the meadows above need no placing: swissBUILDINGS3D has them where they are.
+  - `Granary`: burnt logs, no windows, the bottom metre (`Granaries.Stilts`) a dark gap (`granary_stilts`), and as
+    geometry (`BuildingMeshBuilder.AppendGranary`, High only) a larch post at each corner of the foot's rectangle and
+    every 2.2 m or less between (`Granaries.Posts`: the surveyed foot is cut into many short edges, so posts on its own
+    corners came to 14), each capped by a hexagonal stone slab: 26 triangles a post, Isérables' 55 granaries about 16 k
+    with their eaves. Wide low roof (0.8/0.7 m), stone slabs by S3's age rule.
+  - `Barn`: upright larch boards with dark slits of air (`barn_boards`), a rubble stable storey (not whitewashed), no
+    windows, 0.9 m eaves.
+  - `Rustico`: rubble gneiss, no windows, slab roof whatever its year, no balconies. Ticino's houses keep `TicinoStone`.
+  - Isérables (2585_1112): 55 granaries, 10 barns; La Tzoumaz 8 and 1; Ovronnaz 7 and 3.
+  - `--no-mountain` (`RegionalLooks.MountainOff`) turns S11 off: main's looks and dressing, for before/after.
+- Not yet: log corners (Gwätt), carved friezes, Engadin houses (white render and sgraffito:
   Engadin is GR, so it reads as chalets today). The stand-in also dresses Jura and Jorat villages above 780 m in the
   chalet cantons (Vaud's Chalet-à-Gobet gets 31 chalets): S1's settlement class is meant to tell them apart.
