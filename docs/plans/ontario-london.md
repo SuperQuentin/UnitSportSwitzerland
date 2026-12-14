@@ -349,6 +349,10 @@ Every new model is in the model viewer (`[Showcase]`), checked with `--models`. 
 - Generators fed by the AADT counts.
 - LTC buses from GTFS on #2064's stack.
 - Bots on all of it (`general/new-feature-bots`: the server paths exist through P5).
+- **Walkers' paths** (found 2026-12-14 by the trailer, #2295): London's build has no walking paths, so no ambient
+  pedestrians spawn. The network stage builds them from OSM: `sidewalk=*` on roads (a path each side at the kerb
+  plus the boulevard), `highway=footway|path|pedestrian|steps`, `footway=sidewalk|crossing` ways, joined at the
+  crossings P5 marks.
 - Done when: a playtest of London with traffic, buses and walkers, recorded in `tests/playtests/`.
 
 ### P8 The rest of Ontario
