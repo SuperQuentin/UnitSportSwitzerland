@@ -8,6 +8,9 @@
   `GlobeData.Earth` then throws "not a cube bundle", the model viewer crashes with the globe on, every world launch hangs
   until its timeout, and the import fails on the images. Run `git lfs pull` in the worktree before its first Godot run;
   `git lfs ls-files | grep ' - '` lists stubs (`*` = real file).
+- **A new worktree has no Godot import cache** (`.godot/`): every launch re-imports, and a short run starts before the
+  fonts and textures exist (Dec 14 2026: a refshots stage took 7 of 34 views in 40 min, with Saira and the moon texture
+  missing). Run `<godot> --headless --import --path .` once before the first run, or copy the main checkout's `.godot/`.
 - Never `git checkout` / `git switch` in the main checkout. If you find it off `main`, say so
   instead of leaving it there.
 - When the branch is merged: `git worktree remove ../UnitSportSwitzerland-<issue#>`.
