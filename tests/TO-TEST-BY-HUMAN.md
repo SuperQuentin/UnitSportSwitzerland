@@ -7,6 +7,24 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Street ground: setts, paving, covers and grates (PR [#2277](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2277), [#2276](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2276))
+
+In a window, Cartoon, summer day: Geneva's old town (`--at 2500230,1117420 --date 2027-07-15 --time 11`).
+- [ ] Walk the narrow lanes of the Vieille-Ville → small grey setts in courses on the carriageway, paving slabs on the sidewalks; no shimmer or moire when you look down the lane.
+- [ ] Walk a kerbed town street → a round manhole cover in a lane every 40-50 m or so, drain grates in the gutter by the kerb; none floating, flickering or cut by the road.
+- [ ] Drive a car down a lane at speed and look far ahead → covers and grates fade out in the distance without popping in late close up.
+- [ ] Lausanne's centre (`/tp 2538130,1152630`) → setts on the narrow streets round the Palud, paving stones on its squares.
+- [ ] A Quest or a phone in Geneva's old town → setts and covers draw, frame rate as before.
+
+## Swiss street lights by settlement class (PR [#2260](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2260), [#2252](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2252))
+
+In a window, Cartoon, on the western region (`--chunks D:/UnitSportSwitzerland/terrain_chunks`), `--date 2027-07-15`, your own settings.
+- [ ] Walk Geneva's Vieille Ville (`--at 2500390,1117428`) by day, then `/time set 23:00` → round lanterns on cables across the lanes and on black wall arms; candelabra on the wider streets; at night the lenses glow warm and lay soft pools on the ground; nothing floats or stands in a wall.
+- [ ] Servette (`/tp 2499525 1118847`), Jussy (`/tp 2509685 1121198`) and Ovronnaz (`/tp 2584151 1110455`) → grey LED poles on city streets, concrete poles in Jussy, wooden poles in Ovronnaz, none on the roads between villages; no pole in a doorway, a driveway, a zebra or a bus stop.
+- [ ] Walk and drive a car into a pole → it stops you, on a server too; a bot walks round it.
+- [ ] A phone (Very low) → no street lights drawn, nothing else changed; Low/High → lamps appear about 250 m / 450 m away, no pop you find ugly.
+- [ ] A Quest at night in the Vieille Ville → the pools of light look right in both eyes (no doubled or swimming pools).
+
 ## Ground-floor shops (PR [#2262](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2262), [#2261](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2261))
 
 In a window, Cartoon, summer day (`--date 2027-07-15 --time 13`), on the Swiss tiles.
@@ -1879,6 +1897,16 @@ Cartoon, `--date 2027-07-15`, daytime, any village on the D: tiles (Riddes for t
 - [ ] Online with bots: a bot walking a village street does not pass through a fence (the server builds the dressing's collision).
 - [ ] VR: the pieces look right at standing height (fence 1 m, hedge 1.2-1.5 m, bench seat 45 cm).
 - [ ] Frame time walking through a village: no worse than with `--novillage`.
+
+## Overhead layer: flags and projecting signs ([#2278](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2278), Street life S8)
+
+Cartoon, `--date 2027-07-15`, daytime then night, Geneva's old town and the Rhône bridges, Lausanne's centre and Grand-Pont:
+- [ ] Walk an old town's main street: rows of Swiss, cantonal and communal flags out of the facades at the first floor, and projecting signs (iron bracket and board) over shop fronts, their words reading left to right from both sides.
+- [ ] A centre's shops: some lit sign boxes, glowing at night.
+- [ ] A town bridge: flagpoles on both parapets, staggered; walk and drive into one: it is solid.
+- [ ] A village church square: a flagpole beside the fountain.
+- [ ] VR: a facade flag's pole is well over head height (4 m), a sign's board over 4.5 m.
+- [ ] Frame time walking an old town: no worse than with `--nooverhead`.
 
 ## London, Ontario's street look in town: furniture, names, PXOs, heads ([#2242](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2242))
 

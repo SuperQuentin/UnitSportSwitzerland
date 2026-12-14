@@ -87,7 +87,7 @@ public class StreetShopsRulesTests
     [Fact]
     public void DrawsFollowThePlacesMix()
     {
-        foreach (var place in Enum.GetValues<UnitSport.Interiors.StreetShops.Place>())
+        foreach (var place in Enum.GetValues<SettlementClass>())
         {
             var mix = UnitSport.Interiors.StreetShops.MixFor(place);
             Assert.All(mix, m => Assert.True(m.Weight > 0));
@@ -102,21 +102,21 @@ public class StreetShopsRulesTests
             Assert.Equal(mix.Count, seen.Count);
         }
         // a mountain village rents skis and sells souvenirs; an old town has boutiques and an empty unit now and then
-        Assert.Contains(UnitSport.Interiors.StreetShops.MixFor(UnitSport.Interiors.StreetShops.Place.MountainVillage), m => m.Kind == ShopFrontKind.SportRental);
-        Assert.Contains(UnitSport.Interiors.StreetShops.MixFor(UnitSport.Interiors.StreetShops.Place.MountainVillage), m => m.Kind == ShopFrontKind.Souvenir);
-        Assert.Contains(UnitSport.Interiors.StreetShops.MixFor(UnitSport.Interiors.StreetShops.Place.Village), m => m.Kind == ShopFrontKind.Post);
-        Assert.Contains(UnitSport.Interiors.StreetShops.MixFor(UnitSport.Interiors.StreetShops.Place.OldTown), m => m.Kind == ShopFrontKind.Vacant);
+        Assert.Contains(UnitSport.Interiors.StreetShops.MixFor(SettlementClass.MountainVillage), m => m.Kind == ShopFrontKind.SportRental);
+        Assert.Contains(UnitSport.Interiors.StreetShops.MixFor(SettlementClass.MountainVillage), m => m.Kind == ShopFrontKind.Souvenir);
+        Assert.Contains(UnitSport.Interiors.StreetShops.MixFor(SettlementClass.Village), m => m.Kind == ShopFrontKind.Post);
+        Assert.Contains(UnitSport.Interiors.StreetShops.MixFor(SettlementClass.OldTown), m => m.Kind == ShopFrontKind.Vacant);
     }
 
     [Fact]
     public void SharesAndTheVillageShop()
     {
-        Assert.Equal(0f, UnitSport.Interiors.StreetShops.ShopShare(UnitSport.Interiors.StreetShops.Place.OpenCountry, true));
-        Assert.Equal(0f, UnitSport.Interiors.StreetShops.ShopShare(UnitSport.Interiors.StreetShops.Place.Hamlet, true));
-        Assert.True(UnitSport.Interiors.StreetShops.ShopShare(UnitSport.Interiors.StreetShops.Place.OldTown, false)
-                    > UnitSport.Interiors.StreetShops.ShopShare(UnitSport.Interiors.StreetShops.Place.CityResidential, true));
-        Assert.Equal(ShopFrontKind.VillageShop, UnitSport.Interiors.StreetShops.Localise(ShopFrontKind.Grocery, UnitSport.Interiors.StreetShops.Place.Village));
-        Assert.Equal(ShopFrontKind.Grocery, UnitSport.Interiors.StreetShops.Localise(ShopFrontKind.Grocery, UnitSport.Interiors.StreetShops.Place.CityCentre));
+        Assert.Equal(0f, UnitSport.Interiors.StreetShops.ShopShare(SettlementClass.OpenCountry, true));
+        Assert.Equal(0f, UnitSport.Interiors.StreetShops.ShopShare(SettlementClass.Hamlet, true));
+        Assert.True(UnitSport.Interiors.StreetShops.ShopShare(SettlementClass.OldTown, false)
+                    > UnitSport.Interiors.StreetShops.ShopShare(SettlementClass.CityResidential, true));
+        Assert.Equal(ShopFrontKind.VillageShop, UnitSport.Interiors.StreetShops.Localise(ShopFrontKind.Grocery, SettlementClass.Village));
+        Assert.Equal(ShopFrontKind.Grocery, UnitSport.Interiors.StreetShops.Localise(ShopFrontKind.Grocery, SettlementClass.CityCentre));
         // what a front sells in play: a bakery is a grocery, a bank no shop
         Assert.Equal(UnitSport.Loot.ShopType.Grocery, UnitSport.Interiors.StreetShops.PlayShopOf(ShopFrontKind.Bakery));
         Assert.Equal(UnitSport.Loot.ShopType.None, UnitSport.Interiors.StreetShops.PlayShopOf(ShopFrontKind.Bank));

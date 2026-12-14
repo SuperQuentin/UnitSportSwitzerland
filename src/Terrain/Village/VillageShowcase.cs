@@ -51,6 +51,13 @@ public static class VillageShowcase
         yield return ("Hay bales (straw)", () => M(I(DressKind.HayBales, 4, 1)));
         yield return ("Fountain", () => M(I(DressKind.Fountain)));
         yield return ("Linden", () => M(I(DressKind.Linden)));
+        // the overhead layer (#2278)
+        yield return ("Facade flag (Swiss)", () => M(I(DressKind.FacadeFlag)));
+        yield return ("Facade flag (Bern)", () => M(I(DressKind.FacadeFlag, 0, VillagePlan.FlagCanton), "BE"));
+        yield return ("Facade flag (commune, per fess)", () => M(I(DressKind.FacadeFlag, 0, VillagePlan.FlagCommune | 7 << 8)));
+        yield return ("Facade flag (commune, quartered)", () => M(I(DressKind.FacadeFlag, 0, VillagePlan.FlagCommune | (2 << 6 | 15) << 8)));
+        yield return ("Flagpole (Swiss)", () => M(I(DressKind.Flagpole)));
+        yield return ("Flagpole (Geneva)", () => M(I(DressKind.Flagpole, 0, VillagePlan.FlagCanton), "GE"));
         // a mountain village's (#2283)
         yield return ("Woodpile (mountain, along the wall)", () => M(I(DressKind.Woodpile, 6f, VillagePlan.WoodTall)));
         yield return ("Steps up a footpath", () => M(I(DressKind.Steps, 4f, VillagePlan.StepsVariant(1.2f, 1.2f)), "VS"));

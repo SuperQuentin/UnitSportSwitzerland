@@ -64,11 +64,26 @@ public static class VillageSurvey
             var t2 = System.Diagnostics.Stopwatch.GetTimestamp();
             // the landmarks of a listed tile, for a camera: the church squares, the farms and their tractors
             if (CmdArgs.Has("--villagedump"))
-                foreach (var it in items.Where(i => i.Kind is DressKind.Fountain or DressKind.HayBales or DressKind.Tractor or DressKind.GatePosts or DressKind.Woodpile or DressKind.VegetablePatch or DressKind.LaundryLine or DressKind.Flag or DressKind.Linden or DressKind.Bench or DressKind.Steps or DressKind.RetainingWall))
+                foreach (var it in items.Where(i => i.Kind is DressKind.Fountain or DressKind.HayBales or DressKind.Tractor or DressKind.GatePosts or DressKind.Woodpile or DressKind.VegetablePatch or DressKind.LaundryLine or DressKind.Flag or DressKind.Linden or DressKind.Bench or DressKind.FacadeFlag or DressKind.Flagpole or DressKind.Steps or DressKind.RetainingWall))
                 {
                     var (e, n) = id.Global(it.At.X, it.At.Y);
                     GD.Print($"[villagesurvey] {id} {it.Kind} at {e:F0},{n:F0} ground {it.Y:F1} yaw {Mathf.RadToDeg(it.Yaw):F0} length {it.Length:F1} variant {it.Variant}");
                 }
+            // the overhead layer's other half, drawn by the client (#2278): the shop fronts' projecting signs, and the doors' places
+            if (CmdArgs.Has("--villagedump") || ids.Count <= 40)
+            {
+                var signs = doors.Where(Interiors.ShopDress.Has).Select(d => Interiors.ShopDress.SignOf(d, Interiors.ShopDress.Seed(d))).ToList();
+                var places = doors.Where(d => d.Slot == 0 && d.Width > 0).GroupBy(d => d.Place).OrderBy(p => p.Key).Select(p => $"{p.Count()} {p.Key}");
+                if (CmdArgs.Has("--villagedump"))
+                    foreach (var d in doors.Where(Interiors.ShopDress.Has))
+                        if (Interiors.ShopDress.SignOf(d, Interiors.ShopDress.Seed(d)) is var sign && sign != Interiors.ShopDress.Projecting.None)
+                        {
+                            var (e, n) = id.Global(d.Position.X, d.Position.Z);
+                            GD.Print($"[villagesurvey] {id} Sign{sign} at {e:F0},{n:F0} ground {d.Position.Y:F1} out {Mathf.RadToDeg(Mathf.Atan2(d.Outward.X, d.Outward.Z)):F0}");
+                        }
+                GD.Print($"[villagesurvey] {id} signs: {signs.Count(s => s == Interiors.ShopDress.Projecting.Board)} boards, "
+                    + $"{signs.Count(s => s == Interiors.ShopDress.Projecting.LitBox)} lit boxes on {signs.Count} shop fronts; main doors {string.Join(", ", places)}");
+            }
             double Ms(long a, long b) => (b - a) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             var region = VillageSense.RegionOf(canton, id, (float)grid.SampleMeshHeight(id.Centre.Item1, id.Centre.Item2));
             rows.Add((id, canton ?? "-", region, open, village, town, items.Count, items.GroupBy(i => i.Kind).ToDictionary(k => k.Key, k => k.Count()),
