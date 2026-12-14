@@ -111,7 +111,9 @@ log=()
 
 # the render profile (#924): a fresh user:// (see the top), RENDER's settings, the commit
 PINS=${PINS:-1}
-RENDER=${RENDER:---rings 6 --detail high --horizon 150 --fog off --vsync off --render-scale 1 --aa fxaa}
+# a pinned run is a test run (test_window.cfg below): the test profile, with a player's settings laid on top wherever
+# it thins the picture; walkers too (#2294: the profile has none since #2253, so a street was empty; 120 the player's)
+RENDER=${RENDER:---rings 6 --detail high --horizon 150 --fog off --vsync off --render-scale 1 --aa fxaa --walkers 120}
 dirty=$(git status --porcelain -- src tools | grep -q . && echo +dirty || true)
 pins=(--trailer-commit "$(git rev-parse --short HEAD)$dirty" --trailer-song "$song")
 envrun=()
