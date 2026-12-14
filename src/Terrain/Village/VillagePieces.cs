@@ -276,12 +276,13 @@ public static class VillagePieces
     /// </summary>
     private static void RetainingWall(Geo g, float len, float h)
     {
-        g.Box(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(len + 0.04f, h + Sink, 0.5f), Shade(StoneValais, 0.85f));
-        g.Box(new Vector3(0, h + 0.05f, 0), new Vector3(len + 0.04f, 0.1f, 0.44f), StoneCap);
+        // darker than a garden wall: a sunlit pale grey read as poured concrete in the alley shots
+        g.Box(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(len + 0.04f, h + Sink, 0.5f), Shade(StoneValais, 0.7f));
+        g.Box(new Vector3(0, h + 0.05f, 0), new Vector3(len + 0.04f, 0.1f, 0.44f), Shade(StoneCap, 0.8f));
         // the courses: dark joints across the face every 0.3 m (one quad each, a centimetre proud)
         for (float y = 0.3f; y < h - 0.1f; y += 0.3f)
             g.Quad(new Vector3(-len * 0.5f, y - 0.025f, 0.26f), new Vector3(len * 0.5f, y - 0.025f, 0.26f),
-                new Vector3(len * 0.5f, y + 0.025f, 0.26f), new Vector3(-len * 0.5f, y + 0.025f, 0.26f), Shade(StoneValais, 0.6f));
+                new Vector3(len * 0.5f, y + 0.025f, 0.26f), new Vector3(-len * 0.5f, y + 0.025f, 0.26f), Shade(StoneValais, 0.45f));
         g.Solid(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(len, h + Sink, 0.5f));
     }
 
