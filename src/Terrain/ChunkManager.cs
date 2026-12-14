@@ -2566,7 +2566,11 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         ct.ThrowIfCancellationRequested();
                         // a door its plan has no doorway for is not drawn (#1766)
                         doors = Interiors.DoorWarden.Openable(bTile, Interiors.BuildingFootprint.ComputeDoors(bTile, doorRoads, grid.Stride == 1 ? grid : null, sites));
-                        if (BuildingMeshBuilder.Build(bTile, doors, detail, grid, stride) is { } buildingData)
+                        // a tile beyond the cells' rings draws its boxes alone (#1216): its full mesh (overhangs, balconies)
+                        // was built and thrown away until #2283
+                        var farBoxes = !cells && boxes ? BuildingMeshBuilder.BuildProxies(bTile) : null;
+                        if (farBoxes != null) buildings = ChunkNode.ToArrayMesh(farBoxes, buildingMaterial);
+                        else if (BuildingMeshBuilder.Build(bTile, doors, detail, grid, stride) is { } buildingData)
                         {
                             ct.ThrowIfCancellationRequested();
                             if (cells)
@@ -2586,7 +2590,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                                 }
                             }
                             // a tile beyond the cells' rings is past every building's box distance: its boxes alone (#1216)
-                            else buildings = ChunkNode.ToArrayMesh(boxes && BuildingMeshBuilder.BuildProxies(bTile) is { } far ? far : buildingData, buildingMaterial);
+                            else buildings = ChunkNode.ToArrayMesh(buildingData, buildingMaterial);
                         }
                     }
                     Interiors.DoorSpot[]? villageDoors = null;

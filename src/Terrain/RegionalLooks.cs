@@ -6,9 +6,12 @@ namespace UnitSport.Terrain;
 /// <summary>
 /// A building's regional dress in the mountains (#2255, S3 of #2250): none (the Swiss render everywhere else), a timber
 /// chalet on a masonry base (Bernese Oberland, Graubünden, the Vaud and Fribourg Alps; honey timber), an old Valais chalet
-/// (timber burnt dark by the sun, stone-slab roof), or a Ticino stone house (rubble gneiss walls, stone-slab roof).
+/// (timber burnt dark by the sun, stone-slab roof), or a Ticino stone house (rubble gneiss walls, stone-slab roof). #2283
+/// (S11) adds the mountain villages' farm buildings: a Valais granary (Stadel, Mazot, Raccard: a log box lifted off the
+/// ground on posts capped by round stone slabs, the "mushrooms" that keep the mice out), a barn (larch boards with air
+/// between them over a rubble stable storey), and a Ticino rustico (a windowless stone barn or stall).
 /// </summary>
-public enum RegionalLook : byte { None = 0, Chalet = 1, DarkChalet = 2, TicinoStone = 3 }
+public enum RegionalLook : byte { None = 0, Chalet = 1, DarkChalet = 2, TicinoStone = 3, Granary = 4, Barn = 5, Rustico = 6 }
 
 /// <summary>
 /// Which buildings wear a <see cref="RegionalLook"/>, and how it is carried to the shader: the wall colour's alpha holds
@@ -18,6 +21,12 @@ public enum RegionalLook : byte { None = 0, Chalet = 1, DarkChalet = 2, TicinoSt
 /// </summary>
 public static class RegionalLooks
 {
+    /// <summary>
+    /// <c>--no-mountain</c> (#2283): S11 off, the mountain villages as S3 and S10 left them (no granaries, barns or rustici, no
+    /// mountain dressing), for before/after shots and frame times.
+    /// </summary>
+    public static bool MountainOff { get; set; } = System.Environment.GetCommandLineArgs().Contains("--no-mountain");
+
     /// <summary>The cantons whose mountain villages are timber chalets.</summary>
     private static readonly HashSet<string> ChaletCantons = new(StringComparer.OrdinalIgnoreCase)
         { "BE", "GR", "VD", "FR", "UR", "OW", "NW", "SZ", "GL", "SG", "AI", "AR", "LU" };
@@ -48,11 +57,48 @@ public static class RegionalLooks
     public static RegionalLook Of(RegionalLook place, Building b, bool pitched, uint seed)
     {
         if (place == RegionalLook.None || !pitched) return RegionalLook.None;
+        // the farm buildings (#2283): a barn, a Valais granary, a Ticino rustico; built before 1980 or of no known year
+        // (a new farm shed is a steel hall), and no taller than a barn
+        if (!MountainOff && Farm(b) && (b.YearBuilt == 0 || b.YearBuilt < 1980) && b.MaxY - b.MinY is >= 2.5f and < 14f)
+            return place switch
+            {
+                RegionalLook.TicinoStone => RegionalLook.Rustico,
+                RegionalLook.DarkChalet when PlanArea(b) <= GranaryArea => RegionalLook.Granary,
+                _ => RegionalLook.Barn,
+            };
         if (place == RegionalLook.TicinoStone)
-            return b.Kind is BuildingKind.House or BuildingKind.Agricultural or BuildingKind.Annex or BuildingKind.Other
+            return (b.Kind is BuildingKind.House or BuildingKind.Other || MountainOff && Farm(b))
                 && (b.YearBuilt == 0 || b.YearBuilt < 1950) && b.MaxY - b.MinY < 16f ? place : RegionalLook.None;
         return b.Kind is BuildingKind.House or BuildingKind.Apartment or BuildingKind.Commercial or BuildingKind.Agricultural
             && !Big(b) && b.MaxY - b.MinY >= 4f && !Plastered(b, seed) ? place : RegionalLook.None;
+    }
+
+    /// <summary>A farm building: a barn, stable or granary (GWR 1271/1276-1278) or a minor building with no dwelling (1274).</summary>
+    public static bool Farm(Building b) => b.Kind is BuildingKind.Agricultural or BuildingKind.Annex;
+
+    /// <summary>
+    /// A Valais farm building this small or smaller in plan is a granary (Stadel, Mazot, Raccard: 4 x 4 m to 6 x 8 m); a
+    /// bigger one is a barn and stable. Square metres.
+    /// </summary>
+    public const float GranaryArea = 50f;
+
+    /// <summary>The building's area in plan: its roofs seen from above (the surveyed solid has no eaves), square metres.</summary>
+    public static float PlanArea(Building b)
+    {
+        float area = 0f;
+        var t = b.Triangles;
+        for (int i = 0; i + 8 < t.Length; i += 9)
+        {
+            float ux = t[i + 3] - t[i], uy = t[i + 4] - t[i + 1], uz = t[i + 5] - t[i + 2];
+            float vx = t[i + 6] - t[i], vy = t[i + 7] - t[i + 1], vz = t[i + 8] - t[i + 2];
+            float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            float len = MathF.Sqrt(nx * nx + ny * ny + nz * nz);
+            // a roof either way round (surveyed roofs wind both ways), never the floor at the solid's foot
+            if (len < 1e-6f || MathF.Abs(ny / len) < BuildingTriangles.RoofNormalY
+                || MathF.Min(t[i + 1], MathF.Min(t[i + 4], t[i + 7])) < b.MinY + 0.5f) continue;
+            area += 0.5f * MathF.Abs(ny);
+        }
+        return area;
     }
 
     /// <summary>Above four storeys (or 15.5 m with no storey count): a block, plastered even in a chalet village.</summary>
@@ -79,7 +125,8 @@ public static class RegionalLooks
 
     /// <summary>Whether a look's roof is laid in stone slabs (Ticino's piode, old Valais chalets').</summary>
     public static bool StoneRoof(RegionalLook look, ushort year) =>
-        look == RegionalLook.TicinoStone || look == RegionalLook.DarkChalet && (year == 0 || year < 1960);
+        look is RegionalLook.TicinoStone or RegionalLook.Rustico
+        || look is RegionalLook.DarkChalet or RegionalLook.Granary or RegionalLook.Barn && (year == 0 || year < 1960);
 
     /// <summary>The wall alpha that carries a look to the shader (1 for none).</summary>
     public static float Alpha(RegionalLook look) => look == RegionalLook.None ? 1f : (255 - (int)look) / 255f;
@@ -95,7 +142,9 @@ public static class RegionalLooks
     {
         RegionalLook.Chalet => (seed & 1) == 0 ? new Color(0.58f, 0.39f, 0.22f) : new Color(0.50f, 0.33f, 0.18f),
         RegionalLook.DarkChalet => (seed & 1) == 0 ? new Color(0.34f, 0.22f, 0.13f) : new Color(0.29f, 0.19f, 0.12f),
-        RegionalLook.TicinoStone => (seed % 3) switch
+        RegionalLook.Granary => (seed & 1) == 0 ? new Color(0.30f, 0.19f, 0.11f) : new Color(0.26f, 0.17f, 0.10f),
+        RegionalLook.Barn => (seed & 1) == 0 ? new Color(0.42f, 0.30f, 0.19f) : new Color(0.36f, 0.25f, 0.16f),
+        RegionalLook.TicinoStone or RegionalLook.Rustico => (seed % 3) switch
         {
             0 => new Color(0.63f, 0.61f, 0.57f),
             1 => new Color(0.58f, 0.57f, 0.55f),
@@ -116,7 +165,10 @@ public static class RegionalLooks
     public static RoofOverhangs.Reach? Reach(RegionalLook look) => look switch
     {
         RegionalLook.Chalet or RegionalLook.DarkChalet => new RoofOverhangs.Reach(1.1f, 1.3f),
-        RegionalLook.TicinoStone => new RoofOverhangs.Reach(0.35f, 0.25f),
+        // a granary's roof hangs wide and low over its small box, a barn's over its hay doors
+        RegionalLook.Granary => new RoofOverhangs.Reach(0.8f, 0.7f),
+        RegionalLook.Barn => new RoofOverhangs.Reach(0.9f, 0.9f),
+        RegionalLook.TicinoStone or RegionalLook.Rustico => new RoofOverhangs.Reach(0.35f, 0.25f),
         _ => null,
     };
 }

@@ -198,6 +198,8 @@ public static class VillagePieces
             case DressKind.HayBales: Bales(g, (int)it.Length, it.Variant); break;
             case DressKind.Fountain: Fountain(g); break;
             case DressKind.Linden: Linden(g); break;
+            case DressKind.Steps: Steps(g, it.Length, (it.Variant & 4095) / 100f, (it.Variant >> 12) / 100f); break;
+            case DressKind.RetainingWall: RetainingWall(g, it.Length, it.Variant / 100f); break;
             case DressKind.Tractor: break;   // a dormant vehicle, drawn by the fleet
         }
         g.T = Transform3D.Identity;
@@ -242,6 +244,43 @@ public static class VillagePieces
         foreach (float y in (ReadOnlySpan<float>)[0.35f, 0.70f, 1.02f])
             g.Slat(new Vector3(0, y, -0.06f), new Vector3(len, 0.09f, 0.05f), Shade(col, 0.9f));
         g.Solid(new Vector3(0, 0.55f, -0.03f), new Vector3(len, 1.2f, 0.14f));
+    }
+
+    /// <summary>
+    /// Stone steps up a steep stretch of footpath (#2283): treads about 32 cm deep along +X from the foot (y 0) to
+    /// <paramref name="rise"/> at the far end, as wide as the path, each a slab whose front edge stands proud of the path's
+    /// ramp by half a riser and whose back sinks into it. Only the top and the riser show: 4 triangles a step. Not collided:
+    /// a walker climbs the ramp under them, at most half a riser off.
+    /// </summary>
+    private static void Steps(Geo g, float len, float rise, float width)
+    {
+        int n = Math.Clamp((int)MathF.Round(len / 0.32f), 1, 64);
+        float run = len / n, step = rise / n, hw = width * 0.5f, x0 = -len * 0.5f;
+        for (int k = 0; k < n; k++)
+        {
+            float xa = x0 + k * run, xb = xa + run;
+            // the tread at the ramp's height at its middle: half a riser proud of it at its front edge, sunk as much at its
+            // back; the riser from the tread below
+            float top = (k + 0.5f) * step, foot = (k - 0.5f) * step - 0.02f;
+            var col = (k & 1) == 0 ? StoneValais : Shade(StoneValais, 1.08f);
+            g.Quad(new Vector3(xa, top, -hw), new Vector3(xa, top, hw), new Vector3(xb, top, hw), new Vector3(xb, top, -hw), Shade(col, 1.12f));
+            g.Quad(new Vector3(xa, foot, hw), new Vector3(xa, top, hw), new Vector3(xa, top, -hw), new Vector3(xa, foot, -hw), Shade(col, 0.8f));
+        }
+    }
+
+    /// <summary>
+    /// A dry-stone wall at a steep lane's edge (#2283), <paramref name="h"/> tall from its foot, 0.5 m thick, its face to +Z (the
+    /// lane): grey rubble courses and a cap. Collided whole.
+    /// </summary>
+    private static void RetainingWall(Geo g, float len, float h)
+    {
+        g.Box(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(len + 0.04f, h + Sink, 0.5f), Shade(StoneValais, 0.85f));
+        g.Box(new Vector3(0, h + 0.05f, 0), new Vector3(len + 0.04f, 0.1f, 0.44f), StoneCap);
+        // the courses: dark joints across the face every 0.3 m (one quad each, a centimetre proud)
+        for (float y = 0.3f; y < h - 0.1f; y += 0.3f)
+            g.Quad(new Vector3(-len * 0.5f, y - 0.025f, 0.26f), new Vector3(len * 0.5f, y - 0.025f, 0.26f),
+                new Vector3(len * 0.5f, y + 0.025f, 0.26f), new Vector3(-len * 0.5f, y + 0.025f, 0.26f), Shade(StoneValais, 0.6f));
+        g.Solid(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(len, h + Sink, 0.5f));
     }
 
     /// <summary>A dry-stone wall (Jura: pale limestone) or a rubble wall (Valais: grey), 0.9 m with a cap course.</summary>
@@ -375,11 +414,13 @@ public static class VillagePieces
     /// </summary>
     private static void Woodpile(Geo g, float len, int variant)
     {
-        const float h = 1.4f, d = 0.5f;
+        // a mountain village's stack (#2283, VillagePlan.WoodTall) goes up to the eave of the ground storey, deeper
+        bool tall = (variant & VillagePlan.WoodTall) != 0;
+        float h = tall ? 1.95f : 1.4f, d = tall ? 0.6f : 0.5f;
         g.Box(new Vector3(0, (h - Sink) * 0.5f, -d * 0.5f + 0.25f), new Vector3(len, h + Sink, d), WoodDark);
-        // the log ends: staggered rows of little faces on the front
+        // the log ends: staggered rows of little faces on the front (a tall stack's a little sparser: it runs longer)
         float half = len * 0.5f;
-        int rows = 4, cols = Math.Max(2, (int)(len / 0.34f));
+        int rows = tall ? 5 : 4, cols = Math.Max(2, (int)(len / (tall ? 0.42f : 0.34f)));
         for (int r = 0; r < rows; r++)
             for (int c = 0; c < cols; c++)
             {
