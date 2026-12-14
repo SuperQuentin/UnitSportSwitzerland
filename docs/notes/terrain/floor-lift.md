@@ -28,7 +28,7 @@ walked surface within 10 cm. What looked buried was the facade.
 
 ## What reads `FloorY`
 
-- `BuildingMeshBuilder`: `Storeys(b)` counts over `MaxY - FloorY`. The facade's `baseY` is `FloorY`,
+- `BuildingMeshBuilder`: `Storeys(b)` takes the storey height from the whole solid (`MaxY - MinY`, as before the lift) and counts the storeys from `FloorY`. They are shortened only if the top one would pass `RoofFree` (0.9) of the lifted wall. Dividing the lifted wall instead shortened every storey a little: a Geneva block's 2.96 m became 2.87 m, under the 2.9 m its shop units need for glass, so it lost its fronts and awnings. The facade's `baseY` is `FloorY`,
   except castles, which keep `run.Bottom`. Under it, `v < 0` draws a plain plinth, with no windows.
 - `BuildingFootprint.SillBase(b, ground)` gives a door's first sill:
   - the floor, where the ground at the wall is within a stoop (`MaxStoopDrop` 0.9 m) of it;
