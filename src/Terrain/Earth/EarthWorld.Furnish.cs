@@ -35,7 +35,7 @@ public sealed partial class EarthWorld
         public SignalBuilder.Lamps? Lamps;
         public RoadSignBuilder.Label[]? SignNames;
         public StopBuilder.Spot[]? StopSpots;
-        public ArrayMesh?[]? BuildingCells, Proxies;
+        public ArrayMesh?[]? BuildingCells, Proxies, StreetLightCells;
         public Vector3[]? OccluderVertices;
         public int[]? OccluderIndices;
         public ArrayMesh? Sites;
@@ -85,6 +85,15 @@ public sealed partial class EarthWorld
                 if (RoadSignBuilder.GantryLabels(roads) is { } gantry) f.SignNames = [.. f.SignNames ?? [], .. gantry];
                 f.StopSpots = StopBuilder.Spots(roads);
             }
+        }
+
+        // the street lights (#2252), planned with the stand-in
+        if (stand.StreetLights is { Count: > 0 } lights && flat.StreetLightMaterials is { } lm
+            && StreetLights.Build(lights) is { } lightCells)
+        {
+            f.StreetLightCells = new ArrayMesh?[lightCells.Lights.Length];
+            for (int c = 0; c < f.StreetLightCells.Length; c++)
+                f.StreetLightCells[c] = StreetLights.CellMesh(lightCells.Lights[c], lightCells.Pools[c], lm.Lamp, lm.Pool);
         }
 
         List<Construction.PitCut>? pits = null;
@@ -192,6 +201,7 @@ public sealed partial class EarthWorld
         if (f.BuildingCells != null)
             node.SetBuildingCells(f.BuildingCells, f.OccluderVertices, f.OccluderIndices, f.Proxies, flat?.Lod.BuildingBoxFromM ?? 1000f);
         if (f.Sites != null) node.SetSites(f.Sites, f.Cranes, flat?.PierMaterial);
+        if (f.StreetLightCells != null) node.SetStreetLights(f.StreetLightCells, flat?.Lod.StreetLightsToM ?? 350f);
         DoorIndex.SetTile(f.Id, node.Transform, f.Doors);
         TileFurnished?.Invoke(GroundTile.FromLeaf(key), node, f.Doors);
         flat?.RaiseFurnished(GroundTile.FromLeaf(key), node, f.Doors);

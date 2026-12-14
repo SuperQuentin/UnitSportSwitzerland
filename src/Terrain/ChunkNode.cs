@@ -57,6 +57,8 @@ public partial class ChunkNode : Node3D
         if (_siteCranes != null) _siteCranes.Visible = Shows(TileLayers.Buildings);
         if (_cellInstances != null)
             foreach (var cell in _cellInstances) cell.Visible = Shows(TileLayers.Buildings);
+        if (_streetLights != null)
+            foreach (var cell in _streetLights) cell.Visible = Shows(TileLayers.Buildings);
         if (_waterInstance != null) _waterInstance.Visible = Shows(TileLayers.Water);
         ApplyTreeDensity();
     }
@@ -518,6 +520,7 @@ public partial class ChunkNode : Node3D
     {
         ClearCells();
         SetSites(null);
+        SetStreetLights(null, 0f);
         SetVillage(null);
         if (_buildingInstance?.Mesh is not { } mesh) return;
         _buildingInstance.Mesh = null;
@@ -526,6 +529,42 @@ public partial class ChunkNode : Node3D
 
     private MeshInstance3D[]? _cellInstances;
     private OccluderInstance3D? _occluder;
+    private MeshInstance3D[]? _streetLights;
+
+    /// <summary>
+    /// The tile's street lights (#2252, <see cref="StreetLights"/>): a mesh per 125 m cell (the lights and their pools of light),
+    /// each drawn to <paramref name="drawnM"/> from the eye like the shop signs (#553), with the buildings. Null clears them.
+    /// </summary>
+    public void SetStreetLights(ArrayMesh?[]? cells, float drawnM)
+    {
+        if (_streetLights != null)
+            foreach (var cell in _streetLights)
+            {
+                var mesh = cell.Mesh;
+                cell.Mesh = null;
+                mesh?.Dispose();
+                cell.QueueFree();
+            }
+        _streetLights = null;
+        if (cells == null || drawnM <= 0f)
+        {
+            if (cells != null) foreach (var m in cells) m?.Dispose();
+            return;
+        }
+        var list = new List<MeshInstance3D>();
+        for (int c = 0; c < cells.Length; c++)
+        {
+            if (cells[c] is not { } mesh) continue;
+            var instance = new MeshInstance3D
+            {
+                Name = $"StreetLights{c}", Mesh = mesh, Visible = Shows(TileLayers.Buildings), VisibilityRangeEnd = drawnM,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            AddChild(Styles.ZoomRanges.Track(instance));
+            list.Add(instance);
+        }
+        _streetLights = list.ToArray();
+    }
 
     /// <summary>
     /// The buildings cut into cells, with the tile's occluders (#553, <see cref="BuildingOcclusion"/>):

@@ -18,9 +18,9 @@ shopfront; an old town's blocks of flats showed blank ground floors.
   kinds `ShopFrontKind` (stored as numbers: never renumber). Dec 2026 extract: 50,112 shops (grocery 9,534, boutique 5,280,
   hairdresser 5,240, bakery 2,414, bank 2,207, beauty 2,260, deli 2,213, pharmacy 1,655, post 1,388...); fix: raw 45,075
   (outside the local tiles), inside 4,124, snapped 350, open 563. Regenerate with the national tiles to snap all of them.
-- **The place** (`StreetShops.PlaceAt`): a stand-in for S1's `SettlementClass` (#2260), the same rules over the same windows
-  (125 m local and 325 m wide, cover, storeys, pre-1920 share, work/house/farm shares, altitude), cached per 25 m cell. Swap
-  its body for `SettlementMap.For(tile).At(x, z)` once #2260 is on `main`; nothing else reads it.
+- **The place** (`StreetShops.PlaceAt`): S1's `SettlementClass` of the door's 25 m cell, `SettlementMap.For(tile, tile.Id).At(x, z)`
+  (#2252, `docs/notes/world/settlement-class.md`): the raw map, not the street lights' hole-filled one. It replaced S7's own
+  copy of the same rules.
 - **Shops under flats** (`Footprint.GroundShops`, set in `BuildingFootprint.ShopGround`): a block of flats (`BlockType` =
   `Apartments`) holding a mapped shop, or whose main door is within 14 m (`FacingM`) of a street, by the key's dice against
   `ShopShare(place, main street)`: old town 0.95/0.8, centre 0.9/0.6, residential quarter 0.45/0.08, suburb 0.2 on a main

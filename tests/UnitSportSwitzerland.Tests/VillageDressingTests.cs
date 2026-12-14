@@ -2,6 +2,7 @@ using Godot;
 using UnitSport.Terrain.Format;
 using UnitSport.Terrain.Village;
 using Xunit;
+using Settlement = UnitSport.Terrain.Village.Settlement;   // S1 has Terrain.Format.Settlement too (#2252)
 
 namespace UnitSport.Tests;
 

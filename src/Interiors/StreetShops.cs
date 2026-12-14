@@ -54,12 +54,11 @@ public static class StreetShops
     private sealed class TileShops
     {
         public Held[][]? ByBuilding;
-        public PlaceSampler Places = null!;
     }
 
     private static readonly ConditionalWeakTable<BuildingTile, TileShops> Cache = new();
 
-    private static TileShops Of(BuildingTile tile) => Cache.GetValue(tile, t => new TileShops { ByBuilding = Match(t), Places = new PlaceSampler(t) });
+    private static TileShops Of(BuildingTile tile) => Cache.GetValue(tile, t => new TileShops { ByBuilding = Match(t) });
 
     /// <summary>The mapped shops the solid holds, in list order (empty for most).</summary>
     public static IReadOnlyList<Held> HeldBy(BuildingTile tile, int index) =>
@@ -133,125 +132,26 @@ public static class StreetShops
     };
 
     /// <summary>The front a play shop's building shows when nothing is mapped in it (a Commercial shop, #273).</summary>
-    public static ShopFrontKind FrontOfPlayShop(Loot.ShopType t, Place place, string seed) => t switch
+    public static ShopFrontKind FrontOfPlayShop(Loot.ShopType t, SettlementClass place, string seed) => t switch
     {
         Loot.ShopType.Grocery => Fnv.Unit(seed + "|grocer") switch { < 0.25 => ShopFrontKind.Bakery, < 0.35 => ShopFrontKind.Butcher, _ => ShopFrontKind.Grocery },
-        Loot.ShopType.Kiosk => place == Place.MountainVillage ? ShopFrontKind.Souvenir : ShopFrontKind.Kiosk,
+        Loot.ShopType.Kiosk => place == SettlementClass.MountainVillage ? ShopFrontKind.Souvenir : ShopFrontKind.Kiosk,
         Loot.ShopType.Pharmacy => Fnv.Unit(seed + "|drug") < 0.3 ? ShopFrontKind.Drugstore : ShopFrontKind.Pharmacy,
         Loot.ShopType.Boutique => ShopFrontKind.Boutique,
         Loot.ShopType.Electronics => ShopFrontKind.Electronics,
-        Loot.ShopType.Sport or Loot.ShopType.GunShop => place == Place.MountainVillage ? ShopFrontKind.SportRental : ShopFrontKind.Sport,
+        Loot.ShopType.Sport or Loot.ShopType.GunShop => place == SettlementClass.MountainVillage ? ShopFrontKind.SportRental : ShopFrontKind.Sport,
         Loot.ShopType.Hardware => ShopFrontKind.Hardware,
         _ => ShopFrontKind.None,
     };
 
-    // ---- the place: a stand-in for #2260's settlement class ------------------------------------------------------------
+    // ---- the place: S1's settlement class (#2252) ----------------------------------------------------------------------
 
     /// <summary>
-    /// What kind of place a spot is, as far as shops go. A stand-in for street life S1's <c>SettlementClass</c> (#2260, the same
-    /// rules over the same windows) until that lands: only <see cref="PlaceAt"/> reads it.
+    /// What kind of place a point of the tile is (tile-local metres): S1's <see cref="SettlementClass"/> (#2252) of its 25 m cell,
+    /// from the tile's own buildings (<see cref="SettlementMap.For"/>, computed once per decoded tile and shared with the street
+    /// lights and the rest of street life).
     /// </summary>
-    public enum Place : byte { OpenCountry, Hamlet, Village, MountainVillage, Suburb, CityResidential, CityCentre, OldTown }
-
-    /// <summary>The place at a point of the tile (tile-local metres).</summary>
-    public static Place PlaceAt(BuildingTile tile, float x, float z) => Of(tile).Places.At(x, z);
-
-    /// <summary>The tile's buildings as weights for the place windows (#2260's sample, computed per query here).</summary>
-    private sealed class PlaceSampler
-    {
-        private readonly (float X, float Z, float Area, float Storeys, int Year, BuildingKind Kind, float Roof)[] _b;
-        private readonly Dictionary<(int, int), Place> _cells = new();
-
-        public PlaceSampler(BuildingTile tile)
-        {
-            _b = new (float, float, float, float, int, BuildingKind, float)[tile.Buildings.Count];
-            for (int i = 0; i < tile.Buildings.Count; i++)
-            {
-                var b = tile.Buildings[i];
-                var t = b.Triangles;
-                float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue, area = 0;
-                for (int k = 0; k + 8 < t.Length; k += 9)
-                {
-                    for (int j = 0; j < 9; j += 3)
-                    {
-                        x0 = MathF.Min(x0, t[k + j]); x1 = MathF.Max(x1, t[k + j]);
-                        z0 = MathF.Min(z0, t[k + j + 2]); z1 = MathF.Max(z1, t[k + j + 2]);
-                    }
-                    // the roof's plan area: the faces that lie flat enough seen from above, the floor's left out
-                    if (!IsRoof(t, k) || MathF.Min(t[k + 1], MathF.Min(t[k + 4], t[k + 7])) < b.MinY + 1.5f) continue;
-                    float ax = t[k + 3] - t[k], az = t[k + 5] - t[k + 2], bx = t[k + 6] - t[k], bz = t[k + 8] - t[k + 2];
-                    area += MathF.Abs(ax * bz - az * bx) / 2;
-                }
-                if (x0 > x1) continue;
-                float storeys = b.Floors > 0 ? b.Floors : MathF.Max(1f, (b.MaxY - b.MinY) * 0.8f / 3.1f);
-                _b[i] = ((x0 + x1) / 2, (z0 + z1) / 2, area, storeys, b.YearBuilt, b.Kind, b.MaxY);
-            }
-        }
-
-        private static bool IsRoof(float[] t, int k)
-        {
-            var a = new Vector3(t[k], t[k + 1], t[k + 2]);
-            var n = (new Vector3(t[k + 3], t[k + 4], t[k + 5]) - a).Cross(new Vector3(t[k + 6], t[k + 7], t[k + 8]) - a);
-            float len = n.Length();
-            return len > 1e-6f && MathF.Abs(n.Y / len) >= BuildingTriangles.RoofNormalY;
-        }
-
-        /// <summary>The class of the 25 m cell holding the point (#2260's grid), cached per cell.</summary>
-        public Place At(float x, float z)
-        {
-            var key = ((int)MathF.Floor(x / 25f), (int)MathF.Floor(z / 25f));
-            lock (_cells)
-                if (_cells.TryGetValue(key, out var p)) return p;
-            var place = Classify((key.Item1 + 0.5f) * 25f, (key.Item2 + 0.5f) * 25f);
-            lock (_cells) _cells[key] = place;
-            return place;
-        }
-
-        private Place Classify(float cx, float cz)
-        {
-            const float local = 62.5f, wide = 162.5f;
-            float Clip(float half)
-            {
-                float w = Math.Min(cx + half, (float)ChunkFormat.TileSizeM) - Math.Max(cx - half, 0);
-                float h = Math.Min(cz + half, (float)ChunkFormat.TileSizeM) - Math.Max(cz - half, 0);
-                return Math.Max(1f, w * h);
-            }
-            float roofLocal = 0, roofWide = 0, storeyArea = 0, known = 0, old = 0, work = 0, house = 0, farm = 0, alt = 0, used = 0;
-            int count = 0;
-            foreach (var (x, z, area, storeys, year, kind, roof) in _b)
-            {
-                if (area <= 0) continue;
-                float dx = Math.Abs(x - cx), dz = Math.Abs(z - cz);
-                if (dx <= local && dz <= local) roofLocal += area;
-                if (dx > wide || dz > wide) continue;
-                roofWide += area;
-                count++;
-                if (kind is BuildingKind.Annex or BuildingKind.Garage || area < 25) continue;
-                used += area;
-                storeyArea += storeys * area;
-                alt += roof * area;
-                if (year > 0) { known += area; if (year < 1920) old += area; }
-                if (kind is BuildingKind.Commercial or BuildingKind.Civic or BuildingKind.Industrial) work += area;
-                else if (kind == BuildingKind.House) house += area;
-                else if (kind == BuildingKind.Agricultural) farm += area;
-            }
-            float coverLocal = roofLocal / Clip(local), coverWide = roofWide / Clip(wide);
-            float meanStoreys = used > 0 ? storeyArea / used : 0, oldShare = known > 0 ? old / known : 0;
-            float workShare = used > 0 ? work / used : 0, houseShare = used > 0 ? house / used : 0, farmShare = used > 0 ? farm / used : 0;
-            float altitude = used > 0 ? alt / used : 0;
-            if (count < 4 || coverWide < 0.01f && coverLocal < 0.03f || roofLocal < 1) return Place.OpenCountry;
-            bool high = altitude >= 1000f;
-            if (count < 14 && coverLocal < 0.12f) return Place.Hamlet;
-            bool dense = coverWide >= 0.24f || coverLocal >= 0.32f;
-            if (meanStoreys >= 3.4f && dense) return oldShare >= 0.4f && coverLocal >= 0.3f ? Place.OldTown : Place.CityCentre;
-            if (oldShare >= 0.55f && meanStoreys >= 2.8f && coverLocal >= 0.35f && !high) return Place.OldTown;
-            if (workShare >= 0.4f && meanStoreys >= 3f && coverWide >= 0.18f) return Place.CityCentre;
-            if (meanStoreys >= 2.9f && coverWide >= 0.12f && houseShare < 0.6f) return Place.CityResidential;
-            bool villageLike = farmShare >= 0.1f || oldShare >= 0.35f || count < 40;
-            if (!villageLike && !high) return Place.Suburb;
-            return high ? Place.MountainVillage : Place.Village;
-        }
-    }
+    public static SettlementClass PlaceAt(BuildingTile tile, float x, float z) => SettlementMap.For(tile, tile.Id).At(x, z);
 
     // ---- which buildings have shops on the ground floor ------------------------------------------------------------------
 
@@ -268,13 +168,13 @@ public static class StreetShops
     /// The share of street-facing blocks of flats whose ground floor is shops, by place and street (#2261): nearly every one
     /// in an old town or a centre, some on a residential quarter's main street, a few elsewhere.
     /// </summary>
-    public static float ShopShare(Place place, bool main) => place switch
+    public static float ShopShare(SettlementClass place, bool main) => place switch
     {
-        Place.OldTown => main ? 0.95f : 0.8f,
-        Place.CityCentre => main ? 0.9f : 0.6f,
-        Place.CityResidential => main ? 0.45f : 0.08f,
-        Place.Suburb => main ? 0.2f : 0f,
-        Place.Village or Place.MountainVillage => main ? 0.3f : 0.05f,
+        SettlementClass.OldTown => main ? 0.95f : 0.8f,
+        SettlementClass.CityCentre => main ? 0.9f : 0.6f,
+        SettlementClass.CityResidential => main ? 0.45f : 0.08f,
+        SettlementClass.Suburb => main ? 0.2f : 0f,
+        SettlementClass.Village or SettlementClass.MountainVillage => main ? 0.3f : 0.05f,
         _ => 0f,
     };
 
@@ -286,7 +186,7 @@ public static class StreetShops
     {
         if (Off) return false;
         var place = PlaceAt(tile, door.X, door.Y);
-        if (place is Place.OpenCountry or Place.Hamlet) return Why == null ? false : Tell(key, $"flats, {place}: no shops", false);
+        if (place is SettlementClass.OpenCountry or SettlementClass.Hamlet) return Why == null ? false : Tell(key, $"flats, {place}: no shops", false);
         if (HeldBy(tile, index).Any(h => h.Kind != ShopFrontKind.None)) return Why == null ? true : Tell(key, $"flats, {place}: holds a mapped shop", true);
         if (street is not { } s) return Why == null ? false : Tell(key, $"flats, {place}: no street within 40 m of the door", false);
         if (s.Distance > FacingM || s.Class is RoadClass.Track or RoadClass.Path or RoadClass.Link)
@@ -312,9 +212,9 @@ public static class StreetShops
     {
         if (Off) return false;
         var place = PlaceAt(tile, door.X, door.Y);
-        if (place is Place.OpenCountry) return false;
+        if (place is SettlementClass.OpenCountry) return false;
         bool held = HeldBy(tile, index).Any(h => h.Kind != ShopFrontKind.None);
-        if (!held && (!shopOrBank || place == Place.Hamlet)) return false;
+        if (!held && (!shopOrBank || place == SettlementClass.Hamlet)) return false;
         return street is { } s && s.Distance <= FacingM && s.Class is not (RoadClass.Track or RoadClass.Path or RoadClass.Link);
     }
 
@@ -353,16 +253,16 @@ public static class StreetShops
     };
 
     /// <summary>The weighted mix a place draws its unmapped units from.</summary>
-    public static IReadOnlyList<(ShopFrontKind Kind, int Weight)> MixFor(Place place) => place switch
+    public static IReadOnlyList<(ShopFrontKind Kind, int Weight)> MixFor(SettlementClass place) => place switch
     {
-        Place.OldTown or Place.CityCentre => TownMix,
-        Place.MountainVillage => MountainMix,
-        Place.Village or Place.Hamlet => VillageMix,
+        SettlementClass.OldTown or SettlementClass.CityCentre => TownMix,
+        SettlementClass.MountainVillage => MountainMix,
+        SettlementClass.Village or SettlementClass.Hamlet => VillageMix,
         _ => QuarterMix,
     };
 
     /// <summary>An unmapped unit's kind, drawn from its place's mix by <paramref name="seed"/> (its door's key).</summary>
-    public static ShopFrontKind Draw(Place place, string seed)
+    public static ShopFrontKind Draw(SettlementClass place, string seed)
     {
         var mix = MixFor(place);
         int total = mix.Sum(m => m.Weight);
@@ -408,8 +308,8 @@ public static class StreetShops
     }
 
     /// <summary>A kind as its place shows it: a village's grocery is its Dorfladen.</summary>
-    public static ShopFrontKind Localise(ShopFrontKind k, Place place) =>
-        k == ShopFrontKind.Grocery && place is Place.Village or Place.MountainVillage or Place.Hamlet ? ShopFrontKind.VillageShop : k;
+    public static ShopFrontKind Localise(ShopFrontKind k, SettlementClass place) =>
+        k == ShopFrontKind.Grocery && place is SettlementClass.Village or SettlementClass.MountainVillage or SettlementClass.Hamlet ? ShopFrontKind.VillageShop : k;
 
     // ---- how a front looks -----------------------------------------------------------------------------------------------
 

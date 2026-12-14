@@ -132,13 +132,91 @@ public static class TerrainShowcase
         // without a left pocket, the right lane's head beside the pole
         ("Permissive left, uncombined arrow", () => TrafficLight(pedestrianAmber: true, bikeHead: false, leftPockets: false, rightPocket: true,
             overhead: OverheadKind.Arm)),
-        // Ontario (#2223, OTM Book 12): the far-right corner's galvanised pole, its mast arm over three lanes beyond the junction (a
-        // head over each through lane, a left-arrow head over the left-turn lane), the secondary head and the walkers' head with
-        // its countdown on the pole, the push button; a corner pole with a walkers' head only; a permissive left (balls only)
+        // Ontario (#2223, OTM Book 12; #2242 the user's heads): the far-right corner's galvanised pole, its mast arm over three lanes
+        // beyond the junction with the approach's two heads (a left arrow under the left one's ball where a left arrow group runs),
+        // the walkers' head with its countdown on the pole, the push button; a corner pole with a walkers' head only
         ("Ontario, mast arm", () => TrafficLight(pedestrianAmber: false, bikeHead: false, ontario: true)),
         ("Ontario, permissive left", () => TrafficLight(pedestrianAmber: false, bikeHead: false, leftPockets: false, ontario: true)),
         ("Ontario, corner pole", () => TrafficLight(pedestrianAmber: false, bikeHead: false, ontario: true, ontarioCorner: true)),
+        // #2242, the user's Ontario heads (the MTO Driver's Handbook's "Traffic lights" pictures 2-5): two heads over the approach, the
+        // left arrow in a 4th section under the left head's ball, each held on its display; a BRT approach's own left-arrow head and
+        // its bus lane's transit pair under their TRANSIT SIGNAL plaque
+        ("Ontario heads, 2: green ball + green arrow", () => OntarioHeads(OntarioDisplay.Advance)),
+        ("Ontario heads, 3: red ball + amber arrow", () => OntarioHeads(OntarioDisplay.ArrowAmber)),
+        ("Ontario heads, 4: green ball, arrow off", () => OntarioHeads(OntarioDisplay.Permissive)),
+        ("Ontario heads, 5: red ball + green arrow", () => OntarioHeads(OntarioDisplay.DualLeft)),
+        ("Ontario heads, BRT: own left head, transit pair", () => OntarioHeads(OntarioDisplay.Brt)),
     ];
+
+    private enum OntarioDisplay { Advance, ArrowAmber, Permissive, DualLeft, Brt }
+
+    /// <summary>
+    /// An Ontario approach's mast arm (#2242) held on one of the MTO displays: the plan is #2246's (<see cref="SignalTiming.Ontario"/>),
+    /// the lamps frozen at the first moment its ball and arrow show it (the BRT one where its own left arrow is green).
+    /// </summary>
+    private static Node3D OntarioHeads(OntarioDisplay display)
+    {
+        double[] headings = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+        List<SignalArm> arms;
+        if (display == OntarioDisplay.Brt)
+        {
+            // Highbury Ave N (#2246's test): the divided road's arriving carriageways with a centre bus lane, a left lane and two through lanes
+            const double D = 0.06;
+            arms =
+            [
+                new(D, true, false, LeftPocket: true, Pedestrians: true, CrossingM: 10, ThroughLanes: 2, BusMoves: SignalMoves.Through, BusSide: -1),
+                new(-D, false, true, Pedestrians: true, CrossingM: 10),
+                new(Math.PI / 2, true, true, Pedestrians: true, CrossingM: 10, ThroughLanes: 1),
+                new(Math.PI + D, true, false, LeftPocket: true, Pedestrians: true, CrossingM: 10, ThroughLanes: 2, BusMoves: SignalMoves.Through, BusSide: -1),
+                new(Math.PI - D, false, true, Pedestrians: true, CrossingM: 10),
+                new(-Math.PI / 2, true, true, Pedestrians: true, CrossingM: 10, ThroughLanes: 1),
+            ];
+        }
+        else
+        {
+            // a big junction (two through lanes everywhere); the advance's opposite approach has no left lane
+            bool[] lefts = display == OntarioDisplay.Advance ? [true, true, false, true] : [true, true, true, true];
+            arms = Enumerable.Range(0, 4).Select(i => new SignalArm(headings[i], true, true, LeftPocket: lefts[i], Pedestrians: true,
+                SpeedKmh: 60, CrossingM: 14, ThroughLanes: 2)).ToList();
+        }
+        var plan = SignalPlan.Build(arms, seed: 5, timing: SignalTiming.Ontario);
+        plan.FarSide = true;
+        plan.PoleColour = SignalPoleColour.Galvanised;
+        var heads = plan.HeadsOf(0);
+        var (ball, arrow) = display switch
+        {
+            OntarioDisplay.Advance => (SignalAspect.Green, SignalAspect.Green),
+            OntarioDisplay.ArrowAmber => (SignalAspect.Red, SignalAspect.Amber),
+            OntarioDisplay.Permissive => (SignalAspect.Green, SignalAspect.Off),
+            _ => (SignalAspect.Red, SignalAspect.Green),
+        };
+        int shown = display == OntarioDisplay.Brt ? heads.OwnLeft : heads.LeftArrow;
+        double at = 0;
+        for (double t = 0.05; t < plan.Cycle; t += 0.1)
+            if (display == OntarioDisplay.Brt ? plan.State(shown, t) == SignalAspect.Green
+                : plan.State(heads.Ball, t) == ball && SignalPlan.ArrowSection(plan.State(shown, t)) == arrow)
+            {
+                at = t;
+                break;
+            }
+        // the lanes to the pole's left (+X): two lanes under the two heads; on Highbury the left lane's own head and the bus lane's pair
+        var o = new SignalOverhead
+        {
+            Kind = OverheadKind.MastArm, Arm = 0, EndX = display == OntarioDisplay.Brt ? 14f : 7.6f, Bottom = 5.0f,
+            Heads = display == OntarioDisplay.Brt
+                ? [new OverheadHead(2.6f, NaHeadKind.RightHead), new OverheadHead(5.4f, NaHeadKind.LeftHead), new OverheadHead(8.75f, NaHeadKind.OwnLeft),
+                   new OverheadHead(11.75f, NaHeadKind.Transit), new OverheadHead(12.75f, NaHeadKind.Transit)]
+                : [new OverheadHead(3.2f, NaHeadKind.RightHead), new OverheadHead(6.6f, NaHeadKind.LeftHead)],
+        };
+        var tile = Tile();
+        var far = new RoadSignal { Stops = new float[3 * arms.Count], Plan = plan };
+        far.Poles.Add(new SignalPole(0, 0, 0, 0f, Mathf.Pi / 2, 0, SignalPoleFlags.Pedestrian));
+        far.Overheads.Add(o);
+        tile.Signals.Add(far);
+        var node = RoadProps(tile, hold: at);
+        GD.Print($"[models] Ontario {display}: held at {at:0.0} s of a {plan.Cycle:0} s cycle");
+        return node;
+    }
 
     private static Node3D TrafficLight(bool pedestrianAmber, bool arrowPlates = false, bool rightOnRed = false, bool bikeHead = true,
         SignalPoleColour colour = SignalPoleColour.SilverGrey, OverheadKind? overhead = null, bool island = false, bool tram = false,
@@ -165,15 +243,12 @@ public static class TerrainShowcase
             if (ontarioCorner) far.Poles.Add(new SignalPole(0, 0, 0, 0f, Mathf.Pi / 2, 0, SignalPoleFlags.Pedestrian));
             else
             {
-                far.Poles.Add(new SignalPole(0, 0, 0, 0f, Mathf.Pi / 2, 0, SignalPoleFlags.Main | SignalPoleFlags.Pedestrian));
-                // the lanes to the pole's left (+X): a right-and-through lane, a through lane, the left-turn lane
+                far.Poles.Add(new SignalPole(0, 0, 0, 0f, Mathf.Pi / 2, 0, SignalPoleFlags.Pedestrian));
+                // three lanes to the pole's left (+X), the approach's two heads over its halves (#2242)
                 far.Overheads.Add(new SignalOverhead
                 {
-                    Kind = OverheadKind.MastArm, Arm = 0, EndX = 10.5f, Bottom = 5.0f,
-                    Heads = leftPockets
-                        ? [new OverheadHead(3.2f, SignalMoves.Through | SignalMoves.Right), new OverheadHead(6.5f, SignalMoves.Through),
-                           new OverheadHead(9.6f, SignalMoves.Left)]
-                        : [new OverheadHead(3.2f, SignalMoves.Through | SignalMoves.Right), new OverheadHead(6.5f, SignalMoves.Through | SignalMoves.Left)],
+                    Kind = OverheadKind.MastArm, Arm = 0, EndX = 9.6f, Bottom = 5.0f,
+                    Heads = [new OverheadHead(3.2f, NaHeadKind.RightHead), new OverheadHead(8.4f, NaHeadKind.LeftHead)],
                 });
             }
             tile.Signals.Add(far);
@@ -264,7 +339,8 @@ public static class TerrainShowcase
         return new RoadMeshBuilder.MeshData(v.ToArray(), c.ToArray(), uv.ToArray(), uv2.ToArray(), ix.ToArray());
     }
 
-    private static Node3D RoadProps(RoadTile tile)
+    /// <param name="hold">The plans' second the lamps stand still at (#2242: a display held for the viewer), null running.</param>
+    private static Node3D RoadProps(RoadTile tile, double? hold = null)
     {
         var material = StyleKit.Material(MaterialRole.Road);
         FogUniforms.Apply(material);
@@ -281,6 +357,7 @@ public static class TerrainShowcase
             // --modelscyclefrom <s>: the plans start at that second of their time (a clip of a chosen part of the cycle, #1105)
             if (CmdArgs.Float("--modelscyclefrom") is { } from)
                 lit.PlanShift = from - SignalLamps.Clock() * lit.PlanSpeed;
+            if (hold is { } still) (lit.PlanSpeed, lit.PlanShift) = (0, still);
             node.AddChild(lit);
         }
         foreach (var label in RoadSignBuilder.Labels(tile) ?? []) node.AddChild(RoadSignBuilder.Make(label));

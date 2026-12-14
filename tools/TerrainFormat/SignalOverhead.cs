@@ -13,10 +13,27 @@ public enum OverheadKind : byte
     Span = 3,
     /// <summary>
     /// A North American mast arm (#2223, Ontario P6a): a round tapered galvanised pole on the approach's far-right corner and a round
-    /// tapered arm reaching left over the lanes beyond the junction, a head hung over each lane (OTM Book 12); the pole carries the
-    /// approach's secondary head facing it.
+    /// tapered arm reaching left over the lanes beyond the junction (OTM Book 12), its heads <see cref="NaHeadKind"/>' (#2242: two
+    /// per approach, the user's rule; no heads on the poles).
     /// </summary>
     MastArm = 4,
+}
+
+/// <summary>
+/// What a far-side mast arm's head is (#2242, the user's Ontario heads; <c>docs/plans/ontario-london.md</c>, "Ontario signal heads and
+/// phases" and "London's BRT junctions"), stored in its <see cref="OverheadHead.Moves"/>: the game takes its groups from
+/// <see cref="SignalPlan.HeadsOf"/>.
+/// </summary>
+public static class NaHeadKind
+{
+    /// <summary>The left of the approach's two ball heads, a left arrow in a 4th section under its ball where a left arrow group runs.</summary>
+    public const SignalMoves LeftHead = SignalMoves.Through | SignalMoves.Left;
+    /// <summary>The right ball head, a right arrow in its 4th section where a right arrow group runs.</summary>
+    public const SignalMoves RightHead = SignalMoves.Through | SignalMoves.Right;
+    /// <summary>A BRT approach's own full left-arrow head over its left lane (<see cref="SharedHeads.OwnLeft"/>).</summary>
+    public const SignalMoves OwnLeft = SignalMoves.Left;
+    /// <summary>One of the bus lane's two transit heads close together under a TRANSIT SIGNAL plaque (<see cref="SharedHeads.Transit"/>).</summary>
+    public const SignalMoves Transit = (SignalMoves)0x08;
 }
 
 /// <summary>A 300 mm head over the lanes (#1037): metres along its structure from foot A, and the moves of the lanes under it.</summary>

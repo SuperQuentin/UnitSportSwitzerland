@@ -102,4 +102,68 @@ public class OntarioStreetLook2Tests
         // no sidewalk or no kerb: no boulevard drawn (as before)
         Assert.DoesNotContain(StreetSurface.Verge, RoadStreetSection.For(side with { KerbCm = 0 })!.Surface);
     }
+
+    /// <summary>
+    /// The user's Ontario heads (#2242): an approach's two heads over the road from #2246's <see cref="SignalPlan.HeadsOf"/>, the left
+    /// arrow a 4th section under the left head's ball lit only amber or green, no car head on a pole; a BRT approach's own 3-section
+    /// left-arrow head and its transit pair.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Ontario_heads_two_per_approach_with_a_fourth_arrow_section(bool brt)
+    {
+        const double D = 0.06;
+        List<SignalArm> arms = brt
+            ?
+            [
+                new(D, true, false, LeftPocket: true, Pedestrians: true, CrossingM: 10, ThroughLanes: 2, BusMoves: SignalMoves.Through, BusSide: -1),
+                new(-D, false, true, Pedestrians: true, CrossingM: 10),
+                new(Math.PI / 2, true, true, Pedestrians: true, CrossingM: 10, ThroughLanes: 1),
+                new(Math.PI + D, true, false, LeftPocket: true, Pedestrians: true, CrossingM: 10, ThroughLanes: 2, BusMoves: SignalMoves.Through, BusSide: -1),
+                new(Math.PI - D, false, true, Pedestrians: true, CrossingM: 10),
+                new(-Math.PI / 2, true, true, Pedestrians: true, CrossingM: 10, ThroughLanes: 1),
+            ]
+            : Enumerable.Range(0, 4).Select(i => new SignalArm(i * Math.PI / 2, true, true, LeftPocket: true, Pedestrians: true,
+                SpeedKmh: 60, CrossingM: 14, ThroughLanes: 2)).ToList();
+        var plan = SignalPlan.Build(arms, seed: 5, timing: SignalTiming.Ontario);
+        plan.FarSide = true;
+        var shared = plan.HeadsOf(0);
+        List<OverheadHead> heads = [new(3f, NaHeadKind.RightHead), new(6f, NaHeadKind.LeftHead)];
+        if (brt) heads.AddRange([new(9f, NaHeadKind.OwnLeft), new(11.6f, NaHeadKind.Transit), new(12.4f, NaHeadKind.Transit)]);
+        var tile = new RoadTile
+        {
+            Id = new TileId(2500, 1117),
+            Segments = [],
+            Signals = [new RoadSignal { X = 500, Y = 400, Z = 500, Stops = new float[3 * arms.Count], Plan = plan,
+                Poles = [new SignalPole(505, 400, 512, 0f, (float)(Math.PI / 2), 0, SignalPoleFlags.Main | SignalPoleFlags.Pedestrian)],
+                Overheads = { new SignalOverhead { Kind = OverheadKind.MastArm, Arm = 0, X = 505, Y = 400, Z = 512, EndX = 518, EndY = 400, EndZ = 512,
+                    Bottom = 405, Heads = heads } } }],
+        };
+        var lenses = UnitSport.Terrain.SignalBuilder.BuildLamps(tile)!.Lenses;
+        // the two ball heads: three lenses each, round
+        var balls = lenses.Where(l => l.Group == shared.Ball).ToList();
+        Assert.Equal(6, balls.Count);
+        Assert.All(balls, l => Assert.Equal(UnitSport.Terrain.SignalBuilder.Shape.Circle, l.Shape));
+        // no car head on the pole: every car lens hangs on the arm, 5 m up
+        Assert.All(lenses.Where(l => l.Shape != UnitSport.Terrain.SignalBuilder.Shape.Square), l => Assert.True(l.Transform.Origin.Y > 405));
+        if (!brt)
+        {
+            // the left arrow: one section, amber and green only, under the left head's ball (+X is the driver's left here)
+            Assert.True(shared.LeftArrow >= 0);
+            var arrow = lenses.Where(l => l.Group == shared.LeftArrow).ToList();
+            Assert.Equal([UnitSport.Terrain.SignalBuilder.Role.Amber, UnitSport.Terrain.SignalBuilder.Role.Green], arrow.Select(l => l.Role).ToArray());
+            Assert.All(arrow, l => Assert.Equal(UnitSport.Terrain.SignalBuilder.Shape.LeftArrow, l.Shape));
+            float lowestBall = balls.Where(l => l.Transform.Origin.X > 510).Min(l => l.Transform.Origin.Y);
+            Assert.All(arrow, l => Assert.True(l.Transform.Origin.Y < lowestBall && l.Transform.Origin.X > 510));
+            return;
+        }
+        // BRT: a full left-arrow head of its own (red, amber, green arrows), no shared arrow; the bus lane's pair on its transit group
+        Assert.True(shared.OwnLeft >= 0);
+        Assert.Equal(-1, shared.LeftArrow);
+        var own = lenses.Where(l => l.Group == shared.OwnLeft).ToList();
+        Assert.Equal(3, own.Count);
+        Assert.All(own, l => Assert.Equal(UnitSport.Terrain.SignalBuilder.Shape.LeftArrow, l.Shape));
+        Assert.Equal(6, lenses.Count(l => l.Group == shared.Transit[0]));
+    }
 }

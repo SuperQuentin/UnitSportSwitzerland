@@ -26,12 +26,18 @@
 // colour, no asphalt or snow over them. uv2.y, any style: light of the surface's own (a tube's lights on its walls,
 // its carriageway, its lamps): such a surface takes no sun or sky, emission = colour x uv2.y, by day and night;
 // 0 everywhere else.
+// Ground detail (#2276, StreetGround): style 10 paving stones (squares, an old town's sidewalks), 11 setts (an old town's
+// narrow streets), both on world axes; 12 a manhole cover, 13 a drain grate, each on its own small quad (uv -1..1 across
+// it, StreetFittings), pulled toward the eye as paint is and gone once a few pixels small.
 
 uniform float fog_start = 3500.0;
 uniform float fog_end = 8000.0;
 uniform vec3 fog_color : source_color = vec3(0.72, 0.78, 0.86);
 uniform vec3 marking_color : source_color = vec3(0.88, 0.87, 0.82);
 uniform vec3 sleeper_color : source_color = vec3(0.26, 0.21, 0.16);
+uniform vec3 sett_color : source_color = vec3(0.50, 0.48, 0.45);
+uniform vec3 paving_color : source_color = vec3(0.66, 0.63, 0.58);
+uniform vec3 joint_color : source_color = vec3(0.30, 0.29, 0.28);
 // Paint is pulled this fraction of its distance toward the camera, so it wins the depth test
 // over the carriageway it lies on at any range, snapped vertices and all.
 uniform float paint_depth_bias = 0.002;
@@ -71,7 +77,8 @@ void vertex() {
     float dist = length(view.xyz);
     float lift = clamp((dist - far_lift_start) * far_lift_rate, 0.0, far_lift_max);
     view.xyz *= 1.0 - lift / max(dist, 1.0) - road_depth_bias;
-    if (int(UV2.x + 0.5) == 6) {
+    int vs = int(UV2.x + 0.5);
+    if (vs == 6 || vs == 12 || vs == 13) {
         view.xyz *= 1.0 - paint_depth_bias;   // toward the eye: same pixel, nearer depth
     }
     POSITION = retro_snap(PROJECTION_MATRIX * view);
@@ -114,6 +121,41 @@ void fragment() {
             discard;
         }
 #endif
+    } else if (s == 10 || s == 11) {
+        // paving stones (0.6 x 0.4 m slabs) or setts (0.2 m stones in courses), half a stone along each course,
+        // each a shade of its own; the joints fade before they alias
+        vec2 g = pattern_xz(world_pos);
+        vec2 size = s == 10 ? vec2(0.6, 0.4) : vec2(0.2, 0.2);
+        vec2 q = g / size;
+        q.x += 0.5 * floor(q.y);
+        vec2 cell = floor(q);
+        vec2 f = fract(q);
+        float jw = s == 10 ? 0.04 : 0.09;   // joint, of a stone
+        vec2 fw = fwidth(q);
+        float seen = clamp(1.0 - max(fw.x, fw.y) / 0.35, 0.0, 1.0);
+        float joint = (1.0 - smoothstep(jw, jw + fw.x, min(f.x, 1.0 - f.x)) * smoothstep(jw, jw + fw.y, min(f.y, 1.0 - f.y)));
+        float shade = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+        vec3 stone = (s == 10 ? paving_color : sett_color) * (0.9 + 0.2 * shade);
+        col = mix(col, stone, 0.85);
+        col = mix(col, joint_color, joint * seen * 0.7);
+    } else if (s == 12 || s == 13) {
+        // a cover (a round lid, a rim, a raised grid) or a grate (a frame round slots across the gutter); gone when small
+        float px = 2.0 / max(max(fwidth(surf.x), fwidth(surf.y)), 1e-4);
+#ifndef NO_DISCARD
+        if (px < 6.0 || (s == 12 && length(surf) > 1.0)) {
+            discard;
+        }
+#endif
+        if (s == 12) {
+            float r = length(surf);
+            vec2 grid = fract(surf * 3.5);
+            bool boss = r < 0.82 && min(grid.x, grid.y) > 0.55;
+            col = r > 0.86 ? col * 1.25 : boss ? col * 1.35 : col;
+        } else {
+            bool frame = abs(surf.x) > 0.84 || abs(surf.y) > 0.78;
+            bool slot = !frame && fract((surf.x + 1.0) * 3.5) > 0.4;
+            col = frame ? col * 1.3 : slot ? col * 0.35 : col;
+        }
     } else if (s == 4) {
         // sleepers across the ballast, roughly prototypical 0.65 m spacing
         if (fract(along / 0.65) < 0.45) {

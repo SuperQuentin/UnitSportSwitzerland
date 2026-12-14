@@ -51,6 +51,9 @@ public static class RoadStreetBuilder
     private readonly record struct Side(Vector3[] Edge, Vector3[] Across, Vector3[] Forward,
         RoadStreetSection.Profile[] Profiles, bool OpenStart, bool OpenEnd)
     {
+        /// <summary>Its sidewalk is paving stones (an old town's, #2276), not asphalt.</summary>
+        public bool Paved { get; init; }
+
         /// <summary>The side's shape: its surfaces and heights, the same at every point.</summary>
         public RoadStreetSection.Profile Profile => Profiles[0];
 
@@ -77,13 +80,13 @@ public static class RoadStreetBuilder
     };
 
     /// <summary>Appends every sidewalk and bike path of the tile to a road mesh under construction.</summary>
-    public static void Append(RoadTile tile, List<Vector3> vertices, List<Color> colors, List<Vector2> uvs,
+    public static void Append(RoadTile tile, bool[] oldTown, List<Vector3> vertices, List<Color> colors, List<Vector2> uvs,
         List<Vector2> uv2s, List<int> indices)
     {
         var top = SidewalkColor.SrgbToLinear();
         var kerb = KerbColor.SrgbToLinear();
         var paving = PavingColor.SrgbToLinear();
-        foreach (var side in Sides(tile))
+        foreach (var side in Sides(tile, oldTown))
         {
             var p = side.Profile;
             var ps = side.Profiles;
@@ -92,9 +95,12 @@ public static class RoadStreetBuilder
             for (int k = 0; k < last; k++)
             {
                 var color = ColorOf(p.Surface[k]).SrgbToLinear();
+                // flush paving is paving stones; an old town's sidewalk too (#2276)
+                float style = p.Surface[k] == StreetSurface.Paving || (p.Surface[k] == StreetSurface.Sidewalk && side.Paved)
+                    ? StreetGround.PavingStyle : 0f;
                 for (int i = 0; i < n - 1; i++)
                     if (!side.Empty(ps, i, k))
-                        Quad(vertices, colors, uvs, uv2s, indices, color, side.At(ps, i, k), side.At(ps, i + 1, k), side.At(ps, i + 1, k + 1), side.At(ps, i, k + 1));
+                        Quad(vertices, colors, uvs, uv2s, indices, color, side.At(ps, i, k), side.At(ps, i + 1, k), side.At(ps, i + 1, k + 1), side.At(ps, i, k + 1), style);
             }
             for (int i = 0; i < n - 1; i++)
                 Quad(vertices, colors, uvs, uv2s, indices, kerb, side.At(ps, i, last), side.At(ps, i + 1, last), side.At(ps, i + 1, last) + drop, side.At(ps, i, last) + drop);
@@ -118,13 +124,17 @@ public static class RoadStreetBuilder
             var surface = area.Type == AreaPropType.Kerb ? kerb
                 : area.Type == AreaPropType.BikePath ? PathColor.SrgbToLinear()
                 : area.Type == AreaPropType.Grass ? GrassColor.SrgbToLinear() : area.Height > 0 ? top : paving;
+            // a corner's top as its sidewalks (#2276): paving stones in an old town, flush paving always
+            int cell = StreetGround.CellOf(area.Vertices[0], area.Vertices[2]);
+            bool walk = area.Type is not (AreaPropType.Kerb or AreaPropType.BikePath or AreaPropType.Grass);
+            float style = walk && (area.Height <= 0 || (cell >= 0 && oldTown[cell])) ? StreetGround.PavingStyle : 0f;
             for (int k = 0; k + 2 < area.Indices.Length; k += 3)
             {
                 int i0 = vertices.Count;
                 for (int m = 0; m < 3; m++)
                 {
                     vertices.Add(Vertex(area, area.Indices[k + m]) + up);
-                    colors.Add(surface); uvs.Add(Vector2.Zero); uv2s.Add(Vector2.Zero);
+                    colors.Add(surface); uvs.Add(Vector2.Zero); uv2s.Add(new Vector2(style, 0f));
                 }
                 indices.Add(i0); indices.Add(i0 + 1); indices.Add(i0 + 2);
             }
@@ -210,7 +220,7 @@ public static class RoadStreetBuilder
     }
 
     /// <summary>Every side of the tile with something beside its carriageway, with whether each end is open (nothing carries on there).</summary>
-    private static IEnumerable<Side> Sides(RoadTile tile)
+    private static IEnumerable<Side> Sides(RoadTile tile, bool[]? oldTown = null)
     {
         // endpoint -> (segment, at its start) for the continuation test
         var ends = new Dictionary<(int, int), List<(int Seg, bool AtStart)>>();
@@ -238,7 +248,8 @@ public static class RoadStreetBuilder
                 var profiles = right ? sections.RightProfile : sections.LeftProfile;
                 if (profiles.Length == 0 || profiles[0] is null) continue;
                 yield return Build(seg, right, sections,
-                    !Continues(tile, ends, s, atStart: true, right), !Continues(tile, ends, s, atStart: false, right));
+                    !Continues(tile, ends, s, atStart: true, right), !Continues(tile, ends, s, atStart: false, right))
+                    with { Paved = oldTown is not null && StreetGround.PavedSidewalk(seg, oldTown) };
             }
         }
     }
@@ -349,11 +360,11 @@ public static class RoadStreetBuilder
         ((int)MathF.Round(seg.Points[i * 3] * 100f), (int)MathF.Round(seg.Points[i * 3 + 2] * 100f));
 
     private static void Quad(List<Vector3> vertices, List<Color> colors, List<Vector2> uvs, List<Vector2> uv2s,
-        List<int> indices, Color color, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        List<int> indices, Color color, Vector3 a, Vector3 b, Vector3 c, Vector3 d, float style = 0f)
     {
         int i0 = vertices.Count;
         vertices.Add(a); vertices.Add(b); vertices.Add(c); vertices.Add(d);
-        for (int k = 0; k < 4; k++) { colors.Add(color); uvs.Add(Vector2.Zero); uv2s.Add(Vector2.Zero); }
+        for (int k = 0; k < 4; k++) { colors.Add(color); uvs.Add(Vector2.Zero); uv2s.Add(new Vector2(style, 0f)); }
         // the road material is cull_disabled, so winding only needs to be consistent
         indices.Add(i0); indices.Add(i0 + 1); indices.Add(i0 + 2);
         indices.Add(i0); indices.Add(i0 + 2); indices.Add(i0 + 3);
