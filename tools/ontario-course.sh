@@ -23,7 +23,8 @@ has() { case " $STAGES " in *" $1 "*) return 0;; esac; return 1; }
 
 if has build; then
   BIN=${TMPDIR:-/tmp}/ontario-course-roadgen
-  dotnet build tools/RoadGen/RoadGen.csproj -o "$BIN" -v q -nologo > "$OUT/roadgen-build.log" 2>&1 || { echo "[course] RoadGen build failed: $OUT/roadgen-build.log"; exit 1; }
+  # (no shared compiler server: one left running held 5 GB on a machine whose runs die at the RAM floor)
+  dotnet build tools/RoadGen/RoadGen.csproj -o "$BIN" -v q -nologo -p:UseSharedCompilation=false > "$OUT/roadgen-build.log" 2>&1 || { echo "[course] RoadGen build failed: $OUT/roadgen-build.log"; exit 1; }
   RG=$BIN/RoadGen; [ -f "$RG.exe" ] && RG=$RG.exe
   rm -rf "$REGION" "${REGION}_temp"
   "$RG" --design tools/RoadGen/Design/examples/ontario-junctions.json --out "$REGION" > "$OUT/design.log" 2>&1
