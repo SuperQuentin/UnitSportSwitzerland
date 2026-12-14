@@ -361,6 +361,7 @@ public partial class TrailerDirector : Node
     private ShotCamera CameraFor(Shot shot) => new(shot)
     {
         Place = PlaceSpot,
+        Distant = DistantSpot,
         Actor = i => i >= 0 && i < _actors.Count ? _actors[i].Frame : null,
         // in a set, far under the ground, the camera's floor is the set's own
         Surface = p => shot.Set == null && Ground.TryGetSurface(p, out float g) ? g : null,
@@ -439,6 +440,17 @@ public partial class TrailerDirector : Node
         foreach (int h in _stagedHerds) Farming.Herds.Instance?.Unstage(h);
         _stagedUfos.Clear();
         _stagedHerds.Clear();
+    }
+
+    /// <summary>
+    /// A look point past the loaded ground (#2294): its place at the height of the ground under
+    /// <paramref name="eye"/>, in an anchor frame tangent at the shot, where a few km of curve are a few metres.
+    /// </summary>
+    private Vector3? DistantSpot(Spot s, Vector3 eye)
+    {
+        var at = _origin.ToWorld(s.E, s.N, s.Agl ? 0 : s.H);
+        if (!s.Agl) return at;
+        return Ground.TryGetSurface(eye, out float g) ? at with { Y = g + s.H } : null;
     }
 
     private Vector3? PlaceSpot(Spot s)
@@ -627,8 +639,15 @@ public partial class TrailerDirector : Node
             var over = _origin.ToWorld(f.E, f.N, 0);
             _camera.GlobalPosition = over with { Y = (Ground.TryGetSurface(over, out float g) ? g : 500f) + 40f };
         }
-        if (shot.Keys[0].Look.World is { } look && PlaceSpot(look) is { } lp && lp != _camera.GlobalPosition)
+        if (shot.Keys[0].Look.World is { } look && (PlaceSpot(look) ?? (eye is { } from ? DistantSpot(look, from) : null)) is { } lp
+            && lp != _camera.GlobalPosition)
             _camera.LookAt(lp, Vector3.Up);
+        else
+        {
+            // level, whatever the last shot or an origin shift's turn left it at (#2294: a 60° roll after the move abroad)
+            var ahead = -_camera.GlobalBasis.Z with { Y = 0 };
+            _camera.GlobalBasis = Basis.LookingAt(ahead.LengthSquared() > 1e-6f ? ahead.Normalized() : Vector3.Forward, Vector3.Up);
+        }
 
         bool placed = eye != null || shot.Keys[0].Eye.World == null;
         bool drawn = placed && (GroundIdle is { } idle ? idle() : _chunks.SettledNear(_camera.GlobalPosition, SettleRings));
@@ -786,11 +805,31 @@ public partial class TrailerDirector : Node
         Frame(delta);
     }
 
+    private int _levelWarned = -1;
+
+    /// <summary>
+    /// A warning, once a shot, when the camera's horizon is more than 2° off the local level beyond the keys' own roll
+    /// (#2294: under <c>--frame earth</c> a camera left on the old axes rolled 45°). The local up is the ellipsoid's.
+    /// </summary>
+    private void CheckLevel(Shot shot)
+    {
+        if (_levelWarned == shot.Number) return;
+        var up = _origin.UpAt(_camera.GlobalPosition);
+        float roll = Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp(Mathf.Abs(_camera.GlobalBasis.X.Normalized().Dot(up)), 0f, 1f)));
+        float keyed = 0f;
+        foreach (var k in shot.Keys) keyed = Mathf.Max(keyed, Mathf.Abs(k.Roll));
+        if (roll <= keyed + 2f) return;
+        _levelWarned = shot.Number;
+        GD.PrintErr(string.Create(CultureInfo.InvariantCulture,
+            $"[trailer] shot {shot.Number}: the horizon is {roll:F1}° off level at {_t:F2} s (keys roll {keyed:F1}°)"));
+    }
+
     /// <summary>The camera and the captions for this frame of the roll.</summary>
     private void Frame(double delta)
     {
         var shot = _shot!;
         _shotCamera!.Apply(_camera, _t, delta);
+        CheckLevel(shot);
         if (_tracks != null) DumpTracks(_t);
         // the photo's picture is rendered a few frames before its flash, from the camera alone
         // (PhotoCapture: no captions, no flash in it)

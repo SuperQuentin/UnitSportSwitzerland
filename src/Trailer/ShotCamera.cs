@@ -25,6 +25,12 @@ public sealed class ShotCamera
     /// <summary>A point of the shot's set, in world space (<see cref="Pt.Set"/>); null with no set.</summary>
     public Func<Vector3, Vector3?> SetPoint { get; init; } = _ => null;
 
+    /// <summary>
+    /// A look point whose own ground is not in (#2294: a flyover's look kilometres off, past the earth world's
+    /// loaded leaves), placed at the eye's ground; null when the eye has none either.
+    /// </summary>
+    public Func<Spot, Vector3, Vector3?> Distant { get; init; } = (_, _) => null;
+
     /// <summary>The surface under a point, for keeping the eye above it.</summary>
     public required Func<Vector3, float?> Surface { get; init; }
 
@@ -117,7 +123,7 @@ public sealed class ShotCamera
             return from + dir * 2000f;
         }
         if (p.InSet is { } local) return SetPoint(local);
-        if (p.World is { } spot) return Place(spot);
+        if (p.World is { } spot) return Place(spot) ?? (eye is { } e ? Distant(spot, e) : null);
         if (p.Route is { } route) return Road(route, p.Offset);
         if (p.Seat) return Seat(p.Actor) is { } seat ? seat.Eye + seat.Ahead * p.Offset.Z + Vector3.Up * p.Offset.Y : null;
         if (Actor(p.Actor) is not { } frame) return null;

@@ -19,13 +19,13 @@ title cards to the evening light. Shots in `src/Trailer/LondonScript.cs`, filmed
 | Place | Lat, lon | What is there |
 |---|---|---|
 | The Forks | 42.98137, −81.25749 | the North Thames joins the Thames (OSM's shared node) |
-| Downtown | 42.98360, −81.24970 | Dundas St at Richmond St |
-| Dundas / Adelaide | 42.98870, −81.23160 | signals, LTC lines |
-| Highbury / Oxford | 43.00827, −81.20956 | Highbury Ave N's rapid-transit lanes, arrow heads |
-| Adelaide / Kipps | 43.01770, −81.24590 | a signalised T: right on red |
-| Waterloo / Grosvenor | 43.00100, −81.25030 | Old North, an all-way stop (OSM `stop=all`) |
-| Lorne / English | 42.99330, −81.22830 | Old East Village's cottages |
-| Elgin / Flora | 42.98170, −81.19880 | postwar houses |
+| Downtown | 42.983707, −81.249687 | Dundas St at Richmond St (OSM node 259075693) |
+| Dundas / Adelaide | 42.988828, −81.231579 | signals, LTC lines (node 258961690) |
+| Highbury / Oxford | 43.008264, −81.209214 | (node 259849545) Highbury Ave N's rapid-transit lanes, arrow heads |
+| Adelaide / Kipps | 43.017600, −81.245978 | a signalised T: right on red (node 277638395) |
+| Waterloo / Grosvenor | 43.001010, −81.250328 | (node 305088385) Old North, an all-way stop (OSM `stop=all`) |
+| Lorne / English | 42.993432, −81.228047 | Old East Village's cottages (node 289796368) |
+| Elgin / Flora | 42.981707, −81.198882 | postwar houses (node 304768232) |
 | Westmount / Viscount | 42.95160, −81.27250 | a 1970s suburb |
 
 ## The shots

@@ -32,20 +32,22 @@ public static class LondonScript
 
     /// <summary>The Forks of the Thames: the North Thames joins the Thames (OSM's shared node).</summary>
     private static readonly Spot Forks = Spot.Geo(42.98137, -81.25749);
+    // the junctions are OSM's shared nodes (node ids in docs/trailer/london.md), so a street shot's camera stands on
+    // the street's centreline or its corner, never in a block
     /// <summary>Downtown: Dundas St at Richmond St.</summary>
-    private static readonly Spot Downtown = Spot.Geo(42.98360, -81.24970);
+    private static readonly Spot Downtown = Spot.Geo(42.983707, -81.249687);
     /// <summary>Dundas St at Adelaide St N, an LTC corner east of downtown.</summary>
-    private static readonly Spot DundasAdelaide = Spot.Geo(42.98870, -81.23160);
+    private static readonly Spot DundasAdelaide = Spot.Geo(42.988828, -81.231579);
     /// <summary>Highbury Ave N at Oxford St E: the rapid transit's lanes and their arrow heads.</summary>
-    private static readonly Spot Highbury = Spot.Geo(43.00827, -81.20956);
+    private static readonly Spot Highbury = Spot.Geo(43.008264, -81.209214);
     /// <summary>Adelaide St N at Kipps Ln: a signalised T, a right on red.</summary>
-    private static readonly Spot Kipps = Spot.Geo(43.01770, -81.24590);
+    private static readonly Spot Kipps = Spot.Geo(43.017600, -81.245978);
     /// <summary>Waterloo St at Grosvenor St, Old North: an all-way stop (OSM's stop=all).</summary>
-    private static readonly Spot OldNorth = Spot.Geo(43.00100, -81.25030);
+    private static readonly Spot OldNorth = Spot.Geo(43.001010, -81.250328);
     /// <summary>Lorne Ave at English St, Old East Village.</summary>
-    private static readonly Spot OldEast = Spot.Geo(42.99330, -81.22830);
+    private static readonly Spot OldEast = Spot.Geo(42.993432, -81.228047);
     /// <summary>Elgin St at Flora St: postwar storey-and-a-half houses.</summary>
-    private static readonly Spot Postwar = Spot.Geo(42.98170, -81.19880);
+    private static readonly Spot Postwar = Spot.Geo(42.981707, -81.198882);
     /// <summary>Westmount at Viscount Rd: a 1970s suburb.</summary>
     private static readonly Spot Suburb = Spot.Geo(42.95160, -81.27250);
 
@@ -74,8 +76,9 @@ public static class LondonScript
         Make(2, "Ontario", 3, 2, 9.2,
         [
             // up the Thames from the west, the river's woods below, downtown ahead
-            new(0, Spot.Geo(42.9700, -81.2950, 160), Forks.Up(20), 28),
-            new(3.9, Spot.Geo(42.9715, -81.2880, 150), Forks.Up(20), 28),
+            // inside the built leaves: from -81.295 two leaves round the eye were unbuilt
+            new(0, Spot.Geo(42.9705, -81.2840, 160), Forks.Up(20), 28),
+            new(3.9, Spot.Geo(42.9718, -81.2780, 150), Forks.Up(20), 28),
         ]) with { Captions = [Card(0.3, 3.4, "ONTARIO")] },
 
         Make(3, "London", 5, 3, 9.4,
@@ -95,16 +98,17 @@ public static class LondonScript
 
         Make(5, "Downtown", 10, 2, 10.3,
         [
-            // Dundas St eastward from Richmond, at a walker's eye
-            new(0, Downtown.Ahead(GridW, 90).Ahead(GridS, 6).Up(1.7f), Downtown.Ahead(GridE, 120).Up(4), 28),
-            new(3.9, Downtown.Ahead(GridW, 70).Ahead(GridS, 6).Up(1.7f), Downtown.Ahead(GridE, 140).Up(4), 28),
+            // Dundas St (Dundas Place) eastward from Richmond, on its centreline at a walker's eye
+            new(0, Downtown.Ahead(GridE, 15).Up(1.8f), Downtown.Ahead(GridE, 220).Up(4), 28),
+            new(3.9, Downtown.Ahead(GridE, 35).Up(1.8f), Downtown.Ahead(GridE, 240).Up(4), 28),
         ]) with { Supers = [new(0.3, 3.3, "DOWNTOWN · DUNDAS ST · 10:20")] },
 
         Make(6, "LTC", 12, 2, 10.6,
         [
             // Dundas and Adelaide from the corner: buses through the lights
-            new(0, DundasAdelaide.Ahead(GridS + 45, 28).Up(3.5f), DundasAdelaide.Up(2), 28),
-            new(3.9, DundasAdelaide.Ahead(GridS + 40, 26).Up(4.0f), DundasAdelaide.Up(2), 28),
+            // the south-west corner's sidewalk: Adelaide and Dundas are both about 14 m kerb to kerb
+            new(0, DundasAdelaide.Ahead(GridS, 12).Ahead(GridW, 11).Up(3.5f), DundasAdelaide.Ahead(GridE, 15).Up(2), 28),
+            new(3.9, DundasAdelaide.Ahead(GridS, 12).Ahead(GridW, 10).Up(4.0f), DundasAdelaide.Ahead(GridE, 15).Up(2), 28),
         ]) with { Supers = [new(0.3, 3.3, "LONDON TRANSIT · DUNDAS ST AT ADELAIDE")] },
 
         Make(7, "Rapid transit", 14, 3, 11.0,
@@ -117,8 +121,9 @@ public static class LondonScript
         Make(8, "Right on red", 17, 2, 11.5,
         [
             // Adelaide at Kipps from the corner: a car turns right on the red
-            new(0, Kipps.Ahead(GridS + 30, 22).Up(1.6f), Kipps.Ahead(GridN, 8).Up(1.2f), 24),
-            new(3.9, Kipps.Ahead(GridS + 25, 21).Up(1.6f), Kipps.Ahead(GridN, 8).Up(1.2f), 24),
+            // from the sidewalk south of the T, past Adelaide's five lanes (about 18 m kerb to kerb)
+            new(0, Kipps.Ahead(GridS, 22).Ahead(GridW, 12).Up(1.6f), Kipps.Ahead(GridN, 8).Up(1.2f), 24),
+            new(3.9, Kipps.Ahead(GridS, 21).Ahead(GridW, 12).Up(1.6f), Kipps.Ahead(GridN, 8).Up(1.2f), 24),
         ]) with { Supers = [new(0.3, 3.3, "RIGHT ON RED")] },
 
         Make(9, "All-way stop", 19, 2, 12.5,
