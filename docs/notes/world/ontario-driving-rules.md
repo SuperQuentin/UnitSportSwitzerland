@@ -44,7 +44,10 @@ Probe counters: arrivals, sign stops, holds, longest hold, clashes (two crossing
 **Turns on red** (`Traffic.TurnOnRed`, sim `redTurnAllowed`): standing at the red line 1 s (+ reaction), then on into
 the path with every way it meets as a yield (`ConflictPoints.OnRed`: crossing walkers and the other arms' cars, the
 own arm's lanes skipped), counted as `RedTurns`, never a red run. A dark left arrow (`Off`) is a permissive left the
-same way.
+same way (#2265: the web sim too, `Car.dark`; there an arrow red behind its approach's amber ball reads as that amber, the
+4th section being dark; the game still reads it red). `--trafficcheck` prints `turn arrows`: turns on a shared head's arrow,
+on a BRT left's own head, on a dark arrow, and buses on their transit group; `--arrowcheck` wants the first and third,
+`--arrowcheck-brt` the second and fourth.
 
 **PXOs** (`LaneGraph.MarkPxos`, sim `findPxos`): a `PointPropType.Pxo` prop (#2231) marks the zebra whose walk line it
 sits on (`WalkCrossing.Pxo`). The cars stop at its yield line, `PxoRules.YieldLineM` = 6 m before the crosswalk, instead
@@ -55,7 +58,8 @@ A flashing green (`FlashingGreen`) is a green to both drivers.
 **The course** (`tools/RoadGen/Design/examples/ontario-junctions.json`, rules `ontario`, LV95 2940-2943 / 1320-1321):
 J1 all-way crossroads, J2 all-way T, J3 tagged two-way stop (`stops` in the design), J4 inferred two-way stop
 (tertiary x residential), J5 first-to-arrive residential four-way, J6 lit crossroads (right on red), J7 one-way into
-one-way lights (left on red); J6's east arm signed NO RIGHT TURN ON RED (the design's `restrictions`, written as
+one-way lights (left on red), J8 a big junction (#2246: every approach two through lanes and a left lane, LV95 2941000,
+1322500) with a leading dual left on both roads, then the ball with the arrows dark; J6's east arm signed NO RIGHT TURN ON RED (the design's `restrictions`, written as
 P5a's `restriction` rows, read as `NoTurnOnRedSign`); a type B PXO on J4's tertiary arm, 20 m east, with walker endpoints either side. Designs are planned under their `rules` (`TileRewriter.Options.Rules`, the one way to set a build's rules since #2265: designs, `--test-region --rules`; the cube stages read each leaf's stamped profile through the units), but the tiles
 carry no profile on LV95: run the game with `--rules ontario`. `tools/traffic-web/dead-end-endpoints.ts` gives it car
 endpoints at its dead ends (2 a minute each) and walkers at its PXOs.
@@ -104,6 +108,7 @@ ignored). Bots on a `RaceRoute` do not route through it.
   rush-hour left ban from W30, Mo-Fr 07:00-09:00, with `--time 14`: 08:00 in Toronto in July) through the guard; the sim runs
   from `--clock "Mo 08:55"` with `--bans 1` (5 minutes under the ban, 5 after it lifts, so the left's group passes cars too).
   On the course the left from W30 is the only way to one destination: 7 cars set off elsewhere, none took it; noon and
-  Saturday leave it open.
+  Saturday leave it open. The sim also runs with `--arrows 1` (J8's protected and dark-arrow turns), and the game's
+  `arrows-j8` probe stands at J8 with `--arrowcheck`.
 - `JunctionTurnsTests` (unit).
 - The game's `--trafficcheck` prints turn junctions, arrivals, stops, holds and clashes; a clash fails it.

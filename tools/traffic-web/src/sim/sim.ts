@@ -14,7 +14,7 @@
 
 import { stateAt as planState } from "../signals.ts";
 import { rulesOf } from "../region.ts";
-import type { Aspect, Rules } from "../region.ts";
+import type { Aspect, Group, Rules, Signal } from "../region.ts";
 import { BUS, CAR, CAR_LENGTH, CHANGE_COST, MODE_NAMES, MODE_PARAMS, RIDER, TRAM, WALKER, changesOf, costTo, driven, paceOf, pointAt, project, usable, vmaxAt } from "./graph.ts";
 import type { Graph, Lane, Mode, Zone } from "./graph.ts";
 import { Random } from "./random.ts";
@@ -40,8 +40,33 @@ const STOP_DWELL = 1.0;   // s: a car stands this long at a stop sign's line bef
 const STOP_AT_LINE = 2.5; // m: within this of its stop line a standing car has stopped there
 const TURN_ARRIVE = 12;   // m: at a turn-taking junction a car arrives (takes its place in the order) this far from its line
 const END_BAND = 4.0;
-/** A group's aspect as the drivers read it: Ontario's flashing green (an advance green, HTA s. 144(12); #2228) is a green. */
-const stateAt = (...a: Parameters<typeof planState>): Aspect => { const s = planState(...a); return s === "flashingGreen" ? "green" : s; };     // m: a zone at a junction lane's end runs on this far past it (a crosswalk's band over the exit), and a car enters with that much room more
+/**
+ * A group's aspect as the drivers read it. Ontario's flashing green (an advance green, HTA s. 144(12); #2228) is a green. A turn
+ * arrow that goes dark (a protected-permissive turn, OTM Book 12 s. 3.6: #2231's left arrow, #2246's shared right arrow; never a BRT
+ * left's own head) is the 4th section of its approach's ball head, lit only for its green and amber (#2265): "off" while a ball of its
+ * approach is green (the turn goes on that green, giving way to all that crosses it: `Car.dark`), and the ball's amber where the plan
+ * has the arrow red behind an amber ball (the driver sees the amber ball: an arrow from dark straight to red stopped turners at once).
+ */
+function stateAt(sg: Signal, group: number, t: number): Aspect {
+  const s = planState(sg, group, t);
+  if (s === "flashingGreen") return "green";
+  if (s !== "red" || !sharedArrow(sg, group)) return s;
+  for (let h = 0; h < sg.groups.length; h++)
+    if (sg.groups[h].kind === "car" && sg.groups[h].arm === sg.groups[group].arm && planState(sg, h, t) === "amber") return "amber";
+  return s;
+}
+
+/** Whether a group is an arrow on a shared head: a left or right arrow, not on a head of its own, that goes dark in its cycle. */
+const shared = new WeakMap<Group, boolean>();
+function sharedArrow(sg: Signal, group: number): boolean {
+  const g = sg.groups[group];
+  let s = shared.get(g);
+  if (s === undefined) {
+    s = (g.kind === "leftArrow" || g.kind === "rightArrow") && !g.ownHead && g.intervals.some(iv => iv[0] === "off");
+    shared.set(g, s);
+  }
+  return s;
+}
 
 export interface Car {
   id: number;
@@ -77,6 +102,8 @@ export interface Car {
   sneak: number;
   /** the junction lane it turns onto on its red (#2228, right turn on red; -1 none): stopped at the line, it gives way to all there */
   redTurn: number;
+  /** #2265: the junction lane it turns onto on its dark arrow (-1 none): permissive on its approach's green, it gives way to all there */
+  dark: number;
   /** #2228: the junction lane it has stopped for at its stop sign (-1 none); the turn-taking site it is known to and its lane there */
   stoppedFor: number; turnSite: number; turnPath: number;
   changedAt: number;
@@ -111,6 +138,8 @@ export interface Stats {
   redRuns: { car: number; mode: Mode; signal: number; group: number; t: number; aspect: Aspect }[];
   /** cars that turned on their red after stopping (#2228: right on red, left one-way into one-way) */
   redTurns: number;
+  /** #2265: cars that turned on their dark arrow (a protected-permissive turn on its approach's green), giving way */
+  darkTurns: number;
   /** #2228 turn-taking junctions: cars that stopped at a stop sign, arrived at a site, steps two crossing ways were inside together (0) */
   signStops: number; turnArrivals: number; turnClashes: number;
   /** #2228: steps a car held at a PXO's yield line for a walker on it; car passes over a PXO with a walker on its crosswalk */
@@ -147,7 +176,7 @@ export class Simulation {
   cars: Car[] = [];
   readonly stats: Stats = {
     spawned: 0, arrived: 0, lost: 0, noWay: 0, dropped: 0, rerouted: 0, made: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 0 }, done: { 1: 0, 2: 0, 4: 0, 8: 0, 16: 0 },
-    redRuns: [], redTurns: 0, signStops: 0, turnArrivals: 0, turnClashes: 0, pxoHolds: 0, pxoPasses: 0, timedBanTurns: 0, timedBanClosed: 0, timedBanRuns: 0, signedRedTurns: 0, crossings: [], longestStill: 0, longestWho: "", changes: 0, yieldSeconds: { 2: 0, 4: 0, 8: 0 }, tramTrips: [], halts: 0,
+    redRuns: [], redTurns: 0, darkTurns: 0, signStops: 0, turnArrivals: 0, turnClashes: 0, pxoHolds: 0, pxoPasses: 0, timedBanTurns: 0, timedBanClosed: 0, timedBanRuns: 0, signedRedTurns: 0, crossings: [], longestStill: 0, longestWho: "", changes: 0, yieldSeconds: { 2: 0, 4: 0, 8: 0 }, tramTrips: [], halts: 0,
   };
   /** keep every crossing of a stop line (the checks read them); off in the page */
   record = true;
@@ -411,7 +440,7 @@ export class Simulation {
         const car: Car = {
           id: this.nextId++, mode, len: P.length, wid: P.width, top, lane: spot.lane, s: arc, v, dest, gen: k, habit, odo: 0, plan: [],
           hist: [{ lane: spot.lane, start: -arc }], lat: 0, from: -1, fromArc: 0, claims: [], claimed: [], gates: [], goAt: -1, still: 0,
-          amberGo: -1, sneak: -1, redTurn: -1, stoppedFor: -1, turnSite: -1, turnPath: -1, changedAt: -1e9, born: this.t, served: [], dwellUntil: -1, wantSide: 0, mustChange: false, why: "free", lead: -1,
+          amberGo: -1, sneak: -1, redTurn: -1, dark: -1, stoppedFor: -1, turnSite: -1, turnPath: -1, changedAt: -1e9, born: this.t, served: [], dwellUntil: -1, wantSide: 0, mustChange: false, why: "free", lead: -1,
           waitFor: -1, litCycles: 0, queuedShared: 0, changeWhy: "", required: false,
         };
         this.cars.push(car);
@@ -435,7 +464,7 @@ export class Simulation {
     const car: Car = {
       id: this.nextId++, mode: from.mode, len: P.length, wid: P.width, top: from.top, lane, s: from.s, v: from.v, dest, gen, habit: from.habit,
       odo: 0, plan: [], hist: [{ lane, start: -from.s }], lat: 0, from: -1, fromArc: 0, claims: [], claimed: [], gates: [], goAt: from.goAt,
-      still: from.still, amberGo: -1, sneak: -1, redTurn: from.redTurn, stoppedFor: from.stoppedFor, turnSite: -1, turnPath: -1, changedAt: from.changedAt, born: from.born, served: from.served.slice(), dwellUntil: -1, wantSide: 0,
+      still: from.still, amberGo: -1, sneak: -1, redTurn: from.redTurn, dark: from.dark, stoppedFor: from.stoppedFor, turnSite: -1, turnPath: -1, changedAt: from.changedAt, born: from.born, served: from.served.slice(), dwellUntil: -1, wantSide: 0,
       mustChange: false, why: "free", lead: -1, waitFor: -1, litCycles: from.litCycles, queuedShared: from.queuedShared, changeWhy: "", required: false,
     };
     this.cars.push(car);
@@ -794,6 +823,9 @@ export class Simulation {
         if (to && to.group >= 0 && c.sneak !== l.id) {
           const a = stateAt(g.signals[to.signal], to.group, this.t);
           const toLine = along + l.stop.at;
+          // its turn arrow dark (#2265): it goes on its approach's green, giving way to all that crosses it, as the game's cars do
+          if (a === "off" && sharedArrow(g.signals[to.signal], to.group)) c.dark = to.id;
+          else if (c.dark === to.id) c.dark = -1;
           if (a === "red" || a === "redAmber") {
             // a rider turning right on red where the arm allows it goes on, slowly (5.18)
             const sg = g.signals[to.signal];
@@ -908,7 +940,11 @@ export class Simulation {
             // the red (#2246: Ontario's permissive lefts starved behind steady oncoming traffic, 42 cars past their limit)
             if (c.mode === CAR && l.stop && c.sneak < 0 && line < 0.6 && c.v < 0.5 && (c.why === "gap" || c.why === "zone" || c.why === "turn")) {
               const lit = this.litAfter(seq, k, l);
-              if (lit && lit.group >= 0 && lit.move === 1 && stateAt(g.signals[lit.signal], lit.group, this.t) === "green") c.sneak = l.id;
+              if (lit && lit.group >= 0 && lit.move === 1) {
+                // (#2265: on its dark arrow too, the circular green's permissive left)
+                const la = stateAt(g.signals[lit.signal], lit.group, this.t);
+                if (la === "green" || la === "off" && sharedArrow(g.signals[lit.signal], lit.group)) c.sneak = l.id;
+              }
             }
           }
         }
@@ -1031,7 +1067,7 @@ export class Simulation {
     // giving way for ZIPPER s takes its turn like the others (a zipper: a stream of cars on the same green kept a rider merging into
     // the car lane waiting 533 s)
     const zipper = z.merge && z.yields && (c.v < 0.5 && c.still >= ZIPPER || this.askLane[z.id] === l.id);
-    const yields = (z.yields && !zipper) || c.redTurn === l.id || c.mode === RIDER && l.signal >= 0 && l.group >= 0 && stateAt(this.graph.signals[l.signal], l.group, this.t) !== "green";
+    const yields = (z.yields && !zipper) || c.redTurn === l.id || c.dark === l.id || c.mode === RIDER && l.signal >= 0 && l.group >= 0 && stateAt(this.graph.signals[l.signal], l.group, this.t) !== "green";
     if (this.holders[z.id] > 0 && this.holderLane[z.id] !== l.id) {
       // held from the other side: unless it gives way here, it asks for its turn
       if (!yields) this.ask(z, l);
@@ -1283,6 +1319,7 @@ export class Simulation {
     // (nor a left turner that waited at its line on green and clears now)
     const sneaker = c.sneak === lane.id;
     if (sneaker) c.sneak = -1;
+    if (c.dark === to.id) { this.stats.darkTurns++; c.dark = -1; }
     if (c.redTurn === to.id && a === "red") { this.stats.redTurns++; if (to.src.control?.noTurnOnRedSign) this.stats.signedRedTurns++; }
     else if ((a === "red" || a === "redAmber") && !rightOnRed && !sneaker) this.stats.redRuns.push({ car: c.id, mode: c.mode, signal: to.signal, group: to.group, t: this.t, aspect: a });
     if (this.record) {

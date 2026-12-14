@@ -243,8 +243,8 @@ public static partial class BuildingMeshBuilder
             }
             // a mountain village's chalet or stone house (#2255): its timber or stone, its slab roof
             else if (canton.Length > 0 && type == BuildingType.None && types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0
-                && RegionalLooks.MountainVillage(canton, b.MinY) != RegionalLook.None
-                && RegionalLooks.Of(RegionalLooks.MountainVillage(canton, b.MinY), b, StyleRoofPitched(b), OntarioSeed(b, bi)) is var look
+                && RegionalLooks.MountainVillage(canton, b.MinY, RegionalLooks.PlaceOf(tile, b)) is var village and not RegionalLook.None
+                && RegionalLooks.Of(village, b, StyleRoofPitched(b), OntarioSeed(b, bi)) is var look
                 and not RegionalLook.None)
             {
                 wall = ApplyAge(RegionalLooks.Wall(look, OntarioSeed(b, bi)), b.YearBuilt).SrgbToLinear();
@@ -446,7 +446,7 @@ public static partial class BuildingMeshBuilder
             uint seed = OntarioSeed(b, bi);
             if (canton.Length > 0 && !castle && part == BuildingPart.None && type == BuildingType.None && style == OntarioStyle.None)
             {
-                var place = RegionalLooks.MountainVillage(canton, b.MinY);
+                var place = RegionalLooks.MountainVillage(canton, b.MinY, RegionalLooks.PlaceOf(tile, b));
                 look = RegionalLooks.Of(place, b, roofSpans.Count > 0, seed);
                 balconyLook = RegionalLooks.BalconyLook(place, look, b, roofSpans.Count > 0);
             }

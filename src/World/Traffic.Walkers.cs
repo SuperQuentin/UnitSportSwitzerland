@@ -43,7 +43,7 @@ public partial class Traffic
             + $"({g.WalkIslands} islands), {g.WalkZebras} zebras ({g.ZebraHits?.Count ?? 0} car edges they cross), {g.WalkUnmarked} unmarked, {g.WalkLinks} links; {g.WalkDropped} crossings left out (no walkway at an end)");
         if (g.Edges.Count == 0) return null;
         // how busy each place is (#2253): the walkers' numbers and spawns follow it
-        var places = WalkerPlaces.Of(g);
+        var places = WalkerPlaces.Of(g, tiles.PlaceAt);
         WalkerPlaces.Keep(g, places);
         GD.Print($"[traffic] walker places: {places.Summary()}");
         return g;

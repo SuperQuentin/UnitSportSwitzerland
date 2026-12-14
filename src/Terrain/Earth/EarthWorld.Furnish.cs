@@ -35,7 +35,7 @@ public sealed partial class EarthWorld
         public SignalBuilder.Lamps? Lamps;
         public RoadSignBuilder.Label[]? SignNames;
         public StopBuilder.Spot[]? StopSpots;
-        public ArrayMesh?[]? BuildingCells, Proxies, StreetLightCells;
+        public ArrayMesh?[]? BuildingCells, Proxies, StreetLightCells, ClutterCells;
         public Vector3[]? OccluderVertices;
         public int[]? OccluderIndices;
         public ArrayMesh? Sites;
@@ -65,7 +65,8 @@ public sealed partial class EarthWorld
         if (stand.Roads is { } roads && m.Road is { } roadMaterial)
         {
             f.RoadCount = roads.Segments.Count;
-            if (RoadMeshBuilder.Build(roads, grid, detail) is { } roadData)
+            // the street ground's old town from the stand-in tile's buildings (S1's map, #2296)
+            if (RoadMeshBuilder.Build(roads, grid, detail, places: SettlementMap.For(stand.Buildings, stand.Id)) is { } roadData)
             {
                 var paint = RoadPaintBuilder.Build(roads);
                 if (_gone) return null;
@@ -73,7 +74,7 @@ public sealed partial class EarthWorld
                 {
                     f.RoadCells = ChunkNode.ToArrayMeshes(ChunkNode.SplitByCell(roadData), roadMaterial, pattern);
                     if (paint != null) f.PaintCells = ChunkNode.ToArrayMeshes(ChunkNode.SplitByCell(paint), roadMaterial, pattern);
-                    f.Roads = new ArrayMesh();
+                    using (Core.RenderGate.Hold()) f.Roads = new ArrayMesh();   // #2274
                 }
                 else
                 {
@@ -95,6 +96,11 @@ public sealed partial class EarthWorld
             for (int c = 0; c < f.StreetLightCells.Length; c++)
                 f.StreetLightCells[c] = StreetLights.CellMesh(lightCells.Lights[c], lightCells.Pools[c], lm.Lamp, lm.Pool);
         }
+
+        // the sidewalk clutter (#2297), planned with the stand-in
+        if (stand.Clutter is { Count: > 0 } clutter && m.Prop is { } clutterProp && flat.Lod.StreetClutterToM > 0
+            && StreetClutterPlan.Build(clutter, mesh: true, collision: false).Cells is { } clutterData)
+            f.ClutterCells = clutterData.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, clutterProp) : null).ToArray();
 
         List<Construction.PitCut>? pits = null;
         if (stand.Buildings is { } buildings)
@@ -211,6 +217,7 @@ public sealed partial class EarthWorld
             node.SetBuildingCells(f.BuildingCells, f.OccluderVertices, f.OccluderIndices, f.Proxies, flat?.Lod.BuildingBoxFromM ?? 1000f);
         if (f.Sites != null) node.SetSites(f.Sites, f.Cranes, flat?.PierMaterial);
         if (f.StreetLightCells != null) node.SetStreetLights(f.StreetLightCells, flat?.Lod.StreetLightsToM ?? 350f);
+        if (f.ClutterCells != null) node.SetStreetClutter(f.ClutterCells, flat?.Lod.StreetClutterToM ?? 200f);
         DoorIndex.SetTile(f.Id, node.Transform, f.Doors);
         TileFurnished?.Invoke(GroundTile.FromLeaf(key), node, f.Doors);
         flat?.RaiseFurnished(GroundTile.FromLeaf(key), node, f.Doors);
