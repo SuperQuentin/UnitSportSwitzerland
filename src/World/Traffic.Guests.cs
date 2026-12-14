@@ -33,6 +33,9 @@ public partial class Traffic
         public float ToLine = float.MaxValue;
         /// <summary>Since it was made (#2248, the checks): times it stood for a red, a yield, its turn, a gap or a zebra; times it crossed a stop line on red, and turned on red.</summary>
         public int RedWaits, YieldWaits, TurnWaits, GapWaits, RedRuns, RedTurns;
+        /// <summary>Full stops made at a stop line or all-way stop's line, and how far short of the line (m) the last was made.</summary>
+        public int TurnStops;
+        public float StoppedAt = float.NaN;
         /// <summary>Its driver's id, for the log.</summary>
         public long Id { get; internal init; }
         internal double Seen;
@@ -125,8 +128,10 @@ public partial class Traffic
         _guestObstacles.Clear();
         foreach (var o in obstacles) if (MathX.FlatLength(o.Pos - g.Position) > 3f) _guestObstacles.Add(o);
         int runs = RedRuns, turns = RedTurns;
-        bool wasHeld = g.Held.Length > 0;
+        bool wasHeld = g.Held.Length > 0, wasStopped = car.TurnStopped;
         g.Limit = JunctionRules(car, dt, _guestObstacles, out _);
+        // a full stop at a stop line (HTA s. 136(1)(a)) lifts the limit in the same step when nobody else is there: count it as a wait
+        if (!wasStopped && car.TurnStopped) { g.TurnStops++; g.StoppedAt = car.ToLine; }
         g.ToLine = car.ToLine;
         if (LogGuests) g.Trace = GuestTrace(car, g.Limit);
         g.RedRuns += RedRuns - runs;
@@ -261,7 +266,7 @@ public partial class Traffic
         if (_roads is not { } roads) return null;
         GuestSite? best = null;
         float bestD = float.MaxValue;
-        int ofKind = 0, tooShort = 0, bent = 0, noGoal = 0;
+        int ofKind = 0, tooShort = 0, bent = 0, noGoal = 0, shortRed = 0;
         foreach (var e in roads.Edges)
         {
             if (e.Path is not null || e.Connector || e.BusOnly) continue;
@@ -316,6 +321,14 @@ public partial class Traffic
                     var pp = path.Path!;
                     int grp = pp.Site == lit && pp.Group >= 0 ? pp.Group : GroupFor(lit, arm.Arm, pp.Move);
                     if (grp < 0) continue;
+                    // a red too short to drive up to its line during it (the probe starts the car as it turns red): not this one
+                    double longest = 0, run = 0, clock = Terrain.SignalLamps.Clock();
+                    for (double s = 0; s < 240; s += 0.5)
+                    {
+                        run = lit.Plan.State(grp, clock + s) is SignalAspect.Red or SignalAspect.RedAmber ? run + 0.5 : 0;
+                        longest = Math.Max(longest, run);
+                    }
+                    if (longest < 20) { shortRed++; continue; }
                     redLeft = () =>
                     {
                         double now = Terrain.SignalLamps.Clock(), t = 0;
@@ -328,7 +341,7 @@ public partial class Traffic
                     $"{kind}: {e.Class} {e.Length:F0} m into {(approach is { Approach.Site: not null } ? "lights" : paths.Exists(p => p.Path?.TurnSite is not null) ? $"a {paths.Find(p => p.Path?.TurnSite is not null)!.Path!.TurnSite!.Rule}" : "a give-way line")}, {d:F0} m from the spot, going {path.Path!.Move}", redLeft);
             }
         }
-        LastSiteSearch = $"{kind}: {ofKind} approaches of the kind nearer than the best, {tooShort} shorter than {before + 10f:F0} m, {bent} bent, {noGoal} with no road on";
+        LastSiteSearch = $"{kind}: {ofKind} approaches of the kind nearer than the best, {tooShort} shorter than {before + 10f:F0} m, {bent} bent, {noGoal} with no road on, {shortRed} lit with no red of 20 s";
         return best;
     }
 

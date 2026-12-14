@@ -80,7 +80,7 @@ public partial class BotJunctionSolo : Node
         // the lights: start when they will stay red long enough for it to get there
         if (kind == "red" && site.RedLeft is { } redLeft)
         {
-            if (!await Until(() => redLeft() >= 15.0, 200)) { Expect(false, "its group turned red with 15 s to run within 200 s"); return; }
+            if (!await Until(() => redLeft() >= 15.0, 200)) { Expect(false, $"its group turned red with 15 s to run within 200 s (now red for {redLeft():F1} s more)"); return; }
             GD.Print($"{Log} red for {redLeft():F0} s more: go");
         }
 
@@ -112,7 +112,7 @@ public partial class BotJunctionSolo : Node
         // watch it to the junction and past
         bool stood = false, crossed = false, ranRed = false, onGraph = false;
         World.Traffic.Guest? lastGuest = null;
-        int traceTick = 0;
+        int traceTick = 0, turnStops = 0;
         float standAlong = float.NaN, crossSpeed = 0f;
         double standFor = 0, t = 0;
         string whyAtStand = "";
@@ -127,8 +127,10 @@ public partial class BotJunctionSolo : Node
             float v = body.RideSpeed;
             var guest = bot.Drive.Guest;
             if (guest != null) { lastGuest = guest; onGraph |= guest.OnGraph; }
-            if (++traceTick % 10 == 0) GD.Print($"{Log} t {t:F0} s, {along:F0} m past its line, {v * 3.6f:F0} km/h, guest {(guest is null ? "none" : $"on graph {guest.OnGraph} why \"{guest.Why}\" {guest.Trace}")}; pilot {(bot.Drive.Pilot is { } pl ? $"throttle {lastInput.Throttle:F2} brake {lastInput.Brake:F2} handbrake {lastInput.Handbrake} cap {(pl.D.Cap > 1e6f ? "inf" : pl.D.Cap.ToString("F1"))} junction {(pl.JunctionCap > 1e6f ? "inf" : pl.JunctionCap.ToString("F1"))} seen \"{pl.Seen}\"" : "none")}");
+            if (++traceTick % 10 == 0) GD.Print($"{Log} t {t:F0} s, {along:F0} m past its line, {v * 3.6f:F0} km/h, guest {(guest is null ? "none" : $"on graph {guest.OnGraph} why \"{guest.Why}\" {guest.Trace}")}; pilot {(bot.Drive.Pilot is { } pl ? $"throttle {lastInput.Throttle:F2} brake {lastInput.Brake:F2} handbrake {lastInput.Handbrake} cap {(pl.D.Cap > 1e6f ? "inf" : pl.D.Cap.ToString("F1"))} junction {(pl.JunctionCap > 1e6f ? "inf" : pl.JunctionCap.ToString("F1"))} seen \"{pl.Seen}\" near {pl.D.Near}/{pl.Route.Line.Points.Count} profile {pl.Profile[pl.D.Near]:F1} next {ProfileAhead(pl):F1} max {(pl.MaxSpeed > 1e6f ? "inf" : pl.MaxSpeed.ToString("F1"))} recovering {pl.D.Recovering} reversing {pl.D.Reversing:F1} finished {pl.Finished}" : "none")}");
             string why = guest?.Why ?? "";
+            // a full stop at its stop line, the limit lifted in the same step (nobody else there): a wait for its turn
+            if (guest is { TurnStops: > 0 } && turnStops == 0 && along > -25f && along < 1.5f) { turnStops = guest.TurnStops; why = "turn"; v = 0f; }
             if (v < 0.5f && along > -25f && along < 1.5f && why.Length > 0)
             {
                 standFor += 0.1;
@@ -144,7 +146,7 @@ public partial class BotJunctionSolo : Node
             if (along > 6f && !crossed) { crossed = true; crossSpeed = v; GD.Print($"{Log} past its line at {t:F1} s, {v * 3.6f:F0} km/h"); }
         }
         var gst = bot.Drive.Guest ?? lastGuest;
-        GD.Print($"{Log} guest: {(gst is null ? "never made" : "made")}, on graph at some point {onGraph}, waits red {gst?.RedWaits} yield {gst?.YieldWaits} turn {gst?.TurnWaits} gap {gst?.GapWaits}, red runs {gst?.RedRuns}, turns on red {gst?.RedTurns}; why now \"{gst?.Why}\"");
+        GD.Print($"{Log} guest: {(gst is null ? "never made" : "made")}, on graph at some point {onGraph}, waits red {gst?.RedWaits} yield {gst?.YieldWaits} turn {gst?.TurnWaits} gap {gst?.GapWaits}, full stops {gst?.TurnStops} (the last {gst?.StoppedAt:F1} m short), red runs {gst?.RedRuns}, turns on red {gst?.RedTurns}; why now \"{gst?.Why}\"");
         string want = kind switch { "red" => "red", "yield" => "yield", _ => "turn" };
         Expect(onGraph, "the bot drove on the traffic's lane graph");
         Expect(stood && (whyAtStand == want || kind == "allway" && whyAtStand.Length > 0),
@@ -217,5 +219,13 @@ public partial class BotJunctionSolo : Node
     private async Task Frames(int n)
     {
         for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+    }
+
+    /// <summary>The slowest the pilot's profile asks for over its next 15 points (the trace: a 0 there holds the car still).</summary>
+    private static float ProfileAhead(AutoPilot pilot)
+    {
+        float least = float.MaxValue;
+        for (int i = pilot.D.Near; i < Math.Min(pilot.Profile.Length, pilot.D.Near + 15); i++) least = Math.Min(least, pilot.Profile[i]);
+        return least;
     }
 }
