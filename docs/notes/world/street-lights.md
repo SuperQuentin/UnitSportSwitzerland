@@ -72,8 +72,11 @@ and every peer place the same poles.
    - chains with a carriageway of 9 m or more: staggered;
    - narrower chains: one side.
 
-   The head reaches over the road (`Front = -Out`). The pool of light lies under the head, tilted by
-   the slot's grade.
+   The head reaches over the road (`Front = -Out`). A pole lamp's pool of light is an oval on the
+   road: 0.8 of its radius across, 1.5 times that along the street, its middle past the head toward
+   the carriageway by 0.45 of its across radius (`StreetLights.PoolCentre`), as a street luminaire
+   throws most of its light forward. Lanterns on posts, walls and cables keep a round pool under them.
+   Pools tilt with the slot's grade.
 
 `StreetLightPlan.For` caches the result per building tile, while its road tile is the same object. The
 visual and the collision builds share it. Costs on a dense Geneva tile: see `world/kerb-slots`

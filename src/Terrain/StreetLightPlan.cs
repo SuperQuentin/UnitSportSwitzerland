@@ -177,7 +177,7 @@ public static class StreetLightPlan
                 var front = new Vector3(-slot.OutX, 0, -slot.OutZ);   // the head over the road
                 var foot = new Vector3(slot.X, slot.Y, slot.Z);
                 var along = new Vector3(slot.AlongX, 0, slot.AlongZ);
-                var pool = foot + front * StreetLights.Reach(piece);
+                var pool = StreetLights.PoolCentre(piece, foot, front);
                 lights.Add(new StreetLight(piece, foot, front, 0, pool, along, slot.Grade));
             }
         }

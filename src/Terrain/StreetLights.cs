@@ -95,6 +95,20 @@ public static class StreetLights
         _ => 7f,
     };
 
+    /// <summary>
+    /// A pole lamp's pool (a head on an arm over the road): across the street <see cref="PoolAcross"/> of its radius, along it
+    /// 1.5 times that, so the lit patch reads as a stretch of the road; and its middle past the head toward the carriageway by
+    /// <see cref="PoolOut"/> of the across radius, as a street luminaire throws most of its light forward onto the road.
+    /// </summary>
+    public const float PoolAcross = 0.8f, PoolStretch = 1.5f, PoolOut = 0.45f;
+
+    /// <summary>Whether a piece's head reaches out over the road on an arm (its pool shaped and pushed onto the road).</summary>
+    public static bool ArmHead(StreetLightPiece piece) => Reach(piece) > 0f && piece != StreetLightPiece.OldTownBracket;
+
+    /// <summary>The middle of a light's pool on the ground, from its foot and the way its head reaches.</summary>
+    public static Vector3 PoolCentre(StreetLightPiece piece, Vector3 foot, Vector3 front) =>
+        foot + front * (Reach(piece) + (ArmHead(piece) ? PoolOut * PoolAcross * PoolRadius(piece) : 0f));
+
     /// <summary>Whether a piece stands on the ground on a pole (collided), not on a wall or a cable.</summary>
     public static bool OnPole(StreetLightPiece piece) => piece is not (StreetLightPiece.OldTownBracket or StreetLightPiece.OldTownCable);
 
@@ -312,17 +326,19 @@ public static class StreetLights
         return new CellMeshes(meshes, pools);
     }
 
-    /// <summary>A light's pool: a square under its head, tilted with the street's grade, its corners' UV at ±1.</summary>
+    /// <summary>A light's pool: a quad under its head (an oval for an arm's head, <see cref="ArmHead"/>), tilted with the street's grade, its corners' UV at ±1.</summary>
     private static void Pool(List<Vector3> v, List<Color> c, List<Vector2> uv, List<int> ix, in StreetLight l)
     {
         float r = PoolRadius(l.Piece);
+        // an arm's head lights an oval stretch of the road; a lantern on a post or a wall a round patch
+        float rAcross = ArmHead(l.Piece) ? r * PoolAcross : r, rAlong = ArmHead(l.Piece) ? rAcross * PoolStretch : r;
         var along = l.Along;
         var across = new Vector3(-along.Z, 0, along.X);
-        var up = Vector3.Up * l.Grade * r;   // along the street the ground climbs by its grade
+        var up = Vector3.Up * l.Grade * rAlong;   // along the street the ground climbs by its grade
         int start = v.Count;
         foreach (var (a, b) in (ReadOnlySpan<(float, float)>)[(-1, -1), (1, -1), (1, 1), (-1, 1)])
         {
-            v.Add(l.Pool + along * (a * r) + up * a + across * (b * r));
+            v.Add(l.Pool + along * (a * rAlong) + up * a + across * (b * rAcross));
             c.Add(Warm.SrgbToLinear() with { A = 1f });
             uv.Add(new Vector2(a, b));
         }
@@ -426,7 +442,7 @@ public static class StreetLights
         var foot = Vector3.Zero;
         var light = piece == StreetLightPiece.OldTownCable
             ? new StreetLight(piece, foot, front, span, foot + front * span * 0.5f, Vector3.Right, 0)
-            : new StreetLight(piece, foot, front, 0, foot + front * Reach(piece), Vector3.Right, 0);
+            : new StreetLight(piece, foot, front, 0, PoolCentre(piece, foot, front), Vector3.Right, 0);
         var cells = Build([light])!;
         int c = Array.FindIndex(cells.Lights, m => m != null);
         return new MeshInstance3D
