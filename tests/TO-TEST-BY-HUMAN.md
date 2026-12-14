@@ -16,6 +16,14 @@ In a window, Cartoon, summer day (`--date 2027-07-15 --time 11 --occasion none`)
 - [ ] Walk and drive a car into a bench, a bollard and a poster column → they stop you, on a server too; a Robidog and a post box let you brush past
 - [ ] A Quest or a phone (Very low) → no clutter drawn, frame rate unchanged; Low → it fades out at about 140 m
 
+## Street trees (PR [#2290](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2290), [#2289](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2289), Street life S5)
+
+In a window, Cartoon, on the western region (`--chunks D:/UnitSportSwitzerland/terrain_chunks`), `--date 2027-07-15`, your own settings.
+- [ ] Geneva's right-bank quays (`--at 2500751,1118697`) and Lausanne's centre (`--at 2538515,1152445`) → trees along the wide streets in iron grates, limes and planes, two or three between lamps; none in a doorway, on a zebra, a bus stop or a parking bay; no tree standing in the road or in a wall.
+- [ ] A residential street (`/tp 2499525 1118847`) and a median between two carriageways (`/tp 2537120 1152395`) → smaller trees in soil squares with a granite edge; a row down the median's middle; no tree on a tram track.
+- [ ] Walk and drive into a tree in a grate → the trunk stops you, on a server too; a tree in a park does not (as before).
+- [ ] Fly over a city centre at Low and High → street trees thin and turn to billboards far off like the other trees; no pop you find ugly; frame rate as before.
+
 ## Street ground: setts, paving, covers and grates (PR [#2277](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2277), [#2276](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2276))
 
 In a window, Cartoon, summer day: Geneva's old town (`--at 2500230,1117420 --date 2027-07-15 --time 11`).
@@ -1906,6 +1914,16 @@ Cartoon, `--date 2027-07-15`, daytime, any village on the D: tiles (Riddes for t
 - [ ] Online with bots: a bot walking a village street does not pass through a fence (the server builds the dressing's collision).
 - [ ] VR: the pieces look right at standing height (fence 1 m, hedge 1.2-1.5 m, bench seat 45 cm).
 - [ ] Frame time walking through a village: no worse than with `--novillage`.
+
+## Overhead layer: flags and projecting signs ([#2278](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2278), Street life S8)
+
+Cartoon, `--date 2027-07-15`, daytime then night, Geneva's old town and the Rhône bridges, Lausanne's centre and Grand-Pont:
+- [ ] Walk an old town's main street: rows of Swiss, cantonal and communal flags out of the facades at the first floor, and projecting signs (iron bracket and board) over shop fronts, their words reading left to right from both sides.
+- [ ] A centre's shops: some lit sign boxes, glowing at night.
+- [ ] A town bridge: flagpoles on both parapets, staggered; walk and drive into one: it is solid.
+- [ ] A village church square: a flagpole beside the fountain.
+- [ ] VR: a facade flag's pole is well over head height (4 m), a sign's board over 4.5 m.
+- [ ] Frame time walking an old town: no worse than with `--nooverhead`.
 
 ## London, Ontario's street look in town: furniture, names, PXOs, heads ([#2242](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2242))
 

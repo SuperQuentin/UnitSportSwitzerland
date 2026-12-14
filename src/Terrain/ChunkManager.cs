@@ -2532,6 +2532,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 Vector3[]? streetLightFaces = null;
                 ArrayMesh?[]? clutterCells = null;
                 Vector3[]? clutterFaces = null;
+                List<StreetTree>? streetTrees = null;
                 List<Construction.ConstructionSite>? sites = null;
                 // the pits (#619): planned again whenever the buildings are read, else as last known
                 List<Construction.PitCut>? plannedPits = null;
@@ -2589,19 +2590,24 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         // a door its plan has no doorway for is not drawn (#1766)
                         var rawDoors = Interiors.BuildingFootprint.ComputeDoors(bTile, doorRoads, grid.Stride == 1 ? grid : null, sites);
                         doors = Interiors.DoorWarden.Openable(bTile, rawDoors);
-                        // the street lights (#2252): from the doors before the warden's filter, the same on every peer
-                        if (StreetLightPlan.For(doorRoads, bTile, rawDoors) is { Lights.Count: > 0 } lightPlan)
+                        // the street lights (#2252) and trees (#2289): from the doors before the warden's filter and the tile's
+                        // own trees, the same on every peer
+                        var planTrees = treeList ?? await source.LoadTreesAsync(id, ct);
+                        ct.ThrowIfCancellationRequested();
+                        if (StreetLightPlan.For(doorRoads, bTile, rawDoors, planTrees) is { } lightPlan
+                            && (lightPlan.Lights.Count > 0 || lightPlan.Trees.Count > 0))
                         {
-                            if (cells && lightMaterials is { } lm && StreetLights.Build(lightPlan.Lights) is { } lightCells)
+                            streetTrees = lightPlan.Trees;
+                            if (cells && lightMaterials is { } lm && StreetLights.Build(lightPlan.Lights, lightPlan.Trees) is { } lightCells)
                             {
                                 streetLightCells = new ArrayMesh?[lightCells.Lights.Length];
                                 for (int c = 0; c < streetLightCells.Length; c++)
                                     streetLightCells[c] = StreetLights.CellMesh(lightCells.Lights[c], lightCells.Pools[c], lm.Lamp, lm.Pool);
                             }
-                            if (wantCollision) streetLightFaces = StreetLights.CollisionFaces(lightPlan.Lights);
+                            if (wantCollision) streetLightFaces = [.. StreetLights.CollisionFaces(lightPlan.Lights), .. StreetLights.TrunkFaces(lightPlan.Trees)];
                         }
                         // the sidewalk clutter (#2297): on the kerb slots the lights left, from the same raw doors
-                        if (StreetClutterPlan.For(doorRoads, bTile, rawDoors) is { } clutter)
+                        if (StreetClutterPlan.For(doorRoads, bTile, rawDoors, planTrees) is { } clutter)
                         {
                             bool clutterMesh = cells && pierMaterial != null && clutterDrawn;
                             var built = StreetClutterPlan.Build(clutter, clutterMesh, wantCollision);
@@ -2644,11 +2650,13 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                             ct.ThrowIfCancellationRequested();
                             var rawLinks = Interiors.BuildingFootprint.ComputeDoors(bTile, linkRoads, grid.Stride == 1 ? grid : null, sites);
                             linkDoors = Interiors.DoorWarden.Openable(bTile, rawLinks);
-                            // the street lights' poles collide on the server too (#2252)
-                            if (StreetLightPlan.For(linkRoads, bTile, rawLinks) is { Lights.Count: > 0 } linkPlan)
-                                streetLightFaces = StreetLights.CollisionFaces(linkPlan.Lights);
+                            // the street lights' poles and the street trees' trunks collide on the server too (#2252, #2289)
+                            var linkTrees = await source.LoadTreesAsync(id, ct);
+                            ct.ThrowIfCancellationRequested();
+                            if (StreetLightPlan.For(linkRoads, bTile, rawLinks, linkTrees) is { } linkPlan)
+                                streetLightFaces = [.. StreetLights.CollisionFaces(linkPlan.Lights), .. StreetLights.TrunkFaces(linkPlan.Trees)];
                             // and the solid clutter (#2297)
-                            if (StreetClutterPlan.For(linkRoads, bTile, rawLinks) is { } linkClutter)
+                            if (StreetClutterPlan.For(linkRoads, bTile, rawLinks, linkTrees) is { } linkClutter)
                                 clutterFaces = StreetClutterPlan.CollisionFaces(linkClutter);
                         }
                         villageDoors = linkDoors;
@@ -2677,6 +2685,20 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 }
                 var pits = plannedPits ?? cachedPits;
 
+                // the street trees the plan draws (#2289): OSM's and the kerb fill, a tree kind each species
+                if (treeList != null && streetTrees is { Count: > 0 })
+                {
+                    var withStreet = new List<TreeInstance>(treeList.Count + streetTrees.Count);
+                    withStreet.AddRange(treeList);
+                    foreach (var t in streetTrees)
+                    {
+                        if (!t.Draw) continue;
+                        float y = t.Y;
+                        if (float.IsNaN(y)) { var (e, n) = id.Global(t.X, t.Z); y = (float)grid.SampleMeshHeight(e, n); }
+                        withStreet.Add(new TreeInstance(t.X, y, t.Z, t.Height, StreetTreeLayout.KindOf(t.Species)));
+                    }
+                    treeList = withStreet;
+                }
                 if (treeList is { Count: > 0 } && treeMaterial != null)
                 {
                     if (pits is { Count: > 0 })

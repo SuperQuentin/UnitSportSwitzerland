@@ -52,6 +52,8 @@ public sealed class LeafStand
     /// <summary>The street lights (#2252, <see cref="StreetLightPlan"/>) in the tile's frame; null with none.</summary>
     public List<StreetLight>? StreetLights { get; init; }
 
+    /// <summary>The street trees (#2289, <see cref="StreetTreeLayout"/>) in the tile's frame, planned with the lights; null with none.</summary>
+    public List<StreetTree>? StreetTrees { get; init; }
     /// <summary>The sidewalk clutter (#2297, <see cref="StreetClutterPlan"/>) in the tile's frame; null with none.</summary>
     public List<ClutterItem>? Clutter { get; init; }
 
@@ -96,6 +98,7 @@ public sealed class LeafStand
         var sites = new List<ConstructionSite>();
         DoorSpot[]? doors = null;
         List<StreetLight>? lights = null;
+        List<StreetTree>? streetTrees = null;
         List<ClutterItem>? clutter = null;
         var extra = new List<Vector3>();
         var siteFaces = new List<Vector3>();
@@ -119,13 +122,23 @@ public sealed class LeafStand
             var rawDoors = BuildingFootprint.ComputeDoors(buildings, roads, grid, sites);
             doors = DoorWarden.Openable(buildings, rawDoors);
             // the street lights (#2252), from the doors before the warden's filter: their poles collide like a building
-            if (StreetLightPlan.For(roads, buildings, rawDoors) is { Lights.Count: > 0 } plan)
+            // and the street trees (#2289) on the same slots, their trunks in pits colliding too
+            var ownTrees = leaf.Trees is { Count: > 0 } lt ? LeafStandIn.Trees(lt) : null;
+            if (StreetLightPlan.For(roads, buildings, rawDoors, ownTrees) is { } plan)
             {
-                lights = plan.Lights;
-                extra.AddRange(Terrain.StreetLights.CollisionFaces(lights));
+                if (plan.Lights.Count > 0)
+                {
+                    lights = plan.Lights;
+                    extra.AddRange(Terrain.StreetLights.CollisionFaces(lights));
+                }
+                if (plan.Trees.Count > 0)
+                {
+                    streetTrees = plan.Trees;
+                    extra.AddRange(Terrain.StreetLights.TrunkFaces(streetTrees));
+                }
             }
             // the sidewalk clutter (#2297): its solid pieces collide like the poles
-            if (StreetClutterPlan.For(roads, buildings, rawDoors) is { } placed)
+            if (StreetClutterPlan.For(roads, buildings, rawDoors, ownTrees) is { } placed)
             {
                 clutter = placed;
                 extra.AddRange(StreetClutterPlan.CollisionFaces(placed));
@@ -138,7 +151,7 @@ public sealed class LeafStand
         return new LeafStand
         {
             Leaf = leaf.Key, Id = id, Grid = grid, Nearest = nearest, Roads = roads, Buildings = buildings,
-            Sites = sites, Pits = pits, Doors = doors, StreetLights = lights, Clutter = clutter, ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
+            Sites = sites, Pits = pits, Doors = doors, StreetLights = lights, StreetTrees = streetTrees, Clutter = clutter, ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
         };
     }
 

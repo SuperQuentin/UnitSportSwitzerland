@@ -19,26 +19,29 @@ public static class StreetClutterPlan
     /// <summary><c>--clutterlog</c>: each tile's clutter by kind, and every piece's place and facing (aiming shots, checking density).</summary>
     private static readonly bool Log = Core.CmdArgs.Has("--clutterlog");
 
-    private sealed record Cached(RoadTile Roads, List<ClutterItem>? Items);
+    private sealed record Cached(RoadTile Roads, int TreeCount, List<ClutterItem>? Items);
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, Cached> Cache = new();
 
     /// <summary>
     /// <see cref="Plan"/>, kept per building tile (or road tile with none) and its road tile while they live: the visual and the
     /// collision builds of a tile, and every rebuild, ask for it.
     /// </summary>
-    public static List<ClutterItem>? For(RoadTile? roads, BuildingTile? buildings, IReadOnlyList<DoorSpot>? doors)
+    public static List<ClutterItem>? For(RoadTile? roads, BuildingTile? buildings, IReadOnlyList<DoorSpot>? doors,
+        IReadOnlyList<TreeInstance>? trees)
     {
         if (roads == null || !Enabled) return null;
         object key = (object?)buildings ?? roads;
+        int treeCount = trees?.Count ?? -1;
         lock (Cache)
-            if (Cache.TryGetValue(key, out var hit) && ReferenceEquals(hit.Roads, roads)) return hit.Items;
-        var items = Plan(roads, buildings, doors);
-        lock (Cache) Cache.AddOrUpdate(key, new Cached(roads, items));
+            if (Cache.TryGetValue(key, out var hit) && ReferenceEquals(hit.Roads, roads) && hit.TreeCount == treeCount) return hit.Items;
+        var items = Plan(roads, buildings, doors, trees);
+        lock (Cache) Cache.AddOrUpdate(key, new Cached(roads, treeCount, items));
         return items;
     }
 
     /// <summary>The tile's clutter; <paramref name="doors"/> every door before the warden's filter (the same on every peer). Null: none.</summary>
-    public static List<ClutterItem>? Plan(RoadTile? roads, BuildingTile? buildings, IReadOnlyList<DoorSpot>? doors)
+    public static List<ClutterItem>? Plan(RoadTile? roads, BuildingTile? buildings, IReadOnlyList<DoorSpot>? doors,
+        IReadOnlyList<TreeInstance>? trees = null)
     {
         if (roads == null || roads.Segments.Count == 0 || buildings == null || buildings.Buildings.Count == 0) return null;
         var map = SettlementMap.For(buildings, roads.Id);
@@ -47,10 +50,14 @@ public static class StreetClutterPlan
         if (doors != null)
             foreach (var d in doors)
                 if (d.Width > 0) slots.BlockDoor(d.Position.X, d.Position.Z, d.Outward.X, d.Outward.Z, d.Width, d.Vehicle);
-        // the lights first: their poles keep the room they were given
-        if (StreetLightPlan.For(roads, buildings, doors) is { } lights)
+        // the lights first: their poles keep the room they were given, and the street trees (#2289) their pits
+        if (StreetLightPlan.For(roads, buildings, doors, trees) is { } lights)
+        {
             foreach (var l in lights.Lights)
                 slots.Block(l.Foot.X, l.Foot.Z, 0.7f);
+            foreach (var t in lights.Trees)
+                slots.Block(t.X, t.Z, StreetTreeLayout.PitSize * 0.72f);
+        }
         var items = StreetClutter.Place(slots, map, roads);
         if (Log) LogTile(roads.Id, items);
         return items.Count > 0 ? items : null;
