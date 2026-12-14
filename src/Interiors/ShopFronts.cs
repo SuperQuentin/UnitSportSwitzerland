@@ -110,7 +110,7 @@ public static class ShopDress
         var (fascia, ink) = StreetShops.Colors(d.Front);
 
         // the word, centred on the fascia's face
-        Word(StreetShops.Word(d.Front, region), frame, d.Span, top + VenueFront.FasciaH / 2, 0.085f, ink, words);
+        Word(StreetShops.Word(d.Front, region), frame, d.Span, top + VenueFront.FasciaH / 2, 0.08f + WordProud, ink, words);
 
         // a pharmacy's green cross, out from the wall at the front's end, lit at night
         if (d.Front == ShopFrontKind.Pharmacy)
@@ -232,6 +232,12 @@ public static class ShopDress
     /// <summary>A projecting sign: none, an iron bracket with a hanging board, or a lit box.</summary>
     public enum Projecting : byte { None, Board, LitBox }
 
+    /// <summary>
+    /// How far a word stands proud of the face it is painted on, m: past the z-fight check's 8 mm (#2310), where 4-5 mm flickered
+    /// against the fascia (its front at 0.08 m) and the signs' boards.
+    /// </summary>
+    public const float WordProud = 0.012f;
+
     /// <summary>The sign's bracket over the fascia's top, m: the first floor's sill. The board's and the box's sizes, m.</summary>
     public const float SignOver = 1.6f, SignH = 0.55f, SignW = 0.75f, BoxH = 0.6f, BoxW = 0.85f;
 
@@ -263,7 +269,7 @@ public static class ShopDress
         {
             // a frame whose +Z is the face's normal (+X or -X of the front's), its X running along the sign so the word reads
             var face = new Transform3D(frame.Basis * new Basis(Vector3.Up, side * Mathf.Pi / 2), frame * new Vector3(x, 0, z));
-            Word(word, face, span, y, half + 0.004f, ink, words, 0.24f, 0.06f);
+            Word(word, face, span, y, half + WordProud, ink, words, 0.24f, 0.06f);
         }
     }
 
