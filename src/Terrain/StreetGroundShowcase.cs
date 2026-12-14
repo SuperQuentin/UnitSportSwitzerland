@@ -44,15 +44,17 @@ public static class StreetGroundShowcase
         };
     }
 
-    /// <summary>Lanes 30 m apart both ways over 150 m: some 2000 m of narrow street round the middle cell.</summary>
+    /// <summary>Ten parallel lanes 15 m apart over 160 m: some 1600 m of narrow street round the middle cell.
+    /// Parallel, never crossing: crossing ribbons without a junction would overlap and fight.</summary>
     private static RoadTile OldTown()
     {
         var segs = new List<RoadSegment>();
-        for (int k = 0; k <= 5; k++)
+        for (int k = 0; k < 10; k++)
         {
-            float o = k * 30f;
-            segs.Add(Street(RoadClass.Minor, 4.5f, true, new(X0, Z0 + o), new(X0 + 150f, Z0 + o)));
-            segs.Add(Street(RoadClass.Lane, 3.5f, true, new(X0 + o, Z0), new(X0 + o, Z0 + 150f)));
+            float o = k * 15f;
+            segs.Add(k % 2 == 0
+                ? Street(RoadClass.Minor, 4.5f, true, new(X0, Z0 + o), new(X0 + 160f, Z0 + o))
+                : Street(RoadClass.Lane, 3.5f, true, new(X0, Z0 + o), new(X0 + 160f, Z0 + o)));
         }
         return Tile(segs.ToArray());
     }

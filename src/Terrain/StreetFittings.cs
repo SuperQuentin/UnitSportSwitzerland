@@ -49,7 +49,7 @@ public static class StreetFittings
         {
             var s = tile.Segments[si];
             if (!Fitted(s)) continue;
-            uint h = Hash((uint)tile.Id.E * 73856093u ^ (uint)tile.Id.N * 19349663u ^ (uint)si * 83492791u);
+            uint h = Hash((uint)tile.Id.GetHashCode() * 73856093u ^ (uint)si * 83492791u); // a record struct of two ints: the same hash every run
             float half = s.Width * 0.5f;
             float total = Length(s);
             if (total < 2f * EndClear + 1f) continue;
