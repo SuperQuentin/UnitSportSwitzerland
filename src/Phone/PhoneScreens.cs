@@ -756,7 +756,7 @@ public partial class PhoneScreens : Node
             SetText(_mapHint, "No map here.");
             return;
         }
-        LoadRecents(places.All);
+        LoadRecents(places.Places);
         foreach (var (chip, kind, name) in _chips) chip.Text = _mapKind == kind ? $"● {name}" : name;
         SetText(_mapHint, !Permissions.CanTeleport ? "This server does not allow travelling: ask a player in Contacts to bring you." : "");
         BuildRows(places, _query.Text, _mapKind, Here?.Invoke(), _rows);
