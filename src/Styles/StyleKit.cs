@@ -696,7 +696,9 @@ public static class StyleKit
             gradient.GroundBottomColor = gradient.SkyHorizonColor.Darkened(0.3f);
             env.FogLightColor = new Color(0.68f, 0.79f, 0.93f).Lerp(sky.Lightened(0.15f), dusk);
             // BotW's shade is bright and cool: the shadow side is the sky's blue, not black
-            env.AmbientLightColor = new Color(0.50f, 0.60f, 0.92f).Lerp(sky, 0.2f);
+            // At golden hour (#2336) the shade warms toward the palette's peach sky: a fixed blue under the low sun's warm
+            // light added up to lilac, red and blue with no green between. The same above 20°.
+            env.AmbientLightColor = new Color(0.50f, 0.60f, 0.92f).Lerp(sky, 0.2f + DuskWarmth * dusk * Mathf.Clamp((sunElevationDeg + 2f) / 4f, 0f, 1f));
             env.AmbientLightEnergy = Mathf.Lerp(0.8f, 0.4f, night);
             env.BackgroundColor = sky;
             return;
@@ -742,6 +744,10 @@ public static class StyleKit
         float sun = StyleFinish == Finish.Realistic ? 1.6f : 1.0f;
         return (new Vector3(ambient.R, ambient.G, ambient.B) * energy, new Vector3(tint.R, tint.G, tint.B) * sun);
     }
+
+    /// <summary>How much more of the palette's sky Cartoon's shade takes at golden hour (#2336): by <see cref="Dusk"/>, gone
+    /// again as the sun sets (from 2° to -2° up), so the blue hour and the night keep their cool shade.</summary>
+    private const float DuskWarmth = 0.45f;
 
     /// <summary>
     /// How far a style's own clear day sky has slid into the palette's: 0 with the sun above 20°,
