@@ -114,6 +114,10 @@ world_lamps={
 "type": "float",
 "value": 1.0
 }
+world_shops_open={
+"type": "float",
+"value": 1.0
+}
 world_origin_offset={
 "type": "vec2",
 "value": Vector2(0, 0)
