@@ -24,7 +24,9 @@
 #   guard_run <timeout_s> <log> cmd... run cmd with its output in log; kill its process tree,
 #                                      and only that, if it overruns (124) or if free RAM falls under
 #                                      GUARD_MIN_FREE_MB, or if cmd's own memory passes GUARD_MAX_MB
-#                                      (137). Otherwise returns cmd's exit code.
+#                                      (137). Otherwise returns cmd's exit code. Holding a slot, its first
+#                                      run of the hold waits up to GUARD_NEED_WAIT (600) s for GUARD_NEED_MB
+#                                      (4000) free before it starts, the slot kept; else 75, nothing started
 #   guard_test_userdata <dir>          the Godots started after it get a fresh, quiet user:// in <dir> (#1378):
 #                                      APPDATA / XDG_DATA_HOME exported; on macOS prefix the Godot run with
 #                                      ${GUARD_GODOT_ENV[@]+"${GUARD_GODOT_ENV[@]}"} (HOME, never exported)
@@ -196,7 +198,7 @@ _guard_mtime() {
 }
 
 _guard_drop_lock() {
-  rm -f "$GUARD_LOCK_DIR/pid" "$GUARD_LOCK_DIR/info" "$GUARD_LOCK_DIR/beat"
+  rm -f "$GUARD_LOCK_DIR/pid" "$GUARD_LOCK_DIR/info" "$GUARD_LOCK_DIR/beat" "$GUARD_LOCK_DIR/ram"
   rmdir "$GUARD_LOCK_DIR" 2>/dev/null
 }
 
@@ -380,9 +382,14 @@ max_hold=%s
 what=%s
 ' "$(date +%s)" "$hold" "${GUARD_WHAT:-$0 $*}" > "$GUARD_LOCK_DIR/info"
   touch "$GUARD_LOCK_DIR/beat"
-  # heartbeat: dies with its owner, so a dead or PID-reused owner goes stale in GUARD_STALE s
+  # heartbeat: dies with its owner, so a dead or PID-reused owner goes stale in GUARD_STALE s. A slot taken
+  # over (held past max_hold + 120 s) is no longer this owner's: the beat stops touching the new holder's
+  # file and kills the Godots the owner still runs, which would otherwise go on outside any slot (#2280)
   local owner=$_guard_my_pid
-  ( while kill -0 "$owner" 2>/dev/null && [ -d "$GUARD_LOCK_DIR" ]; do touch "$GUARD_LOCK_DIR/beat" 2>/dev/null; sleep "$GUARD_BEAT"; done ) &
+  ( while kill -0 "$owner" 2>/dev/null && [ -d "$GUARD_LOCK_DIR" ]; do
+      if [ "$(_guard_lock_pid)" != "$owner" ]; then _guard_kill_godots "$owner" "lost the slot (held past its max)"; break; fi
+      touch "$GUARD_LOCK_DIR/beat" 2>/dev/null; sleep "$GUARD_BEAT"
+    done ) &
   _guard_beat_pid=$!
   _guard_have_lock=1
 }
@@ -391,8 +398,24 @@ guard_unlock() {
   [ "$_guard_have_lock" = 1 ] || return 0
   [ -n "$_guard_beat_pid" ] && kill "$_guard_beat_pid" 2>/dev/null
   _guard_beat_pid=
+  # a Godot this holder started and left running would go on outside the slot (#2280)
+  _guard_kill_godots "$_guard_my_pid" "released the slot"
   [ "$(_guard_lock_pid)" = "$_guard_my_pid" ] && _guard_drop_lock
   _guard_have_lock=0
+}
+
+# _guard_kill_godots <owner> <why>: kill every Godot under a slot's owner (Git Bash / Linux tree, each with
+# its own process tree), never the owner or anything else (#2280)
+_guard_kill_godots() {
+  local owner=$1 p name
+  [ -n "$owner" ] || return 0
+  for p in $(_guard_tree "$owner"); do
+    [ "$p" = "$owner" ] && continue
+    name=$(cat "/proc/$p/exename" 2>/dev/null || cat "/proc/$p/comm" 2>/dev/null || ps -o comm= -p "$p" 2>/dev/null)
+    [[ "${name##*/}" == *[Gg][Oo][Dd][Oo][Tt]* ]] || continue
+    echo "[guard] PID $owner $2: killing its Godot, PID $p, and its children" >&2
+    _guard_kill_tree "$p"
+  done
 }
 
 # a PID and all its descendants as Git Bash / Linux sees them (ps -ef pid/ppid), the PID first
@@ -423,11 +446,14 @@ _guard_kill_tree() {
   if _guard_windows; then
     # taskkill /T follows Windows parentage only: a process Git Bash forked is not the Windows child
     # of its bash, so walk the Git Bash tree too; /T then takes each one's native children (the
-    # real Godot under its _console.exe wrapper)
-    for p in $(_guard_tree "$pid"); do
-      [ -r "/proc/$p/winpid" ] && taskkill //F //T //PID "$(cat "/proc/$p/winpid")" > /dev/null 2>&1
-      kill -KILL "$p" 2>/dev/null
-    done
+    # real Godot under its _console.exe wrapper). Every Windows PID is read before anything dies, and the
+    # tree dies leaves first, its root last: once a parent is killed its children's /proc entries can go
+    # (#2280)
+    local tree w wins=
+    tree=$(_guard_tree "$pid")
+    for p in $tree; do w=$(cat "/proc/$p/winpid" 2>/dev/null) && wins="$w $wins"; done
+    for w in $wins; do taskkill //F //T //PID "$w" > /dev/null 2>&1; done
+    for p in $tree; do kill -KILL "$p" 2>/dev/null; done
   else
     # the tree first: once its root is dead, its children belong to init and cannot be found (macOS
     # has no setsid, so there is no process group to kill instead)
@@ -499,16 +525,43 @@ _guard_auto_lock() {
   done
 }
 
+# A run that waited 85 min for the slot, then died at startup on the RAM floor, lost it all (#2280): the
+# first run of a hold waits for its need with the slot kept (the heartbeat goes on, nobody jumps in), and
+# gives up with a message, never half-way. Once per hold (the slot's `ram` file): a two-client script's
+# clients start beside a server already using what was waited for. Without a slot (test.sh admits its jobs
+# by RAM itself) or with GUARD_NEED_MB=0 there is no wait.
+_guard_need_wait() {
+  local log=$1 need=${GUARD_NEED_MB:-4000} max=${GUARD_NEED_WAIT:-600} dir waited=0 cap
+  [ "$need" -gt 0 ] 2>/dev/null || return 0
+  [ "$_guard_have_lock" = 1 ] || [ -n "${GUARD_LOCK_HELD:-}" ] || return 0
+  dir=$(_guard_slot_dir "${GUARD_SLOT:-0}")
+  [ -d "$dir" ] && [ ! -e "$dir/ram" ] || return 0
+  cap=$(guard_ram_cap_mb)
+  [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
+  while :; do
+    _guard_free_into
+    if [ "$GUARD_FREE" -ge "$need" ]; then touch "$dir/ram" 2>/dev/null; return 0; fi
+    if [ "$waited" -ge "$max" ]; then
+      echo "[guard] holding slot ${GUARD_SLOT:-0}: only ${GUARD_FREE} MB free after ${waited}s, the run needs ${need} MB (GUARD_NEED_MB): not started" | tee -a "$log" >&2
+      return 1
+    fi
+    [ "$waited" -eq 0 ] && echo "[guard] holding slot ${GUARD_SLOT:-0}: ${GUARD_FREE} MB free, waiting up to ${max}s for ${need} MB before starting" | tee -a "$log" >&2
+    sleep "$GUARD_POLL"; waited=$(( waited + GUARD_POLL ))
+  done
+}
+
 guard_run() {
   local timeout_s=$1 log=$2 pid wd code why
   shift 2
   _guard_auto_lock "$@" || return 1
   mkdir -p "$(dirname "$log")"
+  : > "$log"
+  _guard_need_wait "$log" || return 75
   # its own process group on Linux, so the timeout can take its children down with it
   if command -v setsid > /dev/null && ! _guard_windows; then
-    setsid "$@" > "$log" 2>&1 < /dev/null &
+    setsid "$@" >> "$log" 2>&1 < /dev/null &
   else
-    "$@" > "$log" 2>&1 < /dev/null &
+    "$@" >> "$log" 2>&1 < /dev/null &
   fi
   pid=$!
   why="${TMPDIR:-${TEMP:-/tmp}}/guard_run.$$.$pid"
@@ -541,7 +594,10 @@ guard_run() {
   ) &
   wd=$!
   wait "$pid"; code=$?
-  kill "$wd" 2>/dev/null; wait "$wd" 2>/dev/null
+  # a watchdog that wrote its code is killing the tree: the root's death ends the wait above while the rest
+  # still runs, so let it finish (killing it there left a Godot behind `env ... | tee` running 1h40 past
+  # its timeout, #2280); else it is still polling and goes
+  if [ -s "$why" ]; then wait "$wd" 2>/dev/null; else kill "$wd" 2>/dev/null; wait "$wd" 2>/dev/null; fi
   [ -s "$why" ] && code=$(cat "$why")
   rm -f "$why"
   _guard_note_peak "$log"
