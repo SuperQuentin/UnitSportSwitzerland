@@ -21,8 +21,12 @@ using UnitSport.Tools.RoadGen.Rewrite;
 /// </summary>
 public static partial class SignalTestRegion
 {
-    /// <summary>Tiles written: a row of junction tiles (N 1322) with a flat tile row either side. Outside Switzerland on purpose: no real tile, cached or not, shares an id.</summary>
-    public const int MinTileE = 2910, MaxTileE = 2917, MinTileN = 1320, MaxTileN = 1324;
+    /// <summary>
+    /// The area's rectangle: the junction rows (E 2910-2917, N <see cref="JunctionRowsN"/>-1324) and, south of them, the highway
+    /// test network's tiles (#2324, <see cref="IsRegionTile"/>; the rectangle's other tiles are left out). Outside Switzerland on purpose:
+    /// no real tile, cached or not, shares an id.
+    /// </summary>
+    public const int MinTileE = 2910, MaxTileE = 2917, MinTileN = 1316, MaxTileN = 1324;
     /// <summary>
     /// The rail row (#1052), LV95 N <see cref="RailN"/>: a double-track tram in a town street (houses along its north side, none
     /// south), a reserved double tram track, the same as two single tracks mapped apart (Geneva, #1094), and a double-track main line with a 600 m curve, for their overhead lines.
@@ -705,6 +709,9 @@ public static partial class SignalTestRegion
                 Arms(null, null, null, null)));
         }
 
+        // 25. the highway test network (#2324): SignalTestRegion.Highway.cs
+        Highway(lines, junctions);
+
         return ToDesign(lines, boxes, junctions, crossings);
 
         // a main road of two one-way carriageways (TLM richtungsgetrennt) 2 x half apart, east and west of (e, n), node at each
@@ -730,7 +737,7 @@ public static partial class SignalTestRegion
     /// <summary>One TLM line as the extractor would read it, with its OSM overlay rows; a rail line by its <see cref="RoadFlags"/>.</summary>
     private static DesignRoad Line(string id, string objektart, string verkehrsbedeutung, string eigentuemer, (double E, double N)[] points,
         string highway, string sidewalk = "", string cycleway = "", DesignStretch[]? Rows = null, bool Divided = false, bool Ring = false,
-        RoadFlags? Rail = null, bool OnStreet = false, string OneWay = "")
+        RoadFlags? Rail = null, bool OnStreet = false, string OneWay = "", string? Structure = null, double[]? Rise = null)
     {
         var road = new DesignRoad { Id = id, Points = points.Select(Local).ToList() };
         if (Rail is { } flags)
@@ -752,6 +759,8 @@ public static partial class SignalTestRegion
         road.Divided = Divided;
         road.Ring = Ring;
         road.Stretches = Rows?.ToList();
+        road.Structure = Structure;
+        road.Rise = Rise?.ToList();
         return road;
     }
 
@@ -797,6 +806,7 @@ public static partial class SignalTestRegion
             {
                 Origin = new DesignPoint(AreaE, AreaN), TilesE = MaxTileE - MinTileE + 1, TilesN = MaxTileN - MinTileN + 1, Ground = Ground,
                 Spawn = Local((OriginE, OriginN)),
+                Omit = Omitted(),
             },
             Roads = lines,
             Signals = junctions.Select(j => new DesignSignal
@@ -815,8 +825,17 @@ public static partial class SignalTestRegion
     /// <summary>The region's design (#2069): the public model it is built from, as <c>tools/RoadGen/Design/examples/signal-test-region.json</c> holds it.</summary>
     public static RoadDesign Design() => Build();
 
-    /// <summary>The region's design compiled: its raw roads, sources, buildings and places.</summary>
-    public static CompiledDesign Compiled() => DesignCompiler.Compile(Build());
+    /// <summary>The region compiled as both builds read it: its design's raw roads, sources, buildings and places, with Perly laid in (#2324).</summary>
+    public static CompiledDesign Compiled() => CompileRegion(null, _ => { }).Compiled;
+
+    /// <summary>The region's design compiled under a rules profile, Perly laid in after it (#2324; null where the host left it out).</summary>
+    internal static (CompiledDesign Compiled, PerlyImport? Perly) CompileRegion(string? rules, Action<string> log)
+    {
+        var built = Build();
+        built.Rules = rules;
+        var compiled = DesignCompiler.Compile(built);
+        return (compiled, ImportPerly(compiled, log));
+    }
 
     /// <summary>A design's signals as the region's junctions, LV95.</summary>
     public static List<Junction> JunctionsOf(RoadDesign design)
@@ -839,13 +858,13 @@ public static partial class SignalTestRegion
         foreach (string dir in new[] { chunkDir, tempDir })
             if (!Clear(dir, log)) return 1;
 
-        var built = Build();
-        built.Rules = rules;
-        var compiled = DesignCompiler.Compile(built);
+        // Perly (#2324): laid in after the design compiles, before anything is written
+        var (compiled, perly) = CompileRegion(rules, log);
         var design = compiled.Design;
         var junctions = JunctionsOf(design);
         compiled.WriteChunks(chunkDir);
         compiled.WriteSources(tempDir);
+        if (perly is not null) File.WriteAllText(Path.Combine(tempDir, MotorwaySignsFile), perly.Signs);
         if (rules is "ontario") OntarioControlRows(tempDir);
         var roadTiles = compiled.Region.RoadTiles;
         string about = About(junctions);
@@ -857,7 +876,9 @@ public static partial class SignalTestRegion
         log($"test region (#386): {compiled.Tiles.Count} flat tiles, {design.Roads.Count} lines on {roadTiles.Count} road tiles, "
             + $"{design.Buildings.Count} buildings, {junctions.Count} signal nodes; written in {clock.Elapsed.TotalSeconds:F1} s");
 
-        var stats = TileRewriter.Run(chunkDir, roadTiles, compiled.FileOptions(tempDir, newJunctions, writeJunctions), log);
+        var options = compiled.FileOptions(tempDir, newJunctions, writeJunctions);
+        if (perly is not null) options = options with { MotorwaySigns = Path.Combine(tempDir, MotorwaySignsFile) };
+        var stats = TileRewriter.Run(chunkDir, roadTiles, options, log);
         log(stats.Network.Format(stats.TilesWritten));
         log("");
         int bad = Report(chunkDir, junctions, log) + BorderReport(chunkDir, log);
@@ -935,7 +956,12 @@ public static partial class SignalTestRegion
         File.AppendAllLines(Path.Combine(tempDir, "osm_nodes.tsv"), rows);
     }
 
-    public static void WriteSources(string tempDir) => Compiled().WriteRegionFiles(tempDir);
+    public static void WriteSources(string tempDir)
+    {
+        var (compiled, perly) = CompileRegion(null, _ => { });
+        compiled.WriteRegionFiles(tempDir);
+        if (perly is not null) File.WriteAllText(Path.Combine(tempDir, MotorwaySignsFile), perly.Signs);
+    }
 
     /// <summary>The region's LV95 km tiles (its design's notation).</summary>
     public static List<TileId> Tiles()
@@ -943,8 +969,18 @@ public static partial class SignalTestRegion
         var tiles = new List<TileId>();
         for (int e = MinTileE; e <= MaxTileE; e++)
             for (int n = MinTileN; n <= MaxTileN; n++)
-                tiles.Add(new TileId(e, n));
+                if (IsRegionTile(e, n)) tiles.Add(new TileId(e, n));
         return tiles;
+    }
+
+    /// <summary>The rectangle's tiles left out (#2324), as the design's offsets.</summary>
+    private static List<DesignTileRef> Omitted()
+    {
+        var omit = new List<DesignTileRef>();
+        for (int e = MinTileE; e <= MaxTileE; e++)
+            for (int n = MinTileN; n <= MaxTileN; n++)
+                if (!IsRegionTile(e, n)) omit.Add(new DesignTileRef { TileE = e - MinTileE, TileN = n - MinTileN });
+        return omit;
     }
 
     /// <summary>The box buildings per km tile, as the LV95 build writes them (the leaves take the same floats, #1711).</summary>
@@ -958,10 +994,33 @@ public static partial class SignalTestRegion
     /// segment every piece of it gets (class, surface, flags, attributes, width; <see cref="RoadSegment.Points"/> empty), draped
     /// <see cref="RawLine.Height"/> metres above sea level. The LV95 build cuts the same lines at its km tiles.
     /// </summary>
-    public sealed record RawLine(string Uuid, (double E, double N)[] Points, RoadSegment Template, double Height);
+    /// <param name="Above">Metres above the region's ground at each point (#2324: raised roads, Perly's); null = <c>Height</c> above the flat ground.</param>
+    /// <param name="Part">The source key's part, and <paramref name="FromM"/> its metres along the line where this piece starts (Perly's pieces).</param>
+    public sealed record RawLine(string Uuid, (double E, double N)[] Points, RoadSegment Template, double Height, double[]? Above = null,
+        int Part = 0, double FromM = 0);
 
-    /// <summary>The region's lines as <see cref="RawLine"/>s, in the order the LV95 build writes them.</summary>
-    public static List<RawLine> RawLines() => Compiled().Roads.Select(r => new RawLine(r.Uuid, r.Points, r.Template, r.Height)).ToList();
+    /// <summary>The region's lines as <see cref="RawLine"/>s, in the order the LV95 build writes them: the design's, then Perly's pieces.</summary>
+    public static List<RawLine> RawLines()
+    {
+        var (compiled, perly) = CompileRegion(null, _ => { });
+        var lines = compiled.Roads.Select(r => new RawLine(r.Uuid, r.Points, r.Template, r.Height, AboveOf(compiled, r))).ToList();
+        if (perly is not null) lines.AddRange(perly.Lines);
+        return lines;
+    }
+
+    /// <summary>A design road's points' height above the ground (raised roads only, #2324: their rise over the ground, an embankment's top or the road below a bridge).</summary>
+    private static double[]? AboveOf(CompiledDesign compiled, CompiledRoad r)
+    {
+        if (r.Road.Rise is null) return null;
+        var above = new double[r.Points.Length];
+        double along = 0;
+        for (int i = 0; i < r.Points.Length; i++)
+        {
+            if (i > 0) along += Dist(r.Points[i - 1], r.Points[i]);
+            above[i] = r.Height + r.RiseAt(along) - compiled.GroundAt(r.Points[i].E, r.Points[i].N);
+        }
+        return above;
+    }
 
     /// <summary>At most this far between a raw line's points: the extractor's drape spacing.</summary>
     public const double RawSpacing = DesignCompiler.MaxDrapeSpacing;
