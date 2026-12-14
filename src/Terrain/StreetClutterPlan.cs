@@ -16,6 +16,9 @@ public static class StreetClutterPlan
     /// <summary>Off for a before/after comparison (<c>--noclutter</c>).</summary>
     public static bool Enabled = !Core.CmdArgs.Has("--noclutter");
 
+    /// <summary><c>--clutterlog</c>: each tile's clutter by kind, and every piece's place and facing (aiming shots, checking density).</summary>
+    private static readonly bool Log = Core.CmdArgs.Has("--clutterlog");
+
     private sealed record Cached(RoadTile Roads, List<ClutterItem>? Items);
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, Cached> Cache = new();
 
@@ -49,7 +52,23 @@ public static class StreetClutterPlan
             foreach (var l in lights.Lights)
                 slots.Block(l.Foot.X, l.Foot.Z, 0.7f);
         var items = StreetClutter.Place(slots, map, roads);
+        if (Log) LogTile(roads.Id, items);
         return items.Count > 0 ? items : null;
+    }
+
+    private static void LogTile(TileId id, List<ClutterItem> items)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append(System.FormattableString.Invariant($"[clutter] tile {id.E}_{id.N}: {items.Count} pieces"));
+        foreach (var g in items.GroupBy(i => i.Kind).OrderBy(g => g.Key))
+            sb.Append(System.FormattableString.Invariant($"; {g.Key} {g.Count()}"));
+        // every piece, one line each: what a shot is aimed from
+        foreach (var it in items)
+        {
+            var (e, n) = id.Global(it.Foot.X, it.Foot.Z);
+            sb.Append(System.FormattableString.Invariant($"\n[clutterat] {it.Kind} {e:0.0} {n:0.0} {it.Front.X:0.00} {it.Front.Z:0.00}"));
+        }
+        GD.Print(sb.ToString());
     }
 
     /// <summary>The clutter's mesh cells: <see cref="Cells"/>² of <see cref="CellM"/> m, by where each piece stands.</summary>
