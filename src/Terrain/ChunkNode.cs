@@ -59,6 +59,8 @@ public partial class ChunkNode : Node3D
             foreach (var cell in _cellInstances) cell.Visible = Shows(TileLayers.Buildings);
         if (_streetLights != null)
             foreach (var cell in _streetLights) cell.Visible = Shows(TileLayers.Buildings);
+        if (_streetClutter != null)
+            foreach (var cell in _streetClutter) cell.Visible = Shows(TileLayers.Buildings);
         if (_waterInstance != null) _waterInstance.Visible = Shows(TileLayers.Water);
         ApplyTreeDensity();
     }
@@ -521,6 +523,7 @@ public partial class ChunkNode : Node3D
         ClearCells();
         SetSites(null);
         SetStreetLights(null, 0f);
+        SetStreetClutter(null, 0f);
         SetVillage(null);
         if (_buildingInstance?.Mesh is not { } mesh) return;
         _buildingInstance.Mesh = null;
@@ -530,6 +533,43 @@ public partial class ChunkNode : Node3D
     private MeshInstance3D[]? _cellInstances;
     private OccluderInstance3D? _occluder;
     private MeshInstance3D[]? _streetLights;
+    private MeshInstance3D[]? _streetClutter;
+
+    /// <summary>
+    /// The tile's sidewalk clutter (#2297, <see cref="StreetClutter"/>): a prop mesh per 125 m cell, each drawn to
+    /// <paramref name="drawnM"/> past its middle and its half diagonal, with the buildings. Null clears it.
+    /// </summary>
+    public void SetStreetClutter(ArrayMesh?[]? cells, float drawnM)
+    {
+        if (_streetClutter != null)
+            foreach (var cell in _streetClutter)
+            {
+                var mesh = cell.Mesh;
+                cell.Mesh = null;
+                mesh?.Dispose();
+                cell.QueueFree();
+            }
+        _streetClutter = null;
+        if (cells == null || drawnM <= 0f)
+        {
+            if (cells != null) foreach (var m in cells) m?.Dispose();
+            return;
+        }
+        var list = new List<MeshInstance3D>();
+        float range = drawnM + StreetClutterPlan.CellM * 0.71f;
+        for (int c = 0; c < cells.Length; c++)
+        {
+            if (cells[c] is not { } mesh) continue;
+            var instance = new MeshInstance3D
+            {
+                Name = $"StreetClutter{c}", Mesh = mesh, Visible = Shows(TileLayers.Buildings),
+                VisibilityRangeEnd = range, VisibilityRangeEndMargin = 15f,
+            };
+            AddChild(instance);
+            list.Add(instance);
+        }
+        _streetClutter = list.ToArray();
+    }
 
     /// <summary>
     /// The tile's street lights (#2252, <see cref="StreetLights"/>): a mesh per 125 m cell (the lights and their pools of light),
