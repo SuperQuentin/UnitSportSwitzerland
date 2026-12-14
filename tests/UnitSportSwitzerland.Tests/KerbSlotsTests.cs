@@ -75,14 +75,45 @@ public class KerbSlotsTests
         foreach (var (cls, spacing) in new[] { (SettlementClass.CityResidential, 30f), (SettlementClass.Village, 38f) })
         {
             var slots = KerbSlots.FromTile(Street(), SettlementMap.Uniform(Tile, cls));
-            var widths = slots.Chains.Select(c => c.Width).ToArray();
             var got = new List<KerbSlot>();
-            foreach (bool wide in new[] { true, false }) got.AddRange(slots.Take(StreetLamps.Request(wide, widths)));
+            foreach (bool wide in new[] { true, false }) got.AddRange(slots.Take(StreetLamps.Request(wide, slots)));
             // an 8 m street: one side, a lamp every spacing along its 800 m, on the sidewalk
             Assert.Single(got.Select(s => s.RightOfSegment).Distinct());
             Assert.InRange(got.Count, (int)(700 / spacing), (int)(800 / spacing) + 1);
             Assert.All(got, s => Assert.True(s.OnSidewalk));
         }
+    }
+
+    private static RoadSegment Seg(RoadClass cls, float width, float z, byte sidewalkDm)
+    {
+        var attrs = new RoadAttributes(Flags: RoadAttrFlags.Urban, WidthCm: (ushort)(width * 100), LanesForward: 1, LanesBackward: 1,
+            Left: new RoadSide(SidewalkDm: sidewalkDm), Right: new RoadSide(SidewalkDm: sidewalkDm));
+        return new RoadSegment
+        {
+            Class = cls, Surface = RoadSurface.Paved, Width = width,
+            Points = [100, 400, z, 500, 400, z, 900, 400, z], Attributes = attrs,
+        };
+    }
+
+    [Fact]
+    public void ALaneBesideALitBoulevardGetsNoSecondRow()
+    {
+        // #2286: a 10 m boulevard lit on both kerbs, a 3 m lane 11 m off its axis (a quay's lane), another 45 m off
+        // (a promenade of its own), and the same near lane beside an 8 m street lit on one side only
+        List<KerbSlot> Lamps(params RoadSegment[] segs)
+        {
+            var slots = KerbSlots.FromTile(new RoadTile { Id = Tile, Segments = [.. segs], Flags = RoadTileFlags.Network },
+                SettlementMap.Uniform(Tile, SettlementClass.CityCentre));
+            var got = new List<KerbSlot>();
+            foreach (bool wide in new[] { true, false }) got.AddRange(slots.Take(StreetLamps.Request(wide, slots)));
+            return got;
+        }
+        var lamps = Lamps(Seg(RoadClass.Major, 10, 500, 30), Seg(RoadClass.Lane, 3, 511, 0), Seg(RoadClass.Lane, 3, 545, 0));
+        Assert.InRange(lamps.Count(s => MathF.Abs(s.Z - 500) < 8), 40, 60);    // the boulevard: both kerbs, every 28 m
+        Assert.DoesNotContain(lamps, s => s.Z > 509 && s.Z < 520);             // the near lane: in the boulevard's light
+        Assert.InRange(lamps.Count(s => s.Z > 540), 20, 30);                   // the far lane: its own row
+        var beside8 = Lamps(Seg(RoadClass.Road, 8, 500, 20), Seg(RoadClass.Lane, 3, 511, 0));
+        Assert.InRange(beside8.Count(s => s.Z > 509), 20, 30);                 // a one-sided street does not light it
     }
 
     [Fact]
