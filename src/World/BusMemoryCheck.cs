@@ -77,6 +77,18 @@ public static class BusMemoryCheck
         var gone = Sample.Now();
         Log($"{n} screens freed", gone, freed, n);
 
+        // --busmemlines <dir>: what a region's transit_lines.json holds once read as lines (London: 2 MB of JSON)
+        if (CmdArgs.Value("--busmemlines") is { } dir)
+        {
+            var before = Sample.Now();
+            var lines = BusLinesFromTransit.Load(dir);
+            var read = Sample.Now();
+            int trips = 0, points = 0;
+            foreach (var l in lines) { trips += l.Timetable.Trips.Count; points += l.Route.Length; }
+            Log($"{lines.Count} lines read ({trips} trips, {points} route points)", read, before, Math.Max(1, lines.Count));
+            GC.KeepAlive(lines);
+        }
+
         GD.Print($"[{Tag}] RESULT: ok ({n} buses)");
         return 0;
     }
