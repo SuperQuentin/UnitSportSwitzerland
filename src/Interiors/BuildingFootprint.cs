@@ -259,21 +259,24 @@ public static class BuildingFootprint
     public static float UnitSill(Building b, float ground, float storey) =>
         ground < b.FloorY - MaxStoopDrop ? Math.Max(ground, b.FloorY - storey) : Math.Max(ground, b.FloorY);
 
-    /// <summary>Metres: a unit stepped down this far under the floor that its fascia clears the ground storey's window sills
-    /// is a storey of its own, with a standard front; one stepped less carries its glass up to the ground storey's ceiling
-    /// (#2418), over that storey's windows.</summary>
-    public const float StepOwnStorey = VenueFront.Top + VenueFront.FasciaH + 0.6f;
+    /// <summary>The ground storey's window sills over its floor, m: the facade's (about a metre, #2418).</summary>
+    public const float GroundWindowSill = 0.9f;
+
+    /// <summary>Metres: a unit stepped down this far under the floor has its standard front's fascia under the ground storey's
+    /// window sills, a front of its own under them; one stepped less carries its glass up to the ground storey's ceiling
+    /// (#2418), over that storey's windows, so no window is cut by a fascia.</summary>
+    public const float StepUnderWindows = VenueFront.Top + VenueFront.FasciaH - GroundWindowSill;
 
     /// <summary>
     /// The glass's top over a unit's sill (#2418): <see cref="VenueFront.Top"/> on the ground floor, capped under the ground
     /// storey's ceiling. A unit stepped down under the floor (<paramref name="drop"/> over 0) reaches up to that ceiling, unless
-    /// it stepped a storey of its own (<see cref="StepOwnStorey"/>); a sill raised up the hill (drop under 0) keeps it too, so
+    /// it stepped so far its own front stands under the ground storey's windows (<see cref="StepUnderWindows"/>); a sill raised up the hill (drop under 0) keeps it too, so
     /// the fascia never runs over the first floor's windows.
     /// </summary>
     public static float UnitGlassTop(float storey, float drop)
     {
         float ceiling = storey - InteriorGenerator.Slab - 0.3f + drop;
-        if (drop >= StepOwnStorey) return Math.Min(VenueFront.Top, storey - InteriorGenerator.Slab - 0.3f);
+        if (drop >= StepUnderWindows) return Math.Min(VenueFront.Top, storey - InteriorGenerator.Slab - 0.3f);
         return drop > 0.05f ? ceiling : Math.Min(VenueFront.Top, ceiling);
     }
 
