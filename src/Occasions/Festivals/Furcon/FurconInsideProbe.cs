@@ -44,7 +44,7 @@ public partial class FurconInsideProbe : Node
     /// <summary>A convention building planned in a box on its landmark's point (the probe's and <c>--furconcheck</c>'s synthetic plans).</summary>
     public static InteriorLayout? Synthetic(Landmark row, float w, float d, float h)
     {
-        var id = Landmarks.TileOf(row);
+        var id = row.Tile;
         var at = Landmarks.LocalPoint(id, row);
         var tile = new BuildingTile { Id = id, Buildings = new List<Building> { BowlingBox(at.X, at.Y, w, d, h) } };
         return InteriorGenerator.Generate(tile, 0, null, null);
@@ -52,7 +52,7 @@ public partial class FurconInsideProbe : Node
 
     private void Plan(Case c)
     {
-        var id = Landmarks.TileOf(c.Row);
+        var id = c.Row.Tile;
         var at = Landmarks.LocalPoint(id, c.Row);
         var tile = new BuildingTile { Id = id, Buildings = new List<Building> { BowlingBox(at.X, at.Y, c.W, c.D, c.H) } };
         string what = $"{c.Name} ({c.W}x{c.D} m, {c.H} m)";

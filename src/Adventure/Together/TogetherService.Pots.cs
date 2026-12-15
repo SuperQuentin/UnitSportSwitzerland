@@ -109,6 +109,7 @@ public partial class TogetherService
 
     /// <summary>The convention hotel's dining hall (#2342): a table there is a restaurant table, whatever the venue list says.</summary>
     private static bool ConDiningAt(double e, double n) => Occasions.Festivals.Furcon.FurconService.Instance?.InDining(e, n) == true;
+    private static bool ConDiningAt(GlobalPos at) => Occasions.Festivals.Furcon.FurconService.Instance?.InDining(at) == true;
 
     private static VenueRecord? DiningVenueNear(double e, double n)
     {
@@ -743,7 +744,7 @@ public partial class TogetherService
         var me = MyPot == null && !Permissions.InMatch ? Me?.Invoke() : null;
         _spotHere = me != null && SpotNear(Self) is { Spot: PotSpot.Hut };
         _tableHere = me != null && PotTables.Near(me.GlobalPosition) is { } top
-            && PositionOf(Self) is { } at && (DiningVenueNear(at.Lv95.E, at.Lv95.N) != null || ConDiningAt(at.Lv95.E, at.Lv95.N)) ? top : null;
+            && PositionOf(Self) is { } at && (DiningVenueNear(at.Lv95.E, at.Lv95.N) != null || ConDiningAt(at)) ? top : null;
     }
 
     private void OfferPot(long peer, Pot pot)

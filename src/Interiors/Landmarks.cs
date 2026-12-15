@@ -23,7 +23,11 @@ public readonly record struct LandmarkBand(float MinArea, float MaxArea, float M
 /// <see cref="E"/>/<see cref="N"/> are LV95, derived from <see cref="Lat"/>/<see cref="Lon"/> once.
 /// <see cref="Band"/> is the shape its solid must have.
 /// </summary>
-public readonly record struct Landmark(string Name, BuildingType Type, double Lat, double Lon, double E, double N, LandmarkBand Band);
+public readonly record struct Landmark(string Name, BuildingType Type, double Lat, double Lon, double E, double N, LandmarkBand Band)
+{
+    /// <summary>The tile its point lies in.</summary>
+    public TileId Tile { get; init; }
+}
 
 /// <summary>
 /// Buildings recognised by <b>where they are</b> rather than by what they look like.
@@ -132,7 +136,7 @@ public static class Landmarks
     private static Landmark Row(string name, BuildingType type, double lat, double lon, LandmarkBand band)
     {
         var (e, n) = SwissGeodesy.ToLv95(lat, lon);
-        return new Landmark(name, type, lat, lon, e, n, band);
+        return new Landmark(name, type, lat, lon, e, n, band) { Tile = TileId.FromLv95(e, n) };
     }
 
     /// <summary>
@@ -150,9 +154,6 @@ public static class Landmarks
                 yield return l;
         }
     }
-
-    /// <summary>The tile a landmark's point lies in.</summary>
-    public static TileId TileOf(Landmark l) => TileId.FromLv95(l.E, l.N);
 
     /// <summary>
     /// The point of <paramref name="l"/> in <paramref name="id"/>'s frame: X east, Z south from the
