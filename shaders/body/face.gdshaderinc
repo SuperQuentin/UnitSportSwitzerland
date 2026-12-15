@@ -15,6 +15,11 @@
 instance uniform vec4 face_eyes = vec4(1.0, 1.0, 0.0, 0.0);  // open L, open R (times the blink), gaze x, y (-1..1)
 instance uniform vec4 face_mouth = vec4(0.0);                  // smile -1..1, jaw 0..1, wide -1..1, brow -1..1
 instance uniform vec4 face_mood = vec4(0.0);                   // blush 0..1, squint 0..1, special eyes, seed offset
+// #2178: the phone reflected in a fursuit's eyes: strength, cover (0 far, 1 the screen fills the window), 1 = a remote's soft glint, unused
+instance uniform vec4 face_phone = vec4(0.0);
+// the open phone's screen (the owner's live SubViewport), and its aspect (z)
+global uniform sampler2D phone_eye_tex : filter_linear, repeat_disable;
+global uniform vec4 phone_eye_fit;
 // 0 freezes the blink and the glances (stills: the model viewer, the face probe)
 uniform float face_idle = 1.0;
 
@@ -32,7 +37,7 @@ const vec3 FACE_STUBBLE = vec3(0.1065, 0.0742, 0.0638); // 0.36 0.30 0.28
 const vec3 FACE_HEART = vec3(0.7913, 0.0185, 0.0513);   // 0.90 0.15 0.25
 
 // per EyeShape: half width, half height, tilt (+ the outer corner down), the upper lid's rest (0 open)
-const vec4 FACE_EYES[9] = {
+const vec4 FACE_EYES[11] = {
     vec4(1.45, 1.75, 0.0, 0.0),   // round
     vec4(1.85, 1.20, -0.10, 0.12),// almond
     vec4(1.70, 1.40, 0.30, 0.30), // droopy
@@ -41,7 +46,9 @@ const vec4 FACE_EYES[9] = {
     vec4(1.55, 2.30, 0.0, 0.0),   // anime
     vec4(1.70, 1.45, 0.05, 0.50), // sleepy
     vec4(1.85, 1.95, 0.0, 0.0),   // wide
-    vec4(2.40, 1.70, -0.38, 0.0)  // alien (#880): a big dark almond slanting up to the temples
+    vec4(2.40, 1.70, -0.38, 0.0), // alien (#880): a big dark almond slanting up to the temples
+    vec4(2.30, 2.50, 0.0, 0.0),   // kemono round (#2178): a huge round glossy eye
+    vec4(2.40, 2.80, 0.0, 0.0)    // toon pie (#2178): a huge white eye, a pie-cut black pupil
 };
 // per MouthShape: rest smile, rest jaw, width factor, teeth
 const vec4 FACE_MOUTHS[8] = {
@@ -92,6 +99,68 @@ bool face_heart(vec2 p) {
     p.x = abs(p.x);
     float a = p.y - sqrt(p.x) * 0.75;
     return p.x * p.x + a * a * 1.6 < 0.62;
+}
+
+
+const vec3 PHONE_WALL_TOP = vec3(0.107, 0.234, 0.480);   // the default wallpaper's dusk (Phone.Wallpaper), linear
+const vec3 PHONE_WALL_BOT = vec3(0.710, 0.480, 0.300);
+
+// #2178: the phone in a fursuit's huge eye. rgb = what to add as light (emission), a = how much the eye's own colour
+// gives way. Seen from afar it is a reflection: the screen bowed by the glossy eye, not mirrored, a rim, the anime
+// shine over it, a slight tint. Closing in, the warp, tint and shine fade and the eye's mapping gives way to the
+// held framing (face_phone.y = 1) the warp, tint and shine are mild, so the text reads; the camera's mouse mapping
+// (FootPlayer.PhoneEyeScreenPoint) inverts this same warp: change both together.
+// Sampled at the fragment, not on the face's pixel grid.
+vec4 face_phone_px(vec2 uv, vec2 code) {
+    int lo = int(round(code.x));
+    int hi = int(round(code.y));
+    int shape = (lo & 7) | (((hi >> 16) & 1) << 3);
+    int special = int(face_mood.z + 0.5);
+    if ((shape != 9 && shape != 10) || (special >= 1 && special <= 4)) {
+        return vec4(0.0);
+    }
+    float size = 1.0 + 0.14 * float((lo >> 3) & 3);
+    float spacing = 3.3 + 0.35 * float((lo >> 5) & 3);
+    float eye_y = 6.9 + 0.45 * float((lo >> 7) & 3);
+    vec2 rr = FACE_EYES[shape].xy * size;
+    vec2 p = clamp(uv, 0.0, 1.0) * 16.0;
+    bool right = p.x >= 8.0;
+    if (special == 5 && !right) {
+        return vec4(0.0);
+    }
+    vec2 d = vec2(p.x - (right ? 8.0 + spacing : 8.0 - spacing), p.y - eye_y);   // true left-right, not mirrored
+    float r = length(d / rr);
+    vec2 ei = d / rr.y;
+    float s = face_phone.x;
+    float c = face_phone.y;
+    if (face_phone.z > 0.5) {
+        // a remote's phone is open: a soft glint of its wallpaper low in the eye
+        vec2 g = (ei - vec2(0.02, 0.12)) / vec2(0.38, 0.27);
+        float m = (1.0 - smoothstep(0.35, 1.0, length(g))) * (1.0 - smoothstep(0.7, 0.8, r)) * s;
+        vec3 wall = mix(PHONE_WALL_TOP, PHONE_WALL_BOT, clamp(g.y * 0.5 + 0.5, 0.0, 1.0));
+        return vec4(wall * m * 1.4, m * 0.5);
+    }
+    float aspect = phone_eye_fit.z;
+    float hy = mix(0.5, 0.56, c);
+    vec2 t = vec2(ei.x / (hy * aspect), ei.y / hy);
+    t *= 1.0 + 0.55 * (1.0 - 0.6 * c) * r * r;   // the glossy dome bows the screen towards the rim
+    vec2 su = 0.5 + 0.5 * t;
+    float edge = min(min(su.x, 1.0 - su.x), min(su.y, 1.0 - su.y));
+    float rect = smoothstep(0.0, 0.012, edge);
+    vec3 col = pow(textureLod(phone_eye_tex, clamp(su, 0.0, 1.0), 0.0).rgb, vec3(2.2));
+    col *= mix(vec3(0.85, 0.94, 1.0), vec3(0.96, 0.99, 1.0), c);
+    float r0 = mix(0.9, 0.97, c);
+    float disk = 1.0 - smoothstep(r0 - 0.03, r0, r);
+    float a = disk * rect * s;
+    vec3 glow = col * rect * disk * s;
+    float k = (1.0 - 0.5 * c) * s;
+    float ks = (1.0 - 0.75 * c) * s;
+    float rim = smoothstep(r0 - 0.12, r0 - 0.03, r) * (1.0 - smoothstep(r0 - 0.03, r0 + 0.02, r));
+    glow += vec3(0.75, 0.88, 1.0) * rim * 0.7 * k;
+    float shine = (1.0 - smoothstep(0.15, 0.19, length(ei - vec2(-0.30, -0.33))))
+        + (1.0 - smoothstep(0.05, 0.08, length(ei - vec2(0.32, 0.36)))) * 0.8;
+    glow += vec3(1.0) * shine * 1.3 * ks;
+    return vec4(glow, max(a, max(rim * 0.6 * k, shine * ks)));
 }
 
 // rgb, and alpha 0 where the face leaves the skin showing
@@ -147,6 +216,9 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
     float idle = face_idle;
     float open = (right ? face_eyes.y : face_eyes.x) * mix(1.0, face_blink(seed, t), idle);
     open *= 1.0 - 0.45 * face_mood.y;
+    if (face_phone.z < 0.5) {
+        open = mix(open, 1.0, clamp(face_phone.x * 2.0, 0.0, 1.0));   // reading the phone: eyes wide open
+    }
     open = clamp(open * (1.0 - sh.w), 0.0, 1.0);
     vec2 gaze = clamp(face_eyes.zw + idle * face_glance(seed, t), -1.0, 1.0);
     vec2 q = e / vec2(rx, ry);
@@ -193,6 +265,45 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
                     return vec4(1.0);
                 }
                 return vec4(FACE_LINE, 1.0);
+            } else if (shape == 9 || shape == 10) {
+                // a fursuit's huge eye (#2178): a soft dark outline all round, then
+                float side = right ? -1.0 : 1.0;
+                if (r > 1.0 - ring * 1.5) {
+                    return vec4(FACE_LINE, 1.0);
+                }
+                vec2 g = vec2(side * gaze.x * 0.16 * rx, gaze.y * 0.14 * ry);
+                if (shape == 9) {
+                    // round and glossy: a big coloured iris (darker above), a big dark pupil, two shines
+                    float ir = ry * 0.90;
+                    vec2 ic = e - g;
+                    float dl = length(ic);
+                    if (shine && length(e - (vec2(-0.30 * rx * side, -0.34 * ry) + g * 0.5)) <= max(px * 1.2, ry * 0.25)) {
+                        return vec4(1.0);
+                    }
+                    if (shine && length(e - (vec2(0.32 * rx * side, 0.36 * ry) + g * 0.5)) <= max(px * 0.8, ry * 0.11)) {
+                        return vec4(1.0);
+                    }
+                    if (dl <= ir) {
+                        if (dl <= ir * 0.46) {
+                            return vec4(FACE_LINE, 1.0);   // the pupil
+                        }
+                        return vec4(iris_col * mix(0.55, 1.2, clamp(ic.y / ir * 0.5 + 0.5, 0.0, 1.0)), 1.0);
+                    }
+                    return vec4(mix(FACE_LINE, iris_col, 0.5), 1.0);
+                }
+                // pie: white, a black pupil with a wedge bitten out toward the upper outer corner, a shine
+                vec2 pc = e - g * 1.6;
+                if (length(pc / vec2(0.85, 1.0)) <= ry * 0.62) {
+                    float a = atan(pc.y, pc.x);
+                    float da = abs(mod(a + 2.356 + 3.1416, 6.2832) - 3.1416);
+                    if (da > 0.55) {
+                        if (shine && length(e - (vec2(0.20 * rx * side, -0.22 * ry) + g)) <= max(px * 1.0, ry * 0.15)) {
+                            return vec4(1.0);
+                        }
+                        return vec4(FACE_LINE, 1.0);
+                    }
+                }
+                return vec4(FACE_WHITE, 1.0);
             } else if (shape == 8) {
                 // an alien's eye (#880): all dark, a big shine and a small one lit from the viewer's
                 // upper left, moving a little with the gaze, and a crescent of the eye colour below

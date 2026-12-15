@@ -18,7 +18,7 @@ public static class ActorIo
         "RideKindId", "CarSetupId", "TuningBits", "DoorsOpen", "TrailerCode", "RidingWith", "SeatIndex", "DeckOn",
         "DeckSection", "HeldItemId", "ItemAction", "PoseKind", "HeadwearId", "OutfitBits", "AppearanceBits", "DanceId",
         "FightPose", "HeldRadio", "BackItemId", "CarRadio", "CarCd", "Down", "RadioVolume", "PhoneState",
-        "AuraPose", "LiftLine", "LiftCarrier", "DeviceKind", "SchwingPose",
+        "AuraPose", "LiftLine", "LiftCarrier", "DeviceKind", "SchwingPose", "FursuitCode",
     };
 
     public const int RideKind = 0, RidingWith = 5;
@@ -68,6 +68,7 @@ public static class ActorIo
         n[27] = p.DeviceKind;
         n[28] = p.SchwingPose;
         s.Str[7] = p.DeckOn; s.Str[17] = p.HeldRadio; s.Str[20] = p.CarCd;
+        s.Str[29] = p.FursuitCode ?? "";
     }
 
     /// <summary>
@@ -93,6 +94,8 @@ public static class ActorIo
         if (p.DeckOn != s.Str[7]) p.DeckOn = s.Str[7];
         if (p.HeldRadio != s.Str[17]) p.HeldRadio = s.Str[17];
         if (p.CarCd != s.Str[20]) p.CarCd = s.Str[20];
+        string suit = s.Str.Length > 29 ? s.Str[29] ?? "" : "";   // a clip recorded before fursuits (#2178)
+        if (p.FursuitCode != suit) p.FursuitCode = suit;
 
         var f = s.F;
         p.Anim = new Vector4(f[Channels.Anim], f[Channels.Anim + 1], f[Channels.Anim + 2], f[Channels.Anim + 3]);

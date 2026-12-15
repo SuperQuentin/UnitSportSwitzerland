@@ -26,7 +26,7 @@ public static partial class HumanMeshBuilder
         int at0 = Array.IndexOf(args, "--skincheck");
         string? onlyLook = at0 + 1 < args.Length && !args[at0 + 1].StartsWith("--") ? args[at0 + 1] : null;
         string? onlyPose = at0 + 2 < args.Length && !args[at0 + 2].StartsWith("--") ? args[at0 + 2] : null;
-        _dump = onlyLook != null;
+        _dump = onlyLook != null && onlyLook != "paws";
         int failed = 0, compared = 0;
         float worstMax = 0f, worstP99 = 0f;
         string worst = "";
@@ -47,12 +47,120 @@ public static partial class HumanMeshBuilder
                 if (!ok || _dump || args.Contains("--verbose"))
                     GD.Print($"[skincheck] {(ok ? "ok  " : "FAIL")} {lookName,-18} {poseName,-22} p99 {p99 * 1000f,5:F1} mm  max {max * 1000f,5:F1} mm (bone {at}), {count} vertices");
             }
+        if (onlyLook is null or "paws") failed += GloveCheck();
         for (int i = 0; i < MaxBones; i++)
             if (_boneWorst[i].Gap > 0.002f) GD.Print($"[skincheck] bone {i,2}: worst {_boneWorst[i].Gap * 1000f,5:F1} mm in {_boneWorst[i].Where}");
         GD.Print($"[skincheck] {compared} poses compared in {sw.ElapsedMilliseconds} ms; worst p99 {worstP99 * 1000f:F1} mm, worst gap {worstMax * 1000f:F1} mm: {worst}");
         GD.Print(failed == 0 ? "[skincheck] RESULT: ok" : $"[skincheck] RESULT: FAILED — {failed} poses off");
         return failed == 0 ? 0 : 1;
     }
+
+    /// <summary>
+    /// The paws of every suit (#2178): closed, no finger of the hand drawn under a paw pokes out of it; off (<see cref="GloveFrame"/>), the paw hangs
+    /// below its wrist, within reach of its strap, and the hand stays where it was. Returns how many suits fail.
+    /// </summary>
+    private static int GloveCheck()
+    {
+        int failed = 0, looks = 0;
+        var rig = ApplyArms(RigFor(HumanPose.Standing), ItemArmPose.PhoneOpen, 1f);
+        var p = HumanPalette.ForRider(3);
+        foreach (var (name, suit) in Fursuits.Presets)
+        {
+            var skin = BuildSkin(new FigureLook(p with { Fursuit = suit.ShapeKey() }));
+            if (!skin.Body.Gloves) continue;
+            looks++;
+            var a = skin.Mesh.SurfaceGetArrays(0);
+            var rest = a[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            // the mesh faces -Z, the rig +Z: back to author space
+            for (int i = 0; i < rest.Length; i++) rest[i] = new Vector3(-rest[i].X, rest[i].Y, -rest[i].Z);
+            var bi = a[(int)Mesh.ArrayType.Bones].AsInt32Array();
+            var bw = a[(int)Mesh.ArrayType.Weights].AsFloat32Array();
+            var tri = a[(int)Mesh.ArrayType.Index].AsInt32Array();
+            var on = new Transform3D[skin.BoneCount];
+            var off = new Transform3D[skin.BoneCount];
+            Frames(rig, skin.Body, Vector3.Zero, on);
+            Frames(rig, skin.Body, Vector3.Zero, off, default, 1f, 1f);
+            string bad = "";
+            for (int hand = 0; hand < 2 && bad == ""; hand++)
+            {
+                int handBone = (hand == 0 ? BoneArmL : BoneArmR) + 3, glove = skin.Body.GloveAt + hand;
+                var (elbow, wrist) = hand == 0 ? (RestRig.ElbowL, RestRig.WristL) : (RestRig.ElbowR, RestRig.WristR);
+                var dir = (wrist - elbow).Normalized();
+                // the paw's own triangles, and the hand's vertices that lie under it
+                var paw = new List<(Vector3, Vector3, Vector3)>();
+                for (int i = 0; i < tri.Length; i += 3)
+                    if (bi[tri[i] * 4] == glove && bw[tri[i] * 4] > 0.999f && bi[tri[i + 1] * 4] == glove && bw[tri[i + 1] * 4] > 0.999f
+                        && bi[tri[i + 2] * 4] == glove && bw[tri[i + 2] * 4] > 0.999f)
+                        paw.Add((rest[tri[i]], rest[tri[i + 1]], rest[tri[i + 2]]));
+                int worst = 0;
+                Vector3 worstAt = default;
+                var sum = Vector3.Zero;
+                int gloveVerts = 0;
+                float far = 0f;
+                for (int v = 0; v < rest.Length; v++)
+                {
+                    if (bi[v * 4] == handBone && bw[v * 4] > 0.999f && (rest[v] - wrist).Dot(dir) > 0.02f && !Enclosed(rest[v], paw))
+                    {
+                        worst++;
+                        worstAt = rest[v];
+                    }
+                    if (bi[v * 4] == glove && bw[v * 4] > 0.999f)
+                    {
+                        var q = off[glove] * skin.BindInverse[glove] * rest[v];
+                        sum += q;
+                        gloveVerts++;
+                        far = Mathf.Max(far, q.DistanceTo(off[handBone].Origin));
+                    }
+                }
+                var centre = gloveVerts > 0 ? sum / gloveVerts : default;
+                var wristNow = off[handBone].Origin;
+                // the same bone moved back by on == off at 0 is the main check's; here: it hangs, and is not lost
+                if (worst > 0) bad = $"{worst} hand vertices outside the closed paw, e.g. at {worstAt}";
+                else if (gloveVerts == 0) bad = "no paw vertices";
+                else if (centre.Y > wristNow.Y - 0.05f) bad = $"the paw's middle {centre.Y - wristNow.Y:F3} m from the wrist height: not hanging";
+                else if (far > 0.45f) bad = $"the paw reaches {far:F2} m from its wrist";
+                else if (!on[glove].IsEqualApprox(on[handBone])) bad = "closed, the paw's bone is not the hand's";
+            }
+            if (bad != "") { failed++; GD.Print($"[skincheck] FAIL gloves {name}: {bad}"); }
+        }
+        GD.Print($"[skincheck] gloves: {looks} suits, {(failed == 0 ? "closed paws hold the hands, open ones hang" : failed + " failed")}");
+        return failed;
+    }
+
+    /// <summary>Whether a ray from <paramref name="p"/> meets <paramref name="tris"/> in each of 14 directions: a point of a closed shell is enclosed by it.</summary>
+    private static bool Enclosed(Vector3 p, List<(Vector3 A, Vector3 B, Vector3 C)> tris)
+    {
+        foreach (var d in EnclosureDirs)
+        {
+            bool hit = false;
+            foreach (var (a, b, c) in tris)
+            {
+                // Moller-Trumbore
+                var e1 = b - a;
+                var e2 = c - a;
+                var h = d.Cross(e2);
+                float det = e1.Dot(h);
+                if (Mathf.Abs(det) < 1e-9f) continue;
+                float f = 1f / det;
+                var s = p - a;
+                float u = f * s.Dot(h);
+                if (u < 0f || u > 1f) continue;
+                var q = s.Cross(e1);
+                float w = f * d.Dot(q);
+                if (w < 0f || u + w > 1f) continue;
+                if (f * e2.Dot(q) > 1e-6f) { hit = true; break; }
+            }
+            if (!hit) return false;
+        }
+        return true;
+    }
+
+    private static readonly Vector3[] EnclosureDirs =
+    [
+        Vector3.Right, Vector3.Left, Vector3.Up, Vector3.Down, Vector3.Forward, Vector3.Back,
+        new Vector3(1, 1, 1).Normalized(), new Vector3(-1, 1, 1).Normalized(), new Vector3(1, -1, 1).Normalized(), new Vector3(1, 1, -1).Normalized(),
+        new Vector3(-1, -1, 1).Normalized(), new Vector3(-1, 1, -1).Normalized(), new Vector3(1, -1, -1).Normalized(), new Vector3(-1, -1, -1).Normalized(),
+    ];
 
     /// <summary>Looks: a few in every pose, then every garment in the key poses.</summary>
     private static List<(string Name, FigureLook Look, bool EveryPose)> SkinLooks()
@@ -69,6 +177,20 @@ public static partial class HumanMeshBuilder
         foreach (var build in Enum.GetValues<BodyBuild>())
             foreach (var hair in new[] { HairStyle.Long, HairStyle.Ponytail, HairStyle.Twintails })
                 looks.Add(($"{build} {hair}", new FigureLook(p.With(new Appearance(build, 1, 0, 2, hair, 2))), false));
+        // #2178: every head type and the legs, the builds, a hat on the bigger head, a dressed suit
+        foreach (var (name, suit) in Fursuits.Presets)
+            looks.Add(($"preset {name}", new FigureLook(p with { Fursuit = suit }), name is "Kemono fox" or "Tiger"));
+        foreach (var tail in Enum.GetValues<FursuitTail>())
+            if (tail != FursuitTail.None) looks.Add(($"tail {tail}", new FigureLook(p with { Fursuit = Fursuits.Presets[0].Suit.With(FursuitEars.Fox, FursuitMuzzle.Fox, tail, FursuitTufts.None, FursuitPaws.Round) }), false));
+        foreach (var ears in Enum.GetValues<FursuitEars>())
+            looks.Add(($"ears {ears}", new FigureLook(p with { Fursuit = Fursuits.Presets[0].Suit.With(ears, FursuitMuzzle.Short, FursuitTail.None, FursuitTufts.None, FursuitPaws.Round) }), false));
+        foreach (var tufts in Enum.GetValues<FursuitTufts>())
+            looks.Add(($"tufts {tufts}", new FigureLook(p with { Fursuit = Fursuits.Presets[0].Suit.With(FursuitEars.Cat, FursuitMuzzle.Short, FursuitTail.None, tufts, FursuitPaws.Round) }), false));
+        foreach (var (name, suit) in Fursuits.All())
+            looks.Add(($"suit {name}", new FigureLook(p with { Fursuit = suit }), name is "Kemono, Digitigrade" or "SemiReal, Plantigrade"));
+        var kemono = Fursuits.Make(FursuitHead.Kemono, FursuitLegs.Digitigrade, FursuitBuild.Padded);
+        looks.Add(("suit hat", new FigureLook(p with { Fursuit = kemono }, Hat: Headwear.WitchHat), false));
+        looks.Add(("suit helmet", new FigureLook(p with { Fursuit = kemono }, Helmet: true), false));
         foreach (var g in Garments.All)
             looks.Add(($"{g.Item}", new FigureLook(p with { Outfit = Outfit.Empty.With(g.Slot, g.Code) }), false));
         return looks;
@@ -93,7 +215,7 @@ public static partial class HumanMeshBuilder
         foreach (var arm in Enum.GetValues<ItemArmPose>())
             if (arm != ItemArmPose.None)
             {
-                poses.Add(($"arm {arm}", ApplyArms(RigFor(HumanPose.Standing), arm, arm is ItemArmPose.PhoneRaised or ItemArmPose.PhoneSelfie ? 2f : 1f)));
+                poses.Add(($"arm {arm}", ApplyArms(RigFor(HumanPose.Standing), arm, arm is ItemArmPose.PhoneRaised or ItemArmPose.PhoneSelfie or ItemArmPose.PhoneSelfieFar ? 2f : 1f)));
                 poses.Add(($"arm {arm} half", ApplyArms(GaitRig(1.6f, 0.4f), arm, 0.5f)));
             }
         poses.Add(("vr reach", ApplyVr(RigFor(HumanPose.Standing), new VrArms(new Vector3(0.3f, -0.1f, -0.5f), new Vector3(-0.2f, 0.2f, -0.4f)))));

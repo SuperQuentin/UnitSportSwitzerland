@@ -202,6 +202,14 @@ world_flat_hide={
 "type": "float",
 "value": 0.0
 }
+phone_eye_fit={
+"type": "vec4",
+"value": Vector4(1, 1, 1.4, 0)
+}
+phone_eye_tex={
+"type": "sampler2D",
+"value": ""
+}
 world_real_mask={
 "type": "sampler2D",
 "value": ""
