@@ -25,9 +25,11 @@ shares with the game is `src/Npc/News/` (`NewsFact`, `FactChecker`, `NewsWriter`
 - **Output:** `NEWS_OUT` gets one pack per canton, `CH` for facts with no canton, and `index.json` last; a file is rewritten only when
   its content changed. `NEWS_DATA` (facts, lines, cached HTTP answers) is never public.
 - **Run:** `dotnet run --project tools/NewsService -- --once` (settings are the `NEWS_*` variables listed at the top of `Program.cs`).
-- **Deploy** (not done yet): `NEWS=1` in `tools/deploy.env` (with `TILES=1`), then `tools/deploy-linux.sh --setup` once, for the Caddyfile that
-  serves `/news/*.json`, and `tools/deploy-linux.sh` as usual. It runs in the tmux session `unitsport-news`, started by `start-server.sh`;
-  log and settings (0600) in `news-service/`. Check: `https://<site>/news/index.json`.
+- **Deploy** (live since Dec 15 2026, no model, no key): `NEWS=1` in `tools/deploy.env` (with `TILES=1`), then `tools/deploy-linux.sh --news`. It deploys
+  the worker alone: the running game server is not restarted, and `tools/deploy/add-news.sh` adds the one line each that an older
+  `start-server.sh` and Caddyfile miss (old Caddyfile: `/etc/caddy/Caddyfile.before-news`). A full deploy includes it. It runs in the
+  tmux session `unitsport-news`; log and settings (0600) in `news-service/`. Check: `https://<site>/news/index.json`. About 130 MB of RAM.
+  `CH.json` is a 404 while no fact is country-wide.
 - **In the game:** `NewsClient.Start()` (from `ClientWorld`) downloads `index.json` and the packs whose hash changed, every 30 min, from
   `--news-url` or the official site + `/news/`, checks each hash and keeps them in `user://news`, so the last packs work offline until
   their facts expire. No server, no news: it fails silently. `NewsClient.Book.For(canton, utcNow)` is what an NPC may say there and

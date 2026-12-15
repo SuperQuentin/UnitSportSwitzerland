@@ -1967,6 +1967,6 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 
 ## News service for NPCs ([#2358](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2358), [#2347](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2347))
 
-- [ ] Deploy with `NEWS=1` (`tools/deploy-linux.sh --setup` once for the new Caddyfile, then a normal deploy) → `tmux ls` on the host has `unitsport-news`, `news-service/news.log` ends in "packs: ...", and `/news/index.json` answers on the site
+- [ ] Restart the host once → `tmux ls` has `unitsport-news` again and `/news/index.json` on the site has a new date (deployed Dec 15 2026 with `tools/deploy-linux.sh --news`)
 - [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
 - [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions
