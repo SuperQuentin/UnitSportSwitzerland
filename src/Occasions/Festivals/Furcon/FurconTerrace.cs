@@ -67,6 +67,10 @@ public partial class FurconTerrace : Node3D
     /// <summary>The fire burns now (checks).</summary>
     public bool FireLit => _fire?.Burning == true;
 
+    /// <summary>The ring's fire burns within <paramref name="reach"/> of a point: a fire to cook at (<c>CraftStations</c>).</summary>
+    public static bool CookFireNear(Vector3 at, float reach) =>
+        FurconSite.Instance?.GetNodeOrNull<FurconTerrace>(NodeName) is { _fire: { Burning: true } } t && t._fireAt.GlobalPosition.DistanceTo(at) <= reach;
+
     public PoolBasin Basin => _basin;
 
     /// <summary>A node's point from the frame: terrace (x, y) at height h over the origin (terrace +Y is node -Z).</summary>

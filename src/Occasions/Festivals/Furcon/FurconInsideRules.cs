@@ -135,6 +135,6 @@ public static class MealRules
         _ => Soup(item, halloween) ? "dinner with pumpkin soup" : "dinner",
     };
 
-    /// <summary>The fondue and the raclette are the evenings' pot: the dining tables take one then (and at any time, as at any restaurant's table).</summary>
+    /// <summary>The fondue and the raclette are the evenings' pot: the dining tables take one only then (<c>FurconService.PotTableAt</c>).</summary>
     public static bool IsPotEvening(ProgrammeItem item) => item.Activity is FurconActivity.Fondue or FurconActivity.Raclette;
 }

@@ -177,6 +177,8 @@ public partial class FurconOutsideProbe : ChatProbe
         svc.Tick();
         Expect(svc.State.Now.Any(i => i.Activity == FurconActivity.Campfire), "21:30: the campfire is on");
         Expect(await Until(() => terrace!.FireLit, 5), "the ring's fire burns");
+        Teleport(terrace!.ToGlobal(FurconTerrace.P(TerraceLayout.FireX + 2, TerraceLayout.FireY, terrace.Top + 0.2)));
+        Expect((Crafting.CraftStations.At(me) & Crafting.Station.Fire) != 0, "beside the lit ring a fire station: toast and potatoes can be cooked there");
         Expect(Interiors.ChairSeats.TerraceSeats().Count() >= 4, $"the logs are seats ({Interiors.ChairSeats.TerraceSeats().Count()})");
         hour = 12;
         svc.Tick();

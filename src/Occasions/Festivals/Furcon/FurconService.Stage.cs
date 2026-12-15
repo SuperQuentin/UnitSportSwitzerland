@@ -177,7 +177,7 @@ public partial class FurconService
         {
             case ContestEvent.TurnStarted:
                 GD.Print($"[furcon] contest: {_contest.Current!.Name} dances ({_contest.Turn + 1}/{_contest.Contestants.Count})");
-                if (!_contest.Current.Bot) Say(_contest.Current.Peer, "Your turn: dance on the stage! The room cheers for you.");
+                if (!_contest.Current.Bot) Say(_contest.Current.Peer, "Your turn: dance on the stage or the floor before it! The room cheers for you.");
                 SendContest();
                 break;
             case ContestEvent.Finished:

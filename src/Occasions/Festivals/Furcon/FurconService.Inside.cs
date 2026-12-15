@@ -140,6 +140,9 @@ public partial class FurconService
     /// <summary><see cref="InDining(GlobalPos)"/> for an LV95 point (the fondue's tables are named by one).</summary>
     public bool InDining(double e, double n) => InDining(GlobalPos.FromLv95(e, n, 0));
 
+    /// <summary>A pot (fondue, raclette) may be set on a dining table only on the programme's pot evenings.</summary>
+    public bool PotTableAt(GlobalPos at) => InDining(at) && State.Now.Any(MealRules.IsPotEvening);
+
     // ---- meals -------------------------------------------------------------------------------------
 
     /// <summary>

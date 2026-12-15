@@ -37,6 +37,8 @@ public partial class FurconStage : Node3D
     private Node3D _stand = null!;
     private Label3D _standLabel = null!;
     private Node3D _ball = null!;
+    private MeshInstance3D _veil = null!;
+    private Material _roomMaterial = null!;
     private SpotLight3D _spot = null!;
     private readonly List<(Node3D Pivot, StandardMaterial3D Beam)> _heads = [];
     private readonly AudioStreamPlayer3D[] _voices = new AudioStreamPlayer3D[2];
@@ -95,10 +97,10 @@ public partial class FurconStage : Node3D
     }
 
     /// <summary>Hangs a stage in an interior's node when the plan has a ballroom with a stage; null otherwise.</summary>
-    public static FurconStage? AddTo(Node3D interior, InteriorLayout layout)
+    public static FurconStage? AddTo(Node3D interior, InteriorLayout layout, Material? roomMaterial = null)
     {
         if (ConPlaces.StageOf(layout) is not { } s) return null;
-        var stage = new FurconStage(layout, s.Geo, s.Floor, s.Room);
+        var stage = new FurconStage(layout, s.Geo, s.Floor, s.Room) { _roomMaterial = roomMaterial ?? Styles.StyleKit.Material(Styles.MaterialRole.Interior) };
         interior.AddChild(stage);
         return stage;
     }
@@ -112,7 +114,6 @@ public partial class FurconStage : Node3D
 
     public override void _Ready()
     {
-        var material = FurconModels.FrameMaterial();
         _frame = new Node3D { Name = "Stage", Position = new Vector3(_geo.X, _deckY, _geo.Z), Basis = new Basis(Vector3.Up, _geo.Turns * Mathf.Pi / 2) };
         AddChild(_frame);
 
@@ -144,6 +145,14 @@ public partial class FurconStage : Node3D
             _heads.Add((pivot, mat));
         }
 
+        // the ceiling's bunting and truss, and the dimming film a party draws (the room less 3 cm each side: no face shares the walls')
+        float ceiling = _layout.FloorY(_floor) + _layout.ClearOf(_room);
+        var mid = new Vector3((_room.X0 + _room.X1) / 2, ceiling, (_room.Z0 + _room.Z1) / 2);
+        AddChild(FurconStageModels.Mount("Dressing", FurconStageModels.BallroomDressing(_room.X1 - _room.X0, _room.Z1 - _room.Z0), _roomMaterial, mid));
+        _veil = FurconStageModels.PartyVeil(new Vector3(_room.X1 - _room.X0 - 0.06f, ceiling - _layout.FloorY(_floor) - 0.06f, _room.Z1 - _room.Z0 - 0.06f));
+        _veil.Position = new Vector3(mid.X, _layout.FloorY(_floor) + (ceiling - _layout.FloorY(_floor)) / 2, mid.Z);
+        AddChild(_veil);
+
         // the mirror ball over the dance floor (the room's middle)
         _ball = FurconStageModels.MirrorBall();
         _ball.Position = new Vector3((_room.X0 + _room.X1) / 2, _hangY - 0.2f, (_room.Z0 + _room.Z1) / 2);
@@ -168,7 +177,6 @@ public partial class FurconStage : Node3D
         };
         _stand.AddChild(_standLabel);
         AddChild(_stand);
-        _ = material;
         SetLights(false);
     }
 
@@ -273,6 +281,7 @@ public partial class FurconStage : Node3D
     private void SetLights(bool on)
     {
         LightsOn = on;
+        _veil.Visible = on;
         foreach (var (pivot, _) in _heads) pivot.Visible = on;
     }
 
@@ -299,6 +308,9 @@ public partial class FurconStage : Node3D
 
     private void Look(FurconService? svc, double now)
     {
+        // the puppet booth stands on the deck for the show only: the contest and the parties have the whole stage
+        bool booth = svc == null || !svc.State.On || svc.ShowStart != 0 || svc.State.Now.Any(i => i.Activity == FurconActivity.PuppetShow);
+        if (booth != _booth.Root.Visible) _booth.Root.Visible = booth;
         string label = "";
         if (svc != null && svc.State.On)
         {

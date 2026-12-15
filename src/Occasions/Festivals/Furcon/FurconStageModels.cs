@@ -319,4 +319,96 @@ public static class FurconStageModels
         };
         return beam;
     }
+
+    // ---- the ballroom's dressing ---------------------------------------------------------------------
+
+    // the dressing is drawn with the interior's material: its colours are linear, alpha 1 lit, 0.35 a light (the interior shader's unlit band)
+    private static Color Room(Color c, float alpha = 1f) => new Color(c.R, c.G, c.B).SrgbToLinear() with { A = alpha };
+    private static readonly Color BuntTeal = Room(FurconBrand.Teal), BuntRose = Room(FurconBrand.Rose), BuntCream = Room(FurconBrand.Cream);
+    private static readonly Color TrussGrey = Room(new Color(0.30f, 0.31f, 0.34f)), CanBlack = Room(new Color(0.10f, 0.10f, 0.12f)), BulbWarm = Room(new Color(1f, 0.86f, 0.52f), 0.35f);
+
+    /// <summary>
+    /// The ballroom's ceiling dressing, authored with its middle at the origin and the ceiling at y = 0: bunting of teal, rose and cream pennants along the four
+    /// walls and across the room twice, and a lighting truss through the middle along the longer side with a lamp can every metre (the mirror ball hangs from its
+    /// middle). One mesh built when the room is built, never again.
+    /// </summary>
+    public static ArrayMesh BallroomDressing(float width, float depth)
+    {
+        var s = new MeshScratch();
+        float hx = width / 2 - 0.15f, hz = depth / 2 - 0.15f, top = -0.12f;
+        Bunting(s, new Vector3(-hx, top, -hz), new Vector3(hx, top, -hz));
+        Bunting(s, new Vector3(-hx, top, hz), new Vector3(hx, top, hz));
+        Bunting(s, new Vector3(-hx, top, -hz), new Vector3(-hx, top, hz));
+        Bunting(s, new Vector3(hx, top, -hz), new Vector3(hx, top, hz));
+        bool alongX = width >= depth;
+        for (int k = 0; k < 2; k++)
+        {
+            float f = k == 0 ? -0.33f : 0.33f;
+            if (alongX) Bunting(s, new Vector3(-hx, top, f * depth), new Vector3(hx, top, f * depth));
+            else Bunting(s, new Vector3(f * width, top, -hz), new Vector3(f * width, top, hz));
+        }
+        // the truss: two chords, zig-zag struts every half metre, a lamp can under it every metre
+        float len = Math.Max(2f, (alongX ? width : depth) - 1.6f), h = len / 2;
+        Vector3 Along(float t, float y) => alongX ? new Vector3(t, y, 0) : new Vector3(0, y, t);
+        s.Tube(Along(-h, -0.14f), Along(h, -0.14f), 0.025f, TrussGrey, 6);
+        s.Tube(Along(-h, -0.42f), Along(h, -0.42f), 0.025f, TrussGrey, 6);
+        int cells = Math.Max(2, (int)(len / 0.5f));
+        for (int c = 0; c < cells; c++)
+        {
+            float a = -h + len * c / cells, b = -h + len * (c + 1) / cells;
+            s.Tube(Along(a, c % 2 == 0 ? -0.42f : -0.14f), Along(b, c % 2 == 0 ? -0.14f : -0.42f), 0.012f, TrussGrey, 4);
+        }
+        for (float t = -h + 0.5f; t < h - 0.4f; t += 1f)
+        {
+            if (Math.Abs(t) < 0.7f) continue;   // the mirror ball's place
+            s.Box(Along(t, -0.58f), new Vector3(0.16f, 0.2f, 0.16f), CanBlack);
+            s.Box(Along(t, -0.7f), new Vector3(0.1f, 0.03f, 0.1f), BulbWarm);
+        }
+        return s.Build();
+    }
+
+    /// <summary>A string of pennants from <paramref name="a"/> to <paramref name="b"/> (same height), sagging a little, a pennant every 0.3 m.</summary>
+    private static void Bunting(MeshScratch s, Vector3 a, Vector3 b)
+    {
+        float length = a.DistanceTo(b);
+        int n = Math.Max(2, (int)(length / 0.3f));
+        var dir = (b - a) / length;
+        float sag = Math.Min(0.3f, length * 0.04f);
+        Vector3 At(float u) => a + dir * (u * length) + Vector3.Down * (sag * 4f * u * (1f - u));
+        var colours = new[] { BuntTeal, BuntRose, BuntCream };
+        // a pennant is wide along the string and thin across it
+        var flat = Mathf.Abs(dir.X) > 0.5f ? Vector3.One : new Vector3(0.1f, 1f, 10f);
+        for (int k = 0; k < 8; k++) s.Tube(At(k / 8f), At((k + 1) / 8f), 0.008f, BuntCream, 3);
+        for (int k = 0; k < n; k++)
+        {
+            var at = At((k + 0.5f) / n);
+            var c = colours[k % 3];
+            // three blocks stepping down and in: a pennant
+            s.Box(at + Vector3.Down * 0.05f, new Vector3(0.15f, 0.1f, 0.02f) * flat, c);
+            s.Box(at + Vector3.Down * 0.13f, new Vector3(0.1f, 0.07f, 0.02f) * flat, c);
+            s.Box(at + Vector3.Down * 0.19f, new Vector3(0.05f, 0.05f, 0.02f) * flat, c);
+        }
+    }
+
+    [Showcase("Furcon", "Ballroom bunting and truss")]
+    public static Node3D BallroomDressingProp()
+    {
+        var n = new Node3D { Name = "FurconBallroomDressing" };
+        n.AddChild(Mount("Dressing", BallroomDressing(10f, 7f), Styles.StyleKit.Material(Styles.MaterialRole.Interior)));
+        return n;
+    }
+
+    /// <summary>The party veil: the inside faces of a box (the room's size), a dark blue unlit film drawn before the beams, so the room dims and the lights read.</summary>
+    public static MeshInstance3D PartyVeil(Vector3 size) => new()
+    {
+        Name = "PartyVeil",
+        Mesh = new BoxMesh { Size = size },
+        MaterialOverride = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Front,
+            AlbedoColor = new Color(0.02f, 0.01f, 0.07f, 0.68f), RenderPriority = -1,
+        },
+        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        Visible = false,
+    };
 }

@@ -195,6 +195,18 @@ public partial class FurconCheck : ChatProbe
         svc.Hour = () => hour;
         svc.Tick();
         Expect(svc.State.Now.Any(i => i.Activity == FurconActivity.LoungeHotel) && MealRules.Window(svc.State.Now)?.Activity == FurconActivity.Lunch, "12:30 on day 2: the lounge is open and lunch is served");
+        Expect(!svc.PotTableAt(dining.At), "at lunch a dining table takes no fondue pot");
+        hour = 19;
+        svc.Tick();
+        Expect(!svc.PotTableAt(dining.At), "at an ordinary dinner no pot either");
+        om.OverrideDate(new DateOnly(2027, 10, 28));
+        Expect(await Until(() => svc.Running?.Day == 2, 15), "back to day 2");
+        svc.Tick();
+        Expect(svc.PotTableAt(dining.At) && !svc.PotTableAt(dining.At.Moved(90, 0)), "on the fondue evening a dining table takes one, and a point 90 m off never");
+        om.OverrideDate(new DateOnly(2027, 10, 29));
+        Expect(await Until(() => svc.Running?.Day == 3, 15), "and day 3 again");
+        hour = 12.5;
+        svc.Tick();
 
         // ---- the suit's heat: the sun warms it, a fan cools it ---------------------------------------------------
         FurconInteriors.Override = null;

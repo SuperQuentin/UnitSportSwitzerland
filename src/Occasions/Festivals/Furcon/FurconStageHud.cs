@@ -108,7 +108,7 @@ public partial class FurconStageHud : CanvasLayer
         string line = c.Phase switch
         {
             ContestPhase.SignUp => $"Dance contest: {c.Peers.Length} entered, sign-ups close in {Math.Max(0, (int)(c.SignUpEnds - now))} s{(c.SignedUp ? " (you are on the list)" : " (sign up at the stand)")}",
-            ContestPhase.Turn when c.DancerPeer == svc.LocalPeerId => $"Your turn: dance on the stage! {Math.Max(0, (int)c.TurnLeft(now))} s left, {ContestRules.Cheers(c.DancerCheers)} cheers",
+            ContestPhase.Turn when c.DancerPeer == svc.LocalPeerId => $"Your turn: dance on the stage or the floor before it! {Math.Max(0, (int)c.TurnLeft(now))} s left, {ContestRules.Cheers(c.DancerCheers)} cheers",
             ContestPhase.Turn => c.Cheering(now)
                 ? $"Dancing: {c.DancerName} ({c.Turn + 1}/{c.Peers.Length}), {Math.Max(0, (int)c.TurnLeft(now))} s left, {ContestRules.Cheers(c.DancerCheers)} cheers{(c.Cheered ? " (you cheered)" : "")}"
                 : $"Next dancer: {c.DancerName}",
