@@ -98,7 +98,7 @@ public static partial class Preprocessor
                 case "--no-hash" or "--manifest-hash" or "--osm-check" or "--fields-check" or "--export-route-keys"
                     or "--dem-check" or "--rgealti-check" or "--dem-probe"
                     or "--osm-overlay" or "--motorway-signs" or "--landings-file" or "--airports-file" or "--sitg-signs"
-                    or "--pois" or "--pois-file" or "--poisstats" or "--wikidata" or "--venues" or "--givers" or "--transit" or "--transit-check":
+                    or "--pois" or "--pois-file" or "--poisstats" or "--wikidata" or "--venues" or "--givers" or "--npc-areas" or "--transit" or "--transit-check":
                     return false;
             }
         }
@@ -199,6 +199,8 @@ public static partial class Preprocessor
         string? streetTreesFile = null;
         // errand givers (#1339): post offices, dairies, Beizen and farms from OSM and the built tiles, into givers.tsv.gz the game embeds
         string? giversFile = null;
+        // neighbourhoods and localities for NPCs (#2346): GWR + BFS hectare data into npc_areas.tsv.gz the game embeds
+        string? npcAreasFile = null, npcData = null, npcBox = null, npcModel = null, npcModelName = null, npcTexts = null;
         // points of interest (#1224): standalone with --pois (needs --out, --tlm), and after every --places pass
         // given --tlm; --boundaries <swissBOUNDARIES3D gpkg> for the cantons, --osm-pbf for castles
         bool poisOnly = false, poisStats = false, wikidata = false;
@@ -270,6 +272,12 @@ public static partial class Preprocessor
                 case "--shops": shopsFile = args[++i]; break;
                 case "--streettrees": streetTreesFile = args[++i]; break;
                 case "--givers": giversFile = args[++i]; break;
+                case "--npc-areas": npcAreasFile = args[++i]; break;
+                case "--npc-data": npcData = args[++i]; break;
+                case "--npc-box": npcBox = args[++i]; break;
+                case "--npc-model": npcModel = args[++i]; break;
+                case "--npc-model-name": npcModelName = args[++i]; break;
+                case "--npc-texts": npcTexts = args[++i]; break;
                 case "--pois": poisOnly = true; break;
                 case "--pois-file": poisFile = args[++i]; break;
                 case "--poisstats": poisStats = true; break;
@@ -422,6 +430,18 @@ public static partial class Preprocessor
                 return 2;
             }
             return VenueStage.Run(outDir, airportsOsm, venuesFile, jobs);
+        }
+
+        // ---- NPC areas (#2346): neighbourhoods and localities with their figures, tags and descriptions
+        if (npcAreasFile != null)
+        {
+            var box = npcBox?.Split(',').Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            if (npcData == null || gwrPath == null || box is { Length: not 4 })
+            {
+                Console.Error.WriteLine("--npc-areas <npc_areas.tsv.gz> requires --npc-data <folder of tools/npc_area_sources.py> --gwr <data.sqlite> [--npc-box E0,N0,E1,N1] [--pois-file pois.bin] [--npc-model URL [--npc-model-name N]] [--npc-texts cache.tsv]");
+                return 2;
+            }
+            return NpcAreaStage.Run(new NpcAreaStage.Options(npcAreasFile, npcData, gwrPath, box == null ? null : (box[0], box[1], box[2], box[3]), poisFile, npcModel, npcModelName, npcTexts));
         }
 
         // ---- errand givers (#1339): OSM post offices, dairies, Beizen and farms, and the farms of the built tiles
