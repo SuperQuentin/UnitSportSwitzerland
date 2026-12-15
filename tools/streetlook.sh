@@ -12,8 +12,9 @@
 # sheet of every view, with Python and Pillow). Env:
 #   CHUNKS   the real terrain (D:/UnitSportSwitzerland/terrain_chunks)
 #   GODOT    the Godot executable (as tools/test.sh)
-#   SETTLE   least settle per view, s (10; each view also waits for its tiles, src/Core/ShotRunner.cs)
+#   SETTLE   least settle per view, s (15; each view also waits for its tiles, src/Core/ShotRunner.cs)
 #   SIZE     the window (1600x900)
+#   PLAYER   the player's settings on top of the test profile (--walkers 120 --traffic 35 --detail high ...)
 #   ARGS     more game arguments
 # Heavy: about 3 min a spot, 17 spots. Runs in turns of the machine-wide guard (tools/lib/guard.sh), 6 spots a
 # turn, each launch waiting for GUARD_NEED_MB (5000 by default here) free; a launch the guard turned away (75) is taken
@@ -24,7 +25,10 @@ cd "$(dirname "$0")/.."
 out=${1:?usage: tools/streetlook.sh <out_dir> [spot ...]}
 shift
 CHUNKS=${CHUNKS:-D:/UnitSportSwitzerland/terrain_chunks}
-SETTLE=${SETTLE:-10}
+SETTLE=${SETTLE:-15}
+# what a player has by default, not the guard's test profile (GameSettings.TestProfile: no walkers, low detail,
+# half render scale): the audit judges what a player sees
+PLAYER=${PLAYER:---walkers 120 --traffic 35 --detail high --render-scale 1 --aa fxaa}
 SIZE=${SIZE:-1600x900}
 export GUARD_NEED_MB=${GUARD_NEED_MB:-5000}
 export GUARD_WHAT=${GUARD_WHAT:-"streetlook: street views, 6 spots a turn (~20 min)"}
@@ -43,7 +47,7 @@ ge-oldtown        city      2500531,1117231  -27   0   Geneva Vieille-Ville, Pro
 ge-paquis         city      2500461,1118724  156   1   Geneva Paquis, a block street
 la-flon           city      2537799,1152496   71   1   Lausanne centre, Flon
 la-resid          city      2537092,1151834 -126   0   Lausanne, a residential street west of the station
-la-oldtown        city      2537579,1152947  154   0   Lausanne old town, a lane below the cathedral
+la-oldtown        city      2537581,1152946  151   0   Lausanne old town, a lane below the cathedral
 nyon-grandrue     town      2507756,1137463 -115   1   Nyon old town, Grand-Rue
 nyon-gare         town      2507560,1137702   38   0   Nyon, Rue de la Gare
 carouge           town      2499851,1115696  -83   0   Carouge centre
@@ -79,7 +83,7 @@ shoot() { # name E,N yaw high: one launch; returns guard_run's code
   echo quit >> "$q"
   guard_run 900 "$out/$name.log" "$GODOT" --resolution "$SIZE" --audio-driver Dummy --path . -- \
     --chunks "$CHUNKS" --at "$at" --origin "$at" --frame flat --globe off --nohud --style cartoon \
-    --date 2027-07-15 --time 11 --occasion none --weather clear --rings 3 --title "streetlook $name" \
+    --date 2027-07-15 --time 11 --occasion none --weather clear --rings 3 $PLAYER --title "streetlook $name" \
     ${ARGS:-} --shot-queue "$q" < /dev/null
 }
 
