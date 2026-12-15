@@ -209,3 +209,37 @@ The hotel and hostel plans, the lounges' fans and suit heat, the dining hall's m
   `--swimcheck` and `swimnetcheck.sh` stay green.
 - **Gaps**: no `.uid` files committed for the new scripts (Godot makes them on the next editor import); the real-tile pictures are in `test_output/furcon/` (not committed); the terrace was sited from
   the raster and not walked on in real size (`tests/TO-TEST-BY-HUMAN.md`); no bot lead; no invite kind for the walk.
+
+## Stage (phase 4)
+
+The ballroom's main stage (`FurconPlace.Stage`), the Saturday dance contest, the Friday puppet show and the parties. Server-authoritative; the client dresses the room.
+
+- **Pure files** (linked into the unit tests, `FurconStageTests`): `FurconStageRules.cs` (`StageGeo`: the stage piece's frame, `OnStage` = deck plus the 4 m apron, booth, stand and light-head places;
+  `ContestRules`, `Contestant`, `ContestRun`; `PartyRules`) and `FurconPuppets.cs` (`PuppetTimeline`: a 76 s script, two puppets, `Of(who, t)` / `Curtain(t)` / `Subtitle(t)`, nothing sent per frame).
+  `ConPlaces.StageOf(layout)` reads the stage and its ballroom from a stored plan.
+- **Contest** (`FurconService.Stage.cs`): `ServeContestSignUp(peer)` and `ServeContestCheer(peer)` (bots allowed; the plan's `ServeContestVote` is the cheer). The first entry opens 40 s of
+  sign-ups (or six entries), the server shuffles the order from a seed, each turn is 45 s plus a 4 s changeover. Score = cheers x 10 (a bot's cheer is 0.5) + style x 6, style = 70 % the share of the
+  turn spent dancing on the stage or its apron (the dancer's replicated `DanceId` sampled once a second) + 30 % variety (three distinct dances). One cheer per voter per turn, voter in the ballroom,
+  not for oneself. Bots may enter, are ranked but **never placed or paid**. Top three humans with a score above zero get 40/25/15 Batzen (`contest` game) and a rosette item (530 gold, 531 silver,
+  532 bronze); a turn danced for a third of its samples gets 5. The Halloween edition adds **spookiest suit**: the suit wearer with the most cheers who did not win (+10 Batzen, item 533).
+  The round runs on **real seconds on the shared clock** and may overrun the programme window (a sky hour is a minute of real time); one sign-up per peer per programme item.
+- **Puppet show**: when the item runs and a human stands in the ballroom the server fixes `ShowStart` on the shared clock (15 s ahead, repeats 25 s after the last while the item runs) and tells
+  everyone (`TellShow`, on change). Every client reads curtain, poses and subtitle from `SharedNow - ShowStart`; a line's voice plays once as its time passes (a late joiner misses the earlier ones).
+  Watching 85 % of it from the ballroom gives the `show` stamp (10 Batzen, once a day). Voices are synthesised babble per cue (`FurconStageSounds`, `[SoundShowcase("Puppet show")]`).
+- **Parties**: the **concert stack was not reused**: `StagePlan`, DMX universes and `ConcertRig` are bound to a stadium tile. `FurconStage` hangs a venue-style rig instead: four light heads with
+  sweeping coloured beams, a mirror ball, all rigid nodes turned from `PartyRules` on the shared clock, lit during a party item or a contest turn; a spotlight follows the dancer. Music is the
+  **rat beat** on a `RadioSpeaker` re-anchored every loop (`StartedAt`), served to indoor dancing through `FurconStage.Music` in `RadioManager.NearestMusic`; silent in a world without the beat CD.
+  The end party's **fireworks** are put on the books by `FestivalService.ShowOf` when the sky crosses 02:00 on day 5 (`PartyRules.FireworksStarts`) and launch from the site's middle (the hotel),
+  not exactly the station square (the existing `Fireworks` launch point). No NPC crowd (gap).
+- **Client** (`FurconStage.cs`, a child of the hotel's interior node via `InteriorNode.AddCon`; also buildable alone with `FurconStage.AddTo(node, layout)` for a probe): the booth
+  (`FurconStageModels`: frame, two curtain halves scaled in X, Murmel the marmot and Zottel the goat as rigid nodes eased from the timeline), light heads, ball, spot, sign-up stand with a floating
+  label, speaker. `FurconStageHud`: the contest line, the results card, the subtitle (only while standing in the ballroom). E at the stand signs up; E elsewhere in the room cheers
+  (`InteractionFor` / `TryUse`, in the interior prompt chain and `FootPlayer`'s use chain). Rows in `xr/vr-action-map` (the VR cheer is the pad fallback: no raised-arms gesture exists) and `bots/bot-capability-map`.
+- **Wire** (protocol 107): `TellContest` (one message per change and peer, with that peer's signed-up and cheered flags), `TellShow` (the start, 0 for none), `AskSignUpRpc`, `AskCheerRpc`.
+- **Checks**: `FurconStageTests` (tier 0); `--furconstage` (quick, fixture, a warped shared clock `FurconService.SharedNow`: sign-up, order, cheers once, bots at half, places, rosette, Batzen, show poses,
+  curtain, voices, stamp once a day, party lights and speaker, the fireworks hour); `tools/furconstagenetcheck.sh` (net: a server with `--furconstageroom`, a synthetic ballroom round the origin; A and B
+  sign up, B sees A as the dancer and dancing, each cheer counts once, both place; then the show: both read the same puppet poses at the same shared instant, the server stamps both).
+  Pictures: `--furconstage --furconphoto --pscene show|contest` into `test_output/furcon/`. Models in the viewer under "Furcon", sounds under "Puppet show".
+- **Gaps**: the server's ballroom for checks is synthetic (the dedicated server builds no interiors); no NPC crowd; no VR gesture for the cheer; a bot dancer needs its own intent to dance;
+  the fireworks start from the hotel's point; the contest and show were not seen in real size on the real hotel plan (`tests/TO-TEST-BY-HUMAN.md`).
+

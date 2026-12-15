@@ -148,7 +148,7 @@ public partial class FurconStageNetProbe : ChatProbe
         int mine = Array.IndexOf(svc.Contest.Peers, id);
         Expect(mine >= 0 && svc.Contest.Places[mine] is >= 1 and <= 2, $"both place: the cheer of the other is a vote ({string.Join(",", svc.Contest.Places)})");
         Expect(await Until(() => Count(ItemId.RosetteGold) + Count(ItemId.RosetteSilver) == 1, 20), "and a rosette reached the pack");
-        Expect(FurconStageHud.Instance?.CardText.Contains("results") != false, "the results card");
+        Expect(await Until(() => FurconStageHud.Instance?.CardText.Contains("results") == true, 5), "the results card is up");
     }
 
     private async Task Show()

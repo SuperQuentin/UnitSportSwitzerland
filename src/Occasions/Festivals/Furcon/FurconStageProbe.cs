@@ -28,7 +28,7 @@ public partial class FurconStageProbe : ChatProbe
     private int _floor, _roomIdx;
     private double _fake = 5000;
 
-    public FurconStageProbe(ItemController items, Func<FootPlayer?> me) : base(items, "furconstage", "", "furconstage_") => _me = me;
+    public FurconStageProbe(ItemController items, Func<FootPlayer?> me) : base(items, "furconstage", "", "furcon/stage_") => _me = me;
     public FurconStageProbe() : this(null!, () => null) { }
 
     protected override FootPlayer? Me => _me();

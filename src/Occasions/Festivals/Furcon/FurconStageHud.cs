@@ -58,7 +58,7 @@ public partial class FurconStageHud : CanvasLayer
         AddChild(_line);
         _subtitle = Floating(UiTheme.FontBody, UiTheme.Text, theme);
         _subtitle.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        _subtitle.Position = new Vector2(-420, -150);
+        _subtitle.Position = new Vector2(-420, -250);
         _subtitle.Size = new Vector2(840, 40);
         _subtitle.HorizontalAlignment = HorizontalAlignment.Center;
         _subtitle.AutowrapMode = TextServer.AutowrapMode.WordSmart;

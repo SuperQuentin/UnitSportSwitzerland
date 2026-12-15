@@ -230,36 +230,20 @@ public static class FurconStageModels
     public static void AppendRosette(MeshScratch s, ItemId id)
     {
         var (body, centre, ribbon) = RosetteLook(id);
-        s.Tube(new Vector3(0, 0, -0.008f), new Vector3(0, 0, 0.008f), 0.058f, 0.058f, body, 10);
+        // twelve pleats round a disc, each a flat tab turned to point outwards, then the button
+        s.Tube(new Vector3(0, 0, -0.006f), new Vector3(0, 0, 0.006f), 0.05f, 0.05f, body, 12);
         for (int k = 0; k < 12; k++)
         {
             float a = k * Mathf.Tau / 12;
-            var at = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * 0.052f;
-            s.Tube(at + new Vector3(0, 0, -0.011f), at + new Vector3(0, 0, 0.011f), 0.026f, 0.026f, body, 5);
+            var at = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * 0.05f;
+            s.Box(at + new Vector3(0, 0, k % 2 == 0 ? 0.004f : -0.004f), new Vector3(0.034f, 0.05f, 0.012f), k % 2 == 0 ? body : centre, new Basis(Vector3.Back, a - Mathf.Pi / 2));
         }
-        s.Tube(new Vector3(0, 0, 0.002f), new Vector3(0, 0, 0.02f), 0.030f, 0.030f, centre, 8);
+        s.Tube(new Vector3(0, 0, 0.004f), new Vector3(0, 0, 0.022f), 0.028f, 0.028f, centre, 10);
         foreach (float x in new[] { -1f, 1f })
             s.Box(new Vector3(x * 0.03f, -0.12f, -0.004f), new Vector3(0.045f, 0.12f, 0.006f), ribbon, new Basis(Vector3.Forward, x * 0.16f));
     }
 
-    private static ArrayMesh Rosette(ItemId id)
-    {
-        var s = new MeshScratch();
-        AppendRosette(s, id);
-        return s.Build();
-    }
-
-    [Showcase("Furcon", "Gold rosette")]
-    public static Node3D GoldRosette() => FurconModels_One("FurconRosetteGold", Rosette(ItemId.RosetteGold));
-
-    [Showcase("Furcon", "Silver rosette")]
-    public static Node3D SilverRosette() => FurconModels_One("FurconRosetteSilver", Rosette(ItemId.RosetteSilver));
-
-    [Showcase("Furcon", "Bronze rosette")]
-    public static Node3D BronzeRosette() => FurconModels_One("FurconRosetteBronze", Rosette(ItemId.RosetteBronze));
-
-    [Showcase("Furcon", "Spookiest suit rosette")]
-    public static Node3D PumpkinRosette() => FurconModels_One("FurconRosettePumpkin", Rosette(ItemId.RosettePumpkin));
+    // the rosettes show in the viewer's Items category, held, from the same AppendRosette
 
     // ---- the party rig -------------------------------------------------------------------------------
 
@@ -278,11 +262,22 @@ public static class FurconStageModels
     private static ArrayMesh? _head;
 
     /// <summary>One light head as a node: the body mesh (the beam and the real light are added by the stage, coloured over time).</summary>
-    [Showcase("Furcon", "Party light head")]
     public static Node3D LightHead()
     {
         var n = new Node3D { Name = "FurconLightHead" };
         n.AddChild(Mount("Body", _head ??= LightHeadMesh(), FurconModels.FrameMaterial()));
+        return n;
+    }
+
+    /// <summary>The same head tilted a turn towards the viewer, so the viewer's raised camera sees the lamp and not only the plate.</summary>
+    [Showcase("Furcon", "Party light head (tilted)")]
+    public static Node3D LightHeadTilted()
+    {
+        var n = new Node3D { Name = "FurconLightHeadTilted" };
+        var head = LightHead();
+        head.Basis = new Basis(Vector3.Right, -1.2f);
+        head.Position = new Vector3(0, 0.3f, 0);
+        n.AddChild(head);
         return n;
     }
 

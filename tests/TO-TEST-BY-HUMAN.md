@@ -1973,3 +1973,12 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] At the bar counter in a bar window: E orders the drink picked, Use (mouse button, pad RB) steps through the list (alcohol-free first); a second order within 20 minutes is refused.
 - [ ] The hostel has dorms of 2 to 10 bunks and a common room; on a pad and in VR the same E, Y and grip reach the bar and the seats.
 - [ ] Which rooms the real footprints made (the ballroom, the dining hall's seat count, the dealers' hall's stalls) read right for the convention: send a top view.
+
+## Furcon stage (#2342, phase 4)
+
+Real hotel at Reuti on `X:/UnitSportSwitzerland/terrain_chunks` with `--frame flat`; `--furcon --date 2027-10-30` (Saturday, 15:30 for the contest), `--date 2027-10-29` at 20:00 for the puppet show.
+
+- [ ] In the ballroom the stage shows the puppet booth at its back, light heads on the front edge and a mirror ball; the stand beside the apron reads "Dance contest: sign up here" in the contest window; the prompt appears at it on keyboard, pad and VR.
+- [ ] Sign up with a friend: after about 40 s the order is fixed, each gets 45 s with a spotlight and music (the rat beat; silent without that CD), the HUD names the dancer and the time; E cheers once per turn; the results card shows places and the top three get a rosette and Batzen.
+- [ ] Puppet show: the curtain opens, Murmel and Zottel move and speak (babble plus the subtitle at the bottom), and the stamp comes at the end. Check the puppets are not mirrored and the booth is not cut by the ceiling.
+- [ ] Parties (Thursday 21:00, Saturday 21:00): the beams sweep in colour, the ball turns, the room's music lets you dance with the ordinary dance key; the fireworks after 02:00 on Sunday launch near the hotel.
