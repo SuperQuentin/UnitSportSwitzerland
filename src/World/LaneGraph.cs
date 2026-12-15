@@ -795,20 +795,8 @@ public sealed partial class LaneGraph
 
     // ---- bus lanes (#1107) ----------------------------------------------------------------------
 
-    /// <summary>
-    /// The centre of the bus lane a bus travelling <paramref name="travel"/> (+1 in drawing order, -1 against) drives, metres right of the
-    /// centreline in its travel: its kerb's lane inside a painted bike lane (<see cref="RoadSide.BusTravel"/> its way), else a lane on its
-    /// left edge going its way (a one-way's lane at the far kerb); NaN for none.
-    /// </summary>
-    internal static float BusCentre(RoadAttributes at, float width, int travel)
-    {
-        float half = width * 0.5f;
-        var (near, far) = travel > 0 ? (at.Right, at.Left) : (at.Left, at.Right);
-        static float Bike(RoadSide s) => s.HasLane ? s.BikeDm / 10f : 0f;
-        if (near.HasBusLane && near.BusTravel == travel) return half - Bike(near) - near.BusDm / 20f;
-        if (far.HasBusLane && far.BusTravel == travel) return -(half - Bike(far) - far.BusDm / 20f);
-        return float.NaN;
-    }
+    /// <summary>The bus lane's centre for a bus travelling <paramref name="travel"/> (#1107; <see cref="RoadCrossSection.BusCentre"/>, shared with RoadGen's export).</summary>
+    internal static float BusCentre(RoadAttributes at, float width, int travel) => RoadCrossSection.BusCentre(at, width, travel);
 
     /// <summary>
     /// A transition piece's attributes without the bus lanes its strips do not have (#1107): a side's lane stays only where a
@@ -823,17 +811,8 @@ public sealed partial class LaneGraph
         return at;
     }
 
-    /// <summary>
-    /// A one-way with a bus lane (#1107): its rightmost car lane's centre (m right of the centreline in its cars' travel) and the car
-    /// lanes' width, the <paramref name="lanes"/> lanes sharing the width less both edges' bike and bus lanes as the paint shares them.
-    /// </summary>
-    internal static (float Right, float Lane) OneWayBesideBus(RoadAttributes at, float width, int lanes)
-    {
-        float half = width * 0.5f;
-        float lo = -half + at.Left.EdgeLanes, hi = half - at.Right.EdgeLanes;
-        float lane = Math.Max(0.5f, hi - lo) / Math.Max(1, lanes);
-        return at.OneWay > 0 ? (hi - lane * 0.5f, lane) : (-(lo + lane * 0.5f), lane);
-    }
+    /// <summary>A one-way with a bus lane: its rightmost car lane and the lanes' width (#1107; <see cref="RoadCrossSection.OneWayBesideBus"/>, shared with RoadGen's export).</summary>
+    internal static (float Right, float Lane) OneWayBesideBus(RoadAttributes at, float width, int lanes) => RoadCrossSection.OneWayBesideBus(at, width, lanes);
 
     /// <summary>
     /// The bus paths of a lit junction whose arm has no approach of the cars' (#1107: a one-way out with a contraflow bus lane in,

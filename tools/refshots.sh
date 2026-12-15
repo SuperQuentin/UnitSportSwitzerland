@@ -93,6 +93,8 @@ profile_env() { # dir: a fresh user:// there, the shader caches copied in; print
     *) userdir="$d/godot/app_userdata/UnitSportSwitzerland"; echo "XDG_DATA_HOME=$d" ;;
   esac
   mkdir -p "$userdir"
+  # its window takes no focus (#2338); only no_focus: unitsport/test_window would swap in GameSettings.TestProfile
+  printf '[display]\n\nwindow/size/no_focus=true\n' > "$userdir/test_window.cfg"
   for c in shader_cache vulkan; do [ -d "$caches/$c" ] && cp -R "$caches/$c" "$userdir/"; done
   echo "$userdir" > "$d/.userdir"
 }

@@ -23,7 +23,10 @@ runtime scatters cars.
   rays' 15 m along at least half its measured stations (`FrontShare`); a street through a park, along a wood, a stream or a
   field parks on its houses' side or not at all. OSM-mapped parking is trusted regardless.
 - **Town or village** (`UrbanField.Town`: the mean density at a 3 x 3 grid 350 m apart, about a 1 km square; a town from 0.7: Lausanne's and Geneva's quarters 0.8-0.95, Riddes' centre 0.55-0.69):
-  a stand-in for S1's settlement class (#2252, PR #2260, not in RoadGen yet). In a village marked bays are rare, so only its core
+  a stand-in for S1's settlement class (#2252). **Not swapped yet (#2285)**: `SettlementMap` is in `TerrainFormat`
+  and deterministic from the tile's buildings, so RoadGen could read it (towns: city residential and up; a village core: S1's
+  village cells), but the bays are baked into the tiles' `PARK`, so checking a swap needs a tile rebuild. The other layers
+  read S1 at runtime and were swapped without one; this one waits for the next rebuild of the region. In a village marked bays are rare, so only its core
   parks: density >= 0.95 (`VillageCoreAt`), one side, fronted along 80 % of it, no 45° bays, and one such street in three
   (`VillageOneIn`, hashed from its first point): the rest unmarked.
 - **Sides**: in a town, both on a two-way street whose settlement density (`UrbanField`) is at least 0.5 and has room both sides;

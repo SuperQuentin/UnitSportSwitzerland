@@ -96,11 +96,14 @@ public partial class Traffic
         if (m.Visual is not WalkerGroup g) return;
         uint h = m.Habit * 2654435761u;
         int Roll(int n) { h = h * 1103515245u + 12345u; return (int)((h >> 16) % (uint)n); }
-        var first = PickLook(StreetPeople.Adult(Roll(StreetPeople.Adults)), adult: true);
+        int firstAt = PickLook(Roll(StreetPeople.Adults), adult: true, avoid: -1);
+        var first = StreetPeople.Adult(firstAt);
         int roll = Roll(100);
         int pairs = 10 + (int)(15 * busy);   // 10 % in a village, a quarter in a centre
-        StreetPerson? second = roll < pairs ? PickLook(StreetPeople.Adult(Roll(StreetPeople.Adults)), adult: true)
-            : roll < pairs + 7 ? PickLook(StreetPeople.Child(Roll(StreetPeople.Children)), adult: false) : null;
+        // two grown-ups never share a look (#2331): the partner's is any other, and stands in by any other
+        StreetPerson? second = roll < pairs
+                ? StreetPeople.Adult(PickLook(WalkerPairs.Partner(firstAt, Roll(StreetPeople.Adults - 1), StreetPeople.Adults), adult: true, avoid: firstAt))
+            : roll < pairs + 7 ? StreetPeople.Child(PickLook(Roll(StreetPeople.Children), adult: false, avoid: -1)) : null;
         g.Count = second is null ? 1 : 2;
         float pace = first.Pace;
         Place(g.People[0], first);
@@ -119,26 +122,27 @@ public partial class Traffic
         g.People[1].Root.Position = g.Want1;
     }
 
-    /// <summary>A look whose skin is built, or this one built now if no other look was built this frame (else a built one like it).</summary>
-    private StreetPerson PickLook(StreetPerson want, bool adult)
+    /// <summary>
+    /// Look <paramref name="want"/> (an index of its kind) if its skin is built, or built now if no other look was built this frame;
+    /// else a built one of its kind standing in, never <paramref name="avoid"/> (the partner's, #2331), or <paramref name="want"/>
+    /// built after all when no other is built yet. Returns the index taken.
+    /// </summary>
+    private int PickLook(int want, bool adult, int avoid)
     {
-        if (StreetPeople.HasSkin(want)) return want;
+        StreetPerson Look(int i) => adult ? StreetPeople.Adult(i) : StreetPeople.Child(i);
+        if (StreetPeople.HasSkin(Look(want))) return want;
         ulong frame = Engine.GetProcessFrames();
         if (_builtFrame != frame)
         {
             _builtFrame = frame;
-            StreetPeople.Skin(want);
+            StreetPeople.Skin(Look(want));
             return want;
         }
         // another of its kind already built (the first few spawns of a session build their looks one a frame)
         int n = adult ? StreetPeople.Adults : StreetPeople.Children;
-        int start = _rng.Next(n);
-        for (int i = 0; i < n; i++)
-        {
-            var p = adult ? StreetPeople.Adult(start + i) : StreetPeople.Child(start + i);
-            if (StreetPeople.HasSkin(p)) return p;
-        }
-        StreetPeople.Skin(want);
+        int stand = WalkerPairs.StandIn(_rng.Next(n), n, i => StreetPeople.HasSkin(Look(i)), avoid);
+        if (stand >= 0) return stand;
+        StreetPeople.Skin(Look(want));
         return want;
     }
 
