@@ -240,9 +240,9 @@ public partial class FurconDen : CanvasLayer
         box.AddThemeConstantOverride("separation", 4);
         _head = new Label { HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
         _head.AddThemeFontSizeOverride("font_size", UiTheme.FontBody);
-        _head.AddThemeColorOverride("font_color", UiTheme.Amber);
+        _head.AddThemeColorOverride("font_color", UiTheme.Text);   // amber marks only the selected line (the "> "), not the title
         _body = new Label { HorizontalAlignment = HorizontalAlignment.Left, MouseFilter = Control.MouseFilterEnum.Ignore };
-        _body.AddThemeFontSizeOverride("font_size", UiTheme.FontSmall);
+        _body.AddThemeFontSizeOverride("font_size", UiTheme.FontBody);
         _body.AddThemeColorOverride("font_color", UiTheme.Text);
         box.AddChild(_head);
         box.AddChild(_body);

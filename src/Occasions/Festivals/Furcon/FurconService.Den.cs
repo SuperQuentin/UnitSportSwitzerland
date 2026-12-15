@@ -193,7 +193,7 @@ public partial class FurconService
                 why = "Unknown request.";
                 break;
         }
-        DrainDen(peer, other);
+        DrainDen(why == null ? peer : 0, why == null ? other : 0);
         if (why == null) SendDen();
         return why;
     }
@@ -262,7 +262,7 @@ public partial class FurconService
             string? key = _adventure.KeyOf(peer);
             bool onLiveTable = keeper.Tables.Any(t => t.Claimed && t.Owner != peer && key != null && _adventure.KeyOf(t.Owner) == key);
             if (!onLiveTable) keeper.ReturnHeld(peer);
-            DrainDen(peer, 0);
+            DrainDen(0, 0);
             if (_networked) { SendDenTo(peer); SendMeetsTo(peer); }
             changed = true;
         }
