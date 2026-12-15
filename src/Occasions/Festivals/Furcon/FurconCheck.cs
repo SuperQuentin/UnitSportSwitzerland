@@ -184,10 +184,10 @@ public partial class FurconCheck : ChatProbe
         var ballroom = svc.PlaceOf(FurconPlace.Ballroom)!.Value.At;
         Expect(svc.PlaceOf(FurconPlace.Dining)!.Value.At.HorizontalDistanceTo(ballroom) is > 3 and < 60, "the rooms stand apart inside the hotel's footprint");
         var dining = svc.PlaceOf(FurconPlace.Dining)!.Value;
-        Expect(svc.InDining(dining.At.Lv95.E, dining.At.Lv95.N) && !svc.InDining(dining.At.Lv95.E + 90, dining.At.Lv95.N), "a table of the dining hall is a restaurant table for the fondue, a point 90 m off is not");
+        Expect(svc.InDining(dining.At) && !svc.InDining(dining.At.Moved(90, 0)), "a table of the dining hall is a restaurant table for the fondue, a point 90 m off is not");
 
         var me = Me!;
-        me.FursuitCode = "furcon-check";
+        me.FursuitCode = Avatar.Fursuits.Presets[0].Suit.Encode();
         double hour = 12.5;
         svc.Hour = () => hour;
         svc.Tick();

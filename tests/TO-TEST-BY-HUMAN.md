@@ -1962,3 +1962,14 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] At a downtown light, watch a walkers' head through a cycle: white walking person, then the orange hand flashing with the seconds counting down beside it, then the steady hand.
 - [ ] On an older residential street, the wooden poles' lines run pole to pole with no line through a house or across the street; walking or driving into a pole, a light or a hydrant stops you.
 - [ ] A corner's green name blades read the real street names from both sides.
+
+## Furcon insides (#2342, phase 2)
+
+`X:/UnitSportSwitzerland/terrain_chunks` with `--frame flat`, `--furcon --date 2027-10-28` (or another convention day), walk into the hotel at Reuti.
+
+- [ ] The hotel's ground floor has the lobby with the con desk, a dining hall of fondue tables, the ballroom with its raised stage, the bar, a lounge and the dealers' hall; the stairs work and every room has a doorway.
+- [ ] In a fursuit in the sun the "Suit:" line top left warms from cool to hot over minutes; dancing is faster; sitting on a lounge sofa by a standing fan cools it (the fan's blades turn) and a few sparkles show while cool; the first long rest in the lounge gives the stamp toast.
+- [ ] Sitting at a dining table in a meal window gives the meal (the stamina buff); on Halloween the dinner is pumpkin soup and pumpkins and cobwebs show in the lounges and hall.
+- [ ] At the bar counter in a bar window: E orders the drink picked, Use (mouse button, pad RB) steps through the list (alcohol-free first); a second order within 20 minutes is refused.
+- [ ] The hostel has dorms of 2 to 10 bunks and a common room; on a pad and in VR the same E, Y and grip reach the bar and the seats.
+- [ ] Which rooms the real footprints made (the ballroom, the dining hall's seat count, the dealers' hall's stalls) read right for the convention: send a top view.

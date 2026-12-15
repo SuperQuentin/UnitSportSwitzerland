@@ -151,6 +151,9 @@ public static class Landmarks
         }
     }
 
+    /// <summary>The tile a landmark's point lies in.</summary>
+    public static TileId TileOf(Landmark l) => TileId.FromLv95(l.E, l.N);
+
     /// <summary>
     /// The point of <paramref name="l"/> in <paramref name="id"/>'s frame: X east, Z south from the
     /// NW corner, like every tile file. May fall just outside the tile, which is the point of it.

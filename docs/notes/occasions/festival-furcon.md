@@ -133,3 +133,44 @@ All under `src/Occasions/Festivals/Furcon/` unless named; the first four files a
   `LandmarkTests` are tier 0.
 - Later phases plug in as partial classes of `FurconService` (their games and RPCs), new rows in the programme table, and places
   registered over the defaults; bots read `State` and `PlaceOf` on the server (phase 6).
+
+## Insides (phase 2)
+
+The hotel and hostel plans, the lounges' fans and suit heat, the dining hall's meals and the bar. Files under `src/Interiors/` unless named.
+
+- **Recipe**: `InteriorGenerator.Con.cs`. `ConRecipe` (a `ConHotel` or `ConHostel` type, in `ConRules = 1` so stored plans regenerate: `GroupPrint`) feeds
+  `TryCored` (the stair core, widened to a 2.4 m walkway, and the treemap of the rooms either side) the programme of each floor, the weights
+  being target m2: hotel ground floor lobby 60, dining 150 (about 120 seats, `ConPlaces.DiningSeats`), ballroom 250, bar 50, lounge 40, dealers' hall 120,
+  kitchen, office, WC; upper floors guest rooms (at most 22 a floor, so bigger rooms and suites than the real 26 m2) and a second lounge on the first.
+  Hostel ground floor common room 60 (a lounge), kitchen, office, WC; upper floors dorms of 21 to 52 m2 (2 to 10 bunks at 5.2 m2 each).
+  A footprint larger than the programme scales every room up (the treemap fills): the hotel's ballroom is ~500 m2 on a 1600 m2 slab, the real one will
+  vary. `RoomType` gained `ConDining, Ballroom, ConBar, DealersHall, FurLounge, Dorm`, `FurnitureType` gained `StandingFan, ConDesk` (appended).
+- **Furnishing** (`ConFurnish`): lobby con desk + sofa; dining hall counter + `Tables` of table sets; ballroom raised `Stage` (0.5 m) on a wall with a
+  blocked 4 m apron before it, dance floor, DJ booth, speakers, benches; bar counter + stools + high tables; dealers' hall 8 `ConDesk` stalls round the walls
+  and 8 `Table`s (the player tables) in the middle; lounge sofas, benches, two standing fans, a hand dryer 1.05 m up, rug, armchairs; dorms bunks and a wardrobe.
+  New pieces in `InteriorMeshBuilder.Con.cs`; `[Showcase("Furcon")]` for the fan (with its blades), pumpkin and cobweb in `FurconModels`.
+- **Places** (`ConPlaces.Of(layout)`, `FurconInteriors`): a pure reading of a plan gives `hotel-lobby, dining, ballroom, stage` (3 m before the stage),
+  `bar` (1 m before the counter), `lounge-hotel, dealers-hall, stall-1..8, table-1..8, hostel-common`. `InteriorManager` calls `FurconInteriors.Planned`
+  wherever it caches a plan (server, client, `--enter`), which registers them with `FurconService.RegisterPlace(place, GlobalPos, plan key, radius)`;
+  `Clear()` on teardown. Until a plan exists a place stands at its building's point (the phase 1 default). `FurconPlace` gained `Stage`, `Stall(i)`, `Table(i)`.
+- **Fans**: the cage is in the merged mesh, the three blades are a node (`InteriorNode.Con.cs`, `FanSpin`, one rotation a frame); Halloween pumpkins and
+  cobwebs are shared meshes in a `HalloweenDecor` node of the lounge and dining rooms, shown while `State.Halloween`.
+- **Suit heat** (`FurconService.Inside.cs`, rules in `SuitHeatRules`, plain C#): the authority judges each adventuring peer once a second
+  (`InsideStep`): suit, on site (200 m), outdoors, daytime 08-19, dancing, seated in a lounge, a fan within 4.5 m. Sun rises 1/720 per s, dancing 1/300, a lounge seat
+  falls 1/150, by a fan 1/40. It is told to the owner as one int, `TellHeat(tenths)`, only when the tenth changes (not a `FootPlayer` property: nothing
+  replicated to other players). `FurconInside` (client): a floating line under the programme's (`Suit: cool |....`) and a six-particle sparkle node on the
+  body while cool (<= 2 tenths).
+- **Lounge stamp**: seated in a lounge, in a suit, cool, during that lounge's window for 20 s: `Award(..., 5, "lounge", lounge)` once per peer and window.
+- **Meals**: seated in the dining hall in a meal window (`MealRules.Window`: breakfast, lunch, dinner, the fondue and raclette evenings) for 6 s:
+  `Eat(peer)` gives the `meal` stamp (6 Batzen), a `TellMeal` with the `Fed` buff (240 s) and the dish's name; Halloween dinner is pumpkin soup.
+  Fondue pots start at the hall's tables (`PotTables` knows `ConDining`, `TogetherService` accepts `FurconService.InDining`); they are not limited to the Thursday
+  and Saturday evenings, the programme only lists them.
+- **Bar**: `ServeDrink(peer, kind)` (any peer id, bots included, alcohol-free only for them): `DrinkRules` (three alcohol-free, three cocktails at 8-12 %, 200 ml,
+  free, one per 20 min, only in a bar window, within 2.2 m of the counter); the cocktails go through `AlcoholService.ServeDrink`. Client: E at the counter orders the drink
+  picked, Use steps the pick; `FurconService.AskDrink` is an `AnyPeer` RPC and the answer a `TellText`. Both `TellHeat`, `TellMeal`, `TellText` and `AskDrinkRpc`
+  are on the phase 1 protocol (105); no bump yet.
+- **Checks**: `--furconinside --systems ui` (the boxes: rooms, seats, stage, 16 spots, fans, dorms, validator, mesh; SVG plans in `test_output/furconinside/`),
+  `--furconcheck` (the insides section: places, heat, fan, stamp, meal, bar on synthetic plans through `FurconInteriors.Override`), `tools/furconnetcheck.sh`
+  (net: `TellHeat` per tenth, the bar's refusal as a toast), `FurconInsideTests` (tier 0).
+- **Gaps**: the hostel's terrace stairs and door (phase 3 needs a door spot in the footprint code); the stage's apron is clear but has no stage lights;
+  the real tiles were not planned here (no real-size run of the hotel: see `tests/TO-TEST-BY-HUMAN.md`).

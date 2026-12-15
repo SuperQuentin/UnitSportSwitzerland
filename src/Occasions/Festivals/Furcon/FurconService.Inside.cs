@@ -129,14 +129,12 @@ public partial class FurconService
         _told.Remove(peer);
     }
 
-    /// <summary>Whether a point (LV95) is inside the dining hall, once the hotel's plan has registered it: its tables are restaurant tables.</summary>
-    public bool InDining(double e, double n)
-    {
-        if (!_registered.TryGetValue(FurconPlace.Dining, out var spot) || spot.Interior == null) return false;
-        var at = spot.At.Lv95;
-        double r = Math.Max(spot.Radius, 1);
-        return (at.E - e) * (at.E - e) + (at.N - n) * (at.N - n) <= r * r;
-    }
+    /// <summary>Whether a point is inside the dining hall, once the hotel's plan has registered it: its tables are restaurant tables.</summary>
+    public bool InDining(GlobalPos at) =>
+        _registered.TryGetValue(FurconPlace.Dining, out var spot) && spot.Interior != null && spot.At.HorizontalDistanceTo(at) <= Math.Max(spot.Radius, 1);
+
+    /// <summary><see cref="InDining(GlobalPos)"/> for an LV95 point (the fondue's tables are named by one).</summary>
+    public bool InDining(double e, double n) => InDining(GlobalPos.FromLv95(e, n, 0));
 
     // ---- meals -------------------------------------------------------------------------------------
 
