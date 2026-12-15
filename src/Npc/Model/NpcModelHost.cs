@@ -1,0 +1,51 @@
+using System;
+using Godot;
+using UnitSport.Core;
+
+namespace UnitSport.Npc.Model;
+
+/// <summary>
+/// The session's <see cref="INpcModel"/> (#2344, docs/notes/npc/model-connection.md), made from the settings the first time it is asked
+/// for and again when they change. Nothing is contacted or started before the first request. Main thread.
+/// </summary>
+public static class NpcModelHost
+{
+    private static INpcModel? _current;
+    private static (string, string, string, string) _made;
+
+    public static INpcModel Current
+    {
+        get
+        {
+            var s = GameSettings.Current;
+            var key = (s.NpcModel, s.NpcModelName, s.NpcLlamaServer, s.NpcModelFile);
+            if (_current != null && key == _made) return _current;
+            Shutdown();
+            _made = key;
+            _current = Make(s, dedicated: CmdArgs.Has("--server"));
+            GD.Print($"[npc] model: {s.NpcModel}{(_current is NoNpcModel none ? $" (none: {none.Why})" : "")}");
+            return _current;
+        }
+    }
+
+    private static INpcModel Make(GameSettings s, bool dedicated)
+    {
+        if (!NpcModelChoice.TryParse(s.NpcModel, out var choice))
+            GD.PushWarning($"[npc] npcModel '{s.NpcModel}' is not off, server, local or an http(s) URL: server is used");
+        return choice.Mode switch
+        {
+            NpcModelMode.Off => new NoNpcModel("off"),
+            NpcModelMode.Url => new HttpNpcModel(choice.Url!, s.NpcModelName),
+            NpcModelMode.Local => LocalNpcModel.Create(s.NpcLlamaServer, s.NpcModelFile),
+            // a client never talks to the server's model itself: the game server asks it and sends the lines (#2345)
+            _ => dedicated ? new HttpNpcModel(NpcModelChoice.BesideServer, s.NpcModelName) : new NoNpcModel("the game server's"),
+        };
+    }
+
+    /// <summary>Stops a local llama-server with the game (<c>Main._ExitTree</c>).</summary>
+    public static void Shutdown()
+    {
+        _current?.Dispose();
+        _current = null;
+    }
+}

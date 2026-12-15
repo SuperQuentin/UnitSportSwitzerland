@@ -1,0 +1,404 @@
+{
+  "names": {
+    "de": {
+      "language": "Swiss German", "greeting": "Grüezi",
+      "female": ["Anna", "Ruth", "Verena", "Regula", "Heidi", "Lea", "Nina", "Sandra", "Monika", "Esther", "Franziska", "Barbara", "Simone", "Claudia", "Vreni", "Annemarie", "Corinne", "Selina"],
+      "male": ["Hans", "Urs", "Beat", "Reto", "Peter", "Thomas", "Daniel", "Markus", "Ueli", "Jürg", "Lukas", "Simon", "Stefan", "Christian", "Adrian", "Fritz", "Bruno", "Nico"],
+      "surnames": ["Müller", "Meier", "Schmid", "Keller", "Weber", "Huber", "Schneider", "Steiner", "Fischer", "Gerber", "Brunner", "Baumann", "Frei", "Zimmermann", "Moser", "Widmer", "Wyss", "Graf", "Roth", "Suter", "Baumgartner", "Bachmann", "Lüthi", "Kaufmann"]
+    },
+    "fr": {
+      "language": "French", "greeting": "Bonjour",
+      "female": ["Marie", "Isabelle", "Nathalie", "Sylvie", "Christine", "Catherine", "Léa", "Camille", "Chloé", "Martine", "Anne", "Véronique", "Sandrine", "Céline", "Françoise", "Emma"],
+      "male": ["Pierre", "Jean", "Michel", "Philippe", "Nicolas", "Laurent", "Olivier", "Luc", "François", "Alain", "Pascal", "Didier", "Julien", "Mathieu", "Yves", "Louis"],
+      "surnames": ["Rochat", "Favre", "Blanc", "Martin", "Bonvin", "Jaquet", "Monnier", "Perret", "Rossier", "Chappuis", "Dubois", "Girard", "Pittet", "Aubert", "Berset", "Crettaz", "Genoud", "Cuendet", "Vuilleumier", "Reymond"]
+    },
+    "it": {
+      "language": "Italian", "greeting": "Buongiorno",
+      "female": ["Maria", "Laura", "Francesca", "Paola", "Chiara", "Giulia", "Elena", "Daniela", "Silvia", "Roberta", "Carla", "Sara"],
+      "male": ["Marco", "Giovanni", "Paolo", "Luca", "Andrea", "Roberto", "Fabio", "Claudio", "Davide", "Mario", "Matteo", "Franco"],
+      "surnames": ["Bernasconi", "Ferrari", "Rossi", "Bianchi", "Crivelli", "Pedrazzini", "Zanetti", "Lepori", "Gianini", "Galli", "Delcò", "Cattaneo", "Pellegrini", "Tognola"]
+    },
+    "rm": {
+      "language": "Romansh", "greeting": "Bun di",
+      "female": ["Ladina", "Seraina", "Ursina", "Flurina", "Madlaina", "Braida", "Mengia", "Aita"],
+      "male": ["Gian", "Curdin", "Flurin", "Andri", "Duri", "Jachen", "Gion", "Men"],
+      "surnames": ["Cathomen", "Caduff", "Decurtins", "Janett", "Condrau", "Tuor", "Deplazes", "Cadonau", "Cadruvi", "Bezzola"]
+    },
+    "pt": {
+      "language": "Portuguese", "greeting": "Bom dia",
+      "female": ["Ana", "Sofia", "Inês", "Carla", "Marta", "Teresa"],
+      "male": ["João", "Pedro", "Tiago", "Rui", "Miguel", "Carlos"],
+      "surnames": ["da Silva", "Pereira", "Ferreira", "Santos", "Oliveira", "Costa"]
+    },
+    "sq": {
+      "language": "Albanian", "greeting": "Mirëdita",
+      "female": ["Arta", "Vjosa", "Teuta", "Drita", "Blerta", "Fjolla"],
+      "male": ["Arben", "Besnik", "Driton", "Agim", "Ilir", "Valon"],
+      "surnames": ["Krasniqi", "Gashi", "Berisha", "Shala", "Morina", "Hoxha"]
+    },
+    "ta": {
+      "language": "Tamil", "greeting": "Vanakkam",
+      "female": ["Priya", "Kavitha", "Meena", "Anitha"],
+      "male": ["Suresh", "Ravi", "Kumar", "Arun"],
+      "surnames": ["Sivakumar", "Rajaratnam", "Selvarajah", "Nadarajah"]
+    },
+    "german": {
+      "language": "German", "greeting": "Guten Tag",
+      "female": ["Sabine", "Katrin", "Julia", "Petra", "Birgit", "Lena"],
+      "male": ["Jens", "Uwe", "Florian", "Torsten", "Holger", "Jonas"],
+      "surnames": ["Schulz", "Krause", "Lehmann", "Köhler", "Hartmann", "Neumann"]
+    },
+    "french": {
+      "language": "French", "greeting": "Bonjour",
+      "female": ["Amélie", "Hélène", "Manon", "Claire"],
+      "male": ["Antoine", "Thibault", "Hugo", "Gilles"],
+      "surnames": ["Lefèvre", "Moreau", "Fournier", "Mercier", "Lambert"]
+    },
+    "italian": {
+      "language": "Italian", "greeting": "Buongiorno",
+      "female": ["Federica", "Martina", "Alessia", "Giovanna"],
+      "male": ["Alessandro", "Stefano", "Simone", "Enrico"],
+      "surnames": ["Esposito", "Russo", "Ricci", "Colombo", "Conti"]
+    },
+    "english": {
+      "language": "English", "greeting": "Hello",
+      "female": ["Emily", "Sarah", "Rachel", "Olivia", "Megan", "Hannah"],
+      "male": ["James", "Oliver", "Tom", "Ben", "Michael", "Jack"],
+      "surnames": ["Taylor", "Walker", "Hughes", "Parker", "Bennett", "Murphy"]
+    },
+    "dutch": {
+      "language": "Dutch", "greeting": "Hallo",
+      "female": ["Sanne", "Femke", "Anouk", "Marieke"],
+      "male": ["Daan", "Sjoerd", "Bas", "Joost"],
+      "surnames": ["de Vries", "Bakker", "Visser", "Jansen"]
+    },
+    "indian": {
+      "language": "Hindi", "greeting": "Namaste",
+      "female": ["Aditi", "Neha", "Pooja", "Shreya"],
+      "male": ["Rahul", "Vikram", "Amit", "Rohan"],
+      "surnames": ["Sharma", "Patel", "Mehta", "Kapoor"]
+    },
+    "japanese": {
+      "language": "Japanese", "greeting": "Konnichiwa",
+      "female": ["Yuki", "Aiko", "Haruka", "Naomi"],
+      "male": ["Kenji", "Takashi", "Hiroshi", "Daiki"],
+      "surnames": ["Tanaka", "Sato", "Yamamoto", "Kobayashi"]
+    },
+    "korean": {
+      "language": "Korean", "greeting": "Annyeong",
+      "female": ["Ji-woo", "Min-seo", "Soo-jin", "Ha-eun"],
+      "male": ["Min-jun", "Seo-jun", "Ji-hoon", "Dong-hyun"],
+      "surnames": ["Kim", "Lee", "Park", "Choi"]
+    }
+  },
+
+  "status": [
+    { "text": "local", "w": 70 },
+    { "text": "commuter", "w": 18, "if": ["near:station|near:bus"], "not": ["alt:high", "settled:remote"] },
+    { "text": "tourist", "w": 12 },
+    { "text": "tourist", "w": 25, "if": ["near:cablecar|near:hut|near:castle|near:ship|near:pass|near:waterfall"], "not": [] }
+  ],
+
+  "roots": [
+    { "text": "the region", "w": 80 },
+    { "text": "Portugal", "w": 6, "names": "pt" },
+    { "text": "Italy", "w": 5, "names": "italian" },
+    { "text": "Kosovo", "w": 4, "names": "sq" },
+    { "text": "Germany", "w": 4, "names": "german", "if": ["lang:de"] },
+    { "text": "Sri Lanka", "w": 2, "names": "ta" }
+  ],
+
+  "visitors": [
+    { "text": "Stuttgart, Germany", "w": 10, "names": "german" },
+    { "text": "Hamburg, Germany", "w": 7, "names": "german" },
+    { "text": "Lyon, France", "w": 8, "names": "french" },
+    { "text": "Milan, Italy", "w": 8, "names": "italian" },
+    { "text": "Manchester, England", "w": 7, "names": "english" },
+    { "text": "Boston, USA", "w": 7, "names": "english" },
+    { "text": "Utrecht, Netherlands", "w": 6, "names": "dutch" },
+    { "text": "Pune, India", "w": 6, "names": "indian" },
+    { "text": "Osaka, Japan", "w": 4, "names": "japanese" },
+    { "text": "Seoul, South Korea", "w": 4, "names": "korean" },
+    { "text": "Zurich", "w": 12, "names": "de", "not": ["canton:ZH"] },
+    { "text": "Lausanne", "w": 8, "names": "fr", "not": ["canton:VD"] }
+  ],
+
+  "jobs": [
+    { "text": "retired teacher", "w": 12, "age": [65, 200], "not": ["group:colleagues"] },
+    { "text": "retired railway worker", "w": 10, "age": [65, 200], "not": ["group:colleagues"] },
+    { "text": "retired nurse", "w": 10, "age": [65, 200], "not": ["group:colleagues"] },
+    { "text": "retired carpenter", "w": 10, "age": [65, 200], "not": ["group:colleagues"] },
+    { "text": "retired farmer", "w": 10, "age": [65, 200], "if": ["settled:village|settled:remote"], "not": ["group:colleagues", "status:tourist"] },
+    { "text": "apprentice electrician", "w": 12, "age": [16, 20], "not": ["group:colleagues"] },
+    { "text": "apprentice in a bank", "w": 10, "age": [16, 20], "not": ["group:colleagues"] },
+    { "text": "high school student", "w": 14, "age": [16, 19], "not": ["group:colleagues"] },
+    { "text": "university student", "w": 14, "age": [20, 27], "not": ["group:colleagues"] },
+    { "text": "nurse", "w": 8, "age": [21, 64] },
+    { "text": "primary school teacher", "w": 8, "age": [23, 64] },
+    { "text": "carpenter", "w": 6, "age": [20, 64] },
+    { "text": "electrician", "w": 6, "age": [20, 64] },
+    { "text": "shop assistant", "w": 7, "age": [18, 64] },
+    { "text": "baker", "w": 5, "age": [19, 64] },
+    { "text": "cook", "w": 5, "age": [19, 64] },
+    { "text": "waiter", "w": 5, "age": [18, 64] },
+    { "text": "hairdresser", "w": 4, "age": [18, 64] },
+    { "text": "bus driver", "w": 4, "age": [23, 64], "if": ["near:bus"] },
+    { "text": "train driver", "w": 3, "age": [23, 64], "if": ["near:station"] },
+    { "text": "accountant", "w": 6, "age": [22, 64] },
+    { "text": "software developer", "w": 6, "age": [22, 64] },
+    { "text": "insurance clerk", "w": 5, "age": [21, 64], "if": ["settled:town|settled:village"] },
+    { "text": "engineer", "w": 6, "age": [24, 64] },
+    { "text": "pharmacist", "w": 3, "age": [25, 64] },
+    { "text": "construction worker", "w": 5, "age": [18, 60] },
+    { "text": "forest ranger", "w": 4, "age": [22, 64], "if": ["settled:village|settled:remote"], "not": ["status:tourist"] },
+    { "text": "farmer", "w": 14, "age": [20, 70], "if": ["settled:village|settled:remote"], "not": ["status:tourist|status:commuter"] },
+    { "text": "mountain guide", "w": 6, "age": [25, 64], "if": ["near:peak|near:hut|near:cablecar", "alt:mid|alt:high"], "not": ["status:tourist"] },
+    { "text": "cable car operator", "w": 8, "age": [21, 64], "if": ["near:cablecar"], "not": ["status:tourist"] },
+    { "text": "ski instructor", "w": 5, "age": [19, 60], "if": ["near:cablecar", "alt:mid|alt:high"], "not": ["status:tourist"] },
+    { "text": "boat captain", "w": 6, "age": [28, 64], "if": ["near:ship"], "not": ["status:tourist"] },
+    { "text": "fisher", "w": 4, "age": [22, 75], "if": ["near:lake"], "not": ["status:tourist|status:commuter"] },
+    { "text": "winemaker", "w": 8, "age": [24, 72], "if": ["canton:VD|canton:VS|canton:NE|canton:GE|canton:TI|canton:SH|cover:vines", "alt:low|alt:mid"], "not": ["status:tourist|status:commuter"] },
+    { "text": "cheese maker", "w": 6, "age": [20, 68], "if": ["canton:FR|canton:BE|canton:AI|canton:AR|canton:JU|canton:SG|canton:LU"], "not": ["status:tourist"] },
+    { "text": "watchmaker", "w": 10, "age": [20, 64], "if": ["canton:NE|canton:JU|canton:GE|canton:SO|canton:BE"], "not": ["status:tourist"] },
+    { "text": "laboratory technician", "w": 8, "age": [21, 64], "if": ["canton:BS|canton:BL"] },
+    { "text": "bank clerk", "w": 7, "age": [20, 64], "if": ["canton:ZH|canton:GE|canton:ZG|canton:TI"] },
+    { "text": "hotel receptionist", "w": 7, "age": [19, 64], "if": ["near:cablecar|near:ship|near:castle|near:waterfall"], "not": ["status:tourist"] }
+  ],
+
+  "traits": [
+    { "text": "warm", "w": 8, "kind": "warmth" },
+    { "text": "a little gruff at first", "w": 5, "kind": "warmth" },
+    { "text": "polite and reserved", "w": 7, "kind": "warmth" },
+    { "text": "chatty", "w": 8, "kind": "words" },
+    { "text": "a person of few words", "w": 6, "kind": "words" },
+    { "text": "curious about strangers", "w": 7 },
+    { "text": "proud of the region", "w": 7, "if": ["status:local"] },
+    { "text": "stubborn", "w": 6 },
+    { "text": "dryly funny", "w": 7, "kind": "humour" },
+    { "text": "always joking", "w": 5, "kind": "humour" },
+    { "text": "serious", "w": 4, "kind": "humour" },
+    { "text": "very punctual", "w": 6, "kind": "time" },
+    { "text": "never in a hurry", "w": 6, "kind": "time" },
+    { "text": "thrifty", "w": 5, "kind": "money" },
+    { "text": "generous", "w": 5, "kind": "money" },
+    { "text": "a worrier", "w": 4, "kind": "calm" },
+    { "text": "easygoing", "w": 7, "kind": "calm" },
+    { "text": "competitive", "w": 4 },
+    { "text": "nostalgic", "w": 6, "age": [55, 200] },
+    { "text": "adventurous", "w": 6, "age": [16, 60] },
+    { "text": "forgetful", "w": 3 },
+    { "text": "handy", "w": 4 }
+  ],
+
+  "opinions": [
+    { "text": "a train that is three minutes late is a late train", "w": 8 },
+    { "text": "the best coffee is the one at home", "w": 5 },
+    { "text": "fondue belongs to winter and to nothing else", "w": 6 },
+    { "text": "fondue is good in any season", "w": 5 },
+    { "text": "everybody should learn to swim in a cold lake", "w": 6, "if": ["near:lake"] },
+    { "text": "{lake} is the most beautiful lake in the country", "w": 10, "if": ["status:local"] },
+    { "text": "{peak} looks better from below than from the top", "w": 7 },
+    { "text": "nobody has really been here without seeing {peak}", "w": 7, "if": ["status:local"] },
+    { "text": "{pass} is best crossed early in the morning", "w": 5 },
+    { "text": "walking is faster than waiting for the bus", "w": 6 },
+    { "text": "people drive too fast through {place}", "w": 8, "if": ["status:local"] },
+    { "text": "{place} was quieter twenty years ago", "w": 9, "if": ["status:local"], "age": [40, 200] },
+    { "text": "{place} needs a place for young people to meet", "w": 10, "if": ["status:local"], "age": [16, 27] },
+    { "text": "the new bakery is too expensive for what it is", "w": 7, "if": ["status:local", "settled:town|settled:village"] },
+    { "text": "the recycling point should open earlier", "w": 5, "if": ["status:local"] },
+    { "text": "the cows' bells are music, not noise", "w": 7, "if": ["settled:village|settled:remote"] },
+    { "text": "the church bells ring a little too early", "w": 5, "if": ["near:church"] },
+    { "text": "everything here is expensive, and worth it", "w": 10, "if": ["status:tourist"] },
+    { "text": "the trains here are better than at home", "w": 9, "if": ["status:tourist"] },
+    { "text": "the mountains look unreal, like a painting", "w": 9, "if": ["status:tourist"] },
+    { "text": "the seat by the window is the best thing about commuting", "w": 10, "if": ["status:commuter"] },
+    { "text": "good shoes matter more than good weather", "w": 6, "if": ["near:hut|near:pass|alt:high"] },
+    { "text": "a hut soup tastes better than any restaurant", "w": 7, "if": ["near:hut"] },
+    { "text": "the phone should stay in the pocket at the table", "w": 5, "age": [35, 200] }
+  ],
+
+  "moods": [
+    { "text": "cheerful", "w": 10 },
+    { "text": "relaxed", "w": 9 },
+    { "text": "a bit tired", "w": 5 },
+    { "text": "a bit tired", "w": 8, "if": ["time:night"] },
+    { "text": "in a hurry", "w": 4, "if": ["day:weekday", "time:morning|time:midday"], "not": ["trait:never in a hurry"] },
+    { "text": "thoughtful", "w": 5 },
+    { "text": "slightly grumpy", "w": 4, "not": ["trait:warm"] },
+    { "text": "excited", "w": 4 },
+    { "text": "in a holiday mood", "w": 14, "if": ["status:tourist"] },
+    { "text": "in a festive mood", "w": 16, "if": ["festival:any"] },
+    { "text": "glad the week is over", "w": 5, "if": ["day:weekend"], "age": [16, 64] }
+  ],
+
+  "activities": [
+    { "text": "looking after the hut", "w": 60, "if": ["giver:hut"] },
+    { "text": "airing the blankets of the dormitory", "w": 40, "if": ["giver:hut", "time:morning"] },
+    { "text": "watching the platform clock", "w": 60, "if": ["giver:station"] },
+    { "text": "checking the mooring ropes", "w": 60, "if": ["giver:ship"] },
+    { "text": "seeing to the animals", "w": 60, "if": ["giver:farm"] },
+    { "text": "making hay while it is dry", "w": 60, "if": ["giver:farm", "season:summer", "time:midday|time:afternoon"] },
+    { "text": "turning the cheeses in the cellar", "w": 60, "if": ["giver:senn|giver:dairy"] },
+    { "text": "sorting the day's parcels", "w": 60, "if": ["giver:post"] },
+    { "text": "setting the tables", "w": 60, "if": ["giver:host"] },
+    { "text": "fetching bread for breakfast", "w": 10, "if": ["time:morning", "settled:town|settled:village"], "not": ["giver:any"] },
+    { "text": "waiting for the bus", "w": 8, "if": ["near:bus"], "not": ["time:night", "giver:any"] },
+    { "text": "waiting for a friend at the station", "w": 6, "if": ["near:station"], "not": ["time:night", "giver:any"] },
+    { "text": "on the way to work", "w": 14, "if": ["time:morning", "day:weekday"], "age": [18, 64], "not": ["status:tourist", "giver:any"] },
+    { "text": "on the lunch break", "w": 14, "if": ["time:midday", "day:weekday"], "age": [18, 64], "not": ["status:tourist", "giver:any"] },
+    { "text": "on the way home", "w": 12, "if": ["time:afternoon|time:evening", "day:weekday"], "not": ["status:tourist", "giver:any"] },
+    { "text": "walking off a big lunch", "w": 6, "if": ["time:afternoon"] },
+    { "text": "out for some fresh air", "w": 8 },
+    { "text": "enjoying the sun on a bench", "w": 7, "if": ["season:spring|season:summer|season:autumn", "time:midday|time:afternoon"] },
+    { "text": "stamping the snow off the boots", "w": 6, "if": ["season:winter", "alt:mid|alt:high"] },
+    { "text": "warming both hands on a cup of tea", "w": 5, "if": ["season:winter"] },
+    { "text": "taking an evening stroll", "w": 9, "if": ["time:evening"] },
+    { "text": "unable to sleep and out for a walk", "w": 9, "if": ["time:night"] },
+    { "text": "watching the boats", "w": 8, "if": ["near:lake"], "not": ["time:night"] },
+    { "text": "taking photos of {peak}", "w": 10, "if": ["status:tourist"], "not": ["time:night"] },
+    { "text": "looking for the way to {castle}", "w": 8, "if": ["status:tourist"], "not": ["time:night"] },
+    { "text": "studying the hiking signs", "w": 8, "if": ["near:hut|near:pass|near:cablecar|alt:high"], "not": ["time:night", "giver:any"] }
+  ],
+
+  "goals": [
+    { "text": "be home before dark", "w": 6, "if": ["time:afternoon|time:evening"] },
+    { "text": "buy something nice for dinner", "w": 7, "if": ["settled:town|settled:village"] },
+    { "text": "finally fix the old bicycle", "w": 5, "not": ["status:tourist"] },
+    { "text": "find a birthday present for a grandchild", "w": 7, "age": [60, 200] },
+    { "text": "pass the next exam", "w": 12, "age": [16, 27] },
+    { "text": "save enough for a trip", "w": 5, "age": [16, 40] },
+    { "text": "find people for a game of Jass tonight", "w": 8, "not": ["status:tourist"] },
+    { "text": "walk up to {peak} one more time", "w": 6, "not": ["season:winter"] },
+    { "text": "see the sunrise from {peak}", "w": 7, "if": ["status:tourist"] },
+    { "text": "cross {pass} before the snow comes", "w": 6, "if": ["season:autumn"] },
+    { "text": "get on the first gondola tomorrow", "w": 8, "if": ["near:cablecar", "season:winter"] },
+    { "text": "swim in {lake} today", "w": 8, "if": ["season:summer"] },
+    { "text": "find a good and cheap lunch", "w": 10, "if": ["status:tourist"] },
+    { "text": "bring home a cheese as a souvenir", "w": 8, "if": ["status:tourist"] },
+    { "text": "get the garden ready for spring", "w": 6, "if": ["season:spring"], "not": ["status:tourist"] },
+    { "text": "pick mushrooms before anybody else does", "w": 6, "if": ["season:autumn"] },
+    { "text": "get all the firewood stacked", "w": 6, "if": ["season:autumn", "settled:village|settled:remote"], "not": ["status:tourist"] },
+    { "text": "bake Christmas biscuits this week", "w": 8, "if": ["season:winter"], "not": ["status:tourist"] },
+    { "text": "have a quiet day for once", "w": 6 },
+    { "text": "get the day's work done in good time", "w": 14, "if": ["giver:any"] }
+  ],
+
+  "topics": [
+    { "text": "the weather in the mountains", "w": 8 },
+    { "text": "the local football club", "w": 5, "not": ["status:tourist"] },
+    { "text": "Schwingen, the Swiss wrestling", "w": 5, "if": ["lang:de"] },
+    { "text": "the ice hockey season", "w": 7, "if": ["season:winter|season:autumn"] },
+    { "text": "the ski races", "w": 7, "if": ["season:winter"] },
+    { "text": "how much snow there is this year", "w": 8, "if": ["season:winter", "alt:mid|alt:high"] },
+    { "text": "hiking round {peak}", "w": 8, "not": ["season:winter"] },
+    { "text": "the road over {pass}", "w": 5 },
+    { "text": "the water temperature of {lake}", "w": 8, "if": ["season:summer"] },
+    { "text": "the history of {castle}", "w": 5 },
+    { "text": "the trains from {station}", "w": 6 },
+    { "text": "the neighbours", "w": 6, "if": ["status:local"] },
+    { "text": "life in {place}", "w": 8, "if": ["status:local"] },
+    { "text": "the recipe for a good Rösti", "w": 5, "if": ["lang:de"] },
+    { "text": "papet vaudois with leeks", "w": 7, "if": ["canton:VD"] },
+    { "text": "raclette done the right way", "w": 8, "if": ["canton:VS"] },
+    { "text": "chestnuts and polenta", "w": 8, "if": ["canton:TI", "season:autumn|season:winter"] },
+    { "text": "the grape harvest", "w": 9, "if": ["canton:VD|canton:VS|canton:NE|canton:GE|canton:TI", "season:autumn"] },
+    { "text": "the cows coming down from the alp", "w": 8, "if": ["season:autumn", "settled:village|settled:remote"] },
+    { "text": "chamois and marmots seen on walks", "w": 6, "if": ["alt:mid|alt:high"] },
+    { "text": "the best place for an ice cream", "w": 5, "if": ["season:summer"] },
+    { "text": "how clean everything is", "w": 7, "if": ["status:tourist"] },
+    { "text": "the trip so far", "w": 12, "if": ["status:tourist"] },
+    { "text": "football at the school pitch", "w": 6, "age": [16, 30], "not": ["status:tourist"] },
+    { "text": "the grandchildren", "w": 10, "age": [62, 200] },
+    { "text": "the Fasnacht costumes", "w": 30, "if": ["festival:fasnacht|festival:baslerfasnacht"] },
+    { "text": "the Christmas market", "w": 25, "if": ["festival:christmasmarket|festival:christmas"] },
+    { "text": "the bonfires and fireworks of the First of August", "w": 30, "if": ["festival:august1"] },
+    { "text": "the Schwingen at the Älplerfest", "w": 30, "if": ["festival:aelplerfest"] },
+    { "text": "the burning of the Böögg in Zurich", "w": 30, "if": ["festival:sechselaeuten"] },
+    { "text": "the Escalade and its chocolate cauldron in Geneva", "w": 30, "if": ["festival:escalade"] },
+    { "text": "the onion market in Bern", "w": 30, "if": ["festival:zibelemaerit"] },
+    { "text": "the decorated cows of the Désalpe", "w": 30, "if": ["festival:desalpe"] },
+    { "text": "the concerts of the Montreux Jazz Festival", "w": 30, "if": ["festival:montreuxjazz"] },
+    { "text": "the bells of Chalandamarz", "w": 30, "if": ["festival:chalandamarz"] },
+    { "text": "carved pumpkins", "w": 20, "if": ["festival:halloween"] },
+    { "text": "a strange light seen in the sky", "w": 20, "if": ["festival:ufo"] }
+  ],
+
+  "groups": [
+    {
+      "text": "family", "w": 35, "size": [2, 5], "sameSurname": true,
+      "roles": [
+        { "text": "mother", "female": true, "age": [43, 52] },
+        { "text": "daughter", "female": true, "age": [16, 21] },
+        { "text": "father", "female": false, "age": [44, 56] },
+        { "text": "son", "female": false, "age": [16, 21] },
+        { "text": "grandmother", "female": true, "age": [74, 88] }
+      ],
+      "labels": [{ "text": "a family from {place}", "w": 3, "if": ["status:local"] }, { "text": "a family" }],
+      "topics": [
+        { "text": "what to have for dinner", "w": 6 },
+        { "text": "where to go on the next holiday", "w": 6 },
+        { "text": "the visit to the grandparents", "w": 5 },
+        { "text": "who takes the dog out", "w": 5, "if": ["status:local"] },
+        { "text": "which way leads to {peak}", "w": 6, "if": ["status:tourist"] }
+      ]
+    },
+    {
+      "text": "colleagues", "w": 25, "size": [2, 4], "sameJob": true, "not": ["status:tourist"],
+      "roles": [{ "text": "colleague", "age": [25, 60] }],
+      "labels": [{ "text": "colleagues from the same workplace" }],
+      "topics": [
+        { "text": "the new boss", "w": 6 },
+        { "text": "who covers the weekend shift", "w": 6 },
+        { "text": "the coffee machine at work that is broken again", "w": 6 },
+        { "text": "the staff outing", "w": 5 },
+        { "text": "the Christmas dinner of the firm", "w": 8, "if": ["season:winter"] }
+      ]
+    },
+    {
+      "text": "club", "w": 22, "size": [2, 5], "if": ["status:local"],
+      "roles": [{ "text": "president of the club", "age": [38, 72] }, { "text": "member", "age": [18, 78] }],
+      "labels": [
+        { "text": "the gymnastics club of {place}", "w": 6 },
+        { "text": "the brass band of {place}", "w": 6 },
+        { "text": "the volunteer fire brigade of {place}", "w": 5 },
+        { "text": "the yodelling choir of {place}", "w": 5, "if": ["lang:de"] },
+        { "text": "the ski club of {place}", "w": 6, "if": ["alt:mid|alt:high"] },
+        { "text": "the rowing club of {lake}", "w": 5 },
+        { "text": "the hiking club", "w": 3 }
+      ],
+      "topics": [
+        { "text": "the annual meeting of the club", "w": 6 },
+        { "text": "the club's summer party", "w": 6, "if": ["season:spring|season:summer"] },
+        { "text": "the lack of young members", "w": 6 },
+        { "text": "the next practice", "w": 6 }
+      ]
+    },
+    {
+      "text": "regulars", "w": 18, "size": [2, 4], "if": ["status:local", "settled:town|settled:village"],
+      "roles": [{ "text": "regular", "age": [45, 82] }],
+      "labels": [{ "text": "the regulars' table of the Beiz in {place}", "w": 5 }, { "text": "the regulars of the village Beiz" }],
+      "topics": [
+        { "text": "yesterday's game of Jass", "w": 8 },
+        { "text": "the price of a beer", "w": 6 },
+        { "text": "what the municipality is building now", "w": 7 },
+        { "text": "how winters used to be", "w": 5 }
+      ]
+    },
+    {
+      "text": "friends", "w": 25, "size": [2, 4],
+      "roles": [{ "text": "friend", "age": [20, 34] }],
+      "labels": [{ "text": "a group of friends" }, { "text": "old friends from school", "if": ["status:local"] }]
+    },
+    {
+      "text": "hikers", "w": 25, "size": [2, 5], "if": ["near:hut|near:pass|near:cablecar|alt:high"],
+      "roles": [{ "text": "hiking companion", "age": [24, 70] }],
+      "labels": [{ "text": "a group of hikers" }],
+      "topics": [
+        { "text": "the way up to {peak}", "w": 8 },
+        { "text": "whose rucksack is the heaviest", "w": 6 },
+        { "text": "whether the weather will hold", "w": 7 },
+        { "text": "sore feet", "w": 5 }
+      ]
+    }
+  ]
+}
