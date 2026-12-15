@@ -20,7 +20,7 @@ public static partial class SignalTestRegion
     /// The parclo's two terminals (the street's only lights: the exit's T), where its loops leave the street (free, before the
     /// terminal from the bridge) and where its right-turn entrances do (free, before the terminal from outside), m from the axis.
     /// </summary>
-    public const double TerminalX = 200, LoopX = 95, RightTurnX = 300;
+    public const double TerminalX = 230, LoopX = 91, RightTurnX = 330;
     /// <summary>Perly's south-west km tile here, and the real one it comes from (the place moves by whole km: tiles keep their coordinates).</summary>
     public const int PerlyTileE = 2910, PerlyTileN = 1316, PerlyRealE = 2496, PerlyRealN = 1112;
     /// <summary>Where the A1 leaves Perly east (real LV95): its two carriageways' ends on the place's edge, out-bound and in-bound, and its heading in.</summary>
@@ -185,32 +185,44 @@ public static partial class SignalTestRegion
             lines.Add(Line(id, cls, Hls, Bund, at, "motorway_link", Divided: true, OneWay: "1", Rows: rows, Rise: r));
         }
         (double X, double Y)[] Turned(IEnumerable<(double X, double Y)> pts) => [.. pts.Select(p => (-p.X, -p.Y))];   // half round
+        // a line from a point at a heading (degrees, east 0, north 90): arcs (radius, turn in degrees, clockwise negative) in 4 degree
+        // steps, a turn of 0 a straight of that length
+        static List<(double X, double Y)> Curve((double X, double Y) from, double headingDeg, params (double R, double TurnDeg)[] parts)
+        {
+            var pts = new List<(double X, double Y)> { from };
+            double x = from.X, y = from.Y, h = headingDeg * Math.PI / 180;
+            foreach (var (r, turnDeg) in parts)
+            {
+                if (turnDeg == 0) { x += r * Math.Cos(h); y += r * Math.Sin(h); pts.Add((x, y)); continue; }
+                int n = Math.Max(1, (int)(Math.Abs(turnDeg) / 4));
+                double d = turnDeg * Math.PI / 180 / n;
+                for (int i = 0; i < n; i++)
+                {
+                    double step = 2 * r * Math.Sin(Math.Abs(d) / 2), mid = h + d / 2;   // the chord
+                    x += step * Math.Cos(mid); y += step * Math.Sin(mid); h += d;
+                    pts.Add((x, y));
+                }
+            }
+            return pts;
+        }
+        static double Length(List<(double X, double Y)> pts) =>
+            pts.Zip(pts.Skip(1), (a, b) => Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y))).Sum();
         // SE quadrant, east terminal's stem: the northbound exit from its node 500 m south (swissTLM3D's node is the physical nose,
         // the ramp already 10-15 degrees off there) up outside the loop to the terminal, the only arm there with a turn
-        (double X, double Y)[] exitSE = [(half, -500), (12, -450), (28, -400), (55, -330), (110, -250), (165, -175), (198, -100), (206, -45), (tx, 0)];
-        // the loop: the eastbound street's right turn off it at lx (free, before the terminal), a 45 m radius south onto a 50 m
-        // ring, round it clockwise to head north 40 m from the axis, under the deck, closing on the northbound carriageway past the
-        // street; graded to the motorway's level at the ring's end
-        const double slipR = 45, ringR = 50, ringCx = lx - 5, ringCy = -80;
-        var loopSE = new List<(double X, double Y)>();
-        for (int i = 0; i <= 6; i++)
-        {
-            double a = Math.PI / 2 * i / 6;   // centre (lx, -slipR): from heading east to heading south
-            loopSE.Add((lx + slipR * Math.Sin(a), -slipR + slipR * Math.Cos(a)));
-        }
-        for (int i = 0; i <= 18; i++)
-        {
-            double a = Math.PI * i / 18;      // centre (ringCx, ringCy), clockwise from its east point through its south one
-            var p = (ringCx + ringR * Math.Cos(a), ringCy - ringR * Math.Sin(a));
-            if (i > 0 || Dist(P(p.Item1, p.Item2), P(loopSE[^1].X, loopSE[^1].Y)) > 1) loopSE.Add(p);
-        }
-        loopSE.AddRange([(ringCx - ringR - 1, -35), (ringCx - ringR - 3, 0), (30, 40), (22, 80), (10, 120), (half, loopMerge)]);
-        double loopGraded = slipR * Math.PI / 2 + Math.Abs(ringCy + slipR) + Math.PI * ringR;
+        (double X, double Y)[] exitSE = [(half, -500), (12, -450), (28, -400), (60, -330), (120, -260), (185, -195), (222, -120), (234, -50), (tx, 0)];
+        // the loop: the eastbound street's right turn off it at lx (free, before the terminal), peeling off at 12 degrees, a 120 m
+        // curve tightening onto a 65 m ring, round it clockwise to head north 40 m from the axis (#2381: lx is where that lands),
+        // under the deck, closing on the northbound carriageway past the street; graded to the motorway's level at the ring's end
+        var loopSE = Curve((lx, 0), -12, (120, -33), (65, -225));
+        double loopGraded = Length(loopSE);
+        loopSE.AddRange([(39, -35), (37, 0), (30, 40), (22, 80), (10, 120), (half, loopMerge)]);
         // NE: the westbound street's right turn north, leaving it east of the terminal, onto the northbound carriageway
-        (double X, double Y)[] rightNE = [(rx, 0), (rx - 15, 40), (rx - 55, 120), (160, 220), (90, 320), (40, 400), (12, 450), (half, 500)];
+        // (#2381: peeling off at 12 degrees on a 150 m curve, straight, then a 350 m curve onto the carriageway 10 degrees off it)
+        var rightNE = Curve((rx, 0), 168, (150, -47), (362, 0), (350, -21));
+        rightNE[^1] = (half, 500);
         Ramp("XSE", "Ausfahrt", exitSE, exit: true);
         Ramp("LSE", "Einfahrt", [.. loopSE], exit: false, graded: loopGraded);
-        Ramp("ENE", "Einfahrt", rightNE, exit: false);
+        Ramp("ENE", "Einfahrt", [.. rightNE], exit: false);
         // the west side: the same turned half round (the southbound exit and the westbound street's loop at the west terminal, the
         // eastbound street's right turn south)
         Ramp("XNW", "Ausfahrt", Turned(exitSE), exit: true);

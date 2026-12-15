@@ -94,10 +94,12 @@ the network's 8 tiles (`IsRegionTile`; the design's `area.omit` leaves out the r
 - **Parclo A4** (`ParcloE` 2912500, `ParcloN` 1319300; `--at 2912500,1319300`): the gantries' motorway (#1189) carries on
   south. A 2+2 cantonal street crosses it on a 7 m bridge (`structure: Bruecke`, `rise`), its approaches and the ramps' ends on
   embankments the compiler lays into the ground (`DesignTerrain`, `roadgen-design-model`). Only the exits meet lights (#2372, as
-  Ontario's A4): two lit T terminals 200 m out (J25 east, J26 west) where the exit arrives in two lanes (`left|right`) and the
-  street goes straight through, both ways. Everything leaving the street is free and leaves it before the terminal: the loop
-  (the street's left onto the motorway) 95 m out, a right turn off the lane beside the kerb onto a 50 m ring and under the
-  deck; the diagonal right-turn entrance 300 m out. Ramps meet the carriageways 500 m from the street, the loops 160 m past it.
+  Ontario's A4): two lit T terminals 230 m out (J25 east, J26 west) where the exit arrives in two lanes (`left|right`) and the
+  street goes straight through, both ways. Everything leaving the street is free and leaves it before the terminal, peeling
+  off at 12 degrees on natural curves (#2381, drawn from arcs by `Curve`): the loop (the street's left onto the motorway) 91 m
+  out off the lane beside the kerb, a 120 m curve tightening onto a 65 m ring and under the deck; the diagonal right-turn
+  entrance 330 m out, a 150 m curve, a straight and a 350 m curve onto the carriageway. Ramps meet the carriageways 500 m
+  from the street, the loops 160 m past it.
 - **Drawn as swissTLM3D draws**: the carriageways 2.3 m apart (`TlmHalfSeparation`; the cross-section planner spreads them),
   meeting the gantry stub's 24 m over 150 m; a ramp's node is the physical nose, the ramp already 10-15 degrees off there.
   Drawn gentler, its end stayed inside the carriageway after the spread and `RampPlanner` gave it no added lane ("no room").
