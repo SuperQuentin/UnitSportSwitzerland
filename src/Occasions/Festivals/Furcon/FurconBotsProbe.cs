@@ -295,7 +295,9 @@ public partial class FurconBotsProbe : ChatProbe
             foreach (var body in node.FindChildren("*", "CollisionObject3D", true, false).OfType<CollisionObject3D>()) { body.CollisionLayer = 0; body.CollisionMask = 0; }
             FurconStage.AddTo(holder, hotel);
             var room = st.Room;
-            holder.AddChild(new OmniLight3D { Position = new Vector3((room.X0 + room.X1) / 2, fy + hotel.StoreyHeight - 0.6f, (room.Z0 + room.Z1) / 2), OmniRange = 26, LightEnergy = 1.2f, ShadowEnabled = false });
+            holder.AddChild(new OmniLight3D { Position = new Vector3((room.X0 + room.X1) / 2, fy + hotel.StoreyHeight - 0.6f, (room.Z0 + room.Z1) / 2), OmniRange = 26, LightEnergy = (float)CmdDouble("--plight", 1.2), ShadowEnabled = false });   // --plight: a brighter picture, not a brighter game
+            if (CmdArgs.Value("--pambient") is { } amb)   // a brighter picture: this probe's own ambient light, the game's lighting is untouched
+                holder.AddChild(new WorldEnvironment { Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0.1f, 0.1f, 0.12f), AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = Colors.White, AmbientLightEnergy = float.Parse(amb, System.Globalization.CultureInfo.InvariantCulture) } });
             OccasionManager.Instance!.OverrideDate(new DateOnly(2027, 10, 28));
             await Until(() => svc.Running?.Day == 2, 20);
             svc.Hour = () => CmdDouble("--phour", 21.5);
