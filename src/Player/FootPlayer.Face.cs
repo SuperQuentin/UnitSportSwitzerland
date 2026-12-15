@@ -104,6 +104,9 @@ public partial class FootPlayer
         // a selfie: into the phone's lens
         if (PhoneState == PhoneSelfieState && _phoneModel is { Visible: true } phone)
             look = phone.GlobalTransform * Phone.PhoneModel.LensPoint;
+        // a suit's wearer reading an open phone looks down at it (#2178)
+        if (PhoneState is PhoneOpenState && !string.IsNullOrEmpty(FursuitCode) && _phoneModel is { Visible: true } open)
+            look = open.GlobalTransform * Phone.PhoneModel.InnerScreenCentre;
         // a held face beats the dance's face to the music (#2168): a dance with a smug face
         if (!HeldFaces.HeldShows(Down == 1, Downed, HeldExpression) && DanceFaceNow() is { } face)
         {
