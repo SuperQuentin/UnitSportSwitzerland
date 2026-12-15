@@ -33,9 +33,10 @@ public partial class FurconService
     public const int DenClaim = 1, DenFree = 2, DenPut = 3, DenTake = 4, DenBuy = 5, DenBuyStall = 6, DenReprice = 7;
 
     private DenKeeper? _den;
+    private readonly bool _denTrace = OS.GetCmdlineUserArgs().Contains("--furcondealersroom");
     private readonly Dictionary<string, List<ConSpot>> _spots = new(StringComparer.Ordinal);
     private readonly Dictionary<long, (double Window, int Count)> _denRate = [];
-    private readonly HashSet<long> _denSeen = [];
+    private readonly HashSet<long> _denSeen = [], _denLoaded = [];
     private bool _denWasOpen;
     private int _denNonce;
 
@@ -73,8 +74,9 @@ public partial class FurconService
     /// <summary>Check only: puts Batzen in a peer's festival wallet without earning them (the real way in is <see cref="FestivalService.Award"/>, which is capped).</summary>
     public int CheckGrantBatzen(long peer, int n)
     {
-        if (WalletOf(peer) is not { } w) return 0;
+        if (WalletOf(peer) is not { } w) { GD.Print($"[furcon] check Batzen: peer {peer} has no wallet yet"); return 0; }
         w.Batzen += n;
+        GD.Print($"[furcon] check Batzen: peer {peer} +{n} ({w.Batzen})");
         _adventure.Touch(peer, FestivalBook.Section);
         return w.Batzen;
     }
@@ -114,7 +116,7 @@ public partial class FurconService
     /// <summary>Whether a peer stands in the dealers' hall within <see cref="DenRules.Reach"/> of a table or stall spot (<paramref name="place"/>, <c>table-N</c> or <c>stall-N</c>).</summary>
     private bool NearSpot(long peer, string place)
     {
-        if (FurconInteriors.Where(peer) is not { } at || at.Room.Type != RoomType.DealersHall) return false;
+        if (FurconInteriors.Where(peer) is not { } at || at.Room.Type != RoomType.DealersHall) { if (_denTrace) GD.Print($"[furcon] den: peer {peer} is not in the dealers' hall ({FurconInteriors.Where(peer)?.Room.Type.ToString() ?? "nowhere"})"); return false; }
         foreach (var s in SpotsOf(at.Layout))
             if (s.Place == place && s.Floor == at.Floor)
                 return new Vector2(s.X - at.Local.X, s.Z - at.Local.Z).LengthSquared() <= DenRules.Reach * DenRules.Reach;
@@ -253,6 +255,7 @@ public partial class FurconService
         foreach (long peer in _adventure.Peers.ToArray())
         {
             if (peer <= 0 || !_adventure.Active(peer) || _adventure.Progress(peer) is null) continue;
+            if (_networked && !_denLoaded.Contains(peer)) continue;   // a joining peer's progress is provisional until its identity is loaded
             present.Add(peer);
             if (!_denSeen.Add(peer)) continue;
             if (TestBatzen > 0) CheckGrantBatzen(peer, TestBatzen);
@@ -264,6 +267,7 @@ public partial class FurconService
             changed = true;
         }
         _denSeen.RemoveWhere(p => !present.Contains(p));
+        _denLoaded.RemoveWhere(p => !_adventure.Active(p));
         bool open = Running != null && DenOpen;
         if (keeper.Sweep()) changed = true;
         if (keeper.Out.Count > 0) { DrainDen(0, 0); changed = true; }

@@ -164,6 +164,8 @@ public partial class FurconService : Node
 
     private void OnLoaded(long peer)
     {
+        _denLoaded.Add(peer);
+        _denSeen.Remove(peer);
         if (_networked) { SendTo(peer); SendContestTo(peer); SendShowTo(peer); SendDenTo(peer); SendMeetsTo(peer); }
     }
 

@@ -176,8 +176,12 @@ public partial class FurconDealersNetProbe : ChatProbe
         var far = await Ask(svc, FurconService.DenBuyStall, 0, (int)ItemId.ConShirt, 30);
         Expect(!far.Ok, $"a shirt is not bought from the table ({far.Text})");
         var (sx, sz) = WorldOf(FurconPlace.Stall(0));
-        StandAtWorld(sx, sz + 1.0f);
-        await Seconds(1.0);
+        var sp = SpotOf(FurconPlace.Stall(0));
+        var room = _hotel.Floors[sp.Floor].Rooms.First(r => r.Type == RoomType.DealersHall);
+        // a metre towards the hall's middle: the stall stands against a wall
+        float dx = (room.X0 + room.X1) / 2 - sp.X, dz = (room.Z0 + room.Z1) / 2 - sp.Z, len = Mathf.Max(0.01f, Mathf.Sqrt(dx * dx + dz * dz));
+        StandAtWorld(sx + dx / len, sz + dz / len);
+        await Seconds(2.0);
         var shirt = await Ask(svc, FurconService.DenBuyStall, 0, (int)ItemId.ConShirt, 30);
         Expect(shirt.Ok, $"the shirt is bought at the stall ({shirt.Text})");
         Expect(await Until(() => svc.DenBatzen == StartBatzen - 24 - 30 && CountOf(ItemId.ConShirt) == 1, 20), $"{svc.DenBatzen} Batzen left, a shirt in the pack");

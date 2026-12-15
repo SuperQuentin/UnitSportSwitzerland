@@ -1982,3 +1982,15 @@ Real hotel at Reuti on `X:/UnitSportSwitzerland/terrain_chunks` with `--frame fl
 - [ ] Sign up with a friend: after about 40 s the order is fixed, each gets 45 s with a spotlight and music (the rat beat; silent without that CD), the HUD names the dancer and the time; E cheers once per turn; the results card shows places and the top three get a rosette and Batzen.
 - [ ] Puppet show: the curtain opens, Murmel and Zottel move and speak (babble plus the subtitle at the bottom), and the stamp comes at the end. Check the puppets are not mirrored and the booth is not cut by the ceiling.
 - [ ] Parties (Thursday 21:00, Saturday 21:00): the beams sweep in colour, the ball turns, the room's music lets you dance with the ordinary dance key; the fireworks after 02:00 on Sunday launch near the hotel.
+
+## Furcon dealers' den and meets (#2342, phase 5)
+
+Real hotel at Reuti on `X:/UnitSportSwitzerland/terrain_chunks` with `--frame flat`; `--furcon --date 2027-10-28 --festivalhour 15` (Thursday 15:00, a Halloween edition) or `2027-10-30` at 14:00. Two players on a server make the table checks.
+
+- [ ] The dealers' hall (ground floor, behind the lobby): five stalls with a teal board and wares on the counter (the sixth to eighth desks are empty), eight tables. Does it look like a hall, at real size, with the walls and the light of the real room? Is the Halloween corner (shirts) only there on a Halloween date?
+- [ ] E at stall 1 buys a con shirt for 30 Batzen; the shirt can be worn from the pack (Top slot) and shows a teal tee with a print. The badge, print and plush are in the pack and held in the hand.
+- [ ] Outside the programme's den hours (Thursday 14:00-18:00, Saturday 13:00-18:00) the list says "Closed" and E does nothing.
+- [ ] E at a free table claims it (one each); with an item in the hand E puts one on it at the price shown; Use steps the price; empty-handed E takes the last line back, and with nothing left it gives the table up. The pack always ends up with every item again.
+- [ ] A second player buys from the table: the Batzen move from one to the other, the goods arrive, the seller is told. Try a price that changed between look and buy, two buyers at once, buying with a full pack (the goods fall at the feet), and buying from yourself.
+- [ ] Leave the hotel (or log out) with goods on the table, come back later: the goods are in the pack again. Let the den close with goods on a table: same.
+- [ ] The meet board in the Journal (Festival page, under the programme): open a meet (who or what, where, when), the other player sees and joins it, Cancel works; only six at once, one each. With a pad and in VR the buttons and the three lists can be reached.

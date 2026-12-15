@@ -243,3 +243,36 @@ The ballroom's main stage (`FurconPlace.Stage`), the Saturday dance contest, the
 - **Gaps**: the server's ballroom for checks is synthetic (the dedicated server builds no interiors); no NPC crowd; no VR gesture for the cheer; a bot dancer needs its own intent to dance;
   the fireworks start from the hotel's point; the contest and show were not seen in real size on the real hotel plan (`tests/TO-TEST-BY-HUMAN.md`).
 
+
+## Dealers and meets (phase 5)
+
+- **Who owns what (read first)**: **Batzen are the server's** (the festival wallet in the player's progress, `FestivalBook`; `FestivalRules.Spend` takes only held ones, `Earned`, the cap counter, is not touched by a
+  sale); **a player's items are the client's** (`user://inventory*.json`; the server can neither see nor take one). A table sale therefore cannot be one server step over both, so the design is **escrow**: the seller's
+  client takes the item from its own pack and asks the server to list it (`DenPut`); the server holds the goods on the table (`DenKeeper`) and in a persisted ledger (`FurconBook.Held`, progress section `furcon`);
+  a refused listing is answered with the request's number and **the client puts the item back itself** (the server never grants for a refusal: that would let a modified client mint items). Goods come back by the
+  server's item grant when a line is taken back, the table given up, the den closes, the owner leaves; a ledger entry for a player not on a table is returned when their progress loads (a restart, a reconnect).
+  A **purchase** is one synchronous server step over what the server owns: quantity, table claimed, den open, not your own, both adventuring, buyer near, line exists, **the price the buyer saw equals the price now**,
+  stock, wallets, the long total, buyer's funds, seller's room (no overflow), ledger; then Batzen buyer to seller and the item granted to the buyer. Accepted limits: a modified client can list an item it does
+  not hold; a crash between the client's removal and the server's accept loses that item; per-item data (photos) cannot be listed.
+- **Pure rules** (`FurconDenRules.cs`, `FurconMeetRules.cs`, linked in the unit project): `DenGoods` (the five stalls), `DenRules` (hours, price 1-500, 6 lines of up to 20, reach, price ladder, `BuyFromStall`),
+  `DenKeeper` over `IDenWorld` (claim, put, reprice, take, free, buy, sweep, drop, return held), `FurconBook`, `MeetRules` (14 themes, 12 places, starts now/+1/+2/+3 h, 15 real minutes, 6 open, 8 going), `MeetBoard`.
+  `FurconDenTests`: 45 cases, among them a **conservation property test** (random claims, listings, buys, price changes, take-backs, disconnects, closings and restarts over five players; Batzen constant, every
+  unit in a pack or on the ledger, a table equals its owner's ledger, one table each).
+- **Server** (`FurconService.Den.cs`, `.Meets.cs`, ticked from `InsideStep`): `ServeDen(peer, op, a, b, c, d, out text)` for all den requests (`DenClaim`, `DenFree`, `DenPut`, `DenTake`, `DenBuy`, `DenBuyStall`,
+  `DenReprice`), rate limited to 8 a second; `ServeOpenMeet / ServeJoinMeet / ServeLeaveMeet / ServeCancelMeet`; `DenStep` (once a second: first sight of a peer returns what the den held for them, the den closing or
+  an owner leaving clears the tables, meets expire). **Wire (protocol 108)**: `AskDenRpc` (one op-coded request with a nonce), `TellDenResult` (nonce, ok, text, the peer's Batzen), `TellDen` (the tables and
+  lines, one message a change and peer, with the peer's own table and Batzen), `AskMeetRpc`, `TellMeets` (the board with that peer's own flags). No text from a player travels: every choice is an index.
+- **Stalls**: stall 1 con shirts (30 Batzen), 2 badges (6), 3 art prints (15), 4 marmot plush (20), 5 the Halloween corner (Halloween shirt, 30, only on a Halloween edition); stalls 6-8 are empty desks. New
+  items `ConShirt` 534, `ConBadge` 535, `ArtPrint` 536, `HalloweenShirt` 538 (the plush is the arcade's existing `PlushMarmot`); the shirts are garments (`GarmentStyle.Convention`, Top codes 28 and 29, kept out
+  of loot pools), the badge and the print keepsakes held in the hand (`FurconDenModels.AppendWare`). Models in the viewer under "Furcon": the dealer's stall and the folded shirts.
+- **Client**: `FurconDenDress` (a child of the hotel's interior node via `InteriorNode.AddCon`: stall boards and wares, a card and the goods on each claimed table, rebuilt only when a table's lines change) and
+  `FurconDen` (a `CanvasLayer`: at a stall E buys; at a free table E claims; at someone's table E buys the line picked and Use steps the line; at your own table E puts the item in your hand on it at the price picked
+  (Use steps a ladder 1, 2, 3, 5 ... 200), empty-handed E takes the newest line back and with none left gives the table up; a glass panel with the lines and your Batzen). A pack-room check before a buy, the
+  pack's own removal and restore on a refusal. The **meet board** is in the Journal's Festival page under the programme (`FurconJournal.AddMeets`: Join / Leave, the form, Cancel my meet) so a mouse, a pad
+  and a VR hand all reach it; `MeetsChanged` rebuilds the page. Rows in `xr/vr-action-map` and `bots/bot-capability-map`. **InviteService was not used** (one-shot asks, no list to look at).
+- **Checks**: `FurconDenTests` (tier 0); `--furcondealers` (quick, fixture: a synthetic hotel built as the real interior node, the client's own E and list through `FurconDen.LocateOverride`: closed hours, stalls,
+  the Halloween corner, a claim, a listing, take-back, give-up, a refused listing returned, the meet board with a bot, the table cleared at closing time; with `--furconphoto` in a window it also writes
+  `test_output/furcon/den_stalls.png` and `den_table.png`); `tools/furcondealersnetcheck.sh` (net: a server with `--furcondealersroom`, a synthetic hall round the origin and 100 check Batzen a peer; A sells and B
+  buys: a stale price refused, the new price taken, the last unit, a third buy refused, A cannot buy from A, wallets and packs agree, a stall, a meet opened by one and joined by the other).
+- **Gaps**: the dealers are not bodies (no NPC dealer figure or idle); bots browse and join meets but never trade or propose; one unit per press; the net check's hall is synthetic (the dedicated server builds no
+  interiors); a meet does not start anything at its place (it is a notice board); real-size look of the hall is in `tests/TO-TEST-BY-HUMAN.md`.
