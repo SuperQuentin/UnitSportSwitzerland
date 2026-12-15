@@ -19,11 +19,11 @@ Code: `src/Npc/Model/` (plain C#, tier 0: `NpcModelTests`, against a small serve
 | `http(s)://...` | That server, for tests; `/v1` is added to a bare host. `npcModelName` names the model for Ollama and vLLM |
 | `off` | None. Test runs are always on it (`GameSettings.TestProfile`) |
 
-The model's port stays on the server's own machine: never open it to players.
+The model's port stays on the server's own machine: never open it to players. The Linux server has no GPU (Dec 15 2026): expect 5 s or more a turn there, one at a time (`model-eval`, CPU column).
 
 ## `local`
 
-**The game ships no llama-server.** Raon-1 nano needs KRAFTON's fork (`model-eval`), and whether to build it for Windows is the owner's open decision. Started by the first request on a free port of `127.0.0.1`, 4 slots of 4096 tokens, stopped with the game (`Main._ExitTree`). While it loads, requests time out and the written lines speak; a program that stops is not started again that session. Not handled: a game that crashes leaves its llama-server running (a Windows job object would end it).
+**The game ships no llama-server yet.** Raon-1 nano needs KRAFTON's fork (`model-eval`), and the owner decided to build it for Windows and ship it (Dec 15 2026): not done yet. Started by the first request on a free port of `127.0.0.1`, 4 slots of 4096 tokens, stopped with the game (`Main._ExitTree`). While it loads, requests time out and the written lines speak; a program that stops is not started again that session. Not handled: a game that crashes leaves its llama-server running (a Windows job object would end it).
 
 ## Measured with the real model (Dec 15 2026, RTX 2080 Ti, the Docker image, 4 slots)
 

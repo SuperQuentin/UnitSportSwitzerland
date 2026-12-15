@@ -53,8 +53,8 @@ jam on the game's A2.
 ### Model connection (#2344)
 
 `INpcModel`: one OpenAI-compatible HTTP client for llama.cpp server, Ollama and vLLM. A setting picks
-`local` (the game starts a llama-server whose path is in the settings; none is bundled until the owner
-decides on shipping KRAFTON's fork), `server` (the Linux server's: clients never reach the model, the
+`local` (the game starts a llama-server whose path is in the settings; our own Windows build of KRAFTON's
+fork will ship with the game, owner, Dec 15 2026; not built yet), `server` (the Linux server's: clients never reach the model, the
 game server sends the lines) or a URL (the test machine). Every request carries a JSON schema, a timeout and a
 cancellation; replies stream. No model, a timeout or a bad reply: the written lines (`ErrandLines`).
 
@@ -130,6 +130,10 @@ by side.
 - **Raon-1 is tuned for Korean.** German, French and Italian quality is unknown until step 1.
 - **Speed without a GPU**: nine replies at once may not feel instant on a CPU; the packs and the written
   lines cover it.
+- **The Linux server has no GPU** (a small-form-factor desktop, owner, Dec 15 2026). On a desktop CPU with 6 threads one
+  turn took 5 s and three at once 10 s (`npc/model-eval`); the server itself is not measured. So step 3 cannot count on it
+  for three replies at once: live talk belongs on players' GPUs, the server writes packs ahead of time.
+- **Raon-1 mini** is to be tested before step 3 (owner, Dec 15 2026).
 - **Small models make things up**: hence facts in, a checker out, and a source named.
 - **Neighbourhood figures**: income and crime are mostly published per municipality; finer data exists
   only for some cities.
