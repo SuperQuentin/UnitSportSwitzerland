@@ -591,6 +591,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
             festivals.PartyOf = rewards.PartyOf;
             festivals.Start = () => SpawnPoint.ParseTarget();
             Occasions.Festivals.SteinService.Create(festivals, adventure, server: true, networked: true);   // Steinstossen (#1269 part 3)
+            Occasions.Festivals.Furcon.FurconService.Create(festivals, adventure, server: true, networked: true);   // the furry convention's programme (#2342)
             // climbs higher than the stamina rules allow, logged (#1225): no correction
             AddChild(new Net.StaminaWatch(_players!, _chat.NameOfPeer));
             AddTogether(adventure);   // #1266, ServerWorld.Together.cs

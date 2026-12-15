@@ -317,6 +317,7 @@ public partial class AdventureService : Node
         : Occasions.Festivals.Desalpe.DesalpeCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/desalpecheck")
         : Occasions.Festivals.Zibelemaerit.ZibeleCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/zibelecheck")
         : Occasions.Festivals.MontreuxJazz.JazzCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/montreuxcheck")
+        : Occasions.Festivals.Furcon.FurconCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/furconcheck")
         : Occasions.Festivals.Escalade.EscaladeCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/escaladecheck")
         : Occasions.Festivals.Fasnacht.FasnachtCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/fasnachtcheck")
         : Occasions.Festivals.August1.August1Check.Requested ? ProjectSettings.GlobalizePath("res://test_output/august1check")

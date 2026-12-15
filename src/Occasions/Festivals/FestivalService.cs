@@ -151,6 +151,8 @@ public partial class FestivalService : Node
                 FestivalCatalog.Register(jazz with { Sites = [new FestivalSite("the test field", e, n, 120)] });
             if (FestivalCatalog.Get(FestivalCatalog.August1Id) is { } august1)
                 FestivalCatalog.Register(august1 with { Sites = [new FestivalSite("the test field", e, n, 120)] });
+            if (FestivalCatalog.Get(FestivalCatalog.FurconId) is { } furcon)   // the convention's programme and props (#2342, --furconcheck)
+                FestivalCatalog.Register(furcon with { Sites = [new FestivalSite("the test field", e, n, Furcon.FurconPlaces.RadiusM)] });
         }
         // a check's sky: --august1hour 22.5 holds the server's game hour (a dedicated server without a sky reads noon)
         // the same for any festival's evening (--festivalhour 21.5): the jazz night's set plays 20:30 to 23:30

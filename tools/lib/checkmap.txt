@@ -1368,6 +1368,10 @@ src/Concert/JazzSet quick  --concertcheck --systems ui
 src/Concert/JazzInstruments quick  --concertcheck --systems ui
 src/Occasions/Festivals/MontreuxJazz/ net    tools/montreuxnetcheck.sh
 src/Occasions/Festivals/FestivalService.MontreuxJazz net    tools/montreuxnetcheck.sh
+# #2342: the furry convention: its def and programme clock, the place registry, the HUD line, the site props, the Journal and travel
+src/Occasions/Festivals/Furcon/ quick  --furconcheck --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/FestivalCatalog.Furcon quick  --furconcheck --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/FestivalPage quick  --furconcheck --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
 tools/montreuxnetcheck.sh    net    tools/montreuxnetcheck.sh
 
 # #1429: the regression net before a coordinate or rendering change (docs/notes/general/regression-net.md)

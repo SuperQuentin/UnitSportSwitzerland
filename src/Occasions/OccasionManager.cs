@@ -120,6 +120,8 @@ public partial class OccasionManager : Node
         _config = OccasionConfig.Load();
         ParseCommandLine(CmdArgs.All);
         foreach (string id in WorldStarted) _started.Add(id);
+        // --furcon (#2342): the convention on whatever the date, beside what the calendar runs (Halloween too, in its window)
+        if (CmdArgs.Has("--furcon")) _started.Add(Festivals.FestivalCatalog.FurconId);
         GameSettings.Changed += OnSettingsChanged;
         EvaluateAuthority(force: true);
 

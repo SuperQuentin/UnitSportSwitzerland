@@ -39,6 +39,7 @@ public partial class FestivalPage : Control
             f.BoardChanged += OnBoard;
             f.Converted += OnConverted;
         }
+        if (Furcon.FurconService.Instance is { } con) con.Changed += Build;   // the convention's now / next (#2342)
         if (AdventureService.Instance is { } a) a.SectionChanged += OnSection;
         Build();
         _scroll.CallDeferred(Control.MethodName.GrabFocus);
@@ -52,6 +53,7 @@ public partial class FestivalPage : Control
             f.BoardChanged -= OnBoard;
             f.Converted -= OnConverted;
         }
+        if (Furcon.FurconService.Instance is { } con) con.Changed -= Build;
         if (AdventureService.Instance is { } a) a.SectionChanged -= OnSection;
     }
 
@@ -106,6 +108,9 @@ public partial class FestivalPage : Control
         }
         if (def.Show != ClosingShow.None)
             Line($"Day {run.Length} evening · closing show: {Show(def.Show)}", run.Day >= run.Length ? UiTheme.Good : UiTheme.TextDim, card);
+        // the furry convention (#2342): travel there, and today's programme with what runs now and next
+        if (string.Equals(run.Id, FestivalCatalog.FurconId, StringComparison.OrdinalIgnoreCase))
+            Furcon.FurconJournal.Add(card, run, (text, color) => Line(text, color, card), Lines);
 
         card.AddChild(UiKit.Section("Party score"));
         Lines.Add("-- Party score");
