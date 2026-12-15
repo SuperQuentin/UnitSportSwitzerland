@@ -71,9 +71,11 @@ public partial class ChunkNode : Node3D
     // 30 ms of packing and upload - and none of it needs the scene tree. Godot's
     // RenderingServer is thread-safe (calls from other threads are queued), so the build
     // worker creates the resource and the main thread only assigns it to a MeshInstance3D.
+    // Not the headless dummy renderer's mesh store: each helper takes the RenderGate (#2274).
 
     public static ArrayMesh ToArrayMesh(TerrainMeshBuilder.MeshData data, Material material)
     {
+        using var gate = Core.RenderGate.Hold();   // a headless run's mesh store, one thread at a time (#2274)
         // disposed on return: AddSurfaceFromArrays has copied the data into the RenderingServer,
         // and the packed native copies inside this Array are tens of MB per tile that would
         // otherwise wait for a finalizer
@@ -91,6 +93,7 @@ public partial class ChunkNode : Node3D
     public static ArrayMesh ToArrayMesh(RoadMeshBuilder.MeshData data, Material material,
         RoadMeshBuilder.MeshData? paint = null, Earth.LeafPattern? pattern = null)
     {
+        using var gate = Core.RenderGate.Hold();   // a headless run's mesh store, one thread at a time (#2274)
         using var main = RoadArrays(data);
         var mesh = Finish(main, material, pattern?.Into(main) ?? 0);
         if (paint != null)
@@ -111,6 +114,7 @@ public partial class ChunkNode : Node3D
 
     public static ArrayMesh WithPiers(ArrayMesh? roads, PierMeshBuilder.MeshData data, Material material)
     {
+        using var gate = Core.RenderGate.Hold();   // a headless run's mesh store, one thread at a time (#2274)
         using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = data.Vertices;
@@ -194,6 +198,7 @@ public partial class ChunkNode : Node3D
 
     public static ArrayMesh ToArrayMesh(BuildingMeshBuilder.MeshData data, Material material, Earth.LeafPattern? pattern = null)
     {
+        using var gate = Core.RenderGate.Hold();   // a headless run's mesh store, one thread at a time (#2274)
         using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = data.Vertices;
@@ -208,6 +213,7 @@ public partial class ChunkNode : Node3D
 
     public static ArrayMesh ToArrayMesh(WaterMeshBuilder.MeshData data, Material material, Earth.LeafPattern? pattern = null)
     {
+        using var gate = Core.RenderGate.Hold();   // a headless run's mesh store, one thread at a time (#2274)
         using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = data.Vertices;
@@ -524,6 +530,7 @@ public partial class ChunkNode : Node3D
         SetSites(null);
         SetStreetLights(null, 0f);
         SetStreetClutter(null, 0f);
+        StreetLife = null;
         SetVillage(null);
         if (_buildingInstance?.Mesh is not { } mesh) return;
         _buildingInstance.Mesh = null;
@@ -534,6 +541,9 @@ public partial class ChunkNode : Node3D
     private OccluderInstance3D? _occluder;
     private MeshInstance3D[]? _streetLights;
     private MeshInstance3D[]? _streetClutter;
+
+    /// <summary>What the street's stationary people (#2318, <c>World.StreetDwellers</c>) read, set before the tile's furnished event; null with no buildings.</summary>
+    public StreetLife? StreetLife { get; set; }
 
     /// <summary>
     /// The tile's sidewalk clutter (#2297, <see cref="StreetClutter"/>): a prop mesh per 125 m cell, each drawn to
@@ -886,6 +896,7 @@ public partial class ChunkNode : Node3D
     public static TreeMeshes BuildTreeMeshes(TreeBuffers trees, Material material, Aabb bounds,
         Styles.MeshDetail detail = Styles.MeshDetail.Low)
     {
+        using var gate = Core.RenderGate.Hold();   // a headless run's mesh store, one thread at a time (#2274)
         var far = Styles.StyleKit.TreeFarMaterial;
         MultiMesh? conifersFar = null, broadleavesFar = null;
         if (far != null)

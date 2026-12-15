@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Siri xmlns="http://www.siri.org.uk/siri" version="2.0">
+ <ServiceDelivery><SituationExchangeDelivery><Situations>
+  <PtSituationElement>
+   <CreationTime>2026-12-15T08:00:00Z</CreationTime><SituationNumber>TEST-1</SituationNumber><Progress>open</Progress>
+   <ValidityPeriod><StartTime>2026-12-15T08:00:00Z</StartTime><EndTime>2026-12-15T16:30:00Z</EndTime></ValidityPeriod>
+   <Summary xml:lang="de">DO NOT COPY THIS TEXT</Summary>
+   <Affects><Networks><AffectedNetwork><VehicleMode>rail</VehicleMode></AffectedNetwork></Networks>
+    <StopPoints>
+     <AffectedStopPoint><StopPointRef>8501120</StopPointRef><StopPointName>Lausanne, gare</StopPointName></AffectedStopPoint>
+     <AffectedStopPoint><StopPointRef>8501130</StopPointRef><StopPointName>Vevey</StopPointName></AffectedStopPoint>
+    </StopPoints></Affects>
+   <Consequences><Consequence><Condition>delayed</Condition></Consequence></Consequences>
+  </PtSituationElement>
+  <PtSituationElement>
+   <CreationTime>2026-12-15T08:00:00Z</CreationTime><SituationNumber>TEST-2</SituationNumber><Progress>open</Progress>
+   <ValidityPeriod><StartTime>2026-12-15T08:00:00Z</StartTime></ValidityPeriod>
+   <Affects><Networks><AffectedNetwork><VehicleMode>bus</VehicleMode></AffectedNetwork></Networks>
+    <StopPlaces><AffectedStopPlace><StopPlaceName>Sion, gare</StopPlaceName></AffectedStopPlace></StopPlaces></Affects>
+   <Consequences><Consequence><Condition>cancelled</Condition></Consequence></Consequences>
+  </PtSituationElement>
+  <PtSituationElement><SituationNumber>TEST-1</SituationNumber>
+   <Affects><StopPoints><AffectedStopPoint><StopPointName>Bern</StopPointName></AffectedStopPoint></StopPoints></Affects></PtSituationElement>
+  <PtSituationElement><SituationNumber>TEST-3</SituationNumber><Progress>closed</Progress>
+   <Affects><StopPoints><AffectedStopPoint><StopPointName>Bern</StopPointName></AffectedStopPoint></StopPoints></Affects></PtSituationElement>
+  <PtSituationElement><SituationNumber>TEST-4</SituationNumber>
+   <ValidityPeriod><StartTime>2026-12-15T08:00:00Z</StartTime></ValidityPeriod>
+   <Affects><StopPoints><AffectedStopPoint><StopPointName>Nowhereville Depot</StopPointName></AffectedStopPoint></StopPoints></Affects></PtSituationElement>
+  <PtSituationElement><SituationNumber>TEST-5</SituationNumber>
+   <ValidityPeriod><StartTime>2026-12-16T08:00:00Z</StartTime><EndTime>2026-12-16T09:00:00Z</EndTime></ValidityPeriod>
+   <Affects><StopPoints><AffectedStopPoint><StopPointName>Bern</StopPointName></AffectedStopPoint></StopPoints></Affects></PtSituationElement>
+  <PtSituationElement><Progress>open</Progress></PtSituationElement>
+ </Situations></SituationExchangeDelivery></ServiceDelivery>
+</Siri>

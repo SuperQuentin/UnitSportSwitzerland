@@ -688,8 +688,8 @@ if [ ${#CHECKS[@]} -gt 0 ]; then
     t0=$SECONDS
     guard_run "$TIMEOUT" "$OUT/build.log" dotnet build UnitSportSwitzerland.csproj
     code=$?
-    # a fresh worktree has no .godot/ yet: import once, headless
-    if [ $code = 0 ] && [ ! -d .godot ]; then
+    # a fresh worktree has no imported assets yet (dotnet build makes .godot/mono first, so test the import cache): import once, headless
+    if [ $code = 0 ] && [ ! -d .godot/imported ]; then
       guard_run "$TIMEOUT" "$OUT/import.log" "$GODOT" --headless --path . --import
       code=$?
     fi

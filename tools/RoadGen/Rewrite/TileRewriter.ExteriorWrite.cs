@@ -836,6 +836,14 @@ public static partial class TileRewriter
                     {
                         // the box's yellow sides and the bike symbol in it, the riders facing the junction; no red surface (the user, Oct 17)
                         double c = (b.Left + b.Right) * 0.5;
+                        // #2323: a profile with crossrides (Ontario) fills the box in its conflict colour (green), under its lines
+                        if (MarkingRules.For(tile) is { Crossrides: true } boxRules && b.Right - b.Left > 2 * BikePlanner.LineWidth)
+                            into.Add(new RoadPaint
+                            {
+                                Shape = PaintShape.Polyline, Type = PaintType.BikeCrossing, Rgba = boxRules.BikeConflictRgba,
+                                Width = (float)(b.Right - b.Left - 2 * BikePlanner.LineWidth),
+                                Vertices = Local(tile, [P(b.From, c), P(b.To, c)], source.SampleHeight, 0f),
+                            });
                         foreach (double o in (ReadOnlySpan<double>)[b.Left + 0.075, b.Right - 0.075])
                             into.Add(new RoadPaint
                             {

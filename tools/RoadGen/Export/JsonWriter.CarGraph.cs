@@ -611,15 +611,19 @@ public static partial class JsonWriter
             {
                 int n = Math.Max(1, (int)Math.Max(at.LanesForward, at.LanesBackward));
                 float right = RoadCrossSection.RightLaneOffset(seg.Class, seg.Width, n), lw = RoadCrossSection.LaneWidth(seg.Class);
+                // (#2292, as LaneGraph.Build) a one-way with a bus lane: its car lanes share what the edges' bike and bus lanes leave
+                bool beside = at.Left.HasBusLane || at.Right.HasBusLane;
+                if (beside) (right, lw) = RoadCrossSection.OneWayBesideBus(at, seg.Width, n);
                 for (int k = 0; k < n; k++)
-                    if (k == 0 || right - lw * (k + 0.5f) >= -seg.Width * 0.5f - 0.05f) offsets.Add(right - lw * k);
+                    if (k == 0 || beside || right - lw * (k + 0.5f) >= -seg.Width * 0.5f - 0.05f) offsets.Add(right - lw * k);
             }
             else if ((seg.Flags & RoadFlags.Divided) != 0 || seg.Class == RoadClass.Ramp) offsets.Add(0);
             else
             {
                 int back = Math.Max(1, (int)at.LanesBackward), fw = Math.Max(1, (int)at.LanesForward);
                 bool shared = seg.Width < 4.5f;
-                float leftBike = at.Left.HasLane ? at.Left.BikeDm / 10f : 0f, rightBike = at.Right.HasLane ? at.Right.BikeDm / 10f : 0f;
+                // (#2292, as LaneGraph.Build since #1107) clear of the edges' bike and bus lanes
+                float leftBike = at.Left.EdgeLanes, rightBike = at.Right.EdgeLanes;
                 float right = shared ? 0.3f : fwd ? RoadCrossSection.TwoWayLaneOffset(seg.Width, rightBike, leftBike, fw, back)
                     : RoadCrossSection.TwoWayLaneOffset(seg.Width, leftBike, rightBike, back, fw);
                 // one lane each way narrower than a car (a Kernfahrbahn's shared core, a narrow road): two cars meeting keep a car's
@@ -641,6 +645,17 @@ public static partial class JsonWriter
                 var lane = LaneFrom(line, cum, normals, samples, _ => sign * o, _ => true, fwd);
                 lane.Bendable = true;
                 list.Add(lane);
+            }
+            // (#2292) its bus lane this way (LaneEdge.BusLane: a bus keeps to its centre), joining the mouth's busLane strip; in its place
+            // from the right, as a transition's lanes are
+            float bus = (seg.Flags & RoadFlags.Divided) != 0 && at.OneWay == 0 ? float.NaN : RoadCrossSection.BusCentre(at, seg.Width, fwd ? 1 : -1);
+            if (float.IsFinite(bus))
+            {
+                var lane = LaneFrom(line, cum, normals, samples, _ => sign * bus, _ => true, fwd);
+                (lane.Kind, lane.Modes, lane.Bendable) = ("busLane", ModeBus, true);
+                int at2 = 0;
+                while (at2 < offsets.Count && offsets[at2] > bus) at2++;
+                list.Insert(at2, lane);
             }
             return list;
         }
@@ -722,7 +737,8 @@ public static partial class JsonWriter
             // a root lane (one no other lane branches it from) starts on the piece's own lane nearest it (the game's HasLane, #1172:
             // a road whose lanes run on before the record goes straight to them); of two roots on one plain lane the nearer keeps it
             // and the other opens over its taper, as a pocket does
-            var plain = PlainLanes(si, line, fwd).Select(l => l.EndOffset).ToArray();   // right of travel
+            var plainLanes = PlainLanes(si, line, fwd);
+            var plain = plainLanes.Where(l => l.Modes != ModeBus).Select(l => l.EndOffset).ToArray();   // right of travel
             var home = new double[lanes.Length];
             var opens = new bool[lanes.Length];
             for (int i = 0; i < lanes.Length; i++)
@@ -760,6 +776,9 @@ public static partial class JsonWriter
                 bool Open(int k) => (parent[ii] < 0 && !opens[ii]) || Ramp(DOf(k), lanes[ii].TaperFrom, lanes[ii].FullFrom) >= 0.5f;
                 list.Add((LaneFrom(line, cum, normals, samples, Offset, Open, fwd), a.LaneCentre + lanes[i].Offset));
             }
+            // (#2292) the piece's bus lane runs on beside the approach's car lanes (a Bus approach lane is its own, at the same place)
+            foreach (var bus in plainLanes)
+                if (bus.Modes == ModeBus) list.Add((bus, bus.EndOffset));
             return list.OrderByDescending(x => x.Offset).Select(x => x.Lane).ToList();
         }
 

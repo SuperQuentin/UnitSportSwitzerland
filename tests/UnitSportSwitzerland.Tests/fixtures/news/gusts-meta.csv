@@ -1,0 +1,7 @@
+station_abbr;station_name;station_canton;station_wigos_id;station_coordinates_wgs84_lat;station_coordinates_wgs84_lon
+SMA;Zürich / Fluntern;ZH;0-1;47.378;8.566
+SAE;Säntis;AI;0-2;47.249;9.343
+ABO;Adelboden;BE;0-3;46.490;7.560
+ZER;Zermatt;VS;0-4;46.030;7.750
+BAD;Bad Ragaz;SG;0-5;47.000;9.500
+OLD;Altdorf;UR;0-6;46.880;8.640

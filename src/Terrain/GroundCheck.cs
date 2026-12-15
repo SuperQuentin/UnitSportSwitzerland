@@ -278,9 +278,7 @@ public static class GroundCheck
     /// </summary>
     private static void Floors(BuildingTile bt, ChunkGrid full, RoadTile? roads, Action<string> say)
     {
-        var blend = roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null;
-        var walk = TerrainMeshBuilder.BuildCollisionMap(full, null, blend);
-        var touched = blend != null ? new HashSet<int>(blend.Cells) : new HashSet<int>();
+        var walk = new FloorLift.Walk(full, roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null);
         string[] bins = ["<0.3", "0.3-0.9", "0.9-2.6", ">2.6"];
         var h = new int[4];
         int lifted = 0;
@@ -288,7 +286,7 @@ public static class GroundCheck
         foreach (var b in bt.Buildings)
         {
             if (!BuildingMeshBuilder.Drawn(b) || BuildingMeshBuilder.Storeys(b).Count <= 0) continue;
-            float w = FloorLift.StreetWalk(b, walk, touched, full.Size, out bool street);
+            float w = FloorLift.StreetWalk(b, walk, out bool street);
             if (!street || float.IsNaN(w)) continue;
             float over = w - b.FloorY;
             h[over < 0.3f ? 0 : over < 0.9f ? 1 : over < 2.6f ? 2 : 3]++;

@@ -45,7 +45,10 @@ public static class ShopFrontSurvey
             if (src.LoadBuildingsAsync(wid).GetAwaiter().GetResult() is { } wtile)
             {
                 StreetShops.Why = new();
-                var wdoors = BuildingFootprint.ComputeDoors(wtile, wroads, null);
+                // the game's ground: the stride-1 grid and the floor lift (#2271), as CachingChunkSource gives every peer
+                var wgrid = src.LoadChunkAsync(wid).GetAwaiter().GetResult();
+                Terrain.FloorLift.Apply(wtile, wgrid, wroads);
+                var wdoors = BuildingFootprint.ComputeDoors(wtile, wroads, wgrid);
                 string stem = Terrain.Leaves.LeafTileName.FileStem(wid);
                 sb.AppendLine($"why round {we:F0},{wn:F0} (tile {stem}, {wx:F0},{wz:F0}):");
                 foreach (var g in wdoors.GroupBy(d => d.Index)

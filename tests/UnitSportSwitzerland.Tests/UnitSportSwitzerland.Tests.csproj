@@ -29,14 +29,29 @@
     <ProjectReference Include="..\..\tools\TerrainFormat\TerrainFormat.csproj" />
     <ProjectReference Include="..\..\tools\RoadGen\RoadGen.csproj" />
     <Compile Include="..\..\src\Terrain\CantonFlags.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Npc\News\NewsFact.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Npc\News\FactChecker.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Npc\News\NewsWriter.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Npc\News\NewsPack.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- tools/NewsService (#2347): its parsers, linked; Program.cs is the worker's entry point and stays out. CountryData and the
+         embedded country map are what its PlaceFinder reads. The fixtures are made-up feeds. -->
+    <Compile Include="..\..\tools\NewsService\*.cs" Exclude="..\..\tools\NewsService\Program.cs" Link="NewsService\%(Filename)%(Extension)" />
+    <Compile Include="..\..\tools\MapCore\CountryData.cs" Link="Map\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\tools\MapCore\switzerland.bin" LogicalName="switzerland.bin" WithCulture="false" />
+    <None Update="fixtures\news\*" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="..\..\src\Npc\News\NewsBook.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Npc\News\NewsPackStore.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillageSense.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillagePlan.cs" Link="Game\%(Filename)%(Extension)" />
 
     <Compile Include="..\..\src\Terrain\Village\VillagePlan.Town.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillagePieces.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\StreetClutter.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\StreetLife.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\StreetDwellerPlan.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\TimeCommand.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\LocalHours.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\WalkerPairs.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- whose rules hold at a place (#2216): the leaf lookup LocalHours reads the zone through -->
     <Compile Include="..\..\src\World\Rules\PlaceRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Rules\JunctionTurns.cs" Link="Game\%(Filename)%(Extension)" />
@@ -214,8 +229,11 @@
     <Compile Include="..\..\src\Farming\FieldTile.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\Face\FaceGenome.cs" Link="Game\Face\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\AppearanceCode.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\FursuitCode.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\FursuitDesigns.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\Face\FaceState.cs" Link="Game\Face\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\Face\DanceFace.cs" Link="Game\Face\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\Face\HeldFace.cs" Link="Game\Face\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Combat\HitGuard.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Combat\FightRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Combat\SwordRules.cs" Link="Game\%(Filename)%(Extension)" />
@@ -385,6 +403,9 @@
     <Compile Include="..\..\src\Adventure\Together\MentorRules.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Together\Crevasses.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <!-- adventure errands (#1267): the givers, the daily Postkarten, their rewards, reputation -->
+    <!-- smart NPCs (#2344): sheets, groups and the model connection; NpcPeople and NpcModelHost are Godot's -->
+    <Compile Include="..\..\src\Npc\*.cs" Exclude="..\..\src\Npc\NpcPeople.cs" Link="Game\Npc\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Npc\Model\*.cs" Exclude="..\..\src\Npc\Model\NpcModelHost.cs" Link="Game\Npc\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Errands\ErrandClock.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Errands\Specialties.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Errands\ErrandsProgress.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
@@ -399,6 +420,9 @@
     <Compile Include="..\..\src\Adventure\Errands\ErrandSteps.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <!-- the givers stage (#1339): which tags make which giver, the thinning: pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\GiverPick.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <!-- the NPC areas (#2346): the stage's rules, readers and model client, and the game's catalogue -->
+    <Compile Include="..\..\tools\TerrainPreprocessor\NpcAreaRules.cs;..\..\tools\TerrainPreprocessor\NpcAreaModel.cs;..\..\tools\TerrainPreprocessor\NpcAreaTexts.cs;..\..\tools\TerrainPreprocessor\NpcAreaInputs.cs;..\..\tools\TerrainPreprocessor\NpcAreaGwr.cs;..\..\tools\TerrainPreprocessor\NpcAreaFigures.cs;..\..\tools\TerrainPreprocessor\NpcAreaAssign.cs;..\..\tools\TerrainPreprocessor\NpcAreaStage.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Npc\Areas\NpcAreas.cs" Link="Game\Npc\%(Filename)%(Extension)" />
     <!-- adventure navigation (#1226): the travel network, fares, pins, compass and marker maths -->
     <Compile Include="..\..\src\Adventure\Navigation\TravelBook.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Navigation\PinBook.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
