@@ -1355,3 +1355,6 @@
 126.6	Birthday / Cake, slices left - 3 left
 56.3	Birthday / Cake, slices left - 1 left
 496	Birthday / Gift
+# #2168: the head-fx showcase holds a dancing figure; these are its body's own fights, as the Emotes lines above
+382.9	Faces / Head fx - Angry dancing Robot
+96.1	Faces / Head fx - Sleepy dancing Floss
