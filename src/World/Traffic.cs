@@ -1980,11 +1980,16 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         {
             var (e, f) = legs[k];
             if (e.Connector || e.Path is not null) { open = false; break; }
-            float room = e.Length;
+            // (#2381, the user: "cars on the left lane kinda get stuck during their green phase") a road with two lanes its way holds
+            // two queues: the cars on it count from both, so its room is its length per lane (the leg of a next approach whose lanes
+            // count apart, below, keeps one lane's)
+            int lanes = Math.Max(1, e.OneWay != 0 ? e.OneWayLanes : f ? e.LanesFwd : e.LanesBwd);
+            float room = e.Length * lanes;
             bool line = false;
-            if ((f ? e.ApproachAtEnd : e.ApproachAtStart) is var (lineApproach, back)) (line, room, lineAt, lineLeg) = (true, Mathf.Max(0f, e.Length - back), lineApproach, k);
+            if ((f ? e.ApproachAtEnd : e.ApproachAtStart) is var (lineApproach, back))
+                (line, room, lineAt, lineLeg) = (true, Mathf.Max(0f, e.Length - back) * (lineApproach.MultiLane ? 1 : lanes), lineApproach, k);
             _exitRoom.Add((legs[k], room, 0));
-            measured += room;
+            measured += room / (line && lineAt!.MultiLane ? 1 : lanes);   // (metres along the road, not lane-metres)
             if (line) { open = false; break; }
         }
         if (_exitRoom.Count == 0) return open;

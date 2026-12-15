@@ -36,7 +36,8 @@
   `--shot 4514,522,-1.8,-90,0,6,out.png` with `--chunks test_output/signal-region --generated off`.
 - **Its traffic** (#1134): the build writes `traffic_endpoints.tsv` (generators and destinations for cars, riders, walkers and
   trams on every lit junction, rates from what its lights pass) and logs a line of rates per junction; details and the formula:
-  `world/traffic-generators`.
+  `world/traffic-generators`. Lights closer than 150 m count as one junction; a pair in `TrafficPairs` (the parclo's J25/J26, #2381)
+  counts as one across the unlit junctions between them: its street gets no endpoints on the bridge, where its cars vanished.
 - **Where**: tiles E 2910-2917 N 1320-1324 (40 tiles; N 1320 since #1189, N 1324 the rail row; J6/J7 #700 in 2916-2917), flat at 500 m, one 6 km rewrite block),
   outside Switzerland on purpose: no real tile, streamed or cached, shares an id. Manifest origin
   2913000,1322500 (shots' world x = E - 2913000, z = 1322500 - N). Junctions on one row, N 1322500,

@@ -139,6 +139,12 @@ public sealed class JunctionPlan
     /// <summary>The priority plan carries the main road's centre line through, and its edge guides.</summary>
     public bool CentreLineThrough { get; init; }
     public bool EdgeGuides { get; init; }
+    /// <summary>
+    /// A motorway or ramp node (<see cref="Junctions.PriorityPlanner.Kind.HighSpeed"/>): its core paints no guides, the ramp and fork planners
+    /// carry the carriageway's own lines across its cap (#2381: a "pair" guide halfway between two through connectors stood in the middle of
+    /// a lane, the user's "floating dashed line on the middle lane").
+    /// </summary>
+    public bool HighSpeed { get; init; }
     /// <summary>The core laid between the mouths (step 2).</summary>
     public JunctionCore? Core { get; set; }
     /// <summary>The junction merged from several nodes this plan lays one core for (#818 phase 5c), null for one node.</summary>

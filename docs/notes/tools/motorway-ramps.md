@@ -28,7 +28,7 @@ report 2000/348 (2009, p. 51). SN 640 261, 640 850a and 640 854a themselves are 
 | Added lane width | the right through lane's, 3.75 m (3.50 expressway) | ASTRA 11001 6.2.2, Abb. 29 |
 | Added lane with its lines | 4.05 m (Anschluss): 0.10 m double-line gap, 3.75 m lane, 0.20 m edge line; then the shoulder | ASTRA 11001 Abb. 29 |
 | Line between the through lane and the added lane | double line (SSV 6.04): broken on the side that may cross. Exit: broken toward the through lane. Entrance: broken toward the added lane | ASTRA 11001 p. 51/54 |
-| Gore | Sperrfläche (SSV 6.20) from G to the physical nose P, chevrons pointing to G; a crash cushion at P | ASTRA 11001 Abb. 31-35 |
+| Gore | Sperrfläche (SSV 6.20) from G to the physical nose P, chevrons pointing to P; a crash cushion at P | ASTRA 11001 Abb. 31-35 |
 | G to P | "projektabhängig": no number | ASTRA 11001 6.2.4 |
 | Main line Leitlinie | 0.15 m, 6 m dash / 12 m gap | ASTRA 15002 Abb. 5.4, 6.2 |
 | Main line Randlinie | **0.25 m** (motorway); 0.20 m expressway and ramp | ASTRA 11001 Abb. 7; 15002 Abb. 5.4 (0.20 / 0.25) |
@@ -104,7 +104,7 @@ joining.
   - **The physical nose:** the walk goes along the left road's facing Randlinie until the two paved edges stand
     `NoseGap` (1 m) apart.
     - Pavement fills the space between the ribbons where they already stand apart.
-    - The chevrons point to G.
+    - The chevrons point to the nose, their arms opening toward G (#2381: the user found them reversed).
     - Where the junction cap already holds the roads apart, the nose is at their ends and the whole gore lies in the cap.
   - Two roads that never stand apart (overlapping TLM pieces) get nothing, and are counted.
 - **Across the cap:** the joining road's outer Randlinien run to the outermost roads'. When the lanes add up, each

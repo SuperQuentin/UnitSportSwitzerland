@@ -108,6 +108,8 @@ off, `--junctions new` plans and reports without writing.
   `CoreCorner` (arc, vertex, chord, gore), `CoreMouth`, `CoreLine`. Plans only: nothing is written to tiles yet.
 - **Which lanes join**: every allowed move of every arriving lane (`ArmPlan.Toward`): left into the lane by the centre line,
   right into the kerb lane (counted from the kerb), same-turn lanes lane to lane, through lanes from the centre line out;
+  a merge (#2381, `JoinsOnTheRight`: a one-way road into a one-way exit, right of every other road feeding it, a ramp onto a
+  motorway) into the kerb lanes whatever its move reads (its "through" sent the ramp's cars straight to the left lane);
   bike lanes into the exit's bike lane, else the kerb side of its kerb lane.
 - **Radii** (the user, Oct 13): every turn **as wide as fits** between the mouths; the mouths come from each turn's least
   radius (car 6 m on the inner edge; a **truck's 10 m only between two Major (or bigger) roads, and only where it fits
@@ -147,7 +149,9 @@ off, `--junctions new` plans and reports without writing.
 - **Lines through the core** are connector edges, chosen by `JunctionRules`: the main road's centre line (between its two
   outer-left connectors) where the priority plan carries it; edge guides without lights (the rightmost connector's right
   edge, dashed where a road joins on that side); at the lights the left-turn guide (inner edge) toward an exit island or beside
-  a left-turn bike lane, and the line between them; same-turn pair lines; the through guide past an exit island.
+  a left-turn bike lane, and the line between them; same-turn pair lines; the through guide past an exit island. None at a
+  motorway or ramp node (`JunctionPlan.HighSpeed`, #2381): the ramp and fork planners carry the carriageway's own lines across its
+  cap, and a pair line between two through connectors stood in the middle of a lane.
 - **Multi-node cores** (phase 5): a junction whose street to another car-road junction is under 30 m is left out of the
   checks (Sion: 565 of 1,017 junctions; TLM splits many crossings into nodes metres apart).
 - **Checks** (`--junctions new` prints `junction cores`): kerbs starting outside their mouth, connectors leaving the outline

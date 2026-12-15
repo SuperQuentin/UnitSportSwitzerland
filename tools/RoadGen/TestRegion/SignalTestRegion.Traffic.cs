@@ -19,6 +19,15 @@ public static partial class SignalTestRegion
     public const double ArmReach = 250;
     /// <summary>Lights closer than this along a road are one junction for the traffic (J5a/J5b, the staggered J9).</summary>
     public const double ClusterReach = 150;
+    /// <summary>
+    /// Lights further apart that are still one junction for the traffic (#2381): the parclo's two terminals, the street between
+    /// them over the motorway (the user: "the cars disappear when they reach the bridge", the stretch's endpoints at its middle).
+    /// </summary>
+    private static readonly (string A, string B)[] TrafficPairs = [("J25", "J26")];
+
+    private static bool Paired(Lights a, Lights b) =>
+        TrafficPairs.Any(p => a.Name.StartsWith(p.A, StringComparison.Ordinal) && b.Name.StartsWith(p.B, StringComparison.Ordinal)
+            || a.Name.StartsWith(p.B, StringComparison.Ordinal) && b.Name.StartsWith(p.A, StringComparison.Ordinal));
     /// <summary>A corner's walkers start and end this far out along the arm (m), on its sidewalk.</summary>
     public const double CornerOut = 40;
     /// <summary>A tram endpoint stands this far in from its track's end (m): room behind it for the whole tram.</summary>
@@ -119,7 +128,7 @@ public static partial class SignalTestRegion
         /// segments, until <paramref name="stop"/> says so at a node, a node of another degree, or <paramref name="reach"/> m: the
         /// polyline walked and the node it stopped at (null at the reach).
         /// </summary>
-        public (List<(double E, double N)> Path, long? StopAt) Walk(long from, double heading, double reach, Func<long, bool> stop)
+        public (List<(double E, double N)> Path, long? StopAt) Walk(long from, double heading, double reach, Func<long, bool> stop, bool through = false)
         {
             var path = new List<(double E, double N)> { At[from] };
             if (!Next.TryGetValue(from, out var outs)) return (path, from);
@@ -137,9 +146,23 @@ public static partial class SignalTestRegion
             path.Add(At[at]);
             for (int guard = 0; guard < 10000; guard++)
             {
-                if (stop(at) || Degree(at) != 2) return (path, at);
+                if (stop(at) || Degree(at) < 2 || Degree(at) > 2 && !through) return (path, at);
                 if (length >= reach) return (path, null);
                 long on = Next[at][0] == prev ? Next[at][1] : Next[at][0];
+                if (Degree(at) > 2)
+                {
+                    // through an unlit junction (#2381): straight on, the branch within 20 degrees of the way in
+                    double inH = Math.Atan2(At[at].N - At[prev].N, At[at].E - At[prev].E), best = 20 * Math.PI / 180;
+                    long? straight = null;
+                    foreach (long o in Next[at])
+                    {
+                        if (o == prev) continue;
+                        double turn = Math.Abs(Math.IEEERemainder(Math.Atan2(At[o].N - At[at].N, At[o].E - At[at].E) - inH, 2 * Math.PI));
+                        if (turn < best) (best, straight) = (turn, o);
+                    }
+                    if (straight is null) return (path, at);
+                    on = straight.Value;
+                }
                 length += Dist(At[at], At[on]);
                 (prev, at) = (at, on);
                 path.Add(At[at]);
@@ -247,6 +270,10 @@ public static partial class SignalTestRegion
                 foreach (long node in nodes)
                 {
                     var walk = roads.Walk(node, a.Heading, ArmReach, k => centres.ContainsKey(k));
+                    // paired lights (#2381): the road on to the partner, through the unlit junctions between them
+                    if (walk.StopAt is { } mid && !centres.ContainsKey(mid) && TrafficPairs.Any(p => l.Name.StartsWith(p.A, StringComparison.Ordinal) || l.Name.StartsWith(p.B, StringComparison.Ordinal))
+                        && roads.Walk(node, a.Heading, 4 * ArmReach, k => centres.ContainsKey(k), through: true) is { StopAt: { } far } on && centres.TryGetValue(far, out var partner) && Paired(l, partner))
+                        walk = on;
                     if (walk.Path.Count < 2 || walk.StopAt is { } st && nodes.Contains(st)) continue;
                     var first = (node, NodeKey(walk.Path[1]));
                     if (nodes.Count > 1 && taken.Contains(first)) continue;
@@ -261,7 +288,7 @@ public static partial class SignalTestRegion
                 double at;
                 if (stopAt is { } s && centres.TryGetValue(s, out var other))
                 {
-                    if (length < ClusterReach)
+                    if (length < ClusterReach || Paired(l, other))
                     {
                         // the arm of the other lights pointing back along this road
                         var (_, back) = Along(path, length - 0.1);

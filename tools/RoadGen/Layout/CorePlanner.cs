@@ -489,6 +489,27 @@ public static class CorePlanner
 
     // ------------------------------------------------------------------ connectors: which lanes join
 
+    /// <summary>
+    /// A merge (#2381): one-way <paramref name="a"/> joins one-way exit <paramref name="b"/> right of every other road feeding it, so its lanes
+    /// join the exit's kerbside lanes, as a ramp joins a motorway (the user: "the cars go directly for the leftmost lane"; its move read
+    /// through or left, counted from the centre line).
+    /// </summary>
+    private static bool JoinsOnTheRight(List<ArmPlan> arms, ArmPlan a, ArmPlan b)
+    {
+        if (b.Mouth.CarLanes(StripWay.In).Any() || a.Mouth.CarLanes(StripWay.Out).Any()) return false;
+        var way = Vec2.FromHeading(b.Heading);
+        double mine = way.Cross(Vec2.FromHeading(a.Heading));
+        bool any = false;
+        foreach (var c in arms)
+        {
+            if (c == a || c == b || !(c.Toward.ContainsValue(b.Arm) || c.TowardAll.Values.Any(v => v.Contains(b.Arm)))) continue;
+            any = true;
+            // (clockwise of the exit's way: its right; the more clockwise, the further right)
+            if (way.Cross(Vec2.FromHeading(c.Heading)) <= mine) return false;
+        }
+        return any;
+    }
+
     /// <param name="bus">Whether a bus's turn from <c>a</c> into <c>b</c> is laid for a heavy vehicle's radius (<see cref="TruckInner"/>,
     /// #1107: a bus is one on every road; it falls back to a car's where it does not fit); null: a car's.</param>
     internal static List<Connector> Connectors(List<ArmPlan> arms, Dictionary<int, int> index, Func<ArmPlan, ArmPlan, bool> truck,
@@ -514,9 +535,10 @@ public static class CorePlanner
                 double inner = forTruck ? TruckInner : CarInner;
                 // left into the lane by the centre line, same-turn lanes lane to lane; right counted from the kerb
                 var lanes = inCars.Where(l => (l.Strip.Moves & move) != 0).ToList();
+                bool fromKerb = move == SignalMoves.Right || JoinsOnTheRight(arms, a, b);
                 for (int k = 0; k < lanes.Count; k++)
                 {
-                    int target = Math.Clamp(move == SignalMoves.Right ? outs.Count - lanes.Count + k : k, 0, outs.Count - 1);
+                    int target = Math.Clamp(fromKerb ? outs.Count - lanes.Count + k : k, 0, outs.Count - 1);
                     var o = outs[target];
                     list.Add(new Connector
                     {
@@ -1041,6 +1063,7 @@ public static class CorePlanner
     /// </summary>
     internal static void Lines(JunctionPlan jp, List<ArmPlan> arms, Dictionary<int, int> index, JunctionCore core)
     {
+        if (jp.HighSpeed) return;
         var rules = jp.Lights ? JunctionRules.Lights : JunctionRules.NoLights;
         var cars = core.Connectors.Where(c => c.Kind == ConnectorKind.Car).ToList();
         Connector? Outer(int from, int to, bool leftmost)
