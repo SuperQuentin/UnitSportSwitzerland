@@ -123,6 +123,7 @@ public partial class PhoneProbe
         Log($"shoulder: screen centre {home.Centre}, box {home.Box}");
         Check(home.Inside && home.Box.Size.X * view.X >= 250f, $"the screen is wholly in view and {home.Box.Size.X * view.X:F0} px wide ({home.Box.Size.X:P0})");
         await RayCheck(me, phone, false, "shoulder");
+        Shot("phone_suit/nosuit_third_open_home_standing.png");
 
         // walking: the body goes on, the phone stays framed and does not shake
         var from = me.GlobalPosition;
@@ -173,12 +174,14 @@ public partial class PhoneProbe
     {
         if (phone.IsOut) { phone.PutAway(); for (int i = 0; i < 60 && phone.IsOut; i++) await Wait(0.1); }
         await Wait(1.0);
+        string view3 = me.ZoomsView ? "third" : "first";
         var cam = me.CameraOrNull!;
         float fov0 = cam.Fov;
         var before = cam.GlobalTransform.Origin;
         await Press(PlayerInput.Phone, 0.7);
         Check(me.PhoneShoulder == 0f && me.PhoneViewShown && me.PhoneCover == 0f && Mathf.Abs(cam.Fov - fov0) < 0.01f && cam.GlobalTransform.Origin.DistanceTo(before) < 0.05f,
             "suit, folded: the gameplay camera, the corner phone, no eyes view");
+        Shot($"phone_suit/{view3}_folded.png");
         phone.Open(PhoneScreens.Page.Home);
         await Wait(1.5);
         phone.Screens.ShowPage(PhoneScreens.Page.Home);
@@ -189,12 +192,12 @@ public partial class PhoneProbe
         var view = GetViewport().GetVisibleRect().Size;
         Vector2? EyeAt() => me.PhoneEyeCentre is { } c && !cam.IsPositionBehind(c) ? cam.UnprojectPosition(c) : null;
         Check(EyeAt() is { } e && e.X > 0f && e.X < view.X && e.Y > 0f && e.Y < view.Y, $"suit, open: the eye is in the picture ({EyeAt()})");
-        Shot("phone_suit/open_home_standing.png");
+        Shot($"phone_suit/{view3}_open_home_standing.png");
         // walking: the body goes on and the eye lens follows it without lag or shake
         var from = me.GlobalPosition;
         Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.W, PhysicalKeycode = Godot.Key.W, Pressed = true });
         await Wait(0.5);
-        Shot("phone_suit/open_home_walking.png");
+        Shot($"phone_suit/{view3}_open_home_walking.png");
         var centres = new List<Vector2>();
         for (int i = 0; i < 90; i++)
         {
