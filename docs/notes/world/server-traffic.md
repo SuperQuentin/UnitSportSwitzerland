@@ -36,6 +36,9 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
     - Its start is cut so the line behind the head is exactly 10 m long by its geometry (`TrafficPath.TrimBehind`), so
       `S0 = Odo - 10` puts the car on its head. Counted in route metres, a line with a step behind the head was longer:
       cars past a junction were drawn 3.5 m short and every new path repeated it (#2062 P6).
+      A line too short behind (a car just spawned a few metres into its route, whose points behind all sit on the route's
+      start) is carried straight back along its first step that has a length: such a car was drawn up to 10 m ahead for its
+      first half second, 5.4 m in London (#2353).
     - The motion's offset is measured from that same line (`Traffic.NetOf`).
     - `TRAFFICNET_DIAG=1` on the server logs every peer prediction over 1 m off the car, split along, sideways and up.
     - It is sent again (with a new epoch) once less than max(40 m, 5 s at the car's speed) of it is left.
@@ -107,6 +110,19 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
 - `tools/trafficnetcheck.py` pairs the samples and checks two bars:
   - drawn against truth, moved on to the sample's time: 95 % within 0.5 m, worst 2 m;
   - A's copy against B's copy at the same instant: 95 % within 0.5 m.
+- `REAL=1` (any real region) has its own bar against the truth (#2351, `--real`): 95 % within 0.8 m, worst 4 m; the
+  peers' bar is the same. Calibrated on main on Dec 14 2026, cars against the truth:
+
+  | run | cars 95 % | cars worst | buses 95 % / worst | A vs B 95 % |
+  |---|---|---|---|---|
+  | London (Ontario P7b leaves) | 0.66 m | 5.58 m | 0.36 / 3.39 m | 0.011 m |
+  | Lausanne (B4 leaves, `TRAM_AT=2538100,1152600`) | 0.66 m | 2.91 m | none near | 0.038 m |
+
+  London's 5.58 m was one car at its first half second, drawn ahead by a path too short behind it (#2353, fixed): the
+  worst bar is set from the next worst, the 3.39 m bus.
+
+  A client there asks for door events only once a bus or tram was drawn near; otherwise it logs that the doors were
+  skipped (no bus passed near the Lausanne spot).
 - It also prints the bytes a second each client received (payload only).
 - `BUS=1` adds the fixture's bus line and runs the clients 420 s. Every door opening and shutting a client draws must be
   within 1 s of the server's, and A's within 0.5 s of B's. The server prints each opening with its line, its trip and the

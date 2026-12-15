@@ -3,7 +3,7 @@
 
 # Smart NPCs: character sheets from the place, small talk from a small model, real Swiss news
 
-Status: **planned**. Issues: #2343 (1 model test), #2344 (2 sheets), #2345 (3 dialogue), #2346 (4 areas),
+Status: **planned; step 1 measured** (`docs/notes/npc/model-eval.md`: Raon-1 nano, English only, thinking off). Issues: #2343 (1 model test), #2344 (2 sheets), #2345 (3 dialogue), #2346 (4 areas),
 #2347 (5 news), #2348 (6 live events). Overlaps #217 (server-kept pedestrians): step 3 adopts walkers on
 top of it if it lands first.
 
@@ -24,7 +24,7 @@ jam on the game's A2.
 | Where the model runs | Both: the player's PC and the server. An external, stronger machine for tests only (its cost does not shape the design). |
 | Which NPCs | Errand givers and new server NPCs, and pedestrians, adopted by the server when a player talks to them. |
 | Talk or overhear | Both. NPCs talk among themselves, and ask the player multiple-choice questions. |
-| Language | The region's language, with English under it. |
+| Language | English only (Dec 15, after step 1: Raon-1 nano's German and Italian are not usable); the region shows in greetings and place names. Region-language lines return if a later model writes them well. |
 | News | Accurate to the source, in the game the same day. |
 | News in the world | Yes: a reported fire burns a building, a reported jam slows the road. |
 | Real fires | A famous building burns as itself; any other is replaced by a similar building close by. Nothing is skipped. |
@@ -53,8 +53,9 @@ jam on the game's A2.
 ### Model connection (#2344)
 
 `INpcModel`: one OpenAI-compatible HTTP client for llama.cpp server, Ollama and vLLM. A setting picks
-`local` (the game starts a bundled llama.cpp server with the model of #2343), `server` (the Linux
-server's) or a URL (the test machine). Every request carries a JSON schema, a timeout and a
+`local` (the game starts a llama-server whose path is in the settings; our own Windows build of KRAFTON's
+fork will ship with the game, owner, Dec 15 2026; not built yet), `server` (the Linux server's: clients never reach the model, the
+game server sends the lines) or a URL (the test machine). Every request carries a JSON schema, a timeout and a
 cancellation; replies stream. No model, a timeout or a bad reply: the written lines (`ErrandLines`).
 
 ### Character sheet (#2344)
@@ -119,7 +120,7 @@ fire kind (famous building as itself, else a similar one close by). Helping is t
 | Step | Issue | Needs | Tier |
 |---|---|---|---|
 | 1 Test Raon-1 nano: languages, turn shape, facts, speed; a fallback model if it fails | #2343 | nothing | measurement |
-| 2 Model connection, sheets, group sheets, givers get sheets | #2344 | 1 (defaults only) | 0, quick |
+| 2 Model connection, sheets, group sheets, givers get sheets. **Built** (PR #2357; notes `npc/sheets`, `npc/model-connection`) | #2344 | 1 (defaults only) | 0, quick |
 | 3 Multiple-choice dialogue, server-made lines, memory, chatter, pedestrian takeover | #2345 | 2 | quick, net |
 | 4 `--npc-areas` neighbourhood stage | #2346 | 1 | 0 |
 | 5 News service, fact checker, daily packs: **built** (PR #2358), worker live since Dec 15 2026; `npc/news-service` | #2347 | 1 | 0, quick (no replicated state, so no net) |
@@ -133,6 +134,10 @@ by side.
 - **Raon-1 is tuned for Korean.** German, French and Italian quality is unknown until step 1.
 - **Speed without a GPU**: nine replies at once may not feel instant on a CPU; the packs and the written
   lines cover it.
+- **The Linux server has no GPU** (a small-form-factor desktop, owner, Dec 15 2026). On a desktop CPU with 6 threads one
+  turn took 5 s and three at once 10 s (`npc/model-eval`); the server itself is not measured. So step 3 cannot count on it
+  for three replies at once: live talk belongs on players' GPUs, the server writes packs ahead of time.
+- **Raon-1 mini** is to be tested before step 3 (owner, Dec 15 2026).
 - **Small models make things up**: hence facts in, a checker out, and a source named.
 - **Neighbourhood figures**: income and crime are mostly published per municipality; finer data exists
   only for some cities.

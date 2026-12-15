@@ -1,7 +1,8 @@
 """Pairs tools/trafficnetcheck.sh's logs (#2062 P3, src/World/TrafficNetCheck.cs): each car a client drew against the
 server's truth for that car (moved on along its forward to the sample's time), and the two clients' samples of the same
 car at the same instant. Prints the errors; exit 0 when they are within the bar.
-   python tools/trafficnetcheck.py <server.log> <a.log> <b.log>"""
+   python tools/trafficnetcheck.py <server.log> <a.log> <b.log> [--real]
+--real: a real region's run (trafficnetcheck.sh REAL=1), held to the real-road bars below"""
 import bisect
 import math
 import re
@@ -14,6 +15,12 @@ PARKED = re.compile(r"\[trafficnetcheck server\] parked at (\S+) (\S+) (\S+) (\S
 PARK_ROUND = 25.0
 # the bar: drawn within this of the truth (95th percentile, worst), and the clients' copies within this of each other
 P95, WORST, PEERS_P95, MIN_PAIRS = 0.5, 2.0, 0.5, 100
+# the bar on real roads (REAL=1, #2351), the fixture's above kept: calibrated Dec 14 2026 on main with server traffic, cars
+# drawn against the truth: London (Ontario P7b leaves) 95% 0.66 m, worst 5.58 m; Lausanne (B4 leaves) 95% 0.66 m, worst
+# 2.91 m; London's buses 95% 0.36 m, worst 3.39 m. Real junctions turn tighter and stop harder than the fixture's, while the
+# two clients still agree to the centimetre (95% 0.011 and 0.038 m): the peers' bar stays. London's 5.58 m was a car drawn
+# ahead at its first half second (#2353, fixed): the worst bar comes from the next worst, the 3.39 m bus
+REAL_P95, REAL_WORST = 0.8, 4.0
 # a server whose sim is this far behind its clock (catching up after a stall, a starved PC) sends what its clients must
 # extrapolate over the lag: those instants are counted apart, not held to the bar
 LAG = 0.1
@@ -42,7 +49,10 @@ def pct(xs, p):
     return xs[min(len(xs) - 1, int(p * len(xs)))] if xs else float("nan")
 
 
-def main(server, a, b):
+def main(server, a, b, real=False):
+    p95, worst = (REAL_P95, REAL_WORST) if real else (P95, WORST)
+    if real:
+        print(f"[trafficnetcheck] a real region: drawn within {p95} m of the truth (95%), worst {worst} m")
     truth = {}  # id -> sorted [(t, pos, fwd, speed)]
     kinds = {}  # id -> car, bus or tram
     lagged, lagged_clock = [], []
@@ -134,7 +144,7 @@ def main(server, a, b):
         # with trams (#2062 P4) the trams are what is checked, the cars only shown: their cosmetic drivers' junction jumps
         # are the cars' own (and checked by the cars' run)
         graded = by_kind.get("tram", []) if "tram" in kinds.values() else errs
-        if len(graded) < MIN_PAIRS or pct(graded, 0.95) > P95 or max(graded) > WORST:
+        if len(graded) < MIN_PAIRS or pct(graded, 0.95) > p95 or max(graded) > worst:
             ok = False
     # each client samples at its first frame past the instant: B's sample moved on to A's time along the car's true heading
     shared, gaps = set(), []
@@ -210,4 +220,4 @@ def doors(server, a, b, lag_clock=()):
 
 
 if __name__ == "__main__":
-    sys.exit(main(*sys.argv[1:4]))
+    sys.exit(main(*sys.argv[1:4], real="--real" in sys.argv[4:]))

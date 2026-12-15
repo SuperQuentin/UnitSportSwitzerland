@@ -95,6 +95,14 @@ In a window, Cartoon, summer day, your own settings (walkers now on by default):
 - [ ] Settings → World → Pedestrians at 0 → none; back to 60 → they come back. An old settings file that had 0 by the old default shows 60 once.
 - [ ] A Quest or a phone in a centre → a few walkers, frame rate as before.
 
+## London's downtown towers (PR [#2329](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2329), [#2328](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2328))
+
+In a window, Cartoon, summer day, on London's leaves as for the houses below, `--at 42.984,-81.249 --date 2027-07-15 --time 14`.
+- [ ] Fly up and back from downtown to 2-3 km → the towers keep their look: glass blue, grey, green or bronze, brick and pale-to-buff precast; floors turn to stripes, then to an even tone; no white boxes, no shimmer or moire on the far ones.
+- [ ] Near a glass condo → glass walls, a white slab edge at each floor, glass balconies in stacks.
+- [ ] The same at night (`/time set 22:00`) → lit floors near and far.
+- [ ] Back in Geneva → buildings as before, their windows fading at 500-700 m.
+
 ## London's Ontario houses (PR [#2227](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2227), [#2226](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2226))
 
 In a window, Cartoon, summer day, on London's leaves stamped Ontario (`--cube-profiles`) and built with this branch's buildings stage: `--frame earth --leaves <london_cube> --chunks <an empty folder beside a cube_global junction> --at 43.006,-81.245 --date 2027-07-15 --time 14`.

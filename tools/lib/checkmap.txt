@@ -1334,6 +1334,9 @@ src/Adventure/Alcohol/AlcoholNetProbe net tools/alcoholnetcheck.sh
 tools/alcoholnetcheck.sh  net  tools/alcoholnetcheck.sh
 src/Adventure/Alcohol/ net tools/alcoholnetcheck.sh
 # #1267: adventure errands: the givers, the dialogue, the daily Postkarten, reputation (offline quick probe; server + two clients)
+# the giver's character sheet (#2344) is asserted as the dialogue opens
+src/Npc/Npc             quick  --errandcheck --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
+assets/npc/             quick  --errandcheck --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
 src/Adventure/Errands/  quick  --errandcheck --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
 src/Adventure/Errands/WorldEvent  quick  --worldeventcheck --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
 src/Adventure/Errands/WorldEventNetProbe net tools/worldeventnetcheck.sh
