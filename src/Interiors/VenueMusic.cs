@@ -1,6 +1,8 @@
 using Godot;
 using UnitSport.Audio.Live;
+using UnitSport.Core;
 using UnitSport.Terrain.Format;
+using UnitSport.World.Rules;
 
 namespace UnitSport.Interiors;
 
@@ -23,16 +25,11 @@ public static class VenueMusic
     public const int FilmStation = 10;
 
     /// <summary>
-    /// Which part of the country a tile lies in, for the stations that speak its language: Romandie
-    /// west of about E 2'570'000, Ticino and the Italian valleys south of N 1'170'000 east of E 2'680'000.
+    /// A venue's station by its kind (0: none). A Beiz plays the first channel in its place's language (#2403, the place's
+    /// rules profile through <see cref="PlaceRules.LanguageAt"/>): SRF 1, La 1ère, Rete Uno in Switzerland's regions, Radio
+    /// Paradise where the street speaks English (Ontario), the relay's one English station.
     /// </summary>
-    public enum Region { German, French, Italian }
-
-    public static Region RegionOf(double e, double n) =>
-        e < 2_570_000 ? Region.French : n < 1_170_000 && e > 2_680_000 ? Region.Italian : Region.German;
-
-    /// <summary>A venue's station by its kind (0: none). A Beiz plays its region's SRG first channel.</summary>
-    public static int StationFor(VenueType type, string cuisine, Region region)
+    public static int StationFor(VenueType type, string cuisine, StreetLanguage language)
     {
         string c = cuisine.ToLowerInvariant();
         return type switch
@@ -41,7 +38,10 @@ public static class VenueMusic
             VenueType.Arcade => 3,                                       // SRF Virus
             VenueType.Cinema => 8,                                       // Radio Swiss Pop, in the lobby
             VenueType.Restaurant when c.Contains("pizz") || c.Contains("italian") => 6,   // RSI Rete Uno
-            VenueType.Restaurant => region switch { Region.French => 4, Region.Italian => 6, _ => 1 },
+            VenueType.Restaurant => language switch
+            {
+                StreetLanguage.French => 4, StreetLanguage.Italian => 6, StreetLanguage.English => 14, _ => 1,
+            },
             VenueType.Cafe => 9,                                         // Radio Swiss Jazz
             VenueType.FastFood => 11,                                    // Energy Bern
             VenueType.Bar => 14,                                         // Radio Paradise
@@ -52,7 +52,7 @@ public static class VenueMusic
     }
 
     /// <summary>A room's station by its kind (0: a room that plays nothing, an auditorium or a kitchen).</summary>
-    public static int StationFor(RoomType room, Region region) => room switch
+    public static int StationFor(RoomType room, StreetLanguage region) => room switch
     {
         RoomType.BowlingLanes or RoomType.Concourse or RoomType.Mezzanine => StationFor(VenueType.Bowling, "", region),
         RoomType.ArcadeHall => StationFor(VenueType.Arcade, "", region),
@@ -105,19 +105,27 @@ public static class VenueMusic
         _ => Audio.Tracker.VenueMood.None,
     };
 
-    /// <summary>The region of a plan, from its key's tile (<c>E_N_index</c>, kilometres).</summary>
-    public static Region RegionOf(InteriorLayout l)
+    /// <summary>
+    /// The language of a plan's place, from its key's tile (<c>E_N_index</c>), read at the tile's middle on the Earth so a
+    /// leaf's stand-in name is not taken for Swiss kilometres (#2403).
+    /// </summary>
+    public static StreetLanguage LanguageOf(InteriorLayout l)
     {
         var parts = l.Key.Split('_');
         return parts.Length >= 2 && int.TryParse(parts[0], out int e) && int.TryParse(parts[1], out int n)
-            ? RegionOf(e * 1000.0 + 500, n * 1000.0 + 500) : Region.German;
+            ? PlaceRules.LanguageAt(GlobalPos.OfTile(new TileId(e, n), 500, 0, 500)) : StreetLanguage.German;
     }
+
+    /// <summary>The language at a venue's record (its E/N, an LV95 tile's or a leaf stand-in's, placed through <see cref="GlobalPos.FromLv95"/>).</summary>
+    public static StreetLanguage LanguageOf(VenueRecord v) => PlaceRules.LanguageAt(GlobalPos.FromLv95(v.E, v.N, 0));
+
+    private static int _told;
 
     /// <summary>A source in every venue room of a built interior, at its centre, under the ceiling.</summary>
     public static void AddTo(InteriorNode node)
     {
         var l = node.Layout;
-        var region = RegionOf(l);
+        var region = LanguageOf(l);
         for (int f = 0; f < l.Floors.Count; f++)
             foreach (var r in l.Floors[f].Rooms)
             {
@@ -142,7 +150,14 @@ public static class VenueMusic
     public static VenueMusicSource? AtDoor(DoorSpot d, VenueRecord v, BuildingKey building)
     {
         var outward = d.Outward with { Y = 0 };
-        int station = StationFor(v.Type, v.Cuisine, RegionOf(v.E, v.N));
+        var language = LanguageOf(v);
+        int station = StationFor(v.Type, v.Cuisine, language);
+        // the first venues a session places, so a log says which language their radio speaks (a handful of lines)
+        if (_told < 8 && station != 0)
+        {
+            _told++;
+            GD.Print($"[venuemusic] {(v.Name.Length > 0 ? v.Name : v.Type.ToString())} ({v.Type}): {language}, {Stations.Name(station)}");
+        }
         if (station == 0 || outward.LengthSquared() < 1e-4f) return null;
         return new VenueMusicSource
         {
