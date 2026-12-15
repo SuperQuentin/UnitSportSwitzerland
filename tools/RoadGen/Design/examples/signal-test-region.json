@@ -2769,7 +2769,7 @@
           "lanes": 4,
           "lanesForward": 2,
           "lanesBackward": 2,
-          "turnBackward": [["through", "right"], ["through"]]
+          "turnBackward": [["through"], ["through", "right"]]
         }
       ]
     },
@@ -2892,9 +2892,8 @@
         {
           "from": 489.5591606920498,
           "to": 569.5591606920498,
-          "lanes": 2,
-          "lanesForward": 2,
-          "turnForward": [["left"], ["right"]]
+          "lanes": 1,
+          "turnForward": [["left"], ["left"], ["right"], ["right"]]
         }
       ]
     },
@@ -3145,9 +3144,8 @@
         {
           "from": 489.5591606920498,
           "to": 569.5591606920498,
-          "lanes": 2,
-          "lanesForward": 2,
-          "turnForward": [["left"], ["right"]]
+          "lanes": 1,
+          "turnForward": [["left"], ["left"], ["right"], ["right"]]
         }
       ]
     },

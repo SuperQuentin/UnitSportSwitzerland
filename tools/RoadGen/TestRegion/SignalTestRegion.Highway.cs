@@ -158,7 +158,7 @@ public static partial class SignalTestRegion
         Street("PS1", -rx, -tx, null, Row(0, rx - tx, Lanes: "4", LanesFwd: "2", LanesBwd: "2", TurnFwd: "through|through"));
         Street("PS2", -tx, -lx, null, Row(0, tx - lx, Lanes: "4", LanesFwd: "2", LanesBwd: "2", TurnBwd: "through|through"));
         // toward the west loop westbound: the right lane into it as well
-        Street("PS3", -lx, -50, null, Row(0, lx - 50, Lanes: "4", LanesFwd: "2", LanesBwd: "2", TurnBwd: "through;right|through"));
+        Street("PS3", -lx, -50, null, Row(0, lx - 50, Lanes: "4", LanesFwd: "2", LanesBwd: "2", TurnBwd: "through|through;right"));
         Street("PSB", -50, 50, "Bruecke", Four(100));
         // toward the east loop eastbound: likewise
         Street("PS4", 50, lx, null, Row(0, lx - 50, Lanes: "4", LanesFwd: "2", LanesBwd: "2", TurnFwd: "through|through;right"));
@@ -169,7 +169,7 @@ public static partial class SignalTestRegion
 
         // ---- the ramps (TLM Ausfahrt / Einfahrt, one-way, drawn in their traffic's direction), each from the motorway's level to the
         // street's: level with it over its 20 m there, an even grade down to the motorway's level <c>graded</c> m from it; an exit
-        // arrives at its terminal in two lanes, left and right
+        // arrives at its terminal in four lanes, two left and two right (#2381: pockets opening beside its one lane)
         void Ramp(string id, string cls, (double X, double Y)[] pts, bool exit, double graded = 0)
         {
             var at = pts.Select(p => P(p.X, p.Y)).ToArray();
@@ -180,7 +180,7 @@ public static partial class SignalTestRegion
             double Rise(double d) => rise * Math.Clamp(1 - (d - 20) / Math.Max(1, graded - 20), 0, 1);
             double[] r = along.Select(s => Rise(exit ? total - s : s)).ToArray();
             DesignStretch[] rows = exit
-                ? [Row(0, total - 80, Lanes: "1"), Row(total - 80, total, Lanes: "2", LanesFwd: "2", TurnFwd: "left|right")]
+                ? [Row(0, total - 80, Lanes: "1"), Row(total - 80, total, Lanes: "1", TurnFwd: "left|left|right|right")]
                 : [Row(0, total, Lanes: "1")];
             lines.Add(Line(id, cls, Hls, Bund, at, "motorway_link", Divided: true, OneWay: "1", Rows: rows, Rise: r));
         }

@@ -151,7 +151,12 @@ off, `--junctions new` plans and reports without writing.
   edge, dashed where a road joins on that side); at the lights the left-turn guide (inner edge) toward an exit island or beside
   a left-turn bike lane, and the line between them; same-turn pair lines; the through guide past an exit island. None at a
   motorway or ramp node (`JunctionPlan.HighSpeed`, #2381): the ramp and fork planners carry the carriageway's own lines across its
-  cap, and a pair line between two through connectors stood in the middle of a lane.
+  cap, and a pair line between two through connectors stood in the middle of a lane. A **free right turn** without lights
+  (`Diverge`, #2381, from the user's sketch): a one-way road leaving a two-way street within 40 degrees of it, on its right, gets
+  the street's edge line dashed across its mouth, its own outer edge line solid from the kerb, its inner edge line solid from
+  the nose (where it has left the through lanes), the lane and centre lines carried through, and no left turn into it (a U-turn
+  in all but name). Edge lines stand 0.25 m in from the lane's edge, or the outline clips them. A core failing its checks is
+  laid again as a fallback (`Fallback`), which keeps the failed core's lines: where those are none, `Diverge` runs on it again.
 - **Multi-node cores** (phase 5): a junction whose street to another car-road junction is under 30 m is left out of the
   checks (Sion: 565 of 1,017 junctions; TLM splits many crossings into nodes metres apart).
 - **Checks** (`--junctions new` prints `junction cores`): kerbs starting outside their mouth, connectors leaving the outline
