@@ -309,11 +309,13 @@ public partial class Traffic
                 var (startAt, startDir) = e.Sample(fwd ? e.Length - stopBack - before : stopBack + before);
                 if (!fwd) { lineDir = -lineDir; startDir = -startDir; }
                 if (MathX.Flat(lineDir).Normalized().Dot(MathX.Flat(startDir).Normalized()) < 0.95f) { bent++; continue; }
-                // where to: past the straight-on path (else the first), 50 m into the road it leads onto
+                // where to: past the straight-on path (else the first), far enough into the road it leads onto
+                // that a driver arriving within Bots.BotDriving.Arrive (45 m) of it is already past the junction
                 var path = paths.Find(p => p.Path!.Move == SignalMoves.Through) ?? paths[0];
                 Vector3? goal = null;
+                const float into = 110f;
                 foreach (var (o, of) in roads.Leaving(path.KeyEnd))
-                    if (o.Path is null && !o.Connector && CarMay(o, of) && o.Length > 30f) { goal = o.Sample(of ? Mathf.Min(50f, o.Length) : Mathf.Max(0f, o.Length - 50f)).Pos; break; }
+                    if (o.Path is null && !o.Connector && CarMay(o, of) && o.Length > 80f) { goal = o.Sample(of ? Mathf.Min(into, o.Length) : Mathf.Max(0f, o.Length - into)).Pos; break; }
                 if (goal is not { } to) { noGoal++; continue; }
                 // the lights: how long the group the car will drive under (its path's, as the car takes it) stays red from now
                 if (litArm is { Site: { } lit } arm)
