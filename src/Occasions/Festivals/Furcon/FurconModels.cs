@@ -120,4 +120,84 @@ public static class FurconModels
         n.AddChild(new MeshInstance3D { Name = "Cloth", Mesh = _cloth ??= FlagCloth(), MaterialOverride = FurconLogo.Material });
         return n;
     }
+
+    // ---- inside the hotel and hostel (phase 2) ---------------------------------------------------------
+
+    private static readonly Color Orange = Matte(0.93f, 0.48f, 0.10f);
+    private static readonly Color Stem = Matte(0.30f, 0.46f, 0.16f);
+    private static readonly Color Web = Matte(0.92f, 0.92f, 0.90f);
+    private static readonly Color Blade = Matte(0.84f, 0.84f, 0.86f);
+
+    /// <summary>A lounge fan's three blades round their hub, in the XY plane facing +Z, radius <see cref="FanBladeRadius"/>; the node spins it, the mesh never changes.</summary>
+    public const float FanBladeRadius = 0.2f;
+
+    public static ArrayMesh FanBlades()
+    {
+        var s = new MeshScratch();
+        s.Tube(new Vector3(0, 0, -0.02f), new Vector3(0, 0, 0.04f), 0.035f, 0.035f, Rose, 8);
+        for (int k = 0; k < 3; k++)
+        {
+            float a = k * Mathf.Tau / 3 + Mathf.Pi / 2;
+            var dir = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0);
+            s.Tube(dir * 0.03f, dir * FanBladeRadius, 0.03f, 0.045f, Blade, 4);
+        }
+        return s.Build();
+    }
+
+    /// <summary>A pumpkin, 0.3 m across: a squat orange body in three rings and a green stem.</summary>
+    public static ArrayMesh Pumpkin()
+    {
+        var s = new MeshScratch();
+        s.Tube(new Vector3(0, 0, 0), new Vector3(0, 0.07f, 0), 0.10f, 0.15f, Orange, 8);
+        s.Tube(new Vector3(0, 0.07f, 0), new Vector3(0, 0.18f, 0), 0.15f, 0.15f, Orange, 8);
+        s.Tube(new Vector3(0, 0.18f, 0), new Vector3(0, 0.25f, 0), 0.15f, 0.08f, Orange, 8);
+        s.Box(new Vector3(0, 0.285f, 0), new Vector3(0.05f, 0.08f, 0.05f), Stem);
+        return s.Build();
+    }
+
+    /// <summary>A cobweb in a ceiling corner: lying in the XZ plane at y = 0, its corner at the origin, spreading to +X and +Z, 0.6 m a side.</summary>
+    public static ArrayMesh Cobweb()
+    {
+        var s = new MeshScratch();
+        const float len = 0.6f, th = 0.008f;
+        s.Tube(new Vector3(0, 0, 0), new Vector3(len, 0, 0), th, th, Web, 3);
+        s.Tube(new Vector3(0, 0, 0), new Vector3(0, 0, len), th, th, Web, 3);
+        s.Tube(new Vector3(0, 0, 0), new Vector3(len * 0.7f, 0, len * 0.7f), th, th, Web, 3);
+        foreach (float r in new[] { 0.2f, 0.35f, 0.5f })
+        {
+            s.Tube(new Vector3(r, 0, 0), new Vector3(r * 0.92f, 0, r * 0.38f), th, th, Web, 3);
+            s.Tube(new Vector3(r * 0.92f, 0, r * 0.38f), new Vector3(r * 0.71f, 0, r * 0.71f), th, th, Web, 3);
+            s.Tube(new Vector3(r * 0.71f, 0, r * 0.71f), new Vector3(r * 0.38f, 0, r * 0.92f), th, th, Web, 3);
+            s.Tube(new Vector3(r * 0.38f, 0, r * 0.92f), new Vector3(0, 0, r), th, th, Web, 3);
+        }
+        return s.Build();
+    }
+
+    /// <summary>The lounge fan as the viewer shows it: the interior's standing fan with its blades on (they turn in the interior).</summary>
+    [Showcase("Furcon", "Lounge fan")]
+    public static Node3D LoungeFan()
+    {
+        var m = FrameMaterial();
+        var n = new Node3D { Name = "FurconFan" };
+        var s = new MeshScratch();
+        s.Box(new Vector3(0, 0.02f, 0), new Vector3(0.36f, 0.04f, 0.36f), Teal);
+        s.Tube(new Vector3(0, 0.04f, 0), new Vector3(0, 1.2f, 0), 0.025f, 0.025f, Pole, 6);
+        s.Tube(new Vector3(0, 1.25f, 0.09f), new Vector3(0, 1.25f, 0.1f), 0.26f, 0.26f, Pole, 12);
+        n.AddChild(new MeshInstance3D { Name = "Stand", Mesh = s.Build(), MaterialOverride = m });
+        n.AddChild(new MeshInstance3D { Name = "Blades", Mesh = FanBlades(), MaterialOverride = m, Position = new Vector3(0, 1.25f, 0.04f) });
+        return n;
+    }
+
+    [Showcase("Furcon", "Pumpkin")]
+    public static Node3D PumpkinProp() => One("FurconPumpkin", Pumpkin());
+
+    [Showcase("Furcon", "Cobweb")]
+    public static Node3D CobwebProp() => One("FurconCobweb", Cobweb());
+
+    private static Node3D One(string name, ArrayMesh mesh)
+    {
+        var n = new Node3D { Name = name };
+        n.AddChild(new MeshInstance3D { Name = "Mesh", Mesh = mesh, MaterialOverride = FrameMaterial() });
+        return n;
+    }
 }

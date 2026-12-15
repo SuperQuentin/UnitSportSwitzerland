@@ -1115,6 +1115,11 @@ public static partial class InteriorMeshBuilder
             ToiletPiece(s, p, at, basis);
             return;
         }
+        if (IsConPiece(p.Type))
+        {
+            ConPiece(s, p, at, basis);
+            return;
+        }
 
         var wood = C(0.52f, 0.36f, 0.22f);
         var darkWood = C(0.34f, 0.22f, 0.14f);

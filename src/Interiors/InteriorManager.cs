@@ -1561,6 +1561,7 @@ public partial class InteriorNode : Node3D
         AddForklifts(node, origin);
         AddBayCars(node, origin);
         AddStaff(node);   // a venue's clerk and bartender (#1235)
+        AddCon(node, material);   // the convention's fans and Halloween decor (#2342)
         AddPinballs(node, material);   // a venue's pinball machines, each a table to play (#1325)
         AddLaneRigs(node, material);   // a bowling centre's pins, pinsetters and hood balls (#1323)
         AddTableRigs(node);   // pool tables, dartboards, table football, the arcade's games (#1324, #1326)

@@ -47,6 +47,9 @@ public enum RoomType
     // dome's greenhouse or store, the hangar, an airlock's chamber, a tube or an alley between two modules
     ColonyControl, CrewQuarters, Galley, ColonyLab, Medbay, Gym, Greenhouse, ColonyStore, ColonyWorkshop, AirlockChamber,
     Hangar, Tube,
+    // #2342: the furry convention's hotel and hostel (InteriorGenerator.Con): the dining hall (fondue tables), the ballroom with its main stage,
+    // the bar, the dealers' hall, a fursuit lounge (fans, benches), a hostel's dorm of bunks
+    ConDining, Ballroom, ConBar, DealersHall, FurLounge, Dorm,
 }
 
 /// <summary>
@@ -388,6 +391,8 @@ public enum FurnitureType
     ColonyBunk, ColonyLocker, GalleyCounter, MessTable, LabBench, MedBed, MedCabinet, GymMat, GymMachine, GymFrame,
     ColonyWorkbench, ColonyCrates, SuitRack, StoreRack, ColonyConsole, MapTable, HydroRack, CrateStack, BayPaint, HangarBench,
     ColonyLamp, ColonyScreen, Solid,
+    // #2342: the convention's lounge fan (its blades are a node the interior adds, so they turn) and its hotel's con desk
+    StandingFan, ConDesk,
 }
 
 public sealed class FurniturePlan
