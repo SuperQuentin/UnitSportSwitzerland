@@ -13,7 +13,7 @@ while [ $# -gt 0 ]; do
 done
 . "$(dirname "$0")/lib/twoclient.sh" npc_local
 [ -n "$SERVER" ] || SERVER=$OUT/llama/windows/llama-server.exe
-[ -n "$MODEL" ] || MODEL=C:/Users/Syra/.lmstudio/models/KRAFTON/Raon-1-nano-gguf/raon-1-nano-Q4_K_M.gguf
+[ -n "$MODEL" ] || MODEL=$USERPROFILE/.lmstudio/models/KRAFTON/Raon-1-nano-gguf/raon-1-nano-Q4_K_M.gguf
 [ -f "$SERVER" ] || { echo "[npc-local] RESULT: FAILED (no server program: $SERVER)"; exit 1; }
 [ -f "$MODEL" ] || { echo "[npc-local] RESULT: FAILED (no model: $MODEL)"; exit 1; }
 SERVER_W=$(cygpath -w "$(cd "$(dirname "$SERVER")" && pwd)/$(basename "$SERVER")")
