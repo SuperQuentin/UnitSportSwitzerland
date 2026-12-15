@@ -24,7 +24,14 @@ public partial class VenuePatrons : Node3D
     public static readonly double? ForcedHour = Core.CmdArgs.Double("--patronhour");
 
     /// <summary>The game hour at a moment of the shared clock, or <see cref="ForcedHour"/>.</summary>
-    public static double HourAt(double now) => ForcedHour ?? World.WorldClock.LocalOf(World.WorldClock.HourAt(now));
+    /// <remarks>
+    /// Offline no world clock runs (it follows the real date and hour), so the hour is the sky's (<c>--time</c>, the player's
+    /// choice), moved on by the seconds between <paramref name="now"/> and now: what the walkers read too (#2318: a shot at
+    /// 12:30 taken at night in Switzerland had nobody out).
+    /// </remarks>
+    public static double HourAt(double now) => ForcedHour ?? World.WorldClock.LocalOf(World.WorldClock.Active
+        ? World.WorldClock.HourAt(now)
+        : World.WorldClock.CurrentHour + (now - Net.ClockSync.ServerNow) / 3600.0);
 
     /// <summary>Skinned, moving figures at most; the rest are still copies.</summary>
     public const int NearMost = 32;
@@ -148,6 +155,15 @@ public partial class VenuePatrons : Node3D
     {
         if (spots.Count == 0) return null;
         return new VenuePatrons(spots, new FurnitureType[spots.Count], null) { _weather = weather };
+    }
+
+    /// <summary>For <c>--dwellerlog</c>: (people placed, skinned, still copies drawn).</summary>
+    public (int Shown, int Skinned, int Stills) Counts()
+    {
+        int skinned = 0, stills = 0;
+        foreach (var p in _shown) if (p.Figure != null) skinned++;
+        foreach (var mmi in _stills.Values) stills += mmi.Multimesh.InstanceCount;
+        return (_shown.Count, skinned, stills);
     }
 
     /// <summary>

@@ -74,7 +74,27 @@ public partial class StreetDwellers : Node
             spots.Add(new PatronSpot(s.Group, s.Place, s.Places, s.At, s.Yaw, s.Floor, s.Seated ? PatronPose.Chair : PatronPose.Stand,
                 ActivityOf(s.Kind), VenueOf(s.Kind), 0, -1));
         }
-        if (VenuePatrons.ForStreet(spots, scale) is { } people) node.AddChild(people);
+        if (VenuePatrons.ForStreet(spots, scale) is not { } people) return;
+        node.AddChild(people);
+        if (Log) _logged.Add(people);
+    }
+
+    private readonly List<VenuePatrons> _logged = new();
+    private double _logAt;
+
+    /// <summary><c>--dwellerlog</c>: every 5 s, how many are out, skinned and drawn as still copies.</summary>
+    public override void _Process(double delta)
+    {
+        if (!Log || (_logAt += delta) < 5) return;
+        _logAt = 0;
+        int nodes = 0, shown = 0, skinned = 0, stills = 0;
+        _logged.RemoveAll(n => !IsInstanceValid(n));
+        foreach (var n in _logged)
+        {
+            var c = n.Counts();
+            nodes++; shown += c.Shown; skinned += c.Skinned; stills += c.Stills;
+        }
+        GD.Print($"[dwellers] {nodes} tiles: {shown} out, {skinned} skinned, {stills} still copies");
     }
 
     public static PatronActivity ActivityOf(DwellerKind k) => k switch
