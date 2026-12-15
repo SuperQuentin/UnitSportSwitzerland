@@ -96,7 +96,9 @@ public partial class PhoneProbe
         {
             Check(me.PhoneShoulder == 0f && Mathf.Abs(gameCam.Fov - gameFov) < 0.5f, $"third person: with the big map up the camera is the gameplay one ({me.PhoneShoulder:F2}, fov {gameCam.Fov:F0})");
             await Key(Godot.Key.Escape, 1.0);
-            Check(phone.Screens.Shown == PhoneScreens.Page.Home && me.PhoneShoulder >= 0.99f && !me.PhoneViewShown, $"leaving the Map for Home brings the camera back over the shoulder ({me.PhoneShoulder:F2})");
+            // in a suit with the big eyes (#2178) the open phone is the eyes view, not the shoulder one
+            if (me.PhoneInEyes) Check(phone.Screens.Shown == PhoneScreens.Page.Home && me.PhoneEyesWanted && me.PhoneCover >= 0.99f && !me.PhoneViewShown, $"suit: leaving the Map for Home brings the eyes view back ({me.PhoneCover:F2})");
+            else Check(phone.Screens.Shown == PhoneScreens.Page.Home && me.PhoneShoulder >= 0.99f && !me.PhoneViewShown, $"leaving the Map for Home brings the camera back over the shoulder ({me.PhoneShoulder:F2})");
             Shot("phone_shoulder/back_on_home.png");
             phone.Open(PhoneScreens.Page.Map);
             await Wait(1.0);
