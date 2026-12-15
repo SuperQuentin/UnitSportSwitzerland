@@ -7,6 +7,7 @@ touches its topic; search with `grep -ril <word> docs/notes/tools`.
 
 ## Architecture
 
+- `model-eval` (npc) — `tools/npc-eval/`: Raon-1 nano measured for NPC dialogue (needs KRAFTON's llama.cpp fork in Docker; English only, thinking off; 1.6 s a turn on a 2080 Ti, 5 s on CPU; no invented facts, details dropped) (#2343)
 - `feature-clips` (general) — `tools/record-clip.sh`: one launch films a probe to a GIF (+ MP4); `RELEASE=1` stages it, `release.sh` shows it under Highlights
 - `delta-updates` — per-release `.delta` files (rsync-style binary patches, SHA-256 checked, Brotli) made by `tools/deltas.sh` from the published archives and uploaded by `release.sh`; staging + swap script; measured 8 KB vs 176 MB (#532)
 - `data-pipeline` — Data pipeline: swissALTI3D XYZ zips (`ressources/data/swiss_chunks/`, LV95/EPSG:2056, 0.5 m grid, 1 km tiles) →...
