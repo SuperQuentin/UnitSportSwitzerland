@@ -39,7 +39,7 @@ public partial class FestivalPage : Control
             f.BoardChanged += OnBoard;
             f.Converted += OnConverted;
         }
-        if (Furcon.FurconService.Instance is { } con) con.Changed += Build;   // the convention's now / next (#2342)
+        if (Furcon.FurconService.Instance is { } con) { con.Changed += Build; con.MeetsChanged += Build; }   // the convention's now / next and its meet board (#2342)
         if (AdventureService.Instance is { } a) a.SectionChanged += OnSection;
         Build();
         _scroll.CallDeferred(Control.MethodName.GrabFocus);
@@ -53,7 +53,7 @@ public partial class FestivalPage : Control
             f.BoardChanged -= OnBoard;
             f.Converted -= OnConverted;
         }
-        if (Furcon.FurconService.Instance is { } con) con.Changed -= Build;
+        if (Furcon.FurconService.Instance is { } con) { con.Changed -= Build; con.MeetsChanged -= Build; }
         if (AdventureService.Instance is { } a) a.SectionChanged -= OnSection;
     }
 

@@ -43,6 +43,55 @@ public static class FurconJournal
             line($"{mark}{item.Hours} · {item.Title} · {FurconPlace.Title(item.Place)}", on ? UiTheme.Good : coming ? UiTheme.Amber : UiTheme.TextDim);
         }
         if (next != null && next.Day != run.Day) line($"Tomorrow {ProgrammeItem.Clock(next.From)}: {next.Title}", UiTheme.Amber);
+        if (svc != null && state.On) AddMeets(card, svc, line, lines);
+    }
+
+    // what the open-a-meet form has picked (the page is rebuilt on a change; the form keeps its choices)
+    private static int _theme, _place, _start;
+
+    /// <summary>The meet board (#2342, phase 5): the open meets with Join / Leave, and the form to open one (a species or theme, a place, a start: fixed lists only) or cancel your own.</summary>
+    private static void AddMeets(VBoxContainer card, FurconService svc, Action<string, Color> line, List<string> lines)
+    {
+        card.AddChild(UiKit.Section("Meets"));
+        lines.Add("-- Meets");
+        var board = svc.Meets;
+        if (board.Count == 0) line("No meet is open. Open one below: others see it and join.", UiTheme.TextDim);
+        for (int i = 0; i < board.Count; i++)
+        {
+            int id = board.Ids[i];
+            bool mine = (board.Flags[i] & 1) != 0, joined = board.Joined(i);
+            var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 12);
+            var text = new Label { Text = $"{board.TitleOf(i)} · {MeetRules.Clock(board.Starts[i])} · {board.Names[i]} · {board.Counts[i]} going", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart };
+            text.AddThemeFontSizeOverride("font_size", UiTheme.FontBody);
+            text.AddThemeColorOverride("font_color", mine || joined ? UiTheme.Good : UiTheme.Text);
+            row.AddChild(text);
+            lines.Add($"{board.TitleOf(i)} {board.Counts[i]}");
+            if (!mine)
+            {
+                var b = UiKit.Button(joined ? "Leave" : "Join");
+                b.Pressed += () => svc.AskMeet(joined ? FurconService.MeetLeave : FurconService.MeetJoin, id);
+                row.AddChild(b);
+            }
+            card.AddChild(row);
+        }
+        if (board.Mine >= 0)
+        {
+            var cancel = UiKit.Button("Cancel my meet");
+            cancel.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+            cancel.Pressed += () => svc.AskMeet(FurconService.MeetCancel);
+            card.AddChild(cancel);
+            return;
+        }
+        if (board.Count >= MeetRules.MaxOpen) { line("The board is full: wait for a meet to end.", UiTheme.TextDim); return; }
+        void Noop() { }
+        UiKit.OptionRow(card, "Who or what", MeetRules.Themes, _theme, v => _theme = v, null, Noop);
+        UiKit.OptionRow(card, "Where", MeetRules.Places.Select(FurconPlace.Title).ToArray(), _place, v => _place = v, null, Noop);
+        UiKit.OptionRow(card, "When", MeetRules.StartHours.Select((_, k) => MeetRules.StartText(k)).ToArray(), _start, v => _start = v, null, Noop);
+        var open = UiKit.Button("Open a meet", primary: true);
+        open.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+        open.Pressed += () => svc.AskMeet(FurconService.MeetOpen, _theme, _place, _start);
+        card.AddChild(open);
     }
 
     /// <summary>Why the travel button is off, or null when it goes.</summary>
