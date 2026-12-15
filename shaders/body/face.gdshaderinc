@@ -528,11 +528,11 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
         float open_free = clamp(mix(1.0, face_blink(seed, t), idle) * (1.0 - sh.w), 0.0, 1.0);
         float lid_free = -ry + (1.0 - open_free) * ry * 1.9;
         float lid_at_hl = -ry + (1.0 - open) * ry * 1.9 + (cut + slope * hl.x / rx) * ry;
-        // #2382: a toon eye whose expression lowers the lid (not the blink) draws a simple pupil under it, so no cap
-        bool lowered = shape == 10 && (cut > 0.0 || slope != 0.0 || face_mood.y > 0.0);
-        float lid_cap = lowered ? 1000.0 : hl.y - hr - half_px * 1.6;
+        float lid_cap = hl.y - hr - half_px * 1.6;
         lid -= max(lid_at_hl - max(lid_cap, lid_free), 0.0);
         float low = max(under * ry, ic.y + ir * 0.45 + half_px);   // a raised lower lid stops under the pupil
+        // #2382: a toon eye whose expression lowers the lid by a real amount (not the blink, not a faint mood) draws a simple pupil
+        bool lowered = shape == 10 && cut + abs(slope) + face_mood.y > 0.25;
         if (r <= 1.0) {
             if (e.y < lid - half_px) {
                 // above the lid: skin
@@ -575,18 +575,28 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
                     return vec4(mix(FACE_LINE, iris_col, 0.5), 1.0);
                 }
                 if (lowered) {
-                    // a lowered lid: no wedge, one smaller solid pupil below the lid with a row of white between,
-                    // white at its sides and below, and one compact shine inside the black
+                    // a lowered lid: no wedge, one solid pupil, under the lid with a row of white between or, with no
+                    // room, hanging from it (its black joined to the lid line), white at the sides and below
                     float pr = ry * 0.56;
-                    float cx = g.x * 1.6 - slope * 0.12 * rx;
+                    float cx = g.x * 1.6;
                     float k = slope * ry / rx;
-                    float lw = lid + max(k * (cx - 0.85 * pr - e.x), k * (cx + 0.85 * pr - e.x));
-                    float gap = px * 1.1;
-                    float fit = ry * sqrt(max(1.0 - pow((abs(cx) + 0.85 * pr) / rx, 2.0), 0.0)) - ring * 1.5 * ry - px * 0.3;   // clear of the outline
-                    pr = clamp((min(min(ry * 0.76, fit), low - half_px * 2.0) - lw - gap) * 0.5, px * 1.6, ry * 0.56);
-                    vec2 pu = e - vec2(cx, lw + gap + pr);
+                    float lw = lid + max(k * (cx - 0.85 * pr - e.x), k * (cx + 0.85 * pr - e.x));   // the lid's lowest edge over the pupil
+                    float fit = ry * sqrt(max(1.0 - pow((abs(cx) + 0.85 * pr) / rx, 2.0), 0.0)) - ring * 1.5 * ry - px * 0.3;
+                    float room = min(min(ry * 0.76, fit), low - half_px * 2.0) - lw;
+                    float gap = px * 2.2;
+                    bool hang = room < 2.0 * pr + gap;
+                    if (hang) {
+                        pr = clamp((room + px) * 0.5, px * 1.6, pr);
+                    }
+                    float cy = hang ? lw - px + pr : lw + gap + pr;
+                    vec2 pu = e - vec2(cx, cy);
+                    if (hang) {
+                        pu.y = max(pu.y, 0.0);   // straight up into the lid
+                    }
                     if (length(pu / vec2(0.85, 1.0)) <= pr) {
-                        if (shine && pr > px * 2.6 && length(pu - vec2(0.3, -0.3) * pr) <= max(px * 0.8, pr * 0.26)) {
+                        float sr = max(px * 0.8, pr * 0.26);
+                        vec2 sc = vec2(0.3 * pr, max(-0.3 * pr, lw + px * 1.5 + sr - cy));
+                        if (shine && pr > px * 2.6 && sc.y + sr < 0.6 * pr && length(e - vec2(cx, cy) - sc) <= sr) {
                             return vec4(1.0);
                         }
                         return vec4(FACE_LINE, 1.0);
