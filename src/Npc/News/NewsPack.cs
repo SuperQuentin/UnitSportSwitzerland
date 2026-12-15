@@ -9,8 +9,21 @@ namespace UnitSport.Npc.News;
 
 // Plain C# (linked into the unit tests and tools/NewsService).
 
-/// <summary>A fact with a line ready to be said about it, for a player whose PC runs no model.</summary>
-public sealed record NewsEntry(NewsFact Fact, string Line, NewsWriter.By By);
+/// <summary>
+/// A fact with what an NPC says about it, for a player whose PC runs no model (#2412): <see cref="Remarks"/>, a few casual one-or-two
+/// sentence versions to say in passing, and the <see cref="Report"/> (<see cref="Line"/>: source, time, every detail) for when the player asks for more.
+/// <see cref="Remarks"/> is not in packs made before #2412 and is ignored by games built before it: the format number did not change.
+/// </summary>
+public sealed record NewsEntry(NewsFact Fact, string Line, NewsWriter.By By)
+{
+    public string[] Remarks { get; init; } = [];
+
+    /// <summary>The full checked line, with its source and details.</summary>
+    [JsonIgnore] public string Report => Line;
+
+    /// <summary>One remark for this seed (an NPC's own, so two people do not say the same sentence); a written casual one when the pack has none.</summary>
+    public string Remark(int seed) => Remarks.Length > 0 ? Remarks[(int)((uint)seed % (uint)Remarks.Length)] : NewsWriter.Casual(Fact, (int)((uint)seed % NewsWriter.RemarkCount));
+}
 
 /// <summary>One region's lines, <c>news/&lt;region&gt;.json</c>: a canton code, or <c>CH</c> for what concerns the whole country.</summary>
 public sealed record NewsPack(int Version, string Region, DateTime Made, NewsEntry[] Entries)
@@ -30,7 +43,8 @@ public sealed record NewsPack(int Version, string Region, DateTime Made, NewsEnt
         try { p = JsonSerializer.Deserialize(json, NewsJson.Default.NewsPack); }
         catch (JsonException) { return null; }
         if (p is not { Version: Format } || p.Region != region || p.Entries is null) return null;
-        return p with { Entries = p.Entries.Where(e => e is { Fact: not null, Line: not null } && NewsWriter.Speakable(e.Line)).ToArray() };
+        return p with { Entries = p.Entries.Where(e => e is { Fact: not null, Line: not null } && NewsWriter.Speakable(e.Line))
+            .Select(e => e with { Remarks = (e.Remarks ?? []).Where(r => r != null && NewsWriter.Speakable(r)).ToArray() }).ToArray() };
     }
 
     /// <summary>A region code as it may be used in a file name: two capital letters, whatever the index says.</summary>
