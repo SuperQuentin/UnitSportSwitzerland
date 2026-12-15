@@ -270,14 +270,15 @@ public static class BuildingFootprint
     /// <summary>
     /// The glass's top over a unit's sill (#2418): <see cref="VenueFront.Top"/> on the ground floor, capped under the ground
     /// storey's ceiling. A unit stepped down under the floor (<paramref name="drop"/> over 0) reaches up to that ceiling, unless
-    /// it stepped so far its own front stands under the ground storey's windows (<see cref="StepUnderWindows"/>); a sill raised up the hill (drop under 0) keeps it too, so
-    /// the fascia never runs over the first floor's windows.
+    /// it stepped so far its own front stands under the ground storey's windows (<see cref="StepUnderWindows"/>). A unit on the
+    /// floor or raised up the hill keeps the floor's glass, as before #2418 (capped under the ceiling, a 0.1 m raise would cost a
+    /// 3 m storey its front).
     /// </summary>
     public static float UnitGlassTop(float storey, float drop)
     {
-        float ceiling = storey - InteriorGenerator.Slab - 0.3f + drop;
-        if (drop >= StepUnderWindows) return Math.Min(VenueFront.Top, storey - InteriorGenerator.Slab - 0.3f);
-        return drop > 0.05f ? ceiling : Math.Min(VenueFront.Top, ceiling);
+        float floorTop = Math.Min(VenueFront.Top, storey - InteriorGenerator.Slab - 0.3f);
+        if (drop <= 0.05f || drop >= StepUnderWindows) return floorTop;
+        return storey - InteriorGenerator.Slab - 0.3f + drop;
     }
 
     /// <summary>The most one step of a door's stoop rises (#1417): a walker climbs it without a jump.</summary>
