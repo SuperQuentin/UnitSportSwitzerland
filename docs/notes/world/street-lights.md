@@ -140,6 +140,9 @@ that no 2 m sidewalk leaves, and the class map's holes.
     footway under 7 m (`StreetLightPlan.NarrowWidth`, by the kerb slot's segment), an old town's cables
     and arms, or any wall lamp. The mesh scales the radius and colour; the vertex alpha (0 narrow, 1 wide)
     picks the falloff. One lamp used to flood a 4 m lane in Lutry, and Nyon's station footway, wall to wall.
+    A bridge's pool (`StreetLight.Deck`, #2340) sits a quarter in from that alpha (0.25 or 0.75): the shader
+    hides it from an eye more than 0.5 m below it, so the valley under a bridge shows no glow through the deck.
+    A street's pool shows from anywhere, a steep street's uphill pools above the eye too.
 - **Night.** The lens parts carry vertex alpha 1. That alpha is the prop shader's lamp mask, so lenses
   stay dark by day and glow by `world_night · world_lamps` (out during the Morgestraich, like every
   street lamp).
