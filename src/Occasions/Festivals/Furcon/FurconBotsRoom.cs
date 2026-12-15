@@ -15,6 +15,9 @@ public static class FurconBotsRoom
 {
     public const float Ring = 90;
 
+    /// <summary>The plan the last <see cref="Install"/> stood up (pictures hang its interior node in a holder).</summary>
+    public static InteriorLayout? Hotel { get; private set; }
+
     public static float Ax { get; private set; }
     public static float Az { get; private set; }
 
@@ -23,6 +26,7 @@ public static class FurconBotsRoom
     public static bool Install(FurconService svc, WorldOrigin origin)
     {
         if (Plan() is not { } hotel || ConPlaces.StageOf(hotel) is not { } st) { GD.PushWarning("[furconbots] no synthetic hotel"); return false; }
+        Hotel = hotel;
         (Ax, Az) = st.Geo.ToPlan(0, st.Geo.Depth / 2 + 1.5f);
         float ax = Ax, az = Az;
         var ground = hotel.Floors[0];

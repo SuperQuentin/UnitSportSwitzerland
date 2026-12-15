@@ -98,6 +98,9 @@ public sealed class BotVisit
     /// <summary>The visit is over (back outside, or given up).</summary>
     public bool Finished => _phase == Phase.Done;
 
+    /// <summary>The phase's name (logs).</summary>
+    public string PhaseName => _phase.ToString();
+
     /// <summary>Inside or on its way in: the visit still holds the interior.</summary>
     public bool Active => _phase != Phase.Done;
 
@@ -138,7 +141,7 @@ public sealed class BotVisit
         if (im == null) return true;
         if (double.IsNaN(_phaseAt)) _phaseAt = now;
         // the walk to the door gets time for its length too (walking pace, round gardens and fences)
-        double allowed = PhaseSeconds + (_phase == Phase.ToDoor ? _toDoorMetres / 1.2 : 0);
+        double allowed = PhaseSeconds + (_phase == Phase.ToDoor ? _toDoorMetres / (Hold ? 0.6 : 1.2) : 0);
         if (now - _phaseAt > allowed && _phase != Phase.Linger)
         {
             string where = im.BotInterior(body) is var (gl, gp) ? $"plan ({PlanPoint(gp, body.GlobalPosition).X:F1}, {PlanPoint(gp, body.GlobalPosition).Y:F1}) room {InteriorNav.RoomAt(gl.GroundFloor, PlanPoint(gp, body.GlobalPosition))}" : "outside";

@@ -4,6 +4,7 @@ using Godot;
 using UnitSport.Adventure;
 using UnitSport.Bots;
 using UnitSport.Core;
+using UnitSport.Interiors;
 using UnitSport.Items;
 using UnitSport.Net;
 using UnitSport.Player;
@@ -33,7 +34,7 @@ public partial class FurconBotsProbe : ChatProbe
         await Until(() => GetViewport().GetCamera3D() != null, 60);
         if (Me == null) GetParent<ClientWorld>().ToggleMode();
         await Until(() => Me is { } me && me.IsOnFloor(), 120);
-        try { await Check(); }
+        try { if (CmdArgs.Has("--botphoto")) await Photo(); else if (CmdArgs.Has("--botreal")) await Real(); else await Check(); }
         catch (Exception e) { Expect(false, $"threw: {e.Message}\n{e.StackTrace}"); }
         FurconInteriors.Override = null;
         FurconBots.Synthetic = null;
@@ -184,6 +185,135 @@ public partial class FurconBotsProbe : ChatProbe
         me.GlobalPosition = here;
         me.Velocity = Vector3.Zero;
         Expect(svc.MostBots <= 30, $"never more than thirty at once ({svc.MostBots})");
+    }
+
+    /// <summary>
+    /// <c>--botreal</c> (real tiles on this machine only: <c>--frame flat --chunks X:/UnitSportSwitzerland/terrain_chunks --furcon --at 2658804,1176024</c>): the bots meet
+    /// the REAL generated hotel and hostel through their street doors: the interior manager plans the building, builds the bots' collision and navmesh, and a bot
+    /// walks to a room's spot. Prints where the crowd went; fails when no bot ever stood inside the hotel and the ballroom.
+    /// </summary>
+    private async Task Real()
+    {
+        if (!await Until(() => FurconService.Instance is { } s && s.Running != null && FurconSite.Instance is { Built: true }, 240)) { Fail("no convention on the real site"); return; }
+        var svc = FurconService.Instance!;
+        var me = Me!;
+        var prev = svc.BodyOf;
+        svc.BodyOf = p => PlayerReplication.IsBotId(p) ? BotDirector.Instance?.Get(p)?.Body : prev?.Invoke(p);
+        double hour = CmdDouble("--botreal-hour", 15.5);
+        int day = (int)CmdDouble("--botreal-day", 4);
+        OccasionManager.Instance!.OverrideDate(new DateOnly(2027, 10, 26 + day));
+        await Until(() => svc.Running?.Day == day, 30);
+        svc.Hour = () => hour;
+        svc.Tick();
+        GD.Print($"{Log} real site: hotel lobby {svc.PlaceOf(FurconPlace.HotelLobby)?.At}, ballroom {svc.PlaceOf(FurconPlace.Ballroom)?.Interior ?? "(no plan yet)"}; me at {me.GlobalPosition}");
+        var interiors = Interiors.InteriorManager.Instance;
+        Expect(interiors != null, "the interior manager is on");
+        var inside = new Dictionary<string, HashSet<string>>();   // room type -> bots seen in it
+        int maxIn = 0;
+        double t0 = GameClock.Now, firstIn = -1;
+        double limit = CmdDouble("--botreal-seconds", 420), nextTrace = GameClock.Now + 10;
+        while (GameClock.Now - t0 < limit)
+        {
+            int now = 0;
+            foreach (long id in svc.BotIds)
+            {
+                if (BotDirector.Instance?.Get(id)?.Body is not { } b) continue;
+                if (FurconInteriors.Where(id) is not { } at) continue;
+                now++;
+                string room = $"{at.Layout.Type}/{at.Layout.Floors[at.Floor].Rooms[at.RoomIndex].Type}";
+                if (!inside.TryGetValue(room, out var set)) inside[room] = set = [];
+                set.Add(b.Name);
+            }
+            if (now > 0 && firstIn < 0) { firstIn = GameClock.Now - t0; GD.Print($"{Log} the first bot is inside after {firstIn:F0} s"); }
+            maxIn = Math.Max(maxIn, now);
+            if (CmdArgs.Has("--botreal-trace") && GameClock.Now >= nextTrace)
+            {
+                nextTrace = GameClock.Now + 15;
+                foreach (long id in svc.BotIds.Take(4))
+                    if (BotDirector.Instance?.Get(id) is { Brain: FurconBrain br } bb)
+                        GD.Print($"{Log} t{GameClock.Now - t0:F0} {bb.Profile.Name}: {br.Status} pos {bb.Body.GlobalPosition} wish {bb.Intent.Wish} v {bb.Body.Velocity} floor {bb.Body.IsOnFloor()} stuck {bb.Nav.Stuck} next {bb.NextThink - BotDirector.Clock:F1} watched {bb.Watched} clock {BotDirector.Clock:F0} door {br.VisitDoor} {(br.VisitDoor is { } dr ? interiors!.BotWantIn(bb.Body, dr).ToString() : "-")}");
+            }
+            if (inside.Keys.Any(k => k.EndsWith("/Ballroom")) && inside.Keys.Any(k => k.StartsWith("ConHostel")) && CmdArgs.Has("--botreal-quick")) break;
+            await Seconds(2);
+        }
+        foreach (long id in svc.BotIds.Take(40))
+            if (BotDirector.Instance?.Get(id) is { Brain: FurconBrain br } bb) GD.Print($"{Log} {bb.Profile.Name}: {br.Status} at {bb.Body.GlobalPosition}");
+        GD.Print($"{Log} bots now {svc.BotIds.Count}, most inside at once {maxIn}; kinds: {Doing(svc)}");
+        foreach (var kv in inside.OrderBy(k => k.Key)) GD.Print($"{Log} room {kv.Key}: {kv.Value.Count} bots ({string.Join(", ", kv.Value.Take(6))})");
+        Expect(inside.Keys.Any(k => k.StartsWith("ConHotel")), "a bot walked into the real hotel through its street door");
+        Expect(inside.Keys.Any(k => k.EndsWith("/Ballroom")), "a bot stood in the real ballroom");
+        Expect(inside.Keys.Any(k => k.StartsWith("ConHostel")), "a bot stood in the real hostel's common room");
+    }
+
+    /// <summary>
+    /// <c>--botphoto ballroom|terrace</c> in a window (<c>--botphoto-seconds</c> of game time for the crowd to gather): a picture of the crowd. <b>ballroom</b>: the synthetic
+    /// hotel's REAL generated interior (walls, ceiling, furniture, the stage and its lights) hung in a holder where the bots walk, at a party; <b>terrace</b>: the terrace
+    /// of the convention's site at night, the fire lit. Saved as <c>test_output/furcon/bots_ballroom.png</c> and <c>bots_terrace.png</c>.
+    /// </summary>
+    private async Task Photo()
+    {
+        if (!await Until(() => FurconService.Instance is { } s && s.Running != null, 120)) { Fail("no convention"); return; }
+        var svc = FurconService.Instance!;
+        var me = Me!;
+        string scene = CmdArgs.Value("--botphoto") ?? "ballroom";
+        var prev = svc.BodyOf;
+        svc.BodyOf = p => PlayerReplication.IsBotId(p) ? BotDirector.Instance?.Get(p)?.Body : p == AdventureService.LocalPeer ? me : prev?.Invoke(p);
+        double wait = CmdDouble("--botphoto-seconds", 200);
+        if (scene == "ballroom")
+        {
+            if (!FurconBotsRoom.Install(svc, me.Origin!) || FurconBotsRoom.Hotel is not { } hotel || ConPlaces.StageOf(hotel) is not { } st) { Fail("no synthetic hotel"); return; }
+            float ground = me.GlobalPosition.Y, fy = hotel.FloorY(0);
+            var holder = new Node3D { Name = "BotHotel", Position = new Vector3(-FurconBotsRoom.Ax, ground - fy, -FurconBotsRoom.Az) };
+            AddChild(holder);
+            holder.AddChild(InteriorNode.Create(hotel, InteriorMeshBuilder.Build(hotel), Styles.StyleKit.Material(Styles.MaterialRole.Interior), Transform3D.Identity));
+            FurconStage.AddTo(holder, hotel);
+            var room = st.Room;
+            holder.AddChild(new OmniLight3D { Position = new Vector3((room.X0 + room.X1) / 2, fy + hotel.StoreyHeight - 0.6f, (room.Z0 + room.Z1) / 2), OmniRange = 26, LightEnergy = 1.2f, ShadowEnabled = false });
+            OccasionManager.Instance!.OverrideDate(new DateOnly(2027, 10, 28));
+            await Until(() => svc.Running?.Day == 2, 20);
+            svc.Hour = () => CmdDouble("--phour", 21.5);
+            svc.Tick();
+            me.Visible = false;
+            await Until(() => Dancing(svc) >= 10, wait);
+            await Seconds(CmdDouble("--botphoto-after", 6));
+            GD.Print($"{Log} {svc.BotIds.Count} bots, {Dancing(svc)} dancing, {Seated(svc)} seated: {Doing(svc)}");
+            // from the back of the floor, high enough to see the floor and the stage
+            var cam = new Camera3D { Name = "BotCamera", Fov = 78, Near = 0.05f };
+            holder.AddChild(cam);
+            var apron = st.Geo.ToPlan(0, st.Geo.Depth / 2 + 5);
+            var back = st.Geo.ToPlan(0, st.Geo.Depth / 2 + 13);
+            cam.Position = new Vector3(back.X + (float)CmdDouble("--pcx", 0), fy + (float)CmdDouble("--pch", 2.6), back.Z + (float)CmdDouble("--pcz", 0));
+            cam.LookAt(holder.ToGlobal(new Vector3(apron.X, fy + 1.0f, apron.Z)), Vector3.Up);
+            cam.MakeCurrent();
+            await Seconds(1.0);
+            GD.Print($"{Log} shot {Shot("ballroom")}");
+        }
+        else
+        {
+            if (!await Until(() => FurconSite.Instance is { Built: true }, 120)) { Fail("no site"); return; }
+            FurconTerrace.LitOverride = true;
+            FurconTerrace? t = null;
+            if (!await Until(() => (t = FurconSite.Instance!.GetNodeOrNull<FurconTerrace>(FurconTerrace.NodeName)) is { Settled: true }, 90)) { Fail("no terrace"); return; }
+            OccasionManager.Instance!.OverrideDate(new DateOnly(2027, 10, 29));
+            await Until(() => svc.Running?.Day == 3, 20);
+            svc.Hour = () => CmdDouble("--phour", 23.5);
+            svc.Tick();
+            me.Visible = false;
+            var fire = t!.ToGlobal(FurconTerrace.P(TerraceLayout.FireX, TerraceLayout.FireY, t.Top));
+            int Near() => svc.BotIds.Count(id => BotDirector.Instance?.Get(id)?.Body.GlobalPosition.DistanceTo(fire) < 14);
+            await Until(() => Near() >= 8, wait);
+            await Seconds(CmdDouble("--botphoto-after", 8));
+            GD.Print($"{Log} {svc.BotIds.Count} bots, {Near()} near the fire, {Seated(svc)} seated: {Doing(svc)}");
+            double lx = CmdDouble("--px", -3), ly = CmdDouble("--py", -9);
+            var at = t.ToGlobal(FurconTerrace.P(lx, ly, t.Top + CmdDouble("--pcam", 3.2)));
+            var d = fire + new Vector3(0, 0.9f, 0) - (at + new Vector3(0, 1.6f, 0));
+            me.GlobalPosition = at;
+            me.Velocity = Vector3.Zero;
+            me.LookYaw = Mathf.Atan2(-d.X, -d.Z);
+            me.LookPitch = Mathf.Atan2(d.Y, new Vector2(d.X, d.Z).Length());
+            await Seconds(0.2);
+            GD.Print($"{Log} shot {Shot("terrace")}");
+        }
     }
 
     private static double CmdDouble(string flag, double fallback) =>

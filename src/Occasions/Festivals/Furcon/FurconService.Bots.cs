@@ -121,27 +121,49 @@ public partial class FurconService
         int budget = Math.Min(FurconBots.Cap, BotDirector.MaxBots - (dir.Count - _botIds.Count));
         BotWanted = present ? FurconBotRules.Population(State.Now, budget) : 0;
 
-        if (_botIds.Count < BotWanted)
+        // the ones going home do not count: a crowd that is to grow calls them back before it takes a new face
+        int going = 0;
+        foreach (long id in _botIds)
+            if (dir.Get(id)?.Brain is FurconBrain { Leaving: true }) going++;
+        int staying = _botIds.Count - going;
+        if (staying < BotWanted)
         {
-            for (int k = 0; k < FurconBotRules.PerStep && _botIds.Count < BotWanted; k++)
-                if (!SpawnBot(dir, visitors)) break;
-        }
-        else if (_botIds.Count > BotWanted)
-        {
-            // fewest first among those no one can see, the farthest from every visitor first
-            for (int k = 0; k < FurconBotRules.PerStep && _botIds.Count > BotWanted; k++)
+            for (int k = 0; k < FurconBotRules.PerStep && staying < BotWanted; k++)
             {
-                int pick = -1;
-                double far = FurconBotRules.HideDistance;
-                for (int i = 0; i < _botIds.Count; i++)
-                {
-                    if (dir.Get(_botIds[i]) is not { } b) continue;
-                    double d = NearestVisitor(b.Body.Global, visitors);
-                    if (d > far) (pick, far) = (i, d);
-                }
-                if (pick < 0) break;
-                FreeBot(dir, pick);
+                FurconBrain? back = null;
+                foreach (long id in _botIds)
+                    if (dir.Get(id)?.Brain is FurconBrain { Leaving: true } b) { back = b; break; }
+                if (back != null) { back.Stay(); staying++; }
+                else if (SpawnBot(dir, visitors)) staying++;
+                else break;
             }
+        }
+        else if (staying > BotWanted)
+        {
+            // the surplus walks home (a bot never vanishes in front of a guest): the farthest from the visitors first
+            for (int k = 0; k < FurconBotRules.PerStep && staying > BotWanted; k++)
+            {
+                FurconBrain? pick = null;
+                double far = -1;
+                foreach (long id in _botIds)
+                {
+                    if (dir.Get(id) is not { Brain: FurconBrain { Leaving: false } b } bot) continue;
+                    double d = NearestVisitor(bot.Body.Global, visitors);
+                    if (d > far) (pick, far) = (b, d);
+                }
+                if (pick == null) break;
+                pick.SendHome();
+                staying--;
+            }
+        }
+        // those that have walked out of every visitor's sight are freed
+        int freed = 0;
+        for (int i = _botIds.Count - 1; i >= 0 && freed < FurconBotRules.PerStep; i--)
+        {
+            if (dir.Get(_botIds[i]) is not { Brain: FurconBrain { Leaving: true } } bot) continue;
+            if (!FurconBotRules.CanVanish(NearestVisitor(bot.Body.Global, visitors))) continue;
+            FreeBot(dir, i);
+            freed++;
         }
     }
 
@@ -177,8 +199,8 @@ public partial class FurconService
 
     private bool SpawnBot(BotDirector dir, List<Visitor> visitors)
     {
-        // a spot nobody can see: the station square, the village or the terrace, whichever is far enough from every visitor
-        string[] spots = [FurconPlace.Village, FurconPlace.StationSquare, FurconPlace.Terrace];
+        // a spot nobody can see: the station square or the terrace, whichever is far enough from every visitor (not the village shop: its spot is inside a building, a bot spawned there never got out)
+        string[] spots = [FurconPlace.Terrace, FurconPlace.StationSquare, FurconPlace.Terrace];   // the terrace is the nearer to the hotel: two of three
         GlobalPos? at = null;
         for (int k = 0; k < spots.Length && at == null; k++)
         {

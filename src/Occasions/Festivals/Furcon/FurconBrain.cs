@@ -62,6 +62,27 @@ public sealed class FurconBrain : IBotBrain
 
     public string Status => _status;
 
+    /// <summary>The door its visit goes in by (logs).</summary>
+    public string? VisitDoor => _visit?.Door;
+
+    /// <summary>Walking home to be freed out of sight (the crowd is to shrink): no errand any more.</summary>
+    public bool Leaving { get; private set; }
+
+    public void SendHome()
+    {
+        Leaving = true;
+        EndErrand();
+        _dest = null;
+    }
+
+    /// <summary>The crowd is to grow again: it stays.</summary>
+    public void Stay()
+    {
+        Leaving = false;
+        _errand = BotErrand.None;
+        _arrivedAt = double.NaN;
+    }
+
     /// <summary>The bot is being freed: a seat it holds is given back, a dance stopped.</summary>
     public void Release() => EndErrand();
 
@@ -71,26 +92,31 @@ public sealed class FurconBrain : IBotBrain
     {
         var body = bot.Body;
         if (!_bot.Alive || body.Eliminated || body.KnockedOut) { bot.Intent = BotIntent.Stand; return 1; }
-        if (!body.IsOnFloor() && !body.Sitting)
-        {
-            // still falling onto the ground its collision is being built for
-            bot.Intent = BotIntent.Stand;
-            return 0.5;
-        }
+        if (Leaving) return GoHome(bot, now, bot.World.Space);
         if (_errand.Place.Length == 0 && _errand.Kind != BotErrandKind.Meet || now - _startedAt > _errand.Seconds + TravelLimit || ErrandOver(now))
             NewErrand(now);
         if (!body.Sitting) bot.Intent = BotIntent.Stand;
         double wait = Run(bot, now, bot.World.Space);
-        _status = $"{_errand.Kind} {_errand.Place} stage {_stage}{(body.Sitting ? " seated" : "")}{(body.DanceId != 0 ? " dancing" : "")}";
+        _status = $"{_errand.Kind} {_errand.Place} stage {_stage}{(_visit != null ? $" visit {_visit.PhaseName}" : "")}{(body.Sitting ? " seated" : "")}{(body.DanceId != 0 ? " dancing" : "")}";
         return wait;
     }
 
     private bool ErrandOver(double now) => GaveUp(now)
         || !double.IsNaN(_arrivedAt) && now - _arrivedAt >= _errand.Seconds * (0.75 + 0.5 * ((_round * 37 + _bot.N) % 10) / 10.0) && _errand.Kind is not (BotErrandKind.Walk or BotErrandKind.Contest);
 
+    /// <summary>Home is the hidden spot the crowd arrives at: the terrace or the station square, by the bot's number.</summary>
+    private double GoHome(Bot bot, double now, PhysicsDirectSpaceState3D space)
+    {
+        string home = _bot.N % 3 == 0 ? FurconPlace.StationSquare : FurconPlace.Terrace;
+        Travel(bot, new Dest { Id = "home|" + home, World = b => GroundSpot(b, home, 6f, 11), Arrive = 3f }, now, space);
+        _status = "leaving";
+        return 0.5;
+    }
+
     private void NewErrand(double now)
     {
         EndErrand();
+        _tried.Clear();   // a door that failed once is tried again by the next errand
         _round++;
         var ctx = new ErrandContext(_svc.NowItems(), _svc.State.Halloween, _svc.HourNow, _bot.N, _round, _suit, _svc.HeatOf(_bot.Id), _done,
             _svc.OpenMeetIds(_bot.Id), _svc.BotContestEntries());
@@ -195,6 +221,7 @@ public sealed class FurconBrain : IBotBrain
         Building = BuildingOf(place),
         Plan = l => PlanSpot(l, place, spread, salt),
         World = b => GroundSpot(b, place, spread, salt),
+        Arrive = place == FurconPlace.Village ? 14f : 1.2f,   // the shop's point can lie inside a building: near it will do
     };
 
     /// <summary>Walks toward <paramref name="d"/> as far as it can this thought. True once there.</summary>
@@ -211,7 +238,7 @@ public sealed class FurconBrain : IBotBrain
             }
             if (_visit == null || _visit.Finished)
             {
-                _visit = new BotVisit(_rng, _tried, (m, body) => PickDoor(m, body, d.Building)) { Goal = d.Plan };
+                _visit = new BotVisit(_rng, _tried, (m, body) => PickDoor(m, body, d.Building, _tried)) { Goal = d.Plan };
                 _visitType = d.Building;
                 _visitDest = d.Id;
             }
@@ -246,13 +273,13 @@ public sealed class FurconBrain : IBotBrain
         return true;
     }
 
-    private static (string Door, Vector3 At, Vector3 Out)? PickDoor(InteriorManager im, FootPlayer body, BuildingType type)
+    private static (string Door, Vector3 At, Vector3 Out)? PickDoor(InteriorManager im, FootPlayer body, BuildingType type, HashSet<string> tried)
     {
         (string, Vector3, Vector3)? best = null;
         float bestD = float.MaxValue;
         foreach (var d in im.BotDoorsNear(body, 260f))
         {
-            if (im.BotDoorType(d.Door) != type) continue;
+            if (tried.Contains(d.Door) || im.BotDoorType(d.Door) != type) continue;
             float dist = body.GlobalPosition.DistanceTo(d.At);
             if (dist < bestD) (best, bestD) = ((d.Door, d.At, d.Outward), dist);
         }

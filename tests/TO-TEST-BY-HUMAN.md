@@ -1994,3 +1994,15 @@ Real hotel at Reuti on `X:/UnitSportSwitzerland/terrain_chunks` with `--frame fl
 - [ ] A second player buys from the table: the Batzen move from one to the other, the goods arrive, the seller is told. Try a price that changed between look and buy, two buyers at once, buying with a full pack (the goods fall at the feet), and buying from yourself.
 - [ ] Leave the hotel (or log out) with goods on the table, come back later: the goods are in the pack again. Let the den close with goods on a table: same.
 - [ ] The meet board in the Journal (Festival page, under the programme): open a meet (who or what, where, when), the other player sees and joins it, Cancel works; only six at once, one each. With a pad and in VR the buttons and the three lists can be reached.
+
+## Furcon bots (#2342, phase 6)
+
+Real tiles on this machine: `--frame flat --chunks X:/UnitSportSwitzerland/terrain_chunks --furcon --date 2027-10-30` (Saturday) offline, or a server with the same flags; `--furconbotcount N` (0 = none) picks the crowd, 30 at the peak.
+
+- [ ] Walk up to the hotel at 15:30 on Saturday: a crowd of suited guests arrives from the village and the station (never appearing in front of you), goes through the hotel's door and sits, stands and dances in the rooms. Do they look like guests, the suits cute and different, on the floor, not stacked in a grid or in each other, not stuck at the door or the stairs?
+- [ ] The ballroom at the contest (Saturday 15:30) and at the parties (Thursday and Saturday 21:00): bots dance, some sign up (never more than 4 of the 6 places), dance on the stage on their turn and cheer yours; you win with fewer cheers than a bot, and no bot gets a rosette or a Batzen.
+- [ ] Dinner: bots sit at the dining hall's tables and eat; the lounges hold a few in hot suits near the fans; the puppet show has a crowd on the floor; the campfire has four seated and others standing round it; a bot is never in the pool.
+- [ ] Join the night walk with no one leading: a bot leads it when it is the first to join; the walk runs to its end.
+- [ ] Leave the site (go a kilometre away) and come back: the crowd is gone and comes again; nobody pops in in front of you.
+- [ ] The hostel's common room, the dealers' den stalls (a bot looks, never buys) and a meet you open (a few bots join, two places always stay free).
+- [ ] The frame time with the full crowd of 30 in sight on the headset and the phone (the desktop numbers are in `docs/notes/occasions/festival-furcon.md`).
