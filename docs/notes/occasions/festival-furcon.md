@@ -23,7 +23,7 @@ game, code, notes and commits ("the hotel", "the hostel"). Checked Dec 15 2026 a
 | Hotel, point inside the solid (margin 9 m) | 46.732826 / 8.207984 | 2658804.5 / 1176024.4 |
 | Hostel, point inside the solid (margin 5.5 m) | 46.733439 / 8.207205 | 2658744.3 / 1176092.0 |
 | Cable car station Reuti (top, OSM "Reuti (Meiringen)") | 46.73289 / 8.20918 | 2658897 / 1176032 |
-| Village shop (OSM way, grocery) | 46.73207 / 8.21129 | about 2659126 / 1175877 |
+| Village shop (OSM way, grocery) | 46.73207 / 8.21129 | about 2659057 / 1175941 (266 m ESE of the hotel; an earlier 2659126 / 1175877 was off) |
 | Bus stop "Hasliberg Reuti, Dorf" (OSM stop_position, uic_ref 8508778) | 46.73229 / 8.20992 | 2658968 / 1175969 |
 
 ## Findings
@@ -58,7 +58,7 @@ To get buses: one row `<PostAuto agency id>:158` in `docs/data/transit_lines.txt
 `pois.bin` is not in the X: folder either; `PickVillageStops` picks, for the gazetteer town "Hasliberg" (2659250 / 1175750), the nearest
 stop whose name holds "hasliberg": by distance that is "Hasliberg Reuti, Dorf" (357 m; Gondelbahn 470 m; Goldern 1 km+). Not verified.
 
-**d. Village shop.** `shops.tsv.gz` has, near Reuti: a **grocery on an OSM way** at 46.7320736 / 8.2112873 (way 294689294, about 330 m
+**d. Village shop.** `shops.tsv.gz` has, near Reuti: a **grocery on an OSM way** at 46.7320736 / 8.2112873 (way 294689294, about 266 m
 east of the hotel, at the village core): this is the Dorfladen front. Also a hairdresser at 46.7323994 / 8.2099747, a sports shop at
 46.7333548 / 8.2083636 (rental, ski) and a ticket office at the station. Another grocery lies 1.1 km west (46.7311 / 8.1984).
 
