@@ -311,7 +311,7 @@ public partial class FurconService
     public GlobalPos? LeadAt()
     {
         if (!Walk.Open || Site is not { } site) return null;
-        var (e, n) = RoutePath.At(Walk.AlongNow(Time.GetTicksMsec() / 1000.0));
+        var (e, n) = RoutePath.At(Walk.AlongNow(GameClock.Now));
         return site.Pos.Moved(e, n);
     }
 
@@ -323,7 +323,7 @@ public partial class FurconService
         var run = _run;
         bool moving = run is { Started: true, Done: false, Waiting: false, AtStop: < 0 };
         var open = run != null && !run.Done && WalkItem != null;
-        double t0 = Time.GetTicksMsec() / 1000.0;
+        double t0 = GameClock.Now;
         // the finished walk stays open for a moment as a closed one: the lead is at the end, still
         var view = run == null ? WalkView.Closed : new WalkView(open, _runNight, run.Along, moving, run.AtStop, _walkers.Count, _walkers.ContainsKey(AdventureService.LocalPeer), t0);
         if (view == Walk) return;
@@ -342,7 +342,7 @@ public partial class FurconService
     private void TellWalk(bool open, bool night, float along, bool moving, int atStop, int members, bool mine)
     {
         if (!float.IsFinite(along) || atStop < -1 || atStop > 8 || members is < 0 or > 400) return;
-        var view = new WalkView(open, night, Math.Clamp(along, 0, RoutePath.Length), moving, atStop, members, mine, Time.GetTicksMsec() / 1000.0);
+        var view = new WalkView(open, night, Math.Clamp(along, 0, RoutePath.Length), moving, atStop, members, mine, GameClock.Now);
         if (view == Walk) return;
         Walk = view;
         WalkChanged?.Invoke();

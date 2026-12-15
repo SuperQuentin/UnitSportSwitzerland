@@ -177,7 +177,7 @@ The hotel and hostel plans, the lounges' fans and suit heat, the dining hall's m
 
 ## Outdoors (phase 3)
 
-- **Where** (`TerraceLayout`, plain C#): read off the real tiles with `--furconoutside --furconsurvey [--sdump]` (an ASCII or CSV map of ground and solids
+- **Where** (`TerraceLayout`, plain C#): read off the real tiles once with a survey probe (since removed, the LV95 ratchet counts its arithmetic) (a map of ground and solids
   round the hostel, `test_output/furcon/`). The hostel's solid is a 50 x 12 m bar (EGID 1397537); WEST of it is a flat shelf (about 1049 m, no solids) over a cliff, so the
   terrace faces the valley: frame origin (-82, 64) m east/north of the hotel's point, +X (away from the hostel) turned 250 deg. East of the hostel the ground rises steeply.
   `FurconPlaces.Defaults` now place Terrace, Pool and Campfire from it (they were provisional). The terrain cannot be dug, so the deck (20 x 12 m) is a stone plinth with a

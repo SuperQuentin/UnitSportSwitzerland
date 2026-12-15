@@ -4,7 +4,7 @@ namespace UnitSport.Occasions.Festivals.Furcon;
 
 /// <summary>
 /// The hostel's terrace (#2342, phase 3) in its own frame, and where that frame stands: metres east and north of the hotel's point (as every
-/// <see cref="FurconPlaces"/> offset), read once off the real ground and solids with <c>--furconsurvey</c>. The terrace is the flat shelf west of the
+/// <see cref="FurconPlaces"/> offset). The terrace is the flat shelf west of the
 /// hostel, facing the valley: its local +X points away from the hostel (west-south-west), +Y to the left of that. Everything here is local
 /// metres; <see cref="ToOffset"/> and <see cref="ToLocal"/> turn them. The deck is a plinth over the ground (the terrain cannot be dug), the pool
 /// a tub standing on it, so a swimmer needs no pit.

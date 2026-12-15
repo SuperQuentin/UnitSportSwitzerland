@@ -1362,6 +1362,7 @@
 11	Figures / Hat - SpaceHelmet
 1916.7	Furniture / HangarBench
 400	Furniture / SuitRack
+7.8	Furcon / Terrace and pool
 1.3	Fursuits / Cream and grey
 2.2	Fursuits / Dressed - Running
 3.2	Fursuits / Dressed - Skinned, aiming
