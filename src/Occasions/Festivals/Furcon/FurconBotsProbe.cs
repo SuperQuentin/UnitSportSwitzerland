@@ -294,29 +294,49 @@ public partial class FurconBotsProbe : ChatProbe
             // the bots here walk open ground (the walls are only to look at): no collision in the picture's interior
             foreach (var body in node.FindChildren("*", "CollisionObject3D", true, false).OfType<CollisionObject3D>()) { body.CollisionLayer = 0; body.CollisionMask = 0; }
             FurconStage.AddTo(holder, hotel);
-            var room = st.Room;
-            holder.AddChild(new OmniLight3D { Position = new Vector3((room.X0 + room.X1) / 2, fy + hotel.StoreyHeight - 0.6f, (room.Z0 + room.Z1) / 2), OmniRange = 26, LightEnergy = (float)CmdDouble("--plight", 1.2), ShadowEnabled = false });   // --plight: a brighter picture, not a brighter game
-            if (CmdArgs.Value("--pambient") is { } amb)   // a brighter picture: this probe's own ambient light, the game's lighting is untouched
-                holder.AddChild(new WorldEnvironment { Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0.1f, 0.1f, 0.12f), AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = Colors.White, AmbientLightEnergy = float.Parse(amb, System.Globalization.CultureInfo.InvariantCulture) } });
+            // Rooms are drawn unshaded and lit by their own light table (interior.gdshaderinc), so a Godot light or an ambient colour never reached them (and a second
+            // WorldEnvironment loses to the game's own): the room is brightened through this process's interior material (--pgain, the game's own gain is 1.15 in Cartoon)
+            // and the film's alpha (--pveil, or --pnoveil), the lit figures by --plight, a light at the camera
+            if (CmdArgs.Value("--pgain") != null && Styles.StyleKit.Material(Styles.MaterialRole.Interior) is ShaderMaterial interior) interior.SetShaderParameter("light_gain", (float)CmdDouble("--pgain", 1.15));
+            var floorPlan = ConPlaces.DanceFloorOf(hotel);
+            bool OnFloor(FootPlayer b)
+            {
+                if (floorPlan is not { } fp) return false;
+                var l = holder.ToLocal(b.GlobalPosition);
+                float hx = (fp.Turns % 2 == 0 ? fp.W : fp.D) / 2, hz = (fp.Turns % 2 == 0 ? fp.D : fp.W) / 2;
+                return Math.Abs(l.X - fp.X) <= hx && Math.Abs(l.Z - fp.Z) <= hz;
+            }
+            int SuitedOnFloor() => svc.BotIds.Count(id => BotDirector.Instance?.Get(id)?.Body is { } b && !string.IsNullOrEmpty(b.FursuitCode) && OnFloor(b));
             OccasionManager.Instance!.OverrideDate(new DateOnly(2027, 10, 28));
             await Until(() => svc.Running?.Day == 2, 20);
             svc.Hour = () => CmdDouble("--phour", 21.5);
             svc.Tick();
             me.Visible = false;
-            await Until(() => Dancing(svc) >= 10, wait);
+            await Until(() => SuitedOnFloor() >= (int)CmdDouble("--pdancers", 6), wait);
             await Seconds(CmdDouble("--botphoto-after", 6));
-            GD.Print($"{Log} {svc.BotIds.Count} bots, {Dancing(svc)} dancing, {Seated(svc)} seated: {Doing(svc)}");
-            // from the back of the floor: the player's own eye is the camera, put there for the one shot
-            var apron = st.Geo.ToPlan(0, st.Geo.Depth / 2 + 5);
-            var back = st.Geo.ToPlan(0, st.Geo.Depth / 2 + (float)CmdDouble("--pback", 13));
-            var at = holder.ToGlobal(new Vector3(back.X + (float)CmdDouble("--pcx", 0), fy + (float)CmdDouble("--pch", 0.6), back.Z + (float)CmdDouble("--pcz", 0)));
-            var aim = holder.ToGlobal(new Vector3(apron.X, fy + 1.1f, apron.Z)) - (at + new Vector3(0, 1.6f, 0));
+            GD.Print($"{Log} {svc.BotIds.Count} bots, {Dancing(svc)} dancing, {SuitedOnFloor()} suited on the floor, {Seated(svc)} seated: {Doing(svc)}");
+            // from the stage side, a little above the apron, looking down at the middle of the dance floor: the player's own eye is the camera, put there for the one shot
+            var (fx, fz) = floorPlan is { } f ? (f.X, f.Z) : st.Geo.ToPlan(0, st.Geo.Depth / 2 + 6);
+            // the camera is in the stage's own frame (x across the stage, z out into the room): on the apron's edge, --pcx across, --pcz out, --pch up (the eye is 1.6 m higher)
+            var front = st.Geo.ToPlan((float)CmdDouble("--pcx", 0), (float)CmdDouble("--pcz", st.Geo.Depth / 2 + 0.3));
+            var at = holder.ToGlobal(new Vector3(front.X, fy + (float)CmdDouble("--pch", 0.7), front.Z));
+            var aim = holder.ToGlobal(new Vector3(fx, fy + 0.4f, fz)) - (at + new Vector3(0, 1.6f, 0));
+            // a light at the camera for the lit figures (the room itself is unshaded and ignores it): this picture's own, the game's lighting is untouched
+            var camLight = new OmniLight3D { OmniRange = 22, LightEnergy = (float)CmdDouble("--plight", 1.6), ShadowEnabled = false };
+            holder.AddChild(camLight);
+            camLight.GlobalPosition = at + new Vector3(0, 1.8f, 0);
             HideHud();
+            foreach (var tag in GetTree().Root.FindChildren("*", "Label3D", true, false).OfType<BotTag>()) tag.Visible = false;   // no name labels in the picture
             me.GlobalPosition = at;
             me.Velocity = Vector3.Zero;
             me.LookYaw = Mathf.Atan2(-aim.X, -aim.Z);
             me.LookPitch = Mathf.Atan2(aim.Y, new Vector2(aim.X, aim.Z).Length());
-            if (CmdArgs.Has("--pnoveil") && holder.FindChild("PartyVeil", true, false) is Node3D veil) veil.Visible = false;   // a brighter picture: the film is only the game's dimming
+            if (holder.FindChild("PartyVeil", true, false) is MeshInstance3D { MaterialOverride: StandardMaterial3D vm } veil)   // a brighter picture: the film is only the game's dimming
+            {
+                if (CmdArgs.Has("--pnoveil")) veil.Visible = false;
+                else if (CmdArgs.Value("--pveil") != null) vm.AlbedoColor = new Color(vm.AlbedoColor, (float)CmdDouble("--pveil", 0.68));
+            }
+            if (CmdArgs.Has("--pfov") && GetViewport().GetCamera3D() is { } cam) cam.Fov = (float)CmdDouble("--pfov", 75);   // this picture only: nearer without leaving the room's good side
             await Seconds(0.12);
             GD.Print($"{Log} shot {Shot("ballroom")}");
         }

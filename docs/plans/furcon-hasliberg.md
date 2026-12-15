@@ -12,7 +12,7 @@ The activities follow what a real convention held at this site does. The event i
 and mascot. It never uses the real convention's name, branding, website text, people or programme, and nothing in the game, the
 notes or the commits names it.
 
-- **Working name: "Pfotenalp"** (paw + alp), a placeholder: the owner has not picked a name yet. Code ids use `furcon`, so a rename only touches titles, flags and the logo.
+- **Name: "FursPaws"**, decided by the owner (Dec 16 2026). Player text reads `FurconBrand.Name`; code ids use `furcon`, so a rename only touches that constant and the logo.
 - **Theme**: a meadow at dusk. Teal and rose on cream, an edelweiss-paw logo and a plush marmot mascot (a fursuit preset). It
   deliberately avoids an autumn-gold or leaf look.
 - Fursuits come from #2178 (merged, `docs/notes/avatar/fursuits.md`). This plan adds no suit geometry, only things to do in one.
@@ -75,7 +75,7 @@ Both buildings exist in swissBUILDINGS3D, so we **keep the real solids** and do 
   - The hostel terrace with the **heated outdoor pool** and the **campfire ring**, a small `FurconSite` scene placed beside the
     hostel footprint.
   - A banner arch at the hotel door and a flag ring. `FestivalOccasion` already draws 16 flag poles round a site; ours fly the
-    Pfotenalp flag.
+    FursPaws flag.
 - If the dining room should be visible through windows, that needs `plans/interior-exterior-connection`, which is undecided. v1
   keeps the game's usual inside-is-elsewhere model.
 
@@ -87,7 +87,7 @@ Both buildings exist in swissBUILDINGS3D, so we **keep the real solids** and do 
   needs the existing "board at the top" gap closed or accepted (risk R5).
 - **Bus**: GTFS buses run if the PostAuto line serving Reuti is in `transit_lines.json`; Phase 0 checks. The `VillageStop` POI
   flag should land on "Reuti, Dorf".
-- **Spawn**: a "Travel to Pfotenalp" entry in the festival's Journal page, through the existing fast-travel path, plus a
+- **Spawn**: a "Travel to FursPaws" entry in the festival's Journal page, through the existing fast-travel path, plus a
   `--furcon` launch flag for checks.
 
 ## Schedule
@@ -243,7 +243,7 @@ Phases 2 and 3 can run in parallel; so can 4 and 5. Each phase merges before the
 
 ## Decisions (owner, Dec 15 2026)
 
-1. Name and look: **not decided yet**. "Pfotenalp" stays the working name.
+1. Name: **FursPaws** (decided Dec 16 2026; the look is the teal / rose / cream edelweiss-paw of phase 1).
 2. Dates: **the same dates** (`10-wed#4 .. +4`), with **Halloween editions** of some activities.
 3. Buildings: hostel **Engi 449d** (EGID 1397537) and the hotel **Engi 448a** (EGID 1397536) confirmed.
 4. The real buildings stay **unnamed** in game.
@@ -252,6 +252,9 @@ Phases 2 and 3 can run in parallel; so can 4 and 5. Each phase merges before the
 7. Dealers' den: **NPC and player** stalls.
 8. Interiors: **generated rooms with props, built for this event**, sized from public layout information where it exists.
 9. Cable car down: **a follow-up issue** for boarding at the top (#2341).
+10. Crowd size: **16 bots by default** (decided Dec 16 2026; `--furconbotcount 30` brings the whole table).
+11. Contest dancers may use the floor in front of the stage (the deck plus a 4 m apron count as the stage): **decided, kept** (Dec 16 2026).
+12. Teletext as a source: **dropped**, not part of this work.
 
 ## Still open
 

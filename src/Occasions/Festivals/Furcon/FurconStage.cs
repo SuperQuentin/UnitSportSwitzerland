@@ -319,6 +319,8 @@ public partial class FurconStage : Node3D
             else if (c.Phase == ContestPhase.Turn) label = "Dance contest on";
             else if (svc.State.Now.Any(i => i.Activity == FurconActivity.DanceContest)) label = "Dance contest: sign up here";
         }
+        // the sign-up stand is out only while the contest is (its window, sign-ups, a turn): the puppet show's stage and the parties have no lectern in front of them
+        if (_stand.Visible != label.Length > 0) _stand.Visible = label.Length > 0;
         if (label == _shownLabel) return;
         _shownLabel = label;
         _standLabel.Text = label;

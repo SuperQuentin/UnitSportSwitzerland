@@ -1,6 +1,6 @@
 # Furcon festival at Hasliberg Reuti: site facts and phase 0 findings (#2342)
 
-Plan: `docs/plans/furcon-hasliberg.md`. Working name `FurconBrand.Name`, code ids `furcon`. The real hotel and hostel stay unnamed in
+Plan: `docs/plans/furcon-hasliberg.md`. Name `FurconBrand.Name` (FursPaws, decided Dec 2026), code ids `furcon`. The real hotel and hostel stay unnamed in
 game, code, notes and commits ("the hotel", "the hostel"). Checked Dec 15 2026 against the nationwide tiles.
 
 ## Which tiles to use
@@ -104,7 +104,7 @@ bands and several hits per tile. Use `InteriorValidator.Validate` as the gate li
 
 All under `src/Occasions/Festivals/Furcon/` unless named; the first four files are pure and linked into the unit tests.
 
-- `FurconBrand`: the only source of the player-visible name (`Name = "Pfotenalp"`, code id `furcon`) and the teal / rose / cream / deep
+- `FurconBrand`: the only source of the player-visible name (`Name = "FursPaws"`, code id `furcon`) and the teal / rose / cream / deep
   teal colours. `FurconLogo` draws the edelweiss-paw logo once (`Texture`, `Material`, pure `Sample(u,v)`).
 - `FestivalCatalog.Furcon.cs`: the def (`FurconId`, `FurconSchedule = 10-wed#4 .. +4`, five days, `Relocates: false`, `ClosingShow.None`,
   site = the hotel's point, radius 200 m) and five stamp games that phase 2+ replace or fill (`meal`, `lounge`, `walk`, `show`,
@@ -122,7 +122,7 @@ All under `src/Occasions/Festivals/Furcon/` unless named; the first four files a
   have no adventure peer slot and never get it. Place registry: `PlaceOf(place)` (registered spot, else the default),
   `RegisterPlace(place, GlobalPos, interior)`, `UnregisterPlace`: phase 2's interiors and phase 3's terrace register here.
 - `FurconHud`: one now / next line (top left, 24,132) inside the site radius; text rebuilt only when the state changes.
-- `FurconJournal`: on the Festival tab's furcon card, "Travel to Pfotenalp" (free teleport where `Permissions.CanTeleport`, else
+- `FurconJournal`: on the Festival tab's furcon card, "Travel to FursPaws" (free teleport where `Permissions.CanTeleport`, else
   disabled with the reason) and today's programme (now green, next amber).
 - `FurconModels` (`[Showcase("Furcon")]` banner arch and logo flag) and `FurconSite` (builds them on the square while the Decorations
   facet runs; the generic red pole ring is skipped for furcon in `FestivalOccasion.Decorate`).

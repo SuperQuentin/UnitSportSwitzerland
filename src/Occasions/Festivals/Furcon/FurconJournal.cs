@@ -5,7 +5,7 @@ using UnitSport.Ui;
 namespace UnitSport.Occasions.Festivals.Furcon;
 
 /// <summary>
-/// The convention's part of the Journal's Festival tab (#2342), under its day table: "Travel to Pfotenalp" (the jump the phone's map makes,
+/// The convention's part of the Journal's Festival tab (#2342), under its day table: "Travel to FursPaws" (the jump the phone's map makes,
 /// <see cref="Teleporter"/>, where this server allows free travel; otherwise the button is off and says why), then today's programme,
 /// what runs now in green and the next item in amber, the rest dim, each with its hours and its place. Built with the page (when the
 /// festival service or the programme changes, never per frame). A pad reaches the button with the D-pad like any page button; in VR it
