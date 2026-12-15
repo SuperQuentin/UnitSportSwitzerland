@@ -1,0 +1,331 @@
+using System.Globalization;
+using Godot;
+using UnitSport.Adventure;
+using UnitSport.Audio.Cd;
+using UnitSport.Core;
+using UnitSport.Interiors;
+using UnitSport.Items;
+using UnitSport.Net;
+using UnitSport.Player;
+
+namespace UnitSport.Occasions.Festivals.Furcon;
+
+/// <summary>
+/// <c>--furconstage</c> (#2342, phase 4): the main stage on a synthetic hotel plan (the interior manager has no built interior in a probe world, so
+/// <see cref="FurconInteriors.Override"/> says where the peer stands and the stage's node hangs in a holder placed so the player is at that plan point),
+/// on a warped shared clock (<see cref="FurconService.SharedNow"/>): the dance contest (sign-up, the server's order, cheers once a turn, bots at half and
+/// never placed, the style score from the dancer's dance state, the prizes and the rosette), the puppet show (timeline poses, curtain, voices, the stamp once
+/// a day), the party rig and music, and the end party's fireworks hour. <c>--furconphoto</c> with it takes a picture instead (<c>--pscene show|contest</c>).
+/// </summary>
+public partial class FurconStageProbe : ChatProbe
+{
+    public static bool Requested => CmdArgs.Has("--furconstage");
+
+    private readonly Func<FootPlayer?> _me;
+    private InteriorLayout _hotel = null!;
+    private Node3D _holder = null!;
+    private StageGeo _geo;
+    private int _floor, _roomIdx;
+    private double _fake = 5000;
+
+    public FurconStageProbe(ItemController items, Func<FootPlayer?> me) : base(items, "furconstage", "", "furconstage_") => _me = me;
+    public FurconStageProbe() : this(null!, () => null) { }
+
+    protected override FootPlayer? Me => _me();
+
+    public override async void _Ready()
+    {
+        await Until(() => GetViewport().GetCamera3D() != null, 60);
+        if (Me == null) GetParent<ClientWorld>().ToggleMode();
+        await Until(() => Me is { } me && me.IsOnFloor(), 120);
+        if (CmdArgs.Has("--furconphoto")) await Photo();
+        else await Check();
+        FurconService.SharedNow = () => ClockSync.ServerNow;
+        FurconInteriors.Override = null;
+        await Finish(0);
+    }
+
+    private static double CmdDouble(string flag, double fallback) =>
+        CmdArgs.Value(flag) is { } s && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : fallback;
+
+    private int Count(ItemId id)
+    {
+        int n = 0;
+        for (int i = 0; i < Inventory.Size; i++) if (_items.Inventory[i].Id == id) n += _items.Inventory[i].Count;
+        return n;
+    }
+
+    /// <summary>The player stands at a plan point of the ballroom: the holder moves so that point is under them, and the override says so.</summary>
+    private void StandAt((float X, float Z) p)
+    {
+        float fy = _hotel.FloorY(_floor);
+        _holder.Position = Me!.GlobalPosition - new Vector3(p.X, fy, p.Z);
+        var at = new InsideAt(_hotel, _floor, _roomIdx, new Vector3(p.X, fy + 0.9f, p.Z));
+        FurconInteriors.Override = _ => at;
+    }
+
+    private (float X, float Z) Apron => _geo.ToPlan(0, _geo.Depth / 2 + 1.5f);
+
+    private bool Setup(out FurconStage? stage)
+    {
+        stage = null;
+        _hotel = FurconInsideProbe.Synthetic(Landmarks.Con[0], 50, 32, 21)!;
+        if (_hotel == null || ConPlaces.StageOf(_hotel) is not { } s) { Fail("the hotel's plan has no stage"); return false; }
+        _geo = s.Geo;
+        _floor = s.Floor;
+        _roomIdx = _hotel.Floors[s.Floor].Rooms.IndexOf(s.Room);
+        FurconInteriors.Planned(_hotel);
+        _holder = new Node3D { Name = "StageHolder" };
+        AddChild(_holder);
+        stage = FurconStage.AddTo(_holder, _hotel);
+        FurconService.SharedNow = () => _fake;
+        return stage != null;
+    }
+
+    private void Warp(double seconds) => _fake += seconds;
+
+    /// <summary>Steps the authority's judging once a (shared-clock) second for <paramref name="seconds"/> seconds.</summary>
+    private void Run(FurconService svc, int seconds, Action? each = null)
+    {
+        for (int i = 0; i < seconds; i++)
+        {
+            Warp(1);
+            each?.Invoke();
+            svc.InsideStep(1);
+        }
+    }
+
+    // ---- the check ------------------------------------------------------------------------------------
+
+    private async Task Check()
+    {
+        const long Peer = AdventureService.LocalPeer;
+        if (!await Until(() => FurconService.Instance is { } s && s.Running != null, 60)) { Fail("the convention is not running"); return; }
+        var svc = FurconService.Instance!;
+        var om = OccasionManager.Instance!;
+        var me = Me!;
+        long bot1 = PlayerReplication.BotId(1), bot2 = PlayerReplication.BotId(2);
+        var prev = svc.BodyOf;
+        svc.BodyOf = p => PlayerReplication.IsBotId(p) ? me : prev?.Invoke(p);
+        string suitBefore = GameSettings.Current.FursuitCode ?? "";
+        GameSettings.Current.FursuitCode = Avatar.Fursuits.Presets[0].Suit.Encode();
+        me.FursuitCode = GameSettings.Current.FursuitCode;
+        if (!Setup(out var stage)) return;
+        Expect(_geo.Across >= 4 && _geo.Depth >= 3 && _geo.Height > 0.3f, $"the plan's stage is {_geo.Across:F1} x {_geo.Depth:F1} m, {_geo.Height:F2} m high, facing turn {_geo.Turns}");
+        Expect(stage!.LightsOn == false && stage.CurtainOpen == 0, "the stage starts dark with the curtain shut");
+
+        // ---- Saturday 15:30: the contest -------------------------------------------------------------------
+        om.OverrideDate(new DateOnly(2027, 10, 30));
+        Expect(await Until(() => svc.Running?.Day == 4, 15), "day 4");
+        svc.Hour = () => 15.5;
+        svc.Tick();
+        Expect(svc.State.Now.Any(i => i.Activity == FurconActivity.DanceContest), "15:30 on day 4: the dance contest is on");
+        FurconInteriors.Override = null;
+        Expect(svc.ServeContestSignUp(Peer) is { } outside && outside.Contains("ballroom"), "outside the ballroom nobody signs up");
+        StandAt(Apron);
+        var stand = stage.StandAt;
+        StandAt((stand.X + 0.5f, stand.Z));
+        await Seconds(0.3);
+        Expect(await Until(() => FurconStage.InteractionFor(me) is { } i && i.Text.Contains("Sign up"), 5), $"E at the stand offers to sign up ({FurconStage.InteractionFor(me)?.Text})");
+        Expect(FurconStage.TryUse(me) && svc.Contest.Phase == ContestPhase.SignUp && svc.Contest.SignedUp, "E signs the player up: the round's sign-ups are open");
+        Expect(svc.ServeContestSignUp(Peer) is { }, "a second sign-up is refused");
+        Expect(await Until(() => FurconStageHud.Instance?.LineText.Contains("1 entered") == true, 5), $"the HUD counts the entries ({FurconStageHud.Instance?.LineText})");
+        Expect(svc.ServeContestSignUp(bot1) == null && svc.ServeContestSignUp(bot2) == null, "two bots enter too");
+        Expect(svc.Contest.Peers.Length == 3, "three on the list");
+        StandAt(Apron);
+        me.DanceId = 0;
+        // sign-ups close after 40 s: the server fixes the order
+        int turns = 0;
+        long lastDancer = 0;
+        var dancers = new List<long>();
+        double cheerBefore = 0;
+        int step = 0;
+        while (turns < 3 && step++ < 400)
+        {
+            Run(svc, 1);
+            var c = svc.Contest;
+            if (c.Phase == ContestPhase.Turn && c.DancerPeer != lastDancer)
+            {
+                lastDancer = c.DancerPeer;
+                dancers.Add(lastDancer);
+                turns++;
+                cheerBefore = 0;
+            }
+            if (c.Phase != ContestPhase.Turn || !c.Cheering(_fake)) continue;
+            bool mine = c.DancerPeer == Peer;
+            // the dancer dances on the stage with changing moves; the others of the room cheer
+            if (mine) me.DanceId = step % 11 < 5 ? 1 : FootPlayer.EmoteDanceBase + 1 + step % 3;
+            if (!mine && cheerBefore == 0)
+            {
+                me.DanceId = 0;
+                Expect(FurconStage.InteractionFor(me)?.Text.Contains("Cheer for") == true, "a dancer is on: E offers to cheer");
+                Expect(svc.ServeContestCheer(Peer) == null, "the player cheers for the dancer");
+                Expect(svc.ServeContestCheer(Peer) is { }, "a second cheer for the same dancer is refused");
+                FurconInteriors.Override = null;
+                Expect(svc.ServeContestCheer(bot1) is { } outsideCheer && outsideCheer.Contains("ballroom"), "a cheer from outside the ballroom is refused");
+                StandAt(Apron);
+                cheerBefore = svc.Contest.DancerCheers;
+                Expect(await Until(() => FurconStageHud.Instance?.LineText.Contains("Dancing:") == true, 5), $"the HUD names the dancer ({FurconStageHud.Instance?.LineText})");
+            }
+            if (mine && cheerBefore == 0)
+            {
+                Expect(svc.ServeContestCheer(Peer) is { } self && self.Contains("yourself"), "nobody cheers for themselves");
+                Expect(svc.ServeContestCheer(bot1) == null && svc.ServeContestCheer(bot2) == null, "two bots cheer the player: a bot's cheer is half");
+                cheerBefore = svc.Contest.DancerCheers;
+                Expect(Math.Abs(cheerBefore - 1.0) < 0.01, $"1.0 cheers from two bots ({cheerBefore})");
+                Expect(await Until(() => FurconStageHud.Instance?.LineText.Contains("Your turn") == true, 5), $"the HUD says it is the player's turn ({FurconStageHud.Instance?.LineText})");
+                Expect(stage.SpotOn, "the spotlight is on the dancer");
+            }
+        }
+        Expect(dancers.Count == 3 && dancers.Distinct().Count() == 3, $"three turns, each contestant once ({string.Join(",", dancers)})");
+        // let the last turn end
+        for (int i = 0; i < 60 && svc.Contest.Phase == ContestPhase.Turn; i++) Run(svc, 1);
+        Expect(svc.Contest.Phase == ContestPhase.Results, $"the round ends in the results ({svc.Contest.Phase})");
+        var res = svc.Contest;
+        int meIdx = Array.IndexOf(res.Peers, Peer);
+        Expect(meIdx >= 0 && res.Places[meIdx] == 1, $"the player, the only human, takes first place ({string.Join(",", res.Places)})");
+        Expect(res.Peers.Select((p, i) => (p, i)).Where(x => PlayerReplication.IsBotId(x.p)).All(x => res.Places[x.i] == 0), "the bots are never placed");
+        Expect(await Until(() => FurconStageHud.Instance?.CardText.Contains("results") == true, 5), "the results card is up");
+        Expect(Count(ItemId.RosetteGold) == 1 && svc.Rosettes == 1, $"the gold rosette is in the pack ({Count(ItemId.RosetteGold)})");
+        Expect(FestivalService.Instance!.BatzenOf(Peer, FurconBrand.Id) >= ContestRules.PlaceBatzen[0], $"and the Batzen came ({FestivalService.Instance.BatzenOf(Peer, FurconBrand.Id)})");
+        Expect(svc.RoundsFinished == 1, "one round finished");
+        Run(svc, (int)ContestRules.ResultsSeconds + 2);
+        Expect(svc.Contest.Phase == ContestPhase.Closed, "the card goes away and the contest is closed again");
+        me.DanceId = 0;
+
+        // ---- Friday 20:05: the puppet show ----------------------------------------------------------------------
+        om.OverrideDate(new DateOnly(2027, 10, 29));
+        Expect(await Until(() => svc.Running?.Day == 3, 15), "day 3");
+        svc.Hour = () => 20.1;
+        svc.Tick();
+        StandAt(_geo.ToPlan(0, _geo.Depth / 2 + 4));
+        Run(svc, 1);
+        Expect(svc.ShowStart > _fake && svc.ShowStart - _fake <= FurconService.ShowLead + 1, $"the server fixes the show's start a few seconds ahead ({svc.ShowStart - _fake:F0} s)");
+        double start = svc.ShowStart;
+        _fake = start - 2;
+        await Seconds(0.2);
+        Expect(stage.ShowSeconds < 0 && stage.CurtainOpen == 0, "before the start the curtain is shut");
+        _fake = start + 11;
+        await Seconds(0.3);
+        Expect(stage.PoseOf(Puppet.Zottel) == PuppetTimeline.Of(Puppet.Zottel, 11).Pose && stage.PoseOf(Puppet.Zottel) == PuppetPose.Hop, $"11 s in: Zottel hops ({stage.PoseOf(Puppet.Zottel)})");
+        Expect(stage.PoseOf(Puppet.Murmel) == PuppetPose.Sleep && stage.CurtainOpen > 0.99f, $"Murmel sleeps, the curtain is open ({stage.PoseOf(Puppet.Murmel)}, {stage.CurtainOpen:F2})");
+        Expect(await Until(() => FurconStageHud.Instance?.SubtitleText.Contains("Zottel") == true, 5), $"the subtitle says who speaks ({FurconStageHud.Instance?.SubtitleText})");
+        int voices = stage.VoicesPlayed;
+        _fake = start + 25;
+        await Seconds(0.3);
+        Expect(stage.PoseOf(Puppet.Murmel) == PuppetPose.Cheer && stage.VoicesPlayed > voices, $"25 s in: Murmel cheers and a line was voiced ({stage.PoseOf(Puppet.Murmel)}, {stage.VoicesPlayed} voices)");
+        _fake = start + PuppetTimeline.Duration - 1;
+        await Seconds(0.3);
+        Expect(stage.CurtainOpen < 0.5f && stage.PoseOf(Puppet.Murmel) == PuppetPose.Hidden, "at the end the puppets are down and the curtain closing");
+        // the watching: the player stayed in the ballroom the whole show
+        double before = FestivalService.Instance!.BatzenOf(Peer, FurconBrand.Id);
+        _fake = start;
+        Run(svc, (int)PuppetTimeline.Duration + 2);
+        Expect(svc.ShowsFinished >= 1 && svc.ShowStamps == 1, $"watched to the end: the show's stamp ({svc.ShowStamps})");
+        Expect(FestivalService.Instance.BatzenOf(Peer, FurconBrand.Id) - before == FurconService.ShowBatzen, $"+{FurconService.ShowBatzen} Batzen ({FestivalService.Instance.BatzenOf(Peer, FurconBrand.Id) - before})");
+        // a second show the same day: no second stamp
+        Run(svc, (int)(FurconService.ShowBreak + FurconService.ShowLead) + 2);
+        Run(svc, (int)PuppetTimeline.Duration + 5);
+        Expect(svc.ShowsFinished >= 2 && svc.ShowStamps == 1, $"a second show gives no second stamp on the same day ({svc.ShowsFinished} shows, {svc.ShowStamps} stamps)");
+        // the item ends: no new show
+        svc.Hour = () => 22;
+        svc.Tick();
+        Run(svc, (int)(PuppetTimeline.Duration + FurconService.ShowBreak + 20));
+        Expect(svc.ShowStart == 0, "after the item no show is on the books");
+
+        // ---- the parties ----------------------------------------------------------------------------------------
+        om.OverrideDate(new DateOnly(2027, 10, 28));
+        Expect(await Until(() => svc.Running?.Day == 2, 15), "day 2");
+        svc.Hour = () => 12;
+        svc.Tick();
+        await Seconds(0.3);
+        Expect(!stage.LightsOn && !stage.MusicOn, "at noon the rig is dark and the speaker silent");
+        svc.Hour = () => 22;
+        svc.Tick();
+        Expect(svc.State.Now.Any(i => i.Activity == FurconActivity.Party), "22:00 on day 2: the dance party");
+        Expect(await Until(() => stage.LightsOn, 5), "the light rig comes on");
+        bool rat = CdLibrary.Instance is { RatBeatId: >= 0 } lib && lib.Find(lib.RatBeatId) != null;
+        if (rat) Expect(await Until(() => stage.MusicOn, 5), "and the music plays");
+        else GD.Print($"{Log} (no rat beat CD in this world: the speaker is not checked)");
+        svc.Hour = () => 12;
+        svc.Tick();
+        Expect(await Until(() => !stage.LightsOn && !stage.MusicOn, 5), "after the party: dark and silent again");
+
+        // ---- the end party's fireworks -----------------------------------------------------------------------------
+        om.OverrideDate(new DateOnly(2027, 10, 31));
+        Expect(await Until(() => svc.Running?.Day == 5, 15), "day 5");
+        var fest = FestivalService.Instance!;
+        fest.Hour = () => 1.5;
+        await Seconds(6.5);   // the festival service reads the clock every 5 s: it must have seen 01:30 before 02:10
+        Expect(fest.RunningOf(FurconBrand.Id)?.ShowStart == 0, "at 01:30 on the last night no show is on the books");
+        fest.Hour = () => 2.1;
+        Expect(await Until(() => fest.RunningOf(FurconBrand.Id)?.ShowStart > 0, 30), "crossing 02:00 the server puts the fireworks on the books");
+
+        GameSettings.Current.FursuitCode = suitBefore;
+        me.FursuitCode = suitBefore;
+        svc.BodyOf = prev;
+    }
+
+    // ---- the pictures ------------------------------------------------------------------------------------------
+
+    private async Task Photo()
+    {
+        if (!await Until(() => FurconService.Instance is { } s && s.Running != null, 60)) { Fail("no convention"); return; }
+        var svc = FurconService.Instance!;
+        var om = OccasionManager.Instance!;
+        var me = Me!;
+        string scene = CmdArgs.Value("--pscene") ?? "show";
+        long bot1 = PlayerReplication.BotId(1);
+        var prev = svc.BodyOf;
+        svc.BodyOf = p => PlayerReplication.IsBotId(p) ? me : prev?.Invoke(p);
+        GameSettings.Current.FursuitCode = Avatar.Fursuits.Presets[0].Suit.Encode();
+        me.FursuitCode = GameSettings.Current.FursuitCode;
+        if (!Setup(out var stage)) return;
+        // a floor under the stage and a light, since this world has no building round it
+        var floor = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(40, 0.2f, 40) }, Position = new Vector3(0, _hotel.FloorY(_floor) - 0.1f, 0) };
+        _holder.AddChild(floor);
+        _holder.AddChild(new OmniLight3D { Position = new Vector3(_geo.X, _hotel.FloorY(_floor) + 3f, _geo.Z), OmniRange = 14, LightEnergy = 1.6f, ShadowEnabled = false });
+        _holder.AddChild(new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(_geo.Across, 0.5f, _geo.Depth) },
+            Position = new Vector3(_geo.X, _hotel.FloorY(_floor) + 0.25f, _geo.Z), Basis = new Basis(Vector3.Up, _geo.Turns * Mathf.Pi / 2),
+        });
+        if (scene == "show")
+        {
+            om.OverrideDate(new DateOnly(2027, 10, 29));
+            await Until(() => svc.Running?.Day == 3, 15);
+            svc.Hour = () => 20.1;
+            svc.Tick();
+            StandAt(_geo.ToPlan(0, _geo.Depth / 2 + 4.5f));
+            Run(svc, 1);
+            _fake = svc.ShowStart + CmdDouble("--pt", 36);
+            me.Visible = false;
+            var (bx, bz) = _geo.Booth;
+            var eye = _geo.ToPlan(0, _geo.Depth / 2 + 4.5f);
+            var d = new Vector3(bx - eye.X, _geo.Height + 1.4f - 1.7f, bz - eye.Z);
+            me.LookYaw = Mathf.Atan2(-d.X, -d.Z);
+            me.LookPitch = Mathf.Atan2(d.Y, new Vector2(d.X, d.Z).Length());
+        }
+        else
+        {
+            om.OverrideDate(new DateOnly(2027, 10, 30));
+            await Until(() => svc.Running?.Day == 4, 15);
+            svc.Hour = () => 15.5;
+            svc.Tick();
+            StandAt(Apron);
+            svc.ServeContestSignUp(AdventureService.LocalPeer);
+            svc.ServeContestSignUp(bot1);
+            Run(svc, (int)ContestRules.SignUpSeconds + 1);
+            for (int i = 0; i < 90 && svc.Contest.DancerPeer != AdventureService.LocalPeer; i++) Run(svc, 1);
+            Run(svc, 8, () => me.DanceId = 1);
+            svc.ServeContestCheer(bot1);
+            me.DebugThirdPerson(true);
+            var toStage = _geo.ToPlan(0, 0);
+            var a = Apron;
+            me.LookYaw = Mathf.Atan2(-(toStage.X - a.X), -(toStage.Z - a.Z));
+            me.LookPitch = -0.12f;
+        }
+        await Seconds(3);
+        GD.Print($"{Log} shot {Shot(CmdArgs.Value("--pname") ?? scene)}");
+    }
+}

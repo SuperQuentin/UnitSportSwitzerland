@@ -1553,3 +1553,8 @@ tools/RoadGen/Design/examples/ontario-junctions full tools/ontario-course.sh
 src/Core/RegionTravelCheck full  --regiontravelcheck London
 src/Occasions/Festivals/Furcon/ net    tools/furconoutnetcheck.sh
 tools/furconoutnetcheck.sh   net    tools/furconoutnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconStage quick  --furconstage --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Items/RadioManager quick  --furconstage --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/FurconService.Stage net    tools/furconstagenetcheck.sh
+src/Occasions/Festivals/Furcon/FurconStage net    tools/furconstagenetcheck.sh
+tools/furconstagenetcheck.sh net    tools/furconstagenetcheck.sh

@@ -223,7 +223,9 @@ public partial class FurconService
             if (_showWatching) FinishShow();
             _showWatching = false;
         }
-        if (item && (_showStart == 0 || now >= end + ShowBreak))
+        // a show starts for an audience: when a human stands in the ballroom while the item runs (a sky hour is a minute of real time, so the window is short)
+        bool audience = item && _adventure.Peers.ToArray().Any(p => p > 0 && _adventure.Active(p) && BallroomOf(p) != null);
+        if (audience && (_showStart == 0 || now >= end + ShowBreak))
         {
             _showStart = now + (_shows == 0 ? ShowLead : ShowLead / 3);
             _shows++;
@@ -232,7 +234,7 @@ public partial class FurconService
             GD.Print($"[furcon] puppet show #{_shows} starts in {_showStart - now:0} s");
             SendShow();
         }
-        else if (_showStart != 0 && now >= end + ShowBreak)
+        else if (_showStart != 0 && !item && now >= end + ShowBreak)
         {
             _showStart = 0;
             SendShow();
