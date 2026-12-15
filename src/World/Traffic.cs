@@ -942,6 +942,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         // the nearest car ahead in its way that stands or crawls: the tail of the queue it joins (#1172: its lane changes are planned to
         // end there, not at the line; a car only moves over while it rolls, so one that reached the tail first kept its lane)
         float tailAhead = float.MaxValue;
+        // (#2299) the nearest car ahead in its way that the filter below skipped, for the contact and overlap lines
+        car.SkipNow = SkipNote.None;
         // the nearest car coming the other way on a narrow carriageway the two pass on, moved over (#1180): how far ahead, and how
         // far right of this car it is (its middle's)
         bool squeezes = Narrow(edge) && NarrowPass.Fits(edge.Width);
@@ -976,7 +978,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                 var (ce, cn) = _origin.ToLv95(car.Head);
                 GD.Print($"[traffic] contact at {ce:F0},{cn:F0}: behind v {car.Speed:F1} lane {car.Lane:F2}/{car.LaneWanted:F2}/aim {car.LaneAim:F2} step {car.StepTarget:F2} idx {car.LaneIndex} strip {car.Strip} turn {car.Turn} habit {car.Habit % 1000} edge {car.Route.Edge.GetHashCode() % 10000} arc {car.Route.Arc:F1}"
                     + $"; ahead v {other.Speed:F1} lane {other.Lane:F2}/{other.LaneWanted:F2}/aim {other.LaneAim:F2} idx {other.LaneIndex} strip {other.Strip} turn {other.Turn} habit {other.Habit % 1000} edge {other.Route.Edge.GetHashCode() % 10000} arc {other.Route.Arc:F1}"
-                    + $"; along {d.Dot(dir):F2} across {d.Dot(rightOf):F2} dirdot {other.Route.At(0).Dir.Dot(dir):F2} t {Core.GameClock.Now:F1}");
+                    + $"; along {d.Dot(dir):F2} across {d.Dot(rightOf):F2} dirdot {other.Route.At(0).Dir.Dot(dir):F2} t {Core.GameClock.Now:F1}; last tick {car.SkipPrev}");
             }
             if (along > -1f && along < 1f && (along > 0f || car.Habit < other.Habit)) along = 1f;
             // in the way: within a body's width of its line now, or of the lane it is heading for at the line. One for a turn pocket
@@ -988,7 +990,17 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             float across = d.Dot(rightOf), toward = car.LaneAim - car.Lane;
             if (along < 1f || along > FollowLook || Mathf.Abs(d.Y) > 3f || other.Route.At(0).Dir.Dot(dir) < 0.3f
                 || Mathf.Abs(across) > AheadWidth && Mathf.Abs(across - toward) > AheadWidth
-                   && !OnLineAhead(car, other.Head, d.Length())) continue;
+                   && !OnLineAhead(car, other.Head, d.Length()))
+            {
+                // (#2299) a car entering a transition 3.3 m to one side drove onto the one standing on it: why it was skipped
+                if (along >= 1f && along < SkipNoteLook && along < car.SkipNow.Along && Mathf.Abs(d.Y) <= 3f && Mathf.Abs(across) < 4.5f
+                    && other.Route.At(0).Dir.Dot(dir) >= 0.3f)
+                {
+                    var (_, lat, now, then, off) = OnLineAheadWhy(car, other.Head, d.Length());
+                    car.SkipNow = new SkipNote(along, across, toward, lat, now, then, off, other.Habit, car.Route.Leg, car.Route.Edge.GetHashCode());
+                }
+                continue;
+            }
             // side by side, each in the other's way (#1134, the user: two cars at a lane split, one moving over into the other's lane,
             // both stopped for good): only one gives way. The one changing lanes yields to the one keeping its lane; both or neither
             // changing, the lower habit yields. The other drives on as if it were not there
@@ -1018,6 +1030,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         // and behind a rider or tram in its lane (#1060: the modes' crossers; +∞ without them): standing behind one, queued too
         // (#1134: a tram at its stop, a rider at a red)
         float behindCrosser = FollowCrossers(car, dir, rightOf, squeezes);
+        car.SkipPrev = car.SkipNow;
         car.Queued = queued || behindCrosser < 0.5f && car.Speed < 0.5f;
         car.Overlap = overlapping ? car.Overlap + dt : 0f;
         if (car.Overlap > OverlapFails && OverlapLongest <= OverlapFails)
@@ -1025,7 +1038,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             var (oe, on) = _origin.ToLv95(car.Head);
             string Who(Vehicle v) => $"lane {v.Lane:F1}/{v.LaneWanted:F1} idx {v.LaneIndex} strip {v.Strip} turn {v.Turn} red {v.AtRed} q {v.Queued} gap {(v.GapWaiting ? "wait" : v.GapHeld ? "held" : "-")} dark {v.DarkArrow} room {v.RoomHeld} toline {(v.ToLine < float.MaxValue ? v.ToLine : -999):F1} edge {v.Route.Edge.GetHashCode() % 10000} {(v.Route.Forward ? "f" : "b")} arc {v.Route.Arc:F1}{(v.Route.Edge.Path is not null ? " path" : "")}{(v.Route.Edge.Transition is not null ? " trans" : "")} habit {v.Habit % 1000}";
             var w = car.OverlapWith;
-            GD.Print($"[traffic] two cars body on body for {OverlapFails:F0} s at {oe:F0},{on:F0}: A {Who(car)}; B {(w is null ? "-" : Who(w))}; d along {(w is null ? 0 : (w.Head - car.Head).Dot(dir)):F2} across {(w is null ? 0 : (w.Head - car.Head).Dot(rightOf)):F2}");
+            GD.Print($"[traffic] two cars body on body for {OverlapFails:F0} s at {oe:F0},{on:F0}: A {Who(car)}; B {(w is null ? "-" : Who(w))}; d along {(w is null ? 0 : (w.Head - car.Head).Dot(dir)):F2} across {(w is null ? 0 : (w.Head - car.Head).Dot(rightOf)):F2}; A last tick {car.SkipPrev}; B last tick {w?.SkipPrev}");
         }
         OverlapLongest = Mathf.Max(OverlapLongest, car.Overlap);
         target = Mathf.Min(target, behindCrosser);
@@ -2593,17 +2606,35 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// (<see cref="LineAhead"/>), with <see cref="AheadWidth"/> either side: its lane lags the one it wants, so it may still be anywhere
     /// between the two when it gets there.
     /// </summary>
-    private static bool OnLineAhead(Vehicle car, Vector3 at, float ahead)
+    private static bool OnLineAhead(Vehicle car, Vector3 at, float ahead) => OnLineAheadWhy(car, at, ahead).On;
+
+    /// <summary><see cref="OnLineAhead"/> with its numbers (#2299): <c>at</c>'s lateral off the route's line there, the car's lateral now and
+    /// where it will drive there, and <c>at</c>'s distance along the line from the point read (over 4 m: not on it).</summary>
+    private static (bool On, float Lat, float Now, float Then, float Off) OnLineAheadWhy(Vehicle car, Vector3 at, float ahead)
     {
         var (p, t, leg) = car.Route.AtLeg(-ahead);
         var side = new Vector3(-t.Z, 0f, t.X).Normalized();
         var r = MathX.Flat(at - p);
-        if (Mathf.Abs(r.Dot(t)) > 4f) return false;
         var (edge, forward) = (car.Route.Edge, car.Route.Forward);
         float now = edge.Path is not null ? car.Lane : Keep(car, edge, forward) + car.Pull + car.Lane;
         float then = LineAhead(car, leg, ahead);
-        float lat = r.Dot(side);
-        return lat >= Mathf.Min(now, then) - AheadWidth && lat <= Mathf.Max(now, then) + AheadWidth;
+        float lat = r.Dot(side), off = r.Dot(t);
+        bool on = Mathf.Abs(off) <= 4f && lat >= Mathf.Min(now, then) - AheadWidth && lat <= Mathf.Max(now, then) + AheadWidth;
+        return (on, lat, now, then, off);
+    }
+
+    /// <summary>s ahead (m) within which a skipped car is noted for the contact line (#2299).</summary>
+    private const float SkipNoteLook = 15f;
+
+    /// <summary>
+    /// The nearest car ahead in its way that the follow filter skipped in a tick (#2299): its distance along and across, the way the car
+    /// was easing (<c>toward</c>), and <see cref="OnLineAheadWhy"/>'s numbers. Printed only on a contact or an overlap.
+    /// </summary>
+    public readonly record struct SkipNote(float Along, float Across, float Toward, float Lat, float Now, float Then, float Off, uint Habit, int Leg, int Edge)
+    {
+        public static readonly SkipNote None = new(float.MaxValue, 0f, 0f, 0f, 0f, 0f, 0f, 0u, -1, 0);
+        public override string ToString() => Along == float.MaxValue ? "skipped none"
+            : $"skipped habit {Habit % 1000} along {Along:F2} across {Across:F2} toward {Toward:F2}; on line: lat {Lat:F2} now {Now:F2} then {Then:F2} off {Off:F2}; leg {Leg} edge {Edge % 10000}";
     }
 
     /// <summary>
@@ -3174,6 +3205,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public Vehicle? OverlapWith;
         /// <summary>The lane change under way (m right of its line; NaN none) and the metres driven since the last began (#1134).</summary>
         public float StepTarget = float.NaN, SinceStep = 1000f;
+        /// <summary>(#2299) the nearest skipped car ahead this tick, and last tick's (<see cref="SkipNote"/>).</summary>
+        public SkipNote SkipNow = SkipNote.None, SkipPrev = SkipNote.None;
         /// <summary>How long it has stood at its line on green, and whether that was logged (#1134, the J1 diagnosis).</summary>
         public float GreenStand;
         public bool GreenStandLogged, ContactLogged;
