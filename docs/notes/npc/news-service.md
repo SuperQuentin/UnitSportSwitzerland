@@ -22,6 +22,19 @@ shares with the game is `src/Npc/News/` (`NewsFact`, `FactChecker`, `NewsWriter`
   Measured with Raon-1 nano on a GPU (Dec 15 2026, live SLF and MeteoSwiss facts): 0.7 s a line, 128 of 128 passed the checker at
   the first try. An earlier prompt got 129 of 140, 3 after the retry and 8 written, and said "The local says ...". Each fact is told how to
   open (`NewsWriter.Openings`), or every line starts with "Hey!". Some lines are still clumsy ("until the end of 17:00").
+- **Remarks vs report (#2412):** each fact has a *report* (`NewsEntry.Line`/`Report`, the line above: source, time, every detail, full check) and
+  three *remarks* (`NewsEntry.Remarks`): one or two casual sentences with no source, no clock time and no invented self (job, family, plans), so any
+  NPC can say them. People do not recite the news; they remark on it, and give the report only when the player asks. The model writes each remark
+  from `what` and `where` alone (`NewsWriter.RemarkPrompt`, one opening angle each, at `NEWS_REMARK_TEMP` 0.8, the report stays at 0.1), checked by
+  `FactChecker.CheckRemark`: nothing is required but the subject (by kind) and a rough place (a whole word of the name); nothing may be invented or
+  changed: a number the fact lacks or that lost its minus, a wrong "level", any clock time, a capitalised name inside a sentence that the fact lacks,
+  or a word in `Shifts` the fact does not use (smaller: "low", "minor", "nothing to worry"; bigger: "huge", "very"; over: "ended", "lifted"; a day:
+  "today", "tomorrow"). Each remark is tried twice, then replaced by `NewsWriter.Casual(fact, i)`, a written frame per kind of fact that
+  passes the same check (a test runs it on every kind), never by the report; a remark that opens like another of the fact is also replaced.
+  Not caught: a wrong place at the start of a sentence, a swapped low and high, meaning.
+  The pack format number did not move: `remarks` is one more field that a game built before it ignores and that a pack made before it lacks
+  (`NewsRemarkTests` reads each way). Game side: `entry.Remark(seed)` (a seed per NPC keeps its sentence; a pack without remarks gives a written
+  one) and `entry.Report`. Who brings the news up, and the dialogue, are #2345.
 - **Output:** `NEWS_OUT` gets one pack per canton, `CH` for facts with no canton, and `index.json` last; a file is rewritten only when
   its content changed. `NEWS_DATA` (facts, lines, cached HTTP answers) is never public.
 - **Run:** `dotnet run --project tools/NewsService -- --once` (settings are the `NEWS_*` variables listed at the top of `Program.cs`).

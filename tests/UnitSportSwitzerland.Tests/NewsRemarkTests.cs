@@ -91,6 +91,8 @@ public class NewsRemarkTests
         Assert.False(FactChecker.CheckRemark("It will be 3 degrees in Sion.", Frost() with { What = "it will be about -3 degrees and dry", Numbers = ["-3"] }).Ok);
         Assert.False(FactChecker.CheckRemark("It will be 5 degrees in Sion.", Frost()).Ok);
         Assert.True(FactChecker.CheckRemark("It will be around 4 degrees in Sion, and dry.", Frost()).Ok);
+        Assert.False(FactChecker.CheckRemark("Sion will be warm and dry.", Frost()).Ok);                  // a feeling the figures do not give
+        Assert.False(FactChecker.CheckRemark("Sion will be mostly dry, around 4 degrees.", Frost()).Ok);  // a hedge
     }
 
     // ---- the fallback

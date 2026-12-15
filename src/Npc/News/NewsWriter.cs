@@ -67,16 +67,17 @@ public static class NewsWriter
     public const int MaxRemark = 200;
 
     public const string RemarkPrompt =
-        "You are an ordinary person in Switzerland, chatting with someone you have just met. Mention this news the way you would in passing, "
-        + "in one or two short relaxed sentences, at most 30 words: a reaction or the main point, not a report. "
-        + "Say where it is. Do not name the source, do not say the time or the hour, and do not say 'today', 'tomorrow' or 'now'. "
-        + "Never say anything the news does not say. Never make it sound smaller or bigger than it is, and never say a danger or a warning is over. "
-        + "Say no number you were not given, and change none. Say nothing about yourself: no job, family, plans or trips. "
-        + "Reply with the spoken words only: no quotes, no stage directions, no emojis.";
+        "You are an ordinary person in Switzerland, chatting over a coffee. You heard some news and mention it in passing, in one or two short relaxed sentences, at most 25 words. "
+        + "Say it in your own words, as a person would: do not copy the wording of the news and do not read out its figures. Say where it is. "
+        + "Be true to it: never make it smaller or bigger than it is, never say a danger or a warning is over, say no number you were not given and change none. "
+        + "Do not name the source, do not say the time, and do not say 'today', 'tomorrow' or 'now'. Say nothing about yourself: no job, family, plans or trips. "
+        + "Reply with the spoken words only: no quotes, no emojis.\n"
+        + "Examples of the manner (other news, do not copy them): \"buses are cancelled around Visp\" -> \"Visp's buses aren't running, so good luck getting anywhere there.\" / "
+        + "\"there was a gust of wind of 90 km/h at Saentis\" -> \"Saentis got hit by a proper gale, 90 km/h.\"";
 
     // each remark of a fact starts another way, or the small model gives three of the same sentence
     private static readonly string[] RemarkAngles =
-        ["Start with a reaction (surprise, a shrug, a worry).", "Start with the main point, plainly.", "Start with the place, as you would tell a neighbour."];
+        ["Start with 'Well', 'Hm' or 'Ah', then the gist.", "Start with 'I heard' or 'Apparently'.", "Start with the place."];
 
     /// <summary>A fact's remarks and how they came: replies the model gave, replies the check or the repeat test turned down, remarks written instead.</summary>
     public sealed record RemarkSet(string[] Lines, int Replies, int Rejected, int Templates);

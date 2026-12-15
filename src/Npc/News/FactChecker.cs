@@ -254,6 +254,8 @@ public static class FactChecker
         // bigger
         "severe", "extreme", "extremely", "huge", "massive", "major", "serious", "deadly", "terrible", "awful", "dramatic", "catastrophic", "record", "worst", "biggest",
         "big", "bigger", "very", "really", "incredibly", "high", "higher", "heavy", "torrential",
+        // a feeling the figures do not give ("5 to 8 degrees" is not "warm"), and a hedge that changes a forecast
+        "warm", "hot", "chilly", "cold", "freezing", "cool", "balmy", "sunny", "mostly", "plenty",
         // direction and trend
         "north", "south", "east", "west", "northern", "southern", "eastern", "western", "rising", "falling", "dropping", "climbing", "increasing", "decreasing",
         "warmer", "colder", "cooler", "hotter", "stronger", "weaker", "worse", "better", "earlier", "later",
@@ -273,6 +275,7 @@ public static class FactChecker
         [NewsKind.Fire] = new(@"fire|blaze|smoke|burn|flame", Opts, Timeout),
         [NewsKind.Accident] = new(@"accident|crash|collision|hurt|injur|dead|died|killed|victim|death", Opts, Timeout),
     };
+    static readonly Regex Canton = new(@"\s*\([^)]*\)", Opts, Timeout); // "Wil (SG)": the code tells apart two towns, nobody says it
     static readonly Regex Caution = new(@"danger|risk|warning|careful|care\b|caution|alert|beware|watch out|unstable|treacherous", Opts, Timeout);
     // parts of a name that say what it is, not where
     static readonly HashSet<string> Generic = ["area", "region", "valley", "upper", "lower", "lake", "mountain", "canton", "station", "centre", "center"];
@@ -280,9 +283,9 @@ public static class FactChecker
     // Rough place: a whole word of the name that is not generic and has five letters or more ("Bagnes" for "Haut Val de Bagnes"), else the whole name.
     static bool SaysPlace(string paddedLine, string name)
     {
-        var parts = NameNorm(name).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var parts = NameNorm(Canton.Replace(name, "")).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var sig = parts.Where(p => p.Length >= 5 && !Generic.Contains(p)).ToList();
-        return sig.Count > 0 ? sig.Any(p => paddedLine.Contains(" " + p + " ", StringComparison.Ordinal)) : paddedLine.Contains(NameNorm(name), StringComparison.Ordinal);
+        return sig.Count > 0 ? sig.Any(p => paddedLine.Contains(" " + p + " ", StringComparison.Ordinal)) : paddedLine.Contains(NameNorm(Canton.Replace(name, "")), StringComparison.Ordinal);
     }
 
     /// <summary>
