@@ -63,11 +63,12 @@ public partial class FurconService
         if (Running == null || !State.On) { if (_heat.Count > 0) ResetInside(); if (_soaked.Count > 0 || _run != null) ResetOutside(); ResetStage(); DenStep(); return; }
         double hour = (Hour ?? _festivals.Hour)();
         bool daytime = SuitHeatRules.IsDaytime(hour);
-        foreach (long peer in _adventure.Peers.ToArray())
+        // visitors and the convention's own bots (a bot's heat is judged as a visitor's; it takes no stamp)
+        foreach (long peer in _adventure.Peers.Concat(_botIds).ToArray())
         {
-            if (!_adventure.Active(peer) || BodyOf?.Invoke(peer) is not { } body || !GodotObject.IsInstanceValid(body)) continue;
+            if (!_adventure.Active(peer) && !_botIds.Contains(peer) || BodyOf?.Invoke(peer) is not { } body || !GodotObject.IsInstanceValid(body)) continue;
             var inside = FurconInteriors.Where(peer);
-            bool onSite = Site is { } site && _adventure.PositionOf?.Invoke(peer) is { } at && site.DistanceTo(at) <= site.RadiusM;
+            bool onSite = Site is { } site && PosOf(peer) is { } at && site.DistanceTo(at) <= site.RadiusM;
             bool suit = !string.IsNullOrEmpty(body.FursuitCode);
             bool seated = body.PoseKind == FootPlayer.PoseSit;
             bool inLounge = inside is { } i && i.Room.Type == RoomType.FurLounge;
@@ -79,7 +80,7 @@ public partial class FurconService
             if (_told.GetValueOrDefault(peer) != tenths) { _told[peer] = tenths; SendHeat(peer, tenths); }
 
             // the lounge: resting in a suit, cool, during a lounge window
-            if (ctx.SeatedInLounge && suit && SuitHeatRules.IsCool(tenths) && LoungeWindow(inside!.Value) is { } win)
+            if (ctx.SeatedInLounge && suit && !body.Bot && SuitHeatRules.IsCool(tenths) && LoungeWindow(inside!.Value) is { } win)
             {
                 double rest = _rest[peer] = _rest.GetValueOrDefault(peer) + dt;
                 if (rest >= RestForStamp && _stamped.Add($"{peer}|lounge|{win.Key}"))
@@ -93,7 +94,7 @@ public partial class FurconService
             else _rest.Remove(peer);
 
             // the meal: sitting at a table of the dining hall in a meal window
-            if (seated && inside is { } d && d.Room.Type == RoomType.ConDining && MealRules.Window(State.Now) != null)
+            if (seated && !body.Bot && inside is { } d && d.Room.Type == RoomType.ConDining && MealRules.Window(State.Now) != null)
             {
                 double sat = _sat[peer] = _sat.GetValueOrDefault(peer) + dt;
                 if (sat >= SitForMeal) Eat(peer);

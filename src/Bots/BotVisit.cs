@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using UnitSport.Interiors;
+using UnitSport.Player;
 
 namespace UnitSport.Bots;
 
@@ -72,6 +73,54 @@ public sealed class BotVisit
         _tried = tried;
     }
 
+    /// <summary>
+    /// An errand to a given place (the convention's bots, #2342): <paramref name="pick"/> chooses the door (its key, the sill in the bot's frame and the way out),
+    /// <see cref="Goal"/> says where inside, and the bot stays there (<see cref="Hold"/>) until <see cref="Leave"/>.
+    /// </summary>
+    public BotVisit(Random rng, HashSet<string> tried, Func<InteriorManager, FootPlayer, (string Door, Vector3 At, Vector3 Out)?> pick)
+        : this(rng, tried)
+    {
+        _pick = pick;
+        Hold = true;
+    }
+
+    private readonly Func<InteriorManager, FootPlayer, (string Door, Vector3 At, Vector3 Out)?>? _pick;
+
+    /// <summary>Where inside it walks: a floor and a point of the plan's frame, from the plan once it is known; null = a room as far in as the doorways go.</summary>
+    public Func<InteriorLayout, (int Floor, float X, float Z)?>? Goal { get; set; }
+
+    /// <summary>Stay at the goal (never the timed linger) until <see cref="Leave"/>.</summary>
+    public bool Hold { get; set; }
+
+    /// <summary>Standing at its goal inside, ready for the next thing.</summary>
+    public bool Arrived => _phase == Phase.Linger;
+
+    /// <summary>The visit is over (back outside, or given up).</summary>
+    public bool Finished => _phase == Phase.Done;
+
+    /// <summary>Inside or on its way in: the visit still holds the interior.</summary>
+    public bool Active => _phase != Phase.Done;
+
+    /// <summary>A new place in the same building: walks there from where it stands.</summary>
+    public void Retarget(Func<InteriorLayout, (int Floor, float X, float Z)?> goal, double now)
+    {
+        Goal = goal;
+        Hold = true;
+        if (_phase == Phase.Linger) Go(Phase.Walk, now);
+    }
+
+    /// <summary>Done here: walks back to the door and out.</summary>
+    public void Leave(double now)
+    {
+        Hold = false;
+        switch (_phase)
+        {
+            case Phase.Linger: _lingerUntil = 0; break;
+            case Phase.Walk: Go(Phase.Back, now); break;
+            case Phase.Find or Phase.ToDoor: _phase = Phase.Done; break;   // never in: nothing to undo
+        }
+    }
+
     /// <summary>The door it went in by, once it has one.</summary>
     public string? Door => _door;
 
@@ -120,6 +169,20 @@ public sealed class BotVisit
         }
         switch (_phase)
         {
+            case Phase.Find when _pick != null:
+            {
+                if (_pick(im, body) is not { } chosen)
+                {
+                    if (now - _phaseAt <= 8) return false;   // the tiles' doors are worked out in the background
+                    GD.Print($"[bots] {body.Name} \"{bot.Profile.Name}\" finds no door for its errand");
+                    Go(Phase.Done, now);
+                    return true;
+                }
+                (_door, _doorAt) = (chosen.Door, chosen.At + chosen.Out * 1.5f);
+                _toDoorMetres = Flat(chosen.At - body.GlobalPosition);
+                Go(Phase.ToDoor, now);
+                return false;
+            }
             case Phase.Find:
             {
                 // a shop or a venue (the region's map names them, #2239) before anyone's house: the nearest of those when any is
@@ -185,7 +248,7 @@ public sealed class BotVisit
                     _routed = true;
                     if (_route.Count == 0)
                     {
-                        if (_phase == Phase.Walk) { _lingerUntil = now + 3; Go(Phase.Linger, now); }
+                        if (_phase == Phase.Walk) { _lingerUntil = Hold ? double.MaxValue : now + 3; Go(Phase.Linger, now); }
                         else Go(Phase.Out, now);
                         return false;
                     }
@@ -194,7 +257,7 @@ public sealed class BotVisit
                 {
                     if (_phase == Phase.Walk)
                     {
-                        _lingerUntil = now + 4 + _rng.NextDouble() * 6;
+                        _lingerUntil = Hold ? double.MaxValue : now + 4 + _rng.NextDouble() * 6;
                         Go(Phase.Linger, now);
                     }
                     else Go(Phase.Out, now);
@@ -265,6 +328,15 @@ public sealed class BotVisit
         var floor = layout.GroundFloor;
         float y = layout.FloorY(Math.Min(layout.Below, layout.Floors.Count - 1));
         var pos = bot.Body.GlobalPosition;
+        if (Goal?.Invoke(layout) is { } g)
+        {
+            // an errand's own place: over the surface to it (the nearest walkable point if furniture stands on it)
+            var target = placement * new Vector3(g.X, layout.FloorY(g.Floor), g.Z);
+            var way = im.BotPath(bot.Body, pos, target);
+            if (way.Length == 0) return false;
+            Take(way);
+            return true;
+        }
         int start = InteriorNav.RoomAt(floor, PlanPoint(placement, pos));
         var rooms = start < 0 ? new List<int>() : InteriorNav.Reachable(floor, start);
         rooms.Reverse();

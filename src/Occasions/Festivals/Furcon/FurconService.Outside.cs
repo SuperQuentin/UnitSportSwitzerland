@@ -134,7 +134,7 @@ public partial class FurconService
         foreach (long peer in _walkers.Keys.ToArray())
         {
             var m = _walkers[peer];
-            if (_adventure.PositionOf?.Invoke(peer) is not { } at || !_adventure.Active(peer) && BodyOf?.Invoke(peer) is not { Bot: true }) { _walkers.Remove(peer); continue; }
+            if (PosOf(peer) is not { } at || !_adventure.Active(peer) && BodyOf?.Invoke(peer) is not { Bot: true }) { _walkers.Remove(peer); continue; }
             var (east, north, _) = site.Pos.OffsetTo(at);
             var (along, off) = run.Path.ProjectNear(east, north, run.Along, 80);
             if (off > WalkRules.OffPathMax) { _walkers.Remove(peer); Say(peer, "You left the walk."); continue; }
@@ -151,7 +151,7 @@ public partial class FurconService
             case WalkEvent.ArrivedAtStop:
                 foreach (var (peer, m) in _walkers)
                 {
-                    if (_adventure.PositionOf?.Invoke(peer) is not { } at) continue;
+                    if (PosOf(peer) is not { } at) continue;
                     var (e2, n2, _) = site.Pos.OffsetTo(at);
                     var stop = run.Path.Point(WalkRoute.StopPoints[run.AtStop]);
                     if (Math.Sqrt((e2 - stop.East) * (e2 - stop.East) + (n2 - stop.North) * (n2 - stop.North)) <= WalkRules.StopReach) m.Stops.Add(run.AtStop);
@@ -211,7 +211,7 @@ public partial class FurconService
         if (_run == null || Site is not { } site || WalkItem == null) return "No walk is on.";
         if (_run.Done) return "The walk is over.";
         if (_walkers.ContainsKey(peer)) return "You are on the walk.";
-        if (BodyOf?.Invoke(peer) is not { } body || !GodotObject.IsInstanceValid(body) || _adventure.PositionOf?.Invoke(peer) is not { } at) return "No one there.";
+        if (BodyOf?.Invoke(peer) is not { } body || !GodotObject.IsInstanceValid(body) || PosOf(peer) is not { } at) return "No one there.";
         var (e, n, _) = site.Pos.OffsetTo(at);
         var lead = _run.Path.At(_run.Along);
         if (Math.Sqrt((e - lead.East) * (e - lead.East) + (n - lead.North) * (n - lead.North)) > WalkRules.JoinReach) return "Get closer to the walk's lead.";
@@ -256,11 +256,11 @@ public partial class FurconService
         if (!_walkers.TryGetValue(peer, out var m) || !m.Stops.Contains(run.AtStop)) return "Walk with the group to the photo stop first.";
         if (!float.IsFinite(yawDeg) || !float.IsFinite(pitchDeg) || fovDeg is < 1 or > 120) return "No such photo.";
         if (!_photoPaid.Add($"{peer}|{_runKey}|{run.AtStop}")) return "You have taken this stop's group photo.";
-        if (_adventure.PositionOf?.Invoke(peer) is not { } me || BodyOf?.Invoke(peer) is not { } body) return "No one there.";
+        if (PosOf(peer) is not { } me || BodyOf?.Invoke(peer) is not { } body) return "No one there.";
         int suits = string.IsNullOrEmpty(body.FursuitCode) ? 0 : 1;
         foreach (long other in _walkers.Keys)
         {
-            if (other == peer || BodyOf?.Invoke(other) is not { } ob || string.IsNullOrEmpty(ob.FursuitCode) || _adventure.PositionOf?.Invoke(other) is not { } at) continue;
+            if (other == peer || BodyOf?.Invoke(other) is not { } ob || string.IsNullOrEmpty(ob.FursuitCode) || PosOf(other) is not { } at) continue;
             var (dx, dy, dz) = me.OffsetTo(at);
             if (WalkRules.InFrame(dx, dy, dz, yawDeg, pitchDeg, fovDeg)) suits++;
         }

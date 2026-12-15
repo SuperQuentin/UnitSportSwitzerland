@@ -96,6 +96,12 @@ public static class ContestRules
     /// <summary>The most contestants a round takes (a round of 6 runs about five minutes).</summary>
     public const int MaxContestants = 6;
 
+    /// <summary>The last places of a round are kept for visitors: a bot never takes one (so a bot round never fills the list a person wants), phase 6.</summary>
+    public const int BotReserve = 2;
+
+    /// <summary>The most bots a round takes.</summary>
+    public const int MaxBotContestants = MaxContestants - BotReserve;
+
     /// <summary>What one human cheer is worth to a contestant's score; a bot's cheer is <see cref="BotWeight"/> of it.</summary>
     public const double CheerPoints = 10, BotWeight = 0.5;
 
@@ -213,6 +219,7 @@ public sealed class ContestRun
         if (Phase is ContestPhase.Turn or ContestPhase.Results) return "The round has begun: sign up for the next one.";
         if (Contestants.Exists(c => c.Peer == peer)) return "You are on the list.";
         if (Contestants.Count >= ContestRules.MaxContestants) return "The list is full.";
+        if (bot && Contestants.Count(c => c.Bot) >= ContestRules.MaxBotContestants) return "The last places are for visitors.";
         Contestants.Add(new Contestant { Peer = peer, Name = name, Bot = bot, Suit = suit });
         if (Phase == ContestPhase.Closed)
         {

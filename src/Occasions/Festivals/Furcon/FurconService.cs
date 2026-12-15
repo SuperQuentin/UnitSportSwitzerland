@@ -134,6 +134,7 @@ public partial class FurconService : Node
         if (!Authority) return;
         double now = GameClock.Now;
         InsideTick(now);
+        BotTick(now);
         if (now < _nextTick) return;
         _nextTick = now + TickEvery;
         Tick();

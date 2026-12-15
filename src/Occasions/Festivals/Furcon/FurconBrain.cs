@@ -1,0 +1,682 @@
+using Godot;
+using UnitSport.Bots;
+using UnitSport.Core;
+using UnitSport.Interiors;
+using UnitSport.Net;
+using UnitSport.Player;
+
+namespace UnitSport.Occasions.Festivals.Furcon;
+
+/// <summary>
+/// A convention bot's mind (#2342, phase 6, <c>docs/notes/occasions/festival-furcon.md</c> "Bots"): it follows the programme through the server's own seams,
+/// never an input and never a teleport. Every minute or so it picks an errand (<see cref="FurconBotRules.ErrandFor"/>: a meal, the bar, the dance floor, a
+/// lounge seat, the stage, a stall, a visitor's meet, the campfire, the group walk, a stroll), walks there by <see cref="BotSkills.MoveTo"/> on the open
+/// ground or, for a room of the hotel or the hostel, by <see cref="BotVisit"/> (the street door, the server's interior for bots, the walkable surface),
+/// and does it with the same server methods a visitor's request ends in: <c>Eat</c>, <c>ServeDrink</c>, <c>ServeContestSignUp</c> and <c>ServeContestCheer</c>,
+/// <c>ServeBrowse</c>, <c>ServeJoinMeet</c>, <c>ServeJoinWalk</c>. Sitting is a seat read off the plan (<see cref="ChairSeats.Of(FurniturePlan)"/>), taken once
+/// (<see cref="FurconService.ClaimSeat"/>), and the body's own <see cref="FootPlayer.SitOnSpot"/>; dancing is an emote on its <c>DanceId</c>.
+/// A bot is never paid, never placed in the contest and never opens a meet or a table: those are refused by the rules, not by this brain's good manners.
+/// The pool is never an errand (a bot cannot climb out of the tub): the pool's hours send it to the terrace.
+/// </summary>
+public sealed class FurconBrain : IBotBrain
+{
+    private readonly FurconService _svc;
+    private readonly Bot _bot;
+    private readonly bool _suit;
+    private readonly Random _rng;
+    private readonly HashSet<string> _done = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _tried = new(StringComparer.Ordinal);
+
+    private int _round;
+    private BotErrand _errand = BotErrand.None;
+    private double _startedAt, _arrivedAt = double.NaN, _stageAt;
+    private int _stage;
+    private Dest? _dest;
+    private BotVisit? _visit;
+    private BuildingType _visitType;
+    private string _visitDest = "";
+    private Seat? _seat;
+    private string? _seatKey;
+    private double _nextEmote, _emoteOff, _cheerAt = double.NaN;
+    private int _cheerTurn = -1;
+    private long _meetId;
+    private double _lastAte;
+    private string _status = "";
+
+    /// <summary>Longest a bot walks to an errand before it gives up and picks another, s.</summary>
+    private const double TravelLimit = 170;
+
+    public FurconBrain(FurconService svc, Bot bot, bool suit)
+    {
+        _svc = svc;
+        _bot = bot;
+        _suit = suit;
+        _rng = new Random(bot.N * 7349 + 11);
+    }
+
+    /// <summary>The errand it is on (for the checks and the log).</summary>
+    public BotErrand Errand => _errand;
+
+    /// <summary>Whether it is seated now.</summary>
+    public bool Seated => _bot.Body.Sitting;
+
+    public string Status => _status;
+
+    /// <summary>The bot is being freed: a seat it holds is given back, a dance stopped.</summary>
+    public void Release() => EndErrand();
+
+    // ---- the thought --------------------------------------------------------------------------------
+
+    public double Think(Bot bot, double now)
+    {
+        var body = bot.Body;
+        if (!_bot.Alive || body.Eliminated || body.KnockedOut) { bot.Intent = BotIntent.Stand; return 1; }
+        if (!body.IsOnFloor() && !body.Sitting)
+        {
+            // still falling onto the ground its collision is being built for
+            bot.Intent = BotIntent.Stand;
+            return 0.5;
+        }
+        if (_errand.Place.Length == 0 && _errand.Kind != BotErrandKind.Meet || now - _startedAt > _errand.Seconds + TravelLimit || ErrandOver(now))
+            NewErrand(now);
+        if (!body.Sitting) bot.Intent = BotIntent.Stand;
+        double wait = Run(bot, now, bot.World.Space);
+        _status = $"{_errand.Kind} {_errand.Place} stage {_stage}{(body.Sitting ? " seated" : "")}{(body.DanceId != 0 ? " dancing" : "")}";
+        return wait;
+    }
+
+    private bool ErrandOver(double now) => GaveUp(now)
+        || !double.IsNaN(_arrivedAt) && now - _arrivedAt >= _errand.Seconds * (0.75 + 0.5 * ((_round * 37 + _bot.N) % 10) / 10.0) && _errand.Kind is not (BotErrandKind.Walk or BotErrandKind.Contest);
+
+    private void NewErrand(double now)
+    {
+        EndErrand();
+        _round++;
+        var ctx = new ErrandContext(_svc.NowItems(), _svc.State.Halloween, _svc.HourNow, _bot.N, _round, _suit, _svc.HeatOf(_bot.Id), _done,
+            _svc.OpenMeetIds(_bot.Id), _svc.BotContestEntries());
+        _errand = FurconBotRules.ErrandFor(ctx);
+        if (_errand.Key.Length > 0) _done.Add(_errand.Key);
+        _startedAt = now;
+        _arrivedAt = double.NaN;
+        _stage = 0;
+        _dest = null;
+        _meetId = 0;
+        _cheerTurn = -1;
+        GD.Print($"[furcon] bot {_bot.Profile.Name}: {_errand.Kind} at {(_errand.Place.Length > 0 ? _errand.Place : "a meet")}");
+    }
+
+    private void EndErrand()
+    {
+        var body = _bot.Body;
+        if (!GodotObject.IsInstanceValid(body)) return;
+        if (body.Sitting) body.StandUpFromSeat();
+        if (body.DanceId != 0) body.DanceId = 0;
+        if (_seatKey != null) { _svc.ReleaseSeat(_seatKey); _seatKey = null; }
+        _seat = null;
+    }
+
+    private double Run(Bot bot, double now, PhysicsDirectSpaceState3D space)
+    {
+        switch (_errand.Kind)
+        {
+            case BotErrandKind.Stroll: return Stand(bot, now, space, _errand.Place, 5f, _errand.Index == 1);
+            case BotErrandKind.Rest: return Stand(bot, now, space, _errand.Place, 3.5f, false);
+            case BotErrandKind.Dance: return Dance(bot, now, space);
+            case BotErrandKind.Drink: return Drink(bot, now, space);
+            case BotErrandKind.Browse: return Browse(bot, now, space);
+            case BotErrandKind.Meet: return Meet(bot, now, space);
+            case BotErrandKind.Lounge: return Sit(bot, now, space, RoomType.FurLounge, true, e => _svc.HeatOf(bot.Id) < 0.08f);
+            case BotErrandKind.Meal: return Meal(bot, now, space);
+            case BotErrandKind.Campfire: return Campfire(bot, now, space);
+            case BotErrandKind.Audience: return Audience(bot, now, space, false);
+            case BotErrandKind.Contest: return Contest(bot, now, space);
+            case BotErrandKind.Walk: return Walk(bot, now, space);
+            default: return 1;
+        }
+    }
+
+    // ---- where to ------------------------------------------------------------------------------------
+
+    /// <summary>One place to walk to: in a building of the convention (through its door, to a point of the plan) or on the open ground.</summary>
+    private sealed class Dest
+    {
+        public string Id = "";
+        public BuildingType Building;
+        public Func<InteriorLayout, (int Floor, float X, float Z)?>? Plan;
+        public Func<Bot, Vector3?> World = _ => null;
+        public float Arrive = 1.2f;
+        public Vector3? Cached;
+    }
+
+    private static BuildingType BuildingOf(string place) =>
+        Array.IndexOf(FurconPlace.InHotel, place) >= 0 ? BuildingType.ConHotel : Array.IndexOf(FurconPlace.InHostel, place) >= 0 ? BuildingType.ConHostel : BuildingType.None;
+
+    /// <summary>The rooms are reached through the building's door when the server has an interior manager and the room is a real one (not a check's synthetic plan).</summary>
+    private static bool DoorsMode() => FurconBots.Synthetic == null && FurconInteriors.Override == null && InteriorManager.Instance != null;
+
+    /// <summary>A spot of a place on the open ground (world), with this bot's own offset round it.</summary>
+    private Vector3? GroundSpot(Bot bot, string place, float spread, int salt = 0)
+    {
+        if (_svc.PlaceOf(place) is not { } spot || bot.Body.Origin is not { } origin) return null;
+        var at = origin.ToWorld(spot.At);
+        var (dx, dz) = Offset(spread, salt);
+        return new Vector3(at.X + dx, at.Y, at.Z + dz);
+    }
+
+    private (float, float) Offset(float spread, int salt)
+    {
+        var r = new Random(_bot.N * 104729 + _round * 31 + salt);
+        double a = r.NextDouble() * Math.Tau, d = spread * Math.Sqrt(r.NextDouble());
+        return ((float)(Math.Cos(a) * d), (float)(Math.Sin(a) * d));
+    }
+
+    /// <summary>The plan point of a place with an offset that stays in the place's room (the place's own point when no offset fits).</summary>
+    private (int Floor, float X, float Z)? PlanSpot(InteriorLayout l, string place, float spread, int salt = 0)
+    {
+        foreach (var s in ConPlaces.Of(l))
+        {
+            if (s.Place != place) continue;
+            var floor = l.Floors[s.Floor];
+            int room = InteriorNav.RoomAt(floor, new Vector2(s.X, s.Z));
+            for (int k = 0; k < 8 && spread > 0.01f; k++)
+            {
+                var (dx, dz) = Offset(spread, salt + k * 17);
+                float x = s.X + dx, z = s.Z + dz;
+                if (room >= 0 && InteriorNav.RoomAt(floor, new Vector2(x, z)) == room && floor.Rooms[room].Holds(x, z)) return (s.Floor, x, z);
+            }
+            return (s.Floor, s.X, s.Z);
+        }
+        return null;
+    }
+
+    private Dest PlaceDest(string place, float spread, int salt = 0) => new()
+    {
+        Id = $"{place}|{spread}|{salt}|{_round}",
+        Building = BuildingOf(place),
+        Plan = l => PlanSpot(l, place, spread, salt),
+        World = b => GroundSpot(b, place, spread, salt),
+    };
+
+    /// <summary>Walks toward <paramref name="d"/> as far as it can this thought. True once there.</summary>
+    private bool Travel(Bot bot, Dest d, double now, PhysicsDirectSpaceState3D space)
+    {
+        if (_dest?.Id != d.Id) { _dest = d; _stageAt = now; }
+        if (d.Building != BuildingType.None && DoorsMode())
+        {
+            var im = InteriorManager.Instance!;
+            // in another building (or out of the one it holds): leave it first
+            if (_visit != null && _visit.Active && _visitType != d.Building)
+            {
+                if (!LeaveVisit(bot, now, space)) return false;
+            }
+            if (_visit == null || _visit.Finished)
+            {
+                _visit = new BotVisit(_rng, _tried, (m, body) => PickDoor(m, body, d.Building)) { Goal = d.Plan };
+                _visitType = d.Building;
+                _visitDest = d.Id;
+            }
+            else if (_visitDest != d.Id)
+            {
+                _visit.Retarget(d.Plan!, now);
+                _visitDest = d.Id;
+            }
+            if (_visit.Think(bot, now, space))
+            {
+                // over: it gave up (no door, a locked one, a stuck walk), or it is out again
+                bool failed = !_visit.Arrived;
+                _visit = null;
+                if (failed) _arrivedAt = now - 1e6;   // this errand is done with
+                return false;
+            }
+            return _visit.Arrived;
+        }
+        // open ground, or the check's synthetic plan standing on it
+        if (_visit is { Active: true } && !LeaveVisit(bot, now, space)) return false;
+        d.Cached ??= d.World(bot);
+        if (d.Cached is not { } w) return false;
+        return BotSkills.MoveTo(bot, w, run: false, d.Arrive, space, now);
+    }
+
+    private bool LeaveVisit(Bot bot, double now, PhysicsDirectSpaceState3D space)
+    {
+        if (_visit == null) return true;
+        _visit.Leave(now);
+        if (!_visit.Think(bot, now, space)) return false;
+        _visit = null;
+        return true;
+    }
+
+    private static (string Door, Vector3 At, Vector3 Out)? PickDoor(InteriorManager im, FootPlayer body, BuildingType type)
+    {
+        (string, Vector3, Vector3)? best = null;
+        float bestD = float.MaxValue;
+        foreach (var d in im.BotDoorsNear(body, 260f))
+        {
+            if (im.BotDoorType(d.Door) != type) continue;
+            float dist = body.GlobalPosition.DistanceTo(d.At);
+            if (dist < bestD) (best, bestD) = ((d.Door, d.At, d.Outward), dist);
+        }
+        return best;
+    }
+
+    private void Arrived(double now)
+    {
+        if (double.IsNaN(_arrivedAt)) { _arrivedAt = now; _stage = Math.Max(_stage, 1); }
+    }
+
+    private bool GaveUp(double now) => !double.IsNaN(_arrivedAt) && _arrivedAt < now - 1e5;
+
+    // ---- the frame of a room it is in ------------------------------------------------------------------
+
+    private sealed class RoomFrame(InteriorLayout layout, Transform3D? placement, float refX, float refZ, float feetY)
+    {
+        public InteriorLayout Layout => layout;
+        public Vector3 World(int floor, float x, float z) => placement is { } p ? p * new Vector3(x, layout.FloorY(floor), z) : new Vector3(x - refX, feetY, z - refZ);
+        public Vector2 Plan(Vector3 w)
+        {
+            if (placement is { } p) { var l = p.AffineInverse() * w; return new Vector2(l.X, l.Z); }
+            return new Vector2(w.X + refX, w.Z + refZ);
+        }
+        public Vector3 Dir(Vector2 d) => placement is { } p ? p.Basis * new Vector3(d.X, 0, d.Y) : new Vector3(d.X, 0, d.Y);
+    }
+
+    private RoomFrame? Frame(Bot bot)
+    {
+        if (FurconBots.Synthetic is { } s) return new RoomFrame(s.Layout, null, s.RefX, s.RefZ, bot.Body.GlobalPosition.Y);
+        if (InteriorManager.Instance?.BotInterior(bot.Body) is var (layout, placement) && InteriorGenerator.IsCon(layout.Type)) return new RoomFrame(layout, placement, 0, 0, 0);
+        return null;
+    }
+
+    private static float YawOf(Vector3 dir) => Mathf.Atan2(-dir.X, -dir.Z);
+
+    // ---- standing about ------------------------------------------------------------------------------------
+
+    private double Stand(Bot bot, double now, PhysicsDirectSpaceState3D space, string place, float spread, bool pose)
+    {
+        if (double.IsNaN(_arrivedAt))
+        {
+            if (!Travel(bot, PlaceDest(place, spread), now, space)) return GaveUp(now) ? 0.2 : 0.25;
+            Arrived(now);
+        }
+        // a group faces its middle, now and then a wave (a pose for the photo)
+        FaceGroup(bot, place);
+        if (pose && now >= _nextEmote)
+        {
+            bot.Body.DanceId = FootPlayer.EmoteDanceBase + FurconBotRules.PoseEmotes[_rng.Next(FurconBotRules.PoseEmotes.Length)];
+            _emoteOff = now + 3.5;
+            _nextEmote = now + 8 + _rng.NextDouble() * 6;
+        }
+        else if (bot.Body.DanceId != 0 && now >= _emoteOff) bot.Body.DanceId = 0;   // a wave lasts a few seconds
+        return 0.8;
+    }
+
+    private void FaceGroup(Bot bot, string place)
+    {
+        if (DoorsMode() && FurconPlace.Indoor(place)) { bot.Intent.FaceYaw = (float)(_rng.NextDouble() * Math.Tau); return; }
+        if (_svc.PlaceOf(place) is { } spot && bot.Body.Origin is { } origin)
+        {
+            var mid = origin.ToWorld(spot.At);
+            var to = mid - bot.Body.GlobalPosition;
+            to.Y = 0;
+            if (to.LengthSquared() > 0.5f) bot.Intent.FaceYaw = YawOf(to);
+        }
+    }
+
+    // ---- the dance floor -----------------------------------------------------------------------------------
+
+    private double Dance(Bot bot, double now, PhysicsDirectSpaceState3D space)
+    {
+        if (double.IsNaN(_arrivedAt))
+        {
+            if (!Travel(bot, PlaceDest(FurconPlace.Ballroom, 7f), now, space)) return GaveUp(now) ? 0.2 : 0.25;
+            Arrived(now);
+            _nextEmote = 0;
+        }
+        if (now >= _nextEmote)
+        {
+            int pick = FurconBotRules.DanceEmotes[(_bot.N + _round + (int)(now / 20)) % FurconBotRules.DanceEmotes.Length];
+            bot.Body.DanceId = FootPlayer.EmoteDanceBase + pick;
+            _nextEmote = now + 14 + _rng.NextDouble() * 12;
+        }
+        return 1;
+    }
+
+    // ---- the bar, the stalls, a meet ----------------------------------------------------------------------
+
+    private double Drink(Bot bot, double now, PhysicsDirectSpaceState3D space)
+    {
+        if (double.IsNaN(_arrivedAt))
+        {
+            if (!Travel(bot, PlaceDest(FurconPlace.Bar, 0.2f), now, space)) return GaveUp(now) ? 0.2 : 0.25;
+            Arrived(now);
+        }
+        if (_stage == 1)
+        {
+            string? why = _svc.ServeDrink(bot.Id, _errand.Index);
+            GD.Print($"[furcon] bot {bot.Profile.Name} orders drink {_errand.Index}: {why ?? "served"}");
+            _stage = 2;
+        }
+        return 1;
+    }
+
+    private double Browse(Bot bot, double now, PhysicsDirectSpaceState3D space)
+    {
+        if (double.IsNaN(_arrivedAt))
+        {
+            if (!Travel(bot, PlaceDest(_errand.Place, 0.2f), now, space)) return GaveUp(now) ? 0.2 : 0.25;
+            Arrived(now);
+        }
+        if (_stage == 1)
+        {
+            bool ok = _svc.ServeBrowse(bot.Id, _errand.Index);
+            GD.Print($"[furcon] bot {bot.Profile.Name} browses stall {_errand.Index + 1}: {(ok ? "looking" : "not there")}");
+            _stage = 2;
+        }
+        return 1;
+    }
+
+    private double Meet(Bot bot, double now, PhysicsDirectSpaceState3D space)
+    {
+        if (_meetId == 0)
+        {
+            int id = _errand.Index;
+            string? why = _svc.ServeJoinMeet(bot.Id, id);
+            GD.Print($"[furcon] bot {bot.Profile.Name} joins meet #{id}: {why ?? "joined"}");
+            if (why != null) { _arrivedAt = now - 1e6; return 0.5; }
+            _meetId = id;
+        }
+        var meet = _svc.Board.Find((int)_meetId);
+        if (meet == null) { _arrivedAt = now - 1e6; return 0.5; }
+        string place = MeetRules.Places[meet.Place];
+        if (place == FurconPlace.Pool) place = FurconPlace.Terrace;   // never the pool
+        return Stand(bot, now, space, place, 3f, false);
+    }
+
+    // ---- sitting: the lounges, the dining hall's tables, the campfire -------------------------------------------
+
+    private readonly record struct Seat(string Key, int Floor, Vector2 Hip, float Height, Vector2 Face, Vector2 Approach, bool NearFan);
+
+    private List<Seat> SeatsNear(RoomFrame f, Vector2 at, RoomType roomType)
+    {
+        var l = f.Layout;
+        var list = new List<Seat>();
+        for (int fl = 0; fl < l.Floors.Count; fl++)
+        {
+            var floor = l.Floors[fl];
+            int ri = InteriorNav.RoomAt(floor, at);
+            if (ri < 0 || floor.Rooms[ri].Type != roomType) continue;
+            var room = floor.Rooms[ri];
+            var fans = ConPlaces.Fans(l).Where(p => p.Floor == fl).ToList();
+            for (int i = 0; i < l.Furniture.Count; i++)
+            {
+                var p = l.Furniture[i];
+                if (p.Floor != fl || !room.Holds(p.X, p.Z)) continue;
+                float a = p.Turns * MathF.PI / 2, c = MathF.Cos(a), sn = MathF.Sin(a);
+                int k = 0;
+                foreach (var s in ChairSeats.Of(p))
+                {
+                    var hip = new Vector2(p.X + s.X * c + s.Z * sn, p.Z - s.X * sn + s.Z * c);
+                    var face = new Vector2(s.Fx * c + s.Fz * sn, -s.Fx * sn + s.Fz * c);
+                    if (face.LengthSquared() < 1e-4f) face = new Vector2(0, 1);
+                    face = face.Normalized();
+                    // a settee, sofa or bench is reached from its front; a chair at a table from behind
+                    bool fromFront = p.Type is FurnitureType.Sofa or FurnitureType.Bench or FurnitureType.Settee or FurnitureType.Pew or FurnitureType.FrontPew or FurnitureType.Armchair;
+                    var approach = fromFront ? hip + face * 0.85f : hip - face * 0.75f;
+                    bool nearFan = fans.Any(q => new Vector2(q.X - hip.X, q.Z - hip.Y).LengthSquared() <= 4.5f * 4.5f);
+                    list.Add(new Seat($"{l.Key}|{i}|{k++}", fl, hip, s.Y, face, approach, nearFan));
+                }
+            }
+        }
+        return list;
+    }
+
+    private double Sit(Bot bot, double now, PhysicsDirectSpaceState3D space, RoomType roomType, bool preferFan, Func<BotErrand, bool> done)
+    {
+        var body = bot.Body;
+        if (body.Sitting)
+        {
+            Arrived(now);
+            return done(_errand) && now - _arrivedAt > 15 ? EndNow(now) : 1.5;
+        }
+        // 1. to the room
+        if (_seat == null)
+        {
+            if (!Travel(bot, PlaceDest(_errand.Place, 2.5f), now, space)) return GaveUp(now) ? 0.2 : 0.25;
+            if (Frame(bot) is not { } frame) { Arrived(now); return Fallback(bot, now, space, 1); }   // no plan to read seats from: it stands about
+            var seats = SeatsNear(frame, frame.Plan(body.GlobalPosition), roomType)
+                .Where(s => !_svc.SeatTaken(s.Key)).OrderBy(s => preferFan && s.NearFan ? 0 : 1)
+                .ThenBy(s => (s.Hip - frame.Plan(body.GlobalPosition)).LengthSquared()).ToList();
+            if (seats.Count == 0) { Arrived(now); return Fallback(bot, now, space, 1); }
+            // a hot suit wants a fan's seat, else the nearest free one
+            var pick = seats[0];
+            if (!_svc.ClaimSeat(pick.Key)) return 0.25;
+            (_seat, _seatKey) = (pick, pick.Key);
+            _stageAt = now;
+            _dest = null;
+        }
+        // 2. to the seat, then down on it
+        var f = Frame(bot);
+        if (f == null) { ReleaseSeatNow(); return 0.5; }
+        var seat = _seat!.Value;
+        var dest = new Dest
+        {
+            Id = "seat|" + seat.Key,
+            Building = BuildingOf(_errand.Place),
+            Plan = l => (seat.Floor, seat.Approach.X, seat.Approach.Y),
+            World = b => f.World(seat.Floor, seat.Approach.X, seat.Approach.Y),
+            Arrive = 0.5f,
+        };
+        var me = f.Plan(body.GlobalPosition);
+        if ((me - seat.Hip).Length() <= 1.15f || Travel(bot, dest, now, space))
+        {
+            var feet = body.GlobalPosition;
+            var hip = f.World(seat.Floor, seat.Hip.X, seat.Hip.Y);
+            hip.Y = feet.Y + seat.Height;
+            hip = new Vector3(hip.X, hip.Y, hip.Z);
+            var dir = f.Dir(seat.Face);
+            body.SitOnSpot(new FootPlayer.SitSpot(hip, seat.Height, YawOf(dir), feet + Vector3.Up * 0.05f));
+            bot.Intent = BotIntent.Stand;
+            Arrived(now);
+            return 1;
+        }
+        if (now - _stageAt > 40) { ReleaseSeatNow(); _dest = null; return 0.5; }   // no way to it: another seat
+        return 0.25;
+    }
+
+    private void ReleaseSeatNow()
+    {
+        if (_seatKey != null) _svc.ReleaseSeat(_seatKey);
+        _seatKey = null;
+        _seat = null;
+    }
+
+    private double EndNow(double now)
+    {
+        _arrivedAt = now - 1e6;
+        return 0.3;
+    }
+
+    /// <summary>No seat to take: it stands in the room (a lounge with no free seat, a plan not read yet).</summary>
+    private double Fallback(Bot bot, double now, PhysicsDirectSpaceState3D space, double wait) => wait;
+
+    private double Meal(Bot bot, double now, PhysicsDirectSpaceState3D space)
+    {
+        var body = bot.Body;
+        double wait = Sit(bot, now, space, RoomType.ConDining, false, _ => false);
+        if (body.Sitting && _stage < 2 && now - _arrivedAt >= FurconService.SitForMeal + 1)
+        {
+            string? why = _svc.Eat(bot.Id);
+            GD.Print($"[furcon] bot {bot.Profile.Name} eats: {why ?? "the meal of the window"}");
+            _lastAte = now;
+            _stage = 2;
+        }
+        return wait;
+    }
+
+    private double Campfire(Bot bot, double now, PhysicsDirectSpaceState3D space)
+    {
+        var body = bot.Body;
+        if (body.Sitting) { Arrived(now); return 1.5; }
+        if (_svc.Site is not { } site || _svc.PlaceOf(FurconPlace.Campfire) is not { } fire || body.Origin is not { } origin) return Stand(bot, now, space, FurconPlace.Campfire, 3f, false);
+        // the four log seats round the fire, the others stand at the ring
+        if (_seat == null)
+        {
+            for (int k = 0; k < 4 && _seat == null; k++)
+            {
+                string key = $"fire|{(_bot.N + k) % 4}";
+                if (!_svc.ClaimSeat(key)) continue;
+                double a = Math.PI / 4 + ((_bot.N + k) % 4) * Math.PI / 2;
+                var (e, n) = TerraceLayout.ToOffset(TerraceLayout.FireX + TerraceLayout.SeatRadius * Math.Cos(a), TerraceLayout.FireY + TerraceLayout.SeatRadius * Math.Sin(a));
+                var at = origin.ToWorld(site.Pos.Moved(e, n));
+                var mid = origin.ToWorld(fire.At);
+                _seat = new Seat(key, 0, new Vector2(at.X, at.Z), 0.45f, new Vector2(mid.X - at.X, mid.Z - at.Z).Normalized(), new Vector2(at.X, at.Z), false);
+                _seatKey = key;
+            }
+            if (_seat == null) return Stand(bot, now, space, FurconPlace.Campfire, 3.5f, false);
+        }
+        var seat = _seat!.Value;
+        var dest = new Dest { Id = "log|" + seat.Key, Arrive = 0.7f, World = b => new Vector3(seat.Hip.X, b.Body.GlobalPosition.Y, seat.Hip.Y) };
+        if (!Travel(bot, dest, now, space)) { if (now - _stageAt > 60) ReleaseSeatNow(); return 0.25; }
+        var feet = body.GlobalPosition;
+        var dir = new Vector3(seat.Face.X, 0, seat.Face.Y);
+        body.SitOnSpot(new FootPlayer.SitSpot(new Vector3(seat.Hip.X, feet.Y + seat.Height, seat.Hip.Y), seat.Height, YawOf(dir), feet + Vector3.Up * 0.05f));
+        Arrived(now);
+        return 1;
+    }
+
+    // ---- the stage: the audience and the contest -------------------------------------------------------------
+
+    private double Audience(Bot bot, double now, PhysicsDirectSpaceState3D space, bool entrant)
+    {
+        if (double.IsNaN(_arrivedAt))
+        {
+            var dest = new Dest
+            {
+                Id = $"audience|{_round}",
+                Building = BuildingType.ConHotel,
+                Plan = l => AudiencePoint(l),
+                World = b => Frame(b) is { } f && AudiencePoint(f.Layout) is { } p ? f.World(p.Floor, p.X, p.Z) : GroundSpot(b, FurconPlace.Stage, 5f, 3),
+            };
+            if (!Travel(bot, dest, now, space)) return GaveUp(now) ? 0.2 : 0.25;
+            Arrived(now);
+        }
+        if (Frame(bot) is { } fr && ConPlaces.StageOf(fr.Layout) is { } st)
+        {
+            var (cx, cz) = st.Geo.ToPlan(0, 0);
+            var to = fr.Dir(new Vector2(cx, cz) - fr.Plan(bot.Body.GlobalPosition));
+            if (to.LengthSquared() > 0.25f) bot.Intent.FaceYaw = YawOf(to);
+        }
+        // the contest: a seeded liking decides whom it cheers, a few seconds into the turn
+        var run = _svc.ContestNow;
+        if (run is { Phase: ContestPhase.Turn, Current: { } dancer } && dancer.Peer != bot.Id)
+        {
+            if (_cheerTurn != run.Turn)
+            {
+                _cheerTurn = run.Turn;
+                _cheerAt = FurconBotRules.Likes(_bot.N, run.Turn) ? FurconService.SharedNow() + 3 + _rng.NextDouble() * 20 : double.NaN;
+            }
+            if (!double.IsNaN(_cheerAt) && FurconService.SharedNow() >= _cheerAt && run.Cheering(FurconService.SharedNow()))
+            {
+                _cheerAt = double.NaN;
+                string? why = _svc.ServeContestCheer(bot.Id);
+                GD.Print($"[furcon] bot {bot.Profile.Name} cheers: {why ?? "counted"}");
+                if (why == null) { bot.Body.DanceId = FootPlayer.EmoteDanceBase + 1; _nextEmote = now + 3; }
+            }
+        }
+        if (bot.Body.DanceId != 0 && now >= _nextEmote && !entrant && !bot.Body.Sitting) bot.Body.DanceId = 0;
+        return 0.8;
+    }
+
+    /// <summary>A place on the floor before the stage, in front of the apron, in the ballroom.</summary>
+    private (int Floor, float X, float Z)? AudiencePoint(InteriorLayout l)
+    {
+        if (ConPlaces.StageOf(l) is not { } st) return PlanSpot(l, FurconPlace.Ballroom, 5f, 5);
+        var floor = l.Floors[st.Floor];
+        int room = floor.Rooms.IndexOf(st.Room);
+        for (int k = 0; k < 10; k++)
+        {
+            var r = new Random(_bot.N * 31 + k * 7 + _round);
+            float lx = (float)((r.NextDouble() - 0.5) * Math.Min(st.Geo.Across + 6, st.Room.Width - 1));
+            float lz = st.Geo.Depth / 2 + StageGeo.Apron + 0.8f + (float)(r.NextDouble() * 4.5);
+            var (x, z) = st.Geo.ToPlan(lx, lz);
+            if (room >= 0 && InteriorNav.RoomAt(floor, new Vector2(x, z)) == room && floor.Rooms[room].Holds(x, z)) return (st.Floor, x, z);
+        }
+        return PlanSpot(l, FurconPlace.Ballroom, 5f, 5);
+    }
+
+    private double Contest(Bot bot, double now, PhysicsDirectSpaceState3D space)
+    {
+        var body = bot.Body;
+        var run = _svc.ContestNow;
+        long me = bot.Id;
+        // 0: to the stage and onto the list
+        if (_stage == 0)
+        {
+            if (!Travel(bot, PlaceDest(FurconPlace.Stage, 2.2f), now, space)) return GaveUp(now) ? 0.2 : 0.25;
+            string? why = _svc.ServeContestSignUp(me);
+            GD.Print($"[furcon] bot {bot.Profile.Name} signs up for the contest: {why ?? "on the list"}");
+            Arrived(now);
+            _stage = why == null ? 2 : 4;   // refused (the list is full for bots, no contest on): it watches
+            return 0.5;
+        }
+        // 2: waiting for its turn, 3: dancing, 4: watching the rest
+        bool myTurn = run is { Phase: ContestPhase.Turn, Current: { } c } && c.Peer == me && run.Cheering(FurconService.SharedNow());
+        if (_stage == 2 || _stage == 3)
+        {
+            if (myTurn)
+            {
+                _stage = 3;
+                if (now >= _nextEmote)
+                {
+                    // three different moves a turn (the style's variety), always on the stage's apron
+                    int pick = FurconBotRules.DanceEmotes[(_bot.N + (int)(now / 12)) % FurconBotRules.DanceEmotes.Length];
+                    body.DanceId = FootPlayer.EmoteDanceBase + pick;
+                    _nextEmote = now + 11;
+                }
+                return 0.5;
+            }
+            if (_stage == 3) { body.DanceId = 0; _stage = 4; return 0.5; }
+            if (run == null || run.Phase == ContestPhase.Closed || !run.Contestants.Exists(x => x.Peer == me)) { _stage = 4; return 0.5; }
+            if (run.Phase == ContestPhase.Results) { _stage = 4; return 0.5; }
+            return Audience(bot, now, space, true);
+        }
+        // 4: the audience until the round is over
+        if (run == null || run.Phase is ContestPhase.Closed or ContestPhase.Results) return EndNow(now);
+        return Audience(bot, now, space, false);
+    }
+
+    // ---- the group walk ---------------------------------------------------------------------------------------------
+
+    private double Walk(Bot bot, double now, PhysicsDirectSpaceState3D space)
+    {
+        var run = _svc.WalkRunNow;
+        if (run == null || run.Done || _svc.Site is not { } site || bot.Body.Origin is not { } origin) return EndNow(now);
+        double along = run.Along;
+        // before it sets off: at the start; on the walk: a few metres behind the lead, in a loose column
+        double slot = 2.5 + _bot.N % 7 * 1.6;
+        double at = Math.Max(0, along - slot);
+        var (e, n) = run.Path.At(at);
+        var target = origin.ToWorld(site.Pos.Moved(e, n));
+        var lead = run.Path.At(along);
+        var (me, mn, _) = site.Pos.OffsetTo(bot.Body.Global);
+        double toLead = Math.Sqrt((lead.East - me) * (lead.East - me) + (lead.North - mn) * (lead.North - mn));
+        if (_stage == 0 && toLead <= WalkRules.JoinReach - 2)
+        {
+            string? why = _svc.ServeJoinWalk(bot.Id);
+            GD.Print($"[furcon] bot {bot.Profile.Name} joins the walk: {why ?? "on the walk"}");
+            if (why == null) { _stage = 2; Arrived(now); }
+        }
+        // a long way behind: it hurries
+        bool far = toLead > 9;
+        bool stopped = !run.Started || run.AtStop >= 0 || run.Waiting;
+        if (BotSkills.MoveTo(bot, target, run: far && !stopped, stopped ? 2.2f : 1.2f, space, now))
+        {
+            // standing at a stop or the start: a group, facing the lead
+            var lw = origin.ToWorld(site.Pos.Moved(lead.East, lead.North)) - bot.Body.GlobalPosition;
+            lw.Y = 0;
+            if (lw.LengthSquared() > 1f) bot.Intent.FaceYaw = YawOf(lw);
+            return 0.8;
+        }
+        return 0.25;
+    }
+}

@@ -90,6 +90,15 @@ public partial class FurconService
 
     private bool IsBotPeer(long peer) => PlayerReplication.IsBotId(peer) || BodyOf?.Invoke(peer)?.Bot == true;
 
+    /// <summary>
+    /// Where a peer stands: a server-run bot's body (the adventure's <c>PositionOf</c> looks a body up by a player's node name, which a bot's is not), else the adventure's.
+    /// </summary>
+    private GlobalPos? PosOf(long peer) =>
+        BodyOf?.Invoke(peer) is { Bot: true } b ? GodotObject.IsInstanceValid(b) ? b.Global : null : _adventure.PositionOf?.Invoke(peer);
+
+    /// <summary>Authority: the round of the dance contest now, or null (the bots read who is dancing and whether they are listed).</summary>
+    public ContestRun? ContestNow => Authority ? _contest : null;
+
     /// <summary>The ballroom a peer stands in with its stage, or null.</summary>
     private (InsideAt At, StageGeo Geo)? BallroomOf(long peer)
     {

@@ -11,6 +11,9 @@ public static class MeetRules
 {
     public const int MaxOpen = 6, MaxJoined = 8;
 
+    /// <summary>The last places of a meet are kept for visitors: a bot joins only while this many places are still free after it (phase 6).</summary>
+    public const int BotReserve = 2;
+
     /// <summary>How long an open meet stays on the board, real seconds (a sky hour is about a minute of real time, so this spans the start and some more).</summary>
     public const double LifetimeSeconds = 900;
 
@@ -96,14 +99,15 @@ public sealed class MeetBoard
         return null;
     }
 
-    /// <summary>Joins a meet (a human or a bot): not your own, not twice, not a full one.</summary>
-    public string? Join(long peer, int id)
+    /// <summary>Joins a meet (a human or a bot): not your own, not twice, not a full one; a bot leaves <see cref="MeetRules.BotReserve"/> places for visitors.</summary>
+    public string? Join(long peer, int id, bool bot = false)
     {
         if (peer == 0) return "No one there.";
         if (Find(id) is not { } m) return "That meet is over.";
         if (m.Owner == peer) return "That is your own meet.";
         if (m.Joined.Contains(peer)) return "You are on the list already.";
         if (m.Attending >= MeetRules.MaxJoined) return "That meet is full.";
+        if (bot && m.Attending + MeetRules.BotReserve >= MeetRules.MaxJoined) return "The last places are for visitors.";
         m.Joined.Add(peer);
         return null;
     }

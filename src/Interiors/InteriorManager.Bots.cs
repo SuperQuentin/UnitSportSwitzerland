@@ -273,7 +273,11 @@ public partial class InteriorManager
         }
     }
 
-    private readonly Dictionary<TileId, Task<(DoorSpot Spot, bool Public)[]>> _botTileDoors = new();
+    private readonly Dictionary<TileId, Task<(DoorSpot Spot, bool Public, BuildingType Type)[]>> _botTileDoors = new();
+    private readonly Dictionary<string, BuildingType> _botDoorTypes = new();
+
+    /// <summary>The kind of building a street door found by <see cref="BotDoorsNear"/> belongs to (None when unknown): a brain looks for the convention's hotel or hostel by it (#2342).</summary>
+    public BuildingType BotDoorType(string door) => _botDoorTypes.GetValueOrDefault(door);
 
     /// <summary>
     /// Server: the street doors within <paramref name="radius"/> of a bot, in its frame: key, sill, outward, and whether its
@@ -314,7 +318,7 @@ public partial class InteriorManager
         if (!_botTileDoors.TryGetValue(id, out var task)) _botTileDoors[id] = task = DoorsOf(Source!, id);
         if (!task.IsCompletedSuccessfully) return;
         var xf = standIn ? Transform3D.Identity : origin.TileTransform(id);
-        foreach (var (d, isPublic) in task.Result)
+        foreach (var (d, isPublic, type) in task.Result)
         {
             // a building site's office (#822) is containers up stairs: not a bot's visit yet
             if (d.Width <= 0 || d.Level != 0 || d.Vehicle || d.Kind == BuildingKind.UnderConstruction) continue;
@@ -332,20 +336,22 @@ public partial class InteriorManager
                 outward = (xf.Basis * d.Outward).Normalized();
             }
             if (new Vector2(at.X - pos.X, at.Z - pos.Z).Length() > radius) continue;
-            found.Add((new DoorKey(id.E, id.N, d.Index, d.Slot).ToString(), at, outward, isPublic));
+            string key = new DoorKey(id.E, id.N, d.Index, d.Slot).ToString();
+            _botDoorTypes[key] = type;
+            found.Add((key, at, outward, isPublic));
         }
     }
 
     /// <summary>A tile's street doors, each with whether its building is open to anyone: a shop the map names or a venue (#2239).</summary>
-    private static Task<(DoorSpot Spot, bool Public)[]> DoorsOf(Terrain.IChunkSource source, TileId id) => Task.Run(async () =>
+    private static Task<(DoorSpot Spot, bool Public, BuildingType Type)[]> DoorsOf(Terrain.IChunkSource source, TileId id) => Task.Run(async () =>
     {
         var tile = await source.LoadBuildingsAsync(id);
-        if (tile == null) return System.Array.Empty<(DoorSpot, bool)>();
+        if (tile == null) return System.Array.Empty<(DoorSpot, bool, BuildingType)>();
         var roads = await source.LoadRoadsAsync(id);
         var grid = await source.LoadChunkAsync(id);
         var types = BuildingTypes.For(tile);
         return System.Array.ConvertAll(BuildingFootprint.ComputeDoors(tile, roads, grid),
-            d => (d, types.OsmShopOf(d.Index) != Loot.ShopType.None || types.VenueOf(d.Index) >= 0 || types.DiningOf(d.Index).Count > 0));
+            d => (d, types.OsmShopOf(d.Index) != Loot.ShopType.None || types.VenueOf(d.Index) >= 0 || types.DiningOf(d.Index).Count > 0, types.TypeOf(d.Index)));
     });
 
     /// <summary>How many interiors are solid for bots, and in how many regions (for checks).</summary>
