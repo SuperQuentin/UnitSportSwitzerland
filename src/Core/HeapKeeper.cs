@@ -15,6 +15,13 @@ public partial class HeapKeeper : Node
 {
     public static bool Requested => CmdArgs.Has("--gcquiet");
 
+    /// <summary>
+    /// <c>--gcquiet compact</c>: a forced compacting collection, which shrinks the heap but keeps its memory committed
+    /// (London: 3230 -> 1040 MB of heap, still 3200 MB committed and the working set unchanged). Otherwise (aggressive)
+    /// <see cref="GCCollectionMode.Aggressive"/>, which also hands the freed memory back to the system.
+    /// </summary>
+    private static readonly bool Aggressive = CmdArgs.Value("--gcquiet", notFlag: true) != "compact";
+
     private static readonly long BurstBytes = (long)(CmdArgs.Int("--gcquiet-burst") ?? 512) << 20;
     private static readonly long QuietBytesPerSecond = (long)(CmdArgs.Int("--gcquiet-rate") ?? 48) << 20;
     private const int QuietSeconds = 2;
@@ -48,11 +55,13 @@ public partial class HeapKeeper : Node
     /// <summary>A blocking, compacting gen-2 collection with the large-object heap compacted too; logged with its pause.</summary>
     public static void Compact()
     {
-        long before = GC.GetTotalMemory(false);
+        long before = GC.GetTotalMemory(false), committed = GC.GetGCMemoryInfo().TotalCommittedBytes;
+        long ws = System.Environment.WorkingSet;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        GC.Collect(2, Aggressive ? GCCollectionMode.Aggressive : GCCollectionMode.Forced, blocking: true, compacting: true);
         double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
-        GD.Print(FormattableString.Invariant($"[heap] quiet: compacted {before >> 20} -> {GC.GetTotalMemory(false) >> 20} MB in {ms:F0} ms"));
+        GD.Print(FormattableString.Invariant(
+            $"[heap] quiet ({(Aggressive ? "aggressive" : "compact")}): heap {before >> 20} -> {GC.GetTotalMemory(false) >> 20} MB, committed {committed >> 20} -> {GC.GetGCMemoryInfo().TotalCommittedBytes >> 20} MB, ws {ws >> 20} -> {System.Environment.WorkingSet >> 20} MB in {ms:F0} ms"));
     }
 }

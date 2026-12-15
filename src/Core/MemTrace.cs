@@ -36,7 +36,22 @@ public partial class MemTrace : Node
             I($"[{Tag}] gc {(GCSettings.IsServerGC ? "server" : "workstation")}, latency {GCSettings.LatencyMode}, concurrent {AppContext.GetData("System.GC.Concurrent") ?? "default"}, ")
             + I($"conserve {AppContext.GetData("GCConserveMemory") ?? AppContext.GetData("System.GC.ConserveMemory") ?? "default"}, ")
             + I($"may use {info.TotalAvailableMemoryBytes >> 20} MB, high-load threshold {info.HighMemoryLoadThresholdBytes >> 20} MB, ")
-            + I($"env {Env("DOTNET_gcServer")}/{Env("DOTNET_gcConcurrent")}/{Env("DOTNET_GCConserveMemory")}/{Env("DOTNET_GCHeapHardLimit")}/{Env("DOTNET_GCgen0size")}"));
+            + I($"env {Env("DOTNET_gcServer")}/{Env("DOTNET_gcConcurrent")}/{Env("DOTNET_GCConserveMemory")}/{Env("DOTNET_GCHeapHardLimit")}/{Env("DOTNET_GCgen0size")}, ")
+            + I($"runtime {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}, gc says {GcSays()}"));
+    }
+
+    /// <summary>
+    /// The settings the GC itself runs with, whatever the host passed: Godot's editor build (every test and probe)
+    /// starts .NET with its own GodotPlugins.runtimeconfig.json, not the game's, so the csproj's options reach only
+    /// exported games (#2334).
+    /// </summary>
+    private static string GcSays()
+    {
+        var all = GC.GetConfigurationVariables();
+        var parts = new System.Text.StringBuilder();
+        foreach (var key in new[] { "ServerGC", "ConcurrentGC", "ConserveMemory", "RetainVM", "HeapHardLimit", "HeapCount" })
+            if (all.TryGetValue(key, out var v)) parts.Append(key).Append('=').Append(v).Append(' ');
+        return parts.ToString().TrimEnd();
     }
 
     private static string I(FormattableString f) => FormattableString.Invariant(f);
@@ -62,7 +77,8 @@ public partial class MemTrace : Node
             I($"[{Tag}] t={(now - _start) / 1000.0:F0}s ws {self.WorkingSet64 >> 20} MB (peak {self.PeakWorkingSet64 >> 20}), ")
             + I($"heap {GC.GetTotalMemory(false) >> 20} MB (at last gc {info.HeapSizeBytes >> 20}, fragmented {info.FragmentedBytes >> 20}, committed {info.TotalCommittedBytes >> 20}, loh {loh >> 20}), ")
             + I($"alloc {(allocated - _allocated) >> 20} MB/s, gc {g0 - _collections[0]}/{g1 - _collections[1]}/{g2 - _collections[2]} (gen2 total {g2}, last {info.Generation} {(info.Compacted ? "compacting" : info.Concurrent ? "background" : "blocking")}), ")
-            + I($"paused {(paused - _paused).TotalMilliseconds:F0} ms, frames {_frames} worst {_worst * 1000:F0} ms, godot {OS.GetStaticMemoryUsage() >> 20} MB"));
+            + I($"paused {(paused - _paused).TotalMilliseconds:F0} ms, frames {_frames} worst {_worst * 1000:F0} ms, godot {OS.GetStaticMemoryUsage() >> 20} MB, ")
+            + I($"pc free {OS.GetMemoryInfo()["available"].AsInt64() >> 20} MB"));
         _allocated = allocated;
         _collections[0] = g0; _collections[1] = g1; _collections[2] = g2;
         _paused = paused;
