@@ -164,7 +164,7 @@ public partial class FurconService : Node
 
     private void OnLoaded(long peer)
     {
-        if (_networked) { SendTo(peer); SendContestTo(peer); SendShowTo(peer); }
+        if (_networked) { SendTo(peer); SendContestTo(peer); SendShowTo(peer); SendDenTo(peer); SendMeetsTo(peer); }
     }
 
     private void SendTo(long peer)

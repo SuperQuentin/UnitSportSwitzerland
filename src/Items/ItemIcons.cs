@@ -1243,6 +1243,22 @@ public static partial class ItemIcons
         Rosette(ItemId.RosetteBronze, 't', 'n', 'N', 'c');
         Rosette(ItemId.RosettePumpkin, 'y', 'o', 'O', 'P');
 
+        // the dealers' den's keepsakes (#2342, phase 5): a round badge with a paw and a framed print (the plush is the arcade's)
+        d[ItemId.ConBadge] = Round(p =>
+        {
+            p.Disc(7.5f, 8f, 6.2f, 6.2f, 'c', 'b', 'B');
+            p.Disc(7.5f, 9f, 2.2f, 1.8f, 's', 's', 'q');
+            p.Set(4, 6, 's'); p.Set(6, 5, 's'); p.Set(9, 5, 's'); p.Set(11, 6, 's');
+        });
+        d[ItemId.ArtPrint] = Round(p =>
+        {
+            p.Rect(2, 2, 13, 13, 'n');
+            p.Rect(3, 3, 12, 12, 'T');
+            p.Rect(4, 4, 11, 8, 'c');
+            p.Rect(4, 9, 11, 11, 's');
+            p.Rect(6, 8, 8, 9, 'N');
+        });
+
         d[ItemId.ChalandaTreichel] = Round(p =>
         {
             p.Disc(7.5f, 10f, 5.4f, 4.6f, 'y', 'o', 'O');

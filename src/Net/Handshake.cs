@@ -155,7 +155,8 @@ public partial class Handshake : Node
     /// 105 (#2342): World/Adventure/Festivals/Furcon TellProgramme (the furry convention's programme: day, Halloween, the items now, the next).
     /// 106 (#2342 phase 3): FootPlayer.Soaked (a wet fursuit, replicated on change) and Furcon's outdoors: TellSoaked, TellWalk, AskJoinWalk, AskPhoto.
     /// 107 (#2342 phase 4): Furcon's stage: TellContest, TellShow, AskSignUpRpc, AskCheerRpc (the dance contest and the puppet show), the Rosette items 530-533.
-    public const int Protocol = 107;
+    /// 108 (#2342 phase 5): Furcon's dealers' den and meet board: TellDen, TellDenResult, AskDenRpc, TellMeets, AskMeetRpc (NPC stalls, player tables, the meet board), the items 534-538, the furcon progress section.
+    public const int Protocol = 108;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

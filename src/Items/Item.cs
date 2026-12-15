@@ -350,6 +350,11 @@ public static class ItemDefs
             ItemUse.Material, 1, new Color("#c07840"), "R3", 0, ItemCategory.Cosmetic, 2f),
         new(ItemId.RosettePumpkin, "Spookiest suit rosette", "The Halloween edition's award for the spookiest suit, voted by the audience. Worth nothing but the look in the hand.",
             ItemUse.Material, 1, new Color("#e8741c"), "RP", 0, ItemCategory.Cosmetic, 2f),
+        // the furry convention's dealers' den (#2342, phase 5): the keepsakes its NPC dealers and player tables sell (the two shirts are garments)
+        new(ItemId.ConBadge, "Convention badge", "A round name badge with the edelweiss-paw logo of the convention. Worth nothing but the look in the hand.",
+            ItemUse.Material, 20, new Color("#1c8588"), "CB", 0, ItemCategory.Cosmetic, 4f),
+        new(ItemId.ArtPrint, "Art print", "A small framed print of the marmot mascot in its meadow. Worth nothing but the look in the hand.",
+            ItemUse.Material, 10, new Color("#e8788f"), "AP", 0, ItemCategory.Cosmetic, 10f),
         // the Chalandamarz (#1356): the first march's hand bell (the procession's tart is the existing Engadiner Nusstorte)
         new(ItemId.ChalandaTreichel, "Chalanda Treichel", "A child's hand Treichel from the Chalandamarz procession. Worth nothing but the sound.",
             ItemUse.Material, 5, new Color("#c99a3a"), "CT", 0, ItemCategory.Cosmetic, 8f),
@@ -490,6 +495,7 @@ public static class ItemDefs
             GarmentStyle.Alien => " From another world.",
             GarmentStyle.Alpine => " The Alpine set, from the mountains' chests.",
             GarmentStyle.Together => " Earned playing together: never found, never made.",
+            GarmentStyle.Convention => " Sold at the convention's dealers' den: never found, never made.",
             _ => "",
         };
         string covers = g.CoversBottom ? " One piece: it takes the bottom slot too." : "";
@@ -863,6 +869,9 @@ public static class ItemDefs
                 break;
             case ItemId.RosetteGold or ItemId.RosetteSilver or ItemId.RosetteBronze or ItemId.RosettePumpkin:
                 Occasions.Festivals.Furcon.FurconStageModels.AppendRosette(s, id);
+                break;
+            case ItemId.ConBadge or ItemId.ArtPrint:
+                Occasions.Festivals.Furcon.FurconDenModels.AppendWare(s, id);
                 break;
             case ItemId.JazzPass:
                 // a wristband: an amber loop with a dark clasp and a stripe of the festival's blue

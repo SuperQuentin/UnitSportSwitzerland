@@ -299,6 +299,16 @@ public enum ItemId
     RosetteBronze = 532,
     /// <summary>The Halloween edition's "spookiest suit" rosette, from the same vote.</summary>
     RosettePumpkin = 533,
+    // phase 5, the dealers' den: the con shirt and the Halloween shirt are garments (Avatar.Garments, GarmentStyle.Convention), the badge and the print keepsakes. 537 and 539 are free
+    /// <summary>The con shirt: a T-shirt in the convention's teal, cream and rose (a garment, worn in the top slot). Sold by the den's shirt dealer.</summary>
+    ConShirt = 534,
+    /// <summary>A convention badge: a round name badge with the edelweiss-paw logo. A keepsake.</summary>
+    ConBadge = 535,
+    /// <summary>An art print: a framed picture of the marmot mascot in the meadow. A keepsake.</summary>
+    ArtPrint = 536,
+    // 537 is free: the den's plush is the arcade's existing PlushMarmot (663)
+    /// <summary>The Halloween edition's con shirt (a garment): sold only while the Halloween edition runs.</summary>
+    HalloweenShirt = 538,
     // ---- the action-RPG combat (#1370; 600-619 are its block) ----
     /// <summary>The sword (#1371): held, the combat controls are on (<see cref="ItemUse.Sword"/>, <c>docs/notes/combat/sword-combat.md</c>).</summary>
     Sword = 600,
