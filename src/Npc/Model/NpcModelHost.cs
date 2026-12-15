@@ -22,7 +22,7 @@ public static class NpcModelHost
             if (_current != null && key == _made) return _current;
             Shutdown();
             _made = key;
-            _current = Make(s, dedicated: CmdArgs.Has("--server"));
+            _current = Make(s, dedicated: Net.NetworkManager.DedicatedServer);
             GD.Print($"[npc] model: {s.NpcModel}{(_current is NoNpcModel none ? $" (none: {none.Why})" : "")}");
             return _current;
         }

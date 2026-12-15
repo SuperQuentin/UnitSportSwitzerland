@@ -241,7 +241,7 @@
     { "text": "turning the cheeses in the cellar", "w": 60, "if": ["giver:senn|giver:dairy"] },
     { "text": "sorting the day's parcels", "w": 60, "if": ["giver:post"] },
     { "text": "setting the tables", "w": 60, "if": ["giver:host"] },
-    { "text": "fetching bread for breakfast", "w": 10, "if": ["time:morning", "settled:town|settled:village"], "not": ["giver:any"] },
+    { "text": "fetching bread for breakfast", "w": 10, "if": ["time:morning", "settled:town|settled:village"], "not": ["giver:any", "group:hikers", "status:tourist"] },
     { "text": "waiting for the bus", "w": 8, "if": ["near:bus"], "not": ["time:night", "giver:any"] },
     { "text": "waiting for a friend at the station", "w": 6, "if": ["near:station"], "not": ["time:night", "giver:any"] },
     { "text": "on the way to work", "w": 14, "if": ["time:morning", "day:weekday"], "age": [18, 64], "not": ["status:tourist", "giver:any"] },
@@ -266,9 +266,9 @@
     { "text": "finally fix the old bicycle", "w": 5, "not": ["status:tourist"] },
     { "text": "find a birthday present for a grandchild", "w": 7, "age": [60, 200] },
     { "text": "pass the next exam", "w": 12, "age": [16, 27] },
-    { "text": "save enough for a trip", "w": 5, "age": [16, 40] },
+    { "text": "save enough for a trip", "w": 5, "age": [16, 40], "not": ["status:tourist"] },
     { "text": "find people for a game of Jass tonight", "w": 8, "not": ["status:tourist"] },
-    { "text": "walk up to {peak} one more time", "w": 6, "not": ["season:winter"] },
+    { "text": "walk up to {peak} one more time", "w": 6, "age": [16, 76], "not": ["season:winter"] },
     { "text": "see the sunrise from {peak}", "w": 7, "if": ["status:tourist"] },
     { "text": "cross {pass} before the snow comes", "w": 6, "if": ["season:autumn"] },
     { "text": "get on the first gondola tomorrow", "w": 8, "if": ["near:cablecar", "season:winter"] },
@@ -387,7 +387,7 @@
     {
       "text": "friends", "w": 25, "size": [2, 4],
       "roles": [{ "text": "friend", "age": [20, 34] }],
-      "labels": [{ "text": "a group of friends" }, { "text": "old friends from school", "if": ["status:local"] }]
+      "labels": [{ "text": "a group of friends" }, { "text": "friends from {place}", "if": ["status:local"] }]
     },
     {
       "text": "hikers", "w": 25, "size": [2, 5], "if": ["near:hut|near:pass|near:cablecar|alt:high"],

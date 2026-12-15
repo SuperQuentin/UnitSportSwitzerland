@@ -32,7 +32,9 @@ public sealed record NpcGroup
     public string ForPrompt(NpcSheet member)
     {
         var others = Members.Where(m => m.Seed != member.Seed).Select(m => string.Create(CultureInfo.InvariantCulture, $"{m.FirstName} ({m.Role}, {m.Age})"));
-        return $"You are with {string.Join(" and ", others)}. Together you are {Label}; you are the {member.Role}. You were talking about {Topic}.";
+        // "the mother", but not "the colleague" among colleagues
+        string part = Members.Count(m => m.Role == member.Role) == 1 ? $"; you are the {member.Role}" : "";
+        return $"You are with {string.Join(" and ", others)}. Together you are {Label}{part}. You were talking about {Topic}.";
     }
 
     /// <summary>A group of <paramref name="size"/> (2 to <see cref="MaxSize"/>). The same seed, place, day and size give the same group.</summary>

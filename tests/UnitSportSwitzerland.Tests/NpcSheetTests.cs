@@ -65,7 +65,7 @@ public class NpcSheetTests
     public void ADrawIsTheSameInEveryBuild()
     {
         // pinned: a peer on another machine or runtime draws exactly this roll
-        Assert.Equal(ErrandHash.Unit(ErrandHash.Mix(42UL ^ ErrandHash.Of("age"))), NpcTables.Roll(42, "age"));
+        Assert.Equal(0.7524824746254747, NpcTables.Roll(42, "age"));
         Assert.NotEqual(NpcTables.Roll(42, "age"), NpcTables.Roll(42, "job"));
         Assert.NotEqual(NpcTables.Roll(42, "age"), NpcTables.Roll(43, "age"));
     }
@@ -115,6 +115,16 @@ public class NpcSheetTests
                 // whoever lives here greets as the region does
                 if (s.Status != "tourist") Assert.Equal(Tables.Names[place.Language].Greeting, s.Greeting);
             }
+    }
+
+    [Fact]
+    public void APromptKeepsTheNpcInEnglish()
+    {
+        // measured on Raon-1 nano: a sheet that names the NPC's own language gets its answers in it
+        var sheet = NpcSheet.Draw(1, Village, Morning, Tables) with { Language = "French", Greeting = "Bonjour" };
+        Assert.Contains("only English", sheet.ForPrompt());
+        Assert.Contains("\"Bonjour\"", sheet.ForPrompt());
+        Assert.DoesNotContain("French", sheet.ForPrompt());
     }
 
     [Fact]

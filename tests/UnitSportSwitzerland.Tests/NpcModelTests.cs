@@ -117,6 +117,14 @@ public class NpcModelTests
     }
 
     [Fact]
+    public async Task ControlWordsInsideValidJsonAreBad()
+    {
+        using var server = Says("{\"line\":\"It's a mess!] }</tool_call></thi", "nk> Oh, hey!\"}");
+        using var model = Model(server);
+        Assert.Equal(NpcReplyState.BadReply, (await model.Ask(Hello with { Schema = "{}" })).State);
+    }
+
+    [Fact]
     public async Task ASlowReplyTimesOut()
     {
         using var server = new Server(async w => { await Head(w); await Piece(w, "Gr"); await Task.Delay(TimeSpan.FromSeconds(30)); });

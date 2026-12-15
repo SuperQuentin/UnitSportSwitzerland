@@ -78,7 +78,7 @@ public sealed class NpcPlace
     /// <summary>The language of a point: its canton's; the cantons with two are split by 5 km cell, so that a village speaks one.</summary>
     public static string LanguageOf(string canton, GlobalPos at)
     {
-        var (e, n) = Postkarte.CellOf(at.Lv95.E, at.Lv95.N);
+        var (e, n) = Postkarte.CellOf(at);
         return GiverNames.Language(canton, ErrandHash.Of(e, n));
     }
 

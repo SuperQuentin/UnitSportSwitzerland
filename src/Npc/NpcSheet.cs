@@ -56,7 +56,8 @@ public sealed record NpcSheet
             "commuter" => $" You live elsewhere and come {(Place.Length > 0 ? "to " + Place : "here")} for work.",
             _ => Home.Length > 0 ? $" You live in {Home}." : " You live nearby.",
         });
-        if (Language.Length > 0) s.Append($" Your own language is {Language}; you speak English here and greet people with \"{Greeting}\".");
+        // never its own language: told "your own language is French", Raon-1 nano answers in French (docs/notes/npc/sheets.md)
+        s.Append($" You speak only English, every word of it; the one exception is your hello, \"{Greeting}\".");
         if (Traits.Count > 0) s.Append($" You are {string.Join(", ", Traits)}.");
         if (Opinion.Length > 0) s.Append($" You think that {Opinion}.");
         s.Append('\n');

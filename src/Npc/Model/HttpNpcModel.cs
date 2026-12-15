@@ -22,6 +22,9 @@ public sealed class HttpNpcModel(Uri baseUrl, string model) : INpcModel
     /// <summary>A reply longer than this is not an NPC's: it is dropped.</summary>
     public const int MaxChars = 32_768;
 
+    /// <summary>The model's control words. Raon-1 nano wrote them inside a valid JSON string once in 30 replies (docs/notes/npc/model-connection.md).</summary>
+    private static readonly string[] TemplateMarks = ["<think>", "</think>", "<tool_call>", "</tool_call>", "<|"];
+
     private readonly Uri _chat = new(baseUrl, "chat/completions");
 
     // each request has its own timeout; a redirect would send the prompt somewhere nobody chose
@@ -51,7 +54,7 @@ public sealed class HttpNpcModel(Uri baseUrl, string model) : INpcModel
         }
         catch (OperationCanceledException)
         {
-            return cancel.IsCancellationRequested ? new(NpcReplyState.Cancelled, "") : new(NpcReplyState.TimedOut, "", $"no full reply in {request.Timeout.TotalSeconds:0.#} s");
+            return cancel.IsCancellationRequested ? new(NpcReplyState.Cancelled, "") : new(NpcReplyState.TimedOut, "", FormattableString.Invariant($"no full reply in {request.Timeout.TotalSeconds:0.#} s"));
         }
         catch (Exception e) when (e is HttpRequestException or IOException or ObjectDisposedException)
         {
@@ -122,6 +125,8 @@ public sealed class HttpNpcModel(Uri baseUrl, string model) : INpcModel
         if (finish == null) return new(NpcReplyState.BadReply, all, "the reply broke off");
         if (finish == "length") return new(NpcReplyState.BadReply, all, "the reply was cut at max_tokens");
         if (all.Length == 0) return new(NpcReplyState.BadReply, "", "an empty reply");
+        foreach (string mark in TemplateMarks)
+            if (all.Contains(mark, StringComparison.Ordinal)) return new(NpcReplyState.BadReply, all, $"the chat template's own '{mark}' in the text");
         if (json)
         {
             try { using var _ = JsonDocument.Parse(all); }

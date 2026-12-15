@@ -53,8 +53,9 @@ jam on the game's A2.
 ### Model connection (#2344)
 
 `INpcModel`: one OpenAI-compatible HTTP client for llama.cpp server, Ollama and vLLM. A setting picks
-`local` (the game starts a bundled llama.cpp server with the model of #2343), `server` (the Linux
-server's) or a URL (the test machine). Every request carries a JSON schema, a timeout and a
+`local` (the game starts a llama-server whose path is in the settings; none is bundled until the owner
+decides on shipping KRAFTON's fork), `server` (the Linux server's: clients never reach the model, the
+game server sends the lines) or a URL (the test machine). Every request carries a JSON schema, a timeout and a
 cancellation; replies stream. No model, a timeout or a bad reply: the written lines (`ErrandLines`).
 
 ### Character sheet (#2344)
@@ -115,7 +116,7 @@ fire kind (famous building as itself, else a similar one close by). Helping is t
 | Step | Issue | Needs | Tier |
 |---|---|---|---|
 | 1 Test Raon-1 nano: languages, turn shape, facts, speed; a fallback model if it fails | #2343 | nothing | measurement |
-| 2 Model connection, sheets, group sheets, givers get sheets | #2344 | 1 (defaults only) | 0, quick |
+| 2 Model connection, sheets, group sheets, givers get sheets. **Built** (PR #2357; notes `npc/sheets`, `npc/model-connection`) | #2344 | 1 (defaults only) | 0, quick |
 | 3 Multiple-choice dialogue, server-made lines, memory, chatter, pedestrian takeover | #2345 | 2 | quick, net |
 | 4 `--npc-areas` neighbourhood stage | #2346 | 1 | 0 |
 | 5 News service, fact checker, daily packs | #2347 | 1 | 0, net |
