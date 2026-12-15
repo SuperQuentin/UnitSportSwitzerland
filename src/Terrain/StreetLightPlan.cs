@@ -325,7 +325,7 @@ public static class StreetLightPlan
                 var front = across * -side;   // from the edge towards the carriageway
                 // the pool's middle at most so far out that its edge stays on the deck
                 var pool = c + across * (side * MathF.Max(0f, half - r * 0.8f));
-                lights.Add(new StreetLight(piece, foot, front, 0, pool, dir, grade, NarrowStreet(seg.Width)));
+                lights.Add(new StreetLight(piece, foot, front, 0, pool, dir, grade, NarrowStreet(seg.Width), Deck: true));
                 pools.Add(pool);
                 side = -side;
             }

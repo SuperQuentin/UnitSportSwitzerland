@@ -39,10 +39,11 @@ public enum StreetLightPiece : byte
 /// the wall; along the cable to the far wall), <see cref="Span"/> a cable's length, and the pool of light it throws: its
 /// middle on the ground, the street's way there (<see cref="Along"/>, unit, horizontal) and the ground's grade along it.
 /// <see cref="Narrow"/>: it lights a narrow lane, a footway or a wall's foot (#2389), so its pool is smaller, tighter and dimmer
-/// (<see cref="StreetLights.NarrowPool"/>).
+/// (<see cref="StreetLights.NarrowPool"/>). <see cref="Deck"/>: it stands on a bridge's deck (#2340), so its pool is not seen
+/// from under the bridge.
 /// </summary>
 public readonly record struct StreetLight(StreetLightPiece Piece, Vector3 Foot, Vector3 Front, float Span, Vector3 Pool, Vector3 Along, float Grade,
-    bool Narrow = false);
+    bool Narrow = false, bool Deck = false);
 
 /// <summary>
 /// Swiss street lights (#2252, S1 of the street life epic #2250): a family per kind of place, after the Bern lighting
@@ -446,7 +447,8 @@ public static class StreetLights
         foreach (var (a, b) in (ReadOnlySpan<(float, float)>)[(-1, -1), (1, -1), (1, 1), (-1, 1)])
         {
             v.Add(l.Pool + along * (a * rAlong) + up * a + across * (b * rAcross));
-            c.Add((Warm.SrgbToLinear() * (l.Narrow ? NarrowStrength : 1f)) with { A = l.Narrow ? 0f : 1f });
+            // alpha: 0 a narrow pool, 1 a wide one; a deck's a quarter in from either (the shader reads both)
+            c.Add((Warm.SrgbToLinear() * (l.Narrow ? NarrowStrength : 1f)) with { A = (l.Narrow ? 0f : 1f) + (l.Deck ? (l.Narrow ? 0.25f : -0.25f) : 0f) });
             uv.Add(new Vector2(a, b));
         }
         ix.Add(start); ix.Add(start + 1); ix.Add(start + 2);

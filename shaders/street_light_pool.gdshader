@@ -11,16 +11,17 @@ global uniform float world_lamps;
 // metres the pool is pulled toward the eye (a kerb's step at street-level angles)
 uniform float pull = 0.8;
 uniform float strength = 0.55;
-// metres the eye must be below a pool to lose it: a pool lights the top of a surface (a bridge's deck, #2340), so from the
-// valley under the bridge it is not seen; the margin keeps a steep street's uphill rim, above the eye, lit
-uniform float below_margin = 3.0;
+// metres the eye must be below a bridge deck's pool to lose it (#2340): it lights the deck's top, not the valley under it
+uniform float below_margin = 0.5;
 
 varying float seen;
 
 void vertex() {
-	// the eye's height over the pool along the tile's own up (the Earth frame's tiles lean)
+	// a deck's pool (vertex alpha a quarter in from 0 or 1) is lost from below the deck, the eye's height along the tile's
+	// own up (the Earth frame's tiles lean); a street's pool always shows, a steep street's uphill rim above the eye too
 	vec3 up = normalize((MODEL_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-	seen = step(-below_margin, dot(CAMERA_POSITION_WORLD - (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, up));
+	float deck = step(0.125, min(COLOR.a, 1.0 - COLOR.a));
+	seen = max(1.0 - deck, step(-below_margin, dot(CAMERA_POSITION_WORLD - (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, up)));
 	vec3 view = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float dist = length(view);
 	view *= max(dist - pull, dist * 0.5) / max(dist, 0.001);
@@ -35,6 +36,6 @@ void fragment() {
 	// the street out to about three quarters of its radius (#2340); a narrow lane's (alpha 0, smaller and dimmer from the
 	// mesh) falls off squared, tight round the lamp, so a lane keeps dark gaps between its lamps (#2389)
 	float a = 1.0 - smoothstep(0.0, 1.0, r);
-	float f = mix(a * a, a, COLOR.a);
+	float f = mix(a * a, a, step(0.5, COLOR.a));
 	ALBEDO = COLOR.rgb * f * strength * world_night * world_lamps * step(0.5, seen);
 }
