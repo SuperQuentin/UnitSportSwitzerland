@@ -714,20 +714,6 @@
 1835.4	Interiors / Public toilets - Pair
 2079.5	Interiors / Public toilets - Shared
 1557.2	Interiors / Public toilets - Single
-41.5	Interiors / Shop front - Bakery
-41.5	Interiors / Shop front - Bakery, old town: hanging sign
-41.5	Interiors / Shop front - Books
-41.5	Interiors / Shop front - Boutique
-41.5	Interiors / Shop front - Boutique, centre: lit box (French)
-41.5	Interiors / Shop front - Butcher
-41.5	Interiors / Shop front - Deli
-41.5	Interiors / Shop front - Florist
-41.5	Interiors / Shop front - Grocery
-41.5	Interiors / Shop front - Kiosk
-41.5	Interiors / Shop front - Shoes
-41.5	Interiors / Shop front - Souvenir
-41.5	Interiors / Shop front - SportRental
-41.5	Interiors / Shop front - VillageShop
 2.3	Items / Agone
 3	Items / AlienAntennae
 44.9	Items / Alphorn
@@ -1522,7 +1508,6 @@
 576	World / Stop furniture - ShelterWood
 95.1	World / Stop furniture - Town stop
 576	World / Stop furniture - Village stop
-10.5	World / Street lights - CityTwin
 534.8	World / Street lights - MountainWood
 1920	World / Street trees - Broadleaf in a soil pit
 1920	World / Street trees - Chestnut in a soil pit
