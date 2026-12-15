@@ -19,6 +19,7 @@ built once per tile, so they cost nothing per frame.
 | Suburb | `SuburbPost`: 4.5 m post-top lantern | 4.5 m | 30 m | as above |
 | Village | `VillageConcrete`: 7.5 m tapered concrete pole, sloping arm, small head | 7.5 m | 38 m | one (wide: staggered) |
 | MountainVillage | `MountainWood`: 6.5 m wooden pole, steel bracket | 6.5 m | 35 m | one |
+| OldTown, CityCentre, CityResidential: a dark stretch (gap pass) | `CityWall`: LED head on a 1 m anthracite arm up a facade (an old town keeps `OldTownBracket`) | 6 m | the class's | nearer wall |
 | Hamlet, OpenCountry | none | | | |
 
 - Through roads (Major, ≥ 9 m) in an old town get poles, not cables.
@@ -77,6 +78,14 @@ and every peer place the same poles.
      the main row and threw its pools onto the grass beyond (#2286). The test is the request's
      `Where` and `KerbSlots.BesideWider` (parallel within about 25 degrees; a lane leaving at a
      junction does not count). A promenade farther out keeps its row.
+
+3. **Gap pass** (#2307). A centre's sidewalks are often 1-1.5 m, too narrow for a pole and its 1 m
+   walkway, so whole stretches of Lausanne's centre had no lamp. After the kerb pass, each street chain
+   is walked every 4 m in town classes (`GapClasses`: OldTown, CityCentre, CityResidential). A station
+   where no pool lies within 0.75 of the spacing (`GapReach`; between two lamps a spacing apart the
+   nearest is half of it) gets a lamp on the nearer facade within 10 m of the middle and past the
+   carriageway's edge, then the walk moves on a spacing. A lane beside a lit boulevard lies in its
+   pools' reach and stays dark (#2286).
 
    The head reaches over the road (`Front = -Out`). A pole lamp's pool of light is an oval on the
    road: 0.8 of its radius across, 1.5 times that along the street, its middle past the head toward

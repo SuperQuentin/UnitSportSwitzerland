@@ -89,6 +89,8 @@ public class SignalTestRegionTests(SignalTestRegionFixture region) : IClassFixtu
     /// <summary>
     /// #2324: the parclo A4's two terminals, where an exit ramp ends at the 2+2 street, are lit (OSM's lights stand at a ramp's end
     /// where two streets meet it) and their exit approach, a motorway ramp, has car lanes and no bike lane (no riders on a ramp).
+    /// #2372 (the user: "only exiting traffic has a traffic light to turn right or left"): the exit turns both ways there, the
+    /// street only goes straight on (its loop and right turn leave it before, free).
     /// </summary>
     [Fact]
     public void The_parclos_terminals_are_lit_and_their_exits_have_no_bike_lane()
@@ -102,6 +104,11 @@ public class SignalTestRegionTests(SignalTestRegionFixture region) : IClassFixtu
             var exit = tile.Approaches.Single(a => a.Signal == k && Math.Abs(Math.Sin(a.Heading)) > 0.9);
             Assert.Contains(exit.Lanes, l => l.Kind == ApproachLaneKind.Car);
             Assert.DoesNotContain(exit.Lanes, l => l.Kind == ApproachLaneKind.Bike);
+            var exitMoves = exit.Lanes.Where(l => l.Kind == ApproachLaneKind.Car).Aggregate(SignalMoves.None, (m, l) => m | l.Moves);
+            Assert.Equal(SignalMoves.Left | SignalMoves.Right, exitMoves & (SignalMoves.Left | SignalMoves.Right));
+            var street = tile.Approaches.Where(a => a.Signal == k && Math.Abs(Math.Cos(a.Heading)) > 0.9).ToList();
+            Assert.Equal(2, street.Count);
+            Assert.All(street.SelectMany(a => a.Lanes).Where(l => l.Kind == ApproachLaneKind.Car), l => Assert.Equal(SignalMoves.Through, l.Moves));
         }
     }
 
