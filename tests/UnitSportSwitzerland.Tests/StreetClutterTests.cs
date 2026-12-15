@@ -145,6 +145,51 @@ public class StreetClutterTests
     }
 
     [Fact]
+    public void EveryPieceButTheBollardsStandsNearerTheBackEdgeThanTheKerb()
+    {
+        // kerbs at z 496 and 504, the sidewalks' far edges at 493 and 507 (#2371): benches, bins, racks, columns against the back
+        foreach (var c in (ReadOnlySpan<SettlementClass>)[SettlementClass.CityCentre, SettlementClass.CityResidential, SettlementClass.Village])
+        {
+            var items = Place(Street(zebra: true), c).Where(i => i.Kind != ClutterKind.Bollard).ToList();
+            Assert.NotEmpty(items);
+            foreach (var it in items)
+            {
+                float across = MathF.Abs(it.Foot.Z - 500), toKerb = across - 4f, toBack = 7f - across;
+                Assert.True(toBack < toKerb, $"{c}: a {it.Kind} {toBack:0.00} m from the back edge, {toKerb:0.00} m from the kerb");
+                Assert.True(toBack >= 0.2f, $"{c}: a {it.Kind} past the back edge ({toBack:0.00} m)");
+                // still facing the street
+                Assert.True(it.Front.Z * (it.Foot.Z - 500) < 0, $"{c}: a {it.Kind} facing away from the street");
+            }
+            Assert.Contains(items, i => i.Kind == ClutterKind.Bench);
+        }
+    }
+
+    [Fact]
+    public void OnAVillageRoadWithoutASidewalkAPieceStandsOnTheVergesOuterSide()
+    {
+        var items = Place(Street(sidewalkDm: 0), SettlementClass.Village);
+        Assert.NotEmpty(items);
+        foreach (var it in items)
+        {
+            float out_ = MathF.Abs(it.Foot.Z - 500) - 4f;
+            Assert.True(out_ >= 1.0f, $"a {it.Kind} {out_:0.00} m off the carriageway");
+        }
+    }
+
+    [Fact]
+    public void AGlazedFrontKeepsItsStripFreeOfBackEdgePieces()
+    {
+        // a 12 m shop front at x 500 on the far side of the north sidewalk (z 493, facing the street, +z)
+        var map = SettlementMap.Uniform(Tile, SettlementClass.CityCentre);
+        var slots = KerbSlots.FromTile(Street(), map);
+        slots.BlockFront(500, 493, 0, 1, 12, StreetClutter.FrontDepth);
+        var got = slots.Take(new SlotRequest(SlotKind.Other, 2f) { Radius = 0.3f, FromBack = 0.35f, Walkway = 1.2f, Slide = 0 });
+        Assert.Contains(got, s => s.Z < 500);
+        foreach (var s in got)
+            Assert.False(s.Z < 500 && MathF.Abs(s.X - 500) < 6.5f, $"a piece before the shop front at x {s.X:0.0}");
+    }
+
+    [Fact]
     public void AStraightRequestSkipsACorner()
     {
         // an L: along x to 500, then along z; a 2.4 m straight check finds no slot within 2.4 m of the bend

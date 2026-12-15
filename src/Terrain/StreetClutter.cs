@@ -135,6 +135,23 @@ public static class StreetClutter
     };
 
     /// <summary>
+    /// How far in from the sidewalk's far edge the piece's middle stands (m, #2371): its half-depth and a hand's width, so a
+    /// bench's back, a bin, a cabinet or a post box stands against the wall or the fence, a rack's bikes square to it, a column
+    /// its own radius off it. The square's pieces keep <see cref="FromKerb"/>: a square has no back edge of its own.
+    /// </summary>
+    public static float FromBack(ClutterKind k) => k switch
+    {
+        ClutterKind.Bench => 0.4f,
+        ClutterKind.BikeRack => 0.9f,
+        ClutterKind.PosterColumn => 0.75f,
+        ClutterKind.AdPillar => 0.7f,
+        ClutterKind.Planter => 0.55f,
+        ClutterKind.PostBox => 0.25f,
+        ClutterKind.Cabinet => 0.3f,
+        _ => 0.35f,
+    };
+
+    /// <summary>
     /// The tile's clutter, taken from <paramref name="slots"/> (S1's allocator over the tile, its doors and lamps already blocked,
     /// so nothing stands on a door, a driveway, a stop, a crossing, a corner or a lamp): the zebras' bollards first, then every
     /// kind in <see cref="Order"/> along the streets and on the squares.
@@ -159,7 +176,8 @@ public static class StreetClutter
                 SpacingFor = c => Spacing(k, c == SettlementClass.OldTown ? SettlementClass.CityCentre : c),
                 Roads = r => r is RoadClass.Major or RoadClass.Road or RoadClass.Minor or RoadClass.Lane,
                 Lines = line => !lane[line.Chain],
-                Radius = Radius(k), FromKerb = FromKerb(k), NeedsSidewalk = NeedsSidewalk(k),
+                // at the sidewalk's back edge, the walkway between it and the kerb (#2371)
+                Radius = Radius(k), FromKerb = FromKerb(k), FromBack = FromBack(k), Reach = k == ClutterKind.Bench ? BenchReach : float.NaN, NeedsSidewalk = NeedsSidewalk(k),
                 Walkway = k == ClutterKind.BikeRack ? 0.8f : 1.2f, JunctionClear = 5f,
                 // a bench along a straight stretch of sidewalk, never across a line's end or round a corner (#2314)
                 Straight = k == ClutterKind.Bench ? BenchStraight : 0f,
@@ -187,6 +205,12 @@ public static class StreetClutter
                 slots.Block(slot.X + slot.AlongX * e, slot.Z + slot.AlongZ * e, BenchEndRadius);
         }
     }
+
+    /// <summary>The strip kept free before a glazed front (its goods, someone at the window) and before a venue's front (its terrace), m; a terrace's extra length (#2371).</summary>
+    public const float FrontDepth = 1.6f, TerraceDepth = 3.6f, TerraceExtra = 2f;
+
+    /// <summary>How far a bench reaches out from the back edge with someone on it (m): its 0.7 m and the sitter's feet.</summary>
+    public const float BenchReach = 1.3f;
 
     /// <summary>A bench's straight sidewalk either side of its middle (m): its half-length and a metre and a half.</summary>
     public const float BenchStraight = 2.4f;
