@@ -28,6 +28,14 @@ public enum DamageCause { Other, Weapon, Blast, Fall, Crash, Zone, Drown }
 public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 {
     public const string Group = "players";
+
+    /// <summary>
+    /// The players in the tree, the members of <see cref="Group"/> without asking Godot: joined with
+    /// the group in <c>_Ready</c>, again on re-entering the tree, left in <c>_ExitTree</c>. Per-tick code
+    /// reads it through <see cref="PlayerSnapshot"/>, which walked a new Godot array each tick before
+    /// (#2355: a server died in that walk). In join order, not tree order. Main thread only.
+    /// </summary>
+    internal static readonly List<FootPlayer> InTree = new();
     /// <summary>A vehicle's walkable deck (<c>FootPlayer.Deck.cs</c>): part of the vehicle to whatever passes through it (a thrown body).</summary>
     public const string DeckGroup = "vehicle_decks";
 
@@ -836,7 +844,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// The replicated properties sent only when they change (ride, seat, items, clothes, …). The movie
     /// recorder (#638) keeps the same set as events: <c>--moviecheck</c> fails if the two drift apart.
     /// </summary>
-    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:Soaked", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:TrackLegs" };
+    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:Soaked", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:TrackLegs", ".:HeldFace" };
 
     // --- figure animation ---
     private Avatar.SkinnedFigure? _walker;
@@ -1439,6 +1447,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             Terrain.AddAnchor(this, collision: !Net.NetworkManager.DedicatedServer || IsMultiplayerAuthority());
         // a body stands in a cinema's beam and shadows it (#1279)
         Interiors.InteriorNode.BeamBodies.Add(this);
+        // back in the tree after a reparent: in the group again, so in the list again (#2355)
+        if (IsInGroup(Group) && !InTree.Contains(this)) InTree.Add(this);
     }
 
     public override void _ExitTree()
@@ -1447,6 +1457,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (_ride is Bicycle && FtpRider) Trainer.FtpWatch.RideEnded();
         Terrain?.RemoveAnchor(this);
         Interiors.InteriorNode.BeamBodies.Remove(this);
+        InTree.Remove(this);
         Explosion.Blast -= OnBlast;
         if (!NetProxy && !Puppet && !Net.NetLink.Dropped(this) && !IsMultiplayerAuthority())
             GD.Print($"[net] player {Name} left view");
@@ -1513,6 +1524,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         replication.AddProperty(".:RadioVolume");
         replication.AddProperty(".:RadioMix");
         replication.AddProperty(".:PhoneState");
+        replication.AddProperty(".:HeldFace");   // #2168: the face picked on the wheel
         if (Npc)
         {
             // spawn-only: a peer spawning this NPC after a handoff must learn who simulates it now
@@ -1626,6 +1638,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (!Puppet) SetUpNet();
 
         AddToGroup(Group);
+        if (!InTree.Contains(this)) InTree.Add(this);
         // drawn on both sides of a doorway it is stepping through
         AddToGroup(Interiors.DoorwayGhosts.Group);
 
@@ -1925,6 +1938,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             UpdateLiftSeat();
             // an NPC or a bot reads no keys (#837): a server has no look actions at all
             if (!Npc) ApplyStickLook(dt);
+            TickHeldFace();   // #2168: a picked face's time, mounted or not
             // walkable vehicles nearby: their decks where they are drawn, and this player with one it stands on
             using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Deck2, Bot)) CarryOnDeck(dt);
             if (RidingWith != 0)
@@ -2528,8 +2542,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
         float dt = (float)GetProcessDeltaTime();
         // a swimmer's face lives too (#802): blinks, glances, a blow's grimace
-        if (pose == PoseSwim) { ApplySwimFigure(); StepFace(dt); return; }
-        if (pose == PoseWallClimb) { ApplyClimbFigure(); StepFace(dt); return; }   // #1225
+        if (pose == PoseSwim) { ApplySwimFigure(); StepFace(dt, posed: false); return; }
+        if (pose == PoseWallClimb) { ApplyClimbFigure(); StepFace(dt, posed: false); return; }   // #1225
         StepArmPose(dt);
         var danced = StepDance(dt);
         // a fighter's pose (#495) over any dance, which eases out underneath

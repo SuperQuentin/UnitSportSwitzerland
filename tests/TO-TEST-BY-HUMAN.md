@@ -15,6 +15,16 @@ Start with `--furcon` (or a date in the last week of October) on the X: tiles at
 - [ ] Journal, Festival tab, by mouse, pad (D-pad to the button, A) and VR laser → "Travel to Pfotenalp" jumps to the square; online without free travel it is greyed with its reason.
 - [ ] The logo on the flags and the arch reads as an edelweiss paw at a few metres.
 
+## Held faces and their head effects ([#2168](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2168), PR [#2172](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2172))
+
+A windowed client, Cartoon (then `/style ps1`), on foot, third person; for the last two a second client.
+- [ ] Hold B, page with the mouse wheel past the four emote pages → five "Faces" pages (ring dots), each slot that expression on a big-eyed face in your skin and eye colour, blinking now and then; the names readable
+- [ ] Pick a dance, then a face on a Faces page → the dance goes on, the face changes, its effect shows over the head (e.g. Proud: sparkles); opening the wheel again lands on that Faces page; after about 6 s it eases back to no face by itself (the effect fading with it), still dancing; picking it again restarts it; "No face" (top of the first) clears it at once
+- [ ] Same with a pad: D-pad up held, D-pad left / right pages, right stick aims, let go → as with the mouse; from the quick menu (latched) A picks a face
+- [ ] In VR: hold the right stick up, aim with the right hand, page → a face is held; in one's own eye view nothing floats over the head, a second player sees the effect
+- [ ] A second client looks at you from 5, 15 and 35 m while you hold Shocked, In love, Sleepy → the face and its effect read at 5 m, are still recognisable at 15 m, and are gone past 30 m; nothing in the way of the name tag
+- [ ] Get hit (a snowball) and knocked out while holding a face → the grimace for a moment, the crossed eyes and stars while down, then the held face again
+
 ## Fursuit builder ([#2179](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2179), [#2178](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2178))
 
 Character menu (P on foot, or Character on the title), Fursuit tab; headless checks saw the replication and the page's screenshots, not the hands-on feel.
@@ -92,6 +102,14 @@ In a window, Cartoon, summer day, your own settings (walkers now on by default):
 - [ ] `/time set 03:00` in the centre → next to nobody; `/time set 17:30` → busy.
 - [ ] Settings → World → Pedestrians at 0 → none; back to 60 → they come back. An old settings file that had 0 by the old default shows 60 once.
 - [ ] A Quest or a phone in a centre → a few walkers, frame rate as before.
+
+## London's downtown towers (PR [#2329](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2329), [#2328](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2328))
+
+In a window, Cartoon, summer day, on London's leaves as for the houses below, `--at 42.984,-81.249 --date 2027-07-15 --time 14`.
+- [ ] Fly up and back from downtown to 2-3 km → the towers keep their look: glass blue, grey, green or bronze, brick and pale-to-buff precast; floors turn to stripes, then to an even tone; no white boxes, no shimmer or moire on the far ones.
+- [ ] Near a glass condo → glass walls, a white slab edge at each floor, glass balconies in stacks.
+- [ ] The same at night (`/time set 22:00`) → lit floors near and far.
+- [ ] Back in Geneva → buildings as before, their windows fading at 500-700 m.
 
 ## London's Ontario houses (PR [#2227](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2227), [#2226](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2226))
 
@@ -2006,3 +2024,9 @@ Real tiles on this machine: `--frame flat --chunks X:/UnitSportSwitzerland/terra
 - [ ] Leave the site (go a kilometre away) and come back: the crowd is gone and comes again; nobody pops in in front of you.
 - [ ] The hostel's common room, the dealers' den stalls (a bot looks, never buys) and a meet you open (a few bots join, two places always stay free).
 - [ ] The frame time with the full crowd of 30 in sight on the headset and the phone (the desktop numbers are in `docs/notes/occasions/festival-furcon.md`).
+
+## News service for NPCs ([#2358](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2358), [#2347](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2347))
+
+- [ ] Restart the host once → `tmux ls` has `unitsport-news` again and `/news/index.json` on the site has a new date (deployed Dec 15 2026 with `tools/deploy-linux.sh --news`)
+- [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
+- [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions

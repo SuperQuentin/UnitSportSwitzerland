@@ -1,0 +1,342 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "bulletinID": "b-CH-9001",
+    "publicationTime": "2026-12-14T15:00:00Z",
+    "validTime": {
+     "startTime": "2026-12-14T16:00:00Z",
+     "endTime": "2026-12-15T16:00:00Z"
+    },
+    "dangerRatings": [
+     {
+      "mainValue": "low",
+      "validTimePeriod": "all_day"
+     },
+     {
+      "mainValue": "considerable",
+      "validTimePeriod": "all_day"
+     }
+    ],
+    "regions": [
+     {
+      "regionID": "CH-9001",
+      "name": "Test Sion Basin"
+     }
+    ]
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       7.2,
+       46.1
+      ],
+      [
+       7.6,
+       46.1
+      ],
+      [
+       7.6,
+       46.4
+      ],
+      [
+       7.2,
+       46.4
+      ],
+      [
+       7.2,
+       46.1
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "bulletinID": "b-CH-9002",
+    "publicationTime": "2026-12-14T15:00:00Z",
+    "validTime": {
+     "startTime": "2026-12-14T16:00:00Z",
+     "endTime": "2026-12-15T16:00:00Z"
+    },
+    "dangerRatings": [
+     {
+      "mainValue": "very_high",
+      "validTimePeriod": "all_day"
+     }
+    ],
+    "regions": [
+     {
+      "regionID": "CH-9002",
+      "name": "Test Oberland area"
+     }
+    ]
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       7.2,
+       46.4
+      ],
+      [
+       7.5,
+       46.4
+      ],
+      [
+       7.5,
+       46.6
+      ],
+      [
+       7.2,
+       46.6
+      ],
+      [
+       7.2,
+       46.4
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "fill": null,
+    "regions": [
+     {
+      "regionID": "CH-9003",
+      "name": "Test Empty"
+     }
+    ]
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8,
+       46
+      ],
+      [
+       8.1,
+       46
+      ],
+      [
+       8.1,
+       46.1
+      ],
+      [
+       8,
+       46.1
+      ],
+      [
+       8,
+       46
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "bulletinID": "b-CH-9004",
+    "publicationTime": "2026-12-14T15:00:00Z",
+    "validTime": {
+     "startTime": "2026-12-14T16:00:00Z",
+     "endTime": "2026-12-15T16:00:00Z"
+    },
+    "dangerRatings": [
+     {
+      "mainValue": "foo",
+      "validTimePeriod": "all_day"
+     }
+    ],
+    "regions": [
+     {
+      "regionID": "CH-9004",
+      "name": "Test Odd"
+     }
+    ]
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8,
+       46
+      ],
+      [
+       8.1,
+       46
+      ],
+      [
+       8.1,
+       46.1
+      ],
+      [
+       8,
+       46.1
+      ],
+      [
+       8,
+       46
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "bulletinID": "b-CH-9005",
+    "publicationTime": "2026-12-14T15:00:00Z",
+    "validTime": {
+     "startTime": "2026-12-14T16:00:00Z",
+     "endTime": "2026-12-15T16:00:00Z"
+    },
+    "dangerRatings": [
+     {
+      "mainValue": "moderate",
+      "validTimePeriod": "all_day"
+     }
+    ],
+    "regions": [
+     {
+      "regionID": "CH-9005",
+      "name": "Test Vorarlberg"
+     }
+    ]
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       9.7,
+       47.2
+      ],
+      [
+       9.9,
+       47.2
+      ],
+      [
+       9.9,
+       47.3
+      ],
+      [
+       9.7,
+       47.3
+      ],
+      [
+       9.7,
+       47.2
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "bulletinID": "b-CH-9006",
+    "publicationTime": "2026-12-14T15:00:00Z",
+    "validTime": {
+     "startTime": "2026-12-13T16:00:00Z",
+     "endTime": "2026-12-14T16:00:00Z"
+    },
+    "dangerRatings": [
+     {
+      "mainValue": "high",
+      "validTimePeriod": "all_day"
+     }
+    ],
+    "regions": [
+     {
+      "regionID": "CH-9006",
+      "name": "Test Over"
+     }
+    ]
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8,
+       46
+      ],
+      [
+       8.1,
+       46
+      ],
+      [
+       8.1,
+       46.1
+      ],
+      [
+       8,
+       46.1
+      ],
+      [
+       8,
+       46
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "bulletinID": "b-CH-9007",
+    "publicationTime": "2026-12-14T15:00:00Z",
+    "validTime": {
+     "startTime": "2026-12-14T16:00:00Z",
+     "endTime": "2026-12-15T16:00:00Z"
+    },
+    "dangerRatings": [
+     {
+      "mainValue": "high",
+      "validTimePeriod": "all_day"
+     }
+    ]
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8,
+       46
+      ],
+      [
+       8.1,
+       46
+      ],
+      [
+       8.1,
+       46.1
+      ],
+      [
+       8,
+       46.1
+      ],
+      [
+       8,
+       46
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}

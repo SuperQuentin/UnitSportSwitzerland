@@ -322,7 +322,7 @@ public static partial class TileRewriter
         bool rule = PriorityPlanner.InferSignal(j, net, InfoOf, field.Density(j.Centre.X, j.Centre.Y));
         if (!covered) return rule ? SignalSource.Inferred : SignalSource.None;
         var uuids = car.Select(s => s!.Key?.Uuid).Where(u => u is not null).ToHashSet();
-        bool osm = sites!.At(j.Centre, uuids!) && PriorityPlanner.SignalShape(j, net, InfoOf, 3) is not null;
+        bool osm = sites!.At(j.Centre, uuids!) && PriorityPlanner.SignalShape(j, net, InfoOf, 3, ramps: true) is not null;
         if (stats is not null)
         {
             if (rule && osm) stats.RuleAndOsm++;
