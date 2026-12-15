@@ -1,0 +1,75 @@
+{
+ "total_count": 7,
+ "results": [
+  {
+   "id": "9001",
+   "name": "Test Derby - Fictional FC",
+   "link": "https://example.org/fictional",
+   "standort": "Test Arena",
+   "datum": "2026-12-15",
+   "beginn": "19:45",
+   "ende": "22:00",
+   "lastmodified": "2026-12-11T08:30:31+00:00"
+  },
+  {
+   "id": "9002",
+   "name": "Made-up Concert 2026",
+   "link": "https://example.org/fictional",
+   "standort": "Fictional Hall",
+   "datum": "2026-12-17",
+   "beginn": null,
+   "ende": "22:00",
+   "lastmodified": "2026-12-11T08:30:31+00:00"
+  },
+  {
+   "id": "9003",
+   "name": "Too Far Away",
+   "link": "https://example.org/fictional",
+   "standort": "Test Arena",
+   "datum": "2026-12-18",
+   "beginn": "20:00",
+   "ende": "22:00",
+   "lastmodified": "2026-12-11T08:30:31+00:00"
+  },
+  {
+   "id": "9004",
+   "name": "Fest <3",
+   "link": "https://example.org/fictional",
+   "standort": "Test Arena",
+   "datum": "2026-12-16",
+   "beginn": "18:00",
+   "ende": "22:00",
+   "lastmodified": "2026-12-11T08:30:31+00:00"
+  },
+  {
+   "id": "9005",
+   "name": null,
+   "link": "https://example.org/fictional",
+   "standort": "Test Arena",
+   "datum": "2026-12-16",
+   "beginn": "18:00",
+   "ende": "22:00",
+   "lastmodified": "2026-12-11T08:30:31+00:00"
+  },
+  {
+   "id": "9006",
+   "name": "Bad Date",
+   "link": "https://example.org/fictional",
+   "standort": "Test Arena",
+   "datum": "next week",
+   "beginn": "18:00",
+   "ende": "22:00",
+   "lastmodified": "2026-12-11T08:30:31+00:00"
+  },
+  {
+   "id": "9007",
+   "name": "Yesterday",
+   "link": "https://example.org/fictional",
+   "standort": "Test Arena",
+   "datum": "2026-12-14",
+   "beginn": "18:00",
+   "ende": "22:00",
+   "lastmodified": "2026-12-11T08:30:31+00:00"
+  }
+ ]
+}

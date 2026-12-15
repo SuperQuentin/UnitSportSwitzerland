@@ -7,6 +7,22 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Street dwellers (PR [#2319](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2319), [#2318](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2318))
+
+In a window, Cartoon, summer (`--date 2027-07-15 --occasion none`), walkers at their default:
+- [ ] Lausanne's centre at 12:30 (`--at 2538130,1152630 --time 12.5`) → people on some benches, waiting at stops, looking in shop windows, a pair chatting here and there; nobody pops in or out while you look
+- [ ] The same at 18:15 and at 03:00 → busier stops at 18:15; nobody at 03:00
+- [ ] A village (Jussy, `--at 2509685,1121198`) → a person on a bench or at the stop now and then, no crowd at the shop windows
+- [ ] Sit-on-bench look: the figure sits on the slats, not in the air or through them; a stop's seated waiters on the shelter bench
+- [ ] A phone (Low, walkers 20) → a few; frame rate as before
+
+## Night streets: shop windows after closing, facade lamps (PR [#2309](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2309), [#2307](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2307))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, interiors on:
+- [ ] Lausanne's centre at 22:00 (`--at 2538130,1152630 --time 22`), walking past shop units → their glass is dim, about one in three keeps a softer lit display; bars and restaurants stay fully lit
+- [ ] The same street at 18:00 (`/time set 18:00`) → every shop's glass lit as by day; at 19:00 it dims, without a flicker
+- [ ] A narrow centre street with no kerb lamps (Lausanne, Rue Centrale side streets) at 22:00 → LED arms on the facades, about 6 m up, light the gaps; none inside an arcade or a passage, none hanging over a lamp that already lights the spot
+
 ## Held faces and their head effects ([#2168](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2168), PR [#2172](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2172))
 
 A windowed client, Cartoon (then `/style ps1`), on foot, third person; for the last two a second client.
@@ -1972,3 +1988,9 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] At a downtown light, watch a walkers' head through a cycle: white walking person, then the orange hand flashing with the seconds counting down beside it, then the steady hand.
 - [ ] On an older residential street, the wooden poles' lines run pole to pole with no line through a house or across the street; walking or driving into a pole, a light or a hydrant stops you.
 - [ ] A corner's green name blades read the real street names from both sides.
+
+## News service for NPCs ([#2358](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2358), [#2347](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2347))
+
+- [ ] Restart the host once → `tmux ls` has `unitsport-news` again and `/news/index.json` on the site has a new date (deployed Dec 15 2026 with `tools/deploy-linux.sh --news`)
+- [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
+- [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions

@@ -41,6 +41,45 @@ public static class BalconyShowcase
     private static IEnumerable<(string, Func<Node3D>)> AllSamples() =>
         Samples.Select(s => (s.Name, (Func<Node3D>)(() => Build(s))));
 
+    /// <summary>
+    /// A mountain village's farm buildings (#2283): a Valais granary on its posts and stone mushrooms, a Valais and a Bernese barn
+    /// (boards over a stone stable), a Ticino rustico. Each built as the game builds it, its look from its canton and altitude.
+    /// </summary>
+    [Showcase("Terrain", "Mountain village")]
+    private static IEnumerable<(string, Func<Node3D>)> FarmBuildings()
+    {
+        yield return ("Valais granary (Mazot), stone roof", () => Farm(Ernen, 1200f, 5f, 5.6f, 4.6f, 6.6f, true));
+        yield return ("Valais granary (Stadel), long", () => Farm(Ernen, 1200f, 7f, 5.5f, 5.2f, 7.4f, false));
+        yield return ("Valais barn and stable", () => Farm(Ernen, 1200f, 12f, 9f, 7f, 10f, true));
+        yield return ("Bernese barn", () => Farm(Grindelwald, 1050f, 14f, 11f, 6.5f, 10f, false));
+        yield return ("Ticino rustico", () => Farm(Maggia, 650f, 6f, 7f, 5f, 7f, true));
+    }
+
+    private static Node3D Farm(TileId tileId, float ground, float w, float d, float eave, float ridge, bool alongZ)
+    {
+        var tile = new BuildingTile
+        {
+            Id = tileId,
+            Buildings = new List<Building>
+            {
+                new()
+                {
+                    Kind = BuildingKind.Agricultural, YearBuilt = 0, Floors = 0, MinY = ground, MaxY = ground + ridge,
+                    Triangles = Solid(0f, ground, w, d, eave, ridge, alongZ),
+                },
+            },
+        };
+        var material = StyleKit.Material(MaterialRole.Building);
+        FogUniforms.Apply(material);
+        var node = new Node3D();
+        node.AddChild(new MeshInstance3D
+        {
+            Mesh = ChunkNode.ToArrayMesh(BuildingMeshBuilder.Build(tile, Array.Empty<DoorSpot>(), StyleKit.Detail)!, material),
+            Position = new Vector3(0f, -ground, 0f),
+        });
+        return node;
+    }
+
     /// <summary>The tile a sample stands on: moved along x a metre at a time until its style is the kind the sample shows.</summary>
     private static BuildingTile Tile(Sample s, out float shift)
     {

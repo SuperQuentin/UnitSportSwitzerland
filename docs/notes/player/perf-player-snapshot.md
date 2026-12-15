@@ -14,6 +14,17 @@
   (`CombatManager._crossQuery`, `_tracerQuery`, `_exclude` refilled per tick per shooter).
 - A group only counted: `GetNodeCountInGroup(StringName)`, not `GetNodesInGroup(...).Count`.
 
+## Where the players come from (#2355)
+- `Of` walks `FootPlayer.InTree`, a plain list each `FootPlayer` joins with its group in `_Ready`,
+  joins again on re-entering the tree, and leaves in `_ExitTree`. It no longer asks Godot for
+  `GetNodesInGroup` once a tick: that was a native array, a finalizable C# wrapper and an interop
+  walk per physics tick, and a Lausanne server died with `0xC0000005` in `godotsharp_array_size`
+  inside that walk (t=98 s, while the PC was paging: 2.6-6.3 s GC pauses on a 300 MB heap).
+- The order is join order, not tree order. Nothing that reads the snapshot depends on it (counts,
+  nearest, every one); a probe's `FirstOrDefault(other player)` can pick a different one of three.
+- New code that wants every player, even off the tick, can read `FootPlayer.InTree` (main thread,
+  never modified, never kept) instead of `GetNodesInGroup(FootPlayer.Group)`.
+
 ## Why
 #221 client investigation #9 (`GetNodesInGroup` + LINQ per tick per vehicle). `--perflog`, same
 machine, back to back, allocation and GC pause from `GC.GetTotalAllocatedBytes` /
@@ -30,7 +41,7 @@ is where it counts. `--combatcheck` (plane and paraglider) passes on both.
 
 ## Same logic, preserved
 - Users: `Traffic` obstacles (via `ClientWorld`), `CombatManager.Targets` / `WingHit` /
-  `ExcludeFor`. The same players, in the same group order; positions are the ones at the tick's
+  `ExcludeFor`. The same players (in join order since #2355); positions are the ones at the tick's
   first `Of` call, so a player stepped later in that tick is seen where it was one tick earlier
   (before, each caller read the live node; node order made that arbitrary anyway).
 - Combat leads targets with `fp.Velocity` read live, as before, NOT the snapshot's `WorldVelocity`:

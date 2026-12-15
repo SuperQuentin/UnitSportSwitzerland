@@ -135,6 +135,28 @@ public static class StreetClutter
     };
 
     /// <summary>
+    /// How far in from the sidewalk's far edge the piece's middle stands (m, #2371): its half-depth and a hand's width, so a
+    /// bench's back, a bin, a cabinet or a post box stands against the wall or the fence, a column
+    /// its own radius off it; a bike rack stays at the kerb (<see cref="AtKerb"/>). The square's pieces keep <see cref="FromKerb"/>: a square has no back edge of its own.
+    /// </summary>
+    public static float FromBack(ClutterKind k) => k switch
+    {
+        ClutterKind.Bench => 0.4f,
+        ClutterKind.PosterColumn => 0.75f,
+        ClutterKind.AdPillar => 0.7f,
+        ClutterKind.Planter => 0.55f,
+        ClutterKind.PostBox => 0.25f,
+        ClutterKind.Cabinet => 0.3f,
+        _ => 0.35f,
+    };
+
+    /// <summary>
+    /// The kinds that stay in the kerb's furniture strip (#2371), with the lamps and the trees: a bike rack, its bikes square
+    /// to the kerb (the zebras' bollards are placed on their own, at the kerb too).
+    /// </summary>
+    public static bool AtKerb(ClutterKind k) => k == ClutterKind.BikeRack;
+
+    /// <summary>
     /// The tile's clutter, taken from <paramref name="slots"/> (S1's allocator over the tile, its doors and lamps already blocked,
     /// so nothing stands on a door, a driveway, a stop, a crossing, a corner or a lamp): the zebras' bollards first, then every
     /// kind in <see cref="Order"/> along the streets and on the squares.
@@ -159,10 +181,15 @@ public static class StreetClutter
                 SpacingFor = c => Spacing(k, c == SettlementClass.OldTown ? SettlementClass.CityCentre : c),
                 Roads = r => r is RoadClass.Major or RoadClass.Road or RoadClass.Minor or RoadClass.Lane,
                 Lines = line => !lane[line.Chain],
-                Radius = Radius(k), FromKerb = FromKerb(k), NeedsSidewalk = NeedsSidewalk(k),
+                // at the sidewalk's back edge, the walkway between it and the kerb (#2371)
+                Radius = Radius(k), FromKerb = FromKerb(k), FromBack = AtKerb(k) ? float.NaN : FromBack(k), Reach = k == ClutterKind.Bench ? BenchReach : float.NaN, NeedsSidewalk = NeedsSidewalk(k),
                 Walkway = k == ClutterKind.BikeRack ? 0.8f : 1.2f, JunctionClear = 5f,
+                // a bench along a straight stretch of sidewalk, never across a line's end or round a corner (#2314)
+                Straight = k == ClutterKind.Bench ? BenchStraight : 0f,
+                // and a metre clear of the props already there (a pay machine, a signal's cabinet, a stop's bin)
+                Clear = k == ClutterKind.Bench ? BenchClear : 0f,
             };
-            foreach (var slot in slots.Take(street)) items.Add(Item(k, slot));
+            foreach (var slot in slots.Take(street)) Add(k, slot);
             if (SquareSpacing(k, SettlementClass.CityCentre) <= 0) continue;
             var square = new SlotRequest(SlotKind.Other, 20f)
             {
@@ -170,10 +197,34 @@ public static class StreetClutter
                 Roads = r => r == RoadClass.Square,
                 Radius = Radius(k), FromKerb = FromKerb(k), Walkway = 0.8f, JunctionClear = 2f,
             };
-            foreach (var slot in slots.Take(square)) items.Add(Item(k, slot));
+            foreach (var slot in slots.Take(square)) Add(k, slot);
         }
         return items;
+
+        void Add(ClutterKind k, in KerbSlot slot)
+        {
+            items.Add(Item(k, slot));
+            if (k != ClutterKind.Bench) return;
+            // a metre clear past either end: no cabinet, post box or bin against a bench's arm (#2314)
+            foreach (float e in (ReadOnlySpan<float>)[-BenchEndBlock, BenchEndBlock])
+                slots.Block(slot.X + slot.AlongX * e, slot.Z + slot.AlongZ * e, BenchEndRadius);
+        }
     }
+
+    /// <summary>The strip kept free before a glazed front (its goods, someone at the window) and before a venue's front (its terrace), m; a terrace's extra length (#2371).</summary>
+    public const float FrontDepth = 1.6f, TerraceDepth = 3.6f, TerraceExtra = 2f;
+
+    /// <summary>How far a bench reaches out from the back edge with someone on it (m): its 0.7 m and the sitter's feet.</summary>
+    public const float BenchReach = 1.3f;
+
+    /// <summary>A bench's straight sidewalk either side of its middle (m): its half-length and a metre and a half.</summary>
+    public const float BenchStraight = 2.4f;
+
+    /// <summary>The circles blocked past a bench's ends (centre from its middle, radius, m): ~1.2 m clear of its arms.</summary>
+    public const float BenchEndBlock = 1.5f, BenchEndRadius = 0.6f;
+
+    /// <summary>The bench's extra room from what stood before it (m): a 0.8 m prop's middle 2.3 m off the bench's, its side ~1 m off the arm.</summary>
+    public const float BenchClear = 0.5f;
 
     private static ClutterItem Item(ClutterKind k, in KerbSlot s) =>
         new(k, new Vector3(s.X, s.Y, s.Z), new Vector3(-s.OutX, 0, -s.OutZ), (int)(Hash(s.X, s.Z) & 0xFFFF));
@@ -395,17 +446,18 @@ public static class StreetClutter
             for (int s = 0; s < 8; s++)
             {
                 float a0 = s * Mathf.Tau / 8, a1 = (s + 1) * Mathf.Tau / 8;
-                g.Beam(hub + new Vector3(0, Mathf.Sin(a0), Mathf.Cos(a0)) * r, hub + new Vector3(0, Mathf.Sin(a1), Mathf.Cos(a1)) * r, 0.035f, 0.035f, Tyre);
+                g.Beam(hub + new Vector3(0, Mathf.Sin(a0), Mathf.Cos(a0)) * r, hub + new Vector3(0, Mathf.Sin(a1), Mathf.Cos(a1)) * r, 0.045f, 0.045f, Tyre);
             }
         var bb = new Vector3(x, 0.3f, -0.02f);
         var seat = new Vector3(x, 0.82f, -0.2f);
         var head = new Vector3(x, 0.8f, 0.38f);
-        g.Beam(rear, bb, 0.03f, 0.03f, paint);
-        g.Beam(rear, seat, 0.03f, 0.03f, paint);
+        // stays and fork thinner than the tyre, so their sides never lie within a centimetre of the rim's
+        g.Beam(rear, bb, 0.025f, 0.025f, paint);
+        g.Beam(rear, seat, 0.025f, 0.025f, paint);
         g.Beam(bb, seat, 0.035f, 0.035f, paint);
         g.Beam(seat, head, 0.035f, 0.035f, paint);
         g.Beam(bb, head, 0.04f, 0.04f, paint);
-        g.Beam(head, frontHub, 0.03f, 0.03f, paint);
+        g.Beam(head, frontHub, 0.025f, 0.025f, paint);
         g.Box(seat + new Vector3(0, 0.07f, 0), new Vector3(0.1f, 0.04f, 0.24f), Tyre);
         g.Box(head + new Vector3(0, 0.12f, 0.02f), new Vector3(0.5f, 0.03f, 0.03f), Steel);
     }
@@ -474,12 +526,13 @@ public static class StreetClutter
     private static void AdPillar(VillagePieces.Geo g, int v)
     {
         g.Box(new Vector3(0, (2.5f - Sink) * 0.5f, 0), new Vector3(1.3f, 2.5f + Sink, 0.3f), CabinetDark);
-        foreach (float z in (ReadOnlySpan<float>)[-0.155f, 0.155f])
+        // posters 1 cm off the frame, the band 1 cm off the poster
+        foreach (float z in (ReadOnlySpan<float>)[-0.16f, 0.16f])
         {
             var col = Posters[(v + (z > 0 ? 3 : 0)) % Posters.Length];
             g.Quad(new Vector3(-0.55f, 0.55f, z), new Vector3(0.55f, 0.55f, z), new Vector3(0.55f, 2.3f, z), new Vector3(-0.55f, 2.3f, z), col);
             var band = Posters[(v / 8 + (z > 0 ? 1 : 5)) % Posters.Length];
-            g.Quad(new Vector3(-0.55f, 1.6f, z * 1.01f), new Vector3(0.55f, 1.6f, z * 1.01f), new Vector3(0.55f, 1.85f, z * 1.01f), new Vector3(-0.55f, 1.85f, z * 1.01f), band);
+            g.Quad(new Vector3(-0.55f, 1.6f, z + Mathf.Sign(z) * 0.01f), new Vector3(0.55f, 1.6f, z + Mathf.Sign(z) * 0.01f), new Vector3(0.55f, 1.85f, z + Mathf.Sign(z) * 0.01f), new Vector3(-0.55f, 1.85f, z + Mathf.Sign(z) * 0.01f), band);
         }
         g.Solid(new Vector3(0, (2.5f - Sink) * 0.5f, 0), new Vector3(1.3f, 2.5f + Sink, 0.3f));
     }
@@ -490,7 +543,7 @@ public static class StreetClutter
         g.Box(new Vector3(0, (0.12f - Sink) * 0.5f, 0), new Vector3(0.86f, 0.12f + Sink, 0.32f), CabinetDark);
         g.Box(new Vector3(0, 0.12f + 0.55f, 0), new Vector3(0.84f, 1.1f, 0.3f), CabinetGrey);
         g.Box(new Vector3(0, 1.24f, 0), new Vector3(0.9f, 0.04f, 0.36f), CabinetDark);
-        g.Quad(new Vector3(-0.005f, 0.2f, 0.151f), new Vector3(0.005f, 0.2f, 0.151f), new Vector3(0.005f, 1.15f, 0.151f), new Vector3(-0.005f, 1.15f, 0.151f), CabinetDark);
+        g.Quad(new Vector3(-0.005f, 0.2f, 0.16f), new Vector3(0.005f, 0.2f, 0.16f), new Vector3(0.005f, 1.15f, 0.16f), new Vector3(-0.005f, 1.15f, 0.16f), CabinetDark);
         g.Solid(new Vector3(0, (1.26f - Sink) * 0.5f, 0), new Vector3(0.9f, 1.26f + Sink, 0.36f));
     }
 
@@ -501,7 +554,7 @@ public static class StreetClutter
         g.Box(new Vector3(0, 1.1f, 0), new Vector3(0.42f, 0.52f, 0.26f), PostYellow);
         g.Box(new Vector3(0, 1.38f, 0), new Vector3(0.44f, 0.04f, 0.28f), PostYellow);
         // the slot and the posthorn on the side facing the walkway (-Z)
-        g.Quad(new Vector3(-0.13f, 1.22f, -0.131f), new Vector3(0.13f, 1.22f, -0.131f), new Vector3(0.13f, 1.25f, -0.131f), new Vector3(-0.13f, 1.25f, -0.131f), SlotBlack);
-        g.Quad(new Vector3(-0.06f, 1.0f, -0.131f), new Vector3(0.06f, 1.0f, -0.131f), new Vector3(0.06f, 1.1f, -0.131f), new Vector3(-0.06f, 1.1f, -0.131f), SlotBlack);
+        g.Quad(new Vector3(-0.13f, 1.22f, -0.14f), new Vector3(0.13f, 1.22f, -0.14f), new Vector3(0.13f, 1.25f, -0.14f), new Vector3(-0.13f, 1.25f, -0.14f), SlotBlack);
+        g.Quad(new Vector3(-0.06f, 1.0f, -0.14f), new Vector3(0.06f, 1.0f, -0.14f), new Vector3(0.06f, 1.1f, -0.14f), new Vector3(-0.06f, 1.1f, -0.14f), SlotBlack);
     }
 }

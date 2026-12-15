@@ -14,8 +14,12 @@ public enum Settlement : byte
     Town,
 }
 
-/// <summary>Where in Switzerland, as far as the dressing's look goes (S11's mountain villages are a later row).</summary>
-public enum DressRegion : byte { Plateau, Jura, Valais }
+/// <summary>
+/// Where in Switzerland, as far as the dressing's look goes. <see cref="Mountain"/> (#2283, S11): a mountain village, the
+/// places <see cref="RegionalLooks.MountainVillage"/> dresses as chalets or Ticino stone houses (the valley floor below
+/// keeps its canton's region).
+/// </summary>
+public enum DressRegion : byte { Plateau, Jura, Valais, Mountain }
 
 /// <summary>
 /// The village dressing's view of a tile (#2267, Street life S10): settlement from S1's settlement class (#2252,
@@ -64,18 +68,29 @@ public static class VillageSense
     /// <summary>
     /// The dressing's region: Valais by its canton; the Jura by JU and NE, and by the Jura's own side of VD, BE, SO, BL and AG
     /// (north-west of a line from Vallorbe to Aarau, above 650 m: the Plateau's towns at its foot stay Plateau); else the Plateau.
+    /// Outside the Jura, a mountain village where the buildings are chalets or Ticino stone houses (#2283), asked of the
+    /// buildings' own rule at the tile's ground with a village's settlement class (the tile is one region; in the chalet
+    /// cantons that means from 1000 m, S1's mountain line).
     /// </summary>
     public static DressRegion RegionOf(string? canton, TileId id, float groundM)
     {
-        switch (canton)
+        var region = canton switch
         {
-            case "VS": return DressRegion.Valais;
-            case "JU" or "NE": return DressRegion.Jura;
-            case "VD" or "BE" or "SO" or "BL" or "AG":
-                var (ce, cn) = id.Centre;
-                double e = ce / 1000.0, n = cn / 1000.0;
-                return n - 1150 > (e - 2500) * 0.75 && groundM > 650 ? DressRegion.Jura : DressRegion.Plateau;
-            default: return DressRegion.Plateau;
-        }
+            "VS" => DressRegion.Valais,
+            "JU" or "NE" => DressRegion.Jura,
+            "VD" or "BE" or "SO" or "BL" or "AG" => JuraSide(id) && groundM > 650 ? DressRegion.Jura : DressRegion.Plateau,
+            _ => DressRegion.Plateau,
+        };
+        // a mountain village (#2283): the buildings' chalet stand-in, so the two agree; the Jura's high valleys stay Jura
+        return region != DressRegion.Jura && !RegionalLooks.MountainOff && canton != null && RegionalLooks.MountainVillage(canton, groundM, SettlementClass.Village) != RegionalLook.None
+            ? DressRegion.Mountain : region;
+    }
+
+    // north-west of a line from Vallorbe to Aarau
+    private static bool JuraSide(TileId id)
+    {
+        var (ce, cn) = id.Centre;
+        double e = ce / 1000.0, n = cn / 1000.0;
+        return n - 1150 > (e - 2500) * 0.75;
     }
 }

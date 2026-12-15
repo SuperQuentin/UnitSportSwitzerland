@@ -10,6 +10,12 @@ public enum ParkingBayKind : byte
     Bus = 3,
     /// <summary>A marked loading bay at a shop: nobody parks in it, so it stays empty.</summary>
     Loading = 4,
+    /// <summary>
+    /// A bike corral (#2374): a kerbside bay given to bicycles (SSV Art. 79 al. 4a, the "Fahrrad" symbol 5.31; al. 5: yellow),
+    /// racks across it with bikes parked. Always written with <see cref="ParkingBayFlags.Blocked"/>, so a reader from before it
+    /// paints the bay and never parks a car in it.
+    /// </summary>
+    Bicycle = 5,
 }
 
 /// <summary>Bits of <see cref="ParkingBay.Flags"/>.</summary>
@@ -93,7 +99,7 @@ public readonly record struct ParkingBay(
     };
 
     /// <summary>True where a vehicle may be left standing: a loading bay is kept clear.</summary>
-    public bool Occupiable => Kind != ParkingBayKind.Loading
+    public bool Occupiable => Kind is not (ParkingBayKind.Loading or ParkingBayKind.Bicycle)
         && (Flags & (ParkingBayFlags.NearEntrance | ParkingBayFlags.Blocked)) == 0;
 
     /// <summary>1 is the only version so far.</summary>

@@ -201,7 +201,7 @@ public static class DesignCompiler
             terrain.Embankment(r.Points, rise, r.Template.Width * 0.5);
         }
 
-        var buildingTiles = BuildingTilesOf(tiles, design.Buildings.Select(b => (Lv95(b.Min), Lv95(b.Max), b.Height)).ToList(), area.Ground);
+        var buildingTiles = BuildingTilesOf(tiles, design.Buildings.Select(b => (Lv95(b.Min), Lv95(b.Max), b.Height, KindOf(b.Use))).ToList(), area.Ground);
         foreach (var tile in buildingTiles)
         {
             using var ms = new MemoryStream();
@@ -600,13 +600,23 @@ public static class DesignCompiler
     }
 
     /// <summary>Box buildings (walls and a flat roof) as the building stage writes them, in the tile of their middle: tile-local triangles, X east, Y up, Z south.</summary>
-    internal static List<BuildingTile> BuildingTilesOf(List<TileId> tiles, List<((double E, double N) Min, (double E, double N) Max, double Height)> boxes, double ground)
+    /// <summary>A design building's GWR kind from its <see cref="DesignBuilding.Use"/> (#2374): flats unless it says otherwise.</summary>
+    internal static BuildingKind KindOf(string? use) => use?.ToLowerInvariant() switch
+    {
+        "commercial" => BuildingKind.Commercial,
+        "civic" => BuildingKind.Civic,
+        "house" => BuildingKind.House,
+        _ => BuildingKind.Apartment,
+    };
+
+    internal static List<BuildingTile> BuildingTilesOf(List<TileId> tiles,
+        List<((double E, double N) Min, (double E, double N) Max, double Height, BuildingKind Kind)> boxes, double ground)
     {
         var result = new List<BuildingTile>();
         foreach (var id in tiles)
         {
             var list = new List<Building>();
-            foreach (var (min, max, height) in boxes.Where(b => TileId.FromLv95((b.Min.E + b.Max.E) * 0.5, (b.Min.N + b.Max.N) * 0.5) == id))
+            foreach (var (min, max, height, kind) in boxes.Where(b => TileId.FromLv95((b.Min.E + b.Max.E) * 0.5, (b.Min.N + b.Max.N) * 0.5) == id))
             {
                 float x0 = (float)(min.E - id.MinE), x1 = (float)(max.E - id.MinE);
                 float z0 = (float)(id.MaxN - max.N), z1 = (float)(id.MaxN - min.N);   // z0 north
@@ -623,7 +633,7 @@ public static class DesignCompiler
                 Quad(x0, z1, x0, z0);   // west
                 t.AddRange([x0, y1, z0, x0, y1, z1, x1, y1, z1]);   // roof
                 t.AddRange([x0, y1, z0, x1, y1, z1, x1, y1, z0]);
-                list.Add(new Building { Kind = BuildingKind.Apartment, Floors = (byte)Math.Round(height / 3), MinY = y0, MaxY = y1, Triangles = [.. t] });
+                list.Add(new Building { Kind = kind, Floors = (byte)Math.Round(height / 3), MinY = y0, MaxY = y1, Triangles = [.. t] });
             }
             result.Add(new BuildingTile { Id = id, Buildings = list });
         }
