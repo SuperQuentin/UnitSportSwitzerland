@@ -114,7 +114,7 @@ public sealed class ArenaLayout
 
     // ---- panels from solids -------------------------------------------------------------------------------------
 
-    private readonly record struct FaceDef(ArenaFaces Flag, int N, int Sign, int U, int V);
+    private readonly record struct FaceDef(ArenaFaces Flag, int Axis, int Sign, int U, int V);
 
     // U x V = the outward normal, U and V along +axes
     private static readonly FaceDef[] Defs =
@@ -145,14 +145,14 @@ public sealed class ArenaLayout
         {
             var wanted = b.Ramp == ArenaRamp.None ? b.Faces : b.Faces & b.HighEnd;
             if ((wanted & d.Flag) == 0) continue;
-            int plane = d.Sign > 0 ? Get(mx, d.N) : Get(mn, d.N);
+            int plane = d.Sign > 0 ? Get(mx, d.Axis) : Get(mn, d.Axis);
             int u0 = Get(mn, d.U), v0 = Get(mn, d.V);
             int cu = Cells(Get(mx, d.U) - u0, b), cv = Cells(Get(mx, d.V) - v0, b);
             var open = new bool[cu * cv];
             for (int j = 0; j < cv; j++)
                 for (int i = 0; i < cu; i++)
                 {
-                    var p = Set(Set(Set(Vector3I.Zero, d.N, plane), d.U, u0 + (2 * i + 1) * (CellMm / 2)), d.V, v0 + (2 * j + 1) * (CellMm / 2));
+                    var p = Set(Set(Set(Vector3I.Zero, d.Axis, plane), d.U, u0 + (2 * i + 1) * (CellMm / 2)), d.V, v0 + (2 * j + 1) * (CellMm / 2));
                     open[j * cu + i] = !Hidden(bi, d, p);
                 }
             bool paintable = b.Paintable && (b.NoPaint & d.Flag) == 0;
@@ -171,7 +171,7 @@ public sealed class ArenaLayout
                         if (!row) break;
                     }
                     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) used[(j + y) * cu + i + x] = true;
-                    var origin = Set(Set(Set(Vector3I.Zero, d.N, plane), d.U, u0 + i * CellMm), d.V, v0 + j * CellMm);
+                    var origin = Set(Set(Set(Vector3I.Zero, d.Axis, plane), d.U, u0 + i * CellMm), d.V, v0 + j * CellMm);
                     panels.Add(new PaintPanel(Metres(origin), Unit(d.U), Unit(d.V), w * PaintGrid.Cell, h * PaintGrid.Cell,
                         paintable, paintable && d.Flag == ArenaFaces.PosY));
                     owner.Add(bi);
@@ -182,7 +182,7 @@ public sealed class ArenaLayout
     /// <summary>Whether the cell of box <paramref name="bi"/>'s face at <paramref name="p"/> is covered: inside another solid, or already drawn by an earlier one.</summary>
     private bool Hidden(int bi, FaceDef d, Vector3I p)
     {
-        var out10 = Set(p, d.N, Get(p, d.N) + d.Sign * 10);
+        var out10 = Set(p, d.Axis, Get(p, d.Axis) + d.Sign * 10);
         for (int k = 0; k < _boxes.Length; k++)
         {
             if (k == bi) continue;
@@ -192,8 +192,8 @@ public sealed class ArenaLayout
             if (k < bi && o.Ramp == ArenaRamp.None && (o.Faces & d.Flag) != 0)
             {
                 var omn = o.MinMm; var omx = o.MaxMm;
-                int plane = d.Sign > 0 ? Get(omx, d.N) : Get(omn, d.N);
-                if (plane == Get(p, d.N)
+                int plane = d.Sign > 0 ? Get(omx, d.Axis) : Get(omn, d.Axis);
+                if (plane == Get(p, d.Axis)
                     && Get(p, d.U) > Get(omn, d.U) && Get(p, d.U) < Get(omx, d.U)
                     && Get(p, d.V) > Get(omn, d.V) && Get(p, d.V) < Get(omx, d.V)) return true;
             }
