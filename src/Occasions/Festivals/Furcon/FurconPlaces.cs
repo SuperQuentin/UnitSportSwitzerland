@@ -12,8 +12,8 @@ public readonly record struct FurconSpot(GlobalPos At, string? Interior = null, 
 /// The convention's site at Hasliberg Reuti (#2342, <c>docs/notes/occasions/festival-furcon.md</c>): the hotel's point (the festival's
 /// site, inside its solid), and every other place as metres east and north of the site's middle, so the places follow the site
 /// wherever it is held (a check's test field included). Rows are lat/lon, LV95 only as notation (<c>general/working-during-g2</c>);
-/// the offsets are worked out from the rows once. The outdoor terrace, pool and campfire are provisional until phase 3
-/// places the hostel's terrace (it registers its own spots over these).
+/// the offsets are worked out from the rows once. The terrace, pool and campfire stand where TerraceLayout puts them (phase 3)
+/// (the hostel's shelf, west of it).
 /// </summary>
 public static class FurconPlaces
 {
@@ -41,10 +41,10 @@ public static class FurconPlaces
     private static readonly (double East, double North) VillageShop = FromHotel(ShopLat, ShopLon);
     // the square: just over half way from the hotel's point to the station, past the hotel's east wing
     private static readonly (double East, double North) Square = (Station.East * 0.54, Station.North * 0.54);
-    // provisional, beside the hostel towards the hotel (phase 3 places the terrace)
-    private static readonly (double East, double North) TerraceAt = (Hostel.East + 18, Hostel.North - 18);
-    private static readonly (double East, double North) PoolAt = (Hostel.East + 26, Hostel.North - 26);
-    private static readonly (double East, double North) CampfireAt = (Hostel.East + 10, Hostel.North - 30);
+    // the hostel's terrace (phase 3, TerraceLayout): the deck's middle, the pool's, the campfire ring's
+    private static readonly (double East, double North) TerraceAt = TerraceLayout.ToOffset(0, 0);
+    private static readonly (double East, double North) PoolAt = TerraceLayout.ToOffset(TerraceLayout.PoolX, TerraceLayout.PoolY);
+    private static readonly (double East, double North) CampfireAt = TerraceLayout.ToOffset(TerraceLayout.FireX, TerraceLayout.FireY);
 
     private static GlobalPos Row(double lat, double lon)
     {

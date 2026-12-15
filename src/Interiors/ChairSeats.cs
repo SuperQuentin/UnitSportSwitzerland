@@ -102,6 +102,11 @@ public static class ChairSeats
         if (kind is TerraceKind.BistroSet or TerraceKind.BeerBench) Terrace.Add((node, at, yaw, kind));
     }
 
+    private static readonly List<(Node3D Node, Vector3 Hip, Vector3 Facing, float Drop)> Placed = new();
+
+    /// <summary>A lone outdoor seat (a campfire's log, #2342): its hip and the way it faces, in <paramref name="node"/>'s frame; <paramref name="drop"/> is how far under the hip the feet rest.</summary>
+    public static void AddSeat(Node3D node, Vector3 hip, Vector3 facing, float drop) => Placed.Add((node, hip, facing, drop));
+
     /// <summary>Every terrace seat in the world now: its hip and the way it faces (world). For <c>--chaircheck</c>.</summary>
     public static IEnumerable<(Vector3 Hip, Vector3 Facing)> TerraceSeats()
     {
@@ -112,6 +117,8 @@ public static class ChairSeats
             foreach (var s in Of(kind))
                 yield return (node.ToGlobal(at + basis * new Vector3(s.X, s.Y, s.Z)), node.GlobalBasis * (basis * new Vector3(s.Fx, 0, s.Fz)));
         }
+        Placed.RemoveAll(t => !GodotObject.IsInstanceValid(t.Node) || !t.Node.IsInsideTree());
+        foreach (var (node, hip, facing, _) in Placed) yield return (node.ToGlobal(hip), node.GlobalBasis * facing);
     }
 
     /// <summary>The seat nearest <paramref name="me"/>'s feet within <see cref="Reach"/>, as a seat to sit on; null when there is none.</summary>
@@ -150,6 +157,8 @@ public static class ChairSeats
             foreach (var s in Of(kind))
                 Consider(node.ToGlobal(at + basis * new Vector3(s.X, s.Y, s.Z)), node.GlobalBasis * (basis * new Vector3(s.Fx, 0, s.Fz)), s.Y);
         }
+        Placed.RemoveAll(t => !GodotObject.IsInstanceValid(t.Node) || !t.Node.IsInsideTree());
+        foreach (var (node, hip, facing, drop) in Placed) Consider(node.ToGlobal(hip), node.GlobalBasis * facing, drop);
         return best;
     }
 }

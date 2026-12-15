@@ -79,6 +79,32 @@ public static class PhotoSpots
     };
 
     /// <summary>
+    /// The furry convention's three group-walk stops (#2342): the station square, the village core and the viewpoint above Reuti, each a spot of
+    /// 40 m round the stop, framing the station, the shop and the Wetterhorn. Not among the 30 <see cref="Curated"/> famous views (the album's
+    /// "of 30" stays); resolved and found like them. The stops are <see cref="Occasions.Festivals.Furcon.WalkRoute"/>'s.
+    /// </summary>
+    public static readonly PhotoSpot[] Festival = FurconRows();
+
+    private static PhotoSpot[] FurconRows()
+    {
+        var (he, hn) = Occasions.Festivals.Furcon.FurconPlaces.HotelLv95;
+        var hotel = GlobalPos.FromLv95(he, hn, 0);
+        var pts = Occasions.Festivals.Furcon.WalkRoute.Points;
+        PhotoSpot Row(string id, string name, (double East, double North) at, double lat, double lon, float alt, string target)
+        {
+            var (se, sn, _) = hotel.Moved(at.East, at.North).Lv95;
+            var (te, tn) = SwissGeodesy.ToLv95(lat, lon);
+            return new PhotoSpot("ph:" + id, name, Math.Round(se), Math.Round(sn), 40, Math.Round(te), Math.Round(tn), alt, target, Review: true);
+        }
+        return
+        [
+            Row("furcon-square", "The cable car's top station from the square", pts[0], Occasions.Festivals.Furcon.FurconPlaces.StationLat, Occasions.Festivals.Furcon.FurconPlaces.StationLon, 1062, "the top station"),
+            Row("furcon-village", "The village shop from the village core", pts[Occasions.Festivals.Furcon.WalkRoute.StopPoints[0]], Occasions.Festivals.Furcon.FurconPlaces.ShopLat, Occasions.Festivals.Furcon.FurconPlaces.ShopLon, 1056, "the village shop"),
+            Row("furcon-viewpoint", "The Wetterhorn from the viewpoint above Reuti", pts[Occasions.Festivals.Furcon.WalkRoute.StopPoints[1]], 46.6377, 8.1197, 3692, "Wetterhorn"),
+        ];
+    }
+
+    /// <summary>
     /// The spot a viewpoint POI makes: stand at it, frame the highest landmark peak 3-25 km away that rises over the
     /// viewpoint (ties by id). Null when none.
     /// </summary>
@@ -105,6 +131,8 @@ public static class PhotoSpots
     {
         foreach (var s in Curated)
             if (s.Id == id) return s;
+        foreach (var s in Festival)
+            if (s.Id == id) return s;
         foreach (var s in Extra)
             if (s.Id == id) return s;
         if (!id.StartsWith("ph:", StringComparison.Ordinal) || cat.Resolve(id[3..]) is not { } vp) return null;
@@ -119,6 +147,8 @@ public static class PhotoSpots
     {
         var list = new List<PhotoSpot>();
         foreach (var s in Curated)
+            if (Inside(s, e, n)) list.Add(s);
+        foreach (var s in Festival)
             if (Inside(s, e, n)) list.Add(s);
         foreach (var s in Extra)
             if (Inside(s, e, n)) list.Add(s);

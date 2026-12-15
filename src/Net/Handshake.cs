@@ -153,7 +153,8 @@ public partial class Handshake : Node
     /// as the look and its trip as the seed, a random one's look TrafficNet.NoLine and its livery as the seed; its build,
     /// Traffic.TramConsist, in the spawn's Section; its doors in the motions).
     /// 105 (#2342): World/Adventure/Festivals/Furcon TellProgramme (the furry convention's programme: day, Halloween, the items now, the next).
-    public const int Protocol = 105;
+    /// 106 (#2342 phase 3): FootPlayer.Soaked (a wet fursuit, replicated on change) and Furcon's outdoors: TellSoaked, TellWalk, AskJoinWalk, AskPhoto.
+    public const int Protocol = 106;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

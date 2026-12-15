@@ -124,3 +124,18 @@ public class FurconOutsideTests
         Assert.False(WalkRules.InFrame(9, 10, 0, 0, 0, 60));
     }
 }
+
+public class FurconOutsideRouteTests
+{
+    [Fact]
+    public void A_member_just_behind_the_lead_on_the_way_back_is_on_the_way_back()
+    {
+        var p = WalkRoute.Path();
+        double turn = p.AlongOf(3);
+        double lead = turn + 18;
+        var (e, n) = p.At(lead - 3);
+        var (along, off) = p.ProjectNear(e, n, lead, 80);
+        Assert.InRange(lead - along, 2.5, 3.5);
+        Assert.True(off < 0.5);
+    }
+}

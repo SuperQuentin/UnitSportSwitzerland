@@ -1377,6 +1377,8 @@ src/Occasions/Festivals/Furcon/ quick  --furconinside --systems ui
 src/Interiors/InteriorGenerator.Con quick  --furconinside --systems ui
 src/Interiors/InteriorMeshBuilder.Con quick  --furconinside --systems ui
 src/Interiors/InteriorNode.Con quick  --furconinside --systems ui
+src/Occasions/Festivals/Furcon/ quick  --furconoutside --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Player/FootPlayer.Soak quick  --furconoutside --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
 src/Interiors/InteriorGenerator.Con quick  --furconcheck --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
 src/Occasions/Festivals/Furcon/ net    tools/furconnetcheck.sh
 src/Interiors/InteriorGenerator.Con net    tools/furconnetcheck.sh

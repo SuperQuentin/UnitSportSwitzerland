@@ -836,7 +836,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// The replicated properties sent only when they change (ride, seat, items, clothes, …). The movie
     /// recorder (#638) keeps the same set as events: <c>--moviecheck</c> fails if the two drift apart.
     /// </summary>
-    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:TrackLegs" };
+    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:Soaked", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:TrackLegs" };
 
     // --- figure animation ---
     private Avatar.SkinnedFigure? _walker;
@@ -1499,6 +1499,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         replication.AddProperty(".:OutfitBits");
         replication.AddProperty(".:AppearanceBits");
         replication.AddProperty(".:FursuitCode");
+        replication.AddProperty(".:Soaked");
         replication.AddProperty(".:DeviceKind");
         replication.AddProperty(".:DanceId");
         replication.AddProperty(".:FightPose");
@@ -2518,6 +2519,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // the figure chosen in the Character menu reaches the owner after the body was built (PublishAppearance): draw it again
         if (AppearanceBits != _visualAppearance || FursuitKey != _visualFursuit) RefreshVisual();
         if (_walker == null) return;
+        ApplySoak();
         // clothes put on or taken off (#251) are a new look
         if (_poseOutfit != OutfitBits)
         {
@@ -3077,6 +3079,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (Occasions.Festivals.Fasnacht.FasnachtGame.TryInteract(this)) return true;
         // the Sechseläuten's pyre and Weibel (#1358)
         if (Occasions.Festivals.Sechselaeuten.SechseGame.TryInteract(this)) return true;
+        // the furry convention's group walk: E at the lead's flag joins (#2342)
+        if (Occasions.Festivals.Furcon.FurconWalkLead.TryInteract(this)) return true;
         // the Chalandamarz's Treichel stand and the ring on the march beat (#1356)
         if (Occasions.Festivals.Chalanda.ChalandaGame.TryInteract(this)) return true;
         // the 1 August's lampion stand, fireworks stand and walk post (#1355)

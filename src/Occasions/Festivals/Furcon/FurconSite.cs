@@ -53,6 +53,8 @@ public partial class FurconSite : Node3D, IOriginContainer
 
     public override void _EnterTree() => Instance = this;
 
+    public override void _Ready() => AddChild(new FurconWalkLead(_ground, _origin));
+
     public override void _ExitTree()
     {
         if (Instance == this) Instance = null;
@@ -110,7 +112,10 @@ public partial class FurconSite : Node3D, IOriginContainer
             Add(FurconModels.LogoFlag(frame), at, Math.Atan2(north, east));
             k++;
         }
-        GD.Print($"[furcon] site props: the arch and {k} flags at {site.Name}");
+        // the hostel's terrace with the pool and the campfire ring (phase 3): one piece on the shelf west of the hostel
+        var terrace = new FurconTerrace();
+        Add(terrace, site.Pos.Moved(TerraceLayout.OriginEast, TerraceLayout.OriginNorth), TerraceLayout.YawRad);
+        GD.Print($"[furcon] site props: the arch, {k} flags and the terrace at {site.Name}");
     }
 
     private void Add(Node3D node, GlobalPos at, double trueYaw)
@@ -134,6 +139,7 @@ public partial class FurconSite : Node3D, IOriginContainer
             }
             node.Position = w;
             node.Rotation = new Vector3(0, _origin.WorldYaw(w, (float)trueYaw), 0);
+            if (node is FurconTerrace terrace && node.IsInsideTree()) terrace.Settle(p => _ground != null && _ground.TryGetHeight(p, out float y) ? y : null);
         }
         OnGround = found;
         _grounded = found == _pieces.Count;

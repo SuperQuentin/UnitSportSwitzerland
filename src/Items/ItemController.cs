@@ -1332,6 +1332,9 @@ public partial class ItemController : Node
         }
         // a photo spot framed, an animal in the frame (#1227): the server judges the view
         Adventure.Rewards.RewardPhotos.Report(player, player.Camera, FovFromFocal(_focalMm));
+        // a group photo at the furry convention's walk stop (#2342): the server counts the suits in the frame
+        var (aimYaw, aimPitch) = Adventure.Rewards.RewardPhotos.Aim(player.Camera, player.Origin);
+        Occasions.Festivals.Furcon.FurconWalkLead.OnPhoto(player, aimYaw, aimPitch, FovFromFocal(_focalMm));
         // two frames for a camera lowered right after the shot to be drawn again, so the print
         // comes out of it
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);

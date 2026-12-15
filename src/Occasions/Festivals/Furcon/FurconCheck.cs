@@ -94,7 +94,7 @@ public partial class FurconCheck : ChatProbe
         // ---- the props --------------------------------------------------------------------------------------
         Expect(await Until(() => FurconSite.Instance is { Built: true } s && s.OnGround == s.Pieces, 10),
             $"the arch and the flags stand on the ground ({FurconSite.Instance?.OnGround}/{FurconSite.Instance?.Pieces})");
-        Expect(FurconSite.Instance?.Pieces == 1 + FurconPlaces.Flags, $"one arch and {FurconPlaces.Flags} flags ({FurconSite.Instance?.Pieces})");
+        Expect(FurconSite.Instance?.Pieces == 2 + FurconPlaces.Flags, $"one arch, {FurconPlaces.Flags} flags and the terrace ({FurconSite.Instance?.Pieces})");
         Expect(FurconLogo.Texture.GetWidth() == FurconLogo.Size, "the logo is drawn once into its texture");
 
         // ---- the Journal ------------------------------------------------------------------------------------

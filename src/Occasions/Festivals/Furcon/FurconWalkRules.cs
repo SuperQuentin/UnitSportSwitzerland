@@ -50,6 +50,32 @@ public sealed class WalkPath
         return Math.Atan2(n1 - n0, e1 - e0);
     }
 
+    /// <summary>
+    /// <see cref="Project(double, double)"/> over the stretch of the path within <paramref name="window"/> metres of <paramref name="hint"/> along it: a route that
+    /// goes out and comes back over the same ground (the walk's does) runs two legs through one point, and a member walking with the lead is on the lead's.
+    /// </summary>
+    public (double Along, double Off) ProjectNear(double east, double north, double hint, double window)
+    {
+        double bestOff = double.MaxValue, bestAlong = Math.Clamp(hint, 0, Length), bestGap = double.MaxValue;
+        // two legs over one ground are equally near: of the candidates within a metre of the nearest, the one closest to the hint wins
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int i = 1; i < _p.Length; i++)
+            {
+                if (_cum[i] < hint - window || _cum[i - 1] > hint + window) continue;
+                double sx = _p[i].East - _p[i - 1].East, sy = _p[i].North - _p[i - 1].North, len2 = sx * sx + sy * sy;
+                double t = len2 <= 0 ? 0 : Math.Clamp(((east - _p[i - 1].East) * sx + (north - _p[i - 1].North) * sy) / len2, 0, 1);
+                double px = _p[i - 1].East + sx * t, py = _p[i - 1].North + sy * t;
+                double off = Math.Sqrt((east - px) * (east - px) + (north - py) * (north - py));
+                double along = _cum[i - 1] + Math.Sqrt(len2) * t, gap = Math.Abs(along - hint);
+                if (gap > window) continue;
+                if (pass == 0) { if (off < bestOff) bestOff = off; }
+                else if (off <= bestOff + 1.0 && gap < bestGap) { bestGap = gap; bestAlong = along; }
+            }
+        }
+        return (bestAlong, bestOff == double.MaxValue ? double.PositiveInfinity : bestOff);
+    }
+
     /// <summary>How far along the path the nearest point to (east, north) is, and how far off it that point lies.</summary>
     public (double Along, double Off) Project(double east, double north)
     {
