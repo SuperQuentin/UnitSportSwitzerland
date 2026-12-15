@@ -49,10 +49,11 @@
 
 GUARD_LOCK_DIR=${GUARD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-heavy.lock}
 # Slots (#1008): the heavy lock is GUARD_SLOTS directories, $GUARD_LOCK_DIR (slot 0) then $GUARD_LOCK_DIR.1,
-# .2 ...; guard_lock takes any free one and sets GUARD_SLOT. Default: one per 14 GB of RAM, 1 to 4 (32 GB: 2).
+# .2 ...; guard_lock takes any free one and sets GUARD_SLOT. Default: one per 10 GB of RAM, 1 to 4 (32 GB: 3).
 # GUARD_SLOTS=1 is the old single lock, and a script from before #1008 only ever waits for slot 0.
-# (One per 10 GB gave 3 on 32 GB: real-terrain two-client checks ran it to the RAM floor 6 times in one
-# full run, each job lost and run again alone, ~15 min; #1407.)
+# (One per 10 GB gave 3 on 32 GB before and real-terrain two-client checks ran it to the RAM floor 6 times in
+# one full run, #1407, so it went to one per 14 GB; since #2305 a slot's run waits for GUARD_NEED_MB free before
+# it launches Godot, which is what those runs lacked, so it is back to one per 10 GB, Dec 15 2026.)
 _guard_lock_base=${_guard_lock_base:-$GUARD_LOCK_DIR}
 _guard_total_gb() {
   if [ -r /proc/meminfo ]; then awk '/^MemTotal:/ { print int($2 / 1048576) }' /proc/meminfo
@@ -64,7 +65,7 @@ _guard_total_mb() {
   else echo $(( $(_guard_total_gb) * 1024 )); fi
 }
 if [ -z "${GUARD_SLOTS:-}" ]; then
-  GUARD_SLOTS=$(( $(_guard_total_gb) / 14 ))
+  GUARD_SLOTS=$(( $(_guard_total_gb) / 10 ))
   [ "$GUARD_SLOTS" -lt 1 ] && GUARD_SLOTS=1
   [ "$GUARD_SLOTS" -gt 4 ] && GUARD_SLOTS=4
 fi
