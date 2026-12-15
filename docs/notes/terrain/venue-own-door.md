@@ -22,6 +22,8 @@ Plan and the owner's decisions: `docs/plans/venue-own-door.md`. See-through glas
     `Venue` 0 when the venue has a door of its own).
 - **Shop units**: a street shop wider than 14 m is cut into units of about 8 m (`Shop`, `SplitOver`,
   `UnitWidth`), the first off the lobby, each further one through a door off the one before.
+- **On a sloped street** a unit steps down to its own stretch of walk, up to a storey under the ground floor, its glass up
+  to that storey's ceiling (#2418, `floor-lift`).
 - **The room behind** (`DiningUnits`): the room the venue's own doorway opens into is its guest room
   (`EntryRoom`); outside a block of flats it is walled off to the front's span (`WallToSpan`, `Carve`),
   what is left at either end (at least 2.2 m) keeping its use, behind a door from the guest room only if

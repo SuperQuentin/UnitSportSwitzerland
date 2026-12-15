@@ -37,6 +37,20 @@ walked surface within 10 cm. What looked buried was the facade.
   - otherwise the ground itself, never under `MinY`. This is a lower door where the ground falls away
     further, as before the lift.
   - Forcing every door to the floor left 3-4x the doors floating more than 15 cm.
+- **A shop unit steps down the street** (#2418, `BuildingFootprint.UnitSill`). On a sloped street the lift is one
+  level for the whole block, so further along a long facade the walk falls away; a unit's door took a stoop of up to
+  0.9 m (#2409) and was refused past it, leaving a block's downhill units blank (5 of 10 at Lausanne's Cité). Now a
+  unit whose walk lies more than a stoop under the floor puts its sill on that walk, down to a storey under the floor,
+  a stoop closing what is left: each unit on its own step, as old Lausanne's and Lutry's shops are.
+  - Its front (`UnitGlassTop`): the glass reaches up to the ground storey's ceiling, over that storey's windows,
+    until the unit has stepped so far (`StepUnderWindows`, 2.15 m) that a standard front's fascia stays under the
+    ground storey's window sills (`GroundWindowSill` 0.9 m); then a standard front, the plinth above it. A sill raised up
+    the hill keeps its glass under the same ceiling.
+  - `DoorOnWall` reads the wall at least 0.3 m over the solid's base, so a door stepped into the footing counts.
+  - Inside nothing changes: every entrance is level 0 in the interior's own space and the portal joins it to its sill,
+    so a unit's floor is its door's sill, each unit on its level, its links to its neighbours flat.
+  - Main doors keep `SillBase`: their wall runs are cut a metre over it (`CutAt`), so a lower main door is a wider change.
+  - `--why` notes each unit a step saved.
 - The interiors: `InteriorLayout.MinY = b.FloorY`. `Matches` compares against `FloorY`, so a plan made
   without the lift is rebuilt (plan version 42).
 
