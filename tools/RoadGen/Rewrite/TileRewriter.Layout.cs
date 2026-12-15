@@ -80,6 +80,7 @@ public static partial class TileRewriter
             {
                 Node = junction.NodeId, Merged = junction.Members is null ? null : junction, Centre = junction.Centre, Lights = lights, Beyond = beyond, MainArms = main, CentreLineThrough = plan.CentreLine is not null,
                 Local = plan.Kind == PriorityPlanner.Kind.RightBeforeLeft || apron, Apron = apron,
+                HighSpeed = plan.Kind == PriorityPlanner.Kind.HighSpeed,
                 EdgeGuides = plan.Guides.Count > 0, OldOutline = junction.Boundary.ToList(), OldArea = junction.Area, OldTight = oldTight, OldSteepest = oldSteepest,
             };
             var armsHere = ArmsOf(junction, net);

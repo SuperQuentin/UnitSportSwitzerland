@@ -103,6 +103,8 @@ public static class CrossSectionPlanner
         public int Ramps, RampsOsm, RampsConnectivity, RampsFallback, RampsBoth, RampsAgree, OsmChecked, OsmAgree;
         public int RoundaboutLines, OsmOneWay, OsmLanes, OsmWidth, OsmPriority, ConnectivityConflicts;
         public int ShiftedLines, PinnedEnds, DraggedLines, LooseAttachments;
+        /// <summary>Stub links between motorway roads dropped (#2300, <see cref="LinkSeams"/>) and the road ends they were joined onto.</summary>
+        public int SeamLinks, SeamEnds;
         /// <summary>Where a piece was turned to agree with the carriageway it carries on into (#1876), for the log.</summary>
         public readonly SortedSet<string> ChainTurned = new(StringComparer.Ordinal);
         public double ShiftedKm;
@@ -127,6 +129,7 @@ public static class CrossSectionPlanner
             sb.Append(c, $"    roundabout lines oriented {RoundaboutLines:N0}; connectivity conflicts {ConnectivityConflicts}\n");
             sb.Append(c, $"    OSM overrides: one-way {OsmOneWay:N0}, lanes {OsmLanes:N0}, width {OsmWidth:N0}, priority {OsmPriority:N0}\n");
             sb.Append(c, $"    motorway offset: {ShiftedLines:N0} lines ({ShiftedKm:F1} km) shifted, {PinnedEnds} ends pinned at tunnels, {DraggedLines} attached lines dragged, {LooseAttachments} ends touching a shifted line off its nodes\n");
+            sb.Append(c, $"    stub links between motorway roads (#2300): {SeamLinks:N0} dropped, joined onto {SeamEnds:N0} road ends\n");
             sb.Append(c, $"    lanes above the class default (#700): {CrowdedLines:N0} lines, {CrowdedWidened:N0} wider than their class width; class, lanes (back+fwd), class width -> width: lines, km\n");
             foreach (var (k, v) in CrowdedKm)
                 sb.Append(c, $"      {k.Item1,-8} {k.Item2,-10} {k.Item3:0.0} -> {k.Item4:0.0} m: {v.Lines:N0} lines, {v.Km:F2} km\n");
@@ -603,6 +606,17 @@ public static class CrossSectionPlanner
             var plan = line.Plan;
             if (own.TryGetValue(line, out var d))
             {
+                // the node's displacement (the mean of the lines meeting there) eased in over TaperM rather than at the end point
+                // alone: carriageways of different widths meeting (a 2-lane branch splitting into two 1-lane ones, #2300) would
+                // kink their last few metres by the difference, hidden under a deep junction cap until the cap shrank
+                var ds = node[Key(plan[0])] - d[0];
+                var de = node[Key(plan[^1])] - d[^1];
+                double ease = Math.Min(TaperM, line.Length * 0.5), along = 0;
+                for (int i = 0; i < plan.Length; i++)
+                {
+                    if (i > 0) along += plan[i].DistanceTo(plan[i - 1]);
+                    if (ease > 1e-9) d[i] += ds * Math.Max(0, 1 - along / ease) + de * Math.Max(0, 1 - (line.Length - along) / ease);
+                }
                 d[0] = node[Key(plan[0])];
                 d[^1] = node[Key(plan[^1])];
                 Apply(line, d);
@@ -799,6 +813,30 @@ public static class CrossSectionPlanner
         Check(a.LanesForward == 0 && a.LanesBackward == 2 && a.WidthCm == 1050, "one-way lanes all in the travel direction");
         Check(Math.Abs(RoadCrossSection.RightLaneOffset(RoadClass.Motorway, 10.5f, 2) - 0.875f) < 1e-4
             && RoadCrossSection.RightLaneOffset(RoadClass.Motorway, 6.05f, 2) == 0, "right lane 0.875 m right of a 10.5 m carriageway's centre; 0 on v2 widths");
+
+        // #2300: a 7 m stub link from a motorway node to a ramp's start is a seam: dropped, the ramp's start moved onto the
+        // node, eased back onto its own line over LinkSeams.EaseM; a stub that also meets a minor road stays
+        var mIn = Make(RoadClass.Motorway, div, default, (2602000, 1199000), (2602300, 1199000));
+        var mOut = Make(RoadClass.Motorway, div, default, (2602300, 1199000), (2602600, 1199000));
+        var stub = Make(RoadClass.Link, RoadFlags.None, default, (2602300, 1199000), (2602306, 1198996.5));
+        var exit = Make(RoadClass.Ramp, div, default, (2602306, 1198996.5), (2602346, 1198990), (2602500, 1198950));
+        var minorIn = Make(RoadClass.Motorway, div, default, (2603000, 1199000), (2603300, 1199000));
+        var minorStub = Make(RoadClass.Link, RoadFlags.None, default, (2603300, 1199000), (2603306, 1198996.5));
+        var minorRamp = Make(RoadClass.Ramp, div, default, (2603306, 1198996.5), (2603400, 1198960));
+        var minorRoad = Make(RoadClass.Minor, RoadFlags.None, default, (2603306, 1198996.5), (2603306, 1198900));
+        var seams = new List<Line> { mIn, mOut, stub, exit, minorIn, minorStub, minorRamp, minorRoad };
+        var seamStats = new Stats();
+        int gone = LinkSeams.Collapse(seams, seamStats);
+        var moved = seams.First(l => l.Segment.Class == RoadClass.Ramp && l.Segment.Points[0] < mIn.Segment.Points[0] + 1000).Segment;
+        float nodeX = mOut.Segment.Points[0], nodeZ = mOut.Segment.Points[2];
+        Check(gone == 1 && !seams.Contains(stub) && seams.Contains(minorStub), $"stub link between motorway roads dropped, one beside a minor road kept (dropped {gone})");
+        Check(Math.Abs(moved.Points[0] - nodeX) < 0.01 && Math.Abs(moved.Points[2] - nodeZ) < 0.01,
+            "the ramp's start moved onto the motorway node");
+        // its points from LinkSeams.EaseM on are where they were (the 40 m point: (2602346, 1198990))
+        bool kept = false;
+        for (int i = 0; i < moved.PointCount; i++)
+            kept |= Math.Abs(moved.Points[i * 3] - (2602346 - Plane.West(tile))) < 0.01 && Math.Abs(moved.Points[i * 3 + 2] - (Plane.North(tile) - 1198990)) < 0.01;
+        Check(kept, "the ramp's line from the ease on is untouched");
         return ok;
     }
 

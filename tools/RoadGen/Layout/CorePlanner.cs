@@ -122,7 +122,7 @@ public static class CorePlanner
         if (n < 2) return core;
         var index = new Dictionary<int, int>();
         for (int k = 0; k < n; k++) index[arms[k].Arm] = k;
-        core.Connectors.AddRange(given?.Invoke() ?? Connectors(arms, index, truck, bus));
+        core.Connectors.AddRange(given?.Invoke() ?? (jp.HighSpeed ? HighSpeedConnectors(arms, index) : Connectors(arms, index, truck, bus)));
 
         // 2. the mouths: pushed out until every turn's arc at its least radius and both kerbs start inside them
         var m = new double[n];
@@ -547,6 +547,92 @@ public static class CorePlanner
         return list;
 
         static double Mid((double From, double To) span) => (span.From + span.To) * 0.5;
+    }
+
+    /// <summary>
+    /// A motorway junction's connectors (#2300): at a fork each arriving lane goes into one road only, the lanes shared out in
+    /// order (the left ones into the road leaving furthest left, as many as it has lanes), and at a merge each arriving road's
+    /// lanes take the exit's lanes on its own side (a ramp joining from the right its right lanes). The lane markings' moves are
+    /// not read: a motorway lane's "through and right" means only that the fork lies ahead (at Perly every lane of the 2-lane
+    /// branch fed both roads, the paths crossed and the wider turn pushed the mouth 33 m out).
+    /// </summary>
+    internal static List<Connector> HighSpeedConnectors(List<ArmPlan> arms, Dictionary<int, int> index)
+    {
+        // every (arriving arm, exit) pair, the exits of each arm from left to right, the arms into each exit from left to right
+        var exitsOf = new Dictionary<int, List<int>>();
+        var movesOf = new Dictionary<int, List<SignalMoves>>();
+        var intoOf = new Dictionary<int, List<(int Arm, int Order)>>();
+        foreach (var a in arms)
+        {
+            if (!a.Mouth.CarLanes(StripWay.In).Any()) continue;
+            var list = new List<int>();
+            var moves = new List<SignalMoves>();
+            foreach (var move in (ReadOnlySpan<SignalMoves>)[SignalMoves.Left, SignalMoves.Through, SignalMoves.Right])
+            {
+                foreach (int to in a.TowardAll.TryGetValue(move, out var all) ? all : a.Toward.TryGetValue(move, out int first) ? [first] : [])
+                {
+                    if (!index.ContainsKey(to) || list.Contains(to) || !arms[index[to]].Mouth.CarLanes(StripWay.Out).Any()) continue;
+                    list.Add(to);
+                    moves.Add(move);
+                    // into the exit: an arm turning right into it joins on its left, one turning left on its right
+                    if (!intoOf.TryGetValue(to, out var into)) intoOf[to] = into = new List<(int, int)>();
+                    into.Add((a.Arm, move == SignalMoves.Right ? 0 : move == SignalMoves.Through ? 1 : 2));
+                }
+            }
+            exitsOf[a.Arm] = list;
+            movesOf[a.Arm] = moves;
+        }
+        var list2 = new List<Connector>();
+        foreach (var a in arms)
+        {
+            if (!exitsOf.TryGetValue(a.Arm, out var exits) || exits.Count == 0) continue;
+            var ins = a.Mouth.CarLanes(StripWay.In).ToList();   // from the centre line (left) to the kerb
+            var inShare = Share(ins.Count, exits.Select(e => arms[index[e]].Mouth.CarLanes(StripWay.Out).Count()).ToList());
+            for (int e = 0; e < exits.Count; e++)
+            {
+                var b = arms[index[exits[e]]];
+                var outs = b.Mouth.CarLanes(StripWay.Out).Reverse().ToList();   // from its centre line (left) out
+                var into = intoOf[b.Arm].OrderBy(x => x.Order).ToList();
+                int me = into.FindIndex(x => x.Arm == a.Arm);
+                var outShare = Share(outs.Count, into.Select(x => arms[index[x.Arm]].Mouth.CarLanes(StripWay.In).Count()).ToList());
+                var (i0, i1) = inShare[e];
+                var (o0, o1) = outShare[me];
+                int nIn = i1 - i0, nOut = o1 - o0;
+                for (int k = 0; k < nIn; k++)
+                {
+                    var l = ins[i0 + k];
+                    var o = outs[o0 + Math.Min(nOut - 1, k * nOut / nIn)];
+                    list2.Add(new Connector
+                    {
+                        FromArm = a.Arm, FromId = l.Strip.Id, ToArm = b.Arm, ToId = o.Strip.Id,
+                        Move = movesOf[a.Arm][e],
+                        Kind = ConnectorKind.Car, Width = l.Strip.Width, ToWidth = o.Strip.Width,
+                        FromOffset = Mid(a.Mouth.Span(l.Index)), ToOffset = Mid(b.Mouth.Span(o.Index)),
+                        MinRadius = CarInner + (l.Strip.Width + o.Strip.Width) * 0.25,
+                    });
+                }
+            }
+        }
+        return list2;
+
+        static double Mid((double From, double To) span) => (span.From + span.To) * 0.5;
+
+        // n lanes shared among parts wanting the given lane counts, in order: each part a run [from, to) of at least one lane
+        // (parts overlap only where there are fewer lanes than parts), in proportion where the counts do not add up to n
+        static List<(int From, int To)> Share(int n, List<int> wants)
+        {
+            var runs = new List<(int, int)>(wants.Count);
+            int total = Math.Max(1, wants.Sum());
+            int at = 0;
+            for (int i = 0; i < wants.Count; i++)
+            {
+                int from = Math.Min(n - 1, (int)Math.Round((double)at * n / total));
+                at += wants[i];
+                int to = Math.Max(from + 1, Math.Min(n, (int)Math.Round((double)at * n / total)));
+                runs.Add((from, to));
+            }
+            return runs;
+        }
     }
 
     /// <summary>
