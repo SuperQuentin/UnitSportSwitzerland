@@ -8,7 +8,9 @@
 cd "$(dirname "$0")/../.." || exit 1
 tmp="${TMPDIR:-${TEMP:-/tmp}}/unitsport-guard-queue.$$"
 mkdir -p "$tmp"
-export GUARD_LOCK_DIR="$tmp/heavy.lock" GUARD_QUEUE_DIR="$tmp/heavy.queue" GUARD_BEAT=1 GUARD_STALE=4 GUARD_SLOTS=1
+export GUARD_LOCK_DIR="$tmp/heavy.lock" GUARD_QUEUE_DIR="$tmp/heavy.queue" GUARD_BEAT=1 GUARD_STALE=20 GUARD_SLOTS=1
+# GUARD_STALE 20, not less: waiters poll every 2 s, and on a busy Git Bash one poll (a kill -0 and a stat a
+# ticket) can take seconds; at 4 a live waiter was judged stale and re-queued at the back (#2369)
 # the wait for RAM before a slot's first run is guard_killtree_test.sh's: off here
 export GUARD_NEED_MB=0
 . tools/lib/guard.sh
@@ -20,13 +22,16 @@ cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done; wait 2>/dev/n
 trap cleanup EXIT
 
 # 1. a greedy loop holds the slot and retakes it at once; four waiters queue during its first hold
-( for i in 1 2 3 4 5; do guard_lock 120 60 2>/dev/null || exit 1; echo G >> "$order"; sleep 3; guard_unlock; done ) &
+queued() { ls -A "$GUARD_QUEUE_DIR" 2>/dev/null | wc -l; }
+# its first hold lasts until all four waiters have queued, however slow the machine is to start them
+( for i in 1 2 3 4 5; do guard_lock 120 60 2>/dev/null || exit 1; echo G >> "$order"
+    [ "$i" = 1 ] && until [ "$(queued)" -ge 4 ]; do sleep 0.2; done; sleep 3; guard_unlock; done ) &
 pids+=($!)
 until [ -d "$GUARD_LOCK_DIR" ]; do sleep 0.1; done
 for w in 1 2 3 4; do
   ( guard_lock 120 60 2>/dev/null || exit 1; echo "W$w" >> "$order"; sleep 1; guard_unlock ) &
   pids+=($!)
-  sleep 0.4   # each its own nanosecond ticket, in this order
+  until [ "$(queued)" -ge "$w" ]; do sleep 0.1; done   # its ticket made before the next waiter starts: in this order
 done
 sleep 0.5
 status=$(bash tools/lib/guard.sh status)
@@ -50,7 +55,7 @@ touch -d '@'$(( $(date +%s) - 60 )) "$GUARD_QUEUE_DIR/00000000000000000002-$aliv
 took() { local t0=$SECONDS; ( guard_lock 20 > /dev/null && echo $(( SECONDS - t0 )); guard_unlock ) 2>/dev/null; }
 t=$(took); rc=$?; [ -n "$t" ] || rc=1
 check "dead and stale tickets skipped and removed (rc $rc, ${t}s)" \
-  '[ "$rc" = 0 ] && [ "$t" -le 3 ] && [ -z "$(ls -A "$GUARD_QUEUE_DIR")" ]'
+  '[ "$rc" = 0 ] && [ "$t" -le 12 ] && [ -z "$(ls -A "$GUARD_QUEUE_DIR")" ]'
 
 # 3. a waiter on the old code (no ticket: mkdir in a loop) takes the slot and lets it go; the queue goes on
 ( until mkdir "$GUARD_LOCK_DIR" 2>/dev/null; do sleep 0.5; done; echo "$BASHPID" > "$GUARD_LOCK_DIR/pid"; sleep 2
@@ -58,22 +63,23 @@ check "dead and stale tickets skipped and removed (rc $rc, ${t}s)" \
 sleep 0.5
 t=$(took); rc=0; [ -n "$t" ] || rc=1
 check "an old-code holder is waited for, then the slot passes (${t}s)" \
-  '[ "$rc" = 0 ] && [ "$t" -ge 1 ] && [ "$t" -le 5 ]'
+  '[ "$rc" = 0 ] && [ "$t" -ge 1 ] && [ "$t" -le 12 ]'
 
 # 4. re-entrance: a child (a script that locks by itself) of the holder runs at once, under its lock
 guard_lock 20 60 2>/dev/null
 t0=$SECONDS
 out=$(bash -c '. tools/lib/guard.sh; guard_lock 10 && echo "held=$GUARD_LOCK_HELD"; guard_unlock' 2>&1)
 check "a child's guard_lock returns at once under its parent's slot ($(( SECONDS - t0 ))s)" \
-  '[[ $out == *"held=nested"* ]] && [ $(( SECONDS - t0 )) -le 3 ]'
+  '[[ $out == *"held=nested"* ]] && [ $(( SECONDS - t0 )) -le 8 ]'
 check "and its guard_unlock leaves the parent's lock alone" '[ "$(_guard_lock_pid)" = "$_guard_my_pid" ]'
 out=$(bash -c '. tools/lib/guard.sh; guard_run 10 "'"$tmp"'/auto.log" true fake-godot && echo "held=$GUARD_LOCK_HELD"' 2>&1)
 check "a child's auto lock (guard_run of a Godot) runs under it too ($(( SECONDS - t0 ))s)" \
-  '[[ $out == *"held=nested"* ]] && [ $(( SECONDS - t0 )) -le 5 ] && [ "$(_guard_lock_pid)" = "$_guard_my_pid" ]'
+  '[[ $out == *"held=nested"* ]] && [ $(( SECONDS - t0 )) -le 12 ] && [ "$(_guard_lock_pid)" = "$_guard_my_pid" ]'
 guard_unlock
 
 # 5. the auto lock holds 2700 s at most, whatever GUARD_AUTO_HOLD asks
-hold=$(GUARD_AUTO_HOLD=10800 bash -c '. tools/lib/guard.sh; guard_run 10 "'"$tmp"'/auto.log" bash -c "sleep 1" fake-godot & sleep 0.7
+hold=$(GUARD_AUTO_HOLD=10800 bash -c '. tools/lib/guard.sh; guard_run 10 "'"$tmp"'/auto.log" bash -c "sleep 3" fake-godot &
+  for i in $(seq 50); do grep -q "^max_hold=" "$GUARD_LOCK_DIR/info" 2>/dev/null && break; sleep 0.2; done
   sed -n "s/^max_hold=//p" "$GUARD_LOCK_DIR/info"; wait' 2>/dev/null)
 check "auto lock's max_hold capped at 2700 (got $hold)" '[ "$hold" = 2700 ]'
 until [ ! -d "$GUARD_LOCK_DIR" ] || [ -n "$(_guard_stale_reason)" ]; do sleep 0.2; done
