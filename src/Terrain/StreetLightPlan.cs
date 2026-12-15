@@ -319,6 +319,7 @@ public static class StreetLightPlan
             for (float s = MathF.Min(spacing * 0.5f, length * 0.5f); s <= length - 1f; s += spacing)
             {
                 var (c, dir, grade) = Along(pts, at, s);
+                c.Y += RoadMeshBuilder.BridgeLift;   // the deck is drawn above the bridge's line: the lamp and its pool on it
                 var across = new Vector3(-dir.Z, 0, dir.X);
                 var foot = c + across * (side * half);
                 var front = across * -side;   // from the edge towards the carriageway
@@ -402,7 +403,7 @@ public static class StreetLightPlan
                 var foot = c + toWall * (wall[near] - 0.05f);
                 var outward = -toWall;
                 var pool = StreetLights.PoolCentre(piece, foot, outward) with { Y = c.Y };
-                lights.Add(new StreetLight(piece, foot, outward, 0, pool, new Vector3(-outward.Z, 0, outward.X), 0f, Narrow: true));
+                lights.Add(new StreetLight(piece, foot, outward, 0, pool, new Vector3(-outward.Z, 0, outward.X), 0f));   // a crossing's: the wide pool
                 pools.Add(pool);
                 slots.Block(foot.X, foot.Z, 4f);
                 brackets++;
