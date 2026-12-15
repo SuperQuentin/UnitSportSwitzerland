@@ -196,5 +196,17 @@ public class TrafficMotionTests
         int h = TrafficPath.TrimBehind(shortLine, 1, 10f);
         Assert.Equal(1, h);
         Assert.True(shortLine[0].DistanceTo(new Vector3(0f, 0f, 10f)) < 1e-4f);
+
+        // a car just spawned 4.6 m into its route (#2353): the route clamps at its start, so the points behind it coincide there;
+        // carried back along the first step with a length, the head is where the path's start (odometer - behind) puts it
+        var spawned = new System.Collections.Generic.List<Vector3>();
+        for (int k = 10; k > 0; k--) spawned.Add(new Vector3(0f, 0f, MathF.Min(k, 4.6f)));
+        int sh = spawned.Count;
+        for (int k = 0; k <= 20; k++) spawned.Add(new Vector3(0f, 0f, -k));
+        sh = TrafficPath.TrimBehind(spawned, sh, 10f);
+        Assert.Equal(Vector3.Zero, spawned[sh]);
+        var fresh = new TrafficPath(50f - 10f, 1, spawned.ToArray());
+        Assert.True(fresh.At(50f, 0f).Pos.DistanceTo(Vector3.Zero) < 1e-4f, $"drawn at {fresh.At(50f, 0f).Pos}");
+        Assert.True(fresh.At(45f, 0f).Pos.DistanceTo(new Vector3(0f, 0f, 5f)) < 1e-4f);
     }
 }

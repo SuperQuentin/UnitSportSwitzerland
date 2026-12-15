@@ -1,0 +1,44 @@
+{
+ "id": "20261215-ch",
+ "assets": {
+  "vnut12.lssw.202612150000.tre200dn.csv": {
+   "type": "text/csv",
+   "href": "https://data.geo.admin.ch/ch.meteoschweiz.ogd-local-forecasting/20261215-ch/vnut12.lssw.202612150000.tre200dn.csv"
+  },
+  "vnut12.lssw.202612150000.tre200dx.csv": {
+   "type": "text/csv",
+   "href": "https://data.geo.admin.ch/ch.meteoschweiz.ogd-local-forecasting/20261215-ch/vnut12.lssw.202612150000.tre200dx.csv"
+  },
+  "vnut12.lssw.202612150000.rka150d0.csv": {
+   "type": "text/csv",
+   "href": "https://data.geo.admin.ch/ch.meteoschweiz.ogd-local-forecasting/20261215-ch/vnut12.lssw.202612150000.rka150d0.csv"
+  },
+  "vnut12.lssw.202612150000.fu3010h0.csv": {
+   "type": "text/csv",
+   "href": "https://data.geo.admin.ch/ch.meteoschweiz.ogd-local-forecasting/20261215-ch/vnut12.lssw.202612150000.fu3010h0.csv"
+  },
+  "vnut12.lssw.202612150100.tre200dn.csv": {
+   "type": "text/csv",
+   "href": "https://data.geo.admin.ch/ch.meteoschweiz.ogd-local-forecasting/20261215-ch/vnut12.lssw.202612150100.tre200dn.csv"
+  },
+  "vnut12.lssw.202612150100.tre200dx.csv": {
+   "type": "text/csv",
+   "href": "https://data.geo.admin.ch/ch.meteoschweiz.ogd-local-forecasting/20261215-ch/vnut12.lssw.202612150100.tre200dx.csv"
+  },
+  "vnut12.lssw.202612150100.rka150d0.csv": {
+   "type": "text/csv",
+   "href": "https://data.geo.admin.ch/ch.meteoschweiz.ogd-local-forecasting/20261215-ch/vnut12.lssw.202612150100.rka150d0.csv"
+  },
+  "vnut12.lssw.202612150200.tre200dn.csv": {
+   "type": "text/csv",
+   "href": "https://data.geo.admin.ch/ch.meteoschweiz.ogd-local-forecasting/20261215-ch/vnut12.lssw.202612150200.tre200dn.csv"
+  },
+  "vnut12.lssw.202612150200.tre200dx.csv": {
+   "type": "text/csv",
+   "href": "https://data.geo.admin.ch/ch.meteoschweiz.ogd-local-forecasting/20261215-ch/vnut12.lssw.202612150200.tre200dx.csv"
+  },
+  "other.txt": {
+   "href": "https://example.org/x"
+  }
+ }
+}

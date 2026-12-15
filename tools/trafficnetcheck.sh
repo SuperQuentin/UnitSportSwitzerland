@@ -11,7 +11,9 @@
 #                                                     tracks), the same bars, the timetabled trams' doors too
 #   REAL=1 CHUNKS=<tiles> [LEAVES=<leaf dir>] [TRANSIT=..] [TRAM_AT=..] [TRAM_SECONDS=..] tools/trafficnetcheck.sh
 #                                                     the same on any real region, trams or not: every car and timetabled bus
-#                                                     graded (#2239: London, Ontario's cars and LTC buses, LEAVES its region)
+#                                                     graded (#2239: London, Ontario's cars and LTC buses, LEAVES its region);
+#                                                     real roads' bars: 95 % within 0.8 m, worst 4 m (#2351), doors only if a
+#                                                     bus or tram passed near
 # (GODOT = the editor executable, docs/notes/general/godot-exe.md)
 . "$(dirname "$0")/lib/twoclient.sh" trafficnet
 PORT=${PORT:-7874}
@@ -51,7 +53,7 @@ if [ -z "${TRAM:-}${BUS:-}${REAL:-}" ]; then
   grep -aq "\[trafficnetcheck server\] park: ok" "$OUT/trafficnet_server.log" || PARK=
 fi
 if [ -n "$PARK" ] && tc_ok 2 "$OUT/trafficnet_A.log" "$OUT/trafficnet_B.log" \
-   && python tools/trafficnetcheck.py "$OUT/trafficnet_server.log" "$OUT/trafficnet_A.log" "$OUT/trafficnet_B.log"; then
+   && python tools/trafficnetcheck.py "$OUT/trafficnet_server.log" "$OUT/trafficnet_A.log" "$OUT/trafficnet_B.log" ${REAL:+--real}; then
   echo "[trafficnetcheck] RESULT: ok"; exit 0
 fi
 echo "[trafficnetcheck] RESULT: FAILED (see $OUT/trafficnet_*.log)"; exit 1

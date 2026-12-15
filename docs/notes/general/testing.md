@@ -36,8 +36,12 @@ Run the cheapest tier that can catch the bug. Heavy tiers only when the change n
   `unitsport/test_window=true` (`MouseCapture.TestWindow`: no probe captures the pointer, listed in
   `ClientWorld` or not). A player's own `user://` never has the file. A new windowed launcher uses one of
   the two helpers, never the real `user://` (it also carries the player's settings: an H-pattern truck
-  gearbox failed four checks). Only `playtest.sh` and `run-worktree.sh` keep focus, mouse and sound: a
-  person plays those.
+  gearbox failed four checks). **A probe run by hand goes through `tools/probe.sh [godot args] -- <game
+  args>`** (#2338), never `$GODOT` directly or the godot-ai MCP's `project_run`: both use the real
+  `user://`, so the window took focus and the game captured the mouse. `refshots.sh` writes `no_focus`
+  alone (its pinned render profile stays), and a test window never warps the pointer either
+  (`Input.WarpMouse` moves the OS cursor). Only `playtest.sh`, `run-worktree.sh` and the filming scripts
+  (`record-clip.sh`, `shuttlefilm.sh`) keep focus, mouse and sound: a person plays or watches those.
 - **No check runs on the real `user://` (#1403)**: `tools/test.sh` starts every quick-tier Godot (and
   `@netsmoke`'s two) in `test_output/tests/userdata/<check>`, fresh each run (`ud` in `run_one`); the
   `tools/` scripts isolate themselves. The real one carried the player's settings, CDs and placed objects
@@ -234,8 +238,9 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   dir: Git Bash and WSL do not see each other's lock.
 - **Slots: the net and full tiers run side by side (#1008).**
   - The lock is `GUARD_SLOTS` directories: `unitsport-heavy.lock` is slot 0, then `.1`, `.2`. The default
-    is one slot per 14 GB of RAM, from 1 to 4 (2 on 32 GB). One per 10 GB gave 3 on 32 GB, and a full
-    run with real terrain hit the RAM floor 6 times: each job lost, then rerun alone, ~15 min (#1407).
+    is one slot per 10 GB of RAM, from 1 to 4 (3 on 32 GB). It was one per 14 GB after a full run with real
+    terrain hit the RAM floor 6 times on 3 slots (#1407); since #2305 a slot's run waits for `GUARD_NEED_MB`
+    free before launching Godot, so it went back to one per 10 GB (Dec 15 2026). Floor kills again: back to 14.
 - **A full run wastes nothing it can see coming (#1407)**:
   - A `--collidecheck` row whose targets another selected row covers, in the same world, is skipped
     ("[test] skipped …"): with every area selected the 11 runs become 3 (the two combined, `castles/`),
