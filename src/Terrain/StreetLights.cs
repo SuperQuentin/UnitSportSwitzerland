@@ -185,7 +185,8 @@ public static class StreetLights
         LedHead(p, CityHeight + 0.05f, 1.35f, 0.70f, 0.32f);
         if (!twin) return;
         // the sidewalk's own head, lower, reaching back over the walkway
-        Arm(p, 4.4f, 4.5f, -0.7f, 0.05f, Anthracite);
+        // its underside enters the head 1.5 cm over the head's (#2310: from 4.4 m it ran 6 mm over it), its end inside the head
+        Arm(p, 4.42f, 4.51f, -0.7f, 0.05f, Anthracite);
         LedHead(p, 4.5f, -0.85f, 0.45f, 0.22f);
     }
 
@@ -364,7 +365,8 @@ public static class StreetLights
         var p = new List<Part>();
         if (pit == TreePit.Grate)
         {
-            p.Add(new Part(new Vector3(0, 0.012f, 0), new Vector3(s, 0.024f, s), GrateIron));
+            // the plate's top just under the ribs (0.023 m): flush with them, its sides fought the frame's outer faces (#2310)
+            p.Add(new Part(new Vector3(0, 0.011f, 0), new Vector3(s, 0.022f, s), GrateIron));
             // the frame and two rings of ribs, the trunk's opening bare
             foreach (float r in (ReadOnlySpan<float>)[half - 0.04f, 0.46f, 0.30f])
             {

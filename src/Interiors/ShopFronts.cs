@@ -164,8 +164,8 @@ public static class ShopDress
             {
                 float x = -half + sw * (k + 0.5f);
                 var c = k % 2 == 0 ? stripe : other;
-                Box(x, top - AwningDrop / 2, 0.10f + AwningOut / 2, sw + 0.002f, 0.025f, len, c, tilt);
-                Box(x, top - AwningDrop - Valance / 2, 0.10f + AwningOut, sw + 0.002f, Valance, 0.02f, c);
+                Box(x, top - AwningDrop / 2, 0.10f + AwningOut / 2, sw, 0.025f, len, c, tilt);
+                Box(x, top - AwningDrop - Valance / 2, 0.10f + AwningOut, sw, Valance, 0.02f, c);
             }
             // the box it rolls into and two arms, under the canvas: centred in it, their faces lay 2.5 mm off the canvas's (#2310)
             Box(0, top + 0.02f, 0.14f, d.Span, 0.10f, 0.10f, Iron);
