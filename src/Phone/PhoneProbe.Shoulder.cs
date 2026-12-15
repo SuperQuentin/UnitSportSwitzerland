@@ -221,11 +221,11 @@ public partial class PhoneProbe
         // the Map is the big see-through map in a suit too (#1826): the eyes view eases back, Home brings it back
         phone.Open(PhoneScreens.Page.Map);
         await Wait(1.5);
-        Shot("phone_suit/map_up.png");
+        Shot($"phone_suit/{view3}_map_up.png");
         Check(phone.MapUp && !me.PhoneEyesWanted && me.PhoneCover == 0f && Mathf.Abs(cam.Fov - fov0) < 0.5f, $"suit, the Map: the big map is up, the camera is back to the gameplay one (cover {me.PhoneCover:F2}, fov {cam.Fov:F1})");
         phone.Open(PhoneScreens.Page.Home);
         await Wait(1.5);
-        Shot("phone_suit/map_back_home.png");
+        Shot($"phone_suit/{view3}_map_back_home.png");
         Check(!phone.MapUp && me.PhoneEyesWanted && me.PhoneCover >= 1f, $"suit, back on Home: the eyes view again ({me.PhoneCover:F2})");
         await Wait(0.4);
         await Key(Godot.Key.Escape, 0.1);
