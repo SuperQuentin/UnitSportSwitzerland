@@ -870,7 +870,10 @@ public sealed class AutoPilot
         float steer = Mathf.Clamp(-angle * 2.6f * Mathf.Clamp(15f / Mathf.Max(v, 1f), 0.25f, 1f), -1f, 1f);
 
         // this car's own speed along its own profile, a beat ahead
-        float want = Mathf.Min(Mathf.Min(d.Cap, Mathf.Min(MaxSpeed, JunctionCap)), Mathf.Min(Profile[d.Near], Profile[line.IndexAt(s0 + v * 0.3f)]));
+        // (the profile's point 0 is its standing start, 0 m/s: a car standing beside it, nearer it than point 1, would ask for 0 for
+        // ever and never move off; a bot's drive did, #2248)
+        int here = Mathf.Min(Mathf.Max(d.Near, 1), Profile.Length - 1);
+        float want = Mathf.Min(Mathf.Min(d.Cap, Mathf.Min(MaxSpeed, JunctionCap)), Mathf.Min(Profile[here], Profile[Mathf.Max(line.IndexAt(s0 + v * 0.3f), here)]));
         // off the line toward the inside of a bend (beside a rival, up the inside): a tighter radius
         // than the profile's, √(R'/R) of its speed
         float kHere = line.Curvature[line.IndexAt(s0 + v * 0.3f)];
@@ -1106,7 +1109,8 @@ public sealed class AutoPilot
         // the bank takes the yaw's sign and the steer the opposite (SteerByLean: target = -steer·φmax)
         float steer = Mathf.Clamp(-bank / Mathf.Max(_maxLean, 0.1f), -1f, 1f);
 
-        float want = Mathf.Min(Profile[D.Near], Profile[line.IndexAt(s0 + v * 0.5f)]);
+        int here = Mathf.Min(Mathf.Max(D.Near, 1), Profile.Length - 1);   // never point 0's standing start (#2248)
+        float want = Mathf.Min(Profile[here], Profile[Mathf.Max(line.IndexAt(s0 + v * 0.5f), here)]);
         int ai = line.IndexAt(s0 + look);
         // past the line: pull over to the right and stop, out of the way of whoever is still racing
         float side = Finished ? -RoomR(ai) - line.Offset[ai] : 0f;

@@ -113,6 +113,7 @@ public partial class BotJunctionSolo : Node
         bool stood = false, crossed = false, ranRed = false, onGraph = false;
         World.Traffic.Guest? lastGuest = null;
         int traceTick = 0, turnStops = 0;
+        bool routeSeen = false;
         float standAlong = float.NaN, crossSpeed = 0f;
         double standFor = 0, t = 0;
         string whyAtStand = "";
@@ -127,6 +128,14 @@ public partial class BotJunctionSolo : Node
             float v = body.RideSpeed;
             var guest = bot.Drive.Guest;
             if (guest != null) { lastGuest = guest; onGraph |= guest.OnGraph; }
+            // its route, once planned: does it pass its line at all (a start on the wrong carriageway went round the block)
+            if (!routeSeen && bot.Drive.Pilot is { } planned)
+            {
+                routeSeen = true;
+                float least = float.MaxValue;
+                foreach (var c in planned.Route.Centre) least = Math.Min(least, MathX.FlatLength(c - site.Line));
+                GD.Print($"{Log} its route: {planned.Route.Centre.Count} points, {MathX.FlatLength(planned.Route.Centre[0] - pos):F1} m from it at the start, passing {least:F1} m from its line");
+            }
             if (++traceTick % 10 == 0) GD.Print($"{Log} t {t:F0} s, {along:F0} m past its line, {v * 3.6f:F0} km/h, guest {(guest is null ? "none" : $"on graph {guest.OnGraph} why \"{guest.Why}\" {guest.Trace}")}; pilot {(bot.Drive.Pilot is { } pl ? $"throttle {lastInput.Throttle:F2} brake {lastInput.Brake:F2} handbrake {lastInput.Handbrake} cap {(pl.D.Cap > 1e6f ? "inf" : pl.D.Cap.ToString("F1"))} junction {(pl.JunctionCap > 1e6f ? "inf" : pl.JunctionCap.ToString("F1"))} seen \"{pl.Seen}\" near {pl.D.Near}/{pl.Route.Line.Points.Count} profile {pl.Profile[pl.D.Near]:F1} next {ProfileAhead(pl):F1} max {(pl.MaxSpeed > 1e6f ? "inf" : pl.MaxSpeed.ToString("F1"))} recovering {pl.D.Recovering} reversing {pl.D.Reversing:F1} finished {pl.Finished}" : "none")}");
             string why = guest?.Why ?? "";
             // a full stop at its stop line, the limit lifted in the same step (nobody else there): a wait for its turn
