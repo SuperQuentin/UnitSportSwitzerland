@@ -1163,11 +1163,22 @@ public static class CorePlanner
         core.Connectors.RemoveAll(c => c.ToArm == side.Arm && c.Kind == ConnectorKind.Car && c.FromArm == to);
         // (edge lines stand EdgeInset in from the lane's outer edge, as the street's own Randlinie: on the kerb they were clipped away)
         var edge = through[^1].Right;
-        core.Lines.Add(new CoreLine("edge", Shifted(edge, EdgeInset), Dashed: true));
+        var street = Shifted(edge, EdgeInset);
         core.Lines.Add(new CoreLine("edge", Shifted(turn[^1].Right, EdgeInset), Dashed: false));
-        // the nose: where the turn's left edge has left the through lanes, right of their edge
+        // the nose: where the turn's left edge has left the through lanes, right of their edge; the gore (the user's sketch, #2381):
+        // the street's edge line dashed across the mouth up to its apex GoreLead before the nose, solid on from there, and from the
+        // apex a solid line out to the turn's inner edge line
         var nose = turn[0].Left.SkipWhile(p => SideOf(p, edge) > -EdgeInset).ToList();
-        if (nose.Count >= 2) core.Lines.Add(new CoreLine("edge", Shifted(nose, -EdgeInset), Dashed: false));
+        if (nose.Count >= 2)
+        {
+            var inner = Shifted(nose, -EdgeInset);
+            double apex = Math.Max(0, AlongOf(street, inner[0]) - Math.Max(GoreLead, 6 * Math.Abs(SideOf(inner[0], street))));
+            var (dashed, solid) = CutAt(street, apex);
+            if (dashed.Count >= 2) core.Lines.Add(new CoreLine("edge", dashed, Dashed: true));
+            if (solid.Count >= 2) core.Lines.Add(new CoreLine("edge", solid, Dashed: false));
+            core.Lines.Add(new CoreLine("edge", [solid.Count > 0 ? solid[0] : street[^1], .. inner], Dashed: false));
+        }
+        else core.Lines.Add(new CoreLine("edge", street, Dashed: true));
         foreach (var way in (ReadOnlySpan<List<Connector>>)[through, back])
             for (int k = 0; k + 1 < way.Count; k++) core.Lines.Add(new CoreLine("lane", Middle(way[k].Right, way[k + 1].Left), Dashed: true));
         if (back.Count > 0)
@@ -1180,6 +1191,44 @@ public static class CorePlanner
 
     /// <summary>How far a free right turn's edge lines stand in from the lanes' outer edges (m): the street's Randlinie's.</summary>
     private const double EdgeInset = 0.25;
+
+    /// <summary>A free right turn's gore apex stands at least this far before its nose (m, #2381).</summary>
+    private const double GoreLead = 4;
+
+    /// <summary>How far along <paramref name="line"/> (m from its start) the point nearest <paramref name="p"/> lies.</summary>
+    private static double AlongOf(List<Vec2> line, Vec2 p)
+    {
+        double best = double.MaxValue, at = 0, run = 0;
+        for (int i = 0; i + 1 < line.Count; i++)
+        {
+            var d = line[i + 1] - line[i];
+            double len = d.Length, t = len > 1e-9 ? Math.Clamp((p - line[i]).Dot(d) / (len * len), 0, 1) : 0;
+            double dist = p.DistanceTo(line[i] + d * t);
+            if (dist < best) (best, at) = (dist, run + t * len);
+            run += len;
+        }
+        return at;
+    }
+
+    /// <summary><paramref name="line"/> cut <paramref name="at"/> m from its start: the part before and the part after, both holding the cut point.</summary>
+    private static (List<Vec2> Before, List<Vec2> After) CutAt(List<Vec2> line, double at)
+    {
+        var before = new List<Vec2> { line[0] };
+        double run = 0;
+        for (int i = 0; i + 1 < line.Count; i++)
+        {
+            double len = line[i].DistanceTo(line[i + 1]);
+            if (run + len >= at && len > 1e-9)
+            {
+                var cut = line[i] + (line[i + 1] - line[i]) * ((at - run) / len);
+                before.Add(cut);
+                return (at <= 1e-6 ? [] : before, [cut, .. line.Skip(i + 1)]);
+            }
+            before.Add(line[i + 1]);
+            run += len;
+        }
+        return (before, []);
+    }
 
     /// <summary>A point's distance from a line, positive on its left (travelling along it), negative on its right.</summary>
     private static double SideOf(Vec2 p, List<Vec2> line)

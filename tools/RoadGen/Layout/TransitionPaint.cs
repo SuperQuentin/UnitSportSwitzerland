@@ -39,7 +39,10 @@ public readonly record struct StreetPaint(bool CentreLine, bool SolidCentre, boo
         bool urban = a.Has(RoadAttrFlags.Urban);
         bool centre = !oneWay && !BikePlanner.IsKernfahrbahn(seg.Width, a.Left, a.Right) && seg.Width >= PaintEmitter.MinCentreLineWidth(urban);
         var (dash, gap) = PaintEmitter.Leitlinie(seg, rules);
-        return new StreetPaint(centre, centre && Math.Max(1, (int)a.LanesBackward) + Math.Max(1, (int)a.LanesForward) >= 4, centre && !urban, dash, gap,
+        // edge lines as PaintEmitter paints them: on a two-way road with a centre line outside towns; one way, on a motorway,
+        // an expressway, a divided carriageway or a ramp (#2381: a motorway exit lost its edge lines where its pockets opened)
+        bool edges = oneWay ? RoadCrossSection.IsHighSpeed(seg.Class) || (seg.Flags & RoadFlags.Divided) != 0 || seg.Class == RoadClass.Ramp : centre && !urban;
+        return new StreetPaint(centre, centre && Math.Max(1, (int)a.LanesBackward) + Math.Max(1, (int)a.LanesForward) >= 4, edges, dash, gap,
             rules.IsSwiss ? null : rules);
     }
 }

@@ -155,7 +155,9 @@ off, `--junctions new` plans and reports without writing.
   (`Diverge`, #2381, from the user's sketch): a one-way road leaving a two-way street within 40 degrees of it, on its right, gets
   the street's edge line dashed across its mouth, its own outer edge line solid from the kerb, its inner edge line solid from
   the nose (where it has left the through lanes), the lane and centre lines carried through, and no left turn into it (a U-turn
-  in all but name). Edge lines stand 0.25 m in from the lane's edge, or the outline clips them. A core failing its checks is
+  in all but name). Edge lines stand 0.25 m in from the lane's edge, or the outline clips them. The gore (the user's sketch): the
+  street's edge line is dashed up to an apex `GoreLead` (4 m, or 6x its offset) before the nose and solid from there, and a solid
+  leg runs from the apex out to the turn's inner edge line. A core failing its checks is
   laid again as a fallback (`Fallback`), which keeps the failed core's lines: where those are none, `Diverge` runs on it again.
 - **Multi-node cores** (phase 5): a junction whose street to another car-road junction is under 30 m is left out of the
   checks (Sion: 565 of 1,017 junctions; TLM splits many crossings into nodes metres apart).
@@ -184,6 +186,12 @@ off, `--junctions new` plans and reports without writing.
   an exit hatch closes over 30 m; an added bike lane is held 20 m (and beside a kerb-side pocket while it lasts), going at 1:6;
   every other width change at 1:6 (6 m at least) just beyond its side's last opening. **A split lead-in's centre line moves with
   the pocket's taper** (not at 1:6 after it: the through lane would jog left then right; it is the pocket's own displacement).
+  **A one-way approach** (no departing lanes: a motorway exit at its terminal, #2381) has no centre line to open from, so no
+  lead-in hatch: its pockets open from both kerbs, the road widening evenly about its middle (the user's sketch). Two stages where
+  a left pocket meets others: by the stop line all lanes, then over one taper every pocket but the left lane beside the approach's
+  own, `TwoLaneHold` (25 m, at least a taper) of two lanes, then that lane closing while the own lane goes back to the street's
+  width (a wide ramp lane squeezed at the mouth parts into two; no neck). Its edge lines stay (`StreetPaint.Of`: one way, edge
+  lines on a motorway, expressway, divided carriageway or ramp, as `PaintEmitter`).
 - **Both ends as one** where the street between two planned mouths is shorter than both transitions (or a #325 merge): every strip
   sums both ends' changes on a base easing from one end's normal to the other's; the median (exit hatch 130, lead-in hatch 131,
   swapped when mirrored) is the wider of the two ends'. The far end's added strips get id + 1000. Normals not matching strip for
