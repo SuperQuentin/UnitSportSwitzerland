@@ -16,6 +16,13 @@ In a window, Cartoon, summer (`--date 2027-07-15 --occasion none`), walkers at t
 - [ ] Sit-on-bench look: the figure sits on the slats, not in the air or through them; a stop's seated waiters on the shelter bench
 - [ ] A phone (Low, walkers 20) → a few; frame rate as before
 
+## Night streets: shop windows after closing, facade lamps (PR [#2309](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2309), [#2307](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2307))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, interiors on:
+- [ ] Lausanne's centre at 22:00 (`--at 2538130,1152630 --time 22`), walking past shop units → their glass is dim, about one in three keeps a softer lit display; bars and restaurants stay fully lit
+- [ ] The same street at 18:00 (`/time set 18:00`) → every shop's glass lit as by day; at 19:00 it dims, without a flicker
+- [ ] A narrow centre street with no kerb lamps (Lausanne, Rue Centrale side streets) at 22:00 → LED arms on the facades, about 6 m up, light the gaps; none inside an arcade or a passage, none hanging over a lamp that already lights the spot
+
 ## Held faces and their head effects ([#2168](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2168), PR [#2172](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2172))
 
 A windowed client, Cartoon (then `/style ps1`), on foot, third person; for the last two a second client.
