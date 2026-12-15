@@ -33,6 +33,8 @@
     <Compile Include="..\..\src\Npc\News\FactChecker.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\NewsWriter.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\NewsPack.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Npc\News\NewsBook.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Npc\News\NewsPackStore.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillageSense.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillagePlan.cs" Link="Game\%(Filename)%(Extension)" />
 

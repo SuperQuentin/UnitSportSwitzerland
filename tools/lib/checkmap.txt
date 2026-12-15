@@ -201,6 +201,7 @@ src/BattleRoyale/BrPrefab quick  --prefabcheck --systems ui,physics,build
 src/BattleRoyale/BrStruct quick  --prefabcheck --systems ui,physics,build
 src/Loot/                quick  --lootchancecheck
 src/Loot/                quick  --shopcheck
+src/Npc/News/            quick  --newscheck
 src/Interiors/           quick  --shopcheck
 src/Interiors/           quick  --sitecheck --systems ui
 src/Loot/LootTables      quick  --sitecheck --systems ui
