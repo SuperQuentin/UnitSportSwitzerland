@@ -395,17 +395,18 @@ public static class StreetClutter
             for (int s = 0; s < 8; s++)
             {
                 float a0 = s * Mathf.Tau / 8, a1 = (s + 1) * Mathf.Tau / 8;
-                g.Beam(hub + new Vector3(0, Mathf.Sin(a0), Mathf.Cos(a0)) * r, hub + new Vector3(0, Mathf.Sin(a1), Mathf.Cos(a1)) * r, 0.035f, 0.035f, Tyre);
+                g.Beam(hub + new Vector3(0, Mathf.Sin(a0), Mathf.Cos(a0)) * r, hub + new Vector3(0, Mathf.Sin(a1), Mathf.Cos(a1)) * r, 0.04f, 0.04f, Tyre);
             }
         var bb = new Vector3(x, 0.3f, -0.02f);
         var seat = new Vector3(x, 0.82f, -0.2f);
         var head = new Vector3(x, 0.8f, 0.38f);
-        g.Beam(rear, bb, 0.03f, 0.03f, paint);
-        g.Beam(rear, seat, 0.03f, 0.03f, paint);
+        // the stays and the fork thinner than the tyres they cross, so their sides stand 1 cm inside the tyre's (#2310: 2.5 mm fought)
+        g.Beam(rear, bb, 0.02f, 0.02f, paint);
+        g.Beam(rear, seat, 0.02f, 0.02f, paint);
         g.Beam(bb, seat, 0.035f, 0.035f, paint);
         g.Beam(seat, head, 0.035f, 0.035f, paint);
         g.Beam(bb, head, 0.04f, 0.04f, paint);
-        g.Beam(head, frontHub, 0.03f, 0.03f, paint);
+        g.Beam(head, frontHub, 0.02f, 0.02f, paint);
         g.Box(seat + new Vector3(0, 0.07f, 0), new Vector3(0.1f, 0.04f, 0.24f), Tyre);
         g.Box(head + new Vector3(0, 0.12f, 0.02f), new Vector3(0.5f, 0.03f, 0.03f), Steel);
     }
@@ -474,12 +475,13 @@ public static class StreetClutter
     private static void AdPillar(VillagePieces.Geo g, int v)
     {
         g.Box(new Vector3(0, (2.5f - Sink) * 0.5f, 0), new Vector3(1.3f, 2.5f + Sink, 0.3f), CabinetDark);
-        foreach (float z in (ReadOnlySpan<float>)[-0.155f, 0.155f])
+        // posters and their band each a decal's step proud (#2310: 5 mm and 1.5 mm fought)
+        foreach (float z in (ReadOnlySpan<float>)[-0.15f - Decal, 0.15f + Decal])
         {
             var col = Posters[(v + (z > 0 ? 3 : 0)) % Posters.Length];
             g.Quad(new Vector3(-0.55f, 0.55f, z), new Vector3(0.55f, 0.55f, z), new Vector3(0.55f, 2.3f, z), new Vector3(-0.55f, 2.3f, z), col);
             var band = Posters[(v / 8 + (z > 0 ? 1 : 5)) % Posters.Length];
-            g.Quad(new Vector3(-0.55f, 1.6f, z * 1.01f), new Vector3(0.55f, 1.6f, z * 1.01f), new Vector3(0.55f, 1.85f, z * 1.01f), new Vector3(-0.55f, 1.85f, z * 1.01f), band);
+            g.Quad(new Vector3(-0.55f, 1.6f, z + MathF.Sign(z) * Decal), new Vector3(0.55f, 1.6f, z + MathF.Sign(z) * Decal), new Vector3(0.55f, 1.85f, z + MathF.Sign(z) * Decal), new Vector3(-0.55f, 1.85f, z + MathF.Sign(z) * Decal), band);
         }
         g.Solid(new Vector3(0, (2.5f - Sink) * 0.5f, 0), new Vector3(1.3f, 2.5f + Sink, 0.3f));
     }
@@ -490,9 +492,15 @@ public static class StreetClutter
         g.Box(new Vector3(0, (0.12f - Sink) * 0.5f, 0), new Vector3(0.86f, 0.12f + Sink, 0.32f), CabinetDark);
         g.Box(new Vector3(0, 0.12f + 0.55f, 0), new Vector3(0.84f, 1.1f, 0.3f), CabinetGrey);
         g.Box(new Vector3(0, 1.24f, 0), new Vector3(0.9f, 0.04f, 0.36f), CabinetDark);
-        g.Quad(new Vector3(-0.005f, 0.2f, 0.151f), new Vector3(0.005f, 0.2f, 0.151f), new Vector3(0.005f, 1.15f, 0.151f), new Vector3(-0.005f, 1.15f, 0.151f), CabinetDark);
+        g.Quad(new Vector3(-0.005f, 0.2f, 0.15f + Decal), new Vector3(0.005f, 0.2f, 0.15f + Decal), new Vector3(0.005f, 1.15f, 0.15f + Decal), new Vector3(-0.005f, 1.15f, 0.15f + Decal), CabinetDark);
         g.Solid(new Vector3(0, (1.26f - Sink) * 0.5f, 0), new Vector3(0.9f, 1.26f + Sink, 0.36f));
     }
+
+    /// <summary>
+    /// How far a painted mark (a poster, a slot, a door seam) stands off its box: 12 mm, over the 8 mm a
+    /// depth buffer can still mix up at street range (#2310: 1 mm and 5 mm fought).
+    /// </summary>
+    private const float Decal = 0.012f;
 
     /// <summary>A Swiss Post letterbox: yellow, its slot towards the walkway, on a grey post.</summary>
     private static void PostBox(VillagePieces.Geo g)
@@ -501,7 +509,7 @@ public static class StreetClutter
         g.Box(new Vector3(0, 1.1f, 0), new Vector3(0.42f, 0.52f, 0.26f), PostYellow);
         g.Box(new Vector3(0, 1.38f, 0), new Vector3(0.44f, 0.04f, 0.28f), PostYellow);
         // the slot and the posthorn on the side facing the walkway (-Z)
-        g.Quad(new Vector3(-0.13f, 1.22f, -0.131f), new Vector3(0.13f, 1.22f, -0.131f), new Vector3(0.13f, 1.25f, -0.131f), new Vector3(-0.13f, 1.25f, -0.131f), SlotBlack);
-        g.Quad(new Vector3(-0.06f, 1.0f, -0.131f), new Vector3(0.06f, 1.0f, -0.131f), new Vector3(0.06f, 1.1f, -0.131f), new Vector3(-0.06f, 1.1f, -0.131f), SlotBlack);
+        g.Quad(new Vector3(-0.13f, 1.22f, -0.13f - Decal), new Vector3(0.13f, 1.22f, -0.13f - Decal), new Vector3(0.13f, 1.25f, -0.13f - Decal), new Vector3(-0.13f, 1.25f, -0.13f - Decal), SlotBlack);
+        g.Quad(new Vector3(-0.06f, 1.0f, -0.13f - Decal), new Vector3(0.06f, 1.0f, -0.13f - Decal), new Vector3(0.06f, 1.1f, -0.13f - Decal), new Vector3(-0.06f, 1.1f, -0.13f - Decal), SlotBlack);
     }
 }
