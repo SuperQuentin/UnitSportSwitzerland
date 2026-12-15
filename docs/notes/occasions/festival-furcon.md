@@ -99,3 +99,37 @@ bands and several hits per tile. Use `InteriorValidator.Validate` as the gate li
 - Without `ropeways.json` the lines are plain gondolas: phase 1 notes it, a scratch `--pistes` run gives the cable car (not needed for the
   programme).
 - No timetabled bus in v1; the stop is only a POI. The village shop is the grocery way above.
+
+## Interfaces (phase 1)
+
+All under `src/Occasions/Festivals/Furcon/` unless named; the first four files are pure and linked into the unit tests.
+
+- `FurconBrand`: the only source of the player-visible name (`Name = "Pfotenalp"`, code id `furcon`) and the teal / rose / cream / deep
+  teal colours. `FurconLogo` draws the edelweiss-paw logo once (`Texture`, `Material`, pure `Sample(u,v)`).
+- `FestivalCatalog.Furcon.cs`: the def (`FurconId`, `FurconSchedule = 10-wed#4 .. +4`, five days, `Relocates: false`, `ClosingShow.None`,
+  site = the hotel's point, radius 200 m) and five stamp games that phase 2+ replace or fill (`meal`, `lounge`, `walk`, `show`,
+  `contest`; caps 30/20/60/40/80, token cap 400). The occasion entry (priority 8, no Atmosphere/Loot/Hunt/Hats) is in `OccasionConfig`.
+  Dates: 2026 runs 28 Oct to 1 Nov, 2027 27 to 31 Oct, both inside Halloween's window, so Halloween keeps the sky.
+- `FurconProgramme`: the table (`ProgrammeItem(Day, From, To, Activity, Place, Title, Edition)`; hours past 24 run into the next day),
+  `FurconActivity` and `FurconPlace` ids, `Day`, `Now` (latest begun first, yesterday's late items included), `Next` (crosses into
+  tomorrow), `ByKey`, `Problems`. Halloween rows (`Edition = "halloween"`) replace the plain row of the same day and activity.
+- `FurconPlaces`: lat/lon rows (hotel, hostel, station, shop), offsets from the site worked out once with `GlobalPos`, `Defaults(site)`,
+  `SquareOf`/`StationOf`/`HostelOf`, `ArchOf`, `FlagsOf` (8 flags on a 10 m ring round the square, the way through left open). Terrace,
+  pool and campfire are provisional.
+- `FurconService` (child `Furcon` of `FestivalService`, on the server, offline and on a full client): ticks the programme every second
+  from the sky hour (`Hour` overridable), `State` (`FurconState`: day, Halloween, now, next), `Changed`, `Tick()`, static `Compute`;
+  sends `TellProgramme(day, halloween, now[], next)` to adventure peers on change and on load (protocol 105). Lean and swarm clients
+  have no adventure peer slot and never get it. Place registry: `PlaceOf(place)` (registered spot, else the default),
+  `RegisterPlace(place, GlobalPos, interior)`, `UnregisterPlace`: phase 2's interiors and phase 3's terrace register here.
+- `FurconHud`: one now / next line (top left, 24,132) inside the site radius; text rebuilt only when the state changes.
+- `FurconJournal`: on the Festival tab's furcon card, "Travel to Pfotenalp" (free teleport where `Permissions.CanTeleport`, else
+  disabled with the reason) and today's programme (now green, next amber).
+- `FurconModels` (`[Showcase("Furcon")]` banner arch and logo flag) and `FurconSite` (builds them on the square while the Decorations
+  facet runs; the generic red pole ring is skipped for furcon in `FestivalOccasion.Decorate`).
+- `Landmarks` (`src/Interiors/`): several landmarks per tile, each row with its own `LandmarkBand`; `ConHotel = 14`, `ConHostel = 15`
+  appended to `BuildingType` and get generic cored interiors until phase 2 adds their recipes in the `InteriorGenerator` switch.
+- Flags: `--furcon` starts the occasion whatever the date; `--furconcheck --festival test --date 2027-10-28 --world fixture --chunks
+  fixture:flat --systems ui,physics,occasions,adventure` (quick) checks all of the above on the fixture; `FurconProgrammeTests` and
+  `LandmarkTests` are tier 0.
+- Later phases plug in as partial classes of `FurconService` (their games and RPCs), new rows in the programme table, and places
+  registered over the defaults; bots read `State` and `PlaceOf` on the server (phase 6).

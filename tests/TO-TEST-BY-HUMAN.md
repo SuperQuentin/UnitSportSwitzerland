@@ -7,6 +7,14 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Furry convention, phase 1 ([#2349](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2349), [#2342](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2342))
+
+Start with `--furcon` (or a date in the last week of October) on the X: tiles at Hasliberg Reuti; the headless check ran on the fixture only.
+- [ ] Walk round the hotel and the station square → the banner arch and the eight logo flags stand on the ground, clear of the hotel, the hostel and the cable car; say if any stands in a wall or a road.
+- [ ] Within 200 m of the hotel → the "Pfotenalp · now ..." line shows top left, does not overlap other HUD parts; it goes away further off.
+- [ ] Journal, Festival tab, by mouse, pad (D-pad to the button, A) and VR laser → "Travel to Pfotenalp" jumps to the square; online without free travel it is greyed with its reason.
+- [ ] The logo on the flags and the arch reads as an edelweiss paw at a few metres.
+
 ## Fursuit builder ([#2179](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2179), [#2178](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2178))
 
 Character menu (P on foot, or Character on the title), Fursuit tab; headless checks saw the replication and the page's screenshots, not the hands-on feel.
