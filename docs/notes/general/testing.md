@@ -238,8 +238,9 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   dir: Git Bash and WSL do not see each other's lock.
 - **Slots: the net and full tiers run side by side (#1008).**
   - The lock is `GUARD_SLOTS` directories: `unitsport-heavy.lock` is slot 0, then `.1`, `.2`. The default
-    is one slot per 14 GB of RAM, from 1 to 4 (2 on 32 GB). One per 10 GB gave 3 on 32 GB, and a full
-    run with real terrain hit the RAM floor 6 times: each job lost, then rerun alone, ~15 min (#1407).
+    is one slot per 10 GB of RAM, from 1 to 4 (3 on 32 GB). It was one per 14 GB after a full run with real
+    terrain hit the RAM floor 6 times on 3 slots (#1407); since #2305 a slot's run waits for `GUARD_NEED_MB`
+    free before launching Godot, so it went back to one per 10 GB (Dec 15 2026). Floor kills again: back to 14.
 - **A full run wastes nothing it can see coming (#1407)**:
   - A `--collidecheck` row whose targets another selected row covers, in the same world, is skipped
     ("[test] skipped …"): with every area selected the 11 runs become 3 (the two combined, `castles/`),
