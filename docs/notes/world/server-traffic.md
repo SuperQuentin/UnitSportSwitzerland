@@ -107,6 +107,16 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
 - `tools/trafficnetcheck.py` pairs the samples and checks two bars:
   - drawn against truth, moved on to the sample's time: 95 % within 0.5 m, worst 2 m;
   - A's copy against B's copy at the same instant: 95 % within 0.5 m.
+- `REAL=1` (any real region) has its own bar against the truth (#2351, `--real`): 95 % within 0.8 m, worst 7 m; the
+  peers' bar is the same. Calibrated on main on Dec 14 2026, cars against the truth:
+
+  | run | cars 95 % | cars worst | buses 95 % / worst | A vs B 95 % |
+  |---|---|---|---|---|
+  | London (Ontario P7b leaves) | 0.66 m | 5.58 m | 0.36 / 3.39 m | 0.011 m |
+  | Lausanne (B4 leaves, `TRAM_AT=2538100,1152600`) | 0.66 m | 2.91 m | none near | 0.038 m |
+
+  A client there asks for door events only once a bus or tram was drawn near; otherwise it logs that the doors were
+  skipped (no bus passed near the Lausanne spot).
 - It also prints the bytes a second each client received (payload only).
 - `BUS=1` adds the fixture's bus line and runs the clients 420 s. Every door opening and shutting a client draws must be
   within 1 s of the server's, and A's within 0.5 s of B's. The server prints each opening with its line, its trip and the
