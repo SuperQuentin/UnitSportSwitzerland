@@ -7,6 +7,8 @@ touches its topic; search with `grep -ril <word> docs/notes/tools`.
 
 ## Architecture
 
+- `areas-stage` (npc) — `--npc-areas` (#2346): neighbourhood records (figures with their level, tags, places, a model's description) into `npc_areas.tsv.gz`; `tools/npc_area_sources.py`, the rules (no number to or from the model, per-column calibration, no traits from figures), the checker, reader, numbers
+- `area-sources` (npc) — which official figures exist per neighbourhood, municipality or canton, their terms (ESTV's open), the small-number trap, what a neighbourhood is
 - `feature-clips` (general) — `tools/record-clip.sh`: one launch films a probe to a GIF (+ MP4); `RELEASE=1` stages it, `release.sh` shows it under Highlights
 - `delta-updates` — per-release `.delta` files (rsync-style binary patches, SHA-256 checked, Brotli) made by `tools/deltas.sh` from the published archives and uploaded by `release.sh`; staging + swap script; measured 8 KB vs 176 MB (#532)
 - `data-pipeline` — Data pipeline: swissALTI3D XYZ zips (`ressources/data/swiss_chunks/`, LV95/EPSG:2056, 0.5 m grid, 1 km tiles) →...

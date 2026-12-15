@@ -117,7 +117,7 @@ fire kind (famous building as itself, else a similar one close by). Helping is t
 | 1 Test Raon-1 nano: languages, turn shape, facts, speed; a fallback model if it fails | #2343 | nothing | measurement |
 | 2 Model connection, sheets, group sheets, givers get sheets | #2344 | 1 (defaults only) | 0, quick |
 | 3 Multiple-choice dialogue, server-made lines, memory, chatter, pedestrian takeover | #2345 | 2 | quick, net |
-| 4 `--npc-areas` neighbourhood stage (**in progress**: sources checked, `docs/notes/npc/area-sources.md`) | #2346 | 1 | 0 |
+| 4 `--npc-areas` neighbourhood stage (**built**, `docs/notes/npc/areas-stage.md`; the nationwide file not made yet) | #2346 | 1 | 0 |
 | 5 News service, fact checker, daily packs | #2347 | 1 | 0, net |
 | 6 Real jams and building fires as world events | #2348 | 5 | quick, net |
 

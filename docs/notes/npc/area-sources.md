@@ -28,10 +28,16 @@ stage (`npc/areas-stage`); fetched and normalised by `tools/npc_area_sources.py`
 - The structural survey's classic tables stop at canton and big city; Bildungsstand replaces it. The Regionalporträts'
   newest edition found is 2021 (data of 2019): not used.
 
+- **ESTV: no reuse terms found.** Its page, its impressum and opendata.swiss say nothing, and the admin.ch legal notice asks for written
+  consent to reproduce material. We keep one mean per municipality, not the tables; **the owner decides before the file ships**. Without it only
+  `net_income_mean` and part of the `costly` tag go.
+- The rest: opendata.swiss or BFS terms, free use with the source named (Basel's crime file CC BY 4.0); each source's line is in the file itself.
+
 ## Traps
 
 - **Small numbers are raised**: STATPOP publishes 1 and 2 as 3, STATENT 1-3 as 4. Summing hectares over-counts (9.20 M
-  residents against about 9.1 M; 5.92 M jobs against 5.5 M), so counts are rescaled to the municipality's published total, and an
+  residents with the unplaced rows), and the rule works **per column**: the age bands of a hectare add up to far more than its residents.
+  Every column is calibrated on the municipality's published value (`npc/areas-stage`), and an
   area of under 100 residents takes its shares from the municipality.
 - Hectare coordinates are the **south-west corner**; `NOLOC` rows are people without a place, put on the municipality's centre: dropped.
 - The STATENT CSV is 354 MB; its parquet is 26 MB with the same columns. The GWS grid is not used: the GWR has the buildings themselves.
