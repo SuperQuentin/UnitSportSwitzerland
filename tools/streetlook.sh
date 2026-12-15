@@ -16,8 +16,8 @@
 #   SIZE     the window (1600x900)
 #   ARGS     more game arguments
 # Heavy: about 3 min a spot, 17 spots. Runs in turns of the machine-wide guard (tools/lib/guard.sh), 6 spots a
-# turn, each launch waiting for GUARD_NEED_MB (5000 by default here) free; a launch the guard turned away (75)
-# is taken again in a new turn. A fresh, quiet user:// in <out_dir>/userdata.
+# turn, each launch waiting for GUARD_NEED_MB (5000 by default here) free; a launch the guard turned away (75) is taken
+# again in a new turn, and one it killed at the RAM floor (137) once more. A fresh, quiet user:// in <out_dir>/userdata.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 . tools/lib/guard.sh
@@ -83,6 +83,7 @@ shoot() { # name E,N yaw high: one launch; returns guard_run's code
     ${ARGS:-} --shot-queue "$q" < /dev/null
 }
 
+declare -A tried=()
 while [ ${#todo[@]} -gt 0 ]; do
   guard_lock 21600 2700 || { echo "[streetlook] no heavy-run slot"; exit 1; }
   left=()
@@ -92,7 +93,9 @@ while [ ${#todo[@]} -gt 0 ]; do
     if [ $n -ge 6 ]; then left+=("$s"); continue; fi
     shoot "$name" "$at" "$yaw" "$high"; rc=$?
     n=$((n + 1))
-    if [ $rc = 75 ]; then echo "[streetlook] $name: no RAM, again next turn"; left+=("$s"); n=6; continue; fi
+    if [ $rc = 75 ] || { [ $rc = 137 ] && [ -z "${tried[$name]:-}" ]; }; then
+      echo "[streetlook] $name: no RAM (exit $rc), again next turn"; tried[$name]=1; left+=("$s"); n=6; continue
+    fi
     [ -f "$out/$name-night.png" ] && echo "[streetlook] $name ok" || echo "[streetlook] $name: exit $rc, no night view ($out/$name.log)"
   done
   guard_unlock
@@ -101,12 +104,12 @@ done
 
 # contact sheets: one per time of day, a row per place type, each view labelled
 if command -v python >/dev/null 2>&1; then
-  printf '%s\n' "$SPOTS" | python - "$out" <<'EOF' || echo "[streetlook] no contact sheet (needs Python with Pillow)"
+  SPOTS="$SPOTS" python - "$out" <<'EOF' || echo "[streetlook] no contact sheet (needs Python with Pillow)"
 import sys, os
 from PIL import Image, ImageDraw
 out = sys.argv[1]
 rows = {}
-for line in sys.stdin:
+for line in os.environ["SPOTS"].splitlines():
     f = line.split()
     if len(f) >= 5: rows.setdefault(f[1], []).append(f[0])
 W, H = 480, 270
