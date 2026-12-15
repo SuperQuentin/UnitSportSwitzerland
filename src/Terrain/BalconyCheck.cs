@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -44,7 +45,10 @@ public partial class BalconyCheck : Node
             read++;
             // once each way to warm up, then the timed builds
             Count(tile, true, out _); Count(tile, false, out _);
-            int t0 = Count(tile, true, out double ms0), t1 = Count(tile, false, out double ms1);
+            Prof.On = CmdArgs.Has("--profile");
+            int t0 = Count(tile, true, out double ms0);
+            int t1 = Count(tile, false, out double ms1);
+            Prof.On = false;
             before += t0; after += t1; msBefore += ms0; msAfter += ms1;
             var kinds = Enumerable.Range(0, tile.Buildings.Count).Select(i => BuildingMeshBuilder.DressOf(tile, i))
                 .GroupBy(d => $"{d.Look}/{d.Style.Kind}").OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}");
@@ -78,6 +82,7 @@ public partial class BalconyCheck : Node
         }
         BuildingMeshBuilder.StreetDressOff = false;
         if (read > 0)
+            if (CmdArgs.Has("--profile")) GD.Print($"[balcony] profile, both builds summed: {Prof.Line()}; mesh hash {Hash:x16}");
             GD.Print($"[balcony] all {read} tiles: triangles {before} -> {after} (+{Pct(before, after)} %), build {msBefore:F0} -> {msAfter:F0} ms");
         GD.Print($"[balcony] RESULT: {(ok && read > 0 ? "ok" : "FAILED")}");
         GetTree().Quit(ok && read > 0 ? 0 : 1);
@@ -85,12 +90,21 @@ public partial class BalconyCheck : Node
 
     private static string Pct(long a, long b) => a > 0 ? (100.0 * (b - a) / a).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) : "-";
 
+    private static ulong Hash;
+
     private static int Count(BuildingTile tile, bool off, out double ms)
     {
         BuildingMeshBuilder.StreetDressOff = off;
         var sw = Stopwatch.StartNew();
         var mesh = BuildingMeshBuilder.Build(tile, MeshDetail.High);
         ms = sw.Elapsed.TotalMilliseconds;
+        // --profile: a hash of the mesh's positions, so a speed-up can show it drew the same thing
+        if (Prof.On && mesh != null)
+        {
+            ulong h = 14695981039346656037ul;
+            foreach (var v in mesh.Vertices) { h = (h ^ (ulong)BitConverter.SingleToInt32Bits(v.X)) * 1099511628211ul; h = (h ^ (ulong)BitConverter.SingleToInt32Bits(v.Y)) * 1099511628211ul; h = (h ^ (ulong)BitConverter.SingleToInt32Bits(v.Z)) * 1099511628211ul; }
+            Hash ^= h + (ulong)(off ? 1 : 2);
+        }
         return (mesh?.Vertices.Length ?? 0) / 3;
     }
 }

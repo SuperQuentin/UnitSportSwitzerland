@@ -484,6 +484,14 @@ public static partial class BuildingMeshBuilder
                 look = RegionalLooks.Of(place, b, roofSpans.Count > 0, seed);
                 balconyLook = RegionalLooks.BalconyLook(place, look, b, roofSpans.Count > 0);
             }
+            // a farm building's look (#2283) is drawn on a facade in metres, like a garage's: Storeys gives a barn none
+            if (look is RegionalLook.Granary or RegionalLook.Barn or RegionalLook.Rustico && storey <= 0f)
+            {
+                storey = 1f;
+                storeyCount = Math.Max(1, (int)(b.MaxY - b.MinY));
+                uv2 = new Vector2(storeyCount, 0f);
+                WallRuns(b, spireFrom, runs);
+            }
             if (look != RegionalLook.None)
             {
                 wall = ApplyAge(RegionalLooks.Wall(look, seed), b.YearBuilt).SrgbToLinear();
@@ -496,8 +504,13 @@ public static partial class BuildingMeshBuilder
             // brand's box keep their own outline.
             if (overhangs != null && roofSpans.Count > 0 && !castle && part != BuildingPart.Tower && type != BuildingType.Ikea)
             {
+                long p0 = Prof.Now;
                 cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i]);
-                AppendOverhangs(RoofOverhangs.Plan(b, bi, RegionalLooks.Reach(look) ?? RoofOverhangs.For(kind), cover), roofSpans, roof, wall, kind, overhangs);
+                long p1 = Prof.Now;
+                var strips = RoofOverhangs.Plan(b, bi, RegionalLooks.Reach(look) ?? RoofOverhangs.For(kind), cover);
+                long p2 = Prof.Now;
+                AppendOverhangs(strips, roofSpans, roof, wall, kind, overhangs);
+                Prof.Add(ref Prof.Cover, p0, p1); Prof.Add(ref Prof.Overhangs, p1, p2); Prof.Add(ref Prof.OverhangAppend, p2, Prof.Now);
             }
             // High: balconies, French rails and flower boxes by the building's era and look (#2255)
             if (overhangs != null && !StreetDressOff && storey > 0f && storeyCount >= 2 && !castle && part == BuildingPart.None
@@ -506,10 +519,17 @@ public static partial class BuildingMeshBuilder
                 var balconies = Balconies.StyleOf(b, balconyLook, roofSpans.Count > 0, seed, storeyCount);
                 if (balconies.Kind != Balconies.BalconyKind.None)
                 {
+                    long p0 = Prof.Now;
                     cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i]);
-                    AppendBalconies(PlanBalconies(b, bi, balconies, storey, storeyCount, runs, cover, doors), balconies, seed, overhangs);
+                    long p1 = Prof.Now;
+                    var planned = PlanBalconies(b, bi, balconies, storey, storeyCount, runs, cover, doors);
+                    long p2 = Prof.Now;
+                    AppendBalconies(planned, balconies, seed, overhangs);
+                    Prof.Add(ref Prof.Cover, p0, p1); Prof.Add(ref Prof.BalconyPlan, p1, p2); Prof.Add(ref Prof.BalconyAppend, p2, Prof.Now);
                 }
             }
+            // High: a Valais granary's posts and stone slabs under its log box (#2283)
+            if (overhangs != null && look == RegionalLook.Granary) AppendGranary(b, overhangs);
             // the flat roof's extent in the axis frame (along, across); most large flat roofs
             // have panels, a church never
             var across = new Vector3(-axis.Z, 0f, axis.X);
