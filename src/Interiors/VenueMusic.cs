@@ -120,8 +120,7 @@ public static class VenueMusic
     /// The language at a venue: its place on the Earth where the record has one (a region's venues carry E = N = 0 and their
     /// <see cref="VenueRecord.Geo"/>), else its E/N through <see cref="GlobalPos.FromLv95"/> (an LV95 tile's or a leaf stand-in's).
     /// </summary>
-    public static StreetLanguage LanguageOf(VenueRecord v) =>
-        PlaceRules.LanguageAt(v.Geo is { } g ? GlobalPos.FromEcef(g.ToEcef()) : GlobalPos.FromLv95(v.E, v.N, 0));
+    public static StreetLanguage LanguageOf(VenueRecord v) => PlaceRules.LanguageAt(Venues.PlaceOf(v));
 
     private static int _told;
 
