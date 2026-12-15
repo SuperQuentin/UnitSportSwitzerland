@@ -8,7 +8,8 @@
 # FILM=invasion ("Invasion, Swiss Style", docs/trailer/invasion.md, InvasionScript.cs, #866) and
 # FILM=london (London, Ontario on its cube leaves, docs/trailer/london.md, LondonScript.cs, #2294: under
 # --frame earth on LEAVES, the region folder, with CHUNKS an empty folder beside a cube_global junction;
-# defaults: the London playtest's E:/UnitSportSwitzerland/ontario/london and .../ontario/terrain_chunks).
+# defaults: the published region D:/UnitSportSwitzerland/terrain_chunks_cube/regions/london, what players get,
+# and E:/UnitSportSwitzerland/ontario/terrain_chunks).
 #
 #   tools/trailer.sh preview [shots]   play in a window, each shot with its part of the song
 #   tools/trailer.sh stills  [shots]   first, middle and last frame of each shot as PNGs (at --fixed-fps 30, as render)
@@ -82,7 +83,7 @@ located() {
 # London (#2294): its region's leaves under the Earth frame, the real sun on Toronto's day
 film=()
 if [ "$FILM" = london ]; then
-  LEAVES=${LEAVES:-E:/UnitSportSwitzerland/ontario/london}
+  LEAVES=${LEAVES:-D:/UnitSportSwitzerland/terrain_chunks_cube/regions/london}
   CHUNKS=${CHUNKS:-E:/UnitSportSwitzerland/ontario/terrain_chunks}
   film=(--frame earth --leaves "$LEAVES" --sun real --weather clear)
 fi
