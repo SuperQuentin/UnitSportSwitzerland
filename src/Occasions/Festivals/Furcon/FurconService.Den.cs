@@ -39,6 +39,9 @@ public partial class FurconService
     private bool _denWasOpen;
     private int _denNonce;
 
+    /// <summary>The number the next <see cref="AskDen"/> will carry (a caller that must remember what it sent notes it before asking: offline the answer comes back inside the call).</summary>
+    public int NextDenNonce => _denNonce + 1;
+
     /// <summary>The player tables as this peer has them (the authority's own, or what it last told).</summary>
     public DenView Den { get; private set; } = DenView.Closed;
 

@@ -1368,7 +1368,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Items.Bank.Create(this, inventory);
         var items = new Items.ItemController(inventory, origin)
         {
-            ActivePlayer = () => _onFoot && !Occasions.Festivals.Fahnen.FahnenGame.Swinging && !Occasions.Festivals.Desalpe.DesalpeGame.TakesUse && !Occasions.Festivals.Sechselaeuten.SechseGame.TakesUse && !Occasions.Festivals.Furcon.FurconInside.TakesUse ? LocalPlayer : null,
+            ActivePlayer = () => _onFoot && !Occasions.Festivals.Fahnen.FahnenGame.Swinging && !Occasions.Festivals.Desalpe.DesalpeGame.TakesUse && !Occasions.Festivals.Sechselaeuten.SechseGame.TakesUse && !Occasions.Festivals.Furcon.FurconInside.TakesUse && !Occasions.Festivals.Furcon.FurconDen.TakesUse ? LocalPlayer : null,
         };
         AddChild(items);
         _items = items;
@@ -1630,6 +1630,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             furcon.Toast = Toast;
             AddChild(new Occasions.Festivals.Furcon.FurconHud(() => LocalPlayer));
             AddChild(new Occasions.Festivals.Furcon.FurconInside(() => _onFoot ? LocalPlayer : null));
+            AddChild(new Occasions.Festivals.Furcon.FurconDen(() => _onFoot ? LocalPlayer : null, items));   // the dealers' stalls and player tables (#2342, phase 5)
             AddChild(new Occasions.Festivals.Furcon.FurconStageHud(() => LocalPlayer));   // the ballroom's contest line, results card and the puppets' subtitle (#2342, phase 4)
             if (Occasions.Festivals.Furcon.FurconCheck.Requested) AddChild(new Occasions.Festivals.Furcon.FurconCheck(items, () => LocalPlayer));
             if (Occasions.Festivals.Furcon.FurconOutsideProbe.Requested) AddChild(new Occasions.Festivals.Furcon.FurconOutsideProbe(items, () => LocalPlayer));

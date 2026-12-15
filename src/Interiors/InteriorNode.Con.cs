@@ -38,6 +38,7 @@ public partial class InteriorNode
             });
         }
         FurconStage.AddTo(node, layout);   // the ballroom's booth, light rig, spotlight, stand and speaker (#2342, phase 4)
+        FurconDenDress.AddTo(node, layout);   // the dealers' stalls and the player tables' goods (#2342, phase 5)
         AddHalloween(node, material);
     }
 
