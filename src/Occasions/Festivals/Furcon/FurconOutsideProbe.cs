@@ -37,7 +37,8 @@ public partial class FurconOutsideProbe : ChatProbe
             await Finish(0);
             return;
         }
-        await Check();
+        if (CmdArgs.Has("--furconphoto")) await Photo();
+        else await Check();
         await Finish(0);
     }
 
@@ -70,6 +71,31 @@ public partial class FurconOutsideProbe : ChatProbe
         }
         inv.Select(slot);
         return slot;
+    }
+
+    /// <summary>--furconphoto: stands on the terrace by the pool (a picture on the real tiles), the fire lit; windowed.</summary>
+    private async Task Photo()
+    {
+        if (!await Until(() => FurconService.Instance is { } s && s.Running != null && FurconSite.Instance is { Built: true }, 120)) { Fail("no convention"); return; }
+        FurconService.Instance!.Hour = () => 21.5;
+        FurconTerrace.LitOverride = true;
+        FurconTerrace? t = null;
+        if (!await Until(() => (t = FurconSite.Instance!.GetNodeOrNull<FurconTerrace>(FurconTerrace.NodeName)) is { Settled: true }, 60)) { Fail("no terrace"); return; }
+        await Seconds(3);
+        var me = Me!;
+        var gr = GetParent<ClientWorld>().GroundForChecks!;
+        foreach (var (qx, qy) in new[] { (0.0, 0.0), (-8.0, -3.0), (8.0, 4.0), (4.0, 0.0), (2.0, -11.5) })
+        {
+            var w = t!.ToGlobal(FurconTerrace.P(qx, qy, 0));
+            GD.Print($"{Log} ground at local ({qx},{qy}): {(gr.TryGetHeight(w, out float gh) ? gh.ToString("F2") : "none")}, terrace y {t.GlobalPosition.Y:F2}, top {t.Top:F2}");
+        }
+        double lx = CmdDouble("--px", -3), ly = CmdDouble("--py", -5);
+        me.GlobalPosition = t!.ToGlobal(FurconTerrace.P(lx, ly, t.Top + 0.5));
+        me.Velocity = Vector3.Zero;
+        me.LookYaw = (float)CmdDouble("--pyaw", 0);
+        me.LookPitch = (float)CmdDouble("--ppitch", -0.15);
+        await Seconds(4);
+        GD.Print($"{Log} shot {Shot(CmdArgs.Value("--pname") ?? "terrace")}");
     }
 
     private async Task Check()
