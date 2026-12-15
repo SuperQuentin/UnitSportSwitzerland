@@ -36,6 +36,7 @@ public partial class FurconInsideProbe : Node
 
     public override void _Ready()
     {
+        FurconBots.Cap = 0;   // the convention's own checks run without the crowd (its bots have their own: --furconbots)
         foreach (var c in Cases) Plan(c);
         GD.Print($"[furconinside] RESULT: {(_ok ? "ok" : "FAILED")}");
         GetTree().Quit(_ok ? 0 : 1);

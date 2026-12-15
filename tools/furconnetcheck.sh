@@ -13,7 +13,7 @@ CLIENT="--systems network,physics,ui,occasions,adventure $DATE"
 RESULT=ok
 
 : > "$OUT/furconnet_A.log"
-tc_server 600 120 "$OUT/furconnet_server.log" --server --port $PORT $WORLD --systems network,adventure,occasions,sky $DATE
+tc_server 600 120 "$OUT/furconnet_server.log" --server --port $PORT $WORLD --systems network,adventure,occasions,sky $DATE --nofurconbots
 A_UD="$OUT/userdata_furconnet_A"; rm -rf "$A_UD"; mkdir -p "$A_UD"
 ( tc_userdata "$A_UD"; tc_client 480 "$OUT/furconnet_A.log" --connect 127.0.0.1:$PORT --name Tom $WORLD $CLIENT --furconnet suit )
 tc_stop

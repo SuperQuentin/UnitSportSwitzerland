@@ -32,6 +32,7 @@ public partial class FurconCheck : ChatProbe
 
     public override async void _Ready()
     {
+        FurconBots.Cap = 0;   // the convention's own checks run without the crowd (its bots have their own: --furconbots)
         Bank.Scratch = true;
         await Until(() => GetViewport().GetCamera3D() != null, 60);
         if (Me == null) GetParent<ClientWorld>().ToggleMode();

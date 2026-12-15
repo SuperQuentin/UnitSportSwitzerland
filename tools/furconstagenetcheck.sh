@@ -14,7 +14,7 @@ scene() {
   local name=$1 date=$2 hour=$3 ready=$4 port=$5
   local DATE="--date $date --festival test --festivalhour $hour"
   local CLIENT="--systems network,physics,ui,occasions,adventure $DATE"
-  tc_server 600 120 "$OUT/furconstage_${name}_server.log" --server --port $port $WORLD --systems network,adventure,occasions,sky $DATE --furconstageroom
+  tc_server 600 120 "$OUT/furconstage_${name}_server.log" --server --port $port $WORLD --systems network,adventure,occasions,sky $DATE --furconstageroom --nofurconbots
   local A_UD="$OUT/userdata_furconstage_${name}_A"; rm -rf "$A_UD"; mkdir -p "$A_UD"
   local B_UD="$OUT/userdata_furconstage_${name}_B"; rm -rf "$B_UD"; mkdir -p "$B_UD"
   ( tc_userdata "$A_UD"; tc_client 480 "$OUT/furconstage_${name}_A.log" --connect 127.0.0.1:$port --name Dancer --furconstagenet A --stagescene $name $WORLD $CLIENT ) &
