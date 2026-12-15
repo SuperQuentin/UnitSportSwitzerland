@@ -1055,6 +1055,10 @@ public static class BuildingFootprint
     /// <summary>How far inside the plan box's edge a unit's street wall may stand, m (#2386): a crooked facade's recess.</summary>
     public const float UnitRecess = 6f;
 
+    /// <summary>How far a unit's door slides along its wall off a door already there (#2386): steps, each side, and the step, m.</summary>
+    private const int UnitSlides = 6;
+    private const float UnitSlideStep = 0.6f;
+
     /// <summary>A unit's own street door (#1292): a shop door, man-sized.</summary>
     public const float UnitDoorWidth = 1.2f;
 
@@ -1107,7 +1111,10 @@ public static class BuildingFootprint
             // never on a courtyard the roof closes round (#1304): no street there, no room planned on that wall
             if (covered(xz) || courtyard(xz, c.Normal)) { refused = "covered or courtyard"; return null; }
             float ground = groundAt(xz), baseY = SillBase(b, ground);
-            if (ground < b.MinY - 0.6f || ground > b.MaxY - h - 0.3f || eave - baseY - DoorUnderEave < h) { refused = "ground or eave"; return null; }
+            // a sloped street (#2386): the door stands on the ground floor's sill and takes a stoop down to the walk, as a main
+            // door does (MaxStoopSteps x MaxStoopRise); only a bigger drop, or a sill buried in the hill, is refused
+            if (baseY - ground > MaxStoopDrop + 1e-3f) { refused = $"drop {baseY - ground:F1} m to the walk"; return null; }
+            if (ground > b.MaxY - h - 0.3f || eave - baseY - DoorUnderEave < h) { refused = "buried or under the eave"; return null; }
             span = Math.Min(span, 2 * Math.Min(s - c.S0, c.S1 - s) - 0.2f);
             // the glass stops short of every other door on the wall: a front never runs over the lobby's door
             foreach (var q in placed)
@@ -1172,9 +1179,17 @@ public static class BuildingFootprint
                 bool done = false;
                 foreach (var (c, s, lo, hi, _) in options.OrderByDescending(o => o.Rank))
                 {
-                    float at = Mathf.Clamp(s, lo + UnitDoorWidth / 2 + 0.3f, hi - UnitDoorWidth / 2 - 0.3f);
-                    // the front fills the unit's street wall either side of its door, the door kept in its middle bay
-                    if (At(c, at, 2 * Math.Min(at - lo, hi - at) - 0.4f) is { } d) { Add(d); done = true; break; }
+                    float min = lo + UnitDoorWidth / 2 + 0.3f, max = hi - UnitDoorWidth / 2 - 0.3f;
+                    float mid = Mathf.Clamp(s, min, max);
+                    // the front fills the unit's street wall either side of its door, the door kept in its middle bay; where the
+                    // lobby's door or a neighbour's stands there, the door slides along the unit's wall, nearest first (#2386)
+                    for (int k = 0; !done && k <= 2 * UnitSlides; k++)
+                    {
+                        float at = mid + (k % 2 == 1 ? 1 : -1) * ((k + 1) / 2) * UnitSlideStep;
+                        if (at < min - 1e-3f || at > max + 1e-3f) continue;
+                        if (At(c, at, 2 * Math.Min(at - lo, hi - at) - 0.4f) is { } d) { Add(d); done = true; }
+                    }
+                    if (done) break;
                 }
                 if (!done && StreetShops.Why != null) { tally[options.Count == 0 ? 3 : 4]++; if (options.Count > 0) refusals.Add(refused ?? "?"); }
             }
