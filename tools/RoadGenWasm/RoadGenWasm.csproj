@@ -37,6 +37,7 @@
          built-in cantons (a design brings its own zones). The libraries' ILLink.Substitutions.xml drop them when trimmed. -->
     <RuntimeHostConfigurationOption Include="UnitSport.Terrain.Format.Egm2008.IsSupported" Value="false" Trim="true" />
     <RuntimeHostConfigurationOption Include="UnitSport.Tools.RoadGen.EmbeddedCantons.IsSupported" Value="false" Trim="true" />
+    <RuntimeHostConfigurationOption Include="UnitSport.Tools.RoadGen.EmbeddedPlaces.IsSupported" Value="false" Trim="true" />
   </ItemGroup>
 
 </Project>
