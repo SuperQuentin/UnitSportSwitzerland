@@ -216,8 +216,10 @@ public static class LondonScript
         [
             // Adelaide at Kipps from across the junction: the T has no west leg, so the camera stands on Adelaide's west
             // sidewalk, 3 m up and clear of the signal poles, looking east into the mouth of Kipps Lane (the T's east leg)
-            new(0, Kipps.Ahead(GridW, 15).Ahead(GridS, 6).Up(3f), Kipps.Ahead(GridE, 11).Ahead(GridN, 4).Up(1f), 30),
-            new(3.9, Kipps.Ahead(GridW, 15).Ahead(GridS, 4).Up(3f), Kipps.Ahead(GridE, 10).Ahead(GridN, 6).Up(1f), 30),
+            // on a long lens (12°): at 30° the waiting car was a 60 px figure beyond Adelaide's lanes; the cross traffic passes
+            // big in the foreground, the turning car leaves by the frame's left
+            new(0, Kipps.Ahead(GridW, 15).Ahead(GridS, 6).Up(3f), Kipps.Ahead(GridE, 13.7f).Ahead(GridN, 2.8f).Up(1f), 12),
+            new(3.9, Kipps.Ahead(GridW, 15).Ahead(GridS, 4).Up(3f), Kipps.Ahead(GridE, 13.7f).Ahead(GridN, 4.8f).Up(1f), 12),
         ]) with
         {
             Supers = [new(0.3, 3.3, "RIGHT ON RED")],
@@ -236,11 +238,11 @@ public static class LondonScript
         Make(9, "All-way stop", 19, 2, 12.5,
         [
             // Waterloo at Grosvenor, Old North (OSM: highway=stop, stop=all on the node; crosswalks 10 m out on every leg).
-            // From the southbound lane of the south leg, 1.5 m up, on a long lens: the northbound STOP + ALL-WAY sign on
-            // the east boulevard (about 11 m south and 8 m east of the node) a third in from the frame's right, 18 m off,
-            // and the car at its line on the left of it
-            new(0, OldNorth.Ahead(GridS, 26).Ahead(GridW, 1.75f).Up(1.5f), OldNorth.Ahead(GridS, 8.2f).Ahead(GridE, 7.3f).Up(1.6f), 24),
-            new(3.9, OldNorth.Ahead(GridS, 24.5f).Ahead(GridW, 1.75f).Up(1.5f), OldNorth.Ahead(GridS, 7.5f).Ahead(GridE, 7.3f).Up(1.6f), 24),
+            // From the west sidewalk of the south leg on a long lens (20°), aimed from the stills (the sign stood 28° right of
+            // the old aim at 36°): the northbound STOP + ALL-WAY sign a third in from the frame's right, the car at its line
+            // left of it
+            new(0, OldNorth.Ahead(GridS, 28).Ahead(GridW, 6).Up(1.6f), OldNorth.Ahead(GridS, 2.7f).Ahead(GridE, 10.1f).Up(2f), 20),
+            new(3.9, OldNorth.Ahead(GridS, 26).Ahead(GridW, 6).Up(1.6f), OldNorth.Ahead(GridS, 0.7f).Ahead(GridE, 10.1f).Up(2f), 20),
         ]) with
         {
             Supers = [new(0.3, 3.3, "ALL-WAY STOP · OLD NORTH · 12:30")],
