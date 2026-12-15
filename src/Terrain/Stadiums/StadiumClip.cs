@@ -118,15 +118,26 @@ public static class StadiumClip
         return false;
     }
 
-    /// <summary>The tile's trees without those inside a stadium (the bowl stands on mapped ground); the same list when none is.</summary>
+    /// <summary>
+    /// The tile's trees without those inside a stadium (the bowl stands on mapped ground) or inside a real shooting range's clearing
+    /// (<see cref="ShootingRange.RangeClearing"/>, #2407: the butt, the line of fire and the apron); the same list when none is.
+    /// </summary>
     public static List<TreeInstance>? Trees(TileId id, List<TreeInstance>? trees)
     {
-        if (trees == null || !Lv95.Any(o => id.Touches(o.E0 + o.Min.X, o.N0 + o.Min.Y, o.E0 + o.Max.X, o.N0 + o.Max.Y))) return trees;
-        trees.RemoveAll(t =>
-        {
-            var (e, n) = id.Global(t.X, t.Z);
-            return InsideAny(e, n);
-        });
+        if (trees == null) return trees;
+        if (Lv95.Any(o => id.Touches(o.E0 + o.Min.X, o.N0 + o.Min.Y, o.E0 + o.Max.X, o.N0 + o.Max.Y)))
+            trees.RemoveAll(t =>
+            {
+                var (e, n) = id.Global(t.X, t.Z);
+                return InsideAny(e, n);
+            });
+        var ranges = ShootingRange.RangeClearing.Zones.Where(z => id.Touches(z.Box.MinE, z.Box.MinN, z.Box.MaxE, z.Box.MaxN)).ToList();
+        if (ranges.Count > 0)
+            trees.RemoveAll(t =>
+            {
+                var (e, n) = id.Global(t.X, t.Z);
+                return ranges.Any(z => z.Contains(e, n));
+            });
         return trees;
     }
 

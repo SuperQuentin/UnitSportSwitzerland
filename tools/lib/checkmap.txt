@@ -1542,3 +1542,5 @@ src/World/Traffic.RedTurnHint      full  tools/ontario-course.sh
 tools/traffic-web/src/sim/turns    full  tools/ontario-course.sh
 tools/RoadGen/Design/examples/ontario-junctions full tools/ontario-course.sh
 src/Core/RegionTravelCheck full  --regiontravelcheck London
+src/ShootingRange/         quick  --rangecheck --world fixture --chunks fixture:flat --at 2599950,1200500 --origin 2599950,1200500
+src/Terrain/Stadiums/StadiumClip quick --rangecheck --world fixture --chunks fixture:flat --at 2599950,1200500 --origin 2599950,1200500

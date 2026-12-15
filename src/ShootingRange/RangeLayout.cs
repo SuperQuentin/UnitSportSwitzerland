@@ -183,6 +183,19 @@ public sealed class RangeLayout
         return z ? a.Z + (b.Z - a.Z) * t : a.Y + (b.Y - a.Y) * t;
     }
 
+    /// <summary>
+    /// The ground the table gives at a point of the range (X along, Z toward the shooters), Y in the range frame: the target line's heights along it, falling or rising
+    /// straight to the firing line's at its Z; level behind the targets and beyond the firing line. What the builders stand on where the world has no ground (a model viewer, a tile not loaded yet).
+    /// </summary>
+    public double TableGround(double x, double z)
+    {
+        double y0 = Lerp(TargetA, TargetB, x);
+        if (FiringLine is not { } f || z <= 0) return y0;
+        double zf = Lerp(f.A, f.B, x, z: true);
+        double t = zf < 1e-6 ? 0 : Math.Clamp(z / zf, 0, 1);
+        return y0 + (Lerp(f.A, f.B, x) - y0) * t;
+    }
+
     /// <summary>A point of the range's frame on the Earth.</summary>
     public EcefPos ToEcef(RangePoint p) =>
         _frame.ToEcef(p.X * _x.E + p.Z * _z.E, p.Y, -(p.X * _x.N + p.Z * _z.N));

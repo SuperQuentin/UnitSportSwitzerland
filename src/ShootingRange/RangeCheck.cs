@@ -1,0 +1,230 @@
+using System.Diagnostics;
+using Godot;
+using UnitSport.Core;
+using UnitSport.Terrain;
+using UnitSport.Terrain.Format;
+
+namespace UnitSport.ShootingRange;
+
+/// <summary>
+/// <c>--rangecheck --world fixture --chunks fixture:flat --at 2599950,1200500</c> (#2407, stage 2): the layout of all 2,883 real rows (lanes, facing,
+/// firing points), scores at known offsets, every row's two ends built within a triangle and time budget with their numbers facing the shooters,
+/// then placement on the flat fixture: a made-up range whose target end and firing end lie on the two tiles on either side of E 2600000 (the start is
+/// 50 m west of it) is built once, each end by its own tile, on the world's ground rather than the table's, with collision. RESULT ok or FAILED.
+/// </summary>
+public partial class RangeCheck : Node3D
+{
+    public static bool Requested() => CmdArgs.Has("--rangecheck");
+
+    private const double TimeoutS = 90;
+
+    private readonly IWorldGround _ground;
+    private readonly WorldOrigin _origin;
+    private readonly List<string> _faults = new();
+    private readonly HashSet<GroundTile> _furnished = new();
+    private ulong _startMs;
+    private int _phase;
+    private ShootingRangeRecord _made = null!;
+
+    public RangeCheck(IWorldGround ground, WorldOrigin origin)
+    {
+        _ground = ground;
+        _origin = origin;
+    }
+
+    private void Log(string s) => GD.Print("[rangecheck] " + s);
+
+    private void Expect(bool ok, string what)
+    {
+        Log($"{(ok ? "ok  " : "FAIL")} {what}");
+        if (!ok) _faults.Add(what);
+    }
+
+    public override void _Ready()
+    {
+        _startMs = Time.GetTicksMsec();
+        Layouts();
+        Scores();
+        Builds();
+        // the made-up range, before the tiles are furnished: the placement asks the source as each tile comes
+        var a = ShootingPoint.FromLv95(2599960, 1200490, 500);
+        var b = ShootingPoint.FromLv95(2599960, 1200506, 500);
+        _made = new ShootingRangeRecord("{rangecheck-made}", a, b, 100, ShootingSide.Right,
+            ShootingPoint.FromLv95(2600060, 1200490, 503), ShootingPoint.FromLv95(2600060, 1200506, 503), "{rangecheck-made}", ShootingConfidence.Mapped, "", "");
+        RangePlacement.Source = (p, r) => ShootingRanges.Near(p, r).Concat(
+            ShootingRanges.Distance(p, _made.TargetA, _made.TargetB) <= r || ShootingRanges.Distance(p, _made.FiringA!.Value, _made.FiringB!.Value) <= r ? [_made] : []).ToList();
+        _ground.TileFurnished += OnFurnished;
+        var (e, n) = SpawnPoint.ParseTarget();
+        Position = _origin.ToWorld(e, n, 0);
+        _ground.AddAnchor(this, collision: true);
+    }
+
+    public override void _ExitTree()
+    {
+        _ground.TileFurnished -= OnFurnished;
+        _ground.RemoveAnchor(this);
+    }
+
+    private void OnFurnished(GroundTile tile, ChunkNode node, Interiors.DoorSpot[] doors) => _furnished.Add(tile);
+
+    // ---- layouts ----------------------------------------------------------------------------------------------------------------
+
+    private void Layouts()
+    {
+        var rows = ShootingRanges.List;
+        Expect(rows.Count is >= 2800 and <= 3000, $"{rows.Count} rows");
+        var lanesBy = new SortedDictionary<int, List<int>>();
+        int bothSides = 0, inferred = 0, unresolved = 0, bad = 0, noLane = 0;
+        var sw = Stopwatch.StartNew();
+        foreach (var r in rows)
+        {
+            var l = RangeLayout.Of(r);
+            if (l.Lanes.Count == 0) noLane++;
+            bool finite = l.Lanes.All(x => double.IsFinite(x.Target.X) && double.IsFinite(x.Target.Y) && (x.Firing is not { } f || double.IsFinite(f.Y) && double.IsFinite(f.Z)));
+            if (!finite) bad++;
+            if (r.FiringA == null)
+            {
+                unresolved++;
+                if (l.Lanes.Any(x => x.Firing != null)) bad++;
+                if (l.BothSides) bothSides++;
+                if (l.Inferred) inferred++;
+            }
+            else
+            {
+                if (l.Lanes.Any(x => x.Firing == null)) bad++;
+                // the shooters lie on the facing side of their face, outside the facade by the setback
+                if (l.Lanes.Any(x => x.Firing!.Value.Z < 1 || Math.Abs(x.Firing!.Value.Z - (r.DistanceM - RangeLayout.SetbackM)) > 2.5)) bad++;
+            }
+            if (!lanesBy.TryGetValue(r.DistanceM, out var list)) lanesBy[r.DistanceM] = list = new List<int>();
+            list.Add(l.Lanes.Count);
+        }
+        Expect(noLane == 0 && bad == 0, $"every row lays out ({noLane} with no lane, {bad} inconsistent) in {sw.ElapsedMilliseconds} ms");
+        Expect(unresolved == rows.Count(r => r.FiringA == null), $"{unresolved} unresolved rows: no firing points; {inferred} face as a sibling does, {bothSides} on both sides");
+        foreach (var (dist, list) in lanesBy.Where(kv => kv.Value.Count >= 5))
+        {
+            list.Sort();
+            Log($"lanes at {dist} m: {list.Count} rows, min {list[0]}, median {list[list.Count / 2]}, max {list[^1]}");
+        }
+    }
+
+    private void Scores()
+    {
+        var f = TargetFace.Of(TargetType.Rifle300);
+        Expect(f.Score(0) == 10 && f.Score(0.0501) == 9 && f.Score(0.4999) == 1 && f.Score(0.5001) == 0, "300 m rifle face scores at the ring edges");
+        Expect(f.Score(0.054, TargetFace.Calibre300) == 10 && f.Score(0.0561, TargetFace.Calibre300) == 9, "a hole touching the ring line scores the higher ring");
+        var p = TargetFace.Of(TargetType.Pistol);
+        Expect(p.Score(0.025) == 10 && p.Score(0.0251) == 9 && p.Score(0.125) == 6 && p.Score(0.1251) == 5 && p.Score(0.25) == 1 && p.Score(0.2501) == 0, "pistol face scores at the ring edges");
+        Expect(Math.Abs(TargetFace.Of(TargetType.Rifle50).RingRadii[9] * 2 - 0.1544) < 1e-9, "50 m rifle face: 1 ring 154.4 mm");
+    }
+
+    // ---- the models ---------------------------------------------------------------------------------------------------------------
+
+    private void Builds()
+    {
+        var material = RangeScenery.NewMaterial();
+        var sw = Stopwatch.StartNew();
+        double worstMs = 0, totalMs = 0;
+        int overT = 0, overF = 0; double perLaneT = 0, perLaneF = 0; int maxTargets = 0, maxFiring = 0, builds = 0, mirrored = 0, noNumber = 0, bothFaced = 0;
+        string worstRow = "";
+        foreach (var r in ShootingRanges.List)
+        {
+            var l = RangeLayout.Of(r);
+            var t0 = Stopwatch.StartNew();
+            var targets = RangeScenery.Targets(l, l.TableGround, material);
+            var firing = RangeScenery.Firing(l, l.TableGround, material);
+            double ms = t0.Elapsed.TotalMilliseconds;
+            totalMs += ms;
+            builds++;
+            if (ms > worstMs) (worstMs, worstRow) = (ms, $"{r.Id} ({r.DistanceM} m, {l.Lanes.Count} lanes)");
+            maxTargets = Math.Max(maxTargets, targets.Triangles);
+            maxFiring = Math.Max(maxFiring, firing.Triangles);
+            perLaneT = Math.Max(perLaneT, (double)targets.Triangles / l.Lanes.Count);
+            perLaneF = Math.Max(perLaneF, (double)firing.Triangles / l.Lanes.Count);
+            if (targets.Triangles > 1000 * l.Lanes.Count + 500) overT++;
+            if (firing.Triangles > 100 * l.Lanes.Count + 300) overF++;
+            // numbers: one label per lane reading from +Z (front toward the shooters), a second turned half round on a two-sided frame
+            var labels = targets.Root.GetChildren().OfType<Label3D>().ToList();
+            int expected = l.Lanes.Count * (l.BothSides ? 2 : 1);
+            if (labels.Count != expected) noNumber++;
+            foreach (var lb in labels)
+            {
+                bool front = lb.Transform.Basis.Z.Z > 0.99f;
+                if (!front && !(l.BothSides && lb.Transform.Basis.Z.Z < -0.99f)) mirrored++;
+            }
+            if (l.BothSides) bothFaced++;
+            foreach (var lb in firing.Root.GetChildren().OfType<Label3D>())
+                if (lb.Transform.Basis.Z.Z < 0.99f) mirrored++;
+            targets.Root.Free();
+            firing.Root.Free();
+        }
+        Expect(mirrored == 0 && noNumber == 0, $"lane numbers read from the shooters' side on all {builds} rows ({noNumber} rows with the wrong label count, {mirrored} labels turned the wrong way)");
+        Expect(overT == 0 && overF == 0, $"triangle budget (targets 1000 a lane + 500, firing 100 a lane + 300): {overT} + {overF} rows over; largest end {maxTargets} / {maxFiring}, worst per lane {perLaneT:F0} / {perLaneF:F0}");
+        Log($"all {builds} rows built in {sw.ElapsedMilliseconds} ms, mean {totalMs / builds:F2} ms a row, worst {worstMs:F1} ms ({worstRow}); {bothFaced} two-sided");
+    }
+
+    // ---- placement -----------------------------------------------------------------------------------------------------------------
+
+    public override void _Process(double delta)
+    {
+        if (_phase == 2) return;
+        double t = (Time.GetTicksMsec() - _startMs) / 1000.0;
+        var l = RangeLayout.Of(_made);
+        var origin = _ground.Origin!;
+        var tTile = _ground.TileAt(origin.Frame.FromEcef(l.TargetMiddle));
+        var fTile = _ground.TileAt(origin.Frame.FromEcef(l.ToEcef(new RangePoint(0, 0, (l.FiringLine!.Value.A.Z + l.FiringLine.Value.B.Z) / 2))));
+        bool ready = _furnished.Contains(tTile) && _furnished.Contains(fTile) && RangePlacement.Placed.Count(p => p.Row == _made.Id) >= 2;
+        if (!ready)
+        {
+            if (t > TimeoutS) Fail($"the two tiles were never furnished and built in {TimeoutS} s (furnished {_furnished.Count}; ends built {RangePlacement.Placed.Count(p => p.Row == _made.Id)})");
+            return;
+        }
+        if (_phase == 0) { _phase = 1; return; }   // a frame for the queued frees
+        _phase = 2;
+        Log($"the ends lie on tiles {tTile} and {fTile} (the flat fixture is one leaf, so the two-tile split is not exercised here)");
+        var mine = RangePlacement.Placed.Where(p => p.Row == _made.Id).ToList();
+        Expect(mine.Count == 2 && mine.Count(p => p.TargetEnd) == 1 && mine.Count(p => !p.TargetEnd) == 1, $"each end built exactly once ({mine.Count} builds)");
+        Expect(mine.Single(p => p.TargetEnd).Tile == tTile && mine.Single(p => !p.TargetEnd).Tile == fTile, "each end on its own tile");
+        var targets = GetTree().Root.FindChildren($"{_made.Id}-targets", "Node3D", true, false);
+        var firing = GetTree().Root.FindChildren($"{_made.Id}-firing", "Node3D", true, false);
+        Expect(targets.Count == 1 && firing.Count == 1, $"one node per end in the tree ({targets.Count} target, {firing.Count} firing)");
+        foreach (var p in mine)
+            Log($"{(p.TargetEnd ? "targets" : "firing")}: {p.Ms:F2} ms, {p.Triangles} triangles, ground off the table by up to {p.MaxHeightDiffM:F1} m, {p.LanesOnTable} queries on the table");
+        Expect(mine.All(p => p.Ms < 5), $"an end builds in under 5 ms on the main thread ({mine.Max(p => p.Ms):F2} ms)");
+        if (targets.Count == 1)
+        {
+            var root = (Node3D)targets[0];
+            var mesh = root.GetNode<MeshInstance3D>("Structure");
+            var box = mesh.GlobalTransform * mesh.GetAabb();
+            var lane = l.Lanes[0];
+            var at = origin.Frame.FromEcef(l.ToEcef(new RangePoint(lane.Target.X, 0, 0)));
+            Expect(_ground.TryGetHeight(at, out float g), "the world's ground under the first lane's target");
+            // the posts reach 0.4 m under the ground the world gives, not under the table's (500 m on a fixture at a few metres)
+            Expect(Math.Abs(box.Position.Y - (g - 0.4f)) < 0.15f, $"parts stand on the world's ground: lowest point {box.Position.Y:F2} against ground {g:F2} - 0.4");
+            var body = root.GetNodeOrNull<StaticBody3D>("Solid");
+            Expect(body != null && body.CollisionLayer == World.TreeColliders.Layer && body.GetChildCount() >= 2 * l.Lanes.Count, $"solid parts have collision on the trees' layer ({body?.GetChildCount()} shapes)");
+            Expect(root.GetChildren().OfType<Label3D>().Count() == l.Lanes.Count, "a number per lane");
+        }
+        if (firing.Count == 1)
+        {
+            var root = (Node3D)firing[0];
+            Expect(root.GetNodeOrNull<StaticBody3D>("Solid") != null, "firing end has solid posts and tables");
+            Expect(root.GetNodeOrNull<MeshInstance3D>("Flag") != null, "a flag on the firing end");
+        }
+        // trees: the seam clears the made-up range's line of fire and the butt
+        var zone = RangeClearing.Of(_made);
+        Expect(zone.Contains(2600000, 1200498) && zone.Contains(2599956, 1200498) && !zone.Contains(2599940, 1200498) && !zone.Contains(2600000, 1200530), "the clearing covers the line of fire and the butt, not the ground round it");
+        Finish();
+    }
+
+    private void Fail(string why)
+    {
+        _faults.Add(why);
+        Finish();
+    }
+
+    private void Finish()
+    {
+        GD.Print(_faults.Count == 0 ? "[rangecheck] RESULT: ok" : $"[rangecheck] RESULT: FAILED ({_faults.Count}): {string.Join("; ", _faults.Take(5))}");
+        GetTree().Quit(_faults.Count == 0 ? 0 : 1);
+    }
+}

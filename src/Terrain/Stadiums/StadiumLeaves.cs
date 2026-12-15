@@ -241,5 +241,15 @@ public sealed class StadiumLeaves
 
             bool In(TreeInstance t) => t.X >= min.X && t.X <= max.X && t.Z >= min.Y && t.Z <= max.Y && StadiumClip.Inside(outline, new Vector2(t.X, t.Z));
         }
+        // a real shooting range's clearing (#2407): the butt, the line of fire and the apron, in the anchor frame
+        if (leaf.Trees is { Count: > 0 } standing)
+        {
+            var frame = leaf.Key.Anchor;
+            var zones = ShootingRange.RangeClearing.Near(frame.Origin, 600)
+                .Select(z => z.Corners.Select(c => { var q = frame.ToLocal(c); return new Vector2((float)q.X, (float)q.Z); }).ToArray()).ToList();
+            if (zones.Count > 0 && standing.Any(Cleared)) leaf.Trees = standing.Where(t => !Cleared(t)).ToList();
+
+            bool Cleared(TreeInstance t) => zones.Any(z => StadiumClip.Inside(z, new Vector2(t.X, t.Z)));
+        }
     }
 }
