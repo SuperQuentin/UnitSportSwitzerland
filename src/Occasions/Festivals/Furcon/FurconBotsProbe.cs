@@ -316,6 +316,7 @@ public partial class FurconBotsProbe : ChatProbe
             me.Velocity = Vector3.Zero;
             me.LookYaw = Mathf.Atan2(-aim.X, -aim.Z);
             me.LookPitch = Mathf.Atan2(aim.Y, new Vector2(aim.X, aim.Z).Length());
+            if (CmdArgs.Has("--pnoveil") && holder.FindChild("PartyVeil", true, false) is Node3D veil) veil.Visible = false;   // a brighter picture: the film is only the game's dimming
             await Seconds(0.12);
             GD.Print($"{Log} shot {Shot("ballroom")}");
         }
