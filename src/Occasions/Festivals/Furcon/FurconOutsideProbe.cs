@@ -132,6 +132,7 @@ public partial class FurconOutsideProbe : ChatProbe
         Expect(await Until(() => (terrace = FurconSite.Instance!.GetNodeOrNull<FurconTerrace>(FurconTerrace.NodeName)) is { Settled: true }, 15), "the terrace stands and has read its ground");
         terrace = FurconSite.Instance!.GetNode<FurconTerrace>(FurconTerrace.NodeName);
         Expect(terrace.Top > 0.1f, $"its deck is lifted over the ground ({terrace.Top:F2} m)");
+        Expect(await Until(() => FurconSite.Instance is { } st && st.OnGround == st.Pieces, 20), $"the arch, the flags and the terrace stand on the ground ({FurconSite.Instance?.OnGround}/{FurconSite.Instance?.Pieces})");
         Expect(svc.PlaceOf(FurconPlace.Pool) is { } pp && pp.At.HorizontalDistanceTo(site.Pos.Moved(TerraceLayout.ToOffset(TerraceLayout.PoolX, 0).East, TerraceLayout.ToOffset(TerraceLayout.PoolX, 0).North)) < 3, $"the pool place is the tub's ({svc.PlaceOf(FurconPlace.Pool)?.At.HorizontalDistanceTo(site.Pos):F1} m from the site)");
 
         // ---- the pool's water is water --------------------------------------------------------------------------
