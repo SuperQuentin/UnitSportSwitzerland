@@ -317,7 +317,8 @@ public partial class AdventureService : Node
         : Occasions.Festivals.Desalpe.DesalpeCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/desalpecheck")
         : Occasions.Festivals.Zibelemaerit.ZibeleCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/zibelecheck")
         : Occasions.Festivals.MontreuxJazz.JazzCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/montreuxcheck")
-        : Occasions.Festivals.Furcon.FurconCheck.Requested || Occasions.Festivals.Furcon.FurconOutsideProbe.Requested || Occasions.Festivals.Furcon.FurconStageProbe.Requested || Occasions.Festivals.Furcon.FurconDealersProbe.Requested ? ProjectSettings.GlobalizePath("res://test_output/furconcheck")
+        : Occasions.Festivals.Furcon.FurconCheck.Requested || Occasions.Festivals.Furcon.FurconOutsideProbe.Requested || Occasions.Festivals.Furcon.FurconStageProbe.Requested ? ProjectSettings.GlobalizePath("res://test_output/furconcheck")
+        : Occasions.Festivals.Furcon.FurconDealersProbe.Requested ? ProjectSettings.GlobalizePath("res://test_output/furcondealerscheck")   // its own: it spends and grants Batzen while the other Furcon checks run beside it
         : Occasions.Festivals.Escalade.EscaladeCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/escaladecheck")
         : Occasions.Festivals.Fasnacht.FasnachtCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/fasnachtcheck")
         : Occasions.Festivals.August1.August1Check.Requested ? ProjectSettings.GlobalizePath("res://test_output/august1check")
