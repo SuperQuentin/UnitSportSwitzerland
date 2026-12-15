@@ -159,7 +159,7 @@ public sealed class LocalNpcModel : INpcModel
                     _process.BeginOutputReadLine();
                     _process.BeginErrorReadLine();
                     _http = new HttpNpcModel(new Uri($"http://127.0.0.1:{port}/v1/"), "local");
-                    _log?.Invoke($"[npc] local: llama-server started on 127.0.0.1:{port}, loading {Path.GetFileName(_file)}", false);
+                    _log?.Invoke($"[npc] local: llama-server pid {_process.Id} started on 127.0.0.1:{port}, loading {Path.GetFileName(_file)}", false);
                 }
                 catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or IOException or SocketException)
                 {
