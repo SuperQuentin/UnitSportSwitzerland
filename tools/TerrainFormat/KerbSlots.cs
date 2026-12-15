@@ -120,6 +120,12 @@ public sealed class KerbSlots
     /// </summary>
     public const float BayClear = 2.2f;
 
+    /// <summary>
+    /// The circle kept clear round a bike corral's centre (#2374, m): the whole bay and half a metre past its ends, where people
+    /// wheel their bikes in and out, so no pole or bin stands at it.
+    /// </summary>
+    public const float CorralClear = 3.3f;
+
     public static bool IsStreet(RoadClass c) => c is RoadClass.Major or RoadClass.Road or RoadClass.Minor or RoadClass.Lane or RoadClass.Square;
 
     /// <summary>A line the allocator chains: a street, or a footway (an old town's lanes, <see cref="Chains"/>).</summary>
@@ -306,7 +312,7 @@ public sealed class KerbSlots
         }
         // marked bays (PARK: car parks, #499; kerbside strips, S4 #2259): the middle of each kept clear, where a parked
         // car's doors open, so a pole beside a strip stands at a bay's end, between two cars
-        foreach (var bay in roads.Parking) Block(bay.X, bay.Z, BayClear);
+        foreach (var bay in roads.Parking) Block(bay.X, bay.Z, bay.Kind == ParkingBayKind.Bicycle ? CorralClear : BayClear);
         foreach (var p in roads.PointProps)
         {
             float r = p.Type switch

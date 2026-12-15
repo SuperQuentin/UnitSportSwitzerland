@@ -40,6 +40,10 @@ Not placed here, because they exist already:
 - shop dressing at shop doors (`ShopDress`);
 - fountains and village benches (`terrain/village-dressing`).
 
+Bike corrals (#2374) are planned here too: after `Place`, `BikeCorrals.AddTo` puts two `BikeRack`s in every kerbside bay RoadGen
+gave to bicycles (`ParkingBayKind.Bicycle`). They are drawn, collided and cached with the rest. `KerbSlots` keeps 3.3 m clear round
+a corral (`CorralClear`). Rules: `tools/kerbside-parking`, section "Bike corrals".
+
 ## Drawing and cost
 
 - One prop mesh per 125 m cell (`StreetClutterPlan.Build`, `VillagePieces.Geo`, the style kit's prop
