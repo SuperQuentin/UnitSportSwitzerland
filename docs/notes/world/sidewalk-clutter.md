@@ -34,7 +34,7 @@ Pure on every peer: the doors are the ones from before `DoorWarden`, as for the 
   road tile's own props (pay machines, stop furniture) as far off. Decals (posters, slots, seams) sit 1 cm off their face (`--zfightcheck "Sidewalk clutter"`).
 - **At the back edge** (#2371): every kind but the zebras' bollards stands against the sidewalk's far edge
   (`FromBack(kind)`, its half-depth and a hand: a bench 0.4 m, a post box 0.25 m, a rack 0.9 m)
-  0.9 m), facing the street, the walkway between it and the kerb. A bench's back is to the wall or the fence. Where there
+  facing the street, the walkway between it and the kerb. A bench's back is to the wall or the fence. Where there
   is no wall the back edge still holds. A village road with no sidewalk: the verge's outer side (`VergeBack` 1.6 m out).
   Squares keep `FromKerb`: a square has no back edge of its own. The lamps and street trees (S1, S5) stay at the kerb.
   Ground-floor windows of houses are not avoided: the plan has no window positions, only doors and fronts.
