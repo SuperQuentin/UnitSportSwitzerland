@@ -3,7 +3,7 @@
 
 # Paint arena: a 4v4 paint shooter with marmot diving
 
-Status: **planned**, nothing built. Tracking issue: #2408.
+Status: **phase 1 in progress**. Tracking issue: #2408.
 
 Two Swiss paintball teams fight to cover an arena in their colour. Diving into your own paint turns you into a
 marmot: fast, hidden, refilling, and able to climb painted walls. Inspired by Splatoon's Turf War; every name, model,
@@ -11,7 +11,7 @@ map and sound is our own.
 
 | Phase | State | What it proves or adds |
 |---|---|---|
-| 1 Feel prototype | planned | One player, one grey-box arena, marker, paint, marmot swimming. **Go / no-go: is it fun?** |
+| 1 Feel prototype | in progress | One player, one grey-box arena, marker, paint, marmot swimming. **Go / no-go: is it fun?** |
 | 2 Networked match | planned | Lobby, teams, shared paint, hits, splats, respawn, score, results |
 | 3 Full kit and bots | planned | Sniper, grenade, Avalanche special, bots, first finished arena |
 | 4 Park and polish | planned | Paintball park on the map, VR comfort, music, results show, rewards |
