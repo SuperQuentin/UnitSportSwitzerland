@@ -2025,6 +2025,21 @@ Real tiles on this machine: `--frame flat --chunks X:/UnitSportSwitzerland/terra
 - [ ] The hostel's common room, the dealers' den stalls (a bot looks, never buys) and a meet you open (a few bots join, two places always stay free).
 - [ ] The frame time with the full crowd of 30 in sight on the headset and the phone (the desktop numbers are in `docs/notes/occasions/festival-furcon.md`).
 
+## Furcon outdoors and the finished event (#2342, phases 3 and 7)
+
+Real tiles: `--frame flat --chunks X:/UnitSportSwitzerland/terrain_chunks --furcon --date 2027-10-27` (the site at 2658804,1176024); every scenario of the event is also in the playtest suite (`furcon-real-*`, `docs/notes/general/playtest.md`).
+
+- [ ] Walk from the hotel door to the terrace on foot, round the building (there is no terrace door yet, a known gap): the way is clear, the hotel, hostel, terrace, pool, arch and flags stand on the ground at real size, nothing floats or is buried, and the doors open from the street.
+- [ ] The terrace in the evening: the campfire's ring burns, four sit round it, the pool is warm (steps in the pool soak the hair and the suit, the hot-tub bubbles), the torch lights; with the fire next to you the crafting menu offers fire recipes (toast, potato).
+- [ ] The ballroom at a party (Thursday and Saturday 21:00): the room dims, bunting and the truss hang from the ceiling, the beams and the mirror ball read, the tiles are lit; at the contest and in the day the room is plain and bright.
+- [ ] The puppet booth is on the stage only on the puppet-show evening (Friday 20:00); on the contest and the party nights the stage is bare.
+- [ ] The contest at real size: the dancer's HUD line says to dance on the stage or the floor before it; jump onto the 0.5 m deck (it can be done) and dance on it or in front of it, both score; walking away from it stops the score.
+- [ ] Fondue (Thursday 18:30) and raclette (Saturday) pots only on their evenings in the dining hall: at lunch or on another night the ordinary meal is served, a pot at another time is refused.
+- [ ] Pad: every action of the programme with the pad only (cheer, dance, sit, torch, Use at the stage, the den's E, the journal's meet board); the hints show the pad glyphs.
+- [ ] VR: cheer and dance at the stage, light and hold the torch (grip), sit on a bench by the fire, read the stage's HUD line and the journal; the dimmed ballroom still reads on the headset and the frame time stays smooth with the crowd of 30.
+- [ ] Two people trading in the den: one claims a table and lists goods, the other buys; the Batzen, the goods and the seller's message arrive; the same with a bot at the next table.
+- [ ] The three styles (`--style cartoon|ps1|realistic`): the hotel, hostel, terrace, den, ballroom and the suits all show their colours and signs; nothing is black or unreadable.
+
 ## News service for NPCs ([#2358](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2358), [#2347](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2347))
 
 - [ ] Restart the host once → `tmux ls` has `unitsport-news` again and `/news/index.json` on the site has a new date (deployed Dec 15 2026 with `tools/deploy-linux.sh --news`)

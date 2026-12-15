@@ -102,6 +102,8 @@ public partial class FurconOutsideProbe : ChatProbe
             me.LookPitch = -0.1f;
             await Seconds(1);
         }
+        foreach (var layer in GetTree().Root.FindChildren("*", "CanvasLayer", true, false).OfType<CanvasLayer>()) layer.Visible = false;   // a picture without the HUD
+        await Seconds(0.2);
         GD.Print($"{Log} shot {Shot(CmdArgs.Value("--pname") ?? "terrace")}");
     }
 

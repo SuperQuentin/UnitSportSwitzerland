@@ -282,27 +282,23 @@ public partial class FurconStageProbe : ChatProbe
         GameSettings.Current.FursuitCode = Avatar.Fursuits.Presets[0].Suit.Encode();
         me.FursuitCode = GameSettings.Current.FursuitCode;
         if (!Setup(out var stage)) return;
-        // a floor under the stage and a light, since this world has no building round it
-        var floor = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(40, 0.2f, 40) }, Position = new Vector3(0, _hotel.FloorY(_floor) - 0.1f, 0) };
-        _holder.AddChild(floor);
+        // the hotel's real generated interior (walls, ceiling, stage, floor) round the stage, with no collision: the player stands on the world's ground at the same height
+        var room = InteriorNode.Create(_hotel, InteriorMeshBuilder.Build(_hotel), Styles.StyleKit.Material(Styles.MaterialRole.Interior), Transform3D.Identity);
+        foreach (var body in room.FindChildren("*", "CollisionObject3D", true, false).OfType<CollisionObject3D>()) { body.CollisionLayer = 0; body.CollisionMask = 0; }
+        _holder.AddChild(room);
         _holder.AddChild(new OmniLight3D { Position = new Vector3(_geo.X, _hotel.FloorY(_floor) + 3f, _geo.Z), OmniRange = 14, LightEnergy = 1.6f, ShadowEnabled = false });
-        _holder.AddChild(new MeshInstance3D
-        {
-            Mesh = new BoxMesh { Size = new Vector3(_geo.Across, 0.5f, _geo.Depth) },
-            Position = new Vector3(_geo.X, _hotel.FloorY(_floor) + 0.25f, _geo.Z), Basis = new Basis(Vector3.Up, _geo.Turns * Mathf.Pi / 2),
-        });
         if (scene == "show")
         {
             om.OverrideDate(new DateOnly(2027, 10, 29));
             await Until(() => svc.Running?.Day == 3, 15);
             svc.Hour = () => 20.1;
             svc.Tick();
-            StandAt(_geo.ToPlan(0, _geo.Depth / 2 + 4.5f));
+            StandAt(_geo.ToPlan(0, _geo.Depth / 2 + (float)CmdDouble("--pdist", 4.5)));
             Run(svc, 1);
             _fake = svc.ShowStart + CmdDouble("--pt", 36);
             me.Visible = false;
             var (bx, bz) = _geo.Booth;
-            var eye = _geo.ToPlan(0, _geo.Depth / 2 + 4.5f);
+            var eye = _geo.ToPlan(0, _geo.Depth / 2 + (float)CmdDouble("--pdist", 4.5));
             var d = new Vector3(bx - eye.X, _geo.Height + 1.4f - 1.7f, bz - eye.Z);
             me.LookYaw = Mathf.Atan2(-d.X, -d.Z);
             me.LookPitch = Mathf.Atan2(d.Y, new Vector2(d.X, d.Z).Length());
@@ -318,7 +314,7 @@ public partial class FurconStageProbe : ChatProbe
             svc.ServeContestSignUp(bot1);
             Run(svc, (int)ContestRules.SignUpSeconds + 1);
             for (int i = 0; i < 90 && svc.Contest.DancerPeer != AdventureService.LocalPeer; i++) Run(svc, 1);
-            Run(svc, 8, () => me.DanceId = 1);
+            Run(svc, 8, () => me.DanceId = FootPlayer.EmoteDanceBase + FurconBotRules.DanceEmotes[0]);
             svc.ServeContestCheer(bot1);
             me.DebugThirdPerson(true);
             var toStage = _geo.ToPlan(0, 0);
@@ -327,6 +323,11 @@ public partial class FurconStageProbe : ChatProbe
             me.LookPitch = -0.12f;
         }
         await Seconds(3);
+        // the HUD is hidden but for the contest line with --pstagehud
+        foreach (var layer in GetTree().Root.FindChildren("*", "CanvasLayer", true, false).OfType<CanvasLayer>())
+            if (layer != FurconStageHud.Instance || !CmdArgs.Has("--pstagehud")) layer.Visible = false;
+        await Seconds(0.2);
         GD.Print($"{Log} shot {Shot(CmdArgs.Value("--pname") ?? scene)}");
     }
+
 }

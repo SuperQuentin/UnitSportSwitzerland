@@ -306,7 +306,7 @@ public partial class FurconBotsProbe : ChatProbe
             GD.Print($"{Log} {svc.BotIds.Count} bots, {Dancing(svc)} dancing, {Seated(svc)} seated: {Doing(svc)}");
             // from the back of the floor: the player's own eye is the camera, put there for the one shot
             var apron = st.Geo.ToPlan(0, st.Geo.Depth / 2 + 5);
-            var back = st.Geo.ToPlan(0, st.Geo.Depth / 2 + 13);
+            var back = st.Geo.ToPlan(0, st.Geo.Depth / 2 + (float)CmdDouble("--pback", 13));
             var at = holder.ToGlobal(new Vector3(back.X + (float)CmdDouble("--pcx", 0), fy + (float)CmdDouble("--pch", 0.6), back.Z + (float)CmdDouble("--pcz", 0)));
             var aim = holder.ToGlobal(new Vector3(apron.X, fy + 1.1f, apron.Z)) - (at + new Vector3(0, 1.6f, 0));
             HideHud();

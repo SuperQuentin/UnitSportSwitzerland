@@ -312,7 +312,7 @@ public static class FurconStageModels
             MaterialOverride = new StandardMaterial3D
             {
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, BlendMode = BaseMaterial3D.BlendModeEnum.Add, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                AlbedoColor = new Color(1, 1, 1, 0.13f), CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                AlbedoColor = new Color(1, 1, 1, 0.13f), CullMode = BaseMaterial3D.CullModeEnum.Disabled, RenderPriority = 2,
             },
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             Position = new Vector3(0, -0.26f - length / 2, 0),
@@ -398,7 +398,7 @@ public static class FurconStageModels
         return n;
     }
 
-    /// <summary>The party veil: the inside faces of a box (the room's size), a dark blue unlit film drawn before the beams, so the room dims and the lights read.</summary>
+    /// <summary>The party veil: the inside faces of a box (the room's size), a dark blue unlit film drawn after the room and before the beams (priority 1, the beams 2), so the room dims and the lights read.</summary>
     public static MeshInstance3D PartyVeil(Vector3 size) => new()
     {
         Name = "PartyVeil",
@@ -406,7 +406,7 @@ public static class FurconStageModels
         MaterialOverride = new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Front,
-            AlbedoColor = new Color(0.02f, 0.01f, 0.07f, 0.68f), RenderPriority = -1,
+            AlbedoColor = new Color(0.02f, 0.01f, 0.07f, 0.68f), RenderPriority = 1,
         },
         CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         Visible = false,

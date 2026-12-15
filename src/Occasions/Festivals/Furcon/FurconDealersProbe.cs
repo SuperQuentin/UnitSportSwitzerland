@@ -100,6 +100,7 @@ public partial class FurconDealersProbe : ChatProbe
         var svc = FurconService.Instance!;
         var om = OccasionManager.Instance!;
         var me = Me!;
+        if (CmdArgs.Has("--furconhostelphoto")) { await HostelPicture(); return; }
         if (!Setup()) return;
         var inv = _items.Inventory;
         int stalls = _spots.Count(s => s.Place.StartsWith(FurconPlace.StallPrefix, StringComparison.Ordinal));
@@ -267,10 +268,36 @@ public partial class FurconDealersProbe : ChatProbe
         _camera.MakeCurrent();
     }
 
+    /// <summary>--furconhostelphoto: the hostel's common room as the generator builds it, from a corner (windowed, no HUD).</summary>
+    private async Task HostelPicture()
+    {
+        var hostel = FurconInsideProbe.Synthetic(Landmarks.Con[1], 32, 22, 12);
+        if (hostel == null) { Fail("no synthetic hostel"); return; }
+        var spot = ConPlaces.Of(hostel).FirstOrDefault(s => s.Place == FurconPlace.HostelCommon);
+        if (spot.Place == null) { Fail("the hostel's plan has no common room"); return; }
+        var room = hostel.Floors[spot.Floor].Rooms.First(r => spot.X >= r.X0 && spot.X <= r.X1 && spot.Z >= r.Z0 && spot.Z <= r.Z1);
+        float y = hostel.FloorY(spot.Floor);
+        _hotel = hostel;
+        _floor = spot.Floor;
+        _roomIdx = hostel.Floors[spot.Floor].Rooms.IndexOf(room);
+        _holder = new Node3D { Name = "HostelHolder" };
+        AddChild(_holder);
+        _holder.AddChild(InteriorNode.Create(hostel, InteriorMeshBuilder.Build(hostel), Styles.StyleKit.Material(Styles.MaterialRole.Interior), Transform3D.Identity));
+        Light();
+        Me!.Visible = false;
+        foreach (var layer in GetTree().Root.FindChildren("*", "CanvasLayer", true, false).OfType<CanvasLayer>()) layer.Visible = false;
+        Look(new Vector3(room.X0 + 0.7f, y + 1.6f, room.Z0 + 0.7f), new Vector3((room.X0 + room.X1) / 2, y + 0.9f, (room.Z0 + room.Z1) / 2));
+        await Seconds(1.5);
+        GD.Print($"{Log} shot {Shot("hostel")}");
+        Me.Visible = true;
+        Me.Camera.MakeCurrent();
+    }
+
     private async Task Pictures(FurconService svc)
     {
         Light();
         Me!.Visible = false;
+        foreach (var layer in GetTree().Root.FindChildren("*", "CanvasLayer", true, false).OfType<CanvasLayer>()) layer.Visible = false;   // a picture without the HUD
         float y = _hotel.FloorY(_floor);
         // the stalls: from across the hall, at the middle of the stalls along one wall
         var st = SpotOf(FurconPlace.Stall(2));
@@ -281,7 +308,8 @@ public partial class FurconDealersProbe : ChatProbe
         float cx = (room.X0 + room.X1) / 2, cz = (room.Z0 + room.Z1) / 2;
         var wall = new Vector2(cx - mx, cz - mz);
         var dir = wall.LengthSquared() > 0.01f ? wall.Normalized() : Vector2.Down;
-        Look(new Vector3(mx + dir.X * 2.7f, y + 1.55f, mz + dir.Y * 2.7f), new Vector3(mx, y + 1.15f, mz));
+        float back = float.TryParse(CmdArgs.Value("--pdist"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float b) ? b : 2.7f;   // how far back the camera stands
+        Look(new Vector3(mx + dir.X * back, y + 1.55f, mz + dir.Y * back), new Vector3(mx, y + 1.15f, mz));
         await Seconds(1.5);
         GD.Print($"{Log} shot {Shot("stalls")}");
         // a table, claimed, with its goods
