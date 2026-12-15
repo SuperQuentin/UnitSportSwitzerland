@@ -45,6 +45,8 @@ blocky, **off by default**), Ontario street furniture and lights (`OntarioFurnit
 - Walkers on by default at a modest count, density by settlement class; the setting stays.
 - Performance is a hard bar: shots must show no frame-time regression in a dense centre (perf notes:
   `perf-static-city`, `perf-no-per-frame-allocations`, `no-mesh-rebuild-per-frame`).
+- A new `[Showcase]` model brings a `--zfightcheck <name>` run and its own baseline line in the same PR (S7's shop fronts did not: #2310), its real fights fixed;
+  coplanar-by-design faces accepted with a reason.
 - New props are in the model viewer; new actions none (decoration only), so the three-device and bot
   rules apply only to parked cars (bots drive round them: server collision) and walkers (cosmetic).
 
