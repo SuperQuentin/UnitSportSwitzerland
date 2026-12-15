@@ -96,6 +96,32 @@ public static partial class HumanMeshBuilder
             return node;
         })));
 
+    // the held faces' effects over the head (#2168): each face that has some, its effects at the head's mount;
+    // then a few held over a wheel dance, as a player shows them
+    [Showcase("Faces", "Head fx")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseHeadFx()
+    {
+        foreach (var e in Enum.GetValues<Face.FaceExpression>().Where(e => Face.HeldFaces.HeadFxOf(e) != Face.HeadFx.None))
+            yield return ($"{e} ({Face.HeldFaces.HeadFxOf(e)})", () => WithHeadFx(
+                Figure(Build(HumanPalette.ForRider(3).With(Appearance.Default with { Hair = HairStyle.None }))),
+                e, MountsForPose(HumanPose.Standing).Head));
+        foreach (var (e, emote, rider) in new[] { (Face.FaceExpression.InLove, 12, 1), (Face.FaceExpression.Angry, 16, 2), (Face.FaceExpression.Sleepy, 10, 5) })
+        {
+            var dance = new DanceParams(Audio.Cd.MusicStyle.Pop, EmoteMoves + emote, 0.25f, 0.25f, 0, 1f);
+            yield return ($"{e} dancing {EmoteName(emote)}", () => WithHeadFx(
+                Figure(BuildStride(HumanPalette.ForRider(rider), 0f, 0f, dance: dance)), e, MountsFor(0f, 0f, dance: dance).Head));
+        }
+    }
+
+    private static Node3D WithHeadFx(MeshInstance3D figure, Face.FaceExpression e, Vector3 head)
+    {
+        Face.FaceAnimator.Apply(figure, Face.FaceExpressions.Of(e));
+        var fx = new Face.HeadFxNode { Position = head };
+        fx.Show(Face.HeldFaces.HeadFxOf(e));
+        figure.AddChild(fx);
+        return figure;
+    }
+
     [Showcase("Faces", "Seeded")]
     private static IEnumerable<(string, Func<Node3D>)> ShowcaseSeededFaces() =>
         Enumerable.Range(0, 8).Select(i => ($"seed {i}", (Func<Node3D>)(() =>
@@ -148,6 +174,25 @@ public static partial class HumanMeshBuilder
 
     private static IEnumerable<(string, Func<Node3D>)> FursuitPart<T>(Func<Fursuit, T, Fursuit> with) where T : struct, Enum =>
         Enum.GetValues<T>().Select((v, i) => (v.ToString(), (Func<Node3D>)(() => SuitFigure(with(PlainSuit(), v), i))));
+
+    // #2168: the expressions on the three fursuit eyes (kemono, toon, snout): lids, growth and drawn eyes on huge eyes
+    [Showcase("Fursuits", "Expression")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitExpressions()
+    {
+        var moods = new[]
+        {
+            Face.FaceExpression.Happy, Face.FaceExpression.Angry, Face.FaceExpression.Sad, Face.FaceExpression.Smug,
+            Face.FaceExpression.Surprised, Face.FaceExpression.Shocked, Face.FaceExpression.Sleepy, Face.FaceExpression.Excited,
+        };
+        foreach (byte eyes in new byte[] { 1, 2, 3 })
+            foreach (var e in moods)
+                yield return ($"{(eyes == 1 ? "kemono" : eyes == 2 ? "toon" : "snout")} {e}", () =>
+                {
+                    var node = SuitFigure(new Fursuit(PlainSuit()) { EyeShape = eyes });
+                    Face.FaceAnimator.Apply(node, Face.FaceExpressions.Of(e));
+                    return node;
+                });
+    }
 
     [Showcase("Fursuits", "Ears")]
     private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitEars() => FursuitPart<FursuitEars>((s, v) => s.With(ears: v));

@@ -7,6 +7,16 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Held faces and their head effects ([#2168](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2168), PR [#2172](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2172))
+
+A windowed client, Cartoon (then `/style ps1`), on foot, third person; for the last two a second client.
+- [ ] Hold B, page with the mouse wheel past the four emote pages → five "Faces" pages (ring dots), each slot that expression on a big-eyed face in your skin and eye colour, blinking now and then; the names readable
+- [ ] Pick a dance, then a face on a Faces page → the dance goes on, the face changes, its effect shows over the head (e.g. Proud: sparkles); opening the wheel again lands on that Faces page; after about 6 s it eases back to no face by itself (the effect fading with it), still dancing; picking it again restarts it; "No face" (top of the first) clears it at once
+- [ ] Same with a pad: D-pad up held, D-pad left / right pages, right stick aims, let go → as with the mouse; from the quick menu (latched) A picks a face
+- [ ] In VR: hold the right stick up, aim with the right hand, page → a face is held; in one's own eye view nothing floats over the head, a second player sees the effect
+- [ ] A second client looks at you from 5, 15 and 35 m while you hold Shocked, In love, Sleepy → the face and its effect read at 5 m, are still recognisable at 15 m, and are gone past 30 m; nothing in the way of the name tag
+- [ ] Get hit (a snowball) and knocked out while holding a face → the grimace for a moment, the crossed eyes and stars while down, then the held face again
+
 ## Fursuit builder ([#2179](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2179), [#2178](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2178))
 
 Character menu (P on foot, or Character on the title), Fursuit tab; headless checks saw the replication and the page's screenshots, not the hands-on feel.
