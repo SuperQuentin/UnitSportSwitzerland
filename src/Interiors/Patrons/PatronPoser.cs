@@ -94,7 +94,7 @@ public static class PatronPoser
             case PatronActivity.Arcade:
                 Arcade(j, piece, place, s, t);
                 break;
-            case PatronActivity.Queue:
+            case PatronActivity.Queue or PatronActivity.Wait or PatronActivity.Rest:
             {
                 // waiting: the phone out for a while, looking about otherwise
                 float phone = Bump((t + s * 60) % (14 + 9 * s), 0, 0.8, 5.5, 6.3);
@@ -120,6 +120,23 @@ public static class PatronPoser
                     Arm(j, false, Lerp(j[(int)J.WristR], sr + new Vector3(0.12f - wave, 0.47f, 0.08f), cheer));
                     Head(j, -0.3f * cheer, 0);
                 }
+                break;
+            }
+            case PatronActivity.Browse:
+            {
+                // looking along a shop window: the head down a little and turning slowly, a hand to the chin now and then
+                float chin = Bump((t + s * 50) % (16 + 8 * s), 0, 1.0, 3.5, 4.5);
+                if (chin > 0) Arm(j, false, Lerp(j[(int)J.WristR], mouth + new Vector3(0.02f, -0.12f, -0.02f), chin));
+                Head(j, 0.15f, 0.1f * MathF.Sin((float)(t * 0.25) + s * 9));
+                break;
+            }
+            case PatronActivity.Chat:
+            {
+                // stopped for a chat: talking hands and a nod, turns taken by the pair
+                float talk = Talking(t + place * 3.1, s);
+                Arm(j, false, Lerp(j[(int)J.WristR], Gesture(j, t, s), talk));
+                Talk(j, t, s, talk);
+                Head(j, -0.05f, 0.08f * MathF.Sin((float)t * 0.6f + s * 5));
                 break;
             }
             case PatronActivity.Pool:

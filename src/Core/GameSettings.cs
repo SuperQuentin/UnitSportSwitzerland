@@ -486,6 +486,19 @@ public sealed class GameSettings
     /// </summary>
     public int ReplayMinutes { get; set; } = 5;
 
+    /// <summary>
+    /// The language model behind the talking NPCs (#2344, docs/notes/npc/model-connection.md): <c>server</c> (the game server's own),
+    /// <c>off</c> (the written lines), <c>local</c> (a llama-server this game starts, the two paths below) or an http(s) URL of an
+    /// OpenAI-compatible server, for tests. <c>--npc-model</c> sets it for one run.
+    /// </summary>
+    public string NpcModel { get; set; } = "server";
+    /// <summary>The model's name in the requests: llama.cpp ignores it, Ollama and vLLM pick by it.</summary>
+    public string NpcModelName { get; set; } = "raon-1-nano";
+    /// <summary><c>local</c>: the player's own llama-server program. The game ships none; empty = no local model.</summary>
+    public string NpcLlamaServer { get; set; } = "";
+    /// <summary><c>local</c>: the model it loads, a .gguf file.</summary>
+    public string NpcModelFile { get; set; } = "";
+
     /// <summary>The server last joined from the menu, so the field is not reset to localhost every launch.</summary>
     public string LastHost { get; set; } = "127.0.0.1";
 
@@ -784,6 +797,8 @@ public sealed class GameSettings
         AutoHolster = false,
         // walkers only where a check asks for them (--walkers N, #2253: on by default for players)
         TrafficWalkers = 0,
+        // no check waits on, or is changed by, a model that happens to run on the machine (#2344)
+        NpcModel = "off",
     };
 
     /// <summary>The walkers' default on a phone and on a standalone headset (#2253): a centre's handful.</summary>
@@ -995,6 +1010,10 @@ public sealed class GameSettings
         OccasionPreferences ??= new();
         RecentGpx ??= new();
         PlayerName ??= "";
+        NpcModel ??= "server";
+        NpcModelName ??= "";
+        NpcLlamaServer ??= "";
+        NpcModelFile ??= "";
         VehicleIntrosSeen ??= new();
         Wheel ??= new();
         Wheel.Clamp();
@@ -1117,6 +1136,7 @@ public sealed class GameSettings
                 case "--replayminutes" when int.TryParse(v, out int replay): ReplayMinutes = replay; break;
                 case "--vrfloor" when float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float vf):
                     VrResolutionFloor = Math.Clamp(vf, MinVrResolutionFloor, 1f); break;
+                case "--npc-model": NpcModel = v; break;
                 case "--vsync": VSync = v is "on" or "1" or "true"; break;
                 // a film's render profile sets the picture itself (#924, tools/trailer.sh RENDER), never the player's file
                 case "--render-scale" when float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float rs):

@@ -7,6 +7,15 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Street dwellers (PR [#2319](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2319), [#2318](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2318))
+
+In a window, Cartoon, summer (`--date 2027-07-15 --occasion none`), walkers at their default:
+- [ ] Lausanne's centre at 12:30 (`--at 2538130,1152630 --time 12.5`) → people on some benches, waiting at stops, looking in shop windows, a pair chatting here and there; nobody pops in or out while you look
+- [ ] The same at 18:15 and at 03:00 → busier stops at 18:15; nobody at 03:00
+- [ ] A village (Jussy, `--at 2509685,1121198`) → a person on a bench or at the stop now and then, no crowd at the shop windows
+- [ ] Sit-on-bench look: the figure sits on the slats, not in the air or through them; a stop's seated waiters on the shelter bench
+- [ ] A phone (Low, walkers 20) → a few; frame rate as before
+
 ## Held faces and their head effects ([#2168](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2168), PR [#2172](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2172))
 
 A windowed client, Cartoon (then `/style ps1`), on foot, third person; for the last two a second client.
@@ -94,6 +103,14 @@ In a window, Cartoon, summer day, your own settings (walkers now on by default):
 - [ ] `/time set 03:00` in the centre → next to nobody; `/time set 17:30` → busy.
 - [ ] Settings → World → Pedestrians at 0 → none; back to 60 → they come back. An old settings file that had 0 by the old default shows 60 once.
 - [ ] A Quest or a phone in a centre → a few walkers, frame rate as before.
+
+## London's downtown towers (PR [#2329](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2329), [#2328](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2328))
+
+In a window, Cartoon, summer day, on London's leaves as for the houses below, `--at 42.984,-81.249 --date 2027-07-15 --time 14`.
+- [ ] Fly up and back from downtown to 2-3 km → the towers keep their look: glass blue, grey, green or bronze, brick and pale-to-buff precast; floors turn to stripes, then to an even tone; no white boxes, no shimmer or moire on the far ones.
+- [ ] Near a glass condo → glass walls, a white slab edge at each floor, glass balconies in stacks.
+- [ ] The same at night (`/time set 22:00`) → lit floors near and far.
+- [ ] Back in Geneva → buildings as before, their windows fading at 500-700 m.
 
 ## London's Ontario houses (PR [#2227](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2227), [#2226](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2226))
 
@@ -1964,3 +1981,9 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] At a downtown light, watch a walkers' head through a cycle: white walking person, then the orange hand flashing with the seconds counting down beside it, then the steady hand.
 - [ ] On an older residential street, the wooden poles' lines run pole to pole with no line through a house or across the street; walking or driving into a pole, a light or a hydrant stops you.
 - [ ] A corner's green name blades read the real street names from both sides.
+
+## News service for NPCs ([#2358](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2358), [#2347](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2347))
+
+- [ ] Restart the host once → `tmux ls` has `unitsport-news` again and `/news/index.json` on the site has a new date (deployed Dec 15 2026 with `tools/deploy-linux.sh --news`)
+- [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
+- [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions

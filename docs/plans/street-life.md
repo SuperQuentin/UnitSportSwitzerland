@@ -35,6 +35,7 @@ blocky, **off by default**), Ontario street furniture and lights (`OntarioFurnit
 | S10 | Village dressing (**merged**: [#2267](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2267), PR [#2268](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2268)) | Gardens with fences and hedges, vegetable patches, woodpiles, hay bales, tractors in yards, Swiss flags on houses, a village square with a fountain and a linden tree. |
 | S11 | Mountain villages (in progress, [#2283](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2283)) | Chalets (log walls, wide low roofs, stone slab roofs in Valais/Ticino), Stadel granaries on stone mushrooms, woodpiles against walls, wooden fences, steep alleys. |
 | S12 | Look audit loop | Shots at fixed spots in the four place types (summer date, daytime, Cartoon), compared after each phase; new gaps become new rows here. |
+| S13 | Street dwellers ([#2318](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2318)) | People who stay: sitting on S6's benches, waiting at stops, at shop windows and chatting in pairs; S2's skinned figures posed once, by class and hour. |
 
 ## Decided without the user (Dec 13, the user may revise)
 

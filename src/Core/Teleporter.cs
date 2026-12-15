@@ -145,6 +145,9 @@ public sealed partial class Teleporter : Node
     /// <summary>Whether the ground is still being made round an arrival (the earth world's leaves); set by <see cref="ClientWorld"/>.</summary>
     public Func<bool>? StillLoading { get; set; }
 
+    /// <summary>Whether ground is still to come under a point (the leaf there not loaded yet, #2365); set by <see cref="ClientWorld"/>.</summary>
+    public Func<Vector3, bool>? AwaitsGround { get; set; }
+
     /// <summary>The body the world is on now.</summary>
     public BodyId Body => _origin.Body;
 
@@ -170,7 +173,7 @@ public sealed partial class Teleporter : Node
         // level after the turn of the frame: a camera looking along the new horizon, a body upright
         target.Rotation = new Vector3(0, target.Rotation.Y, 0);
 
-        GetParent().AddChild(new SpawnPoint(target, _ground, Vector3.Zero, arrival) { StillLoading = StillLoading });
+        GetParent().AddChild(new SpawnPoint(target, _ground, Vector3.Zero, arrival) { StillLoading = StillLoading, AwaitsGround = AwaitsGround });
         GD.Print(System.FormattableString.Invariant($"[teleport] {target.Name} -> {where} ({body} {latDeg:F4}, {lonDeg:F4})"));
         Teleported?.Invoke(where);
         return true;
@@ -208,7 +211,8 @@ public sealed partial class Teleporter : Node
         // the old one, and the tiles there are built in precise coordinates from the start
         OriginShifter.Instance?.ShiftTo(lv95E, lv95N);
 
-        GetParent().AddChild(new SpawnPoint(target, _ground, _origin, lv95E, lv95N, arrival));
+        // (#2365) the same loading questions as a jump between bodies: without them it gave up after 15 s on the earth frame
+        GetParent().AddChild(new SpawnPoint(target, _ground, _origin, lv95E, lv95N, arrival) { StillLoading = StillLoading, AwaitsGround = AwaitsGround });
 
         string where = label ?? $"{lv95E:F0}/{lv95N:F0}";
         GD.Print($"[teleport] {target.Name} -> {where}");
