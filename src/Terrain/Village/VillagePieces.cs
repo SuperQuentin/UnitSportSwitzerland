@@ -201,7 +201,7 @@ public static class VillagePieces
             case DressKind.Fountain: Fountain(g); break;
             case DressKind.Linden: Linden(g); break;
             case DressKind.Steps: Steps(g, it.Length, (it.Variant & 4095) / 100f, (it.Variant >> 12) / 100f); break;
-            case DressKind.RetainingWall: RetainingWall(g, it.Length, it.Variant / 100f); break;
+            case DressKind.RetainingWall: RetainingWall(g, it.Length, (it.Variant & 4095) / 100f, ((it.Variant >> 12) - 2048) / 100f); break;
             case DressKind.Tractor: break;   // a dormant vehicle, drawn by the fleet
         }
         g.T = Transform3D.Identity;
@@ -249,10 +249,11 @@ public static class VillagePieces
     }
 
     /// <summary>
-    /// Stone steps up a steep stretch of footpath (#2283): treads about 32 cm deep along +X from the foot (y 0) to
-    /// <paramref name="rise"/> at the far end, as wide as the path, each a slab whose front edge stands proud of the path's
-    /// ramp by half a riser and whose back sinks into it. Only the top and the riser show: 4 triangles a step. Not collided:
-    /// a walker climbs the ramp under them, at most half a riser off.
+    /// Stone steps set into a steep stretch of footpath (#2283), as wide as the path, along +X from the foot (y 0) to
+    /// <paramref name="rise"/>: treads about 32 cm deep, each level with the path's ramp at its back edge, so the first riser
+    /// starts on the path below and the last tread meets the path above flush; the risers face downhill (seen from below) and
+    /// reach 5 cm under the ramp. Only treads and risers, no sides: never a box standing on the path. 4 triangles a step. Not
+    /// collided: a walker climbs the ramp under them, at most a riser (15 cm at most on a 45 % path) under the nose.
     /// </summary>
     private static void Steps(Geo g, float len, float rise, float width)
     {
@@ -261,29 +262,68 @@ public static class VillagePieces
         for (int k = 0; k < n; k++)
         {
             float xa = x0 + k * run, xb = xa + run;
-            // the tread at the ramp's height at its middle: half a riser proud of it at its front edge, sunk as much at its
-            // back; the riser from the tread below
-            float top = (k + 0.5f) * step, foot = (k - 0.5f) * step - 0.02f;
+            float top = (k + 1) * step, foot = k * step - 0.05f;
             var col = (k & 1) == 0 ? StoneValais : Shade(StoneValais, 1.08f);
             g.Quad(new Vector3(xa, top, -hw), new Vector3(xa, top, hw), new Vector3(xb, top, hw), new Vector3(xb, top, -hw), Shade(col, 1.12f));
-            g.Quad(new Vector3(xa, foot, hw), new Vector3(xa, top, hw), new Vector3(xa, top, -hw), new Vector3(xa, foot, -hw), Shade(col, 0.8f));
+            g.Quad(new Vector3(xa, foot, hw), new Vector3(xa, top, hw), new Vector3(xa, top, -hw), new Vector3(xa, foot, -hw), Shade(col, 0.7f));
         }
     }
 
     /// <summary>
-    /// A dry-stone wall at a steep lane's edge (#2283), <paramref name="h"/> tall from its foot, 0.5 m thick, its face to +Z (the
-    /// lane): grey rubble courses and a cap. Collided whole.
+    /// A dry-stone wall at a steep lane's edge (#2283), <paramref name="h"/> tall from its foot and climbing
+    /// <paramref name="rise"/> along +X with the lane, 0.5 m thick, its face to +Z (the lane): dark joints with the stones laid
+    /// over them in staggered courses on both faces (a parapet shows its back from below), each stone its own shade, like a
+    /// house's rubble plinth; a sloped cap course. Collided as boxes stepped up its length, a metre each.
     /// </summary>
-    private static void RetainingWall(Geo g, float len, float h)
+    private static void RetainingWall(Geo g, float len, float h, float rise)
     {
-        // darker than a garden wall: a sunlit pale grey read as poured concrete in the alley shots
-        g.Box(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(len + 0.04f, h + Sink, 0.5f), Shade(StoneValais, 0.7f));
-        g.Box(new Vector3(0, h + 0.05f, 0), new Vector3(len + 0.04f, 0.1f, 0.44f), Shade(StoneCap, 0.8f));
-        // the courses: dark joints across the face every 0.3 m (one quad each, a centimetre proud)
-        for (float y = 0.3f; y < h - 0.1f; y += 0.3f)
-            g.Quad(new Vector3(-len * 0.5f, y - 0.025f, 0.26f), new Vector3(len * 0.5f, y - 0.025f, 0.26f),
-                new Vector3(len * 0.5f, y + 0.025f, 0.26f), new Vector3(-len * 0.5f, y + 0.025f, 0.26f), Shade(StoneValais, 0.45f));
-        g.Solid(new Vector3(0, (h - Sink) * 0.5f, 0), new Vector3(len, h + Sink, 0.5f));
+        float half = len * 0.5f, t = 0.25f;
+        float Base(float x) => rise * x / len;
+        var joint = Shade(StoneValais, 0.42f);
+        // the body: both faces and the ends, the joints' colour; the top under the cap
+        foreach (float z in (ReadOnlySpan<float>)[t, -t])
+            g.Quad(new Vector3(-half, Base(-half) - Sink, z), new Vector3(half, Base(half) - Sink, z),
+                new Vector3(half, Base(half) + h, z), new Vector3(-half, Base(-half) + h, z), joint);
+        foreach (float x in (ReadOnlySpan<float>)[-half, half])
+            g.Quad(new Vector3(x, Base(x) - Sink, -t), new Vector3(x, Base(x) - Sink, t), new Vector3(x, Base(x) + h, t),
+                new Vector3(x, Base(x) + h, -t), Shade(joint, 1.2f));
+        // the cap: sloped slabs 0.1 m thick, a little narrower than the wall
+        float ch = 0.1f, cz = t - 0.03f;
+        g.Quad(new Vector3(-half, Base(-half) + h + ch, -cz), new Vector3(half, Base(half) + h + ch, -cz),
+            new Vector3(half, Base(half) + h + ch, cz), new Vector3(-half, Base(-half) + h + ch, cz), StoneCap);
+        foreach (float z in (ReadOnlySpan<float>)[cz, -cz])
+            g.Quad(new Vector3(-half, Base(-half) + h, z), new Vector3(half, Base(half) + h, z),
+                new Vector3(half, Base(half) + h + ch, z), new Vector3(-half, Base(-half) + h + ch, z), Shade(StoneCap, 0.85f));
+        // the stones: courses about 0.4 m high, stones 0.5-0.9 m long, staggered, a centimetre proud of each face, following the
+        // slope (each stone's corners on the course lines carried up the wall's grade)
+        int courses = Math.Max(1, (int)MathF.Round((h + Sink * 0.5f) / 0.4f));
+        float ch2 = (h + Sink * 0.5f) / courses, gap = 0.04f;
+        int salt = (int)(len * 37f) + (int)(h * 53f);
+        for (int course = 0; course < courses; course++)
+        {
+            float y0 = -Sink * 0.5f + course * ch2 + gap * 0.5f, y1 = y0 + ch2 - gap;
+            float x = -half + 0.03f + ((course & 1) == 0 ? 0f : 0.3f);
+            for (int k = 0; x < half - 0.1f; k++)
+            {
+                int r = (k * 7 + course * 5 + salt) & 0x7fffffff;
+                float w = 0.5f + (r % 5) * 0.1f;
+                float x1 = Math.Min(x + w, half - 0.03f);
+                var c = Shade(StoneValais, 0.72f + (r % 4) * 0.07f);
+                g.Quad(new Vector3(x, Base(x) + y0, t + 0.01f), new Vector3(x1, Base(x1) + y0, t + 0.01f),
+                    new Vector3(x1, Base(x1) + y1, t + 0.01f), new Vector3(x, Base(x) + y1, t + 0.01f), c);
+                g.Quad(new Vector3(x1, Base(x1) + y0, -t - 0.01f), new Vector3(x, Base(x) + y0, -t - 0.01f),
+                    new Vector3(x, Base(x) + y1, -t - 0.01f), new Vector3(x1, Base(x1) + y1, -t - 0.01f), Shade(c, 0.95f));
+                x = x1 + gap;
+            }
+        }
+        // collision: a box a metre (or less) along, from its lower end's foot to its higher end's top
+        int pieces = Math.Max(1, (int)MathF.Ceiling(len));
+        for (int i = 0; i < pieces; i++)
+        {
+            float xa = -half + i * len / pieces, xb = xa + len / pieces;
+            float lo = Math.Min(Base(xa), Base(xb)) - Sink, hi = Math.Max(Base(xa), Base(xb)) + h + ch;
+            g.Solid(new Vector3((xa + xb) * 0.5f, (lo + hi) * 0.5f, 0), new Vector3(xb - xa, hi - lo, 2f * t));
+        }
     }
 
     /// <summary>A dry-stone wall (Jura: pale limestone) or a rubble wall (Valais: grey), 0.9 m with a cap course.</summary>

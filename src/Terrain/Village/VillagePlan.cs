@@ -110,6 +110,19 @@ public static partial class VillagePlan
     /// <summary>A downhill wall's parapet over the lane, and the most an uphill wall stands, metres.</summary>
     public const float Parapet = 0.5f, WallMax = 2.5f;
 
+    /// <summary>
+    /// A mountain alley's wall keeps its centreline this far (metres) from every street's and footpath's edge, its own lane's
+    /// included (it stands 0.3 m out); shorter clear runs than <see cref="WallMin"/> get none.
+    /// </summary>
+    public const float WallClear = 0.28f, WallMin = 1.5f;
+
+    /// <summary>
+    /// A <see cref="DressKind.RetainingWall"/> item's variant: its height (cm, low 12 bits) and its rise along its +X over its
+    /// whole length (cm, signed, offset by 2048, the next 12 bits): it follows the lane's grade.
+    /// </summary>
+    public static int WallVariant(float height, float rise) =>
+        Math.Clamp((int)MathF.Round(height * 100f), 0, 4095) | Math.Clamp((int)MathF.Round(rise * 100f) + 2048, 0, 4095) << 12;
+
     /// <summary>A <see cref="DressKind.Steps"/> item's variant: the rise and width, centimetres.</summary>
     public static int StepsVariant(float rise, float width) =>
         Math.Clamp((int)MathF.Round(rise * 100f), 0, 4095) | Math.Clamp((int)MathF.Round(width * 100f), 0, 1023) << 12;
@@ -445,6 +458,9 @@ public static partial class VillagePlan
         /// </summary>
         public void Alleys(SettlementMap map)
         {
+            // every street and footpath: a wall stands clear of all of them, not only of its own stretch (a lane's wall ran
+            // across a footpath branching off it, and past a bend across the lane's next stretch)
+            var ways = new RoadReach(input.Roads, paths: true);
             foreach (var s in input.Roads!.Segments)
             {
                 if ((s.Flags & (RoadFlags.Tunnel | RoadFlags.Bridge)) != 0) continue;
@@ -476,7 +492,7 @@ public static partial class VillagePlan
                     {
                         var o = n * side;
                         var foot = mid + o * (half + 0.3f);
-                        if (boxes.Near(foot, 0.5f) >= 0 || roads.Edge(foot, carriageway: true) < 0.2f) continue;
+                        if (boxes.Near(foot, 0.5f) >= 0) continue;
                         float g = G(foot), below = G(mid + o * (half + 2.2f)), above = G(mid + o * (half + 1.6f));
                         if (float.IsNaN(g) || float.IsNaN(below)) continue;
                         // a drop: a parapet from the low ground to over the lane; a bank: its face from the lane up (its foot at the
@@ -486,10 +502,41 @@ public static partial class VillagePlan
                         else if (above - y >= WallDrop) { foot0 = Math.Min(g, y); h = Math.Min(above, y + WallMax) - foot0; }
                         else continue;
                         if (h < 0.4f) continue;
-                        items.Add(new DressItem(DressKind.RetainingWall, foot, foot0, YawOf(-o), len, (int)MathF.Round(Math.Min(h, 4f) * 100f)));
+                        // the wall's +X in plan (its +Z faces the lane, -o), and its rise along it: it climbs with the lane
+                        var x = new Vector2(-o.Y, o.X);
+                        float rise = x.Dot(dir) * (b.Y - a.Y);
+                        // clipped to the stretch of it clear of every other way: the longest clear run round the middle
+                        if (!ClearRun(ways, foot, x, len, out float lo, out float hi)) continue;
+                        float l = hi - lo, c = (lo + hi) * 0.5f;
+                        items.Add(new DressItem(DressKind.RetainingWall, foot + x * c, foot0 + rise * c / len, YawOf(-o), l,
+                            WallVariant(Math.Min(h, 4f), rise * l / len)));
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// The longest run of a wall's centreline (from <paramref name="foot"/> along <paramref name="x"/>, <paramref name="len"/>
+        /// long, as offsets from its middle) whose samples every 0.5 m or less lie <see cref="WallClear"/> or more from every way's
+        /// edge; false when it is shorter than <see cref="WallMin"/>.
+        /// </summary>
+        private static bool ClearRun(RoadReach ways, Vector2 foot, Vector2 x, float len, out float lo, out float hi)
+        {
+            lo = hi = 0f;
+            int n = Math.Max(1, (int)MathF.Ceiling(len / 0.5f));
+            float d = len / n, start = -len * 0.5f;
+            int runFrom = -1;
+            for (int i = 0; i <= n + 1; i++)
+            {
+                bool clear = i <= n && ways.Edge(foot + x * (start + i * d), carriageway: true) >= WallClear;
+                if (clear && runFrom < 0) runFrom = i;
+                if (clear || runFrom < 0) continue;
+                // the run ended at sample i - 1
+                float a = start + runFrom * d, b = start + (i - 1) * d;
+                if (b - a > hi - lo) { lo = a; hi = b; }
+                runFrom = -1;
+            }
+            return hi - lo >= WallMin;
         }
 
         public void Farm(int i, Plot fp)
@@ -679,13 +726,14 @@ public static partial class VillagePlan
         private readonly List<(Vector2 A, Vector2 B, float Half, float Side)>?[] _cells = new List<(Vector2, Vector2, float, float)>?[N * N];
         public bool Empty { get; }
 
-        public RoadReach(RoadTile? roads)
+        /// <param name="paths">Footpaths too (a mountain alley's walls keep off them, #2283).</param>
+        public RoadReach(RoadTile? roads, bool paths = false)
         {
             Empty = true;
             if (roads == null) return;
             foreach (var s in roads.Segments)
             {
-                if (s.Class is not (RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp or RoadClass.Major or RoadClass.Road
+                if (!(paths && s.Class == RoadClass.Path) && s.Class is not (RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp or RoadClass.Major or RoadClass.Road
                     or RoadClass.Minor or RoadClass.Lane or RoadClass.Track or RoadClass.Link or RoadClass.Railway)) continue;
                 if ((s.Flags & (RoadFlags.Tunnel | RoadFlags.Bridge)) != 0) continue;
                 // the carriageway, and what lies beside it (pavement, verge, bike path): a frontage keeps clear of it all

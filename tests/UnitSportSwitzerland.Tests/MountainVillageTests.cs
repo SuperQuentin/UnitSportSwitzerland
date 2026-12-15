@@ -155,10 +155,40 @@ public sealed class MountainVillageTests
         Assert.Equal(2, parapets.Count);
         Assert.Equal(2, banks.Count);
         // the parapet stands from the low ground to half a metre over the lane; the bank's face from the lane up to the ground behind
-        Assert.All(parapets, w => Assert.InRange(w.Variant, 190, 210));
-        Assert.All(banks, w => Assert.InRange(w.Variant, 140, 160));
+        Assert.All(parapets, w => Assert.InRange(w.Variant & 4095, 190, 210));
+        Assert.All(banks, w => Assert.InRange(w.Variant & 4095, 140, 160));
+        Assert.All(walls, w => Assert.Equal(2048, w.Variant >> 12));     // a level lane: level walls
         // each faces the lane
         Assert.All(walls, w => Assert.True(MathF.Abs(MathF.Abs(w.Yaw) - (w.At.Y > 520f ? MathF.PI : 0f)) < 0.01f));
+    }
+
+    [Fact]
+    public void A_wall_climbs_with_its_lane_and_keeps_off_a_footpath_crossing_it()
+    {
+        // the lane climbs 10 cm a metre eastwards, the ground beside it a step as above; a footpath crosses it at x 395
+        static float LaneY(float x) => 8f + (x - 380f) * 0.1f;
+        var roads = new RoadTile
+        {
+            Id = Isérables,
+            Segments =
+            [
+                new RoadSegment { Class = RoadClass.Lane, Width = 3f, Points = [380, LaneY(380), 520, 410, LaneY(410), 520, 440, LaneY(440), 520] },
+                new RoadSegment { Class = RoadClass.Path, Width = 1.2f, Points = [395, LaneY(395) - 2f, 540, 395, LaneY(395) + 2f, 500] },
+            ],
+        };
+        float Ground(Vector2 p) => LaneY(p.X) + (p.Y > 521f ? -1.5f : p.Y < 519f ? 1.5f : 0f);
+        var walls = VillagePlan.Plan(Steep(roads) with { Ground = Ground }).Where(i => i.Kind == DressKind.RetainingWall).ToList();
+        Assert.True(walls.Count >= 4);
+        foreach (var w in walls)
+        {
+            // along the lane (+X in plan for a face to the north, -X for one to the south): the rise its length's 10 %
+            int rise = (w.Variant >> 12) - 2048;
+            Assert.InRange(Math.Abs(rise), (int)(w.Length * 10f) - 2, (int)(w.Length * 10f) + 2);
+            // its centreline clear of the footpath (0.6 m half width) by WallClear
+            float x0 = w.At.X - w.Length * 0.5f, x1 = w.At.X + w.Length * 0.5f;
+            Assert.True(x1 <= 395f - 0.6f - VillagePlan.WallClear + 0.01f || x0 >= 395f + 0.6f + VillagePlan.WallClear - 0.01f,
+                $"a wall over the footpath: {x0:F1}..{x1:F1}");
+        }
     }
 
     [Fact]
@@ -179,7 +209,11 @@ public sealed class MountainVillageTests
         VillagePieces.Emit(g, new DressItem(DressKind.Steps, Vector2.Zero, 0, 0, 3.2f, VillagePlan.StepsVariant(0.6f, 1.2f)), "VS");
         Assert.Equal(10 * 8, g.Vertices.Count);                         // ten steps, a tread and a riser each
         Assert.Empty(g.Faces);
-        VillagePieces.Emit(g, new DressItem(DressKind.RetainingWall, Vector2.Zero, 0, 0, 3f, 150), "VS");
+        // set into the path: the first riser starts under the path's foot, the last tread meets the top flush, nothing over a riser
+        Assert.True(g.Vertices.Min(v => v.Y) < 0f);
+        Assert.Equal(0.6f, g.Vertices.Max(v => v.Y), 3);
+        Assert.All(g.Vertices, v => Assert.True(v.Y - (v.X + 1.6f) / 3.2f * 0.6f <= 0.061f));
+        VillagePieces.Emit(g, new DressItem(DressKind.RetainingWall, Vector2.Zero, 0, 0, 3f, VillagePlan.WallVariant(1.5f, 0.3f)), "VS");
         Assert.NotEmpty(g.Faces);
     }
 }
