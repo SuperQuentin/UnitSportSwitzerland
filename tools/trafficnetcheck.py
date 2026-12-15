@@ -18,8 +18,9 @@ P95, WORST, PEERS_P95, MIN_PAIRS = 0.5, 2.0, 0.5, 100
 # the bar on real roads (REAL=1, #2351), the fixture's above kept: calibrated Dec 14 2026 on main with server traffic, cars
 # drawn against the truth: London (Ontario P7b leaves) 95% 0.66 m, worst 5.58 m; Lausanne (B4 leaves) 95% 0.66 m, worst
 # 2.91 m; London's buses 95% 0.36 m, worst 3.39 m. Real junctions turn tighter and stop harder than the fixture's, while the
-# two clients still agree to the centimetre (95% 0.011 and 0.038 m): the peers' bar stays
-REAL_P95, REAL_WORST = 0.8, 7.0
+# two clients still agree to the centimetre (95% 0.011 and 0.038 m): the peers' bar stays. London's 5.58 m was a car drawn
+# ahead at its first half second (#2353, fixed): the worst bar comes from the next worst, the 3.39 m bus
+REAL_P95, REAL_WORST = 0.8, 4.0
 # a server whose sim is this far behind its clock (catching up after a stall, a starved PC) sends what its clients must
 # extrapolate over the lag: those instants are counted apart, not held to the bar
 LAG = 0.1

@@ -12,7 +12,7 @@
 #   REAL=1 CHUNKS=<tiles> [LEAVES=<leaf dir>] [TRANSIT=..] [TRAM_AT=..] [TRAM_SECONDS=..] tools/trafficnetcheck.sh
 #                                                     the same on any real region, trams or not: every car and timetabled bus
 #                                                     graded (#2239: London, Ontario's cars and LTC buses, LEAVES its region);
-#                                                     real roads' bars: 95 % within 0.8 m, worst 7 m (#2351), doors only if a
+#                                                     real roads' bars: 95 % within 0.8 m, worst 4 m (#2351), doors only if a
 #                                                     bus or tram passed near
 # (GODOT = the editor executable, docs/notes/general/godot-exe.md)
 . "$(dirname "$0")/lib/twoclient.sh" trafficnet
