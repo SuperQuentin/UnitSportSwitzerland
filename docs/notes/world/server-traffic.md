@@ -36,6 +36,9 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
     - Its start is cut so the line behind the head is exactly 10 m long by its geometry (`TrafficPath.TrimBehind`), so
       `S0 = Odo - 10` puts the car on its head. Counted in route metres, a line with a step behind the head was longer:
       cars past a junction were drawn 3.5 m short and every new path repeated it (#2062 P6).
+      A line too short behind (a car just spawned a few metres into its route, whose points behind all sit on the route's
+      start) is carried straight back along its first step that has a length: such a car was drawn up to 10 m ahead for its
+      first half second, 5.4 m in London (#2353).
     - The motion's offset is measured from that same line (`Traffic.NetOf`).
     - `TRAFFICNET_DIAG=1` on the server logs every peer prediction over 1 m off the car, split along, sideways and up.
     - It is sent again (with a new epoch) once less than max(40 m, 5 s at the car's speed) of it is left.
