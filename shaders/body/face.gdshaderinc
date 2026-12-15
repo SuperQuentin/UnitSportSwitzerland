@@ -518,7 +518,7 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
             hl = vec2(-0.30 * rx * side, -0.34 * ry);
             hr = max(px * 1.2, ry * 0.25);
         } else if (shape == 10) {
-            hl = vec2(0.20 * rx * side, -0.22 * ry);
+            hl = vec2(0.20 * rx, -0.22 * ry);   // the pupil's shine is mirrored with its wedge, not with side
             hr = max(px * 1.0, ry * 0.15);
         }
         float lid = -ry + (1.0 - open) * ry * 1.9 + (cut + slope * e.x / rx) * ry;
@@ -528,7 +528,9 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
         float open_free = clamp(mix(1.0, face_blink(seed, t), idle) * (1.0 - sh.w), 0.0, 1.0);
         float lid_free = -ry + (1.0 - open_free) * ry * 1.9;
         float lid_at_hl = -ry + (1.0 - open) * ry * 1.9 + (cut + slope * hl.x / rx) * ry;
-        float lid_cap = hl.y - hr - half_px * 1.6;
+        // #2382: a toon eye whose expression lowers the lid (not the blink) draws a simple pupil under it, so no cap
+        bool lowered = shape == 10 && (cut > 0.0 || slope != 0.0 || face_mood.y > 0.0);
+        float lid_cap = lowered ? 1000.0 : hl.y - hr - half_px * 1.6;
         lid -= max(lid_at_hl - max(lid_cap, lid_free), 0.0);
         float low = max(under * ry, ic.y + ir * 0.45 + half_px);   // a raised lower lid stops under the pupil
         if (r <= 1.0) {
@@ -572,13 +574,32 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
                     }
                     return vec4(mix(FACE_LINE, iris_col, 0.5), 1.0);
                 }
+                if (lowered) {
+                    // a lowered lid: no wedge, one smaller solid pupil below the lid with a row of white between,
+                    // white at its sides and below, and one compact shine inside the black
+                    float pr = ry * 0.56;
+                    float cx = g.x * 1.6 - slope * 0.12 * rx;
+                    float k = slope * ry / rx;
+                    float lw = lid + max(k * (cx - 0.85 * pr - e.x), k * (cx + 0.85 * pr - e.x));
+                    float gap = px * 1.1;
+                    float fit = ry * sqrt(max(1.0 - pow((abs(cx) + 0.85 * pr) / rx, 2.0), 0.0)) - ring * 1.5 * ry - px * 0.3;   // clear of the outline
+                    pr = clamp((min(min(ry * 0.76, fit), low - half_px * 2.0) - lw - gap) * 0.5, px * 1.6, ry * 0.56);
+                    vec2 pu = e - vec2(cx, lw + gap + pr);
+                    if (length(pu / vec2(0.85, 1.0)) <= pr) {
+                        if (shine && pr > px * 2.6 && length(pu - vec2(0.3, -0.3) * pr) <= max(px * 0.8, pr * 0.26)) {
+                            return vec4(1.0);
+                        }
+                        return vec4(FACE_LINE, 1.0);
+                    }
+                    return vec4(FACE_WHITE, 1.0);
+                }
                 // pie: white, a black pupil with a wedge bitten out toward the upper outer corner, a shine
                 vec2 pc = e - g * 1.6;
                 if (length(pc / vec2(0.85, 1.0)) <= ry * 0.62) {
                     float a = atan(pc.y, pc.x);
                     float da = abs(mod(a + 2.356 + 3.1416, 6.2832) - 3.1416);
                     if (da > 0.55) {
-                        if (shine && length(e - (vec2(0.20 * rx * side, -0.22 * ry) + g)) <= max(px * 1.0, ry * 0.15)) {
+                        if (shine && length(e - (vec2(0.20 * rx, -0.22 * ry) + g)) <= max(px * 1.0, ry * 0.15)) {
                             return vec4(1.0);
                         }
                         return vec4(FACE_LINE, 1.0);

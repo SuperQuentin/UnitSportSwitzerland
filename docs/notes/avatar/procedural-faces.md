@@ -99,4 +99,7 @@ Replaced the #394 face atlas (16×16 pixel faces drawn from text). Plan: `docs/p
 - **Fursuit eyes and expressions (#2178 x #2168)**: kemono round and toon pie eyes are huge, so an expression grows
   them a tenth at most (`face_eye_grow`, shared with the phone reflection `face_phone_px`, which also skips eyes
   drawn as something else), and the lid cap stops over their own catchlights. Model viewer: Fursuits / Expression.
-  Toon pie eyes under a lid cut (Sad, Smug, Sleepy) read busier than the others.
+  Toon pie eyes (#2382): at rest and on lidless moods the pie-cut pupil with its shine (mirrored with the wedge, not
+  with the eye's side); when the expression lowers the lid (cut, slant, squint; never the blink) the eye draws one
+  smaller solid pupil under the lid with a row of white between, kept clear of the outline, no wedge, and the shine
+  only if it fits. Kemono and snout are unchanged.
