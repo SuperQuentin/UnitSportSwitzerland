@@ -1631,6 +1631,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new Occasions.Festivals.Furcon.FurconHud(() => LocalPlayer));
             AddChild(new Occasions.Festivals.Furcon.FurconInside(() => _onFoot ? LocalPlayer : null));
             if (Occasions.Festivals.Furcon.FurconCheck.Requested) AddChild(new Occasions.Festivals.Furcon.FurconCheck(items, () => LocalPlayer));
+            if (Occasions.Festivals.Furcon.FurconOutsideProbe.Requested) AddChild(new Occasions.Festivals.Furcon.FurconOutsideProbe(items, () => LocalPlayer));
             if (Occasions.Festivals.Furcon.FurconNetProbe.Role != null) AddChild(new Occasions.Festivals.Furcon.FurconNetProbe(items));
             // Steinstossen (#1269 part 3): the attempt's wire, the stone, its arc and its stakes
             Occasions.Festivals.SteinService.Create(festivals, adventure, server: false, networked: Launch.Networked);
