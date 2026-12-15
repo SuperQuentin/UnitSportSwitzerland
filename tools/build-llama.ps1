@@ -2,7 +2,7 @@
 # llama-server.exe with the Vulkan backend, no CUDA toolkit and no Visual C++ redistributable needed
 # (docs/notes/npc/llama-build.md). Windows PowerShell 5.1 compatible.
 # Usage: powershell -File tools/build-llama.ps1 [-Commit <sha>] [-BuildDir <dir>] [-OutDir <dir>] [-Clean] [-Jobs 8]
-#                                               [-Glslc <glslc.exe>] [-BuildShaderc] [-DelayLoad]
+#                                               [-Glslc <glslc.exe>] [-BuildShaderc]
 # Needs: git, Visual Studio 2022 with the C++ tools (its CMake and Ninja are used), Windows SDK, a glslc
 # (GLSLC env or -Glslc, else $VULKAN_SDK, else the Android NDK's) and, without $VULKAN_SDK, nothing else:
 # the Vulkan and SPIR-V headers are fetched as pinned git checkouts and vulkan-1.lib is made from the exports
@@ -15,10 +15,10 @@ param(
     [switch]$Clean,
     [int]$Jobs = 8,
     [string]$Glslc = $env:GLSLC,
-    [switch]$BuildShaderc,  # build shaderc (a newer glslc, for the cooperative-matrix shaders) from source into BuildDir
-    [switch]$DelayLoad      # delay-load vulkan-1.dll
+    [switch]$BuildShaderc   # build shaderc (a newer glslc, for the cooperative-matrix shaders) from source into BuildDir
 )
 $ErrorActionPreference = "Stop"
+$DefaultCommit = "b6626358828007d0140d42399705b73bb7a6444b"
 $Repo = Split-Path -Parent $PSScriptRoot
 $LlamaUrl = "https://github.com/krafton-ai/llama.cpp"
 # Khronos headers compiled into ggml-vulkan: the 1.4.363 SDK (Dec 2026), fetched by tag
@@ -44,8 +44,14 @@ try {
     $BuildDir = [IO.Path]::GetFullPath((Get-Absolute $BuildDir $Repo))
     if (-not $OutDir) { $OutDir = Join-Path $Repo "test_output\llama\windows" }
     $OutDir = [IO.Path]::GetFullPath((Get-Absolute $OutDir $Repo))
-    if ($Clean -and (Test-Path $BuildDir)) { Step "Cleaning $BuildDir"; Remove-Item -Recurse -Force $BuildDir }
+    # -Clean deletes only a folder this script made: it carries a marker file written at creation
+    $marker = Join-Path $BuildDir ".build-llama-marker"
+    if ($Clean -and (Test-Path $BuildDir)) {
+        if (-not (Test-Path $marker)) { Fail "-Clean refuses to delete ${BuildDir}: this script did not make it (no .build-llama-marker). Delete it by hand if it is yours." }
+        Step "Cleaning $BuildDir"; Remove-Item -Recurse -Force $BuildDir
+    }
     New-Item -ItemType Directory -Force $BuildDir | Out-Null
+    if (-not (Test-Path $marker)) { Set-Content -Path $marker -Value "made by tools/build-llama.ps1" }
     # other work shares this machine
     [Diagnostics.Process]::GetCurrentProcess().PriorityClass = "BelowNormal"
 
@@ -55,6 +61,7 @@ try {
     if (-not (Test-Path $vswhere)) { Fail "vswhere.exe not found: install Visual Studio 2022 with the C++ workload" }
     $vs = (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
     if (-not $vs) { Fail "No Visual Studio with the C++ x64 tools found" }
+    $vsYear = (& $vswhere -latest -products * -property catalog_productLineVersion | Select-Object -First 1)
     $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars64.bat"
     foreach ($l in (cmd /c "`"$vcvars`" >nul && set")) {
         if ($l -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], "Process") }
@@ -166,7 +173,6 @@ try {
         "-DLLAMA_CURL=OFF", "-DLLAMA_OPENSSL=OFF", "-DLLAMA_BUILD_UI=OFF", "-DLLAMA_USE_PREBUILT_UI=OFF",
         "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DGGML_BUILD_TESTS=OFF", "-DGGML_BUILD_EXAMPLES=OFF"
     )
-    if ($DelayLoad) { $flags += @("-DCMAKE_EXE_LINKER_FLAGS=/DELAYLOAD:vulkan-1.dll delayimp.lib") }
     Step "Configure"
     $cfgLog = Join-Path $BuildDir "configure.log"
     & cmake @flags | Tee-Object -FilePath $cfgLog
@@ -226,6 +232,12 @@ try {
         $p = Join-Path $VkHeaders $f
         if (Test-Path $p) { Add-License "Khronos Vulkan-Headers (vulkan.hpp is compiled into ggml-vulkan), $VulkanHeadersTag" (Get-Content -Raw -LiteralPath $p); break }
     }
+    # Vulkan-Headers' LICENSE.md only names the licences: the texts are in its LICENSES folder
+    foreach ($f in "Apache-2.0.txt", "MIT.txt") {
+        $p = Join-Path $VkHeaders "LICENSES\$f"
+        if (-not (Test-Path $p)) { Fail "Vulkan-Headers LICENSES\$f not found" }
+        Add-License "Khronos Vulkan-Headers: the $($f -replace '\.txt$','') text its LICENSE.md refers to" (Get-Content -Raw -LiteralPath $p)
+    }
     $p = Join-Path $SpvHeaders "LICENSE"
     if (Test-Path $p) { Add-License "Khronos SPIRV-Headers (compiled into ggml-vulkan), $SpirvHeadersTag" (Get-Content -Raw -LiteralPath $p) }
     Set-Content -Path (Join-Path $OutDir "LICENSE-llama.cpp.txt") -Encoding UTF8 -Value $lic.ToString()
@@ -234,12 +246,12 @@ try {
         "llama-server for Windows (Vulkan), built by tools/build-llama.ps1 of UnitSportSwitzerland",
         "",
         "Repo:    $LlamaUrl",
-        "Commit:  $LlamaSha  (branch raon-1-nano: adds the raon1nano architecture; MIT)",
-        "Built:   $((Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm')) UTC with $vs, MSVC $env:VCToolsVersion, Windows SDK $env:WindowsSDKVersion".TrimEnd('\'),
-        "Options: $((($flags | Select-Object -Skip 6) | Where-Object { $_ -like '-D*' }) -join ' ')",
+        "Commit:  $LlamaSha$(if ($Commit -eq $DefaultCommit) { '  (branch raon-1-nano: adds the raon1nano architecture; MIT)' })",
+        "Built:   $((Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm')) UTC with Visual Studio $vsYear, MSVC $env:VCToolsVersion, Windows SDK $($env:WindowsSDKVersion.TrimEnd('\'))",
+        "Options: $((($flags | Where-Object { $_ -like '-D*' -and $_ -notmatch '=.*[\\/]' -and $_ -notmatch '=[A-Za-z]:' }) -join ' '))  (path-valued options left out)",
         "         target llama-server, Release, /MT (static C runtime), GGML_VULKAN backend only (no CUDA, no CPU-variant DLLs)",
         "Vulkan-Headers $VulkanHeadersTag ($VkSha), SPIRV-Headers $SpirvHeadersTag ($SpvSha)",
-        "glslc:   $glslcVersion ($glslcExe)",
+        "glslc:   $glslcVersion",
         "Shader extensions glslc supports:"
     ) + ($extensions | ForEach-Object { "  $_" }) + @(
         "",
@@ -247,6 +259,16 @@ try {
         "Licences of the code in the exe: LICENSE-llama.cpp.txt"
     )
     Set-Content -Path (Join-Path $OutDir "llama-server-build.txt") -Encoding UTF8 -Value $info
+    # nothing shipped may name the builder's profile folder (in the text files or baked into the exe)
+    $profileDir = $env:USERPROFILE; $userName = Split-Path -Leaf $profileDir
+    $latin1 = [Text.Encoding]::GetEncoding(28591)
+    foreach ($o in Get-ChildItem $OutDir) {
+        $s = $latin1.GetString([IO.File]::ReadAllBytes($o.FullName))
+        foreach ($needle in @($profileDir, "Users\$userName", "Users/$userName")) {
+            $wide = (($needle.ToCharArray() | ForEach-Object { "$_" }) -join [string][char]0)
+            if ($s.IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $s.IndexOf($wide, [StringComparison]::OrdinalIgnoreCase) -ge 0) { Fail "$($o.Name) contains the profile path '$needle'" }
+        }
+    }
     Get-ChildItem $OutDir | ForEach-Object { Write-Host ("  {0,10:N0}  {1}" -f $_.Length, $_.Name) }
     Step "Done"
     exit 0
