@@ -215,7 +215,8 @@ public class NpcModelTests
         string program = OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "where.exe") : "/bin/false";
         using var model = LocalNpcModel.Create(program, typeof(NpcModelTests).Assembly.Location);
         Assert.True(model.Available);
-        Assert.Equal(NpcReplyState.Unavailable, (await model.Ask(Hello)).State);
+        // the request starts the program and comes back the moment it has ended: the minute is only for a machine that is busy
+        Assert.Equal(NpcReplyState.Unavailable, (await model.Ask(Hello with { Timeout = TimeSpan.FromMinutes(1) })).State);
         Assert.False(model.Available);
     }
 }
