@@ -103,11 +103,19 @@ What the region changes:
   (`WoodTall`, variant bit 4): the winter's wood stacked under the eave.
 - Granaries (farm buildings up to 50 m² in plan) stand bare: no tractor, bales or woodpile.
 - `Alleys`: on every stretch of the road tile inside the village (the settlement stand-in at its middle):
-  - a footpath (`Path`) climbing 15 % or more gets `Steps`: treads of about 32 cm as wide as the path, each half a riser
-    proud of the drawn ramp at its front and sunk as much at its back (4 triangles a step), not collided;
+  - a footpath (`Path`) climbing 15 % or more gets `Steps`: treads of about 32 cm as wide as the path, set into it: each
+    tread level with the ramp at its back edge, so the first riser starts on the path below and the last tread meets the path
+    above flush; treads and risers only, never a box (4 triangles a step), not collided;
   - a lane, minor road, track or path at least 2 m long gets a `RetainingWall` on a side where the drawn ground 2.2 m past
     the edge is 1 m or more below the road (a parapet from the low ground to 0.5 m over the road) or 1.6 m past it is 1 m or
-    more above (the bank's face from the road up to the ground behind, at most 2.5 m), 0.3 m off the edge, collided.
+    more above (the bank's face from the road up to the ground behind, at most 2.5 m), 0.3 m off the edge, collided (boxes a
+    metre long, stepped up its grade).
+  - The wall climbs with its stretch (`WallVariant`: height and rise) and is cut to its longest run whose centreline keeps
+    `WallClear` (0.28 m) from every street's **and footpath's** edge (`RoadReach(paths: true)`), 1.5 m at least. The first
+    alley shot had level boxes along steep stretches and a lane's wall across a footpath branching off it: they read as
+    blocks dropped on the path.
+  - Dry stone like a house's rubble plinth: staggered courses of stones 0.5-0.9 m long, each its own shade, over dark joints,
+    on both faces (a parapet shows its back from below), a sloped cap.
 - Isérables (2585_1112): 338 step stretches, 864 wall stretches, 130 k vertices, plan 22 ms; La Tzoumaz 272 and 460;
   Ovronnaz 239 and 368 (plan 117 ms: the slowest tile).
 
