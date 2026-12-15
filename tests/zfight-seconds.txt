@@ -1,13 +1,43 @@
 # --zfightcheck seconds (#1717): the models that took a second or more, so --zfightshard deals them out evenly.
 # Rewritten by --zfightcheck update; a model not listed counts 0.1 s. Hand edits are fine.
-2.7	Concert / Stage - Center: Remy Rossi (Pop, screens CenterAndSides)
-2.2	Concert / Stage - EndNorth: Silent Echoes (HipHop, screens None)
-2.7	Concert / Stage - EndSouth: Paper Foxes (Pop, screens Center)
-2.8	Concert / Stage - SideEast: Kai Duval (Pop, screens Sides)
-2.9	Concert / Stage - SideWest: The Electric Glaciers (Ballad, screens Sides)
-13.6	Interiors / Arcade
-5.2	Interiors / Bowling centre - Bowl bar
-12.2	Interiors / Bowling centre - Two levels
-2.2	Interiors / Dining - Café
-6.4	Terrain / Building site - topped out, a six-floor block
-13.5	Terrain / Garage ramp
+11.4	Battle royale / Prefab - scaffolding
+1.8	Birds / White Stork
+17.1	Concert / Stage - Center: Remy Rossi (Pop, screens CenterAndSides)
+13.5	Concert / Stage - EndNorth: Silent Echoes (HipHop, screens None)
+6.9	Concert / Stage - EndSouth: Paper Foxes (Pop, screens Center)
+4.6	Concert / Stage - SideEast: Kai Duval (Pop, screens Sides)
+5.8	Concert / Stage - SideWest: The Electric Glaciers (Ballad, screens Sides)
+4.3	Concert / Stage - Thrust: Lunar Comets (Ballad, screens CenterAndSides)
+3.3	Concert / Stage - jazz: Victor Baumann Trio (Jazz)
+1.0	Furniture / LanePair
+24.3	Interiors / Arcade
+9.9	Interiors / Bowling centre - Bowl bar
+27.6	Interiors / Bowling centre - Two levels
+1.6	Interiors / Cinema - Town
+42.8	Interiors / Dining - Bar
+3.2	Interiors / Dining - Café
+5.6	Interiors / Dining - Club
+1.4	Interiors / Dining - Gaststube
+3.7	Interiors / Dining - Kebab
+1.4	Interiors / Dining - Pizzeria
+5.7	Interiors / Dining - Pub
+1.0	Sword poses / Dodge v1 f4
+2.0	Terrain / Building site - a site office with its gallery, one stack (#827)
+1.7	Terrain / Building site - foundations, a block of four floors
+1.5	Terrain / Building site - shell, a block of four floors
+2.5	Terrain / Building site - topped out, a house
+5.7	Terrain / Building site - topped out, a six-floor block
+18.9	Terrain / Garage ramp
+1.1	Terrain / Traffic light - Gantry, lane signs
+1.4	Terrain / Traffic light - Span wire
+1.1	Traffic / Street people
+1.1	Vehicles / Transit - TramFlexity
+1.1	Vehicles / Transit - TramFlexity, doors open, poles up
+2.3	Vehicles / Transit - TramTango
+1.1	Vehicles / Transit - TramTango, doors open, poles up
+1.5	Venues / Pinball - Haunted Castle, a robot playing
+1.1	Venues / Pinball - Space Mission, a robot playing
+1.1	Venues / Pinball attract - Alpine Ski Race, high scores
+1.1	Venues / Pinball attract - Clockwork, high scores
+1.8	Venues / Pinball attract - Haunted Castle, high scores
+1.8	Venues / Pinball attract - Space Mission, high scores
