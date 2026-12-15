@@ -108,12 +108,12 @@ public partial class FootPlayer
     private bool PhoneEyeFrame(out Vector3 eye, out Vector3 normal, out Vector3 outward, out float radius) =>
         PhoneEyeFrame(out eye, out normal, out outward, out radius, out _);
 
-    private bool PhoneEyeFrame(out Vector3 eye, out Vector3 normal, out Vector3 outward, out float radius, out Vector3 front, bool steady = false)
+    private bool PhoneEyeFrame(out Vector3 eye, out Vector3 normal, out Vector3 outward, out float radius, out Vector3 front)
     {
         eye = normal = outward = front = Vector3.Zero;
         radius = 0f;
         if (_walker is not Avatar.SkinnedFigure figure) return false;
-        var g = _walker.GlobalTransform * (steady && !float.IsNaN(_headSteady.Origin.X) ? _headSteady : figure.HeadPose);
+        var g = _walker.GlobalTransform * figure.HeadPose;
         // the head bone is in the mesh's space (faces -Z): the author's x and z are flipped
         eye = g * new Vector3(-_eyeLocal.X, _eyeLocal.Y, -_eyeLocal.Z);
         normal = (g.Basis * new Vector3(-_eyeNormal.X, _eyeNormal.Y, -_eyeNormal.Z)).Normalized();
@@ -130,8 +130,7 @@ public partial class FootPlayer
     /// </summary>
     private Transform3D PhoneEyeView(float cover)
     {
-        StepHeadSteady((float)GetProcessDeltaTime());
-        if (!PhoneEyeFrame(out var eye, out _, out var outward, out float radius, out var front, steady: true)) return _camera!.GlobalTransform;
+        if (!PhoneEyeFrame(out var eye, out _, out var outward, out float radius, out var front)) return _camera!.GlobalTransform;
         float dist = EyeStartRadii * radius * Mathf.Pow(EyeHoldRadii / EyeStartRadii, cover);
         float up = Mathf.DegToRad(Mathf.Lerp(14f, 30f, Mathf.SmoothStep(0f, 1f, cover)));
         var flat = MathX.Flat(front);
@@ -143,24 +142,12 @@ public partial class FootPlayer
         return new Transform3D(Basis.LookingAt(aim - at, Vector3.Up), at);
     }
 
-    /// <summary>The head's pose in the body's frame with its walking bob and sway damped: the eye lens follows the body exactly and does not shake (the same idea as <see cref="PhoneSteady"/>).</summary>
-    private Transform3D _headSteady = new(Basis.Identity, new Vector3(float.NaN, 0, 0));
-
-    private void StepHeadSteady(float dt)
-    {
-        if (_walker is not Avatar.SkinnedFigure figure) return;
-        var head = figure.HeadPose;
-        if (float.IsNaN(_headSteady.Origin.X) || _headSteady.Origin.DistanceTo(head.Origin) > 1f) _headSteady = head;
-        else _headSteady = _headSteady.InterpolateWith(head, MathX.Damp(6f, dt));
-    }
-
     /// <summary>
     /// While the effect runs: the own head drawn for this lens, the reflection's texture and the window's fit in the shader's globals,
     /// and the figure's <c>face_phone</c>; all only when they change. <paramref name="strength"/> 0 puts everything back.
     /// </summary>
     private void ApplyPhoneEyes(float strength, float cover)
     {
-        if (strength <= 0f) _headSteady.Origin = new Vector3(float.NaN, 0, 0);
         if (_camera != null)
         {
             bool on = strength > 0.01f;

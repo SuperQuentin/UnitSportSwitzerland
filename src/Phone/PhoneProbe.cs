@@ -56,8 +56,12 @@ public partial class PhoneProbe : Node
         Shot("phone_0_before.png");
         if (CmdArgs.Has("--shoulderchecks"))
         {
-            await FramingChecks(me, phone);
-            await ShoulderChecks(me, phone);
+            if (me.PhoneInEyes) await EyesChecks(me, phone);
+            else
+            {
+                await FramingChecks(me, phone);
+                await ShoulderChecks(me, phone);
+            }
             Log(_failed == 0 ? "RESULT: ok" : $"RESULT: FAIL {_failed}");
             GetTree().Quit(_failed == 0 ? 0 : 1);
             return;
@@ -209,6 +213,7 @@ public partial class PhoneProbe : Node
         phone.Open(PhoneScreens.Page.Map);
         await Wait(1.5);
         if (Platform.IsTouch) Check(me.PhoneCover >= 1f && me.PhoneBackdropShown >= 1f, $"touch: the map is seen square on ({me.PhoneCover:F2}, {me.PhoneBackdropShown:F2})");
+        else if (me.PhoneInEyes) Check(me.PhoneCover >= 1f && me.PhoneBackdrop == 0f, $"in a suit the map is seen in the eyes, no black sheet ({me.PhoneCover:F2}, {me.PhoneBackdropShown:F2})");
         else Check(me.PhoneCover == 0f && me.PhoneBackdropShown == 0f, $"the map is in the hands, the world shows ({me.PhoneCover:F2}, {me.PhoneBackdropShown:F2})");
         Shot("phone_5d_map.png");
         Save(phone.Screens.Inner, "phone_5d_map_screen.png");
@@ -337,8 +342,12 @@ public partial class PhoneProbe : Node
         Check(Math.Abs(stay.OffsetTo(stayed).East) < 2 && phone.IsOut && phone.Screens.Shown == PhoneScreens.Page.Home, "Esc on the curtain cancels the travel and stays on the phone (#1253)");
 
         await FoldedFirstChecks(me, phone);
-        await FramingChecks(me, phone);
-        await ShoulderChecks(me, phone);
+        if (me.PhoneInEyes) await EyesChecks(me, phone);
+        else
+        {
+            await FramingChecks(me, phone);
+            await ShoulderChecks(me, phone);
+        }
         await PhoneKeyChecks(me, phone);
         await WalkingChecks(me, phone);
         await FingerChecks(me, phone);
