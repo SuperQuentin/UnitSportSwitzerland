@@ -123,6 +123,7 @@ public class ClockDisciplineTests
         ["src/Combat/AuraManager.Bots.cs"] = "presentation: a bot battler's laugh on the aura battle's shared beat (#914)",
         ["src/Combat/AuraManager.Music.cs"] = "presentation: a radio's CD position, which an aura battle takes its beat from (#914)",
         // the stone put (#1269 part 3): the stamps of its presses are server time, checked against the arrival like an aura battle's
+        ["src/Occasions/Festivals/Furcon/FurconService.Stage.cs"] = "clock: the contest's turns, the puppet show's start and the party's lights are on the shared real clock (a sky hour is a minute, the round runs in real seconds), the same on every peer; a check warps FurconService.SharedNow",
         ["src/Occasions/Festivals/SteinGame.cs"] = "presentation: the lift meter and the run-up drum, on the attempt's server time, and the stamps of the presses",
         ["src/Occasions/Festivals/SteinService.cs"] = "plumbing: the attempt's start and the arrival of its stamps are server time, as an aura battle's are",
         ["src/Combat/AuraWatchHud.cs"] = "presentation: the move a watched aura battle is on, on its shared beat (#914)",

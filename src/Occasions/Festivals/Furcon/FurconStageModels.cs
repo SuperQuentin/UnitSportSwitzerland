@@ -38,7 +38,7 @@ public static class FurconStageModels
     public const float BoothWidth = 2.4f, BoothDepth = 0.9f, BoothHeight = 2.35f, WindowSill = 1.0f, WindowHead = 1.85f, WindowHalf = 0.9f;
 
     /// <summary>The curtain's half panel: its hang point and height, m.</summary>
-    public const float CurtainHeight = 0.85f, CurtainZ = 0.30f;
+    public const float CurtainHeight = 0.85f, CurtainZ = 0.24f;
 
     /// <summary>The slots of the two puppets in the window, m from its middle (Murmel on the audience's left).</summary>
     public const float SlotX = 0.42f;
@@ -50,20 +50,20 @@ public static class FurconStageModels
     public static ArrayMesh BoothFrame()
     {
         var s = new MeshScratch();
-        s.Box(new Vector3(0, 0.5f, 0.40f), new Vector3(2.4f, 1.0f, 0.12f), Teal);   // the front panel, z 0.34..0.46
+        s.Box(new Vector3(0, 0.525f, 0.40f), new Vector3(2.3f, 0.95f, 0.12f), Teal);   // the front panel, z 0.34..0.46: its ends and foot inside the posts and above the floor
         foreach (float x in new[] { -1.05f, 1.05f })
             s.Box(new Vector3(x, 1.1f, 0.40f), new Vector3(0.3f, 2.2f, 0.14f), Cream);   // posts, z 0.33..0.47: 1 cm proud of the panel
         s.Box(new Vector3(0, 2.02f, 0.40f), new Vector3(1.8f, 0.34f, 0.14f), Rose);   // the pelmet over the window
         s.Box(new Vector3(0, 2.28f, 0.38f), new Vector3(2.4f, 0.14f, 0.10f), Teal);   // the sign board on top
         s.Box(new Vector3(0, WindowSill + 0.02f, 0.40f), new Vector3(1.8f, 0.04f, 0.22f), Cream);   // the sill
         foreach (float x in new[] { -1.165f, 1.165f })
-            s.Box(new Vector3(x, 1.1f, -0.03f), new Vector3(0.05f, 2.2f, 0.74f), DeepTeal);   // side walls
+            s.Box(new Vector3(x, 1.105f, -0.03f), new Vector3(0.05f, 2.19f, 0.74f), DeepTeal);   // side walls, a hair off the floor so no two foot faces share a plane
         s.Box(new Vector3(0, 1.1f, -0.42f), new Vector3(2.38f, 2.2f, 0.03f), DeepTeal);   // the back cloth
-        s.Box(new Vector3(0, 2.2f, 0.0f), new Vector3(2.4f, 0.03f, 0.9f), DeepTeal);   // the roof
-        s.Box(new Vector3(0, 0.02f, 0.0f), new Vector3(2.3f, 0.04f, 0.8f), Metal);   // the floor of the booth, under the puppets' hands
+        s.Box(new Vector3(0, 2.2f, 0.0f), new Vector3(2.44f, 0.03f, 0.9f), DeepTeal);   // the roof, a little wider than the posts
+        s.Box(new Vector3(0, 0.035f, 0.0f), new Vector3(2.28f, 0.04f, 0.8f), Metal);   // the floor of the booth, under the puppets' hands
         // a row of rose scallops on the pelmet's lower edge
         for (int k = 0; k < 7; k++)
-            s.Box(new Vector3(-0.78f + k * 0.26f, 1.83f, 0.465f), new Vector3(0.16f, 0.06f, 0.02f), k % 2 == 0 ? RoseDeep : Cream);
+            s.Box(new Vector3(-0.78f + k * 0.26f, 1.83f, 0.48f), new Vector3(0.16f, 0.06f, 0.02f), k % 2 == 0 ? RoseDeep : Cream);
         return s.Build();
     }
 
@@ -95,7 +95,7 @@ public static class FurconStageModels
             s.Box(new Vector3(x * 0.14f, 0.24f, 0.05f), new Vector3(0.06f, 0.09f, 0.06f), Tan, new Basis(Vector3.Forward, x * 0.5f));   // paws
         }
         s.Box(new Vector3(0, 0.385f, 0.15f), new Vector3(0.11f, 0.075f, 0.07f), Cream);   // the snout
-        s.Box(new Vector3(0, 0.415f, 0.19f), new Vector3(0.04f, 0.028f, 0.02f), Ink);   // the nose
+        s.Box(new Vector3(0, 0.43f, 0.2f), new Vector3(0.04f, 0.028f, 0.02f), Ink);   // the nose
         s.Box(new Vector3(0, 0.345f, 0.19f), new Vector3(0.04f, 0.032f, 0.012f), Matte(1f, 1f, 1f));   // the buck teeth
         s.Box(new Vector3(0, 0.30f, 0.125f), new Vector3(0.10f, 0.04f, 0.02f), Rose);   // the bow
         return s.Build();
@@ -119,7 +119,7 @@ public static class FurconStageModels
         s.Box(new Vector3(0, 0.40f, 0.12f), new Vector3(0.10f, 0.10f, 0.08f), Cream);   // the muzzle
         s.Box(new Vector3(0, 0.425f, 0.165f), new Vector3(0.04f, 0.025f, 0.02f), Ink);   // the nose
         s.Box(new Vector3(0, 0.325f, 0.115f), new Vector3(0.04f, 0.08f, 0.04f), Matte(1f, 1f, 1f));   // the beard
-        s.Tube(new Vector3(0, 0.28f, 0.0f), new Vector3(0, 0.30f, 0.0f), 0.13f, 0.13f, Rose, 8);   // the collar
+        s.Tube(new Vector3(0, 0.28f, 0.0f), new Vector3(0, 0.30f, 0.0f), 0.145f, 0.145f, Rose, 8);   // the collar
         s.Tube(new Vector3(0, 0.235f, 0.125f), new Vector3(0, 0.275f, 0.125f), 0.03f, 0.04f, Brass, 6);   // the bell
         return s.Build();
     }
@@ -230,17 +230,17 @@ public static class FurconStageModels
     public static void AppendRosette(MeshScratch s, ItemId id)
     {
         var (body, centre, ribbon) = RosetteLook(id);
-        // twelve pleats round a disc, each a flat tab turned to point outwards, then the button
+        // twelve pleats round a thin disc, alternate ones in front of it and behind it so no two faces share a plane, then the button
         s.Tube(new Vector3(0, 0, -0.006f), new Vector3(0, 0, 0.006f), 0.05f, 0.05f, body, 12);
         for (int k = 0; k < 12; k++)
         {
             float a = k * Mathf.Tau / 12;
             var at = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * 0.05f;
-            s.Box(at + new Vector3(0, 0, k % 2 == 0 ? 0.004f : -0.004f), new Vector3(0.034f, 0.05f, 0.012f), k % 2 == 0 ? body : centre, new Basis(Vector3.Back, a - Mathf.Pi / 2));
+            s.Box(at + new Vector3(0, 0, k % 2 == 0 ? 0.012f : -0.012f), new Vector3(0.034f, 0.05f, 0.012f), k % 2 == 0 ? body : centre, new Basis(Vector3.Back, a - Mathf.Pi / 2));
         }
-        s.Tube(new Vector3(0, 0, 0.004f), new Vector3(0, 0, 0.022f), 0.028f, 0.028f, centre, 10);
+        s.Tube(new Vector3(0, 0, 0.008f), new Vector3(0, 0, 0.034f), 0.028f, 0.028f, centre, 10);
         foreach (float x in new[] { -1f, 1f })
-            s.Box(new Vector3(x * 0.03f, -0.12f, -0.004f), new Vector3(0.045f, 0.12f, 0.006f), ribbon, new Basis(Vector3.Forward, x * 0.16f));
+            s.Box(new Vector3(x * 0.03f, -0.12f, -0.026f), new Vector3(0.045f, 0.12f, 0.006f), ribbon, new Basis(Vector3.Forward, x * 0.16f));
     }
 
     // the rosettes show in the viewer's Items category, held, from the same AppendRosette
