@@ -29,7 +29,7 @@ public static partial class InteriorMeshBuilder
             case FurnitureType.ConDesk:
             {
                 // the counter's body in teal, a rose top with a lip, a cream board on a post behind it with a paw-print dot
-                B(-w, 0, -d, w, H - 0.05f, d, teal);
+                B(-w, 0, -d, w, H - 0.03f, d, teal);   // into the top, so no two faces share a plane
                 B(-w - 0.03f, H - 0.05f, -d - 0.03f, w + 0.03f, H, d + 0.03f, rose);
                 B(-w + 0.06f, 0.08f, d - 0.012f, w - 0.06f, H - 0.2f, d + 0.012f, cream);
                 B(-w * 0.5f, H, -d + 0.02f, -w * 0.5f + 0.05f, H + 0.55f, -d + 0.07f, steel);
@@ -39,10 +39,9 @@ public static partial class InteriorMeshBuilder
             }
             case FurnitureType.StandingFan:
             {
-                // a round (octagonal-ish: two crossed boxes) base, a pole to the hub height, the cage as a ring of four bars round the blades
+                // a square base, a pole to the hub height, the cage as a ring of four bars round the blades
                 B(-0.18f, 0, -0.18f, 0.18f, 0.04f, 0.18f, teal);
-                B(-0.18f, 0, -0.06f, 0.18f, 0.04f, 0.06f, teal);
-                B(-0.025f, 0.04f, -0.025f, 0.025f, ConFanHubHeight - 0.05f, 0.025f, steel);
+                B(-0.025f, 0.03f, -0.025f, 0.025f, ConFanHubHeight - 0.05f, 0.025f, steel);
                 float r = ConFanBladeRadius + 0.06f, h = ConFanHubHeight;
                 B(-r, h - r, 0.09f, r, h - r + 0.012f, 0.1f, steel);
                 B(-r, h + r - 0.012f, 0.09f, r, h + r, 0.1f, steel);

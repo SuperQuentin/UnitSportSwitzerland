@@ -187,7 +187,9 @@ public partial class FurconCheck : ChatProbe
         Expect(svc.InDining(dining.At) && !svc.InDining(dining.At.Moved(90, 0)), "a table of the dining hall is a restaurant table for the fondue, a point 90 m off is not");
 
         var me = Me!;
-        me.FursuitCode = Avatar.Fursuits.Presets[0].Suit.Encode();
+        string suitBefore = GameSettings.Current.FursuitCode ?? "";
+        GameSettings.Current.FursuitCode = Avatar.Fursuits.Presets[0].Suit.Encode();   // the world publishes the settings' suit to the body every 0.25 s
+        me.FursuitCode = GameSettings.Current.FursuitCode;
         double hour = 12.5;
         svc.Hour = () => hour;
         svc.Tick();
@@ -282,6 +284,7 @@ public partial class FurconCheck : ChatProbe
         FurconInteriors.Override = null;
         FurconInteriors.Clear();
         Expect(svc.PlaceOf(FurconPlace.Dining)?.Interior == null, "the places are forgotten with the interiors");
-        me.FursuitCode = "";
+        GameSettings.Current.FursuitCode = suitBefore;
+        me.FursuitCode = suitBefore;
     }
 }
