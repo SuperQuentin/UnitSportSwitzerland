@@ -661,6 +661,9 @@ public static class BuildingFootprint
             found = true;
         }
         if (!found && ranked.Count > 0) { main = ranked.MaxBy(r => r.Score); door = main!.Door; found = true; }
+        if (main == null && StreetShops.Why != null)
+            StreetShops.Tell(key.ToString(), ranked.Count == 0 ? $"{b.Kind}: no wall run of 0.9 m, the door on a wall cut"
+                : $"{b.Kind}: {ranked.Count} runs, none on a wall at its middle; the door on a wall cut", false);
         // No wall anywhere a metre above the ground: a roof on posts, a canopy, a reservoir sunk
         // into the slope. Nothing to walk into, so no door (Width 0) rather than one in mid-air.
         if (!found)
@@ -967,7 +970,7 @@ public static class BuildingFootprint
         };
 
         // ---- shops on the ground floor (#2261): shop units under flats, or a glazed front round a shop's main door ----------
-        if (found && door.Width > 0 && main != null) built = ShopGround(tile, index, map, built, main, extras, roads.Streets);
+        if (found && door.Width > 0 && main != null) built = ShopGround(tile, index, map, built, main, extras, roads.Streets, roads.Paths);
 
         // ---- doors of their own (#1292): each shop unit's and each dining venue's -------------------
         if (!found || door.Width <= 0) return built;
@@ -986,7 +989,7 @@ public static class BuildingFootprint
     /// own fronts), an industrial site, a church or a shed.
     /// </summary>
     private static Footprint ShopGround(BuildingTile tile, int index, BuildingTypeMap map, Footprint fp, Cand main,
-        List<DoorSpot> extras, RoadPoints streets)
+        List<DoorSpot> extras, RoadPoints streets, RoadPoints paths)
     {
         var b = tile.Buildings[index];
         if (map.TypeOf(index) != BuildingType.None || map.VenueOf(index) >= 0 || map.DiningOf(index).Count > 0
@@ -999,6 +1002,15 @@ public static class BuildingFootprint
         var d = fp.Door;
         var at = new Vector2(d.Position.X, d.Position.Z);
         var street = streets.NearestStreet(at, 40f);
+        // an old town's lanes are mostly footways and pedestrian streets (imported as paths and tracks, #2386): there a door
+        // on one faces its lane, as a shop's does
+        if (street is not { Distance: <= StreetShops.FacingM }
+            && StreetShops.PlaceAt(tile, at.X, at.Y) is SettlementClass.OldTown or SettlementClass.CityCentre
+            && paths.NearestStreet(at, StreetShops.FacingM) is { } lane)
+        {
+            street = new StreetShops.Street(lane.Distance, RoadClass.Lane);
+            StreetShops.Note(fp.Key.ToString(), $"a {lane.Class} {lane.Distance:F1} m from the door taken as its lane");
+        }
         var (storeyH, storeys) = InteriorGenerator.Storeys(b);
         string key = fp.Key.ToString();
         bool bank = IsBank(fp);
@@ -1009,7 +1021,10 @@ public static class BuildingFootprint
 
         var shop = ShopOf(fp, Loot.ShopTables.IsRural(tile.Buildings.Count));
         bool sells = shop is not (Loot.ShopType.None or Loot.ShopType.Garage or Loot.ShopType.FarmCoop or Loot.ShopType.Ikea);
-        if (!StreetShops.MainFront(tile, index, at, street, sells || bank)) return fp;
+        // an old town's or a centre's house with a shop below (#2386): its main door gets a front drawn from the place's mix
+        bool townHouse = !sells && !bank && b.Kind is BuildingKind.House or BuildingKind.Other
+            && StreetShops.TownHouseShop(tile, at, street, key, storeys);
+        if (!StreetShops.MainFront(tile, index, at, street, sells || bank || townHouse)) return fp;
         float glassTop = Math.Min(VenueFront.Top, storeyH - InteriorGenerator.Slab - 0.3f);
         if (glassTop < Math.Max(DoorBudget.ServiceHeight, d.Height) + 0.3f) return fp;
         // five bays round the door where the wall holds them, cut short of every other door on it
@@ -1032,6 +1047,9 @@ public static class BuildingFootprint
 
     /// <summary>Time spent asking the apartment planner for a block's units (#1292), Stopwatch ticks, for <c>--shopsurvey</c>.</summary>
     internal static long StreetUnitsTicks;
+
+    /// <summary>How far inside the plan box's edge a unit's street wall may stand, m (#2386): a crooked facade's recess.</summary>
+    public const float UnitRecess = 6f;
 
     /// <summary>A unit's own street door (#1292): a shop door, man-sized.</summary>
     public const float UnitDoorWidth = 1.2f;
@@ -1115,6 +1133,7 @@ public static class BuildingFootprint
             var mainOut = new Vector2(fp.Door.Outward.X, fp.Door.Outward.Z);
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             var units = InteriorGenerator.StreetUnits(fp, b, flats, dining.Count > 0);
+            var tally = new int[5];   // --why: runs off the unit's side, too short, roofed, no run left, every run refused the door
             Interlocked.Add(ref StreetUnitsTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
             foreach (var u in units)
             {
@@ -1127,25 +1146,33 @@ public static class BuildingFootprint
                     float mz = fz == 0 ? (u.Z0 + u.Z1) / 2 : fz > 0 ? u.Z1 : u.Z0;
                     var p = fp.Center + fp.AxisU * mx + fp.AxisV * mz;
                     var dir = fp.AxisU * fx + fp.AxisV * fz;
-                    if (under(p + dir * 1.2f)) continue;
                     var half = (alongX ? fp.AxisU : fp.AxisV) * ((alongX ? u.X1 - u.X0 : u.Z1 - u.Z0) / 2);
                     foreach (var c in ranked)
                     {
-                        if (c.Normal.Dot(dir) < 0.95f || Math.Abs(c.Normal.Dot(p) - c.Offset) > 1.5f) continue;
+                        // the plan box is a rectangle round the outline (#2386): an old town's crooked street facade stands up to
+                        // UnitRecess inside the box's edge, so a unit's wall is the facing run behind its edge, not only the one on it
+                        float recess = c.Normal.Dot(p) - c.Offset;
+                        if (c.Normal.Dot(dir) < 0.95f || recess > UnitRecess || recess < -1.5f) { if (StreetShops.Why != null) tally[0]++; continue; }
                         var t = new Vector2(-c.Normal.Y, c.Normal.X);
                         float a0 = t.Dot(p - half), a1 = t.Dot(p + half);
                         float lo = Math.Max(Math.Min(a0, a1), c.S0), hi = Math.Min(Math.Max(a0, a1), c.S1);
-                        if (hi - lo < UnitDoorWidth + 0.8f) continue;
-                        options.Add((c, t.Dot(p), lo, hi, dir.Dot(mainOut) * 100f + (hi - lo)));
+                        if (hi - lo < UnitDoorWidth + 0.8f) { if (StreetShops.Why != null) tally[1]++; continue; }
+                        // the street side has no roof outside it, measured at the wall itself
+                        if (under(c.Normal * c.Offset + t * ((lo + hi) / 2) + c.Normal * 1.2f)) { if (StreetShops.Why != null) tally[2]++; continue; }
+                        options.Add((c, t.Dot(p), lo, hi, dir.Dot(mainOut) * 100f + (hi - lo) - Math.Max(0f, recess)));
                     }
                 }
+                bool done = false;
                 foreach (var (c, s, lo, hi, _) in options.OrderByDescending(o => o.Rank))
                 {
                     float at = Mathf.Clamp(s, lo + UnitDoorWidth / 2 + 0.3f, hi - UnitDoorWidth / 2 - 0.3f);
                     // the front fills the unit's street wall either side of its door, the door kept in its middle bay
-                    if (At(c, at, 2 * Math.Min(at - lo, hi - at) - 0.4f) is { } d) { Add(d); break; }
+                    if (At(c, at, 2 * Math.Min(at - lo, hi - at) - 0.4f) is { } d) { Add(d); done = true; break; }
                 }
+                if (!done && StreetShops.Why != null) tally[options.Count == 0 ? 3 : 4]++;
             }
+            if (StreetShops.Why != null)
+                StreetShops.Note(fp.Key.ToString(), $"{units.Count} units planned, {extra.Count} unit doors placed (runs off side {tally[0]}, short {tally[1]}, roofed {tally[2]}; units with no run {tally[3]}, door refused {tally[4]})");
             // each venue takes the free unit door nearest its point
             foreach (int vi in dining)
             {
@@ -1398,6 +1425,10 @@ public static class BuildingFootprint
     {
         private const float Cell = 20f;
         private readonly Dictionary<(int, int), List<(Vector2 P, RoadClass C)>> _cells = new();
+        /// <summary>The same centrelines with a point every <see cref="DenseStep"/> m, for <see cref="NearestStreet"/>: a straight
+        /// street's vertices can stand 50 m apart, and a door 5 m from it was "no street" by its nearest vertex (#2386).</summary>
+        private readonly Dictionary<(int, int), List<(Vector2 P, RoadClass C)>> _dense = new();
+        private const float DenseStep = 2f;
 
         /// <summary>The streets' and motorways' centrelines, for a garage door's road link (#558); empty in the paths index.</summary>
         public readonly List<GarageLink.Road> Roads = new();
@@ -1426,9 +1457,21 @@ public static class BuildingFootprint
                     var k = ((int)MathF.Floor(p.X / Cell), (int)MathF.Floor(p.Y / Cell));
                     if (!r._cells.TryGetValue(k, out var list)) r._cells[k] = list = new();
                     list.Add((p, s.Class));
+                    r.Dense(p, s.Class);
+                    if (i == 0) continue;
+                    var q = new Vector2(s.Points[(i - 1) * 3], s.Points[(i - 1) * 3 + 2]);
+                    int n = (int)MathF.Ceiling(q.DistanceTo(p) / DenseStep);
+                    for (int j = 1; j < n; j++) r.Dense(q.Lerp(p, j / (float)n), s.Class);
                 }
             }
             return r;
+        }
+
+        private void Dense(Vector2 p, RoadClass c)
+        {
+            var k = ((int)MathF.Floor(p.X / Cell), (int)MathF.Floor(p.Y / Cell));
+            if (!_dense.TryGetValue(k, out var list)) _dense[k] = list = new();
+            list.Add((p, c));
         }
 
         public Vector2? Nearest(Vector2 at, float reach)
@@ -1452,14 +1495,14 @@ public static class BuildingFootprint
         /// <summary>The nearest street vertex's distance and class within <paramref name="reach"/> (#2261), or null.</summary>
         public StreetShops.Street? NearestStreet(Vector2 at, float reach)
         {
-            if (_cells.Count == 0) return null;
+            if (_dense.Count == 0) return null;
             int span = (int)MathF.Ceiling(reach / Cell);
             int cx = (int)MathF.Floor(at.X / Cell), cz = (int)MathF.Floor(at.Y / Cell);
             StreetShops.Street? best = null;
             float bestD = reach * reach;
             for (int x = cx - span; x <= cx + span; x++)
                 for (int z = cz - span; z <= cz + span; z++)
-                    if (_cells.TryGetValue((x, z), out var list))
+                    if (_dense.TryGetValue((x, z), out var list))
                         foreach (var (p, c) in list)
                         {
                             float d = p.DistanceSquaredTo(at);

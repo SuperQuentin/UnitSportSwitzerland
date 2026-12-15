@@ -195,8 +195,32 @@ public static class StreetShops
         return Why == null ? roll < share : Tell(key, $"flats, {place}, {s.Class} {s.Distance:F1} m: share {share:F2}, roll {roll:F2}", roll < share);
     }
 
+    /// <summary>
+    /// Whether a town house (a house or a small building of no kind, not a block of flats) has a shop on its ground floor
+    /// (#2386): an old town's and a centre's narrow houses are mostly GWR houses of three to five storeys, and S7's flats-only
+    /// rule left Nyon's Grand-Rue, Carouge and Lutry bare. In an old town or a centre only, two storeys or more, its main
+    /// door facing a street, by the same share and the same dice as a block of flats (<see cref="ShopShare"/>).
+    /// </summary>
+    public static bool TownHouseShop(BuildingTile tile, Vector2 door, Street? street, string key, int storeys)
+    {
+        if (Off) return false;
+        var place = PlaceAt(tile, door.X, door.Y);
+        if (place is not (SettlementClass.OldTown or SettlementClass.CityCentre)) return false;
+        if (storeys < 2) return Why == null ? false : Tell(key, $"town house, {place}: one storey, no shop", false);
+        if (street is not { } s || s.Distance > FacingM || s.Class is RoadClass.Track or RoadClass.Path or RoadClass.Link)
+            return Why == null ? false : Tell(key, $"town house, {place}: no street within {FacingM} m of the door", false);
+        float share = ShopShare(place, IsMain(s.Class)), roll = (float)Fnv.Unit(key + "|groundshops");
+        return Why == null ? roll < share : Tell(key, $"town house, {place}, {s.Class} {s.Distance:F1} m: share {share:F2}, roll {roll:F2}", roll < share);
+    }
+
     /// <summary>Why each building's ground floor got shops or not, by footprint key, while the survey asks (<c>--why</c>); null otherwise.</summary>
     internal static System.Collections.Concurrent.ConcurrentDictionary<string, string>? Why;
+
+    /// <summary>Adds a note to a building's reason while the survey asks (<c>--why</c>).</summary>
+    internal static void Note(string key, string note)
+    {
+        if (Why != null) Why.AddOrUpdate(key, "(no rule) " + note, (_, r) => r + "; " + note);
+    }
 
     internal static bool Tell(string key, string reason, bool result)
     {
