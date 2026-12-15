@@ -149,8 +149,8 @@ public partial class FurconDenDress : Node3D
         if (_parcel != null) return _parcel;
         var s = new MeshScratch();
         s.Box(new Vector3(0, 0.07f, 0), new Vector3(0.16f, 0.14f, 0.16f), new Color(0.96f, 0.9f, 0.76f));
-        s.Box(new Vector3(0, 0.07f, 0), new Vector3(0.165f, 0.145f, 0.03f), new Color(0.91f, 0.47f, 0.6f));
-        s.Box(new Vector3(0, 0.07f, 0), new Vector3(0.03f, 0.145f, 0.165f), new Color(0.91f, 0.47f, 0.6f));
+        s.Box(new Vector3(0, 0.07f, 0), new Vector3(0.18f, 0.16f, 0.03f), new Color(0.91f, 0.47f, 0.6f));
+        s.Box(new Vector3(0, 0.07f, 0), new Vector3(0.03f, 0.16f, 0.18f), new Color(0.91f, 0.47f, 0.6f));
         return _parcel = s.Build();
     }
 }

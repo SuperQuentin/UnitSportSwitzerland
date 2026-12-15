@@ -35,19 +35,20 @@ public static class FurconDenModels
                 // a round badge: a teal disc, a cream rim ring just proud of it, a rose paw pad and four toes, a pin bar behind
                 s.Tube(new Vector3(0, 0, -0.008f), new Vector3(0, 0, 0.008f), 0.075f, 0.075f, Teal, 16);
                 s.Tube(new Vector3(0, 0, 0.0085f), new Vector3(0, 0, 0.012f), 0.075f, 0.062f, Cream, 16);
-                s.Tube(new Vector3(0, -0.012f, 0.0125f), new Vector3(0, -0.012f, 0.016f), 0.026f, 0.026f, Rose, 10);
+                s.Tube(new Vector3(0, -0.012f, 0.003f), new Vector3(0, -0.012f, 0.024f), 0.026f, 0.026f, Rose, 10);
                 foreach (var (x, y) in new[] { (-0.034f, 0.022f), (-0.012f, 0.038f), (0.012f, 0.038f), (0.034f, 0.022f) })
-                    s.Tube(new Vector3(x, y, 0.0125f), new Vector3(x, y, 0.016f), 0.011f, 0.011f, Rose, 8);
+                    s.Tube(new Vector3(x, y, 0.003f), new Vector3(x, y, 0.024f), 0.011f, 0.011f, Rose, 8);
                 s.Box(new Vector3(0, 0, -0.016f), new Vector3(0.1f, 0.012f, 0.006f), Matte(0.62f, 0.62f, 0.66f));
                 break;
             case ItemId.ArtPrint:
                 // a framed picture: wooden frame, cream mat, the meadow (teal sky over a rose hill) and a tan marmot on it
+                // each layer is built up in steps of 8.5 mm (z-fighting: faces closer than 8 mm that face the same way flicker)
                 s.Box(new Vector3(0, 0, 0), new Vector3(0.22f, 0.28f, 0.02f), Wood);
-                s.Box(new Vector3(0, 0, 0.0105f), new Vector3(0.19f, 0.25f, 0.002f), Cream);
-                s.Box(new Vector3(0, 0.03f, 0.0125f), new Vector3(0.16f, 0.14f, 0.002f), Teal);
-                s.Box(new Vector3(0, -0.055f, 0.0135f), new Vector3(0.16f, 0.06f, 0.002f), Rose);
-                s.Box(new Vector3(-0.01f, -0.03f, 0.0155f), new Vector3(0.05f, 0.035f, 0.003f), Fur);
-                s.Box(new Vector3(0.025f, -0.018f, 0.0165f), new Vector3(0.025f, 0.025f, 0.003f), FurLight);
+                s.Box(new Vector3(0, 0, 0.01425f), new Vector3(0.19f, 0.25f, 0.0085f), Cream);
+                s.Box(new Vector3(0, 0.03f, 0.0185f), new Vector3(0.16f, 0.14f, 0.017f), Teal);
+                s.Box(new Vector3(0, -0.055f, 0.0185f), new Vector3(0.16f, 0.06f, 0.017f), Rose);
+                s.Box(new Vector3(-0.01f, -0.03f, 0.02275f), new Vector3(0.05f, 0.035f, 0.0255f), Fur);
+                s.Box(new Vector3(0.025f, -0.018f, 0.0270f), new Vector3(0.025f, 0.025f, 0.034f), FurLight);
                 break;
         }
     }
@@ -83,8 +84,8 @@ public static class FurconDenModels
         var body = halloween ? Plum : Teal;
         var print = halloween ? Pumpkin : Rose;
         s.Box(new Vector3(0, 0.03f, 0), new Vector3(0.34f, 0.06f, 0.26f), body);
-        s.Box(new Vector3(0, 0.0605f, -0.10f), new Vector3(0.14f, 0.002f, 0.045f), Cream);
-        s.Box(new Vector3(0, 0.0615f, 0.04f), new Vector3(0.1f, 0.002f, 0.09f), print);
+        s.Box(new Vector3(0, 0.066f, -0.10f), new Vector3(0.14f, 0.012f, 0.045f), Cream);
+        s.Box(new Vector3(0, 0.066f, 0.04f), new Vector3(0.1f, 0.012f, 0.09f), print);
         foreach (float x in new[] { -1f, 1f })
             s.Box(new Vector3(x * 0.185f, 0.03f, -0.07f), new Vector3(0.04f, 0.05f, 0.1f), body);
     }
@@ -102,9 +103,9 @@ public static class FurconDenModels
         foreach (float x in new[] { -0.82f, 0.82f })
             s.Box(new Vector3(x, 0.95f, 0), new Vector3(0.07f, 1.9f, 0.07f), Wood);
         s.Box(new Vector3(0, 1.82f, 0), new Vector3(1.74f, 0.5f, 0.05f), Cream);
-        s.Box(new Vector3(0, 1.82f, 0.0285f), new Vector3(1.64f, 0.4f, 0.008f), Teal);
-        s.Box(new Vector3(0, 1.82f, -0.0285f), new Vector3(1.64f, 0.4f, 0.008f), Teal);
-        s.Box(new Vector3(0, 1.575f, 0.0f), new Vector3(1.74f, 0.04f, 0.06f), Rose);
+        s.Box(new Vector3(0, 1.82f, 0.04f), new Vector3(1.64f, 0.4f, 0.03f), Teal);
+        s.Box(new Vector3(0, 1.82f, -0.04f), new Vector3(1.64f, 0.4f, 0.03f), Teal);
+        s.Box(new Vector3(0, 1.575f, 0.0f), new Vector3(1.80f, 0.04f, 0.075f), Rose);
         return _board = s.Build();
     }
 
@@ -120,7 +121,7 @@ public static class FurconDenModels
         n.AddChild(new Label3D
         {
             Name = "Sign", Text = sign, FontSize = 56, PixelSize = 0.0035f, Modulate = new Color(0.98f, 0.94f, 0.85f), OutlineSize = 6, OutlineModulate = new Color(0.05f, 0.30f, 0.33f),
-            Position = new Vector3(0, 1.82f, -0.4f + 0.04f), NoDepthTest = false, Shaded = false,
+            Position = new Vector3(0, 1.82f, -0.4f + 0.062f), NoDepthTest = false, Shaded = false,
         });
         var list = wares.ToList();
         for (int i = 0; i < list.Count; i++)
@@ -143,7 +144,7 @@ public static class FurconDenModels
         var n = new Node3D { Name = "FurconDenStall" };
         n.AddChild(new MeshInstance3D
         {
-            Name = "Counter", Mesh = new BoxMesh { Size = new Vector3(2.0f, 0.95f, 0.9f) }, Position = new Vector3(0, 0.475f, 0),
+            Name = "Counter", Mesh = new BoxMesh { Size = new Vector3(2.0f, 0.95f, 0.9f) }, Position = new Vector3(0, 0.465f, 0),
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.55f, 0.40f, 0.26f) },
         });
         n.AddChild(Stall("Marmot plush", [ItemId.PlushMarmot, ItemId.ConBadge, ItemId.ArtPrint]));
