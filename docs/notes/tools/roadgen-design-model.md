@@ -8,7 +8,8 @@ file system, and a rebuild of only what an edit touches. `tools/RoadGen/Design/`
 
 ## The model (`RoadDesign`, schema 2)
 
-- **Area**: `origin` (an LV95 km corner, south-west), `tilesE` x `tilesN` km tiles, flat `ground` metres, optional `spawn`.
+- **Area**: `origin` (an LV95 km corner, south-west), `tilesE` x `tilesN` km tiles, flat `ground` metres, optional `spawn`,
+  optional `omit` (#2324: km tiles left out by their offset from the origin's, nothing built there; a point in one is an error).
   It must lie **outside Switzerland's tiles** (E 2480-2840, N 1070-1300 km), so no real tile, cached or not, shares an id.
   Every other point is **metres east and north of the origin** (`[e, n]`): small numbers for a canvas, and moving the design
   is one value. Local to LV95 is exact (a point and the origin are within a factor two, so their difference is exact: Sterbenz).
@@ -22,6 +23,10 @@ file system, and a rebuild of only what an edit touches. `tools/RoadGen/Design/`
     (one side, left and right of the drawing) and `width` (OSM metres), written into the overlay's per-side and width columns;
     since #1107 `busLeft`/`busRight` (`+`/`-`: a bus lane on that edge, its buses with or against the drawing; overlay v6, written
     only by a design that has one);
+  - `structure` (#2324, TLM `kunstbaute`): `Bruecke` or `Tunnel`, unset at grade; `rise`: metres above the ground at each
+    point (as many as the points, linear between). A raised at-grade road stands on an embankment the compiler lays into the
+    ground (`DesignTerrain`: top level to 2 m past its edge, a 2:3 slope down, the higher of several); a bridge keeps its rise
+    with the ground below it; the grids are written as the chunks' terrain;
   - a track: `tracks` 1 or 2, `narrowGauge`, `onStreet` (TLM `auf_strasse`).
   The cross section is this **profile**: the class sizes it, the counts and toggles say what it holds, Swiss rules lay it out.
   Or it is **explicit** (#2113, below): a `profile` of strips on the road or a stretch, built as given.

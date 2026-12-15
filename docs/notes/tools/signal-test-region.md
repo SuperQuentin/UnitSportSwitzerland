@@ -86,6 +86,39 @@
   it gave the north arm's through group a flasher with no plate (fixed in #1192, `traffic-signals`). Front-lit shot: `--origin
   2912500,1320380 --time 17`, `--shot -45,g1.6,5,3,-90,4,out.png` (J21's eastbound gantry).
 
+## The highway network (#2324)
+
+South of the junction rows (their tiles stay E 2910-2917 N 1320-1324), the area's rectangle grows to N 1316 and builds only
+the network's 8 tiles (`IsRegionTile`; the design's `area.omit` leaves out the rest). `SignalTestRegion.Highway.cs`:
+
+- **Parclo A4** (`ParcloE` 2912500, `ParcloN` 1319300; `--at 2912500,1319300`): the gantries' motorway (#1189) carries on
+  south. A 2+2 cantonal street crosses it on a 7 m bridge (`structure: Bruecke`, `rise`), its approaches and the ramps' ends on
+  embankments the compiler lays into the ground (`DesignTerrain`, `roadgen-design-model`). Two lit T terminals 150 m out
+  (J25 east, J26 west): the exit arrives in two lanes (`left|right`), the loop leaves; the street's approaches are through only,
+  the right turn into the loop on the lane beside the kerb. The other right turns leave the street 280 m out on free diagonals.
+  Ramps meet the carriageways 500 m from the street, the loops 160 m past it.
+- **Drawn as swissTLM3D draws**: the carriageways 2.3 m apart (`TlmHalfSeparation`; the cross-section planner spreads them),
+  meeting the gantry stub's 24 m over 150 m; a ramp's node is the physical nose, the ramp already 10-15 degrees off there.
+  Drawn gentler, its end stayed inside the carriageway after the spread and `RampPlanner` gave it no added lane ("no room").
+- **Perly** (#2324): the real A1/A1a fork and the La Praille split, km tiles 2496_1112-1113 at 2910_1316-1317, lifted 88 m
+  (its ground under the A1's east edge becomes the region's 500 m), its edges eased onto the flat ground over 150 m
+  (`PlaceBlend`). A 700 m curve from the parclo meets its A1 at the place's east edge (2911000, 1317252). Perly pieces the edge
+  cuts near that joint (ramps and a bridge that went on east) are left out whole (`CutAtJoint`). No buildings, no cover.
+- **Place fixtures** (`PlaceFixture`, `tools/RoadGen/TestRegion/places/*.place`, embedded in RoadGen; the browser's trimmed
+  build drops them): `RoadGen --extract-place NAME --chunks DIR --temp DIR --tiles E0-E1,N0-N1 --stride 5 --place-out FILE`
+  from a built place (chunks plus `roads_raw`, `osm_overlay.tsv`, `osm_nodes.tsv`, `motorway_signs.tsv`). It lists where the
+  place's motorways cross its edges, the joint to draw to. Perly's is 197 KB (two tiles at 5 m); the region moves it by whole
+  km (tiles keep their local coordinates), lifts the raw roads' heights, moves the node and sign rows, merges the overlay.
+- **Tests hold the designed junctions** (`SignalTestRegion.IsPerlyTile`, the fixture's `Designed()`): Perly's real junctions are
+  not designed to the region's rules and fail some of them (34 junction paths off their lanes on 2910_1317, a hatch with no
+  closing line at 2910702,1316827, a lit arm with no main head at 2910454,1316754; logged on #2300). The parclo's terminals J25
+  and J26 are lit and their exits carry no bike lane (`The_parclos_terminals_are_lit_and_their_exits_have_no_bike_lane`). The
+  hatch test leaves motorway gores out (#2333: their chevrons stop short of the ramp's edge near the tip). The in-memory
+  design build (the browser's, no Perly) matches the files on the junction rows byte for byte.
+- **Checks**: `--test-region` RESULT ok (32 s with Perly); the cube twin (`--cube-test-region --compare`) takes the same ground
+  and lines (`RawLine.Above`, Perly's pieces with their source keys). Its five failing kinds are main's (poles and stop lines
+  near 2913256,1323768, three signals' look near 2913500,1322500); one Perly junction on the seam between its two tiles stands 1.3 m apart in height.
+
 ## On cube leaves (#1647, G2 C7)
 
 - **Command**: `TerrainPreprocessor --cube-test-region DIR [--compare] [--verbose]` runs `RoadGen --test-region DIR` (the LV95 side of

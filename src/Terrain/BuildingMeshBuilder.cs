@@ -810,14 +810,20 @@ public static partial class BuildingMeshBuilder
     /// 69% of buildings; otherwise it is inferred from a typical 2.9 m storey.
     /// Kinds that genuinely have few windows (barns, garages, tanks) opt out with 0.
     /// </summary>
+    /// <summary>The share of a lifted ground floor's wall (#2271) its storeys may fill: the rest is the roof's band.</summary>
+    public const float RoofFree = 0.9f;
+
     public static (float Height, int Count) Storeys(Building b)
     {
         if (b.Kind is BuildingKind.Annex or BuildingKind.Garage or BuildingKind.Agricultural
             or BuildingKind.Industrial or BuildingKind.UnderConstruction)
             return (0f, 0);
 
-        // the storeys stand on the ground floor, lifted to the street (#2271), not on the solid's sunk base
-        float wallHeight = b.MaxY - b.FloorY;
+        // a storey's height comes from the whole solid, as the preprocessor seated it; the storeys then stand on the
+        // ground floor lifted to the street (#2271) and keep that height, unless the top one would reach the roof's band.
+        // The lifted wall alone gave every storey a little less: 7 of 2.96 m became 2.87 m on a Geneva block, under the
+        // 2.9 m its shop units need for glass (#2281's review)
+        float wallHeight = b.MaxY - b.MinY;
         if (wallHeight < 3f) return (0f, 0); // too small to read as a facade
 
         // the pitched roof occupies the upper part of the solid
@@ -835,6 +841,8 @@ public static partial class BuildingMeshBuilder
             count = Mathf.Max(1, Mathf.RoundToInt(usable / 2.9f));
             height = usable / count;
         }
+        float lifted = (b.MaxY - b.FloorY) * RoofFree;
+        if (b.FloorLift > 0f && height * count > lifted) height = lifted / count;
         return (height, count);
     }
 
