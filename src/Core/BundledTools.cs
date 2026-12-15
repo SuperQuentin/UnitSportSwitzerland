@@ -19,10 +19,13 @@ public static class BundledTools
 
     public static string Resolve(string tool) => Bundled(tool) ?? tool;
 
+    /// <summary>The copy shipped in <c>bin/&lt;folder&gt;/</c> (the llama-server with its libraries, #2377), or null: it is never looked up on PATH.</summary>
+    public static string? InFolder(string folder, string tool) => Bundled(tool, folder);
+
     /// <summary>The shipped copy, made executable (an archive may have dropped the bit), or null.</summary>
-    private static string? Bundled(string tool)
+    private static string? Bundled(string tool, string folder = "")
     {
-        string path = Path.Combine(BinDir, OperatingSystem.IsWindows() ? tool + ".exe" : tool);
+        string path = Path.Combine(BinDir, folder, OperatingSystem.IsWindows() ? tool + ".exe" : tool);
         if (!Usable || !File.Exists(path)) return null;
         if (!OperatingSystem.IsWindows())
         {

@@ -36,7 +36,10 @@ public static class NpcModelHost
         {
             NpcModelMode.Off => new NoNpcModel("off"),
             NpcModelMode.Url => new HttpNpcModel(choice.Url!, s.NpcModelName),
-            NpcModelMode.Local => LocalNpcModel.Create(s.NpcLlamaServer, s.NpcModelFile),
+            // the program: the setting, else the copy shipped beside the game (bin/llama)
+            NpcModelMode.Local => LocalNpcModel.Create(
+                string.IsNullOrWhiteSpace(s.NpcLlamaServer) ? BundledTools.InFolder("llama", "llama-server") : s.NpcLlamaServer, s.NpcModelFile,
+                static (line, warning) => { if (warning) GD.PushWarning(line); else GD.Print(line); }),
             // a client never talks to the server's model itself: the game server asks it and sends the lines (#2345)
             _ => dedicated ? new HttpNpcModel(NpcModelChoice.BesideServer, s.NpcModelName) : new NoNpcModel("the game server's"),
         };
