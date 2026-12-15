@@ -2631,7 +2631,11 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         }
                         // what the street's stationary people (#2318) stand by: the benches, the place's class, the stops
                         if (cells) streetLife = new StreetLife(StreetClutterPlan.For(doorRoads, bTile, rawDoors, planTrees), SettlementMap.For(bTile, id), doorRoads);
-                        if (BuildingMeshBuilder.Build(bTile, doors, detail, grid, stride) is { } buildingData)
+                        // a tile beyond the cells' rings draws its boxes alone (#1216): its full mesh (overhangs, balconies)
+                        // was built and thrown away until #2283
+                        var farBoxes = !cells && boxes ? BuildingMeshBuilder.BuildProxies(bTile) : null;
+                        if (farBoxes != null) buildings = ChunkNode.ToArrayMesh(farBoxes, buildingMaterial);
+                        else if (BuildingMeshBuilder.Build(bTile, doors, detail, grid, stride) is { } buildingData)
                         {
                             ct.ThrowIfCancellationRequested();
                             if (cells)
@@ -2651,7 +2655,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                                 }
                             }
                             // a tile beyond the cells' rings is past every building's box distance: its boxes alone (#1216)
-                            else buildings = ChunkNode.ToArrayMesh(boxes && BuildingMeshBuilder.BuildProxies(bTile) is { } far ? far : buildingData, buildingMaterial);
+                            else buildings = ChunkNode.ToArrayMesh(buildingData, buildingMaterial);
                         }
                     }
                     Interiors.DoorSpot[]? villageDoors = null;

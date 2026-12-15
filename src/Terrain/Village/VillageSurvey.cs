@@ -64,10 +64,10 @@ public static class VillageSurvey
             var t2 = System.Diagnostics.Stopwatch.GetTimestamp();
             // the landmarks of a listed tile, for a camera: the church squares, the farms and their tractors
             if (CmdArgs.Has("--villagedump"))
-                foreach (var it in items.Where(i => i.Kind is DressKind.Fountain or DressKind.HayBales or DressKind.Tractor or DressKind.GatePosts or DressKind.Woodpile or DressKind.VegetablePatch or DressKind.LaundryLine or DressKind.Flag or DressKind.Linden or DressKind.Bench or DressKind.FacadeFlag or DressKind.Flagpole))
+                foreach (var it in items.Where(i => i.Kind is DressKind.Fountain or DressKind.HayBales or DressKind.Tractor or DressKind.GatePosts or DressKind.Woodpile or DressKind.VegetablePatch or DressKind.LaundryLine or DressKind.Flag or DressKind.Linden or DressKind.Bench or DressKind.FacadeFlag or DressKind.Flagpole or DressKind.Steps or DressKind.RetainingWall))
                 {
                     var (e, n) = id.Global(it.At.X, it.At.Y);
-                    GD.Print($"[villagesurvey] {id} {it.Kind} at {e:F0},{n:F0} ground {it.Y:F1} yaw {Mathf.RadToDeg(it.Yaw):F0}");
+                    GD.Print($"[villagesurvey] {id} {it.Kind} at {e:F0},{n:F0} ground {it.Y:F1} yaw {Mathf.RadToDeg(it.Yaw):F0} length {it.Length:F1} variant {it.Variant}");
                 }
             // the overhead layer's other half, drawn by the client (#2278): the shop fronts' projecting signs, and the doors' places
             if (CmdArgs.Has("--villagedump") || ids.Count <= 40)

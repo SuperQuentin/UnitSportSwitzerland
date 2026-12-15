@@ -870,6 +870,25 @@ vec3 rubble_stone(vec3 col, float u, float y, float px) {
     return mix(c, vec3(0.74, 0.72, 0.67), mortar * fine_detail(0.03, px));
 }
 
+// A barn's larch boards (#2283): upright boards 15-22 cm wide, each its own tone, a dark slit of air between them (a
+// hay barn breathes), a few wider gaps. col the timber; u metres along the wall, y metres up it.
+vec3 barn_boards(vec3 col, float u, float y, float px) {
+    float k = floor(u / 0.18);
+    float f = fract(u / 0.18);
+    vec3 c = col * (0.82 + 0.3 * hash(vec2(k, 4.1)));
+    c *= 1.0 - 0.06 * fine_detail(0.03, px) * sin(y * 17.0 + k * 3.3);
+    float slit = 0.06 + 0.1 * step(0.86, hash(vec2(k, 8.3)));    // the air between this board and the next
+    float gap = 1.0 - band(slit, 1.0 - f, px / 0.18);
+    return mix(c, col * 0.12, gap * fine_detail(0.02, px));
+}
+
+// A granary's stilts (#2283): the dark gap under its log box, darkest at the back; the posts and their round stone
+// slabs are geometry in front of it (BuildingMeshBuilder.AppendGranary). y metres up from the foot.
+const float GRANARY_STILTS = 1.0;   // metres: the gap under the box, to the slabs' tops (Granaries.Stilts)
+vec3 granary_stilts(float y) {
+    return vec3(0.05, 0.045, 0.04) * (0.7 + 0.5 * y / GRANARY_STILTS);
+}
+
 // Stone slabs on a roof (Ticino's piode, Valais' gneiss plates): big irregular plates in 45 cm courses, ragged thick
 // edges shading the course below, lichen. The inputs are roof_tiles'.
 vec3 stone_slabs(vec3 col, inout vec3 n, vec3 up, vec2 q, float ridge, float px) {
@@ -1059,14 +1078,24 @@ void fragment() {
     if (reg > 0) {
         float rpx = max(fwidth(facade.x), detail * max(wall_frame.z, 0.5));
         float y_m = facade.y * max(wall_frame.z, 0.5);
-        bool base = reg < 3 && facade.y < 1.0 && storey_count > 1.5;
+        // a chalet's ground storey; a barn's stable (its facade in metres: the first 2.4 m)
+        bool base = reg < 3 ? facade.y < 1.0 && storey_count > 1.5 : reg == 5 && y_m < 2.4 && storey_count > 4.5;
 #ifdef STANDALONE
         if (base) {
             col = vec3(0.70, 0.68, 0.62);
+        } else if (reg == 4 && y_m < GRANARY_STILTS) {
+            col = vec3(0.05);
         }
 #else
-        if (reg == 3) {
+        if (reg == 3 || reg == 6) {
             col = rubble_stone(col, facade.x, y_m, rpx);
+        } else if (reg == 4) {
+            // a granary: its log box over the stilts' dark gap
+            col = y_m < GRANARY_STILTS ? granary_stilts(y_m)
+                : chalet_logs(col, facade.x, y_m, rpx);
+        } else if (reg == 5) {
+            // a barn: its stable's rubble storey (the downhill side's), boards above
+            col = base ? rubble_stone(vec3(0.62, 0.60, 0.56), facade.x, y_m, rpx) : barn_boards(col, facade.x, y_m, rpx);
         } else if (base && reg == 2) {
             // an old Valais chalet's stone base, whitewashed: the courses show faintly through the lime
             col = mix(rubble_stone(vec3(0.70, 0.68, 0.62), facade.x, y_m, rpx), vec3(0.80, 0.78, 0.72), 0.65);
@@ -1144,7 +1173,8 @@ void fragment() {
         vec2 hi = vec2(whi.x * window_spacing, whi.y * storey_h);
         vec2 q = vec2(col_u * window_spacing, wall_v * storey_h);
         // a hall venue's ground storey (BlindGroundFlag, #1250) has no windows; the storeys above keep theirs
-        bool windowed = facade.y > 0.35 && garage_flag < 2.5 && !(garage_flag > 0.1 && garage_flag < 0.5 && facade.y < 1.0);
+        bool windowed = facade.y > 0.35 && garage_flag < 2.5 && !(garage_flag > 0.1 && garage_flag < 0.5 && facade.y < 1.0)
+            && reg < 4; // a granary, barn or rustico has none (#2283)
 
         // shutters on some houses, not on blocks of flats or a church: one paint a house
         float house = hash(floor(pattern_xz(world_pos) / 24.0) + 0.37);
