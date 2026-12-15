@@ -11,7 +11,7 @@
   "Bundesamt für Strassen, Kanton, Stiftung SchweizMobil" (`terms_by`); IGN BD TOPO is Licence
   Ouverte 2.0; OSM is ODbL (`docs/notes/tools/osm-odbl-licence.md`); Godot, GodotSharp and the SDK
   are MIT; `addons/godot_ai` is MIT (it ships: the plugin's game helper is an autoload); `icon.svg`
-  is the Godot logo, CC BY 4.0, Andrea Calabró. yt-dlp (Unlicense), QuickJS-ng (MIT), llama.cpp's KRAFTON fork (MIT, `bin/llama/`; Raon-1 nano weights Apache-2.0, not shipped) and FFmpeg (LGPL on
+  is the Godot logo, CC BY 4.0, Andrea Calabró. yt-dlp (Unlicense), QuickJS-ng (MIT), llama.cpp's KRAFTON fork (MIT, `bin/llama/`; Raon-1 nano weights Apache-2.0, not shipped: an opt-in download from KRAFTON, `npc/model-connection`) and FFmpeg (LGPL on
   Windows/Linux, GPL on macOS) ship in `bin/` of a release as separate programs (`docs/notes/general/local-release.md`).
 - **Not settled**: Licence Ouverte also asks for the date of the data's last update, which the
   French import does not record (it reads the live WFS); BFS's own terms page is JavaScript-only

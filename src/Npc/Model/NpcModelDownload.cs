@@ -101,7 +101,7 @@ public sealed class NpcModelDownload : IDisposable
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                Fail($"Could not delete the file: {e.Message}", keepPart: true);
+                _error = $"Could not delete the file: {e.Message}";
                 return false;
             }
             _state = (int)NpcDownloadState.NotDownloaded;

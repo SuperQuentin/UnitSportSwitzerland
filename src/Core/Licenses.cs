@@ -126,7 +126,7 @@ public static class Licenses
             "https://github.com/krafton-ai/llama.cpp/blob/raon-1-nano/LICENSE",
             "The ggml authors"),
         new("Raon-1 nano",
-            "The NPC language model's weights (not in the repository; how they reach players is undecided)",
+            "The NPC language model's weights (not in the repository or the download; a player may fetch them from KRAFTON on Hugging Face in the settings, once the NPC dialogue is on)",
             "Apache License 2.0",
             "https://huggingface.co/KRAFTON/Raon-1-nano-gguf",
             "KRAFTON"),

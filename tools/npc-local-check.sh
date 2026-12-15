@@ -39,7 +39,9 @@ game() {
   GAME_LOG=$OUT/npc_local_$1.log; GAME_PID=; SERVER_PID=
   : > "$GAME_LOG"
   local hold=; [ "$2" = hold ] && hold=hold
-  ( "$GODOT" --headless --path . -- --npc-model-check $hold --npc-model local --npc-llama-server "$3" --npc-model-file "$4" > "$GAME_LOG" 2>&1 ) &
+  local file=(); [ -n "$4" ] && file=(--npc-model-file "$4")
+  ( [ -n "${SCRATCH_APPDATA:-}" ] && export APPDATA=$SCRATCH_APPDATA   # the game's user:// is the scratch profile
+    "$GODOT" --headless --path . -- --npc-model-check $hold --npc-model local --npc-llama-server "$3" ${file[@]+"${file[@]}"} > "$GAME_LOG" 2>&1 ) &
   local i
   for i in $(seq 1 240); do
     GAME_PID=$(sed -n 's/.*game pid \([0-9]*\).*/\1/p' "$GAME_LOG" | head -1)
@@ -80,6 +82,23 @@ if wait_result 420; then
   if [ -n "$SERVER_PID" ] && gone "$GAME_PID" 30 && gone "$SERVER_PID" 10; then pass "b: normal exit, game pid $GAME_PID and server pid $SERVER_PID gone"
   else fail "b: server pid '${SERVER_PID}' outlived the normal exit (game pid $GAME_PID)"; fi
 else fail "b: no result ($GAME_LOG)"; fi
+
+# ---- h: the opt-in download's file, found with npcModelFile empty (#2377) -------------------------------------------------
+# A hard link of the model in a SCRATCH profile's user://models/npc (never the real user data); removed afterwards, the model itself stays.
+SCRATCH=$OUT/npc_scratch_appdata
+SCRATCH_APPDATA=$(cygpath -w "$(pwd)/$SCRATCH")
+MODELS_DIR=$SCRATCH/Godot/app_userdata/UnitSportSwitzerland/models/npc
+rm -rf "$SCRATCH"; mkdir -p "$MODELS_DIR"
+game h_part nohold "$SERVER_W" ""   # nothing downloaded: no model file
+if wait_result 60 && grep -q "local: no model file" "$GAME_LOG"; then pass "h0: no downloaded file, no model"; else fail "h0: expected 'local: no model file' ($GAME_LOG)"; fi
+ps "New-Item -ItemType HardLink -Path '$(cygpath -w "$(pwd)/$MODELS_DIR/raon-1-nano-Q4_K_M.gguf")' -Target '$MODEL_W' | Out-Null"
+game h_downloaded nohold "$SERVER_W" ""
+if wait_result 420 && grep -q "npc-model-check\] RESULT: ok" "$GAME_LOG"; then
+  server_pid
+  pass "h: downloaded file used with npcModelFile empty: $(grep -h 'npc-model-check\] \(Ok\|Bad\|Unav\|Timed\)' "$GAME_LOG" | head -1 | cut -c1-160)"
+  gone "$GAME_PID" 30 && gone "$SERVER_PID" 10 || fail "h: server pid '${SERVER_PID}' outlived the game"
+else fail "h: no valid reply from the downloaded file ($GAME_LOG)"; server_pid; fi
+rm -rf "$SCRATCH"; SCRATCH_APPDATA=
 
 # ---- d, e, g: the reasons, and no process ---------------------------------------------------------------------------
 missing() { # name server model expected-text

@@ -10,16 +10,31 @@ Code: `src/Npc/Model/` (plain C#, tier 0: `NpcModelTests`, against a small serve
 
 ## The setting
 
-`npcModel` in `settings.json`, or `--npc-model <v>` for one run. There is no row in the settings menu until something talks (#2345).
+`npcModel` in `settings.json`, or `--npc-model <v>` for one run. The row of the opt-in download is in the Data tab, hidden until something talks (#2345): see *The model file* below.
 
 | Value | What answers |
 |---|---|
 | `server` (default) | The dedicated server asks the llama-server beside it, `http://127.0.0.1:8080/v1`. A client has no model of its own: the game server will send it the lines. Offline: none |
-| `local` | A `llama-server` this game starts: `npcLlamaServer` (the program; empty = the copy shipped in `bin/llama/`, found as `BundledTools` finds its tools, never on PATH) and `npcModelFile` (the .gguf; how it reaches players is undecided, nothing downloads it). One of them missing: none. `--npc-llama-server` and `--npc-model-file` set them for one run |
+| `local` | A `llama-server` this game starts: `npcLlamaServer` (the program; empty = the copy shipped in `bin/llama/`, found as `BundledTools` finds its tools, never on PATH) and `npcModelFile` (the .gguf; empty = the downloaded file of *The model file*, the setting overrides). One of them missing: none. `--npc-llama-server` and `--npc-model-file` set them for one run |
 | `http(s)://...` | That server, for tests; `/v1` is added to a bare host. `npcModelName` names the model for Ollama and vLLM |
 | `off` | None. Test runs are always on it (`GameSettings.TestProfile`) |
 
 The model's port stays on the server's own machine: never open it to players. The Linux server has no GPU (Dec 15 2026): expect 5 s or more a turn there, one at a time (`model-eval`, CPU column).
+
+## The model file: an opt-in download (#2377, owner's decision Dec 15 2026)
+
+Players are never given the 2 GB file unasked. A row in Settings > Data (`NpcModelRow`) says what it does, the size (2.1 GB), what it needs (a graphics card with about 2.7 GB of free memory; on Apple Silicon a Mac with 16 GB) and that it comes from Hugging Face (KRAFTON), and downloads only after a confirm popup. States: not downloaded (Download), downloading N % (Cancel), checking, ready (Use it on/off, Delete, frees 2.1 GB), failed (reason, Try again). Plain focusable buttons and a toggle: mouse, keyboard, pad and the VR panel need nothing more.
+
+- **One record** (`NpcModelFile.Current`): name, pinned-revision https URL, size, sha256, source text. Another model (Raon-1 mini) is an edit of that record; the row's texts follow it.
+- **Where:** `user://models/npc/<name>` (`NpcModelHost.ModelDir`). `NpcModelFile.Resolve`: `npcModelFile` set = that file, else the downloaded file when it has its exact size, else none.
+- **`NpcModelDownload`** (plain C#): `<name>.part`, then size and sha256 checked off the main thread, then renamed; a wrong size or hash deletes the part and says so. A broken download keeps its part and resumes with a `Range` request when asked again (a server that ignores Range restarts the file); Cancel removes the part (as the updater does), quitting the game keeps it and nothing resumes until the player asks. Free disk is checked first (file + 64 MB). https only; a redirect only to https; each hop is a new request carrying only `Range` and a fixed `User-Agent`. 60 s without a byte is a failure. The tests run a local http server (the test-only `allowHttp`), see `NpcModelDownloadTests`.
+- **Finished download:** `npcModel` becomes `local`. The toggle off returns to `server`; Delete does the same, stops the llama-server (it holds the file) and removes file and part.
+- **Hidden:** `NpcModelHost.Offered = false` ("#2345 turns it on" when the dialogue talks through the model). `--npc-model-row` shows it anyway; `--npc-model-row downloading|checking|ready|failed` draws that state with no download (screenshots: `--uishot <png> 6 --settings data --npc-model-row <state>`, scratch `APPDATA`). Shown only on a desktop that has a llama-server program (setting or `bin/llama`), never on a phone, never on an Intel Mac. **#2345 must:** set `Offered` to true, build the hidden warm-up, ask the model through `NpcModelHost.Current` and fall back to the written lines while it loads.
+- **Real check:** `tools/npc-local-check.sh` case `h`: a hard link of the model in a scratch profile's `user://models/npc`, `npcModelFile` empty, the model answers; no file: `local: no model file`. A real 2 GB download from Hugging Face was not run (`tests/TO-TEST-BY-HUMAN.md`).
+
+### Apple Silicon (not tested on a Mac; the macOS PR measures it)
+
+`LlamaDevices.Pick` takes the machine as values (`HostInfo`: Mac, Arm64, total memory from `GC.GetGCMemoryInfo().TotalAvailableMemoryBytes`). On Apple Silicon the GPU shares the system memory and Godot may call it integrated: it is never excluded for that. The rule is total memory at or above `AppleMinMemoryGiB` (16, **not measured**), and the first listed device is taken with no adapter-name filter and no free-memory test. The fork (krafton-ai/llama.cpp b662635, `ggml-metal-device.m`) names the device `MTL0`, describes it by the GPU's name and reports `recommendedMaxWorkingSetSize` as its memory, so `--list-devices` prints `  MTL0: Apple M2 Pro (21845 MiB, 21844 MiB free)`, which `LlamaDevices.Parse` reads (unit-tested with that line; the line is from the source, no Mac was at hand). An Intel Mac has no local model. Nothing here is built for macOS. What could still block the macOS server: `JobProcess` ends the server with the game only on Windows (other systems leak it on a crash), `BundledTools.InFolder("llama", "llama-server")` expects the program and its dylibs in `bin/llama` of the `.app`, and a quarantined download needs the same `xattr` step as the game itself.
 
 ## `local`
 
