@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using UnitSport.Terrain.Format;
+using UnitSport.Tools.RoadGen.Design;
 using UnitSport.Tools.RoadGen.Geometry;
 using UnitSport.Tools.RoadGen.Network;
 using UnitSport.Tools.RoadGen.Rewrite;
@@ -147,6 +148,9 @@ public static partial class CubeTestRegion
         var heightWriter = new LeafWriter(region, frameLevel, [LeafKind.Heights], [LatticeKind.Heights]);
         var coverWriter = new LeafWriter(region, frameLevel, [LeafKind.Cover], [LatticeKind.Cover]);
         var borders = SignalTestRegion.BorderLines();
+        // the region's ground where it is not flat (#2324: embankments, Perly), as the LV95 build's chunks hold it
+        var regionGround = SignalTestRegion.Compiled();
+        var shaped = regionGround.Terrain.Grids.Keys.ToHashSet();
         long borderVertices = 0;
         foreach (var plan in driver.Frames)
         {
@@ -156,10 +160,11 @@ public static partial class CubeTestRegion
             {
                 var t = plan.Transform(leaf);
                 int n = t.Cells + 1;
+                var lv95 = GroundOf(plan.Frame, t, regionGround, shaped);
                 var h = new float[n * n];
                 for (int j = 0; j < n; j++)
                     for (int i = 0; i < n; i++)
-                        h[j * n + i] = (float)(SignalTestRegion.Ground + t.UndulationAt(i, j));
+                        h[j * n + i] = (float)((lv95?[j * n + i] ?? SignalTestRegion.Ground) + t.UndulationAt(i, j));
                 heights[leaf] = [LeafHeights.Encode(new CubeTile { Key = leaf, Bits = t.Bits, Heights = h })];
                 var cells = CoverOf(plan.Frame, t, borders, out int marked);
                 Interlocked.Add(ref borderVertices, marked);
@@ -227,7 +232,8 @@ public static partial class CubeTestRegion
                 for (int i = 0; i < pts.Length; i++)
                 {
                     (x[i], y[i]) = space.FromLv95(pts[i].E, pts[i].N, SignalTestRegion.Ground);
-                    z[i] = line.Height;
+                    // the line's height above the region's ground (#2324: raised roads and Perly's lie on shaped ground)
+                    z[i] = line.Above?[i] ?? line.Height - SignalTestRegion.Ground;
                 }
                 double along = 0;
                 foreach (var piece in space.Split(new GeoPackageReader.Polyline(x, y, z)))
@@ -235,19 +241,21 @@ public static partial class CubeTestRegion
                     var p = piece.Points;
                     if (space.Writes(piece.Tile))
                     {
-                        var dense = new List<(double X, double Y)> { (p[0].E, p[0].N) };
+                        // densified with the height above the ground carried along
+                        var dense = new List<(double X, double Y, double Z)> { (p[0].E, p[0].N, p[0].Z) };
                         for (int i = 1; i < p.Count; i++)
                         {
                             double d = Math.Sqrt((p[i].E - p[i - 1].E) * (p[i].E - p[i - 1].E) + (p[i].N - p[i - 1].N) * (p[i].N - p[i - 1].N));
                             int steps = Math.Max(1, (int)Math.Ceiling(d / SignalTestRegion.RawSpacing));
                             for (int s = 1; s <= steps; s++)
-                                dense.Add((p[i - 1].E + (p[i].E - p[i - 1].E) * s / steps, p[i - 1].N + (p[i].N - p[i - 1].N) * s / steps));
+                                dense.Add((p[i - 1].E + (p[i].E - p[i - 1].E) * s / steps, p[i - 1].N + (p[i].N - p[i - 1].N) * s / steps,
+                                    p[i - 1].Z + (p[i].Z - p[i - 1].Z) * s / steps));
                         }
                         var arr = new float[dense.Count * 3];
                         for (int i = 0; i < dense.Count; i++)
                         {
-                            // the extractor's drape: the leaf mesh under the point, lifted as the LV95 build lifts it off its flat ground
-                            double h = (ground.Sample(dense[i].X, dense[i].Y) ?? SignalTestRegion.Ground) + (line.Height - SignalTestRegion.Ground);
+                            // the extractor's drape: the leaf mesh under the point, lifted as the LV95 build lifts it off its ground
+                            double h = (ground.Sample(dense[i].X, dense[i].Y) ?? SignalTestRegion.Ground) + dense[i].Z;
                             (arr[i * 3], arr[i * 3 + 1], arr[i * 3 + 2]) = space.ToTile(piece.Tile, dense[i].X, dense[i].Y, h);
                         }
                         var tpl = line.Template;
@@ -255,7 +263,7 @@ public static partial class CubeTestRegion
                         {
                             Class = tpl.Class, Surface = tpl.Surface, Flags = tpl.Flags, Width = tpl.Width, Points = arr, Attributes = tpl.Attributes,
                         });
-                        keys[piece.Tile].Add(new RoadSourceKey(line.Uuid, 0, along));
+                        keys[piece.Tile].Add(new RoadSourceKey(line.Uuid, line.Part, line.FromM + along));
                         rawSegments++;
                     }
                     for (int i = 1; i < p.Count; i++)
@@ -271,7 +279,8 @@ public static partial class CubeTestRegion
         SignalTestRegion.WriteSources(regionTemp);
         var options = new TileRewriter.Options(
             Halo: CubeNetworkStage.DefaultHalo, OsmOverlay: Path.Combine(regionTemp, "osm_overlay.tsv"), TramStops: Path.Combine(regionTemp, "tram_stops.tsv"),
-            Cantons: TileRewriter.Cantons.Of(SignalTestRegion.CantonTiles), GantryFacts: Path.Combine(regionTemp, "gantry_facts.tsv"));
+            Cantons: TileRewriter.Cantons.Of(SignalTestRegion.CantonTiles), GantryFacts: Path.Combine(regionTemp, "gantry_facts.tsv"),
+            MotorwaySigns: File.Exists(Path.Combine(regionTemp, SignalTestRegion.MotorwaySignsFile)) ? Path.Combine(regionTemp, SignalTestRegion.MotorwaySignsFile) : null);
         var data = RegionData.Load(options, log);
         var gantries = data.LoadGantries(options, log);
         var raw = new RegionHeights(rawDir);
@@ -375,6 +384,50 @@ public static partial class CubeTestRegion
     }
 
     /// <summary>A leaf's cover lattice (j·side + i): LV95 at every 32nd vertex rigorously, bilinear between (a millimetre).</summary>
+    /// <summary>
+    /// A leaf's ground above sea level per lattice vertex from the region's shaped ground (#2324), null where the leaf lies on none of
+    /// its shaped tiles (flat). LV95 positions on a control grid every 32 vertices, bilinear between (as <see cref="CoverOf"/>).
+    /// </summary>
+    private static double[]? GroundOf(WorkFrame frame, LeafTransform t, CompiledDesign region, HashSet<TileId> shaped)
+    {
+        if (shaped.Count == 0) return null;
+        int side = t.Cells + 1, step = 32, c = t.Cells / step + 1;
+        var ctl = new (double E, double N)[c * c];
+        double minE = double.MaxValue, minN = double.MaxValue, maxE = double.MinValue, maxN = double.MinValue;
+        for (int cj = 0; cj < c; cj++)
+            for (int ci = 0; ci < c; ci++)
+            {
+                var (x, y) = t.LatticeToPlane(ci * step, cj * step);
+                var (lat, lon) = frame.Plane.FromPlane(x, y);
+                var p = ctl[cj * c + ci] = SwissGeodesy.ToLv95(lat, lon);
+                (minE, minN, maxE, maxN) = (Math.Min(minE, p.E), Math.Min(minN, p.N), Math.Max(maxE, p.E), Math.Max(maxN, p.N));
+            }
+        bool any = false;
+        for (int te = (int)Math.Floor(minE / 1000); te <= (int)Math.Floor(maxE / 1000) && !any; te++)
+            for (int tn = (int)Math.Floor(minN / 1000); tn <= (int)Math.Floor(maxN / 1000) && !any; tn++)
+                any = shaped.Contains(new TileId(te, tn));
+        if (!any) return null;
+        var h = new double[side * side];
+        for (int j = 0; j < side; j++)
+        {
+            int cj = Math.Min(j / step, c - 2);
+            double fj = (j - cj * step) / (double)step;
+            for (int i = 0; i < side; i++)
+            {
+                int ci = Math.Min(i / step, c - 2);
+                double fi = (i - ci * step) / (double)step;
+                var a = ctl[cj * c + ci];
+                var b = ctl[cj * c + ci + 1];
+                var d = ctl[(cj + 1) * c + ci];
+                var e = ctl[(cj + 1) * c + ci + 1];
+                double pe = (a.E * (1 - fi) + b.E * fi) * (1 - fj) + (d.E * (1 - fi) + e.E * fi) * fj;
+                double pn = (a.N * (1 - fi) + b.N * fi) * (1 - fj) + (d.N * (1 - fi) + e.N * fi) * fj;
+                h[j * side + i] = region.GroundAt(pe, pn);
+            }
+        }
+        return h;
+    }
+
     private static byte[] CoverOf(WorkFrame frame, LeafTransform t, IReadOnlyList<(bool AlongN, double At, double From, double To)> borders, out int marked)
     {
         int side = t.Cells + 1, step = 32, c = t.Cells / step + 1;

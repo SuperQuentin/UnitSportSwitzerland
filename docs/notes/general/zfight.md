@@ -102,7 +102,8 @@ Flickering faces have two causes, and each test catches what the other cannot.
   fight hides it; started further out, a ray could begin inside a part a few mm off and call a
   visible fight hidden (the Setra's door leaves).
 - **A new viewer model brings its baseline line in the same PR** (#942: the aliens #880, the UFO
-  #861 and the Simmental cow #863 merged without theirs, and main went red with "31 new models").
+  #861 and the Simmental cow #863 merged without theirs, and main went red with "31 new models"; again by #2310: ~190 models from
+  Dec 2026's features, the S7 shop fronts among them). Every `[Showcase]` model of a PR means a `--zfightcheck <name>` run and its line.
   `--zfightcheck <name> --zfightplaces 40` lists its places. A figure's own face and hair, a
   garment's trims and the 3 cm² of a garment item are accepted kinds (every Figures / Clothes /
   Items row holds them); a part's own coplanar faces get fixed (the UFO ramp's rails ended flush

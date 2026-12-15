@@ -15,6 +15,9 @@ namespace UnitSport.Terrain;
 /// <item><b>Kerbs</b>: one <see cref="KerbSlots"/> request whose spacing and pole follow the settlement class at each slot
 /// (<see cref="SpacingFor"/>, <see cref="PieceFor"/>): staggered on wide streets, one side on narrow ones, none in open
 /// country or a hamlet, clear of doors and driveways (<see cref="KerbSlots.BlockDoor"/>), stops, crossings and corners.</item>
+/// <item><b>Gaps</b> (#2307): along every town street (<see cref="GapClasses"/>), a stretch no lamp's pool comes within
+/// <see cref="GapReach"/> of the spacing of, where the sidewalk left no room for a pole (a centre's 1.2 m sidewalks), gets a
+/// lamp on the nearer facade within <see cref="BracketReach"/>: an old town's wall arm, a newer street's LED arm.</item>
 /// </list>
 /// Spacing from the usual ratio of about four times the light-point height (8 m: 28-32 m; 6 m: 26-30 m), lengthened in
 /// villages, where Swiss lighting is sparse (one side, 35-40 m). Sources and what is assumed: <c>docs/notes/world/street-lights.md</c>.
@@ -29,6 +32,12 @@ public static class StreetLightPlan
 
     /// <summary>A wall arm hangs on a wall at most this far from the lane's middle.</summary>
     public const float BracketReach = 10f;
+
+    /// <summary>A stretch is dark when no pool lies within this share of its spacing (between two lamps a spacing apart: half).</summary>
+    public const float GapReach = 0.75f;
+
+    /// <summary>The classes whose dark stretches get a facade lamp: a town's, its walls at the street.</summary>
+    public static bool GapClasses(SettlementClass c) => c is SettlementClass.OldTown or SettlementClass.CityCentre or SettlementClass.CityResidential;
 
     /// <summary>A carriageway this wide or wider gets lights on both sides, staggered.</summary>
     public const float StaggerFrom = StreetLamps.StaggerFrom;
@@ -94,6 +103,7 @@ public static class StreetLightPlan
         if (grid.Solids > 0) OldTown(slots, map, grid, lights, ref cables, ref brackets);
         int before = lights.Count;
         Kerbs(slots, lights);
+        if (grid.Solids > 0) Gaps(slots, StreetLamps.Map(map), grid, lights, ref brackets);
         // the street trees (#2289) after the lamps, on the same slots: never on a lamp, a door, a stop, a crossing or a bay
         var streetTrees = StreetTrees.Enabled
             ? StreetTreeLayout.Plan(slots, trees, StreetTrees.InTile(roads.Id), grid.Solids > 0 ? (x, z) => grid.Near(x, z, 0.3f) : null, map, roads)
@@ -155,6 +165,75 @@ public static class StreetLightPlan
                     }
                 }
                 s += placed ? CableSpacing : 4f;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The dark stretches of the town streets after the kerb pass: walking each street chain, a station no pool comes within
+    /// <see cref="GapReach"/> of the spacing of gets a lamp on the nearer facade within <see cref="BracketReach"/> (beyond the
+    /// carriageway's edge), then the walk moves on a spacing. Lanes beside a lit boulevard (#2286) lie in its pools' reach.
+    /// </summary>
+    private static void Gaps(KerbSlots slots, SettlementMap lit, FootprintGrid grid, List<StreetLight> lights, ref int brackets)
+    {
+        // the pools so far by 32 m cell, and those this pass adds
+        const float cell = 32f;
+        var pools = new Dictionary<(int, int), List<Vector2>>();
+        void Add(Vector3 p)
+        {
+            var key = ((int)MathF.Floor(p.X / cell), (int)MathF.Floor(p.Z / cell));
+            if (!pools.TryGetValue(key, out var l)) pools[key] = l = new List<Vector2>();
+            l.Add(new Vector2(p.X, p.Z));
+        }
+        bool Near(Vector3 c, float r)
+        {
+            int x0 = (int)MathF.Floor((c.X - r) / cell), x1 = (int)MathF.Floor((c.X + r) / cell);
+            int z0 = (int)MathF.Floor((c.Z - r) / cell), z1 = (int)MathF.Floor((c.Z + r) / cell);
+            var at = new Vector2(c.X, c.Z);
+            for (int x = x0; x <= x1; x++)
+                for (int z = z0; z <= z1; z++)
+                    if (pools.TryGetValue((x, z), out var l))
+                        foreach (var q in l)
+                            if (q.DistanceSquaredTo(at) <= r * r) return true;
+            return false;
+        }
+        foreach (var l in lights) Add(l.Pool);
+        foreach (var chain in slots.Chains)
+        {
+            if (!KerbSlots.IsStreet(chain.Class)) continue;
+            var pts = chain.Points;
+            int n = chain.PointCount;
+            if (n < 2) continue;
+            var at = new float[n];
+            for (int i = 1; i < n; i++)
+                at[i] = at[i - 1] + new Vector2(pts[i * 3] - pts[i * 3 - 3], pts[i * 3 + 2] - pts[i * 3 - 1]).Length();
+            float length = at[^1];
+            if (length < 6f) continue;
+            for (float s = MathF.Min(4f, length * 0.5f); s <= length - 2f; )
+            {
+                var (c, dir, grade) = Along(pts, at, s);
+                var cls = lit.At(c.X, c.Z);
+                float spacing = SpacingFor(cls);
+                if (!GapClasses(cls) || spacing <= 0 || slots.NearJunction(c.X, c.Z, 1.5f) || Near(c, spacing * GapReach)) { s += 4f; continue; }
+                var across = new Vector3(-dir.Z, 0, dir.X);
+                float right = grid.Facade(c.X, c.Z, across.X, across.Z, BracketReach);
+                float left = grid.Facade(c.X, c.Z, -across.X, -across.Z, BracketReach);
+                // the ray starts inside a building (an arcade, a passage): no lamp here; a wall must stand past the carriageway
+                if (right == 0 || left == 0) { s += 4f; continue; }
+                float edge = chain.Width * 0.5f;
+                bool okL = !float.IsNaN(left) && left > edge, okR = !float.IsNaN(right) && right > edge;
+                if (!okL && !okR) { s += 4f; continue; }
+                bool useLeft = okL && (!okR || left <= right);
+                var piece = cls == SettlementClass.OldTown ? StreetLightPiece.OldTownBracket : StreetLightPiece.CityWall;
+                float d = (useLeft ? left : right) - 0.05f;
+                var outward = useLeft ? across : -across;   // out of the wall, towards the street
+                var wall = c - outward * d;
+                var pool = StreetLights.PoolCentre(piece, wall, outward) with { Y = c.Y };
+                lights.Add(new StreetLight(piece, wall, outward, 0, pool, dir, grade));
+                Add(pool);
+                slots.Block(wall.X, wall.Z, 4f);
+                brackets++;
+                s += spacing;
             }
         }
     }

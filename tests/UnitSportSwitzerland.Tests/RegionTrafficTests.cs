@@ -68,8 +68,8 @@ public class RegionTrafficTests(SignalTestRegionFixture region) : IClassFixture<
     {
         var endpoints = TrafficEndpointsFile.Read(Path.Combine(region.Dir, TrafficEndpointsFile.FileName));
         Assert.NotEmpty(endpoints);
-        var lights = Lights();
-        // every lit junction generates cars (but a cluster's arms into its partner)
+        var lights = Lights().Where(l => !SignalTestRegion.IsPerlyTile((int)Math.Floor(l.E / 1000), (int)Math.Floor(l.N / 1000))).ToList();
+        // every designed lit junction generates cars (but a cluster's arms into its partner; #2324: Perly's real lights not held to it)
         foreach (var l in lights)
             Assert.True(endpoints.Any(x => x.Junction == l.Name && x.Mode == EndpointMode.Car && x.Generates), $"{l.Name} generates no cars");
         // one per junction, arm and mode

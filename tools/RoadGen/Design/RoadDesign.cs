@@ -119,6 +119,15 @@ public sealed class DesignArea
     /// neighbourhood, not the km. A divisor of 1000 from 125; null = the km tiles (the game's; <c>--design</c>'s files always are).
     /// </summary>
     public double? CellM { get; set; }
+    /// <summary>Km tiles of the area left out (#2324: no ground, nothing built there), by their offset from the origin's tile.</summary>
+    public List<DesignTileRef>? Omit { get; set; }
+}
+
+/// <summary>A km tile of the area by its offset from the origin's tile (0, 0 = the south-west one).</summary>
+public sealed class DesignTileRef
+{
+    public int TileE { get; set; }
+    public int TileN { get; set; }
 }
 
 /// <summary>What a polyline is: a road (TLM <c>tlm_strassen</c>), a tram track or a railway (<c>tlm_oev_eisenbahn</c>).</summary>
@@ -161,6 +170,17 @@ public sealed class DesignRoad
     /// <summary>TLM <c>kreisel</c>: a piece of a roundabout's ring (drawn counter-clockwise, between its arms' nodes).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Ring { get; set; }
+    /// <summary>
+    /// TLM <c>kunstbaute</c> (#2324): <c>Bruecke</c> (a bridge: its deck keeps its height, nothing under it) or <c>Tunnel</c>; null = at
+    /// grade. A bridge's height is its <see cref="Rise"/>.
+    /// </summary>
+    public string? Structure { get; set; }
+    /// <summary>
+    /// Metres above the area's ground at each point (#2324), as many as <see cref="Points"/>, interpolated along the road; null = on the
+    /// ground. An at-grade road raised stands on an embankment the build puts in the ground (its top level out to 2 m past the
+    /// road's edge, a 2:3 fill slope down), as swissALTI3D holds a real one: a bridge's approach climbs to its deck.
+    /// </summary>
+    public List<double>? Rise { get; set; }
     /// <summary>
     /// The OSM rows along the road, by metres from its first point: in order, not overlapping (a gap is not mapped). Null or empty = one stretch over the
     /// whole road with nothing but the road's own tags.
@@ -332,6 +352,11 @@ public sealed class DesignBuilding
     public DesignPoint Min { get; set; }
     public DesignPoint Max { get; set; }
     public double Height { get; set; } = 9;
+    /// <summary>
+    /// What it is used for (#2374): <c>commercial</c> (shops, offices, restaurants), <c>civic</c> (a school, a hospital) or
+    /// <c>house</c>; null = flats. A bike corral wants a commercial or civic building near its bay.
+    /// </summary>
+    public string? Use { get; set; }
 }
 
 /// <summary>A km tile of the area (east and north from its south-west tile, 0-based) in a canton's zone (<c>GE</c>, <c>VD</c>, <c>BL</c>, <c>BE</c>).</summary>

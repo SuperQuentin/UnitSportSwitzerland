@@ -75,6 +75,8 @@
     <EmbeddedResource Include="src/Terrain/street_trees.tsv.gz" LogicalName="street_trees.tsv.gz" WithCulture="false" />
     <!-- the errand givers OSM and the tiles know (#1339, the preprocessor givers stage): ODbL; left out until a build has written the file -->
     <EmbeddedResource Include="src/Adventure/Errands/givers.tsv.gz" LogicalName="givers.tsv.gz" WithCulture="false" Condition="Exists('src/Adventure/Errands/givers.tsv.gz')" />
+    <!-- the neighbourhoods and localities NPCs talk about (#2346, the preprocessor npc-areas stage): BFS and GWR figures; left out until a build has written the file -->
+    <EmbeddedResource Include="src/Npc/Areas/npc_areas.tsv.gz" LogicalName="npc_areas.tsv.gz" WithCulture="false" Condition="Exists('src/Npc/Areas/npc_areas.tsv.gz')" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.30.0" />
     <PackageReference Include="ppy.SDL3-CS" Version="2026.722.0" />
   </ItemGroup>
