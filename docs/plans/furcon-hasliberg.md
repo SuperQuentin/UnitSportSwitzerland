@@ -1,6 +1,6 @@
 # Furcon at Hasliberg Reuti: a multi-day furry convention festival (plan, nothing built)
 
-Status: approved plan, Dec 15 2026 (#2342); owner's answers in Decisions. Nothing built yet.
+Status: approved plan, Dec 15 2026 (#2342); owner's answers in Decisions. In progress on `feat/2342-furcon` (one draft PR, one commit series per phase).
 
 ## What and why
 
