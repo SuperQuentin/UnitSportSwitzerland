@@ -51,10 +51,40 @@ the next levers.
 
 ## The GC's own knobs
 
-- `GCgen0size` (a 256 MB gen0 budget) cut gen0 collections 784 → 75 and the pause 7.2 → 2.6 s, but it is read from
-  the environment only: `System.GC.Gen0Size` or `GCgen0size` in the csproj's `RuntimeHostConfigurationOption`
-  reached `runtimeconfig.json` and changed nothing.
-- **Server GC** (`System.GC.Server`, `HeapCount` 4, `NoAffinitize`: runtimeconfig knobs, honoured) cut the pause
-  7.1 → 0.7 s and halved p95/p99. It changes every process's memory (the game, the server, every check the test
-  runner admits by its peak RAM): a decision of its own, with numbers, not a side effect of a perf fix.
-- `System.GC.ConserveMemory = 7` is already set (LOH compaction, `UnitSportSwitzerland.csproj`).
+- **The game's `runtimeconfig.json` reaches exports only (#2334).** The editor build (every test, probe and editor
+  play) starts .NET from `GodotSharp/Api/Debug/GodotPlugins.runtimeconfig.json`: no GC options, `rollForward:
+  LatestMajor` (the game ran on .NET 9.0.20 here, not 8). The csproj's `RuntimeHostConfigurationOption`s never touch a
+  test run; `DOTNET_*` environment variables do (`DOTNET_GCConserveMemory=7` = what players get). `--memtrace` prints
+  `gc says ...` from `GC.GetConfigurationVariables()`: check it there before believing a knob is on.
+- `GCgen0size` (a 256 MB gen0 budget) cut gen0 collections 784 → 75 and the pause 7.2 → 2.6 s from the environment;
+  in the csproj it "changed nothing" for the reason above.
+- **Server GC** (`System.GC.Server`, `HeapCount` 4, `NoAffinitize`) cut the pause 7.1 → 0.7 s and halved p95/p99. By
+  the point above that run must have had it from the environment or an export. It changes every process's memory
+  (the game, the server, every check the test runner admits by its peak RAM): a decision of its own, with numbers,
+  not a side effect of a perf fix.
+- `System.GC.ConserveMemory = 7` is set in `UnitSportSwitzerland.csproj`, so exports only.
+
+## The heap after loading (#2334): `HeapKeeper`
+
+London's .NET heap ended anywhere from 1.3 to 3.0 GB between identical runs. The heap is almost all large-object heap
+(tile grids, covers, collision maps over 85 KB). Once loading ends the game allocates ~1 MB/s, so no collection comes
+and whatever the last one left stays: the swing is *when* the last gen-2 landed. `ChunkManager.CollectBuildGarbage`
+(a background, non-compacting gen-2 every 1 GB allocated, `--gcevery <MB>`, 0 = off) does not compact the LOH.
+
+`Core/HeapKeeper` (on in every build; `--gcquiet off`) runs one blocking `GCCollectionMode.Aggressive` collection,
+LOH compacted, after ≥ 512 MB allocated once two seconds in a row allocate under 48 MB/s (`--gcquiet-burst`,
+`--gcquiet-rate`). Measured with `--memtrace` (one line a second: ws, heap, fragmented, committed, LOH, alloc MB/s,
+gc counts, pause, worst frame, the PC's memory in use), trafficcheck, fixture junction and London (P7c tiles):
+
+| run | peak ws | committed after loading | the collection |
+|---|---|---|---|
+| London base ×2 (+1 killed at the floor) | 3.6-4.0 GB | 1.83-1.95 GB (789 MB fragmented) | none |
+| London `--gcevery 256` | 4.3 GB | 2.44 GB | none: worse |
+| London `ConserveMemory=7` (env) | 3.1 GB | 1.29 GB (317 fragmented), 64 gen-2s vs ~20 | none |
+| London aggressive ×2 | 3.3-3.6 GB | 1.02-1.05 GB, 0 fragmented | 1585 → 1054 MB, ws −760 MB, 1.1 s; 1340 → 1021, ws −580 MB, 1.0 s |
+| London `--gcquiet compact` | 5.1 GB | 3.2 GB (heap 1.04) | 3.2 s, ws unchanged: compacting alone keeps the memory |
+| fixture aggressive ×2 | 1.7-2.0 GB | 490 MB | 750/898 → 490 MB, ws −240/−370 MB, 330/190 ms |
+
+It does not lower the peak *during* loading (that is live data plus the garbage of the last second); it makes what a
+session keeps afterwards small and the same every run. Pause sums across runs are not comparable on a loaded PC: a
+run near the 1.5 GB floor pages, and its GC pauses reach 6-16 s whatever the mode.

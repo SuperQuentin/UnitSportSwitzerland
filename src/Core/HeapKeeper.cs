@@ -9,11 +9,14 @@ namespace UnitSport.Core;
 /// tiles loaded). Tile builds leave GBs of dead multi-MB arrays on the large-object heap; once loading ends the game
 /// allocates too little for the GC to come back, so the garbage stays in the working set for the rest of the session.
 /// Quiet = under <see cref="QuietBytesPerSecond"/> allocated in each of the last <see cref="QuietSeconds"/> wall seconds,
-/// after at least <see cref="BurstBytes"/> since the last compaction. Measured under <c>--gcquiet</c> for now.
+/// after at least <see cref="BurstBytes"/> since the last compaction. On in every game (client, server, tests and
+/// exports alike, since the GC options of the game's runtimeconfig reach only exports); <c>--gcquiet off</c> turns it off.
+/// London, three runs: committed heap 1.0-1.05 GB after it instead of 1.3-3.0 GB, the working set 600-760 MB lower,
+/// for one pause of about 1 s (the fixture: 200-330 ms) when loading ends (docs/notes/core/alloc-profiling.md).
 /// </summary>
 public partial class HeapKeeper : Node
 {
-    public static bool Requested => CmdArgs.Has("--gcquiet");
+    public static bool Requested => CmdArgs.Value("--gcquiet", notFlag: true) != "off";
 
     /// <summary>
     /// <c>--gcquiet compact</c>: a forced compacting collection, which shrinks the heap but keeps its memory committed
