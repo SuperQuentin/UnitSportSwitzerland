@@ -2,11 +2,17 @@
 
 All in the tile's road mesh and the road shader, built when the tile loads, never per frame.
 
-- **Where old town is** (`StreetGround.OldTownCells`, the stand-in S1's settlement class replaces): the tile cut into 100 m
-  cells; a cell is old town when the kerbed (`RoadAttrFlags.Urban`) Minor, Lane and Square ways no wider than 5.5 m
-  within 300 m (its 3x3 cells, scaled to nine at a tile's edge) add up to 1500 m or more. Measured on the real tiles: Geneva's
-  Vieille-Ville and Carouge 15-19 (hundreds of metres), central Lausanne 15-23, newer districts mostly under 15. Hermance comes
-  out just under: the village straddles the tile edge, so the cells there see only half of it. A village keeps asphalt.
+- **Where old town is** (`StreetGround.OldTownCells`): S1's settlement class (#2252, #2296), the tile's `SettlementMap`
+  (25 m cells), its `OldTown` cells with holes filled (a cell with 5 of 8 old-town neighbours, one pass: a square classed
+  centre keeps its setts). `RoadMeshBuilder.Build(..., places:)` takes the map: the chunk build reads the tile's buildings
+  for it just before the road mesh (the caching source keeps the decoded tile for the building stage, and the map is
+  cached per tile), the earth frame's stand-in tile its own buildings. No map (fixtures, the bridge showcase, `--roadperf`):
+  no old town. Narrow kerbed street metres that get setts, the old stand-in (100 m cells with 1500 m of narrow streets
+  within 300 m) against S1:
+  - Geneva 2500_1117 1698 -> 2819 m, 2499_1117 1429 -> 1278, 2499_1116 (Plainpalais) 1093 -> 316;
+  - Lausanne 2538_1152 2473 -> 3834, 2537_1152 219 -> 1589;
+  - Riddes 146 -> 0. Hermance (2507_1128) stays asphalt: S1 classes it a village, not a small old town (its old share
+    and density fall short).
 - **What a way gets** (`StreetGround.Of`): a Square way (at grade) paving stones; a narrow kerbed street in an old-town cell
   (at its middle point) setts; else asphalt as before. Junction caps the same from their class and centroid. Sidewalk tops
   get paving stones in an old town and on flush paving (`RoadStreetBuilder`: `Side.Paved`, area props by their first vertex).

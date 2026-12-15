@@ -15,8 +15,9 @@ public static class RoadMeshBuilder
 
     /// <param name="detail">The visual style's mesh detail: Cartoon's rounds the signal plates' corners (#759).</param>
     /// <param name="ground">Stands bridge piers and abutments on this ground instead of <paramref name="grid"/>'s (the model viewer's samples).</param>
+    /// <param name="places">The tile's settlement map (S1, #2252): its old town gets setts and paved sidewalks (#2276, #2296). Null: none.</param>
     public static MeshData? Build(RoadTile tile, ChunkGrid? grid = null, Styles.MeshDetail detail = Styles.MeshDetail.Low,
-        BridgeBuilder.GroundAt? ground = null)
+        BridgeBuilder.GroundAt? ground = null, SettlementMap? places = null)
     {
         // Bridge piers, cableway pylons and wall footings are grown from the ground up, so a
         // decimated grid would stand them on a 20 m approximation of it.
@@ -34,8 +35,8 @@ public static class RoadMeshBuilder
         var uv2s = new List<Vector2>(quadCount * 4);
         var indices = new List<int>(quadCount * 6);
 
-        // which 100 m cells are old town: setts in its narrow streets, paving on its sidewalks (#2276)
-        var oldTown = StreetGround.OldTownCells(tile);
+        // which 25 m cells are old town (S1's map): setts in its narrow streets, paving on its sidewalks (#2276, #2296)
+        var oldTown = StreetGround.OldTownCells(places);
         foreach (var junction in tile.Junctions)
             AppendJunction(junction, StreetGround.Of(junction, oldTown), vertices, colors, uvs, uv2s, indices);
 

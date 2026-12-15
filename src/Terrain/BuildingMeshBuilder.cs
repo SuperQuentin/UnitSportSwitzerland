@@ -218,7 +218,9 @@ public static partial class BuildingMeshBuilder
     /// stand-in drawn past <see cref="LodPolicy.BuildingBoxFromM"/>: the building's own outline and
     /// roofline, courtyards and all (a plan box reached across the street of an L or a ring), with a few dozen triangles
     /// where the drawn building has hundreds. Its windows have faded out by then (building.gdshaderinc), so it takes
-    /// over unseen.
+    /// over unseen. An Ontario tower's (<see cref="OntarioHouses.Tower"/>, #2328) have not: a high-rise reads from
+    /// across the city, so its stand-in's walls carry the same facade coordinates and style, and the shader goes on
+    /// drawing them.
     /// </summary>
     public static MeshData? BuildProxies(BuildingTile tile)
     {
@@ -227,11 +229,16 @@ public static partial class BuildingMeshBuilder
         string canton = ontario == null && !StreetDressOff ? CantonOf(tile) : "";
         var verts = new List<Vector3>();
         var colors = new List<Color>();
+        // an Ontario tower's walls keep their facade (#2328): u metres along, v storeys, its storey count and frame
+        var uvs = new List<Vector2>();
+        var uv2s = new List<Vector2>();
+        var frames = new List<float>();
         var edges = new Dictionary<(long, long), (Vector3 A, Vector3 B, Vector2 Inside, int Count)>();
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
             var b = tile.Buildings[bi];
             if (!Drawn(b) || b.MaxY <= b.MinY + 0.5f) continue;
+            var (storey, storeyCount) = (0f, 0);
             var type = types.TypeOf(bi);
             var kind = KindOf(b, type);
             var wall = WallColor(kind, b.YearBuilt, type).SrgbToLinear();
@@ -240,11 +247,16 @@ public static partial class BuildingMeshBuilder
             {
                 wall = OntarioHouses.Wall(os, OntarioSeed(b, bi)).SrgbToLinear();
                 roof = OntarioHouses.Roof(os, b.MaxY - b.MinY > 0f && StyleRoofPitched(b), OntarioSeed(b, bi)).SrgbToLinear();
+                if (OntarioHouses.Tower(os) && types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0)
+                {
+                    (storey, storeyCount) = Storeys(b);
+                    if (storeyCount > 0) wall.A = OntarioHouses.Alpha(os);
+                }
             }
             // a mountain village's chalet or stone house (#2255): its timber or stone, its slab roof
             else if (canton.Length > 0 && type == BuildingType.None && types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0
-                && RegionalLooks.MountainVillage(canton, b.MinY) != RegionalLook.None
-                && RegionalLooks.Of(RegionalLooks.MountainVillage(canton, b.MinY), b, StyleRoofPitched(b), OntarioSeed(b, bi)) is var look
+                && RegionalLooks.MountainVillage(canton, b.MinY, RegionalLooks.PlaceOf(tile, b)) is var village and not RegionalLook.None
+                && RegionalLooks.Of(village, b, StyleRoofPitched(b), OntarioSeed(b, bi)) is var look
                 and not RegionalLook.None)
             {
                 wall = ApplyAge(RegionalLooks.Wall(look, OntarioSeed(b, bi)), b.YearBuilt).SrgbToLinear();
@@ -262,6 +274,7 @@ public static partial class BuildingMeshBuilder
                 if (MathF.Abs((p1.X - p0.X) * (p2.Z - p0.Z) - (p1.Z - p0.Z) * (p2.X - p0.X)) < 0.01f) continue;   // a wall, edge-on from above
                 if ((p0.Y + p1.Y + p2.Y) / 3f < bottom + 1f) continue;   // the floor
                 ProxyTriangle(verts, colors, p0, p1, p2, roof);
+                ProxyPlain(uvs, uv2s, frames, 3);
                 var inside = new Vector2((p0.X + p1.X + p2.X) / 3f, (p0.Z + p1.Z + p2.Z) / 3f);
                 Edge(edges, p0, p1, inside);
                 Edge(edges, p1, p2, inside);
@@ -273,13 +286,34 @@ public static partial class BuildingMeshBuilder
                 if (count != 1) continue;
                 var outward = new Vector3((a.X + c.X) / 2f - inside.X, 0f, (a.Z + c.Z) / 2f - inside.Y);
                 ProxyQuad(verts, colors, a with { Y = bottom }, c with { Y = bottom }, c, a, outward, wall);
+                if (storeyCount == 0) { ProxyPlain(uvs, uv2s, frames, 6); continue; }
+                // a tower's wall: the facade the near mesh draws, measured along this edge from its end a
+                var along = new Vector3(c.X - a.X, 0f, c.Z - a.Z).Normalized();
+                for (int k = verts.Count - 6; k < verts.Count; k++)
+                {
+                    var p = verts[k];
+                    uvs.Add(new Vector2((p - a).Dot(along), (p.Y - b.FloorY) / storey));
+                    uv2s.Add(new Vector2(storeyCount, 0f));
+                    frames.Add(along.X);
+                    frames.Add(along.Z);
+                    frames.Add(storey);
+                    frames.Add(0f);
+                }
             }
         }
         if (verts.Count == 0) return null;
-        int n = verts.Count;
-        var uvs = new Vector2[n];
-        Array.Fill(uvs, new Vector2(0f, -1f));   // no window grid
-        return new MeshData(verts.ToArray(), colors.ToArray(), uvs, new Vector2[n], new float[n * 4]);
+        return new MeshData(verts.ToArray(), colors.ToArray(), uvs.ToArray(), uv2s.ToArray(), frames.ToArray());
+    }
+
+    /// <summary>A far stand-in's vertices with no window grid (UV.y &lt; 0, no storeys, no frame).</summary>
+    private static void ProxyPlain(List<Vector2> uvs, List<Vector2> uv2s, List<float> frames, int count)
+    {
+        for (int k = 0; k < count; k++)
+        {
+            uvs.Add(new Vector2(0f, -1f));
+            uv2s.Add(Vector2.Zero);
+            for (int i = 0; i < 4; i++) frames.Add(0f);
+        }
     }
 
     /// <summary>A roof edge, counted under its two ends welded to 5 cm in plan, whichever way round it runs.</summary>
@@ -446,7 +480,7 @@ public static partial class BuildingMeshBuilder
             uint seed = OntarioSeed(b, bi);
             if (canton.Length > 0 && !castle && part == BuildingPart.None && type == BuildingType.None && style == OntarioStyle.None)
             {
-                var place = RegionalLooks.MountainVillage(canton, b.MinY);
+                var place = RegionalLooks.MountainVillage(canton, b.MinY, RegionalLooks.PlaceOf(tile, b));
                 look = RegionalLooks.Of(place, b, roofSpans.Count > 0, seed);
                 balconyLook = RegionalLooks.BalconyLook(place, look, b, roofSpans.Count > 0);
             }
@@ -810,14 +844,20 @@ public static partial class BuildingMeshBuilder
     /// 69% of buildings; otherwise it is inferred from a typical 2.9 m storey.
     /// Kinds that genuinely have few windows (barns, garages, tanks) opt out with 0.
     /// </summary>
+    /// <summary>The share of a lifted ground floor's wall (#2271) its storeys may fill: the rest is the roof's band.</summary>
+    public const float RoofFree = 0.9f;
+
     public static (float Height, int Count) Storeys(Building b)
     {
         if (b.Kind is BuildingKind.Annex or BuildingKind.Garage or BuildingKind.Agricultural
             or BuildingKind.Industrial or BuildingKind.UnderConstruction)
             return (0f, 0);
 
-        // the storeys stand on the ground floor, lifted to the street (#2271), not on the solid's sunk base
-        float wallHeight = b.MaxY - b.FloorY;
+        // a storey's height comes from the whole solid, as the preprocessor seated it; the storeys then stand on the
+        // ground floor lifted to the street (#2271) and keep that height, unless the top one would reach the roof's band.
+        // The lifted wall alone gave every storey a little less: 7 of 2.96 m became 2.87 m on a Geneva block, under the
+        // 2.9 m its shop units need for glass (#2281's review)
+        float wallHeight = b.MaxY - b.MinY;
         if (wallHeight < 3f) return (0f, 0); // too small to read as a facade
 
         // the pitched roof occupies the upper part of the solid
@@ -835,6 +875,8 @@ public static partial class BuildingMeshBuilder
             count = Mathf.Max(1, Mathf.RoundToInt(usable / 2.9f));
             height = usable / count;
         }
+        float lifted = (b.MaxY - b.FloorY) * RoofFree;
+        if (b.FloorLift > 0f && height * count > lifted) height = lifted / count;
         return (height, count);
     }
 

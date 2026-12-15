@@ -100,6 +100,8 @@ tests/zfight-baseline    quick  --zfightcheck --zfightshard 3/4
 tests/zfight-baseline    quick  --zfightcheck --zfightshard 4/4
 src/Avatar/              quick  --emotecheck
 src/Player/EmoteWheel    quick  --emotewheelcheck --world fixture
+src/Ui/Radial             quick  --emotewheelcheck --world fixture
+src/Avatar/Face/HeldFace  quick  --emotewheelcheck --world fixture
 src/Core/Touch           quick  --touchcheck --mobile --world fixture
 src/Core/PlayerInput.cs  quick  --touchcheck --mobile --world fixture
 src/Core/Platform.cs     quick  --touchcheck --mobile --world fixture
@@ -1527,6 +1529,8 @@ src/World/Bodies/UfoMoonCheck  full   --ufomooncheck --frame earth --chunks fixt
 src/Player/Ufo                 full   --ufomooncheck --frame earth --chunks fixture:straight
 src/World/Bodies/Ring          full   --ringcheck --frame earth --chunks fixture:straight
 src/World/Bodies/SaturnRings   full   --ringcheck --frame earth --chunks fixture:straight
+src/Avatar/Fursuit      net    tools/fursuitcheck.sh
+src/Player/FootPlayer   net    tools/fursuitcheck.sh
 # #2228 (Ontario P5b): stop signs, turn order and turns on red on the Ontario junction course (RoadGen + web sim + 3 probes)
 src/World/Rules/JunctionTurns      full  tools/ontario-course.sh
 src/World/LaneGraph.Turns          full  tools/ontario-course.sh

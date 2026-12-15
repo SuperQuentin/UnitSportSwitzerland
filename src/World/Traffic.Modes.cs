@@ -30,6 +30,12 @@ public partial class Traffic
     {
         /// <summary>The view's place the build was made around, in <see cref="Origin"/>'s frame; null: the middle of the near tiles (LV95).</summary>
         public Vector3? Around { get; init; }
+
+        /// <summary>
+        /// S1's settlement class at a point of <see cref="Origin"/>'s frame (#2252, #2285), null where no map was read (a leaf,
+        /// a tile with no buildings file): the walkers' busy-ness by place (<see cref="WalkerPlaces"/>).
+        /// </summary>
+        public Func<Vector3, SettlementClass?>? PlaceAt { get; init; }
     }
 
     /// <summary>The walkers', riders' and trams' graphs (#1060); null until their mode is wanted and its builder returns one.</summary>

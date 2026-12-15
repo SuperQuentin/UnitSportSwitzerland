@@ -120,6 +120,8 @@ public partial class TrafficNetCheck : Node
 
     private readonly Dictionary<uint, bool> _doors = new();
     private int _doorEvents;
+    // #2351: a bus or tram drawn near; on a real region (--seconds) its doors are asked for only then
+    private bool _transitNear;
 
     /// <summary>The server: each bus's doors as its sim has them, at its step's time.</summary>
     // ---- the server's cars never drive through a parked car (#2062 P5) ----
@@ -302,6 +304,7 @@ public partial class TrafficNetCheck : Node
         {
             if (view.DrawnAt(id, now) is not { } at || at.DistanceTo(body) > (view.Transit(id) ? TransitNear : Near)) continue;
             _drawn++;
+            _transitNear |= view.Transit(id);
             // held at the end of a path whose next one is late (a starved PC's reliable channel): counted, not compared
             if (view.PastPath(id, now)) { _past++; continue; }
             var p = view.Origin.ToGlobal(at).Ecef;
@@ -315,10 +318,13 @@ public partial class TrafficNetCheck : Node
         double secs = now - _started;
         int local = Traffic.Current?.CarCount ?? 0;
         Log($"bytes {net.BytesIn - _bytesAtStart} over {F(secs)} s = {(net.BytesIn - _bytesAtStart) / secs:F0} B/s, {_most} cars held at most, local cosmetic cars {local}; {_past} of {_drawn} samples past their path's end (the next path late)");
-        if (BusSeconds > 0) Log($"{_doorEvents} door openings and shuttings drawn");
+        // the fixture's bus line passes the clients' stop; on a real region no bus or tram may come near (Lausanne, #2351)
+        bool doorsAsked = BusSeconds > 0 && (CmdArgs.Has("--busline") || _transitNear);
+        if (doorsAsked) Log($"{_doorEvents} door openings and shuttings drawn");
+        else if (BusSeconds > 0) Log("no bus or tram drawn near: the doors skipped");
         Log($"readers: {_readerMisses} of {_readerAsks} instants with cars drawn near missed by Traffic.CarsNear / MovingBodiesNear / Describe");
         bool readers = _readerAsks > 0 && _readerMisses <= _readerAsks / 50;
-        bool ok = local == 0 && readers && (BusSeconds == 0 || _doorEvents > 0);
+        bool ok = local == 0 && readers && (!doorsAsked || _doorEvents > 0);
         string why = $"{_samples} instants with cars drawn, local cars {local}, {_doorEvents} door events, readers missed {_readerMisses}/{_readerAsks}";
         // a then stands in a server car's way (#2062 P5): it must be knocked over, as by any vehicle
         if (_role == "a" && ok && BusSeconds == 0 && !CmdArgs.Has("--noknock"))

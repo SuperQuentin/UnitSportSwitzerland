@@ -1549,8 +1549,12 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         int inFlight = Volatile.Read(ref _buildsInFlight);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         if (!_workersReleased)
-            while (Volatile.Read(ref _buildsInFlight) > 0 && clock.ElapsedMilliseconds < 3000)
-                Thread.Sleep(5);
+            // the gate open meanwhile: a worker waiting for it would hold the drain up (#2274)
+            Core.RenderGate.WhileOpen(() =>
+            {
+                while (Volatile.Read(ref _buildsInFlight) > 0 && clock.ElapsedMilliseconds < 3000)
+                    Thread.Sleep(5);
+            });
         // finished results nobody will commit: their meshes go now rather than with the GC
         while (_ready.TryDequeue(out var r)) Release(r);
         GD.Print($"[terrain] exit: {inFlight} builds in flight, waited {clock.ElapsedMilliseconds} ms");
@@ -2250,6 +2254,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
 
     private static void Release(BuildResult r)
     {
+        using var gate = Core.RenderGate.Hold();   // freed off the main thread too: the dummy renderer's store (#2274)
         r.Mesh?.Dispose();
         r.Roads?.Dispose();
         r.Buildings?.Dispose();
@@ -2448,8 +2453,13 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     // the grid lets bridge piers and cableway pylons find their footing.
                     // Build returns null for a tile whose road segments are all watercourses
                     // (meshed separately, below) or aerial-only with nothing left to draw.
+                    // the street ground's old town (S1's settlement map, #2296): the tile's buildings, read here before the
+                    // building stage (the caching source keeps the decoded tile for it; the map is cached per tile too)
+                    var places = roadTile != null && roadMaterial != null && roadTile.Segments.Count > 0
+                        ? SettlementMap.For(await source.LoadBuildingsAsync(id, ct), id) : null;
+                    ct.ThrowIfCancellationRequested();
                     if (roadTile != null && roadMaterial != null
-                        && RoadMeshBuilder.Build(roadTile, grid, detail) is { } roadData)
+                        && RoadMeshBuilder.Build(roadTile, grid, detail, places: places) is { } roadData)
                     {
                         ct.ThrowIfCancellationRequested();
                         var paintData = RoadPaintBuilder.Build(roadTile);
@@ -2459,7 +2469,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         {
                             roadCellMeshes = ChunkNode.ToArrayMeshes(ChunkNode.SplitByCell(roadData), roadMaterial);
                             if (paintData != null) roadPaintCells = ChunkNode.ToArrayMeshes(ChunkNode.SplitByCell(paintData), roadMaterial);
-                            roads = new ArrayMesh();
+                            using (Core.RenderGate.Hold()) roads = new ArrayMesh();   // #2274
                         }
                         else
                         {
@@ -2840,7 +2850,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 if (heldMesh != null)
                 {
                     if (tailMesh == null) tailMesh = heldMesh;
-                    else heldMesh.Dispose();
+                    else using (Core.RenderGate.Hold()) heldMesh.Dispose();   // #2274
                 }
 
                 Lap(StTail, stageMs, clock);
