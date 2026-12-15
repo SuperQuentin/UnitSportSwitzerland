@@ -23,7 +23,8 @@ void vertex() {
 
 void fragment() {
 	float r = length(UV);
-	// a soft disc, brightest under the lamp
+	// a soft disc, brightest under the lamp; its falloff once squared, which left only the inner half of the radius
+	// readable at night in Cartoon (#2340): the plain smoothstep lights the street out to about three quarters
 	float a = 1.0 - smoothstep(0.0, 1.0, r);
-	ALBEDO = COLOR.rgb * a * a * strength * world_night * world_lamps;
+	ALBEDO = COLOR.rgb * a * strength * world_night * world_lamps;
 }
