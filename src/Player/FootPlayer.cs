@@ -28,6 +28,14 @@ public enum DamageCause { Other, Weapon, Blast, Fall, Crash, Zone, Drown }
 public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 {
     public const string Group = "players";
+
+    /// <summary>
+    /// The players in the tree, the members of <see cref="Group"/> without asking Godot: joined with
+    /// the group in <c>_Ready</c>, again on re-entering the tree, left in <c>_ExitTree</c>. Per-tick code
+    /// reads it through <see cref="PlayerSnapshot"/>, which walked a new Godot array each tick before
+    /// (#2355: a server died in that walk). In join order, not tree order. Main thread only.
+    /// </summary>
+    internal static readonly List<FootPlayer> InTree = new();
     /// <summary>A vehicle's walkable deck (<c>FootPlayer.Deck.cs</c>): part of the vehicle to whatever passes through it (a thrown body).</summary>
     public const string DeckGroup = "vehicle_decks";
 
@@ -1439,6 +1447,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             Terrain.AddAnchor(this, collision: !Net.NetworkManager.DedicatedServer || IsMultiplayerAuthority());
         // a body stands in a cinema's beam and shadows it (#1279)
         Interiors.InteriorNode.BeamBodies.Add(this);
+        // back in the tree after a reparent: in the group again, so in the list again (#2355)
+        if (IsInGroup(Group) && !InTree.Contains(this)) InTree.Add(this);
     }
 
     public override void _ExitTree()
@@ -1447,6 +1457,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (_ride is Bicycle && FtpRider) Trainer.FtpWatch.RideEnded();
         Terrain?.RemoveAnchor(this);
         Interiors.InteriorNode.BeamBodies.Remove(this);
+        InTree.Remove(this);
         Explosion.Blast -= OnBlast;
         if (!NetProxy && !Puppet && !Net.NetLink.Dropped(this) && !IsMultiplayerAuthority())
             GD.Print($"[net] player {Name} left view");
@@ -1626,6 +1637,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (!Puppet) SetUpNet();
 
         AddToGroup(Group);
+        if (!InTree.Contains(this)) InTree.Add(this);
         // drawn on both sides of a doorway it is stepping through
         AddToGroup(Interiors.DoorwayGhosts.Group);
 

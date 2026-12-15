@@ -33,6 +33,7 @@ public static class OntarioShowcase
         new("Brick block", OntarioStyle.BrickBlock, BuildingKind.Apartment, 1925, 3, 24f, 14f, 11.5f, 11.5f, false),
         new("House since 1990", OntarioStyle.ModernHouse, BuildingKind.House, 2004, 2, 16f, 12f, 6.2f, 9.4f, true),
         new("Apartment tower", OntarioStyle.ApartmentTower, BuildingKind.Apartment, 1970, 14, 40f, 16f, 53f, 53f, false),
+        new("Glass condo", OntarioStyle.GlassCondo, BuildingKind.Apartment, 2016, 28, 30f, 24f, 92f, 92f, false),
     };
 
     [Showcase("Terrain", "Ontario building")]

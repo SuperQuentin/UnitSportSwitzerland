@@ -216,8 +216,9 @@ _guard_stale_reason() {
   fi
   if ! kill -0 "$pid" 2>/dev/null; then echo "owner PID $pid is gone"; return; fi
   beat=$(_guard_mtime "$GUARD_LOCK_DIR/beat")
-  # an old-style lock without a heartbeat file is judged on the PID alone
-  if [ -e "$GUARD_LOCK_DIR/beat" ] && [ $(( now - beat )) -gt "$GUARD_STALE" ]; then
+  # an old-style lock without a heartbeat file is judged on the PID alone; an mtime of 0 is one not read (the
+  # beat made between the stat and the -e by a new holder): unknown, never "no heartbeat" (#2369)
+  if [ "$beat" -gt 0 ] && [ -e "$GUARD_LOCK_DIR/beat" ] && [ $(( now - beat )) -gt "$GUARD_STALE" ]; then
     echo "no heartbeat for $(( now - beat ))s (owner PID $pid reused or hung)"; return
   fi
   started=$(_guard_field started); hold=$(_guard_field max_hold)
