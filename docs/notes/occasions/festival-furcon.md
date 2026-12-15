@@ -289,20 +289,25 @@ Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot
 - **Checks**: `--furconbots` (quick tier, synthetic hotel from `FurconBotsRoom`), `tools/furconbotsnetcheck.sh` (net: a remote client sees suited bots at 2+ activities, a bot contestant performs and the human wins, no bot wallet changes, the crowd leaves with the human), `--furconbots --botreal --frame flat --chunks X:/...` (real interiors, by hand), pictures `--furconbots --botphoto ballroom|terrace` into `test_output/furcon/bots_*.png`, cost `tools/furconbotsperf.sh N`.
 - **Cost, measured** (Windows, Ryzen 5 5600X, RTX 2080 Ti, Cartoon style, flat fixture, dedicated server plus a windowed client at the crowd, 120 s, `tools/furconbotsperf.sh`):
 
-  | bots | server busy p50 / p99 | server out |
-  |---|---|---|
-  | 0 | 0.98 / 1.78 ms | 2.6 KB/s |
-  | 14 | 6.4 / 15.3 ms | 56 KB/s |
-  | 16 (default) | 6.9 / 15.7 ms (12-13 ms p99 once settled) | 64 KB/s |
-  | 20 | 8.2 / 17.2 ms | 78 KB/s |
-  | 30 | 11.8 / 24.2 ms | 119 KB/s |
-  | 30 **ordinary** bots (`--bots 30`, no convention bot) | 12.4 / 29.4 ms | 119 KB/s |
+  | bots (clean runs, 150 s measured) | busy p50 | p99 | max | frames over 50 ms |
+  |---|---|---|---|---|
+  | 16 convention (default), 2 runs | 7.0 / 7.3 ms | 14.3 / 15.8 ms | 384 / 620 ms | 15 / 20 |
+  | 30 convention, 2 runs | 12.0 / 12.1 ms | 24.9 / 24.7 ms | 487 / 376 ms | 27 / 23 |
+  | 30 **ordinary** (`--bots 30`) on `main`, 2 runs | 12.5 / 12.4 ms | 29.9 / 36.8 ms | 349 / 311 ms | 84 / 105 |
 
-  **It is the framework's normal cost, not ours** (phase 7a, `dotnet-trace`, share of wall time, 30 convention / 30 ordinary bots): Godot's `MultiplayerApi.Poll` 39 / 39 %
-  (33 % inside the engine: each body's synchronizers read their ~50 properties every frame, 6 % the C# getters), the bodies' physics frame 20 / 22 %, their process frame 20 / 18 %,
-  collision patches 7 / 7 %, **`FurconService` 0.2 / 0.3 %**, the brains 0.003 ms a bot. A cheaper body means fewer or lighter synchronizers (`bots/server-cost`), a change to the framework.
+  One run each earlier: 0 bots 0.98 / 1.78 ms p50 / p99, 14 bots 6.4 / 15.3, 20 bots 8.2 / 17.2. Traffic out grows from 64 KB/s (16) to 119 KB/s (30).
+  **It is the framework's normal cost, not ours** (`dotnet-trace`, share of wall time, 30 convention / 30 ordinary bots): Godot's `MultiplayerApi.Poll` 39 / 39 % (most of it inside
+  the engine), the bodies' physics frame 20 / 22 %, their process frame 20 / 18 %, collision patches 7 / 7 %, **`FurconService` 0.2 / 0.3 %**, the brains 0.003 ms a bot. What makes
+  the poll dear is not known: the on-change properties of the body's main synchronizer are not it (checked at 10 Hz instead of every frame: 11.8 / 24.4 ms, no change).
   So the lever is the head count: 16 is the most that keeps p99 under 16 ms. With 30 suited bots the client holds 60 fps (p50 16.1, p99 31.6 ms, 204 draws, GPU 4.4-4.6 ms).
-  To measure again: `tools/furconbotsperf.sh N`; ordinary bots: `SERVER_EXTRA="--bots 30" tools/furconbotsperf.sh 0`.
+  To measure again: `tools/furconbotsperf.sh N`, with nothing else running.
+- **The freezes of the 14:43 run (p99 68 ms, 214 frames over 50 ms) were the machine, not the server**: its bursts at t = 160-180 and 200-220 s are the seconds in which another
+  worktree's `dotnet` builds ran. Seven clean runs of 30 bots never repeated them (p99 24.2-25.9 ms, 20-37 slow frames). What is left:
+  the first join and the first bots (300-500 ms, once, on `main` too), and a few frames of 50-130 ms in which the main thread got only a fraction of the time as CPU: it waited, on
+  what is not known. Two runs had one `bots` job of 131 and 139 ms beside a bot's new errand; it did not come back while it was timed, so its cause is **unknown**. Compare wall time with
+  the thread's CPU time (`GetThreadTimes`) before looking for slow code.
+- **Dancers stand on the dance floor**: `FurconBotRules.DanceSpot` gives each bot a grid spot inside the plan's `DanceFloor` (turned with it, 1.2 m apart, 0.7 m from the edge), by
+  door or in the synthetic room alike; a plan without one falls back to a spot about the room. Before, a 7 m disc round the room's centre put many beside it.
 - **Gaps**: ground floor only; no pool; bots never trade; real-tile checks are by hand, not in the tiers; the pictures show bots queueing along walls at the edge of the lit area.
 
 ## Phase 7a: what was sound and what was not
@@ -314,4 +319,6 @@ Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot
   shared geometry, the same on main: the display figure's hair and the print tee's chest (`Con shirt` = `Black band tee`, `Halloween con shirt` = `Olive army T-shirt` + `Pastel heart
   tee`), the folded shirt item (3 cm2 like every tee), the fire's ashes (`CampfireNode`).
 - **"Failed even alone" was the RAM guard**: the phase 6 logs of botcheck, botindoorcheck, botindoorsolo, brbotcheck and brsquadcheck all read `only 1.1-1.5 GB free: killing`: they had
-  not run. Read the `[guard]` lines of a log before calling a failure a regression.
+  not run. Read the `[guard]` lines of a log before calling a failure a regression. Run alone with the memory free, all pass on both trees.
+- **`botindoorsolo.sh` is flaky in real time**: "the bot went into a building" failed 2 of 9 runs on the branch and 0 of 9 on main, while ten seeds each in fixed game time passed 20 of 20; the
+  seed that failed passed its three repeats with the same build. A bot that gives up its first two doors runs out of the check's time; our code is not on an ordinary bot's way to a door.
