@@ -1964,3 +1964,9 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] At a downtown light, watch a walkers' head through a cycle: white walking person, then the orange hand flashing with the seconds counting down beside it, then the steady hand.
 - [ ] On an older residential street, the wooden poles' lines run pole to pole with no line through a house or across the street; walking or driving into a pole, a light or a hydrant stops you.
 - [ ] A corner's green name blades read the real street names from both sides.
+
+## News service for NPCs ([#2358](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2358), [#2347](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2347))
+
+- [ ] Deploy with `NEWS=1` (`tools/deploy-linux.sh --setup` once for the new Caddyfile, then a normal deploy) → `tmux ls` on the host has `unitsport-news`, `news-service/news.log` ends in "packs: ...", and `/news/index.json` answers on the site
+- [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
+- [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions

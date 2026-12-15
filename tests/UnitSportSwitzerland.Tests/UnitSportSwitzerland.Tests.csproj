@@ -33,6 +33,12 @@
     <Compile Include="..\..\src\Npc\News\FactChecker.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\NewsWriter.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\NewsPack.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- tools/NewsService (#2347): its parsers, linked; Program.cs is the worker's entry point and stays out. CountryData and the
+         embedded country map are what its PlaceFinder reads. The fixtures are made-up feeds. -->
+    <Compile Include="..\..\tools\NewsService\*.cs" Exclude="..\..\tools\NewsService\Program.cs" Link="NewsService\%(Filename)%(Extension)" />
+    <Compile Include="..\..\tools\MapCore\CountryData.cs" Link="Map\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\tools\MapCore\switzerland.bin" LogicalName="switzerland.bin" WithCulture="false" />
+    <None Update="fixtures\news\*" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="..\..\src\Npc\News\NewsBook.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\NewsPackStore.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillageSense.cs" Link="Game\%(Filename)%(Extension)" />

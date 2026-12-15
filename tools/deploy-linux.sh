@@ -29,6 +29,7 @@ done
 # --- config: tools/deploy.env, but variables already set in the environment win ---
 VARS="DEPLOY_HOST DEPLOY_PORT_SSH DEPLOY_DIR DEPLOY_CHUNKS_DIR DEPLOY_LEAVES_DIR LEAVES LEAVES_SRC REGIONS_SRC FRAME GAME_PORT WEB_PORTS MDNS_NAME SERVER_ARGS SPACE_MARGIN_MB CHUNKS_SRC GODOT TILES TILES_DOMAIN TILES_URL TILES_PRECOMPRESS WEB_MEDIA WEB_ANTENNAS"
 VARS+=" LAYOUTS LAYOUTS_ADMINS LAYOUTS_PUBLIC_URL LAYOUTS_DB LAYOUTS_PORT LAYOUTS_TRUSTED_PROXIES SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS SMTP_FROM"
+VARS+=" NEWS NEWS_OTD_KEY NEWS_ALLOW NEWS_MODEL_URL NEWS_MODEL NEWS_MODEL_SECONDS"
 VARS+=" NAKAMA NAKAMA_DIR NAKAMA_PORT NAKAMA_URL ACCOUNTS NAKAMA_ADMIN_EMAILS DASHBOARD ADMIN_HTTP_PORT"
 for v in $VARS; do [ -n "${!v+x}" ] && eval "_keep_$v=\${$v}"; done
 [ -f tools/deploy.env ] && . tools/deploy.env
@@ -53,6 +54,9 @@ WEB_ANTENNAS=${WEB_ANTENNAS:-test_output/web-antennas/antennas-4g.json}   # the 
 LAYOUTS=$([ -n "$WEB" ] && echo "${LAYOUTS:-1}" || echo 0) LAYOUTS_PORT=${LAYOUTS_PORT:-5080} LAYOUTS_DIR=$DEPLOY_DIR/layouts
 LAYOUTS_PUBLIC_URL=${LAYOUTS_PUBLIC_URL:-$([ -n "$TILES_DOMAIN" ] && echo "https://$TILES_DOMAIN" || echo "${TILES_URL%/tiles/}")}
 LBUILD=build/layouts
+# the news worker (#2347, npc/news-service): off by default; fetches Swiss open data and writes the packs Caddy serves at /news/
+NEWS=$([ -n "$WEB" ] && echo "${NEWS:-0}" || echo 0) NEWS_DIR=$DEPLOY_DIR/news-service
+NBUILD=build/news
 # Nakama, the account server (#1121, docs/notes/net/nakama.md): a step of its own (--nakama), in "everything" when NAKAMA=1
 NAKAMA=${NAKAMA:-0} NAKAMA_DIR=${NAKAMA_DIR:-$DEPLOY_DIR/nakama} NAKAMA_PORT=${NAKAMA_PORT:-7350}
 # the game server's account step (#1123, net/accounts): off, optional or required, against the Nakama players sign in to
@@ -171,6 +175,11 @@ if [ $S_BUILD = 1 ]; then
     dotnet publish tools/LayoutService -c Release -r linux-x64 --self-contained -v q -nologo -o "$LBUILD" >/dev/null || die "layout service publish failed"
     echo "  $LBUILD: $(human "$(du -sb "$LBUILD" | cut -f1)") (house layouts, #1186)"
   fi
+  if [ "$NEWS" = 1 ]; then
+    rm -rf "$NBUILD"
+    dotnet publish tools/NewsService -c Release -r linux-x64 --self-contained -v q -nologo -o "$NBUILD" >/dev/null || die "news service publish failed"
+    echo "  $NBUILD: $(human "$(du -sb "$NBUILD" | cut -f1)") (news worker, #2347)"
+  fi
 fi
 
 # .NET: Godot C# exports normally bundle the runtime (self-contained); only a framework-dependent export needs one on the host.
@@ -231,6 +240,7 @@ install_start() { # start-server.sh with this config baked in; cron and every re
     fi
   elif [ -n "$WEB" ]; then echo "  no $WEB_MEDIA: the page shows its drawn background (make the clips with tools/web-media.sh)"; fi
   if [ "$LAYOUTS" = 1 ]; then install_layouts; else rq "rm -f $(qd "$DEPLOY_DIR/start-layouts.sh")"; fi
+  if [ "$NEWS" = 1 ]; then install_news; else rq "rm -f $(qd "$DEPLOY_DIR/start-news.sh"); tmux kill-session -t =unitsport-news 2>/dev/null || true"; fi
   rq "cat > $(qd "$DEPLOY_DIR/start-server.sh") && chmod 755 $(qd "$DEPLOY_DIR/start-server.sh")" < "$OUT/start-server.sh"
   # the in-game /update (#730): fetches a release while the server runs, start-server.sh switches to it
   rq "cat > $(qd "$DEPLOY_DIR/update-server.sh") && chmod 755 $(qd "$DEPLOY_DIR/update-server.sh")" < tools/deploy/update-server.sh
@@ -248,6 +258,21 @@ install_layouts() { # house layouts (#1186): the page, the settings (secrets: a 
       LAYOUTS_DATA "$LAYOUTS_DIR" LAYOUTS_CHUNKS "$CHUNKS_DIR" LAYOUTS_EXPORT "$LAYOUTS_DIR/house-layouts.json"
   } | rq "mkdir -p $(qd "$LAYOUTS_DIR") && umask 077 && cat > $(qd "$LAYOUTS_DIR/layouts.env")"
   sed -e "s|@DEPLOY_DIR@|$DEPLOY_DIR|" tools/deploy/start-layouts.sh | rq "cat > $(qd "$DEPLOY_DIR/start-layouts.sh") && chmod 755 $(qd "$DEPLOY_DIR/start-layouts.sh")"
+}
+install_news() { # the news worker (#2347): its settings (the key: a 0600 file, never a command line), the start script
+  [ -z "${NEWS_OTD_KEY:-}" ] && echo "  NEWS_OTD_KEY is empty: no public transport disruptions (a free key from opentransportdata.swiss)"
+  { for v in NEWS_OTD_KEY NEWS_ALLOW NEWS_MODEL_URL NEWS_MODEL NEWS_MODEL_SECONDS; do printf '%s=%q\n' "$v" "${!v:-}"; done
+    printf '%s=%q\n' NEWS_OUT "$WEB/news" NEWS_DATA "$NEWS_DIR/data"
+  } | rq "mkdir -p $(qd "$NEWS_DIR") && umask 077 && cat > $(qd "$NEWS_DIR/news.env")"
+  sed -e "s|@DEPLOY_DIR@|$DEPLOY_DIR|" tools/deploy/start-news.sh | rq "cat > $(qd "$DEPLOY_DIR/start-news.sh") && chmod 755 $(qd "$DEPLOY_DIR/start-news.sh")"
+}
+upload_news() { # the published worker: a new app/ dir, then the session restarted on it
+  [ "$NEWS" = 1 ] && [ -d "$NBUILD" ] || return 0
+  if [ $DRY = 1 ]; then echo "  [dry] upload $NBUILD -> $NEWS_DIR/app, restart the news worker"; return; fi
+  tar -C "$NBUILD" -czf - . | rq "rm -rf $(qd "$NEWS_DIR/app.new") && mkdir -p $(qd "$NEWS_DIR/app.new") && tar -xzf - -C $(qd "$NEWS_DIR/app.new") \
+    && chmod 755 $(qd "$NEWS_DIR/app.new/NewsService") && { tmux kill-session -t =unitsport-news 2>/dev/null || true; } \
+    && rm -rf $(qd "$NEWS_DIR/app") && mv $(qd "$NEWS_DIR/app.new") $(qd "$NEWS_DIR/app")" || die "news worker upload failed"
+  echo "  $NEWS_DIR/app (news worker; start-server.sh starts it)"
 }
 upload_layouts() { # the published service: a new app/ dir, then the session restarted on it
   [ "$LAYOUTS" = 1 ] && [ -d "$LBUILD" ] || return 0
@@ -274,6 +299,7 @@ if [ $S_BUILD = 1 ]; then
     echo "  $rel (current), older than the last 3 releases removed"
   fi
   upload_layouts
+  upload_news
 fi
 
 # --- 5. terrain chunks: copy what differs, never delete unless --prune ------------------------------

@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The news worker (#2347): fetches Swiss open data, turns each report into a checked fact and a written line, and
+       writes one pack per canton for the game to download. docs/notes/npc/news-service.md. No ASP.NET, no NuGet package.
+       Published self-contained for linux-x64 by tools/deploy-linux.sh. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>UnitSport.NewsService</RootNamespace>
+    <AssemblyName>NewsService</AssemblyName>
+    <!-- French locale machine: never let the current culture near a float or a month name. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- the linked game files' doc comments cref Godot types this project does not compile -->
+    <NoWarn>CS1574;CS1584;CS1581;CS1580</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\Npc\News\NewsFact.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Npc\News\FactChecker.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Npc\News\NewsWriter.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Npc\News\NewsPack.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- the place data (towns, summits, canton per tile) is MapCore's, linked alone: MapCore itself drags in the preprocessor -->
+    <Compile Include="..\MapCore\CountryData.cs" Link="Map\%(Filename)%(Extension)" />
+    <ProjectReference Include="..\TerrainFormat\TerrainFormat.csproj" />
+    <!-- embedded like MapCore does, so the service reads it through its assembly (CountryData.LoadEmbedded) -->
+    <EmbeddedResource Include="..\MapCore\switzerland.bin" LogicalName="switzerland.bin" WithCulture="false" />
+  </ItemGroup>
+
+</Project>

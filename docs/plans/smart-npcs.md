@@ -104,6 +104,10 @@ opentransportdata.swiss, opendata.swiss and event calendars. Each item becomes a
 dates, names exactly); a failed line is replaced by a written one. The NPC names its source. No article
 text is copied. The server also makes **daily line packs** per region for players without a GPU.
 
+**As built**: few of the sources above allow the reuse (`npc/news-sources`). On: SLF, MeteoSwiss forecast and gusts, Basel-Stadt
+events. With a free key: opentransportdata.swiss disruptions. Off until the publisher agrees: cantonal police, earthquakes (SED).
+Left out: SRG, swissinfo, news.admin.ch. So step 6 has no real fires or road accidents until a police force says yes.
+
 ### Live events (#2348)
 
 Real incidents start world events beside the random rolls (`WorldEvents`, #1339): a jam on the matching
@@ -118,7 +122,7 @@ fire kind (famous building as itself, else a similar one close by). Helping is t
 | 2 Model connection, sheets, group sheets, givers get sheets | #2344 | 1 (defaults only) | 0, quick |
 | 3 Multiple-choice dialogue, server-made lines, memory, chatter, pedestrian takeover | #2345 | 2 | quick, net |
 | 4 `--npc-areas` neighbourhood stage | #2346 | 1 | 0 |
-| 5 News service, fact checker, daily packs | #2347 | 1 | 0, net |
+| 5 News service, fact checker, daily packs: **built** (PR #2358), not deployed; `npc/news-service` | #2347 | 1 | 0, quick (no replicated state, so no net) |
 | 6 Real jams and building fires as world events | #2348 | 5 | quick, net |
 
 Step 1 comes first: its result can change the model, not the design. Steps 2, 4 and 5 can then run side
