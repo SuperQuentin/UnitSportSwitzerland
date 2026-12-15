@@ -37,6 +37,7 @@ public partial class InteriorNode
                 Transform = new Transform3D(basis, at),
             });
         }
+        FurconStage.AddTo(node, layout);   // the ballroom's booth, light rig, spotlight, stand and speaker (#2342, phase 4)
         AddHalloween(node, material);
     }
 

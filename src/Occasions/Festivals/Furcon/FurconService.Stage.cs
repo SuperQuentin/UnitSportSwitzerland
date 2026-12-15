@@ -85,6 +85,9 @@ public partial class FurconService
     /// <summary>Messages received about the stage (checks).</summary>
     public int StageMessages { get; private set; }
 
+    /// <summary>The local player's peer id (offline: the adventure's local one).</summary>
+    public long LocalPeerId => _networked ? Multiplayer.GetUniqueId() : AdventureService.LocalPeer;
+
     private bool IsBotPeer(long peer) => PlayerReplication.IsBotId(peer) || BodyOf?.Invoke(peer)?.Bot == true;
 
     /// <summary>The ballroom a peer stands in with its stage, or null.</summary>
