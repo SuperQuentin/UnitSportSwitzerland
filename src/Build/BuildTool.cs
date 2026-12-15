@@ -39,13 +39,15 @@ public partial class BuildTool : Node
     private BuildMaterial _mat = BuildMaterial.Wood;
     private int _turn;
     private bool _busy;
-    private ulong _nextMs;
+    private double _nextAt;   // game time, not wall time: a fast check (--fixed-fps) must not outrun the cooldown
 
     public BuildTool(ItemController items) => _items = items;
     public BuildTool() : this(null!) { }
 
     public PieceKind Kind => BuildGrid.Kinds[_kind];
     public BuildMaterial Material => _mat;
+    /// <summary>Quarter turns the piece has been given (for probes).</summary>
+    public int Turned => _turn;
     /// <summary>The build wheel (#2414): hold the emote wheel's action with the hammer in hand.</summary>
     public BuildWheel Wheel => _wheel;
     /// <summary>The last aim shown (for probes).</summary>
@@ -334,8 +336,8 @@ public partial class BuildTool : Node
     /// <summary>Use (or Aim + Use: take back). The materials leave the pack now and come back on a refusal.</summary>
     public void Use(FootPlayer player, bool aiming)
     {
-        if (_busy || Time.GetTicksMsec() < _nextMs || Structures.Instance is not { } structures) return;
-        _nextMs = Time.GetTicksMsec() + 250;
+        if (_busy || GameClock.Now < _nextAt || Structures.Instance is not { } structures) return;
+        _nextAt = GameClock.Now + 0.25;
         var aim = Aim(player, aiming);
         if (!aim.Valid)
         {

@@ -189,12 +189,12 @@ public partial class BuildWheel : CanvasLayer
 
     /// <summary>
     /// The ring with a picture, a name and a count in each sector, the aimed piece and its cost in the middle, the four
-    /// materials under it with the chosen one framed, and the hints. Laid out in a 620-unit-tall box, shrunk to fit a
+    /// materials under it with the chosen one framed, and the hints. Laid out in a 580-unit-tall box, shrunk to fit a
     /// short screen (a phone); redrawn only when something changes.
     /// </summary>
     private partial class Drawing : Control
     {
-        private const float Inner = 96f, Outer = 250f, Total = 620f, ChipW = 104f, ChipH = 32f, ChipGap = 8f;
+        private const float Inner = 90f, Outer = 232f, Total = 580f, ChipW = 104f, ChipH = 32f, ChipGap = 8f, HotbarRoom = 84f, Gutter = 16f;
         private readonly BuildWheel _w;
 
         public Drawing(BuildWheel w) => _w = w;
@@ -207,8 +207,9 @@ public partial class BuildWheel : CanvasLayer
 
         public override void _Draw()
         {
-            float s = Mathf.Clamp((Size.Y - 32f) / Total, 0.5f, 1f);
-            DrawSetTransform(new Vector2(Size.X * 0.5f, (Size.Y - Total * s) * 0.5f), 0f, new Vector2(s, s));
+            // above the hotbar (the bottom 84 units), shrunk to fit a short screen: a phone
+            float room = Size.Y - HotbarRoom - 2f * Gutter, s = Mathf.Clamp(room / Total, 0.45f, 1f);
+            DrawSetTransform(new Vector2(Size.X * 0.5f, Gutter + Mathf.Max(0f, room - Total * s) * 0.5f), 0f, new Vector2(s, s));
             var centre = new Vector2(0f, Outer + 6f);
             var rows = _w._rows;
             int n = rows.Length, aimed = _w._aimed, current = Array.IndexOf(BuildGrid.Kinds, _w._tool.Kind);
@@ -276,7 +277,8 @@ public partial class BuildWheel : CanvasLayer
             {
                 var rect = new Rect2(x0 + i * (ChipW + ChipGap), top, ChipW, ChipH);
                 bool on = i == (int)_w._shown;
-                DrawRect(rect, on ? new Color(UiTheme.Amber, 0.22f) : new Color(UiTheme.Glass, 0.82f));
+                DrawRect(rect, new Color(UiTheme.Glass, 0.95f));
+                if (on) DrawRect(rect, new Color(UiTheme.Amber, 0.18f));
                 DrawRect(rect, on ? UiTheme.Amber : UiTheme.Hairline, false, on ? 2f : 1.5f);
                 // the chosen one also has a pointer above it: not only a colour
                 if (on)
@@ -290,8 +292,10 @@ public partial class BuildWheel : CanvasLayer
             float y = top + ChipH + 22f;
             string hint = InputHints.Pad ? InputHints.Format("{ui_left} {ui_right} : material")
                 : $"Wheel or {InputHints.Keyboard(Key.Q)} / {InputHints.Keyboard(Key.E)} : material";
-            string help = "Let go: pick  ·  " + InputHints.Format("{ui_cancel}") + ": cancel";
-            DrawRect(new Rect2(-190f, y - 17f, 380f, 42f), new Color(UiTheme.Glass, 0.78f));
+            // a phone has no cancel control to name: letting go with nothing aimed changes nothing
+            string help = PlayerInput.HintDevice == InputDevice.Touch ? "Let go: pick"
+                : "Let go: pick  ·  " + InputHints.Format("{ui_cancel}") + ": cancel";
+            DrawRect(new Rect2(-190f, y - 17f, 380f, 42f), new Color(UiTheme.Glass, 0.92f));
             DrawString(UiTheme.Font, new Vector2(-190f, y), hint, HorizontalAlignment.Center, 380f, UiTheme.FontSmall, UiTheme.TextDim);
             DrawString(UiTheme.Font, new Vector2(-190f, y + 18f), help, HorizontalAlignment.Center, 380f, UiTheme.FontTiny, UiTheme.TextFaint);
         }

@@ -11,7 +11,8 @@ namespace UnitSport.Build;
 /// metal walls, a roof), stairs up to a landing, a sandbag half wall; a metal wall carrying a row of
 /// wooden floors out to wood's span (one more is refused); floors chained out over a platform's edge through
 /// the real aim and Use, three ways of looking, out to the span (#2398), shot down so the row falls with it; a real
-/// shot trace chipping a wall; taking a piece back with its refund. Everything it built is taken
+/// shot trace chipping a wall; taking a piece back with its refund; the build wheel (#2414) through real input events
+/// (open, aim, material, let go, cancel, a pad tap and hold, Use refused while open). Everything it built is taken
 /// down at the end, so <c>user://structures/offline.json</c> is left as it was. With <c>shots</c> it
 /// writes <c>test_output/build_*.png</c> (windowed).
 /// </summary>
@@ -19,6 +20,7 @@ public partial class BuildProbe : Node
 {
     public static bool Requested => Array.IndexOf(OS.GetCmdlineUserArgs(), "--buildcheck") >= 0;
     private static bool Shots => OS.GetCmdlineUserArgs().Contains("shots");
+    private static bool Phone => OS.GetCmdlineUserArgs().Contains("phone");
 
     private readonly ItemController _items;
     private int _failures;
@@ -157,6 +159,9 @@ public partial class BuildProbe : Node
         // 6b. floors chained out over an edge (#2398): a raised platform, the player on its edge, Use again and again
         await Bridge(me, structures, s);
 
+        // 6c. the build wheel (#2414), through real input events
+        await WheelChecks(me, structures);
+
         // 7. tidy up: everything this probe built comes down
         foreach (var built in structures.All.Values.Where(x => !before.Contains(x.Id)).ToList())
             foreach (var slot in built.Pieces.Keys.ToList())
@@ -235,6 +240,289 @@ public partial class BuildProbe : Node
         await Until(() => answer != "waiting", 3);
         bool ok = refusedContaining == null ? answer == null : answer?.Contains(refusedContaining, StringComparison.OrdinalIgnoreCase) == true;
         Expect(ok, $"{BuildGrid.Name(piece.Kind)} {piece.Material} at {piece.Slot}: {(refusedContaining == null ? "built" : "refused")} ({answer ?? "built"})");
+    }
+
+    // ---- the build wheel (#2414) ----------------------------------------------------------------
+
+    private static void Key(Key key, bool down) =>
+        Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, Keycode = key, Pressed = down });
+
+    private static void Pad(JoyButton button, bool down) =>
+        Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = button, Pressed = down });
+
+    private static void Act(string action, bool down) =>
+        Input.ParseInputEvent(new InputEventAction { Action = action, Pressed = down, Strength = down ? 1f : 0f });
+
+    private static void Axis(JoyAxis axis, float value) =>
+        Input.ParseInputEvent(new InputEventJoypadMotion { Axis = axis, AxisValue = value });
+
+    private static void Wheel(MouseButton button) =>
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = true });
+
+    private static void Motion(Vector2 relative) =>
+        Input.ParseInputEvent(new InputEventMouseMotion { Relative = relative });
+
+    private Task Frames(int n = 3) => Wait(0.0, n);
+
+    /// <summary>Waits <paramref name="s"/> of game time and at least <paramref name="frames"/> frames.</summary>
+    private async Task Wait(double s, int frames = 2)
+    {
+        for (int i = 0; i < frames; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (s > 0) await Until(() => false, s);
+    }
+
+    private static int Sector(PieceKind kind) => Array.IndexOf(BuildGrid.Kinds, kind);
+
+    /// <summary>The ring's stick direction for a sector: the first at the top, then clockwise.</summary>
+    private static Vector2 Toward(PieceKind kind)
+    {
+        float a = Sector(kind) * Mathf.Tau / BuildGrid.Kinds.Length;
+        return new Vector2(Mathf.Sin(a), -Mathf.Cos(a));
+    }
+
+    private async Task WheelChecks(FootPlayer me, Structures structures)
+    {
+        var tool = _items.BuildTool;
+        var wheel = tool.Wheel;
+        var inv = _items.Inventory;
+        var hammerSlot = Inventory.HotbarSize - 1;
+        HashSet<(long, Slot)> Pieces() => structures.All.Values.SelectMany(x => x.Pieces.Keys.Select(k => (x.Id, k))).ToHashSet();
+
+        // a clear patch of ground away from everything built: the ghost there is a new grounded floor
+        me.GlobalPosition += new Vector3(0f, 0.5f, 34f);
+        me.LookYaw = 0f;
+        me.LookPitch = -0.45f;
+        await Until(() => me.IsOnFloor(), 3);
+        await Seconds(0.5);
+        inv.Select(hammerSlot);
+        tool.Select(PieceKind.Floor, BuildMaterial.Wood);
+        Expect(wheel != null && !wheel.IsOpen, "wheel: closed to begin with");
+
+        // Use builds with the wheel closed (the control for "Use does not build while open")
+        await Until(() => tool.Last.Valid, 5);
+        var before = Pieces();
+        int planks = inv.CountPlain(ItemId.WoodPlanks);
+        for (int tries = 0; tries < 3 && Pieces().Count == before.Count; tries++)
+        {
+            Act(PlayerInput.UseItem, true);
+            Act(PlayerInput.UseItem, false);
+            await Until(() => Pieces().Count > before.Count, 1.5);
+        }
+        Expect(Pieces().Count > before.Count,
+            $"wheel: Use builds with the wheel closed ({tool.Last.Reason}; usable {_items.UsablePlayer != null}, held {inv.HeldId}, holstered {inv.Holstered}, focus {UiFocus.TextEntryActive}, planks {planks} to {inv.CountPlain(ItemId.WoodPlanks)})");
+        foreach (var (id, slot) in Pieces().Except(before)) structures.RequestRemove(id, slot, _ => { });
+        await Until(() => Pieces().SetEquals(before), 3);
+        inv.Add(ItemId.WoodPlanks, planks - inv.CountPlain(ItemId.WoodPlanks));
+        await Seconds(0.4);
+
+        // keyboard: B opens at once; the mouse aims; the wheel, Q and E change the material; letting go picks
+        float yaw = me.LookYaw, pitch = me.LookPitch;
+        tool.Select(PieceKind.Floor, BuildMaterial.Wood, 1);
+        Key(Godot.Key.B, true);
+        await Frames();
+        Expect(wheel!.IsOpen && UiFocus.TextEntryActive, "wheel: B opens it at once and holds the keyboard");
+        Motion(new Vector2(-90f, 0f));   // a full push to the left: the roof's sector
+        Motion(new Vector2(-30f, 0f));
+        await Frames();
+        Expect(wheel.Aimed == Sector(PieceKind.Roof), $"wheel: the mouse aims at the roof (sector {wheel.Aimed})");
+        Wheel(MouseButton.WheelDown);
+        await Frames(1);
+        Expect(wheel.Shown == BuildMaterial.Stone, $"wheel: the mouse wheel shows stone ({wheel.Shown})");
+        Key(Godot.Key.E, true); Key(Godot.Key.E, false);
+        await Frames(1);
+        Expect(wheel.Shown == BuildMaterial.Metal, $"wheel: E shows metal ({wheel.Shown})");
+        Key(Godot.Key.Q, true); Key(Godot.Key.Q, false);
+        Key(Godot.Key.E, true); Key(Godot.Key.E, false);
+        await Frames(1);
+        Expect(wheel.Shown == BuildMaterial.Metal, "wheel: Q then E come back to metal");
+        // Use does not build while it is open, and the camera does not turn
+        var pieces = Pieces();
+        planks = inv.CountPlain(ItemId.WoodPlanks);
+        Act(PlayerInput.UseItem, true);
+        Act(PlayerInput.UseItem, false);
+        await Seconds(0.7);
+        Expect(Pieces().SetEquals(pieces) && inv.CountPlain(ItemId.WoodPlanks) == planks, "wheel: Use builds nothing while it is open");
+        Expect(Mathf.IsEqualApprox(me.LookYaw, yaw) && Mathf.IsEqualApprox(me.LookPitch, pitch), "wheel: the camera does not turn while it is open");
+        if (Shots) await WheelShots(me, tool, wheel);
+        Key(Godot.Key.B, false);
+        await Frames();
+        Expect(!wheel.IsOpen && !UiFocus.TextEntryActive, "wheel: letting go closes it");
+        Expect(tool.Kind == PieceKind.Roof && tool.Material == BuildMaterial.Metal && tool.Turned == 1,
+            $"wheel: letting go picked the roof in metal, turn kept ({tool.Kind}, {tool.Material}, {tool.Turned})");
+
+        // nothing aimed: the piece stays, a material change is kept
+        Key(Godot.Key.B, true);
+        await Frames();
+        Key(Godot.Key.E, true); Key(Godot.Key.E, false);   // sandbags: not for a roof, so it stays metal
+        await Frames(1);
+        Expect(wheel.Shown == BuildMaterial.Sandbag, "wheel: E again shows sandbags");
+        Key(Godot.Key.B, false);
+        await Frames();
+        Expect(tool.Kind == PieceKind.Roof && tool.Material == BuildMaterial.Metal, "wheel: nothing aimed, sandbags not allowed for a roof: nothing changes");
+        tool.Select(PieceKind.Wall, BuildMaterial.Wood);
+        Key(Godot.Key.B, true);
+        await Frames();
+        Key(Godot.Key.E, true); Key(Godot.Key.E, false);
+        await Frames(1);
+        Key(Godot.Key.B, false);
+        await Frames();
+        Expect(tool.Kind == PieceKind.Wall && tool.Material == BuildMaterial.Stone, $"wheel: nothing aimed keeps the wall and a material change ({tool.Kind}, {tool.Material})");
+
+        // aimed at a piece the shown material does not make: it cannot be picked
+        Key(Godot.Key.B, true);
+        await Frames();
+        for (int i = 0; i < 2; i++) { Key(Godot.Key.E, true); Key(Godot.Key.E, false); }   // metal, sandbags
+        Motion(new Vector2(0f, -180f));   // up: the floor's sector
+        await Frames();
+        Expect(wheel.Aimed == Sector(PieceKind.Floor) && wheel.Shown == BuildMaterial.Sandbag, "wheel: aimed at the floor in sandbags");
+        Key(Godot.Key.B, false);
+        await Frames();
+        Expect(tool.Kind == PieceKind.Wall && tool.Material == BuildMaterial.Sandbag, $"wheel: a floor in sandbags cannot be picked; the wall takes the sandbags ({tool.Kind}, {tool.Material})");
+
+        // an unaffordable piece can still be picked
+        int stone = inv.CountPlain(ItemId.Stone);
+        inv.TakePlain(ItemId.Stone, stone);
+        tool.Select(PieceKind.Wall, BuildMaterial.Wood);
+        Key(Godot.Key.B, true);
+        await Frames();
+        Key(Godot.Key.E, true); Key(Godot.Key.E, false);
+        AimOn(wheel, PieceKind.Stairs);
+        await Frames();
+        Key(Godot.Key.B, false);
+        await Frames();
+        Expect(tool.Kind == PieceKind.Stairs && tool.Material == BuildMaterial.Stone, $"wheel: stairs in stone picked with no stone in the pack ({tool.Kind}, {tool.Material})");
+        inv.Add(ItemId.Stone, stone);
+
+        // Esc cancels both the piece and the material
+        tool.Select(PieceKind.Floor, BuildMaterial.Wood);
+        Key(Godot.Key.B, true);
+        await Frames();
+        Key(Godot.Key.E, true); Key(Godot.Key.E, false);
+        AimOn(wheel, PieceKind.Roof);
+        await Frames();
+        Act(PlayerInput.Menu, true); Act(PlayerInput.Menu, false);
+        await Frames();
+        Expect(!wheel.IsOpen && tool.Kind == PieceKind.Floor && tool.Material == BuildMaterial.Wood, $"wheel: Esc cancels, nothing changes ({tool.Kind}, {tool.Material})");
+        Key(Godot.Key.B, false);
+        await Frames();
+
+        // a quick tap of B changes nothing; R turns at once
+        Key(Godot.Key.B, true); Key(Godot.Key.B, false);
+        await Frames();
+        Expect(!wheel.IsOpen && tool.Kind == PieceKind.Floor && tool.Material == BuildMaterial.Wood && tool.Turned == 0, "wheel: a quick tap of B changes nothing");
+        Key(Godot.Key.R, true); Key(Godot.Key.R, false);
+        await Frames();
+        Expect(tool.Turned == 1, $"wheel: R turns the piece at once ({tool.Turned})");
+
+        // putting the hammer away closes it as a cancel
+        Key(Godot.Key.B, true);
+        await Frames();
+        Key(Godot.Key.E, true); Key(Godot.Key.E, false);
+        AimOn(wheel, PieceKind.Pillar);
+        await Frames();
+        inv.Select(0);
+        await Frames(4);
+        Expect(!wheel.IsOpen && !UiFocus.TextEntryActive && tool.Kind == PieceKind.Floor && tool.Material == BuildMaterial.Wood,
+            $"wheel: another item in hand closes it as a cancel ({tool.Kind}, {tool.Material})");
+        Key(Godot.Key.B, false);
+        inv.Select(hammerSlot);
+        await Frames();
+
+        // pad: a tap of D-pad up turns on release
+        int turned = tool.Turned;
+        Pad(JoyButton.DpadUp, true);
+        await Wait(0.1);
+        Expect(tool.Turned == turned && !wheel.IsOpen, "wheel: a pad press turns nothing until it lets go");
+        Pad(JoyButton.DpadUp, false);
+        await Frames();
+        Expect(tool.Turned == turned + 1 && !wheel.IsOpen, $"wheel: a D-pad up tap turns the piece ({tool.Turned})");
+
+        // pad: a hold opens the wheel and does not turn; the stick aims, the D-pad changes the material, letting go picks
+        turned = tool.Turned;
+        Pad(JoyButton.DpadUp, true);
+        Expect(await Until(() => wheel.IsOpen, BuildWheelLogic.HoldSeconds + 1.0), "wheel: holding D-pad up opens it");
+        Axis(JoyAxis.RightX, 1f);   // right: sector 2, the window wall
+        await Frames();
+        Expect(wheel.Aimed == Sector(PieceKind.WindowWall), $"wheel: the right stick aims (sector {wheel.Aimed})");
+        yaw = me.LookYaw; pitch = me.LookPitch;
+        Pad(JoyButton.DpadRight, true); Pad(JoyButton.DpadRight, false);
+        await Frames(1);
+        Expect(wheel.Shown == BuildMaterial.Stone, $"wheel: D-pad right shows stone ({wheel.Shown})");
+        Pad(JoyButton.DpadLeft, true); Pad(JoyButton.DpadLeft, false);
+        Pad(JoyButton.DpadLeft, true); Pad(JoyButton.DpadLeft, false);
+        await Frames(1);
+        Expect(wheel.Shown == BuildMaterial.Sandbag, $"wheel: D-pad left twice round to sandbags ({wheel.Shown})");
+        Pad(JoyButton.DpadRight, true); Pad(JoyButton.DpadRight, false);
+        Pad(JoyButton.DpadRight, true); Pad(JoyButton.DpadRight, false);
+        await Frames(1);
+        Expect(wheel.Shown == BuildMaterial.Stone, "wheel: and back to stone");
+        Expect(Mathf.IsEqualApprox(me.LookYaw, yaw) && Mathf.IsEqualApprox(me.LookPitch, pitch), "wheel: the right stick turns no camera while it is open");
+        Axis(JoyAxis.RightX, 0f);
+        Pad(JoyButton.DpadUp, false);
+        await Frames();
+        Expect(!wheel.IsOpen && tool.Kind == PieceKind.WindowWall && tool.Material == BuildMaterial.Stone && tool.Turned == turned,
+            $"wheel: a hold did not turn; letting go picked the aimed window wall in stone ({tool.Kind}, {tool.Material}, {tool.Turned})");
+
+        // pad: pad B cancels
+        Pad(JoyButton.DpadUp, true);
+        await Until(() => wheel.IsOpen, BuildWheelLogic.HoldSeconds + 1.0);
+        Pad(JoyButton.DpadRight, true); Pad(JoyButton.DpadRight, false);
+        await Frames(1);
+        Act("ui_cancel", true); Act("ui_cancel", false);
+        await Frames();
+        Pad(JoyButton.DpadUp, false);
+        await Frames();
+        Expect(!wheel.IsOpen && tool.Material == BuildMaterial.Stone && tool.Turned == turned, "wheel: pad B cancels, and the release after it turns nothing");
+
+        // pad: Aim + D-pad up changes the material at once
+        var mat = tool.Material;
+        Act(PlayerInput.AimItem, true);
+        Pad(JoyButton.DpadUp, true);
+        await Frames();
+        Expect(tool.Material != mat && !wheel.IsOpen, $"wheel: Aim + D-pad up changes the material at once ({mat} to {tool.Material})");
+        Pad(JoyButton.DpadUp, false);
+        Act(PlayerInput.AimItem, false);
+        await Wait(0.2);
+        tool.Select(PieceKind.Floor, BuildMaterial.Wood);
+        Expect(!wheel.IsOpen && !UiFocus.TextEntryActive, "wheel: closed again, the keyboard free");
+    }
+
+    /// <summary>Aims the open wheel at a sector as a full stick would.</summary>
+    private static void AimOn(BuildWheel wheel, PieceKind kind) => wheel.AimAt(Toward(kind));
+
+    /// <summary>
+    /// Screenshots of the open wheel (a windowed run with <c>shots</c>; add <c>phone</c> for the phone's size):
+    /// wood with plenty, stone with 5 in the pack (some dimmed), metal, and sandbags.
+    /// </summary>
+    private async Task WheelShots(FootPlayer me, BuildTool tool, BuildWheel wheel)
+    {
+        var inv = _items.Inventory;
+        int stone = inv.CountPlain(ItemId.Stone);
+        string suffix = Phone ? "_phone" : "";
+        async Task Show(BuildMaterial m)
+        {
+            for (int i = 0; i < 4 && wheel.Shown != m; i++) { Key(Godot.Key.E, true); Key(Godot.Key.E, false); await Frames(1); }
+        }
+        await Show(BuildMaterial.Wood);
+        wheel.AimAt(Toward(PieceKind.Wall));
+        await Seconds(0.3);
+        Shot("wheel_wood" + suffix);
+        inv.TakePlain(ItemId.Stone, stone - 5);
+        await Show(BuildMaterial.Stone);
+        wheel.AimAt(Toward(PieceKind.Stairs));
+        await Seconds(0.3);
+        Shot("wheel_stone_short" + suffix);
+        await Show(BuildMaterial.Sandbag);
+        wheel.AimAt(Toward(PieceKind.Floor));
+        await Seconds(0.3);
+        Shot("wheel_sandbags" + suffix);
+        wheel.AimAt(Toward(PieceKind.HalfWall));
+        await Seconds(0.3);
+        Shot("wheel_sandbags_halfwall" + suffix);
+        inv.Add(ItemId.Stone, stone - inv.CountPlain(ItemId.Stone));
+        await Show(BuildMaterial.Metal);   // back to what the checks after expect
+        wheel.AimAt(Toward(PieceKind.Roof));
+        await Frames();
     }
 
     private void Shot(string name)
