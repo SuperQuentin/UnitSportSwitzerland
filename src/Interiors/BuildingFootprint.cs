@@ -250,6 +250,33 @@ public static class BuildingFootprint
     /// <summary>The most steps in a door's stoop.</summary>
     public const int MaxStoopSteps = 3;
 
+    /// <summary>
+    /// A shop unit's sill on a sloped street (#2418): as <see cref="SillBase"/>, but where its stretch of walk lies more than a
+    /// stoop under the ground floor, the unit steps down to it, its own floor level as old Lausanne's and Lutry's do, down to a
+    /// storey under the floor (<paramref name="storey"/>); a stoop closes what is left. The interior is unchanged: the unit's
+    /// floor is its door's sill at the portal (<see cref="InteriorLayout.EntranceY"/>), its own space at 0.
+    /// </summary>
+    public static float UnitSill(Building b, float ground, float storey) =>
+        ground < b.FloorY - MaxStoopDrop ? Math.Max(ground, b.FloorY - storey) : Math.Max(ground, b.FloorY);
+
+    /// <summary>Metres: a unit stepped down this far under the floor that its fascia clears the ground storey's window sills
+    /// is a storey of its own, with a standard front; one stepped less carries its glass up to the ground storey's ceiling
+    /// (#2418), over that storey's windows.</summary>
+    public const float StepOwnStorey = VenueFront.Top + VenueFront.FasciaH + 0.6f;
+
+    /// <summary>
+    /// The glass's top over a unit's sill (#2418): <see cref="VenueFront.Top"/> on the ground floor, capped under the ground
+    /// storey's ceiling. A unit stepped down under the floor (<paramref name="drop"/> over 0) reaches up to that ceiling, unless
+    /// it stepped a storey of its own (<see cref="StepOwnStorey"/>); a sill raised up the hill (drop under 0) keeps it too, so
+    /// the fascia never runs over the first floor's windows.
+    /// </summary>
+    public static float UnitGlassTop(float storey, float drop)
+    {
+        float ceiling = storey - InteriorGenerator.Slab - 0.3f + drop;
+        if (drop >= StepOwnStorey) return Math.Min(VenueFront.Top, storey - InteriorGenerator.Slab - 0.3f);
+        return drop > 0.05f ? ceiling : Math.Min(VenueFront.Top, ceiling);
+    }
+
     /// <summary>The most one step of a door's stoop rises (#1417): a walker climbs it without a jump.</summary>
     public const float MaxStoopRise = 0.3f;
 
@@ -1090,9 +1117,9 @@ public static class BuildingFootprint
 
         var placed = fp.Doors.ToList();
         int slot = placed.Max(d => d.Slot) + 1;
-        // the glass stops under the ground storey's ceiling; a storey too low for glass over a door has none
-        float glassTop = Math.Min(VenueFront.Top, InteriorGenerator.Storeys(b).Height - InteriorGenerator.Slab - 0.3f);
-        bool glazed = glassTop >= DoorBudget.ServiceHeight + 0.3f;
+        // the glass stops under the ground storey's ceiling, a unit's own step's reaching up to it (UnitGlassTop, #2418); a
+        // storey too low for glass over a door has none
+        float storeyH = InteriorGenerator.Storeys(b).Height;
         var tid = tile.Id;
         Vector2 PointOf(VenueRecord v)
         {
@@ -1110,9 +1137,10 @@ public static class BuildingFootprint
             var xz = c.Normal * c.Offset + t * s;
             // never on a courtyard the roof closes round (#1304): no street there, no room planned on that wall
             if (covered(xz) || courtyard(xz, c.Normal)) { refused = "covered or courtyard"; return null; }
-            float ground = groundAt(xz), baseY = SillBase(b, ground);
-            // a sloped street (#2386): the door stands on the ground floor's sill and takes a stoop down to the walk, as a main
-            // door does (MaxStoopSteps x MaxStoopRise); only a bigger drop, or a sill buried in the hill, is refused
+            // a sloped street (#2386, #2418): the door stands on the ground floor's sill and takes a stoop down to the walk, as a
+            // main door does (MaxStoopSteps x MaxStoopRise); further down the slope the unit steps down to its own walk, a storey
+            // at most; only a bigger drop, or a sill buried in the hill, is refused
+            float ground = groundAt(xz), baseY = UnitSill(b, ground, storeyH);
             if (baseY - ground > MaxStoopDrop + 1e-3f) { refused = $"drop {baseY - ground:F1} m to the walk"; return null; }
             if (ground > b.MaxY - h - 0.3f || eave - baseY - DoorUnderEave < h) { refused = "buried or under the eave"; return null; }
             span = Math.Min(span, 2 * Math.Min(s - c.S0, c.S1 - s) - 0.2f);
@@ -1126,12 +1154,18 @@ public static class BuildingFootprint
             var spot = new DoorSpot(index, new Vector3(xz.X + c.Normal.X * 0.03f, baseY, xz.Y + c.Normal.Y * 0.03f),
                 new Vector3(c.Normal.X, 0, c.Normal.Y), w, h)
             {
-                Slot = slot, Hang = DoorHang.Inward, Vehicle = false, Unit = true, Span = glazed && span >= VenueFront.MinSpan ? span : 0f,
-                FrontTop = glazed ? glassTop : 0f, Run = c.S1 - c.S0,
+                Slot = slot, Hang = DoorHang.Inward, Vehicle = false, Unit = true, Run = c.S1 - c.S0,
             };
             spot = settle(spot);
+            // the glass from the settled sill (a landing may have raised it) up under the ground storey's ceiling
+            float glassTop = UnitGlassTop(storeyH, b.FloorY - spot.Position.Y);
+            bool glazed = glassTop >= DoorBudget.ServiceHeight + 0.3f;
+            spot = spot with { Span = glazed && span >= VenueFront.MinSpan ? span : 0f, FrontTop = glazed ? glassTop : 0f };
             if (!DoorOnWall(b, spot)) { refused = "not on the wall"; return null; }
             if (placed.Any(q => TooClose(q, spot))) { refused = "too close to a door"; return null; }
+            // --why: the units a step saved (#2418), which the stoop alone refused as "drop"
+            if (StreetShops.Why != null && b.FloorY - spot.Position.Y > MaxStoopDrop)
+                StreetShops.Note(fp.Key.ToString(), $"a unit stepped {b.FloorY - spot.Position.Y:F1} m under the floor to its walk, glass to {spot.FrontTop:F1} m");
             return spot;
         }
         void Add(DoorSpot d)
@@ -1395,6 +1429,8 @@ public static class BuildingFootprint
     public static bool DoorOnWall(Building b, DoorSpot door)
     {
         var p = door.Position + Vector3.Up * Math.Min(1.0f, door.Height * 0.5f) - door.Outward * 0.03f;
+        // a unit stepped down a sloped street (#2418) opens in the footing under the solid's base: its wall is the one above
+        p.Y = Math.Max(p.Y, b.MinY + 0.3f);
         for (int t = 0; t < b.TriangleCount; t++)
         {
             var (a, c, d) = b.Tri(t);
