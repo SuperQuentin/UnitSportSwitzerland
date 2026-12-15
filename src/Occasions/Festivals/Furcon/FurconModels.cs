@@ -35,8 +35,8 @@ public static class FurconModels
         s.Box(new Vector3(0, ArchHeight, 0), new Vector3(ArchWidth + 0.5f, 0.26f, 0.26f), Cream);
         // the banner board under the beam: cream, a rose edge top and bottom (the logo sits on it both sides)
         s.Box(new Vector3(0, ArchHeight - 0.95f, 0), new Vector3(ArchWidth - 0.4f, 1.5f, 0.06f), Cream);
-        s.Box(new Vector3(0, ArchHeight - 0.18f, 0), new Vector3(ArchWidth - 0.4f, 0.1f, 0.09f), Rose);
-        s.Box(new Vector3(0, ArchHeight - 1.72f, 0), new Vector3(ArchWidth - 0.4f, 0.1f, 0.09f), Rose);
+        s.Box(new Vector3(0, ArchHeight - 0.19f, 0), new Vector3(ArchWidth - 0.38f, 0.1f, 0.09f), Rose);   // 1 cm proud of the board at each end, 1 cm under the beam (zfight)
+        s.Box(new Vector3(0, ArchHeight - 1.72f, 0), new Vector3(ArchWidth - 0.38f, 0.1f, 0.09f), Rose);
         // teal and rose pennants hanging off the beam's ends
         for (int k = 0; k < 6; k++)
         {
