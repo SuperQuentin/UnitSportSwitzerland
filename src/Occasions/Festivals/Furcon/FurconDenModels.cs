@@ -32,12 +32,12 @@ public static class FurconDenModels
         switch (id)
         {
             case ItemId.ConBadge:
-                // a round badge: a teal disc, a cream rim ring just proud of it, a rose paw pad and four toes, a pin bar behind
+                // a round badge: a teal disc, a cream face 1 cm proud of it, a rose paw pad and four toes, a pin bar behind
                 s.Tube(new Vector3(0, 0, -0.008f), new Vector3(0, 0, 0.008f), 0.075f, 0.075f, Teal, 16);
-                s.Tube(new Vector3(0, 0, 0.0085f), new Vector3(0, 0, 0.012f), 0.075f, 0.062f, Cream, 16);
-                s.Tube(new Vector3(0, -0.012f, 0.003f), new Vector3(0, -0.012f, 0.024f), 0.026f, 0.026f, Rose, 10);
+                s.Tube(new Vector3(0, 0, 0.0085f), new Vector3(0, 0, 0.018f), 0.075f, 0.062f, Cream, 16);
+                s.Tube(new Vector3(0, -0.012f, 0.003f), new Vector3(0, -0.012f, 0.028f), 0.026f, 0.026f, Rose, 10);
                 foreach (var (x, y) in new[] { (-0.034f, 0.022f), (-0.012f, 0.038f), (0.012f, 0.038f), (0.034f, 0.022f) })
-                    s.Tube(new Vector3(x, y, 0.003f), new Vector3(x, y, 0.024f), 0.011f, 0.011f, Rose, 8);
+                    s.Tube(new Vector3(x, y, 0.003f), new Vector3(x, y, 0.028f), 0.011f, 0.011f, Rose, 8);
                 s.Box(new Vector3(0, 0, -0.016f), new Vector3(0.1f, 0.012f, 0.006f), Matte(0.62f, 0.62f, 0.66f));
                 break;
             case ItemId.ArtPrint:
@@ -46,7 +46,7 @@ public static class FurconDenModels
                 s.Box(new Vector3(0, 0, 0), new Vector3(0.22f, 0.28f, 0.02f), Wood);
                 s.Box(new Vector3(0, 0, 0.01425f), new Vector3(0.19f, 0.25f, 0.0085f), Cream);
                 s.Box(new Vector3(0, 0.03f, 0.0185f), new Vector3(0.16f, 0.14f, 0.017f), Teal);
-                s.Box(new Vector3(0, -0.055f, 0.0185f), new Vector3(0.16f, 0.06f, 0.017f), Rose);
+                s.Box(new Vector3(0, -0.0625f, 0.0185f), new Vector3(0.16f, 0.045f, 0.017f), Rose);
                 s.Box(new Vector3(-0.01f, -0.03f, 0.02275f), new Vector3(0.05f, 0.035f, 0.0255f), Fur);
                 s.Box(new Vector3(0.025f, -0.018f, 0.0270f), new Vector3(0.025f, 0.025f, 0.034f), FurLight);
                 break;
@@ -58,15 +58,15 @@ public static class FurconDenModels
     {
         // a round plush: a fat body, a belly patch, a head with two ears, a muzzle and two eyes (sitting, facing +Z)
         s.RoundedBox(new Vector3(0, -0.02f, 0), new Vector3(0.14f, 0.12f, 0.11f), Fur);
-        s.Box(new Vector3(0, -0.025f, 0.058f), new Vector3(0.07f, 0.07f, 0.006f), FurLight);
+        s.Box(new Vector3(0, -0.025f, 0.058f), new Vector3(0.07f, 0.07f, 0.015f), FurLight);
         s.RoundedBox(new Vector3(0, 0.06f, 0.004f), new Vector3(0.1f, 0.08f, 0.09f), Fur);
         foreach (float x in new[] { -1f, 1f })
         {
             s.Box(new Vector3(x * 0.042f, 0.108f, 0.0f), new Vector3(0.028f, 0.028f, 0.022f), Fur);
-            s.Box(new Vector3(x * 0.026f, 0.066f, 0.047f), new Vector3(0.012f, 0.014f, 0.01f), Ink);
+            s.Box(new Vector3(x * 0.026f, 0.066f, 0.05f), new Vector3(0.012f, 0.014f, 0.018f), Ink);
         }
-        s.Box(new Vector3(0, 0.046f, 0.05f), new Vector3(0.045f, 0.03f, 0.016f), FurLight);
-        s.Box(new Vector3(0, 0.054f, 0.0585f), new Vector3(0.016f, 0.01f, 0.004f), Ink);
+        s.Box(new Vector3(0, 0.046f, 0.05f), new Vector3(0.045f, 0.03f, 0.032f), FurLight);
+        s.Box(new Vector3(0, 0.049f, 0.068f), new Vector3(0.016f, 0.01f, 0.017f), Ink);
     }
 
     public static ArrayMesh WareMesh(ItemId id)
@@ -101,7 +101,7 @@ public static class FurconDenModels
         if (_board != null) return _board;
         var s = new MeshScratch();
         foreach (float x in new[] { -0.82f, 0.82f })
-            s.Box(new Vector3(x, 0.95f, 0), new Vector3(0.07f, 1.9f, 0.07f), Wood);
+            s.Box(new Vector3(x, 0.7775f, 0), new Vector3(0.07f, 1.555f, 0.07f), Wood);   // up to the rose strip, not through it
         s.Box(new Vector3(0, 1.82f, 0), new Vector3(1.74f, 0.5f, 0.05f), Cream);
         s.Box(new Vector3(0, 1.82f, 0.04f), new Vector3(1.64f, 0.4f, 0.03f), Teal);
         s.Box(new Vector3(0, 1.82f, -0.04f), new Vector3(1.64f, 0.4f, 0.03f), Teal);

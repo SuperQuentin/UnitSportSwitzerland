@@ -703,7 +703,6 @@
 5.9	Items / Appenzeller
 2.3	Items / ArcticChar
 3	Items / ArmyTee
-4.3	Items / ArtPrint
 5.5	Items / Backpack
 2.3	Items / BakedPotato
 3	Items / BandTee
@@ -747,7 +746,7 @@
 7.2	Items / Cloth
 2.6	Items / Coal
 3.4	Items / CombatBoots
-64.6	Items / ConBadge
+3	Items / ConShirt
 6.5	Items / CopperWire
 3	Items / CrossBandana
 3.1	Items / DevilHorns
@@ -1320,7 +1319,6 @@
 2580	Trucks and buses / Setra S 516 HD coach (parked)
 2.2	Unlisted / BoatMeshBuilder.RunaboutWheel
 28.3	Unlisted / FarmStandVisual.StandMesh
-109.3	Unlisted / FurconDenModels.Board
 160.5	Unlisted / RadioBody.Mesh
 61	Unlisted / SechselaeutenModels.BuildRemains
 4.3	Unlisted / SteamerMeshBuilder.LeverMesh
@@ -1371,7 +1369,6 @@
 11	Figures / Hat - SpaceHelmet
 1916.7	Furniture / HangarBench
 400	Furniture / SuitRack
-322.6	Furcon / Dealer's stall
 7.8	Furcon / Terrace and pool
 1.3	Fursuits / Cream and grey
 2.2	Fursuits / Dressed - Running
