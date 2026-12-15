@@ -9,7 +9,7 @@ SECS=${2:-150}
 PORT=${PORT:-7961}
 WORLD="--world fixture --chunks fixture:flat"
 DATE="--date 2027-10-30 --festival test --festivalhour 15.5"
-tc_server $((SECS + 300)) 120 "$OUT/furconbotsperf_server.log" --server --port $PORT $WORLD --systems network,adventure,occasions,sky $DATE --furconbotsroom --furconbotcount $N --serverstats,furconbots$N
+tc_server $((SECS + 300)) 120 "$OUT/furconbotsperf_server.log" --server --port $PORT $WORLD --systems network,adventure,occasions,sky $DATE --furconbotsroom --furconbotcount $N --serverstats,furconbots$N ${SERVER_EXTRA:-}
 A_UD="$OUT/userdata_furconbotsperf"; rm -rf "$A_UD"; mkdir -p "$A_UD"
 ( tc_userdata "$A_UD"; tc_client $((SECS + 120)) "$OUT/furconbotsperf_A.log" --windowed --connect 127.0.0.1:$PORT --name Looker $WORLD --systems network,physics,ui,occasions,adventure,sky $DATE --perflog $SECS )
 tc_stop

@@ -276,3 +276,23 @@ The ballroom's main stage (`FurconPlace.Stage`), the Saturday dance contest, the
   buys: a stale price refused, the new price taken, the last unit, a third buy refused, A cannot buy from A, wallets and packs agree, a stall, a meet opened by one and joined by the other).
 - **Gaps**: the dealers are not bodies (no NPC dealer figure or idle); bots browse and join meets but never trade or propose; one unit per press; the net check's hall is synthetic (the dedicated server builds no
   interiors); a meet does not start anything at its place (it is a notice board); real-size look of the hall is in `tests/TO-TEST-BY-HUMAN.md`.
+
+## Bots (phase 6)
+
+Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot-capability-map` rows) fill the site while a human is near. Pure rules: `FurconBotRules`; the manager: `FurconService.Bots.cs`.
+
+- **Head count** (`Population`): 30 at the dance contest, the puppet show and the parties, 26 dealers, 22 walks/campfire/bar, 20 meals, 14 lounges/hike/pool/meet, 6 at night. `--furconbotcount N` caps it, `--nofurconbots` turns it off. 4 in 5 wear a fursuit (`Fursuits.ForSeed`), the fifth plain clothes; no aliens.
+- **Only while seen**: bots exist only while a human is within 120 m of the site. They appear 2 a second at a hidden spot (terrace or station square, never the village: its spot is inside a building) at least 70 m from every visitor, and a surplus or a leaving crowd walks home (`Leaving`) and is freed only beyond 90 m of every visitor. Nobody pops in or out in sight.
+- **Errands** (weights by the programme, `ErrandFor`): stroll and photo pose, rest, drink and eat (`ServeDrink`/`Eat`, seated from `ChairSeats`), stall browse (`ServeBrowse`), join a meet (`ServeJoinMeet`), dance at parties, contest sign-up/dance/cheer, audience at the puppet show, campfire (seated round the fire), the bot-led night walk when no human leads, lounge in the hotel or hostel. Heat sends them indoors or to the lounge. **Pool: never** (no safe water path for a server body; documented default).
+- **Rules, each with a unit test** (`FurconBotTests`, `FurconStageTests`, `FurconDenTests`): a bot is never paid Batzen (`Award` returns 0 for peer <= 0, the wallet never moves), never wins or earns a rosette (`ContestRun.Standings` never places a bot), its cheer weighs 0.5, never opens a meet or claims a table, and leaves a reserve for humans: at most 4 bot contestants and always 2 of the 6 places free, 2 meet places free (`BotReserve`).
+- **Interiors, plainly**: on the real hotel and hostel (tiles `X:`, `--furconbots --botreal`, 500 s game time) bots enter through the street doors, walk and linger in the lobby, hall, dining room, ballroom, dealers' hall and the hostel common room (first one inside after 44 s; 20 inside at once). Ground floor only, the 4.2 m ballroom walk takes a while, doors are found by `PickDoor` with a tried-door list, and a bot that cannot open one gives up the errand. Village streets are slow (`BotSkills.MoveTo` is a straight walk with wall following); a wedged bot is rescued by the director's short hop.
+- **Checks**: `--furconbots` (quick tier, synthetic hotel from `FurconBotsRoom`), `tools/furconbotsnetcheck.sh` (net: a remote client sees suited bots at 2+ activities, a bot contestant performs and the human wins, no bot wallet changes, the crowd leaves with the human), `--furconbots --botreal --frame flat --chunks X:/...` (real interiors, by hand), pictures `--furconbots --botphoto ballroom|terrace` into `test_output/furcon/bots_*.png`, cost `tools/furconbotsperf.sh N`.
+- **Cost, measured** (Windows, Ryzen 5 5600X, RTX 2080 Ti, Cartoon style, flat fixture, dedicated server plus a windowed client at the crowd, 120 s, `tools/furconbotsperf.sh`):
+
+  | bots | server busy p50 / p99 | client frame p50 / p99 | client draws | server out |
+  |---|---|---|---|---|
+  | 0 | 0.98 / 1.78 ms | 16.7 / 21.5 ms | 155 | 2.6 KB/s |
+  | 30 | 12.3 / 26.4 ms | 16.1 / 31.6 ms | 204 | 117 KB/s |
+
+  The client holds 60 fps (vsync) with 30 suited bots; GPU avg 4.4 to 4.6 ms. The server is the cost: 0.4 ms a bot, of which the brain is 0.003 ms (`--botprofile`), the bodies about 0.17 ms and the rest framework and replication (see `bots/server-cost`). 30 bots stay under a 60 Hz frame at the median and go over at p99: lower `--furconbotcount` on a small server. No LOD of suits was added; the cap is the lever. Brains are staggered (`Think` returns 0.5 to 2 s), there is no per-frame allocation in the brain.
+- **Gaps**: ground floor only; no pool; bots never trade; real-tile checks are by hand, not in the tiers; the pictures show bots queueing along walls at the edge of the lit area.
