@@ -70,7 +70,8 @@ public partial class FurconOutsideProbe : ChatProbe
     private async Task Photo()
     {
         if (!await Until(() => FurconService.Instance is { } s && s.Running != null && FurconSite.Instance is { Built: true }, 120)) { Fail("no convention"); return; }
-        FurconService.Instance!.Hour = () => 21.5;
+        double hour = CmdDouble("--phour", 21.5);
+        FurconService.Instance!.Hour = () => hour;
         FurconTerrace.LitOverride = true;
         FurconTerrace? t = null;
         if (!await Until(() => (t = FurconSite.Instance!.GetNodeOrNull<FurconTerrace>(FurconTerrace.NodeName)) is { Settled: true }, 60)) { Fail("no terrace"); return; }
@@ -81,7 +82,25 @@ public partial class FurconOutsideProbe : ChatProbe
         me.Velocity = Vector3.Zero;
         me.LookYaw = (float)CmdDouble("--pyaw", 0);
         me.LookPitch = (float)CmdDouble("--ppitch", -0.15);
-        await Seconds(4);
+        await Seconds(5);
+        if (!CmdArgs.Has("--pshow")) me.Visible = false;   // nothing of ours in front of the lens
+        if (CmdArgs.Has("--pcam"))
+        {
+            // lifted --pcam metres above the deck once the ground is in, and shot at once (the fall is a few centimetres), aimed at --pax/--pay/--paz
+            var at = t.ToGlobal(FurconTerrace.P(lx, ly, t.Top + CmdDouble("--pcam", 6)));
+            var d = t.ToGlobal(FurconTerrace.P(CmdDouble("--pax", TerraceLayout.PoolX), CmdDouble("--pay", TerraceLayout.PoolY), t.Top + CmdDouble("--paz", 0.8))) - (at + new Vector3(0, 1.6f, 0));
+            me.GlobalPosition = at; me.Velocity = Vector3.Zero;
+            me.LookYaw = Mathf.Atan2(-d.X, -d.Z);
+            me.LookPitch = Mathf.Atan2(d.Y, new Vector2(d.X, d.Z).Length());
+            await Seconds(0.15);
+        }
+        else if (CmdArgs.Has("--paim"))
+        {
+            var d = t.ToGlobal(FurconTerrace.P(CmdDouble("--pax", TerraceLayout.PoolX), CmdDouble("--pay", TerraceLayout.PoolY), t.Top + 1)) - me.GlobalPosition;
+            me.LookYaw = Mathf.Atan2(-d.X, -d.Z);
+            me.LookPitch = -0.1f;
+            await Seconds(1);
+        }
         GD.Print($"{Log} shot {Shot(CmdArgs.Value("--pname") ?? "terrace")}");
     }
 

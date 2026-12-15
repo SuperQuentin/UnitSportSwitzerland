@@ -156,6 +156,7 @@ public partial class FurconTerrace : Node3D
         _body?.QueueFree();
         var body = new StaticBody3D { Name = "Body" };
         body.AddToGroup(Player.FootPlayer.NoClimbGroup);
+        // MeshScratch draws in the avatar's space, +X to the left: the mesh is turned back with Scale.X = -1 so it lies where the collision does
         var s = new MeshScratch();
         float top = _top, tub = (float)TubHeight;
         void Solid(Vector3 centre, Vector3 size, Color c, Basis? o = null)
@@ -202,7 +203,7 @@ public partial class FurconTerrace : Node3D
             s.Box(at - new Vector3(0, 0.225f, 0), new Vector3(1.3f, 0.45f, 0.4f), Log, basis);
             body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1.3f, 0.45f, 0.4f) }, Position = at - new Vector3(0, 0.225f, 0), Basis = basis });
         }
-        body.AddChild(new MeshInstance3D { Name = "Mesh", Mesh = s.Build(), MaterialOverride = FurconModels.FrameMaterial() });
+        body.AddChild(new MeshInstance3D { Name = "Mesh", Mesh = s.Build(), MaterialOverride = FurconModels.FrameMaterial(), Scale = new Vector3(-1f, 1f, 1f) });
         AddChild(body);
         _body = body;
     }
