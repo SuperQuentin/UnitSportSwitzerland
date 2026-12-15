@@ -25,6 +25,8 @@ walked surface within 10 cm. What looked buried was the facade.
 - It is applied in `CachingChunkSource.LoadBuildingsAsync`, at the top of every peer's chain, from the tile's
   own grid and roads. The server and the clients compute the same lift, with nothing on the wire.
 - `--no-floorlift` turns it off: the "before" in every comparison.
+- **Generated tiles are never lifted.** A lift that reads a tile's roads must not run on a generated tile, whose roads `FallbackChunkSource` stages from its neighbours' buildings, read through the same cache. Lifting one lifted its neighbours, which read their roads, and so on outward across the generated world: full grids and staged roads everywhere. An interior check went past 6.3 GB from 3.3, and the construction check from 0.67 GB to the RAM floor (#2330). `CachingChunkSource.KnownLifts` skips them, so their houses stand 0.8 m under their lowest corner, as the generator seats them.
+- **The walk is read cell by cell** (`FloorLift.Walk`: the grid plus the blend's values through a sorted copy of its cells), with no tile-wide map. `CachingChunkSource` keeps each tile's lifts for the session, checked against its buildings, so a building tile that is evicted and reloaded is not lifted again.
 
 ## What reads `FloorY`
 
