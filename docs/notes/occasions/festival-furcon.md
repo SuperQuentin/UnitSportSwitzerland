@@ -325,3 +325,30 @@ Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot
 - **`togethernetcheck.sh` is flaky on `main` too**, in two ways nothing of ours is in: Lea's campfire is "too steep" when Tom spawned 0.65 m to her right (the third-person camera
   looks past her shoulder and the aim hits him), and the hand slips to an 8 m rope during the walk ("8,0 m from Lea"). Both were seen on both sides.
 - **Failing on `main` as well** (Dec 15 2026): `--setupcheck` (two lunar rovers), `--moviecheck` (TrackLegs), the four `--zfightcheck` shards (94 models, the same 94).
+
+## Phase 7b: polish and finish
+
+- **The stage rule**: the contest turn neither sends nor checks the dancer on the deck. The dancing score counts the deck plus a 4 m apron (`StageGeo.OnStage`), the HUD and the turn
+  message say "dance on the stage or the floor before it", bots stand on the apron (never teleported), and a human can jump onto the 0.5 m deck (jump 4.2 m/s). Human, bot, HUD and rules agree.
+- **The puppet booth** is on the stage only for the show (`FurconStage.Look`: the show's start, the programme's PuppetShow item, or no festival); contest and party nights have a bare stage.
+- **Ballroom dressing** (`FurconStageModels.BallroomDressing`, `[Showcase("Furcon")]`): bunting along the walls and across, a lighting truss with lamp cans. It uses the Interior
+  material with `Room(...)` vertex colours (the prop material rendered black inside interiors: PropColors carry alpha 0/1 for the prop shader, the interior shader reads alpha as lit/light).
+  Built once, never rebuilt. `PartyVeil`: a dark blue unlit film (back faces, render priority 1, the beams 2) shown on party and contest turns, so the room dims and the lights read.
+- **Pots** (`FurconService.PotTableAt`, `TogetherService.ConPotTableAt`): a fondue or raclette pot is only allowed at the dining hall's table on a pot evening (day 2 fondue, day 4 raclette).
+- **The terrace fire is a Fire station** (`FurconTerrace.CookFireNear`, `CraftStations`): the existing toast and potato recipes cook at the lit ring.
+- **Pictures**: `--furconstage --furconphoto --pscene show|contest [--pdist m] [--pstagehud]`, `--furconbots --botphoto ballroom [--pback --pch --pcx]`, `--furcondealers --furconphoto [--pdist m]`,
+  `--furcondealers --furconhostelphoto`, `--furconoutside --furconphoto` (HUD hidden in all of them).
+  The ballroom, the stage and the stalls are in the real generated interior. The three styles were looked at: Cartoon, PS1 and Realistic read the same (signs, bunting, stage, terrace, pool,
+  fursuit); Realistic is darker at night (the fire and the lit windows carry it) and its fox muzzle is grey. Nothing was black or unreadable.
+- **Real site** (`--frame flat`, X: tiles): `--furconoutside` passes on it with "the arch, the flags and the terrace stand on the ground (10/10)", deck 0.47 m over the ground.
+  The hotel and hostel doors at real size were not walked: by hand (`tests/TO-TEST-BY-HUMAN.md`).
+- **Playtest**: `furcon-*` in `FurconScenarios.cs` (4 on the fixture, set up by `--playtest-smoke`; 7 real-site ones, launch line in the file's header), see `general/playtest`.
+- **Known gaps**: no door from the common room to the terrace (needs `Footprint.Extra` and the door baselines), no sausages at the fire (no such item or recipe exists), bot name
+  labels pile up in a crowded room (`BotTag`, a 60 m Label3D for every bot, no convention-specific rule), the ballroom's ceiling is plain grey under the dressing, the hotel and
+  hostel doors on the real tiles are unwalked.
+- **`togethernetcheck.sh`, 16 runs each, alternating, nothing else running (Dec 15 2026; both trees at `main` b3bec7272 + ours)**: the branch passed **13 of 16** (3 failed), `main`
+  passed **12 of 16** (3 failed, 1 run ended with no RESULT line). Causes read from the logs: "Too steep for a fire" (Lea's aim hits Tom) on 1 branch run and 2 `main` runs; "8,0 m from Lea" on
+  2 `main` runs (one with both); the two other branch failures (a party invite that never reached Tom; the pot at the fire not starting a table) are in the two runs with the most
+  main-thread stalls of all (73 and 84 `[stall]` lines of 1-3 s, other runs 0-45), but runs with 45 stalls passed: **their cause is not known and the counts do not say it is the
+  machine or that it is not ours**. The branch touches the pot-table helper (`TogetherService.Pots`) and `FootPlayer`; both failing steps are the party and fire flows, not the dining-hall path
+  it changed. The counts alone (13/16 against 12/16) show no difference between the trees. Logs: `test_output/furcon/tn_logs` (gitignored).
