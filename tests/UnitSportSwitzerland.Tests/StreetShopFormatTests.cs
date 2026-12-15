@@ -69,19 +69,33 @@ public class StreetShopsRulesTests
     public void EveryKindHasAWordInEachLanguage()
     {
         foreach (var k in Kinds)
-            foreach (var l in Enum.GetValues<UnitSport.Interiors.StreetShops.Language>())
+            foreach (var l in Enum.GetValues<StreetLanguage>())
                 Assert.False(string.IsNullOrWhiteSpace(UnitSport.Interiors.StreetShops.Word(k, l)), $"{k} {l}");
-        Assert.Equal("Zu vermieten", UnitSport.Interiors.StreetShops.Word(ShopFrontKind.Vacant, UnitSport.Interiors.StreetShops.Language.German));
-        Assert.Equal("À louer", UnitSport.Interiors.StreetShops.Word(ShopFrontKind.Vacant, UnitSport.Interiors.StreetShops.Language.French));
-        Assert.Equal("Affittasi", UnitSport.Interiors.StreetShops.Word(ShopFrontKind.Vacant, UnitSport.Interiors.StreetShops.Language.Italian));
+        Assert.Equal("Zu vermieten", UnitSport.Interiors.StreetShops.Word(ShopFrontKind.Vacant, StreetLanguage.German));
+        Assert.Equal("À louer", UnitSport.Interiors.StreetShops.Word(ShopFrontKind.Vacant, StreetLanguage.French));
+        Assert.Equal("Affittasi", UnitSport.Interiors.StreetShops.Word(ShopFrontKind.Vacant, StreetLanguage.Italian));
+        Assert.Equal("For Lease", UnitSport.Interiors.StreetShops.Word(ShopFrontKind.Vacant, StreetLanguage.English));
+        Assert.Equal("Variety", UnitSport.Interiors.StreetShops.Word(ShopFrontKind.Kiosk, StreetLanguage.English));
     }
 
     [Fact]
     public void LanguageRegions()
     {
-        Assert.Equal(UnitSport.Interiors.StreetShops.Language.French, UnitSport.Interiors.StreetShops.LanguageOf(2500300, 1117600));   // Geneva
-        Assert.Equal(UnitSport.Interiors.StreetShops.Language.German, UnitSport.Interiors.StreetShops.LanguageOf(2600000, 1200000));   // Bern
-        Assert.Equal(UnitSport.Interiors.StreetShops.Language.Italian, UnitSport.Interiors.StreetShops.LanguageOf(2717000, 1096000));  // Lugano
+        Assert.Equal(StreetLanguage.French, SpeechRule.Regions(2500300, 1117600));   // Geneva
+        Assert.Equal(StreetLanguage.German, SpeechRule.Regions(2600000, 1200000));   // Bern
+        Assert.Equal(StreetLanguage.Italian, SpeechRule.Regions(2717000, 1096000));  // Lugano
+    }
+
+    /// <summary>#2367: the language comes from the place's profile; London, west of Switzerland's French line, is English.</summary>
+    [Fact]
+    public void TheProfileSaysTheLanguage()
+    {
+        Assert.Equal(StreetLanguage.French, RulesProfile.Switzerland.Speech.At(2500300, 1117600));
+        Assert.Equal(StreetLanguage.Italian, RulesProfile.Switzerland.Speech.At(2717000, 1096000));
+        // London, ON in LV95 notation lands far west of E 2'570'000: the Swiss rule would read French
+        Assert.Equal(StreetLanguage.French, SpeechRule.Regions(-4_000_000, 4_000_000));
+        Assert.Equal(StreetLanguage.English, RulesProfile.Ontario.Speech.At(-4_000_000, 4_000_000));
+        foreach (var p in RulesProfile.All) Assert.NotNull(p.Speech);
     }
 
     [Fact]

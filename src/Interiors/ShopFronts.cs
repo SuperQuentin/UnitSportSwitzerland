@@ -4,6 +4,7 @@ using UnitSport.Core;
 using UnitSport.Occasions;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
+using UnitSport.World.Rules;
 
 namespace UnitSport.Interiors;
 
@@ -58,7 +59,7 @@ public static class ShopDress
     /// The dress of a tile's shop fronts, in the tile's frame: the props mesh (prop material) and the words mesh (the atlas's
     /// material). Null when no door has a shop front. <paramref name="region"/> picks the words' language.
     /// </summary>
-    public static Node3D? Build(IEnumerable<DoorSpot> doors, StreetShops.Language region, Material prop, Material letters)
+    public static Node3D? Build(IEnumerable<DoorSpot> doors, StreetLanguage region, Material prop, Material letters)
     {
         // the fronts by cell, in door order (the meshes' bytes follow the doors)
         var cells = new Dictionary<(int, int), List<(DoorSpot D, Transform3D Frame)>>();
@@ -100,7 +101,7 @@ public static class ShopDress
     }
 
     /// <summary>One front's word, cross, awning and goods into the tile's meshes.</summary>
-    private static void Add(DoorSpot d, Transform3D frame, StreetShops.Language region, MeshScratch props, SurfaceTool words)
+    private static void Add(DoorSpot d, Transform3D frame, StreetLanguage region, MeshScratch props, SurfaceTool words)
     {
         var basis = frame.Basis;
         void Box(float x, float y, float z, float w, float h, float dz, Color c, Basis? turn = null) =>
@@ -293,18 +294,19 @@ public static class ShopDress
         foreach (var k in Enum.GetValues<ShopFrontKind>())
         {
             if (k == ShopFrontKind.None) continue;
-            yield return (k.ToString(), () => Showcase(k, StreetShops.Language.German));
+            yield return (k.ToString(), () => Showcase(k, StreetLanguage.German));
         }
-        yield return ("Vacant (French)", () => Showcase(ShopFrontKind.Vacant, StreetShops.Language.French));
-        yield return ("Pharmacy (Italian)", () => Showcase(ShopFrontKind.Pharmacy, StreetShops.Language.Italian));
+        yield return ("Vacant (French)", () => Showcase(ShopFrontKind.Vacant, StreetLanguage.French));
+        yield return ("Pharmacy (Italian)", () => Showcase(ShopFrontKind.Pharmacy, StreetLanguage.Italian));
+        yield return ("Variety (English, Ontario)", () => Showcase(ShopFrontKind.Kiosk, StreetLanguage.English));
         // the projecting signs (#2278)
-        yield return ("Bakery, old town: hanging sign", () => Showcase(ShopFrontKind.Bakery, StreetShops.Language.German, SettlementClass.OldTown));
-        yield return ("Boutique, centre: lit box (French)", () => Showcase(ShopFrontKind.Boutique, StreetShops.Language.French, SettlementClass.CityCentre, Projecting.LitBox));
+        yield return ("Bakery, old town: hanging sign", () => Showcase(ShopFrontKind.Bakery, StreetLanguage.German, SettlementClass.OldTown));
+        yield return ("Boutique, centre: lit box (French)", () => Showcase(ShopFrontKind.Boutique, StreetLanguage.French, SettlementClass.CityCentre, Projecting.LitBox));
     }
 
     /// <summary>One front of a kind on a 7.6 m unit, its glass, frame, dress and a wall behind.</summary>
     /// <param name="place">The place the front stands in: an old town or a centre shows a projecting sign (<paramref name="sign"/>'s kind, a board by default).</param>
-    public static Node3D Showcase(ShopFrontKind k, StreetShops.Language region, SettlementClass place = SettlementClass.Village,
+    public static Node3D Showcase(ShopFrontKind k, StreetLanguage region, SettlementClass place = SettlementClass.Village,
         Projecting sign = Projecting.Board)
     {
         var root = new Node3D();
@@ -522,9 +524,11 @@ public partial class ShopFronts : Node
         try
         {
             var id = _ground.ContentName(tile);
-            // the language of the tile's region, read at its middle on the Earth (an LV95 tile and a leaf's stand-in alike)
-            var (e, n, _) = SwissGeodesy.FromWgs84(GlobalPos.OfTile(id, 500, 0, 500).Geodetic);
-            var language = StreetShops.LanguageOf(e, n);
+            // the language of the tile's place, read at its middle on the Earth (an LV95 tile and a leaf's stand-in alike):
+            // its rules profile says how (#2367: Switzerland by region, Ontario English, never a Swiss region off Switzerland)
+            var middle = GlobalPos.OfTile(id, 500, 0, 500);
+            var (e, n, _) = SwissGeodesy.FromWgs84(middle.Geodetic);
+            var language = PlaceRules.At(middle).Speech.At(e, n);
             var dress = ShopDress.Build(doors, language, _prop, _letters);
             if (dress != null) node.AddChild(dress);
             // the first few tiles dressed, so a log says the dress is there (a handful of lines a session)

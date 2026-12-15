@@ -46,12 +46,15 @@ shopfront; an old town's blocks of flats showed blank ground floors.
   (`perf-static-city`): the props (prop material: a pharmacy's green cross out from the wall, lit at night by its lamp alpha;
   striped awnings with valance, box and arms; fruit crates, flower buckets, a newspaper stand, a postcard rack, a hire rack)
   and the words (`shaders/shop_sign.gdshader`, quads from `ShopSignAtlas`). Drawn to 200 m like the shop signs.
-- `ShopSignAtlas`: every word (`StreetShops.AllWords`, three languages by `VenueMusic.RegionOf`) laid out from Saira's
+- `ShopSignAtlas`: every word (`StreetShops.AllWords`, German, French, Italian and English) laid out from Saira's
   measures, drawn once by a 2D viewport, copied into a mipmapped texture, the viewport freed (retried until the image is not
   blank). A word's quad maps only its line's band (ascent to descent), not the cell's empty margins. The language is read at the
-  tile's middle on the Earth (`GlobalPos.OfTile`), so leaves' stand-ins work too.
+  tile's middle on the Earth (`GlobalPos.OfTile`), so leaves' stand-ins work too, and asked of the place's rules profile
+  (#2367, `RulesProfile.Speech`, `SpeechRule` in `tools/TerrainFormat/StreetSpeech.cs`): Switzerland by its language regions
+  (`SpeechRule.Regions`, the venues' radio rule), Ontario English in Canadian usage (Variety, Jeweller, For Lease). A new
+  region's profile names its language there, never a Swiss region by position (London read as French before).
 - `BankSigns` leaves a door with a shop front to it (no plate over a glazed shop).
-- Model viewer: `Interiors / Shop front` (every kind, a vacant unit in French, a pharmacy in Italian).
+- Model viewer: `Interiors / Shop front` (every kind, a vacant unit in French, a pharmacy in Italian, a variety in English).
 
 ## Checks
 
