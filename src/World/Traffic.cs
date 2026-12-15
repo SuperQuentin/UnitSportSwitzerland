@@ -1283,8 +1283,23 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (car.Stale > 5f && twoWay)
         {
             car.Stale = 0f;
-            car.Route = new Route(edge, !car.Route.Forward, edge.Length - car.Route.Arc);
-            car.ClearTrail();
+            // (#2299) turned round on the spot it lands in the other lane: only with room there, as a car filled in gets (RoomFor).
+            // Without it, one stuck in the oncoming lane turned round 3.7 m in front of a car coming at 23 km/h, which drove onto it
+            var back = new Route(edge, !car.Route.Forward, edge.Length - car.Route.Arc);
+            var (bspot, bway) = back.At(0f);
+            bspot += new Vector3(-bway.Z, 0f, bway.X).Normalized() * Keep(car, edge, back.Forward);
+            if (TurnRoom(car, bspot, bway))
+            {
+                TurnRounds++;
+                if (TurnRounds <= 12)
+                {
+                    var (te, tn) = _origin.ToLv95(bspot);
+                    GD.Print($"[traffic] turned round at {te:F0},{tn:F0}: habit {car.Habit % 1000} edge {edge.GetHashCode() % 10000} arc {back.Arc:F1}");
+                }
+                car.Route = back;
+                car.ClearTrail();
+            }
+            else TurnRoundsHeld++;
         }
         // sideways only while it rolls, as a car steers (#854: a standing car slid over)
         float rolling = Mathf.Clamp(car.Speed / 3f, 0f, 1f);
@@ -2104,6 +2119,26 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// start stood inside the car ahead the moment after): counted, the first logged.
     /// </summary>
     public int BodyJumps { get; private set; }
+
+    /// <summary>Cars stuck 5 s on a two-way road that turned round (#2299), and the times one waited for room in the other lane first.</summary>
+    public int TurnRounds { get; private set; }
+    public int TurnRoundsHeld { get; private set; }
+
+    /// <summary>
+    /// Room for <paramref name="car"/> to turn round onto <paramref name="spot"/>, heading <paramref name="way"/> (#2299): no car going that
+    /// way within a lane of it from <see cref="SpawnClear"/> m behind to 8 m ahead (one behind could not stop; one ahead it would stand on).
+    /// </summary>
+    private bool TurnRoom(Vehicle car, Vector3 spot, Vector3 way)
+    {
+        foreach (var c in _cars)
+        {
+            if (c == car || c.Route.At(0).Dir.Dot(way) < 0.5f) continue;
+            var d = MathX.Flat(c.Head - spot);
+            float along = d.Dot(way);
+            if (along > -SpawnClear && along < 8f && (d - way * along).Length() < 3f) return false;
+        }
+        return true;
+    }
     private const float BodyJump = 1f;
 
     /// <summary>
