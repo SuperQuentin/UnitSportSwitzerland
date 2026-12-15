@@ -281,7 +281,7 @@ The ballroom's main stage (`FurconPlace.Stage`), the Saturday dance contest, the
 
 Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot-capability-map` rows) fill the site while a human is near. Pure rules: `FurconBotRules`; the manager: `FurconService.Bots.cs`.
 
-- **Head count** (`Population`): 30 at the dance contest, the puppet show and the parties, 26 dealers, 22 walks/campfire/bar, 20 meals, 14 lounges/hike/pool/meet, 6 at night. `--furconbotcount N` caps it, `--nofurconbots` turns it off. 4 in 5 wear a fursuit (`Fursuits.ForSeed`), the fifth plain clothes; no aliens.
+- **Head count** (`Population`): 30 at the dance contest, the puppet show and the parties, 26 dealers, 22 walks/campfire/bar, 20 meals, 14 lounges/hike/pool/meet, 6 at night. **Capped at 16 by default** (`FurconBotRules.DefaultCap`, see the cost below); `--furconbotcount 30` brings the whole table, `--nofurconbots` turns it off. 4 in 5 wear a fursuit (`Fursuits.ForSeed`), the fifth plain clothes; no aliens.
 - **Only while seen**: bots exist only while a human is within 120 m of the site. They appear 2 a second at a hidden spot (terrace or station square, never the village: its spot is inside a building) at least 70 m from every visitor, and a surplus or a leaving crowd walks home (`Leaving`) and is freed only beyond 90 m of every visitor. Nobody pops in or out in sight.
 - **Errands** (weights by the programme, `ErrandFor`): stroll and photo pose, rest, drink and eat (`ServeDrink`/`Eat`, seated from `ChairSeats`), stall browse (`ServeBrowse`), join a meet (`ServeJoinMeet`), dance at parties, contest sign-up/dance/cheer, audience at the puppet show, campfire (seated round the fire), the bot-led night walk when no human leads, lounge in the hotel or hostel. Heat sends them indoors or to the lounge. **Pool: never** (no safe water path for a server body; documented default).
 - **Rules, each with a unit test** (`FurconBotTests`, `FurconStageTests`, `FurconDenTests`): a bot is never paid Batzen (`Award` returns 0 for peer <= 0, the wallet never moves), never wins or earns a rosette (`ContestRun.Standings` never places a bot), its cheer weighs 0.5, never opens a meet or claims a table, and leaves a reserve for humans: at most 4 bot contestants and always 2 of the 6 places free, 2 meet places free (`BotReserve`).
@@ -289,10 +289,29 @@ Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot
 - **Checks**: `--furconbots` (quick tier, synthetic hotel from `FurconBotsRoom`), `tools/furconbotsnetcheck.sh` (net: a remote client sees suited bots at 2+ activities, a bot contestant performs and the human wins, no bot wallet changes, the crowd leaves with the human), `--furconbots --botreal --frame flat --chunks X:/...` (real interiors, by hand), pictures `--furconbots --botphoto ballroom|terrace` into `test_output/furcon/bots_*.png`, cost `tools/furconbotsperf.sh N`.
 - **Cost, measured** (Windows, Ryzen 5 5600X, RTX 2080 Ti, Cartoon style, flat fixture, dedicated server plus a windowed client at the crowd, 120 s, `tools/furconbotsperf.sh`):
 
-  | bots | server busy p50 / p99 | client frame p50 / p99 | client draws | server out |
-  |---|---|---|---|---|
-  | 0 | 0.98 / 1.78 ms | 16.7 / 21.5 ms | 155 | 2.6 KB/s |
-  | 30 | 12.3 / 26.4 ms | 16.1 / 31.6 ms | 204 | 117 KB/s |
+  | bots | server busy p50 / p99 | server out |
+  |---|---|---|
+  | 0 | 0.98 / 1.78 ms | 2.6 KB/s |
+  | 14 | 6.4 / 15.3 ms | 56 KB/s |
+  | 16 (default) | 6.9 / 15.7 ms (12-13 ms p99 once settled) | 64 KB/s |
+  | 20 | 8.2 / 17.2 ms | 78 KB/s |
+  | 30 | 11.8 / 24.2 ms | 119 KB/s |
+  | 30 **ordinary** bots (`--bots 30`, no convention bot) | 12.4 / 29.4 ms | 119 KB/s |
 
-  The client holds 60 fps (vsync) with 30 suited bots; GPU avg 4.4 to 4.6 ms. The server is the cost: 0.4 ms a bot, of which the brain is 0.003 ms (`--botprofile`), the bodies about 0.17 ms and the rest framework and replication (see `bots/server-cost`). 30 bots stay under a 60 Hz frame at the median and go over at p99: lower `--furconbotcount` on a small server. No LOD of suits was added; the cap is the lever. Brains are staggered (`Think` returns 0.5 to 2 s), there is no per-frame allocation in the brain.
+  **It is the framework's normal cost, not ours** (phase 7a, `dotnet-trace`, share of wall time, 30 convention / 30 ordinary bots): Godot's `MultiplayerApi.Poll` 39 / 39 %
+  (33 % inside the engine: each body's synchronizers read their ~50 properties every frame, 6 % the C# getters), the bodies' physics frame 20 / 22 %, their process frame 20 / 18 %,
+  collision patches 7 / 7 %, **`FurconService` 0.2 / 0.3 %**, the brains 0.003 ms a bot. A cheaper body means fewer or lighter synchronizers (`bots/server-cost`), a change to the framework.
+  So the lever is the head count: 16 is the most that keeps p99 under 16 ms. With 30 suited bots the client holds 60 fps (p50 16.1, p99 31.6 ms, 204 draws, GPU 4.4-4.6 ms).
+  To measure again: `tools/furconbotsperf.sh N`; ordinary bots: `SERVER_EXTRA="--bots 30" tools/furconbotsperf.sh 0`.
 - **Gaps**: ground floor only; no pool; bots never trade; real-tile checks are by hand, not in the tiers; the pictures show bots queueing along walls at the edge of the lit area.
+
+## Phase 7a: what was sound and what was not
+
+- **Protocol**: main took 105 (`FootPlayer.HeldFace`), so ours are 106 (programme), 107 (outdoors), 108 (stage), 109 (den and meets). No item, building, garment or room id clashed.
+- `FootPlayer.Soaked` is in the movie recorder's tracks (`ActorIo`, slot 31). A new on-change property always needs its row there (`--moviecheck`).
+- Each probe has a scratch folder of its own (`AdventureService.ScratchDir`): `furconcheck`, `furconoutsidecheck`, `furconstagecheck`, `furconbotscheck`, `furcondealerscheck`.
+- **Z-fighting**: the dealer's stall, its board, the badge, the art print and the plush had faces 0 to 6 mm apart, hidden by baseline rows: fixed, rows gone. The rows left are
+  shared geometry, the same on main: the display figure's hair and the print tee's chest (`Con shirt` = `Black band tee`, `Halloween con shirt` = `Olive army T-shirt` + `Pastel heart
+  tee`), the folded shirt item (3 cm2 like every tee), the fire's ashes (`CampfireNode`).
+- **"Failed even alone" was the RAM guard**: the phase 6 logs of botcheck, botindoorcheck, botindoorsolo, brbotcheck and brsquadcheck all read `only 1.1-1.5 GB free: killing`: they had
+  not run. Read the `[guard]` lines of a log before calling a failure a regression.

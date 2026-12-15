@@ -83,7 +83,8 @@ public partial class FurconBotsProbe : ChatProbe
         Engine.TimeScale = (float)CmdDouble("--botspeed", 1);
         var dir = BotDirector.Instance;
         if (dir == null) { Fail("no bot director"); return; }
-        Expect(FurconBots.Cap == 30, $"thirty bots at the peak ({FurconBots.Cap})");
+        Expect(FurconBots.Cap == FurconBotRules.DefaultCap, $"{FurconBotRules.DefaultCap} bots at most unless asked for more ({FurconBots.Cap})");
+        FurconBots.Cap = FurconBotRules.Peak;   // the whole crowd is what is checked from here on (--furconbotcount 30)
 
         // ---- nobody on site, nothing on: no bots ---------------------------------------------------
         await Hour(svc, new DateOnly(2027, 10, 30), 4, 15.5, "the contest");

@@ -57,6 +57,12 @@ public static class FurconBotRules
     /// <summary>Suited and plain bots on site at the busiest hours (the plan's default).</summary>
     public const int Peak = 30;
 
+    /// <summary>
+    /// The cap a server starts with: the most bodies that keep its p99 frame under 16 ms (measured: 16 bots 6.9 / 15.7 ms p50 / p99, 20 bots 8.2 / 17.2, 30 bots
+    /// 11.8 / 24.2; ordinary bots cost the same). <c>--furconbotcount 30</c> brings the whole <see cref="Peak"/>.
+    /// </summary>
+    public const int DefaultCap = 16;
+
     /// <summary>Bots in the quiet hours: a few guests in the hotel and the hostel.</summary>
     public const int Night = 6;
 

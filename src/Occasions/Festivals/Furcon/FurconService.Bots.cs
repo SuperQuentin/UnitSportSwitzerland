@@ -10,8 +10,8 @@ namespace UnitSport.Occasions.Festivals.Furcon;
 /// <summary>The convention's bot options and the check-only synthetic room the bots walk in (#2342, phase 6).</summary>
 public static class FurconBots
 {
-    /// <summary>Bots on site at the busiest hours: 30 unless <c>--furconbotcount N</c> says otherwise (0 = none, <c>--nofurconbots</c> too).</summary>
-    public static int Cap { get; set; } = CmdArgs.Has("--nofurconbots") ? 0 : CmdArgs.Int("--furconbotcount") ?? FurconBotRules.Peak;
+    /// <summary>Bots on site at the busiest hours: 16 (<see cref="FurconBotRules.DefaultCap"/>) unless <c>--furconbotcount N</c> says otherwise (0 = none, <c>--nofurconbots</c> too).</summary>
+    public static int Cap { get; set; } = CmdArgs.Has("--nofurconbots") ? 0 : CmdArgs.Int("--furconbotcount") ?? FurconBotRules.DefaultCap;
 
     /// <summary>Checks: bots may appear within sight of a visitor (a probe stands at one spot).</summary>
     public static bool SpawnAnywhere { get; set; }
