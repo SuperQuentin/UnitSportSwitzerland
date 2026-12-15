@@ -103,8 +103,7 @@ no building at the distances. The recall is therefore below the 76 % resolved, a
 - 1 or 2 rows only at 40, 80, 130, 135, 160, 400 m come from odd names; keep or drop as the first stage needs.
 - A bent line keeps its end-to-end chord.
 - **Licence**: the file holds OSM names and uses OSM as evidence, so it is ODbL like `venues.tsv.gz` (`tools/osm-odbl-licence`).
-  `Licenses.cs` and the README list OSM for roads and slopes only; the embedded OSM-named lists (venues, castles, this one) are not
-  named there. The owner decides the wording.
+  `Licenses.cs`, the README and `THIRD_PARTY_LICENSES.md` name it.
 
 ## Regenerate
 

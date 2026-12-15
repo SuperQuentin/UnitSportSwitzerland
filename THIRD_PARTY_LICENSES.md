@@ -49,15 +49,23 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 | swissALTI3D, swissALTIRegio, swissTLM3D, swissBUILDINGS3D 3.0 | Federal Office of Topography swisstopo | Open Government Data, free use; source must be cited. <https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices> | "Source: swisstopo" |
 | GWR / RegBL (building register) | Federal Statistical Office (FSO / BFS) | Open Government Data, source must be cited. <https://www.bfs.admin.ch/bfs/en/home/registers/federal-register-buildings-dwellings.html> | "Source: Federal Statistical Office (FSO), GWR" |
 | Veloland, Mountainbikeland | Federal Roads Office (ASTRA) via geo.admin.ch | Open Government Data, source must be cited | "Source: ASTRA / SwitzerlandMobility" |
+| OpenStreetMap (embedded lists; optional road and slope overlay) | OpenStreetMap contributors | Open Database License (ODbL) 1.0; databases derived from it stay under the ODbL. <https://www.openstreetmap.org/copyright> | "© OpenStreetMap contributors" |
 | BD TOPO® (optional cross-border France import) | IGN, via the Géoplateforme WFS | Licence Ouverte 2.0 (Etalab). <https://www.etalab.gouv.fr/licence-ouverte-open-licence/> | "Source: IGN, BD TOPO®" |
 
-Derived files committed to the repository, both built from swisstopo data:
+Derived files committed to the repository, built from swisstopo data:
 
 - `src/Terrain/swiss_relief.gz`: 500 m heightmap averaged from swissALTIRegio (`tools/swiss_relief.py`).
 - `tools/MapSetup/switzerland.bin`: per-km tile index (sizes, survey year, canton, max elevation) baked from swisstopo data.
 
 Both carry the swisstopo attribution above. `terrain_chunks/` output built from these datasets does too
 and should not be redistributed without it.
+
+Derived files holding OpenStreetMap data, under the ODbL 1.0 with the OpenStreetMap attribution above:
+
+- `src/Interiors/venues.tsv.gz`, `src/Interiors/shops.tsv.gz`, `src/Interiors/Castles.List.cs`: venues, shops and castles.
+- `src/Terrain/street_trees.tsv.gz`: street trees.
+- `src/Farming/FarmBuyers.cs`: where farm buyers stand.
+- `src/ShootingRange/shooting_ranges.tsv.gz`: shooting ranges, from swissTLM3D (swisstopo attribution too) with OpenStreetMap names.
 
 ## Vehicle specifications
 
