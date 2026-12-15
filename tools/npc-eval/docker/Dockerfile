@@ -11,7 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git cmake build
  && rm -rf /var/lib/apt/lists/*
 RUN git init /src && cd /src && git remote add origin "$LLAMA_REPO" \
  && git fetch --depth 1 origin "$LLAMA_COMMIT" && git checkout FETCH_HEAD
-RUN cmake -S /src -B /src/build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="$CUDA_ARCHS" -DLLAMA_CURL=OFF \
+RUN cmake -S /src -B /src/build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="$CUDA_ARCHS" -DLLAMA_CURL=OFF -DLLAMA_BUILD_UI=OFF \
       -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXE_LINKER_FLAGS=-Wl,--allow-shlib-undefined \
  && cmake --build /src/build --target llama-server -j"$(nproc)"
 ENV LD_LIBRARY_PATH=/src/build/bin:$LD_LIBRARY_PATH
