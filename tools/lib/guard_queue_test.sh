@@ -11,6 +11,8 @@ mkdir -p "$tmp"
 export GUARD_LOCK_DIR="$tmp/heavy.lock" GUARD_QUEUE_DIR="$tmp/heavy.queue" GUARD_BEAT=1 GUARD_STALE=20 GUARD_SLOTS=1
 # GUARD_STALE 20, not less: waiters poll every 2 s, and on a busy Git Bash one poll (a kill -0 and a stat a
 # ticket) can take seconds; at 4 a live waiter was judged stale and re-queued at the back (#2369)
+# tools/test.sh turns the auto lock off for its own jobs; this test checks it
+export GUARD_AUTO_LOCK=1
 # the wait for RAM before a slot's first run is guard_killtree_test.sh's: off here
 export GUARD_NEED_MB=0
 . tools/lib/guard.sh
