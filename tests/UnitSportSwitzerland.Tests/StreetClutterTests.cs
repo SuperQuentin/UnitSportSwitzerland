@@ -145,12 +145,16 @@ public class StreetClutterTests
     }
 
     [Fact]
-    public void EveryPieceButTheBollardsStandsNearerTheBackEdgeThanTheKerb()
+    public void EveryPieceButTheBollardsAndRacksStandsNearerTheBackEdgeThanTheKerb()
     {
-        // kerbs at z 496 and 504, the sidewalks' far edges at 493 and 507 (#2371): benches, bins, racks, columns against the back
+        // kerbs at z 496 and 504, the sidewalks' far edges at 493 and 507 (#2371): benches, bins, columns against the back
         foreach (var c in (ReadOnlySpan<SettlementClass>)[SettlementClass.CityCentre, SettlementClass.CityResidential, SettlementClass.Village])
         {
-            var items = Place(Street(zebra: true), c).Where(i => i.Kind != ClutterKind.Bollard).ToList();
+            var all = Place(Street(zebra: true), c);
+            // bike racks stay in the kerb's strip, as the zebras' bollards do
+            foreach (var r in all.Where(i => i.Kind == ClutterKind.BikeRack))
+                Assert.True(MathF.Abs(r.Foot.Z - 500) - 4f < 7f - MathF.Abs(r.Foot.Z - 500), $"{c}: a bike rack at the back edge");
+            var items = all.Where(i => i.Kind is not (ClutterKind.Bollard or ClutterKind.BikeRack)).ToList();
             Assert.NotEmpty(items);
             foreach (var it in items)
             {

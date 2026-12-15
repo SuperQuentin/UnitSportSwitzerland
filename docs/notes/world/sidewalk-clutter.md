@@ -32,8 +32,9 @@ Pure on every peer: the doors are the ones from before `DoorWarden`, as for the 
 - **Benches** (#2314) face the street with their back to the buildings, only where the kerb runs straight 2.4 m either
   side (`SlotRequest.Straight`), and block a circle past each end so no cabinet, post box or bin stands within about a metre; `Clear` 0.5 keeps the
   road tile's own props (pay machines, stop furniture) as far off. Decals (posters, slots, seams) sit 1 cm off their face (`--zfightcheck "Sidewalk clutter"`).
-- **At the back edge** (#2371): every kind but the zebras' bollards stands against the sidewalk's far edge
-  (`FromBack(kind)`, its half-depth and a hand: a bench 0.4 m, a post box 0.25 m, a rack 0.9 m)
+- **At the back edge** (#2371): every kind but the zebras' bollards and the bike racks (`AtKerb`, in the kerb's
+  furniture strip with the lamps and trees, bikes square to the kerb; corrals on parking bays are S3's) stands against the sidewalk's far edge
+  (`FromBack(kind)`, its half-depth and a hand: a bench 0.4 m, a post box 0.25 m)
   facing the street, the walkway between it and the kerb. A bench's back is to the wall or the fence. Where there
   is no wall the back edge still holds. A village road with no sidewalk: the verge's outer side (`VergeBack` 1.6 m out).
   Squares keep `FromKerb`: a square has no back edge of its own. The lamps and street trees (S1, S5) stay at the kerb.

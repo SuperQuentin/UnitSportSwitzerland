@@ -136,13 +136,12 @@ public static class StreetClutter
 
     /// <summary>
     /// How far in from the sidewalk's far edge the piece's middle stands (m, #2371): its half-depth and a hand's width, so a
-    /// bench's back, a bin, a cabinet or a post box stands against the wall or the fence, a rack's bikes square to it, a column
-    /// its own radius off it. The square's pieces keep <see cref="FromKerb"/>: a square has no back edge of its own.
+    /// bench's back, a bin, a cabinet or a post box stands against the wall or the fence, a column
+    /// its own radius off it; a bike rack stays at the kerb (<see cref="AtKerb"/>). The square's pieces keep <see cref="FromKerb"/>: a square has no back edge of its own.
     /// </summary>
     public static float FromBack(ClutterKind k) => k switch
     {
         ClutterKind.Bench => 0.4f,
-        ClutterKind.BikeRack => 0.9f,
         ClutterKind.PosterColumn => 0.75f,
         ClutterKind.AdPillar => 0.7f,
         ClutterKind.Planter => 0.55f,
@@ -150,6 +149,12 @@ public static class StreetClutter
         ClutterKind.Cabinet => 0.3f,
         _ => 0.35f,
     };
+
+    /// <summary>
+    /// The kinds that stay in the kerb's furniture strip (#2371), with the lamps and the trees: a bike rack, its bikes square
+    /// to the kerb (the zebras' bollards are placed on their own, at the kerb too).
+    /// </summary>
+    public static bool AtKerb(ClutterKind k) => k == ClutterKind.BikeRack;
 
     /// <summary>
     /// The tile's clutter, taken from <paramref name="slots"/> (S1's allocator over the tile, its doors and lamps already blocked,
@@ -177,7 +182,7 @@ public static class StreetClutter
                 Roads = r => r is RoadClass.Major or RoadClass.Road or RoadClass.Minor or RoadClass.Lane,
                 Lines = line => !lane[line.Chain],
                 // at the sidewalk's back edge, the walkway between it and the kerb (#2371)
-                Radius = Radius(k), FromKerb = FromKerb(k), FromBack = FromBack(k), Reach = k == ClutterKind.Bench ? BenchReach : float.NaN, NeedsSidewalk = NeedsSidewalk(k),
+                Radius = Radius(k), FromKerb = FromKerb(k), FromBack = AtKerb(k) ? float.NaN : FromBack(k), Reach = k == ClutterKind.Bench ? BenchReach : float.NaN, NeedsSidewalk = NeedsSidewalk(k),
                 Walkway = k == ClutterKind.BikeRack ? 0.8f : 1.2f, JunctionClear = 5f,
                 // a bench along a straight stretch of sidewalk, never across a line's end or round a corner (#2314)
                 Straight = k == ClutterKind.Bench ? BenchStraight : 0f,
