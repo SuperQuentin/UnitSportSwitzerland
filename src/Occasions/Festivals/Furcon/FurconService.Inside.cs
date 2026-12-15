@@ -53,6 +53,13 @@ public partial class FurconService
         double dt = _lastInside == 0 ? 1 : Math.Min(now - _lastInside, 5);
         _lastInside = now;
         _nextInside = now + 1.0;
+        InsideStep(dt);
+    }
+
+    /// <summary>Authority: one judging of every adventuring peer's heat, rest and meal over <paramref name="dt"/> seconds (the tick's body; checks step it by hand).</summary>
+    public void InsideStep(double dt)
+    {
+        if (!Authority) return;
         if (Running == null || !State.On) { if (_heat.Count > 0) ResetInside(); return; }
         double hour = (Hour ?? _festivals.Hour)();
         bool daytime = SuitHeatRules.IsDaytime(hour);

@@ -1,6 +1,7 @@
 using Godot;
 using UnitSport.Adventure;
 using UnitSport.Core;
+using UnitSport.Interiors;
 using UnitSport.Items;
 using UnitSport.Player;
 using UnitSport.Ui;
@@ -144,6 +145,9 @@ public partial class FurconCheck : ChatProbe
         Expect(svc.State is { Halloween: false } && svc.State.Now.Any(i => i.Title == "Night walk with torches"), "without it, the night walk with torches");
         om.RunCommand(["auto"], isAdmin: true);
 
+        // ---- the insides (phase 2) ------------------------------------------------------------------------------
+        await Insides(svc, om);
+
         // ---- the end ------------------------------------------------------------------------------------------
         om.OverrideDate(new DateOnly(2027, 11, 2));
         Expect(await Until(() => svc.Running == null, 15), "after Sunday the convention is over");
@@ -153,5 +157,131 @@ public partial class FurconCheck : ChatProbe
         AdventureService.Instance!.SaveAll();
         SaveQueue.Flush();
         await Finish(0);
+    }
+
+    /// <summary>
+    /// Phase 2: the plans of the hotel and hostel register their places; a peer put in their rooms (the interior manager has no built
+    /// interior in this world, so <see cref="FurconInteriors.Override"/> says where it stands) is cooled by a fan, rests for the lounge's stamp,
+    /// eats at the dining hall's table once a window and is served at the bar once every twenty minutes.
+    /// </summary>
+    private async Task Insides(FurconService svc, OccasionManager om)
+    {
+        const long Peer = AdventureService.LocalPeer;
+        var hotel = FurconInsideProbe.Synthetic(Interiors.Landmarks.Con[0], 50, 32, 21);
+        var hostel = FurconInsideProbe.Synthetic(Interiors.Landmarks.Con[1], 32, 22, 12);
+        if (hotel == null || hostel == null || hotel.Type != BuildingType.ConHotel || hostel.Type != BuildingType.ConHostel)
+        {
+            Fail("the hotel and the hostel were planned");
+            return;
+        }
+        hostel.Key = hotel.Key[..hotel.Key.LastIndexOf('_')] + "_1";   // both boxes are building 0 of their tile here; the real two are two buildings
+        FurconInteriors.Planned(hotel);
+        FurconInteriors.Planned(hostel);
+        Expect(svc.PlaceOf(FurconPlace.Dining) is { } dn && dn.Interior == hotel.Key && dn.Radius > 5, $"the hotel's dining hall is a registered place ({svc.PlaceOf(FurconPlace.Dining)?.Interior} {svc.PlaceOf(FurconPlace.Dining)?.Radius:F1} m)");
+        Expect(FurconPlace.StallIds.Concat(FurconPlace.TableIds).Append(FurconPlace.Stage).Append(FurconPlace.Bar).All(p => svc.PlaceOf(p) is { Interior: not null }),
+            "so are the bar, the stage's front and the dealers' sixteen spots");
+        Expect(svc.PlaceOf(FurconPlace.HostelCommon)?.Interior == hostel.Key, "and the hostel's common room");
+        var ballroom = svc.PlaceOf(FurconPlace.Ballroom)!.Value.At;
+        Expect(svc.PlaceOf(FurconPlace.Dining)!.Value.At.HorizontalDistanceTo(ballroom) is > 3 and < 60, "the rooms stand apart inside the hotel's footprint");
+        var dining = svc.PlaceOf(FurconPlace.Dining)!.Value;
+        Expect(svc.InDining(dining.At.Lv95.E, dining.At.Lv95.N) && !svc.InDining(dining.At.Lv95.E + 90, dining.At.Lv95.N), "a table of the dining hall is a restaurant table for the fondue, a point 90 m off is not");
+
+        var me = Me!;
+        me.FursuitCode = "furcon-check";
+        double hour = 12.5;
+        svc.Hour = () => hour;
+        svc.Tick();
+        Expect(svc.State.Now.Any(i => i.Activity == FurconActivity.LoungeHotel) && MealRules.Window(svc.State.Now)?.Activity == FurconActivity.Lunch, "12:30 on day 2: the lounge is open and lunch is served");
+
+        // ---- the suit's heat: the sun warms it, a fan cools it ---------------------------------------------------
+        FurconInteriors.Override = null;
+        svc.SetHeat(Peer, 0);
+        me.PoseKind = FootPlayer.PoseStride;
+        svc.InsideStep(1);
+        for (int i = 0; i < 6; i++) svc.InsideStep(120);   // twelve minutes in the midday sun, on site
+        Expect(svc.HeatOf(Peer) >= 0.95f && svc.MyTenths == 10, $"twelve minutes in the sun: hot ({svc.HeatOf(Peer):F2}, told {svc.MyTenths})");
+        Expect(await Until(() => FurconInside.Instance?.HeatText.Contains("hot") == true, 5), $"the heat line says so ({FurconInside.Instance?.HeatText})");
+        int told = svc.HeatMessages;
+        svc.InsideStep(1);
+        Expect(svc.HeatMessages == told, "a second at the same tenth tells nothing");
+
+        var fan = ConPlaces.Fans(hotel).First(f => hotel.Floors[f.Floor].Rooms.Any(r => r.Type == Interiors.RoomType.FurLounge && r.Holds(f.X, f.Z)));
+        int loungeIdx = hotel.Floors[fan.Floor].Rooms.FindIndex(r => r.Type == Interiors.RoomType.FurLounge && r.Holds(fan.X, fan.Z));
+        InsideAt Put(InteriorLayout l, int floor, int room, float x, float z) => new(l, floor, room, new Vector3(x, l.FloorY(floor) + 0.9f, z));
+        var rm = hotel.Floors[fan.Floor].Rooms[loungeIdx];
+        FurconInteriors.Override = _ => Put(hotel, fan.Floor, loungeIdx, fan.X + 1f, fan.Z);
+        me.PoseKind = FootPlayer.PoseStride;
+        svc.InsideStep(30);
+        Expect(svc.HeatOf(Peer) > 0.2f, $"standing by the fan for half a minute cools it only a little ({svc.HeatOf(Peer):F2})");
+        me.PoseKind = FootPlayer.PoseSit;
+        float seatedBefore = svc.HeatOf(Peer);
+        svc.InsideStep(30);
+        Expect(svc.HeatOf(Peer) < seatedBefore - 0.5f, $"seated in the lounge by the fan it falls fast ({seatedBefore:F2} -> {svc.HeatOf(Peer):F2})");
+        for (int i = 0; i < 3; i++) svc.InsideStep(10);
+        Expect(SuitHeatRules.IsCool(svc.MyTenths) && svc.MyTenths == SuitHeatRules.Tenths(svc.HeatOf(Peer)), $"cool, and the owner was told ({svc.MyTenths})");
+        Expect(await Until(() => FurconInside.Instance?.Sparkling == true && FurconInside.Instance.HeatText.Contains("cool"), 5), "the cool suit sparkles and the line says cool");
+
+        // ---- the lounge's stamp, once a window -------------------------------------------------------------------
+        for (int i = 0; i < 4; i++) svc.InsideStep(10);
+        int stamps = svc.LoungeStamps, batzen = FestivalService.Instance!.BatzenOf(Peer, FurconBrand.Id);
+        Expect(stamps == 1, $"resting cool in the lounge gave the stamp ({stamps})");
+        for (int i = 0; i < 5; i++) svc.InsideStep(10);
+        Expect(svc.LoungeStamps == stamps, "and not a second one in the same window");
+        Expect(batzen >= 5, $"the stamp paid Batzen ({batzen})");
+        // a warm suit rests without it: a fresh window needs a cool one
+        hour = 11;
+        svc.Tick();
+        svc.SetHeat(Peer, 0.6f);
+        FurconInteriors.Override = _ => Put(hostel, 0, hostel.Floors[0].Rooms.FindIndex(r => r.Type == Interiors.RoomType.FurLounge), 0, 0);
+        svc.InsideStep(1);
+
+        // ---- the dining hall: one meal a window -------------------------------------------------------------------
+        hour = 12.5;
+        svc.Tick();
+        int dIdx = hotel.Floors[hotel.Below].Rooms.FindIndex(r => r.Type == Interiors.RoomType.ConDining);
+        var dr = hotel.Floors[hotel.Below].Rooms[dIdx];
+        FurconInteriors.Override = _ => Put(hotel, hotel.Below, dIdx, (dr.X0 + dr.X1) / 2, (dr.Z0 + dr.Z1) / 2);
+        me.PoseKind = FootPlayer.PoseStride;
+        svc.InsideStep(10);
+        Expect(svc.Meals == 0, "standing in the dining hall is not a meal");
+        me.PoseKind = FootPlayer.PoseSit;
+        svc.InsideStep(3);
+        Expect(svc.Meals == 0, "nor is three seconds");
+        svc.InsideStep(5);
+        Expect(svc.Meals == 1, $"sitting at a table in the lunch window serves lunch ({svc.Meals})");
+        Expect(me.StaminaMeter.BuffLeft(StaminaBuff.Fed) > 100, $"and the fed buff ({me.StaminaMeter.BuffLeft(StaminaBuff.Fed):F0} s)");
+        Expect(svc.Eat(Peer) == "You have had this one.", "a second lunch the same window is refused");
+        svc.InsideStep(20);
+        Expect(svc.Meals == 1, "and sitting on serves nothing more");
+        hour = 6.0;
+        svc.Tick();
+        svc.InsideStep(10);
+        Expect(svc.Meals == 1 && svc.Eat(Peer) == "No meal is served now.", "no meal outside a window");
+
+        // ---- the bar ----------------------------------------------------------------------------------------------
+        int barIdx = hotel.Floors[hotel.Below].Rooms.FindIndex(r => r.Type == Interiors.RoomType.ConBar);
+        var bar = hotel.Furniture.First(f => f.Type == FurnitureType.BarCounter && hotel.Floors[f.Floor].Rooms[barIdx].Holds(f.X, f.Z));
+        var (fx, fz) = (MathF.Sin(bar.Turns * MathF.PI / 2), MathF.Cos(bar.Turns * MathF.PI / 2));
+        float depth = bar.Turns % 2 == 0 ? bar.D : bar.W;
+        FurconInteriors.Override = _ => Put(hotel, hotel.Below, barIdx, bar.X + fx * (depth / 2 + 0.8f), bar.Z + fz * (depth / 2 + 0.8f));
+        om.OverrideDate(new DateOnly(2027, 10, 29));
+        Expect(await Until(() => svc.Running?.Day == 3, 15), "day 3: Friday");
+        hour = 12;
+        svc.Tick();
+        Expect(svc.ServeDrink(Peer, 0) is { } shut && shut.StartsWith("The bar is closed"), "the bar is shut at noon");
+        hour = 22.5;
+        svc.Tick();
+        Expect(svc.State.Now.Any(i => i.Activity == FurconActivity.Bar), "22:30 on Friday: the bar is open");
+        Expect(svc.ServeDrink(Peer, 0) == null && svc.Drinks == 1, $"the first free drink, an alcohol-free one, is served ({svc.Drinks})");
+        string again = svc.ServeDrink(Peer, 3) ?? "";
+        Expect(again.Length > 0 && svc.Drinks == 1, $"a cocktail straight after is refused ({again})");
+        Expect(svc.DrinkWait(Peer) > 1100, $"it says how long to wait ({svc.DrinkWait(Peer):F0} s)");
+        FurconInteriors.Override = _ => Put(hotel, hotel.Below, loungeIdx = hotel.Floors[hotel.Below].Rooms.FindIndex(r => r.Type == Interiors.RoomType.FurLounge), 0, 0);
+        Expect(svc.ServeDrink(Peer, 1) != null, "away from the counter nothing is served");
+
+        FurconInteriors.Override = null;
+        FurconInteriors.Clear();
+        Expect(svc.PlaceOf(FurconPlace.Dining)?.Interior == null, "the places are forgotten with the interiors");
+        me.FursuitCode = "";
     }
 }

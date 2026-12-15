@@ -56,9 +56,13 @@ public static class FurconInteriors
         return GlobalPos.OfTile(tile, l.CenterX + v.X, l.MinY + l.FloorY(floor), l.CenterZ + v.Z);
     }
 
+    /// <summary>Checks: says where a peer stands in a synthetic plan, the interior manager not being asked (no built interior in a probe world).</summary>
+    public static Func<long, InsideAt?>? Override { get; set; }
+
     /// <summary>The convention building room <paramref name="peer"/> stands in, or null (outdoors, elsewhere, no body).</summary>
     public static InsideAt? Where(long peer)
     {
+        if (Override != null) return Override(peer);
         if (InteriorManager.Instance is not { } im) return null;
         string space = im.SpaceOf(peer);
         if (space.Length == 0 || im.Planned(space) is not { } l || !InteriorGenerator.IsCon(l.Type)) return null;
