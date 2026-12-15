@@ -1551,3 +1551,6 @@
 159.1	Items / Selfie stick - extended
 402.3	Items / Selfie stick - half out
 12.4	Unlisted / SelfieStick.GripMesh
+# #2178 models merged after #2310's update: the figure's own head under the phone pose, a hooked ear's own layers; for #2178 to check
+419.5	Figures / Holding - PhoneOpenDown
+5.4	Fursuits / Ears - Hooked
