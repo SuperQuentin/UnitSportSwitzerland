@@ -2,7 +2,7 @@
 # Boarding the server's timetabled buses (#2105 B1b, src/World/TrafficTransit.cs, TrafficDeckHost.cs, BoardCheck.cs): a server
 # with --servertraffic on the junction fixture and its bus line; A waits at the line's second stop, steps aboard the bus standing
 # there with its doors open, sits (the seat asked of the transit service), rides to the next stop and gets off; B, beside the stop,
-# checks A is drawn seated on its own copy of the bus while it drives (95 % within 0.1 m of the seat). Fails if a registered bus
+# checks A is drawn seated on its own copy of the bus while it drives (within 5 cm of the seat throughout, #2235). Fails if a registered bus
 # ever moved with its doors open. The flat fixture; no terrain data.
 # stops (#2105 B2, --boardstops): the bus passes the next stop (nobody waits there, nobody asked: its doors never open), A asks for
 # the one after (G / pad X seated), stands in the middle doorway past the departure time (the doors held), then steps off; B sees
