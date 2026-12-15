@@ -230,6 +230,10 @@ phone_eye_dome={
 "type": "mat4",
 "value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
 }
+phone_eye_head={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 phone_scr={
 "type": "mat4",
 "value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)

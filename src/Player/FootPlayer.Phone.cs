@@ -173,7 +173,8 @@ public partial class FootPlayer
         {
             float t = (float)GameClock.Now;
             // a held thing is never still: a slow breath, a slower drift
-            var breathe = new Vector3(0.010f * Mathf.Sin(t * 1.3f), 0.012f * Mathf.Sin(t * 0.8f + 1f), 0.006f * Mathf.Sin(t * 0.6f + 2f));
+            // (the open phone breathes in the arm pose instead, #2400: the wobble here turned the phone in the hands, which slid it)
+            var breathe = PhoneState == PhoneOpenState ? Vector3.Zero : new Vector3(0.010f * Mathf.Sin(t * 1.3f), 0.012f * Mathf.Sin(t * 0.8f + 1f), 0.006f * Mathf.Sin(t * 0.6f + 2f));
             basis = basis * Basis.FromEuler(breathe + new Vector3(-_phoneTiltShown.Y * 0.05f, _phoneTiltShown.X * 0.05f, 0f));
             if (raised) basis = basis * new Basis(Vector3.Right, Mathf.Clamp(_pitch + _punch, -1.2f, 1.2f));
         }

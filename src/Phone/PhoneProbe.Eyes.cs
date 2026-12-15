@@ -40,10 +40,16 @@ public partial class PhoneProbe
     {
         _eyeMe = me;
         string tag = CmdArgs.Value("--tag") ?? "suit";
+        // pose tuning from the command line (the reading pose's numbers, m)
+        if (float.TryParse(CmdArgs.Value("--pdrop"), System.Globalization.CultureInfo.InvariantCulture, out float pd)) Avatar.HumanMeshBuilder.PhoneDownDrop = pd;
+        if (float.TryParse(CmdArgs.Value("--preach"), System.Globalization.CultureInfo.InvariantCulture, out float pr)) Avatar.HumanMeshBuilder.PhoneDownReach = pr;
+        if (float.TryParse(CmdArgs.Value("--pbow"), System.Globalization.CultureInfo.InvariantCulture, out float pb)) Avatar.HumanMeshBuilder.PhoneDownBow = pb;
         await OpenInEyes(me, phone);
         Log($"eyes: {me.EyeReport()}");
         Shot($"{EyeDir}{tag}_home_standing.png");
         SaveEyeCam($"{EyeDir}{tag}_eyecam.png");
+        Log($"eye camera corners (tl tr br bl middle): {me.EyeCamCorners()} (picture {me.EyePort?.Size})");
+        Save(phone.Screens.Inner, $"{EyeDir}{tag}_screen.png");
         // walking: the body goes on and the reflection with it
         Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.W, PhysicalKeycode = Godot.Key.W, Pressed = true });
         await Wait(0.8);
@@ -59,5 +65,83 @@ public partial class PhoneProbe
             await Wait(0.5);
         }
         Shot($"{EyeDir}{tag}_contacts_cursor.png");
+    }
+
+    /// <summary>
+    /// The real reflection (#2400), in a suit with the phone open on Home: the whole phone is inside the eye (its four corners), a click at a
+    /// tile's drawn place hits that tile, the blink goes on and covers the reflection, the hands and phone breathe together.
+    /// </summary>
+    private async Task EyeReflectionChecks(FootPlayer me, PhoneController phone)
+    {
+        _eyeMe = me;
+        await OpenInEyes(me, phone);
+        phone.Screens.ShowPage(PhoneScreens.Page.Home);
+        await Wait(0.5);
+        Log($"eyes: {me.EyeReport()}");
+        var view = GetViewport().GetVisibleRect();
+        foreach (var c in new[] { new Vector2(0.02f, 0.02f), new Vector2(0.98f, 0.02f), new Vector2(0.02f, 0.98f), new Vector2(0.98f, 0.98f) })
+        {
+            var w = me.PhoneEyeWindowOf(c);
+            Check(w is { } p && view.HasPoint(p), $"suit eye: the screen's corner {c} is inside the eye and the window ({w?.ToString() ?? "no"})");
+        }
+        // a click at a tile's drawn place, through the reflection
+        if (phone.Screens.FocusUv() is { } tile && me.PhoneEyeWindowOf(tile) is { } at)
+        {
+            Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+            await Wait(0.2);
+            foreach (bool down in new[] { true, false })
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at });
+            await Wait(0.5);
+            Check(phone.Screens.Shown != PhoneScreens.Page.Home, $"suit eye: a click where a Home tile is drawn opens it ({phone.Screens.Shown})");
+            phone.Screens.ShowPage(PhoneScreens.Page.Home);
+            await Wait(0.4);
+        }
+        else Check(false, "suit eye: a Home tile has a place in the eye");
+        // the blink: the pixel on the phone's middle goes to the lid and back within ~9 s, with the phone open
+        if (DisplayServer.GetName() != "headless" && me.PhoneEyeWindowOf(new Vector2(0.5f, 0.5f)) is { } mid)
+        {
+            var px = new List<Color>();
+            for (int i = 0; i < 200; i++)
+            {
+                px.Add(GetViewport().GetTexture().GetImage().GetPixelv(new Vector2I((int)mid.X, (int)mid.Y)));
+                await Wait(0.045);
+            }
+            var lum = px.Select(c => c.R * 0.3f + c.G * 0.6f + c.B * 0.1f).OrderBy(x => x).ToList();
+            float median = lum[lum.Count / 2];
+            int shut = px.Count(c => Mathf.Abs(c.R * 0.3f + c.G * 0.6f + c.B * 0.1f - median) > 0.2f);
+            Check(shut >= 1 && shut < px.Count / 3, $"suit eye: the eye blinks with the phone open and the lid covers the reflection ({shut} of {px.Count} frames differ)");
+        }
+        // breathing: the phone rises and sinks, the hand with it (no sliding in the hand)
+        async Task<(float Range, float Slide)> Sample(double seconds)
+        {
+            float lo = float.MaxValue, hi = float.MinValue, slideLo = float.MaxValue, slideHi = float.MinValue;
+            for (double t = 0; t < seconds; t += 0.05)
+            {
+                if (me.PhoneAndHand() is { } ph)
+                {
+                    lo = Mathf.Min(lo, ph.Phone.Y); hi = Mathf.Max(hi, ph.Phone.Y);
+                    float rel = (ph.Phone - ph.Hand).Length();
+                    slideLo = Mathf.Min(slideLo, rel); slideHi = Mathf.Max(slideHi, rel);
+                }
+                await Wait(0.05);
+            }
+            return (hi - lo, slideHi - slideLo);
+        }
+        var free = await Sample(5.0);
+        Log($"suit eye: breathing range {free.Range * 1000f:F1} mm, phone-to-hand distance varies {free.Slide * 1000f:F2} mm");
+        Check(free.Range is > 0.0015f and < 0.008f, $"suit eye: the phone rises and sinks by a few millimetres ({free.Range * 1000f:F1} mm)");
+        Check(free.Slide < 0.0008f, $"suit eye: and the phone does not slide in the hand ({free.Slide * 1000f:F2} mm)");
+        var mouse = me.PhoneEyeWindowOf(new Vector2(0.5f, 0.5f)) ?? default;
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = mouse, GlobalPosition = mouse });
+        await Wait(1.5);
+        var calm = await Sample(5.0);
+        Check(calm.Range < free.Range * 0.7f, $"suit eye: calmer while the cursor is on the screen ({calm.Range * 1000f:F1} mm against {free.Range * 1000f:F1})");
+        var off = new Vector2(5f, 5f);
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = off, GlobalPosition = off });
+        GameSettings.Current.ReduceMotion = true;
+        await Wait(1.5);
+        var still = await Sample(3.0);
+        GameSettings.Current.ReduceMotion = false;
+        Check(still.Range < 0.0006f, $"suit eye: still with Reduce motion on ({still.Range * 1000f:F2} mm)");
     }
 }

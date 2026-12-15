@@ -91,11 +91,13 @@ public partial class FootPlayer
     /// The lens, held: 10 cm from the eye of the schematic (10.2 cm tall), scaled with the real eye, at 34 degrees, where the mirror shows
     /// the phone in the middle of the eye, looking over its top edge. The phone's distance from the face: 26 cm there (the arm pose holds it).
     /// </summary>
+    /// <summary>How much wider than the head's sphere (muzzle and ears inside it) the lens keeps clear.</summary>
+    private const float EyeLensClear = 1.4f;
     internal const float EyeLensCm = 10f, EyeSchematicHeightCm = 10.2f;
 
     /// <summary>The eye camera: its picture's side in pixels, its view (wide: the rim of the dome throws the rays far off), its far plane, m.</summary>
-    private const int EyeCamPixels = 768;
-    private const float EyeCamFov = 100f, EyeCamFar = 150f, EyeCamLift = 0.012f;
+    private const int EyeCamPixels = 1024;
+    private const float EyeCamFov = 90f, EyeCamFar = 150f, EyeCamLift = 0.012f;
 
     /// <summary>
     /// The visual-layer bit only the eye camera has in its cull mask (no object is on it): the phone's screen shows its key colour to it
@@ -295,7 +297,7 @@ public partial class FootPlayer
         {
             // the way out of the head's sphere along dir from the eye, with a hand's breadth to spare
             var o = eye.Centre - head.Centre;
-            float b = o.Dot(dir), c = o.LengthSquared() - head.Radius * head.Radius;
+            float rad = head.Radius * EyeLensClear, b = o.Dot(dir), c = o.LengthSquared() - rad * rad;
             float disc = b * b - c;
             if (disc > 0f) dist = Mathf.Max(dist, -b + Mathf.Sqrt(disc) + 0.04f);
         }
@@ -332,7 +334,7 @@ public partial class FootPlayer
     private SubViewport? _eyePort;
     private Camera3D? _eyeCam;
     private Vector4 _eyeFitSent2 = Unsent4;
-    private static readonly StringName EyeCamParam = "phone_eye_cam", EyeCamXfParam = "phone_eye_cam_xf", EyeFrameParam = "phone_eye_frame", DomeParam = "phone_eye_dome", ScrParam = "phone_scr";
+    private static readonly StringName EyeCamParam = "phone_eye_cam", EyeCamXfParam = "phone_eye_cam_xf", EyeFrameParam = "phone_eye_frame", DomeParam = "phone_eye_dome", HeadParam = "phone_eye_head", ScrParam = "phone_scr";
 
     /// <summary>The eye camera exists and renders (the checks and the frame-time measurement ask).</summary>
     internal bool EyeCamOn => _eyePort is { RenderTargetUpdateMode: SubViewport.UpdateMode.Always };
@@ -345,8 +347,27 @@ public partial class FootPlayer
 
     /// <summary>The eye's and the phone's geometry in one line, for the checks' logs.</summary>
     internal string EyeReport() => EyeScene(out var e, out var s)
-        ? $"eye {e.Centre} n {e.Normal} half {e.HalfW * 100f:F1} x {e.HalfH * 100f:F1} cm; phone {s.Centre} {(s.Centre - e.Centre).Length() * 100f:F0} cm away, half {s.HalfW * 100f:F1} x {s.HalfH * 100f:F1}; hold fov {_eyeHoldFov:F1}, aim {e.Aim} spread {e.Spread:F2}"
+        ? $"eye {e.Centre} n {e.Normal} half {e.HalfW * 100f:F1} x {e.HalfH * 100f:F1} cm; phone {s.Centre} {(s.Centre - e.Centre).Length() * 100f:F0} cm away, half {s.HalfW * 100f:F1} x {s.HalfH * 100f:F1}; below the head's front {HeadFrontAngle(e, s):F0} deg, below the horizon {Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp(-(s.Centre - e.Centre).Normalized().Dot(Vector3.Up), -1f, 1f))):F0} deg, mirror turned {Mathf.RadToDeg(e.Normal.AngleTo(e.Aim)):F0} deg, hold fov {_eyeHoldFov:F1}, aim {e.Aim} spread {e.Spread:F2}"
         : "no eye or phone";
+
+    /// <summary>Where the screen's four corners (and its middle) fall in the eye camera's own picture, in pixels (checks: they must be where the key colour is).</summary>
+    internal string EyeCamCorners()
+    {
+        if (_eyeCam == null || !ScreenGeometry(out var s)) return "no eye camera";
+        var sb = new System.Text.StringBuilder();
+        foreach (var (x, y) in new[] { (-1f, 1f), (1f, 1f), (1f, -1f), (-1f, -1f), (0f, 0f) })
+            sb.Append(_eyeCam.UnprojectPosition(s.Centre + s.Right * (x * s.HalfW) + s.Up * (y * s.HalfH)).ToString("F0")).Append(' ');
+        return sb.ToString();
+    }
+
+    private float HeadFrontAngle(in EyeGeo e, in ScreenGeo s)
+    {
+        if (!PhoneEyeFrame(out _, out _, out _, out _, out var front)) return 0f;
+        var to = (s.Centre - e.Centre).Normalized();
+        // the angle below the head's own forward, in the head's vertical plane: how far down the phone is from where the face looks
+        var headUp = _walker!.GlobalBasis.Y.Normalized();
+        return Mathf.RadToDeg(Mathf.Atan2(-to.Dot(headUp), to.Dot(front)));
+    }
 
     /// <summary>For the frame-time measurement: keep the eye camera off while the phone is in the eyes.</summary>
     internal bool EyeCamForcedOff { get; set; }
@@ -408,6 +429,7 @@ public partial class FootPlayer
             new Vector4(eye.Normal.X, eye.Normal.Y, eye.Normal.Z, 0f)));
         RenderingServer.GlobalShaderParameterSet(DomeParam, new Projection(new Vector4(eye.Aim.X, eye.Aim.Y, eye.Aim.Z, eye.Spread),
             new Vector4(eye.AimRight.X, eye.AimRight.Y, eye.AimRight.Z, 0f), new Vector4(eye.AimDown.X, eye.AimDown.Y, eye.AimDown.Z, 0f), Vector4.Zero));
+        if (SuitHead() is { } head) RenderingServer.GlobalShaderParameterSet(HeadParam, new Vector4(head.Centre.X, head.Centre.Y, head.Centre.Z, head.Radius));
         RenderingServer.GlobalShaderParameterSet(ScrParam, new Projection(new Vector4(scr.Centre.X, scr.Centre.Y, scr.Centre.Z, scr.HalfW),
             new Vector4(scr.Right.X, scr.Right.Y, scr.Right.Z, scr.HalfH), new Vector4(scr.Up.X, scr.Up.Y, scr.Up.Z, 0f),
             new Vector4(scr.Normal.X, scr.Normal.Y, scr.Normal.Z, 0f)));
@@ -465,6 +487,27 @@ public partial class FootPlayer
         _walker.SetInstanceShaderParameter(FacePhone, value);
         _facePhoneSent = value;
     }
+
+    // ------------------------------------------------------------------ breathing (#2400)
+
+    /// <summary>The open phone breathes: both wrists rise and sink by this much (m) at this many breaths a minute, calmer (x0.4) while the cursor is on the screen. In the arm pose, so arms, hands and phone move together on bones.</summary>
+    internal const float BreathMetres = 0.0035f, BreathsPerMinute = 14f, BreathCalm = 0.4f, BreathStepMetres = 0.0005f;
+    private float _breathAmp;
+
+    /// <summary>The wrists' lift in metres for the open phone (the owner's own, off with Reduce motion), keyed to half a millimetre so a pose is made only when it moves.</summary>
+    private float PhoneBreath(float dt)
+    {
+        bool on = IsMultiplayerAuthority() && !Npc && !XR.XrSession.Active && PhoneState == PhoneOpenState && !Core.GameSettings.Current.ReduceMotion;
+        bool calm = PhoneTilt != Vector2.Zero || PhonePointTip != null;
+        _breathAmp = Mathf.MoveToward(_breathAmp, on ? (calm ? BreathCalm : 1f) : 0f, dt / 0.6f);
+        if (_breathAmp <= 0f) return 0f;
+        float lift = _breathAmp * BreathMetres * 0.5f * (1f + Mathf.Sin((float)GameClock.Now * Mathf.Tau * BreathsPerMinute / 60f));
+        return Mathf.Round(lift / BreathStepMetres) * BreathStepMetres;
+    }
+
+    /// <summary>The phone's origin and the item hand's, both in the figure's frame, for the checks (breathing must not slide the phone in the hand).</summary>
+    internal (Vector3 Phone, Vector3 Hand)? PhoneAndHand() =>
+        _phoneModel is { Visible: true } && _walker != null && HandLocal is { } hand ? (_walker.ToLocal(_phoneModel.GlobalPosition), hand.Origin) : null;
 
     private float _shotGlint;
 

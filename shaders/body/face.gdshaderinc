@@ -34,6 +34,8 @@ global uniform mat4 phone_eye_frame;
 // right and down turned with it)
 global uniform mat4 phone_eye_dome;
 global uniform mat4 phone_scr;
+// the own head as a sphere (centre, radius): what the eye camera leaves out
+global uniform vec4 phone_eye_head;
 // 0 freezes the blink and the glances (stills: the model viewer, the face probe)
 uniform float face_idle = 1.0;
 
@@ -427,9 +429,21 @@ vec4 face_phone_px(vec2 uv, vec2 code, vec3 ray, vec3 cam, float t) {
     vec2 cuv = vec2(0.5 + 0.5 * v.x / zf * phone_eye_fit.x, 0.5 - 0.5 * v.y / zf * phone_eye_fit.x);
     vec3 pic = textureLod(phone_eye_cam, clamp(cuv, 0.0, 1.0), 0.0).rgb;
     float tint = clamp(min(pic.r, pic.b) - pic.g, 0.0, 1.0);
-    float key = smoothstep(0.3, 0.6, tint);   // the screen's flat key colour (magenta, whatever the tone mapping)
-    pic -= vec3(tint, 0.0, tint) * 0.8 * (1.0 - key);   // the key's fringe on what borders it goes
+    float key = smoothstep(0.12, 0.35, tint);   // the screen's flat key colour (magenta, whatever the tone mapping), grown a little
+    // what borders the key carries its fringe: it falls to the bezel's colour, so no magenta is ever seen
+    pic = mix(pic, vec3(0.03), smoothstep(0.02, 0.12, tint) * (1.0 - key));
     vec3 col = pow(max(pic, vec3(0.0)), vec3(2.2));
+    if (key > 0.0 && max(abs(su.x), abs(su.y)) > 1.03) {
+        // the ray misses the phone, yet the lens (looking by direction, with its parallax) sees the phone there: the world behind it is not
+        // in the picture, so take what lies just outside the phone, away from its middle
+        vec3 vs = (phone_eye_cam_xf * vec4(phone_scr[0].xyz, 1.0)).xyz;
+        vec2 cs = vec2(0.5 + 0.5 * vs.x / max(-vs.z, 0.02) * phone_eye_fit.x, 0.5 - 0.5 * vs.y / max(-vs.z, 0.02) * phone_eye_fit.x);
+        vec2 out_uv = clamp(cuv + normalize(cuv - cs + vec2(1e-4)) * 0.26, 0.0, 1.0);
+        vec3 p2 = textureLod(phone_eye_cam, out_uv, 0.0).rgb;
+        p2 = mix(p2, vec3(0.03), smoothstep(0.1, 0.3, clamp(min(p2.r, p2.b) - p2.g, 0.0, 1.0)));
+        col = pow(max(p2, vec3(0.0)), vec3(2.2));
+        key = 0.0;
+    }
     if (key > 0.0) {
         vec3 scr = vec3(0.01);   // the phone's glass beyond the live screen
         if (abs(su.x) < 1.0 && abs(su.y) < 1.0) {

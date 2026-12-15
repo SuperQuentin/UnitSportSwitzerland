@@ -542,15 +542,16 @@ public partial class PhoneController : Node
         var view = GetViewport().GetVisibleRect().Size;
         _pxPerMm = TouchControls.MeasureScreen(GetViewport(), view).PxPerMm;
         _screens.SetTouch(Platform.IsTouch && !XR.XrSession.Active, view.Y / Mathf.Max(_pxPerMm, 0.01f));
-        _screens.SetShoulder(p.PhoneShoulderOn);
+        _screens.SetShoulder(p.PhoneShoulderOn || p.PhoneEyesWanted);
         p.PhoneEyeTexture = _screens.Inner.GetTexture();
         _screens.Fit(GetWindow().Size);
         if (p.PhoneModel is { HasLiveScreens: false } model) model.SetScreens(_screens.Cover.GetTexture(), _screens.Inner.GetTexture());
         if (p.PhoneViewmodel is { HasLiveScreens: false } vm) vm.SetScreens(_screens.Cover.GetTexture(), _screens.Inner.GetTexture());
         // the viewmodel fills the lower right while open: the corner's key list and hand chip step aside
         // the corner phone covers the corner key list and the hand chip; the shoulder view has no corner phone but wants the picture clean as on main
-        HidesHud = p.PhoneViewShown && _stage == Stage.Open || p.PhoneShoulderOn;
-        HidesHint = p.PhoneShoulderOn;
+        bool eyesUp = p.PhoneEyesWanted && _cover > 0.5f;
+        HidesHud = p.PhoneViewShown && _stage == Stage.Open || p.PhoneShoulderOn || eyesUp;
+        HidesHint = p.PhoneShoulderOn || eyesUp;
         if (_screens.Shown == PhoneScreens.Page.Camera) AimLens(p, dt);
         _screens.Tick(ClockText(), DateText(), dt);
         RefreshQuick();

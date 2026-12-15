@@ -326,6 +326,13 @@ void fragment() {
         int bayer[16] = int[](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
         if ((float(bayer[q.y * 4 + q.x]) + 0.5) / 16.0 < see_through) discard;
     }
+    if ((CAMERA_VISIBLE_LAYERS & 16777216u) != 0u) {
+        // #2400: the eye camera sees through the own head (muzzle, ears and all: the phone is held where they would hide it)
+        vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+        if (distance(w, phone_eye_head.xyz) < phone_eye_head.w) {
+            discard;
+        }
+    }
     vec3 base = COLOR.rgb;
     ALBEDO = base;
 #if defined(STYLE_CARTOON)
@@ -350,7 +357,9 @@ void fragment() {
         if (face.a < 0.5 && phone.a <= 0.0) {
             discard;
         }
-        ALBEDO = face.rgb * (1.0 - phone.a);
+        // the held reflection (#2400) over a smooth dark iris, not the face's pixel grid (its iris and shine are hard-edged diamonds at this size)
+        vec3 under = face_phone.z < 0.5 && phone.a > 0.0 ? vec3(0.012, 0.010, 0.025) : face.rgb;
+        ALBEDO = under * (1.0 - phone.a);
         EMISSION = phone.rgb;
     } else if (v_fx == 16) {
         // a fursuit's fur: the suit's own colours and paint layers, from its texture

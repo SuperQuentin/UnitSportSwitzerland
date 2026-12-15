@@ -193,6 +193,7 @@ public partial class PhoneProbe
         Vector2? EyeAt() => me.PhoneEyeCentre is { } c && !cam.IsPositionBehind(c) ? cam.UnprojectPosition(c) : null;
         Check(EyeAt() is { } e && e.X > 0f && e.X < view.X && e.Y > 0f && e.Y < view.Y, $"suit, open: the eye is in the picture ({EyeAt()})");
         Shot($"phone_suit/{view3}_open_home_standing.png");
+        await EyeReflectionChecks(me, phone);
         // walking: the body goes on and the eye lens follows it without lag or shake
         var from = me.GlobalPosition;
         Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.W, PhysicalKeycode = Godot.Key.W, Pressed = true });
