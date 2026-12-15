@@ -171,6 +171,9 @@ public partial class FurconDen : CanvasLayer
 
     public static FurconDen? Instance { get; private set; }
 
+    /// <summary>Check only: says where the player stands (kind 1 stall, 2 table; index) in place of the interior plan, which a probe world has no manager for.</summary>
+    public static Func<(int Kind, int Index)>? LocateOverride { get; set; }
+
     private readonly Func<FootPlayer?> _player;
     private readonly ItemController? _items;
     private Control _menu = null!;
@@ -482,7 +485,7 @@ public partial class FurconDen : CanvasLayer
             return;
         }
         bool onSite = svc.Site is { } site && site.DistanceTo(me.Global) <= site.RadiusM;
-        (int kind, int index) = onSite ? Locate(me) : (0, -1);
+        (int kind, int index) = LocateOverride?.Invoke() ?? (onSite ? Locate(me) : (0, -1));
         if (kind != _kind || index != _index) { _lineSel = 0; _pieceFor = -1; }
         _kind = kind;
         _index = index;

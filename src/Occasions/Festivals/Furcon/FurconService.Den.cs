@@ -67,6 +67,21 @@ public partial class FurconService
     /// <summary>Messages received about the den (checks).</summary>
     public int DenMessages { get; private set; }
 
+    /// <summary>Check only (<c>--furcondealersroom</c>): Batzen each peer is given the first time the den sees them, so a check has something to spend.</summary>
+    public int TestBatzen { get; set; }
+
+    /// <summary>Check only: puts Batzen in a peer's festival wallet without earning them (the real way in is <see cref="FestivalService.Award"/>, which is capped).</summary>
+    public int CheckGrantBatzen(long peer, int n)
+    {
+        if (WalletOf(peer) is not { } w) return 0;
+        w.Batzen += n;
+        _adventure.Touch(peer, FestivalBook.Section);
+        return w.Batzen;
+    }
+
+    /// <summary>Authority: a peer's ledger of goods the den holds for them (checks).</summary>
+    public FurconBook? LedgerOf(long peer) => _adventure.Progress(peer)?.Get(FurconBook.Section);
+
     /// <summary>Authority: the keeper (checks).</summary>
     public DenKeeper? Keeper => _den;
 
@@ -240,6 +255,7 @@ public partial class FurconService
             if (peer <= 0 || !_adventure.Active(peer) || _adventure.Progress(peer) is null) continue;
             present.Add(peer);
             if (!_denSeen.Add(peer)) continue;
+            if (TestBatzen > 0) CheckGrantBatzen(peer, TestBatzen);
             string? key = _adventure.KeyOf(peer);
             bool onLiveTable = keeper.Tables.Any(t => t.Claimed && t.Owner != peer && key != null && _adventure.KeyOf(t.Owner) == key);
             if (!onLiveTable) keeper.ReturnHeld(peer);

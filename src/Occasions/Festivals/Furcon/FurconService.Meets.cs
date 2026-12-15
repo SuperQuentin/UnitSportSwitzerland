@@ -52,8 +52,9 @@ public partial class FurconService
     /// <summary>Authority: meets opened since start (checks).</summary>
     public int MeetsOpened => _meetOpened;
 
+    /// <summary>Whether a peer is at the convention: inside its buildings, or within the site's radius.</summary>
     private bool OnSite(long peer) =>
-        Site is { } site && _adventure.PositionOf?.Invoke(peer) is { } at && site.DistanceTo(at) <= site.RadiusM;
+        FurconInteriors.Where(peer) != null || Site is { } site && _adventure.PositionOf?.Invoke(peer) is { } at && site.DistanceTo(at) <= site.RadiusM;
 
     /// <summary>Authority: a visitor on the site opens a meet from the lists. Null when it is on the board, else why not.</summary>
     public string? ServeOpenMeet(long peer, int theme, int place, int start)

@@ -1558,3 +1558,11 @@ src/Items/RadioManager quick  --furconstage --festival test --date 2027-10-28 --
 src/Occasions/Festivals/Furcon/FurconService.Stage net    tools/furconstagenetcheck.sh
 src/Occasions/Festivals/Furcon/FurconStage net    tools/furconstagenetcheck.sh
 tools/furconstagenetcheck.sh net    tools/furconstagenetcheck.sh
+src/Occasions/Festivals/Furcon/FurconDen quick  --furcondealers --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/FurconService.Den quick  --furcondealers --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/FurconService.Meets quick  --furcondealers --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/FurconDealersProbe quick  --furcondealers --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/FurconService.Den net    tools/furcondealersnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconService.Meets net    tools/furcondealersnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconDen net    tools/furcondealersnetcheck.sh
+tools/furcondealersnetcheck.sh net    tools/furcondealersnetcheck.sh
