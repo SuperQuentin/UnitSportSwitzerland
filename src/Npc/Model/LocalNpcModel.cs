@@ -28,8 +28,8 @@ public sealed class LocalNpcModel : INpcModel
 
     private static readonly TimeSpan LoadLimit = TimeSpan.FromMinutes(3), ListLimit = TimeSpan.FromSeconds(20);
 
-    /// <summary>What the model needs of a device besides its file: the contexts and the buffers of the slots (to be measured).</summary>
-    private const long HeadroomMiB = 1024;
+    /// <summary>What the model needs of a device besides its file: the 4 contexts and the compute buffers. Measured 405 MiB with the 4 slots filled with 3000-token prompts (docs/notes/npc/model-connection.md), so about twice that.</summary>
+    private const long HeadroomMiB = 768;
 
     private readonly string _program, _file;
     private readonly Action<string, bool>? _log;
