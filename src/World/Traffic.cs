@@ -384,8 +384,39 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                     catch (Exception) { /* no roads there */ }
                 }
             var near = tiles.Where(t => Math.Abs(t.Id.E - here.E) <= 2 && Math.Abs(t.Id.N - here.N) <= 2).ToList();
-            BuildGraphs(tiles, near, origin, wanted, epoch, here.ToString(), null, () => _builtAround = here);
+            // S1's settlement maps of the walk graph's 3 x 3 tiles (#2285): how busy the sidewalks are by place
+            var placeAt = (wanted & Bit(MoverKind.Walker)) != 0 ? await PlacesAround(source, here, origin) : null;
+            BuildGraphs(tiles, near, origin, wanted, epoch, here.ToString(), null, () => _builtAround = here, placeAt);
         });
+    }
+
+    /// <summary>
+    /// On a worker: S1's settlement maps (#2252) of the 3 x 3 tiles round <paramref name="here"/> (the walk graph's reach), as a
+    /// sampler of <paramref name="origin"/>'s frame for <see cref="WalkerPlaces"/>. The caching source keeps the decoded
+    /// tiles, and the maps are cached per tile: a rebuild on the next tile reads mostly the same ones.
+    /// </summary>
+    private static async Task<Func<Vector3, SettlementClass?>?> PlacesAround(IChunkSource source, TileId here, OriginFrame origin)
+    {
+        var maps = new Dictionary<TileId, SettlementMap>();
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                var id = here.Neighbour(dx, dz);
+                try
+                {
+                    if (await source.LoadBuildingsAsync(id) is { } b) maps[id] = SettlementMap.For(b, id);
+                }
+                catch (Exception) { /* no buildings there: the walkers' own stand-in */ }
+            }
+        if (maps.Count == 0) return null;
+        return at =>
+        {
+            var (e, n) = origin.ToLv95(at);
+            var id = TileId.FromLv95(e, n);
+            if (!maps.TryGetValue(id, out var map)) return null;
+            var local = origin.TileLocal(id, at);
+            return map.At(local.X, local.Z);
+        };
     }
 
     /// <summary>
@@ -395,7 +426,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// moves on (before, the exception was lost and the traffic never rebuilt again).
     /// </summary>
     private void BuildGraphs(List<RoadTile> tiles, List<RoadTile> near, OriginFrame origin, uint wanted, int epoch, string here,
-        Vector3? around, Action built)
+        Vector3? around, Action built, Func<Vector3, SettlementClass?>? placeAt = null)
     {
         try
         {
@@ -410,7 +441,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             double railsMs = Ms();
             // the modes' own graphs (#1060), each from its builder in its own file: none unless its density asks for movers
             var (walks, rides, trams) = wanted == 0 ? default
-                : BuildModeGraphs(new ModeTiles(tiles, near, origin, roads, rails) { Around = around }, wanted);
+                : BuildModeGraphs(new ModeTiles(tiles, near, origin, roads, rails) { Around = around, PlaceAt = placeAt }, wanted);
             if (walks is not null || rides is not null || trams is not null)
                 GD.Print($"[traffic] around {here}: {walks?.Edges.Count ?? 0} walk edges, {rides?.Edges.Count ?? 0} ride edges, {trams?.Edges.Count ?? 0} tram edges");
             int divided = roads.Edges.Count(x => (x.Flags & RoadFlags.Divided) != 0);
@@ -1681,10 +1712,20 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             return float.MaxValue;
         }
         if (toLine > SignalLookAhead || toLine < -0.5f) return float.MaxValue;
-        var aspect = site.Plan.State(car.Group, _signalNow);
+        // (#2291) a shared arrow red behind its approach's amber ball reads amber: a left that went on the dark arrow clears on it
+        var aspect = site.Plan.DriverState(car.Group, _signalNow);
         // crossing the line on red, unless it was already clearing a yellow it could not stop for
         if (crossed)
         {
+            // (#2291) --arrowcheck-brt: each timetabled bus's lane, group and aspect at a lit stop line (a few an hour)
+            if (LogBusCrossings && car.Bus is { Tram: false } ride)
+            {
+                var bg = site.Plan.Groups[car.Group];
+                string laneKind = car.LaneIndex >= 0 && car.LaneIndex < approach.Lanes.Length ? approach.Lanes[car.LaneIndex].Kind.ToString() : "none";
+                GD.Print($"[buses] stop line: bus {car.Id} line {ride.Map.Line.Number} arm {approach.Arm} lane {car.LaneIndex} ({laneKind}), "
+                    + $"on a bus path {OnBusPath(legs, leg)}, group {car.Group} ({bg.Kind}{(bg.Bus ? ", bus" : "")}) {aspect}, at "
+                    + $"{_origin.ToLv95(car.Route.Edge.Points[0]).E:F0},{_origin.ToLv95(car.Route.Edge.Points[0]).N:F0}");
+            }
             if (car.TurningOnRed) { RedTurns++; approach.RedTurns++; }
             else if (aspect is SignalAspect.Red && !car.ClearingAmber)
             {
@@ -1702,6 +1743,15 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                 LinesCrossed++;
                 approach.GreenCrossings++;
                 if (car.WasAtRed) Discharged(approach, car.LaneIndex);
+                // (#2265) turn arrows: protected on a shared head's arrow or a BRT left's own head, permissive on a dark one; buses on their transit group
+                var crossedOn = site.Plan.Groups[car.Group];
+                if (crossedOn.Kind is SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow)
+                {
+                    if (aspect == SignalAspect.Off) DarkArrowTurns++;
+                    else if (crossedOn.OwnHead) OwnHeadTurns++;
+                    else ArrowTurns++;
+                }
+                else if (crossedOn.Kind == SignalGroupKind.Transit && crossedOn.Bus) TransitBusCrossings++;
             }
         }
         // its lane's line: a bike box in front of it keeps cars back
@@ -2416,6 +2466,11 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public int RedStops { get; private set; }
     public int AmberClears { get; private set; }
     public int LinesCrossed { get; private set; }
+    /// <summary>#2265: stop lines crossed on a shared head's turn arrow (green or amber), on a BRT left's own arrow head, on a dark arrow (permissive, giving way), and by buses on their transit group.</summary>
+    public int ArrowTurns { get; private set; }
+    public int OwnHeadTurns { get; private set; }
+    public int DarkArrowTurns { get; private set; }
+    public int TransitBusCrossings { get; private set; }
     public int PocketLefts { get; private set; }
     public int PermissiveWaits { get; private set; }
     public int RoomWaits { get; private set; }
@@ -2474,6 +2529,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     /// <summary>A timetabled bus (#1107; not a timetabled tram): it drives the bus lanes, takes the bus paths.</summary>
     private static bool OnBusLanes(Vehicle car) => car.Bus is { Tram: false };
+    private static readonly bool LogBusCrossings = CmdArgs.Has("--arrowcheck-brt");
+    private static bool OnBusPath(List<(LaneEdge Edge, bool Forward)> legs, int leg)
+    {
+        for (int k = leg; k < legs.Count; k++) if (legs[k].Edge.Path is not null) return legs[k].Edge.BusOnly;
+        return false;
+    }
 
     /// <summary>
     /// A car moved onto another edge: onto a junction path (#818 phase 5) or off one, its line carries over (a path has no lane

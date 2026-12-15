@@ -43,6 +43,8 @@ public sealed partial class ErrandDialog : CanvasLayer
     /// <summary>The dialogue is open (checks).</summary>
     public bool IsOpen => _root.Visible;
     public Giver? Giver => _giver;
+    /// <summary>Who is talking (#2344): drawn as the dialogue opens, what a model is told of it (#2345); the lines are still <see cref="ErrandLines"/>.</summary>
+    public Npc.NpcSheet? Sheet { get; private set; }
     /// <summary>The choices' texts now (checks, screenshots).</summary>
     public IEnumerable<string> Choices => _choices.Select(b => b.Text);
     public string Status => _status.Text;
@@ -94,6 +96,7 @@ public sealed partial class ErrandDialog : CanvasLayer
     public void Open(Giver giver)
     {
         _giver = giver;
+        Sheet = Npc.NpcPeople.Of(giver);
         _index = 0;
         _info = false;
         _statusText = "";
@@ -106,7 +109,7 @@ public sealed partial class ErrandDialog : CanvasLayer
         }
         Rebuild();
         ErrandSounds.Play(this, ErrandSounds.Greeting);
-        GD.Print($"[errands] talking to {giver.Id}");
+        GD.Print($"[errands] talking to {giver.Id}: {Sheet.Name}, {Sheet.Age}, {Sheet.Job}");
     }
 
     public void Close()

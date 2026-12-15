@@ -237,6 +237,19 @@ else if (ArgValue("--design") is { } designFile)
         int.Parse(ArgValue("--block-size") ?? "6", CultureInfo.InvariantCulture),
         newJunctions: ArgValue("--junctions") != "old", writeJunctions: ArgValue("--junctions") is null or "write", Console.WriteLine);
 }
+else if (ArgValue("--extract-place") is { } placeName)
+{
+    // #2324: a real place's fixture for a test region (PlaceFixture)
+    var range = (ArgValue("--tiles") ?? "").Split(',');
+    var (pe0, pe1) = Range(range[0]);
+    var (pn0, pn1) = Range(range[1]);
+    return UnitSport.Tools.RoadGen.TestRegion.PlaceFixture.Extract(placeName, ArgValue("--chunks") ?? "terrain_chunks", ArgValue("--temp") ?? "terrain_chunks_temp",
+        pe0, pe1, pn0, pn1, int.Parse(ArgValue("--stride") ?? "5", CultureInfo.InvariantCulture), ArgValue("--place-out") ?? placeName + ".place", Console.WriteLine);
+
+    static (int, int) Range(string s) => s.Split('-') is [var a, var b]
+        ? (int.Parse(a, CultureInfo.InvariantCulture), int.Parse(b, CultureInfo.InvariantCulture))
+        : (int.Parse(s, CultureInfo.InvariantCulture), int.Parse(s, CultureInfo.InvariantCulture));
+}
 else if (ArgValue("--test-region") is { } regionDir)
 {
     DebugJunctionArg();

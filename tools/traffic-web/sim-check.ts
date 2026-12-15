@@ -49,6 +49,8 @@ const clock0 = (() => {
 })();
 // --bans N (#2265): fail unless at least N cars routed round one at a timed turn ban in force
 const bansWanted = opt("--bans", 0);
+// --arrows N (#2265): fail unless at least N cars turned on a dark arrow and N on an arrow's green (protected)
+const arrowsWanted = opt("--arrows", 0);
 const stillLimit = opt("--still-limit", 4 * Math.max(60, ...region.signals.map(s => s.cycle)));
 const MODES: Mode[] = [CAR, RIDER, WALKER, TRAM, BUS];
 const name = (m: number) => MODE_NAMES[m];
@@ -202,6 +204,18 @@ console.log(`[sim-check] turns on red (${graph.region.rules?.profile ?? "switzer
     console.log(`[sim-check] timed turn bans (#2265): ${banned} junction lanes under one, from ${days[c.day]} ${String(Math.floor(c.minute / 60)).padStart(2, "0")}:${String(c.minute % 60).padStart(2, "0")}, ${st.timedBanTurns} cars routed round one, ${st.timedBanClosed} set off for another destination while one closed the only way, ${st.timedBanRuns} banned turns taken`);
   if (st.timedBanTurns + st.timedBanClosed < bansWanted) fail(`${st.timedBanTurns + st.timedBanClosed} cars routed round or away from a timed ban (want ${bansWanted})`);
   if (st.timedBanRuns > 0) fail(`${st.timedBanRuns} cars took a turn a timed ban forbade while they had a lawful way`);
+}
+{
+  // #2265: turn arrows: protected on their green (a shared head's arrow, a BRT left's own head), permissive on a dark one
+  const arrowCrossings = (own: boolean) => st.crossings.filter(x => {
+    const gr = graph.signals[x.signal].groups[x.group];
+    return x.mode === CAR && (gr.kind === "leftArrow" || gr.kind === "rightArrow") && !!gr.ownHead === own && x.aspect === "green";
+  }).length;
+  const shared = arrowCrossings(false), own = arrowCrossings(true);
+  if (shared + own + st.darkTurns > 0 || arrowsWanted > 0)
+    console.log(`[sim-check] turn arrows (#2265): ${shared} turns on a shared arrow's green, ${own} on a BRT left's own head, ${st.darkTurns} on a dark arrow (permissive, giving way)`);
+  if (st.darkTurns < arrowsWanted) fail(`${st.darkTurns} turns on a dark arrow (want ${arrowsWanted})`);
+  if (shared + own < arrowsWanted) fail(`${shared + own} turns on an arrow's green (want ${arrowsWanted})`);
 }
 if (st.signedRedTurns > 0) fail(`${st.signedRedTurns} turns on red from an arm signed NO TURN ON RED`);
 if (!(graph.region.rules?.rightTurnOnRed ?? false) && st.redTurns > 0) fail(`${st.redTurns} turns on red under rules without them`);

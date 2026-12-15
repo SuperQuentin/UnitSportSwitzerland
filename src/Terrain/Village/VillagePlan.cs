@@ -113,17 +113,15 @@ public static partial class VillagePlan
     /// The buildings the plan dresses: houses and farm buildings outside towns, churches in villages. The chunk build computes
     /// footprints for these alone (a footprint costs a door search); every other building is only a box to keep clear of.
     /// </summary>
-    public static List<int> Candidates(BuildingTile tile, out VillageSense.Counts counts)
+    public static List<int> Candidates(BuildingTile tile, out SettlementMap map)
     {
-        var centres = new Vector2[tile.Buildings.Count];
-        for (int i = 0; i < centres.Length; i++) centres[i] = Centre(tile.Buildings[i]);
-        counts = new VillageSense.Counts(tile, centres);
+        map = SettlementMap.For(tile, tile.Id);
         var list = new List<int>();
         for (int i = 0; i < tile.Buildings.Count; i++)
         {
             var kind = tile.Buildings[i].Kind;
             if (kind is not (BuildingKind.House or BuildingKind.Agricultural or BuildingKind.Sacral)) continue;
-            var place = VillageSense.Of(counts, centres[i]);
+            var place = VillageSense.Of(map, Centre(tile.Buildings[i]));
             if (place == Settlement.Town || (kind == BuildingKind.Sacral && place != Settlement.Village)) continue;
             list.Add(i);
         }
@@ -136,7 +134,7 @@ public static partial class VillagePlan
         var tile = input.Tile;
         var fps = input.Plots;
         if (tile.Buildings.Count == 0) return items;
-        var candidates = Candidates(tile, out var counts);
+        var candidates = Candidates(tile, out var map);
         var boxes = new BoxIndex(tile, fps);
         var centres = boxes.Centres;
         var roads = new RoadReach(input.Roads);
@@ -145,7 +143,7 @@ public static partial class VillagePlan
         foreach (int i in candidates)
         {
             if (fps[i] is not { } fp || fp.Width <= 0 || fp.Depth <= 0) continue;
-            var place = VillageSense.Of(counts, centres[i]);
+            var place = VillageSense.Of(map, centres[i]);
             if (input.FarmsOnly && tile.Buildings[i].Kind != BuildingKind.Agricultural) continue;
             switch (tile.Buildings[i].Kind)
             {
@@ -157,7 +155,7 @@ public static partial class VillagePlan
         if (!input.FarmsOnly && input.Overhead)
         {
             ctx.Town();
-            ctx.Bridges(counts);
+            ctx.Bridges(map);
         }
         return items;
     }

@@ -11,17 +11,16 @@ namespace UnitSport.Terrain;
 /// <summary>
 /// Street ground detail (#2276) for the model viewer (--models, docs/notes/avatar/model-viewer.md): hand-made tiles
 /// drawn by the game's own <see cref="RoadMeshBuilder"/> and road shader, so what shows is what the tiles get: an old
-/// town's lanes (setts, paved sidewalks, covers and grates; enough lanes that <see cref="StreetGround.OldTownCells"/>
-/// calls the cell old town), a town street (asphalt, covers in its lanes, grates at its kerbs) and a square's paving.
+/// town's lanes (setts, paved sidewalks, covers and grates: an old town's settlement map, S1's class, #2296), a town street (asphalt, covers in its lanes, grates at its kerbs) and a square's paving.
 /// </summary>
 public static class StreetGroundShowcase
 {
     [Showcase("World", "Street ground")]
     private static IEnumerable<(string, Func<Node3D>)> Grounds() =>
     [
-        ("Old town lanes (setts, paved sidewalks)", () => Scene(OldTown())),
-        ("Town street (covers, grates)", () => Scene(TownStreet())),
-        ("Square (paving stones)", () => Scene(Square())),
+        ("Old town lanes (setts, paved sidewalks)", () => Scene(OldTown(), SettlementClass.OldTown)),
+        ("Town street (covers, grates)", () => Scene(TownStreet(), SettlementClass.CityCentre)),
+        ("Square (paving stones)", () => Scene(Square(), SettlementClass.CityCentre)),
     ];
 
     private const float X0 = 450f, Z0 = 450f;
@@ -65,12 +64,12 @@ public static class StreetGroundShowcase
 
     private static RoadTile Tile(params RoadSegment[] segments) => new() { Id = new TileId(0, 0), Segments = [.. segments] };
 
-    private static Node3D Scene(RoadTile tile)
+    private static Node3D Scene(RoadTile tile, SettlementClass place)
     {
         var root = new Node3D();
         var material = StyleKit.Material(MaterialRole.Road);
         FogUniforms.Apply(material);
-        if (RoadMeshBuilder.Build(tile, null, StyleKit.Detail, (_, _) => 0f) is { } data)
+        if (RoadMeshBuilder.Build(tile, null, StyleKit.Detail, (_, _) => 0f, SettlementMap.Uniform(tile.Id, place)) is { } data)
             root.AddChild(new MeshInstance3D { Mesh = ChunkNode.ToArrayMesh(data, material) });
         // the model at the viewer's origin
         foreach (var child in root.GetChildren().OfType<Node3D>()) child.Position = new Vector3(-X0, 0, -Z0);

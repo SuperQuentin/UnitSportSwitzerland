@@ -10,6 +10,8 @@ export interface Junction { name: string; at: [number, number]; signal: number }
 
 export interface Group {
   kind: string; arm: number; moves: number; half: string; qualifies: number; tramSide: number;
+  /** #2246: a BRT left's protected-only arrow on a 3-section head of its own (never dark); absent otherwise */
+  ownHead?: boolean;
   /** [aspect, from, to] over one cycle, in order and without gaps (floats as written: Math.fround gives the plan's own value) */
   intervals: [Aspect, number, number][];
   /** [approach, lane] pairs, junction path and conflict line indices this group controls */

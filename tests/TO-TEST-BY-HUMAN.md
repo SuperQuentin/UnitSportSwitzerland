@@ -7,6 +7,56 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Street dwellers (PR [#2319](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2319), [#2318](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2318))
+
+In a window, Cartoon, summer (`--date 2027-07-15 --occasion none`), walkers at their default:
+- [ ] Lausanne's centre at 12:30 (`--at 2538130,1152630 --time 12.5`) → people on some benches, waiting at stops, looking in shop windows, a pair chatting here and there; nobody pops in or out while you look
+- [ ] The same at 18:15 and at 03:00 → busier stops at 18:15; nobody at 03:00
+- [ ] A village (Jussy, `--at 2509685,1121198`) → a person on a bench or at the stop now and then, no crowd at the shop windows
+- [ ] Sit-on-bench look: the figure sits on the slats, not in the air or through them; a stop's seated waiters on the shelter bench
+- [ ] A phone (Low, walkers 20) → a few; frame rate as before
+
+## Held faces and their head effects ([#2168](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2168), PR [#2172](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2172))
+
+A windowed client, Cartoon (then `/style ps1`), on foot, third person; for the last two a second client.
+- [ ] Hold B, page with the mouse wheel past the four emote pages → five "Faces" pages (ring dots), each slot that expression on a big-eyed face in your skin and eye colour, blinking now and then; the names readable
+- [ ] Pick a dance, then a face on a Faces page → the dance goes on, the face changes, its effect shows over the head (e.g. Proud: sparkles); opening the wheel again lands on that Faces page; after about 6 s it eases back to no face by itself (the effect fading with it), still dancing; picking it again restarts it; "No face" (top of the first) clears it at once
+- [ ] Same with a pad: D-pad up held, D-pad left / right pages, right stick aims, let go → as with the mouse; from the quick menu (latched) A picks a face
+- [ ] In VR: hold the right stick up, aim with the right hand, page → a face is held; in one's own eye view nothing floats over the head, a second player sees the effect
+- [ ] A second client looks at you from 5, 15 and 35 m while you hold Shocked, In love, Sleepy → the face and its effect read at 5 m, are still recognisable at 15 m, and are gone past 30 m; nothing in the way of the name tag
+- [ ] Get hit (a snowball) and knocked out while holding a face → the grimace for a moment, the crossed eyes and stars while down, then the held face again
+
+## Fursuit builder ([#2179](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2179), [#2178](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2178))
+
+Character menu (P on foot, or Character on the title), Fursuit tab; headless checks saw the replication and the page's screenshots, not the hands-on feel.
+- [ ] Pad: D-pad reaches every row, tabs included, down to Share; left/right on a slider steps it; A opens a dropdown, B closes it; the focus outline is always visible and the page scrolls to follow it. Add a paint layer, move it up and down, remove it, all by pad.
+- [ ] Sliders by mouse: drag a colour or tune slider → the preview recolours or stays put while dragging, and the figure in the world changes only on release; no hitch on a tune slider.
+- [ ] VR menu panel: the laser reaches every control; are the HSV sliders, swatches (26 px) and layer buttons big enough to hit? A slider drag works with the ray.
+- [ ] Copy → paste into a chat or file and back with Paste → the same suit; a junk clipboard says "That is not a suit code" and changes nothing. Typing a code in the field and Enter loads it.
+- [ ] Save as a name, restart the game → it is in the list; Load puts it on; Delete asks first. Damage `user://fursuits.json` by hand → the menu opens, the list is empty and `fursuits.json.bak` is there.
+- [ ] Online with two players: wear a suit, the other sees it (also on a bike or a seat); change a colour → they see it within a moment; Wear suit off → plain figure.
+- [ ] Bots (`/bot add` a dozen) → about one in ten wears a suit.
+- [ ] Phone out in a suit with a big head and ears (third person and first person; folded, then open) → the phone is not hidden by your own head (the paws are off the hands, see the next lines). Try the Toonie dog and a tall-eared suit.
+- [ ] Phone out in a suit (folded, open, tapping the screen) → the paws come off in about a quarter of a second and hang below the wrists from a short strap, a little outside; your own bare hands hold the phone, no paw through it. Put it away → the paws swing back on, no bare finger showing out of a closed paw. Judge how the hanging paw looks and moves (it does not swing on its own), in third and first person, and on a friend's suit online (their paws come off when their phone is out). VR hands are not covered: the owner's VR phone is in the real hand.
+- [ ] Camera app, Selfie in a suit → a telescoping stick comes out of your hand, slides out segment by segment (about half a second) while the phone travels to its tip, which looks back at you; the selfie shows the whole head and ears, never the phone. Leave the selfie (F, Esc, put away) → the stick slides in and vanishes, the phone returns to the hand. A friend online sees the same stick on your suit. Say whether the stick's length and the lens distance feel right with the biggest heads, and how it looks from the side. A plain (no suit) figure's selfie is unchanged.
+- [ ] Stand still in a suit (and look at a friend's suit online) → the tail sways slowly all the time, each suit a little differently; sit in a car, truck, bus, bike, moto, kart, chairlift, airliner seat → the tail is tucked up and short, never through the seat, door or floor.
+- [ ] A suit with big ears in a low car, a cockpit and under a bus roof → head and ears (seated they are about 20% shorter) clear the roof or canopy; none pokes out through it. Say which vehicles still poke.
+- [ ] Digitigrade suit in jeans, shorts, thigh-highs, knee socks, combat boots, cargo pants → the garment follows the bent leg, with no fur through it, side-on and from behind.
+- [ ] The Swiss presets (Bernese, St. Bernard, Alpine ibex, Chamois, Alpine marmot, Lynx, Golden eagle, Bern bear) in the Preset dropdown → each reads as its animal and is cute; the ibex horns are big and ridged, swept back, and do not poke through a hat.
+- [ ] Open the phone (any app but Camera) in a suit, mouse and desktop only → the lens swings round and down to a low angle looking up at the face, the head and eyes look down at the phone, both eyes show its screen reflected (text reads the right way round, bright, big), and the world stays visible behind (no black). Is the swing's feel right, its speed and ease, in and out? Is the reflection readable on your real screen at 1080p and 1440p, on a laptop?
+- [ ] In that view, the mouse: click Contacts, Map and a list row on the near eye's reflection (the eye on the left of the picture); scroll a list by dragging; a click outside the eye does nothing. Keyboard (arrows, Enter, Esc) and pad (D-pad, A, B) as without a suit. Does the cursor feel off against the warp near the eye's rim? Travel from the Map in a suit → the "Travelling" screen shows in the eyes, the jump runs once, the phone folds at the new place.
+- [ ] Others' view online: a friend in a suit opens the phone → you see a soft glint of the default wallpaper's colours in their eyes and nothing more; it fades when they fold it.
+- [ ] A selfie in a suit (Camera app, F) → the arm goes out straighter, the phone further, and the whole head with its ears (the Toonie dog, an ibex, a tall-eared suit) is in the selfie; without a suit it is as it was.
+
+## Sidewalk clutter (PR [#2298](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2298), [#2297](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2297))
+
+In a window, Cartoon, summer day (`--date 2027-07-15 --time 11 --occasion none`):
+- [ ] Walk Lausanne's centre (`--at 2538130,1152630`) → benches, green or grey bins, bike racks with a bike or two, poster columns, cabinets and post boxes on the wider sidewalks; nothing blocks a door, a crossing or a stop
+- [ ] Walk Geneva's Vieille-Ville (`--at 2500300,1117350`) → nothing on the narrow lanes; benches, bins and planters on the squares; bollards either side of each zebra
+- [ ] A village (Jussy, `--at 2509685,1121198`) → a bench, a bin, a cabinet or a Robidog here and there, no city pieces
+- [ ] Walk and drive a car into a bench, a bollard and a poster column → they stop you, on a server too; a Robidog and a post box let you brush past
+- [ ] A Quest or a phone (Very low) → no clutter drawn, frame rate unchanged; Low → it fades out at about 140 m
+
 ## Street trees (PR [#2290](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2290), [#2289](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2289), Street life S5)
 
 In a window, Cartoon, on the western region (`--chunks D:/UnitSportSwitzerland/terrain_chunks`), `--date 2027-07-15`, your own settings.
@@ -42,7 +92,7 @@ In a window, Cartoon, summer day (`--date 2027-07-15 --time 13`), on the Swiss t
 - [ ] `/time set 20:30` on the same street → sign words and the pharmacy's green cross glow; nothing flickers or z-fights on the sign band.
 - [ ] A Quest or phone in Geneva's old town → the same fronts, frame time steady (signs are one atlas and two meshes a tile).
 - [ ] Balconies (S3) on a block with a shop unit → none hangs over a shop's sign or awning.
-- [ ] Known, older than this PR: on a sloped town street (Lausanne `--frame flat --at 2538862,1152561`, Ovronnaz `--at 2584320,1110317`) the pavement can run above a building's base, its ground floor (shop fronts included) sunk in a dark band below the walk, the same with `--no-streetshops` → note whether it reads as a bug in play; doors settle on the terrain grid, not the pavement (`terrain/ground-contact`). Also on a flat Geneva street (`--frame flat --at 2500084,1118425`): block #19's whole ground floor with 9 shop units is under the pavement. Tracked in [#2271](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2271).
+- [ ] #2271 ground floors lifted to the street: on a flat Geneva street (`--frame flat --at 2500084,1118425`), block #19's ground floor shows its shop fronts and doors at pavement level, with no band sunk under the walk; walk along it and through a door (the shop interior's floor should meet the sill). On a sloped street (Lausanne `--frame flat --at 2538862,1152561`, Ovronnaz `--at 2584320,1110317`) → note any ground floor still sunk under the pavement or doors floating over it (`terrain/floor-lift`; compare with `--no-floorlift`).
 
 ## Walkers as people (PR [#2254](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2254), [#2253](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2253))
 
@@ -53,6 +103,14 @@ In a window, Cartoon, summer day, your own settings (walkers now on by default):
 - [ ] `/time set 03:00` in the centre → next to nobody; `/time set 17:30` → busy.
 - [ ] Settings → World → Pedestrians at 0 → none; back to 60 → they come back. An old settings file that had 0 by the old default shows 60 once.
 - [ ] A Quest or a phone in a centre → a few walkers, frame rate as before.
+
+## London's downtown towers (PR [#2329](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2329), [#2328](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2328))
+
+In a window, Cartoon, summer day, on London's leaves as for the houses below, `--at 42.984,-81.249 --date 2027-07-15 --time 14`.
+- [ ] Fly up and back from downtown to 2-3 km → the towers keep their look: glass blue, grey, green or bronze, brick and pale-to-buff precast; floors turn to stripes, then to an even tone; no white boxes, no shimmer or moire on the far ones.
+- [ ] Near a glass condo → glass walls, a white slab edge at each floor, glass balconies in stacks.
+- [ ] The same at night (`/time set 22:00`) → lit floors near and far.
+- [ ] Back in Geneva → buildings as before, their windows fading at 500-700 m.
 
 ## London's Ontario houses (PR [#2227](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2227), [#2226](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2226))
 
@@ -1923,3 +1981,9 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] At a downtown light, watch a walkers' head through a cycle: white walking person, then the orange hand flashing with the seconds counting down beside it, then the steady hand.
 - [ ] On an older residential street, the wooden poles' lines run pole to pole with no line through a house or across the street; walking or driving into a pole, a light or a hydrant stops you.
 - [ ] A corner's green name blades read the real street names from both sides.
+
+## News service for NPCs ([#2358](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2358), [#2347](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2347))
+
+- [ ] Restart the host once → `tmux ls` has `unitsport-news` again and `/news/index.json` on the site has a new date (deployed Dec 15 2026 with `tools/deploy-linux.sh --news`)
+- [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
+- [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions

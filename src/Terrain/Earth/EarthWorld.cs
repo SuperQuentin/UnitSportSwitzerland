@@ -305,6 +305,22 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     /// <summary>Nothing loading, waiting to be added, or building collision.</summary>
     public bool Idle => _loading.Count == 0 && _ready.IsEmpty && !_patches.Busy && !_patches.HasReady && _raising.Count == 0;
 
+    /// <summary>
+    /// Whether ground is still to come under a world point (#2365): the leaf there is one the world holds or fills, and it
+    /// has not been loaded yet. <see cref="Idle"/> alone reads idle right after a jump, before the stream has asked for the
+    /// new place's leaves (it plans every 0.2 s) or between two of them, and a spawn trusting it gave up 4 km over London.
+    /// False off the Earth and where no leaf will come (past the data with the fill off). Main thread.
+    /// </summary>
+    public bool AwaitsGround(Vector3 worldPos)
+    {
+        if (Origin.Body != Core.BodyId.Earth) return false;
+        var key = CubeKey.FromEcef(Origin.ToEcef(worldPos), LeafFrames.LeafLevel);
+        if (_near.ContainsKey(key)) return false;
+        // the fill's domain grows to a focus in Plan; a spawn's point is one before Plan has seen it
+        Leaves.Reach(key);
+        return Leaves.Has(key);
+    }
+
     /// <summary>What the world is busy with, for a log line when something waited on <see cref="Idle"/> too long.</summary>
     public string Status => $"{_loading.Count} leaves loading ({_cancelled.Count} skipped), {_ready.Count} to add, {_near.Count} loaded, "
         + $"{_anchors.Count} anchors, collision {(_patches.Busy ? "busy" : "idle")}, {_raising.Count} patches standing up";

@@ -89,5 +89,5 @@ Kemono: fox, cat, bunny, bear. Toonie: dog, dragon, raccoon. Semi-real: wolf, ho
 ## Slices (one draft PR, commits pushed as they land; Sonnet subagents per slice)
 1. FursuitCode + tests, HumanPalette/FigureLook plumbing, head types + body/legs, model viewer.
 2. Species parts (ears, muzzles, tails with bones, tufts, paws) + region tags + paint-layer shader + presets.
-3. Builder UI + save/load/share code + replication + rides + bots + net check.
+3. Builder UI + save/load/share code + replication + rides + bots + net check. **Done Dec 7 2026** (note `avatar/fursuits`).
 4. PS1/Realistic pass, notes (`avatar/fursuits`), `tests/TO-TEST-BY-HUMAN.md` (pad, VR), PR record.

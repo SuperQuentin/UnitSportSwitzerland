@@ -106,7 +106,7 @@ public static partial class VillagePlan
         }
 
         /// <summary>Flagpoles on the parapets of a town's bridges, staggered either side every <see cref="BridgePoleGap"/> m.</summary>
-        public void Bridges(VillageSense.Counts counts)
+        public void Bridges(SettlementMap map)
         {
             if (input.Roads == null) return;
             int poles = 0;
@@ -131,7 +131,7 @@ public static partial class VillagePlan
                 near.Clear();
                 for (int d = 0; d < decks.Count; d++)
                     if (!ReferenceEquals(decks[d], seg) && boxes[d].Intersects(own)) near.Add(decks[d]);
-                var place = VillageSense.Of(counts, mid);
+                var place = VillageSense.Of(map, mid);
                 // S10's count reads a city's dense blocks as a village; the doors' places (S7's stand-in) know a town's streets
                 if (place != Settlement.Town && input.Fronts.Any(f => f.Place >= TownPlace.Quarter && f.At.DistanceSquaredTo(mid) < BridgeTownR * BridgeTownR))
                     place = Settlement.Town;
