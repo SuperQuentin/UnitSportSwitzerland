@@ -44,8 +44,8 @@ walked surface within 10 cm. What looked buried was the facade.
   a stoop closing what is left: each unit on its own step, as old Lausanne's and Lutry's shops are.
   - Its front (`UnitGlassTop`): the glass reaches up to the ground storey's ceiling, over that storey's windows,
     until the unit has stepped so far (`StepUnderWindows`, 2.15 m) that a standard front's fascia stays under the
-    ground storey's window sills (`GroundWindowSill` 0.9 m); then a standard front, the plinth above it. A sill raised up
-    the hill keeps its glass under the same ceiling.
+    ground storey's window sills (`GroundWindowSill` 0.9 m); then a standard front, the plinth above it. A unit on the
+    floor or raised up the hill keeps the floor's glass, as before.
   - `DoorOnWall` reads the wall at least 0.3 m over the solid's base, so a door stepped into the footing counts.
   - Inside nothing changes: every entrance is level 0 in the interior's own space and the portal joins it to its sill,
     so a unit's floor is its door's sill, each unit on its level, its links to its neighbours flat.
