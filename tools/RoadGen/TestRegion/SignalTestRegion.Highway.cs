@@ -16,8 +16,11 @@ public static partial class SignalTestRegion
 {
     /// <summary>The parclo's centre: the street crosses the motorway (centreline E <see cref="GantryE"/>) here, on a bridge.</summary>
     public const double ParcloE = GantryE, ParcloN = 1319300;
-    /// <summary>The parclo's two terminals (the street's only lights) and where its right-turn entrances leave the street, m from the axis.</summary>
-    public const double TerminalX = 150, RightTurnX = 280;
+    /// <summary>
+    /// The parclo's two terminals (the street's only lights: the exit's T), where its loops leave the street (free, before the
+    /// terminal from the bridge) and where its right-turn entrances do (free, before the terminal from outside), m from the axis.
+    /// </summary>
+    public const double TerminalX = 200, LoopX = 95, RightTurnX = 300;
     /// <summary>Perly's south-west km tile here, and the real one it comes from (the place moves by whole km: tiles keep their coordinates).</summary>
     public const int PerlyTileE = 2910, PerlyTileN = 1316, PerlyRealE = 2496, PerlyRealN = 1112;
     /// <summary>Where the A1 leaves Perly east (real LV95): its two carriageways' ends on the place's edge, out-bound and in-bound, and its heading in.</summary>
@@ -71,18 +74,19 @@ public static partial class SignalTestRegion
 
     /// <summary>
     /// 25. The highway test network (#2324). The motorway (two carriageways, TLM richtungsgetrennt, drawn in their traffic's
-    /// direction) from the gantries' stub south; a parclo A4 with a 2+2 cantonal street: two lit terminals, each a T where the exit
-    /// arrives (left and right) and the loop leaves (the right turn of the street's traffic from the motorway side, its left onto the
-    /// motorway: Ontario's A4 takes no left turn at the terminal); the other right turns leave the street before the terminals on
-    /// their own free-flowing diagonals. The street on a bridge over the motorway, its approaches and the ramps' ends on
-    /// embankments; then the curve into Perly, the carriageways closing from the stub's 24 m to Perly's 2 m.
+    /// direction) from the gantries' stub south; a parclo A4 with a 2+2 cantonal street (#2372): only the exits meet lights, each
+    /// arriving at its terminal's T (left and right). Everything leaving the street is free-flowing and leaves it before the
+    /// terminal: the loop (the street's left onto the motorway) as a right turn between the bridge and the terminal, round 270
+    /// degrees and under the deck; the diagonal right-turn entrance further out. The street on a bridge over the motorway, its
+    /// approaches and the ramps' ends on embankments; then the curve into Perly, the carriageways closing from the stub's 24 m to
+    /// Perly's 2 m.
     /// </summary>
     private static void Highway(List<DesignRoad> lines, List<Junction> junctions)
     {
         // the carriageways drawn as swissTLM3D draws them, 2.3 m apart (the cross-section planner spreads them to their median), but
         // the gantry stub's 24 m, met over the first 150 m
         const double ce = ParcloE, cn = ParcloN, stub = 12, half = CrossSectionPlanner.TlmHalfSeparation, rise = ParcloRise;
-        const double tx = TerminalX, rx = RightTurnX, loopMerge = 160;
+        const double tx = TerminalX, lx = LoopX, rx = RightTurnX, loopMerge = 160;
         const string Motorway = "Autobahn", Hls = "Hochleistungsstrasse", Bund = "Bund";
         (double E, double N) P(double x, double y) => (ce + x, cn + y);
 
@@ -150,13 +154,16 @@ public static partial class SignalTestRegion
         DesignStretch Four(double length) => Row(0, length, Lanes: "4");
         lines.Add(Line("PSW", "10m Strasse", "Durchgangsstrasse", "Kanton", [P(-foot - 320, 0), P(-foot, 0), P(-level, 0), P(-rx, 0)], "primary",
             Rows: [Four(foot + 320 - rx)], Rise: [0, 0, rise, rise]));
+        // the terminals take no turn of the street's: through and through, both ways
         Street("PS1", -rx, -tx, null, Row(0, rx - tx, Lanes: "4", LanesFwd: "2", LanesBwd: "2", TurnFwd: "through|through"));
-        // toward the west terminal westbound: the right lane into the loop as well
-        Street("PS2", -tx, -50, null, Row(0, tx - 50, Lanes: "4", LanesFwd: "2", LanesBwd: "2", TurnBwd: "through;right|through"));
+        Street("PS2", -tx, -lx, null, Row(0, tx - lx, Lanes: "4", LanesFwd: "2", LanesBwd: "2", TurnBwd: "through|through"));
+        // toward the west loop westbound: the right lane into it as well
+        Street("PS3", -lx, -50, null, Row(0, lx - 50, Lanes: "4", LanesFwd: "2", LanesBwd: "2", TurnBwd: "through;right|through"));
         Street("PSB", -50, 50, "Bruecke", Four(100));
-        // toward the east terminal eastbound: likewise
-        Street("PS3", 50, tx, null, Row(0, tx - 50, Lanes: "4", LanesFwd: "2", LanesBwd: "2", TurnFwd: "through|through;right"));
-        Street("PS4", tx, rx, null, Row(0, rx - tx, Lanes: "4", LanesFwd: "2", LanesBwd: "2", TurnBwd: "through|through"));
+        // toward the east loop eastbound: likewise
+        Street("PS4", 50, lx, null, Row(0, lx - 50, Lanes: "4", LanesFwd: "2", LanesBwd: "2", TurnFwd: "through|through;right"));
+        Street("PS5", lx, tx, null, Row(0, tx - lx, Lanes: "4", LanesFwd: "2", LanesBwd: "2", TurnFwd: "through|through"));
+        Street("PS6", tx, rx, null, Row(0, rx - tx, Lanes: "4", LanesFwd: "2", LanesBwd: "2", TurnBwd: "through|through"));
         lines.Add(Line("PSE", "10m Strasse", "Durchgangsstrasse", "Kanton", [P(rx, 0), P(level, 0), P(foot, 0), P(foot + 320, 0)], "primary",
             Rows: [Four(foot + 320 - rx)], Rise: [rise, rise, 0, 0]));
 
@@ -179,19 +186,26 @@ public static partial class SignalTestRegion
         }
         (double X, double Y)[] Turned(IEnumerable<(double X, double Y)> pts) => [.. pts.Select(p => (-p.X, -p.Y))];   // half round
         // SE quadrant, east terminal's stem: the northbound exit from its node 500 m south (swissTLM3D's node is the physical nose,
-        // the ramp already 10-15 degrees off there) up outside the loop to the terminal
-        (double X, double Y)[] exitSE = [(half, -500), (12, -450), (28, -400), (55, -330), (105, -240), (150, -160), (162, -90), (158, -35), (tx, 0)];
-        // the loop: from the terminal south, right round a 50 m radius to head north 45 m from the axis, under the deck, closing on
-        // the northbound carriageway past the street; graded to the motorway's level at the arc's end
-        var loopSE = new List<(double X, double Y)> { (tx, 0), (tx - 5, -40) };
-        double lc = tx - 55;
-        for (int i = 1; i <= 18; i++)
+        // the ramp already 10-15 degrees off there) up outside the loop to the terminal, the only arm there with a turn
+        (double X, double Y)[] exitSE = [(half, -500), (12, -450), (28, -400), (55, -330), (110, -250), (165, -175), (198, -100), (206, -45), (tx, 0)];
+        // the loop: the eastbound street's right turn off it at lx (free, before the terminal), a 45 m radius south onto a 50 m
+        // ring, round it clockwise to head north 40 m from the axis, under the deck, closing on the northbound carriageway past the
+        // street; graded to the motorway's level at the ring's end
+        const double slipR = 45, ringR = 50, ringCx = lx - 5, ringCy = -80;
+        var loopSE = new List<(double X, double Y)>();
+        for (int i = 0; i <= 6; i++)
         {
-            double a = Math.PI * i / 18;   // centre (lc, -40), clockwise from its east point
-            loopSE.Add((lc + 50 * Math.Cos(a), -40 - 50 * Math.Sin(a)));
+            double a = Math.PI / 2 * i / 6;   // centre (lx, -slipR): from heading east to heading south
+            loopSE.Add((lx + slipR * Math.Sin(a), -slipR + slipR * Math.Cos(a)));
         }
-        loopSE.AddRange([(lc - 52, 0), (lc - 58, 40), (22, 80), (10, 120), (half, loopMerge)]);
-        double loopGraded = 40 + Math.PI * 50;
+        for (int i = 0; i <= 18; i++)
+        {
+            double a = Math.PI * i / 18;      // centre (ringCx, ringCy), clockwise from its east point through its south one
+            var p = (ringCx + ringR * Math.Cos(a), ringCy - ringR * Math.Sin(a));
+            if (i > 0 || Dist(P(p.Item1, p.Item2), P(loopSE[^1].X, loopSE[^1].Y)) > 1) loopSE.Add(p);
+        }
+        loopSE.AddRange([(ringCx - ringR - 1, -35), (ringCx - ringR - 3, 0), (30, 40), (22, 80), (10, 120), (half, loopMerge)]);
+        double loopGraded = slipR * Math.PI / 2 + Math.Abs(ringCy + slipR) + Math.PI * ringR;
         // NE: the westbound street's right turn north, leaving it east of the terminal, onto the northbound carriageway
         (double X, double Y)[] rightNE = [(rx, 0), (rx - 15, 40), (rx - 55, 120), (160, 220), (90, 320), (40, 400), (12, 450), (half, 500)];
         Ramp("XSE", "Ausfahrt", exitSE, exit: true);
@@ -203,10 +217,10 @@ public static partial class SignalTestRegion
         Ramp("LNW", "Einfahrt", Turned(loopSE), exit: false, graded: loopGraded);
         Ramp("ESW", "Einfahrt", Turned(rightNE), exit: false);
 
-        // the terminals at lights: T's of the street and the stem (the exit in, the loop out)
+        // the terminals at lights: T's of the street and the exit
         static Dictionary<string, string?> Open() => new() { ["W"] = null, ["E"] = null, ["S"] = null, ["N"] = null };
-        junctions.Add(new Junction("J25-parclo-east", ce + tx, cn, "a parclo A4's east terminal: a T, the northbound exit in (left and right), the loop out, on a 2+2 street on an embankment", Open()));
-        junctions.Add(new Junction("J26-parclo-west", ce - tx, cn, "the parclo's west terminal: the southbound exit in, the loop out", Open()));
+        junctions.Add(new Junction("J25-parclo-east", ce + tx, cn, "a parclo A4's east terminal: a T, the northbound exit in (left and right), on a 2+2 street on an embankment; the loop and the right turn leave the street before it, free", Open()));
+        junctions.Add(new Junction("J26-parclo-west", ce - tx, cn, "the parclo's west terminal: the southbound exit in (left and right)", Open()));
     }
 
     // ---- Perly (#2324): the place moved here by whole km, lifted onto the region's ground -------------------------------------
