@@ -96,3 +96,7 @@ Replaced the #394 face atlas (16×16 pixel faces drawn from text). Plan: `docs/p
   is part of its vehicle's mesh, with no face uniforms of its own, so nothing shows there. Over the head: `head-fx`.
 - Check: `--avatars 2 <png> --bodies expressions3|expressions4 --view 180` (all 41, big eyes; `5|6` small
   eyes; `expressions|expressions2` keep the 15 from before); `--resolution 2400x1350` before `--` for detail.
+- **Fursuit eyes and expressions (#2178 x #2168)**: kemono round and toon pie eyes are huge, so an expression grows
+  them a tenth at most (`face_eye_grow`, shared with the phone reflection `face_phone_px`, which also skips eyes
+  drawn as something else), and the lid cap stops over their own catchlights. Model viewer: Fursuits / Expression.
+  Toon pie eyes under a lid cut (Sad, Smug, Sleepy) read busier than the others.
