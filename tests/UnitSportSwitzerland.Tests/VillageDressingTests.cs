@@ -7,7 +7,7 @@ using Settlement = UnitSport.Terrain.Village.Settlement;   // S1 has Terrain.For
 namespace UnitSport.Tests;
 
 /// <summary>
-/// Village dressing (#2267, Street life S10): the settlement stand-in, the region, and the plan on a made-up village street: fences
+/// Village dressing (#2267, Street life S10): the settlement (a vote of S1's classes, #2285), the region, and the plan on a made-up village street: fences
 /// along the street with a gate at each door, none where a house stands at the street, nothing in a town, the church's fountain and
 /// linden, the same plan every time, and which pieces collide.
 /// </summary>
@@ -16,13 +16,13 @@ public sealed class VillageDressingTests
     private static readonly TileId Tile = new(2550, 1160);
 
     /// <summary>A 10 x 8 m house with its middle at (x, z) and its door on the +Z side (toward a street south of it).</summary>
-    private static (Building B, Plot Fp) House(int index, float x, float z, BuildingKind kind = BuildingKind.House, float w = 10, float d = 8)
+    private static (Building B, Plot Fp) House(int index, float x, float z, BuildingKind kind = BuildingKind.House, float w = 10, float d = 8, float h = 8)
     {
         float x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2;
         var b = new Building
         {
-            Kind = kind, MinY = 0, MaxY = 8,
-            Triangles = [x0, 8, z0, x1, 8, z0, x1, 8, z1, x0, 8, z0, x1, 8, z1, x0, 8, z1],
+            Kind = kind, MinY = 0, MaxY = h,
+            Triangles = [x0, h, z0, x1, h, z0, x1, h, z1, x0, h, z0, x1, h, z1, x0, h, z1],
         };
         // AxisV, the back, is away from the door: AxisU = (-1, 0) makes it -Z
         var fp = new Plot(new Vector2(x, z), new Vector2(-1, 0), w, d, new Vector3(x, 0, z1), new Vector3(0, 0, 1), 1.0f);
@@ -96,38 +96,60 @@ public sealed class VillageDressingTests
     [Fact]
     public void ATownIsLeftAlone()
     {
-        // a block of 30 x 30 houses 12 m apart is a town by count
+        // houses among four-storey blocks of flats 26 m apart: S1 classes it a city centre, so the dressing lays nothing
         var list = new List<(Building, Plot)>();
-        for (int i = 0; i < 30; i++)
-            for (int j = 0; j < 30; j++)
-                list.Add(House(list.Count, 300 + i * 14, 300 + j * 14, w: 8, d: 6));
+        for (int i = 0; i < 16; i++)
+            for (int j = 0; j < 16; j++)
+            {
+                bool flats = (i + j) % 4 != 0;
+                list.Add(House(list.Count, 300 + i * 26, 300 + j * 26, flats ? BuildingKind.Apartment : BuildingKind.House, w: 20, d: 14, h: flats ? 16 : 8));
+            }
         var input = Input(list, Street(500));
-        Assert.Equal(Settlement.Town, VillageSense.Of(new VillageSense.Counts(input.Tile, list.Select(h => h.Item2.Center).ToList()), new Vector2(500, 500)));
+        Assert.Equal(Settlement.Town, VillageSense.Of(SettlementMap.For(input.Tile, Tile), new Vector2(500, 500)));
         Assert.Empty(VillagePlan.Plan(input));
     }
 
     [Fact]
-    public void AFewHousesAreOpenCountryAndTwelveAVillage()
+    public void TheSettlementIsAVoteOfS1sClasses()
     {
-        var tile = new BuildingTile { Id = Tile, Buildings = Row().Select(h => h.B).ToList() };
-        var counts = new VillageSense.Counts(tile, Row().Select(h => h.Fp.Center).ToList());
-        Assert.Equal(Settlement.Village, VillageSense.Of(counts, new Vector2(400, 485)));
-        var three = new BuildingTile { Id = Tile, Buildings = Row().Take(3).Select(h => h.B).ToList() };
-        Assert.Equal(Settlement.Open, VillageSense.Of(new VillageSense.Counts(three, Row().Take(3).Select(h => h.Fp.Center).ToList()), new Vector2(320, 485)));
+        var at = new Vector2(500, 500);
+        Assert.Equal(Settlement.Town, VillageSense.Of(SettlementMap.Uniform(Tile, SettlementClass.CityResidential), at));
+        Assert.Equal(Settlement.Town, VillageSense.Of(SettlementMap.Uniform(Tile, SettlementClass.OldTown), at));
+        // a suburb's villas have the gardens and fences: dressed as a village
+        Assert.Equal(Settlement.Village, VillageSense.Of(SettlementMap.Uniform(Tile, SettlementClass.Suburb), at));
+        Assert.Equal(Settlement.Village, VillageSense.Of(SettlementMap.Uniform(Tile, SettlementClass.MountainVillage), at));
+        Assert.Equal(Settlement.Open, VillageSense.Of(SettlementMap.Uniform(Tile, SettlementClass.Hamlet), at));
+        Assert.Equal(Settlement.Open, VillageSense.Of(SettlementMap.Uniform(Tile, SettlementClass.OpenCountry), at));
+
+        // a village with a block of flats in it (two residential cells) stays a village round it
+        var cells = new SettlementClass[SettlementMap.Side * SettlementMap.Side];
+        Array.Fill(cells, SettlementClass.Village);
+        cells[20 * SettlementMap.Side + 20] = cells[20 * SettlementMap.Side + 21] = SettlementClass.CityResidential;
+        Assert.Equal(Settlement.Village, VillageSense.Of(SettlementMap.FromCells(Tile, cells), new Vector2(20 * 25 + 12, 20 * 25 + 12)));
+
+        // a house in a hamlet-classed cell at a village's edge is still the village's: no flip house by house
+        Array.Fill(cells, SettlementClass.OpenCountry);
+        for (int r = 10; r < 30; r++)
+            for (int c = 10; c < 20; c++) cells[r * SettlementMap.Side + c] = SettlementClass.Village;
+        for (int r = 10; r < 30; r++) cells[r * SettlementMap.Side + 20] = SettlementClass.Hamlet;
+        Assert.Equal(Settlement.Village, VillageSense.Of(SettlementMap.FromCells(Tile, cells), new Vector2(20 * 25 + 12, 15 * 25 + 12)));
     }
 
     [Fact]
     public void AVillageChurchGetsAFountainAndALinden()
     {
-        var houses = Row();
-        // the church north of the street at x 700, its door 16 m from the street's edge: room for a square
-        houses.Add(House(houses.Count, 700, 470, BuildingKind.Sacral, w: 12, d: 20));
+        // a longer village street (twenty houses), the church in its middle at x 500 north of the street, its door 16 m from the
+        // street's edge: room for a square
+        var houses = new List<(Building B, Plot Fp)>();
+        for (int i = 0; i < 21; i++)
+            if (i is < 9 or > 11) houses.Add(House(houses.Count, 300 + i * 20, 485));
+        houses.Add(House(houses.Count, 500, 470, BuildingKind.Sacral, w: 12, d: 20));
         var items = VillagePlan.Plan(Input(houses, Street(500)));
         var fountain = Assert.Single(items, i => i.Kind == DressKind.Fountain);
         Assert.Single(items, i => i.Kind == DressKind.Linden);
         // in front of the door, clear of the carriageway (edge at z 497)
         Assert.InRange(fountain.At.Y, 485f, 494f);
-        Assert.InRange(fountain.At.X, 690f, 710f);
+        Assert.InRange(fountain.At.X, 490f, 510f);
     }
 
     [Fact]
@@ -188,5 +210,125 @@ public sealed class VillageDressingTests
             Assert.True(g.Indices.Count > 0, $"{k} draws nothing");
             Assert.All(g.Colors, c => Assert.Equal(0f, c.A));
         }
+    }
+
+    // ---- the overhead layer (#2278) ----------------------------------------------------------------------------------------
+
+    /// <summary>Sixty main doors along a street at z 490, facing it, of one use and place, their buildings <paramref name="top"/> m high.</summary>
+    private static List<TownDoor> Doors(TownUse use, TownPlace place, float top) =>
+        Enumerable.Range(0, 60).Select(i => new TownDoor(i, new Vector2(200 + i * 10, 490), new Vector2(0, 1), 0, top, place, use)).ToList();
+
+    private static VillagePlan.VillageInput TownInput(List<TownDoor> fronts, RoadTile roads)
+    {
+        // the buildings are there (their doors name them) but no village plot: only the town pass runs
+        var houses = Enumerable.Range(0, 60).Select(i => House(i, 200 + i * 10, 485, w: 8, d: 8)).ToList();
+        return new VillagePlan.VillageInput(Tile, new BuildingTile { Id = Tile, Buildings = houses.Select(h => h.B).ToList() },
+            houses.Select(_ => (Plot?)null).ToList(), roads, _ => 0f, "BE", DressRegion.Plateau) { Fronts = fronts };
+    }
+
+    [Fact]
+    public void CivicBuildingsInAnOldTownFlyTheSwissCantonalAndCommunalFlags()
+    {
+        var items = VillagePlan.Plan(TownInput(Doors(TownUse.Civic, TownPlace.OldTown, 15f), Street(500)));
+        var flags = items.Where(i => i.Kind == DressKind.FacadeFlag).GroupBy(i => i.Building).ToList();
+        // about four in five fly them, each the three flags side by side over its door
+        Assert.InRange(flags.Count, 36, 58);
+        foreach (var g in flags)
+        {
+            Assert.Equal([VillagePlan.FlagSwiss, VillagePlan.FlagCanton, VillagePlan.FlagCommune], g.Select(f => f.Variant & 0xFF).Order().ToArray());
+            Assert.All(g, f => Assert.Equal(0f, f.Y));
+            var xs = g.Select(f => f.At.X).Order().ToArray();
+            Assert.Equal(VillagePlan.FacadeFlagGap, xs[1] - xs[0], 3);
+        }
+        // a commune's flag is the same on every door of a tile
+        Assert.Single(items.Where(i => (i.Variant & 0xFF) == VillagePlan.FlagCommune).Select(i => i.Variant).Distinct());
+    }
+
+    [Fact]
+    public void LowBuildingsAndOpenCountryFlyNoFacadeFlag()
+    {
+        Assert.DoesNotContain(VillagePlan.Plan(TownInput(Doors(TownUse.Civic, TownPlace.OldTown, 5f), Street(500))), i => i.Kind == DressKind.FacadeFlag);
+        Assert.DoesNotContain(VillagePlan.Plan(TownInput(Doors(TownUse.Civic, TownPlace.Other, 15f), Street(500))), i => i.Kind == DressKind.FacadeFlag);
+        // a quarter's flats fly none; an old town's houses a share of them, one each
+        Assert.DoesNotContain(VillagePlan.Plan(TownInput(Doors(TownUse.Flats, TownPlace.Quarter, 15f), Street(500))), i => i.Kind == DressKind.FacadeFlag);
+        var old = VillagePlan.Plan(TownInput(Doors(TownUse.Flats, TownPlace.OldTown, 15f), Street(500))).Where(i => i.Kind == DressKind.FacadeFlag).ToList();
+        Assert.InRange(old.Count, 8, 30);
+        Assert.Equal(old.Count, old.Select(i => i.Building).Distinct().Count());
+    }
+
+    /// <summary>A 200 m bridge (a 7 m minor road) across the tile at z 500, its deck 20 m up.</summary>
+    private static RoadTile Bridge() => new()
+    {
+        Id = Tile,
+        Segments = [new RoadSegment { Class = RoadClass.Minor, Surface = RoadSurface.Paved, Width = 7f, Flags = RoadFlags.Bridge, Points = [400, 20, 500, 600, 20, 500] }],
+    };
+
+    [Fact]
+    public void ATownsBridgeGetsFlagpolesStaggeredOnItsParapets()
+    {
+        // a town by count round the bridge
+        var list = new List<(Building B, Plot Fp)>();
+        for (int i = 0; i < 30; i++)
+            for (int j = 0; j < 30; j++)
+                list.Add(House(list.Count, 300 + i * 14, 300 + j * 14, w: 8, d: 6));
+        var input = new VillagePlan.VillageInput(Tile, new BuildingTile { Id = Tile, Buildings = list.Select(h => h.B).ToList() },
+            list.Select(_ => (Plot?)null).ToList(), Bridge(), _ => 0f, "GE", DressRegion.Plateau);
+        var poles = VillagePlan.Plan(input).Where(i => i.Kind == DressKind.Flagpole).OrderBy(i => i.At.X).ToList();
+        Assert.InRange(poles.Count, 14, 17);
+        // on the deck, past the carriageway's edge, one side then the other, every half gap
+        Assert.All(poles, p => Assert.Equal(20f, p.Y));
+        Assert.All(poles, p => Assert.InRange(Math.Abs(p.At.Y - 500), 3.5f + 0.3f, 3.5f + 0.4f));
+        for (int k = 1; k < poles.Count; k++)
+        {
+            Assert.NotEqual(Math.Sign(poles[k].At.Y - 500), Math.Sign(poles[k - 1].At.Y - 500));
+            Assert.Equal(VillagePlan.BridgePoleGap / 2, poles[k].At.X - poles[k - 1].At.X, 3);
+        }
+    }
+
+    [Fact]
+    public void ADividedBridgeGetsPolesOnlyOnItsOuterParapets()
+    {
+        var list = new List<(Building B, Plot Fp)>();
+        for (int i = 0; i < 30; i++)
+            for (int j = 0; j < 30; j++)
+                list.Add(House(list.Count, 300 + i * 14, 300 + j * 14, w: 8, d: 6));
+        // two 7 m carriageways 8 m apart (centre to centre): the gap between them is 1 m
+        var roads = new RoadTile
+        {
+            Id = Tile,
+            Segments =
+            [
+                new RoadSegment { Class = RoadClass.Road, Surface = RoadSurface.Paved, Width = 7f, Flags = RoadFlags.Bridge, Points = [400, 20, 496, 600, 20, 496] },
+                new RoadSegment { Class = RoadClass.Road, Surface = RoadSurface.Paved, Width = 7f, Flags = RoadFlags.Bridge, Points = [600, 20, 504, 400, 20, 504] },
+            ],
+        };
+        var input = new VillagePlan.VillageInput(Tile, new BuildingTile { Id = Tile, Buildings = list.Select(h => h.B).ToList() },
+            list.Select(_ => (Plot?)null).ToList(), roads, _ => 0f, "GE", DressRegion.Plateau);
+        var poles = VillagePlan.Plan(input).Where(i => i.Kind == DressKind.Flagpole).ToList();
+        Assert.NotEmpty(poles);
+        // outside both decks, never between them, and never two within the clearance
+        Assert.All(poles, p => Assert.True(p.At.Y < 496 - 3.5f || p.At.Y > 504 + 3.5f, $"pole at {p.At}"));
+        foreach (var a in poles)
+            Assert.DoesNotContain(poles, b => !ReferenceEquals(a, b) && a.At != b.At ? a.At.DistanceTo(b.At) < VillagePlan.BridgePoleClear - 0.01f : false);
+    }
+
+    [Fact]
+    public void ABridgeInOpenCountryGetsNoFlagpole()
+    {
+        var few = new List<(Building B, Plot Fp)> { House(0, 100, 100), House(1, 900, 900) };
+        var input = new VillagePlan.VillageInput(Tile, new BuildingTile { Id = Tile, Buildings = few.Select(h => h.B).ToList() },
+            few.Select(_ => (Plot?)null).ToList(), Bridge(), _ => 0f, "VD", DressRegion.Plateau);
+        Assert.DoesNotContain(VillagePlan.Plan(input), i => i.Kind == DressKind.Flagpole);
+    }
+
+    [Fact]
+    public void ACommunesFlagIsTwoHeraldicColours()
+    {
+        int flag = VillagePlan.CommuneFlag(Tile);
+        Assert.Equal(VillagePlan.FlagCommune, flag & 0xFF);
+        var colours = Enumerable.Range(0, 36).Select(c => VillagePieces.FlagCell(flag, "VD", c % 6, c / 6)).Distinct().ToList();
+        Assert.Equal(2, colours.Count);
+        // the tiles of one 3 km cell share it
+        Assert.Equal(flag, VillagePlan.CommuneFlag(new TileId(Tile.E / 3 * 3 + 2, Tile.N / 3 * 3)));
     }
 }

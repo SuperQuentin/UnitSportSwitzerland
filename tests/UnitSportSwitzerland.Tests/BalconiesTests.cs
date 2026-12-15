@@ -157,15 +157,22 @@ public class BalconiesTests
     }
 
     [Fact]
-    public void The_stand_in_finds_mountain_villages_by_canton_and_altitude()
+    public void Mountain_villages_by_canton_altitude_and_settlement_class()
     {
-        Assert.Equal(RegionalLook.Chalet, RegionalLooks.MountainVillage("BE", 1034f));   // Grindelwald
-        Assert.Equal(RegionalLook.None, RegionalLooks.MountainVillage("BE", 540f));      // Bern
-        Assert.Equal(RegionalLook.DarkChalet, RegionalLooks.MountainVillage("VS", 1800f)); // Saas-Fee
-        Assert.Equal(RegionalLook.None, RegionalLooks.MountainVillage("VS", 500f));      // Sion
-        Assert.Equal(RegionalLook.TicinoStone, RegionalLooks.MountainVillage("TI", 600f)); // Valle Maggia
-        Assert.Equal(RegionalLook.None, RegionalLooks.MountainVillage("TI", 273f));      // Lugano
-        Assert.Equal(RegionalLook.None, RegionalLooks.MountainVillage("ZH", 900f));
+        const SettlementClass mv = SettlementClass.MountainVillage, v = SettlementClass.Village;
+        Assert.Equal(RegionalLook.Chalet, RegionalLooks.MountainVillage("BE", 1034f, mv));   // Grindelwald
+        Assert.Equal(RegionalLook.Chalet, RegionalLooks.MountainVillage("BE", 1200f, SettlementClass.Hamlet));   // a mountain farm
+        Assert.Equal(RegionalLook.None, RegionalLooks.MountainVillage("BE", 540f, SettlementClass.CityCentre)); // Bern
+        Assert.Equal(RegionalLook.None, RegionalLooks.MountainVillage("VD", 870f, SettlementClass.Hamlet));  // Chalet-à-Gobet (Jorat)
+        Assert.Equal(RegionalLook.None, RegionalLooks.MountainVillage("VD", 900f, SettlementClass.Suburb));  // the low Jura's villas
+        Assert.Equal(RegionalLook.DarkChalet, RegionalLooks.MountainVillage("VS", 1800f, mv)); // Saas-Fee
+        Assert.Equal(RegionalLook.DarkChalet, RegionalLooks.MountainVillage("VS", 900f, v));   // a side valley's village
+        Assert.Equal(RegionalLook.None, RegionalLooks.MountainVillage("VS", 500f, SettlementClass.OldTown));      // Sion
+        Assert.Equal(RegionalLook.None, RegionalLooks.MountainVillage("VS", 1500f, SettlementClass.CityCentre)); // a resort's core
+        Assert.Equal(RegionalLook.TicinoStone, RegionalLooks.MountainVillage("TI", 600f, v)); // Valle Maggia
+        Assert.Equal(RegionalLook.None, RegionalLooks.MountainVillage("TI", 420f, SettlementClass.Suburb)); // villas above Lugano
+        Assert.Equal(RegionalLook.None, RegionalLooks.MountainVillage("TI", 273f, SettlementClass.CityCentre)); // Lugano
+        Assert.Equal(RegionalLook.None, RegionalLooks.MountainVillage("ZH", 900f, v));
     }
 
     [Fact]

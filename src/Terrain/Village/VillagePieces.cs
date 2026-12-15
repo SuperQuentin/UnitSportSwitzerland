@@ -195,6 +195,8 @@ public static class VillagePieces
             case DressKind.Woodpile: Woodpile(g, it.Length, it.Variant); break;
             case DressKind.Bench: Bench(g, it.Length); break;
             case DressKind.Flag: Flag(g, it.Variant == VillagePlan.FlagCanton ? canton ?? "CH" : "CH"); break;
+            case DressKind.FacadeFlag: FacadeFlag(g, it.Variant, canton); break;
+            case DressKind.Flagpole: Flagpole(g, it.Variant, canton); break;
             case DressKind.HayBales: Bales(g, (int)it.Length, it.Variant); break;
             case DressKind.Fountain: Fountain(g); break;
             case DressKind.Linden: Linden(g); break;
@@ -422,6 +424,93 @@ public static class VillagePieces
                 float z = tip.Z - 0.1f;
                 var col = CantonFlags.Cell(canton, i, j).SrgbToLinear() with { A = 0f };
                 g.Quad(new Vector3(x0, y1 - cell, z), new Vector3(x0 + cell, y1 - cell, z), new Vector3(x0 + cell, y1, z), new Vector3(x0, y1, z), col);
+            }
+    }
+
+    // ---- the overhead layer (#2278) ----------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// One cell of a flag's 6 x 6 grid (sRGB): the Swiss flag, the canton's (<see cref="CantonFlags"/>), or a commune's: two of the
+    /// heraldic colours from the variant's upper bits, split across, down or quartered (no coats of arms at this size).
+    /// </summary>
+    public static Color FlagCell(int variant, string? canton, int i, int j)
+    {
+        switch (variant & 0xFF)
+        {
+            case VillagePlan.FlagCanton: return CantonFlags.Cell(canton ?? "CH", i, j);
+            case VillagePlan.FlagCommune:
+            {
+                int key = variant >> 8;
+                var a = Heraldic[key % Heraldic.Length];
+                var b = Heraldic[(key / Heraldic.Length + 1 + key % Heraldic.Length) % Heraldic.Length];
+                if (a == b) b = Heraldic[(key + 1) % Heraldic.Length];
+                return (key >> 6 & 3) switch
+                {
+                    0 => j < 3 ? a : b,                   // per fess
+                    1 => i < 3 ? a : b,                   // per pale
+                    2 => (i < 3) == (j < 3) ? a : b,      // quartered
+                    _ => i + j < 6 ? a : b,               // per bend sinister
+                };
+            }
+            default: return CantonFlags.Cell("CH", i, j);
+        }
+    }
+
+    // the tinctures a commune's field takes: gules, argent, azure, or, vert, sable
+    private static readonly Color[] Heraldic =
+    {
+        new(0.85f, 0.10f, 0.12f), new(0.96f, 0.96f, 0.94f), new(0.05f, 0.35f, 0.72f), new(0.98f, 0.80f, 0.10f),
+        new(0.05f, 0.55f, 0.25f), new(0.08f, 0.08f, 0.08f),
+    };
+
+    /// <summary>
+    /// A flag on a facade at the first floor: the pole leaves the wall (-Z) <see cref="VillagePlan.FacadeFlagUp"/> m over the sill, out
+    /// and up at 30°, 2.2 m long; a 1.2 m square cloth hangs from its outer part, face to the street.
+    /// </summary>
+    private static void FacadeFlag(Geo g, int variant, string? canton)
+    {
+        var root = new Vector3(0, VillagePlan.FacadeFlagUp, -0.1f);
+        var tip = root + new Vector3(0, Mathf.Sin(0.52f), Mathf.Cos(0.52f)) * 2.2f;
+        g.Beam(root, tip, 0.05f, 0.05f, Pole);
+        g.Box(root, new Vector3(0.16f, 0.16f, 0.08f), Railing);
+        g.Blob(tip, new Vector3(0.06f, 0.06f, 0.06f), Brass, Brass, sides: 4);
+        FlagCloth(g, variant, canton, new Vector3(0, tip.Y - 0.06f, tip.Z - 0.15f), 1.2f);
+    }
+
+    /// <summary>
+    /// A freestanding flagpole, 8 m, with a 1.65 m arm at its top along X and a 1.5 m banner hanging from it (no wind, so a banner
+    /// reads where a flag would droop round its pole); a collar at its foot. Collides as its shaft.
+    /// </summary>
+    private static void Flagpole(Geo g, int variant, string? canton)
+    {
+        const float h = 8f;
+        g.Prism(new Vector3(0, -Sink, 0), 0.07f, 0.05f, h + Sink, 6, Pole);
+        g.Prism(new Vector3(0, -Sink, 0), 0.16f, 0.16f, 0.35f + Sink, 6, Concrete);
+        g.Blob(new Vector3(0, h + 0.05f, 0), new Vector3(0.09f, 0.09f, 0.09f), Brass, Brass, sides: 6);
+        g.Beam(new Vector3(0, h - 0.15f, 0), new Vector3(1.65f, h - 0.15f, 0), 0.04f, 0.04f, Pole);
+        // the banner across the arm, its face along Z
+        const float side = 1.5f;
+        float cell = side / 6f, top = h - 0.22f;
+        for (int i = 0; i < 6; i++)
+            for (int j = 0; j < 6; j++)
+            {
+                float x0 = 0.1f + i * cell, y1 = top - j * cell;
+                var col = FlagCell(variant, canton, i, j).SrgbToLinear() with { A = 0f };
+                g.Quad(new Vector3(x0, y1 - cell, 0), new Vector3(x0 + cell, y1 - cell, 0), new Vector3(x0 + cell, y1, 0), new Vector3(x0, y1, 0), col);
+            }
+        g.Solid(new Vector3(0, h * 0.5f, 0), new Vector3(0.2f, h + Sink, 0.2f));
+    }
+
+    /// <summary>A square cloth <paramref name="side"/> m, its top middle at <paramref name="top"/>, hanging in X (face along Z).</summary>
+    private static void FlagCloth(Geo g, int variant, string? canton, Vector3 top, float side)
+    {
+        float cell = side / 6f;
+        for (int i = 0; i < 6; i++)
+            for (int j = 0; j < 6; j++)
+            {
+                float x0 = top.X - side * 0.5f + i * cell, y1 = top.Y - j * cell;
+                var col = FlagCell(variant, canton, i, j).SrgbToLinear() with { A = 0f };
+                g.Quad(new Vector3(x0, y1 - cell, top.Z), new Vector3(x0 + cell, y1 - cell, top.Z), new Vector3(x0 + cell, y1, top.Z), new Vector3(x0, y1, top.Z), col);
             }
     }
 

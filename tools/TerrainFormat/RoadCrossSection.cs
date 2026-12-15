@@ -92,4 +92,33 @@ public static class RoadCrossSection
         float lane = TwoWayLaneWidth(width, leftBike, rightBike, lanesIn, lanesOut);
         return width * 0.5f - rightBike - lane * (0.5f + Math.Clamp(inner, 0, Math.Max(1, lanesIn) - 1));
     }
+
+    // ---- bus lanes (#1107; shared by the game's LaneGraph and RoadGen's JSON export, #2292) --------
+
+    /// <summary>
+    /// The centre of the bus lane a bus travelling <paramref name="travel"/> (+1 in drawing order, -1 against) drives, metres right of the
+    /// centreline in its travel: its kerb's lane inside a painted bike lane (<see cref="RoadSide.BusTravel"/> its way), else a lane on its
+    /// left edge going its way (a one-way's lane at the far kerb, or a divided road's centre bus lane); NaN for none.
+    /// </summary>
+    public static float BusCentre(RoadAttributes at, float width, int travel)
+    {
+        float half = width * 0.5f;
+        var (near, far) = travel > 0 ? (at.Right, at.Left) : (at.Left, at.Right);
+        static float Bike(RoadSide s) => s.HasLane ? s.BikeDm / 10f : 0f;
+        if (near.HasBusLane && near.BusTravel == travel) return half - Bike(near) - near.BusDm / 20f;
+        if (far.HasBusLane && far.BusTravel == travel) return -(half - Bike(far) - far.BusDm / 20f);
+        return float.NaN;
+    }
+
+    /// <summary>
+    /// A one-way with a bus lane (#1107): its rightmost car lane's centre (m right of the centreline in its cars' travel) and the car
+    /// lanes' width, the <paramref name="lanes"/> lanes sharing the width less both edges' bike and bus lanes as the paint shares them.
+    /// </summary>
+    public static (float Right, float Lane) OneWayBesideBus(RoadAttributes at, float width, int lanes)
+    {
+        float half = width * 0.5f;
+        float lo = -half + at.Left.EdgeLanes, hi = half - at.Right.EdgeLanes;
+        float lane = Math.Max(0.5f, hi - lo) / Math.Max(1, lanes);
+        return at.OneWay > 0 ? (hi - lane * 0.5f, lane) : (-(lo + lane * 0.5f), lane);
+    }
 }

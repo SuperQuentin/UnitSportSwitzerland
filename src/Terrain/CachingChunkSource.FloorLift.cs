@@ -1,0 +1,57 @@
+using UnitSport.Terrain.Format;
+
+namespace UnitSport.Terrain;
+
+public sealed partial class CachingChunkSource
+{
+    // The game's half of the #2271 floor lift (see LoadBuildingsAsync); the unit tests compile CachingChunkSource without it.
+    static partial void LiftsFloors(ref bool on) => on = !FloorLift.Off;
+
+    /// <summary>
+    /// Each tile's lifts, one float a building, kept for the session: the lift reads the tile's full grid and its road blend,
+    /// too much to redo each time the budget evicts a building tile and something asks for it again (#2271). Checked
+    /// against the tile's building count and bases, so a tile whose buildings changed (real ones over generated) lifts anew.
+    /// </summary>
+    private readonly Dictionary<TileId, (double Print, float[] Lifts)> _lifts = new();
+
+    /// <summary>Tiles' lifts kept at most; past it the table starts over (a float a building: ~2 MB of lifts).</summary>
+    private const int MaxLiftTiles = 4096;
+
+    private static double Print(BuildingTile tile)
+    {
+        double p = tile.Buildings.Count;
+        foreach (var b in tile.Buildings) p = p * 1.000001 + b.MinY + 0.5 * b.MaxY;
+        return p;
+    }
+
+    partial void KnownLifts(TileId id, BuildingTile tile, ref bool known)
+    {
+        // a generated tile is not lifted: its roads are staged from its neighbours' buildings, read through this cache, so
+        // lifting it (which reads its roads) lifted its neighbours, which read theirs: full grids and staged roads built
+        // outward across the generated world, a check past 6.4 GB from 3.3 (#2271). Its houses stand 0.8 m under their
+        // lowest corner, not under a median, as before the lift
+        if (_inner is FallbackChunkSource fill && fill.Covers(id)) { known = true; return; }
+        (double Print, float[] Lifts) kept;
+        lock (_lifts)
+            if (!_lifts.TryGetValue(id, out kept)) return;
+        if (kept.Lifts.Length != tile.Buildings.Count || kept.Print != Print(tile)) return;
+        for (int i = 0; i < kept.Lifts.Length; i++) tile.Buildings[i].FloorLift = kept.Lifts[i];
+        known = true;
+    }
+
+    partial void LiftFloors(TileId id, BuildingTile tile, ChunkGrid? grid, RoadTile? roads)
+    {
+        FloorLift.Apply(tile, grid, roads);
+        // a coarse or missing grid lifts nothing: not kept, so the full grid's lift comes when it can
+        if (grid == null || grid.Stride != 1) return;
+        var lifts = new float[tile.Buildings.Count];
+        for (int i = 0; i < lifts.Length; i++) lifts[i] = tile.Buildings[i].FloorLift;
+        lock (_lifts)
+        {
+            if (_lifts.Count >= MaxLiftTiles) _lifts.Clear();
+            _lifts[id] = (Print(tile), lifts);
+        }
+    }
+
+    partial void ForgetLifts() { lock (_lifts) _lifts.Clear(); }
+}

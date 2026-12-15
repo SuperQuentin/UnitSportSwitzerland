@@ -71,6 +71,12 @@ and every peer place the same poles.
    Geneva street past slab blocks in their lawns is not dark for a block:
    - chains with a carriageway of 9 m or more: staggered;
    - narrower chains: one side.
+   - a lane narrower than 6 m (`StreetLamps.LaneBelow`) that runs beside a street lit on both sides
+     gets no lamps within 10 m of that street's carriageway edge (`LitBesideReach`): a quay's lane or a
+     boulevard's service lane stands in the main road's light. Its own row stood a few metres from
+     the main row and threw its pools onto the grass beyond (#2286). The test is the request's
+     `Where` and `KerbSlots.BesideWider` (parallel within about 25 degrees; a lane leaving at a
+     junction does not count). A promenade farther out keeps its row.
 
    The head reaches over the road (`Front = -Out`). A pole lamp's pool of light is an oval on the
    road: 0.8 of its radius across, 1.5 times that along the street, its middle past the head toward

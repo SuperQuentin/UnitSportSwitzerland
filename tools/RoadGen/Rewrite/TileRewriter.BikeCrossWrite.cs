@@ -65,8 +65,9 @@ public static partial class TileRewriter
         // a marking cut to the core's surface: none drawn off the road (the user, Oct 17)
         List<Vec2> ClipToCore(List<Vec2> pts) => ClipToRing(pts, core.Outline, core.Mouths);
         // #2242: at far-side lights (Ontario) a crossride (OTM Book 18 s. 4.4.2, Fig. 4.37): no coloured surface where cars cross,
-        // its edges white elephant's feet, 0.5 m squares 0.5 m apart, in place of the yellow dashes
-        bool crossride = plan is { FarSide: true };
+        // its edges white elephant's feet, 0.5 m squares 0.5 m apart, in place of the yellow dashes; #2323: at every junction of a
+        // profile whose markings take crossrides (Ontario's all-way stops and minor roads too, not the Swiss red)
+        bool crossride = plan is { FarSide: true } || MarkingRules.For(home).Crossrides;
         float edge = crossride ? Crossride.Foot : BikePlanner.LineWidth;
         PaintType EdgeType = crossride ? PaintType.WhiteDashed : PaintType.YellowDashed;
         uint EdgeRgba = crossride ? PaintEmitter.White : PaintEmitter.Yellow;

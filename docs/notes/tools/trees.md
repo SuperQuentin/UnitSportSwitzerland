@@ -18,3 +18,6 @@
   get it with no C# per frame.
   Current region: ~40 M trees, of which 0.87 M planted and 1.65 M surveyed.
   Beyond 220 m each tree is drawn as a ray-traced billboard instead (`styles/tree-lod`).
+- **Street trees** (#2289, `world/street-trees`) are not in `.trees`: OSM's town trees ride in the game
+  (`street_trees.tsv.gz`) and the kerb fill is planned at runtime, drawn as kinds 4-9 in the same
+  MultiMesh. Those kinds are runtime only: a new pipeline kind must not take them.

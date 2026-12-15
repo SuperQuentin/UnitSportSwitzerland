@@ -93,7 +93,7 @@ public partial class AvatarBadge : Control
         if (_figure == null || _viewport == null || !IsInstanceValid(_figure)) return;
         // on the player's birthday (#1423) the party hat, the camera a little wider and higher to keep its tip
         bool party = Occasions.Birthdays.MyBirthday.IsToday && Occasions.Birthdays.MyBirthday.Hat;
-        _figure.Mesh = HumanMeshBuilder.Build(HumanPalette.ForRider(1).With(CharacterPage.Mine(this)), hat: party ? Headwear.PartyHat : Headwear.None);
+        _figure.Mesh = HumanMeshBuilder.Build(HumanPalette.ForRider(1).With(CharacterPage.Mine(this)) with { Fursuit = null }, hat: party ? Headwear.PartyHat : Headwear.None);
         if (_camera != null)
         {
             _camera.Position = new Vector3(0, party ? 1.76f : 1.69f, party ? 1.0f : 0.9f);

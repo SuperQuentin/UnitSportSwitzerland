@@ -13,7 +13,7 @@
       1320000
     ],
     "tilesE": 4,
-    "tilesN": 2,
+    "tilesN": 3,
     "ground": 500,
     "spawn": [
       500,
@@ -474,6 +474,454 @@
       "highway": "secondary",
       "sidewalk": "both",
       "oneWay": "yes"
+    },
+    {
+      "owner": "Gemeinde",
+      "sidewalk": "both",
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "highway": "primary",
+      "id": "BW",
+      "points": [
+        [
+          100,
+          2500
+        ],
+        [
+          1000,
+          2500
+        ]
+      ],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 900,
+          "lanes": 6,
+          "turnForward": [
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ],
+          "turnBackward": [
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "owner": "Gemeinde",
+      "sidewalk": "both",
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "highway": "primary",
+      "id": "BE",
+      "points": [
+        [
+          1000,
+          2500
+        ],
+        [
+          1900,
+          2500
+        ]
+      ],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 900,
+          "lanes": 6,
+          "turnForward": [
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ],
+          "turnBackward": [
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "owner": "Gemeinde",
+      "sidewalk": "both",
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "highway": "primary",
+      "id": "BS",
+      "points": [
+        [
+          1000,
+          2100
+        ],
+        [
+          1000,
+          2500
+        ]
+      ],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 6,
+          "turnForward": [
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ],
+          "turnBackward": [
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "owner": "Gemeinde",
+      "sidewalk": "both",
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "highway": "primary",
+      "id": "BN",
+      "points": [
+        [
+          1000,
+          2500
+        ],
+        [
+          1000,
+          2900
+        ]
+      ],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 6,
+          "turnForward": [
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ],
+          "turnBackward": [
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "owner": "Gemeinde",
+      "sidewalk": "both",
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "highway": "primary",
+      "id": "TNs",
+      "points": [
+        [
+          3007,
+          2100
+        ],
+        [
+          3007,
+          2500
+        ]
+      ],
+      "divided": true,
+      "oneWay": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanesForward": 4,
+          "busLeft": "+",
+          "width": 12.25,
+          "turnForward": [
+            [],
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "owner": "Gemeinde",
+      "sidewalk": "both",
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "highway": "primary",
+      "id": "TNn",
+      "points": [
+        [
+          3007,
+          2500
+        ],
+        [
+          3007,
+          2900
+        ]
+      ],
+      "divided": true,
+      "oneWay": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanesForward": 4,
+          "busLeft": "+",
+          "width": 12.25,
+          "turnForward": [
+            [],
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "owner": "Gemeinde",
+      "sidewalk": "both",
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "highway": "primary",
+      "id": "TSn",
+      "points": [
+        [
+          2993,
+          2900
+        ],
+        [
+          2993,
+          2500
+        ]
+      ],
+      "divided": true,
+      "oneWay": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanesForward": 4,
+          "busLeft": "+",
+          "width": 12.25,
+          "turnForward": [
+            [],
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "owner": "Gemeinde",
+      "sidewalk": "both",
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "highway": "primary",
+      "id": "TSs",
+      "points": [
+        [
+          2993,
+          2500
+        ],
+        [
+          2993,
+          2100
+        ]
+      ],
+      "divided": true,
+      "oneWay": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanesForward": 4,
+          "busLeft": "+",
+          "width": 12.25,
+          "turnForward": [
+            [],
+            [
+              "left"
+            ],
+            [
+              "through"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "owner": "Gemeinde",
+      "sidewalk": "both",
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "highway": "secondary",
+      "id": "XW",
+      "points": [
+        [
+          2100,
+          2500
+        ],
+        [
+          2993,
+          2500
+        ]
+      ],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 893,
+          "turnForward": [
+            [
+              "left"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "owner": "Gemeinde",
+      "sidewalk": "both",
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "highway": "secondary",
+      "id": "XM",
+      "points": [
+        [
+          2993,
+          2500
+        ],
+        [
+          3007,
+          2500
+        ]
+      ]
+    },
+    {
+      "owner": "Gemeinde",
+      "sidewalk": "both",
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "highway": "secondary",
+      "id": "XE",
+      "points": [
+        [
+          3007,
+          2500
+        ],
+        [
+          3900,
+          2500
+        ]
+      ],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 893,
+          "turnBackward": [
+            [
+              "left"
+            ],
+            [
+              "through",
+              "right"
+            ]
+          ]
+        }
+      ]
     }
   ],
   "signals": [
@@ -492,19 +940,41 @@
         1300
       ],
       "note": "one-way into one-way: left on red"
+    },
+    {
+      "id": "J8-big-dual-left",
+      "at": [
+        1000,
+        2500
+      ],
+      "note": "#2246 big junction: every approach two through lanes and a left lane, so both roads get a leading dual left, then the ball with the arrow dark"
+    },
+    {
+      "id": "J9-brt",
+      "at": [
+        2993,
+        2500
+      ],
+      "note": "#2246 BRT: a divided road with its bus lanes at the centre (Highbury Ave N), its carriageways 14 m apart; its lefts protected only on heads of their own, the buses on a transit group (#2292)"
     }
   ],
   "restrictions": [
     {
       "id": "J6-east-no-rtor",
-      "at": [2500, 1500],
+      "at": [
+        2500,
+        1500
+      ],
       "from": "L1",
       "to": "W31",
       "kind": "no_right_turn_on_red"
     },
     {
       "id": "J6-north-rush-no-left",
-      "at": [2500, 1500],
+      "at": [
+        2500,
+        1500
+      ],
       "from": "W30",
       "to": "L0",
       "kind": "no_left_turn",
@@ -515,9 +985,13 @@
     {
       "id": "PXO1",
       "road": "G1",
-      "along": 20,
+      "along": 60,
       "kind": "zebra",
-      "tags": { "highway": "crossing", "crossing": "uncontrolled", "crossing_ref": "pxo:B" }
+      "tags": {
+        "highway": "crossing",
+        "crossing": "uncontrolled",
+        "crossing_ref": "pxo:B"
+      }
     }
   ],
   "stops": [

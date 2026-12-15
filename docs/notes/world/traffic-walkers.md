@@ -20,18 +20,24 @@ Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the
   (no-slip). Bags (`StreetBag`: backpack, shoulder bag, shopping bag) are rigid meshes on the person's node, in the model viewer.
 - **Groups**: a walker is one person or two (`DressWalker`, from its habit): pairs 10 % in a village to 25 % in a centre, a
   grown-up with a child 7 %; side by side 0.6 m apart (a child 0.45) on a walkway 1.8 m wide or a crossing, else one behind.
+  The two never share a look (#2331, `WalkerPairs`): the partner's is any other, and a look standing in for one not built
+  yet (`PickLook`, one built a frame) is never the partner's; in a session's first frames that fallback made twins.
 - **Drawn** (`DrawWalkers`, after the step): within 40 m a `SkinnedFigure` posed by its bones (`PoseStride`, every tick within
   15 m, 12 Hz further; standing posed once); the near range shrinks while more than 28 figures are in it. Past it a flipbook of
   baked frames (`StreetPeople.Frame`: 4 stride frames and one standing, baked once per look from a posed figure) on a plain
   mesh, no skinning, no shadow, the mesh swapped only on a new frame. Nothing past 180 m, bags past 70 m.
 - **Built once**: each look's skin and frames are kept by `StreetPeople` (the shared skin cache empties at 128, this one never),
   at most one new skin or bake a frame (`PickLook` takes a built look meanwhile).
-- **How many, where** (`WalkerPlaces`, built with the walk graph on the worker): each 100 m cell scores its sidewalk metres, a
-  quarter of its footpaths and its crossings (lit 30, zebra 20, unmarked 8); busy = ((3 x 3 sum - 500) / 4000)^0.8 in 0..1 (Geneva: the Rues Basses and Molard reach 1). They spawn
+- **How many, where** (`WalkerPlaces`, built with the walk graph on the worker): each 100 m cell with a walkway takes the mean
+  busy-ness of S1's settlement class (#2252, #2285) at its 16 25 m points: old town and centre 1, city residential 0.45, suburb
+  0.2, village 0.12, mountain village 0.08, hamlet 0.03, open country 0 (`WalkerPlaces.BusyOf`). The traffic reads the 3 x 3
+  tiles' buildings for it (`Traffic.PlacesAround`, flat frame only). Where no map was read (the earth frame's leaves, a tile
+  with no buildings) the old stand-in: the cell's sidewalk metres, a quarter of its footpaths and its crossings (lit 30, zebra
+  20, unmarked 8), busy = ((3 x 3 sum - 500) / 4000)^0.8. They spawn
   20 m out while the view fills, then 30-120 m, and go past 170 m: at 50-160 m and 60 a Geneva street showed one or two people. The
   view wants `setting x BusyAround(160 m) x AtHour(local hour)` (next to none 0-5 h, commutes, lunch and 17 h the busiest), and
-  spawns pick near edges by length x class weight x (0.03 + busy) (`PickWalkerSpot`). **A stand-in for S1's settlement class**
-  (#2250): `WalkerPlaces.Busy` is the one function to replace. The cells follow the graph's edges through origin shifts and turns.
+  spawns pick near edges by length x class weight x (0.03 + busy) (`PickWalkerSpot`). The log's `walker places` line says how
+  many cells came from S1's map. The cells follow the graph's edges through origin shifts and turns.
 - **`--walkerlog`**: a `[walkers]` line every 5 s from drawn traffic (walkers and people, within 50 m, the nearest, drawn
   skinned and far, the busy read, the near range): what a shot run saw.
 

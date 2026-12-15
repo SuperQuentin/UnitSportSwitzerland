@@ -176,10 +176,12 @@ public static partial class TileRewriter
                 }
                 // one rule for the three bike moves (the user): beside the car lane making the move, where the street it goes into
                 // carries riders on, or at the lights (an advanced line or a bike box ends it)
-                bool Carries(SignalMoves move) => lights || Toward(a, move) is { Normal.CarriesBikesAway: true };
+                // no riders on a motorway ramp's end at a lit interchange terminal (#2324: the lights gave the exit a bike lane)
+                bool riders = net.Links[a.LinkId].Tag is not Source { Segment.Class: RoadClass.Ramp or RoadClass.Motorway or RoadClass.Expressway };
+                bool Carries(SignalMoves move) => riders && (lights || Toward(a, move) is { Normal.CarriesBikesAway: true });
                 a.Wants = a.Wants with
                 {
-                    BikeBetween = between, ThroughBike = carriesOn || lights,
+                    BikeBetween = between && riders, ThroughBike = riders && (carriesOn || lights),
                     LeftTurnBikeLane = Carries(SignalMoves.Left), RightTurnBike = Carries(SignalMoves.Right),
                 };
                 a.Wanted = a.Mouth = MouthPlanner.Wanted(a.Normal, a.Wants);

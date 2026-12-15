@@ -15,22 +15,33 @@ unchanged: the Swiss test region builds byte-identical to `main` (all 31 `.road`
 | OTM Book 11 Pavement Markings | March 2000 (current) | https://otcca.ca/otm/book-11.pdf |
 | OTM Book 15 Pedestrian Crossing Treatments | June 2016 | https://otcca.ca/otm/book-15.pdf |
 | City of London DSRM ch. 2 (transportation), ch. 7 (water) | 2024, 2025 | https://london.ca/sites/default/files/2024-07/2024_dsrm_ch02_transportation.pdf |
-| OTM Book 18 Cycling Facilities | Dec 2021 | https://otc.org/wp-content/uploads/2022/01/OTM-Book-18-Cycling-Facilities-2021.pdf |
+| OTM Book 18 Cycling Facilities | Dec 2021 | https://otc.org/wp-content/uploads/2022/01/OTM-Book-18-Cycling-Facilities-2021.pdf (404 by Dec 2026; mirror https://altago.com/wp-content/uploads/cwug-OTM-Book-18-Oct-5-2021-Digital-final-1.pdf, over 10 MB, not read for #2323) |
+| US MUTCD 11th ed. Part 3H (colored pavement; s. 3H.06 green) | 2023, rev. 1 | https://mutcd.fhwa.dot.gov/pdfs/11th_Editionr1/mutcd11theditionr1hl.pdf (read through https://roundabout-tech.github.io/mutcd-docs/part-3h-colored-pavement/) |
+| NCDOT special provision "Green Bike Lane Pavement Markings" (the daytime green chromaticity box) | rev. 2026-04-21 | https://connect.ncdot.gov/resources/safety/Signing%20and%20Delineation%20Library/Green%20Bike%20Lane%20Pavement%20Markings.pdf |
 | O.Reg. 402/15 (pedestrian crossover signs) | current | https://www.ontario.ca/laws/regulation/150402 |
 
 ## Signals (Book 12): `SignalBuilder.Ontario.cs`, `TileRewriter.FarSide.cs`
 
 - `SignalPlan.FarSide` (style bit 128) and `OverheadKind.MastArm`; `SignalPoleColour.Galvanised`.
-- Primary heads over the lanes on a mast arm from the **far-right** corner, 12 m (15 preferred) to 55 m past the stop
-  line, a head per through lane over the 1/2-3/4 point of its receiving lane (s. 5.3). Clearance 4.5 m least, 5.0 m
-  desirable over lanes (we use 5.0); 2.75 m beside the road.
-- Secondary head on the **far-left** corner, 5-22 m from the primary; on the mast pole when the far-left has no room.
+- Heads over the lanes on a mast arm from the **far-right** corner, 12 m (15 preferred) to 55 m past the stop line (s. 5.3).
+  Clearance 4.5 m least, 5.0 m desirable over lanes (we use 5.0, to the lowest backplate of the arm's tallest stack).
+- **The user's heads (#2242, from the MTO Driver's Handbook "Traffic lights"; `docs/plans/ontario-london.md`)** override
+  Book 12's head per lane and far-left secondary: **two heads per approach**, hung over the road only (none on poles), over
+  the approach's lane halves (a lone lane: its two edges). A protected left is a **4th section under the left head's ball**
+  (left arrow, amber or green, dark otherwise: `SignalPlan.ArrowSection`), a right arrow likewise under the right head; no
+  separate turn heads. Kinds in `OverheadHead.Moves`: `NaHeadKind` (`LeftHead`, `RightHead`, `OwnLeft`, `Transit`); the groups
+  from #2246's `SignalPlan.HeadsOf`, so the cycle stays the plan's. Lamps are instance colours: the 4th section is an amber and
+  a green lens in one place, the lit one drawn over the dark one; NA arrows are lit on black in every colour (no masked disc).
+- **BRT (Highbury Ave N)**: the left lane's own 3-section left-arrow head (red, amber, green arrows), and over the centre bus
+  lane two ball heads 1.0 m apart on the transit group under a TRANSIT SIGNAL plaque (750 x 450 mm black-bordered white:
+  its size is not in Book 12, taken). The pair hangs higher by its plaque.
+- Viewer: Terrain > Traffic light > "Ontario heads, 2-5" (each MTO display held: `RoadProps(hold:)` stops the lamps) and "BRT".
 - 300 mm lenses; backboards: traffic yellow preferred, dark green or black by local policy (London: black), a 75 mm
   yellow retroreflective border (s. 4.6).
 - Pedestrian heads: bottom at 2.75 m or more; hand Portland orange, walker lunar white; countdown numerals 135 mm or more.
 - Push buttons at most 1.1 m high, within 1.5 m of the curb (APS).
-- RoadGen stats line "far-side mast arms (#2223)": arms, heads, corners shared, secondaries on the far-left, approaches out
-  of the 12-55 m range, lanes out of the 14 m arm's reach.
+- RoadGen stats line "far-side mast arms (#2223)": arms, heads, corners shared, BRT approaches with an own left head and
+  with a transit pair, approaches out of the 12-55 m range, heads out of the 14 m arm's reach.
 
 ## Markings (Book 11): `MarkingRules` (RoadGen `Meshing/`)
 
@@ -138,6 +149,17 @@ secondary, 1.2 % sag, none over 60 m), columns for collision; blades double-side
 
 - Crossrides (Book 18 s. 4.4.2): at far-side lights a riders' crossing gets white elephant's feet 0.5 m squares in place of
   the yellow dashes and no coloured surface (`TileRewriter.BikeCrossWrite`).
+- #2323: at **every** junction of the Ontario profile, not only at far-side lights (`MarkingRules.Crossrides`): both junction
+  writers (`BikeCrossWrite`, the old layout's `TileRewriter.Bikes`) paint no surface across the junction and white feet edges.
+- #2323: green (`MarkingRules.BikeConflictRgba` = `ConflictGreen`, sRGB `4A9A3C`) where Ontario paints a surface: a bike
+  lane's opening beside a right pocket (`TransitionPaint`, where the Swiss paint red) and a bike box (`ExteriorWrite`; the
+  Swiss box has none, the user's Oct 17 rule). MUTCD 11th ed. s. 3H.06 para. 02 limits green to bike lanes, their extensions
+  through junctions and through the weaving into a turn lane, two-stage turn boxes, bike boxes and detector backgrounds.
+  The colour sits inside the daytime chromaticity box (0.230, 0.754), (0.266, 0.500), (0.367, 0.500), (0.444, 0.555)
+  (NCDOT's provision; FHWA's own pages refused the connection): `4A9A3C` is x 0.314, y 0.515. The first pick `3F8F4E` was
+  outside it (y 0.471).
+- The 4 `SharkTooth` left on London's tiles are the 2 crossovers' yield lines (`PxoMarkings.AddYieldLines`, after `Finish`),
+  not Swiss give-way teeth.
 - Boulevards: `StreetPlanner.Boulevard` = 2 m grass between kerb and a 1.5 m sidewalk on streets below Major, where the room
   to the facade or next line holds both (London DSRM local/collector sections, unverified widths); `RoadSide.VergeDm` without
   a path, drawn by `RoadStreetSection.For`, stepped over by the walk lines.

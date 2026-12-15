@@ -7,12 +7,12 @@ namespace UnitSport.World;
 
 /// <summary>
 /// How busy the sidewalks are by place (#2253, street life S2): 0 in open country, a little in villages and suburbs, 1 in a city
-/// centre or an old town, read off the walk graph as it is built (on the traffic's worker thread) and kept with it.
+/// centre or an old town, read off S1's settlement class (#2252, #2285) as the walk graph is built (on the traffic's worker
+/// thread) and kept with it.
 /// <para>
-/// A <b>stand-in</b> for street life S1's settlement class (#2250): the sidewalk metres along town streets, the crossings and
-/// the paths in each 100 m cell, summed over the 3 x 3 cells round it (9 ha). Once S1's class lands, <see cref="Busy(Vector3)"/>
-/// is the one function to replace (old town and centre 1, city residential ~0.45, suburb ~0.2, village ~0.12, mountain village
-/// ~0.08, hamlet ~0.03, open country 0); nothing else reads the cells.
+/// Each 100 m cell with a walkway takes the mean of <see cref="BusyOf"/> over the 16 S1 cells (25 m) in it. Where no map was
+/// read (the earth frame's leaves, a tile with no buildings file) the cell falls back on the old stand-in: the sidewalk metres
+/// along town streets, the crossings and the paths summed over the 3 x 3 cells round it (9 ha).
 /// </para>
 /// </summary>
 public sealed class WalkerPlaces
@@ -31,8 +31,26 @@ public sealed class WalkerPlaces
     private Vector3[]? _refA, _refB;
     private Vector3 _builtA, _builtB;
 
-    /// <summary>The places of a walk graph's edges (the graph's own frame).</summary>
-    public static WalkerPlaces Of(LaneGraph walks)
+    /// <summary>How busy each settlement class's sidewalks are, 0..1 (the S2 note's table, #2253).</summary>
+    public static float BusyOf(SettlementClass c) => c switch
+    {
+        SettlementClass.OldTown or SettlementClass.CityCentre => 1f,
+        SettlementClass.CityResidential => 0.45f,
+        SettlementClass.Suburb => 0.2f,
+        SettlementClass.Village => 0.12f,
+        SettlementClass.MountainVillage => 0.08f,
+        SettlementClass.Hamlet => 0.03f,
+        _ => 0f,
+    };
+
+    /// <summary>S1's cells per side of one of ours (4 x 4 of 25 m in 100 m).</summary>
+    private const int Sub = 4;
+
+    /// <summary>
+    /// The places of a walk graph's edges (the graph's own frame): by S1's class at the cell's points (<paramref name="placeAt"/>,
+    /// in the same frame), or by the walkways' own metres where it has none.
+    /// </summary>
+    public static WalkerPlaces Of(LaneGraph walks, Func<Vector3, SettlementClass?>? placeAt = null)
     {
         var p = new WalkerPlaces();
         float far = -1f;
@@ -57,6 +75,12 @@ public sealed class WalkerPlaces
         }
         foreach (var key in p._score.Keys)
         {
+            if (placeAt != null && FromPlaces(key, placeAt) is { } busy)
+            {
+                p._busy[key] = busy;
+                p.FromS1++;
+                continue;
+            }
             float sum = 0f;
             for (int dx = -1; dx <= 1; dx++)
                 for (int dz = -1; dz <= 1; dz++)
@@ -65,6 +89,25 @@ public sealed class WalkerPlaces
         }
         return p;
     }
+
+    /// <summary>The mean busy-ness of S1's classes at the 4 x 4 points of a cell, null where none has one.</summary>
+    private static float? FromPlaces((int X, int Z) key, Func<Vector3, SettlementClass?> placeAt)
+    {
+        float sum = 0f;
+        int n = 0;
+        const float step = Cell / Sub;
+        for (int i = 0; i < Sub; i++)
+            for (int j = 0; j < Sub; j++)
+                if (placeAt(new Vector3(key.X * Cell + (i + 0.5f) * step, 0f, key.Z * Cell + (j + 0.5f) * step)) is { } c)
+                {
+                    sum += BusyOf(c);
+                    n++;
+                }
+        return n == 0 ? null : sum / n;
+    }
+
+    /// <summary>How many cells took their busy-ness from S1's map (the rest: the stand-in), for the log.</summary>
+    public int FromS1 { get; private set; }
 
     private static (int, int) Key(Vector3 at) => (Mathf.FloorToInt(at.X / Cell), Mathf.FloorToInt(at.Z / Cell));
 
@@ -85,8 +128,7 @@ public sealed class WalkerPlaces
     }
 
     /// <summary>
-    /// How busy the sidewalks are at <paramref name="at"/> (the traffic's current frame), 0..1: the one seam S1's settlement class
-    /// replaces.
+    /// How busy the sidewalks are at <paramref name="at"/> (the traffic's current frame), 0..1.
     /// </summary>
     public float Busy(Vector3 at) => _busy.GetValueOrDefault(Key(Built(at)));
 
@@ -110,12 +152,12 @@ public sealed class WalkerPlaces
         return all == 0 ? 0f : sum / all;
     }
 
-    /// <summary>A line for the log: how many cells at each level (calibrating the stand-in against real towns).</summary>
+    /// <summary>A line for the log: how many cells at each level.</summary>
     public string Summary()
     {
         Span<int> bins = stackalloc int[5];
         foreach (float b in _busy.Values) bins[Math.Min(4, (int)(b * 5f))]++;
-        return $"{_busy.Count} cells, busy 0-.2 {bins[0]}, .2-.4 {bins[1]}, .4-.6 {bins[2]}, .6-.8 {bins[3]}, .8-1 {bins[4]}";
+        return $"{_busy.Count} cells ({FromS1} from S1's map), busy 0-.2 {bins[0]}, .2-.4 {bins[1]}, .4-.6 {bins[2]}, .6-.8 {bins[3]}, .8-1 {bins[4]}";
     }
 
     /// <summary>

@@ -19,7 +19,7 @@ namespace UnitSport.Terrain;
 /// It is also where the export prefetcher puts what it fetches ahead of the clock.
 /// </para>
 /// </summary>
-public sealed class CachingChunkSource : IChunkSource
+public sealed partial class CachingChunkSource : IChunkSource
 {
     private readonly IChunkSource _inner;
     private readonly long _budgetBytes;
@@ -74,8 +74,33 @@ public sealed class CachingChunkSource : IChunkSource
         GetAsync(AssetSlot.Holes, id, () => _inner.LoadHolesAsync(id, ct),
             h => 64 + h.Count * 8L);
 
+    /// <summary>
+    /// The tile's buildings, each floor lifted to the street in front of it (#2271, <see cref="FloorLift"/>). Done here, at
+    /// the top of every peer's chain like the trees below, so the facades, doors, interiors and collision all agree.
+    /// </summary>
     public Task<BuildingTile?> LoadBuildingsAsync(TileId id, CancellationToken ct = default) =>
-        GetAsync(AssetSlot.Buildings, id, () => _inner.LoadBuildingsAsync(id, ct), Weigh);
+        GetAsync(AssetSlot.Buildings, id, async () =>
+            {
+                var tile = await _inner.LoadBuildingsAsync(id, ct).ConfigureAwait(false);
+                bool lift = false;
+                LiftsFloors(ref lift);
+                if (tile == null || !lift) return tile;
+                // once per tile and session: a building tile the budget evicted comes back with the lifts it had
+                bool known = false;
+                KnownLifts(id, tile, ref known);
+                if (known) return tile;
+                var grid = await LoadChunkAsync(id, ct).ConfigureAwait(false);
+                var roads = await LoadRoadsAsync(id, ct).ConfigureAwait(false);
+                LiftFloors(id, tile, grid, roads);
+                return tile;
+            }, Weigh);
+
+    // In CachingChunkSource.FloorLift.cs, which the unit tests leave out (FloorLift needs the mesh builders): without it
+    // the tests' cache loads buildings as stored.
+    static partial void LiftsFloors(ref bool on);
+    partial void KnownLifts(TileId id, BuildingTile tile, ref bool known);
+    partial void LiftFloors(TileId id, BuildingTile tile, ChunkGrid? grid, RoadTile? roads);
+    partial void ForgetLifts();
 
     public Task<byte[]?> LoadCoverAsync(TileId id, CancellationToken ct = default) =>
         GetAsync(AssetSlot.Cover, id, () => _inner.LoadCoverAsync(id, ct), c => c.LongLength + 32);
@@ -235,6 +260,7 @@ public sealed class CachingChunkSource : IChunkSource
             _bytes = 0;
             _epoch++;
         }
+        ForgetLifts();
     }
 
     /// <summary>

@@ -82,6 +82,10 @@ public enum ItemArmPose
     PhoneRaised,
     /// <summary>A selfie (#889): the phone held up and out at arm's length in the right hand, the left arm loose, the head tipped toward it.</summary>
     PhoneSelfie,
+    /// <summary>A selfie in a fursuit (#2178): the same, the arm straight out to its full reach, so the lens takes in the whole big head and its ears.</summary>
+    PhoneSelfieFar,
+    /// <summary>The open phone in a fursuit (#2178): as <see cref="PhoneOpen"/>, the head tipped down to look at it.</summary>
+    PhoneOpenDown,
 }
 
 /// <summary>Colours for one figure. Kept separate so riders can be told apart at distance.</summary>
@@ -104,6 +108,12 @@ public sealed record HumanPalette(
     /// would otherwise get; empty for everyone who never put anything on, and for every NPC.
     /// </summary>
     public Outfit Outfit { get; init; }
+
+    /// <summary>
+    /// The fursuit worn over the figure (#2178), or null: a figure built once with its fur, head, paws and legs
+    /// (value equality, so every suit is its own cached skin).
+    /// </summary>
+    public Fursuit? Fursuit { get; init; }
 
     /// <summary>
     /// A crowd's own colours over the catalogue's (#2253, street walkers): the worn top's, bottom's and hat's main colour, null the
@@ -140,7 +150,7 @@ public sealed record HumanPalette(
         {
             Jersey = Color.FromHsv(hue, 0.62f, 0.88f),
             Helmet = Color.FromHsv(hue, 0.25f, 0.95f),
-        }).With(Appearance.For(index));
+        }).With(Appearance.For(index)) with { Fursuit = FursuitRegistry.For(index) };
     }
 }
 
@@ -385,7 +395,7 @@ public static partial class HumanMeshBuilder
     /// </summary>
     private static Rig ApplyArms(Rig rig, ItemArmPose arm, float blend) =>
         // the raised phone (#889) is the open phone lifted: its blend runs 0..1 into the open pose, 1..2 up to the face
-        arm is ItemArmPose.PhoneRaised or ItemArmPose.PhoneSelfie
+        arm is ItemArmPose.PhoneRaised or ItemArmPose.PhoneSelfie or ItemArmPose.PhoneSelfieFar
             ? ApplyArmsOnce(ApplyArmsOnce(rig, ItemArmPose.PhoneOpen, Mathf.Min(blend, 1f)), arm, blend - 1f)
             : ApplyArmsOnce(rig, arm, blend);
 
@@ -427,6 +437,7 @@ public static partial class HumanMeshBuilder
                 dir = new Vector3(0f, -0.4f, 1f); break;
             case ItemArmPose.Phone:
             case ItemArmPose.PhoneOpen:
+            case ItemArmPose.PhoneOpenDown:
                 // the right hand grips the phone's right edge in front of the chest, the left its other
                 // edge: a hand's width across folded, the open phone's 17 cm once it has opened (#889)
                 item = new(s * 0.07f, rig.Chest.Y - 0.06f, rig.Chest.Z + 0.27f);
@@ -445,6 +456,15 @@ public static partial class HumanMeshBuilder
                 item = new(s * 0.30f, rig.HeadBase.Y + 0.10f, rig.Chest.Z + 0.42f);
                 support = Reduce(rig.WristR, rest);
                 dir = new Vector3(s * 0.3f, 1f, 0.2f); break;
+            case ItemArmPose.PhoneSelfieFar:
+                {
+                    // held out and a little up to about shoulder height, well in front of the (big) head, the arm nearly straight: a selfie stick's grip, the stick carrying the phone on from there (#2178)
+                    var want = new Vector3(s * 0.05f, rig.ShoulderL.Y + 0.10f, rig.HeadBase.Z + 0.80f) - rig.ShoulderL;
+                    float reach = (UpperArmLength + ForearmLength) * 0.995f;
+                    item = rig.ShoulderL + want.Normalized() * Mathf.Min(want.Length(), reach);
+                }
+                support = Reduce(rig.WristR, rest);
+                dir = new Vector3(s * 0.3f, 1f, 0.2f); break;
             default:   // Hold
                 item = new(s * 0.19f, rig.Waist.Y + 0.05f, rig.Waist.Z + 0.30f);
                 support = Reduce(rig.WristR, rest);
@@ -461,6 +481,8 @@ public static partial class HumanMeshBuilder
         // head down onto the stock: the crown tips forward a little; in a selfie it leans toward the phone
         var headTop = arm == ItemArmPose.ShoulderAim ? rig.HeadTop + new Vector3(0, -0.012f, 0.04f) * blend
             : arm == ItemArmPose.PhoneSelfie ? rig.HeadTop + new Vector3(s * 0.05f, -0.012f, 0.01f) * blend
+            : arm == ItemArmPose.PhoneSelfieFar ? rig.HeadTop + new Vector3(s * 0.02f, 0.008f, -0.01f) * blend
+            : arm == ItemArmPose.PhoneOpenDown ? rig.HeadTop + new Vector3(0f, -0.015f, 0.035f) * blend
             : rig.HeadTop;
         return rig with
         {
@@ -979,7 +1001,7 @@ public static partial class HumanMeshBuilder
             {
                 var black = new Color(0.10f, 0.08f, 0.12f);
                 s.Tube(top - up * 0.005f, top + up * 0.012f, 0.21f * k, 0.20f * k, black, 10);   // brim
-                s.Tube(top, top + up * 0.05f, 0.105f * k, 0.095f * k, new Color(0.45f, 0.20f, 0.60f), 8);
+                s.Tube(top + up * 0.007f, top + up * 0.05f, 0.105f * k, 0.095f * k, new Color(0.45f, 0.20f, 0.60f), 8);   // from inside the brim: its underside shared the brim's (5 mm, #2178)
                 var knee = top + up * 0.20f - fwd * 0.02f;
                 s.Tube(top + up * 0.05f, knee, 0.095f * k, 0.05f * k, black, 8);
                 s.Tube(knee, knee + up * 0.08f - fwd * 0.10f, 0.05f * k, 0.006f, black, 6);   // the tip, bent back

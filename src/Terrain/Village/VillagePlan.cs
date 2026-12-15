@@ -11,6 +11,10 @@ public enum DressKind : byte
     HayBales, Fountain, Linden,
     /// <summary>Not drawn: where a farm's tractor is parked, a dormant vehicle (<c>DormantSlots.ForFarm</c>).</summary>
     Tractor,
+    /// <summary>A flag on a pole slanting out of a facade at the first floor (#2278): its flag in <see cref="DressItem.Variant"/>.</summary>
+    FacadeFlag,
+    /// <summary>A freestanding flagpole with a banner hanging from its arm (#2278): a bridge's parapet, a village square.</summary>
+    Flagpole,
 }
 
 /// <summary>
@@ -59,7 +63,7 @@ public sealed record Plot(Vector2 Center, Vector2 AxisU, float Width, float Dept
 /// <c>docs/notes/terrain/village-dressing.md</c>.
 /// </para>
 /// </summary>
-public static class VillagePlan
+public static partial class VillagePlan
 {
     /// <summary>The fence stands this far from the carriageway's edge (a verge or a narrow pavement); a door nearer than <see cref="FrontMin"/> to it has none.</summary>
     public const float FenceToRoad = 1.6f, FrontMin = 2.5f;
@@ -97,23 +101,27 @@ public static class VillagePlan
     {
         /// <summary>Plan the farms' tractors alone (the dormant fleet's provider): nothing drawn, no house looked at.</summary>
         public bool FarmsOnly { get; init; }
+
+        /// <summary>Every building's main door with its place and use, for the town pass's facade flags (#2278).</summary>
+        public IReadOnlyList<TownDoor> Fronts { get; init; } = [];
+
+        /// <summary>The overhead layer (#2278): the town pass and the square's flagpole. Off for a before/after (<c>--nooverhead</c>).</summary>
+        public bool Overhead { get; init; } = true;
     }
 
     /// <summary>
     /// The buildings the plan dresses: houses and farm buildings outside towns, churches in villages. The chunk build computes
     /// footprints for these alone (a footprint costs a door search); every other building is only a box to keep clear of.
     /// </summary>
-    public static List<int> Candidates(BuildingTile tile, out VillageSense.Counts counts)
+    public static List<int> Candidates(BuildingTile tile, out SettlementMap map)
     {
-        var centres = new Vector2[tile.Buildings.Count];
-        for (int i = 0; i < centres.Length; i++) centres[i] = Centre(tile.Buildings[i]);
-        counts = new VillageSense.Counts(tile, centres);
+        map = SettlementMap.For(tile, tile.Id);
         var list = new List<int>();
         for (int i = 0; i < tile.Buildings.Count; i++)
         {
             var kind = tile.Buildings[i].Kind;
             if (kind is not (BuildingKind.House or BuildingKind.Agricultural or BuildingKind.Sacral)) continue;
-            var place = VillageSense.Of(counts, centres[i]);
+            var place = VillageSense.Of(map, Centre(tile.Buildings[i]));
             if (place == Settlement.Town || (kind == BuildingKind.Sacral && place != Settlement.Village)) continue;
             list.Add(i);
         }
@@ -126,7 +134,7 @@ public static class VillagePlan
         var tile = input.Tile;
         var fps = input.Plots;
         if (tile.Buildings.Count == 0) return items;
-        var candidates = Candidates(tile, out var counts);
+        var candidates = Candidates(tile, out var map);
         var boxes = new BoxIndex(tile, fps);
         var centres = boxes.Centres;
         var roads = new RoadReach(input.Roads);
@@ -135,7 +143,7 @@ public static class VillagePlan
         foreach (int i in candidates)
         {
             if (fps[i] is not { } fp || fp.Width <= 0 || fp.Depth <= 0) continue;
-            var place = VillageSense.Of(counts, centres[i]);
+            var place = VillageSense.Of(map, centres[i]);
             if (input.FarmsOnly && tile.Buildings[i].Kind != BuildingKind.Agricultural) continue;
             switch (tile.Buildings[i].Kind)
             {
@@ -143,6 +151,11 @@ public static class VillagePlan
                 case BuildingKind.Agricultural: ctx.Farm(i, fp); break;
                 case BuildingKind.Sacral: ctx.Square(i, fp); break;
             }
+        }
+        if (!input.FarmsOnly && input.Overhead)
+        {
+            ctx.Town();
+            ctx.Bridges(map);
         }
         return items;
     }
@@ -187,7 +200,7 @@ public static class VillagePlan
 
     // ---- the plan's working state ----------------------------------------------------------------------------------------
 
-    private sealed class Ctx(VillageInput input, BoxIndex boxes, RoadReach roads, Vector2[] centres, List<DressItem> items)
+    private sealed partial class Ctx(VillageInput input, BoxIndex boxes, RoadReach roads, Vector2[] centres, List<DressItem> items)
     {
         private float G(Vector2 p) => input.Ground(p);
         private ulong H(int i, int salt) => Hash(input.Id, i, salt);
@@ -445,14 +458,23 @@ public static class VillagePlan
                     if (!FreeSquare(c, 2.2f) || !Level(c, along, outward, 1.8f, 0.8f, out float y)) continue;
                     items.Add(new DressItem(DressKind.Fountain, c, y, YawOf(along), 0));
                     // the linden: beside the fountain, away from the church
+                    float lindenSide = 0;
                     foreach (float ls in (ReadOnlySpan<float>)[7f, -7f])
                     {
                         var l = c + along * ls + outward * 2f;
                         if (FreeSquare(l, 1.5f) && !float.IsNaN(G(l)))
                         {
                             items.Add(new DressItem(DressKind.Linden, l, G(l), Unit(H(i, SaltTree)) * Mathf.Tau, 0));
+                            lindenSide = ls;
                             break;
                         }
+                    }
+                    // a flagpole on the other side, the Swiss flag (#2278)
+                    if (input.Overhead && U(i, SaltSquarePole) < SquarePoleShare)
+                    {
+                        var f = c - along * (lindenSide >= 0 ? 4.5f : -4.5f);
+                        if (FreeSquare(f, 0.6f) && !float.IsNaN(G(f)))
+                            items.Add(new DressItem(DressKind.Flagpole, f, G(f), YawOf(outward), 0, FlagSwiss));
                     }
                     return;
                 }

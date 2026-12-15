@@ -36,8 +36,12 @@ Run the cheapest tier that can catch the bug. Heavy tiers only when the change n
   `unitsport/test_window=true` (`MouseCapture.TestWindow`: no probe captures the pointer, listed in
   `ClientWorld` or not). A player's own `user://` never has the file. A new windowed launcher uses one of
   the two helpers, never the real `user://` (it also carries the player's settings: an H-pattern truck
-  gearbox failed four checks). Only `playtest.sh` and `run-worktree.sh` keep focus, mouse and sound: a
-  person plays those.
+  gearbox failed four checks). **A probe run by hand goes through `tools/probe.sh [godot args] -- <game
+  args>`** (#2338), never `$GODOT` directly or the godot-ai MCP's `project_run`: both use the real
+  `user://`, so the window took focus and the game captured the mouse. `refshots.sh` writes `no_focus`
+  alone (its pinned render profile stays), and a test window never warps the pointer either
+  (`Input.WarpMouse` moves the OS cursor). Only `playtest.sh`, `run-worktree.sh` and the filming scripts
+  (`record-clip.sh`, `shuttlefilm.sh`) keep focus, mouse and sound: a person plays or watches those.
 - **No check runs on the real `user://` (#1403)**: `tools/test.sh` starts every quick-tier Godot (and
   `@netsmoke`'s two) in `test_output/tests/userdata/<check>`, fresh each run (`ud` in `run_one`); the
   `tools/` scripts isolate themselves. The real one carried the player's settings, CDs and placed objects
@@ -193,6 +197,13 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   does nothing. The auto lock holds **2700 s at most** (`GUARD_AUTO_HOLD` only lowers it). `bash tools/lib/guard.sh
   status` (or `tools/test.sh lock`) prints the holders, then the queue in order. `tools/lib/guard_queue_test.sh`
   checks it all (~40 s, a private lock).
+- **A slot's runs die with it (#2280, Dec 14 2026)**: `guard_run`'s timeout kills the whole Windows tree (every
+  `/proc/<pid>/winpid` read first, leaves first, `taskkill /T` each: a Godot behind `env ... | tee` ran 1h40 past
+  its timeout), and `guard_unlock` and a slot lost past its max kill the Godots the holder still runs. **RAM before
+  the launch**: holding a slot, the first `guard_run` of the hold waits up to `GUARD_NEED_WAIT` (600) s for
+  `GUARD_NEED_MB` (4000) free, the slot kept, and returns 75 unstarted if it never comes (runs waited 85 min for
+  the slot, then died at startup on the RAM floor). `tools/test.sh` sets `GUARD_NEED_MB=0` (it admits by RAM
+  itself). `tools/lib/guard_killtree_test.sh` (~50 s, a fake Godot, a private lock).
 - Free RAM: `/proc/meminfo` (`MemAvailable` on Linux; in Git Bash `MemFree` is Windows' free
   physical memory, read in ~30 ms), PowerShell only as a fallback. A check never measured waits for
   `TEST_RAM_GB` (3) in the quick tier, `TEST_HEAVY_RAM_GB` (6) in tiers 2/3; a measured one for its last

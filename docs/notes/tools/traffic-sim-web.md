@@ -42,6 +42,11 @@ are the reference for behaviour; the export carries the geometry the game works 
        a **sneaker** (#2246): the first car turning left that stood at its line on green held by a gap, a zone or the other
        side's turn (`Car.sneak`) is in the junction already: it goes on the amber or red when its zones are free, and its crossing is
        no red run (Ontario's permissive lefts starved without it: 42 cars over their limit on the Ontario test region, 2 with it);
+       a **dark arrow** (#2265): an arrow that goes dark in its cycle (a left or right arrow on a shared head, never a BRT left's
+       own head) is its approach's ball head's 4th section: `off` while a ball of its approach is green, the turn then going on
+       that green and giving way to every crosser (`Car.dark`, as a turn on red; the game's `DarkArrow`), its first waiting left a
+       sneaker; and the ball's amber where the plan has the arrow red behind an amber ball (the sim's `stateAt`). Counted as
+       `darkTurns`; `sim-check --arrows N` wants N turns on a dark arrow and N on an arrow's green;
      - **junctions**: never entered without its zones; the first car in line, within its braking distance + 6 m of a junction lane, claims every conflict zone of
        the junction lanes ahead at once (two cores back to back are one chain), all or none: not held from another lane, its turn if
        a car from the other side has waited 2 s (zones with no rule take turns), a 4.5 s gap in the other's traffic where its lane
