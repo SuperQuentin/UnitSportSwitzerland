@@ -75,10 +75,17 @@ public sealed class TrafficPath
             }
             left -= seg;
         }
-        // shorter than that: on straight back along its first step (rare: a line that bends tighter than the route behind)
-        var dir = line[0] - line[1];
-        float len = dir.Length();
-        if (len > 1e-6f) line[0] += dir / len * left;
+        // shorter than that: on straight back along its first step that has a length (a line that bends tighter than the route
+        // behind; a car just spawned near its route's start, whose points behind all sit on that start: with none carried back it
+        // was drawn up to the whole length ahead, #2353)
+        for (int k = 1; k < line.Count; k++)
+        {
+            var dir = line[0] - line[k];
+            float len = dir.Length();
+            if (len <= 1e-6f) continue;
+            line[0] += dir / len * left;
+            break;
+        }
         return head;
     }
 
