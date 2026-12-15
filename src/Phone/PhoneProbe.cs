@@ -81,6 +81,7 @@ public partial class PhoneProbe : Node
             GetTree().Quit(0);
             return;
         }
+        if (CmdArgs.Has("--eyeshots")) { await EyeShots(me, phone); Log("RESULT: ok"); GetTree().Quit(0); return; }
         if (CmdArgs.Has("--gloveshots")) { await GloveShots(me, phone); return; }
         if (CmdArgs.Has("--stickshots")) { await StickShots(me, phone); return; }
 

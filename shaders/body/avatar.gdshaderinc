@@ -343,7 +343,10 @@ void fragment() {
         // the plain figure
     } else if (v_fx == 11) {
         vec4 face = face_px(UV, v_face, base, TIME);
-        vec4 phone = face_phone.x > 0.0 ? face_phone_px(UV, v_face) : vec4(0.0);
+        // #2400: the eye camera's own picture (cull bit 24, FootPlayer.EyeCamBit) shows no reflection: it would look at itself
+        bool eye_pass = (CAMERA_VISIBLE_LAYERS & 16777216u) != 0u;
+        vec4 phone = face_phone.x > 0.0 && !eye_pass
+            ? face_phone_px(UV, v_face, normalize((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz), INV_VIEW_MATRIX[3].xyz, TIME) : vec4(0.0);
         if (face.a < 0.5 && phone.a <= 0.0) {
             discard;
         }

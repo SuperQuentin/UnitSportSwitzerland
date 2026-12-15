@@ -266,7 +266,7 @@ public partial class FootPlayer
         _camera.GlobalTransform = _camera.GlobalTransform.InterpolateWith(target, look);
         _camera.Near = Mathf.Lerp(_phoneNear, 0.01f, Mathf.Max(Mathf.Max(cover, camApp), swing));
         // set from the saved FOV each frame, not eased from the last: the game's own easing starts again from it
-        float baseFov = swing > 0f ? Mathf.Lerp(_phoneFov, EyeFov, swing) : Mathf.Lerp(_phoneFov, PhoneFov, cover);
+        float baseFov = swing > 0f ? Mathf.Lerp(_phoneFov, Mathf.Lerp(EyeFov, _eyeHoldFov, cover), swing) : Mathf.Lerp(_phoneFov, PhoneFov, cover);
         _camera.Fov = Mathf.Lerp(baseFov, CameraAppFov, camApp * (1f - cover));
         // on its way to the screen or behind the raised phone the lens passes the face: the body is seen
         // from the eye then (only its shadow drawn), the phone stays

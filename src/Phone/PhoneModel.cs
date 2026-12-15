@@ -116,6 +116,7 @@ public partial class PhoneModel : Node3D
         var body = HumanMeshBuilder.Material();
         AddChild(new MeshInstance3D { Name = "Back", Mesh = _backMesh ??= BackMesh(), MaterialOverride = body });
         _innerMat = ScreenMaterial();
+        _innerMat.NextPass = EyeKeyPass();
         _innerRight = Screen("InnerRight", _innerRightMesh ??= InnerRightMesh(), _innerMat);
         AddChild(_innerRight);
         _innerFull = Screen("InnerFull", _innerFullMesh ??= InnerFullMesh(), _innerMat);
@@ -167,6 +168,33 @@ public partial class PhoneModel : Node3D
     {
         Name = name, Mesh = mesh, MaterialOverride = material,
         CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+    };
+
+    private static ShaderMaterial? _eyeKey;
+
+    /// <summary>
+    /// #2400: the open screen as the suit's eye camera sees it, a flat key colour (magenta) laid over it: the camera films the hands,
+    /// the arms and the world, the shader of the eye draws the live screen where it finds the key, so a thumb in front of the screen
+    /// still covers it (the key is in the camera's depth). Only a camera whose cull mask has <see cref="Player.FootPlayer.EyeCamBit"/>
+    /// draws it; every other pass discards.
+    /// </summary>
+    private static ShaderMaterial EyeKeyPass() => _eyeKey ??= new ShaderMaterial
+    {
+        Shader = new Shader
+        {
+            Code = """
+                shader_type spatial;
+                render_mode unshaded, fog_disabled, depth_draw_opaque, skip_vertex_transform;
+                void vertex() {
+                    VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                    VERTEX.z += 0.0004;   // a hair toward the camera, over the glass it is laid on
+                }
+                void fragment() {
+                    if ((CAMERA_VISIBLE_LAYERS & 16777216u) == 0u) { discard; }
+                    ALBEDO = vec3(1.0, 0.0, 1.0);
+                }
+                """,
+        },
     };
 
     /// <summary>A lit screen: unshaded, no fog.</summary>

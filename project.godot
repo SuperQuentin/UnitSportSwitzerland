@@ -214,6 +214,26 @@ phone_eye_tex={
 "type": "sampler2D",
 "value": ""
 }
+phone_eye_cam={
+"type": "sampler2D",
+"value": ""
+}
+phone_eye_cam_xf={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+phone_eye_frame={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+phone_eye_dome={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+phone_scr={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
 world_real_mask={
 "type": "sampler2D",
 "value": ""
