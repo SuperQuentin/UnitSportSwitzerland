@@ -114,14 +114,14 @@ public partial class FurconService : Node
     /// A place's real spot, from what builds it: phase 2's interiors register the rooms (the room's middle and the interior's key), phase 3 the
     /// terrace's pool and campfire. On every peer that builds it (a pure function of the tiles, so they agree). Replaces the default.
     /// </summary>
-    public void RegisterPlace(string place, GlobalPos at, string? interior = null)
+    public void RegisterPlace(string place, GlobalPos at, string? interior = null, float radius = 0)
     {
         if (Array.IndexOf(FurconPlace.All, place) < 0)
         {
             GD.PushWarning($"[furcon] no place '{place}'");
             return;
         }
-        _registered[place] = new FurconSpot(at, interior);
+        _registered[place] = new FurconSpot(at, interior, radius);
     }
 
     /// <summary>Forgets a registered place (its interior or terrace was unloaded): the default stands again.</summary>
@@ -133,6 +133,7 @@ public partial class FurconService : Node
     {
         if (!Authority) return;
         double now = GameClock.Now;
+        InsideTick(now);
         if (now < _nextTick) return;
         _nextTick = now + TickEvery;
         Tick();

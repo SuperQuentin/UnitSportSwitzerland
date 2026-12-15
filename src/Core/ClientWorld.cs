@@ -1368,7 +1368,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Items.Bank.Create(this, inventory);
         var items = new Items.ItemController(inventory, origin)
         {
-            ActivePlayer = () => _onFoot && !Occasions.Festivals.Fahnen.FahnenGame.Swinging && !Occasions.Festivals.Desalpe.DesalpeGame.TakesUse && !Occasions.Festivals.Sechselaeuten.SechseGame.TakesUse ? LocalPlayer : null,
+            ActivePlayer = () => _onFoot && !Occasions.Festivals.Fahnen.FahnenGame.Swinging && !Occasions.Festivals.Desalpe.DesalpeGame.TakesUse && !Occasions.Festivals.Sechselaeuten.SechseGame.TakesUse && !Occasions.Festivals.Furcon.FurconInside.TakesUse ? LocalPlayer : null,
         };
         AddChild(items);
         _items = items;
@@ -1624,8 +1624,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
             festivals.Start = () => _fixtureStart ?? (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N);
             Occasions.Festivals.FestivalPage.Register();
             // the furry convention (#2342): the programme's clock and the place registry, the HUD's now / next line
-            Occasions.Festivals.Furcon.FurconService.Create(festivals, adventure, server: false, networked: Launch.Networked);
+            var furcon = Occasions.Festivals.Furcon.FurconService.Create(festivals, adventure, server: false, networked: Launch.Networked);
+            furcon.BodyOf = peer => peer == Multiplayer.GetUniqueId() || !Launch.Networked && peer == Adventure.AdventureService.LocalPeer
+                ? LocalPlayer : _players?.GetNodeOrNull<FootPlayer>(PlayerReplication.NodeName(peer));
+            furcon.Toast = Toast;
             AddChild(new Occasions.Festivals.Furcon.FurconHud(() => LocalPlayer));
+            AddChild(new Occasions.Festivals.Furcon.FurconInside(() => _onFoot ? LocalPlayer : null));
             if (Occasions.Festivals.Furcon.FurconCheck.Requested) AddChild(new Occasions.Festivals.Furcon.FurconCheck(items, () => LocalPlayer));
             // Steinstossen (#1269 part 3): the attempt's wire, the stone, its arc and its stakes
             Occasions.Festivals.SteinService.Create(festivals, adventure, server: false, networked: Launch.Networked);

@@ -90,6 +90,7 @@ public partial class InteriorManager
                 return;
             }
             _cache[layout.Key] = layout;
+            Occasions.Festivals.Furcon.FurconInteriors.Planned(layout);
             _current = layout;
             BuildInterior(layout);
             // a big hall takes a while on a loaded machine (a whole bowling centre: seconds): a minute at most

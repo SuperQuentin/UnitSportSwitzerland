@@ -6,7 +6,7 @@ using UnitSport.Terrain.Format;
 namespace UnitSport.Occasions.Festivals.Furcon;
 
 /// <summary>A place of the programme: where it is, and the interior a body enters to reach it (null outdoors, or not placed yet).</summary>
-public readonly record struct FurconSpot(GlobalPos At, string? Interior = null);
+public readonly record struct FurconSpot(GlobalPos At, string? Interior = null, float Radius = 0);
 
 /// <summary>
 /// The convention's site at Hasliberg Reuti (#2342, <c>docs/notes/occasions/festival-furcon.md</c>): the hotel's point (the festival's

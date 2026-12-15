@@ -259,7 +259,7 @@ public static partial class InteriorGenerator
 }
 
 /// <summary>A place of the convention inside a plan, in the plan's frame: where its room or spot is, on which floor.</summary>
-public readonly record struct ConSpot(string Place, int Floor, float X, float Z);
+public readonly record struct ConSpot(string Place, int Floor, float X, float Z, float Radius = 0);
 
 /// <summary>
 /// The rooms and spots a convention building's plan holds that the programme names (<c>FurconPlace</c>): a pure reading of the stored plan, so
@@ -280,13 +280,14 @@ public static class ConPlaces
             {
                 var r = rooms[ri];
                 float cx = (r.X0 + r.X1) / 2, cz = (r.Z0 + r.Z1) / 2;
+                float rad = MathF.Sqrt(r.Width * r.Width + r.Depth * r.Depth) / 2;   // a room place reaches its walls
                 bool ground = f == l.Below;
                 switch (r.Type)
                 {
-                    case RoomType.Lobby when hotel && ri != 0 && ground: Once(spots, "hotel-lobby", f, cx, cz); break;
-                    case RoomType.ConDining when ground: Once(spots, "dining", f, cx, cz); break;
+                    case RoomType.Lobby when hotel && ri != 0 && ground: Once(spots, "hotel-lobby", f, cx, cz, rad); break;
+                    case RoomType.ConDining when ground: Once(spots, "dining", f, cx, cz, rad); break;
                     case RoomType.Ballroom when ground:
-                        Once(spots, "ballroom", f, cx, cz);
+                        Once(spots, "ballroom", f, cx, cz, rad);
                         if (l.Furniture.LastOrDefault(p => p.Floor == f && p.Type == FurnitureType.Stage && r.Holds(p.X, p.Z)) is { } stage)
                         {
                             // the stage's front, where it is watched from: 3 m out
@@ -302,12 +303,12 @@ public static class ConPlaces
                             float depth = bar.Turns % 2 == 0 ? bar.D : bar.W;
                             Once(spots, "bar", f, bar.X + fx * (depth / 2 + 1.0f), bar.Z + fz * (depth / 2 + 1.0f));
                         }
-                        else Once(spots, "bar", f, cx, cz);
+                        else Once(spots, "bar", f, cx, cz, rad);
                         break;
-                    case RoomType.FurLounge when ground: Once(spots, hotel ? "lounge-hotel" : "hostel-common", f, cx, cz); break;
+                    case RoomType.FurLounge when ground: Once(spots, hotel ? "lounge-hotel" : "hostel-common", f, cx, cz, rad); break;
                     case RoomType.DealersHall when ground:
                     {
-                        Once(spots, "dealers-hall", f, cx, cz);
+                        Once(spots, "dealers-hall", f, cx, cz, rad);
                         int stalls = 0, tables = 0;
                         foreach (var p in l.Furniture)
                         {
@@ -323,9 +324,9 @@ public static class ConPlaces
         return spots;
     }
 
-    private static void Once(List<ConSpot> spots, string place, int floor, float x, float z)
+    private static void Once(List<ConSpot> spots, string place, int floor, float x, float z, float radius = 0)
     {
-        if (spots.TrueForAll(s => s.Place != place)) spots.Add(new ConSpot(place, floor, x, z));
+        if (spots.TrueForAll(s => s.Place != place)) spots.Add(new ConSpot(place, floor, x, z, radius));
     }
 
     /// <summary>The standing fans of a plan (floor, x, z), for the lounge's cooling and the blades.</summary>

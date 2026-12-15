@@ -207,6 +207,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     public override void _ExitTree()
     {
         if (Instance == this) Instance = null;
+        Occasions.Festivals.Furcon.FurconInteriors.Clear();
         DoorIndex.Clear();
         // a box in world space hangs off the scene root: it must not outlive the world (#1286)
         PointOutline(null, Items.Outranking.None);
@@ -623,6 +624,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     private void ReceivePlan(InteriorLayout layout, string door)
     {
         _cache[layout.Key] = layout;
+        Occasions.Festivals.Furcon.FurconInteriors.Planned(layout);   // the convention's rooms are places (#2342)
         _planKeys[door] = layout.Key;
         _planKeys[layout.Key] = layout.Key;
         foreach (var e in layout.AllEntrances()) _planKeys[e.Door] = layout.Key;
@@ -1288,6 +1290,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
             if (layout != null)
             {
                 _cache[key] = layout;
+                Occasions.Festivals.Furcon.FurconInteriors.Planned(layout);   // the convention's rooms are places (#2342)
                 _planKeys[layout.Key] = key;
             }
             return layout;

@@ -38,7 +38,7 @@ public partial class InteriorManager
             // (#1238); a cupboard, unless at the way out, where E is the door; a birthday cake (#1423)
             // a cinema seat from its row's lane (#1279), as E takes it before a cupboard, though at the way out E is the door; a bowling centre's
             // shoe counter, ball rack, hood and approach (#1323); a pinball machine (#1325)
-            return InsideInteraction(p) ?? ChurchRadios.InteractionFor(p) ?? CinemaBooths.InteractionFor(p) ?? BowlingLanes.InteractionFor(p)
+            return InsideInteraction(p) ?? ChurchRadios.InteractionFor(p) ?? CinemaBooths.InteractionFor(p) ?? BowlingLanes.InteractionFor(p) ?? Occasions.Festivals.Furcon.FurconInside.InteractionFor(p)
                 ?? Pinball.PinballTables.InteractionFor(p) ?? Games.TableGames.InteractionFor(p) ?? Games.ArcadeCounters.InteractionFor(p) ?? Occasions.Birthdays.BirthdayService.InteractionFor(p)
                 ?? (ExitAt(p) is { } exit ? ExitInteraction(exit)
                     : Loot.LootService.Instance?.ServiceInteractionFor(p) ?? p.SeatInteraction() ?? Loot.LootService.Instance?.InteractionFor(p));

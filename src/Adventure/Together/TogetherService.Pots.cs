@@ -107,6 +107,9 @@ public partial class TogetherService
         return null;
     }
 
+    /// <summary>The convention hotel's dining hall (#2342): a table there is a restaurant table, whatever the venue list says.</summary>
+    private static bool ConDiningAt(double e, double n) => Occasions.Festivals.Furcon.FurconService.Instance?.InDining(e, n) == true;
+
     private static VenueRecord? DiningVenueNear(double e, double n)
     {
         var list = Interiors.Venues.List;
@@ -150,7 +153,7 @@ public partial class TogetherService
         if (!_adventure.Active(peer)) return Refuse(peer, "No adventuring now.");
         if (PositionOf(peer) is not { } at || Dist(at, e, n) > PotTables.Reach + 0.7f || Math.Abs(at.Alt - alt) > 2.5)
             return Refuse(peer, "Come to the table first.");
-        if (DiningVenueNear(e, n) is null) return Refuse(peer, "Not a restaurant's table.");
+        if (DiningVenueNear(e, n) is null && !ConDiningAt(e, n)) return Refuse(peer, "Not a restaurant's table.");
         return StartPot(peer, (PotSpot.Venue, FormattableString.Invariant($"table:{Math.Round(e, 1)},{Math.Round(n, 1)}"), e, n, alt), raclette);
     }
 
@@ -740,7 +743,7 @@ public partial class TogetherService
         var me = MyPot == null && !Permissions.InMatch ? Me?.Invoke() : null;
         _spotHere = me != null && SpotNear(Self) is { Spot: PotSpot.Hut };
         _tableHere = me != null && PotTables.Near(me.GlobalPosition) is { } top
-            && PositionOf(Self) is { } at && DiningVenueNear(at.Lv95.E, at.Lv95.N) != null ? top : null;
+            && PositionOf(Self) is { } at && (DiningVenueNear(at.Lv95.E, at.Lv95.N) != null || ConDiningAt(at.Lv95.E, at.Lv95.N)) ? top : null;
     }
 
     private void OfferPot(long peer, Pot pot)
