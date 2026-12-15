@@ -536,8 +536,8 @@ public partial class PhoneProbe : Node
         await Wait(0.8);
         var map = ProjectScreen(me, cover: false);
         Check(map.Inside && (shoulder || map.Left > 0.4f), $"{name}: open on the Map the screen is wholly in view ({map.W:P0}, from {map.Left:P0})");
-        phone.Screens.ShowPage(PhoneScreens.Page.Home);
-        await Wait(0.3);
+        phone.Open(PhoneScreens.Page.Home);   // leaves the big map too, where there is one (#1826)
+        await Wait(1.0);
         // a click through real window coordinates on the focused tile opens its app
         if (phone.Screens.FocusUv() is { } tile)
         {
