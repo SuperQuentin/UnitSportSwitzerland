@@ -23,8 +23,10 @@ void vertex() {
 
 void fragment() {
 	float r = length(UV);
-	// a soft disc, brightest under the lamp; its falloff once squared, which left only the inner half of the radius
-	// readable at night in Cartoon (#2340): the plain smoothstep lights the street out to about three quarters
+	// a soft disc, brightest under the lamp. A wide street's pool (vertex alpha 1) falls off by the plain smoothstep and lights
+	// the street out to about three quarters of its radius (#2340); a narrow lane's (alpha 0, smaller and dimmer from the
+	// mesh) falls off squared, tight round the lamp, so a lane keeps dark gaps between its lamps (#2389)
 	float a = 1.0 - smoothstep(0.0, 1.0, r);
-	ALBEDO = COLOR.rgb * a * strength * world_night * world_lamps;
+	float f = mix(a * a, a, COLOR.a);
+	ALBEDO = COLOR.rgb * f * strength * world_night * world_lamps;
 }

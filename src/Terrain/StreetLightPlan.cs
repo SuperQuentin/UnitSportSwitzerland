@@ -55,6 +55,12 @@ public static class StreetLightPlan
     /// <summary>A cable over a junction spans at most this far, wall to wall; past it, a wall lamp within <see cref="JunctionWallReach"/>.</summary>
     public const float JunctionCableMax = 30f, JunctionWallReach = 14f;
 
+    /// <summary>A carriageway narrower than this is a lane (#2389): its lamps throw the smaller, tighter pool of a narrow street.</summary>
+    public const float NarrowWidth = 7f;
+
+    /// <summary>Whether a street this wide gets a narrow street's pool (<see cref="StreetLight.Narrow"/>).</summary>
+    public static bool NarrowStreet(float width) => width < NarrowWidth;
+
     /// <summary>The classes whose dark stretches get a facade lamp: a town's, its walls at the street.</summary>
     public static bool GapClasses(SettlementClass c) => c is SettlementClass.OldTown or SettlementClass.CityCentre or SettlementClass.CityResidential;
 
@@ -121,7 +127,7 @@ public static class StreetLightPlan
         int cables = 0, brackets = 0;
         if (grid.Solids > 0) OldTown(slots, map, grid, lights, ref cables, ref brackets);
         int before = lights.Count;
-        Kerbs(slots, lights);
+        Kerbs(roads, slots, lights);
         var lit = StreetLamps.Map(map);
         var pools = new PoolIndex(lights);
         Bridges(roads, lit, lights, pools);
@@ -167,7 +173,7 @@ public static class StreetLightPlan
                     var a = c - across * (left - 0.05f);
                     float span = right + left - 0.1f;
                     var mid = a + across * (span * 0.5f);
-                    lights.Add(new StreetLight(StreetLightPiece.OldTownCable, a, across, span, mid with { Y = c.Y }, dir, grade));
+                    lights.Add(new StreetLight(StreetLightPiece.OldTownCable, a, across, span, mid with { Y = c.Y }, dir, grade, Narrow: true));
                     slots.Block(mid.X, mid.Z, span * 0.5f + 3f);
                     cables++;
                     placed = true;
@@ -183,7 +189,7 @@ public static class StreetLightPlan
                         var outward = useLeft ? across : -across;   // out of the wall, towards the lane
                         var wall = c - outward * d;
                         lights.Add(new StreetLight(StreetLightPiece.OldTownBracket, wall, outward, 0,
-                            (wall + outward * StreetLights.Reach(StreetLightPiece.OldTownBracket)) with { Y = c.Y }, dir, grade));
+                            (wall + outward * StreetLights.Reach(StreetLightPiece.OldTownBracket)) with { Y = c.Y }, dir, grade, Narrow: true));
                         slots.Block(c.X, c.Z, 8f);
                         leftWall = !useLeft;
                         brackets++;
@@ -233,7 +239,7 @@ public static class StreetLightPlan
                 var outward = useLeft ? across : -across;   // out of the wall, towards the street
                 var wall = c - outward * d;
                 var pool = StreetLights.PoolCentre(piece, wall, outward) with { Y = c.Y };
-                lights.Add(new StreetLight(piece, wall, outward, 0, pool, dir, grade));
+                lights.Add(new StreetLight(piece, wall, outward, 0, pool, dir, grade, Narrow: true));
                 pools.Add(pool);
                 slots.Block(wall.X, wall.Z, 4f);
                 brackets++;
@@ -318,7 +324,7 @@ public static class StreetLightPlan
                 var front = across * -side;   // from the edge towards the carriageway
                 // the pool's middle at most so far out that its edge stays on the deck
                 var pool = c + across * (side * MathF.Max(0f, half - r * 0.8f));
-                lights.Add(new StreetLight(piece, foot, front, 0, pool, dir, grade));
+                lights.Add(new StreetLight(piece, foot, front, 0, pool, dir, grade, NarrowStreet(seg.Width)));
                 pools.Add(pool);
                 side = -side;
             }
@@ -396,7 +402,7 @@ public static class StreetLightPlan
                 var foot = c + toWall * (wall[near] - 0.05f);
                 var outward = -toWall;
                 var pool = StreetLights.PoolCentre(piece, foot, outward) with { Y = c.Y };
-                lights.Add(new StreetLight(piece, foot, outward, 0, pool, new Vector3(-outward.Z, 0, outward.X), 0f));
+                lights.Add(new StreetLight(piece, foot, outward, 0, pool, new Vector3(-outward.Z, 0, outward.X), 0f, Narrow: true));
                 pools.Add(pool);
                 slots.Block(foot.X, foot.Z, 4f);
                 brackets++;
@@ -419,7 +425,7 @@ public static class StreetLightPlan
         return (a.Lerp(b, t), fl > 1e-4f ? flat / fl : Vector3.Right, fl > 1e-4f ? (b.Y - a.Y) / fl : 0f);
     }
 
-    private static void Kerbs(KerbSlots slots, List<StreetLight> lights)
+    private static void Kerbs(RoadTile roads, KerbSlots slots, List<StreetLight> lights)
     {
         // wide streets on both sides, staggered; the narrower ones on one side
         foreach (bool wide in (ReadOnlySpan<bool>)[true, false])
@@ -432,7 +438,10 @@ public static class StreetLightPlan
                 var foot = new Vector3(slot.X, slot.Y, slot.Z);
                 var along = new Vector3(slot.AlongX, 0, slot.AlongZ);
                 var pool = StreetLights.PoolCentre(piece, foot, front);
-                lights.Add(new StreetLight(piece, foot, front, 0, pool, along, slot.Grade));
+                // a lane or a footway (#2389): the pool of a narrow street
+                var road = slot.Segment >= 0 && slot.Segment < roads.Segments.Count ? roads.Segments[slot.Segment] : null;
+                bool narrow = road == null || !KerbSlots.IsStreet(road.Class) || NarrowStreet(road.Width);
+                lights.Add(new StreetLight(piece, foot, front, 0, pool, along, slot.Grade, narrow));
             }
         }
     }

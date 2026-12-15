@@ -38,8 +38,11 @@ public enum StreetLightPiece : byte
 /// its wall, a cable's at the foot of its first wall), <see cref="Front"/> the way its head reaches (towards the road; out of
 /// the wall; along the cable to the far wall), <see cref="Span"/> a cable's length, and the pool of light it throws: its
 /// middle on the ground, the street's way there (<see cref="Along"/>, unit, horizontal) and the ground's grade along it.
+/// <see cref="Narrow"/>: it lights a narrow lane, a footway or a wall's foot (#2389), so its pool is smaller, tighter and dimmer
+/// (<see cref="StreetLights.NarrowPool"/>).
 /// </summary>
-public readonly record struct StreetLight(StreetLightPiece Piece, Vector3 Foot, Vector3 Front, float Span, Vector3 Pool, Vector3 Along, float Grade);
+public readonly record struct StreetLight(StreetLightPiece Piece, Vector3 Foot, Vector3 Front, float Span, Vector3 Pool, Vector3 Along, float Grade,
+    bool Narrow = false);
 
 /// <summary>
 /// Swiss street lights (#2252, S1 of the street life epic #2250): a family per kind of place, after the Bern lighting
@@ -111,6 +114,13 @@ public static class StreetLights
     /// <see cref="PoolOut"/> of the across radius, as a street luminaire throws most of its light forward onto the road.
     /// </summary>
     public const float PoolAcross = 0.8f, PoolStretch = 1.5f, PoolOut = 0.45f;
+
+    /// <summary>
+    /// A narrow street's pool (#2389): this share of the piece's radius and of its brightness, and the tight falloff (vertex
+    /// alpha 0: brightness squared toward its rim) where a wide street's pool falls off softly (alpha 1). One lamp in a 4 m
+    /// lane lit it from wall to wall, flat and orange (the S12 look audit, Lutry and Nyon's station footway).
+    /// </summary>
+    public const float NarrowPool = 0.65f, NarrowStrength = 0.55f;
 
     /// <summary>Whether a piece's head reaches out over the road on an arm (its pool shaped and pushed onto the road).</summary>
     public static bool ArmHead(StreetLightPiece piece) => Reach(piece) > 0f && piece != StreetLightPiece.OldTownBracket;
@@ -426,7 +436,7 @@ public static class StreetLights
     /// <summary>A light's pool: a quad under its head (an oval for an arm's head, <see cref="ArmHead"/>), tilted with the street's grade, its corners' UV at ±1.</summary>
     private static void Pool(List<Vector3> v, List<Color> c, List<Vector2> uv, List<int> ix, in StreetLight l)
     {
-        float r = PoolRadius(l.Piece);
+        float r = PoolRadius(l.Piece) * (l.Narrow ? NarrowPool : 1f);
         // an arm's head lights an oval stretch of the road; a lantern on a post or a wall a round patch
         float rAcross = ArmHead(l.Piece) ? r * PoolAcross : r, rAlong = ArmHead(l.Piece) ? rAcross * PoolStretch : r;
         var along = l.Along;
@@ -436,7 +446,7 @@ public static class StreetLights
         foreach (var (a, b) in (ReadOnlySpan<(float, float)>)[(-1, -1), (1, -1), (1, 1), (-1, 1)])
         {
             v.Add(l.Pool + along * (a * rAlong) + up * a + across * (b * rAcross));
-            c.Add(Warm.SrgbToLinear() with { A = 1f });
+            c.Add((Warm.SrgbToLinear() * (l.Narrow ? NarrowStrength : 1f)) with { A = l.Narrow ? 0f : 1f });
             uv.Add(new Vector2(a, b));
         }
         ix.Add(start); ix.Add(start + 1); ix.Add(start + 2);
