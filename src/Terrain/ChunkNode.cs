@@ -530,6 +530,7 @@ public partial class ChunkNode : Node3D
         SetSites(null);
         SetStreetLights(null, 0f);
         SetStreetClutter(null, 0f);
+        StreetLife = null;
         SetVillage(null);
         if (_buildingInstance?.Mesh is not { } mesh) return;
         _buildingInstance.Mesh = null;
@@ -540,6 +541,9 @@ public partial class ChunkNode : Node3D
     private OccluderInstance3D? _occluder;
     private MeshInstance3D[]? _streetLights;
     private MeshInstance3D[]? _streetClutter;
+
+    /// <summary>What the street's stationary people (#2318, <c>World.StreetDwellers</c>) read, set before the tile's furnished event; null with no buildings.</summary>
+    public StreetLife? StreetLife { get; set; }
 
     /// <summary>
     /// The tile's sidewalk clutter (#2297, <see cref="StreetClutter"/>): a prop mesh per 125 m cell, each drawn to

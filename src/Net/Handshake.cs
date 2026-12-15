@@ -152,7 +152,8 @@ public partial class Handshake : Node
     /// 104 (#2062 P4, #2185): World/TrafficNet sends the server's trams (kind Tram: a timetabled one's line index in transit_lines.json
     /// as the look and its trip as the seed, a random one's look TrafficNet.NoLine and its livery as the seed; its build,
     /// Traffic.TramConsist, in the spawn's Section; its doors in the motions).
-    public const int Protocol = 104;
+    /// 105 (#2168 B): FootPlayer.HeldFace (the face picked off the emote wheel's Faces pages, a FaceExpression, on change; it expires after its life).
+    public const int Protocol = 105;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

@@ -254,6 +254,7 @@ public partial class Main : Node
 	public override void _ExitTree()
 	{
 		SaveQueue.Flush();
+		Npc.Model.NpcModelHost.Shutdown();
 		FrameReport.AtExit();
 		GameSettings.PrintTestPeakMemory();
 	}

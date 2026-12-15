@@ -155,6 +155,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         (() => Interiors.ShopSurvey.Requested, Interiors.ShopSurvey.Run),
         (() => Interiors.ShopFrontSurvey.Requested, Interiors.ShopFrontSurvey.Run),
         (() => World.LaneQuery.Requested, World.LaneQuery.Run),
+        (() => World.BusMemoryCheck.Requested, () => World.BusMemoryCheck.Run(this)),
         (() => Terrain.Construction.ConstructionCheck.Requested, Terrain.Construction.ConstructionCheck.Run),
         (() => Terrain.Construction.PitSurvey.Requested, Terrain.Construction.PitSurvey.Run),
         (() => Terrain.Village.VillageSurvey.Requested, Terrain.Village.VillageSurvey.Run),
@@ -167,6 +168,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         (() => BattleRoyale.BrCheck.Requested, BattleRoyale.BrCheck.Run),
         (() => Occasions.OccasionProbe.Requested, Occasions.OccasionProbe.Run),
         (() => Player.WheelProbe.CheckRequested, () => Player.WheelProbe.Check(GetParent())),
+        // the news packs synced from a loopback server into a scratch folder (#2347)
+        (() => Npc.News.NewsCheck.Requested, Npc.News.NewsCheck.Run),
         // the network rules' own self-checks: vision interest and remote interpolation
         (() => Has("--interestcheck"), () => Verdict("interestcheck", Interest.SelfCheck() & RemoteInterpolator.SelfCheck())),
         // --frame earth's line of sight on the real cube pyramid (#1513): Mont Blanc from La Dôle, valley floors hidden
@@ -846,6 +849,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueFronts(_chunks));   // glazed fronts of shop units and venues (#1292)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.ShopFronts(_chunks!.Ground));   // shop signs, awnings and goods on the fronts (#2261): the tiles VenueFronts dresses
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueTerraces(Ground!, WorldSource!));   // tables out front (#1243)
+        if (Systems.On(Systems.Interiors)) AddChild(new World.StreetDwellers(Ground!));   // people on benches, at stops and windows (#2318)
         // the IKEA totem out by the road (#501), the same tile hook as the door signs
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.IkeaPylon(_chunks));
         // tonight's concert in each stadium (#885)
@@ -1218,7 +1222,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (!placedByTool)
         {
             var (spawnE, spawnN) = SpawnPoint.ParseTarget(Launch);
-            AddChild(_spawn = new SpawnPoint(_spectator, Ground!, origin, spawnE, spawnN) { StillLoading = EarthLoading });
+            AddChild(_spawn = new SpawnPoint(_spectator, Ground!, origin, spawnE, spawnN) { StillLoading = EarthLoading, AwaitsGround = EarthAwaits });
         }
 
         // The teleporter resolves what to move at the moment of the jump — fly camera, local
@@ -1228,6 +1232,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             ActiveTarget = () => _onFoot && LocalPlayer is { } player ? player : _spectator,
             Networked = () => _networked,
             StillLoading = EarthLoading,
+            AwaitsGround = EarthAwaits,
         };
         _teleporter.Refused += Toast;
         AddChild(_teleporter);
@@ -1329,7 +1334,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         var inventory = placedByTool || Items.InventoryUiProbe.Requested || Items.EconomyProbe.Password != null
             || Net.TransferProbe.Role != null || Items.SwissNetProbe.Role != null || Player.AuraNetProbe.Role != null || Items.BeatFieldProbe.Requested || Player.TractorCheck.Role != null
             || Loot.LootSyncProbe.Role != null || Loot.LockSyncProbe.Role != null || Interiors.LiftSyncProbe.Role != null || Interiors.HallCarProbe.Role != null || Loot.BankProbe.Role != null || Net.IdsNetProbe.Role != null
-            || Items.PlacedProbe.Role != null || Birds.BirdNetProbe.Role != null || Birds.PigeonNetProbe.Role != null || Player.UfoNetProbe.Role != null || Player.OrbitNetProbe.Role != null || World.Bodies.MoonNetProbe.Role != null || World.Moon.ColonyNetProbe.Role != null || Trainer.GroupRideNetProbe.Role != null || Player.ShuttleNetProbe.Role != null || Player.AirlinerNetProbe.Role != null || Player.StairsNetProbe.Role != null || Player.ExcavatorNetProbe.Role != null || Items.SitePalletNetProbe.Role != null || Loot.YardLootNetProbe.Role != null || Terrain.Construction.CraneNetProbe.Role != null || Items.BedNetProbe.Role != null || Player.HoldNetProbe.Role != null || Player.FreighterNetProbe.Role != null || Player.An124NetProbe.Role != null || Items.PhotoProbe.Requested || Items.UseAnimProbe.Role != null
+            || Items.PlacedProbe.Role != null || Birds.BirdNetProbe.Role != null || Birds.PigeonNetProbe.Role != null || Player.UfoNetProbe.Role != null || Player.OrbitNetProbe.Role != null || World.Bodies.MoonNetProbe.Role != null || World.Moon.ColonyNetProbe.Role != null || Trainer.GroupRideNetProbe.Role != null || Player.ShuttleNetProbe.Role != null || Player.AirlinerNetProbe.Role != null || Player.StairsNetProbe.Role != null || Player.ExcavatorNetProbe.Role != null || Items.SitePalletNetProbe.Role != null || Loot.YardLootNetProbe.Role != null || Terrain.Construction.CraneNetProbe.Role != null || Items.BedNetProbe.Role != null || Player.HoldNetProbe.Role != null || Player.FreighterNetProbe.Role != null || Player.An124NetProbe.Role != null || Items.PhotoProbe.Requested || Items.UseAnimProbe.Role != null || Avatar.FursuitNetProbe.Role != null
             || Items.ShotgunProbe.Role != null || Items.PlantProbe.Role != null || Items.DropCheck.Requested
             || Items.PvpProbe.Role != null || Bots.BotProbe.Role != null || Bots.BotIndoorProbe.Role != null || BattleRoyale.BrBotProbe.Requested || Bots.BotFilmProbe.Requested || Bots.ShuttleBotNetProbe.Requested || BattleRoyale.BrProbe.Role != null || Items.InteractCheck.Requested || Items.RadioPanelProbe.Requested
             || Items.BonkCheck.Requested || Build.BuildProbe.Requested || Build.BuildNetProbe.Role != null || Build.GadgetProbe.Requested || Build.GadgetNetProbe.Role != null || BattleRoyale.PrefabProbe.Requested || Crafting.CampfireProbe.Requested || Items.TelescopeProbe.Requested || Items.TelescopeNetProbe.Role != null || Crafting.CampfireNetProbe.Role != null || Loot.ShopProbe.Role != null || Player.SwimCheck.Requested || SpectatorSwitchCheck.Requested || Items.Fishing.FishProbe.Requested || Items.Fishing.FishNetProbe.Role != null || Player.SwimNetProbe.Role != null || Player.ClimbNetProbe.Role != null || Player.BoatNetProbe.Role != null || Player.SteamerNetProbe.Role != null || Vehicles.ParkingNetProbe.Mode() != null
@@ -1415,6 +1420,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.An124NetProbe.Role != null) AddChild(new Player.An124NetProbe(items));
         if (Player.HoldNetProbe.Role != null) AddChild(new Player.HoldNetProbe(items));
         if (Items.UseAnimProbe.Role != null) AddChild(new Items.UseAnimProbe(items));
+        if (Avatar.FursuitNetProbe.Role != null) AddChild(new Avatar.FursuitNetProbe(items));
         if (Items.PhotoProbe.Requested) AddChild(new Items.PhotoProbe(items));
         if (Items.ShotgunProbe.Role != null) AddChild(new Items.ShotgunProbe(items));
         if (Items.PlantProbe.Role != null) AddChild(new Items.PlantProbe(items));
@@ -1882,6 +1888,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
     {
         _bootDone = true;
         _loadClock = 0;
+        Npc.News.NewsClient.Start();   // the day's news for NPCs (#2347): cache now, sync in the background
         switch (Launch.Mode)
         {
             case GameMode.Multiplayer:
@@ -2076,6 +2083,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
     /// <summary>An earth world still loading leaves round its foci (the spawn's among them).</summary>
     private bool EarthLoading() => _earth is { Idle: false };
 
+    /// <summary>Whether the earth world's leaf under a point is still to come (#2365).</summary>
+    private bool EarthAwaits(Vector3 at) => _earth?.AwaitsGround(at) == true;
+
     private static long CacheCapBytes => (long)(GameSettings.Current.CacheGb * 1024 * 1024 * 1024);
 
     /// <summary>The generated fill is on regardless of its setting: offline with no terrain data, it is the only ground.</summary>
@@ -2159,6 +2169,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (LocalPlayer is not { } p || !IsInstanceValid(p) || !p.IsMultiplayerAuthority()) return;
         int chosen = GameSettings.Current.AppearanceBits;
         if (p.AppearanceBits != chosen) p.AppearanceBits = chosen;
+        // the suit (#2178): a code that does not decode is no suit, whatever the file says
+        string want = GameSettings.Current.FursuitCode ?? "";
+        if (p.FursuitCode != want) p.FursuitCode = Avatar.Fursuit.Decode(want) != null ? want : "";
     }
 
     /// <summary>

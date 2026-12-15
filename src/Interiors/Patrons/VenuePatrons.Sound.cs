@@ -41,6 +41,7 @@ public partial class VenuePatrons
     /// <summary>On each schedule tick: who is in each room, its loudness, the room's own now-and-then sounds.</summary>
     private void SoundTick(double now)
     {
+        if (_street) return;   // the street's people (#2318) are quiet: the walkers and the traffic are its sound
         if (!_soundReady) SoundSetup();
         foreach (var r in _rooms.Values) (r.Count, r.Sum) = (0, Vector3.Zero);
         foreach (var p in _shown)

@@ -36,7 +36,8 @@ wait $live 2>/dev/null
 # 4b. slots (#1008): with two, a second run takes slot 1 at once while slot 0 is held, and says so
 ( guard_lock; sleep 6; guard_unlock ) & live=$!; sleep 1
 t0=$SECONDS; read -r slot dt < <( GUARD_SLOTS=2; guard_lock 30 > /dev/null 2>&1 && echo "$GUARD_SLOT $(( SECONDS - t0 ))"; guard_unlock 2>/dev/null )
-check "a second slot taken at once (slot $slot, ${dt}s)" '[ "$slot" = 1 ] && [ "${dt:-99}" -le 3 ]'
+# 5 s, not 3: a busy Git Bash is slow to fork (#2369); slot 0 is held until ~6 s, so "slot 1" still tells them apart
+check "a second slot taken at once (slot $slot, ${dt}s)" '[ "$slot" = 1 ] && [ "${dt:-99}" -le 5 ]'
 wait $live 2>/dev/null
 GUARD_LOCK_DIR=$_guard_lock_base; ( GUARD_SLOTS=2; GUARD_LOCK_DIR=$(_guard_slot_dir 1); _guard_drop_lock )
 

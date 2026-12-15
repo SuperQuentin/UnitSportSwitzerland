@@ -6,7 +6,8 @@ namespace UnitSport.Player;
 /// Every player in the tree (the local one, remote copies, race NPCs) with where it is and how it
 /// moves, taken once per physics tick and shared by every caller that tick (#221). Replaces a
 /// <c>GetNodesInGroup(FootPlayer.Group)</c> scan (a new Godot array, plus LINQ) per caller per tick:
-/// traffic, combat, and later the slipstream and overlap checks of every rider.
+/// traffic, combat, and later the slipstream and overlap checks of every rider. Since #2355 it reads
+/// <see cref="FootPlayer.InTree"/> and asks Godot for no array at all.
 /// </summary>
 public static class PlayerSnapshot
 {
@@ -16,7 +17,6 @@ public static class PlayerSnapshot
 
     private static readonly List<Sample> Samples = new();
     private static ulong _tick = ulong.MaxValue;
-    private static readonly StringName Group = FootPlayer.Group;
 
     /// <summary>
     /// This physics tick's players. Built by the first caller of the tick, so positions are those
@@ -32,8 +32,9 @@ public static class PlayerSnapshot
         if (tick == _tick) return Samples;
         _tick = tick;
         Samples.Clear();
-        foreach (var node in tree.GetNodesInGroup(Group))
-            if (node is FootPlayer p)
+        // FootPlayer's own list, not GetNodesInGroup: no Godot array or interop walk per tick (#2355)
+        foreach (var p in FootPlayer.InTree)
+            if (GodotObject.IsInstanceValid(p))
                 Samples.Add(new Sample(p, p.GlobalPosition, p.WorldVelocity, p.Ride));
         return Samples;
     }
