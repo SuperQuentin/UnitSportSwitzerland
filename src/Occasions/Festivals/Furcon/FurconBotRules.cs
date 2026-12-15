@@ -38,7 +38,7 @@ public readonly record struct BotErrand(BotErrandKind Kind, string Place, int In
 }
 
 /// <summary>What a bot knows when it picks its next errand (#2342).</summary>
-public readonly record struct ErrandContext(IReadOnlyList<ProgrammeItem> Now, bool Halloween, double Hour, int N, int Round, bool Suit, float Heat,
+public readonly record struct ErrandContext(IReadOnlyList<ProgrammeItem> Now, bool Halloween, double Hour, int Number, int Round, bool Suit, float Heat,
     IReadOnlySet<string> Done, IReadOnlyList<int> OpenMeets, int ContestEntries);
 
 /// <summary>
@@ -141,20 +141,20 @@ public static class FurconBotRules
                     Add(6, BotErrandKind.Meal, FurconPlace.Dining, 0, 50, "meal|" + key);
                     break;
                 case FurconActivity.DanceContest:
-                    if (Entrant(c.N) && c.ContestEntries < ContestRules.MaxBotContestants) Add(8, BotErrandKind.Contest, FurconPlace.Stage, 0, 240, "contest|" + key);
+                    if (Entrant(c.Number) && c.ContestEntries < ContestRules.MaxBotContestants) Add(8, BotErrandKind.Contest, FurconPlace.Stage, 0, 240, "contest|" + key);
                     Add(5, BotErrandKind.Audience, FurconPlace.Stage, 0, 90);
                     break;
                 case FurconActivity.PuppetShow:
                     Add(7, BotErrandKind.Audience, FurconPlace.Stage, 0, 100);
                     break;
                 case FurconActivity.Party or FurconActivity.EndParty:
-                    Add(8, BotErrandKind.Dance, FurconPlace.Ballroom, 0, 45 + c.N % 4 * 15);
+                    Add(8, BotErrandKind.Dance, FurconPlace.Ballroom, 0, 45 + c.Number % 4 * 15);
                     break;
                 case FurconActivity.Bar:
-                    Add(3.5, BotErrandKind.Drink, FurconPlace.Bar, c.N % DrinkRules.FreeCount, 30, "drink|" + key);
+                    Add(3.5, BotErrandKind.Drink, FurconPlace.Bar, c.Number % DrinkRules.FreeCount, 30, "drink|" + key);
                     break;
                 case FurconActivity.Dealers:
-                    Add(4, BotErrandKind.Browse, FurconPlace.Stall(StallOf(c.N, c.Round)), StallOf(c.N, c.Round), 35);
+                    Add(4, BotErrandKind.Browse, FurconPlace.Stall(StallOf(c.Number, c.Round)), StallOf(c.Number, c.Round), 35);
                     break;
                 case FurconActivity.Campfire:
                     Add(4.5, BotErrandKind.Campfire, FurconPlace.Campfire, 0, 80);
@@ -166,7 +166,7 @@ public static class FurconBotRules
                     if (c.Suit) Add(1.5 + (hot ? 9 : 0), BotErrandKind.Lounge, FurconPlace.LoungeHotel, 0, 90);
                     break;
                 case FurconActivity.LoungeHostel:
-                    if (c.Suit && c.N % 3 == 0) Add(1.5 + (hot ? 9 : 0), BotErrandKind.Lounge, FurconPlace.HostelCommon, 0, 90);
+                    if (c.Suit && c.Number % 3 == 0) Add(1.5 + (hot ? 9 : 0), BotErrandKind.Lounge, FurconPlace.HostelCommon, 0, 90);
                     break;
                 case FurconActivity.Pool:
                     // never the pool (a bot cannot climb out of the tub): the terrace beside it
@@ -181,20 +181,20 @@ public static class FurconBotRules
             }
         }
         // a visitor's meet on the board
-        if (c.OpenMeets.Count > 0) Add(3.5, BotErrandKind.Meet, "", c.OpenMeets[(c.N + c.Round) % c.OpenMeets.Count], 70);
+        if (c.OpenMeets.Count > 0) Add(3.5, BotErrandKind.Meet, "", c.OpenMeets[(c.Number + c.Round) % c.OpenMeets.Count], 70);
         // a hot suit cools down in the lounge whatever the hour
         if (hot) Add(12, BotErrandKind.Lounge, FurconPlace.LoungeHotel, 0, 90);
         // the places that are always there
-        Add(1.6, BotErrandKind.Stroll, FurconPlace.StationSquare, c.N % 2, 40);   // index 1: a photo group, posing
+        Add(1.6, BotErrandKind.Stroll, FurconPlace.StationSquare, c.Number % 2, 40);   // index 1: a photo group, posing
         Add(1.0, BotErrandKind.Stroll, FurconPlace.Village, 0, 40);
         Add(1.0, BotErrandKind.Stroll, FurconPlace.Terrace, 0, 40);
         Add(1.4, BotErrandKind.Rest, FurconPlace.HotelLobby, 0, 50);
         Add(0.9, BotErrandKind.Rest, FurconPlace.HostelCommon, 0, 50);
-        if (c.Now.Count == 0) Add(4, BotErrandKind.Rest, c.N % 2 == 0 ? FurconPlace.HotelLobby : FurconPlace.HostelCommon, 0, 90);
+        if (c.Now.Count == 0) Add(4, BotErrandKind.Rest, c.Number % 2 == 0 ? FurconPlace.HotelLobby : FurconPlace.HostelCommon, 0, 90);
 
         double total = 0;
         foreach (var (w, _) in opts) total += w;
-        var rng = new Random(unchecked(c.N * 7919 + c.Round * 104729 + (int)(c.Hour * 60)));
+        var rng = new Random(unchecked(c.Number * 7919 + c.Round * 104729 + (int)(c.Hour * 60)));
         double r = rng.NextDouble() * total;
         foreach (var (w, e) in opts)
         {

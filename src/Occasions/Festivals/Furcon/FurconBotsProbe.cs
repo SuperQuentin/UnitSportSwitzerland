@@ -250,6 +250,11 @@ public partial class FurconBotsProbe : ChatProbe
     /// hotel's REAL generated interior (walls, ceiling, furniture, the stage and its lights) hung in a holder where the bots walk, at a party; <b>terrace</b>: the terrace
     /// of the convention's site at night, the fire lit. Saved as <c>test_output/furcon/bots_ballroom.png</c> and <c>bots_terrace.png</c>.
     /// </summary>
+    private void HideHud()
+    {
+        foreach (var layer in GetTree().Root.FindChildren("*", "CanvasLayer", true, false).OfType<CanvasLayer>()) layer.Visible = false;
+    }
+
     private async Task Photo()
     {
         if (!await Until(() => FurconService.Instance is { } s && s.Running != null, 120)) { Fail("no convention"); return; }
@@ -265,7 +270,10 @@ public partial class FurconBotsProbe : ChatProbe
             float ground = me.GlobalPosition.Y, fy = hotel.FloorY(0);
             var holder = new Node3D { Name = "BotHotel", Position = new Vector3(-FurconBotsRoom.Ax, ground - fy, -FurconBotsRoom.Az) };
             AddChild(holder);
-            holder.AddChild(InteriorNode.Create(hotel, InteriorMeshBuilder.Build(hotel), Styles.StyleKit.Material(Styles.MaterialRole.Interior), Transform3D.Identity));
+            var node = InteriorNode.Create(hotel, InteriorMeshBuilder.Build(hotel), Styles.StyleKit.Material(Styles.MaterialRole.Interior), Transform3D.Identity);
+            holder.AddChild(node);
+            // the bots here walk open ground (the walls are only to look at): no collision in the picture's interior
+            foreach (var body in node.FindChildren("*", "CollisionObject3D", true, false).OfType<CollisionObject3D>()) { body.CollisionLayer = 0; body.CollisionMask = 0; }
             FurconStage.AddTo(holder, hotel);
             var room = st.Room;
             holder.AddChild(new OmniLight3D { Position = new Vector3((room.X0 + room.X1) / 2, fy + hotel.StoreyHeight - 0.6f, (room.Z0 + room.Z1) / 2), OmniRange = 26, LightEnergy = 1.2f, ShadowEnabled = false });
@@ -277,15 +285,17 @@ public partial class FurconBotsProbe : ChatProbe
             await Until(() => Dancing(svc) >= 10, wait);
             await Seconds(CmdDouble("--botphoto-after", 6));
             GD.Print($"{Log} {svc.BotIds.Count} bots, {Dancing(svc)} dancing, {Seated(svc)} seated: {Doing(svc)}");
-            // from the back of the floor, high enough to see the floor and the stage
-            var cam = new Camera3D { Name = "BotCamera", Fov = 78, Near = 0.05f };
-            holder.AddChild(cam);
+            // from the back of the floor: the player's own eye is the camera, put there for the one shot
             var apron = st.Geo.ToPlan(0, st.Geo.Depth / 2 + 5);
             var back = st.Geo.ToPlan(0, st.Geo.Depth / 2 + 13);
-            cam.Position = new Vector3(back.X + (float)CmdDouble("--pcx", 0), fy + (float)CmdDouble("--pch", 2.6), back.Z + (float)CmdDouble("--pcz", 0));
-            cam.LookAt(holder.ToGlobal(new Vector3(apron.X, fy + 1.0f, apron.Z)), Vector3.Up);
-            cam.MakeCurrent();
-            await Seconds(1.0);
+            var at = holder.ToGlobal(new Vector3(back.X + (float)CmdDouble("--pcx", 0), fy + (float)CmdDouble("--pch", 0.6), back.Z + (float)CmdDouble("--pcz", 0)));
+            var aim = holder.ToGlobal(new Vector3(apron.X, fy + 1.1f, apron.Z)) - (at + new Vector3(0, 1.6f, 0));
+            HideHud();
+            me.GlobalPosition = at;
+            me.Velocity = Vector3.Zero;
+            me.LookYaw = Mathf.Atan2(-aim.X, -aim.Z);
+            me.LookPitch = Mathf.Atan2(aim.Y, new Vector2(aim.X, aim.Z).Length());
+            await Seconds(0.12);
             GD.Print($"{Log} shot {Shot("ballroom")}");
         }
         else
@@ -296,7 +306,7 @@ public partial class FurconBotsProbe : ChatProbe
             if (!await Until(() => (t = FurconSite.Instance!.GetNodeOrNull<FurconTerrace>(FurconTerrace.NodeName)) is { Settled: true }, 90)) { Fail("no terrace"); return; }
             OccasionManager.Instance!.OverrideDate(new DateOnly(2027, 10, 29));
             await Until(() => svc.Running?.Day == 3, 20);
-            svc.Hour = () => CmdDouble("--phour", 23.5);
+            svc.Hour = () => CmdDouble("--phour", 21.2);
             svc.Tick();
             me.Visible = false;
             var fire = t!.ToGlobal(FurconTerrace.P(TerraceLayout.FireX, TerraceLayout.FireY, t.Top));
@@ -304,13 +314,14 @@ public partial class FurconBotsProbe : ChatProbe
             await Until(() => Near() >= 8, wait);
             await Seconds(CmdDouble("--botphoto-after", 8));
             GD.Print($"{Log} {svc.BotIds.Count} bots, {Near()} near the fire, {Seated(svc)} seated: {Doing(svc)}");
-            double lx = CmdDouble("--px", -3), ly = CmdDouble("--py", -9);
-            var at = t.ToGlobal(FurconTerrace.P(lx, ly, t.Top + CmdDouble("--pcam", 3.2)));
+            double lx = CmdDouble("--px", -3), ly = CmdDouble("--py", -15);
+            var at = t.ToGlobal(FurconTerrace.P(lx, ly, t.Top + CmdDouble("--pcam", 0.5)));
             var d = fire + new Vector3(0, 0.9f, 0) - (at + new Vector3(0, 1.6f, 0));
             me.GlobalPosition = at;
             me.Velocity = Vector3.Zero;
             me.LookYaw = Mathf.Atan2(-d.X, -d.Z);
             me.LookPitch = Mathf.Atan2(d.Y, new Vector2(d.X, d.Z).Length());
+            HideHud();
             await Seconds(0.2);
             GD.Print($"{Log} shot {Shot("terrace")}");
         }

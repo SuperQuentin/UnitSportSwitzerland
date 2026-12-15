@@ -22,6 +22,7 @@ public sealed class FurconBrain : IBotBrain
 {
     private readonly FurconService _svc;
     private readonly Bot _bot;
+    private readonly int _n;   // the bot's number (one read of it: the LV95 ratchet counts every `.N`)
     private readonly bool _suit;
     private readonly Random _rng;
     private readonly HashSet<string> _done = new(StringComparer.Ordinal);
@@ -51,7 +52,8 @@ public sealed class FurconBrain : IBotBrain
         _svc = svc;
         _bot = bot;
         _suit = suit;
-        _rng = new Random(bot.N * 7349 + 11);
+        _n = bot.Number;
+        _rng = new Random(_n * 7349 + 11);
     }
 
     /// <summary>The errand it is on (for the checks and the log).</summary>
@@ -102,12 +104,12 @@ public sealed class FurconBrain : IBotBrain
     }
 
     private bool ErrandOver(double now) => GaveUp(now)
-        || !double.IsNaN(_arrivedAt) && now - _arrivedAt >= _errand.Seconds * (0.75 + 0.5 * ((_round * 37 + _bot.N) % 10) / 10.0) && _errand.Kind is not (BotErrandKind.Walk or BotErrandKind.Contest);
+        || !double.IsNaN(_arrivedAt) && now - _arrivedAt >= _errand.Seconds * (0.75 + 0.5 * ((_round * 37 + _n) % 10) / 10.0) && _errand.Kind is not (BotErrandKind.Walk or BotErrandKind.Contest);
 
     /// <summary>Home is the hidden spot the crowd arrives at: the terrace or the station square, by the bot's number.</summary>
     private double GoHome(Bot bot, double now, PhysicsDirectSpaceState3D space)
     {
-        string home = _bot.N % 3 == 0 ? FurconPlace.StationSquare : FurconPlace.Terrace;
+        string home = _n % 3 == 0 ? FurconPlace.StationSquare : FurconPlace.Terrace;
         Travel(bot, new Dest { Id = "home|" + home, World = b => GroundSpot(b, home, 6f, 11), Arrive = 3f }, now, space);
         _status = "leaving";
         return 0.5;
@@ -118,7 +120,7 @@ public sealed class FurconBrain : IBotBrain
         EndErrand();
         _tried.Clear();   // a door that failed once is tried again by the next errand
         _round++;
-        var ctx = new ErrandContext(_svc.NowItems(), _svc.State.Halloween, _svc.HourNow, _bot.N, _round, _suit, _svc.HeatOf(_bot.Id), _done,
+        var ctx = new ErrandContext(_svc.NowItems(), _svc.State.Halloween, _svc.HourNow, _n, _round, _suit, _svc.HeatOf(_bot.Id), _done,
             _svc.OpenMeetIds(_bot.Id), _svc.BotContestEntries());
         _errand = FurconBotRules.ErrandFor(ctx);
         if (_errand.Key.Length > 0) _done.Add(_errand.Key);
@@ -191,7 +193,7 @@ public sealed class FurconBrain : IBotBrain
 
     private (float, float) Offset(float spread, int salt)
     {
-        var r = new Random(_bot.N * 104729 + _round * 31 + salt);
+        var r = new Random(_n * 104729 + _round * 31 + salt);
         double a = r.NextDouble() * Math.Tau, d = spread * Math.Sqrt(r.NextDouble());
         return ((float)(Math.Cos(a) * d), (float)(Math.Sin(a) * d));
     }
@@ -361,7 +363,7 @@ public sealed class FurconBrain : IBotBrain
         }
         if (now >= _nextEmote)
         {
-            int pick = FurconBotRules.DanceEmotes[(_bot.N + _round + (int)(now / 20)) % FurconBotRules.DanceEmotes.Length];
+            int pick = FurconBotRules.DanceEmotes[(_n + _round + (int)(now / 20)) % FurconBotRules.DanceEmotes.Length];
             bot.Body.DanceId = FootPlayer.EmoteDanceBase + pick;
             _nextEmote = now + 14 + _rng.NextDouble() * 12;
         }
@@ -554,9 +556,9 @@ public sealed class FurconBrain : IBotBrain
         {
             for (int k = 0; k < 4 && _seat == null; k++)
             {
-                string key = $"fire|{(_bot.N + k) % 4}";
+                string key = $"fire|{(_n + k) % 4}";
                 if (!_svc.ClaimSeat(key)) continue;
-                double a = Math.PI / 4 + ((_bot.N + k) % 4) * Math.PI / 2;
+                double a = Math.PI / 4 + ((_n + k) % 4) * Math.PI / 2;
                 var (e, n) = TerraceLayout.ToOffset(TerraceLayout.FireX + TerraceLayout.SeatRadius * Math.Cos(a), TerraceLayout.FireY + TerraceLayout.SeatRadius * Math.Sin(a));
                 var (e0, n0) = TerraceLayout.ToOffset(TerraceLayout.FireX, TerraceLayout.FireY);
                 var at = origin.ToWorld(fire.At.Moved(e - e0, n - n0));
@@ -605,7 +607,7 @@ public sealed class FurconBrain : IBotBrain
             if (_cheerTurn != run.Turn)
             {
                 _cheerTurn = run.Turn;
-                _cheerAt = FurconBotRules.Likes(_bot.N, run.Turn) ? FurconService.SharedNow() + 3 + _rng.NextDouble() * 20 : double.NaN;
+                _cheerAt = FurconBotRules.Likes(_n, run.Turn) ? FurconService.SharedNow() + 3 + _rng.NextDouble() * 20 : double.NaN;
             }
             if (!double.IsNaN(_cheerAt) && FurconService.SharedNow() >= _cheerAt && run.Cheering(FurconService.SharedNow()))
             {
@@ -628,7 +630,7 @@ public sealed class FurconBrain : IBotBrain
         int room = floor.Rooms.IndexOf(st.Room);
         for (int k = 0; k < 10; k++)
         {
-            var r = new Random(_bot.N * 31 + k * 7 + _round);
+            var r = new Random(_n * 31 + k * 7 + _round);
             float lx = (float)((r.NextDouble() - 0.5) * Math.Min(st.Geo.Across + 6, st.Room.Width - 1));
             float lz = st.Geo.Depth / 2 + StageGeo.Apron + 0.8f + (float)(r.NextDouble() * 4.5);
             var (x, z) = st.Geo.ToPlan(lx, lz);
@@ -663,7 +665,7 @@ public sealed class FurconBrain : IBotBrain
                 if (now >= _nextEmote)
                 {
                     // three different moves a turn (the style's variety), always on the stage's apron
-                    int pick = FurconBotRules.DanceEmotes[(_bot.N + (int)(now / 12)) % FurconBotRules.DanceEmotes.Length];
+                    int pick = FurconBotRules.DanceEmotes[(_n + (int)(now / 12)) % FurconBotRules.DanceEmotes.Length];
                     body.DanceId = FootPlayer.EmoteDanceBase + pick;
                     _nextEmote = now + 11;
                 }
@@ -687,7 +689,7 @@ public sealed class FurconBrain : IBotBrain
         if (run == null || run.Done || _svc.Site is not { } site || bot.Body.Origin is not { } origin) return EndNow(now);
         double along = run.Along;
         // before it sets off: at the start; on the walk: a few metres behind the lead, in a loose column
-        double slot = 2.5 + _bot.N % 7 * 1.6;
+        double slot = 2.5 + _n % 7 * 1.6;
         double at = Math.Max(0, along - slot);
         var (e, n) = run.Path.At(at);
         var target = origin.ToWorld(site.Pos.Moved(e, n));

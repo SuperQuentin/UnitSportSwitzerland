@@ -216,9 +216,10 @@ public partial class FurconService
         var bot = dir.Add(pos, (float)(rng.NextDouble() * Math.Tau), BotProfile.For(_spawnRound, 0, BotDifficulty.Normal, taken));
         if (bot == null) return false;
         // the convention's look: a suit from the presets (most of them), no alien guests
-        bool suit = FurconBotRules.Suited(bot.N);
-        bot.Body.FursuitCode = suit ? Fursuits.ForSeed(bot.N * 977 + 13).Encode() : "";
-        if (Aliens.IsAlienBot(bot.N)) { bot.Body.AppearanceBits = 0; bot.Body.OutfitBits = 0; }
+        int number = bot.Number;
+        bool suit = FurconBotRules.Suited(number);
+        bot.Body.FursuitCode = suit ? Fursuits.ForSeed(number * 977 + 13).Encode() : "";
+        if (Aliens.IsAlienBot(number)) { bot.Body.AppearanceBits = 0; bot.Body.OutfitBits = 0; }
         bot.Brain = new FurconBrain(this, bot, suit);
         bot.NextThink = BotDirector.Clock + rng.NextDouble() * 2;   // thinks staggered, never all in one frame
         _botIds.Add(bot.Id);
