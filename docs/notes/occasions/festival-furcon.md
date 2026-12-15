@@ -322,3 +322,6 @@ Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot
   not run. Read the `[guard]` lines of a log before calling a failure a regression. Run alone with the memory free, all pass on both trees.
 - **`botindoorsolo.sh` is flaky in real time**: "the bot went into a building" failed 2 of 9 runs on the branch and 0 of 9 on main, while ten seeds each in fixed game time passed 20 of 20; the
   seed that failed passed its three repeats with the same build. A bot that gives up its first two doors runs out of the check's time; our code is not on an ordinary bot's way to a door.
+- **`togethernetcheck.sh` is flaky on `main` too**, in two ways nothing of ours is in: Lea's campfire is "too steep" when Tom spawned 0.65 m to her right (the third-person camera
+  looks past her shoulder and the aim hits him), and the hand slips to an 8 m rope during the walk ("8,0 m from Lea"). Both were seen on both sides.
+- **Failing on `main` as well** (Dec 15 2026): `--setupcheck` (two lunar rovers), `--moviecheck` (TrackLegs), the four `--zfightcheck` shards (94 models, the same 94).
