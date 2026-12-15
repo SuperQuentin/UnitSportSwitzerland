@@ -87,7 +87,7 @@ public partial class ControlsHelp : CanvasLayer
             new("Pick a hotbar slot (the plain wheel zooms the camera)", Keys: "1–6 / {next_item} / {prev_item}", Pad: "{next_item} (tap)"),
             new("Put the item in hand away / take it out (also the number of the slot in hand; it goes away by itself after 8 s idle: Settings › Gameplay)", Keys: "{holster_item}", Pad: "{next_item} (hold)"),
             new("Quick wheel (hold)", PlayerInput.QuickWheel),
-            new("Emote wheel: dances and gestures (hold; tap: stop / again)", PlayerInput.EmoteWheel),
+            new("Emote wheel: dances, gestures and faces (hold; tap: stop / again)", PlayerInput.EmoteWheel),
             new("Inventory", PlayerInput.Inventory, Pad: "{inventory} (tap)"),
             new("Gather stone, water, wood (hold)", PlayerInput.Gather),
             new("Journal: quests, birds, fish (tabs: Q / E)", PlayerInput.BirdJournal, Pad: "{quick_menu} (hold) › Journal; LB / RB for the tabs"),

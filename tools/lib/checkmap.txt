@@ -100,6 +100,8 @@ tests/zfight-baseline    quick  --zfightcheck --zfightshard 3/4
 tests/zfight-baseline    quick  --zfightcheck --zfightshard 4/4
 src/Avatar/              quick  --emotecheck
 src/Player/EmoteWheel    quick  --emotewheelcheck --world fixture
+src/Ui/Radial             quick  --emotewheelcheck --world fixture
+src/Avatar/Face/HeldFace  quick  --emotewheelcheck --world fixture
 src/Core/Touch           quick  --touchcheck --mobile --world fixture
 src/Core/PlayerInput.cs  quick  --touchcheck --mobile --world fixture
 src/Core/Platform.cs     quick  --touchcheck --mobile --world fixture
@@ -199,6 +201,7 @@ src/BattleRoyale/BrPrefab quick  --prefabcheck --systems ui,physics,build
 src/BattleRoyale/BrStruct quick  --prefabcheck --systems ui,physics,build
 src/Loot/                quick  --lootchancecheck
 src/Loot/                quick  --shopcheck
+src/Npc/News/            quick  --newscheck
 src/Interiors/           quick  --shopcheck
 src/Interiors/           quick  --sitecheck --systems ui
 src/Loot/LootTables      quick  --sitecheck --systems ui
@@ -329,6 +332,8 @@ src/Core/TestWorld       quick  --hitboxcheck --world flat
 src/Core/Systems         quick  --hitboxcheck --world flat
 src/Ui/                  quick  --leavecheck --world fixture
 src/Ui/                  quick  --menucheck --systems ui
+src/Ui/                  quick  --motioncheck --systems ui
+src/Core/GameSettings    quick  --motioncheck --systems ui
 src/Ui/Map               quick  --mapcheck --systems ui
 tools/MapCore/           quick  --mapcheck --systems ui
 src/Core/TerrainPaths    quick  --mapcheck --systems ui
@@ -1331,6 +1336,9 @@ src/Adventure/Alcohol/AlcoholNetProbe net tools/alcoholnetcheck.sh
 tools/alcoholnetcheck.sh  net  tools/alcoholnetcheck.sh
 src/Adventure/Alcohol/ net tools/alcoholnetcheck.sh
 # #1267: adventure errands: the givers, the dialogue, the daily Postkarten, reputation (offline quick probe; server + two clients)
+# the giver's character sheet (#2344) is asserted as the dialogue opens
+src/Npc/Npc             quick  --errandcheck --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
+assets/npc/             quick  --errandcheck --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
 src/Adventure/Errands/  quick  --errandcheck --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
 src/Adventure/Errands/WorldEvent  quick  --worldeventcheck --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
 src/Adventure/Errands/WorldEventNetProbe net tools/worldeventnetcheck.sh
@@ -1527,6 +1535,8 @@ src/World/Bodies/UfoMoonCheck  full   --ufomooncheck --frame earth --chunks fixt
 src/Player/Ufo                 full   --ufomooncheck --frame earth --chunks fixture:straight
 src/World/Bodies/Ring          full   --ringcheck --frame earth --chunks fixture:straight
 src/World/Bodies/SaturnRings   full   --ringcheck --frame earth --chunks fixture:straight
+src/Avatar/Fursuit      net    tools/fursuitcheck.sh
+src/Player/FootPlayer   net    tools/fursuitcheck.sh
 # #2228 (Ontario P5b): stop signs, turn order and turns on red on the Ontario junction course (RoadGen + web sim + 3 probes)
 src/World/Rules/JunctionTurns      full  tools/ontario-course.sh
 src/World/LaneGraph.Turns          full  tools/ontario-course.sh

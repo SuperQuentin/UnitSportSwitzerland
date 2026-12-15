@@ -103,6 +103,67 @@ public class StreetClutterTests
     }
 
     [Fact]
+    public void ABenchStandsAlongAStraightSidewalkWithAMetreClearOfItsEnds()
+    {
+        var items = Place(Street(), SettlementClass.CityCentre);
+        var benches = items.Where(i => i.Kind == ClutterKind.Bench).ToList();
+        Assert.NotEmpty(benches);
+        foreach (var bench in benches)
+        {
+            // not across the line's end: the straight stretch reaches past it on both sides
+            Assert.InRange(bench.Foot.X, 100 + StreetClutter.BenchStraight, 900 - StreetClutter.BenchStraight);
+            // its seat runs along the kerb (x), 1.8 m long; nothing but a zebra's bollard within a metre of it
+            foreach (var other in items)
+            {
+                if (other == bench || other.Kind == ClutterKind.Bollard) continue;
+                float along = MathF.Max(MathF.Abs(other.Foot.X - bench.Foot.X) - 0.9f, 0), across = other.Foot.Z - bench.Foot.Z;
+                float d = MathF.Sqrt(along * along + across * across);
+                Assert.True(d >= 1f - 1e-3f, $"{other.Kind} {d:0.00} m from a bench");
+            }
+        }
+    }
+
+    [Fact]
+    public void ABenchKeepsAMetreFromAPropAlreadyThere()
+    {
+        // a pay machine every 9 m on both sidewalks, on the benches' line: a bench fits between two, its arms a metre clear (#2314)
+        var tile = Street();
+        var props = new List<RoadPointProp>();
+        for (float x = 150; x < 860; x += 9)
+            foreach (float z in (ReadOnlySpan<float>)[495f, 505f])
+                props.Add(new RoadPointProp(PointPropType.TicketKiosk, 0, 0, x, 0, z, 0, 1.4f));
+        tile.PointProps.AddRange(props);
+        var benches = Place(tile, SettlementClass.CityCentre).Where(i => i.Kind == ClutterKind.Bench).ToList();
+        Assert.NotEmpty(benches);
+        foreach (var bench in benches)
+            foreach (var p in props)
+            {
+                float along = MathF.Max(MathF.Abs(p.X - bench.Foot.X) - 0.9f, 0), across = p.Z - bench.Foot.Z;
+                float d = MathF.Sqrt(along * along + across * across);
+                Assert.True(d >= 1.2f, $"a pay machine's middle {d:0.00} m from a bench's arm");
+            }
+    }
+
+    [Fact]
+    public void AStraightRequestSkipsACorner()
+    {
+        // an L: along x to 500, then along z; a 2.4 m straight check finds no slot within 2.4 m of the bend
+        var attrs = new RoadAttributes(Flags: RoadAttrFlags.Urban, WidthCm: 800, LanesForward: 1, LanesBackward: 1,
+            Left: new RoadSide(SidewalkDm: 30), Right: new RoadSide(SidewalkDm: 30));
+        var seg = new RoadSegment
+        {
+            Class = RoadClass.Road, Surface = RoadSurface.Paved, Width = 8,
+            Points = [100, 400, 500, 500, 400, 500, 500, 400, 900], Attributes = attrs,
+        };
+        var tile = new RoadTile { Id = Tile, Segments = [seg], Flags = RoadTileFlags.Network };
+        var map = SettlementMap.Uniform(Tile, SettlementClass.CityCentre);
+        var slots = KerbSlots.FromTile(tile, map).Take(new SlotRequest(SlotKind.Other, 1.5f) { Radius = 0.3f, Straight = 2.4f, Slide = 0 });
+        Assert.NotEmpty(slots);
+        foreach (var s in slots)
+            Assert.False(MathF.Abs(s.X - 500) < 4f && MathF.Abs(s.Z - 500) < 4f, $"a slot at the bend ({s.X:0.0}, {s.Z:0.0}) out {s.OutX:0.00},{s.OutZ:0.00} kerb {s.KerbX:0.0},{s.KerbZ:0.0} walk {s.SidewalkWidth}");
+    }
+
+    [Fact]
     public void AZebraGetsABollardEitherSideOfItsRampAtBothEnds()
     {
         var items = Place(Street(zebra: true), SettlementClass.CityCentre);

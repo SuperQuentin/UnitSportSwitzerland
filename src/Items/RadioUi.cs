@@ -539,7 +539,8 @@ public partial class RadioUi : CanvasLayer
     /// </summary>
     private void CursorAbove()
     {
-        if (!IsOpen || _libraryShown || DisplayServer.GetName() == "headless") return;
+        // a test's window never moves the real pointer (#2338): WarpMouse moves the OS cursor
+        if (!IsOpen || _libraryShown || MouseCapture.TestWindow || DisplayServer.GetName() == "headless") return;
         var rect = _panel.GetGlobalRect();
         var at = GetViewport().GetMousePosition();
         if (rect.Grow(8).HasPoint(at)) Input.WarpMouse(new Vector2(rect.GetCenter().X, Mathf.Max(8, rect.Position.Y - 60)));

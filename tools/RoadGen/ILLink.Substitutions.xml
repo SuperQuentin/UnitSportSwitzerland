@@ -8,4 +8,8 @@
   <assembly fullname="RoadGen" feature="UnitSport.Tools.RoadGen.EmbeddedCantons.IsSupported" featurevalue="false">
     <resource name="switzerland.bin" action="remove" />
   </assembly>
+  <!-- #2324: the signal test region's places (TestRegion/places): the browser builds no test region -->
+  <assembly fullname="RoadGen" feature="UnitSport.Tools.RoadGen.EmbeddedPlaces.IsSupported" featurevalue="false">
+    <resource name="perly.place" action="remove" />
+  </assembly>
 </linker>

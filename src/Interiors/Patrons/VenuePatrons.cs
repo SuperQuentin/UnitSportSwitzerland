@@ -24,7 +24,14 @@ public partial class VenuePatrons : Node3D
     public static readonly double? ForcedHour = Core.CmdArgs.Double("--patronhour");
 
     /// <summary>The game hour at a moment of the shared clock, or <see cref="ForcedHour"/>.</summary>
-    public static double HourAt(double now) => ForcedHour ?? World.WorldClock.LocalOf(World.WorldClock.HourAt(now));
+    /// <remarks>
+    /// Offline no world clock runs (it follows the real date and hour), so the hour is the sky's (<c>--time</c>, the player's
+    /// choice), moved on by the seconds between <paramref name="now"/> and now: what the walkers read too (#2318: a shot at
+    /// 12:30 taken at night in Switzerland had nobody out).
+    /// </remarks>
+    public static double HourAt(double now) => ForcedHour ?? World.WorldClock.LocalOf(World.WorldClock.Active
+        ? World.WorldClock.HourAt(now)
+        : World.WorldClock.CurrentHour + (now - Net.ClockSync.ServerNow) / 3600.0);
 
     /// <summary>Skinned, moving figures at most; the rest are still copies.</summary>
     public const int NearMost = 32;
@@ -39,6 +46,11 @@ public partial class VenuePatrons : Node3D
     private const double ShowingLength = 900;
     /// <summary>Still copies: looks per pose.</summary>
     private const int StillLooks = 8;
+    /// <summary>A street still's look key is offset by this (S2's people, not the patrons' palette).</summary>
+    private const int StreetLooks = 100;
+    /// <summary>The street's people: skinned at most, within this (m), and none drawn past <see cref="StreetDrawnM"/> (as the walkers' 180 m).</summary>
+    private const int StreetNearMost = 12;
+    private const float StreetSkinnedM = 30f, StreetDrawnM = 160f;
 
     /// <summary>One person shown.</summary>
     private sealed class Patron
@@ -88,6 +100,9 @@ public partial class VenuePatrons : Node3D
     private readonly Dictionary<(PatronPose, int), MultiMeshInstance3D> _stills = new();
     private readonly Dictionary<(PatronPose, int), List<Transform3D>> _stillWant = new();
     private Func<double, float> _weather = _ => 1f;
+    /// <summary>The street's people (#2318): S2's looks, a busy-ness scale per spot (its place's class), fewer skinned and none far off.</summary>
+    private bool _street;
+    private float[]? _scale;
     /// <summary>The spots' box grown by <see cref="AwakeRange"/>: a camera outside it wakes none of them (a tile's terraces).</summary>
     private readonly Aabb _bounds;
     private double _nextTick;
@@ -112,7 +127,8 @@ public partial class VenuePatrons : Node3D
             while (i + n < spots.Count && spots[i + n].Group == s.Group) n++;
             var g = new Group { Key = s.Group, First = i, Count = n, Activity = s.Activity, Venue = s.Venue };
             var venue = s.Venue;
-            g.Busy = now => PatronSchedule.Busy(venue, HourAt(now)) * _weather(now);
+            int first = i;
+            g.Busy = now => PatronSchedule.Busy(venue, HourAt(now)) * (_street ? StreetWeather(venue, now) * _scale![first] : _weather(now));
             if (node != null && pieces[i] == FurnitureType.SeatingBank)
             {
                 var l = node.Layout;
@@ -139,6 +155,39 @@ public partial class VenuePatrons : Node3D
     {
         if (spots.Count == 0) return null;
         return new VenuePatrons(spots, new FurnitureType[spots.Count], null) { _weather = weather };
+    }
+
+    /// <summary>For <c>--dwellerlog</c>: (people placed, skinned, still copies drawn).</summary>
+    public (int Shown, int Skinned, int Stills) Counts()
+    {
+        int skinned = 0, stills = 0;
+        foreach (var p in _shown) if (p.Figure != null) skinned++;
+        foreach (var mmi in _stills.Values) stills += mmi.Multimesh.InstanceCount;
+        return (_shown.Count, skinned, stills);
+    }
+
+    /// <summary>
+    /// The street's stationary people (#2318, <c>World.StreetDwellers</c>): their spots in a tile node's frame and, per spot, how
+    /// busy its place is (the settlement class: a city centre 1, a mountain village a little).
+    /// </summary>
+    public static VenuePatrons? ForStreet(List<PatronSpot> spots, float[] scale)
+    {
+        if (spots.Count == 0) return null;
+        return new VenuePatrons(spots, new FurnitureType[spots.Count], null) { _street = true, _scale = scale, Name = "StreetDwellers" };
+    }
+
+    /// <summary>
+    /// How many of the street's people stay out (0..1) in the day's weather: a bench and a chat empty in the snow and fewer in
+    /// the cold (all from 12 °C, a few under 0 °C); a stop's people and a window's are there whatever the weather.
+    /// </summary>
+    public static float StreetWeather(PatronVenue venue, double now)
+    {
+        if (venue is not (PatronVenue.StreetBench or PatronVenue.StreetChat)) return 1f;
+        if (World.Snow.SnowService.Instance is not { } snow) return 1f;
+        double hour = HourAt(now);
+        var w = snow.Today;
+        if (w.Snowing(hour)) return venue == PatronVenue.StreetChat ? 0.3f : 0f;
+        return Math.Clamp(0.15f + (w.TempAt(hour, TerraceAltitude) / 12f) * 0.85f, 0.15f, 1f);
     }
 
     /// <summary>The venue whose hours a terrace keeps, by its music's mood; null for one with no terrace guests.</summary>
@@ -201,6 +250,7 @@ public partial class VenuePatrons : Node3D
             if (g.Hall >= 0) continue;
             if (g.Activity == PatronActivity.Queue) { QueueOf(g, now, camera); continue; }
             var (party, window) = PatronSchedule.Party(g.Key, g.Count, g.Activity, now, g.Busy);
+            if (g.Activity == PatronActivity.Chat && party == 1) party = 2;   // a chat takes two
             int first = PatronSchedule.FirstSeat(g.Key, window, g.Count);
             for (int k = 0; k < g.Count; k++)
             {
@@ -395,7 +445,13 @@ public partial class VenuePatrons : Node3D
         {
             var p = _shown[k];
             var spot = _spots[p.Spot];
-            if (k < NearMost)
+            // the street's: fewer skinned and only near, none drawn past StreetDrawnM (the walkers' own ranges)
+            if (_street && p.Dist > StreetDrawnM * StreetDrawnM)
+            {
+                if (p.Figure != null) Release(p);
+                continue;
+            }
+            if (_street ? k < StreetNearMost && p.Dist < StreetSkinnedM * StreetSkinnedM : k < NearMost)
             {
                 if (p.Figure == null) Claim(p);
                 var f = p.Figure!;
@@ -412,7 +468,7 @@ public partial class VenuePatrons : Node3D
                 continue;
             }
             if (p.Figure != null) Release(p);
-            var key = (spot.Pose, p.Look % StillLooks);
+            var key = (spot.Pose, p.Look % StillLooks + (_street ? StreetLooks : 0));
             if (!_stillWant.TryGetValue(key, out var want)) _stillWant[key] = want = new List<Transform3D>();
             want.Add(Frame(p));
         }
@@ -449,7 +505,8 @@ public partial class VenuePatrons : Node3D
             AddChild(f);
         }
         f.Visible = true;
-        f.Show(new FigureLook(HumanPalette.ForRider(p.Look)));
+        if (_street) f.Show(StreetPeople.Skin(StreetPeople.Adult(p.Look)));
+        else f.Show(new FigureLook(HumanPalette.ForRider(p.Look)));
         p.Figure = f;
         p.PosedAt = -1;
     }
@@ -495,7 +552,8 @@ public partial class VenuePatrons : Node3D
         if (StillMeshes.TryGetValue((pose, look), out var mesh)) return mesh;
         var f = new SkinnedFigure();
         AddChild(f);
-        f.Show(new FigureLook(HumanPalette.ForRider(look * 131 + 7)));
+        if (look >= StreetLooks) f.Show(StreetPeople.Skin(StreetPeople.Adult((look - StreetLooks) * 5 + 1)));
+        else f.Show(new FigureLook(HumanPalette.ForRider(look * 131 + 7)));
         var spot = new PatronSpot(0, 0, 1, new Vector3(0, pose == PatronPose.Stool ? PatronSpots.StoolHip : 0.45f, 0), 0, 0,
             pose, pose == PatronPose.Stand ? PatronActivity.Queue : PatronActivity.Watch, PatronVenue.Cinema, 0, -1);
         PatronPoser.Pose(f, spot, FurnitureType.SeatingBank, look, 0);

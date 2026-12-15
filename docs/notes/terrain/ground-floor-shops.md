@@ -40,6 +40,10 @@ shopfront; an old town's blocks of flats showed blank ground floors.
 ## How it looks
 
 - `VenueFront` paints the fascia in the kind's colour (`StreetShops.Colors`) and a vacant unit's glass grey.
+- Opening hours at night (#2307): `VenueFront.Tint`'s alpha is 1 for dining venues and clubs (open late), 0 for shops and
+  vacant units. `DayNight` writes the `world_shops_open` global (1 between 07:30 and 19:00 local, `VenueFront.ShopsOpenAt`,
+  only on change). After dark `shop_glass` lights a front fully when it is open, keeps a dim display in one closed front in
+  three (by its position), and leaves the rest nearly dark.
 - `ShopDress` (client, `ShopFronts` on the chunk ground's `TileFurnished`: the earth ground furnishes no LV95 tile): per
   **128 m cell** two meshes, never a node per shop. Godot measures a draw range to the mesh's AABB centre, so one tile-wide
   mesh with a 200 m range vanished whenever the tile's middle was 200 m off; a cell's range is 200 m plus its half-diagonal

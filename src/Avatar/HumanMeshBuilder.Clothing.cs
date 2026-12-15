@@ -1,4 +1,5 @@
 using Godot;
+using FaceGenome = UnitSport.Avatar.Face.FaceGenome;
 
 namespace UnitSport.Avatar;
 
@@ -103,6 +104,8 @@ public static partial class HumanMeshBuilder
         var look = Dress(palette, o, top, bottom);
         var fit = AppendBody(s, look, rig, includeLegs, body, head, cover);
         var r = rig;
+        // a digitigrade suit's leg garments follow the fur leg's own curve (#2178)
+        _legFur = LegFurOf(palette.Fursuit, fit.Side);
         // what lies over the body rests with the part it lies on (#724): the trunk unless said otherwise
         using var trunkRest = s.Resting(TrunkRest(r));
 
@@ -123,6 +126,10 @@ public static partial class HumanMeshBuilder
                     LegDetail(s, fit.Shape, fit.Side * side, hip, knee, ankle, toe, bottom, o[WearSlot.Legs], o[WearSlot.Feet]);
                 }
             }
+            _legFur = null;
+            // a fursuit's tail (#2178), on the pelvis
+            if (palette.Fursuit is { Tail: not FursuitTail.None } tailSuit && MakeTail(tailSuit, fit.Shape, fit.Torso) is { } tailRig)
+                AppendTail(s, tailSuit, tailRig, fit.Torso, r);
             // with the legs or without (a cyclist's are their own mesh, driven by the cranks)
             using (s.Resting(TrunkRest(r) with { Part = PartSkirt }))
             {
@@ -132,6 +139,7 @@ public static partial class HumanMeshBuilder
                 s.OverFloor = false;
             }
         }
+        _legFur = null;
         if (!head) return;
 
         var h = fit.Head;
@@ -183,6 +191,20 @@ public static partial class HumanMeshBuilder
             Face = a.Face, Eyes = a.EyeColour, HairStyle = a.Hair, Hair = a.HairTint,
             Top = p.Jersey, Bottom = p.Shorts, Shoes = p.Shoes,
         };
+        if (p.Fursuit is { } suit)
+        {
+            // a fursuit (#2178) is worn over the figure: fur everywhere skin shows, nothing else of the default
+            // clothes, no hair; the face band stays (the suit's eye shape and colour), clothes go on top below
+            var fur = suit.Main.ToColor();
+            look = look with
+            {
+                Skin = fur, Top = fur, Bottom = fur, Shoes = fur, Sole = suit.Pads.ToColor(), BootFrom = 2.5f,
+                Face = FursuitColours.FaceOf(suit), Eyes = Appearance.EyeColours[suit.EyeColour % Appearance.EyeColours.Length], HairStyle = HairStyle.None,
+                // the eye-size tune picks the genome's size step (neutral 1, the largest at the top)
+                Genome = FaceGenome.Preset(FursuitColours.FaceOf(suit)) with { EyeSize = Mathf.Clamp(suit.EyeSize / 85, 0, 2), MouthHeight = 3 },
+                Suit = suit, FurHands = o[WearSlot.Hands] == null, FurFeet = o[WearSlot.Feet] == null, HandSkin = p.Skin,
+            };
+        }
         if (o.IsEmpty) return look;
 
         if (top != null)
@@ -252,7 +274,7 @@ public static partial class HumanMeshBuilder
                     Legwear = look.Legwear == null && !IsTrousers(bottom) ? c.B : look.Legwear,
                     LegwearFrom = look.Legwear == null && !IsTrousers(bottom) ? 1.84f : look.LegwearFrom,
                 },
-                _ => look with { Shoes = c.A },
+                _ => look with { Shoes = c.A, BootFrom = look.Suit != null ? 1.9f : look.BootFrom },
             };
         }
 
@@ -284,7 +306,7 @@ public static partial class HumanMeshBuilder
         var fingers = look.Gloves is { } gloves && !look.Fingerless ? gloves : look.Skin;
         // the forearm by the wrist (limb parameter ~1.85: elbow 1, wrist 2)
         var cuff = look.Gloves is { } g && look.GloveFrom < 1.85f ? g : look.SleeveTo > 1.85f ? look.Top : look.Skin;
-        return new HandLook(palm, fingers, cuff, Physique.Of(look.Build).Hand);
+        return new HandLook(palm, fingers, cuff, Physique.Of(look).Hand);
     }
 
     // ------------------------------------------------------------------------------------
@@ -593,7 +615,20 @@ public static partial class HumanMeshBuilder
             // a pocket on the outside of each thigh
             var fl = Frame.Along(knee - hip);
             var o = (outward - fl.Up * outward.Dot(fl.Up)).Normalized();
-            s.Box(hip.Lerp(knee, 0.5f) + o * (LegRadius(p, 0.5f) + 0.006f), new Vector3(0.012f, 0.10f, 0.08f), Cols.Of(bottom).B,
+            var at = hip.Lerp(knee, 0.5f);
+            float rad = LegRadius(p, 0.5f);
+            if (_legFur is { } fur)
+            {
+                // on a digitigrade thigh: its fatter, forward-shifted station
+                Span<Vector3> keys = stackalloc Vector3[DigiKeyCount];
+                DigiKeys(keys, p, fur.Pad, Mathf.Max(hip.DistanceTo(knee), 0.05f));
+                Span<Vector3> smooth = stackalloc Vector3[(DigiKeyCount - 1) * 3 + 1];
+                var st = DigiAt(smooth[..Smoothed(keys, smooth, 3)], 0.5f);
+                var side = (fur.Side - fl.Up * fur.Side.Dot(fl.Up)).Normalized();
+                at += fl.Up.Cross(side) * st.Z;
+                rad = st.Y + 0.006f;
+            }
+            s.Box(at + o * (rad + 0.006f), new Vector3(0.012f, 0.10f, 0.08f), Cols.Of(bottom).B,
                 new Basis(fl.Up.Cross(o), fl.Up, o).Orthonormalized());
         }
         if (legs != null && !IsTrousers(bottom))
@@ -657,11 +692,13 @@ public static partial class HumanMeshBuilder
         var top = o[WearSlot.Top];
         var bottom = top is { CoversBottom: true } ? null : o[WearSlot.Bottom];
         var look = Patterned(Dress(p, o, top, bottom));
-        var shape = Physique.Of(look.Build);
+        var shape = Physique.Of(look);
         var outward = hip.X < 0 ? Vector3.Left : Vector3.Right;
         DrawLeg(s, look, shape, hip, knee, ankle, toe, Vector3.Right, hip.X < 0);
+        _legFur = LegFurOf(p.Fursuit, Vector3.Right);
         using var legRest = s.Resting(LegRest(hip, knee, ankle, Vector3.Right, hip.X < 0));
         LegDetail(s, shape, outward, hip, knee, ankle, toe, bottom, o[WearSlot.Legs], o[WearSlot.Feet]);
+        _legFur = null;
     }
 
     // a skirt's rings (#671): fractions of the way from the waistband to the hem, close at the top

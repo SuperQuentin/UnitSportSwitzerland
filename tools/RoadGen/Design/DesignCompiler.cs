@@ -15,6 +15,21 @@ public sealed record CompiledRoad(DesignRoad Road, string Uuid, (double E, doubl
 {
     public bool IsTrack => Road.Kind != DesignRoadKind.Road;
     public RoadFlags Flags => Template.Flags;
+
+    /// <summary>Metres over the area's ground <paramref name="along"/> metres along the road (#2324: its <see cref="DesignRoad.Rise"/>, interpolated; 0 when it has none).</summary>
+    public double RiseAt(double along)
+    {
+        if (Road.Rise is not { } rise || rise.Count != Points.Length) return 0;
+        double at = 0;
+        for (int i = 1; i < Points.Length; i++)
+        {
+            double d = DesignCompiler.Dist(Points[i - 1], Points[i]);
+            if (along <= at + d || i == Points.Length - 1)
+                return rise[i - 1] + (rise[i] - rise[i - 1]) * Math.Clamp(d < 1e-9 ? 1 : (along - at) / d, 0, 1);
+            at += d;
+        }
+        return rise[^1];
+    }
 }
 
 /// <summary>
@@ -44,6 +59,11 @@ public sealed class CompiledDesign
     /// <summary>The signalised junctions as places (Tab finds them; no buildings counted, so no occasion or town sound picks them).</summary>
     public required PlaceIndex Places { get; init; }
     public required List<DesignError> Warnings { get; init; }
+    /// <summary>The ground where it is not flat (#2324): embankments under raised roads, and what a caller lays in before building.</summary>
+    public required DesignTerrain Terrain { get; init; }
+
+    /// <summary>The ground at an LV95 point, metres above sea level.</summary>
+    public double GroundAt(double e, double n) => Terrain.At(e, n);
 
     public CompiledRoad Road(string id) => Roads.First(r => r.Road.Id == id);
 
@@ -74,15 +94,17 @@ public sealed class CompiledDesign
         int size = ChunkFormat.GridSize, coarse = (size - 1) / ChunkFormat.CoarseStride + 1;
         foreach (var id in Tiles)
         {
-            var grid = new ChunkGrid(id, Enumerable.Repeat(q, size * size).ToArray(), h, h);
+            var own = Terrain.Quantized(id);
+            var grid = own is var (hq, lo, hi) ? new ChunkGrid(id, hq, lo, hi) : new ChunkGrid(id, Enumerable.Repeat(q, size * size).ToArray(), h, h);
             using (var fs = File.Create(Path.Combine(dir, ChunkFormat.ChunkFileName(id)))) ChunkCodec.Encode(grid, fs);
             using (var fs = File.Create(Path.Combine(dir, ChunkFormat.CoarseFileName(id))))
-                ChunkCodec.Encode(new ChunkGrid(id, Enumerable.Repeat(q, coarse * coarse).ToArray(), h, h, ChunkFormat.CoarseStride), fs);
+                ChunkCodec.Encode(own is null ? new ChunkGrid(id, Enumerable.Repeat(q, coarse * coarse).ToArray(), h, h, ChunkFormat.CoarseStride)
+                    : grid.Decimate(ChunkFormat.CoarseStride), fs);
             using (var fs = File.Create(Path.Combine(dir, CoverFormat.FileName(id))))
                 CoverFormat.Encode(id, Zones.BorderBand(id), fs);   // open grass, the canton borders' band (#1038)
             using (var fs = File.Create(Path.Combine(dir, TreeFormat.FileName(id)))) TreeFormat.Encode(id, [], fs);
             horizon[id] = HorizonFormat.Extract(grid);
-            manifest.Tiles.Add(new ManifestTile { E = id.E, N = id.N, Min = h, Max = h });
+            manifest.Tiles.Add(new ManifestTile { E = id.E, N = id.N, Min = grid.MinHeight, Max = grid.MaxHeight });
         }
         using (var fs = File.Create(Path.Combine(dir, HorizonFormat.FileName))) HorizonFormat.Encode(horizon, fs);
         File.WriteAllText(Path.Combine(dir, "manifest.json"), manifest.ToJson());
@@ -150,9 +172,10 @@ public static class DesignCompiler
         int e0 = (int)Math.Floor(oe / 1000), n0 = (int)Math.Floor(on / 1000);
         int e1 = e0 + area.TilesE - 1, n1 = n0 + area.TilesN - 1;
         var tiles = new List<TileId>();
+        var omit = (area.Omit ?? []).Select(o => (e0 + o.TileE, n0 + o.TileN)).ToHashSet();
         for (int e = e0; e <= e1; e++)
             for (int n = n0; n <= n1; n++)
-                tiles.Add(new TileId(e, n));
+                if (!omit.Contains((e, n))) tiles.Add(new TileId(e, n));
         var zones = new DesignZones(e0, e1, n0, n1, design.Zones.ToDictionary(z => (e0 + z.TileE, n0 + z.TileN), z => z.Canton));
         (double E, double N) Lv95(DesignPoint p) => (p.E + oe, p.N + on);
 
@@ -170,6 +193,14 @@ public static class DesignCompiler
         };
         WriteRawRoads(region, roads);
 
+        // the ground (#2324): an embankment under every raised at-grade road
+        var terrain = new DesignTerrain(area.Ground);
+        foreach (var r in roads)
+        {
+            if (r.IsTrack || r.Road.Rise is not { } rise || rise.Count != r.Points.Length || (r.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0) continue;
+            terrain.Embankment(r.Points, rise, r.Template.Width * 0.5);
+        }
+
         var buildingTiles = BuildingTilesOf(tiles, design.Buildings.Select(b => (Lv95(b.Min), Lv95(b.Max), b.Height)).ToList(), area.Ground);
         foreach (var tile in buildingTiles)
         {
@@ -177,12 +208,24 @@ public static class DesignCompiler
             BuildingCodec.Encode(tile, ms);
             region.Buildings[tile.Id] = ms.ToArray();
         }
-        // the ground: one flat grid's heights shared by every area tile (ChunkGrid keeps them as given)
+        // the ground: one flat grid's heights shared by every flat area tile (ChunkGrid keeps them as given), the terrain's own
+        // grid on the others (read when the stage asks, so a caller's terrain laid in after compiling counts)
         ushort q = ChunkFormat.Quantize(area.Ground);
         float h = (float)ChunkFormat.Dequantize(q);
         var heights = Enumerable.Repeat(q, ChunkFormat.GridSize * ChunkFormat.GridSize).ToArray();
         var area_ = new HashSet<TileId>(tiles);
-        region.Grid = id => area_.Contains(id) ? new ChunkGrid(id, heights, h, h) : null;
+        var own = new Dictionary<TileId, ChunkGrid>();
+        region.Grid = id =>
+        {
+            if (!area_.Contains(id)) return null;
+            lock (own)
+            {
+                if (own.TryGetValue(id, out var g)) return g;
+                g = terrain.Quantized(id) is var (hq, lo, hi) ? new ChunkGrid(id, hq, lo, hi) : new ChunkGrid(id, heights, h, h);
+                own[id] = g;
+                return g;
+            }
+        };
         region.Cantons = TileRewriter.Cantons.Of(zones.Tiles);
 
         var places = new PlaceIndex();
@@ -195,7 +238,7 @@ public static class DesignCompiler
         return new CompiledDesign
         {
             Design = design, Tiles = tiles, MinTileE = e0, MaxTileE = e1, MinTileN = n0, MaxTileN = n1, OriginE = oe, OriginN = on,
-            Roads = roads, Zones = zones, Region = region, BuildingTiles = buildingTiles, Places = places, Warnings = warnings,
+            Roads = roads, Zones = zones, Region = region, BuildingTiles = buildingTiles, Places = places, Warnings = warnings, Terrain = terrain,
         };
     }
 
@@ -207,13 +250,13 @@ public static class DesignCompiler
             | (road.Tracks == 2 ? RoadFlags.DoubleTrack : RoadFlags.None) | (road.NarrowGauge ? RoadFlags.NarrowGauge : RoadFlags.None);
         var cls = track ? RoadClass.Railway : RoadFormat.ParseClass(road.Class);
         var surface = track ? RoadSurface.Unknown : RoadFormat.ParseSurface("Hart");
-        var flags = track ? trackFlags : RoadFormat.ParseFlags(null, null, null, road.Divided ? "Wahr" : "Falsch");
+        var flags = track ? trackFlags : RoadFormat.ParseFlags(null, road.Structure, null, road.Divided ? "Wahr" : "Falsch");
         // a rail line as the extractor writes it (#1052): its formation's width, auf_strasse
         var attr = track
             ? new RoadAttributes(Flags: road.OnStreet ? RoadAttrFlags.OnStreet : RoadAttrFlags.None, Layer: RoadFormat.LayerFor(null, flags))
             : new RoadAttributes(
                 Flags: RoadFormat.ParseAttrFlags(road.Ring ? "Wahr" : "Falsch", road.Owner),
-                Layer: RoadFormat.LayerFor("0", flags),
+                Layer: RoadFormat.LayerFor(road.Structure is null ? "0" : null, flags),
                 Priority: RoadFormat.PriorityFor(cls, road.Importance),
                 WidthCm: RoadFormat.NominalWidthCm(road.Class));
         float width = track
@@ -259,10 +302,12 @@ public static class DesignCompiler
             {
                 var dense = Densify(piece);
                 var pts = new float[dense.Count * 3];
+                double at = along;
                 for (int i = 0; i < dense.Count; i++)
                 {
+                    if (i > 0) at += Dist(dense[i - 1], dense[i]);
                     pts[i * 3] = (float)(dense[i].E - tile.MinE);
-                    pts[i * 3 + 1] = y;
+                    pts[i * 3 + 1] = y + (float)road.RiseAt(at);
                     pts[i * 3 + 2] = (float)(tile.MaxN - dense[i].N);
                 }
                 if (!segments.TryGetValue((tile.E, tile.N), out var into)) segments[(tile.E, tile.N)] = into = (new(), new());

@@ -114,6 +114,10 @@ world_lamps={
 "type": "float",
 "value": 1.0
 }
+world_shops_open={
+"type": "float",
+"value": 1.0
+}
 world_origin_offset={
 "type": "vec2",
 "value": Vector2(0, 0)
@@ -201,6 +205,14 @@ world_flat_edge_on={
 world_flat_hide={
 "type": "float",
 "value": 0.0
+}
+phone_eye_fit={
+"type": "vec4",
+"value": Vector4(1, 1, 1.4, 0)
+}
+phone_eye_tex={
+"type": "sampler2D",
+"value": ""
 }
 world_real_mask={
 "type": "sampler2D",

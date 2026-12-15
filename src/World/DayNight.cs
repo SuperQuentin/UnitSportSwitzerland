@@ -345,6 +345,13 @@ public partial class DayNight : Node
         RenderingServer.GlobalShaderParameterSet(GSky, new Vector3(skyLinear.R, skyLinear.G, skyLinear.B));
         RenderingServer.GlobalShaderParameterSet(GNight, Night);
         ApplyOccasionGlobals(atmo, tintLinear, delta);
+        // shop windows go dim after closing time (#2307); written on change only
+        int open = Interiors.VenueFront.ShopsOpenAt(WorldClock.LocalHour) ? 1 : 0;
+        if (open != _shopsOpen)
+        {
+            _shopsOpen = open;
+            RenderingServer.GlobalShaderParameterSet(GShopsOpen, (float)open);
+        }
 
         // the visual style's sky, ambient and haze follow the palette, which is flat through most
         // of the day and night: only write them when it moved (#221). Whatever swaps an environment
@@ -451,7 +458,8 @@ public partial class DayNight : Node
     // set every frame: a string would convert to a new StringName each call (#221)
     private static readonly StringName GLights = "world_lights", GLamps = "world_lamps", GMistColor = "world_mist_color",
         GMistDensity = "world_mist_density", GMistTop = "world_mist_top", GNight = "world_night", GSky = "world_sky",
-        GSnow = "world_snow", GSunDir = "world_sun_dir", GTint = "world_tint";
+        GSnow = "world_snow", GSunDir = "world_sun_dir", GTint = "world_tint", GShopsOpen = "world_shops_open";
+    private int _shopsOpen = -1;
     private (Color, Color, float, float, bool)? _applied;
 
     /// <summary>The style's ambient light kept on an airless body (#2024): the ground's own scattered light, no sky's.</summary>
