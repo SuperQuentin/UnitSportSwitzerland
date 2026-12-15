@@ -353,11 +353,28 @@ public sealed class FurconBrain : IBotBrain
 
     // ---- the dance floor -----------------------------------------------------------------------------------
 
+    /// <summary>This bot's spot on the ballroom's dance floor, or one about the room when its plan has none.</summary>
+    private (int Floor, float X, float Z)? DancePoint(InteriorLayout l)
+    {
+        if (ConPlaces.DanceFloorOf(l) is not { } p) return PlanSpot(l, FurconPlace.Ballroom, 7f);
+        var (x, z) = FurconBotRules.DanceSpot(_n, p.X, p.Z, p.W, p.D, p.Turns);
+        return (p.Floor, x, z);
+    }
+
+    private Dest DanceDest() => new()
+    {
+        Id = $"dance|{_round}",
+        Building = BuildingType.ConHotel,
+        Plan = DancePoint,
+        World = b => Frame(b) is { } f && DancePoint(f.Layout) is { } p ? f.World(p.Floor, p.X, p.Z) : GroundSpot(b, FurconPlace.Ballroom, 7f),
+        Arrive = FurconBotRules.DanceArrive,
+    };
+
     private double Dance(Bot bot, double now, PhysicsDirectSpaceState3D space)
     {
         if (double.IsNaN(_arrivedAt))
         {
-            if (!Travel(bot, PlaceDest(FurconPlace.Ballroom, 7f), now, space)) return GaveUp(now) ? 0.2 : 0.25;
+            if (!Travel(bot, DanceDest(), now, space)) return GaveUp(now) ? 0.2 : 0.25;
             Arrived(now);
             _nextEmote = 0;
         }

@@ -60,6 +60,21 @@ public partial class FurconBotsProbe : ChatProbe
 
     private int Dancing(FurconService svc) => svc.BotIds.Count(id => BotDirector.Instance?.Get(id)?.Body.DanceId is not null and not 0);
 
+    /// <summary>The bots dancing on a dance errand (not posing for a photo), each with whether it stands on the synthetic plan's dance floor.</summary>
+    private static List<(long Id, bool On)> OnFloor(FurconService svc)
+    {
+        var list = new List<(long, bool)>();
+        if (FurconBots.Synthetic is not { } s || ConPlaces.DanceFloorOf(s.Layout) is not { } p) return list;
+        float hx = (p.Turns % 2 == 0 ? p.W : p.D) / 2, hz = (p.Turns % 2 == 0 ? p.D : p.W) / 2;
+        foreach (long id in svc.BotIds)
+        {
+            if (BotDirector.Instance?.Get(id) is not { } bot || bot.Body.DanceId == 0 || bot.Brain is not FurconBrain { Errand.Kind: BotErrandKind.Dance }) continue;
+            var at = bot.Body.GlobalPosition;
+            list.Add((id, Math.Abs(at.X + s.RefX - p.X) <= hx && Math.Abs(at.Z + s.RefZ - p.Z) <= hz));
+        }
+        return list;
+    }
+
     private int Seated(FurconService svc) => svc.BotIds.Count(id => BotDirector.Instance?.Get(id)?.Body.Sitting == true);
 
     private async Task<bool> Hour(FurconService svc, DateOnly date, int day, double hour, string what)
@@ -151,6 +166,9 @@ public partial class FurconBotsProbe : ChatProbe
         // ---- the dance party: the floor is full -----------------------------------------------------------
         await Hour(svc, new DateOnly(2027, 10, 28), 2, 22.0, "the dance party");
         Expect(await Until(() => Dancing(svc) >= 4, 120), $"bots dance at the party ({Dancing(svc)}; {Doing(svc)})");
+        Expect(await Until(() => OnFloor(svc).Count >= 8, 120), $"eight and more dance at once ({OnFloor(svc).Count})");
+        var dancers = OnFloor(svc);
+        Expect(dancers.All(d => d.On), $"every dancer stands on the dance floor ({dancers.Count(d => d.On)} of {dancers.Count})");
 
         // ---- a meal: bots sit in the dining hall and eat -------------------------------------------------------
         await Hour(svc, new DateOnly(2027, 10, 28), 2, 19.0, "dinner");

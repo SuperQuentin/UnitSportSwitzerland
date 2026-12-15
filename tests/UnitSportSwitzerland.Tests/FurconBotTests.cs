@@ -18,6 +18,26 @@ public class FurconBotTests
     private static BotErrand Errand(int n, int round, List<ProgrammeItem> now, float heat = 0, bool suit = true, IReadOnlyList<int>? meets = null, int entries = 0, IReadOnlySet<string>? done = null) =>
         FurconBotRules.ErrandFor(new ErrandContext(now, false, 12, n, round, suit, heat, done ?? NoneDone, meets ?? [], entries));
 
+    // ---- the dance floor ------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(9f, 7f, 0)]
+    [InlineData(9f, 7f, 1)]
+    [InlineData(9f, 4.5f, 3)]
+    [InlineData(4f, 4f, 2)]
+    public void Every_dancer_stands_on_the_dance_floor_and_apart_from_the_others(float w, float d, int turns)
+    {
+        const float cx = 12.5f, cz = -8f;
+        float hx = (turns % 2 == 0 ? w : d) / 2, hz = (turns % 2 == 0 ? d : w) / 2;   // a quarter turn swaps the sides
+        var spots = Enumerable.Range(1, 200).Select(n => FurconBotRules.DanceSpot(n, cx, cz, w, d, turns)).ToList();
+        float reach = FurconBotRules.DanceArrive;   // a bot stops this near its spot: still on the floor
+        Assert.All(spots, s => Assert.True(Math.Abs(s.X - cx) + reach <= hx && Math.Abs(s.Z - cz) + reach <= hz, $"({s.X}, {s.Z}) is off a {w} x {d} floor turned {turns}"));
+        int room = Math.Min(FurconBotRules.Peak, (1 + (int)((w - 1.4f) / 1.2f)) * (1 + (int)((d - 1.4f) / 1.2f)));
+        for (int i = 0; i < room; i++)
+            for (int j = i + 1; j < room; j++)
+                Assert.True(MathF.Sqrt(MathF.Pow(spots[i].X - spots[j].X, 2) + MathF.Pow(spots[i].Z - spots[j].Z, 2)) > 0.8f, $"dancers {i + 1} and {j + 1} share a spot");
+    }
+
     // ---- how many ----------------------------------------------------------------------------------------
 
     [Fact]

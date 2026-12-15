@@ -113,6 +113,32 @@ public static class FurconBotRules
     /// <summary>The emotes a bot dances at a party (the dances of the wheel: Floss, Macarena, YMCA, chicken dance, cabbage patch, robot, running man, sprinkler, shuffle).</summary>
     public static readonly int[] DanceEmotes = [10, 11, 12, 13, 14, 16, 22, 24, 34];
 
+    /// <summary>How far inside the dance floor's edge a dancer's spot is, and how near to it a bot must come (less, so it always stands on the floor), metres.</summary>
+    public const float DanceMargin = 0.7f, DanceArrive = 0.6f;
+
+    /// <summary>The distance between two dancers' spots (metres).</summary>
+    public const float DanceSpacing = 1.2f;
+
+    /// <summary>
+    /// Where dancer <paramref name="n"/> stands on a dance floor of <paramref name="w"/> by <paramref name="d"/> metres whose centre is (<paramref name="cx"/>, <paramref name="cz"/>),
+    /// turned by quarter <paramref name="turns"/> as the plan's furniture is: a grid spot of its own, consecutive dancers far apart, a second layer between the first when the floor is full.
+    /// </summary>
+    public static (float X, float Z) DanceSpot(int n, float cx, float cz, float w, float d, int turns)
+    {
+        float uw = Math.Max(0, w - 2 * DanceMargin), ud = Math.Max(0, d - 2 * DanceMargin);
+        int cols = 1 + (int)(uw / DanceSpacing), rows = 1 + (int)(ud / DanceSpacing), cells = cols * rows;
+        n &= int.MaxValue;
+        int step = Math.Max(1, (int)(cells * 0.382f));
+        while (Gcd(step, cells) != 1) step++;
+        int k = (int)((long)n * step % cells);
+        float sx = cols > 1 ? uw / (cols - 1) : 0, sz = rows > 1 ? ud / (rows - 1) : 0, half = n / cells % 2 * 0.5f;
+        float x = Math.Min(uw / 2, -uw / 2 + (k % cols + half) * sx), z = Math.Min(ud / 2, -ud / 2 + (k / cols + half) * sz);
+        float a = turns * MathF.PI / 2, c = MathF.Cos(a), s = MathF.Sin(a);
+        return (cx + x * c + z * s, cz - x * s + z * c);
+    }
+
+    private static int Gcd(int a, int b) => b == 0 ? a : Gcd(b, a % b);
+
     /// <summary>The emotes for a photo pose and a cheer: wave, cheer, fist pump, clap.</summary>
     public static readonly int[] PoseEmotes = [0, 1, 6, 4];
 

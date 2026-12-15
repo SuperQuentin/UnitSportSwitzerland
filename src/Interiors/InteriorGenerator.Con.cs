@@ -350,6 +350,11 @@ public static class ConPlaces
     /// <summary>The standing fans of a plan (floor, x, z), for the lounge's cooling and the blades.</summary>
     public static IEnumerable<FurniturePlan> Fans(InteriorLayout l) => l.Furniture.Where(p => p.Type == FurnitureType.StandingFan);
 
+    /// <summary>The ballroom's dance floor, or null when its plan has none.</summary>
+    public static FurniturePlan? DanceFloorOf(InteriorLayout l) =>
+        l.Furniture.FirstOrDefault(p => p.Type == FurnitureType.DanceFloor && p.Floor >= 0 && p.Floor < l.Floors.Count
+            && l.Floors[p.Floor].Rooms.Any(r => r.Type == RoomType.Ballroom && r.Holds(p.X, p.Z)));
+
     /// <summary>The seats of the dining hall: every seat of every table in a hall of the <see cref="RoomType.ConDining"/> type.</summary>
     public static int DiningSeats(InteriorLayout l)
     {
