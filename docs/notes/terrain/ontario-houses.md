@@ -23,19 +23,29 @@ a rebuild.
 | | 8+ storeys | `GlassTower` (since 1990, or 40 % with no year), else `OfficeSlab` |
 | | 5-7 storeys | `OfficeSlab` |
 | | otherwise | `CommercialRow` (Victorian brick, shopfronts, cornice) |
-| Apartment | > 6 storeys, else | `ApartmentTower`, `BrickBlock` |
+| Apartment | ≤ 6 storeys | `BrickBlock` |
+| | 7+ storeys, since 2000 | `GlassCondo` (#2328) |
+| | 7+ storeys, before 2000 | `ApartmentTower` |
+| | 7+ storeys, no year | `GlassCondo` at 25+ storeys, or 35 % at 12-24 storeys; else `ApartmentTower` |
 | Civic, Sacral, Other | 8+ storeys, else | `OfficeSlab`, `BrickBlock` |
 | Industrial, Garage, Annex, Agricultural, sites | | none (no window grid to restyle) |
 
-Colours: a palette per style (red brick, buff "London yellow", siding, ranch brick, precast, glass), picked by the
-building's seed (`OntarioHouses.Seed`: its index and first vertex). Pitched roofs are asphalt shingles, and flat ones
+Colours: a palette per style (red brick, buff "London yellow", siding, ranch brick, precast, glass). The towers (#2328)
+have more than one:
+- slab and apartment towers: precast from pale grey to buff and brown, or brown and buff brick (a quarter of the slabs,
+  over half the apartment towers);
+- glass towers: blue, dark grey, green or bronze;
+- condos: a paler blue-green glass.
+
+The colours are picked by the building's seed (`OntarioHouses.Seed`: its index and first vertex). Pitched roofs are asphalt shingles, and flat ones
 a grey membrane. The far stand-in (`BuildProxies`) takes the same colours.
 
 ## The facade (`shaders/body/building.gdshaderinc`, `ontario_facade`)
 
-- **The channel**: the wall colour's alpha carries the style as `style / 16`. Castles are the only other reader of
-  alpha, and they never get a style. The shader reads `floor(a * 16 + 0.5)`, and 16 (alpha 1) means none. This
-  survives an 8-bit vertex colour (`The_style_rides_in_the_alpha_below_one_and_none_is_one`).
+- **The channel**: the wall colour's alpha carries the style as `style / 32`; it was 16ths until the 16th style,
+  #2328. Castles and the regional looks (#2255, alpha 248-254 / 255) are the only other readers of alpha, and they
+  never get a style. The shader reads `floor(a * 32 + 0.5)`, and 31 and up (alpha 1, or a regional look) mean none.
+  This survives an 8-bit vertex colour (`The_style_rides_in_the_alpha_below_one_and_none_is_one`).
 - **Walls**: Canadian modular brick (0.20 x 0.067 m) in running bond, each brick its own firing, or clapboard with
   0.18 m laps.
 - **Windows**: one window to each 3.2 m cell of the window grid (`windows`), white trim, no shutters:
@@ -51,9 +61,19 @@ a grey membrane. The far stand-in (`BuildProxies`) takes the same colours.
   - glass tower: a curtain wall, with spandrel glass at the slabs;
   - strip mall: storefronts in 8 m tenant bays under a lit sign band;
   - big box: ribbed panels, a sign band, a glazed entrance every 60 m;
-  - apartment tower: balconies with rails on every other bay.
+  - apartment tower: balconies with rails on every other bay;
+  - glass condo: floor-to-ceiling glass on a 1.5 m mullion, a white slab edge at each floor, and stacks of balconies
+    with glass rails;
+  - a slab or apartment tower in brick when its colour is warm (`ont_brick_tower`: linear red over 2.45 times its blue).
 - **Lighting**: windows are lit at night by the Swiss rule (`world_night`, `world_lamps`, occupancy).
-- **Fading**: the facade fades with the window grid at the far stand-in's distance.
+- **Fading**: the facade fades with the window grid at the far stand-in's distance, except on towers.
+- **Towers from afar** (#2328, `OntarioHouses.Tower`, the shader's `ont_tower`): the office slab, glass tower,
+  apartment tower and glass condo are never faded to a blank wall. They used to become plain pale boxes past about
+  600 m, the trailer's skyline.
+  - Their far stand-in's walls (`BuildProxies`) carry the near mesh's facade coordinates, storey count, frame and style.
+  - Once a storey is under about two pixels (`detail` 0.6), `ont_tower_far` takes over. It box-filters each storey's
+    glass band over the pixel, so the floors read as stripes and then as the facade's mean tone, night lights
+    included.
 - **Phones and standalone headsets** (`STANDALONE`) skip the Ontario facade and draw the plain flat windows. The full
   shader is already at the edge of the Adreno compiler (#2159).
 
@@ -78,7 +98,7 @@ Built in `Build(tile, doors)` with the doors, once per tile mesh, from the main 
 
 ## Checks
 
-- Model viewer: `--models,<dir> --modelsonly "Ontario building"` (`OntarioShowcase`, one sample per style; a sample
+- Model viewer: `--models,<dir> --modelsonly "Ontario building"` (`OntarioShowcase`, one sample per style, the glass condo included; a sample
   moves itself along x until the catalogue picks its style, since a cottage's brick or siding is its hash).
 - Unit tests: `OntarioHousesTests`.
 - Switzerland unchanged: no Swiss tile has a style, and Cartoon refshots against `main` (`general/regression-net`).
