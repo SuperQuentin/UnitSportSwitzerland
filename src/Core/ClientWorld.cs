@@ -168,6 +168,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         (() => BattleRoyale.BrCheck.Requested, BattleRoyale.BrCheck.Run),
         (() => Occasions.OccasionProbe.Requested, Occasions.OccasionProbe.Run),
         (() => Player.WheelProbe.CheckRequested, () => Player.WheelProbe.Check(GetParent())),
+        // the news packs synced from a loopback server into a scratch folder (#2347)
+        (() => Npc.News.NewsCheck.Requested, Npc.News.NewsCheck.Run),
         // the network rules' own self-checks: vision interest and remote interpolation
         (() => Has("--interestcheck"), () => Verdict("interestcheck", Interest.SelfCheck() & RemoteInterpolator.SelfCheck())),
         // --frame earth's line of sight on the real cube pyramid (#1513): Mont Blanc from La Dôle, valley floors hidden
@@ -847,6 +849,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueFronts(_chunks));   // glazed fronts of shop units and venues (#1292)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.ShopFronts(_chunks!.Ground));   // shop signs, awnings and goods on the fronts (#2261): the tiles VenueFronts dresses
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueTerraces(Ground!, WorldSource!));   // tables out front (#1243)
+        if (Systems.On(Systems.Interiors)) AddChild(new World.StreetDwellers(Ground!));   // people on benches, at stops and windows (#2318)
         // the IKEA totem out by the road (#501), the same tile hook as the door signs
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.IkeaPylon(_chunks));
         // tonight's concert in each stadium (#885)
@@ -1884,6 +1887,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
     {
         _bootDone = true;
         _loadClock = 0;
+        Npc.News.NewsClient.Start();   // the day's news for NPCs (#2347): cache now, sync in the background
         switch (Launch.Mode)
         {
             case GameMode.Multiplayer:

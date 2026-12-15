@@ -1,10 +1,20 @@
 namespace UnitSport.Interiors.Patrons;
 
 /// <summary>Whose opening hours a spot keeps (<see cref="PatronSchedule.Busy"/>).</summary>
-public enum PatronVenue { Beiz, Pizzeria, Cafe, FastFood, Bar, Pub, Club, Bowling, Arcade, Cinema }
+public enum PatronVenue
+{
+    Beiz, Pizzeria, Cafe, FastFood, Bar, Pub, Club, Bowling, Arcade, Cinema,
+    /// <summary>The street's own (#2318): a bench, a stop, a shop window, a pair stopped for a chat.</summary>
+    StreetBench, StreetStop, StreetWindow, StreetChat,
+}
 
 /// <summary>What a patron does on its spot: how long a stay lasts and how the figure moves.</summary>
-public enum PatronActivity { Dine, Coffee, Snack, Drink, Watch, Arcade, Queue, Settee, Pool, Darts, TableFootball, Dance }
+public enum PatronActivity
+{
+    Dine, Coffee, Snack, Drink, Watch, Arcade, Queue, Settee, Pool, Darts, TableFootball, Dance,
+    /// <summary>The street's (#2318): resting on a bench, waiting at a stop, looking in a window, chatting in a pair.</summary>
+    Rest, Wait, Browse, Chat,
+}
 
 /// <summary>
 /// When a venue's spots are taken (#1244): pure arithmetic on the shared clock, so every peer sees the same tables
@@ -40,6 +50,12 @@ public static class PatronSchedule
             PatronVenue.Club => Open(h, 22, 28) * (float)Math.Max(0.2, Peak(h < 12 ? h + 24 : h, 25.5, 1.6)),
             PatronVenue.Bowling or PatronVenue.Arcade => Open(h, 13, 24) * (float)Math.Max(0.3, Peak(h, 20, 3)),
             PatronVenue.Cinema => Open(h, 13, 24.5) * 0.85f,
+            // the street (#2318): a bench at lunch and late afternoon, a stop at the commutes, windows while shops are open,
+            // a chat over lunch and after work; nobody from midnight to five
+            PatronVenue.StreetBench => Open(h, 7, 22.5) * (float)Math.Max(0.2, Math.Max(Peak(h, 12.5, 1.5), Peak(h, 16.5, 2.0) * 0.9)),
+            PatronVenue.StreetStop => Open(h, 5.5, 24.5) * (float)Math.Max(0.2, Math.Max(Peak(h, 7.5, 1.2), Math.Max(Peak(h, 17.5, 1.5), Peak(h, 12.5, 1.0) * 0.6))),
+            PatronVenue.StreetWindow => Open(h, 8.5, 19.5) * (float)Math.Max(0.3, Math.Max(Peak(h, 11, 1.5), Peak(h, 16, 2.0))),
+            PatronVenue.StreetChat => Open(h, 8, 22) * (float)Math.Max(0.2, Math.Max(Peak(h, 12.5, 1.2), Peak(h, 18, 1.5))),
             _ => 0f,
         };
     }
@@ -64,6 +80,10 @@ public static class PatronSchedule
         PatronActivity.Settee => 540,
         PatronActivity.Pool or PatronActivity.Darts or PatronActivity.TableFootball => 300,
         PatronActivity.Dance => 300,
+        PatronActivity.Rest => 420,
+        PatronActivity.Wait => 150,
+        PatronActivity.Browse => 90,
+        PatronActivity.Chat => 240,
         _ => 300,
     };
 

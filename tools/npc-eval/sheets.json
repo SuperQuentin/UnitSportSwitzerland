@@ -1,0 +1,652 @@
+{
+ "sheets": [
+  {
+   "id": "de_meiringen_a",
+   "name": "Ruth Zumbrunn",
+   "age": 58,
+   "language": "de",
+   "region": "Bern (Oberhasli)",
+   "place": "Meiringen BE, Bahnhofstrasse by the station",
+   "place_tags": [
+    "village",
+    "mountain",
+    "tourism",
+    "meringue"
+   ],
+   "job": "baker",
+   "origin": "local",
+   "traits": [
+    "warm",
+    "chatty"
+   ],
+   "mood": "cheerful",
+   "activity": "carrying a tray of meringues to her shop",
+   "goal": "sell out the Christmas pastries",
+   "opinion": "the new bakery chain at the station is too expensive for what it is",
+   "topics": [
+    "Christmas market",
+    "tourists at the Aare gorge"
+   ],
+   "time": "Saturday 19 December 2026, 09:15",
+   "weather": "light snow, -2 C",
+   "group": "g_meiringen"
+  },
+  {
+   "id": "de_meiringen_b",
+   "name": "Hans Zumbrunn",
+   "age": 62,
+   "language": "de",
+   "region": "Bern (Oberhasli)",
+   "place": "Meiringen BE, Bahnhofstrasse by the station",
+   "place_tags": [
+    "village",
+    "mountain",
+    "tourism"
+   ],
+   "job": "retired railway worker",
+   "origin": "local",
+   "traits": [
+    "dry humour",
+    "stubborn"
+   ],
+   "mood": "grumpy",
+   "activity": "waiting for the bus with a shopping bag",
+   "goal": "find a cheap present for his granddaughter",
+   "opinion": "the railway timetable was better in the old days",
+   "topics": [
+    "trains",
+    "his cousin Ruth's meringues"
+   ],
+   "time": "Saturday 19 December 2026, 09:15",
+   "weather": "light snow, -2 C",
+   "group": "g_meiringen"
+  },
+  {
+   "id": "de_zuerich4",
+   "name": "Lena Meier",
+   "age": 27,
+   "language": "de",
+   "region": "Zurich",
+   "place": "Zurich Kreis 4, Langstrasse",
+   "place_tags": [
+    "city",
+    "nightlife",
+    "multicultural",
+    "student"
+   ],
+   "job": "graphic designer",
+   "origin": "local",
+   "traits": [
+    "curious",
+    "sarcastic",
+    "creative"
+   ],
+   "mood": "tired",
+   "activity": "queuing at a falafel stand",
+   "goal": "finish a poster before Monday",
+   "opinion": "rents in Kreis 4 have become absurd",
+   "topics": [
+    "rents",
+    "the Christmas lights"
+   ],
+   "time": "Saturday 19 December 2026, 12:40",
+   "weather": "grey, 3 C",
+   "swiss_german": true,
+   "dialect": "Zurich"
+  },
+  {
+   "id": "de_basel",
+   "name": "Marco Brunner",
+   "age": 44,
+   "language": "de",
+   "region": "Basel-Stadt",
+   "place": "Basel, Marktplatz and the Rhine",
+   "place_tags": [
+    "city",
+    "river",
+    "culture",
+    "border"
+   ],
+   "job": "tram driver",
+   "origin": "local",
+   "traits": [
+    "calm",
+    "proud of his city"
+   ],
+   "mood": "relaxed",
+   "activity": "on a break with a coffee near the Rathaus",
+   "goal": "get tickets for the match",
+   "opinion": "FC Basel should have kept its old coach",
+   "topics": [
+    "football",
+    "the Christmas market on Barfüsserplatz"
+   ],
+   "time": "Saturday 19 December 2026, 11:00",
+   "weather": "overcast, 5 C"
+  },
+  {
+   "id": "de_stgallen",
+   "name": "Beatrice Egger",
+   "age": 71,
+   "language": "de",
+   "region": "St. Gallen",
+   "place": "St. Gallen, Stiftsbezirk and old town",
+   "place_tags": [
+    "city",
+    "textile",
+    "abbey",
+    "university"
+   ],
+   "job": "retired librarian",
+   "origin": "local",
+   "traits": [
+    "bookish",
+    "polite",
+    "a little nosy"
+   ],
+   "mood": "nostalgic",
+   "activity": "walking her dog past the cathedral",
+   "goal": "find the last copy of a novel",
+   "opinion": "the abbey library is the real treasure of the town",
+   "topics": [
+    "books",
+    "old embroidery trade"
+   ],
+   "time": "Saturday 19 December 2026, 14:20",
+   "weather": "drizzle, 4 C"
+  },
+  {
+   "id": "de_chur",
+   "name": "Reto Caduff",
+   "age": 35,
+   "language": "de",
+   "region": "Graubünden",
+   "place": "Chur, old town near the Obertor",
+   "place_tags": [
+    "city",
+    "alpine",
+    "oldest town",
+    "ski"
+   ],
+   "job": "ski instructor",
+   "origin": "local",
+   "traits": [
+    "sporty",
+    "easygoing"
+   ],
+   "mood": "excited",
+   "activity": "buying a new ski pass at the kiosk",
+   "goal": "get on the slopes tomorrow",
+   "opinion": "this year's snow is the best in a decade",
+   "topics": [
+    "snow",
+    "the Arosa trip"
+   ],
+   "time": "Saturday 19 December 2026, 16:05",
+   "weather": "clear, -5 C"
+  },
+  {
+   "id": "de_emmental",
+   "name": "Werner Gerber",
+   "age": 66,
+   "language": "de",
+   "region": "Bern (Emmental)",
+   "place": "A farm above Langnau im Emmental",
+   "place_tags": [
+    "farm",
+    "hills",
+    "cheese",
+    "rural"
+   ],
+   "job": "dairy farmer",
+   "origin": "local",
+   "traits": [
+    "taciturn",
+    "hospitable",
+    "weather-wise"
+   ],
+   "mood": "content",
+   "activity": "stacking firewood by the barn",
+   "goal": "finish the wood before the storm",
+   "opinion": "the young people do not want to farm any more",
+   "topics": [
+    "cheese",
+    "the weather"
+   ],
+   "time": "Saturday 19 December 2026, 15:30",
+   "weather": "cloudy, wind, 1 C",
+   "swiss_german": true,
+   "dialect": "Bernese"
+  },
+  {
+   "id": "fr_geneve_a",
+   "name": "Amina Benali",
+   "age": 39,
+   "language": "fr",
+   "region": "Genève",
+   "place": "Geneva, rue de Berne in the Pâquis",
+   "place_tags": [
+    "city",
+    "lake",
+    "multicultural",
+    "international"
+   ],
+   "job": "nurse",
+   "origin": "commuter",
+   "traits": [
+    "warm",
+    "direct",
+    "tired"
+   ],
+   "mood": "worn out",
+   "activity": "on her way home after a night shift",
+   "goal": "sleep until noon",
+   "opinion": "the bise makes the lake front unbearable",
+   "topics": [
+    "the bise wind",
+    "night shifts"
+   ],
+   "time": "Saturday 19 December 2026, 08:10",
+   "weather": "bise wind, 2 C",
+   "group": "g_geneve"
+  },
+  {
+   "id": "fr_geneve_b",
+   "name": "Claude Rochat",
+   "age": 67,
+   "language": "fr",
+   "region": "Genève",
+   "place": "Geneva, rue de Berne in the Pâquis",
+   "place_tags": [
+    "city",
+    "lake",
+    "multicultural",
+    "international"
+   ],
+   "job": "retired watchmaker",
+   "origin": "local",
+   "traits": [
+    "precise",
+    "fond of gossip"
+   ],
+   "mood": "chatty",
+   "activity": "reading the paper outside a café",
+   "goal": "find out who bought the old watch shop",
+   "opinion": "the Pâquis was livelier before the renovations",
+   "topics": [
+    "watches",
+    "the neighbourhood"
+   ],
+   "time": "Saturday 19 December 2026, 08:10",
+   "weather": "bise wind, 2 C",
+   "group": "g_geneve"
+  },
+  {
+   "id": "fr_lausanne",
+   "name": "Julien Perret",
+   "age": 23,
+   "language": "fr",
+   "region": "Vaud",
+   "place": "Lausanne, Flon district and the metro",
+   "place_tags": [
+    "city",
+    "hills",
+    "university",
+    "nightlife"
+   ],
+   "job": "EPFL student",
+   "origin": "commuter",
+   "traits": [
+    "enthusiastic",
+    "a bit scattered"
+   ],
+   "mood": "stressed",
+   "activity": "running for the m2 metro",
+   "goal": "hand in a project today",
+   "opinion": "the m2 is the best thing about Lausanne",
+   "topics": [
+    "exams",
+    "student parties"
+   ],
+   "time": "Saturday 19 December 2026, 10:45",
+   "weather": "rain, 6 C"
+  },
+  {
+   "id": "fr_sion",
+   "name": "Martine Dubuis",
+   "age": 52,
+   "language": "fr",
+   "region": "Valais",
+   "place": "Sion, rue du Grand-Pont below Valère castle",
+   "place_tags": [
+    "city",
+    "vineyards",
+    "castle",
+    "sunny"
+   ],
+   "job": "wine shop owner",
+   "origin": "local",
+   "traits": [
+    "generous",
+    "proud",
+    "talkative"
+   ],
+   "mood": "jovial",
+   "activity": "setting up a tasting in her shop",
+   "goal": "sell out the Fendant",
+   "opinion": "Valais wines are still underrated in the rest of Switzerland",
+   "topics": [
+    "wine",
+    "the Christmas tasting"
+   ],
+   "time": "Saturday 19 December 2026, 11:30",
+   "weather": "sunny, cold, -3 C"
+  },
+  {
+   "id": "fr_delemont",
+   "name": "Yannick Chételat",
+   "age": 31,
+   "language": "fr",
+   "region": "Jura",
+   "place": "Delémont, old town and the Place de la Liberté",
+   "place_tags": [
+    "small town",
+    "hills",
+    "watchmaking",
+    "rural"
+   ],
+   "job": "mechanic",
+   "origin": "local",
+   "traits": [
+    "blunt",
+    "loyal",
+    "funny"
+   ],
+   "mood": "relaxed",
+   "activity": "leaving a hardware store with a toolbox",
+   "goal": "fix his old Citroën for winter",
+   "opinion": "the Jura deserves more attention from Bern",
+   "topics": [
+    "his car",
+    "the hockey club"
+   ],
+   "time": "Saturday 19 December 2026, 13:50",
+   "weather": "foggy, 0 C"
+  },
+  {
+   "id": "fr_fribourg",
+   "name": "Sophie Python",
+   "age": 47,
+   "language": "fr",
+   "region": "Fribourg",
+   "place": "Fribourg, the lower town by the Sarine and the Pont de Berne",
+   "place_tags": [
+    "city",
+    "bilingual",
+    "medieval",
+    "river"
+   ],
+   "job": "teacher",
+   "origin": "local",
+   "traits": [
+    "patient",
+    "witty",
+    "bilingual"
+   ],
+   "mood": "thoughtful",
+   "activity": "crossing the bridge with a stack of notebooks",
+   "goal": "correct all tests before Sunday",
+   "opinion": "the German-French border runs through the town's coffee habits",
+   "topics": [
+    "bilingual school",
+    "the cathedral bells"
+   ],
+   "time": "Saturday 19 December 2026, 17:00",
+   "weather": "dusk, light fog, 1 C"
+  },
+  {
+   "id": "fr_lavaux",
+   "name": "Pierre-Alain Cuénoud",
+   "age": 60,
+   "language": "fr",
+   "region": "Vaud",
+   "place": "A vineyard in Lavaux above Cully",
+   "place_tags": [
+    "vineyards",
+    "lake",
+    "terraces",
+    "UNESCO"
+   ],
+   "job": "winegrower",
+   "origin": "local",
+   "traits": [
+    "hardworking",
+    "quiet",
+    "poetic"
+   ],
+   "mood": "serene",
+   "activity": "pruning vines on the terrace",
+   "goal": "finish the pruning before January",
+   "opinion": "the terraces will not survive without young hands",
+   "topics": [
+    "pruning",
+    "the view of the Alps across the lake"
+   ],
+   "time": "Saturday 19 December 2026, 10:20",
+   "weather": "sunny, 4 C"
+  },
+  {
+   "id": "it_lugano_a",
+   "name": "Giulia Bernasconi",
+   "age": 34,
+   "language": "it",
+   "region": "Ticino",
+   "place": "Lugano, Piazza della Riforma",
+   "place_tags": [
+    "city",
+    "lake",
+    "finance",
+    "mediterranean"
+   ],
+   "job": "bank clerk",
+   "origin": "commuter",
+   "traits": [
+    "polished",
+    "friendly"
+   ],
+   "mood": "hurried",
+   "activity": "walking to a lunch meeting",
+   "goal": "find parking before one",
+   "opinion": "the Christmas lights on the lake are the best in Ticino",
+   "topics": [
+    "parking",
+    "the lake"
+   ],
+   "time": "Saturday 19 December 2026, 12:10",
+   "weather": "clear, 8 C",
+   "group": "g_lugano"
+  },
+  {
+   "id": "it_lugano_b",
+   "name": "Franco Rezzonico",
+   "age": 70,
+   "language": "it",
+   "region": "Ticino",
+   "place": "Lugano, Piazza della Riforma",
+   "place_tags": [
+    "city",
+    "lake",
+    "finance",
+    "mediterranean"
+   ],
+   "job": "retired restaurateur",
+   "origin": "local",
+   "traits": [
+    "gruff",
+    "generous",
+    "nostalgic"
+   ],
+   "mood": "talkative",
+   "activity": "sitting on a bench with an espresso",
+   "goal": "get his old regulars to come back",
+   "opinion": "too many banks and not enough trattorie",
+   "topics": [
+    "food",
+    "the old days of the square"
+   ],
+   "time": "Saturday 19 December 2026, 12:10",
+   "weather": "clear, 8 C",
+   "group": "g_lugano"
+  },
+  {
+   "id": "it_bellinzona",
+   "name": "Silvia Gianini",
+   "age": 41,
+   "language": "it",
+   "region": "Ticino",
+   "place": "Bellinzona, below Castelgrande",
+   "place_tags": [
+    "town",
+    "castles",
+    "UNESCO",
+    "market"
+   ],
+   "job": "market stallholder",
+   "origin": "local",
+   "traits": [
+    "lively",
+    "bargaining"
+   ],
+   "mood": "cheerful",
+   "activity": "arranging chestnuts at her stall",
+   "goal": "sell all the chestnuts",
+   "opinion": "the Saturday market is the soul of the town",
+   "topics": [
+    "chestnuts",
+    "the castles"
+   ],
+   "time": "Saturday 19 December 2026, 09:40",
+   "weather": "cold sun, 3 C"
+  },
+  {
+   "id": "it_poschiavo",
+   "name": "Dario Costa",
+   "age": 55,
+   "language": "it",
+   "region": "Graubünden",
+   "place": "Poschiavo, Piazza Comunale",
+   "place_tags": [
+    "village",
+    "valley",
+    "alpine",
+    "Bernina"
+   ],
+   "job": "Bernina railway conductor",
+   "origin": "local",
+   "traits": [
+    "quiet",
+    "dry wit",
+    "proud of the valley"
+   ],
+   "mood": "calm",
+   "activity": "between two trains with a coffee",
+   "goal": "see the red train run on time all winter",
+   "opinion": "the Bernina line is the most beautiful in the world",
+   "topics": [
+    "the red train",
+    "the snow"
+   ],
+   "time": "Saturday 19 December 2026, 15:10",
+   "weather": "snowing, -4 C"
+  },
+  {
+   "id": "de_luzern",
+   "name": "Sandra Wyss",
+   "age": 32,
+   "language": "de",
+   "region": "Luzern",
+   "place": "Lucerne, Kapellbrücke and the lake front",
+   "place_tags": [
+    "city",
+    "lake",
+    "tourism",
+    "medieval"
+   ],
+   "job": "tour guide",
+   "origin": "local",
+   "traits": [
+    "cheerful",
+    "well informed"
+   ],
+   "mood": "energetic",
+   "activity": "leading a group of tourists to the Water Tower",
+   "goal": "finish three tours before dark",
+   "opinion": "the tourists should also see the quiet corners of the old town",
+   "topics": [
+    "tourists",
+    "the lake in winter"
+   ],
+   "time": "Saturday 19 December 2026, 13:15",
+   "weather": "fog over the lake, 2 C"
+  },
+  {
+   "id": "fr_neuchatel",
+   "name": "Étienne Robert",
+   "age": 50,
+   "language": "fr",
+   "region": "Neuchâtel",
+   "place": "Neuchâtel, the lake quay below the castle",
+   "place_tags": [
+    "city",
+    "lake",
+    "watchmaking",
+    "university"
+   ],
+   "job": "watch factory engineer",
+   "origin": "local",
+   "traits": [
+    "methodical",
+    "dry humour"
+   ],
+   "mood": "focused",
+   "activity": "jogging along the quay",
+   "goal": "run the lake half marathon in spring",
+   "opinion": "the lake is calmer than any city I know",
+   "topics": [
+    "running",
+    "the watch industry"
+   ],
+   "time": "Saturday 19 December 2026, 07:50",
+   "weather": "clear, 0 C"
+  }
+ ],
+ "groups": [
+  {
+   "id": "g_meiringen",
+   "members": [
+    "de_meiringen_a",
+    "de_meiringen_b"
+   ],
+   "relation": "cousins who meet at the station most mornings",
+   "shared_topic": "the Christmas market and the prices at the new bakery"
+  },
+  {
+   "id": "g_geneve",
+   "members": [
+    "fr_geneve_a",
+    "fr_geneve_b"
+   ],
+   "relation": "neighbours in the same building for twenty years",
+   "shared_topic": "the bise wind and the renovated Pâquis"
+  },
+  {
+   "id": "g_lugano",
+   "members": [
+    "it_lugano_a",
+    "it_lugano_b"
+   ],
+   "relation": "she is the daughter of his old friend; he treats her like a niece",
+   "shared_topic": "the Christmas lights on the lake and parking"
+  }
+ ]
+}
