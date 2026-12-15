@@ -290,6 +290,15 @@ public enum ItemId
     Lampion = 520,
     /// <summary>A box of fireworks from the 1 August stand, bought with Batzen: Use lights a 40 s volley of your own, at night.</summary>
     FireworkBox = 521,
+    // ---- the furry convention (#2342, docs/notes/occasions/festival-furcon.md; 530-539 are its block: the dance contest's rosettes; phase 5's items follow from 534) ----
+    /// <summary>The dance contest's first-place rosette: a keepsake, worth nothing but the look in the hand.</summary>
+    RosetteGold = 530,
+    /// <summary>The dance contest's second-place rosette.</summary>
+    RosetteSilver = 531,
+    /// <summary>The dance contest's third-place rosette.</summary>
+    RosetteBronze = 532,
+    /// <summary>The Halloween edition's "spookiest suit" rosette, from the same vote.</summary>
+    RosettePumpkin = 533,
     // ---- the action-RPG combat (#1370; 600-619 are its block) ----
     /// <summary>The sword (#1371): held, the combat controls are on (<see cref="ItemUse.Sword"/>, <c>docs/notes/combat/sword-combat.md</c>).</summary>
     Sword = 600,

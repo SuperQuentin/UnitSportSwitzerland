@@ -1,0 +1,327 @@
+using Godot;
+using UnitSport.Avatar;
+using UnitSport.Core;
+using UnitSport.Items;
+using static UnitSport.Occasions.PropColors;
+
+namespace UnitSport.Occasions.Festivals.Furcon;
+
+/// <summary>
+/// The main stage's props (#2342, phase 4), shown in the model viewer under "Furcon": the puppet booth with its curtain and the two hand puppets
+/// (the plush marmot Murmel and Zottel the goat), the contest's sign-up stand, the four rosettes, a party light head and the mirror ball. Meshes are built
+/// once, authored in the node's own frame (front +Z, +X the audience's right): <see cref="MeshScratch"/> bakes them turned half a turn about Y, so every
+/// mesh instance here is mounted with that half turn back (<see cref="Mount"/>), and nothing mirrors. Everything that moves (curtain, puppets, light
+/// heads, the ball) is its own rigid node, never a rebuilt mesh.
+/// </summary>
+public static class FurconStageModels
+{
+    private static readonly Color Teal = Matte(FurconBrand.Teal.R, FurconBrand.Teal.G, FurconBrand.Teal.B);
+    private static readonly Color DeepTeal = Matte(FurconBrand.DeepTeal.R, FurconBrand.DeepTeal.G, FurconBrand.DeepTeal.B);
+    private static readonly Color Rose = Matte(FurconBrand.Rose.R, FurconBrand.Rose.G, FurconBrand.Rose.B);
+    private static readonly Color RoseDeep = Matte(0.74f, 0.30f, 0.45f);
+    private static readonly Color Cream = Matte(FurconBrand.Cream.R, FurconBrand.Cream.G, FurconBrand.Cream.B);
+    private static readonly Color Tan = Matte(0.72f, 0.54f, 0.34f);
+    private static readonly Color TanDark = Matte(0.46f, 0.31f, 0.18f);
+    private static readonly Color Wool = Matte(0.93f, 0.90f, 0.82f);
+    private static readonly Color Horn = Matte(0.78f, 0.68f, 0.50f);
+    private static readonly Color Ink = Matte(0.08f, 0.07f, 0.09f);
+    private static readonly Color Metal = Matte(0.26f, 0.27f, 0.30f);
+    private static readonly Color Brass = Matte(0.86f, 0.66f, 0.20f);
+
+    /// <summary>A mesh built by <see cref="MeshScratch"/> mounted so it reads as authored: front +Z, +X to the right.</summary>
+    public static MeshInstance3D Mount(string name, ArrayMesh mesh, Material material, Vector3 at = default) =>
+        new() { Name = name, Mesh = mesh, MaterialOverride = material, Position = at, Basis = new Basis(Vector3.Up, Mathf.Pi) };
+
+    // ---- the puppet booth --------------------------------------------------------------------------
+
+    /// <summary>The booth's width, depth, height and the window's sill and head height above its floor, m.</summary>
+    public const float BoothWidth = 2.4f, BoothDepth = 0.9f, BoothHeight = 2.35f, WindowSill = 1.0f, WindowHead = 1.85f, WindowHalf = 0.9f;
+
+    /// <summary>The curtain's half panel: its hang point and height, m.</summary>
+    public const float CurtainHeight = 0.85f, CurtainZ = 0.30f;
+
+    /// <summary>The slots of the two puppets in the window, m from its middle (Murmel on the audience's left).</summary>
+    public const float SlotX = 0.42f;
+
+    /// <summary>The puppet's body height above its cuff, m.</summary>
+    public const float PuppetHeight = 0.62f;
+
+    /// <summary>The frame: a front panel and two posts, the pelmet over the window, a sign board, side walls, a back cloth and a roof. Open to the audience through the window.</summary>
+    public static ArrayMesh BoothFrame()
+    {
+        var s = new MeshScratch();
+        s.Box(new Vector3(0, 0.5f, 0.40f), new Vector3(2.4f, 1.0f, 0.12f), Teal);   // the front panel, z 0.34..0.46
+        foreach (float x in new[] { -1.05f, 1.05f })
+            s.Box(new Vector3(x, 1.1f, 0.40f), new Vector3(0.3f, 2.2f, 0.14f), Cream);   // posts, z 0.33..0.47: 1 cm proud of the panel
+        s.Box(new Vector3(0, 2.02f, 0.40f), new Vector3(1.8f, 0.34f, 0.14f), Rose);   // the pelmet over the window
+        s.Box(new Vector3(0, 2.28f, 0.38f), new Vector3(2.4f, 0.14f, 0.10f), Teal);   // the sign board on top
+        s.Box(new Vector3(0, WindowSill + 0.02f, 0.40f), new Vector3(1.8f, 0.04f, 0.22f), Cream);   // the sill
+        foreach (float x in new[] { -1.165f, 1.165f })
+            s.Box(new Vector3(x, 1.1f, -0.03f), new Vector3(0.05f, 2.2f, 0.74f), DeepTeal);   // side walls
+        s.Box(new Vector3(0, 1.1f, -0.42f), new Vector3(2.38f, 2.2f, 0.03f), DeepTeal);   // the back cloth
+        s.Box(new Vector3(0, 2.2f, 0.0f), new Vector3(2.4f, 0.03f, 0.9f), DeepTeal);   // the roof
+        s.Box(new Vector3(0, 0.02f, 0.0f), new Vector3(2.3f, 0.04f, 0.8f), Metal);   // the floor of the booth, under the puppets' hands
+        // a row of rose scallops on the pelmet's lower edge
+        for (int k = 0; k < 7; k++)
+            s.Box(new Vector3(-0.78f + k * 0.26f, 1.83f, 0.465f), new Vector3(0.16f, 0.06f, 0.02f), k % 2 == 0 ? RoseDeep : Cream);
+        return s.Build();
+    }
+
+    /// <summary>One half of the curtain: its pivot at the outer edge, top; the cloth spreads over <c>0.9 m</c> towards the middle (<paramref name="towards"/> +1 or -1 in X), rose and deep rose in folds.</summary>
+    public static ArrayMesh CurtainHalf(float towards)
+    {
+        var s = new MeshScratch();
+        const int strips = 9;
+        float w = WindowHalf / strips;
+        for (int k = 0; k < strips; k++)
+            s.Box(new Vector3(towards * (k + 0.5f) * w, -CurtainHeight / 2, k % 2 == 0 ? 0f : 0.02f), new Vector3(w, CurtainHeight, 0.03f), k % 2 == 0 ? Rose : RoseDeep);
+        s.Box(new Vector3(towards * WindowHalf / 2, 0.02f, 0.01f), new Vector3(WindowHalf, 0.05f, 0.06f), Brass);   // the rail
+        return s.Build();
+    }
+
+    /// <summary>Murmel, the plush marmot: a hand puppet from the cuff up: tan body, cream belly and snout, round ears, two buck teeth, a rose bow.</summary>
+    public static ArrayMesh Murmel()
+    {
+        var s = new MeshScratch();
+        s.Tube(new Vector3(0, -0.02f, 0), new Vector3(0, 0.07f, 0), 0.105f, 0.105f, Rose, 8);   // the cuff
+        s.Tube(new Vector3(0, 0.07f, 0), new Vector3(0, 0.32f, 0), 0.10f, 0.125f, Tan, 8);
+        s.Box(new Vector3(0, 0.19f, 0.115f), new Vector3(0.12f, 0.16f, 0.02f), Cream);   // the belly
+        s.Tube(new Vector3(0, 0.32f, 0), new Vector3(0, 0.46f, 0), 0.14f, 0.15f, Tan, 8);   // the head
+        s.Tube(new Vector3(0, 0.46f, 0), new Vector3(0, 0.53f, 0), 0.15f, 0.08f, Tan, 8);
+        foreach (float x in new[] { -1f, 1f })
+        {
+            s.Tube(new Vector3(x * 0.10f, 0.52f, -0.01f), new Vector3(x * 0.105f, 0.58f, -0.01f), 0.045f, 0.035f, TanDark, 6);   // ears
+            s.Box(new Vector3(x * 0.058f, 0.44f, 0.145f), new Vector3(0.03f, 0.04f, 0.02f), Ink);   // eyes
+            s.Box(new Vector3(x * 0.14f, 0.24f, 0.05f), new Vector3(0.06f, 0.09f, 0.06f), Tan, new Basis(Vector3.Forward, x * 0.5f));   // paws
+        }
+        s.Box(new Vector3(0, 0.385f, 0.15f), new Vector3(0.11f, 0.075f, 0.07f), Cream);   // the snout
+        s.Box(new Vector3(0, 0.415f, 0.19f), new Vector3(0.04f, 0.028f, 0.02f), Ink);   // the nose
+        s.Box(new Vector3(0, 0.345f, 0.19f), new Vector3(0.04f, 0.032f, 0.012f), Matte(1f, 1f, 1f));   // the buck teeth
+        s.Box(new Vector3(0, 0.30f, 0.125f), new Vector3(0.10f, 0.04f, 0.02f), Rose);   // the bow
+        return s.Build();
+    }
+
+    /// <summary>Zottel, the goat who rings the bell: a wool-white hand puppet with two horns, side ears, a beard and a bell on a rose collar.</summary>
+    public static ArrayMesh Zottel()
+    {
+        var s = new MeshScratch();
+        s.Tube(new Vector3(0, -0.02f, 0), new Vector3(0, 0.07f, 0), 0.105f, 0.105f, Teal, 8);   // the cuff
+        s.Tube(new Vector3(0, 0.07f, 0), new Vector3(0, 0.32f, 0), 0.10f, 0.125f, Wool, 8);
+        s.Tube(new Vector3(0, 0.32f, 0), new Vector3(0, 0.50f, 0), 0.115f, 0.12f, Wool, 8);   // the head, longer than Murmel's
+        s.Tube(new Vector3(0, 0.50f, 0), new Vector3(0, 0.56f, 0), 0.12f, 0.07f, Wool, 8);
+        foreach (float x in new[] { -1f, 1f })
+        {
+            s.Tube(new Vector3(x * 0.06f, 0.56f, 0), new Vector3(x * 0.115f, 0.67f, -0.04f), 0.028f, 0.012f, Horn, 5);   // horns
+            s.Box(new Vector3(x * 0.16f, 0.48f, 0.0f), new Vector3(0.10f, 0.035f, 0.07f), Cream, new Basis(Vector3.Forward, x * -0.35f));   // ears
+            s.Box(new Vector3(x * 0.055f, 0.49f, 0.115f), new Vector3(0.03f, 0.04f, 0.02f), Ink);   // eyes
+            s.Box(new Vector3(x * 0.14f, 0.24f, 0.05f), new Vector3(0.06f, 0.09f, 0.06f), Wool, new Basis(Vector3.Forward, x * 0.5f));   // paws
+        }
+        s.Box(new Vector3(0, 0.40f, 0.12f), new Vector3(0.10f, 0.10f, 0.08f), Cream);   // the muzzle
+        s.Box(new Vector3(0, 0.425f, 0.165f), new Vector3(0.04f, 0.025f, 0.02f), Ink);   // the nose
+        s.Box(new Vector3(0, 0.325f, 0.115f), new Vector3(0.04f, 0.08f, 0.04f), Matte(1f, 1f, 1f));   // the beard
+        s.Tube(new Vector3(0, 0.28f, 0.0f), new Vector3(0, 0.30f, 0.0f), 0.13f, 0.13f, Rose, 8);   // the collar
+        s.Tube(new Vector3(0, 0.235f, 0.125f), new Vector3(0, 0.275f, 0.125f), 0.03f, 0.04f, Brass, 6);   // the bell
+        return s.Build();
+    }
+
+    /// <summary>The puppet booth as the stage builds it: the frame, the two curtain halves, the logo on its front, and the puppets in their slots (rest pose).</summary>
+    public sealed class Booth
+    {
+        public Node3D Root = null!;
+        public Node3D CurtainLeft = null!, CurtainRight = null!;
+        public Node3D MurmelSlot = null!, ZottelSlot = null!;
+    }
+
+    private static ArrayMesh? _frame, _curtainL, _curtainR, _murmel, _zottel;
+
+    /// <summary>Builds a booth (the meshes shared between booths); its root stands on the deck's floor, front +Z.</summary>
+    public static Booth BuildBooth()
+    {
+        var m = FurconModels.FrameMaterial();
+        var b = new Booth { Root = new Node3D { Name = "PuppetBooth" } };
+        b.Root.AddChild(Mount("Frame", _frame ??= BoothFrame(), m));
+        b.Root.AddChild(new MeshInstance3D
+        {
+            Name = "Logo", Mesh = FurconModels.Cloth(new Vector3(0, 0.88f, 0.475f), 0.6f), MaterialOverride = FurconLogo.Material,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+        // the curtain halves hang from their outer edges and gather towards them: scaled in X, never rebuilt
+        b.CurtainLeft = new Node3D { Name = "CurtainLeft", Position = new Vector3(-WindowHalf, WindowHead, CurtainZ) };
+        b.CurtainLeft.AddChild(Mount("Cloth", _curtainL ??= CurtainHalf(1f), m));
+        b.CurtainRight = new Node3D { Name = "CurtainRight", Position = new Vector3(WindowHalf, WindowHead, CurtainZ) };
+        b.CurtainRight.AddChild(Mount("Cloth", _curtainR ??= CurtainHalf(-1f), m));
+        b.Root.AddChild(b.CurtainLeft);
+        b.Root.AddChild(b.CurtainRight);
+        // the puppets' slots, at the window's sill, behind the curtain's plane
+        b.MurmelSlot = new Node3D { Name = "MurmelSlot", Position = new Vector3(-SlotX, WindowSill, 0.12f) };
+        b.MurmelSlot.AddChild(Mount("Murmel", _murmel ??= Murmel(), m));
+        b.ZottelSlot = new Node3D { Name = "ZottelSlot", Position = new Vector3(SlotX, WindowSill, 0.12f) };
+        b.ZottelSlot.AddChild(Mount("Zottel", _zottel ??= Zottel(), m));
+        b.Root.AddChild(b.MurmelSlot);
+        b.Root.AddChild(b.ZottelSlot);
+        return b;
+    }
+
+    [Showcase("Furcon", "Puppet booth")]
+    public static Node3D PuppetBooth()
+    {
+        var b = BuildBooth();
+        b.CurtainLeft.Scale = new Vector3(0.14f, 1, 1);
+        b.CurtainRight.Scale = new Vector3(0.14f, 1, 1);
+        return b.Root;
+    }
+
+    [Showcase("Furcon", "Murmel the marmot (hand puppet)")]
+    public static Node3D MurmelPuppet() => FurconModels_One("FurconMurmel", Murmel());
+
+    [Showcase("Furcon", "Zottel the goat (hand puppet)")]
+    public static Node3D ZottelPuppet() => FurconModels_One("FurconZottel", Zottel());
+
+    private static Node3D FurconModels_One(string name, ArrayMesh mesh)
+    {
+        var n = new Node3D { Name = name };
+        n.AddChild(Mount("Mesh", mesh, FurconModels.FrameMaterial()));
+        return n;
+    }
+
+    // ---- the contest ---------------------------------------------------------------------------------
+
+    /// <summary>The sign-up stand: a teal lectern with a cream sloping top, a pole and a rose sign board with the logo on it.</summary>
+    public static ArrayMesh StandMesh()
+    {
+        var s = new MeshScratch();
+        s.Box(new Vector3(0, 0.45f, 0), new Vector3(0.7f, 0.9f, 0.42f), Teal);
+        s.Box(new Vector3(0, 0.95f, 0), new Vector3(0.78f, 0.05f, 0.5f), Cream, new Basis(Vector3.Right, 0.25f));
+        s.Tube(new Vector3(0, 0.9f, -0.15f), new Vector3(0, 2.0f, -0.15f), 0.03f, 0.03f, Metal, 6);
+        s.Box(new Vector3(0, 1.85f, -0.15f), new Vector3(0.9f, 0.55f, 0.04f), Rose);
+        s.Box(new Vector3(0, 1.85f, -0.125f), new Vector3(0.82f, 0.47f, 0.01f), Cream);
+        return s.Build();
+    }
+
+    private static ArrayMesh? _stand;
+
+    [Showcase("Furcon", "Contest sign-up stand")]
+    public static Node3D SignUpStand()
+    {
+        var n = new Node3D { Name = "FurconStand" };
+        n.AddChild(Mount("Stand", _stand ??= StandMesh(), FurconModels.FrameMaterial()));
+        n.AddChild(new MeshInstance3D
+        {
+            Name = "Logo", Mesh = FurconModels.Cloth(new Vector3(0, 2.08f, -0.105f), 0.42f), MaterialOverride = FurconLogo.Material,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+        return n;
+    }
+
+    // ---- the rosettes --------------------------------------------------------------------------------
+
+    /// <summary>The look of each rosette: the body, the centre button and the ribbon.</summary>
+    public static (Color Body, Color Centre, Color Ribbon) RosetteLook(ItemId id) => id switch
+    {
+        ItemId.RosetteSilver => (Matte(0.78f, 0.82f, 0.86f), Matte(0.50f, 0.55f, 0.60f), Rose),
+        ItemId.RosetteBronze => (Matte(0.76f, 0.47f, 0.25f), Matte(0.50f, 0.28f, 0.14f), Teal),
+        ItemId.RosettePumpkin => (Orange, Matte(0.30f, 0.46f, 0.16f), Matte(0.18f, 0.12f, 0.22f)),
+        _ => (Matte(0.93f, 0.72f, 0.19f), Matte(0.72f, 0.50f, 0.08f), Rose),
+    };
+
+    private static readonly Color Orange = Matte(0.93f, 0.48f, 0.10f);
+
+    /// <summary>A rosette in the XY plane facing +Z, 0.14 m across and two ribbon tails hanging 0.14 m below: a pleated ring, a button, the ribbon.</summary>
+    public static void AppendRosette(MeshScratch s, ItemId id)
+    {
+        var (body, centre, ribbon) = RosetteLook(id);
+        s.Tube(new Vector3(0, 0, -0.008f), new Vector3(0, 0, 0.008f), 0.058f, 0.058f, body, 10);
+        for (int k = 0; k < 12; k++)
+        {
+            float a = k * Mathf.Tau / 12;
+            var at = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * 0.052f;
+            s.Tube(at + new Vector3(0, 0, -0.011f), at + new Vector3(0, 0, 0.011f), 0.026f, 0.026f, body, 5);
+        }
+        s.Tube(new Vector3(0, 0, 0.002f), new Vector3(0, 0, 0.02f), 0.030f, 0.030f, centre, 8);
+        foreach (float x in new[] { -1f, 1f })
+            s.Box(new Vector3(x * 0.03f, -0.12f, -0.004f), new Vector3(0.045f, 0.12f, 0.006f), ribbon, new Basis(Vector3.Forward, x * 0.16f));
+    }
+
+    private static ArrayMesh Rosette(ItemId id)
+    {
+        var s = new MeshScratch();
+        AppendRosette(s, id);
+        return s.Build();
+    }
+
+    [Showcase("Furcon", "Gold rosette")]
+    public static Node3D GoldRosette() => FurconModels_One("FurconRosetteGold", Rosette(ItemId.RosetteGold));
+
+    [Showcase("Furcon", "Silver rosette")]
+    public static Node3D SilverRosette() => FurconModels_One("FurconRosetteSilver", Rosette(ItemId.RosetteSilver));
+
+    [Showcase("Furcon", "Bronze rosette")]
+    public static Node3D BronzeRosette() => FurconModels_One("FurconRosetteBronze", Rosette(ItemId.RosetteBronze));
+
+    [Showcase("Furcon", "Spookiest suit rosette")]
+    public static Node3D PumpkinRosette() => FurconModels_One("FurconRosettePumpkin", Rosette(ItemId.RosettePumpkin));
+
+    // ---- the party rig -------------------------------------------------------------------------------
+
+    /// <summary>A light head, hung from a truss: a base plate, a yoke and a lamp body pointing down (-Y); its beam is a node the stage adds.</summary>
+    public static ArrayMesh LightHeadMesh()
+    {
+        var s = new MeshScratch();
+        s.Box(new Vector3(0, 0.04f, 0), new Vector3(0.26f, 0.05f, 0.2f), Metal);
+        foreach (float x in new[] { -1f, 1f })
+            s.Box(new Vector3(x * 0.115f, -0.07f, 0), new Vector3(0.025f, 0.2f, 0.06f), Metal);
+        s.Tube(new Vector3(0, -0.04f, 0), new Vector3(0, -0.24f, 0), 0.085f, 0.105f, Ink, 8);
+        s.Tube(new Vector3(0, -0.24f, 0), new Vector3(0, -0.255f, 0), 0.095f, 0.095f, Matte(1f, 0.96f, 0.80f), 8);
+        return s.Build();
+    }
+
+    private static ArrayMesh? _head;
+
+    /// <summary>One light head as a node: the body mesh (the beam and the real light are added by the stage, coloured over time).</summary>
+    [Showcase("Furcon", "Party light head")]
+    public static Node3D LightHead()
+    {
+        var n = new Node3D { Name = "FurconLightHead" };
+        n.AddChild(Mount("Body", _head ??= LightHeadMesh(), FurconModels.FrameMaterial()));
+        return n;
+    }
+
+    /// <summary>The mirror ball: a faceted sphere, 0.6 m across, on a short chain; the node turns it.</summary>
+    public static Node3D MirrorBall()
+    {
+        var n = new Node3D { Name = "FurconMirrorBall" };
+        var chain = new MeshScratch();
+        chain.Tube(new Vector3(0, 0.3f, 0), new Vector3(0, 0.75f, 0), 0.012f, 0.012f, Metal, 4);
+        n.AddChild(Mount("Chain", chain.Build(), FurconModels.FrameMaterial()));
+        var ball = new MeshInstance3D
+        {
+            Name = "Ball",
+            Mesh = new SphereMesh { Radius = 0.3f, Height = 0.6f, RadialSegments = 10, Rings = 5 },
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.82f, 0.86f, 0.92f), Metallic = 0.85f, Roughness = 0.22f, ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        n.AddChild(ball);
+        return n;
+    }
+
+    [Showcase("Furcon", "Mirror ball")]
+    public static Node3D MirrorBallProp() => MirrorBall();
+
+    /// <summary>The beam of a light head: a long open cone down from the head, additive and unlit; its colour is set by the stage.</summary>
+    public static MeshInstance3D BeamCone(float length = 5f, float radius = 0.8f)
+    {
+        var beam = new MeshInstance3D
+        {
+            Name = "Beam",
+            Mesh = new CylinderMesh { TopRadius = 0.04f, BottomRadius = radius, Height = length, RadialSegments = 10, Rings = 1, CapTop = false, CapBottom = false },
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, BlendMode = BaseMaterial3D.BlendModeEnum.Add, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                AlbedoColor = new Color(1, 1, 1, 0.13f), CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Position = new Vector3(0, -0.26f - length / 2, 0),
+        };
+        return beam;
+    }
+}

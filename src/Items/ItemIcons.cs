@@ -1228,6 +1228,21 @@ public static partial class ItemIcons
             p.Rect(2, 7, 13, 8, 'b');
         });
 
+        // the furry convention's dance contest rosettes (#2342): a pleated disc, a button, two ribbon tails
+        void Rosette(ItemId id, char light, char mid, char dark, char ribbon)
+        {
+            d[id] = Round(p =>
+            {
+                p.Rect(4, 9, 6, 15, ribbon); p.Rect(9, 9, 11, 15, ribbon);
+                p.Disc(7.5f, 6.5f, 6f, 5.6f, light, mid, dark);
+                p.Disc(7.5f, 6.5f, 2.6f, 2.4f, dark, dark, mid);
+            });
+        }
+        Rosette(ItemId.RosetteGold, 'l', 'y', 'Y', 's');
+        Rosette(ItemId.RosetteSilver, 'w', 'a', 'g', 's');
+        Rosette(ItemId.RosetteBronze, 't', 'n', 'N', 'c');
+        Rosette(ItemId.RosettePumpkin, 'y', 'o', 'O', 'P');
+
         d[ItemId.ChalandaTreichel] = Round(p =>
         {
             p.Disc(7.5f, 10f, 5.4f, 4.6f, 'y', 'o', 'O');

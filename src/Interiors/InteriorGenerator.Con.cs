@@ -329,6 +329,24 @@ public static class ConPlaces
         if (spots.TrueForAll(s => s.Place != place)) spots.Add(new ConSpot(place, floor, x, z, radius));
     }
 
+    /// <summary>
+    /// The ballroom's main stage with its ballroom (#2342, phase 4): the stage's frame (<see cref="UnitSport.Occasions.Festivals.Furcon.StageGeo"/>), the floor
+    /// and the room's rectangle. Null for a plan without one (the hostel, a footprint that could not hold it). A pure reading of the stored plan.
+    /// </summary>
+    public static (UnitSport.Occasions.Festivals.Furcon.StageGeo Geo, int Floor, RoomPlan Room)? StageOf(InteriorLayout l)
+    {
+        if (!InteriorGenerator.IsCon(l.Type)) return null;
+        for (int f = 0; f < l.Floors.Count; f++)
+            foreach (var r in l.Floors[f].Rooms)
+            {
+                if (r.Type != RoomType.Ballroom) continue;
+                var stage = l.Furniture.LastOrDefault(p => p.Floor == f && p.Type == FurnitureType.Stage && r.Holds(p.X, p.Z));
+                if (stage == null) continue;
+                return (UnitSport.Occasions.Festivals.Furcon.StageGeo.Of(stage.X, stage.Z, stage.W, stage.D, stage.Turns, stage.Lift + stage.H), f, r);
+            }
+        return null;
+    }
+
     /// <summary>The standing fans of a plan (floor, x, z), for the lounge's cooling and the blades.</summary>
     public static IEnumerable<FurniturePlan> Fans(InteriorLayout l) => l.Furniture.Where(p => p.Type == FurnitureType.StandingFan);
 

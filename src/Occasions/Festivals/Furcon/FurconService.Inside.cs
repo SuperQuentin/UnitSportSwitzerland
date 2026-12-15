@@ -60,7 +60,7 @@ public partial class FurconService
     public void InsideStep(double dt)
     {
         if (!Authority) return;
-        if (Running == null || !State.On) { if (_heat.Count > 0) ResetInside(); if (_soaked.Count > 0 || _run != null) ResetOutside(); return; }
+        if (Running == null || !State.On) { if (_heat.Count > 0) ResetInside(); if (_soaked.Count > 0 || _run != null) ResetOutside(); ResetStage(); return; }
         double hour = (Hour ?? _festivals.Hour)();
         bool daytime = SuitHeatRules.IsDaytime(hour);
         foreach (long peer in _adventure.Peers.ToArray())
@@ -101,6 +101,7 @@ public partial class FurconService
             else _sat.Remove(peer);
         }
         OutsideStep(dt);
+        StageStep(dt);
     }
 
     private bool IsOutdoors(long peer) => InteriorManager.Instance?.SpaceOf(peer) is not { Length: > 0 };
