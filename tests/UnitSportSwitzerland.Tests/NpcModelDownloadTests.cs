@@ -63,9 +63,7 @@ public class NpcModelDownloadTests : IDisposable
 
     private static async Task Done(NpcModelDownload d, NpcDownloadState until)
     {
-        var tcs = new TaskCompletionSource<NpcDownloadState>();
-        d.Finished += s => tcs.TrySetResult(s);
-        await tcs.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        for (int i = 0; i < 3000 && d.State is (NpcDownloadState.Downloading or NpcDownloadState.Checking); i++) await Task.Delay(10);
         Assert.Equal(until, d.State);
     }
 
@@ -101,6 +99,19 @@ public class NpcModelDownloadTests : IDisposable
         await Done(d, NpcDownloadState.Ready);
         Assert.Equal("bytes=1000000-", _ranges[0]);
         Assert.Equal(Data, await System.IO.File.ReadAllBytesAsync(f.PathIn(_dir)));
+    }
+
+    [Fact]
+    public async Task AWholePartIsOnlyChecked()
+    {
+        var f = File();
+        Directory.CreateDirectory(_dir);
+        await System.IO.File.WriteAllBytesAsync(f.PartIn(_dir), Data);   // the game quit during the check
+        using var d = Make(f);
+        d.Start();
+        await Done(d, NpcDownloadState.Ready);
+        Assert.Empty(_ranges);   // nothing was asked of the server
+        Assert.True(f.IsComplete(_dir));
     }
 
     [Fact]

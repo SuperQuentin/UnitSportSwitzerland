@@ -74,6 +74,7 @@ public static class NpcModelHost
             {
                 GD.Print($"[npc] model download: {state} {_download?.Error}");
                 if (state != NpcDownloadState.Ready) return;
+                StopModel();   // 'local' may be on already, without its file: the next request looks again
                 GameSettings.Current.NpcModel = "local";
                 GameSettings.Current.Commit();
             }).CallDeferred();

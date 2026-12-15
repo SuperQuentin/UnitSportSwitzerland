@@ -16,6 +16,7 @@ public partial class NpcModelRow : VBoxContainer
     private (NpcDownloadState State, string Error, bool On, bool HasPart) _shown;
     private ProgressBar? _bar;
     private Label? _progress;
+    private double _wait;
 
     /// <summary>Adds the section when the row is offered here.</summary>
     public static void AddTo(Container rows)
@@ -54,6 +55,8 @@ public partial class NpcModelRow : VBoxContainer
 
     public override void _Process(double delta)
     {
+        if ((_wait -= delta) > 0) return;   // the part's size is read from the disk
+        _wait = 0.25;
         var (state, done, error, hasPart) = Snapshot();
         if ((state, error, GameSettings.Current.NpcModel == "local", hasPart) != _shown) Rebuild();
         else if (_bar != null && _progress != null)
@@ -69,7 +72,7 @@ public partial class NpcModelRow : VBoxContainer
         var focus = GetViewport()?.GuiGetFocusOwner();
         bool hadFocus = focus != null && IsAncestorOf(focus);
         foreach (var c in GetChildren()) { RemoveChild(c); c.QueueFree(); }
-        _bar = null; _progress = null;
+        _bar = null; _progress = null; _wait = 0;
 
         var f = NpcModelFile.Current;
         var (state, done, error, hasPart) = Snapshot();

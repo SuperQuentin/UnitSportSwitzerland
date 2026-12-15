@@ -153,13 +153,27 @@ public sealed class NpcModelDownload : IDisposable
             return;
         }
 
+        // a whole part is there when the game quit during the check: only the check is left
+        if (have == _file.Size) Interlocked.Exchange(ref _done, have);
+        else if (!await Fetch(part, have, ct).ConfigureAwait(false)) return;
+
+        _state = (int)NpcDownloadState.Checking;
+        string? bad = await Task.Run(() => Check(part), CancellationToken.None).ConfigureAwait(false);
+        if (bad != null) { Fail(bad, keepPart: false); Interlocked.Exchange(ref _done, 0); return; }
+        System.IO.File.Move(part, final, overwrite: true);
+        _state = (int)NpcDownloadState.Ready;
+    }
+
+    /// <summary>Writes the missing bytes to the part; false (state set) when the server's answer is not usable.</summary>
+    private async Task<bool> Fetch(string part, long have, CancellationToken ct)
+    {
         using var resp = await Open(have, ct).ConfigureAwait(false);
-        if (resp == null) return;
+        if (resp == null) return false;
         bool resumed = resp.StatusCode == HttpStatusCode.PartialContent;
         if (resumed && resp.Content.Headers.ContentRange?.From != have)
         {
             Fail("The server answered with the wrong part of the file.", keepPart: false);
-            return;
+            return false;
         }
         if (!resumed) have = 0;   // 200: the server ignored Range and sends the whole file
         Interlocked.Exchange(ref _done, have);
@@ -179,12 +193,7 @@ public sealed class NpcModelDownload : IDisposable
             }
         }
         if (Done < _file.Size) throw new IOException("The connection ended before the whole file arrived.");
-
-        _state = (int)NpcDownloadState.Checking;
-        string? bad = await Task.Run(() => Check(part), CancellationToken.None).ConfigureAwait(false);
-        if (bad != null) { Fail(bad, keepPart: false); Interlocked.Exchange(ref _done, 0); return; }
-        System.IO.File.Move(part, final, overwrite: true);
-        _state = (int)NpcDownloadState.Ready;
+        return true;
     }
 
     /// <summary>Why the part is not the model (and is deleted by the caller), or null.</summary>
