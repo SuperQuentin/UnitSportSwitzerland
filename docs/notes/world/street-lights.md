@@ -86,6 +86,24 @@ and every peer place the same poles.
    nearest is half of it) gets a lamp on the nearer facade within 10 m of the middle and past the
    carriageway's edge, then the walk moves on a spacing. A lane beside a lit boulevard lies in its
    pools' reach and stays dark (#2286).
+4. **Bridge pass** (#2340). `KerbSlots` chains leave out decks (`Bridge`, `Tunnel`, a layer other than 0), so
+   no pass reached a bridge: Lausanne's Grand-Pont was 110 m of black carriageway. Before the gap and
+   junction passes, each street-class road bridge piece above the ground in a lit place (`SpacingFor` > 0, at
+   its middle) gets lamps on its edge beams, 0.25 m inside the deck's edge (`BridgeEdge`, the middle of
+   `BridgeBuilder`'s 0.5 m beam), standing at the deck's height, sides alternating. Old-town and centre
+   bridges get candelabras every 14 m (`CandelabraSpacing`; a town's show bridges are lit closely, as
+   Grand-Pont and Pont des Bergues are); other bridges get the street's pole at its spacing
+   (`BridgePiece`). A pool's middle is pulled in from the edge, so its rim stays on the deck: never over
+   the river or the street below. Spacing restarts on each piece (a tile cut, a change of attributes).
+5. **Junction pass** (#2340). Junctions cut a centre's streets into chains of 30-40 m, each side of
+   which takes at most one kerb lamp once its ends are kept clear, and the crossings and squares
+   between them, a centre's widest paving, had none. Before the gap pass, each ground junction of a
+   street class at least 12 m on its longer side (`JunctionMinSize`), in a `GapClasses` place, with no
+   pool within `GapReach` of the spacing of its middle, gets a pendant on a cable between the two walls
+   that face each other most closely through its middle (eight rays; a span of 3-30 m,
+   `JunctionCableMax`), as Swiss towns hang them over crossings. Failing that, it gets a lamp on the
+   nearest wall within 14 m (`JunctionWallReach`): an old-town arm, else `CityWall`. A middle inside a
+   building (a passage) gets nothing.
 
    The head reaches over the road (`Front = -Out`). A pole lamp's pool of light is an oval on the
    road: 0.8 of its radius across, 1.5 times that along the street, its middle past the head toward
@@ -115,7 +133,8 @@ that no 2 m sidewalk leaves, and the class map's holes.
   - the bodies and lenses, with `StreetLights.LampMaterial()`: the style's Prop material, flicker 0,
     `glow_base` 2.2;
   - the pools, with `street_light_pool.gdshader`: additive, unshaded, no depth write, pulled 0.8 m
-    toward the eye against z-fighting.
+    toward the eye against z-fighting. Brightness falls off as `1 - smoothstep(0, 1, r)`. Until #2340
+    that was squared, which left only the inner half of the radius readable at night in Cartoon.
 - **Night.** The lens parts carry vertex alpha 1. That alpha is the prop shader's lamp mask, so lenses
   stay dark by day and glow by `world_night · world_lamps` (out during the Morgestraich, like every
   street lamp).
@@ -146,4 +165,5 @@ that no 2 m sidewalk leaves, and the class map's holes.
 
 - Far night glow past the draw range: a lit town seen from a hill shows no lamps beyond 350 m.
 - Motorway and main-road masts. Arcades (Lauben) lit from the ceiling. Festoon lights are S8.
-- Squares lit across their area: today only their kerbs are lit.
+- Squares lit across their area: the junction pass (#2340) gives a junction one lamp at its middle,
+  not masts over a whole piazza.
