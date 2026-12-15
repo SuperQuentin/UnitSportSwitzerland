@@ -214,45 +214,44 @@ public static class LondonScript
 
         Make(8, "Right on red", 17, 2, 11.5,
         [
-            // Adelaide at Kipps from the corner: a car turns right on the red
-            // from the sidewalk south of the T, past Adelaide's five lanes (about 18 m kerb to kerb)
-            // aimed at the mouth of Kipps Lane (the T's east leg), where its westbound right lane turns north onto Adelaide
-            // closed in on the turning car (24° framed it 50 m off, a small figure among the junction's lanes)
-            new(0, Kipps.Ahead(GridS, 22).Ahead(GridW, 12).Up(1.6f), Kipps.Ahead(GridN, 7).Ahead(GridE, 11).Up(1.2f), 15),
-            new(3.9, Kipps.Ahead(GridS, 21).Ahead(GridW, 12).Up(1.6f), Kipps.Ahead(GridN, 9).Ahead(GridE, 10).Up(1.2f), 15),
+            // Adelaide at Kipps from across the junction: the T has no west leg, so the camera stands on Adelaide's west
+            // sidewalk, 3 m up and clear of the signal poles, looking east into the mouth of Kipps Lane (the T's east leg)
+            new(0, Kipps.Ahead(GridW, 15).Ahead(GridS, 6).Up(3f), Kipps.Ahead(GridE, 11).Ahead(GridN, 4).Up(1f), 30),
+            new(3.9, Kipps.Ahead(GridW, 15).Ahead(GridS, 4).Up(3f), Kipps.Ahead(GridE, 10).Ahead(GridN, 6).Up(1f), 30),
         ]) with
         {
             Supers = [new(0.3, 3.3, "RIGHT ON RED")],
             // OSM: Adelaide 6 lanes south of the T (4 northbound, left|||right), Kipps 3 (2 westbound, left|none).
-            // A car stands at Kipps' line in the right lane, waits a second into the roll, and turns right on full lock:
-            // a 5.5 m turn from 3.5 m north of Kipps' centreline lands it in Adelaide's kerb lane, 8.75 m east of hers.
-            // Adelaide's own traffic passes behind it.
+            // A car stands at Kipps' line in the right lane while Adelaide's cross traffic passes in front of it, then
+            // turns right on full lock 1.4 s into the roll: a 5.5 m turn from 3.5 m north of Kipps' centreline lands it
+            // in Adelaide's kerb lane, 8.75 m east of hers, driving out of the frame's left.
             Cast =
             [
-                Waiting(Kipps, GridW, -14, 3.5f, Prius, 3.0, 0.35f, 1f, 81),
-                Driver(Kipps, GridS, -70, 5.25f, Yaris, 0.3f, 82),
-                Driver(Kipps, GridN, -55, 1.75f, Pickup, 0.3f, 83),
+                Waiting(Kipps, GridW, -14, 3.5f, Prius, 3.4, 0.35f, 1f, 81),
+                Driver(Kipps, GridS, -40, 5.25f, Yaris, 0.35f, 82),
+                Driver(Kipps, GridN, -35, 1.75f, Pickup, 0.35f, 83),
             ],
         },
 
         Make(9, "All-way stop", 19, 2, 12.5,
         [
-            // Waterloo at Grosvenor, Old North (OSM: highway=stop, stop=all): from the west sidewalk of the south leg, so the
-            // northbound STOP sign on the right faces the camera; crosswalks about 10 m out on every leg
-            // aimed 3 m east of the node: the STOP + ALL-WAY sign and the car at the south line both inside the frame
-            new(0, OldNorth.Ahead(GridS, 28).Ahead(GridW, 6).Up(1.6f), OldNorth.Ahead(GridE, 3).Up(1.4f), 36),
-            new(3.9, OldNorth.Ahead(GridS, 26).Ahead(GridW, 6).Up(1.6f), OldNorth.Ahead(GridE, 3).Up(1.4f), 36),
+            // Waterloo at Grosvenor, Old North (OSM: highway=stop, stop=all on the node; crosswalks 10 m out on every leg).
+            // From the southbound lane of the south leg, 1.5 m up, on a long lens: the northbound STOP + ALL-WAY sign on
+            // the east boulevard (about 11 m south and 8 m east of the node) a third in from the frame's right, 18 m off,
+            // and the car at its line on the left of it
+            new(0, OldNorth.Ahead(GridS, 26).Ahead(GridW, 1.75f).Up(1.5f), OldNorth.Ahead(GridS, 8.2f).Ahead(GridE, 7.3f).Up(1.6f), 24),
+            new(3.9, OldNorth.Ahead(GridS, 24.5f).Ahead(GridW, 1.75f).Up(1.5f), OldNorth.Ahead(GridS, 7.5f).Ahead(GridE, 7.3f).Up(1.6f), 24),
         ]) with
         {
             Supers = [new(0.3, 3.3, "ALL-WAY STOP · OLD NORTH · 12:30")],
-            // the car first at the south line goes, the one facing it from the north goes next, the one at the west line
-            // waits its turn, a fourth rolls up behind the first (two-lane roads, OSM)
+            // the car at the south line stands its full stop in the shot, then goes; the one facing it from the north has
+            // gone first; the one at the west line waits its turn; a fourth rolls up and stops behind the first
             Cast =
             [
-                Waiting(OldNorth, GridN, -13, 1.75f, OldPrius, 2.6, 0.35f, 0f, 91),
-                Waiting(OldNorth, GridE, -14, 1.75f, Yaris, 4.6, 0.3f, 0f, 92),
-                Waiting(OldNorth, GridS, -13, 1.75f, Pickup, 3.8, 0.3f, 0f, 94),
-                Arriving(OldNorth, GridN, -50, 1.75f, Prius, 0.2f, 4.0, 93),
+                Waiting(OldNorth, GridN, -13, 1.75f, OldPrius, 3.9, 0.35f, 0f, 91),
+                Waiting(OldNorth, GridE, -14, 1.75f, Yaris, 5.4, 0.3f, 0f, 92),
+                Waiting(OldNorth, GridS, -13, 1.75f, Pickup, 2.4, 0.3f, 0f, 94),
+                Arriving(OldNorth, GridN, -45, 1.75f, Prius, 0.2f, 4.5, 93),
             ],
         },
 
