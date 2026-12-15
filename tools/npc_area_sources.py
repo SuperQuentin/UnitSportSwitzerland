@@ -8,7 +8,8 @@ Output (UTF-8, LF, no BOM, '.' decimals, rows sorted: the same downloads give th
     sources.tsv           id title year licence url
     hectares.tsv          e n pop age0_19 age20_29 age65 long_stay new_stay households single_households
                           jobs jobs_farming jobs_industry jobs_hospitality jobs_education
-    municipalities.tsv    bfs name canton population jobs
+    municipalities.tsv    bfs name canton, then the hectare columns from pop on, for the whole municipality: hardly
+                          touched by the small-number rule, so the hectare sums are calibrated on them
     figures.tsv           level code key value year source
     quarters.geojson      BFS quartier boundaries 2024, as published
     quarter_district.tsv  gmdeqnr district_code (Zurich)
@@ -109,6 +110,7 @@ LEVELS = ("quarter", "district", "municipality", "canton", "country")
 ZURICH, BASEL = 261, 2701
 NON_QUARTERS = {"Riehen", "Bettingen", "Kanton Basel-Stadt"}  # rows of the Basel tax table that are no Wohnviertel
 
+JOB_GROUPS = {"farming": range(1, 4), "industry": range(5, 44), "hospitality": range(55, 57), "education": (85,)}
 HECTARE_COLS = ("e n pop age0_19 age20_29 age65 long_stay new_stay households single_households jobs "
                 "jobs_farming jobs_industry jobs_hospitality jobs_education").split()
 
@@ -243,14 +245,25 @@ def read_dbf(blob):
 
 # ---------------------------------------------------------------- the pieces
 
+def pop_values(get):
+    """The eight STATPOP columns of hectares.tsv from one source row."""
+    def band(*numbers):
+        return sum(get(f"BB{s}{b:02d}") for s in "MW" for b in numbers)
+    return [get("BBTOT"), band(1, 2, 3, 4), band(5, 6), band(*range(14, 20)), get("BB44") + get("BB45"), get("BB41"),
+            get("HPTOT"), get("HP01")]
+
+
 def read_municipalities(paths):
-    """bfs -> [name, canton, population, jobs], names from ThemaKart 2026 else ESTV, canton from ESTV."""
+    """bfs -> [name, canton, the hectare columns from pop on], names from ThemaKart 2026 else ESTV, canton from ESTV."""
     pop = {}
-    for r in read_csv(paths["statpop_gmde"], ";", ["GDENR", "BBTOT"]):
+    for r in read_csv(paths["statpop_gmde"], ";", ["GDENR", "BBTOT", "BBM19", "BBW19", "BB41", "BB45", "HPTOT", "HP01"]):
         need(int(r["GDENR"]) not in pop, f"duplicate municipality {r['GDENR']}")
-        pop[int(r["GDENR"])] = int(r["BBTOT"])
+        pop[int(r["GDENR"])] = pop_values(lambda c: int(r[c] or 0))
     need(2000 <= len(pop) <= 2300, f"{len(pop)} municipalities in STATPOP")
-    jobs = {int(r["GDENR"]): int(r["B08EMPT"]) for r in read_csv(paths["statent_gmde"], ";", ["GDENR", "B08EMPT"])}
+    jobs = {}
+    for r in read_csv(paths["statent_gmde"], ";", ["GDENR", "B08EMPT", "B0801EMP", "B0885EMP"]):
+        jobs[int(r["GDENR"])] = [int(r["B08EMPT"] or 0)] + [
+            sum(int(r.get(f"B08{d:02d}EMP") or 0) for d in g) for g in JOB_GROUPS.values()]
 
     estv = read_estv(paths["estv"])
     tk = {int(r["id"]): r["name"] for r in read_dbf(zip_member(paths["names"], "K4polg20260101gf_ch2007Poly.dbf"))}
@@ -274,7 +287,7 @@ def read_municipalities(paths):
     for b in sorted(pop):
         name = tk.get(b) or estv["name"].get(b)
         need(name, f"no name for municipality {b}")
-        out[b] = [clean(name), CANTONS[cantons[b] - 1], pop[b], jobs.get(b, 0)]
+        out[b] = [clean(name), CANTONS[cantons[b] - 1], *pop[b], *jobs.get(b, [0] * 5)]
     print(f"canton inferred from the neighbouring BFS number for {inferred}")
     return out
 
@@ -310,7 +323,6 @@ def read_estv(path):
 
 def read_hectares(paths):
     import pyarrow.parquet as pq
-    ages_young, ages_20 = (1, 2, 3, 4), (5, 6)
     pop_cols = (["E_KOORD", "N_KOORD", "NOLOC", "BBTOT", "BB41", "BB44", "BB45", "HPTOT", "HP01", "ERHJAHR"]
                 + [f"BB{s}{b:02d}" for s in "MW" for b in range(1, 20)])
     t = pq.read_table(paths["statpop"], columns=pop_cols).to_pydict()
@@ -319,28 +331,17 @@ def read_hectares(paths):
     year_pop = max(t["ERHJAHR"])
     cells = {}
 
-    def col(name):
-        return [v or 0 for v in t[name]]
-    bands = {b: [x + y for x, y in zip(col(f"BBM{b:02d}"), col(f"BBW{b:02d}"))] for b in range(1, 20)}
     for i in range(n):
-        if t["NOLOC"][i]:
-            continue
-        cells[(t["E_KOORD"][i], t["N_KOORD"][i])] = [
-            t["BBTOT"][i] or 0,
-            sum(bands[b][i] for b in ages_young), sum(bands[b][i] for b in ages_20),
-            sum(bands[b][i] for b in range(14, 20)),
-            (t["BB44"][i] or 0) + (t["BB45"][i] or 0), t["BB41"][i] or 0,
-            t["HPTOT"][i] or 0, t["HP01"][i] or 0, 0, 0, 0, 0, 0]
+        if not t["NOLOC"][i]:
+            cells[(t["E_KOORD"][i], t["N_KOORD"][i])] = pop_values(lambda c: t[c][i] or 0) + [0] * 5
     total_pop = sum(v[0] for v in cells.values())
     need(8_500_000 < total_pop < 9_800_000, f"STATPOP hectare population {total_pop}")
 
-    import pyarrow.parquet as pq2
-    names = pq2.ParquetFile(paths["statent"]).schema.names
+    names = pq.ParquetFile(paths["statent"]).schema.names
     div = {int(m.group(1)): m.group(0) for c in names if (m := re.fullmatch(r"B08(\d\d)EMP", c))}
     for d in (1, 2, 3, 55, 56, 85):
         need(d in div, f"STATENT: no column for NOGA {d:02d} ({sorted(div)[:5]}...)")
-    groups = {"farming": range(1, 4), "industry": range(5, 44), "hospitality": range(55, 57), "education": (85,)}
-    jcols = ["E_KOORD", "N_KOORD", "NOLOC", "B08EMPT", "ERHJAHR"] + sorted({div[d] for g in groups.values()
+    jcols = ["E_KOORD", "N_KOORD", "NOLOC", "B08EMPT", "ERHJAHR"] + sorted({div[d] for g in JOB_GROUPS.values()
                                                                            for d in g if d in div})
     j = pq.read_table(paths["statent"], columns=jcols).to_pydict()
     m = len(j["E_KOORD"])
@@ -354,7 +355,7 @@ def read_hectares(paths):
         row = cells.setdefault(key, [0] * 13)
         row[8] = j["B08EMPT"][i] or 0
         total_jobs += row[8]
-        for g, (name, rng) in enumerate(groups.items()):
+        for g, (name, rng) in enumerate(JOB_GROUPS.items()):
             row[9 + g] = sum((j[div[d]][i] or 0) for d in rng if d in div)
     need(4_500_000 < total_jobs < 7_000_000, f"STATENT hectare jobs {total_jobs}")
     return cells, year_pop, year_jobs, total_pop, total_jobs
@@ -448,7 +449,7 @@ def build_figures(paths, munis, quarters, estv, notes):
         if px["value"][pos] is not None:
             px_total[code] = px["value"][pos]
     canton_pop = {}
-    for b, (_, c, p, _) in munis.items():
+    for _, c, p, *_ in munis.values():
         canton_pop[c] = canton_pop.get(c, 0) + p
     for code, n in px_total.items():
         if code == "8100":
@@ -598,7 +599,7 @@ def main():
 
     write_tsv(os.path.join(out, "hectares.tsv"), HECTARE_COLS,
               (f"{e}\t{n}\t" + "\t".join(map(str, v)) for (e, n), v in sorted(cells.items())))
-    write_tsv(os.path.join(out, "municipalities.tsv"), "bfs name canton population jobs".split(),
+    write_tsv(os.path.join(out, "municipalities.tsv"), ["bfs", "name", "canton"] + HECTARE_COLS[2:],
               ((b, *v) for b, v in sorted(munis.items())))
     write_tsv(os.path.join(out, "figures.tsv"), "level code key value year source".split(), fig.lines())
     with open(os.path.join(out, "quarters.geojson"), "wb") as f:
