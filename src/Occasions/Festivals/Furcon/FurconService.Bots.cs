@@ -42,6 +42,12 @@ public partial class FurconService
     /// <summary>Authority: bots put on site and freed since start (checks).</summary>
     public int BotsSpawned { get; private set; }
 
+    /// <summary>Authority: the least distance from a visitor at which a bot ever appeared, m (checks: never in sight).</summary>
+    public double ClosestArrival { get; private set; } = double.MaxValue;
+
+    /// <summary>Authority: the greatest number of bots there at once (checks).</summary>
+    public int MostBots { get; private set; }
+
     /// <summary>Authority: see <see cref="BotsSpawned"/>.</summary>
     public int BotsFreed { get; private set; }
 
@@ -59,6 +65,14 @@ public partial class FurconService
             if (BotDirector.Instance?.Get(id)?.Brain is FurconBrain b && b.Errand.Kind == kind) n++;
         return n;
     }
+
+    private readonly Dictionary<string, int> _acts = new(StringComparer.Ordinal);
+
+    /// <summary>A bot did something through a server method (<c>eat</c>, <c>drink</c>, <c>browse</c>, <c>meet</c>, <c>signup</c>, <c>cheer</c>, <c>walk</c>): the count the checks read.</summary>
+    internal void Acted(string what) => _acts[what] = _acts.GetValueOrDefault(what) + 1;
+
+    /// <summary>Authority: how many times bots did <paramref name="what"/> (checks).</summary>
+    public int ActsOf(string what) => _acts.GetValueOrDefault(what);
 
     // ---- seats --------------------------------------------------------------------------------------
 
@@ -187,6 +201,8 @@ public partial class FurconService
         bot.NextThink = BotDirector.Clock + rng.NextDouble() * 2;   // thinks staggered, never all in one frame
         _botIds.Add(bot.Id);
         BotsSpawned++;
+        MostBots = Math.Max(MostBots, _botIds.Count);
+        ClosestArrival = Math.Min(ClosestArrival, NearestVisitor(bot.Body.Global, visitors));
         GD.Print($"[furcon] bot {bot.Profile.Name} ({bot.Id}) arrives{(suit ? " in a suit" : "")} ({_botIds.Count}/{BotWanted})");
         return true;
     }

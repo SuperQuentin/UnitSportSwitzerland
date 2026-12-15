@@ -354,6 +354,7 @@ public sealed class FurconBrain : IBotBrain
         {
             string? why = _svc.ServeDrink(bot.Id, _errand.Index);
             GD.Print($"[furcon] bot {bot.Profile.Name} orders drink {_errand.Index}: {why ?? "served"}");
+            if (why == null) _svc.Acted("drink");
             _stage = 2;
         }
         return 1;
@@ -370,6 +371,7 @@ public sealed class FurconBrain : IBotBrain
         {
             bool ok = _svc.ServeBrowse(bot.Id, _errand.Index);
             GD.Print($"[furcon] bot {bot.Profile.Name} browses stall {_errand.Index + 1}: {(ok ? "looking" : "not there")}");
+            if (ok) _svc.Acted("browse");
             _stage = 2;
         }
         return 1;
@@ -383,6 +385,7 @@ public sealed class FurconBrain : IBotBrain
             string? why = _svc.ServeJoinMeet(bot.Id, id);
             GD.Print($"[furcon] bot {bot.Profile.Name} joins meet #{id}: {why ?? "joined"}");
             if (why != null) { _arrivedAt = now - 1e6; return 0.5; }
+            _svc.Acted("meet");
             _meetId = id;
         }
         var meet = _svc.Board.Find((int)_meetId);
@@ -507,6 +510,7 @@ public sealed class FurconBrain : IBotBrain
         {
             string? why = _svc.Eat(bot.Id);
             GD.Print($"[furcon] bot {bot.Profile.Name} eats: {why ?? "the meal of the window"}");
+            if (why == null) _svc.Acted("eat");
             _lastAte = now;
             _stage = 2;
         }
@@ -517,7 +521,7 @@ public sealed class FurconBrain : IBotBrain
     {
         var body = bot.Body;
         if (body.Sitting) { Arrived(now); return 1.5; }
-        if (_svc.Site is not { } site || _svc.PlaceOf(FurconPlace.Campfire) is not { } fire || body.Origin is not { } origin) return Stand(bot, now, space, FurconPlace.Campfire, 3f, false);
+        if (_svc.PlaceOf(FurconPlace.Campfire) is not { } fire || body.Origin is not { } origin) return Stand(bot, now, space, FurconPlace.Campfire, 3f, false);
         // the four log seats round the fire, the others stand at the ring
         if (_seat == null)
         {
@@ -527,7 +531,8 @@ public sealed class FurconBrain : IBotBrain
                 if (!_svc.ClaimSeat(key)) continue;
                 double a = Math.PI / 4 + ((_bot.N + k) % 4) * Math.PI / 2;
                 var (e, n) = TerraceLayout.ToOffset(TerraceLayout.FireX + TerraceLayout.SeatRadius * Math.Cos(a), TerraceLayout.FireY + TerraceLayout.SeatRadius * Math.Sin(a));
-                var at = origin.ToWorld(site.Pos.Moved(e, n));
+                var (e0, n0) = TerraceLayout.ToOffset(TerraceLayout.FireX, TerraceLayout.FireY);
+                var at = origin.ToWorld(fire.At.Moved(e - e0, n - n0));
                 var mid = origin.ToWorld(fire.At);
                 _seat = new Seat(key, 0, new Vector2(at.X, at.Z), 0.45f, new Vector2(mid.X - at.X, mid.Z - at.Z).Normalized(), new Vector2(at.X, at.Z), false);
                 _seatKey = key;
@@ -580,6 +585,7 @@ public sealed class FurconBrain : IBotBrain
                 _cheerAt = double.NaN;
                 string? why = _svc.ServeContestCheer(bot.Id);
                 GD.Print($"[furcon] bot {bot.Profile.Name} cheers: {why ?? "counted"}");
+                if (why == null) _svc.Acted("cheer");
                 if (why == null) { bot.Body.DanceId = FootPlayer.EmoteDanceBase + 1; _nextEmote = now + 3; }
             }
         }
@@ -615,6 +621,7 @@ public sealed class FurconBrain : IBotBrain
             if (!Travel(bot, PlaceDest(FurconPlace.Stage, 2.2f), now, space)) return GaveUp(now) ? 0.2 : 0.25;
             string? why = _svc.ServeContestSignUp(me);
             GD.Print($"[furcon] bot {bot.Profile.Name} signs up for the contest: {why ?? "on the list"}");
+            if (why == null) _svc.Acted("signup");
             Arrived(now);
             _stage = why == null ? 2 : 4;   // refused (the list is full for bots, no contest on): it watches
             return 0.5;
@@ -664,7 +671,7 @@ public sealed class FurconBrain : IBotBrain
         {
             string? why = _svc.ServeJoinWalk(bot.Id);
             GD.Print($"[furcon] bot {bot.Profile.Name} joins the walk: {why ?? "on the walk"}");
-            if (why == null) { _stage = 2; Arrived(now); }
+            if (why == null) { _stage = 2; Arrived(now); _svc.Acted("walk"); }
         }
         // a long way behind: it hurries
         bool far = toLead > 9;
