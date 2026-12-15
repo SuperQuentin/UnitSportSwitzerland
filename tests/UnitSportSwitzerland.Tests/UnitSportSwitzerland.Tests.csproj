@@ -29,6 +29,10 @@
     <ProjectReference Include="..\..\tools\TerrainFormat\TerrainFormat.csproj" />
     <ProjectReference Include="..\..\tools\RoadGen\RoadGen.csproj" />
     <Compile Include="..\..\src\Terrain\CantonFlags.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Npc\News\NewsFact.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Npc\News\FactChecker.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Npc\News\NewsWriter.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Npc\News\NewsPack.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillageSense.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillagePlan.cs" Link="Game\%(Filename)%(Extension)" />
 
