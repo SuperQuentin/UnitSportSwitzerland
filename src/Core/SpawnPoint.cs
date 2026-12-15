@@ -50,6 +50,13 @@ public partial class SpawnPoint : Node
     /// </summary>
     public Func<bool>? StillLoading { get; init; }
 
+    /// <summary>
+    /// Whether ground is still to come under a point (the leaf there not loaded yet, #2365): the wait goes on past 15 s
+    /// while it is, up to <see cref="LoadingWaitS"/>, whatever <see cref="StillLoading"/> says. Right after a jump the earth
+    /// world reads idle before it has asked for the new place's leaves.
+    /// </summary>
+    public Func<Vector3, bool>? AwaitsGround { get; init; }
+
     /// <summary>The longest wait for ground that is still being made.</summary>
     public const double LoadingWaitS = 180;
 
@@ -156,15 +163,16 @@ public partial class SpawnPoint : Node
             _target.GlobalPosition = new Vector3(p.X, ground + _arrivalHeight, p.Z);
             if (_target is CharacterBody3D body) body.Velocity = Vector3.Zero;
             _settled = true;
-            GD.Print($"[spawn] settled at ground {ground:F0} m + {_arrivalHeight:F0} m");
+            GD.Print(System.FormattableString.Invariant($"[spawn] settled at ground {ground:F0} m + {_arrivalHeight:F0} m after {_waited:F1} s"));
             if (_target is UnitSport.Player.FootPlayer { Indoors: false } walker) _clear = new GroundStart(_ground, walker);
             else Finish();
         }
-        else if (_waited > 15.0 && (_waited > LoadingWaitS || StillLoading?.Invoke() != true))
+        else if (_waited > 15.0 && (_waited > LoadingWaitS
+                     || (StillLoading?.Invoke() != true && AwaitsGround?.Invoke(_target.GlobalPosition) != true)))
         {
             // no terrain here at all — leave the camera high rather than dropping it
             // through empty space, and say so
-            GD.PushWarning("[spawn] no terrain streamed under the spawn point after 15 s; " +
+            GD.PushWarning(System.FormattableString.Invariant($"[spawn] no terrain streamed under the spawn point after {_waited:F0} s; ") +
                            "is it outside the imported tiles?");
             _settled = true;
             QueueFree();

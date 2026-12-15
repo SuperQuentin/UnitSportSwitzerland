@@ -1222,7 +1222,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (!placedByTool)
         {
             var (spawnE, spawnN) = SpawnPoint.ParseTarget(Launch);
-            AddChild(_spawn = new SpawnPoint(_spectator, Ground!, origin, spawnE, spawnN) { StillLoading = EarthLoading });
+            AddChild(_spawn = new SpawnPoint(_spectator, Ground!, origin, spawnE, spawnN) { StillLoading = EarthLoading, AwaitsGround = EarthAwaits });
         }
 
         // The teleporter resolves what to move at the moment of the jump — fly camera, local
@@ -1232,6 +1232,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             ActiveTarget = () => _onFoot && LocalPlayer is { } player ? player : _spectator,
             Networked = () => _networked,
             StillLoading = EarthLoading,
+            AwaitsGround = EarthAwaits,
         };
         _teleporter.Refused += Toast;
         AddChild(_teleporter);
@@ -2081,6 +2082,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
     /// <summary>An earth world still loading leaves round its foci (the spawn's among them).</summary>
     private bool EarthLoading() => _earth is { Idle: false };
+
+    /// <summary>Whether the earth world's leaf under a point is still to come (#2365).</summary>
+    private bool EarthAwaits(Vector3 at) => _earth?.AwaitsGround(at) == true;
 
     private static long CacheCapBytes => (long)(GameSettings.Current.CacheGb * 1024 * 1024 * 1024);
 
