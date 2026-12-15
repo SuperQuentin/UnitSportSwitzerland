@@ -272,18 +272,22 @@ public partial class FurconDealersProbe : ChatProbe
         Me!.Visible = false;
         float y = _hotel.FloorY(_floor);
         // the stalls: from across the hall, at the middle of the stalls along one wall
-        var stalls = Enumerable.Range(0, 5).Select(i => SpotOf(FurconPlace.Stall(i))).ToArray();
-        float mx = stalls.Average(s => s.X), mz = stalls.Average(s => s.Z);
+        var st = SpotOf(FurconPlace.Stall(2));
+        float mx = st.X, mz = st.Z;
+        StandBy(FurconPlace.Stall(2));
+        FurconDen.LocateOverride = () => (1, 2);
         var room = _hotel.Floors[_floor].Rooms[_roomIdx];
         float cx = (room.X0 + room.X1) / 2, cz = (room.Z0 + room.Z1) / 2;
         var wall = new Vector2(cx - mx, cz - mz);
         var dir = wall.LengthSquared() > 0.01f ? wall.Normalized() : Vector2.Down;
-        Look(new Vector3(mx + dir.X * 4.2f, y + 1.7f, mz + dir.Y * 4.2f), new Vector3(mx, y + 1.2f, mz));
+        Look(new Vector3(mx + dir.X * 2.7f, y + 1.55f, mz + dir.Y * 2.7f), new Vector3(mx, y + 1.15f, mz));
         await Seconds(1.5);
         GD.Print($"{Log} shot {Shot("stalls")}");
         // a table, claimed, with its goods
         var t = SpotOf(FurconPlace.Table(0));
-        Look(new Vector3(t.X + 1.1f, y + 1.55f, t.Z + 1.7f), new Vector3(t.X, y + 0.85f, t.Z));
+        StandBy(FurconPlace.Table(0));
+        FurconDen.LocateOverride = () => (2, 0);
+        Look(new Vector3(t.X + 0.9f, y + 1.45f, t.Z + 1.3f), new Vector3(t.X, y + 0.8f, t.Z));
         await Seconds(1.5);
         GD.Print($"{Log} shot {Shot("table")}");
         Me.Visible = true;

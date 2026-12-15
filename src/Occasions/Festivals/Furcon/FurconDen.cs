@@ -70,8 +70,8 @@ public partial class FurconDenDress : Node3D
             var root = new Node3D { Name = "DenTable" + (i + 1), Position = new Vector3(sp.X, layout.FloorY(sp.Floor) + piece.Lift + piece.H, sp.Z), Basis = new Basis(Vector3.Up, piece.Turns * Mathf.Pi / 2) };
             var card = new Label3D
             {
-                Name = "Card", FontSize = 44, PixelSize = 0.003f, Modulate = new Color(0.98f, 0.94f, 0.85f), OutlineSize = 6, OutlineModulate = new Color(0.05f, 0.30f, 0.33f),
-                Position = new Vector3(0, 0.55f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.FixedY, Shaded = false, Visible = false,
+                Name = "Card", FontSize = 40, PixelSize = 0.0022f, Modulate = new Color(0.98f, 0.94f, 0.85f), OutlineSize = 6, OutlineModulate = new Color(0.05f, 0.30f, 0.33f),
+                Position = new Vector3(0, 0.42f, 0), Billboard = BaseMaterial3D.BillboardModeEnum.FixedY, Shaded = false, Visible = false,
             };
             var goods = new Node3D { Name = "Goods" };
             root.AddChild(card);
@@ -148,9 +148,9 @@ public partial class FurconDenDress : Node3D
     {
         if (_parcel != null) return _parcel;
         var s = new MeshScratch();
-        s.Box(new Vector3(0, 0.07f, 0), new Vector3(0.16f, 0.14f, 0.16f), new Color(0.96f, 0.9f, 0.76f));
-        s.Box(new Vector3(0, 0.07f, 0), new Vector3(0.18f, 0.16f, 0.03f), new Color(0.91f, 0.47f, 0.6f));
-        s.Box(new Vector3(0, 0.07f, 0), new Vector3(0.03f, 0.16f, 0.18f), new Color(0.91f, 0.47f, 0.6f));
+        s.Box(new Vector3(0, 0.07f, 0), new Vector3(0.16f, 0.14f, 0.16f), PropColors.Matte(0.96f, 0.9f, 0.76f));
+        s.Box(new Vector3(0, 0.07f, 0), new Vector3(0.18f, 0.16f, 0.03f), PropColors.Matte(0.91f, 0.47f, 0.6f));
+        s.Box(new Vector3(0, 0.07f, 0), new Vector3(0.03f, 0.16f, 0.18f), PropColors.Matte(0.91f, 0.47f, 0.6f));
         return _parcel = s.Build();
     }
 }
