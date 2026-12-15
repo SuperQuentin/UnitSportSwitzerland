@@ -1551,3 +1551,5 @@ src/World/Traffic.RedTurnHint      full  tools/ontario-course.sh
 tools/traffic-web/src/sim/turns    full  tools/ontario-course.sh
 tools/RoadGen/Design/examples/ontario-junctions full tools/ontario-course.sh
 src/Core/RegionTravelCheck full  --regiontravelcheck London
+src/Occasions/Festivals/Furcon/ net    tools/furconoutnetcheck.sh
+tools/furconoutnetcheck.sh   net    tools/furconoutnetcheck.sh

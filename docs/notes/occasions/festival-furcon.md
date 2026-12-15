@@ -174,3 +174,38 @@ The hotel and hostel plans, the lounges' fans and suit heat, the dining hall's m
   (net: `TellHeat` per tenth, the bar's refusal as a toast), `FurconInsideTests` (tier 0).
 - **Gaps**: the hostel's terrace stairs and door (phase 3 needs a door spot in the footprint code); the stage's apron is clear but has no stage lights;
   the real tiles were not planned here (no real-size run of the hotel: see `tests/TO-TEST-BY-HUMAN.md`).
+
+## Outdoors (phase 3)
+
+- **Where** (`TerraceLayout`, plain C#): read off the real tiles with `--furconoutside --furconsurvey [--sdump]` (an ASCII or CSV map of ground and solids
+  round the hostel, `test_output/furcon/`). The hostel's solid is a 50 x 12 m bar (EGID 1397537); WEST of it is a flat shelf (about 1049 m, no solids) over a cliff, so the
+  terrace faces the valley: frame origin (-82, 64) m east/north of the hotel's point, +X (away from the hostel) turned 250 deg. East of the hostel the ground rises steeply.
+  `FurconPlaces.Defaults` now place Terrace, Pool and Campfire from it (they were provisional). The terrain cannot be dug, so the deck (20 x 12 m) is a stone plinth with a
+  plank top 0.15 m over the highest ground under it, and the pool a **tub standing on the deck** (8 x 4 m water, rim 1 m wide, 1.6 m high, a ramp up to its hostel-side
+  end). **Default taken: 1.5 m of water, not 1.3**, because the swim code only swims at 1.35 m under the feet (`swimming` note).
+- **No door from the common room**: a terrace door needs `Footprint.Extra`/`ComputeDoors` and door baselines (#498); the terrace is reached on foot round the building.
+  A sign interact is future work. Logged in `furcon-questions`.
+- **Water** (`WaterField.IWaterVolume`, `AddVolume`, `IsWarm`): `TryGetStill` asks the volumes first (an empty list costs nothing), scale 0, so swimmers, waders and mantles
+  work through the reading they already use; lakes and rivers are untouched (`--swimcheck`, `swimnetcheck.sh` green). `PoolBasin` (a node on the tub, level read off its
+  transform each call) is the volume, `Warm` is true (there are no cold-water effects in the game to switch off). `Audio/Surfaces` reads the terrain directly and does not hear the pool.
+- **Soak**: `SoakRules` (wet 0..1, soaked at 0.6, dry under 0.2; 3 s in, 3 min dry in the open, 20 s by a fan or the terrace's heat lamp). The server (`FurconService.Outside.cs` `SoakStep`,
+  beside the insides' tick) soaks a suit whose body is `PoseSwim` over the pool's rectangle; it sets `FootPlayer.Soaked` directly on a body it owns (offline, a bot) else tells the owner
+  (`TellSoaked`), whose body replicates `Soaked` on change (`OnChangeProperties`). `ApplySoak` sets the `fur_wet` **instance uniform** on the figure once on change (and on a new
+  figure), the suit's material being shared (`avatar.gdshaderinc` darkens the albedo 38 % and smooths the fur). Bots never enter the pool (gap).
+- **Campfire**: `FurconTerrace` owns a `CampfireNode` ring spot, lit while the programme's campfire item runs (checked once a second, the node swapped lit/ashes), four log seats
+  (`ChairSeats.AddSeat`, the existing sit). No sausages: `SechseGame`'s grill is tied to the pyre. The heat lamp is a post with a warm head (no light).
+- **Walk** (`WalkRoute`, `WalkPath`, `WalkRun` in `FurconWalkRules.cs`; server `FurconService.Outside.cs`): route points are metres from the hotel's point, ground-sampled and kept 3 m off
+  the solids with an A* over the survey (hotel square -> village core (stop) -> back -> viewpoint above Reuti (stop) -> back, about 1060 m, 2 stops). It is a pure polyline;
+  `ProjectNear` tells two legs over one ground apart. The lead is a **clock-derived marker** (`FurconWalkLead`: a logo flag, a line of text, E to join): the server sends `TellWalk` only on
+  a state change (set off, wait, stop, leave, join, finish) with the lead's metres and whether it moves; clients read the place off their own clock. It sets off once someone has joined,
+  waits for a member more than 30 m behind, stands 25 s at each stop. Joining: E (`ServeJoinWalk`, within 15 m); the night walk hands out a Torch (and a Lampion on Halloween nights).
+  Members standing within 14 m at both stops and within 28 m of the end get the `walk` stamp (8 Batzen). Stops are photo spots (`PhotoSpots.Festival`, three rows kept out of the 30 `Curated`).
+  A **group photo** (`ItemController` -> `FurconWalkLead.OnPhoto` -> `ReportGroupPhoto`) at a stop pays one Batzen per suit in frame past the first (`WalkRules.PhotoBonus`, once per stop).
+- **Torch / lantern**: the existing `ItemId.Torch` and `Lampion`, held-item replicated; one `OmniLight3D` on the hand, shadow off. No new pumpkin-lantern item (the Halloween night walk gets
+  the lampion): future work if wanted.
+- **Wire** (protocol 106): `FootPlayer.Soaked`, `TellSoaked`, `TellWalk`, `AskJoinWalkRpc`, `AskGroupPhotoRpc`.
+- **Checks**: `FurconOutsideTests` (tier 0: frame, soak and drying, the route, the lead's run, the group photo); `--furconoutside` (quick tier, fixture: terrace, pool level, swim, soak, drying
+  by the lamp, campfire window, walk join and completion, stamp, group photo, night walk torch); `tools/furconoutnetcheck.sh` (net: A soaked in the pool, B sees `Soaked`, the wet fur, then dry, and A's torch);
+  `--swimcheck` and `swimnetcheck.sh` stay green.
+- **Gaps**: no `.uid` files committed for the new scripts (Godot makes them on the next editor import); the real-tile pictures are in `test_output/furcon/` (not committed); the terrace was sited from
+  the raster and not walked on in real size (`tests/TO-TEST-BY-HUMAN.md`); no bot lead; no invite kind for the walk.
