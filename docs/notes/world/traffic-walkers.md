@@ -20,6 +20,8 @@ Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the
   (no-slip). Bags (`StreetBag`: backpack, shoulder bag, shopping bag) are rigid meshes on the person's node, in the model viewer.
 - **Groups**: a walker is one person or two (`DressWalker`, from its habit): pairs 10 % in a village to 25 % in a centre, a
   grown-up with a child 7 %; side by side 0.6 m apart (a child 0.45) on a walkway 1.8 m wide or a crossing, else one behind.
+  The two never share a look (#2331, `WalkerPairs`): the partner's is any other, and a look standing in for one not built
+  yet (`PickLook`, one built a frame) is never the partner's; in a session's first frames that fallback made twins.
 - **Drawn** (`DrawWalkers`, after the step): within 40 m a `SkinnedFigure` posed by its bones (`PoseStride`, every tick within
   15 m, 12 Hz further; standing posed once); the near range shrinks while more than 28 figures are in it. Past it a flipbook of
   baked frames (`StreetPeople.Frame`: 4 stride frames and one standing, baked once per look from a posed figure) on a plain

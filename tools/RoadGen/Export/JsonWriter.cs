@@ -450,6 +450,12 @@ public static partial class JsonWriter
             Num("buffer", s.BufferDm / 10.0);
             Num("shiftStart", s.ShiftStartCm / 100.0);
             Num("shiftEnd", s.ShiftEndCm / 100.0);
+            // (#2292) its bus lane: width and way in the drawing's frame (+1 along, -1 against)
+            if (s.HasBusLane)
+            {
+                Num("busWidth", s.BusDm / 10.0);
+                w.WriteNumber("busTravel", s.BusTravel);
+            }
             w.WriteEndObject();
         }
 
@@ -480,15 +486,19 @@ public static partial class JsonWriter
                     // the two share the road and keep 0.3 m right of the centreline
                     int back = Math.Max(1, (int)at.LanesBackward), fwd = Math.Max(1, (int)at.LanesForward);
                     bool shared = seg.Width < 4.5f;
-                    float leftBike = at.Left.HasLane ? at.Left.BikeDm / 10f : 0f, rightBike = at.Right.HasLane ? at.Right.BikeDm / 10f : 0f;
+                    // (#2292, as LaneGraph.Build since #1107: clear of the edges' bike and bus lanes; a one-way's car lanes beside its bus lane)
+                    float leftBike = at.Left.EdgeLanes, rightBike = at.Right.EdgeLanes;
+                    int oneWayLanes = Math.Max(1, (int)Math.Max(at.LanesForward, at.LanesBackward));
+                    var (oneWayRight, oneWayLane) = (RoadCrossSection.RightLaneOffset(seg.Class, seg.Width, oneWayLanes), RoadCrossSection.LaneWidth(seg.Class));
+                    if (at.OneWay != 0 && (at.Left.HasBusLane || at.Right.HasBusLane)) (oneWayRight, oneWayLane) = RoadCrossSection.OneWayBesideBus(at, seg.Width, oneWayLanes);
                     w.WriteStartObject("carLanes");
                     Num("rightLaneFwd", shared ? 0.3f : RoadCrossSection.TwoWayLaneOffset(seg.Width, rightBike, leftBike, fwd, back), 3);
                     Num("rightLaneBwd", shared ? 0.3f : RoadCrossSection.TwoWayLaneOffset(seg.Width, leftBike, rightBike, back, fwd), 3);
                     w.WriteNumber("lanesFwd", shared ? 1 : fwd);
                     w.WriteNumber("lanesBwd", shared ? 1 : back);
-                    Num("laneWidth", at.OneWay != 0 ? RoadCrossSection.LaneWidth(seg.Class)
+                    Num("laneWidth", at.OneWay != 0 ? oneWayLane
                         : shared ? 0f : RoadCrossSection.TwoWayLaneWidth(seg.Width, leftBike, rightBike, back, fwd), 3);
-                    Num("rightLaneOneWay", RoadCrossSection.RightLaneOffset(seg.Class, seg.Width, Math.Max(at.LanesForward, at.LanesBackward)), 3);
+                    Num("rightLaneOneWay", oneWayRight, 3);
                     Num("speedKmh", LimitKmh(seg), 0);
                     w.WriteEndObject();
                 }

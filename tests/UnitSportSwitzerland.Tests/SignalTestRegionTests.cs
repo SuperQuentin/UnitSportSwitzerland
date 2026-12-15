@@ -22,6 +22,9 @@ public sealed class SignalTestRegionFixture
         }
     }
 
+    /// <summary>The designed tiles: every tile but Perly's (#2324, real data the region's rules do not hold for).</summary>
+    public IEnumerable<(string Path, RoadTile Tile)> Designed() => Tiles().Where(t => !SignalTestRegion.IsPerlyTile(t.Tile.Id.E, t.Tile.Id.N));
+
     public RoadTile Tile(double e, double n)
     {
         using var fs = File.OpenRead(Path.Combine(Dir, RoadFormat.FileName(TileId.FromLv95(e, n))));
@@ -77,8 +80,29 @@ public class SignalTestRegionTests(SignalTestRegionFixture region) : IClassFixtu
             Assert.All(green, s => Assert.StartsWith(SignGantry.MotorwayMark + "Bergwiler", s.Lines[0]));
             Assert.Contains(gantries.SelectMany(g => g.Signs), s => s.Colour == SignColour.Blue && s.Lines.SequenceEqual(["Seldwyla"]));
         }
-        Assert.Equal(8, region.Tiles().Sum(t => t.Tile.Signals.Sum(s => s.Gantries.Count)));
-        Assert.Equal(24, region.Tiles().Sum(t => t.Tile.Signals.Sum(s => s.Gantries.Sum(g => g.Signs.Count))));
+        // the junction rows' other junctions none (the parclo's terminals south of them have theirs, #2324)
+        var rows = region.Tiles().Where(t => t.Tile.Id.N >= SignalTestRegion.JunctionRowsN).ToList();
+        Assert.Equal(8, rows.Sum(t => t.Tile.Signals.Sum(s => s.Gantries.Count)));
+        Assert.Equal(24, rows.Sum(t => t.Tile.Signals.Sum(s => s.Gantries.Sum(g => g.Signs.Count))));
+    }
+
+    /// <summary>
+    /// #2324: the parclo A4's two terminals, where an exit ramp ends at the 2+2 street, are lit (OSM's lights stand at a ramp's end
+    /// where two streets meet it) and their exit approach, a motorway ramp, has car lanes and no bike lane (no riders on a ramp).
+    /// </summary>
+    [Fact]
+    public void The_parclos_terminals_are_lit_and_their_exits_have_no_bike_lane()
+    {
+        foreach (var id in new[] { "J25", "J26" })
+        {
+            var j = region.Junction(id);
+            var tile = region.Tile(j.E, j.N);
+            int k = tile.Signals.FindIndex(s => Math.Abs(tile.Id.MinE + s.X - j.E) < 15 && Math.Abs(tile.Id.MaxN - s.Z - j.N) < 15);
+            Assert.True(k >= 0, $"{id}: no lights");
+            var exit = tile.Approaches.Single(a => a.Signal == k && Math.Abs(Math.Sin(a.Heading)) > 0.9);
+            Assert.Contains(exit.Lanes, l => l.Kind == ApproachLaneKind.Car);
+            Assert.DoesNotContain(exit.Lanes, l => l.Kind == ApproachLaneKind.Bike);
+        }
     }
 
     /// <summary>
@@ -644,7 +668,7 @@ public class SignalTestRegionTests(SignalTestRegionFixture region) : IClassFixtu
         {
             foreach (var s in tile.Signals)
             {
-                signals++;
+                if (!SignalTestRegion.IsPerlyTile(tile.Id.E, tile.Id.N)) signals++;
                 Assert.Empty(s.Plan.Validate());
             }
             foreach (var a in tile.Approaches)
@@ -670,7 +694,7 @@ public class SignalTestRegionTests(SignalTestRegionFixture region) : IClassFixtu
     public void Every_hatch_is_closed_and_at_least_1_5_by_20_m()
     {
         int hatches = 0;
-        foreach (var (path, tile) in region.Tiles())
+        foreach (var (path, tile) in region.Designed())
         {
             var solid = tile.Paint.Where(p => p.Type == PaintType.WhiteSolid && p.Shape == PaintShape.Polyline).Select(p => Points(p.Vertices)).ToList();
             var meshes = tile.Paint.Where(p => p.Type == PaintType.Hatch).Select(p => Points(p.Vertices)).ToList();
@@ -721,6 +745,16 @@ public class SignalTestRegionTests(SignalTestRegionFixture region) : IClassFixtu
                 // (a lead-in that runs out to a point at both ends, its widest part against the pocket, has no cut end)
                 double widest = 0;
                 for (double w0 = lo; w0 < hi; w0 += 0.5) widest = Math.Max(widest, Spread(p => p.A >= w0 && p.A < w0 + 3));
+                // a motorway gore (SSV 6.20, the ramp planners' chevrons) is not a junction's hatch: it ends at the physical nose, with no
+                // line across, and is checked by its own rules (#2324 found its chevrons short of the ramp's edge near the tip: #2333)
+                bool gore = tile.Segments.Any(r => r.Class is RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp
+                    && Enumerable.Range(1, r.PointCount - 1).Any(i =>
+                    {
+                        double ax = r.Points[3 * i - 3], az = r.Points[3 * i - 1], dx = r.Points[3 * i] - ax, dz = r.Points[3 * i + 2] - az;
+                        double t = Math.Clamp(((mx - ax) * dx + (mz - az) * dz) / Math.Max(dx * dx + dz * dz, 1e-9), 0, 1);
+                        return Math.Abs(mx - ax - t * dx) + Math.Abs(mz - az - t * dz) < 15;
+                    }));
+                if (gore) { hatches--; continue; }
                 if (own >= 0.8 * widest)
                     foreach (double f in (ReadOnlySpan<double>)[0.15, 0.5, 0.85])
                         Assert.True(Crossed(c0 + (c1 - c0) * f), $"{path}: a hatch around ({mx:F0},{mz:F0}) has no line across its wide end");
@@ -944,7 +978,7 @@ public class SignalTestRegionTests(SignalTestRegionFixture region) : IClassFixtu
         // protected". Every pocket has a group and head of its own; lefts are protected; a right pocket no phase carries is
         // protected with its own approach where the walkers and riders it crosses keep a green elsewhere
         int lefts = 0, rights = 0, permissive = 0;
-        foreach (var (_, tile) in region.Tiles())
+        foreach (var (_, tile) in region.Designed())
             foreach (var s in tile.Signals)
             {
                 var p = s.Plan;

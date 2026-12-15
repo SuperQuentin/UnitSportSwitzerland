@@ -52,6 +52,8 @@ public partial class PhoneProbe : Node
         if (me == null || phone == null) { Log("RESULT: FAIL no local player or no phone"); GetTree().Quit(1); return; }
         await Wait(1.0);
         Shot("phone_0_before.png");
+        if (CmdArgs.Has("--gloveshots")) { await GloveShots(me, phone); return; }
+        if (CmdArgs.Has("--stickshots")) { await StickShots(me, phone); return; }
 
         // the camera's own zoom (#1149, #1369): the plain wheel zooms whatever is held (Shift too: it is sprint),
         // in to the face, the hotbar left as it was; - back out
@@ -67,6 +69,14 @@ public partial class PhoneProbe : Node
             me.LookYaw += Mathf.Pi;
             await Wait(0.6);
             Shot("phone_0c_zoom_face.png");
+            if (me.PhoneInEyes)
+            {
+                // what another player sees of an open phone in these eyes: a soft glint of its wallpaper (#2178)
+                me.ShowGlintForShot(0.8f);
+                await Wait(0.4);
+                Shot("fursuit_phone_eyes/glint.png");
+                me.ShowGlintForShot(0f);
+            }
             me.LookYaw -= Mathf.Pi;
             for (int i = 0; i < 9; i++) await Key(Godot.Key.Minus, 0.05);
             await Wait(0.8);
@@ -94,10 +104,34 @@ public partial class PhoneProbe : Node
         // open: the hinge, the camera onto the screen, then the full-screen picture
         await Press(PlayerInput.Phone, 0.25);
         Shot("phone_4_opening.png");
+        if (me.PhoneInEyes)
+        {
+            // a suit (#2178): the lens swings round and holds on the eye, the reflection large; a picture every 0.15 s
+            for (int i = 0; i < 16; i++)
+            {
+                Shot($"fursuit_phone_eyes/open_{i:D2}.png");
+                Log($"eyes {i}: fold {me.PhoneFold:F2} cover {me.PhoneCover:F2} backdrop {me.PhoneBackdropShown:F2}");
+                await Wait(0.15);
+            }
+            // the mouse on the reflection: the eye's middle is the screen's middle, a point off the eye is nothing
+            if (me.PhoneEyeCentre is { } centre && me.CameraOrNull is { } lens)
+            {
+                var uv = me.PhoneScreenPoint(lens.UnprojectPosition(centre), out _);
+                Check(uv is { } onEye && onEye.DistanceTo(new Vector2(0.5f, 0.5f)) < 0.08f, $"the mouse on the near eye's middle is the screen's middle ({uv?.ToString() ?? "none"})");
+                Check(me.PhoneScreenPoint(new Vector2(5f, 5f), out _) == null, "a point off the eye is not on the screen");
+                Check(me.PhoneBackdropShown >= 1f && me.PhoneBackdrop == 0f, "held counts as covered, with no black sheet over the world");
+            }
+            phone.Open(PhoneScreens.Page.Contacts);
+            await Wait(0.8);
+            Shot("fursuit_phone_eyes/contacts.png");
+            phone.Open(PhoneScreens.Page.Home);
+            await Wait(0.5);
+        }
         await Wait(1.0);
         Check(phone.IsCovering, "Up again opens it and the screen covers the view");
         Check(me.PhoneState == FootPlayer.PhoneOpenState, $"open on the wire (state {me.PhoneState})");
         if (Platform.IsTouch) Check(me.PhoneCover > 0f, $"touch: Home is seen square on, enlarged ({me.PhoneCover:F2})");
+        else if (me.PhoneInEyes) Check(me.PhoneCover >= 1f, $"in a suit the lens is held on the eye ({me.PhoneCover:F2})");
         else Check(me.PhoneCover == 0f, "home is seen in the hands, not square on");
         // the cursor over the screen: the free hand's index finger comes to point at it
         var mid = me.CameraOrNull is { } eye && me.PhoneModel is { } pm
@@ -106,7 +140,7 @@ public partial class PhoneProbe : Node
         var atWindow = GetViewport().GetScreenTransform() * mid;
         Input.ParseInputEvent(new InputEventMouseMotion { Position = atWindow, GlobalPosition = atWindow });
         await Wait(0.4);
-        Check(me.PhonePointTip != null || Platform.IsTouch, $"the cursor on the screen: the index finger points at it (cursor at {phone.CursorUv?.ToString() ?? "none"}, mouse {mid})");
+        Check(me.PhonePointTip != null || Platform.IsTouch || me.PhoneInEyes, $"the cursor on the screen: the index finger points at it (cursor at {phone.CursorUv?.ToString() ?? "none"}, mouse {mid})");
         Log($"finger: tip {me.PhonePointTip}, built {me.DrawnPoint}, body {me.GlobalPosition}, phone {me.PhoneModel?.GlobalPosition}");
         Shot("phone_5_open.png");
         Save(phone.Screens.Inner, "phone_5_open_screen.png");
@@ -175,7 +209,15 @@ public partial class PhoneProbe : Node
 
         // a selfie, the foldable's way: F turns the open phone round, the main camera films the player, the cover shows it
         string? first = phone.LastPhoto;
-        await Key(Godot.Key.F, 1.0);
+        await Key(Godot.Key.F, 2.5);
+        if (me.SuitHead() is { } sh)
+        {
+            // where the selfie lens stands against the head (a suit's): distance, height above its centre, and how far its view is off the centre
+            var lensAt = phone.Screens.Lens.GlobalPosition;
+            var toHead = sh.Centre - lensAt;
+            float off = Mathf.RadToDeg((-phone.Screens.Lens.GlobalBasis.Z).AngleTo(toHead));
+            Log($"selfie lens: {toHead.Length():F2} m from the head centre, {lensAt.Y - sh.Centre.Y:+0.00;-0.00} m above it, view {off:F1} deg off it, fov {phone.Screens.Lens.Fov:F0}, head radius {sh.Radius:F2}, arm blend {me.PhoneFold:F2}");
+        }
         Check(me.PhoneState == FootPlayer.PhoneSelfieState, $"F turns the phone round for a selfie (state {me.PhoneState})");
         Shot("phone_9_selfie.png");
         await Key(Godot.Key.Enter, 1.5);
@@ -306,6 +348,182 @@ public partial class PhoneProbe : Node
         await Key(Godot.Key.Down, 1.0);
         Check(!phone.IsOut, "Down puts the folded phone away");
 
+        Log(_failed == 0 ? "RESULT: ok" : $"RESULT: FAIL {_failed}");
+        GetTree().Quit(_failed == 0 ? 0 : 1);
+    }
+
+    /// <summary>
+    /// <c>--phonecheck --gloveshots</c> (#2178, windowed, in a suit): the phone out, folded then open, with a camera of the probe's own
+    /// standing in front of the player (the paw on its strap, the human hand on the phone), a close-up of the paw, and the phone put away
+    /// with the paw back on; the player's own view too. Pictures in <c>test_output/fursuit_glove/</c>.
+    /// </summary>
+    private async Task GloveShots(FootPlayer me, PhoneController phone)
+    {
+        string tag = CmdArgs.Has("--view") && System.Array.IndexOf(OS.GetCmdlineUserArgs(), "first") >= 0 ? "first" : "third";
+        void Look(Vector3 offset, float aimDown, string file)
+        {
+            var eye = me.CameraOrNull;
+            var target = me.PhoneModel is { Visible: true } m ? m.GlobalPosition : me.GlobalPosition + Vector3.Up * 1.2f;
+            var basis = me.GlobalBasis;
+            var cam = new Camera3D { Fov = 40f };
+            AddChild(cam);
+            cam.GlobalPosition = target + basis * offset;
+            cam.LookAt(target + Vector3.Down * aimDown, Vector3.Up);
+            cam.MakeCurrent();
+            _shotCam = cam;
+            _shotEye = eye;
+        }
+        async Task Take(string file)
+        {
+            await Wait(0.25);
+            Shot($"fursuit_glove/{tag}_{file}.png");
+            if (_shotCam != null) { _shotCam.ClearCurrent(); _shotCam.QueueFree(); _shotCam = null; }
+            _shotEye?.MakeCurrent();
+        }
+        Shot($"fursuit_glove/{tag}_0_paws_on_own_view.png");
+        Look(new Vector3(0.9f, 0.25f, -1.5f), 0.12f, "");
+        await Take("1_paws_on");
+        await Press(PlayerInput.Phone, 0.3);
+        await Wait(0.9);
+        Shot($"fursuit_glove/{tag}_2_folded_own_view.png");
+        Log($"paws off: left {me.GlovesOff.X:F2} right {me.GlovesOff.Y:F2}");
+        Look(new Vector3(0.9f, 0.25f, -1.5f), 0.12f, "");
+        await Take("3_folded");
+        Look(new Vector3(0.45f, -0.05f, -0.65f), 0.14f, "");
+        await Take("4_folded_closeup");
+        Look(new Vector3(-0.7f, 0.1f, -0.7f), 0.1f, "");
+        await Take("4b_folded_closeup_left");
+        await Press(PlayerInput.Phone, 0.25);
+        await Wait(1.6);
+        Shot($"fursuit_glove/{tag}_5_open_own_view.png");
+        Look(new Vector3(0.9f, 0.25f, -1.5f), 0.12f, "");
+        await Take("6_open");
+        Look(new Vector3(0.5f, -0.1f, -0.7f), 0.15f, "");
+        await Take("7_open_closeup");
+        await Hold(Godot.Key.Escape, PhoneController.StowHoldSeconds + 0.6);
+        for (int i = 0; i < 30 && phone.IsOut; i++) await Wait(0.1);
+        await Wait(0.8);
+        Log($"away: paws off left {me.GlovesOff.X:F2} right {me.GlovesOff.Y:F2}");
+        Look(new Vector3(0.9f, 0.25f, -1.5f), 0.0f, "");
+        await Take("8_away_paws_on");
+        Log(_failed == 0 ? "RESULT: ok" : $"RESULT: FAIL {_failed}");
+        GetTree().Quit(0);
+    }
+
+    private Camera3D? _shotCam, _shotEye;
+    private bool _frameHead;
+
+    /// <summary>A camera of the probe's own at <paramref name="offset"/> (in the player's frame) from the phone, looking a little below it.</summary>
+    private void OwnCamera(FootPlayer me, Vector3 offset, float aimDown, float fov = 40f)
+    {
+        _shotEye = me.CameraOrNull;
+        var target = me.PhoneModel is { Visible: true } m ? m.GlobalPosition : me.GlobalPosition + Vector3.Up * 1.2f;
+        // a suit on the stick: the head and the phone together, not the phone alone
+        if (_frameHead && me.SuitHead() is { } suitHead) target = (target + suitHead.Centre) * 0.5f;
+        var cam = new Camera3D { Fov = fov };
+        AddChild(cam);
+        cam.GlobalPosition = target + me.GlobalBasis * offset;
+        cam.LookAt(target + Vector3.Down * aimDown, Vector3.Up);
+        cam.MakeCurrent();
+        _shotCam = cam;
+    }
+
+    private void DropOwnCamera()
+    {
+        if (_shotCam != null) { _shotCam.ClearCurrent(); _shotCam.QueueFree(); _shotCam = null; }
+        _shotEye?.MakeCurrent();
+    }
+
+    /// <summary>
+    /// <c>--phonecheck --stickshots</c> (#2178, windowed, in a suit): the camera app, then a selfie on the stick: pictures while it comes out and
+    /// extends, the stick extended with the phone in its clamp seen from the front and side, the selfie taken (the lens is the phone), the stick
+    /// going back and gone. Pictures in <c>test_output/fursuit_glove/selfie_stick/</c>; the numbers in <c>[phonecheck] stick</c> lines.
+    /// </summary>
+    /// <summary>Logs where the lens really is against the head: distance, the head's angular radius and the lens's vertical view.</summary>
+    private void LensAt(FootPlayer me, PhoneController phone, string what)
+    {
+        if (me.SuitHead() is not { } head || phone.Screens.Lens is not { } lens) return;
+        float d = head.Centre.DistanceTo(lens.GlobalPosition);
+        Log($"lens {what}: progress {me.SelfieStickProgress:F2}, {d:F2} m from the head centre, head {Mathf.RadToDeg(Mathf.Asin(Mathf.Min(1f, head.Radius / d))):F1} deg of {lens.Fov / 2f:F1}, tip {me.SelfieStick?.TipLength:F2} m");
+    }
+
+    private async Task StickShots(FootPlayer me, PhoneController phone)
+    {
+        const string dir = "fursuit_glove/selfie_stick/";
+        void Report(string what)
+        {
+            var s = me.SelfieStick;
+            Log($"stick {what}: progress {me.SelfieStickProgress:F2}, shown {s?.Visible}, tip {s?.TipLength:F2} m, phone {me.PhoneModel?.GlobalPosition}, state {me.PhoneState}, paws {me.GlovesOff}");
+        }
+        await Press(PlayerInput.Phone, 0.3);
+        phone.Open(PhoneScreens.Page.Camera);
+        await Wait(1.2);
+        Shot(dir + "0_camera_app.png");
+        Report("before");
+        await Key(Godot.Key.F, 0.0);
+        _frameHead = true;
+        foreach (float at in new[] { 0.12f, 0.12f, 0.12f, 0.12f })
+        {
+            await Wait(at);
+            LensAt(me, phone, "extend");
+            OwnCamera(me, new Vector3(2.0f, 0.3f, -2.4f), 0.0f, 50f);
+            await Wait(0.06);
+            Shot(dir + $"1_extending_{Time.GetTicksMsec() % 100000}.png");
+            DropOwnCamera();
+            Report("mid");
+        }
+        for (int i = 0; i < 40 && me.SelfieStickProgress < 1f; i++) { await Wait(0.1); LensAt(me, phone, "settling"); }
+        await Wait(0.8);
+        LensAt(me, phone, "done");
+        Check(me.PhoneState == FootPlayer.PhoneSelfieState, $"F turns the phone round for a selfie (state {me.PhoneState})");
+        Report("out");
+        Check(me.SelfieStick is { Visible: true } && me.SelfieStickProgress >= 1f, "the stick is out and extended");
+        if (me.SuitHead() is { } head && phone.Screens.Lens is { } lens)
+        {
+            var toHead = head.Centre - lens.GlobalPosition;
+            Log($"stick lens: {toHead.Length():F2} m from the head centre, head radius {head.Radius:F2}, fov {lens.Fov:F0}, phone to lens {lens.GlobalPosition.DistanceTo(me.PhoneModel!.GlobalPosition):F2} m");
+        }
+        Shot(dir + "2_selfie_own_view.png");
+        OwnCamera(me, new Vector3(2.0f, 0.3f, -2.4f), 0.0f, 50f);
+        await Wait(0.3);
+        Shot(dir + "3_third_front_right.png");
+        DropOwnCamera();
+        OwnCamera(me, new Vector3(-3.0f, 0.3f, -0.4f), 0.0f, 50f);
+        await Wait(0.3);
+        Shot(dir + "4_third_side.png");
+        DropOwnCamera();
+        OwnCamera(me, new Vector3(0.5f, 0.1f, -0.8f), 0.0f, 40f);
+        await Wait(0.3);
+        Shot(dir + "5_clamp_closeup.png");
+        DropOwnCamera();
+        Save(phone.Screens.Cover, dir + "6_selfie_cover.png");
+        string? before = phone.LastPhoto;
+        await Key(Godot.Key.Enter, 1.5);
+        if (phone.LastPhoto is { } selfie && selfie != before && Items.PhotoStore.Meta(selfie)?.Source is { Length: > 0 } src && Image.LoadFromFile(src) is { } taken)
+        {
+            string path = ProjectSettings.GlobalizePath("res://test_output/" + dir + "7_selfie_photo.png");
+            DirAccess.MakeDirRecursiveAbsolute(path.GetBaseDir());
+            taken.SavePng(path);
+            Log($"photo {path}");
+        }
+        else Log("no selfie photo");
+        await Key(Godot.Key.F, 0.0);
+        foreach (float at in new[] { 0.12f, 0.12f, 0.12f })
+        {
+            await Wait(at);
+            OwnCamera(me, new Vector3(2.0f, 0.3f, -2.4f), 0.0f, 50f);
+            await Wait(0.06);
+            Shot(dir + $"8_retracting_{Time.GetTicksMsec() % 100000}.png");
+            DropOwnCamera();
+            Report("back");
+        }
+        await Wait(1.2);
+        Report("after");
+        Check(me.SelfieStick is not { Visible: true }, "the stick is hidden again");
+        OwnCamera(me, new Vector3(2.0f, 0.3f, -2.4f), 0.0f, 50f);
+        await Wait(0.3);
+        Shot(dir + "9_stick_gone.png");
+        DropOwnCamera();
         Log(_failed == 0 ? "RESULT: ok" : $"RESULT: FAIL {_failed}");
         GetTree().Quit(_failed == 0 ? 0 : 1);
     }
