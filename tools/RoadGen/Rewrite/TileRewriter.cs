@@ -101,6 +101,8 @@ public static partial class TileRewriter
         /// into bays in <c>PARK</c>. False: none (the streets as before).
         /// </summary>
         bool KerbParking = true,
+        /// <summary>Bike corrals in some kerbside bays near shops, schools, stops and stations (#2374). False: every bay a car's.</summary>
+        bool BikeCorrals = true,
         /// <summary><c>motorway_signs.tsv</c> (#2196, the preprocessor's <c>--motorway-signs</c> or <c>--osm-overlay</c>); null or missing = no motorway signs.</summary>
         string? MotorwaySigns = null);
 
@@ -449,6 +451,9 @@ public static partial class TileRewriter
         /// <summary>The region's tram stops (#1057, <see cref="Options.TramStops"/>), none without the file.</summary>
         private readonly List<(string Name, Vec2 At)> tramStops = inputs.TramStops ?? (options.TramStops is { } stopsPath ? ReadAllTramStops(stopsPath) : []);
         /// <summary>The region's bus stops (#2064, <see cref="Options.TransitLines"/>), none without the file.</summary>
+        // what decides a bike corral (#2374): each tile's settlement map and drawing buildings, the stations
+        private readonly CorralSites? corralSites = options.BikeCorrals
+            ? new CorralSites(inputs.Buildings, inputs.Units, inputs.RailStations.Select(st => st.At).ToList()) : null;
         private readonly List<BusStop> busStops = inputs.BusStops ?? (options.TransitLines is { } linesPath ? ReadBusStops(linesPath) : []);
 
         /// <summary>The region's motorway sign sites (#2196, <see cref="Options.MotorwaySigns"/>), none without the file.</summary>
@@ -1081,7 +1086,7 @@ public static partial class TileRewriter
                 // the motorway signs round the interchanges (#2196), where the preprocessor found sites (motorway_signs.tsv)
                 EmitMotorwaySigns(motorwaySites, result, block, motorwaySigns, cantons, netStats.MotorwaySigns, exitSigns);
                 // kerbside parking (#2258): every parking strip of the explicit streets cut into bays, clear of the crosswalks and stops
-                CutKerbBays(explicitPieces, paint, signs, field, kerbBays, netStats.Kerb);
+                CutKerbBays(explicitPieces, paint, signs, field, kerbBays, netStats.Kerb, corralSites);
                 // the tram beds the walkers' crossings at lights cross, paved under them (#1179)
                 PaveTrackCrossings(output, signalRecords, paint, rails, netStats.LayoutWrite);
 

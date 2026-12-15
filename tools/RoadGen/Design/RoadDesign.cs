@@ -352,6 +352,11 @@ public sealed class DesignBuilding
     public DesignPoint Min { get; set; }
     public DesignPoint Max { get; set; }
     public double Height { get; set; } = 9;
+    /// <summary>
+    /// What it is used for (#2374): <c>commercial</c> (shops, offices, restaurants), <c>civic</c> (a school, a hospital) or
+    /// <c>house</c>; null = flats. A bike corral wants a commercial or civic building near its bay.
+    /// </summary>
+    public string? Use { get; set; }
 }
 
 /// <summary>A km tile of the area (east and north from its south-west tile, 0-based) in a canton's zone (<c>GE</c>, <c>VD</c>, <c>BL</c>, <c>BE</c>).</summary>
