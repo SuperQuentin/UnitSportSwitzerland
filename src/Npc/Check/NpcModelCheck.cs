@@ -31,6 +31,8 @@ public static class NpcModelCheck
     public static int Run()
     {
         GD.Print($"[npc-model-check] game pid {OS.GetProcessId()}");
+        GD.Print($"[npc-model-check] adapter '{RenderingServer.GetVideoAdapterName()}' type {RenderingServer.GetVideoAdapterType()} "
+            + $"vendor '{RenderingServer.GetVideoAdapterVendor()}' renderer {RenderingServer.GetCurrentRenderingMethod()} driver {RenderingServer.GetCurrentRenderingDriverName()}");
         var place = NpcPlace.At(GlobalPos.FromLv95(PoiCatalogue.FixtureE, PoiCatalogue.FixtureN, 900), "VS", "fr", PoiCatalogue.Fixture());
         var sheet = NpcSheet.Draw(7, place, new NpcMoment(new DateOnly(2026, 6, 17), 9), NpcPeople.Tables);
         var request = new NpcRequest(Rules + sheet.ForPrompt(), [NpcMessage.User("The player walks up to you and says hello. Greet them in character.")])

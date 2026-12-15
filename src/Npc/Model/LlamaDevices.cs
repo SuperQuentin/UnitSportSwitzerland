@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace UnitSport.Npc.Model;
@@ -9,6 +10,11 @@ namespace UnitSport.Npc.Model;
 
 /// <summary>One line of <c>llama-server --list-devices</c>: <c>Vulkan0: NVIDIA GeForce RTX 2080 Ti (11264 MiB, 10140 MiB free)</c>.</summary>
 public readonly record struct LlamaDevice(string Name, string Description, long TotalMiB, long FreeMiB);
+
+/// <summary>What the game itself renders on (Godot's adapter): its name and whether it is a discrete or an integrated GPU.</summary>
+public enum AdapterKind { Unknown, Discrete, Integrated }
+
+public readonly record struct GpuAdapter(string Name, AdapterKind Kind);
 
 /// <summary>
 /// The GPU the local llama-server runs on (#2377). Without one llama.cpp quietly runs on the CPU (5 s or more a turn), and with several it
@@ -31,6 +37,21 @@ public static partial class LlamaDevices
                 long.Parse(m.Groups["free"].Value, CultureInfo.InvariantCulture)));
         }
         return found;
+    }
+
+    /// <summary>OpenGL appends "/PCIe/SSE2" to a name: either one containing the other is the same GPU.</summary>
+    public static bool Same(string a, string b) =>
+        a.Length > 0 && b.Length > 0 && (a.Contains(b, StringComparison.OrdinalIgnoreCase) || b.Contains(a, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// The devices that may run the model. llama.cpp does not say which are integrated (their shared memory would win on size), so the
+    /// game's own adapter decides: a discrete one allows only itself, an integrated one is left out, unknown (or headless) allows all.
+    /// </summary>
+    public static List<LlamaDevice> Allowed(IEnumerable<LlamaDevice> devices, GpuAdapter adapter)
+    {
+        if (string.IsNullOrEmpty(adapter.Name) || adapter.Kind == AdapterKind.Unknown) return devices.ToList();
+        bool discrete = adapter.Kind == AdapterKind.Discrete;
+        return devices.Where(d => Same(d.Description, adapter.Name) == discrete).ToList();
     }
 
     /// <summary>The device with the most free memory that has <paramref name="needMiB"/> free, or null.</summary>

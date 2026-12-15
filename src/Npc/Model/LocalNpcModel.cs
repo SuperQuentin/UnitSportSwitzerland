@@ -33,6 +33,7 @@ public sealed class LocalNpcModel : INpcModel
 
     private readonly string _program, _file;
     private readonly Action<string, bool>? _log;
+    private readonly GpuAdapter _adapter;
     private readonly object _lock = new();
     private readonly CancellationTokenSource _stop = new();
     private Process? _process;
@@ -41,15 +42,15 @@ public sealed class LocalNpcModel : INpcModel
     private Task<string>? _ready;
     private volatile bool _failed;
 
-    private LocalNpcModel(string program, string file, Action<string, bool>? log) => (_program, _file, _log) = (program, file, log);
+    private LocalNpcModel(string program, string file, Action<string, bool>? log, GpuAdapter adapter) => (_program, _file, _log, _adapter) = (program, file, log, adapter);
 
     /// <summary>The local model of two paths, or <see cref="NoNpcModel"/> saying which one is missing. <paramref name="log"/> gets one line (and whether it is a warning) when it starts, is ready or cannot run.</summary>
-    public static INpcModel Create(string? program, string? file, Action<string, bool>? log = null)
+    public static INpcModel Create(string? program, string? file, Action<string, bool>? log = null, GpuAdapter adapter = default)
     {
         string? why = string.IsNullOrWhiteSpace(program) || !File.Exists(program) ? "local: no llama-server (npcLlamaServer)"
             : string.IsNullOrWhiteSpace(file) || !File.Exists(file) ? "local: no model file (npcModelFile)" : null;
         if (why != null) log?.Invoke(why, true);
-        return why != null ? new NoNpcModel(why) : new LocalNpcModel(Path.GetFullPath(program!), Path.GetFullPath(file!), log);
+        return why != null ? new NoNpcModel(why) : new LocalNpcModel(Path.GetFullPath(program!), Path.GetFullPath(file!), log, adapter);
     }
 
     public bool Available => !_failed;
@@ -123,9 +124,12 @@ public sealed class LocalNpcModel : INpcModel
         try
         {
             long needMiB = new FileInfo(_file).Length / (1024 * 1024) + HeadroomMiB;
-            var devices = LlamaDevices.Parse(ListDevices());
+            var listed = LlamaDevices.Parse(ListDevices());
+            var devices = LlamaDevices.Allowed(listed, _adapter);
             if (LlamaDevices.Choose(devices, needMiB) is not { } best)
-                return devices.Count == 0 ? "local: no usable GPU" : $"local: no GPU has {needMiB} MiB free (best: {devices.Max(d => d.FreeMiB)} MiB)";
+                return listed.Count == 0 ? "local: no usable GPU"
+                    : devices.Count == 0 ? $"local: no listed GPU is the game's {_adapter.Kind.ToString().ToLowerInvariant()} adapter {_adapter.Name}"
+                    : $"local: no GPU has {needMiB} MiB free (best: {devices.Max(d => d.FreeMiB)} MiB)";
             device = best.Name;
             _log?.Invoke($"[npc] local: GPU {best.Name} ({best.Description}, {best.FreeMiB} MiB free of {best.TotalMiB})", false);
             return null;

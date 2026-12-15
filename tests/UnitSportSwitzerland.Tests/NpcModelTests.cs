@@ -253,6 +253,29 @@ public class NpcModelTests
         Assert.Null(LlamaDevices.Choose([], 1));
     }
 
+    private static readonly List<LlamaDevice> Mixed =
+    [
+        new("Vulkan0", "NVIDIA GeForce RTX 2080 Ti", 11000, 10000), new("Vulkan1", "NVIDIA GeForce RTX 2080 Ti", 11000, 10400),
+        new("Vulkan2", "Intel(R) UHD Graphics 630", 32000, 30000),
+    ];
+
+    [Fact]
+    public void TheGameAdapterDecidesWhichDevicesCount()
+    {
+        string[] Names(GpuAdapter a) => LlamaDevices.Allowed(Mixed, a).Select(d => d.Name).ToArray();
+        Assert.Equal(["Vulkan0", "Vulkan1", "Vulkan2"], Names(new("", AdapterKind.Discrete)));   // headless
+        Assert.Equal(["Vulkan0", "Vulkan1", "Vulkan2"], Names(new("NVIDIA GeForce RTX 2080 Ti", AdapterKind.Unknown)));
+        Assert.Equal(["Vulkan0", "Vulkan1"], Names(new("NVIDIA GeForce RTX 2080 Ti", AdapterKind.Discrete)));
+        Assert.Equal(["Vulkan0", "Vulkan1"], Names(new("nvidia geforce rtx 2080 ti/PCIe/SSE2", AdapterKind.Discrete)));
+        Assert.Equal(["Vulkan2"], Names(new("Intel(R) UHD Graphics 630", AdapterKind.Discrete)));
+        Assert.Equal(["Vulkan0", "Vulkan1"], Names(new("Intel(R) UHD Graphics 630", AdapterKind.Integrated)));
+        Assert.Empty(Names(new("AMD Radeon RX 7600", AdapterKind.Discrete)));
+        // a small discrete card with no room is never replaced by the integrated one's shared memory
+        var small = new List<LlamaDevice> { new("Vulkan0", "GeForce GTX 1050", 2000, 1900), new("Vulkan1", "Intel(R) UHD Graphics 630", 32000, 30000) };
+        Assert.Null(LlamaDevices.Choose(LlamaDevices.Allowed(small, new("GeForce GTX 1050", AdapterKind.Discrete)), 3000));
+        Assert.Equal("Vulkan1", LlamaDevices.Choose(small, 3000)!.Value.Name);
+    }
+
     [Fact]
     public async Task WithoutAGpuThereIsNoLocalModelAndTheLogSaysWhy()
     {

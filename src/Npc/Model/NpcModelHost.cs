@@ -39,11 +39,19 @@ public static class NpcModelHost
             // the program: the setting, else the copy shipped beside the game (bin/llama)
             NpcModelMode.Local => LocalNpcModel.Create(
                 string.IsNullOrWhiteSpace(s.NpcLlamaServer) ? BundledTools.InFolder("llama", "llama-server") : s.NpcLlamaServer, s.NpcModelFile,
-                static (line, warning) => { if (warning) GD.PushWarning(line); else GD.Print(line); }),
+                static (line, warning) => { if (warning) GD.PushWarning(line); else GD.Print(line); }, Adapter()),
             // a client never talks to the server's model itself: the game server asks it and sends the lines (#2345)
             _ => dedicated ? new HttpNpcModel(NpcModelChoice.BesideServer, s.NpcModelName) : new NoNpcModel("the game server's"),
         };
     }
+
+    /// <summary>The GPU this game renders on, so the model never runs on an integrated one (<see cref="LlamaDevices.Allowed"/>); headless it has no name.</summary>
+    private static GpuAdapter Adapter() => new(RenderingServer.GetVideoAdapterName() ?? "", RenderingServer.GetVideoAdapterType() switch
+    {
+        RenderingDevice.DeviceType.DiscreteGpu => AdapterKind.Discrete,
+        RenderingDevice.DeviceType.IntegratedGpu => AdapterKind.Integrated,
+        _ => AdapterKind.Unknown,
+    });
 
     /// <summary>Stops a local llama-server with the game (<c>Main._ExitTree</c>).</summary>
     public static void Shutdown()
