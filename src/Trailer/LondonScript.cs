@@ -201,9 +201,9 @@ public static class LondonScript
         {
             Supers = [new(0.3, 4.5, "HIGHBURY AVE N · RAPID TRANSIT")],
             // the spot is the northbound carriageway's node at Oxford (OSM: 4 lanes, left|none|none|right, bearing 340):
-            // the 4 to Fanshawe College comes up under the camera in the second lane from the kerb and slows for the stop
-            // line 12 m short of Oxford; cars beside it
-            Coaches = [Fanshawe4(Highbury.Ahead(GridS, 105).Ahead(GridE, 1.75f), Highbury.Ahead(GridS, 5).Ahead(GridE, 1.75f), 10f, 93f)],
+            // the 4 to Fanshawe College starts under the camera (it moves through the 2 s pre-roll, so it is in frame from the
+            // first frame) in the second lane from the kerb and slows for the stop line 12 m short of Oxford; cars beside it
+            Coaches = [Fanshawe4(Highbury.Ahead(GridS, 80).Ahead(GridE, 1.75f), Highbury.Ahead(GridS, 5).Ahead(GridE, 1.75f), 10f, 68f)],
             Cast =
             [
                 Arriving(Highbury, GridN, -70, -1.75f, Prius, 0.25f, 5.0, 71),
@@ -217,8 +217,9 @@ public static class LondonScript
             // Adelaide at Kipps from the corner: a car turns right on the red
             // from the sidewalk south of the T, past Adelaide's five lanes (about 18 m kerb to kerb)
             // aimed at the mouth of Kipps Lane (the T's east leg), where its westbound right lane turns north onto Adelaide
-            new(0, Kipps.Ahead(GridS, 22).Ahead(GridW, 12).Up(1.6f), Kipps.Ahead(GridN, 6).Ahead(GridE, 6).Up(1.2f), 24),
-            new(3.9, Kipps.Ahead(GridS, 21).Ahead(GridW, 12).Up(1.6f), Kipps.Ahead(GridN, 6).Ahead(GridE, 6).Up(1.2f), 24),
+            // closed in on the turning car (24° framed it 50 m off, a small figure among the junction's lanes)
+            new(0, Kipps.Ahead(GridS, 22).Ahead(GridW, 12).Up(1.6f), Kipps.Ahead(GridN, 7).Ahead(GridE, 11).Up(1.2f), 15),
+            new(3.9, Kipps.Ahead(GridS, 21).Ahead(GridW, 12).Up(1.6f), Kipps.Ahead(GridN, 9).Ahead(GridE, 10).Up(1.2f), 15),
         ]) with
         {
             Supers = [new(0.3, 3.3, "RIGHT ON RED")],
@@ -238,8 +239,9 @@ public static class LondonScript
         [
             // Waterloo at Grosvenor, Old North (OSM: highway=stop, stop=all): from the west sidewalk of the south leg, so the
             // northbound STOP sign on the right faces the camera; crosswalks about 10 m out on every leg
-            new(0, OldNorth.Ahead(GridS, 28).Ahead(GridW, 6).Up(1.6f), OldNorth.Ahead(GridW, 1).Up(1.4f), 36),
-            new(3.9, OldNorth.Ahead(GridS, 26).Ahead(GridW, 6).Up(1.6f), OldNorth.Ahead(GridW, 1).Up(1.4f), 36),
+            // aimed 3 m east of the node: the STOP + ALL-WAY sign and the car at the south line both inside the frame
+            new(0, OldNorth.Ahead(GridS, 28).Ahead(GridW, 6).Up(1.6f), OldNorth.Ahead(GridE, 3).Up(1.4f), 36),
+            new(3.9, OldNorth.Ahead(GridS, 26).Ahead(GridW, 6).Up(1.6f), OldNorth.Ahead(GridE, 3).Up(1.4f), 36),
         ]) with
         {
             Supers = [new(0.3, 3.3, "ALL-WAY STOP · OLD NORTH · 12:30")],
