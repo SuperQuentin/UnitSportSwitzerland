@@ -24,19 +24,16 @@ public static class FloorLift
     public static void Apply(BuildingTile tile, ChunkGrid? grid, RoadTile? roads)
     {
         if (Off || grid == null || grid.Stride != 1) return;
-        var blend = roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null;
-        var walk = TerrainMeshBuilder.BuildCollisionMap(grid, null, blend);
-        var touched = blend != null ? new HashSet<int>(blend.Cells) : [];
-        int size = grid.Size;
-        foreach (var b in tile.Buildings) { b.FloorLift = 0f; b.FloorLift = LiftOf(b, walk, touched, size); }
+        var walk = new Walk(grid, roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null);
+        foreach (var b in tile.Buildings) { b.FloorLift = 0f; b.FloorLift = LiftOf(b, walk); }
     }
 
-    /// <summary>The lift of one building over a walk map (index row * size + col, 1 m cells, tile-local).</summary>
-    public static float LiftOf(Building b, float[] walk, HashSet<int> touched, int size)
+    /// <summary>The lift of one building over the walked ground.</summary>
+    public static float LiftOf(Building b, Walk walk)
     {
         var (storeyH, count) = BuildingMeshBuilder.Storeys(b);
         if (count <= 0) return 0f;
-        float floor = StreetWalk(b, walk, touched, size, out _);
+        float floor = StreetWalk(b, walk, out _);
         return float.IsNaN(floor) ? 0f : Math.Clamp(floor - b.MinY, 0f, storeyH);
     }
 
@@ -44,7 +41,7 @@ public static class FloorLift
     /// The median walked ground along a building's base edges that face a street (all of them when none does), or NaN;
     /// <paramref name="onStreet"/> says which.
     /// </summary>
-    public static float StreetWalk(Building b, float[] walk, HashSet<int> touched, int size, out bool onStreet)
+    public static float StreetWalk(Building b, Walk walk, out bool onStreet)
     {
         var street = new List<float>();
         var all = new List<float>();
@@ -59,10 +56,10 @@ public static class FloorLift
                 for (int m = 0; m <= 2; m++)
                 {
                     float x = t[a] + (t[c] - t[a]) * m * 0.5f, z = t[a + 2] + (t[c + 2] - t[a + 2]) * m * 0.5f;
-                    float w = Sample(walk, size, x, z);
+                    float w = walk.Sample(x, z);
                     if (float.IsNaN(w)) continue;
                     all.Add(w);
-                    if (NearStreet(touched, size, x, z, reach)) street.Add(w);
+                    if (walk.NearStreet(x, z, reach)) street.Add(w);
                 }
             }
         onStreet = street.Count > 0;
@@ -72,24 +69,60 @@ public static class FloorLift
         return use[use.Count / 2];
     }
 
-    private static bool NearStreet(HashSet<int> touched, int size, float x, float z, int reach)
+    /// <summary>
+    /// The walked ground of one tile: its stride-1 heights with the road blend at clearance 0, as the collision floor
+    /// (<see cref="TerrainMeshBuilder.BuildCollisionMap"/>) has them, read cell by cell. No tile-wide map: every peer
+    /// lifts every building tile it loads, and a 4 MB float map plus a set of every blended cell per load grew a generated
+    /// world's check from 3.3 GB past 6.4 GB (#2271). The blend's cells are sorted once, a binary search per cell read.
+    /// </summary>
+    public sealed class Walk
     {
-        if (touched.Count == 0) return false;
-        int c0 = (int)MathF.Round(x), r0 = (int)MathF.Round(z);
-        for (int r = r0 - reach; r <= r0 + reach; r++)
-            for (int c = c0 - reach; c <= c0 + reach; c++)
-                if (r >= 0 && c >= 0 && r < size && c < size && (r - r0) * (r - r0) + (c - c0) * (c - c0) <= reach * reach
-                    && touched.Contains(r * size + c)) return true;
-        return false;
-    }
+        private readonly ChunkGrid _grid;
+        private readonly TerrainMeshBuilder.RoadBlend? _blend;
+        private readonly int[] _cells, _index;
+        public int Size { get; }
 
-    private static float Sample(float[] map, int size, float x, float z)
-    {
-        if (x < 0 || z < 0 || x > size - 1 || z > size - 1) return float.NaN;
-        float u = MathF.Min(x, size - 1.001f), v = MathF.Min(z, size - 1.001f);
-        int c = (int)u, r = (int)v; float fu = u - c, fv = v - r;
-        float a = map[r * size + c] + (map[r * size + c + 1] - map[r * size + c]) * fu;
-        float d = map[(r + 1) * size + c] + (map[(r + 1) * size + c + 1] - map[(r + 1) * size + c]) * fu;
-        return a + (d - a) * fv;
+        public Walk(ChunkGrid grid, TerrainMeshBuilder.RoadBlend? blend)
+        {
+            _grid = grid;
+            _blend = blend;
+            Size = grid.Size;
+            int n = blend?.Cells.Length ?? 0;
+            _cells = n > 0 ? (int[])blend!.Cells.Clone() : [];
+            _index = new int[n];
+            for (int k = 0; k < n; k++) _index[k] = k;
+            Array.Sort(_cells, _index);
+        }
+
+        /// <summary>The walked height at a vertex (column, row).</summary>
+        public float At(int c, int r)
+        {
+            float h = (float)_grid.HeightMetersAt(c, r);
+            int k = _cells.Length > 0 ? Array.BinarySearch(_cells, r * Size + c) : -1;
+            return k < 0 ? h : TerrainMeshBuilder.WalkHeight(h, _blend!, _index[k]);
+        }
+
+        /// <summary>Bilinear between the four vertices round (x, z), tile-local metres; NaN off the tile.</summary>
+        public float Sample(float x, float z)
+        {
+            if (x < 0 || z < 0 || x > Size - 1 || z > Size - 1) return float.NaN;
+            float u = MathF.Min(x, Size - 1.001f), v = MathF.Min(z, Size - 1.001f);
+            int c = (int)u, r = (int)v; float fu = u - c, fv = v - r;
+            float a = At(c, r) + (At(c + 1, r) - At(c, r)) * fu;
+            float d = At(c, r + 1) + (At(c + 1, r + 1) - At(c, r + 1)) * fu;
+            return a + (d - a) * fv;
+        }
+
+        /// <summary>Whether a road's blend reaches within <paramref name="reach"/> cells of (x, z).</summary>
+        public bool NearStreet(float x, float z, int reach)
+        {
+            if (_cells.Length == 0) return false;
+            int c0 = (int)MathF.Round(x), r0 = (int)MathF.Round(z);
+            for (int r = r0 - reach; r <= r0 + reach; r++)
+                for (int c = c0 - reach; c <= c0 + reach; c++)
+                    if (r >= 0 && c >= 0 && r < Size && c < Size && (r - r0) * (r - r0) + (c - c0) * (c - c0) <= reach * reach
+                        && Array.BinarySearch(_cells, r * Size + c) >= 0) return true;
+            return false;
+        }
     }
 }

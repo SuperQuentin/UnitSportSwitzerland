@@ -85,16 +85,22 @@ public sealed partial class CachingChunkSource : IChunkSource
                 bool lift = false;
                 LiftsFloors(ref lift);
                 if (tile == null || !lift) return tile;
+                // once per tile and session: a building tile the budget evicted comes back with the lifts it had
+                bool known = false;
+                KnownLifts(id, tile, ref known);
+                if (known) return tile;
                 var grid = await LoadChunkAsync(id, ct).ConfigureAwait(false);
                 var roads = await LoadRoadsAsync(id, ct).ConfigureAwait(false);
-                LiftFloors(tile, grid, roads);
+                LiftFloors(id, tile, grid, roads);
                 return tile;
             }, Weigh);
 
     // In CachingChunkSource.FloorLift.cs, which the unit tests leave out (FloorLift needs the mesh builders): without it
     // the tests' cache loads buildings as stored.
     static partial void LiftsFloors(ref bool on);
-    static partial void LiftFloors(BuildingTile tile, ChunkGrid? grid, RoadTile? roads);
+    partial void KnownLifts(TileId id, BuildingTile tile, ref bool known);
+    partial void LiftFloors(TileId id, BuildingTile tile, ChunkGrid? grid, RoadTile? roads);
+    partial void ForgetLifts();
 
     public Task<byte[]?> LoadCoverAsync(TileId id, CancellationToken ct = default) =>
         GetAsync(AssetSlot.Cover, id, () => _inner.LoadCoverAsync(id, ct), c => c.LongLength + 32);
@@ -254,6 +260,7 @@ public sealed partial class CachingChunkSource : IChunkSource
             _bytes = 0;
             _epoch++;
         }
+        ForgetLifts();
     }
 
     /// <summary>
