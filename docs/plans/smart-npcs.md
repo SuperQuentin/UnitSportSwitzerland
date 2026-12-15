@@ -3,7 +3,7 @@
 
 # Smart NPCs: character sheets from the place, small talk from a small model, real Swiss news
 
-Status: **planned**. Issues: #2343 (1 model test), #2344 (2 sheets), #2345 (3 dialogue), #2346 (4 areas),
+Status: **planned; step 1 measured** (`docs/notes/npc/model-eval.md`: Raon-1 nano, English only, thinking off). Issues: #2343 (1 model test), #2344 (2 sheets), #2345 (3 dialogue), #2346 (4 areas),
 #2347 (5 news), #2348 (6 live events). Overlaps #217 (server-kept pedestrians): step 3 adopts walkers on
 top of it if it lands first.
 
@@ -24,7 +24,7 @@ jam on the game's A2.
 | Where the model runs | Both: the player's PC and the server. An external, stronger machine for tests only (its cost does not shape the design). |
 | Which NPCs | Errand givers and new server NPCs, and pedestrians, adopted by the server when a player talks to them. |
 | Talk or overhear | Both. NPCs talk among themselves, and ask the player multiple-choice questions. |
-| Language | The region's language, with English under it. |
+| Language | English only (Dec 15, after step 1: Raon-1 nano's German and Italian are not usable); the region shows in greetings and place names. Region-language lines return if a later model writes them well. |
 | News | Accurate to the source, in the game the same day. |
 | News in the world | Yes: a reported fire burns a building, a reported jam slows the road. |
 | Real fires | A famous building burns as itself; any other is replaced by a similar building close by. Nothing is skipped. |
