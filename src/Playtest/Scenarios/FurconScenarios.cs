@@ -33,9 +33,9 @@ public static class FurconScenarios
     private static async Task Begin(PlaytestContext c, int day, string time)
     {
         var site = await Adv3.Festival(c, FurconBrand.Id, Day(day), time);
-        var square = FurconPlaces.SquareOf(site.Pos).Lv95;
-        var station = FurconPlaces.StationOf(site.Pos).Lv95;
-        await Adv3.Stand(c, (station.E, station.N), (square.E, square.N));
+        var (squareE, squareN, _) = FurconPlaces.SquareOf(site.Pos).Lv95;
+        var (stationE, stationN, _) = FurconPlaces.StationOf(site.Pos).Lv95;
+        await Adv3.Stand(c, (stationE, stationN), (squareE, squareN));
     }
 
     private static async Task<FurconTerrace> Terrace(PlaytestContext c)
