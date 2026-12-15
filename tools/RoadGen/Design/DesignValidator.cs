@@ -104,6 +104,20 @@ public static class DesignValidator
                 if (i > 0 && Dist(r.Points[i - 1], r.Points[i]) < 0.05) Error(r.Id, $"{at}.points[{i}]", "the same point as the one before it (5 cm)");
             }
             double length = Length(r.Points);
+            // #2324: a bridge or tunnel, and heights over the ground per point
+            if (r.Structure is { } st && st is not ("Bruecke" or "Tunnel")) Error(r.Id, $"{at}.structure", $"\"{st}\": Bruecke or Tunnel");
+            if (r.Rise is { } rise)
+            {
+                if (rise.Count != r.Points.Count) Error(r.Id, $"{at}.rise", $"{rise.Count} heights for {r.Points.Count} points: one per point");
+                else if (rise.Any(h => !double.IsFinite(h) || h < -60 || h > 120)) Error(r.Id, $"{at}.rise", "heights from -60 to 120 m");
+            }
+            if (r.Structure == "Bruecke" && r.Rise is null) Warn(r.Id, $"{at}.rise", "a bridge with no rise lies on the ground");
+            if (a.Omit is { Count: > 0 } omit)
+                for (int i = 0; i < r.Points.Count; i++)
+                {
+                    int te = (int)Math.Floor(r.Points[i].E / 1000), tn = (int)Math.Floor(r.Points[i].N / 1000);
+                    if (omit.Any(o => o.TileE == te && o.TileN == tn)) { Error(r.Id, $"{at}.points[{i}]", $"in the left-out tile {te},{tn}"); break; }
+                }
             if (r.Kind == DesignRoadKind.Road)
             {
                 if (RoadFormat.ParseClass(r.Class) == RoadClass.Unknown) Error(r.Id, $"{at}.class", $"\"{r.Class}\" is no TLM road class (10m Strasse, 8m Strasse, 6m Strasse, 4m Strasse, 3m Strasse, 2m Weg, Autobahn, Einfahrt, Ausfahrt, Verbindung, ...)");

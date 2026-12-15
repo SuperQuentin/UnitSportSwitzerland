@@ -7,6 +7,38 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Held faces and their head effects ([#2168](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2168), PR [#2172](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2172))
+
+A windowed client, Cartoon (then `/style ps1`), on foot, third person; for the last two a second client.
+- [ ] Hold B, page with the mouse wheel past the four emote pages → five "Faces" pages (ring dots), each slot that expression on a big-eyed face in your skin and eye colour, blinking now and then; the names readable
+- [ ] Pick a dance, then a face on a Faces page → the dance goes on, the face changes, its effect shows over the head (e.g. Proud: sparkles); opening the wheel again lands on that Faces page; after about 6 s it eases back to no face by itself (the effect fading with it), still dancing; picking it again restarts it; "No face" (top of the first) clears it at once
+- [ ] Same with a pad: D-pad up held, D-pad left / right pages, right stick aims, let go → as with the mouse; from the quick menu (latched) A picks a face
+- [ ] In VR: hold the right stick up, aim with the right hand, page → a face is held; in one's own eye view nothing floats over the head, a second player sees the effect
+- [ ] A second client looks at you from 5, 15 and 35 m while you hold Shocked, In love, Sleepy → the face and its effect read at 5 m, are still recognisable at 15 m, and are gone past 30 m; nothing in the way of the name tag
+- [ ] Get hit (a snowball) and knocked out while holding a face → the grimace for a moment, the crossed eyes and stars while down, then the held face again
+
+## Fursuit builder ([#2179](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2179), [#2178](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2178))
+
+Character menu (P on foot, or Character on the title), Fursuit tab; headless checks saw the replication and the page's screenshots, not the hands-on feel.
+- [ ] Pad: D-pad reaches every row, tabs included, down to Share; left/right on a slider steps it; A opens a dropdown, B closes it; the focus outline is always visible and the page scrolls to follow it. Add a paint layer, move it up and down, remove it, all by pad.
+- [ ] Sliders by mouse: drag a colour or tune slider → the preview recolours or stays put while dragging, and the figure in the world changes only on release; no hitch on a tune slider.
+- [ ] VR menu panel: the laser reaches every control; are the HSV sliders, swatches (26 px) and layer buttons big enough to hit? A slider drag works with the ray.
+- [ ] Copy → paste into a chat or file and back with Paste → the same suit; a junk clipboard says "That is not a suit code" and changes nothing. Typing a code in the field and Enter loads it.
+- [ ] Save as a name, restart the game → it is in the list; Load puts it on; Delete asks first. Damage `user://fursuits.json` by hand → the menu opens, the list is empty and `fursuits.json.bak` is there.
+- [ ] Online with two players: wear a suit, the other sees it (also on a bike or a seat); change a colour → they see it within a moment; Wear suit off → plain figure.
+- [ ] Bots (`/bot add` a dozen) → about one in ten wears a suit.
+- [ ] Phone out in a suit with a big head and ears (third person and first person; folded, then open) → the phone is not hidden by your own head (the paws are off the hands, see the next lines). Try the Toonie dog and a tall-eared suit.
+- [ ] Phone out in a suit (folded, open, tapping the screen) → the paws come off in about a quarter of a second and hang below the wrists from a short strap, a little outside; your own bare hands hold the phone, no paw through it. Put it away → the paws swing back on, no bare finger showing out of a closed paw. Judge how the hanging paw looks and moves (it does not swing on its own), in third and first person, and on a friend's suit online (their paws come off when their phone is out). VR hands are not covered: the owner's VR phone is in the real hand.
+- [ ] Camera app, Selfie in a suit → a telescoping stick comes out of your hand, slides out segment by segment (about half a second) while the phone travels to its tip, which looks back at you; the selfie shows the whole head and ears, never the phone. Leave the selfie (F, Esc, put away) → the stick slides in and vanishes, the phone returns to the hand. A friend online sees the same stick on your suit. Say whether the stick's length and the lens distance feel right with the biggest heads, and how it looks from the side. A plain (no suit) figure's selfie is unchanged.
+- [ ] Stand still in a suit (and look at a friend's suit online) → the tail sways slowly all the time, each suit a little differently; sit in a car, truck, bus, bike, moto, kart, chairlift, airliner seat → the tail is tucked up and short, never through the seat, door or floor.
+- [ ] A suit with big ears in a low car, a cockpit and under a bus roof → head and ears (seated they are about 20% shorter) clear the roof or canopy; none pokes out through it. Say which vehicles still poke.
+- [ ] Digitigrade suit in jeans, shorts, thigh-highs, knee socks, combat boots, cargo pants → the garment follows the bent leg, with no fur through it, side-on and from behind.
+- [ ] The Swiss presets (Bernese, St. Bernard, Alpine ibex, Chamois, Alpine marmot, Lynx, Golden eagle, Bern bear) in the Preset dropdown → each reads as its animal and is cute; the ibex horns are big and ridged, swept back, and do not poke through a hat.
+- [ ] Open the phone (any app but Camera) in a suit, mouse and desktop only → the lens swings round and down to a low angle looking up at the face, the head and eyes look down at the phone, both eyes show its screen reflected (text reads the right way round, bright, big), and the world stays visible behind (no black). Is the swing's feel right, its speed and ease, in and out? Is the reflection readable on your real screen at 1080p and 1440p, on a laptop?
+- [ ] In that view, the mouse: click Contacts, Map and a list row on the near eye's reflection (the eye on the left of the picture); scroll a list by dragging; a click outside the eye does nothing. Keyboard (arrows, Enter, Esc) and pad (D-pad, A, B) as without a suit. Does the cursor feel off against the warp near the eye's rim? Travel from the Map in a suit → the "Travelling" screen shows in the eyes, the jump runs once, the phone folds at the new place.
+- [ ] Others' view online: a friend in a suit opens the phone → you see a soft glint of the default wallpaper's colours in their eyes and nothing more; it fades when they fold it.
+- [ ] A selfie in a suit (Camera app, F) → the arm goes out straighter, the phone further, and the whole head with its ears (the Toonie dog, an ibex, a tall-eared suit) is in the selfie; without a suit it is as it was.
+
 ## Sidewalk clutter (PR [#2298](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2298), [#2297](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2297))
 
 In a window, Cartoon, summer day (`--date 2027-07-15 --time 11 --occasion none`):

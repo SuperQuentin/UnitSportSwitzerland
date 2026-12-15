@@ -17,10 +17,11 @@ public static class Radial
     /// <summary>
     /// Draws the ring on <paramref name="ci"/>: <paramref name="label"/> gives each sector's name,
     /// <paramref name="color"/> its text colour (the aimed one is lit behind it), <paramref name="sub"/> an
-    /// optional smaller line under the label.
+    /// optional smaller line under the label, <paramref name="labelDrop"/> how far down the label sits
+    /// from the sector's middle (room for an icon above it: the emote wheel's faces, #2168).
     /// </summary>
     public static void Draw(CanvasItem ci, Vector2 centre, float inner, float outer, int count, int highlight,
-        Func<int, string> label, Func<int, Color> color, Func<int, string?>? sub = null)
+        Func<int, string> label, Func<int, Color> color, Func<int, string?>? sub = null, float labelDrop = 0f)
     {
         float step = Mathf.Tau / count;
         var font = UiTheme.Font;
@@ -39,7 +40,7 @@ public static class Radial
             var at = centre + new Vector2(Mathf.Cos(am), Mathf.Sin(am)) * (inner + outer) * 0.5f;
             string name = label(i);
             string? below = sub?.Invoke(i);
-            var pos = at + new Vector2(-60f, below == null ? 5f : -2f);
+            var pos = at + new Vector2(-60f, (below == null ? 5f : -2f) + labelDrop);
             ci.DrawString(font, pos + new Vector2(1, 2), name, HorizontalAlignment.Center, 120, UiTheme.FontSmall, shadow);
             ci.DrawString(font, pos, name, HorizontalAlignment.Center, 120, UiTheme.FontSmall, color(i));
             if (below != null)

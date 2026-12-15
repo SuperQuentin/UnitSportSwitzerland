@@ -74,7 +74,7 @@ public sealed partial class EarthWorld
                 {
                     f.RoadCells = ChunkNode.ToArrayMeshes(ChunkNode.SplitByCell(roadData), roadMaterial, pattern);
                     if (paint != null) f.PaintCells = ChunkNode.ToArrayMeshes(ChunkNode.SplitByCell(paint), roadMaterial, pattern);
-                    f.Roads = new ArrayMesh();
+                    using (Core.RenderGate.Hold()) f.Roads = new ArrayMesh();   // #2274
                 }
                 else
                 {
