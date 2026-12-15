@@ -27,6 +27,9 @@ Pure on every peer: the doors are the ones from before `DoorWarden`, as for the 
   villages get a few. A mountain village gets a bench and a bin only. Hamlets and open country get nothing.
 - **Old towns.** A chain narrower than 7 m whose middle is `OldTown` is a lane and gets nothing. An old
   town's wider streets are treated as a centre's.
+- **Benches** (#2314) face the street with their back to the buildings, only where the kerb runs straight 2.4 m either
+  side (`SlotRequest.Straight`), and block a circle past each end so no cabinet, post box or bin stands within about a metre; `Clear` 0.5 keeps the
+  road tile's own props (pay machines, stop furniture) as far off. Decals (posters, slots, seams) sit 1 cm off their face (`--zfightcheck "Sidewalk clutter"`).
 - **Room.** A bench needs about a 2.8 m sidewalk (0.6 m out from the kerb, 1.2 m walkway left). A bike rack
   needs a 3 m one (0.8 m walkway). Small pieces fit on 2 m.
 

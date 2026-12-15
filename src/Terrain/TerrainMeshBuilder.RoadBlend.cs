@@ -39,6 +39,9 @@ public static partial class TerrainMeshBuilder
         return ground < lo ? lo : ground > hi ? hi : ground;
     }
 
+    /// <summary>The walked height of blend cell <paramref name="k"/> over <paramref name="ground"/>: the collision floor's (clearance 0).</summary>
+    internal static float WalkHeight(float ground, RoadBlend blend, int k) => BlendedHeight(ground, blend, k, 0.0);
+
     /// <summary>Applies a blend to a full-resolution height map in place.</summary>
     public static void ApplyRoadBlend(float[] map, RoadBlend blend, double clearance)
     {

@@ -140,7 +140,8 @@ public partial class OwnBodyCheck : Node3D
 
     private void Spawn()
     {
-        _player = new FootPlayer { Name = "Probe" };
+        // in a fursuit (#2178): its big head, ears, tufts and muzzle are the figure's own mesh, so they leave the eye with it
+        _player = new FootPlayer { Name = "Probe", FursuitCode = Avatar.Fursuits.Presets[^1].Suit.Encode() };
         AddChild(_player);
         _player.GlobalPosition = new Vector3(0, TestWorld.GroundY + 0.05f, 0);
         _player.DebugLaunch(_player.GlobalPosition, Vector3.Zero);
@@ -155,6 +156,7 @@ public partial class OwnBodyCheck : Node3D
         var body = p.GetNodeOrNull<MeshInstance3D>("Body");
         Check(body != null, "first person still builds the on-foot figure");
         if (body == null) return;
+        Check(body is Avatar.SkinnedFigure { Skin.Look.Palette.Fursuit: not null }, "the figure wears the fursuit: head, ears, tufts, muzzle and tail are its one mesh");
         Check(p.BodyFromEye && body.Layers == Avatar.OwnBody.Layer, $"the figure is on the own-body layer only (layers {body.Layers:X})");
         // Godot casts no shadow from a layer the camera culls: a shadow-only twin on the world's layer does
         Check(TwinCasts(body), "a shadow-only twin of the figure, on the world's layer, casts its shadow");

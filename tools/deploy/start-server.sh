@@ -15,7 +15,7 @@ export UNITSPORT_CHUNKS='@CHUNKS_DIR@'
 export UNITSPORT_UPDATER="$DIR/update-server.sh"
 export UNITSPORT_DEPLOY_DIR="$DIR"
 SESSION=unitsport
-# tmux takes a bare name as a prefix: "unitsport" would match unitsport-layouts, so every lookup is exact ("=")
+# tmux takes a bare name as a prefix: "unitsport" would match unitsport-layouts and unitsport-news, so every lookup is exact ("=")
 
 if [ "${1-}" = run ]; then
   while :; do
@@ -44,6 +44,8 @@ fi
 
 # the house layout service (#1186), its own session: started here so cron and every deploy bring it up too
 [ -x "$DIR/start-layouts.sh" ] && "$DIR/start-layouts.sh"
+# the news worker (#2347), its own session too
+[ -x "$DIR/start-news.sh" ] && "$DIR/start-news.sh"
 tmux has-session -t "=$SESSION" 2>/dev/null && { echo "already running (tmux attach -t $SESSION)"; exit 0; }
 # a fetch whose server was then stopped from outside (a deploy, a reboot): that start decides the build, not it
 rm -f "$DIR/pending-update" "$DIR/restart-requested"

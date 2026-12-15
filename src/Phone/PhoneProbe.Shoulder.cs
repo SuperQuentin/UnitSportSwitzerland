@@ -163,4 +163,61 @@ public partial class PhoneProbe
         await Wait(0.9);
         Check(me.PhoneShoulder == 0f && me.PhoneViewShown && Mathf.Abs(cam.Fov - fov0) < 0.5f, $"folded again: the gameplay camera is back (fov {cam.Fov:F1}), the corner phone shown");
     }
+
+    /// <summary>
+    /// In a suit whose eyes take the reflection (#2178 with #1825): folded, the gameplay camera and the corner phone; open, the eyes view
+    /// replaces the shoulder view and the corner phone, the screen is held on the eye (the travel curtain counts it covered), the mouse maps
+    /// onto the reflection, and walking does not shake the eye on screen (the same 5 / 12 px as the shoulder view).
+    /// </summary>
+    private async Task EyesChecks(FootPlayer me, PhoneController phone)
+    {
+        if (phone.IsOut) { phone.PutAway(); for (int i = 0; i < 60 && phone.IsOut; i++) await Wait(0.1); }
+        await Wait(1.0);
+        var cam = me.CameraOrNull!;
+        float fov0 = cam.Fov;
+        var before = cam.GlobalTransform.Origin;
+        await Press(PlayerInput.Phone, 0.7);
+        Check(me.PhoneShoulder == 0f && me.PhoneViewShown && me.PhoneCover == 0f && Mathf.Abs(cam.Fov - fov0) < 0.01f && cam.GlobalTransform.Origin.DistanceTo(before) < 0.05f,
+            "suit, folded: the gameplay camera, the corner phone, no eyes view");
+        phone.Open(PhoneScreens.Page.Home);
+        await Wait(1.5);
+        phone.Screens.ShowPage(PhoneScreens.Page.Home);
+        await Wait(0.3);
+        Check(me.PhoneEyesWanted && me.PhoneCover >= 1f && me.PhoneBackdropShown >= 1f && me.PhoneBackdrop == 0f, $"suit, open: the eyes view holds ({me.PhoneCover:F2}), no black sheet");
+        Check(me.PhoneShoulder == 0f && !me.PhoneViewShown, "suit, open: neither the shoulder view nor the corner phone");
+        Check(Mathf.Abs(cam.Fov - 34f) < 1f, $"suit, open: the eye lens (fov {cam.Fov:F0})");
+        var view = GetViewport().GetVisibleRect().Size;
+        Vector2? EyeAt() => me.PhoneEyeCentre is { } c && !cam.IsPositionBehind(c) ? cam.UnprojectPosition(c) : null;
+        Check(EyeAt() is { } e && e.X > 0f && e.X < view.X && e.Y > 0f && e.Y < view.Y, $"suit, open: the eye is in the picture ({EyeAt()})");
+        Shot("phone_suit/open_home_standing.png");
+        // walking: the body goes on and the eye lens follows it without lag or shake
+        var from = me.GlobalPosition;
+        Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.W, PhysicalKeycode = Godot.Key.W, Pressed = true });
+        await Wait(0.5);
+        Shot("phone_suit/open_home_walking.png");
+        var centres = new List<Vector2>();
+        for (int i = 0; i < 90; i++)
+        {
+            // after the player's own process: the frame as drawn (at the start of a frame the body may have stepped and the lens not yet followed)
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            if (EyeAt() is { } at) centres.Add(at);
+        }
+        Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.W, PhysicalKeycode = Godot.Key.W, Pressed = false });
+        double sum = 0;
+        float worst = 0;
+        for (int i = 1; i + 1 < centres.Count; i++)
+        {
+            float d2 = (centres[i + 1] - 2f * centres[i] + centres[i - 1]).Length();
+            sum += d2 * d2;
+            worst = Mathf.Max(worst, d2);
+        }
+        double rms = Math.Sqrt(sum / Math.Max(1, centres.Count - 2));
+        Log($"suit eyes: walking, the eye's centre moves by {rms:F2} px rms (worst {worst:F2} px) frame to frame");
+        Check(centres.Count > 80 && me.GlobalPosition.DistanceTo(from) > 1f, $"suit, open: the body walks ({me.GlobalPosition.DistanceTo(from):F1} m) and the eye stays in the picture");
+        Check(rms < 5.0 && worst < 12f, $"suit, open: and the eye does not shake ({rms:F2} px rms, worst {worst:F1} px)");
+        await Wait(0.4);
+        await Key(Godot.Key.Escape, 0.1);
+        await Wait(1.2);
+        Check(me.PhoneCover == 0f && me.PhoneViewShown && Mathf.Abs(cam.Fov - fov0) < 0.5f, $"suit, folded again: the gameplay camera is back (fov {cam.Fov:F1}), the corner phone shown");
+    }
 }

@@ -15,6 +15,18 @@ public enum DressKind : byte
     FacadeFlag,
     /// <summary>A freestanding flagpole with a banner hanging from its arm (#2278): a bridge's parapet, a village square.</summary>
     Flagpole,
+    /// <summary>
+    /// A mountain village's stepped footpath (#2283): stone steps up one stretch of a steep path, along the piece's +X (uphill),
+    /// <see cref="DressItem.Y"/> its foot; <see cref="DressItem.Variant"/> the rise in centimetres and the width in centimetres
+    /// &lt;&lt; 12 (<see cref="VillagePlan.StepsVariant"/>). Not collided: the path's ramp under them is.
+    /// </summary>
+    Steps,
+    /// <summary>
+    /// A dry-stone wall at a steep lane's edge (#2283): a parapet over the drop on the downhill side, or the face of the slope
+    /// on the uphill side. <see cref="DressItem.Y"/> its foot, <see cref="DressItem.Variant"/> its height in centimetres; +Z faces
+    /// the lane.
+    /// </summary>
+    RetainingWall,
 }
 
 /// <summary>
@@ -89,6 +101,32 @@ public static partial class VillagePlan
     private const int SaltFront = 1, SaltPatch = 2, SaltTree = 3, SaltLaundry = 4, SaltWood = 5, SaltBench = 6, SaltFlag = 7, SaltBale = 8,
         SaltFlagKind = 9, SaltVariant = 10, SaltTractor = 11;
 
+    /// <summary>A mountain village's footpath gets steps where a stretch of it climbs this steeply or more (rise over run).</summary>
+    public const float StepsGrade = 0.15f;
+
+    /// <summary>A lane's edge gets a dry-stone wall where the ground beside it falls or rises this much (metres).</summary>
+    public const float WallDrop = 1.0f;
+
+    /// <summary>A downhill wall's parapet over the lane, and the most an uphill wall stands, metres.</summary>
+    public const float Parapet = 0.5f, WallMax = 2.5f;
+
+    /// <summary>
+    /// A mountain alley's wall keeps its centreline this far (metres) from every street's and footpath's edge, its own lane's
+    /// included (it stands 0.3 m out); shorter clear runs than <see cref="WallMin"/> get none.
+    /// </summary>
+    public const float WallClear = 0.28f, WallMin = 1.5f;
+
+    /// <summary>
+    /// A <see cref="DressKind.RetainingWall"/> item's variant: its height (cm, low 12 bits) and its rise along its +X over its
+    /// whole length (cm, signed, offset by 2048, the next 12 bits): it follows the lane's grade.
+    /// </summary>
+    public static int WallVariant(float height, float rise) =>
+        Math.Clamp((int)MathF.Round(height * 100f), 0, 4095) | Math.Clamp((int)MathF.Round(rise * 100f) + 2048, 0, 4095) << 12;
+
+    /// <summary>A <see cref="DressKind.Steps"/> item's variant: the rise and width, centimetres.</summary>
+    public static int StepsVariant(float rise, float width) =>
+        Math.Clamp((int)MathF.Round(rise * 100f), 0, 4095) | Math.Clamp((int)MathF.Round(width * 100f), 0, 1023) << 12;
+
     /// <summary>The share of farm buildings with a tractor parked in front of the door, and how far out (its middle) it stands.</summary>
     public const float TractorShare = 0.55f, TractorOut = 7f;
 
@@ -152,6 +190,8 @@ public static partial class VillagePlan
                 case BuildingKind.Sacral: ctx.Square(i, fp); break;
             }
         }
+        // a mountain village's steep alleys (#2283): steps up its footpaths, dry-stone walls along its lanes
+        if (input.Region == DressRegion.Mountain && !input.FarmsOnly && input.Roads != null) ctx.Alleys(map);
         if (!input.FarmsOnly && input.Overhead)
         {
             ctx.Town();
@@ -192,11 +232,19 @@ public static partial class VillagePlan
     {
         DressRegion.Jura => u < 0.45f ? DressKind.StoneWall : u < 0.70f ? DressKind.Hedge : u < 0.88f ? DressKind.PicketFence : null,
         DressRegion.Valais => u < 0.40f ? DressKind.StoneWall : u < 0.70f ? DressKind.RailFence : u < 0.85f ? DressKind.Hedge : null,
+        // a mountain village (#2283): larch rail fences and dry-stone walls, hardly a hedge
+        DressRegion.Mountain => u < 0.30f ? DressKind.StoneWall : u < 0.75f ? DressKind.RailFence : u < 0.80f ? DressKind.Hedge : null,
         _ => u < 0.38f ? DressKind.Hedge : u < 0.66f ? DressKind.PicketFence : u < 0.82f ? DressKind.WallFence : u < 0.90f ? DressKind.RailFence : null,
     };
 
-    /// <summary>The share of houses with a woodpile against a wall, by region (Valais burns more wood).</summary>
-    public static float WoodShare(DressRegion region) => region switch { DressRegion.Valais => 0.6f, DressRegion.Jura => 0.45f, _ => 0.3f };
+    /// <summary>The share of houses with a woodpile against a wall, by region (Valais burns more wood, a mountain village most).</summary>
+    public static float WoodShare(DressRegion region) => region switch
+    {
+        DressRegion.Mountain => 0.75f, DressRegion.Valais => 0.6f, DressRegion.Jura => 0.45f, _ => 0.3f,
+    };
+
+    /// <summary>A woodpile's variant bit for a mountain village's stack (#2283): along the whole wall, up under the eave.</summary>
+    public const int WoodTall = 4;
 
     // ---- the plan's working state ----------------------------------------------------------------------------------------
 
@@ -274,7 +322,7 @@ public static partial class VillagePlan
             }
             int variant = (int)(H(i, SaltVariant) & 0xFF);
             // a wall's stone is the region's: grey rubble in the Valais, pale limestone elsewhere
-            if (k == DressKind.StoneWall) variant = (variant & ~1) | (input.Region == DressRegion.Valais ? 1 : 0);
+            if (k == DressKind.StoneWall) variant = (variant & ~1) | (input.Region is DressRegion.Valais or DressRegion.Mountain ? 1 : 0);
             bool fenced = false;
             foreach (int side in (ReadOnlySpan<int>)[-1, 1])
             {
@@ -376,13 +424,15 @@ public static partial class VillagePlan
             float hw = fp.Width * 0.5f, hd = fp.Depth * 0.5f;
             if (U(i, SaltWood) < WoodShare(input.Region))
             {
-                // a side wall: along the depth, its long side against the wall, its front out from it
+                // a side wall: along the depth, its long side against the wall, its front out from it; in a mountain
+                // village the winter's wood runs the wall's whole length, stacked up under the eave (#2283)
                 float side = (H(i, SaltWood) & 1) == 0 ? 1 : -1;
-                float len = Math.Clamp(fp.Depth - 1.5f, 1.5f, 4f);
-                var c = fp.Center + fp.AxisU * (side * (hw + 0.3f));
+                bool tall = input.Region == DressRegion.Mountain;
+                float len = tall ? Math.Clamp(fp.Depth - 0.8f, 1.5f, 7f) : Math.Clamp(fp.Depth - 1.5f, 1.5f, 4f);
+                var c = fp.Center + fp.AxisU * (side * (hw + (tall ? 0.35f : 0.3f)));
                 var o = fp.AxisU * side;
                 if (boxes.Near(c + o * 0.5f, 0.3f, i) < 0 && roads.Edge(c) > 1.5f && !float.IsNaN(G(c)))
-                    items.Add(new DressItem(DressKind.Woodpile, c, G(c), YawOf(o), len, (int)(H(i, SaltVariant) >> 16 & 3)));
+                    items.Add(new DressItem(DressKind.Woodpile, c, G(c), YawOf(o), len, (int)(H(i, SaltVariant) >> 16 & 3) | (tall ? WoodTall : 0)));
             }
             if (U(i, SaltBench) < BenchShare)
             {
@@ -400,8 +450,99 @@ public static partial class VillagePlan
             }
         }
 
+        /// <summary>
+        /// A mountain village's steep alleys (#2283): on every stretch of footpath inside the village that climbs
+        /// <see cref="StepsGrade"/> or more, stone steps; beside every lane, track or path stretch where the ground falls away
+        /// <see cref="WallDrop"/> or more, a parapet wall, and where it rises as much, a retaining wall. Stretches are the road
+        /// tile's own (draped, so short on a slope); bridges and tunnels have none.
+        /// </summary>
+        public void Alleys(SettlementMap map)
+        {
+            // every street and footpath: a wall stands clear of all of them, not only of its own stretch (a lane's wall ran
+            // across a footpath branching off it, and past a bend across the lane's next stretch)
+            var ways = new RoadReach(input.Roads, paths: true);
+            foreach (var s in input.Roads!.Segments)
+            {
+                if ((s.Flags & (RoadFlags.Tunnel | RoadFlags.Bridge)) != 0) continue;
+                bool path = s.Class == RoadClass.Path;
+                if (!path && s.Class is not (RoadClass.Lane or RoadClass.Minor or RoadClass.Track)) continue;
+                float half = Math.Max(s.Width, 1f) * 0.5f;
+                for (int k = 0; k + 1 < s.PointCount; k++)
+                {
+                    var a = new Vector3(s.Points[k * 3], s.Points[k * 3 + 1], s.Points[k * 3 + 2]);
+                    var b = new Vector3(s.Points[k * 3 + 3], s.Points[k * 3 + 4], s.Points[k * 3 + 5]);
+                    var flat = new Vector2(b.X - a.X, b.Z - a.Z);
+                    float len = flat.Length();
+                    if (len < 1f) continue;
+                    var dir = flat / len;
+                    var mid = new Vector2((a.X + b.X) * 0.5f, (a.Z + b.Z) * 0.5f);
+                    if (mid.X < 1 || mid.Y < 1 || mid.X > ChunkFormat.TileSizeM - 1 || mid.Y > ChunkFormat.TileSizeM - 1) continue;
+                    if (VillageSense.Of(map, mid) != Settlement.Village) continue;
+                    float y = (a.Y + b.Y) * 0.5f;
+                    if (path && Math.Abs(b.Y - a.Y) >= StepsGrade * len)
+                    {
+                        // uphill along +X: the piece's yaw turns +Z to the uphill direction's left
+                        var up = b.Y >= a.Y ? dir : -dir;
+                        items.Add(new DressItem(DressKind.Steps, mid, Math.Min(a.Y, b.Y), YawOf(new Vector2(-up.Y, up.X)), len,
+                            StepsVariant(Math.Abs(b.Y - a.Y), Math.Max(s.Width, 1f))));
+                    }
+                    if (len < 2f) continue;
+                    var n = new Vector2(-dir.Y, dir.X);
+                    foreach (float side in (ReadOnlySpan<float>)[-1f, 1f])
+                    {
+                        var o = n * side;
+                        var foot = mid + o * (half + 0.3f);
+                        if (boxes.Near(foot, 0.5f) >= 0) continue;
+                        float g = G(foot), below = G(mid + o * (half + 2.2f)), above = G(mid + o * (half + 1.6f));
+                        if (float.IsNaN(g) || float.IsNaN(below)) continue;
+                        // a drop: a parapet from the low ground to over the lane; a bank: its face from the lane up (its foot at the
+                        // lane's level, the drawn cut's slope behind it)
+                        float h, foot0;
+                        if (y - below >= WallDrop) { foot0 = g; h = y + Parapet - g; }
+                        else if (above - y >= WallDrop) { foot0 = Math.Min(g, y); h = Math.Min(above, y + WallMax) - foot0; }
+                        else continue;
+                        if (h < 0.4f) continue;
+                        // the wall's +X in plan (its +Z faces the lane, -o), and its rise along it: it climbs with the lane
+                        var x = new Vector2(-o.Y, o.X);
+                        float rise = x.Dot(dir) * (b.Y - a.Y);
+                        // clipped to the stretch of it clear of every other way: the longest clear run round the middle
+                        if (!ClearRun(ways, foot, x, len, out float lo, out float hi)) continue;
+                        float l = hi - lo, c = (lo + hi) * 0.5f;
+                        items.Add(new DressItem(DressKind.RetainingWall, foot + x * c, foot0 + rise * c / len, YawOf(-o), l,
+                            WallVariant(Math.Min(h, 4f), rise * l / len)));
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// The longest run of a wall's centreline (from <paramref name="foot"/> along <paramref name="x"/>, <paramref name="len"/>
+        /// long, as offsets from its middle) whose samples every 0.5 m or less lie <see cref="WallClear"/> or more from every way's
+        /// edge; false when it is shorter than <see cref="WallMin"/>.
+        /// </summary>
+        private static bool ClearRun(RoadReach ways, Vector2 foot, Vector2 x, float len, out float lo, out float hi)
+        {
+            lo = hi = 0f;
+            int n = Math.Max(1, (int)MathF.Ceiling(len / 0.5f));
+            float d = len / n, start = -len * 0.5f;
+            int runFrom = -1;
+            for (int i = 0; i <= n + 1; i++)
+            {
+                bool clear = i <= n && ways.Edge(foot + x * (start + i * d), carriageway: true) >= WallClear;
+                if (clear && runFrom < 0) runFrom = i;
+                if (clear || runFrom < 0) continue;
+                // the run ended at sample i - 1
+                float a = start + runFrom * d, b = start + (i - 1) * d;
+                if (b - a > hi - lo) { lo = a; hi = b; }
+                runFrom = -1;
+            }
+            return hi - lo >= WallMin;
+        }
+
         public void Farm(int i, Plot fp)
         {
+            // a mountain village's granaries (#2283) stand bare: no tractor, bales or woodpile round a Mazot
+            if (input.Region == DressRegion.Mountain && fp.Width * fp.Depth <= RegionalLooks.GranaryArea) return;
             var outward = new Vector2(fp.DoorOut.X, fp.DoorOut.Z);
             if (outward.LengthSquared() < 1e-4f) outward = -fp.AxisV;
             outward = outward.Normalized();
@@ -585,13 +726,14 @@ public static partial class VillagePlan
         private readonly List<(Vector2 A, Vector2 B, float Half, float Side)>?[] _cells = new List<(Vector2, Vector2, float, float)>?[N * N];
         public bool Empty { get; }
 
-        public RoadReach(RoadTile? roads)
+        /// <param name="paths">Footpaths too (a mountain alley's walls keep off them, #2283).</param>
+        public RoadReach(RoadTile? roads, bool paths = false)
         {
             Empty = true;
             if (roads == null) return;
             foreach (var s in roads.Segments)
             {
-                if (s.Class is not (RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp or RoadClass.Major or RoadClass.Road
+                if (!(paths && s.Class == RoadClass.Path) && s.Class is not (RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp or RoadClass.Major or RoadClass.Road
                     or RoadClass.Minor or RoadClass.Lane or RoadClass.Track or RoadClass.Link or RoadClass.Railway)) continue;
                 if ((s.Flags & (RoadFlags.Tunnel | RoadFlags.Bridge)) != 0) continue;
                 // the carriageway, and what lies beside it (pavement, verge, bike path): a frontage keeps clear of it all
