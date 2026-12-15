@@ -133,8 +133,13 @@ that no 2 m sidewalk leaves, and the class map's holes.
   - the bodies and lenses, with `StreetLights.LampMaterial()`: the style's Prop material, flicker 0,
     `glow_base` 2.2;
   - the pools, with `street_light_pool.gdshader`: additive, unshaded, no depth write, pulled 0.8 m
-    toward the eye against z-fighting. Brightness falls off as `1 - smoothstep(0, 1, r)`. Until #2340
-    that was squared, which left only the inner half of the radius readable at night in Cartoon.
+    toward the eye against z-fighting. A wide street's pool falls off as `1 - smoothstep(0, 1, r)`;
+    until #2340 that was squared, which left only the inner half of the radius readable in Cartoon.
+    A narrow street's pool (`StreetLight.Narrow`, #2389) keeps the squared falloff, at 0.65 of the radius
+    and 0.55 of the brightness (`StreetLights.NarrowPool`, `NarrowStrength`). Narrow means a lane or
+    footway under 7 m (`StreetLightPlan.NarrowWidth`, by the kerb slot's segment), an old town's cables
+    and arms, or any wall lamp. The mesh scales the radius and colour; the vertex alpha (0 narrow, 1 wide)
+    picks the falloff. One lamp used to flood a 4 m lane in Lutry, and Nyon's station footway, wall to wall.
 - **Night.** The lens parts carry vertex alpha 1. That alpha is the prop shader's lamp mask, so lenses
   stay dark by day and glow by `world_night · world_lamps` (out during the Morgestraich, like every
   street lamp).
