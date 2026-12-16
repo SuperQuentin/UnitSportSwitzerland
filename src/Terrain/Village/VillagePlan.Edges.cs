@@ -113,7 +113,7 @@ public static partial class VillagePlan
                     CoverLine(it.At, AlongOf(it.Yaw), it.Length + 0.6f);
 
             // the gaps: every door whose way out crosses a street's side, with its drive or path to the street
-            var gaps = new List<(Vector2 At, float Half, EdgeDoor Door)>();
+            var gaps = new List<(Vector2 At, float Half, EdgeDoor Door, bool Taken)>();
             foreach (var d in input.Doors)
             {
                 if (d.Width <= 0 || d.Out.LengthSquared() < 1e-4f) continue;
@@ -121,7 +121,7 @@ public static partial class VillagePlan
                 if (Trace(d.At, o, FenceToRoad) is not { } t || t < 0.5f) continue;
                 var at = d.At + o * t;
                 float half = (d.Vehicle ? YardGate : Gate) * 0.5f;
-                gaps.Add((at, half, d));
+                gaps.Add((at, half, d, Covered(at)));
                 // a drive from a garage's or a barn's door to the street's edge, unless the garage already has its own link (#558);
                 // a front door of a house or a block of flats gets a garden path
                 bool drive = d.Vehicle && !d.Linked;
@@ -159,10 +159,12 @@ public static partial class VillagePlan
                     if (len < EdgeStep) continue;
                     var dir = (b - a) / len;
                     var n = new Vector2(-dir.Y, dir.X);
+                    // a piece with no house or block near it (fields, woods) is skipped whole
+                    if (!boxes.AnyWithin((a + b) * 0.5f, len * 0.5f + off + EdgeOwnerReach, EdgedKind, input.Tile)) continue;
                     foreach (float side in (ReadOnlySpan<float>)[-1f, 1f])
                     {
                         var outward = n * side;
-                        int owner = -1;
+                        int owner = -1, looked = -1, lookedAt = -100;
                         float from = 0, to = 0;
                         int steps = (int)(len / EdgeStep);
                         for (int q = 0; q <= steps + 1; q++)
@@ -172,7 +174,13 @@ public static partial class VillagePlan
                             if (q <= steps)
                             {
                                 var p = a + dir * t + outward * off;
-                                who = EdgeOwner(p, outward, PlaceOf, InGap);
+                                if (Open(p, PlaceOf, InGap))
+                                {
+                                    // the plot's owner, looked up every OwnerEvery samples and after every break
+                                    if (q - lookedAt >= OwnerEvery || looked < 0) { looked = EdgeOwner(p, outward); lookedAt = q; }
+                                    who = looked;
+                                }
+                                else lookedAt = -100;
                             }
                             if (who == owner && who >= 0) { to = t; continue; }
                             if (owner >= 0 && to - from >= EdgeMinRun)
@@ -184,10 +192,10 @@ public static partial class VillagePlan
             }
 
             // gate posts where a run reaches a gap, and a letterbox by a house's gate
-            foreach (var (at, half, d) in gaps)
+            foreach (var (at, half, d, taken) in gaps)
             {
                 int owner = d.Building;
-                if (owner < 0 || owner >= input.Tile.Buildings.Count || Covered(at)) continue;
+                if (owner < 0 || owner >= input.Tile.Buildings.Count || taken) continue;
                 bool beside = false;
                 foreach (var e in runEnds)
                     if (e.DistanceSquaredTo(at) < (half + 0.9f) * (half + 0.9f)) { beside = true; break; }
@@ -208,18 +216,28 @@ public static partial class VillagePlan
             }
         }
 
+        /// <summary>Samples between two owner lookups along a street's side (the owner is carried between them).</summary>
+        private const int OwnerEvery = 4;
+
         /// <summary>
-        /// The plot a point on a street's side fronts (a house or a block of flats within <see cref="EdgeOwnerReach"/> on that side,
-        /// <paramref name="outward"/> from the street, the nearest main building's), or -1 where nothing is laid: a town, a gap, a
-        /// building or another street in the way, a taken stretch.
+        /// Whether a point on a street's side may take a plot edge at all, by the cheap tests: inside the tile, no town, clear of
+        /// buildings, other streets' edges (a junction, the inside of a bend, a parallel lane), gaps and what is already laid.
         /// </summary>
-        private int EdgeOwner(Vector2 p, Vector2 outward, Func<Vector2, Settlement> placeOf, Func<Vector2, bool> inGap)
+        private bool Open(Vector2 p, Func<Vector2, Settlement> placeOf, Func<Vector2, bool> inGap)
         {
-            if (p.X < 0.3f || p.Y < 0.3f || p.X > ChunkFormat.TileSizeM - 0.3f || p.Y > ChunkFormat.TileSizeM - 0.3f) return -1;
-            // another street's edge nearer than the fence's own (a junction, the inside of a bend, a parallel lane)
-            if (roads.Edge(p) < FenceToRoad - 0.3f) return -1;
-            if (placeOf(p) == Settlement.Town) return -1;
-            if (boxes.Near(p, BuildingClear) >= 0) return -1;
+            if (p.X < 0.3f || p.Y < 0.3f || p.X > ChunkFormat.TileSizeM - 0.3f || p.Y > ChunkFormat.TileSizeM - 0.3f) return false;
+            if (placeOf(p) == Settlement.Town) return false;
+            if (inGap(p) || Covered(p)) return false;
+            if (boxes.Near(p, BuildingClear) >= 0) return false;
+            return roads.Edge(p) >= FenceToRoad - 0.3f;
+        }
+
+        /// <summary>
+        /// The plot a point on a street's side fronts: a house or a block of flats within <see cref="EdgeOwnerReach"/> on that side,
+        /// <paramref name="outward"/> from the street (the nearest main building's), set back from it, with a frontage; or -1.
+        /// </summary>
+        private int EdgeOwner(Vector2 p, Vector2 outward)
+        {
             int owner = boxes.Owner(p, 40f);
             if (owner < 0 || !EdgedKind(input.Tile.Buildings[owner].Kind) || boxes.Distance(owner, p) > EdgeOwnerReach) return -1;
             if (FrontKind(input.Region, U(owner, SaltFront)) is null) return -1;
@@ -230,7 +248,6 @@ public static partial class VillagePlan
             if (to.Dot(outward) - boxes.Extent(owner, outward) < FrontMin) return -1;
             for (int k = 1; k <= 3; k++)
                 if (roads.Edge(p + to * (k * 0.25f)) < 0) return -1;
-            if (inGap(p) || Covered(p)) return -1;
             return owner;
         }
 

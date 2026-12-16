@@ -261,6 +261,9 @@ public sealed class VillageDressingTests
         var fences = items.Where(i => Fronts.Contains(i.Kind)).ToList();
         foreach (var (x, gap) in new[] { (363f, VillagePlan.YardGate), (420f, VillagePlan.Gate) })
             Assert.DoesNotContain(fences, f => Math.Abs(f.At.X - x) < gap * 0.5f + f.Length * 0.5f - 0.05f);
+        // gate posts at both gaps, square to the street
+        foreach (float x in (float[])[363f, 420f])
+            Assert.Contains(items, g => g.Kind == DressKind.GatePosts && Math.Abs(g.At.X - x) < 0.01f);
         // the drive runs from the garage to the street's edge; the front door's path likewise, narrower
         var drives = items.Where(i => i.Kind == DressKind.Drive).ToList();
         Assert.Contains(drives, d => Math.Abs(d.At.X - 363) < 0.01f && (d.Variant & 4095) == (int)(VillagePlan.DriveWidth * 100));

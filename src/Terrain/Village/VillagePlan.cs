@@ -733,6 +733,19 @@ public static partial class VillagePlan
             return best;
         }
 
+        /// <summary>Whether a building of a kind <paramref name="kind"/> accepts has its box within <paramref name="margin"/> of the point.</summary>
+        public bool AnyWithin(Vector2 p, float margin, Func<BuildingKind, bool> kind, BuildingTile tile)
+        {
+            int x0 = Math.Clamp((int)((p.X - margin) / Cell), 0, N - 1), x1 = Math.Clamp((int)((p.X + margin) / Cell), 0, N - 1);
+            int z0 = Math.Clamp((int)((p.Y - margin) / Cell), 0, N - 1), z1 = Math.Clamp((int)((p.Y + margin) / Cell), 0, N - 1);
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                    if (_cells[z * N + x] is { } list)
+                        foreach (int j in list)
+                            if (_hw[j] >= 0 && kind(tile.Buildings[j].Kind) && Distance(j, p) <= margin) return true;
+            return false;
+        }
+
         /// <summary>How far building <paramref name="i"/>'s box reaches from its middle along the plan direction <paramref name="dir"/> (a unit vector).</summary>
         public float Extent(int i, Vector2 dir)
         {
