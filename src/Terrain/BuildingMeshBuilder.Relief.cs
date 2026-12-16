@@ -71,7 +71,7 @@ public static partial class BuildingMeshBuilder
             var (p, q) = (p0, q0);
             var along = new Vector3(q.X - p.X, 0f, q.Z - p.Z);
             float len = along.Length();
-            if (len < CorniceMinEdge || Mathf.Abs(q.Y - p.Y) > 0.3f) continue;
+            if (len < 0.02f || Mathf.Abs(q.Y - p.Y) > 0.3f) continue;
             along /= len;
             var o = new Vector3(along.Z, 0f, -along.X);
             if (o.Dot(r - p) > 0f)
@@ -87,10 +87,39 @@ public static partial class BuildingMeshBuilder
         }
         if (open.Count == 0) return;
 
-        var starts = new Dictionary<(int, int), int>();
         static (int, int) Plan(Vector3 p) => ((int)MathF.Round(p.X * 20f), (int)MathF.Round(p.Z * 20f));
-        for (int i = 0; i < open.Count; i++) starts[Plan(open[i].P)] = i;
+        var starts = new Dictionary<(int, int), int>();
         var ends = new Dictionary<(int, int), int>();
+        // the TIN cuts a straight roof edge into many: a run of edges in line (and level) is one cornice
+        for (int i = 0; i < open.Count; i++) starts[Plan(open[i].P)] = i;
+        bool InLine(int i, int j) => open[i].Out.Dot(open[j].Out) > 0.9995f && Mathf.Abs(open[i].Q.Y - open[j].P.Y) < 0.05f;
+        var merged = new List<(Vector3 P, Vector3 Q, Vector3 Out)>(open.Count);
+        var follows = new bool[open.Count];
+        for (int i = 0; i < open.Count; i++)
+            if (starts.TryGetValue(Plan(open[i].Q), out int j) && j != i && InLine(i, j)) follows[j] = true;
+        var taken = new bool[open.Count];
+        for (int i = 0; i < open.Count; i++)
+        {
+            if (follows[i] || taken[i]) continue;
+            taken[i] = true;
+            var (p, q, o) = open[i];
+            int at = i;
+            while (starts.TryGetValue(Plan(open[at].Q), out int j) && !taken[j] && InLine(at, j))
+            {
+                taken[j] = true;
+                q = open[j].Q;
+                at = j;
+            }
+            merged.Add((p, q, o));
+        }
+        // a loop of edges all in line cannot close: what is left is a ring of runs
+        for (int i = 0; i < open.Count; i++)
+            if (!taken[i]) merged.Add(open[i]);
+        // a short run left alone (a notch, a step in the facade) takes none
+        open = merged.FindAll(e => new Vector2(e.Q.X - e.P.X, e.Q.Z - e.P.Z).Length() >= CorniceMinEdge);
+        if (open.Count == 0) return;
+        starts.Clear();
+        for (int i = 0; i < open.Count; i++) starts[Plan(open[i].P)] = i;
         for (int i = 0; i < open.Count; i++) ends[Plan(open[i].Q)] = i;
 
         var crown = new Color(Mathf.Min(wall.R * 1.15f + 0.06f, 1f), Mathf.Min(wall.G * 1.15f + 0.06f, 1f),
@@ -129,24 +158,13 @@ public static partial class BuildingMeshBuilder
         var pi0 = At(p, y0); var qi0 = At(q, y0); var pi1 = At(p, y1); var qi1 = At(q, y1);
         var po0 = At(p + mp * reach, y0); var qo0 = At(q + mq * reach, y0);
         var po1 = At(p + mp * reach, y1); var qo1 = At(q + mq * reach, y1);
-        CorniceQuad(sink, po0, qo0, qo1, po1, col);                     // front
-        CorniceQuad(sink, pi0, qi0, qo0, po0, col);                     // soffit
-        if (lid) CorniceQuad(sink, po1, qo1, qi1, pi1, col);            // top
-        if (capP) CorniceQuad(sink, pi0, po0, po1, pi1, col);
-        if (capQ) CorniceQuad(sink, qo0, qi0, qi1, qo1, col);
-    }
-
-    // a quad both ways round (the material culls back faces, and both ways no winding can be wrong), no facade
-    private static void CorniceQuad(FacadeSink sink, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col)
-    {
-        Span<Vector3> tri = stackalloc Vector3[] { a, b, c, a, c, d, a, c, b, a, d, c };
-        foreach (var p in tri)
-        {
-            sink.V.Add(p);
-            sink.C.Add(col);
-            sink.Uv.Add(new Vector2(0f, -1f));
-            sink.Uv2.Add(Vector2.Zero);
-            sink.Frames.Add(0f); sink.Frames.Add(0f); sink.Frames.Add(0f); sink.Frames.Add(0f);
-        }
+        var along = new Vector3(q.X - p.X, 0f, q.Z - p.Z).Normalized();
+        var o = new Vector3(along.Z, 0f, -along.X);
+        if (o.Dot(mp) < 0f) o = -o;
+        Face(sink, po0, qo0, qo1, po1, o, col, Plain);                  // front
+        Face(sink, pi0, qi0, qo0, po0, Vector3.Down, col, Plain);       // soffit
+        if (lid) Face(sink, po1, qo1, qi1, pi1, Vector3.Up, col, Plain); // top
+        if (capP) Face(sink, pi0, po0, po1, pi1, -along, col, Plain);
+        if (capQ) Face(sink, qo0, qi0, qi1, qo1, along, col, Plain);
     }
 }
