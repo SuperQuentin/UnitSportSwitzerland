@@ -80,6 +80,8 @@ public class NewsRemarkTests
     [InlineData("The avalanche danger near Bagnes is high, be careful.")]                  // changed up
     [InlineData("The avalanche danger near Bagnes is level 4, be careful.")]               // wrong level
     [InlineData("The avalanche danger near Bagnes is considerable, level 3 of 5, until 17:00.")] // clock time
+    [InlineData("The avalanche danger near Bagnes is just considerable, be careful.")]    // shrunk
+    [InlineData("The avalanche danger near Bagnes is still considerable, be careful.")]   // says it has been so before
     [InlineData("It is nice up in Bagnes, lots of snow.")]                                 // the danger is not there
     [InlineData("The avalanche danger near Chamonix is considerable, be careful.")]        // wrong place
     public void ADangerIsNeverMadeSmallerNorAWarningOver(string remark) =>

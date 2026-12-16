@@ -256,6 +256,8 @@ public static class FactChecker
         "big", "bigger", "very", "really", "incredibly", "high", "higher", "heavy", "torrential",
         // a feeling the figures do not give ("5 to 8 degrees" is not "warm"), and a hedge that changes a forecast
         "warm", "hot", "chilly", "cold", "freezing", "cool", "balmy", "sunny", "mostly", "plenty",
+        // "just moderate" shrinks it, "still" and "again" say it has been so before
+        "just", "only", "merely", "simply", "still", "again", "already", "anymore", "yet", "usual", "usually", "normally", "typical", "typically",
         // direction and trend
         "north", "south", "east", "west", "northern", "southern", "eastern", "western", "rising", "falling", "dropping", "climbing", "increasing", "decreasing",
         "warmer", "colder", "cooler", "hotter", "stronger", "weaker", "worse", "better", "earlier", "later",
