@@ -8,7 +8,11 @@ using UnitSport.World.Rail;
 namespace UnitSport.World;
 
 /// <summary>A trip a driver can take where its train stands (#76 T3): the line (index into <see cref="Traffic.TrainLines"/>), the trip's key, what the cab shows.</summary>
-public readonly record struct TrainServiceOffer(int Line, long Trip, string Number, string Destination, int Stop, string StopName, string Track, double DepartAt);
+public readonly record struct TrainServiceOffer(int Line, long Trip, string Number, string Destination, int Stop, string StopName, string Track, double DepartAt)
+{
+    /// <summary>A trip a relief card holds for this driver (#2394): listed first, past its departure too while the hold lasts.</summary>
+    public bool Relief { get; init; }
+}
 
 /// <summary>
 /// A taken trip's plan for its driver (#76 T3): the legs the line's mapped piece takes (each as its track piece's id and way, as
@@ -97,7 +101,26 @@ public partial class Traffic
                 }
             }
         }
-        into.Sort((a, b) => a.DepartAt.CompareTo(b.DepartAt));
+        // a trip a relief card holds for this peer (#2394): offered at the card's stop alone, first, until the hold lapses
+        // (the departure may have passed: the train waits for its holder through the grace, the late start rated)
+        foreach (var ((lineIndex, tripKey), hold) in TrainService.Reservations)
+        {
+            if (!TrainService.ReservedHere(lineIndex, tripKey)) continue;
+            foreach (var map in _trainSet.Maps)
+            {
+                int s = hold.From;
+                if (map.Index != lineIndex || s >= map.StopLane.Length || float.IsNaN(map.StopLane[s]) || map.LegAt(map.StopLane[s]) is not var (leg, arc)) continue;
+                var (e, fwd) = map.Legs[leg];
+                if (MathX.Flat(e.Sample(fwd ? arc : e.Length - arc).Pos - head).Length() > reach) continue;
+                var line = map.Line;
+                var run = new BusRun((int)(tripKey % 4096), tripKey / 4096);
+                into.Add(new TrainServiceOffer(lineIndex, tripKey, line.Number, line.Destination(run.Trip), s,
+                    s < line.StopNames.Length ? line.StopNames[s] : $"stop {s}", s < line.StopTracks.Length ? line.StopTracks[s] : "",
+                    line.Timetable.DepartAt(run, s)) { Relief = true });
+                break;
+            }
+        }
+        into.Sort((a, b) => a.Relief != b.Relief ? (a.Relief ? -1 : 1) : a.DepartAt.CompareTo(b.DepartAt));
     }
 
     /// <summary>

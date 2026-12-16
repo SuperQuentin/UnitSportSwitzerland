@@ -105,6 +105,13 @@ public partial class FootPlayer
             Announce("That service's route is not loaded here", false);
             return;
         }
+        // a relief card's trip (#2394) is handed back at the card's stop: the trip ends there
+        if (TrainService.ReservationOf(line, trip) is { } hold && hold.Until > plan.From && hold.Until < plan.Last)
+        {
+            int last = hold.Until;
+            while (last > plan.From && float.IsNaN(plan.Board[last])) last--;
+            if (last > plan.From) plan.Last = last;
+        }
         Service = new ServiceRun { Plan = plan, Next = plan.From, StoodAt = Traffic.BusClock(), DoorsOpened = false };
         path.SetFollow(plan.Follow);
         _lastSpeed = 0f;
@@ -119,7 +126,7 @@ public partial class FootPlayer
         var plan = run.Plan;
         var sheet = new ServiceSheet
         {
-            Line = plan.Number, Destination = plan.Destination, Trip = plan.Trip, Driver = Name, EndedAt = Traffic.BusClock(),
+            Line = plan.Number, Destination = plan.Destination, Trip = plan.Trip, LineIndex = plan.Line, Driver = Name, EndedAt = Traffic.BusClock(),
             Completed = completed, Stops = run.Rated,
         };
         LastSheet = sheet;

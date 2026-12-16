@@ -61,11 +61,19 @@ public partial class ErrandService : Node
     public override void _ExitTree()
     {
         if (Instance == this) Instance = null;
+        if (_drivenHooked) World.TrainService.Driven -= OnDriven;
     }
+
+    private bool _drivenHooked;
+
+    /// <summary>The timetable's clock (simulation s): the relief cards' departures are on it.</summary>
+    private static double SimNow => World.Traffic.BusClock();
 
     public override void _Ready()
     {
         Source = new PostkarteSource(() => GiverHost.Current, () => PoiCatalogueHost.Current, () => AdventureTravel.Instance?.Rules ?? TravelRules.Default, () => Today);
+        // the relief driver cards (#2394) read the train lines
+        Source.Relief = new World.ReliefTimetable();
         _adventure.Quests.AddSource(Source);
         _adventure.Provides("errands");
         if (Authority)
@@ -73,19 +81,22 @@ public partial class ErrandService : Node
             _adventure.RegisterReward("rep", GrantRep);
             _adventure.Events.Raised += OnEvent;
             _adventure.Loaded += peer => Sweep(peer);
+            World.TrainService.Driven += OnDriven;
+            _drivenHooked = true;
         }
         GD.Print($"[errands] {(_server ? "server" : _networked ? "client" : "offline")}: {GiverHost.Current.Count} givers");
     }
 
     // ---- what a client reads (no message: the same catalogues everywhere) -----------------------------------
 
-    /// <summary>Today's cards of a giver.</summary>
+    /// <summary>Today's cards of a giver, and a station master's relief card of the moment (#2394).</summary>
     public List<Offer> CardsOf(Giver giver)
     {
-        var cards = new List<Offer>(2);
+        var cards = new List<Offer>(3);
         var (ce, cn) = giver.Cell;
         foreach (var o in Source.Cell(Today, ce, cn))
             if (o.Giver.Id == giver.Id) cards.Add(o);
+        if (Source.ReliefCard(giver, Today, SimNow) is { } relief) cards.Add(relief);
         return cards;
     }
 
@@ -132,7 +143,22 @@ public partial class ErrandService : Node
         var errands = p.Get(ErrandsProgress.Section);
         if (errands.Roll(Today)) p.Touch(ErrandsProgress.Section);
         if (!errands.CanTake(Today)) return Refuse(peer, capText);
-        if (_adventure.StartGiven(peer, offer.Id, offer.Hash) is { } why) return Refuse(peer, why);
+        // a relief card (#2394) holds its trip for this player alone: one at a time, taken before it leaves
+        bool held = false;
+        if (offer.Trip is { } trip)
+        {
+            if (p.Get(QuestsProgress.Section).Active.Keys.Any(Relief.IsRelief)) return Refuse(peer, "You already have a train to drive.");
+            if (!Relief.StillTakeable(trip, SimNow)) return Refuse(peer, $"The {Relief.Service(trip)} is about to leave: too late to take it.");
+            if (World.TrainService.Instance is not { } trains) return Refuse(peer, "No train runs here.");
+            if (!trains.Reserve(peer, NameOf?.Invoke(peer) ?? $"#{peer}", offer.Id, trip.Line, trip.Trip, trip.From, trip.Until, Relief.HeldUntil(trip)))
+                return Refuse(peer, $"Someone else drives the {Relief.Service(trip)}.");
+            held = true;
+        }
+        if (_adventure.StartGiven(peer, offer.Id, offer.Hash) is { } why)
+        {
+            if (held) World.TrainService.Instance?.Unreserve(offer.Trip!.Line, offer.Trip.Trip, "the card was not given");
+            return Refuse(peer, why);
+        }
         errands.Taken.Add(offer.Id);
         p.Touch(ErrandsProgress.Section);
         if (offer.Cargo is { } cargo && offer.CargoCount > 0) _adventure.Grant(peer, new Item(cargo, offer.CargoCount), "errand:" + offer.Id);
@@ -159,6 +185,7 @@ public partial class ErrandService : Node
         if (!Authority) return "Not here.";
         if (!_adventure.Active(peer) || _adventure.Progress(peer) is not { } p) return Refuse(peer, "No adventuring now.");
         if (!Postkarte.IsCard(cardId) || !p.Get(QuestsProgress.Section).Active.ContainsKey(cardId)) return Refuse(peer, "That card is not running.");
+        if (Relief.IsRelief(cardId)) return Refuse(peer, "A train has one driver: that card is yours alone.");
         var party = TogetherService.Instance?.Party(peer);
         if (party == null || party.Count < 2) return Refuse(peer, "Join a party to share a card.");
         _shares[(peer, cardId)] = GameClock.Now;
@@ -181,6 +208,7 @@ public partial class ErrandService : Node
             || _adventure.Progress(fromPeer)?.Get(QuestsProgress.Section).Active.ContainsKey(cardId) != true)
             return Refuse(peer, "That card is not shared with you any more.");
         if (Source.Find(cardId) is not { } offer || !ErrandClock.Alive(offer.Day, Today)) return Refuse(peer, "That card has expired.");
+        if (offer.Trip != null) return Refuse(peer, "A train has one driver: that card is not shared.");
         return Take(peer, p, offer, "Three cards a day: that one would be a fourth.");
     }
 
@@ -219,9 +247,66 @@ public partial class ErrandService : Node
         switch (e)
         {
             case QuestCompleted done when Postkarte.IsCard(done.QuestId): CardDone(done.Peer, done.QuestId); break;
-            case QuestAbandoned gone when Postkarte.IsCard(gone.QuestId): TakeCargoBack(gone.Peer, gone.QuestId, gone.Step, gone.Count); break;
+            case QuestAbandoned gone when Postkarte.IsCard(gone.QuestId):
+                TakeCargoBack(gone.Peer, gone.QuestId, gone.Step, gone.Count);
+                ReleaseHold(gone.Peer, gone.QuestId, "the card was given up");
+                break;
         }
     }
+
+    // ---- relief driver cards (#2394) ----------------------------------------------------------------------------------
+
+    /// <summary>A relief card that ended: the trip it held is the AI's again (a substitute drives), unless its holder drives it now.</summary>
+    private static void ReleaseHold(long peer, string cardId, string why)
+    {
+        if (!Relief.TryParse(cardId, out _, out int line, out long trip, out _, out _, out _)) return;
+        if (World.TrainService.ReservationOf(line, trip) is { } hold && hold.Peer == peer && hold.Card == cardId)
+            World.TrainService.Instance?.Unreserve(line, trip, why);
+    }
+
+    /// <summary>
+    /// The server: a driven trip's sheet came (<see cref="World.TrainService.Driven"/>). A relief card running for that trip
+    /// pays its base times the score, if the trip reached the card's stop; then <see cref="TrainTripDriven"/> is raised, which
+    /// completes the card's step (an unfinished trip leaves the card to lapse, unpaid).
+    /// </summary>
+    private void OnDriven(long peer, int line, long trip, World.ServiceSheet sheet)
+    {
+        if (!_adventure.Active(peer) || _adventure.Progress(peer) is not { } p) return;
+        int score = sheet.Score;
+        foreach (string id in p.Get(QuestsProgress.Section).Active.Keys)
+        {
+            if (!Relief.TryParse(id, out _, out int l, out long t, out _, out _, out _) || l != line || t != trip) continue;
+            if (Source.Find(id) is not { } offer) break;
+            int chf = Relief.Pay(offer.Chf, score, sheet.Completed);
+            GD.Print($"[errands] {Short(p.Key)} drove {id}: {score} / 100{(sheet.Completed ? "" : ", ended early")}, CHF {chf}");
+            if (chf > 0) _adventure.Grant(peer, new Cash(chf), "relief:" + id);
+            Tell(peer, sheet.Completed ? $"Relief driver: {score} / 100, CHF {chf}" : "Relief driver: the trip ended early, unpaid");
+            break;
+        }
+        _adventure.Events.Raise(new TrainTripDriven(peer, p.Key, line, trip, score, sheet.Completed));
+    }
+
+    /// <summary>
+    /// The relief cards a peer runs whose hold is gone (the departure passed, the trip ended early, the holder left, a
+    /// restart): a substitute drives, and the card lapses unpaid.
+    /// </summary>
+    private void LapseRelief(long peer, QuestsProgress quests)
+    {
+        _lapsing.Clear();
+        foreach (string id in quests.Active.Keys)
+        {
+            if (!Relief.TryParse(id, out _, out int line, out long trip, out _, out _, out _)) continue;
+            if (World.TrainService.ReservationOf(line, trip) is { } hold && hold.Peer == peer && hold.Card == id) continue;
+            _lapsing.Add(id);
+        }
+        foreach (string id in _lapsing)
+        {
+            string service = Source.Find(id)?.Trip is { } t ? Relief.Service(t) : "train";
+            if (_adventure.Abandon(peer, id)) Tell(peer, $"The {service} went without you: a substitute drives it. The card lapsed.");
+        }
+    }
+
+    private readonly List<string> _lapsing = new();
 
     private void CardDone(long peer, string cardId)
     {
@@ -295,6 +380,8 @@ public partial class ErrandService : Node
         if (!_adventure.Active(peer) || _adventure.Progress(peer) is not { } p) return;
         int today = Today;
         var quests = p.Get(QuestsProgress.Section);
+        // a running relief card whose trip no longer waits for this player lapses (#2394)
+        if (World.TrainService.Instance != null) LapseRelief(peer, quests);
         // a running hiker card has its hiker (again after a restart or the hiker's own timeout)
         foreach (string key in quests.Active.Keys)
             if (Postkarte.IsCard(key) && Source.Find(key) is { Hiker: not null } held) HostHiker(held);
