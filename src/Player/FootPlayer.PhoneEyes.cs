@@ -702,7 +702,7 @@ public partial class FootPlayer
     private float PhoneBreath(float dt)
     {
         bool on = IsMultiplayerAuthority() && !Npc && !XR.XrSession.Active && PhoneState == PhoneOpenState && !Core.GameSettings.Current.ReduceMotion;
-        bool calm = PhoneTilt != Vector2.Zero || PhonePointTip != null;
+        bool calm = PhoneCursorOnScreen || PhoneTilt != Vector2.Zero || PhonePointTip != null;
         _breathAmp = Mathf.MoveToward(_breathAmp, on ? (calm ? BreathCalm : 1f) : 0f, dt / 0.6f);
         if (_breathAmp <= 0f) return 0f;
         float lift = _breathAmp * BreathMetres * 0.5f * (1f + Mathf.Sin((float)GameClock.Now * Mathf.Tau * BreathsPerMinute / 60f));

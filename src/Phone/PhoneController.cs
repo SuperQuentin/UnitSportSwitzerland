@@ -549,6 +549,7 @@ public partial class PhoneController : Node
         p.PhoneBackdrop = _cover >= 1f && !p.PhoneInEyes ? 1f : 0f;
         p.PhoneTilt = open && !FullView && _screens.Shown != PhoneScreens.Page.Camera && _cursorUv is { } c
             ? new Vector2(Mathf.Clamp(c.X * 2f - 1f, -1f, 1f), Mathf.Clamp(c.Y * 2f - 1f, -1f, 1f)) * 0.6f : Vector2.Zero;
+        p.PhoneCursorOnScreen = open && _cursorUv is { } cu && cu.X is > 0f and < 1f && cu.Y is > 0f and < 1f;
         StepFinger(p, dt);
 
         _screens.SetActive(true);
@@ -606,6 +607,7 @@ public partial class PhoneController : Node
         p.PhoneLook = p.PhoneCover = p.PhoneFold = p.PhoneBackdrop = p.PhoneCameraApp = 0f;
         p.PhoneShoulderWant = false;
         p.PhoneTilt = Vector2.Zero;
+        p.PhoneCursorOnScreen = false;
         p.PhonePointTip = null;
         p.PhonePointDir = null;
     }

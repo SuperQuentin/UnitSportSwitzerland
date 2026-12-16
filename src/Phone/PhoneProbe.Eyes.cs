@@ -185,14 +185,15 @@ public partial class PhoneProbe
         if (DisplayServer.GetName() != "headless" && me.PhoneEyeWindowOf(new Vector2(0.5f, 0.5f)) is { } mid)
         {
             var px = new List<Color>();
-            for (int i = 0; i < 200; i++)
+            for (int i = 0; i < 320; i++)
             {
                 px.Add(GetViewport().GetTexture().GetImage().GetPixelv(new Vector2I((int)mid.X, (int)mid.Y)));
                 await Wait(0.045);
             }
             var lum = px.Select(c => c.R * 0.3f + c.G * 0.6f + c.B * 0.1f).OrderBy(x => x).ToList();
             float median = lum[lum.Count / 2];
-            int shut = px.Count(c => Mathf.Abs(c.R * 0.3f + c.G * 0.6f + c.B * 0.1f - median) > 0.2f);
+            Log($"suit eye: the middle pixel's brightness ranges {lum[0]:F2} to {lum[^1]:F2}, median {median:F2}");
+            int shut = px.Count(c => Mathf.Abs(c.R * 0.3f + c.G * 0.6f + c.B * 0.1f - median) > 0.12f);
             Check(shut >= 1 && shut < px.Count / 3, $"suit eye: the eye blinks with the phone open and the lid covers the reflection ({shut} of {px.Count} frames differ)");
         }
         // breathing: the phone rises and sinks, the hand with it (no sliding in the hand)
@@ -211,6 +212,9 @@ public partial class PhoneProbe
             }
             return (hi - lo, slideHi - slideLo);
         }
+        // the cursor off the phone first (the click above left it on the screen)
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = new Vector2(4f, 4f), GlobalPosition = new Vector2(4f, 4f) });
+        await Wait(1.5);
         var free = await Sample(5.0);
         Log($"suit eye: breathing range {free.Range * 1000f:F1} mm, phone-to-hand distance varies {free.Slide * 1000f:F2} mm");
         Check(free.Range is > 0.0015f and < 0.008f, $"suit eye: the phone rises and sinks by a few millimetres ({free.Range * 1000f:F1} mm)");

@@ -39,6 +39,9 @@ public partial class FootPlayer
     /// <summary>−1..1 each way: the open phone leans a little toward the cursor (the owner's controller sets it).</summary>
     public Vector2 PhoneTilt { get; set; }
 
+    /// <summary>The cursor is on the open phone's screen (the eyes view too, where the finger is out of the picture): the hands breathe calmer (#2400).</summary>
+    public bool PhoneCursorOnScreen { get; set; }
+
     /// <summary>0..1: the owner's camera behind the raised phone, level, the camera app's view (linear; eased here).</summary>
     public float PhoneCameraApp { get; set; }
 
