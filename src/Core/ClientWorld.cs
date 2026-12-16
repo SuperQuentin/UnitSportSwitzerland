@@ -982,6 +982,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Npcs) && World.NpcWatch.FromArgs() is { } npcWatch) AddChild(npcWatch);
         if (_traffic != null && World.TrafficProbe.ParseArgs() is { Requested: true } tcheck)
         {
+            World.Traffic.NoteLeaders = true;   // (#2299) the contact line's note of the car ahead
             var tcam = new Camera3D { Name = "TrafficCam", Far = GameSettings.Current.CameraFar };
             AddChild(tcam);
             tcam.MakeCurrent();
