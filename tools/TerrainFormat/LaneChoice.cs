@@ -15,14 +15,20 @@ public static class LaneChoice
     public const float Change = 1.0f;
     /// <summary>A lane's place in the bias is worth this many queued cars.</summary>
     public const float BiasCars = 1.5f;
+    /// <summary>Each lane a car would have to cross to reach a lane is worth this many queued cars (#2381, the user: "lots of traffic
+    /// on the bridge caused by cars changing lanes randomly": a car took the emptiest lane wherever it was, so half of them crossed
+    /// over at every junction, twice on the parclo's bridge).</summary>
+    public const float StayCars = 3f;
 
     /// <summary>
     /// Of lanes side by side making the same move to the same exit (<paramref name="lanes"/>: each its offset, m right of the road's
     /// line, and the cars already queued for it), the one to take: the fewest queued, plus <see cref="BiasCars"/> per place away from
-    /// the side its next turn after the junction lies on (left: the leftmost, right: the rightmost; none or straight on: no bias); the
-    /// car's habit breaks a tie. Its index in <paramref name="lanes"/>.
+    /// the side its next turn after the junction lies on (left: the leftmost, right: the rightmost; none or straight on: no bias), plus
+    /// for a car going on straight (no next turn to a side), <see cref="StayCars"/> per lane between it and where it drives now
+    /// (<paramref name="current"/>, same frame; NaN: unknown);
+    /// the car's habit breaks a tie. Its index in <paramref name="lanes"/>.
     /// </summary>
-    public static int Pick(IReadOnlyList<(float Offset, int Queued)> lanes, SignalMoves nextTurn, uint habit)
+    public static int Pick(IReadOnlyList<(float Offset, int Queued)> lanes, SignalMoves nextTurn, uint habit, float current = float.NaN)
     {
         if (lanes.Count == 0) return -1;
         var order = Enumerable.Range(0, lanes.Count).OrderBy(i => lanes[i].Offset).ToList();
@@ -32,7 +38,10 @@ public static class LaneChoice
         {
             int i = order[rank];
             float bias = nextTurn == SignalMoves.Left ? rank : nextTurn == SignalMoves.Right ? order.Count - 1 - rank : 0;
-            float score = lanes[i].Queued + BiasCars * bias + ((habit >> (rank % 16)) & 1) * 0.01f;
+            // (only a car going on straight keeps its lane: one turning next moves over toward its side early, not at the next stop line)
+            float stay = float.IsNaN(current) || nextTurn is SignalMoves.Left or SignalMoves.Right
+                ? 0f : StayCars * MathF.Round(Math.Abs(lanes[i].Offset - current) / LaneWidth);
+            float score = lanes[i].Queued + BiasCars * bias + stay + ((habit >> (rank % 16)) & 1) * 0.01f;
             if (score < bestScore) (bestScore, best) = (score, i);
         }
         return best;
