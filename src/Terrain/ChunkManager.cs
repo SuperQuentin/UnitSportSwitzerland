@@ -243,9 +243,13 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
     {
         "chunk", "holes+cover", "surface", "collision", "road-read", "road-mesh",
         "trees", "water", "bldg-read", "bldg-mesh", "blend+tail",
+        // split out of road-mesh and bldg-mesh (#2405): the road stage's buildings read (settlement map, floor lift), the
+        // street lights' and clutter's plans, the village dressing
+        "road-places", "street", "village",
     };
     private const int StChunk = 0, StAux = 1, StSurface = 2, StCollision = 3, StRoadLoad = 4,
-        StRoadMesh = 5, StTrees = 6, StWater = 7, StBldgLoad = 8, StBldgMesh = 9, StTail = 10;
+        StRoadMesh = 5, StTrees = 6, StWater = 7, StBldgLoad = 8, StBldgMesh = 9, StTail = 10,
+        StRoadPlaces = 11, StStreet = 12, StVillage = 13;
 
     /// <summary>One finished tile build, for the session recorder.</summary>
     public readonly record struct BuildLog(TileId Id, int Stride, int Dist, double GroundMs,
@@ -2469,6 +2473,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     var places = roadTile != null && roadMaterial != null && roadTile.Segments.Count > 0
                         ? SettlementMap.For(await source.LoadBuildingsAsync(id, ct), id) : null;
                     ct.ThrowIfCancellationRequested();
+                    Lap(StRoadPlaces, stageMs, clock);
                     if (roadTile != null && roadMaterial != null
                         && RoadMeshBuilder.Build(roadTile, grid, detail, places: places) is { } roadData)
                     {
@@ -2615,6 +2620,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         // a door its plan has no doorway for is not drawn (#1766)
                         var rawDoors = Interiors.BuildingFootprint.ComputeDoors(bTile, doorRoads, grid.Stride == 1 ? grid : null, sites);
                         doors = Interiors.DoorWarden.Openable(bTile, rawDoors);
+                        Lap(StBldgMesh, stageMs, clock);
                         // the street lights (#2252) and trees (#2289): from the doors before the warden's filter and the tile's
                         // own trees, the same on every peer
                         var planTrees = treeList ?? await source.LoadTreesAsync(id, ct);
@@ -2642,6 +2648,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         }
                         // what the street's stationary people (#2318) stand by: the benches, the place's class, the stops
                         if (cells) streetLife = new StreetLife(StreetClutterPlan.For(doorRoads, bTile, rawDoors, planTrees), SettlementMap.For(bTile, id), doorRoads);
+                        Lap(StStreet, stageMs, clock);
                         // a tile beyond the cells' rings draws its boxes alone (#1216): its full mesh (overhangs, balconies)
                         // was built and thrown away until #2283
                         var farBoxes = !cells && boxes ? BuildingMeshBuilder.BuildProxies(bTile) : null;
@@ -2698,6 +2705,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     // a village's dressing (#2267): gardens, fences, woodpiles, farmyards, the church square's fountain, planned
                     // from the tile's own buildings, doors and roads, the same on every peer; drawn near, collided wherever
                     // collision is built (the server's round bots too)
+                    Lap(StBldgMesh, stageMs, clock);
                     bool villageMeshWanted = wantBuildings && pierMaterial != null && nearField;
                     if (bTile != null && (villageMeshWanted || wantCollision) && (doors ?? villageDoors) is { } dressDoors)
                     {
@@ -2712,7 +2720,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                                 siteFaces = siteFaces is { Length: > 0 } ? [.. siteFaces, .. village.Faces] : village.Faces;
                         }
                     }
-                    Lap(StBldgMesh, stageMs, clock);
+                    Lap(StVillage, stageMs, clock);
                 }
                 var pits = plannedPits ?? cachedPits;
 
