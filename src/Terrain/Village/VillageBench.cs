@@ -43,8 +43,11 @@ public static class VillageBench
                     long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
                     var plan = VillageBuilder.Plan(id, tile, roads, grid, doors, out string? canton);
                     long t2 = System.Diagnostics.Stopwatch.GetTimestamp();
-                    var g = new VillagePieces.Geo();
+                    // as a client tile build draws it: the mesh, then the collision faces on their own (VillageBuilder.Build)
+                    var g = new VillagePieces.Geo { Collision = false };
+                    var faces = new VillagePieces.Geo { Mesh = false };
                     foreach (var it in plan) VillagePieces.Emit(g, it, canton);
+                    foreach (var it in plan) VillagePieces.Emit(faces, it, canton);
                     long t3 = System.Diagnostics.Stopwatch.GetTimestamp();
                     var mesh = BuildingMeshBuilder.Build(tile, doors, Styles.MeshDetail.High, grid, 1);
                     long t4 = System.Diagnostics.Stopwatch.GetTimestamp();
