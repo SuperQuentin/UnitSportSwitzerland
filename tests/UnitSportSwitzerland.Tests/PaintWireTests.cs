@@ -20,6 +20,28 @@ public class PaintWireTests
         (PaintKind)r.Next(8), r.Next(2) == 0 ? PaintTeam.A : PaintTeam.B);
 
     [Fact]
+    public void Splats_at_the_extreme_corners_of_the_range_round_trip_and_keep_their_seed()
+    {
+        var buf = new byte[PaintWire.SplatHeader + 8 * PaintWire.SplatSize];
+        var corners = new List<PackedSplat>();
+        foreach (int x in new[] { PaintPoint.MinX, PaintPoint.MaxX })
+            foreach (int y in new[] { PaintPoint.MinY, PaintPoint.MaxY })
+                foreach (int z in new[] { PaintPoint.MinZ, PaintPoint.MaxZ })
+                    corners.Add(new PackedSplat(x, y, z, PaintKind.Burst, PaintTeam.B));
+        int len = PaintWire.PackSplats(1, 0, corners.ToArray(), buf);
+        Assert.True(len > 0);
+        Assert.True(PaintWire.TrySplats(buf.AsSpan(0, len), out _, out _, out int n));
+        Assert.Equal(8, n);
+        for (int i = 0; i < n; i++)
+        {
+            Assert.Equal(corners[i], PaintWire.SplatAt(buf, i));
+            Assert.Equal(PaintWire.SeedOf(corners[i]), PaintWire.SeedOf(PaintWire.SplatAt(buf, i)));
+        }
+        Assert.Equal(new PaintPoint(PaintPoint.MinX, PaintPoint.MinY, PaintPoint.MinZ), PaintPoint.FromBits(new PaintPoint(PaintPoint.MinX, PaintPoint.MinY, PaintPoint.MinZ).Bits()));
+        Assert.Equal(new PaintPoint(PaintPoint.MaxX, PaintPoint.MaxY, PaintPoint.MaxZ), PaintPoint.FromBits(new PaintPoint(PaintPoint.MaxX, PaintPoint.MaxY, PaintPoint.MaxZ).Bits()));
+    }
+
+    [Fact]
     public void A_splat_is_five_bytes_and_round_trips_with_the_same_seed()
     {
         var r = Rng();

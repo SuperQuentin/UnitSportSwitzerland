@@ -39,7 +39,7 @@ public readonly record struct PaintPoint(int X, int Y, int Z)
 
     public Vector3 ToVector() => new(X * 0.01f, Y * 0.01f, Z * 0.01f);
 
-    internal ulong Bits() => (ulong)(X - MinX) | (ulong)(Y - MinY) << 13 | (ulong)(Z - MinZ) << 23;
+    internal ulong Bits() => (ulong)(uint)(X - MinX) | (ulong)(uint)(Y - MinY) << 13 | (ulong)(uint)(Z - MinZ) << 23;
 
     internal static PaintPoint FromBits(ulong v) => new((int)(v & 0x1FFF) + MinX, (int)((v >> 13) & 0x3FF) + MinY, (int)((v >> 23) & 0xFFF) + MinZ);
 }
@@ -127,7 +127,7 @@ public static class PaintWire
     /// <summary>The kind of a charged splash for a charge (0..1): the nearest of the four sizes.</summary>
     public static PaintKind ChargeKind(float charge) => (PaintKind)((int)PaintKind.Charge0 + (int)MathF.Round(PaintCharge.Power(charge) * 3f));
 
-    private static ulong PointBits(int x, int y, int z) => (ulong)(x - PaintPoint.MinX) | (ulong)(y - PaintPoint.MinY) << 13 | (ulong)(z - PaintPoint.MinZ) << 23;
+    private static ulong PointBits(int x, int y, int z) => (ulong)(uint)(x - PaintPoint.MinX) | (ulong)(uint)(y - PaintPoint.MinY) << 13 | (ulong)(uint)(z - PaintPoint.MinZ) << 23;
 
     /// <summary>The seed of a splat's outline: the murmur3 finaliser of its 40 bits, so it costs nothing on the wire.</summary>
     public static ushort SeedOf(in PackedSplat s)
