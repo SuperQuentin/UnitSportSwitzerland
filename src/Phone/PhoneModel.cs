@@ -113,7 +113,7 @@ public partial class PhoneModel : Node3D
     public override void _Ready()
     {
         Name = "Phone";
-        var body = HumanMeshBuilder.Material();
+        var body = _bodyKeyed ??= KeyedBody();
         AddChild(new MeshInstance3D { Name = "Back", Mesh = _backMesh ??= BackMesh(), MaterialOverride = body });
         _innerMat = ScreenMaterial();
         _innerMat.NextPass = EyeKeyPass();
@@ -178,6 +178,16 @@ public partial class PhoneModel : Node3D
     /// still covers it (the key is in the camera's depth). Only a camera whose cull mask has <see cref="Player.FootPlayer.EyeCamBit"/>
     /// draws it; every other pass discards.
     /// </summary>
+    private static Material? _bodyKeyed;
+
+    /// <summary>The phone's frame and back as they always look, with the eye key over them for the near eye camera: its whole body is key there, so the eye's analytic phone (screen and bezel) is the only edge.</summary>
+    private static Material KeyedBody()
+    {
+        var m = (Material)HumanMeshBuilder.Material().Duplicate();
+        m.NextPass = EyeKeyPass();
+        return m;
+    }
+
     private static ShaderMaterial EyeKeyPass() => _eyeKey ??= new ShaderMaterial
     {
         Shader = new Shader

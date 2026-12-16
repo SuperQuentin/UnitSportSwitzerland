@@ -438,7 +438,11 @@ vec4 face_phone_px(vec2 uv, vec2 code, vec3 ray, vec3 cam, float t) {
     vec2 wuv = vec2(0.5 + 0.5 * vw.x / zw * phone_eye_fit.x, 0.5 - 0.5 * vw.y / zw * phone_eye_fit.x);
     vec3 wcol = textureLod(phone_eye_world, clamp(wuv, 0.0, 1.0), 0.0).rgb;
     float wedge = max(max(abs(wuv.x * 2.0 - 1.0), abs(wuv.y * 2.0 - 1.0)), 1.0 - step(0.02, -vw.z));
-    wcol = mix(wcol, dw.y > 0.0 ? vec3(0.55, 0.72, 0.92) : vec3(0.36, 0.50, 0.26), smoothstep(0.9, 1.0, wedge));
+    // beyond the camera's field: the colour at its edge, at the same height (sky above, ground below), faded in so no step shows
+    float lat = max(length(vw.xz), 1e-3);
+    float kedge = sqrt(1.0 + 1.0 / (phone_eye_fit.x * phone_eye_fit.x));
+    vec2 euv = vec2(0.5 + 0.49 * (vw.x >= 0.0 ? 1.0 : -1.0), clamp(0.5 - 0.5 * (vw.y / lat) * phone_eye_fit.x * kedge, 0.0, 1.0));
+    wcol = mix(wcol, textureLod(phone_eye_world, euv, 0.0).rgb, smoothstep(0.85, 1.0, wedge));
     vec3 col = max(wcol, vec3(0.0));   // the cameras give linear light (no tone map yet): this surface is tone mapped once, like the direct view
     // the near layer (the own body and the phone), where the ray meets the phone's plane
     if (tp > 0.0) {

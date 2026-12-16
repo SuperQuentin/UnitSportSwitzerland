@@ -83,6 +83,16 @@ public partial class PhoneController : Node
     private double _vrTravelAsked;
     /// <summary>Folds and goes back in the pocket once closed (put away while open, or opened by a teleport).</summary>
     private bool _stowWhenFolded;
+    /// <summary>0..1 how black the phone trip has made the picture (checks).</summary>
+    public float TripBlack => _sheet?.Alpha ?? 0f;
+    /// <summary>The trip is in its In, Black or Out phase (checks).</summary>
+    public bool TripRunning => _trip != Trip.None;
+    private enum Trip { None, In, Black, Out }
+    private Trip _trip;
+    private bool _tripAway;
+    private double _tripT, _tripStart, _blackSince;
+    private PhoneTrip.Sheet? _sheet;
+    private string _tripLabel = "";
     private bool _shooting;
     private string _hintShown = "";
     /// <summary>The app last open this session (Home until one is): the second press opens on it (#1825).</summary>
@@ -180,6 +190,7 @@ public partial class PhoneController : Node
     {
         if (Instance == this) { Instance = null; HidesHud = false; HidesHint = false; }
         if (Teleporter.Curtain == Curtain) Teleporter.Curtain = null;
+        _trip = Trip.None;
         Teleporter.Arrived -= OnArrived;
         if (_invites != null) _invites.Arrived -= OnCall;
         UiFocus.Set(this, false);
@@ -187,6 +198,8 @@ public partial class PhoneController : Node
 
     public override void _Ready()
     {
+        _sheet = new PhoneTrip.Sheet();
+        AddChild(_sheet);
         AddChild(_screens);
         AddChild(_map);
         _map.TravelAsked += Travel;
@@ -464,6 +477,7 @@ public partial class PhoneController : Node
             if (_invites != null) _invites.Arrived += OnCall;
         }
         var p = _player();
+        StepTripBlack(dt);   // before any early return: the black never outlives its trip
         HoldBackToStow(dt);
         if (_stage != Stage.Pocket && (p == null || !CanUse(out _) && !_blocked()))
         {
@@ -868,6 +882,14 @@ public partial class PhoneController : Node
         _arrived = false;
         // it goes away again once there, as a call answered from the cover does
         _stowWhenFolded = true;
+        if (!XR.XrSession.Active)
+        {
+            _trip = Trip.In;
+            _tripT = 0;
+            _tripStart = RealClock.Now;
+            _tripLabel = where;
+            _tripAway = false;
+        }
         _screens.ShowTravel(where, XR.XrSession.Active ? "Bring the phone to your eyes" : "");
         Grip();
         if (_stage != Stage.Open)
@@ -886,6 +908,7 @@ public partial class PhoneController : Node
         _pendingJump = null;
         _travelSince = -1;
         _stowWhenFolded = false;
+        _trip = Trip.None;   // the black clears by itself
         _screens.ShowPage(PhoneScreens.Page.Home);
         Play(PhoneSounds.Tap);
     }
@@ -923,7 +946,8 @@ public partial class PhoneController : Node
             }
         }
         // touch: Home is already square on and black, so the curtain waits a moment for Cancel to be hit (9 mm) before the jump runs
-        else if (_pendingJump != null && _player() is { PhoneBackdropShown: >= 1f } && (!Platform.IsTouch || RealClock.Now - _travelSince > TouchCancelSeconds)) RunPendingJump();
+        // the jump runs once the picture is pitch black (the In phase), after the touch cancel delay
+        else if (_pendingJump != null && _player() is { PhoneBackdropShown: >= 1f } && (_trip == Trip.None || _sheet?.Alpha >= 1f) && (!Platform.IsTouch || RealClock.Now - _travelSince > TouchCancelSeconds)) { RunPendingJump(); if (_trip == Trip.In) { _trip = Trip.Black; _blackSince = RealClock.Now; } }
         if (_travelSince < 0 || _pendingJump != null) return;
         var p = _player();
         if (_arrived && _landedAt < 0 && p != null && p.IsOnFloor()) _landedAt = RealClock.Now;
@@ -932,8 +956,53 @@ public partial class PhoneController : Node
         GD.Print($"[phone] arrived ({RealClock.Now - _travelSince:F1} s)");
         _travelSince = -1;
         _screens.ShowPage(PhoneScreens.Page.Home);
+        // put away unseen, under the black; the view comes up out of it
         if (_stowWhenFolded) PutAway();
         else Fold();
+        _tripAway = true;   // the Out begins once the phone is really away (StepTripBlack)
+    }
+
+    /// <summary>
+    /// The black sheet of a phone trip (#2400): In fades it up (slow start), Black holds it (a progress line after a while), Out takes it away (slow end);
+    /// anything else clears it. It never stays: a trip that ends, is cancelled or fails, the player dying or leaving, or the hard time limit all clear it.
+    /// </summary>
+    private void StepTripBlack(float dt)
+    {
+        if (_sheet == null) return;
+        bool plain = Core.GameSettings.Current.ReduceMotion;   // a plain fade: no easing
+        float black = _sheet.Alpha;
+        var p = _player();
+        bool gone = p == null || p.Health <= 0f || !GodotObject.IsInstanceValid(p);
+        if (_trip != Trip.None && (gone || RealClock.Now - _tripStart > PhoneTrip.HardLimitSeconds || XR.XrSession.Active))
+        {
+            GD.Print("[phone] trip ended by safety: " + (gone ? "player gone or dead" : XR.XrSession.Active ? "headset" : "time limit"));
+            _trip = Trip.None;
+            _pendingJump = null;
+        }
+        string progress = "";
+        switch (_trip)
+        {
+            case Trip.In:
+                _tripT += dt;
+                float a = Mathf.Clamp((float)(_tripT / PhoneTrip.InSeconds), 0f, 1f);
+                black = plain ? a : a * a;
+                break;
+            case Trip.Black:
+                black = 1f;
+                if (_tripAway && _stage is Stage.Pocket or Stage.Folded) { _trip = Trip.Out; _tripT = 0; _tripAway = false; }
+                if (RealClock.Now - _blackSince > PhoneTrip.ProgressAfterSeconds) progress = $"Going to {_tripLabel}…";
+                break;
+            case Trip.Out:
+                _tripT += dt;
+                float b = Mathf.Clamp((float)(_tripT / PhoneTrip.OutSeconds), 0f, 1f);
+                black = plain ? 1f - b : (1f - b) * (1f - b);
+                if (b >= 1f) _trip = Trip.None;
+                break;
+            default:
+                black = Mathf.MoveToward(black, 0f, dt / PhoneTrip.ClearSeconds);
+                break;
+        }
+        _sheet.Set(black, progress);
     }
 
     // ------------------------------------------------------------------ input
