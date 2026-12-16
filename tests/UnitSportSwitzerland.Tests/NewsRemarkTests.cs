@@ -113,6 +113,21 @@ public class NewsRemarkTests
         Assert.Equal(NewsWriter.RemarkCount, Enumerable.Range(0, NewsWriter.RemarkCount).Select(i => NewsWriter.Casual(f, i)).Distinct().Count());
     }
 
+    [Theory]
+    [InlineData("low", 1)]
+    [InlineData("considerable", 3)]
+    public void AWrittenRemarkAboutADangerIsTheSameForEveryLevel(string word, int level)
+    {
+        var f = Slf() with { What = $"the avalanche danger is {word} (level {level} of 5)", Numbers = [level.ToString()] };
+        for (int i = 0; i < NewsWriter.RemarkCount; i++)
+        {
+            string r = NewsWriter.Casual(f, i);
+            Assert.True(FactChecker.CheckRemark(r, f).Ok, r);
+            // "take care" over a low danger makes it bigger than it is; "not to be taken lightly" over a moderate one too
+            Assert.DoesNotMatch("(?i)care|careful|light|serious|worry|safe", r);
+        }
+    }
+
     static NewsWriter.Ask Replies(params string?[] replies)
     {
         int i = 0;

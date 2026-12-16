@@ -139,7 +139,8 @@ public static class NewsWriter
         string cap = Upper(news);
         string[] frames = f.Kind switch
         {
-            NewsKind.Avalanche => [$"Heads up, {news}. Take care if you go up the mountain.", $"{cap}. Not something to take lightly.", $"They say {news}. Best to be careful."],
+            // the same words for every level: "take care" over a low danger would make it bigger than it is
+            NewsKind.Avalanche => [$"Heads up, {news}.", $"{cap}. Worth knowing if you go up the mountain.", $"They say {news}. Good to know before you head out."],
             NewsKind.Weather => [$"Looks like {news}.", $"I heard that {news}.", $"Apparently {news}."],
             NewsKind.Quake => [$"Did you hear? {cap}.", $"They say {news}.", $"{cap}, apparently."],
             NewsKind.Rail or NewsKind.Road => [$"Heads up, {news}.", $"I heard {news}. Check before you travel.", $"{cap}, apparently. Annoying."],
