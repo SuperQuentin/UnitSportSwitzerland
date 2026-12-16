@@ -2078,7 +2078,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// Of the paths side by side to one exit with one move (<paramref name="same"/>), the one a car takes (#1134, LaneChoice.Pick): the
     /// lane with the fewest cars already heading for it, biased to the side its next turn after the junction lies on.
     /// </summary>
-    private (LaneEdge, bool) PickLane(List<(LaneEdge Edge, bool Forward)> same, Vehicle? car)
+    private (LaneEdge, bool) PickLane(List<(LaneEdge Edge, bool Forward)> same, Vehicle? car, (LaneEdge Edge, bool Forward)? road = null)
     {
         if (same.Count == 1) return same[0];
         var lanes = new List<(float Offset, int Queued)>(same.Count);
@@ -2095,7 +2095,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             for (int k = at + 1; at >= 0 && k < way.Count; k++)
                 if (way[k].Item1.Path is { } p) { next = p.Move; break; }
         }
-        return same[LaneChoice.Pick(lanes, next, car?.Habit ?? 0u)];
+        // (where the car drives now, in the paths' frame: its lane off its usual line on the road leading in, #2381)
+        float current = car is not null && road is { } r ? car.Lane + Keep(car, r.Edge, r.Forward) : float.NaN;
+        return same[LaneChoice.Pick(lanes, next, car?.Habit ?? 0u, current)];
     }
 
     /// <summary>Green stands logged so far (#1134).</summary>
@@ -2684,7 +2686,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             // habit picks one, as LaneFor does, so they all carry cars, #1134)
             if (planned.Item1.Path is not { } p) return planned;
             var same = options.Where(o => o.Edge.Path!.Move == p.Move && o.Edge.KeyEnd == planned.Item1.KeyEnd).OrderBy(o => o.Edge.Path!.FromOffset).ToList();
-            return same.Count > 1 ? PickLane(same, car) : planned;
+            return same.Count > 1 ? PickLane(same, car, leg) : planned;
         }
         if (options.Count == 0)
         {
@@ -2713,7 +2715,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             float sum = exits.Sum(ExitWeight), at = (float)_rng.NextDouble() * sum;
             var exit = exits[^1];
             foreach (var g in exits) { at -= ExitWeight(g); if (at <= 0) { exit = g; break; } }
-            return PickLane(exit, car);
+            return PickLane(exit, car, leg);
         }
         float Weight((LaneEdge Edge, bool) o) =>
             Mathf.Abs((int)o.Edge.Class - (int)leg.Edge.Class) <= 1 ? 4f : 1f;

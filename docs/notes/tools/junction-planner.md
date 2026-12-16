@@ -208,7 +208,11 @@ off, `--junctions new` plans and reports without writing.
   edge with its pocket is the angled closing line, no rule of its own); a hatch under 1.5 x 20 m is no hatch (its centre-line
   side alone); bike lanes yellow dashed; Randlinien where the street has them, none beside a bike lane; stripes at 45 deg every
   2.5 m leaning with the traffic; arrows two per arriving car lane (5 m and 15 m on, 8 m in a short storage; no SSV arrow for
-  L+R or all three); a bike symbol at each bike lane's mouth end.
+  L+R or all three); a bike symbol at each bike lane's mouth end. A one-way approach (an exit ramp at its lights, #2381, "the
+  edge lines don't connect. and the dashed transition isn't needed"): no line between two car lanes while either still opens
+  (the lane line starts where both are whole), and its Randlinien start on the road's own (`StreetPaint.OwnInsets`, a ramp's
+  inside its shoulders) and ease over the nearest flare onto the transition's inset (`TransitionLine.OffsetTo`, written as a free
+  polyline).
 - **Written** behind `--junctions write` (`new` plans and reports only, keeping the comparison with the pocket layout):
   `TileRewriter.LayoutWrite`. Writable: a core whose checks pass, every arm a car road of the block, no internal street, every
   street a transition runs on in the block and at grade, the junction beyond a shared transition written too. The core is the
