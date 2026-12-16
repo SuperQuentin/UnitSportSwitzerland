@@ -97,15 +97,20 @@ public partial class FootPlayer
     /// <summary>The face mirror, for probes (null until a face was first picked in first person).</summary>
     public FaceMirror? FaceMirrorNode => _faceMirror is { } m && IsInstanceValid(m) ? m : null;
 
-    /// <summary>The head's frame in the world (its mount on the posed figure), the face mirror's camera's anchor.</summary>
-    public bool TryFaceHeadFrame(out Transform3D frame)
+    /// <summary>
+    /// The head's frame in the world (its mount on the posed figure), the face mirror's camera's anchor, and how far the figure's
+    /// mesh rises over that mount, m (a big fursuit head, ears or a hat make it more).
+    /// </summary>
+    public bool TryFaceHeadFrame(out Transform3D frame, out float rise)
     {
         if (_walker is { } w && w.IsInsideTree())
         {
             frame = w.GlobalTransform.Orthonormalized() * new Transform3D(Basis.Identity, _poseMounts.Head);
+            rise = w.Mesh is { } mesh ? mesh.GetAabb().End.Y - _poseMounts.Head.Y : 0.2f;
             return true;
         }
         frame = default;
+        rise = 0.2f;
         return false;
     }
 

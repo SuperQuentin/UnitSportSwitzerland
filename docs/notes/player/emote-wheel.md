@@ -43,6 +43,7 @@
   when it is up (`FootPlayer.TickHeldFace`, every frame, mounted too); the copies follow through the same
   replication, no new field. A new pick, the same face or another, restarts it; "No face" clears at once. Bots
   get the same through `SetHeldFace`. The head effects fade out over 0.5 s as the face eases back (`head-fx`).
+- **First person (#2495)**: a picked face slides a small mirror window up at the bottom left (`avatar/face-mirror`); gestures and dances do not.
 - **Checks**: `--emotecheck` (every emote builds, moves, differs, at 32 phases standing and walking);
   `--emotewheelcheck --world fixture [--view third]` drives the wheel with input events (windowed:
   `test_output/emotewheel_*.png`); `tools/emotenetcheck.sh` (two clients: the remote copy dances the

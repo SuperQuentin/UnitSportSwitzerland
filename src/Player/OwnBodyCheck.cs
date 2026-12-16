@@ -149,7 +149,7 @@ public partial class OwnBodyCheck : Node3D
     private void Spawn()
     {
         // in a fursuit (#2178): its big head, ears, tufts and muzzle are the figure's own mesh, so they leave the eye with it
-        _player = new FootPlayer { Name = "Probe", FursuitCode = Avatar.Fursuits.Presets[^1].Suit.Encode() };
+        _player = new FootPlayer { Name = "Probe", FursuitCode = CmdArgs.Has("--nosuit") ? "" : Avatar.Fursuits.Presets[^1].Suit.Encode() };
         AddChild(_player);
         _player.GlobalPosition = new Vector3(0, TestWorld.GroundY + 0.05f, 0);
         _player.DebugLaunch(_player.GlobalPosition, Vector3.Zero);
@@ -164,7 +164,7 @@ public partial class OwnBodyCheck : Node3D
         var body = p.GetNodeOrNull<MeshInstance3D>("Body");
         Check(body != null, "first person still builds the on-foot figure");
         if (body == null) return;
-        Check(body is Avatar.SkinnedFigure { Skin.Look.Palette.Fursuit: not null }, "the figure wears the fursuit: head, ears, tufts, muzzle and tail are its one mesh");
+        Check(CmdArgs.Has("--nosuit") || body is Avatar.SkinnedFigure { Skin.Look.Palette.Fursuit: not null }, "the figure wears the fursuit: head, ears, tufts, muzzle and tail are its one mesh");
         Check(p.BodyFromEye && body.Layers == Avatar.OwnBody.Layer, $"the figure is on the own-body layer only (layers {body.Layers:X})");
         // Godot casts no shadow from a layer the camera culls: a shadow-only twin on the world's layer does
         Check(TwinCasts(body), "a shadow-only twin of the figure, on the world's layer, casts its shadow");
@@ -234,13 +234,13 @@ public partial class OwnBodyCheck : Node3D
         for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
-    /// <summary>The whole screen into <c>face-mirror/</c> of the output dir, and the mirror's own picture beside it.</summary>
+    /// <summary>The whole screen into <c>--ownbodycheck,dir</c> dir, and the mirror's own picture beside it.</summary>
     private void MirrorShot(string name)
     {
         if (!_windowed) return;
-        Save(Picture(), $"face-mirror/{name}.png");
+        Save(Picture(), $"{name}.png");
         if (_player?.FaceMirrorNode?.Picture is { } port && port.GetTexture().GetImage() is { } image)
-            Save(image, $"face-mirror/{name}_view.png");
+            Save(image, $"{name}_view.png");
     }
 
     private async Task MirrorPhase()
@@ -254,6 +254,8 @@ public partial class OwnBodyCheck : Node3D
     private async Task MirrorChecks()
     {
         var p = _player!;
+        _mirror?.QueueFree();   // the glass of the earlier checks is not in the pictures
+        _mirror = null;
         Check(!p.FaceMirrorUp && p.FaceMirrorNode == null, "no face mirror before a face is picked: not even built");
         MirrorShot("1_rest");
 

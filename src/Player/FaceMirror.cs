@@ -18,14 +18,17 @@ namespace UnitSport.Player;
 public partial class FaceMirror : CanvasLayer
 {
     // the HUD's corner: left gutter 16 px as the chat; above the health and air bars (PlayerFeel: up to 44 px)
-    private const float PcWidth = 176f, PcHeight = 200f, PcLeft = 16f, PcBottom = 56f;
+    private const float PcWidth = 160f, PcHeight = 182f, PcLeft = 16f, PcBottom = 56f;
     /// <summary>The picture's pixels a display pixel has: the face's pixels stay clean under the rounded mask.</summary>
     private const float Supersample = 2f;
     // touch: above the floating stick's resting place (TouchLayout.StickHomeMm 20 mm up, 12 mm radius), 14 mm wide
     private const float TouchWidthMm = 14f, TouchBottomMm = 35f;
 
-    /// <summary>The camera's distance in front of the head, m, and its height over the head's mount.</summary>
-    private const float Distance = 1.05f, Rise = 0.16f, FovDegrees = 34f;
+    private const float FovDegrees = 30f;
+    /// <summary>The effects over the head reach this high over its mount and this far to a side, m (<c>head_fx.gdshader</c>), whatever the head's size.</summary>
+    private const float FxTop = 0.5f, FxSide = 0.34f;
+    /// <summary>How fast the view eases out to take in the effects and back in to the face.</summary>
+    private const float ZoomRate = 5f;
     private static readonly Color Backdrop = new(0.46f, 0.53f, 0.63f);
 
     private static Shader? _shader;
@@ -39,6 +42,7 @@ public partial class FaceMirror : CanvasLayer
     private Vector2 _home;
     private float _canvasHeight, _shownAt = -1f;
     private Vector2I _canvas;
+    private float _aspect = 0.88f, _fxMix;
 
     public FaceMirror(FootPlayer owner)
     {
@@ -93,8 +97,23 @@ public partial class FaceMirror : CanvasLayer
         // a HUD hidden for a shot or a photo draws nothing: nor does the picture render
         var mode = Visible && _frame.IsVisibleInTree() ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
         if (_port.RenderTargetUpdateMode != mode) _port.RenderTargetUpdateMode = mode;
-        if (_owner.TryFaceHeadFrame(out var head))
-            _camera.GlobalTransform = head * new Transform3D(new Basis(Vector3.Up, Mathf.Pi), new Vector3(0f, Rise, -Distance));
+        if (_owner.TryFaceHeadFrame(out var head, out float rise)) Aim(head, rise, (float)delta);
+    }
+
+    /// <summary>
+    /// The camera in front of the face, looking back at it: the head fills the window (its half height is how far the figure's
+    /// mesh rises over the head's mount: ears, a hat, a big fursuit head), and eases out to take in the effects over it while there are some.
+    /// </summary>
+    private void Aim(Transform3D head, float rise, float dt)
+    {
+        _fxMix = Mathf.Lerp(_fxMix, _owner.HeadFxShown != HeadFx.None ? 1f : 0f, MathX.Damp(ZoomRate, dt));
+        float half = Mathf.Clamp(rise, 0.12f, 0.8f);
+        float lo = -half * 1.15f;
+        float hi = Mathf.Lerp(half * 1.1f, Mathf.Max(half * 1.1f, FxTop), _fxMix);
+        float width = Mathf.Lerp(half * 2.6f, Mathf.Max(half * 2.6f, 2f * FxSide), _fxMix);
+        float height = Mathf.Max(hi - lo, width / _aspect);
+        float distance = height * 0.5f / Mathf.Tan(Mathf.DegToRad(FovDegrees) * 0.5f);
+        _camera!.GlobalTransform = head * new Transform3D(new Basis(Vector3.Up, Mathf.Pi), new Vector3(0f, (hi + lo) * 0.5f, -distance));
     }
 
     private void Away()
@@ -168,6 +187,8 @@ public partial class FaceMirror : CanvasLayer
             left = safe.Position.X + 2f * ppm;
             bottom = canvas.Y - safe.End.Y + TouchBottomMm * ppm;
         }
+        _aspect = w / h;
+        _aspect = w / h;
         _home = new Vector2(left, canvas.Y - bottom - h);
         _frame!.Size = new Vector2(w, h);
         _port!.Size = new Vector2I(Mathf.RoundToInt(w * Supersample), Mathf.RoundToInt(h * Supersample));

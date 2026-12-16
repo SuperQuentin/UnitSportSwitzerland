@@ -1,0 +1,46 @@
+# Face mirror: your own picked face in first person (#2495)
+
+- **What**: in first person you cannot see the face you pick on the emote wheel's Faces pages
+  (`FootPlayer.HeldFace`, `player/emote-wheel`). A small mirror window slides up from the bottom edge, at the bottom
+  left, showing your own figure's face live with the effects over its head (`head-fx`). Only the wheel's faces:
+  not gestures, not dances, not another peer's face. Local display only: nothing new on the network, nothing to
+  add for bots (`bots/bot-capability-map`: a bot has no screen).
+- **When** (`Player/FaceMirror`, a `CanvasLayer` child of the `FootPlayer`, built the first time a face is picked
+  in first person; timing in `Avatar/Face/FaceMirrorWindow`, plain C#, `FaceMirrorWindowTests`): up while the face is
+  held, lingers 2 s after `HeldFace` is back to 0, slides down in 0.3 s (up in 0.35 s, a smoothstep). It moves by
+  one linear slide value that only climbs or falls, so a new pick during the linger or the slide out brings it back
+  from where it is, with no jump. **Allowed** (`FootPlayer.FaceMirrorAllowed`): the local owner's figure is drawn
+  from its own eye (`BodyFromEye`), visible, not in VR. Anything else (third person, a ride or a cockpit where the
+  walker's figure is hidden, VR, the dedicated server) sends it away **at once**: an empty backdrop sliding down
+  would only show a window with nothing in it.
+- **Picture**: a `SubViewport` with `OwnWorld3D = false` (the player's world: no second world, no second render of it
+  but the figure), a `Camera3D` with `CullMask = OwnBody.Layer` only, `Far` 4 m and its own `Environment` (a plain
+  soft blue-grey backdrop, its own ambient so the face reads at night). `RenderTargetUpdateMode` is Always only while
+  the window is up and its layer is visible (a hidden HUD for a shot or a photo stops it), Disabled otherwise. The texture
+  is a `TextureRect` with `FlipH` (a mirror) and a small rounded-glass shader (rim, faint sheen). 2x supersampled.
+- **Camera**: in front of the head, looking back at it, anchored on the real head mount (`_poseMounts.Head`
+  on the posed figure, so crouching, sitting, the stride's bob follow; also swimming and climbing, whose mounts are
+  set). Framed from how far the figure's mesh rises over the mount (`Mesh.GetAabb`: big fursuit head, ears, a hat),
+  and it eases out (5/s) to take in the effects while there are some, back in when there are none. Nothing is allocated per
+  frame: one `Transform3D` for the camera and one for the window's position, set only when it changes.
+- **Gaze and effects**: while it is up the face's gaze target is the mirror's lens (`FaceMirror.LookTarget`), and the
+  head effects, hidden in the owner's eye view before, are shown and put on `OwnBody.Layer` (`HeadFxNode.DrawLayers`):
+  the eye's camera culls them (they never show in the first-person view), they cast no shadow (quads with shadows
+  off), the wall mirrors and cab mirrors, which draw that layer, show them with the figure. `FootPlayer.HeadFxShown`
+  is the effect drawn: in first person it is `None` unless the mirror is up (`EmoteWheelProbe` reads it that way).
+- **Where**: bottom left, 16 px from the edge, its bottom 56 px up (over the health and air bars of `PlayerFeel`,
+  which end 44 px up), 160 x 182 px. On `CanvasLayer` 3: **under** the health bars (4), the wheel (6), the inventory
+  (12), chat (15) and the touch controls (13), so it never covers one of them; a chat line scrolling by draws over
+  its corner for the few seconds it lives (the chat's feed is the one thing that shares this corner). Hidden HUD
+  (`HideHud` of the shots and the trailer hides every `CanvasLayer`) hides it and stops its picture.
+  **Touch**: above the floating stick's resting place (`TouchLayout.StickHome`: 20 mm up, 12 mm radius), 14 mm wide,
+  inside the safe area (`TouchControls.MeasureScreen`); the action keys of a left-handed layout sit at this corner
+  too and were not checked (`tests/TO-TEST-BY-HUMAN.md`). It ignores the mouse and every other input.
+- **VR**: not shown. A flat HUD is not appropriate in the headset (`ui/ux-guidelines` 2b: no head-locked UI), and
+  there is no HUD plane in `src/XR` to put it on that is trivially right (the wrist watch and menus are for
+  other things). `XrSession.Active` is not allowed, so the effects stay hidden from the headset as before.
+- **Not fixed**: head effects sit inside a big fursuit head (see `head-fx`, "Tall heads").
+- **Check**: `--ownbodycheck[,dir] --world flat [--nosuit]` (the player is in the last fursuit preset, `--nosuit` for
+  a plain figure; `--style ps1`, `--time 23`): the window's slide, linger, re-pick, hidden HUD, third person and a
+  ride, the cull masks and layers; in a window the pictures `1_rest`, `2_slide_in`, `3_up_<face>`, `4_slide_out`,
+  `5_gone` (each with `_view`, the picture alone) in `dir`.
