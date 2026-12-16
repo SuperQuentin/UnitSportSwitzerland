@@ -82,8 +82,40 @@ public static class FurconModels
     /// <summary>The flag's cloth: 1.5 m square under the cross arm.</summary>
     public static ArrayMesh FlagCloth() => Cloth(new Vector3(0.78f, 6.05f, 0), 1.5f);
 
-    /// <summary>The logo on the arch's banner, a hair in front of the board on each side.</summary>
-    public static ArrayMesh BannerLogo(float side) => Cloth(new Vector3(0, ArchHeight - 0.3f, side * 0.04f), 1.3f);
+    /// <summary>The logo's size and its distance left of the banner's middle (as seen from the front), m: the name takes the rest of the board.</summary>
+    public const float LogoSize = 1.2f, LogoOffset = 1.75f;
+
+    /// <summary>The name's middle on the banner, m right of the board's middle as seen from the face it is read on.</summary>
+    public const float NameOffset = 0.7f;
+
+    /// <summary>
+    /// The logo on one face of the banner, a hair in front of the board: <paramref name="side"/> +1 is the front (+Z, read with +X to the right), -1 the back,
+    /// where the logo moves to the other end (the viewer's left again) and its texture is turned so it does not read mirrored.
+    /// </summary>
+    public static ArrayMesh BannerLogo(float side)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        float h = LogoSize / 2, cx = -side * LogoOffset, top = ArchHeight - 0.35f, z = side * 0.04f;
+        void V(float x, float y, float u, float v)
+        {
+            st.SetNormal(new Vector3(0, 0, side));
+            st.SetUV(new Vector2(side > 0 ? u : 1 - u, v));
+            st.AddVertex(new Vector3(cx + x, top + y, z));
+        }
+        // front: a (-h, 0) b (h, 0) c (h, -size) d (-h, -size); counter-clockwise seen from +Z. The back's UVs run the other way
+        if (side > 0) { V(-h, 0, 0, 0); V(h, 0, 1, 0); V(h, -LogoSize, 1, 1); V(-h, 0, 0, 0); V(h, -LogoSize, 1, 1); V(-h, -LogoSize, 0, 1); }
+        else { V(h, 0, 1, 0); V(-h, 0, 0, 0); V(-h, -LogoSize, 0, 1); V(h, 0, 1, 0); V(-h, -LogoSize, 0, 1); V(h, -LogoSize, 1, 1); }
+        return st.Commit();
+    }
+
+    /// <summary>The event's name on the banner, read from <see cref="FurconBrand.Name"/>: one label a face, the back turned so it reads the right way round.</summary>
+    private static Label3D BannerName(float side) => new()
+    {
+        Name = side > 0 ? "NameFront" : "NameBack", Text = FurconBrand.Name, FontSize = 128, PixelSize = 0.0054f, Modulate = FurconBrand.DeepTeal,
+        OutlineSize = 8, OutlineModulate = FurconBrand.Cream, DoubleSided = false, Shaded = false, NoDepthTest = false,
+        Position = new Vector3(side * NameOffset, ArchHeight - 0.95f, side * 0.05f), Rotation = new Vector3(0, side > 0 ? 0 : Mathf.Pi, 0),
+    };
 
     /// <summary>The prop material the frames share (the style kit's, steady, fogged like the occasion props).</summary>
     public static ShaderMaterial FrameMaterial()
@@ -94,16 +126,18 @@ public static class FurconModels
         return m;
     }
 
-    /// <summary>The arch as one node: its frame and the logo on both faces of the banner.</summary>
+    /// <summary>The arch as one node: its frame, and on both faces of the banner the logo and the event's name.</summary>
     [Showcase("Furcon", "Banner arch")]
     public static Node3D BannerArch() => BannerArch(FrameMaterial());
 
     public static Node3D BannerArch(Material frame)
     {
         var n = new Node3D { Name = "FurconArch" };
-        n.AddChild(new MeshInstance3D { Name = "Frame", Mesh = ArchFrame(), MaterialOverride = frame });
+        n.AddChild(FurconStageModels.Mount("Frame", ArchFrame(), frame));   // Build() turns a scratch half way round: mounted, it reads as authored
         n.AddChild(new MeshInstance3D { Name = "LogoFront", Mesh = BannerLogo(1), MaterialOverride = FurconLogo.Material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         n.AddChild(new MeshInstance3D { Name = "LogoBack", Mesh = BannerLogo(-1), MaterialOverride = FurconLogo.Material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        n.AddChild(BannerName(1));
+        n.AddChild(BannerName(-1));
         return n;
     }
 
@@ -116,7 +150,7 @@ public static class FurconModels
     public static Node3D LogoFlag(Material frame)
     {
         var n = new Node3D { Name = "FurconFlag" };
-        n.AddChild(new MeshInstance3D { Name = "Pole", Mesh = _pole ??= FlagPole(), MaterialOverride = frame });
+        n.AddChild(FurconStageModels.Mount("Pole", _pole ??= FlagPole(), frame));   // mounted as authored: the arm is on +X, where the cloth hangs
         n.AddChild(new MeshInstance3D { Name = "Cloth", Mesh = _cloth ??= FlagCloth(), MaterialOverride = FurconLogo.Material });
         return n;
     }
@@ -183,8 +217,8 @@ public static class FurconModels
         s.Box(new Vector3(0, 0.02f, 0), new Vector3(0.36f, 0.04f, 0.36f), Teal);
         s.Tube(new Vector3(0, 0.04f, 0), new Vector3(0, 1.2f, 0), 0.025f, 0.025f, Pole, 6);
         s.Tube(new Vector3(0, 1.25f, 0.09f), new Vector3(0, 1.25f, 0.1f), 0.26f, 0.26f, Pole, 12);
-        n.AddChild(new MeshInstance3D { Name = "Stand", Mesh = s.Build(), MaterialOverride = m });
-        n.AddChild(new MeshInstance3D { Name = "Blades", Mesh = FanBlades(), MaterialOverride = m, Position = new Vector3(0, 1.25f, 0.04f) });
+        n.AddChild(FurconStageModels.Mount("Stand", s.Build(), m));
+        n.AddChild(FurconStageModels.Mount("Blades", FanBlades(), m, new Vector3(0, 1.25f, 0.04f)));
         return n;
     }
 

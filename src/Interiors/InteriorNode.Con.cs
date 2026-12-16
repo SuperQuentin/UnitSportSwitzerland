@@ -51,13 +51,13 @@ public partial class InteriorNode
             {
                 if (room.Type is not (RoomType.FurLounge or RoomType.ConDining)) continue;
                 float y = layout.FloorY(f);
-                // the ceiling corners hold webs, the tables a pumpkin each (every table of a lounge, every other one of the hall)
+                // the ceiling corners hold webs (a built scratch is turned half way round, so the web is turned back to spread into the room), the tables a pumpkin each (every table of a lounge, every other one of the hall)
                 float top = y + layout.StoreyHeight - 0.02f;
                 foreach (var (cx, cz, tx, tz) in new[] { (room.X0 + 0.06f, room.Z0 + 0.06f, 0f, 0f), (room.X1 - 0.06f, room.Z1 - 0.06f, Mathf.Pi, 0f) })
                     decor.AddChild(new MeshInstance3D
                     {
                         Name = "Cobweb", Mesh = _cobweb ??= FurconModels.Cobweb(), MaterialOverride = material,
-                        Transform = new Transform3D(new Basis(Vector3.Up, tx), new Vector3(cx, top, cz)),
+                        Transform = new Transform3D(new Basis(Vector3.Up, tx + Mathf.Pi), new Vector3(cx, top, cz)),
                     });
                 int n = 0;
                 foreach (var p in layout.Furniture)
