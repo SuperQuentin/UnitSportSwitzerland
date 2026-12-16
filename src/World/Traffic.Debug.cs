@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Godot;
 using UnitSport.Terrain.Format;
 
@@ -42,8 +43,41 @@ public partial class Traffic
     private const float LightsDrawn = 400f;
 
     private MeshInstance3D? _debugLines;
-    private ImmediateMesh? _debugMesh;
+    private ArrayMesh? _debugMesh;
+    private readonly LineBuffer _debugBuffer = new();
     private double _debugDue;
+
+    /// <summary>The ways' stretches drawn this rebuild (#2436): a car's stretch another car already drew is left out.</summary>
+    private readonly HashSet<long> _waysDrawn = [];
+    private readonly List<(LaneEdge Edge, bool Forward)> _wayLegs = [];
+    private int[] _wayStrips = new int[32];
+
+    /// <summary>A stretch of a car's way as drawn, its key (#2436): a hash of its ends to 5 cm and its colour.</summary>
+    private static long StretchKey(Vector3 a, Vector3 b, Color colour)
+    {
+        var (i, j) = ((Vector3I)(a * 20f).Round(), (Vector3I)(b * 20f).Round());
+        ulong h = 1469598103934665603UL;
+        foreach (int v in (ReadOnlySpan<int>)[i.X, i.Y, i.Z, j.X, j.Y, j.Z, (int)colour.ToRgba32()]) h = (h ^ (uint)v) * 1099511628211UL;
+        return (long)h;
+    }
+
+    /// <summary>A car's way's width (m).</summary>
+    private const float WayWidth = 0.6f;
+
+    /// <summary>Spacing of a way's points along each edge (m), on a grid from the edge's start in its travel direction.</summary>
+    private const float WayStep = 4f;
+
+    /// <summary>Legs taken past the drawn way's end, for <see cref="StripOn"/>'s look ahead to the next junction path.</summary>
+    private const int WayLegsPast = 8;
+
+    // what the debug drawing costs (#2436, --trafficcheck --drawpaths): CPU µs a rebuild, rebuilds, the most vertices, stretches shared
+    private double _drawUs, _drawMaxUs;
+    private int _draws, _drawVertices;
+    private long _waysShared, _waysOwn;
+
+    /// <summary>The debug drawing's cost since the start (#2436): mean and worst CPU µs a rebuild, rebuilds, most vertices, the share of the ways' stretches left out as drawn by another car.</summary>
+    public (double MeanUs, double MaxUs, int Draws, int Vertices, double Shared) DrawCost() =>
+        (_draws > 0 ? _drawUs / _draws : 0, _drawMaxUs, _draws, _drawVertices, _waysShared / (double)Math.Max(1, _waysShared + _waysOwn));
 
     /// <summary>
     /// How far above the road the lines lie (m): on it, drawn over everything (no depth test). Higher, the tilted camera showed
@@ -83,9 +117,10 @@ public partial class Traffic
         if ((_debugDue -= dt) > 0) return;
         // five times a second, every frame for the timing's trails and movers (moving at up to 11 m/s, the user)
         _debugDue = ShowMovers || ShowTrails ? 0 : 0.2;
+        long started = Core.CpuClock.Now();
         if (_debugLines is null)
         {
-            _debugMesh = new ImmediateMesh();
+            _debugMesh = new ArrayMesh();
             _debugLines = new MeshInstance3D
             {
                 Mesh = _debugMesh,
@@ -104,12 +139,15 @@ public partial class Traffic
         // its vertices are in this frame's world space: an origin shift moved this child of the container with the frame
         // it was drawn in (#185), so it is back at the identity for the new one (else every line drawn a shift away)
         _debugLines.Transform = Transform3D.Identity;
-        var mesh = _debugMesh!;
-        mesh.ClearSurfaces();
-        mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
+        // gathered into arrays and handed over in one call (#2436): an ImmediateMesh took two engine calls a vertex
+        var mesh = _debugBuffer;
+        mesh.Clear();
         int lines = 0;
         if (ShowPaths)
+        {
+            _waysDrawn.Clear();
             foreach (var car in _cars) lines += DrawWay(mesh, car);
+        }
         // the walkers', riders' and trams' ways and graphs (#1060)
         if ((ShowPaths || ShowModeGraphs) && Focus?.Invoke() is { } view) lines += DrawModes(mesh, view);
         if (ShowEndpoints || EndpointsHeld)
@@ -150,12 +188,67 @@ public partial class Traffic
             foreach (var site in _roads.Signals)
                 if (site.Lines.Count > 0 && new Vector2(site.Lines[0].Points[0].X - here.X, site.Lines[0].Points[0].Z - here.Z).Length() < LightsDrawn)
                     lines += ShowMovers ? DrawMovers(mesh, site) : DrawTrails(mesh, site);
-        if (lines == 0)
+        mesh.Commit(_debugMesh!);
+        double us = Core.CpuClock.Us(Core.CpuClock.Now() - started);
+        _drawUs += us;
+        _drawMaxUs = Math.Max(_drawMaxUs, us);
+        _draws++;
+        _drawVertices = Math.Max(_drawVertices, mesh.Count);
+    }
+
+    /// <summary>
+    /// Debug lines as triangles in plain arrays, reused from one rebuild to the next and handed to an <see cref="ArrayMesh"/> in
+    /// one call (#2436: an <see cref="ImmediateMesh"/> took two engine calls a vertex, half a million at 300 cars' ways).
+    /// </summary>
+    internal sealed class LineBuffer
+    {
+        private Vector3[] _vertices = new Vector3[6 * 1024];
+        private Color[] _colours = new Color[6 * 1024];
+        private readonly Godot.Collections.Array _arrays = [];
+
+        /// <summary>The vertices gathered.</summary>
+        public int Count { get; private set; }
+
+        public void Clear() => Count = 0;
+
+        /// <summary>Vertices all in one colour.</summary>
+        public void Add(ReadOnlySpan<Vector3> vertices, Color colour)
         {
-            // an empty surface is an error: one invisible line
-            Ribbon(mesh, Vector3.Zero, Vector3.Zero, Colors.Transparent, 0f);
+            while (Count + vertices.Length > _vertices.Length)
+            {
+                Array.Resize(ref _vertices, _vertices.Length * 2);
+                Array.Resize(ref _colours, _colours.Length * 2);
+            }
+            vertices.CopyTo(_vertices.AsSpan(Count));
+            _colours.AsSpan(Count, vertices.Length).Fill(colour);
+            Count += vertices.Length;
         }
-        mesh.SurfaceEnd();
+
+        /// <summary>The lines gathered become <paramref name="mesh"/>'s one surface (none when there are none).</summary>
+        public void Commit(ArrayMesh mesh)
+        {
+            mesh.ClearSurfaces();
+            if (Count == 0) return;
+            if (_arrays.Count == 0) _arrays.Resize((int)Mesh.ArrayType.Max);
+            _arrays[(int)Mesh.ArrayType.Vertex] = _vertices.AsSpan(0, Count).ToArray();
+            _arrays[(int)Mesh.ArrayType.Color] = _colours.AsSpan(0, Count).ToArray();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, _arrays);
+        }
+    }
+
+    /// <summary><see cref="Ribbon(ImmediateMesh, Vector3, Vector3, Color, float)"/> into a <see cref="LineBuffer"/>.</summary>
+    internal static void Ribbon(LineBuffer mesh, Vector3 a, Vector3 b, Color colour, float width)
+    {
+        var across = RibbonAcross(a, b, width);
+        mesh.Add([a - across, a + across, b + across, a - across, b + across, b - across], colour);
+    }
+
+    /// <summary>Half a ribbon's width across it on the ground; a post (straight up) across east-west.</summary>
+    private static Vector3 RibbonAcross(Vector3 a, Vector3 b, float width)
+    {
+        var d = b - a;
+        var across = new Vector3(-d.Z, 0f, d.X);
+        return across.LengthSquared() > 1e-6f ? across.Normalized() * (width * 0.5f) : new Vector3(width * 0.5f, 0f, 0f);
     }
 
     /// <summary>A flat band <paramref name="width"/> m wide from <paramref name="a"/> to <paramref name="b"/> (a line is a pixel from above), seen from both sides.</summary>
@@ -173,40 +266,129 @@ public partial class Traffic
         }
     }
 
-    private int DrawWay(ImmediateMesh mesh, Vehicle car)
+    /// <summary>
+    /// A car's way ahead, each stretch drawn once whatever number of cars drive it (#2436: a queue drew its lane once a car,
+    /// blended over itself), from its points as <see cref="SampleWay"/> last took them while it is on the same leg of the same way.
+    /// </summary>
+    private int DrawWay(LineBuffer mesh, Vehicle car)
     {
+        var way = car.Way ??= new WayDrawing();
+        var leg = car.Route.Legs[car.Route.Leg];
+        if (way.Leg != leg || !ReferenceEquals(way.Plan, car.Planned) || way.ToId != car.ToId || way.PlanCount != (car.Planned?.Count ?? 0)
+            || way.LastLeg != car.Route.Legs[^1] || way.Strip != car.Strip || way.Shift != _wayShifts)
+            SampleWay(car, way);
+        // (the points it has passed on its leg dropped)
+        while (way.First < way.Points.Count && way.Along[way.First] <= car.Route.Arc) way.First++;
+        if (way.First >= way.Points.Count) return 0;
+        var colour = way.Colour;
+        // from its front to its first point ahead its own, then each stretch's ribbon as sampled, unless another car drew it
+        Ribbon(mesh, car.Head + Vector3.Up * DrawLift, way.Points[way.First], colour, WayWidth);
+        int n = 1;
+        var quads = CollectionsMarshal.AsSpan(way.Quads);
+        for (int i = way.First + 1; i < way.Points.Count; i++)
+        {
+            if (_waysDrawn.Add(way.Keys[i]))
+            {
+                mesh.Add(quads.Slice(i * 6, 6), colour);
+                n++;
+                _waysOwn++;
+            }
+            else _waysShared++;
+        }
+        return n;
+    }
+
+    /// <summary>
+    /// A car's way as last sampled (#2436): kept while it drives the same leg of the same way (300 cars' ways sampled anew five
+    /// times a second cost 13 ms a rebuild), so it is a little short of <see cref="PathDrawn"/> by the end of a long leg.
+    /// </summary>
+    private sealed class WayDrawing
+    {
+        /// <summary>Its points ahead, lifted, in this frame's world space.</summary>
+        public readonly List<Vector3> Points = [];
+        /// <summary>Each point's arc along the leg it was sampled on, the car's then; past that leg <see cref="float.MaxValue"/>.</summary>
+        public readonly List<float> Along = [];
+        /// <summary>Each point's ribbon from the point before it (none for the first), six vertices a point.</summary>
+        public readonly List<Vector3> Quads = [];
+        /// <summary>Each point's stretch's <see cref="StretchKey"/>.</summary>
+        public readonly List<long> Keys = [];
+        public Color Colour;
+        /// <summary>The first point still ahead of the car.</summary>
+        public int First;
+        public (LaneEdge, bool) Leg, LastLeg;
+        public object? Plan;
+        public int PlanCount, Strip, Shift, ToId;
+    }
+
+    /// <summary>Origin shifts so far (#185): a way sampled before the last one is sampled again.</summary>
+    private int _wayShifts;
+
+    /// <summary>Samples a car's way ahead into <paramref name="way"/>, on a grid fixed along each edge so that cars on one lane share points.</summary>
+    private void SampleWay(Vehicle car, WayDrawing way)
+    {
+        way.Points.Clear();
+        way.Along.Clear();
+        way.Quads.Clear();
+        way.Keys.Clear();
+        way.ToId = car.ToId;
+        way.Colour = car.Planned is { Count: > 0 } && car.ToId > 0 ? DestinationColour(car.ToId) : new Color(0.7f, 0.7f, 0.7f, 0.8f);
+        way.First = 0;
+        way.Leg = car.Route.Legs[car.Route.Leg];
+        way.LastLeg = car.Route.Legs[^1];
+        way.Plan = car.Planned;
+        way.PlanCount = car.Planned?.Count ?? 0;
+        way.Strip = car.Strip;
+        way.Shift = _wayShifts;
         var up = Vector3.Up * DrawLift;
-        var colour = car.Planned is { Count: > 0 } way && car.ToId > 0 ? DestinationColour(car.ToId) : new Color(0.7f, 0.7f, 0.7f, 0.8f);
         // the legs from its own: its planned way to the destination, else the legs its route has planned ahead
-        var legs = new List<(LaneEdge Edge, bool Forward)>();
+        // (only as many as are drawn, and a few past them for the transition strips' look ahead, #2436: a planned way across a
+        // town is hundreds of legs, copied and given strips for every car on every rebuild)
+        var legs = _wayLegs;
+        legs.Clear();
         var current = car.Route.Legs[car.Route.Leg];
         int k = car.Planned?.IndexOf(current) ?? -1;
-        if (k >= 0) legs.AddRange(car.Planned!.Skip(k));
-        else legs.AddRange(car.Route.Legs.Skip(car.Route.Leg));
+        var source = k >= 0 ? car.Planned! : car.Route.Legs;
+        float reach = -car.Route.Arc;
+        int past = 0;
+        for (int j = k >= 0 ? k : car.Route.Leg; j < source.Count && past < WayLegsPast; j++)
+        {
+            legs.Add(source[j]);
+            reach += source[j].Item1.Length;
+            if (reach > PathDrawn) past++;
+        }
         // each leg's strip where a transition steers it, as FollowTransition and HandOver pick it: from the path ahead, else the path behind
-        var strips = new int[legs.Count];
+        if (_wayStrips.Length < legs.Count) _wayStrips = new int[Math.Max(legs.Count, _wayStrips.Length * 2)];
+        var strips = _wayStrips;
         for (int i = 0; i < legs.Count; i++) strips[i] = StripOn(legs, i, i == 0 ? car.Strip : -1);
-        int n = 0;
         float drawn = 0f;
-        var last = car.Head + up;
         for (int i = 0; i < legs.Count && drawn < PathDrawn; i++)
         {
             var (edge, forward) = legs[i];
             float from = i == 0 ? car.Route.Arc : 0f;
-            for (float s = from + 4f; s < edge.Length + 4f && drawn < PathDrawn; s += 4f, drawn += 4f)
+            for (float s = (Mathf.Floor(from / WayStep) + 1f) * WayStep; s < edge.Length + WayStep && drawn < PathDrawn; s += WayStep, drawn += WayStep)
             {
                 float along = Mathf.Min(s, edge.Length);
                 var (p, tangent) = edge.Sample(forward ? along : edge.Length - along);
                 var dir = forward ? tangent : -tangent;
                 var right = new Vector3(-dir.Z, 0f, dir.X).Normalized();
-                p += right * LineAt(car, legs, i, along, strips[i]);
-                Ribbon(mesh, last, p + up, colour, 0.6f);
-                last = p + up;
-                n++;
+                p += right * LineAt(car, legs, i, along, strips[i]) + up;
+                if (way.Points.Count == 0)
+                {
+                    way.Quads.AddRange((ReadOnlySpan<Vector3>)stackalloc Vector3[6]);
+                    way.Keys.Add(0);
+                }
+                else
+                {
+                    var q = way.Points[^1];
+                    var across = RibbonAcross(q, p, WayWidth);
+                    way.Quads.AddRange((ReadOnlySpan<Vector3>)[q - across, q + across, p + across, q - across, p + across, p - across]);
+                    way.Keys.Add(StretchKey(q, p, way.Colour));
+                }
+                way.Points.Add(p);
+                way.Along.Add(i == 0 ? along : float.MaxValue);
                 if (along >= edge.Length) break;
             }
         }
-        return n;
     }
 
     /// <summary>The transition strip a car drives on leg <paramref name="i"/> of <paramref name="legs"/>: the one leading to the path ahead, else the one the path behind ends on; -1 none.</summary>
@@ -252,7 +434,7 @@ public partial class Traffic
     /// yield (a flasher, oncoming traffic for a left from a shared lane, a crossing or bike lane green across it), yellow on amber
     /// or red-amber; nothing on red or off (the user, #971).
     /// </summary>
-    private int DrawLit(ImmediateMesh mesh, LaneEdge e, SignalSite site, JunctionPathInfo path)
+    private int DrawLit(LineBuffer mesh, LaneEdge e, SignalSite site, JunctionPathInfo path)
     {
         int from = ArmInto(e, site);
         int group = path.Group >= 0 ? path.Group : from >= 0 ? GroupFor(site, from, path.Move) : -1;
@@ -296,7 +478,7 @@ public partial class Traffic
     private static readonly Color EndingMover = new(0.95f, 0.1f, 0.1f), StartingMover = new(0.05f, 0.42f, 0.12f);
 
     /// <summary>The movers of each pair whose phase change is under way at a junction (see <see cref="ShowMovers"/>, <see cref="ShowTrails"/>).</summary>
-    private int DrawMovers(ImmediateMesh mesh, SignalSite site)
+    private int DrawMovers(LineBuffer mesh, SignalSite site)
     {
         var plan = site.Plan;
         if (plan.Cycle <= 0) return 0;
@@ -415,7 +597,7 @@ public partial class Traffic
     /// green, its tail at its clearing speed from its line at the end of its amber, one trail from its green until its tail has
     /// left its line's end, coloured by its group's light now.
     /// </summary>
-    private int DrawTrails(ImmediateMesh mesh, SignalSite site)
+    private int DrawTrails(LineBuffer mesh, SignalSite site)
     {
         var plan = site.Plan;
         if (plan.Cycle <= 0) return 0;
@@ -475,7 +657,7 @@ public partial class Traffic
     private static float TrailWidth(ConflictMover who) => who == ConflictMover.Walker ? 1.2f : Size(who).Width + 0.4f;
 
     /// <summary>A trail along <paramref name="line"/> from <paramref name="from"/> to <paramref name="to"/> m (clamped to the line), from its far end when <paramref name="back"/>.</summary>
-    private static void Trail(ImmediateMesh mesh, Vector3[] line, float from, float to, float width, Color colour, bool back)
+    private static void Trail(LineBuffer mesh, Vector3[] line, float from, float to, float width, Color colour, bool back)
     {
         float along = 0;
         var up = Vector3.Up * (DrawLift + 0.02f);
@@ -513,7 +695,7 @@ public partial class Traffic
     /// A mover drawn as its footprint, its front <paramref name="along"/> m along <paramref name="line"/> (before its start: on back
     /// along the first stretch), or along it from its far end when <paramref name="back"/> (a crossing's other kerb).
     /// </summary>
-    private static void Mover(ImmediateMesh mesh, Vector3[] line, float along, ConflictMover who, Color colour, bool back)
+    private static void Mover(LineBuffer mesh, Vector3[] line, float along, ConflictMover who, Color colour, bool back)
     {
         var (length, width) = Size(who);
         var (front, dir) = back && line.Length == 2 ? Along([line[1], line[0]], along) : Along(line, along);
@@ -564,7 +746,7 @@ public partial class Traffic
         return -1;
     }
 
-    private int DrawEndpoint(ImmediateMesh mesh, EndpointState s)
+    private int DrawEndpoint(LineBuffer mesh, EndpointState s)
     {
         if (s.Edge is null) return 0;
         var (p, tangent) = s.Edge.Sample(s.Pos);
