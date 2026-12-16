@@ -139,10 +139,22 @@ public static partial class VillagePlan
                 if (!place.TryGetValue(key, out var s)) place[key] = s = VillageSense.Of(map, p);
                 return s;
             }
+            // the gaps on the cover's lattice (a gap's half-width plus its margin stays under a cell)
+            var gapCells = new Dictionary<long, List<int>>();
+            for (int i = 0; i < gaps.Count; i++)
+            {
+                var key = CoverKey((int)MathF.Floor(gaps[i].At.X / CoverCell), (int)MathF.Floor(gaps[i].At.Y / CoverCell));
+                if (!gapCells.TryGetValue(key, out var l)) gapCells[key] = l = new List<int>();
+                l.Add(i);
+            }
             bool InGap(Vector2 p)
             {
-                foreach (var g in gaps)
-                    if (g.At.DistanceSquaredTo(p) < (g.Half + 0.2f) * (g.Half + 0.2f)) return true;
+                int cx = (int)MathF.Floor(p.X / CoverCell), cz = (int)MathF.Floor(p.Y / CoverCell);
+                for (int z = cz - 1; z <= cz + 1; z++)
+                    for (int x = cx - 1; x <= cx + 1; x++)
+                        if (gapCells.TryGetValue(CoverKey(x, z), out var l))
+                            foreach (int i in l)
+                                if (gaps[i].At.DistanceSquaredTo(p) < (gaps[i].Half + 0.2f) * (gaps[i].Half + 0.2f)) return true;
                 return false;
             }
 
@@ -226,10 +238,11 @@ public static partial class VillagePlan
         private bool Open(Vector2 p, Func<Vector2, Settlement> placeOf, Func<Vector2, bool> inGap)
         {
             if (p.X < 0.3f || p.Y < 0.3f || p.X > ChunkFormat.TileSizeM - 0.3f || p.Y > ChunkFormat.TileSizeM - 0.3f) return false;
-            if (placeOf(p) == Settlement.Town) return false;
-            if (inGap(p) || Covered(p)) return false;
+            // cheapest and most telling first: another street's edge, a building, a gap, what is laid; the settlement last
+            if (roads.Edge(p) < FenceToRoad - 0.3f) return false;
             if (boxes.Near(p, BuildingClear) >= 0) return false;
-            return roads.Edge(p) >= FenceToRoad - 0.3f;
+            if (inGap(p) || Covered(p)) return false;
+            return placeOf(p) != Settlement.Town;
         }
 
         /// <summary>
