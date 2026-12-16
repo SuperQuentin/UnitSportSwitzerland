@@ -1223,7 +1223,7 @@ textarea.field { min-height: 64px; resize: vertical; }
     const ul = $("problems");
     if (list == null) { ul.className = "problems"; ul.innerHTML = `<li class="note" style="list-style:none;margin-left:-18px">Save to check the layout.</li>`; return; }
     ul.className = list.length ? "problems" : "problems none";
-    ul.innerHTML = list.length ? list.map(p => `<li>${esc(p)}</li>`).join("") : `<li>Ready to submit.</li>`;
+    ul.innerHTML = list.length ? list.map(p => `<li>${esc(p)}</li>`).join("") : `<li>${local ? "Ready to save to the game." : "Ready to submit."}</li>`;
   }
   async function save(quiet) {
     if (!ed?.editable) return null;

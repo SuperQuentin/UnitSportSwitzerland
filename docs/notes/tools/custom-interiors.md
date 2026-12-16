@@ -39,7 +39,37 @@ Builds on the house layouts of #1186 (`net/house-layouts`): the same `HouseLayou
   `--houselayoutcheck` in the game. `--houselayoutcheck <file|folder> --chunks <tiles>` plans one layout file or a folder
   of them (custom rules) on their real buildings, an export file as before; SVG to `test_output/houselayout/`. Its self-test
   plans every extra room type, the order, a folder, a bad file, and a typed refusal; `HouseLayoutTests` cover the rest.
-- **Local editor mode** (`LAYOUTS_LOCAL=1`): no login, so it must be impossible to reach from elsewhere. It refuses to
-  start on a non-loopback address or with the deployed service's settings (mail, accounts, public URL), and refuses a
-  request whose Host is not this machine or that came through a proxy.
+- **Several solids, one EGID:** `HouseLayouts.Unused` records the miss per EGID, so a plan is current by
+  `HouseLayouts.Current(egid, plan.House)`: the layout's hash, or none when that layout is recorded as unused. `HashFor`
+  alone would say "" after solid B's miss and make solid A's plan (planned from the layout) stale for ever.
+- **Local editor mode** (`LAYOUTS_LOCAL=1`, `tools/LayoutService/LocalMode.cs`; start it with `tools/building.sh edit <egid> <e> <n>`,
+  which prints `http://127.0.0.1:5080/houses.html#egid=..&e=..&n=..`): the same editor page and store, a fixed local user, a scratch
+  SQLite under `test_output/layouts-local` (`LAYOUTS_DATA`), no login, claim limit, submit or review (those routes answer 404).
+  - **Open:** `POST /api/local/open` takes any building with an EGID. It starts from `<LAYOUTS_CUSTOM>/<egid>.json` (default
+    `assets/custom_interiors`), else from an empty layout; an open draft here is reused unless the file is more than 5 s newer
+    than the draft (edited by hand or pulled). The file's frame is kept as it is; if it differs from the outline's now, the page
+    says so, whether the rooms still fit or not, and nothing moves.
+  - **Save to game** (`POST /api/local/claims/<id>/game`): the saved draft is validated with the custom rules against the real
+    footprint and only then written, whole or not at all (`<egid>.json.tmp`, then a move), by `HouseLayout.ToIndentedJson`:
+    indented, one corner or opening per line, stable, read back identically. A layout with problems stays a draft and is never
+    written. "Delete from game" (`DELETE .../game`, confirmed in the page) removes the file and the draft. The EGID in a file name
+    always comes from a number.
+  - **Page:** `/api/me` carries `local: true` and `customRoomTypes`; the page then hides login, claim, submit, review and the
+    moderator note, groups the 21 extra types in the room type select (House, Shop and school, Works, Pub and restaurant), and
+    shows Save to game. The public page and `/api/*` answers are unchanged without `LAYOUTS_LOCAL`.
+  - **No login, so it must be unreachable from elsewhere:** startup refuses (exit 2, the reasons on stderr) unless every listen
+    address is loopback and none of `SMTP_*`, `ADMIN_EMAILS`, `NAKAMA_*`, `LAYOUTS_DB`, `Kestrel__*`, `*_HTTP(S)_PORTS` or a
+    non-localhost `PUBLIC_URL` is set. Every request is refused with 403, before the forwarded-headers middleware, if the remote
+    address is not loopback, it carries `X-Forwarded-For`, `Forwarded`, `X-Forwarded-Host/Proto` or `X-Real-IP`, or its Host is not
+    `localhost`/`127.0.0.1`/`[::1]` (DNS rebinding); a state change with an Origin other than this one is refused too, on top of
+    `X-Requested-With`. The `/api/local/*` routes are mapped only in this mode.
+- **Command line** (no server; `LAYOUTS_CHUNKS`, invariant culture): `LayoutService --lookup <egid|0> <e> <n>` prints one JSON line
+  (egid, kind, floors, year, height, `frame` e/n/yawDeg, `size`, `rings` in the layout's local frame as [x along, z across] metres,
+  `customFile`, `customFrame`); `--check <file>` validates with the custom rules on the real footprint, one problem per line, exit 0
+  fine, 1 problems, 2 usage or no such building. `tools/building.sh lookup|check|edit` wraps them (tiles: `LAYOUTS_CHUNKS`, else this
+  checkout's or the main one's `terrain_chunks` when it holds `.bldg` files).
+- **Checks:** `tools/layoutlocalcheck.sh [chunks]` (save, reload round trip, a bad layout not written, forged Host,
+  X-Forwarded-For and foreign Origin refused, startup refusals, local routes 404 in public mode, a moved frame, delete, the CLI exits);
+  `tools/layoutservicecheck.sh` is the public service as before. Not covered by a script: a non-loopback peer (it needs a second
+  machine) and the page itself (tried by hand in a browser).
 - **Only real buildings with an EGID.** Floors sit at whole storeys (#1276).
