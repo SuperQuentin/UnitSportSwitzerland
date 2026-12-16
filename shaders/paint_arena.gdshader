@@ -19,7 +19,7 @@ uniform sampler2D paint_atlas : filter_nearest, repeat_disable;
 uniform vec3 colour_a : source_color = vec3(1.0, 0.45, 0.06);
 uniform vec3 colour_b : source_color = vec3(0.08, 0.38, 1.0);
 uniform float edge_noise = 0.55;     // how far the noise moves the edge, in coverage
-uniform float rim_strength = 0.2;   // the raised rim's normal tilt
+uniform float rim_strength = 0.34;  // the raised rim's normal tilt
 uniform float wetness = 1.0;         // 0 dry .. 1 wet gloss
 uniform float toon_edge = 0.08;
 uniform float toon_rim = 0.22;
@@ -79,7 +79,9 @@ void fragment() {
 			vec2 grad = vec2(mix(h10 - h00, h11 - h01, f.y), mix(h01 - h00, h11 - h10, f.x));
 			float n = value_noise(arena_pos * 2.3) * 0.65 + value_noise(arena_pos * 7.1 + 11.0) * 0.35;
 			float thr = 0.5 + (n - 0.5) * edge_noise;
-			float soft = max(0.07, fwidth(total));
+			// wider where the surface runs away from the eye or far off: a saw-toothed edge is the 0.25 m cells showing
+			float graze = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+			float soft = max(0.08 + 0.12 * graze * graze, fwidth(total) * 1.4);
 			paint_mask = smoothstep(thr - soft, thr + soft, total);
 			// which team shows: the larger share, its boundary roughened by the same noise
 			float share = cov.y / total + (n - 0.5) * 0.35;
@@ -95,9 +97,10 @@ void fragment() {
 			vec2 tilt = grad * (6.0 * u * (1.0 - u) / 0.5) * rim_strength;
 			NORMAL = normalize(NORMAL - tilt.x * TANGENT - tilt.y * BINORMAL);
 			float rim_band = 4.0 * u * (1.0 - u);
-			paint *= 1.0 + 0.10 * rim_band;
+			// thick wet paint: a darker lower edge where the coverage thins, a lighter lip on the rim
+			paint *= (1.0 - 0.26 * (1.0 - smoothstep(0.08, 0.5, u))) * (1.0 + 0.2 * rim_band);
 			albedo = mix(albedo, paint, paint_mask);
-			rough = mix(rough, mix(0.7, 0.16, wetness), paint_mask);
+			rough = mix(rough, mix(0.7, 0.12, wetness), paint_mask);
 		}
 	}
 	ALBEDO = albedo;
@@ -117,6 +120,8 @@ void light() {
 	SPECULAR_LIGHT += smoothstep(0.45, 0.55, rim) * lit * toon_rim * LIGHT_COLOR / PI * ALBEDO;
 	// wet paint: a hard toon highlight, only where the roughness is low
 	float gloss = smoothstep(0.5, 0.7, 1.0 - ROUGHNESS);
-	float spec = pow(max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0), 28.0);
-	SPECULAR_LIGHT += gloss * smoothstep(0.4, 0.5, spec) * lit * LIGHT_COLOR * 0.55 / PI;
+	float spec = pow(max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0), 22.0);
+	// the highlight slides over the surface (a slow wave in the normal's tilt), so wet paint glints as you move or wait
+	float slide = 0.5 + 0.5 * sin(dot(NORMAL.xz, vec2(7.0, 5.0)) + dot(VIEW.xz, vec2(3.0, 2.0)) + TIME * 0.9);
+	SPECULAR_LIGHT += gloss * smoothstep(0.34, 0.46, spec * (0.75 + 0.5 * slide)) * lit * LIGHT_COLOR * 0.75 / PI;
 }
