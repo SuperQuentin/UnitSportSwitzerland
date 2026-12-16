@@ -54,7 +54,7 @@ public static partial class TileRewriter
                 replaced[seg] = flagged;
                 var rt = ExplicitTransition(flagged, x);
                 Get(transitions, tile).Add(rt);
-                ExplicitPaint(rt, flagged, x, Get(paint, tile), stats);
+                ExplicitPaint(rt, flagged, x, Get(paint, tile), stats, MarkingRules.For(tile));
                 written?.Add((tile, rt, flagged, x));   // its parking strips' bays (#2258)
                 stats.Pieces++;
                 stats.Km += rt.Stations[^1] / 1000.0;
@@ -98,7 +98,7 @@ public static partial class TileRewriter
     }
 
     /// <summary>The lines of an explicit piece, by strip pairs (see the class), and its medians' stripes.</summary>
-    private static void ExplicitPaint(RoadTransition rt, RoadSegment piece, ExplicitSection x, List<RoadPaint> into, ExplicitStats stats)
+    private static void ExplicitPaint(RoadTransition rt, RoadSegment piece, ExplicitSection x, List<RoadPaint> into, ExplicitStats stats, MarkingRules rules)
     {
         var (dash, gap) = PaintEmitter.Leitlinie(piece);
         bool urban = piece.Attributes.Has(RoadAttrFlags.Urban);
@@ -110,6 +110,11 @@ public static partial class TileRewriter
         }
         void Solid(int boundary, double offset = 0) => Line(boundary, offset, PaintType.WhiteSolid, PaintEmitter.White, PaintEmitter.LineWidth, 0, 0);
         int first = x.FirstCarriageway, last = x.LastCarriageway;
+        // a profile's coloured bus lanes (#2441: Ontario's red), first so their lines and letters lie over them
+        if (rules.BusLaneRgba != 0)
+            for (int k = first; k <= last; k++)
+                if (x.Strips[k].Kind == StripKind.BusLane && rt.SpanAt(k, 0) is var (b0, b1) && MarkingRules.BusBand(b1 - b0) is > 0 and var band)
+                    Line(k, (b1 - b0) * 0.5, PaintType.BusSurface, rules.BusLaneRgba, band, 0, 0);
         // the Randlinien: out of town, where a car lane meets the kerb
         if (!urban && x.Strips[first].Kind == StripKind.CarLane) Solid(first, PaintEmitter.EdgeLineInset);
         if (!urban && x.Strips[last].Kind == StripKind.CarLane) Solid(last + 1, -PaintEmitter.EdgeLineInset);
@@ -129,6 +134,13 @@ public static partial class TileRewriter
             else if (a.Kind == StripKind.Parking || b.Kind == StripKind.Parking) continue;
             else if (a.Kind == StripKind.Tram || b.Kind == StripKind.Tram) Solid(boundary);
             else if (aCar && bCar && a.Travel == b.Travel) Line(boundary, 0, PaintType.WhiteDashed, PaintEmitter.White, PaintEmitter.LineWidth, dash, gap);
+            else if (aCar && bCar && !rules.IsSwiss)
+            {
+                // a profile's own centre line (#2223, OTM Book 11 s. 3.4): yellow, two lines where solid; #2441: never broken
+                bool solid = solidCentre || rules.SolidCentre;
+                foreach (float d in solidCentre ? rules.CentreOffsets(true) : [0f])
+                    Line(boundary, d, rules.CentreType(solid), rules.CentreRgba, rules.LineWidth, solid ? 0 : dash, solid ? 0 : gap);
+            }
             else if (aCar && bCar)
             {
                 if (solidCentre) Solid(boundary);

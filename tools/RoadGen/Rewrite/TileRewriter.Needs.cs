@@ -54,7 +54,8 @@ public static partial class TileRewriter
         bool every = rules.Has(JunctionRule.PocketsOnEveryApproach);
         var arm = plan.Arms[i];
         if ((every ? !arm.Approach || Internal(net.Links[arm.LinkId], junction, signalNodes) : arm.Role != PriorityPlanner.Role.Main)
-            || !TurnLaneRoad(net.Links[arm.LinkId])) return null;
+            || !(TurnLaneRoad(net.Links[arm.LinkId]) || OneWayArriving(net.Links[arm.LinkId], arm.End)
+                && WishedLanes(overlay, net.Links[arm.LinkId], arm.End, SignalMoves.Left | SignalMoves.Through | SignalMoves.Right) is not null)) return null;
         // the lanes the carriageway already holds toward the junction (#700)
         int ownLanes = segmentOf.TryGetValue(arm.LinkId, out var laneSeg) ? CarLanesIn(laneSeg.Segment, arm.End == LinkEnd.End) : 1;
 

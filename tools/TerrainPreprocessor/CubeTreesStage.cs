@@ -127,7 +127,7 @@ public static class CubeTreesStage
                     surveyed.GetValueOrDefault(key) ?? [], ground, stats);
                 sections[key] = trees.Count > 0 ? [LeafTrees.Encode(trees)] : [];
             });
-            writer.WriteFrame(plan.Cell, new Dictionary<CubeKey, List<LeafSection>>(sections));
+            writer.WriteFrame(plan, new Dictionary<CubeKey, List<LeafSection>>(sections));
             heights.Reload(plan.Cell);   // the bundle was rewritten: the next frames' grounds read it by its new index
             Console.WriteLine($"  frame {plan.Cell.Describe()}: {plan.Core.Count} leaves, {fs.Elapsed.TotalSeconds:F1} s; {clock.Elapsed.TotalSeconds:F0} s");
         }

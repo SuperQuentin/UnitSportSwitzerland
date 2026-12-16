@@ -168,6 +168,7 @@ public static partial class TileRewriter
                         heading, road + FarHeadClearance - atLocal[1]));
                     stats.FarSideNoTurnOnRed++;
                 }
+            StopHereOnRed(ex, a, axis, m0 + stop, u, home, clear, poles, sampleAt, signs, stats);
             stats.FarSideArms++;
             stats.FarSideHeads += heads.Count;
             if (exit < 0) stats.FarSideAcrossT++;
@@ -179,6 +180,33 @@ public static partial class TileRewriter
             if (past < 12 || past > 55) stats.FarSideOutOfRange++;
         }
     }
+
+    /// <summary>
+    /// A Rb-78 STOP HERE ON RED SIGNAL at every signalled approach (#2438, the user's London playtest rule: snow hides the line):
+    /// on the drivers' right in line with the stop line (OTM Book 5 p. 207-210), <see cref="PoleClear"/> past the carriageway's
+    /// right edge (the nearest clear spot where that is road or path), on a corner pole when one stands within
+    /// <see cref="StopHereOnPole"/>, facing the arriving drivers.
+    /// </summary>
+    private static void StopHereOnRed(ArmExterior ex, ArmPlan a, ArmAxis axis, double station, Vec2 toward, TileId home, Func<Vec2, bool> clear,
+        List<SignalPole> poles, Func<ArmPlan, Vec2, float> sampleAt, List<RoadPointProp> signs, LayoutWriteStats stats)
+    {
+        var wanted = axis.At(station, ExteriorPlanner.SectionAt(a, ex.CarStop!.Value).CarriagewayRight + PoleClear);
+        if ((clear(wanted) ? wanted : NearestClear(wanted, clear)) is not { } at) { stats.FarSideStopHereNoRoom++; return; }
+        var local = Local(home, [at], p => sampleAt(a, p), 0f);
+        var flags = PropFlags.Solid;
+        foreach (var pole in poles)
+            if (Math.Sqrt((pole.X - local[0]) * (pole.X - local[0]) + (pole.Z - local[2]) * (pole.Z - local[2])) < StopHereOnPole)
+            {
+                (local, flags) = ([pole.X, pole.Y, pole.Z], PropFlags.Solid | PropFlags.OnSignalPole);
+                break;
+            }
+        byte v = (byte)OtmSignKind.StopHereOnRed;
+        signs.Add(new RoadPointProp(PointPropType.OtmSign, v, flags, local[0], local[1], local[2], Heading(home, at, toward), OtmSigns.Height(v)));
+        stats.FarSideStopHere++;
+    }
+
+    /// <summary>A STOP HERE ON RED sign within this of a corner pole goes on the pole (m).</summary>
+    private const double StopHereOnPole = 1.2;
 
     /// <summary>A mast-arm pole's base radius in RoadGen's units (m): a head nearer the pole than this has no room (as SignalBuilder draws it).</summary>
     private const double MastBase = 0.2;

@@ -66,6 +66,9 @@ public partial class TargetMarker : CanvasLayer
         Hide(true);
     }
 
+    /// <summary>The marker's colour: glacier blue for the story's next point or mission step (#2445), amber otherwise.</summary>
+    private static Color Tint => AdventureService.Instance?.TrackedIsStory == true ? UiTheme.Story : UiTheme.Amber;
+
     private static Label Text()
     {
         var l = UiKit.Text("", UiTheme.FontSmall, Colors.White, bold: true, align: HorizontalAlignment.Center);
@@ -86,7 +89,13 @@ public partial class TargetMarker : CanvasLayer
     {
         var target = NavTarget.Current;
         int version = NavTarget.Version;
-        if (version != _version) { _version = version; _arrived = false; _near = false; _step = int.MinValue; }
+        if (version != _version)
+        {
+            _version = version; _arrived = false; _near = false; _step = int.MinValue;
+            // the story's colour for the story's target (#2445), amber for the rest
+            _vr.Modulate = Tint;
+            _arrow.QueueRedraw();
+        }
         var cam = GetViewport()?.GetCamera3D();
         var me = AdventureCompass.Me?.Invoke();
         if (target is not { } t || cam == null || me is not { } at || Origin?.Invoke() is not { } origin
@@ -195,7 +204,7 @@ public partial class TargetMarker : CanvasLayer
             DrawColoredPolygon(outer, new Color(0, 0, 0, 0.7f));
             float i = h - 3;
             Vector2[] inner = { c + new Vector2(0, -i), c + new Vector2(i, 0), c + new Vector2(0, i), c + new Vector2(-i, 0) };
-            DrawColoredPolygon(inner, UiTheme.Amber);
+            DrawColoredPolygon(inner, Tint);
             DrawCircle(c, Mathf.Max(2, h * 0.22f), new Color(0.15f, 0.1f, 0.02f));
         }
     }
@@ -209,7 +218,7 @@ public partial class TargetMarker : CanvasLayer
             Vector2[] outer = { c + new Vector2(16, 0), c + new Vector2(-8, -13), c + new Vector2(-3, 0), c + new Vector2(-8, 13) };
             DrawColoredPolygon(outer, new Color(0, 0, 0, 0.75f));
             Vector2[] inner = { c + new Vector2(12, 0), c + new Vector2(-6, -9.5f), c + new Vector2(-2, 0), c + new Vector2(-6, 9.5f) };
-            DrawColoredPolygon(inner, UiTheme.Amber);
+            DrawColoredPolygon(inner, Tint);
         }
     }
 }

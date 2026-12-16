@@ -290,6 +290,8 @@ public enum PaintType : byte
     DisabledBay = 13,
     /// <summary>The yellow "BUS" written in a bus lane (#1107): triangles, read by the buses coming along it.</summary>
     BusText = 14,
+    /// <summary>A bus lane's coloured surface between its lines (#2441: Ontario's red), a polyline as wide as the band.</summary>
+    BusSurface = 15,
 }
 
 /// <summary><see cref="PaintType.Arrow"/> variant bits; combine for a combined arrow.</summary>
