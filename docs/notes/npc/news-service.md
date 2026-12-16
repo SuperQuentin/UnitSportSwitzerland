@@ -32,6 +32,12 @@ shares with the game is `src/Npc/News/` (`NewsFact`, `FactChecker`, `NewsWriter`
   "today", "tomorrow"). Each remark is tried twice, then replaced by `NewsWriter.Casual(fact, i)`, a written frame per kind of fact that
   passes the same check (a test runs it on every kind), never by the report; a remark that opens like another of the fact is also replaced.
   Not caught: a wrong place at the start of a sentence, a swapped low and high, meaning.
+  Measured with Raon-1 nano on the live SLF and MeteoSwiss facts (Dec 16 2026, 221 facts, remarks at temperature 0.8; at 1.0 it invents
+  "warm" and "mild", and with "leave the figures out" it recites more, so 0.8 and "do not read out its figures" stay): 1010 replies, 245 rejected
+  (mostly "just", "still", "stays", "mild", "warm", "really", which shrink or add to the fact), 38 of 663 remarks written instead (22 facts, nearly
+  all a low or moderate avalanche danger, where the model keeps saying "just low" or "still low"). Read by hand: true to the facts and shorter than the
+  report, but still close to the fact's wording ("Well, Kerns will be between -1 and 6 degrees, and it'll stay dry"): the small model gives
+  a rephrasing, not a personality. Variety between NPCs comes from the three openings, not from the content.
   The pack format number did not move: `remarks` is one more field that a game built before it ignores and that a pack made before it lacks
   (`NewsRemarkTests` reads each way). Game side: `entry.Remark(seed)` (a seed per NPC keeps its sentence; a pack without remarks gives a written
   one) and `entry.Report`. Who brings the news up, and the dialogue, are #2345.

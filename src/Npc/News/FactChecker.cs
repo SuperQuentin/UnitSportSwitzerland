@@ -258,6 +258,8 @@ public static class FactChecker
         "warm", "hot", "chilly", "cold", "freezing", "cool", "balmy", "sunny", "mostly", "plenty",
         // "just moderate" shrinks it, "still" and "again" say it has been so before
         "just", "only", "merely", "simply", "still", "again", "already", "anymore", "yet", "usual", "usually", "normally", "typical", "typically",
+        // it stays so, it remains so; and the speaker is not there ("we'll have 3 degrees")
+        "stays", "remains", "remain", "keeps", "we", "our", "us",
         // direction and trend
         "north", "south", "east", "west", "northern", "southern", "eastern", "western", "rising", "falling", "dropping", "climbing", "increasing", "decreasing",
         "warmer", "colder", "cooler", "hotter", "stronger", "weaker", "worse", "better", "earlier", "later",
