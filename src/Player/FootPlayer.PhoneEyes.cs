@@ -483,7 +483,7 @@ public partial class FootPlayer
         RenderTargetUpdateMode = SubViewport.UpdateMode.Once,
         HandleInputLocally = false,
         GuiDisableInput = true,
-        Msaa3D = transparent ? Viewport.Msaa.Msaa4X : Viewport.Msaa.Disabled,   // the near layer's outline (sleeves, body) is smooth; the world is blurry anyway
+        Msaa3D = transparent ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Disabled,   // the near layer's outline (sleeves, body) is smooth; the world is blurry anyway
         PositionalShadowAtlasSize = 0,
         TransparentBg = transparent,
         MeshLodThreshold = transparent ? 0f : 6f,   // the world seen in an eye does not need the finest meshes
