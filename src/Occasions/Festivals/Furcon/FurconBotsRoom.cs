@@ -45,11 +45,13 @@ public static class FurconBotsRoom
             svc.RegisterPlace(s.Place, origin.ToGlobal(new Vector3(s.X - ax, 0, s.Z - az)), null, s.Radius);
             n++;
         }
-        svc.RegisterPlace(FurconPlace.Village, origin.ToGlobal(new Vector3(-Ring, 0, 0)));
+        // the terrace on the side away from the lobby, where a visitor in the hotel counts as standing: within HideDistance of it, a bot going home there is never freed
+        float side = ConPlaces.Of(hotel).Any(s => s.Place == FurconPlace.HotelLobby && s.X > ax) ? -1 : 1;
+        svc.RegisterPlace(FurconPlace.Village, origin.ToGlobal(new Vector3(-side * Ring, 0, 0)));
         svc.RegisterPlace(FurconPlace.StationSquare, origin.ToGlobal(new Vector3(0, 0, Ring + 5)));
-        svc.RegisterPlace(FurconPlace.Terrace, origin.ToGlobal(new Vector3(Ring, 0, 0)));
-        svc.RegisterPlace(FurconPlace.Campfire, origin.ToGlobal(new Vector3(Ring + 12, 0, 8)));
-        svc.RegisterPlace(FurconPlace.Pool, origin.ToGlobal(new Vector3(Ring + 8, 0, -12)));
+        svc.RegisterPlace(FurconPlace.Terrace, origin.ToGlobal(new Vector3(side * Ring, 0, 0)));
+        svc.RegisterPlace(FurconPlace.Campfire, origin.ToGlobal(new Vector3(side * (Ring + 12), 0, 8)));
+        svc.RegisterPlace(FurconPlace.Pool, origin.ToGlobal(new Vector3(side * (Ring + 8), 0, -12)));
         GD.Print($"[furconbots] the synthetic hotel stands round the origin ({n} places on its ground floor, apron at plan {ax:F1}, {az:F1}); village, station and terrace {Ring:F0} m out");
         return true;
     }
