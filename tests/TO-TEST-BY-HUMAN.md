@@ -1987,3 +1987,10 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] Restart the host once → `tmux ls` has `unitsport-news` again and `/news/index.json` on the site has a new date (deployed Dec 15 2026 with `tools/deploy-linux.sh --news`)
 - [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
 - [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions
+
+## London, Ontario's dual carriageways as one road with a median (PR [#2443](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2443), [#2439](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2439))
+
+The London store republished after #2443, Cartoon, `--date 2027-07-15 --time 13`.
+- [ ] Drive Wonderland Road through Southdale, Oxford and Sarnia both ways: one junction each, the median a kerbed island you cannot drive through, traffic keeping to its own side and turning left from the pockets.
+- [ ] Walk across a merged arm: one crosswalk per arm, the median's kerb no wall to step over.
+- [ ] Ride a bike along Upper Queen Street or Pond Mills Road: painted bike lanes; elsewhere no bike path that OSM does not map.
