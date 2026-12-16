@@ -44,17 +44,20 @@ public static partial class InteriorGenerator
     public static InteriorLayout Generate(Footprint fp, Building b, bool rural = false,
         BuildingType type = BuildingType.None, VenueRecord? venue = null, IReadOnlyList<VenueRecord>? dining = null)
     {
-        // a house its owner drew on the web, approved (#1186): used when it plans into a valid interior
-        if (type == BuildingType.None && HouseLayouts.For(b.Egid) is { } house)
+        // a house drawn by its owner and approved (#1186), or a custom interior (#2486): used when it plans into a valid
+        // interior. A church or an IKEA (a group's type) keeps its own plan; so does a layout that does not fit
+        if (HouseLayouts.For(b.Egid) is { } house)
         {
-            var drawn = Generate(fp, b, rural, type, house, null, dining, out string why);
+            string why = $"a {type} keeps its own plan";
+            var drawn = type == BuildingType.None ? Generate(fp, b, rural, type, house, null, dining, out why) : null;
             if (drawn != null)
             {
                 var problems = InteriorValidator.Validate(drawn);
                 if (problems.Count == 0) return drawn;
                 why = string.Join("; ", problems.Take(3));
             }
-            HouseLayouts.Warn?.Invoke($"house layout {b.Egid} ({fp.Key}) not used, the generated interior stays: {why}");
+            if (HouseLayouts.Unused(b.Egid))
+                HouseLayouts.Warn?.Invoke($"house layout {b.Egid} ({fp.Key}) not used, the generated interior stays: {why}");
         }
         var plan = Generate(fp, b, rural, type, null, venue, dining, out _)!;
         // planned on the front rectangle and grown (#1290): planned on the box and cut may fill an

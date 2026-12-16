@@ -29,6 +29,17 @@ public sealed class HouseLayout
         "Study", "Pantry", "Workshop", "Corridor",
     ];
 
+    /// <summary>
+    /// Room types only a custom interior (<c>assets/custom_interiors</c>, #2486) may use, never the public web page:
+    /// the game's own rooms for a shop, a school, a works or a pub, each furnished by itself in a plain house plan, with
+    /// no venue record, rig or special generator behind it. <see cref="Validate"/> takes them with <c>custom: true</c>.
+    /// </summary>
+    public static readonly string[] CustomRoomTypes =
+    [
+        "Shop", "Classroom", "Lobby", "Showroom", "BreakRoom", "LockerRoom", "WarehouseHall", "ProductionHall",
+        "Gaststube", "Pizzeria", "CafeRoom", "FastFoodRoom", "KebabRoom", "BarRoom", "PubRoom", "ClubRoom", "GastroKitchen",
+    ];
+
     public static readonly string[] OpeningKinds = ["door", "window", "arch"];
     public static readonly string[] StairDirections = ["+x", "-x", "+z", "-z"];
 
@@ -60,9 +71,10 @@ public sealed class HouseLayout
     /// <summary>
     /// Every problem with this layout, empty when it is fine. <paramref name="footprint"/> is the
     /// building's outline in this layout's frame (<see cref="BuildingOutline.LocalRings"/>); null skips
-    /// the inside-the-footprint test.
+    /// the inside-the-footprint test. <paramref name="custom"/> also accepts <see cref="CustomRoomTypes"/>: false (the
+    /// default) is the public rules of the web page and the layout service.
     /// </summary>
-    public List<string> Validate(IReadOnlyList<(double X, double Z)[]>? footprint)
+    public List<string> Validate(IReadOnlyList<(double X, double Z)[]>? footprint, bool custom = false)
     {
         var err = new List<string>();
         if (Version != CurrentVersion) err.Add($"unknown version {Version}");
@@ -86,7 +98,7 @@ public sealed class HouseLayout
             {
                 var r = f.Rooms[i];
                 string rn = $"{at}, room {i + 1} ({r.Type})";
-                if (!RoomTypes.Contains(r.Type)) err.Add($"{rn}: unknown type");
+                if (!RoomTypes.Contains(r.Type) && !(custom && CustomRoomTypes.Contains(r.Type))) err.Add($"{rn}: unknown type");
                 if (r.Shape() is not { } p) { err.Add($"{rn}: needs 3 to {MaxCorners} corners with sane coordinates"); continue; }
                 if (Poly.ShortestEdge(p) < MinWall) { err.Add($"{rn}: a wall shorter than {MinWall * 100:F0} cm (two corners on top of each other)"); continue; }
                 if (Poly.SelfCrossing(p)) { err.Add($"{rn}: its walls cross each other"); continue; }
@@ -390,17 +402,30 @@ public sealed class HouseStair
 }
 
 /// <summary>
-/// The approved layouts the game uses (#1186): <c>house-layouts.json</c>, written by the layout service on every
-/// approval or withdrawal, read by whoever plans interiors (the server; an offline game too). Re-read when the file
-/// changes, checked at most every few seconds, so an approval reaches the buildings planned from then on.
+/// The layouts the game uses, in this order: a custom interior (<c>assets/custom_interiors/&lt;egid&gt;.json</c>, #2486,
+/// one <see cref="HouseLayout"/> per building, the extra room types allowed), then an approved one (#1186,
+/// <c>house-layouts.json</c>, written by the layout service on every approval or withdrawal, read by whoever plans
+/// interiors: the server, an offline game too), then none: the generated interior. Both are re-read when they change,
+/// checked at most every few seconds, so an edit or an approval reaches the buildings planned from then on.
 /// </summary>
 public static class HouseLayouts
 {
+    private sealed record Custom(HouseLayout? Layout, string Hash, string? Text, long At);
+
     private static readonly object Gate = new();
     private static Dictionary<uint, (HouseLayout Layout, string Hash)> _byEgid = new();
     private static string? _path;
     private static DateTime _stamp;
     private static long _checked = long.MinValue;
+    // custom interiors are opened by name on lookup, misses included, so a packed build needs no folder listing
+    private static string? _customDir;
+    private static Dictionary<uint, Custom> _custom = new();
+    private static bool _customFixed;
+    // a layout the planner could not use (a church, a failed fit): its hash, so a plan made without it still matches
+    private static readonly Dictionary<uint, string> _unused = new();
+
+    /// <summary>How long a look at a file holds before the next one, in ms (tests: 0).</summary>
+    public static long RecheckMs { get; set; } = 5000;
 
     /// <summary>Problems worth a line in the log (a bad file); the game points it at its own logger.</summary>
     public static Action<string>? Warn { get; set; }
@@ -409,21 +434,51 @@ public static class HouseLayouts
     public static string? Path
     {
         get => _path;
-        set { lock (Gate) { _path = value; _stamp = default; _checked = long.MinValue; _byEgid = new(); } }
+        set { lock (Gate) { _path = value; _stamp = default; _checked = long.MinValue; _byEgid = new(); _unused.Clear(); } }
     }
 
-    /// <summary>The approved layout of a building, or null.</summary>
+    /// <summary>The folder of custom interiors (<c>&lt;egid&gt;.json</c> each); null for none. The game sets <c>res://assets/custom_interiors</c>.</summary>
+    public static string? CustomDir
+    {
+        get => _customDir;
+        set { lock (Gate) { _customDir = value; _custom = new(); _customFixed = false; _unused.Clear(); } }
+    }
+
+    /// <summary>Opens a custom interior's file: its text, null when there is none. The game's reads a <c>res://</c> path, which a pack holds.</summary>
+    public static Func<string, string?> Read { get; set; } = p => File.Exists(p) ? File.ReadAllText(p) : null;
+
+    /// <summary>The layout to plan a building from, or null: the custom one first, else the approved one.</summary>
     public static HouseLayout? For(uint egid)
     {
         if (egid == 0) return null;
-        lock (Gate) { Refresh(); return _byEgid.TryGetValue(egid, out var e) ? e.Layout : null; }
+        lock (Gate) return Pick(egid)?.Layout;
     }
 
-    /// <summary>The fingerprint of a building's approved layout, "" when it has none.</summary>
+    /// <summary>The fingerprint of the layout <see cref="For"/> gives, "" when there is none (or the planner could not use it).</summary>
     public static string HashFor(uint egid)
     {
         if (egid == 0) return "";
-        lock (Gate) { Refresh(); return _byEgid.TryGetValue(egid, out var e) ? e.Hash : ""; }
+        lock (Gate)
+        {
+            var hash = Pick(egid)?.Hash ?? "";
+            return _unused.TryGetValue(egid, out var u) && u == hash ? "" : hash;
+        }
+    }
+
+    /// <summary>
+    /// The planner did not use this building's layout (a church or a site office, a layout that does not fit): a plan
+    /// made without it is the current one, not stale. True the first time, for the log; forgotten when the layout changes.
+    /// </summary>
+    public static bool Unused(uint egid)
+    {
+        if (egid == 0) return false;
+        lock (Gate)
+        {
+            var hash = Pick(egid)?.Hash;
+            if (hash == null || _unused.TryGetValue(egid, out var u) && u == hash) return false;
+            _unused[egid] = hash;
+            return true;
+        }
     }
 
     /// <summary>Uses these layouts instead of a file (checks and tests).</summary>
@@ -432,7 +487,20 @@ public static class HouseLayouts
         lock (Gate)
         {
             _path = null;
+            _unused.Clear();
             _byEgid = layouts.ToDictionary(l => l.Egid, l => (l, l.Hash()));
+        }
+    }
+
+    /// <summary>Uses these as the custom interiors instead of a folder (checks and tests).</summary>
+    public static void SetCustom(IEnumerable<HouseLayout> layouts)
+    {
+        lock (Gate)
+        {
+            _customDir = null;
+            _customFixed = true;
+            _unused.Clear();
+            _custom = layouts.ToDictionary(l => l.Egid, l => new Custom(l, l.Hash(), null, 0));
         }
     }
 
@@ -453,9 +521,55 @@ public static class HouseLayouts
         return all;
     }
 
+    /// <summary>
+    /// One custom interior's text, checked by the custom rules; null, with the reason to <paramref name="warn"/>, when it
+    /// is not JSON, breaks a rule or is for another building than <paramref name="egid"/> (0: any, for a check).
+    /// </summary>
+    public static HouseLayout? ParseCustom(string text, uint egid, string what, Action<string>? warn = null)
+    {
+        try
+        {
+            var l = HouseLayout.FromJson(text);
+            if (l == null) { warn?.Invoke($"custom interior {what}: empty"); return null; }
+            if (egid != 0 && l.Egid != egid) { warn?.Invoke($"custom interior {what}: holds EGID {l.Egid}, ignored"); return null; }
+            var problems = l.Validate(null, custom: true);
+            if (problems.Count > 0) { warn?.Invoke($"custom interior {what}: {problems[0]}, ignored"); return null; }
+            return l;
+        }
+        catch (JsonException ex)
+        {
+            warn?.Invoke($"custom interior {what}: {ex.Message}, ignored");
+            return null;
+        }
+    }
+
+    private static (HouseLayout Layout, string Hash)? Pick(uint egid)
+    {
+        if (CustomOf(egid) is { Layout: { } c } e) return (c, e.Hash);
+        Refresh();
+        return _byEgid.TryGetValue(egid, out var a) ? a : null;
+    }
+
+    private static Custom? CustomOf(uint egid)
+    {
+        if (_customFixed) return _custom.GetValueOrDefault(egid);
+        if (_customDir == null) return null;
+        long now = Environment.TickCount64;
+        _custom.TryGetValue(egid, out var old);
+        if (old != null && now - old.At < RecheckMs) return old;
+        string? text = null;
+        string path = $"{_customDir.TrimEnd('/', '\\')}/{egid}.json";
+        try { text = Read(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Warn?.Invoke($"custom interior {path}: {ex.Message}"); }
+        // the same text as the last look: the same answer, and no second warning for a bad file
+        if (old != null && old.Text == text) return _custom[egid] = old with { At = now };
+        var layout = text == null ? null : ParseCustom(text, egid, path, Warn);
+        return _custom[egid] = new Custom(layout, layout?.Hash() ?? "", text, now);
+    }
+
     private static void Refresh()
     {
-        if (_path == null || Environment.TickCount64 - _checked < 5000) return;
+        if (_path == null || Environment.TickCount64 - _checked < RecheckMs) return;
         _checked = Environment.TickCount64;
         try
         {

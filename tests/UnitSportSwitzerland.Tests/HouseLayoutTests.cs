@@ -255,4 +255,129 @@ public class HouseLayoutTests
         Assert.False(HouseLayout.InsideOutline(Footprint, 6.5, 0));
         Assert.True(HouseLayout.InsideOutline(Footprint, 0, 0));
     }
+
+    // custom interiors (#2486): assets/custom_interiors/<egid>.json, before the approved layouts
+
+    private static string TempDir()
+    {
+        string d = Path.Combine(Path.GetTempPath(), "custom_interiors_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(d);
+        return d;
+    }
+
+    private static HouseLayout Shop() { var l = Good(); l.Floors[0].Rooms[0].Type = "Shop"; return l; }
+
+    private static void Custom(string dir, Action body)
+    {
+        var warned = new List<string>();
+        HouseLayouts.Warn = warned.Add;
+        HouseLayouts.RecheckMs = 0;
+        HouseLayouts.CustomDir = dir;
+        try { body(); }
+        finally
+        {
+            HouseLayouts.CustomDir = null;
+            HouseLayouts.Warn = null;
+            HouseLayouts.RecheckMs = 5000;
+            HouseLayouts.Set([]);
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void Extra_room_types_are_refused_publicly_and_accepted_as_custom()
+    {
+        var l = Shop();
+        Assert.Contains("unknown type", string.Join("\n", l.Validate(Footprint)));
+        Assert.Empty(l.Validate(Footprint, custom: true));
+        Assert.DoesNotContain(HouseLayout.CustomRoomTypes, HouseLayout.RoomTypes.Contains);
+        l.Floors[0].Rooms[0].Type = "Vault";
+        Assert.NotEmpty(l.Validate(Footprint, custom: true));
+    }
+
+    [Fact]
+    public void A_custom_interior_comes_before_the_approved_one_and_the_generated_one()
+    {
+        string dir = TempDir();
+        Custom(dir, () =>
+        {
+            Assert.Null(HouseLayouts.For(42));
+            Assert.Equal("", HouseLayouts.HashFor(42));
+            var approved = Good();
+            HouseLayouts.Set([approved]);
+            Assert.Equal(approved.Hash(), HouseLayouts.HashFor(42));
+            var custom = Shop();
+            File.WriteAllText(Path.Combine(dir, "42.json"), custom.ToJson());
+            Assert.Equal("Shop", HouseLayouts.For(42)!.Floors[0].Rooms[0].Type);
+            Assert.Equal(custom.Hash(), HouseLayouts.HashFor(42));
+            // gone: the approved layout again, and the stored plan made from the custom one is stale
+            File.Delete(Path.Combine(dir, "42.json"));
+            Assert.Equal(approved.Hash(), HouseLayouts.HashFor(42));
+            HouseLayouts.Set([]);
+            Assert.Equal("", HouseLayouts.HashFor(42));
+        });
+    }
+
+    [Fact]
+    public void A_changed_custom_file_changes_the_hash()
+    {
+        string dir = TempDir();
+        Custom(dir, () =>
+        {
+            string file = Path.Combine(dir, "42.json");
+            File.WriteAllText(file, Shop().ToJson());
+            string first = HouseLayouts.HashFor(42);
+            Assert.NotEqual("", first);
+            var edited = Shop();
+            edited.Floors[0].Rooms[1].Type = "Office";
+            File.WriteAllText(file, edited.ToJson());
+            Assert.Equal(edited.Hash(), HouseLayouts.HashFor(42));
+            Assert.NotEqual(first, HouseLayouts.HashFor(42));
+        });
+    }
+
+    [Fact]
+    public void A_bad_or_misnamed_custom_file_is_ignored_with_one_warning()
+    {
+        string dir = TempDir();
+        Custom(dir, () =>
+        {
+            File.WriteAllText(Path.Combine(dir, "42.json"), "{ not json");
+            var other = Good();
+            other.Egid = 99;
+            File.WriteAllText(Path.Combine(dir, "43.json"), other.ToJson());   // named for 43, holds 99
+            var broken = Good();
+            broken.Floors[0].Rooms.Clear();
+            File.WriteAllText(Path.Combine(dir, "44.json"), broken.ToJson());
+            var warned = new List<string>();
+            HouseLayouts.Warn = warned.Add;
+            foreach (uint egid in new uint[] { 42, 43, 44 })
+            {
+                Assert.Null(HouseLayouts.For(egid));
+                Assert.Equal("", HouseLayouts.HashFor(egid));
+            }
+            Assert.Equal(3, warned.Count);
+            Assert.Contains(warned, w => w.Contains("holds EGID 99"));
+        });
+    }
+
+    [Fact]
+    public void A_layout_the_planner_did_not_use_is_not_stale_and_is_forgotten_when_it_changes()
+    {
+        string dir = TempDir();
+        Custom(dir, () =>
+        {
+            string file = Path.Combine(dir, "42.json");
+            File.WriteAllText(file, Shop().ToJson());
+            string hash = HouseLayouts.HashFor(42);
+            Assert.True(HouseLayouts.Unused(42));
+            Assert.False(HouseLayouts.Unused(42));
+            Assert.Equal("", HouseLayouts.HashFor(42));
+            var edited = Shop();
+            edited.Floors[0].Rooms[1].Type = "Office";
+            File.WriteAllText(file, edited.ToJson());
+            Assert.Equal(edited.Hash(), HouseLayouts.HashFor(42));
+            Assert.NotEqual(hash, edited.Hash());
+        });
+    }
 }
