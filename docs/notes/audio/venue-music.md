@@ -27,7 +27,8 @@ ffmpeg or internet), they play tracker modules on our own player, also the same 
   Radio Paradise's English streams: pubs, beer gardens and the arcade its Rock Mix (15), cafés and the cinema lobby its
   Mellow Mix (16), the rest the main mix (14); all three are MP3 (the mixes at 192 kb/s, their 128 kb/s streams being
   AAC). The table is `Interiors/VenueStations` (pure), and tier 0 pins Switzerland's (`VenueStationsTests`). CBC was not
-  taken: its live streams are HLS, and the relay re-streams, which its terms do not allow without permission. The research's pairing (`venue-dining`, light and sound)
+  taken: its terms page refused an automated read (403, Dec 2026), and the relay re-streams what it plays, which a
+  broadcaster's live audio needs leave for unless its terms say so; unverified, so not used. Radio Paradise was the relay's already (14). The research's pairing (`venue-dining`, light and sound)
   within the stations the relay has.
 - **Checks**: `--venuecheck` asks a station of every kind in every region. Offline at the Flon
   (`--origin 2537000,1152000`, the bowling shot `701.5,g1.7,-539.4,...`) the log says `listening to
