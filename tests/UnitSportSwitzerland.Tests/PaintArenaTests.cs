@@ -54,7 +54,7 @@ public class PaintArenaTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(PinnedChecksum, g.Checksum());
     }
 
-    private const uint PinnedChecksum = 943868450u;
+    private const uint PinnedChecksum = 1289408360u;
 
     [Fact]
     public void Order_matters_where_teams_overlap()
@@ -261,7 +261,7 @@ public class PaintArenaTests(Xunit.Abstractions.ITestOutputHelper output)
     public void Raycast_agrees_with_the_boxes()
     {
         // down onto the floor, onto the middle's top, onto the fountain
-        foreach (var (x, z, top) in new[] { (-15f, 3f, 0f), (4f, 4f, 1.25f), (0.5f, 0.5f, 2.5f), (-21f, 0f, 1.5f), (-10f, -14f, 3f) })
+        foreach (var (x, z, top) in new[] { (-17f, 3f, 0f), (3f, 5f, 1.25f), (0.5f, 0.5f, 2.5f), (-21f, 0f, 1.5f), (-10f, -14f, 3f) })
         {
             Assert.True(Dorf.Raycast(new Vector3(x, 8, z), new Vector3(x, -3, z), out var hit, out var n, out int panel));
             Assert.Equal(top, hit.Y, 3);
@@ -317,5 +317,37 @@ public class PaintArenaTests(Xunit.Abstractions.ITestOutputHelper output)
         output.WriteLine($"{Dorf.Boxes.Count} boxes, {Dorf.Panels.Count} panels, atlas {g.Width} x {g.Height} = {g.Cells.Length} bytes, {g.ScoringCells} scoring cells; "
             + $"Apply {us:F1} us a splat ({cells / (double)splats.Length:F0} cells a splat)");
         Assert.True(us < 2000);
+    }
+
+    /// <summary>
+    /// Long clear shots at eye height (1.6 m) between spots a person can stand on at ground level, sampled every metre.
+    /// A fully blocked field (none over 25 m) would take a wall every few metres on 48 x 32 m, a maze; the layout keeps cover
+    /// across the middle and in the flanks instead, and this ratchet only lets the count shrink (open layout: 50 488 clear
+    /// pairs, now about 2 700; the longest was 51.6 m). Lower the bound when cover is added (#2408).
+    /// </summary>
+    [Fact]
+    public void Clear_eye_height_lines_over_25_metres_stay_few()
+    {
+        var spots = new List<Vector3>();
+        for (float x = -23.5f; x <= 23.5f; x += 1f)
+            for (float z = -15.5f; z <= 15.5f; z += 1f)
+            {
+                bool solid = Dorf.Boxes.Any(b => x > b.Min.X && x < b.Max.X && z > b.Min.Z && z < b.Max.Z && b.Max.Y > 0.05f);
+                if (!solid) spots.Add(new Vector3(x, 1.6f, z));
+            }
+        Assert.True(spots.Count > 300, $"only {spots.Count} ground spots");
+        int clear = 0;
+        float worst = 0f;
+        for (int i = 0; i < spots.Count; i++)
+            for (int j = i + 1; j < spots.Count; j++)
+            {
+                float d = spots[i].DistanceTo(spots[j]);
+                if (d <= 25f || Dorf.Raycast(spots[i], spots[j], out _, out _, out _)) continue;
+                clear++;
+                worst = MathF.Max(worst, d);
+            }
+        output.WriteLine($"clear eye-height lines over 25 m: {clear} of {spots.Count * (spots.Count - 1) / 2} pairs, longest {worst:0.#} m");
+        Assert.True(clear <= 2800, $"{clear} clear eye-height lines over 25 m (bound 2800, longest {worst:0.#} m)");
+        Assert.True(worst < 49f, $"a {worst:0.#} m clear line");
     }
 }

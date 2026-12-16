@@ -337,6 +337,17 @@ public sealed class ArenaLayout
         Pair(b, new ArenaBox(new Vector3(10, 2.625f, -14), new Vector3(16, 0.25f, 4), Paintable: false));
         foreach (float x in new[] { 3.5f, 8.5f, 13.5f, 17.5f })
             Pair(b, new ArenaBox(new Vector3(x, 1.25f, -12.5f), new Vector3(1, 2.5f, 1), Paintable: false));
+        // cover on the raised middle: a low wall (1 m, a marmot or a crouched player hides behind it, one shoots over it) off
+        // the fountain beside each ramp's arrival, and a market stall (2 m) across the other diagonal that breaks the long view
+        Pair(b, new ArenaBox(new Vector3(-4.5f, 1.75f, 3.625f), new Vector3(3, 1f, 0.75f)));
+        Pair(b, new ArenaBox(new Vector3(-4.5f, 2.25f, -3.375f), new Vector3(2.5f, 2f, 1.25f)));
+        // stalls and hedges, 2 m high, that cut the long straight views at eye height; every one has a twin across the middle
+        foreach (var (cx, cz, sx, sz) in new[]
+        {
+            (-2f, -9f, 1f, 4f), (-9f, 6f, 1f, 4f), (-14f, -4f, 1f, 4f), (-14f, 3f, 2f, 3f),
+            (-13f, -9f, 1f, 4f), (-6f, 9f, 1f, 4f), (-20f, 9f, 4f, 1f), (-10f, -10f, 3f, 2f),
+        })
+            Pair(b, new ArenaBox(new Vector3(cx, 1f, cz), new Vector3(sx, 2f, sz)));
         // crates and carts against sight lines
         Pair(b, new ArenaBox(new Vector3(-13, 1, 9), new Vector3(2, 2, 2)));
         Pair(b, new ArenaBox(new Vector3(-5.5f, 0.625f, -9.75f), new Vector3(3, 1.25f, 1.5f)));
