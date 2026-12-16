@@ -57,7 +57,10 @@ Plan and reasoning: `docs/plans/intersection-lanes.md`. What is built:
   lane); a right-only lane at the far right is the existing right pocket (at lights, one-lane approach); a wished
   lane that fits nowhere is folded into its neighbour (`Folded`). Data that marks no left lane builds no pocket
   although a road leaves left (`WishNoLeft`; the plan's group for that arm still shows the turn). Pockets on
-  approaches of 2+ lanes are not built: the data's extra lanes fold.
+  approaches of 2+ lanes are not built: the data's extra lanes fold. Pockets are built on two-way Major and Road arms
+  (`TurnLaneRoad`) and, where their turn lanes are mapped, on one-way Ramp, Major and Road arms arriving at the junction
+  (`OneWayArriving`, #2381: a motorway exit's `left|left|right|right` at its terminal); none are inferred for a one-way arm,
+  so a dual carriageway's half keeps its lanes (J19's would get a right pocket and its tram island waits would grow).
 - **Traffic**: the lanes of the record show their own moves; `LaneFor` splits cars between lanes that show a turn
   equally (two through lanes both carry cars).
 - **Stats** (`--rewrite`, turn-lane line): `OSM lane data (#700): N approaches, folded, no left lane, assigned in
