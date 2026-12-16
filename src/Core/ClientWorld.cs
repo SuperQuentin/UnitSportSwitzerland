@@ -1807,7 +1807,15 @@ public partial class ClientWorld : Node3D, IOriginContainer
         };
 
         // says so when the ground in view is generated rather than surveyed
-        AddChild(new GeneratedTerrainNote(_chunks, origin));
+        AddChild(new GeneratedTerrainNote(_chunks, origin, _earth is { } earthWorld
+            // a fixture course's leaves are all there is: never the fill's
+            ? at =>
+            {
+                if (earthWorld.Leaves.IsFixture) return false;
+                var g = origin.ToGlobal(at).Geodetic;
+                return !earthWorld.IsReal(Terrain.Leaves.LeafFrames.LeafAt(g.LatDeg, g.LonDeg));
+            }
+            : null));
         // "--inventory" opens the panel once the player exists, for screenshotting it
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--inventory") >= 0)
             GetTree().CreateTimer(1.5).Timeout += () => items.Ui.Open();
