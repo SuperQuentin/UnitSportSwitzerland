@@ -56,7 +56,9 @@ TerrainPreprocessor --cube-network --cube-out <region>
   - **its cross section** is explicit (#2113: the overlay's `profile` column, one row per span of the other side's ways). Each
     side's through lanes at the profile's lane width (`turn:lanes` left-only and right-only lanes are left out: the junction
     planner builds them as pockets in the median from the turn columns). Between them, the median: the gap less the two
-    carriageways, always raised (`island`, OSM maps a dual carriageway where something parts the directions), 1.2-12 m. A painted bike lane or a path only where OSM tags
+    carriageways, always raised (`island`, OSM maps a dual carriageway where something parts the directions), 1.2-12 m; RoadGen
+    lays every explicit `island` strip as a kerbed 15 cm island along its piece (`TileRewriter.ExplicitIslands`: grassed from 2 m,
+    paved below; it stops where the junction's transitions take over). A painted bike lane or a path only where OSM tags
     one on that carriageway. A sidewalk where mapped, behind an Ontario boulevard. The other columns (lanes, turn lanes,
     limits, destinations) come from each direction's own carriageway as `:forward` / `:backward` keys.
   - **crossing roads**: a car way through a node of either carriageway has the node moved onto the middle. A run of such
