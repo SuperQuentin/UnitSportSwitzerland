@@ -70,6 +70,7 @@ type says "crosswalk bar", only the colour changed. Ladder bars stay 0.5 m / 0.5
 | Rb-1 MAXIMUM | 600 x 750 | Book 5 s. 3.1 |
 | Rb-79R NO RIGHT TURN ON RED | 600 x 900 | Book 5 |
 | Rb-21 ONE WAY | 900 x 300 (600 x 1800 large) | Book 5 |
+| Rb-78 STOP HERE ON RED SIGNAL | 600 x 900 (one size), black on white, the arrow down to the left | Book 5 Dec 2021 p. 207-210 |
 | Street-name blade | 200 high, white on green | Book 8 |
 | 400-series guide | white on green | Book 8 |
 
@@ -164,7 +165,24 @@ secondary, 1.2 % sag, none over 60 m), columns for collision; blades double-side
   to the facade or next line holds both (London DSRM local/collector sections, unverified widths); `RoadSide.VergeDm` without
   a path, drawn by `RoadStreetSection.For`, stepped over by the walk lines.
 
-## North American pedestrian heads (#2242)
+## STOP HERE ON RED and ONE WAY arrows (#2438, the user's London playtest, 2026-12-16)
+
+- Rb-78 at every signalled approach of a far-side (ontario) junction (`TileRewriter.StopHereOnRed`), not only where Book 5
+  calls for it (an unusual or unclear stop point), by the user's rule: snow hides the line. On the drivers' right in line with
+  the stop line (Book 5: right side, in line with the stop point; a second one on a one-way road's left or a median is not
+  placed), 0.5 m past the carriageway, on a corner pole within 1.2 m. Its face: STOP HERE over the arrow and ON RED beside it
+  (Book 5's text gives the arrow's direction and the left-side sign's mirror, not the drawing).
+- ONE WAY arrows pointed against the traffic until #2438: RoadGen took (-fz, fx) for a viewer's right; the game draws in
+  `RoadSignBuilder.Frame`, right = (fz, -fx). Checked on Queens Avenue (OSM way 26445203, one-way westbound): its far-side heads
+  were right. `TileRewriter.OneWayArrow`, tests in `OntarioPlaytestSignalTests`.
+
+## North American pedestrian heads (#2242, #2438)
+
+Two 300 x 300 mm sections stacked in one yellow housing (#2438, the user's playtest: the countdown under the symbols): the hand
+and the walking person overlaid in the upper lens, the countdown in the lower, each under its own visor; the housing's bottom
+2.75 m over the walk. Book 12 (July 2024, s. 5.7 p. 163-166) allows the symbols overlaid, side by side or hand above person, and
+prefers a separate countdown housing "immediately adjacent" to the hand, without saying where; under it is what London uses
+(the user). UNVERIFIED: housing colour and visor shape (Book 12 does not set them; yellow kept from the P0 survey).
 
 `SignalLamps` icons `Hand` (Portland orange), `NaWalker` (lunar white), `Countdown` (its own shader: seven-segment digits from
 the instance's custom data, the seconds of `FlashingDontWalk` left, refreshed each whole second); Book 12 s. 2 p. 21-22, s. 5.7.
