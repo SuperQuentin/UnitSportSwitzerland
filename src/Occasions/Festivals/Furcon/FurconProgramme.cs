@@ -36,11 +36,11 @@ public static class FurconPlace
     public const string DealersHall = "dealers-hall", Bar = "bar";
     /// <summary>The ballroom's raised main stage: its front, where the contest and the show are watched from (phase 2 registers it, phase 4 fills it).</summary>
     public const string Stage = "stage";
-    /// <summary>The dealers' hall's spots: eight for the NPC stalls and eight tables players rent (phase 2 registers them, phase 5 fills them).</summary>
+    /// <summary>The dealers' hall's spots: a stall for each NPC dealer (<see cref="DenGoods.Stalls"/>) and the tables players rent; a small hall has fewer tables.</summary>
     public const string StallPrefix = "stall-", TablePrefix = "table-";
-    public const int Stalls = 8, Tables = 8;
+    public const int Stalls = 5, Tables = 8;
 
-    /// <summary>The id of the dealers' hall's NPC stall <paramref name="i"/> (0..7).</summary>
+    /// <summary>The id of the dealers' hall's NPC stall <paramref name="i"/> (0..4).</summary>
     public static string Stall(int i) => StallPrefix + (i + 1);
 
     /// <summary>The id of the dealers' hall's rentable table <paramref name="i"/> (0..7).</summary>
@@ -50,7 +50,7 @@ public static class FurconPlace
     // outside
     public const string Terrace = "terrace", Pool = "pool", Campfire = "campfire", StationSquare = "station-square", Village = "village";
 
-    /// <summary>The dealers' hall's eight stall ids and eight table ids.</summary>
+    /// <summary>The dealers' hall's stall ids and table ids.</summary>
     public static readonly string[] StallIds = Enumerable.Range(0, Stalls).Select(Stall).ToArray();
     public static readonly string[] TableIds = Enumerable.Range(0, Tables).Select(Table).ToArray();
 

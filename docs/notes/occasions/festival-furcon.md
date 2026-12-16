@@ -157,7 +157,7 @@ The hotel and hostel plans, the lounges' fans and suit heat, the dining hall's m
   what does not fit is not placed, so there is no `stall-6` and a small den has fewer `table-N`); lounge sofas, benches, two standing fans, a hand dryer 1.05 m up, rug, armchairs; dorms bunks and a wardrobe.
   New pieces in `InteriorMeshBuilder.Con.cs`; `[Showcase("Furcon")]` for the fan (with its blades), pumpkin and cobweb in `FurconModels`.
 - **Places** (`ConPlaces.Of(layout)`, `FurconInteriors`): a pure reading of a plan gives `hotel-lobby, dining, ballroom, stage` (3 m before the stage),
-  `bar` (1 m before the counter), `lounge-hotel, dealers-hall, stall-1..8, table-1..8, hostel-common`. `InteriorManager` calls `FurconInteriors.Planned`
+  `bar` (1 m before the counter), `lounge-hotel, dealers-hall, stall-1..5, table-1..8, hostel-common`. `InteriorManager` calls `FurconInteriors.Planned`
   wherever it caches a plan (server, client, `--enter`), which registers them with `FurconService.RegisterPlace(place, GlobalPos, plan key, radius)`;
   `Clear()` on teardown. Until a plan exists a place stands at its building's point (the phase 1 default). `FurconPlace` gained `Stage`, `Stall(i)`, `Table(i)`.
 - **Fans**: the cage is in the merged mesh, the three blades are a node (`InteriorNode.Con.cs`, `FanSpin`, one rotation a frame); Halloween pumpkins and

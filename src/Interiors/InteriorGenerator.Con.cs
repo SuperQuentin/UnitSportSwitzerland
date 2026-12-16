@@ -242,8 +242,8 @@ public static class ConPlaces
                         foreach (var p in l.Furniture)
                         {
                             if (p.Floor != f || !r.Holds(p.X, p.Z)) continue;
-                            if (p.Type == FurnitureType.ConDesk && stalls < 8) spots.Add(new ConSpot("stall-" + ++stalls, f, p.X, p.Z));
-                            else if (p.Type == FurnitureType.Table && tables < 8) spots.Add(new ConSpot("table-" + ++tables, f, p.X, p.Z));
+                            if (p.Type == FurnitureType.ConDesk && stalls < LodgeDen.Dealers) spots.Add(new ConSpot("stall-" + ++stalls, f, p.X, p.Z));
+                            else if (p.Type == FurnitureType.Table && tables < LodgeDen.Tables) spots.Add(new ConSpot("table-" + ++tables, f, p.X, p.Z));
                         }
                         break;
                     }

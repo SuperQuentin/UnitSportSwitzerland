@@ -8,7 +8,7 @@ namespace UnitSport.Occasions.Festivals.Furcon;
 /// <summary>
 /// <c>godot --headless --path . -- --furconinside --systems ui</c> (#2342, phase 2): the convention's hotel and hostel planned in hand-made
 /// boxes on their landmark points (no map, no server): the rooms the recipe asks for, their sizes, the seats of the dining hall, the stage
-/// and its clear apron, the dealers' hall's sixteen spots, the lounges' fans, the dorms' bunks, the places <see cref="ConPlaces"/> reads,
+/// and its clear apron, the dealers' hall's stalls and tables, the lounges' fans, the dorms' bunks, the places <see cref="ConPlaces"/> reads,
 /// then the validator and the mesh. Plans as SVG in <c>test_output/furconinside/</c>. The service half (heat, drinks, seats) is
 /// <c>--furconcheck</c>'s.
 /// </summary>

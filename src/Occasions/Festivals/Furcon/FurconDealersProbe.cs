@@ -128,7 +128,7 @@ public partial class FurconDealersProbe : ChatProbe
         var dress = FurconDenDress.Instance;
         Expect(dress != null, "the hall is dressed");
         dress?.Refresh();
-        Expect(dress != null && dress.StallShown(0) && dress.StallShown(4) && !dress.StallShown(5), "stalls with a dealer show their backdrop, the empty desks do not");
+        Expect(dress != null && dress.StallShown(0) && dress.StallShown(4), "every stall shows its backdrop");
         svc.InsideStep(1);
         int b0 = svc.CheckGrantBatzen(Peer, 0);
         Expect(await Menu(t => t.Contains("Con shirt") && t.Contains("30 Batzen")), $"stall 1 lists its shirt ({FurconDen.Instance?.MenuText.Replace('\n', '|')})");
@@ -136,16 +136,12 @@ public partial class FurconDealersProbe : ChatProbe
         Expect(FurconDen.TryUse(me), "E at the stall");
         Expect(await Until(() => CountOf(ItemId.ConShirt) == 1, 5), "the shirt is in the pack");
         Expect(await Until(() => svc.DenBatzen == b0 - 30, 5), $"and 30 Batzen are gone ({svc.DenBatzen} left)");
-        // a second dealer, then a stall with no dealer
+        // a second dealer
         StandBy(FurconPlace.Stall(4));
         FurconDen.LocateOverride = () => (1, 4);
         Expect(await Menu(t => t.Contains("Halloween shirt")), $"the Halloween corner sells its shirt ({FurconDen.Instance?.MenuText.Replace('\n', '|')})");
         FurconDen.TryUse(me);
         Expect(await Until(() => CountOf(ItemId.HalloweenShirt) == 1 && svc.DenBatzen == b0 - 60, 5), $"bought ({svc.DenBatzen} left)");
-        StandBy(FurconPlace.Stall(6));
-        FurconDen.LocateOverride = () => (1, 6);
-        Expect(await Menu(t => t.Contains("No dealer")), "an empty desk has no dealer");
-        Expect(FurconDen.InteractionFor(me) == null, "and no prompt");
         // the server refuses what a client should not ask: a stale price, too far from the stall, out of stock stock
         StandBy(FurconPlace.Stall(1));
         Expect(svc.ServeDen(Peer, FurconService.DenBuyStall, 1, (int)ItemId.ConBadge, 5, 0, out _) is { } stale && stale.Contains("6"), "a stale price at a stall is refused");

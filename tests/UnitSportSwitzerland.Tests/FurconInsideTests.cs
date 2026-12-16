@@ -1,3 +1,4 @@
+using UnitSport.Interiors;
 using UnitSport.Occasions.Festivals.Furcon;
 using Xunit;
 
@@ -129,6 +130,8 @@ public class FurconInsideTests
     {
         Assert.Contains(FurconPlace.Stage, FurconPlace.All);
         Assert.Equal(FurconPlace.Stalls, FurconPlace.StallIds.Length);
+        Assert.Equal(DenGoods.Stalls.Length, FurconPlace.Stalls);
+        Assert.Equal((LodgeDen.Dealers, LodgeDen.Tables), (FurconPlace.Stalls, FurconPlace.Tables));   // what the hall's plan makes room for
         Assert.Equal(FurconPlace.Tables, FurconPlace.TableIds.Length);
         Assert.Equal(FurconPlace.All.Length, FurconPlace.All.Distinct().Count());
         foreach (string id in FurconPlace.StallIds.Concat(FurconPlace.TableIds)) Assert.True(FurconPlace.Indoor(id), id);
