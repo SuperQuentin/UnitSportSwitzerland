@@ -87,7 +87,7 @@ public static class Relief
         var run = parts[2][Tag.Length..].Split('.');
         if (run.Length != 4
             || !int.TryParse(run[0], NumberStyles.None, CultureInfo.InvariantCulture, out line)
-            || !long.TryParse(run[1], NumberStyles.None, CultureInfo.InvariantCulture, out trip)
+            || !long.TryParse(run[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out trip)
             || !int.TryParse(run[2], NumberStyles.None, CultureInfo.InvariantCulture, out from)
             || !int.TryParse(run[3], NumberStyles.None, CultureInfo.InvariantCulture, out until)
             || until <= from) return false;

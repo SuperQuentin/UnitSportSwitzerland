@@ -143,4 +143,15 @@ public class ReliefDriverTests
         Assert.Equal("00:05", Relief.ClockOf(24 + 5 / 60.0));
         Assert.Equal("23:59", Relief.ClockOf(-1 / 60.0));
     }
+    [Fact]
+    public void ARunBeforeTheTimetablesOriginKeepsItsNegativeKey()
+    {
+        // a clock that started recently puts today's trips at repeat -1 (#2394: the offline check's card was R.6.-4096...)
+        foreach (var run in new[] { new UnitSport.World.BusRun(0, -1), new UnitSport.World.BusRun(5, -1), new UnitSport.World.BusRun(4095, -3),
+                     new UnitSport.World.BusRun(0, 0), new UnitSport.World.BusRun(7, 12) })
+            Assert.Equal(run, UnitSport.World.BusRun.FromKey(run.Key));
+        string id = $"{Postkarte.Prefix}{Day}:{Relief.Tag}6.-4091.3.7:giver:station:abc";
+        Assert.True(Relief.TryParse(id, out _, out int line, out long trip, out int from, out int until, out string giver));
+        Assert.Equal((6, -4091L, 3, 7, "giver:station:abc"), (line, trip, from, until, giver));
+    }
 }

@@ -113,7 +113,7 @@ public partial class Traffic
                 var (e, fwd) = map.Legs[leg];
                 if (MathX.Flat(e.Sample(fwd ? arc : e.Length - arc).Pos - head).Length() > reach) continue;
                 var line = map.Line;
-                var run = new BusRun((int)(tripKey % 4096), tripKey / 4096);
+                var run = BusRun.FromKey(tripKey);
                 into.Add(new TrainServiceOffer(lineIndex, tripKey, line.Number, line.Destination(run.Trip), s,
                     s < line.StopNames.Length ? line.StopNames[s] : $"stop {s}", s < line.StopTracks.Length ? line.StopTracks[s] : "",
                     line.Timetable.DepartAt(run, s)) { Relief = true });
@@ -134,7 +134,7 @@ public partial class Traffic
             if (map.Index != line || from >= map.StopLane.Length || float.IsNaN(map.StopLane[from])) continue;
             var l = map.Line;
             var tt = l.Timetable;
-            var run = new BusRun((int)(trip % 4096), trip / 4096);
+            var run = BusRun.FromKey(trip);
             int n = map.StopLane.Length;
             var legs = new (long, bool)[map.Legs.Count];
             for (int k = 0; k < legs.Length; k++)

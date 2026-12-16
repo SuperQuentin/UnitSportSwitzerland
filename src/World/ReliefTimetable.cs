@@ -62,9 +62,9 @@ public sealed class ReliefTimetable : IReliefTimetable
     public ReliefTrip? Trip(int line, long trip, int from, int until)
     {
         var lines = Lines;
-        if (line < 0 || line >= lines.Count || trip < 0) return null;
+        if (line < 0 || line >= lines.Count) return null;
         var l = lines[line];
-        var run = new BusRun((int)(trip % 4096), trip / 4096);
+        var run = BusRun.FromKey(trip);
         if (run.Trip >= l.Timetable.Trips.Count || from < 0 || until <= from || until >= l.StopPoints.Length) return null;
         return Make(line, l, run, from, until);
     }

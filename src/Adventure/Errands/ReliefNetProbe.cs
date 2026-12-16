@@ -33,6 +33,8 @@ public partial class ReliefNetProbe : ChatProbe
         _role = Role ?? "A";
         if (!await Joined(300, () => ErrandService.Instance != null && AdventureService.Instance != null && GiverHost.Current.Count > 0
             && World.TrainService.Instance != null)) return;
+        // the cards read the timetable's clock: the server's, once synced (an unsynced clock names another trip)
+        Expect(await Until(() => UnitSport.Net.ClockSync.Synced, 60), "the clock synced with the server");
         await Until(() => Me!.Down == 0 && !Me.KnockedOut, 60);
         Expect(await Until(() => Adventure.Mine.Ids.Contains(QuestsProgress.Section.Id), 60), "this player's progress reached it");
         if (_role == "A") await A(); else await B();
