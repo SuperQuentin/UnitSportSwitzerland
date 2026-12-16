@@ -819,6 +819,19 @@ public sealed class GameSettings
         catch (Exception e) { GD.Print($"[settings] could not lower the test run's priority: {e.Message}"); }
     }
 
+    /// <summary>
+    /// The main thread above the game's own workers (#2474): a loading client's chunk, mesh and furnishing
+    /// workers filled every core, and the thread that runs the frame, the network and the GC's own collections
+    /// got under 50 ms of CPU in stalls of seconds (34 s of them on a London connect). Raised within the
+    /// process's class, so a test run's below-normal class (#1411) still yields to the person at the machine.
+    /// Ignored where the OS does not let a process raise its own threads (Linux without the capability).
+    /// </summary>
+    public static void RaiseMainThread()
+    {
+        try { System.Threading.Thread.CurrentThread.Priority = System.Threading.ThreadPriority.AboveNormal; }
+        catch (Exception e) { GD.Print($"[settings] could not raise the main thread: {e.Message}"); }
+    }
+
     private static long _printedPeakMb;
 
     /// <summary>
