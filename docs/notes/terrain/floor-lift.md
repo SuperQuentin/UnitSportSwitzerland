@@ -37,7 +37,7 @@ walked surface within 10 cm. What looked buried was the facade.
   - A town wall run (`TownBlocks.Town`) gets a semi-basement where the ring's ground, 1 m out from its foot, lies at least
     `SemiBasementDrop` (1.5 m) under the floor somewhere. `BuildingMeshBuilder.SemiBasements` measures it in `Build`, given
     the ground, and the run carries `SemiBasementFlag` (UV2.y 0.05, plain to every other test). Each window column then gets a
-    window from 0.45 m to at most 1.75 m under the floor, with a dressed surround and two bars, lit at night as the others are.
+    window from 0.25 m to at most 1.75 m under the floor, with a dressed surround and two bars, lit at night as the others are.
     Up the slope these windows run into the ground, as a semi-basement's do.
   - Under the ground none of it is seen. A building that is not lifted has its `v < 0` under the ground entirely.
   - `--wallwhy` shows the flag (`flag 0.05`), the place and the walked ground under each ground floor.

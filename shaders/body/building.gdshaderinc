@@ -212,7 +212,7 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
     if (semi) {
         // a semi-basement's window under each column, its stone surround, two bars
         float x0 = 0.32 * window_spacing, x1 = 0.68 * window_spacing;
-        float y0 = 0.45, y1 = min(storey_h - 0.6, 1.75);
+        float y0 = 0.25, y1 = min(storey_h - 0.6, 1.75);   // its head just under the water table: most of it shows where a street meets the wall a metre down
         float sur = 0.12;
         if (cu > x0 - sur && cu < x1 + sur && d > y0 - sur && d < y1 + sur) {
             if (cu > x0 && cu < x1 && d > y0 && d < y1) {
