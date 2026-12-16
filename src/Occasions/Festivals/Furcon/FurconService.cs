@@ -184,7 +184,7 @@ public partial class FurconService : Node
         Changed?.Invoke();
     }
 
-    // ---- wire (protocol 106) -------------------------------------------------------------------------
+    // ---- wire (protocol 107) -------------------------------------------------------------------------
 
     /// <summary>Server → client: the programme moved (an item began or ended), or this peer just loaded.</summary>
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]

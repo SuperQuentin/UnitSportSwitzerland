@@ -25,6 +25,7 @@ insides, #516 their yards; this puts a row of roll-up bays on the wall between t
 - **The sign belongs to the main door.** `BuildingMeshBuilder.AppendDoor` hung the workshop-blue
   lit board over every roll-up door; four of them along a warehouse wall read as a parade of
   garages. A bay gets a painted lintel band instead, which is what marks one in a real yard.
+  Since #2422 the main door gets the band too: the board had no word on it and read as a blank shop sign.
 
 ## Three things the first cut got wrong
 
