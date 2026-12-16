@@ -1998,3 +1998,11 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] Petit-Lancy (2497509,1117037): the mapped wall ends cleanly either side of the 300 m lanes
 - [ ] Fly or drive past a range: it appears with its tile, once, and goes with it (no double butts where two tiles meet)
 
+## Shooting ranges: taking a lane and shooting a series ([#2407](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2407), stage 3)
+
+Petit-Lancy, `--at 2497509,1117037`: 300 m, 50 m and 25 m.
+- [ ] Mouse: take a 300 m lane, hold the aim, hold the breath and shoot ten with care; then ten as fast as the gun allows. About 85 to 95 against clearly less. The numbers so far are a simulation's
+- [ ] The same with a gamepad: the right stick is fine enough to hold the black through the sight
+- [ ] VR: lying at the lane the view is not sickening and not inside the mat; the hand's turn moves the cross on the monitor's target, slowly enough to aim, and the panel is readable
+- [ ] Two players side by side: each sees the other lying or standing, hears the shots, sees the marks appear and the score under the name
+- [ ] Take a lane with your own pistol or rifle and a few rounds: they are spent, then the range lends a gun, and your own is in your hand when you get up

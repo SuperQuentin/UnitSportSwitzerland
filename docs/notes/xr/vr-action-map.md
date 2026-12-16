@@ -326,3 +326,6 @@ work (#437, #438); 8 fixed by #435.
 | Montreux Jazz: mark "I am listening" at the stage-front rail (#1394) | `interact_mount` E within 3.5 m of the rail (`JazzGame.TryInteract`) | new: Y through `XrPad`; a grip at the rail | grip the rail in front of the stage (`gap`: the pad route works) |
 | Montreux Jazz: clap the band back for the bis on the ring's beats (#1394) | `jump` Space while the call is on in the audience (`JazzGame`, `FootPlayer.JumpTaken`, as the pogo's) | A | the pad's A through `XrPad` (clapping by hand is not built: `gap`) |
 | Zibelemärit: eat the tart or the soup (#1373) | `use_item` LMB (`ItemController`, like any food) | X / the trigger through `XrPad` | bring it to the mouth (the eat pose) |
+| Shooting range (#2407): take a lane, leave it | `interact_mount` E / Y | new: Y through `XrPad`; a grip at the lane | keep |
+| Shooting range: aim, shoot | hold `aim_item` RMB / LT, `use_item` LMB / RT | new: L trigger held, R trigger; the item hand's turn, geared down, moves the aim and the monitor's target shows it (no telescope over the eyes) | shoulder the rifle with both hands and look through its sight (`gap`) |
+| Shooting range: hold the breath, start the series | `sprint` Shift / L3, `jump` Space / A | new: L3, A | keep |
