@@ -71,7 +71,7 @@ public partial class Main : Node
 			peak.Timeout += () => GameSettings.PrintTestPeakMemory(whenGrown: true);
 			AddChild(peak);
 		}
-		// the memory once a second (--memtrace), and one compaction when loading goes quiet (on unless --gcquiet off, #2334)
+		// the memory once a second (--memtrace); the heap compacted where a pause is hidden (on unless --gcquiet off, #2334)
 		if (MemTrace.Requested) AddChild(new MemTrace { Name = "MemTrace" });
 		if (HeapKeeper.Requested) AddChild(new HeapKeeper { Name = "HeapKeeper" });
 		// --clip name,delay,seconds: films whatever follows, a probe or a shot queue (#487)

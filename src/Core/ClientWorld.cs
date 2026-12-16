@@ -2068,6 +2068,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             }
         }
 
+        // what loading left, compacted while the loading screen is still up (#2334)
+        HeapKeeper.AtWorldReady();
         Stage = LoadStage.Ready;
         LoadFraction = 1;
         GD.Print($"[world] ready after {_loadClock:F1} s ({done}/{total} tiles near, "
