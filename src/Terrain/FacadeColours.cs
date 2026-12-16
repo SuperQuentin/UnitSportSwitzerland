@@ -14,7 +14,7 @@ namespace UnitSport.Terrain;
 /// </summary>
 public static class FacadeColours
 {
-    /// <summary><c>--no-facadecolours</c>: the kind colours of before S22, for before/after shots.</summary>
+    /// <summary><c>--no-facadecolours</c>: the kind colours and the blue building shade of before S22, for before/after shots.</summary>
     public static bool Off { get; set; } = System.Environment.GetCommandLineArgs().Contains("--no-facadecolours");
 
     /// <summary>The palettes' regions: what a town's old buildings were built and rendered with.</summary>
