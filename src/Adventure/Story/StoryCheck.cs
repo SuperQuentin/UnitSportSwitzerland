@@ -34,6 +34,7 @@ public partial class StoryCheck : ChatProbe
     public override async void _Ready()
     {
         Bank.Scratch = true;
+        if (AdventureService.ScratchDir is { } dir && System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, recursive: true);
         await Until(() => GetViewport().GetCamera3D() != null, 60);
         if (Me == null) GetParent<ClientWorld>().ToggleMode();
         if (!await Until(() => AdventureService.Instance != null && StoryService.Instance != null && Me is { } me && me.IsOnFloor(), 90))
@@ -45,7 +46,14 @@ public partial class StoryCheck : ChatProbe
         var tracker = GetParent().GetNodeOrNull<Ui.QuestTracker>("QuestTracker");
         var toasts = GetParent().GetNodeOrNull<Ui.QuestToasts>("QuestToasts");
         int talks = 0;
-        StoryHooks.Talk = cue => { talks++; GD.Print($"{Log} talk cue {((TalkStep)cue.Step).Cast}"); cue.Done(); };
+        StoryCue? held = null;   // the first talk waits until the start's toast is checked
+        StoryHooks.Talk = cue =>
+        {
+            talks++;
+            GD.Print($"{Log} talk cue {((TalkStep)cue.Step).Cast}");
+            if (talks == 1) held = cue;
+            else cue.Done();
+        };
 
         Expect(Story.On, "the story is on by default");
         Expect(Story.Main.Missions.Count == 0, "the main story has no missions yet (step 6)");
@@ -74,6 +82,8 @@ public partial class StoryCheck : ChatProbe
         await GoTo(t1);
         Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Arrival), 5), "walking into the start starts Arrival");
         Expect(await Until(() => toasts?.Last.StartsWith("Mission started") == true, 5), $"a toast says so ({toasts?.Last})");
+        Expect(await Until(() => held != null, 5), "the talk hook gets its cue");
+        held?.Done();
         Expect(await Until(() => talks == 1 && Q.Active.TryGetValue(StoryTestChain.Arrival, out var s) && s.Step == 1, 5), "the talk hook ran and the talk counted");
         Expect(Story.Next == null, "no next point during a mission");
         Expect(Story.PhaseOf(Local) is { Mission: StoryTestChain.Arrival, Step: 1 }, "the phase is Arrival, step 2");
@@ -96,7 +106,8 @@ public partial class StoryCheck : ChatProbe
         Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Lost, out var s) && s.Outside, 5), "outside its area: warned");
         Expect(await Until(() => tracker?.Shown.Contains("Back to the mission area") == true, 5), $"the tracker warns ({tracker?.Shown})");
         Expect(await Until(() => !Q.Active.ContainsKey(StoryTestChain.Lost), StoryRules.AreaGraceSeconds + 5), "after the grace the attempt ends");
-        Expect(!Q.Done.ContainsKey(StoryTestChain.Lost) && Story.Next?.Mission.Id == StoryTestChain.Lost, "and its start is marked again");
+        Expect(await Until(() => !Q.Done.ContainsKey(StoryTestChain.Lost) && Story.Next?.Mission.Id == StoryTestChain.Lost, 5),
+            $"and its start is marked again ({Story.Next?.Line})");
         Expect(Story.LastTold.Contains("left its area"), $"the player is told ({Story.LastTold})");
 
         // again: the choice "forget" takes the credits' branch

@@ -89,6 +89,7 @@ public class ClockDisciplineTests
         ["src/Net/LanDiscovery.cs"] = "plumbing: the LAN broadcast cadence and expiry",
         ["src/Net/ChunkStreamer.cs"] = "plumbing: chunk request timeouts",
         ["src/Net/ServerBook.cs"] = "plumbing: when a saved server was last played",
+        ["src/Adventure/Story/StoryService.cs"] = "calendar: a story step's start and its time limit are stamped in the quests section's Unix seconds, like a quest's start and done dates (#2445)",
         ["src/Adventure/AdventureService.cs"] = "calendar: a quest's start and done dates, and a player's first and last visit, are real dates saved with its progress (#1223)",
         ["src/Adventure/Rewards/RewardService.cs"] = "presentation: seals' windows, a guide's legs and a trial's time are judged on the shared clock the player's client shows them on (#1227); calendar: a Luxurious chest's edition is the real year",
         ["src/Adventure/Errands/ErrandService.cs"] = "calendar: the Swiss day of the daily Postkarten, and so what a card is, is the real Europe/Zurich date (#1267)",

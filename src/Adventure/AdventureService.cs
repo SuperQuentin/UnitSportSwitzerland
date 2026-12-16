@@ -300,6 +300,7 @@ public partial class AdventureService : Node
     /// <summary>Where a check keeps its progress instead of <c>user://adventure</c>, or null.</summary>
     public static string? ScratchDir => CmdArgs.Value("--adventure-dir") is { } dir ? ProjectSettings.GlobalizePath(dir)
         : AdventureCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/adventurecheck")
+        : Story.StoryCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/storycheck")
         : Places.PlacesCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/placescheck")
         : Rewards.RewardCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/rewardcheck")
         : Navigation.NavCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/navcheck")

@@ -27,7 +27,8 @@ public static class StoryCatalog
 /// <item><b>Night walk</b> at T3 from 21:00, only when the tin was kept: bring Sepp to D (a checkpoint), talk to him there.
 /// The ending "forgotten" holds when the tin was forgotten, and "Start the story anyway" sets it kept. Sepp calls after
 /// Lost and found.</item>
-/// <item><b>Drive</b> at D: take a car (the ride step; the quick check rides, the net check stops before it).</item>
+/// <item><b>Drive</b> at D, on the same branch as Night walk: take a car (the ride step; the quick check rides, the net check
+/// stops before it).</item>
 /// </list>
 /// </summary>
 public static class StoryTestChain
@@ -79,7 +80,8 @@ public static class StoryTestChain
             }),
         StoryChain.M(Drive, "Drive", "Take a car from D.", Id, "D", D(e, n),
             [new RideStep("car")],
-            [new Cash(10)]))
+            [new Cash(10)],
+            s => s with { When = [new FlagCond(Flag, Not: "forget")] }))
     {
         Endings = [new StoryEnding("forgotten", "Forgotten", new FlagCond(Flag, Is: "forget"), (Flag, "keep"))],
     };

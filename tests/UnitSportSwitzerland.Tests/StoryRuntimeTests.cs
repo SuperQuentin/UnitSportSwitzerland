@@ -49,8 +49,10 @@ public class StoryRuntimeTests
         Assert.Equal(StoryTestChain.Lost, chain.Next(p)?.Id);
         p.Done[StoryTestChain.Lost] = Now;
         p.Flags[StoryTestChain.Flag] = "forget";
-        // Night walk's condition fails: its branch is not taken, Drive is not reached either (its own condition holds, but in order)
-        Assert.Equal(StoryTestChain.Drive, chain.Next(p)?.Id);
+        // Night walk's and Drive's condition fails: their branch is not taken, the chain is at its end
+        Assert.Null(chain.Next(p));
+        p.Flags[StoryTestChain.Flag] = "keep";
+        Assert.Equal(StoryTestChain.Night, chain.Next(p)?.Id);
     }
 
     [Fact]
@@ -205,8 +207,6 @@ public class StoryRuntimeTests
         p.Active[StoryTestChain.Lost].Set = new() { [StoryTestChain.Flag] = "forget" };
         Feed(engine, p, new Chose(1, "k", StoryTestChain.Flag, "forget"));
         Feed(engine, p, new CutsceneDone(1, "k", "test-credits"));
-        // Drive's condition holds, so for the ending, the test chain's last mission stands in: mark it done
-        p.Done[StoryTestChain.Drive] = Now;
         Assert.Null(chain.Next(p));
         var ending = chain.Ended(p);
         Assert.Equal("forgotten", ending?.Id);
