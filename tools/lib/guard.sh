@@ -14,8 +14,10 @@
 #                                      (also `bash tools/lib/guard.sh status`)
 # Queue (#2280): a waiter drops a ticket, $GUARD_QUEUE_DIR/<20-digit ns time>-<pid> (its info; its mtime is the
 # waiter's heartbeat, touched on every 2 s poll), and takes a free slot only when fewer live tickets are older
-# than its own than there are free slots. A ticket whose PID is gone or whose mtime is older than GUARD_STALE s
-# is removed by the next waiter that looks. A holder that releases and calls guard_lock again gets a new ticket,
+# than its own than there are free slots. A ticket whose PID is gone, or whose PID is alive but whose mtime is
+# older than GUARD_TICKET_STALE s (300: a poll on a paging machine can take a minute; 45 dropped live waiters and
+# reshuffled the queue, #2390), is removed by the next waiter that looks; an mtime not read (a failed fork) is
+# never stale. A holder that releases and calls guard_lock again gets a new ticket,
 # behind everyone already waiting. Waiters still running the code from before (sourced before the change) leave
 # no ticket and race for a free slot as they always did; nothing they leave needs handling.
 # A lock is taken over as stale, without waiting, when its owner's PID is gone, when its heartbeat
@@ -49,11 +51,11 @@
 
 GUARD_LOCK_DIR=${GUARD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-heavy.lock}
 # Slots (#1008): the heavy lock is GUARD_SLOTS directories, $GUARD_LOCK_DIR (slot 0) then $GUARD_LOCK_DIR.1,
-# .2 ...; guard_lock takes any free one and sets GUARD_SLOT. Default: one per 10 GB of RAM, 1 to 4 (32 GB: 3).
+# .2 ...; guard_lock takes any free one and sets GUARD_SLOT. Default: one per 14 GB of RAM, 1 to 4 (32 GB: 2).
 # GUARD_SLOTS=1 is the old single lock, and a script from before #1008 only ever waits for slot 0.
-# (One per 10 GB gave 3 on 32 GB before and real-terrain two-client checks ran it to the RAM floor 6 times in
-# one full run, #1407, so it went to one per 14 GB; since #2305 a slot's run waits for GUARD_NEED_MB free before
-# it launches Godot, which is what those runs lacked, so it is back to one per 10 GB, Dec 15 2026.)
+# (One per 10 GB gave 3 on 32 GB: real-terrain two-client checks ran it to the RAM floor 6 times in one
+# full run, #1407; tried again Dec 15 2026 with #2305's wait for GUARD_NEED_MB before launch, and city-scale
+# shot runs of 6-7 GB still died at the floor within hours, as their RAM grows after launch. Stay at 14.)
 _guard_lock_base=${_guard_lock_base:-$GUARD_LOCK_DIR}
 _guard_total_gb() {
   if [ -r /proc/meminfo ]; then awk '/^MemTotal:/ { print int($2 / 1048576) }' /proc/meminfo
@@ -65,7 +67,7 @@ _guard_total_mb() {
   else echo $(( $(_guard_total_gb) * 1024 )); fi
 }
 if [ -z "${GUARD_SLOTS:-}" ]; then
-  GUARD_SLOTS=$(( $(_guard_total_gb) / 10 ))
+  GUARD_SLOTS=$(( $(_guard_total_gb) / 14 ))
   [ "$GUARD_SLOTS" -lt 1 ] && GUARD_SLOTS=1
   [ "$GUARD_SLOTS" -gt 4 ] && GUARD_SLOTS=4
 fi
@@ -78,6 +80,7 @@ GUARD_AUTO_HOLD_CAP=2700
 GUARD_POLL=${GUARD_POLL:-10}
 GUARD_BEAT=${GUARD_BEAT:-10}
 GUARD_STALE=${GUARD_STALE:-45}
+GUARD_TICKET_STALE=${GUARD_TICKET_STALE:-300}
 GUARD_MIN_FREE_MB=${GUARD_MIN_FREE_MB:-1500}
 GUARD_MEM_EVERY=${GUARD_MEM_EVERY:-2}
 GUARD_MAX_MB=${GUARD_MAX_MB:-10240}
@@ -253,8 +256,7 @@ _guard_queue_status() {
     n=$(( n + 1 )); name=${f##*/}; pid=${name##*-}
     queued=$(sed -n 's/^queued=//p' "$f" 2>/dev/null); what=$(sed -n 's/^what=//p' "$f" 2>/dev/null)
     note=
-    if ! kill -0 "$pid" 2>/dev/null; then note=" (DEAD: its PID is gone)"
-    elif [ $(( now - $(_guard_mtime "$f") )) -gt "$GUARD_STALE" ]; then note=" (STALE: no poll for $(( now - $(_guard_mtime "$f") ))s)"; fi
+    note=$(_guard_ticket_stale "$f" "$now"); [ -n "$note" ] && note=" (STALE: $note)"
     echo "[guard] queue $n: PID $pid ($what), waiting $(( now - ${queued:-$now} ))s$note"
   done
   [ "$n" = 0 ] && echo "[guard] queue empty"
@@ -307,8 +309,17 @@ _guard_ticket_drop() { [ -n "$_guard_ticket" ] && rm -f "$_guard_ticket"; _guard
 # one poll of the queue: touches our ticket (re-made at the back if a waiter judged it stale and removed it),
 # removes dead and stale ones, and is true when our turn has come: fewer live tickets ahead than free slots.
 # $1 what, $2 max_hold (for a re-made ticket)
+# why a queue ticket ($1, at time $2) is stale, or nothing: its PID gone, or alive with no poll for over
+# GUARD_TICKET_STALE s. An mtime of 0 is one not read (stat failed to fork under load): unknown, kept (#2390)
+_guard_ticket_stale() {
+  local name=${1##*/} m
+  kill -0 "${name##*-}" 2>/dev/null || { echo "its PID is gone"; return; }
+  m=$(_guard_mtime "$1")
+  [ "$m" -gt 0 ] && [ $(( $2 - m )) -gt "$GUARD_TICKET_STALE" ] && echo "no poll for $(( $2 - m ))s, over ${GUARD_TICKET_STALE}s"
+}
+
 _guard_my_turn() {
-  local f name pid now ahead=0 free=0 s keep=$GUARD_LOCK_DIR mine=${_guard_ticket##*/}
+  local why f name pid now ahead=0 free=0 s keep=$GUARD_LOCK_DIR mine=${_guard_ticket##*/}
   [ -f "$_guard_ticket" ] && touch "$_guard_ticket" 2>/dev/null || { _guard_ticket_new "$1" "$2"; mine=${_guard_ticket##*/}; }
   now=$(date +%s)
   for f in "$GUARD_QUEUE_DIR"/*; do
@@ -316,8 +327,9 @@ _guard_my_turn() {
     name=${f##*/}
     [ "$name" = "$mine" ] && continue
     pid=${name##*-}
-    if ! kill -0 "$pid" 2>/dev/null || [ $(( now - $(_guard_mtime "$f") )) -gt "$GUARD_STALE" ]; then
-      echo "[guard] queue: removing the ticket of PID $pid (gone, or no poll for over ${GUARD_STALE}s)" >&2
+    why=$(_guard_ticket_stale "$f" "$now")
+    if [ -n "$why" ]; then
+      echo "[guard] queue: removing the ticket of PID $pid ($why)" >&2
       rm -f "$f"; continue
     fi
     [[ $name < $mine ]] && ahead=$(( ahead + 1 ))

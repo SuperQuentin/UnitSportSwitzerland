@@ -25,8 +25,7 @@ parked cars until the tiles are rebuilt.
 
 Shots: `E:/UnitSportSwitzerland/streetlook/main-bbe3dbf81/`.
 
-The Bretigny and four mountain rows come from the earlier low-detail run (`main-43d3023ff`: walkers off, detail low).
-They are marked "old" and must be confirmed on the full run.
+All 17 spots were shot with the full settings. Rows marked "old" were first seen on the earlier low-detail run (`main-43d3023ff`) and were confirmed on this one.
 
 Fix size: S = an hour or two, M = a day, L = a phase.
 
@@ -34,17 +33,17 @@ Fix size: S = an hour or two, M = a day, L = a phase.
 |---|---|---|---|
 | all | Not one parked car on a street (only a car park at Pâquis). | The D: tiles predate S4 (`PARK` bays): rebuild the tiles. | S (rebuild) |
 | nyon-grandrue, carouge, lutry, la-oldtown, ge-oldtown | Old towns and Carouge show no shopfront, door or sign at street level, though S7 gives old towns a 95% shop share on main streets. | S7 `StreetShops`: the spots' cells, the "main street" test or the facade side; to investigate. | M |
-| jussy | A kiosk with a blank white sign and a red-cross pharmacy sign on a farming village street. | S7 fallback mix in villages (`VillageMix`); a village gets a village shop at most. | S |
+| jussy | A small box with a roller door and a blank white plate over it. The red sign with a white cross on the house behind is a Swiss flag (S10), which is right. | Not S7: the plate colours are a #273 play shop's sign (`BankSigns`, blue for Sport), its `Label3D` letters showing as a white block; #2386. | S |
 | ge-oldtown, ge-paquis, nyon-grandrue, carouge, lutry, la-oldtown | Long street-facing walls with no window or door, two to five storeys high (the largest "game" tell). | Facades: party-wall or blank-wall rule applied to street sides, or a building part without openings. | M |
-| la-flon | The right-hand building's ground and first floors are missing over a passage. The upper floors float over grass, and you see the next street through it. | Building passages (OSM `tunnel=building_passage` / `building:part` min_level): no soffit, piers or paving under. | M |
-| la-flon | About 300 m of one identical facade (window rhythm, colour, height) along the street. | Facades: one style per long building; no bays, breaks or colour steps. | M |
+| la-flon | ~~The right-hand building's ground and first floors are missing over a passage.~~ No passage (#2387): the building is closed in the data and from 1.5 m off. The eye stood 0.75 m beside the facade, and the shot camera's 1 m near plane (the spectator's) cut the wall within a metre ahead, so the next street showed through. Eye-level shots now take a player's 5 cm near plane (`ShotRunner.StreetNear`). | Shot runner, not the world. | fixed |
+| la-flon | About 300 m of one identical facade (window rhythm, colour, height) along the street. Confirmed (#2387): one building in the data, EGID 2118554, two storeys and about 210 m along the street, drawn in one style; no facade is copied. | Facades: one style per long building; no bays, breaks or colour steps (with #2385). | M |
 | cheserex, jussy, bretigny (old), iserables (old), ovronnaz-chalets (old), nyon-grandrue, ge-paquis | Grey lumpy paving covers yards, slopes and verges where grass, gravel or a narrow footway should be. Village lanes carry 2 m pavements. | RoadGen sidewalk and plaza fill, by settlement class (village: none or a verge). | M |
 | la-oldtown, lutry, carouge, ge-oldtown | Terrain rises in mounds against the facades and over the pavement edge on sloped streets. | Terrain flattening under sidewalks and building plinths (follow-up of #2271). | M |
 | lutry, nyon-gare | At night one lamp floods the whole lane or footway with a flat orange pool, too bright and too even. | S1 street lights: the light pool size and strength in narrow streets. | S |
 | ge-paquis | At night an orange blob of light lies on the road with no lamp above it. | S1 street lights or a venue's open-door light (#134); to check. | S |
 | ovronnaz (old) | A building-site container office and scaffolding at the roadside in a mountain village. | Building sites (#609) placed in a village centre. | S |
-| iserables (old) | White dots float in the day sky. | Sky or particles; to confirm on the full run. | S |
-| ovronnaz (old) | A thin yellow streak in the sky. | To confirm on the full run. | S |
+| iserables (old) | Dozens of white dots, some glowing, float in the day sky; gone at night. | Sky, or far glows drawn by day; #2396. | S |
+| ovronnaz (old) | A thin vertical yellow streak in the sky, day and night. | A far billboard or glow; #2396. | S |
 | iserables-east (old) | A large blank grey wall or terrain cut on the left of the street. | Retaining walls or terrain cuts with no texture. | M |
 | ge-oldtown, hermance, jussy | Few things at the footway edge: no bins, bikes, planters or benches in the shot. | S6 clutter density by class (#2371 is moving it to the back edge). | S |
 
@@ -71,6 +70,7 @@ Filed:
 - #2386: old-town shopfronts;
 - #2387: the Flon passage;
 - #2388: paving spill and terrain mounds;
-- #2389: lamp pools.
+- #2389: lamp pools;
+- #2396: the sky dots and the streak.
 
 Plan rows S14-S18 are in `docs/plans/street-life.md`.

@@ -23,6 +23,14 @@ In a window, Cartoon, `--date 2027-07-15 --occasion none`, interiors on:
 - [ ] The same street at 18:00 (`/time set 18:00`) → every shop's glass lit as by day; at 19:00 it dims, without a flicker
 - [ ] A narrow centre street with no kerb lamps (Lausanne, Rue Centrale side streets) at 22:00 → LED arms on the facades, about 6 m up, light the gaps; none inside an arcade or a passage, none hanging over a lamp that already lights the spot
 
+## Bridge lamps and street-sized pools (PR [#2379](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2379), [#2340](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2340), [#2389](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2389))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none --time 22`:
+- [ ] Walk across Lausanne's Grand-Pont (`--at 2538445,1152523`) → candelabras every ~14 m on alternating parapets, pools on the carriageway; none hanging over the edge
+- [ ] Walk the street under the Grand-Pont → the deck's underside stays dark, with no glow through it; pools on the bridge reappear once you climb onto it
+- [ ] Walk a steep Lausanne street uphill (e.g. Rue du Petit-Chêne) → the pools above you up the slope stay lit
+- [ ] Lutry's old-town lanes (`--at 2542174,1150446`) and Nyon station's arcade footway (`--at 2507560,1137702`) → small warm pools with dark gaps between them, not a lane flooded orange
+
 ## Held faces and their head effects ([#2168](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2168), PR [#2172](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2172))
 
 A windowed client, Cartoon (then `/style ps1`), on foot, third person; for the last two a second client.

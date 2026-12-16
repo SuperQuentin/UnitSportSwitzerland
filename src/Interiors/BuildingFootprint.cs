@@ -1070,7 +1070,7 @@ public static class BuildingFootprint
         var tid = tile.Id;
         Vector2 PointOf(VenueRecord v)
         {
-            var (x, z) = tid.Local(v.E, v.N);
+            var (x, z) = Venues.LocalIn(v, tid);
             return new((float)x, (float)z);
         }
 
