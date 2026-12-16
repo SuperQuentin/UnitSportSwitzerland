@@ -216,17 +216,17 @@ public partial class Traffic
                 if (DrawPerson(g.People[i], m.Speed, d, dt)) skinned++;
         }
         _skinnedCount = skinned;
-        if (WalkerLog && _now - _walkerLogAt > 5.0) LogWalkers(eye);
+        if (WalkerLog && _now - _walkerLogAt > 5.0) LogWalkers(eye, camera);
     }
 
     /// <summary><c>--walkerlog</c>: every 5 s how many walkers there are, how many people are drawn near and far, and the nearest.</summary>
     private static readonly bool WalkerLog = CmdArgs.Has("--walkerlog");
     private double _walkerLogAt = double.NegativeInfinity;
 
-    private void LogWalkers(Vector3 eye)
+    private void LogWalkers(Vector3 eye, Camera3D camera)
     {
         _walkerLogAt = _now;
-        int people = 0, near = 0, far = 0, within50 = 0;
+        int people = 0, near = 0, far = 0, within50 = 0, close = 0, closeSeen = 0;
         float nearest = float.MaxValue;
         foreach (var m in _walkers)
         {
@@ -238,11 +238,19 @@ public partial class Traffic
             {
                 people++;
                 if (!g.People[i].Root.Visible) continue;
+                // (#2458) the audit's measure: people within 40 m of the eye, and those in the camera's view
+                if (d < 40f)
+                {
+                    close++;
+                    if (camera.IsPositionInFrustum(g.People[i].Root.GlobalPosition + new Vector3(0f, 1f, 0f))) closeSeen++;
+                }
                 if (g.People[i].Skinned) near++;
                 else if (g.People[i].Far.Visible) far++;
             }
         }
+        var (dwell, dwellSeen) = StreetDwellers.Within(eye, 40f, camera);
         GD.Print(FormattableString.Invariant($"[walkers] {_walkers.Count} walkers ({people} people), {within50} within 50 m, nearest {nearest:0} m; drawn {near} skinned, {far} far; busy {_wantBusy:0.00}, near range {_skinnedRange:0} m"));
+        GD.Print(FormattableString.Invariant($"[crowd] within 40 m: {close} walking ({closeSeen} in view), {dwell} staying ({dwellSeen} in view); {close + dwell} people, {closeSeen + dwellSeen} in view"));
     }
 
     /// <summary>A person stepping over to its place in the pair (0.7 m/s), its node set only while it moves.</summary>
