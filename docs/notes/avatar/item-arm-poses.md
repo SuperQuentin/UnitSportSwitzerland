@@ -31,5 +31,4 @@
 - Use poses (#108): `ItemAction` 2 is set by `ItemController` for the length of an eat/drink/put-on-hat one-shot;
   `Consume` and `Wear` both map to `Mouth`. `FootPlayer.DrawnArmPose` is what a peer actually draws (used by `--useanim B`).
 
-- **`TwoHandReady`** (#2408): both hands on a small gun in front of the chest (item hand on the grip, off hand under the fore-end, barrel forward);
-  the paint arena marker is placed from `FootPlayer.HandLocal` and tilts with the view pitch about the midpoint of the two hands.
+- **`TwoHandReady`** (#2408): the base pose (legs, torso) while the paint marker is up; its hands are overridden by `GripArms` (`HumanMeshBuilder.ApplyGrip`, last in the chain, optional on `PoseStride`, `PosePosed`, `MountsFor`, `MountsForPose`): each fist (`HandGrip.Centre`) is solved onto a socket given in the figure's frame, so any item with two sockets can have both hands on it at any aim. Used only by the paint marker (`FootPlayer.PaintGripArms`).

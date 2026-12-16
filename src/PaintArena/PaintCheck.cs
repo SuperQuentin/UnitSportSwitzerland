@@ -185,6 +185,7 @@ public partial class PaintCheck : Node3D
             if (On("enemy")) await EnemyPaint();
             if (On("dummies")) await Dummies();
             if (On("charge")) await ChargedShot();
+            if (On("grip")) await Grip();
             if (On("shooter")) await ShooterSplatsAndRespawn();
             if (On("jump")) await CannotJumpOntoPlatforms();
             if (On("ramps")) await Ramps();
@@ -460,18 +461,73 @@ public partial class PaintCheck : Node3D
         Expect(heal > 0, $"health refills out of it ({F((float)heal)} s)");
     }
 
+    // ---- both palms on the marker's two grips, at every aim pitch and in every pose (#2408) ------------------------------
+
+    private async Task Grip()
+    {
+        // the maths alone: the gait at ten phases of a run, the standing gait and the air pose, three pitches
+        float worst = 0f;
+        string where = "";
+        foreach (float deg in new[] { -50f, 0f, 50f })
+        {
+            var (g, f) = PaintGrip.Sockets(deg * MathF.PI / 180f);
+            var arms = new UnitSport.Avatar.HumanMeshBuilder.GripArms(PaintGrip.Snap(g), PaintGrip.Snap(f));
+            for (int i = 0; i < 12; i++)
+            {
+                foreach (var (name, speed, pose) in new (string, float, UnitSport.Avatar.HumanPose?)[] { ("idle", 0f, null), ("run", 6f, null), ("jump", 0f, UnitSport.Avatar.HumanPose.Running) })
+                {
+                    var (r, l) = UnitSport.Avatar.HumanMeshBuilder.FistCentres(speed, i / 12f, pose, arms);
+                    float miss = MathF.Max((r - arms.Right).Length(), (l - arms.Left).Length());
+                    if (miss > worst) { worst = miss; where = $"{name} at {deg} deg, phase {i}/12"; }
+                }
+            }
+        }
+        Expect(worst < 0.04f, $"both fists on the marker's two grips in idle, run and jump at -50, 0 and +50 degrees (worst miss {F(worst * 100f)} cm, {where})");
+
+        // in the game: the figure's own pose and state, driven through its input
+        var states = new (string Name, Action Set)[]
+        {
+            ("idle", () => { }),
+            ("run", () => _move = new Vector2(0, -1)),
+            ("fire", () => _fire = true),
+            ("charge", () => _charge = true),
+            ("jump", () => { }),
+        };
+        await Place(new Vector3(-21f, 1.5f, 0f), -MathF.PI / 2);
+        foreach (var (name, set) in states)
+        {
+            foreach (float deg in new[] { -50f, 0f, 50f })
+            {
+                Idle();
+                _pitch = deg * MathF.PI / 180f;
+                await Wait(0.3);
+                set();
+                if (name == "jump") { _jump = true; await Tick(); _jump = false; await Wait(0.2); }
+                else await Wait(0.45);
+                var rep = _me.PaintFistReport();
+                Expect(rep is { } x && x.Miss < 0.04f, $"{name} at {deg} degrees: both palms on the marker's grips ({(rep is { } y ? F(y.Miss * 100f) + " cm" : "no grip")}, figure pose {_me.PoseKind})");
+                await Until(() => _me.IsOnFloor(), 2);
+            }
+        }
+        Log($"DBG visual {_me.Visual!.Transform} sockets {PaintGrip.Sockets(0f)} rotY {_me.Rotation.Y}");
+        Log($"DBG marker {_play.MarkerNode.Transform} aabb {PaintMeshes.Marker().GetAabb()} tank {PaintMeshes.Tank().GetAabb()} global marker {_play.MarkerNode.GlobalPosition} me {_me.GlobalPosition} meFwd {-_me.GlobalBasis.Z} visualFwd {-_me.Visual!.GlobalBasis.Z}");
+        Idle();
+        _pitch = 0f;
+    }
+
     // ---- the marker in the hands: close-ups for a person to look at (windowed, `--paintonly hands`) ------------------
 
-    private async Task HandsShots(string pose)
+    private async Task HandsShots(string pose, bool moving = false, string? only = null)
     {
-        var feet = Local;
+        // a runner is where it will be when the picture is taken
+        var feet = moving ? Local + (new Basis(Vector3.Up, _me.Rotation.Y) * Vector3.Forward) * (Speed * 0.1f) : Local;
         var turn = new Basis(Vector3.Up, _me.Rotation.Y);
         var f = turn * Vector3.Forward;
         var r = turn * Vector3.Right;
         var chest = feet + Vector3.Up * 1.1f + f * 0.15f;
-        await ShotFrom($"hands_{pose}_right", feet + Vector3.Up * 1.2f + r * 1.5f + f * 0.7f, chest, 62f);
-        await ShotFrom($"hands_{pose}_left", feet + Vector3.Up * 1.2f - r * 1.5f + f * 0.7f, chest, 62f);
-        await ShotFrom($"hands_{pose}_front", feet + Vector3.Up * 1.35f + f * 1.7f + r * 0.4f, chest, 62f);
+        if (only is null or "right") await ShotFrom($"hands_{pose}_right", feet + Vector3.Up * 1.2f + r * 1.5f + f * 0.7f, chest, 62f);
+        if (only is null or "left") await ShotFrom($"hands_{pose}_left", feet + Vector3.Up * 1.2f - r * 1.5f + f * 0.7f, chest, 62f);
+        if (only is null or "front") await ShotFrom($"hands_{pose}_front", feet + Vector3.Up * 1.35f + f * 1.7f + r * 0.4f, chest, 62f);
     }
 
     private async Task Hands()
@@ -480,9 +536,22 @@ public partial class PaintCheck : Node3D
         await Place(new Vector3(-21f, 1.5f, 0f), -MathF.PI / 2);   // a spawn platform: open air all round
         await Wait(0.8);
         await HandsShots("idle");
-        _move = new Vector2(0, -1);
-        await Wait(0.9);
-        await HandsShots("run");
+        {
+            // the marker alone, to judge its own shape
+            _me.Visual!.Visible = false;
+            var fe = Local; var tu = new Basis(Vector3.Up, _me.Rotation.Y); var rr = tu * Vector3.Right; var ff = tu * Vector3.Forward;
+            await ShotFrom("hands_marker_alone", fe + Vector3.Up * 1.3f + rr * 1.2f + ff * 0.2f, fe + Vector3.Up * 1.25f + ff * 0.3f, 50f);
+            _me.Visual!.Visible = true;
+        }
+        foreach (var view in new[] { "right", "left", "front" })
+        {
+            // a fresh run for each picture, from the platform's far end, so the runner stays in the same place for the lens
+            await Place(new Vector3(-21f, 1.5f, 0f), -MathF.PI / 2);
+            _move = new Vector2(0, -1);
+            await Wait(0.55);
+            await HandsShots("run", true, view);
+            _move = Vector2.Zero;
+        }
         _move = Vector2.Zero;
         await Wait(0.5);
         _fire = true;
@@ -504,11 +573,42 @@ public partial class PaintCheck : Node3D
         _fire = false;
         _pitch = 0f;
         await Wait(0.4);
-        _jump = true;
-        await Tick();
-        _jump = false;
-        await Wait(0.25);
-        await HandsShots("jump");
+        foreach (var view in new[] { "right", "left", "front" })
+        {
+            // a fresh jump for each picture, taken near its top
+            await Place(new Vector3(-21f, 1.5f, 0f), -MathF.PI / 2);
+            await Wait(0.3);
+            _jump = true;
+            await Tick();
+            _jump = false;
+            await Wait(0.2);
+            await HandsShots("jump", false, view);
+        }
+        Idle();
+
+        // the game's own camera from behind the shoulder: idle, firing, charging, aiming up and down
+        await Place(new Vector3(-21f, 1.5f, 0f), -MathF.PI / 2);
+        await Wait(0.6);
+        await Shot("grip_shoulder_idle", 0.1f);
+        _fire = true;
+        await Wait(0.3);
+        await Shot("grip_shoulder_fire", 0f);
+        _fire = false;
+        _charge = true;
+        await Wait(0.75);
+        await Shot("grip_shoulder_charge", 0f);
+        _charge = false;
+        await Wait(0.5);
+        _pitch = 0.6f;
+        await Wait(0.5);
+        await Shot("grip_shoulder_up", 0f);
+        _pitch = -0.5f;
+        await Wait(0.5);
+        await Shot("grip_shoulder_down", 0f);
+        _pitch = 0f;
+        _move = new Vector2(0, -1);
+        await Wait(0.5);
+        await Shot("grip_shoulder_run", 0f);
         Idle();
     }
 
@@ -707,12 +807,10 @@ public partial class PaintCheck : Node3D
         _dive = true;
         await Wait(0.3);
         Expect(_me.PaintDiving && !_me.PaintClimbing, "diving at the foot of the wall, not on it");
-        Log($"before the jump: {Local} vel {_me.Velocity} floor {_me.IsOnFloor()} dive {_me.PaintDiving}");
         _jump = true;
         await Tick();
         _jump = false;
         double got = await Until(() => _me.PaintClimbing, 0.4);
-        Log($"after the jump: {Local} vel {_me.Velocity} climbing {_me.PaintClimbing}");
         float peak = 0f;
         await Until(() => { peak = MathF.Max(peak, Local.Y); return false; }, 0.3);
         Expect(got >= 0 && Local.X > -22.6f, $"the first press at the wall grabs it ({F((float)got)} s), no kick-off");

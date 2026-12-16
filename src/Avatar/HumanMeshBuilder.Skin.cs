@@ -233,12 +233,12 @@ public static partial class HumanMeshBuilder
 
     /// <summary><see cref="BuildStride"/>'s figure as bones: the gait, a dance, an item's arms, VR hands, a pointing finger.</summary>
     public static void PoseStride(SkinnedFigure f, float speed, float phase, ItemArmPose arm = ItemArmPose.None, float armBlend = 0f,
-        DanceParams? dance = null, VrArms? vr = null, Pointing? point = null, Vector3 wind = default, HandHold? hold = null)
+        DanceParams? dance = null, VrArms? vr = null, Pointing? point = null, Vector3 wind = default, HandHold? hold = null, GripArms? grip = null)
     {
         // a skirt with no measured wind still feels the stride's own (#251)
         if (wind == Vector3.Zero && speed > 0.05f && f.Skin is { Flutters: true }) wind = new Vector3(0, 0, -speed);
         // a held hand (#1266) over the item's arms; VR hands over both
-        PoseRig(f, ApplyPoint(ApplyVr(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend), hold), vr), point), wind, speed, phase);
+        PoseRig(f, ApplyGrip(ApplyPoint(ApplyVr(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend), hold), vr), point), grip), wind, speed, phase);
     }
 
     /// <summary>
@@ -306,8 +306,8 @@ public static partial class HumanMeshBuilder
     }
 
     /// <summary>A fixed pose with the item arm override on top (<see cref="BuildPosed"/>'s).</summary>
-    public static void PosePosed(SkinnedFigure f, HumanPose pose, ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, Vector3 wind = default) =>
-        PoseRig(f, ApplyArms(RigFor(pose), arm, armBlend), wind);
+    public static void PosePosed(SkinnedFigure f, HumanPose pose, ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, Vector3 wind = default, GripArms? grip = null) =>
+        PoseRig(f, ApplyGrip(ApplyArms(RigFor(pose), arm, armBlend), grip), wind);
 
     /// <summary>A fall's windmill at <paramref name="t"/> seconds (<see cref="BuildFalling"/>'s).</summary>
     public static void PoseFalling(SkinnedFigure f, float t, ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, Vector3 wind = default) =>

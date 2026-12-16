@@ -24,26 +24,41 @@ public static class PaintMeshes
     private static ArrayMesh? _marker, _tank, _liquid, _goggles, _dummy;
     private static Mesh? _blob, _bump, _ripple;
 
-    /// <summary>The marker: a chunky paint gun, muzzle toward -Z, origin at the grip's top. 0.5 m long.</summary>
+    /// <summary>
+    /// The marker: a chunky paint gun, muzzle toward -Z. Its origin is the grip hand's socket, the fist's centre; the fore-end hand's is 0.2 m ahead on the barrel
+    /// (<c>PaintGrip</c>). Both handles are slim tubes slanted like the closed fist's own diagonal (<c>HandGrip</c>), the fingers' rings round them.
+    /// </summary>
     [Showcase("Paint", "Marker")]
     public static ArrayMesh Marker() => _marker ??= Build(s =>
     {
-        s.RoundedBox(new Vector3(0, 0, 0.06f), new Vector3(0.075f, 0.125f, 0.30f), Slate, null, 4, 6);
-        s.RoundedBox(new Vector3(0, 0.075f, 0.02f), new Vector3(0.05f, 0.04f, 0.16f), SlateLight, null, 3, 5);
-        s.Tube(new Vector3(0, 0.02f, 0.2f), new Vector3(0, 0.02f, 0.4f), 0.026f, 0.022f, Dark, 8);
-        s.Box(new Vector3(0, 0.02f, 0.405f), new Vector3(0.07f, 0.07f, 0.03f), Yellow);
-        s.Tube(new Vector3(0, 0.09f, -0.04f), new Vector3(0, 0.17f, -0.04f), 0.045f, 0.04f, Glass, 8);
-        s.RoundedBox(new Vector3(0.0f, -0.1f, 0.0f), new Vector3(0.05f, 0.13f, 0.055f), Dark, new Basis(Vector3.Right, 0.25f), 3, 5);
+        // the mesh builder takes the author's space (+Z ahead, -X the figure's right) and turns it to the game's: every point goes through F
+        static Vector3 F(Vector3 v) => new(-v.X, v.Y, -v.Z);
+        float a = PaintTuning.MarkerHandleSlantDeg * MathF.PI / 180f;
+        var axis = new Vector3(0f, MathF.Sin(a), -MathF.Cos(a));   // up and forward along the handle
+        var fore = new Vector3(0f, 0f, -PaintTuning.MarkerSocketGap);
+        // the receiver the grip hangs from, and the barrel over the fore-end
+        s.RoundedBox(F(new Vector3(0f, 0.055f, -0.06f)), new Vector3(0.075f, 0.085f, 0.27f), Slate, null, 4, 6);
+        s.Tube(F(new Vector3(0f, 0.058f, -0.18f)), F(new Vector3(0f, 0.058f, -0.42f)), 0.027f, 0.023f, Dark, 8);
+        s.Box(F(new Vector3(0f, 0.058f, -0.425f)), new Vector3(0.07f, 0.07f, 0.03f), Yellow);
+        s.RoundedBox(F(fore + new Vector3(0f, 0.045f, -0.03f)), new Vector3(0.05f, 0.05f, 0.12f), Slate, null, 3, 5);
+        s.Tube(F(new Vector3(0f, 0.16f, 0.0f)), F(new Vector3(0f, 0.06f, 0.0f)), 0.045f, 0.04f, Glass, 8);   // the paint hopper over the receiver
+        // the two handles: the right fist's ring centre is the origin, the left's the fore socket
+        s.Tube(F(-axis * 0.075f), F(axis * 0.05f), 0.0135f, 0.0135f, Dark, 6);
+        s.Tube(F(fore - axis * 0.075f), F(fore + axis * 0.06f), 0.0135f, 0.0135f, Dark, 6);
+        s.Box(F(-axis * 0.08f), new Vector3(0.03f, 0.02f, 0.03f), Yellow);   // the pommel of the grip
     });
 
     /// <summary>The paint tank, its origin at its foot, 0.5 m tall, with its straps: the shell the paint is seen through.</summary>
     [Showcase("Paint", "Paint tank")]
     public static ArrayMesh Tank() => _tank ??= Build(s =>
     {
-        s.Tube(new Vector3(0, 0, 0), new Vector3(0, 0.46f, 0), 0.15f, 0.15f, Glass, 12);
+        s.Tube(new Vector3(0, 0.03f, 0), new Vector3(0, 0.46f, 0), 0.15f, 0.15f, Glass, 12);   // its foot sunk in the base plate: no face shared with the plate's underside
         s.Tube(new Vector3(0, 0.44f, 0), new Vector3(0, 0.52f, 0), 0.07f, 0.05f, Slate, 8);
         s.Box(new Vector3(0, 0.02f, 0), new Vector3(0.32f, 0.04f, 0.32f), Slate);
-        s.Box(new Vector3(0, 0.22f, 0.152f), new Vector3(0.34f, 0.03f, 0.02f), Strap);
+        // the straps: two shoulder straps and a belt reaching from the tank's front (Godot -Z, against the back; the builder's +Z) to the body, which they touch
+        foreach (float x in new[] { -0.075f, 0.075f })
+            s.Box(new Vector3(x, 0.34f, 0.185f), new Vector3(0.04f, 0.3f, 0.07f), Strap);
+        s.Box(new Vector3(0, 0.1f, 0.175f), new Vector3(0.34f, 0.035f, 0.05f), Strap);
     });
 
     /// <summary>The paint in the tank: its origin at its foot, drawn with the team's colour and scaled up its Y by the tank's level.</summary>

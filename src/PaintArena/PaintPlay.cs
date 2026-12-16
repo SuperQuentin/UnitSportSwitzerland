@@ -41,6 +41,7 @@ public partial class PaintPlay : Node3D
     public float Charge => _charge;
     public int ChargedShots { get; private set; }
     public bool BumpVisible => _bump.Visible;
+    public Node3D MarkerNode => _marker;
     public bool TimerOn { get; private set; }
     public float TimeLeft { get; private set; }
     public string? Result { get; private set; }
@@ -107,11 +108,11 @@ public partial class PaintPlay : Node3D
         _marker = new Node3D { Name = "Marker" };
         _marker.AddChild(new MeshInstance3D { Mesh = PaintMeshes.Marker(), MaterialOverride = material });
         // the paint gathering at its muzzle while a shot charges
-        _glow = new MeshInstance3D { Name = "ChargeGlow", Mesh = PaintMeshes.Blob(), MaterialOverride = PaintShots.Material(Team), Position = new Vector3(0f, 0.02f, -0.45f), Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _glow = new MeshInstance3D { Name = "ChargeGlow", Mesh = PaintMeshes.Blob(), MaterialOverride = PaintShots.Material(Team), Position = new Vector3(0f, 0.058f, -0.47f), Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _marker.AddChild(_glow);
         Player.AddChild(_marker);
         // on the back: the tank, its paint scaled by the level
-        _tank = new Node3D { Name = "PaintTank", Position = new Vector3(0, 0.8f, 0.24f) };
+        _tank = new Node3D { Name = "PaintTank" };
         _tank.AddChild(new MeshInstance3D { Mesh = PaintMeshes.Tank(), MaterialOverride = material });
         _liquid = new MeshInstance3D { Name = "Paint", Mesh = PaintMeshes.Liquid(), MaterialOverride = PaintShots.Material(Team) };
         _tank.AddChild(_liquid);
@@ -487,25 +488,16 @@ public partial class PaintPlay : Node3D
     }
 
     /// <summary>
-    /// The marker in the figure's hands: on the grip hand's frame like every held item (<c>HeldItemVisual</c>: the wrist's frame, the palm
-    /// 5 cm below and 3 cm ahead of it), the barrel along the arm pose's direction, tipped up and down with the view about the grip. The
-    /// arm pose (<c>TwoHandReady</c>) puts the other hand under the fore-end, 20 cm ahead of the grip, so a moderate tilt keeps it there.
+    /// The marker and the tank on the figure (#2408): the aim sets the marker's transform in the figure's own frame (<see cref="PaintGrip.Marker"/>, tipped
+    /// with the view's pitch), and the figure's fists are solved onto its two sockets (<c>FootPlayer.PaintGripArms</c>), never the marker onto the hands.
+    /// Both ride the figure's transform, so its bob and lean carry them. The tank sits on the upper back.
     /// </summary>
     private void PlaceMarker()
     {
         var (_, pitch) = Player.PaintView;
-        float tilt = Mathf.Clamp(pitch, -PaintTuning.MarkerTiltMax, PaintTuning.MarkerTiltMax);
-        if (Player.HandLocal is not { } hand)
-        {
-            _marker.Position = new Vector3(0.27f, 1.12f, -0.38f);
-            _marker.Rotation = new Vector3(tilt, 0f, 0f);
-            return;
-        }
-        // tipped about the middle of the two hands, so neither leaves the gun (the arms themselves do not follow the view's pitch)
-        var basis = hand.Basis * new Basis(Vector3.Right, tilt);
-        var palm = hand.Origin + hand.Basis * new Vector3(0f, -0.05f, -0.03f);
-        var pivot = palm + hand.Basis * PaintTuning.MarkerPivot;
-        _marker.Transform = new Transform3D(basis, pivot + basis * (PaintTuning.MarkerGrip - PaintTuning.MarkerPivot));
+        var body = Player.Visual?.Transform ?? Transform3D.Identity;
+        _marker.Transform = body * PaintGrip.Marker(pitch);
+        _tank.Transform = body * new Transform3D(new Basis(Vector3.Right, 0f).Scaled(Vector3.One * PaintTuning.TankScale), PaintTuning.TankOnBack);
     }
 
     private void AnimateMarmot(float dt, float speed)
