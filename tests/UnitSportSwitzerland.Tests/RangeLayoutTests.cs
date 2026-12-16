@@ -224,11 +224,17 @@ public class RangeLayoutTests
     {
         // a 300 m range's lanes run north over x 0..17; a 50 m range of the facility stands in them, its pads on the 300 m lines of fire
         var far = Facade(0, 17, "far", "fac");
-        var near = Facade(0, 9.6, "near", "fac", dist: 50, n0: 1200250, len: 9.6);
+        var near = Facade(0, 9.6, "near", "fac", dist: 50, n0: 1200200, len: 9.6);
         var withFar = RangeLayout.Of(near, [far, near]);
         Assert.False(withFar.HasFiring);
         Assert.All(withFar.Lanes, x => Assert.Null(x.Firing));
         Assert.True(RangeLayout.Of(far, [far, near]).HasFiring && RangeLayout.Of(far, [far, near]).Lanes.All(x => x.Firing != null), "the longer range keeps all its lanes");
+        // firing from the 300 m range's own pad (one facade, two ranges): the lanes share that pad and build none
+        var onPad = Facade(0, 9.6, "onpad", "fac", dist: 50, n0: 1200250, len: 9.6);
+        var shared = RangeLayout.Of(onPad, [far, onPad]);
+        Assert.True(shared.HasFiring && !shared.HasPads);
+        Assert.All(shared.Lanes, x => Assert.True(x.Shared && x.Firing != null));
+        Assert.True(RangeLayout.Of(far, [far, onPad]).HasPads);
         // beside it, 30 m east, nothing is in anyone's way
         var beside = Facade(0, 9.6, "beside", "fac", dist: 50, n0: 1200250, e0: 2600030, len: 9.6);
         Assert.Equal(6, RangeLayout.Of(beside, [far, beside]).Lanes.Count(x => x.Firing != null));

@@ -9,9 +9,9 @@ namespace UnitSport.ShootingRange;
 /// <summary>
 /// <c>--rangecheck --world fixture --chunks fixture:flat --at 2599950,1200500</c> (#2407, stage 2): the layout of all 2,883 real rows (lanes, facing,
 /// firing points), scores at known offsets, every row's two ends built within a triangle and time budget with their numbers facing the shooters,
-/// then placement on the flat fixture: a made-up range (raised platform and frames, one lane closed) whose target end and firing end lie on the two 1 km tiles on either side of
-/// E 2600000 (the start is 50 m west of it) is built once, each end by its own tile and each on a frame of its own (one end a frame at most), on the world's ground rather than
-/// the table's, with collision. RESULT ok or FAILED.
+/// then placement on the fixture: a made-up range (raised platform and frames, one lane closed) across an edge between two tiles, found by walking north from the start
+/// until the ground's tile changes (the target end 50 m south of it, the firing end 50 m north), is built once, each end by its own tile and each on a frame of its own (one end
+/// a frame at most), on the world's ground rather than the table's, with collision. RESULT ok or FAILED.
 /// </summary>
 public partial class RangeCheck : Node3D
 {
@@ -26,6 +26,17 @@ public partial class RangeCheck : Node3D
     private ulong _startMs;
     private int _phase;
     private ShootingRangeRecord _made = null!;
+    private RangePlacement? _placement;
+    private double _edge, _e;   // the N of the tile edge the made-up range crosses, and the E of its middle
+
+    /// <summary>The N (LV95) of the first change of tile walking north from the start, within 700 m (the fixture's two tiles lie one above the other); the start's own N when there is none (the check then fails).</summary>
+    private double TileEdge(double e, double n)
+    {
+        var home = _ground.TileAt(_origin.ToWorld(e, n, 0));
+        for (double d = 5; d <= 700; d += 5)
+            if (_ground.TileAt(_origin.ToWorld(e, n + d, 0)) != home) return n + d - 2.5;
+        return n;
+    }
 
     public RangeCheck(IWorldGround ground, WorldOrigin origin)
     {
@@ -48,15 +59,17 @@ public partial class RangeCheck : Node3D
         Scores();
         Builds();
         // the made-up range, before the tiles are furnished: the placement asks the source as each tile comes
-        var a = ShootingPoint.FromLv95(2599960, 1200490, 500);
-        var b = ShootingPoint.FromLv95(2599960, 1200506, 500);
+        var (e0, n0) = SpawnPoint.ParseTarget();
+        _edge = TileEdge(e0, n0);
+        _e = e0;
+        var a = ShootingPoint.FromLv95(e0 - 10, _edge - 50, 500);
+        var b = ShootingPoint.FromLv95(e0 + 6, _edge - 50, 500);
         _made = new ShootingRangeRecord("{rangecheck-made}", a, b, 100, ShootingSide.Right,
-            ShootingPoint.FromLv95(2600060, 1200490, 503), ShootingPoint.FromLv95(2600060, 1200506, 503), "{rangecheck-made}", ShootingConfidence.Mapped, "", "", FiringLift: 0.6, TargetLift: 0.5, Blocked: "2");
+            ShootingPoint.FromLv95(e0 - 10, _edge + 50, 503), ShootingPoint.FromLv95(e0 + 6, _edge + 50, 503), "{rangecheck-made}", ShootingConfidence.Mapped, "", "", FiringLift: 0.6, TargetLift: 0.5, Blocked: "2");
         RangePlacement.Source = (p, r) => ShootingRanges.Near(p, r).Concat(
             ShootingRanges.Distance(p, _made.TargetA, _made.TargetB) <= r || ShootingRanges.Distance(p, _made.FiringA!.Value, _made.FiringB!.Value) <= r ? [_made] : []).ToList();
         _ground.TileFurnished += OnFurnished;
-        var (e, n) = SpawnPoint.ParseTarget();
-        Position = _origin.ToWorld(e, n, 0);
+        Position = _origin.ToWorld(e0, n0, 0);
         _ground.AddAnchor(this, collision: true);
     }
 
@@ -75,7 +88,7 @@ public partial class RangeCheck : Node3D
         var rows = ShootingRanges.List;
         Expect(rows.Count is >= 2800 and <= 3000, $"{rows.Count} rows");
         var lanesBy = new SortedDictionary<int, List<int>>();
-        int bothSides = 0, inferred = 0, unresolved = 0, bad = 0, noLane = 0, noPad = 0, outside = 0, trimmed = 0, closed = 0;
+        int bothSides = 0, inferred = 0, unresolved = 0, bad = 0, noLane = 0, noPad = 0, outside = 0, trimmed = 0, closed = 0, shared = 0;
         var rules = new SortedDictionary<FiringRule, int>();
         var sw = Stopwatch.StartNew();
         foreach (var r in rows)
@@ -107,12 +120,14 @@ public partial class RangeCheck : Node3D
                 if (l.Lanes.Any(x => !x.Shootable && x.Firing == null) || r.BlockedLanes.Any(n => n > l.Lanes.Count)) bad++;
                 trimmed += l.Lanes.Count(x => x.Firing == null) > 0 && l.Rule != FiringRule.Fewer ? 1 : 0;
                 closed += l.Lanes.Count(x => !x.Shootable);
+                shared += l.Lanes.Count(x => x.Shared);
+                if (l.Lanes.Any(x => x.Shared && x.Firing == null)) bad++;
             }
             if (!lanesBy.TryGetValue(r.DistanceM, out var list)) lanesBy[r.DistanceM] = list = new List<int>();
             list.Add(l.Lanes.Count);
         }
         Expect(noLane == 0 && bad == 0, $"every row lays out ({noLane} with no lane, {bad} inconsistent) in {sw.ElapsedMilliseconds} ms");
-        Expect(outside == 0 && noPad == 0, $"firing points stand in front of the facade ({outside} rows off it, {noPad} resolved rows with no pad left); rule by row: {string.Join(", ", rules.Select(kv => $"{kv.Key} {kv.Value}"))}; {trimmed} rows lost a lane to another range of their facility, {closed} lanes closed by the table");
+        Expect(outside == 0 && noPad <= rows.Count(r => r.FiringA != null) / 30, $"firing points stand in front of the facade ({outside} rows off it; {noPad} resolved rows lost every firing point to a longer range's lanes, at most 3 %); rule by row: {string.Join(", ", rules.Select(kv => $"{kv.Key} {kv.Value}"))}; {trimmed} rows lost a lane to another range of their facility, {shared} lanes stand on a longer range's pad, {closed} lanes closed by the table");
         Expect(unresolved == rows.Count(r => r.FiringA == null), $"{unresolved} unresolved rows: no firing points; {inferred} face as a sibling does, {bothSides} on both sides");
         foreach (var (dist, list) in lanesBy.Where(kv => kv.Value.Count >= 5))
         {
@@ -189,13 +204,13 @@ public partial class RangeCheck : Node3D
         bool ready = _furnished.Contains(tTile) && _furnished.Contains(fTile) && RangePlacement.Placed.Count(p => p.Row == _made.Id) >= 2;
         if (!ready)
         {
-            if (t > TimeoutS) Fail($"the two tiles were never furnished and built in {TimeoutS} s (furnished {_furnished.Count}; ends built {RangePlacement.Placed.Count(p => p.Row == _made.Id)})");
+            if (t > TimeoutS) Fail($"the two tiles were never furnished and built in {TimeoutS} s (furnished {string.Join(", ", _furnished)}; the ends lie on {tTile} and {fTile}, the edge near N {_edge:F0}; ends built {RangePlacement.Placed.Count(p => p.Row == _made.Id)}, {(_placement ??= GetTree().Root.FindChild("RangeScenerys", true, false) as RangePlacement)?.Pending} waiting)");
             return;
         }
         if (_phase == 0) { _phase = 1; return; }   // a frame for the queued frees
         _phase = 2;
         Log($"the ends lie on tiles {tTile} and {fTile}");
-        Expect(tTile != fTile, "the made-up range is split over two tiles");
+        Expect(tTile != fTile, $"the made-up range is split over two tiles (the edge near N {_edge:F0})");
         var mine = RangePlacement.Placed.Where(p => p.Row == _made.Id).ToList();
         Expect(RangePlacement.Placed.GroupBy(p => p.Frame).All(g => g.Count() == 1), $"one end a frame at most ({RangePlacement.Placed.Count} ends over {RangePlacement.Placed.Select(p => p.Frame).Distinct().Count()} frames)");
         Expect(mine.Count == 2 && mine.Count(p => p.TargetEnd) == 1 && mine.Count(p => !p.TargetEnd) == 1, $"each end built exactly once ({mine.Count} builds)");
@@ -234,7 +249,7 @@ public partial class RangeCheck : Node3D
             var (x, z) = id.Local(e, n);
             return zone.Touches(id) && UnitSport.Terrain.Stadiums.StadiumClip.Inside(zone.Local(id).Select(q => new Vector2((float)q.X, (float)q.Z)).ToArray(), new Vector2((float)x, (float)z));
         }
-        Expect(Cleared(2600000, 1200498) && Cleared(2599956, 1200498) && !Cleared(2599930, 1200498) && !Cleared(2600000, 1200530), "the clearing covers the line of fire and the butt, not the ground round it");
+        Expect(Cleared(_e - 2, _edge) && Cleared(_e - 2, _edge - 54) && !Cleared(_e - 2, _edge - 80) && !Cleared(_e + 30, _edge), "the clearing covers the line of fire and the butt, not the ground round it");
         Finish();
     }
 

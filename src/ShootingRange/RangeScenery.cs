@@ -241,7 +241,7 @@ public static class RangeScenery
         var m = new RangeMesh();
         var root = new Node3D { Name = "RangeFiring" };
         var body = NewBody();
-        var lanes = l.Lanes.Where(x => x.Firing != null).ToList();
+        var lanes = l.Lanes.Where(x => x.Firing != null && !x.Shared).ToList();
         if (lanes.Count == 0) return new RangeBuilt(root, 0);
         double pw = l.PadWidthM, lift = l.FiringLiftM;
         bool mats = HasMat(l.Row.DistanceM);

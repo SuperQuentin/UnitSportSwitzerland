@@ -98,7 +98,7 @@ public partial class RangePlacement : Node
             if (!_layouts.TryGetValue(row.Id, out var layout)) _layouts[row.Id] = layout = RangeLayout.Of(row);
             if (Owns(origin, tile, layout.ToEcef(new RangePoint(0, 0, 0))))
                 _jobs.Enqueue(new Job(tile, node, layout, TargetEnd: true));
-            if (layout.HasFiring && layout.FiringLine is { } f && Owns(origin, tile, layout.ToEcef(new RangePoint(0, 0, (f.A.Z + f.B.Z) / 2))))
+            if (layout.HasPads && layout.FiringLine is { } f && Owns(origin, tile, layout.ToEcef(new RangePoint(0, 0, (f.A.Z + f.B.Z) / 2))))
                 _jobs.Enqueue(new Job(tile, node, layout, TargetEnd: false));
         }
     }

@@ -10,7 +10,9 @@ public readonly record struct RangePoint(double X, double Y, double Z);
 /// <param name="Firing">Where the shooter lies (the mat's middle), on the ground (the platform's lift not included), outside the facade by <see cref="RangeLayout.SetbackM"/>;
 /// null on an unresolved row and on a lane whose firing point lies in front of no part of the facade or in another range's line of fire (<see cref="RangeLayout"/>).</param>
 /// <param name="Shootable">False when the face is not visible over the ground even with the row's lifts (the table's <c>blocked</c> list): the lane is closed.</param>
-public readonly record struct RangeLane(int Number, RangePoint Target, double FaceHeight, RangePoint? Firing, bool Shootable = true);
+/// <param name="Shared">True when the firing point stands on a pad of a longer range of the facility (several ranges fire from one facade): that range builds the pad, this lane builds none and its shooter stands on it.</param>
+/// <param name="PadLift">How far the pad the shooter stands on is raised over the ground, m: the row's own platform lift, or the longer range's when <paramref name="Shared"/>.</param>
+public readonly record struct RangeLane(int Number, RangePoint Target, double FaceHeight, RangePoint? Firing, bool Shootable = true, bool Shared = false, double PadLift = 0);
 
 /// <summary>How a row's firing points sit against its lanes (<see cref="RangeLayout.Rule"/>).</summary>
 public enum FiringRule
@@ -82,8 +84,11 @@ public sealed class RangeLayout
     /// <summary>The width of one lane's pad, m.</summary>
     public double PadWidthM => Math.Min(PitchM, FiringPitchM);
 
-    /// <summary>Whether any lane has a firing point (a pad to build).</summary>
+    /// <summary>Whether any lane has a firing point.</summary>
     public bool HasFiring { get; }
+
+    /// <summary>Whether this row builds a pad of its own (a firing point not shared with a longer range's pad).</summary>
+    public bool HasPads { get; private set; }
 
     /// <summary>How far the firing platform stands over the ground and the target frames over theirs, m (the table's lifts from the sight-line pass): a lane's eye is its <see cref="RangeLane.Firing"/> ground plus this.</summary>
     public double FiringLiftM { get; }
@@ -212,33 +217,44 @@ public sealed class RangeLayout
             RangePoint? firing = null;
             if (fl is { } l2 && fx[i] is { } xf)
                 firing = new RangePoint(xf, Lerp(l2.Item1, l2.Item2, xf), Lerp(l2.Item1, l2.Item2, xf, z: true) - SetbackM);
-            lanes[i] = new RangeLane(i + 1, target, faceHeight, firing, !blocked.Contains(i + 1));
+            lanes[i] = new RangeLane(i + 1, target, faceHeight, firing, !blocked.Contains(i + 1), false, row.FiringLift);
         }
         // no part of a range stands in the line of fire or on the pad of another range of its facility that outranks it (the longer distance, then the lower id)
         _siblings = siblings;
         Lanes = lanes;
         if (trim && fl != null)
         {
-            var shapes = OthersShapes(s => s.DistanceM > row.DistanceM || (s.DistanceM == row.DistanceM && string.CompareOrdinal(s.Id, row.Id) < 0));
+            var theirs = OthersShapes(s => s.DistanceM > row.DistanceM || (s.DistanceM == row.DistanceM && string.CompareOrdinal(s.Id, row.Id) < 0));
             for (int i = 0; i < count; i++)
-                if (lanes[i].Firing is { } f && Occupied(lanes[i], f).Any(mine => shapes.Any(o => Overlap(mine, o))))
-                    lanes[i] = lanes[i] with { Firing = null };
+            {
+                if (lanes[i].Firing is not { } f) continue;
+                var (pad, strip) = Occupied(lanes[i], f);
+                var centre = (f.X, f.Z - PadDepth / 2 + PadBehind);
+                if (theirs.FirstOrDefault(o => Inside(o.Pad, centre)) is { Pad: not null } on) lanes[i] = lanes[i] with { Shared = true, PadLift = on.Lift };   // one facade, one pad: the longer range's
+                else if (theirs.Any(o => Overlap(pad, o.Pad) || Overlap(pad, o.Strip) || Overlap(strip, o.Pad))) lanes[i] = lanes[i] with { Firing = null };
+            }
         }
         HasFiring = lanes.Any(x => x.Firing != null);
+        HasPads = lanes.Any(x => x.Firing != null && !x.Shared);
     }
 
     private readonly IReadOnlyList<ShootingRangeRecord> _siblings;
 
     /// <summary>The pads and lines of fire of the facility's other rows that have a firing line and pass <paramref name="which"/>, in this frame (X, Z).</summary>
-    private List<(double X, double Z)[]> OthersShapes(Func<ShootingRangeRecord, bool> which)
+    private List<((double X, double Z)[] Pad, (double X, double Z)[] Strip, double Lift)> OthersShapes(Func<ShootingRangeRecord, bool> which)
     {
-        var shapes = new List<(double X, double Z)[]>();
+        var shapes = new List<((double X, double Z)[], (double X, double Z)[], double)>();
         foreach (var s in _siblings)
         {
             if (s.Id == Row.Id || s.FiringA == null || !which(s)) continue;
             var theirs = new RangeLayout(s, [], trim: false);
-            foreach (var poly in theirs.Occupied())
-                shapes.Add(poly.Select(q => { var r = FromEcef(theirs.ToEcef(new RangePoint(q.X, 0, q.Z))); return (r.X, r.Z); }).ToArray());
+            (double X, double Z)[] Mine((double X, double Z)[] poly) =>
+                poly.Select(q => { var r = FromEcef(theirs.ToEcef(new RangePoint(q.X, 0, q.Z))); return (r.X, r.Z); }).ToArray();
+            foreach (var lane in theirs.Lanes.Where(x => x.Firing != null))
+            {
+                var (pad, strip) = theirs.Occupied(lane, lane.Firing!.Value);
+                shapes.Add((Mine(pad), Mine(strip), s.FiringLift));
+            }
         }
         return shapes;
     }
@@ -247,18 +263,29 @@ public sealed class RangeLayout
     public bool FreeOfOthers(double x, double z, double halfM = 0.3)
     {
         var me = new[] { (x - halfM, z - halfM), (x + halfM, z - halfM), (x + halfM, z + halfM), (x - halfM, z + halfM) };
-        return !OthersShapes(_ => true).Any(o => Overlap(me, o));
+        return !OthersShapes(_ => true).Any(o => Overlap(me, o.Pad) || Overlap(me, o.Strip));
     }
 
-    /// <summary>The ground a lane's firing pad and line of fire cover, in the range frame (X, Z): the pad and the strip from the pad to the target.</summary>
-    private IEnumerable<(double X, double Z)[]> Occupied() =>
-        Lanes.Where(x => x.Firing != null).SelectMany(x => Occupied(x, x.Firing!.Value));
-
-    private IEnumerable<(double X, double Z)[]> Occupied(RangeLane lane, RangePoint f)
+    /// <summary>The ground a lane's firing pad and its line of fire to the target cover, in the range frame (X, Z).</summary>
+    private (( double X, double Z)[] Pad, (double X, double Z)[] Strip) Occupied(RangeLane lane, RangePoint f)
     {
         double pw = PadWidthM, p = PitchM;
-        yield return [(f.X - pw / 2, f.Z - PadDepth + PadBehind), (f.X + pw / 2, f.Z - PadDepth + PadBehind), (f.X + pw / 2, f.Z + PadBehind), (f.X - pw / 2, f.Z + PadBehind)];
-        yield return [(lane.Target.X - p / 2, 0), (lane.Target.X + p / 2, 0), (f.X + pw / 2, f.Z), (f.X - pw / 2, f.Z)];
+        return ([(f.X - pw / 2, f.Z - PadDepth + PadBehind), (f.X + pw / 2, f.Z - PadDepth + PadBehind), (f.X + pw / 2, f.Z + PadBehind), (f.X - pw / 2, f.Z + PadBehind)],
+            [(lane.Target.X - p / 2, 0), (lane.Target.X + p / 2, 0), (f.X + pw / 2, f.Z), (f.X - pw / 2, f.Z)]);
+    }
+
+    /// <summary>Whether a point lies inside a convex polygon.</summary>
+    private static bool Inside((double X, double Z)[] poly, (double X, double Z) p)
+    {
+        int sign = 0;
+        for (int i = 0; i < poly.Length; i++)
+        {
+            var (a, b) = (poly[i], poly[(i + 1) % poly.Length]);
+            double cross = (b.X - a.X) * (p.Z - a.Z) - (b.Z - a.Z) * (p.X - a.X);
+            if (Math.Abs(cross) < 1e-12) continue;
+            if (sign == 0) sign = Math.Sign(cross); else if (Math.Sign(cross) != sign) return false;
+        }
+        return true;
     }
 
     /// <summary>Whether two convex shapes overlap by more than a hand's breadth (separating axes): touching edges are not a conflict.</summary>

@@ -32,7 +32,9 @@ using (var fs = File.OpenRead(table))
     header = r.ReadLine()![ShootingRangeFormat.Header.Length..].Trim();
 }
 using (var fs = File.OpenRead(table)) rows = ShootingRangeFormat.Read(fs);
-var facilities = rows.GroupBy(r => r.Facility).ToDictionary(g => g.Key, g => (IReadOnlyList<ShootingRangeRecord>)g.ToList());
+// the rows as they stand while the pass runs: a range whose pad is a longer range's (one facade, one pad) reads that range's lift, so the longer ranges go first
+var current = rows.ToDictionary(r => r.Id);
+var facilityIds = rows.GroupBy(r => r.Facility).ToDictionary(g => g.Key, g => g.Select(r => r.Id).ToList());
 
 var cache = new Dictionary<(int, int), ChunkGrid?>();
 var order = new Queue<(int, int)>();
@@ -56,16 +58,15 @@ double? Ground(double e, double n) => Tile(e, n) is { } t ? t.SampleMeshHeight(e
     return (e, n);
 }
 
-var result = new List<ShootingRangeRecord>(rows.Count);
 var stats = new Dictionary<string, Stat>();
-foreach (var row in rows)
+foreach (var first in rows.Where(r => r.FiringA != null).OrderByDescending(r => r.DistanceM).ThenBy(r => r.Id, StringComparer.Ordinal))
 {
-    if (row.FiringA == null) { result.Add(row with { FiringLift = 0, TargetLift = 0, Blocked = "" }); continue; }
-    var l = RangeLayout.Of(row, facilities[row.Facility]);
+    var row = current[first.Id] = first with { FiringLift = 0, TargetLift = 0, Blocked = "" };
+    var l = RangeLayout.Of(row, facilityIds[row.Facility].Select(id => current[id]).ToList());
     string cls = row.DistanceM >= 100 ? "100+ m" : row.DistanceM >= 50 ? "50-60 m" : "25-40 m";
     var st = stats.TryGetValue(cls, out var s0) ? s0 : stats[cls] = new Stat();
     // every lane with a firing point: the constraints its line of sight puts on the lifts
-    var lanes = new List<(int Number, List<(double T, double Need)> Need, double Worst)>();
+    var lanes = new List<(int Number, List<(double T, double Need)> Need, double Worst, double? Fixed)>();
     bool missing = false;
     foreach (var lane in l.Lanes)
     {
@@ -87,15 +88,14 @@ foreach (var row in rows)
             worst = Math.Max(worst, g.Value - (eye + (aim - eye) * t));
         }
         if (missing) break;
-        lanes.Add((lane.Number, need, worst));
+        lanes.Add((lane.Number, need, worst, lane.Shared ? lane.PadLift : null));
     }
     if (missing)
     {
         missingTiles++;
-        result.Add(row with { FiringLift = 0, TargetLift = 0, Blocked = "" });
         continue;
     }
-    bool Clear(int lane, double lf, double lt) => lanes[lane].Need.All(c => lf * (1 - c.T) + lt * c.T >= c.Need - 1e-9);
+    bool Clear(int lane, double lf, double lt) => lanes[lane].Need.All(c => (lanes[lane].Fixed ?? lf) * (1 - c.T) + lt * c.T >= c.Need - 1e-9);
     int ClearCount(double lf, double lt) => Enumerable.Range(0, lanes.Count).Count(i => Clear(i, lf, lt));
     int reach = ClearCount(Cap, Cap);
     (double Lf, double Lt) pick = (0, 0);
@@ -112,7 +112,7 @@ foreach (var row in rows)
             }
     }
     var blocked = Enumerable.Range(0, lanes.Count).Where(i => !Clear(i, pick.Lf, pick.Lt)).Select(i => lanes[i].Number).ToList();
-    result.Add(row with { FiringLift = Math.Round(pick.Lf, 2), TargetLift = Math.Round(pick.Lt, 2), Blocked = string.Join(',', blocked) });
+    current[row.Id] = row with { FiringLift = Math.Round(pick.Lf, 2), TargetLift = Math.Round(pick.Lt, 2), Blocked = string.Join(',', blocked) };
     // the numbers: before any lift, and after
     st.Rows++;
     st.Lanes += lanes.Count;
@@ -129,7 +129,7 @@ foreach (var row in rows)
 }
 
 using (var fs = File.Create(outFile))
-    ShootingRangeFormat.Write(fs, header.Contains(" +sight") ? header : header + " +sight", result);
+    ShootingRangeFormat.Write(fs, header.Contains(" +sight") ? header : header + " +sight", rows.Select(r => current[r.Id]).ToList());
 
 Console.WriteLine($"rangesight: {rows.Count} rows, {rows.Count(r => r.FiringA != null)} with a firing line, {missingTiles} without a real tile under them (no lift, nothing marked); written {outFile}");
 foreach (var (cls, s) in stats.OrderBy(k => k.Key))
