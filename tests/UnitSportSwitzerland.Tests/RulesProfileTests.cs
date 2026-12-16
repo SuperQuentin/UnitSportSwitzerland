@@ -272,6 +272,34 @@ public class RulesProfileTests
         }
     }
 
+    /// <summary>
+    /// #2367, #2403: the street's and the venues' language comes from the place's profile. Read at the Swiss rule alone, London
+    /// (west of E 2'570'000 in LV95 notation) would be Romandie: its leaf's Ontario profile makes it English.
+    /// </summary>
+    [Fact]
+    public void PlaceRules_language_is_the_places_profile()
+    {
+        var london = At(LondonLat, LondonLon);
+        var leaf = CubeKey.FromEcef(london.ToEcef(), PlaceRules.LeafLevel);
+        var before = (PlaceRules.Leaves, PlaceRules.Override);
+        try
+        {
+            PlaceRules.Override = null;
+            PlaceRules.Leaves = null;
+            Assert.Equal(StreetLanguage.French, PlaceRules.LanguageAt(london));   // the old fall-back: what #2367 fixed
+            PlaceRules.Leaves = k => k == leaf ? RulesProfileId.Ontario : null;
+            Assert.Equal(StreetLanguage.English, PlaceRules.LanguageAt(london));
+            // Switzerland keeps its regions: Lausanne, Zurich, Lugano
+            Assert.Equal(StreetLanguage.French, PlaceRules.LanguageAt(At(46.5197, 6.6323)));
+            Assert.Equal(StreetLanguage.German, PlaceRules.LanguageAt(At(47.3769, 8.5417)));
+            Assert.Equal(StreetLanguage.Italian, PlaceRules.LanguageAt(At(46.0037, 8.9511)));
+        }
+        finally
+        {
+            (PlaceRules.Leaves, PlaceRules.Override) = before;
+        }
+    }
+
     // ------------------------------------------------------------------ the leaf
 
     private static CubeLeaf Leaf(CubeKey key, RulesProfileId profile = RulesProfileId.Switzerland) => new()

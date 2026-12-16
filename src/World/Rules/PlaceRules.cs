@@ -52,4 +52,15 @@ public static class PlaceRules
 
     /// <summary>The rules at <paramref name="at"/>: the leaf's profile, Switzerland where none is known.</summary>
     public static RulesProfile At(GlobalPos at) => RulesProfile.Of(KnownAt(at) ?? RulesProfileId.Switzerland);
+
+    /// <summary>
+    /// The language street writing and venue radio speak at <paramref name="at"/> (#2367, #2403): the place's profile says how
+    /// (<see cref="RulesProfile.Speech"/>), Switzerland by its language regions at the place's true LV95, so a leaf's stand-in
+    /// names are never read as a Swiss position.
+    /// </summary>
+    public static StreetLanguage LanguageAt(GlobalPos at)
+    {
+        var (e, n, _) = SwissGeodesy.FromWgs84(at.Geodetic);
+        return At(at).Speech.At(e, n);
+    }
 }

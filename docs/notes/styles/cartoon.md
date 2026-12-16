@@ -16,6 +16,8 @@ pastel greens, a soft rim, strong aerial haze.
   sun's shadow as the same band, a faint rim; the shade side is the environment's cool ambient.
   **Near the terminator the shadow term is faded out**: faces nearly edge-on to the sun
   self-shadow in stripes (acne), which a hard band turns into hatching. More bias (0.2, normal 4).
+  The fade (N·L 0.1..0.35) narrows toward the terminator below a 20° sun (0.015..0.05 at 6°, #2336):
+  at golden hour the ground itself is edge-on, and the wide fade took every long shadow off it.
   **The sun's shadows are filtered** (`ShadowBlur` 2 in cartoon, 3 in the real styles, #809): hard,
   their edges' stair-steps crawled across the shadow map as the sun moves with the clock and
   flickered along every shadow (flicker shot, still camera: real 0.72 % -> 0.12 %, cartoon 0.15 %
@@ -31,6 +33,11 @@ pastel greens, a soft rim, strong aerial haze.
   `ProceduralSkyMaterial` gradient sliding into the palette's sky at dusk, filmic tonemap,
   exponential fog with aerial perspective (the haze: ridges go blue, then pale), ambient a
   bright cool blue. The style's own, whatever the "Distance fog" setting says.
+  **Golden hour** (#2336): the shade takes up to 45 % more of the palette's warm sky by `Dusk`
+  (`DuskWarmth`), gone again from 2° to -2° so blue hour and night keep the cool shade. With the
+  cool ambient alone, the warm sun tint on the ground plus blue shade read lilac at a 4° sun.
+  Unchanged at 20° and above. Shots at dusk need `--sun real` (a screenshot run's fixed sun sets
+  at 18:00) and `--time` in Swiss civil time (London 20:27 EDT is `--time 2.45`).
 - **Sun** (`StyleKit.NewSun`): shines along the shaders' `world_sun_dir` (the moon at night),
   coloured by the palette's tint, 4 cascades of 10, 40, 140 and 400 m (with the default 40 m
   first cascade every near shadow had a sawtooth edge; the Mobile atlas is 4096). **Ground, roads, water, the horizon and
