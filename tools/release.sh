@@ -144,6 +144,7 @@ sed -i -E "s|^gradle_build/compress_native_libraries=.*|gradle_build/compress_na
 # yt-dlp + its QuickJS runtime (else 403s) + ffmpeg (CD burning, GPX video export) ship in bin/ beside the
 # executable (BundledTools), one set per platform, cached in $OUT/tools/<platform>/ between releases; delete it to refresh
 TOOLS="$REPO/$OUT/tools"
+LLAMA_WIN=test_output/llama/windows # tools/build-llama.ps1 output (REPO is the main checkout, not the temporary worktree)
 YT=https://github.com/yt-dlp/yt-dlp/releases/latest/download QJ=https://github.com/quickjs-ng/quickjs/releases/latest/download
 FF=https://github.com/BtbN/FFmpeg-Builds/releases/download/latest
 get() { [ -s "$1" ] || curl -fsSL -o "$1" "$2"; }
@@ -163,7 +164,10 @@ fetch_tools() { # platform, bin dir
       fetch Windows yt-dlp "$t/yt-dlp.exe" $YT/yt-dlp.exe || true
       fetch Windows qjs "$t/qjs.exe" $QJ/qjs-windows-x86_64.exe || true
       [ -s "$t/ffmpeg.exe" ] || { fetch Windows ffmpeg "$t/ffmpeg.zip" $FF/ffmpeg-master-latest-win64-lgpl.zip && unzip -qjo "$t/ffmpeg.zip" '*/bin/ffmpeg.exe' -d "$t"; } || true
-      for f in yt-dlp.exe qjs.exe ffmpeg.exe; do [ -s "$t/$f" ] && cp "$t/$f" "$2/"; done ;;
+      for f in yt-dlp.exe qjs.exe ffmpeg.exe; do [ -s "$t/$f" ] && cp "$t/$f" "$2/"; done
+      # the NPC model's llama-server (Vulkan), built by hand with tools/build-llama.ps1 into the main checkout (#2377)
+      if [ -s "$REPO/$LLAMA_WIN/llama-server.exe" ]; then mkdir -p "$2/llama" && cp "$REPO/$LLAMA_WIN"/* "$2/llama/"
+      else echo "WARNING: no $LLAMA_WIN/llama-server.exe (run tools/build-llama.ps1), this release ships without the NPC model's server"; fi ;;
     linux) # x86_64, LGPL ffmpeg (BtbN)
       fetch Linux yt-dlp "$t/yt-dlp" $YT/yt-dlp_linux || true
       fetch Linux qjs "$t/qjs" $QJ/qjs-linux-x86_64 || true

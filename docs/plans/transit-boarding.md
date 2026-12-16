@@ -25,7 +25,9 @@ from the live trip, the arrival gong and the stops' boards on the live delay, me
 synthesis). The net run covering B1b-B3 (`tools/boardnetcheck.sh`, then `stops`) passed everything except one bar.
 Boarding, doors, the passed and asked stops, the lamp on B, getting off onto the pavement and B3's identical displays on
 both peers all passed. **Open**: on B, A seated drifts from the seat while the bus drives, growing to 0.24 m over 1.3 km
-(the bar is 5 cm): [#2235](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2235). B4-B6 next.
+(the bar is 5 cm): [#2235](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2235), **fixed** in #2380 (a seated rider was
+carried by per-frame increments whose float rounding accumulated; now pinned to its seat in the frame: 0.000 m on B). B's
+verdict line is still missing, since A leaves B's view before getting off: #2476. B4-B6 next.
 
 **Hand-over for B4 (trams), 2026-12-12** (the B1b-B3 worker's context ran long; read with `docs/notes/world/transit-boarding.md`):
 - *What a tram lacks*: a walk. The bus is walked as its catalog `HeavySpec` (`TransitBuses.Walked`, `TrafficDeckHost.RideOf`:

@@ -60,6 +60,29 @@ public static class RampCheck
             Expect("apart", gore > 0.2 && gore < 12, string.Create(inv, $"widening: the exit's gore, up to {gore:F2} m left of the ramp"));
         }
 
+        // 1b. the gore's outline and the added lane's edges ease from G into the ramp's heading (#2480): level at G, the ramp's
+        // slope where its ribbon starts, never swinging back past either end; an entrance's (G after the ramp's end) the same
+        {
+            static double Slope(double s, double s0, double t0, double s1, double t1, double m1) =>
+                (RampPlanner.Ease(s + 0.01, s0, t0, s1, t1, m1) - RampPlanner.Ease(s - 0.01, s0, t0, s1, t1, m1)) / 0.02;
+            bool ends = Math.Abs(RampPlanner.Ease(100, 100, 4, 140, 6, 0.1) - 4) < 1e-9 && Math.Abs(RampPlanner.Ease(140, 100, 4, 140, 6, 0.1) - 6) < 1e-9;
+            double atG = Slope(100.02, 100, 4, 140, 6, 0.1), atEnd = Slope(139.98, 100, 4, 140, 6, 0.1);
+            Expect("ease", ends && Math.Abs(atG) < 0.01 && Math.Abs(atEnd - 0.1) < 0.01,
+                string.Create(inv, $"exit: from G level (slope {atG:F3}) into the ramp's 0.100 (slope {atEnd:F3}), ends kept"));
+            double entG = Slope(139.98, 140, 4, 100, 6, -0.1), entEnd = Slope(100.02, 140, 4, 100, 6, -0.1);
+            Expect("ease", Math.Abs(entG) < 0.01 && Math.Abs(entEnd + 0.1) < 0.01,
+                string.Create(inv, $"entrance: level at G (slope {entG:F3}), the ramp's -0.100 at its end (slope {entEnd:F3})"));
+            bool monotone = true;
+            double prev = 4;
+            for (double x = 100; x <= 140; x += 0.5)
+            {
+                double t = RampPlanner.Ease(x, 100, 4, 140, 6, 2.0);   // a ramp leaving far steeper than the chord
+                if (t < prev - 1e-9 || t > 6 + 1e-9) monotone = false;
+                prev = t;
+            }
+            Expect("ease", monotone, "a steep ramp: the line never swings back past G's offset or the ramp's");
+        }
+
         // 2. an entrance at x 300 and an exit at x 420: one weaving lane
         {
             var (stats, _, _, _, _) = Scene(
@@ -98,22 +121,65 @@ public static class RampCheck
 
         // 6. two one-lane ramps merging into one lane (#2269): the right one's lane runs on beside the road after, then tapers
         {
-            var (stats, ramps, paint, areas) = MergeLaneScene(split: false);
+            var (stats, ramps, paint, _, lanes) = MergeLaneScene(split: false);
             Expect("mergelane", ramps.ForkMerges == 1 && ramps.Entrances == 1 && stats.Merges == 0,
                 string.Create(inv, $"one merge given an added lane, no fork gore (got {ramps.ForkMerges} fork merges, {ramps.Entrances} entrances, {stats.Merges} gores)"));
             double want = RampPlanner.ForkEntryParallel;
             Expect("mergelane", ramps.LaneM > want - 60 && ramps.LaneM < want + 1,
                 string.Create(inv, $"{ramps.LaneM:F0} m of full lane past G, up to {want:F0} m"));
-            float maxX = areas.Where(a => a.Type == AreaPropType.Pavement).SelectMany(a => a.Vertices.Where((_, i) => i % 3 == 0)).DefaultIfEmpty(0).Max();
-            Expect("mergelane", maxX > 800 && maxX < 1000, string.Create(inv, $"the strip runs on past the merge and ends before the road does (to x {maxX:F0})"));
+            // (#2451) the lane is the road after's own: a transition whose added lane runs on past the merge and closes before its end
+            double maxX = 0;
+            foreach (var t in lanes)
+            {
+                int k = t.Strips.FindIndex(x => x.Kind == StripKind.CarLane && x.Id == 11);
+                if (k < 0) continue;
+                for (int i = 0; i < t.Stations.Length; i++)
+                    if (t.Strips[k].Widths[i] > 0.1f) maxX = Math.Max(maxX, t.Segment.Points[0] + t.Stations[i]);
+            }
+            Expect("mergelane", maxX > 800 && maxX < 1000, string.Create(inv, $"the lane runs on past the merge as the road's own and closes before it ends (to x {maxX:F0})"));
             Expect("mergelane", paint.Any(p => p.Dash > 0 && Math.Abs(p.Width - RampPlanner.DoubleStroke) < 0.01f), "a broken stroke of the double line");
         }
 
         // 7. the same mirrored: one lane splitting into two ramps widens to two lanes before the split
         {
-            var (stats, ramps, _, areas) = MergeLaneScene(split: true);
-            Expect("splitlane", ramps.ForkSplits == 1 && ramps.Exits == 1 && stats.Splits == 0 && areas.Count > 0,
+            var (stats, ramps, _, _, lanes) = MergeLaneScene(split: true);
+            Expect("splitlane", ramps.ForkSplits == 1 && ramps.Exits == 1 && stats.Splits == 0 && lanes.Count > 0,
                 string.Create(inv, $"one split given an added lane before it (got {ramps.ForkSplits} fork splits, {ramps.Exits} exits, {stats.Splits} gores)"));
+        }
+
+        // 8. a two-lane motorway running on with one lane (#2451): the right lane closes over its taper to the node, the left one
+        // lining up with the road after
+        {
+            var wide = new RoadSegment
+            {
+                Class = RoadClass.Motorway, Surface = RoadSurface.Paved, Width = 10.5f, Points = [0, 0, Axis, 400, 0, Axis],
+                Attributes = new RoadAttributes(OneWay: 1, LanesForward: 2),
+            };
+            var narrow = new RoadSegment
+            {
+                Class = RoadClass.Motorway, Surface = RoadSurface.Paved, Width = 6.8f, Points = [400, 0, Axis, 1000, 0, Axis],
+                Attributes = new RoadAttributes(OneWay: 1, LanesForward: 1),
+            };
+            var segments = new List<RoadSegment> { wide, narrow };
+            var paint = new List<RoadPaint>();
+            var dropStats = new LaneDrops.Stats();
+            var drops = LaneDrops.Plan(segments, paint, [paint], dropStats);
+            Expect("lanedrop", dropStats.Drops == 1 && drops.Count == 1 && segments[0].Attributes.Has(RoadAttrFlags.InTransition),
+                string.Create(inv, $"one lane closing on the wider piece (got {dropStats.Drops} drops, {drops.Count} transitions)"));
+            if (drops.Count == 1)
+            {
+                var t = drops[0];
+                int right = t.Strips.FindIndex(x => x.Id == 11), first = t.Strips.FindIndex(x => x.Id == 10);
+                double taper = t.Stations[^1] - t.Stations.Where((_, i) => t.Strips[right].Widths[i] > t.Strips[right].Widths[^1] + 3.7f).DefaultIfEmpty(0).Max();
+                Expect("lanedrop", t.Strips[right].Widths[^1] < 0.01f && Math.Abs(taper - 2 * RoadCrossSection.LaneWidth(RoadClass.Motorway) / 2 * LaneDrops.TaperPerMetre) < 1,
+                    string.Create(inv, $"the right lane closes to nothing over a 1:{LaneDrops.TaperPerMetre:F0} taper ({taper:F0} m)"));
+                var (nh, nlr, nl, nn) = RampPlanner.Layout(narrow);
+                double wantLeft = -nh + (nh + nlr - nn * nl);
+                double gotLeft = t.BoundaryAt(first, t.Stations[^1]);
+                Expect("lanedrop", Math.Abs(gotLeft - wantLeft) < 0.02, string.Create(inv, $"the lane going on meets the one-lane road's at the node ({gotLeft:F2} m, wants {wantLeft:F2})"));
+                Expect("lanedrop", paint.Count(p => p.Transition == t && p.Dash > 0) == 1 && paint.Count(p => p.Transition == t && p.Dash == 0) == 2,
+                    "two Randlinien and the lane line along the transition");
+            }
         }
 
         log($"RESULT {(failed == 0 ? "ok" : "FAILED")}: motorway ramps self-check, {failed} failed");
@@ -171,7 +237,7 @@ public static class RampCheck
     /// Two one-lane ramps eastward ending at x 400 (one along z 500, one curving in from the south) and a one-lane ramp from
     /// x 420 to 1000: a merge whose lanes do not add up. Mirrored in x for a split: the one ramp ends at x 380.
     /// </summary>
-    private static (ForkPlanner.Stats, RampPlanner.Stats, List<RoadPaint>, List<RoadAreaProp>) MergeLaneScene(bool split)
+    private static (ForkPlanner.Stats, RampPlanner.Stats, List<RoadPaint>, List<RoadAreaProp>, List<RoadTransition>) MergeLaneScene(bool split)
     {
         (float X, float Z)[] Mirror((float X, float Z)[] p) => split ? p.Select(q => (1000 - q.X, q.Z)).Reverse().ToArray() : p;
         // mirrored, the curving ramp would leave to the north (left): flip it south again so it stays the right one
@@ -186,7 +252,8 @@ public static class RampCheck
         var areas = new List<RoadAreaProp>();
         var widening = RampPlanner.Plan(segments, paint, areas, [paint], ramps);
         ForkPlanner.Plan(segments, paint, areas, widening, stats);
-        return (stats, ramps, paint, areas);
+        var lanes = widening.Transitions(segments, [paint], ramps);
+        return (stats, ramps, paint, areas, lanes);
     }
 
     private static RoadSegment Ramp((float X, float Z)[] pts) => new()

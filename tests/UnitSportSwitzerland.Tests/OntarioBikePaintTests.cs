@@ -5,8 +5,8 @@ using Xunit;
 namespace UnitSport.Tests;
 
 /// <summary>
-/// #2323: Ontario's riders' paint has none of the Swiss red bike surfacing. Across a junction a crossride (no surface, white
-/// elephant's feet, OTM Book 18 s. 4.4.2); where cars cross a bike lane outside it (an opening beside a right pocket, a bike box)
+/// #2323: Ontario's riders' paint has none of the Swiss red bike surfacing. Across a junction nothing (#2441: no crossride either,
+/// the user's London playtest); where cars cross a bike lane outside it (an opening beside a right pocket, a bike box)
 /// green. The Swiss rows are as before, so a Swiss tile's bytes do not move.
 /// </summary>
 public class OntarioBikePaintTests
@@ -21,7 +21,7 @@ public class OntarioBikePaintTests
         Assert.NotEqual(PaintEmitter.Red, MarkingRules.ConflictGreen);
     }
 
-    private static List<RoadTile> OntarioTiles()
+    internal static List<RoadTile> OntarioTiles()
     {
         var build = TestRegionBuilds.Ontario;
         Assert.Equal(0, build.Code);
@@ -38,17 +38,19 @@ public class OntarioBikePaintTests
     [Fact]
     public void Ontario_test_region_paints_no_swiss_red()
     {
-        var red = OntarioTiles().SelectMany(t => t.Paint).Count(p => p.Rgba == PaintEmitter.Red);
+        // (#2441: a bus lane's red surface is Ontario's own, not the Swiss riders' red)
+        var red = OntarioTiles().SelectMany(t => t.Paint).Count(p => p.Rgba == PaintEmitter.Red && p.Type != PaintType.BusSurface);
         Assert.Equal(0, red);
     }
 
+    /// <summary>#2441: Ontario marks no riders' way through a junction (OTM Book 11 s. 3.9 p. 89), so no crossride's feet either.</summary>
     [Fact]
-    public void Ontario_junction_crossings_are_crossrides_with_white_feet()
+    public void Ontario_junction_crossings_are_not_marked()
     {
         var paint = OntarioTiles().SelectMany(t => t.Paint).ToList();
         int feet = paint.Count(p => p is { Type: PaintType.WhiteDashed, Shape: PaintShape.Polyline }
             && p.Width == MarkingRules.CrossrideFoot && p.Dash == MarkingRules.CrossrideFoot && p.Rgba == PaintEmitter.White);
-        Assert.True(feet >= 4, $"{feet} elephant's-feet edges");
+        Assert.Equal(0, feet);
         // no riders' surface is left in any other colour than the conflict green
         Assert.All(paint.Where(p => p.Type == PaintType.BikeCrossing), p => Assert.Equal(MarkingRules.ConflictGreen, p.Rgba));
     }
