@@ -38,6 +38,7 @@ touches its topic; search with `grep -ril <word> docs/notes/items`.
 - `telescope` — Telescope on a tripod (#1440): `Placeables` item, one viewer at a time (`Telescopes`), `TelescopeView` zoom 100-500,000 mm (planets as discs, #1813), lock and a target menu with an info HUD (#1530), `CameraLens` frustum below 1°, the moon in the sky (`World/MoonDisc`, NASA LROC map), `--telescopecheck`, `tools/telescopecheck.sh`
 
 - `vehicles/pallets` (in docs/notes/vehicles/) — `Pallets` (load byte, ids, fork rule), `PalletNode`, `PalletService` at World/Pallets (server-owned, session-only), `PalletCheck`, `PalletNetProbe` (#583)
+- `fass-90` — the Swiss army rifle in two versions and nine colours (18 items, `Fass90` table, one family helper, `Fass90Mesh`, muzzle reach, Aim pose, ids 554-570, no protocol bump) (#2489)
 
 ## Commands
 

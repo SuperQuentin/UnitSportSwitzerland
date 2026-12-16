@@ -72,7 +72,7 @@ public static class Fass90Mesh
             var ribs = furniture.Lerp(new Color(0, 0, 0), 0.30f);
             var receiver = C(v.Receiver);
             var metal = C("2b2d31");
-            var steel = C("80858d");
+            var steel = C("757a82");
             var dark = C("101113");
             var pad = C("17171a");
 
@@ -138,7 +138,7 @@ public static class Fass90Mesh
         // ---- the 20-round magazine, smoky brown with the rounds showing, leaning forward, two studs a side ----
         private void Magazine()
         {
-            var body = C("6e4a2e"); var light = C("a8743f"); var dark = C("3b261a");
+            var body = C("6e4a2e"); var light = C("7a5232"); var dark = C("3b261a");
             (float z, float y) top = (152.3f, 44f), bottom = (171f, -71f);
             Bar(top.z, top.y, bottom.z, bottom.y, 83f, 30f, body);
             Bar(170.2f, -65f, 171f, -72f, 88f, 34f, dark);   // the base plate
@@ -221,8 +221,8 @@ public static class Fass90Mesh
                     TubeZ(232f, 480f, 49f, 5.2f, 5.2f, metal, 8, sg * 11f);
                     TubeZ(226f, 250f, 49f, 6.4f, 6.4f, rubber, 8, sg * 11f);
                 }
-                Box(470f, 544f, 40f, 56.5f, 36f, steel);
-                Box(330f, 350f, 42f, 56.5f, 30f, steel);
+                Box(470f, 544f, 40f, 56.5f, 36f, C("4a4e56"));
+                Box(330f, 350f, 42f, 56.5f, 30f, C("4a4e56"));
                 return;
             }
             foreach (float sg in new[] { -1f, 1f })
@@ -230,7 +230,7 @@ public static class Fass90Mesh
                 TubeZ(232f, 500f, 51f, 3.8f, 3.8f, metal, 8, sg * 9f);
                 TubeZ(226f, 238f, 51f, 4.6f, 4.6f, rubber, 8, sg * 9f);
             }
-            Box(498f, 544f, 44f, 56.5f, 30f, steel);
+            Box(498f, 544f, 44f, 56.5f, 30f, C("4a4e56"));
         }
 
         // ---- the telescopic sight on its rail: eyepiece, tube, objective bell, turrets, two rings ----
