@@ -55,7 +55,9 @@ Our choices where the rule's numbers are not public (VSS 40 561, ASTRA 81002):
   (`RampPlanner.Widening.Extra`: the added lane, past an exit's nose out to the ramp's right edge, and a ramp's
   left side over the gore up to the physical nose) and a walk out over the flush pavement (`Pavement.Edge`, to 1 cm). So the
   box rail stands 0.80 m beyond the added lane's shoulder, and no rail stands in a gore. Any future flush
-  strip passed in gets the same treatment.
+  strip passed in gets the same treatment. A segment carrying a junction transition (a pocket opening, a lane
+  closing, #2381) starts from the transition's own outer boundary at each station (`transitions`), not its
+  constant width: rails crossed the parclo exit's widening before.
 - **DDLS posts**: each carriageway writes its own plank; the one whose points head east (or due
   south) has `Variant` `MedianPosts` and draws the post row and the spacers across to both planks,
   the other (`MedianPlank`) only its plank. No pairing decision has to agree.

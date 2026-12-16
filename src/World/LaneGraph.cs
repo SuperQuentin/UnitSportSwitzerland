@@ -149,6 +149,62 @@ public sealed class LaneEdge
         return best;
     }
 
+    /// <summary>The transition's station at <paramref name="arc"/> m along a car's way travelling <paramref name="forward"/>.</summary>
+    private float StationAt(bool forward, float arc) =>
+        Transition is not { } tr || Length < 1e-3f ? 0f : tr.Stations[^1] * Mathf.Clamp(forward ? arc : Length - arc, 0f, Length) / Length;
+
+    /// <summary>
+    /// The transition's car lanes of a car travelling <paramref name="forward"/> at <paramref name="arc"/> m along its way that are at
+    /// least <paramref name="wide"/> m wide, rightmost first, each with its centre (m right of the driver) (#2451). Empty off a transition.
+    /// </summary>
+    public List<(int Id, float Centre)> CarLanesAt(bool forward, float arc, float wide = OpenLane)
+    {
+        var result = new List<(int, float)>();
+        if (Transition is not { } tr) return result;
+        double s = StationAt(forward, arc);
+        for (int k = 0; k < tr.Strips.Count; k++)
+        {
+            var x = tr.Strips[k];
+            if (x.Kind != StripKind.CarLane || x.Travel != (forward ? 1 : -1) || tr.WidthAt(k, s) < wide) continue;
+            var (from, to) = tr.SpanAt(k, s);
+            float centre = (from + to) * 0.5f;
+            result.Add((x.Id, forward ? centre : -centre));
+        }
+        result.Sort((a, b) => b.Item2.CompareTo(a.Item2));
+        return result;
+    }
+
+    /// <summary>
+    /// How far along a car's way from <paramref name="arc"/> lane <paramref name="id"/> stays open (at least <see cref="OpenLane"/>
+    /// wide), m; to the piece's end where it never closes on it (#2451), 0 where it is closed already or missing.
+    /// </summary>
+    public float OpenAhead(bool forward, float arc, int id)
+    {
+        if (Transition is not { } tr || Length < 1e-3f) return 0f;
+        int k = tr.Strips.FindIndex(x => x.Id == id);
+        if (k < 0) return 0f;
+        float scale = Length / Mathf.Max(1e-3f, tr.Stations[^1]);
+        float s0 = StationAt(forward, arc);
+        if (tr.WidthAt(k, s0) < OpenLane) return 0f;
+        // the stations ahead in travel order; the width is linear between them
+        int n = tr.Stations.Length;
+        float prevS = s0, prevW = tr.WidthAt(k, s0);
+        for (int j = 0; j < n; j++)
+        {
+            int i = forward ? j : n - 1 - j;
+            float st = tr.Stations[i];
+            if (forward ? st <= s0 : st >= s0) continue;
+            float w = tr.Strips[k].Widths[i];
+            if (w < OpenLane)
+            {
+                float f = (prevW - OpenLane) / Mathf.Max(1e-4f, prevW - w);
+                return Mathf.Abs(prevS + (st - prevS) * f - s0) * scale;
+            }
+            (prevS, prevW) = (st, w);
+        }
+        return (forward ? Length - arc : arc);
+    }
+
     /// <summary>
     /// Where lane <paramref name="id"/>'s centre lies <paramref name="arc"/> m along the car's way (m right of its driver). A lane
     /// opening or closing (a pocket's taper, an exit's lane merging) takes the car from the nearest open lane of its direction

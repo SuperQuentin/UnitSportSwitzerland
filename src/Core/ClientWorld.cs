@@ -1579,6 +1579,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // does; the Journal's Quests tab, the tracked quest on the HUD and the quest toasts
         if (Systems.On(Systems.Adventure))
         {
+            if (Adventure.Story.StoryCheck.Requested) Adventure.Story.StoryCheck.Wipe();   // before the service loads it
             var adventure = Adventure.AdventureService.Create(this, server: false, networked: Launch.Networked);
             adventure.GiveItems = items.Give;
             adventure.Pack = inventory;
@@ -1677,6 +1678,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddTogether(adventure, items);   // #1266, ClientWorld.Together.cs
             AddAlcohol(adventure, items);    // #1271, ClientWorld.Alcohol.cs
             AddErrands(adventure, items);   // #1267, ClientWorld.Errands.cs
+            AddStory(adventure, items);     // #2445, ClientWorld.Story.cs
         }
         // Versteckis (#1268): World/Versteckis on every client (RPCs route by path): the games, the disguises of the bodies
         // met, its own game's HUD, decor and round kit; offline it draws only what a check gives it
