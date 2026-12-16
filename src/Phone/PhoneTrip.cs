@@ -41,7 +41,7 @@ public static partial class PhoneTrip
     /// </summary>
     public static (float Swing, float Dive) Flight(bool outward, bool held, float t)
     {
-        if (outward) return (1f - Smoother(Part(t, 0.2f, 1f)), 1f - Smoother(Part(t, 0f, 0.65f)));
+        if (outward) return (1f - Mathf.SmoothStep(0.3f, 1f, t), 1f - Mathf.SmoothStep(0f, 0.62f, t));
         if (held) return (1f, t * t);
         float x = Part(t, 0.5f, 1f);
         return (Mathf.SmoothStep(0f, 0.8f, t), x * x);
@@ -50,7 +50,7 @@ public static partial class PhoneTrip
     /// <summary>How black the picture is at <paramref name="t"/> of a leg: only the last of the way in and the first of the way out with the lens.</summary>
     public static float BlackAt(Way way, bool outward, float t) => way switch
     {
-        Way.Lens => outward ? 1f - Mathf.SmoothStep(0f, 0.2f, t) : Mathf.SmoothStep(0.82f, 1f, t),
+        Way.Lens => outward ? 1f - Mathf.SmoothStep(0f, 0.12f, t) : Mathf.SmoothStep(0.82f, 1f, t),
         Way.Fade => outward ? 1f - t : t,
         _ => 0f,   // the lids are the black
     };
