@@ -1994,3 +1994,12 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] Restart the host once → `tmux ls` has `unitsport-news` again and `/news/index.json` on the site has a new date (deployed Dec 15 2026 with `tools/deploy-linux.sh --news`)
 - [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
 - [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions
+
+## Shooting ranges: targets, butts, aprons ([#2407](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2407), stage 2)
+
+- [ ] Walk to the 300 m / 50 m / 25 m facility at LV95 2559500,1186000 in Cartoon and PS1: a row of numbered target frames with a timber butt behind them stands at each range, and on the far side a pad with mats (300 m, 50 m) or tables (25 m), a canopy, numbers hung under it and a red flag
+- [ ] From the firing pad the lane numbers read the right way round, the faces are the ring faces, nothing floats and no part stands inside the ground
+- [ ] Walking into the posts, tables, butt and pole stops you; no trees stand on the pad, the butts or between pad and targets
+- [ ] On a hillside range the butt is missing where the slope already rises behind the faces
+- [ ] Fly or drive past a range: it appears with its tile, once, and goes with it (no double butts where two tiles meet)
+

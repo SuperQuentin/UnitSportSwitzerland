@@ -94,6 +94,51 @@ no building at the distances. The recall is therefore below the 76 % resolved, a
 9.0 m (52 + 31), lengths of 1 and 2 blocks of about 4.5 m; 50 m lines show no pitch (median 9.8 m, 5-15 m spread). Whether a line is
 `n` or `n - 1` pitches long is not in the data.
 
+## Stage 2: layout, models, placement ([#2407](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2407))
+
+Code in `src/ShootingRange/`. No shooting, scoring, networking or server part yet: the server builds none of it (no collision, no
+range state, no use of the layout).
+
+- **`RangeLayout.Of(row)`** (pure, deterministic): an ENU frame at the middle of the target line, X to the shooter's right, Y up, Z toward
+  the shooters. One `RangeLane` per lane (number from the shooter's left, face centre, firing point), `TargetFace` for the type (`Rifle300`
+  for 100 m and beyond or unknown, `Pistol` nearer), `ToEcef`/`FromEcef`. Facing comes from the firing line; an unresolved row copies the
+  nearest parallel resolved row of its facility (`Inferred`), else both-sided frames and no butt (`BothSides`, 616 rows) and no firing
+  points. Lanes = max(1, round(length / pitch)).
+- **Dimensions**: 50 m pistol axes at least 1.6 m, centre height 0.75 m, butt crown 2.0 m over the face and 2.0 m past the outer lanes, 25 m
+  pistol face height 1.4 m: SSV RSAnl 1.10.4040 (2022) Teil C 4.1/4.3/4.4. Faces: ISSF General Technical Rules (2017) 6.3.4.1 (300 m: ring 10
+  100 mm, +100 mm a ring, black 600 mm, card 1300 mm), 6.3.4.2 (50 m rifle, kept as data), 6.3.4.5 (25 m / 50 m pistol: ring 10 50 mm, +50 mm
+  a ring, black 200 mm, card 550 mm); a hole touching a line scores the higher ring (`TargetFace.Score(radius, calibre)`). **Unsourced**:
+  the 300 m pitch 3.4 m (measured from the data, see above; no norm found, the federal ordinance and the VBS 51.065 regulation were not
+  readable) and the 300 m face height 1.2 m (an assumption). 25 m pitch 1.5 m is measured too (lines of 4.5 and 9.0 m).
+- **Contradiction with the brief**: the firing line is at the NOMINAL distance in the data, but the house's front edge lies about 1.5 m nearer
+  the targets (histogram offsets -1/-2 m). The firing point is 2.7 m nearer than nominal (1.5 m edge + 1.0 m, half a 2 m prone mat + 0.2 m),
+  so the pad stands outside the facade (`RangeLayout.SetbackM`).
+- **Lanes by distance** (rows, min / median / max): 25 m 350, 1 / 3 / 58; 30 m 119, 1 / 9 / 22; 50 m 671, 2 / 6 / 61; 100 m 38, 1 / 2 / 9;
+  150 m 17, 1 / 2 / 5; 200 m 8, 1 / 5 / 10; 300 m 966, 2 / 5 / 43; unknown distance 681, 1 / 4 / 26 (the maxima are long open lines).
+- **Models** (`RangeScenery`, Cartoon first, one vertex-coloured mesh and one solid body per end, listed in the model viewer under
+  "Shooting range"): timber frame, ring face (planar partition, no z-fight; 8 or fewer lanes get ring lines, more get 8 segments), lane
+  number above, stop butt per lane (timber front, earth crown and back slope, left out where the ground behind rises past the crown);
+  the apron: concrete pad, mat (50 m and farther) or table (nearer), number plate hung under the canopy, canopy on posts, a red flag on a pole
+  (`flag_cloth`). At most 1,000 triangles a lane for the targets, 100 for the firing end (`--rangecheck`).
+- **Placement** (`RangePlacement`, a client node on `TileFurnished`/`TileUnfurnished`; earth leaves and the flat world alike): every row near the
+  tile is found by `ShootingRanges.Near`; each end is built by the tile that holds its middle, so a range of two tiles is built once. Heights
+  come from `TryGetHeight` (the table's `TableGround` only as fallback); `--rangelog` prints each end with its time and how far the ground lay
+  from the table (up to 1-2 m on the 300 m / 50 m / 25 m facility at 2559500,1186000). Solid parts are on the trees' collision layer.
+  Build time: 0.6-3 ms an end after warm-up, 10-13 ms for the first end of a session (font, shaders).
+- **Trees**: `RangeClearing` is a rectangle per row (9 m behind the targets to the firing line, the lanes and 1.5 m each side), applied in
+  `StadiumClip.Trees` (flat tiles) and `StadiumLeaves.Clip` (earth leaves), so the server's trees match.
+- **Sight lines** (offline over the 2,126 Mapped rows with a firing line and the real tiles, middle lane, ground to ground in 1 m steps, the
+  eye 0.35 m over the firing point's ground to the face centre): blocked 20.4 % at 300 m, 5.0 % at 50 m, 0.8 % at 25 m. The blocks are
+  mid-field undulations, not the apron: of 97 still blocked at 300 m with the eye at 1.0 m and the aim at the face top, 59 first block 30-100 m
+  from the shooter, 15 within 15 m, median penetration 0.64 m (max 4.25 m). The standing eye (1.0 m) takes 300 m to 14.3 %, plus the face top to
+  9.8 %. No fix added: the DTM's fall and rise of 0.5-2 m over 300 m is real ground, and a prone shooter's view is what it is. The 300 m face
+  height (1.2 m) and the 0.35 m eye are the soft numbers.
+- **Check**: `--rangecheck --world fixture --chunks fixture:flat --at 2599950,1200500 --origin 2599950,1200500` (quick tier): layouts of all
+  2,883 rows, scores, builders within the triangle budget with the numbers reading from the shooters' side, and a made-up range on the flat
+  fixture built once per end. The flat fixture is one leaf, so a range split over two tiles is not exercised there (the real-terrain run
+  at 2559500,1186000 built the 25 m end and 50 m ends on one tile and the 300 m ends on two).
+- **Server lacks**: the layout, any collision for the butts or aprons, range state, a lane assignment, and a bot path.
+
 ## Limits
 
 - The firing house of an unresolved line may stand where the footprints do not say (open firing positions, a house off the tolerance,

@@ -239,7 +239,7 @@ public static class RangeScenery
                     m.Box(new Vector3(x + lx, top + 0.4f, tc.Z), new Vector3(0.06f, 0.8f, 0.06f), TimberDark);
                 body.Add((tc with { Y = top + 0.43f }, ts));
             }
-            plates.Add((lane.Number, new Vector3(x, top + 2.05f, z1 + 0.1f)));
+            plates.Add((lane.Number, new Vector3(x, 0, z1 + 0.1f)));
         }
         // the canopy: posts at the front corners of every second pad, a tilted roof from the facade out over the pads
         double xl = lanes[0].Firing!.Value.X - p / 2, xr = lanes[^1].Firing!.Value.X + p / 2;
@@ -261,8 +261,11 @@ public static class RangeScenery
             body.Add((c, s));
         }
         // the number plates, hung on the front edge over each lane
-        foreach (var (num, at) in plates)
+        foreach (var (num, spot) in plates)
         {
+            // hung from the roof's underside (0.08 m thick), its top touching it
+            float roofY = yFront + (spot.Z - roofFront) * Mathf.Tan(tilt) - 0.04f / Mathf.Cos(tilt) - 0.2f;
+            var at = spot with { Y = roofY };
             m.Box(at, new Vector3(0.5f, 0.4f, 0.03f), Plate);
             AddNumber(root, num, at + new Vector3(0, 0, 0.02f), 0.3f, both: false, dark: true);
         }
@@ -320,9 +323,9 @@ public static class RangeScenery
             Font = Interiors.NeonSign.SignFont(),
             FontSize = fontSize,
             PixelSize = height / fontSize / 0.72f,
-            Modulate = dark ? Dark : new Color(0.97f, 0.97f, 0.93f),
+            Modulate = dark ? new Color(0.12f, 0.12f, 0.13f) : new Color(0.97f, 0.97f, 0.93f),
             OutlineSize = dark ? 0 : 8,
-            OutlineModulate = Dark,
+            OutlineModulate = new Color(0.12f, 0.12f, 0.13f),
             Shaded = false,
             DoubleSided = false,
             VisibilityRangeEnd = 140f,
