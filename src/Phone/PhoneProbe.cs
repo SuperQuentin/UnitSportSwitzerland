@@ -81,6 +81,14 @@ public partial class PhoneProbe : Node
             GetTree().Quit(0);
             return;
         }
+        if (CmdArgs.Has("--tripfilm")) { await TripFilm(me, phone); Log("RESULT: ok"); GetTree().Quit(0); return; }
+        if (CmdArgs.Has("--tripchecks"))
+        {
+            await TripChecks(me, phone);
+            Log(_failed == 0 ? "RESULT: ok" : $"RESULT: FAIL {_failed}");
+            GetTree().Quit(_failed == 0 ? 0 : 1);
+            return;
+        }
         if (CmdArgs.Has("--eyeshots")) { await EyeShots(me, phone); Log("RESULT: ok"); GetTree().Quit(0); return; }
         if (CmdArgs.Has("--gloveshots")) { await GloveShots(me, phone); return; }
         if (CmdArgs.Has("--stickshots")) { await StickShots(me, phone); return; }
@@ -370,11 +378,11 @@ public partial class PhoneProbe : Node
         await Wait(0.1);
         Check(me.Global.OffsetTo(at).East is > -2 and < 2, "the jump is held while the curtain comes down (#1825)");
         for (int i = 0; i < 1500 && Math.Abs(me.Global.OffsetTo(at).East) < 20; i++) await Wait(0.02);
-        Check(Math.Abs(me.Global.OffsetTo(at).East) >= 20 && me.PhoneBackdropShown >= 0.99f, $"and runs only once the world is black ({me.PhoneBackdropShown:F2}) (#1825)");
+        Check(Math.Abs(me.Global.OffsetTo(at).East) >= 20 && phone.TripBlack >= 1f, $"and runs only once the picture is black ({phone.TripBlack:F2}) (#1825, #2400)");
         await Wait(0.3);
         Shot("phone_6_travelling.png");
-        Check(phone.IsOut, "still on the screen while the ground there streams in");
-        for (int i = 0; i < 300 && phone.IsOut; i++) await Wait(0.1);
+        Check(phone.TripRunning && phone.TripBlack >= 1f, "still black while the ground there streams in");
+        for (int i = 0; i < 300 && phone.TripRunning; i++) await Wait(0.1);
         var moved = me.Global;
         Check(!phone.IsOut, "back in the pocket after the travel");
         var (offE, offN, _) = at.Moved(300, 40).OffsetTo(moved);
@@ -393,7 +401,7 @@ public partial class PhoneProbe : Node
         var held = me.Global;
         var (heldE, _, _) = before.OffsetTo(held);
         Check(Math.Abs(heldE) < 2, $"held until the screen covers the view ({heldE:F1} m)");
-        for (int i = 0; i < 300 && phone.IsOut; i++) await Wait(0.1);
+        for (int i = 0; i < 300 && phone.TripRunning; i++) await Wait(0.1);
         var back = me.Global;
         var (backOff, _, _) = before.Moved(-250, 0).OffsetTo(back);
         var (backE, _, _) = before.OffsetTo(back);

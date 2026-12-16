@@ -36,39 +36,33 @@ public partial class PhoneProbe
     /// <summary>The window point of a row of the Contacts list (a point of the inner screen, 0..1 across and down), through the reflection.</summary>
     private static Vector2? EyeWindowOf(FootPlayer me, Vector2 uv) => me.PhoneEyeWindowOf(uv);
 
-    /// <summary>A phone trip in stills every 0.2 s (the In, Black and Out of #2400) and the black's numbers: the black rises slowly, the jump runs only at full black, it comes out the same and nothing stays black.</summary>
-    private async Task TripStills(FootPlayer me, PhoneController phone, string tag)
+    /// <summary>Stills of a lid part of the way down over the held eye: the picture's middle column, darker or other at the top than it is at rest, still the same lower down.</summary>
+    private async Task BlinkStills(string tag)
     {
-        phone.Open(PhoneScreens.Page.Home);
-        await Wait(1.0);
-        var at = me.Global;
-        var start = Time.GetTicksMsec();
-        Teleporter.Instance?.TeleportTo(at.Moved(300, 40), "probe east");
-        float blackAtJump = -1f;
-        float maxBlack = 0f, firstBlack = -1f;
-        double tIn = -1, tOut = -1;
-        bool jumped = false;
-        for (int i = 0; i < 90; i++)
+        var rest = new Color[9];
+        int saved = 0;
+        for (int frame = 0; frame < 1500 && saved < 6; frame++)
         {
-            await Wait(0.2);
-            Shot($"{EyeDir}{tag}_trip_{i:D2}.png");
-            float b = phone.TripBlack;
-            maxBlack = Mathf.Max(maxBlack, b);
-            double now = (Time.GetTicksMsec() - start) / 1000.0;
-            if (firstBlack < 0 && b > 0.01f) firstBlack = (float)now;
-            if (!jumped && Math.Abs(me.Global.OffsetTo(at).East) >= 20) { jumped = true; blackAtJump = b; tIn = now; }
-            if (jumped && !phone.TripRunning && b <= 0.001f) { tOut = now; break; }
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            var image = GetViewport().GetTexture().GetImage();
+            int other = 0;
+            for (int i = 0; i < rest.Length; i++)
+            {
+                var c = image.GetPixel(image.GetWidth() / 2, image.GetHeight() * (i + 1) / (rest.Length + 1));
+                if (frame == 0) rest[i] = c;
+                else if (Mathf.Abs(c.R - rest[i].R) + Mathf.Abs(c.G - rest[i].G) + Mathf.Abs(c.B - rest[i].B) > 0.25f) other++;
+            }
+            if (other < 2) continue;
+            string path = ProjectSettings.GlobalizePath($"res://test_output/{EyeDir}{tag}_blink_{saved++}.png");
+            image.SavePng(path);
+            Log($"screenshot {path} ({other} of {rest.Length} points under the lid)");
         }
-        Log($"trip {tag}: black starts {firstBlack:F1} s, jump at {tIn:F1} s with black {blackAtJump:F2}, back to the view at {tOut:F1} s, max black {maxBlack:F2}, black now {phone.TripBlack:F2}, phone out {phone.IsOut}");
-        Check(jumped && blackAtJump >= 0.99f, $"trip {tag}: the jump runs only at full black ({blackAtJump:F2})");
-        Check(tOut > 0 && phone.TripBlack <= 0.001f && !phone.IsOut, $"trip {tag}: it ends in the normal view, no phone in hand, nothing left black ({phone.TripBlack:F2})");
     }
 
     private async Task EyeShots(FootPlayer me, PhoneController phone)
     {
         _eyeMe = me;
         string tag = CmdArgs.Value("--tag") ?? "suit";
-        if (CmdArgs.Has("--ptriponly")) { await TripStills(me, phone, tag); return; }
         // pose tuning from the command line (the reading pose's numbers, m)
         if (float.TryParse(CmdArgs.Value("--pdrop"), System.Globalization.CultureInfo.InvariantCulture, out float pd)) Avatar.HumanMeshBuilder.PhoneDownDrop = pd;
         if (float.TryParse(CmdArgs.Value("--preach"), System.Globalization.CultureInfo.InvariantCulture, out float pr)) Avatar.HumanMeshBuilder.PhoneDownReach = pr;
@@ -84,6 +78,7 @@ public partial class PhoneProbe
         Log($"eyes: {me.EyeReport()}");
         if (me.CameraOrNull is { } cam0 && me.PhoneEyeCentre is { } ec) Log($"main camera: near {cam0.Near:F3} fov {cam0.Fov:F1} {(cam0.GlobalPosition - ec).Length() * 100f:F0} cm from the eye, forward dot {(-cam0.GlobalBasis.Z).Dot((ec - cam0.GlobalPosition).Normalized()):F3}");
         Shot($"{EyeDir}{tag}_home_standing.png");
+        if (CmdArgs.Has("--pblink")) { await BlinkStills(tag); return; }
         SaveEyeCam($"{EyeDir}{tag}_eyecam.png");
         var (cshare, ctiles, cnote) = me.EyeCoverage();
         Log($"eye coverage: the arms hide {cshare:P1} of the screen ({cnote}), {ctiles} of 6 tile centres");
@@ -106,7 +101,6 @@ public partial class PhoneProbe
             await Wait(0.5);
         }
         Shot($"{EyeDir}{tag}_contacts_cursor.png");
-        if (CmdArgs.Has("--ptrip")) await TripStills(me, phone, tag);
         if (CmdArgs.Has("--pcost"))
         {
             // the eye cameras' cost: with them forced off and on, alternating blocks, the median of every frame; and each viewport's CPU and GPU render time
