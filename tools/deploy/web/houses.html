@@ -113,7 +113,7 @@ textarea.field { min-height: 64px; resize: vertical; }
     <a class="back" href="./">Server page</a>
   </div>
   <section>
-    <p class="note">Make your house in the game match the real one: find it, claim it, draw its rooms over your floor plan. A moderator checks every layout before it reaches the game.</p>
+    <p class="note" id="intro">Make your house in the game match the real one: find it, claim it, draw its rooms over your floor plan. A moderator checks every layout before it reaches the game.</p>
     <h2>Find your building</h2>
     <form class="row" id="search-form" role="search">
       <input class="field" id="q" type="search" placeholder="Street and number, town" autocomplete="street-address" aria-label="Address">
@@ -138,6 +138,8 @@ textarea.field { min-height: 64px; resize: vertical; }
     <button class="btn small" type="button" id="ed-undo" title="Undo (Ctrl+Z)">Undo</button>
     <button class="btn small" type="button" id="ed-redo" title="Redo (Ctrl+Y)">Redo</button>
     <button class="btn small" type="button" id="ed-save">Save</button>
+    <button class="btn small go" type="button" id="ed-game" hidden title="Check the layout by the custom rules and write it to the game's folder">Save to game</button>
+    <button class="btn small" type="button" id="ed-delgame" hidden>Delete from game</button>
     <button class="btn small go" type="button" id="ed-submit">Submit for review</button>
   </div>
   <div class="main">
@@ -170,7 +172,7 @@ textarea.field { min-height: 64px; resize: vertical; }
         <label class="note" style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><input id="show-lengths" type="checkbox"> Show every wall's length</label>
         <div id="measures"></div>
       </section>
-      <section><h2>Note for the moderator</h2><textarea class="field" id="ed-note" maxlength="2000" placeholder="How do you know this house? Anything that helps the review."></textarea></section>
+      <section id="note-sec"><h2>Note for the moderator</h2><textarea class="field" id="ed-note" maxlength="2000" placeholder="How do you know this house? Anything that helps the review."></textarea></section>
       <section><h2>Check</h2><ul class="problems" id="problems"></ul></section>
     </div>
   </div>
@@ -230,8 +232,11 @@ textarea.field { min-height: 64px; resize: vertical; }
 
   // ---------- account ----------
   let me = null;
+  let local = false;   // the local editor of custom interiors (#2486): no login, no review, Save to game
+  let pendingNotice = null;
   async function loadMe() {
     try { me = await api("/me"); } catch (e) { me = null; if (e.status && e.status !== 401) console.warn(e); }
+    if (me?.local && !local) enterLocal(me.customRoomTypes || []);
     renderAccount();
   }
   function renderAccount() {
@@ -249,8 +254,9 @@ textarea.field { min-height: 64px; resize: vertical; }
       $("mine").hidden = $("queue").hidden = true;
       return;
     }
-    a.innerHTML = `<div class="row"><span class="note">Logged in as <b>${esc(me.email)}</b>${me.admin ? " · moderator" : ""}</span><button class="btn small" type="button" id="logout" style="margin-left:auto">Log out</button></div>`;
-    $("logout").onclick = async () => { await api("/logout", { body: {} }).catch(() => {}); me = null; renderAccount(); };
+    a.innerHTML = local ? `<p class="note">Local editor: no login. <b>Save to game</b> writes <code>assets/custom_interiors/&lt;egid&gt;.json</code> next to the game.</p>`
+      : `<div class="row"><span class="note">Logged in as <b>${esc(me.email)}</b>${me.admin ? " · moderator" : ""}</span><button class="btn small" type="button" id="logout" style="margin-left:auto">Log out</button></div>`;
+    if (!local) $("logout").onclick = async () => { await api("/logout", { body: {} }).catch(() => {}); me = null; renderAccount(); };
     $("mine").hidden = me.claims.length === 0;
     $("mine-list").innerHTML = me.claims.map(c => `<button class="item" type="button" data-claim="${c.id}">${esc(c.address || "EGID " + c.egid)}
       <span class="r"><span class="chip ${esc(c.status)}">${esc(c.status)}</span></span></button>`).join("");
@@ -307,8 +313,14 @@ textarea.field { min-height: 64px; resize: vertical; }
     outlineLayer = L.polygon(b.rings.map(ring => ring.map(([pe, pn]) => wgs84(pe, pn))), { color: "#ff7a45", weight: 2, fillOpacity: 0.25 }).addTo(map);
     map.fitBounds(outlineLayer.getBounds(), { maxZoom: 19, padding: [80, 80] });
     const mineOpen = me?.claims.find(c => c.egid === b.egid && ["draft", "pending", "rejected"].includes(c.status));
-    let action;
-    if (!r.claimable) action = `<p class="note">This building has no register number (EGID) in the game's map yet, so it cannot take a layout.</p>`;
+    let action, inGame = r.approved ? "has an approved layout" : "generated interior";
+    if (local) {
+      const has = b.egid ? (await api(`/local/custom?egid=${b.egid}`).catch(() => ({}))).exists : false;
+      inGame = has ? "custom interior" : "generated interior";
+      action = b.egid ? `<button class="btn go" type="button" id="open-local">${has ? "Edit its custom interior" : "Draw a custom interior"}</button>`
+        : `<p class="note">This building has no register number (EGID) in the game's map yet, so it cannot take a custom interior.</p>`;
+    }
+    else if (!r.claimable) action = `<p class="note">This building has no register number (EGID) in the game's map yet, so it cannot take a layout.</p>`;
     else if (mineOpen) action = `<button class="btn go" type="button" id="open-mine">Open my layout</button>`;
     else if (r.open) action = `<p class="note">Someone already has an open claim on this building. If it is yours, write to the server's admins.</p>`;
     else if (!me) action = `<p class="note">Log in below to claim it.</p>`;
@@ -317,8 +329,9 @@ textarea.field { min-height: 64px; resize: vertical; }
     box.innerHTML = `<h2>Building</h2><div class="card"><b>${esc(picked.label)}</b>
       <div class="facts"><span>EGID</span><b>${b.egid || "—"}</b><span>Type</span><b>${esc(b.kind)}</b><span>Floors</span><b>${b.floors || "unknown"}</b>
       <span>Built</span><b>${b.yearBuilt || "unknown"}</b><span>Size</span><b>${b.frame.length.toFixed(1)} × ${b.frame.width.toFixed(1)} m</b>
-      <span>In game</span><b>${r.approved ? "has an approved layout" : "generated interior"}</b></div>${action}<div id="claim-msg"></div></div>`;
+      <span>In game</span><b>${inGame}</b></div>${action}<div id="claim-msg"></div></div>`;
     if ($("open-mine")) $("open-mine").onclick = () => openClaim(mineOpen.id);
+    if ($("open-local")) $("open-local").onclick = () => localOpen(b.egid, e, n);
     if ($("claim")) $("claim").onclick = async () => {
       try {
         const c = await api("/claims", { body: { egid: b.egid, e, n, address: picked.label, note: $("claim-note").value } });
@@ -326,6 +339,32 @@ textarea.field { min-height: 64px; resize: vertical; }
         openClaim(c.id);
       } catch (err) { $("claim-msg").innerHTML = `<p class="msg bad">${esc(err.error)}</p>`; }
     };
+  }
+
+  // ---------- the local editor (#2486) ----------
+  // The service says so in /me when it runs with LAYOUTS_LOCAL=1. The page then drops login, claims, submit and review,
+  // offers the extra room types and writes the building's file for the game.
+  const CUSTOM_GROUPS = [["Shop and school", ["Shop", "Classroom", "Lobby", "Showroom", "BreakRoom", "LockerRoom"], "#7fd6a0"],
+    ["Works", ["WarehouseHall", "ProductionHall", "Barn", "Dispatch", "ControlRoom", "PartsStore"], "#a9b4c2"],
+    ["Pub and restaurant", ["Gaststube", "Pizzeria", "CafeRoom", "FastFoodRoom", "KebabRoom", "BarRoom", "PubRoom", "ClubRoom", "GastroKitchen"], "#d98fb0"]];
+  let customTypes = [];
+  function enterLocal(types) {
+    local = true;
+    customTypes = types;
+    $("intro").textContent = "Local editor: find a building and draw its custom interior. Save to game writes the file the game reads; a layout with problems stays a draft here.";
+    $("note-sec").hidden = true;
+    $("ed-save").textContent = "Save draft";
+    $("mine").querySelector("h2").textContent = "Open drafts";
+    for (const [, list, color] of CUSTOM_GROUPS) for (const t of list) ROOM_COLOR[t] = color;
+  }
+  async function localOpen(egid, e, n) {
+    try {
+      const r = await api("/local/open", { body: { egid, e, n } });
+      pendingNotice = r.notice;
+      await loadMe();
+      await openClaim(r.id);
+      if (ed) { ed.custom = r.custom; $("ed-delgame").hidden = !r.custom; }
+    } catch (err) { alert(err.error); }
   }
 
   // =====================================================================================
@@ -338,7 +377,10 @@ textarea.field { min-height: 64px; resize: vertical; }
     WC: "#6fd3ff", Laundry: "#6fd3ff", Hall: "#b8a9a6", Corridor: "#b8a9a6", Office: "#c9a2ff", Study: "#c9a2ff", Playroom: "#ff8fb8",
     HomeCinema: "#e0567a", MusicRoom: "#e0567a", Garage: "#8d7e80", Workshop: "#8d7e80", Storage: "#8d7e80", Pantry: "#8d7e80",
     Cellar: "#7d6e70", Carnotzet: "#c97b5a", Shelter: "#7d6e70" };
-  const LABEL = { GuestRoom: "Guest room", HomeCinema: "Home cinema", MusicRoom: "Music room", WC: "WC" };
+  const LABEL = { GuestRoom: "Guest room", HomeCinema: "Home cinema", MusicRoom: "Music room", WC: "WC",
+    BreakRoom: "Break room", LockerRoom: "Locker room", WarehouseHall: "Warehouse hall", ProductionHall: "Production hall", ControlRoom: "Control room",
+    PartsStore: "Parts store", Gaststube: "Gaststube (pub room)", CafeRoom: "Cafe room", FastFoodRoom: "Fast-food room", KebabRoom: "Kebab room",
+    BarRoom: "Bar room", PubRoom: "Pub room", ClubRoom: "Club room", GastroKitchen: "Restaurant kitchen" };
   const TOOLS = [["select", "Select", "V"], ["room", "Room", "R"], ["box", "Box room", "B"], ["door", "Door", "D"], ["window", "Window", "W"],
     ["arch", "Arch", "A"], ["stair", "Stair", "S"], ["ruler", "Ruler", "M"], ["plan", "Move plan", "P"]];
   const HINTS = {
@@ -397,7 +439,9 @@ textarea.field { min-height: 64px; resize: vertical; }
     $("ed-note").disabled = !ed.editable;
     $("storey").value = layout.storeyHeight || 2.7;
     for (const id2 of ["ed-undo", "ed-redo", "ed-save", "ed-submit", "f-up", "f-down", "f-copy", "f-del", "storey", "plan-file", "plan-rot", "plan-scale"]) $(id2).disabled = !ed.editable;
-    $("ed-submit").hidden = !mine;
+    $("ed-submit").hidden = !mine || local;
+    $("ed-game").hidden = !local;
+    $("ed-delgame").hidden = true;
     $("plan-edit").hidden = !ed.editable;
     toolbar.hidden = !ed.editable;
     setTool(ed.editable ? "room" : "select");
@@ -424,6 +468,12 @@ textarea.field { min-height: 64px; resize: vertical; }
     const r = $("review");
     const c = ed.claim;
     const parts = [];
+    if (local) {   // no review here: only what opening the file noticed
+      r.hidden = !pendingNotice;
+      r.innerHTML = pendingNotice ? `<p>${esc(pendingNotice)}</p>` : "";
+      pendingNotice = null;
+      return;
+    }
     if (c.status === "rejected" && c.reason) parts.push(`<p><b>Not approved:</b> ${esc(c.reason)}</p><p class="note">Change the layout and submit it again.</p>`);
     if (c.status === "pending" && !me?.admin) parts.push(`<p>Waiting for a moderator. You can withdraw it to edit again.</p>`);
     if (c.status === "approved") parts.push(`<p>Approved: this is the layout the game uses.</p>`);
@@ -956,7 +1006,12 @@ textarea.field { min-height: 64px; resize: vertical; }
     if (!ed) return;
     const it = selItem(), dis = ed.editable ? "" : "disabled";
     const num = (k, label, v) => `<label>${label}<input class="field" data-p="${k}" type="number" step="0.05" value="${v ?? it[k]}" ${dis}></label>`;
-    const typeSelect = (id, cur) => `<select class="field" id="${id}" ${dis}>${ROOM_TYPES.map(t => `<option value="${t}" ${t === cur ? "selected" : ""}>${LABEL[t] || t}</option>`).join("")}</select>`;
+    const opt = (t, cur) => `<option value="${t}" ${t === cur ? "selected" : ""}>${LABEL[t] || t}</option>`;
+    const typeSelect = (id, cur) => `<select class="field" id="${id}" ${dis}>${local
+      ? `<optgroup label="House">${ROOM_TYPES.map(t => opt(t, cur)).join("")}</optgroup>`
+        + CUSTOM_GROUPS.map(([g, list]) => `<optgroup label="${g}">${list.filter(t => customTypes.includes(t)).map(t => opt(t, cur)).join("")}</optgroup>`).join("")
+        + (customTypes.some(t => !CUSTOM_GROUPS.some(([, l]) => l.includes(t))) ? `<optgroup label="Other">${customTypes.filter(t => !CUSTOM_GROUPS.some(([, l]) => l.includes(t))).map(t => opt(t, cur)).join("")}</optgroup>` : "")
+      : ROOM_TYPES.map(t => opt(t, cur)).join("")}</select>`;
     if (!it) {
       p.innerHTML = ed.editable && (tool === "room" || tool === "box") ? `<h2>New room</h2><label class="lbl">Type${typeSelect("room-type", lastType)}</label>`
         : `<h2>Selection</h2><p class="note">${ed.editable ? "Nothing selected." : "Click a room, door or stair to see it."}</p>`;
@@ -1183,6 +1238,22 @@ textarea.field { min-height: 64px; resize: vertical; }
   }
   $("ed-save").onclick = () => save();
   $("ed-note").onchange = () => { if (ed) ed.dirty = true; };
+  $("ed-game").onclick = async () => {
+    const problems = await save(true);
+    if (problems == null) return;
+    if (problems.length) { alert("Fix the problems listed under Check first. The layout stays a local draft and is not written to the game."); return; }
+    try {
+      const r = await api(`/local/claims/${ed.claim.id}/game`, { body: {} });
+      ed.custom = true;
+      $("ed-delgame").hidden = false;
+      hint(`Saved to the game: ${r.file}`);
+    } catch (e) { if (e.problems) showProblems(e.problems); alert(e.error); }
+  };
+  $("ed-delgame").onclick = async () => {
+    if (!confirm(`Delete the custom interior of this building from the game? Its file in assets/custom_interiors is removed and the generated interior comes back. This cannot be undone here (git can).`)) return;
+    try { await api(`/local/claims/${ed.claim.id}/game`, { method: "DELETE" }); ed.dirty = false; closeEditor(); }
+    catch (e) { alert(e.error); }
+  };
   $("ed-submit").onclick = async () => {
     const problems = await save(true);
     if (problems == null) return;
@@ -1197,7 +1268,10 @@ textarea.field { min-height: 64px; resize: vertical; }
     await redeemLink();
     await loadMe();
     const m = /(?:^#|&)claim=(\d+)/.exec(location.hash);
-    if (m && me) openClaim(+m[1]);
+    // houses.html#egid=<egid>&e=<e>&n=<n> (local editor) opens a building straight in the editor
+    const q = new URLSearchParams(location.hash.slice(1)), at = [q.get("egid"), q.get("e"), q.get("n")].map(Number);
+    if (local && ["egid", "e", "n"].every(k => q.has(k)) && at.every(Number.isFinite)) localOpen(...at);
+    else if (m && me) openClaim(+m[1]);
   })();
 })();
 </script>
