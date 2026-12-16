@@ -247,8 +247,10 @@ public static class ShootingRangeStage
                 best = (tier, err, c.Overlap, c, d);
         }
         if (best is not { } p) return;
-        it.Pick = p.C; it.Distance = p.D; it.Confidence = p.Tier;
-        (it.FireA, it.FireB) = ShootingRangeMatcher.FiringEnds(it.Line, p.C, p.D);
+        // matched on one edge, stored over the whole facade it belongs to (the evidence above was weighed at the edge)
+        var (u0, u1) = ShootingRangeMatcher.Facade(it.Line, p.C, it.Near);
+        it.Pick = p.C with { U0 = u0, U1 = u1, Overlap = u1 - u0 }; it.Distance = p.D; it.Confidence = p.Tier;
+        (it.FireA, it.FireB) = ShootingRangeMatcher.FiringEnds(it.Line, it.Pick, p.D);
     }
 
     /// <summary>

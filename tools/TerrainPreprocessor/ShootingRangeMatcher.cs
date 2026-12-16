@@ -137,6 +137,53 @@ public static class ShootingRangeMatcher
             .OrderBy(c => Math.Abs(c.Distance - distanceM) / Tolerance(distanceM)).ThenByDescending(c => c.Overlap)
             .ThenBy(c => c.Building.Id, StringComparer.Ordinal).FirstOrDefault();
 
+    /// <summary>How far from the picked edge's distance another edge of the facade may lie to belong to it, m: a stepped front (a porch, a recessed door) stays within 2-3 m.</summary>
+    public const double FacadeDepth = 3;
+
+    /// <summary>The gap between two pieces of facade that still makes them one, m: a doorway or a post between two bays; also the gap between two adjoining shooting buildings.</summary>
+    public const double FacadeGap = 2;
+
+    /// <summary>
+    /// The stretch of the target line (metres from its first end) the picked building's front faces: the picked edge is one piece of a facade that real
+    /// footprints split (steps, corners, a row of bays), so the union of every edge of the building (and of an adjoining shooting building of the facility)
+    /// that faces the line the same way and lies within <see cref="FacadeDepth"/> of the picked edge's distance, grown from the picked edge across gaps
+    /// of at most <see cref="FacadeGap"/>, clipped to the line. The cause of the short firing lines before: <see cref="Candidates"/> is per edge and
+    /// the stage stored one edge's overlap (median 4.1 m at 300 m against a real 13.0 m).
+    /// </summary>
+    public static (double U0, double U1) Facade(RangeLine line, FiringCandidate c, IReadOnlyList<RangeBuilding> near, double maxAngleDeg = MaxAngleDeg)
+    {
+        double len = line.Length;
+        double dE = (line.BE - line.AE) / len, dN = (line.BN - line.AN) / len;
+        double mE = -dN * c.Side, mN = dE * c.Side;
+        double cosMax = Math.Cos(maxAngleDeg * Math.PI / 180);
+        var pieces = new List<(double Lo, double Hi)>();
+        foreach (var b in near)
+        {
+            if (!b.CanFire) continue;
+            if (!ReferenceEquals(b, c.Building) && !(b.Range && c.Building.Range && Gap(b, c.Building) <= FacadeGap)) continue;
+            for (int i = 0; i < b.Count; i++)
+            {
+                int j = (i + 1) % b.Count;
+                double ex = b.E[j] - b.E[i], ey = b.N[j] - b.N[i], el = Math.Sqrt(ex * ex + ey * ey);
+                if (el < 0.3 || Math.Abs((ex * dE + ey * dN) / el) < cosMax || -(ey * mE - ex * mN) / el < cosMax) continue;
+                double u1 = (b.E[i] - line.AE) * dE + (b.N[i] - line.AN) * dN, v1 = (b.E[i] - line.AE) * mE + (b.N[i] - line.AN) * mN;
+                double u2 = (b.E[j] - line.AE) * dE + (b.N[j] - line.AN) * dN, v2 = (b.E[j] - line.AE) * mE + (b.N[j] - line.AN) * mN;
+                double lo = Math.Max(0, Math.Min(u1, u2)), hi = Math.Min(len, Math.Max(u1, u2));
+                if (hi <= lo || Math.Abs(u2 - u1) < 1e-9) continue;
+                double v = v1 + (v2 - v1) * ((lo + hi) / 2 - u1) / (u2 - u1);
+                if (Math.Abs(v - c.Distance) <= FacadeDepth) pieces.Add((lo, hi));
+            }
+        }
+        double a = c.U0, z = c.U1;
+        for (bool grew = true; grew;)
+        {
+            grew = false;
+            foreach (var (lo, hi) in pieces)
+                if (lo <= z + FacadeGap && hi >= a - FacadeGap && (lo < a || hi > z)) { a = Math.Min(a, lo); z = Math.Max(z, hi); grew = true; }
+        }
+        return (a, z);
+    }
+
     /// <summary>The ends of the firing line at the nominal distance, on the side of the candidate: the overlap's two ends.</summary>
     public static ((double E, double N) A, (double E, double N) B) FiringEnds(RangeLine line, FiringCandidate c, int distanceM)
     {

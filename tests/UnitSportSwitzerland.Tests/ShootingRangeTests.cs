@@ -193,6 +193,64 @@ public class ShootingRangeTests
         Assert.All(c, x => Assert.InRange(x.Distance, 79.9, 80.1));   // the near edge, never the far one at 88
     }
 
+    // ---- the facade (the firing line spans the whole front, not one edge of it) ------------------------------------------
+
+    private static RangeBuilding Polygon(string id, bool range, params (double E, double N)[] corners) =>
+        new(id, "Gebaeude", range, "", corners.Select(c => c.E).ToArray(), corners.Select(c => c.N).ToArray(), new double[corners.Length]);
+
+    private static (double U0, double U1) Spanned(RangeLine line, int distance, params RangeBuilding[] near)
+    {
+        var best = ShootingRangeMatcher.Best(ShootingRangeMatcher.Candidates(line, near), distance);
+        Assert.NotNull(best);
+        return ShootingRangeMatcher.Facade(line, best!, near);
+    }
+
+    [Fact]
+    public void ASteppedFacadeGivesOneFiringLineOverTheWholeFront()
+    {
+        // a 20 m line; the front steps 1.2 and 1.5 m back and forth: four edges of 6 m, none longer than a third of the front
+        var line = new RangeLine("t", 0, 0, 500, 20, 0, 500);
+        var house = Polygon("stepped", false, (-2, 50), (4, 50), (4, 51.2), (10, 51.2), (10, 50), (16, 50), (16, 51.5), (22, 51.5), (22, 58), (-2, 58));
+        var best = ShootingRangeMatcher.Best(ShootingRangeMatcher.Candidates(line, [house]), 50)!;
+        Assert.InRange(best.Overlap, 3.9, 6.1);   // one edge: what the stage used to store
+        var (u0, u1) = Spanned(line, 50, house);
+        Assert.Equal(0, u0, 6);
+        Assert.Equal(20, u1, 6);
+        var (a, b) = ShootingRangeMatcher.FiringEnds(line, best with { U0 = u0, U1 = u1 }, 50);
+        Assert.Equal((0.0, 50.0, 20.0, 50.0), (Math.Round(a.E, 6), Math.Round(a.N, 6), Math.Round(b.E, 6), Math.Round(b.N, 6)));
+    }
+
+    [Fact]
+    public void AFacadeSplitIntoCollinearPiecesGivesOneFiringLine()
+    {
+        var line = new RangeLine("t", 0, 0, 500, 20, 0, 500);
+        var house = Polygon("split", false, (-2, 50), (3, 50), (6, 50), (11, 50), (14, 50), (22, 50), (22, 58), (-2, 58));
+        var best = ShootingRangeMatcher.Best(ShootingRangeMatcher.Candidates(line, [house]), 50)!;
+        Assert.True(best.Overlap < 8.1, "the picked piece alone is short");
+        var (u0, u1) = Spanned(line, 50, house);
+        Assert.Equal((0.0, 20.0), (Math.Round(u0, 6), Math.Round(u1, 6)));
+    }
+
+    [Fact]
+    public void TheFacadeStopsAtWhatIsNotTheFront()
+    {
+        var line = new RangeLine("t", 0, 0, 500, 40, 0, 500);
+        // the front house 0..14; a wing set 8 m back (a rear part, not the front) and a house 10 m further along the front: neither joins
+        var house = Polygon("front", false, (0, 50), (14, 50), (14, 58), (0, 58));
+        var wing = Polygon("wing", false, (14, 58), (24, 58), (24, 62), (14, 62));
+        var apart = Polygon("apart", false, (24, 50), (34, 50), (34, 58), (24, 58));
+        var (u0, u1) = Spanned(line, 50, house, wing, apart);
+        Assert.Equal((0.0, 14.0), (Math.Round(u0, 6), Math.Round(u1, 6)));
+        // two adjoining shooting buildings of one site (a gap under 2 m) make one front; ordinary neighbours do not
+        var west = Polygon("west", true, (0, 50), (14, 50), (14, 58), (0, 58));
+        var east = Polygon("east", true, (15, 50), (30, 50), (30, 58), (15, 58));
+        var plain = Polygon("plain", false, (15, 50), (25, 50), (25, 58), (15, 58));
+        var joined = Spanned(line, 50, west, east);
+        Assert.Equal((0.0, 30.0), (Math.Round(joined.U0, 6), Math.Round(joined.U1, 6)));
+        var alone = Spanned(line, 50, west, plain);
+        Assert.Equal((0.0, 14.0), (Math.Round(alone.U0, 6), Math.Round(alone.U1, 6)));
+    }
+
     // ---- the embedded list -----------------------------------------------------------------------------------------
 
     [Fact]
