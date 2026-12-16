@@ -428,6 +428,9 @@
     <Compile Include="..\..\src\Adventure\Story\StorySteps.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Story\StoryRules.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Story\StoryCatalog.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
+    <!-- phasing and the story cast (#2483): who sees which story actors, the cast table; the drawing and looks are Godot's -->
+    <Compile Include="..\..\src\Adventure\Story\StoryCast.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Adventure\Story\StoryPhasing.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <!-- the givers stage (#1339): which tags make which giver, the thinning: pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\GiverPick.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the NPC areas (#2346): the stage's rules, readers and model client, and the game's catalogue -->

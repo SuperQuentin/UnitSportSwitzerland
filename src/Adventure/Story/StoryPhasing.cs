@@ -76,6 +76,13 @@ public static class StoryPhasing
         return true;
     }
 
+    /// <summary>
+    /// Whose phase a player sees (#2483): its own attempt's host (itself), the host whose attempt it joined, or null (no attempt:
+    /// its own next points). A party member who has not joined, and every stranger, is in no other player's phase.
+    /// </summary>
+    public static long? PhaseHost<T>(long viewer, IReadOnlyDictionary<long, long> hostOf, IReadOnlyDictionary<long, T> attempts) =>
+        attempts.ContainsKey(viewer) ? viewer : hostOf.TryGetValue(viewer, out long host) && attempts.ContainsKey(host) ? host : null;
+
     /// <summary>Whether two sets are the same, in order (the server sends a player's set again only when it changed).</summary>
     public static bool Same(List<PhasedActor> a, List<PhasedActor> b)
     {

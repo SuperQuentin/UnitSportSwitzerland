@@ -16,6 +16,7 @@ public partial class StoryJackdaws : Node3D
     private readonly Node3D[] _wings = new Node3D[Count * 2];
     private readonly Vector3[] _home = new Vector3[Count];
     private readonly float[] _phase = new float[Count];
+    private readonly float[] _sign = new float[Count * 2];
 
     private static BirdSpecies? _species;
 
@@ -32,7 +33,10 @@ public partial class StoryJackdaws : Node3D
             var bird = new MeshInstance3D { Name = $"Jackdaw{i}", Mesh = parts.Body, MaterialOverride = BirdMesh.Material, Position = _home[i] };
             for (int w = 0; w < 2; w++)
             {
-                var wing = new MeshInstance3D { Mesh = w == 0 ? parts.WingA : parts.WingB, MaterialOverride = BirdMesh.Material, Position = parts.Shoulder };
+                var mesh = w == 0 ? parts.WingA : parts.WingB;
+                // which side a wing ends up on: ask the mesh (as BirdLife does)
+                _sign[2 * i + w] = mesh.GetAabb().GetCenter().X >= 0 ? 1f : -1f;
+                var wing = new MeshInstance3D { Mesh = mesh, MaterialOverride = BirdMesh.Material, Position = parts.Shoulder, Visible = false };
                 bird.AddChild(wing);
                 _wings[2 * i + w] = wing;
             }
@@ -63,9 +67,14 @@ public partial class StoryJackdaws : Node3D
             // pecking between hops: the body tips forward
             float peck = cycle > 1f ? Mathf.Max(0, Mathf.Sin(p * 5.1f)) * 0.5f : 0f;
             b.Rotation = new Vector3(-peck, i * 1.3f + Mathf.Sin(p * 0.21f) * 0.8f, 0);
-            float flap = hop > 0 ? 0.9f * hop : 0.08f;
-            _wings[2 * i].Rotation = new Vector3(0, 0, flap);
-            _wings[2 * i + 1].Rotation = new Vector3(0, 0, -flap);
+            // the wings show only in a hop (a perched bird's are folded into its body, as BirdLife draws it)
+            bool open = hop > 0;
+            for (int w = 0; w < 2; w++)
+            {
+                var wing = _wings[2 * i + w];
+                if (wing.Visible != open) wing.Visible = open;
+                if (open) wing.Rotation = new Vector3(0, 0, _sign[2 * i + w] * 0.9f * hop);
+            }
         }
     }
 }

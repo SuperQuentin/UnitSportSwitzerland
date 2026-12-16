@@ -126,7 +126,8 @@ public partial class StoryService
 
     /// <summary>
     /// A mission actor of an attempt, once per pass whoever's set reaches it first: one that follows (the escort's cast) gets a
-    /// walker that steps toward the host; one walked before keeps its walker (it stays where it was brought).
+    /// walker that steps toward the host, and keeps walking with the host for the rest of its step range (the talk after the
+    /// escort happens beside the host). A mission that wants it left at the destination gives it a new actor there.
     /// </summary>
     private void Walk(Attempt a, in PhasedActor actor)
     {
@@ -139,7 +140,7 @@ public partial class StoryService
         if (w.Used) return;
         w.Used = true;
         w.Moved = false;
-        if (!actor.Follows || _adventure.PositionOf?.Invoke(a.Host) is not { } host)
+        if (_adventure.PositionOf?.Invoke(a.Host) is not { } host)
         {
             w.Moved = w.Speed != 0;
             w.Speed = 0;

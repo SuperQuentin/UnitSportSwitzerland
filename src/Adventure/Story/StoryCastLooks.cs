@@ -161,12 +161,13 @@ public static class StoryCastLooks
         var s = new MeshScratch();
         var wood = new Color("8a6a44");
         var dark = new Color("5a4430");
-        s.Box(new Vector3(0, BenchSeatY - 0.03f, -0.02f), new Vector3(1.5f, 0.05f, 0.42f), wood);
-        s.Box(new Vector3(0, BenchSeatY + 0.28f, 0.2f), new Vector3(1.5f, 0.3f, 0.04f), wood);   // the back, behind her (+Z: the node faces −Z)
+        // authored facing +Z like every avatar mesh (MeshScratch.Build turns it to face −Z): the back is behind her, at −Z
+        s.Box(new Vector3(0, BenchSeatY - 0.03f, 0.02f), new Vector3(1.5f, 0.05f, 0.42f), wood);
+        s.Box(new Vector3(0, BenchSeatY + 0.28f, -0.2f), new Vector3(1.5f, 0.3f, 0.04f), wood);
         foreach (float x in new[] { -0.65f, 0.65f })
         {
-            s.Box(new Vector3(x, (BenchSeatY - 0.05f) / 2, -0.15f), new Vector3(0.06f, BenchSeatY - 0.05f, 0.06f), dark);
-            s.Box(new Vector3(x, (BenchSeatY + 0.4f) / 2, 0.19f), new Vector3(0.06f, BenchSeatY + 0.4f, 0.06f), dark);
+            s.Box(new Vector3(x, (BenchSeatY - 0.05f) / 2, 0.15f), new Vector3(0.06f, BenchSeatY - 0.05f, 0.06f), dark);
+            s.Box(new Vector3(x, (BenchSeatY + 0.4f) / 2, -0.19f), new Vector3(0.06f, BenchSeatY + 0.4f, 0.06f), dark);
         }
         return s.Build();
     }
@@ -185,8 +186,9 @@ public static class StoryCastLooks
         var s = new MeshScratch();
         var navy = new Color("1a2440");
         s.Tube(new Vector3(0, -0.03f, 0), new Vector3(0, 0.07f, 0), 0.115f, 0.125f, navy, 10);
-        s.Box(new Vector3(0, -0.035f, -0.13f), new Vector3(0.2f, 0.015f, 0.09f), new Color("101420"));   // the peak, forward (−Z)
-        s.Box(new Vector3(0, 0.02f, -0.118f), new Vector3(0.05f, 0.05f, 0.012f), new Color("e0b848"));     // the badge
+        // authored facing +Z (MeshScratch.Build turns it): the peak and the badge forward
+        s.Box(new Vector3(0, -0.035f, 0.13f), new Vector3(0.2f, 0.015f, 0.09f), new Color("101420"));
+        s.Box(new Vector3(0, 0.02f, 0.118f), new Vector3(0.05f, 0.05f, 0.012f), new Color("e0b848"));
         return s.Build();
     }
 
@@ -202,15 +204,15 @@ public static class StoryCastLooks
     {
         var root = new Node3D { Name = "Heli" };
         var material = HumanMeshBuilder.Material();
-        // authored +Z forward: turned to face −Z as the root does
-        var body = new Node3D { Name = "Body", Rotation = new Vector3(0, Mathf.Pi, 0) };
+        // the builder's mesh already faces −Z (MeshScratch.Build's half turn), its rotor hub flipped to match
+        var body = new Node3D { Name = "Body" };
         body.AddChild(new MeshInstance3D { Mesh = AircraftMeshBuilder.Helicopter(new Color("c8202a")), MaterialOverride = material });
         body.AddChild(new MeshInstance3D { Name = "Rotor", Mesh = AircraftMeshBuilder.Rotor(), MaterialOverride = material, Position = AircraftMeshBuilder.Flip(AircraftMeshBuilder.RotorHub) });
         foreach (float side in new[] { -1f, 1f })
             body.AddChild(new Label3D
             {
                 Name = side < 0 ? "NameL" : "NameR", Text = "RUPPEN", FontSize = 64, PixelSize = 0.006f, Modulate = Colors.White,
-                OutlineSize = 0, Position = new Vector3(side * 0.24f, 1.82f, -3.6f),
+                OutlineSize = 0, Position = new Vector3(side * 0.24f, 1.8f, 3.6f),
                 Rotation = new Vector3(0, side * Mathf.Pi / 2, 0), DoubleSided = false, Shaded = true,
             });
         root.AddChild(body);
@@ -235,12 +237,12 @@ public static class StoryCastLooks
     {
         ShowcaseTrace.Mark();
         var s = new MeshScratch();
-        var alu = new Color("b8bcc0");
-        var lid = new Color("a8acb0");
+        var alu = new Color("8c9094");
+        var lid = new Color("7c8084");
         s.Box(new Vector3(0, 0.025f, 0), new Vector3(0.19f, 0.05f, 0.12f), alu);
         s.Box(new Vector3(0, 0.054f, 0), new Vector3(0.196f, 0.012f, 0.126f), lid);
         // the dent: a corner pushed in
-        s.Box(new Vector3(0.085f, 0.03f, 0.05f), new Vector3(0.03f, 0.04f, 0.03f), new Color("8a8e92"), Basis.FromEuler(new Vector3(0.3f, 0.6f, 0)));
+        s.Box(new Vector3(0.085f, 0.03f, 0.05f), new Vector3(0.03f, 0.04f, 0.03f), new Color("5e6266"), Basis.FromEuler(new Vector3(0.3f, 0.6f, 0)));
         return s.Build();
     }
 

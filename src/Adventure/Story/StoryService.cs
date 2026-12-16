@@ -161,8 +161,8 @@ public partial class StoryService : Node
     // ---- server API (players' requests, checks; a companion's later) ---------------------------------------
 
     /// <summary>The attempt a peer plays in: as its host or as a helper. Null when in none.</summary>
-    private Attempt? AttemptOf(long peer) => _byHost.TryGetValue(peer, out var a) ? a
-        : _hostOf.TryGetValue(peer, out long host) && _byHost.TryGetValue(host, out var h) ? h : null;
+    private Attempt? AttemptOf(long peer) =>
+        StoryPhasing.PhaseHost(peer, _hostOf, _byHost) is { } host ? _byHost[host] : null;
 
     /// <summary>
     /// The phase a peer sees (the phasing seam for step 2 of #2393): the story mission it plays in, its step, the host, and
@@ -236,8 +236,11 @@ public partial class StoryService : Node
                 if (talk.At != null && !Near(peer, talk.At)) return RefuseStep(peer, missionId, step, $"Go and see {StoryRules.CastName(talk.Cast)}.");
                 // a cast member the mission placed: the host stands by it, where the server has it (a follower walked)
                 if (talk.At == null && CastAt(peer, talk.Cast, missionOnly: true) is { } cast && _adventure.PositionOf?.Invoke(peer) is { } me
-                    && me.HorizontalDistanceTo(cast.WithAlt(me.Alt)) > TalkM)
+                    && me.HorizontalDistanceTo(cast.WithAlt(me.Alt)) is var far && far > TalkM)
+                {
+                    GD.Print($"[story] {talk.Cast} is {far:F1} m from the host, talks within {TalkM} m");
                     return RefuseStep(peer, missionId, step, $"Go and see {StoryRules.CastName(talk.Cast)}.");
+                }
                 _adventure.Events.Raise(new Talked(peer, hp.Key, talk.Cast, talk.Scene));
                 return null;
             case ChoiceStep choice:
