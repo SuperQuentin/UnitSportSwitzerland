@@ -11,49 +11,17 @@ namespace UnitSport.Terrain;
 // call of its own). Built once with the tile, never per frame.
 public static partial class BuildingMeshBuilder
 {
-    /// <summary>
-    /// How a town block's facade is dressed (#2459), by its era. <see cref="Historic"/>: a 19th-century block (built
-    /// before <see cref="HistoricBefore"/>, or an old town's of no known year), with moulded window surrounds, keystone
-    /// lintels, a broad string course over the ground floor, quoins at its corners and a deep moulded cornice.
-    /// <see cref="Interwar"/> (before <see cref="InterwarBefore"/>): flat surrounds, a plain string course, a plainer
-    /// cornice. <see cref="Modern"/>: a thin slab edge at the roof, nothing on the walls. <see cref="None"/>: not a town
-    /// block (a village, a chalet, a works, a church), whose walls keep their own look.
-    /// </summary>
-    public enum Relief { None = 0, Modern = 1, Interwar = 2, Historic = 3 }
-
-    /// <summary>The years a town block's dress changes at (<see cref="Relief"/>).</summary>
-    public const int HistoricBefore = 1920, InterwarBefore = 1960;
-
-    /// <summary>
-    /// A building's facade dress (<see cref="Relief"/>): a town block (<see cref="TownBlocks.Town"/>) of flats, shops,
-    /// offices or a public building with storeys, by its year; anything else none.
-    /// </summary>
-    public static Relief ReliefOf(Building b, BuildingKind kind, SettlementClass place)
-    {
-        if (!TownBlocks.Town(place)) return Relief.None;
-        if (kind is not (BuildingKind.Apartment or BuildingKind.Commercial or BuildingKind.Civic or BuildingKind.House))
-            return Relief.None;
-        int year = b.YearBuilt;
-        if (year == 0) return place == SettlementClass.OldTown ? Relief.Historic : Relief.Interwar;
-        return year < HistoricBefore ? Relief.Historic : year < InterwarBefore ? Relief.Interwar : Relief.Modern;
-    }
-
-    /// <summary>
-    /// A wall triangle's CUSTOM0.w for the shader: 0 without a dress, else minus (the dress x 1000 plus the run's length
-    /// in facade u, at most 999), so the shader finds the run's far corner for its quoins. A wall's w was always 0 and a
-    /// roof's frame kind is positive, so every test of a roof's kind still reads a dressed wall as a wall.
-    /// </summary>
-    public static float ReliefFrame(Relief relief, float lengthU) =>
-        relief == Relief.None ? 0f : -((int)relief * 1000f + Mathf.Clamp(lengthU, 0f, 999f));
+    /// <summary>Builds without the town dress (no cornices, plain walls): `--balconycheck --relief` measures its cost.</summary>
+    public static bool ReliefOff { get; set; }
 
     /// <summary>A cornice's profile by dress (metres): the crown's height and reach, the bed moulding's under it.</summary>
     public readonly record struct CorniceProfile(float CrownH, float CrownOut, float BedH, float BedOut);
 
-    public static CorniceProfile CorniceOf(Relief relief) => relief switch
+    public static CorniceProfile CorniceOf(FacadeDress relief) => relief switch
     {
-        Relief.Historic => new(0.30f, 0.42f, 0.22f, 0.16f),
-        Relief.Interwar => new(0.24f, 0.28f, 0f, 0f),
-        Relief.Modern => new(0.16f, 0.10f, 0f, 0f),
+        FacadeDress.Historic => new(0.30f, 0.42f, 0.22f, 0.16f),
+        FacadeDress.Interwar => new(0.24f, 0.28f, 0f, 0f),
+        FacadeDress.Modern => new(0.16f, 0.10f, 0f, 0f),
         _ => default,
     };
 
@@ -67,7 +35,7 @@ public static partial class BuildingMeshBuilder
     /// a mitre (its offset lines' crossing), and an edge without a neighbour is closed at that end. Its tone is the
     /// wall's own, lighter (a moulding in the render, not a stone of another colour).
     /// </summary>
-    private static void AppendCornices(Building b, int index, Relief relief, Color wall, RoofCover cover, FacadeSink sink)
+    private static void AppendCornices(Building b, int index, FacadeDress relief, Color wall, RoofCover cover, FacadeSink sink)
     {
         var profile = CorniceOf(relief);
         if (profile.CrownH <= 0f) return;

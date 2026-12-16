@@ -451,9 +451,9 @@ public static partial class BuildingMeshBuilder
                 && TownBlocks.Town(RegionalLooks.PlaceOf(tile, b))
                 ? SemiBasements(tile, b, spireFrom, runs, ground) : null;
             // a town block's dress by its era (#2459): the shader's string course, surrounds and quoins, the cornice
-            var relief = storey > 0f && !castle && uv2.Y == 0f && part == BuildingPart.None && type == BuildingType.None
+            var relief = !ReliefOff && storey > 0f && !castle && uv2.Y == 0f && part == BuildingPart.None && type == BuildingType.None
                 && style == OntarioStyle.None && storeyCount >= 2 && b.Kind != BuildingKind.Garage
-                ? ReliefOf(b, kind, RegionalLooks.PlaceOf(tile, b)) : Relief.None;
+                ? TownBlocks.DressOf(b.YearBuilt, kind, RegionalLooks.PlaceOf(tile, b)) : FacadeDress.None;
 
             // first pass: where each pitched roof plane starts and ends up its slope, so every
             // triangle of it measures from the same eave
@@ -541,7 +541,7 @@ public static partial class BuildingMeshBuilder
                 }
             }
             // High: a town block's cornice along its flat roofs' open edges (#2459)
-            if (overhangs != null && !StreetDressOff && relief != Relief.None)
+            if (overhangs != null && !StreetDressOff && relief != FacadeDress.None)
             {
                 cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i]);
                 AppendCornices(b, bi, relief, wall, cover, overhangs);
@@ -651,8 +651,8 @@ public static partial class BuildingMeshBuilder
                 float third = castle && !isRoof && storey > 0f
                     ? runs[t].Length * (runs[t].Scale > 0f ? runs[t].Scale : 1f) : storey;
                 // a dressed town block's wall: its dress and its run's length (the quoins' far corner), #2459
-                float dressed = relief != Relief.None && !isRoof && storey > 0f
-                    ? ReliefFrame(relief, runs[t].Length * (runs[t].Scale > 0f ? runs[t].Scale : 1f)) : 0f;
+                float dressed = relief != FacadeDress.None && !isRoof && storey > 0f
+                    ? TownBlocks.DressFrame(relief, runs[t].Length * (runs[t].Scale > 0f ? runs[t].Scale : 1f)) : 0f;
                 for (int k = 0; k < 3; k++)
                 {
                     int f = (v + k) * 4;
