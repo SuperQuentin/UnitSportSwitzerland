@@ -69,8 +69,9 @@ public partial class Traffic
         (wanted & Bit(MoverKind.Tram)) != 0 ? BuildTramGraph(tiles) : null);
 
     /// <summary>How many movers of a mode the settings ask for now (walkers and riders thin out at night, like the cars).</summary>
-    private static int Want(MoverKind kind, float night)
+    private int Want(MoverKind kind, float night)
     {
+        if (RulesOnly) return 0;
         var s = GameSettings.Current;
         return kind switch
         {

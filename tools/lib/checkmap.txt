@@ -1552,3 +1552,6 @@ src/World/Traffic.RedTurnHint      full  tools/ontario-course.sh
 tools/traffic-web/src/sim/turns    full  tools/ontario-course.sh
 tools/RoadGen/Design/examples/ontario-junctions full tools/ontario-course.sh
 src/Core/RegionTravelCheck full  --regiontravelcheck London
+# #2248: bot drivers obey junctions through the traffic's own step (offline: Geneva lights and yield, London all-way stop)
+src/Bots/BotJunctions          full  tools/botjunctioncheck.sh
+src/World/Traffic.Guests       full  tools/botjunctioncheck.sh
