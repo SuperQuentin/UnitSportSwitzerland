@@ -243,6 +243,7 @@ public partial class ItemController : Node
         if (player == null)
         {
             ShowGhost(null);
+            _build.SetTakeBack(false);   // no body, no mode (#2434)
             _build.Step(null, false, false);
             _gadgets.Step(null, ItemId.None, false);
             _trafficTool.Step(null, false);
@@ -323,6 +324,8 @@ public partial class ItemController : Node
         // a placeable in hand shows where it goes; an empty hand, the fire or bench it would take back
         var placeable = Placeables.ForItem(_inventory.HeldId);
         _flagGhost.Step(player, usable && !_planting && !_ui.IsOpen && (placeable != null || _inventory.Held.IsEmpty), placeable);
+        // take-back mode ends when the hammer is put away, so nobody comes back to it later and removes something by surprise (#2434)
+        if (_inventory.HeldId != ItemId.Hammer || _inventory.Holstered) _build.SetTakeBack(false);
         _build.Step(player, usable && !UiFocus.TextEntryActive && _inventory.HeldId == ItemId.Hammer,
             PlayerInput.Held(PlayerInput.AimItem) || _forceAim);
         _gadgets.Step(usable && !UiFocus.TextEntryActive ? player : null, _inventory.HeldId, PlayerInput.Held(PlayerInput.AimItem) || _forceAim);
@@ -393,7 +396,7 @@ public partial class ItemController : Node
             // D-pad up is also the build wheel's (#2414): a tap turns when it lets go, a hold opens the wheel (StepPadTurn)
             if (PlayerInput.Held(PlayerInput.AimItem)) { _build.CycleMaterial(); Click(); }
             else if (e is InputEventJoypadButton) _padTurn.Press(GameClock.Now);
-            else { _build.Turn(); Click(); }
+            else if (_build.Turn()) Click();   // take-back mode has nothing to turn (#2434)
             GetViewport().SetInputAsHandled();
         }
         else if (_inventory.HeldId == ItemId.Hammer && PlayerInput.Held(PlayerInput.AimItem) && (StepNext(e) || StepPrev(e)))
@@ -497,6 +500,7 @@ public partial class ItemController : Node
                     || _ui.IsOpen || _ui.WheelOpen || _photoUi.Blocking || UiFocus.TextEntryActive || player.PhoneState != 0
                     || _fishing.State != UnitSport.Items.Fishing.FishingRod.Phase.Idle
                     || PlayerInput.Held(PlayerInput.UseItem) || PlayerInput.Held(PlayerInput.AimItem) || ForceUse || _forceAim
+                    || _build.TakeBack   // the mode keeps the hammer out until it is put away by hand
                     || player.SwordShown != Combat.SwordMove.None;   // a sword mid-blow, charge or dodge (#1371)
         // a NEW sprint start puts the item in the pocket at once (Genshin-style); drawing on the run is allowed and stays out
         // (not with a sword: its dodge shares the sprint's Shift, and a dodge must not put the blade away, #1371)
@@ -513,7 +517,7 @@ public partial class ItemController : Node
         bool hammer = usable && _inventory.HeldId == ItemId.Hammer;
         var gesture = _padTurn.Update(GameClock.Now, hammer && Input.IsActionPressed(PlayerInput.BuildTurn), PadHolsterHold);
         if (!hammer) _padTurn.Cancel();
-        else if (gesture == Build.PressGesture.Tap) { _build.Turn(); Click(); }
+        else if (gesture == Build.PressGesture.Tap) { if (_build.Turn()) Click(); }
         else if (gesture == Build.PressGesture.Hold) _build.Wheel.Open();
     }
 

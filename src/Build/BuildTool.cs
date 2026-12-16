@@ -17,7 +17,8 @@ public readonly record struct BuildAim(
 /// not. Use builds it (the materials leave the pack at once and come back if the server refuses);
 /// Aim + Use takes back your own piece. Aim + next item (wheel, D-pad right) picks the piece, build turn
 /// (R, D-pad up) turns it, Aim + build turn the
-/// material. <see cref="BuildGhost"/> explains the ghost (#2429). <see cref="TryHit"/> is the weapons' side: a shot that meets a piece first damages it.
+/// material. <see cref="BuildGhost"/> explains the ghost (#2429). Take-back mode (#2434, chosen on the build wheel, or Aim held):
+/// no ghost, the piece looked at is outlined (<see cref="TakeBackMarks"/>) and tagged with what comes back and what falls with it. <see cref="TryHit"/> is the weapons' side: a shot that meets a piece first damages it.
 /// Docs: <c>docs/notes/build/building.md</c>.
 /// </summary>
 public partial class BuildTool : Node
@@ -34,7 +35,13 @@ public partial class BuildTool : Node
     private BuildGhost _ghost = null!;
     private Label _hint = null!;
     private BuildWheel _wheel = null!;
-    private (bool Aiming, bool Valid, bool Ghost, string Reason, int Kind, BuildMaterial Mat, InputDevice Device)? _hintFor;
+    private TakeBackMarks _marks = null!;
+    private bool _takeBack;
+    // what the take-back tag says, and what it was last worked out for (structure, its revision, the piece, the answer)
+    private (Structure? S, int Rev, Slot Slot, string Why)? _takeFor;
+    private string _takeRefusal = "", _takeRefund = "", _takeFalls = "";
+    private int _takeFalling;
+    private (bool Aiming, bool Valid, bool Ghost, string Reason, int Kind, BuildMaterial Mat, InputDevice Device, bool Mode)? _hintFor;
     private int _kind;
     private BuildMaterial _mat = BuildMaterial.Wood;
     private int _turn;
@@ -49,6 +56,16 @@ public partial class BuildTool : Node
 
     public PieceKind Kind => BuildGrid.Kinds[_kind];
     public BuildMaterial Material => _mat;
+    /// <summary>Take-back mode (#2434): Use takes the piece looked at back, there is no ghost. Ends when the hammer is put away.</summary>
+    public bool TakeBack => _takeBack;
+    /// <summary>The outlines of take-back mode (for probes).</summary>
+    public TakeBackMarks Marks => _marks;
+    /// <summary>The tag's own words in take-back mode: what comes back, and what falls with it (for probes).</summary>
+    public (string Refusal, string Refund, string Falls) TakeTag => (_takeRefusal, _takeRefund, _takeFalls);
+    /// <summary>How many pieces would fall with the one marked (for probes).</summary>
+    public int TakeFalling => _takeFalling;
+    /// <summary>How many times the pieces that would fall were worked out (for probes: not while nothing changes).</summary>
+    public int FallRuns { get; private set; }
     /// <summary>Quarter turns the piece has been given (for probes).</summary>
     public int Turned => _turn;
     /// <summary>The build wheel (#2414): hold the emote wheel's action with the hammer in hand.</summary>
@@ -78,6 +95,8 @@ public partial class BuildTool : Node
         layer.AddChild(_hint);
         _wheel = new BuildWheel(this, _items) { Name = "BuildWheel" };
         AddChild(_wheel);
+        _marks = new TakeBackMarks();
+        AddChild(_marks);
     }
 
     // ---- selection ------------------------------------------------------------------------------
@@ -94,13 +113,30 @@ public partial class BuildTool : Node
         while (!BuildGrid.Allowed(Kind, _mat));
     }
 
-    public void Turn() => _turn = (_turn + 1) & 3;
+    /// <summary>Turns the piece; false (and nothing turns) in take-back mode, where there is no piece to turn.</summary>
+    public bool Turn()
+    {
+        if (_takeBack) return false;
+        _turn = (_turn + 1) & 3;
+        return true;
+    }
 
     /// <summary>The build wheel's pick (#2414): the piece and material, the turn kept.</summary>
-    public void Pick(PieceKind kind, BuildMaterial material)
+    public void Pick(PieceKind kind, BuildMaterial material, bool takeBack = false)
     {
         _kind = Array.IndexOf(BuildGrid.Kinds, kind);
         _mat = material;
+        SetTakeBack(takeBack);
+    }
+
+    /// <summary>Turns take-back mode (#2434) on or off. The piece and material in hand are kept either way.</summary>
+    public void SetTakeBack(bool on)
+    {
+        if (_takeBack == on) return;
+        _takeBack = on;
+        _takeFor = null;
+        _hintFor = null;
+        if (!on) { _marks.Clear(); _ghost.Hide(); }
     }
 
     /// <summary>For probes: picks a piece and material outright.</summary>
@@ -136,9 +172,14 @@ public partial class BuildTool : Node
 
         if (structures == null) return Fail("");
         if (pickUp)
-            return onPiece is { } op && structures.All.ContainsKey(op.Structure)
-                ? new BuildAim(true, "", op.Structure, default, default, default, true, op.Slot)
-                : Fail("Aim at a piece you built to take it back.");
+        {
+            // the server's own rules (Structures.ServeRemove): yours, within reach; the piece is returned either way, to be outlined
+            if (onPiece is not { } op || !structures.All.TryGetValue(op.Structure, out var os) || !os.Pieces.TryGetValue(op.Slot, out var placed))
+                return Fail("Aim at a piece you built to take it back.");
+            string? no = TakeBackLogic.Refusal(TakeBackLogic.Mine(placed.Owner, GameSettings.Current.PlayerName),
+                structures.Centre(os, placed.Piece).DistanceTo(player.GlobalPosition) <= Structures.Reach);
+            return new BuildAim(no == null, no ?? "", op.Structure, default, placed.Piece, default, true, op.Slot);
+        }
 
         if (InteriorManagerOpen()) return Fail("Not indoors.");
         bool nothing = hit.Count == 0;
@@ -307,13 +348,34 @@ public partial class BuildTool : Node
         if (player == null || !active || (MouseCapture.Mode != Input.MouseModeEnum.Captured && !AlwaysShow))
         {
             _ghost.Hide();
+            _marks.Clear();
+            _takeFor = null;
             _hint.Visible = false;
             _hintFor = null;
             Last = default;
             return;
         }
-        var aim = Aim(player, pickUp: false);
+        // taking back (the mode, or Aim held): the piece looked at is outlined, there is no ghost
+        var aim = Aim(player, pickUp: _takeBack || aiming);
         Last = aim;
+        if (aim.PickUp) ShowTake(player, aim);
+        else
+        {
+            _marks.Clear();
+            ShowGhost(player, aim, aiming);
+        }
+        // the line is built again only when one of its inputs changed, not every frame
+        var key = (aiming, aim.Valid, aim.World != default, aim.Reason, _kind, _mat, PlayerInput.HintDevice, _takeBack);
+        if (_hintFor != key)
+        {
+            _hintFor = key;
+            _hint.Text = HintText(aim, aiming);
+        }
+        _hint.Visible = _hint.Text.Length > 0;
+    }
+
+    private void ShowGhost(FootPlayer player, BuildAim aim, bool aiming)
+    {
         if (aim.World == default) _ghost.Hide();
         else
         {
@@ -323,25 +385,64 @@ public partial class BuildTool : Node
             _ghost.Show(new GhostView(Kind, _mat, aim.World, frame, aim.Piece.Slot, aim.Valid ? "" : aim.Reason, aim.Distance, !aiming),
                 player.Camera);
         }
-        // the line is built again only when one of its inputs changed, not every frame
-        var key = (aiming, aim.Valid, aim.World != default, aim.Reason, _kind, _mat, PlayerInput.HintDevice);
-        if (_hintFor != key)
+    }
+
+    /// <summary>
+    /// Outlines the piece looked at and says what taking it back does (#2434). Worked out again only when the structure (its
+    /// revision), the piece or the answer changed, never every frame: what would fall is a support search over the structure.
+    /// </summary>
+    private void ShowTake(FootPlayer player, BuildAim aim)
+    {
+        var structures = Structures.Instance;
+        if (structures == null || !structures.All.TryGetValue(aim.Structure, out var s) || !s.Pieces.TryGetValue(aim.PickSlot, out var placed))
         {
-            _hintFor = key;
-            _hint.Text = HintText(aim, aiming);
+            _marks.Clear();
+            _ghost.Hide();
+            _takeFor = null;
+            return;
         }
-        _hint.Visible = _hint.Text.Length > 0;
+        var key = (s, s.Rev, aim.PickSlot, aim.Reason);
+        if (_takeFor != key)
+        {
+            _takeFor = key;
+            var piece = placed.Piece;
+            bool refused = !aim.Valid;
+            _takeRefusal = aim.Reason;
+            _takeRefund = refused ? "" : TakeBackLogic.RefundText(piece.Kind, piece.Material, BuildWheel.NameOf);
+            // nothing falls when it cannot be taken; otherwise the pieces it alone held up (BuildGrid's own search)
+            var falling = refused ? null : TakeBackLogic.Falling(s.Grid, aim.PickSlot);
+            if (falling != null) FallRuns++;
+            _takeFalling = falling?.Count ?? 0;
+            _takeFalls = TakeBackLogic.FallText(_takeFalling, s.Match, Mathf.RoundToInt(Structures.RubbleShare * 100f));
+            _marks.Set(0, piece.Kind, piece.Material, refused ? MarkLook.Refused : MarkLook.Target, Structures.LocalTransform(piece));
+            int n = 1;
+            if (falling != null)
+                foreach (var f in falling)
+                {
+                    if (n >= TakeBackMarks.Max) break;
+                    _marks.Set(n++, f.Kind, f.Material, MarkLook.Falling, Structures.LocalTransform(f));
+                }
+            _marks.Count(n);
+        }
+        var frame = s.WorldTransform(structures.Origin);
+        _marks.Place(frame);
+        _ghost.ShowTakeBack(frame * Structures.LocalTransform(placed.Piece), placed.Piece.Kind, _takeRefusal, _takeRefund, _takeFalls, player.Camera);
     }
 
     /// <summary>The centre line: the piece, what it costs or why not, and the keys (the build wheel is the way to pick).</summary>
     private string HintText(BuildAim aim, bool aiming)
     {
+        string wheelKey = InputHints.Pad ? "hold {emote_wheel}" : "{emote_wheel}";
+        if (_takeBack)
+            return "TAKE BACK MODE\n" + InputHints.Format((aim.Valid ? "{use_item}: take back the piece outlined"
+                : aim.Structure == 0 ? "look at a piece you built" : "this piece cannot be taken back") + $" · {wheelKey}: pick a material to build again");
+        if (aiming && aim.Structure == 0) return "Taking back (Aim held)\n" + aim.Reason;
         string what = $"{BuildGrid.Name(Kind)} · {BuildGrid.Spec(_mat).Name}";
         string reason = BuildGhostLogic.CentreReason(aim.World != default, aim.Reason);
         if (aim.World == default) return $"{what}\n{reason}";
         string wheel = InputHints.Pad ? "hold {emote_wheel}: wheel" : "{emote_wheel}: wheel";
         return aiming
-            ? $"{what}\n" + InputHints.Format(PieceKey + ": piece · {build_turn}: material · {use_item}: take back your piece")
+            ? "Taking back (Aim held)\n" + InputHints.Format("{use_item}: take back the piece outlined · " + PieceKey + ": piece · {build_turn}: material")
             : $"{what} — {CostText()}\n" + InputHints.Format("{use_item}: build · {build_turn}: turn · " + wheel);   // the reason is on the ghost
     }
 
@@ -352,7 +453,7 @@ public partial class BuildTool : Node
     {
         if (_busy || Time.GetTicksMsec() < _nextMs || Structures.Instance is not { } structures) return;
         _nextMs = Time.GetTicksMsec() + 250;
-        var aim = Aim(player, aiming);
+        var aim = Aim(player, aiming || _takeBack);
         if (!aim.Valid)
         {
             if (aim.Reason.Length > 0) _items.Toast(aim.Reason);
