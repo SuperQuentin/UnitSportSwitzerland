@@ -94,8 +94,9 @@ public static class LondonScript
     private static Coach Fanshawe4(Spot from, Spot to, float speed, float stopAt) =>
         new(from, to, "4", "4B Fanshawe College via Downtown", speed, stopAt, Colour: "#A685BC", TextColour: "#000000");
 
-    /// <summary>Held still: brake and handbrake (the brake alone, at a standstill, reverses the car).</summary>
-    private static readonly RideInput Hold = new(0f, 1f, 0f, false, Handbrake: true);
+    /// <summary>Held still on the handbrake alone: the brake held at a standstill selects reverse, so the brake alone backed the
+    /// car away and a throttle after it drove it backwards.</summary>
+    private static readonly RideInput Hold = new(0f, 0f, 0f, false, Handbrake: true);
 
     /// <summary>A car standing at its stop line, held on the brake, that pulls away at <paramref name="goAt"/> s after the
     /// actors start (the roll starts 2 s in), steering <paramref name="steer"/> (+ right).</summary>
