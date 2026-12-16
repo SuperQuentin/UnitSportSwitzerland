@@ -181,6 +181,7 @@ public partial class PaintCheck : Node3D
             if (On("shooter")) await ShooterSplatsAndRespawn();
             if (On("jump")) await CannotJumpOntoPlatforms();
             if (On("ramps")) await Ramps();
+            if (only != null && On("perf")) await Perf();
         }
         catch (Exception e)
         {
@@ -512,6 +513,42 @@ public partial class PaintCheck : Node3D
         _dive = false;
         Idle();
         await Until(() => !_me.PaintDiving, 2);
+    }
+
+    /// <summary>Frame time idle, firing while walking, and swimming (windowed, <c>--disable-vsync</c>): <c>--paintonly perf</c>.</summary>
+    private async Task Perf()
+    {
+        async Task<float> Mean(string what)
+        {
+            await Wait(0.5);
+            double t0 = Time.GetTicksMsec();
+            int frames = 0;
+            while (Time.GetTicksMsec() - t0 < 4000)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                frames++;
+            }
+            float ms = (float)((Time.GetTicksMsec() - t0) / frames);
+            Log($"frame time {what}: {F(ms)} ms ({F(1000f / ms)} fps), renderer {RenderingServer.GetCurrentRenderingMethod()}");
+            return ms;
+        }
+        Strip(new Vector3(16.5f, 0f, -8f), new Vector3(16.5f, 0f, 3f), 1.4f, PaintTeam.A);
+        await Place(new Vector3(16.5f, 0f, -8f), MathF.PI);
+        await Mean("idle");
+        _yaw = MathF.PI; _pitch = -0.2f; _fire = true;
+        _move = new Vector2(0, -1);
+        await Mean("firing and walking");
+        _fire = false; _move = Vector2.Zero;
+        _dive = true;
+        float m = 0f;
+        for (int k = 0; k < 4; k++)
+        {
+            Strip(new Vector3(-5f, 0f, -9f), new Vector3(5f, 0f, -9f), 1.4f, PaintTeam.A);
+        }
+        await Place(new Vector3(-6f, 0f, -9f), -MathF.PI / 2);
+        _dive = true; _move = new Vector2(0, -1);
+        m = await Mean("swimming");
+        Idle();
     }
 
     private async Task Ramps()

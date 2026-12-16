@@ -32,6 +32,9 @@ Covers: paints by firing while walking, dive/swim faster than running, refill 3 
 enemy paint slows and hurts to 40, dummies burst in 3 near / 4 far hits, the shooter splats the player who respawns protected, no jump onto a spawn platform,
 every ramp walkable. `RESULT: ok|FAILED`.
 
+Frame time (`--paintonly perf`, windowed 1280x720, `--disable-vsync`, RTX 2080 Ti, flat world): forward_plus idle 1.07 ms, firing and walking 1.13 ms,
+swimming 1.00 ms; mobile 0.94, 1.09, 1.00 ms. Phone and Quest not measured.
+
 ## What phase 2 must replicate
 
 The player's `PaintIntent` stream (server owns movement), shots (origin, direction, seed, team: the arc is deterministic from `PaintBallistics.Step`),
