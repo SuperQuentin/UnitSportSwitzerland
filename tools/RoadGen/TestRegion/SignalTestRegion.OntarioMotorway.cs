@@ -23,6 +23,8 @@ public static partial class SignalTestRegion
 
     /// <summary>The parclo A4's and the diamond's centres on the freeway (E): where their arterials cross it.</summary>
     public const double OntarioParcloE = 2911500, OntarioDiamondE = 2914000;
+    /// <summary>The freeway carriageways' longest straight piece between two points (m).</summary>
+    private const double FreewayStep = 50;
 
     /// <summary>A diamond's exits and entrances meet the freeway this far either side of its arterial (m).</summary>
     private const double DiamondRampY = 500;
@@ -43,8 +45,14 @@ public static partial class SignalTestRegion
             var stations = new List<double> { from };
             stations.AddRange(at);
             stations.Add(to);
+            // (a point every FreewayStep m at most: the region's traffic walks its roads node by node, #2381's endpoints past the
+            // interchange's nodes, and a 1 km piece of two points would carry the walk straight to the freeway's far end)
             for (int k = 0; k + 1 < stations.Count; k++)
-                lines.Add(Line($"{id}{k}", Freeway, Hls, Bund, [(stations[k], n), (stations[k + 1], n)], "motorway", Divided: true));
+            {
+                int steps = Math.Max(1, (int)Math.Ceiling(Math.Abs(stations[k + 1] - stations[k]) / FreewayStep));
+                var pts = Enumerable.Range(0, steps + 1).Select(i => (stations[k] + (stations[k + 1] - stations[k]) * i / steps, n)).ToArray();
+                lines.Add(Line($"{id}{k}", Freeway, Hls, Bund, pts, "motorway", Divided: true));
+            }
         }
         Carriageway("ON-FE", OntarioFreewayN - half, OntarioFreewayFromE, OntarioFreewayToE, eastCuts);
         Carriageway("ON-FW", OntarioFreewayN + half, OntarioFreewayToE, OntarioFreewayFromE, westCuts);
