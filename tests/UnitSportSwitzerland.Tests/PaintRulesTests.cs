@@ -126,4 +126,28 @@ public class PaintRulesTests
         Assert.True(PaintCharge.SplashRadius(1f) > PaintTuning.ImpactRadius * 2f);
         Assert.True(PaintCharge.DripRadius(1f) > PaintTuning.DripRadius);
     }
+
+    [Theory]
+    [InlineData(-50f)]
+    [InlineData(0f)]
+    [InlineData(50f)]
+    public void The_two_sockets_stay_a_fixed_distance_apart_along_the_barrel_and_in_reach_of_both_shoulders(float deg)
+    {
+        float pitch = deg * MathF.PI / 180f;
+        var (grip, fore) = PaintGrip.Sockets(pitch);
+        Assert.Equal(PaintTuning.MarkerSocketGap, grip.DistanceTo(fore), 3);
+        // the barrel runs along the aim: up for a positive pitch
+        Assert.Equal(MathF.Sin(pitch), (fore - grip).Normalized().Y, 3);
+        // shoulders are at about (+-0.175, 1.43, 0); an arm and a closed fist reach about 0.6 m
+        Assert.True(grip.DistanceTo(new Vector3(0.175f, 1.43f, 0f)) < 0.5f);
+        Assert.True(fore.DistanceTo(new Vector3(-0.175f, 1.43f, 0f)) < 0.58f);
+    }
+
+    [Fact]
+    public void The_marker_stops_following_the_view_past_its_tilt_limit()
+    {
+        Assert.Equal(PaintGrip.Tilt(1.4f), PaintTuning.MarkerTiltMax);
+        Assert.Equal(PaintGrip.Tilt(-1.4f), -PaintTuning.MarkerTiltMax);
+        Assert.Equal(0.3f, PaintGrip.Tilt(0.3f));
+    }
 }

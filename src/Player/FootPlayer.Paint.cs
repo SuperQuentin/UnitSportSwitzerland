@@ -379,4 +379,23 @@ public partial class FootPlayer
     /// <summary>The figure's arms while the marker is up: both hands on it at the ready, whatever the figure does (#2408 tuning).</summary>
     private Avatar.ItemArmPose? PaintArmPose() =>
         PaintMode is { } p && !_pDive && p.Vitals.Alive ? Avatar.ItemArmPose.TwoHandReady : null;
+
+    /// <summary>The fists' real centres against the marker's sockets in the figure's current pose (the check's proof that both palms hold it), or null.</summary>
+    public (float Miss, Vector3 Right, Vector3 Left)? PaintFistReport()
+    {
+        if (PaintGripArms() is not { } grip) return null;
+        var (r, l) = Avatar.HumanMeshBuilder.FistCentres(Anim.X, _stridePhase, PoseKind == PoseAir ? Avatar.HumanPose.Running : null, grip);
+        return (MathF.Max((r - grip.Right).Length(), (l - grip.Left).Length()), r, l);
+    }
+
+    /// <summary>
+    /// Where both fists must be while the marker is up (#2408), from the view's pitch alone (what every peer has): the marker's two sockets in the figure's frame
+    /// (<c>PaintGrip</c>), rounded to 5 mm so a still aim re-poses nothing. Null off the arena, diving or splatted.
+    /// </summary>
+    private Avatar.HumanMeshBuilder.GripArms? PaintGripArms()
+    {
+        if (PaintMode is not { } p || _pDive || !p.Vitals.Alive) return null;
+        var (grip, fore) = PaintArena.PaintGrip.Sockets(_pitch);
+        return new Avatar.HumanMeshBuilder.GripArms(PaintArena.PaintGrip.Snap(grip), PaintArena.PaintGrip.Snap(fore));
+    }
 }

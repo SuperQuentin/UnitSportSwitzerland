@@ -59,9 +59,14 @@ public static class PaintTuning
     public const float CameraArmClimb = 3.9f;
 
     // ---- the marker in the hands (#2408 tuning) ----------------------------------------------------------------------
-    /// <summary>The most the marker tips with the view (rad), where its grip's middle sits from its origin (the hand goes there), and the point between the two hands it tips about.</summary>
-    public const float MarkerTiltMax = 0.6f;
-    public static readonly Godot.Vector3 MarkerGrip = new(0f, 0.12f, 0.08f), MarkerPivot = new(0f, 0f, -0.085f);
+    /// <summary>The most the marker tips with the view (rad); the middle of its two sockets in the figure's frame (x right, y up, -z ahead, from the feet),
+    /// which it tips about; and the distance between the grip's socket and the fore-end's (m).</summary>
+    public const float MarkerTiltMax = 0.96f, MarkerSocketGap = 0.2f;
+    public static readonly Godot.Vector3 MarkerPivotBody = new(0.12f, 1.27f, -0.33f);
+    /// <summary>The slant of both handles from the horizontal (deg), the fist's own (<c>HandGrip.DiagonalDeg</c> from the thumb's side: a raked grip), and the paint tank's place on the back.</summary>
+    public const float MarkerHandleSlantDeg = 40f;
+    public static readonly Godot.Vector3 TankOnBack = new(0f, 1.1f, 0.17f);
+    public const float TankScale = 0.67f;
 
     // ---- diving needs paint (#2408 tuning) ----------------------------------------------------------------------
     /// <summary>The share (0..1) of a small disc under the feet (13 cells, 0.5 m across) that must be own paint: to dive, and to stay under.</summary>
@@ -74,7 +79,7 @@ public static class PaintTuning
     public const float DiveRefuseCue = 0.7f;
 
     // ---- jumping at and on a wall (#2408 tuning) ---------------------------------------------------------------
-    /// <summary>A jump while diving grabs a painted wall this close (m) ahead along the move or the view, with this upward boost (m/s).</summary>
+    /// <summary>A jump while diving grabs a painted wall this close (m) ahead along the move or the view, pulled in at this speed (m/s) for this long (s); the climb then takes over.</summary>
     public const float JumpGrabReach = 1.0f, JumpGrabPull = 8f, JumpGrabPullSeconds = 0.3f;
     /// <summary>A jump on the wall hops this much faster upward (m/s), for this many seconds, and kicks off only when the move pulls away (dot with the wall's normal).</summary>
     public const float ClimbHopBoost = 5f, ClimbHopSeconds = 0.22f, KickOffPull = 0.4f;

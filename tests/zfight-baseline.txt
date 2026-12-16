@@ -593,6 +593,7 @@
 403.1	Figures / Holding - ThrowRelease
 96.1	Figures / Holding - ThrowWindup
 382.9	Figures / Holding - TwoHandEye
+96.1	Figures / Holding - TwoHandReady
 378.5	Figures / Pose - Boarding
 403.5	Figures / Pose - ClimbLeft
 382.9	Figures / Pose - Cycling

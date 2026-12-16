@@ -313,6 +313,56 @@ public static partial class HumanMeshBuilder
     /// </summary>
     public readonly record struct VrArms(Vector3 Right, Vector3 Left);
 
+    /// <summary>
+    /// Where each hand's closed fist must be (#2408, the paint marker's two grips), in the figure's frame (x right, y up, -z ahead, from the feet):
+    /// the centre of the four fingers' rings (<see cref="HandGrip.Centre"/>). The wrists are solved to it, by two-bone reach from each shoulder.
+    /// </summary>
+    public readonly record struct GripArms(Vector3 Right, Vector3 Left);
+
+    /// <summary>The wrist (and the elbow, hinted down and out) that put <paramref name="side"/>'s fist centre on <paramref name="target"/> (author space).</summary>
+    private static (Vector3 Wrist, Vector3 Elbow) FistReach(Vector3 shoulder, Vector3 target, float side, Vector3 hint)
+    {
+        var c = HandGrip.Centre;
+        float reach = (UpperArmLength + ForearmLength) * 0.98f;
+        var wrist = Reach(shoulder, target, reach);
+        var elbow = Limb.Solve(shoulder, wrist, UpperArmLength, ForearmLength, hint);
+        for (int i = 0; i < 5; i++)
+        {
+            // the fist's centre sits off the wrist in the hand's own frame, which turns with the forearm: nudge until they agree
+            var hf = HandFrameOf(elbow, wrist, side, 1f);
+            var off = hf.Thumb * c.X + hf.Along * c.Y + hf.Inward * c.Z;
+            wrist = Reach(shoulder, target - off, reach);
+            elbow = Limb.Solve(shoulder, wrist, UpperArmLength, ForearmLength, hint);
+        }
+        return (wrist, elbow);
+    }
+
+    /// <summary>Puts both fists on the marker's grips (#2408); the figure's right is the item side (author -X, the rig's L), the left the rig's R.</summary>
+    private static Rig ApplyGrip(Rig rig, GripArms? grip)
+    {
+        if (grip is not { } g) return rig;
+        var (wl, el) = FistReach(rig.ShoulderL, Author(g.Right), -1f, new Vector3(-0.8f, -0.7f, -0.1f));
+        var (wr, er) = FistReach(rig.ShoulderR, Author(g.Left), 1f, new Vector3(0.8f, -0.7f, -0.1f));
+        return rig with { ElbowL = el, WristL = wl, ElbowR = er, WristR = wr, HandDir = (wl - el).Normalized() };
+    }
+
+    /// <summary>
+    /// Where each closed fist's centre really ends up when both are sent to <paramref name="grip"/> in a pose (the gait at <paramref name="speed"/> and
+    /// <paramref name="phase"/>, or the fixed <paramref name="pose"/>), in the figure's frame, and the lengths of what each arm could not reach.
+    /// For the checks: the palm is where the fist's centre is.
+    /// </summary>
+    public static (Vector3 Right, Vector3 Left) FistCentres(float speed, float phase, HumanPose? pose, GripArms grip)
+    {
+        var rig = ApplyGrip(ApplyArms(pose is { } p ? RigFor(p) : GaitWithDance(speed, phase, null), ItemArmPose.TwoHandReady, 1f), grip);
+        var c = HandGrip.Centre;
+        Vector3 Centre(Vector3 elbow, Vector3 wrist, float side)
+        {
+            var hf = HandFrameOf(elbow, wrist, side, 1f);
+            return wrist + hf.Thumb * c.X + hf.Along * c.Y + hf.Inward * c.Z;
+        }
+        return (Author(Centre(rig.ElbowL, rig.WristL, -1f)), Author(Centre(rig.ElbowR, rig.WristR, 1f)));
+    }
+
     /// <summary>The eyes in author space, from the head's base: where the real head's hands are measured from.</summary>
     private static readonly Vector3 EyeFromHeadBase = new(0f, 0.1f, 0.08f);
 
@@ -524,8 +574,8 @@ public static partial class HumanMeshBuilder
     /// </para>
     /// </summary>
     public static GaitMounts MountsFor(float speed, float phase,
-        ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, DanceParams? dance = null, VrArms? vr = null, HandHold? hold = null) =>
-        MountsForRig(ApplyVr(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend), hold), vr));
+        ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, DanceParams? dance = null, VrArms? vr = null, HandHold? hold = null, GripArms? grip = null) =>
+        MountsForRig(ApplyGrip(ApplyVr(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend), hold), vr), grip));
 
     /// <summary>
     /// Mounts for a fixed (non-gait) pose — a cyclist, who does not run, still needs a head to
@@ -533,8 +583,8 @@ public static partial class HumanMeshBuilder
     /// <see cref="MountsFor"/> uses, so a static pose's camera points are correct by construction
     /// rather than duplicated by hand into whichever caller needed them next.
     /// </summary>
-    public static GaitMounts MountsForPose(HumanPose pose, ItemArmPose arm = ItemArmPose.None, float armBlend = 0f) =>
-        MountsForRig(ApplyArms(RigFor(pose), arm, armBlend));
+    public static GaitMounts MountsForPose(HumanPose pose, ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, GripArms? grip = null) =>
+        MountsForRig(ApplyGrip(ApplyArms(RigFor(pose), arm, armBlend), grip));
 
     /// <summary>
     /// A seated rider (a motorbike) posed from the machine's three contact points, author space
