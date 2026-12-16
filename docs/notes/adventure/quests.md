@@ -54,13 +54,16 @@ Zurich and Rigi wait for rewards (photos, chests), Gruyère for its requirement,
 - `Start = OnEvent`: the quest starts by itself on its first step's event (or on reaching its first
   area) and counts it. Never offered in the log.
 - `Requires`: done first. `Repeatable`: may start again once done.
+- `Start = Story` (#2445): a story mission, started only by walking into its chain's next point (`story-runtime`);
+  one at a time, outside the 8. Any step may carry `Checkpoint`, `When` (a flag condition: skipped when it fails) and
+  `LimitSeconds`; `QuestEngine.Restart` goes back to the checkpoint. `QuestChangeKind` has `Failed` and `Helped`.
 - Completion is reported once: the quest leaves `Active` for `Done` (Unix time) in the same call, so the
   service applies its rewards once, in that frame: `Cash` to the bank **account** (`Bank.Credit`, not the
   pocket a knock-out empties), `Item` to the pack (`Granted`, what does not fit dropped at the feet),
   `Title` (earned list, the first one worn), `Unlock` through the plan's handler. Then
   `QuestCompleted` is raised.
-- The `quests` section: `Active` (id -> step, count, started, distinct ids seen, seed), `Done`,
-  `Tracked`, `Titles`, `Title`.
+- The `quests` section: `Active` (id -> step, count, started, distinct ids seen, seed; a story mission's checkpoint,
+  step start, attempt choices, outside flag), `Done`, `Tracked`, `Titles`, `Title`, the story's `Flags` and a helper's `Joined`.
 
 ## Hand-overs (`Deliver`)
 

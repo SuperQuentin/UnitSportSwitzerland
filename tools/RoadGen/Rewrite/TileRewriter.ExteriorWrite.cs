@@ -749,6 +749,7 @@ public static partial class TileRewriter
             }
         if (anchors.Count == 0) return;
         bool urban = jp.Arms.Any(a => a.Normal.KerbLeftCm > 0 || a.Normal.KerbRightCm > 0);
+        var rules = MarkingRules.For(home);
         float Height(Vec2 p) => cap is null ? HeightAt(anchors, p) : CapHeightAt(cap, home, p);
         // a roundabout's entries give way at the ring's edge (#854): whole teeth, centred, apexes toward the arriving driver
         foreach (var (left, right) in core.Teeth)
@@ -769,12 +770,19 @@ public static partial class TileRewriter
         foreach (var line in core.Lines)
         {
             if (line.Points.Count < 2 || ClipToRing(line.Points, core.Outline, core.Mouths).Count < 2) continue;
-            bool centre = line.Kind == "centre";
+            // (#2381: a free right turn's lane lines carried on as the street's Leitlinien)
+            bool centre = line.Kind is "centre" or "lane";
             if (!centre && !line.Dashed && urban) continue;
-            float dash = centre ? 3f : line.Dashed ? GuideDash : 0f, gap = centre ? (urban ? 3f : 6f) : line.Dashed ? GuideDash : 0f;
+            // a profile's guides (#2441, OTM Book 11 s. 3.8 p. 80): Ontario's only between two lanes of one turn; a free right
+            // turn's street lines (#2381) are no guides and stay
+            if (!centre && !rules.PaintsGuide(line.Kind, line.Move)) { stats.CoreLinesLeftOut++; continue; }
+            float dash = centre ? (line.Dashed ? 3f : 0f) : line.Dashed ? GuideDash : 0f, gap = centre ? (line.Dashed ? urban ? 3f : 6f : 0f) : line.Dashed ? GuideDash : 0f;
+            // the line between the directions in the profile's colour (#2441: Ontario's yellow, the Swiss white)
+            bool between = line.Kind == "centre";
             Get(paint, home).Add(new RoadPaint
             {
-                Shape = PaintShape.Polyline, Type = dash > 0 ? PaintType.WhiteDashed : PaintType.WhiteSolid, Rgba = PaintEmitter.White,
+                Shape = PaintShape.Polyline, Type = between ? rules.CentreType(solid: dash == 0) : dash > 0 ? PaintType.WhiteDashed : PaintType.WhiteSolid,
+                Rgba = between ? rules.CentreRgba : PaintEmitter.White,
                 Width = PaintEmitter.LineWidth, Dash = dash, Gap = gap,
                 // cut to the core's surface: none off the road (the user, Oct 17)
                 Vertices = RoadPaintGeometry.Simplify(Local(home, ClipToRing(line.Points, core.Outline, core.Mouths), p => cap is null ? HeightAt(anchors, p) : CapHeightAt(cap, home, p), 0f)),

@@ -305,6 +305,24 @@ public partial class FootPlayer
         if (holding || !Aboard || !_decks.TryGetValue(DeckOn, out var mine) || SectionFrame(mine.Host, DeckSection) is not { } section) return;
         var now = section.GlobalTransform.Orthonormalized();
 
+        // seated on its seat's section (#2235): put back on the seat, not carried by the frame's motion since the last frame,
+        // whose float rounding stayed in the place it publishes and walked it off the seat on every other peer
+        if (Sitting && _sitAboard != null && DeckSection == _sitSection)
+        {
+            if (_deckCarried)
+            {
+                float seatTurn = MathX.WrapAngle(YawOf(now) - YawOf(_carriedFrom));
+                Rotation = new Vector3(0, Rotation.Y + seatTurn, 0);
+                _viewYaw += seatTurn;
+            }
+            (GlobalPosition, DeckPos) = DeckCarry.Place(null, now, GlobalPosition, _sitBodyLocal);
+            Velocity = Vector3.Zero;
+            _carriedFrom = now;
+            _deckCarried = true;
+            DeckYaw = MathX.WrapAngle(Rotation.Y - YawOf(now));
+            return;
+        }
+
         if (_deckCarried)
         {
             // the section's whole motion since the last frame: along, round, and (a ship's deck,

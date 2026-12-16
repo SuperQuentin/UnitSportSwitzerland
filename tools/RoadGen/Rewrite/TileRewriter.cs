@@ -444,6 +444,7 @@ public static partial class TileRewriter
         private readonly RoadHeights.Stats heightStats = new();
         private readonly RailingPlanner.Stats railings = new();
         private readonly RampPlanner.Stats ramps = new();
+        private readonly LaneDrops.Stats laneDrops = new();
         private readonly ForkPlanner.Stats forks = new();
         private readonly ParkingStats parkingStats = new();
         // one block's, made in Block: a session-long cache held every building tile it ever saw (#1425)
@@ -531,7 +532,8 @@ public static partial class TileRewriter
             CrossSectionPlanner.Plan(lines, overlay, netStats.Carriageways);
             // road heights against the ground (#119), before anything reads them
             RoadHeights.Apply(lines, field, heightStats, count: true);
-            BikePlanner.PlanLines(lines, field, netStats.Bikes);   // bike lanes (#120), before the junctions read the lines
+            // bike lanes (#120), before the junctions read the lines; by rule only where the profile says so (#2439)
+            BikePlanner.PlanLines(lines, field, netStats.Bikes, Plane.Rules(BlockFrame.Lines).BikesByRule);
             // roundabout rings rebuilt as arcs before anything is built from them (#122)
             var islands = new Dictionary<TileId, List<RoadAreaProp>>();
             var rings = new List<RoundaboutShaper.Ring>();   // tight ones laid whole by the junction planner (#854)
@@ -1057,6 +1059,7 @@ public static partial class TileRewriter
                 // the explicit cross sections' streets (#2113): what the transitions left of them, each piece a section of its own
                 var explicitPieces = new List<(TileId Key, RoadTransition T, RoadSegment Piece, ExplicitSection X)>();
                 WriteExplicitStreets(output, finalPieces, transitionsOf, paint, netStats.Explicit, explicitPieces);
+                ExplicitIslands(explicitPieces, islands, netStats.Explicit);   // their raised medians (#2439)
                 // the tram stops' signs beside their tracks (#1057), where the preprocessor found stops (--tram-stops)
                 if (tramStops.Count > 0)
                 {
@@ -1177,7 +1180,12 @@ public static partial class TileRewriter
             PlaceExitSigns(exitSigns, exitLanes, block, motorwaySigns, netStats.MotorwaySigns);   // #2196: 4.62 where the lane starts
             // where a motorway, a branch or a ramp splits in two or two merge, with no lane added: the painted gore (#2244)
             ForkPlanner.Plan(allSegments, Get(paint, BlockFrame.Lines), rampAreas, rampWidening, forks);
-            var allTransitions = Placed(BlockFrame.Lines, transitionsOf.Where(kv => kv.Key != BlockFrame.Band).SelectMany(kv => kv.Value).ToList(), allSegments, netStats.LayoutWrite);   // (the band's: planned, never written)
+            // (#2451) the added lanes as the carriageway's own pieces, so traffic drives them: after the forks (they read the lanes)
+            var laneTransitions = rampWidening.Transitions(allSegments, paint.Values, ramps);
+            ramps.PathsMoved += RampLanePaths.Retarget(laneTransitions, allSegments, pathsOf);   // ... and the junction paths onto them
+            // ... and where a motorway, expressway or ramp runs on with fewer lanes or more at a plain node, the lane closing or opening
+            laneTransitions.AddRange(LaneDrops.Plan(allSegments, Get(paint, BlockFrame.Lines), paint.Values, laneDrops));
+            var allTransitions = Placed(BlockFrame.Lines, transitionsOf.Where(kv => kv.Key != BlockFrame.Band).SelectMany(kv => kv.Value).Concat(laneTransitions).ToList(), allSegments, netStats.LayoutWrite);   // (the band's: planned, never written)
             var allIslands = islands.Values.SelectMany(x => x).ToList();
             var allBridges = bikeBridges.Values.SelectMany(x => x).ToList();
             var allLights = signalRecords.Values.SelectMany(x => x).Select(x => (x.X, x.Z)).ToList();
@@ -1187,7 +1195,7 @@ public static partial class TileRewriter
             {
                 var owners = new List<int>();
                 walls = EmbankmentPlanner.Plan(BlockFrame.Lines, allSegments, (e, n) => SampleGround(grids, e, n), embankments, owners);
-                walls.AddRange(RailingPlanner.Plan(BlockFrame.Lines, allSegments, walls, owners, (e, n) => SampleGround(grids, e, n), railings, rampAreas, rampWidening));
+                walls.AddRange(RailingPlanner.Plan(BlockFrame.Lines, allSegments, walls, owners, (e, n) => SampleGround(grids, e, n), railings, rampAreas, rampWidening, allTransitions));
             }
             var keyed = new HashSet<TileId> { BlockFrame.Lines };
             foreach (var k in caps.Keys.Concat(paint.Keys).Concat(signs.Keys).Concat(islands.Keys).Concat(signalRecords.Keys).Concat(approachRecords.Keys)
@@ -1203,7 +1211,7 @@ public static partial class TileRewriter
                 ProfileSigns(pointProps, key);   // #2223: Ontario's STOP for the Swiss yield sign
                 PxoMarkings.AddSigns(pointProps);   // #2223: the crossovers' sign assemblies (#2231's props)
                 var names = new List<string>();
-                if (lineKey) PlaceStreetLook(streetLines, allSegments, pointProps, names, inputs.Streets, buildings, Plane.Rules(BlockFrame.Lines), netStats.StreetLook);   // #2242
+                if (lineKey) PlaceStreetLook(streetLines, allSegments, junctions, pointProps, names, inputs.Streets, buildings, Plane.Rules(BlockFrame.Lines), netStats.StreetLook);   // #2242
                 if (parkPoints.TryGetValue(key, out var pp)) pointProps.AddRange(pp);   // boom, kiosk, shelter, P sign (#499)
                 var bridges = bikeBridges.TryGetValue(key, out var br) ? br : [];
                 var keyPaint = paint.TryGetValue(key, out var kp) ? kp : new List<RoadPaint>();
@@ -1263,6 +1271,7 @@ public static partial class TileRewriter
             log(embankments.Format());
             log(railings.Format());
             log(ramps.Format().TrimEnd('\n'));
+            log(laneDrops.Format());
             log(forks.Format().TrimEnd('\n'));
             log(parkingStats.Format());
             if (_plannerFailures > 0) log($"  junction planner: {_plannerFailures:N0} plans threw on degenerate geometry and fell back (see the [WARN] lines, #1427)");

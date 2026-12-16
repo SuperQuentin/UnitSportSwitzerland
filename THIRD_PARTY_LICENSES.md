@@ -15,6 +15,8 @@ files, and spec facts for one vehicle. Geodata is downloaded by the user and is 
 | Godot AI (`addons/godot_ai`) | editor MCP plugin | MIT, © 2025 Godot AI contributors | full text in [`addons/godot_ai/LICENSE`](addons/godot_ai/LICENSE) (same file as [`godot-ai-LICENSE.txt`](godot-ai-LICENSE.txt)) |
 | Spectre.Console 0.49.1 | `tools/MapSetup` console UI | MIT, © Patrik Svensson, Phil Scott, Nils Andresen | <https://github.com/spectreconsole/spectre.console/blob/main/LICENSE.md> |
 | Microsoft.Data.Sqlite 8.0.10 | GWR / SQLite access in `tools/*` | MIT, © .NET Foundation and contributors | <https://github.com/dotnet/efcore/blob/main/LICENSE.txt> |
+| llama.cpp, KRAFTON fork (`llama-server.exe`, with ggml, nlohmann/json, cpp-httplib, stb_image, miniaudio and the Khronos Vulkan and SPIR-V headers) | the NPC language model's server, shipped in `bin/llama/` of a release as a separate program, built by `tools/build-llama.ps1` | MIT, © 2023-2026 The ggml authors; the vendored parts keep their own (MIT, public domain, Unlicense); Khronos headers Apache-2.0 / MIT | <https://github.com/krafton-ai/llama.cpp/blob/raon-1-nano/LICENSE>; every text ships as `LICENSE-llama.cpp.txt` beside the exe |
+| Raon-1 nano weights (KRAFTON; not in the repository) | the NPC language model | Apache-2.0 (the model's `LICENSE` file, no NOTICE file) | <https://huggingface.co/KRAFTON/Raon-1-nano-gguf> |
 | GDAL (Python bindings) | optional, `tools/export_*.py` only; not bundled | MIT/X, © GDAL/OGR contributors | <https://gdal.org/en/stable/license.html> |
 
 Godot's own bundled third-party components (FreeType, zlib, ENet, etc.) are listed in the engine's
