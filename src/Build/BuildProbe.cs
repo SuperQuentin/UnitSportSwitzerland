@@ -13,7 +13,8 @@ namespace UnitSport.Build;
 /// the real aim and Use, three ways of looking, out to the span (#2398), shot down so the row falls with it; a real
 /// shot trace chipping a wall; taking a piece back with its refund; the build wheel (#2414) through real input events
 /// (open, aim, material, let go, cancel, a pad tap and hold, Use refused while open). Everything it built is taken
-/// down at the end, so <c>user://structures/offline.json</c> is left as it was. With <c>shots</c> it
+/// down at the end, so <c>user://structures/offline.json</c> is left as it was. With <c>shots</c> (and <c>snowpatch</c> for a white
+/// ground, <c>phone</c> for the phone's size) it
 /// writes <c>test_output/build_*.png</c> (windowed).
 /// </summary>
 public partial class BuildProbe : Node
@@ -21,10 +22,12 @@ public partial class BuildProbe : Node
     public static bool Requested => Array.IndexOf(OS.GetCmdlineUserArgs(), "--buildcheck") >= 0;
     private static bool Shots => OS.GetCmdlineUserArgs().Contains("shots");
     private static bool Phone => OS.GetCmdlineUserArgs().Contains("phone");
+    private static bool SnowPatch => OS.GetCmdlineUserArgs().Contains("snowpatch");
 
     private readonly ItemController _items;
     private int _failures;
     private Vector3? _back;
+    private MeshInstance3D? _sheet;
 
     public BuildProbe(ItemController items) => _items = items;
     public BuildProbe() : this(null!) { }
@@ -51,6 +54,17 @@ public partial class BuildProbe : Node
         { Fail("no player on the ground"); return; }
         await Seconds(1.0);
         _items.BuildTool.AlwaysShow = true;   // the ghost only shows to a captured pointer, and headless has none
+        if (SnowPatch)
+        {
+            // a snow-white sheet over the fixture's ground, to see the ghost against snow (the fixture has none)
+            _sheet = new MeshInstance3D
+            {
+                Name = "SnowPatch", Mesh = new PlaneMesh { Size = new Vector2(600f, 600f) },
+                MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.93f, 0.95f, 1f) },
+            };
+            GetParent().AddChild(_sheet);
+            _sheet.GlobalPosition = Me!.GlobalPosition + new Vector3(0f, 0.3f, 0f);
+        }
         try { await Run(Me!, Structures.Instance!); }
         catch (Exception e) { Expect(false, $"threw: {e.Message}"); }
         GD.Print(_failures == 0 ? "[buildcheck] RESULT: ok" : $"[buildcheck] RESULT: FAILED ({_failures})");
@@ -223,7 +237,11 @@ public partial class BuildProbe : Node
             var level = BuildGhostLogic.Level(i + 1, span);
             Expect(aim.Distance == i + 1 && tool.Ghost.Level == level && tool.Ghost.TagText == BuildGhostLogic.Word(level),
                 $"bridge floor {i + 1}: support {aim.Distance} of {span}, the ghost says {tool.Ghost.TagText} (want {BuildGhostLogic.Word(level)})");
-            if (Shots && i is 0 or 3 or 5) Shot(i switch { 0 => "ghost_solid", 3 => "ghost_weak", _ => "ghost_last" });
+            if (Shots && i is 0 or 3 or 5)
+            {
+                await ShotOfCell(me, frame, next, yaw, i switch { 0 => "ghost_solid", 3 => "ghost_weak", _ => "ghost_last" });
+                aim = await Settle(want);   // back where it was
+            }
             await WallWait(300);
             _items.UseSlot(me, Inventory.HotbarSize - 1);
             Expect(await Until(() => s.Pieces.ContainsKey(want), 3), $"bridge floor {i + 1}: Use built it");
@@ -243,7 +261,11 @@ public partial class BuildProbe : Node
         Expect(ghost.Refused && ghost.CrossOn && ghost.TagText.Contains("holds", StringComparison.OrdinalIgnoreCase) && ghost.Level == null,
             $"refused: the reason and a cross at the ghost ({ghost.TagText})");
         Expect(!tool.Line.Contains("holds", StringComparison.OrdinalIgnoreCase) && tool.Line.Length > 0, $"refused: the centre line does not say it again ({tool.Line.Replace('\n', '|')})");
-        if (Shots) Shot("ghost_refused");
+        if (Shots)
+        {
+            await ShotOfCell(me, frame, last + 1, yaw, "ghost_refused");
+            await Settle(end);
+        }
         // nothing changed: the support is not worked out again
         int runs = tool.SupportRuns;
         await Frames(20);
@@ -270,7 +292,7 @@ public partial class BuildProbe : Node
         var tool = _items.BuildTool;
         me.GlobalPosition += new Vector3(0f, 0.5f, 34f);
         me.LookYaw = 0f;
-        me.LookPitch = -0.45f;
+        me.LookPitch = Shots ? -0.28f : -0.45f;   // a shot wants the ghost about 6 m off, not underfoot
         await Until(() => me.IsOnFloor(), 3);
         await Seconds(1.0);
         _items.Inventory.Select(Inventory.HotbarSize - 1);
@@ -299,6 +321,27 @@ public partial class BuildProbe : Node
         me.LookPitch = -0.45f;
         await Seconds(0.3);
         Expect(tool.Ghost.PieceOn && !tool.Line.Contains("Look at the ground"), "ghost back: the centre line drops it");
+    }
+
+    /// <summary>
+    /// A shot of the ghost on cell <paramref name="x"/> of the bridge's row: from 3.6 m back along the row, looking down at it,
+    /// then everything back as it was (the checks go on from there).
+    /// </summary>
+    private async Task ShotOfCell(FootPlayer me, Transform3D frame, int x, float yaw, string name)
+    {
+        const float C = BuildGrid.Cell, H = BuildGrid.Storey;
+        var (pos, pitch) = (me.GlobalPosition, me.LookPitch);
+        me.GlobalPosition = frame * new Vector3((x + 0.5f) * C - 3.6f, H + 0.1f, 1.2f);
+        me.LookYaw = yaw;
+        me.LookPitch = -Mathf.Atan(1.6f / 3.6f);
+        await Until(() => me.IsOnFloor(), 3);
+        // the white sheet just under the platform (it hides the ground, which is higher than the structure here)
+        _sheet?.SetGlobalPosition(new Vector3(me.GlobalPosition.X, frame.Origin.Y + BuildGrid.Storey - 0.4f, me.GlobalPosition.Z));
+        await Seconds(0.6);
+        Shot(name);
+        me.GlobalPosition = pos;
+        me.LookPitch = pitch;
+        await Seconds(0.3);
     }
 
     /// <summary>Builds one piece on <paramref name="s"/> (no materials: the real path is step 1) and checks the answer.</summary>

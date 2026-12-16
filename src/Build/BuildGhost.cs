@@ -22,28 +22,30 @@ public partial class BuildGhost : Node3D
     /// <summary>Cells of grid drawn each side of the aimed one.</summary>
     private const int Radius = 3;
 
-    private static readonly StringName NColour = "colour", NHatch = "hatch", NFill = "fill", NCross = "cross_mode";
+    private static readonly StringName NColour = "colour", NHatch = "hatch", NFill = "fill", NNight = "night";
 
-    private static readonly Color Green = new(0.30f, 1f, 0.40f), Yellow = new(1f, 0.86f, 0.20f),
-        Orange = new(1f, 0.52f, 0.14f), Red = new(1f, 0.25f, 0.20f);
+    private static readonly Color Green = new(0.22f, 0.92f, 0.34f), Yellow = new(1f, 0.80f, 0.12f),
+        Orange = new(1f, 0.45f, 0.12f), Red = new(1f, 0.25f, 0.20f);
 
     private const string BodyCode = @"
 shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never;
 uniform vec4 colour : source_color = vec4(0.3, 1.0, 0.4, 0.35);
 uniform float hatch = 0.0;
+uniform float night = 0.0;
 varying vec3 lp;
 void vertex() { lp = VERTEX; }
 void fragment() {
 	float stripe = step(fract((lp.x + lp.y + lp.z) * 5.0), 0.4);
-	ALBEDO = colour.rgb * mix(1.0, mix(0.7, 1.0, stripe), hatch);
-	ALPHA = colour.a * mix(1.0, mix(0.45, 1.8, stripe), hatch);
+	ALBEDO = colour.rgb * mix(1.0, mix(0.7, 1.0, stripe), hatch) * mix(1.0, 0.75, night);
+	ALPHA = colour.a * mix(1.0, mix(0.45, 1.8, stripe), hatch) * mix(1.0, 0.8, night);
 }";
 
     private const string GridCode = @"
 shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never;
 uniform float fade_end = 8.0;
+uniform float night = 0.0;
 varying vec3 lp;
 void vertex() { lp = VERTEX; }
 void fragment() {
@@ -51,7 +53,7 @@ void fragment() {
 	vec2 q = abs(lp.xz);
 	float aimed = step(max(q.x, q.y), 1.28);
 	ALBEDO = COLOR.rgb;
-	ALPHA = COLOR.a * fade * mix(1.0, 1.9, aimed);
+	ALPHA = COLOR.a * fade * mix(1.0, 1.8, aimed) * mix(1.0, 0.35, night);
 }";
 
     // a screen-facing quad that keeps its scale: the stability bar and the cross
@@ -99,6 +101,8 @@ void fragment() {
     private GhostArrow _arrowOf;
     private float _tagScale;
     private bool _bodyOn, _extrasOn;
+    private readonly ShaderMaterial _gridMat;
+    private float _night;
     private Vector3 _lastTag;
 
     public BuildGhost()
@@ -126,20 +130,20 @@ void fragment() {
         _grid = new MeshInstance3D
         {
             Name = "Grid", Mesh = _gridMesh ??= BuildGridMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, TopLevel = true, Visible = false,
-            MaterialOverride = new ShaderMaterial { Shader = _gridShader ??= new Shader { Code = GridCode } },
+            MaterialOverride = _gridMat = new ShaderMaterial { Shader = _gridShader ??= new Shader { Code = GridCode } },
         };
         AddChild(_grid);
 
         _tag = new Node3D { Name = "Tag", TopLevel = true, Visible = false };
         AddChild(_tag);
-        _word = Text("Word", 56, 0.004f);
-        _why = Text("Why", 44, 0.004f);
-        _why.Width = 560f;
+        _word = Text("Word", 48, 0.0028f);
+        _why = Text("Why", 40, 0.0026f);
+        _why.Width = 760f;
         _why.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _barMat = Tag(Green, 0f);
         _crossMat = Tag(Red, 1f);
-        _bar = new MeshInstance3D { Name = "Bar", Mesh = new QuadMesh { Size = new Vector2(0.9f, 0.14f) }, MaterialOverride = _barMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        _cross = new MeshInstance3D { Name = "Cross", Mesh = new QuadMesh { Size = new Vector2(0.34f, 0.34f) }, MaterialOverride = _crossMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _bar = new MeshInstance3D { Name = "Bar", Mesh = new QuadMesh { Size = new Vector2(0.8f, 0.12f) }, MaterialOverride = _barMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _cross = new MeshInstance3D { Name = "Cross", Mesh = new QuadMesh { Size = new Vector2(0.3f, 0.3f) }, MaterialOverride = _crossMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _tag.AddChild(_bar);
         _tag.AddChild(_cross);
     }
@@ -194,6 +198,13 @@ void fragment() {
             _meshOf = (v.Kind, v.Material);
             _body.Mesh = StructureMeshes.Mesh(v.Kind, v.Material);
         }
+        // calmer in the dark, where unshaded colours and white lines glare
+        float night = World.DayNight.Instance?.Night ?? 0f;
+        if (Mathf.Abs(night - _night) > 0.03f)
+        {
+            _gridMat.SetShaderParameter(NNight, _night = night);
+            _bodyMat.SetShaderParameter(NNight, night);
+        }
         if (!_bodyOn) { _body.Visible = _bodyOn = true; _lastWorld = default; }
         if (_lastWorld != v.World) _body.GlobalTransform = _lastWorld = v.World;
 
@@ -206,7 +217,7 @@ void fragment() {
         {
             _look = look;
             var c = refused ? Red : level switch { Stability.Solid => Green, Stability.Weak => Yellow, _ => Orange };
-            _bodyMat.SetShaderParameter(NColour, new Color(c, 0.35f));
+            _bodyMat.SetShaderParameter(NColour, new Color(c, 0.44f));
             _bodyMat.SetShaderParameter(NHatch, refused ? 1f : 0f);
         }
 
@@ -226,16 +237,16 @@ void fragment() {
             _arrow.Visible = arrow != GhostArrow.None;
             if (arrow == GhostArrow.Climb)
             {
-                // the stairs climb toward +Z in their own frame: lie along the slope, off it a little
-                var slope = new Basis(Vector3.Right, -Mathf.Atan2(H, S));
+                // the stairs climb toward +Z in their own frame: painted on the cell's floor like the grid, which
+                // is what an eye 1.6 m up sees at a useful angle (a flat arrow at eye height would be edge-on)
                 _arrow.Mesh = _climbMesh ??= BuildArrowMesh(false);
-                _arrow.Transform = new Transform3D(slope, new Vector3(0, H / 2, 0) + slope * Vector3.Up * 0.3f);
+                _arrow.Transform = new Transform3D(Basis.Identity, new Vector3(0, 0.06f, 0));
             }
             else if (arrow == GhostArrow.Ridge)
             {
-                // the ridge runs along X: a double arrow above it
+                // the ridge runs along X: a double arrow on the floor below it
                 _arrow.Mesh = _ridgeMesh ??= BuildArrowMesh(true);
-                _arrow.Transform = new Transform3D(new Basis(Vector3.Up, Mathf.Pi / 2), new Vector3(0, H / 2 + 0.4f, 0));
+                _arrow.Transform = new Transform3D(new Basis(Vector3.Up, Mathf.Pi / 2), new Vector3(0, 0.06f, 0));
             }
         }
 
@@ -252,26 +263,26 @@ void fragment() {
                 _why.Text = v.Reason;
                 _why.Modulate = new Color(1f, 0.82f, 0.8f);
                 _why.Position = new Vector3(0, -0.02f, 0);
-                _cross.Position = new Vector3(0, 0.46f, 0);
+                _cross.Position = new Vector3(0, 0.4f, 0);
             }
             else
             {
                 var c = level switch { Stability.Solid => Green, Stability.Weak => Yellow, _ => Orange };
                 _word.Text = BuildGhostLogic.Word(level);
                 _word.Modulate = c;
-                _word.Position = new Vector3(0, 0.2f, 0);
+                _word.Position = new Vector3(0, 0.16f, 0);
                 _bar.Position = Vector3.Zero;
                 _barMat.SetShaderParameter(NColour, c);
                 _barMat.SetShaderParameter(NFill, support);
             }
         }
-        float top = BuildGrid.ClassOf(v.Kind) == SlotClass.Floor ? 0.8f : v.Kind == PieceKind.Roof ? H / 2 + 0.9f : H + 0.5f;
+        float top = BuildGrid.ClassOf(v.Kind) == SlotClass.Floor ? 0.45f : v.Kind == PieceKind.Roof ? H / 2 + 0.7f : H + 0.3f;
         var tagAt = v.World.Origin + Vector3.Up * top;
         if (_lastTag != tagAt) _tag.GlobalPosition = _lastTag = tagAt;
         if (camera != null)
         {
-            // about the same size on screen near and far, within reason
-            float scale = Mathf.Clamp(camera.GlobalPosition.DistanceTo(_tag.GlobalPosition) / 4.5f, 0.7f, 2.2f);
+            // the same size on screen near and far (a headset reads it too), within reason
+            float scale = Mathf.Clamp(camera.GlobalPosition.DistanceTo(_tag.GlobalPosition) / 2.85f, 0.5f, 3.2f);
             if (Mathf.Abs(scale - _tagScale) > 0.02f) _tag.Scale = Vector3.One * (_tagScale = scale);
         }
     }
@@ -284,7 +295,7 @@ void fragment() {
         st.Begin(Mesh.PrimitiveType.Triangles);
         float half = (Radius + 0.5f) * S;
         // a dark band under a light line, so it reads on snow and on grass
-        foreach (var (w, y, col) in new[] { (0.16f, 0f, new Color(0.04f, 0.06f, 0.10f, 0.30f)), (0.055f, 0.004f, new Color(1f, 1f, 1f, 0.60f)) })
+        foreach (var (w, y, col) in new[] { (0.17f, 0f, new Color(0.05f, 0.07f, 0.12f, 0.34f)), (0.045f, 0.004f, new Color(1f, 1f, 1f, 0.30f)) })
             for (int k = -Radius; k <= Radius + 1; k++)
             {
                 float c = (k - 0.5f) * S;
@@ -299,12 +310,13 @@ void fragment() {
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
-        float tail = both ? -0.62f : -0.7f, tip = both ? 1.15f : 0.85f;
+        float tail = both ? -0.7f : -0.95f, tip = both ? 1.1f : 1.05f;
         void Shape(float grow, float y, Color c)
         {
-            Quad(st, -0.11f - grow, 0.11f + grow, tail - grow, both ? 0.62f + grow : 0.2f + grow, y, c);   // the shaft
-            Tri(st, new Vector3(-0.3f - grow * 1.6f, y, 0.2f), new Vector3(0.3f + grow * 1.6f, y, 0.2f), new Vector3(0, y, tip + grow * 2f), c);
-            if (both) Tri(st, new Vector3(-0.3f - grow * 1.6f, y, -0.2f), new Vector3(0.3f + grow * 1.6f, y, -0.2f), new Vector3(0, y, -tip - grow * 2f), c);
+            float neck = both ? 0.7f : 0.45f;
+            Quad(st, -0.16f - grow, 0.16f + grow, tail - grow, neck + grow, y, c);   // the shaft
+            Tri(st, new Vector3(-0.5f - grow * 1.6f, y, neck), new Vector3(0.5f + grow * 1.6f, y, neck), new Vector3(0, y, tip + grow * 2f), c);
+            if (both) Tri(st, new Vector3(-0.5f - grow * 1.6f, y, -neck), new Vector3(0.5f + grow * 1.6f, y, -neck), new Vector3(0, y, -tip - grow * 2f), c);
         }
         Shape(0.05f, 0f, new Color(0.04f, 0.06f, 0.10f, 0.85f));
         Shape(0f, 0.004f, new Color(1f, 1f, 1f, 0.95f));

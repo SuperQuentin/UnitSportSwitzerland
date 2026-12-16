@@ -1,8 +1,8 @@
 # Building (#274, part 4 of the #270 epic)
 
 - **Hammer** (`ItemId.Hammer` 150, `ItemUse.Build`; workbench: 2 scrap metal + 1 planks; in the Battle Royale
-  starting kit with 15 planks). Held: a green/red ghost (`BuildTool.Step`) where the view points, with a line
-  naming the piece, its cost or why not. **Use** builds, **Aim + Use** takes back your own piece (full refund),
+  starting kit with 15 planks). Held: a ghost (`BuildTool.Step`, drawn by `BuildGhost`, see "The ghost explains itself")
+  where the view points, with a line naming the piece and its cost. **Use** builds, **Aim + Use** takes back your own piece (full refund),
   **Aim + wheel** picks the piece, **R** turns it, **Aim + R** changes material. R is the travel picker on
   foot: with the hammer in hand `ItemController` takes it first (deeper node, handled), so put the hammer away
   to travel. On a pad: a tap of D-pad up turns (`build_turn`, on release), Aim + D-pad up changes the material, D-pad
@@ -23,6 +23,24 @@
   The decisions (counts, reasons, what closing applies, tap or hold) are `BuildWheelLogic`, unit-tested in
   `BuildWheelLogicTests`; `--buildcheck` drives the real input events. Redrawn only on change; closed it does not process.
   The centre HUD line (`BuildTool.HintText`) is rebuilt only when its inputs change, and names the wheel.
+- **The ghost explains itself** (#2429, `BuildGhost`, display only; what it decides is `BuildGhostLogic`, unit-tested in
+  `BuildGhostLogicTests`). Four things, none by colour alone: (1) **where**: a faint grid of the 2.4 m cells (7 x 7, fading
+  with distance, the aimed cell's border stronger) on the aimed storey, a dark band under a light line so it reads on snow
+  and grass; (2) **which way**: an arrow painted on the cell's floor only where a turn rotates the piece in place, i.e. the
+  stairs' climb and a roof's ridge (double-headed). Edge pieces show none (R picks another edge of the cell, and a window or
+  door wall is the same from both sides), nor do floors and pillars (`BuildPick.SlotAt` ignores the turn / a pillar ignores
+  `Dir`); (3) **how stable**: `BuildGrid.Check` is `CannotPlace` that also returns the support distance in span units (0 on
+  the ground or resting on something that is; up to the material's span: no second support computation, no rule changed);
+  `BuildGhostLogic.Level` turns it into Solid (at least half the span's strength left), Weak, or **Last one** (the span's
+  end: it stands, nothing more can hang off it). The ghost is green / yellow / orange, and over it a world-space tag with
+  the word and a bar; (4) **why not**: red, hatched stripes in the shader, and the tag shows a cross and the reason. The
+  reason is shown once: the centre line (`HintText`) keeps it only when there is no ghost (`CentreReason`). Taking back
+  (Aim) hides the grid, arrow and tag. The tag is world space (`Label3D` + a billboard shader quad, no depth test), scaled
+  to a constant size on screen, so a headset reads it without the VR panel and a phone gets the same proportions.
+  Built once (meshes, shaders), a frame only moves nodes; shader parameters, texts and visibility are set on change.
+  **Support is cached** (`BuildTool.Judge`, 4 answers, `SupportRuns` for probes) by structure, its `Structure.Rev` (a new
+  number whenever a piece is added or taken, in `PutPiece` / `DropPiece`) and the piece, because the aim asks every frame
+  and twice when the first slot is no good; the slot alone is not the key. `Structure.Grid` is rebuilt only when `Rev` moves.
 - **Aiming** (`BuildTool.Aim`; the pure picking is `BuildPick`, unit-tested in `BuildPickTests`, #2398): the slot is the
   cell of the view ray's end (`BuildPick.SlotAt`), on the structure looked at or one within 4 m, else a new one. So that
   floors chain out in the air, a slot is *attached* when it is free and the structure alone holds it
@@ -75,6 +93,9 @@
   real aim/Use path, a hut of every piece and material, refusals, the span row, six floors chained out over a raised
   platform's edge by Use (level look, down past the edge, down at the last floor) and the seventh refused, a capped hit ignored, the grown
   metal wall breaking on the 5th 120 hit and its 8 floors falling, a real shot trace, a refunded pick-up,
-  cleanup; `shots` + windowed + `--view third` writes `test_output/build_*.png`); `tools/buildnetcheck.sh`
+  the ghost's stability on each floor of the span (Solid, Weak, Last one), the reason at the ghost and not at the centre,
+  the support not recomputed while nothing changes and recomputed when a piece is added, an arrow only on the pieces a turn
+  rotates, the centre line keeping the reason with no ghost, cleanup; `shots` + windowed (+ `--view first`, `--world fixture
+  --time 12` for a lit scene) writes `test_output/build_*.png`, `build_ghost_*.png` for the ghost); `tools/buildnetcheck.sh`
   (tier net: B joins after A built, snapshot + drawn, B refused damaging/taking A's pieces with PvP off, A's own
   wall breaks and its shared floor stays, everything gone at the end on both).
