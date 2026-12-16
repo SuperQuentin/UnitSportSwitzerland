@@ -171,10 +171,12 @@ public partial class StoryCheck : ChatProbe
         var d = StoryTestChain.D(e0, n0);
         await GoTo(d);
         Expect(await Until(() => Has("story-test-3/sepp") && Story.PhasedFor(Local).Any(a => a.Cast == "sepp" && a.Follows), 5), "Sepp follows the host");
-        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 15), "Sepp walked to D by the server, the talk there");
-        Expect(Story.CastAt(Local, "sepp") is { } sepp && Svc.Quests.Locate(d) is (var de, var dn, var dr)
-            && sepp.HorizontalDistanceTo(GlobalPos.FromLv95(de, dn, 0)) < dr + StoryRules.SlackM,
-            $"his server place is at D ({Story.CastAt(Local, "sepp")?.Lv95})");
+        GlobalPos? sepp = null;   // his last place while the mission ran (the set drops him once it is done)
+        Expect(await Until(() => { if (Story.CastAt(Local, "sepp", missionOnly: true) is { } s) sepp = s; return Q.Done.ContainsKey(StoryTestChain.Night); }, 15),
+            "Sepp walked to D by the server, the talk there");
+        Expect(sepp is { } at && Svc.Quests.Locate(d) is (var de, var dn, var dr)
+            && at.HorizontalDistanceTo(GlobalPos.FromLv95(de, dn, 0)) < dr + StoryRules.SlackM,
+            $"his server place was at D ({sepp?.Lv95})");
         Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Drive), 5), "standing at D, Drive starts");
         Story.RideOf = _ => "car/Test";
         Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Drive), 5), "in a car: the ride, and the chain is done");
