@@ -44,8 +44,9 @@ TerrainPreprocessor --cube-network --cube-out <region>
   - **pairs**: an ordinary one-way car way (trunk, primary, secondary, tertiary, unclassified, residential; no ring, link,
     ramp, motorway or expressway class, busway) whose 15 evenly spaced inner stations find, at half of them or more, a one-way
     of the same `highway`, `name`, layer and structure running the other way (within 30°) 2-30 m away. These are the
-    Cities: Skylines London import's rules (15 interior samples, half matching). Pairs chain into one road; its two sides
-    are coloured across the pairings, and the longer side is kept.
+    Cities: Skylines London import's rules (15 interior samples, half matching). Pairs chain into one road, and so do a
+    side's pieces in a row (a way going on from the node where the last ends), so a road split at its junctions is one
+    road. Its two sides are coloured across the pairings, and the longer side is kept.
   - **left divided**: a road with a partner that is no pair itself (beside it for under half its length: it would be drawn
     twice), a road whose pairings do not split into two sides, and a carriageway with a bus lane (London's BRT is found from
     its divided carriageways, #2246). The report counts each.
@@ -55,7 +56,7 @@ TerrainPreprocessor --cube-network --cube-out <region>
   - **its cross section** is explicit (#2113: the overlay's `profile` column, one row per span of the other side's ways). Each
     side's through lanes at the profile's lane width (`turn:lanes` left-only and right-only lanes are left out: the junction
     planner builds them as pockets in the median from the turn columns). Between them, the median: the gap less the two
-    carriageways, raised (`island`) from 1 m, else striped, at most 12 m. A painted bike lane or a path only where OSM tags
+    carriageways, always raised (`island`, OSM maps a dual carriageway where something parts the directions), 1.2-12 m. A painted bike lane or a path only where OSM tags
     one on that carriageway. A sidewalk where mapped, behind an Ontario boulevard. The other columns (lanes, turn lanes,
     limits, destinations) come from each direction's own carriageway as `:forward` / `:backward` keys.
   - **crossing roads**: a car way through a node of either carriageway has the node moved onto the middle. A run of such

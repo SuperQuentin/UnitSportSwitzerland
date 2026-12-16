@@ -17,7 +17,7 @@ namespace UnitSport.Tools.Preprocessor;
 /// other side; each point of the other side is put on that middle too (so its signals, crossings and turns keep their node), and the
 /// other side's ways go. The kept way is two-way: its own traffic forward, the other's backward.</item>
 /// <item><b>Its cross section</b> is explicit (#2113, the overlay's <c>profile</c>), per span of the other side's ways: each side's
-/// through lanes at the profile's lane width, the median between them (the gap less the carriageways; raised from 1 m, else striped),
+/// through lanes at the profile's lane width, the median between them (the gap less the carriageways, raised, 1.2 to 12 m),
 /// a painted bike lane or a path only where OSM tags one on that carriageway, sidewalks (and an Ontario boulevard) where mapped.
 /// Turn lanes stay in the turn columns, so the junction planner builds them as pockets in the median.</item>
 /// <item><b>Crossing roads</b>: a car way through a node of either carriageway has that node moved onto the middle; a run of such
@@ -38,8 +38,12 @@ public static partial class OsmRoads
     private const double EndAliasM = 0.5, VertexAliasM = 0.25;
     /// <summary>The stations at which the other side's ways are read along a merged way.</summary>
     private const double SpanStepM = 5.0;
-    /// <summary>A median narrower than this is striped (a flush median, <c>hatch</c>), else raised (<c>island</c>); clamped to the bounds.</summary>
-    private const double IslandMinM = 1.0, HatchMinM = 0.5, MedianMaxM = 12.0;
+    /// <summary>
+    /// The median's bounds: raised (<c>island</c>) always, since OSM maps a dual carriageway where something parts the directions; at
+    /// least 1.2 m (a concrete median's, above VSS 40 241's 1.0 m least island; where the lanes overfill the gap, the gap's lane widths
+    /// are the guess that gives), at most 12 m.
+    /// </summary>
+    private const double MedianMinM = 1.2, MedianMaxM = 12.0;
     private const int SidewalkCm = 150, BoulevardCm = 200, BikeLaneCm = 150, BikePathCm = 200;
 
     /// <summary>A span of a merged way: from, to (m along it), the other side's way there, the gap between the two (m).</summary>
@@ -158,7 +162,7 @@ public static partial class OsmRoads
         Bands(bwdKerb, right: false);
         if (Lane(bwdKerb)) strips.Add(new(StripKind.BikeLane, BikeLaneCm, -1));
         for (int i = 0; i < nb; i++) strips.Add(new(StripKind.CarLane, Cm(wb), -1));
-        strips.Add(median >= IslandMinM ? new(StripKind.Island, Cm(Math.Min(median, MedianMaxM))) : new(StripKind.Hatch, Cm(Math.Max(median, HatchMinM))));
+        strips.Add(new(StripKind.Island, Cm(Math.Clamp(median, MedianMinM, MedianMaxM))));
         for (int i = 0; i < nf; i++) strips.Add(new(StripKind.CarLane, Cm(wf), 1));
         if (Lane(fwdKerb)) strips.Add(new(StripKind.BikeLane, BikeLaneCm, 1));
         Bands(fwdKerb, right: true);
@@ -264,14 +268,24 @@ public static partial class OsmRoads
         // 2. roads: the pairs chained (union-find); a partner that is no pair itself (seen at two stations or more) keeps the road divided
         var parent = Enumerable.Range(0, cand.Count).ToArray();
         int Find(int x) { while (parent[x] != x) x = parent[x] = parent[parent[x]]; return x; }
-        var adjacent = new Dictionary<int, List<int>>();
-        foreach (var ((a, b), count) in edges)
+        // links: across a pairing the side changes (true); along one carriageway, a way going on from the node the other ends at, it stays
+        var adjacent = new Dictionary<int, List<(int Other, bool Across)>>();
+        void Link(int a, int b, bool across)
         {
-            if (!paired[a] || !paired[b]) continue;
             parent[Find(a)] = Find(b);
-            (adjacent.TryGetValue(a, out var la) ? la : adjacent[a] = new()).Add(b);
-            (adjacent.TryGetValue(b, out var lb) ? lb : adjacent[b] = new()).Add(a);
+            (adjacent.TryGetValue(a, out var la) ? la : adjacent[a] = new()).Add((b, across));
+            (adjacent.TryGetValue(b, out var lb) ? lb : adjacent[b] = new()).Add((a, across));
         }
+        foreach (var ((a, b), count) in edges)
+            if (paired[a] && paired[b]) Link(a, b, true);
+        // a road split into pieces (at its junctions) is one road: each side's pieces in a row stay on that side
+        var starts = new Dictionary<long, List<int>>();
+        for (int w = 0; w < cand.Count; w++)
+            if (paired[w]) (starts.TryGetValue(TrafficStart(cand[w]), out var l) ? l : starts[TrafficStart(cand[w])] = new()).Add(w);
+        for (int w = 0; w < cand.Count; w++)
+            if (paired[w] && starts.TryGetValue(TrafficEnd(cand[w]), out var next))
+                foreach (int v in next)
+                    if (v != w && SameRoad(cand[w], cand[v])) Link(w, v, false);
         var partial = new HashSet<int>();
         foreach (var ((a, b), count) in edges)
             if (count >= 2 && paired[a] != paired[b]) partial.Add(Find(paired[a] ? a : b));
@@ -289,10 +303,11 @@ public static partial class OsmRoads
             var queue = new Queue<int>([members[0]]);
             bool odd = false;
             while (queue.TryDequeue(out int x))
-                foreach (int y in adjacent[x])
+                foreach (var (y, across) in adjacent[x])
                 {
-                    if (!colour.TryGetValue(y, out int c)) { colour[y] = 1 - colour[x]; queue.Enqueue(y); }
-                    else if (c == colour[x]) odd = true;
+                    int want = across ? 1 - colour[x] : colour[x];
+                    if (!colour.TryGetValue(y, out int c)) { colour[y] = want; queue.Enqueue(y); }
+                    else if (c != want) odd = true;
                 }
             if (odd) { stats.LeftOdd++; continue; }
             double len0 = members.Where(i => colour[i] == 0).Sum(i => cand[i].Length), len1 = members.Where(i => colour[i] == 1).Sum(i => cand[i].Length);
@@ -340,6 +355,10 @@ public static partial class OsmRoads
         var gone = removed.Select(p => p.Id).Where(id => !still.Contains(id)).ToHashSet();
         stats.Restrictions = region.Relations.Count(r => r.Members.Any(m => m.Type == PbfReader.MemberType.Way && gone.Contains(m.Ref)));
     }
+
+    /// <summary>The node a one-way's traffic enters it at, and the one it leaves it at.</summary>
+    private static long TrafficStart(Part p) => p.Attr.OneWay > 0 ? p.Refs[0] : p.Refs[^1];
+    private static long TrafficEnd(Part p) => p.Attr.OneWay > 0 ? p.Refs[^1] : p.Refs[0];
 
     /// <summary>Turns a one-way drawn against its traffic round (its points, nodes and mapped sidewalk sides), so it runs with it.</summary>
     private static void WithTraffic(Part p)
