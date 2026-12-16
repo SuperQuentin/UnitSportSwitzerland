@@ -153,13 +153,38 @@ the single road's.
 - **Nyon (2 tiles, 2505_1138-1139):** 2 exits and 2 entrances, 0.65 km of added lane, 34 chevrons, 4 caps crossed.
   The exits are two-lane in OSM.
 
+## Added lanes and lane drops are road pieces (#2451)
+
+The user: "it should be handled like a merge from 2 + 1 lanes into 3 lanes"; they chose real 3-lane road pieces over
+traffic reading the paint.
+
+- **Added lanes:** `RampPlanner.Widening.Transitions` turns every carriageway piece that carries an added lane into a TRNS
+  transition: left shoulder (Hatch), the through lanes, the added `CarLane` (id 10 + n, 0 before its taper, then the lane,
+  out to the ramp's edge at a gore), right shoulder, and the side bands. The anchor is the carriageway's left edge, so the
+  through lanes and their lines do not move. The piece is replaced by its copy, flagged `InTransition`, and its lines are
+  re-pointed to the copy. Only across a junction cap, which is no piece, is the lane still laid as a Pavement strip.
+- **Junction paths:** `RampLanePaths.Retarget` moves a cap's car path into (out of) a ramp onto the added lane at the
+  mouth, the path's line easing from the new end over its length. Before this, exits left from lane 2.
+- **Lane drops:** `LaneDrops.Plan`. Where a one-way motorway, expressway or ramp runs on with fewer lanes (or more) at a
+  plain node (two pieces, TLM `Verbindung` stubs ignored), the wider pieces carry it as a transition:
+  - the right lane(s) close over a 1:25 taper (94 m for one motorway lane) to the node, or open from it;
+  - the lane block eases sideways 1:50 so the lanes that go on meet the narrower piece's at the node;
+  - spread back (on) over up to 12 pieces in a row with the same lanes;
+  - Randlinien along the lanes' edges, the closing lane's Leitlinie ending where its taper starts;
+  - the narrower piece is left alone.
+  At Perly: the A1 branch's bridge 2 -> 1, a ramp 1 -> 2 -> 1.
+- **Traffic** follows the lanes: `Traffic.TransitionLanes` (`OwnLane`, `StepToward`, `ClosesIn`). A car in a lane that
+  closes ahead, or that is not one its branch needs, moves one lane over through a gap (`LaneClear`) within
+  `BranchFrom` (320 m), 30 m between changes. Probe counters: "lane changes for a branch or a closing lane".
+- `--ramp-check` scenes 6-8 check the merge lane as the road's own, the split lane, and the drop.
+
 ## Known gaps
 
-- **Traffic** still drives the ramp centrelines to the node. The added lane has no `LANE` record, and merging cars do not
-  use it.
+- **Bridge decks** stay symmetric: on a bridge the paint and the lanes taper, the deck keeps its width.
 - **Railings:** a right-side guardrail planned from the carriageway's edge does not know the strip (told to the railings
   session).
-- **Lane drops and lane additions on a carriageway that goes on** (an exit taking a through lane, an entrance adding
-  one, with the pieces chained across): such ramps get the same added lane as the others. Where the carriageway's pieces
-  end at the node instead, the ramp gets a fork gore (#2244).
+- **An exit taking a through lane, an entrance adding one** (the carriageway's lane count changing at the ramp's node):
+  such ramps get the same added lane as the others. Where the carriageway's pieces end at the node instead, the ramp gets
+  a fork gore (#2244).
+- **Lane drops** of three or more lanes at once, and on ordinary roads, are left as they were.
 - **Bridges and tunnels:** interchanges on a bridge or in a tunnel get nothing.

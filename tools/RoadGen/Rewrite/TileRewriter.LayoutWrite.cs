@@ -71,7 +71,7 @@ public static partial class TileRewriter
     }
 
     /// <summary>A polyline (x, y, z per point) with a point added at each distance along it (plan metres) where none lies within 0.2 m.</summary>
-    private static float[] WithPointsAt(float[] points, IEnumerable<double> distances)
+    internal static float[] WithPointsAt(float[] points, IEnumerable<double> distances)
     {
         var list = new List<float>(points);
         foreach (double d in distances.OrderByDescending(x => x))

@@ -261,6 +261,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public override void _Ready()
     {
         Core.RunSeeds.Reseeded += OnReseeded;
+        if (Core.CmdArgs.Has("--showpaths")) ShowPaths = true;   // (#2451) the debug menu's Vehicle paths from the start, for shots
         // --rules in the flat frame too (#2228: a course's LV95 tiles under Ontario's rules); the earth world sets it as well
         if (!World.Rules.PlaceRules.Apply(Core.CmdArgs.Value("--rules"), out var rulesError)) GD.PushError($"[traffic] {rulesError}");
         _bodyMaterial = HumanMeshBuilder.Material();
@@ -2774,6 +2775,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     {
         var (edge, forward) = (car.Route.Edge, car.Route.Forward);
         if (edge.Transition is null || edge.Path is not null) { car.Strip = -1; return; }
+        car.Route.Plan(BranchLook, l => NextRoad(l, car));   // (#2451) far enough to see a junction's path or a fork ahead
         var legs = car.Route.Legs;
         for (int i = car.Route.Leg + 1; i < legs.Count; i++)
         {
@@ -2783,11 +2785,20 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                 var (mouth, mouthForward) = legs[i - 1];
                 int strip = mouth.StripAt(mouthForward, atTravelEnd: true, path.FromOffset, OnBusLanes(car));
                 if (strip >= 0 && car.Strip < 0 && count) TransitionFollows++;
-                car.Strip = strip;
+                // (#2451) on a motorway or ramp a car already in a lane moves to the path's only near it, into a gap, one lane at a time
+                if (strip >= 0 && car.Strip >= 0 && strip != car.Strip && RoadCrossSection.IsHighSpeed(edge.Class) && edge.OpenAhead(forward, car.Route.Arc, car.Strip) > 0f)
+                {
+                    float toMouth = edge.Length - car.Route.Arc;
+                    for (int k = car.Route.Leg + 1; k < i; k++) toMouth += legs[k].Edge.Length;
+                    StepToward(car, edge, forward, [strip], toMouth, count);
+                }
+                else car.Strip = strip;
                 break;
             }
             if (e.Transition is null) break;   // a stretch of street at its normal section before the junction
         }
+        // (#2451) no junction path ahead: the transition's own lanes, the one its branch or a closing lane asks for
+        if (!PathAhead(car)) OwnLane(car, edge, forward, count);
         if (car.Strip < 0 || edge.LaneAt(forward, car.Route.Arc, car.Strip) is not { } lane) return;
         car.LaneWanted = lane - Keep(car, edge, forward);
     }
