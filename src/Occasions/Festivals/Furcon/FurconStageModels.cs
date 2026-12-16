@@ -338,8 +338,8 @@ public static class FurconStageModels
         float hx = width / 2 - 0.15f, hz = depth / 2 - 0.15f, top = -0.12f;
         Bunting(s, new Vector3(-hx, top, -hz), new Vector3(hx, top, -hz));
         Bunting(s, new Vector3(-hx, top, hz), new Vector3(hx, top, hz));
-        Bunting(s, new Vector3(-hx, top, -hz), new Vector3(-hx, top, hz));
-        Bunting(s, new Vector3(hx, top, -hz), new Vector3(hx, top, hz));
+        Bunting(s, new Vector3(-hx, top, -hz + 0.4f), new Vector3(-hx, top, hz - 0.4f));   // the side strings stop short of the corners: where two strings met their pennants sat 3.5 mm apart (zfight)
+        Bunting(s, new Vector3(hx, top, -hz + 0.4f), new Vector3(hx, top, hz - 0.4f));
         bool alongX = width >= depth;
         for (int k = 0; k < 2; k++)
         {
