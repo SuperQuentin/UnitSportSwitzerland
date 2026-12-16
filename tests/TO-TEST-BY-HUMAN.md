@@ -2042,5 +2042,12 @@ In a fursuit with big round or pie eyes (fox, dog, bear, bunny), by day, desktop
 - [ ] Open it in a place with mountains in front (Lavaux, Rigi viewpoints) → horizon and mountains bent round the upper rim; colours like the direct view
 - [ ] Watch the eye for 30 s → it blinks, the lid covers the reflection; a click during a blink still works; the hands rise and sink a few millimetres, calmer with the cursor on the screen; nothing moves with Reduce motion on
 - [ ] Walk and turn with the phone open → the hands glide; does the landscape in the eye step (it is filmed at 15 Hz)?
-- [ ] Travel from the Map or Home (suit, then no suit; third and first person) → slow fade to black over ~1.2 s, the new place is loaded under the black, it comes up over ~1.5 s with no phone in hand; Esc cancels until black; a long load shows a progress line after 2 s
-- [ ] Not built: the lens flying into the eye and the third-person swing out of it, the no-suit eye variants (glasses, closed helmet, mask), a bulky coat: look at how the arms sit in a coat
+- [ ] Travel from the phone in a suit, third person → the lens goes slowly on into the eye, the pupil closes over the picture, black; at the new place it comes out of the eye with the new landscape in it, round the head and back behind you, no phone in hand; does it feel smooth, is any part too fast?
+- [ ] The same without a suit, from Home (camera over the shoulder) and from the Map → the lens first swings round to the face, then into the eye; out as above
+- [ ] First person without a suit → your lids close to black and open on the new place; in a suit it goes into the eye and the lids open at the end
+- [ ] With dark glasses, a Fasnacht mask → it stops just before the face and goes black
+- [ ] Travel standing close to a wall, in a narrow street, on a steep slope, and to such places → the swing does not go through anything
+- [ ] Esc at any moment before the black, on the pad B → the lens goes back the way it came; after the black nothing happens
+- [ ] Settings, Reduce motion → plain fades
+- [ ] On a touch phone → the Cancel button is there about a second, then the lens leaves from the square view; how does that look?
+- [ ] A bulky coat: look at how the arms sit in it in the reflection
