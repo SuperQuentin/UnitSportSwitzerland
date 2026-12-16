@@ -1301,7 +1301,9 @@ public static class BuildingFootprint
                     if (extra[i].Venue == 0 && (best < 0 || new Vector2(extra[i].Position.X, extra[i].Position.Z).DistanceSquaredTo(p)
                             < new Vector2(extra[best].Position.X, extra[best].Position.Z).DistanceSquaredTo(p)))
                         best = i;
-                if (best >= 0) extra[best] = extra[best] with { Venue = vi + 1 };
+                // a venue's front is its bays round the door (MinSpan, #1292): a narrow unit's front (#2432) is a shop's, so a venue
+                // taking that door keeps it plain, its name on a board over it
+                if (best >= 0) extra[best] = extra[best] with { Venue = vi + 1, Span = extra[best].Span >= VenueFront.MinSpan ? extra[best].Span : 0f };
             }
             // what each glazed unit no venue took sells (#2261): the mapped shops first, the place's mix for the rest
             var free = Enumerable.Range(0, extra.Count).Where(i => extra[i].Venue == 0 && extra[i].Span > 0).ToList();
