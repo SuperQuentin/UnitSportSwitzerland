@@ -54,8 +54,15 @@ unchanged: the Swiss test region builds byte-identical to `main` (all 31 `.road`
 | Bike lines, their stop lines, bus lines | white (Book 18 s. 4.3) | yellow |
 | Crosswalks | ladder: the bars closed by two 15 cm transverse lines (s. 4.3.4: 10-20 cm) | yellow zebra |
 | Stop bar at a STOP | 45 cm (s. 4.2: 30-60 cm), where the Swiss paint give-way teeth | teeth |
+| Broken centre line (#2441) | none: one solid yellow line (`SolidCentre`; the user's London playtest; s. 3.4 p. 35 lists a single solid yellow among the dividing lines) | broken white |
+| Bus lane surface (#2441) | red between its lines (`BusLaneRgba` = `BusRed`, `PaintType.BusSurface`; the user, as Toronto's RapidTO and US MUTCD 11th ed. s. 3H.07, not read; Book 11 (2000) has none: a white diamond, s. 3.9 Fig. 38, and only yellow or white surfaces, s. 3.12 p. 103) | none |
+| Guide lines through a junction (#2441) | only between two lanes of one turn (`TurnGuidesOnly`; s. 3.8 "Guide Lines" p. 80: where more than one lane serves one turning movement) | every guide the junction rules draw |
+| Bike lane through a junction (#2441) | not marked, no crossride (`BikeJunctionMarks`; s. 3.9 "Bicycles" p. 89: the bike lane's line ends before the cross street) | yellow dashes, red conflict |
+| Lane-use arrows (#2441) | only turn-only lanes and odd shares: none on through, through+right in the rightmost lane, through+left in the leftmost (`ArrowsWhereUnexpected`; s. 3.12 "Symbols" p. 104: turn bays, a through lane becoming a turn lane) | every lane with moves |
 
-`PaintEmitter.Emit` and `TransitionPaint` paint the centre line from the rules; `MarkingRules.Finish` recolours the Swiss
+Book 11 is the March 2000 edition (otcca.ca/otm/book-11.pdf, read as text with `pdftotext`); page numbers are its own.
+`PaintEmitter.Emit`, `TransitionPaint` and the explicit sections (`TileRewriter.Explicit`, #2441: they painted a white centre) paint
+the centre line from the rules; `MarkingRules.Finish` recolours the Swiss
 yellow and draws ladders and stop bars once every emitter has run (`TileRewriter`, where each tile's paint is gathered).
 Readers that find zebras by `PaintType.YellowSolid` triangles (walkers, `KerbCheck`, the JSON export) still find them: the
 type says "crosswalk bar", only the colour changed. Ladder bars stay 0.5 m / 0.5 m (OTM: 0.6 / 0.6, not changed yet).
