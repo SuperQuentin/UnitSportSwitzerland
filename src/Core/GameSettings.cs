@@ -825,10 +825,12 @@ public sealed class GameSettings
     /// got under 50 ms of CPU in stalls of seconds (34 s of them on a London connect). Raised within the
     /// process's class, so a test run's below-normal class (#1411) still yields to the person at the machine.
     /// Ignored where the OS does not let a process raise its own threads (Linux without the capability).
+    /// <c>--mainthread normal</c> leaves it at normal, for an A/B against a raised client in the same minute.
     /// </summary>
     public static void RaiseMainThread()
     {
-        try { System.Threading.Thread.CurrentThread.Priority = System.Threading.ThreadPriority.AboveNormal; }
+        if (CmdArgs.Value("--mainthread", notFlag: true) == "normal") { GD.Print("[settings] main thread left at normal (--mainthread normal)"); return; }
+        try { System.Threading.Thread.CurrentThread.Priority = System.Threading.ThreadPriority.AboveNormal; GD.Print("[settings] main thread above normal"); }
         catch (Exception e) { GD.Print($"[settings] could not raise the main thread: {e.Message}"); }
     }
 
