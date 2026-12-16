@@ -39,5 +39,38 @@ public static class StreetClutterShowcase
         yield return ("Advertising pillar", () => M(ClutterKind.AdPillar, 5));
         yield return ("Utility cabinet", () => M(ClutterKind.Cabinet));
         yield return ("Post box", () => M(ClutterKind.PostBox));
+        yield return ("Bike corral (#2374)", Corral);
+    }
+
+    /// <summary>
+    /// A bike corral (#2374): a parallel kerbside bay given to bicycles, its asphalt and yellow outline (the road paint draws these in
+    /// the game, with the bike symbol) and the two racks <see cref="BikeCorrals"/> stands in it, the street toward +Z.
+    /// </summary>
+    private static Node3D Corral()
+    {
+        var roads = new UnitSport.Terrain.Format.RoadTile
+        {
+            Segments = [new UnitSport.Terrain.Format.RoadSegment { Class = UnitSport.Terrain.Format.RoadClass.Minor, Width = 6f, Points = [-20, 0, 4.2f, 20, 0, 4.2f] }],
+        };
+        roads.Parking.Add(new UnitSport.Terrain.Format.ParkingBay(0, 0, 0, Mathf.Pi / 2, UnitSport.Terrain.Format.ParkingBayKind.Bicycle,
+            UnitSport.Terrain.Format.ParkingBayFlags.Kerbside | UnitSport.Terrain.Format.ParkingBayFlags.Parallel | UnitSport.Terrain.Format.ParkingBayFlags.Blocked,
+            UnitSport.Terrain.Format.ParkingZone.White));
+        var items = new List<ClutterItem>();
+        BikeCorrals.AddTo(items, roads);
+        var g = new VillagePieces.Geo { Collision = false };
+        var asphalt = new Color(0.32f, 0.32f, 0.34f);
+        var yellow = new Color(0.95f, 0.78f, 0.1f);
+        g.Box(new Vector3(0, -0.05f, 0), new Vector3(6.5f, 0.1f, 2.6f), asphalt);
+        // the outline 0.15 m inside the bay (5.5 x 2.0 m), 0.10 m wide
+        const float hx = 2.75f - 0.15f, hz = 1.0f - 0.15f, w = 0.1f;
+        g.Box(new Vector3(0, 0.005f, -hz), new Vector3(2 * hx, 0.01f, w), yellow);
+        g.Box(new Vector3(0, 0.005f, hz), new Vector3(2 * hx, 0.01f, w), yellow);
+        g.Box(new Vector3(-hx, 0.005f, 0), new Vector3(w, 0.01f, 2 * hz), yellow);
+        g.Box(new Vector3(hx, 0.005f, 0), new Vector3(w, 0.01f, 2 * hz), yellow);
+        foreach (var it in items) StreetClutter.Emit(g, it with { Variant = it.Variant | 3 });
+        var material = UnitSport.Styles.StyleKit.Material(UnitSport.Styles.MaterialRole.Prop);
+        material.SetShaderParameter("flicker", 0f);
+        FogUniforms.Apply(material);
+        return new MeshInstance3D { Mesh = ChunkNode.ToPropMesh(new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray()), material) };
     }
 }

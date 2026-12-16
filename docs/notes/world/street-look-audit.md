@@ -1,0 +1,76 @@
+# Street look audit (street life S12, #2321)
+
+Fixed street-level spots, shot after every street-life phase so that one look can be compared with the last
+(`docs/plans/street-life.md`, epic #2250).
+
+## Rerun
+
+`tools/streetlook.sh <out_dir> [spot ...]` shoots the 17 spots:
+- Cartoon, 2027-07-15 at 11:00 and 21:30, occasion none, clear weather, `--rings 3`;
+- eye height 1.7 m, plus 4.5 m (a first floor) at three spots;
+- the player settings: 120 walkers, 35 cars, detail high, full render scale, FXAA. The guard's test profile turns
+  walkers off and the detail down, so it is overridden; `PLAYER=...` replaces it.
+
+It runs through the guard in turns of 6 spots (`GUARD_NEED_MB`, default 5000):
+- an exit of 75 (no RAM) or a first 137 (the RAM floor) requeues the spot;
+- spots with a night shot already are skipped, so rerunning into the same folder completes it;
+- `sheet-day.png` and `sheet-night.png` hold one row per place type.
+
+The spot table, with LV95 positions and yaws, is at the top of the script.
+
+Tiles: `D:/UnitSportSwitzerland/terrain_chunks` (`CHUNKS=`). Those tiles predate S4's parking bays, so there are no
+parked cars until the tiles are rebuilt.
+
+## Baseline, Dec 15 2026 (main bbe3dbf81, after #2319 and #2330)
+
+Shots: `E:/UnitSportSwitzerland/streetlook/main-bbe3dbf81/`.
+
+All 17 spots were shot with the full settings. Rows marked "old" were first seen on the earlier low-detail run (`main-43d3023ff`) and were confirmed on this one.
+
+Fix size: S = an hour or two, M = a day, L = a phase.
+
+| Spot | What's wrong | Probable system | Fix |
+|---|---|---|---|
+| all | Not one parked car on a street (only a car park at Pâquis). | The D: tiles predate S4 (`PARK` bays): rebuild the tiles. | S (rebuild) |
+| nyon-grandrue, carouge, lutry, la-oldtown, ge-oldtown | Old towns and Carouge show no shopfront, door or sign at street level, though S7 gives old towns a 95% shop share on main streets. | S7 `StreetShops`: the spots' cells, the "main street" test or the facade side; to investigate. | M |
+| jussy | A small box with a roller door and a blank white plate over it. The red sign with a white cross on the house behind is a Swiss flag (S10), which is right. | Not S7: the plate colours are a #273 play shop's sign (`BankSigns`, blue for Sport), its `Label3D` letters showing as a white block; #2386. | S |
+| ge-oldtown, ge-paquis, nyon-grandrue, carouge, lutry, la-oldtown | Long street-facing walls with no window or door, two to five storeys high (the largest "game" tell). | Fixed by #2385: no party-wall rule. They were whole blocks matched to a minor GWR record (annex, garage, works), which gave them no storeys or a garage stripe. In towns they are now read as buildings (`terrain/town-blocks`). Left: on a sloping street, a blank plinth band under the ground floor (Nyon), #2423. | M |
+| la-flon | ~~The right-hand building's ground and first floors are missing over a passage.~~ No passage (#2387): the building is closed in the data and from 1.5 m off. The eye stood 0.75 m beside the facade, and the shot camera's 1 m near plane (the spectator's) cut the wall within a metre ahead, so the next street showed through. Eye-level shots now take a player's 5 cm near plane (`ShotRunner.StreetNear`). | Shot runner, not the world. | fixed |
+| la-flon | About 300 m of one identical facade (window rhythm, colour, height) along the street. Confirmed (#2387): one building in the data, EGID 2118554, two storeys and about 210 m along the street, drawn in one style; no facade is copied. | Facades: one style per long building; no bays, breaks or colour steps (with #2385). | M |
+| cheserex, jussy, bretigny (old), iserables (old), ovronnaz-chalets (old), nyon-grandrue, ge-paquis | Grey lumpy paving covers yards, slopes and verges where grass, gravel or a narrow footway should be. Village lanes carry 2 m pavements. | RoadGen sidewalk and plaza fill, by settlement class (village: none or a verge). | M |
+| la-oldtown, lutry, carouge, ge-oldtown | Terrain rises in mounds against the facades and over the pavement edge on sloped streets. | Terrain flattening under sidewalks and building plinths (follow-up of #2271). | M |
+| lutry, nyon-gare | At night one lamp floods the whole lane or footway with a flat orange pool, too bright and too even. | S1 street lights: the light pool size and strength in narrow streets. | S |
+| ge-paquis | At night an orange blob of light lies on the road with no lamp above it. | S1 street lights or a venue's open-door light (#134); to check. | S |
+| ovronnaz (old) | A building-site container office and scaffolding at the roadside in a mountain village. | Building sites (#609) placed in a village centre. | S |
+| iserables (old) | Dozens of white dots, some glowing, float in the day sky; gone at night. | Sky, or far glows drawn by day; #2396. | S |
+| ovronnaz (old) | A thin vertical yellow streak in the sky, day and night. | A far billboard or glow; #2396. | S |
+| iserables-east (old) | A large blank grey wall or terrain cut on the left of the street. | Retaining walls or terrain cuts with no texture. | M |
+| ge-oldtown, hermance, jussy | Few things at the footway edge: no bins, bikes, planters or benches in the shot. | S6 clutter density by class (#2371 is moving it to the back edge). | S |
+
+What already reads right:
+- Café terraces (Pâquis).
+- The new walkers and the people who stay, at day and night.
+- Doors with steps and flower boxes in Hermance.
+- Lit windows at night.
+- Old-town setts and wall lamps.
+- Trolleybus wires, cycle lanes and road markings.
+- Avenue trees.
+- Chalets, fences and hedges in the villages.
+
+## Top gaps by city feel (Dec 15)
+
+1. Street-facing walls with no windows or doors.
+2. No shopfronts in old towns and Carouge.
+3. No parked cars (tile rebuild).
+4. Grey paving spilling over villages, and terrain mounds against facades.
+5. Night lamp pools flooding narrow lanes.
+
+Filed:
+- #2385: blank walls;
+- #2386: old-town shopfronts;
+- #2387: the Flon passage;
+- #2388: paving spill and terrain mounds;
+- #2389: lamp pools;
+- #2396: the sky dots and the streak.
+
+Plan rows S14-S18 are in `docs/plans/street-life.md`.

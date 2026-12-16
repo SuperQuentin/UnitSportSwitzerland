@@ -151,6 +151,7 @@ public readonly record struct LaneWidths(double SlowM, double FastM, int FastFro
 /// <param name="StopBarSetbackM">A stop bar's setback from the near edge of the road it stops for (m, #2231).</param>
 /// <param name="Timing">The rules signal plans are timed under (#2231): ambers, all-reds, walks, the left arrows.</param>
 /// <param name="Street">What stands and grows beside a street (#2242): furniture, boulevards, crossrides.</param>
+/// <param name="Speech">The language of its street writing (#2367): Switzerland by its language regions, Ontario English.</param>
 public sealed record RulesProfile(
     RulesProfileId Id,
     string Name,
@@ -167,7 +168,8 @@ public sealed record RulesProfile(
     ArmControl SideRoadControl,
     double StopBarSetbackM,
     SignalTiming Timing,
-    StreetLook Street)
+    StreetLook Street,
+    SpeechRule Speech)
 {
     // ------------------------------------------------------------------ the table: one row per profile
 
@@ -191,7 +193,8 @@ public sealed record RulesProfile(
         // the Wartelinie's 0.25 m (Bern handbook p. 41; junction-priority)
         StopBarSetbackM: 0.25,
         Timing: SignalTiming.Swiss,
-        Street: StreetLook.Swiss);
+        Street: StreetLook.Swiss,
+        Speech: SpeechRule.SwissRegions);
 
     /// <summary>
     /// Ontario (#2183): the Highway Traffic Act's rules, MUTCDC and the Ontario Traffic Manual's devices,
@@ -226,7 +229,9 @@ public sealed record RulesProfile(
         // OTM Book 12 (July 2024): SignalTiming.Ontario's sources
         Timing: SignalTiming.Ontario,
         // docs/notes/tools/ontario-street-sources.md (#2242)
-        Street: StreetLook.Ontario);
+        Street: StreetLook.Ontario,
+        // street writing in English (French-language services are signs of government offices, not shop fronts)
+        Speech: SpeechRule.Everywhere(StreetLanguage.English));
 
     /// <summary>Every profile, indexed by its <see cref="Id"/>.</summary>
     public static IReadOnlyList<RulesProfile> All { get; } = [Switzerland, Ontario];

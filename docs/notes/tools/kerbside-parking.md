@@ -65,6 +65,45 @@ runtime scatters cars.
   (not the tile's mood, not the hour: the fleet is worked out once per tile, and cars appearing as the clock turns would pop in
   sight).
 
+## Bike corrals (#2374)
+
+A kerbside bay given to bicycles: racks across it, bikes parked, no car.
+- **Where** (`TileRewriter.Corrals.cs`, `IsCorral`): only the first or last bay of a run of at least `CorralRunLeast` (3). That is
+  the bay beside a crosswalk, a stop or the strip's end, where a car would block the view anyway. It needs a draw within reach:
+  - the middle of a commercial or civic building (GWR class: shops, offices, restaurants, hotels, schools, hospitals; the stand-in
+    for S7's shops and venues and for schools) within `CorralDrawReach` (40 m);
+  - a bus or tram stop's sign within the same 40 m;
+  - a railway station within `CorralStationReach` (150 m).
+
+  How often depends on S1's settlement class at the bay (`CorralChance`): old town and city centre 0.5, city residential 0.2,
+  suburb 0.06, villages and the rest none. The draw is hashed from the bay's place (`KerbHash`, the end's own salt), so a rebuild
+  keeps it. `CorralSites` reads each tile's `SettlementMap` and drawing buildings once, in the buildings' own units (`real`, as
+  `Footprints` does), not the stage's `Plane`, which a design build may tile differently.
+- **Record**: `ParkingBayKind.Bicycle` (5), always with `ParkingBayFlags.Blocked`. A reader from before it never parks a car in the
+  bay (`Occupiable` was already false on `Blocked`), and the kind alone keeps cars out too. The order contract
+  (`KerbBaysLast`) is unchanged: a corral is a kerbside bay in its place.
+- **Paint** (SSV Art. 79 al. 4a: the "Fahrrad" symbol 5.31 reserves a field for bicycles; al. 5: such fields may be yellow,
+  fedlex SR 741.21):
+  - the bay's own white or blue lines stay;
+  - a yellow outline `CorralInset` (0.15 m) inside them, a closed `YellowSolid` polyline: not triangles, which `CutKerbBays`
+    would take for a zebra;
+  - the yellow `BikeSymbol` in the middle, along the bay's long side.
+- **Runtime** (`src/Terrain/BikeCorrals.cs`, called by `StreetClutterPlan.Plan` after the sidewalk clutter): two of S6's
+  `BikeRack`s (1-3 bikes each, hashed) are placed along the bay. A parallel bay's bikes stand across it, front wheel toward the
+  nearest street centreline; a 45° or square bay's bikes face the lane. They are drawn, collided (the server too) and cached with
+  the clutter. `KerbSlots` keeps `CorralClear` (3.3 m) round a corral, against `BayClear` 2.2 m round a car bay, so no pole or bin
+  stands at it.
+- **Off**: `TileRewriter.Options.BikeCorrals` / `DesignBuildOptions.BikeCorrals` = false gives the same bays, all cars'.
+- **Gaps**:
+  - Squares are not used as draws: no data says where one is.
+  - Neither S7's OSM shops (`shops.tsv.gz`) nor the venues are read: RoadGen does not have them, and the GWR class covers most
+    shop streets.
+  - Real tiles show corrals only after a road rebuild.
+  - A bot can't park a bike in a corral: it would need a rack slot on the server (a place, a facing, "taken"), a ride intent to
+    stop there and dismount, and the parked bike as a dormant item in that slot. Today the racks' bikes are scenery.
+- **Design example**: `tools/RoadGen/Design/examples/bike-corrals.json`, a quarter of three shop streets (a school on one), whose
+  build gives 3 corrals. A design building's optional `use` (`commercial`, `civic`, `house`; default flats) sets its GWR kind.
+
 ## What it does not do (gaps)
 
 - No driveway, garage door or hydrant data: a gate's few metres are only kept clear where `StreetPlanner`'s rays see another line.
@@ -82,6 +121,7 @@ town, each side's frontage, length and the choice.
 
 ## Checks
 
-`KerbParkingTests` (the rule on measured rooms, OSM, the cut, the zone byte, the order, the fleet's facing, the explicit design's
+`BikeCorralTests` (the record and `Occupiable`, the chance by class, run ends near shops on a design, none among flats or with
+corrals off, the racks in a bay) and `KerbParkingTests` (the rule on measured rooms, OSM, the cut, the zone byte, the order, the fleet's facing, the explicit design's
 bays in its strips, a rule-made residential street of houses, houses at the kerb leaving no room); `--format-check` (PARK);
 `RoadGen --design-check tools/RoadGen/Design/examples/explicit-sections.json` (rebuilds equal to full builds).

@@ -97,6 +97,30 @@ public partial class ShotRunner : Node
 
     private readonly Camera3D _camera;
 
+    /// <summary>
+    /// An eye-level street shot's near plane (#2387): a player's camera's, Godot's default. The spectator's 1 m cut the wall
+    /// beside an eye 0.75 m off a facade out of the picture, and the next street showed through the building (the audit's
+    /// "Flon passage"). A "g" line up to <see cref="StreetNearUpTo"/> m over the ground takes it; a higher one, or a line
+    /// with no "g", the camera's own back.
+    /// </summary>
+    private const float StreetNear = 0.05f, StreetNearUpTo = 10f;
+    private float _streetBase = float.NaN;
+
+    private void StreetNearFor(Shot shot)
+    {
+        bool street = shot.AboveGround is { } above && above <= StreetNearUpTo;
+        if (street && float.IsNaN(_streetBase))
+        {
+            _streetBase = _camera.Near;
+            _camera.Near = StreetNear;
+        }
+        else if (!street && !float.IsNaN(_streetBase))
+        {
+            _camera.Near = _streetBase;
+            _streetBase = float.NaN;
+        }
+    }
+
     /// <summary>The near plane inside, m, and the camera's own, given back on the way out.</summary>
     private const float InsideNear = 0.05f;
     private float _outsideNear = 1f;
@@ -237,6 +261,7 @@ public partial class ShotRunner : Node
     private void Aim(Shot shot)
     {
         if (!shot.Local && _plan != null) LeaveInterior();
+        if (!shot.Local) StreetNearFor(shot);
         bool glide = IsGlide(shot);
         if (glide) (_glideFrom, _glideFromPitch, _glideFromYaw, _glideFromAbove) = (_lastPos, _lastPitch, _lastYaw, _lastAbove);
         (_lastPos, _lastPitch, _lastYaw) = (shot.Position, shot.PitchDeg, shot.YawDeg);

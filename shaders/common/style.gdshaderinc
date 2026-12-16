@@ -53,8 +53,16 @@ void light() {
     // turns into hatching: near the terminator, N.L alone shades it. Only the sun: a lamp's
     // ATTENUATION is its range and cone too, and ground far beyond a lamp's reach sees it edge-on,
     // so skipping it there lit the whole district with a concert's stage lights (#885).
+    // With the sun low (#2336) the ground itself is nearly edge-on: that fade took every shadow off it below ~6°, and
+    // golden hour lost its long shadows. Below 20° the fade narrows toward the terminator (the same at 20° and above).
+    float fade_from = 0.1, fade_to = 0.35;
+#ifdef COMMON_WORLD
+    float high = smoothstep(0.10, 0.34, world_sun_dir.y);   // the sun 6° .. 20° up
+    fade_from = mix(0.015, 0.1, high);
+    fade_to = mix(0.05, 0.35, high);
+#endif
     float shadow = LIGHT_IS_DIRECTIONAL
-        ? mix(1.0, smoothstep(0.3, 0.6, ATTENUATION), smoothstep(0.1, 0.35, ndl))
+        ? mix(1.0, smoothstep(0.3, 0.6, ATTENUATION), smoothstep(fade_from, fade_to, ndl))
         : ATTENUATION;
     float lit = smoothstep(0.0, toon_edge, ndl) * shadow;
     DIFFUSE_LIGHT += lit * LIGHT_COLOR / PI;

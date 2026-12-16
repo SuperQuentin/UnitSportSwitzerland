@@ -278,6 +278,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         _rails?.Shift(shift, _origin.Frame, pass);
         ShiftModes(shift, pass);
         ShiftBusWays(shift, pass);
+        _wayShifts++;
         foreach (var v in _cars.Concat(_trains).Concat(_buses))
         {
             // a vehicle may still be on an edge of an older graph
@@ -1030,7 +1031,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (car.Overlap > OverlapFails && OverlapLongest <= OverlapFails)
         {
             var (oe, on) = _origin.ToLv95(car.Head);
-            string Who(Vehicle v) => $"lane {v.Lane:F1}/{v.LaneWanted:F1} idx {v.LaneIndex} strip {v.Strip} turn {v.Turn} red {v.AtRed} q {v.Queued} edge {v.Route.Edge.GetHashCode() % 10000} {(v.Route.Forward ? "f" : "b")} arc {v.Route.Arc:F1}{(v.Route.Edge.Path is not null ? " path" : "")}{(v.Route.Edge.Transition is not null ? " trans" : "")} habit {v.Habit % 1000}";
+            string Who(Vehicle v) => $"lane {v.Lane:F1}/{v.LaneWanted:F1} idx {v.LaneIndex} strip {v.Strip} turn {v.Turn} red {v.AtRed} q {v.Queued} gap {(v.GapWaiting ? "wait" : v.GapHeld ? "held" : "-")} dark {v.DarkArrow} room {v.RoomHeld} toline {(v.ToLine < float.MaxValue ? v.ToLine : -999):F1} edge {v.Route.Edge.GetHashCode() % 10000} {(v.Route.Forward ? "f" : "b")} arc {v.Route.Arc:F1}{(v.Route.Edge.Path is not null ? " path" : "")}{(v.Route.Edge.Transition is not null ? " trans" : "")} habit {v.Habit % 1000}";
             var w = car.OverlapWith;
             GD.Print($"[traffic] two cars body on body for {OverlapFails:F0} s at {oe:F0},{on:F0}: A {Who(car)}; B {(w is null ? "-" : Who(w))}; d along {(w is null ? 0 : (w.Head - car.Head).Dot(dir)):F2} across {(w is null ? 0 : (w.Head - car.Head).Dot(rightOf)):F2}");
         }
@@ -1311,6 +1312,19 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         float lane = car.Lane;
         car.Place(e => Keep(car, e, car.Route.Forward) + pull + lane);
         if (RecordBusLanes) BusLaneSample(car, pull + lane, dt);
+        // (#2299) a body put down further from where it was than it drove: onto a car it never saw coming
+        if (!first && MathX.Flat(car.Head - before).Length() - car.Speed * dt is var jump && jump > BodyJump)
+        {
+            BodyJumps++;
+            if (BodyJumps <= 12)
+            {
+                var (je, jn) = _origin.ToLv95(car.Head);
+                var d = MathX.Flat(car.Head - before);
+                GD.Print($"[traffic] body jump {jump:F2} m at {je:F0},{jn:F0}: v {car.Speed:F1} along {d.Dot(car.Route.At(0).Dir):F2} across {d.Dot(new Vector3(-car.Route.At(0).Dir.Z, 0f, car.Route.At(0).Dir.X)):F2}; "
+                    + $"edge {legEdge.GetHashCode() % 10000}{(legEdge.Path is not null ? " path" : "")}{(legEdge.Transition is not null ? " trans" : "")} -> {car.Route.Edge.GetHashCode() % 10000}{(car.Route.Edge.Path is not null ? " path" : "")}{(car.Route.Edge.Transition is not null ? " trans" : "")} "
+                    + $"arc {car.Route.Arc:F1}; lane {lane:F2}/{car.LaneWanted:F2} keep {Keep(car, car.Route.Edge, car.Route.Forward):F2} strip {car.Strip} habit {car.Habit % 1000}");
+            }
+        }
         car.Vel = dt > 0f ? MathX.Flat(car.Head - before) / dt : Vector3.Zero;
         if (first && car.FromEndpoint) CheckStart(car);
         // where its lane takes it, 0.5 s apart at this speed: a racer reads it to see it coming out of a side road
@@ -1747,7 +1761,11 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         float stopAt = toLine - 0.5f - CarFront - (car.LaneIndex >= 0 ? Mathf.Max(0f, approach.Lanes[car.LaneIndex].StopBehind) : 0f);
         // (#2228) a turn arrow gone dark: the turn goes on its approach's green, permissive, yielding to what crosses it (OTM Book 12's
         // protected-permissive left; #2246's shared right arrow the same)
-        car.DarkArrow = aspect == SignalAspect.Off && site.Plan.Groups[car.Group].Kind is SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow;
+        // (#2313) read at its line: one that went in on the arrow's green or amber stays protected and clears the junction when the arrow
+        // goes dark behind it; read inside, it gave way mid-turn to the oncoming through cars, which stopped behind it in their band,
+        // and each waited for the other (J8's leading dual left: 116 s body on body)
+        bool dark = aspect == SignalAspect.Off && site.Plan.Groups[car.Group].Kind is SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow;
+        car.DarkArrow = dark && (toLine > 0f || car.DarkArrow);
         // (#2228: Ontario's flashing green, an advance green, is a go: HTA s. 144(12))
         if (aspect is SignalAspect.Green or SignalAspect.FlashingGreen or SignalAspect.FlashingAmber or SignalAspect.Off)
         {
@@ -2155,6 +2173,13 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         return true;
     }
     public int MultiLaneJumps { get; private set; }
+
+    /// <summary>
+    /// Cars whose body was put down more than <see cref="BodyJump"/> m further than they drove in a tick (#2299: one at a transition's
+    /// start stood inside the car ahead the moment after): counted, the first logged.
+    /// </summary>
+    public int BodyJumps { get; private set; }
+    private const float BodyJump = 1f;
 
     /// <summary>
     /// Of the paths side by side to one exit with one move (<paramref name="same"/>), the one a car takes (#1134, LaneChoice.Pick): the
@@ -3312,6 +3337,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public int FromId;
         /// <summary>The destination a generated car is on its way to (#971), 0 none.</summary>
         public int ToId;
+        /// <summary>Its way ahead as the debug drawing last sampled it (#2436), while Vehicle paths are on.</summary>
+        public WayDrawing? Way;
         /// <summary>A fed car's move at one approach (#854, <c>--feed-turns</c>): the path it takes there; none, as the traffic picks.</summary>
         public (LaneApproach At, SignalMoves Move)? Wants;
         /// <summary>Placed on its lane at its first step.</summary>
