@@ -2025,3 +2025,10 @@ London's leaves rebuilt from `--cube-network` with #2438, Cartoon, `--date 2027-
 In a window on the test region (`--frame flat --chunks <region> --origin 2912500,1319300`), Vehicle paths on:
 - [ ] The parclo's motorway exits and entrances → exiting cars move into the added lane before the ramp, entering cars run on in it and move left before it closes; no path cutting across the gore
 - [ ] The Perly A1 branch bridge (`--origin 2910650,1317300`) → the right lane's edge line closes in over ~95 m, cars leave it before it ends, the one-lane road goes on in line
+
+## London, Ontario's dual carriageways as one road with a median (PR [#2443](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2443), [#2439](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2439))
+
+The London store republished after #2443, Cartoon, `--date 2027-07-15 --time 13`.
+- [ ] Drive Wonderland Road through Southdale, Oxford and Sarnia both ways: one junction each, the median a kerbed island you cannot drive through, traffic keeping to its own side and turning left from the pockets.
+- [ ] Walk across a merged arm: one crosswalk per arm, the median's kerb no wall to step over.
+- [ ] Ride a bike along Upper Queen Street or Pond Mills Road: painted bike lanes; elsewhere no bike path that OSM does not map.
