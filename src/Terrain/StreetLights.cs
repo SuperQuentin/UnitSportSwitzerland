@@ -582,11 +582,22 @@ public static class StreetLights
         };
     }
 
+    /// <summary>A cobra head's lit lens and pool on the Ontario furniture pole that carries it (the viewer).</summary>
+    private static Node3D Cobra(StreetLightPiece piece)
+    {
+        var root = new Node3D { Name = piece.ToString() };
+        root.AddChild(OntarioFurniture.PlacedNode(piece == StreetLightPiece.CobraDavit ? OntarioPiece.WoodPoleLight : OntarioPiece.LightSingle));
+        root.AddChild(Node(piece));
+        return root;
+    }
+
     [Showcase("World", "Street lights")]
     public static IEnumerable<(string Name, Func<Node3D> Make)> Showcase()
     {
         foreach (var piece in Enum.GetValues<StreetLightPiece>())
-            if (piece != StreetLightPiece.OldTownCable) yield return (piece.ToString(), () => Node(piece));
+            if (piece is StreetLightPiece.CobraDavit or StreetLightPiece.CobraSteel)
+                yield return (piece.ToString(), () => Cobra(piece));   // the lens and pool on their Ontario pole
+            else if (piece != StreetLightPiece.OldTownCable) yield return (piece.ToString(), () => Node(piece));
         yield return ("OldTownCable (8 m lane)", () => Node(StreetLightPiece.OldTownCable, 8f));
         yield return ("OldTownCable (14 m street)", () => Node(StreetLightPiece.OldTownCable, 14f));
         // a lane between two walls: two brackets staggered and a cable across

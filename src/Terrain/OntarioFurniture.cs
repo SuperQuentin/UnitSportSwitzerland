@@ -208,6 +208,14 @@ public static class OntarioFurniture
         return node;
     }
 
+    /// <summary>A piece as placed in the world, its cobra lens left out (the viewer's lit cobra lights, #2470); not cached.</summary>
+    public static MeshInstance3D PlacedNode(OntarioPiece piece)
+    {
+        var node = new MeshInstance3D { Name = piece.ToString(), Mesh = StopFurniture.Build(Placed[(int)piece]) };
+        StopFurniture.Paint(node);
+        return node;
+    }
+
     private static Part[] Build(OntarioPiece piece)
     {
         var p = new List<Part>();
