@@ -163,7 +163,7 @@ range state, no use of the layout).
 - **Mapped walls** (`tlm_bauten_mauer`) cross open lanes at a handful of rows: 5 have `walls` set (Petit-Lancy St-Georges's three are among them). `RangeClearing.WallZones` is the open lanes' ground of those rows, and
   `StadiumClip.Walls` / `StadiumLeaves.Clip` cut the walls there as the road data is decoded, so drawing, collision and server agree. The cut keeps the segments' numbers (a first piece stays in
   place, others go to the end).
-- **Fields**: crops stood in the lanes (Lausanne Vernand, found by the rays below): `FarmField` gives `FieldTile.Build` the ranges' ground (`RangeClearing.In`), no cell there belongs to a field, on every peer.
+- **Fields**: crops stood in the lanes (Lausanne Vernand, found by the rays below): `FarmField` gives `FieldTile.Build` the ranges' ground (`RangeClearing.In`), no cell there or within 8.5 m belongs to a field (a field is drawn into the cells beside its own too), on every peer.
 - **Numbers** (2,202 resolved rows, all lanes; a lane has a firing point when there is a pad for it; the swissTLM3D 2026 tiles):
 
   | | 100 m+ (1,033 rows) | 45-99 m (679) | up to 44 m (490) |
@@ -197,6 +197,7 @@ range state, no use of the layout).
   sends a physics ray there and back (a house is solid from outside only) and the same line against every drawn triangle (mapped walls and crops have no collision); nothing may stand before
   the card, the card must be met, and no house may stand in the room over the pad. A place whose ground is over 4 m off the table fails: there the earth leaves are generated.
   `all`: every other range with real ground from end to end. Headless draws no fields: run it in a window for those. With a folder it takes the pictures.
+  Last run (`all`, in a window): 18 places, 258 lanes, all clear, 300 to 25 m. It tests the centre of the face: at Petit-Lancy a rise hides the foot of the cards of 300 m lanes 7-12.
   The earth leaves are real only in parts of LV95 2493819/1107755 to 2588316/1163350 (Bernex, Biere, Chexbres, Villeneuve and St-Maurice are not).
 - **Server lacks**: the layout, any collision for the butts or aprons, range state, a lane assignment, and a bot path.
 

@@ -332,6 +332,7 @@ public partial class RangeRayCheck : Node3D
         foreach (var n in GetTree().Root.FindChildren("*", "CanvasLayer", true, false)) ((CanvasLayer)n).Visible = false;
         _camera.Current = true;
         _camera.Fov = fov;
+        _camera.Near = 0.05f;   // prone, the pad is 0.35 m below the eye: the default cuts through it
         var (eye, look) = pose();
         _camera.GlobalTransform = new Transform3D(Basis.LookingAt(look - eye, Vector3.Up), eye);
         _since += delta;
