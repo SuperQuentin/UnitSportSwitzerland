@@ -52,14 +52,14 @@ public static partial class OsmRoads
     /// <summary>What <see cref="MergeDualCarriageways"/> did, for the report.</summary>
     public sealed class DualStats
     {
-        public int Candidates, Paired, Roads, KeptParts, RemovedParts, Moved, Collapsed, Dropped, LeftPartial, LeftOdd, BusLanes, Restrictions, SkippedLinks;
+        public int Candidates, Paired, Roads, KeptParts, RemovedParts, Moved, Collapsed, Crossings, Dropped, LeftPartial, LeftOdd, BusLanes, Restrictions, SkippedLinks;
         public double Km;
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
             $"  dual carriageways (#2439): {Candidates:N0} one-way candidates, {Paired:N0} paired; {Roads:N0} roads with a median merged from "
             + $"{KeptParts:N0} kept and {RemovedParts:N0} removed parts ({Km:F1} km); left divided: {LeftPartial:N0} roads with a partner only partly beside, "
             + $"{LeftOdd:N0} with no two sides, {SkippedLinks:N0} links along a carriageway skipped (one carriageway on both sides), {BusLanes:N0} carriageways with a bus lane; crossing roads' nodes moved onto the middle {Moved:N0}, "
-            + $"runs across a median made one point {Collapsed:N0}, ways left with no length dropped {Dropped:N0}, restrictions on a removed way {Restrictions:N0}\n");
+            + $"runs across a median made one point {Collapsed:N0}, crossings of two merged roads made one point {Crossings:N0}, ways left with no length dropped {Dropped:N0}, restrictions on a removed way {Restrictions:N0}\n");
     }
 
     /// <summary>A one-way that may be one carriageway of a dual carriageway: an ordinary car way, no ring, link, ramp, motorway or expressway.</summary>
@@ -327,6 +327,8 @@ public static partial class OsmRoads
         var nodeMap = new Dictionary<long, (double E, double N)>();
         var removed = new HashSet<Part>(ReferenceEqualityComparer.Instance);
         var merged = new HashSet<Part>(ReferenceEqualityComparer.Instance);
+        var roadOf = new Dictionary<Part, int>(ReferenceEqualityComparer.Instance);   // which merged road a kept part is (#2472)
+        var placedOf = new List<Dictionary<long, (double E, double N)>>();   // where each merged road put every node of its two sides
         foreach (var comp in components.OrderBy(g => g.Min(i => cand[i].Id)))
         {
             if (partial.Contains(comp.Key)) { stats.LeftPartial++; continue; }
@@ -340,9 +342,11 @@ public static partial class OsmRoads
             var other = members.Where(i => side[i] != keep).Select(i => cand[i]).ToList();
             foreach (var p in kept.Concat(other)) p.Kerb = KerbOf(p);   // before the drawings turn with their traffic
             foreach (var p in kept.Concat(other)) WithTraffic(p);
-            MergeRoad(region, kept, other, nodeMap, stats);
+            var placed = new Dictionary<long, (double E, double N)>();
+            MergeRoad(region, kept, other, nodeMap, stats, placed);
+            placedOf.Add(placed);
             foreach (var p in other) removed.Add(p);
-            foreach (var p in kept) merged.Add(p);
+            foreach (var p in kept) { merged.Add(p); roadOf[p] = stats.Roads; }
             stats.Roads++;
             stats.KeptParts += kept.Count;
             stats.RemovedParts += other.Count;
@@ -350,6 +354,9 @@ public static partial class OsmRoads
         }
         if (removed.Count == 0) return;
         region.Roads.RemoveAll(removed.Contains);
+
+        // 2b. two merged roads crossing (#2472): the nodes they share, one point where their middles cross
+        CrossMergedRoads(region, region.Roads.Where(merged.Contains).ToList(), roadOf, placedOf, nodeMap, stats);
 
         // 3. the crossing roads: their nodes on either carriageway onto the middle, a run of them (across the median) one point
         foreach (var p in region.Roads)
@@ -470,7 +477,8 @@ public static partial class OsmRoads
     /// read along it, the kept ways made two-way with their explicit sections' widths. <paramref name="nodeMap"/> learns where every node
     /// of both sides went.
     /// </summary>
-    private static void MergeRoad(Region region, List<Part> kept, List<Part> other, Dictionary<long, (double E, double N)> nodeMap, DualStats stats)
+    private static void MergeRoad(Region region, List<Part> kept, List<Part> other, Dictionary<long, (double E, double N)> nodeMap, DualStats stats,
+        Dictionary<long, (double E, double N)> placed)
     {
         var otherSegs = Segments(other);
         var keptSegs = Segments(kept);
@@ -485,6 +493,7 @@ public static partial class OsmRoads
                 var q = Nearest(otherSegs, p.E[i], p.N[i]);
                 (e[i], n[i]) = q.D <= PairMaxM * 1.5 ? ((p.E[i] + q.E) / 2, (p.N[i] + q.N) / 2) : (p.E[i], p.N[i]);
                 nodeMap.TryAdd(p.Refs[i], (e[i], n[i]));
+                placed[p.Refs[i]] = (e[i], n[i]);
             }
             mids[k] = (e, n);
         }
@@ -502,6 +511,7 @@ public static partial class OsmRoads
                 else if (s > total - EndAliasM) (pe, pn) = (me[^1], mn[^1]);
                 else inserts[a.Part].Add((s, pe, pn, o.Refs[j]));
                 nodeMap.TryAdd(o.Refs[j], (pe, pn));
+                placed[o.Refs[j]] = (pe, pn);
             }
 
         for (int k = 0; k < kept.Count; k++)
@@ -526,12 +536,12 @@ public static partial class OsmRoads
                 var x = points[i];
                 if (e.Count > 0 && Math.Sqrt(Sq(x.E - e[^1]) + Sq(x.N - n[^1])) < (x.Own ? 1e-3 : VertexAliasM))
                 {
-                    nodeMap[x.Id] = (e[^1], n[^1]);   // the same place as the point before
+                    nodeMap[x.Id] = placed[x.Id] = (e[^1], n[^1]);   // the same place as the point before
                     continue;
                 }
                 if (!x.Own && i + 1 < points.Count && points[i + 1].Own && Math.Sqrt(Sq(x.E - points[i + 1].E) + Sq(x.N - points[i + 1].N)) < VertexAliasM)
                 {
-                    nodeMap[x.Id] = (points[i + 1].E, points[i + 1].N);
+                    nodeMap[x.Id] = placed[x.Id] = (points[i + 1].E, points[i + 1].N);
                     continue;
                 }
                 e.Add(x.E); n.Add(x.N); ids.Add(x.Id);
@@ -569,5 +579,142 @@ public static partial class OsmRoads
             p.Width = x0.CarriagewayWidth;
             p.Attr = p.Attr with { OneWay = 0, WidthCm = (ushort)Math.Round(x0.CarriagewayWidth * 100) };
         }
+    }
+
+    /// <summary>Nodes two merged roads share this near one another are one crossing of the two.</summary>
+    private const double CrossingClusterM = 2 * PairMaxM;
+
+    /// <summary>
+    /// Two merged roads crossing (#2472). Each crossing of two dual carriageways is four nodes, one per pair of carriageways, and each
+    /// road's merge put them on its own middle: the two roads kept the nodes' ids, each at its own places (two points ~12 m apart on
+    /// each road), and crossed between them with no node in common, so RoadGen built the junction from four short pieces and their
+    /// arms' heights did not meet its cap. Here the nodes each pair of merged roads shares, near one another, go to the one point where
+    /// the two middles cross (the middle of their places where they do not), under the least of their ids (a node of the other side put
+    /// on a kept point counts as on that road: <paramref name="placedOf"/>); on every merged way through
+    /// them the run from the first to the last becomes that point (a way left with no length goes, as after step 3), and its spans follow
+    /// its new drawing. Step 3 then moves an unmerged way's nodes there through <paramref name="nodeMap"/>.
+    /// </summary>
+    private static void CrossMergedRoads(Region region, List<Part> merged, Dictionary<Part, int> roadOf,
+        List<Dictionary<long, (double E, double N)>> placedOf, Dictionary<long, (double E, double N)> nodeMap, DualStats stats)
+    {
+        // where each node lies on each merged road: on its drawing, or put on a point of it (the other side's)
+        var at = new Dictionary<long, List<(int Road, double E, double N)>>();
+        for (int r = 0; r < placedOf.Count; r++)
+            foreach (var (id, q) in placedOf[r])
+            {
+                if (!at.TryGetValue(id, out var l)) at[id] = l = new();
+                l.Add((r, q.E, q.N));
+            }
+        var byPair = new SortedDictionary<(int A, int B), List<long>>();
+        foreach (var (id, l) in at)
+            for (int a = 0; a < l.Count; a++)
+                for (int b = a + 1; b < l.Count; b++)
+                {
+                    var key = l[a].Road < l[b].Road ? (l[a].Road, l[b].Road) : (l[b].Road, l[a].Road);
+                    if (!byPair.TryGetValue(key, out var ids)) byPair[key] = ids = new();
+                    ids.Add(id);
+                }
+        if (byPair.Count == 0) return;
+
+        var place = new Dictionary<long, (double E, double N)>();
+        var canon = new Dictionary<long, long>();
+        foreach (var ((ra, rb), ids) in byPair)
+        {
+            ids.Sort();
+            var roadA = merged.Where(p => roadOf[p] == ra).ToList();
+            var roadB = merged.Where(p => roadOf[p] == rb).ToList();
+            (double E, double N) On(long id, int road) { var x = at[id].First(q => q.Road == road); return (x.E, x.N); }
+            // the shared nodes, clustered by their places on the first road
+            var left = new List<long>(ids);
+            while (left.Count > 0)
+            {
+                var cluster = new List<long> { left[0] };
+                left.RemoveAt(0);
+                for (bool grew = true; grew;)
+                {
+                    grew = false;
+                    for (int i = left.Count - 1; i >= 0; i--)
+                    {
+                        var (e, n) = On(left[i], ra);
+                        if (!cluster.Exists(c => { var (ce, cn) = On(c, ra); return Sq(ce - e) + Sq(cn - n) <= Sq(CrossingClusterM); })) continue;
+                        cluster.Add(left[i]);
+                        left.RemoveAt(i);
+                        grew = true;
+                    }
+                }
+                if (cluster.Exists(place.ContainsKey)) continue;   // a node three merged roads share: the first pair's crossing holds
+                double me = 0, mn = 0;
+                foreach (var c in cluster) { var (ae, an) = On(c, ra); var (be, bn) = On(c, rb); me += ae + be; mn += an + bn; }
+                (me, mn) = (me / (2 * cluster.Count), mn / (2 * cluster.Count));
+                var point = Crossing(roadA, roadB, me, mn) ?? (me, mn);
+                long first = cluster.Min();
+                foreach (var c in cluster) { place[c] = point; canon[c] = first; }
+                stats.Crossings++;
+            }
+        }
+        if (place.Count == 0) return;
+
+        foreach (var p in merged)
+        {
+            if (!p.Refs.Any(place.ContainsKey)) continue;
+            var (oe, on) = (p.E, p.N);
+            var e = new List<double>();
+            var n = new List<double>();
+            var refs = new List<long>();
+            for (int i = 0; i < p.Refs.Length;)
+            {
+                if (!place.TryGetValue(p.Refs[i], out var q)) { e.Add(p.E[i]); n.Add(p.N[i]); refs.Add(p.Refs[i]); i++; continue; }
+                long c = canon[p.Refs[i]];
+                int last = i;
+                for (int j = i + 1; j < p.Refs.Length; j++)
+                    if (canon.TryGetValue(p.Refs[j], out var cj) && cj == c) last = j;
+                for (int j = i; j <= last; j++) nodeMap[p.Refs[j]] = q;   // the run's other points (a signal, a crossing) go with it
+                e.Add(q.E); n.Add(q.N); refs.Add(c);
+                i = last + 1;
+            }
+            SetPlan(region, p, e.ToArray(), n.ToArray(), refs.ToArray());
+            if (p.Merged is { } spans)
+                p.Merged = spans.Select(s => s with { From = Remap(oe, on, s.From, p), To = Remap(oe, on, s.To, p) }).Where(s => s.To - s.From > 1e-3).ToList();
+        }
+        foreach (var (id, q) in place) nodeMap[id] = q;
+    }
+
+    /// <summary>Metres <paramref name="s"/> along an old drawing (<paramref name="oe"/>, <paramref name="on"/>), as metres along <paramref name="p"/>'s new one.</summary>
+    private static double Remap(double[] oe, double[] on, double s, Part p)
+    {
+        double along = 0;
+        for (int i = 0; i + 1 < oe.Length; i++)
+        {
+            double len = Math.Sqrt(Sq(oe[i + 1] - oe[i]) + Sq(on[i + 1] - on[i]));
+            if (along + len >= s || i + 2 == oe.Length)
+            {
+                double t = len > 1e-9 ? Math.Clamp((s - along) / len, 0, 1) : 0;
+                return Project(p.E, p.N, oe[i] + t * (oe[i + 1] - oe[i]), on[i] + t * (on[i + 1] - on[i])).S;
+            }
+            along += len;
+        }
+        return 0;
+    }
+
+    /// <summary>Where a way of <paramref name="a"/> crosses a way of <paramref name="b"/> nearest (e, n), within <see cref="CrossingClusterM"/>.</summary>
+    private static (double E, double N)? Crossing(List<Part> a, List<Part> b, double e, double n)
+    {
+        (double E, double N)? best = null;
+        double bestD = Sq(CrossingClusterM);
+        foreach (var p in a)
+            for (int i = 0; i + 1 < p.E.Length; i++)
+                foreach (var q in b)
+                    for (int j = 0; j + 1 < q.E.Length; j++)
+                    {
+                        double rx = p.E[i + 1] - p.E[i], ry = p.N[i + 1] - p.N[i], sx = q.E[j + 1] - q.E[j], sy = q.N[j + 1] - q.N[j];
+                        double den = rx * sy - ry * sx;
+                        if (Math.Abs(den) < 1e-9) continue;
+                        double qx = q.E[j] - p.E[i], qy = q.N[j] - p.N[i];
+                        double t = (qx * sy - qy * sx) / den, u = (qx * ry - qy * rx) / den;
+                        if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+                        double x = p.E[i] + t * rx, y = p.N[i] + t * ry, d = Sq(x - e) + Sq(y - n);
+                        if (d < bestD) (bestD, best) = (d, (x, y));
+                    }
+        return best;
     }
 }
