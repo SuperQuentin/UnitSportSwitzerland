@@ -7,6 +7,16 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Relief driver errands, trains (PR [#2449](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2449), [#2394](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2394))
+
+In a window on a server with the train lines (or offline with `--transit-dir` T1's lines), Lausanne (`--at 2537950,1152050 --date 2027-07-15 --time 12 --occasion none`):
+- [ ] Talk to the station master (E / pad Y / a VR hand) → beside the daily cards, "Relief driver: the <line> to <destination>", "The <line> to <destination> leaves in N min" (4-15, no clock time), the platform and track named, "Up to CHF ..." on the card
+- [ ] Take it → stamped; the tracker points to the platform; the train no longer comes in as an AI train
+- [ ] Put a train on the platform's track, stand in the cab → the HUD offers the held trip first; Z, the pad's D-pad up and the VR desk's service poke each take it
+- [ ] Drive it to the card's stop (the doors at each stop) → the trip ends there, the sheet shows, "Relief driver: N / 100, CHF ..." and +3 reputation in VD
+- [ ] Take another card and do not drive it → about 90 s after the departure: "a substitute drives it. The card lapsed.", no pay, the AI train runs again
+- [ ] On the full-map server, a station outside the Lemanic region (Zurich HB, Bern) → its station master offers relief cards on the real lines there
+
 ## Story runtime: the next point and co-op (PR [#2453](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2453), [#2445](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2445))
 
 In a window, Cartoon, `--date 2027-07-15 --occasion none`, the test chain (`--world fixture --chunks fixture:flat --story-test`, offline or a server with the same flags):
