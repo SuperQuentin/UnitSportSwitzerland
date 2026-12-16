@@ -5,11 +5,26 @@
 # clock, A leaves the rematch and the opener role passes to B, C closes its own match and joins B's, B's process is killed and the role passes to
 # C. Then a server WITHOUT --paintmatch refuses /paint (the mode is off by default).
 #   GODOT=<exe> [PORT=] tools/paintcheck.sh      output in test_output/paintcheck_*.log
+#   SHOTS=1 tools/paintcheck.sh   only the Activities tab's pictures (one windowed client): test_output/paint_lobby/*.png
 . "$(dirname "$0")/lib/twoclient.sh" paintcheck
 PORT=${PORT:-7996}
 WORLD="--world fixture --chunks fixture:flat --traffic 0"
 CLIENT="--systems network,physics,ui"
 S="$OUT/paintcheck_server.log"
+
+if [ -n "${SHOTS:-}" ]; then
+  mkdir -p "$OUT/paint_lobby"
+  tc_server 300 120 "$S" --server --port $PORT $WORLD --systems network --paintmatch --paintmin 2
+  tc_client 240 "$OUT/paintcheck_T.log" --connect 127.0.0.1:$PORT --name PaintT $WORLD $CLIENT --paintnet t &
+  T=$!
+  tc_client 240 "$OUT/paintcheck_S.log" --windowed --connect 127.0.0.1:$PORT --name PaintS --resolution 1280x720 $WORLD --systems network,physics,ui --paintnet s &
+  SC=$!
+  wait $T $SC
+  tc_stop
+  grep -ah "\[paintnet" "$OUT/paintcheck_S.log" "$OUT/paintcheck_T.log" | grep -v " say \| heard "
+  if tc_ok 2 "$OUT/paintcheck_S.log" "$OUT/paintcheck_T.log"; then echo "[paintcheck] RESULT: ok (pictures in $OUT/paint_lobby)"; exit 0; fi
+  echo "[paintcheck] RESULT: FAILED"; exit 1
+fi
 
 # 1. off by default
 tc_server 200 120 "$OUT/paintcheck_off_server.log" --server --port $((PORT + 1)) $WORLD --systems network

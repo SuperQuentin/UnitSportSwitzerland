@@ -6,12 +6,12 @@ using UnitSport.Net;
 namespace UnitSport.PaintArena;
 
 /// <summary>
-/// <c>--paintnet a|b|c|o</c> with <c>--connect</c> (driven by <c>tools/paintcheck.sh</c>, #2408 phase 2 step 9): the paint arena's lobby on three
+/// <c>--paintnet a|b|c|o|s|t</c> with <c>--connect</c> (driven by <c>tools/paintcheck.sh</c>, #2408 phase 2 step 9): the paint arena's lobby on three
 /// clients, every assertion about what reached the REMOTE peer. A opens a match and B accepts the invite; B changes team and A sees it; B's forged
 /// start (it is not the opener) is refused; C opens a second match at the same time and floods requests, which the server drops; A starts, and A
 /// and B are told every phase (checked against the stamps they carry); after the rematch A leaves and the opener role passes to B; C closes its own
 /// match and joins B's; B's process is killed outright and the role passes to C. Role <c>o</c> is a server without <c>--paintmatch</c>: the
-/// match is refused.
+/// match is refused. Roles <c>s</c> (windowed) and <c>t</c> take the Activities tab's pictures in <c>test_output/paint_lobby/</c>.
 /// </summary>
 public partial class PaintNetProbe : ChatProbe
 {
@@ -33,6 +33,8 @@ public partial class PaintNetProbe : ChatProbe
         Pm.StateChanged += OnState;
         await Until(() => Me!.Down == 0 && !Me.KnockedOut, 30);
         if (_role == "O") await Off();
+        else if (_role == "S") await Pictures();
+        else if (_role == "T") await Partner();
         else
         {
             Say("ready");
@@ -175,5 +177,65 @@ public partial class PaintNetProbe : ChatProbe
         Expect(await Until(() => S is { PresentCount: 1 } s && s.Opener == Pm.Me, 90), "the server dropped B and the opener role passed to C");
         Command("/paint leave");
         Expect(await Until(() => S == null && Pm.Games.Count == 0, 20), "C left and the empty lobby closed");
+    }
+
+    // ---- the Activities tab's pictures (SHOTS=1 tools/paintcheck.sh) ----------------------------------------------------
+
+    private bool HasText(string part) => Texts(GetTree().Root).Any(t => t.Contains(part));
+
+    private static IEnumerable<string> Texts(Node n)
+    {
+        if (n is Label l) yield return l.Text;
+        else if (n is Button b) yield return b.Text;
+        foreach (var c in n.GetChildren())
+            foreach (var t in Texts(c)) yield return t;
+    }
+
+    private async Task Frames(int n)
+    {
+        for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
+
+    private async Task Picture(string name, string waitFor)
+    {
+        Expect(await Until(() => HasText(waitFor), 30), $"the tab shows '{waitFor}'");
+        await Frames(8);
+        string dir = ProjectSettings.GlobalizePath("res://test_output/paint_lobby");
+        System.IO.Directory.CreateDirectory(dir);
+        var err = GetViewport().GetTexture().GetImage().SavePng($"{dir}/{name}.png");
+        Expect(err == Error.Ok, $"picture {dir}/{name}.png ({err})");
+    }
+
+    /// <summary>The windowed client: the tab empty, in a lobby of two and while a match runs.</summary>
+    private async Task Pictures()
+    {
+        Expect(await Heard("T", "ready", 120), "T is on");
+        Ui.ActivitiesScreen.Open(Ui.ActivitiesScreen.Tab.Paint);
+        await Picture("1_empty", "Open a match");
+        Command("/paint open");
+        Expect(await Until(() => S is { PresentCount: 1 }, 30), "the match is open");
+        Say("open");
+        Expect(await Until(() => S is { PresentCount: 2 }, 60), "T joined");
+        Command("/paint team b");
+        Expect(await Until(() => Pm.MyEntry?.Team == PaintTeam.B, 20), "S plays blue");
+        await Picture("2_lobby", "Lobby · match");
+        Command("/paint start");
+        Expect(await Until(() => S is { Phase: PaintPhase.Playing }, 60), "playing");
+        await Picture("3_running", "Playing · match");
+        Command("/paint leave");
+        Expect(await Until(() => S == null, 20), "S left");
+        await Picture("4_after", "Open a match");
+        Say("done");
+    }
+
+    private async Task Partner()
+    {
+        Say("ready");
+        Expect(await Heard("S", "open", 120), "S opened");
+        var invites = InviteService.Client;
+        Expect(await Until(() => invites?.Incoming.Any(v => v.Kind == PaintManager.InviteId) == true, 30), "T is invited");
+        invites!.Accept(invites.Incoming.First(v => v.Kind == PaintManager.InviteId).Id);
+        Expect(await Until(() => S is { PresentCount: 2 }, 30), "T is in");
+        Expect(await Heard("S", "done", 200), "S has its pictures");
     }
 }

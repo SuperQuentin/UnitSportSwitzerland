@@ -13,7 +13,7 @@ namespace UnitSport.Ui;
 /// </summary>
 public partial class ActivitiesScreen : Screen
 {
-    public enum Tab { Invites, BattleRoyale, Race, Versteckis }
+    public enum Tab { Invites, BattleRoyale, Race, Versteckis, Paint }
 
     private readonly List<Button> _tabs = new();
     private readonly List<Control> _pages = new();
@@ -75,6 +75,7 @@ public partial class ActivitiesScreen : Screen
         AddTab("Battle Royale", BuildBr());
         AddTab("Race", BuildRace());
         AddTab("Versteckis", BuildVs());
+        AddTab("Paint arena", BuildPaint());
 
         body.AddChild(UiKit.Line());
         _status = UiKit.Text(Permissions.Online ? "" : "Activities need a multiplayer game.", UiTheme.FontSmall, UiTheme.TextDim);
@@ -100,6 +101,7 @@ public partial class ActivitiesScreen : Screen
         if (Parties.Client is { } parties) parties.Changed -= OnInvitesChanged;
         UnbindBr();
         UnbindVs();
+        UnbindPaint();
     }
 
     /// <summary>The server's private replies and errors while the page is up: the status line.</summary>
@@ -174,6 +176,7 @@ public partial class ActivitiesScreen : Screen
             case Tab.BattleRoyale: RefreshBr(); break;
             case Tab.Race: RefreshRace(); break;
             case Tab.Versteckis: RefreshVs(); break;
+            case Tab.Paint: RefreshPaint(); break;
         }
     }
 
