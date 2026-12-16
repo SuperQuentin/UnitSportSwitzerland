@@ -56,6 +56,11 @@ public static class PaintTuning
     /// <summary>The arm while climbing (the wall's face is a body's width away; this backs off it).</summary>
     public const float CameraArmClimb = 3.9f;
 
+    // ---- the marker in the hands (#2408 tuning) ----------------------------------------------------------------------
+    /// <summary>The most the marker tips with the view (rad), where its grip's middle sits from its origin (the hand goes there), and the point between the two hands it tips about.</summary>
+    public const float MarkerTiltMax = 0.6f;
+    public static readonly Godot.Vector3 MarkerGrip = new(0f, 0.12f, 0.08f), MarkerPivot = new(0f, 0f, -0.085f);
+
     // ---- diving needs paint (#2408 tuning) ----------------------------------------------------------------------
     /// <summary>The share (0..1) of a small disc under the feet (13 cells, 0.5 m across) that must be own paint: to dive, and to stay under.</summary>
     public const float DiveEnterFraction = 0.5f, DiveStayFraction = 0.25f;

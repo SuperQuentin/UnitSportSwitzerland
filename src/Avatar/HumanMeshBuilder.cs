@@ -86,6 +86,8 @@ public enum ItemArmPose
     PhoneSelfieFar,
     /// <summary>The open phone in a fursuit (#2178): as <see cref="PhoneOpen"/>, the head tipped down to look at it.</summary>
     PhoneOpenDown,
+    /// <summary>A two-handed gun carried at the ready (#2408): the item hand on the grip before the chest, the other under the fore-end, the barrel along the body.</summary>
+    TwoHandReady,
 }
 
 /// <summary>Colours for one figure. Kept separate so riders can be told apart at distance.</summary>
@@ -414,6 +416,11 @@ public static partial class HumanMeshBuilder
                 item = new(s * 0.135f, rig.Neck.Y + 0.05f, rig.Chest.Z + 0.29f);
                 support = new(-s * 0.02f, rig.Neck.Y - 0.03f, rig.Chest.Z + 0.50f);
                 dir = new Vector3(-s * 0.03f, 0.04f, 1f); break;
+            case ItemArmPose.TwoHandReady:
+                // the support hand sits on the item hand's own line along the barrel, 17 cm ahead and a hair lower (the marker's fore-end)
+                item = new(s * 0.11f, rig.Chest.Y - 0.07f, rig.Chest.Z + 0.30f);
+                support = new(s * 0.10f, rig.Chest.Y - 0.085f, rig.Chest.Z + 0.47f);
+                dir = new Vector3(-s * 0.03f, 0.02f, 1f); break;
             case ItemArmPose.TwoHandEye:
                 item = new(s * 0.08f, rig.HeadBase.Y + 0.09f, rig.HeadBase.Z + 0.29f);
                 support = new(-s * 0.08f, rig.HeadBase.Y + 0.09f, rig.HeadBase.Z + 0.29f);

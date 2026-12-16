@@ -376,7 +376,7 @@ public partial class FootPlayer
     /// <summary>The lens' offset off the body toward the shoulder side: wider than the walking game's, so the figure stands left of the cross-hair.</summary>
     private float PaintCameraShoulder(float offset) => PaintMode == null ? offset : PaintTuning.CameraShoulder;
 
-    /// <summary>The figure's arms while the marker is up: hanging ready, or raised and aiming while the trigger is held.</summary>
+    /// <summary>The figure's arms while the marker is up: both hands on it at the ready, whatever the figure does (#2408 tuning).</summary>
     private Avatar.ItemArmPose? PaintArmPose() =>
-        PaintMode is { } p && !_pDive && p.Vitals.Alive ? (p.Firing ? Avatar.ItemArmPose.ShoulderAim : Avatar.ItemArmPose.Hold) : null;
+        PaintMode is { } p && !_pDive && p.Vitals.Alive ? Avatar.ItemArmPose.TwoHandReady : null;
 }

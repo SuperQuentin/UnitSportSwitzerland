@@ -65,6 +65,7 @@ public partial class PaintPlay : Node3D
 
     // pictures
     private Node3D _marker = null!, _tank = null!, _marmot = null!;
+    private MeshInstance3D _glow = null!;
     private MeshInstance3D _liquid = null!, _bump = null!, _marmotLiquid = null!;
     private Node3D[] _legs = new Node3D[4];
     private MeshInstance3D[] _ripples = new MeshInstance3D[6];
@@ -101,6 +102,9 @@ public partial class PaintPlay : Node3D
         // in the hands: the marker, aimed with the view (a node turned, never rebuilt)
         _marker = new Node3D { Name = "Marker" };
         _marker.AddChild(new MeshInstance3D { Mesh = PaintMeshes.Marker(), MaterialOverride = material });
+        // the paint gathering at its muzzle while a shot charges
+        _glow = new MeshInstance3D { Name = "ChargeGlow", Mesh = PaintMeshes.Blob(), MaterialOverride = PaintShots.Material(Team), Position = new Vector3(0f, 0.02f, -0.45f), Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _marker.AddChild(_glow);
         Player.AddChild(_marker);
         // on the back: the tank, its paint scaled by the level
         _tank = new Node3D { Name = "PaintTank", Position = new Vector3(0, 0.8f, 0.24f) };
@@ -278,9 +282,11 @@ public partial class PaintPlay : Node3D
         var turn = new Basis(Vector3.Up, intent.Yaw);
         var chest = feet + Vector3.Up * 1.25f;
         var muzzle = feet + turn * new Vector3(0.3f, 1.25f, -0.55f);
-        if (layout.Raycast(chest, muzzle, out var wall, out var wn, out _)) muzzle = wall + wn * 0.05f;   // against a wall: the paint leaves from its face
+        if (layout.Raycast(chest, muzzle + (muzzle - chest).Normalized() * 0.15f, out var wall, out var wn, out _)) muzzle = wall + wn * 0.05f;   // at or against a wall: the paint leaves from its face
         var dir = aim - muzzle;
-        dir = dir.LengthSquared() > 0.25f && dir.Normalized().Dot(look) > 0.5f ? dir.Normalized() : look;
+        // up close, the muzzle is far to the side of the aim point (a wall 0.5 m away): the paint still goes straight at what the cross-hair touches
+        bool close = dir.LengthSquared() < 2.25f;
+        dir = dir.LengthSquared() > 0.0004f && (close || dir.Normalized().Dot(look) > 0.5f) ? dir.Normalized() : look;
         if (charge > 0f)
         {
             Shots.Fire(muzzle, dir, Team, PaintCharge.Speed(charge), PaintTuning.ChargeSpreadMax, floatTime: PaintCharge.FloatTime(charge), charge: charge);
@@ -412,9 +418,16 @@ public partial class PaintPlay : Node3D
         _marmot.Visible = alive && diving && !inPaint;
         if (_marker.Visible)
         {
-            var (_, pitch) = Player.PaintView;
-            _marker.Position = new Vector3(0.27f, 1.12f, -0.38f);
-            _marker.Rotation = new Vector3(Firing ? pitch : pitch * 0.4f, 0f, 0f);
+            PlaceMarker();
+            bool glow = Charging;
+            if (glow != _glow.Visible) _glow.Visible = glow;
+            if (glow)
+            {
+                // grows with the charge and throbs once it is full
+                float k = Mathf.Clamp(_charge, 0f, 1f);
+                float throb = k >= 0.999f ? 1f + 0.12f * MathF.Sin(Time.GetTicksMsec() * 0.03f) : 1f;
+                _glow.Scale = Vector3.One * (0.02f + 0.13f * k) * throb;
+            }
         }
         float frac = Vitals.TankFraction;
         if (MathF.Abs(frac - _tankShown) > 0.004f)
@@ -456,6 +469,28 @@ public partial class PaintPlay : Node3D
 
         Hud?.Show(new PaintHudState(Vitals.Tank, Vitals.Health, Vitals.Protected, Vitals.SplatLeft, Percent(PaintTeam.A), Percent(PaintTeam.B),
             TimerOn, TimeLeft, Result, diving, Charging ? _charge : 0f));
+    }
+
+    /// <summary>
+    /// The marker in the figure's hands: on the grip hand's frame like every held item (<c>HeldItemVisual</c>: the wrist's frame, the palm
+    /// 5 cm below and 3 cm ahead of it), the barrel along the arm pose's direction, tipped up and down with the view about the grip. The
+    /// arm pose (<c>TwoHandReady</c>) puts the other hand under the fore-end, 20 cm ahead of the grip, so a moderate tilt keeps it there.
+    /// </summary>
+    private void PlaceMarker()
+    {
+        var (_, pitch) = Player.PaintView;
+        float tilt = Mathf.Clamp(pitch, -PaintTuning.MarkerTiltMax, PaintTuning.MarkerTiltMax);
+        if (Player.HandLocal is not { } hand)
+        {
+            _marker.Position = new Vector3(0.27f, 1.12f, -0.38f);
+            _marker.Rotation = new Vector3(tilt, 0f, 0f);
+            return;
+        }
+        // tipped about the middle of the two hands, so neither leaves the gun (the arms themselves do not follow the view's pitch)
+        var basis = hand.Basis * new Basis(Vector3.Right, tilt);
+        var palm = hand.Origin + hand.Basis * new Vector3(0f, -0.05f, -0.03f);
+        var pivot = palm + hand.Basis * PaintTuning.MarkerPivot;
+        _marker.Transform = new Transform3D(basis, pivot + basis * (PaintTuning.MarkerGrip - PaintTuning.MarkerPivot));
     }
 
     private void AnimateMarmot(float dt, float speed)

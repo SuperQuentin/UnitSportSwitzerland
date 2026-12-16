@@ -177,6 +177,7 @@ public partial class PaintCheck : Node3D
             if (On("refill")) await Refills();
             if (On("climb")) await Climbs();
             if (On("climb") || On("climbcam")) await ClimbCamera();
+            if (only != null && On("hands")) await Hands();
             if (On("camera")) await Camera();
             if (On("dive")) await DiveNeedsPaint();
             if (On("wall")) await JumpAndWall();
@@ -458,12 +459,64 @@ public partial class PaintCheck : Node3D
         Expect(heal > 0, $"health refills out of it ({F((float)heal)} s)");
     }
 
+    // ---- the marker in the hands: close-ups for a person to look at (windowed, `--paintonly hands`) ------------------
+
+    private async Task HandsShots(string pose)
+    {
+        var feet = Local;
+        var turn = new Basis(Vector3.Up, _me.Rotation.Y);
+        var f = turn * Vector3.Forward;
+        var r = turn * Vector3.Right;
+        var chest = feet + Vector3.Up * 1.1f + f * 0.15f;
+        await ShotFrom($"hands_{pose}_right", feet + Vector3.Up * 1.2f + r * 1.5f + f * 0.7f, chest, 62f);
+        await ShotFrom($"hands_{pose}_left", feet + Vector3.Up * 1.2f - r * 1.5f + f * 0.7f, chest, 62f);
+        await ShotFrom($"hands_{pose}_front", feet + Vector3.Up * 1.35f + f * 1.7f + r * 0.4f, chest, 62f);
+    }
+
+    private async Task Hands()
+    {
+        if (_shotDir == null || _headless) { Log("hands: needs a window and a picture directory"); return; }
+        await Place(new Vector3(-21f, 1.5f, 0f), -MathF.PI / 2);   // a spawn platform: open air all round
+        await Wait(0.8);
+        await HandsShots("idle");
+        _move = new Vector2(0, -1);
+        await Wait(0.9);
+        await HandsShots("run");
+        _move = Vector2.Zero;
+        await Wait(0.5);
+        _fire = true;
+        await Wait(0.35);
+        await HandsShots("fire");
+        _fire = false;
+        _charge = true;
+        await Wait(0.7);
+        await HandsShots("charge");
+        _charge = false;
+        await Wait(0.6);
+        _pitch = 0.8f;
+        _fire = true;
+        await Wait(0.5);
+        await HandsShots("up");
+        _pitch = -0.7f;
+        await Wait(0.5);
+        await HandsShots("down");
+        _fire = false;
+        _pitch = 0f;
+        await Wait(0.4);
+        _jump = true;
+        await Tick();
+        _jump = false;
+        await Wait(0.25);
+        await HandsShots("jump");
+        Idle();
+    }
+
     // ---- the camera (#2408 tuning) -------------------------------------------------------------------------------
 
     /// <summary>The camera does not zoom, sits close over the shoulder, shows the crosshair's point to the shots even against a wall, and never clips.</summary>
     private async Task Camera()
     {
-        await Place(new Vector3(7f, 0f, -8.5f), -MathF.PI / 2);
+        await Place(new Vector3(-19.5f, 1.5f, 0f), MathF.PI / 2);
         float zoom = _me.ViewZoom;
         _me.ZoomView(4f);
         _me.ZoomView(-9f);
@@ -498,11 +551,19 @@ public partial class PaintCheck : Node3D
             Expect(!clipped, $"the lens is not inside cover {F(standoff)} m from a wall (camera {F((lens - pivot).Length())} m from the shoulder)");
             if (!hitWall) { Expect(false, $"the cross-hair meets the wall from {F(standoff)} m"); continue; }
             if (standoff < 1f) await Shot("shoulder_wall_close", 0.0f);
+            long before = _play.ShotsFired;
             _fire = true;
-            await Tick();
+            await Until(() => _play.ShotsFired > before, 0.6);
             _fire = false;
+            Log($"  shot fired: {_play.ShotsFired > before}, firing {_play.Firing}, alive {_play.Vitals.Alive}");
             double got = await Until(() => _arena.Grid.Near(p + n * 0.05f, n, 0.12f, out _) == PaintTeam.A, 1.2);
-            Expect(got >= 0, $"a shot {F(standoff)} m from the wall lands on the cross-hair ({F(p.X)}, {F(p.Y)}, {F(p.Z)})");
+            await Wait(0.3);
+            float sy = 0, sz = 0; int cnt = 0;
+            for (float yy = 0.1f; yy < 3f; yy += 0.1f)
+                for (float zz = p.Z - 2f; zz < p.Z + 2f; zz += 0.1f)
+                    if (_arena.Grid.Near(new Vector3(p.X + n.X * 0.05f, yy, zz), n, 0.12f, out _) == PaintTeam.A) { sy += yy; sz += zz; cnt++; }
+            float off = cnt > 0 ? MathF.Sqrt(MathF.Pow(sy / cnt - p.Y, 2) + MathF.Pow(sz / cnt - p.Z, 2)) : 99f;
+            Expect(got >= 0 && off < 0.4f, $"a shot {F(standoff)} m from the wall lands on the cross-hair ({F(p.Z)}, {F(p.Y)}): its paint is centred {F(off)} m from it");
         }
         _play.ForceCameraAim = false;
         Idle();
