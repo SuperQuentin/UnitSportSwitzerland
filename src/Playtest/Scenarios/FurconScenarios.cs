@@ -11,7 +11,7 @@ namespace UnitSport.Playtest.Scenarios;
 /// check-only festival (the site is the fixture's start: arch, flags, terrace, pool, fire, walk). The <c>furcon-real-*</c> ones need the real
 /// hotel and hostel, which only the nationwide tiles hold: launch with
 /// <c>--chunks X:/UnitSportSwitzerland/terrain_chunks --frame flat --at 2658804,1176024 --playtest --playtest-batch --playtest-only furcon-real</c>
-/// ; each puts the player on the station square at its day and hour, and says where to walk.
+/// ; each puts the player on the station square, in the open, at its day and hour, and says where to walk.
 /// </summary>
 public static class FurconScenarios
 {
@@ -30,12 +30,17 @@ public static class FurconScenarios
 
     private static DateOnly Day(int day) => new(2027, 10, 26 + day);
 
-    private static async Task Begin(PlaytestContext c, int day, string time)
+    /// <summary>
+    /// The scenario's start: on the station square in front of the hotel, in the open (#2342 playtest). The cable car's station
+    /// (<see cref="FurconPlaces.StationOf"/>) is a shell on the real tiles: standing at its point put the player inside it. Facing the hotel
+    /// (or the hostel), so the way to walk is ahead, under the arch.
+    /// </summary>
+    private static async Task Begin(PlaytestContext c, int day, string time, bool hostel = false)
     {
         var site = await Adv3.Festival(c, FurconBrand.Id, Day(day), time);
         var (squareE, squareN, _) = FurconPlaces.SquareOf(site.Pos).Lv95;
-        var (stationE, stationN, _) = FurconPlaces.StationOf(site.Pos).Lv95;
-        await Adv3.Stand(c, (stationE, stationN), (squareE, squareN));
+        var (lookE, lookN, _) = (hostel ? FurconPlaces.HostelOf(site.Pos) : site.Pos).Lv95;
+        await Adv3.Stand(c, (squareE, squareN), (lookE, lookN));
     }
 
     private static async Task<FurconTerrace> Terrace(PlaytestContext c)
@@ -61,7 +66,7 @@ public static class FurconScenarios
     private static PlaytestScenario SiteDay() => new()
     {
         Flags = Flags,
-        Instructions = "Day 2, 11:00. You stand at the station; the banner arch is ahead and the ring of logo flags round the square. Walk through the arch, round the flags, and open the Journal (J): the festival's page lists today's programme and a Travel button.",
+        Instructions = "Day 2, 11:00. You stand on the station square; the banner arch is ahead and the ring of logo flags round you. Walk through the arch, round the flags, and open the Journal (J): the festival's page lists today's programme and a Travel button.",
         Checklist = Checks(
             "The arch and the flags stand on the ground, upright, the logo readable on both sides of the arch and on the flags",
             "The event name on the arch and in the Journal is the working name, nothing else",
@@ -124,13 +129,13 @@ public static class FurconScenarios
 
     // ---- the real-size set (needs the nationwide tiles) ---------------------------------------------------------
 
-    private static PlaytestScenario Real(string instructions, string[] checks, string[] covers, int day, string time, string[]? flags = null) => new()
+    private static PlaytestScenario Real(string instructions, string[] checks, string[] covers, int day, string time, string[]? flags = null, bool hostel = false) => new()
     {
         Flags = flags ?? RealFlags,
         Instructions = "On the real tiles (see this file's header for the launch line). " + instructions,
         Checklist = Checks(checks),
         Covers = Covers(covers),
-        Setup = async c => await Begin(c, day, time),
+        Setup = async c => await Begin(c, day, time, hostel),
     };
 
     [PlaytestScenario("furcon-real-hotel-lobby", "Furcon, real size: arrival at the hotel and the lobby", Cat)]
@@ -173,5 +178,5 @@ public static class FurconScenarios
     private static PlaytestScenario RealHostel() => Real(
         "Day 2, 12:00. Walk to the hostel, into its common room (a lounge: fans, seats), and out to the terrace behind it.",
         ["The way from the common room to the terrace is clear and its door opens", "The lounge's fans cool a hot suit; the heat line top left says so"],
-        ["src/Occasions/Festivals/Furcon/FurconInside.cs", "src/Occasions/Festivals/Furcon/FurconInteriors.cs", "src/Occasions/Festivals/Furcon/FurconTerrace.cs"], 2, "12:00");
+        ["src/Occasions/Festivals/Furcon/FurconInside.cs", "src/Occasions/Festivals/Furcon/FurconInteriors.cs", "src/Occasions/Festivals/Furcon/FurconTerrace.cs"], 2, "12:00", hostel: true);
 }
