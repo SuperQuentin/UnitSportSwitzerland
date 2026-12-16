@@ -416,7 +416,9 @@ public partial class PhoneProbe
             clearAt = RealClock.Now;
             Check(dead && seen.Ended && clearAt - diedAt < 1.0, $"{tag}: the black is gone {clearAt - diedAt:F2} s later (health {me.Health:F0})");
             Check(me.PhoneFlightLeg == 0 && !UiFocus.TextEntryActive, $"{tag}: the camera and the keys are the game's");
-            for (int i = 0; i < 120 && (me.Health <= 0f || !me.IsOnFloor()); i++) await Wait(0.1);
+            // the spawn point's tiles are read by threads, and the trips have led kilometres away: on the wall clock (--fixed-fps)
+            while (RealClock.Now - clearAt < 60 && (me.Health <= 0f || !me.IsOnFloor())) await Wait(0.1);
+            Check(me.Health > 0f, $"{tag}: up again at the spawn point ({RealClock.Now - clearAt:F0} s)");
             await Wait(2.0);
             await CheckNormalView(me, phone, tag, then);
         }

@@ -109,8 +109,11 @@ src/Player/FootPlayer.cs quick  --emotewheelcheck --world fixture
 src/Phone/               quick  --phonecheck --world fixture --photo-dir test_output/phone_photos
 src/Player/FootPlayer    quick  --phonecheck --world fixture --photo-dir test_output/phone_photos
 # the trip through the eye (#2400): the lens frame by frame, what stops a trip, the eyes not entered
-src/Phone/               quick  --phonecheck --tripchecks --world fixture
-src/Player/FootPlayer.Phone quick --phonecheck --tripchecks --world fixture
+src/Phone/               quick  --phonecheck --tripchecks cases --world fixture
+src/Player/FootPlayer.Phone quick --phonecheck --tripchecks cases --world fixture
+src/Phone/               full   --phonecheck --tripchecks stops --world fixture
+src/Phone/               full   --phonecheck --tripchecks eyes --world fixture
+src/Phone/               full   --phonecheck --tripchecks walls --world fixture
 src/Core/Teleporter      quick  --phonecheck --world fixture --photo-dir test_output/phone_photos
 src/Phone/               quick  --phonevrcheck --xrsim --world fixture
 src/Trainer/             quick  --trainingcheck --trainer-sim --world fixture --chunks fixture:hairpin

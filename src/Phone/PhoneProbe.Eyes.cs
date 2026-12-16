@@ -163,8 +163,9 @@ public partial class PhoneProbe
             Check(w is { } p && view.HasPoint(p), $"suit eye: the screen's corner {c} is inside the eye and the window ({w?.ToString() ?? "no"})");
         }
         // a click at a tile's drawn place, through the reflection
-        if (phone.Screens.FocusUv() is { } tile && me.PhoneEyeWindowOf(tile) is { } at)
+        if (phone.Screens.FocusUv() is { } tile && me.PhoneEyeWindowOf(tile) != null)
         {
+            var at = WindowAt(me, tile, false);   // an event is in the window's pixels: a test window is smaller than the canvas
             Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
             await Wait(0.2);
             foreach (bool down in new[] { true, false })
@@ -176,18 +177,22 @@ public partial class PhoneProbe
         }
         else Check(false, "suit eye: a Home tile has a place in the eye");
         // the blink: the pixel on the phone's middle goes to the lid and back within ~9 s, with the phone open
-        if (DisplayServer.GetName() != "headless" && me.PhoneEyeWindowOf(new Vector2(0.5f, 0.5f)) is { } mid)
+        if (DisplayServer.GetName() != "headless" && me.PhoneEyeWindowOf(new Vector2(0.5f, 0.5f)) != null)
         {
             var px = new List<Color>();
-            for (int i = 0; i < 320; i++)
+            var mid = WindowAt(me, new Vector2(0.5f, 0.5f), false);
+            // every frame: shut is only the middle of a 0.14 s blink, one every 3 to 6 s
+            for (double t0 = GameClock.Now; GameClock.Now - t0 < 25;)
             {
                 px.Add(GetViewport().GetTexture().GetImage().GetPixelv(new Vector2I((int)mid.X, (int)mid.Y)));
-                await Wait(0.045);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             }
-            var lum = px.Select(c => c.R * 0.3f + c.G * 0.6f + c.B * 0.1f).OrderBy(x => x).ToList();
-            float median = lum[lum.Count / 2];
-            Log($"suit eye: the middle pixel's brightness ranges {lum[0]:F2} to {lum[^1]:F2}, median {median:F2}");
-            int shut = px.Count(c => Mathf.Abs(c.R * 0.3f + c.G * 0.6f + c.B * 0.1f - median) > 0.12f);
+            // by colour, not brightness: a fox's lid is as bright as the wallpaper
+            Color Middle() => new(px.Select(c => c.R).OrderBy(x => x).ElementAt(px.Count / 2), px.Select(c => c.G).OrderBy(x => x).ElementAt(px.Count / 2), px.Select(c => c.B).OrderBy(x => x).ElementAt(px.Count / 2));
+            var usual = Middle();
+            float Off(Color c) => Math.Max(Math.Abs(c.R - usual.R), Math.Max(Math.Abs(c.G - usual.G), Math.Abs(c.B - usual.B)));
+            Log($"suit eye: the middle pixel is {usual} and differs by up to {px.Max(Off):F2}");
+            int shut = px.Count(c => Off(c) > 0.12f);
             Check(shut >= 1 && shut < px.Count / 3, $"suit eye: the eye blinks with the phone open and the lid covers the reflection ({shut} of {px.Count} frames differ)");
         }
         // breathing: the phone rises and sinks, the hand with it (no sliding in the hand)
@@ -213,7 +218,7 @@ public partial class PhoneProbe
         Log($"suit eye: breathing range {free.Range * 1000f:F1} mm, phone-to-hand distance varies {free.Slide * 1000f:F2} mm");
         Check(free.Range is > 0.0015f and < 0.008f, $"suit eye: the phone rises and sinks by a few millimetres ({free.Range * 1000f:F1} mm)");
         Check(free.Slide < 0.0008f, $"suit eye: and the phone does not slide in the hand ({free.Slide * 1000f:F2} mm)");
-        var mouse = me.PhoneEyeWindowOf(new Vector2(0.3f, 0.35f)) ?? default;
+        var mouse = WindowAt(me, new Vector2(0.3f, 0.35f), false);
         Input.ParseInputEvent(new InputEventMouseMotion { Position = mouse, GlobalPosition = mouse });
         await Wait(1.5);
         var calm = await Sample(5.0);

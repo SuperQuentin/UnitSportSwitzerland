@@ -912,6 +912,8 @@ public partial class PhoneProbe : Node
     /// <summary>The window pixels where uv (0..1) of the inner or cover screen is, as a parsed event wants them.</summary>
     private Vector2 WindowAt(FootPlayer me, Vector2 uv, bool cover)
     {
+        // in a suit's eyes the screen is the reflection: where the eye shows that point
+        if (!cover && me.PhoneInEyes && me.PhoneEyeWindowOf(uv) is { } inEye) return GetViewport().GetScreenTransform() * inEye;
         var world = me.PhoneScreenToWorld(uv, cover, 0f) ?? Vector3.Zero;
         var canvas = me.CameraOrNull?.UnprojectPosition(world) ?? Vector2.Zero;
         return GetViewport().GetScreenTransform() * canvas;
