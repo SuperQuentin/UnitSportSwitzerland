@@ -199,7 +199,7 @@ void fragment() {
     /// Take-back mode (#2434): no ghost, grid or arrow, only the tag over the piece looked at: "Take back" and what comes back
     /// (and what falls), or a cross and the reason it cannot go. <paramref name="refusal"/> empty: it can.
     /// </summary>
-    public void ShowTakeBack(in Transform3D world, PieceKind kind, string refusal, string refund, string falls, Camera3D? camera)
+    public void ShowTakeBack(in Transform3D world, PieceKind kind, float lift, string refusal, string refund, string falls, Camera3D? camera)
     {
         if (!_takeOn)
         {
@@ -238,7 +238,7 @@ void fragment() {
                 _why.Position = new Vector3(0, 0.16f, 0);
             }
         }
-        PlaceTag(world.Origin + Vector3.Up * TagTop(kind), camera);
+        PlaceTag(world.Origin + Vector3.Up * (TagTop(kind) + lift), camera);
     }
 
     public void Show(in GhostView v, Camera3D? camera)
@@ -338,7 +338,7 @@ void fragment() {
     }
 
     /// <summary>How far above a piece's origin its tag floats.</summary>
-    private static float TagTop(PieceKind kind) =>
+    internal static float TagTop(PieceKind kind) =>
         BuildGrid.ClassOf(kind) == SlotClass.Floor ? 0.45f : kind == PieceKind.Roof ? H / 2 + 0.7f : H + 0.3f;
 
     private void PlaceTag(Vector3 tagAt, Camera3D? camera)

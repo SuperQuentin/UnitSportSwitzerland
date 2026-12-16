@@ -22,11 +22,14 @@ public partial class BuildProbe : Node
     public static bool Requested => Array.IndexOf(OS.GetCmdlineUserArgs(), "--buildcheck") >= 0;
     private static bool Shots => OS.GetCmdlineUserArgs().Contains("shots");
     private static bool Phone => OS.GetCmdlineUserArgs().Contains("phone");
+    /// <summary>The shots' file name ending: <c>style</c> and <c>night</c> in the arguments, for a run per look.</summary>
+    private static string Suffix => string.Concat(OS.GetCmdlineUserArgs().Where(a => a.StartsWith("tag=")).Select(a => "_" + a[4..])) + (Phone ? "_phone" : "");
     private static bool SnowPatch => OS.GetCmdlineUserArgs().Contains("snowpatch");
 
     private readonly ItemController _items;
     private int _failures;
     private Vector3? _back;
+    private Vector3 _start;
     private MeshInstance3D? _sheet;
 
     public BuildProbe(ItemController items) => _items = items;
@@ -77,6 +80,7 @@ public partial class BuildProbe : Node
         var inv = _items.Inventory;
         var tool = _items.BuildTool;
         var before = structures.All.Keys.ToHashSet();
+        _start = me.GlobalPosition;
         inv.Select(Inventory.HotbarSize - 1);
         me.LookYaw = 0f;
         me.LookPitch = -0.45f;
@@ -685,11 +689,11 @@ public partial class BuildProbe : Node
         var inv = _items.Inventory;
         int hammerSlot = Inventory.HotbarSize - 1;
         inv.Select(hammerSlot);
-        me.GlobalPosition += new Vector3(0f, 0.5f, 34f);
+        me.GlobalPosition = _start + new Vector3(-14f, 0.5f, 12f);   // clear ground near the start (the terrain streams around it), west of everything built
         me.LookYaw = 0f;
         me.LookPitch = -0.45f;
         await Until(() => me.IsOnFloor(), 3);
-        await Seconds(0.5);
+        await Seconds(Shots ? 2.0 : 0.5);
         Expect(!tool.TakeBack && tool.Marks.Shown == 0, "take back: off to begin with, nothing outlined");
         var (s, wallSlot) = await OwnWall(me, structures);
         Expect(s.Pieces.Count == 3, $"take back: a wall carrying two floors stands ({s.Pieces.Count})");
@@ -702,7 +706,7 @@ public partial class BuildProbe : Node
         for (int i = 0; i < 4; i++) { Key(NextKey, true); Key(NextKey, false); }
         await Frames(1);
         Expect(wheel.TakeBackShown, "take back: four steps of E reach Take back");
-        if (Shots) { await Seconds(0.3); TakeShot("wheel" + (Phone ? "_phone" : "")); }
+        if (Shots) { await Seconds(0.3); TakeShot("wheel" + Suffix); }
         Key(Godot.Key.B, false);
         await Frames();
         Expect(!wheel.IsOpen && tool.TakeBack && tool.Kind == PieceKind.Wall && tool.Material == BuildMaterial.Wood && tool.Turned == 1,
@@ -725,10 +729,7 @@ public partial class BuildProbe : Node
         int runs = tool.FallRuns;
         await Frames(20);
         Expect(tool.FallRuns == runs, $"take back: what falls is not worked out again while nothing changes ({runs} then {tool.FallRuns})");
-        if (Shots)
-        {
-            TakeShot("own_falling");
-        }
+        if (Shots) await TakeShotBack(me, "own_falling" + Suffix);
 
         // R does nothing here; Aim + wheel and Aim + R still pick the piece and the material
         Key(Godot.Key.R, true); Key(Godot.Key.R, false);
@@ -758,7 +759,7 @@ public partial class BuildProbe : Node
         Expect(aim.PickUp && !aim.Valid && aim.Reason == "That is not yours.", $"take back: another player's wall is refused ({aim.Reason})");
         Expect(tool.Marks.LookOf(0) == MarkLook.Refused && tool.Marks.Shown == 1 && tool.TakeFalling == 0, "take back: it is outlined as refused, and nothing is said to fall");
         Expect(ghost.TakeBackOn && ghost.CrossOn && ghost.TagText.Contains("not yours") && !ghost.TagText.Contains("Take back"), $"take back: the cross and the reason at the piece ({Flat(ghost.TagText)})");
-        if (Shots) TakeShot("refused");
+        if (Shots) await TakeShotBack(me, "refused" + Suffix);
         var before = Pieces();
         int planks = inv.CountPlain(ItemId.WoodPlanks);
         await WallWait(300);
@@ -867,7 +868,8 @@ public partial class BuildProbe : Node
         Expect(!tool.TakeBack && aim.PickUp && aim.Valid && aim.PickSlot == wallSlot && tool.Marks.LookOf(0) == MarkLook.Target && tool.Marks.Shown == 3,
             "take back: Aim held outlines the same wall and the pieces that fall");
         Expect(tool.Ghost.TakeBackOn && !tool.Ghost.PieceOn && tool.Ghost.TagText.Contains("Take back") && tool.Ghost.TagText.Contains("+5 Wood planks"), $"take back: with the same tag ({Flat(tool.Ghost.TagText)})");
-        if (Shots) TakeShot("aim_held");
+        Expect(tool.Line.StartsWith("Taking back") && tool.Line.Contains("take back"), $"take back: the centre line says what Aim does ({Flat(tool.Line)})");
+        if (Shots) await TakeShotBack(me, "aim_held" + Suffix);
         before = Pieces();
         planks = inv.CountPlain(ItemId.WoodPlanks);
         await WallWait(300);
@@ -877,6 +879,19 @@ public partial class BuildProbe : Node
         await Frames(3);
         Expect(tool.Marks.Shown == 0 && !tool.Ghost.TakeBackOn, "take back: Aim let go, the outline goes");
         tool.Select(PieceKind.Floor, BuildMaterial.Wood, 0);
+    }
+
+    /// <summary>A shot from 3 m further back, looking lower down the wall: the piece and its tag in the picture, then everything as it was.</summary>
+    private async Task TakeShotBack(FootPlayer me, string name)
+    {
+        var (pos, pitch) = (me.GlobalPosition, me.LookPitch);
+        me.GlobalPosition = pos + new Vector3(0f, 0f, 3f);
+        me.LookPitch = -0.12f;
+        await Seconds(0.7);
+        TakeShot(name);
+        me.GlobalPosition = pos;
+        me.LookPitch = pitch;
+        await Seconds(0.4);
     }
 
     private void TakeShot(string name)

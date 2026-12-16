@@ -41,6 +41,7 @@ public partial class BuildTool : Node
     private (Structure? S, int Rev, Slot Slot, string Why)? _takeFor;
     private string _takeRefusal = "", _takeRefund = "", _takeFalls = "";
     private int _takeFalling;
+    private float _takeLift;   // how far the tag rises to clear the pieces that fall (they sit on top of the one taken)
     private (bool Aiming, bool Valid, bool Ghost, string Reason, int Kind, BuildMaterial Mat, InputDevice Device, bool Mode)? _hintFor;
     private int _kind;
     private BuildMaterial _mat = BuildMaterial.Wood;
@@ -362,6 +363,7 @@ public partial class BuildTool : Node
         else
         {
             _marks.Clear();
+            _takeFor = null;   // looked away: the marks are drawn again when it comes back
             ShowGhost(player, aim, aiming);
         }
         // the line is built again only when one of its inputs changed, not every frame
@@ -414,25 +416,33 @@ public partial class BuildTool : Node
             if (falling != null) FallRuns++;
             _takeFalling = falling?.Count ?? 0;
             _takeFalls = TakeBackLogic.FallText(_takeFalling, s.Match, Mathf.RoundToInt(Structures.RubbleShare * 100f));
-            _marks.Set(0, piece.Kind, piece.Material, refused ? MarkLook.Refused : MarkLook.Target, Structures.LocalTransform(piece));
+            var local = Structures.LocalTransform(piece);
+            _marks.Set(0, piece.Kind, piece.Material, refused ? MarkLook.Refused : MarkLook.Target, local);
             int n = 1;
+            float top = local.Origin.Y + BuildGhost.TagTop(piece.Kind);
             if (falling != null)
                 foreach (var f in falling)
                 {
-                    if (n >= TakeBackMarks.Max) break;
-                    _marks.Set(n++, f.Kind, f.Material, MarkLook.Falling, Structures.LocalTransform(f));
+                    var fl = Structures.LocalTransform(f);
+                    top = Mathf.Max(top, fl.Origin.Y + BuildGhost.TagTop(f.Kind));   // above the highest of them
+                    if (n >= TakeBackMarks.Max) continue;
+                    _marks.Set(n++, f.Kind, f.Material, MarkLook.Falling, fl);
                 }
+            _takeLift = top - (local.Origin.Y + BuildGhost.TagTop(piece.Kind));
             _marks.Count(n);
         }
         var frame = s.WorldTransform(structures.Origin);
         _marks.Place(frame);
-        _ghost.ShowTakeBack(frame * Structures.LocalTransform(placed.Piece), placed.Piece.Kind, _takeRefusal, _takeRefund, _takeFalls, player.Camera);
+        _ghost.ShowTakeBack(frame * Structures.LocalTransform(placed.Piece), placed.Piece.Kind, _takeLift, _takeRefusal, _takeRefund, _takeFalls, player.Camera);
     }
 
     /// <summary>The centre line: the piece, what it costs or why not, and the keys (the build wheel is the way to pick).</summary>
     private string HintText(BuildAim aim, bool aiming)
     {
         string wheelKey = InputHints.Pad ? "hold {emote_wheel}" : "{emote_wheel}";
+        if (aiming && !_takeBack && aim.PickUp)
+            return "Taking back (Aim held)\n" + InputHints.Format((aim.Valid ? "{use_item}: take back the piece outlined" : "this piece cannot be taken back")
+                + " · " + PieceKey + ": piece · {build_turn}: material");
         if (_takeBack)
             return "TAKE BACK MODE\n" + InputHints.Format((aim.Valid ? "{use_item}: take back the piece outlined"
                 : aim.Structure == 0 ? "look at a piece you built" : "this piece cannot be taken back") + $" · {wheelKey}: pick a material to build again");
@@ -441,9 +451,7 @@ public partial class BuildTool : Node
         string reason = BuildGhostLogic.CentreReason(aim.World != default, aim.Reason);
         if (aim.World == default) return $"{what}\n{reason}";
         string wheel = InputHints.Pad ? "hold {emote_wheel}: wheel" : "{emote_wheel}: wheel";
-        return aiming
-            ? "Taking back (Aim held)\n" + InputHints.Format("{use_item}: take back the piece outlined · " + PieceKey + ": piece · {build_turn}: material")
-            : $"{what} — {CostText()}\n" + InputHints.Format("{use_item}: build · {build_turn}: turn · " + wheel);   // the reason is on the ghost
+        return $"{what} — {CostText()}\n" + InputHints.Format("{use_item}: build · {build_turn}: turn · " + wheel);   // the reason is on the ghost
     }
 
     // ---- using it -------------------------------------------------------------------------------

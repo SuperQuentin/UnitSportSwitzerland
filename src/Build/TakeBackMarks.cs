@@ -76,7 +76,7 @@ void fragment() {
             fill.SetShaderParameter(NColour, new Color(c, look == MarkLook.Target ? 0.32f : look == MarkLook.Refused ? 0.4f : 0.26f));
             fill.SetShaderParameter(NHatch, look == MarkLook.Refused ? 1f : 0f);
             _fillMat[(int)look] = fill;
-            var frame = new ShaderMaterial { Shader = _frameShader, RenderPriority = 4 };
+            var frame = new ShaderMaterial { Shader = _frameShader, RenderPriority = 0 };
             frame.SetShaderParameter(NColour, c);
             _frameMat[(int)look] = frame;
         }

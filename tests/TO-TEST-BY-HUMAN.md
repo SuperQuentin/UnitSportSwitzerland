@@ -15,11 +15,25 @@ In a window (`--world fixture`), hammer in hand with 60+ planks, some stone and 
 - [ ] On a raised platform chain floors out (as the entry below): the ghost is green "Solid" with a nearly full bar for the first three, yellow "Weak" for the next two, orange "Last one" with a sliver of bar, then red hatched with a cross and "Nothing holds it up" at the ghost; the centre line does not repeat the reason
 - [ ] Stone (span 4) and sandbags (span 2) walls and metal (span 10) floors: Last one comes after about their own span, not wood's
 - [ ] Refused for another reason (too far away, into the ground, too few planks) → the reason is at the ghost with the cross, the ghost hatched; look at the sky → no ghost, the reason is on the centre line as before
-- [ ] Hold Aim over a piece you built (take back) → grid, arrow and tag vanish, the ghost as before
+- [ ] Hold Aim over a piece you built (take back) → grid, arrow and ghost vanish, the take-back outline and tag take their place (see the take-back entry below)
 - [ ] Read it without colour in mind (a colour-blind person, or the screen in greyscale): the word, the bar length and the hatching say the same thing
 - [ ] Cartoon, PS1 and Realistic: the grid, arrow and tag read and look right in each
 - [ ] Phone (portrait, `--mobile` layout): the tag is legible and does not cover the ghost or the buttons
 - [ ] Pad: the same with the right stick; VR: the tag and grid are in the world, readable at 2 m and 6 m with the head moving, the grid does not flicker, the centre line is on the VR panel as before
+
+## Hammer: take back mode ([#2434](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2434))
+
+In a window (`--world fixture`), hammer in hand with planks, a few pieces built (a wall with floors on it), third person and first person:
+- [ ] Mouse: hold B, wheel or Q / E to the fifth choice "Take back" (set apart from the four materials, with its turning-back arrow) → the 8 sectors dim and the middle says what it does; let go → the ghost goes, the piece you look at gets a red frame and tint with "Take back" and "+5 Wood planks" over it; the centre line says TAKE BACK MODE and how to build again
+- [ ] Look at a wall that carries floors → the floors get thin orange frames and the tag says "2 pieces will fall, lost"; in a Battle Royale match it says what share is left as rubble
+- [ ] Use → the piece is gone, the planks come back (the fallen floors give nothing); look at nothing → Use does nothing, builds nothing; R does nothing
+- [ ] Look at someone else's piece (two players) or from too far → a thin grey, hatched frame with a cross and "That is not yours." / "Too far away."; Use takes nothing
+- [ ] Open the wheel in the mode → it opens on "Take back"; choose a material and let go → the ghost is back, same piece; Esc in the wheel leaves the mode as it was
+- [ ] Put the hammer away (another slot, holster) and take it out again → building as normal, no mode; leave it idle in the mode for 10 s → the hammer stays out
+- [ ] Aim + Use still takes back your own piece, now with the same outline and tag while Aim is held; Aim + wheel and Aim + R still pick the piece and material
+- [ ] Pad: hold D-pad up, D-pad right to "Take back", let go, A / Use → as above; VR: hold R stick up, L stick right to Take back, the outline and tag in the world are readable at 2 m and 6 m
+- [ ] Phone (portrait, `--mobile`): the wheel fits (five choices), the tag is readable; the Aim + Use shortcut is the phone's way if the material row cannot be stepped by touch (not verified)
+- [ ] Cartoon, PS1, Realistic, day and night: the red frame reads on grass, snow and against walls, the orange frames and grey hatched one look different from it; in third person the tag does not hide the character's head
 
 ## Hammer: floors chain out in the air ([#2398](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2398))
 
