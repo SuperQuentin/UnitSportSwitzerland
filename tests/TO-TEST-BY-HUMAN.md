@@ -2029,6 +2029,16 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
 - [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions
 
+## NPC language model download (PR [#2378](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2378), [#2377](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2377))
+
+Not offered to players until [#2345](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2345): run with `--npc-model-row` and a llama-server (`--npc-llama-server`) to see Settings > Data > NPC language model.
+
+- [ ] Download the real 2.1 GB model from Hugging Face; cancel at 30 %, start again, quit the game at 50 %, start again → the bar restarts after a cancel, resumes after the quit; at the end "Checking", then "Use it" is on and the file is in `user://models/npc`
+- [ ] With a full disk or a cut network → the row says why, "Try again" resumes
+- [ ] Delete → frees the file, the toggle goes back to the server's lines
+- [ ] Reach every button of the row with a gamepad (D-pad, A, B for the popups) and on the VR panel with the pad or the laser → focus never lost after a state change
+- [ ] On a Mac with Apple Silicon (macOS PR): the row's text names the Mac and 16 GB; the model answers
+
 ## London playtest's signals and signs ([#2438](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2438))
 
 London's leaves rebuilt from `--cube-network` with #2438, Cartoon, `--date 2027-07-15`.
@@ -2041,6 +2051,10 @@ London's leaves rebuilt from `--cube-network` with #2438, Cartoon, `--date 2027-
 In a window on the test region (`--frame flat --chunks <region> --origin 2912500,1319300`), Vehicle paths on:
 - [ ] The parclo's motorway exits and entrances → exiting cars move into the added lane before the ramp, entering cars run on in it and move left before it closes; no path cutting across the gore
 - [ ] The Perly A1 branch bridge (`--origin 2910650,1317300`) → the right lane's edge line closes in over ~95 m, cars leave it before it ends, the one-lane road goes on in line
+
+## Motorway exit gore follows the turn path ([#2480](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2480))
+
+- [ ] Any motorway exit, best a sharp one (Perly's, or the test region's at `--origin 2912500,1319300`) → from the nose G, the ramp's edge line on the gore side and the added lane's outer edge curve into the ramp with no corner where the ramp starts; the gore's chevrons still sit between them
 
 ## London, Ontario's dual carriageways as one road with a median (PR [#2443](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2443), [#2439](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2439))
 
