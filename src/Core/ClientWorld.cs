@@ -1393,7 +1393,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             () => emotes));
         AddChild(new Ui.InviteToasts());
         // the phone (#889): Up on foot, or the quick menu's Phone
-        AddChild(new Phone.PhoneController(() => _onFoot ? LocalPlayer : null, () => MenuOpen?.Invoke() == true || _places is { IsOpen: true },
+        AddChild(new Phone.PhoneController(() => _onFoot ? LocalPlayer : null, () => MenuOpen?.Invoke() == true || _places is { IsOpen: true } || ShootingRange.RangeSession.Held,
             () => _places, () => GetNodeOrNull<Net.ChatManager>(Net.ChatManager.NodeName)));
         if (Items.InventoryUiProbe.Requested) AddChild(new Items.InventoryUiProbe(items));
         if (Loot.LootSyncProbe.Role != null) AddChild(new Loot.LootSyncProbe(items, origin));
@@ -3138,6 +3138,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     yield return (PlayerInput.AimItem, "Hold to aim");
                     yield return (PlayerInput.UseItem, "Shoot, while aiming");
                     yield return (PlayerInput.Sprint, "Hold your breath");
+                    // the sights (#2498): one row each way, the other named in it
+                    yield return (PlayerInput.SightLeft, InputHints.Format("Sights left, {sight_right} right"));
+                    yield return (PlayerInput.SightDown, InputHints.Format("Sights down, {sight_up} up"));
                 }
                 if (lane.Phase != ShootingRange.RangePhase.Series) yield return (PlayerInput.Jump, lane.Phase == ShootingRange.RangePhase.Done ? "New sighting shots" : "Start the series of 10");
                 yield return (PlayerInput.InteractMount, "Leave the lane");

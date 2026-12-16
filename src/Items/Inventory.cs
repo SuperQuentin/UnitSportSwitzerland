@@ -279,6 +279,9 @@ public sealed class Inventory
         return room;
     }
 
+    /// <summary>No per-instance data that makes it another thing (a photo's print, a radio's CD): a gun's data is its serial number and changes nothing (#2498).</summary>
+    public static bool IsPlain(ItemStack s) => s.Data == null || Guns.IsGun(s.Id);
+
     /// <summary>
     /// How many of <paramref name="id"/> the hotbar and pack hold, counting only plain stacks (no
     /// per-instance data: a photo is never an ingredient). Worn things and the bag are not counted.
@@ -287,7 +290,7 @@ public sealed class Inventory
     {
         int n = 0;
         for (int i = 0; i < Capacity; i++)
-            if (_slots[i].Id == id && _slots[i].Data == null && !_slots[i].IsEmpty) n += _slots[i].Count;
+            if (_slots[i].Id == id && IsPlain(_slots[i]) && !_slots[i].IsEmpty) n += _slots[i].Count;
         return n;
     }
 
@@ -300,7 +303,7 @@ public sealed class Inventory
         int taken = 0;
         for (int i = Capacity - 1; i >= 0 && taken < count; i--)
         {
-            if (_slots[i].Id != id || _slots[i].Data != null || _slots[i].IsEmpty) continue;
+            if (_slots[i].Id != id || !IsPlain(_slots[i]) || _slots[i].IsEmpty) continue;
             int take = Math.Min(count - taken, _slots[i].Count);
             _slots[i] = Less(_slots[i], take);
             taken += take;
@@ -904,6 +907,7 @@ public sealed class Inventory
 
     private void Notify()
     {
+        Seal();
         if (_batch > 0)
         {
             _dirty = true;
@@ -961,7 +965,12 @@ public sealed class Inventory
             using var f = Godot.FileAccess.FileExists(path)
                 ? Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Read)
                 : null;
-            if (f != null && FromJson(f.GetAsText()) is { } loaded) { loaded._file = path; return loaded; }
+            if (f != null && FromJson(f.GetAsText()) is { } loaded)
+            {
+                loaded._file = path;
+                if (loaded.Sealed) loaded.Save();
+                return loaded;
+            }
         }
         catch (Exception e)
         {
@@ -1033,6 +1042,7 @@ public sealed class Inventory
             inv.Trashed = inv.ReturnCarried();
             inv._batch--;
         }
+        inv.Sealed = inv.Seal();   // a gun an old save holds gets its number now
         return inv;
     }
 
@@ -1049,6 +1059,45 @@ public sealed class Inventory
             ? new ItemStack(id, id == ItemId.Francs ? s.Count : Math.Min(s.Count, def.MaxStack),
                 string.IsNullOrEmpty(s.Data) ? null : s.Data)
             : null;
+
+    /// <summary>Set when loading gave a gun its number: <see cref="Load"/> saves at once, so the number is not lost with the session.</summary>
+    internal bool Sealed { get; private set; }
+
+    private bool _sealing;
+
+    /// <summary>
+    /// The one place a gun gets its serial number (#2498): every stack of a gun that is in a slot, on the cursor or in the bin and has no valid number
+    /// gets one, whichever way it came in (a pick-up, a chest, a shop, a trade, a catalogue click, an old save, a number from the network that is not one).
+    /// A valid number is never touched. A stack of several guns keeps one, and the others go back in as guns of their own. True when something was given.
+    /// </summary>
+    private bool Seal()
+    {
+        if (_sealing) return false;
+        _sealing = true;
+        bool given = false;
+        List<ItemId>? more = null;
+        try
+        {
+            for (int i = 0; i < _slots.Length; i++) given |= Seal(ref _slots[i], ref more);
+            var carried = Carried;
+            if (Seal(ref carried, ref more)) (Carried, given) = (carried, true);
+            var trashed = Trashed;
+            if (Seal(ref trashed, ref more)) (Trashed, given) = (trashed, true);
+        }
+        finally { _sealing = false; }
+        if (more != null)
+            foreach (var id in more)
+                if (Add(new ItemStack(id, 1)) > 0) Trashed = new ItemStack(id, 1);
+        return given;
+    }
+
+    private static bool Seal(ref ItemStack s, ref List<ItemId>? more)
+    {
+        if (s.IsEmpty || !Guns.IsGun(s.Id) || s.Count == 1 && GunSerial.IsValid(s.Data)) return false;
+        for (int n = 1; n < s.Count; n++) (more ??= new()).Add(s.Id);
+        s = new ItemStack(s.Id, 1, GunSerial.IsValid(s.Data) ? s.Data : GunSerial.Mint());
+        return true;
+    }
 
     /// <summary>Puts a stack straight into a slot, for the check to set up a position.</summary>
     internal void Put(int slot, ItemStack stack) => _slots[slot] = stack;

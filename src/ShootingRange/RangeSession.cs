@@ -1,5 +1,6 @@
 using System.Globalization;
 using Godot;
+using UnitSport.Audio;
 using UnitSport.Core;
 using UnitSport.Items;
 using UnitSport.Net;
@@ -20,11 +21,19 @@ namespace UnitSport.ShootingRange;
 /// letting the lane go (or losing the connection) leaves the inventory as it was.
 /// </para>
 /// Controls: E at the lane and to get up (or walk off), hold <c>aim_item</c> to look through the sight, <c>sprint</c> to hold the breath,
-/// <c>use_item</c> to shoot, <c>jump</c> to start the series.
+/// <c>use_item</c> to shoot, <c>jump</c> to start the series, the arrows (D-pad, in VR the right stick) to click the sights (#2498).
+/// <para>
+/// <b>The sights</b> (#2498): the gun in hand has a serial number (<see cref="GunSerial"/>, the range's lent gun a fixed one per lane) and a zero per distance
+/// (<see cref="RangeZero"/>, kept in <see cref="RangeZeroBook"/> on this machine). Its error plus the clicks is added in <see cref="Fire"/> where the stray is, never to the
+/// sight picture: the player sees where the group sits on the monitor and clicks until it is centred. Combat anywhere else has no such error.
+/// </para>
 /// </summary>
 public partial class RangeSession : Node
 {
     public static RangeSession? Instance { get; private set; }
+
+    /// <summary>A lane is held: the sticks are the sights' clicks (VR's right stick turns no more) and the phone and the emote wheel stay away.</summary>
+    public static bool Held => Instance?.State != null;
 
     /// <summary>How near a firing point the prompt shows, m.</summary>
     private const double PromptReach = 1.5;
@@ -63,6 +72,18 @@ public partial class RangeSession : Node
     private Vector2 _handAim;
     private bool _aiming;
 
+    // the sights (#2498)
+    private const string ZeroFile = "user://range_zero.json";
+    private static RangeZeroBook? _book;
+    private RangeZero? _zero;
+    private string? _zeroGun, _lentGun;
+    private bool _zeroDirty, _scored;
+    private double _zeroFlushAt, _groupRight, _groupUp;
+    private int _groupN;
+    private bool _moved;
+    private string _offWay = "";
+    private AudioStreamPlayer? _click;
+
     /// <summary>The lane this player holds, as the server last told it; null when none.</summary>
     public LaneState? State { get; private set; }
 
@@ -76,6 +97,18 @@ public partial class RangeSession : Node
     public bool ForceAim { get; set; }
     public bool ForceBreath { get; set; }
     public bool Rested { get; set; }
+
+    /// <summary>Checks: a known zero error (rings right and up) in place of the gun's own, the clicks as set; works with <see cref="Rested"/> too.</summary>
+    public (double Right, double Up)? ForcedError { get; set; }
+
+    /// <summary>The zero the sights have now (checks); null off a lane.</summary>
+    public RangeZero? Zero => _zero;
+
+    /// <summary>The serial number of the gun at the lane, the lent one's or the own one's (checks).</summary>
+    public string? GunNumber => _zeroGun;
+
+    /// <summary>Where the last shot met the card's plane, rings right and up of the middle (checks and the group); null when it never did.</summary>
+    public (double Right, double Up)? LastPlace { get; private set; }
 
     /// <summary>Where the last shot was traced to (checks): the lane whose card it met (0: none) and the place on it.</summary>
     public (int Target, float Right, float Up) LastTrace { get; private set; }
@@ -92,12 +125,41 @@ public partial class RangeSession : Node
 
     public override void _EnterTree() => Instance = this;
 
+    private static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+    /// <summary>Every zero this machine has met, read once; a missing or damaged file is an empty book.</summary>
+    private static RangeZeroBook Book
+    {
+        get
+        {
+            if (_book != null) return _book;
+            string? json = null;
+            try
+            {
+                using var f = Godot.FileAccess.FileExists(ZeroFile) ? Godot.FileAccess.Open(ZeroFile, Godot.FileAccess.ModeFlags.Read) : null;
+                json = f?.GetAsText();
+            }
+            catch (Exception e) { GD.PushWarning($"[range] could not read {ZeroFile}: {e.Message}"); }
+            return _book = RangeZeroBook.FromJson(json);
+        }
+    }
+
+    /// <summary>Writes the book now (leaving a lane, a new gun) or a moment after the last click; never every frame.</summary>
+    private void Flush()
+    {
+        _zeroDirty = false;
+        try { SaveQueue.Enqueue(ProjectSettings.GlobalizePath(ZeroFile), Book.ToJson(), e => GD.PushWarning($"[range] could not write {ZeroFile}: {e.Message}")); }
+        catch (Exception e) { GD.PushWarning($"[range] could not write {ZeroFile}: {e.Message}"); }
+    }
+
     public override void _Ready()
     {
         var layer = new CanvasLayer { Name = "RangeHud", Layer = 7 };
         layer.AddChild(_sight);
         layer.AddChild(_monitor);
         AddChild(layer);
+        _click = new AudioStreamPlayer { Name = "SightClick", Stream = SfxSynth.Tick, VolumeDb = -4 };
+        AddChild(_click);
         _service = RangeService.Instance;
         if (_service == null) return;
         _service.Changed += OnChanged;
@@ -244,8 +306,12 @@ public partial class RangeSession : Node
         if (state.Holder == _service!.MyPeer && State == null) Begin(state);
         else if (state.Holder == _service.MyPeer && State!.Key == state.Key)
         {
+            // new sighting shots after a series: a fresh group to read (#2498)
+            if (state.Phase == RangePhase.Sighting && State.Phase != RangePhase.Sighting) ResetGroup();
             State = state;
+            _scored = RangeSeries.Scores(state.Phase);
             _monitor.Show(_layout!, state);
+            UpdateSights();
         }
         else if (State?.Key == state.Key) End(tell: false);
         ShowWorld();
@@ -281,6 +347,11 @@ public partial class RangeSession : Node
         _handFrom = null;
         _near = null;
         _monitor.Show(_layout, state);
+        // the gun's sights: its number, its zero here, a shift if it has been away (#2498)
+        (_zero, _zeroGun, _moved, _scored) = (null, null, false, RangeSeries.Scores(state.Phase));
+        _lentGun = GunSerial.Fixed($"{state.Key.Row}:{state.Key.Lane}");
+        ResetGroup();
+        ResolveZero();
     }
 
     private static ShootingRangeRecord? Row(FootPlayer p, string id)
@@ -295,6 +366,12 @@ public partial class RangeSession : Node
     private void End(bool tell)
     {
         if (State == null) return;
+        if (_zero != null)
+        {
+            _zero.Leave(Now);
+            Flush();
+        }
+        (_zero, _zeroGun) = (null, null);
         State = null;
         _aiming = false;
         if (tell) _service?.SendLeave();
@@ -323,6 +400,15 @@ public partial class RangeSession : Node
             return;
         }
         p.JumpTaken = true;
+        // time on the lane drifts the sights lightly, between the scored shots only
+        var zero = ResolveZero();
+        if (GameSettings.Current.SightDrift && zero.Step(delta, _scored, _rng))
+        {
+            (_moved, _zeroDirty, _zeroFlushAt) = (true, true, GameClock.Now);
+            ResetGroup();
+            UpdateSights();
+        }
+        if (_zeroDirty && GameClock.Now >= _zeroFlushAt) Flush();
         bool vr = XR.XrSession.Active;
         _aiming = !UiFocus.TextEntryActive && (PlayerInput.Held(PlayerInput.AimItem) || ForceAim);
         // the sway lies on top of where the player looks: last frame's comes off, the look is held to the target's side, this frame's goes on
@@ -394,6 +480,122 @@ public partial class RangeSession : Node
         return true;
     }
 
+    // ---- the sights (#2498) --------------------------------------------------------------------------------------------------
+
+    /// <summary>The number of the gun at the lane: the own gun's (its stack's data) or, with the range's gun, the lane's fixed one.</summary>
+    private string SerialNow()
+    {
+        if (State is { Borrowed: false } state && ItemController.Instance?.Inventory is { } pack && pack.Held is { } held && held.Id == state.Gun && GunSerial.IsValid(held.Data)) return held.Data!;
+        return _lentGun ?? "";
+    }
+
+    /// <summary>The zero of the gun at the lane now; fetched (and rolled for a gun new to the player, shifted after an absence) when the gun is not the one before.</summary>
+    private RangeZero ResolveZero()
+    {
+        string gun = SerialNow();
+        if (_zero != null && gun == _zeroGun) return _zero;
+        if (_zero != null)
+        {
+            _zero.Leave(Now);
+            Flush();
+        }
+        var row = _layout!.Row;
+        bool drift = GameSettings.Current.SightDrift;
+        _zero = Book.Of(gun, row.DistanceM, drift, _rng, Now, row.Id, out bool isNew);
+        _zeroGun = gun;
+        bool shifted = _zero.Arrive(Now, row.Id, _rng, drift);
+        _moved = shifted;
+        if (isNew || shifted) _zeroDirty = true;
+        if (isNew || shifted) Flush();   // a new gun's roll is kept at once: leaving and coming back must not roll it again
+        ResetGroup();
+        UpdateSights();
+        return _zero;
+    }
+
+    /// <summary>The hits' offset from the sight, rings right and up: the zero error plus the clicks. A check's <see cref="ForcedError"/> stands in for the error; <see cref="Rested"/> leaves both out.</summary>
+    private (double Right, double Up) SightOffset()
+    {
+        var zero = ResolveZero();
+        if (ForcedError is { } forced) return (forced.Right + zero.ClicksRight, forced.Up + zero.ClicksUp);
+        return Rested ? (0, 0) : zero.Offset(GameSettings.Current.SightDrift);
+    }
+
+    /// <summary>Clicks the sights: right and up are +1, left and down -1. False when they are at their limit or no lane is held.</summary>
+    public bool ClickSights(int right, int up)
+    {
+        if (State == null || _body == null || UiFocus.TextEntryActive) return false;
+        var zero = ResolveZero();
+        if (!zero.Click(right, up))
+        {
+            PlayerInput.Rumble(0.1f, 0.1f, 0.05f);
+            return false;
+        }
+        _moved = false;
+        (_zeroDirty, _zeroFlushAt) = (true, GameClock.Now + 1.5);
+        if (_click != null)
+        {
+            _click.PitchScale = right != 0 ? 1.1f : 0.9f;
+            _click.Play();
+        }
+        PlayerInput.Rumble(0.15f, 0.25f, 0.06f);
+        ResetGroup();   // the shots before were with other sights
+        UpdateSights();
+        return true;
+    }
+
+    private void ResetGroup() => (_groupRight, _groupUp, _groupN, _offWay) = (0, 0, 0, "");
+
+    /// <summary>A shot went off: it joins the group the monitor reads, and the shift notice has been seen.</summary>
+    private void NoteShot()
+    {
+        _moved = false;
+        // a shot that missed the card says which way it went: with a gun far out of adjustment the first ones do
+        _offWay = LastTrace.Target != 0 ? "" : LastPlace is { } off ? "Last shot off the card, " + OffWay(off.Right, off.Up) : "Last shot off the card";
+        if (LastPlace is { } place)
+        {
+            _groupRight += place.Right;
+            _groupUp += place.Up;
+            _groupN++;
+        }
+        UpdateSights();
+    }
+
+    private static string Way(double right, double up, string rightWord, string leftWord, string upWord, string downWord)
+    {
+        int r = (int)Math.Round(right), u = (int)Math.Round(up);
+        string x = r > 0 ? $"{r} {rightWord}" : r < 0 ? $"{-r} {leftWord}" : "";
+        string y = u > 0 ? $"{u} {upWord}" : u < 0 ? $"{-u} {downWord}" : "";
+        return x.Length > 0 && y.Length > 0 ? $"{x}, {y}" : x.Length > 0 ? x : y;
+    }
+
+    /// <summary>The monitor's lines about the gun and its sights, made when something on them changes: a click, a shot, a shift, another gun, a phase.</summary>
+    private void UpdateSights()
+    {
+        if (_zero == null || State == null) return;
+        string number = (State.Borrowed ? "Lent gun No. " : "Gun No. ") + _zeroGun;
+        string clicks = Way(_zero.ClicksRight, _zero.ClicksUp, "right", "left", "up", "down");
+        string sights = "Sights: " + (clicks.Length > 0 ? clicks : "not clicked");
+        string group = "";
+        if (State.Phase == RangePhase.Sighting)
+        {
+            if (_offWay.Length > 0) group = _offWay;
+            else if (_groupN == 0) group = "Group: fire sighting shots";
+            else
+            {
+                string way = Way(_groupRight / _groupN, _groupUp / _groupN, "right", "left", "up", "down");
+                group = "Group: " + (way.Length > 0 ? way + " of centre" : "centred");
+            }
+        }
+        _monitor.Sights(number, sights, group, _moved ? "Your sights may have moved: fire a few sighting shots." : "");
+    }
+
+    /// <summary>Which way a shot that missed the card went: "high right", "low", "left".</summary>
+    private static string OffWay(double right, double up)
+    {
+        string v = up > 1 ? "high" : up < -1 ? "low" : "", h = right > 1 ? "right" : right < -1 ? "left" : "";
+        return v.Length > 0 && h.Length > 0 ? $"{v} {h}" : v.Length > 0 ? v : h.Length > 0 ? h : "near it";
+    }
+
     // ---- the shot -----------------------------------------------------------------------------------------------------------
 
     public override void _UnhandledInput(InputEvent e)
@@ -402,6 +604,10 @@ public partial class RangeSession : Node
         if (e is InputEventMouseButton && MouseCapture.Mode != Input.MouseModeEnum.Captured) return;
         if (e.IsActionPressed(PlayerInput.UseItem)) Fire();
         else if (e.IsActionPressed(PlayerInput.Jump)) Next();
+        else if (e.IsActionPressed(PlayerInput.SightRight)) ClickSights(1, 0);
+        else if (e.IsActionPressed(PlayerInput.SightLeft)) ClickSights(-1, 0);
+        else if (e.IsActionPressed(PlayerInput.SightUp)) ClickSights(0, 1);
+        else if (e.IsActionPressed(PlayerInput.SightDown)) ClickSights(0, -1);
         else return;
         GetViewport().SetInputAsHandled();
     }
@@ -420,6 +626,9 @@ public partial class RangeSession : Node
         _nextShotAt = GameClock.Now + weapon.Interval;
 
         var (strayX, strayY) = Rested ? (0, 0) : RangeAim.StrayOf(_rng);
+        // where the hits sit off the sight: the zero error and the clicks, added to the shot only, never to the sight picture (#2498)
+        var (zeroX, zeroY) = SightOffset();
+        (strayX, strayY) = (strayX + zeroX, strayY + zeroY);
         float yaw = p.LookYaw, pitch = p.LookPitch;
         if (XR.XrSession.Active) (yaw, pitch) = (_axisYaw - _handAim.X + _swayYaw, _axisPitch + _handAim.Y + _swayPitch);
         var aim = new Basis(Vector3.Up, yaw - (float)strayX * Ring) * new Basis(Vector3.Right, pitch + (float)strayY * Ring) * Vector3.Forward;
@@ -435,6 +644,7 @@ public partial class RangeSession : Node
         PlayerInput.Rumble(0.5f, 0.7f, 0.15f);
         LastTrace = Trace(p, eye, aim);
         _service!.SendShot(LastTrace.Right, LastTrace.Up, LastTrace.Target);
+        NoteShot();
         return true;
     }
 
@@ -460,11 +670,15 @@ public partial class RangeSession : Node
     /// <summary>The card a shot meets: the lane it belongs to and the place on it right and up of its middle, m; lane 0 when it meets none or something stands in the way.</summary>
     private (int Target, float Right, float Up) Trace(FootPlayer p, Vector3 eye, Vector3 aim)
     {
+        LastPlace = null;
         if (RangePlacement.FaceOf(State!.Key.Row, State.Key.Lane) is not { } own) return default;
         var inverse = own.Frame.AffineInverse();
         Vector3 from = inverse * eye, way = inverse.Basis * aim;
         if (way.Z > -1e-3f) return default;
         var at = from + way * (-from.Z / way.Z);
+        // where it met the card's plane even when it missed the card, in rings: the monitor says which way it went (#2498)
+        double ringM = RangeAim.Ring(_layout!.Face);
+        LastPlace = (Math.Clamp((at.X - own.Local.X) / ringM, -30, 30), Math.Clamp((at.Y - own.Local.Y) / ringM, -30, 30));
         float reach = (float)(_layout!.Face.CardHalf + RangeBook.Calibre(_layout.Row.DistanceM) / 2);
         foreach (var lane in _layout.Lanes)
         {

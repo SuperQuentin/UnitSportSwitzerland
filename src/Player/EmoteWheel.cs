@@ -55,7 +55,7 @@ public partial class EmoteWheel : CanvasLayer
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (IsOpen || UiFocus.TextEntryActive || !e.IsActionPressed(PlayerInput.EmoteWheel) || e.IsEcho()) return;
+        if (IsOpen || UiFocus.TextEntryActive || !e.IsActionPressed(PlayerInput.EmoteWheel) || e.IsEcho() || ShootingRange.RangeSession.Held) return;
         if (Open(latched: false)) GetViewport().SetInputAsHandled();
     }
 

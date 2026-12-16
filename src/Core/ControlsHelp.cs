@@ -110,6 +110,8 @@ public partial class ControlsHelp : CanvasLayer
             new("Shoot, while looking through the sight", PlayerInput.UseItem),
             new("Hold your breath: the sight steadies for a few seconds", PlayerInput.Sprint),
             new("Start the series of ten; after it, new sighting shots", PlayerInput.Jump),
+            new("Click the sights left / right: the hits move one ring (#2498)", Keys: "← →", Pad: "D-pad ← →"),
+            new("Click the sights up / down", Keys: "↑ ↓", Pad: "D-pad ↑ ↓"),
         }),
         ("Festivals: the Älplerfest's stone put (#1269)", new Row[]
         {

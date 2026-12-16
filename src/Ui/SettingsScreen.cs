@@ -132,6 +132,8 @@ public partial class SettingsScreen : Screen
                 "Fade shows it a few seconds after a change; the item in hand stays in the bottom-right corner. Touch keeps it always");
             UiKit.ToggleRow(rows, "Auto holster", s.AutoHolster, on => GameSettings.Current.AutoHolster = on,
                 "The item in hand is put away after 8 seconds of not using it (the key beside M holsters or draws it)");
+            UiKit.OptionRow(rows, "Sight drift", new[] { "Light", "Off" }, s.SightDrift ? 0 : 1, i => GameSettings.Current.SightDrift = i == 0,
+                "At a shooting range a gun new to you is out of adjustment and its sights shift a little with time; click them centred. Off keeps every gun centred");
             UiKit.ToggleRow(rows, "Speech bubbles", s.ChatBubbles, on => GameSettings.Current.ChatBubbles = on,
                 "What players near you say in the chat, in a comic bubble over their head");
             // the chat itself: readable at any distance, and a place to get a nuisance out of the way
