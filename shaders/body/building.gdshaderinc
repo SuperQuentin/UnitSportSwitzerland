@@ -1351,7 +1351,8 @@ void fragment() {
     }
 
     // --- the plinth under a lifted ground floor (#2423): stone, cellar vents, a sloped old town's semi-basement --------
-    if (facade.y < 0.0 && storey_count > 0.5 && roof_kind < 0.5 && !castle && !garage_wall && ont == 0
+    // a wall only: a roof that is not a pitched roof's frame (flat, or a TIN's odd facet) has v = -1 and the storey count too
+    if (facade.y < 0.0 && facade.y > -0.999 && abs(n.y) < 0.3 && storey_count > 0.5 && roof_kind < 0.5 && !castle && !garage_wall && ont == 0
             && garage_flag > -0.5 && garage_flag < 3.5 && wall_frame.z > 0.0 && detail < 0.6) {
         float storey_h = max(wall_frame.z, 0.5);
         float legible = clamp(1.0 - detail / 0.6, 0.0, 1.0) * (1.0 - smoothstep(0.5 * world_building_box_from,
