@@ -79,7 +79,7 @@ public partial class FlatTour : Node3D
             // a custom interior's file (#2486), planned on its real building under the custom rules: --block layout:<file> --chunks <terrain_chunks>
             string file = _block[7..];
             var h = Terrain.Format.HouseLayouts.ParseCustom(System.IO.File.ReadAllText(file), 0, file, m => GD.PrintErr("[flattour] " + m));
-            if (h == null || HouseLayoutCheck.Find(h.Egid, h.E, h.N, CmdArgs.Value("--chunks") ?? "terrain_chunks") is not var (layoutTile, index, _, layoutRoads))
+            if (h == null || HouseLayoutCheck.Find(h, CmdArgs.Value("--chunks") ?? "terrain_chunks") is not var (layoutTile, index, _, layoutRoads))
             { GD.PrintErr($"[flattour] {file}: not a layout, or its building is not in the tiles"); GetTree().Quit(1); return; }
             Terrain.Format.HouseLayouts.Set([]);
             Terrain.Format.HouseLayouts.SetCustom([h]);

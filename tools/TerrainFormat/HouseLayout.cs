@@ -258,6 +258,9 @@ public sealed class HouseLayout
     private static bool Finite(params double[] v) => v.All(x => double.IsFinite(x) && Math.Abs(x) <= MaxCoord);
 
     /// <summary>Whether the opening lies wholly on one wall (edge) of the room, whatever its direction.</summary>
+    /// <summary>A LV95 point in this layout's frame: x along, z across, metres.</summary>
+    public (double X, double Z) ToLocal(double e, double n) => BuildingOutline.ToLocal(E, N, YawDeg, e, n);
+
     public static bool OnEdge(HouseRoom r, HouseOpening o) => r.Shape() is { } p && Poly.WallOf(p, o.X0, o.Z0, o.X1, o.Z1) >= 0;
 
     /// <summary>Inside one of the rings (even-odd), or within <see cref="FootprintSlack"/> of an edge.</summary>

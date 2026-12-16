@@ -129,7 +129,7 @@ public partial class HouseLayoutCheck : Node
             else { HouseLayouts.SetCustom([]); HouseLayouts.Set([h]); }
             _warned.Clear();
             bool found = false;
-            if (Find(h.Egid, h.E, h.N, chunks) is var (tile, i, id, roads))
+            if (Find(h, chunks) is var (tile, i, id, roads))
             {
                 found = true;
                 var l = InteriorGenerator.Generate(tile, i, roads, null);
@@ -169,6 +169,8 @@ public partial class HouseLayoutCheck : Node
         return null;
     }
 
+    internal static (BuildingTile Tile, int Index, TileId Id, RoadTile? Roads)? Find(HouseLayout h, string chunks) => Find(h.Egid, h.E, h.N, chunks);
+
     private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
 
     /// <summary><c>--houselayoutcheck door:&lt;egid&gt;,&lt;e&gt;,&lt;n&gt;</c>: where the street doors of a building are, in the frame a layout of it is drawn in.</summary>
@@ -183,29 +185,29 @@ public partial class HouseLayoutCheck : Node
         // the frame as the lookup prints it (3 decimals), which is the one a layout carries
         double fe = Math.Round(o.CenterE, 3), fn = Math.Round(o.CenterN, 3), fy = Math.Round(o.YawDeg, 3);
         GD.Print(string.Format(Inv, "[houselayout] EGID {0} ({1}_{2}): frame e {3}, n {4}, yawDeg {5}; box {6:F1} x {7:F1} m, x along {6:F1}, z across {7:F1}", egid, id, i, fe, fn, fy, o.Length, o.Width));
-        foreach (var line in DoorLines(BuildingFootprint.Compute(tile, i, roads, null), id, fe, fn, fy)) GD.Print("[houselayout] " + line);
+        foreach (var line in DoorLines(BuildingFootprint.Compute(tile, i, roads, null), id, (e2, n2) => BuildingOutline.ToLocal(fe, fn, fy, e2, n2))) GD.Print("[houselayout] " + line);
     }
 
     /// <summary>Each street door of a footprint: its wall of the layout's frame, where along it, and its coordinates there.</summary>
-    private static IEnumerable<string> DoorLines(Footprint? fp, TileId id, double fe, double fn, double fy)
+    private static IEnumerable<string> DoorLines(Footprint? fp, TileId id, Func<double, double, (double X, double Z)> local)
     {
         if (fp == null) { yield return "no footprint: the game finds no door"; yield break; }
         int k = 0;
         foreach (var d in fp.Doors)
         {
-            var (x, z, wall) = DoorInFrame(d, id, fe, fn, fy);
+            var (x, z, wall) = DoorInFrame(d, id, local);
             yield return string.Format(Inv, "street door {0}{1}: {2}, x = {3:F2}, z = {4:F2}, {5:F1} m wide", k, k == 0 ? " (main)" : "", wall, x, z, d.Width);
             k++;
         }
     }
 
     /// <summary>A door in the layout's frame: x, z and the wall it is in, by the way it faces.</summary>
-    private static (double X, double Z, string Wall) DoorInFrame(DoorSpot d, TileId id, double fe, double fn, double fy)
+    private static (double X, double Z, string Wall) DoorInFrame(DoorSpot d, TileId id, Func<double, double, (double X, double Z)> local)
     {
         var (pe, pn) = id.Global(d.Position.X, d.Position.Z);
         var (qe, qn) = id.Global(d.Position.X + d.Outward.X, d.Position.Z + d.Outward.Z);
-        var (x, z) = BuildingOutline.ToLocal(fe, fn, fy, pe, pn);
-        var (ox, oz) = BuildingOutline.ToLocal(fe, fn, fy, qe, qn);
+        var (x, z) = local(pe, pn);
+        var (ox, oz) = local(qe, qn);
         double dx = ox - x, dz = oz - z;
         string wall = Math.Abs(dx) > Math.Abs(dz) ? (dx > 0 ? $"on the wall x = {x.ToString("F2", Inv)} (high x side)" : $"on the wall x = {x.ToString("F2", Inv)} (low x side)")
                                                  : (dz > 0 ? $"on the wall z = {z.ToString("F2", Inv)} (high z side)" : $"on the wall z = {z.ToString("F2", Inv)} (low z side)");
@@ -222,21 +224,21 @@ public partial class HouseLayoutCheck : Node
     private static void Report(InteriorLayout l, HouseLayout h, BuildingTile tile, int index, TileId id, RoadTile? roads)
     {
         var fp = BuildingFootprint.Compute(tile, index, roads, null);
-        foreach (var line in DoorLines(fp, id, h.E, h.N, h.YawDeg)) GD.Print("[houselayout] " + line);
+        foreach (var line in DoorLines(fp, id, h.ToLocal)) GD.Print("[houselayout] " + line);
         if (fp == null) return;
         // a point of the plan (x along the box, z across) in the layout's frame
         (double X, double Z) Drawn(double x, double z)
         {
             var c = fp.Center + fp.AxisU * (float)x + fp.AxisV * (float)z;
             var (e, n) = id.Global(c.X, c.Y);
-            return BuildingOutline.ToLocal(h.E, h.N, h.YawDeg, e, n);
+            return h.ToLocal(e, n);
         }
         var ground = h.Floors.FirstOrDefault(f => f.Level == 0) ?? h.Floors.OrderBy(f => f.Level).First();
         // the drawn front doors: a door on one room's wall only is on an outer wall
         var outer = ground.Openings.Where(o => o.Kind == "door")
             .Select(o => (O: o, Rooms: Enumerable.Range(0, ground.Rooms.Count).Where(r => HouseLayout.OnEdge(ground.Rooms[r], o)).ToList()))
             .Where(x => x.Rooms.Count == 1).ToList();
-        var real = fp.Doors.Select(d => DoorInFrame(d, id, h.E, h.N, h.YawDeg)).ToList();
+        var real = fp.Doors.Select(d => DoorInFrame(d, id, h.ToLocal)).ToList();
         string Where(HouseOpening o) => $"({o.X0.ToString("F2", Inv)}, {o.Z0.ToString("F2", Inv)})-({o.X1.ToString("F2", Inv)}, {o.Z1.ToString("F2", Inv)})";
         foreach (var (o, rooms) in outer)
             GD.Print($"[houselayout] drawn front door {Where(o)} in the {ground.Rooms[rooms[0]].Type}");
