@@ -24,7 +24,7 @@ public class ReliefDriverTests
             double[] arrive = Enumerable.Range(0, 9).Select(s => dep + (s - 1) * 360.0).ToArray();
             if (until < 0) until = Relief.UntilOf(1, dep, arrive);
             string[] names = { "Renens", "Lausanne", "Pully", "Lutry", "Villette", "Cully", "Epesses", "Rivaz", "Vevey" };
-            return new ReliefTrip(3, 4096 * 10 + k, "R3", "Vevey", 1, names[1], "3", until, names[until], dep, arrive[until], "14:32",
+            return new ReliefTrip(3, 4096 * 10 + k, "R3", "Vevey", 1, names[1], "3", until, names[until], dep, arrive[until],
                 Station.E + 50, Station.N);
         }
 
@@ -137,11 +137,78 @@ public class ReliefDriverTests
     }
 
     [Fact]
-    public void TheClockReadsTheSkyHour()
+    public void TheDepartureIsShownRelativeOnly()
     {
-        Assert.Equal("14:32", Relief.ClockOf(14 + 32 / 60.0));
-        Assert.Equal("00:05", Relief.ClockOf(24 + 5 / 60.0));
-        Assert.Equal("23:59", Relief.ClockOf(-1 / 60.0));
+        // the timetable's clock runs at the real pace, the sky's day is compressed: never a wall-clock time
+        Assert.DoesNotContain(":", Relief.Service(Relief.CardOf(Station, Day, 1000, new Lines(1400), new())!.Trip!));
+        Assert.Equal("leaves in 6 min", Relief.LeavesIn(400));
+        Assert.Equal("leaves now", Relief.LeavesIn(59));
+        Assert.Equal("leaves now", Relief.LeavesIn(-20));
+    }
+
+    [Fact]
+    public void TheServerTakesOnlyACardTheGiverOffersNow()
+    {
+        var lines = new Lines(1400, 1000 + 5 * 3600);
+        var scratch = new List<ReliefTrip>();
+        var card = Relief.CardOf(Station, Day, 1000, lines, scratch)!;
+        Assert.True(Relief.Offered(card.Id, Station, 1000, lines, scratch));
+        // the dialogue stood open: still taken a minute before the departure, not after
+        Assert.True(Relief.Offered(card.Id, Station, 1400 - Relief.AcceptMinS, lines, scratch));
+        Assert.False(Relief.Offered(card.Id, Station, 1400 - Relief.AcceptMinS + 1, lines, scratch));
+        // a trip the lines hold, five hours ahead: a made-up id
+        var far = Relief.Resolve($"{Postkarte.Prefix}{Day}:{Relief.Tag}3.{4096 * 10 + 1}.1.3:{Station.Id}", lines, Givers);
+        Assert.NotNull(far);
+        Assert.False(Relief.Offered(far!.Id, Station, 1000, lines, scratch));
+        // the right trip with a far stop for more pay, a second spelling, another giver's name
+        int until = card.Trip!.Until;
+        Assert.False(Relief.Offered(card.Id.Replace($".1.{until}:", ".1.8:"), Station, 1000, lines, scratch));
+        Assert.False(Relief.TryParse(card.Id.Replace($".{card.Trip.Trip}.", $".+{card.Trip.Trip}."), out _, out _, out _, out _, out _, out _));
+        Assert.False(Relief.Offered(card.Id.Replace($".{card.Trip.Trip}.", $".0{card.Trip.Trip}."), Station, 1000, lines, scratch));
+        var warden = Givers.All.First(g => g.Kind == GiverKind.HutWarden);
+        Assert.False(Relief.Offered(card.Id, warden, 1000, lines, scratch));
+        // a trip someone holds is on offer to nobody
+        lines.Taken.Add(card.Trip.Trip);
+        Assert.False(Relief.Offered(card.Id, Station, 1000, lines, scratch));
+    }
+
+    [Fact]
+    public void ADrivenTripPaysOnlyItsOwnTakenHoldDrivenToTheCardsStop()
+    {
+        var card = Relief.CardOf(Station, Day, 1000, new Lines(1400), new())!;
+        var t = card.Trip!;
+        const long peer = 7;
+        var hold = new ReliefHold(peer, card.Id, true);
+        double there = t.ArriveAt + 20;
+        Assert.Equal(Relief.Pay(card.Chf, 90, true), Relief.Settle(t, card.Chf, card.Id, peer, hold, t.Until, 90, there, out var why));
+        Assert.Null(why);
+        // a forged sheet: no hold, another's hold, another card's, a hold never taken, a sheet sooner than the train could be there
+        Assert.Equal(0, Relief.Settle(t, card.Chf, card.Id, peer, null, t.Until, 100, there, out why));
+        Assert.Equal(0, Relief.Settle(t, card.Chf, card.Id, peer, hold with { Peer = 8 }, t.Until, 100, there, out why));
+        Assert.Equal(0, Relief.Settle(t, card.Chf, card.Id, peer, hold with { Card = "pk:other" }, t.Until, 100, there, out why));
+        Assert.Equal(0, Relief.Settle(t, card.Chf, card.Id, peer, hold with { Taken = false }, t.Until, 100, there, out why));
+        Assert.Equal(0, Relief.Settle(t, card.Chf, card.Id, peer, hold, t.Until, 100, t.DepartAt + 30, out why));
+        Assert.Equal("the sheet came before the train could be there", why);
+        Assert.Equal(Relief.Pay(card.Chf, 100, true), Relief.Settle(t, card.Chf, card.Id, peer, hold, t.Until, 100, t.ArriveAt - Relief.EarlyS, out _));
+        // a route loaded short of the card's stop, or a service ended early: unpaid
+        Assert.Equal(0, Relief.Settle(t, card.Chf, card.Id, peer, hold, t.Until - 1, 100, there, out why));
+        Assert.Equal("the trip ended before the card's stop", why);
+        Assert.Equal(0, Relief.Settle(t, card.Chf, card.Id, peer, hold, -1, 100, there, out _));
+    }
+
+    [Fact]
+    public void AHoldThatLapsedBarsItsHolderFromTheTripNotOthers()
+    {
+        var lapses = new ReliefLapses();
+        lapses.Lapsed(3, 40960, 7, 1490);
+        // the take was on its way when the hold lapsed: refused, the substitute drives
+        Assert.True(lapses.Bars(3, 40960, 7, 1491));
+        Assert.False(lapses.Bars(3, 40960, 8, 1491));
+        Assert.False(lapses.Bars(3, 40961, 7, 1491));
+        // long after, the trip is over or anyone's again; the old entry goes at the next lapse
+        Assert.False(lapses.Bars(3, 40960, 7, 1490 + ReliefLapses.KeepS + 1));
+        lapses.Lapsed(4, 1, 9, 1490 + ReliefLapses.KeepS + 1);
+        Assert.Equal(1, lapses.Count);
     }
     [Fact]
     public void ARunBeforeTheTimetablesOriginKeepsItsNegativeKey()

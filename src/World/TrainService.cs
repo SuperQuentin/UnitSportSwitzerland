@@ -152,6 +152,12 @@ public partial class TrainService : Node
     {
         if (!IsServer) return false;
         if (_taken.TryGetValue((line, trip), out var had)) return had.Peer == peer && had.Driver == driver;
+        // its own hold lapsed while the take was on its way: the substitute drives it, not an unpaid holder (#2394)
+        if (_lapses.Bars(line, trip, peer, Traffic.BusClock()))
+        {
+            GD.Print($"[trainservice] {driver} is refused line {line} trip {trip}: the hold lapsed");
+            return false;
+        }
         // a trip a relief card holds is its holder's alone (#2394); taken, it waits no longer
         if (_reserved.TryGetValue((line, trip), out var hold))
         {
@@ -217,6 +223,7 @@ public partial class TrainService : Node
 
     private double _holdsCheckedAt;
     private readonly List<(int, long)> _lapsed = new();
+    private readonly Adventure.Errands.ReliefLapses _lapses = new();
 
     /// <summary>The server, twice a second: a hold not taken by its departure plus the grace lapses: a substitute drives.</summary>
     public override void _Process(double delta)
@@ -228,7 +235,11 @@ public partial class TrainService : Node
         _lapsed.Clear();
         foreach (var (key, r) in _reserved)
             if (!r.Taken && now > r.HeldUntil) _lapsed.Add(key);
-        foreach (var (line, trip) in _lapsed) Unreserve(line, trip, "the departure passed, a substitute drives");
+        foreach (var (line, trip) in _lapsed)
+        {
+            if (_reserved.TryGetValue((line, trip), out var r)) _lapses.Lapsed(line, trip, r.Peer, now);
+            Unreserve(line, trip, "the departure passed, a substitute drives");
+        }
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]

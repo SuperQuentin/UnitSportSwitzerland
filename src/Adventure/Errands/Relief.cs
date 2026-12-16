@@ -9,10 +9,49 @@ namespace UnitSport.Adventure.Errands;
 /// <summary>
 /// One timetabled train trip a relief card can name (#2394): the line (its index into the train lines, the same file on every
 /// peer), the run's key, what the card shows, the stop it is taken at (<see cref="From"/>) and the one it is handed back at
-/// (<see cref="Until"/>), their times on the simulation clock, the departure's wall-clock time and the platform's place (LV95).
+/// (<see cref="Until"/>), their times on the simulation clock and the platform's place (LV95). No wall-clock time: the
+/// timetable's clock runs at the real pace while the sky's day is compressed, so a departure is only ever "in N min".
 /// </summary>
 public sealed record ReliefTrip(int Line, long Trip, string Number, string Destination, int From, string FromName, string Track,
-    int Until, string UntilName, double DepartAt, double ArriveAt, string Clock, double E, double N);
+    int Until, string UntilName, double DepartAt, double ArriveAt, double E, double N);
+
+/// <summary>A relief card's hold as the pay reads it (#2394): whose it is, for which card, whether its holder took the service.</summary>
+public readonly record struct ReliefHold(long Peer, string Card, bool Taken);
+
+/// <summary>
+/// The trips whose hold lapsed for a peer (#2394): that peer may not take the trip as an ordinary service afterwards (a take
+/// in flight when the hold lapsed would drive the card's trip unpaid while the card is given up). Plain C#, kept by the
+/// trains' server.
+/// </summary>
+public sealed class ReliefLapses
+{
+    /// <summary>A lapse is remembered this long (simulation s): past it the trip is over or any driver's again.</summary>
+    public const double KeepS = Relief.MaxDriveS + Relief.GraceS;
+
+    private readonly Dictionary<(int Line, long Trip), (long Peer, double At)> _lapsed = new();
+    private readonly List<(int, long)> _old = new();
+
+    public int Count => _lapsed.Count;
+
+    /// <summary>The hold of <paramref name="peer"/> on the trip lapsed at <paramref name="now"/>.</summary>
+    public void Lapsed(int line, long trip, long peer, double now)
+    {
+        _lapsed[(line, trip)] = (peer, now);
+        Prune(now);
+    }
+
+    /// <summary>Whether <paramref name="peer"/> is barred from taking the trip at <paramref name="now"/>: its own hold on it lapsed lately.</summary>
+    public bool Bars(int line, long trip, long peer, double now) =>
+        _lapsed.TryGetValue((line, trip), out var l) && l.Peer == peer && now - l.At <= KeepS;
+
+    private void Prune(double now)
+    {
+        _old.Clear();
+        foreach (var (key, l) in _lapsed)
+            if (now - l.At > KeepS) _old.Add(key);
+        foreach (var key in _old) _lapsed.Remove(key);
+    }
+}
 
 /// <summary>The train lines as a relief card reads them (the game's is <c>World.ReliefTimetable</c>; the tests' a fixture).</summary>
 public interface IReliefTimetable
@@ -85,12 +124,13 @@ public static class Relief
         if (parts.Length != 4 || !parts[2].StartsWith(Tag, StringComparison.Ordinal) || parts[3].Length == 0) return false;
         if (!int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out day) || day <= 20000101) return false;
         var run = parts[2][Tag.Length..].Split('.');
+        // the run may be negative (a repeat before the timetable's origin), never signed "+": one spelling per card
         if (run.Length != 4
             || !int.TryParse(run[0], NumberStyles.None, CultureInfo.InvariantCulture, out line)
             || !long.TryParse(run[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out trip)
             || !int.TryParse(run[2], NumberStyles.None, CultureInfo.InvariantCulture, out from)
             || !int.TryParse(run[3], NumberStyles.None, CultureInfo.InvariantCulture, out until)
-            || until <= from) return false;
+            || until <= from || run[1].StartsWith('+')) return false;
         giverId = parts[3];
         return true;
     }
@@ -110,6 +150,51 @@ public static class Relief
         return best == null ? null : Make(day, best, giver);
     }
 
+    /// <summary>
+    /// The server's check of a card a peer asks for (#2394): the id must be the one its own trip gives (no second spelling), and
+    /// the trip one this giver offers now: in service, not held, leaving a platform within <see cref="ReachM"/> of the giver
+    /// between <see cref="AcceptMinS"/> (the dialogue stood open a while) and <see cref="LeadMaxS"/> from <paramref name="now"/>,
+    /// handed back at the card's own stop. A made-up id (a trip hours ahead, a far stop for more pay) is refused.
+    /// </summary>
+    public static bool Offered(string id, Giver giver, double now, IReliefTimetable lines, List<ReliefTrip> scratch)
+    {
+        if (giver.Kind != GiverKind.StationMaster
+            || !TryParse(id, out int day, out int line, out long trip, out int from, out int until, out string giverId) || giverId != giver.Id)
+            return false;
+        scratch.Clear();
+        lines.Leaving(giver.Pos, ReachM, now + AcceptMinS, now + LeadMaxS, scratch);
+        foreach (var t in scratch)
+            if (t.Line == line && t.Trip == trip && t.From == from && t.Until == until) return IdOf(day, t, giverId) == id;
+        return false;
+    }
+
+    /// <summary>
+    /// What a driven trip's sheet pays its relief card (#2394, the server): nothing unless the peer's own hold on the trip,
+    /// for this card, was taken (a sheet without a driven service is a forgery), the trip reached the card's stop
+    /// (<paramref name="endStop"/>, the stop the service ended at; -1 ended early) and the sheet came no sooner than the
+    /// trip could be there (<paramref name="now"/> against the timetable's arrival, less <see cref="EarlyS"/>). Else the
+    /// base times the score. <paramref name="why"/> says what was refused.
+    /// </summary>
+    public static int Settle(ReliefTrip t, int baseChf, string cardId, long peer, ReliefHold? hold, int endStop, int score, double now, out string? why)
+    {
+        why = hold is not { } h || h.Peer != peer || h.Card != cardId ? "not this card's hold"
+            : !h.Taken ? "the service was never taken"
+            : endStop != t.Until ? "the trip ended before the card's stop"
+            : now < t.ArriveAt - EarlyS ? "the sheet came before the train could be there"
+            : null;
+        return why == null ? Pay(baseChf, score, true) : 0;
+    }
+
+    /// <summary>A sheet may come this much before the timetable's arrival at the card's stop (s): a train running early.</summary>
+    public const double EarlyS = 300;
+
+    /// <summary>"leaves in 6 min", "leaves now": a departure as the dialogue shows it (relative only, like the cab's countdown).</summary>
+    public static string LeavesIn(double seconds)
+    {
+        int min = (int)Math.Floor(seconds / 60);
+        return min >= 1 ? string.Create(CultureInfo.InvariantCulture, $"leaves in {min} min") : "leaves now";
+    }
+
     /// <summary>The card an id names, rebuilt from the lines and the givers; null when either no longer holds it.</summary>
     public static Offer? Resolve(string id, IReliefTimetable? lines, GiverCatalogue givers)
     {
@@ -118,8 +203,8 @@ public static class Relief
         return lines.Trip(line, trip, from, until) is { } t ? Make(day, t, giver) : null;
     }
 
-    /// <summary>"14:32 R3 to Vevey": how the card and the tracker name the trip.</summary>
-    public static string Service(ReliefTrip t) => $"{t.Clock} {t.Number} to {t.Destination}";
+    /// <summary>"R3 to Vevey": how the card and the tracker name the trip (no clock: <see cref="ReliefTrip"/>).</summary>
+    public static string Service(ReliefTrip t) => $"{t.Number} to {t.Destination}";
 
     /// <summary>The platform as the tracker names it: "Lausanne, track 3".</summary>
     public static string Platform(ReliefTrip t) => t.Track.Length > 0 ? $"{t.FromName}, track {t.Track}" : t.FromName;
@@ -135,8 +220,9 @@ public static class Relief
         // the cash follows the rating (ErrandService pays it when the trip ends): only the reputation is a fixed reward
         var rewards = new Reward[] { new Unlock("rep", $"{giver.Canton}:+{Postkarte.RepHome}") };
         string title = $"Relief driver: the {service}";
-        string blurb = $"The driver of the {service} is ill. Can you take it? Be in a train's cab at {Platform(t)} before it leaves, "
-            + $"and drive it to {t.UntilName} ({Math.Max(1, (int)Math.Round(minutes))} min). The pay follows your punctuality.";
+        string blurb = $"The driver of the {service} is ill, and it leaves {Platform(t)} within the quarter hour. Can you take it? "
+            + $"Be in a train's cab at the platform before it leaves, and drive it to {t.UntilName} ({Math.Max(1, (int)Math.Round(minutes))} min). "
+            + "The pay follows your punctuality.";
         var quest = new QuestDef(id, title, blurb, steps, rewards)
         {
             Canton = giver.Canton, Start = QuestStart.Given, Source = "postkarte", Repeatable = false,
@@ -169,12 +255,5 @@ public static class Relief
             if (arrive[s] - depart <= MaxDriveS) until = s;
             else break;
         return until;
-    }
-
-    /// <summary>A simulation moment's wall-clock time from the sky's hour there: "14:32".</summary>
-    public static string ClockOf(double skyHour)
-    {
-        int minutes = (int)Math.Floor(((skyHour % 24) + 24) % 24 * 60 + 1e-6);
-        return string.Create(CultureInfo.InvariantCulture, $"{minutes / 60 % 24:00}:{minutes % 60:00}");
     }
 }

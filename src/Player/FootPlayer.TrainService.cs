@@ -112,6 +112,9 @@ public partial class FootPlayer
             while (last > plan.From && float.IsNaN(plan.Board[last])) last--;
             if (last > plan.From) plan.Last = last;
         }
+        // the route loaded here stops short of the card's stop: driven, it is handed back early, and the card pays nothing
+        if (TrainService.ReservationOf(line, trip) is { } short_ && short_.Until > plan.Last)
+            Announce($"This route ends before {(short_.Until < plan.Names.Length ? plan.Names[short_.Until] : "the card's stop")} here: the relief card will not pay", false);
         Service = new ServiceRun { Plan = plan, Next = plan.From, StoodAt = Traffic.BusClock(), DoorsOpened = false };
         path.SetFollow(plan.Follow);
         _lastSpeed = 0f;
@@ -127,7 +130,7 @@ public partial class FootPlayer
         var sheet = new ServiceSheet
         {
             Line = plan.Number, Destination = plan.Destination, Trip = plan.Trip, LineIndex = plan.Line, Driver = Name, EndedAt = Traffic.BusClock(),
-            Completed = completed, Stops = run.Rated,
+            Completed = completed, EndStop = completed ? plan.Last : -1, Stops = run.Rated,
         };
         LastSheet = sheet;
         if (_ride is Train { Path: { } path }) path.SetFollow(null);

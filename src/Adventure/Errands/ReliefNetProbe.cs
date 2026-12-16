@@ -90,12 +90,13 @@ public partial class ReliefNetProbe : ChatProbe
         for (int i = 0; i < 60 && !await Heard("A", "ready", 3); i++) Say("ready");
         string said = (await HeardStarting("A", "card ", 960)) ?? "";
         var parts = said.Split(' ');
-        bool named = parts.Length == 4 && int.TryParse(parts[2], out _) && long.TryParse(parts[3], out _);
+        bool named = parts.Length == 4 && int.TryParse(parts[2], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out _)
+            && long.TryParse(parts[3], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out _);
         Expect(named, $"A named its card ({said})");
         if (!named) return;
         string giverId = parts[1];
-        int line = int.Parse(parts[2]);
-        long trip = long.Parse(parts[3]);
+        int line = int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture);
+        long trip = long.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture);
         Expect(await Heard("A", "held", 120), "A took the card");
         Expect(await Until(() => World.TrainService.ReservationOf(line, trip) is { } r && r.Peer != Multiplayer.GetUniqueId(), 20),
             "the hold reached B, A's");

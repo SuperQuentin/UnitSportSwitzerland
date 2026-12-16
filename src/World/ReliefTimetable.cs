@@ -16,16 +16,20 @@ namespace UnitSport.World;
 public sealed class ReliefTimetable : IReliefTimetable
 {
     private static IReadOnlyList<BusLine>? _loaded;
+    private static string? _loadedFor;
 
-    /// <summary>The train lines: the traffic's when it has them, else read once from the files beside the tiles.</summary>
+    /// <summary>The train lines: the traffic's when it has them, else read once per map from the files beside the tiles.</summary>
     public static IReadOnlyList<BusLine> Lines
     {
         get
         {
             if (Traffic.TrainLines.Count > 0) return Traffic.TrainLines;
-            if (_loaded != null) return _loaded;
-            var lines = BusLinesFromTransit.Load(TerrainPaths.FindTransitDirs(TerrainPaths.FindChunkDir()));
+            // another world in the same process reads its own (a line is an index into its map's file)
+            string dir = TerrainPaths.FindChunkDir();
+            if (_loaded != null && _loadedFor == dir) return _loaded;
+            var lines = BusLinesFromTransit.Load(TerrainPaths.FindTransitDirs(dir));
             _loaded = lines.Where(l => l.Mode == Terrain.Format.TransitMode.Train).ToList();
+            _loadedFor = dir;
             GD.Print($"[errands] relief cards read {_loaded.Count} train lines");
             return _loaded;
         }
@@ -48,12 +52,16 @@ public sealed class ReliefTimetable : IReliefTimetable
                 for (int trip = 0; trip < tt.Trips.Count; trip++)
                 {
                     double first = tt.Trips[trip].Depart[s];
-                    var run = new BusRun(trip, (long)System.Math.Ceiling((from - first) / tt.Period));
-                    double dep = tt.DepartAt(run, s);
-                    if (dep < from || dep > to) continue;
-                    if (!BusService.Runs(trip, Traffic.BusSkyHourAt(tt.ArriveAt(run, 0)))) continue;
-                    if (TrainService.IsTaken(i, run.Key)) continue;
-                    if (Make(i, line, run, s, -1) is { } t) into.Add(t);
+                    // every run of the trip in the window (a short period puts more than one in it)
+                    for (var run = new BusRun(trip, (long)System.Math.Ceiling((from - first) / tt.Period)); ; run = run with { Repeat = run.Repeat + 1 })
+                    {
+                        double dep = tt.DepartAt(run, s);
+                        if (dep > to || !(tt.Period > 0)) break;
+                        if (dep < from) continue;
+                        if (!BusService.Runs(trip, Traffic.BusSkyHourAt(tt.ArriveAt(run, 0)))) continue;
+                        if (TrainService.IsTaken(i, run.Key)) continue;
+                        if (Make(i, line, run, s, -1) is { } t) into.Add(t);
+                    }
                 }
             }
         }
@@ -85,6 +93,6 @@ public sealed class ReliefTimetable : IReliefTimetable
         string Name(int k) => k < line.StopNames.Length ? line.StopNames[k] : $"stop {k}";
         var lv = line.StopPoints[s].Lv95;
         return new ReliefTrip(index, run.Key, line.Number, line.Destination(run.Trip), s, Name(s), s < line.StopTracks.Length ? line.StopTracks[s] : "",
-            until, Name(until), dep, tt.ArriveAt(run, until), Relief.ClockOf(Traffic.BusSkyHourAt(dep)), lv.E, lv.N);
+            until, Name(until), dep, tt.ArriveAt(run, until), lv.E, lv.N);
     }
 }

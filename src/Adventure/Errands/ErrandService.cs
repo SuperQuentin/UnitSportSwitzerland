@@ -43,6 +43,9 @@ public partial class ErrandService : Node
 
     /// <summary>A peer's display name (toasts), set by the world.</summary>
     public Func<long, string>? NameOf { get; set; }
+
+    /// <summary>Whether a peer is a server-run bot (#837): a bot drives no train yet, so it takes no relief card (#2394).</summary>
+    public Func<long, bool>? IsBot { get; set; }
     /// <summary>Client: shows a line (the stamp toast, the bonus).</summary>
     public Action<string>? Toast { get; set; }
 
@@ -147,8 +150,13 @@ public partial class ErrandService : Node
         bool held = false;
         if (offer.Trip is { } trip)
         {
+            // a bot drives no train yet: it would hold the trip, and the AI's copy, for nothing
+            if (IsBot?.Invoke(peer) == true) return Refuse(peer, "A bot drives no train yet.");
             if (p.Get(QuestsProgress.Section).Active.Keys.Any(Relief.IsRelief)) return Refuse(peer, "You already have a train to drive.");
             if (!Relief.StillTakeable(trip, SimNow)) return Refuse(peer, $"The {Relief.Service(trip)} is about to leave: too late to take it.");
+            // the id names any trip: the server takes only one this giver offers now (no trip hours ahead, no far stop)
+            if (Source.Relief is not { } lines || !Relief.Offered(offer.Id, offer.Giver, SimNow, lines, _offered))
+                return Refuse(peer, "That card is no longer on offer.");
             if (World.TrainService.Instance is not { } trains) return Refuse(peer, "No train runs here.");
             if (!trains.Reserve(peer, NameOf?.Invoke(peer) ?? $"#{peer}", offer.Id, trip.Line, trip.Trip, trip.From, trip.Until, Relief.HeldUntil(trip)))
                 return Refuse(peer, $"Someone else drives the {Relief.Service(trip)}.");
@@ -273,17 +281,24 @@ public partial class ErrandService : Node
     {
         if (!_adventure.Active(peer) || _adventure.Progress(peer) is not { } p) return;
         int score = sheet.Score;
+        // the sheet is the client's word: the hold (taken, this peer's, this card's), the card's stop and the clock decide
+        var held = World.TrainService.ReservationOf(line, trip) is { } r ? new ReliefHold(r.Peer, r.Card, r.Taken) : (ReliefHold?)null;
+        bool reached = false;
         foreach (string id in p.Get(QuestsProgress.Section).Active.Keys)
         {
             if (!Relief.TryParse(id, out _, out int l, out long t, out _, out _, out _) || l != line || t != trip) continue;
-            if (Source.Find(id) is not { } offer) break;
-            int chf = Relief.Pay(offer.Chf, score, sheet.Completed);
-            GD.Print($"[errands] {Short(p.Key)} drove {id}: {score} / 100{(sheet.Completed ? "" : ", ended early")}, CHF {chf}");
+            if (Source.Find(id) is not { Trip: { } card } offer) break;
+            int chf = Relief.Settle(card, offer.Chf, id, peer, held, sheet.Completed ? sheet.EndStop : -1, score, SimNow, out string? why);
+            reached = why == null;
+            GD.Print($"[errands] {Short(p.Key)} drove {id}: {score} / 100, CHF {chf}{(why != null ? $" ({why})" : "")}");
             if (chf > 0) _adventure.Grant(peer, new Cash(chf), "relief:" + id);
-            Tell(peer, sheet.Completed ? $"Relief driver: {score} / 100, CHF {chf}" : "Relief driver: the trip ended early, unpaid");
+            Tell(peer, reached ? $"Relief driver: {score} / 100, CHF {chf}"
+                : sheet.Completed && sheet.EndStop >= 0 && sheet.EndStop < card.Until ? $"Relief driver: the trip ended before {card.UntilName}, unpaid"
+                : "Relief driver: the trip ended early, unpaid");
             break;
         }
-        _adventure.Events.Raise(new TrainTripDriven(peer, p.Key, line, trip, score, sheet.Completed));
+        // the card's step advances only on its trip driven to the card's stop
+        _adventure.Events.Raise(new TrainTripDriven(peer, p.Key, line, trip, score, reached));
     }
 
     /// <summary>
@@ -307,6 +322,7 @@ public partial class ErrandService : Node
     }
 
     private readonly List<string> _lapsing = new();
+    private readonly List<ReliefTrip> _offered = new();
 
     private void CardDone(long peer, string cardId)
     {

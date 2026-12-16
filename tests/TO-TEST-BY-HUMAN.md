@@ -10,7 +10,7 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 ## Relief driver errands, trains (PR [#2449](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2449), [#2394](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2394))
 
 In a window on a server with the train lines (or offline with `--transit-dir` T1's lines), Lausanne (`--at 2537950,1152050 --date 2027-07-15 --time 12 --occasion none`):
-- [ ] Talk to the station master (E / pad Y / a VR hand) → beside the daily cards, "Relief driver: the HH:MM <line> to <destination>", leaving in 4-15 min, the platform and track named, "Up to CHF ..." on the card
+- [ ] Talk to the station master (E / pad Y / a VR hand) → beside the daily cards, "Relief driver: the <line> to <destination>", "The <line> to <destination> leaves in N min" (4-15, no clock time), the platform and track named, "Up to CHF ..." on the card
 - [ ] Take it → stamped; the tracker points to the platform; the train no longer comes in as an AI train
 - [ ] Put a train on the platform's track, stand in the cab → the HUD offers the held trip first; Z, the pad's D-pad up and the VR desk's service poke each take it
 - [ ] Drive it to the card's stop (the doors at each stop) → the trip ends there, the sheet shows, "Relief driver: N / 100, CHF ..." and +3 reputation in VD

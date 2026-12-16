@@ -162,7 +162,7 @@ public partial class TrainServiceCheck : Node
         if (Relief)
         {
             want = Enumerable.Range(run.Plan.From, run.Plan.Last - run.Plan.From + 1).Count(k => !float.IsNaN(run.Plan.Board[k]));
-            Expect(run.Plan.Last <= _card!.Trip!.Until, $"the trip ends at the card's stop or before ({run.Plan.Names[run.Plan.Last]}, the card's {_card.Trip.UntilName})");
+            Expect(run.Plan.Last == _card!.Trip!.Until, $"the trip ends at the card's stop ({run.Plan.Names[run.Plan.Last]}, the card's {_card.Trip.UntilName})");
         }
         double limit = run.Plan.Arrive[System.Math.Min(run.Plan.Last, run.Plan.From + want - 1)] - Traffic.BusClock() + 600;
         double say = 0;
@@ -198,8 +198,8 @@ public partial class TrainServiceCheck : Node
     private readonly System.Collections.Generic.List<string> _toasts = new();
 
     /// <summary>
-    /// <c>--relief</c>: the nearest station master with a relief card whose stop has a mapped board with the card's stop on its
-    /// piece; the body at the giver takes it, and the hold reaches the player. Returns the board to drive from.
+    /// <c>--relief</c>: the nearest station master with a relief card whose stop has a mapped board with the card's own last
+    /// stop on its piece (a route loaded short of it would not pay); the body at the giver takes it, and the hold reaches the player. Returns the board to drive from.
     /// </summary>
     private async Task<(Vector3 At, Vector3 Dir, int Line, int Stop, int StopsOn, long Piece, bool Forward, float Arc)?> TakeCard(FootPlayer me, World.Traffic traffic)
     {
@@ -225,7 +225,7 @@ public partial class TrainServiceCheck : Node
                 {
                     if (c.Trip is not { } t) continue;
                     foreach (var b in boards)
-                        if (b.Line == t.Line && b.Stop == t.From && b.StopsOn >= 2) { (giver, _card, board) = (g, c, b); return true; }
+                        if (b.Line == t.Line && b.Stop == t.From && b.StopsOn >= 2 && boards.Any(o => o.Line == t.Line && o.Stop == t.Until)) { (giver, _card, board) = (g, c, b); return true; }
                 }
             return false;
         }, 1200);
