@@ -265,6 +265,27 @@ public partial class HouseLayoutCheck : Node
                     GD.Print($"[houselayout] floor {f - l.Below}: " + hr.Line(room.Type.ToString()));
                     foreach (var b in hr.BrokenMain) GD.Print($"[houselayout] WARNING: the {room.Type} on floor {f - l.Below} breaks {b.Id}: {b.Detail}");
                 }
+        // what the decor costs: triangles of the whole plan, without it, and per piece type (built once, not per frame)
+        if (HouseLayouts.RulesOf(l.House) > 0)
+        {
+            int Tris(InteriorLayout x) => InteriorMeshBuilder.Build(x).Vertices.Length / 3;
+            var all = l.Furniture.ToList();
+            int total = Tris(l);
+            l.Furniture.RemoveAll(p => DecorLook.Is(p.Type));
+            int plain = Tris(l);
+            l.Furniture.Clear();
+            int bare = Tris(l);
+            var each = new List<string>();
+            foreach (var g in all.Where(p => DecorLook.Is(p.Type)).GroupBy(p => p.Type).OrderBy(g => (int)g.Key))
+            {
+                l.Furniture.Clear();
+                l.Furniture.Add(g.First());
+                each.Add($"{g.Key} {Tris(l) - bare} x{g.Count()}");
+            }
+            l.Furniture.Clear();
+            l.Furniture.AddRange(all);
+            GD.Print($"[houselayout] triangles: {total} with the decor, {plain} without ({total - plain} for {all.Count(p => DecorLook.Is(p.Type))} pieces); each piece: {string.Join(", ", each)}");
+        }
         // rooms that came out bare
         foreach (var (f, r) in BareRooms(l))
         {

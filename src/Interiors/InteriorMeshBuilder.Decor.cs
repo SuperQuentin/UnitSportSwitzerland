@@ -312,9 +312,10 @@ public static partial class InteriorMeshBuilder
                         break;
                     case 1: // a rubber plant: a stem and stacked rounded crowns
                         B(-0.02f, potH, -0.02f, 0.02f, H * 0.7f, 0.02f, darkWood);
-                        Cyl(0, 0, w * 0.2f, w * 0.85f, H * 0.42f, H * 0.62f, 8, leaf);
-                        Cyl(0, 0, w * 0.85f, w * 0.4f, H * 0.62f, H * 0.8f, 8, leaf2);
-                        Cyl(0, 0, w * 0.5f, w * 0.0f, H * 0.8f, H, 8, leaf);
+                        Cyl(0, 0, w * 0.15f, w * 0.62f, H * 0.4f, H * 0.52f, 8, leaf);
+                        Cyl(0, 0, w * 0.62f, w * 0.2f, H * 0.52f, H * 0.64f, 8, leaf2);
+                        Cyl(0, 0, w * 0.1f, w * 0.5f, H * 0.62f, H * 0.74f, 8, leaf);
+                        Cyl(0, 0, w * 0.5f, w * 0.0f, H * 0.74f, H, 8, leaf2);
                         break;
                     default: // a fern: a bush of upright blades
                         for (int i = 0; i < 9; i++)

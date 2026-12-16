@@ -309,7 +309,7 @@ public class HouseLayoutTests
             var custom = Shop();
             File.WriteAllText(Path.Combine(dir, "42.json"), custom.ToJson());
             Assert.Equal("Shop", HouseLayouts.For(42)!.Floors[0].Rooms[0].Type);
-            Assert.Equal(custom.Hash(), HouseLayouts.HashFor(42));
+            Assert.Equal(custom.Hash() + ".f" + HouseLayouts.FurnishingRules, HouseLayouts.HashFor(42));
             // gone: the approved layout again, and the stored plan made from the custom one is stale
             File.Delete(Path.Combine(dir, "42.json"));
             Assert.Equal(approved.Hash(), HouseLayouts.HashFor(42));
@@ -331,7 +331,7 @@ public class HouseLayoutTests
             var edited = Shop();
             edited.Floors[0].Rooms[1].Type = "Office";
             File.WriteAllText(file, edited.ToJson());
-            Assert.Equal(edited.Hash(), HouseLayouts.HashFor(42));
+            Assert.Equal(edited.Hash() + ".f" + HouseLayouts.FurnishingRules, HouseLayouts.HashFor(42));
             Assert.NotEqual(first, HouseLayouts.HashFor(42));
         });
     }
@@ -376,7 +376,7 @@ public class HouseLayoutTests
             var edited = Shop();
             edited.Floors[0].Rooms[1].Type = "Office";
             File.WriteAllText(file, edited.ToJson());
-            Assert.Equal(edited.Hash(), HouseLayouts.HashFor(42));
+            Assert.Equal(edited.Hash() + ".f" + HouseLayouts.FurnishingRules, HouseLayouts.HashFor(42));
             Assert.NotEqual(hash, edited.Hash());
         });
     }
