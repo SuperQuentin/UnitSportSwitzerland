@@ -98,6 +98,9 @@ public partial class Traffic
     /// </summary>
     private sealed class SlowMover
     {
+        /// <summary>(#2381, the stall log) how long it stands, logged.</summary>
+        public float StandFor;
+        public bool WhyLogged;
         public readonly MoverKind Kind;
         public readonly AnimatableBody3D Body;
         public readonly CollisionShape3D Shape;
