@@ -980,7 +980,10 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                     + $"; ahead v {other.Speed:F1} lane {other.Lane:F2}/{other.LaneWanted:F2}/aim {other.LaneAim:F2} idx {other.LaneIndex} strip {other.Strip} turn {other.Turn} habit {other.Habit % 1000} edge {other.Route.Edge.GetHashCode() % 10000} arc {other.Route.Arc:F1}"
                     + $"; along {d.Dot(dir):F2} across {d.Dot(rightOf):F2} dirdot {other.Route.At(0).Dir.Dot(dir):F2} t {Core.GameClock.Now:F1}; last tick {car.SkipPrev}; moved {car.LastJump:F2} m over its speed from edge {car.LastFrom % 10000}");
             }
-            if (along > -1f && along < 1f && (along > 0f || car.Habit < other.Habit)) along = 1f;
+            // (#2299) by which one is further back as each sees the other: two on converging edges (Highbury's two lanes joining at
+            // a transition) read each other ahead, one 0.8 m in front by its own heading, the other 0.3 m behind but the lower habit,
+            // and both waited for good. Taken this way exactly one waits; on one heading it is the same as along > 0 (ties by habit)
+            if (along > -1f && along < 1f && (-d).Dot(other.Route.At(0).Dir) is var back && (along > back || along == back && car.Habit < other.Habit)) along = 1f;
             // in the way: within a body's width of its line now, or of the lane it is heading for at the line. One for a turn pocket
             // eases over only in the last metres and met the car standing in it from the side, on top of it (#854). One coming
             // the other way is not in the way, by its direction below
