@@ -64,6 +64,17 @@ public static partial class TerrainMeshBuilder
     private const double SlabEdgeDrop = 0.08;
 
     /// <summary>
+    /// A town street's forecourt (#2388): this far past its edge the ground may stand above the street only by
+    /// <see cref="ForecourtRise"/>, a pavement's fall, before the cut slope starts. On a street climbing a hillside the 1:1 cut let
+    /// the ground rise a metre against a facade a metre off the edge (Lutry, Lausanne's old town, Carouge): mounds against the walls
+    /// and over the pavement's edge. Only on town streets (<see cref="RoadAttrFlags.Urban"/>), only the ground above the street.
+    /// </summary>
+    public const double ForecourtM = 3.0, ForecourtRise = 0.125;
+
+    /// <summary>Off: town streets cut the hillside as a lane does (the game's <c>--no-groundbyclass</c>, the "before").</summary>
+    public static bool Forecourts = !Environment.GetCommandLineArgs().Contains("--no-groundbyclass");
+
+    /// <summary>
     /// The ground under and beside every at-grade road, path and rail line: the road's embankment
     /// (#125, <see cref="RoadEmbankment"/>). Shared by the collision floor and the visual mesh, so
     /// what a player sees is what they stand on.
@@ -250,7 +261,7 @@ public static partial class TerrainMeshBuilder
     {
         private readonly float[] _p;
         private readonly int _count;
-        private readonly double _left, _right, _reach, _radius, _raiseLeft, _raiseRight, _endEdge;
+        private readonly double _left, _right, _reach, _radius, _raiseLeft, _raiseRight, _endEdge, _forecourt;
         // a transition's level cross-section (#818): its edges per point, else _left and _right all along
         private readonly double[]? _leftAt, _rightAt;
         // the line really ends there (no straight continuation into another segment)
@@ -264,6 +275,8 @@ public static partial class TerrainMeshBuilder
             _count = seg.PointCount;
             _reach = RoadEmbankment.Reach(seg.Class);
             var a = seg.Attributes;
+            _forecourt = Forecourts && (a.Flags & RoadAttrFlags.Urban) != 0 ? ForecourtM : 0;
+            _reach += _forecourt;   // the cut slope runs its whole length past the forecourt, so the bound meets the hillside as before
             _leftAt = _rightAt = null;
             if (transition is not null)
             {
@@ -347,7 +360,7 @@ public static partial class TerrainMeshBuilder
             int n = s.N;
             double reach = _reach, spacing = ChunkFormat.SpacingM;
             double raiseLeft = _raiseLeft, raiseRight = _raiseRight, endEdge = _endEdge;
-            double fill = RoadEmbankment.FillSlope, cut = RoadEmbankment.CutSlope;
+            double fill = RoadEmbankment.FillSlope, cut = RoadEmbankment.CutSlope, forecourt = _forecourt;
             // right of the drawing direction, X east and Z south
             double rx = -uz, rz = ux;
             double rad = (Math.Max(left, right) + reach) / spacing;
@@ -401,7 +414,10 @@ public static partial class TerrainMeshBuilder
                         lo[idx] = hi[idx] = (float)y;
                         continue;
                     }
-                    float l = (float)(y - fill * fromEdge), h = (float)(y + cut * fromEdge);
+                    float l = (float)(y - fill * fromEdge);
+                    float h = (float)(forecourt <= 0 ? y + cut * fromEdge
+                        : fromEdge <= forecourt ? y + ForecourtRise * fromEdge
+                        : y + ForecourtRise * forecourt + cut * (fromEdge - forecourt));
                     if (seen[idx] == 0)
                     {
                         seen[idx] = 1;
