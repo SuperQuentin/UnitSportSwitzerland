@@ -6,8 +6,11 @@ namespace UnitSport.Adventure;
 
 // Plain C#, no Godot: linked into the unit tests (docs/notes/adventure/quests.md).
 
-/// <summary>How a quest starts: picked in the log, by itself on the event of its first step, or handed out by a source.</summary>
-public enum QuestStart { FromLog, OnEvent, Given }
+/// <summary>
+/// How a quest starts: picked in the log, by itself on the event of its first step, handed out by a source, or a story
+/// mission started by walking into its start point when it is the player's next in its chain (<see cref="Story.StoryMission"/>).
+/// </summary>
+public enum QuestStart { FromLog, OnEvent, Given, Story }
 
 /// <summary>
 /// A quest (#1223): data, never code. Its steps run in order and listen to the adventure events the
@@ -23,6 +26,8 @@ public sealed record QuestDef(string Id, string Title, string Blurb, Step[] Step
     public bool Repeatable { get; init; }
     /// <summary>The source it comes from: <c>catalog</c>, <c>postkarte</c>...</summary>
     public string Source { get; init; } = "catalog";
+    /// <summary>A story mission's part (its chain, start point, hour window, area, actors...); null for any other quest.</summary>
+    public Story.StoryMission? Story { get; init; }
 }
 
 /// <summary>Where a step points: a POI of the places catalogue, or an area of the quest's own (LV95, metres).</summary>
@@ -47,6 +52,12 @@ public abstract record Step
     public string Text { get; init; } = "";
     /// <summary>Shown in the log before the step starts (later steps are hidden otherwise).</summary>
     public bool Reveal { get; init; }
+    /// <summary>A checkpoint: reaching this step saves the attempt here, and a failure restarts at the last one (story, #2445).</summary>
+    public bool Checkpoint { get; init; }
+    /// <summary>The step runs only when this flag condition holds, else it is skipped (a branch after a choice, #2445).</summary>
+    public Story.FlagCond? When { get; init; }
+    /// <summary>Seconds the step may take before the attempt fails (a story mission's; 0: no limit).</summary>
+    public int LimitSeconds { get; init; }
 
     public virtual TargetRef? Target => null;
 

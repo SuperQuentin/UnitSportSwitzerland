@@ -8,7 +8,10 @@ using UnitSport.Tools.RoadGen.Network;
 /// A line painted along a transition (#818): along the boundary on the left of strip <see cref="Boundary"/> (the strips' count:
 /// right of the last), <see cref="Offset"/> to its right, from station <see cref="From"/> to <see cref="To"/>, in a style.
 /// </summary>
-public sealed record TransitionLine(int Boundary, double Offset, double From, double To, PaintType Type, uint Rgba, float Width, float Dash, float Gap);
+/// <remarks><see cref="OffsetTo"/>: where set, the offset at <see cref="To"/>, the line easing evenly from <see cref="Offset"/> at
+/// <see cref="From"/> (#2381: an edge line onto the street's own Randlinie).</remarks>
+public sealed record TransitionLine(int Boundary, double Offset, double From, double To, PaintType Type, uint Rgba, float Width, float Dash, float Gap,
+    double? OffsetTo = null);
 
 /// <summary>
 /// An arrow, a bike symbol or the "BUS" letters (<see cref="Bus"/>, #1107: <see cref="PaintEmitter.BusLetterLength"/> along, ending at
@@ -22,7 +25,10 @@ public sealed record TransitionMark(int Strip, double Station, PaintArrow Arrow,
 /// <param name="EdgeLines">Randlinien (outside built-up areas).</param>
 /// <param name="Dash">Its Leitlinie's dash and gap.</param>
 /// <param name="Rules">The marking rules of its tile's profile (#2223); null: the Swiss.</param>
-public readonly record struct StreetPaint(bool CentreLine, bool SolidCentre, bool EdgeLines, float Dash, float Gap, MarkingRules? Rules = null)
+/// <param name="OwnInsets">A one-way high-speed road's own Randlinien (#2381): how far in from its carriageway's left and right
+/// edges they stand, seen driving along it; null: the transition's (<see cref="PaintEmitter.EdgeLineInset"/>).</param>
+public readonly record struct StreetPaint(bool CentreLine, bool SolidCentre, bool EdgeLines, float Dash, float Gap, MarkingRules? Rules = null,
+    (double Left, double Right)? OwnInsets = null)
 {
     /// <summary>The marking rules, the Swiss where none were given.</summary>
     public MarkingRules Marking => Rules ?? MarkingRules.Swiss;
@@ -39,8 +45,12 @@ public readonly record struct StreetPaint(bool CentreLine, bool SolidCentre, boo
         bool urban = a.Has(RoadAttrFlags.Urban);
         bool centre = !oneWay && !BikePlanner.IsKernfahrbahn(seg.Width, a.Left, a.Right) && seg.Width >= PaintEmitter.MinCentreLineWidth(urban);
         var (dash, gap) = PaintEmitter.Leitlinie(seg, rules);
-        return new StreetPaint(centre, centre && Math.Max(1, (int)a.LanesBackward) + Math.Max(1, (int)a.LanesForward) >= 4, centre && !urban, dash, gap,
-            rules.IsSwiss ? null : rules);
+        // edge lines as PaintEmitter paints them: on a two-way road with a centre line outside towns; one way, on a motorway,
+        // an expressway, a divided carriageway or a ramp (#2381: a motorway exit lost its edge lines where its pockets opened)
+        bool edges = oneWay ? RoadCrossSection.IsHighSpeed(seg.Class) || (seg.Flags & RoadFlags.Divided) != 0 || seg.Class == RoadClass.Ramp : centre && !urban;
+        (double, double)? own = PaintEmitter.OneWayEdgeLines(seg) is var (el, er) ? (el + seg.Width * 0.5, seg.Width * 0.5 - er) : null;
+        return new StreetPaint(centre, centre && Math.Max(1, (int)a.LanesBackward) + Math.Max(1, (int)a.LanesForward) >= 4, edges, dash, gap,
+            rules.IsSwiss ? null : rules, own);
     }
 }
 
@@ -114,6 +124,16 @@ public static class TransitionPaint
             return true;
         }
         var near = PocketRules.Left;
+        // every carriageway strip arriving: a one-way approach (an exit ramp at its lights)
+        bool oneWayIn = t.Far is null && t.Strips.Any(x => x.Strip.IsCarLane) && t.Strips.All(x => !x.Strip.InCarriageway || x.Strip.Way == StripWay.In);
+        // a car strip in interval i narrower at either end than the widest it gets between there and the mouth: still opening
+        bool Opening(int k, int i)
+        {
+            var w = t.Strips[k].Widths;
+            double most = 0;
+            for (int q = 0; q <= i + 1; q++) most = Math.Max(most, w[q]);
+            return Math.Min(w[i], w[i + 1]) < most - 0.05;
+        }
         bool CentreSidePocket(int id) => near.Owns(id) || near.Owns(id - TransitionPlanner.FarIdOffset) || id == MouthPlanner.LeftBikeId;
 
         // per interval between stations, each boundary between present carriageway strips, its style; runs of one style merged
@@ -158,6 +178,10 @@ public static class TransitionPaint
                 var b = t.Strips[here[j + 1]].Strip;
                 int boundary = here[j + 1];
                 var pair = PairStyle(a, b, striped[here[j]], striped[here[j + 1]], boundary == t.Anchor || (here[j] < t.Anchor && here[j + 1] >= t.Anchor), pocketHere, street);
+                // a one-way approach opening its lanes from the kerbs (#2381, the user: "the dashed transition isn't needed"): no
+                // line between two car lanes while either still opens (narrower here than where it ends opening); the edge lines
+                // run along the flare, the lane line starts where both are whole
+                if (oneWayIn && a.IsCarLane && b.IsCarLane && (Opening(here[j], i) || Opening(here[j + 1], i))) pair = Style.None;
                 // an arriving bike lane's line against a car lane goes solid before its stop, as a car pocket's (the user, Oct 17:
                 // the kerb-side lane too, not only one between two car lanes)
                 if (pair == Style.Bike && (ArrivingBike(a) && b.IsCarLane || ArrivingBike(b) && a.IsCarLane)) pair = Style.BikePocket;
@@ -268,10 +292,44 @@ public static class TransitionPaint
             }
         }
         foreach (var key in open.Keys.ToList()) Close(key, t.Length);
+        if (oneWayIn && street.EdgeLines && street.OwnInsets is var (ownLeft, ownRight)) OwnEdges(t, m, ownLeft, ownRight);
 
         foreach (var (first, last) in gores) Stripes(t, first, last, m.Stripes);
         Marks(t, lights, m.Marks, nearStop, street.Marking);
         return m;
+    }
+
+    /// <summary>
+    /// A one-way approach's edge lines where the road meets it (#2381, the user: "the edge lines don't connect"): from the road's own
+    /// Randlinien at the normal end (<paramref name="ownLeft"/>, <paramref name="ownRight"/> in from the carriageway's edges: a
+    /// ramp's lane block stands inside its shoulders) over the stretch the strips stay as there, then easing evenly onto the
+    /// transition's own inset over the flare nearest that end (where the widths change), unchanged nearer the mouth.
+    /// </summary>
+    private static void OwnEdges(Transition t, TransitionMarkings m, double ownLeft, double ownRight)
+    {
+        var st = t.Stations;
+        int n = t.Strips.Count, last = st.Length - 1;
+        bool Same(int i) => Enumerable.Range(0, n).All(k => Math.Abs(t.Strips[k].Widths[i] - t.Strips[k].Widths[last]) < 0.02);
+        bool Changing(int i) => Enumerable.Range(0, n).Any(k => Math.Abs(t.Strips[k].Widths[i] - t.Strips[k].Widths[i + 1]) > 0.02);
+        int a = last;
+        while (a > 0 && Same(a - 1)) a--;
+        int b = a;
+        while (b > 0 && Changing(b - 1)) b--;
+        double sa = st[a], sb = st[b], inset = PaintEmitter.EdgeLineInset;
+        if (Math.Abs(ownLeft - inset) < 0.02 && Math.Abs(ownRight - inset) < 0.02) return;
+        for (int q = m.Lines.Count - 1; q >= 0; q--)
+        {
+            var l = m.Lines[q];
+            bool left = Math.Abs(l.Offset - inset) < 1e-6, right = Math.Abs(l.Offset + inset) < 1e-6;
+            if (l.OffsetTo is not null || l.Type != PaintType.WhiteSolid || !(left || right) || l.To <= sb + 0.05) continue;
+            double plain = left ? inset : -inset, own = left ? ownLeft : -ownRight;
+            double At(double s) => s >= sa ? own : s <= sb ? plain : plain + (own - plain) * (s - sb) / Math.Max(1e-6, sa - sb);
+            m.Lines.RemoveAt(q);
+            if (l.From < sb - 0.05) m.Lines.Add(l with { To = sb });
+            double f = Math.Max(l.From, sb), e = Math.Min(l.To, sa);
+            if (e - f > 0.05) m.Lines.Add(l with { Offset = At(f), From = f, To = e, OffsetTo = At(e) });
+            if (l.To - Math.Max(l.From, sa) > 0.05) m.Lines.Add(l with { Offset = own, From = Math.Max(l.From, sa) });
+        }
     }
 
     /// <summary>The boundary the centre line runs on in interval <paramref name="i"/>: left of the first present strip right of the anchor.</summary>

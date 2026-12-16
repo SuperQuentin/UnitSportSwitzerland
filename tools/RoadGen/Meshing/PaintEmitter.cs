@@ -434,6 +434,23 @@ public static class PaintEmitter
     /// proportional layout, when the direction is unknown or the lanes do not fit the width
     /// (v1/v2 widths).
     /// </summary>
+    /// <summary>
+    /// A one-way high-speed road's two Randlinien (#2381), offsets from its centreline in its travel frame (left of travel
+    /// negative), as <see cref="CrossSectionLines"/> lays them; null for any other road or where its lanes do not fit.
+    /// </summary>
+    public static (float Left, float Right)? OneWayEdgeLines(RoadSegment seg)
+    {
+        var c = seg.Class;
+        if (!RoadCrossSection.IsHighSpeed(c) || seg.Attributes.OneWay == 0) return null;
+        float half = seg.Width * 0.5f, lane = RoadCrossSection.LaneWidth(c), edgeW = HighSpeedEdge(c);
+        int lanes = Math.Max(seg.Attributes.LanesForward, seg.Attributes.LanesBackward);
+        if (lanes <= 0) lanes = RoadCrossSection.DefaultLanes(c, true);
+        float block = lanes * lane;
+        if (block > seg.Width + 0.01f) return null;
+        float left = -half + Math.Min(RoadCrossSection.InnerMargin(c), seg.Width - block);
+        return (left - Math.Min(edgeW * 0.5f, left + half), left + block + Math.Min(edgeW * 0.5f, half - left - block));
+    }
+
     private static bool CrossSectionLines(RoadSegment seg, Action<float, bool> line)
     {
         var c = seg.Class;

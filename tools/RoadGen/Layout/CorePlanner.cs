@@ -318,6 +318,14 @@ public static class CorePlanner
             Set(c, pts, 0, 0);
         }
         core.Lines.AddRange(failed.Lines);
+        // a free right turn's lines along its paths as laid again (#2381: the failed core they came from may have none)
+        if (core.Lines.Count == 0 && !jp.HighSpeed)
+        {
+            var laid = jp.Arms.Where(a => a.Axis is not null).OrderBy(a => Angles.Normalize(a.RingHeading)).ToList();
+            var byArm = new Dictionary<int, int>();
+            for (int k = 0; k < laid.Count; k++) byArm[laid[k].Arm] = k;
+            Diverge(jp, laid, byArm, core);
+        }
         int n = core.Mouths.Count;
         foreach (var (k, needs) in failed.Needs) core.Needs[k] = needs;
         core.ArmsAtReach.UnionWith(failed.ArmsAtReach);
@@ -489,6 +497,27 @@ public static class CorePlanner
 
     // ------------------------------------------------------------------ connectors: which lanes join
 
+    /// <summary>
+    /// A merge (#2381): one-way <paramref name="a"/> joins one-way exit <paramref name="b"/> right of every other road feeding it, so its lanes
+    /// join the exit's kerbside lanes, as a ramp joins a motorway (the user: "the cars go directly for the leftmost lane"; its move read
+    /// through or left, counted from the centre line).
+    /// </summary>
+    private static bool JoinsOnTheRight(List<ArmPlan> arms, ArmPlan a, ArmPlan b)
+    {
+        if (b.Mouth.CarLanes(StripWay.In).Any() || a.Mouth.CarLanes(StripWay.Out).Any()) return false;
+        var way = Vec2.FromHeading(b.Heading);
+        double mine = way.Cross(Vec2.FromHeading(a.Heading));
+        bool any = false;
+        foreach (var c in arms)
+        {
+            if (c == a || c == b || !(c.Toward.ContainsValue(b.Arm) || c.TowardAll.Values.Any(v => v.Contains(b.Arm)))) continue;
+            any = true;
+            // (clockwise of the exit's way: its right; the more clockwise, the further right)
+            if (way.Cross(Vec2.FromHeading(c.Heading)) <= mine) return false;
+        }
+        return any;
+    }
+
     /// <param name="bus">Whether a bus's turn from <c>a</c> into <c>b</c> is laid for a heavy vehicle's radius (<see cref="TruckInner"/>,
     /// #1107: a bus is one on every road; it falls back to a car's where it does not fit); null: a car's.</param>
     internal static List<Connector> Connectors(List<ArmPlan> arms, Dictionary<int, int> index, Func<ArmPlan, ArmPlan, bool> truck,
@@ -514,9 +543,10 @@ public static class CorePlanner
                 double inner = forTruck ? TruckInner : CarInner;
                 // left into the lane by the centre line, same-turn lanes lane to lane; right counted from the kerb
                 var lanes = inCars.Where(l => (l.Strip.Moves & move) != 0).ToList();
+                bool fromKerb = move == SignalMoves.Right || JoinsOnTheRight(arms, a, b);
                 for (int k = 0; k < lanes.Count; k++)
                 {
-                    int target = Math.Clamp(move == SignalMoves.Right ? outs.Count - lanes.Count + k : k, 0, outs.Count - 1);
+                    int target = Math.Clamp(fromKerb ? outs.Count - lanes.Count + k : k, 0, outs.Count - 1);
                     var o = outs[target];
                     list.Add(new Connector
                     {
@@ -1041,6 +1071,7 @@ public static class CorePlanner
     /// </summary>
     internal static void Lines(JunctionPlan jp, List<ArmPlan> arms, Dictionary<int, int> index, JunctionCore core)
     {
+        if (jp.HighSpeed || Diverge(jp, arms, index, core)) return;
         var rules = jp.Lights ? JunctionRules.Lights : JunctionRules.NoLights;
         var cars = core.Connectors.Where(c => c.Kind == ConnectorKind.Car).ToList();
         Connector? Outer(int from, int to, bool leftmost)
@@ -1101,6 +1132,167 @@ public static class CorePlanner
         static bool HasIsland(ArmPlan exit) => exit.Mouth.Strips.Any(s => s.Kind is StripKind.Island || s.Kind == StripKind.Hatch && s.Way == StripWay.None);
         // a kerbed island, not a painted hatch (the user, Oct 17)
         static bool HasRaisedIsland(ArmPlan exit) => exit.Mouth.Strips.Any(s => s.Kind is StripKind.Island);
+    }
+
+    /// <summary>
+    /// A free right turn (#2381, the user's sketch of the parclo's loop leaving its street): without lights, a one-way road leaving a
+    /// street to the right at a shallow angle (under 40 degrees off the street's way on), fed from one of its two arms only. The street
+    /// runs on through the core with its own lines: the through lanes' right edge dashed across the mouth, the street's edge line on
+    /// as the turn's outer edge, the turn's inner edge from the nose (where it stands clear of the through lanes), the lane lines and the
+    /// centre line carried straight on (solid: the far side's left turn into the turn is not laid), the far side's edge line. Returns whether it was one (its lines laid).
+    /// </summary>
+    private static bool Diverge(JunctionPlan jp, List<ArmPlan> arms, Dictionary<int, int> index, JunctionCore core)
+    {
+        if (jp.Lights || arms.Count != 3 || jp.MainArms.Length != 2) return false;
+        int a = jp.MainArms[0], b = jp.MainArms[1];
+        if (!index.ContainsKey(a) || !index.ContainsKey(b)) return false;
+        var side = arms.FirstOrDefault(x => x.Arm != a && x.Arm != b);
+        if (side is null || side.Mouth.CarLanes(StripWay.In).Any()) return false;
+        var cars = core.Connectors.Where(c => c.Kind == ConnectorKind.Car).ToList();
+        // (the far side's left turn into it, nearly a U-turn across the street, is not laid: a solid centre line bars it below)
+        var turn = cars.Where(c => c.ToArm == side.Arm && c.Move != SignalMoves.Left).OrderBy(c => c.FromOffset).ToList();
+        if (turn.Count == 0 || turn.Any(c => c.FromArm != turn[0].FromArm)) return false;
+        int from = turn[0].FromArm, to = from == a ? b : a;
+        if (from != a && from != b) return false;
+        var on = Vec2.FromHeading(arms[index[to]].Heading);
+        var off = Vec2.FromHeading(side.Heading);
+        if (on.X * off.X + on.Y * off.Y < Math.Cos(40 * Math.PI / 180) || on.Cross(off) > 0) return false;   // shallow, and on the right
+        var through = cars.Where(c => c.FromArm == from && c.ToArm == to).OrderBy(c => c.FromOffset).ToList();
+        var back = cars.Where(c => c.FromArm == to && c.ToArm == from).OrderBy(c => c.FromOffset).ToList();
+        if (through.Count == 0) return false;
+        core.Connectors.RemoveAll(c => c.ToArm == side.Arm && c.Kind == ConnectorKind.Car && c.FromArm == to);
+        // where the turn's road paints Randlinien of its own (a ramp): the turn's edge lines end on them at its mouth, eased over
+        // their last stretch (the user, #2381: "the edge line doesn't connect to the ramp edge line")
+        Vec2? ownLeft = null, ownRight = null;
+        if (side.EdgeLines is var (el, er) && core.Mouths.FirstOrDefault(m => m.Arm == side.Arm) is { } sm)
+        {
+            var mid = (sm.Left + sm.Right) * 0.5;
+            var across = sm.Right - sm.Left;
+            double w = across.Length;
+            if (w > 1e-6)
+            {
+                across = across * (1 / w);
+                // (the mouth's Left/Right are the arm's section sides; which is left of travel: the one nearer the turn's left edge)
+                var lp = mid + across * el;
+                if (lp.DistanceTo(turn[0].Left[^1]) > (mid - across * el).DistanceTo(turn[0].Left[^1])) across = across * -1;
+                (ownLeft, ownRight) = (mid + across * el, mid + across * er);
+            }
+        }
+        // (edge lines stand EdgeInset in from the lane's outer edge, as the street's own Randlinie: on the kerb they were clipped away)
+        var edge = through[^1].Right;
+        var street = Shifted(edge, EdgeInset);
+        core.Lines.Add(new CoreLine("edge", EndOn(Shifted(turn[^1].Right, EdgeInset), ownRight), Dashed: false));
+        // the nose: where the turn's left edge has left the through lanes, right of their edge; the gore (the user's sketch, #2381):
+        // the street's edge line dashed across the mouth up to its apex GoreLead before the nose, solid on from there, and from the
+        // apex a solid line out to the turn's inner edge line
+        var nose = turn[0].Left.SkipWhile(p => SideOf(p, edge) > -EdgeInset).ToList();
+        if (nose.Count >= 2)
+        {
+            var inner = Shifted(nose, -EdgeInset);
+            double apex = Math.Max(0, AlongOf(street, inner[0]) - Math.Max(GoreLead, 6 * Math.Abs(SideOf(inner[0], street))));
+            var (dashed, solid) = CutAt(street, apex);
+            if (dashed.Count >= 2) core.Lines.Add(new CoreLine("edge", dashed, Dashed: true));
+            if (solid.Count >= 2) core.Lines.Add(new CoreLine("edge", solid, Dashed: false));
+            core.Lines.Add(new CoreLine("edge", EndOn([solid.Count > 0 ? solid[0] : street[^1], .. inner], ownLeft), Dashed: false));
+        }
+        else core.Lines.Add(new CoreLine("edge", street, Dashed: true));
+        foreach (var way in (ReadOnlySpan<List<Connector>>)[through, back])
+            for (int k = 0; k + 1 < way.Count; k++) core.Lines.Add(new CoreLine("lane", Middle(way[k].Right, way[k + 1].Left), Dashed: true));
+        if (back.Count > 0)
+        {
+            core.Lines.Add(new CoreLine("centre", Middle(through[0].Left, Enumerable.Reverse(back[0].Left).ToList()), Dashed: false));
+            core.Lines.Add(new CoreLine("edge", Shifted(back[^1].Right, EdgeInset), Dashed: false));
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// <paramref name="line"/> eased onto <paramref name="target"/> (none: as it is): its end moved there, the points before it by a
+    /// share growing smoothly from nothing <see cref="EaseOver"/> m back.
+    /// </summary>
+    private static List<Vec2> EndOn(List<Vec2> line, Vec2? target)
+    {
+        if (target is not { } t || line.Count < 2) return line;
+        var shift = t - line[^1];
+        var run = new double[line.Count];
+        for (int i = line.Count - 2; i >= 0; i--) run[i] = run[i + 1] + line[i].DistanceTo(line[i + 1]);
+        double over = Math.Min(EaseOver, run[0]);
+        return line.Select((p, i) =>
+        {
+            double f = over < 1e-9 ? 1 : Math.Clamp(1 - run[i] / over, 0, 1);
+            return p + shift * (f * f * (3 - 2 * f));
+        }).ToList();
+    }
+
+    /// <summary>A free turn's edge line eases onto its road's own over this many metres before the mouth (#2381).</summary>
+    private const double EaseOver = 25;
+
+    /// <summary>How far a free right turn's edge lines stand in from the lanes' outer edges (m): the street's Randlinie's.</summary>
+    private const double EdgeInset = 0.25;
+
+    /// <summary>A free right turn's gore apex stands at least this far before its nose (m, #2381).</summary>
+    private const double GoreLead = 4;
+
+    /// <summary>How far along <paramref name="line"/> (m from its start) the point nearest <paramref name="p"/> lies.</summary>
+    private static double AlongOf(List<Vec2> line, Vec2 p)
+    {
+        double best = double.MaxValue, at = 0, run = 0;
+        for (int i = 0; i + 1 < line.Count; i++)
+        {
+            var d = line[i + 1] - line[i];
+            double len = d.Length, t = len > 1e-9 ? Math.Clamp((p - line[i]).Dot(d) / (len * len), 0, 1) : 0;
+            double dist = p.DistanceTo(line[i] + d * t);
+            if (dist < best) (best, at) = (dist, run + t * len);
+            run += len;
+        }
+        return at;
+    }
+
+    /// <summary><paramref name="line"/> cut <paramref name="at"/> m from its start: the part before and the part after, both holding the cut point.</summary>
+    private static (List<Vec2> Before, List<Vec2> After) CutAt(List<Vec2> line, double at)
+    {
+        var before = new List<Vec2> { line[0] };
+        double run = 0;
+        for (int i = 0; i + 1 < line.Count; i++)
+        {
+            double len = line[i].DistanceTo(line[i + 1]);
+            if (run + len >= at && len > 1e-9)
+            {
+                var cut = line[i] + (line[i + 1] - line[i]) * ((at - run) / len);
+                before.Add(cut);
+                return (at <= 1e-6 ? [] : before, [cut, .. line.Skip(i + 1)]);
+            }
+            before.Add(line[i + 1]);
+            run += len;
+        }
+        return (before, []);
+    }
+
+    /// <summary>A point's distance from a line, positive on its left (travelling along it), negative on its right.</summary>
+    private static double SideOf(Vec2 p, List<Vec2> line)
+    {
+        double best = double.MaxValue, side = 0;
+        for (int i = 0; i + 1 < line.Count; i++)
+        {
+            var d = line[i + 1] - line[i];
+            double len2 = d.X * d.X + d.Y * d.Y, t = len2 > 0 ? Math.Clamp(((p.X - line[i].X) * d.X + (p.Y - line[i].Y) * d.Y) / len2, 0, 1) : 0;
+            double dist = p.DistanceTo(line[i] + d * t);
+            if (dist < best) (best, side) = (dist, d.Cross(p - line[i]) >= 0 ? dist : -dist);
+        }
+        return side;
+    }
+
+    /// <summary>A line moved sideways by <paramref name="by"/> m, to its left (travelling along it) where positive.</summary>
+    private static List<Vec2> Shifted(List<Vec2> line, double by)
+    {
+        var shifted = new List<Vec2>(line.Count);
+        for (int i = 0; i < line.Count; i++)
+        {
+            var d = line[Math.Min(i + 1, line.Count - 1)] - line[Math.Max(i - 1, 0)];
+            double len = d.Length;
+            shifted.Add(len > 1e-9 ? line[i] + new Vec2(-d.Y / len, d.X / len) * by : line[i]);
+        }
+        return shifted;
     }
 
     /// <summary>The line halfway between two lines running the same way, matched by their share of length.</summary>

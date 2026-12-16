@@ -111,7 +111,7 @@ public static class CubeNetworkStage
         var done = new System.Collections.Concurrent.ConcurrentDictionary<CubeKey, Dictionary<CubeKey, List<LeafSection>>>();
         var controls = new ControlPlanner.Stats();   // #2231: the junction control decided, over every frame
         var look = new TileRewriter.StreetLookStats();   // #2242: the street look placed, over every frame
-        var cycles = new int[7];                     // #2246: shared-arrow cycles, over every frame
+        var cycles = new int[9];                     // #2246: shared-arrow cycles, over every frame; #2438: STOP HERE ON RED at, and without room
         Parallel.ForEach(driver.Frames, new ParallelOptions { MaxDegreeOfParallelism = framesParallel }, plan =>
         {
             var fs = Stopwatch.StartNew();
@@ -123,6 +123,7 @@ public static class CubeNetworkStage
             {
                 cycles[0] += lw.SharedPermissive; cycles[1] += lw.SharedProtected; cycles[2] += lw.SharedDualLefts; cycles[3] += lw.SharedAdvanceLefts;
                 cycles[4] += lw.SharedRightArrows; cycles[5] += lw.SharedBrtJunctions; cycles[6] += lw.SharedBrtLefts;
+                cycles[7] += lw.FarSideStopHere; cycles[8] += lw.FarSideStopHereNoRoom;
             }
             if (framesParallel == 1)
             {
@@ -153,6 +154,8 @@ public static class CubeNetworkStage
         if (cycles[0] + cycles[1] > 0)
             Console.WriteLine($"      cycles (#2246): {cycles[0]:N0} junctions permissive only, {cycles[1]:N0} with protected turns ({cycles[2]:N0} dual-left arrows, "
                 + $"{cycles[3]:N0} advance arrows, {cycles[4]:N0} right arrows), {cycles[5]:N0} BRT junctions with {cycles[6]:N0} protected-only left heads");
+        if (cycles[7] + cycles[8] > 0)
+            Console.WriteLine($"      STOP HERE ON RED (#2438): {cycles[7]:N0} signs at signalled stop lines, {cycles[8]:N0} lines with no clear spot on the right");
         if (look.Streets > 0) Console.WriteLine("    " + look);
         return 0;
     }

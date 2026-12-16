@@ -210,7 +210,9 @@ public static class ForkPlanner
         Straight(paint, g, lLine[0], (float)lEdge, 0, 0);
         Straight(paint, g, rLine[0], (float)rEdge, 0, 0);
 
-        // 3. chevrons from G toward the nose, each a V whose point is toward G
+        // 3. chevrons from G toward the nose, each a V pointing against travel, toward the traffic coming at it (#2381, the user:
+        // "chevrons should ALWAYS point toward traffic"): the axis walks away from the node, with travel at a split (the point
+        // toward G), against it at a merge (the point toward the nose)
         var bounds = samples.Select(s => (S: axis.Project(Mid(s.A, s.B).X, Mid(s.A, s.B).Z).S,
             T0: axis.Project(s.A.X, s.A.Z).T, T1: axis.Project(s.B.X, s.B.Z).T)).ToList();
         (double Lo, double Hi) Across(double s)
@@ -240,8 +242,17 @@ public static class ForkPlanner
             if (w < 1.0) continue;
             double mid = (lo + hi) * 0.5, back = Math.Min(w * 0.6, RampPlanner.ChevronStep * 0.8);
             var (blo, bhi) = Across(s + back);
-            RampPlanner.Stroke(axis, cv, ci, (s, mid), (s + back, blo + inset), RampPlanner.ChevronStroke);
-            RampPlanner.Stroke(axis, cv, ci, (s, mid), (s + back, bhi - inset), RampPlanner.ChevronStroke);
+            if (split)
+            {
+                RampPlanner.Stroke(axis, cv, ci, (s, mid), (s + back, blo + inset), RampPlanner.ChevronStroke);
+                RampPlanner.Stroke(axis, cv, ci, (s, mid), (s + back, bhi - inset), RampPlanner.ChevronStroke);
+            }
+            else
+            {
+                double far = (blo + bhi) * 0.5;
+                RampPlanner.Stroke(axis, cv, ci, (s + back, far), (s, lo + inset), RampPlanner.ChevronStroke);
+                RampPlanner.Stroke(axis, cv, ci, (s + back, far), (s, hi - inset), RampPlanner.ChevronStroke);
+            }
             stats.Chevrons++;
             if (double.IsNaN(pieceStart)) pieceStart = s;
             if (s - pieceStart >= RampPlanner.PieceLength) { Hatch(); pieceStart = double.NaN; }
