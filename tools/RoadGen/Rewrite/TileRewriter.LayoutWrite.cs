@@ -71,7 +71,7 @@ public static partial class TileRewriter
     }
 
     /// <summary>A polyline (x, y, z per point) with a point added at each distance along it (plan metres) where none lies within 0.2 m.</summary>
-    private static float[] WithPointsAt(float[] points, IEnumerable<double> distances)
+    internal static float[] WithPointsAt(float[] points, IEnumerable<double> distances)
     {
         var list = new List<float>(points);
         foreach (double d in distances.OrderByDescending(x => x))
@@ -797,7 +797,31 @@ public static partial class TileRewriter
                         if (e - f < 0.05) continue;
                         var (pf, pe) = sp.TowardJunction ? (to - e, to - f) : (f - from, e - from);
                         int n = t.Strips.Count;
-                        into.Add(RoadPaint.AlongTransition(rt, (sp.TowardJunction ? l.Boundary : n - l.Boundary) + leftAdded, l.Type, l.Rgba, l.Width, l.Dash, l.Gap,
+                        int boundary = (sp.TowardJunction ? l.Boundary : n - l.Boundary) + leftAdded;
+                        if (l.OffsetTo is { } offTo)
+                        {
+                            // an easing line (#2381, an edge line onto the road's own): free, its points between the line at each end's offset
+                            double OffAt(double s) => l.Offset + (offTo - l.Offset) * Math.Clamp((s - l.From) / Math.Max(1e-6, l.To - l.From), 0, 1);
+                            float o0 = (float)(sp.TowardJunction ? OffAt(f) : -OffAt(f)), o1 = (float)(sp.TowardJunction ? OffAt(e) : -OffAt(e));
+                            var v0 = RoadPaintGeometry.AlongTransition(rt, boundary, o0, (float)pf, (float)pe);
+                            var v1 = RoadPaintGeometry.AlongTransition(rt, boundary, o1, (float)pf, (float)pe);
+                            if (v0.Length != v1.Length || v0.Length < 6) continue;
+                            // (the piece runs pf to pe; at f's end the offset is o0 whichever way: toward the junction pf is e's end)
+                            var run = new double[v0.Length / 3];
+                            for (int k = 1; k < run.Length; k++)
+                                run[k] = run[k - 1] + Math.Sqrt(Math.Pow(v0[k * 3] - v0[k * 3 - 3], 2) + Math.Pow(v0[k * 3 + 2] - v0[k * 3 - 1], 2));
+                            var v = new float[v0.Length];
+                            for (int k = 0; k < run.Length; k++)
+                            {
+                                double g = run[^1] > 1e-6 ? run[k] / run[^1] : 0;   // 0 at pf, 1 at pe
+                                double toF = sp.TowardJunction ? 1 - g : g;           // 0 at f's end, 1 at e's
+                                for (int c = 0; c < 3; c++) v[k * 3 + c] = (float)(v0[k * 3 + c] + (v1[k * 3 + c] - v0[k * 3 + c]) * toF);
+                            }
+                            into.Add(new RoadPaint { Shape = PaintShape.Polyline, Type = l.Type, Rgba = l.Rgba, Width = l.Width, Dash = l.Dash, Gap = l.Gap, Vertices = v });
+                            stats.Lines++;
+                            continue;
+                        }
+                        into.Add(RoadPaint.AlongTransition(rt, boundary, l.Type, l.Rgba, l.Width, l.Dash, l.Gap,
                             sp.TowardJunction ? l.Offset : -l.Offset, pf, pe));
                         stats.Lines++;
                     }

@@ -21,9 +21,14 @@ ffmpeg or internet), they play tracker modules on our own player, also the same 
   arcade SRF Virus, cinema lobby Radio Swiss Pop, a Beiz the first channel in its place's language (SRF 1, La 1ère,
   Rete Uno, and Radio Paradise where the street speaks English: `PlaceRules.LanguageAt`, the place's rules profile, #2403;
   Switzerland by its regions, Romandie west of E 2'570'000, Ticino south of N 1'170'000 and east of E 2'680'000, read at
-  the true LV95 so a leaf's stand-in names never count; the first eight venues a session places log
+  the true LV95 so a leaf's stand-in names never count; the first two venues of each kind a session places log
   `[venuemusic] <name> (<kind>): <language>, <station>`), pizzeria Rete Uno, café Radio Swiss Jazz, fast food Energy Bern, bar Radio Paradise,
-  pub and beer garden SRF 3, club Couleur 3. The research's pairing (`venue-dining`, light and sound)
+  pub and beer garden SRF 3, club Couleur 3. **Where the street speaks English** (Ontario, #2433) every kind plays one of
+  Radio Paradise's English streams: pubs, beer gardens and the arcade its Rock Mix (15), cafés and the cinema lobby its
+  Mellow Mix (16), the rest the main mix (14); all three are MP3 (the mixes at 192 kb/s, their 128 kb/s streams being
+  AAC). The table is `Interiors/VenueStations` (pure), and tier 0 pins Switzerland's (`VenueStationsTests`). CBC was not
+  taken: its terms page refused an automated read (403, Dec 2026), and the relay re-streams what it plays, which a
+  broadcaster's live audio needs leave for unless its terms say so; unverified, so not used. Radio Paradise was the relay's already (14). The research's pairing (`venue-dining`, light and sound)
   within the stations the relay has.
 - **Checks**: `--venuecheck` asks a station of every kind in every region. Offline at the Flon
   (`--origin 2537000,1152000`, the bowling shot `701.5,g1.7,-539.4,...`) the log says `listening to

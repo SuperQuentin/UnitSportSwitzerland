@@ -769,9 +769,10 @@ public static partial class TileRewriter
         foreach (var line in core.Lines)
         {
             if (line.Points.Count < 2 || ClipToRing(line.Points, core.Outline, core.Mouths).Count < 2) continue;
-            bool centre = line.Kind == "centre";
+            // (#2381: a free right turn's lane lines carried on as the street's Leitlinien)
+            bool centre = line.Kind is "centre" or "lane";
             if (!centre && !line.Dashed && urban) continue;
-            float dash = centre ? 3f : line.Dashed ? GuideDash : 0f, gap = centre ? (urban ? 3f : 6f) : line.Dashed ? GuideDash : 0f;
+            float dash = centre ? (line.Dashed ? 3f : 0f) : line.Dashed ? GuideDash : 0f, gap = centre ? (line.Dashed ? urban ? 3f : 6f : 0f) : line.Dashed ? GuideDash : 0f;
             Get(paint, home).Add(new RoadPaint
             {
                 Shape = PaintShape.Polyline, Type = dash > 0 ? PaintType.WhiteDashed : PaintType.WhiteSolid, Rgba = PaintEmitter.White,
