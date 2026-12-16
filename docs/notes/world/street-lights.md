@@ -26,6 +26,22 @@ built once per tile, so they cost nothing per frame.
 - Motorway and main-road masts are left out. They are many tiles of long, lit, rural road, with little
   gain at street level. Follow-up if wanted.
 
+## Ontario (#2470)
+
+The Swiss families light only tiles whose rules profile has `StreetLook.Swiss`. An Ontario leaf is lit by its own
+furniture: the cobra heads the build placed (`OntarioFurniture`, #2242; `tools/ontario-street-sources`).
+`StreetLightPlan.Lit(plan, roads)` is the one rule, used by the flat world (`ChunkManager`, the road tile's profile) and by the
+earth leaves (`LeafStand`, the leaf's own profile, because the stand-in road tile's copy has none).
+
+- `OntarioFurniture.Lights(tile)` makes a street light of each placed `WoodPoleLight` (`CobraDavit`, 8 m) and of each
+  `LightSingle` or `LightTwin` (`CobraSteel`, 9.1 m; a twin gives two, back to back). The piece is the head's **lens
+  alone** (`OntarioFurniture.LensCentre`/`LensSize`) and its pool (9 and 10 m, an arm head's oval on the road). It is not on
+  a pole for `OnPole`: the pole, its arm and its collision stay the furniture's, and `OntarioFurniture.Append` leaves out
+  only the unlit lens in the world (`Placed`).
+- The colour is `StreetLights.Led`, 4000 K neutral white, for the lens and the pool (`StreetLights.Lamp(piece)`).
+  Ontario's municipal standard is 4000 K; sources in `tools/ontario-street-sources`.
+- The plan still runs on Ontario tiles for its street trees and the clutter's kerb slots; only its lamps are dropped.
+
 ## Sources
 
 - **Stadt Bern, "Richtlinien für die öffentliche Beleuchtung im Aussenraum"** (Bern's guidelines for
