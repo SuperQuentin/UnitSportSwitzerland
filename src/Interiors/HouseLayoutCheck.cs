@@ -12,7 +12,9 @@ namespace UnitSport.Interiors;
 /// interior; withdrawing a layout makes the stored plan stale. No world; prints a RESULT line.
 /// <c>--houselayoutcheck &lt;house-layouts.json&gt; --chunks &lt;dir&gt;</c> plans every layout of an export on its real
 /// building from the tiles instead, and fails on any the game would not use. The plans are written as SVG to
-/// <c>test_output/houselayout/</c>.
+/// <c>test_output/houselayout/</c>. The argument may also be one <see cref="HouseLayout"/> file or a folder of them
+/// (<c>assets/custom_interiors</c>, #2486), planned under the custom rules; the self-test plans a custom interior with
+/// every extra room type and checks the order (custom, approved, generated).
 /// </summary>
 public partial class HouseLayoutCheck : Node
 {
@@ -25,14 +27,16 @@ public partial class HouseLayoutCheck : Node
     public override void _Ready()
     {
         HouseLayouts.Warn = m => { _warned.Add(m); GD.Print("[houselayout] warned: " + m); };
-        if (CmdArgs.Value("--houselayoutcheck", notFlag: true) is { } file) Export(file, CmdArgs.Value("--chunks", notFlag: true) ?? "terrain_chunks");
+        if (CmdArgs.Value("--houselayoutcheck", notFlag: true) is { } file) Files(file, CmdArgs.Value("--chunks", notFlag: true) ?? "terrain_chunks");
         else
-            {
+        {
             foreach (float turn in new[] { 0f, 30f, 90f })
                 House(turn);
             Angled();
+            Custom();
         }
         HouseLayouts.Set([]);
+        HouseLayouts.SetCustom([]);
         GD.Print($"[houselayout] RESULT: {(_failures == 0 ? "ok" : $"FAILED ({_failures})")}");
         GetTree().Quit(_failures == 0 ? 0 : 1);
     }
@@ -93,14 +97,33 @@ public partial class HouseLayoutCheck : Node
         GD.Print($"[houselayout] {at}: {l.Floors.Sum(f => f.Rooms.Count)} rooms, {l.Furniture.Count} pieces, entry at {l.EntryX:F1}");
     }
 
-    /// <summary>Every layout of an export file planned on its own building, from the tiles in <paramref name="chunks"/>.</summary>
-    private void Export(string file, string chunks)
+    /// <summary>
+    /// What <paramref name="path"/> holds, planned on its own buildings: an export file (the approved layouts, the public
+    /// rules), one layout file or a folder of them (custom interiors, the custom rules).
+    /// </summary>
+    private void Files(string path, string chunks)
     {
-        var all = HouseLayouts.Parse(System.IO.File.ReadAllText(file), m => Check(false, m));
-        Check(all.Count > 0, $"no layout in {file}");
-        foreach (var h in all.Values)
+        if (System.IO.Directory.Exists(path))
+            Export(System.IO.Directory.GetFiles(path, "*.json").Order().Select(f => (f, true)).ToList(), chunks);
+        else Export([(path, false)], chunks);
+    }
+
+    private void Export(List<(string File, bool Dir)> files, string chunks)
+    {
+        var all = new List<(HouseLayout Layout, bool Custom)>();
+        foreach (var (file, dir) in files)
         {
-            HouseLayouts.Set([h]);
+            string text = System.IO.File.ReadAllText(file);
+            bool export = !dir && System.Text.Json.JsonDocument.Parse(text).RootElement.TryGetProperty("layouts", out _);
+            if (export) all.AddRange(HouseLayouts.Parse(text, m => Check(false, m)).Values.Select(l => (l, false)));
+            else if (HouseLayouts.ParseCustom(text, 0, file, m => Check(false, m)) is { } l) all.Add((l, true));
+            else Check(false, $"{file}: not a usable layout");
+        }
+        Check(all.Count > 0, $"no layout in {string.Join(", ", files.Select(f => f.File))}");
+        foreach (var (h, custom) in all)
+        {
+            if (custom) { HouseLayouts.Set([]); HouseLayouts.SetCustom([h]); }
+            else { HouseLayouts.SetCustom([]); HouseLayouts.Set([h]); }
             _warned.Clear();
             var at = TileId.FromLv95(h.E, h.N);
             bool found = false;
@@ -196,6 +219,91 @@ public partial class HouseLayoutCheck : Node
         catch (Exception ex) { Check(false, $"angled: the mesh builder threw {ex.GetType().Name}: {ex.Message}"); }
         Svg("angled", l);
         GD.Print($"[houselayout] angled: {rooms.Count} rooms, {l.Furniture.Count} pieces of furniture");
+    }
+
+    /// <summary>
+    /// Custom interiors (#2486): the house with each extra room type as its living room plans, validates, furnishes and
+    /// builds; a custom layout comes before an approved one for the same building, then a file in a folder is read, goes
+    /// stale when it is edited or removed, and a bad one leaves the generated interior; a church or an IKEA keeps its plan.
+    /// </summary>
+    private void Custom()
+    {
+        var id = new TileId(2594, 1120);
+        var b = Box(500, 500, 12, 8, 6, 0);
+        var tile = new BuildingTile { Id = id, Buildings = [b] };
+        var o = BuildingOutline.Compute(b, id);
+
+        foreach (string type in HouseLayout.CustomRoomTypes)
+        {
+            var layout = Layout(o);
+            layout.Floors[0].Rooms[0].Type = type;
+            string at = $"custom {type}";
+            Check(layout.Validate(o.LocalRings()).Count > 0, $"{at}: the public rules take it");
+            var drawn = layout.Validate(o.LocalRings(), custom: true);
+            Check(drawn.Count == 0, $"{at}: the custom rules refuse it: {string.Join("; ", drawn)}");
+            HouseLayouts.Set([]);
+            HouseLayouts.SetCustom([layout]);
+            _warned.Clear();
+            var l = InteriorGenerator.Generate(tile, 0, null, null);
+            if (l == null) { Check(false, $"{at}: no plan"); continue; }
+            Check(l.House == layout.Hash(), $"{at}: planned without the custom layout: {string.Join("; ", _warned)}");
+            Check(l.Floors[0].Rooms.Any(r => r.Type.ToString() == type), $"{at}: the room type was lost");
+            var problems = InteriorValidator.Validate(l);
+            Check(problems.Count == 0, $"{at}: the game's validator: {string.Join("; ", problems.Take(4))}");
+            Check(l.Furniture.Any(f => f.Floor == l.Below && l.Floors[l.Below].Rooms.Any(r => r.Type.ToString() == type && r.Holds(f.X, f.Z))), $"{at}: the room is left bare");
+            try { InteriorMeshBuilder.Build(l); }
+            catch (Exception ex) { Check(false, $"{at}: the mesh builder threw {ex.GetType().Name}: {ex.Message}"); }
+            Check(l.Matches(b, l.Group), $"{at}: the stored plan is stale at once");
+            Svg("custom_" + type, l);
+        }
+
+        // the order: custom, then approved, then generated
+        var custom = Layout(o);
+        custom.Floors[0].Rooms[0].Type = "Shop";
+        var approved = Layout(o);
+        HouseLayouts.Set([approved]);
+        HouseLayouts.SetCustom([custom]);
+        var first = InteriorGenerator.Generate(tile, 0, null, null)!;
+        Check(first.House == custom.Hash(), "order: the approved layout beat the custom one");
+        HouseLayouts.SetCustom([]);
+        Check(!first.Matches(b, first.Group), "order: a plan from a removed custom layout is not stale");
+        var second = InteriorGenerator.Generate(tile, 0, null, null)!;
+        Check(second.House == approved.Hash(), "order: the approved layout is not used once the custom one is gone");
+        HouseLayouts.Set([]);
+        Check(InteriorGenerator.Generate(tile, 0, null, null)!.House == null, "order: neither layout, yet not generated");
+
+        // a folder, as the game reads it: one file per EGID, opened by name, bad ones ignored
+        string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "houselayoutcheck_" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(dir);
+        try
+        {
+            HouseLayouts.CustomDir = dir;
+            HouseLayouts.RecheckMs = 0;
+            string file = System.IO.Path.Combine(dir, "777.json");
+            System.IO.File.WriteAllText(file, "{ not json");
+            _warned.Clear();
+            Check(InteriorGenerator.Generate(tile, 0, null, null)!.House == null && _warned.Any(w => w.Contains("custom interior")), "folder: a bad file was used, or said nothing");
+            System.IO.File.WriteAllText(file, custom.ToJson());
+            var read = InteriorGenerator.Generate(tile, 0, null, null)!;
+            Check(read.House == custom.Hash(), "folder: the file was not read");
+            Check(read.Matches(b, read.Group), "folder: the stored plan is stale at once");
+            System.IO.File.Delete(file);
+            Check(!read.Matches(b, read.Group), "folder: a plan outlives its removed file");
+
+            // a church or an IKEA keeps its plan, and a plan made without the layout is then current
+            System.IO.File.WriteAllText(file, custom.ToJson());
+            _warned.Clear();
+            var typed = InteriorGenerator.Generate(BuildingFootprint.Compute(tile, 0, null, null)!, tile.Buildings[0], false, BuildingType.Ikea);
+            Check(typed.House == null && _warned.Any(w => w.Contains("keeps its own plan")), "typed: an IKEA took the custom layout, or said nothing");
+            Check(HouseLayouts.HashFor(777) == "", "typed: the plan without the layout would be stale for ever");
+        }
+        finally
+        {
+            HouseLayouts.CustomDir = null;
+            HouseLayouts.RecheckMs = 5000;
+            System.IO.Directory.Delete(dir, true);
+        }
+        GD.Print($"[houselayout] custom: {HouseLayout.CustomRoomTypes.Length} extra room types planned");
     }
 
     /// <summary>The house's layout in its outline's frame: x along its 12 m, z across its 8 m.</summary>

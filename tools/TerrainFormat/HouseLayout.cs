@@ -37,6 +37,7 @@ public sealed class HouseLayout
     public static readonly string[] CustomRoomTypes =
     [
         "Shop", "Classroom", "Lobby", "Showroom", "BreakRoom", "LockerRoom", "WarehouseHall", "ProductionHall",
+        "Barn", "Dispatch", "ControlRoom", "PartsStore",
         "Gaststube", "Pizzeria", "CafeRoom", "FastFoodRoom", "KebabRoom", "BarRoom", "PubRoom", "ClubRoom", "GastroKitchen",
     ];
 

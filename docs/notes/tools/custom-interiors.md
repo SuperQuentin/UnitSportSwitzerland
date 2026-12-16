@@ -7,11 +7,38 @@ Builds on the house layouts of #1186 (`net/house-layouts`): the same `HouseLayou
 `houses.html` editor, without the login, claim and review.
 
 - **Where:** `assets/custom_interiors/<egid>.json`, one `HouseLayout` per building. JSON under `assets/` ships with
-  every export.
+  every export (`all_resources`, like `assets/adventure/fares.json`). A file whose `egid` is not its name, that is not
+  JSON or that breaks `HouseLayout.Validate(.., custom: true)` is logged once and ignored, never a crash.
 - **Order:** the custom interior, then a layout approved on the web (`--house-layouts`), then the generated one. One that
   does not fit or does not pass `InteriorValidator` is logged and skipped, as before.
+- **How it is read (`HouseLayouts`, `tools/TerrainFormat/HouseLayout.cs`):** by name on lookup (`<dir>/<egid>.json`),
+  never by listing the folder, which a pack may not allow; the answer, a miss included, is cached and looked at again
+  after 5 s, so an edit in a dev run is picked up without a rebuild (an export never changes). `InteriorManager`'s
+  static constructor sets the folder (`res://assets/custom_interiors`, or `--custom-interiors <dir>` for a check) and a
+  reader through Godot's `FileAccess`, so `HouseLayouts` itself stays free of Godot and callable from worker threads and
+  unit tests.
+- **Extra room types:** `HouseLayout.RoomTypes` stays the public list (web page, layout service). `CustomRoomTypes` adds
+  the rooms of a shop, a school, a works and a pub, which the generator dresses by themselves in a plain house plan, with no
+  venue record, rig or special generator: Shop, Classroom, Lobby, Showroom, BreakRoom, LockerRoom, WarehouseHall,
+  ProductionHall, Barn, Dispatch, ControlRoom, PartsStore, and the dining rooms (Gaststube, Pizzeria, CafeRoom,
+  FastFoodRoom, KebabRoom, BarRoom, PubRoom, ClubRoom, GastroKitchen: furniture only, no waiter or venue). Left out:
+  bank rooms (BankHall, Vault: teller, safes and loot), Nave (church stage and pews), TruckBay and ServiceBay (vehicle
+  lanes and ramps), IkeaMarket, CarPark, SiteOffice, Stairwell, Elevator, Ramp, the cinema, bowling and arcade halls,
+  public toilets (their pieces are planned with the room), colony modules, PaintBooth (a rig). Rooms that would stay
+  bare (Hangar, Porch, Belfry, Landing, Tube, Gym...) are out too.
+  `Validate(footprint, custom: false)`: `true` takes the extra types; the default is the public rules.
+- **Typed buildings:** a layout wins over a bank, a venue (bowling, cinema, arcade), an industrial site and a block of
+  flats too (they are found inside `Generate`, after the hook), as an approved web layout already did. Only a church or
+  an IKEA (a group's type, planned from several solids; a church before the hook is reached) keeps its own plan, with one
+  warning. A plan made without a layout that exists (those two, a fit that fails) still matches: `HouseLayouts.Unused`
+  records the layout's hash, so `HashFor` gives "" for it until the layout changes, and the plan is not made again for ever.
+- **Staleness:** `HashFor` is the hash of the layout in force (custom, else approved, "" when unused), so a custom file that
+  appears, changes or goes away, or an approval under it, makes a stored plan stale. A plan already in memory stays until
+  the server restarts.
 - **Geometry is checked by code, never trusted from a drawing or a model:** `HouseLayout.Validate` while drawing,
-  `--houselayoutcheck` in the game.
+  `--houselayoutcheck` in the game. `--houselayoutcheck <file|folder> --chunks <tiles>` plans one layout file or a folder
+  of them (custom rules) on their real buildings, an export file as before; SVG to `test_output/houselayout/`. Its self-test
+  plans every extra room type, the order, a folder, a bad file, and a typed refusal; `HouseLayoutTests` cover the rest.
 - **Local editor mode** (`LAYOUTS_LOCAL=1`): no login, so it must be impossible to reach from elsewhere. It refuses to
   start on a non-loopback address or with the deployed service's settings (mail, accounts, public URL), and refuses a
   request whose Host is not this machine or that came through a proxy.
