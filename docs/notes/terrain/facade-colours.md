@@ -21,3 +21,13 @@
 - **Off**: `--no-facadecolours`, for before/after shots.
 - Not yet: shutter colours by region (the shader's shutters keep their own paint); painted corner quoins and window
   surrounds; Engadin sgraffito.
+
+## The shade (Cartoon)
+
+Cartoon lights a wall in shade with the ambient alone, a strong blue in linear (R/B about 0.26), so a pale render in
+shade read blue-grey whatever its hue, and narrow old-town streets are mostly shade. The `cartoon_building*` wrappers
+define `STYLE_SHADE_NEUTRAL`: the sun's `light()` pass (`shaders/common/style.gdshaderinc`) adds
+`(grey - ambient) * toon_shade_neutral * (1 - world_night)` to `DIFFUSE_LIGHT`, taking 60% of the ambient's hue out on
+buildings while keeping its brightness. `StyleKit.DriveEnvironment` pushes the ambient as the `world_ambient` global
+(linear, times its energy) when the palette moves; `--no-facadecolours` pushes its grey, which takes nothing out.
+Ground, trees and figures keep the full blue.
