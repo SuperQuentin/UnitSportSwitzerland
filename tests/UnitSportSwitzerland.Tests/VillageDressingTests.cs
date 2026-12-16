@@ -196,7 +196,8 @@ public sealed class VillageDressingTests
         }
         foreach (var k in (DressKind[])[.. Fronts, DressKind.Woodpile, DressKind.Fountain, DressKind.HayBales, DressKind.GatePosts, DressKind.Bench])
             Assert.True(Faces(k, k == DressKind.HayBales ? 4 : 2.5f) > 0, $"{k} should collide");
-        foreach (var k in (DressKind[])[DressKind.VegetablePatch, DressKind.Flag])
+        Assert.True(Faces(DressKind.Letterbox) > 0, "Letterbox should collide");
+        foreach (var k in (DressKind[])[DressKind.VegetablePatch, DressKind.Flag, DressKind.Drive])
             Assert.Equal(0, Faces(k));
     }
 
@@ -210,6 +211,85 @@ public sealed class VillageDressingTests
             Assert.True(g.Indices.Count > 0, $"{k} draws nothing");
             Assert.All(g.Colors, c => Assert.Equal(0f, c.A));
         }
+    }
+
+    // ---- the plot edges along the streets (#2461) -----------------------------------------------------------------------------
+
+    /// <summary>Fourteen houses 20 m apart along a street at z 500, their doors on the back, away from it: S10 gives them no frontage.</summary>
+    private static List<(Building B, Plot Fp)> BackDoors()
+    {
+        var list = new List<(Building B, Plot Fp)>();
+        for (int i = 0; i < 14; i++)
+        {
+            var (b, fp) = House(i, 300 + i * 20, 485f);
+            list.Add((b, fp with { DoorAt = new Vector3(fp.Center.X, 0, 481f), DoorOut = new Vector3(0, 0, -1), AxisU = new Vector2(1, 0) }));
+        }
+        return list;
+    }
+
+    private static List<DressItem> Edged(List<(Building B, Plot Fp)> houses, RoadTile roads, List<EdgeDoor>? doors = null,
+        DressRegion region = DressRegion.Plateau) =>
+        VillagePlan.Plan(Input(houses, roads, region) with { Doors = doors ?? [] });
+
+    [Fact]
+    public void HousesWithTheirDoorsOffTheStreetStillGetPlotEdges()
+    {
+        var houses = BackDoors();
+        var items = Edged(houses, Street(500));
+        var fences = items.Where(i => Fronts.Contains(i.Kind)).ToList();
+        Assert.NotEmpty(fences);
+        // on the street's north side, 1.6 m off its edge (z 497), facing it
+        Assert.All(fences, f => Assert.InRange(f.At.Y, 495.2f, 495.6f));
+        // most of the row's frontage is edged: the plots without one are the region's 10 % with none
+        float edged = fences.Sum(f => f.Length);
+        Assert.True(edged > 0.6f * 14 * 20, $"only {edged:F0} m edged");
+        // each piece is its own plot's kind: the nearest house's
+        Assert.Equal(fences.Count, fences.Select(f => (f.Kind, f.Variant, Owner: houses.MinBy(h => Math.Abs(h.Fp.Center.X - f.At.X)))).Count());
+    }
+
+    [Fact]
+    public void PlotEdgesLeaveAGateAndADriveAtEachDoor()
+    {
+        var houses = BackDoors();
+        // a garage's door and a front door, both facing the street
+        var doors = new List<EdgeDoor>
+        {
+            new(3, new Vector2(363, 489), new Vector2(0, 1), 0, 2.5f, Vehicle: true, Main: false, Linked: false),
+            new(6, new Vector2(420, 489), new Vector2(0, 1), 0, 1.0f, Vehicle: false, Main: true, Linked: false),
+        };
+        var items = Edged(houses, Street(500), doors);
+        var fences = items.Where(i => Fronts.Contains(i.Kind)).ToList();
+        foreach (var (x, gap) in new[] { (363f, VillagePlan.YardGate), (420f, VillagePlan.Gate) })
+            Assert.DoesNotContain(fences, f => Math.Abs(f.At.X - x) < gap * 0.5f + f.Length * 0.5f - 0.05f);
+        // the drive runs from the garage to the street's edge; the front door's path likewise, narrower
+        var drives = items.Where(i => i.Kind == DressKind.Drive).ToList();
+        Assert.Contains(drives, d => Math.Abs(d.At.X - 363) < 0.01f && (d.Variant & 4095) == (int)(VillagePlan.DriveWidth * 100));
+        Assert.Contains(drives, d => Math.Abs(d.At.X - 420) < 0.01f && (d.Variant & 4095) == (int)(VillagePlan.PathWidth * 100));
+        Assert.All(drives, d => Assert.InRange(d.At.Y, 489f, 497f));
+        // a linked garage (#558) keeps its own link: no drive
+        doors[0] = doors[0] with { Linked = true };
+        Assert.DoesNotContain(Edged(houses, Street(500), doors), d => d.Kind == DressKind.Drive && Math.Abs(d.At.X - 363) < 0.01f);
+    }
+
+    [Fact]
+    public void PlotEdgesDoNotDoubleS10sFrontage()
+    {
+        // houses facing the street: S10 lays their frontage; the edges add nothing over it
+        var items = Edged(Row(), Street(500));
+        var fences = items.Where(i => Fronts.Contains(i.Kind)).OrderBy(f => f.At.X).ToList();
+        for (int k = 1; k < fences.Count; k++)
+        {
+            float gap = (fences[k].At.X - fences[k].Length / 2) - (fences[k - 1].At.X + fences[k - 1].Length / 2);
+            Assert.True(gap > -0.3f, $"pieces overlap at x {fences[k].At.X:F1}");
+        }
+    }
+
+    [Fact]
+    public void AStreetThroughFieldsGetsNoEdges()
+    {
+        // one house far off the street: no plot reaches it
+        var far = new List<(Building B, Plot Fp)> { House(0, 500, 440) };
+        Assert.DoesNotContain(Edged(far, Street(500)), i => Fronts.Contains(i.Kind));
     }
 
     // ---- the overhead layer (#2278) ----------------------------------------------------------------------------------------

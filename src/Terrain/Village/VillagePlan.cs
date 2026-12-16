@@ -27,6 +27,13 @@ public enum DressKind : byte
     /// the lane.
     /// </summary>
     RetainingWall,
+    /// <summary>
+    /// A drive or a garden path (#2461): a strip of gravel or asphalt lying on the ground from a door out to the street, along its +X;
+    /// <see cref="DressItem.Variant"/> its width, rise and surface (<see cref="VillagePlan.DriveVariant"/>). Not collided.
+    /// </summary>
+    Drive,
+    /// <summary>A letterbox on its post beside a house's gate, its slot (+Z) to the street (#2461); its colour in the variant.</summary>
+    Letterbox,
 }
 
 /// <summary>
@@ -145,6 +152,12 @@ public static partial class VillagePlan
 
         /// <summary>The overhead layer (#2278): the town pass and the square's flagpole. Off for a before/after (<c>--nooverhead</c>).</summary>
         public bool Overhead { get; init; } = true;
+
+        /// <summary>Every door of the tile's buildings, for the plot edges' gaps, drives and paths (#2461).</summary>
+        public IReadOnlyList<EdgeDoor> Doors { get; init; } = [];
+
+        /// <summary>The plot edges (#2461). Off for a before/after (<c>--noplotedges</c>).</summary>
+        public bool Edges { get; init; } = true;
     }
 
     /// <summary>
@@ -192,6 +205,8 @@ public static partial class VillagePlan
         }
         // a mountain village's steep alleys (#2283): steps up its footpaths, dry-stone walls along its lanes
         if (input.Region == DressRegion.Mountain && !input.FarmsOnly && input.Roads != null) ctx.Alleys(map);
+        // the plot edges along the streets (#2461), round what the houses and the lanes already have
+        if (!input.FarmsOnly && input.Edges) ctx.Edges(map);
         if (!input.FarmsOnly && input.Overhead)
         {
             ctx.Town();
@@ -697,6 +712,42 @@ public static partial class VillagePlan
                     }
                 }
             return -1;
+        }
+
+        /// <summary>The main building (a house, a block, a farm; not a garage or a shed) whose middle is nearest the point within <paramref name="reach"/>, or -1.</summary>
+        public int Owner(Vector2 p, float reach)
+        {
+            int best = -1;
+            float bestD = reach * reach;
+            int x0 = Math.Clamp((int)((p.X - reach) / Cell), 0, N - 1), x1 = Math.Clamp((int)((p.X + reach) / Cell), 0, N - 1);
+            int z0 = Math.Clamp((int)((p.Y - reach) / Cell), 0, N - 1), z1 = Math.Clamp((int)((p.Y + reach) / Cell), 0, N - 1);
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                    if (_cells[z * N + x] is { } list)
+                        foreach (int j in list)
+                        {
+                            if (!_plot[j] || _hw[j] < 0) continue;
+                            float d = p.DistanceSquaredTo(Centres[j]);
+                            if (d < bestD || (d == bestD && j < best)) { bestD = d; best = j; }
+                        }
+            return best;
+        }
+
+        /// <summary>How far building <paramref name="i"/>'s box reaches from its middle along the plan direction <paramref name="dir"/> (a unit vector).</summary>
+        public float Extent(int i, Vector2 dir)
+        {
+            var u = _u[i];
+            return Math.Abs(u.Dot(dir)) * _hw[i] + Math.Abs(new Vector2(-u.Y, u.X).Dot(dir)) * _hd[i];
+        }
+
+        /// <summary>The plan distance from the point to building <paramref name="i"/>'s box (0 inside it).</summary>
+        public float Distance(int i, Vector2 p)
+        {
+            var d = p - Centres[i];
+            var u = _u[i];
+            var v = new Vector2(-u.Y, u.X);
+            float du = Math.Max(0, Math.Abs(d.Dot(u)) - _hw[i]), dv = Math.Max(0, Math.Abs(d.Dot(v)) - _hd[i]);
+            return MathF.Sqrt(du * du + dv * dv);
         }
 
         /// <summary>
