@@ -958,6 +958,8 @@ public partial class BuildProbe : Node
         Act(PlayerInput.AimItem, false);
         await Frames();
         Expect(!wheel.IsOpen && tool.Turned == turned + 1, "keys: and the release after cancelling turns nothing");
+        Expect(PlayerInput.HintDevice == InputDevice.Gamepad && BuildTool.MaterialKey == InputHints.Label(PlayerInput.QuickWheel) && BuildTool.MaterialKey.Contains('\u2190'),
+            $"keys: on a pad the Aim line names D-pad left for the material ({BuildTool.MaterialKey})");
         if (Shots) { await Seconds(0.3); Shot("keys_hammer_pad"); }
         Pad(JoyButton.DpadLeft, true);
         await Frames();
@@ -975,7 +977,7 @@ public partial class BuildProbe : Node
         Key(Godot.Key.R, true); Key(Godot.Key.R, false);
         await Frames();
         Expect(rides.IsOpen && tool.Turned == turned + 1, $"keys: holstered, R opens the travel picker (picker {rides.IsOpen}, turned {tool.Turned})");
-        if (Shots) { await Seconds(0.3); await Close(); Shot("keys_away_keyboard"); }
+        if (Shots) { await Close(); await Seconds(0.8); Shot("keys_away_keyboard"); }
         await Close();
         inv.SetHolstered(false);
         inv.Select(0);

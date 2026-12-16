@@ -27,7 +27,7 @@ public partial class BuildTool : Node
     private static string PieceKey => InputHints.Pad ? InputHints.Label(PlayerInput.NextItem) : "wheel";
 
     /// <summary>The key that changes the material with Aim held (#2448): R on a keyboard, the D-pad's other side on a pad (D-pad up stays turn and wheel).</summary>
-    private static string MaterialKey => InputHints.Pad ? InputHints.Label(PlayerInput.QuickWheel) : "{build_turn}";
+    internal static string MaterialKey => InputHints.Pad ? InputHints.Label(PlayerInput.QuickWheel) : "{build_turn}";
 
     /// <summary>How far from the body a piece may be built (the server allows a little more).</summary>
     public const float Reach = 6.5f;
