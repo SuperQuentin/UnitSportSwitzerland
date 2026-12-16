@@ -1097,6 +1097,32 @@ public static class BuildingFootprint
     /// <summary>How far a unit's street facade may turn off its side of the plan box (#2432): cos 35°, a crooked old-town row's bend.</summary>
     public const float UnitTurn = 0.82f;
 
+    /// <summary>Crooked rows' units (#2432) on; <c>--shopfrontsurvey</c> turns it off a pass to tell the units it adds, as
+    /// <see cref="StreetShops.Off"/> does for the shops.</summary>
+    internal static bool CrookedRows = true;
+
+    /// <summary>
+    /// For <c>--shopfrontsurvey</c> (#2432): how far the nearest street, or an old town's lane (a footway or pedestrian street), stands
+    /// in front of a door, m; 99 where none is within 40 m in front (the street nearer a point outside the wall than one inside it).
+    /// </summary>
+    internal static Func<Vector3, Vector3, float> StreetInFront(RoadTile? roads)
+    {
+        var streets = RoadPoints.Build(roads);
+        var paths = RoadPoints.Build(roads, paths: true);
+        return (pos, outward) =>
+        {
+            var o = new Vector2(outward.X, outward.Z).Normalized();
+            var p = new Vector2(pos.X, pos.Z);
+            float best = 99f;
+            foreach (var r in new[] { streets, paths })
+            {
+                float a = r.NearestStreet(p + o * 1.5f, 40f)?.Distance ?? 99f, b = r.NearestStreet(p - o * 1.5f, 40f)?.Distance ?? 99f;
+                if (a < b) best = Math.Min(best, a);
+            }
+            return best;
+        };
+    }
+
     /// <summary>How far a unit's door slides along its wall off a door already there (#2386): steps, each side, and the step, m.</summary>
     private const int UnitSlides = 6;
     private const float UnitSlideStep = 0.6f;
@@ -1261,8 +1287,8 @@ public static class BuildingFootprint
                         // along a long crooked row (Lutry's Grand-Rue, #2432) the facade bends up to UnitTurn off the box's side and
                         // stands further in: the front-most facing run across the unit is its facade, however far in
                         float recess = c.Normal.Dot(p) - c.Offset;
-                        bool own = recess <= UnitRecess || (recess <= front + 0.5f && c.Offset > c.Normal.Dot(fp.Center));
-                        if (c.Normal.Dot(dir) < UnitTurn || !own || recess < -1.5f) { if (StreetShops.Why != null) tally[0]++; continue; }
+                        bool own = recess <= UnitRecess || (CrookedRows && recess <= front + 0.5f && c.Offset > c.Normal.Dot(fp.Center));
+                        if (c.Normal.Dot(dir) < (CrookedRows ? UnitTurn : 0.95f) || !own || recess < -1.5f) { if (StreetShops.Why != null) tally[0]++; continue; }
                         var t = new Vector2(-c.Normal.Y, c.Normal.X);
                         float a0 = t.Dot(p - half), a1 = t.Dot(p + half);
                         float lo = Math.Max(Math.Min(a0, a1), c.S0), hi = Math.Min(Math.Max(a0, a1), c.S1);

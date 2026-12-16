@@ -151,6 +151,25 @@ public static class ShopFrontSurvey
                 float faceYaw = Mathf.RadToDeg(MathF.Atan2(-at.X, -at.Z));
                 sb.AppendLine($"  front: {face.X:F1},g1.7,{face.Z:F1},0,{faceYaw:F1}");
             }
+            // the units crooked rows add (#2432): the doors again without them; each unit front's street in front, old and new
+            {
+                BuildingFootprint.CrookedRows = false;
+                var oldTile = src.LoadBuildingsAsync(id).GetAwaiter().GetResult()!;
+                var old = BuildingFootprint.ComputeDoors(oldTile, roads, null);
+                BuildingFootprint.CrookedRows = true;
+                var street = BuildingFootprint.StreetInFront(roads);
+                var oldUnits = old.Where(d => d.Unit && ShopDress.Has(d)).ToList();
+                var added = on.Where(d => d.Unit && ShopDress.Has(d) && !old.Any(o => o.Unit && o.Position.DistanceTo(d.Position) < 1.5f)).ToList();
+                string Facing(List<DoorSpot> ds) => ds.Count == 0 ? "none" :
+                    $"{ds.Count}: a street or lane within {StreetShops.FacingM:F0} m in front {ds.Count(d => street(d.Position, d.Outward) <= StreetShops.FacingM)}, " +
+                    $"within 6 m {ds.Count(d => street(d.Position, d.Outward) <= 6f)}, vacant {ds.Count(d => d.Front == ShopFrontKind.Vacant)}";
+                sb.AppendLine($"  unit fronts without crooked rows {Facing(oldUnits)}; added by them {Facing(added)}");
+                foreach (var d in added)
+                {
+                    var (ge, gn) = id.Global(d.Position.X, d.Position.Z);
+                    sb.AppendLine($"    added #{d.Index}/{d.Slot} E {ge:F1} N {gn:F1} out {d.Outward.X:F2},{-d.Outward.Z:F2} front {d.Span:F1} m {d.Front}, street {street(d.Position, d.Outward):F1} m");
+                }
+            }
             bool town = places.Keys.Any(k => k is SettlementClass.OldTown or SettlementClass.CityCentre);
             if (town && units + mains == 0) { ok = false; sb.AppendLine("  BAD: a town tile with no shop front"); }
         }
