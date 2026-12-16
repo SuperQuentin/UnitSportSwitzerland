@@ -102,6 +102,8 @@ public partial class LiftNetProbe : Core.ChatProbe
         var me = Me!;
         var feel = me.GetChildren().OfType<PlayerFeel>().FirstOrDefault();
         Expect(feel != null, "the rider has its feel");
+        Expect(!me.SetRide(RideKind.RoadBike) && me.Ride == RideKind.OnFoot && me.Lift != null, "no road bike out of a carrier");
+        Expect(me.TryLift() && me.Lift != null, "interact lets nobody off a chair half way");
         int steps = feel?.Steps ?? 0, frames = 0, off = 0;
         double worst = 0;
         ulong last = Time.GetTicksUsec();

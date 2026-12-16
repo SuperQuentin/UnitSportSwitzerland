@@ -45,6 +45,8 @@
     stepped against it, up to a tick's travel (8 cm at 5 m/s), the view shaking while the cabin moves and not at the station.
     No head bob or landing kick is involved: `UpdateCameraFeel` does not run while carried. `--liftnet` checks both
     (the ticks slowed to 15 a second to make a faster screen).
+  - **No ride change aboard**: `SetRide` refuses while a lift holds the body (a road bike out of a cabin); every player, item and
+    bot path goes through it, a remote copy's replicated ride through `ApplyRide`.
 - **Network**: nothing new.
   - The rider's position replicates as any player's (30 Hz, interpolated), so a remote rider can be
     a little off the chair.
