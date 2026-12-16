@@ -440,7 +440,7 @@ public partial class PaintPlay : Node3D
             {
                 // grows with the charge and throbs once it is full
                 float k = Mathf.Clamp(_charge, 0f, 1f);
-                float throb = k >= 0.999f ? 1f + 0.12f * MathF.Sin(Time.GetTicksMsec() * 0.03f) : 1f;
+                float throb = k >= 0.999f ? 1f + 0.12f * MathF.Sin((float)GameClock.Now * 30f) : 1f;
                 _glow.Scale = Vector3.One * (0.02f + 0.13f * k) * throb;
             }
         }
