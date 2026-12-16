@@ -1,0 +1,75 @@
+namespace UnitSport.PaintArena;
+
+/// <summary>
+/// Every number of the feel prototype in one place (#2408, phase 1): tuning is this file. Metres, seconds, m/s.
+/// The plan's section 1 and 2 hold the starting values; the player side reads them, nothing else keeps a copy.
+/// </summary>
+public static class PaintTuning
+{
+    // ---- marker and tank ---------------------------------------------------------------------------------------
+    /// <summary>Seconds between two shots of a held trigger.</summary>
+    public const float FireInterval = 0.16f;
+    public const float TankMax = 100f;
+    public const float TankPerShot = 1f;
+    /// <summary>The shot's launch speed, and how long it flies almost straight (its useful reach is about 12 m) before it drops.</summary>
+    public const float ShotSpeed = 30f;
+    public const float ShotFloatTime = 0.4f;
+    public const float ShotFloatGravity = 2f, ShotDropGravity = 34f;
+    /// <summary>Half angle of the cone a shot is spread into, radians.</summary>
+    public const float Spread = 0.03f;
+    public const float ShotLifetime = 1.6f;
+    /// <summary>A drip lands every this many metres of path, when a floor is within <see cref="DripReach"/> under the shot.</summary>
+    public const float DripSpacing = 0.7f;
+    public const float DripReach = 3.5f;
+    public const float DripRadius = 0.35f;
+    public const float ImpactRadius = 0.8f;
+    /// <summary>Shots that can be in the air at once (a pool: nothing is allocated while firing).</summary>
+    public const int ShotPool = 48;
+
+    // ---- on foot, diving, climbing -----------------------------------------------------------------------------
+    public const float RunSpeed = 5f, RunSpeedFiring = 3.8f;
+    public const float SwimSpeed = 9f, SwimAccel = 55f;
+    /// <summary>A marmot on bare ground, or on enemy paint, and how fast it gives up the speed it came with.</summary>
+    public const float MarmotBareSpeed = 2f, MarmotBareDecel = 7f;
+    public const float ClimbSpeed = 6f, ClimbAccel = 60f;
+    public const float WalkAccel = 45f, AirAccel = 9f, AirAccelSwim = 6f;
+    /// <summary>Leaving a wall's top: the hop up and out, m/s.</summary>
+    public const float LipHopUp = 3.2f, LipHopOut = 3.4f;
+    public const float Gravity = 24f;
+    /// <summary>Jump speeds (apex = v^2 / 2g): standing 1.0 m, a marmot's leap 1.17 m (under the 1.25 m middle and the 1.5 m spawn platforms), in enemy paint 0.3 m.</summary>
+    public const float JumpStand = 6.5f, JumpLeap = 7.5f, JumpEnemy = 3.8f;
+    /// <summary>Under this speed (m/s) a swimmer in paint shows nothing at all; above it a bump and ripples.</summary>
+    public const float BumpSpeed = 3f;
+    public const float RippleInterval = 0.14f;
+    /// <summary>The standing body is the player's; the marmot's capsule is this radius and height.</summary>
+    public const float MarmotRadius = 0.26f, MarmotHeight = 0.52f;
+    /// <summary>A shot is ready this long after popping up.</summary>
+    public const float PopUpReady = 0.1f;
+    /// <summary>A wall must be this far in front, along the wish, to be grabbed; the grab ray is this long from the body's centre.</summary>
+    public const float WallGrabReach = 0.55f;
+    /// <summary>Seconds a wall cannot be grabbed again after letting go or hopping off its top.</summary>
+    public const float RegrabDelay = 0.25f;
+
+    // ---- health, tank refills, enemy paint ---------------------------------------------------------------------
+    public const float HealthMax = 100f;
+    public const float HealthFloorInEnemyPaint = 40f;
+    public const float EnemyPaintDamage = 10f, EnemyPaintSpeed = 2f;
+    /// <summary>Seconds unhurt before health comes back, and how fast (per second) standing and swimming.</summary>
+    public const float HealRest = 3f, HealStand = 20f, HealSwim = 55f;
+    public const float TankRefillSwimSeconds = 3f, TankRefillStandSeconds = 10f;
+    /// <summary>The tank does not refill for this long after a shot.</summary>
+    public const float TankRefillAfterFire = 0.35f;
+    public const float SplatBurstRadius = 2.5f;
+    public const float RespawnSeconds = 5f, ProtectSeconds = 2f;
+
+    // ---- targets -----------------------------------------------------------------------------------------------
+    public const float DamageNear = 34f, DamageFar = 26f;
+    /// <summary>Distance up to which a hit does <see cref="DamageNear"/>, and from which <see cref="DamageFar"/>.</summary>
+    public const float DamageNearDist = 5f, DamageFarDist = 12f;
+    public const float DummyHealth = 100f, DummyReturnSeconds = 5f, DummyRadius = 0.42f, DummyHeight = 1.75f;
+    public const float DummySlideSpeed = 2f;
+    public const float DummyShotSpeed = 13f, DummyShotInterval = 2.4f, DummyShotRange = 22f;
+
+    // ---- the optional timer ------------------------------------------------------------------------------------
+    public const float MatchSeconds = 180f;
+}

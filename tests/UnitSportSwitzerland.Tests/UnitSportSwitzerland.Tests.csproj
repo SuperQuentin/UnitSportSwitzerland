@@ -247,7 +247,7 @@
     <Compile Include="..\..\src\Combat\AuraRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Combat\AuraMatch.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the paint arena (#2408): the cell grid, the panels and boxes of an arena, rays against them; pure -->
-    <Compile Include="..\..\src\PaintArena\PaintTypes.cs;..\..\src\PaintArena\PaintGrid.cs;..\..\src\PaintArena\ArenaLayout.cs" Link="Game\PaintArena\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\PaintArena\PaintTypes.cs;..\..\src\PaintArena\PaintGrid.cs;..\..\src\PaintArena\ArenaLayout.cs;..\..\src\PaintArena\PaintTuning.cs;..\..\src\PaintArena\PaintVitals.cs;..\..\src\PaintArena\PaintBallistics.cs" Link="Game\PaintArena\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Combat\AuraBody.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\BattleRoyale\BrStats.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Trainer\FtpDetector.cs" Link="Game\%(Filename)%(Extension)" />
