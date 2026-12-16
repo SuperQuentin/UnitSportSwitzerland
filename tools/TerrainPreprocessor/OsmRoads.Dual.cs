@@ -52,13 +52,13 @@ public static partial class OsmRoads
     /// <summary>What <see cref="MergeDualCarriageways"/> did, for the report.</summary>
     public sealed class DualStats
     {
-        public int Candidates, Paired, Roads, KeptParts, RemovedParts, Moved, Collapsed, Dropped, LeftPartial, LeftOdd, BusLanes, Restrictions;
+        public int Candidates, Paired, Roads, KeptParts, RemovedParts, Moved, Collapsed, Dropped, LeftPartial, LeftOdd, BusLanes, Restrictions, SkippedLinks;
         public double Km;
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
             $"  dual carriageways (#2439): {Candidates:N0} one-way candidates, {Paired:N0} paired; {Roads:N0} roads with a median merged from "
             + $"{KeptParts:N0} kept and {RemovedParts:N0} removed parts ({Km:F1} km); left divided: {LeftPartial:N0} roads with a partner only partly beside, "
-            + $"{LeftOdd:N0} with no two sides, {BusLanes:N0} carriageways with a bus lane; crossing roads' nodes moved onto the middle {Moved:N0}, "
+            + $"{LeftOdd:N0} with no two sides, {SkippedLinks:N0} links along a carriageway skipped (one carriageway on both sides), {BusLanes:N0} carriageways with a bus lane; crossing roads' nodes moved onto the middle {Moved:N0}, "
             + $"runs across a median made one point {Collapsed:N0}, ways left with no length dropped {Dropped:N0}, restrictions on a removed way {Restrictions:N0}\n");
     }
 
@@ -268,28 +268,61 @@ public static partial class OsmRoads
         // 2. roads: the pairs chained (union-find); a partner that is no pair itself (seen at two stations or more) keeps the road divided
         var parent = Enumerable.Range(0, cand.Count).ToArray();
         int Find(int x) { while (parent[x] != x) x = parent[x] = parent[parent[x]]; return x; }
-        // links: across a pairing the side changes (true); along one carriageway, a way going on from the node the other ends at, it stays
-        var adjacent = new Dictionary<int, List<(int Other, bool Across)>>();
-        void Link(int a, int b, bool across)
-        {
-            parent[Find(a)] = Find(b);
-            (adjacent.TryGetValue(a, out var la) ? la : adjacent[a] = new()).Add((b, across));
-            (adjacent.TryGetValue(b, out var lb) ? lb : adjacent[b] = new()).Add((a, across));
-        }
+        var adjacent = new Dictionary<int, List<int>>();
         foreach (var ((a, b), count) in edges)
-            if (paired[a] && paired[b]) Link(a, b, true);
-        // a road split into pieces (at its junctions) is one road: each side's pieces in a row stay on that side
-        var starts = new Dictionary<long, List<int>>();
-        for (int w = 0; w < cand.Count; w++)
-            if (paired[w]) (starts.TryGetValue(TrafficStart(cand[w]), out var l) ? l : starts[TrafficStart(cand[w])] = new()).Add(w);
-        for (int w = 0; w < cand.Count; w++)
-            if (paired[w] && starts.TryGetValue(TrafficEnd(cand[w]), out var next))
-                foreach (int v in next)
-                    if (v != w && SameRoad(cand[w], cand[v])) Link(w, v, false);
+        {
+            if (!paired[a] || !paired[b]) continue;
+            parent[Find(a)] = Find(b);
+            (adjacent.TryGetValue(a, out var la) ? la : adjacent[a] = new()).Add(b);
+            (adjacent.TryGetValue(b, out var lb) ? lb : adjacent[b] = new()).Add(a);
+        }
         var partial = new HashSet<int>();
         foreach (var ((a, b), count) in edges)
             if (count >= 2 && paired[a] != paired[b]) partial.Add(Find(paired[a] ? a : b));
-        var components = Enumerable.Range(0, cand.Count).Where(i => paired[i] && adjacent.ContainsKey(i)).GroupBy(Find).ToList();
+        // the two sides of each chain: colours across every pairing; an odd cycle leaves the chain divided
+        var colour = new Dictionary<int, int>();
+        var oddChains = new HashSet<int>();
+        foreach (var chain in Enumerable.Range(0, cand.Count).Where(i => paired[i] && adjacent.ContainsKey(i)).GroupBy(Find))
+        {
+            int first = chain.OrderBy(i => cand[i].Id).ThenBy(i => cand[i].Index).First();
+            colour[first] = 0;
+            var queue = new Queue<int>([first]);
+            while (queue.TryDequeue(out int x))
+                foreach (int y in adjacent[x])
+                {
+                    if (!colour.TryGetValue(y, out int c)) { colour[y] = 1 - colour[x]; queue.Enqueue(y); }
+                    else if (c == colour[x]) oddChains.Add(chain.Key);
+                }
+        }
+        // a road split into pieces (at its junctions) is one road: a piece going straight on (within 45 deg) from the node where another
+        // of the same road ends stays on its side, which joins their chains; a link that would put one carriageway on both sides is
+        // skipped (where a dual carriageway ends, one side's end is often the other's start, turning back)
+        var link = Enumerable.Range(0, cand.Count).ToArray();
+        var flip = new int[cand.Count];   // a chain's side against its link parent's
+        (int Root, int Flip) Top(int c) { int f = 0; while (link[c] != c) { f ^= flip[c]; c = link[c]; } return (c, f); }
+        var starts = new Dictionary<long, List<int>>();
+        for (int w = 0; w < cand.Count; w++)
+            if (colour.ContainsKey(w)) (starts.TryGetValue(TrafficStart(cand[w]), out var l) ? l : starts[TrafficStart(cand[w])] = new()).Add(w);
+        for (int w = 0; w < cand.Count; w++)
+        {
+            if (!colour.ContainsKey(w) || !starts.TryGetValue(TrafficEnd(cand[w]), out var next)) continue;
+            int cw = Find(w);
+            if (oddChains.Contains(cw) || partial.Contains(cw)) continue;
+            var (ex, ey) = TrafficHeading(cand[w], atEnd: true);
+            foreach (int v in next)
+            {
+                int cv = Find(v);
+                if (cv == cw || oddChains.Contains(cv) || partial.Contains(cv) || !SameRoad(cand[w], cand[v])) continue;
+                var (sx, sy) = TrafficHeading(cand[v], atEnd: false);
+                if (ex * sx + ey * sy < Math.Cos(Math.PI / 4)) continue;
+                var (rw, fw) = Top(cw);
+                var (rv, fv) = Top(cv);
+                int want = colour[w] ^ fw ^ colour[v] ^ fv;   // 0: already on one side
+                if (rw == rv) { if (want != 0) stats.SkippedLinks++; continue; }
+                link[rv] = rw; flip[rv] = want;
+            }
+        }
+        var components = Enumerable.Range(0, cand.Count).Where(colour.ContainsKey).GroupBy(i => Top(Find(i)).Root).ToList();
 
         var nodeMap = new Dictionary<long, (double E, double N)>();
         var removed = new HashSet<Part>(ReferenceEqualityComparer.Instance);
@@ -297,23 +330,14 @@ public static partial class OsmRoads
         foreach (var comp in components.OrderBy(g => g.Min(i => cand[i].Id)))
         {
             if (partial.Contains(comp.Key)) { stats.LeftPartial++; continue; }
-            // the two sides: colours across every pairing
+            bool odd = oddChains.Contains(comp.Key);
             var members = comp.OrderBy(i => cand[i].Id).ThenBy(i => cand[i].Index).ToList();
-            var colour = new Dictionary<int, int> { [members[0]] = 0 };
-            var queue = new Queue<int>([members[0]]);
-            bool odd = false;
-            while (queue.TryDequeue(out int x))
-                foreach (var (y, across) in adjacent[x])
-                {
-                    int want = across ? 1 - colour[x] : colour[x];
-                    if (!colour.TryGetValue(y, out int c)) { colour[y] = want; queue.Enqueue(y); }
-                    else if (c != want) odd = true;
-                }
+            var side = members.ToDictionary(i => i, i => colour[i] ^ Top(Find(i)).Flip);
             if (odd) { stats.LeftOdd++; continue; }
-            double len0 = members.Where(i => colour[i] == 0).Sum(i => cand[i].Length), len1 = members.Where(i => colour[i] == 1).Sum(i => cand[i].Length);
+            double len0 = members.Where(i => side[i] == 0).Sum(i => cand[i].Length), len1 = members.Where(i => side[i] == 1).Sum(i => cand[i].Length);
             int keep = len1 > len0 + 1e-6 ? 1 : 0;
-            var kept = members.Where(i => colour[i] == keep).Select(i => cand[i]).ToList();
-            var other = members.Where(i => colour[i] != keep).Select(i => cand[i]).ToList();
+            var kept = members.Where(i => side[i] == keep).Select(i => cand[i]).ToList();
+            var other = members.Where(i => side[i] != keep).Select(i => cand[i]).ToList();
             foreach (var p in kept.Concat(other)) p.Kerb = KerbOf(p);   // before the drawings turn with their traffic
             foreach (var p in kept.Concat(other)) WithTraffic(p);
             MergeRoad(region, kept, other, nodeMap, stats);
@@ -359,6 +383,22 @@ public static partial class OsmRoads
     /// <summary>The node a one-way's traffic enters it at, and the one it leaves it at.</summary>
     private static long TrafficStart(Part p) => p.Attr.OneWay > 0 ? p.Refs[0] : p.Refs[^1];
     private static long TrafficEnd(Part p) => p.Attr.OneWay > 0 ? p.Refs[^1] : p.Refs[0];
+
+    /// <summary>The unit heading of a one-way's traffic where it leaves (<paramref name="atEnd"/>) or enters it.</summary>
+    private static (double X, double Y) TrafficHeading(Part p, bool atEnd)
+    {
+        int n = p.E.Length;
+        // the last (or first) piece in traffic order, from a to b
+        var (a, b) = (atEnd, p.Attr.OneWay > 0) switch
+        {
+            (true, true) => (n - 2, n - 1),
+            (true, false) => (1, 0),
+            (false, true) => (0, 1),
+            _ => (n - 1, n - 2),
+        };
+        double dx = p.E[b] - p.E[a], dy = p.N[b] - p.N[a], len = Math.Sqrt(dx * dx + dy * dy);
+        return len > 0 ? (dx / len, dy / len) : (0, 0);
+    }
 
     /// <summary>Turns a one-way drawn against its traffic round (its points, nodes and mapped sidewalk sides), so it runs with it.</summary>
     private static void WithTraffic(Part p)
