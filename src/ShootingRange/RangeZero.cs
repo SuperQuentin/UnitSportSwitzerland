@@ -103,7 +103,7 @@ public sealed class RangeZero
     public bool Step(double dt, bool series, Random rng)
     {
         if (!Rolled || !Corrected) return false;
-        if (dt > 0 && dt < 1) Shooting += dt;
+        if (dt > 0 && dt <= 5) Shooting += dt;
         if (Shooting >= ShootingSeconds) Due = true;
         if (!Due || series) return false;
         (Due, Shooting) = (false, 0);
