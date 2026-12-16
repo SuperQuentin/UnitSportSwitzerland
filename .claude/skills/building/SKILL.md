@@ -41,6 +41,9 @@ Write `test_output/building/<egid>.json`:
 - `e`, `n`, `yawDeg` are the lookup's `frame`, unchanged. Coordinates are metres in the frame of its `rings`.
 - Rooms stay inside the rings and share walls **exactly** (the same numbers on both sides). No gaps: what is left
   over is a Hall or a Corridor. Types: `HouseLayout.RoomTypes` and `CustomRoomTypes`, spelled as there.
+- **Vary the shapes, rooms are polygons:** choose the hall for the building and the request: L, T or U shaped, a
+  central hall, an offset one, or none (an open living area with the stair). A straight corridor from end to end is one
+  option, not the default. Living areas and bedrooms may be L shaped too. Two buildings should not get the same plan.
 - An opening lies on a wall: a door 0.9 m (front door 1.0), a window 1 to 2 m, an arch to open two rooms. Ground
   floor: one front door, on the wall `building.sh door` printed (step 1), near its x, opening into a Hall. A window in every living room, bedroom,
   kitchen and office that has an outer wall.
