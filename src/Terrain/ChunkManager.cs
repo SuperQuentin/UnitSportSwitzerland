@@ -18,6 +18,12 @@ namespace UnitSport.Terrain;
 /// </summary>
 public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
 {
+    /// <summary>
+    /// Ground by settlement class (#2388): a village's town paving as yards and verges (<see cref="VillageGround"/>) and town
+    /// streets' level forecourts (<see cref="TerrainMeshBuilder.ForecourtM"/>). <c>--no-groundbyclass</c>: neither, the "before".
+    /// </summary>
+    public static readonly bool GroundByClass = !CmdArgs.Has("--no-groundbyclass");
+
     /// <summary>Ticks whenever a tile's ground is drawn, rebuilt or dropped (<see cref="IWorldGround.Version"/>, #2031).</summary>
     public int GroundVersion { get; private set; }
 
@@ -237,9 +243,13 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
     {
         "chunk", "holes+cover", "surface", "collision", "road-read", "road-mesh",
         "trees", "water", "bldg-read", "bldg-mesh", "blend+tail",
+        // split out of road-mesh and bldg-mesh (#2405): the road stage's buildings read (settlement map, floor lift), the
+        // street lights' and clutter's plans, the village dressing
+        "road-places", "street", "village",
     };
     private const int StChunk = 0, StAux = 1, StSurface = 2, StCollision = 3, StRoadLoad = 4,
-        StRoadMesh = 5, StTrees = 6, StWater = 7, StBldgLoad = 8, StBldgMesh = 9, StTail = 10;
+        StRoadMesh = 5, StTrees = 6, StWater = 7, StBldgLoad = 8, StBldgMesh = 9, StTail = 10,
+        StRoadPlaces = 11, StStreet = 12, StVillage = 13;
 
     /// <summary>One finished tile build, for the session recorder.</summary>
     public readonly record struct BuildLog(TileId Id, int Stride, int Dist, double GroundMs,
@@ -1451,7 +1461,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
     }
 
     private long _allocatedAtLastCollect;
-    private const long CollectEveryBytes = 1L << 30;
+    // #2334: --gcevery <MB> to measure other steps; 0 turns it off
+    private static readonly long CollectEveryBytes = (long)(UnitSport.Core.CmdArgs.Int("--gcevery") ?? 1024) << 20;
 
     /// <summary>
     /// Every tile build throws away multi-MB arrays, which live on the large-object heap and are
@@ -1464,7 +1475,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
     private void CollectBuildGarbage()
     {
         long allocated = GC.GetTotalAllocatedBytes();
-        if (allocated - _allocatedAtLastCollect < CollectEveryBytes) return;
+        if (CollectEveryBytes <= 0 || allocated - _allocatedAtLastCollect < CollectEveryBytes) return;
         _allocatedAtLastCollect = allocated;
         GC.Collect(2, GCCollectionMode.Forced, blocking: false);
     }
@@ -2370,6 +2381,10 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 // matter under a bot's collision (tunnel mouths, #837)
                 var holes = holesLoaded || (!BuildMeshes && !wantCollision) ? cachedHoles : await source.LoadHolesAsync(id, ct);
                 var cover = coverLoaded || !BuildMeshes ? cachedCover : await source.LoadCoverAsync(id, ct);
+                // a village's town paving becomes yards and verges (#2388, S1's settlement map; the buildings are read again,
+                // cached, by the building stage); a cached cover is the remapped one already
+                if (GroundByClass && !coverLoaded && cover != null && Array.IndexOf(cover, (byte)CoverClass.TownPaving) >= 0)
+                    cover = VillageGround.Apply(cover, await source.LoadBuildingsAsync(id, ct), id);
                 // still water (#299): the source's layer, else the legacy one from the cover
                 var waterLayer = cachedWater ?? await LoadWaterLayerAsync(source, id, grid, cover, ct);
                 Lap(StAux, stageMs, clock);
@@ -2458,6 +2473,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     var places = roadTile != null && roadMaterial != null && roadTile.Segments.Count > 0
                         ? SettlementMap.For(await source.LoadBuildingsAsync(id, ct), id) : null;
                     ct.ThrowIfCancellationRequested();
+                    Lap(StRoadPlaces, stageMs, clock);
                     if (roadTile != null && roadMaterial != null
                         && RoadMeshBuilder.Build(roadTile, grid, detail, places: places) is { } roadData)
                     {
@@ -2604,6 +2620,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         // a door its plan has no doorway for is not drawn (#1766)
                         var rawDoors = Interiors.BuildingFootprint.ComputeDoors(bTile, doorRoads, grid.Stride == 1 ? grid : null, sites);
                         doors = Interiors.DoorWarden.Openable(bTile, rawDoors);
+                        Lap(StBldgMesh, stageMs, clock);
                         // the street lights (#2252) and trees (#2289): from the doors before the warden's filter and the tile's
                         // own trees, the same on every peer
                         var planTrees = treeList ?? await source.LoadTreesAsync(id, ct);
@@ -2631,6 +2648,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         }
                         // what the street's stationary people (#2318) stand by: the benches, the place's class, the stops
                         if (cells) streetLife = new StreetLife(StreetClutterPlan.For(doorRoads, bTile, rawDoors, planTrees), SettlementMap.For(bTile, id), doorRoads);
+                        Lap(StStreet, stageMs, clock);
                         // a tile beyond the cells' rings draws its boxes alone (#1216): its full mesh (overhangs, balconies)
                         // was built and thrown away until #2283
                         var farBoxes = !cells && boxes ? BuildingMeshBuilder.BuildProxies(bTile) : null;
@@ -2687,6 +2705,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     // a village's dressing (#2267): gardens, fences, woodpiles, farmyards, the church square's fountain, planned
                     // from the tile's own buildings, doors and roads, the same on every peer; drawn near, collided wherever
                     // collision is built (the server's round bots too)
+                    Lap(StBldgMesh, stageMs, clock);
                     bool villageMeshWanted = wantBuildings && pierMaterial != null && nearField;
                     if (bTile != null && (villageMeshWanted || wantCollision) && (doors ?? villageDoors) is { } dressDoors)
                     {
@@ -2701,7 +2720,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                                 siteFaces = siteFaces is { Length: > 0 } ? [.. siteFaces, .. village.Faces] : village.Faces;
                         }
                     }
-                    Lap(StBldgMesh, stageMs, clock);
+                    Lap(StVillage, stageMs, clock);
                 }
                 var pits = plannedPits ?? cachedPits;
 

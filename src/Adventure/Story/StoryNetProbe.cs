@@ -1,0 +1,168 @@
+using System.Threading.Tasks;
+using Godot;
+using UnitSport.Core;
+using UnitSport.Items;
+using UnitSport.Player;
+
+namespace UnitSport.Adventure.Story;
+
+/// <summary>
+/// <c>--storynet lead|follow</c> with <c>--connect</c> (driven by <c>tools/storynetcheck.sh</c>, #2445): a server on the flat
+/// fixture with the story's test chain (<c>--story-test</c>) keeps both players' stories. Lea (lead) and Tom (follow, its own
+/// <c>user://</c>) form a party, then each case of the co-op table is played, every one checked on the peer it reaches:
+/// <list type="number">
+/// <item>Lea plays Arrival alone (Tom far away: no join); its next point is Lost and found, Tom's is still Arrival.</item>
+/// <item>Lea hosts Lost and found, Tom beside her joins it: Tom's tracker mirror shows Lea's mission and step (remote). Lea's
+/// choice (the stub's "keep") is hers. Tom is not there yet: CHF 60 and the question "Count ... for you too?", which he
+/// accepts: Lost and found is done for him, with Lea's "keep" as his flag; his next point stays Arrival.</item>
+/// <item>Tom hosts Arrival, Lea joins: she is past it, so "helped" (CHF 60), her story unchanged; the cutscene waits for both.</item>
+/// <item>Lea sets the clock to 21:30 (admin); Night walk is next for both: Tom walks in, Lea joins, both on the same mission:
+/// full credit for Lea (done, CHF 30); her next is Drive.</item>
+/// </list>
+/// </summary>
+public partial class StoryNetProbe : ChatProbe
+{
+    public static string? Role => RoleArg("--storynet");
+    private const string Password = "storypw";
+
+    public StoryNetProbe(ItemController items) : base(items, "storynet", "SN", "storynet_") { }
+    public StoryNetProbe() : this(null!) { }
+
+    private static AdventureService Svc => AdventureService.Instance!;
+    private static StoryService Story => StoryService.Instance!;
+    private static QuestsProgress Q => Svc.Mine.Get(QuestsProgress.Section);
+    private double _e0, _n0;
+
+    public override async void _Ready()
+    {
+        _role = Role ?? "LEAD";
+        if (!await Joined(150, () => AdventureService.Instance != null && StoryService.Instance != null)) return;
+        _e0 = SpawnPoint.DefaultLv95E;
+        _n0 = SpawnPoint.DefaultLv95N;
+        Expect(await Until(() => Svc.Mine.Ids.Contains(QuestsProgress.Section.Id), 30), "this player's progress reached it");
+        Expect(!Svc.Authority && !Story.Authority, "the server keeps the story");
+        Expect(await Until(() => Story.On, 10), "the server says the story is on (its default)");
+        Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Arrival, 10), $"the next point is Arrival ({Story.Next?.Line})");
+        if (_role == "LEAD") await Lead();
+        else await Follow();
+        await Finish(5);
+    }
+
+    private async Task Lead()
+    {
+        Expect(await Heard("FOLLOW", "away", 60), "Tom is away");
+        Chat!.Send("/party invite Tom");
+        Expect(await Heard("FOLLOW", "inparty", 30), "Tom joined the party");
+
+        // 1. Arrival alone
+        long balance = Bank.Instance?.Balance ?? 0;
+        await GoTo(StoryTestChain.T1(_e0, _n0));
+        Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Arrival), 10), "walking into the start: the server started Arrival");
+        Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Arrival, out var s) && s.Step == 1, 10), "the talk (stub) reached the server and counted");
+        await GoTo(StoryTestChain.B(_e0, _n0));
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Arrival), 10), "B and the cutscene: Arrival done");
+        Expect(await Until(() => Bank.Instance?.Balance >= balance + 20, 10), "CHF 20 credited");
+        Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Lost, 10), "the next point is Lost and found");
+        Expect(await Until(() => Story.LastCall?.Cast == "edith", 10), $"Edith's call arrived ({Story.LastCall})");
+        Say("arrival");
+
+        // 2. Lost and found with Tom: he is not there yet
+        Expect(await Heard("FOLLOW", "at-t2", 30), "Tom waits by the meadow");
+        await GoTo(StoryTestChain.T2(_e0, _n0));
+        Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Lost), 10), "Lost and found starts");
+        Expect(await Heard("FOLLOW", "joined", 20), "Tom joined the attempt");
+        await GoTo(StoryTestChain.C(_e0, _n0));
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Lost), 15), "C, the choice (stub: keep), Corinne: done");
+        Expect(Q.Flags.GetValueOrDefault(StoryTestChain.Flag) == "keep", "the host's choice is her flag");
+        Expect(await Heard("FOLLOW", "counted", 30), "Tom counted it");
+
+        // 3. Tom's Arrival: Lea is past it, so she helps
+        await GoTo(StoryTestChain.T1(_e0, _n0), 0, -15);
+        Say("near-t1");
+        balance = Bank.Instance?.Balance ?? 0;
+        Expect(await Until(() => Q.Joined?.Mission == StoryTestChain.Arrival, 20), $"Lea helps on Tom's Arrival (her mirror: {Q.Joined?.Mission})");
+        Expect(Q.Joined?.HostName == "Tom", $"the host's name ({Q.Joined?.HostName})");
+        Expect(await Heard("FOLLOW", "at-b", 20), "Tom walks to B");
+        await GoTo(StoryTestChain.B(_e0, _n0), 0, -10);
+        Expect(await Until(() => Q.Joined == null, 15), "Tom's Arrival is over");
+        Expect(await Until(() => Bank.Instance?.Balance >= balance + StoryRules.HelpedChf, 10), $"helped: CHF {StoryRules.HelpedChf} ({balance} -> {Bank.Instance?.Balance})");
+        Expect(Q.Done.ContainsKey(StoryTestChain.Arrival) && !Q.Active.ContainsKey(StoryTestChain.Arrival), "her own story unchanged");
+
+        // 4. Night walk together: full credit for both
+        if (!await LogIn(Password)) return;
+        Chat.Send("/time set 21:30");
+        Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Night, 10), "Night walk is next");
+        await GoTo(StoryTestChain.T3(_e0, _n0), 0, 15);
+        Say("near-t3");
+        Expect(await Until(() => Q.Joined?.Mission == StoryTestChain.Night, 20), "Lea joins Tom's Night walk");
+        balance = Bank.Instance?.Balance ?? 0;
+        Expect(await Heard("FOLLOW", "at-d", 20), "Tom brings Sepp to D");
+        await GoTo(StoryTestChain.D(_e0, _n0), 0, 5);
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 15), "full credit: Night walk done for Lea too");
+        Expect(await Until(() => Bank.Instance?.Balance >= balance + 30, 10), "with its CHF 30");
+        Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Drive || Q.Active.ContainsKey(StoryTestChain.Drive), 10),
+            "her next is Drive (standing at its start, it may have started)");
+    }
+
+    private async Task Follow()
+    {
+        await GoTo(StoryTestChain.T1(_e0, _n0), 150, -150);
+        Say("away");
+        Expect(await Until(() => Net.InviteService.Client?.Incoming.Any(v => v.Kind == "party") == true, 30), "Lea's party invite");
+        Net.InviteService.Client!.Accept(Net.InviteService.Client.Incoming.First(v => v.Kind == "party").Id);
+        Expect(await Until(() => Net.Parties.Client?.InParty == true, 10), "in Lea's party");
+        Say("inparty");
+        Expect(await Heard("LEAD", "arrival", 60), "Lea finished Arrival");
+        Expect(Q.Joined == null && !Q.Done.ContainsKey(StoryTestChain.Arrival), "Tom never joined her Arrival (too far)");
+
+        // 2. Lea's Lost and found: Tom is not there yet
+        await GoTo(StoryTestChain.T2(_e0, _n0), 20, 0);
+        Expect(!Q.Active.ContainsKey(StoryTestChain.Lost), "standing at Lea's next start starts nothing for Tom");
+        Say("at-t2");
+        Expect(await Until(() => Q.Joined?.Mission == StoryTestChain.Lost, 20), "Tom's mirror: helping on Lost and found");
+        Expect(Q.Joined?.HostName == "Lea", $"the host's name ({Q.Joined?.HostName})");
+        Say("joined");
+        Expect(await Until(() => Svc.TrackedIsStory && Svc.TrackedTarget != null, 10), $"his tracked target is the host's step ({Svc.TrackedTarget})");
+        long balance = Bank.Instance?.Balance ?? 0;
+        Expect(await Until(() => Net.InviteService.Client?.Incoming.Any(v => v.Kind == StoryService.InviteKind) == true, 20), "the question: count it for you too?");
+        var ask = Net.InviteService.Client!.Incoming.First(v => v.Kind == StoryService.InviteKind);
+        Expect(ask.Title.Contains("Lost and found"), $"names the mission ({ask.Title})");
+        Expect(await Until(() => Bank.Instance?.Balance >= balance + StoryRules.HelpedChf, 10), $"not there yet: CHF {StoryRules.HelpedChf} anyway");
+        Expect(!Q.Done.ContainsKey(StoryTestChain.Lost), "nothing counted before the answer (default no)");
+        Net.InviteService.Client.Accept(ask.Id);
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Lost), 10), "yes: Lost and found counts for Tom");
+        Expect(Q.Flags.GetValueOrDefault(StoryTestChain.Flag) == "keep", "with the host's choice as his flag");
+        Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Arrival, 10), "his next point is still Arrival");
+        Say("counted");
+
+        // 3. Tom hosts Arrival; Lea helps
+        Expect(await Heard("LEAD", "near-t1", 30), "Lea waits by the first start");
+        await GoTo(StoryTestChain.T1(_e0, _n0));
+        Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Arrival, out var s) && s.Step == 1, 15), "Tom's Arrival runs, past the talk");
+        await GoTo(StoryTestChain.B(_e0, _n0));
+        Say("at-b");
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Arrival), 15), "the cutscene ended for both: Arrival done");
+
+        // 4. Night walk: Tom hosts, Lea on the same mission
+        Expect(await Heard("LEAD", "near-t3", 40), "Lea set the clock and waits by the third start");
+        Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Night, 10), "Night walk is Tom's next too");
+        await GoTo(StoryTestChain.T3(_e0, _n0));
+        Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Night), 15), "at 21:30 it starts");
+        await GoTo(StoryTestChain.D(_e0, _n0));
+        Say("at-d");
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 15), "Sepp at D and the talk: Night walk done");
+    }
+
+    /// <summary>Puts the body at an area's centre plus an offset (metres east and north) and waits for it to stand there.</summary>
+    private async Task GoTo(AreaTarget at, double east = 0, double north = 0)
+    {
+        var (_, e, n, _) = at;
+        var me = Me!;
+        var g = me.Global;
+        var (toE, toN, _) = g.OffsetTo(GlobalPos.FromLv95(e + east, n + north, g.Alt));
+        me.GlobalPosition += me.Origin!.Frame.WorldOfEnu(g, new Vector3((float)toE, 0.3f, -(float)toN));
+        me.Velocity = Vector3.Zero;
+        await Until(() => me.IsOnFloor(), 5);
+        await Until(() => false, 0.6);   // the published position reaches the server
+    }
+}

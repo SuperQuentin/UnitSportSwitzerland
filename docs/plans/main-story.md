@@ -3,7 +3,7 @@
 
 # Main story, major side arcs, collectibles and cinematics: a proposal
 
-Status: **planned** (Dec 15 2026), structure and the decisions below approved by the owner. Tracking #2392. First slice: the prologue (#2393). Relief driver errands, trains first: #2394. Nothing is built yet.
+Status: **planned** (Dec 15 2026), structure and the decisions below approved by the owner. Tracking #2392. First slice: the prologue (#2393). Relief driver errands, trains first: #2394. Work started Dec 15 2026: the prologue's steps run one after another (section 8).
 
 Decided with the owner (Dec 15 2026):
 - **Two registers.** A sincere main story, with the trailer films' friends and aliens as comic side arcs.
@@ -341,7 +341,7 @@ In dependency order. Each line is a candidate issue.
 | 12 | **Réduit bunkers, pigeon sightings** | 5.2, 5.3, with their hint layers (detector, coo, Journal hint cards) | BR bunker door and dial, seals, interiors, the treasure detector |
 | 13 | **Moon finale** | A story landing at Artemis, the sail prop, a sky-target photo step (the Earth on the horizon) | Shuttle, Moon colonies |
 | 14 | **Smaller side content** | 4.7: five world events, four Postkarte templates, rumours, canton stories, an NPC passenger seat | `WorldEvents`, `PostkarteSource`, the Atlas |
-| 15 | **Relief driver errands** (#2394) | 4.7: trains first (reserve a trip, an end-of-trip event with its rating), then the steamer's human captain, buses after #75, charters | `TrainService`, `SteamerService`, #75 |
+| 15 | **Relief driver errands** (#2394) | 4.7: trains first (reserve a trip, an end-of-trip event with its rating; **built**, PR #2449, `adventure/relief-driver`; the AI train waiting at the platform is not), then the steamer's human captain, buses after #75, charters | `TrainService`, `SteamerService`, #75 |
 | 16 | **Truck delivery errands** | 4.7: #73's job core first, Postkarten as one of its sources | #73, `plans/industrial-sites` docks |
 
 Two rules carry over from `CLAUDE.md`. Every new action is decided for keyboard, pad and VR. Every new interaction is decided for bots: story missions are not for bots, companions are.
@@ -364,6 +364,9 @@ Decided by the owner:
 - **Real institutions keep their real names** (the Jungfraujoch station, Kantonspolizei Wallis, University of Bern, the Gotthard fortress museum, ESA). Every person is fictional and portrayed with respect.
 - **Voices are synthesised babble** per character, with subtitles.
 
+- **The story is on everywhere by default**, public servers included; a server owner can turn it off with a setting (a race or BR-only server, say).
+- **The prologue slice is built in sequence, one worker session per step**, each with its own issue and PR under #2393: (1) story runtime with co-op credit, (2) phasing and the story cast, (3) dialogue and babble voices, (4) the cutscene player in the shipped build, (5) rephotography, (6) the prologue's content. The relief driver errand (#2394) runs alongside in its own session.
+- **Content is reviewed in game**: the prologue's lines, shots and steps go straight into the game's data, and the owner reviews them by playing it.
+
 Still open:
-1. **Story on public servers:** on by default for everyone, or a server setting?
-2. **Facts to verify before writing lines:** the first Swiss woman mountain guide (1986), the Konkordia stairs' count, the wording on the Bern solar wind sail, the glacier inventory data's licence.
+1. **Facts to verify before writing lines** (step 6 checks them): the first Swiss woman mountain guide (1986), the Konkordia stairs' count, the wording on the Bern solar wind sail, the glacier inventory data's licence.

@@ -74,3 +74,12 @@ Geneva centre (test copy of 2026-10-21) 100-150 riders: 0 red runs, 62-126 stops
   Geneva copy (5 approaches) the riders that came reached it going straight on or left.
 - Contraflow on one-way streets only where a lane or path is mapped (#769 data).
 - Riders do not give way to cars anywhere (no yield signs, no unlit junction rules), nor to walkers.
+- **Cars pass riders** (#2381, the user: cars stood behind riders on green and stopped mid-turn at the parclo; every stuck car the
+  stall log traced ended at a rider in the car lane): on an ordinary stretch (no lane record, transition or junction path
+  steering its lane) a car with a rider or walker ahead in its line, slower than 0.8 of its cruise within 30 m, moves into a
+  same-way lane beside it clear of cars (15 m behind to 20 m ahead) and of riders, the left first (`PassCrossers`), and back
+  once nothing slow is in its own line from 10 m behind to 30 m ahead. Not done: passing within a wide lane (a single-lane
+  road still holds cars behind a rider), nor on a junction path. `--trafficcheck` counts `riders passed`.
+- **Stall log** (#2381): `TRAFFICWHY=E,N` logs each car standing 3 s within 120 m of the point once per stop, with the rule
+  that set its speed (`LimitBy`: follow, crosser, lights-red, giveway, gapwait...) and the chain of cars it follows, the
+  crossers in front of one held by them, and each standing rider with its lights' and follow limits (`[why]`, `[why-rider]`).

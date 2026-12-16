@@ -71,11 +71,11 @@ public partial class ChunkNode : Node3D
     // 30 ms of packing and upload - and none of it needs the scene tree. Godot's
     // RenderingServer is thread-safe (calls from other threads are queued), so the build
     // worker creates the resource and the main thread only assigns it to a MeshInstance3D.
-    // Not the headless dummy renderer's mesh store: each helper takes the RenderGate (#2274).
+    // Not the headless dummy renderer's mesh store: each helper takes the RenderGate (#2274), around its mesh
+    // store calls only (Finish), never around the packing (#2455).
 
     public static ArrayMesh ToArrayMesh(TerrainMeshBuilder.MeshData data, Material material)
     {
-        using var gate = Core.RenderGate.Hold();   // a headless run's mesh store, one thread at a time (#2274)
         // disposed on return: AddSurfaceFromArrays has copied the data into the RenderingServer,
         // and the packed native copies inside this Array are tens of MB per tile that would
         // otherwise wait for a finalizer
@@ -93,13 +93,14 @@ public partial class ChunkNode : Node3D
     public static ArrayMesh ToArrayMesh(RoadMeshBuilder.MeshData data, Material material,
         RoadMeshBuilder.MeshData? paint = null, Earth.LeafPattern? pattern = null)
     {
-        using var gate = Core.RenderGate.Hold();   // a headless run's mesh store, one thread at a time (#2274)
         using var main = RoadArrays(data);
         var mesh = Finish(main, material, pattern?.Into(main) ?? 0);
         if (paint != null)
         {
             using var arrays = RoadArrays(paint);
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, flags: pattern?.Into(arrays) ?? 0);
+            var flags = pattern?.Into(arrays) ?? 0;
+            using var gate = Core.RenderGate.Hold();   // only the mesh store's own calls (#2274, #2455)
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, flags: flags);
             mesh.SurfaceSetMaterial(1, material);
         }
         return mesh;
@@ -114,13 +115,13 @@ public partial class ChunkNode : Node3D
 
     public static ArrayMesh WithPiers(ArrayMesh? roads, PierMeshBuilder.MeshData data, Material material)
     {
-        using var gate = Core.RenderGate.Hold();   // a headless run's mesh store, one thread at a time (#2274)
         using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = data.Vertices;
         arrays[(int)Mesh.ArrayType.Color] = data.Colors;
         arrays[(int)Mesh.ArrayType.Index] = data.Indices;
         if (roads == null) return Finish(arrays, material);
+        using var gate = Core.RenderGate.Hold();   // only the mesh store's own calls (#2274, #2455)
         roads.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         roads.SurfaceSetMaterial(roads.GetSurfaceCount() - 1, material);
         return roads;
@@ -198,7 +199,6 @@ public partial class ChunkNode : Node3D
 
     public static ArrayMesh ToArrayMesh(BuildingMeshBuilder.MeshData data, Material material, Earth.LeafPattern? pattern = null)
     {
-        using var gate = Core.RenderGate.Hold();   // a headless run's mesh store, one thread at a time (#2274)
         using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = data.Vertices;
@@ -213,7 +213,6 @@ public partial class ChunkNode : Node3D
 
     public static ArrayMesh ToArrayMesh(WaterMeshBuilder.MeshData data, Material material, Earth.LeafPattern? pattern = null)
     {
-        using var gate = Core.RenderGate.Hold();   // a headless run's mesh store, one thread at a time (#2274)
         using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = data.Vertices;
@@ -221,6 +220,7 @@ public partial class ChunkNode : Node3D
         arrays[(int)Mesh.ArrayType.Index] = data.Indices;
         var mesh = Finish(arrays, material, pattern?.Into(arrays) ?? 0);
         // the shader lifts crests above the still surface (#299): grow the bounds by the most a wave moves
+        using var gate = Core.RenderGate.Hold();   // the mesh store's AABB (#2274)
         mesh.CustomAabb = mesh.GetAabb().Grow(WaterMeshBuilder.WaveMargin);
         return mesh;
     }
@@ -237,9 +237,15 @@ public partial class ChunkNode : Node3D
         if (old != null && old != mesh) old.Dispose();
     }
 
+    /// <summary>
+    /// The one place a helper's surface meets the mesh store: only this takes the <see cref="Core.RenderGate"/>.
+    /// Packing the arrays and baking a leaf's pattern stay outside it: held across them, a London leaf's furnishing
+    /// kept a headless client's main thread waiting at the gate for most of each frame (#2455).
+    /// </summary>
     private static ArrayMesh Finish(Godot.Collections.Array arrays, Material material, Mesh.ArrayFormat flags = 0)
     {
         Core.ShowcaseTrace.Mark();
+        using var gate = Core.RenderGate.Hold();   // a headless run's mesh store, one thread at a time (#2274)
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, flags: flags);
         mesh.SurfaceSetMaterial(0, material);

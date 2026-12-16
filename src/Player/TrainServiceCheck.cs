@@ -18,11 +18,19 @@ namespace UnitSport.Player;
 /// </list>
 /// Two-client: <c>tools/trainservicenetcheck.sh</c> runs it on A while B watches (<see cref="TrainServiceNetCheck"/>).
 /// RESULT ok when every stop was reached and rated with its head within 2 m and its arrival within the on-time band.
+/// <para>
+/// <c>--relief</c> (#2394, with the <c>adventure</c> system, offline): the trip is a relief card's. The nearest station master
+/// with a relief card whose stop has a mapped board hands it over (the body at the giver), the trip is held for the player, the
+/// cab offers it first, it is driven to the card's stop, and the card is done and paid by the rating.
+/// </para>
 /// </summary>
 public partial class TrainServiceCheck : Node
 {
     public static bool Requested => CmdArgs.Has("--trainservicecheck");
-    private static int StopsWanted => int.TryParse(CmdArgs.Value("--trainservicecheck"), out int n) && n > 1 ? n : 3;
+    private static int StopsWanted => Relief ? 2 : int.TryParse(CmdArgs.Value("--trainservicecheck"), out int n) && n > 1 ? n : 3;
+    /// <summary><c>--relief</c>: drive a relief card's held trip (#2394).</summary>
+    private static bool Relief => CmdArgs.Has("--relief");
+    private Adventure.Errands.Offer? _card;
 
     private readonly System.Func<FootPlayer?> _player;
     /// <summary>The world loaded and the start's seat taken: before it, a <c>--seat</c> start would put the body back on foot.</summary>
@@ -88,7 +96,12 @@ public partial class TrainServiceCheck : Node
         // the board within PickWithin of --at whose trip leaves soonest: online the timetable's phase is the server's wall
         // clock, so the nearest board's next trip can be most of an hour away
         double soonest = double.PositiveInfinity;
-        foreach (var b in traffic.TrainServiceBoards().Where(b => b.StopsOn >= StopsWanted && MathX.Flat(b.At - near).Length() < PickWithin))
+        if (Relief)
+        {
+            if (await TakeCard(me, traffic) is not { } held) return;
+            (pick, soonest) = (held, _card!.Trip!.DepartAt);
+        }
+        else foreach (var b in traffic.TrainServiceBoards().Where(b => b.StopsOn >= StopsWanted && MathX.Flat(b.At - near).Length() < PickWithin))
         {
             traffic.TrainServiceOffers(b.At, Traffic.BusClock(), offers, window: 3600, reach: 5f);
             foreach (var o in offers)
@@ -126,6 +139,11 @@ public partial class TrainServiceCheck : Node
         }
         var offer = me.ServiceOffers.FirstOrDefault(o => o.Line == board.Line && o.Stop == board.Stop);
         if (offer.Number is null) offer = me.ServiceOffers[0];
+        if (Relief)
+        {
+            offer = me.ServiceOffers[0];
+            Expect(offer.Relief && offer.Line == _card!.Trip!.Line && offer.Trip == _card.Trip.Trip, $"the cab offers the held trip first ({offer.Number} {offer.Destination}, relief {offer.Relief})");
+        }
         Expect(true, $"the cab lists {me.ServiceOffers.Count} trips, the soonest {offer.Number} {offer.Destination} in {offer.DepartAt - Traffic.BusClock():F0} s");
         bool aiBefore = traffic.AiRuns(offer.Line, offer.Trip);
         me.TakeService(offer);
@@ -141,6 +159,11 @@ public partial class TrainServiceCheck : Node
         Expect(me.TrainState is { Path.Follow: not null }, "the train follows the trip's route");
         me.RideControls = TrainDriver.Service(me);
         int want = System.Math.Min(StopsWanted, run.Plan.Last - run.Plan.From + 1);
+        if (Relief)
+        {
+            want = Enumerable.Range(run.Plan.From, run.Plan.Last - run.Plan.From + 1).Count(k => !float.IsNaN(run.Plan.Board[k]));
+            Expect(run.Plan.Last == _card!.Trip!.Until, $"the trip ends at the card's stop ({run.Plan.Names[run.Plan.Last]}, the card's {_card.Trip.UntilName})");
+        }
         double limit = run.Plan.Arrive[System.Math.Min(run.Plan.Last, run.Plan.From + want - 1)] - Traffic.BusClock() + 600;
         double say = 0;
         bool done = await Until(() =>
@@ -162,5 +185,65 @@ public partial class TrainServiceCheck : Node
         Expect(me.LastSheet is { } sheet && sheet.Stops.Count == run.Rated.Count, $"the sheet: {me.LastSheet?.Text().Replace('\n', '|')}");
         Expect(TrainService.Instance?.Kept.Count > 0 || Multiplayer.MultiplayerPeer is not OfflineMultiplayerPeer, "the server kept the sheet");
         Expect(!TrainService.IsTaken(offer.Line, offer.Trip), "the trip is free again");
+        if (Relief && _card is { } card && Adventure.AdventureService.Instance is { } adv)
+        {
+            var quests = adv.Mine.Get(Adventure.QuestsProgress.Section);
+            Expect(await Until(() => quests.Done.ContainsKey(card.Id), 10), $"the relief card is done ({string.Join("; ", _toasts.TakeLast(3))})");
+            int score = me.LastSheet?.Score ?? 0;
+            int pay = Adventure.Errands.Relief.Pay(card.Chf, score, true);
+            Expect(_toasts.Any(t => t == $"Relief driver: {score} / 100, CHF {pay}"), $"paid the base CHF {card.Chf} times {score} / 100: CHF {pay}");
+        }
+    }
+
+    private readonly System.Collections.Generic.List<string> _toasts = new();
+
+    /// <summary>
+    /// <c>--relief</c>: the nearest station master with a relief card whose stop has a mapped board with the card's own last
+    /// stop on its piece (a route loaded short of it would not pay); the body at the giver takes it, and the hold reaches the player. Returns the board to drive from.
+    /// </summary>
+    private async Task<(Vector3 At, Vector3 Dir, int Line, int Stop, int StopsOn, long Piece, bool Forward, float Arc)?> TakeCard(FootPlayer me, World.Traffic traffic)
+    {
+        if (!await UntilWall(() => Adventure.Errands.ErrandService.Instance != null && Adventure.Errands.GiverHost.Current.Count > 0, 300))
+        {
+            Expect(false, "the errands and their givers are up");
+            return null;
+        }
+        var svc = Adventure.Errands.ErrandService.Instance!;
+        var was = svc.Toast;
+        svc.Toast = t => { was?.Invoke(t); _toasts.Add(t); };
+        var boards = traffic.TrainServiceBoards().ToList();
+        var near = new System.Collections.Generic.List<Adventure.Errands.Giver>();
+        Adventure.Errands.Giver? giver = null;
+        (Vector3 At, Vector3 Dir, int Line, int Stop, int StopsOn, long Piece, bool Forward, float Arc)? board = null;
+        // a quiet quarter of an hour may have no card with a mapped board: wait for the next
+        await Until(() =>
+        {
+            near.Clear();
+            Adventure.Errands.GiverHost.Current.Near(me.Global, PickWithin, near);
+            foreach (var g in near.Where(g => g.Kind == Adventure.Errands.GiverKind.StationMaster).OrderBy(g => g.Pos.HorizontalDistanceTo(me.Global)))
+                foreach (var c in svc.CardsOf(g))
+                {
+                    if (c.Trip is not { } t) continue;
+                    foreach (var b in boards)
+                        if (b.Line == t.Line && b.Stop == t.From && b.StopsOn >= 2 && boards.Any(o => o.Line == t.Line && o.Stop == t.Until)) { (giver, _card, board) = (g, c, b); return true; }
+                }
+            return false;
+        }, 1200);
+        if (_card?.Trip is not { } trip || giver is null || board is null)
+        {
+            Expect(false, $"a station master within {PickWithin:F0} m has a relief card from a mapped board");
+            return null;
+        }
+        GD.Print($"[trainservice] relief card {_card.Id}: {_card.Quest.Title}, {Adventure.Errands.Relief.Platform(trip)} to {trip.UntilName}, dep. in {trip.DepartAt - Traffic.BusClock():F0} s, base CHF {_card.Chf}");
+        // the body at the giver: the server checks where it stands
+        var (de, dn, _) = me.Global.OffsetTo(giver.Pos);
+        me.GlobalPosition += me.Origin!.Frame.WorldOfEnu(me.Global, new Vector3((float)de, 2f, (float)-dn));
+        me.DebugLaunch(me.GlobalPosition, Vector3.Zero);
+        await UntilWall(() => me.IsOnFloor(), 120);
+        string? why = svc.Accept(Adventure.AdventureService.LocalPeer, giver.Id, _card.Id);
+        Expect(why == null, $"{giver.Name} hands the card over ({why ?? "taken"})");
+        Expect(TrainService.ReservedHere(trip.Line, trip.Trip), $"the trip is held for the player (line {trip.Line} trip {trip.Trip})");
+        Expect(TrainService.IsTaken(trip.Line, trip.Trip), "and counts as taken: no AI copy, no other driver");
+        return why == null ? board : null;
     }
 }

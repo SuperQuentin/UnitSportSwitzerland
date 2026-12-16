@@ -23,6 +23,8 @@ public static class TransitionPlanner
     public const double EasePerMetre = 6, EaseMin = 6;
     /// <summary>A lead-in hatch's angled closing line runs this far along the road, at most half the taper (#700).</summary>
     public const double ClosingSlant = 10;
+    /// <summary>A one-way approach opening its pockets in two stages (#2381) runs at least this long on two lanes between them, m.</summary>
+    public const double TwoLaneHold = 25;
     /// <summary>A pocket merged with the exit beyond (#325) opens out of its hatch over this diagonal.</summary>
     public const double MergedEntry = 15;
     /// <summary>The lead-in hatch between the centre line and the through lanes, on the arriving side (a centre-side pocket's taper).</summary>
@@ -116,7 +118,9 @@ public static class TransitionPlanner
         int anchor = AnchorOf(mouth), nAnchor = AnchorOf(normal);
         var left = mouth.Strips.Take(anchor).ToList();
         var rightSide = mouth.Strips.Skip(anchor).ToList();
-        if (mouth.Strips.Any(x => PocketRules.Of(x.Id) is { CentreSide: true }))
+        // (a one-way approach has no centre line to open a pocket from: its pockets open from both kerbs, #2381)
+        bool oneWay = !mouth.Strips.Any(x => x.Way == StripWay.Out && x.InCarriageway);
+        if (!oneWay && mouth.Strips.Any(x => PocketRules.Of(x.Id) is { CentreSide: true }))
             rightSide.Insert(0, new Strip(StripKind.Hatch, 0, StripWay.None, Id: LeadInHatchId));
         MergeInto(left, normal.Strips.Take(nAnchor));
         MergeInto(rightSide, normal.Strips.Skip(nAnchor));
@@ -131,7 +135,43 @@ public static class TransitionPlanner
         double cM = mouth.CentreLine ?? 0, cN = normal.CentreLine ?? cM;
         var centre = new Profile(cM);
         bool centreDone = false;
-        foreach (var rule in PocketRules.All)
+        bool kerbs = oneWay && !merged && a.Openings.Count > 0;
+        var ownEased = new HashSet<int>();
+        if (kerbs)
+        {
+            // a one-way approach (#2381, the user's sketch of a motorway exit at its terminal: "no need for a striped area, as it just
+            // opens lanes symmetrically"): its pockets open from both kerbs, the road widening evenly about its axis. In two stages
+            // where a left pocket meets others: the left lane beside the approach's own first (one lane becomes two, left and right),
+            // then the rest together, by the stop line; between them TwoLaneHold of two lanes
+            var ids = mouth.Strips.Where(x => PocketRules.Of(x.Id) is not null || x.Id is MouthPlanner.LeftBikeId or MouthPlanner.RightBikeId)
+                .Select(x => x.Id).ToList();
+            double storage = a.Openings.Max(o => o.Storage), one = a.Openings.Max(o => o.Taper);
+            var lefts = ids.Where(id => PocketRules.Left.Owns(id)).ToList();
+            int? first = lefts.Count > 0 && ids.Count > 1 ? lefts[^1] : null;
+            double hold = Math.Max(one, TwoLaneHold);
+            double all = ids.Sum(id => W(mouth, id)), late = first is { } f ? W(mouth, f) : 0;
+            // the last stage: the first left lane closing (or every pocket, in one stage) while the approach's own lanes go back to
+            // the street's widths (a wide ramp lane squeezed at the mouth: one wide lane parts into two, no neck between)
+            double from = first is null ? storage : storage + one + hold, to = from + one;
+            foreach (int id in ids)
+                if (id == first) widths[id].HoldThen(from, to, 0);
+                else widths[id].HoldThen(storage, storage + one, 0);
+            foreach (var x in order.Where(x => !ids.Contains(x.Id) && x.InCarriageway && Math.Abs(W(mouth, x.Id) - W(normal, x.Id)) > 1e-3))
+            {
+                widths[x.Id].HoldThen(from, to, W(normal, x.Id));
+                ownEased.Add(x.Id);
+            }
+            // the road's middle moves from the mouth's to the street's, half in each stage, the kerbs either side of it (offsets grow
+            // to the right; every strip stacks right of the centre line, which is the left kerb)
+            double wm = order.Where(x => x.InCarriageway).Sum(x => W(mouth, x.Id)), wn = order.Where(x => x.InCarriageway).Sum(x => W(normal, x.Id));
+            double mm = cM + wm * 0.5, mn = cN + wn * 0.5;
+            if (first is not null) centre.HoldThen(storage, storage + one, (mm + mn) * 0.5 - (wm - (all - late)) * 0.5);
+            centre.HoldThen(from, to, cN);
+            centreDone = true;
+            eIn = to;
+            events.Add(string.Create(inv, $"one-way pockets {string.Join("+", ids.Where(id => id != first))} held {storage:F0} m, open from the kerbs to {storage + one:F0} m{(first is { } g ? $"; {g} to {eIn:F0} m" : "")}"));
+        }
+        foreach (var rule in kerbs ? [] : PocketRules.All)
         {
             var lanes = a.Openings.Where(o => rule.Owns(o.Id)).ToList();
             if (lanes.Count == 0) continue;
@@ -202,6 +242,7 @@ public static class TransitionPlanner
         // every other width change at 1:6, just beyond its side's last opening
         var handled = new HashSet<int>(a.Openings.Select(o => o.Id))
             { MouthPlanner.LeftBikeId, MouthPlanner.RightBikeId, MouthPlanner.HatchId, MouthPlanner.AddedBikeId, LeadInHatchId, MouthPlanner.LineUpHatchId };
+        handled.UnionWith(ownEased);
         foreach (var x in order)
         {
             if (handled.Contains(x.Id)) continue;
@@ -211,7 +252,7 @@ public static class TransitionPlanner
             widths[x.Id].HoldThen(from, to, wn);
             events.Add(string.Create(inv, $"{Section.Name(x.Kind)} {x.Id} {wm:F2}->{wn:F2} at {from:F0}-{to:F0} m"));
         }
-        if (!centreDone && Math.Abs(cM - cN) > 1e-3)
+        if (!centreDone && Math.Abs(centre.Knots[^1].V - cN) > 1e-3)
         {
             double from = merged ? eIn : Math.Max(eIn, eOut);
             centre.HoldThen(from, from + Math.Max(EaseMin, Math.Abs(cM - cN) * EasePerMetre), cN);

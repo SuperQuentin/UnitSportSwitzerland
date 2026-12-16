@@ -1,5 +1,6 @@
 using UnitSport.Terrain.Format;
 using UnitSport.Tools.RoadGen.Meshing;
+using UnitSport.Tools.RoadGen.Rewrite;
 using Xunit;
 
 namespace UnitSport.Tests;
@@ -101,6 +102,32 @@ public class OntarioStreetLook2Tests
         Assert.Equal(StreetSurface.Sidewalk, p.Surface[^1]);
         // no sidewalk or no kerb: no boulevard drawn (as before)
         Assert.DoesNotContain(StreetSurface.Verge, RoadStreetSection.For(side with { KerbCm = 0 })!.Surface);
+    }
+
+    /// <summary>
+    /// #2440: a name-blade pole at the corner of a narrow street and a wide cross street stands clear of both carriageways; the
+    /// old fixed 1.6 m out along the narrow street left it in the wide one's lanes.
+    /// </summary>
+    [Theory]
+    [InlineData(90)]
+    [InlineData(60)]
+    [InlineData(120)]
+    public void A_name_blade_stands_clear_of_a_wide_cross_street(double angleDeg)
+    {
+        // street a (7 m) leaves the junction at the origin northward (-z); street b (20 m) leaves it at angleDeg from a
+        double r = angleDeg * Math.PI / 180;
+        (double X, double Z) ua = (0, -1), ub = (Math.Sin(r), -Math.Cos(r));
+        const double halfA = 3.5, halfB = 10, furnitureOut = 0.6;
+        var c = TileRewriter.NameBladeCorner(0, 0, ua.X, ua.Z, 0, 0, ub.X, ub.Z, halfA, halfB);
+        Assert.NotNull(c);
+        var (x, z, _, _) = c.Value;
+        // off a's line past its half, off b's line past its half
+        Assert.True(Math.Abs(ua.X * z - ua.Z * x) >= halfA + furnitureOut, $"{x:0.0},{z:0.0} in street a");
+        Assert.True(Math.Abs(ub.X * z - ub.Z * x) >= halfB + furnitureOut, $"{x:0.0},{z:0.0} in street b");
+        // on b's side of a (b leaves eastward), and out along a, not back across the junction
+        Assert.True(x > 0 && z < 0, $"{x:0.0},{z:0.0}");
+        // straight on: no corner
+        Assert.Null(TileRewriter.NameBladeCorner(0, 0, 0, -1, 0, 0, 0, 1, halfA, halfB));
     }
 
     /// <summary>
