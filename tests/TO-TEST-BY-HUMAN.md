@@ -14,6 +14,11 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 - [ ] Swim into the painted west end wall of the high lane (paint it first) and climb → smooth over the lip, no jerk, the camera never inside the wall
 - [ ] Camera comfort while diving and climbing (third person) → no nausea, no clipping, no hunting at the lip
 - [ ] A gamepad: right trigger fires, left trigger dives, A jumps, stick turns 360 degrees while swimming → natural, dead zones fine
+- [ ] The tuned prototype: shoulder camera (figure left of the cross-hair, no zoom with wheel or pad, nothing clips at walls) and the marker in both hands while idle, running, jumping, firing, aiming up and down → feels right, hands hold the gun
+- [ ] Dive into sparse dots → refused with a cue; into a solid patch → squash and splash, swim as an eyed bump leaning into turns, still when stopped, pop out with a stretch
+- [ ] Jump at a painted wall while diving → grab; jump while climbing → hop up; jump while pulling away → kick off; release dive → drop
+- [ ] Hold right mouse (pad left bumper) → ring and glow charge to full in 0.9 s, walking slows, release fires 35 to 70 damage, diving cancels; never one-hit splat at full health
+- [ ] Listen to the whole paint sound set (shot, splash, dive, pop, hit, splat, whistle, respawn, charge, swim loop) → funny and punchy, none harsh, levels balanced (synthesised, not heard by Claude)
 - [ ] Wet paint at eye height and from the overhead → thick, glinting, edges not saw-toothed
 - [ ] Backspace resets, Delete starts the 3 minute timer and shows the result at zero → as described
 - [ ] Hearing: shot, splash, dive, swim loop, pop, empty click, splat and whistle → none harsh or too loud

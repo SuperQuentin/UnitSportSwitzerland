@@ -1,7 +1,7 @@
 # Held items pose the arms (third person) and the held mesh follows the hand
 
 - **Held items pose the arms, and the held mesh follows the hand** (#79). `ItemArmPose` (None, Hold,
-  ShoulderAim, TwoHandEye, Mouth, Plant) is an arm-override layer in `HumanMeshBuilder.ApplyArms`: it
+  ShoulderAim, TwoHandEye, Mouth, Plant, TwoHandReady) is an arm-override layer in `HumanMeshBuilder.ApplyArms`: it
   blends the wrist targets (chest/neck/head relative, so they follow torso lean) from the gait's arms to
   the pose's and re-solves the elbows with `Limb.Solve`. Legs and gait are untouched. The item hand is
   the rig's -X wrist (the figure's right once the mesh faces -Z); pass `arm` + `armBlend` to
@@ -30,3 +30,6 @@
   clients, one `--hold Shotgun --aim`, the other `--shot` at the holder (the remote copy shoulders it).
 - Use poses (#108): `ItemAction` 2 is set by `ItemController` for the length of an eat/drink/put-on-hat one-shot;
   `Consume` and `Wear` both map to `Mouth`. `FootPlayer.DrawnArmPose` is what a peer actually draws (used by `--useanim B`).
+
+- **`TwoHandReady`** (#2408): both hands on a small gun in front of the chest (item hand on the grip, off hand under the fore-end, barrel forward);
+  the paint arena marker is placed from `FootPlayer.HandLocal` and tilts with the view pitch about the midpoint of the two hands.

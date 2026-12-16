@@ -8,7 +8,7 @@
 
 ## Controls (inside the arena only; elsewhere nothing changes)
 
-Fire: left mouse / right trigger (hold). Dive: Ctrl or C / left trigger (hold, on own paint). Jump: Space / A. Reset arena: Backspace / D-pad up.
+Fire: left mouse / right trigger (hold). **Charged shot: right mouse / left bumper (`AimItem`): hold up to 0.9 s, let go to fire** (35 to 70 damage, 12 % of the tank at full, under 25 % charge it fizzles, walking slows to 2.6 m/s, diving cancels it free; a ring round the cross-hair and a glowing blob on the marker show it). Dive: Ctrl or C / left trigger (hold, on paint of your team that covers at least half a small disc to go under, a quarter to stay; sparse dots refuse with a cue). Jump: Space / A. Reset arena: Backspace / D-pad up.
 3 minute timer: Delete / D-pad right (the result shows at zero). VR: gap, rows in `xr/vr-action-map` and `bots/bot-capability-map` (bots: phase 3).
 Gameplay acts on `PaintIntent` (wish, yaw, pitch, jump, dive, fire); `PaintPlay.Controls` replaces the keys (the check drives it).
 
@@ -24,6 +24,15 @@ Gameplay acts on `PaintIntent` (wish, yaw, pitch, jump, dive, fire); `PaintPlay.
 - `PaintDummies`: five practice dummies (two slide, one shoots slow B shots that paint and can splat you). `ArenaNode` has an invisible lid above the outer walls.
 - Cover on the raised middle (two low walls, two 2 m stalls, twins by `Pair`) and eight 2 m stalls on the ground cut the long eye-height views; the unit test only
   lets the count of clear 25 m lines shrink (50,488 originally, about 2,700 now; zero would need a wall every few metres).
+
+## Tuning from the owner's feedback (Dec 2026)
+
+- **Camera**: fixed arm 2.3 m (3.9 m climbing) over the right shoulder (0.85 m), no zoom input (`ZoomsView` false, the player's own setting untouched); shots aim from the muzzle at what the cross-hair touches (even 0.55 m from a wall).
+- **Marker in the hands**: pose `TwoHandReady`, marker placed from the wrist frame (`MarkerGrip`, `MarkerPivot`, `MarkerTiltMax` in `PaintTuning`).
+- **Dive**: `PaintDiveRules` (pure): own-paint fraction over a 13-cell disc, enter 0.5, stay 0.25, 0.3 s grace, 0.16 s eased blend of speed. Pictures: squash and splash going under, eyed bump leaning into turns with a wake, stillness when not moving, stretch pop coming up.
+- **Jump and walls**: a jump toward a painted wall while diving grabs it (pull-in, small boost); jump while climbing forward hops up; only a jump while pulling away kicks off.
+- **Sounds**: all synthesised in `PaintSounds`, in the sound player (`--sounds paint`); levels in `PaintPlay` gains. A person must judge how they sound.
+- Checks: `--paintonly camera|dive|wall|charge`, windowed `hands` and `diveframes` write pictures.
 
 ## Camera while climbing
 
