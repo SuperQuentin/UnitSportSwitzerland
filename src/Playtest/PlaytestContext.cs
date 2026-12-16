@@ -94,6 +94,8 @@ public sealed class PlaytestContext
     private async Task Dismount(FootPlayer me)
     {
         me.RideControls = null;
+        // a reset mid-cabin: the carrier would take the body back, and a chair is no place to stay for the next scenario
+        me.LeaveLift(_stageSet ? Stage with { Y = Ground(Stage) + 0.5f } : null);
         if (me.Ride == RideKind.OnFoot) return;
         var before = Vehicles?.GetChildren().OfType<VehicleBody>().ToHashSet() ?? [];
         me.ExitVehicle();

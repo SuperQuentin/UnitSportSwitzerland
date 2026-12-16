@@ -89,6 +89,23 @@ public partial class LiftNetProbe : Core.ChatProbe
         if (aboard) await CheckAboard();
         await Seconds(28);
         Say("done");
+        if (aboard) await CheckLeave();
+    }
+
+    /// <summary>
+    /// A move the game makes (a teleport, a playtest reset) gets a rider out of a chair half way, where interact never does:
+    /// the carrier must not take the body back.
+    /// </summary>
+    private async Task CheckLeave()
+    {
+        var me = Me!;
+        if (me.Lift == null) { Expect(false, "A still on the lift to be taken off it"); return; }
+        var at = me.GlobalPosition;
+        me.LeaveLift();
+        await Seconds(1.5);
+        double moved = Core.MathX.FlatDistance(me.GlobalPosition, at);
+        Expect(me.Lift == null && me.LiftLine == 0 && me.Carrier == null, "taken off the lift by a forced move");
+        Expect(moved < 1.0, $"not taken back by the carrier ({moved:F1} m from where it left the chair)");
     }
 
     /// <summary>
