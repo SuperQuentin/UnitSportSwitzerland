@@ -2013,6 +2013,16 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
 - [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions
 
+## NPC language model download (PR [#2378](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2378), [#2377](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2377))
+
+Not offered to players until [#2345](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2345): run with `--npc-model-row` and a llama-server (`--npc-llama-server`) to see Settings > Data > NPC language model.
+
+- [ ] Download the real 2.1 GB model from Hugging Face; cancel at 30 %, start again, quit the game at 50 %, start again → the bar restarts after a cancel, resumes after the quit; at the end "Checking", then "Use it" is on and the file is in `user://models/npc`
+- [ ] With a full disk or a cut network → the row says why, "Try again" resumes
+- [ ] Delete → frees the file, the toggle goes back to the server's lines
+- [ ] Reach every button of the row with a gamepad (D-pad, A, B for the popups) and on the VR panel with the pad or the laser → focus never lost after a state change
+- [ ] On a Mac with Apple Silicon (macOS PR): the row's text names the Mac and 16 GB; the model answers
+
 ## London playtest's signals and signs ([#2438](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2438))
 
 London's leaves rebuilt from `--cube-network` with #2438, Cartoon, `--date 2027-07-15`.
