@@ -619,6 +619,9 @@
     <Compile Include="..\..\src\ShootingRange\RangeLayout.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\ShootingRange\TargetFace.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\ShootingRange\RangeParts.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\ShootingRange\RangeSeries.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\ShootingRange\RangeBook.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\ShootingRange\RangeAim.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\tools\RangeSight\LanePlanner.cs" Link="Tools\%(Filename)%(Extension)" />
     <Compile Include="..\..\tools\TerrainPreprocessor\ShootingRangeMatcher.cs" Link="Tools\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\ShootingRange\shooting_ranges.tsv.gz" LogicalName="shooting_ranges.tsv.gz" WithCulture="false" />
