@@ -22,11 +22,14 @@ public partial class BuildProbe : Node
     public static bool Requested => Array.IndexOf(OS.GetCmdlineUserArgs(), "--buildcheck") >= 0;
     private static bool Shots => OS.GetCmdlineUserArgs().Contains("shots");
     private static bool Phone => OS.GetCmdlineUserArgs().Contains("phone");
+    /// <summary>The shots' file name ending: <c>style</c> and <c>night</c> in the arguments, for a run per look.</summary>
+    private static string Suffix => string.Concat(OS.GetCmdlineUserArgs().Where(a => a.StartsWith("tag=")).Select(a => "_" + a[4..])) + (Phone ? "_phone" : "");
     private static bool SnowPatch => OS.GetCmdlineUserArgs().Contains("snowpatch");
 
     private readonly ItemController _items;
     private int _failures;
     private Vector3? _back;
+    private Vector3 _start;
     private MeshInstance3D? _sheet;
 
     public BuildProbe(ItemController items) => _items = items;
@@ -77,6 +80,7 @@ public partial class BuildProbe : Node
         var inv = _items.Inventory;
         var tool = _items.BuildTool;
         var before = structures.All.Keys.ToHashSet();
+        _start = me.GlobalPosition;
         inv.Select(Inventory.HotbarSize - 1);
         me.LookYaw = 0f;
         me.LookPitch = -0.45f;
@@ -181,6 +185,9 @@ public partial class BuildProbe : Node
 
         // 6d. the build wheel (#2414), through real input events
         await WheelChecks(me, structures);
+
+        // 6e. take-back mode (#2434)
+        await TakeBackChecks(me, structures);
 
         // 7. tidy up: everything this probe built comes down
         foreach (var built in structures.All.Values.Where(x => !before.Contains(x.Id)).ToList())
@@ -574,7 +581,7 @@ public partial class BuildProbe : Node
         Pad(JoyButton.DpadLeft, true); Pad(JoyButton.DpadLeft, false);
         Pad(JoyButton.DpadLeft, true); Pad(JoyButton.DpadLeft, false);
         await Frames(1);
-        Expect(wheel.Shown == BuildMaterial.Sandbag, $"wheel: D-pad left twice round to sandbags ({wheel.Shown})");
+        Expect(wheel.TakeBackShown, $"wheel: D-pad left twice from stone wraps past wood to Take back ({wheel.Shown}, take back {wheel.TakeBackShown})");
         Pad(JoyButton.DpadRight, true); Pad(JoyButton.DpadRight, false);
         Pad(JoyButton.DpadRight, true); Pad(JoyButton.DpadRight, false);
         await Frames(1);
@@ -624,7 +631,7 @@ public partial class BuildProbe : Node
         string suffix = Phone ? "_phone" : "";
         async Task Show(BuildMaterial m)
         {
-            for (int i = 0; i < 4 && wheel.Shown != m; i++) { Key(NextKey, true); Key(NextKey, false); await Frames(1); }
+            for (int i = 0; i < 5 && (wheel.Shown != m || wheel.TakeBackShown); i++) { Key(NextKey, true); Key(NextKey, false); await Frames(1); }
         }
         await Show(BuildMaterial.Wood);
         wheel.AimAt(Toward(PieceKind.Wall));
@@ -646,6 +653,249 @@ public partial class BuildProbe : Node
         await Show(BuildMaterial.Metal);   // back to what the checks after expect
         wheel.AimAt(Toward(PieceKind.Roof));
         await Frames();
+    }
+
+    // ---- take-back mode (#2434) -----------------------------------------------------------------
+
+    /// <summary>One structure of the player's own on the clear patch: a wall, built by the real aim and Use, carrying two floors.</summary>
+    private async Task<(Structure S, Slot Wall)> OwnWall(FootPlayer me, Structures structures)
+    {
+        var tool = _items.BuildTool;
+        var seen = structures.All.Keys.ToHashSet();
+        tool.Select(PieceKind.Wall, BuildMaterial.Wood, 0);
+        await Until(() => tool.Last.Valid, 5);
+        for (int tries = 0; tries < 3 && structures.All.Keys.All(seen.Contains); tries++)
+        {
+            await WallWait(300);
+            Act(PlayerInput.UseItem, true);
+            Act(PlayerInput.UseItem, false);
+            await Until(() => structures.All.Keys.Any(k => !seen.Contains(k)), 1.5);
+        }
+        var s = structures.All.Values.First(x => !seen.Contains(x.Id));
+        var wall = s.Pieces.Keys.First();
+        // the wall's top carries a floor each side of it
+        await Build(s, new Piece(Slot.Floor(wall.X, 1, wall.Z), PieceKind.Floor, 0, BuildMaterial.Wood, false), null);
+        await Build(s, new Piece(Slot.Floor(wall.X, 1, wall.Z - 1), PieceKind.Floor, 0, BuildMaterial.Wood, false), null);
+        await Seconds(0.4);
+        return (s, wall);
+    }
+
+    private static string Flat(string text) => text.Replace('\n', '|');
+
+    private async Task TakeBackChecks(FootPlayer me, Structures structures)
+    {
+        var tool = _items.BuildTool;
+        var wheel = tool.Wheel;
+        var inv = _items.Inventory;
+        int hammerSlot = Inventory.HotbarSize - 1;
+        inv.Select(hammerSlot);
+        me.GlobalPosition = _start + new Vector3(-14f, 0.5f, 12f);   // clear ground near the start (the terrain streams around it), west of everything built
+        me.LookYaw = 0f;
+        me.LookPitch = -0.45f;
+        await Until(() => me.IsOnFloor(), 3);
+        await Seconds(Shots ? 2.0 : 0.5);
+        Expect(!tool.TakeBack && tool.Marks.Shown == 0, "take back: off to begin with, nothing outlined");
+        var (s, wallSlot) = await OwnWall(me, structures);
+        Expect(s.Pieces.Count == 3, $"take back: a wall carrying two floors stands ({s.Pieces.Count})");
+        HashSet<(long, Slot)> Pieces() => structures.All.Values.SelectMany(x => x.Pieces.Keys.Select(k => (x.Id, k))).ToHashSet();
+
+        // enter it on the keyboard: B, then E round the four materials to the fifth choice, let go
+        tool.Select(PieceKind.Wall, BuildMaterial.Wood, 1);
+        Key(Godot.Key.B, true);
+        await Frames();
+        for (int i = 0; i < 4; i++) { Key(NextKey, true); Key(NextKey, false); }
+        await Frames(1);
+        Expect(wheel.TakeBackShown, "take back: four steps of E reach Take back");
+        if (Shots) { await Seconds(0.3); TakeShot("wheel" + Suffix); }
+        Key(Godot.Key.B, false);
+        await Frames();
+        Expect(!wheel.IsOpen && tool.TakeBack && tool.Kind == PieceKind.Wall && tool.Material == BuildMaterial.Wood && tool.Turned == 1,
+            $"take back: letting go on Take back enters the mode, the piece and turn kept ({tool.TakeBack}, {tool.Kind}, {tool.Material}, {tool.Turned})");
+        await Seconds(0.3);
+
+        // the piece looked at is outlined and tagged; the three pieces; no ghost, grid or arrow
+        var aim = tool.Last;
+        Expect(aim.PickUp && aim.Valid && aim.PickSlot == wallSlot && aim.Structure == s.Id, $"take back: the wall is aimed at ({aim.PickSlot}, {aim.Reason})");
+        Expect(tool.Marks.LookOf(0) == MarkLook.Target && tool.Marks.PieceOf(0) == (PieceKind.Wall, BuildMaterial.Wood), "take back: the wall is the red target");
+        Expect(tool.TakeFalling == 2 && tool.Marks.Shown == 3 && tool.Marks.LookOf(1) == MarkLook.Falling && tool.Marks.LookOf(2) == MarkLook.Falling,
+            $"take back: the two floors it carries are marked as falling ({tool.TakeFalling}, {tool.Marks.Shown})");
+        var ghost = tool.Ghost;
+        Expect(!ghost.PieceOn && !ghost.ExtrasOn && ghost.TakeBackOn && ghost.Arrow == GhostArrow.None, "take back: no ghost, grid or arrow, only the tag");
+        var (refusal, refund, falls) = tool.TakeTag;
+        Expect(refusal == "" && refund == "+5 Wood planks" && falls == "2 pieces will fall, lost"
+            && ghost.TagText.Contains("Take back") && ghost.TagText.Contains(refund) && ghost.TagText.Contains(falls),
+            $"take back: the tag says what comes back and what falls ({Flat(ghost.TagText)})");
+        Expect(tool.Line.StartsWith("TAKE BACK MODE") && tool.Line.Contains("material") && tool.Line.Length > 0, $"take back: the centre line names the mode and the way out ({Flat(tool.Line)})");
+        int runs = tool.FallRuns;
+        await Frames(20);
+        Expect(tool.FallRuns == runs, $"take back: what falls is not worked out again while nothing changes ({runs} then {tool.FallRuns})");
+        if (Shots) await TakeShotBack(me, "own_falling" + Suffix);
+
+        // R does nothing here; Aim + wheel and Aim + R still pick the piece and the material
+        Key(Godot.Key.R, true); Key(Godot.Key.R, false);
+        await Frames();
+        Expect(tool.Turned == 1 && tool.TakeBack, $"take back: R turns nothing in the mode ({tool.Turned})");
+        Act(PlayerInput.AimItem, true);
+        await Frames();   // Aim claims the wheel from the camera's zoom
+        Wheel(MouseButton.WheelDown);
+        await Frames();
+        Act(PlayerInput.AimItem, false);
+        Expect(tool.Kind != PieceKind.Wall && tool.TakeBack, $"take back: Aim + wheel still picks the piece ({tool.Kind}) and the mode stays");
+        tool.Select(PieceKind.Wall, BuildMaterial.Wood, 1);
+        Act(PlayerInput.AimItem, true);
+        Key(Godot.Key.R, true); Key(Godot.Key.R, false);
+        await Frames();
+        Act(PlayerInput.AimItem, false);
+        Expect(tool.Material != BuildMaterial.Wood && tool.TakeBack, $"take back: Aim + R still changes the material ({tool.Material})");
+        tool.Select(PieceKind.Wall, BuildMaterial.Wood, 1);
+
+        // another player's piece: refused, marked differently, with the server's own words
+        var placed = s.Pieces[wallSlot];
+        placed.Owner = "Someone else";
+        await Frames(3);
+        aim = tool.Last;
+        Expect(aim.PickUp && !aim.Valid && aim.Reason == "That is not yours.", $"take back: another player's wall is refused ({aim.Reason})");
+        Expect(tool.Marks.LookOf(0) == MarkLook.Refused && tool.Marks.Shown == 1 && tool.TakeFalling == 0, "take back: it is outlined as refused, and nothing is said to fall");
+        Expect(ghost.TakeBackOn && ghost.CrossOn && ghost.TagText.Contains("not yours") && !ghost.TagText.Contains("Take back"), $"take back: the cross and the reason at the piece ({Flat(ghost.TagText)})");
+        if (Shots) await TakeShotBack(me, "refused" + Suffix);
+        var before = Pieces();
+        int planks = inv.CountPlain(ItemId.WoodPlanks);
+        await WallWait(300);
+        Act(PlayerInput.UseItem, true); Act(PlayerInput.UseItem, false);
+        await Seconds(0.5);
+        Expect(Pieces().SetEquals(before) && inv.CountPlain(ItemId.WoodPlanks) == planks, "take back: Use on another player's piece takes nothing and refunds nothing");
+        placed.Owner = TakeBackLogic.LocalOwner;
+        await Frames(3);
+
+        // Use takes the piece back: its full cost returns, what falls with it is not refunded
+        planks = inv.CountPlain(ItemId.WoodPlanks);
+        await WallWait(300);
+        Act(PlayerInput.UseItem, true); Act(PlayerInput.UseItem, false);
+        Expect(await Until(() => Pieces().Count == before.Count - 3, 2), $"take back: Use took the wall back and the two floors fell ({before.Count} to {Pieces().Count})");
+        await Frames(3);
+        Expect(inv.CountPlain(ItemId.WoodPlanks) == planks + 5, $"take back: 5 planks came back, nothing for the fallen floors ({inv.CountPlain(ItemId.WoodPlanks) - planks})");
+        Expect(tool.TakeBack && tool.Marks.Shown == 0 && !tool.Ghost.TakeBackOn, "take back: the mode stays, nothing is outlined once it is gone");
+        Expect(tool.Line.StartsWith("TAKE BACK MODE") && tool.Line.Contains("look at a piece"), $"take back: looking at nothing, the line says what to look at ({Flat(tool.Line)})");
+
+        // Use in the mode builds nothing, whatever is looked at
+        before = Pieces();
+        planks = inv.CountPlain(ItemId.WoodPlanks);
+        await WallWait(300);
+        Act(PlayerInput.UseItem, true); Act(PlayerInput.UseItem, false);
+        await Seconds(0.6);
+        Expect(Pieces().SetEquals(before) && inv.CountPlain(ItemId.WoodPlanks) == planks, "take back: Use builds nothing in the mode");
+
+        // the wheel opens on Take back; E wraps round to wood; letting go builds again with the piece kept
+        tool.Select(PieceKind.Roof, BuildMaterial.Metal, 2);
+        Key(Godot.Key.B, true);
+        await Frames();
+        Expect(wheel.TakeBackShown, "take back: the wheel opens on Take back while the mode is on");
+        Key(NextKey, true); Key(NextKey, false);
+        await Frames(1);
+        Expect(!wheel.TakeBackShown && wheel.Shown == BuildMaterial.Wood, $"take back: E wraps round from Take back to wood ({wheel.Shown})");
+        Key(Godot.Key.Q, true); Key(Godot.Key.Q, false);
+        await Frames(1);
+        Expect(wheel.TakeBackShown, "take back: Q wraps back to Take back");
+        Key(NextKey, true); Key(NextKey, false);
+        Key(Godot.Key.B, false);
+        await Frames();
+        Expect(!tool.TakeBack && tool.Kind == PieceKind.Roof && tool.Material == BuildMaterial.Wood && tool.Turned == 2,
+            $"take back: a material and letting go leaves the mode with the piece kept ({tool.TakeBack}, {tool.Kind}, {tool.Material})");
+        await Frames(3);
+        Expect(tool.Marks.Shown == 0 && tool.Ghost.PieceOn && !tool.Ghost.TakeBackOn, "take back: the ghost is back");
+
+        // cancel changes nothing, in both directions
+        tool.SetTakeBack(true);
+        Key(Godot.Key.B, true);
+        await Frames();
+        Key(NextKey, true); Key(NextKey, false);   // round to wood
+        Act(PlayerInput.Menu, true); Act(PlayerInput.Menu, false);
+        await Frames();
+        Key(Godot.Key.B, false);
+        await Frames();
+        Expect(!wheel.IsOpen && tool.TakeBack && tool.Material == BuildMaterial.Wood, "take back: Esc on a material keeps the mode");
+        tool.SetTakeBack(false);
+        Key(Godot.Key.B, true);
+        await Frames();
+        for (int i = 0; i < 4; i++) { Key(NextKey, true); Key(NextKey, false); }
+        Act(PlayerInput.Menu, true); Act(PlayerInput.Menu, false);
+        await Frames();
+        Key(Godot.Key.B, false);
+        await Frames();
+        Expect(!wheel.IsOpen && !tool.TakeBack, "take back: Esc on Take back does not enter the mode");
+
+        // the pad: hold D-pad up, D-pad right to Take back, let go; again to leave
+        tool.Select(PieceKind.Wall, BuildMaterial.Wood, 0);
+        Pad(JoyButton.DpadUp, true);
+        await Until(() => wheel.IsOpen, BuildWheelLogic.HoldSeconds + 1.0);
+        for (int i = 0; i < 4; i++) { Pad(JoyButton.DpadRight, true); Pad(JoyButton.DpadRight, false); }
+        await Frames(1);
+        Expect(wheel.TakeBackShown, "take back: D-pad right four times reaches Take back on a pad");
+        Pad(JoyButton.DpadUp, false);
+        await Frames();
+        Expect(tool.TakeBack && !wheel.IsOpen, "take back: a pad enters the mode too");
+        Pad(JoyButton.DpadUp, true);
+        await Until(() => wheel.IsOpen, BuildWheelLogic.HoldSeconds + 1.0);
+        Pad(JoyButton.DpadRight, true); Pad(JoyButton.DpadRight, false);
+        await Frames(1);
+        Pad(JoyButton.DpadUp, false);
+        await Frames();
+        Expect(!tool.TakeBack && tool.Kind == PieceKind.Wall, "take back: and a pad leaves it by choosing a material");
+
+        // putting the hammer away ends it
+        tool.SetTakeBack(true);
+        inv.Select(0);
+        await Frames(4);
+        Expect(!tool.TakeBack, "take back: another item in hand ends the mode");
+        inv.Select(hammerSlot);
+        await Frames(4);
+        Expect(!tool.TakeBack, "take back: and the hammer back in hand does not bring it back");
+        tool.SetTakeBack(true);
+        inv.SetHolstered(true);
+        await Frames(4);
+        Expect(!tool.TakeBack, "take back: holstering the hammer ends the mode");
+        inv.SetHolstered(false);
+
+        // Aim + Use: the same outline and tag while Aim is held, and Use takes the piece
+        (s, wallSlot) = await OwnWall(me, structures);
+        tool.Select(PieceKind.Wall, BuildMaterial.Wood, 0);
+        Act(PlayerInput.AimItem, true);
+        await Seconds(0.4);
+        aim = tool.Last;
+        Expect(!tool.TakeBack && aim.PickUp && aim.Valid && aim.PickSlot == wallSlot && tool.Marks.LookOf(0) == MarkLook.Target && tool.Marks.Shown == 3,
+            "take back: Aim held outlines the same wall and the pieces that fall");
+        Expect(tool.Ghost.TakeBackOn && !tool.Ghost.PieceOn && tool.Ghost.TagText.Contains("Take back") && tool.Ghost.TagText.Contains("+5 Wood planks"), $"take back: with the same tag ({Flat(tool.Ghost.TagText)})");
+        Expect(tool.Line.StartsWith("Taking back") && tool.Line.Contains("take back"), $"take back: the centre line says what Aim does ({Flat(tool.Line)})");
+        if (Shots) await TakeShotBack(me, "aim_held" + Suffix);
+        before = Pieces();
+        planks = inv.CountPlain(ItemId.WoodPlanks);
+        await WallWait(300);
+        Act(PlayerInput.UseItem, true); Act(PlayerInput.UseItem, false);
+        Expect(await Until(() => Pieces().Count == before.Count - 3, 2) && await Until(() => inv.CountPlain(ItemId.WoodPlanks) == planks + 5, 2), "take back: Aim + Use takes the wall back, refunded");
+        Act(PlayerInput.AimItem, false);
+        await Frames(3);
+        Expect(tool.Marks.Shown == 0 && !tool.Ghost.TakeBackOn, "take back: Aim let go, the outline goes");
+        tool.Select(PieceKind.Floor, BuildMaterial.Wood, 0);
+    }
+
+    /// <summary>A shot from 3 m further back, looking lower down the wall: the piece and its tag in the picture, then everything as it was.</summary>
+    private async Task TakeShotBack(FootPlayer me, string name)
+    {
+        var (pos, pitch) = (me.GlobalPosition, me.LookPitch);
+        me.GlobalPosition = pos + new Vector3(0f, 0f, 3f);
+        me.LookPitch = -0.12f;
+        await Seconds(0.7);
+        TakeShot(name);
+        me.GlobalPosition = pos;
+        me.LookPitch = pitch;
+        await Seconds(0.4);
+    }
+
+    private void TakeShot(string name)
+    {
+        var dir = ProjectSettings.GlobalizePath("res://test_output");
+        System.IO.Directory.CreateDirectory(dir);
+        GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(dir, $"takeback_{name}.png"));
     }
 
     private void Shot(string name)

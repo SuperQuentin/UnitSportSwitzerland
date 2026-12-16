@@ -25,11 +25,12 @@ public partial class BuildWheel : CanvasLayer
     private readonly ItemController? _items;
     private readonly PieceRow[] _rows = new PieceRow[BuildGrid.Kinds.Length];
     private readonly Func<ItemId, int> _have;
-    private static readonly Func<ItemId, string> NameOf = id => ItemDefs.Get(id)?.Name ?? id.ToString();
+    internal static readonly Func<ItemId, string> NameOf = id => ItemDefs.Get(id)?.Name ?? id.ToString();
     private Drawing _view = null!;
     private Vector2 _aim;
     private int _aimed = -1;
     private BuildMaterial _shown;
+    private bool _takeShown;
 
     public BuildWheel(BuildTool tool, ItemController? items)
     {
@@ -47,6 +48,9 @@ public partial class BuildWheel : CanvasLayer
 
     /// <summary>The material the row under the ring shows now (what letting go would apply).</summary>
     public BuildMaterial Shown => _shown;
+
+    /// <summary>The row shows "Take back" (#2434): letting go turns take-back mode on. <see cref="Shown"/> is then the material it was on before.</summary>
+    public bool TakeBackShown => _takeShown;
 
     /// <summary>Probes: aims the ring as a stick would (−1..1; zero is nothing aimed).</summary>
     public void AimAt(Vector2 stick)
@@ -88,6 +92,8 @@ public partial class BuildWheel : CanvasLayer
         _aim = Vector2.Zero;
         _aimed = -1;
         _shown = _tool.Material;
+        _takeShown = _tool.TakeBack;   // the mode is on: the wheel opens on it
+        _items!.Inventory.SetHolstered(false);   // a holstered hammer would end the mode as soon as it was chosen
         Refresh();
         _view.Visible = true;
         _view.QueueRedraw();
@@ -149,7 +155,9 @@ public partial class BuildWheel : CanvasLayer
 
     private void Step(int by)
     {
-        _shown = BuildWheelLogic.StepMaterial(_shown, by);
+        int choice = BuildWheelLogic.StepChoice(BuildWheelLogic.Choice(_shown, _takeShown), by);
+        _takeShown = choice == BuildWheelLogic.TakeBackChoice;
+        if (!_takeShown) _shown = (BuildMaterial)choice;
         Refresh();
         _view.QueueRedraw();
     }
@@ -161,10 +169,10 @@ public partial class BuildWheel : CanvasLayer
         SetProcess(false);
         if (_items != null) _items.Inventory.Changed -= OnPack;
         UiFocus.Set(this, false);
-        var pick = BuildWheelLogic.Close(choose && Usable, _aimed, _tool.Kind, _tool.Material, _shown);
-        if (pick.Kind != _tool.Kind || pick.Material != _tool.Material)
+        var pick = BuildWheelLogic.Decide(choose && Usable, _takeShown, _tool.TakeBack, _aimed, _tool.Kind, _tool.Material, _shown);
+        if (pick.Kind != _tool.Kind || pick.Material != _tool.Material || pick.TakeBack != _tool.TakeBack)
         {
-            _tool.Pick(pick.Kind, pick.Material);
+            _tool.Pick(pick.Kind, pick.Material, pick.TakeBack);
             _items?.PlaySound(Audio.SfxSynth.Tick, 1.4f);
         }
     }
@@ -198,6 +206,8 @@ public partial class BuildWheel : CanvasLayer
     private partial class Drawing : Control
     {
         private const float Inner = 90f, Outer = 232f, Total = 580f, ChipW = 104f, ChipH = 32f, ChipGap = 8f, HotbarRoom = 84f, Gutter = 16f;
+        // "Take back" sits apart from the four materials: a wider gap, a wider chip and an icon (#2434)
+        private const float TakeGap = 30f, TakeW = 132f, RowW = 4 * ChipW + 3 * ChipGap + TakeGap + TakeW;
         private readonly BuildWheel _w;
 
         public Drawing(BuildWheel w) => _w = w;
@@ -211,21 +221,22 @@ public partial class BuildWheel : CanvasLayer
         public override void _Draw()
         {
             // above the hotbar (the bottom 84 units), shrunk to fit a short screen: a phone
-            float room = Size.Y - HotbarRoom - 2f * Gutter, s = Mathf.Clamp(room / Total, 0.45f, 1f);
+            float room = Size.Y - HotbarRoom - 2f * Gutter, s = Mathf.Clamp(Mathf.Min(room / Total, (Size.X - 2f * Gutter) / RowW), 0.45f, 1f);
             DrawSetTransform(new Vector2(Size.X * 0.5f, Gutter + Mathf.Max(0f, room - Total * s) * 0.5f), 0f, new Vector2(s, s));
             var centre = new Vector2(0f, Outer + 6f);
             var rows = _w._rows;
             int n = rows.Length, aimed = _w._aimed, current = Array.IndexOf(BuildGrid.Kinds, _w._tool.Kind);
-            int lit = aimed >= 0 && rows[aimed].Pickable ? aimed : -1;
+            bool take = _w._takeShown;   // the eight sectors are dimmed: nothing is picked while "Take back" is shown
+            int lit = !take && aimed >= 0 && rows[aimed].Pickable ? aimed : -1;
 
             Radial.Draw(this, centre, Inner, Outer, n, lit,
                 i => BuildGrid.Name(BuildGrid.Kinds[i]),
-                i => i == lit ? UiTheme.Amber : rows[i].Dimmed ? UiTheme.TextFaint : UiTheme.Text,
-                i => rows[i].Dimmed ? rows[i].Short : $"×{rows[i].Count}",
+                i => take || rows[i].Dimmed ? UiTheme.TextFaint : i == lit ? UiTheme.Amber : UiTheme.Text,
+                i => take ? "" : rows[i].Dimmed ? rows[i].Short : $"×{rows[i].Count}",
                 labelDrop: 24f);
 
             float step = Mathf.Tau / n;
-            if (aimed >= 0 && lit < 0)   // aimed at one the material does not make: a faint shade, no amber
+            if (!take && aimed >= 0 && lit < 0)   // aimed at one the material does not make: a faint shade, no amber
             {
                 float a0 = (aimed - 0.5f) * step - Mathf.Pi * 0.5f;
                 Radial.DrawSector(this, centre, Inner, Outer, a0, a0 + step, new Color(1f, 1f, 1f, 0.07f));
@@ -234,13 +245,14 @@ public partial class BuildWheel : CanvasLayer
             {
                 float a = i * step - Mathf.Pi * 0.5f;
                 var dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-                var colour = i == lit ? UiTheme.Amber : rows[i].Dimmed ? new Color(UiTheme.TextFaint, 0.7f) : UiTheme.Text;
+                var colour = take || rows[i].Dimmed ? new Color(UiTheme.TextFaint, 0.7f) : i == lit ? UiTheme.Amber : UiTheme.Text;
                 PieceIcons.Draw(this, BuildGrid.Kinds[i], centre + dir * (Inner + Outer) * 0.5f + new Vector2(0f, -16f), 17f, colour);
                 // the piece in hand: a band on the sector's outer rim (a shape, not only a colour)
-                if (i == current) Radial.DrawSector(this, centre, Outer - 7f, Outer + 1f, a - step * 0.3f, a + step * 0.3f, UiTheme.Amber);
+                if (i == current && !take) Radial.DrawSector(this, centre, Outer - 7f, Outer + 1f, a - step * 0.3f, a + step * 0.3f, UiTheme.Amber);
             }
 
-            DrawMiddle(centre, aimed >= 0 ? aimed : current, aimed < 0);
+            if (take) DrawTakeBackMiddle(centre);
+            else DrawMiddle(centre, aimed >= 0 ? aimed : current, aimed < 0);
             DrawMaterials(centre.Y + Outer + 22f);
         }
 
@@ -272,14 +284,32 @@ public partial class BuildWheel : CanvasLayer
                     HorizontalAlignment.Center, Inner * 2f, UiTheme.FontSmall, line.Enough ? UiTheme.Text : UiTheme.Bad);
         }
 
+        /// <summary>The middle while "Take back" is shown: what letting go does, in a few words.</summary>
+        private void DrawTakeBackMiddle(Vector2 centre)
+        {
+            float y = centre.Y - 46f;
+            DrawString(UiTheme.Bold, new Vector2(-Inner, y), "Take back", HorizontalAlignment.Center, Inner * 2f, UiTheme.FontBody + 2, UiTheme.Bad);
+            DrawMultilineString(UiTheme.Font, new Vector2(-Inner + 12f, y + 22f), "Use takes the piece you look at back. Full refund, your own pieces.",
+                HorizontalAlignment.Center, Inner * 2f - 24f, UiTheme.FontSmall, 5, UiTheme.Text);
+        }
+
+        /// <summary>A small arrow turning back, the take-back chip's icon.</summary>
+        private void DrawBackIcon(Vector2 at, Color colour)
+        {
+            DrawArc(at, 7f, -Mathf.Pi * 0.85f, Mathf.Pi * 0.5f, 14, colour, 2.5f);
+            var tip = at + new Vector2(-7f, -2f);
+            DrawColoredPolygon(new[] { tip + new Vector2(-5f, 1f), tip + new Vector2(5f, 1f), tip + new Vector2(0f, -8f) }, colour);
+        }
+
         private void DrawMaterials(float top)
         {
             int count = BuildGrid.Materials.Length;
-            float x0 = -(count * ChipW + (count - 1) * ChipGap) * 0.5f;
+            bool takeOn = _w._takeShown;
+            float x0 = -RowW * 0.5f;
             for (int i = 0; i < count; i++)
             {
                 var rect = new Rect2(x0 + i * (ChipW + ChipGap), top, ChipW, ChipH);
-                bool on = i == (int)_w._shown;
+                bool on = !takeOn && i == (int)_w._shown;
                 DrawRect(rect, new Color(UiTheme.Glass, 0.95f));
                 if (on) DrawRect(rect, new Color(UiTheme.Amber, 0.18f));
                 DrawRect(rect, on ? UiTheme.Amber : UiTheme.Hairline, false, on ? 2f : 1.5f);
@@ -292,12 +322,27 @@ public partial class BuildWheel : CanvasLayer
                 DrawString(on ? UiTheme.Bold : UiTheme.Font, new Vector2(rect.Position.X, top + 21f), BuildGrid.Materials[i].Name,
                     HorizontalAlignment.Center, ChipW, UiTheme.FontSmall, on ? UiTheme.Amber : UiTheme.TextDim);
             }
+            // the fifth choice: apart from the four, wider, with an icon, in the red of its outline
+            var take = new Rect2(x0 + count * (ChipW + ChipGap) - ChipGap + TakeGap, top, TakeW, ChipH);
+            var tc = takeOn ? UiTheme.Bad : UiTheme.TextDim;
+            DrawRect(take, new Color(UiTheme.Glass, 0.95f));
+            if (takeOn) DrawRect(take, new Color(UiTheme.Bad, 0.20f));
+            DrawRect(take, takeOn ? UiTheme.Bad : UiTheme.Hairline, false, takeOn ? 2f : 1.5f);
+            if (takeOn)
+            {
+                var tip = new Vector2(take.Position.X + TakeW * 0.5f, top - 3f);
+                DrawColoredPolygon(new[] { tip, tip + new Vector2(-6f, -7f), tip + new Vector2(6f, -7f) }, UiTheme.Bad);
+            }
+            DrawBackIcon(new Vector2(take.Position.X + 22f, top + 17f), tc);
+            DrawString(takeOn ? UiTheme.Bold : UiTheme.Font, new Vector2(take.Position.X + 20f, top + 21f), "Take back",
+                HorizontalAlignment.Center, TakeW - 20f, UiTheme.FontSmall, tc);
             float y = top + ChipH + 22f;
-            string hint = InputHints.Pad ? InputHints.Format("{ui_left} {ui_right} : material")
-                : $"Wheel or {InputHints.Keyboard(Key.Q)} / {InputHints.Keyboard(NextKey)} : material";
+            string hint = InputHints.Pad ? InputHints.Format("{ui_left} {ui_right} : material or take back")
+                : $"Wheel or {InputHints.Keyboard(Key.Q)} / {InputHints.Keyboard(NextKey)} : material or take back";
             // a phone has no cancel control to name: letting go with nothing aimed changes nothing
-            string help = PlayerInput.HintDevice == InputDevice.Touch ? "Let go: pick"
-                : "Let go: pick  ·  " + InputHints.Format("{ui_cancel}") + ": cancel";
+            string letGo = takeOn ? "Let go: take back mode" : "Let go: pick";
+            string help = PlayerInput.HintDevice == InputDevice.Touch ? letGo
+                : letGo + "  ·  " + InputHints.Format("{ui_cancel}") + ": cancel";
             DrawRect(new Rect2(-190f, y - 17f, 380f, 42f), new Color(UiTheme.Glass, 0.92f));
             DrawString(UiTheme.Font, new Vector2(-190f, y), hint, HorizontalAlignment.Center, 380f, UiTheme.FontSmall, UiTheme.TextDim);
             DrawString(UiTheme.Font, new Vector2(-190f, y + 18f), help, HorizontalAlignment.Center, 380f, UiTheme.FontTiny, UiTheme.TextFaint);

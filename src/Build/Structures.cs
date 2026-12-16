@@ -103,6 +103,15 @@ public partial class Structures : Node
     public Action<Vector3, List<ItemStack>>? Rubble { get; set; }
     public const float RubbleShare = 0.4f;
 
+    /// <summary>
+    /// Client: the name the server calls this player, which is what the pieces carry as their owner (the server deduplicates and
+    /// sanitises the name asked for), or "local" offline, where every piece is. Null while it is not known yet: take-back mode (#2434)
+    /// then leaves the decision to the server.
+    /// </summary>
+    public string? MyName =>
+        !Online ? "local" : GetParent()?.GetNodeOrNull<ChatManager>(ChatManager.NodeName) is { } chat
+        && chat.TagNames.TryGetValue(Multiplayer.GetUniqueId(), out var name) ? name : null;
+
     public IReadOnlyDictionary<long, Structure> All => _structures;
     public WorldOrigin Origin => _origin;
 

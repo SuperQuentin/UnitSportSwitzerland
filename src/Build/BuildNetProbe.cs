@@ -84,6 +84,9 @@ public partial class BuildNetProbe : Node
         await Build(structures, s, new Piece(WallB, PieceKind.Wall, 0, BuildMaterial.Stone, true));
         await Build(structures, s, new Piece(Upper, PieceKind.Floor, 0, BuildMaterial.Wood, false));
         Expect(s.Pieces.Count == 4, $"4 pieces here ({s.Pieces.Count})");
+        // take-back mode (#2434) tells yours from another's by the owner name the server sends against this player's name
+        Expect(await Until(() => structures.MyName != null, 10) && s.Pieces.Values.All(p => TakeBackLogic.Mine(p.Owner, structures.MyName)),
+            $"take back: the server's name for me is on my own pieces, so they are mine ({structures.MyName} / {string.Join(",", s.Pieces.Values.Select(p => p.Owner).Distinct())})");
         // chat is not replayed to a late joiner: say it until B answers
         for (int i = 0; i < 60 && !_heard.Any(l => l.Contains("BN B seen")); i++)
         {
@@ -121,6 +124,8 @@ public partial class BuildNetProbe : Node
         if (!structures.All.TryGetValue(id, out var s)) { Fail("no structure"); return; }
         Expect(GetTree().Root.FindChild($"S{id}", true, false) is Node3D root && root.GetChildCount() == 4, "drawn: 4 piece bodies");
 
+        Expect(await Until(() => structures.MyName != null, 10) && s.Pieces.Values.All(p => !TakeBackLogic.Mine(p.Owner, structures.MyName)),
+            $"take back: A's pieces are not mine here, so the mode refuses them ({structures.MyName} / {string.Join(",", s.Pieces.Values.Select(p => p.Owner).Distinct())})");
         // not mine, and PvP is off: a hit is ignored, a take is refused
         structures.SendHit(id, WallA, 100f, ItemId.Shotgun);
         string? refused = "waiting";

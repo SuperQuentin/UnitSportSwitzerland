@@ -218,8 +218,8 @@ public partial class ControlsHelp : CanvasLayer
         ("Building (hammer in hand)", new Row[]
         {
             new("Build the piece shown", PlayerInput.UseItem),
-            new("Take back your own piece", Keys: "{aim_item} + {use_item}", Pad: "{aim_item} + {use_item}"),
-            new("Build wheel: pick the piece and the material (hold, aim, let go; wheel / Q E / D-pad left right: material)", PlayerInput.EmoteWheel),
+            new("Take back your own piece, outlined (shortcut while Aim is held)", Keys: "{aim_item} + {use_item}", Pad: "{aim_item} + {use_item}"),
+            new("Build wheel: pick the piece and the material (hold, aim, let go; wheel / Q E / D-pad left right: material, or Take back mode: then Use takes back the piece outlined)", PlayerInput.EmoteWheel),
             new("Next piece (shortcut)", Keys: "{aim_item} + wheel", Pad: "{aim_item} + {next_item}"),
             new("Turn the piece", Keys: "{build_turn}", Pad: "{build_turn} (tap)"),
             new("Change the material (shortcut)", Keys: "{aim_item} + {build_turn}", Pad: "{aim_item} + {build_turn}"),
