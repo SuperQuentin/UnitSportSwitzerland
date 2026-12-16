@@ -467,6 +467,11 @@ public static class RampPlanner
         public readonly List<(double S, double T)> Outline = new(), PavedLeft = new();
         /// <summary>The ramp's right edge line and paved right edge where its ribbon starts (ends), as offsets on the chain.</summary>
         public double RampRightLine, RampRightEdge, RampLeftLine;
+        /// <summary>
+        /// The ramp's heading off the carriageway where its ribbon starts (ends): dt/ds on the chain. The gore's outline and the
+        /// added lane's outer edge ease into it from G (<see cref="Ease"/>), so both follow the turn path, not a chord (#2480).
+        /// </summary>
+        public double Slope;
         /// <summary>The added lane: where its taper starts, where it is full, where it stops being full, where its taper ends.</summary>
         public double From, Full, FullTo, To;
     }
@@ -801,6 +806,12 @@ public static class RampPlanner
 
         var start = On(0, 0);
         a.End = start.S;
+        if (walk.Count > 1)
+        {
+            var next = On(1, 0);
+            double ds = next.S - start.S;
+            a.Slope = Math.Abs(ds) > 1e-6 ? (next.T - start.T) / ds : 0;
+        }
         a.RampLeftLine = On(0, rLeftLane - rEdge * 0.5).T;
         a.RampRightLine = On(0, rLaneRight + rEdge * 0.5).T;
         a.RampRightEdge = On(0, rHalf).T;
@@ -813,7 +824,8 @@ public static class RampPlanner
 
         // the outline from G to the ramp's first metre, then the ramp's left edge line to the physical nose
         a.Outline.Add((a.G, OuterStroke(c)));
-        a.Outline.Add((a.End, a.RampLeftLine));
+        foreach (double s in Stations(Math.Min(a.G, a.End), Math.Max(a.G, a.End)))
+            if (Math.Abs(s - a.G) > 1e-6) a.Outline.Add((s, Ease(s, a.G, OuterStroke(c), a.End, a.RampLeftLine, a.Slope)));
         double walked = 0;
         for (int i = 0; i < walk.Count; i++)
         {
@@ -911,12 +923,13 @@ public static class RampPlanner
         double Outer(double s)
         {
             if (first.Exit && s < first.Full) return c.Half + (full - c.Half) * Math.Clamp((s - first.From) / (first.Full - first.From), 0, 1);
-            if (!first.Exit && s < first.G) return Lerp(first.RampRightEdge, full, (s - first.End) / (first.G - first.End));
+            if (!first.Exit && s < first.G) return Ease(s, first.G, full, first.End, first.RampRightEdge, first.Slope);
             if (!last.Exit && s > last.FullTo) return c.Half + (full - c.Half) * Math.Clamp((last.To - s) / (last.To - last.FullTo), 0, 1);
-            if (last.Exit && s > last.G) return Lerp(full, last.RampRightEdge, (s - last.G) / (last.End - last.G));
+            if (last.Exit && s > last.G) return Ease(s, last.G, full, last.End, last.RampRightEdge, last.Slope);
             return full;
         }
-        widening.AddLane(c, from, to, Outer, span.SelectMany(a => new[] { a.From, a.Full, a.FullTo, a.To, a.G, a.End }));
+        widening.AddLane(c, from, to, Outer, span.SelectMany(a => new[] { a.From, a.Full, a.FullTo, a.To, a.G, a.End }
+            .Concat(Stations(Math.Min(a.G, a.End), Math.Max(a.G, a.End)))));
         foreach (var a in span)
             if (a.PavedLeft.Count > 0)
                 widening.AddGore(a.Ramp, c, a.PavedLeft.Min(p => p.S), a.PavedLeft.Max(p => p.S), a.Ramp.Width * 0.5);
@@ -925,9 +938,9 @@ public static class RampPlanner
         {
             double line = AddedEdgeLine(c), main = MainEdgeLine(c);
             if (first.Exit && s < first.Full) return main + (line - main) * Math.Clamp((s - first.From) / (first.Full - first.From), 0, 1);
-            if (!first.Exit && s < first.G) return Lerp(first.RampRightLine, line, (s - first.End) / (first.G - first.End));
+            if (!first.Exit && s < first.G) return Ease(s, first.G, line, first.End, first.RampRightLine, first.Slope);
             if (!last.Exit && s > last.FullTo) return main + (line - main) * Math.Clamp((last.To - s) / (last.To - last.FullTo), 0, 1);
-            if (last.Exit && s > last.G) return Lerp(line, last.RampRightLine, (s - last.G) / (last.End - last.G));
+            if (last.Exit && s > last.G) return Ease(s, last.G, line, last.End, last.RampRightLine, last.Slope);
             return line;
         }
 
@@ -1190,5 +1203,22 @@ public static class RampPlanner
     }
 
     private static double Lerp(double a, double b, double t) => a + (b - a) * Math.Clamp(double.IsFinite(t) ? t : 1, 0, 1);
+
+    /// <summary>
+    /// An offset at station <paramref name="s"/> on the way from (<paramref name="s0"/>, <paramref name="t0"/>), level with the
+    /// carriageway at G, to (<paramref name="s1"/>, <paramref name="t1"/>) where the ramp's ribbon starts, arriving with its
+    /// heading <paramref name="m1"/> (dt/ds): a cubic Hermite (#2480, the user: "the split gore outside doesn't follow the
+    /// turn path like the inside one does"). Its end slope is held within 3 times the chord's, so the line never swings back
+    /// toward the carriageway (Fritsch-Carlson).
+    /// </summary>
+    internal static double Ease(double s, double s0, double t0, double s1, double t1, double m1)
+    {
+        double l = s1 - s0;
+        if (Math.Abs(l) < 1e-9 || !double.IsFinite(m1)) return Lerp(t0, t1, Math.Abs(l) < 1e-9 ? 1 : (s - s0) / l);
+        double u = Math.Clamp((s - s0) / l, 0, 1), d = t1 - t0, m = m1 * l;   // m: dt/du at the end
+        m = d >= 0 ? Math.Clamp(m, 0, 3 * d) : Math.Clamp(m, 3 * d, 0);
+        double u2 = u * u, u3 = u2 * u;
+        return t0 + d * (3 * u2 - 2 * u3) + m * (u3 - u2);
+    }
     private static double Sq(double x) => x * x;
 }
