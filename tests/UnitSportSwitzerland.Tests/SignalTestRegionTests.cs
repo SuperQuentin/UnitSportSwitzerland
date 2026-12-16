@@ -753,7 +753,7 @@ public class SignalTestRegionTests(SignalTestRegionFixture region) : IClassFixtu
     public void Every_hatch_is_closed_and_at_least_1_5_by_20_m()
     {
         int hatches = 0;
-        // (the Ontario zone left out: a hatch by ON-J1's all-way stop has a stripe ending off its border, #2482's follow-up)
+        // (the Ontario zone left out until #2494: a hatch by ON-J1's all-way stop has a stripe ending off its border)
         foreach (var (path, tile) in region.Swiss())
         {
             var solid = tile.Paint.Where(p => p.Type == PaintType.WhiteSolid && p.Shape == PaintShape.Polyline).Select(p => Points(p.Vertices)).ToList();
