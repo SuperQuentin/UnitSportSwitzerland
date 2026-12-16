@@ -531,7 +531,8 @@ public static partial class TileRewriter
             CrossSectionPlanner.Plan(lines, overlay, netStats.Carriageways);
             // road heights against the ground (#119), before anything reads them
             RoadHeights.Apply(lines, field, heightStats, count: true);
-            BikePlanner.PlanLines(lines, field, netStats.Bikes);   // bike lanes (#120), before the junctions read the lines
+            // bike lanes (#120), before the junctions read the lines; by rule only where the profile says so (#2439)
+            BikePlanner.PlanLines(lines, field, netStats.Bikes, Plane.Rules(BlockFrame.Lines).BikesByRule);
             // roundabout rings rebuilt as arcs before anything is built from them (#122)
             var islands = new Dictionary<TileId, List<RoadAreaProp>>();
             var rings = new List<RoundaboutShaper.Ring>();   // tight ones laid whole by the junction planner (#854)

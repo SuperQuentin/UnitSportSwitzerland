@@ -152,6 +152,11 @@ public readonly record struct LaneWidths(double SlowM, double FastM, int FastFro
 /// <param name="Timing">The rules signal plans are timed under (#2231): ambers, all-reds, walks, the left arrows.</param>
 /// <param name="Street">What stands and grows beside a street (#2242): furniture, boulevards, crossrides.</param>
 /// <param name="Speech">The language of its street writing (#2367): Switzerland by its language regions, Ontario English.</param>
+/// <param name="BikesByRule">
+/// Whether the network stage gives roads bike lanes and paths by rule where the source maps none (#120: swissTLM3D records none,
+/// so Switzerland infers them); false lays them only where OSM tags one (<c>cycleway*</c>, <c>highway=cycleway</c>; #2439, the
+/// user's London playtest: Ontario is not bike-friendly by default).
+/// </param>
 public sealed record RulesProfile(
     RulesProfileId Id,
     string Name,
@@ -169,7 +174,8 @@ public sealed record RulesProfile(
     double StopBarSetbackM,
     SignalTiming Timing,
     StreetLook Street,
-    SpeechRule Speech)
+    SpeechRule Speech,
+    bool BikesByRule)
 {
     // ------------------------------------------------------------------ the table: one row per profile
 
@@ -194,7 +200,8 @@ public sealed record RulesProfile(
         StopBarSetbackM: 0.25,
         Timing: SignalTiming.Swiss,
         Street: StreetLook.Swiss,
-        Speech: SpeechRule.SwissRegions);
+        Speech: SpeechRule.SwissRegions,
+        BikesByRule: true);
 
     /// <summary>
     /// Ontario (#2183): the Highway Traffic Act's rules, MUTCDC and the Ontario Traffic Manual's devices,
@@ -231,7 +238,9 @@ public sealed record RulesProfile(
         // docs/notes/tools/ontario-street-sources.md (#2242)
         Street: StreetLook.Ontario,
         // street writing in English (French-language services are signs of government offices, not shop fronts)
-        Speech: SpeechRule.Everywhere(StreetLanguage.English));
+        Speech: SpeechRule.Everywhere(StreetLanguage.English),
+        // the user's London playtest (2026-12-16): no bike lane or path unless OSM tags one
+        BikesByRule: false);
 
     /// <summary>Every profile, indexed by its <see cref="Id"/>.</summary>
     public static IReadOnlyList<RulesProfile> All { get; } = [Switzerland, Ontario];

@@ -112,12 +112,19 @@ public static class CubeNetworkStage
         var controls = new ControlPlanner.Stats();   // #2231: the junction control decided, over every frame
         var look = new TileRewriter.StreetLookStats();   // #2242: the street look placed, over every frame
         var cycles = new int[7];                     // #2246: shared-arrow cycles, over every frame
+        var bikes = new double[5];                   // #2439: bike lane and path sides (km), lines left to OSM's tags, median streets
         Parallel.ForEach(driver.Frames, new ParallelOptions { MaxDegreeOfParallelism = framesParallel }, plan =>
         {
             var fs = Stopwatch.StartNew();
             var loop = new FrameTileLoop(plan, driver.LeafLevel, heights, raw, chunks, data, gantries, options, block, totals, lv95Ground);
             var stats = TileRewriter.Run(loop, options, _ => { });
             lock (controls) { controls.Add(stats.Network.Priority.Controls); look.Add(stats.Network.StreetLook); }
+            lock (bikes)
+            {
+                var b = stats.Network.Bikes;
+                bikes[0] += b.LaneSideKm; bikes[1] += b.TrackSideKm.Sum(); bikes[2] += b.UntaggedKm; bikes[3] += stats.Network.Explicit.Pieces;
+                bikes[4] += stats.Network.Explicit.Km;
+            }
             var lw = stats.Network.LayoutWrite;
             lock (cycles)
             {
@@ -154,6 +161,9 @@ public static class CubeNetworkStage
             Console.WriteLine($"      cycles (#2246): {cycles[0]:N0} junctions permissive only, {cycles[1]:N0} with protected turns ({cycles[2]:N0} dual-left arrows, "
                 + $"{cycles[3]:N0} advance arrows, {cycles[4]:N0} right arrows), {cycles[5]:N0} BRT junctions with {cycles[6]:N0} protected-only left heads");
         if (look.Streets > 0) Console.WriteLine("    " + look);
+        Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"    bikes (#120, #2439): lane sides {bikes[0]:F1} km, path sides {bikes[1]:F1} km; candidate lines left to OSM's tags {bikes[2]:F1} km; "
+            + $"explicit cross sections (#2113, merged dual carriageways) {bikes[3]:N0} pieces, {bikes[4]:F1} km"));
         return 0;
     }
 
