@@ -41,6 +41,7 @@ blocky, **off by default**), Ontario street furniture and lights (`OntarioFurnit
 | S16 | Parked cars on the real tiles | Audit gap 3: no tile on D: has S4's bays yet. Rebuild the street-life regions' tiles (RoadGen + `PARK`) and rerun the audit. |
 | S17 | Ground by settlement class ([#2388](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2388)) | Audit gap 4: grey paving spilling over village yards and slopes (verges, gravel, narrow or no footway instead), terrain mounds against facades on sloped streets. |
 | S18 | Night light pools ([#2389](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2389)) | Audit gap 5: one lamp floods a whole narrow lane; pools sized by street width, falling off at the walls, dark between lamps. |
+| S19 | Stepped ground floors on sloped streets ([#2418](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2418)) | Found by S15: a shop unit's door takes a stoop of up to 0.9 m from the floor lift's single level; on a 10% street the units beyond about 9 m of its median point stay bare. The ground floor follows the street in steps: FloorLift, the shop-unit planner, interiors, unit doors and fronts. |
 
 ## Decided without the user (Dec 13, the user may revise)
 

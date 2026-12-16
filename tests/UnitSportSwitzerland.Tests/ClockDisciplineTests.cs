@@ -74,6 +74,8 @@ public class ClockDisciplineTests
         ["src/Net/Swarm.cs"] = "plumbing: a load tool that measures frame times, so it wants the engine's own delta",
         ["src/Net/StatusFile.cs"] = "plumbing: Unix stamps a web page compares with its own clock",
         ["src/Net/LiveMapFile.cs"] = "plumbing: Unix stamps the live map page compares with its own clock",
+        ["src/Core/HeapKeeper.cs"] = "plumbing: the .NET allocation rate per real second decides when loading went quiet (#2334)",
+        ["src/Core/MemTrace.cs"] = "plumbing: the process's memory once a real second (#2334)",
         ["src/Core/SteeringWheel.Force.cs"] = "plumbing: force feedback goes to hardware on the wall clock",
         ["src/Items/RadioSpeaker.cs"] = "plumbing: the backoff before retrying a failed network stream, and where the CD should be playing now",
         ["src/Occasions/OccasionHunt.cs"] = "plumbing: a probe's wall-clock timeout on a tile load (#522)",

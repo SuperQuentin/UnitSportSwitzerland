@@ -148,6 +148,7 @@ public partial class Traffic
         var side = way?.Side(m.Route.Forward) ?? RideSide.Road;
         m.InLane = edge.Path is null ? side == RideSide.Road && way?.Segment is not null : way is { Bike: null };
         float follow = RideFollow(m, dir);
+        if (WhyAt is { } whyAt) LogRiderWhy(m, whyAt, target, follow, dir, dt);
         // standing behind one who waits (a red, a queue of cars): waiting too, not stuck
         if (follow < 0.5f && target > 0.5f) m.Holding = true;
         target = Mathf.Min(target, follow);
@@ -241,6 +242,27 @@ public partial class Traffic
     /// <summary>
     /// The speed a rider may still do behind the rider ahead on its line, and in the car lane behind the car ahead (+∞ with none).
     /// </summary>
+    /// <summary>(#2381, <c>TRAFFICWHY</c>) a rider standing 3 s near the point: its lights' limit, what it follows (a car's own reason).</summary>
+    private void LogRiderWhy(SlowMover m, (double E, double N) at, float lights, float follow, Vector3 dir, float dt)
+    {
+        m.StandFor = m.Speed < 0.3f ? m.StandFor + dt : 0f;
+        if (m.StandFor < 3f) { m.WhyLogged = false; return; }
+        if (m.WhyLogged || _whyLogged > 200) return;
+        var (e, n) = _origin.ToLv95(m.Head);
+        if (Math.Abs(e - at.E) > 120 || Math.Abs(n - at.N) > 120) return;
+        m.WhyLogged = true;
+        _whyLogged++;
+        var right = new Vector3(-dir.Z, 0f, dir.X);
+        var line = new System.Text.StringBuilder($"[why-rider] t {Core.GameClock.Now:F1} at {e:F0},{n:F0} inlane {m.InLane} lights {(lights > 1e5f ? "-" : lights.ToString("F1"))} follow {(follow > 1e5f ? "-" : follow.ToString("F1"))} path {m.Route.Edge.Path is not null}");
+        foreach (var c in _cars)
+        {
+            var d = c.Head - m.Head;
+            if (d.Length() > 12f) continue;
+            line.Append($" | car {c.Habit % 1000} along {d.Dot(dir):F1} across {d.Dot(right):F1} v {c.Speed:F1} by {c.LimitBy}");
+        }
+        GD.Print(line.ToString());
+    }
+
     private float RideFollow(SlowMover m, Vector3 dir)
     {
         float best = float.MaxValue;
