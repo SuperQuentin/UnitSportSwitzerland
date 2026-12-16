@@ -1069,7 +1069,14 @@ public partial class ClientWorld : Node3D, IOriginContainer
             new(Terrain.SpaceBandCheck.Requested, ToolAnchor.AtTarget, _ => new Terrain.SpaceBandCheck(chunks, origin)),
             // the ground gameplay asks, against the streamer's own answers, and its cost (#1532)
             // the real shooting ranges' layout, models and placement on the fixture's tiles (#2407)
-            new(ShootingRange.RangeCheck.Requested, ToolAnchor.AtTarget, _ => new ShootingRange.RangeCheck(Ground!, origin)),
+            new(ShootingRange.RangeCheck.Requested, ToolAnchor.AtTarget, _ =>
+            {
+                if (!ShootingRange.RangeRayCheck.Requested()) return new ShootingRange.RangeCheck(Ground!, origin);
+                FreeSpectator();
+                return new ShootingRange.RangeRayCheck(Ground!, origin, _spectator!,
+                    () => _earth != null ? EarthIdle : chunks.SettledNear(_spectator!.GlobalPosition, 2) && chunks.CompleteNear(_spectator.GlobalPosition, 2),
+                    p => _earth == null || _earth.IsReal(Terrain.Format.CubeKey.FromEcef(p, Terrain.Leaves.LeafFrames.LeafLevel)));
+            }),
             new(Terrain.WorldGroundCheck.Requested, ToolAnchor.AtTarget, _ => new Terrain.WorldGroundCheck(Ground!, chunks, _earth, origin)),
             // a GPX course drawn and run where it belongs, across origin shifts (#1429)
             new(Gpx.GpxCheck.Requested, ToolAnchor.AtTarget, _ => new Gpx.GpxCheck(Ground!, origin)),
