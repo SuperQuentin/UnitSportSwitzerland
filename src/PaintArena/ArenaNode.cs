@@ -177,6 +177,17 @@ public partial class ArenaNode : Node3D
             }
             body.AddChild(new CollisionShape3D { Shape = shape, Position = box.Center });
         }
+        // an invisible lid over the outer walls: a marmot that climbs a painted wall cannot hop over the arena's edge
+        var b = Layout.Bounds;
+        float top = b.Position.Y + b.Size.Y, lidH = 16f;
+        foreach (var (c, size) in new[]
+        {
+            (new Vector3(0, top + lidH / 2, b.Position.Z - 0.5f), new Vector3(b.Size.X + 4f, lidH, 1.2f)),
+            (new Vector3(0, top + lidH / 2, b.End.Z + 0.5f), new Vector3(b.Size.X + 4f, lidH, 1.2f)),
+            (new Vector3(b.Position.X - 0.5f, top + lidH / 2, 0), new Vector3(1.2f, lidH, b.Size.Z + 4f)),
+            (new Vector3(b.End.X + 0.5f, top + lidH / 2, 0), new Vector3(1.2f, lidH, b.Size.Z + 4f)),
+        })
+            body.AddChild(new CollisionShape3D { Name = "Lid", Shape = new BoxShape3D { Size = size }, Position = c });
         return body;
     }
 }

@@ -69,6 +69,9 @@ public partial class PaintArenaSandbox : Node3D
         _player.GlobalPosition = _arena.ToWorld(spawn.Position) + Vector3.Up * 0.3f;
         _player.Rotation = new Vector3(0, spawn.Yaw, 0);
         _player.DebugLaunch(_player.GlobalPosition, Vector3.Zero);
+        // the match: marker, dive, swim, climb, dummies, HUD (#2408); without the HUD for the paint-only pictures
+        PaintPlay.Attach(_player, _arena);
+        MouseCapture.Capture();
     }
 
     /// <summary>Splats of both teams: a scatter over the floor, and the corners the pictures look at.</summary>

@@ -25,6 +25,8 @@ src/Player/FootPlayer.cs  quick  --creativecheck --world flat
 src/Player/FootPlayer.Creative quick --creativecheck --world flat
 src/Player/CreativeCheck  quick  --creativecheck --world flat
 src/Core/ClientWorld.cs   quick  --creativecheck --world flat
+src/PaintArena/           quick  --paintcheck --world flat
+src/Player/FootPlayer.Paint quick --paintcheck --world flat
 # #1131: the first-run welcome over the title (name, figure, account)
 src/Ui/Welcome            quick  --welcomecheck
 src/Ui/CharacterPage      quick  --welcomecheck

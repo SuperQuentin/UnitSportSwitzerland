@@ -68,6 +68,8 @@ public partial class PlayerInput : Node
     public const string Boost = "boost";
     /// <summary>Guns, in an armed craft (plane, helicopter): <see cref="Combat.CombatManager"/>.</summary>
     public const string Fire = "fire";
+    /// <summary>The paint arena (#2408, only read inside it): reset the arena, and start or stop the 3 minute timer.</summary>
+    public const string PaintReset = "paint_reset", PaintTimer = "paint_timer";
     /// <summary>In a car: headlights on/off, raising or folding pop-ups (<see cref="Player.Car.Headlights"/>).</summary>
     public const string LightsToggle = "lights_toggle";
     /// <summary>In an open car: soft top down/up (<see cref="Player.Car.RoofOpen"/>); in one with hydraulics, bounce on/off (<see cref="Player.Car.Bouncing"/>).</summary>
@@ -778,6 +780,9 @@ public partial class PlayerInput : Node
         Bind(Teleport, Keys(Key.M));
         // mouse only: a pad has no button left that is free in a match
         Bind(Ping, Mouse(MouseButton.Middle));
+        // the paint arena's two dev keys (#2408), read only inside the arena: Backspace / Delete, the pad's D-pad up / right
+        Bind(PaintReset, Keys(Key.Backspace), Button(JoyButton.DpadUp));
+        Bind(PaintTimer, Keys(Key.Delete), Button(JoyButton.DpadRight));
         Bind(Menu, Keys(Key.Escape), Button(JoyButton.Start));
         // Both share a key with something that cannot happen at the same moment: T drops to the
         // fly camera except in a stopped car at a garage, and G / X gathers only as a HOLD, where
