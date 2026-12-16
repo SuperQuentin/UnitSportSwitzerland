@@ -385,9 +385,9 @@ public static class FurconStageModels
             var at = At((k + 0.5f) / n);
             var c = colours[k % 3];
             // three blocks stepping down and in: a pennant
-            s.Box(at + Vector3.Down * 0.05f, new Vector3(0.15f, 0.1f, 0.02f) * flat, c);
-            s.Box(at + Vector3.Down * 0.13f, new Vector3(0.1f, 0.07f, 0.02f) * flat, c);
-            s.Box(at + Vector3.Down * 0.19f, new Vector3(0.05f, 0.05f, 0.02f) * flat, c);
+            s.Box(at + Vector3.Down * 0.062f, new Vector3(0.15f, 0.1f, 0.02f) * flat, c);
+            s.Box(at + Vector3.Down * 0.142f, new Vector3(0.1f, 0.07f, 0.02f) * flat, c);
+            s.Box(at + Vector3.Down * 0.202f, new Vector3(0.05f, 0.05f, 0.02f) * flat, c);
         }
     }
 
