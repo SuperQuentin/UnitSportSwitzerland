@@ -4,7 +4,7 @@ using UnitSport.Terrain.Format;
 namespace UnitSport.Interiors;
 
 /// <summary>
-/// Where one of a building's front doors is, in tile-local metres (X east, Y altitude, Z south â€”
+/// Where one of a building's front doors is, in tile-local metres (X east, Y altitude, Z south —
 /// the frame the building triangles and the chunk node share). <see cref="Outward"/> is horizontal.
 /// </summary>
 public readonly record struct DoorSpot(int Index, Vector3 Position, Vector3 Outward, float Width, float Height)
@@ -113,7 +113,7 @@ public readonly record struct DoorSpot(int Index, Vector3 Position, Vector3 Outw
 /// <summary>
 /// A building's plan-view box and its door, derived from nothing but its wall triangles. The
 /// <c>.bldg</c> format carries no outline, no orientation and no entrance, so all three are
-/// reconstructed here â€” deterministically, because every client draws the door from this and
+/// reconstructed here — deterministically, because every client draws the door from this and
 /// the server checks entry requests against it.
 /// </summary>
 public sealed record Footprint(
@@ -144,7 +144,7 @@ public sealed record Footprint(
 
     /// <summary>
     /// Yaw of the interior frame: local +X maps to <see cref="AxisU"/>, local +Z to
-    /// <see cref="AxisV"/>, which is a proper rotation (X Ã— Y = Z) by construction.
+    /// <see cref="AxisV"/>, which is a proper rotation (X × Y = Z) by construction.
     /// </summary>
     public float Yaw => Mathf.Atan2(-AxisU.Y, AxisU.X);
 
@@ -194,7 +194,7 @@ public static class BuildingFootprint
     /// <summary>Rooms need somewhere to stand; a 1.5 m shed is still entered, as a 3 m box.</summary>
     public const float MinSide = 3.0f;
 
-    /// <summary>Beyond this the interior is clamped â€” a 300 m warehouse is one hall either way.</summary>
+    /// <summary>Beyond this the interior is clamped — a 300 m warehouse is one hall either way.</summary>
     public const float MaxSide = 120f;
 
     /// <summary>A landmark store's entrance (#501): the glass front, as wide as a trolley crowd.</summary>
@@ -312,7 +312,7 @@ public static class BuildingFootprint
     /// The door's height in a building whose ground floor has <paramref name="clear"/> metres of
     /// headroom: a barn's as tall as its hall allows, a garage's too up to its usual height, others
     /// as <see cref="DoorHeightFor(BuildingKind)"/>. What a door on a *wall* ends up as is this cut
-    /// down by <see cref="FitUnderEave"/> â€” every kind's, not just a barn's (#509) â€” and the
+    /// down by <see cref="FitUnderEave"/> — every kind's, not just a barn's (#509) — and the
     /// interior plan takes the height the footprint settled on (<see cref="DoorSpot.Height"/>), so
     /// the two openings are the same hole.
     /// </summary>
@@ -721,11 +721,11 @@ public static class BuildingFootprint
         // An industrial site's front wall is mostly bays, so they are placed before the generic
         // street-front rule and claim the budget first: a works with one pedestrian door and no way
         // to get a trailer inside is the thing this fixes. They go on the wall the MAIN door is on,
-        // which is the wall `SiteYards` lays the yard in front of (#516) â€” so the bays face their
+        // which is the wall `SiteYards` lays the yard in front of (#516) — so the bays face their
         // own fleet rather than the back hedge.
         var site = BuildingTypes.SiteFor(key.ToString(), b.Kind, box.Width, box.Depth, b.MaxY - b.MinY);
         // A showroom's front is glass, not a shutter. The building is GKLAS 1242 and so
-        // `BuildingKind.Garage`, whose main door defaults to a roll-up one â€” right for a workshop,
+        // `BuildingKind.Garage`, whose main door defaults to a roll-up one — right for a workshop,
         // wrong for the one site type whose front wall is meant to be looked through. Per door, as
         // #498 made possible.
         if (site == BuildingType.Dealership)
@@ -952,7 +952,7 @@ public static class BuildingFootprint
                     // not on stilts over a slope, not on the buried side of a hillside house, and
                     // not on a solid too low to take a door at all. An extra door is a fixed
                     // pedestrian size, so a wall with no room for one simply does not get one
-                    // (#509) â€” unlike the main door, which is cut down to fit.
+                    // (#509) — unlike the main door, which is cut down to fit.
                     if (ground < b.MinY - 0.6f || ground > b.MaxY - serviceH - 0.3f) continue;
                     if (box.Eave - baseY - DoorUnderEave < serviceH) continue;
                     var spot = new DoorSpot(index,
@@ -1075,7 +1075,12 @@ public static class BuildingFootprint
             if (Math.Abs(main.Normal.Dot(qp) - main.Offset) > 0.5f || new Vector2(q.Outward.X, q.Outward.Z).Dot(main.Normal) < 0.9f) continue;
             span = Math.Min(span, 2 * (Math.Abs(t.Dot(qp) - s) - q.Width / 2 - 0.3f));
         }
-        if (span < VenueFront.MinSpan) { StreetShops.Note(key, $"no front: {span:F1} m of wall round the door"); return fp; }
+        // an old town's narrow house (#2432): a slim bay each side of the door, or the door alone under its fascia on a wall of 3 m
+        float fit = VenueFront.Fit(span, d.Width);
+        if (fit > 0 && fit < VenueFront.GlazedSpan(d.Width) && main.S1 - main.S0 < NarrowWall) fit = 0f;
+        if (fit <= 0) { StreetShops.Note(key, $"no front: {span:F1} m of wall round the door"); return fp; }
+        if (fit < VenueFront.MinSpan) StreetShops.Note(key, $"a narrow front: {fit:F1} m round the door{(fit < VenueFront.GlazedSpan(d.Width) ? ", the door alone" : "")}");
+        span = fit;
         var place = StreetShops.PlaceAt(tile, at.X, at.Y);
         var kind = StreetShops.Assign(tile, index, [at], [key + "|0"])[0];
         if (StreetShops.HeldBy(tile, index).Count == 0)
@@ -1092,6 +1097,9 @@ public static class BuildingFootprint
     /// <summary>How far a unit's door slides along its wall off a door already there (#2386): steps, each side, and the step, m.</summary>
     private const int UnitSlides = 6;
     private const float UnitSlideStep = 0.6f;
+
+    /// <summary>The least wall a door-only front stands on, m (#2432): a narrow house's street front, about 3 m.</summary>
+    public const float NarrowWall = 3f;
 
     /// <summary>A unit's own street door (#1292): a shop door, man-sized.</summary>
     public const float UnitDoorWidth = 1.2f;
@@ -1167,7 +1175,8 @@ public static class BuildingFootprint
             // the glass from the settled sill (a landing may have raised it) up under the ground storey's ceiling
             float glassTop = UnitGlassTop(storeyH, b.FloorY - spot.Position.Y);
             bool glazed = glassTop >= DoorBudget.ServiceHeight + 0.3f;
-            spot = spot with { Span = glazed && span >= VenueFront.MinSpan ? span : 0f, FrontTop = glazed ? glassTop : 0f };
+            // a narrow unit's front (#2432): slim bays, or the door alone under its fascia
+            spot = spot with { Span = glazed ? VenueFront.Fit(span, w) : 0f, FrontTop = glazed ? glassTop : 0f };
             if (!DoorOnWall(b, spot)) { refused = "not on the wall"; return null; }
             if (placed.Any(q => TooClose(q, spot))) { refused = "too close to a door"; return null; }
             // --why: the units a step saved (#2418), which the stoop alone refused as "drop"
@@ -1188,6 +1197,31 @@ public static class BuildingFootprint
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             var units = InteriorGenerator.StreetUnits(fp, b, flats, dining.Count > 0);
             var refusals = new List<string>();
+            // --why (#2432): the run nearest a unit with none, on any side: how far it turns from the side, how far in, how much overlaps
+            string NearestRun(RectPlan u)
+            {
+                string best = "no run at all"; float bestScore = float.MaxValue;
+                foreach (var (fx, fz) in new[] { (0f, -1f), (1f, 0f), (0f, 1f), (-1f, 0f) })
+                {
+                    bool alongX = fz != 0;
+                    float mx = fx == 0 ? (u.X0 + u.X1) / 2 : fx > 0 ? u.X1 : u.X0;
+                    float mz = fz == 0 ? (u.Z0 + u.Z1) / 2 : fz > 0 ? u.Z1 : u.Z0;
+                    var p = fp.Center + fp.AxisU * mx + fp.AxisV * mz;
+                    var dir = fp.AxisU * fx + fp.AxisV * fz;
+                    var half = (alongX ? fp.AxisU : fp.AxisV) * ((alongX ? u.X1 - u.X0 : u.Z1 - u.Z0) / 2);
+                    foreach (var c in ranked)
+                    {
+                        float dot = c.Normal.Dot(dir), recess = c.Normal.Dot(p) - c.Offset;
+                        var t = new Vector2(-c.Normal.Y, c.Normal.X);
+                        float a0 = t.Dot(p - half), a1 = t.Dot(p + half);
+                        float over = Math.Min(Math.Max(a0, a1), c.S1) - Math.Max(Math.Min(a0, a1), c.S0);
+                        if (dot < 0.3f || over < 0.5f) continue;
+                        float score = (1 - dot) * 20f + Math.Abs(recess);
+                        if (score < bestScore) { bestScore = score; best = $"side {fx:F0},{fz:F0} {u.X1 - u.X0:F1}x{u.Z1 - u.Z0:F1}: run turned {MathF.Acos(Math.Min(1f, dot)) * 57.3f:F0} deg, {recess:F1} m in, {over:F1} m over"; }
+                    }
+                }
+                return best;
+            }
             var tally = new int[5];   // --why: runs off the unit's side, too short, roofed, no run left, every run refused the door
             Interlocked.Add(ref StreetUnitsTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
             foreach (var u in units)
@@ -1233,6 +1267,7 @@ public static class BuildingFootprint
                     if (done) break;
                 }
                 if (!done && StreetShops.Why != null) { tally[options.Count == 0 ? 3 : 4]++; if (options.Count > 0) refusals.Add(refused ?? "?"); }
+                if (!done && options.Count == 0 && StreetShops.Why != null) refusals.Add(NearestRun(u));
             }
             if (StreetShops.Why != null)
                 StreetShops.Note(fp.Key.ToString(), $"{units.Count} units planned, {extra.Count} unit doors placed (runs off side {tally[0]}, short {tally[1]}, roofed {tally[2]}; units with no run {tally[3]}, door refused {tally[4]}{(refusals.Count > 0 ? ": " + string.Join(", ", refusals) : "")})");
@@ -1271,7 +1306,7 @@ public static class BuildingFootprint
         }
 
         // every venue its own door, even where the building has the one: the planner puts the stair behind the main
-        // door, so the cafÃ© beside it gets a door of its own rather than a lobby in front of it (owner, #1292)
+        // door, so the café beside it gets a door of its own rather than a lobby in front of it (owner, #1292)
         foreach (int vi in dining)
         {
             var v = Venues.At(vi);

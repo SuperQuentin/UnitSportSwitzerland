@@ -129,7 +129,7 @@ public static class ShopFrontSurvey
             sb.AppendLine($"  doors off {offMs:F0} ms, on {onMs:F0} ms");
             foreach (var d in on.Where(ShopDress.Has))
             {
-                if (d.Venue > 0 || d.Span < VenueFront.MinSpan || d.FrontTop <= d.Height) { ok = false; sb.AppendLine($"  BAD front {d.Index}/{d.Slot}: venue {d.Venue} span {d.Span:F1} top {d.FrontTop:F2}"); }
+                if (d.Venue > 0 || d.Span < VenueFront.DoorOnlySpan(d.Width) - 1e-3f || d.FrontTop <= d.Height) { ok = false; sb.AppendLine($"  BAD front {d.Index}/{d.Slot}: venue {d.Venue} span {d.Span:F1} top {d.FrontTop:F2}"); }
             }
             // a street-level view of the densest run of fronts: across the street from the front with most others within 40 m,
             // looking along the street at it (for --shot with --origin at the tile's NW corner: x = E - MinE, z = MaxN - N)
