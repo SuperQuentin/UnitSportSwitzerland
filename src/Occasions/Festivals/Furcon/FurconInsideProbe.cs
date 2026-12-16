@@ -24,7 +24,8 @@ public partial class FurconInsideProbe : Node
         _ok &= condition;
     }
 
-    private sealed record Case(string Name, Landmark Row, float W, float D, float H);
+    /// <summary>A box, or with <see cref="Wings"/> an outline of several: each (x, z, width, depth, degrees) from the landmark's point.</summary>
+    private sealed record Case(string Name, Landmark Row, float W, float D, float H, (float X, float Z, float W, float D, float Turn)[]? Wings = null);
 
     private static readonly Case[] Cases =
     [
@@ -32,6 +33,11 @@ public partial class FurconInsideProbe : Node
         new("hotel-narrow", Landmarks.Con[0], 90, 20, 18),   // a long thin slab: a corridor of rooms
         new("hostel", Landmarks.Con[1], 32, 22, 12),         // 700 m2 on 4 storeys
         new("hostel-small", Landmarks.Con[1], 24, 18, 9),
+        new("hotel-L", Landmarks.Con[0], 60, 50, 21, [(0, 0, 60, 16, 0), (-22, 25, 16, 34, 0)]),
+        new("hotel-court", Landmarks.Con[0], 64, 56, 18, [(0, 0, 64, 14, 0), (-25, 21, 14, 28, 0), (25, 21, 14, 28, 0), (0, 42, 64, 14, 0)]),
+        new("hotel-bent", Landmarks.Con[0], 75, 40, 18, [(0, 0, 45, 15, 0), (33, 11, 34, 15, 35)]),
+        new("hostel-L", Landmarks.Con[1], 30, 34, 12, [(0, 0, 30, 10, 0), (-10, 17, 10, 24, 0)]),
+        new("hostel-bent", Landmarks.Con[1], 45, 28, 12, [(0, 0, 28, 12, 0), (20, 7, 22, 11, 30)]),
     ];
 
     public override void _Ready()
@@ -81,6 +87,9 @@ public partial class FurconInsideProbe : Node
         if (InteriorGenerator.Generate(tile, index, roads, terrain) is not { } l) { Check(false, $"{row.Name}: an interior was planned"); return; }
         var problems = InteriorValidator.Validate(l);
         Check(problems.Count == 0, $"{row.Name}: the plan validates{(problems.Count == 0 ? "" : ": " + string.Join("; ", problems.Take(8)))}");
+        Comfort(row.Name, l);
+        if (row.Type == BuildingType.ConHotel)
+            Check(ConPlaces.DiningSeats(l) >= 100 && ConPlaces.StageOf(l) != null && ConPlaces.DanceFloorOf(l) != null, $"{row.Name}: {ConPlaces.DiningSeats(l)} seats in the dining hall, a stage and a dance floor");
         foreach (var (fl, f) in l.Floors.Select((x, i) => (x, i)))
             Say(FormattableString.Invariant($"floor {f}: {fl.Rooms.Sum(r => r.FloorArea):F0} m2, ") + string.Join(", ", fl.Rooms.GroupBy(r => r.Type).Select(g => FormattableString.Invariant($"{g.Key} x{g.Count()} {g.Sum(r => r.FloorArea):F0} m2"))));
         Say("places: " + string.Join(" ", ConPlaces.Of(l).Select(s => s.Place)));
@@ -101,11 +110,60 @@ public partial class FurconInsideProbe : Node
         return InteriorGenerator.Generate(tile, 0, null, null);
     }
 
+    /// <summary>One building of several boxes, some turned: an L, a courtyard, a bent block.</summary>
+    private static Building Shaped(Vector2 at, Case c)
+    {
+        var tris = new List<float>();
+        foreach (var w in c.Wings!)
+        {
+            var t = BowlingBox(0, 0, w.W, w.D, c.H).Triangles;
+            float cos = MathF.Cos(Mathf.DegToRad(w.Turn)), sin = MathF.Sin(Mathf.DegToRad(w.Turn));
+            for (int i = 0; i < t.Length; i += 3)
+                tris.AddRange([at.X + w.X + t[i] * cos - t[i + 2] * sin, t[i + 1], at.Y + w.Z + t[i] * sin + t[i + 2] * cos]);
+        }
+        return new Building { Kind = BowlingBox(0, 0, 1, 1, 1).Kind, MinY = 0, MaxY = c.H, Triangles = tris.ToArray() };
+    }
+
+    /// <summary>
+    /// What makes the place comfortable, read off the finished plan: a bedroom has one door and it is on a corridor, two in fursuits pass in the
+    /// corridors, the public doors and on the stairs, and a dealers' desk has its seller's room behind it and people's before it.
+    /// </summary>
+    private void Comfort(string what, InteriorLayout l)
+    {
+        var wrong = new List<string>();
+        for (int f = 0; f < l.Floors.Count; f++)
+        {
+            var rooms = l.Floors[f].Rooms;
+            foreach (var r in rooms)
+            {
+                var ways = r.Openings.Where(o => o.Kind is OpeningKind.Door or OpeningKind.Arch or OpeningKind.Entry).ToList();
+                if (r.Type is RoomType.Bedroom or RoomType.Dorm && !(ways.Count == 1 && ways[0].Other >= 0 && rooms[ways[0].Other].Type == RoomType.Corridor)) wrong.Add($"floor {f}: a {r.Type} with {ways.Count} ways, not one off a corridor");
+                if (r.Type is RoomType.Corridor && Math.Min(r.Width, r.Depth) < 2.39f) wrong.Add(FormattableString.Invariant($"floor {f}: a corridor {r.Width:F2} x {r.Depth:F2} m"));
+                if (r.Type is RoomType.Lobby or RoomType.ConDining or RoomType.Ballroom or RoomType.ConBar or RoomType.DealersHall or RoomType.FurLounge or RoomType.Conference or RoomType.Corridor or RoomType.Stairwell)
+                    foreach (var o in ways.Where(o => o.Other >= 0 && o.Width < 1.79f && rooms[o.Other].Type is RoomType.Corridor && r.Type != RoomType.Corridor)) wrong.Add(FormattableString.Invariant($"floor {f}: a {o.Width:F2} m way into the {r.Type}"));
+                if (r.Type is RoomType.ConDining or RoomType.Conference or RoomType.Dorm && !l.Furniture.Any(p => p.Floor == f && r.Holds(p.X, p.Z))) wrong.Add($"floor {f}: an empty {r.Type}");
+                if (r.Type != RoomType.DealersHall) continue;
+                var here = l.Furniture.Where(p => p.Floor == f && r.Holds(p.X, p.Z)).ToList();
+                foreach (var d in here.Where(p => p.Type is FurnitureType.ConDesk or FurnitureType.Table))
+                {
+                    var face = new Vector2(MathF.Sin(d.Turns * MathF.PI / 2), MathF.Cos(d.Turns * MathF.PI / 2));
+                    foreach (float away in new[] { -0.95f, 1.4f, 1.9f })   // the seller; the customer, and one passing
+                    {
+                        var q = new Vector2(d.X, d.Z) + face * (away + Math.Sign(away) * d.D / 2);
+                        if (!r.Holds(q.X, q.Y) || here.Any(p => p != d && Math.Abs(p.X - q.X) < (p.Turns % 2 == 0 ? p.W : p.D) / 2 && Math.Abs(p.Z - q.Y) < (p.Turns % 2 == 0 ? p.D : p.W) / 2)) wrong.Add(FormattableString.Invariant($"a den desk at {d.X:F1}, {d.Z:F1} has something {away:F1} m from it"));
+                    }
+                }
+            }
+            foreach (var fl in l.Floors[f].AllFlights().Where(fl => fl.X1 - fl.X0 < 1.79f)) wrong.Add(FormattableString.Invariant($"floor {f}: a flight {fl.X1 - fl.X0:F2} m wide"));
+        }
+        Check(wrong.Count == 0, $"{what}: one door a bedroom, room to pass, room at the desks{(wrong.Count == 0 ? "" : ": " + string.Join("; ", wrong.Take(6)))}");
+    }
+
     private void Plan(Case c)
     {
         var id = c.Row.Tile;
         var at = Landmarks.LocalPoint(id, c.Row);
-        var tile = new BuildingTile { Id = id, Buildings = new List<Building> { BowlingBox(at.X, at.Y, c.W, c.D, c.H) } };
+        var tile = new BuildingTile { Id = id, Buildings = new List<Building> { c.Wings == null ? BowlingBox(at.X, at.Y, c.W, c.D, c.H) : Shaped(at, c) } };
         string what = $"{c.Name} ({c.W}x{c.D} m, {c.H} m)";
         var map = BuildingTypes.For(tile);
         Check(map.TypeOf(0) == c.Row.Type, $"{what}: the box on {c.Row.Name}'s point is a {c.Row.Type} ({map.TypeOf(0)})");
@@ -120,6 +178,7 @@ public partial class FurconInsideProbe : Node
         var problems = InteriorValidator.Validate(l);
         Check(problems.Count == 0, $"{what}: the plan validates{(problems.Count == 0 ? "" : ": " + string.Join("; ", problems.Take(8)))}");
         Write(c.Name, l);
+        Comfort(what, l);
         if (problems.Count > 0)
             foreach (var fl in l.Floors[0].AllFlights())
                 GD.Print($"[furconinside]      flight {fl.Area().X0:F2},{fl.Area().Z0:F2}..{fl.Area().X1:F2},{fl.Area().Z1:F2}; rooms " + string.Join(" | ", l.Floors[0].Rooms.Take(3).Select(r => $"{r.Type} {r.X0:F2},{r.Z0:F2}..{r.X1:F2},{r.Z1:F2}")) + $" building {l.Width:F1}x{l.Depth:F1}");
@@ -145,7 +204,7 @@ public partial class FurconInsideProbe : Node
             if (big)
             {
                 int seats = ConPlaces.DiningSeats(l);
-                Check(seats >= 100, $"{what}: about 120 seats in the dining hall ({seats})");
+                Check(seats >= 70, $"{what}: seats in the dining hall ({seats}; the real one is held to 100 by --real)");
                 Check(Count(RoomType.Ballroom) == 1, $"{what}: a ballroom ({Area(RoomType.Ballroom):F0} m2)");
                 var stage = l.Furniture.FirstOrDefault(f => f.Type == FurnitureType.Stage);
                 Check(stage != null && stage.H >= 0.4f, $"{what}: a raised main stage ({stage?.W:F1}x{stage?.D:F1}x{stage?.H:F1})");
@@ -154,8 +213,8 @@ public partial class FurconInsideProbe : Node
                 Check(l.Furniture.Count(f => f.Type == FurnitureType.BarStool) >= 3, $"{what}: bar stools");
                 Check(Count(RoomType.FurLounge) >= 1, $"{what}: a lounge ({Count(RoomType.FurLounge)})");
                 Check(Count(RoomType.DealersHall) == 1, $"{what}: a dealers' hall ({Area(RoomType.DealersHall):F0} m2)");
-                Check(spots.Count(s => s.Place.StartsWith(FurconPlace.StallPrefix)) == FurconPlace.Stalls, $"{what}: eight stall spots ({spots.Count(s => s.Place.StartsWith(FurconPlace.StallPrefix))})");
-                Check(spots.Count(s => s.Place.StartsWith(FurconPlace.TablePrefix)) == FurconPlace.Tables, $"{what}: eight player table spots ({spots.Count(s => s.Place.StartsWith(FurconPlace.TablePrefix))})");
+                Check(spots.Count(s => s.Place.StartsWith(FurconPlace.StallPrefix)) >= DenGoods.Stalls.Length, $"{what}: a desk for every dealer ({spots.Count(s => s.Place.StartsWith(FurconPlace.StallPrefix))})");
+                Check(spots.Count(s => s.Place.StartsWith(FurconPlace.TablePrefix)) >= 4, $"{what}: player tables ({spots.Count(s => s.Place.StartsWith(FurconPlace.TablePrefix))})");
                 foreach (string p in new[] { FurconPlace.HotelLobby, FurconPlace.Dining, FurconPlace.Ballroom, FurconPlace.LoungeHotel, FurconPlace.DealersHall, FurconPlace.Bar })
                     Check(spots.Any(s => s.Place == p), $"{what}: place {p}");
                 Check(Count(RoomType.Bedroom) >= 8, $"{what}: guest rooms ({Count(RoomType.Bedroom)})");
@@ -165,6 +224,7 @@ public partial class FurconInsideProbe : Node
         {
             bool big = c.Name == "hostel";
             Check(Count(RoomType.Dorm) >= 2, $"{what}: dorm rooms ({Count(RoomType.Dorm)})");
+            Check(Count(RoomType.ConDining) == 1 && Count(RoomType.Conference) == 1 || !big, $"{what}: a canteen ({Area(RoomType.ConDining):F0} m2) and a conference room ({Area(RoomType.Conference):F0} m2)");
             Check(Count(RoomType.FurLounge) >= 1 && spots.Any(s => s.Place == FurconPlace.HostelCommon), $"{what}: a common room that is a place");
             var bunkRooms = rooms.Where(x => x.Room.Type == RoomType.Dorm).Select(x => l.Furniture.Count(f => f.Floor == x.Floor && f.Type == FurnitureType.BunkBed && x.Room.Holds(f.X, f.Z))).ToList();
             Check(bunkRooms.All(b => b >= 1) || !big, $"{what}: every dorm has bunks ({string.Join(",", bunkRooms)})");

@@ -812,11 +812,11 @@ public static partial class InteriorGenerator
     /// two turned either way, a long one for six where the pitch has room, each a hand off the grid.
     /// </summary>
     private static void Tables(InteriorLayout l, int f, RoomPlan r, List<RectPlan> placed, List<RectPlan> blocked,
-        float w, float d, float pitchX, float pitchZ, FurnitureType type = FurnitureType.TableSet, float h = 0.76f)
+        float w, float d, float pitchX, float pitchZ, FurnitureType type = FurnitureType.TableSet, float h = 0.76f, bool plain = false)
     {
         const float margin = 0.5f;
         var variants = new List<(float W, float D, int Turns)> { (w, d, 0) };
-        if (type == FurnitureType.TableSet)
+        if (type == FurnitureType.TableSet && !plain)
         {
             if (w >= 1.6f)
             {

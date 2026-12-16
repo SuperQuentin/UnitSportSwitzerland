@@ -195,11 +195,13 @@ public static partial class InteriorGenerator
         // the building's real outline (#1290) as its roof on a grid, null when it is its box
         var outline = FollowOutlines ? OutlineOf(fp, b) : null;
         bool onCore = false;
-        // the furry convention's hotel and hostel (#2342): the cored plan with their room recipe
-        var con = ConRecipe.For(type);
+        // the furry convention's hotel and hostel (#2342): a lodging, or one hall, never the cored plan
+        bool con = IsCon(type), lodged = con && TryLodging(layout, fp, b, n);
+        planned |= lodged;
+        single |= con;
         if (!planned)
         {
-            int below = single || con != null ? 0 : Cellars(layout.Key, b.Kind, n);
+            int below = single ? 0 : Cellars(layout.Key, b.Kind, n);
             void Single()
             {
                 layout.Below = 0;
@@ -208,24 +210,24 @@ public static partial class InteriorGenerator
             }
             // a shaped building is planned on its biggest rectangle behind the door, then grown out
             // to its outline (#1290)
-            onCore = core && outline != null && (single
+            onCore = core && outline != null && !con && (single
                 ? TryOnCore(layout, fp, b, () => { Single(); return true; })
-                : TryOnCore(layout, fp, b, () => TryCored(layout, fp, b.Kind, n, below, bank, rng, con)
-                                                 || below > 0 && TryCored(layout, fp, b.Kind, n, 0, bank, rng, con)));
-            if (!onCore && (single || !TryCored(layout, fp, b.Kind, n, below, bank, rng, con)
-                && (below == 0 || !TryCored(layout, fp, b.Kind, n, 0, bank, rng, con))))
+                : TryOnCore(layout, fp, b, () => TryCored(layout, fp, b.Kind, n, below, bank, rng)
+                                                 || below > 0 && TryCored(layout, fp, b.Kind, n, 0, bank, rng)));
+            if (!onCore && (single || !TryCored(layout, fp, b.Kind, n, below, bank, rng)
+                && (below == 0 || !TryCored(layout, fp, b.Kind, n, 0, bank, rng))))
                 Single();
         }
 
         // a doorway for every other facade door (#498), before the furniture, which keeps clear
         // of every opening by itself (Clearance)
-        if (fp.Extra.Count > 0 && !flatsPlanned && !onCore && !winged) Entrances(layout, fp);
+        if (fp.Extra.Count > 0 && !flatsPlanned && !onCore && !winged && !lodged) Entrances(layout, fp);
 
         DiningUnits(layout, fp, dining);
 
         // every room out to the facade, or cut by it (#1290): after the dining venues carve their rooms
         // (a carved room keeps a rectangle), before the furniture stands in them
-        if (outline != null)
+        if (outline != null && !con)
         {
             // a shop's or a venue's own door is never locked by the fit (#1292)
             UnitDoors = fp.Doors.Where(d => d.Unit).Select(d => new DoorKey(fp.Key, d.Slot).ToString()).ToHashSet();
@@ -549,7 +551,7 @@ public static partial class InteriorGenerator
 
     private sealed record Item(RoomType Type, float Weight);
 
-    private static bool TryCored(InteriorLayout l, Footprint fp, BuildingKind kind, int above, int below, bool bank, Random rng, ConRecipe? con = null)
+    private static bool TryCored(InteriorLayout l, Footprint fp, BuildingKind kind, int above, int below, bool bank, Random rng)
     {
         float W = l.Width, D = l.Depth, h = l.StoreyHeight;
         float hw = W / 2, hd = D / 2;
@@ -573,7 +575,7 @@ public static partial class InteriorGenerator
         }
 
         l.Below = below;
-        float walk = con?.Walk ?? WalkWidth;
+        float walk = WalkWidth;
         float coreW = floors > 1 ? 2 * LaneWidth + walk : 2.2f;
         if (W < coreW + 1.0f) return false;
 
@@ -608,7 +610,7 @@ public static partial class InteriorGenerator
             var core = new RoomPlan
             {
                 X0 = c0, Z0 = -hd, X1 = c1, Z1 = hd,
-                Type = level == 0 ? (con == null && (apartment || kind is BuildingKind.Commercial or BuildingKind.Civic) ? RoomType.Lobby : RoomType.Hall)
+                Type = level == 0 ? (apartment || kind is BuildingKind.Commercial or BuildingKind.Civic ? RoomType.Lobby : RoomType.Hall)
                     : RoomType.Landing,
             };
             floor.Rooms.Add(core);
@@ -651,10 +653,9 @@ public static partial class InteriorGenerator
             if (sides.Count == 0) return false;
             float sideArea = sides.Sum(s => (s.X1 - s.X0) * (s.Z1 - s.Z0));
 
-            if (residential || level < 0 || bank && level == 0 || con != null)
+            if (residential || level < 0 || bank && level == 0)
             {
-                var program = con != null ? con.Program(level, above, sideArea, rng)
-                    : level < 0 ? CellarProgram(apartment, sideArea, rng)
+                var program = level < 0 ? CellarProgram(apartment, sideArea, rng)
                     : bank ? BankProgram(sideArea)
                     : HouseProgram(level, above, sideArea, rng);
                 // hand each side a share of the program by area, biggest rooms first
@@ -720,8 +721,8 @@ public static partial class InteriorGenerator
     /// <summary>Where a room sits along a side, street end (low) to back (high): the treemap fills in this order.</summary>
     private static int Depth(RoomType t) => t switch
     {
-        RoomType.Laundry or RoomType.Cellar or RoomType.BankHall or RoomType.Lobby or RoomType.ConBar => -1,
-        RoomType.Shelter or RoomType.Vault or RoomType.Carnotzet or RoomType.Ballroom or RoomType.DealersHall => 1,
+        RoomType.Laundry or RoomType.Cellar or RoomType.BankHall or RoomType.Lobby => -1,
+        RoomType.Shelter or RoomType.Vault or RoomType.Carnotzet => 1,
         _ => 0,
     };
 
@@ -1489,7 +1490,7 @@ public static partial class InteriorGenerator
                 // floor (#501) is room 0 and holds no stair, so it is not one: the strip the core
                 // keeps clear just inside the door would have blocked its whole front bay.
                 // a site office's rooms (#822) are containers side by side, none of them a core
-                bool isCore = ri == 0 && floor.Rooms.Count > 1 && !LaysItselfOut(r.Type) && !apt
+                bool isCore = ri == 0 && floor.Rooms.Count > 1 && !LaysItselfOut(r.Type) && !apt && !IsCon(l.Type)
                     && l.Kind != BuildingKind.UnderConstruction;
                 // a block of flats has a stair in every stairwell (#557): each flight and a landing's
                 // depth at both ends of it stays clear, wherever it stands
@@ -1519,7 +1520,7 @@ public static partial class InteriorGenerator
                 if (PlaceToiletPieces(l, f, r, placed)) continue;
 
                 // the furry convention's rooms (#2342) are furnished by their recipe
-                if (IsCon(l.Type) && ConFurnish(l, f, ri, r, placed, blocked, rng)) continue;
+                if (IsCon(l.Type) && ConFurnish(l, f, r, placed, blocked, rng)) continue;
 
                 // a site hall or a shop floor is aisles or rows, not pieces scattered round its
                 // walls (#497, #501)

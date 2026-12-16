@@ -138,16 +138,23 @@ All under `src/Occasions/Festivals/Furcon/` unless named; the first four files a
 
 The hotel and hostel plans, the lounges' fans and suit heat, the dining hall's meals and the bar. Files under `src/Interiors/` unless named.
 
-- **Recipe**: `InteriorGenerator.Con.cs`. `ConRecipe` (a `ConHotel` or `ConHostel` type, in `ConRules = 1` so stored plans regenerate: `GroupPrint`) feeds
-  `TryCored` (the stair core, widened to a 2.4 m walkway, and the treemap of the rooms either side) the programme of each floor, the weights
-  being target m2: hotel ground floor lobby 60, dining 150 (about 120 seats, `ConPlaces.DiningSeats`), ballroom 250, bar 50, lounge 40, dealers' hall 120,
-  kitchen, office, WC; upper floors guest rooms (at most 22 a floor, so bigger rooms and suites than the real 26 m2) and a second lounge on the first.
-  Hostel ground floor common room 60 (a lounge), kitchen, office, WC; upper floors dorms of 21 to 52 m2 (2 to 10 bunks at 5.2 m2 each).
-  A footprint larger than the programme scales every room up (the treemap fills): the hotel's ballroom is ~500 m2 on a 1600 m2 slab, the real one will
-  vary. `RoomType` gained `ConDining, Ballroom, ConBar, DealersHall, FurLounge, Dorm`, `FurnitureType` gained `StandingFan, ConDesk` (appended).
+- **Layout** (`ConRules = 2`, so stored plans regenerate: `GroupPrint`): `LodgingRules.cs` (plain C#, `LodgingRulesTests`) plans the whole building in one frame
+  from `PlanOutline.Wings`; `InteriorGenerator.Lodging.cs` turns that into rooms, flights, toilets, street doorways and windows. Never the cored plan or its
+  treemap, which put bedrooms behind bedrooms. Each wing is a 2.4 m corridor along its long axis with a row of rooms each side (one side under 10.4 m wide: two
+  rows would be under 4 m deep; a wing under 5.2 m is left out); the wings' corridors meet through 2.4 m passages **on every floor**, so a small wing needs no stair
+  (a wing from 24 m long has one). A bedroom or dorm has one door, onto the corridor, and a window; a stretch with no facade is a store.
+  Widths: public doors, flights and landings 1.8 m, arches 2.0 m, bedroom doors 1.0 m, risers at most 0.18 m.
+  `Build` tries each side for a narrow wing's corridor and each wing end for the big room, and keeps the cheapest layout.
+  Hotel ground floor: lobby 60 m2 behind the main door, ballroom 250 across a wing's end (two storeys high from three floors up), dining 150 with the kitchen
+  beside it through a hatch, den, conference 48, bar 48, lounge 42, washrooms. Hostel: lobby, canteen 90 (`ConDining`) and kitchen with the hatch, common room 60,
+  conference, washrooms, no dorm there. Too small: conference, bar, lounge, den go in that order (`DropOrder`), never the lobby, dining room, washrooms or stair;
+  then the biggest wing alone, the box, and last one hall.
+  The rooms stay rectangles (no `FitOutline`): the real hotel's facades stand about 30 degrees off its box, so its wings cover 66 % of the outline, the hostel's 81 %;
+  the rest is not used. Turning the frame gains nothing (tried every 3 degrees), `Pieces` would add only slivers of 4 to 5 m.
 - **Furnishing** (`ConFurnish`): lobby con desk + sofa; dining hall counter + `Tables` of table sets; ballroom raised `Stage` (0.5 m) on a wall with a
-  blocked 4 m apron before it, dance floor, DJ booth, speakers, benches; bar counter + stools + high tables; dealers' hall 8 `ConDesk` stalls round the walls
-  and 8 `Table`s (the player tables) in the middle; lounge sofas, benches, two standing fans, a hand dryer 1.05 m up, rug, armchairs; dorms bunks and a wardrobe.
+  blocked 4 m apron before it, dance floor, DJ booth, speakers, benches; bar counter + stools + high tables; dealers' hall by `LodgeDen`
+  (5 `ConDesk`s then up to 8 `Table`s: a 2.6 m module, 1.0 m behind the desk for the seller, 2.6 m between facing rows, 2.0 m before a single one, 1.5 m off a door;
+  what does not fit is not placed, so there is no `stall-6` and a small den has fewer `table-N`); lounge sofas, benches, two standing fans, a hand dryer 1.05 m up, rug, armchairs; dorms bunks and a wardrobe.
   New pieces in `InteriorMeshBuilder.Con.cs`; `[Showcase("Furcon")]` for the fan (with its blades), pumpkin and cobweb in `FurconModels`.
 - **Places** (`ConPlaces.Of(layout)`, `FurconInteriors`): a pure reading of a plan gives `hotel-lobby, dining, ballroom, stage` (3 m before the stage),
   `bar` (1 m before the counter), `lounge-hotel, dealers-hall, stall-1..8, table-1..8, hostel-common`. `InteriorManager` calls `FurconInteriors.Planned`
@@ -169,7 +176,8 @@ The hotel and hostel plans, the lounges' fans and suit heat, the dining hall's m
   free, one per 20 min, only in a bar window, within 2.2 m of the counter); the cocktails go through `AlcoholService.ServeDrink`. Client: E at the counter orders the drink
   picked, Use steps the pick; `FurconService.AskDrink` is an `AnyPeer` RPC and the answer a `TellText`. Both `TellHeat`, `TellMeal`, `TellText` and `AskDrinkRpc`
   are on the phase 1 protocol (106); no bump yet.
-- **Checks**: `--furconinside --systems ui` (the boxes: rooms, seats, stage, 16 spots, fans, dorms, validator, mesh; SVG plans in `test_output/furconinside/`),
+- **Checks**: `--furconinside --systems ui` (boxes, an L, a courtyard and bent outlines: rooms, widths, den spacing, seats, stage, spots, fans, dorms, validator, mesh; SVG plans in `test_output/furconinside/`;
+  `--real --chunks <tiles> [--plans name]`: the two real buildings, their wings, doors and storeys, one SVG a floor in `test_output/furcon/interiors/`),
   `--furconcheck` (the insides section: places, heat, fan, stamp, meal, bar on synthetic plans through `FurconInteriors.Override`), `tools/furconnetcheck.sh`
   (net: `TellHeat` per tenth, the bar's refusal as a toast), `FurconInsideTests` (tier 0).
 - **Gaps**: the hostel's terrace stairs and door (phase 3 needs a door spot in the footprint code); the stage's apron is clear but has no stage lights;

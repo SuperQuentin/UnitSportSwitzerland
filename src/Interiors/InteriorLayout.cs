@@ -50,6 +50,8 @@ public enum RoomType
     // #2342: the furry convention's hotel and hostel (InteriorGenerator.Con): the dining hall (fondue tables), the ballroom with its main stage,
     // the bar, the dealers' hall, a fursuit lounge (fans, benches), a hostel's dorm of bunks
     ConDining, Ballroom, ConBar, DealersHall, FurLounge, Dorm,
+    // #2342: the two buildings' conference room (InteriorGenerator.Lodging)
+    Conference,
 }
 
 /// <summary>

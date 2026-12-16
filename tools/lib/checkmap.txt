@@ -1391,6 +1391,8 @@ src/Occasions/Festivals/FestivalPage quick  --furconcheck --festival test --date
 # #2342 phase 2: the convention's insides: the hotel and hostel planned in boxes (rooms, seats, stage, stalls, fans, dorms), the heat over the wire
 src/Occasions/Festivals/Furcon/ quick  --furconinside --systems ui
 src/Interiors/InteriorGenerator.Con quick  --furconinside --systems ui
+src/Interiors/InteriorGenerator.Lodging quick  --furconinside --systems ui
+src/Interiors/LodgingRules quick  --furconinside --systems ui
 src/Interiors/InteriorMeshBuilder.Con quick  --furconinside --systems ui
 src/Interiors/InteriorNode.Con quick  --furconinside --systems ui
 src/Occasions/Festivals/Furcon/ quick  --furconoutside --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure

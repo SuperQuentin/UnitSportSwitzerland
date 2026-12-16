@@ -85,6 +85,9 @@ public static class LodgingRules
     /// <summary>What a footprint too small gives up, first to last.</summary>
     public static readonly LodgeUse[] DropOrder = [LodgeUse.Conference, LodgeUse.Bar, LodgeUse.Lounge, LodgeUse.Den, LodgeUse.Ballroom];
 
+    /// <summary>How many people the ground floor's washrooms are for.</summary>
+    public static int People(bool hostel) => hostel ? 60 : 120;
+
     public static bool Circulation(LodgeUse u) => u is LodgeUse.Corridor or LodgeUse.Passage or LodgeUse.Lobby or LodgeUse.Stair;
 
     /// <summary>The rooms anyone walks into: their doors are <see cref="Public"/> wide, and a street door may open into one.</summary>
@@ -559,7 +562,7 @@ public static class LodgingRules
                     if (use == LodgeUse.Washroom)
                     {
                         // two sexes and an accessible one where they fit, else the smaller set
-                        int people = f > 0 ? ToiletSizing.SharedFrom : hostel ? 60 : 120;
+                        int people = f > 0 ? ToiletSizing.SharedFrom : People(hostel);
                         var set = ToiletSizing.Choose(g.Len, depth, people);
                         if (set.Set is not (ToiletSet.Gendered or ToiletSet.Shared)) continue;
                         len = set.Length;

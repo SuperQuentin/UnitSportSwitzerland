@@ -4,11 +4,8 @@ namespace UnitSport.Interiors;
 
 /// <summary>
 /// The furry convention's hotel and hostel (#2342, <c>docs/notes/occasions/festival-furcon.md</c> "Insides (phase 2)"): the rooms the
-/// convention needs, planned inside the real solids by the cored plan (<see cref="TryCored"/>: a stair-and-corridor core and the
-/// rooms either side) from a recipe table, <see cref="ConRecipe"/>. Generated, not drawn: the recipe says which rooms, how big (the
-/// public numbers of the phase 0 note: a dining room of 120 seats, a ballroom of about 250 m2, a lobby of 60 m2, a bar of 50 m2, two lounges
-/// of 40 m2, a dealers' hall of 120 m2; a hostel's common room of 60 m2 and its dorms of 2 to 10 bunks), on which floor, and the treemap
-/// of the cored plan sizes them to the side strips (a footprint too small scales every room down; the validator is the judge).
+/// convention needs, planned inside the real solids as a lodging (<see cref="TryLodging"/>, <see cref="LodgingRules"/>): which rooms, how big and how
+/// wide the ways between them are is there. This file furnishes them.
 /// <para>
 /// Their furniture comes from the existing kit (tables with chairs, the bar and its stools, the stage and the DJ booth, sofas, benches,
 /// bunks) and two new pieces, the con desk and the lounge's standing fan (<see cref="InteriorMeshBuilder"/>'s <c>ConPiece</c>). The fans'
@@ -19,107 +16,25 @@ namespace UnitSport.Interiors;
 public static partial class InteriorGenerator
 {
     /// <summary>Bumped when these rules change, so stored plans of the convention's buildings are planned again.</summary>
-    public const int ConRules = 1;
-
-    /// <summary>The recipe's numbers, m2 (public: the probe and the note read them).</summary>
-    public static class ConSizes
-    {
-        public const float Lobby = 60, Dining = 150, Ballroom = 250, Bar = 50, Lounge = 40, Dealers = 120, Kitchen = 40, Office = 20, Wc = 14;
-        public const float GuestRoom = 26, HostelCommon = 60, HostelKitchen = 25, Dorm = 26;
-        /// <summary>The dealers' hall's stalls and rentable tables (FurconPlace.Stalls / Tables).</summary>
-        public const int Stalls = 8, Tables = 8;
-        /// <summary>The seats the dining hall aims for (the tables placed are what the room holds).</summary>
-        public const int DiningSeats = 120;
-    }
+    public const int ConRules = 2;
 
     /// <summary>Whether a building type is one of the convention's.</summary>
     public static bool IsCon(BuildingType t) => t is BuildingType.ConHotel or BuildingType.ConHostel;
 
-    /// <summary>
-    /// The rooms of a convention building floor by floor: <see cref="Program"/> is what <see cref="TryCored"/> hands its side strips, the
-    /// items' weights being the rooms' target areas in m2.
-    /// </summary>
-    private sealed class ConRecipe
-    {
-        public BuildingType Type { get; private init; }
-
-        /// <summary>The walkway of the core (m): wider than a house's, a hotel's corridor.</summary>
-        public float Walk => 2.4f;
-
-        public static ConRecipe? For(BuildingType t) => IsCon(t) ? new ConRecipe { Type = t } : null;
-
-        public List<Item> Program(int level, int above, float sideArea, Random rng) =>
-            Type == BuildingType.ConHotel ? Hotel(level, sideArea) : Hostel(level, sideArea, rng);
-
-        private static List<Item> Hotel(int level, float sideArea)
-        {
-            if (level == 0)
-                return
-                [
-                    new(RoomType.Lobby, ConSizes.Lobby), new(RoomType.ConBar, ConSizes.Bar), new(RoomType.FurLounge, ConSizes.Lounge),
-                    new(RoomType.ConDining, ConSizes.Dining), new(RoomType.GastroKitchen, ConSizes.Kitchen), new(RoomType.Office, ConSizes.Office),
-                    new(RoomType.WC, ConSizes.Wc), new(RoomType.DealersHall, ConSizes.Dealers), new(RoomType.Ballroom, ConSizes.Ballroom),
-                ];
-            // the upper floors: guest rooms, the second lounge on the first
-            var p = new List<Item>();
-            float left = sideArea;
-            if (level == 1)
-            {
-                p.Add(new(RoomType.FurLounge, ConSizes.Lounge));
-                left -= ConSizes.Lounge;
-            }
-            p.Add(new(RoomType.WC, 12));
-            left -= 12;
-            int rooms = Math.Clamp((int)MathF.Round(left / (ConSizes.GuestRoom * 1.6f)), 2, 22);   // the real hotel is some 100 rooms on its floors: bigger rooms and suites
-            for (int i = 0; i < rooms; i++) p.Add(new(RoomType.Bedroom, ConSizes.GuestRoom));
-            return p;
-        }
-
-        private static List<Item> Hostel(int level, float sideArea, Random rng)
-        {
-            var p = new List<Item>();
-            float left = sideArea;
-            if (level == 0)
-            {
-                p.Add(new(RoomType.FurLounge, ConSizes.HostelCommon));
-                p.Add(new(RoomType.GastroKitchen, ConSizes.HostelKitchen));
-                p.Add(new(RoomType.Office, 14));
-                p.Add(new(RoomType.WC, 12));
-                left -= ConSizes.HostelCommon + ConSizes.HostelKitchen + 14 + 12;
-            }
-            else
-            {
-                p.Add(new(RoomType.WC, 12));
-                p.Add(new(RoomType.Bathroom, 12));
-                left -= 24;
-            }
-            // dorms of 2 to 10 bunks: 5.2 m2 a bunk, so 10 to 52 m2 (the furnishing counts the bunks from the area)
-            float[] sizes = [21f, 26f, 31f, 36f, 42f, 52f];
-            int guard = 0;
-            while (left > 12f && guard++ < 40)
-            {
-                float a = sizes[rng.Next(sizes.Length)];
-                if (a > left) a = Math.Max(12f, left);
-                p.Add(new(RoomType.Dorm, a));
-                left -= a;
-            }
-            return p;
-        }
-    }
-
     // ---- furnishing ----------------------------------------------------------------------------------
 
-    /// <summary>The convention's rooms are furnished by <see cref="ConFurnish"/>: the room's type, and for a lobby its not being the core.</summary>
-    private static bool ConFurnish(InteriorLayout l, int f, int ri, RoomPlan r, List<RectPlan> placed, List<RectPlan> blocked, Random rng)
+    /// <summary>Furnishes one of the convention's own rooms, by its type.</summary>
+    private static bool ConFurnish(InteriorLayout l, int f, RoomPlan r, List<RectPlan> placed, List<RectPlan> blocked, Random rng)
     {
         switch (r.Type)
         {
-            case RoomType.Lobby when l.Type == BuildingType.ConHotel && ri != 0: ConLobby(l, f, r, placed, blocked, rng); return true;
+            case RoomType.Lobby: ConLobby(l, f, r, placed, blocked, rng); return true;
             case RoomType.ConDining: ConDining(l, f, r, placed, blocked, rng); return true;
             case RoomType.Ballroom: ConBallroom(l, f, r, placed, blocked, rng); return true;
             case RoomType.ConBar: ConBar(l, f, r, placed, blocked, rng); return true;
             case RoomType.DealersHall: ConDealers(l, f, r, placed, blocked, rng); return true;
             case RoomType.FurLounge: ConLounge(l, f, r, placed, blocked, rng); return true;
+            case RoomType.Conference: Tables(l, f, r, placed, blocked, 2.0f, 1.0f, 3.4f, 2.6f, plain: true); return true;
             case RoomType.Dorm: ConDorm(l, f, r, placed, blocked, rng); return true;
             default: return false;
         }
@@ -128,7 +43,12 @@ public static partial class InteriorGenerator
     /// <summary>The con desk by the door, a sofa and plants to wait on.</summary>
     private static void ConLobby(InteriorLayout l, int f, RoomPlan r, List<RectPlan> placed, List<RectPlan> blocked, Random rng)
     {
-        TryPlace(l, f, r, new Piece(FurnitureType.ConDesk, Math.Clamp(r.Width * 0.5f, 2.4f, 4.0f), 0.9f, 1.1f, true), placed, blocked, rng);
+        int before = l.Furniture.Count;
+        foreach (float w in new[] { Math.Clamp(r.Width * 0.5f, 2.4f, 4.0f), 3.0f, 2.4f })
+        {
+            TryPlace(l, f, r, new Piece(FurnitureType.ConDesk, w, 0.9f, 1.1f, true), placed, blocked, rng);
+            if (l.Furniture.Count > before) break;
+        }
         TryPlace(l, f, r, new Piece(FurnitureType.Sofa, 2.0f, 0.9f, 0.8f, true), placed, blocked, rng);
         TryPlace(l, f, r, new Piece(FurnitureType.Armchair, 0.9f, 0.9f, 0.8f, false), placed, blocked, rng);
         for (int i = 0; i < 2; i++) TryPlace(l, f, r, new Piece(FurnitureType.Plant, 0.5f, 0.5f, 1.4f, true), placed, blocked, rng);
@@ -136,24 +56,27 @@ public static partial class InteriorGenerator
 
     /// <summary>
     /// The dining hall: a buffet counter on a wall and the tables across the floor, each a <see cref="FurnitureType.TableSet"/> (two long
-    /// tables to a row seat six to eight), so a fondue or a raclette stands on any of them (<c>PotTables</c> reads a hall of this type
+    /// tables to a row seat eight each), so a fondue or a raclette stands on any of them (<c>PotTables</c> reads a hall of this type
     /// like a venue's guest room).
     /// </summary>
     private static void ConDining(InteriorLayout l, int f, RoomPlan r, List<RectPlan> placed, List<RectPlan> blocked, Random rng)
     {
         TryPlace(l, f, r, new Piece(FurnitureType.Counter, Math.Clamp(r.Width * 0.3f, 2.4f, 4.0f), 0.55f, 0.95f, true), placed, blocked, rng);
-        Tables(l, f, r, placed, blocked, 2.0f, 1.0f, 3.1f, 2.6f);
+        Tables(l, f, r, placed, blocked, 2.0f, 1.0f, 3.4f, 2.6f, plain: true);   // rows of one table, 1.4 m to walk between them
         for (int i = 0; i < 2; i++) TryPlace(l, f, r, new Piece(FurnitureType.Plant, 0.5f, 0.5f, 1.4f, true), placed, blocked, rng);
     }
 
     /// <summary>The raised main stage on the far wall with its apron kept clear, the dance floor before it, the DJ booth and speakers, benches along the sides.</summary>
     private static void ConBallroom(InteriorLayout l, int f, RoomPlan r, List<RectPlan> placed, List<RectPlan> blocked, Random rng)
     {
-        float sw = Math.Clamp(r.Width * 0.5f, 6.0f, 11.0f);
+        // in a long room at an end of it, so that the floor is before the stage and not beside it
+        bool wide = r.Width > r.Depth * 1.4f;
+        float sw = Math.Clamp(wide ? r.Depth * 0.7f : r.Width * 0.5f, 6.0f, 11.0f);
         int before = l.Furniture.Count;
+        Side[] ends = wide ? [Side.Right, Side.Left, Side.Back] : [Side.Back, Side.Left, Side.Right];
         foreach (float width in new[] { sw, sw * 0.7f, 4.0f })
         {
-            TryPlace(l, f, r, new Piece(FurnitureType.Stage, width, 4.0f, 0.5f, true), placed, blocked, rng, [Side.Back, Side.Left, Side.Right]);
+            TryPlace(l, f, r, new Piece(FurnitureType.Stage, width, 4.0f, 0.5f, true), placed, blocked, rng, ends, wide ? (r.Z0 + r.Z1) / 2 : float.NaN);
             if (l.Furniture.Count > before) break;
         }
         RectPlan? apron = null;
@@ -204,21 +127,27 @@ public static partial class InteriorGenerator
     }
 
     /// <summary>
-    /// The dealers' hall: eight stalls (a <see cref="FurnitureType.ConDesk"/> each) along the walls, then tables in the middle for the
-    /// players to rent (the first eight <see cref="FurnitureType.Table"/> placed). <see cref="ConPlaces"/> reads them in that order.
+    /// The dealers' hall (<see cref="LodgeDen"/>): the dealers' desks (a <see cref="FurnitureType.ConDesk"/> each) then the players' tables (a
+    /// <see cref="FurnitureType.Table"/> each), every one with its seller's room behind it and people's before it. <see cref="ConPlaces"/> reads them in that order.
     /// </summary>
     private static void ConDealers(InteriorLayout l, int f, RoomPlan r, List<RectPlan> placed, List<RectPlan> blocked, Random rng)
     {
-        int stalls = 0;
-        foreach (var side in new[] { Side.Back, Side.Left, Side.Right, Side.Front, Side.Back, Side.Left, Side.Right, Side.Front })
+        // the hall from its corridor: a along that wall, b away from it
+        var near = r.Openings.First(o => o.Kind == OpeningKind.Door).Side;
+        bool alongX = AlongX(near);
+        float a0 = alongX ? r.X0 : r.Z0, len = alongX ? r.Width : r.Depth, depth = alongX ? r.Depth : r.Width;
+        var (inX, inZ) = Dir(Opposite(near));
+        var doors = r.Openings.Where(o => o.Kind is OpeningKind.Door or OpeningKind.Entry && (o.Side == near || o.Side == Opposite(near)))
+            .Select(o => new LodgeDen.Door(o.Center - a0, o.Width, o.Side != near)).ToList();
+        int n = 0;
+        foreach (var p in LodgeDen.Lay(len, depth, doors))
         {
-            if (stalls >= ConSizes.Stalls) break;
-            int before = l.Furniture.Count;
-            TryPlace(l, f, r, new Piece(FurnitureType.ConDesk, 2.0f, 0.9f, 0.95f, true), placed, blocked, rng, [side]);
-            if (l.Furniture.Count > before) stalls++;
+            var (wx, wz) = WallPoint(r, near, a0 + p.A);
+            var (fx, fz) = p.Out ? (inX, inZ) : (-inX, -inZ);
+            int turns = fz > 0.5f ? 0 : fx > 0.5f ? 1 : fz < -0.5f ? 2 : 3;
+            bool dealer = n++ < LodgeDen.Dealers;
+            Put(l, f, dealer ? FurnitureType.ConDesk : FurnitureType.Table, wx + inX * p.B, wz + inZ * p.B, turns, LodgeDen.Desk, LodgeDen.DeskDepth, dealer ? 0.95f : 0.75f, placed);
         }
-        Tables(l, f, r, placed, blocked, 1.8f, 0.9f, 3.0f, 2.6f, FurnitureType.Table, 0.75f);
-        TryPlace(l, f, r, new Piece(FurnitureType.Plant, 0.5f, 0.5f, 1.4f, true), placed, blocked, rng);
     }
 
     /// <summary>
@@ -284,8 +213,8 @@ public static class ConPlaces
                 bool ground = f == l.Below;
                 switch (r.Type)
                 {
-                    case RoomType.Lobby when hotel && ri != 0 && ground: Once(spots, "hotel-lobby", f, cx, cz, rad); break;
-                    case RoomType.ConDining when ground: Once(spots, "dining", f, cx, cz, rad); break;
+                    case RoomType.Lobby when hotel && ground: Once(spots, "hotel-lobby", f, cx, cz, rad); break;
+                    case RoomType.ConDining when hotel && ground: Once(spots, "dining", f, cx, cz, rad); break;
                     case RoomType.Ballroom when ground:
                         Once(spots, "ballroom", f, cx, cz, rad);
                         if (l.Furniture.LastOrDefault(p => p.Floor == f && p.Type == FurnitureType.Stage && r.Holds(p.X, p.Z)) is { } stage)
