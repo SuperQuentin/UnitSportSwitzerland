@@ -7,6 +7,15 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Hammer: floors chain out in the air ([#2398](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2398))
+
+In a window (`--world fixture`), hammer in hand with 60+ planks, a raised platform (two pillars on the ground, two floors on them), standing on it:
+- [ ] Mouse: at the platform's edge look level, then down past the edge, then at the last floor near its edge; press Use each time and walk forward → the green ghost sits on the next cell each time and Use builds it; after 6 floors it turns red ("Nothing holds it up") and the ghost stays on the next cell, not somewhere odd; the ghost does not flicker between cells while you turn your head slowly
+- [ ] Mouse: look steeply down past the edge → the cell beside the platform on its storey, not a floor on the ground far below; look at the ground well away from any structure → a new grounded floor as before
+- [ ] Mouse: with a wall, stairs, roof or pillar in hand look at the sky from the platform → nothing odd (a wall on the edge of the last floor, or red); aim at a wall you built → unchanged
+- [ ] Pad: the same with the right stick and the D-pad (right: piece, up: turn) → the same cells, no jitter from the stick's small drift
+- [ ] VR: the same by head or controller aim → the ghost follows without jumping between storeys
+
 ## Vehicle paths debug drawing (PR [#2447](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2447), [#2436](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2436))
 
 In a window, a busy town with traffic at 150 or more (Geneva, `--at 2499901,1118599`), debug menu Traffic > Vehicle paths on:
