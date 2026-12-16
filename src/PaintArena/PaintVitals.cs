@@ -37,6 +37,7 @@ public sealed class PaintVitals
     public float SplatLeft { get; private set; }
     /// <summary>Seconds of protection left after a respawn (a hit does nothing; firing ends it early).</summary>
     public float Protected { get; private set; }
+    private float _overdraft;
     public float SinceHurt { get; private set; } = 99f;
     public float SinceFire { get; private set; } = 99f;
     public bool Alive => SplatLeft <= 0f;
@@ -71,7 +72,9 @@ public sealed class PaintVitals
     /// </summary>
     public bool TryPay(float cost, float slack)
     {
-        if (!Alive || Tank + slack < cost) return false;
+        float over = MathF.Max(0f, cost - Tank);   // what the tank cannot cover: drawn on the slack, which a refill gives back
+        if (!Alive || _overdraft + over > slack) return false;
+        _overdraft += over;
         Tank = MathF.Max(0f, Tank - cost);
         SinceFire = 0f;
         Protected = 0f;
@@ -118,6 +121,7 @@ public sealed class PaintVitals
         {
             float seconds = swimming ? PaintTuning.TankRefillSwimSeconds : PaintTuning.TankRefillStandSeconds;
             Tank = MathF.Min(PaintTuning.TankMax, Tank + PaintTuning.TankMax / seconds * dt);
+            _overdraft = 0f;
         }
         return false;
     }
@@ -128,6 +132,7 @@ public sealed class PaintVitals
         SplatLeft = 0f;
         Health = PaintTuning.HealthMax;
         Tank = PaintTuning.TankMax;
+        _overdraft = 0f;
         Protected = PaintTuning.ProtectSeconds;
         SinceHurt = 99f;
     }

@@ -238,8 +238,8 @@ public sealed class PaintMatch
         if (!PaintRules.ClaimInTime(shot.At, now, c.Age)) return PaintClaimVerdict.TooLate;
         var point = c.Point.ToVector();
         if (!PaintRules.PathOk(Layout, shot.Muzzle, shot.Dir, member.Team, shot.Charge, c.Age, point)) return PaintClaimVerdict.Path;
-        if (!PaintRules.VictimThere(v.History, point, now)) return PaintClaimVerdict.VictimFar;
         if (PaintRules.VictimHidden(v.History, now)) return PaintClaimVerdict.Hidden;
+        if (!PaintRules.VictimThere(v.History, point, now)) return PaintClaimVerdict.VictimFar;
         if (v.Vitals.Protected > 0f) return PaintClaimVerdict.Protected;
 
         shot.Used = true;
