@@ -98,7 +98,7 @@ public static class VenueMusic
     /// </summary>
     public static StreetLanguage LanguageOf(VenueRecord v) => PlaceRules.LanguageAt(Venues.PlaceOf(v));
 
-    private static int _told;
+    private static readonly int[] _toldOf = new int[256];
 
     /// <summary>A source in every venue room of a built interior, at its centre, under the ceiling.</summary>
     public static void AddTo(InteriorNode node)
@@ -131,10 +131,11 @@ public static class VenueMusic
         var outward = d.Outward with { Y = 0 };
         var language = LanguageOf(v);
         int station = StationFor(v.Type, v.Cuisine, language);
-        // the first venues a session places, so a log says which language their radio speaks (a handful of lines)
-        if (_told < 8 && station != 0)
+        // the first two venues of each kind a session places, so a log says which language their radio speaks (#2433: a
+        // pub and a café among them, a score of lines at most)
+        if (station != 0 && _toldOf[(int)v.Type] < 2)
         {
-            _told++;
+            _toldOf[(int)v.Type]++;
             GD.Print($"[venuemusic] {(v.Name.Length > 0 ? v.Name : v.Type.ToString())} ({v.Type}): {language}, {Stations.Name(station)}");
         }
         if (station == 0 || outward.LengthSquared() < 1e-4f) return null;
