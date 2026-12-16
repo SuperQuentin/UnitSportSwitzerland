@@ -208,6 +208,7 @@ public partial class BuildProbe : Node
             var want = Slot.Floor(next, 1, 0);
             var aim = await Settle(want);
             Expect(aim.Valid && aim.Piece.Slot == want, $"bridge floor {i + 1} ({new[] { "level", "down past", "at the last" }[mode]}): the ghost on cell {next}, green ({aim.Piece.Slot}, {aim.Reason})");
+            await WallWait(300);
             _items.UseSlot(me, Inventory.HotbarSize - 1);
             Expect(await Until(() => s.Pieces.ContainsKey(want), 3), $"bridge floor {i + 1}: Use built it");
             last = next;
@@ -221,6 +222,7 @@ public partial class BuildProbe : Node
         var stop = await Settle(end);
         Expect(!stop.Valid && stop.Piece.Slot == end && stop.Reason.Contains("holds", StringComparison.OrdinalIgnoreCase),
             $"past the span: red on cell {last + 1} with 'Nothing holds it up' ({stop.Piece.Slot}, {stop.Reason})");
+        await WallWait(300);
         _items.UseSlot(me, Inventory.HotbarSize - 1);
         await Seconds(0.6);
         Expect(!s.Pieces.ContainsKey(end), "past the span: Use built nothing");
@@ -256,6 +258,13 @@ public partial class BuildProbe : Node
     }
 
     private async Task Seconds(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
+
+    /// <summary>Waits real time: Use's 250 ms repeat gap is wall clock (input), and a fast check (--fixed-fps) runs frames far quicker.</summary>
+    private async Task WallWait(ulong ms)
+    {
+        ulong end = Time.GetTicksMsec() + ms;
+        while (Time.GetTicksMsec() < end) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
 
     private void Expect(bool ok, string what)
     {
