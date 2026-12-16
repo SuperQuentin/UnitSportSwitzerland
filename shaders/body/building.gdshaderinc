@@ -177,6 +177,74 @@ float band(float edge, float x, float w) {
     return smoothstep(edge - w * 0.5, edge + w * 0.5, x);
 }
 
+// --- the plinth under a lifted ground floor (#2423) ----------------------------------------
+// Where the street falls away under a building's lifted ground floor (#2271), facade v < 0 shows: once a plain band up to
+// a storey tall on a sloped street. It is a dressed stone base in courses, its top a water table at the floor; a cellar
+// vent with iron bars under most window columns; and on a sloped old town's semi-basement run
+// (BuildingMeshBuilder.SemiBasementFlag) a row of windows of its own instead. Under the ground it is never seen.
+// u metres along the run (the window grid's), d metres under the floor; px metres a pixel spans.
+vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float legible, bool semi, bool openings,
+        inout float glass, inout vec3 glow) {
+    vec3 stone = mix(col, vec3(0.70, 0.67, 0.61), 0.6) * 0.86;
+    const float course = 0.42;
+    const float block = 1.15;
+    const float joint = 0.035;
+    float k = floor(d / course);
+    float f = fract(d / course) * course;     // metres under the course's top
+    float bx = u / block + (mod(k, 2.0) > 0.5 ? 0.5 : 0.0);
+    float jl = fine_detail(0.05, px) * legible;
+    vec3 c = stone * mix(0.95, 1.05, hash(vec2(floor(bx), k) + 3.1) * legible + (1.0 - legible) * 0.5);
+    if (d < 0.14) {
+        c = mix(stone, mix(col, vec3(0.80, 0.78, 0.73), 0.6), 0.7);                        // the water table at the floor
+        if (d > 0.10) c *= mix(1.0, 0.65, jl);                                             // its shadow on the course below
+    } else if (f < joint) {
+        c *= mix(1.0, 0.62, jl);                                                           // a bed joint, sunk
+    } else if (f < joint + 0.05) {
+        c *= mix(1.0, 1.10, jl);                                                           // the block's chamfered top in the light
+    } else if (fract(bx) * block < joint) {
+        c *= mix(1.0, 0.72, jl);                                                           // a head joint
+    }
+    if (!openings) return c;
+
+    float cu = fract(u / window_spacing) * window_spacing;   // metres into the window column
+    vec2 cell = vec2(floor(u / window_spacing), -1.0);
+    float r = hash(cell + 11.3);
+    if (semi) {
+        // a semi-basement's window under each column, its stone surround, two bars
+        float x0 = 0.32 * window_spacing, x1 = 0.68 * window_spacing;
+        float y0 = 0.45, y1 = min(storey_h - 0.6, 1.75);
+        float sur = 0.12;
+        if (cu > x0 - sur && cu < x1 + sur && d > y0 - sur && d < y1 + sur) {
+            if (cu > x0 && cu < x1 && d > y0 && d < y1) {
+                bool lit = r > mix(0.86, 0.35 - 0.2 * world_lights, world_night * world_lamps);
+                vec3 win = lit ? window_lit : window_color;
+                float bw = (x1 - x0) / 3.0;
+                bool bar = abs(fract((cu - x0) / bw + 0.5) - 0.5) * bw < 0.025;
+                c = mix(c, bar ? vec3(0.10, 0.10, 0.11) : win, legible);
+                glass = bar ? 0.0 : legible;
+                if (lit && !bar) glow = win * legible;
+            } else {
+                c = mix(c, mix(col, vec3(0.82, 0.80, 0.75), 0.65), legible);               // the dressed surround
+            }
+        }
+    } else if (r < 0.72) {
+        // a cellar vent under most columns: a low opening behind three iron bars
+        float x0 = 0.40 * window_spacing, x1 = 0.60 * window_spacing;
+        float y0 = 0.32, y1 = 0.72, sur = 0.07;
+        if (cu > x0 - sur && cu < x1 + sur && d > y0 - sur && d < y1 + sur) {
+            if (cu > x0 && cu < x1 && d > y0 && d < y1) {
+                float bw = (x1 - x0) / 4.0;
+                bool bar = abs(fract((cu - x0) / bw + 0.5) - 0.5) * bw < 0.02;
+                vec3 dark = mix(vec3(0.05, 0.05, 0.06), vec3(0.12), clamp((d - y0) / (y1 - y0), 0.0, 1.0));
+                c = mix(c, bar ? vec3(0.22, 0.22, 0.24) : dark, legible);
+            } else {
+                c = mix(c, mix(col, vec3(0.82, 0.80, 0.75), 0.65), legible);
+            }
+        }
+    }
+    return c;
+}
+
 // --- roof relief -------------------------------------------------------------------------
 // BuildingMeshBuilder gives roofs a frame of their own in CUSTOM0.w (0 = none):
 // 1, a pitched roof: CUSTOM0.xyz the unit up-slope vector, UV.x metres along the eave, UV2 =
@@ -1280,6 +1348,16 @@ void fragment() {
             col *= mix(1.0, 1.1, bands); // its chamfered top catches the light
         }
 #endif
+    }
+
+    // --- the plinth under a lifted ground floor (#2423): stone, cellar vents, a sloped old town's semi-basement --------
+    if (facade.y < 0.0 && storey_count > 0.5 && roof_kind < 0.5 && !castle && !garage_wall && ont == 0
+            && garage_flag > -0.5 && garage_flag < 3.5 && wall_frame.z > 0.0 && detail < 0.6) {
+        float storey_h = max(wall_frame.z, 0.5);
+        float legible = clamp(1.0 - detail / 0.6, 0.0, 1.0) * (1.0 - smoothstep(0.5 * world_building_box_from,
+            0.7 * world_building_box_from, length(world_pos - CAMERA_POSITION_WORLD)));
+        col = plinth_facade(col, facade.x, -facade.y * storey_h, storey_h, detail * storey_h, legible,
+            garage_flag > 0.025 && garage_flag < 0.1, garage_flag < 2.5, glass, glow);
     }
 
     // --- festive lights (a running occasion's world_lights) ---------------------------
