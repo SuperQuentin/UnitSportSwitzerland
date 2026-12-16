@@ -105,4 +105,6 @@ public sealed class StoryJoin
     public int Count { get; set; }
     /// <summary>The attempt's id (the host's start time and peer): a client cues a cutscene once per attempt and step.</summary>
     public long Attempt { get; set; }
+    /// <summary>The host's restarts so far (<see cref="QuestState.Tries"/>): a cutscene at a checkpoint plays again for the helper too.</summary>
+    public int Tries { get; set; }
 }

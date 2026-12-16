@@ -386,6 +386,98 @@ public class StoryRuntimeTests
     }
 
     [Fact]
+    public void Every_restart_is_a_new_try_so_a_step_at_the_checkpoint_plays_again()
+    {
+        var (engine, _) = TestChain();
+        var p = new QuestsProgress();
+        engine.Start(p, StoryTestChain.Arrival, Now, given: true);
+        var state = p.Active[StoryTestChain.Arrival];
+        Assert.Equal(0, state.Tries);
+        // the talk at step 0 (the checkpoint): a restart there is the same mission, step and start, but another try
+        Assert.True(engine.Restart(p, StoryTestChain.Arrival, Now + 1));
+        Assert.Equal((0, 1), (state.Step, state.Tries));
+        Assert.True(engine.Restart(p, StoryTestChain.Arrival, Now + 2));
+        Assert.Equal(2, state.Tries);
+    }
+
+    [Fact]
+    public void A_mission_whose_remaining_steps_all_fail_their_conditions_completes()
+    {
+        var chain = new StoryChain("c", "C",
+            StoryChain.M("only-if", "Only if", "", "c", "here", StoryTestChain.T1(E0, N0),
+                [new TalkStep("lea") { When = new FlagCond("x", Is: "yes") }], [new Cash(5)]),
+            StoryChain.M("after", "After", "", "c", "here", StoryTestChain.T1(E0, N0), [new TalkStep("lea")], []));
+        var engine = new QuestEngine(chain);
+        engine.Plans.Add(StoryMission.Plan);
+        var p = new QuestsProgress();
+        p.Flags["x"] = "no";
+        Assert.Null(engine.Start(p, "only-if", Now, given: true));
+        Assert.True(p.Done.ContainsKey("only-if"));
+        Assert.Empty(p.Active);
+        Assert.Null(p.Tracked);
+        Assert.Equal("after", chain.Next(p)?.Id);   // the chain goes on
+
+        // a restart past every step that still holds completes too
+        var q = new QuestsProgress();
+        q.Flags["x"] = "yes";
+        Assert.Null(engine.Start(q, "only-if", Now, given: true));
+        q.Flags["x"] = "no";
+        Assert.True(engine.Restart(q, "only-if", Now + 1));
+        Assert.True(q.Done.ContainsKey("only-if"));
+    }
+
+    [Fact]
+    public void With_the_story_off_a_saved_running_mission_waits()
+    {
+        var (engine, _) = TestChain();
+        var p = new QuestsProgress();
+        engine.Start(p, StoryTestChain.Arrival, Now, given: true);
+        engine.Plans.Remove(StoryMission.Plan);
+        var arrival = engine.Resolve(StoryTestChain.Arrival)!;
+        Assert.True(engine.Paused(arrival));
+        Assert.Empty(Feed(engine, p, new Talked(1, "k", "edith", "hello")));
+        Assert.Empty(engine.OnEvent(p, new Talked(1, "k", "edith", "hello"), Now, only: StoryTestChain.Arrival));
+        Assert.Empty(engine.Progress(p, StoryTestChain.Arrival, 1, Now));
+        Assert.Equal(0, p.Active[StoryTestChain.Arrival].Step);
+        engine.Plans.Add(StoryMission.Plan);
+        Assert.False(engine.Paused(arrival));
+        Assert.Single(Feed(engine, p, new Talked(1, "k", "edith", "hello")));
+        Assert.False(engine.Paused(QuestCatalog.Q("plain", "Plain", "", [new TalkStep("x")], [])));   // only story missions pause
+    }
+
+    [Fact]
+    public void A_mission_the_helper_can_no_longer_reach_is_only_helped()
+    {
+        var (engine, chain) = TestChain();
+        var night = chain.Resolve(StoryTestChain.Night)!;
+        // at the walk-away ending (the tin forgotten): nothing more comes, Night walk among it
+        var ended = new QuestsProgress();
+        PlayArrival(engine, ended);
+        ended.Done[StoryTestChain.Lost] = Now;
+        ended.Flags[StoryTestChain.Flag] = "forget";
+        Assert.Null(chain.Next(ended));
+        Assert.Equal(CoopCredit.Helped, StoryRules.Credit(ended, night, chain));
+        // still before it, but the branch is closed by a flag already set
+        var closed = new QuestsProgress();
+        closed.Flags[StoryTestChain.Flag] = "forget";
+        Assert.Equal(StoryTestChain.Arrival, chain.Next(closed)?.Id);
+        Assert.Equal(CoopCredit.Helped, StoryRules.Credit(closed, night, chain));
+        // still before it, undecided: it may come
+        var open = new QuestsProgress();
+        Assert.Equal(CoopCredit.NotYet, StoryRules.Credit(open, night, chain));
+        Assert.True(StoryRules.Reachable(open, night, chain, chain.Next(open)));
+        // a mission behind the player's next that it never did (a branch skipped) is never "not yet"
+        var past = new QuestsProgress();
+        past.Done[StoryTestChain.Arrival] = Now;
+        past.Done[StoryTestChain.Lost] = Now;
+        past.Done[StoryTestChain.Night] = Now;
+        Assert.Equal(StoryTestChain.Drive, chain.Next(past)?.Id);
+        var skipped = StoryChain.M("skipped", "Skipped", "", StoryTestChain.Id, "here", StoryTestChain.T1(E0, N0), [new TalkStep("x")], []);
+        Assert.False(StoryRules.Reachable(past, chain.Resolve(StoryTestChain.Lost)!, chain, chain.Next(past)));
+        Assert.False(StoryRules.Reachable(past, skipped, chain, chain.Next(past)));   // not in the chain at all
+    }
+
+    [Fact]
     public void The_main_chain_ships_empty_until_the_prologue()
     {
         Assert.Equal(StoryChain.MainId, StoryCatalog.Main.Id);

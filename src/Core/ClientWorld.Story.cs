@@ -15,7 +15,7 @@ public partial class ClientWorld
         story.NameOf = _ => GameSettings.Current.PlayerName;
         story.HourAt = World.WorldClock.LocalHourAt;
         story.RideOf = _ => LocalPlayer is { } me ? StoryRides.Of(me, _ => null) : null;
-        StoryMapOverlay.Register();
+        StoryMapOverlay.Register(story);
         if (StoryCheck.Requested) AddChild(new StoryCheck(items, () => LocalPlayer));
         if (StoryNetProbe.Role != null) AddChild(new StoryNetProbe(items));
     }

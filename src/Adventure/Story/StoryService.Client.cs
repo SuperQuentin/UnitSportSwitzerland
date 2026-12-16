@@ -3,8 +3,11 @@ using UnitSport.Core;
 
 namespace UnitSport.Adventure.Story;
 
-/// <summary>The next point of a chain, as this client shows it (map, compass, tracker): its mission, its line, where (LV95 notation).</summary>
-public sealed record StoryPoint(StoryChain Chain, QuestDef Mission, string Line, double StartE, double StartN, float RadiusM, HourWindow? Window);
+/// <summary>
+/// The next point of a chain, as this client shows it (map, compass, tracker): its mission, its line, the map's label (title and
+/// window, built once), where (LV95 notation).
+/// </summary>
+public sealed record StoryPoint(StoryChain Chain, QuestDef Mission, string Line, string MapLabel, double StartE, double StartN, float RadiusM, HourWindow? Window);
 
 /// <summary>
 /// A story step the owner's client plays (#2445): a talk, a cutscene or a choice of the attempt it is in. The hook that plays
@@ -57,7 +60,8 @@ public partial class StoryService
     private const double CueRetry = 3;
 
     private readonly List<StoryPoint> _points = new();
-    private (string Mission, int Step, long Attempt) _cued;
+    /// <summary>The step last played: once per mission, step, attempt and try (a restart at a checkpoint plays it again).</summary>
+    private (string Mission, int Step, long Attempt, int Tries) _cued;
     private double _cueAgain;
 
     /// <summary>Client: the story's next points, one per chain with a next mission (the main story first). Empty during a mission.</summary>
@@ -90,7 +94,8 @@ public partial class StoryService
             {
                 if (chain.Next(q) is not { Story: { } s } next || !_adventure.Quests.Playable(next)
                     || _adventure.Quests.Locate(s.StartAt) is not (var e, var n, var r)) continue;
-                _points.Add(new StoryPoint(chain, next, "Next: " + s.NextLine(next.Title), e, n, r, s.Window));
+                string label = s.Window is { } w ? $"{next.Title} · {w.Describe()}" : next.Title;
+                _points.Add(new StoryPoint(chain, next, "Next: " + s.NextLine(next.Title), label, e, n, r, s.Window));
             }
         string after = _points.Count > 0 ? _points[0].Mission.Id + _points[0].Line : "";
         if (was == _points.Count && before == after) return;
@@ -110,14 +115,15 @@ public partial class StoryService
         string? mission = null;
         int step = 0;
         long attempt = 0;
+        int tries = 0;
         bool host = false;
         if (_adventure.Quests.RunningStory(q) is { } running && q.Active.TryGetValue(running, out var state))
         {
-            (mission, step, attempt, host) = (running, state.Step, state.Started, true);
+            (mission, step, attempt, tries, host) = (running, state.Step, state.Started, state.Tries, true);
         }
-        else if (q.Joined is { } j) (mission, step, attempt) = (j.Mission, j.Step, j.Attempt);
-        if (mission == null || _adventure.Quests.Resolve(mission) is not { } def || step >= def.Steps.Length) return;
-        if (_cued == (mission, step, attempt)) return;
+        else if (q.Joined is { } j) (mission, step, attempt, tries) = (j.Mission, j.Step, j.Attempt, j.Tries);
+        if (mission == null || _adventure.Quests.Resolve(mission) is not { } def || step >= def.Steps.Length || _adventure.Quests.Paused(def)) return;
+        if (_cued == (mission, step, attempt, tries)) return;
         var s = def.Steps[step];
         Action<StoryCue>? hook;
         switch (s)
@@ -135,7 +141,7 @@ public partial class StoryService
             default:
                 return;
         }
-        _cued = (mission, step, attempt);
+        _cued = (mission, step, attempt, tries);
         _cueAgain = 0;
         var cue = new StoryCue { Mission = def, StepIndex = step, Step = s, Host = host };
         cue.OnDone = option => AskStepDone(def.Id, step, option);
@@ -174,12 +180,6 @@ public partial class StoryService
     {
         if (Authority) Resume(AdventureService.LocalPeer, chainId);
         else RpcId(1, MethodName.RequestResume, chainId);
-    }
-
-    /// <summary>Client: a refusal may be the story's: a cued step is offered again a little later.</summary>
-    private void OnRefused(string why)
-    {
-        if (_cued.Mission != null) _cueAgain = GameClock.Now + CueRetry;
     }
 
     private double _nextCue;

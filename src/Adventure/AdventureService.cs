@@ -708,7 +708,7 @@ public partial class AdventureService : Node
         (string, double, double, float)? target = _place;
         bool story = false;
         if (target == null && q.Tracked is { } id && q.Active.TryGetValue(id, out var state) && Quests.Current(id, state) is { Target: { } t } step
-            && Quests.Locate(t) is (var te, var tn, var tr))
+            && Quests.Resolve(id) is { } tracked && !Quests.Paused(tracked) && Quests.Locate(t) is (var te, var tn, var tr))
         {
             target = (step.Line, te, tn, tr);
             story = Quests.Resolve(id)?.Story != null;

@@ -60,6 +60,13 @@ public partial class StoryCheck : ChatProbe
             if (talks == 1) held = cue;
             else cue.Done();
         };
+        int cuts = 0;   // the first cutscene is left playing, then the attempt fails: back at the checkpoint it plays again
+        StoryHooks.Cutscene = cue =>
+        {
+            cuts++;
+            GD.Print($"{Log} cutscene cue {((CutsceneStep)cue.Step).Cutscene} ({cuts})");
+            if (cuts > 1) cue.Done();
+        };
 
         Expect(Story.On, "the story is on by default");
         Expect(Story.Main.Missions.Count == 0, "the main story has no missions yet (step 6)");
@@ -102,7 +109,10 @@ public partial class StoryCheck : ChatProbe
         Expect(Q.Active[StoryTestChain.Arrival].Step == 1, "restarts at the checkpoint (the reach of B)");
         var b = StoryTestChain.B(e0, n0);
         await GoTo(b);
-        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Arrival), 5), "reaching B and the cutscene stub complete Arrival");
+        Expect(await Until(() => cuts == 1 && Q.Active.TryGetValue(StoryTestChain.Arrival, out var s) && s.Step == 2, 5), "at B the cutscene plays");
+        Expect(Story.Fail(Local, "a cutscene interrupted"), "a failure during the cutscene");
+        Expect(await Until(() => cuts == 2, 5), $"back at the checkpoint (B, where the player stands) the cutscene plays again ({cuts})");
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Arrival), 5), "the cutscene's end completes Arrival");
         Expect(await Until(() => Bank.Instance?.Balance == balance + 20, 5), $"CHF 20 ({balance} -> {Bank.Instance?.Balance})");
         Expect(Q.Titles.Contains("Newcomer"), "the title");
         Expect(await Until(() => Story.LastCall?.Cast == "edith", 5), $"Edith calls once about the next point ({Story.LastCall})");

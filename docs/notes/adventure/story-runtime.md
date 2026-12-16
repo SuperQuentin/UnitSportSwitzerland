@@ -88,7 +88,11 @@ chain's branch; on a step: inside the mission) and `StoryEnding.When`.
 - A mission with `Area` (an `AreaTarget`, its radius the area) warns the host who leaves it ("Back to the mission area, or it
   ends", `QuestState.Outside`) and ends the attempt after `StoryRules.AreaGraceSeconds` (10 s): the mission is dropped, the
   start marker returns. `StoryService.End(peer, reason)` does the same from code.
-- Leaving the game keeps the mission; it resumes at its last checkpoint when the player comes back.
+- Leaving the game, or the adventure (a Battle Royale round), keeps the mission; it resumes at its last checkpoint when the
+  player comes back. Every restart is a new try (`QuestState.Tries`): a talk or cutscene at the checkpoint is cued again.
+- A mission whose remaining steps all fail their `When` (at a start or a restart) completes there and pays.
+- With the story off (`--story off`), a mission saved as running is paused (`QuestEngine.Paused`): nothing moves it on,
+  pays or shows it until the story is on again.
 
 ## Co-op (plan 3.4)
 
@@ -100,8 +104,8 @@ and choices are the host's alone, cutscenes wait for everyone. On completion, pe
 | The helper's own chain | Credit |
 |---|---|
 | this is its next mission | full: the mission counts for it, its rewards, the host's choices become its flags |
-| already past it | helped: `HelpedRewards` (CHF 60, +5 reputation in the mission's canton, or the mission's own `Helped`) |
-| not there yet | helped, plus an invite "Count this mission for you too?" (kind `story`, 120 s, default no). Yes: the mission is done for it with the host's flags and its non-cash rewards; its next point stays its own first undone mission |
+| already past it, or it can no longer come (a branch not taken, a flag already set against it, an ending) | helped: `HelpedRewards` (CHF 60, +5 reputation in the mission's canton, or the mission's own `Helped`) |
+| still ahead (`StoryRules.Reachable`) | helped, plus an invite "Count this mission for you too?" (kind `story`, 120 s, default no). Yes: the mission is done for it with the host's flags and its non-cash rewards; its next point stays its own first undone mission |
 
 The invite is the invite system's (F2 / Shift+F2, the pad's Start menu, the VR wrist menu › Invites, `/accept`): no new key.
 

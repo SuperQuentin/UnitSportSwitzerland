@@ -1,5 +1,6 @@
 using Godot;
 using UnitSport.Adventure.Places;
+using UnitSport.Core;
 using UnitSport.Ui;
 
 namespace UnitSport.Adventure.Story;
@@ -13,8 +14,17 @@ public sealed class StoryMapOverlay : IMapOverlay
 {
     public static StoryMapOverlay Instance { get; } = new();
 
-    /// <summary>Hooks the overlay into the map (the client world, once).</summary>
-    public static void Register() => AdventureMap.AddOverlay(Instance);
+    /// <summary>Hooks the overlay into the map (the client world, once per story service): an open map redraws when the points change.</summary>
+    public static void Register(StoryService story)
+    {
+        AdventureMap.AddOverlay(Instance);
+        story.Changed += Redraw;
+    }
+
+    private static void Redraw()
+    {
+        if (GameShell.Instance?.Top is AdventureMap open) open.Redraw();
+    }
 
     public void Draw(EarthMapView view, CanvasItem on)
     {
@@ -35,9 +45,8 @@ public sealed class StoryMapOverlay : IMapOverlay
             var at = view.ToScreen(p.StartE, p.StartN);
             if (at.X < -20 || at.Y < -20 || at.X > view.Size.X + 20 || at.Y > view.Size.Y + 20) continue;
             DrawDiamond(on, at, 9f);
-            string label = p.Window is { } w ? $"{p.Mission.Title} · {w.Describe()}" : p.Mission.Title;
-            on.DrawString(font, at + new Vector2(13, 5), label, HorizontalAlignment.Left, -1, 12, new Color(0, 0, 0, 0.8f));
-            on.DrawString(font, at + new Vector2(12, 4), label, HorizontalAlignment.Left, -1, 12, UiTheme.Story);
+            on.DrawString(font, at + new Vector2(13, 5), p.MapLabel, HorizontalAlignment.Left, -1, 12, new Color(0, 0, 0, 0.8f));
+            on.DrawString(font, at + new Vector2(12, 4), p.MapLabel, HorizontalAlignment.Left, -1, 12, UiTheme.Story);
         }
     }
 

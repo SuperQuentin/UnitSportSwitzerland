@@ -104,7 +104,7 @@ public partial class QuestTracker : CanvasLayer
         if (_service == null) return;
         var q = _service.Mine.Get(QuestsProgress.Section);
         if (q.Tracked is not { } id || !q.Active.TryGetValue(id, out var state) || _service.Quests.Resolve(id) is not { } def
-            || _service.Quests.Current(id, state) is not { } step)
+            || _service.Quests.Paused(def) || _service.Quests.Current(id, state) is not { } step)
         {
             RefreshStory(q);
             return;

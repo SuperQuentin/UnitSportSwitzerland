@@ -10,9 +10,12 @@ public enum CoopCredit
 {
     /// <summary>On the same mission (it is the helper's next): full credit, the same as the host.</summary>
     Full,
-    /// <summary>Already past it: "helped", cash and reputation, nothing changes in the helper's story.</summary>
+    /// <summary>
+    /// Already past it, or it can no longer come in the helper's story (a branch it did not take, an ending it is at): "helped",
+    /// cash and reputation, nothing changes in the helper's story.
+    /// </summary>
     Helped,
-    /// <summary>Not there yet: cash and reputation, and the question "Count this mission for you too?" (default no).</summary>
+    /// <summary>Still ahead in the helper's story: cash and reputation, and the question "Count this mission for you too?" (default no).</summary>
     NotYet,
 }
 
@@ -42,7 +45,23 @@ public static class StoryRules
     public static CoopCredit Credit(QuestsProgress helper, QuestDef mission, StoryChain chain)
     {
         if (helper.Done.ContainsKey(mission.Id)) return CoopCredit.Helped;
-        return chain.Next(helper)?.Id == mission.Id ? CoopCredit.Full : CoopCredit.NotYet;
+        var next = chain.Next(helper);
+        if (next?.Id == mission.Id) return CoopCredit.Full;
+        return Reachable(helper, mission, chain, next) ? CoopCredit.NotYet : CoopCredit.Helped;
+    }
+
+    /// <summary>
+    /// Whether a mission can still come in a player's story: it lies after the player's next (none: the chain is finished or
+    /// at an ending, nothing more comes), and no condition of it fails on a flag the player has set already (a branch not
+    /// taken). A flag not set yet is undecided: the mission may still come.
+    /// </summary>
+    public static bool Reachable(QuestsProgress p, QuestDef mission, StoryChain chain, QuestDef? next)
+    {
+        if (next == null || p.Done.ContainsKey(mission.Id) || mission.Story is not { } story) return false;
+        if (chain.IndexOf(mission.Id) <= chain.IndexOf(next.Id)) return false;
+        foreach (var c in story.When)
+            if (p.Flags.TryGetValue(c.Flag, out var value) && !c.Holds(value)) return false;
+        return true;
     }
 
     /// <summary>A helper's pay for a mission (its own <see cref="StoryMission.Helped"/>, else cash and reputation in its canton).</summary>
