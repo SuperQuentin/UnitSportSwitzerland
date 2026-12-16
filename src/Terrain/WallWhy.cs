@@ -43,6 +43,8 @@ public static class WallWhy
         var mesh = BuildingMeshBuilder.Build(tile, Styles.MeshDetail.High, doors);
         if (mesh == null) { sb.AppendLine("no mesh"); return Finish(sb, outPath, 1); }
         var types = BuildingTypes.For(tile);
+        // the walked ground (the terrain with the roads blended in, as the floor lift reads it)
+        var walk = grid != null && grid.Stride == 1 ? new FloorLift.Walk(grid, roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null) : null;
 
         // the solids come first in the mesh, building by building, each one's triangles in order
         int v = 0;
@@ -55,6 +57,7 @@ public static class WallWhy
             if (v > mesh.Vertices.Length) { sb.AppendLine($"#{bi}: the mesh is shorter than the solids (a ruin?); stopped"); break; }
             // the wall triangles facing the point, grouped by what the shader gets
             var walls = new Dictionary<string, (float Area, float Near)>();
+            var above = new List<float>();   // the walked ground over the floor, at the feet of the walls facing the point
             for (int t = 0; t < b.TriangleCount; t++)
             {
                 int k = first + t * 3;
@@ -80,6 +83,10 @@ public static class WallWhy
                     : uv2.Y >= 4f ? $"castle wall (flag {uv2.Y:F0})"
                     : $"windows: {uv2.X:F0} storeys of {storey:F2} m, flag {uv2.Y:F2}";
                 string key = $"facing {Mathf.RadToDeg(Mathf.Atan2(-tangent.X, tangent.Y)):F0}°: {what}";
+                // the base corners of this triangle: the walked ground there, over the ground floor
+                if (walk != null)
+                    foreach (var p in (ReadOnlySpan<Vector3>)[a, c, d])
+                        if (Mathf.Abs(p.Y - b.MinY) < 0.05f && walk.Sample(p.X, p.Z) is var g && !float.IsNaN(g)) above.Add(g - b.FloorY);
                 walls.TryGetValue(key, out var w);
                 walls[key] = (w.Area + area, w.Area == 0f ? dist : Mathf.Min(w.Near, dist));
             }
@@ -87,6 +94,12 @@ public static class WallWhy
             var (h, count) = BuildingMeshBuilder.Storeys(b);
             sb.AppendLine($"#{bi} {b.Kind}, egid {b.Egid}, {b.Floors} floors on record, {b.MaxY - b.MinY:F1} m solid, lift {b.FloorLift:F2} m, " +
                           $"part {types.PartOf(bi)}, type {types.TypeOf(bi)}, castle {types.CastleOf(bi) >= 0}, Storeys() {count} x {h:F2} m");
+            if (above.Count > 0)
+            {
+                above.Sort();
+                sb.AppendLine($"    walked ground at those walls' feet, over the ground floor: min {above[0]:F2}, median {above[above.Count / 2]:F2}, " +
+                              $"max {above[^1]:F2} m ({above.Count} corners); the ground storey's window sills stand at {0.32f * h:F2} m");
+            }
             foreach (var (key, (area, near)) in walls.OrderBy(w => w.Value.Near))
                 sb.AppendLine($"    {area,7:F0} m² {near,4:F0} m away, {key}");
         }
