@@ -92,12 +92,13 @@ public class NpcModelDownloadTests : IDisposable
         using var d = Make(f);
         d.Start();
         await Done(d, NpcDownloadState.Failed);
-        Assert.Equal(1_000_000, new FileInfo(f.PartIn(_dir)).Length);
+        long had = new FileInfo(f.PartIn(_dir)).Length;   // the abort may drop bytes still on their way
+        Assert.InRange(had, 1, 1_000_000);
         _handler = c => Serve(c, Data);
         _ranges.Clear();
         d.Start();
         await Done(d, NpcDownloadState.Ready);
-        Assert.Equal("bytes=1000000-", _ranges[0]);
+        Assert.Equal($"bytes={had}-", _ranges[0]);
         Assert.Equal(Data, await System.IO.File.ReadAllBytesAsync(f.PathIn(_dir)));
     }
 
