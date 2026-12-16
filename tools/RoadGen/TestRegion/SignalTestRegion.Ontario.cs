@@ -7,7 +7,7 @@ using UnitSport.Tools.RoadGen.Design;
 /// The Ontario zone (#2482, the user: "ontario should be added as a region in the roads test world"): Ontario's junctions beside the
 /// Swiss ones in the one test world, every tile of it under the <c>ontario</c> rules profile (<see cref="DesignZone.Rules"/>), so
 /// both rule sets are seen and tested side by side in one build and from the world picker. Its tiles (<see cref="OntarioTiles"/>,
-/// E 2910-2915 N 1327-1331, the last two rows the 400-series interchange of SignalTestRegion.OntarioMotorway.cs, #2488) are a 6 km rewrite block of their own (blocks are 6 km of the LV95 grid: E 2910-2915, N 1326-1331),
+/// E 2910-2915 N 1327-1331) are a 6 km rewrite block of their own (blocks are 6 km of the LV95 grid: E 2910-2915, N 1326-1331),
 /// two empty rows north of the rail row, so no Swiss block, halo or whole line sees them and the Swiss tiles keep their bytes.
 /// <list type="bullet">
 /// <item>E 2910-2913: the design example <c>examples/ontario-junctions.json</c> (#2228, #2246) laid in whole, ids prefixed
@@ -23,8 +23,12 @@ using UnitSport.Tools.RoadGen.Design;
 /// </summary>
 public static partial class SignalTestRegion
 {
-    /// <summary>The zone's km tiles (inclusive): its own 6 km block, every tile under the <c>ontario</c> profile.</summary>
-    public const int OntarioMinTileE = 2910, OntarioMaxTileE = 2915, OntarioMinTileN = 1327, OntarioMaxTileN = 1331;   // 1330-1331: the 400-series interchange (#2488)
+    /// <summary>
+    /// The zone's km tiles (inclusive): its own 6 km block (N 1326 stays empty, the gap to the rail row), every tile under the
+    /// <c>ontario</c> profile. The street junctions take N 1327-1329; N 1330-1331 (and E 2914-2915 N 1329) are the Ontario
+    /// motorway case's (the highway session's, its own partial file), under this one rule.
+    /// </summary>
+    public const int OntarioMinTileE = 2910, OntarioMaxTileE = 2915, OntarioMinTileN = 1327, OntarioMaxTileN = 1331;
 
     /// <summary>Where the example design's origin lands (its tile 0, 0 is the zone's south-west tile).</summary>
     public const double OntarioE = OntarioMinTileE * 1000.0, OntarioN = OntarioMinTileN * 1000.0;

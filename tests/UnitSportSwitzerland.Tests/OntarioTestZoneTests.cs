@@ -24,7 +24,7 @@ public class OntarioTestZoneTests
             Assert.Equal(want, rules!(id));
             if (want == RulesProfileId.Ontario) ontario++;
         }
-        Assert.Equal(18, ontario);
+        Assert.Equal(30, ontario);
         // the junction rows and the canton row stay Swiss
         foreach (var j in SignalTestRegion.Junctions.Where(j => !j.Name.StartsWith(SignalTestRegion.OntarioPrefix)))
             Assert.Equal(RulesProfileId.Switzerland, rules!(TileId.FromLv95(j.E, j.N)));
