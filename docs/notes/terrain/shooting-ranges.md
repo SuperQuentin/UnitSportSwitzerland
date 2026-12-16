@@ -32,8 +32,13 @@ come from swissTLM3D). Code: `ShootingRangeMatcher` (pure geometry, unit-tested)
    `Historische Baute`.
 2. **Distance**: the closest candidate within a tolerance of 25, 50 or 300 m (4 m up to 100 m, 12 m beyond), or of a distance the
    facility's mapped shooting buildings list in their names (30, 35, 60, 100, 150, 200...). The firing line is stored **at the nominal
-   distance** from the target line, spanning the overlap (the roof edge sits 1-2 m in front of the line, measured below), at the
-   building edge's height.
+   distance** from the target line, spanning the **front** (the roof edge sits 1-2 m in front of the line, measured below), at the
+   building edge's height. The front (`ShootingRangeMatcher.Facade`) is the union, over the target line, of the picked building's
+   edges that are parallel, face the line and lie within 3 m of the picked edge's distance, plus the same edges of adjoining `Schiessstand`
+   buildings (gap up to 2 m), grown from the picked edge across gaps of at most 2 m. The first version stored the picked polygon edge alone
+   (one candidate per edge), so a stepped or split facade gave a stub: 300 m median 4.1 m against a real overlap of 13.0 m. After the fix:
+   300 m 12.7 m (n 895, 35 under 60 % of the overlap instead of 795), 50 m 9.4 m against 9.4 m (n 657), 25 m 4.7 m against 4.7 m (n 336).
+   The matching was not touched: the same 2,202 rows resolve, with the same chance rates and confidence counts.
 3. **Evidence** decides the confidence (`ShootingConfidence`, stored as a number, never renumbered):
    `2 Mapped` the front edge is itself a `Schiessstand` building whose site lists the distance; `1 Corroborated` the geometry holds and
    a swissTLM3D shooting building near lists the distance, or OSM `sport=shooting` lies within 150 m of the firing line, or another
@@ -46,8 +51,8 @@ come from swissTLM3D). Code: `ShootingRangeMatcher` (pure geometry, unit-tested)
 
 ## The file (`ShootingRangeFormat`, gzipped TSV)
 
-`# shooting_ranges v1 <sources>`, the column line, then one row per target line sorted by the first end's E, N and the id:
-`id ae an ah be bn bh dist side fae fan fah fbe fbn fbh facility conf name site` then the Earth positions `alat alon alth blat blon blth
+`# shooting_ranges v2 <sources> +sight`, the column line, then one row per target line sorted by the first end's E, N and the id:
+`id ae an ah be bn bh dist side fae fan fah fbe fbn fbh facility conf name site flift tlift blocked` (the sight pass, below) then the Earth positions `alat alon alth blat blon blth
 falat falon falth fblat fblon fblth` (lat/lon in degrees to 9 decimals, ellipsoidal height to 1 cm; LV95 columns to 1 cm, heights
 LHN95). `side`: 1 left, 2 right of the line from end A to end B seen from above. Unresolved rows: `dist` 0, `side` 0, `conf` 0 and the
 firing columns empty. Embedded in the game assembly like `venues.tsv.gz`: on every peer from boot, nothing sent.
@@ -124,19 +129,47 @@ range state, no use of the layout).
   tile is found by `ShootingRanges.Near`; each end is built by the tile that holds its middle, so a range of two tiles is built once. Heights
   come from `TryGetHeight` (the table's `TableGround` only as fallback); `--rangelog` prints each end with its time and how far the ground lay
   from the table (up to 1-2 m on the 300 m / 50 m / 25 m facility at 2559500,1186000). Solid parts are on the trees' collision layer.
-  Build time: 0.6-3 ms an end after warm-up, 10-13 ms for the first end of a session (font, shaders).
-- **Trees**: `RangeClearing` is a rectangle per row (9 m behind the targets to the firing line, the lanes and 1.5 m each side), applied in
-  `StadiumClip.Trees` (flat tiles) and `StadiumLeaves.Clip` (earth leaves), so the server's trees match.
-- **Sight lines** (offline over the 2,126 Mapped rows with a firing line and the real tiles, middle lane, ground to ground in 1 m steps, the
-  eye 0.35 m over the firing point's ground to the face centre): blocked 20.4 % at 300 m, 5.0 % at 50 m, 0.8 % at 25 m. The blocks are
-  mid-field undulations, not the apron: of 97 still blocked at 300 m with the eye at 1.0 m and the aim at the face top, 59 first block 30-100 m
-  from the shooter, 15 within 15 m, median penetration 0.64 m (max 4.25 m). The standing eye (1.0 m) takes 300 m to 14.3 %, plus the face top to
-  9.8 %. No fix added: the DTM's fall and rise of 0.5-2 m over 300 m is real ground, and a prone shooter's view is what it is. The 300 m face
-  height (1.2 m) and the 0.35 m eye are the soft numbers.
+  Build time: 0.6-3 ms an end after warm-up, 4-13 ms for the first. **One end a frame**: `OnFurnished` only queues the ends
+  (`RangePlacement` job queue, `Pending`), `_Process` builds one per frame and drops the jobs of an unfurnished tile.
+- **Trees**: `RangeClearing` is a rectangle per row (9 m behind the targets to the firing line, the lanes and 5 m each side), converted once per tile into
+  its local frame (`TileId.Local`, `Touches`) and tested with `StadiumClip.Inside` in `StadiumClip.Trees` (flat tiles) and `StadiumLeaves.Clip`
+  (earth leaves), so the server's trees match; no LV95 member is hand-tested (`FlatLv95RatchetTests`).
+- **Lane rule** (`RangeLayout.Rule`, `FiringRule`): the stored firing line is the house's facade, often narrower than the target line.
+  Evidence, 921 Mapped 300 m rows with a corrected line: the facade covers the target line (within 0.5 m) in only 17 %, its width over the
+  line's median is 0.77, 60 % are narrower by more than a pitch, and the width per lane (facade / lanes) has quartiles 1.18 / 2.6 / 3.4 m.
+  At 50 m 76 % are full width (median ratio 1.0), at 25 m 95 %. So real 300 m ranges **pack the shooters closer than the targets**. Rules:
+  `Own` when every lane lies within the facade plus half a pitch (a pad opposite its target, 1,528 rows); `Packed` when the facade gives at
+  least 1.2 m a lane (`MinFiringPitch`): pads evenly over the facade, lines of fire slightly angled (484 rows); `Fewer` below that: only the
+  lanes opposite the facade keep a firing point, the nearest one at least (190 rows). A lane without a firing point keeps its target.
+- **One facility, one pad**: `RangeLayout.Of(row, facilitySiblings)` trims against the facility's other rows (longer distance first, then
+  the lower id). A lane whose firing point stands on a longer range's pad is `Shared` (it builds none, the shooter stands on that pad,
+  `PadLift` is its lift); one whose pad or line of fire would cross another range's pad or line of fire loses its firing point (122 rows
+  lost a lane, 296 lanes are shared, 39 rows lost every point), so no part of a range stands in another's line of fire. Targets and butts
+  are never trimmed. `FreeOfOthers` keeps the flagpole outside every lane.
+- **Sight lines and lifts** (`tools/RangeSight`, offline, sequential, about 8 minutes): every lane with a firing point of all 2,202
+  resolved rows, on the real flat tiles (0 rows without a tile), the eye 0.35 m over the platform, the aim the face centre over the frame,
+  ground to ground in 1 m steps, a 0.10 m margin. Before: 100 m and beyond (1,033 rows, 5,683 lanes) 27.1 % of the lanes blocked, 34.3 % of
+  the rows with a blocked lane, the middle lane in 22.3 % of the rows (the earlier one-lane-a-row measure said 20.4 %); 50-60 m 7.4 % of the
+  lanes, 13.7 % of the rows; 25-40 m 1.1 % / 1.6 %. The fix raises the **firing platform and the target frames, never the terrain**: per row
+  the smallest `flift`/`tlift` (grid 0.1 m, 0..1.5 m, `ShootingRangeFormat.MaxLiftM`) that clears the most lanes, shared by all lanes of the
+  end. After: 320 rows lifted at 100 m+ (31.0 %; platform lift median 0, 90 % 1.0 m, frame lift 90 % 0.4 m), 250 of the 354 blocked rows
+  cleared, **417 lanes (7.3 %) in 104 rows (10.1 %) still blocked at the cap and marked not shootable** (the `blocked` list: a closed
+  lane, red and white barrier on its pad, target kept); 50-60 m 90 rows lifted, 23 lanes (0.5 %) closed; 25-40 m 6 rows lifted, 11 lanes
+  (0.4 %) closed. A short range firing from a longer range's pad reads that pad's lift (longer ranges are solved first). Lifts and closed
+  lanes are table columns, so the server and every client build the same geometry (`RangeLayout.FiringLiftM`/`TargetLiftM`,
+  `RangeLane.Shootable`). Models: the platform stands on a plinth with solid steps (0.18 m rise) a player can walk up, the frames over a low
+  concrete wall. Rerun `tools/RangeSight` whenever the lane logic changes. Soft numbers: the 300 m face height (1.2 m) and the 0.35 m eye.
+  Buildings, walls and trees are not in the sight pass (the Petit Lancy facility has real mapped walls across its apron).
 - **Check**: `--rangecheck --world fixture --chunks fixture:flat --at 2599950,1200500 --origin 2599950,1200500` (quick tier): layouts of all
-  2,883 rows, scores, builders within the triangle budget with the numbers reading from the shooters' side, and a made-up range on the flat
-  fixture built once per end. The flat fixture is one leaf, so a range split over two tiles is not exercised there (the real-terrain run
-  at 2559500,1186000 built the 25 m end and 50 m ends on one tile and the 300 m ends on two).
+  2,883 rows, the lane rules, pads in front of the facade (at most 3 % of the resolved rows may lose all firing points to a longer range), scores,
+  builders within the triangle budget, and a made-up range (lifts, a closed lane) across the edge between the fixture's two tiles (found by
+  walking north from the start), one end a frame, each end built once by its own tile.
+- **Models** (look): the butt is a grassed earth bank (timber face right behind the frames, 1:1 front slope, crown, sloped ends, one timber
+  colour); the card is cream with the black round as one disc (no thin ring lines inside it: they aliased into speckles from 15 m); in the
+  Cartoon sun shade the cool ambient turns the cream light grey, not blue.
+- **Pictures on real terrain**: `--chunks X:/UnitSportSwitzerland/terrain_chunks` covers LV95 2493819/1107755 to 2588316/1163350 only, north of
+  that the tiles are generated fill. Used: Petit Lancy St-Georges (flat, lifted platform, 2497509,1117037) and Jussy (sloping, 2509770,1120823),
+  `--origin` pinned, queued shots with `--resolution 1600x900 --render-scale 1 --detail High`.
 - **Server lacks**: the layout, any collision for the butts or aprons, range state, a lane assignment, and a bot path.
 
 ## Limits

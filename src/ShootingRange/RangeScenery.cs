@@ -19,7 +19,7 @@ public static class RangeScenery
 {
     // ---- colours (matte: the prop shader reads alpha as a light) -------------------------------------------------------------------------
     private static readonly Color Timber = PropColors.Matte(0.60f, 0.43f, 0.26f), TimberDark = PropColors.Matte(0.36f, 0.25f, 0.15f),
-        Card = PropColors.Matte(1.00f, 0.95f, 0.80f), Black = PropColors.Matte(0.07f, 0.07f, 0.08f), Line = PropColors.Matte(0.88f, 0.88f, 0.84f),
+        Card = PropColors.Matte(1.00f, 0.92f, 0.62f), Black = PropColors.Matte(0.07f, 0.07f, 0.08f),
         Dark = PropColors.Matte(0.15f, 0.15f, 0.16f), Earth = PropColors.Matte(0.45f, 0.36f, 0.24f), Grass = PropColors.Matte(0.32f, 0.50f, 0.24f), GrassLight = PropColors.Matte(0.40f, 0.57f, 0.27f), GrassDark = PropColors.Matte(0.27f, 0.43f, 0.21f),
         Red = PropColors.Matte(0.78f, 0.12f, 0.10f),
         Concrete = PropColors.Matte(0.70f, 0.70f, 0.67f), Roof = PropColors.Matte(0.36f, 0.45f, 0.54f), Mat = PropColors.Matte(0.22f, 0.36f, 0.25f),
@@ -125,9 +125,11 @@ public static class RangeScenery
             {
                 double edge = f.RingRadii[i];
                 bool black = (r + edge) / 2 < f.BlackRadius;
-                bands.Add((r, edge - w, black ? Black : Card));
-                if (w > 0) bands.Add((edge - w, edge + w, edge <= f.BlackRadius + 1e-9 ? Line : Dark));
-                r = edge + w;
+                // no lines inside the black round: thin pale rings on black alias into a speckled smudge from 15 m, and the black is one disc
+                double lw = edge <= f.BlackRadius + 1e-9 ? 0 : w;
+                bands.Add((r, edge - lw, black ? Black : Card));
+                if (lw > 0) bands.Add((edge - lw, edge + lw, Dark));
+                r = edge + lw;
             }
             var outer = r;
             foreach (var (r0, r1, c) in bands)
