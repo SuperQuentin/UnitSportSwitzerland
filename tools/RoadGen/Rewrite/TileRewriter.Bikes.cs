@@ -369,6 +369,8 @@ public static partial class TileRewriter
                     void Add(List<Vec2> line, PaintType type, uint rgba, float width, float dash)
                     {
                         if (crossride && type == PaintType.BikeCrossing) return;
+                        // #2441: a profile marking no riders' way through a junction (OTM Book 11 s. 3.9 p. 89)
+                        if (!MarkingRules.For(home).BikeJunctionMarks) return;
                         if (crossride && type == PaintType.YellowDashed && dash == BikePlanner.JunctionDash)
                             (type, rgba, width, dash) = (PaintType.WhiteDashed, PaintEmitter.White, MarkingRules.CrossrideFoot, MarkingRules.CrossrideFoot);
                         Get(paint, home).Add(new RoadPaint

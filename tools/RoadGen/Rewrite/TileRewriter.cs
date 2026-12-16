@@ -532,7 +532,8 @@ public static partial class TileRewriter
             CrossSectionPlanner.Plan(lines, overlay, netStats.Carriageways);
             // road heights against the ground (#119), before anything reads them
             RoadHeights.Apply(lines, field, heightStats, count: true);
-            BikePlanner.PlanLines(lines, field, netStats.Bikes);   // bike lanes (#120), before the junctions read the lines
+            // bike lanes (#120), before the junctions read the lines; by rule only where the profile says so (#2439)
+            BikePlanner.PlanLines(lines, field, netStats.Bikes, Plane.Rules(BlockFrame.Lines).BikesByRule);
             // roundabout rings rebuilt as arcs before anything is built from them (#122)
             var islands = new Dictionary<TileId, List<RoadAreaProp>>();
             var rings = new List<RoundaboutShaper.Ring>();   // tight ones laid whole by the junction planner (#854)
@@ -1058,6 +1059,7 @@ public static partial class TileRewriter
                 // the explicit cross sections' streets (#2113): what the transitions left of them, each piece a section of its own
                 var explicitPieces = new List<(TileId Key, RoadTransition T, RoadSegment Piece, ExplicitSection X)>();
                 WriteExplicitStreets(output, finalPieces, transitionsOf, paint, netStats.Explicit, explicitPieces);
+                ExplicitIslands(explicitPieces, islands, netStats.Explicit);   // their raised medians (#2439)
                 // the tram stops' signs beside their tracks (#1057), where the preprocessor found stops (--tram-stops)
                 if (tramStops.Count > 0)
                 {
@@ -1209,7 +1211,7 @@ public static partial class TileRewriter
                 ProfileSigns(pointProps, key);   // #2223: Ontario's STOP for the Swiss yield sign
                 PxoMarkings.AddSigns(pointProps);   // #2223: the crossovers' sign assemblies (#2231's props)
                 var names = new List<string>();
-                if (lineKey) PlaceStreetLook(streetLines, allSegments, pointProps, names, inputs.Streets, buildings, Plane.Rules(BlockFrame.Lines), netStats.StreetLook);   // #2242
+                if (lineKey) PlaceStreetLook(streetLines, allSegments, junctions, pointProps, names, inputs.Streets, buildings, Plane.Rules(BlockFrame.Lines), netStats.StreetLook);   // #2242
                 if (parkPoints.TryGetValue(key, out var pp)) pointProps.AddRange(pp);   // boom, kiosk, shelter, P sign (#499)
                 var bridges = bikeBridges.TryGetValue(key, out var br) ? br : [];
                 var keyPaint = paint.TryGetValue(key, out var kp) ? kp : new List<RoadPaint>();

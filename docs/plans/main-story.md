@@ -341,7 +341,7 @@ In dependency order. Each line is a candidate issue.
 | 12 | **Réduit bunkers, pigeon sightings** | 5.2, 5.3, with their hint layers (detector, coo, Journal hint cards) | BR bunker door and dial, seals, interiors, the treasure detector |
 | 13 | **Moon finale** | A story landing at Artemis, the sail prop, a sky-target photo step (the Earth on the horizon) | Shuttle, Moon colonies |
 | 14 | **Smaller side content** | 4.7: five world events, four Postkarte templates, rumours, canton stories, an NPC passenger seat | `WorldEvents`, `PostkarteSource`, the Atlas |
-| 15 | **Relief driver errands** (#2394) | 4.7: trains first (reserve a trip, an end-of-trip event with its rating), then the steamer's human captain, buses after #75, charters | `TrainService`, `SteamerService`, #75 |
+| 15 | **Relief driver errands** (#2394) | 4.7: trains first (reserve a trip, an end-of-trip event with its rating; **built**, PR #2449, `adventure/relief-driver`; the AI train waiting at the platform is not), then the steamer's human captain, buses after #75, charters | `TrainService`, `SteamerService`, #75 |
 | 16 | **Truck delivery errands** | 4.7: #73's job core first, Postkarten as one of its sources | #73, `plans/industrial-sites` docks |
 
 Two rules carry over from `CLAUDE.md`. Every new action is decided for keyboard, pad and VR. Every new interaction is decided for bots: story missions are not for bots, companions are.

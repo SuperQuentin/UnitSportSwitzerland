@@ -33,6 +33,11 @@ public enum OtmSignKind : byte
     PxoWalkLeftBeacons = 13,
     /// <summary>Ra-10 NO PASSING HERE TO CROSSING: 30 m before a crossover on the right (O.Reg. 402/15 s. 4(3), 7(4); #2242).</summary>
     PxoNoPassing = 14,
+    /// <summary>
+    /// Rb-78 STOP HERE ON RED SIGNAL on the drivers' right, in line with a signalled stop line (#2438: every one in the ontario
+    /// profile, the user's playtest rule, snow hides the line; Book 5 Dec 2021 s. 3 p. 207-210), its arrow pointing down to the left.
+    /// </summary>
+    StopHereOnRed = 15,
 }
 
 /// <summary>
@@ -72,6 +77,9 @@ public static class OtmSigns
 
     /// <summary>Rb-79R NO RIGHT TURN ON RED: 600 x 900 (Book 5, turn control signs).</summary>
     public const float NoRedWidth = 0.60f, NoRedHeight = 0.90f;
+
+    /// <summary>Rb-78 STOP HERE ON RED SIGNAL: 600 x 900 mm, its one size (Book 5 Dec 2021 p. 207).</summary>
+    public const float StopHereWidth = 0.60f, StopHereHeight = 0.90f;
 
     /// <summary>Rb-21 ONE WAY: 900 x 300 (Book 5, the small size used at junction corners).</summary>
     public const float OneWayWidth = 0.90f, OneWayHeight = 0.30f;
@@ -166,6 +174,7 @@ public static class OtmSigns
             OtmSignKind.Guide400 => (GuideWidth, GuideHeight),
             var k when IsPxo(k) => (PxoWidth, PxoHeight + PxoTabGap + PxoTabHeight + (HasBeacons(k) ? BeaconGap + BeaconHeight : 0)),
             OtmSignKind.PxoNoPassing => (NoPassingWidth, NoPassingHeight),
+            OtmSignKind.StopHereOnRed => (StopHereWidth, StopHereHeight),
             _ => (StopSide, StopSide),
         };
     }
@@ -201,6 +210,7 @@ public static class OtmSigns
         OtmSignKind.NoRightTurnOnRed => "NO\nRIGHT TURN\nON RED",
         OtmSignKind.PxoNoPassing => "NO\nPASSING\nHERE TO\nCROSSING",
         OtmSignKind.OneWayRight or OtmSignKind.OneWayLeft => "ONE WAY",
+        OtmSignKind.StopHereOnRed => "STOP\nHERE\nON RED",
         _ => null,
     };
 }
