@@ -57,6 +57,23 @@ shopfront; an old town's blocks of flats showed blank ground floors.
 - `BankSigns` leaves a door with a shop front to it (no plate over a glazed shop).
 - Model viewer: `Interiors / Shop front` (every kind, a vacant unit in French, a pharmacy in Italian).
 
+## Old towns and town houses (S15, #2386)
+
+- **Town houses**: in OldTown and CityCentre places, a `House` or `Other` of 2+ storeys whose main door is within
+  `FacingM` of a street gets a main-door front at the class's `ShopShare` (`StreetShops.TownHouseShop`). Old-town houses
+  are mostly classed `House`, and blocks of flats were S7's only path.
+- **Street distance to the line**: `RoadPoints.NearestStreet` measures to points every 2 m along each segment (`_dense`).
+  It no longer measures to the vertices alone, which put a door 4 m off a long straight street at 15 m. `Nearest` (main doors) is unchanged.
+- **Footway lanes**: OSM pedestrian streets come in as Track/Path. In OldTown and CityCentre places, a footway within
+  `FacingM` of the door stands in as a `Lane` when no street does.
+- **Unit doors on recessed walls**: `OwnDoors` takes a wall run whose plane is up to `UnitRecess` (6 m) behind the unit's
+  point (a cored block's shops sit inside the outline). The roof test is on the wall, not 1.2 m past the point. A refused
+  spot slides along the run in 0.6 m steps (`UnitSlides`).
+- **Stoop**: a unit door takes the main door's stoop (up to 3 x 0.3 m) when the walk is at most `MaxStoopDrop` (0.9 m)
+  under its sill. A bigger drop refuses the door: stepped ground floors on sloped streets are S19 (#2418).
+- `--why` gives each building's unit tally: planned, placed, runs off side, short, roofed, units with no run, and the
+  refusal reasons.
+
 ## Checks
 
 - `--shopfrontsurvey[,out] --chunks <dir> [--tiles E_N,...]` (`ShopFrontSurvey`): per tile the places, the fronts off and on,
@@ -78,5 +95,9 @@ shopfront; an old town's blocks of flats showed blank ground floors.
 - No fallback Beiz: villages' restaurants come from OSM (18,642 mapped), as venues.
 - Older, not S7: on sloped streets (Lausanne centre, Ovronnaz) the pavement runs above a building's base and the ground
   floor sinks in a dark band, with or without shops (`tests/TO-TEST-BY-HUMAN.md`).
+- Not fronted (S15): Annexes holding venues (`OwnDoors` skips Annexes, Carouge), a front with under 3.2 m of wall round
+  its door (narrow town houses, Lutry #287), interior units with no outside wall run (correct), doors more than 0.9 m above
+  the walk (S19, #2418).
+- A #273 play shop's plate (`BankSigns`) draws its lettering as a white block in the world (Jussy's "blank" kiosk): #2422.
 - `VenueFront`'s tile-wide glass mesh (400 m) has the same AABB-centre range issue; `VenueSigns`/`VenueTerraces` subscribe to
   the earth ground and may not dress LV95 tiles.
