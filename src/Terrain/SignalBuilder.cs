@@ -719,13 +719,14 @@ public static partial class SignalBuilder
                     {
                         // red standing on the left, green walking on the right, as the walker sees them
                         var figure = new Basis(h.Right * GenevaFigure, Vector3.Up * GenevaFigure, h.Front);
-                        // (a North American head's hand and walking person overlaid in its left half, #2223)
-                        float redX = signal.Plan.FarSide ? -NaPedFigureX : -GenevaFigureX, greenX = signal.Plan.FarSide ? -NaPedFigureX : GenevaFigureX;
-                        lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(figure, h.Centre + h.Right * redX + face), j, h.Group, Role.Red));
-                        lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(figure, h.Centre + h.Right * greenX + face), j, h.Group, Role.Green));
-                        // (and its countdown's numerals in the right half, #2242: a quad in metres, its digits the shader's)
+                        // (a North American head's hand and walking person overlaid in its upper section, #2223, #2438)
+                        var red = signal.Plan.FarSide ? Vector3.Up * NaPedFigureY : h.Right * -GenevaFigureX;
+                        var green = signal.Plan.FarSide ? Vector3.Up * NaPedFigureY : h.Right * GenevaFigureX;
+                        lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(figure, h.Centre + red + face), j, h.Group, Role.Red));
+                        lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(figure, h.Centre + green + face), j, h.Group, Role.Green));
+                        // (and its countdown's numerals in the section under it, #2242, #2438: a quad in metres, its digits the shader's)
                         if (signal.Plan.FarSide)
-                            lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(new Basis(h.Right, Vector3.Up, h.Front), h.Centre + h.Right * NaCountdownX + face * 2.5f),
+                            lamps.Lenses.Add(new Lens(h.Shape, new Transform3D(new Basis(h.Right, Vector3.Up, h.Front), h.Centre - Vector3.Up * NaCountdownY + face * 2.5f),
                                 j, h.Group, Role.Countdown));
                         continue;
                     }

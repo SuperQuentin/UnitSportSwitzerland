@@ -2003,6 +2003,13 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
 - [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions
 
+## London playtest's signals and signs ([#2438](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2438))
+
+London's leaves rebuilt from `--cube-network` with #2438, Cartoon, `--date 2027-07-15`.
+- [ ] Queens Ave at Colborne St (42.988 N 81.240 W): the ONE WAY arrows point west, the way the cars drive and the far-side heads face.
+- [ ] Drive up to a few lit junctions: a STOP HERE ON RED sign stands on your right at the stop line, its arrow pointing down at the line, and it never stands in a lane or a crosswalk.
+- [ ] A walkers' head through a cycle: the symbols in the upper section, the countdown in the one under it, both readable from the far kerb.
+
 ## Motorway added lanes and lane drops as road pieces ([#2451](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2451))
 
 In a window on the test region (`--frame flat --chunks <region> --origin 2912500,1319300`), Vehicle paths on:

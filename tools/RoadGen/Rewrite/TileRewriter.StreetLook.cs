@@ -264,10 +264,8 @@ public static partial class TileRewriter
                     {
                         if (Spot(points, atEnd ? length - OneWayIn : OneWayIn, right, FurnitureOut + 0.3) is not { } c || !Free(c.X, c.Z, 0.3)) continue;
                         // the plate faces out from the street on its side (-In); its arrow along the traffic, as the viewer sees it
-                        double fx = -c.InX, fz = -c.InZ, tx = c.DirX * s.OneWay, tz = c.DirZ * s.OneWay;
-                        // the viewer looks along -front: their right is (-fz, fx) in the frame (x east, z south)
-                        bool arrowRight = tx * -fz + tz * fx > 0;
-                        var v = (byte)(arrowRight ? OtmSignKind.OneWayRight : OtmSignKind.OneWayLeft);
+                        double fx = -c.InX, fz = -c.InZ;
+                        var v = (byte)OneWayArrow(fx, fz, c.DirX * s.OneWay, c.DirZ * s.OneWay);
                         Add(PointPropType.OtmSign, v, PropFlags.Solid, c.X, c.Y, c.Z, fx, fz, OtmSigns.Height(v));
                         stats.OneWaySigns++;
                     }
@@ -417,6 +415,15 @@ public static partial class TileRewriter
     /// <summary>
     /// The spot <paramref name="out_"/> behind the kerb at <paramref name="along"/>, on the drawing's right or left; null past either end.
     /// </summary>
+    /// <summary>
+    /// The ONE WAY plate whose arrow points along the traffic (<paramref name="tx"/>, <paramref name="tz"/>) as a viewer in front
+    /// of a plate facing (<paramref name="fx"/>, <paramref name="fz"/>) sees it, in the frame (x east, z south). The viewer looks
+    /// along -front, so their right is (fz, -fx), the game's sign frame (<c>RoadSignBuilder.Frame</c>). #2438: this was
+    /// (-fz, fx), their left, and every Ontario ONE WAY arrow pointed against the traffic (Queens Avenue in London).
+    /// </summary>
+    public static OtmSignKind OneWayArrow(double fx, double fz, double tx, double tz) =>
+        tx * fz - tz * fx > 0 ? OtmSignKind.OneWayRight : OtmSignKind.OneWayLeft;
+
     private static SideSpot? Spot(List<StreetPoint> points, double along, bool right, double out_)
     {
         if (points.Count < 2 || along < 0 || along > points[^1].T) return null;
