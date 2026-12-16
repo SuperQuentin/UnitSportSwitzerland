@@ -127,7 +127,7 @@ public static class CubeNetworkStage
             }
             if (framesParallel == 1)
             {
-                writer.WriteFrame(plan.Cell, loop.Sections);
+                writer.WriteFrame(plan, loop.Sections);
                 heights.Reload(plan.Cell);
             }
             else done[plan.Cell] = loop.Sections;
@@ -138,7 +138,7 @@ public static class CubeNetworkStage
         foreach (var plan in driver.Frames)
         {
             if (!done.TryGetValue(plan.Cell, out var sections)) continue;
-            writer.WriteFrame(plan.Cell, sections);
+            writer.WriteFrame(plan, sections);
             heights.Reload(plan.Cell);
         }
 

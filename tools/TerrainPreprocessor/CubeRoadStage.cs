@@ -176,8 +176,8 @@ public static class CubeRoadStage
                     byClass[s.Class] = byClass.GetValueOrDefault(s.Class) + 1;
                 }
             }
-            rawWriter.WriteFrame(plan.Cell, raw);
-            holesWriter.WriteFrame(plan.Cell, holes);
+            rawWriter.WriteFrame(plan, raw);
+            holesWriter.WriteFrame(plan, holes);
             // the bundle was rewritten: its entries moved, so the next frames' grounds read it by its new index
             heights.Reload(plan.Cell);
             Console.WriteLine($"  frame {plan.Cell.Describe()}: {plan.Core.Count} leaves, {raw.Values.Count(l => l.Count > 0)} with raw roads, "
