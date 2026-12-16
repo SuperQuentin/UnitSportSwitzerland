@@ -45,10 +45,16 @@ public sealed class FieldTile
         }
     }
 
-    /// <summary>Rasterises a tile's fields (worker thread). An empty list gives a tile with no field cell.</summary>
-    public static FieldTile Build(TileId id, IReadOnlyList<FieldPolygon> fields)
+    /// <summary>
+    /// Rasterises a tile's fields (worker thread). An empty list gives a tile with no field cell. Cells whose centre (tile frame, X east, Z south) is <paramref name="taken"/> by something
+    /// else belong to no field: a shooting range's line of fire (#2407).
+    /// </summary>
+    public static FieldTile Build(TileId id, IReadOnlyList<FieldPolygon> fields, Func<double, double, bool>? taken = null)
     {
         var owner = FieldFormat.Rasterise(fields);
+        if (taken != null)
+            for (int c = 0; c < owner.Length; c++)
+                if (owner[c] != 0 && taken((c % FieldFormat.CellsPerSide + 0.5) * FieldFormat.CellSize, ChunkFormat.TileSizeM - (c / FieldFormat.CellsPerSide + 0.5) * FieldFormat.CellSize)) owner[c] = 0;
         int n = Math.Min(fields.Count, ushort.MaxValue);
         var ids = new uint[n];
         var crops = new CropKind[n];
