@@ -444,6 +444,7 @@ public static partial class TileRewriter
         private readonly RoadHeights.Stats heightStats = new();
         private readonly RailingPlanner.Stats railings = new();
         private readonly RampPlanner.Stats ramps = new();
+        private readonly LaneDrops.Stats laneDrops = new();
         private readonly ForkPlanner.Stats forks = new();
         private readonly ParkingStats parkingStats = new();
         // one block's, made in Block: a session-long cache held every building tile it ever saw (#1425)
@@ -1177,7 +1178,12 @@ public static partial class TileRewriter
             PlaceExitSigns(exitSigns, exitLanes, block, motorwaySigns, netStats.MotorwaySigns);   // #2196: 4.62 where the lane starts
             // where a motorway, a branch or a ramp splits in two or two merge, with no lane added: the painted gore (#2244)
             ForkPlanner.Plan(allSegments, Get(paint, BlockFrame.Lines), rampAreas, rampWidening, forks);
-            var allTransitions = Placed(BlockFrame.Lines, transitionsOf.Where(kv => kv.Key != BlockFrame.Band).SelectMany(kv => kv.Value).ToList(), allSegments, netStats.LayoutWrite);   // (the band's: planned, never written)
+            // (#2451) the added lanes as the carriageway's own pieces, so traffic drives them: after the forks (they read the lanes)
+            var laneTransitions = rampWidening.Transitions(allSegments, paint.Values, ramps);
+            ramps.PathsMoved += RampLanePaths.Retarget(laneTransitions, allSegments, pathsOf);   // ... and the junction paths onto them
+            // ... and where a motorway, expressway or ramp runs on with fewer lanes or more at a plain node, the lane closing or opening
+            laneTransitions.AddRange(LaneDrops.Plan(allSegments, Get(paint, BlockFrame.Lines), paint.Values, laneDrops));
+            var allTransitions = Placed(BlockFrame.Lines, transitionsOf.Where(kv => kv.Key != BlockFrame.Band).SelectMany(kv => kv.Value).Concat(laneTransitions).ToList(), allSegments, netStats.LayoutWrite);   // (the band's: planned, never written)
             var allIslands = islands.Values.SelectMany(x => x).ToList();
             var allBridges = bikeBridges.Values.SelectMany(x => x).ToList();
             var allLights = signalRecords.Values.SelectMany(x => x).Select(x => (x.X, x.Z)).ToList();
@@ -1263,6 +1269,7 @@ public static partial class TileRewriter
             log(embankments.Format());
             log(railings.Format());
             log(ramps.Format().TrimEnd('\n'));
+            log(laneDrops.Format());
             log(forks.Format().TrimEnd('\n'));
             log(parkingStats.Format());
             if (_plannerFailures > 0) log($"  junction planner: {_plannerFailures:N0} plans threw on degenerate geometry and fell back (see the [WARN] lines, #1427)");
