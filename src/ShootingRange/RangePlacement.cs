@@ -7,7 +7,7 @@ using UnitSport.Terrain.Format;
 namespace UnitSport.ShootingRange;
 
 /// <summary>What one built end of a range was (<see cref="RangePlacement.Placed"/>): for the logs and <c>--rangecheck</c>.</summary>
-public sealed record RangePlaced(string Row, bool TargetEnd, GroundTile Tile, double Ms, int Triangles, double MaxHeightDiffM, int LanesOnTable);
+public sealed record RangePlaced(string Row, bool TargetEnd, GroundTile Tile, double Ms, int Triangles, double MaxHeightDiffM, int LanesOnTable, ulong Frame);
 
 /// <summary>
 /// Hangs the real shooting ranges (<see cref="ShootingRanges"/>) on their tiles (#2407, stage 2). Client only, as <see cref="Interiors.VenueTerraces"/>: on
@@ -17,6 +17,8 @@ public sealed record RangePlaced(string Row, bool TargetEnd, GroundTile Tile, do
 /// (<see cref="IWorldGround.TileUnfurnished"/>). Works through the world's ground only (flat tiles and earth leaves alike): positions come from the rows' Earth
 /// positions (<see cref="RangeLayout.ToEcef"/>), heights from <see cref="IWorldGround.TryGetHeight"/> with the table's as the fallback where a tile is not
 /// loaded yet. Solid parts have collision on the clients; the server has none (stage 3).
+/// A furnished tile only queues its ends: <see cref="_Process"/> builds <b>one end a frame</b> (0.6-3 ms an end, the first of a session 4-13 ms), so a tile with
+/// a facility of three ranges never takes a frame whole.
 /// </summary>
 public partial class RangePlacement : Node
 {
@@ -34,6 +36,14 @@ public partial class RangePlacement : Node
     private readonly IWorldGround _ground;
     private ShaderMaterial _material = null!;
     private readonly Dictionary<string, RangeLayout> _layouts = new();
+
+    /// <summary>One end to build on a later frame: the tile's node and the layout (its world transform is taken then: the floating origin may have moved).</summary>
+    private sealed record Job(GroundTile Tile, ChunkNode Node, RangeLayout Layout, bool TargetEnd);
+
+    private readonly Queue<Job> _jobs = new();
+
+    /// <summary>How many ends wait to be built (the checks wait for it to empty).</summary>
+    public int Pending => _jobs.Count;
 
     public RangePlacement(IWorldGround ground)
     {
@@ -62,26 +72,52 @@ public partial class RangePlacement : Node
 
     private void ApplyFog() => FogUniforms.Apply(_material);
 
-    private static void OnUnfurnished(GroundTile tile, ChunkNode node) => node.GetNodeOrNull(NodeName)?.QueueFree();
+    private void OnUnfurnished(GroundTile tile, ChunkNode node)
+    {
+        node.GetNodeOrNull(NodeName)?.QueueFree();
+        DropJobs(node);
+    }
+
+    private void DropJobs(ChunkNode node)
+    {
+        if (_jobs.Count == 0) return;
+        var keep = _jobs.Where(j => j.Node != node).ToList();
+        _jobs.Clear();
+        foreach (var j in keep) _jobs.Enqueue(j);
+    }
 
     private void OnFurnished(GroundTile tile, ChunkNode node, Interiors.DoorSpot[] doors)
     {
         node.GetNodeOrNull(NodeName)?.QueueFree();
+        DropJobs(node);
         var origin = _ground.Origin;
         if (origin == null || _ground.GroundAt(tile) is not { } mesh) return;
         var rows = Candidates(origin, mesh);
-        if (rows.Count == 0) return;
-        Node3D? holder = null;
         foreach (var row in rows)
         {
             if (!_layouts.TryGetValue(row.Id, out var layout)) _layouts[row.Id] = layout = RangeLayout.Of(row);
-            var t = Transform(origin, layout);
             if (Owns(origin, tile, layout.ToEcef(new RangePoint(0, 0, 0))))
-                Place(ref holder, node, tile, layout, t, targetEnd: true);
-            if (layout.FiringLine is { } f && Owns(origin, tile, layout.ToEcef(new RangePoint(0, 0, (f.A.Z + f.B.Z) / 2))))
-                Place(ref holder, node, tile, layout, t, targetEnd: false);
+                _jobs.Enqueue(new Job(tile, node, layout, TargetEnd: true));
+            if (layout.HasFiring && layout.FiringLine is { } f && Owns(origin, tile, layout.ToEcef(new RangePoint(0, 0, (f.A.Z + f.B.Z) / 2))))
+                _jobs.Enqueue(new Job(tile, node, layout, TargetEnd: false));
         }
-        if (holder != null) node.AddChild(holder);
+    }
+
+    /// <summary>One end a frame: the next job whose tile is still standing.</summary>
+    public override void _Process(double delta)
+    {
+        while (_jobs.Count > 0)
+        {
+            var job = _jobs.Dequeue();
+            if (!IsInstanceValid(job.Node) || !job.Node.IsInsideTree()) continue;
+            if (_ground.Origin is not { } origin) continue;
+            var holder = job.Node.GetNodeOrNull<Node3D>(NodeName);
+            bool fresh = holder == null;
+            holder ??= new Node3D { Name = NodeName };
+            Place(holder, job.Node, job.Tile, job.Layout, Transform(origin, job.Layout), job.TargetEnd);
+            if (fresh) job.Node.AddChild(holder);
+            return;
+        }
     }
 
     /// <summary>The rows within reach of the tile: its mesh's footprint probed every 400 m (a probe sees 500 m, so nothing falls between).</summary>
@@ -111,7 +147,7 @@ public partial class RangePlacement : Node
         return new Transform3D(new Basis(x, z.Cross(x), z), o);
     }
 
-    private void Place(ref Node3D? holder, ChunkNode node, GroundTile tile, RangeLayout l, Transform3D world, bool targetEnd)
+    private void Place(Node3D holder, ChunkNode node, GroundTile tile, RangeLayout l, Transform3D world, bool targetEnd)
     {
         var sw = Stopwatch.StartNew();
         var inverse = world.AffineInverse();
@@ -133,12 +169,11 @@ public partial class RangePlacement : Node
         var built = targetEnd ? RangeScenery.Targets(l, Ground, _material) : RangeScenery.Firing(l, Ground, _material);
         built.Root.Name = $"{l.Row.Id}{(targetEnd ? "-targets" : "-firing")}";
         built.Root.Transform = node.GlobalTransform.AffineInverse() * world;
-        holder ??= new Node3D { Name = NodeName };
         holder.AddChild(built.Root);
         double ms = sw.Elapsed.TotalMilliseconds;
-        Placed.Add(new RangePlaced(l.Row.Id, targetEnd, tile, ms, built.Triangles, worst, onTable));
+        Placed.Add(new RangePlaced(l.Row.Id, targetEnd, tile, ms, built.Triangles, worst, onTable, Engine.GetProcessFrames()));
         if (Log)
-            GD.Print($"[range] {l.Row.Id} {l.Row.DistanceM} m {(targetEnd ? "targets" : "firing")} on {tile}: {l.Lanes.Count} lanes, {built.Triangles} triangles, {ms:F2} ms, "
+            GD.Print($"[range] {l.Row.Id} {l.Row.DistanceM} m {(targetEnd ? "targets" : "firing")} on {tile}: {l.Lanes.Count} lanes ({l.Lanes.Count(x => x.Firing != null)} with a pad, {l.Rule}), {built.Triangles} triangles, {ms:F2} ms, "
                 + $"ground off the table by up to {worst:F1} m, {onTable} queries on the table, {(l.BothSides ? "both sides" : l.Inferred ? "facing inferred" : "facing from the firing line")}");
     }
 }

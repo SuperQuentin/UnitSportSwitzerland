@@ -131,13 +131,10 @@ public static class StadiumClip
                 var (e, n) = id.Global(t.X, t.Z);
                 return InsideAny(e, n);
             });
-        var ranges = ShootingRange.RangeClearing.Zones.Where(z => z.Touches(id)).ToList();
+        // the zones as polygons in the tile's own frame, once per tile, tested like a stadium's outline
+        var ranges = ShootingRange.RangeClearing.Zones.Where(z => z.Touches(id)).Select(z => z.Local(id).Select(p => new Vector2((float)p.X, (float)p.Z)).ToArray()).ToList();
         if (ranges.Count > 0)
-            trees.RemoveAll(t =>
-            {
-                var (e, n) = id.Global(t.X, t.Z);
-                return ranges.Any(z => z.Contains(e, n));
-            });
+            trees.RemoveAll(t => ranges.Any(z => Inside(z, new Vector2(t.X, t.Z))));
         return trees;
     }
 

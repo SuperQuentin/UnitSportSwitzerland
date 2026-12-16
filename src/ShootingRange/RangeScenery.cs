@@ -19,8 +19,9 @@ public static class RangeScenery
 {
     // ---- colours (matte: the prop shader reads alpha as a light) -------------------------------------------------------------------------
     private static readonly Color Timber = PropColors.Matte(0.60f, 0.43f, 0.26f), TimberDark = PropColors.Matte(0.36f, 0.25f, 0.15f),
-        Card = PropColors.Matte(0.95f, 0.94f, 0.88f), Black = PropColors.Matte(0.07f, 0.07f, 0.08f), Line = PropColors.Matte(0.88f, 0.88f, 0.84f),
-        Dark = PropColors.Matte(0.15f, 0.15f, 0.16f), Earth = PropColors.Matte(0.45f, 0.36f, 0.24f), Grass = PropColors.Matte(0.32f, 0.50f, 0.24f),
+        Card = PropColors.Matte(1.00f, 0.95f, 0.80f), Black = PropColors.Matte(0.07f, 0.07f, 0.08f), Line = PropColors.Matte(0.88f, 0.88f, 0.84f),
+        Dark = PropColors.Matte(0.15f, 0.15f, 0.16f), Earth = PropColors.Matte(0.45f, 0.36f, 0.24f), Grass = PropColors.Matte(0.32f, 0.50f, 0.24f), GrassLight = PropColors.Matte(0.40f, 0.57f, 0.27f), GrassDark = PropColors.Matte(0.27f, 0.43f, 0.21f),
+        Red = PropColors.Matte(0.78f, 0.12f, 0.10f),
         Concrete = PropColors.Matte(0.70f, 0.70f, 0.67f), Roof = PropColors.Matte(0.36f, 0.45f, 0.54f), Mat = PropColors.Matte(0.22f, 0.36f, 0.25f),
         Plate = PropColors.Matte(0.95f, 0.95f, 0.92f), Pole = PropColors.Matte(0.90f, 0.90f, 0.88f), Steel = PropColors.Matte(0.45f, 0.47f, 0.50f);
 
@@ -57,17 +58,30 @@ public static class RangeScenery
         var body = NewBody();
         bool detail = l.Lanes.Count <= FullFaceLanes;
         var face = TargetFace.Of(l.Type);
+        double lift = l.TargetLiftM, p = l.PitchM;
         foreach (var lane in l.Lanes)
         {
-            double yg = ground(lane.Target.X, 0);
-            AddFrame(m, body, l.Type, lane.Target.X, yg, lane.FaceHeight, l.BothSides, detail);
-            AddNumber(root, lane.Number, new Vector3((float)lane.Target.X, (float)(yg + lane.FaceHeight + face.CardHalf + 0.18 + NumberHeight(l.Type) / 2), 0.02f),
+            double x = lane.Target.X, yRaw = ground(x, 0), yg = yRaw + lift;
+            // the frames stand over a low wall (a marker pit's rim) when the sight line to them needs lifting
+            if (lift > 0.02)
+            {
+                double low = Math.Min(Math.Min(ground(x - p / 2, ButtFrontZ), ground(x + p / 2, ButtFrontZ)), Math.Min(ground(x - p / 2, WallFront), ground(x + p / 2, WallFront))) - 0.2;
+                var c = new Vector3((float)x, (float)((low + yg) / 2), (float)((ButtFrontZ + WallFront) / 2));
+                var size = new Vector3((float)p, (float)(yg - low), (float)(WallFront - ButtFrontZ));
+                m.Box(c, size, Concrete);
+                body.Add((c, size));
+            }
+            AddFrame(m, body, l.Type, x, yg, lane.FaceHeight, l.BothSides, detail);
+            AddNumber(root, lane.Number, new Vector3((float)x, (float)(yg + lane.FaceHeight + face.CardHalf + 0.18 + NumberHeight(l.Type) / 2), 0.02f),
                 NumberHeight(l.Type), l.BothSides);
         }
         if (!l.BothSides) AddButt(m, body, l, ground, face);
         Finish(root, m, body, material);
         return new RangeBuilt(root, m.Triangles);
     }
+
+    /// <summary>The front of the low wall under raised frames, m in front of the frames' plane (the wall is 0.9 m deep with the butt's front behind it).</summary>
+    private const float WallFront = 0.35f;
 
     private static float NumberHeight(TargetType t) => t == TargetType.Rifle300 ? 0.45f : 0.22f;
 
@@ -142,11 +156,14 @@ public static class RangeScenery
         return new((float)(c * k), (float)(s * k), 0);
     }
 
-    /// <summary>The stop butt behind the targets: a timber front standing on the ground and an earth bank behind it, per lane, left out where the ground behind rises past the crown already.</summary>
+    /// <summary>
+    /// The stop butt behind the targets (SSV RSAnl 4.4): an earth bank, grassed, its front slope rising from a low timber face right behind the frames up to a flat crown 2 m over
+    /// the face's top, a back slope down to the ground, the ends sloping away (a hip). One timber colour for the whole front. Per lane section, left out where the ground behind rises past the crown already.
+    /// </summary>
     private static void AddButt(RangeMesh m, List<(Vector3, Vector3)> solids, RangeLayout l, Func<double, double, double> ground, TargetFace face)
     {
         int n = l.Lanes.Count;
-        double p = l.PitchM, over = l.Lanes[0].FaceHeight + face.CardHalf + CrownOverFace;
+        double p = l.PitchM, lift = l.TargetLiftM, faceTop = l.Lanes[0].FaceHeight + face.CardHalf, over = lift + faceTop + CrownOverFace;
         // section borders: between lanes, and the outer ones 2 m past the last targets
         var xs = new double[n + 1];
         for (int i = 0; i <= n; i++) xs[i] = l.Lanes[0].Target.X - p / 2 + i * p;
@@ -158,40 +175,52 @@ public static class RangeScenery
             // the hillside behind already as high as the crown: nothing to stop the bullets with
             return ground(x, -4.0) - yg < over - 0.5;
         }
-        (double Front, double Crown, double Back, double BackZ) Section(double x)
+        Profile Section(double x)
         {
-            double gF = ground(x, ButtFrontZ), crown = ground(x, 0) + over;
-            double z = ButtFrontZ - ButtWall - CrownWidth - BackSlope * Math.Max(0.5, crown - gF);
-            return (gF, crown, ground(x, z), z);
+            double gF = ground(x, ButtFrontZ), g0 = ground(x, 0), crown = g0 + over, wallTop = g0 + lift + faceTop + 0.35;
+            // front slope 1:1 from the wall's top to the crown, 1 m of crown, the back slope 1.5:1 down to the ground behind
+            double zc0 = ButtFrontZ - (crown - wallTop), zc1 = zc0 - CrownWidth, zb = zc1 - BackSlope * Math.Max(0.5, crown - gF);
+            return new Profile((float)(gF - 0.3), (float)wallTop, (float)crown, (float)zc0, (float)zc1, (float)zb, (float)(ground(x, zb) - 0.3));
         }
+        const float zf = ButtFrontZ;
         for (int i = 0; i < n; i++)
         {
             if (!Needed(i)) continue;
             var a = Section(xs[i]); var b = Section(xs[i + 1]);
             float x0 = (float)xs[i], x1 = (float)xs[i + 1];
-            float zf = ButtFrontZ, zw = ButtFrontZ - ButtWall, zc = zw - CrownWidth;
-            var timber = i % 2 == 0 ? Timber : TimberDark;
-            float f0 = (float)a.Front - 0.3f, f1 = (float)b.Front - 0.3f, c0 = (float)a.Crown, c1 = (float)b.Crown;
-            // the timber front, its top, the crown, the back slope
-            m.Quad(new(x0, f0, zf), new(x1, f1, zf), new(x1, c1, zf), new(x0, c0, zf), Vector3.Back, timber);
-            m.Quad(new(x0, c0, zf), new(x1, c1, zf), new(x1, c1, zw), new(x0, c0, zw), Vector3.Up, TimberDark);
-            m.Quad(new(x0, c0, zw), new(x1, c1, zw), new(x1, c1, zc), new(x0, c0, zc), Vector3.Up, Grass);
-            float bz0 = (float)a.BackZ, bz1 = (float)b.BackZ, bg0 = (float)a.Back - 0.3f, bg1 = (float)b.Back - 0.3f;
-            m.Quad(new(x0, c0, zc), new(x1, c1, zc), new(x1, bg1, bz1), new(x0, bg0, bz0), new Vector3(0, 0.55f, -1), Earth);
-            // the ends of a run: closed with the bank's profile
-            if (i == 0 || !Needed(i - 1)) Cap(m, x0, f0, c0, zf, zw, zc, bz0, bg0, Vector3.Left);
-            if (i == n - 1 || !Needed(i + 1)) Cap(m, x1, f1, c1, zf, zw, zc, bz1, bg1, Vector3.Right);
-            // the front is solid: a box per lane from its foot to the crown
-            float lo = Math.Min(f0, f1), hi = Math.Max(c0, c1);
-            solids.Add((new Vector3((x0 + x1) / 2, (lo + hi) / 2, (zf + zw) / 2), new Vector3(x1 - x0, hi - lo, ButtWall)));
+            // the timber face, the front slope, the crown, the back slope
+            m.Quad(new(x0, a.Foot, zf), new(x1, b.Foot, zf), new(x1, b.WallTop, zf), new(x0, a.WallTop, zf), Vector3.Back, Timber);
+            m.Quad(new(x0, a.WallTop, zf), new(x1, b.WallTop, zf), new(x1, b.Crown, b.CrownFront), new(x0, a.Crown, a.CrownFront), new Vector3(0, 0.7f, 0.7f), Grass);
+            m.Quad(new(x0, a.Crown, a.CrownFront), new(x1, b.Crown, b.CrownFront), new(x1, b.Crown, b.CrownBack), new(x0, a.Crown, a.CrownBack), Vector3.Up, GrassLight);
+            m.Quad(new(x0, a.Crown, a.CrownBack), new(x1, b.Crown, b.CrownBack), new(x1, b.BackFoot, b.BackZ), new(x0, a.BackFoot, a.BackZ), new Vector3(0, 0.55f, -1), GrassDark);
+            // the ends of a run slope away to the ground
+            if (i == 0 || !Needed(i - 1)) Hip(m, x0, a, -1, ground);
+            if (i == n - 1 || !Needed(i + 1)) Hip(m, x1, b, 1, ground);
+            // solid from the face to the crown's back, foot to crown: a walker cannot enter the bank
+            float lo = Math.Min(a.Foot, b.Foot), hi = Math.Max(a.Crown, b.Crown), zb = Math.Min(a.CrownBack, b.CrownBack);
+            solids.Add((new Vector3((x0 + x1) / 2, (lo + hi) / 2, (zf + zb) / 2), new Vector3(x1 - x0, hi - lo, zf - zb)));
         }
     }
 
-    /// <summary>The butt's end: its profile (front, wall top, crown, back slope) as a polygon facing <paramref name="outward"/>.</summary>
-    private static void Cap(RangeMesh m, float x, float foot, float crown, float zf, float zw, float zc, float backZ, float backFoot, Vector3 outward)
+    /// <summary>One section of the butt: heights and depths in the range frame (Z toward the shooters, so the bank lies at negative Z).</summary>
+    private readonly record struct Profile(float Foot, float WallTop, float Crown, float CrownFront, float CrownBack, float BackZ, float BackFoot);
+
+    /// <summary>The end of a run of the bank: its profile squashed down to the ground over a few metres (<paramref name="dir"/> -1 at the left end, +1 at the right).</summary>
+    private static void Hip(RangeMesh m, float x, Profile s, int dir, Func<double, double, double> ground)
     {
-        var p = new Vector3[] { new(x, foot, zf), new(x, crown, zf), new(x, crown, zc), new(x, backFoot, backZ) };
-        m.Quad(p[0], p[1], p[2], p[3], outward, Earth);
+        float run = Math.Clamp(1.2f * (s.Crown - s.Foot), 2f, 4f), xe = x + dir * run;
+        Vector3 Foot(float z) => new(xe, (float)ground(xe, z) - 0.05f, z);
+        Vector3 Out(Vector3 face) => new(dir * face.Z * 0 + dir, face.Y, face.Z);
+        var wall = new Vector3(x, s.WallTop, ButtFrontZ);
+        var c0 = new Vector3(x, s.Crown, s.CrownFront);
+        var c1 = new Vector3(x, s.Crown, s.CrownBack);
+        var bk = new Vector3(x, s.BackFoot, s.BackZ);
+        var f0 = Foot(ButtFrontZ); var f1 = Foot(s.CrownFront); var f2 = Foot(s.CrownBack); var f3 = Foot(s.BackZ);
+        // the flank of the front slope, the crown, the back slope, and the wall's own end tapering to the ground
+        m.Quad(wall, f0, f1, c0, new Vector3(dir, 0.6f, 0.3f), Grass);
+        m.Quad(c0, f1, f2, c1, new Vector3(dir, 0.7f, 0), GrassLight);
+        m.Quad(c1, f2, f3, bk, new Vector3(dir, 0.6f, -0.3f), GrassDark);
+        m.Tri(new Vector3(x, s.Foot, ButtFrontZ), f0, wall, new Vector3(0, 0, 1), Timber);
     }
 
     // ---- the firing end -------------------------------------------------------------------------------------------------------------------------
@@ -199,9 +228,13 @@ public static class RangeScenery
     /// <summary>Which lanes get a mat (rifle and 50 m pistol) and which a table (25 m and shorter): the same rule as the face.</summary>
     public static bool HasMat(int distanceM) => distanceM >= 50 || distanceM == 0;
 
+    /// <summary>The steps up to a raised platform rise at most this much each, m.</summary>
+    public const double StepRise = 0.18;
+
     /// <summary>
-    /// The firing end: for every lane with a firing point, a pad just outside the facade, a mat or a table, a number plate; a light canopy on posts over them
-    /// and a red flag on a pole. Empty (a root with nothing) for an unresolved row.
+    /// The firing end: for every lane with a firing point a pad just outside the facade (a plinth with steps up to it when the table lifts the platform), a mat or a table, a
+    /// number plate, a barrier across a lane that is not shootable; a light canopy on posts over each run of lanes and a red flag on a pole outside every lane and every other
+    /// range's lanes. Empty (a root with nothing) for a row with no firing point.
     /// </summary>
     public static RangeBuilt Firing(RangeLayout l, Func<double, double, double> ground, Material? material = null)
     {
@@ -210,78 +243,128 @@ public static class RangeScenery
         var body = NewBody();
         var lanes = l.Lanes.Where(x => x.Firing != null).ToList();
         if (lanes.Count == 0) return new RangeBuilt(root, 0);
-        double p = l.PitchM;
+        double pw = l.PadWidthM, lift = l.FiringLiftM;
         bool mats = HasMat(l.Row.DistanceM);
-        double zRear = lanes[0].Firing!.Value.Z + 1.2;        // the facade's front edge: 1.5 m nearer than the nominal line, the firing point 2.7 m
-        float depth = 3.0f;
-        var plates = new List<(int, Vector3)>();
+        float depth = (float)RangeLayout.PadDepth, behind = (float)RangeLayout.PadBehind;
+        // a run is lanes with firing points next to each other: one canopy over it, steps at its two ends
+        var runs = new List<List<RangeLane>>();
         foreach (var lane in lanes)
+            if (runs.Count > 0 && runs[^1][^1].Number == lane.Number - 1) runs[^1].Add(lane); else runs.Add([lane]);
+        foreach (var run in runs)
         {
-            var f = lane.Firing!.Value;
-            float x = (float)f.X, z0 = (float)f.Z + 1.2f, z1 = z0 - depth;
-            // the pad stands on the lowest ground under it, its top level at the firing point's ground
-            float top = (float)ground(f.X, f.Z) + 0.05f;
-            float low = top - 0.05f;
-            foreach (double dx in new[] { -p / 2, p / 2 })
-                foreach (float zz in new[] { z0, z1 })
-                    low = Math.Min(low, (float)ground(f.X + dx, zz));
-            low -= 0.1f;
-            m.Box(new Vector3(x, (top + low) / 2, (z0 + z1) / 2), new Vector3((float)p - 0.02f, top - low, depth), Concrete);
-            if (mats)
-                m.Box(new Vector3(x, top + 0.015f, (float)f.Z), new Vector3(0.8f, 0.03f, 2.0f), Mat);
-            else
+            foreach (var lane in run)
             {
-                // a shooter's table for the pistol: top at 0.85 m, in front of the standing place
-                var tc = new Vector3(x, top + 0.43f, (float)f.Z - 0.5f);
-                var ts = new Vector3(Math.Min(1.0f, (float)p - 0.3f), 0.86f, 0.5f);
-                m.Box(tc with { Y = top + 0.85f - 0.02f }, new Vector3(ts.X, 0.04f, ts.Z), Timber);
-                foreach (float lx in new[] { -ts.X / 2 + 0.05f, ts.X / 2 - 0.05f })
-                    m.Box(new Vector3(x + lx, top + 0.4f, tc.Z), new Vector3(0.06f, 0.8f, 0.06f), TimberDark);
-                body.Add((tc with { Y = top + 0.43f }, ts));
+                var f = lane.Firing!.Value;
+                float x = (float)f.X, z0 = (float)f.Z + behind, z1 = z0 - depth;
+                // the pad stands on the lowest ground under it, its top level with the firing point's ground (plus the platform's lift)
+                float top = (float)(ground(f.X, f.Z) + lift) + 0.05f;
+                float low = top - 0.05f;
+                foreach (double dx in new[] { -pw / 2, pw / 2 })
+                    foreach (float zz in new[] { z0, z1 })
+                        low = Math.Min(low, (float)ground(f.X + dx, zz));
+                low -= 0.1f;
+                var padC = new Vector3(x, (top + low) / 2, (z0 + z1) / 2);
+                var padS = new Vector3((float)pw - 0.02f, top - low, depth);
+                m.Box(padC, padS, Concrete);
+                if (lift > 0.02) body.Add((padC, padS));
+                if (!lane.Shootable)
+                {
+                    // closed: a red and a white rail across the front of the pad
+                    foreach (var (h, c) in new[] { (0.85f, Red), (0.6f, Plate) })
+                        m.Box(new Vector3(x, top + h, z1 + 0.12f), new Vector3((float)pw - 0.1f, 0.12f, 0.04f), c);
+                    foreach (float sx in new[] { -1f, 1f })
+                        m.Box(new Vector3(x + sx * ((float)pw / 2 - 0.08f), top + 0.45f, z1 + 0.12f), new Vector3(0.05f, 0.9f, 0.05f), Pole);
+                }
+                else if (mats)
+                    m.Box(new Vector3(x, top + 0.015f, (float)f.Z), new Vector3(Math.Min(0.8f, (float)pw - 0.1f), 0.03f, 2.0f), Mat);
+                else
+                {
+                    // a shooter's table for the pistol: top at 0.85 m, in front of the standing place
+                    var tc = new Vector3(x, top + 0.43f, (float)f.Z - 0.5f);
+                    var ts = new Vector3(Math.Min(1.0f, (float)pw - 0.3f), 0.86f, 0.5f);
+                    m.Box(tc with { Y = top + 0.85f - 0.02f }, new Vector3(ts.X, 0.04f, ts.Z), Timber);
+                    foreach (float lx in new[] { -ts.X / 2 + 0.05f, ts.X / 2 - 0.05f })
+                        m.Box(new Vector3(x + lx, top + 0.4f, tc.Z), new Vector3(0.06f, 0.8f, 0.06f), TimberDark);
+                    body.Add((tc with { Y = top + 0.43f }, ts));
+                }
             }
-            plates.Add((lane.Number, new Vector3(x, 0, z1 + 0.1f)));
+            double xl = run[0].Firing!.Value.X - pw / 2, xr = run[^1].Firing!.Value.X + pw / 2;
+            float zRear = (float)run.Average(x => x.Firing!.Value.Z) + behind;
+            if (lift > 0.02) AddSteps(m, body, ground, lift, xl, xr, zRear - depth / 2, depth);
+            AddCanopy(m, root, body, ground, run, xl, xr, zRear, depth, lift);
         }
-        // the canopy: posts at the front corners of every second pad, a tilted roof from the facade out over the pads
-        double xl = lanes[0].Firing!.Value.X - p / 2, xr = lanes[^1].Firing!.Value.X + p / 2;
-        float roofFront = (float)lanes[0].Firing!.Value.Z + 1.2f - depth - 0.2f, roofRear = (float)lanes[0].Firing!.Value.Z + 1.2f;
-        float yFront = (float)ground((xl + xr) / 2, roofFront) + 2.45f, yRear = yFront + 0.5f;
-        var roofC = new Vector3((float)((xl + xr) / 2), (yFront + yRear) / 2, (roofFront + roofRear) / 2);
-        float tilt = Mathf.Atan2(yRear - yFront, roofRear - roofFront);
-        m.Box(roofC, new Vector3((float)(xr - xl) + 0.4f, 0.08f, Mathf.Sqrt((roofRear - roofFront) * (roofRear - roofFront) + (yRear - yFront) * (yRear - yFront))),
+        // the flag's pole: outside every lane of the row (its pads and its lines of fire to the targets) and out of any other range's lanes
+        double outL = lanes.Min(x => Math.Min(x.Firing!.Value.X - pw / 2, x.Target.X - l.PitchM / 2)) - 1.0;
+        double outR = lanes.Max(x => Math.Max(x.Firing!.Value.X + pw / 2, x.Target.X + l.PitchM / 2)) + 1.0;
+        float pz = (float)lanes[0].Firing!.Value.Z - 0.6f;
+        foreach (double px in new[] { outL, outR })
+        {
+            if (!l.FreeOfOthers(px, pz)) continue;
+            float fx = (float)px, fg = (float)ground(px, pz);
+            m.Box(new Vector3(fx, fg - 0.2f + 2.35f, pz), new Vector3(0.07f, 4.7f, 0.07f), Pole);
+            body.Add((new Vector3(fx, fg + 1.2f, pz), new Vector3(0.1f, 2.4f, 0.1f)));
+            root.AddChild(new MeshInstance3D
+            {
+                Name = "Flag", Mesh = Occasions.Festivals.Fahnen.FahnenFlag.Cloth(), MaterialOverride = FlagMaterial(),
+                Transform = new Transform3D(Basis.FromScale(new Vector3(0.9f, 0.6f, 1f)), new Vector3(fx + 0.04f, fg + 4.0f, pz)),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            });
+            break;
+        }
+        Finish(root, m, body, material);
+        return new RangeBuilt(root, m.Triangles + 96);
+    }
+
+    /// <summary>Steps up to a raised platform at both ends of a run of pads: risers of at most <see cref="StepRise"/>, 0.32 m treads, each a solid box.</summary>
+    private static void AddSteps(RangeMesh m, List<(Vector3, Vector3)> solids, Func<double, double, double> ground, double lift, double xl, double xr, float zMid, float width)
+    {
+        int n = (int)Math.Ceiling(lift / StepRise - 1e-9);
+        if (n < 2) return;   // one rise of 18 cm or less is no step to build
+        const float tread = 0.32f;
+        foreach (int dir in new[] { -1, 1 })
+            for (int k = 1; k < n; k++)
+            {
+                double xc = (dir < 0 ? xl : xr) + dir * ((n - k) + 0.5) * tread;
+                float top = (float)(ground(xc, zMid) + lift * k / n) + 0.05f;
+                float low = Math.Min(top - 0.05f, (float)Math.Min(ground(xc - tread / 2, zMid - width / 2), ground(xc + tread / 2, zMid + width / 2))) - 0.1f;
+                var c = new Vector3((float)xc, (low + top) / 2, zMid);
+                var s = new Vector3(tread, top - low, width * 0.45f);
+                m.Box(c, s, Concrete);
+                solids.Add((c, s));
+            }
+    }
+
+    /// <summary>A light tilted roof on posts over a run of pads, with each lane's number plate hung from it.</summary>
+    private static void AddCanopy(RangeMesh m, Node3D root, List<(Vector3, Vector3)> solids, Func<double, double, double> ground, List<RangeLane> run,
+        double xl, double xr, float zRear, float depth, double lift)
+    {
+        float roofFront = zRear - depth - 0.2f;
+        float yFront = (float)(ground((xl + xr) / 2, roofFront) + lift) + 2.45f, yRear = yFront + 0.5f;
+        var roofC = new Vector3((float)((xl + xr) / 2), (yFront + yRear) / 2, (roofFront + zRear) / 2);
+        float tilt = Mathf.Atan2(yRear - yFront, zRear - roofFront);
+        m.Box(roofC, new Vector3((float)(xr - xl) + 0.4f, 0.08f, Mathf.Sqrt((zRear - roofFront) * (zRear - roofFront) + (yRear - yFront) * (yRear - yFront))),
             Roof, new Basis(Vector3.Right, tilt));
+        double step = 2 * Math.Max(0.5, (xr - xl) / run.Count);
         var postXs = new List<double> { xl + 0.1 };
-        for (double px = xl + 2 * p; px < xr - 0.5 * p; px += 2 * p) postXs.Add(px);
+        for (double px = xl + step; px < xr - step / 4; px += step) postXs.Add(px);
         postXs.Add(xr - 0.1);
         foreach (double px in postXs)
         {
-            float g = (float)ground(px, roofFront + 0.15f), h = yFront + 0.04f - g + 0.3f;
+            float g = (float)(ground(px, roofFront + 0.15f) + lift), h = yFront + 0.04f - g + 0.3f;
             var c = new Vector3((float)px, g - 0.3f + h / 2, roofFront + 0.15f);
             var s = new Vector3(0.12f, h, 0.12f);
             m.Box(c, s, TimberDark);
-            body.Add((c, s));
+            solids.Add((c, s));
         }
-        // the number plates, hung on the front edge over each lane
-        foreach (var (num, spot) in plates)
+        // the number plates, hung from the roof's underside over each lane (its top touching it)
+        foreach (var lane in run)
         {
-            // hung from the roof's underside (0.08 m thick), its top touching it
-            float roofY = yFront + (spot.Z - roofFront) * Mathf.Tan(tilt) - 0.04f / Mathf.Cos(tilt) - 0.2f;
-            var at = spot with { Y = roofY };
+            float z = (float)lane.Firing!.Value.Z + (float)RangeLayout.PadBehind - depth + 0.1f;
+            float roofY = yFront + (z - roofFront) * Mathf.Tan(tilt) - 0.04f / Mathf.Cos(tilt) - 0.2f;
+            var at = new Vector3((float)lane.Firing!.Value.X, roofY, z);
             m.Box(at, new Vector3(0.5f, 0.4f, 0.03f), Plate);
-            AddNumber(root, num, at + new Vector3(0, 0, 0.02f), 0.3f, both: false, dark: true);
+            AddNumber(root, lane.Number, at + new Vector3(0, 0, 0.02f), 0.3f, both: false, dark: true);
         }
-        // the flag's pole, off the left end of the firing line
-        float fx = (float)xl - 0.8f, fz = (float)lanes[0].Firing!.Value.Z - 0.6f, fg = (float)ground(fx, fz);
-        m.Box(new Vector3(fx, fg - 0.2f + 2.35f, fz), new Vector3(0.07f, 4.7f, 0.07f), Pole);
-        body.Add((new Vector3(fx, fg + 1.2f, fz), new Vector3(0.1f, 2.4f, 0.1f)));
-        var cloth = new MeshInstance3D
-        {
-            Name = "Flag", Mesh = Occasions.Festivals.Fahnen.FahnenFlag.Cloth(), MaterialOverride = FlagMaterial(),
-            Transform = new Transform3D(Basis.FromScale(new Vector3(0.9f, 0.6f, 1f)), new Vector3(fx + 0.04f, fg + 4.0f, fz)),
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        };
-        root.AddChild(cloth);
-        Finish(root, m, body, material);
-        return new RangeBuilt(root, m.Triangles + 96);
     }
 
     private static ShaderMaterial? _flag;
@@ -338,7 +421,7 @@ public static class RangeScenery
 
     // ---- the model viewer (--models): each end of a few ranges, on level ground ------------------------------------------------------------------
 
-    private static RangeLayout Sample(int distance, double length, bool resolved)
+    private static RangeLayout Sample(int distance, double length, bool resolved, double firingLift = 0, double targetLift = 0, string blocked = "")
     {
         var a = UnitSport.Terrain.Format.ShootingPoint.FromLv95(2600000, 1200000, 500);
         var b = UnitSport.Terrain.Format.ShootingPoint.FromLv95(2600000 + length, 1200000, 500);
@@ -346,16 +429,20 @@ public static class RangeScenery
             resolved ? UnitSport.Terrain.Format.ShootingSide.Left : UnitSport.Terrain.Format.ShootingSide.None,
             resolved ? UnitSport.Terrain.Format.ShootingPoint.FromLv95(2600000, 1200000 + distance, 500) : null,
             resolved ? UnitSport.Terrain.Format.ShootingPoint.FromLv95(2600000 + length, 1200000 + distance, 500) : null, "sample",
-            resolved ? UnitSport.Terrain.Format.ShootingConfidence.Mapped : UnitSport.Terrain.Format.ShootingConfidence.Unresolved, "", "");
+            resolved ? UnitSport.Terrain.Format.ShootingConfidence.Mapped : UnitSport.Terrain.Format.ShootingConfidence.Unresolved, "", "", firingLift, targetLift, blocked);
         return RangeLayout.Of(row, []);
     }
 
     [Showcase("Shooting range")]
     private static IEnumerable<(string Name, Func<Node3D> Make)> Showcases()
     {
-        foreach (var (label, dist, len, resolved) in new[] { ("300 m", 300, 17.0, true), ("50 m", 50, 9.6, true), ("25 m", 25, 4.5, true), ("Unresolved", 0, 6.8, false) })
+        foreach (var (label, dist, len, resolved, fl, tl, blocked) in new[]
         {
-            var l = Sample(dist, len, resolved);
+            ("300 m", 300, 17.0, true, 0.0, 0.0, ""), ("300 m lifted", 300, 17.0, true, 1.1, 0.7, "3"), ("50 m", 50, 9.6, true, 0.0, 0.0, ""), ("25 m", 25, 4.5, true, 0.0, 0.0, ""),
+            ("Unresolved", 0, 6.8, false, 0.0, 0.0, ""),
+        })
+        {
+            var l = Sample(dist, len, resolved, fl, tl, blocked);
             yield return ($"Targets {label}", () => Targets(l, l.TableGround).Root);
             if (resolved)
                 yield return ($"Firing {label}", () =>

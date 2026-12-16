@@ -7,8 +7,23 @@ public readonly record struct RangePoint(double X, double Y, double Z);
 
 /// <summary>One lane (#2407): its number (1 on the shooter's left), the ground at the foot of its target and the face's height over it, and where its shooter lies.</summary>
 /// <param name="Target">The ground at the target's foot, on the target line; the face's centre is <paramref name="FaceHeight"/> above it.</param>
-/// <param name="Firing">Where the shooter lies (the mat's middle), on the ground, outside the facade by <see cref="RangeLayout.SetbackM"/>; null on an unresolved row.</param>
-public readonly record struct RangeLane(int Number, RangePoint Target, double FaceHeight, RangePoint? Firing);
+/// <param name="Firing">Where the shooter lies (the mat's middle), on the ground (the platform's lift not included), outside the facade by <see cref="RangeLayout.SetbackM"/>;
+/// null on an unresolved row and on a lane whose firing point lies in front of no part of the facade or in another range's line of fire (<see cref="RangeLayout"/>).</param>
+/// <param name="Shootable">False when the face is not visible over the ground even with the row's lifts (the table's <c>blocked</c> list): the lane is closed.</param>
+public readonly record struct RangeLane(int Number, RangePoint Target, double FaceHeight, RangePoint? Firing, bool Shootable = true);
+
+/// <summary>How a row's firing points sit against its lanes (<see cref="RangeLayout.Rule"/>).</summary>
+public enum FiringRule
+{
+    /// <summary>No firing line.</summary>
+    None,
+    /// <summary>The facade spans every lane (within half a pitch each side): a firing point opposite every target.</summary>
+    Own,
+    /// <summary>The facade is narrower than the targets but gives each lane at least <see cref="RangeLayout.MinFiringPitch"/>: shooters packed closer than the targets, their lines of fire slightly angled.</summary>
+    Packed,
+    /// <summary>The facade is too narrow for every lane: only the lanes opposite it (within half a pitch) get a firing point, the others keep their target.</summary>
+    Fewer,
+}
 
 /// <summary>
 /// What a row of <see cref="ShootingRanges"/> looks like as a range (#2407, no Godot, stage 2): lanes along the target line, each
@@ -26,6 +41,18 @@ public sealed class RangeLayout
     /// A shooter is thus 2.7 m nearer than the nominal distance.
     /// </summary>
     public const double SetbackM = 2.7;
+
+    /// <summary>
+    /// The least a shooter's place is wide when the facade is narrower than the targets, m: the model's mat is 0.8 m and a prone shooter needs a little more; the
+    /// data's own lower tail agrees (a facade over 300 m lanes gives them a median 2.6 m each, the 10th percentile 1.18 m: <c>docs/notes/terrain/shooting-ranges.md</c>).
+    /// </summary>
+    public const double MinFiringPitch = 1.2;
+
+    /// <summary>A firing pad's rear edge lies this far behind (toward the facade of) the shooter's point, m; the pad is <see cref="PadDepth"/> deep.</summary>
+    public const double PadBehind = 1.2;
+
+    /// <summary>How deep a firing pad is, m.</summary>
+    public const double PadDepth = 3.0;
 
     /// <summary>The widest a lane of the 300 m class is, m: measured, stage 1's multiples of about 3.4 m on 300 m lines (no published norm found).</summary>
     public const double Pitch300 = 3.4;
@@ -45,6 +72,22 @@ public sealed class RangeLayout
     public double LengthM { get; }
 
     public IReadOnlyList<RangeLane> Lanes { get; }
+
+    /// <summary>How the firing points sit against the lanes.</summary>
+    public FiringRule Rule { get; }
+
+    /// <summary>The spacing of the firing points, m: the lane pitch, or the facade's width over the lanes when they are <see cref="FiringRule.Packed"/>.</summary>
+    public double FiringPitchM { get; }
+
+    /// <summary>The width of one lane's pad, m.</summary>
+    public double PadWidthM => Math.Min(PitchM, FiringPitchM);
+
+    /// <summary>Whether any lane has a firing point (a pad to build).</summary>
+    public bool HasFiring { get; }
+
+    /// <summary>How far the firing platform stands over the ground and the target frames over theirs, m (the table's lifts from the sight-line pass): a lane's eye is its <see cref="RangeLane.Firing"/> ground plus this.</summary>
+    public double FiringLiftM { get; }
+    public double TargetLiftM { get; }
 
     /// <summary>The target line's ends in the range frame (Z 0).</summary>
     public RangePoint TargetA { get; }
@@ -83,9 +126,11 @@ public sealed class RangeLayout
     /// <summary>As <see cref="Of(ShootingRangeRecord)"/> with the sibling rows given (the row itself may be among them).</summary>
     public static RangeLayout Of(ShootingRangeRecord row, IReadOnlyList<ShootingRangeRecord> siblings) => new(row, siblings);
 
-    private RangeLayout(ShootingRangeRecord row, IReadOnlyList<ShootingRangeRecord> siblings)
+    private RangeLayout(ShootingRangeRecord row, IReadOnlyList<ShootingRangeRecord> siblings, bool trim = true)
     {
         Row = row;
+        FiringLiftM = row.FiringLift;
+        TargetLiftM = row.TargetLift;
         Type = TypeFor(row.DistanceM);
         PitchM = PitchFor(row.DistanceM);
 
@@ -129,16 +174,108 @@ public sealed class RangeLayout
         int count = Math.Max(1, (int)Math.Round(len / PitchM));
         var lanes = new RangeLane[count];
         double faceHeight = FaceHeightFor(row.DistanceM);
+        var blocked = row.BlockedLanes;
+        var fx = new double?[count];
+        FiringPitchM = PitchM;
+        if (fl is { } l)
+        {
+            // where the shooters stand along the facade (the firing line is the whole front of the house, clipped to the target line)
+            double fx0 = Math.Min(l.Item1.X, l.Item2.X), fx1 = Math.Max(l.Item1.X, l.Item2.X), mid = (fx0 + fx1) / 2;
+            double LaneX(int i) => (i + 0.5 - count / 2.0) * PitchM;
+            if (LaneX(0) >= fx0 - PitchM / 2 - 1e-6 && LaneX(count - 1) <= fx1 + PitchM / 2 + 1e-6)
+            {
+                Rule = FiringRule.Own;
+                for (int i = 0; i < count; i++) fx[i] = LaneX(i);
+            }
+            else if ((fx1 - fx0) / count >= MinFiringPitch)
+            {
+                Rule = FiringRule.Packed;
+                FiringPitchM = (fx1 - fx0) / count;
+                for (int i = 0; i < count; i++) fx[i] = mid + (i + 0.5 - count / 2.0) * FiringPitchM;
+            }
+            else
+            {
+                Rule = FiringRule.Fewer;
+                int nearest = 0;
+                for (int i = 0; i < count; i++)
+                {
+                    if (LaneX(i) >= fx0 - PitchM / 2 - 1e-6 && LaneX(i) <= fx1 + PitchM / 2 + 1e-6) fx[i] = LaneX(i);
+                    if (Math.Abs(LaneX(i) - mid) < Math.Abs(LaneX(nearest) - mid)) nearest = i;
+                }
+                if (fx.All(x => x == null)) fx[nearest] = LaneX(nearest);
+            }
+        }
         for (int i = 0; i < count; i++)
         {
             double x = (i + 0.5 - count / 2.0) * PitchM;
             var target = new RangePoint(x, Lerp(TargetA, TargetB, x), 0);
             RangePoint? firing = null;
-            if (fl is { } l)
-                firing = new RangePoint(x, Lerp(l.Item1, l.Item2, x), Lerp(l.Item1, l.Item2, x, z: true) - SetbackM);
-            lanes[i] = new RangeLane(i + 1, target, faceHeight, firing);
+            if (fl is { } l2 && fx[i] is { } xf)
+                firing = new RangePoint(xf, Lerp(l2.Item1, l2.Item2, xf), Lerp(l2.Item1, l2.Item2, xf, z: true) - SetbackM);
+            lanes[i] = new RangeLane(i + 1, target, faceHeight, firing, !blocked.Contains(i + 1));
         }
+        // no part of a range stands in the line of fire or on the pad of another range of its facility that outranks it (the longer distance, then the lower id)
+        _siblings = siblings;
         Lanes = lanes;
+        if (trim && fl != null)
+        {
+            var shapes = OthersShapes(s => s.DistanceM > row.DistanceM || (s.DistanceM == row.DistanceM && string.CompareOrdinal(s.Id, row.Id) < 0));
+            for (int i = 0; i < count; i++)
+                if (lanes[i].Firing is { } f && Occupied(lanes[i], f).Any(mine => shapes.Any(o => Overlap(mine, o))))
+                    lanes[i] = lanes[i] with { Firing = null };
+        }
+        HasFiring = lanes.Any(x => x.Firing != null);
+    }
+
+    private readonly IReadOnlyList<ShootingRangeRecord> _siblings;
+
+    /// <summary>The pads and lines of fire of the facility's other rows that have a firing line and pass <paramref name="which"/>, in this frame (X, Z).</summary>
+    private List<(double X, double Z)[]> OthersShapes(Func<ShootingRangeRecord, bool> which)
+    {
+        var shapes = new List<(double X, double Z)[]>();
+        foreach (var s in _siblings)
+        {
+            if (s.Id == Row.Id || s.FiringA == null || !which(s)) continue;
+            var theirs = new RangeLayout(s, [], trim: false);
+            foreach (var poly in theirs.Occupied())
+                shapes.Add(poly.Select(q => { var r = FromEcef(theirs.ToEcef(new RangePoint(q.X, 0, q.Z))); return (r.X, r.Z); }).ToArray());
+        }
+        return shapes;
+    }
+
+    /// <summary>Whether a spot (a flagpole's foot) stands clear of every other range's pads and lines of fire.</summary>
+    public bool FreeOfOthers(double x, double z, double halfM = 0.3)
+    {
+        var me = new[] { (x - halfM, z - halfM), (x + halfM, z - halfM), (x + halfM, z + halfM), (x - halfM, z + halfM) };
+        return !OthersShapes(_ => true).Any(o => Overlap(me, o));
+    }
+
+    /// <summary>The ground a lane's firing pad and line of fire cover, in the range frame (X, Z): the pad and the strip from the pad to the target.</summary>
+    private IEnumerable<(double X, double Z)[]> Occupied() =>
+        Lanes.Where(x => x.Firing != null).SelectMany(x => Occupied(x, x.Firing!.Value));
+
+    private IEnumerable<(double X, double Z)[]> Occupied(RangeLane lane, RangePoint f)
+    {
+        double pw = PadWidthM, p = PitchM;
+        yield return [(f.X - pw / 2, f.Z - PadDepth + PadBehind), (f.X + pw / 2, f.Z - PadDepth + PadBehind), (f.X + pw / 2, f.Z + PadBehind), (f.X - pw / 2, f.Z + PadBehind)];
+        yield return [(lane.Target.X - p / 2, 0), (lane.Target.X + p / 2, 0), (f.X + pw / 2, f.Z), (f.X - pw / 2, f.Z)];
+    }
+
+    /// <summary>Whether two convex shapes overlap by more than a hand's breadth (separating axes): touching edges are not a conflict.</summary>
+    private static bool Overlap((double X, double Z)[] a, (double X, double Z)[] b)
+    {
+        const double Margin = 0.05;
+        foreach (var poly in new[] { a, b })
+            for (int i = 0; i < poly.Length; i++)
+            {
+                var (p, q) = (poly[i], poly[(i + 1) % poly.Length]);
+                double nx = q.Z - p.Z, nz = p.X - q.X, nl = Math.Sqrt(nx * nx + nz * nz);
+                if (nl < 1e-9) continue;
+                nx /= nl; nz /= nl;
+                double a0 = a.Min(v => v.X * nx + v.Z * nz), a1 = a.Max(v => v.X * nx + v.Z * nz), b0 = b.Min(v => v.X * nx + v.Z * nz), b1 = b.Max(v => v.X * nx + v.Z * nz);
+                if (Math.Min(a1, b1) - Math.Max(a0, b0) < Margin) return false;
+            }
+        return true;
     }
 
     /// <summary>The sibling row nearest this one, resolved and parallel (within 15 degrees), says which side of this line its shooters stand on: +1 left of A to B, -1 right; null when none does.</summary>

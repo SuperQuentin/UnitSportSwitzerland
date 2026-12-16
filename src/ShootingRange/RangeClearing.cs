@@ -13,34 +13,35 @@ public static class RangeClearing
     /// <summary>How far behind the target line the butt reaches (its front 0.55 m, the wall, the crown and the back slope): 9 m.</summary>
     public const double Behind = 9;
 
-    /// <summary>The clearing's margin either side of the outermost lanes, m.</summary>
-    public const double Side = 1.5;
+    /// <summary>The clearing's margin either side of the outermost lanes, m: the butt's 2 m overhang and its sloped end.</summary>
+    public const double Side = 5;
 
-    /// <summary>One rectangle: its corners on the Earth and in LV95 (E, N), and the box of the latter.</summary>
+    /// <summary>One rectangle: its corners on the Earth, and what tiles of the flat world it touches.</summary>
     public sealed class Zone
     {
         public required EcefPos[] Corners { get; init; }
 
-        /// <summary>The corners in LV95 (X east, Y north), what the flat world's tiles are keyed by: the one place the zone knows it.</summary>
-        public required (double X, double Y)[] Flat { get; init; }
+        /// <summary>The corners in LV95 as east, north, east, north...: what a flat tile is asked (<see cref="TileId.Touches"/>, <see cref="TileId.Local"/>), nothing else reads them.</summary>
+        public required double[] Lv95 { get; init; }
 
         /// <summary>Whether the zone's box reaches a tile.</summary>
         public bool Touches(TileId id)
         {
-            double x0 = Flat.Min(p => p.X), x1 = Flat.Max(p => p.X), y0 = Flat.Min(p => p.Y), y1 = Flat.Max(p => p.Y);
-            return id.Touches(x0, y0, x1, y1);
+            double e0 = double.MaxValue, n0 = double.MaxValue, e1 = double.MinValue, n1 = double.MinValue;
+            for (int i = 0; i < Lv95.Length; i += 2)
+            {
+                e0 = Math.Min(e0, Lv95[i]); e1 = Math.Max(e1, Lv95[i]);
+                n0 = Math.Min(n0, Lv95[i + 1]); n1 = Math.Max(n1, Lv95[i + 1]);
+            }
+            return id.Touches(e0, n0, e1, n1);
         }
 
-        /// <summary>Whether a flat-world point (X east, Y north, LV95 m) lies inside (even-odd).</summary>
-        public bool Contains(double x, double y)
+        /// <summary>The corners in a tile's own frame (x east, z south, metres from its north-west corner), for <c>StadiumClip.Inside</c> on the tile's local points: worked out once per tile.</summary>
+        public (double X, double Z)[] Local(TileId id)
         {
-            bool inside = false;
-            for (int i = 0, j = Flat.Length - 1; i < Flat.Length; j = i++)
-            {
-                var (a, b) = (Flat[i], Flat[j]);
-                if ((a.Y > y) != (b.Y > y) && x < (b.X - a.X) * (y - a.Y) / (b.Y - a.Y) + a.X) inside = !inside;
-            }
-            return inside;
+            var local = new (double X, double Z)[Lv95.Length / 2];
+            for (int i = 0; i < local.Length; i++) local[i] = id.Local(Lv95[2 * i], Lv95[2 * i + 1]);
+            return local;
         }
     }
 
@@ -66,16 +67,8 @@ public static class RangeClearing
         var l = RangeLayout.Of(row);
         var (x0, x1, z0, z1) = Rectangle(l);
         var corners = new[] { l.ToEcef(new(x0, 0, z0)), l.ToEcef(new(x1, 0, z0)), l.ToEcef(new(x1, 0, z1)), l.ToEcef(new(x0, 0, z1)) };
-        var flat = corners.Select(c => { var (e, n, _) = SwissGeodesy.FromWgs84(Ellipsoid.Wgs84.ToGeodetic(c)); return (X: e, Y: n); }).ToArray();
-        return new Zone { Corners = corners, Flat = flat };
-    }
-
-    /// <summary>Whether a flat-world point is inside any range's zone.</summary>
-    public static bool InsideAny(double x, double y)
-    {
-        foreach (var z in Zones)
-            if (z.Contains(x, y)) return true;
-        return false;
+        var lv95 = corners.SelectMany(c => { var (e, n, _) = SwissGeodesy.FromWgs84(Ellipsoid.Wgs84.ToGeodetic(c)); return new[] { e, n }; }).ToArray();
+        return new Zone { Corners = corners, Lv95 = lv95 };
     }
 
     /// <summary>The zones whose rectangle lies within <paramref name="radiusM"/> of an Earth position (a leaf's anchor), for a leaf's trees.</summary>

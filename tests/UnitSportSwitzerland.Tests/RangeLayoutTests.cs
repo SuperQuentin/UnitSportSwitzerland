@@ -173,6 +173,106 @@ public class RangeLayoutTests
         Assert.True(RangeLayout.Of(own, [across]).BothSides);
     }
 
+    // a 17 m line (5 lanes of 3.4 m) at E 2600000..2600017 with a firing line over u0..u1 m of it, 300 m north
+    private static ShootingRangeRecord Facade(double u0, double u1, string id = "f", string facility = "f", int dist = 300, double n0 = 1200000, double e0 = 2600000, double len = 17) =>
+        new(id, ShootingPoint.FromLv95(e0, n0, 500), ShootingPoint.FromLv95(e0 + len, n0, 500), dist, ShootingSide.Left,
+            ShootingPoint.FromLv95(e0 + u0, n0 + dist, 500), ShootingPoint.FromLv95(e0 + u1, n0 + dist, 500), facility, ShootingConfidence.Mapped, "", "");
+
+    [Fact]
+    public void AFacadeOverAllTheTargetsGivesEveryLaneItsOwnFiringPoint()
+    {
+        var l = RangeLayout.Of(Facade(0, 17), []);
+        Assert.Equal(FiringRule.Own, l.Rule);
+        Assert.All(l.Lanes, x => Assert.Equal(x.Target.X, x.Firing!.Value.X, 9));
+        Assert.Equal(3.4, l.PadWidthM, 9);
+        // the target line is up to half a pitch longer than the facade at either end: still every lane
+        Assert.Equal(FiringRule.Own, RangeLayout.Of(Facade(1.5, 15.5), []).Rule);
+        Assert.Equal(5, RangeLayout.Of(Facade(1.5, 15.5), []).Lanes.Count(x => x.Firing != null));
+    }
+
+    [Fact]
+    public void ANarrowerFacadePacksTheShootersCloserThanTheTargets()
+    {
+        // 7 m of facade for 5 lanes: 1.4 m each, over the facade's own width
+        var l = RangeLayout.Of(Facade(5, 12), []);
+        Assert.Equal(FiringRule.Packed, l.Rule);
+        Assert.Equal(1.4, l.FiringPitchM, 3);
+        Assert.Equal(1.4, l.PadWidthM, 3);
+        Assert.All(l.Lanes, x => Assert.NotNull(x.Firing));
+        var xs = l.Lanes.Select(x => x.Firing!.Value.X).ToList();
+        Assert.Equal(7.0, xs.Max() - xs.Min() + 1.4, 2);
+        for (int i = 1; i < 5; i++) Assert.Equal(1.4, Math.Abs(xs[i] - xs[i - 1]), 2);
+        // the targets stay where they were: the lines of fire are slightly angled
+        Assert.Equal(3.4, l.Lanes[1].Target.X - l.Lanes[0].Target.X, 9);
+    }
+
+    [Fact]
+    public void ATooNarrowFacadeKeepsOnlyTheLanesOppositeIt()
+    {
+        // 4 m for 5 lanes would be 0.8 m each: fewer lanes instead, the three whose targets lie within half a pitch of the facade
+        var l = RangeLayout.Of(Facade(6.5, 10.5), []);
+        Assert.Equal(FiringRule.Fewer, l.Rule);
+        Assert.Equal([2, 3, 4], l.Lanes.Where(x => x.Firing != null).Select(x => x.Number));
+        Assert.All(l.Lanes.Where(x => x.Firing != null), x => Assert.Equal(x.Target.X, x.Firing!.Value.X, 9));
+        Assert.Equal(3.4, l.PadWidthM, 9);
+        // a facade a metre wide still gives the nearest lane a place
+        Assert.Single(RangeLayout.Of(Facade(8, 9), []).Lanes, x => x.Firing != null);
+    }
+
+    [Fact]
+    public void AnotherRangeOfTheFacilityKeepsItsLineOfFireClear()
+    {
+        // a 300 m range's lanes run north over x 0..17; a 50 m range of the facility stands in them, its pads on the 300 m lines of fire
+        var far = Facade(0, 17, "far", "fac");
+        var near = Facade(0, 9.6, "near", "fac", dist: 50, n0: 1200250, len: 9.6);
+        var withFar = RangeLayout.Of(near, [far, near]);
+        Assert.False(withFar.HasFiring);
+        Assert.All(withFar.Lanes, x => Assert.Null(x.Firing));
+        Assert.True(RangeLayout.Of(far, [far, near]).HasFiring && RangeLayout.Of(far, [far, near]).Lanes.All(x => x.Firing != null), "the longer range keeps all its lanes");
+        // beside it, 30 m east, nothing is in anyone's way
+        var beside = Facade(0, 9.6, "beside", "fac", dist: 50, n0: 1200250, e0: 2600030, len: 9.6);
+        Assert.Equal(6, RangeLayout.Of(beside, [far, beside]).Lanes.Count(x => x.Firing != null));
+        // a flagpole spot inside the 300 m lanes is not free for the 50 m range, one beside them is
+        var nearLayout = RangeLayout.Of(beside, [far, beside]);
+        Assert.True(nearLayout.FreeOfOthers(0, 0));
+        // equal distances: the lower id keeps its lanes
+        var a = Facade(0, 17, "a", "tie"); var b = Facade(0, 17, "b", "tie", n0: 1200100);
+        Assert.True(RangeLayout.Of(a, [a, b]).HasFiring);
+        Assert.False(RangeLayout.Of(b, [a, b]).HasFiring);
+    }
+
+    [Fact]
+    public void LiftsAndClosedLanesComeFromTheRow()
+    {
+        var l = RangeLayout.Of(Facade(0, 17) with { FiringLift = 0.9, TargetLift = 0.4, Blocked = "2,5" }, []);
+        Assert.Equal(0.9, l.FiringLiftM);
+        Assert.Equal(0.4, l.TargetLiftM);
+        Assert.Equal([2, 5], l.Lanes.Where(x => !x.Shootable).Select(x => x.Number));
+        Assert.All(RangeLayout.Of(Facade(0, 17), []).Lanes, x => Assert.True(x.Shootable));
+    }
+
+    [Fact]
+    public void TheTablesLiftsAndClosedLanesAgreeWithTheLayout()
+    {
+        int lifted = 0, closed = 0;
+        foreach (var r in ShootingRanges.List)
+        {
+            if (r.FiringA == null) { Assert.True(r.FiringLift == 0 && r.TargetLift == 0 && r.Blocked.Length == 0); continue; }
+            var l = RangeLayout.Of(r);
+            Assert.InRange(r.FiringLift, 0, ShootingRangeFormat.MaxLiftM);
+            Assert.InRange(r.TargetLift, 0, ShootingRangeFormat.MaxLiftM);
+            // a closed lane exists and has a firing point: the pass numbered lanes with this very layout
+            foreach (int n in r.BlockedLanes)
+            {
+                Assert.InRange(n, 1, l.Lanes.Count);
+                Assert.NotNull(l.Lanes[n - 1].Firing);
+                closed++;
+            }
+            if (r.FiringLift > 0 || r.TargetLift > 0) lifted++;
+        }
+        Assert.True(lifted > 100 && closed > 100, $"the table carries its lifts ({lifted} rows lifted, {closed} lanes closed)");
+    }
+
     [Fact]
     public void EveryRealRowLaysOutAndAgreesWithItsSide()
     {

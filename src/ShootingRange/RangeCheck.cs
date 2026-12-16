@@ -9,8 +9,9 @@ namespace UnitSport.ShootingRange;
 /// <summary>
 /// <c>--rangecheck --world fixture --chunks fixture:flat --at 2599950,1200500</c> (#2407, stage 2): the layout of all 2,883 real rows (lanes, facing,
 /// firing points), scores at known offsets, every row's two ends built within a triangle and time budget with their numbers facing the shooters,
-/// then placement on the flat fixture: a made-up range whose target end and firing end lie on the two tiles on either side of E 2600000 (the start is
-/// 50 m west of it) is built once, each end by its own tile, on the world's ground rather than the table's, with collision. RESULT ok or FAILED.
+/// then placement on the flat fixture: a made-up range (raised platform and frames, one lane closed) whose target end and firing end lie on the two 1 km tiles on either side of
+/// E 2600000 (the start is 50 m west of it) is built once, each end by its own tile and each on a frame of its own (one end a frame at most), on the world's ground rather than
+/// the table's, with collision. RESULT ok or FAILED.
 /// </summary>
 public partial class RangeCheck : Node3D
 {
@@ -50,7 +51,7 @@ public partial class RangeCheck : Node3D
         var a = ShootingPoint.FromLv95(2599960, 1200490, 500);
         var b = ShootingPoint.FromLv95(2599960, 1200506, 500);
         _made = new ShootingRangeRecord("{rangecheck-made}", a, b, 100, ShootingSide.Right,
-            ShootingPoint.FromLv95(2600060, 1200490, 503), ShootingPoint.FromLv95(2600060, 1200506, 503), "{rangecheck-made}", ShootingConfidence.Mapped, "", "");
+            ShootingPoint.FromLv95(2600060, 1200490, 503), ShootingPoint.FromLv95(2600060, 1200506, 503), "{rangecheck-made}", ShootingConfidence.Mapped, "", "", FiringLift: 0.6, TargetLift: 0.5, Blocked: "2");
         RangePlacement.Source = (p, r) => ShootingRanges.Near(p, r).Concat(
             ShootingRanges.Distance(p, _made.TargetA, _made.TargetB) <= r || ShootingRanges.Distance(p, _made.FiringA!.Value, _made.FiringB!.Value) <= r ? [_made] : []).ToList();
         _ground.TileFurnished += OnFurnished;
@@ -74,7 +75,8 @@ public partial class RangeCheck : Node3D
         var rows = ShootingRanges.List;
         Expect(rows.Count is >= 2800 and <= 3000, $"{rows.Count} rows");
         var lanesBy = new SortedDictionary<int, List<int>>();
-        int bothSides = 0, inferred = 0, unresolved = 0, bad = 0, noLane = 0;
+        int bothSides = 0, inferred = 0, unresolved = 0, bad = 0, noLane = 0, noPad = 0, outside = 0, trimmed = 0, closed = 0;
+        var rules = new SortedDictionary<FiringRule, int>();
         var sw = Stopwatch.StartNew();
         foreach (var r in rows)
         {
@@ -91,14 +93,26 @@ public partial class RangeCheck : Node3D
             }
             else
             {
-                if (l.Lanes.Any(x => x.Firing == null)) bad++;
+                rules[l.Rule] = rules.GetValueOrDefault(l.Rule) + 1;
+                if (!l.HasFiring) noPad++;
+                var withPad = l.Lanes.Where(x => x.Firing != null).ToList();
                 // the shooters lie on the facing side of their face, outside the facade by the setback
-                if (l.Lanes.Any(x => x.Firing!.Value.Z < 1 || Math.Abs(x.Firing!.Value.Z - (r.DistanceM - RangeLayout.SetbackM)) > 2.5)) bad++;
+                if (withPad.Any(x => x.Firing!.Value.Z < 1 || Math.Abs(x.Firing!.Value.Z - (r.DistanceM - RangeLayout.SetbackM)) > 2.5)) bad++;
+                // a firing point is in front of the facade (within half a pitch of it), or packed inside it
+                double f0 = Math.Min(l.FiringLine!.Value.A.X, l.FiringLine.Value.B.X), f1 = Math.Max(l.FiringLine.Value.A.X, l.FiringLine.Value.B.X);
+                if (withPad.Any(x => x.Firing!.Value.X < f0 - l.PitchM / 2 - 1e-6 || x.Firing!.Value.X > f1 + l.PitchM / 2 + 1e-6)) outside++;
+                if (l.Rule == FiringRule.Packed && withPad.Any(x => x.Firing!.Value.X < f0 - 1e-6 || x.Firing!.Value.X > f1 + 1e-6)) outside++;
+                // lifts within the cap, and a closed lane is a lane that has a pad
+                if (l.FiringLiftM > ShootingRangeFormat.MaxLiftM + 1e-9 || l.TargetLiftM > ShootingRangeFormat.MaxLiftM + 1e-9) bad++;
+                if (l.Lanes.Any(x => !x.Shootable && x.Firing == null) || r.BlockedLanes.Any(n => n > l.Lanes.Count)) bad++;
+                trimmed += l.Lanes.Count(x => x.Firing == null) > 0 && l.Rule != FiringRule.Fewer ? 1 : 0;
+                closed += l.Lanes.Count(x => !x.Shootable);
             }
             if (!lanesBy.TryGetValue(r.DistanceM, out var list)) lanesBy[r.DistanceM] = list = new List<int>();
             list.Add(l.Lanes.Count);
         }
         Expect(noLane == 0 && bad == 0, $"every row lays out ({noLane} with no lane, {bad} inconsistent) in {sw.ElapsedMilliseconds} ms");
+        Expect(outside == 0 && noPad == 0, $"firing points stand in front of the facade ({outside} rows off it, {noPad} resolved rows with no pad left); rule by row: {string.Join(", ", rules.Select(kv => $"{kv.Key} {kv.Value}"))}; {trimmed} rows lost a lane to another range of their facility, {closed} lanes closed by the table");
         Expect(unresolved == rows.Count(r => r.FiringA == null), $"{unresolved} unresolved rows: no firing points; {inferred} face as a sibling does, {bothSides} on both sides");
         foreach (var (dist, list) in lanesBy.Where(kv => kv.Value.Count >= 5))
         {
@@ -141,7 +155,7 @@ public partial class RangeCheck : Node3D
             perLaneT = Math.Max(perLaneT, (double)targets.Triangles / l.Lanes.Count);
             perLaneF = Math.Max(perLaneF, (double)firing.Triangles / l.Lanes.Count);
             if (targets.Triangles > 1000 * l.Lanes.Count + 500) overT++;
-            if (firing.Triangles > 100 * l.Lanes.Count + 300) overF++;
+            if (firing.Triangles > 100 * l.Lanes.Count + 500) overF++;
             // numbers: one label per lane reading from +Z (front toward the shooters), a second turned half round on a two-sided frame
             var labels = targets.Root.GetChildren().OfType<Label3D>().ToList();
             int expected = l.Lanes.Count * (l.BothSides ? 2 : 1);
@@ -158,7 +172,7 @@ public partial class RangeCheck : Node3D
             firing.Root.Free();
         }
         Expect(mirrored == 0 && noNumber == 0, $"lane numbers read from the shooters' side on all {builds} rows ({noNumber} rows with the wrong label count, {mirrored} labels turned the wrong way)");
-        Expect(overT == 0 && overF == 0, $"triangle budget (targets 1000 a lane + 500, firing 100 a lane + 300): {overT} + {overF} rows over; largest end {maxTargets} / {maxFiring}, worst per lane {perLaneT:F0} / {perLaneF:F0}");
+        Expect(overT == 0 && overF == 0, $"triangle budget (targets 1000 a lane + 500, firing 100 a lane + 500: steps and a flag): {overT} + {overF} rows over; largest end {maxTargets} / {maxFiring}, worst per lane {perLaneT:F0} / {perLaneF:F0}");
         Log($"all {builds} rows built in {sw.ElapsedMilliseconds} ms, mean {totalMs / builds:F2} ms a row, worst {worstMs:F1} ms ({worstRow}); {bothFaced} two-sided");
     }
 
@@ -180,8 +194,10 @@ public partial class RangeCheck : Node3D
         }
         if (_phase == 0) { _phase = 1; return; }   // a frame for the queued frees
         _phase = 2;
-        Log($"the ends lie on tiles {tTile} and {fTile} (the flat fixture is one leaf, so the two-tile split is not exercised here)");
+        Log($"the ends lie on tiles {tTile} and {fTile}");
+        Expect(tTile != fTile, "the made-up range is split over two tiles");
         var mine = RangePlacement.Placed.Where(p => p.Row == _made.Id).ToList();
+        Expect(RangePlacement.Placed.GroupBy(p => p.Frame).All(g => g.Count() == 1), $"one end a frame at most ({RangePlacement.Placed.Count} ends over {RangePlacement.Placed.Select(p => p.Frame).Distinct().Count()} frames)");
         Expect(mine.Count == 2 && mine.Count(p => p.TargetEnd) == 1 && mine.Count(p => !p.TargetEnd) == 1, $"each end built exactly once ({mine.Count} builds)");
         Expect(mine.Single(p => p.TargetEnd).Tile == tTile && mine.Single(p => !p.TargetEnd).Tile == fTile, "each end on its own tile");
         var targets = GetTree().Root.FindChildren($"{_made.Id}-targets", "Node3D", true, false);
@@ -199,7 +215,7 @@ public partial class RangeCheck : Node3D
             var at = origin.Frame.FromEcef(l.ToEcef(new RangePoint(lane.Target.X, 0, 0)));
             Expect(_ground.TryGetHeight(at, out float g), "the world's ground under the first lane's target");
             // the posts reach 0.4 m under the ground the world gives, not under the table's (500 m on a fixture at a few metres)
-            Expect(Math.Abs(box.Position.Y - (g - 0.4f)) < 0.15f, $"parts stand on the world's ground: lowest point {box.Position.Y:F2} against ground {g:F2} - 0.4");
+            Expect(Math.Abs(box.Position.Y - (g - 0.3f)) < 0.15f, $"parts stand on the world's ground: lowest point {box.Position.Y:F2} against ground {g:F2} - 0.3");
             var body = root.GetNodeOrNull<StaticBody3D>("Solid");
             Expect(body != null && body.CollisionLayer == World.TreeColliders.Layer && body.GetChildCount() >= 2 * l.Lanes.Count, $"solid parts have collision on the trees' layer ({body?.GetChildCount()} shapes)");
             Expect(root.GetChildren().OfType<Label3D>().Count() == l.Lanes.Count, "a number per lane");
@@ -212,7 +228,13 @@ public partial class RangeCheck : Node3D
         }
         // trees: the seam clears the made-up range's line of fire and the butt
         var zone = RangeClearing.Of(_made);
-        Expect(zone.Contains(2600000, 1200498) && zone.Contains(2599956, 1200498) && !zone.Contains(2599940, 1200498) && !zone.Contains(2600000, 1200530), "the clearing covers the line of fire and the butt, not the ground round it");
+        bool Cleared(double e, double n)
+        {
+            var id = TileId.FromLv95(e, n);
+            var (x, z) = id.Local(e, n);
+            return zone.Touches(id) && UnitSport.Terrain.Stadiums.StadiumClip.Inside(zone.Local(id).Select(q => new Vector2((float)q.X, (float)q.Z)).ToArray(), new Vector2((float)x, (float)z));
+        }
+        Expect(Cleared(2600000, 1200498) && Cleared(2599956, 1200498) && !Cleared(2599930, 1200498) && !Cleared(2600000, 1200530), "the clearing covers the line of fire and the butt, not the ground round it");
         Finish();
     }
 

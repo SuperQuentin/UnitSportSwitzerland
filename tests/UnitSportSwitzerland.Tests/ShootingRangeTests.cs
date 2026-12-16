@@ -13,7 +13,7 @@ public class ShootingRangeTests
     private static List<ShootingRangeRecord> Sample() =>
     [
         new("{A}", ShootingPoint.FromLv95(2600000, 1200000, 500.25), ShootingPoint.FromLv95(2600010, 1200000, 500.5), 50, ShootingSide.Left,
-            ShootingPoint.FromLv95(2600000, 1200050, 504), ShootingPoint.FromLv95(2600010, 1200050, 504), "{A}", ShootingConfidence.Mapped, "Schützenverein\tTest", "Test 300/50m"),
+            ShootingPoint.FromLv95(2600000, 1200050, 504), ShootingPoint.FromLv95(2600010, 1200050, 504), "{A}", ShootingConfidence.Mapped, "Schützenverein\tTest", "Test 300/50m", FiringLift: 0.6, TargetLift: 1.25, Blocked: "2,5"),
         new("{B}", ShootingPoint.FromLv95(2700000, 1100000, 900), ShootingPoint.FromLv95(2700004, 1100003, 900.5), 0, ShootingSide.None,
             null, null, "{B}", ShootingConfidence.Unresolved, "", ""),
     ];
@@ -37,6 +37,8 @@ public class ShootingRangeTests
         Assert.Equal(rows[1], back[1]);
         Assert.Null(back[1].FiringA);
         Assert.Equal(bytes, Written(back));
+        Assert.Equal([2, 5], back[0].BlockedLanes);
+        Assert.Empty(back[1].BlockedLanes);
     }
 
     [Fact]
@@ -46,6 +48,11 @@ public class ShootingRangeTests
         Assert.Throws<InvalidDataException>(() => Written([Sample()[1] with { DistanceM = 50 }]));
         Assert.Throws<InvalidDataException>(() => Written([Sample()[0] with { Confidence = ShootingConfidence.Unresolved }]));
         Assert.Throws<InvalidDataException>(() => Written([Sample()[0] with { FiringB = null }]));
+        // a lift beyond the cap, a lift or blocked lanes on a row with no firing line, a blocked list that is not lane numbers
+        Assert.Throws<InvalidDataException>(() => Written([Sample()[0] with { FiringLift = 1.6 }]));
+        Assert.Throws<InvalidDataException>(() => Written([Sample()[1] with { TargetLift = 0.5 }]));
+        Assert.Throws<InvalidDataException>(() => Written([Sample()[1] with { Blocked = "1" }]));
+        Assert.Throws<InvalidDataException>(() => Written([Sample()[0] with { Blocked = "2;5" }]));
     }
 
     [Fact]
