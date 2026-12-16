@@ -7,6 +7,21 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Story runtime: the next point and co-op (PR [#2453](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2453), [#2445](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2445))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, the test chain (`--world fixture --chunks fixture:flat --story-test`, offline or a server with the same flags):
+- [ ] At the spawn → the tracker reads "Next: Arrival · the spawn", the compass and the on-screen marker in glacier blue (not amber), a blue diamond on the map (M); track a normal quest → it turns amber and the story's marker stays on the compass in blue
+- [ ] Walk 40 m east into the marker → "Mission started", the talk and the cutscene complete by themselves (stubs), CHF 20, a toast "Edith calls"
+- [ ] Lost and found, then walk 150 m away → the tracker warns in the warning colour; 10 s later "Mission ended: you left its area", the marker back
+- [ ] Two players in a party on a server, the second behind in its chain, helping the first's Lost and found → an invite "Count this mission for you too?": answer it on the pad (quick menu, Start) and in VR (wrist menu › Invites) → yes counts it, no or waiting 2 min does not
+- [ ] Night walk before 21:00 → the line and the marker say "from 21:00", walking in tells you once and nothing starts; `/time set 21:30` → it starts
+
+## Vehicle paths debug drawing (PR [#2447](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2447), [#2436](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2436))
+
+In a window, a busy town with traffic at 150 or more (Geneva, `--at 2499901,1118599`), debug menu Traffic > Vehicle paths on:
+- [ ] Look at a queue at a red → its lane drawn once, as solid as a lone car's way, not darker or brighter where cars queue; every car's way still starts at its front
+- [ ] Watch for a minute → no hitch five times a second as before; ways follow the cars through junctions and turns, none left behind a car
+
 ## Street dwellers (PR [#2319](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2319), [#2318](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2318))
 
 In a window, Cartoon, summer (`--date 2027-07-15 --occasion none`), walkers at their default:
@@ -137,18 +152,11 @@ In a window, Cartoon, summer day, your own settings (walkers now on by default):
 ## London's downtown towers (PR [#2329](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2329), [#2328](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2328))
 
 In a window, Cartoon, summer day, on London's leaves as for the houses below, `--at 42.984,-81.249 --date 2027-07-15 --time 14`.
-- [ ] Fly up and back from downtown to 2-3 km → the towers keep their look: glass blue, grey, green or bronze, brick and pale-to-buff precast; floors turn to stripes, then to an even tone; no white boxes, no shimmer or moire on the far ones.
-- [ ] Near a glass condo → glass walls, a white slab edge at each floor, glass balconies in stacks.
-- [ ] The same at night (`/time set 22:00`) → lit floors near and far.
 - [ ] Back in Geneva → buildings as before, their windows fading at 500-700 m.
 
 ## London's Ontario houses (PR [#2227](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2227), [#2226](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2226))
 
 In a window, Cartoon, summer day, on London's leaves stamped Ontario (`--cube-profiles`) and built with this branch's buildings stage: `--frame earth --leaves <london_cube> --chunks <an empty folder beside a cube_global junction> --at 43.006,-81.245 --date 2027-07-15 --time 14`.
-- [ ] Walk Old North's streets (the start) → red-brick two-storey houses with white sash windows and porches on columns; no shutters anywhere; you can climb a porch's steps onto its deck.
-- [ ] `/tp` to Old East Village (42.991,-81.226) → small buff-brick and siding cottages with porches; along Dundas, brick shopfronts with cornices.
-- [ ] `/tp` to White Oaks (42.932,-81.236) → low brick ranch houses with white double garage doors on their fronts.
-- [ ] Downtown (42.984,-81.249) at night (`/time set 22:00`) → lit shopfronts and office windows, a strip mall's sign band lit.
 - [ ] A phone or a Quest in London → plain flat windows (no Ontario facade there), nothing broken.
 - [ ] Back in Switzerland (Geneva) → houses look as before, shutters included.
 
@@ -164,54 +172,39 @@ In a window, Cartoon, summer day: the London leaves built as in `docs/notes/tool
 ## London, Ontario's buildings, water and cover (PR [#2220](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2220), [#2218](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2218))
 
 In a window, Cartoon, summer day: the London leaves with P3's stages (`docs/notes/tools/geo-buildings.md`, `geo-cover.md`), started as for the bare ground above (`--at 42.9849,-81.2453 --date 2027-07-15 --time 14`).
-- [ ] Walk downtown round Dundas and Richmond and fly over it → towers, blocks and houses at believable heights, every one with a roof from above (no box seen into), none floating or sunk.
-- [ ] Walk Old East Village (`/tp 42.9887 -81.2316`) → mostly 1–2 storey houses with pitched roofs, sheds and garages behind them, shops along Dundas.
-- [ ] Walk to the Thames at the Forks (`/tp 42.9838 -81.2565`), into the water and along the bank → the water sits in its bed, shallow (2 m at most), no sheet over land or step at a leaf edge; trees on the bank stand on the ground.
 - [ ] Look at a French village near Geneva (Annemasse) after a rebuild with this branch → its BD TOPO buildings have roofs from above (they were roofless before).
 
 ## London, Ontario's roads from OSM (PR [#2221](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2221), [#2217](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2217))
 
 In a window, Cartoon, summer day: the London leaves with roads (`--cube-profiles`, `--cube-roads --cube-osm ...`, then `--cube-network`, as in `docs/notes/tools/osm-roads.md`), launched as for the bare ground above, `--at 42.9849,-81.2453 --date 2027-07-15 --time 12`, with traffic on.
-- [ ] Drive a car from Wellington Rd south of the Thames north into downtown, west along Dundas St and north up Richmond St → every street is there and joined at its junctions; lanes and widths look like a North American downtown (two lanes each way on Wellington, one-way pairs downtown), no step at a bridge's ends over the Thames.
-- [ ] Stop at a signalised junction downtown (Dundas and Richmond) and at an all-way stop in a residential street → lights stand at the signalised one and traffic obeys them; the all-way stop is not yet drawn or obeyed (P5's work), note what traffic does there.
 - [ ] Drive Highway 401 and an interchange ramp → both carriageways apart, the ramps join them; note anything a P4 profile must change (the Swiss paint and signs are expected until then).
-- [ ] Walk along a downtown street → sidewalks on the sides OSM maps them, none floating or cut by a junction.
 
 ## Toronto time in London ([#2219](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2219), [#2216](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2216))
 
 In a window on London's stamped leaves (`--frame earth --leaves E:/UnitSportSwitzerland/scratch/ontario-p4/london_cube --chunks <an empty folder with a cube_global junction beside it> --at 42.9849,-81.2453 --date 2027-07-15 --time 18`; no `--sun`: play takes the real sun).
-- [ ] Take the phone out → its clock reads 12:00 (Toronto, summer time), not 18:00; the sun stands high.
 - [ ] In VR, look at the watch → it reads the same Toronto hour as the phone.
-- [ ] `/time` → "It is 12:xx Toronto time (18:xx Swiss time)"; `/time set 15:00` → the phone reads 15:00.
-- [ ] Fly back toward Switzerland with `/tp` to Geneva → the phone reads Swiss time again, as before.
 
 ## London's junction control: stops, lights, PXOs ([#2232](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2232), [#2231](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2231))
 
 London's leaves built with P5a (`--cube-profiles`, `--cube-roads --cube-osm ...`, `--cube-network`, as in `docs/notes/tools/junction-control.md`), launched as for the roads above, `--date 2027-07-15 --time 12`. The stop rows look like give-way teeth until #2223, and no traffic obeys them until P5b (#2230).
 - [ ] At a residential street meeting a tertiary road (e.g. 43.0109,-81.3021), the residential arm has a row across its lane about 1.5 m short of the through road, and the through road has none.
-- [ ] At a lit junction downtown, a car head goes red straight to green with no red-and-amber, and the amber lasts about 3.3 s on a 50 km/h street. Once P5b or #2223 draws `FlashingDontWalk`, the walkers' heads go WALK → flashing hand → steady hand.
 - [ ] Next to Street View: a few junctions the build marked as inferred two-way stops (`control` with `source: inferred` in the JSON export) do have a STOP on the minor arm.
 
 ## London, Ontario's living city: shops, venues, places, traffic, buses (PR [#2233](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2233), [#2229](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2229))
 
 The London leaves with P7a's files (`docs/notes/tools/geo-living.md`), started as above, Cartoon, `--date 2027-07-15 --time 12`.
-- [ ] Walk into shops on Dundas between Richmond and Wellington → a clothes shop sells clothes, a convenience store groceries, a pharmacy medicine (the OSM shop, not a random one); no real chain's name shown.
-- [ ] Walk into a restaurant, a pub and a cafe downtown → the venue's inside matches its kind.
-- [ ] Tab place search: "Wortley Village", "Westmount", "London" → each takes you there.
 - [ ] Watch traffic on Wellington Rd and a quiet street (Kensal Park) → the busy road clearly busier.
-- [ ] Wait at King at Wellington (`/tp 42.98437 -81.24483`) → buses stop there every few minutes, their number and destination on the front (1, 2, 13...), a plain livery with no London Transit logo; ride one to its next stops.
 - [ ] The same on a server with a second client → the same buses at the same places on both.
 
 ## London, Ontario's playtest (PR [#2241](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2241), [#2239](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2239))
 
-The London set of the playtest suite, nine scenarios in one recorded game: `tools/playtest.sh london`, needs the built region in `E:/UnitSportSwitzerland/ontario/london` (`docs/notes/general/playtest.md`, "The London set"). The far-side heads (#2223), the Ontario houses (#2226) and the stop and right-on-red behaviour (#2230) are judged once they land; until then fail those checklist lines with a note.
+The London set of the playtest suite, twelve scenarios in one recorded game, the batch that gates the server deploy: `tools/playtest.sh london`, on the published terrain (`D:/UnitSportSwitzerland/terrain_chunks`, London in `terrain_chunks_cube/regions/london`; `docs/notes/general/playtest.md`, "The London set"). The London lines above that a scenario covers moved into it.
 - [ ] Play the batch to the end and End session → every `london-*` scenario has a verdict in `tests/playtests/`; send Claude the session's `report.md`.
 - [ ] Bots on a server in London (`tools/botlondoncheck.sh` ran headless): join one with `--frame earth --leaves E:/UnitSportSwitzerland/ontario/london`, `/bot add 5` downtown → they walk the sidewalks, one drives a parked car along the roads, one goes into a shop on Dundas St.
 
 ## London reachable from a normal launch ([#2237](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2237), [#2236](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2236))
 
 Once the coordinator has published London (`tools/publish-region.sh <london> D:/UnitSportSwitzerland/terrain_chunks_cube london`, `docs/notes/tools/region-publish.md`), start the game as usual from the menu, with no flags.
-- [ ] Keyboard: M opens the adventure map; its Town search button, type "London", Enter: you stand in London, Ontario, on its streets and buildings. M again with an empty box lists London among the towns.
 - [ ] Pad: the quick menu's Map, then the adventure map's Town search with the D-pad and A; type with the on-screen keyboard or pick London from the list with the stick and A.
 - [ ] VR: the wrist menu's Map, point at Town search, then at London in the list and pull the trigger.
 - [ ] Online, on a server with London published (`deploy-linux.sh --leaves` with `REGIONS_SRC`): a player who never had London's files finds it in M and lands on streamed ground; `/city London` in chat does the same.
@@ -2017,3 +2010,16 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] Restart the host once → `tmux ls` has `unitsport-news` again and `/news/index.json` on the site has a new date (deployed Dec 15 2026 with `tools/deploy-linux.sh --news`)
 - [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
 - [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions
+
+## London playtest's signals and signs ([#2438](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2438))
+
+London's leaves rebuilt from `--cube-network` with #2438, Cartoon, `--date 2027-07-15`.
+- [ ] Queens Ave at Colborne St (42.988 N 81.240 W): the ONE WAY arrows point west, the way the cars drive and the far-side heads face.
+- [ ] Drive up to a few lit junctions: a STOP HERE ON RED sign stands on your right at the stop line, its arrow pointing down at the line, and it never stands in a lane or a crosswalk.
+- [ ] A walkers' head through a cycle: the symbols in the upper section, the countdown in the one under it, both readable from the far kerb.
+
+## Motorway added lanes and lane drops as road pieces ([#2451](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2451))
+
+In a window on the test region (`--frame flat --chunks <region> --origin 2912500,1319300`), Vehicle paths on:
+- [ ] The parclo's motorway exits and entrances → exiting cars move into the added lane before the ramp, entering cars run on in it and move left before it closes; no path cutting across the gore
+- [ ] The Perly A1 branch bridge (`--origin 2910650,1317300`) → the right lane's edge line closes in over ~95 m, cars leave it before it ends, the one-lane road goes on in line

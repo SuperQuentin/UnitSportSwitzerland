@@ -12,4 +12,4 @@
 - **Probe:** `--wallwhy E,N[,radius][,out.txt] --chunks …`. For each building near a point, it lists what each wall carries to the facade shader: no storeys, too short a run, garage stripe, castle, or N storeys. It also gives the walked ground at the walls' feet relative to the ground floor.
 - **Follow-ups:**
   - A preprocessor fix: match a block to its dominant GWR record, not a minor one inside it. That needs a tile rebuild.
-  - #2423: on a sloping street, the floor lift's plain plinth under the ground floor still shows as a blank band, about one storey at Nyon's downhill end.
+  - #2423 (done): on a sloping street, the floor lift's plinth under the ground floor is a stone base with cellar vents, or semi-basement windows in towns (`floor-lift`).

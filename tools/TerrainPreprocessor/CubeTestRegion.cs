@@ -170,8 +170,8 @@ public static partial class CubeTestRegion
                 Interlocked.Add(ref borderVertices, marked);
                 cover[leaf] = [LeafCover.Encode(cells, t.Bits)];
             });
-            heightWriter.WriteFrame(plan.Cell, new(heights));
-            coverWriter.WriteFrame(plan.Cell, new(cover));
+            heightWriter.WriteFrame(plan, new(heights));
+            coverWriter.WriteFrame(plan, new(cover));
         }
         log(string.Create(CultureInfo.InvariantCulture, $"  heights {SignalTestRegion.Ground} m above sea level, cover: {borderVertices:N0} border vertices; {sw.Elapsed.TotalSeconds:F1} s"));
 
@@ -206,7 +206,7 @@ public static partial class CubeTestRegion
         }
         var buildingWriter = new LeafWriter(region, frameLevel, [LeafKind.Buildings]);
         foreach (var plan in driver.Frames)
-            buildingWriter.WriteFrame(plan.Cell, plan.Core.ToDictionary(k => k,
+            buildingWriter.WriteFrame(plan, plan.Core.ToDictionary(k => k,
                 k => byLeaf.TryGetValue(k, out var l) ? new List<LeafSection> { LeafBuildings.Encode(new BuildingTile { Buildings = l }) } : new List<LeafSection>()));
         log($"  {buildingCount} buildings in {byLeaf.Count} leaves");
 
@@ -270,7 +270,7 @@ public static partial class CubeTestRegion
                         along += Math.Sqrt((p[i].E - p[i - 1].E) * (p[i].E - p[i - 1].E) + (p[i].N - p[i - 1].N) * (p[i].N - p[i - 1].N));
                 }
             }
-            rawWriter.WriteFrame(plan.Cell, plan.Core.ToDictionary(k => k, k => segs[k].Count == 0 ? new List<LeafSection>()
+            rawWriter.WriteFrame(plan, plan.Core.ToDictionary(k => k, k => segs[k].Count == 0 ? new List<LeafSection>()
                 : new List<LeafSection> { LeafRoads.Encode(new RoadTile { Segments = segs[k] }), LeafRoadKeys.Encode(keys[k]) }));
         }
         log($"  {lines.Count} lines as {rawSegments:N0} raw pieces; {sw.Elapsed.TotalSeconds:F1} s");
@@ -299,7 +299,7 @@ public static partial class CubeTestRegion
             };
             var loop = new FrameTileLoop(plan, LeafLevel, heightsRead, raw, null, data, gantries, frameOptions, CubeNetworkStage.DefaultBlock, totals);
             var stats = TileRewriter.Run(loop, frameOptions, _ => { });
-            roadWriter.WriteFrame(plan.Cell, loop.Sections);
+            roadWriter.WriteFrame(plan, loop.Sections);
             heightsRead.Reload(plan.Cell);
             log($"  frame {plan.Cell.Describe()}: {plan.Core.Count} leaves, {loop.Sections.Count(e => e.Value.Count > 0)} with roads, {stats.Junctions} junctions, {loop.Frame.Signals} signals");
         }

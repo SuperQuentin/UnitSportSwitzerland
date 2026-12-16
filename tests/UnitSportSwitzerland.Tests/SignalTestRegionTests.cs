@@ -113,6 +113,35 @@ public class SignalTestRegionTests(SignalTestRegionFixture region) : IClassFixtu
     }
 
     /// <summary>
+    /// #2381 (the user: "the cars go directly for the leftmost lane"): at each of the parclo's four motorway merges (the loops at 160 m,
+    /// the diagonals at 500 m) the ramp's car path ends in the motorway's kerb lane, right of the motorway's own paths into it (the
+    /// exit end's offset is seen by a driver arriving against the traffic: the kerb lane is the least).
+    /// </summary>
+    [Fact]
+    public void The_parclos_ramps_join_the_motorways_kerb_lane()
+    {
+        double half = UnitSport.Tools.RoadGen.Network.CrossSectionPlanner.TlmHalfSeparation;
+        foreach (var (x, y) in new[] { (half, 160.0), (half, 500.0), (-half, -160.0), (-half, -500.0) })
+        {
+            double e = SignalTestRegion.ParcloE + x, n = SignalTestRegion.ParcloN + y;
+            var tile = region.Tile(e, n);
+            var id = tile.Id;
+            var paths = tile.JunctionPaths.Where(p => p.Kind == JunctionPathKind.Car
+                && Math.Abs(id.MinE + p.To.X - e) < 60 && Math.Abs(id.MaxN - p.To.Z - n) < 60).ToList();
+            // the exit both arms feed: the end point most paths share
+            var into = paths.GroupBy(p => (Math.Round(p.To.X), Math.Round(p.To.Z))).OrderByDescending(g => g.Count()).First().ToList();
+            var froms = into.GroupBy(p => (Math.Round(p.From.X), Math.Round(p.From.Z))).ToList();
+            Assert.True(froms.Count == 2, $"merge at {e:F0},{n:F0}: {froms.Count} arms feeding one exit");
+            // the ramp: the arm whose mouth lies further from the motorway's axis
+            double Off(RoadJunctionPath p) => Math.Abs(id.MinE + p.From.X - SignalTestRegion.ParcloE);
+            var ramp = froms.OrderByDescending(g => g.Max(Off)).First().ToList();
+            var motorway = froms.OrderBy(g => g.Max(Off)).First().ToList();
+            Assert.True(ramp.Max(p => p.To.Offset) <= motorway.Min(p => p.To.Offset) + 0.01f,
+                $"merge at {e:F0},{n:F0}: the ramp joins at {ramp.Max(p => p.To.Offset):F1} m, the motorway's lanes at {string.Join("/", motorway.Select(p => p.To.Offset.ToString("F1")))} m");
+        }
+    }
+
+    /// <summary>
     /// #1192 (the user: "a bike box is only present in front of the lane the bike lane accesses", "bikes turning left take the car
     /// lane"): J21's approach from the ramps, three car lanes and a lone kerbside bike lane, gives its riders straight on and right
     /// (`bTR`, its own bike group, no box riders turning left: they take the left-turn lane); J8's stem, one car lane `LR`, keeps

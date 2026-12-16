@@ -57,6 +57,8 @@ shopfront; an old town's blocks of flats showed blank ground floors.
   (#2367, `RulesProfile.Speech`, `SpeechRule` in `tools/TerrainFormat/StreetSpeech.cs`): Switzerland by its language regions
   (`SpeechRule.Regions`, the venues' radio rule), Ontario English in Canadian usage (Variety, Jeweller, For Lease). A new
   region's profile names its language there, never a Swiss region by position (London read as French before).
+- `VenueFront` builds its frames and glass in the same 128 m cells, drawn to 400 m plus the half diagonal (#2425). Its one
+  tile-wide mesh hid the glass of every front 400 m from the tile's middle, leaving a door and a floating word.
 - `BankSigns` leaves a door with a shop front to it (no plate over a glazed shop).
 - Model viewer: `Interiors / Shop front` (every kind, a vacant unit in French, a pharmacy in Italian, a variety in English).
 
@@ -111,5 +113,4 @@ shopfront; an old town's blocks of flats showed blank ground floors.
   (narrow fronts since #2432), interior units with no outside wall run (correct), doors more than 0.9 m above
   the walk (S19, #2418).
 - Jussy's "blank kiosk sign" was a garage's wordless works board over its roll-up door, not a shop: #2422.
-- `VenueFront`'s tile-wide glass mesh (400 m) has the same AABB-centre range issue; `VenueSigns`/`VenueTerraces` subscribe to
-  the earth ground and may not dress LV95 tiles.
+- `VenueSigns`/`VenueTerraces` subscribe to the earth ground and may not dress LV95 tiles.

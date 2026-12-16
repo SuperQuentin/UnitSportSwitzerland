@@ -138,37 +138,50 @@ public static class VenueFront
     /// </summary>
     public static Node3D? Build(IEnumerable<DoorSpot> doors, Material prop, Material glass)
     {
-        var frames = new MeshScratch();
-        var panes = new SurfaceTool();
-        panes.Begin(Mesh.PrimitiveType.Triangles);
-        int count = 0;
+        // by ShopDress's 128 m cells (#2425): a draw range is measured to a mesh's middle, and one tile-wide mesh drawn to
+        // 400 m hid every front more than 400 m from the tile's middle (a door by the tile's edge, seen from its street)
+        var cells = new Dictionary<(int, int), List<(DoorSpot D, Transform3D Frame)>>();
         foreach (var d in doors)
         {
             if (!Has(d) || VenueSigns.Frame(d) is not { } frame) continue;
-            Add(d, frame, frames, panes);
-            count++;
+            var key = ((int)MathF.Floor(d.Position.X / ShopDress.CellM), (int)MathF.Floor(d.Position.Z / ShopDress.CellM));
+            if (!cells.TryGetValue(key, out var list)) cells[key] = list = new();
+            list.Add((d, frame));
         }
-        if (count == 0) return null;
+        if (cells.Count == 0) return null;
         var root = new Node3D { Name = "VenueFronts" };
-        root.AddChild(new MeshInstance3D
+        foreach (var ((cx, cz), list) in cells)
         {
-            Name = "Frames",
-            Mesh = frames.Build(),
-            MaterialOverride = prop,
-            // MeshScratch hands its meshes back turned half round: turned back, so its tile frame is the tile's
-            Rotation = new Vector3(0, Mathf.Pi, 0),
-            VisibilityRangeEnd = 400f,
-        });
-        root.AddChild(new MeshInstance3D
-        {
-            Name = "Glass",
-            Mesh = panes.Commit(),
-            MaterialOverride = glass,
-            VisibilityRangeEnd = 400f,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        });
+            var frames = new MeshScratch();
+            var panes = new SurfaceTool();
+            panes.Begin(Mesh.PrimitiveType.Triangles);
+            foreach (var (d, frame) in list) Add(d, frame, frames, panes);
+            root.AddChild(new MeshInstance3D
+            {
+                Name = $"Frames_{cx}_{cz}",
+                Mesh = frames.Build(),
+                MaterialOverride = prop,
+                // MeshScratch hands its meshes back turned half round: turned back, so its tile frame is the tile's
+                Rotation = new Vector3(0, Mathf.Pi, 0),
+                VisibilityRangeEnd = CellRangeM,
+            });
+            root.AddChild(new MeshInstance3D
+            {
+                Name = $"Glass_{cx}_{cz}",
+                Mesh = panes.Commit(),
+                MaterialOverride = glass,
+                VisibilityRangeEnd = CellRangeM,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            });
+        }
         return Styles.ZoomRanges.TrackTree(root);
     }
+
+    /// <summary>How far a front is drawn at least, m.</summary>
+    public const float DrawnM = 400f;
+
+    /// <summary>A cell's draw range, m: <see cref="DrawnM"/> plus the cell's half diagonal, so each front shows to at least <see cref="DrawnM"/>.</summary>
+    public static readonly float CellRangeM = DrawnM + ShopDress.CellM * 0.7072f;
 
     /// <summary>One door's front into the tile's meshes: its frame's boxes, its panes.</summary>
     private static void Add(DoorSpot d, Transform3D frame, MeshScratch frames, SurfaceTool panes)

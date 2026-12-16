@@ -65,3 +65,15 @@ from S s (a map on leaves builds its graphs in 40-80 s), `--trafficmem` prints t
 tick (3x the 11 us above: the rules added since), walker 5.5 us, rider 16 us, tram 96 us; graphs 17-22 MB. The
 replication prototype beside it: `tools/trafficnetproto.sh` (`Net/TrafficNetProto`, packed 20-21 B a vehicle against
 80-87 B through a synchronizer per node).
+
+## #2436: the Vehicle paths debug drawing
+Debug menu Vehicle paths (`Traffic.ShowPaths`) rebuilds its lines five times a second (`Traffic.Debug.cs`). Rules:
+- Gather into `LineBuffer` (plain arrays, reused) and hand over to the `ArrayMesh` in one call; never an `ImmediateMesh`
+  for many lines (two engine calls a vertex).
+- A car's way is sampled on a grid fixed along each edge (`WayStep` from the edge's start) and kept on the car
+  (`Vehicle.Way`) while it drives the same leg of the same way: only the points it passed are dropped. Each 4 m stretch
+  has a key (ends to 5 cm, colour): a stretch another car already drew is left out, so a queue draws its lane once.
+- Only the legs within `PathDrawn` (+ `WayLegsPast` for the strips' look ahead) are taken: a planned way is hundreds of legs.
+Measure: `--trafficcheck --at 2499901,1118599 --feed --traffic 300 --frame flat --drawpaths` prints the drawing's CPU time a
+rebuild. Geneva, ~120 cars, Debug build: 20 ms mean / 40 ms worst before, 8.5 ms after (cars' ways ~3.5 ms, walkers',
+riders' and trams' ways ~3 ms, mesh hand-over ~1.4 ms), 96k vertices to 65k (36 % of stretches shared).

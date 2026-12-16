@@ -1369,6 +1369,17 @@ public static partial class TileRewriter
     /// <summary>The car lanes a two-way segment holds in the direction toward a junction at its end (<paramref name="atEnd"/>) or its start (#700).</summary>
     private static int CarLanesIn(RoadSegment seg, bool atEnd) =>
         Math.Max(1, (int)(atEnd ? seg.Attributes.LanesForward : seg.Attributes.LanesBackward));
+    /// <summary>
+    /// A one-way road arriving at the junction at <paramref name="end"/>, paved and at grade, Ramp, Major or Road (#2381, the user: "a 4
+    /// lanes incoming road instead of one, ramp widening to two then 4"): its pockets are built where its turn lanes are mapped (a motorway
+    /// exit at its terminal), opening beside its one lane; none are inferred for it (a dual carriageway's half keeps its lanes as they are).
+    /// </summary>
+    private static bool OneWayArriving(RoadLink link, LinkEnd end) =>
+        link.Tag is Source { Segment: var s } source
+        && s.Class is RoadClass.Ramp or RoadClass.Major or RoadClass.Road && s.Surface == RoadSurface.Paved
+        && (s.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) == 0
+        && CrossSectionPlanner.Attributes(source.Line).OneWay is var oneWay && oneWay != 0
+        && (oneWay > 0) == (end == LinkEnd.End);
     /// <summary>A main-road arm a pocket can be built on: two-way, paved, at grade, Major or Road.</summary>
     private static bool TurnLaneRoad(RoadLink link) =>
         link.Tag is Source { Segment: var s } source
