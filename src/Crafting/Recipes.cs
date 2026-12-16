@@ -196,7 +196,7 @@ public static class Recipes
         // a player's birthday (#1423): only in the birthday gift
         ItemId.PartyHat, ItemId.BirthdayCrown, ItemId.CandleHat, ItemId.CakeHat, ItemId.PropellerCap, ItemId.BalloonHat,
         ItemId.BirthdayGift, ItemId.BirthdayCake, ItemId.BirthdayRocket,
-    }.Concat(FishCatalog.Items).Concat(Fass90.Ids).ToHashSet();   // fish are caught (#493); the Fass 90 in every colour is found or bought (#2489)
+    }.Concat(FishCatalog.Items).Concat(Fass90.Ids).ToHashSet();   // fish are caught (#493); the Fass 90 in every colour is never crafted: the olive normal one is loot, the rest are catalogue only (#2489)
 
     /// <summary>Everything a recipe gives, the main output first.</summary>
     public static IEnumerable<Ingredient> Outputs(Recipe r)

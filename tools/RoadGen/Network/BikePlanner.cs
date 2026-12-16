@@ -3,6 +3,7 @@ namespace UnitSport.Tools.RoadGen.Network;
 using System.Globalization;
 using UnitSport.Terrain.Format;
 using UnitSport.Tools.RoadGen.Geometry;
+using UnitSport.Tools.RoadGen.Import;
 
 /// <summary>
 /// Bike infrastructure (#120), decided by the network stage. swissTLM3D records none, so it is
@@ -103,6 +104,9 @@ public static class BikePlanner
     {
         public double CandidateKm, LaneKm, KernKm, NarrowKm, ParallelKm, OsmKm;
         public int Candidates, Parallel;
+        /// <summary>Candidate lines left without a lane or path by rule (#2439: a profile that lays only what OSM tags).</summary>
+        public int Untagged;
+        public double UntaggedKm;
         /// <summary>Urban stations by path layout chosen (0 = no path fitted), and stations narrowed from the street's layout.</summary>
         public readonly int[] TrackStations = new int[6];
         public int TrackNarrowed, TrackStreets, LaneStreets;
@@ -122,7 +126,7 @@ public static class BikePlanner
             int st = TrackStations.Sum();
             string Pct(int n) => st == 0 ? "-" : (100.0 * n / st).ToString("F0", c) + "%";
             return string.Create(c, $"""
-                  bikes (#120): {Candidates:N0} candidate lines {CandidateKm:F1} km: lanes {LaneKm:F1} km, Kernfahrbahn {KernKm:F1} km, too narrow {NarrowKm:F1} km, parallel alternative {ParallelKm:F1} km ({Parallel:N0} lines), OSM {OsmKm:F1} km
+                  bikes (#120): {Candidates:N0} candidate lines {CandidateKm:F1} km: lanes {LaneKm:F1} km, Kernfahrbahn {KernKm:F1} km, too narrow {NarrowKm:F1} km, parallel alternative {ParallelKm:F1} km ({Parallel:N0} lines), OSM {OsmKm:F1} km, none by rule (OSM's tags only, #2439) {UntaggedKm:F1} km ({Untagged:N0} lines)
                     final: lane sides {LaneSideKm:F1} km ({UrbanLaneSideKm:F1} in town); path sides by layout 1..5 {TrackSideKm[1]:F2}/{TrackSideKm[2]:F2}/{TrackSideKm[3]:F2}/{TrackSideKm[4]:F2}/{TrackSideKm[5]:F2} km
                     urban stations wanting a path: none fits {Pct(TrackStations[0])}, layouts 1..5 {Pct(TrackStations[1])}/{Pct(TrackStations[2])}/{Pct(TrackStations[3])}/{Pct(TrackStations[4])}/{Pct(TrackStations[5])}, narrowed {TrackNarrowed:N0}; streets with a path {TrackStreets:N0}, keeping lanes {LaneStreets:N0}
                     paint: {Symbols:N0} bike symbols, {Crossings:N0} red crossings ({CrossingsLane:N0} lane, {CrossingsTrack:N0} path, {PathsToKerb:N0} of them with the path on to the kerb ({PathsToKerbCrossing:N0} sides left to the corner where two cross, {PathsToKerbTurning:N0} where the joining road's side has a path too, #711), {SidesCutBack:N0} joining sides cut back behind it, {KerbRamps:N0} kerb ramps), {LanesThrough:N0} lanes and {PathsThrough:N0} paths carried through ({CornersReplaced:N0} sidewalk corners replaced); teeth moved behind a path crossing {TeethMoved:N0}, signs moved off a path {SignsMoved:N0}; path pieces moved out past a turn lane's widening {PathsShiftedOffTurnLanes:N0}; at traffic lights, lanes straight from the stop line: red {SignalLanesRed:N0} (a car crosses in the same phase), dashed edges only {SignalLanesDashed:N0} (#406); verge gaps for cyclists into a left-turn pocket {VergeCuts:N0} (#352, {VergeCutsRejected:N0} too near a segment end; first at LV95 {string.Join(" ", VergeCutsAt)})
@@ -147,9 +151,11 @@ public static class BikePlanner
 
     /// <summary>
     /// Decides every candidate line of the block and its halo: <see cref="CrossSectionPlanner.Line.BikeLaneDm"/>
-    /// (0 = none) and why. Halo lines are decided too: a junction of the block sees them.
+    /// (0 = none) and why. Halo lines are decided too: a junction of the block sees them. <paramref name="byRule"/> false (a profile
+    /// whose <c>RulesProfile.BikesByRule</c> is off, Ontario, #2439): no line gets a lane or a path by rule, only what OSM tags on it
+    /// (<see cref="OsmOverlayReader.Apply"/>'s sides, a <c>highway=cycleway</c> way of its own).
     /// </summary>
-    public static void PlanLines(List<CrossSectionPlanner.Line> lines, UrbanField field, Stats stats)
+    public static void PlanLines(List<CrossSectionPlanner.Line> lines, UrbanField field, Stats stats, bool byRule = true)
     {
         var alternatives = new Grid();
         foreach (var line in lines)
@@ -160,6 +166,13 @@ public static class BikePlanner
             var s = line.Segment;
             // an explicit cross section (#2113) has the bike lanes and paths its strips have, none the rules add
             if (!IsCandidate(s) || line.Explicit is not null) { line.BikeWhy = Why.NotCandidate; continue; }
+            if (!byRule)
+            {
+                // only what OSM tags (#2439): the overlay's sides carry it, no lane or path is added
+                line.BikeWhy = Why.Osm;
+                if (line.Write) { stats.Untagged++; stats.UntaggedKm += line.Length / 1000; }
+                continue;
+            }
             line.BikeWanted = true;
             double km = line.Length / 1000;
             if (line.Write) { stats.Candidates++; stats.CandidateKm += km; }

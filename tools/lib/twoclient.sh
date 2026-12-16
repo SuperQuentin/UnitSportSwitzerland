@@ -35,7 +35,6 @@ _tc_name=${1:?usage: . lib/twoclient.sh <name>}
 . "$(dirname "${BASH_SOURCE[0]}")/guard.sh"
 # the RAM watchdog ends this script with a TERM, after its Godots: say so, so the run never reads as a pass
 trap 'trap "" TERM; echo "[$_tc_name] RESULT: FAILED (stopped by a TERM: RAM floor, see [guard] above)"; exit 143' TERM
-guard_watch $$ > /dev/null   # RAM watchdog for this script's own processes
 set -u
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 OUT=test_output
@@ -99,6 +98,9 @@ trap _tc_cleanup EXIT
 # under tools/test.sh the runner already holds the lock: taking it again would wait forever
 if [ -z "${GUARD_LOCK_HELD:-}" ]; then guard_lock 1800 "${TC_HOLD:-1500}" || exit 1; fi
 guard_wait_ram 4 600 || exit 1
+# RAM watchdog for this script's own processes, once they can start (#2235): watching the script while it only
+# queued for a slot killed it at every dip of the shared machine's RAM (30 tries in a row), freeing nothing
+guard_watch $$ > /dev/null
 
 # Ports per slot (#1008): checks run side by side in different slots of the heavy lock, and every script has a
 # fixed PORT; the Godot runs here get --port N and 127.0.0.1:N / localhost:N moved by GUARD_SLOT * 1000, so slot

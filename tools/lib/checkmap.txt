@@ -1199,6 +1199,16 @@ src/Net/Sleepers         net    tools/adventurenetcheck.sh
 src/Items/Bank           net    tools/adventurenetcheck.sh
 src/BattleRoyale/BrManager.cs net tools/adventurenetcheck.sh
 tools/adventurenetcheck.sh net  tools/adventurenetcheck.sh
+# #2445: the story runtime: the chain, the next point, checkpoints, the area, flags; co-op credit (offline quick probe; server + two clients)
+src/Adventure/Story/     quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Adventure/Quests/QuestEngine quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Ui/QuestTracker      quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Core/ClientWorld.Story quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Adventure/Story/     net    tools/storynetcheck.sh
+src/Adventure/Quests/QuestEngine net tools/storynetcheck.sh
+src/Core/ServerWorld.Story net  tools/storynetcheck.sh
+src/Net/Invites/         net    tools/storynetcheck.sh
+tools/storynetcheck.sh   net    tools/storynetcheck.sh
 # #1227: adventure rewards: chests and seals, edelweiss and cairns, guides, trials, photos, gadgets (offline quick probe; server + two clients)
 src/Adventure/Rewards/   quick  --rewardcheck --world fixture --systems ui,physics,loot,adventure --pois fixture --rewardspots fixture
 src/Loot/Gathering       quick  --rewardcheck --world fixture --systems ui,physics,loot,adventure --pois fixture --rewardspots fixture
@@ -1548,3 +1558,6 @@ src/Terrain/Stadiums/StadiumClip quick --rangecheck --world fixture --chunks fix
 src/ShootingRange/         net    tools/rangecheck.sh
 src/Player/FootPlayer.Range net   tools/rangecheck.sh
 tools/rangecheck.sh        net    tools/rangecheck.sh
+# #2248: bot drivers obey junctions through the traffic's own step (offline: Geneva lights and yield, London all-way stop)
+src/Bots/BotJunctions          full  tools/botjunctioncheck.sh
+src/World/Traffic.Guests       full  tools/botjunctioncheck.sh

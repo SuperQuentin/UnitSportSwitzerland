@@ -168,10 +168,11 @@ public partial class ItemEvents : Node
     public static FootPlayer? StagedBody(long peer) =>
         peer < 0 && Staged.TryGetValue(peer, out var b) && IsInstanceValid(b) ? b : null;
 
-    /// <summary>Where a held item's business end is: the hand plus <paramref name="reach"/> along the aim, else in front of the camera.</summary>
+    /// <summary>The same for a weapon: its own reach (the Fass 90's barrel is longer than the other guns').</summary>
     public static Vector3 MuzzleOf(FootPlayer player, Vector3 direction, ItemId weapon) =>
         MuzzleOf(player, direction, Fass90.Of(weapon)?.MuzzleReach ?? 0.55f);
 
+    /// <summary>Where a held item's business end is: the hand plus <paramref name="reach"/> along the aim, else in front of the camera.</summary>
     public static Vector3 MuzzleOf(FootPlayer player, Vector3 direction, float reach = 0.55f)
     {
         // a first-person shot leaves from the eye it was aimed with, not the unseen figure's hand (#833)

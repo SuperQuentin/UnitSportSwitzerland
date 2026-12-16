@@ -31,7 +31,18 @@ walked surface within 10 cm. What looked buried was the facade.
 ## What reads `FloorY`
 
 - `BuildingMeshBuilder`: `Storeys(b)` takes the storey height from the whole solid (`MaxY - MinY`, as before the lift) and counts the storeys from `FloorY`. They are shortened only if the top one would pass `RoofFree` (0.9) of the lifted wall. Dividing the lifted wall instead shortened every storey a little: a Geneva block's 2.96 m became 2.87 m, under the 2.9 m its shop units need for glass, so it lost its fronts and awnings. The facade's `baseY` is `FloorY`,
-  except castles, which keep `run.Bottom`. Under it, `v < 0` draws a plain plinth, with no windows.
+  except castles, which keep `run.Bottom`. Under it, `v < 0` is the plinth (#2423, `plinth_facade` in `building.gdshaderinc`).
+  - It is a dressed stone base in 0.42 m courses, with sunk joints, chamfered tops and a water table at the floor.
+  - Most window columns (72 %) get a cellar vent behind iron bars, 0.32 to 0.72 m under the floor.
+  - A town wall run (`TownBlocks.Town`) gets a semi-basement where the ring's ground, 1 m out from its foot, lies at least
+    `SemiBasementDrop` (1.5 m) under the floor somewhere. `BuildingMeshBuilder.SemiBasements` measures it in `Build`, given
+    the ground, and the run carries `SemiBasementFlag` (UV2.y 0.05, plain to every other test). Each window column then gets a
+    window from 0.25 m to at most 1.75 m under the floor, with a dressed surround and two bars, lit at night as the others are.
+    Up the slope these windows run into the ground, as a semi-basement's do.
+  - In a town, a footing under a wall (`AppendFacedFooting`) carries that wall's facade frame, colour and flag, so the stone and the
+    semi-basement windows go on down to the ground, under a lifted floor or under a base that stands over a falling street.
+  - Under the ground none of it is seen.
+  - `--wallwhy` shows the flag (`flag 0.05`), the place and the walked ground under each ground floor.
 - `BuildingFootprint.SillBase(b, ground)` gives a door's first sill:
   - the floor, where the ground at the wall is within a stoop (`MaxStoopDrop` 0.9 m) of it;
   - otherwise the ground itself, never under `MinY`. This is a lower door where the ground falls away

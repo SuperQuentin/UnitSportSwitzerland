@@ -69,8 +69,9 @@ public partial class Traffic
         (wanted & Bit(MoverKind.Tram)) != 0 ? BuildTramGraph(tiles) : null);
 
     /// <summary>How many movers of a mode the settings ask for now (walkers and riders thin out at night, like the cars).</summary>
-    private static int Want(MoverKind kind, float night)
+    private int Want(MoverKind kind, float night)
     {
+        if (RulesOnly) return 0;
         var s = GameSettings.Current;
         return kind switch
         {
@@ -98,6 +99,9 @@ public partial class Traffic
     /// </summary>
     private sealed class SlowMover
     {
+        /// <summary>(#2381, the stall log) how long it stands, logged.</summary>
+        public float StandFor;
+        public bool WhyLogged;
         public readonly MoverKind Kind;
         public readonly AnimatableBody3D Body;
         public readonly CollisionShape3D Shape;

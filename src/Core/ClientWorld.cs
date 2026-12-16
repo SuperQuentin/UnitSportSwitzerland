@@ -171,6 +171,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         (() => Player.WheelProbe.CheckRequested, () => Player.WheelProbe.Check(GetParent())),
         // the news packs synced from a loopback server into a scratch folder (#2347)
         (() => Npc.News.NewsCheck.Requested, Npc.News.NewsCheck.Run),
+        // one request to the model the settings name; needs the real llama-server and model, so tools/npc-local-check.sh, never the quick tier (#2377)
+        (() => Npc.Check.NpcModelCheck.Requested, Npc.Check.NpcModelCheck.Run),
         // the network rules' own self-checks: vision interest and remote interpolation
         (() => Has("--interestcheck"), () => Verdict("interestcheck", Interest.SelfCheck() & RemoteInterpolator.SelfCheck())),
         // --frame earth's line of sight on the real cube pyramid (#1513): Mont Blanc from La Dôle, valley floors hidden
@@ -983,6 +985,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Npcs) && World.NpcWatch.FromArgs() is { } npcWatch) AddChild(npcWatch);
         if (_traffic != null && World.TrafficProbe.ParseArgs() is { Requested: true } tcheck)
         {
+            World.Traffic.NoteLeaders = true;   // (#2299) the contact line's note of the car ahead
             var tcam = new Camera3D { Name = "TrafficCam", Far = GameSettings.Current.CameraFar };
             AddChild(tcam);
             tcam.MakeCurrent();
@@ -1439,6 +1442,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Bots.BotProbe.Role != null) AddChild(new Bots.BotProbe(items));
         if (Bots.BotIndoorProbe.Role != null) AddChild(new Bots.BotIndoorProbe(items));
         if (Bots.BotIndoorSolo.Requested) AddChild(new Bots.BotIndoorSolo(() => _onFoot ? LocalPlayer : null, () => { if (!_onFoot) ToggleMode(); }));
+        if (Bots.BotJunctionSolo.Requested) AddChild(new Bots.BotJunctionSolo(() => _onFoot ? LocalPlayer : null, () => { if (!_onFoot) ToggleMode(); }));
         if (Bots.ShuttleBotCheck.Requested) AddChild(new Bots.ShuttleBotCheck(() => _onFoot ? LocalPlayer : null, () => { if (!_onFoot) ToggleMode(); }, () => { if (_onFoot) ToggleMode(); }));
         if (Build.BuildProbe.Requested) AddChild(new Build.BuildProbe(items));
         if (Build.BuildNetProbe.Role != null) AddChild(new Build.BuildNetProbe(items));
@@ -1592,6 +1596,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // does; the Journal's Quests tab, the tracked quest on the HUD and the quest toasts
         if (Systems.On(Systems.Adventure))
         {
+            if (Adventure.Story.StoryCheck.Requested) Adventure.Story.StoryCheck.Wipe();   // before the service loads it
             var adventure = Adventure.AdventureService.Create(this, server: false, networked: Launch.Networked);
             adventure.GiveItems = items.Give;
             adventure.Pack = inventory;
@@ -1690,6 +1695,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddTogether(adventure, items);   // #1266, ClientWorld.Together.cs
             AddAlcohol(adventure, items);    // #1271, ClientWorld.Alcohol.cs
             AddErrands(adventure, items);   // #1267, ClientWorld.Errands.cs
+            AddStory(adventure, items);     // #2445, ClientWorld.Story.cs
         }
         // Versteckis (#1268): World/Versteckis on every client (RPCs route by path): the games, the disguises of the bodies
         // met, its own game's HUD, decor and round kit; offline it draws only what a check gives it
@@ -1821,7 +1827,15 @@ public partial class ClientWorld : Node3D, IOriginContainer
         };
 
         // says so when the ground in view is generated rather than surveyed
-        AddChild(new GeneratedTerrainNote(_chunks, origin));
+        AddChild(new GeneratedTerrainNote(_chunks, origin, _earth is { } earthWorld
+            // a fixture course's leaves are all there is: never the fill's
+            ? at =>
+            {
+                if (earthWorld.Leaves.IsFixture) return false;
+                var g = origin.ToGlobal(at).Geodetic;
+                return !earthWorld.IsReal(Terrain.Leaves.LeafFrames.LeafAt(g.LatDeg, g.LonDeg));
+            }
+            : null));
         // "--inventory" opens the panel once the player exists, for screenshotting it
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--inventory") >= 0)
             GetTree().CreateTimer(1.5).Timeout += () => items.Ui.Open();
