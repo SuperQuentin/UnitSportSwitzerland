@@ -24,18 +24,26 @@ instance uniform vec4 face_phone = vec4(0.0);
 // the open phone's screen (the owner's live SubViewport), and fit: x the eye camera's focal length (1 / tan(fov / 2)), z the screen's aspect
 global uniform sampler2D phone_eye_tex : filter_linear, repeat_disable;
 global uniform vec4 phone_eye_fit;
-// #2400: the real reflection. The eye camera's picture of the hands, arms, body and world (the phone's screen in it is a flat key
-// colour), the world to that camera's view, the reflecting eye (columns: centre, right and down tangents with 1 / its half size in
-// metres, normal), and the phone's screen (columns: centre and half width, right and half height, up, normal toward the holder)
+// #2400: the real reflection, in the owner's schematic (test_output/eye_reflection/schematic.html) carried onto the real eye. Two small
+// cameras: the world (phone_eye_world, looked up by direction through phone_world_xf and phone_eye_fit.x) and the near layer, an
+// orthographic one square onto the real phone with transparent background (own body and the phone, whose screen is a flat key colour;
+// phone_eye_cam through phone_eye_cam_xf, half size phone_eye_fit.y), looked up by the point where the ray meets the phone's plane.
+global uniform sampler2D phone_eye_world : filter_linear, repeat_disable;
 global uniform sampler2D phone_eye_cam : filter_linear, repeat_disable;
+global uniform mat4 phone_world_xf;
 global uniform mat4 phone_eye_cam_xf;
+// the reflecting eye (columns: centre, outward tangent and 1 / half width in m, up tangent and 1 / half height, normal)
 global uniform mat4 phone_eye_frame;
-// and the mirror's own normal there (the face's normal turned half way to the phone, #2400; columns: it with the dome's spread, the face's
-// right and down turned with it)
+// the lens in the ideal frame V (cm; column 0); the ideal phone in V (columns: centre and half width in cm, right and half height, up, normal);
+// V's axes in the world (columns x, y, z; w of the last: +1 a figure's left eye, -1 the right one, the schematic mirrored)
 global uniform mat4 phone_eye_dome;
+global uniform mat4 phone_ideal;
+global uniform mat4 phone_v_axes;
+// the real phone's screen (columns: centre and half width, right and half height, up, normal toward the holder), in the world, m
 global uniform mat4 phone_scr;
-// the own head as a sphere (centre, radius): what the eye camera leaves out
+// the own head as a sphere (centre, radius), and the own body's: what the two eye cameras leave out
 global uniform vec4 phone_eye_head;
+global uniform vec4 phone_world_hide;
 // 0 freezes the blink and the glances (stills: the model viewer, the face probe)
 uniform float face_idle = 1.0;
 
@@ -312,14 +320,6 @@ const float PHONE_EYE_R = 108.0;
 const float PHONE_EYE_K = 0.16;
 const vec2 PHONE_EYE_HALF = vec2(4.7, 5.1);
 const float PHONE_EYE_STRENGTH = 0.9;   // over the iris
-const float PHONE_EYE_FAR = 12.0;       // where what is not near the phone is taken from, m (the eye camera sits at the eye, the rays start across it)
-
-// the reflecting eye's normal at qn, the dome bent into it (D = phone_eye_dome)
-vec3 phone_eye_normal(vec2 qn, mat4 D) {
-    float r2 = min(dot(qn, qn), 1.0);
-    vec2 q = qn * PHONE_EYE_HALF;
-    return normalize(D[0].xyz + (D[1].xyz * q.x + D[2].xyz * q.y) * ((1.0 / PHONE_EYE_R + PHONE_EYE_K * r2 * r2) * D[0].w));
-}
 
 // #2178, #2400: the phone in a fursuit's huge eye. rgb = what to add as light (emission), a = how much the eye's own colour gives
 // way. A remote's (face_phone.z) is a soft glint of the wallpaper. The owner's is a real reflection in one eye (face_phone.w): the
@@ -363,8 +363,10 @@ vec4 face_phone_px(vec2 uv, vec2 code, vec3 ray, vec3 cam, float t) {
         return vec4(0.0);
     }
     float disk = 1.0 - smoothstep(0.96, 1.0, r);
+    // held in the eye, the eye's black outline is a smooth ring, not the face's pixel steps
+    float ring = (1.0 - smoothstep(1.06, 1.15, r)) * clamp(face_phone.y * 2.0 - 1.0, 0.0, 1.0) * s;
     if (disk <= 0.0) {
-        return vec4(0.0);
+        return vec4(0.0, 0.0, 0.0, ring);
     }
 
     // the lid: the eye face_px draws, below its lid and open; the lid's own line stays dark
@@ -401,65 +403,72 @@ vec4 face_phone_px(vec2 uv, vec2 code, vec3 ray, vec3 cam, float t) {
         return vec4(0.0);   // above the lid (skin and the lid's line), or under a raised lower lid
     }
 
-    // the reflection
+    // the reflection: the schematic's maths in V, the ideal frame of the eye. A point of the drawn eye (q, cm, x outward, y up) bends the
+    // normal by q * (1 / R + k / 100 * r^4); the ray from the lens (10 cm out) to that point is reflected, and met with the phone (26 cm
+    // from the face, 28 degrees down). It does not depend on where the player's view is: the eye is a picture. C# does the same steps
+    // (FootPlayer.IdealReflect), for the mouse.
     mat4 F = phone_eye_frame;
     vec3 N = F[3].xyz;
     float dn = dot(ray, N);
     if (dn > -0.02) {
         return vec4(0.0);
     }
-    vec3 H = cam + ray * (dot(F[0].xyz - cam, N) / dn);   // the view ray on the eye's plane
+    vec3 H = cam + ray * (dot(F[0].xyz - cam, N) / dn);   // the view ray on the eye's flat plane
     vec3 off = H - F[0].xyz;
     vec2 qn = vec2(dot(off, F[1].xyz) * F[1].w, dot(off, F[2].xyz) * F[2].w);
-    vec3 refl = reflect(ray, phone_eye_normal(qn, phone_eye_dome));
-    mat4 S = phone_scr;
-    vec3 pn = S[3].xyz;
-    float k = dot(refl, pn);
-    float tp = abs(k) > 1e-5 ? dot(S[0].xyz - H, pn) / k : -1.0;
-    vec2 su = vec2(2.0);   // -1..1 across, up the phone's screen
+    vec2 q = qn * PHONE_EYE_HALF;
+    float rq = min(dot(qn, qn), 1.0);
+    vec3 nrm = normalize(vec3(q * (1.0 / PHONE_EYE_R + PHONE_EYE_K * rq * rq), 1.0));
+    vec3 p0 = vec3(q, 0.0);
+    vec3 dv = normalize(p0 - phone_eye_dome[0].xyz);
+    vec3 refl = reflect(dv, nrm);
+    mat4 I = phone_ideal;
+    mat4 A = phone_v_axes;
+    float k = dot(refl, I[3].xyz);
+    float tp = abs(k) > 1e-5 ? dot(I[0].xyz - p0, I[3].xyz) / k : -1.0;
+    vec2 su = vec2(9.0);   // -1..1 right and up the phone's screen (its own right: +x is the holder's right)
     if (tp > 0.0) {
-        vec3 loc = H + refl * tp - S[0].xyz;
-        su = vec2(dot(loc, S[1].xyz) / S[0].w, dot(loc, S[2].xyz) / S[1].w);
+        vec3 loc = p0 + refl * tp - I[0].xyz;
+        su = vec2(dot(loc, I[1].xyz) / I[0].w * A[3].w, dot(loc, I[2].xyz) / I[1].w);
     }
-    // what is near the phone (hands, arms) is where the screen is; the rest is far: where the eye camera looks it up
-    float near = 1.0 - smoothstep(1.0, 2.3, max(abs(su.x), abs(su.y)));
-    float depth = mix(PHONE_EYE_FAR, max(tp, 0.05), near);
-    vec3 v = (phone_eye_cam_xf * vec4(H + refl * depth, 1.0)).xyz;
-    float zf = max(-v.z, 0.02);
-    vec2 cuv = vec2(0.5 + 0.5 * v.x / zf * phone_eye_fit.x, 0.5 - 0.5 * v.y / zf * phone_eye_fit.x);
-    vec3 pic = textureLod(phone_eye_cam, clamp(cuv, 0.0, 1.0), 0.0).rgb;
-    float tint = clamp(min(pic.r, pic.b) - pic.g, 0.0, 1.0);
-    float key = smoothstep(0.12, 0.35, tint);   // the screen's flat key colour (magenta, whatever the tone mapping), grown a little
-    // what borders the key carries its fringe: it falls to the bezel's colour, so no magenta is ever seen
-    pic = mix(pic, vec3(0.03), smoothstep(0.02, 0.12, tint) * (1.0 - key));
-    vec3 col = pow(max(pic, vec3(0.0)), vec3(2.2));
-    if (key > 0.0 && max(abs(su.x), abs(su.y)) > 1.03) {
-        // the ray misses the phone, yet the lens (looking by direction, with its parallax) sees the phone there: the world behind it is not
-        // in the picture, so take what lies just outside the phone, away from its middle
-        vec3 vs = (phone_eye_cam_xf * vec4(phone_scr[0].xyz, 1.0)).xyz;
-        vec2 cs = vec2(0.5 + 0.5 * vs.x / max(-vs.z, 0.02) * phone_eye_fit.x, 0.5 - 0.5 * vs.y / max(-vs.z, 0.02) * phone_eye_fit.x);
-        vec2 out_uv = clamp(cuv + normalize(cuv - cs + vec2(1e-4)) * 0.26, 0.0, 1.0);
-        vec3 p2 = textureLod(phone_eye_cam, out_uv, 0.0).rgb;
-        p2 = mix(p2, vec3(0.03), smoothstep(0.1, 0.3, clamp(min(p2.r, p2.b) - p2.g, 0.0, 1.0)));
-        col = pow(max(p2, vec3(0.0)), vec3(2.2));
-        key = 0.0;
-    }
-    if (key > 0.0) {
-        vec3 scr = vec3(0.01);   // the phone's glass beyond the live screen
-        if (abs(su.x) < 1.0 && abs(su.y) < 1.0) {
-            scr = pow(textureLod(phone_eye_tex, vec2(0.5 - 0.5 * su.x, 0.5 - 0.5 * su.y), 0.0).rgb, vec3(2.2));   // u flipped: it reads
+    // the world: by the reflected ray's direction, the sky or the ground beyond the camera's edge
+    vec3 dw = A[0].xyz * refl.x + A[1].xyz * refl.y + A[2].xyz * refl.z;
+    vec3 vw = (phone_world_xf * vec4(dw, 0.0)).xyz;
+    float zw = max(-vw.z, 0.02);
+    vec2 wuv = vec2(0.5 + 0.5 * vw.x / zw * phone_eye_fit.x, 0.5 - 0.5 * vw.y / zw * phone_eye_fit.x);
+    vec3 wcol = textureLod(phone_eye_world, clamp(wuv, 0.0, 1.0), 0.0).rgb;
+    float wedge = max(max(abs(wuv.x * 2.0 - 1.0), abs(wuv.y * 2.0 - 1.0)), 1.0 - step(0.02, -vw.z));
+    wcol = mix(wcol, dw.y > 0.0 ? vec3(0.55, 0.72, 0.92) : vec3(0.36, 0.50, 0.26), smoothstep(0.9, 1.0, wedge));
+    vec3 col = pow(max(wcol, vec3(0.0)), vec3(2.2));
+    // the near layer (the own body and the phone), where the ray meets the phone's plane
+    if (tp > 0.0) {
+        vec3 P = phone_scr[0].xyz + phone_scr[1].xyz * (su.x * phone_scr[0].w) + phone_scr[2].xyz * (su.y * phone_scr[1].w);
+        vec3 vn = (phone_eye_cam_xf * vec4(P, 1.0)).xyz;
+        vec2 nuv = vec2(0.5 + 0.5 * vn.x / phone_eye_fit.y, 0.5 - 0.5 * vn.y / phone_eye_fit.y);
+        if (nuv.x > 0.0 && nuv.x < 1.0 && nuv.y > 0.0 && nuv.y < 1.0) {
+            vec4 np = textureLod(phone_eye_cam, nuv, 0.0);
+            float tint = clamp(min(np.r, np.b) - np.g, 0.0, 1.0);
+            float key = smoothstep(0.12, 0.35, tint);   // the screen's flat key colour, grown a little
+            float na = np.a;
+            vec3 npc = mix(np.rgb, vec3(0.03), smoothstep(0.02, 0.12, tint) * (1.0 - key));   // its fringe falls to the bezel's colour
+            vec3 nc = pow(max(npc, vec3(0.0)), vec3(2.2));
+            if (key > 0.0) {
+                if (max(abs(su.x), abs(su.y)) > 1.0) {
+                    na = 0.0;   // a ray that misses the phone never shows one
+                } else {
+                    vec3 scr = pow(textureLod(phone_eye_tex, vec2(0.5 - 0.5 * su.x, 0.5 - 0.5 * su.y), 0.0).rgb, vec3(2.2));   // u flipped: it reads
+                    nc = mix(nc, scr, key);
+                }
+            }
+            col = mix(col, nc, na);
         }
-        col = mix(col, scr, key);
     }
-    // out of the eye camera's view: dark, as the eye's own edge is
-    float out_of_view = max(max(abs(cuv.x * 2.0 - 1.0), abs(cuv.y * 2.0 - 1.0)), 1.0 - step(0.02, -v.z));
-    col *= 1.0 - 0.6 * smoothstep(0.9, 1.2, out_of_view);
     float rim = smoothstep(0.95, 1.0, min(length(qn), 1.0));
     col += 0.7 * rim * vec3(0.5, 0.6, 0.7) * 0.4;
-    float shine = 1.0 - smoothstep(0.12, 0.15, length(qn * PHONE_EYE_HALF / 5.1 - vec2(-0.62, -0.60)));
+    float shine = 1.0 - smoothstep(0.12, 0.15, length(qn * PHONE_EYE_HALF / 5.1 - vec2(-0.62, 0.60)));
     float a = disk * s * PHONE_EYE_STRENGTH * (1.0 - 0.25 * smoothstep(0.8, 1.0, r));
     col = mix(col, vec3(1.0), shine * 0.9);
-    return vec4(col * disk * s, max(a, shine * 0.9 * disk * s));
+    return vec4(col * disk * s, max(max(a, shine * 0.9 * disk * s), ring));
 }
 
 // rgb, and alpha 0 where the face leaves the skin showing

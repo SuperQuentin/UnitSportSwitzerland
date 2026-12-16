@@ -188,7 +188,8 @@ public partial class PhoneProbe
         await Wait(0.3);
         Check(me.PhoneEyesWanted && me.PhoneCover >= 1f && me.PhoneBackdropShown >= 1f && me.PhoneBackdrop == 0f, $"suit, open: the eyes view holds ({me.PhoneCover:F2}), no black sheet");
         Check(me.PhoneShoulder == 0f && !me.PhoneViewShown, "suit, open: neither the shoulder view nor the corner phone");
-        Check(Mathf.Abs(cam.Fov - 34f) < 1f, $"suit, open: the eye lens (fov {cam.Fov:F0})");
+        // the schematic's 34 degrees, narrowed when the lens stands out further to clear a big head (the eye keeps its size)
+        Check(cam.Fov is > 12f and < 35f, $"suit, open: the eye lens (fov {cam.Fov:F0})");
         var view = GetViewport().GetVisibleRect().Size;
         Vector2? EyeAt() => me.PhoneEyeCentre is { } c && !cam.IsPositionBehind(c) ? cam.UnprojectPosition(c) : null;
         Check(EyeAt() is { } e && e.X > 0f && e.X < view.X && e.Y > 0f && e.Y < view.Y, $"suit, open: the eye is in the picture ({EyeAt()})");

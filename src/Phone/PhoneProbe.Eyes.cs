@@ -21,9 +21,9 @@ public partial class PhoneProbe
         await Wait(0.6);
     }
 
-    private void SaveEyeCam(string file)
+    private void SaveEyeCam(string file, bool world = false)
     {
-        if (DisplayServer.GetName() == "headless" || me_EyePort() is not { } port) return;
+        if (DisplayServer.GetName() == "headless" || (world ? _eyeMe?.EyeWorldPort : me_EyePort()) is not { } port) return;
         string path = ProjectSettings.GlobalizePath("res://test_output/" + file);
         DirAccess.MakeDirRecursiveAbsolute(path.GetBaseDir());
         port.GetTexture().GetImage().SavePng(path);
@@ -44,11 +44,16 @@ public partial class PhoneProbe
         if (float.TryParse(CmdArgs.Value("--pdrop"), System.Globalization.CultureInfo.InvariantCulture, out float pd)) Avatar.HumanMeshBuilder.PhoneDownDrop = pd;
         if (float.TryParse(CmdArgs.Value("--preach"), System.Globalization.CultureInfo.InvariantCulture, out float pr)) Avatar.HumanMeshBuilder.PhoneDownReach = pr;
         if (float.TryParse(CmdArgs.Value("--pbow"), System.Globalization.CultureInfo.InvariantCulture, out float pb)) Avatar.HumanMeshBuilder.PhoneDownBow = pb;
+        if (float.TryParse(CmdArgs.Value("--pnear"), System.Globalization.CultureInfo.InvariantCulture, out float pn)) FootPlayer.NearBefore = pn;
+        FootPlayer.LensTest = CmdArgs.Has("--plens0");
         await OpenInEyes(me, phone);
         Log($"eyes: {me.EyeReport()}");
+        if (me.CameraOrNull is { } cam0 && me.PhoneEyeCentre is { } ec) Log($"main camera: near {cam0.Near:F3} fov {cam0.Fov:F1} {(cam0.GlobalPosition - ec).Length() * 100f:F0} cm from the eye, forward dot {(-cam0.GlobalBasis.Z).Dot((ec - cam0.GlobalPosition).Normalized()):F3}");
         Shot($"{EyeDir}{tag}_home_standing.png");
         SaveEyeCam($"{EyeDir}{tag}_eyecam.png");
-        Log($"eye camera corners (tl tr br bl middle): {me.EyeCamCorners()} (picture {me.EyePort?.Size})");
+        var (corners, worst) = me.EyeCornerReport();
+        Log($"eye corners: {corners} worst gap {worst:P1} (near layer {me.EyePort?.Size}, world {me.EyeWorldPort?.Size})");
+        SaveEyeCam($"{EyeDir}{tag}_world.png", true);
         Save(phone.Screens.Inner, $"{EyeDir}{tag}_screen.png");
         // walking: the body goes on and the reflection with it
         Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.W, PhysicalKeycode = Godot.Key.W, Pressed = true });
@@ -131,7 +136,7 @@ public partial class PhoneProbe
         Log($"suit eye: breathing range {free.Range * 1000f:F1} mm, phone-to-hand distance varies {free.Slide * 1000f:F2} mm");
         Check(free.Range is > 0.0015f and < 0.008f, $"suit eye: the phone rises and sinks by a few millimetres ({free.Range * 1000f:F1} mm)");
         Check(free.Slide < 0.0008f, $"suit eye: and the phone does not slide in the hand ({free.Slide * 1000f:F2} mm)");
-        var mouse = me.PhoneEyeWindowOf(new Vector2(0.5f, 0.5f)) ?? default;
+        var mouse = me.PhoneEyeWindowOf(new Vector2(0.3f, 0.35f)) ?? default;
         Input.ParseInputEvent(new InputEventMouseMotion { Position = mouse, GlobalPosition = mouse });
         await Wait(1.5);
         var calm = await Sample(5.0);

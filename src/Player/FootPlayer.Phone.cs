@@ -265,7 +265,7 @@ public partial class FootPlayer
         if (swing > 0f) target = target.InterpolateWith(PhoneEyeView(cover), swing);
         else if (cover > 0f) target = target.InterpolateWith(PhoneScreenView(_phoneSeen), cover);
         _camera.GlobalTransform = _camera.GlobalTransform.InterpolateWith(target, look);
-        _camera.Near = Mathf.Lerp(_phoneNear, 0.01f, Mathf.Max(Mathf.Max(cover, camApp), swing));
+        _camera.Near = swing > 0f ? Mathf.Lerp(Mathf.Lerp(_phoneNear, 0.01f, Mathf.Max(camApp, swing * (1f - cover))), _eyeHoldNear, cover * swing) : Mathf.Lerp(_phoneNear, 0.01f, Mathf.Max(Mathf.Max(cover, camApp), swing));
         // set from the saved FOV each frame, not eased from the last: the game's own easing starts again from it
         float baseFov = swing > 0f ? Mathf.Lerp(_phoneFov, Mathf.Lerp(EyeFov, _eyeHoldFov, cover), swing) : Mathf.Lerp(_phoneFov, PhoneFov, cover);
         _camera.Fov = Mathf.Lerp(baseFov, CameraAppFov, camApp * (1f - cover));

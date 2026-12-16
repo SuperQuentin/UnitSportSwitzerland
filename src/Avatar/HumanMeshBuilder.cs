@@ -401,7 +401,7 @@ public static partial class HumanMeshBuilder
 
     /// <summary><paramref name="breath"/>: metres both wrists are up (#2400: the open phone breathes, arms, hands and phone together; the elbows follow).</summary>
     /// <summary>The suit's reading pose (#2400): the hands this far below the head's base and out in front of it, the head bowed by this much at its crown, m. Tuned for the phone 26 cm from the face.</summary>
-    internal static float PhoneDownDrop = 0.06f, PhoneDownReach = 0.38f, PhoneDownBow = 0.09f;
+    internal static float PhoneDownDrop = -0.05f, PhoneDownReach = 0.46f, PhoneDownBow = 0.03f;
 
     private static Rig ApplyArmsOnce(Rig rig, ItemArmPose arm, float blend, float breath = 0f)
     {

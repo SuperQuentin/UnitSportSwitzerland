@@ -326,10 +326,12 @@ void fragment() {
         int bayer[16] = int[](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
         if ((float(bayer[q.y * 4 + q.x]) + 0.5) / 16.0 < see_through) discard;
     }
-    if ((CAMERA_VISIBLE_LAYERS & 16777216u) != 0u) {
-        // #2400: the eye camera sees through the own head (muzzle, ears and all: the phone is held where they would hide it)
+    if ((CAMERA_VISIBLE_LAYERS & 50331648u) != 0u) {
+        // #2400: the two eye cameras (bit 24 the near layer, bit 25 the world) see through the own head (muzzle, ears and all: the phone is
+        // held where they would hide it); the world camera, at the eye, leaves out the whole own body
         vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-        if (distance(w, phone_eye_head.xyz) < phone_eye_head.w) {
+        if (distance(w, phone_eye_head.xyz) < phone_eye_head.w
+            || (CAMERA_VISIBLE_LAYERS & 33554432u) != 0u && distance(w, phone_world_hide.xyz) < phone_world_hide.w) {
             discard;
         }
     }
@@ -351,7 +353,7 @@ void fragment() {
     } else if (v_fx == 11) {
         vec4 face = face_px(UV, v_face, base, TIME);
         // #2400: the eye camera's own picture (cull bit 24, FootPlayer.EyeCamBit) shows no reflection: it would look at itself
-        bool eye_pass = (CAMERA_VISIBLE_LAYERS & 16777216u) != 0u;
+        bool eye_pass = (CAMERA_VISIBLE_LAYERS & 50331648u) != 0u;
         vec4 phone = face_phone.x > 0.0 && !eye_pass
             ? face_phone_px(UV, v_face, normalize((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz), INV_VIEW_MATRIX[3].xyz, TIME) : vec4(0.0);
         if (face.a < 0.5 && phone.a <= 0.0) {
