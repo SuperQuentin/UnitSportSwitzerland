@@ -241,14 +241,7 @@ public partial class ItemController : Node
         UpdateDevelop((float)delta);
         if (player == null)
         {
-            ShowGhost(null);
-            _build.Step(null, false, false);
-            _gadgets.Step(null, ItemId.None, false);
-            _trafficTool.Step(null, false);
-            Highlight.Point(null);
-            Vehicles.VehicleReach.Point(null);
-            _throw.Step(null, false, false, (float)delta);
-            _fishing.Step(null, false, false, (float)delta);
+            PutToolsAway((float)delta);
             return;
         }
 
@@ -260,6 +253,14 @@ public partial class ItemController : Node
             _ui.Toast($"You dropped {lost} CHF you had not banked.");
         }
         _wasKnockedOut = player.KnockedOut;
+
+        // at a held lane of a shooting range (#2407) the gun in hand is the lane's, not the inventory's
+        if (ShootingRange.RangeSession.Present(player, player.GetNodeOrNull<HeldItemVisual>("HeldItem"), _ui))
+        {
+            PutToolsAway((float)delta);
+            _aimingPhoto = _aimingScope = WheelClaimed = false;
+            return;
+        }
 
         player.HeldItemId = player.PhoneState != 0 ? 0 : (int)_inventory.HeldId;
         // a radio plays in the hand too, and on the back once put away: everyone near hears what
@@ -359,6 +360,19 @@ public partial class ItemController : Node
         _smart.Player = UsablePlayer;
         // in first person the readout is on the device's own screen; the HUD panel is for third person
         _ui.Readout = usable && _inventory.HeldId == ItemId.Gps && !player.IsFirstPerson ? GpsReadout(player) : null;
+    }
+
+    /// <summary>Nothing of the inventory is in use: no ghost, no tool, nothing pointed at.</summary>
+    private void PutToolsAway(float dt)
+    {
+        ShowGhost(null);
+        _build.Step(null, false, false);
+        _gadgets.Step(null, ItemId.None, false);
+        _trafficTool.Step(null, false);
+        Highlight.Point(null);
+        Vehicles.VehicleReach.Point(null);
+        _throw.Step(null, false, false, dt);
+        _fishing.Step(null, false, false, dt);
     }
 
     public override void _UnhandledInput(InputEvent e)

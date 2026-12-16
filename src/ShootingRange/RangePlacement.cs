@@ -30,6 +30,28 @@ public partial class RangePlacement : Node
     /// <summary><c>--rangelog</c>: every end built, how long it took and how far the world's ground lay from the table's.</summary>
     private static readonly bool Log = CmdArgs.Has("--rangelog");
 
+    /// <summary>A lane's face as it stands: the built target end's node (the range frame) and the face's middle in it, one ring's width and the black's radius, m.</summary>
+    public readonly record struct Face(Node3D Root, Vector3 Local, double RingM, double BlackM)
+    {
+        public Transform3D Frame => Root.GlobalTransform;
+        public Vector3 Centre => Root.GlobalTransform * Local;
+    }
+
+    private static readonly Dictionary<string, (Node3D Root, RangeLayout Layout, float[] FaceY)> Standing = new();
+
+    /// <summary>The face of a lane of a row, where its target end stands; null while its tile is not here.</summary>
+    public static Face? FaceOf(string row, int lane)
+    {
+        if (!Standing.TryGetValue(row, out var s)) return null;
+        if (!IsInstanceValid(s.Root) || !s.Root.IsInsideTree())
+        {
+            Standing.Remove(row);
+            return null;
+        }
+        return lane < 1 || lane > s.FaceY.Length || !s.Layout.Lanes[lane - 1].HasTarget ? null
+            : new Face(s.Root, new Vector3((float)s.Layout.Lanes[lane - 1].Target.X, s.FaceY[lane - 1], 0), RangeAim.Ring(s.Layout.Face), s.Layout.Face.BlackRadius);
+    }
+
     /// <summary>Every end built since the start (the checks read it).</summary>
     public static List<RangePlaced> Placed { get; } = new();
 
@@ -55,6 +77,7 @@ public partial class RangePlacement : Node
 
     public override void _Ready()
     {
+        RangeFixture.Use();
         _material = RangeScenery.NewMaterial();
         GameSettings.Changed += ApplyFog;
         if (_ground == null) return;
@@ -170,6 +193,7 @@ public partial class RangePlacement : Node
         built.Root.Name = $"{l.Row.Id}{(targetEnd ? "-targets" : "-firing")}";
         built.Root.Transform = node.GlobalTransform.AffineInverse() * world;
         holder.AddChild(built.Root);
+        if (targetEnd) Standing[l.Row.Id] = (built.Root, l, l.Lanes.Select(x => (float)(Ground(x.Target.X, 0) + l.TargetLiftM + x.FaceHeight)).ToArray());
         double ms = sw.Elapsed.TotalMilliseconds;
         Placed.Add(new RangePlaced(l.Row.Id, targetEnd, tile, ms, built.Triangles, worst, onTable, Engine.GetProcessFrames()));
         if (Log)
