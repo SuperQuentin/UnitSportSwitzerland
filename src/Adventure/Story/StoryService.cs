@@ -24,6 +24,8 @@ public partial class StoryService : Node
 {
     public const string NodeName = "Story";
     private const double WatchEvery = 0.5;
+    /// <summary>The watch's period: a follower's moves come this often (the drawer eases over it).</summary>
+    public const double WatchSeconds = WatchEvery;
 
     public static StoryService? Instance { get; private set; }
 
@@ -123,6 +125,7 @@ public partial class StoryService : Node
             SetOn(StoryRules.ParseOn(CmdArgs.Value("--story")));
             _adventure.Events.Raised += OnEvent;
             _adventure.Loaded += OnLoaded;
+            EscortWith ??= CastWithin;
             if (Net.InviteService.Server is { } invites)
                 invites.Register(new Net.InviteKind
                 {
@@ -148,6 +151,7 @@ public partial class StoryService : Node
         if (on) _adventure.Provides(StoryMission.Plan);
         else _adventure.Withdraws(StoryMission.Plan);
         RefreshNext();
+        if (!on && Authority) ClearPhases();
         // a story mission saved as running is paused while the story is off (QuestEngine.Paused): the tracker and target follow
         Version++;
         Changed?.Invoke();
@@ -230,6 +234,10 @@ public partial class StoryService : Node
                 if (!host) return Refuse(peer, "The host has this talk.");
                 // the one refusal worth playing the step again for: the client cues the talk again a little later
                 if (talk.At != null && !Near(peer, talk.At)) return RefuseStep(peer, missionId, step, $"Go and see {StoryRules.CastName(talk.Cast)}.");
+                // a cast member the mission placed: the host stands by it, where the server has it (a follower walked)
+                if (talk.At == null && CastAt(peer, talk.Cast, missionOnly: true) is { } cast && _adventure.PositionOf?.Invoke(peer) is { } me
+                    && me.HorizontalDistanceTo(cast.WithAlt(me.Alt)) > TalkM)
+                    return RefuseStep(peer, missionId, step, $"Go and see {StoryRules.CastName(talk.Cast)}.");
                 _adventure.Events.Raise(new Talked(peer, hp.Key, talk.Cast, talk.Scene));
                 return null;
             case ChoiceStep choice:
@@ -355,6 +363,7 @@ public partial class StoryService : Node
             }
             else if (!_hostOf.ContainsKey(peer) && peer > 0) WatchStart(peer, p, q);
         }
+        WatchPhases();
     }
 
     /// <summary>A peer with no story mission: walking into its next mission's start starts it, when its hour has come.</summary>
