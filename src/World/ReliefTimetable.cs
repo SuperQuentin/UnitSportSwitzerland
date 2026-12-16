@@ -91,8 +91,7 @@ public sealed class ReliefTimetable : IReliefTimetable
             until = Relief.UntilOf(s, dep, _arrive);
         }
         string Name(int k) => k < line.StopNames.Length ? line.StopNames[k] : $"stop {k}";
-        var lv = line.StopPoints[s].Lv95;
         return new ReliefTrip(index, run.Key, line.Number, line.Destination(run.Trip), s, Name(s), s < line.StopTracks.Length ? line.StopTracks[s] : "",
-            until, Name(until), dep, tt.ArriveAt(run, until), lv.E, lv.N);
+            until, Name(until), dep, tt.ArriveAt(run, until), line.StopPoints[s]);
     }
 }

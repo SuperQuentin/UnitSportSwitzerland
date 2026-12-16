@@ -25,7 +25,7 @@ public class ReliefDriverTests
             if (until < 0) until = Relief.UntilOf(1, dep, arrive);
             string[] names = { "Renens", "Lausanne", "Pully", "Lutry", "Villette", "Cully", "Epesses", "Rivaz", "Vevey" };
             return new ReliefTrip(3, 4096 * 10 + k, "R3", "Vevey", 1, names[1], "3", until, names[until], dep, arrive[until],
-                Station.E + 50, Station.N);
+                GlobalPos.FromLv95(Station.E + 50, Station.N, 0));
         }
 
         public void Leaving(GlobalPos at, double reachM, double from, double to, List<ReliefTrip> into)

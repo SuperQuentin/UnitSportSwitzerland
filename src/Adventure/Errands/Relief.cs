@@ -9,11 +9,11 @@ namespace UnitSport.Adventure.Errands;
 /// <summary>
 /// One timetabled train trip a relief card can name (#2394): the line (its index into the train lines, the same file on every
 /// peer), the run's key, what the card shows, the stop it is taken at (<see cref="From"/>) and the one it is handed back at
-/// (<see cref="Until"/>), their times on the simulation clock and the platform's place (LV95). No wall-clock time: the
+/// (<see cref="Until"/>), their times on the simulation clock and the platform's place. No wall-clock time: the
 /// timetable's clock runs at the real pace while the sky's day is compressed, so a departure is only ever "in N min".
 /// </summary>
 public sealed record ReliefTrip(int Line, long Trip, string Number, string Destination, int From, string FromName, string Track,
-    int Until, string UntilName, double DepartAt, double ArriveAt, double E, double N);
+    int Until, string UntilName, double DepartAt, double ArriveAt, UnitSport.Core.GlobalPos At);
 
 /// <summary>A relief card's hold as the pay reads it (#2394): whose it is, for which card, whether its holder took the service.</summary>
 public readonly record struct ReliefHold(long Peer, string Card, bool Taken);
@@ -215,7 +215,7 @@ public static class Relief
         double minutes = Math.Max(0, (t.ArriveAt - t.DepartAt) / 60);
         int chf = Base(minutes);
         string service = Service(t);
-        var platform = new AreaTarget(Platform(t), t.E, t.N, 40f);
+        var platform = new AreaTarget(Platform(t), t.At.Lv95.E, t.At.Lv95.N, 40f);
         var steps = new Step[] { new ReliefDriveStep(t.Line, t.Trip, platform, service, t.UntilName) };
         // the cash follows the rating (ErrandService pays it when the trip ends): only the reputation is a fixed reward
         var rewards = new Reward[] { new Unlock("rep", $"{giver.Canton}:+{Postkarte.RepHome}") };
