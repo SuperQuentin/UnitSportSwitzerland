@@ -54,13 +54,21 @@ public partial class PaintManager : Node
         if (_server)
         {
             Rounds.Unregister(ModeName);
+            CloseMatches();
             if (Server == this) Server = null;
         }
-        if (Instance == this) Instance = null;
+        if (Instance == this)
+        {
+            ClientExit();
+            Instance = null;
+        }
     }
+
+    public override void _Ready() => ClientReady();
 
     public override void _Process(double delta)
     {
         if (_server) ServerTick();
+        else ClientTick(delta);
     }
 }

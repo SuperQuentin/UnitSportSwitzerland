@@ -27,6 +27,9 @@ public interface IPaintSource
     /// <summary>The team of another body, by its peer id (the colour its view draws in); None when not in this match.</summary>
     PaintTeam TeamOf(long peer);
 
+    /// <summary>Where the <paramref name="turn"/>th respawn puts the body (the first is its place on entering).</summary>
+    ArenaSpawn SpawnFor(ArenaLayout layout, int turn);
+
     /// <summary>A shot leaves the muzzle (arena-local): <paramref name="charge"/> 0 is the marker, 0.25 to 1 a charged shot.</summary>
     void Fire(PaintPlay play, Vector3 muzzle, Vector3 dir, float charge);
 }
@@ -40,6 +43,7 @@ public sealed class OfflinePaintSource : IPaintSource
     public bool CanControl => true;
     public bool CanFire => true;
     public PaintTeam TeamOf(long peer) => PaintTeam.A;
+    public ArenaSpawn SpawnFor(ArenaLayout layout, int turn) => layout.SpawnsA[turn % layout.SpawnsA.Count];
 
     public void Fire(PaintPlay play, Vector3 muzzle, Vector3 dir, float charge)
     {

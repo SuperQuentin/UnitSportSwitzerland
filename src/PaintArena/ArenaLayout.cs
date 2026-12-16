@@ -311,6 +311,9 @@ public sealed class ArenaLayout
     /// end wall and by a ramp at the other end; in the other two a covered lane under an arcade roof; crates and carts
     /// against long sight lines; 4 m outer walls; raised spawn platforms (1.5 m, a drop and no way back, cannot be painted).
     /// </summary>
+    /// <summary>The layout a match names (<see cref="PaintMatchState.Layout"/>), or null for one this build does not know.</summary>
+    public static ArenaLayout? ById(string id) => id == "dorfplatz" ? Dorfplatz() : null;
+
     public static ArenaLayout Dorfplatz()
     {
         var b = new List<ArenaBox>

@@ -2027,7 +2027,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         bool silent = Core.RealClock.Now - LastNetState > SilentSeconds;
         // a passenger has no body of its own: it is in the vehicle; one walking about in it must not
         // be a wall the vehicle runs into on its driver's peer
-        bool off = silent || RidingWith != 0 || DeckOn != "" || Puppet;
+        bool off = silent || RidingWith != 0 || DeckOn != "" || Puppet || PaintGhost;   // another body of a paint match is not solid (#2408)
         if (_body.Disabled != off) _body.Disabled = off;
 
         // off a deck, the spot it last stood on one is forgotten: the next is taken as it comes

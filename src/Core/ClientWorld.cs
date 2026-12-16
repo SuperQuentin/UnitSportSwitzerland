@@ -1601,7 +1601,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null));
             Adventure.Places.AtlasPage.Register();
             Adventure.Places.AdventureMap.Me = () => LocalPlayer is { } me
-                ? (me.Global, _worldOrigin is { } o ? o.TrueYaw(me.GlobalPosition, me.GlobalRotation.Y) : me.GlobalRotation.Y) : null;
+                ? (PaintArena.PaintManager.Instance?.ReturnPlace ?? me.Global, _worldOrigin is { } o ? o.TrueYaw(me.GlobalPosition, me.GlobalRotation.Y) : me.GlobalRotation.Y) : null;
             Adventure.Places.AdventureMap.PlaceSearch = () => _places?.SetOpen(true);
             if (Adventure.Places.PlacesCheck.Requested) AddChild(new Adventure.Places.PlacesCheck(items, () => LocalPlayer));
             if (Adventure.Places.PlacesNetProbe.Role != null) AddChild(new Adventure.Places.PlacesNetProbe(items));
@@ -1694,7 +1694,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
         versteckis.Source = () => _chunks?.Source;
         versteckis.GroundAt = p => Ground is { } gr && gr.TryGetSurface(p, out float h) ? h : null;
         AddChild(versteckis);
-        AddChild(PaintArena.PaintManager.CreateClient());   // World/Paint: the lobby's games (#2408 phase 2)
+        var paintClient = PaintArena.PaintManager.CreateClient();   // World/Paint: the lobby's games and the arena the player is sent into (#2408 phase 2)
+        paintClient.Origin = origin;
+        paintClient.LocalPlayer = () => _onFoot ? LocalPlayer : null;
+        paintClient.Inventory = () => _items?.Inventory;
+        paintClient.Teleport = at => _teleporter?.TeleportTo(at, "back from the paint arena") == true;
+        AddChild(paintClient);
         if (PaintArena.PaintNetProbe.Role != null && _items != null) AddChild(new PaintArena.PaintNetProbe(_items));
         if (Adventure.Versteckis.VersteckisCheck.Requested && _items != null) AddChild(new Adventure.Versteckis.VersteckisCheck(_items, () => LocalPlayer));
         if (Adventure.Versteckis.VersteckisNetProbe.Role != null && _items != null) AddChild(new Adventure.Versteckis.VersteckisNetProbe(_items));

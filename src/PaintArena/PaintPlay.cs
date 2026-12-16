@@ -75,13 +75,13 @@ public partial class PaintPlay : Node3D
     private readonly bool _headless = DisplayServer.GetName() == "headless";
 
     /// <summary>Builds a match for <paramref name="player"/> in <paramref name="arena"/> and starts it on the player's spawn.</summary>
-    public static PaintPlay Attach(FootPlayer player, ArenaNode arena, bool hud = true, IPaintSource? source = null)
+    public static PaintPlay Attach(FootPlayer player, ArenaNode arena, bool hud = true, IPaintSource? source = null, ArenaSpawn? spawn = null)
     {
         var play = new PaintPlay { Name = "PaintPlay", Arena = arena, Player = player, Source = source ?? new OfflinePaintSource() };
         arena.AddChild(play);
         play.Build(hud);
         player.PaintMode = play;
-        play.Respawn(initial: true);
+        play.Respawn(initial: true, spawn);
         return play;
     }
 
@@ -300,10 +300,9 @@ public partial class PaintPlay : Node3D
     }
 
     /// <summary>Back on spawn A's platform, standing, protected (the vitals say so).</summary>
-    public void Respawn(bool initial = false)
+    public void Respawn(bool initial = false, ArenaSpawn? at = null)
     {
-        var spawns = Arena.Layout.SpawnsA;
-        var s = spawns[_spawnIndex++ % spawns.Count];
+        var s = at ?? Source.SpawnFor(Arena.Layout, _spawnIndex++);
         Player.PaintEnter(Arena.ToWorld(s.Position) + Vector3.Up * 0.05f, s.Yaw);
         if (initial) Vitals.Reset(); else { Vitals.Respawn(); Respawns++; Play(PaintSounds.Respawn, -4f); }
         _charge = 0f;
@@ -387,7 +386,7 @@ public partial class PaintPlay : Node3D
         }
         if (_swim is { Playing: true }) _swim.PitchScale = Mathf.Lerp(0.8f, 1.35f, Mathf.Clamp(speed / PaintTuning.SwimSpeed, 0f, 1f));
 
-        Hud?.Show(new PaintHudState(Vitals.Tank, Vitals.Health, Vitals.Protected, Vitals.SplatLeft, Percent(PaintTeam.A), Percent(PaintTeam.B),
+        Hud?.Show(new PaintHudState(Vitals.Tank, Vitals.Health, Vitals.Protected, Vitals.SplatLeft, Source.Offline ? Percent(PaintTeam.A) : -1, Source.Offline ? Percent(PaintTeam.B) : -1,
             TimerOn, TimeLeft, Result, diving, Charging ? _charge : 0f));
     }
 

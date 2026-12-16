@@ -159,7 +159,7 @@ public sealed class PaintMatch
 
     private void Sync(PaintPhase before, double now)
     {
-        var after = State.Phase;
+        var after = _seen = State.Phase;
         if (after == before) return;
         if (after == PaintPhase.Countdown)
         {
@@ -189,6 +189,24 @@ public sealed class PaintMatch
     }
 
     private bool Playing => State.Phase == PaintPhase.Playing;
+
+    private PaintPhase _seen = PaintPhase.Lobby;
+
+    /// <summary>
+    /// Takes in what happened to the shared <see cref="State"/> since the last call (the lobbies run its commands and its clock, not this match): a phase
+    /// that changed runs its <c>Sync</c>, a player who joined while it ran gets a body and a spawn, one who left is gone.
+    /// </summary>
+    public void Observe(double now)
+    {
+        Sync(_seen, now);
+        for (int i = 0; i < _p.Length; i++)
+        {
+            var m = State.Slot(i);
+            if (m == null) _p[i] = null;
+            else if (!m.Present) { if (_p[i] is { } gone) gone.Gone = true; }
+            else if (_p[i] == null && State.Phase != PaintPhase.Lobby) { _p[i] = new Player(); Place(i, now); }
+        }
+    }
 
     // ---- the messages --------------------------------------------------------------------------------------------
 
@@ -306,9 +324,8 @@ public sealed class PaintMatch
 
     public void Tick(float dt, double now)
     {
-        var before = State.Phase;
         State.Update(now);
-        Sync(before, now);
+        Observe(now);
         if (State.Phase != PaintPhase.Playing) return;
 
         for (int i = _flights.Count - 1; i >= 0; i--)

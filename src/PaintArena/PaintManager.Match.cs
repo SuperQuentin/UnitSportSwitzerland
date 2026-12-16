@@ -1,0 +1,216 @@
+using Godot;
+using UnitSport.Core;
+using UnitSport.Net;
+using UnitSport.Player;
+
+namespace UnitSport.PaintArena;
+
+/// <summary>
+/// The server's arenas (#2408 phase 2, step 10): one <see cref="PaintMatch"/> per game from its countdown, standing in the sky (<see cref="PaintSite"/>), the
+/// entrants sent in at the countdown and back at the end, on leaving, or when the link goes. The server keeps every entrant's return place from the moment it
+/// is sent in (and in <c>user://paint_returns.json</c> for a crash), so a disconnect mid-match lays the sleeper there and never in the sky.
+/// </summary>
+public partial class PaintManager
+{
+    private const string ReturnsPath = "user://paint_returns.json";
+
+    /// <summary>One match the server runs: the game, its arena's place in the sky.</summary>
+    private sealed class Live
+    {
+        public PaintMatch Match = null!;
+        public int Slot;
+        public GlobalPos Anchor;
+        public FrameAxes Axes = null!;
+    }
+
+    /// <summary>One entrant: its game, where it goes back to, and the last state of its body the match took in.</summary>
+    private sealed class Inside
+    {
+        public int GameId, Slot;
+        public GlobalPos Return;
+        public float ReturnYaw;
+        public string Key = "";
+        public double LastState;
+        public bool Arrived;
+    }
+
+    private readonly Dictionary<int, Live> _live = new();
+    private readonly Dictionary<long, Inside> _inside = new();
+    private readonly bool[] _sites = new bool[PaintSite.Slots];
+    private readonly Dictionary<string, PaintReturn> _returns = new();
+    private Sleepers? _sleepers;
+
+    /// <summary>Server: the sleeper book, for the return places (and what a crashed server left behind).</summary>
+    public void UseSleepers(Sleepers sleepers, Func<double, double, double?> groundAt)
+    {
+        _sleepers = sleepers;
+        _groundAt = groundAt;
+        RestoreReturns();
+    }
+
+    private Func<double, double, double?> _groundAt = (_, _) => null;
+
+    /// <summary>Server: where <paramref name="peer"/> goes back to (a disconnect asks this before its sleeper is laid), or null when it is in no arena.</summary>
+    public (GlobalPos At, float Yaw)? ReturnPlaceOf(long peer) => _inside.TryGetValue(peer, out var i) ? (i.Return, i.ReturnYaw) : null;
+
+    /// <summary>Server: the match <paramref name="peer"/> is inside (0: none).</summary>
+    public int InsideOf(long peer) => _inside.TryGetValue(peer, out var i) ? i.GameId : 0;
+
+    /// <summary>Server: <paramref name="viewer"/> does not get <paramref name="target"/> (exactly one is in a match, or two different ones). Wins over every rule that shows nearby players.</summary>
+    public bool Withheld(long viewer, long target) => InsideOf(viewer) != InsideOf(target);
+
+    /// <summary>Server: both in one match: the 30 Hz relay whatever the distance.</summary>
+    public bool Together(long a, long b) => InsideOf(a) is int g && g != 0 && g == InsideOf(b);
+
+    // ---- every frame -----------------------------------------------------------------------------------------------
+
+    private void MatchTick(float dt)
+    {
+        double now = Now;
+        foreach (var live in _live.Values) live.Match.Tick(dt, now);
+        // a game that ran: its Reveal counts are the real ones from here on
+        _lobbies.Counts = g => _live.TryGetValue(g.Id, out var l) ? (l.Match.Grid.Count(PaintTeam.A), l.Match.Grid.Count(PaintTeam.B)) : (0, 0);
+        foreach (var g in _lobbies.Games)
+        {
+            if (g.Phase is not (PaintPhase.Countdown or PaintPhase.Playing) || _live.ContainsKey(g.Id)) continue;
+            Open(g, now);
+        }
+        // who is in, who is out
+        foreach (var (id, live) in _live.ToList())
+        {
+            var g = live.Match.State;
+            bool over = !_lobbies.Games.Contains(g) || g.Phase is PaintPhase.Lobby or PaintPhase.Closed;
+            if (over)
+            {
+                foreach (long peer in _inside.Where(p => p.Value.GameId == id).Select(p => p.Key).ToList()) Release(peer);
+                _sites[live.Slot] = false;
+                _live.Remove(id);
+                GD.Print($"[paint] match {id}: arena slot {live.Slot} freed");
+                continue;
+            }
+            live.Match.Observe(now);
+            foreach (var m in g.Present)
+            {
+                if (!_inside.ContainsKey(m.Peer)) TryEnter(live, id, m);
+                else Follow(live, m, now);
+            }
+            foreach (long peer in _inside.Where(p => p.Value.GameId == id).Select(p => p.Key).ToList())
+                if (g.Find(peer) is not { Present: true }) Release(peer);
+            Told(live);
+        }
+    }
+
+    private void Open(PaintMatchState g, double now)
+    {
+        int slot = PaintSite.FreeSlot(_sites);
+        if (slot < 0) { GD.PushWarning($"[paint] game {g.Id}: no arena slot free"); return; }
+        var layout = ArenaLayout.ById(g.Layout);
+        if (layout == null) return;
+        var anchor = GlobalPos.FromLv95(SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N, PaintSite.AltitudeM).Moved(PaintSite.EastOf(slot), 0);
+        var live = new Live { Match = new PaintMatch(g, layout), Slot = slot, Anchor = anchor, Axes = FrameAxes.Enu(anchor.Ecef) };
+        live.Match.Observe(now);
+        _sites[slot] = true;
+        _live[g.Id] = live;
+        GD.Print($"[paint] match {g.Id}: arena slot {slot} at {anchor}");
+    }
+
+    /// <summary>Sends one member in: the return place kept, then <c>Enter</c>. Waits for a body that has sent its first state; refuses a rider.</summary>
+    private void TryEnter(Live live, int id, PaintMember m)
+    {
+        if (_players?.GetNodeOrNull<FootPlayer>(PlayerReplication.NodeName(m.Peer)) is not { } body || body.NetTime <= 0 || !Connected(m.Peer)) return;
+        if (body.Ride != RideKind.OnFoot || body.RidingAlong)
+        {
+            _lobbies.Leave(m.Peer, Now);
+            _chat?.Tell(m.Peer, "Get off your ride: the paint arena is played on foot.", ChatKind.System);
+            Push();
+            return;
+        }
+        var at = body.NetGlobal;
+        // inside a building the body is under the ground: it goes back to the ground there, outside (as a sleeper's does)
+        if (body.Indoors && _groundAt(at.Lv95.E, at.Lv95.N) is { } ground) at = at.WithAlt(ground);
+        var inside = new Inside { GameId = id, Slot = m.Slot, Return = at, ReturnYaw = body.GlobalYaw, Key = _sleepers?.KeyOf(m.Peer) ?? "" };
+        _inside[m.Peer] = inside;
+        if (inside.Key.Length > 0)
+        {
+            var (x, y, z) = at.ToWire();
+            _returns[inside.Key] = new PaintReturn { Key = inside.Key, Name = m.Name, X = x, Y = y, Z = z, Yaw = inside.ReturnYaw, Outfit = body.OutfitBits, Appearance = body.AppearanceBits, Headwear = body.HeadwearId };
+            SaveReturns();
+        }
+        var spawn = live.Match.SpawnOf(m.Slot);
+        var (ax, ay, az) = live.Anchor.ToWire();
+        var (rx, ry, rz) = at.ToWire();
+        var g = live.Match.State;
+        RpcId(m.Peer, MethodName.Enter, id, m.Slot, (int)m.Team, g.Layout, ax, ay, az, rx, ry, rz, inside.ReturnYaw,
+            spawn.Position.X, spawn.Position.Y, spawn.Position.Z, spawn.Yaw, g.PlayingAt, g.EndsAt);
+        GD.Print($"[paint] match {id}: {m.Name} in (slot {m.Slot}, team {m.Team}), back to {at}");
+    }
+
+    /// <summary>The body's last state, into the match: the validated history, and the body put back when it leaves the bounds.</summary>
+    private void Follow(Live live, PaintMember m, double now)
+    {
+        if (_players?.GetNodeOrNull<FootPlayer>(PlayerReplication.NodeName(m.Peer)) is not { } body) return;
+        var inside = _inside[m.Peer];
+        if (body.NetTime <= inside.LastState) return;
+        inside.LastState = body.NetTime;
+        var (x, y, z) = live.Axes.FromEcef(body.NetGlobal.Ecef);
+        // a body not yet in the arena (the client's fade, its first states still on the ground) is not judged; once there, it always is
+        bool near = Math.Abs(x) < 200 && Math.Abs(z) < 200 && Math.Abs(y) < 200;
+        inside.Arrived |= near;
+        if (!inside.Arrived) return;
+        var pose = new PaintPose(m.Team, false, false, false, 0, false, false, true, m.Slot);
+        live.Match.Moved(m.Slot, new Vector3((float)x, (float)y, (float)z), pose, now);
+    }
+
+    /// <summary>Tells every entrant what the match decided for it: a put back at a place.</summary>
+    private void Told(Live live)
+    {
+        var events = live.Match.Events;
+        for (int i = 0; i < events.Count; i++)
+        {
+            var e = events[i];
+            if (e.Kind != PaintEventKind.PutBack || live.Match.State.Slot(e.Slot) is not { Present: true } m) continue;
+            if (Connected(m.Peer)) RpcId(m.Peer, MethodName.PutBack, e.Pos.X, e.Pos.Y, e.Pos.Z);
+        }
+        events.Clear();
+    }
+
+    // ---- going back --------------------------------------------------------------------------------------------------
+
+    /// <summary>Server: <paramref name="peer"/> is out of its arena: the return place forgotten, the client told. Idempotent.</summary>
+    private void Release(long peer)
+    {
+        if (!_inside.Remove(peer, out var inside)) return;
+        if (inside.Key.Length > 0 && _returns.Remove(inside.Key)) SaveReturns();
+        if (Connected(peer)) RpcId(peer, MethodName.Release);
+        GD.Print($"[paint] match {inside.GameId}: peer {peer} released");
+    }
+
+    private void SaveReturns()
+    {
+        try { JsonStore.SaveAsync(WorldChoice.SavePath(ReturnsPath), _returns.Values.ToList()); }
+        catch (Exception ex) { GD.PushWarning($"[paint] {ReturnsPath}: {ex.Message}"); }
+    }
+
+    /// <summary>At boot: whoever a crashed or killed server left in an arena lies down at their return place, and the file is emptied.</summary>
+    private void RestoreReturns()
+    {
+        string path = ProjectSettings.GlobalizePath(WorldChoice.SavePath(ReturnsPath));
+        if (_sleepers == null || !File.Exists(path)) return;
+        try
+        {
+            var list = PaintReturns.Parse(File.ReadAllText(path));
+            foreach (var e in list)
+                _sleepers.Lay(e.Key, e.Name, GlobalPos.FromWire(e.X, e.Y, e.Z), e.Yaw, e.Outfit, e.Appearance, e.Headwear);
+            GD.Print($"[paint] {list.Count} player(s) left in an arena by the last run lie down at their return place");
+            File.Delete(path);
+        }
+        catch (Exception ex) { GD.PushWarning($"[paint] {path}: {ex.Message}"); }
+    }
+
+    /// <summary>Server: the sleepers' book and the returns are the only things a restart keeps; the matches are lost.</summary>
+    private void CloseMatches()
+    {
+        foreach (long peer in _inside.Keys.ToList()) Release(peer);
+        _live.Clear();
+    }
+}

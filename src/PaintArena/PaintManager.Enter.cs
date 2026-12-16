@@ -1,0 +1,228 @@
+using Godot;
+using UnitSport.Core;
+using UnitSport.Items;
+using UnitSport.Net;
+using UnitSport.Player;
+
+namespace UnitSport.PaintArena;
+
+/// <summary>
+/// The client's side of an arena (#2408 phase 2, step 10): sent in at the countdown (the full return place kept, the pack lent, the origin shifted to the
+/// arena's place in the sky, the arena built from the anchor, the body put on its spawn behind a fade), and out again by the server's release, a leave, or
+/// the link going, in one fixed order that is safe to run twice.
+/// </summary>
+public partial class PaintManager
+{
+    public WorldOrigin? Origin { get; set; }
+    public Func<FootPlayer?> LocalPlayer { get; set; } = () => null;
+    public Func<Inventory?> Inventory { get; set; } = () => null;
+    /// <summary>Puts the local player on the ground at a place (<c>Teleporter</c>): false when it cannot.</summary>
+    public Func<GlobalPos, bool> Teleport { get; set; } = _ => false;
+
+    /// <summary>This client is lent to an arena and not yet given back.</summary>
+    public bool InMatch { get; private set; }
+    /// <summary>The place the player goes back to; null outside a match. What the map shows meanwhile.</summary>
+    public GlobalPos? ReturnPlace => InMatch ? _returnAt : null;
+    /// <summary>The arena node and the match on it, while inside.</summary>
+    public ArenaNode? Arena { get; private set; }
+    public PaintPlay? Play { get; private set; }
+
+    private GlobalPos _returnAt;
+    private bool _entering;
+    private PaintTeam _myTeam;
+    private int _matchId;
+    private ColorRect? _fade;
+    private Tween? _fadeTween;
+    private double _ghostTick;
+
+    private PaintMatchSource? _source;
+
+    // ==== the server's messages ===================================================================================
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void Enter(int id, int slot, int team, string layout, double ax, double ay, double az, double rx, double ry, double rz, float returnYaw,
+        float spx, float spy, float spz, float spyaw, double playingAt, double endsAt)
+    {
+        if (_server || InMatch || _entering) return;
+        var lay = ArenaLayout.ById(layout);
+        if (lay == null || team is not (1 or 2) || slot is < 0 or >= PaintSite.Slots || Origin == null || LocalPlayer() is not { } me
+            || !Finite(ax, ay, az, rx, ry, rz, spx, spy, spz, spyaw, returnYaw) || !PlausibleOnEarth(ax, ay, az) || !PlausibleOnEarth(rx, ry, rz))
+        {
+            GD.Print($"[paint] Enter refused: layout {layout}, team {team}, slot {slot}");
+            return;
+        }
+        _entering = true;
+        _myTeam = (PaintTeam)team;
+        _matchId = id;
+        var anchor = GlobalPos.FromWire(ax, ay, az);
+        var back = GlobalPos.FromWire(rx, ry, rz);
+        var spawn = new ArenaSpawn(new Vector3(spx, spy, spz), spyaw);
+        FadeTo(1f, 0.25f, () => EnterNow(me, lay, anchor, back, spawn));
+    }
+
+    private static bool Finite(params double[] v) => v.All(double.IsFinite);
+    private static bool PlausibleOnEarth(double x, double y, double z) => Math.Sqrt(x * x + y * y + z * z) is > 6.30e6 and < 6.45e6;
+
+    /// <summary>The full return place saved, the pack lent, the origin shifted, the arena built from the anchor, the body on its spawn.</summary>
+    private void EnterNow(FootPlayer me, ArenaLayout layout, GlobalPos anchor, GlobalPos back, ArenaSpawn spawn)
+    {
+        if (!IsInstanceValid(me) || Origin is not { } origin) { _entering = false; FadeTo(0f, 0.2f); return; }
+        // the way back is what the server kept: the ground under a building, never its inside
+        _returnAt = back;
+        if (me.Ride != RideKind.OnFoot) me.ExitVehicle();
+        if (me.Indoors) Interiors.InteriorManager.Instance?.Leave(me);
+        InMatch = true;
+        Inventory()?.BeginMatch();
+        Permissions.SetInMatch(true);
+        // the origin to the arena first, so every number below is small and "up" is exact there; then the arena in the world as the anchor frame sees it
+        OriginShifter.Instance?.ShiftTo(anchor.Lv95.E, anchor.Lv95.N);
+        var arena = Arena = ArenaNode.Create(layout);
+        (GetParent() ?? this).AddChild(arena);
+        arena.GlobalTransform = origin.SinceAnchor(anchor.Ecef).Apply(Transform3D.Identity);
+        _source = new PaintMatchSource(this, _myTeam, spawn);
+        Play = PaintPlay.Attach(me, arena, true, _source, spawn);
+        _entering = false;
+        GD.Print($"[paint] entered match {_matchId}: team {_myTeam}, arena at {anchor.Lv95.E:F0}/{anchor.Lv95.N:F0} alt {anchor.Alt:F0}, back to {back.Lv95.E:F0}/{back.Lv95.N:F0}");
+        FadeTo(0f, 0.4f);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void PutBack(float x, float y, float z)
+    {
+        if (_server || !InMatch || Arena == null || LocalPlayer() is not { } me || !Finite(x, y, z)) return;
+        me.PaintEnter(Arena.ToWorld(new Vector3(x, y, z)) + Vector3.Up * 0.05f, me.PaintView.Yaw);
+        GD.Print("[paint] put back");
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void Release()
+    {
+        if (_server) return;
+        Leave(teleport: true);
+    }
+
+    // ==== leaving ===================================================================================================
+
+    /// <summary>
+    /// The one way out, safe to run twice: marked left, the player's match mode cleared, the pack given back, the match flag off, the player sent back
+    /// to the place it left (not on a lost link: the server lays it there asleep), the arena freed after the arrival.
+    /// </summary>
+    private void Leave(bool teleport)
+    {
+        _entering = false;
+        if (!InMatch) return;
+        InMatch = false;
+        var me = LocalPlayer();
+        if (me != null && IsInstanceValid(me)) me.PaintLeave();
+        if (Play != null && IsInstanceValid(Play)) Play.QueueFree();
+        Play = null;
+        _source = null;
+        Inventory()?.EndMatch();
+        Permissions.SetInMatch(false);
+        var arena = Arena;
+        Arena = null;
+        if (me != null) ClearGhosts();
+        GD.Print($"[paint] left match {_matchId}{(teleport ? ", back to " + _returnAt.Lv95.E.ToString("F0") + "/" + _returnAt.Lv95.N.ToString("F0") : " (link lost)")}");
+        if (!teleport || me == null || !IsInsideTree())
+        {
+            arena?.QueueFree();
+            FadeTo(0f, 0.1f);
+            return;
+        }
+        FadeTo(1f, 0.25f, () =>
+        {
+            if (!Teleport(_returnAt)) { arena?.QueueFree(); FadeTo(0f, 0.3f); return; }
+            void Done()
+            {
+                Teleporter.Arrived -= Done;
+                if (arena != null && IsInstanceValid(arena)) arena.QueueFree();
+                FadeTo(0f, 0.5f);
+            }
+            Teleporter.Arrived += Done;
+            // a landing that never comes (no ground) frees the arena all the same
+            GetTree().CreateTimer(40).Timeout += () => { Teleporter.Arrived -= Done; if (arena != null && IsInstanceValid(arena)) arena.QueueFree(); FadeTo(0f, 0.3f); };
+        });
+    }
+
+    private void ClientExit()
+    {
+        if (_server) return;
+        Leave(teleport: false);
+    }
+
+    private void ClientReady()
+    {
+        if (_server) return;
+        Multiplayer.ServerDisconnected += OnLinkLost;
+    }
+
+    private void OnLinkLost() => Leave(teleport: false);
+
+    // ==== the curtain ===============================================================================================
+
+    /// <summary>A black fade over everything, to alpha <paramref name="to"/>; <paramref name="done"/> runs when it ends (or at once without a window).</summary>
+    private void FadeTo(float to, float seconds, Action? done = null)
+    {
+        if (_fade == null)
+        {
+            var layer = new CanvasLayer { Name = "PaintFade", Layer = 100 };
+            _fade = new ColorRect { Color = new Color(0, 0, 0, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+            _fade.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+            layer.AddChild(_fade);
+            AddChild(layer);
+        }
+        _fadeTween?.Kill();
+        _fadeTween = CreateTween();
+        _fadeTween.TweenProperty(_fade, "color:a", to, seconds);
+        if (done != null) _fadeTween.TweenCallback(Callable.From(done));
+    }
+
+    // ==== other bodies ==============================================================================================
+
+    private void ClientTick(double delta)
+    {
+        if (!InMatch || Mine == null || (_ghostTick -= delta) > 0) return;
+        _ghostTick = 0.25;
+        foreach (var m in Mine.Present)
+            if (m.Peer != Me && GetNodeOrNull<FootPlayer>("../Players/" + PlayerReplication.NodeName(m.Peer)) is { } body && !body.PaintGhost) body.PaintGhost = true;
+    }
+
+    private void ClearGhosts()
+    {
+        if (GetNodeOrNull("../Players") is not { } players) return;
+        foreach (var child in players.GetChildren())
+            if (child is FootPlayer { PaintGhost: true } body) body.PaintGhost = false;
+    }
+}
+
+/// <summary>The networked source of a <see cref="PaintPlay"/> (#2408 phase 2): the roster's team, its own vitals, shots locked until the match's <c>PlayingAt</c>.</summary>
+public sealed class PaintMatchSource : IPaintSource
+{
+    private readonly PaintManager _pm;
+    private readonly ArenaSpawn _first;
+
+    public PaintMatchSource(PaintManager pm, PaintTeam team, ArenaSpawn first)
+    {
+        _pm = pm;
+        Team = team;
+        _first = first;
+    }
+
+    public PaintTeam Team { get; }
+    public PaintVitals Vitals { get; } = new();
+    public bool Offline => false;
+    public bool CanControl => _pm.Mine is { Phase: PaintPhase.Countdown or PaintPhase.Playing };
+    /// <summary>Locked until the countdown ends, on the game's own clock (<c>ClockSync.SimNow</c>).</summary>
+    public bool CanFire => _pm.Mine is { Phase: PaintPhase.Playing } m && ClockSync.SimNow >= m.PlayingAt;
+    public PaintTeam TeamOf(long peer) => _pm.Mine?.Find(peer)?.Team ?? PaintTeam.None;
+
+    public ArenaSpawn SpawnFor(ArenaLayout layout, int turn)
+    {
+        if (turn == 0) return _first;
+        var list = Team == PaintTeam.B ? layout.SpawnsB : layout.SpawnsA;
+        return list[turn % list.Count];
+    }
+
+    /// <summary>The shots of a match are the next task's: the trigger is read, the paint is not yet shared.</summary>
+    public void Fire(PaintPlay play, Vector3 muzzle, Vector3 dir, float charge) { }
+}

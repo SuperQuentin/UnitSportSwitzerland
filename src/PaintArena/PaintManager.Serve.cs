@@ -93,6 +93,7 @@ public partial class PaintManager
     public void PeerLeft(long peer)
     {
         _lobbies.PeerLeft(peer, Now);
+        Release(peer);
         _chat?.Invites?.WithdrawInvolving(InviteId, peer);
         if (_lobbies.TakeChanged()) Push();
     }

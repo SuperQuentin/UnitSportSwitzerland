@@ -47,6 +47,7 @@ public partial class PaintManager
     private void ServerTick()
     {
         if (!EnabledByFlag) return;
+        MatchTick((float)GetProcessDeltaTime());
         _lobbies.Tick(Now);
         LogPhases();
         if (_lobbies.TakeChanged()) Push();

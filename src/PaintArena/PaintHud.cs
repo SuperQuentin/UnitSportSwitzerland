@@ -116,7 +116,7 @@ void fragment() {
         if (Size != view) { Position = Vector2.Zero; Size = view; QueueRedraw(); }
         bool changed = !_haveLast || MathF.Abs(s.Tank - _last.Tank) > 0.4f || MathF.Abs(s.Charge - _last.Charge) > 0.008f || s.Diving != _last.Diving || s.SplatLeft > 0f != _last.SplatLeft > 0f;
         if (!_haveLast || s.PercentA != _last.PercentA || s.PercentB != _last.PercentB)
-            _score.Text = $"{s.PercentA.ToString(CultureInfo.InvariantCulture)}%  A     B  {s.PercentB.ToString(CultureInfo.InvariantCulture)}%";
+            _score.Text = s.PercentA < 0 ? "" : $"{s.PercentA.ToString(CultureInfo.InvariantCulture)}%  A     B  {s.PercentB.ToString(CultureInfo.InvariantCulture)}%";   // a match keeps the score hidden until the reveal
         if (!_haveLast || s.TimerOn != _last.TimerOn || (int)MathF.Ceiling(s.TimeLeft) != (int)MathF.Ceiling(_last.TimeLeft))
         {
             int t = Math.Max(0, (int)MathF.Ceiling(s.TimeLeft));

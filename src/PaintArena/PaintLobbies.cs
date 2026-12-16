@@ -33,6 +33,9 @@ public sealed class PaintLobbies
 
     public IReadOnlyList<PaintMatchState> Games => _games;
 
+    /// <summary>The cells each team holds when a game's Reveal starts; null: the arena is not built (a plain lobby check), a draw 0 : 0.</summary>
+    public Func<PaintMatchState, (int A, int B)>? Counts { get; set; }
+
     /// <summary>A line for everyone ("A opened a paint match"), set by an open or a join; the node takes it.</summary>
     public string? Announcement { get; set; }
 
@@ -168,7 +171,12 @@ public sealed class PaintLobbies
         {
             var g = _games[i];
             if (g.Update(now)) any = true;
-            if (g.Phase == PaintPhase.Reveal && !g.Concluded) { g.Conclude(0, 0); any = true; }
+            if (g.Phase == PaintPhase.Reveal && !g.Concluded)
+            {
+                var (a, b) = Counts?.Invoke(g) ?? (0, 0);
+                g.Conclude(a, b);
+                any = true;
+            }
             if (g.Phase == PaintPhase.Closed) { _games.RemoveAt(i); any = true; }
         }
         if (any) _changed = true;

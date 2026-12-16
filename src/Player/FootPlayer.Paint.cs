@@ -25,6 +25,22 @@ public partial class FootPlayer
     private float _pDiveFraction;
     private CapsuleShape3D? _pProbe;
 
+    /// <summary>A remote body of the match the local player is in is not solid: a swimmer hidden in paint must not be found by walking into it.</summary>
+    public bool PaintGhost { get; set; }
+
+    /// <summary>
+    /// Leaves the match (#2408 phase 2): the body is the walking game's again, standing, with no dive, no climb and its capsule back. The pictures are
+    /// <see cref="PaintPlay"/>'s and go with it.
+    /// </summary>
+    public void PaintLeave()
+    {
+        if (_pDive) PaintLeaveDive();
+        _pClimb = _pInPaint = _pOnEnemy = false;
+        _pDiveState = default;
+        _pCamDrop = _pCamClimb = _pCamArm = 0f;
+        PaintMode = null;
+    }
+
     /// <summary>Diving: a marmot (in paint hidden, off it small and slow).</summary>
     public bool PaintDiving => _pDive;
     /// <summary>On a painted wall.</summary>

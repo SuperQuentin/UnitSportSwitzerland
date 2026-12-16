@@ -157,11 +157,17 @@ public partial class Sleepers : Node
     /// Server: a peer left; <paramref name="body"/> is its player (before it is freed), <paramref name="name"/>
     /// its display name (before the registry forgets it). A proven peer lies down where it was.
     /// </summary>
-    public void PeerLeft(long peer, Player.FootPlayer? body, string name)
+    public void PeerLeft(long peer, Player.FootPlayer? body, string name, (GlobalPos At, float Yaw)? returnPlace = null)
     {
         _nonces.Remove(peer);
         if (!_keyOf.Remove(peer, out var key) || body is null || body.Npc) return;
 
+        // a body in a paint match (#2408) stands in the sky: it lies down at the place it came from, which the match kept
+        if (returnPlace is { } back)
+        {
+            Lay(key, name, back.At, back.Yaw, body);
+            return;
+        }
         // a body that never sent a state has no place: its default is no ground anywhere (#1547)
         if (body.NetTime <= 0 || SleeperBook.Placeholder(body.NetGlobal))
         {
@@ -187,6 +193,22 @@ public partial class Sleepers : Node
         Show(s);
         Save();
         GD.Print($"[sleepers] {name} falls asleep at {s.At}");
+    }
+
+    private void Lay(string key, string name, GlobalPos at, float yaw, Player.FootPlayer body) =>
+        Lay(key, name, at, yaw, body.OutfitBits, body.AppearanceBits, body.HeadwearId);
+
+    /// <summary>
+    /// Server: lays <paramref name="key"/>'s player down at <paramref name="at"/> (a paint match's return place, from the match or, after a crash, from
+    /// <c>user://paint_returns.json</c>): they wake there when that key proves again.
+    /// </summary>
+    public void Lay(string key, string name, GlobalPos at, float yaw, long outfit, int appearance, int headwear)
+    {
+        var s = _book.Lay(new Sleeper(0, key, name, at, yaw, 0, outfit, appearance, headwear), out var replaced);
+        if (replaced != null) Unshow(replaced.Id);
+        Show(s);
+        Save();
+        GD.Print($"[sleepers] {name} falls asleep at {s.At} (a paint match's return place)");
     }
 
     private void Show(Sleeper s)
