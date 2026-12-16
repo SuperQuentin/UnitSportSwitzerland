@@ -57,6 +57,7 @@
     <!-- whose rules hold at a place (#2216): the leaf lookup LocalHours reads the zone through -->
     <Compile Include="..\..\src\World\Rules\PlaceRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Rules\JunctionTurns.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Player\DeckCarry.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\SpectatorSpeed.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\SpectatorFrame.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\TargetList.cs" Link="Game\%(Filename)%(Extension)" />

@@ -494,7 +494,7 @@ public sealed class GameSettings
     public string NpcModel { get; set; } = "server";
     /// <summary>The model's name in the requests: llama.cpp ignores it, Ollama and vLLM pick by it.</summary>
     public string NpcModelName { get; set; } = "raon-1-nano";
-    /// <summary><c>local</c>: the player's own llama-server program. The game ships none; empty = no local model.</summary>
+    /// <summary><c>local</c>: the player's own llama-server program. Empty = the copy shipped in <c>bin/llama</c>, if any (#2377).</summary>
     public string NpcLlamaServer { get; set; } = "";
     /// <summary><c>local</c>: the model it loads, a .gguf file.</summary>
     public string NpcModelFile { get; set; } = "";
@@ -1152,6 +1152,8 @@ public sealed class GameSettings
                 case "--vrfloor" when float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float vf):
                     VrResolutionFloor = Math.Clamp(vf, MinVrResolutionFloor, 1f); break;
                 case "--npc-model": NpcModel = v; break;
+                case "--npc-llama-server": NpcLlamaServer = v; break;
+                case "--npc-model-file": NpcModelFile = v; break;
                 case "--vsync": VSync = v is "on" or "1" or "true"; break;
                 // a film's render profile sets the picture itself (#924, tools/trailer.sh RENDER), never the player's file
                 case "--render-scale" when float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float rs):
