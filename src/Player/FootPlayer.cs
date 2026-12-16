@@ -2200,6 +2200,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>The arm pose the held item and <see cref="ItemAction"/> call for, the same on every peer.</summary>
     private Avatar.ItemArmPose TargetArmPose()
     {
+        if (PaintArmPose() is { } paintArms) return paintArms;   // the marker in the paint arena (#2408)
         // a throw (#206): wound up with anything, and the follow-through once it has left the hand
         if (ItemAction == 3) return Avatar.ItemArmPose.ThrowWindup;
         if (ItemAction == 4) return Avatar.ItemArmPose.ThrowRelease;
@@ -2812,13 +2813,14 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         float face = _borrowedThird ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp((ArmLength - _zoom) / (ArmLength - ZoomFace), 0f, 1f));
         float height = Mathf.Lerp(_borrowedThird ? EyeHeight : (Sitting ? _sitDrop + 0.55f : Mathf.Lerp(ShoulderHeight, 0.95f, _slideBlend))
             + (EyeHeight - ShoulderHeight) * face, ThrowCamHeight, tb);
+        height -= PaintCameraDrop(dt);   // a marmot's eye (#2408), 0 everywhere else
         float pivotTarget = GlobalPosition.Y + height;
         _pivotY = float.IsNaN(_pivotY) || Mathf.Abs(pivotTarget - _pivotY) > 6f
             ? pivotTarget
             : Mathf.Lerp(_pivotY, pivotTarget, MathX.Damp(10f, dt));
-        var pivot = new Vector3(GlobalPosition.X, _pivotY, GlobalPosition.Z);
+        var pivot = new Vector3(GlobalPosition.X, _pivotY, GlobalPosition.Z) + PaintCameraPivot;
 
-        var view = new Basis(Vector3.Up, _viewYaw) * new Basis(Vector3.Right, _pitch + _punch);
+        var view = new Basis(Vector3.Up, _viewYaw) * new Basis(Vector3.Right, _pitch + _punch + PaintCameraPitch);
         float shake = CameraShake + SwordShake * GameSettings.Current.ScreenShake;   // a landed blow (#1371) adds to it
         if (shake > 0f)
         {
@@ -2832,6 +2834,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         float speed = MathX.FlatLength(Velocity);
         float distance = Mathf.Lerp(_borrowedThird ? 0f : _zoom + Mathf.Clamp(speed / RunSpeed, 0f, 1.6f) * 0.6f * (1f - face),
             GunAim ? GunCamDistance : ThrowCamDistance, tb);
+        distance = PaintCameraArm(distance);   // longer while climbing in the paint arena (#2408)
 
         // over the right shoulder, or the left once swapped (#460): the swap slides across in an eighth of a second
         float offset = Mathf.Lerp(_borrowedThird ? 0f : ShoulderOffset * (1f - face), GunAim ? GunCamOffset : ThrowCamOffset, tb);
@@ -4284,6 +4287,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
         // floating aboard the shuttle in free fall (#1493, FootPlayer.ZeroG.cs)
         if (Aboard && ZeroGPhysics(dt)) return;
+
+        // in the paint arena (#2408, FootPlayer.Paint.cs): its own body, only while a paint match is set
+        if (PaintPhysics(dt, onFloor)) return;
 
         // on a face (#1225, FootPlayer.Climb.cs)
         if (ClimbPhysics(dt, onFloor)) return;

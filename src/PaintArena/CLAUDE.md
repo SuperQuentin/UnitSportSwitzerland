@@ -1,0 +1,7 @@
+# Paint arena (`src/PaintArena/`)
+
+Index only: one line per note in `docs/notes/combat/<name>.md`. Read a note only when the task
+touches its topic; search with `grep -ril <word> docs/notes/combat`. Plan: `docs/plans/paint-arena.md`.
+
+- `paint-arena` — the integer paint grid (`PaintGrid.Apply`, atlas, scoring counts), `ArenaLayout`/Dorfplatz (boxes to panels, symmetric, `Raycast`), `ArenaNode` (one mesh, one R8 texture), `paint_arena.gdshader`, the `--paintarena` sandbox and its pictures
+- `paint-play` — the player side of phase 1: `PaintPlay` (intent, marker, tank, dummies, HUD), `FootPlayer.Paint.cs` (dive, swim, climb), the numbers in `PaintTuning`, `--paintcheck`, what phase 2 must replicate

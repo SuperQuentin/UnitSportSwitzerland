@@ -1,0 +1,455 @@
+using System;
+using System.Globalization;
+using Godot;
+using UnitSport.Audio;
+using UnitSport.Core;
+using UnitSport.Player;
+
+namespace UnitSport.PaintArena;
+
+/// <summary>What happened to the body, told to <see cref="PaintPlay"/> by <c>FootPlayer.Paint.cs</c> for sounds and timing.</summary>
+public enum PaintBodyEvent { Dive, Pop, Jump, Grab, Lip }
+
+/// <summary>
+/// One player's paint match in an arena (#2408, phase 1, offline): the intent (keys, pad or a check's function), the marker, the tank and
+/// health, the shots, the dummies, the figure / marmot / bump pictures, the HUD and the sounds. The movement is <c>FootPlayer.Paint.cs</c>,
+/// which calls <see cref="Begin"/> and <see cref="End"/> around its step. A child of the <see cref="ArenaNode"/>, so everything here is arena-local.
+/// Nothing is replicated: phase 2 puts the shots, the paint, the dive state and the splats on the server (docs/notes/combat/paint-arena.md).
+/// </summary>
+public partial class PaintPlay : Node3D
+{
+    public ArenaNode Arena { get; private set; } = null!;
+    public FootPlayer Player { get; private set; } = null!;
+    public PaintTeam Team { get; } = PaintTeam.A;
+    public PaintVitals Vitals { get; } = new();
+    public PaintShots Shots { get; private set; } = null!;
+    public PaintDummies Dummies { get; private set; } = null!;
+    public PaintHud? Hud { get; private set; }
+
+    /// <summary>A check's or a bot's intent; null reads the keys and the pad.</summary>
+    public Func<PaintIntent>? Controls { get; set; }
+
+    /// <summary>The trigger is held while up, alive and not diving (the arms aim).</summary>
+    public bool Firing { get; private set; }
+    public bool BumpVisible => _bump.Visible;
+    public bool TimerOn { get; private set; }
+    public float TimeLeft { get; private set; }
+    public string? Result { get; private set; }
+    public int ShotsFired { get; private set; }
+    public int Respawns { get; private set; }
+
+    /// <summary>The player's feet and velocity, arena-local.</summary>
+    public Vector3 PlayerLocal => Arena.ToLocal(Player.GlobalPosition);
+    public Vector3 PlayerVelocity => Player.Velocity;
+    public bool PlayerDiving => Player.PaintDiving;
+    /// <summary>Hidden in own paint: shots and the targets' eyes do not find a swimmer there.</summary>
+    public bool PlayerHidden => Player.PaintDiving && Player.PaintInPaint;
+
+    private PaintIntent _intent;
+    private double _nextFire, _readyAt, _nextEmpty, _nextSplashSound;
+    private int _spawnIndex;
+    private uint _rng = 77u;
+    private bool _over;
+    private float _swimDb = -80f;
+
+    // pictures
+    private Node3D _marker = null!, _tank = null!, _marmot = null!;
+    private MeshInstance3D _liquid = null!, _bump = null!, _marmotLiquid = null!;
+    private Node3D[] _legs = new Node3D[4];
+    private MeshInstance3D[] _ripples = new MeshInstance3D[6];
+    private StandardMaterial3D[] _rippleMats = new StandardMaterial3D[6];
+    private float[] _rippleAge = new float[6];
+    private float _rippleNext, _legPhase, _tankShown = -1f;
+    private bool _figureHidden;
+    private AudioStreamPlayer[] _voices = new AudioStreamPlayer[8];
+    private AudioStreamPlayer? _swim;
+    private int _voice;
+    private readonly bool _headless = DisplayServer.GetName() == "headless";
+
+    /// <summary>Builds a match for <paramref name="player"/> in <paramref name="arena"/> and starts it on the player's spawn.</summary>
+    public static PaintPlay Attach(FootPlayer player, ArenaNode arena, bool hud = true)
+    {
+        var play = new PaintPlay { Name = "PaintPlay", Arena = arena, Player = player };
+        arena.AddChild(play);
+        play.Build(hud);
+        player.PaintMode = play;
+        play.Respawn(initial: true);
+        return play;
+    }
+
+    private void Build(bool hud)
+    {
+        Shots = new PaintShots { Name = "Shots" };
+        AddChild(Shots);
+        Shots.Setup(this);
+        Dummies = new PaintDummies { Name = "Dummies" };
+        AddChild(Dummies);
+        Dummies.Setup(this);
+
+        var material = Adventure.Rewards.RewardMeshes.Material();
+        // in the hands: the marker, aimed with the view (a node turned, never rebuilt)
+        _marker = new Node3D { Name = "Marker" };
+        _marker.AddChild(new MeshInstance3D { Mesh = PaintMeshes.Marker(), MaterialOverride = material });
+        Player.AddChild(_marker);
+        // on the back: the tank, its paint scaled by the level
+        _tank = new Node3D { Name = "PaintTank", Position = new Vector3(0, 0.8f, 0.24f) };
+        _tank.AddChild(new MeshInstance3D { Mesh = PaintMeshes.Tank(), MaterialOverride = material });
+        _liquid = new MeshInstance3D { Name = "Paint", Mesh = PaintMeshes.Liquid(), MaterialOverride = PaintShots.Material(Team) };
+        _tank.AddChild(_liquid);
+        Player.AddChild(_tank);
+
+        // the marmot, with goggles and a tiny tank
+        _marmot = Adventure.Rewards.MarmotMeshBuilder.Assemble();
+        _marmot.Name = "PaintMarmot";
+        _marmot.Scale = Vector3.One * 1.35f;
+        for (int i = 0; i < 4; i++) _legs[i] = _marmot.GetNode<Node3D>($"Leg{i}");
+        _marmot.GetNode<Node3D>("Head").AddChild(new MeshInstance3D { Mesh = PaintMeshes.Goggles(), MaterialOverride = material });
+        var small = new Node3D { Name = "Tank", Position = new Vector3(0, 0.2f, 0.07f), Rotation = new Vector3(Mathf.Pi / 2f - 0.15f, 0, 0), Scale = Vector3.One * 0.4f };
+        small.AddChild(new MeshInstance3D { Mesh = PaintMeshes.Tank(), MaterialOverride = material });
+        _marmotLiquid = new MeshInstance3D { Mesh = PaintMeshes.Liquid(), MaterialOverride = PaintShots.Material(Team) };
+        small.AddChild(_marmotLiquid);
+        _marmot.AddChild(small);
+        _marmot.Visible = false;
+        Player.AddChild(_marmot);
+
+        // what a swimmer in paint shows: a bump, and ripples behind it
+        _bump = new MeshInstance3D { Name = "Bump", Mesh = PaintMeshes.Bump(), MaterialOverride = PaintShots.Material(Team), Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        AddChild(_bump);
+        for (int i = 0; i < _ripples.Length; i++)
+        {
+            _rippleMats[i] = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(1f, 0.85f, 0.7f, 0.8f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            };
+            _ripples[i] = new MeshInstance3D { Name = $"Ripple{i}", Mesh = PaintMeshes.Ripple(), MaterialOverride = _rippleMats[i], Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            AddChild(_ripples[i]);
+        }
+
+        for (int i = 0; i < _voices.Length; i++)
+        {
+            _voices[i] = new AudioStreamPlayer { Name = $"Voice{i}", Bus = SfxBus.Name };
+            AddChild(_voices[i]);
+        }
+        _swim = new AudioStreamPlayer { Name = "Swim", Bus = SfxBus.Name, Stream = PaintSounds.SwimLoop, VolumeDb = -80f };
+        AddChild(_swim);
+
+        if (hud)
+        {
+            var layer = new CanvasLayer { Name = "PaintHudLayer", Layer = 5 };
+            Hud = new PaintHud();
+            layer.AddChild(Hud);
+            AddChild(layer);
+        }
+    }
+
+    // ---- the body's step -----------------------------------------------------------------------------------------
+
+    /// <summary>The intent of this physics step: the keys' or the check's, neutral while splatted or after the timer ran out.</summary>
+    public PaintIntent Begin(float dt)
+    {
+        var intent = Controls?.Invoke() ?? ReadKeys();
+        if (!Vitals.Alive || _over) intent = intent with { Move = Vector2.Zero, Jump = false, Dive = false, Fire = false };
+        _intent = intent;
+        Firing = intent.Fire && !Player.PaintDiving && Vitals.Alive;
+        return intent;
+    }
+
+    private PaintIntent ReadKeys()
+    {
+        var (yaw, pitch) = Player.PaintView;
+        return new PaintIntent(
+            PlayerInput.Move, yaw, pitch,
+            PlayerInput.Held(PlayerInput.Jump),
+            PlayerInput.Held(PlayerInput.CrouchSlide) || PlayerInput.Strength(PlayerInput.TriggerLeft) > 0.5f,
+            PlayerInput.Held(PlayerInput.UseItem) || PlayerInput.Strength(PlayerInput.TriggerRight) > 0.5f);
+    }
+
+    /// <summary>After the body moved: health and tank, the trigger, the timer, the edges of the arena.</summary>
+    public void End(float dt, PaintIntent intent)
+    {
+        bool diving = Player.PaintDiving;
+        bool respawned = Vitals.Tick(dt, Player.PaintOnEnemy, diving && Player.PaintInPaint, Firing);
+        if (respawned) { Respawn(); return; }
+        var local = PlayerLocal;
+        if (local.Y < -4f || !Arena.Layout.Bounds.Grow(1.5f).HasPoint(local with { Y = Mathf.Clamp(local.Y, 0f, 3f) })) { Respawn(); return; }
+
+        if (TimerOn)
+        {
+            TimeLeft = MathF.Max(0f, TimeLeft - dt);
+            if (TimeLeft <= 0f) Finish();
+        }
+        if (!Firing || !Vitals.Alive) return;
+        double now = GameClock.Now;
+        if (now < _nextFire || now < _readyAt) return;
+        if (Vitals.TryFire())
+        {
+            _nextFire = now + PaintTuning.FireInterval;
+            Shoot(intent);
+        }
+        else if (now >= _nextEmpty)
+        {
+            _nextEmpty = now + 0.32;
+            Play(SfxSynth.TickBank, -2f);
+        }
+    }
+
+    public void OnBody(PaintBodyEvent e)
+    {
+        switch (e)
+        {
+            case PaintBodyEvent.Dive: Play(PaintSounds.Dive); break;
+            case PaintBodyEvent.Grab: Play(PaintSounds.Dive, -4f); break;
+            case PaintBodyEvent.Pop: Play(PaintSounds.Pop); _readyAt = GameClock.Now + PaintTuning.PopUpReady; break;
+            case PaintBodyEvent.Lip: Play(PaintSounds.Pop, -3f); break;
+            case PaintBodyEvent.Jump: Play(SfxSynth.WhooshBank, -8f); break;
+        }
+    }
+
+    // ---- the marker -------------------------------------------------------------------------------------------
+
+    private void Shoot(PaintIntent intent)
+    {
+        var (origin, look) = Player.PaintAimRay(intent);
+        var layout = Arena.Layout;
+        var from = Arena.ToLocal(origin);
+        const float reach = 60f;
+        var to = from + look * reach;
+        float dist = reach;
+        if (layout.Raycast(from, to, out var hit, out _, out _)) dist = (hit - from).Length();
+        int d = Dummies.SegmentHit(from, from + look * dist, out float td);
+        if (d >= 0) dist *= td;
+        var aim = from + look * Math.Min(dist, 40f);
+
+        var feet = PlayerLocal;
+        var turn = new Basis(Vector3.Up, intent.Yaw);
+        var chest = feet + Vector3.Up * 1.25f;
+        var muzzle = feet + turn * new Vector3(0.3f, 1.25f, -0.55f);
+        if (layout.Raycast(chest, muzzle, out var wall, out var wn, out _)) muzzle = wall + wn * 0.05f;   // against a wall: the paint leaves from its face
+        var dir = aim - muzzle;
+        dir = dir.LengthSquared() > 0.25f && dir.Normalized().Dot(look) > 0.5f ? dir.Normalized() : look;
+        Shots.Fire(muzzle, dir, Team, PaintTuning.ShotSpeed, PaintTuning.Spread);
+        ShotsFired++;
+        Play(PaintSounds.Shot, -5f);
+    }
+
+    // ---- what shots do -----------------------------------------------------------------------------------------
+
+    public bool PlayerHit(Vector3 a, Vector3 b, out float t)
+    {
+        t = 1f;
+        if (!Vitals.Alive || PlayerHidden) return false;
+        bool dive = Player.PaintDiving;
+        return PaintBallistics.SegmentHitsCapsule(a, b, PlayerLocal, dive ? PaintTuning.MarmotHeight : 1.7f, dive ? PaintTuning.MarmotRadius : 0.32f, out t);
+    }
+
+    public void ShotHitsDummy(int i, float damage, PaintTeam team, Vector3 at)
+    {
+        bool kill = Dummies.Hit(i, damage, team);
+        Hud?.Hit(kill);
+        Play(kill ? PaintSounds.Splat : PaintSounds.Hit, kill ? -3f : -2f);
+    }
+
+    public void ShotHitsPlayer(float damage, Vector3 at)
+    {
+        Hud?.Hurt();
+        if (Vitals.Hit(damage)) OnSplat();
+        else Play(PaintSounds.Hit, 0f);
+    }
+
+    public void OnSplash(Vector3 at)
+    {
+        double now = GameClock.Now;
+        if (now < _nextSplashSound) return;
+        _nextSplashSound = now + 0.07;   // a held trigger's splashes are one wet patter, not a machine gun of sounds
+        Play(PaintSounds.Splash, -9f);
+    }
+
+    /// <summary>The player burst: a big splat of the attacker's colour where it stood, the marmot's whistle.</summary>
+    private void OnSplat()
+    {
+        var feet = PlayerLocal;
+        var p = feet;
+        var other = Team == PaintTeam.A ? PaintTeam.B : PaintTeam.A;
+        if (Arena.Layout.Raycast(feet + Vector3.Up * 0.6f, feet + Vector3.Down * 1.5f, out var floor, out var n, out _)) p = floor + n * 0.02f;
+        Arena.Paint(Splat.At(p, PaintTuning.SplatBurstRadius, other, (ushort)(0x7700 + Vitals.Splats)));
+        Shots.Debris(feet + Vector3.Up * 0.9f, other, 14);
+        Play(PaintSounds.Splat, 0f);
+        Play(PaintSounds.Whistle, -2f);
+    }
+
+    /// <summary>Back on spawn A's platform, standing, protected (the vitals say so).</summary>
+    public void Respawn(bool initial = false)
+    {
+        var spawns = Arena.Layout.SpawnsA;
+        var s = spawns[_spawnIndex++ % spawns.Count];
+        Player.PaintPlace(Arena.ToWorld(s.Position) + Vector3.Up * 0.05f, s.Yaw);
+        if (initial) Vitals.Reset(); else { Vitals.Respawn(); Respawns++; }
+        _readyAt = GameClock.Now + PaintTuning.PopUpReady;
+    }
+
+    // ---- reset and the timer ---------------------------------------------------------------------------------
+
+    /// <summary>The arena as new: no paint, no shots, the dummies back, the player on spawn, the timer off.</summary>
+    public void Reset()
+    {
+        Arena.Grid.Clear();
+        Shots.Clear();
+        Dummies.Reset();
+        TimerOn = _over = false;
+        Result = null;
+        TimeLeft = 0f;
+        Respawn(initial: true);
+    }
+
+    /// <summary>Starts a 3 minute match (on a fresh arena), or stops one.</summary>
+    public void ToggleTimer()
+    {
+        if (TimerOn || _over) { Reset(); return; }
+        Reset();
+        TimerOn = true;
+        TimeLeft = PaintTuning.MatchSeconds;
+    }
+
+    private void Finish()
+    {
+        TimerOn = false;
+        _over = true;
+        int a = Percent(PaintTeam.A), b = Percent(PaintTeam.B);
+        Result = $"Time!   A {a.ToString(CultureInfo.InvariantCulture)} %  -  B {b.ToString(CultureInfo.InvariantCulture)} %   {(a > b ? "You win!" : a < b ? "Team B wins" : "A draw")}";
+        Play(PaintSounds.Whistle, -4f);
+    }
+
+    private int Percent(PaintTeam team) => (int)MathF.Round(100f * Arena.Grid.Count(team) / Math.Max(1, Arena.Grid.ScoringCells));
+
+    // ---- pictures, sounds, HUD (render rate) -----------------------------------------------------------------
+
+    public override void _Process(double delta)
+    {
+        float dt = (float)delta;
+        if (!_headless && !UiFocus.TextEntryActive)
+        {
+            if (Input.IsActionJustPressed(PlayerInput.PaintReset)) Reset();
+            else if (Input.IsActionJustPressed(PlayerInput.PaintTimer)) ToggleTimer();
+        }
+        bool alive = Vitals.Alive;
+        bool diving = Player.PaintDiving;
+        bool inPaint = diving && Player.PaintInPaint;
+        float speed = Player.Velocity.Length();
+
+        // the figure: hidden while a marmot (in or off paint: the marmot is the picture) and while splatted
+        bool hide = diving || !alive;
+        if (hide != _figureHidden || (hide && Player.Visual is { Visible: true }))
+        {
+            _figureHidden = hide;
+            if (Player.Visual is { } v && v.Visible == hide) v.Visible = !hide;
+        }
+        _marker.Visible = alive && !diving;
+        _tank.Visible = alive && !diving;
+        _marmot.Visible = alive && diving && !inPaint;
+        if (_marker.Visible)
+        {
+            var (_, pitch) = Player.PaintView;
+            _marker.Position = new Vector3(0.27f, 1.12f, -0.38f);
+            _marker.Rotation = new Vector3(Firing ? pitch : pitch * 0.4f, 0f, 0f);
+        }
+        float frac = Vitals.TankFraction;
+        if (MathF.Abs(frac - _tankShown) > 0.004f)
+        {
+            _tankShown = frac;
+            _liquid.Scale = new Vector3(1f, Math.Max(0.001f, frac), 1f);
+            _liquid.Visible = frac > 0.004f;
+            _marmotLiquid.Scale = _liquid.Scale;
+            _marmotLiquid.Visible = _liquid.Visible;
+        }
+        if (_marmot.Visible) AnimateMarmot(dt, speed);
+        SwimPictures(dt, inPaint, speed);
+
+        if (_swim != null)
+        {
+            float want = inPaint && speed > 1f ? Mathf.LinearToDb(Mathf.Clamp(speed / PaintTuning.SwimSpeed, 0.05f, 1f) * 0.55f) : -80f;
+            if (MathF.Abs(want - _swimDb) > 0.6f)
+            {
+                _swimDb = want;
+                _swim.VolumeDb = want;
+                if (want > -60f && !_swim.Playing) _swim.Play();
+                else if (want <= -60f && _swim.Playing) _swim.Stop();
+            }
+        }
+
+        Hud?.Show(new PaintHudState(Vitals.Tank, Vitals.Health, Vitals.Protected, Vitals.SplatLeft, Percent(PaintTeam.A), Percent(PaintTeam.B),
+            TimerOn, TimeLeft, Result, diving));
+    }
+
+    private void AnimateMarmot(float dt, float speed)
+    {
+        _legPhase += dt * (4f + speed * 3f);
+        float swing = Mathf.Clamp(speed / 2f, 0f, 1f) * 0.7f;
+        for (int i = 0; i < 4; i++)
+            _legs[i].Rotation = new Vector3(MathF.Sin(_legPhase + (i is 0 or 3 ? 0f : MathF.PI)) * swing, 0, 0);
+    }
+
+    /// <summary>Above ~3 m/s a swimmer in paint is a bump with ripples; below that, nothing at all.</summary>
+    private void SwimPictures(float dt, bool inPaint, float speed)
+    {
+        float show = inPaint ? Mathf.SmoothStep(PaintTuning.BumpSpeed, PaintTuning.BumpSpeed + 1.5f, speed) : 0f;
+        _bump.Visible = show > 0.01f;
+        var feet = PlayerLocal;
+        var up = Player.PaintClimbing ? Player.PaintWall : Vector3.Up;
+        var vel = Player.Velocity;
+        var fwd = Player.PaintClimbing ? Vector3.Up : MathX.Flat(vel).LengthSquared() > 0.01f ? MathX.Flat(vel).Normalized() : Vector3.Forward;
+        var basis = SurfaceBasis(up, fwd);
+        var surface = Player.PaintClimbing ? feet + Vector3.Up * 0.25f - Player.PaintWall * 0.1f : feet + Vector3.Up * 0.0f;
+        if (_bump.Visible)
+        {
+            float k = 0.6f + 0.4f * Mathf.Clamp(speed / PaintTuning.SwimSpeed, 0f, 1f);
+            _bump.Transform = new Transform3D(basis.Scaled(new Vector3(0.62f, 0.42f, 0.95f) * k * show), surface);
+        }
+        _rippleNext -= dt;
+        for (int i = 0; i < _ripples.Length; i++)
+        {
+            if (!_ripples[i].Visible)
+            {
+                if (show > 0.5f && _rippleNext <= 0f)
+                {
+                    _rippleNext = PaintTuning.RippleInterval;
+                    _rippleAge[i] = 0f;
+                    _ripples[i].Visible = true;
+                    _ripples[i].Transform = new Transform3D(basis.Scaled(new Vector3(0.3f, 0.1f, 0.3f)), surface + up * 0.03f);
+                    _ripples[i].Basis = basis.Scaled(new Vector3(0.3f, 0.1f, 0.3f));
+                    _ripples[i].Position = surface + up * 0.03f;
+                    _rippleNext = PaintTuning.RippleInterval;
+                }
+                continue;
+            }
+            float age = _rippleAge[i] += dt;
+            float life = 0.55f;
+            if (age >= life) { _ripples[i].Visible = false; continue; }
+            float t = age / life;
+            float s = 0.3f + 1.5f * t;
+            _ripples[i].Basis = basis.Scaled(new Vector3(s, 0.12f, s));
+            _rippleMats[i].AlbedoColor = new Color(1f, 0.82f, 0.62f, 0.75f * (1f - t));
+        }
+    }
+
+    /// <summary>A basis whose Y is <paramref name="up"/> and whose -Z leans toward <paramref name="forward"/>: no look-at, no degenerate case.</summary>
+    private static Basis SurfaceBasis(Vector3 up, Vector3 forward)
+    {
+        var z = -(forward - up * forward.Dot(up));
+        if (z.LengthSquared() < 1e-6f) z = Vector3.Back;
+        z = z.Normalized();
+        var x = up.Cross(z).Normalized();
+        return new Basis(x, z.Cross(x), z);
+    }
+
+    public void Play(SfxBank bank, float db = 0f)
+    {
+        if (_headless) return;
+        var (stream, pitch, jitter) = bank.Pick(Random.Shared);
+        var p = _voices[_voice++ % _voices.Length];
+        p.Stream = stream;
+        p.PitchScale = pitch;
+        p.VolumeDb = db + jitter;
+        p.Play();
+    }
+}
