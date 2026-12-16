@@ -104,7 +104,7 @@ public static class OntarioFurniture
         {
             if (PieceOf(p) is not { } piece) continue;
             var (foot, front, right) = Frame(p);
-            StopFurniture.AppendParts(All[(int)piece], foot, front, right, Sink, vertices, colors, uvs, uv2s, indices);
+            StopFurniture.AppendParts(Placed[(int)piece], foot, front, right, Sink, vertices, colors, uvs, uv2s, indices);
             if (!StreetPieces.IsWoodPole(p.Variant)) continue;
             if (StreetPieces.IsWired(p.Variant) && last is { } a && SameLine(a, p))
             {
@@ -186,6 +186,9 @@ public static class OntarioFurniture
     }
 
     private static readonly Part[][] All = Enum.GetValues<OntarioPiece>().Select(Build).ToArray();
+
+    /// <summary>The pieces as placed in the world: the cobra heads' lenses left out, lit by <see cref="Lights"/> instead (#2470).</summary>
+    private static readonly Part[][] Placed = All.Select(parts => parts.Where(q => q.Colour != Lens).ToArray()).ToArray();
     private static readonly ArrayMesh?[] Meshes = new ArrayMesh?[All.Length];
 
     /// <summary>The parts of a piece (shared, never changed).</summary>
@@ -280,10 +283,47 @@ public static class OntarioFurniture
         float pitch = -side * MathF.Atan2(rise, reach * 0.6f);   // a turn about x tips +Z down: the arm rises away from the pole
         p.Add(new Part(new Vector3(0, baseY + rise * 0.5f, side * reach * 0.3f), new Vector3(0.06f, 0.06f, len), Galvanised, Pitch: pitch));
         p.Add(new Part(new Vector3(0, baseY + rise, side * reach * 0.8f), new Vector3(0.06f, 0.06f, reach * 0.4f), Galvanised));
-        // the head: a flat grey shell, its lens underneath
+        // the head: a flat grey shell, its lens underneath (#2470: lit in the world as a street light's, LensCentre)
         float z = side * (reach + 0.25f);
         p.Add(new Part(new Vector3(0, baseY + rise, z), new Vector3(0.32f, 0.11f, 0.70f), Grey));
-        p.Add(new Part(new Vector3(0, baseY + rise - 0.065f, z + side * 0.05f), new Vector3(0.26f, 0.02f, 0.46f), Lens));
+        var lens = LensCentre(davit);
+        p.Add(new Part(lens with { Z = side * lens.Z }, LensSize, Lens));
+    }
+
+    // ---- lit at night (#2470) --------------------------------------------------------------------
+
+    /// <summary>A cobra head's lens: its size, and its middle in its pole's frame (towards +Z) on a wooden pole's davit or a steel arm.</summary>
+    public static readonly Vector3 LensSize = new(0.26f, 0.02f, 0.46f);
+
+    /// <inheritdoc cref="LensSize"/>
+    public static Vector3 LensCentre(bool davit)
+    {
+        const float rise = 0.6f;
+        float baseY = davit ? DavitHeight - rise : SteelHeight - 0.25f;
+        return new Vector3(0, baseY + rise - 0.065f, ArmReach + 0.30f);
+    }
+
+    /// <summary>
+    /// The tile's placed cobra heads as street lights (#2470): a lit lens and its pool each (<see cref="StreetLightPiece.CobraDavit"/>,
+    /// <see cref="StreetLightPiece.CobraSteel"/>), a twin's two back to back. Their poles stay this furniture's (mesh and
+    /// collision); <see cref="Append"/> leaves their unlit lenses out. Empty with none.
+    /// </summary>
+    public static List<StreetLight> Lights(RoadTile? tile)
+    {
+        var lights = new List<StreetLight>();
+        if (tile == null) return lights;
+        foreach (var p in tile.PointProps)
+        {
+            if (PieceOf(p) is not { } piece || piece is not (OntarioPiece.WoodPoleLight or OntarioPiece.LightSingle or OntarioPiece.LightTwin)) continue;
+            var (foot, front, right) = Frame(p);
+            var kind = piece == OntarioPiece.WoodPoleLight ? StreetLightPiece.CobraDavit : StreetLightPiece.CobraSteel;
+            Add(front);
+            if (piece == OntarioPiece.LightTwin) Add(-front);
+
+            void Add(Vector3 way) =>
+                lights.Add(new StreetLight(kind, foot, way, 0, StreetLights.PoolCentre(kind, foot, way), right, 0f));
+        }
+        return lights;
     }
 
     private static void Hydrant(List<Part> p)
