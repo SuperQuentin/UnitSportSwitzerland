@@ -20,6 +20,16 @@ public sealed class QuestsProgress
     public List<string> Titles { get; set; } = new();
     /// <summary>The title worn.</summary>
     public string? Title { get; set; }
+    /// <summary>
+    /// Story flags and choices (#2445): flag -> value (a choice's option, or <c>"1"</c>), set when a mission that set them is
+    /// counted for this player. Read with <see cref="QuestEngine.Flag"/>; conditions are <see cref="Story.FlagCond"/>.
+    /// </summary>
+    public Dictionary<string, string> Flags { get; set; } = new();
+    /// <summary>
+    /// The story mission this player helps another one with now (#2445, co-op): the server's mirror for the owner's tracker,
+    /// never a quest of this player's own. Cleared when the player loads.
+    /// </summary>
+    public Story.StoryJoin? Joined { get; set; }
 }
 
 /// <summary>Where a running quest stands: its step, the count on it, the distinct ids counted, a generator's seed.</summary>
@@ -30,9 +40,17 @@ public sealed class QuestState
     public long Started { get; set; }
     public List<string> Seen { get; set; } = new();
     public int Seed { get; set; }
+    /// <summary>The step a failure restarts at: the last <see cref="Step.Checkpoint"/> reached (0 at the start).</summary>
+    public int Checkpoint { get; set; }
+    /// <summary>When the current step began (Unix seconds): a step's <see cref="Step.LimitSeconds"/> counts from it.</summary>
+    public long StepAt { get; set; }
+    /// <summary>The flags this attempt set (a choice): read over the player's own, written to them when the quest completes.</summary>
+    public Dictionary<string, string>? Set { get; set; }
+    /// <summary>A story mission's player is outside its area: the attempt ends soon unless they come back (the tracker says so).</summary>
+    public bool Outside { get; set; }
 }
 
-public enum QuestChangeKind { Started = 0, Progressed = 1, StepDone = 2, Completed = 3, Abandoned = 4 }
+public enum QuestChangeKind { Started = 0, Progressed = 1, StepDone = 2, Completed = 3, Abandoned = 4, Failed = 5, Helped = 6 }
 
 /// <summary>What changed for the owner's toasts: <see cref="Step"/> the step now current (or the last one), <see cref="Count"/> on it.</summary>
 public readonly record struct QuestChange(string QuestId, QuestChangeKind What, int Step, int Count);
@@ -77,19 +95,67 @@ public sealed class QuestEngine
         return null;
     }
 
-    /// <summary>Every step's system runs here.</summary>
-    public bool Playable(QuestDef def) => def.Steps.All(s => s.Plan == null || Plans.Contains(s.Plan));
+    /// <summary>Every step's system runs here (and, for a story mission, the story: <c>--story off</c> withdraws it).</summary>
+    public bool Playable(QuestDef def) => (def.Story == null || Plans.Contains(Story.StoryMission.Plan))
+        && def.Steps.All(s => s.Plan == null || Plans.Contains(s.Plan));
+
+    /// <summary>The story chains among the sources, in the order they were added (the main story first).</summary>
+    public IEnumerable<Story.StoryChain> Chains
+    {
+        get
+        {
+            foreach (var s in _sources)
+                if (s is Story.StoryChain chain) yield return chain;
+        }
+    }
+
+    /// <summary>The chain a story mission belongs to, or null.</summary>
+    public Story.StoryChain? ChainOf(QuestDef def)
+    {
+        if (def.Story == null) return null;
+        foreach (var chain in Chains)
+            if (chain.Id == def.Story.Chain) return chain;
+        return null;
+    }
+
+    /// <summary>The story mission the player runs now (one at a time, every chain together), or null.</summary>
+    public string? RunningStory(QuestsProgress p)
+    {
+        foreach (var (id, _) in p.Active)
+            if (Resolve(id) is { Story: not null }) return id;
+        return null;
+    }
+
+    /// <summary>A flag's value for a player (and a running attempt's own choices over it), or null when not set.</summary>
+    public static string? Flag(QuestsProgress p, QuestState? state, string flag) =>
+        state?.Set != null && state.Set.TryGetValue(flag, out var v) ? v : p.Flags.GetValueOrDefault(flag);
+
+    /// <summary>Whether every condition holds for a player (an attempt's choices first).</summary>
+    public static bool Holds(QuestsProgress p, QuestState? state, IEnumerable<Story.FlagCond> conditions)
+    {
+        foreach (var c in conditions)
+            if (!c.Holds(Flag(p, state, c.Flag))) return false;
+        return true;
+    }
 
     /// <summary>Why <paramref name="def"/> cannot start now, or null when it can.</summary>
     /// <param name="given">The giver's own path (<c>ErrandService.Accept</c>) starts a <see cref="QuestStart.Given"/> quest; nothing else may (#1267).</param>
     public string? CanStart(QuestsProgress p, QuestDef def, bool given = false)
     {
         if (def.Start == QuestStart.Given && !given) return "Ask the giver.";
+        if (def.Start == QuestStart.Story && !given) return "Walk to its start.";
         if (p.Active.ContainsKey(def.Id)) return "Already running.";
         if (p.Done.ContainsKey(def.Id) && !def.Repeatable) return "Already done.";
         if (def.Requires.FirstOrDefault(r => !p.Done.ContainsKey(r)) is { } missing)
             return $"First: {Resolve(missing)?.Title ?? missing}.";
         if (!Playable(def)) return "Not in this world yet.";
+        if (def.Story != null)
+        {
+            // one story mission at a time, and only the chain's next (#2445): its order and branches are the chain's
+            if (RunningStory(p) is { } running) return $"First finish {Resolve(running)?.Title ?? running}.";
+            if (ChainOf(def) is not { } chain || chain.Next(p)?.Id != def.Id) return "Not the story's next mission.";
+            return null;
+        }
         if (p.Active.Count >= MaxActive) return $"{MaxActive} quests at once at most.";
         return null;
     }
@@ -99,9 +165,43 @@ public sealed class QuestEngine
     {
         if (Resolve(id) is not { } def) return "No such quest.";
         if (CanStart(p, def, given) is { } why) return why;
-        p.Active[id] = new QuestState { Started = now, Seed = seed };
-        p.Tracked ??= id;
+        var state = p.Active[id] = new QuestState { Started = now, Seed = seed, StepAt = now };
+        SkipUnheld(p, def, state);
+        // a story mission is tracked as it starts: it is what the player came for
+        if (def.Story != null) p.Tracked = id;
+        else p.Tracked ??= id;
         return null;
+    }
+
+    /// <summary>
+    /// A story mission failed (#2445): it restarts at its last checkpoint (the count, the distinct ids and the outside flag
+    /// cleared; the attempt's choices kept). False when it does not run.
+    /// </summary>
+    public bool Restart(QuestsProgress p, string id, long now)
+    {
+        if (!p.Active.TryGetValue(id, out var state) || Resolve(id) is not { } def) return false;
+        state.Step = Math.Clamp(state.Checkpoint, 0, Math.Max(0, def.Steps.Length - 1));
+        state.Count = 0;
+        state.Seen.Clear();
+        state.StepAt = now;
+        state.Outside = false;
+        SkipUnheld(p, def, state);
+        return true;
+    }
+
+    /// <summary>
+    /// Counts a quest as done for a player who did it with another (#2445, co-op credit): done now, the flags the attempt set
+    /// written to the player's own, a running copy of it dropped. False when it was done already.
+    /// </summary>
+    public static bool Count(QuestsProgress p, QuestDef def, IReadOnlyDictionary<string, string>? set, long now)
+    {
+        if (p.Done.ContainsKey(def.Id) && !def.Repeatable) return false;
+        p.Active.Remove(def.Id);
+        p.Done[def.Id] = now;
+        if (set != null)
+            foreach (var (flag, value) in set) p.Flags[flag] = value;
+        if (p.Tracked == def.Id) p.Tracked = NextTracked(p);
+        return true;
     }
 
     public bool Abandon(QuestsProgress p, string id)
@@ -134,9 +234,16 @@ public sealed class QuestEngine
         Resolve(id) is { } def && state.Step < def.Steps.Length ? def.Steps[state.Step] : null;
 
     /// <summary>An event: quests that start on it, then every running quest's current step.</summary>
-    public List<QuestChange> OnEvent(QuestsProgress p, AdventureEvent e, long now)
+    /// <param name="only">Only this running quest, and nothing starts (a co-op helper's event for its host's mission, #2445).</param>
+    public List<QuestChange> OnEvent(QuestsProgress p, AdventureEvent e, long now, string? only = null)
     {
         var changes = new List<QuestChange>();
+        if (only != null)
+        {
+            if (p.Active.TryGetValue(only, out var one) && Resolve(only) is { } d && one.Step < d.Steps.Length)
+                Feed(p, d, one, e, now, changes);
+            return changes;
+        }
         var ctx = new QuestContext(p);
         foreach (var s in _sources)
             foreach (var def in s.For(ctx))
@@ -149,27 +256,40 @@ public sealed class QuestEngine
         foreach (string id in p.Active.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList())
         {
             if (!p.Active.TryGetValue(id, out var state) || Resolve(id) is not { } def || state.Step >= def.Steps.Length) continue;
-            var step = def.Steps[state.Step];
-            int amount = step.Amount(e);
-            if (amount <= 0) continue;
-            if (step.Distinct(e) is { } distinct)
-            {
-                if (state.Seen.Contains(distinct)) continue;
-                state.Seen.Add(distinct);
-                amount = 1;
-            }
-            Advance(p, def, state, amount, now, changes);
+            Feed(p, def, state, e, now, changes);
         }
         return changes;
+    }
+
+    private static void Feed(QuestsProgress p, QuestDef def, QuestState state, AdventureEvent e, long now, List<QuestChange> changes)
+    {
+        var step = def.Steps[state.Step];
+        int amount = step.Amount(e);
+        if (amount <= 0) return;
+        if (step.Distinct(e) is { } distinct)
+        {
+            if (state.Seen.Contains(distinct)) return;
+            state.Seen.Add(distinct);
+            amount = 1;
+        }
+        Advance(p, def, state, amount, now, changes);
     }
 
     /// <summary><see cref="OnPosition(QuestsProgress, double, double, long)"/> for a player at a <see cref="GlobalPos"/>.</summary>
     public List<QuestChange> OnPosition(QuestsProgress p, GlobalPos at, long now) => OnPosition(p, at.Lv95.E, at.Lv95.N, now);
 
     /// <summary>The player is at LV95 (<paramref name="e"/>, <paramref name="n"/>): running quests whose current step is to reach a place there move on.</summary>
-    public List<QuestChange> OnPosition(QuestsProgress p, double e, double n, long now)
+    /// <param name="only">Only this running quest, and nothing starts (a co-op helper standing in for its host, #2445).</param>
+    public List<QuestChange> OnPosition(QuestsProgress p, double e, double n, long now, string? only = null)
     {
         var changes = new List<QuestChange>();
+        if (only != null)
+        {
+            if (p.Active.TryGetValue(only, out var one) && Resolve(only) is { } d && one.Step < d.Steps.Length
+                && d.Steps[one.Step] is ReachStep r && Inside(r.At, e, n))
+                Advance(p, d, one, r.Count - one.Count, now, changes);
+            return changes;
+        }
         // a quest that starts on its first step starts on getting there
         var ctx = new QuestContext(p, e, n);
         foreach (var s in _sources)
@@ -190,7 +310,8 @@ public sealed class QuestEngine
         return changes;
     }
 
-    private bool Inside(TargetRef target, double e, double n)
+    /// <summary>Whether LV95 (<paramref name="e"/>, <paramref name="n"/>) is within a target's radius (a story start, a mission area).</summary>
+    public bool Inside(TargetRef target, double e, double n)
     {
         if (PoisByDiscoveryOnly && target is PoiTarget) return false;
         if (Locate(target) is not { } at) return false;
@@ -216,6 +337,26 @@ public sealed class QuestEngine
         _ => null,
     };
 
+    /// <summary>
+    /// Moves a running quest on by <paramref name="amount"/> on its current step (a story step completed by its own server
+    /// path: a talk, a cutscene, a choice). The changes, empty when it does not run.
+    /// </summary>
+    public List<QuestChange> Progress(QuestsProgress p, string id, int amount, long now)
+    {
+        var changes = new List<QuestChange>();
+        if (p.Active.TryGetValue(id, out var state) && Resolve(id) is { } def && state.Step < def.Steps.Length)
+            Advance(p, def, state, amount, now, changes);
+        return changes;
+    }
+
+    /// <summary>Skips the steps whose <see cref="Step.When"/> fails, from the current one on; the checkpoint follows.</summary>
+    private static void SkipUnheld(QuestsProgress p, QuestDef def, QuestState state)
+    {
+        while (state.Step < def.Steps.Length && def.Steps[state.Step].When is { } when && !when.Holds(Flag(p, state, when.Flag)))
+            state.Step++;
+        if (state.Step < def.Steps.Length && def.Steps[state.Step].Checkpoint) state.Checkpoint = state.Step;
+    }
+
     private static void Advance(QuestsProgress p, QuestDef def, QuestState state, int amount, long now, List<QuestChange> changes)
     {
         var step = def.Steps[state.Step];
@@ -228,6 +369,8 @@ public sealed class QuestEngine
         state.Step++;
         state.Count = 0;
         state.Seen.Clear();
+        state.StepAt = now;
+        SkipUnheld(p, def, state);
         if (state.Step < def.Steps.Length)
         {
             changes.Add(new QuestChange(def.Id, QuestChangeKind.StepDone, state.Step, 0));
@@ -235,6 +378,8 @@ public sealed class QuestEngine
         }
         p.Active.Remove(def.Id);
         p.Done[def.Id] = now;
+        if (state.Set != null)
+            foreach (var (flag, value) in state.Set) p.Flags[flag] = value;
         if (p.Tracked == def.Id) p.Tracked = NextTracked(p);
         changes.Add(new QuestChange(def.Id, QuestChangeKind.Completed, def.Steps.Length - 1, step.Count));
     }

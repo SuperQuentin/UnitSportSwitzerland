@@ -10,7 +10,9 @@ namespace UnitSport.Ui;
 /// current step with its count, and how far its target is. The texts are set only when they change, the
 /// distance 4 times a second, rounded (<c>perf-no-per-frame-allocations</c>). It fades out while a page
 /// is open, in a Battle Royale round, and at speed (driving fast, flying), and shows nothing when no
-/// quest is tracked.
+/// quest is tracked. With none tracked it shows the story (#2445, in its glacier blue): the mission a party member hosts and
+/// this player helps with, or the next point ("Next: Das Hüttenbuch · Ernen", its hour window). A story mission's player
+/// outside its area reads "Back to the mission area" in the warning colour.
 /// </summary>
 public partial class QuestTracker : CanvasLayer
 {
@@ -20,6 +22,7 @@ public partial class QuestTracker : CanvasLayer
 
     private readonly Func<FootPlayerView?> _me;
     private AdventureService? _service;
+    private Adventure.Story.StoryService? _story;
     private PanelContainer _panel = null!;
     private Label _title = null!, _step = null!, _far = null!;
     private readonly StringBuilder _sb = new();
@@ -66,7 +69,20 @@ public partial class QuestTracker : CanvasLayer
         Bind(AdventureService.Instance);
     }
 
-    public override void _ExitTree() => Bind(null);
+    public override void _ExitTree()
+    {
+        Bind(null);
+        BindStory(null);
+    }
+
+    private void BindStory(Adventure.Story.StoryService? story)
+    {
+        if (_story == story) return;
+        if (_story != null) _story.Changed -= Refresh;
+        _story = story;
+        if (_story != null) _story.Changed += Refresh;
+        Refresh();
+    }
 
     private void Bind(AdventureService? service)
     {
@@ -89,15 +105,44 @@ public partial class QuestTracker : CanvasLayer
         var q = _service.Mine.Get(QuestsProgress.Section);
         if (q.Tracked is not { } id || !q.Active.TryGetValue(id, out var state) || _service.Quests.Resolve(id) is not { } def
             || _service.Quests.Current(id, state) is not { } step)
+        {
+            RefreshStory(q);
             return;
+        }
         _has = true;
         _title.Text = def.Title;
-        _step.Text = step.Count > 1 ? $"{step.Line}  {state.Count}/{step.Count}" : step.Line;
+        _title.AddThemeColorOverride("font_color", def.Story != null ? UiTheme.Story : UiTheme.Amber);
+        bool outside = def.Story != null && state.Outside;
+        _step.Text = outside ? "Back to the mission area, or it ends" : step.Count > 1 ? $"{step.Line}  {state.Count}/{step.Count}" : step.Line;
+        _step.AddThemeColorOverride("font_color", outside ? UiTheme.Warn : UiTheme.Text);
+        _farIn = 0;
+    }
+
+    /// <summary>No quest tracked: the story's mission this player helps with, or its next point (#2445).</summary>
+    private void RefreshStory(QuestsProgress q)
+    {
+        if (q.Joined is { } joined && _service!.Quests.Resolve(joined.Mission) is { } jd && joined.Step < jd.Steps.Length)
+        {
+            var js = jd.Steps[joined.Step];
+            _title.Text = joined.HostName.Length > 0 ? $"Helping {joined.HostName}: {jd.Title}" : $"Helping: {jd.Title}";
+            _step.Text = js.Count > 1 ? $"{js.Line}  {joined.Count}/{js.Count}" : js.Line;
+        }
+        else if (_story?.Next is { } next)
+        {
+            _title.Text = next.Line;
+            _step.Text = next.Mission.Blurb;
+        }
+        else return;
+        _has = true;
+        _title.AddThemeColorOverride("font_color", UiTheme.Story);
+        _step.AddThemeColorOverride("font_color", UiTheme.Text);
         _farIn = 0;
     }
 
     public override void _Process(double delta)
     {
+        // the story's service comes after the tracker (ClientWorld.AddStory): bound once it is there
+        if (_story != Adventure.Story.StoryService.Instance) BindStory(Adventure.Story.StoryService.Instance);
         var me = _me();
         bool busy = Permissions.InMatch || GameShell.Instance?.MenuOpen == true || me is { Speed: > BusySpeed };
         float want = _has && !busy ? 1f : 0f;

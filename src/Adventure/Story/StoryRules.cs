@@ -1,0 +1,160 @@
+using System;
+using System.Collections.Generic;
+
+namespace UnitSport.Adventure.Story;
+
+// Plain C#, no Godot: linked into the unit tests (docs/notes/adventure/story-runtime.md).
+
+/// <summary>What a co-op helper gets when the host finishes a story mission (main story plan 3.4).</summary>
+public enum CoopCredit
+{
+    /// <summary>On the same mission (it is the helper's next): full credit, the same as the host.</summary>
+    Full,
+    /// <summary>Already past it: "helped", cash and reputation, nothing changes in the helper's story.</summary>
+    Helped,
+    /// <summary>Not there yet: cash and reputation, and the question "Count this mission for you too?" (default no).</summary>
+    NotYet,
+}
+
+/// <summary>What the story's watch decides about an attempt's player and its area.</summary>
+public enum AreaVerdict { Inside, Warned, Ended }
+
+/// <summary>
+/// The story runtime's rules (#2445), pure: co-op credit, who joins a host's attempt and who stays, the mission area's
+/// grace, the ride kinds, the server switch. The service (<c>StoryService</c>) applies them.
+/// </summary>
+public static class StoryRules
+{
+    /// <summary>A party member this close to a host on a story mission joins it (the together rule's radius, #1266).</summary>
+    public const float JoinM = 60f;
+    /// <summary>A helper on a mission without an area stays joined within this of the host.</summary>
+    public const float StayM = 1000f;
+    /// <summary>Seconds outside the mission area before the attempt ends (the tracker warns meanwhile).</summary>
+    public const double AreaGraceSeconds = 10;
+    /// <summary>Slack on a start point's and a talk's radius: a published position lags the body.</summary>
+    public const float SlackM = 5f;
+    /// <summary>How long a "Count this mission for you too?" stays open (it lapses to no).</summary>
+    public const double CountAskSeconds = 120;
+    /// <summary>A helper's pay when it is past the mission or not there yet.</summary>
+    public const int HelpedChf = 60, HelpedRep = 5;
+
+    /// <summary>The co-op credit table (plan 3.4) for a helper whose progress is <paramref name="helper"/>.</summary>
+    public static CoopCredit Credit(QuestsProgress helper, QuestDef mission, StoryChain chain)
+    {
+        if (helper.Done.ContainsKey(mission.Id)) return CoopCredit.Helped;
+        return chain.Next(helper)?.Id == mission.Id ? CoopCredit.Full : CoopCredit.NotYet;
+    }
+
+    /// <summary>A helper's pay for a mission (its own <see cref="StoryMission.Helped"/>, else cash and reputation in its canton).</summary>
+    public static Reward[] HelpedRewards(QuestDef mission) => mission.Story?.Helped
+        ?? (mission.Canton is { Length: 2 } canton
+            ? [new Cash(HelpedChf), new Unlock("rep", $"{canton}:+{HelpedRep}")]
+            : [new Cash(HelpedChf)]);
+
+    /// <summary>
+    /// What a helper who counted a mission it was not on yet gets beside its helper's pay: the mission's rewards without
+    /// their cash (story items, titles, unlocks), so it is never paid twice.
+    /// </summary>
+    public static Reward[] CountedRewards(QuestDef mission) => Array.FindAll(mission.Rewards, r => r is not Cash);
+
+    /// <summary>Whether a party member may join a host's attempt now.</summary>
+    public static bool Joins(bool inParty, bool adventuring, bool runsOwnStory, bool helpsAnother, double distanceM) =>
+        inParty && adventuring && !runsOwnStory && !helpsAnother && distanceM <= JoinM;
+
+    /// <summary>Whether a helper stays in the attempt: still in the party and adventuring, and in the area (or near the host when it has none).</summary>
+    public static bool Stays(bool inParty, bool adventuring, bool? insideArea, double distanceToHostM) =>
+        inParty && adventuring && (insideArea ?? distanceToHostM <= StayM);
+
+    /// <summary>
+    /// The mission area's watch: inside, warned (outside since <paramref name="outsideSince"/>, still within the grace), or
+    /// ended. <paramref name="outsideSince"/> is updated: NaN while inside.
+    /// </summary>
+    public static AreaVerdict Watch(bool inside, ref double outsideSince, double now)
+    {
+        if (inside)
+        {
+            outsideSince = double.NaN;
+            return AreaVerdict.Inside;
+        }
+        if (double.IsNaN(outsideSince)) outsideSince = now;
+        return now - outsideSince >= AreaGraceSeconds ? AreaVerdict.Ended : AreaVerdict.Warned;
+    }
+
+    /// <summary>Whether a step's time limit ran out (none: never).</summary>
+    public static bool TimedOut(Step step, long stepAt, long now) => step.LimitSeconds > 0 && now - stepAt >= step.LimitSeconds;
+
+    /// <summary>The actors a mission shows on a step; <see cref="StoryActor.WaitingAtStart"/> before it starts.</summary>
+    public static IEnumerable<StoryActor> ActorsAt(QuestDef mission, int step)
+    {
+        if (mission.Story is not { } s) yield break;
+        foreach (var a in s.Actors)
+            if (a.On(step)) yield return a;
+    }
+
+    // ---- the server's switch ---------------------------------------------------------------------------
+
+    /// <summary><c>--story on|off</c>: on by default everywhere, public servers included (owner's decision, Dec 15 2026).</summary>
+    public static bool ParseOn(string? arg) => arg is null || !(arg.Equals("off", StringComparison.OrdinalIgnoreCase)
+        || arg.Equals("false", StringComparison.OrdinalIgnoreCase) || arg == "0");
+
+    // ---- rides -------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The category of a ride by its <c>RideKind</c> name (<c>Train</c> -> <c>train</c>), or null when its catalog decides
+    /// (cars, trucks, motorbikes, bicycles, boats: the server's resolver names those).
+    /// </summary>
+    public static string? Category(string rideName) => rideName switch
+    {
+        "Train" => "train",
+        "Helicopter" => "heli",
+        "Plane" or "A320" or "Freighter" or "An124" => "plane",
+        "Jetski" or "Speedboat" or "Steamer" => "boat",
+        "RoadBike" or "EBike" or "EBikeOpen" => "bike",
+        "Skis" or "Snowboard" => "ski",
+        "Wingsuit" or "Parachute" or "Paraglider" => "air",
+        "Forklift" or "Excavator" or "WheelLoader" or "MiniExcavator" or "CompactRoller" or "Telehandler" or "WheelLoaderForks" or "MiniDumper" => "machine",
+        "Shuttle" => "shuttle",
+        "Ufo" => "ufo",
+        "Pigeon" => "pigeon",
+        "Airstairs" => "machine",
+        _ => null,
+    };
+
+    /// <summary>
+    /// Whether a ride (<paramref name="ridden"/>: <c>category/Name</c>, as the server's resolver gives it: <c>train/Train</c>,
+    /// <c>cablecar/Line 12</c>, <c>car/Golf</c>) is of the kind a step wants (a category or a name, any case).
+    /// </summary>
+    public static bool RideMatches(string wanted, string? ridden)
+    {
+        if (string.IsNullOrEmpty(ridden)) return false;
+        int slash = ridden.IndexOf('/');
+        var category = slash < 0 ? ridden.AsSpan() : ridden.AsSpan(0, slash);
+        var name = slash < 0 ? ReadOnlySpan<char>.Empty : ridden.AsSpan(slash + 1);
+        return category.Equals(wanted, StringComparison.OrdinalIgnoreCase) || name.Equals(wanted, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>A ride kind as a sentence says it ("the cable car").</summary>
+    public static string RideName(string kind) => kind.ToLowerInvariant() switch
+    {
+        "cablecar" => "cable car",
+        "heli" => "helicopter",
+        "machine" => "machine",
+        "air" => "wings",
+        _ => kind,
+    };
+
+    // ---- the cast (step 2 of #2393 brings their looks; the names are the plan's) -----------------------------
+
+    private static readonly Dictionary<string, string> Names = new(StringComparer.Ordinal)
+    {
+        ["anna"] = "Anna", ["edith"] = "Edith", ["sepp"] = "Sepp", ["corinne"] = "Corinne", ["mirjam"] = "Mirjam",
+        ["gisler"] = "Gisler", ["remo"] = "Remo", ["lina"] = "Lina",
+    };
+
+    /// <summary>A cast member's name for a line ("sepp" -> "Sepp"); the id capitalised when not in the plan's cast.</summary>
+    public static string CastName(string cast) => Names.TryGetValue(cast, out var n) ? n
+        : cast.Length > 0 ? char.ToUpperInvariant(cast[0]) + cast[1..] : cast;
+
+    /// <summary>The entity id a story NPC goes by in the shared events (<see cref="Errands.Escorted"/>).</summary>
+    public static string CastEntity(string cast) => "cast:" + cast;
+}

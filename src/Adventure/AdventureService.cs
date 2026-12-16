@@ -475,6 +475,15 @@ public partial class AdventureService : Node
         Apply(e.Peer, p, Quests.OnEvent(p.Get(QuestsProgress.Section), e, Now));
     }
 
+    /// <summary>
+    /// Applies quest changes the engine reported for a peer (another plan moved one of its quests: the story's steps, a
+    /// helper's event for its host's mission, #2445): touched, told to the owner, rewards granted once, <see cref="QuestCompleted"/>.
+    /// </summary>
+    internal void ApplyChanges(long peer, List<QuestChange> changes)
+    {
+        if (Progress(peer) is { } p) Apply(peer, p, changes);
+    }
+
     private void Apply(long peer, PlayerProgress p, List<QuestChange> changes)
     {
         if (changes.Count == 0) return;
@@ -489,7 +498,8 @@ public partial class AdventureService : Node
         }
     }
 
-    private void Note(long peer, QuestChange c)
+    /// <summary>Tells a quest's owner what changed (the toasts).</summary>
+    internal void Note(long peer, QuestChange c)
     {
         if (Connected(peer)) RpcId(peer, MethodName.QuestNote, c.QuestId, (int)c.What, c.Step, c.Count);
         else if (!_networked) QuestNote(c.QuestId, (int)c.What, c.Step, c.Count);
@@ -684,15 +694,39 @@ public partial class AdventureService : Node
     /// <summary>Client: the place tracked with <see cref="TrackPlace"/>, or null.</summary>
     public (string Label, double E, double N, float RadiusM)? TrackedPlace => _place;
 
-    private void UpdateTracked()
+    /// <summary>
+    /// Client: the tracked target is the story's next point (#2445): nothing else is tracked, so the compass's diamond, the
+    /// target marker and the gust point at it, in the story's colour.
+    /// </summary>
+    public bool TrackedIsStory { get; private set; }
+
+    /// <summary>Client: works the tracked target out again (a story's next point moved, #2445).</summary>
+    internal void UpdateTracked()
     {
         var q = Mine.Get(QuestsProgress.Section);
         (string, double, double, float)? target = _place;
+        bool story = false;
         if (target == null && q.Tracked is { } id && q.Active.TryGetValue(id, out var state) && Quests.Current(id, state) is { Target: { } t } step
-            && Quests.Locate(t) is { } at)
-            target = (step.Line, at.E, at.N, at.RadiusM);
-        if (target == TrackedTarget) return;
+            && Quests.Locate(t) is (var te, var tn, var tr))
+        {
+            target = (step.Line, te, tn, tr);
+            story = Quests.Resolve(id)?.Story != null;
+        }
+        // helping a party member on their story mission: its step's target (#2445)
+        if (target == null && q.Joined is { } joined && Quests.Resolve(joined.Mission) is { } jd && joined.Step < jd.Steps.Length
+            && jd.Steps[joined.Step] is { Target: { } jt } js && Quests.Locate(jt) is (var je, var jn, var jr))
+        {
+            target = (js.Line, je, jn, jr);
+            story = true;
+        }
+        if (target == null && Story.StoryService.Instance?.Next is { } next)
+        {
+            target = (next.Line, next.StartE, next.StartN, next.RadiusM);
+            story = true;
+        }
+        if (target == TrackedTarget && story == TrackedIsStory) return;
         TrackedTarget = target;
+        TrackedIsStory = story;
         TrackedChanged?.Invoke();
     }
 }
