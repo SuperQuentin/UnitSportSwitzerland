@@ -16,12 +16,27 @@ In a window, Cartoon, summer (`--date 2027-07-15 --occasion none`), walkers at t
 - [ ] Sit-on-bench look: the figure sits on the slats, not in the air or through them; a stop's seated waiters on the shelter bench
 - [ ] A phone (Low, walkers 20) → a few; frame rate as before
 
+## Shop units stepped down sloped streets (PR [#2421](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2421), [#2418](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2418))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, interiors on:
+- [ ] Lausanne's Cité below the cathedral (`--at 2537538,1152880`), facing the long block east-north-east → four shopfronts (grocery, pharmacy, butcher, boutique) at street level along the plinth, each on its own step down the street; their fascias stay under the ground floor's windows
+- [ ] Walk into one of the lower units and out again → you come out at its own door on the street, not floating or buried; the next unit's door, a step lower, works the same
+- [ ] A unit stepped less than about 2 m (the same block's uphill end, or Lausanne 2537_1152 #19) → its glass reaches up over the ground floor's windows, with no half-window showing over its fascia
+
 ## Night streets: shop windows after closing, facade lamps (PR [#2309](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2309), [#2307](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2307))
 
 In a window, Cartoon, `--date 2027-07-15 --occasion none`, interiors on:
 - [ ] Lausanne's centre at 22:00 (`--at 2538130,1152630 --time 22`), walking past shop units → their glass is dim, about one in three keeps a softer lit display; bars and restaurants stay fully lit
 - [ ] The same street at 18:00 (`/time set 18:00`) → every shop's glass lit as by day; at 19:00 it dims, without a flicker
 - [ ] A narrow centre street with no kerb lamps (Lausanne, Rue Centrale side streets) at 22:00 → LED arms on the facades, about 6 m up, light the gaps; none inside an arcade or a passage, none hanging over a lamp that already lights the spot
+
+## Bridge lamps and street-sized pools (PR [#2379](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2379), [#2340](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2340), [#2389](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2389))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none --time 22`:
+- [ ] Walk across Lausanne's Grand-Pont (`--at 2538445,1152523`) → candelabras every ~14 m on alternating parapets, pools on the carriageway; none hanging over the edge
+- [ ] Walk the street under the Grand-Pont → the deck's underside stays dark, with no glow through it; pools on the bridge reappear once you climb onto it
+- [ ] Walk a steep Lausanne street uphill (e.g. Rue du Petit-Chêne) → the pools above you up the slope stay lit
+- [ ] Lutry's old-town lanes (`--at 2542174,1150446`) and Nyon station's arcade footway (`--at 2507560,1137702`) → small warm pools with dark gaps between them, not a lane flooded orange
 
 ## Held faces and their head effects ([#2168](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2168), PR [#2172](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2172))
 

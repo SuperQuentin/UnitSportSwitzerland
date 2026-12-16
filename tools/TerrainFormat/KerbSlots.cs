@@ -48,6 +48,23 @@ public sealed record SlotRequest(SlotKind Kind, float Spacing)
     /// </summary>
     public float FromKerb { get; init; } = 0.5f;
 
+    /// <summary>
+    /// Where across the street from the back instead (#2371): metres in from the sidewalk's far edge (its building side) to the
+    /// slot's middle, so a bench stands with its back to the wall or the fence and a bin or a post box against it, the walkway
+    /// (<see cref="Walkway"/>) left between it and the kerb. On a road edge without a sidewalk the back edge is the verge's outer
+    /// side, <see cref="VergeBack"/> out from the carriageway. NaN (the default): <see cref="FromKerb"/>.
+    /// </summary>
+    public float FromBack { get; init; } = float.NaN;
+
+    /// <summary>
+    /// With <see cref="FromBack"/>, how far the slot reaches out from the back edge towards the kerb (m), the walkway counted
+    /// from there: a bench's depth and the legs of whoever sits on it. NaN: twice <see cref="FromBack"/> (its depth).
+    /// </summary>
+    public float Reach { get; init; } = float.NaN;
+
+    /// <summary>On a road edge without a sidewalk, how far out from the carriageway's edge the back edge is for <see cref="FromBack"/> (m): a village road's verge.</summary>
+    public float VergeBack { get; init; } = 1.6f;
+
     /// <summary>Only sidewalk lines (no road edges).</summary>
     public bool NeedsSidewalk { get; init; }
 
@@ -119,6 +136,12 @@ public sealed class KerbSlots
     /// keeps a slot 0.5 m inside the sidewalk off the middle ~3.6 m of the bay (the car's doors) and lets it stand at the bay's ends.
     /// </summary>
     public const float BayClear = 2.2f;
+
+    /// <summary>
+    /// The circle kept clear round a bike corral's centre (#2374, m): the whole bay and half a metre past its ends, where people
+    /// wheel their bikes in and out, so no pole or bin stands at it.
+    /// </summary>
+    public const float CorralClear = 3.3f;
 
     public static bool IsStreet(RoadClass c) => c is RoadClass.Major or RoadClass.Road or RoadClass.Minor or RoadClass.Lane or RoadClass.Square;
 
@@ -225,6 +248,22 @@ public sealed class KerbSlots
         for (float d = 2f; d <= drive; d += 2f) Block(x + outX * d, z + outZ * d, width * 0.5f + 0.8f);
     }
 
+    /// <summary>
+    /// Keeps a front's strip of the sidewalk free (#2371): <paramref name="depth"/> m out from a facade at (x, z) facing
+    /// (outX, outZ), along <paramref name="span"/> m of it and half a metre past either end. A glazed shop front, its goods out
+    /// on the pavement and a venue's terrace stay clear of what stands at the back edge.
+    /// </summary>
+    public void BlockFront(float x, float z, float outX, float outZ, float span, float depth)
+    {
+        float r = depth * 0.5f, half = span * 0.5f + 0.5f, alx = -outZ, alz = outX;
+        int n = Math.Max(1, (int)MathF.Ceiling(2f * half / r));
+        for (int i = 0; i <= n; i++)
+        {
+            float t = -half + 2f * half * i / n;
+            Block(x + alx * t + outX * r, z + alz * t + outZ * r, r);
+        }
+    }
+
     /// <summary>Whether a circle of <paramref name="radius"/> at (x, z) is free of every blocker (not of junctions or buildings).</summary>
     public bool IsClear(float x, float z, float radius)
     {
@@ -306,7 +345,7 @@ public sealed class KerbSlots
         }
         // marked bays (PARK: car parks, #499; kerbside strips, S4 #2259): the middle of each kept clear, where a parked
         // car's doors open, so a pole beside a strip stands at a bay's end, between two cars
-        foreach (var bay in roads.Parking) Block(bay.X, bay.Z, BayClear);
+        foreach (var bay in roads.Parking) Block(bay.X, bay.Z, bay.Kind == ParkingBayKind.Bicycle ? CorralClear : BayClear);
         foreach (var p in roads.PointProps)
         {
             float r = p.Type switch
@@ -649,7 +688,20 @@ public sealed class KerbSlots
         if (req.NeedsSidewalk && !walk) return false;
         if (!walk && !req.RoadEdges) return false;
         float off;
+        bool back = !float.IsNaN(req.FromBack);
         if (req.FromKerb < 0) off = req.FromKerb;
+        else if (walk && back)
+        {
+            // against the far edge, the walkway kept between it and the kerb (#2371); no room: none here, never back at the kerb
+            off = p.WalkTo - req.FromBack;
+            float reach = float.IsNaN(req.Reach) ? 2f * req.FromBack : req.Reach;
+            if (p.WalkTo - reach - p.WalkFrom < req.Walkway) return false;
+        }
+        else if (back)
+        {
+            // a road edge: the verge's outer side, past a band if there is one, never nearer the carriageway than FromKerb
+            off = MathF.Max(p.WalkTo, 0f) + MathF.Max(req.VergeBack - req.FromBack, req.FromKerb);
+        }
         else if (walk)
         {
             off = p.WalkFrom + req.FromKerb;
@@ -662,7 +714,7 @@ public sealed class KerbSlots
         if (NearJunction(x, z, req.JunctionClear)) return false;
         if (!IsClear(x, z, req.Radius + req.Clear)) return false;
         if (_solid != null && _solid(x, z, req.Radius + 0.2f)) return false;
-        if (req.Straight > 0 && !StraightAt(line, at, req.Straight, ax, az, walk ? off + req.Radius : 0f)) return false;
+        if (req.Straight > 0 && !StraightAt(line, at, req.Straight, ax, az, walk ? (back ? p.WalkTo - 0.05f : off + req.Radius) : 0f)) return false;
         // the direction along the kerb
         var (nx, nz) = Sample(line, MathF.Min(line.Length, at + 2f), 0, out var pn, out _, out _);
         var (bx, bz) = Sample(line, MathF.Max(0, at - 2f), 0, out var pb, out _, out _);

@@ -61,6 +61,7 @@ public static class GroundCheck
             measured++;
             Say($"== {name} tile {id.E},{id.N}: {bt.Buildings.Count} buildings");
             // the doors as the build gets them: the stride-1 grid for rings 0-2 (strides 1, 2, 4), none at the coarse ring
+            TownBlocks.Apply(bt);               // town blocks filed as sheds or garages read as buildings (#2385)
             FloorLift.Apply(bt, full, roads);   // as the game's chain does (#2271); --no-floorlift for the before
             var doorsFine = BuildingFootprint.ComputeDoors(bt, roads, full);
             var doorsCoarse = BuildingFootprint.ComputeDoors(bt, roads, null);
