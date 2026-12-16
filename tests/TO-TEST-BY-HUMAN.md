@@ -16,6 +16,13 @@ In a window, Cartoon, summer (`--date 2027-07-15 --occasion none`), walkers at t
 - [ ] Sit-on-bench look: the figure sits on the slats, not in the air or through them; a stop's seated waiters on the shelter bench
 - [ ] A phone (Low, walkers 20) → a few; frame rate as before
 
+## Shop units stepped down sloped streets (PR [#2421](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2421), [#2418](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2418))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, interiors on:
+- [ ] Lausanne's Cité below the cathedral (`--at 2537538,1152880`), facing the long block east-north-east → four shopfronts (grocery, pharmacy, butcher, boutique) at street level along the plinth, each on its own step down the street; their fascias stay under the ground floor's windows
+- [ ] Walk into one of the lower units and out again → you come out at its own door on the street, not floating or buried; the next unit's door, a step lower, works the same
+- [ ] A unit stepped less than about 2 m (the same block's uphill end, or Lausanne 2537_1152 #19) → its glass reaches up over the ground floor's windows, with no half-window showing over its fascia
+
 ## Night streets: shop windows after closing, facade lamps (PR [#2309](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2309), [#2307](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2307))
 
 In a window, Cartoon, `--date 2027-07-15 --occasion none`, interiors on:
