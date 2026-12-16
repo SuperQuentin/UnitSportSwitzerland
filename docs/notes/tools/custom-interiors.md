@@ -88,3 +88,27 @@ Builds on the house layouts of #1186 (`net/house-layouts`): the same `HouseLayou
   rules) and photographs each room of each floor, a step inside its first doorway toward its middle: `<out>_floor<level>_<type>.png`
   (a second room of a type gets 2, 3...). Windowed.
 - **Only real buildings with an EGID.** Floors sit at whole storeys (#1276).
+
+## Furnishing rules and decor (#2486)
+
+Only a layout from `assets/custom_interiors` is furnished by rules (`InteriorGenerator.Harmony.cs`, pure parts `HarmonyRules`,
+`HarmonyPlacer`, `HarmonyGeometry`; unit tests `HarmonyTests`). The rules come from the feng shui and Bagua tradition of arranging
+rooms, used as a design tradition (sightlines, a clear path, a balance of materials), not as a claim about health or luck.
+Generated and approved interiors are furnished as before (their plan JSON and the door baseline are unchanged).
+
+- **Placement:** for each main piece every position and turn in the room polygon is tried; those that break a hard rule (`Free`,
+  clearance, the walk door to door and to the main piece, a window sill, stairs and holes) are dropped, the best by score wins; a
+  small room takes the best compromise. Deterministic (seeded by the building key).
+- **Rules table** (`HarmonyRules.Table`, id and reason each; main rules warn): bed.head-wall, bed.no-window, bed.sees-door,
+  bed.not-in-door-line, bed.no-toilet-wall, bed.pair, bed.no-mirror; desk.back-wall, desk.sees-door, desk.not-in-door-line;
+  sofa.back-wall, sofa.sees-door, sofa.focus, sofa.coffee, sofa.rug; dining.centred, dining.pairs; kitchen.stove-gap,
+  stove-opposite, stove-window, cook-door; bath.toilet-axis, toilet-hidden; mirror.side-wall; chi.path, chi.soften; corner.plant;
+  clutter.cap; decor.wall-clear; bagua.* (3x3 grid from the main door: wealth far left, relationships far right, knowledge near
+  left, career near centre, fame far centre, open centre); elements.five (three of wood, fire, earth, metal, water).
+- **Decor** (`FurnitureType` 400-413, `FurniturePlan.Look` = palette + shape, `InteriorMeshBuilder.Decor.cs`): painting (7 motifs),
+  curtains, floor and table lamps (emissive, no light), vase, candles, clock, wall shelf, bowl, aquarium, cushions, big plant
+  (3 shapes), round and runner rugs, and the room rug in the room palette. No collision, not lootable, built once; all in the model
+  viewer under Furniture > Decor.
+- **Hash:** a custom plan's `House` is `layout.Hash() + ".f" + HouseLayouts.FurnishingRules`; bump the constant when rules change
+  so stored plans go stale. `HouseLayouts.PlanHash` / `RulesOf` read it.
+- **Check:** `--houselayoutcheck <file>` prints `feng shui:` lines per room, a WARNING for a broken main rule, and the decor triangles.

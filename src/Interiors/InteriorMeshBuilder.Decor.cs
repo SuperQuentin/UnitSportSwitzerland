@@ -26,7 +26,7 @@ public static class DecorLook
 
     public static int PaletteOf(int look) => look & 15;
     public static int ShapeOf(int look) => (look >> 4) & 15;
-    public static int Make(int palette, int shape) => (palette & 15) | ((shape & 15) << 4);
+    public static int Make(int palette, int shape) => (palette & 15) | ((shape & 15) << 4) | 0x100;   // never 0: 0 is a plain piece
 
     /// <summary>The element a decor piece stands for in the tradition: a plant wood, a lamp or candles fire, a vase earth, a clock metal, water a tank or a blue picture.</summary>
     public static HElement ElementOf(FurnitureType t, int look) => t switch

@@ -66,6 +66,12 @@ Write `test_output/building/<egid>.json`:
    `WARNING` line: the drawn front door not on the real door's wall, the entry in another room than the drawn one,
    a room that came out bare. Fix the layout (move the door, the rooms, enlarge a room) and rerun; a warning left
    standing is told to the user in step 4 with its reason.
+   The same run prints one `feng shui: <Room> 8/9, broken: ...` line per room (information) and a WARNING when a bed,
+   desk, sofa or stove rule is broken. Furnishing is automatic by those rules, so leave the walls free: a bedroom needs a
+   solid stretch of wall as long as its bed for the headboard and a door not in the middle of every wall (the bed should
+   see the door without standing in its line); a living room needs a free wall for the sofa and one opposite for the TV;
+   do not put a window or door on every wall of a small room, and keep a toilet off the wall facing its door. Details:
+   `docs/notes/tools/custom-interiors.md`.
 
 ## 4. Show it and hand over
 
