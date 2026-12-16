@@ -40,6 +40,12 @@ earth leaves (`LeafStand`, the leaf's own profile, because the stand-in road til
   only the unlit lens in the world (`Placed`).
 - The colour is `StreetLights.Led`, 4000 K neutral white, for the lens and the pool (`StreetLights.Lamp(piece)`).
   Ontario's municipal standard is 4000 K; sources in `tools/ontario-street-sources`.
+- A cobra on a **local street** gets the narrow pool (`StreetLight.Narrow`: 0.65 of the radius, 0.55 of the brightness,
+  the squared falloff), so a residential street keeps dark gaps between its lamps; an **arterial**'s light it all. The
+  street is the car road nearest the pole's foot within 20 m, arterial by RoadGen's own placement rule (`TileRewriter.IsArterial`:
+  a major road or wider than 11 m; `OntarioFurniture.Arterial`). The first cut lit every Wonderland side street as a
+  row of 20 m white blobs from above.
+- The viewer shows each cobra on its pole (`OntarioFurniture.PlacedNode`, the unlit lens left out).
 - The plan still runs on Ontario tiles for its street trees and the clutter's kerb slots; only its lamps are dropped.
 
 ## Sources
