@@ -258,7 +258,7 @@ vec3 town_dress(vec3 col, int dress, vec2 q, vec2 lo, vec2 hi, float cell_y, flo
         float y_m, bool windowed, bool opening, float px, float legible) {
     // a moulding a shade lighter than its wall; on a pale wall (where lighter clips to white) a shade darker
     float lum = max(col.r, max(col.g, col.b));
-    vec3 raised = mix(col * 1.15 + 0.06, col * 0.88, smoothstep(0.62, 0.82, lum));
+    vec3 raised = mix(col * 1.15 + 0.06, col * 0.8, smoothstep(0.62, 0.82, lum));
     float k = legible;
     if (dress == 3) {
         // the quoins: long and short stones in turn up each end of the run, a sunk joint round each
@@ -295,7 +295,7 @@ vec3 town_dress(vec3 col, int dress, vec2 q, vec2 lo, vec2 hi, float cell_y, flo
             // its outer arris a fine shadow line; the head's underside over the opening lighter, its top darker
             float dx = min(abs(q.x - (lo.x - w)), abs(q.x - (hi.x + w)));
             float dy = (key ? hi.y + head + 0.07 : hi.y + head) - q.y;
-            float line = min(key ? 1.0 : dx, dy) < 0.022 ? 0.8 : 1.0;
+            float line = min(key ? 1.0 : dx, dy) < 0.022 ? 0.72 : 1.0;
             col = mix(col, raised * line * (key ? 1.04 : 1.0), k * fine_detail(0.05, px));
         }
     }
