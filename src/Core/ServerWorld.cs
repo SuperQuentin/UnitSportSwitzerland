@@ -65,8 +65,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
     public override async void _Ready()
     {
         if (ServerStats.Requested) AddChild(new ServerStats { Name = "ServerStats" });
-        // --frame from the command line alone: a server never reads the machine's settings file (a client's choice)
-        if (Enum.TryParse<WorldFrame>(CmdArgs.Value("--frame"), true, out var frame)) GameSettings.Current.Frame = frame;
+        // --frame, --time ... came from the command line alone (GameSettings.LoadServer, #2478): a server never reads the
+        // machine's settings file (a client's choice)
         // --test-world (#999, a game hosted from the menu on a test world): its tiles, course and saves
         if ((WorldChoice.Active = WorldChoice.FromArgs()) is { } testWorld)
         {

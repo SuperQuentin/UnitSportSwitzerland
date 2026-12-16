@@ -755,6 +755,22 @@ public sealed class GameSettings
     }
 
     /// <summary>
+    /// A dedicated server's settings (#2478): the code defaults and this run's command line (<c>--time</c>, <c>--traffic</c>,
+    /// <c>--frame</c> ...), never the machine's <c>settings.json</c> (a player's choices, not the server's) nor the test profile
+    /// (its rendering knobs mean nothing headless, and its zero walkers would change what a server's traffic runs).
+    /// Before it, a server never read its command line: <c>--time 12</c> started the clock at 10:00, 24 min a day.
+    /// </summary>
+    public static void LoadServer()
+    {
+        var server = new GameSettings();
+        server.Clamp();
+        server.ApplyCommandLine(CmdArgs.All);
+        Current = server;
+        GD.Print($"[settings] server: from the command line only, start {server.StartHour.ToString("0.##", CultureInfo.InvariantCulture)} h, "
+            + $"{server.DayLengthMinutes.ToString("0.#", CultureInfo.InvariantCulture)} min a day, frame={server.Frame}, traffic={server.TrafficCars}");
+    }
+
+    /// <summary>
     /// A test run (#1411): its user:// holds test_window.cfg (tools/lib/guard.sh), so it never reads or
     /// writes settings.json and plays on <see cref="TestProfile"/>, the same on every machine.
     /// </summary>

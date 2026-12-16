@@ -677,6 +677,10 @@ src/World/TimeCommand    net    tools/clocknetcheck.sh
 src/World/ClockNetProbe  net    tools/clocknetcheck.sh
 src/Net/ClockSync        net    tools/clocknetcheck.sh
 src/Net/ChatManager      net    tools/clocknetcheck.sh
+# #2478: a dedicated server takes --time (and every GameSettings flag) from its command line
+src/Core/GameSettings    net    tools/servertimecheck.sh
+src/Core/Main.cs         net    tools/servertimecheck.sh
+src/World/WorldClock     net    tools/servertimecheck.sh
 src/World/LocalHours       net    tools/localtimenetcheck.sh
 src/World/LocalTimeNetProbe net   tools/localtimenetcheck.sh
 src/World/TimeCommand      net    tools/localtimenetcheck.sh
