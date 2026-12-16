@@ -216,10 +216,10 @@ public static class LondonScript
         [
             // Adelaide at Kipps from across the junction: the T has no west leg, so the camera stands on Adelaide's west
             // sidewalk, 3 m up and clear of the signal poles, looking east into the mouth of Kipps Lane (the T's east leg)
-            // on a long lens (12°): at 30° the waiting car was a 60 px figure beyond Adelaide's lanes; the cross traffic passes
+            // on a long lens (100 mm, 14° high): at 30 mm the waiting car was a 60 px figure beyond Adelaide's lanes; the cross traffic passes
             // big in the foreground, the turning car leaves by the frame's left
-            new(0, Kipps.Ahead(GridW, 15).Ahead(GridS, 6).Up(3f), Kipps.Ahead(GridE, 13.7f).Ahead(GridN, 2.8f).Up(1f), 12),
-            new(3.9, Kipps.Ahead(GridW, 15).Ahead(GridS, 4).Up(3f), Kipps.Ahead(GridE, 13.7f).Ahead(GridN, 4.8f).Up(1f), 12),
+            new(0, Kipps.Ahead(GridW, 15).Ahead(GridS, 6).Up(3f), Kipps.Ahead(GridE, 13.7f).Ahead(GridN, 2.8f).Up(1f), 100),
+            new(3.9, Kipps.Ahead(GridW, 15).Ahead(GridS, 4).Up(3f), Kipps.Ahead(GridE, 13.7f).Ahead(GridN, 4.8f).Up(1f), 100),
         ]) with
         {
             Supers = [new(0.3, 3.3, "RIGHT ON RED")],
@@ -238,11 +238,11 @@ public static class LondonScript
         Make(9, "All-way stop", 19, 2, 12.5,
         [
             // Waterloo at Grosvenor, Old North (OSM: highway=stop, stop=all on the node; crosswalks 10 m out on every leg).
-            // From the west sidewalk of the south leg on a long lens (20°), aimed from the stills (the sign stood 28° right of
-            // the old aim at 36°): the northbound STOP + ALL-WAY sign a third in from the frame's right, the car at its line
+            // From the west sidewalk of the south leg on a long lens (68 mm, 20° high), aimed from the stills (the sign stood
+            // 28° right of the old aim at 36 mm): the northbound STOP + ALL-WAY sign a third in from the frame's right, the car at its line
             // left of it
-            new(0, OldNorth.Ahead(GridS, 28).Ahead(GridW, 6).Up(1.6f), OldNorth.Ahead(GridS, 2.7f).Ahead(GridE, 10.1f).Up(2f), 20),
-            new(3.9, OldNorth.Ahead(GridS, 26).Ahead(GridW, 6).Up(1.6f), OldNorth.Ahead(GridS, 0.7f).Ahead(GridE, 10.1f).Up(2f), 20),
+            new(0, OldNorth.Ahead(GridS, 28).Ahead(GridW, 6).Up(1.6f), OldNorth.Ahead(GridS, 2.7f).Ahead(GridE, 10.1f).Up(2f), 68),
+            new(3.9, OldNorth.Ahead(GridS, 26).Ahead(GridW, 6).Up(1.6f), OldNorth.Ahead(GridS, 0.7f).Ahead(GridE, 10.1f).Up(2f), 68),
         ]) with
         {
             Supers = [new(0.3, 3.3, "ALL-WAY STOP · OLD NORTH · 12:30")],
