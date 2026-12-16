@@ -14,10 +14,13 @@ namespace UnitSport.Core;
 /// Never in free play: a fast flight that slows down would freeze at a random moment, a VR headset with it.</item>
 /// <item>A server: whenever loading goes quiet while no client is connected (its start, or an empty server). With
 /// players on it, a pause stalls every client and they rubber-band.</item>
+/// <item>A test run (<see cref="GameSettings.TestRun"/>): whenever loading goes quiet, as nobody watches it. A London
+/// client's world is ready 6 s in, its leaves load 100 s more: that garbage is what kills test runs at the RAM floor.</item>
 /// </list>
 /// Each needs at least <see cref="BurstBytes"/> allocated since the last one. On in every build (the GC options of the
-/// game's runtimeconfig reach only exports); <c>--gcquiet off</c> turns it off, <c>--gcquiet quiet</c> measures the
-/// old trigger (any burst that goes quiet, anywhere), <c>--gcquiet compact</c> a plain compacting collection.
+/// game's runtimeconfig reach only exports); <c>--gcquiet off</c> turns it off, <c>--gcquiet quiet</c> takes the test
+/// runs' rule anywhere, <c>--gcquiet play</c> the players' rules in a test run, <c>--gcquiet compact</c> a plain
+/// compacting collection.
 /// docs/notes/core/alloc-profiling.md.
 /// </summary>
 public partial class HeapKeeper : Node
@@ -25,8 +28,8 @@ public partial class HeapKeeper : Node
     private static readonly string? Mode = CmdArgs.Value("--gcquiet", notFlag: true);
     public static bool Requested => Mode != "off";
 
-    /// <summary><c>--gcquiet quiet</c>: compact after any burst that goes quiet, client or server, players or not (measuring only).</summary>
-    private static readonly bool AnyQuiet = Mode == "quiet";
+    /// <summary>Compact after any burst that goes quiet, client or server, players or not: test runs, or <c>--gcquiet quiet</c>.</summary>
+    private static readonly bool AnyQuiet = Mode == "quiet" || (Mode != "play" && GameSettings.TestRun);
 
     /// <summary>
     /// <c>--gcquiet compact</c>: a forced compacting collection, which shrinks the heap but keeps its memory committed
