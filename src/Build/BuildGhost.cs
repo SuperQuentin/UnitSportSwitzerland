@@ -294,14 +294,17 @@ void fragment() {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         float half = (Radius + 0.5f) * S;
-        // a dark band under a light line, so it reads on snow and on grass
-        foreach (var (w, y, col) in new[] { (0.17f, 0f, new Color(0.05f, 0.07f, 0.12f, 0.34f)), (0.045f, 0.004f, new Color(1f, 1f, 1f, 0.30f)) })
-            for (int k = -Radius; k <= Radius + 1; k++)
-            {
-                float c = (k - 0.5f) * S;
-                Quad(st, c - w / 2, c + w / 2, -half, half, y, col);   // along Z
-                Quad(st, -half, half, c - w / 2, c + w / 2, y, col);   // along X
-            }
+        // a dark band under a light line, so it reads on snow and on grass; each of the four layers (band along Z,
+        // band along X, line along Z, line along X) 1.2 cm above the last, so nothing is coplanar (z-fight, crossings)
+        float y = 0f;
+        foreach (var (w, col) in new[] { (0.17f, new Color(0.05f, 0.07f, 0.12f, 0.34f)), (0.045f, new Color(1f, 1f, 1f, 0.30f)) })
+            for (int axis = 0; axis < 2; axis++, y += 0.012f)
+                for (int k = -Radius; k <= Radius + 1; k++)
+                {
+                    float c = (k - 0.5f) * S;
+                    if (axis == 0) Quad(st, c - w / 2, c + w / 2, -half, half, y, col);   // along Z
+                    else Quad(st, -half, half, c - w / 2, c + w / 2, y, col);   // along X
+                }
         return st.Commit();
     }
 
@@ -319,7 +322,7 @@ void fragment() {
             if (both) Tri(st, new Vector3(-0.5f - grow * 1.6f, y, -neck), new Vector3(0.5f + grow * 1.6f, y, -neck), new Vector3(0, y, -tip - grow * 2f), c);
         }
         Shape(0.05f, 0f, new Color(0.04f, 0.06f, 0.10f, 0.85f));
-        Shape(0f, 0.004f, new Color(1f, 1f, 1f, 0.95f));
+        Shape(0f, 0.012f, new Color(1f, 1f, 1f, 0.95f));
         return st.Commit();
     }
 
