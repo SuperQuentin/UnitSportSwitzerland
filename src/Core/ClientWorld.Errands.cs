@@ -33,5 +33,6 @@ public partial class ClientWorld
         if (WorldEventCheck.Requested) AddChild(new WorldEventCheck(items, () => LocalPlayer));
         if (ErrandCheck.Requested) AddChild(new ErrandCheck(items, () => LocalPlayer));
         if (ErrandNetProbe.Role != null) AddChild(new ErrandNetProbe(items));
+        if (ReliefNetProbe.Role != null) AddChild(new ReliefNetProbe(items));
     }
 }
