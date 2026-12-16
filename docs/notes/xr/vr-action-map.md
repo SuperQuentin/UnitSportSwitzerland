@@ -99,7 +99,9 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | quick_menu (#840) | hold F2 / hold Back | ok: wrist menu Activities + Invites entries; a ring opened by Back is aimed by the right hand | a hold of Menu longer than the inventory's pulse |
 | invite_decline (#840) | Shift+F2 / — | ok: wrist menu › Invites › Decline (laser), or Menu tap › Activities | keep |
 | quick_wheel | X / D-pad ← | ok: hold a grip at the left hip, aim with the right hand, let go to pick (#489) | keep |
-| build_turn, next piece | R, aim+wheel / D-pad ↑, LB+D-pad → | gap | **twist the hand** while aiming; R stick ←/→ steps the piece |
+| build_turn (#2414) | R / a tap of D-pad ↑ (turns on release) | ok: a tap of R stick ↑ (`XrPad` sends D-pad ↑; not verified in a headset) | **twist the hand** while aiming |
+| build wheel (#2414): pick the hammer's piece and material | hold B / hold D-pad ↑, mouse / R stick aims, wheel Q E / D-pad ← → | ok: hold R stick ↑ with the hammer in hand, aim with the right hand, change the material with the L stick ←/→, let go to pick (the emote wheel's way; not verified in a headset) | keep |
+| next piece | aim+wheel / LB+D-pad → | gap (the wheel above picks it) | R stick ←/→ steps the piece |
 | fishing rod: cast, strike, reel, wind in (#493) | hold LMB + let go, LMB, hold LMB, RMB / the same on RB, LB | ok: R trigger (hold, let go: cast; press: strike; hold: reel), L trigger winds in | gap: **flick the rod hand** to cast (release speed = distance), **crank the reel** with the left hand (R1, R4) |
 | bird_journal: the Journal (#1223: Quests, Birds, Fish and the Adventure plans' tabs; was the bird journal, #493) | J / quick menu › Journal, LB / RB tabs | ok: wrist menu › Journal, phone › Journal; tabs and buttons by pointer | keep |
 | quest: track / start / abandon (#1223) | buttons in the Journal / A on the button | ok: laser + trigger on the button | keep |

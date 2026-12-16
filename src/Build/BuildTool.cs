@@ -33,6 +33,8 @@ public partial class BuildTool : Node
     private MeshInstance3D _ghost = null!;
     private StandardMaterial3D _material = null!;
     private Label _hint = null!;
+    private BuildWheel _wheel = null!;
+    private (bool Aiming, bool Valid, bool Ghost, string Reason, int Kind, BuildMaterial Mat, InputDevice Device)? _hintFor;
     private int _kind;
     private BuildMaterial _mat = BuildMaterial.Wood;
     private int _turn;
@@ -44,6 +46,10 @@ public partial class BuildTool : Node
 
     public PieceKind Kind => BuildGrid.Kinds[_kind];
     public BuildMaterial Material => _mat;
+    /// <summary>Quarter turns the piece has been given (for probes).</summary>
+    public int Turned => _turn;
+    /// <summary>The build wheel (#2414): hold the emote wheel's action with the hammer in hand.</summary>
+    public BuildWheel Wheel => _wheel;
     /// <summary>The last aim shown (for probes).</summary>
     public BuildAim Last { get; private set; }
     /// <summary>Probes: show the ghost even with the pointer free (headless has no captured mouse).</summary>
@@ -72,6 +78,8 @@ public partial class BuildTool : Node
         _hint.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.9f));
         _hint.AddThemeConstantOverride("outline_size", 5);
         layer.AddChild(_hint);
+        _wheel = new BuildWheel(this, _items) { Name = "BuildWheel" };
+        AddChild(_wheel);
     }
 
     // ---- selection ------------------------------------------------------------------------------
@@ -89,6 +97,13 @@ public partial class BuildTool : Node
     }
 
     public void Turn() => _turn = (_turn + 1) & 3;
+
+    /// <summary>The build wheel's pick (#2414): the piece and material, the turn kept.</summary>
+    public void Pick(PieceKind kind, BuildMaterial material)
+    {
+        _kind = Array.IndexOf(BuildGrid.Kinds, kind);
+        _mat = material;
+    }
 
     /// <summary>For probes: picks a piece and material outright.</summary>
     public void Select(PieceKind kind, BuildMaterial material, int turn = 0)
@@ -277,16 +292,15 @@ public partial class BuildTool : Node
         {
             _ghost.Visible = false;
             _hint.Visible = false;
+            _hintFor = null;
             Last = default;
             return;
         }
         var aim = Aim(player, pickUp: false);
         Last = aim;
-        string what = $"{BuildGrid.Name(Kind)} · {BuildGrid.Spec(_mat).Name}";
         if (aim.World == default)
         {
             _ghost.Visible = false;
-            _hint.Text = $"{what}\n{aim.Reason}";
         }
         else
         {
@@ -294,12 +308,27 @@ public partial class BuildTool : Node
             _ghost.GlobalTransform = aim.World;
             _ghost.Visible = true;
             _material.AlbedoColor = aim.Valid ? new Color(0.3f, 1f, 0.4f, 0.35f) : new Color(1f, 0.25f, 0.2f, 0.35f);
-            _hint.Text = aiming
-                ? $"{what}\n" + InputHints.Format(PieceKey + ": piece · {build_turn}: material · {use_item}: take back your piece")
-                : aim.Valid ? $"{what} — {CostText()}\n" + InputHints.Format("{use_item}: build · {build_turn}: turn · {aim_item} + " + PieceKey + ": piece")
-                : $"{what}\n{aim.Reason}";
+        }
+        // the line is built again only when one of its inputs changed, not every frame
+        var key = (aiming, aim.Valid, aim.World != default, aim.Reason, _kind, _mat, PlayerInput.HintDevice);
+        if (_hintFor != key)
+        {
+            _hintFor = key;
+            _hint.Text = HintText(aim, aiming);
         }
         _hint.Visible = _hint.Text.Length > 0;
+    }
+
+    /// <summary>The centre line: the piece, what it costs or why not, and the keys (the build wheel is the way to pick).</summary>
+    private string HintText(BuildAim aim, bool aiming)
+    {
+        string what = $"{BuildGrid.Name(Kind)} · {BuildGrid.Spec(_mat).Name}";
+        if (aim.World == default) return $"{what}\n{aim.Reason}";
+        string wheel = InputHints.Pad ? "hold {emote_wheel}: wheel" : "{emote_wheel}: wheel";
+        return aiming
+            ? $"{what}\n" + InputHints.Format(PieceKey + ": piece · {build_turn}: material · {use_item}: take back your piece")
+            : aim.Valid ? $"{what} — {CostText()}\n" + InputHints.Format("{use_item}: build · {build_turn}: turn · " + wheel)
+            : $"{what}\n{aim.Reason}";
     }
 
     // ---- using it -------------------------------------------------------------------------------

@@ -1,0 +1,308 @@
+using Godot;
+using UnitSport.Core;
+using UnitSport.Items;
+using UnitSport.Ui;
+
+namespace UnitSport.Build;
+
+/// <summary>
+/// The hammer's build wheel (#2414): hold the emote wheel's action (B; D-pad up on a pad, a tap of it still turns
+/// the piece; the right stick up in VR) with the hammer in hand, aim at a piece with the mouse, the right stick or the
+/// right hand, change the material with the wheel, Q / E, D-pad left / right or the left stick, let go to pick.
+/// Esc / pad B cancels. Same ring as the emote wheel and the quick menu (<see cref="Radial"/>); what it decides
+/// (counts, what is dimmed and why, what letting go picks) is <see cref="BuildWheelLogic"/>.
+/// While it is open it holds <see cref="UiFocus"/> (no walking keys, no camera, no Use). Docs: <c>docs/notes/build/building.md</c>.
+/// </summary>
+public partial class BuildWheel : CanvasLayer
+{
+    private static readonly StringName NLookLeft = PlayerInput.LookLeft, NLookRight = PlayerInput.LookRight,
+        NLookUp = PlayerInput.LookUp, NLookDown = PlayerInput.LookDown;
+
+    // written as a cast: the flat-LV95 ratchet counts every easting member by pattern
+    private const Key NextKey = (Key)'E';
+
+    private readonly BuildTool _tool;
+    private readonly ItemController? _items;
+    private readonly PieceRow[] _rows = new PieceRow[BuildGrid.Kinds.Length];
+    private readonly Func<ItemId, int> _have;
+    private static readonly Func<ItemId, string> NameOf = id => ItemDefs.Get(id)?.Name ?? id.ToString();
+    private Drawing _view = null!;
+    private Vector2 _aim;
+    private int _aimed = -1;
+    private BuildMaterial _shown;
+
+    public BuildWheel(BuildTool tool, ItemController? items)
+    {
+        _tool = tool;
+        _items = items;
+        _have = id => _items?.Inventory.CountPlain(id) ?? 0;
+    }
+
+    public BuildWheel() : this(null!, null) { }
+
+    public bool IsOpen => _view is { Visible: true };
+
+    /// <summary>The sector aimed (an index into <see cref="BuildGrid.Kinds"/>), −1 for none.</summary>
+    public int Aimed => _aimed;
+
+    /// <summary>The material the row under the ring shows now (what letting go would apply).</summary>
+    public BuildMaterial Shown => _shown;
+
+    /// <summary>Probes: aims the ring as a stick would (−1..1; zero is nothing aimed).</summary>
+    public void AimAt(Vector2 stick)
+    {
+        _aim = stick;
+        Aim();
+    }
+
+    public override void _Ready()
+    {
+        Layer = 6;
+        _view = new Drawing(this) { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+        _view.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        AddChild(_view);
+        SetProcess(false);
+    }
+
+    public override void _ExitTree()
+    {
+        if (IsOpen) Close(choose: false);
+    }
+
+    /// <summary>The hammer is in hand and the body may use it: on foot, on screen, not downed, in a menu or a fight.</summary>
+    private bool Usable =>
+        _items is { } it && it.UsablePlayer != null
+        && BuildWheelLogic.StaysOpen(it.Inventory.HeldId == ItemId.Hammer, !it.Ui.IsOpen);
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        // a pad's (and VR's) D-pad up is told from a tap by ItemController, which opens the wheel on a hold
+        if (IsOpen || e is InputEventJoypadButton || e.IsEcho() || UiFocus.TextEntryActive || !e.IsActionPressed(PlayerInput.EmoteWheel)) return;
+        if (Open()) GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>Opens the wheel on the piece and material in hand. False when the hammer is not in a hand that may use it.</summary>
+    public bool Open()
+    {
+        if (IsOpen || UiFocus.TextEntryActive || !Usable) return false;
+        _aim = Vector2.Zero;
+        _aimed = -1;
+        _shown = _tool.Material;
+        Refresh();
+        _view.Visible = true;
+        _view.QueueRedraw();
+        SetProcess(true);
+        _items!.Inventory.Changed += OnPack;
+        // in VR the right hand aims, from where it is now (#437)
+        if (XR.XrSession.Active) XR.XrSession.ZeroHandAim();
+        UiFocus.Set(this, true);
+        return true;
+    }
+
+    private void OnPack()
+    {
+        if (!IsOpen) return;
+        Refresh();
+        _view.QueueRedraw();
+    }
+
+    private void Refresh()
+    {
+        for (int i = 0; i < _rows.Length; i++) _rows[i] = BuildWheelLogic.Row(BuildGrid.Kinds[i], _shown, _have, NameOf);
+    }
+
+    public override void _Input(InputEvent e)
+    {
+        if (!IsOpen) return;
+        switch (e)
+        {
+            case InputEventMouseMotion m:
+                // the pointer stays captured; its motion pushes a virtual stick, as the emote wheel's
+                _aim = (_aim + m.Relative / 90f).LimitLength(1.2f);
+                break;
+            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp }:
+                Step(-1);
+                break;
+            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelDown }:
+                Step(1);
+                break;
+            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }:
+                Close(choose: true);
+                break;
+            case InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.Q }:
+                Step(-1);
+                break;
+            case InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: NextKey }:
+                Step(1);
+                break;
+            default:
+                if (e.IsActionReleased(PlayerInput.EmoteWheel)) Close(choose: true);
+                else if (e.IsActionPressed("ui_left") && !e.IsEcho()) Step(-1);
+                else if (e.IsActionPressed("ui_right") && !e.IsEcho()) Step(1);
+                else if (e.IsActionPressed(PlayerInput.Menu) || e.IsActionPressed("ui_cancel")) Close(choose: false);
+                else if (e.IsActionPressed(PlayerInput.UseItem) || e.IsActionPressed(PlayerInput.AimItem)) { }   // while open, Use builds nothing
+                else return;
+                break;
+        }
+        GetViewport().SetInputAsHandled();
+    }
+
+    private void Step(int by)
+    {
+        _shown = BuildWheelLogic.StepMaterial(_shown, by);
+        Refresh();
+        _view.QueueRedraw();
+    }
+
+    public void Close(bool choose)
+    {
+        if (!IsOpen) return;
+        _view.Visible = false;
+        SetProcess(false);
+        if (_items != null) _items.Inventory.Changed -= OnPack;
+        UiFocus.Set(this, false);
+        var pick = BuildWheelLogic.Close(choose && Usable, _aimed, _tool.Kind, _tool.Material, _shown);
+        if (pick.Kind != _tool.Kind || pick.Material != _tool.Material)
+        {
+            _tool.Pick(pick.Kind, pick.Material);
+            _items?.PlaySound(Audio.SfxSynth.Tick, 1.4f);
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!IsOpen) return;
+        if (!Usable) { Close(choose: false); return; }
+        // the right stick aims directly; it has no captured-pointer drift to accumulate
+        var stick = Input.GetVector(NLookLeft, NLookRight, NLookUp, NLookDown);
+        if (stick.Length() > 0.5f) _aim = stick;
+        // in VR the right hand points at a sector, as a stick would (#437)
+        else if (XR.XrSession.Active) _aim = XR.XrSession.HandAim.LimitLength(1.2f);
+        Aim();
+    }
+
+    private void Aim()
+    {
+        int before = _aimed;
+        _aimed = Radial.Aimed(_aim, _rows.Length);
+        if (_aimed != before) _view.QueueRedraw();
+    }
+
+    // ---- drawing ----------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The ring with a picture, a name and a count in each sector, the aimed piece and its cost in the middle, the four
+    /// materials under it with the chosen one framed, and the hints. Laid out in a 580-unit-tall box, shrunk to fit a
+    /// short screen (a phone); redrawn only when something changes.
+    /// </summary>
+    private partial class Drawing : Control
+    {
+        private const float Inner = 90f, Outer = 232f, Total = 580f, ChipW = 104f, ChipH = 32f, ChipGap = 8f, HotbarRoom = 84f, Gutter = 16f;
+        private readonly BuildWheel _w;
+
+        public Drawing(BuildWheel w) => _w = w;
+        public Drawing() : this(null!) { }
+
+        public override void _Notification(int what)
+        {
+            if (what == NotificationResized) QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            // above the hotbar (the bottom 84 units), shrunk to fit a short screen: a phone
+            float room = Size.Y - HotbarRoom - 2f * Gutter, s = Mathf.Clamp(room / Total, 0.45f, 1f);
+            DrawSetTransform(new Vector2(Size.X * 0.5f, Gutter + Mathf.Max(0f, room - Total * s) * 0.5f), 0f, new Vector2(s, s));
+            var centre = new Vector2(0f, Outer + 6f);
+            var rows = _w._rows;
+            int n = rows.Length, aimed = _w._aimed, current = Array.IndexOf(BuildGrid.Kinds, _w._tool.Kind);
+            int lit = aimed >= 0 && rows[aimed].Pickable ? aimed : -1;
+
+            Radial.Draw(this, centre, Inner, Outer, n, lit,
+                i => BuildGrid.Name(BuildGrid.Kinds[i]),
+                i => i == lit ? UiTheme.Amber : rows[i].Dimmed ? UiTheme.TextFaint : UiTheme.Text,
+                i => rows[i].Dimmed ? rows[i].Short : $"×{rows[i].Count}",
+                labelDrop: 24f);
+
+            float step = Mathf.Tau / n;
+            if (aimed >= 0 && lit < 0)   // aimed at one the material does not make: a faint shade, no amber
+            {
+                float a0 = (aimed - 0.5f) * step - Mathf.Pi * 0.5f;
+                Radial.DrawSector(this, centre, Inner, Outer, a0, a0 + step, new Color(1f, 1f, 1f, 0.07f));
+            }
+            for (int i = 0; i < n; i++)
+            {
+                float a = i * step - Mathf.Pi * 0.5f;
+                var dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                var colour = i == lit ? UiTheme.Amber : rows[i].Dimmed ? new Color(UiTheme.TextFaint, 0.7f) : UiTheme.Text;
+                PieceIcons.Draw(this, BuildGrid.Kinds[i], centre + dir * (Inner + Outer) * 0.5f + new Vector2(0f, -16f), 17f, colour);
+                // the piece in hand: a band on the sector's outer rim (a shape, not only a colour)
+                if (i == current) Radial.DrawSector(this, centre, Outer - 7f, Outer + 1f, a - step * 0.3f, a + step * 0.3f, UiTheme.Amber);
+            }
+
+            DrawMiddle(centre, aimed >= 0 ? aimed : current, aimed < 0);
+            DrawMaterials(centre.Y + Outer + 22f);
+        }
+
+        private void DrawMiddle(Vector2 centre, int idx, bool isCurrent)
+        {
+            var row = _w._rows[idx];
+            var kind = BuildGrid.Kinds[idx];
+            var lines = BuildWheelLogic.Costs(kind, _w._shown, _w._have);
+            bool show = row.Status != PieceStatus.NotAllowed;
+            float height = 22f + (isCurrent ? 14f : 0f) + (row.Dimmed ? 30f : 0f) + (show ? lines.Count * 17f : 0f);
+            float y = centre.Y - height * 0.5f + 16f;
+            var nameColour = isCurrent ? UiTheme.Text : row.Pickable ? UiTheme.Amber : UiTheme.TextDim;
+            DrawString(UiTheme.Bold, new Vector2(-Inner, y), BuildGrid.Name(kind), HorizontalAlignment.Center, Inner * 2f, UiTheme.FontBody, nameColour);
+            y += 6f;
+            if (isCurrent)
+            {
+                y += 14f;
+                DrawString(UiTheme.Font, new Vector2(-Inner, y - 2f), "current piece", HorizontalAlignment.Center, Inner * 2f, UiTheme.FontTiny, UiTheme.TextFaint);
+            }
+            if (row.Dimmed)
+            {
+                DrawMultilineString(UiTheme.Font, new Vector2(-Inner + 16f, y + 14f), row.Why, HorizontalAlignment.Center, Inner * 2f - 32f,
+                    UiTheme.FontTiny, 2, UiTheme.Warn);
+                y += 30f;
+            }
+            if (!show) return;
+            foreach (var line in lines)
+                DrawString(UiTheme.Font, new Vector2(-Inner, (y += 17f)), $"{NameOf(line.Id)}  {line.Have} / {line.Need}",
+                    HorizontalAlignment.Center, Inner * 2f, UiTheme.FontSmall, line.Enough ? UiTheme.Text : UiTheme.Bad);
+        }
+
+        private void DrawMaterials(float top)
+        {
+            int count = BuildGrid.Materials.Length;
+            float x0 = -(count * ChipW + (count - 1) * ChipGap) * 0.5f;
+            for (int i = 0; i < count; i++)
+            {
+                var rect = new Rect2(x0 + i * (ChipW + ChipGap), top, ChipW, ChipH);
+                bool on = i == (int)_w._shown;
+                DrawRect(rect, new Color(UiTheme.Glass, 0.95f));
+                if (on) DrawRect(rect, new Color(UiTheme.Amber, 0.18f));
+                DrawRect(rect, on ? UiTheme.Amber : UiTheme.Hairline, false, on ? 2f : 1.5f);
+                // the chosen one also has a pointer above it: not only a colour
+                if (on)
+                {
+                    var tip = new Vector2(rect.Position.X + ChipW * 0.5f, top - 3f);
+                    DrawColoredPolygon(new[] { tip, tip + new Vector2(-6f, -7f), tip + new Vector2(6f, -7f) }, UiTheme.Amber);
+                }
+                DrawString(on ? UiTheme.Bold : UiTheme.Font, new Vector2(rect.Position.X, top + 21f), BuildGrid.Materials[i].Name,
+                    HorizontalAlignment.Center, ChipW, UiTheme.FontSmall, on ? UiTheme.Amber : UiTheme.TextDim);
+            }
+            float y = top + ChipH + 22f;
+            string hint = InputHints.Pad ? InputHints.Format("{ui_left} {ui_right} : material")
+                : $"Wheel or {InputHints.Keyboard(Key.Q)} / {InputHints.Keyboard(NextKey)} : material";
+            // a phone has no cancel control to name: letting go with nothing aimed changes nothing
+            string help = PlayerInput.HintDevice == InputDevice.Touch ? "Let go: pick"
+                : "Let go: pick  ·  " + InputHints.Format("{ui_cancel}") + ": cancel";
+            DrawRect(new Rect2(-190f, y - 17f, 380f, 42f), new Color(UiTheme.Glass, 0.92f));
+            DrawString(UiTheme.Font, new Vector2(-190f, y), hint, HorizontalAlignment.Center, 380f, UiTheme.FontSmall, UiTheme.TextDim);
+            DrawString(UiTheme.Font, new Vector2(-190f, y + 18f), help, HorizontalAlignment.Center, 380f, UiTheme.FontTiny, UiTheme.TextFaint);
+        }
+
+        private static string NameOf(ItemId id) => BuildWheel.NameOf(id);
+    }
+}

@@ -2002,3 +2002,11 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] Restart the host once → `tmux ls` has `unitsport-news` again and `/news/index.json` on the site has a new date (deployed Dec 15 2026 with `tools/deploy-linux.sh --news`)
 - [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
 - [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions
+
+## Build wheel ([#2414](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2414))
+
+- [ ] Mouse: hammer in hand, hold B, aim with the mouse: the sector under the pointer lights up, the middle shows its cost; the wheel or Q / E changes the material and the counts follow; let go to pick; a quick tap of B changes nothing; Esc cancels. Does the ring feel fast enough, is the dead zone right, is the text readable over snow and over a dark scene?
+- [ ] Pad: a quick tap of D-pad up turns the piece on release; a hold (about half a second) opens the wheel and does not turn; right stick aims, D-pad or left stick left / right changes the material, B cancels; Aim + D-pad up still changes the material at once. Does the half second feel right, or is a tap ever read as a hold?
+- [ ] VR (Quest): hold the right stick up, aim with the right hand, left stick left / right for the material, let go to pick; a tap of the right stick up turns the piece. Is the ring big and far enough, are the names and counts readable, does anything cover the view?
+- [ ] Touch (phone): the Emotes button with the hammer in hand opens the build wheel (not verified): can a finger aim at the 8 sectors and the 4 materials, and does the ring fit above the thumbs?
+- [ ] A sector that is dimmed says why in words (walls only in sandbags; "Need 3 Stone"), and one the pack cannot pay for can still be picked.
