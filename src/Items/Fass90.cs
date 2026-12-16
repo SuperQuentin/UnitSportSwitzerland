@@ -48,7 +48,7 @@ public static class Fass90
 
     /// <summary>Stock, handguard and grip per colour, tuned to read in Cartoon and PS1 (the photo's olive is duller than the game's).</summary>
     public static readonly string[] Furnitures =
-        { "#5b6640", "#26272b", "#26272b", "#dccb9b", "#8f6a3e", "#f07a1c", "#5ce68c", "#de5cb6", "#eef0f0" };
+        { "#5b6640", "#26272b", "#26272b", "#b59d72", "#8f6a3e", "#f07a1c", "#5ce68c", "#de5cb6", "#eef0f0" };
 
     private static readonly (FassColour Colour, ItemId Normal, ItemId Precision)[] Rows =
     {

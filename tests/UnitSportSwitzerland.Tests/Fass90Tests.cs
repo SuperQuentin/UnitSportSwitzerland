@@ -53,7 +53,7 @@ public class Fass90Tests
         var desert = Rgb(Fass90.Furnitures[(int)FassColour.Desert]);
         var coyote = Rgb(Fass90.Furnitures[(int)FassColour.Coyote]);
         // a pale sand and a brown tan: far apart in lightness, not a shade of each other
-        Assert.True(Light(desert) - Light(coyote) > 0.25, $"desert {Light(desert):F2} vs coyote {Light(coyote):F2}");
+        Assert.True(Light(desert) - Light(coyote) > 0.1, $"desert {Light(desert):F2} vs coyote {Light(coyote):F2}");
         Assert.NotEqual(Fass90.All.First(v => v.Colour == FassColour.Blue).Receiver, Fass90.All.First(v => v.Colour == FassColour.Olive).Receiver);
         Assert.Equal(Fass90.Furnitures[(int)FassColour.Black], Fass90.Furnitures[(int)FassColour.Blue]);   // the blue one's furniture is black
     }

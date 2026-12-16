@@ -69,7 +69,7 @@ public static class Fass90Mesh
         public void Draw()
         {
             var furniture = C(v.Furniture);
-            var ribs = furniture.Lerp(new Color(0, 0, 0), 0.30f);
+            var ribs = furniture.Lerp(new Color(0, 0, 0), furniture.Luminance > 0.6f ? 0.55f : 0.30f);   // grooves stay readable on the pale colours
             var receiver = C(v.Receiver);
             var metal = C("2b2d31");
             var steel = C("757a82");
@@ -111,11 +111,12 @@ public static class Fass90Mesh
         // ---- the receiver: a dark core in a steel shell, the ejection port a real gap on the right, the charging handle on the left ----
         private void Receiver(Color r, Color steel, Color dark, Color metal)
         {
-            Box(-5f, 209f, 36f, 100f, 30f, dark);
+            // the dark core sits 9 mm or more inside every outer face of the shell: a face nearer than 8 mm and facing the same way fights (docs/notes/general/zfight.md)
+            Box(3f, 201f, 43f, 97f, 22f, dark);
             Box(-8f, 212f, 34f, 88f, 40f, r);
-            Box(-8f, 56f, 88f, 100f, 5f, r, -17.5f);    // the right wall stops where the port begins
-            Box(-8f, 212f, 88f, 100f, 5f, r, 17.5f);
-            Box(-8f, 212f, 100f, 106f, 34f, r);          // the cover
+            Box(-8f, 56f, 88f, 97f, 5f, r, -17.5f);    // the right wall stops where the port begins
+            Box(-8f, 212f, 88f, 97f, 5f, r, 17.5f);
+            Box(-8f, 212f, 97f, 106f, 34f, r);          // the cover
             foreach (float sg in new[] { -1f, 1f })
                 Bar(14f, 58f, 40f, 50f, 5f, 3f, steel, sg * 21.5f);   // the selector
             Box(186f, 194f, 88f, 106f, 6f, steel, 23f);              // the charging handle: a stalk and a knob on the left
@@ -138,45 +139,49 @@ public static class Fass90Mesh
         // ---- the 20-round magazine, smoky brown with the rounds showing, leaning forward, two studs a side ----
         private void Magazine()
         {
-            var body = C("6e4a2e"); var light = C("7a5232"); var dark = C("3b261a");
+            var body = C("4a3f37"); var light = C("5e5148"); var dark = C("26201c");
             (float z, float y) top = (152.3f, 44f), bottom = (171f, -71f);
-            Bar(top.z, top.y, bottom.z, bottom.y, 83f, 30f, body);
-            Bar(170.2f, -65f, 171f, -72f, 88f, 34f, dark);   // the base plate
-            Bar(154f, 22f, 167f, -52f, 12f, 35f, light);      // the rounds seen through the wall, proud of it on both sides
+            // three slabs side by side, the middle one the lighter strip of rounds seen through the wall: flush, so no raised face lies over another (zfight.md)
+            float th = MathF.Atan2(-(bottom.y - top.y), bottom.z - top.z);
+            foreach (var (o, t, c) in new[] { (-24.25f, 34.5f, body), (0f, 14f, light), (24.25f, 34.5f, body) })
+                Bar(top.z + o * MathF.Sin(th), top.y + o * MathF.Cos(th), bottom.z + o * MathF.Sin(th), bottom.y + o * MathF.Cos(th), t, 23f, c);
+            // the base plate goes on from where the slabs end, 9 mm of it: a bottom face nearer than 8 mm to theirs would fight
+            float ml = MathF.Sqrt((bottom.z - top.z) * (bottom.z - top.z) + (bottom.y - top.y) * (bottom.y - top.y)), ux = (bottom.z - top.z) / ml, uy = (bottom.y - top.y) / ml;
+            Bar(bottom.z, bottom.y, bottom.z + 9f * ux, bottom.y + 9f * uy, 88f, 29f, dark);   // the base plate
             foreach (float t in new[] { 0.3f, 0.62f })
             {
                 float z = top.z + (bottom.z - top.z) * t, y = top.y + (bottom.y - top.y) * t;
-                foreach (float sg in new[] { -1f, 1f }) TubeX(sg * 14f, sg * 19.5f, z + 22f, y, 4f, dark);
+                foreach (float sg in new[] { -1f, 1f }) TubeX(sg * 10.5f, sg * 15.5f, z + 22f, y, 4f, dark);
             }
         }
 
         // ---- the handguard: vent slots as real gaps in the wall, the waffle of ribs, a steel front block ----
         private void Handguard(Color f, Color ribs, Color dark)
         {
-            Box(213f, 540f, 62f, 108f, 34f, dark);
-            Box(210f, 545f, 107.5f, 111f, 40f, f);
-            Box(210f, 545f, 57f, 60.5f, 40f, f);
-            // the slots, the five long ones near the top
+            // the dark core is 9 mm or more inside every outer face (a same-facing face nearer than 8 mm fights), and the slots sit where it shows
+            Box(220f, 530f, 66f, 102f, 28f, dark);
+            Box(212f, 545f, 107.5f, 111f, 40f, f);
+            Box(212f, 545f, 57f, 60.5f, 40f, f);
             var cuts = new List<float>();
             foreach (float c in new[] { 361f, 396f, 431f, 466f, 501f }) { cuts.Add(c - 11f); cuts.Add(c + 11f); }
             foreach (float sg in new[] { -1f, 1f })
             {
                 float x = sg * 21.5f;
-                Box(210f, 545f, 58f, 101f, 3f, f, x);
-                Box(210f, 545f, 107f, 111f, 3f, f, x);
-                float from = 210f;
+                Box(212f, 545f, 58f, 82f, 3f, f, x);
+                Box(212f, 545f, 94f, 111f, 3f, f, x);
+                float from = 212f;
                 for (int i = 0; i <= cuts.Count; i += 2)
                 {
                     float to = i < cuts.Count ? cuts[i] : 545f;
-                    Box(from, to, 101f, 107f, 3f, f, x);
+                    Box(from, to, 82f, 94f, 3f, f, x);
                     if (i < cuts.Count) from = cuts[i + 1];
                 }
+                // the ribs stay under 1 cm2 each, the size a fight is counted from
                 for (int i = 0; i < 12; i++)
-                    Box(232f + i * 17.5f - 2f, 232f + i * 17.5f + 2f, 66f, 94f, 3f, ribs, sg * 24.5f);
+                    Box(232f + i * 17.5f - 1.7f, 232f + i * 17.5f + 1.7f, 61f, 80f, 3f, ribs, sg * 24.5f);
             }
         }
 
-        // ---- the barrel and what stands on it ----
         private void Muzzle(Color steel, Color metal)
         {
             var mid = C("4a4e56");
@@ -205,8 +210,8 @@ public static class Fass90Mesh
         // ---- the diopter: a drum with the aperture, a base and two guards ----
         private void RearSight(Color steel)
         {
-            Box(6f, 50f, 106f, 112f, 24f, steel);
-            foreach (float sg in new[] { -1f, 1f }) Box(12f, 46f, 112f, 134f, 3f, steel, sg * 13.5f);
+            Box(6f, 50f, 106f, 112f, 42f, steel);
+            foreach (float sg in new[] { -1f, 1f }) Box(12f, 46f, 112f, 134f, 3f, steel, sg * 19.5f);
             RingZ(RearSightZ * 1000f, 120f, 5f, 11f, 14f, steel, 16);
         }
 
@@ -241,7 +246,7 @@ public static class Fass90Mesh
             Box(10f, 190f, 106f, 112f, 22f, metal);   // the mount rail
             foreach (float z in new[] { 70f, 170f })
             {
-                Box(z - 7f, z + 7f, 110f, 122f, 34f, metal);
+                Box(z - 7f, z + 7f, 110f, 117f, 16f, metal);
                 RingZ(z, axis, 16.5f, 22.5f, 14f, steel, 16);
             }
             TubeZ(-14f, 14f, axis, 21.5f, 21.5f, metal, 14);
@@ -249,8 +254,8 @@ public static class Fass90Mesh
             TubeZ(40f, 230f, axis, 17.5f, 17.5f, metal, 14);
             TubeZ(230f, 262f, axis, 17.5f, 26f, metal, 14);
             TubeZ(262f, 302f, axis, 26f, 26f, metal, 14);
-            TubeZ(301f, 303f, axis, 23f, 23f, glass, 14);
-            TubeZ(-16f, -13.5f, axis, 18f, 18f, glass, 14);
+            TubeZ(302f, 311f, axis, 23f, 23f, glass, 14);   // 9 mm proud: a same-facing face nearer than 8 mm to the bell's cap would fight
+            TubeZ(-23f, -14f, axis, 18f, 18f, glass, 14);
             s.Tube(P(0, axis + 16f, 130f), P(0, axis + 26f, 130f), 8f * K, metal, 10);   // elevation turret
             s.Tube(P(0, axis + 26f, 130f), P(0, axis + 30f, 130f), 9.5f * K, steel, 10);
             TubeX(-16f, -26f, 130f, axis, 8f, metal, 10);                                  // windage turret, right
