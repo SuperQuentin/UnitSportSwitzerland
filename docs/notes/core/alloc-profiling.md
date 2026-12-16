@@ -72,8 +72,22 @@ and whatever the last one left stays: the swing is *when* the last gen-2 landed.
 (a background, non-compacting gen-2 every 1 GB allocated, `--gcevery <MB>`, 0 = off) does not compact the LOH.
 
 `Core/HeapKeeper` (on in every build; `--gcquiet off`) runs one blocking `GCCollectionMode.Aggressive` collection,
-LOH compacted, after ≥ 512 MB allocated once two seconds in a row allocate under 48 MB/s (`--gcquiet-burst`,
-`--gcquiet-rate`). Measured with `--memtrace` (one line a second: ws, heap, fragmented, committed, LOH, alloc MB/s,
+LOH compacted, after ≥ 512 MB allocated (`--gcquiet-burst`), only where its pause (London ~1 s) cannot be seen:
+
+- **a client**: when its world is first ready (the loading screen still up, the headset in its loading space) and when
+  a jump lands (`Teleporter.Arrived`). Never on "a burst went quiet" in free play: a fast flight that slows down would
+  freeze at a random moment, a VR headset with it;
+- **a server**: when loading goes quiet (two seconds under 48 MB/s, `--gcquiet-rate`) while no client is connected (its
+  start, an empty server). With players on, a pause stalls every client and they rubber-band;
+- **a test run** (`GameSettings.TestRun`): whenever loading goes quiet, as on an empty server: nobody watches it, and
+  the garbage of the leaves that load after the world is ready (London: ready at 6 s, leaves for 100 s more) is what
+  pushes runs to the RAM floor. `--gcquiet play` gives a test run the players' rules, `--gcquiet quiet` the test
+  rule anywhere.
+
+A player's London session therefore keeps what world-ready left plus the later leaves' garbage (editor build 1.9 GB;
+an export also has `ConserveMemory=7`, 1.3 GB in its one run); a test run keeps ~1.0 GB.
+
+Measured with `--memtrace` (one line a second: ws, heap, fragmented, committed, LOH, alloc MB/s,
 gc counts, pause, worst frame, the PC's memory in use), trafficcheck, fixture junction and London (P7c tiles):
 
 | run | peak ws | committed after loading | the collection |
@@ -81,7 +95,7 @@ gc counts, pause, worst frame, the PC's memory in use), trafficcheck, fixture ju
 | London base ×2 (+1 killed at the floor) | 3.6-4.0 GB | 1.83-1.95 GB (789 MB fragmented) | none |
 | London `--gcevery 256` | 4.3 GB | 2.44 GB | none: worse |
 | London `ConserveMemory=7` (env) | 3.1 GB | 1.29 GB (317 fragmented), 64 gen-2s vs ~20 | none |
-| London aggressive ×2 | 3.3-3.6 GB | 1.02-1.05 GB, 0 fragmented | 1585 → 1054 MB, ws −760 MB, 1.1 s; 1340 → 1021, ws −580 MB, 1.0 s |
+| London aggressive ×2 (on quiet) | 3.3-3.6 GB | 1.02-1.05 GB, 0 fragmented | 1585 → 1054 MB, ws −760 MB, 1.1 s; 1340 → 1021, ws −580 MB, 1.0 s |
 | London `--gcquiet compact` | 5.1 GB | 3.2 GB (heap 1.04) | 3.2 s, ws unchanged: compacting alone keeps the memory |
 | fixture aggressive ×2 | 1.7-2.0 GB | 490 MB | 750/898 → 490 MB, ws −240/−370 MB, 330/190 ms |
 
