@@ -70,8 +70,14 @@ public static class LondonScenarios
             "A head goes red straight to green, no red-and-amber; the amber lasts about 3.3 s on a 50 km/h street (OTM Book 12)",
             "The walkers' heads show WALK, then a flashing hand, then a steady hand (OTM Book 12)",
             "Traffic stops at red and goes at green; nobody runs a red",
+            "Centre lines are solid yellow, one line or two, never broken yellow (OTM Book 11 s. 3.4; the user, #2441)",
+            "Arrows only in turn-only lanes and odd shares: none in a through lane, nor through-and-right in the right lane or "
+                + "through-and-left in the left lane (OTM Book 11 s. 3.12)",
+            "No dashed guide lines across a junction but between two lanes turning the same way, and no bike markings across one "
+                + "(OTM Book 11 s. 3.8, 3.9)",
+            "Wellington St's bus lane between Queens Ave and King St is red, with BUS in it (#2441)",
         ],
-        Covers = [.. Signals, "src/World/Rules/PlaceRules.cs", "tools/TerrainFormat/RulesProfile.cs"],
+        Covers = [.. Signals, "src/World/Rules/PlaceRules.cs", "tools/TerrainFormat/RulesProfile.cs", "tools/RoadGen/Meshing/MarkingRules.cs"],
         Flags = At("42.98490,-81.24530"),
         Setup = async c => await Here(c, car: true),
     };
@@ -122,6 +128,7 @@ public static class LondonScenarios
             "Richmond and Oxford: the head over a left lane has a 4th section, a green left arrow under the balls (OTM Book 12)",
             "Both lefts go together first on the arrow while the through traffic holds a red (a leading dual left), then the arrow "
                 + "goes dark and the lefts yield on the green ball; never a lagging left",
+            "The two left lanes are kept apart across the junction by a dashed guide line (OTM Book 11 s. 3.8, #2441)",
             "Highbury: the arm carries five heads on yellow backplates: the left lane's own 3-section arrow head, the through "
                 + "heads, and a pair of transit heads for the centre bus lane with a white TRANSIT SIGNAL plaque under them",
             "Highbury's left goes only on its green arrow and waits on the red arrow (protected only, the plan's BRT rule)",
