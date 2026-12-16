@@ -70,6 +70,51 @@ public sealed class HouseLayout
     public static HouseLayout? FromJson(string json) => JsonSerializer.Deserialize(json, TerrainJson.Info<HouseLayout>(GeneratedJson));
 
     /// <summary>
+    /// The same layout as a file that diffs well in git (<c>assets/custom_interiors</c>): indented, one corner or opening
+    /// per line, a final newline. <see cref="FromJson"/> reads it back to the layout <see cref="ToJson"/> gives.
+    /// </summary>
+    public string ToIndentedJson()
+    {
+        using var doc = JsonDocument.Parse(ToJson());
+        var sb = new System.Text.StringBuilder();
+        WriteIndented(sb, doc.RootElement, 0);
+        return sb.Append('\n').ToString();
+    }
+
+    private static void WriteIndented(System.Text.StringBuilder sb, JsonElement e, int depth)
+    {
+        string pad = new(' ', 2 * (depth + 1)), end = new(' ', 2 * depth);
+        if (e.ValueKind == JsonValueKind.Object)
+        {
+            var props = e.EnumerateObject().ToList();
+            if (props.Count == 0) { sb.Append("{}"); return; }
+            // an opening or a stair (only numbers and words) stays on one line
+            bool flat = props.All(p => p.Value.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array));
+            sb.Append(flat ? "{ " : "{\n");
+            for (int i = 0; i < props.Count; i++)
+            {
+                sb.Append(flat ? "" : pad).Append('"').Append(props[i].Name).Append("\": ");
+                WriteIndented(sb, props[i].Value, depth + 1);
+                sb.Append(i < props.Count - 1 ? (flat ? ", " : ",\n") : (flat ? " }" : "\n" + end + "}"));
+            }
+        }
+        else if (e.ValueKind == JsonValueKind.Array)
+        {
+            var items = e.EnumerateArray().ToList();
+            if (items.Count == 0) { sb.Append("[]"); return; }
+            if (items.All(x => x.ValueKind == JsonValueKind.Number)) { sb.Append('[').Append(string.Join(", ", items.Select(x => x.GetRawText()))).Append(']'); return; }
+            sb.Append("[\n");
+            for (int i = 0; i < items.Count; i++)
+            {
+                sb.Append(pad);
+                WriteIndented(sb, items[i], depth + 1);
+                sb.Append(i < items.Count - 1 ? ",\n" : "\n" + end + "]");
+            }
+        }
+        else sb.Append(e.GetRawText());
+    }
+
+    /// <summary>
     /// Every problem with this layout, empty when it is fine. <paramref name="footprint"/> is the
     /// building's outline in this layout's frame (<see cref="BuildingOutline.LocalRings"/>); null skips
     /// the inside-the-footprint test. <paramref name="custom"/> also accepts <see cref="CustomRoomTypes"/>: false (the

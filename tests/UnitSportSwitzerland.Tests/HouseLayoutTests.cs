@@ -403,4 +403,19 @@ public class HouseLayoutTests
             Assert.True(HouseLayouts.Current(7, ""));       // no layout, no hash
         });
     }
+
+    [Fact]
+    public void The_file_form_is_indented_stable_and_reads_back_to_the_same_layout()
+    {
+        var l = Shop();
+        string text = l.ToIndentedJson();
+        Assert.EndsWith("}\n", text);
+        Assert.DoesNotContain("\r", text);
+        Assert.Contains("\n            [-6, -4],\n", text);                      // one corner per line
+        Assert.Contains("{ \"kind\": \"door\", \"x0\": 0,", text);        // an opening on one line
+        Assert.Equal(text, l.ToIndentedJson());
+        var back = HouseLayout.FromJson(text)!;
+        Assert.Equal(l.ToJson(), back.ToJson());
+        Assert.Equal(text, back.ToIndentedJson());
+    }
 }
