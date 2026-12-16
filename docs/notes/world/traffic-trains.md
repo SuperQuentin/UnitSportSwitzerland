@@ -238,7 +238,9 @@
   - **The box rule by lane** (`RoomPast`): on an exit whose next approach has lanes side by side, a car on it counts against the
     entering car's room only where its lane (`Lateral` at its distance from that line) lies within 2 m of the lane the entering car
     will take there (its path's, else `LaneFor` its turn). A car in the other lane (the J5a/J5b strip's L beside its TR) took 7.5 m
-    of the one lane, so the strip read full at half its cars.
+    of the one lane, so the strip read full at half its cars. An exit leg with no such line ahead holds a queue per lane its way:
+    its room is its length times its lanes (#2381: the parclo's 2+2 street read full at half its cars and held the left lane on
+    green).
   - **`--trafficcheck --at E,N --merge`** (`TrafficProbe.Merge`, `Traffic.SpawnMergePair`): no other traffic (a world's endpoints
     off); at the nearest lit approach with two car lanes side by side where one shows a move the other does not, two cars start side
     by side (up to 60 m before the line, 8 m/s), both taking that move, so one merges into the other's lane. Passes when both are past

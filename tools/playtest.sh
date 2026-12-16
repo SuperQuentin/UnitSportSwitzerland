@@ -6,8 +6,9 @@
 #                                               writes test_output/playtest/sessions/<time>/report.md for Claude
 #   tools/playtest.sh retest [course]           the same, with only the scenarios due: failed, stale, never played
 #   tools/playtest.sh live [course]             the live loop: Claude listens through the MCP server (.mcp.json), /playtest
-#   tools/playtest.sh london [retest]           London, Ontario's batch (#2239, src/Playtest/Scenarios/LondonScenarios.cs) on the
-#                                               built region (LONDON=E:/UnitSportSwitzerland/ontario/london by default), recorded
+#   tools/playtest.sh london [retest]           London, Ontario's batch (#2183, src/Playtest/Scenarios/LondonScenarios.cs) on the
+#                                               published terrain (CHUNKS=D:/UnitSportSwitzerland/terrain_chunks, London in its
+#                                               _cube sibling's regions/london), recorded
 #   tools/playtest.sh pending                   the scenarios due: never played, or their code changed since
 #   tools/playtest.sh list                      every scenario with its standing
 #   tools/playtest.sh last                      the newest session's folder
@@ -108,16 +109,17 @@ case "${1:-}" in
     nohup "$exe" "$@" > test_output/playtest/game.log 2>&1 &
     ;;
   london)
-    # every london- scenario in one recorded game, started downtown on the scenarios' own flags (each relaunches only if its
+    # every london- scenario in one recorded game, started in Bern (the first scenario jumps to London) on the scenarios' own flags (each relaunches only if its
     # flags differ); `london retest` plays only those due
-    LONDON=${LONDON:-E:/UnitSportSwitzerland/ontario/london}
-    [ -f "$LONDON/cube_manifest.json" ] || { echo "no London region at $LONDON: build it (docs/notes/tools/geo-living.md)" >&2; exit 1; }
+    CHUNKS=${CHUNKS:-D:/UnitSportSwitzerland/terrain_chunks}
+    [ -f "${CHUNKS}_cube/regions/london/cube_manifest.json" ] || {
+      echo "no London published beside $CHUNKS: tools/publish-region.sh (docs/notes/tools/region-publish.md)" >&2; exit 1; }
     dotnet build UnitSportSwitzerland.csproj -v q -nologo || exit 1
     flags=(--playtest --playtest-batch --playtest-record --playtest-only london-)
     [ "${2:-}" = retest ] && flags+=(--playtest-retest)
     echo "London playtest: F12 notes what is wrong, End session in the panel (F10) when done."
-    exec "$(godot_exe)" --path . -- --frame earth --leaves "$LONDON" --chunks "$(dirname "$LONDON")/terrain_chunks" \
-      --at 42.98490,-81.24530 --date 2027-07-15 --time 18 --sun real --occasion none --weather clear "${flags[@]}"
+    exec "$(godot_exe)" --path . -- --chunks "$CHUNKS" --at 46.94800,7.44740 --date 2027-07-15 --time 18 --sun real \
+      --occasion none --weather clear "${flags[@]}"
     ;;
   batch | retest | live)
     mode=$1
