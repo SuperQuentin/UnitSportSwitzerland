@@ -1,5 +1,6 @@
 using Godot;
 using UnitSport.Core;
+using UnitSport.Terrain.Format;
 
 namespace UnitSport.Interiors;
 
@@ -84,7 +85,7 @@ public partial class FlatTour : Node3D
             Terrain.Format.HouseLayouts.Set([]);
             Terrain.Format.HouseLayouts.SetCustom([h]);
             _l = InteriorGenerator.Generate(layoutTile, index, layoutRoads, null)!;
-            if (_l?.House != h.Hash()) { GD.PrintErr($"[flattour] {file}: not planned from its layout (run --houselayoutcheck on it)"); GetTree().Quit(1); return; }
+            if (_l?.House != HouseLayouts.PlanHash(h)) { GD.PrintErr($"[flattour] {file}: not planned from its layout (run --houselayoutcheck on it)"); GetTree().Quit(1); return; }
         }
         else
         {

@@ -228,7 +228,7 @@ public static partial class InteriorGenerator
         {
             Side = Side.Front, Center = l.EntryX, Width = ew, Bottom = 0, Top = Math.Min(l.DoorHeight, clear - 0.15f), Kind = OpeningKind.Entry,
         });
-        l.House = h.Hash();
+        l.House = HouseLayouts.PlanHash(h);
         return true;
     }
 

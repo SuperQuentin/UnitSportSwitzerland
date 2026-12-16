@@ -1536,6 +1536,8 @@ public static partial class InteriorGenerator
                     continue;
                 }
 
+                // a custom interior (#2486) is dressed by the furnishing rules (InteriorGenerator.Harmony)
+                if (Harmonic(l) && Dress(l, f, ri, placed, blocked, rng)) continue;
                 foreach (var p in Pieces(r.Type, r, rng, l.Kind, vending && f == l.Below))
                 {
                     if (p.Type == FurnitureType.Tv) PlaceTv(l, f, r, p, placed, blocked, rng);

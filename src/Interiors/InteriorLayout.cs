@@ -388,6 +388,10 @@ public enum FurnitureType
     ColonyBunk, ColonyLocker, GalleyCounter, MessTable, LabBench, MedBed, MedCabinet, GymMat, GymMachine, GymFrame,
     ColonyWorkbench, ColonyCrates, SuitRack, StoreRack, ColonyConsole, MapTable, HydroRack, CrateStack, BayPaint, HangarBench,
     ColonyLamp, ColonyScreen, Solid,
+    // #2486: the decor of a custom interior (InteriorGenerator.Harmony, drawn by InteriorMeshBuilder.Decor): numbered from 400, so the
+    // members other branches add after Solid do not move them
+    Painting = 400, Curtains = 401, FloorLamp = 402, TableLamp = 403, Vase = 404, Candles = 405, WallClock = 406, WallShelf = 407,
+    Bowl = 408, Aquarium = 409, Cushions = 410, PlantBig = 411, RoundRug = 412, RunnerRug = 413,
 }
 
 public sealed class FurniturePlan
@@ -409,6 +413,12 @@ public sealed class FurniturePlan
     public float H { get; set; }
     /// <summary>Height of its base above the floor: an altar on the chancel step, a bell in its frame.</summary>
     public float Lift { get; set; }
+    /// <summary>
+    /// Which look a decor piece has (#2486): the low 4 bits pick its room's palette, the next 4 its shape or motif (a painting's picture, a plant's
+    /// species, a rug's pattern). 0 for everything else; left out of the JSON then.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int Look { get; set; }
 }
 
 /// <summary>

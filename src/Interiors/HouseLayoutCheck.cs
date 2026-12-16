@@ -134,7 +134,7 @@ public partial class HouseLayoutCheck : Node
                 found = true;
                 var l = InteriorGenerator.Generate(tile, i, roads, null);
                 string what = $"EGID {h.Egid} ({id}_{i})";
-                Check(l != null && l.House == h.Hash(), $"{what}: not planned from its layout: {string.Join("; ", _warned)}");
+                Check(l != null && l.House == HouseLayouts.PlanHash(h), $"{what}: not planned from its layout: {string.Join("; ", _warned)}");
                 if (l != null && l.House != null)
                 {
                     var problems = InteriorValidator.Validate(l);
@@ -254,6 +254,17 @@ public partial class HouseLayoutCheck : Node
         GD.Print(string.Format(Inv, "[houselayout] entry at x = {0:F2}, z = {1:F2}, opens into the {2}", Drawn(l.EntryX, -l.Depth / 2).X, Drawn(l.EntryX, -l.Depth / 2).Z, into));
         if (outer.Count > 0 && !outer.Any(x => x.Rooms[0] == landed))
             GD.Print($"[houselayout] WARNING: the entry landed in the {into}, not in the {string.Join(" or ", outer.Select(x => ground.Rooms[x.Rooms[0]].Type).Distinct())} the front door is drawn in");
+        // how the furnishing rules did in each room (information; a broken rule of a bed, desk, sofa or stove is a warning)
+        if (HouseLayouts.RulesOf(l.House) > 0)
+            for (int f = 0; f < l.Floors.Count; f++)
+                for (int ri = 0; ri < l.Floors[f].Rooms.Count; ri++)
+                {
+                    var room = l.Floors[f].Rooms[ri];
+                    if (InteriorGenerator.HKindOf(room.Type) == HKind.Other || room.Piece && l.Floors[f].Rooms.FindIndex(q => q.Piece && q.Type == room.Type) != ri) continue;
+                    var hr = InteriorGenerator.HarmonyReport(l, f, ri);
+                    GD.Print($"[houselayout] floor {f - l.Below}: " + hr.Line(room.Type.ToString()));
+                    foreach (var b in hr.BrokenMain) GD.Print($"[houselayout] WARNING: the {room.Type} on floor {f - l.Below} breaks {b.Id}: {b.Detail}");
+                }
         // rooms that came out bare
         foreach (var (f, r) in BareRooms(l))
         {
@@ -375,7 +386,7 @@ public partial class HouseLayoutCheck : Node
             _warned.Clear();
             var l = InteriorGenerator.Generate(tile, 0, null, null);
             if (l == null) { Check(false, $"{at}: no plan"); continue; }
-            Check(l.House == layout.Hash(), $"{at}: planned without the custom layout: {string.Join("; ", _warned)}");
+            Check(l.House == HouseLayouts.PlanHash(layout), $"{at}: planned without the custom layout: {string.Join("; ", _warned)}");
             Check(l.Floors[0].Rooms.Any(r => r.Type.ToString() == type), $"{at}: the room type was lost");
             var problems = InteriorValidator.Validate(l);
             Check(problems.Count == 0, $"{at}: the game's validator: {string.Join("; ", problems.Take(4))}");
@@ -393,7 +404,7 @@ public partial class HouseLayoutCheck : Node
         HouseLayouts.Set([approved]);
         HouseLayouts.SetCustom([custom]);
         var first = InteriorGenerator.Generate(tile, 0, null, null)!;
-        Check(first.House == custom.Hash(), "order: the approved layout beat the custom one");
+        Check(first.House == HouseLayouts.PlanHash(custom), "order: the approved layout beat the custom one");
         HouseLayouts.SetCustom([]);
         Check(!first.Matches(b, first.Group), "order: a plan from a removed custom layout is not stale");
         var second = InteriorGenerator.Generate(tile, 0, null, null)!;
@@ -414,7 +425,7 @@ public partial class HouseLayoutCheck : Node
             Check(InteriorGenerator.Generate(tile, 0, null, null)!.House == null && _warned.Any(w => w.Contains("custom interior")), "folder: a bad file was used, or said nothing");
             System.IO.File.WriteAllText(file, custom.ToJson());
             var read = InteriorGenerator.Generate(tile, 0, null, null)!;
-            Check(read.House == custom.Hash(), "folder: the file was not read");
+            Check(read.House == HouseLayouts.PlanHash(custom), "folder: the file was not read");
             Check(read.Matches(b, read.Group), "folder: the stored plan is stale at once");
             System.IO.File.Delete(file);
             Check(!read.Matches(b, read.Group), "folder: a plan outlives its removed file");

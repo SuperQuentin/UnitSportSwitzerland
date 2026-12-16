@@ -461,6 +461,26 @@ public static class HouseLayouts
 {
     private sealed record Custom(HouseLayout? Layout, string Hash, string? Text, long At);
 
+    /// <summary>
+    /// The version of the furnishing rules a custom interior is dressed by (<c>InteriorGenerator.Harmony</c>, #2486): part of
+    /// its hash, so a change to the rules (bump this) makes the stored plans of every custom interior stale. Generated and
+    /// approved layouts do not carry it.
+    /// </summary>
+    public const int FurnishingRules = 1;
+
+    /// <summary>The hash a custom layout is stored under: its own fingerprint and the furnishing rules' version.</summary>
+    private static string CustomHash(HouseLayout l) => $"{l.Hash()}.f{FurnishingRules}";
+
+    /// <summary>The version of the furnishing rules a stored plan's <c>House</c> hash carries, 0 for a generated or approved layout.</summary>
+    public static int RulesOf(string? planHash) =>
+        planHash != null && planHash.LastIndexOf(".f", StringComparison.Ordinal) is var i and > 0 && int.TryParse(planHash.AsSpan(i + 2), out int v) ? v : 0;
+
+    /// <summary>The hash a plan made from <paramref name="h"/> stores as its <c>House</c>: the custom one when this layout is a custom interior.</summary>
+    public static string PlanHash(HouseLayout h)
+    {
+        lock (Gate) return _custom.TryGetValue(h.Egid, out var c) && c.Layout != null && (ReferenceEquals(c.Layout, h) || c.Layout.Hash() == h.Hash()) ? c.Hash : h.Hash();
+    }
+
     private static readonly object Gate = new();
     private static Dictionary<uint, (HouseLayout Layout, string Hash)> _byEgid = new();
     private static string? _path;
@@ -565,7 +585,7 @@ public static class HouseLayouts
             _customDir = null;
             _customFixed = true;
             _unused.Clear();
-            _custom = layouts.ToDictionary(l => l.Egid, l => new Custom(l, l.Hash(), null, 0));
+            _custom = layouts.ToDictionary(l => l.Egid, l => new Custom(l, CustomHash(l), null, 0));
         }
     }
 
@@ -629,7 +649,7 @@ public static class HouseLayouts
         // the same text as the last look: the same answer, and no second warning for a bad file
         if (old != null && old.Text == text) return _custom[egid] = old with { At = now };
         var layout = text == null ? null : ParseCustom(text, egid, path, Warn);
-        return _custom[egid] = new Custom(layout, layout?.Hash() ?? "", text, now);
+        return _custom[egid] = new Custom(layout, layout == null ? "" : CustomHash(layout), text, now);
     }
 
     private static void Refresh()
