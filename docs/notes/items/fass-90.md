@@ -27,3 +27,10 @@ The Swiss army rifle as a procedural held model, 18 items from one table.
   nine precision ones and the search for "Fass 90", a colour or "precision" finds them.
 - **Differs from the real rifle**: no folding of the stock, no rail on the normal receiver, the safety/selector and the drum are
   simplified shapes, the magazine is one smoky box with the rounds as a strip, the bipod is a folded two-leg stand.
+- **Rifle scope view** (#2489): a scoped gun (`AimFov < 20`: the hunting rifle and the nine precision ones) shows one round scope picture with a
+  duplex crosshair, not the binoculars' two circles. It is the binoculars' own overlay shader with a `rifle` uniform (`InventoryUi.RifleScope`,
+  set by `ItemController` from `scoped`, pushed to the shader on change only): a circle of 88 % of the height (never wider than the screen,
+  round at any aspect), a soft dark edge, the reticle black with a light halo, dead on the screen centre (no sway, which only the binoculars
+  have). The hip crosshair is already off while an overlay shows. View only: FOV, spread, damage and look scale are unchanged.
+  VR keeps what it had (the 2D overlay is not the view there; scoped guns look down the barrel). A shooting range's own sight view
+  (`RangeSession`, `Scope = null`) is left as it is.

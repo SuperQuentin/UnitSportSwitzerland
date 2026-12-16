@@ -340,6 +340,7 @@ public partial class ItemController : Node
         }
 
         // the viewfinder / binocular overlay appears once the item has been raised
+        _ui.RifleScope = scoped;   // the picture of a rifle scope, not the binoculars' two circles
         _ui.Scope = scoped ? (poseSettled ? ItemUse.Optic : null)
             : aiming && (def!.Use == ItemUse.Shoot || poseSettled) ? def!.Use : null;
         StepThrow(player, def, usable, aiming, (float)delta);

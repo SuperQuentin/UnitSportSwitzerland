@@ -77,3 +77,5 @@
   - **PvP off**: no damage.
 
   Screenshots are written to `test_output/pvp_{a_down,b_down}.png`.
+
+- **Scope picture** (#2489): the hunting rifle and every precision Fass 90 aim through one round scope with a crosshair (`InventoryUi.RifleScope`); the binoculars keep their two circles. See `items/fass-90`.

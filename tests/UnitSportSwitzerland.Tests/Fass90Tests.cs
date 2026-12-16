@@ -121,4 +121,16 @@ public class Fass90Tests
         Assert.Contains("new(ItemId.Ammo75, \"Rifle rounds\"", items);
         Assert.DoesNotContain("Assault rifle", items);
     }
+
+    [Fact]
+    public void A_scoped_gun_gets_the_rifle_scope_and_the_binoculars_keep_their_own_overlay()
+    {
+        // scoped = a weapon with AimFov < 20: the hunting rifle and the nine precision ones, none of the others
+        Assert.True(Weapons.Get(ItemId.HuntingRifle)!.AimFov < 20f);
+        Assert.All(Fass90.All.Where(v => v.Precision), v => Assert.True(Weapons.Get(v.Id)!.AimFov < 20f));
+        Assert.All(Fass90.All.Where(v => !v.Precision), v => Assert.True(Weapons.Get(v.Id)!.AimFov >= 20f));
+        Assert.Null(Weapons.Get(ItemId.Binoculars));   // not a weapon: never the rifle scope
+        Assert.Contains("_ui.RifleScope = scoped;", Source("Items/ItemController.cs"));
+        Assert.Contains("uniform float rifle", Source("Items/InventoryUi.cs"));
+    }
 }
