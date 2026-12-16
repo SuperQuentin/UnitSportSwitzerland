@@ -75,7 +75,7 @@ public static partial class InteriorGenerator
         foreach (var v in dining)
         {
             // the venue's point in the plan's frame: +X along AxisU, +Z along AxisV, from the centre
-            var (vx, vz) = tile.Local(v.E, v.N);
+            var (vx, vz) = Venues.LocalIn(v, tile);
             var d = new Vector2((float)vx, (float)vz) - fp.Center;
             float px = d.Dot(fp.AxisU), pz = d.Dot(fp.AxisV);
             var guest = DiningRoomOf(v);

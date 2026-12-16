@@ -698,6 +698,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
 
         Multiplayer.PeerConnected += OnPeerConnected;
         Multiplayer.PeerDisconnected += OnPeerDisconnected;
+        // the heap compacted only while nobody is connected: a pause would stall every client (#2334)
+        HeapKeeper.NobodyWatching = () => Multiplayer.MultiplayerPeer != null && Multiplayer.GetPeers().Length == 0;
 
         string name = QueryResponder.ParseServerName();
         string version = (string)ProjectSettings.GetSetting("application/config/version", "");
@@ -798,6 +800,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
 
     public override void _ExitTree()
     {
+        HeapKeeper.NobodyWatching = null;
         World.WorldClock.Save();
         // the modes registered by this world go with it (#1268)
         Rounds.Clear();
