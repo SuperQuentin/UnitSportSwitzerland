@@ -20,7 +20,9 @@ public partial class FootPlayer
 
     private bool _pDive, _pClimb, _pInPaint, _pOnEnemy, _pJumpHeld;
     private Vector3 _pWall = Vector3.Forward;
-    private float _pRegrab, _pCoyote, _pJumpBuffer, _pCamDrop;
+    private float _pRegrab, _pCoyote, _pJumpBuffer, _pCamDrop, _pHop, _pRefuseCue, _pReach;
+    private PaintDiveState _pDiveState;
+    private float _pDiveFraction;
     private CapsuleShape3D? _pProbe;
 
     /// <summary>Diving: a marmot (in paint hidden, off it small and slow).</summary>
@@ -33,6 +35,10 @@ public partial class FootPlayer
     public bool PaintOnEnemy => _pOnEnemy;
     /// <summary>The wall's outward normal while climbing (arena-local, the arena is not turned).</summary>
     public Vector3 PaintWall => _pWall;
+    /// <summary>How far the swimming state has eased in (0 a bare marmot, 1 a swimmer): speed and the pictures follow it.</summary>
+    public float PaintSwimBlend => _pDiveState.Blend;
+    /// <summary>The share of own paint in the disc under the feet while the dive key is held or diving, for a check and the HUD.</summary>
+    public float PaintDiveFraction => _pDiveFraction;
 
     /// <summary>Puts the body down (feet) at a world position facing <paramref name="yaw"/>, still, standing (spawn, respawn, reset).</summary>
     public void PaintPlace(Vector3 at, float yaw)
@@ -44,7 +50,8 @@ public partial class FootPlayer
         _pitch = 0f;
         _pClimb = false;
         if (_pDive) PaintLeaveDive();
-        _pJumpBuffer = _pCoyote = 0f;
+        _pDiveState = default;
+        _pJumpBuffer = _pCoyote = _pHop = 0f;
     }
 
     /// <summary>The view yaw (what the intent is relative to) and pitch: the keys and the pad turn them.</summary>
@@ -55,7 +62,7 @@ public partial class FootPlayer
     {
         var pivot = GlobalPosition + Vector3.Up * (_pDive ? 0.4f : 1.45f);
         // a person aims with the cross-hair, the camera's ray; an intent from a check or a bot aims from the body along its look
-        if (PaintMode?.Controls == null && _camera != null && _camera.IsInsideTree() && _thirdPerson && DisplayServer.GetName() != "headless")
+        if ((PaintMode?.Controls == null || PaintMode.ForceCameraAim) && _camera != null && _camera.IsInsideTree() && _thirdPerson && DisplayServer.GetName() != "headless")
         {
             var dir = -_camera.GlobalBasis.Z;
             float t = Mathf.Max(0f, (pivot - _camera.GlobalPosition).Dot(dir));
@@ -93,14 +100,25 @@ public partial class FootPlayer
         var wishDir = amount > 0.01f ? wish / amount : Vector3.Zero;
 
         // ---- dive and pop up ---------------------------------------------------------------------------------
-        bool wantDive = intent.Dive;
+        // going under needs a share of own paint over a small disc under the feet, staying under needs less (a wall counts as full)
+        bool wantDive = intent.Dive;   // a dive cancels a charge (PaintPlay.Begin), for free
+        _pDiveFraction = _pClimb ? 1f : wantDive || _pDive ? PaintDiveRules.OwnFraction(grid, local, team) : 0f;
+        var diveEvent = PaintDiveRules.Step(ref _pDiveState, _pDiveFraction, wantDive, dt);
+        _pRefuseCue = Mathf.Max(0f, _pRefuseCue - dt);
         if (!_pDive)
         {
-            if (wantDive && !(onFloor && enemyFloor)) PaintEnterDive(play);
+            if (_pDiveState.Submerged) PaintEnterDive(play);
+            else if (diveEvent == PaintDiveEvent.Refused && _pRefuseCue <= 0f)
+            {
+                _pRefuseCue = PaintTuning.DiveRefuseCue;
+                play.OnBody(PaintBodyEvent.Refuse);   // too little paint: a cue, no marmot
+            }
         }
         else if (!wantDive) PaintTryPop(play);
         else if (!_pClimb && onFloor && enemyFloor) PaintTryPop(play);   // no diving in enemy paint
         _pRegrab = Mathf.Max(0f, _pRegrab - dt);
+        _pHop = Mathf.Max(0f, _pHop - dt);
+        _pReach = Mathf.Max(0f, _pReach - dt);
 
         var v = Velocity;
         bool jumpPressed = intent.Jump && !_pJumpHeld;
@@ -109,6 +127,14 @@ public partial class FootPlayer
 
         // ---- on a wall ---------------------------------------------------------------------------------------
         bool wasClimbing = _pClimb;
+        // a jump at a painted wall while diving grabs it with a small boost up (the first press is a jump, not a kick-off)
+        if (!_pClimb && _pDive && jumpPressed && PaintTryJumpGrab(play, local, wishDir, amount, intent.Yaw))
+        {
+            _pJumpBuffer = 0f;
+            jumpPressed = false;
+            _pHop = PaintTuning.ClimbHopSeconds;
+            play.OnBody(PaintBodyEvent.Hop);
+        }
         if (_pClimb && !PaintClimbStep(play, ref v, intent, local, wishDir, amount, dt, jumpPressed))
             _pClimb = false;
         else if (!_pClimb && _pDive && PaintTryGrab(play, local, wishDir, amount)) { _pInPaint = true; }
@@ -125,27 +151,29 @@ public partial class FootPlayer
 
         // ---- ground and air ----------------------------------------------------------------------------------
         if (wasClimbing) onFloor = false;   // a hop or a drop off the wall: in the air whatever the last step said
-        _pInPaint = _pDive && ownFloor;
+        _pInPaint = _pDive && _pDiveState.Submerged && _pDiveFraction >= PaintTuning.DiveStayFraction && (onFloor || _pCoyote > 0f);   // hidden only over paint (a gap forgiven by the grace shows the marmot)
         var flat = new Vector3(v.X, 0, v.Z);
         float speed = flat.Length();
         if (onFloor)
         {
-            if (_pDive && ownFloor) flat = flat.MoveToward(wish * PaintTuning.SwimSpeed, PaintTuning.SwimAccel * dt);
-            else if (_pDive)
+            if (_pDive)
             {
-                // bare ground: a marmot walks at 2 m/s and gives up the speed it arrived with, steering on the way
-                var target = wish * PaintTuning.MarmotBareSpeed;
+                // a swimmer in own paint runs at 9 m/s; bare, a marmot walks at 2 m/s and gives up the speed it arrived with, steering on
+                // the way. Between the two the speed eases with the dive's blend, never a step when one cell of paint is missing
+                var swim = flat.MoveToward(wish * PaintTuning.SwimSpeed, PaintTuning.SwimAccel * dt);
+                var bare = flat.MoveToward(wish * PaintTuning.MarmotBareSpeed, PaintTuning.MarmotBareAccel * dt);
                 if (speed > PaintTuning.MarmotBareSpeed + 0.05f)
                 {
                     float keep = Mathf.Max(PaintTuning.MarmotBareSpeed, speed - PaintTuning.MarmotBareDecel * dt);
                     var dir = amount > 0.05f ? (flat / speed + wishDir * Mathf.Min(1f, 2.5f * dt)).Normalized() : flat / speed;
-                    flat = dir * keep;
+                    bare = dir * keep;
                 }
-                else flat = flat.MoveToward(target, 25f * dt);
+                float blend = _pDiveState.Blend;
+                flat = blend >= 1f ? swim : blend <= 0f ? bare : bare.Lerp(swim, blend);
             }
             else
             {
-                float cap = enemyFloor ? PaintTuning.EnemyPaintSpeed : intent.Fire ? PaintTuning.RunSpeedFiring : PaintTuning.RunSpeed;
+                float cap = enemyFloor ? PaintTuning.EnemyPaintSpeed : intent.Charge ? PaintTuning.ChargeWalkSpeed : intent.Fire ? PaintTuning.RunSpeedFiring : PaintTuning.RunSpeed;
                 if (speed > cap + 0.05f && amount < 0.05f) flat = flat.MoveToward(Vector3.Zero, PaintTuning.WalkAccel * dt);
                 else flat = flat.MoveToward(wish * cap, PaintTuning.WalkAccel * dt);
             }
@@ -207,6 +235,8 @@ public partial class FootPlayer
     private void PaintLeaveDive()
     {
         _pDive = _pClimb = _pInPaint = false;
+        _pDiveState.Submerged = false;
+        _pDiveState.Grace = 0f;
         _capsule.Radius = BodyRadius;
         SetBodyHeight(StandHeight);
     }
@@ -214,18 +244,28 @@ public partial class FootPlayer
     // ---- walls -----------------------------------------------------------------------------------------------
 
     /// <summary>Swimming into a wall of own paint: the grab. The ray is the arena's own (pure), the paint is read with <c>Near</c>.</summary>
-    private bool PaintTryGrab(PaintPlay play, Vector3 local, Vector3 wishDir, float amount)
+    private bool PaintTryGrab(PaintPlay play, Vector3 local, Vector3 wishDir, float amount, float reach = PaintTuning.WallGrabReach, bool quiet = false)
     {
         if (_pRegrab > 0f || amount < 0.3f) return false;
         var from = local + Vector3.Up * (PaintTuning.MarmotHeight * 0.5f);
-        if (!play.Arena.Layout.Raycast(from, from + wishDir * (PaintTuning.MarmotRadius + PaintTuning.WallGrabReach), out var hit, out var n, out _)) return false;
+        if (!play.Arena.Layout.Raycast(from, from + wishDir * (PaintTuning.MarmotRadius + reach), out var hit, out var n, out _)) return false;
         if (Mathf.Abs(n.Y) > 0.2f || wishDir.Dot(-n) < 0.35f) return false;
         if (play.Arena.Grid.Near(hit + n * 0.05f, n, 0.12f, out _) != play.Team) return false;
         _pClimb = true;
         _pWall = n;
         Velocity = Velocity with { Y = Mathf.Max(Velocity.Y, 0f) };
-        play.OnBody(PaintBodyEvent.Grab);
+        if (!quiet) play.OnBody(PaintBodyEvent.Grab);
         return true;
+    }
+
+    /// <summary>A jump while diving: the wall ahead along the move, or along the view when standing still, within <see cref="PaintTuning.JumpGrabReach"/>.</summary>
+    private bool PaintTryJumpGrab(PaintPlay play, Vector3 local, Vector3 wishDir, float amount, float yaw)
+    {
+        var view = new Basis(Vector3.Up, yaw) * Vector3.Forward;
+        bool grabbed = amount >= 0.3f && PaintTryGrab(play, local, wishDir, 1f, PaintTuning.JumpGrabReach, quiet: true)
+            || PaintTryGrab(play, local, view, 1f, PaintTuning.JumpGrabReach, quiet: true);
+        if (grabbed) _pReach = PaintTuning.JumpGrabPullSeconds;   // the wall may be a body-length off: pulled in to it while the boost lifts
+        return grabbed;
     }
 
     /// <summary>
@@ -238,6 +278,11 @@ public partial class FootPlayer
         var centre = local + Vector3.Up * (PaintTuning.MarmotHeight * 0.5f);
         var n = _pWall;
         bool found = layout.Raycast(centre + n * 0.12f, centre - n * 0.7f, out var hit, out var wn, out _) && Mathf.Abs(wn.Y) <= 0.2f;
+        if (!found && _pReach > 0f)
+        {
+            v = v.MoveToward(-n * PaintTuning.JumpGrabPull + Vector3.Up * PaintTuning.ClimbHopBoost, PaintTuning.ClimbAccel * 2f * dt);
+            return true;
+        }
         if (!found)
         {
             // no wall at the body's centre: just over its top (a hop), or no wall at all (let go)
@@ -259,9 +304,16 @@ public partial class FootPlayer
             v += n * 1.5f;   // the paint under you is gone: you drop away from the wall
             return false;
         }
-        if (jumpPressed || _pJumpBuffer > 0f)
+        if ((jumpPressed || _pJumpBuffer > 0f) && !(amount > 0.3f && wishDir.Dot(n) > PaintTuning.KickOffPull))
         {
-            // off the wall: a leap away and up
+            // a jump pushing on (or standing still): a hop up the wall, never a detach
+            _pHop = PaintTuning.ClimbHopSeconds;
+            _pJumpBuffer = 0f;
+            play.OnBody(PaintBodyEvent.Hop);
+        }
+        else if (jumpPressed || _pJumpBuffer > 0f)
+        {
+            // pulling away from the wall: off it, a leap away and up
             v = n * 5.5f + Vector3.Up * PaintTuning.JumpLeap + Vector3.Up.Cross(n).Normalized() * (wishDir.Dot(Vector3.Up.Cross(n)) * amount * 3f);
             _pRegrab = PaintTuning.RegrabDelay;
             _pJumpBuffer = 0f;
@@ -274,7 +326,7 @@ public partial class FootPlayer
         float facing = Mathf.Clamp(fwd.Dot(-n) * 2f, 0f, 1f);
         float up = Mathf.Clamp(-intent.Move.Y * facing + wishDir.Dot(-n) * amount * (1f - facing), -1f, 1f);
         float along = Mathf.Clamp(wishDir.Dot(tangent) * amount, -1f, 1f);
-        var target = tangent * (along * PaintTuning.ClimbSpeed) + Vector3.Up * (up * PaintTuning.ClimbSpeed) - n * 1.6f;
+        var target = tangent * (along * PaintTuning.ClimbSpeed) + Vector3.Up * (up * PaintTuning.ClimbSpeed + (_pHop > 0f ? PaintTuning.ClimbHopBoost : 0f)) - n * 1.6f;
         if (IsOnFloor() && target.Y <= 0.1f) return false;   // walked back down to the floor
         v = v.MoveToward(target, PaintTuning.ClimbAccel * dt);
         return true;
@@ -287,7 +339,7 @@ public partial class FootPlayer
     {
         float want = Rotation.Y;
         if (_pClimb) want = Mathf.Atan2(_pWall.X, _pWall.Z);
-        else if (intent.Fire && !_pDive) want = _viewYaw;
+        else if ((intent.Fire || intent.Charge) && !_pDive) want = _viewYaw;
         else if (MathX.FlatLength(velocity) > 0.6f) want = Mathf.Atan2(-velocity.X, -velocity.Z);
         Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, want, MathX.Damp(_pDive ? 16f : 14f, dt)), 0);
     }
@@ -311,14 +363,18 @@ public partial class FootPlayer
     private Vector3 PaintCameraPivot => _pCamClimb > 0.001f ? _pWall * (0.9f * _pCamClimb) : Vector3.Zero;
     // looking down with room behind; with cover close behind (a short arm) it looks up instead, to show the wall's top edge
     private float PaintCameraPitch => _pCamClimb * Mathf.Lerp(0.32f, -0.22f, Mathf.Clamp((DebugArm.Blend * _pCamArm - 1.5f) / 2f, 0f, 1f));
+    // In the arena the camera is fixed (#2408 tuning): close over the shoulder, no zoom (the player's own zoom is never read nor written there,
+    // so it is as they left it), and no speed term; only the climb backs it off the wall. A short arm shortens at cover behind (ArmReach).
     private float PaintCameraArm(float distance)
     {
-        if (PaintMode == null) return distance;
-        float target = _pCamClimb > 0.001f ? Mathf.Lerp(distance, Mathf.Max(distance, 3.9f), _pCamClimb) : distance;
-        // the arm's speed term (a swimmer at 9 m/s pulls it back by a metre) would collapse in one frame at a wall: smoothed here
+        if (PaintMode == null) { _pCamArm = 0f; return distance; }
+        float target = Mathf.Lerp(PaintTuning.CameraArm, PaintTuning.CameraArmClimb, _pCamClimb);
         _pCamArm = _pCamArm <= 0f ? target : Mathf.Lerp(_pCamArm, target, MathX.Damp(5f, _pCamDt));
         return _pCamArm;
     }
+
+    /// <summary>The lens' offset off the body toward the shoulder side: wider than the walking game's, so the figure stands left of the cross-hair.</summary>
+    private float PaintCameraShoulder(float offset) => PaintMode == null ? offset : PaintTuning.CameraShoulder;
 
     /// <summary>The figure's arms while the marker is up: hanging ready, or raised and aiming while the trigger is held.</summary>
     private Avatar.ItemArmPose? PaintArmPose() =>

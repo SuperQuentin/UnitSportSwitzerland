@@ -50,6 +50,46 @@ public static class PaintTuning
     /// <summary>Seconds a wall cannot be grabbed again after letting go or hopping off its top.</summary>
     public const float RegrabDelay = 0.25f;
 
+    // ---- the camera (#2408 tuning): fixed, close over the right shoulder, no zoom ------------------------------------------
+    /// <summary>Metres from the shoulder pivot back to the lens, and the lens' offset to the right of the body (the figure is left of the cross-hair).</summary>
+    public const float CameraArm = 2.3f, CameraShoulder = 0.85f;
+    /// <summary>The arm while climbing (the wall's face is a body's width away; this backs off it).</summary>
+    public const float CameraArmClimb = 3.9f;
+
+    // ---- diving needs paint (#2408 tuning) ----------------------------------------------------------------------
+    /// <summary>The share (0..1) of a small disc under the feet (13 cells, 0.5 m across) that must be own paint: to dive, and to stay under.</summary>
+    public const float DiveEnterFraction = 0.5f, DiveStayFraction = 0.25f;
+    /// <summary>Seconds under the stay share before the dive lets go, and the seconds the swimming speed takes to ease between its two states.</summary>
+    public const float DiveGraceSeconds = 0.3f, DiveBlendSeconds = 0.16f;
+    /// <summary>How fast a marmot on bare ground steers, m/s^2 (a swimmer's is <see cref="SwimAccel"/>).</summary>
+    public const float MarmotBareAccel = 25f;
+    /// <summary>Seconds between two "not enough paint" cues.</summary>
+    public const float DiveRefuseCue = 0.7f;
+
+    // ---- jumping at and on a wall (#2408 tuning) ---------------------------------------------------------------
+    /// <summary>A jump while diving grabs a painted wall this close (m) ahead along the move or the view, with this upward boost (m/s).</summary>
+    public const float JumpGrabReach = 1.0f, JumpGrabPull = 8f, JumpGrabPullSeconds = 0.3f;
+    /// <summary>A jump on the wall hops this much faster upward (m/s), for this many seconds, and kicks off only when the move pulls away (dot with the wall's normal).</summary>
+    public const float ClimbHopBoost = 5f, ClimbHopSeconds = 0.22f, KickOffPull = 0.4f;
+
+    // ---- the charged shot (#2408 tuning) -----------------------------------------------------------------------
+    /// <summary>Seconds of holding for a full charge, and the share of it that is a useful shot (under it the release fizzles for free).</summary>
+    public const float ChargeSeconds = 0.9f, ChargeMin = 0.25f;
+    /// <summary>Damage at the minimum and at the full charge (a full one never takes a whole bar: two of them are the floor).</summary>
+    public const float ChargeDamageMin = 35f, ChargeDamageMax = 70f;
+    /// <summary>The tank a full charge costs, as a share of it (a partial one costs its share of this).</summary>
+    public const float ChargeTankShare = 0.12f;
+    /// <summary>Speed, float time, spread (rad), blob size, splash radius and trail drip radius of a shot, at the minimum and at the full charge.</summary>
+    public const float ChargeSpeedMin = 34f, ChargeSpeedMax = 46f;
+    public const float ChargeFloatMin = 0.5f, ChargeFloatMax = 0.8f;
+    public const float ChargeSpreadMax = 0.005f;
+    public const float ChargeBlobMin = 0.3f, ChargeBlobMax = 0.5f;
+    public const float ChargeSplashMin = 1.3f, ChargeSplashMax = 2.3f;
+    public const float ChargeDripMin = 0.45f, ChargeDripMax = 0.7f, ChargeDripSpacing = 0.5f;
+    /// <summary>Walking speed while charging, and the pause after a charged shot.</summary>
+    public const float ChargeWalkSpeed = 2.6f, ChargeRecover = 0.35f;
+    public const float ChargeRange = 40f;
+
     // ---- health, tank refills, enemy paint ---------------------------------------------------------------------
     public const float HealthMax = 100f;
     public const float HealthFloorInEnemyPaint = 40f;

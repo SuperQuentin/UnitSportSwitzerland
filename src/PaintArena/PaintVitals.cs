@@ -8,7 +8,7 @@ namespace UnitSport.PaintArena;
 /// (docs/notes/general/new-feature-bots). <c>Move</c> is the stick as <c>PlayerInput.Move</c> has it (x right, y back,
 /// length up to 1); <c>Yaw</c> and <c>Pitch</c> are the view, so the intent is relative to the camera.
 /// </summary>
-public readonly record struct PaintIntent(Vector2 Move, float Yaw, float Pitch, bool Jump, bool Dive, bool Fire)
+public readonly record struct PaintIntent(Vector2 Move, float Yaw, float Pitch, bool Jump, bool Dive, bool Fire, bool Charge = false)
 {
     /// <summary>The move as a world direction on the ground, length up to 1.</summary>
     public Vector3 Wish
@@ -50,6 +50,16 @@ public sealed class PaintVitals
     {
         if (!Alive || Tank < PaintTuning.TankPerShot) return false;
         Tank -= PaintTuning.TankPerShot;
+        SinceFire = 0f;
+        Protected = 0f;
+        return true;
+    }
+
+    /// <summary>A charged shot leaves: pays <see cref="PaintCharge.TankCost"/> of <paramref name="charge"/>. False (nothing paid) when the tank does not hold the cheapest useful one.</summary>
+    public bool TryFireCharged(float charge)
+    {
+        if (!Alive || charge < PaintTuning.ChargeMin || Tank < PaintCharge.TankCost(PaintTuning.ChargeMin)) return false;
+        Tank = MathF.Max(0f, Tank - PaintCharge.TankCost(MathF.Min(charge, PaintCharge.Affordable(Tank))));
         SinceFire = 0f;
         Protected = 0f;
         return true;

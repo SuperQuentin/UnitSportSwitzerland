@@ -907,7 +907,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private bool _padZoomHeld, _padZoomed;
 
     /// <summary>Steps the on-foot zoom in (<paramref name="steps"/> &gt; 0) or out, by a factor a step.</summary>
-    public void ZoomView(float steps) => _zoomWant = Mathf.Clamp(_zoomWant / Mathf.Pow(ZoomStep, steps), ZoomFace, ZoomFar);
+    public void ZoomView(float steps) { if (PaintMode == null) _zoomWant = Mathf.Clamp(_zoomWant / Mathf.Pow(ZoomStep, steps), ZoomFace, ZoomFar); }   // the paint arena's camera does not zoom (#2408)
 
     /// <summary>The on-foot zoom's arm length, for a check.</summary>
     public float ViewZoom => _zoom;
@@ -2810,7 +2810,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // the player's zoom (#1149): closer than the usual arm, the pivot climbs to the eyes and the
         // shoulder offset goes, so the last metres close in on the face
         _zoom = Mathf.Lerp(_zoom, _zoomWant, MathX.Damp(10f, dt));
-        float face = _borrowedThird ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp((ArmLength - _zoom) / (ArmLength - ZoomFace), 0f, 1f));
+        float face = _borrowedThird || PaintMode != null ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp((ArmLength - _zoom) / (ArmLength - ZoomFace), 0f, 1f));
         float height = Mathf.Lerp(_borrowedThird ? EyeHeight : (Sitting ? _sitDrop + 0.55f : Mathf.Lerp(ShoulderHeight, 0.95f, _slideBlend))
             + (EyeHeight - ShoulderHeight) * face, ThrowCamHeight, tb);
         height -= PaintCameraDrop(dt);   // a marmot's eye (#2408), 0 everywhere else
@@ -2837,7 +2837,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         distance = PaintCameraArm(distance);   // longer while climbing in the paint arena (#2408)
 
         // over the right shoulder, or the left once swapped (#460): the swap slides across in an eighth of a second
-        float offset = Mathf.Lerp(_borrowedThird ? 0f : ShoulderOffset * (1f - face), GunAim ? GunCamOffset : ThrowCamOffset, tb);
+        float offset = Mathf.Lerp(_borrowedThird ? 0f : PaintCameraShoulder(ShoulderOffset * (1f - face)), GunAim ? GunCamOffset : ThrowCamOffset, tb);
         var shoulder = pivot + view.X * (offset * _shoulderSide);
         var wanted = shoulder + view.Z * distance;
 
@@ -2858,7 +2858,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     }
 
     /// <summary>Whether the player's zoom drives the camera now (#1149): on foot in third person, nothing borrowed, not in VR.</summary>
-    public bool ZoomsView => _ride == null && RidingWith == 0 && _thirdPerson && !_borrowedThird && !XR.XrSession.Active;
+    public bool ZoomsView => _ride == null && RidingWith == 0 && _thirdPerson && !_borrowedThird && !XR.XrSession.Active && PaintMode == null;   // the paint arena's camera is fixed (#2408)
 
     /// <summary>Puts the on-foot camera over the other shoulder and saves the side (#460).</summary>
     public void SwapShoulder()

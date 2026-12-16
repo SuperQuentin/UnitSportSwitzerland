@@ -8,7 +8,7 @@ namespace UnitSport.PaintArena;
 
 /// <summary>What the HUD shows this frame; it redraws only what differs from the last.</summary>
 public readonly record struct PaintHudState(
-    float Tank, float Health, float Protected, float SplatLeft, int PercentA, int PercentB, bool TimerOn, float TimeLeft, string? Result, bool Diving);
+    float Tank, float Health, float Protected, float SplatLeft, int PercentA, int PercentB, bool TimerOn, float TimeLeft, string? Result, bool Diving, float Charge = 0f);
 
 /// <summary>
 /// The paint arena's HUD (#2408): a cross-hair with the tank's arc beside it (the level also shows on the figure's back), a hit marker,
@@ -21,7 +21,8 @@ public partial class PaintHud : Control
     private PaintHudState _last;
     private bool _haveLast;
     private float _hit, _hitKill, _hurt;
-    private Label _score = null!, _timer = null!, _banner = null!, _strip = null!, _result = null!;
+    private Label _score = null!, _timer = null!, _banner = null!, _strip = null!, _result = null!, _hint = null!;
+    private float _hintLeft;
     private ColorRect _edge = null!;
     private ShaderMaterial _edgeMat = null!;
     private float _edgeAmount = -1f;
@@ -51,7 +52,8 @@ void fragment() {
         _banner = UiKit.Text("", UiTheme.FontTitle, null, true, HorizontalAlignment.Center);
         _result = UiKit.Text("", UiTheme.FontHeading, UiTheme.Amber, true, HorizontalAlignment.Center);
         _strip = UiKit.Text("", UiTheme.FontSmall, UiTheme.TextDim, false, HorizontalAlignment.Center);
-        foreach (var l in new[] { _score, _timer, _banner, _result, _strip })
+        _hint = UiKit.Text("", UiTheme.FontBody, UiTheme.Amber, true, HorizontalAlignment.Center);
+        foreach (var l in new[] { _score, _timer, _banner, _result, _strip, _hint })
         {
             l.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.55f));
             l.AddThemeConstantOverride("outline_size", 4);
@@ -69,7 +71,8 @@ void fragment() {
         _strip.AnchorLeft = 0f; _strip.AnchorRight = 1f; _strip.AnchorTop = _strip.AnchorBottom = 1f;
         _strip.OffsetTop = -34f; _strip.OffsetBottom = -10f;
         _score.OffsetBottom = 44f; _timer.OffsetBottom = 70f;
-        _banner.Visible = _result.Visible = false;
+        _banner.Visible = _result.Visible = _hint.Visible = false;
+        _hint.AnchorLeft = 0f; _hint.AnchorRight = 1f; _hint.AnchorTop = _hint.AnchorBottom = 0.62f;
         PlayerInput.DeviceChanged += ControlsText;
         ControlsText();
     }
@@ -81,8 +84,9 @@ void fragment() {
     {
         bool pad = InputHints.Pad;
         string fire = pad ? InputHints.Label(PlayerInput.TriggerRight) : InputHints.Label(PlayerInput.UseItem);
+        string charge = InputHints.Label(PlayerInput.AimItem);
         string dive = pad ? $"{InputHints.Label(PlayerInput.TriggerLeft)} / {InputHints.Label(PlayerInput.CrouchSlide)}" : InputHints.Label(PlayerInput.CrouchSlide);
-        _strip.Text = $"[{fire}] shoot   [{dive}] hold to dive in your paint   [{InputHints.Label(PlayerInput.Jump)}] jump   "
+        _strip.Text = $"[{fire}] shoot   [{charge}] hold to charge, let go to fire   [{dive}] hold to dive in your paint   [{InputHints.Label(PlayerInput.Jump)}] jump   "
             + $"[{InputHints.Label(PlayerInput.PaintReset)}] reset   [{InputHints.Label(PlayerInput.PaintTimer)}] timer";
     }
 
@@ -94,6 +98,14 @@ void fragment() {
         QueueRedraw();
     }
 
+    /// <summary>A short line under the cross-hair (a refused dive), for a second and a half.</summary>
+    public void Hint(string text)
+    {
+        _hint.Text = text;
+        _hint.Visible = true;
+        _hintLeft = 1.5f;
+    }
+
     /// <summary>The player was hit: a red flash on the edges on top of the health's.</summary>
     public void Hurt() => _hurt = 0.35f;
 
@@ -102,7 +114,7 @@ void fragment() {
         // under a CanvasLayer the anchors have no parent rectangle to fill: the viewport is the size
         var view = GetViewportRect().Size;
         if (Size != view) { Position = Vector2.Zero; Size = view; QueueRedraw(); }
-        bool changed = !_haveLast || MathF.Abs(s.Tank - _last.Tank) > 0.4f || s.Diving != _last.Diving || s.SplatLeft > 0f != _last.SplatLeft > 0f;
+        bool changed = !_haveLast || MathF.Abs(s.Tank - _last.Tank) > 0.4f || MathF.Abs(s.Charge - _last.Charge) > 0.008f || s.Diving != _last.Diving || s.SplatLeft > 0f != _last.SplatLeft > 0f;
         if (!_haveLast || s.PercentA != _last.PercentA || s.PercentB != _last.PercentB)
             _score.Text = $"{s.PercentA.ToString(CultureInfo.InvariantCulture)}%  A     B  {s.PercentB.ToString(CultureInfo.InvariantCulture)}%";
         if (!_haveLast || s.TimerOn != _last.TimerOn || (int)MathF.Ceiling(s.TimeLeft) != (int)MathF.Ceiling(_last.TimeLeft))
@@ -135,6 +147,7 @@ void fragment() {
     {
         float dt = (float)delta;
         if (_hurt > 0f) _hurt = MathF.Max(0f, _hurt - dt);
+        if (_hintLeft > 0f && (_hintLeft -= dt) <= 0f) _hint.Visible = false;
         if (_hit > 0f)
         {
             _hit = MathF.Max(0f, _hit - dt);
@@ -155,6 +168,17 @@ void fragment() {
         }
         DrawCircle(c, 2f, ink);
         if (!_haveLast) return;
+        // the charge: a ring round the cross-hair that fills clockwise from the top, white to team colour to a bright pulse at full
+        if (_last.Charge > 0.004f)
+        {
+            float k = Mathf.Clamp(_last.Charge, 0f, 1f);
+            var ring = k >= 0.999f ? new Color(1f, 0.95f, 0.5f) : k < PaintTuning.ChargeMin ? new Color(1f, 1f, 1f, 0.6f) : PaintMeshes.Orange.Lerp(Colors.White, 0.25f);
+            DrawArc(c, 21f, -Mathf.Pi / 2f, Mathf.Tau * k - Mathf.Pi / 2f, Math.Max(3, (int)(40 * k)), new Color(0, 0, 0, 0.5f), 7f, true);
+            DrawArc(c, 21f, -Mathf.Pi / 2f, Mathf.Tau * k - Mathf.Pi / 2f, Math.Max(3, (int)(40 * k)), ring, 4.5f, true);
+            // the minimum useful charge: a tick on the ring
+            float am = Mathf.Tau * PaintTuning.ChargeMin - Mathf.Pi / 2f;
+            DrawLine(c + new Vector2(MathF.Cos(am), MathF.Sin(am)) * 16f, c + new Vector2(MathF.Cos(am), MathF.Sin(am)) * 27f, new Color(1, 1, 1, 0.8f), 2f);
+        }
         // the tank, an arc beside it on the right: dark gutter, team-coloured fill, red when nearly empty
         float frac = Mathf.Clamp(_last.Tank / PaintTuning.TankMax, 0f, 1f);
         float a0 = Mathf.DegToRad(-52f), a1 = Mathf.DegToRad(52f);

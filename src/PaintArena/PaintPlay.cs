@@ -8,7 +8,7 @@ using UnitSport.Player;
 namespace UnitSport.PaintArena;
 
 /// <summary>What happened to the body, told to <see cref="PaintPlay"/> by <c>FootPlayer.Paint.cs</c> for sounds and timing.</summary>
-public enum PaintBodyEvent { Dive, Pop, Jump, Grab, Lip }
+public enum PaintBodyEvent { Dive, Pop, Jump, Grab, Lip, Hop, Refuse }
 
 /// <summary>
 /// One player's paint match in an arena (#2408, phase 1, offline): the intent (keys, pad or a check's function), the marker, the tank and
@@ -29,8 +29,17 @@ public partial class PaintPlay : Node3D
     /// <summary>A check's or a bot's intent; null reads the keys and the pad.</summary>
     public Func<PaintIntent>? Controls { get; set; }
 
+    /// <summary>A check with an intent that still wants the shots aimed from the camera's cross-hair, like a person's.</summary>
+    public bool ForceCameraAim { get; set; }
+    /// <summary>Dives refused for too little paint, since the start.</summary>
+    public int DiveRefusals { get; private set; }
+
     /// <summary>The trigger is held while up, alive and not diving (the arms aim).</summary>
     public bool Firing { get; private set; }
+    /// <summary>The charge trigger is held (alive, not diving) and the charge is filling: 0..1 in <see cref="Charge"/>.</summary>
+    public bool Charging => _charge > 0f && Vitals.Alive && !Player.PaintDiving;
+    public float Charge => _charge;
+    public int ChargedShots { get; private set; }
     public bool BumpVisible => _bump.Visible;
     public bool TimerOn { get; private set; }
     public float TimeLeft { get; private set; }
@@ -50,7 +59,9 @@ public partial class PaintPlay : Node3D
     private int _spawnIndex;
     private uint _rng = 77u;
     private bool _over;
-    private float _swimDb = -80f;
+    private float _swimDb = -80f, _charge;
+    private double _chargeReady;
+    private AudioStreamPlayer? _chargeSnd;
 
     // pictures
     private Node3D _marker = null!, _tank = null!, _marmot = null!;
@@ -133,6 +144,8 @@ public partial class PaintPlay : Node3D
         }
         _swim = new AudioStreamPlayer { Name = "Swim", Bus = SfxBus.Name, Stream = PaintSounds.SwimLoop, VolumeDb = -80f };
         AddChild(_swim);
+        _chargeSnd = new AudioStreamPlayer { Name = "ChargeWhine", Bus = SfxBus.Name, Stream = PaintSounds.ChargeLoop, VolumeDb = -80f };
+        AddChild(_chargeSnd);
 
         if (hud)
         {
@@ -149,9 +162,10 @@ public partial class PaintPlay : Node3D
     public PaintIntent Begin(float dt)
     {
         var intent = Controls?.Invoke() ?? ReadKeys();
-        if (!Vitals.Alive || _over) intent = intent with { Move = Vector2.Zero, Jump = false, Dive = false, Fire = false };
+        if (!Vitals.Alive || _over) intent = intent with { Move = Vector2.Zero, Jump = false, Dive = false, Fire = false, Charge = false };
         _intent = intent;
-        Firing = intent.Fire && !Player.PaintDiving && Vitals.Alive;
+        Firing = intent.Fire && !intent.Charge && !Player.PaintDiving && Vitals.Alive;
+        if (Player.PaintDiving || !Vitals.Alive) _charge = 0f;   // a dive cancels a charge, for free
         return intent;
     }
 
@@ -162,7 +176,8 @@ public partial class PaintPlay : Node3D
             PlayerInput.Move, yaw, pitch,
             PlayerInput.Held(PlayerInput.Jump),
             PlayerInput.Held(PlayerInput.CrouchSlide) || PlayerInput.Strength(PlayerInput.TriggerLeft) > 0.5f,
-            PlayerInput.Held(PlayerInput.UseItem) || PlayerInput.Strength(PlayerInput.TriggerRight) > 0.5f);
+            PlayerInput.Held(PlayerInput.UseItem) || PlayerInput.Strength(PlayerInput.TriggerRight) > 0.5f,
+            PlayerInput.Held(PlayerInput.AimItem));
     }
 
     /// <summary>After the body moved: health and tank, the trigger, the timer, the edges of the arena.</summary>
@@ -179,8 +194,10 @@ public partial class PaintPlay : Node3D
             TimeLeft = MathF.Max(0f, TimeLeft - dt);
             if (TimeLeft <= 0f) Finish();
         }
-        if (!Firing || !Vitals.Alive) return;
+        if (!Vitals.Alive) return;
         double now = GameClock.Now;
+        if (!diving && StepCharge(dt, intent, now)) return;
+        if (!Firing) return;
         if (now < _nextFire || now < _readyAt) return;
         if (Vitals.TryFire())
         {
@@ -190,25 +207,61 @@ public partial class PaintPlay : Node3D
         else if (now >= _nextEmpty)
         {
             _nextEmpty = now + 0.32;
-            Play(SfxSynth.TickBank, -2f);
+            Play(PaintSounds.Empty, -6f);
         }
+    }
+
+    /// <summary>The charged shot on RMB / LB: hold to fill, release to fire. True while a charge is held or was just let go (no plain shot then).</summary>
+    private bool StepCharge(float dt, PaintIntent intent, double now)
+    {
+        float least = PaintCharge.TankCost(PaintTuning.ChargeMin);
+        if (intent.Charge)
+        {
+            bool can = _charge > 0f || (now >= _chargeReady && !_over && Vitals.Tank >= least);
+            if (can) PaintCharge.Step(ref _charge, true, dt);
+            else if (Vitals.Tank < least && now >= _nextEmpty)
+            {
+                _nextEmpty = now + 0.5;
+                Play(PaintSounds.Empty, -6f);   // no paint for one: the raspberry
+            }
+            return true;
+        }
+        if (_charge <= 0f) return false;
+        var ev = PaintCharge.Step(ref _charge, false, dt);
+        float level = MathF.Min(_charge, PaintCharge.Affordable(Vitals.Tank));
+        _charge = 0f;
+        if (ev == PaintChargeEvent.Fire && Vitals.TryFireCharged(level))
+        {
+            ShootCharged(intent, level);
+            _chargeReady = _nextFire = now + PaintTuning.ChargeRecover;
+        }
+        else Play(PaintSounds.Fizzle, -4f);   // let go too early: nothing leaves, nothing is paid
+        return true;
     }
 
     public void OnBody(PaintBodyEvent e)
     {
         switch (e)
         {
-            case PaintBodyEvent.Dive: Play(PaintSounds.Dive); break;
-            case PaintBodyEvent.Grab: Play(PaintSounds.Dive, -4f); break;
-            case PaintBodyEvent.Pop: Play(PaintSounds.Pop); _readyAt = GameClock.Now + PaintTuning.PopUpReady; break;
-            case PaintBodyEvent.Lip: Play(PaintSounds.Pop, -3f); break;
-            case PaintBodyEvent.Jump: Play(SfxSynth.WhooshBank, -8f); break;
+            case PaintBodyEvent.Dive: Play(PaintSounds.Dive, -4f); break;
+            case PaintBodyEvent.Grab: Play(PaintSounds.Dive, -8f); break;
+            case PaintBodyEvent.Pop: Play(PaintSounds.Pop, -2f); _readyAt = GameClock.Now + PaintTuning.PopUpReady; break;
+            case PaintBodyEvent.Lip: Play(PaintSounds.Pop, -6f); break;
+            case PaintBodyEvent.Jump: Play(PaintSounds.Jump, -6f); break;
+            case PaintBodyEvent.Hop: Play(PaintSounds.Jump, -3f); break;
+            case PaintBodyEvent.Refuse: DiveRefusals++; Play(PaintSounds.Refuse, -9f); Hud?.Hint("Not enough paint to dive"); break;
         }
     }
 
     // ---- the marker -------------------------------------------------------------------------------------------
 
-    private void Shoot(PaintIntent intent)
+    private void ShootCharged(PaintIntent intent, float charge)
+    {
+        Shoot(intent, charge);
+        ChargedShots++;
+    }
+
+    private void Shoot(PaintIntent intent, float charge = 0f)
     {
         var (origin, look) = Player.PaintAimRay(intent);
         var layout = Arena.Layout;
@@ -228,9 +281,17 @@ public partial class PaintPlay : Node3D
         if (layout.Raycast(chest, muzzle, out var wall, out var wn, out _)) muzzle = wall + wn * 0.05f;   // against a wall: the paint leaves from its face
         var dir = aim - muzzle;
         dir = dir.LengthSquared() > 0.25f && dir.Normalized().Dot(look) > 0.5f ? dir.Normalized() : look;
-        Shots.Fire(muzzle, dir, Team, PaintTuning.ShotSpeed, PaintTuning.Spread);
+        if (charge > 0f)
+        {
+            Shots.Fire(muzzle, dir, Team, PaintCharge.Speed(charge), PaintTuning.ChargeSpreadMax, floatTime: PaintCharge.FloatTime(charge), charge: charge);
+            Play(PaintSounds.Release, -3f * (1f - PaintCharge.Power(charge)));
+        }
+        else
+        {
+            Shots.Fire(muzzle, dir, Team, PaintTuning.ShotSpeed, PaintTuning.Spread);
+            Play(PaintSounds.Shot, -5f);
+        }
         ShotsFired++;
-        Play(PaintSounds.Shot, -5f);
     }
 
     // ---- what shots do -----------------------------------------------------------------------------------------
@@ -257,9 +318,10 @@ public partial class PaintPlay : Node3D
         else Play(PaintSounds.Hit, 0f);
     }
 
-    public void OnSplash(Vector3 at)
+    public void OnSplash(Vector3 at, bool big = false)
     {
         double now = GameClock.Now;
+        if (big) { Play(PaintSounds.Splash, -3f); return; }
         if (now < _nextSplashSound) return;
         _nextSplashSound = now + 0.07;   // a held trigger's splashes are one wet patter, not a machine gun of sounds
         Play(PaintSounds.Splash, -9f);
@@ -274,8 +336,8 @@ public partial class PaintPlay : Node3D
         if (Arena.Layout.Raycast(feet + Vector3.Up * 0.6f, feet + Vector3.Down * 1.5f, out var floor, out var n, out _)) p = floor + n * 0.02f;
         Arena.Paint(Splat.At(p, PaintTuning.SplatBurstRadius, other, (ushort)(0x7700 + Vitals.Splats)));
         Shots.Debris(feet + Vector3.Up * 0.9f, other, 14);
-        Play(PaintSounds.Splat, 0f);
-        Play(PaintSounds.Whistle, -2f);
+        Play(PaintSounds.Splat, -1f);
+        Play(PaintSounds.Whistle, -5f);
     }
 
     /// <summary>Back on spawn A's platform, standing, protected (the vitals say so).</summary>
@@ -284,7 +346,8 @@ public partial class PaintPlay : Node3D
         var spawns = Arena.Layout.SpawnsA;
         var s = spawns[_spawnIndex++ % spawns.Count];
         Player.PaintPlace(Arena.ToWorld(s.Position) + Vector3.Up * 0.05f, s.Yaw);
-        if (initial) Vitals.Reset(); else { Vitals.Respawn(); Respawns++; }
+        if (initial) Vitals.Reset(); else { Vitals.Respawn(); Respawns++; Play(PaintSounds.Respawn, -4f); }
+        _charge = 0f;
         _readyAt = GameClock.Now + PaintTuning.PopUpReady;
     }
 
@@ -317,7 +380,7 @@ public partial class PaintPlay : Node3D
         _over = true;
         int a = Percent(PaintTeam.A), b = Percent(PaintTeam.B);
         Result = $"Time!   A {a.ToString(CultureInfo.InvariantCulture)} %  -  B {b.ToString(CultureInfo.InvariantCulture)} %   {(a > b ? "You win!" : a < b ? "Team B wins" : "A draw")}";
-        Play(PaintSounds.Whistle, -4f);
+        Play(PaintSounds.Whistle, -6f);
     }
 
     private int Percent(PaintTeam team) => (int)MathF.Round(100f * Arena.Grid.Count(team) / Math.Max(1, Arena.Grid.ScoringCells));
@@ -377,8 +440,22 @@ public partial class PaintPlay : Node3D
             }
         }
 
+        if (_chargeSnd != null)
+        {
+            // the whine climbs with the charge; it stops with it (a dive, a release, a splat)
+            bool on = Charging;
+            if (on)
+            {
+                _chargeSnd.PitchScale = Mathf.Lerp(0.7f, 2.0f, _charge);
+                _chargeSnd.VolumeDb = -17f + 5f * _charge;
+                if (!_chargeSnd.Playing) _chargeSnd.Play();
+            }
+            else if (_chargeSnd.Playing) _chargeSnd.Stop();
+        }
+        if (_swim is { Playing: true }) _swim.PitchScale = Mathf.Lerp(0.8f, 1.35f, Mathf.Clamp(speed / PaintTuning.SwimSpeed, 0f, 1f));
+
         Hud?.Show(new PaintHudState(Vitals.Tank, Vitals.Health, Vitals.Protected, Vitals.SplatLeft, Percent(PaintTeam.A), Percent(PaintTeam.B),
-            TimerOn, TimeLeft, Result, diving));
+            TimerOn, TimeLeft, Result, diving, Charging ? _charge : 0f));
     }
 
     private void AnimateMarmot(float dt, float speed)

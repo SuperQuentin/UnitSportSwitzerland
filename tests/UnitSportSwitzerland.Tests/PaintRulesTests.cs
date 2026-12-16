@@ -1,0 +1,129 @@
+using Godot;
+using UnitSport.PaintArena;
+using Xunit;
+
+namespace UnitSport.Tests;
+
+/// <summary>The paint arena's dive and charge rules (#2408 tuning, src/PaintArena/PaintRules.cs, linked in).</summary>
+public class PaintRulesTests
+{
+    private static PaintGrid Yard() => new(new ArenaLayout(
+    [
+        new ArenaBox(new Vector3(0, -0.5f, 0), new Vector3(20, 1, 20), Faces: ArenaFaces.PosY),
+    ], [], [], new Aabb()).Panels);
+
+    private static void Disc(PaintGrid g, float x, float z, float r, PaintTeam t = PaintTeam.A) => g.Apply(Splat.At(new Vector3(x, 0, z), r, t, 1));
+
+    [Fact]
+    public void A_lone_cell_is_not_enough_and_a_puddle_is()
+    {
+        var g = Yard();
+        Assert.Equal(0f, PaintDiveRules.OwnFraction(g, new Vector3(0.125f, 0, 0.125f), PaintTeam.A));
+        Disc(g, 0.125f, 0.125f, 0.14f);   // about one cell
+        float one = PaintDiveRules.OwnFraction(g, new Vector3(0.125f, 0, 0.125f), PaintTeam.A);
+        Assert.InRange(one, 0.01f, PaintTuning.DiveEnterFraction - 0.05f);
+        Disc(g, 5.125f, 5.125f, 1.2f);
+        Assert.Equal(1f, PaintDiveRules.OwnFraction(g, new Vector3(5.125f, 0, 5.125f), PaintTeam.A));
+    }
+
+    [Fact]
+    public void The_fraction_ignores_the_other_teams_paint_and_is_a_pure_function_of_the_grid()
+    {
+        var g = Yard();
+        Disc(g, 2.125f, 2.125f, 1.2f, PaintTeam.B);
+        Assert.Equal(0f, PaintDiveRules.OwnFraction(g, new Vector3(2.125f, 0, 2.125f), PaintTeam.A));
+        Assert.Equal(1f, PaintDiveRules.OwnFraction(g, new Vector3(2.125f, 0, 2.125f), PaintTeam.B));
+        Assert.Equal(PaintDiveRules.OwnFraction(g, new Vector3(2f, 0, 2f), PaintTeam.B), PaintDiveRules.OwnFraction(g, new Vector3(2f, 0, 2f), PaintTeam.B));
+    }
+
+    [Fact]
+    public void Going_under_needs_more_paint_than_staying_under()
+    {
+        var s = new PaintDiveState();
+        float between = (PaintTuning.DiveEnterFraction + PaintTuning.DiveStayFraction) / 2f;
+        Assert.Equal(PaintDiveEvent.Refused, PaintDiveRules.Step(ref s, between, true, 0.016f));
+        Assert.False(s.Submerged);
+        Assert.Equal(PaintDiveEvent.Entered, PaintDiveRules.Step(ref s, PaintTuning.DiveEnterFraction, true, 0.016f));
+        // once under, the middle share holds it for as long as it likes
+        for (int i = 0; i < 300; i++) Assert.Equal(PaintDiveEvent.None, PaintDiveRules.Step(ref s, between, true, 0.016f));
+        Assert.True(s.Submerged);
+    }
+
+    [Fact]
+    public void Under_the_stay_share_the_dive_lets_go_only_after_the_grace_and_a_gap_shorter_than_it_is_forgiven()
+    {
+        var s = new PaintDiveState();
+        PaintDiveRules.Step(ref s, 1f, true, 0.016f);
+        float t = 0f;
+        // a gap in the paint shorter than the grace: still under
+        while (t < PaintTuning.DiveGraceSeconds * 0.8f) { PaintDiveRules.Step(ref s, 0f, true, 0.016f); t += 0.016f; }
+        Assert.True(s.Submerged);
+        PaintDiveRules.Step(ref s, 1f, true, 0.016f);   // paint again: the grace is full again
+        t = 0f;
+        var ev = PaintDiveEvent.None;
+        while (s.Submerged && t < 2f) { ev = PaintDiveRules.Step(ref s, 0f, true, 0.016f); t += 0.016f; }
+        Assert.Equal(PaintDiveEvent.Left, ev);
+        Assert.InRange(t, PaintTuning.DiveGraceSeconds - 0.03f, PaintTuning.DiveGraceSeconds + 0.03f);
+    }
+
+    [Fact]
+    public void Letting_go_of_the_key_surfaces_at_once_and_the_speed_eases_both_ways_without_a_step()
+    {
+        var s = new PaintDiveState();
+        PaintDiveRules.Step(ref s, 1f, true, 0.016f);
+        float last = s.Blend;
+        for (int i = 0; i < 40; i++)
+        {
+            PaintDiveRules.Step(ref s, 1f, true, 0.016f);
+            Assert.InRange(s.Blend - last, 0f, 0.016f / PaintTuning.DiveBlendSeconds + 1e-4f);
+            last = s.Blend;
+        }
+        Assert.Equal(1f, s.Blend);
+        Assert.Equal(PaintDiveEvent.Left, PaintDiveRules.Step(ref s, 1f, false, 0.016f));
+        Assert.False(s.Submerged);
+        Assert.True(s.Blend < 1f && s.Blend > 0f);
+        Assert.Equal(PaintTuning.SwimSpeed, PaintDiveRules.SpeedCap(1f));
+        Assert.Equal(PaintTuning.MarmotBareSpeed, PaintDiveRules.SpeedCap(0f));
+    }
+
+    [Fact]
+    public void A_charge_fills_in_the_tuned_time_and_a_release_fires_or_fizzles()
+    {
+        float c = 0f;
+        float t = 0f;
+        while (c < 1f) { Assert.Equal(PaintChargeEvent.Charging, PaintCharge.Step(ref c, true, 0.01f)); t += 0.01f; }
+        Assert.InRange(t, PaintTuning.ChargeSeconds - 0.02f, PaintTuning.ChargeSeconds + 0.02f);
+        Assert.Equal(PaintChargeEvent.Fire, PaintCharge.Step(ref c, false, 0.01f));
+        c = PaintTuning.ChargeMin * 0.9f;
+        Assert.Equal(PaintChargeEvent.Fizzle, PaintCharge.Step(ref c, false, 0.01f));
+        c = 0f;
+        Assert.Equal(PaintChargeEvent.None, PaintCharge.Step(ref c, false, 0.01f));
+    }
+
+    [Fact]
+    public void A_charged_shot_hurts_by_its_charge_never_takes_a_whole_bar_and_costs_its_share_of_the_tank()
+    {
+        Assert.Equal(PaintTuning.ChargeDamageMin, PaintCharge.Damage(PaintTuning.ChargeMin), 3);
+        Assert.Equal(PaintTuning.ChargeDamageMax, PaintCharge.Damage(1f), 3);
+        Assert.True(PaintCharge.Damage(1f) < PaintTuning.HealthMax, "never a one-hit splat at full health");
+        Assert.True(2 * PaintCharge.Damage(1f) >= PaintTuning.HealthMax, "two full charges are the floor");
+        Assert.True(PaintCharge.Damage(0.6f) > PaintCharge.Damage(0.4f));
+        Assert.Equal(PaintTuning.TankMax * PaintTuning.ChargeTankShare, PaintCharge.TankCost(1f), 3);
+        var v = new PaintVitals();
+        Assert.True(v.TryFireCharged(1f));
+        Assert.Equal(PaintTuning.TankMax * (1f - PaintTuning.ChargeTankShare), v.Tank, 3);
+        Assert.False(v.TryFireCharged(PaintTuning.ChargeMin * 0.5f), "too little a charge is no shot");
+        v.Drain(1000f);
+        Assert.False(v.TryFireCharged(1f), "an empty tank fires nothing");
+        Assert.Equal(0f, v.Tank);
+    }
+
+    [Fact]
+    public void A_charged_shot_is_bigger_faster_and_reaches_further_than_a_plain_one()
+    {
+        Assert.True(PaintCharge.Speed(1f) > PaintTuning.ShotSpeed);
+        Assert.True(PaintCharge.FloatTime(1f) > PaintTuning.ShotFloatTime);
+        Assert.True(PaintCharge.SplashRadius(1f) > PaintTuning.ImpactRadius * 2f);
+        Assert.True(PaintCharge.DripRadius(1f) > PaintTuning.DripRadius);
+    }
+}

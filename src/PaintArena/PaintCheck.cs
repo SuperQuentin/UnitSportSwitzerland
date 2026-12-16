@@ -29,7 +29,7 @@ public partial class PaintCheck : Node3D
     private int _failed;
     private Vector2 _move;
     private float _yaw, _pitch;
-    private bool _jump, _dive, _fire;
+    private bool _jump, _dive, _fire, _charge;
 
     private static void Log(string what) => GD.Print($"[paintcheck] {what}");
 
@@ -65,7 +65,7 @@ public partial class PaintCheck : Node3D
         _me.GlobalPosition = _arena.ToWorld(_arena.Layout.SpawnsA[0].Position) + Vector3.Up * 0.3f;
         _me.DebugLaunch(_me.GlobalPosition, Vector3.Zero);
         _play = PaintPlay.Attach(_me, _arena);
-        _play.Controls = () => new PaintIntent(_move, _yaw, _pitch, _jump, _dive, _fire);
+        _play.Controls = () => new PaintIntent(_move, _yaw, _pitch, _jump, _dive, _fire, _charge);
         _ = Run();
     }
 
@@ -96,7 +96,7 @@ public partial class PaintCheck : Node3D
 
     private Vector3 Local => _arena.ToLocal(_me.GlobalPosition);
 
-    private void Idle() { _move = Vector2.Zero; _jump = _dive = _fire = false; }
+    private void Idle() { _move = Vector2.Zero; _jump = _dive = _fire = _charge = false; }
 
     /// <summary>Stands the player on <paramref name="local"/> (arena-local feet), facing <paramref name="yaw"/>, still, and waits for it to settle on the floor.</summary>
     private async Task Place(Vector3 local, float yaw, float pitch = 0f, bool fresh = true)
@@ -177,8 +177,12 @@ public partial class PaintCheck : Node3D
             if (On("refill")) await Refills();
             if (On("climb")) await Climbs();
             if (On("climb") || On("climbcam")) await ClimbCamera();
+            if (On("camera")) await Camera();
+            if (On("dive")) await DiveNeedsPaint();
+            if (On("wall")) await JumpAndWall();
             if (On("enemy")) await EnemyPaint();
             if (On("dummies")) await Dummies();
+            if (On("charge")) await ChargedShot();
             if (On("shooter")) await ShooterSplatsAndRespawn();
             if (On("jump")) await CannotJumpOntoPlatforms();
             if (On("ramps")) await Ramps();
@@ -305,6 +309,7 @@ public partial class PaintCheck : Node3D
         // the high lane's west end wall (x = -22, facing -X), painted to the top; the floor in front of it is 2 m of corridor
         foreach (float y in new[] { 0.4f, 1.5f, 2.6f })
             _arena.Paint(Splat.At(new Vector3(-22.05f, y, -14f), 2.4f, PaintTeam.A, (ushort)(40 + (int)(y * 10))));
+        Strip(new Vector3(-24f, 0f, -14f), new Vector3(-22.6f, 0f, -14f), 1.0f, PaintTeam.A);   // a dive needs paint under the feet
         await Place(new Vector3(-23.2f, 0f, -14f), -MathF.PI / 2);
         _dive = true;
         await Tick(3);
@@ -340,6 +345,7 @@ public partial class PaintCheck : Node3D
         await Until(() => !_me.PaintDiving, 2);
 
         // a wall that is not painted: the east end wall of the other high lane
+        Strip(new Vector3(24f, 0f, 14f), new Vector3(23.3f, 0f, 14f), 0.9f, PaintTeam.A);   // not up to the wall: its face stays bare
         await Place(new Vector3(23.2f, 0f, 14f), MathF.PI / 2);
         _dive = true;
         await Tick(3);
@@ -450,6 +456,306 @@ public partial class PaintCheck : Node3D
         await Place(new Vector3(17.5f, 0f, -3f), 0f, 0f, fresh: false);
         double heal = await Until(() => _play.Vitals.Health >= 99.9f, 10);
         Expect(heal > 0, $"health refills out of it ({F((float)heal)} s)");
+    }
+
+    // ---- the camera (#2408 tuning) -------------------------------------------------------------------------------
+
+    /// <summary>The camera does not zoom, sits close over the shoulder, shows the crosshair's point to the shots even against a wall, and never clips.</summary>
+    private async Task Camera()
+    {
+        await Place(new Vector3(7f, 0f, -8.5f), -MathF.PI / 2);
+        float zoom = _me.ViewZoom;
+        _me.ZoomView(4f);
+        _me.ZoomView(-9f);
+        await Wait(0.6);
+        Expect(!_me.ZoomsView && MathF.Abs(_me.ViewZoom - zoom) < 1e-4f, $"no input zooms the arena camera (zoom {F(zoom)} then {F(_me.ViewZoom)})");
+        if (_headless || _me.CameraOrNull is not { } cam || !cam.IsInsideTree())
+        {
+            Log("no camera in this run: the shoulder and crosshair checks are skipped");
+            return;
+        }
+        float dist = CamDistance();
+        Expect(dist is > 1.8f and < 3.1f, $"the lens is close, {F(dist)} m from the body (was 3.3 m behind the shoulder)");
+        var body = cam.GlobalTransform.AffineInverse() * (_me.GlobalPosition + Vector3.Up * 1.0f);
+        Expect(body.X < -0.5f && MathF.Abs(body.X) < 1.4f, $"the figure stands left of the cross-hair ({F(body.X)} m left of the view's axis)");
+        await Shot("shoulder_idle", 0.2f);
+
+        // shots land on the cross-hair, close to a wall and far from it; the lens stays out of the wall
+        _play.ForceCameraAim = true;
+        var wallFace = new Vector3(-13.55f, 0f, -10.2f);   // the stall's west face
+        foreach (float standoff in new[] { 0.55f, 1.2f, 3f, 8f })
+        {
+            _arena.Grid.Clear();
+            await Place(wallFace + new Vector3(-standoff, 0f, 0f), -MathF.PI / 2, 0f);
+            await Wait(0.9);
+            var intent = new PaintIntent(Vector2.Zero, _yaw, _pitch, false, false, false);
+            var (o, d) = _me.PaintAimRay(intent);
+            var from = _arena.ToLocal(o);
+            bool hitWall = _arena.Layout.Raycast(from, from + d * 60f, out var p, out var n, out _);
+            var lens = _arena.ToLocal(cam.GlobalPosition);
+            var pivot = _arena.ToLocal(_me.GlobalPosition) + Vector3.Up * 1.55f;
+            bool clipped = _arena.Layout.Raycast(pivot, lens, out var cut, out _, out _) && (cut - lens).Length() > 0.08f;
+            Expect(!clipped, $"the lens is not inside cover {F(standoff)} m from a wall (camera {F((lens - pivot).Length())} m from the shoulder)");
+            if (!hitWall) { Expect(false, $"the cross-hair meets the wall from {F(standoff)} m"); continue; }
+            if (standoff < 1f) await Shot("shoulder_wall_close", 0.0f);
+            _fire = true;
+            await Tick();
+            _fire = false;
+            double got = await Until(() => _arena.Grid.Near(p + n * 0.05f, n, 0.12f, out _) == PaintTeam.A, 1.2);
+            Expect(got >= 0, $"a shot {F(standoff)} m from the wall lands on the cross-hair ({F(p.X)}, {F(p.Y)}, {F(p.Z)})");
+        }
+        _play.ForceCameraAim = false;
+        Idle();
+
+        // leaving the mode gives the player's own zoom back untouched
+        _me.PaintMode = null;
+        await Wait(0.6);
+        Expect(MathF.Abs(_me.ViewZoom - zoom) < 0.02f, $"the player's zoom is as they left it ({F(zoom)} then {F(_me.ViewZoom)})");
+        _me.PaintMode = _play;
+        await Tick(3);
+    }
+
+    // ---- diving needs paint (#2408 tuning) ---------------------------------------------------------------------
+
+    /// <summary>One cell is no puddle; going under needs more paint than staying under; the speed eases out of a stretch without paint.</summary>
+    private async Task DiveNeedsPaint()
+    {
+        _arena.Grid.Clear();
+        var spot = new Vector3(16.5f, 0f, -8f);
+        _arena.Paint(Splat.At(spot, 0.14f, PaintTeam.A, 5));
+        await Place(spot, MathF.PI);
+        int refusals = _play.DiveRefusals;
+        _dive = true;
+        await Wait(0.5);
+        float lone = _me.PaintDiveFraction;
+        Expect(!_me.PaintDiving && _play.DiveRefusals > refusals && lone < PaintTuning.DiveEnterFraction,
+            $"a lone cell (share {F(lone)}) is no dive: refused with a cue ({_play.DiveRefusals - refusals} cues)");
+        _dive = false;
+        await Tick(3);
+
+        // a sparse stretch: dots, between the two thresholds
+        for (float z = -6.2f; z <= -0.8f; z += 0.7f) _arena.Paint(Splat.At(new Vector3(16.5f, 0f, z), 0.3f, PaintTeam.A, (ushort)(200 + (int)(z * 10))));
+        float lo = 9f, hi = -1f;
+        for (float z = -5.6f; z <= -1.4f; z += 0.1f)
+        {
+            float f = PaintDiveRules.OwnFraction(_arena.Grid, new Vector3(16.5f, 0f, z), PaintTeam.A);
+            lo = MathF.Min(lo, f); hi = MathF.Max(hi, f);
+        }
+        Log($"the sparse stretch holds {F(lo)} to {F(hi)} of own paint under the feet (enter {PaintTuning.DiveEnterFraction}, stay {PaintTuning.DiveStayFraction})");
+        Expect(lo >= PaintTuning.DiveStayFraction && hi < PaintTuning.DiveEnterFraction, "the dotted stretch is between the stay and the enter share");
+        await Place(new Vector3(16.5f, 0f, -4f), MathF.PI);
+        refusals = _play.DiveRefusals;
+        _dive = true;
+        await Wait(0.4);
+        Expect(!_me.PaintDiving && _play.DiveRefusals > refusals, "starting a dive on the sparse stretch is refused");
+        _dive = false;
+        await Tick(3);
+
+        // a puddle, then the sparse stretch under way: kept (the stay share), then bare ground
+        _arena.Paint(Splat.At(new Vector3(16.5f, 0f, -8f), 1.0f, PaintTeam.A, 6));
+        await Place(new Vector3(16.5f, 0f, -8f), MathF.PI);
+        _dive = true;
+        await Wait(0.3);
+        Expect(_me.PaintDiving && _me.PaintInPaint, $"a puddle (share {F(_me.PaintDiveFraction)}) is a dive");
+        _move = new Vector2(0, -1);
+        float last = Speed, worstStep = 0f, minSwimInSparse = 99f;
+        bool lost = false, sawSwimBlend1 = false;
+        double t = GameClock.Now + 4.0;
+        while (GameClock.Now < t && Local.Z < 3.2f)
+        {
+            await Tick();
+            float sp = Speed;
+            worstStep = MathF.Max(worstStep, MathF.Abs(sp - last));
+            last = sp;
+            float z = Local.Z;
+            if (z > -5.5f && z < -1.5f)
+            {
+                lost |= !_me.PaintDiving;
+                minSwimInSparse = MathF.Min(minSwimInSparse, sp);
+                sawSwimBlend1 |= _me.PaintSwimBlend >= 1f;
+            }
+        }
+        Expect(!lost && sawSwimBlend1, "a dive kept across the dotted stretch");
+        Expect(minSwimInSparse > 7.5f, $"the speed holds over it (slowest {F(minSwimInSparse)} m/s, a swimmer's 9)");
+        Expect(worstStep < 1.6f, $"the speed never steps (largest change in a physics tick {F(worstStep)} m/s; swimming accelerates at most {F(PaintTuning.SwimAccel / 60f)})");
+        await Until(() => Speed < 2.3f, 3);
+        Expect(!_me.PaintInPaint && Speed < 2.4f, $"past the paint it eases down to a marmot's walk ({F(Speed)} m/s)");
+        Idle();
+        await Until(() => !_me.PaintDiving, 2);
+    }
+
+    // ---- jumping at and on a wall (#2408 tuning) ----------------------------------------------------------------
+
+    private async Task JumpAndWall()
+    {
+        _arena.Grid.Clear();
+        foreach (float y in new[] { 0.4f, 1.5f, 2.6f })
+            _arena.Paint(Splat.At(new Vector3(-22.05f, y, -14f), 2.4f, PaintTeam.A, (ushort)(40 + (int)(y * 10))));
+        Strip(new Vector3(-24f, 0f, -14f), new Vector3(-23.0f, 0f, -14f), 0.9f, PaintTeam.A);
+        var start = new Vector3(-23.2f, 0f, -14f);
+
+        // 1. the first press at the wall, diving but still: a jump that grabs it, with a small boost up
+        await Place(start, -MathF.PI / 2);
+        _dive = true;
+        await Wait(0.3);
+        Expect(_me.PaintDiving && !_me.PaintClimbing, "diving at the foot of the wall, not on it");
+        Log($"before the jump: {Local} vel {_me.Velocity} floor {_me.IsOnFloor()} dive {_me.PaintDiving}");
+        _jump = true;
+        await Tick();
+        _jump = false;
+        double got = await Until(() => _me.PaintClimbing, 0.4);
+        Log($"after the jump: {Local} vel {_me.Velocity} climbing {_me.PaintClimbing}");
+        float peak = 0f;
+        await Until(() => { peak = MathF.Max(peak, Local.Y); return false; }, 0.3);
+        Expect(got >= 0 && Local.X > -22.6f, $"the first press at the wall grabs it ({F((float)got)} s), no kick-off");
+        Expect(_me.PaintClimbing && peak > 0.5f, $"with a small boost up (reached {F(peak)} m)");
+
+        // 2. a jump while climbing and pushing on: a hop up, never a detach
+        _move = Vector2.Zero;
+        await Wait(0.55);
+        float y1 = Local.Y;
+        _jump = true;
+        await Tick();
+        _jump = false;
+        float peakV = 0f;
+        await Until(() => { peakV = MathF.Max(peakV, _me.Velocity.Y); return false; }, 0.25);
+        Expect(_me.PaintClimbing || Local.Y > 2.8f, "a jump on the wall keeps you on it");
+        Expect(peakV > PaintTuning.ClimbHopBoost - 1f, $"and hops up (peak {F(peakV)} m/s)");
+        _move = new Vector2(0, -1);
+        await Wait(0.05);
+        Idle();
+
+        // 3. a jump pulling away from the wall kicks off
+        _arena.Grid.Clear();
+        foreach (float y in new[] { 0.4f, 1.5f, 2.6f })
+            _arena.Paint(Splat.At(new Vector3(-22.05f, y, -14f), 2.4f, PaintTeam.A, (ushort)(50 + (int)(y * 10))));
+        Strip(new Vector3(-24f, 0f, -14f), new Vector3(-23.0f, 0f, -14f), 0.9f, PaintTeam.A);
+        await Place(start, -MathF.PI / 2);
+        _dive = true;
+        await Tick(3);
+        _move = new Vector2(0, -1);
+        bool on = await Until(() => _me.PaintClimbing && Local.Y > 0.7f, 2) >= 0;
+        _move = new Vector2(0, 1);
+        _jump = true;
+        await Tick();
+        _jump = false;
+        double off = await Until(() => !_me.PaintClimbing, 0.3);
+        await Tick(3);
+        Expect(on && off >= 0 && _me.Velocity.X < -2.5f, $"a jump pulling away kicks off the wall (velocity away {F(-_me.Velocity.X)} m/s)");
+        Idle();
+        await Until(() => _me.IsOnFloor(), 3);
+        await Until(() => !_me.PaintDiving, 2);
+
+        // 4. letting go of dive drops you
+        await Place(start, -MathF.PI / 2);
+        _dive = true;
+        await Tick(3);
+        _move = new Vector2(0, -1);
+        on = await Until(() => _me.PaintClimbing && Local.Y > 0.7f, 2) >= 0;
+        _dive = false;
+        double dropped = await Until(() => !_me.PaintClimbing && !_me.PaintDiving, 0.5);
+        Expect(on && dropped >= 0, "releasing dive drops you off the wall");
+        Idle();
+        await Until(() => _me.IsOnFloor(), 3);
+    }
+
+    // ---- the charged shot (#2408 tuning) ---------------------------------------------------------------------------
+
+    private async Task ChargedShot()
+    {
+        await Until(() => _play.Dummies.IsAlive(0), 8);
+        var d0 = _play.Dummies.FeetOf(0);
+        await Place(d0 + new Vector3(4f, 0f, 0f), MathF.PI / 2);
+        AimAt(d0 + Vector3.Up * 1.1f);
+        await Tick(3);
+        float h0 = _play.Dummies.HealthOf(0), tank0 = _play.Vitals.Tank;
+
+        // let go too soon: nothing leaves, nothing is paid
+        long shots = _play.ShotsFired;
+        _charge = true;
+        await Wait(PaintTuning.ChargeSeconds * PaintTuning.ChargeMin * 0.5);
+        _charge = false;
+        await Wait(0.3);
+        Expect(_play.ShotsFired == shots && _play.Vitals.Tank >= tank0 - 0.01f && _play.Charge == 0f, "a charge let go under the minimum fizzles for free");
+
+        // walking while charging is slow
+        _move = new Vector2(1, 0);
+        _charge = true;
+        await Wait(0.45);
+        float walk = Speed;
+        _move = Vector2.Zero;
+        Expect(walk < PaintTuning.ChargeWalkSpeed + 0.4f && walk > 1f, $"charging walks slowly ({F(walk)} m/s, {F(PaintTuning.ChargeWalkSpeed)} tuned)");
+        _charge = false;
+        await Wait(0.3);
+        await Place(d0 + new Vector3(4f, 0f, 0f), MathF.PI / 2);
+        AimAt(d0 + Vector3.Up * 1.1f);
+        await Tick(3);
+        tank0 = _play.Vitals.Tank;
+
+        // a full charge first, on a whole dummy
+        long charged0 = _play.ChargedShots;
+        _charge = true;
+        double full = await Until(() => _play.Charge >= 0.999f, 2);
+        Expect(full > PaintTuning.ChargeSeconds * 0.5 && full < PaintTuning.ChargeSeconds + 0.5, $"a full charge takes {F((float)full)} s");
+        await Shot("charge_full", 0.0f);
+        _charge = false;
+        double hit = await Until(() => _play.Dummies.HealthOf(0) < h0 - 1f, 1.5);
+        float dmg = h0 - _play.Dummies.HealthOf(0);
+        float cost = tank0 - _play.Vitals.Tank;
+        Expect(hit >= 0 && MathF.Abs(dmg - PaintTuning.ChargeDamageMax) < 1f && _play.Dummies.IsAlive(0),
+            $"a full charge hits for {F(dmg)} ({F(PaintTuning.ChargeDamageMax)} tuned) and does not burst a whole dummy");
+        Expect(MathF.Abs(cost - PaintTuning.TankMax * PaintTuning.ChargeTankShare) < 1.2f, $"and takes {F(cost)} of the tank ({F(PaintTuning.TankMax * PaintTuning.ChargeTankShare)} tuned)");
+        Expect(_play.ChargedShots == charged0 + 1, "one charged shot");
+        // the second one, only a part-charge, bursts it: two charged shots are the floor
+        await Wait(PaintTuning.ChargeRecover + 0.2);
+        AimAt(d0 + Vector3.Up * 1.1f);
+        _charge = true;
+        await Until(() => _play.Charge >= 0.6f, 1.5);
+        _charge = false;
+        double burst = await Until(() => !_play.Dummies.IsAlive(0), 1.5);
+        Expect(burst >= 0, "a second, part-filled charge bursts it (two charged hits at most)");
+
+        // a bigger splash and a trail on the floor: far more paint than a plain shot
+        _arena.Grid.Clear();
+        await Place(new Vector3(7f, 0f, -8.5f), -MathF.PI / 2);
+        _yaw = -MathF.PI / 2; _pitch = -0.12f;
+        await Wait(0.6);
+        int c0 = _arena.Grid.Count(PaintTeam.A);
+        long s0 = _play.ShotsFired;
+        _fire = true; await Tick(); _fire = false;
+        await Wait(1.2);
+        int plain = _arena.Grid.Count(PaintTeam.A) - c0;
+        _arena.Grid.Clear();
+        await Wait(0.6);
+        _charge = true;
+        await Until(() => _play.Charge >= 0.999f, 2);
+        _charge = false;
+        await Wait(1.5);
+        int big = _arena.Grid.Count(PaintTeam.A);
+        Expect(big > plain * 2 && plain > 0, $"a charged shot paints much more ({big} cells against {plain} for a plain one)");
+
+        // a dive cancels it for free; an empty tank cannot start one
+        Strip(new Vector3(7f, 0f, -8.5f), new Vector3(7f, 0f, -8.5f), 1.2f, PaintTeam.A);
+        await Wait(0.8);
+        float tankBefore = _play.Vitals.Tank;
+        long chargedBefore = _play.ChargedShots;
+        _charge = true;
+        await Wait(0.5);
+        Expect(_play.Charging, "charging");
+        _dive = true;
+        await Wait(0.25);
+        Expect(_me.PaintDiving && _play.Charge == 0f, "diving cancels the charge");
+        _charge = false;
+        _dive = false;
+        await Wait(0.3);
+        Expect(_play.ChargedShots == chargedBefore && _play.Vitals.Tank >= tankBefore - 0.01f, "at no cost");
+        await Until(() => !_me.PaintDiving, 2);
+        _play.Vitals.Drain(1000f);
+        _charge = true;
+        await Wait(0.12);
+        Expect(_play.Charge == 0f, "an empty tank cannot charge");
+        _charge = false;
+        Idle();
     }
 
     /// <summary>Fires single shots at dummy <paramref name="i"/> from where the player stands until it bursts; the shots that hit.</summary>

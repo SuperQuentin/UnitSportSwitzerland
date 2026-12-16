@@ -15,7 +15,7 @@ public partial class PaintShots : Node3D
     {
         public bool Live, Debris, FromTarget;
         public Vector3 Pos, Vel, Origin;
-        public float Age, DripLeft, Life, FloatTime;
+        public float Age, DripLeft, Life, FloatTime, Charge;
         public PaintTeam Team;
     }
 
@@ -43,16 +43,16 @@ public partial class PaintShots : Node3D
     }
 
     /// <summary>Launches a shot from <paramref name="from"/> along <paramref name="dir"/> (arena-local). Drops the oldest when the pool is full.</summary>
-    public void Fire(Vector3 from, Vector3 dir, PaintTeam team, float speed, float spread, bool fromTarget = false, float floatTime = PaintTuning.ShotFloatTime)
+    public void Fire(Vector3 from, Vector3 dir, PaintTeam team, float speed, float spread, bool fromTarget = false, float floatTime = PaintTuning.ShotFloatTime, float charge = 0f)
     {
         int i = Free();
         ref var s = ref _shots[i];
         s = new Shot
         {
-            Live = true, FromTarget = fromTarget, Pos = from, Origin = from, Team = team, FloatTime = floatTime, Life = PaintTuning.ShotLifetime,
+            Live = true, FromTarget = fromTarget, Charge = charge, Pos = from, Origin = from, Team = team, FloatTime = floatTime, Life = PaintTuning.ShotLifetime,
             Vel = PaintBallistics.Spread(dir, spread, ref _rng) * speed, DripLeft = PaintTuning.DripSpacing * 0.5f,
         };
-        Show(i, 0.17f);
+        Show(i, charge > 0f ? PaintCharge.BlobSize(charge) : 0.17f);
         Live++;
     }
 
@@ -141,16 +141,18 @@ public partial class PaintShots : Node3D
             {
                 var at = prev + (s.Pos - prev).Normalized() * best;
                 float dist = (at - s.Origin).Length();
-                float damage = PaintBallistics.DamageAt(dist);
+                float damage = s.Charge > 0f ? PaintCharge.Damage(s.Charge) : PaintBallistics.DamageAt(dist);
                 if (target >= 0) _play.ShotHitsDummy(target, damage, s.Team, at);
                 else _play.ShotHitsPlayer(damage, at);
                 Splash(at, Vector3.Up, -1);
+                if (s.Charge > 0f) Debris(at, s.Team, 8);
                 Kill(i);
                 continue;
             }
             if (world)
             {
-                Splash(hit, normal, panel, s.Team);
+                Splash(hit, normal, panel, s.Team, s.Charge > 0f ? PaintCharge.SplashRadius(s.Charge) : PaintTuning.ImpactRadius);
+                if (s.Charge > 0f) Debris(hit + normal * 0.1f, s.Team, 10);
                 Kill(i);
                 continue;
             }
@@ -159,9 +161,9 @@ public partial class PaintShots : Node3D
             s.DripLeft -= len;
             while (s.DripLeft <= 0f)
             {
-                s.DripLeft += PaintTuning.DripSpacing;
+                s.DripLeft += s.Charge > 0f ? PaintTuning.ChargeDripSpacing : PaintTuning.DripSpacing;
                 if (_play.Arena.Layout.Raycast(s.Pos, s.Pos + Vector3.Down * PaintTuning.DripReach, out var floor, out var fn, out _) && fn.Y > 0.5f)
-                    _play.Arena.Paint(Splat.At(floor + fn * 0.02f, PaintTuning.DripRadius, s.Team, NextSeed()));
+                    _play.Arena.Paint(Splat.At(floor + fn * 0.02f, s.Charge > 0f ? PaintCharge.DripRadius(s.Charge) : PaintTuning.DripRadius, s.Team, NextSeed()));
             }
             if (s.Age > s.Life || s.Pos.Y < -10f) { Kill(i); continue; }
             _nodes[i].Position = s.Pos;
@@ -170,13 +172,13 @@ public partial class PaintShots : Node3D
 
     private ushort NextSeed() => (ushort)PaintBallistics.Next(ref _rng);
 
-    private void Splash(Vector3 at, Vector3 normal, int panel, PaintTeam team = PaintTeam.None)
+    private void Splash(Vector3 at, Vector3 normal, int panel, PaintTeam team = PaintTeam.None, float radius = PaintTuning.ImpactRadius)
     {
         if (team != PaintTeam.None)
         {
             // the centre a hair out of the face, so the paint is on the side it hit
-            _play.Arena.Paint(Splat.At(at + normal * 0.02f, PaintTuning.ImpactRadius, team, NextSeed()));
+            _play.Arena.Paint(Splat.At(at + normal * 0.02f, radius, team, NextSeed()));
         }
-        _play.OnSplash(at);
+        _play.OnSplash(at, radius > PaintTuning.ImpactRadius);
     }
 }
