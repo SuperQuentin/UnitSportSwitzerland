@@ -94,13 +94,16 @@ public static class LondonScript
     private static Coach Fanshawe4(Spot from, Spot to, float speed, float stopAt) =>
         new(from, to, "4", "4B Fanshawe College via Downtown", speed, stopAt, Colour: "#A685BC", TextColour: "#000000");
 
+    /// <summary>Held still: brake and handbrake (the brake alone, at a standstill, reverses the car).</summary>
+    private static readonly RideInput Hold = new(0f, 1f, 0f, false, Handbrake: true);
+
     /// <summary>A car standing at its stop line, held on the brake, that pulls away at <paramref name="goAt"/> s after the
     /// actors start (the roll starts 2 s in), steering <paramref name="steer"/> (+ right).</summary>
     private static Cast Waiting(Spot at, float bearing, float ahead, float side, RideKind car, double goAt, float throttle,
         float steer, int seed) => new()
     {
         Ride = car, At = at.Ahead(bearing, ahead).Ahead(bearing + 90f, side), Heading = bearing, Drive = Drive.Controls,
-        Controls = t => t < goAt ? Pedal(0f, 0f, 1f) : Pedal(throttle, steer), Seed = seed, Lights = true,
+        Controls = t => t < goAt ? Hold : Pedal(throttle, steer), Seed = seed, Lights = true,
     };
 
     /// <summary>A car rolling up to a queue: a light throttle until <paramref name="brakeAt"/> s, then braking.</summary>
@@ -108,7 +111,7 @@ public static class LondonScript
         int seed) => new()
     {
         Ride = car, At = at.Ahead(bearing, ahead).Ahead(bearing + 90f, side), Heading = bearing, Drive = Drive.Controls,
-        Controls = t => t < brakeAt ? Pedal(throttle) : Pedal(0f, 0f, 0.5f), Seed = seed, Lights = true,
+        Controls = t => t < brakeAt ? Pedal(throttle) : Hold, Seed = seed, Lights = true,
     };
 
     /// <summary>A car rolling up to a stop line: a light throttle until <paramref name="brakeAt"/> s, a full stop until
@@ -117,7 +120,7 @@ public static class LondonScript
         double goAt, int seed) => new()
     {
         Ride = car, At = at.Ahead(bearing, ahead).Ahead(bearing + 90f, side), Heading = bearing, Drive = Drive.Controls,
-        Controls = t => t < brakeAt ? Pedal(throttle) : t < goAt ? Pedal(0f, 0f, 1f) : Pedal(throttle), Seed = seed, Lights = true,
+        Controls = t => t < brakeAt ? Pedal(throttle) : t < goAt ? Hold : Pedal(throttle), Seed = seed, Lights = true,
     };
 
     private static Caption Card(double t, double seconds, string text, string? sub = null) => new(t, seconds, text, sub, Title: true);
@@ -261,7 +264,7 @@ public static class LondonScript
             // it from the north has gone first; the one at the west line waits its turn
             Cast =
             [
-                StopAndGo(OldNorth, GridN, -24, 1.75f, Prius, 0.25f, 2.6, 4.4, 93),
+                StopAndGo(OldNorth, GridN, -24, 1.75f, Prius, 0.25f, 3.5, 5.0, 93),
                 Waiting(OldNorth, GridE, -14, 1.75f, Yaris, 5.4, 0.3f, 0f, 92),
                 Waiting(OldNorth, GridS, -13, 1.75f, Pickup, 2.4, 0.3f, 0f, 94),
             ],
