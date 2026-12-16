@@ -98,6 +98,6 @@ shopfront; an old town's blocks of flats showed blank ground floors.
 - Not fronted (S15): Annexes holding venues (`OwnDoors` skips Annexes, Carouge), a front with under 3.2 m of wall round
   its door (narrow town houses, Lutry #287), interior units with no outside wall run (correct), doors more than 0.9 m above
   the walk (S19, #2418).
-- A #273 play shop's plate (`BankSigns`) draws its lettering as a white block in the world (Jussy's "blank" kiosk): #2422.
+- Jussy's "blank kiosk sign" was a garage's wordless works board over its roll-up door, not a shop: #2422.
 - `VenueFront`'s tile-wide glass mesh (400 m) has the same AABB-centre range issue; `VenueSigns`/`VenueTerraces` subscribe to
   the earth ground and may not dress LV95 tiles.
