@@ -50,7 +50,7 @@ swimming 1.00 ms; mobile 0.94, 1.09, 1.00 ms. Phone and Quest not measured.
 
 ## What phase 2 must replicate
 
-The player's `PaintIntent` stream (server owns movement), shots (origin, direction, seed, team: the arc is deterministic from `PaintBallistics.Step`),
+The body's own movement (**the client owns its body, the server checks it**: speed, climb rate, walls, bounds, three strikes put it back; `PaintRules.CheckMove`), shots (origin, direction, seed, team: the arc is deterministic from `PaintBallistics.Step`),
 splats (`Splat`, already the wire format) in order, tank, health and protection, the dive/climb state (hidden in own paint: the server decides who can be hit),
 splat and respawn timing, dummies or other players as targets, the timer and reset. Nothing is replicated now.
 
