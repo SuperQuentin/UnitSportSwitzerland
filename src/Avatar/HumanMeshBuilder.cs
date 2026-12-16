@@ -402,6 +402,8 @@ public static partial class HumanMeshBuilder
     /// <summary><paramref name="breath"/>: metres both wrists are up (#2400: the open phone breathes, arms, hands and phone together; the elbows follow).</summary>
     /// <summary>The suit's reading pose (#2400): the hands this far below the head's base and out in front of it, the head bowed by this much at its crown, m. Tuned for the phone 26 cm from the face.</summary>
     internal static float PhoneDownDrop = -0.05f, PhoneDownReach = 0.46f, PhoneDownBow = 0.03f;
+    /// <summary>The reading pose's grip: each wrist this far (m) outside the phone's middle line and this far below its middle (the hands hold the two short edges from outside and below, so the forearms stay off the screen).</summary>
+    internal static float PhoneDownOut = 0.10f, PhoneDownLow = 0.07f;
 
     private static Rig ApplyArmsOnce(Rig rig, ItemArmPose arm, float blend, float breath = 0f)
     {
@@ -442,8 +444,8 @@ public static partial class HumanMeshBuilder
             case ItemArmPose.PhoneOpenDown:
                 // a suit reading the phone in its eye (#2400): held up close to the face, both hands on it, the head bowed to it, the screen
                 // to the face (the phone's 26 cm from the face, about 28 degrees below straight ahead: the owner's schematic)
-                item = new(s * 0.07f, rig.HeadBase.Y - PhoneDownDrop, rig.HeadBase.Z + PhoneDownReach);
-                support = new(-s * 0.09f, rig.HeadBase.Y - PhoneDownDrop, rig.HeadBase.Z + PhoneDownReach);
+                item = new(s * (0.07f + PhoneDownOut - 0.076f), rig.HeadBase.Y - PhoneDownDrop - (PhoneDownLow - 0.02f), rig.HeadBase.Z + PhoneDownReach);
+                support = new(-s * (0.09f + PhoneDownOut - 0.081f), rig.HeadBase.Y - PhoneDownDrop - (PhoneDownLow - 0.02f), rig.HeadBase.Z + PhoneDownReach);
                 dir = new Vector3(0f, 0.9f, 0.4f);
                 item.Y += breath;
                 support.Y += breath;

@@ -45,12 +45,19 @@ public partial class PhoneProbe
         if (float.TryParse(CmdArgs.Value("--preach"), System.Globalization.CultureInfo.InvariantCulture, out float pr)) Avatar.HumanMeshBuilder.PhoneDownReach = pr;
         if (float.TryParse(CmdArgs.Value("--pbow"), System.Globalization.CultureInfo.InvariantCulture, out float pb)) Avatar.HumanMeshBuilder.PhoneDownBow = pb;
         if (float.TryParse(CmdArgs.Value("--pnear"), System.Globalization.CultureInfo.InvariantCulture, out float pn)) FootPlayer.NearBefore = pn;
+        if (float.TryParse(CmdArgs.Value("--pout"), System.Globalization.CultureInfo.InvariantCulture, out float po)) Avatar.HumanMeshBuilder.PhoneDownOut = po;
+        if (float.TryParse(CmdArgs.Value("--plow"), System.Globalization.CultureInfo.InvariantCulture, out float pl)) Avatar.HumanMeshBuilder.PhoneDownLow = pl;
+        if (int.TryParse(CmdArgs.Value("--pevery"), out int pev)) FootPlayer.EyeWorldEvery = Math.Max(1, pev);
         FootPlayer.LensTest = CmdArgs.Has("--plens0");
+        if (float.TryParse(CmdArgs.Value("--pyaw"), System.Globalization.CultureInfo.InvariantCulture, out float pyaw)) { me.LookYaw = -Mathf.DegToRad(pyaw); await Wait(0.8); }
+        if (!CmdArgs.Has("--pnoshots")) Shot($"{EyeDir}{tag}_direct.png");
         await OpenInEyes(me, phone);
         Log($"eyes: {me.EyeReport()}");
         if (me.CameraOrNull is { } cam0 && me.PhoneEyeCentre is { } ec) Log($"main camera: near {cam0.Near:F3} fov {cam0.Fov:F1} {(cam0.GlobalPosition - ec).Length() * 100f:F0} cm from the eye, forward dot {(-cam0.GlobalBasis.Z).Dot((ec - cam0.GlobalPosition).Normalized()):F3}");
         Shot($"{EyeDir}{tag}_home_standing.png");
         SaveEyeCam($"{EyeDir}{tag}_eyecam.png");
+        var (cshare, ctiles, cnote) = me.EyeCoverage();
+        Log($"eye coverage: the arms hide {cshare:P1} of the screen ({cnote}), {ctiles} of 6 tile centres");
         var (corners, worst) = me.EyeCornerReport();
         Log($"eye corners: {corners} worst gap {worst:P1} (near layer {me.EyePort?.Size}, world {me.EyeWorldPort?.Size})");
         SaveEyeCam($"{EyeDir}{tag}_world.png", true);
@@ -70,6 +77,46 @@ public partial class PhoneProbe
             await Wait(0.5);
         }
         Shot($"{EyeDir}{tag}_contacts_cursor.png");
+        if (CmdArgs.Has("--pcost"))
+        {
+            // the eye cameras' cost: with them forced off and on, alternating blocks, the median of every frame; and each viewport's CPU and GPU render time
+            // each setting of the world camera against the effect off, in blocks that alternate (size px, far m, field degrees, every n frames)
+            var settings = new (string Name, int Px, float Far, float Fov, int Every, int Skip)[]
+            {
+                ("effect off", 512, 4000f, 140f, 4, 4),
+                ("512 px, far 4000, 140 deg, every 2nd frame", 512, 4000f, 140f, 2, 0),
+                ("no world camera (near layer + shader only)", 512, 4000f, 140f, 2, 1),
+                ("shader only (nothing filmed)", 512, 4000f, 140f, 2, 3),
+                ("512 px, every 4th frame", 512, 4000f, 140f, 4, 0),
+                ("512 px, every 6th frame", 512, 4000f, 140f, 6, 0),
+                ("512 px, every 6th frame, far 1500", 512, 1500f, 140f, 6, 0),
+                ("384 px, every 6th frame", 384, 4000f, 140f, 6, 0),
+                ("512 px, every 8th frame", 512, 4000f, 140f, 8, 0),
+            };
+            var times = new List<double>[settings.Length];
+            for (int i = 0; i < settings.Length; i++) times[i] = new();
+            for (int round = 0; round < 3; round++)
+                for (int k = 0; k < settings.Length; k++)
+                {
+                    var st = settings[k];
+                    me.EyeCamForcedOff = st.Skip == 4;
+                    FootPlayer.EyeSkip = st.Skip is 1 or 3 ? st.Skip : 0;
+                    FootPlayer.EyeWorldPixels = st.Px; FootPlayer.EyeFarCap = st.Far; FootPlayer.EyeWorldFov = st.Fov; FootPlayer.EyeWorldEvery = st.Every;
+                    await Wait(0.8);
+                    for (int i = 0; i < 100; i++)
+                    {
+                        ulong t0 = Time.GetTicksUsec();
+                        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                        times[k].Add((Time.GetTicksUsec() - t0) / 1000.0);
+                    }
+                }
+            me.EyeCamForcedOff = false;
+            FootPlayer.EyeSkip = 0; FootPlayer.EyeWorldPixels = 512; FootPlayer.EyeFarCap = 4000f; FootPlayer.EyeWorldFov = 140f; FootPlayer.EyeWorldEvery = 4;
+            static double Median(List<double> v) { v.Sort(); return v.Count == 0 ? 0 : v[v.Count / 2]; }
+            double off = Median(times[0]), offMean = times[0].Average();
+            for (int k = 1; k < settings.Length; k++)
+                Log($"eye cameras cost (median of {times[k].Count} frames, {GetViewport().GetVisibleRect().Size} window, effect off {off:F2} ms): {settings[k].Name}: {Median(times[k]) - off:+0.00;-0.00} ms median, {times[k].Average() - offMean:+0.00;-0.00} ms mean");
+        }
     }
 
     /// <summary>
@@ -84,6 +131,8 @@ public partial class PhoneProbe
         await Wait(0.5);
         Log($"eyes: {me.EyeReport()}");
         var view = GetViewport().GetVisibleRect();
+        var (share, covTiles, covNote) = me.EyeCoverage();
+        Check(share <= 0.05f && covTiles == 0, $"suit eye: the arms leave the screen free ({share:P1} hidden, limit 5 %; {covTiles} of 6 tile centres covered; {covNote})");
         foreach (var c in new[] { new Vector2(0.02f, 0.02f), new Vector2(0.98f, 0.02f), new Vector2(0.02f, 0.98f), new Vector2(0.98f, 0.98f) })
         {
             var w = me.PhoneEyeWindowOf(c);

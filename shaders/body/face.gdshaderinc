@@ -439,22 +439,23 @@ vec4 face_phone_px(vec2 uv, vec2 code, vec3 ray, vec3 cam, float t) {
     vec3 wcol = textureLod(phone_eye_world, clamp(wuv, 0.0, 1.0), 0.0).rgb;
     float wedge = max(max(abs(wuv.x * 2.0 - 1.0), abs(wuv.y * 2.0 - 1.0)), 1.0 - step(0.02, -vw.z));
     wcol = mix(wcol, dw.y > 0.0 ? vec3(0.55, 0.72, 0.92) : vec3(0.36, 0.50, 0.26), smoothstep(0.9, 1.0, wedge));
-    vec3 col = pow(max(wcol, vec3(0.0)), vec3(2.2));
+    vec3 col = max(wcol, vec3(0.0));   // the cameras give linear light (no tone map yet): this surface is tone mapped once, like the direct view
     // the near layer (the own body and the phone), where the ray meets the phone's plane
     if (tp > 0.0) {
         vec3 P = phone_scr[0].xyz + phone_scr[1].xyz * (su.x * phone_scr[0].w) + phone_scr[2].xyz * (su.y * phone_scr[1].w);
         vec3 vn = (phone_eye_cam_xf * vec4(P, 1.0)).xyz;
-        vec2 nuv = vec2(0.5 + 0.5 * vn.x / phone_eye_fit.y, 0.5 - 0.5 * vn.y / phone_eye_fit.y);
-        if (nuv.x > 0.0 && nuv.x < 1.0 && nuv.y > 0.0 && nuv.y < 1.0) {
+        float zn = max(-vn.z, 0.02);   // a perspective camera at the eye, looking at the phone
+        vec2 nuv = vec2(0.5 + 0.5 * vn.x / zn * phone_eye_fit.y, 0.5 - 0.5 * vn.y / zn * phone_eye_fit.y);
+        if (nuv.x > 0.0 && nuv.x < 1.0 && nuv.y > 0.0 && nuv.y < 1.0 && -vn.z > 0.02) {
             vec4 np = textureLod(phone_eye_cam, nuv, 0.0);
             float tint = clamp(min(np.r, np.b) - np.g, 0.0, 1.0);
-            float key = smoothstep(0.12, 0.35, tint);   // the screen's flat key colour, grown a little
+            float key = smoothstep(0.2, 0.45, tint);   // the screen's flat key colour, grown a little
             float na = np.a;
             vec3 npc = mix(np.rgb, vec3(0.03), smoothstep(0.02, 0.12, tint) * (1.0 - key));   // its fringe falls to the bezel's colour
-            vec3 nc = pow(max(npc, vec3(0.0)), vec3(2.2));
+            vec3 nc = max(npc, vec3(0.0));
             if (key > 0.0) {
                 if (max(abs(su.x), abs(su.y)) > 1.0) {
-                    na = 0.0;   // a ray that misses the phone never shows one
+                    nc = vec3(0.03);   // a ray that misses the screen sees only the bezel's colour, never the screen (no ghost, no line of the world)
                 } else {
                     vec3 scr = pow(textureLod(phone_eye_tex, vec2(0.5 - 0.5 * su.x, 0.5 - 0.5 * su.y), 0.0).rgb, vec3(2.2));   // u flipped: it reads
                     nc = mix(nc, scr, key);

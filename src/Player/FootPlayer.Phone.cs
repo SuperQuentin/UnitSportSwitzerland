@@ -180,7 +180,10 @@ public partial class FootPlayer
         }
         // the hand at the right edge, a little below the middle: the phone's centre is up and across from it,
         // in front of the fingers, which hold it from behind and at the edges
-        var origin = hand - x * 0.034f + y * 0.02f + z * 0.075f;
+        bool reading = _itemArmCur == Avatar.ItemArmPose.PhoneOpenDown;
+        var origin = reading
+            ? hand - x * (0.034f + Avatar.HumanMeshBuilder.PhoneDownOut - 0.076f) + y * Avatar.HumanMeshBuilder.PhoneDownLow + z * 0.075f
+            : hand - x * 0.034f + y * 0.02f + z * 0.075f;
         var held = new Transform3D(basis, origin);
         if (_phoneTurn <= 0f) return held;
         // a selfie (#889): turned half round about the open phone's middle, the camera island and the cover
