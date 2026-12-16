@@ -68,7 +68,7 @@ What the main line still differs from ASTRA 11001 (left as #117 built it):
      and its paved edge ease from level with the carriageway at G into the ramp's own heading there
      (`RampPlanner.Ease`, a cubic Hermite with its end slope held within 3 times the chord's). They were straight
      chords that kinked onto the ramp (#2480, the user: "the split gore outside doesn't follow the turn path"). The
-     lane pieces get a break every 4 m along that stretch, so the drawn lane follows the same curve.
+     lane pieces get a break every 2.5 m (`RampPlanner.Step`) along that stretch, so the drawn lane follows the same curve.
 4. **Written:**
    - flush `Pavement` area props, the strip in 25 m pieces: an area prop goes whole to the tile of its middle;
    - the gore paved between the ribbons up to P;
