@@ -39,7 +39,7 @@ public partial class BuildTool : Node
     private BuildMaterial _mat = BuildMaterial.Wood;
     private int _turn;
     private bool _busy;
-    private double _nextAt;   // game time, not wall time: a fast check (--fixed-fps) must not outrun the cooldown
+    private ulong _nextMs;
 
     public BuildTool(ItemController items) => _items = items;
     public BuildTool() : this(null!) { }
@@ -336,8 +336,8 @@ public partial class BuildTool : Node
     /// <summary>Use (or Aim + Use: take back). The materials leave the pack now and come back on a refusal.</summary>
     public void Use(FootPlayer player, bool aiming)
     {
-        if (_busy || GameClock.Now < _nextAt || Structures.Instance is not { } structures) return;
-        _nextAt = GameClock.Now + 0.25;
+        if (_busy || Time.GetTicksMsec() < _nextMs || Structures.Instance is not { } structures) return;
+        _nextMs = Time.GetTicksMsec() + 250;
         var aim = Aim(player, aiming);
         if (!aim.Valid)
         {

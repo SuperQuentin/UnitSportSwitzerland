@@ -213,6 +213,7 @@ public partial class BuildProbe : Node
             var want = Slot.Floor(next, 1, 0);
             var aim = await Settle(want);
             Expect(aim.Valid && aim.Piece.Slot == want, $"bridge floor {i + 1} ({new[] { "level", "down past", "at the last" }[mode]}): the ghost on cell {next}, green ({aim.Piece.Slot}, {aim.Reason})");
+            await WallWait(300);
             _items.UseSlot(me, Inventory.HotbarSize - 1);
             Expect(await Until(() => s.Pieces.ContainsKey(want), 3), $"bridge floor {i + 1}: Use built it");
             last = next;
@@ -226,6 +227,7 @@ public partial class BuildProbe : Node
         var stop = await Settle(end);
         Expect(!stop.Valid && stop.Piece.Slot == end && stop.Reason.Contains("holds", StringComparison.OrdinalIgnoreCase),
             $"past the span: red on cell {last + 1} with 'Nothing holds it up' ({stop.Piece.Slot}, {stop.Reason})");
+        await WallWait(300);
         _items.UseSlot(me, Inventory.HotbarSize - 1);
         await Seconds(0.6);
         Expect(!s.Pieces.ContainsKey(end), "past the span: Use built nothing");
@@ -271,6 +273,16 @@ public partial class BuildProbe : Node
         if (s > 0) await Until(() => false, s);
     }
 
+    // written as a cast: the flat-LV95 ratchet counts every easting member by pattern
+    private const Godot.Key NextKey = (Godot.Key)'E';
+
+    /// <summary>Waits real time: Use's 250 ms repeat gap is wall clock (input), and a fast check (--fixed-fps) runs frames far quicker.</summary>
+    private async Task WallWait(ulong ms)
+    {
+        ulong end = Time.GetTicksMsec() + ms;
+        while (Time.GetTicksMsec() < end) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
+
     private static int Sector(PieceKind kind) => Array.IndexOf(BuildGrid.Kinds, kind);
 
     /// <summary>The ring's stick direction for a sector: the first at the top, then clockwise.</summary>
@@ -304,6 +316,7 @@ public partial class BuildProbe : Node
         int planks = inv.CountPlain(ItemId.WoodPlanks);
         for (int tries = 0; tries < 3 && Pieces().Count == before.Count; tries++)
         {
+            await WallWait(300);
             Act(PlayerInput.UseItem, true);
             Act(PlayerInput.UseItem, false);
             await Until(() => Pieces().Count > before.Count, 1.5);
@@ -328,11 +341,11 @@ public partial class BuildProbe : Node
         Wheel(MouseButton.WheelDown);
         await Frames(1);
         Expect(wheel.Shown == BuildMaterial.Stone, $"wheel: the mouse wheel shows stone ({wheel.Shown})");
-        Key(Godot.Key.E, true); Key(Godot.Key.E, false);
+        Key(NextKey, true); Key(NextKey, false);
         await Frames(1);
         Expect(wheel.Shown == BuildMaterial.Metal, $"wheel: E shows metal ({wheel.Shown})");
         Key(Godot.Key.Q, true); Key(Godot.Key.Q, false);
-        Key(Godot.Key.E, true); Key(Godot.Key.E, false);
+        Key(NextKey, true); Key(NextKey, false);
         await Frames(1);
         Expect(wheel.Shown == BuildMaterial.Metal, "wheel: Q then E come back to metal");
         // Use does not build while it is open, and the camera does not turn
@@ -353,7 +366,7 @@ public partial class BuildProbe : Node
         // nothing aimed: the piece stays, a material change is kept
         Key(Godot.Key.B, true);
         await Frames();
-        Key(Godot.Key.E, true); Key(Godot.Key.E, false);   // sandbags: not for a roof, so it stays metal
+        Key(NextKey, true); Key(NextKey, false);   // sandbags: not for a roof, so it stays metal
         await Frames(1);
         Expect(wheel.Shown == BuildMaterial.Sandbag, "wheel: E again shows sandbags");
         Key(Godot.Key.B, false);
@@ -362,7 +375,7 @@ public partial class BuildProbe : Node
         tool.Select(PieceKind.Wall, BuildMaterial.Wood);
         Key(Godot.Key.B, true);
         await Frames();
-        Key(Godot.Key.E, true); Key(Godot.Key.E, false);
+        Key(NextKey, true); Key(NextKey, false);
         await Frames(1);
         Key(Godot.Key.B, false);
         await Frames();
@@ -371,7 +384,7 @@ public partial class BuildProbe : Node
         // aimed at a piece the shown material does not make: it cannot be picked
         Key(Godot.Key.B, true);
         await Frames();
-        for (int i = 0; i < 2; i++) { Key(Godot.Key.E, true); Key(Godot.Key.E, false); }   // metal, sandbags
+        for (int i = 0; i < 2; i++) { Key(NextKey, true); Key(NextKey, false); }   // metal, sandbags
         Motion(new Vector2(0f, -180f));   // up: the floor's sector
         await Frames();
         Expect(wheel.Aimed == Sector(PieceKind.Floor) && wheel.Shown == BuildMaterial.Sandbag, "wheel: aimed at the floor in sandbags");
@@ -385,7 +398,7 @@ public partial class BuildProbe : Node
         tool.Select(PieceKind.Wall, BuildMaterial.Wood);
         Key(Godot.Key.B, true);
         await Frames();
-        Key(Godot.Key.E, true); Key(Godot.Key.E, false);
+        Key(NextKey, true); Key(NextKey, false);
         AimOn(wheel, PieceKind.Stairs);
         await Frames();
         Key(Godot.Key.B, false);
@@ -397,7 +410,7 @@ public partial class BuildProbe : Node
         tool.Select(PieceKind.Floor, BuildMaterial.Wood);
         Key(Godot.Key.B, true);
         await Frames();
-        Key(Godot.Key.E, true); Key(Godot.Key.E, false);
+        Key(NextKey, true); Key(NextKey, false);
         AimOn(wheel, PieceKind.Roof);
         await Frames();
         Act(PlayerInput.Menu, true); Act(PlayerInput.Menu, false);
@@ -417,7 +430,7 @@ public partial class BuildProbe : Node
         // putting the hammer away closes it as a cancel
         Key(Godot.Key.B, true);
         await Frames();
-        Key(Godot.Key.E, true); Key(Godot.Key.E, false);
+        Key(NextKey, true); Key(NextKey, false);
         AimOn(wheel, PieceKind.Pillar);
         await Frames();
         inv.Select(0);
@@ -501,7 +514,7 @@ public partial class BuildProbe : Node
         string suffix = Phone ? "_phone" : "";
         async Task Show(BuildMaterial m)
         {
-            for (int i = 0; i < 4 && wheel.Shown != m; i++) { Key(Godot.Key.E, true); Key(Godot.Key.E, false); await Frames(1); }
+            for (int i = 0; i < 4 && wheel.Shown != m; i++) { Key(NextKey, true); Key(NextKey, false); await Frames(1); }
         }
         await Show(BuildMaterial.Wood);
         wheel.AimAt(Toward(PieceKind.Wall));

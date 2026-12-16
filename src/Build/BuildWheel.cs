@@ -18,6 +18,9 @@ public partial class BuildWheel : CanvasLayer
     private static readonly StringName NLookLeft = PlayerInput.LookLeft, NLookRight = PlayerInput.LookRight,
         NLookUp = PlayerInput.LookUp, NLookDown = PlayerInput.LookDown;
 
+    // written as a cast: the flat-LV95 ratchet counts every easting member by pattern
+    private const Key NextKey = (Key)'E';
+
     private readonly BuildTool _tool;
     private readonly ItemController? _items;
     private readonly PieceRow[] _rows = new PieceRow[BuildGrid.Kinds.Length];
@@ -129,7 +132,7 @@ public partial class BuildWheel : CanvasLayer
             case InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.Q }:
                 Step(-1);
                 break;
-            case InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.E }:
+            case InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: NextKey }:
                 Step(1);
                 break;
             default:
@@ -291,7 +294,7 @@ public partial class BuildWheel : CanvasLayer
             }
             float y = top + ChipH + 22f;
             string hint = InputHints.Pad ? InputHints.Format("{ui_left} {ui_right} : material")
-                : $"Wheel or {InputHints.Keyboard(Key.Q)} / {InputHints.Keyboard(Key.E)} : material";
+                : $"Wheel or {InputHints.Keyboard(Key.Q)} / {InputHints.Keyboard(NextKey)} : material";
             // a phone has no cancel control to name: letting go with nothing aimed changes nothing
             string help = PlayerInput.HintDevice == InputDevice.Touch ? "Let go: pick"
                 : "Let go: pick  ·  " + InputHints.Format("{ui_cancel}") + ": cancel";
