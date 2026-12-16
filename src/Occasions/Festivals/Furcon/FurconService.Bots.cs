@@ -201,18 +201,18 @@ public partial class FurconService
     {
         // a spot nobody can see: the station square or the terrace, whichever is far enough from every visitor (not the village shop: its spot is inside a building, a bot spawned there never got out)
         string[] spots = [FurconPlace.Terrace, FurconPlace.StationSquare, FurconPlace.Terrace];   // the terrace is the nearer to the hotel: two of three
+        int round = _spawnRound++;   // also when nowhere is far enough, so that the next try lands elsewhere
+        var rng = new Random(round * 31 + 7);
+        double a = rng.NextDouble() * Math.Tau, r = 2 + rng.NextDouble() * 5;
         GlobalPos? at = null;
         for (int k = 0; k < spots.Length && at == null; k++)
         {
-            if (PlaceOf(spots[(_spawnRound + k) % spots.Length]) is not { } spot) continue;
-            if (FurconBots.SpawnAnywhere || FurconBotRules.CanAppear(NearestVisitor(spot.At, visitors))) at = spot.At;
+            if (PlaceOf(spots[(round + k) % spots.Length]) is not { } spot) continue;
+            var there = spot.At.Moved(Math.Cos(a) * r, Math.Sin(a) * r);   // where it will stand is what must be out of sight, not the spot
+            if (FurconBots.SpawnAnywhere || FurconBotRules.CanAppear(NearestVisitor(there, visitors))) at = there;
         }
-        if (at is not { } where) return false;
-        var rng = new Random(_spawnRound * 31 + 7);
-        _spawnRound++;
+        if (at is not { } pos) return false;
         var taken = dir.All.Select(b => b.Profile.Name).ToHashSet();
-        double a = rng.NextDouble() * Math.Tau, r = 2 + rng.NextDouble() * 5;
-        var pos = where.Moved(Math.Cos(a) * r, Math.Sin(a) * r);
         var bot = dir.Add(pos, (float)(rng.NextDouble() * Math.Tau), BotProfile.For(_spawnRound, 0, BotDifficulty.Normal, taken));
         if (bot == null) return false;
         // the convention's look: a suit from the presets (most of them), no alien guests
