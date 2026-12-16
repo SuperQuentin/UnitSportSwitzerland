@@ -20,6 +20,7 @@ fi
 export LAYOUTS_CHUNKS
 export LAYOUTS_CUSTOM=${LAYOUTS_CUSTOM:-assets/custom_interiors}
 if [ "$1" = door ]; then
+  [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || { echo "building.sh: door needs the building's own EGID (lookup prints it), not 0" >&2; exit 2; }
   [ $# -eq 4 ] || usage
   [[ $2 =~ ^[0-9]+$ && $3 =~ ^[0-9]+(\.[0-9]+)?$ && $4 =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "building.sh: egid, e and n are plain numbers (LV95, '.' as the decimal mark)" >&2; exit 2; }
   exec "${GODOT:-godot}" --headless --path . -- --houselayoutcheck "door:$2,$3,$4" --chunks "$LAYOUTS_CHUNKS"
