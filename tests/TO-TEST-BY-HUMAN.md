@@ -21,6 +21,14 @@ In a window (`--world fixture`), hammer in hand with 60+ planks, some stone and 
 - [ ] Phone (portrait, `--mobile` layout): the tag is legible and does not cover the ghost or the buttons
 - [ ] Pad: the same with the right stick; VR: the tag and grid are in the world, readable at 2 m and 6 m with the head moving, the grid does not flicker, the centre line is on the VR panel as before
 
+## Hammer: R, travel and the pad's material key ([#2448](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2448))
+
+- [ ] Keyboard, hammer in hand: the bottom-right key list has no "Travel R" row; R turns the piece; put the hammer away (or holster it) → "Travel R" is back and R opens the picker
+- [ ] Hammer in hand: quick menu › Vehicles, and on a phone More › Travel, open the travel picker; R in the open picker closes it
+- [ ] Pad, hammer in hand: Aim (LT) + D-pad left changes the material (no quick wheel opens); Aim + D-pad up taps to turn and holds to open the build wheel; D-pad left alone is still the quick wheel; the centre line with Aim held names D-pad left for the material
+- [ ] VR: hammer in hand, grip-aim + R stick left changes the material, the hip-grip quick wheel still opens without the hammer Aim; the wrist menu's Travel opens the picker
+- [ ] Phone: the key list shows no Travel pill with the hammer in hand, and More › Travel still works
+
 ## Hammer: take back mode ([#2434](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2434))
 
 In a window (`--world fixture`), hammer in hand with planks, a few pieces built (a wall with floors on it), third person and first person:

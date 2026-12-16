@@ -1099,7 +1099,7 @@ public partial class InventoryUi : CanvasLayer
             Open();
             GetViewport().SetInputAsHandled();
         }
-        else if (e.IsActionPressed(PlayerInput.QuickWheel))
+        else if (e.IsActionPressed(PlayerInput.QuickWheel) && !_items.HammerAimPad(e))   // Aim + D-pad left is the hammer's material (#2448)
         {
             OpenWheel();
             GetViewport().SetInputAsHandled();
