@@ -259,13 +259,16 @@ public static class BuildingFootprint
     public static float UnitSill(Building b, float ground, float storey) =>
         ground < b.FloorY - MaxStoopDrop ? Math.Max(ground, b.FloorY - storey) : Math.Max(ground, b.FloorY);
 
-    /// <summary>The ground storey's window sills over its floor, m: the facade's (about a metre, #2418).</summary>
-    public const float GroundWindowSill = 0.9f;
+    /// <summary>
+    /// The ground storey's window sill stone over its floor, m (#2418): the facade shader's glass starts 0.32 of the storey
+    /// up (<c>building.gdshaderinc</c>, <c>wlo</c>; 0.36 on a regional look, higher still), its sill stone about 0.1 m under.
+    /// </summary>
+    public static float GroundWindowSill(float storey) => 0.32f * storey - 0.1f;
 
     /// <summary>Metres: a unit stepped down this far under the floor has its standard front's fascia under the ground storey's
     /// window sills, a front of its own under them; one stepped less carries its glass up to the ground storey's ceiling
-    /// (#2418), over that storey's windows, so no window is cut by a fascia.</summary>
-    public const float StepUnderWindows = VenueFront.Top + VenueFront.FasciaH - GroundWindowSill;
+    /// (#2418), over that storey's windows, so no window is cut by a fascia. About 2.2 m on a 3 m storey.</summary>
+    public static float StepUnderWindows(float storey) => VenueFront.Top + VenueFront.FasciaH - GroundWindowSill(storey);
 
     /// <summary>
     /// The glass's top over a unit's sill (#2418): <see cref="VenueFront.Top"/> on the ground floor, capped under the ground
@@ -277,7 +280,7 @@ public static class BuildingFootprint
     public static float UnitGlassTop(float storey, float drop)
     {
         float floorTop = Math.Min(VenueFront.Top, storey - InteriorGenerator.Slab - 0.3f);
-        if (drop <= 0.05f || drop >= StepUnderWindows) return floorTop;
+        if (drop <= 0.05f || drop >= StepUnderWindows(storey)) return floorTop;
         return storey - InteriorGenerator.Slab - 0.3f + drop;
     }
 
