@@ -195,8 +195,32 @@ public static class StreetShops
         return Why == null ? roll < share : Tell(key, $"flats, {place}, {s.Class} {s.Distance:F1} m: share {share:F2}, roll {roll:F2}", roll < share);
     }
 
+    /// <summary>
+    /// Whether a town house (a house or a small building of no kind, not a block of flats) has a shop on its ground floor
+    /// (#2386): an old town's and a centre's narrow houses are mostly GWR houses of three to five storeys, and S7's flats-only
+    /// rule left Nyon's Grand-Rue, Carouge and Lutry bare. In an old town or a centre only, two storeys or more, its main
+    /// door facing a street, by the same share and the same dice as a block of flats (<see cref="ShopShare"/>).
+    /// </summary>
+    public static bool TownHouseShop(BuildingTile tile, Vector2 door, Street? street, string key, int storeys)
+    {
+        if (Off) return false;
+        var place = PlaceAt(tile, door.X, door.Y);
+        if (place is not (SettlementClass.OldTown or SettlementClass.CityCentre)) return false;
+        if (storeys < 2) return Why == null ? false : Tell(key, $"town house, {place}: one storey, no shop", false);
+        if (street is not { } s || s.Distance > FacingM || s.Class is RoadClass.Track or RoadClass.Path or RoadClass.Link)
+            return Why == null ? false : Tell(key, $"town house, {place}: no street within {FacingM} m of the door", false);
+        float share = ShopShare(place, IsMain(s.Class)), roll = (float)Fnv.Unit(key + "|groundshops");
+        return Why == null ? roll < share : Tell(key, $"town house, {place}, {s.Class} {s.Distance:F1} m: share {share:F2}, roll {roll:F2}", roll < share);
+    }
+
     /// <summary>Why each building's ground floor got shops or not, by footprint key, while the survey asks (<c>--why</c>); null otherwise.</summary>
     internal static System.Collections.Concurrent.ConcurrentDictionary<string, string>? Why;
+
+    /// <summary>Adds a note to a building's reason while the survey asks (<c>--why</c>).</summary>
+    internal static void Note(string key, string note)
+    {
+        if (Why != null) Why.AddOrUpdate(key, "(no rule) " + note, (_, r) => r + "; " + note);
+    }
 
     internal static bool Tell(string key, string reason, bool result)
     {
@@ -313,52 +337,45 @@ public static class StreetShops
 
     // ---- how a front looks -----------------------------------------------------------------------------------------------
 
-    /// <summary>The language a front speaks.</summary>
-    public enum Language : byte { German, French, Italian }
-
     /// <summary>
-    /// The language region of an LV95 point, the rule the venues' radio uses (<c>VenueMusic.RegionOf</c>): Romandie west of about
-    /// E 2'570'000, Ticino and the Italian valleys south of N 1'170'000 east of E 2'680'000, German elsewhere.
+    /// The word over a front, in the place's language (its rules profile's <see cref="SpeechRule"/>): generic, never a brand.
+    /// English is Canadian usage (#2367): a corner store is a Variety, a jeweller's a Jeweller, an empty unit For Lease.
     /// </summary>
-    public static Language LanguageOf(double e, double n) =>
-        e < 2_570_000 ? Language.French : n < 1_170_000 && e > 2_680_000 ? Language.Italian : Language.German;
-
-    /// <summary>The word over a front, in the region's language (<see cref="LanguageOf"/>): generic, never a brand.</summary>
-    public static string Word(ShopFrontKind k, Language language)
+    public static string Word(ShopFrontKind k, StreetLanguage language)
     {
         int l = (int)language;
         string[] w = k switch
         {
-            ShopFrontKind.Bakery => ["Bäckerei", "Boulangerie", "Panetteria"],
-            ShopFrontKind.Butcher => ["Metzgerei", "Boucherie", "Macelleria"],
-            ShopFrontKind.VillageShop => ["Dorfladen", "Épicerie", "Alimentari"],
-            ShopFrontKind.Grocery => ["Lebensmittel", "Alimentation", "Alimentari"],
-            ShopFrontKind.Kiosk => ["Kiosk", "Kiosque", "Chiosco"],
-            ShopFrontKind.Pharmacy => ["Apotheke", "Pharmacie", "Farmacia"],
-            ShopFrontKind.Drugstore => ["Drogerie", "Droguerie", "Drogheria"],
-            ShopFrontKind.Optician => ["Optik", "Opticien", "Ottica"],
-            ShopFrontKind.Hairdresser => ["Coiffeur", "Coiffure", "Parrucchiere"],
-            ShopFrontKind.Florist => ["Blumen", "Fleuriste", "Fiori"],
-            ShopFrontKind.Bank => ["Bank", "Banque", "Banca"],
-            ShopFrontKind.Post => ["Post", "Poste", "Posta"],
-            ShopFrontKind.Boutique => ["Mode", "Mode", "Moda"],
-            ShopFrontKind.Shoes => ["Schuhe", "Chaussures", "Scarpe"],
-            ShopFrontKind.Books => ["Bücher", "Librairie", "Libreria"],
-            ShopFrontKind.Jeweller => ["Uhren Schmuck", "Bijouterie", "Gioielleria"],
-            ShopFrontKind.Electronics => ["Elektro", "Électronique", "Elettronica"],
-            ShopFrontKind.Sport => ["Sport", "Sport", "Sport"],
-            ShopFrontKind.Bicycle => ["Velo", "Cycles", "Bici"],
-            ShopFrontKind.Souvenir => ["Souvenirs", "Souvenirs", "Souvenir"],
-            ShopFrontKind.Hardware => ["Eisenwaren", "Quincaillerie", "Ferramenta"],
-            ShopFrontKind.Travel => ["Reisen", "Voyages", "Viaggi"],
-            ShopFrontKind.Laundry => ["Reinigung", "Pressing", "Lavanderia"],
-            ShopFrontKind.Deli => ["Feinkost", "Épicerie fine", "Gastronomia"],
-            ShopFrontKind.Toys => ["Spielwaren", "Jouets", "Giocattoli"],
-            ShopFrontKind.Vacant => ["Zu vermieten", "À louer", "Affittasi"],
-            ShopFrontKind.SportRental => ["Sport Verleih", "Location Sport", "Noleggio Sport"],
-            ShopFrontKind.Beauty => ["Kosmetik", "Beauté", "Estetica"],
-            ShopFrontKind.Interior => ["Wohnen", "Déco", "Arredamento"],
-            _ => ["", "", ""],
+            ShopFrontKind.Bakery => ["Bäckerei", "Boulangerie", "Panetteria", "Bakery"],
+            ShopFrontKind.Butcher => ["Metzgerei", "Boucherie", "Macelleria", "Butcher"],
+            ShopFrontKind.VillageShop => ["Dorfladen", "Épicerie", "Alimentari", "General Store"],
+            ShopFrontKind.Grocery => ["Lebensmittel", "Alimentation", "Alimentari", "Grocery"],
+            ShopFrontKind.Kiosk => ["Kiosk", "Kiosque", "Chiosco", "Variety"],
+            ShopFrontKind.Pharmacy => ["Apotheke", "Pharmacie", "Farmacia", "Pharmacy"],
+            ShopFrontKind.Drugstore => ["Drogerie", "Droguerie", "Drogheria", "Drug Store"],
+            ShopFrontKind.Optician => ["Optik", "Opticien", "Ottica", "Optical"],
+            ShopFrontKind.Hairdresser => ["Coiffeur", "Coiffure", "Parrucchiere", "Hair Salon"],
+            ShopFrontKind.Florist => ["Blumen", "Fleuriste", "Fiori", "Flowers"],
+            ShopFrontKind.Bank => ["Bank", "Banque", "Banca", "Bank"],
+            ShopFrontKind.Post => ["Post", "Poste", "Posta", "Post Office"],
+            ShopFrontKind.Boutique => ["Mode", "Mode", "Moda", "Fashion"],
+            ShopFrontKind.Shoes => ["Schuhe", "Chaussures", "Scarpe", "Shoes"],
+            ShopFrontKind.Books => ["Bücher", "Librairie", "Libreria", "Books"],
+            ShopFrontKind.Jeweller => ["Uhren Schmuck", "Bijouterie", "Gioielleria", "Jeweller"],
+            ShopFrontKind.Electronics => ["Elektro", "Électronique", "Elettronica", "Electronics"],
+            ShopFrontKind.Sport => ["Sport", "Sport", "Sport", "Sports"],
+            ShopFrontKind.Bicycle => ["Velo", "Cycles", "Bici", "Bikes"],
+            ShopFrontKind.Souvenir => ["Souvenirs", "Souvenirs", "Souvenir", "Gifts"],
+            ShopFrontKind.Hardware => ["Eisenwaren", "Quincaillerie", "Ferramenta", "Hardware"],
+            ShopFrontKind.Travel => ["Reisen", "Voyages", "Viaggi", "Travel"],
+            ShopFrontKind.Laundry => ["Reinigung", "Pressing", "Lavanderia", "Dry Cleaning"],
+            ShopFrontKind.Deli => ["Feinkost", "Épicerie fine", "Gastronomia", "Deli"],
+            ShopFrontKind.Toys => ["Spielwaren", "Jouets", "Giocattoli", "Toys"],
+            ShopFrontKind.Vacant => ["Zu vermieten", "À louer", "Affittasi", "For Lease"],
+            ShopFrontKind.SportRental => ["Sport Verleih", "Location Sport", "Noleggio Sport", "Sport Rentals"],
+            ShopFrontKind.Beauty => ["Kosmetik", "Beauté", "Estetica", "Beauty"],
+            ShopFrontKind.Interior => ["Wohnen", "Déco", "Arredamento", "Home Decor"],
+            _ => ["", "", "", ""],
         };
         return w[l];
     }
@@ -368,7 +385,7 @@ public static class StreetShops
     {
         var seen = new HashSet<string>();
         foreach (var k in Enum.GetValues<ShopFrontKind>())
-            foreach (var r in Enum.GetValues<Language>())
+            foreach (var r in Enum.GetValues<StreetLanguage>())
             {
                 var w = Word(k, r);
                 if (w.Length > 0 && seen.Add(w)) yield return w;
