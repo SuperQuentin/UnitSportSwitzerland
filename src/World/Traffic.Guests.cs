@@ -256,6 +256,37 @@ public partial class Traffic
     /// </summary>
     public sealed record GuestSite(Vector3 Start, Vector3 Dir, Vector3 Goal, Vector3 Line, Vector3 Junction, string What, Func<double>? RedLeft);
 
+    /// <summary>How far past the junction a guest site's goal lies, along the roads, m (#2248).</summary>
+    private const float GoalInto = 110f;
+
+    /// <summary>
+    /// The point <paramref name="into"/> m along the road from the start of <paramref name="first"/> (driven <paramref name="fwd"/>),
+    /// on through the straightest edge a car may take at each end (a junction's path included), on a road edge; null where the
+    /// roads end first.
+    /// </summary>
+    private Vector3? GoalAlong(LaneGraph roads, LaneEdge first, bool fwd, float into)
+    {
+        var (edge, ahead, left) = (first, fwd, into);
+        for (int hop = 0; hop < 16; hop++)
+        {
+            if (edge.Path is null && !edge.Connector && edge.Length >= left) return edge.Sample(ahead ? left : edge.Length - left).Pos;
+            left -= edge.Length;
+            var end = edge.Sample(ahead ? edge.Length : 0f).Tangent * (ahead ? 1f : -1f);
+            var heading = MathX.Flat(end).Normalized();
+            (LaneEdge Edge, bool Fwd)? next = null;
+            float straightest = 0.5f;
+            foreach (var (o, of) in roads.Leaving(ahead ? edge.KeyEnd : edge.KeyStart))
+            {
+                if (o == edge || o.BusOnly || !CarMay(o, of)) continue;
+                var t = MathX.Flat(o.Sample(of ? 0f : o.Length).Tangent * (of ? 1f : -1f)).Normalized();
+                if (t.Dot(heading) > straightest) (straightest, next) = (t.Dot(heading), (o, of));
+            }
+            if (next is not { } n) return null;
+            (edge, ahead) = n;
+        }
+        return null;
+    }
+
     /// <summary>
     /// The nearest junction to <paramref name="near"/> of a kind: <c>red</c> a lit approach, <c>yield</c> a give-way line (no lights),
     /// <c>allway</c> an arm of an all-way stop. The road into it runs straight for <paramref name="before"/> m and more; null with none.
@@ -309,13 +340,12 @@ public partial class Traffic
                 var (startAt, startDir) = e.Sample(fwd ? e.Length - stopBack - before : stopBack + before);
                 if (!fwd) { lineDir = -lineDir; startDir = -startDir; }
                 if (MathX.Flat(lineDir).Normalized().Dot(MathX.Flat(startDir).Normalized()) < 0.95f) { bent++; continue; }
-                // where to: past the straight-on path (else the first), far enough into the road it leads onto
-                // that a driver arriving within Bots.BotDriving.Arrive (45 m) of it is already past the junction
+                // where to: past the straight-on path (else the first), GoalInto m along the road it leads onto (on through the
+                // edges after it), so a driver arriving within Bots.BotDriving.Arrive (45 m) of it is already past the junction
                 var path = paths.Find(p => p.Path!.Move == SignalMoves.Through) ?? paths[0];
                 Vector3? goal = null;
-                const float into = 110f;
                 foreach (var (o, of) in roads.Leaving(path.KeyEnd))
-                    if (o.Path is null && !o.Connector && CarMay(o, of) && o.Length > 80f) { goal = o.Sample(of ? Mathf.Min(into, o.Length) : Mathf.Max(0f, o.Length - into)).Pos; break; }
+                    if (o.Path is null && !o.Connector && CarMay(o, of) && GoalAlong(roads, o, of, GoalInto) is { } g) { goal = g; break; }
                 if (goal is not { } to) { noGoal++; continue; }
                 // the lights: how long the group the car will drive under (its path's, as the car takes it) stays red from now
                 if (litArm is { Site: { } lit } arm)
