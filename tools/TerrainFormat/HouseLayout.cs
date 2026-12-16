@@ -467,6 +467,22 @@ public static class HouseLayouts
     }
 
     /// <summary>
+    /// Whether a stored plan's <paramref name="planHash"/> (its <c>House</c>) is current for this EGID: the layout's hash, or
+    /// none when the planner recorded the layout as <see cref="Unused"/>. Several solids can carry one EGID, so a layout
+    /// that fits one and not another must keep the first one's plan current (<see cref="HashFor"/> alone says "" after the other's miss).
+    /// </summary>
+    public static bool Current(uint egid, string? planHash)
+    {
+        planHash ??= "";
+        if (egid == 0) return planHash == "";
+        lock (Gate)
+        {
+            var hash = Pick(egid)?.Hash ?? "";
+            return planHash == hash || planHash == "" && _unused.TryGetValue(egid, out var u) && u == hash;
+        }
+    }
+
+    /// <summary>
     /// The planner did not use this building's layout (a church or a site office, a layout that does not fit): a plan
     /// made without it is the current one, not stale. True the first time, for the log; forgotten when the layout changes.
     /// </summary>

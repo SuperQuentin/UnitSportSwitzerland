@@ -380,4 +380,27 @@ public class HouseLayoutTests
             Assert.NotEqual(hash, edited.Hash());
         });
     }
+
+    [Fact]
+    public void Two_plans_for_one_egid_stay_current_when_the_layout_fits_only_one_solid()
+    {
+        string dir = TempDir();
+        Custom(dir, () =>
+        {
+            File.WriteAllText(Path.Combine(dir, "42.json"), Shop().ToJson());
+            string hash = HouseLayouts.HashFor(42);
+            Assert.True(HouseLayouts.Current(42, hash));    // solid A: planned from the layout
+            Assert.False(HouseLayouts.Current(42, ""));     // solid B before the miss is recorded
+            Assert.True(HouseLayouts.Unused(42));           // solid B did not fit
+            Assert.True(HouseLayouts.Current(42, hash));    // A is still current
+            Assert.True(HouseLayouts.Current(42, ""));      // B too
+            Assert.False(HouseLayouts.Current(42, "other"));
+            var edited = Shop();
+            edited.Floors[0].Rooms[1].Type = "Office";
+            File.WriteAllText(Path.Combine(dir, "42.json"), edited.ToJson());
+            Assert.False(HouseLayouts.Current(42, hash));   // the layout changed: both are stale
+            Assert.False(HouseLayouts.Current(42, ""));
+            Assert.True(HouseLayouts.Current(7, ""));       // no layout, no hash
+        });
+    }
 }

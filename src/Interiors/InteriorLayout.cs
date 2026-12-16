@@ -658,7 +658,7 @@ public sealed class InteriorLayout
     public bool Matches(Building b, string group) =>
         Version == CurrentVersion && TriangleCount == b.TriangleCount && Group == group
         && Math.Abs(MinY - b.FloorY) < 0.01f && Math.Abs(MaxY - b.MaxY) < 0.01f
-        && (House ?? "") == HouseLayouts.HashFor(b.Egid);
+        && HouseLayouts.Current(b.Egid, House);
 
     /// <summary>Height of a floor's surface in the interior frame: the ground floor is 0, a cellar below it.</summary>
     public float FloorY(int floor) => (floor - Below) * StoreyHeight;
