@@ -33,7 +33,7 @@ public static partial class BuildingMeshBuilder
     /// <summary>
     /// The cornice along each open edge of a building's flat roofs (one no other flat face shares, with no roof of its
     /// own or a neighbour's over the strip just past it: a party wall or a taller part takes none): the crown's front,
-    /// soffit and top, and on a historic block the bed moulding's front and soffit under it. Each edge meets the next at
+    /// soffit and top, and on a historic block the bed moulding under it, one sloping cove face. Each edge meets the next at
     /// a mitre (its offset lines' crossing), and an edge without a neighbour is closed at that end. Its tone is the
     /// wall's own, lighter (a moulding in the render, not a stone of another colour).
     /// </summary>
@@ -92,7 +92,7 @@ public static partial class BuildingMeshBuilder
         var ends = new Dictionary<(int, int), int>();
         // the TIN cuts a straight roof edge into many: a run of edges in line (and level) is one cornice
         for (int i = 0; i < open.Count; i++) starts[Plan(open[i].P)] = i;
-        bool InLine(int i, int j) => open[i].Out.Dot(open[j].Out) > 0.9995f && Mathf.Abs(open[i].Q.Y - open[j].P.Y) < 0.05f;
+        bool InLine(int i, int j) => open[i].Out.Dot(open[j].Out) > 0.999f && Mathf.Abs(open[i].Q.Y - open[j].P.Y) < 0.05f;
         var merged = new List<(Vector3 P, Vector3 Q, Vector3 Out)>(open.Count);
         var follows = new bool[open.Count];
         for (int i = 0; i < open.Count; i++)
@@ -143,7 +143,7 @@ public static partial class BuildingMeshBuilder
             CorniceBand(sink, p, q, mp, mq, top - profile.CrownH, top, profile.CrownOut, crown, capP, capQ, true);
             if (profile.BedH > 0f)
                 CorniceBand(sink, p, q, mp, mq, top - profile.CrownH - profile.BedH, top - profile.CrownH, profile.BedOut,
-                    crown * new Color(0.94f, 0.94f, 0.94f, 1f), capP, capQ, false);
+                    crown * new Color(0.94f, 0.94f, 0.94f, 1f), capP, capQ, false, cove: true);
         }
     }
 
@@ -152,7 +152,7 @@ public static partial class BuildingMeshBuilder
     /// <paramref name="reach"/> out along the mitres: its front, its soffit, its top if asked, and its ends if open.
     /// </summary>
     private static void CorniceBand(FacadeSink sink, Vector3 p, Vector3 q, Vector3 mp, Vector3 mq, float y0, float y1,
-        float reach, Color col, bool capP, bool capQ, bool lid)
+        float reach, Color col, bool capP, bool capQ, bool lid, bool cove = false)
     {
         Vector3 At(Vector3 a, float y) => new(a.X, y, a.Z);
         var pi0 = At(p, y0); var qi0 = At(q, y0); var pi1 = At(p, y1); var qi1 = At(q, y1);
@@ -161,6 +161,13 @@ public static partial class BuildingMeshBuilder
         var along = new Vector3(q.X - p.X, 0f, q.Z - p.Z).Normalized();
         var o = new Vector3(along.Z, 0f, -along.X);
         if (o.Dot(mp) < 0f) o = -o;
+        if (cove)
+        {
+            // a cove: one face sloping from the wall at its foot out to its reach at its top (its small open ends sit
+            // under the crown's caps)
+            Face(sink, pi0, qi0, qo1, po1, o + Vector3.Down, col, Plain);
+            return;
+        }
         Face(sink, po0, qo0, qo1, po1, o, col, Plain);                  // front
         Face(sink, pi0, qi0, qo0, po0, Vector3.Down, col, Plain);       // soffit
         if (lid) Face(sink, po1, qo1, qi1, pi1, Vector3.Up, col, Plain); // top
