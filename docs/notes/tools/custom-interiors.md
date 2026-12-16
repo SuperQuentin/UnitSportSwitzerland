@@ -72,4 +72,19 @@ Builds on the house layouts of #1186 (`net/house-layouts`): the same `HouseLayou
   X-Forwarded-For and foreign Origin refused, startup refusals, local routes 404 in public mode, a moved frame, delete, the CLI exits);
   `tools/layoutservicecheck.sh` is the public service as before. Not covered by a script: a non-loopback peer (it needs a second
   machine) and the page itself (tried by hand in a browser).
+- **Drawn houses have no core:** `Furnish` and `AddWindows` treat a plan's room 0 as the stairwell core (a strip kept clear
+  across it from the stair to its back wall, and just inside the door; no front windows). A generated plan's room 0 is its hall,
+  but a drawn house's is only the first piece the cut sorts to, so a plain living room, bedroom or guest room came out bare on
+  every floor (#2486). Both are off when `InteriorLayout.House` is set; generated plans are unchanged.
+- **What `--houselayoutcheck <file>` tells the author** (WARNING lines, never a failure): the real street doors in the layout's
+  frame (wall side, x and z, from `BuildingFootprint.ComputeDoors`' own footprint), the drawn front doors, the room the entry
+  opened into, and every room of a normally furnished type (`InteriorGenerator.Furnishes`, at least 1.5 m wide) left bare, a room
+  cut into pieces counted once. It plans with the tile's **streets** loaded, as the game does: the door follows the street, so a
+  run without them (the check's first version) put the door, the frame's quarter turn and so the rooms' order elsewhere.
+  `--houselayoutcheck door:<egid>,<e>,<n> --chunks <tiles>` prints the frame and the door lines for a building with no
+  layout yet; `tools/building.sh door <egid> <e> <n>` wraps it (godot: `$GODOT`, else `godot`). Doors are computed in the game,
+  not in `LayoutService`, so this is the one place that knows them.
+- **Pictures:** `--flattour,<out.png> --block layout:<file> --chunks <tiles>` plans a layout file on its real building (custom
+  rules) and photographs each room of each floor, a step inside its first doorway toward its middle: `<out>_floor<level>_<type>.png`
+  (a second room of a type gets 2, 3...). Windowed.
 - **Only real buildings with an EGID.** Floors sit at whole storeys (#1276).
