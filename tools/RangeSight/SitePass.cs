@@ -42,9 +42,10 @@ public sealed class SitePass(RealGround ground, Dictionary<string, (ShootingRang
     private readonly Dictionary<string, Scene> _scenes = new();
     private readonly Dictionary<string, HashSet<int>> _closed = rows.ToDictionary(r => r.Key, _ => new HashSet<int>());
     private readonly Dictionary<(string Row, int Lane), string> _why = new();
+    private readonly Dictionary<(string Row, int Lane), string> _partly = new();   // open lanes whose card's edge is hidden, and by what
     private readonly Dictionary<string, (PlanFrame Frame, RangeMesh Targets, RangeMesh Firing)> _longer = new();
 
-    private sealed record Ray(string Row, int Lane, PlanFrame Frame, double X0, double Y0, double Z0, double X1, double Y1, double Z1);
+    private sealed record Ray(string Row, int Lane, PlanFrame Frame, double X0, double Y0, double Z0, double X1, double Y1, double Z1, bool Whole = false);
 
     private RangeLayout Layout(string id) => RangeLayout.Of(Current[id], rows[id].Around.Select(a => Current[a]).ToList());
 
@@ -211,6 +212,13 @@ public sealed class SitePass(RealGround ground, Dictionary<string, (ShootingRang
                 rays.Add(r with { Row = id, Lane = lane.Number });
                 walls |= Hits(a.Walls, r.X0, r.Y0, r.Z0, r.X1, r.Y1, r.Z1);
             }
+            // the card's edge too, where it is seen: the banks and the mapped walls make way for it, a shorter range's target does not
+            foreach (var r in Sights(l, lane, a, g, whole: true))
+                if (Blocked(r, g, solids) == null)
+                {
+                    rays.Add(r with { Row = id, Lane = lane.Number });
+                    walls |= Hits(a.Walls, r.X0, r.Y0, r.Z0, r.X1, r.Y1, r.Z1);
+                }
             // or across the mat itself
             walls |= a.Walls.Any(w => LanePlanner.Span((w[0], w[2]), (w[3], w[5]), f.X - l.PadWidthM / 2, f.Z - PadFront, f.X + l.PadWidthM / 2, f.Z + PadRear) is var (t0, t1) && t1 > t0);
         }
@@ -229,64 +237,95 @@ public sealed class SitePass(RealGround ground, Dictionary<string, (ShootingRang
         Current[id] = Current[id] with { Blocked = string.Join(',', _closed[id].Order()) };
     }
 
-    /// <summary>The smallest pair of lifts (0..1.5 m) that clears the most lanes of the ground and of what a lift can look over.</summary>
+    /// <summary>The points of a card looked at: its centre, and the bottom, the top and both sides <paramref name="reach"/> from it.</summary>
+    private static (double X, double Y)[] Aims(double reach) => [(0, 0), (0, -reach), (0, reach), (-reach, 0), (reach, 0)];
+
+    /// <summary>One line from a lane's prone eye to a point of its card: what the ground asks of the lifts along it, and the solids near enough to meet it.</summary>
+    private sealed record Line(double EyeX, double Eye, double EyeZ, double AimX, double Aim, List<(double T, double Need)> Ground, List<double[]> Near)
+    {
+        public bool Clear(double firing, double target) =>
+            Ground.All(c => firing * (1 - c.T) + target * c.T >= c.Need - 1e-9) && !Hits(Near, EyeX, Eye + firing, EyeZ, AimX, Aim + target, 0.1);
+    }
+
+    /// <summary>
+    /// The smallest pair of lifts (0..1.5 m) that opens the most lanes (the whole black seen), and among those the one that shows the whole card, ring 1 and its edge, at the most of them.
+    /// </summary>
     private void Lift(string id, RangeLayout l, Scene a, Func<double, double, double> g)
     {
-        var solids = a.Solids.Select(s => s.Tri).ToList();
-        var lanes = new List<(List<(double T, double Need)> Need, double? Held, RangeLane Lane, double Eye, double Aim)>();
+        var lanes = new List<(double? Held, List<Line> Black, List<Line> Card)>();
         foreach (var lane in l.Lanes)
         {
             if (lane.Firing is not { } f || !lane.Shootable) continue;
-            double eye = g(f.X, f.Z) + 0.35, aim = g(lane.Target.X, 0) + lane.FaceHeight, len = Math.Sqrt((lane.Target.X - f.X) * (lane.Target.X - f.X) + f.Z * f.Z);
-            var need = new List<(double, double)>();
-            for (double d = 1; d < len - 0.5; d += 1)
+            double eye = g(f.X, f.Z) + 0.35, aim = g(lane.Target.X, 0) + lane.FaceHeight, wide = l.Face.CardHalf + Side + 0.05;
+            double x0 = Math.Min(f.X, lane.Target.X) - wide, x1 = Math.Max(f.X, lane.Target.X) + wide, z1 = f.Z, low = Math.Min(eye, aim - l.Face.CardHalf);
+            var near = a.Solids.Select(s => s.Tri).Where(t => Math.Min(t[0], Math.Min(t[3], t[6])) <= x1 && Math.Max(t[0], Math.Max(t[3], t[6])) >= x0
+                && Math.Min(t[2], Math.Min(t[5], t[8])) <= z1 && Math.Max(t[2], Math.Max(t[5], t[8])) >= 0 && Math.Max(t[1], Math.Max(t[4], t[7])) >= low).ToList();
+            Line To((double X, double Y) p)
             {
-                double t = d / len, over = g(f.X + (lane.Target.X - f.X) * t, f.Z * (1 - t)) + Margin - (eye + (aim - eye) * t);
-                if (over > 0) need.Add((t, over));
+                double tx = lane.Target.X + p.X, ty = aim + p.Y, len = Math.Sqrt((tx - f.X) * (tx - f.X) + f.Z * f.Z);
+                var need = new List<(double, double)>();
+                for (double d = 1; d < len - 0.5; d += 1)
+                {
+                    double t = d / len, over = g(f.X + (tx - f.X) * t, f.Z * (1 - t)) + Margin - (eye + (ty - eye) * t);
+                    if (over > 0) need.Add((t, over));
+                }
+                return new Line(f.X, eye, f.Z, tx, ty, need, near);
             }
-            lanes.Add((need, lane.Shared ? lane.PadLift : null, lane, eye, aim));
+            lanes.Add((lane.Shared ? lane.PadLift : null, Aims(l.Face.BlackRadius).Select(To).ToList(), Aims(l.Face.CardHalf).Skip(1).Select(To).ToList()));
         }
-        bool Clear((List<(double T, double Need)> Need, double? Held, RangeLane Lane, double Eye, double Aim) n, double lf, double lt)
+        (int Open, int Whole) Count(double lf, double lt)
         {
-            double up = n.Held ?? lf;
-            var f = n.Lane.Firing!.Value;
-            return n.Need.All(c => up * (1 - c.T) + lt * c.T >= c.Need - 1e-9) && !Hits(solids, f.X, n.Eye + up, f.Z, n.Lane.Target.X, n.Aim + lt, 0.1);
+            int open = 0, whole = 0;
+            foreach (var (held, black, card) in lanes)
+            {
+                if (!black.All(s => s.Clear(held ?? lf, lt))) continue;
+                open++;
+                if (card.All(s => s.Clear(held ?? lf, lt))) whole++;
+            }
+            return (open, whole);
         }
-        int Count(double lf, double lt) => lanes.Count(n => Clear(n, lf, lt));
-        int most = Count(0, 0), steps = (int)Math.Round(ShootingRangeFormat.MaxLiftM / LiftStep);
+        var most = Count(0, 0);
+        int steps = (int)Math.Round(ShootingRangeFormat.MaxLiftM / LiftStep);
         (double F, double T) pick = (0, 0);
-        // the smallest sum first, then the most even, then the lower platform: the first to clear more lanes than any before it wins
-        if (most < lanes.Count)
+        // the smallest sum first, then the most even, then the lower platform: the first to show more than any before it wins
+        if (most != (lanes.Count, lanes.Count))
             foreach (var (i, j) in Enumerable.Range(0, steps + 1).SelectMany(i => Enumerable.Range(0, steps + 1).Select(j => (i, j))).OrderBy(p => p.i + p.j).ThenBy(p => Math.Abs(p.i - p.j)).ThenBy(p => p.i))
             {
-                int c = Count(i * LiftStep, j * LiftStep);
-                if (c <= most) continue;
+                var c = Count(i * LiftStep, j * LiftStep);
+                if (c.CompareTo(most) <= 0) continue;
                 (most, pick) = (c, (i * LiftStep, j * LiftStep));
-                if (c == lanes.Count) break;
+                if (c == (lanes.Count, lanes.Count)) break;
             }
         Current[id] = Current[id] with { FiringLift = Math.Round(pick.F, 2), TargetLift = Math.Round(pick.T, 2) };
     }
 
-    private static IEnumerable<Ray> Sights(RangeLayout l, RangeLane lane, Scene a, Func<double, double, double> g)
+    /// <summary>The lines from a lane's eyes to five points of its target (<see cref="Aims"/>): of the black, which all must be clear, or of the whole card.</summary>
+    private static IEnumerable<Ray> Sights(RangeLayout l, RangeLane lane, Scene a, Func<double, double, double> g, bool whole = false)
     {
         var f = lane.Firing!.Value;
         double y = g(f.X, f.Z) + lane.PadLift, aim = g(lane.Target.X, 0) + l.TargetLiftM + lane.FaceHeight;
-        foreach (double h in Eyes(l.Row.DistanceM)) yield return new Ray("", 0, a.Frame, f.X, y + h, f.Z, lane.Target.X, aim, 0.1);
+        foreach (double h in Eyes(l.Row.DistanceM))
+            foreach (var (x, up) in Aims(whole ? l.Face.CardHalf : l.Face.BlackRadius))
+                yield return new Ray("", 0, a.Frame, f.X, y + h, f.Z, lane.Target.X + x, aim + up, 0.1, whole);
     }
 
     private static string? Blocked(RangeLayout l, RangeLane lane, Scene a, Func<double, double, double> g, List<(string What, double[] Tri)> solids)
     {
         foreach (var r in Sights(l, lane, a, g))
+            if (Blocked(r, g, solids) is { } why) return why;
+        return null;
+    }
+
+    private static string? Blocked(Ray r, Func<double, double, double> g, List<(string What, double[] Tri)> solids)
+    {
+        double len = Math.Sqrt((r.X1 - r.X0) * (r.X1 - r.X0) + (r.Z1 - r.Z0) * (r.Z1 - r.Z0));
+        for (double d = 1; d < len - 0.3; d += 1)
         {
-            double len = Math.Sqrt((r.X1 - r.X0) * (r.X1 - r.X0) + (r.Z1 - r.Z0) * (r.Z1 - r.Z0));
-            for (double d = 1; d < len - 0.3; d += 1)
-            {
-                double t = d / len;
-                if (g(r.X0 + (r.X1 - r.X0) * t, r.Z0 + (r.Z1 - r.Z0) * t) + Margin - 1e-6 > r.Y0 + (r.Y1 - r.Y0) * t) return "the ground";
-            }
-            foreach (var (what, tri) in solids)
-                if (Hits(tri, r.X0, r.Y0, r.Z0, r.X1, r.Y1, r.Z1)) return what;
+            double t = d / len;
+            if (g(r.X0 + (r.X1 - r.X0) * t, r.Z0 + (r.Z1 - r.Z0) * t) + Margin - 1e-6 > r.Y0 + (r.Y1 - r.Y0) * t) return "the ground";
         }
+        foreach (var (what, tri) in solids)
+            if (Hits(tri, r.X0, r.Y0, r.Z0, r.X1, r.Y1, r.Z1)) return what;
         return null;
     }
 
@@ -355,7 +394,7 @@ public sealed class SitePass(RealGround ground, Dictionary<string, (ShootingRang
         var taken = new SortedDictionary<int, HashSet<(string Row, int Lane)>>();
         foreach (var r in rays)
         {
-            if (r.Row == id) continue;
+            if (r.Row == id || r.Whole) continue;
             var s = In(f, r);
             foreach (var lane in l.Lanes)
             {
@@ -418,6 +457,7 @@ public sealed class SitePass(RealGround ground, Dictionary<string, (ShootingRang
     /// <summary>Every open lane once more, past everything as the game will build it, its own range's parts too. True when one had to close: the site is then worked out again.</summary>
     private bool Verify(List<string> resolved)
     {
+        _partly.Clear();
         var built = new Dictionary<string, (PlanFrame Frame, RangeMesh Targets, RangeMesh Firing)>();
         foreach (var id in rows.Keys)
         {
@@ -440,7 +480,11 @@ public sealed class SitePass(RealGround ground, Dictionary<string, (ShootingRang
                 solids.AddRange(Into(f, o == id ? "its own firing end" : "another range's firing end", firing, a));
             }
             foreach (var lane in l.Lanes)
-                if (lane.Firing != null && lane.Shootable && Blocked(l, lane, a, g, solids) is { } why) shut.Add((id, lane.Number, why));
+            {
+                if (lane.Firing == null || !lane.Shootable) continue;
+                if (Blocked(l, lane, a, g, solids) is { } why) { shut.Add((id, lane.Number, why)); continue; }
+                if (Sights(l, lane, a, g, whole: true).Select(r => Blocked(r, g, solids)).FirstOrDefault(x => x != null) is { } edge) _partly[(id, lane.Number)] = edge;
+            }
         }
         foreach (var (id, lane, why) in shut) Close(id, lane, why);
         return shut.Count > 0;
@@ -467,7 +511,7 @@ public sealed class SitePass(RealGround ground, Dictionary<string, (ShootingRang
                 : line.Lanes[i].Firing == null ? "opposite no part of the house"
                 : plain.Lanes[i].Firing == null ? "no room for a pad in front of the house"
                 : lane.Firing == null ? "its pad or line crosses a longer range's"
-                : !lane.Shootable ? "blocked by " + _why[(id, lane.Number)] : "open";
+                : !lane.Shootable ? "blocked by " + _why[(id, lane.Number)] : _partly.TryGetValue((id, lane.Number), out var edge) ? "open, the card's edge hidden by " + edge : "open";
             var aim = a.Frame.At(lane.Target.X, 0);
             var eye = lane.Firing is { } p ? a.Frame.At(p.X, p.Z) : (E: 0, N: 0);
             Fates.Add(new LaneFate(id, l.Row.DistanceM, lane.Number, fate, lane.Firing != null,

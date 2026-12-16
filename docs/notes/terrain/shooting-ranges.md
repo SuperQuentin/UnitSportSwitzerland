@@ -149,18 +149,19 @@ range state, no use of the layout).
   `RangeSight --table <stage 1's file> --chunks <flat terrain_chunks> --tlm <swissTLM3D gpkg> --out src/ShootingRange/shooting_ranges.tsv.gz [--lanes lanes.tsv]`.
   It lays the rows out with the game's `RangeLayout`, builds them with the game's `RangeParts` (the triangles `RangeScenery` bakes; no engine in either) on the flat tiles' ground
   and looks down every lane past **everything solid**: the ground (0.20 m margin, for the earth leaves lie up to a decimetre or two off the flat tiles; 1 m steps), the built houses' triangles (`.bldg`) and the swissTLM3D footprints with no built
-  house (4 m high), retaining walls, railings and bridges (`.road`), and every part of every range round it. A line is three lines 0.15 m apart, from 0.35 m over the platform (at 25-40 m from 1.55 m too)
-  to the face's centre. Sites (`Around`, transitively) are worked out whole, the longest range first, again until no further lane closes:
+  house (4 m high), retaining walls, railings and bridges (`.road`), and every part of every range round it. A line is three lines 0.15 m apart, from 0.35 m over the platform (at 25-40 m from 1.55 m too).
+  **Five points** of the target are looked at: its middle and the bottom, top and both sides, once at the black's rim and once at the card's edge. A lane is open when the whole BLACK is seen (the sight
+  picture needs it); the whole card is counted and aimed for. Sites (`Around`, transitively) are worked out whole, the longest range first, again until no further lane closes:
   1. `setback`: the nearest place from 2.7 m (to 15 m at 100 m+, 8 m at 45-99 m, 6 m below) where the whole pad with its canopy stands on no house and no house stands ahead;
      next-door lanes within 1 m stand in one line. Empty for a lane with no room.
-  2. `flift`, `tlift`: the smallest lifts of platform and frames (0.1 m steps, at most `MaxLiftM` 1.5 m) that clear the most lanes.
+  2. `flift`, `tlift`: the smallest lifts of platform and frames (0.1 m steps, at most `MaxLiftM` 1.5 m) that show the most whole blacks, then the most whole cards.
   3. `omit`: targets whose frame would stand in a longer range's open line are left out (no frame, no pad). A range never loses its last target for this: the longer range's lanes it
      blocks close instead, as long as that range keeps one.
   4. `bank`: the most the stop butt may stand over the ground, per lane section and for the slopes past its ends: 0.3 m under the lowest line crossing it, left out below 0.6 m;
      a higher section ends in a boarded end beside a lower one. Unresolved rows get `omit` and `bank` too.
   5. `flag` (1 left, 2 right, 0 no room), `nosteps` (platform ends where a house stands in the way of the steps), `walls`.
   6. `blocked`: whatever is still not seen is closed (a red and white barrier at the BACK of its pad, for a shorter range may fire from it; the target stays).
-- **Mapped walls** (`tlm_bauten_mauer`) cross open lanes at a handful of rows: 5 have `walls` set (Petit-Lancy St-Georges's three are among them). `RangeClearing.WallZones` is the open lanes' ground of those rows, and
+- **Mapped walls** (`tlm_bauten_mauer`) cross open lanes at a handful of rows: 4 have `walls` set (Petit-Lancy St-Georges's three are among them). `RangeClearing.WallZones` is the open lanes' ground of those rows, and
   `StadiumClip.Walls` / `StadiumLeaves.Clip` cut the walls there as the road data is decoded, so drawing, collision and server agree. The cut keeps the segments' numbers (a first piece stays in
   place, others go to the end).
 - **Fields**: crops stood in the lanes (Lausanne Vernand, found by the rays below): `FarmField` gives `FieldTile.Build` the ranges' ground (`RangeClearing.In`), no cell there or within 8.5 m belongs to a field (a field is drawn into the cells beside its own too), on every peer.
@@ -169,19 +170,21 @@ range state, no use of the layout).
   | | 100 m+ (1,033 rows) | 45-99 m (679) | up to 44 m (490) |
   |---|---|---|---|
   | lanes | 6,182 | 4,646 | 2,935 |
-  | with a firing point | 5,535 | 4,289 | 2,554 |
-  | **shootable, all see their target** | **4,882** | **4,097** | **2,439** |
-  | no pad: opposite no part of the house | 479 | 108 | 147 |
-  | no pad: no room in front of the house | 111 | 12 | 37 |
-  | no pad: it or its line crosses a longer range's | 25 | 222 | 110 |
-  | no target: in a longer range's line | 32 | 15 | 87 |
-  | closed: the ground | 590 | 46 | 10 |
-  | closed: a house (of these on the footprint alone) | 55 (5) | 118 (94) | 82 (27) |
-  | closed: a range's firing end (posts, plates, plinths) | 2 | 25 | 23 |
-  | closed: for the last target of a shorter range | 6 | 3 | 0 |
-  | rows with no shootable lane | 65 | 28 | 30 |
+  | with a firing point | 5,535 | 4,286 | 2,550 |
+  | **shootable, all see the whole black** | **4,847** | **4,092** | **2,437** |
+  | of these not the whole card | 80 | 4 | 3 |
+  | no pad: opposite no part of the house | 479 | 109 | 146 |
+  | no pad: no room in front of the house | 111 | 12 | 35 |
+  | no pad: it or its line crosses a longer range's | 25 | 222 | 109 |
+  | no target: in a longer range's line | 32 | 17 | 95 |
+  | closed: the ground | 625 | 50 | 10 |
+  | closed: a house (of these on the footprint alone) | 55 (5) | 118 (94) | 83 (28) |
+  | closed: a range's firing end (posts, plates, plinths) | 1 | 23 | 20 |
+  | closed: for the last target of a shorter range | 7 | 3 | 0 |
+  | rows with no shootable lane | 71 | 28 | 30 |
 
-  Setback of the shootable lanes: median 2.9 / 2.7 / 2.7 m, 90 % 9.9 / 3.6 / 3.4 m. 432 rows lifted, 461 banks limited, 148 targets left out in 47 rows, 239 rows with no room for the flag.
+  Setback of the shootable lanes: median 2.9 / 2.7 / 2.7 m, 90 % 9.9 / 3.6 / 3.4 m. 650 rows lifted, 466 banks limited, 157 targets left out in 46 rows, 240 rows with no room for the flag.
+  With the centre alone looked at (until Dec 2026) 4,882 / 4,097 / 2,439 lanes were open and 432 rows lifted: 35 / 5 / 2 lanes closed for a black half behind a rise.
   Before this pass (eye 2.7 m in front of the nominal line) 51 % / 9.6 % / 2.9 % of the lanes were blocked, most by the shooter lying inside the house. Checked apart from the pass
   (straight lines against the footprints alone): no eye inside a footprint; 50 open lanes in 16 rows cross a footprint on the map and pass it by height.
   Rerun the pass whenever the lane logic or `RangeParts` changes. Soft numbers: the 300 m face height (1.2 m), the 0.35 m eye, the 4 m of an unbuilt footprint.
@@ -192,12 +195,13 @@ range state, no use of the layout).
 - **Models** (look): the butt is a grassed earth bank (timber face right behind the frames, 1:1 front slope, crown, sloped ends, one timber
   colour); the card is cream with the black round as one disc (no thin ring lines inside it: they aliased into speckles from 15 m); in the
   Cartoon sun shade the cool ambient turns the cream light grey, not blue.
-- **The sight lines in the real game**: `tools/probe.sh [--resolution 1600x900] -- --chunks X:/UnitSportSwitzerland/terrain_chunks --at 2497509,1117037 --rangecheck --rangerays
+- **The sight lines in the real game**: `tools/probe.sh [--resolution 1600x900] -- --chunks X:/UnitSportSwitzerland/terrain_chunks --at 2497509,1117037 --rangecheck --rangerays --traffic 0
   [--rangeshots <folder>] [--rangeplaces lancy,jussy|all]` (`RangeRayCheck`). At each place it waits for the ends, the ground, the houses and their collision, then from the eye of every shootable lane
   sends a physics ray there and back (a house is solid from outside only) and the same line against every drawn triangle (mapped walls and crops have no collision); nothing may stand before
   the card, the card must be met, and no house may stand in the room over the pad. A place whose ground is over 4 m off the table fails: there the earth leaves are generated.
   `all`: every other range with real ground from end to end. Headless draws no fields: run it in a window for those. With a folder it takes the pictures.
-  Last run (`all`, in a window): 18 places, 258 lanes, all clear, 300 to 25 m. It tests the centre of the face: at Petit-Lancy a rise hides the foot of the cards of 300 m lanes 7-12.
+  Same five points as the pass: a black not seen whole fails, a card not seen whole is listed. Last run (`all`, in a window): 18 places, 258 lanes, every black whole, 7 cards not
+  (6 of them at Petit-Lancy's 300 m, where a rise hides the foot). `--traffic 0`, for a passing car is in the way too (Chamoson, once).
   The earth leaves are real only in parts of LV95 2493819/1107755 to 2588316/1163350 (Bernex, Biere, Chexbres, Villeneuve and St-Maurice are not).
 - **Server lacks**: the layout, any collision for the butts or aprons, range state, a lane assignment, and a bot path.
 

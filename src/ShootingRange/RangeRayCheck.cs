@@ -8,8 +8,8 @@ namespace UnitSport.ShootingRange;
 
 /// <summary>
 /// <c>--rangecheck --rangerays [--rangeshots &lt;folder&gt;] [--rangeplaces name,...|all] --chunks &lt;real tiles&gt; --at E,N</c> (#2407): the sight lines in the real game. At each of <see cref="Places"/> it
-/// waits until both ends of every range there are built and the ground, the houses and their collision stand, then looks from the shooter's eye of EVERY shootable lane to its target's
-/// centre: a physics ray that must meet nothing, and the same line against the triangles of everything drawn (a mapped wall has no collision, a house's eave neither), which must meet
+/// waits until both ends of every range there are built and the ground, the houses and their collision stand, then looks from the shooter's eye of EVERY shootable lane to five points of its target
+/// (the centre, the bottom, the top and both sides of the black, which all must be seen) and to the same four at the card's edge (counted, a hidden one is no fault): a physics ray that must meet nothing, and the same line against the triangles of everything drawn (a mapped wall has no collision, a house's eave neither), which must meet
 /// nothing before the lane's own card and meet the card; and nothing solid but the range's own posts may stand in the room over its pad. Every lane that fails is printed with what it hit. With a folder it then takes the pictures of the places marked for it, in
 /// Cartoon and PS1. <c>all</c> goes to every range of the region with real ground (over an hour's worth of streaming: minutes each are rare, 10-20 s the rule). Needs a window for the pictures, not for the rays. RESULT ok or FAILED.
 /// </summary>
@@ -47,7 +47,7 @@ public partial class RangeRayCheck : Node3D
     private readonly List<string> _faults = new();
     private readonly List<Place> _places;
     private readonly Node3D _far = new() { Name = "RangeRayFar" };
-    private int _place = -1, _lanes, _failed;
+    private int _place = -1, _lanes, _failed, _partly;
     private List<RangeLayout> _ranges = new();
     private double _since, _held;
     private readonly Queue<(string Style, Func<(Vector3 Eye, Vector3 Look)> Pose, string File, float Fov)> _queue = new();
@@ -173,32 +173,31 @@ public partial class RangeRayCheck : Node3D
             double off = _ground.TryGetHeight(mid, out float g) ? g - mid.Y : double.NaN;
             if (!(Math.Abs(off) <= 4))
                 Fault(Inv($"{place.Name}: the ground at the targets of {l.Row.Id} lies {off:F1} m off the table: not the real tiles"));
-            int open = 0, bad = 0;
+            int open = 0, bad = 0, partly = 0;
             foreach (var lane in l.Lanes)
             {
                 if (!lane.Shootable || lane.Firing is not { } f) continue;
                 open++;
-                var aim = At(l, lane.Target.X, 0, l.TargetLiftM + lane.FaceHeight);
-                var toward = (At(l, lane.Target.X, 1, 0) - At(l, lane.Target.X, 0, 0)) with { Y = 0 };
-                aim += toward.Normalized() * 0.01f;   // a centimetre before the card
+                var middle = At(l, lane.Target.X, 0, l.TargetLiftM + lane.FaceHeight);
+                var toward = ((At(l, lane.Target.X, 1, 0) - At(l, lane.Target.X, 0, 0)) with { Y = 0 }).Normalized();
+                var right = ((At(l, lane.Target.X + 1, 0, 0) - At(l, lane.Target.X, 0, 0)) with { Y = 0 }).Normalized();
                 var why = new List<string>();
+                string? edge = null;
                 if (Within(space, l, lane, f) is { } house) why.Add($"its pad stands in {house}");
                 foreach (float eye in Eyes(l.Row.DistanceM))
                 {
                     var from = At(l, f.X, f.Z, lane.PadLift + eye);
-                    // there and back: a house's walls are solid from outside only, so an eye inside one is seen by the ray coming back
-                    (ray.From, ray.To) = (from, aim);
-                    var hit = space.IntersectRay(ray);
-                    if (hit.Count == 0)
+                    foreach (var (point, x, up, must) in Points(l.Face))
                     {
-                        (ray.From, ray.To) = (aim, from);
-                        hit = space.IntersectRay(ray);
+                        var aim = middle + right * x + Vector3.Up * up + toward * 0.01f;   // a centimetre before the card
+                        if (Sees(space, ray, drawn, from, aim, l.Row.Id) is not { } what) continue;
+                        if (must) why.Add($"eye {Inv($"{eye}")} m, {point}: {what}"); else edge ??= $"{point}: {what}";
                     }
-                    if (hit.Count > 0) why.Add(Inv($"eye {eye} m: the physics ray meets {Name((Node)hit["collider"])} after {from.DistanceTo((Vector3)hit["position"]):F1} m of {from.DistanceTo(aim):F1}"));
-                    var (node, t) = First(drawn, from, aim);
-                    if (node != null) why.Add(Inv($"eye {eye} m: the line of sight meets the drawn {Name(node)} after {t * from.DistanceTo(aim):F1} m of {from.DistanceTo(aim):F1}"));
-                    var (card, _) = First(drawn, aim, aim + (aim - from).Normalized() * 0.1f);
-                    if (card == null || !Name(card).Contains(l.Row.Id)) why.Add(Inv($"eye {eye} m: no card at the end of the line ({(card == null ? "nothing" : Name(card))})"));
+                }
+                if (edge != null && why.Count == 0)
+                {
+                    partly++;
+                    Log($"{place.Name}: {l.Row.DistanceM} m {l.Row.Id} lane {lane.Number} sees the black, not the whole card ({edge})");
                 }
                 if (why.Count == 0) continue;
                 bad++;
@@ -206,13 +205,45 @@ public partial class RangeRayCheck : Node3D
             }
             lanes += open;
             failed += bad;
-            Log($"{place.Name}: {l.Row.DistanceM} m {l.Row.Id}: {l.Lanes.Count} lanes, {open} shootable, {open - bad} see their target; lifts {Inv($"{l.FiringLiftM:F1}/{l.TargetLiftM:F1}")} m, {l.Lanes.Count(x => !x.HasTarget)} targets left out, ground {Inv($"{off:F2}")} m off the table"
+            _partly += partly;
+            Log($"{place.Name}: {l.Row.DistanceM} m {l.Row.Id}: {l.Lanes.Count} lanes, {open} shootable, {open - bad} see the whole black, {open - bad - partly} the whole card; lifts {Inv($"{l.FiringLiftM:F1}/{l.TargetLiftM:F1}")} m, {l.Lanes.Count(x => !x.HasTarget)} targets left out, ground {Inv($"{off:F2}")} m off the table"
                 + $"{(l.Row.Bank.Length > 0 ? ", bank limited" : "")}{(l.Row.ClearWalls ? ", walls cleared" : "")}");
         }
         _lanes += lanes;
         _failed += failed;
         if (failed > 0) Fault($"{place.Name}: {failed} of {lanes} lanes blocked");
         else Log($"ok   {place.Name}: all {lanes} shootable lanes see their target ({drawn.Count} meshes near)");
+    }
+
+    /// <summary>The points of a face looked at, right and up of its centre, m, and whether the lane must see it: the black's, then the card's a centimetre inside its edge.</summary>
+    private static IEnumerable<(string Name, float X, float Up, bool Must)> Points(TargetFace face)
+    {
+        yield return ("the centre", 0, 0, true);
+        foreach (var (what, reach, must) in new[] { ("the black's", (float)face.BlackRadius, true), ("the card's", (float)face.CardHalf - 0.01f, false) })
+        {
+            yield return ($"{what} bottom", 0, -reach, must);
+            yield return ($"{what} top", 0, reach, must);
+            yield return ($"{what} left", -reach, 0, must);
+            yield return ($"{what} right", reach, 0, must);
+        }
+    }
+
+    /// <summary>What stands between an eye and a point of the card, or null when it is seen.</summary>
+    private static string? Sees(PhysicsDirectSpaceState3D space, PhysicsRayQueryParameters3D ray, List<(Node3D Node, Aabb Box, Vector3[] Faces)> drawn, Vector3 from, Vector3 aim, string row)
+    {
+        // there and back: a house's walls are solid from outside only, so an eye inside one is seen by the ray coming back
+        (ray.From, ray.To) = (from, aim);
+        var hit = space.IntersectRay(ray);
+        if (hit.Count == 0)
+        {
+            (ray.From, ray.To) = (aim, from);
+            hit = space.IntersectRay(ray);
+        }
+        if (hit.Count > 0) return Inv($"the physics ray meets {Name((Node)hit["collider"])} after {from.DistanceTo((Vector3)hit["position"]):F1} m of {from.DistanceTo(aim):F1}");
+        var (node, t) = First(drawn, from, aim);
+        if (node != null) return Inv($"the line of sight meets the drawn {Name(node)} after {t * from.DistanceTo(aim):F1} m of {from.DistanceTo(aim):F1}");
+        var (card, _) = First(drawn, aim, aim + (aim - from).Normalized() * 0.1f);
+        return card == null || !Name(card).Contains(row) ? $"no card at the end of the line ({(card == null ? "nothing" : Name(card))})" : null;
     }
 
     /// <summary>What solid stands in the room over a lane's pad, from 0.6 m up to a man's height, the ranges' own posts and tables aside; null for nothing.</summary>
@@ -350,7 +381,7 @@ public partial class RangeRayCheck : Node3D
     private void Finish()
     {
         if (_places.Count == 0) _faults.Add("no place to look at");
-        Log($"{_places.Count} places, {_lanes} shootable lanes, {_failed} blocked");
+        Log($"{_places.Count} places, {_lanes} shootable lanes, {_failed} blocked, {_partly} seeing the black but not the whole card");
         GD.Print(_faults.Count == 0 ? "[rangerays] RESULT: ok" : $"[rangerays] RESULT: FAILED ({_faults.Count}): {string.Join("; ", _faults.Take(8))}");
         GetTree().Quit(_faults.Count == 0 ? 0 : 1);
     }

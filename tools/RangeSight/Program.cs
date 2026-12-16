@@ -72,10 +72,10 @@ if (Arg("--lanes") is { } lanesFile)
 Console.WriteLine($"rangesight: {rows.Count} rows, {rows.Count(r => r.FiringA != null)} with a firing line, {sites.Count} sites (largest {sites[0].Count} rows); written {outFile}");
 foreach (var band in fates.GroupBy(f => f.Distance >= 100 ? "100 m+" : f.Distance >= 45 ? "45-99 m" : "up to 44 m").OrderBy(g => g.Key, StringComparer.Ordinal))
 {
-    var open = band.Where(f => f.Fate == "open").ToList();
+    var open = band.Where(f => f.Fate.StartsWith("open")).ToList();
     var byRow = band.GroupBy(f => f.Row).ToList();
-    Console.WriteLine($"  {band.Key}: {byRow.Count} rows, {band.Count()} lanes, {band.Count(f => f.HasPad)} with a firing point, {open.Count} shootable; rows with no shootable lane {byRow.Count(g => g.All(f => f.Fate != "open"))}");
-    foreach (var g in band.Where(f => f.Fate != "open").GroupBy(f => f.Fate).OrderByDescending(g => g.Count()))
+    Console.WriteLine($"  {band.Key}: {byRow.Count} rows, {band.Count()} lanes, {band.Count(f => f.HasPad)} with a firing point, {open.Count} shootable; rows with no shootable lane {byRow.Count(g => g.All(f => !f.Fate.StartsWith("open")))}");
+    foreach (var g in band.Where(f => !f.Fate.StartsWith("open")).GroupBy(f => f.Fate).OrderByDescending(g => g.Count()))
         Console.WriteLine($"      {g.Key}: {g.Count()} lanes in {g.Select(f => f.Row).Distinct().Count()} rows");
     var set = open.Select(f => f.Setback).Order().ToList();
     if (set.Count > 0) Console.WriteLine(FormattableString.Invariant($"      setback of the shootable lanes, m: median {set[set.Count / 2]:F1}, 90 % {set[set.Count * 9 / 10]:F1}, most {set[^1]:F1}"));
