@@ -154,6 +154,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         (() => Interiors.OutlineSurvey.Requested, Interiors.OutlineSurvey.Run),
         (() => Interiors.ShopSurvey.Requested, Interiors.ShopSurvey.Run),
         (() => Interiors.ShopFrontSurvey.Requested, Interiors.ShopFrontSurvey.Run),
+        (() => Terrain.WallWhy.Requested, Terrain.WallWhy.Run),
         (() => World.LaneQuery.Requested, World.LaneQuery.Run),
         (() => World.BusMemoryCheck.Requested, () => World.BusMemoryCheck.Run(this)),
         (() => Terrain.Construction.ConstructionCheck.Requested, Terrain.Construction.ConstructionCheck.Run),
@@ -2078,6 +2079,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             }
         }
 
+        // what loading left, compacted while the loading screen is still up (#2334)
+        HeapKeeper.AtWorldReady();
         Stage = LoadStage.Ready;
         LoadFraction = 1;
         GD.Print($"[world] ready after {_loadClock:F1} s ({done}/{total} tiles near, "

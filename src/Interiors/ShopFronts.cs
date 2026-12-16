@@ -534,9 +534,7 @@ public partial class ShopFronts : Node
             var id = _ground.ContentName(tile);
             // the language of the tile's place, read at its middle on the Earth (an LV95 tile and a leaf's stand-in alike):
             // its rules profile says how (#2367: Switzerland by region, Ontario English, never a Swiss region off Switzerland)
-            var middle = GlobalPos.OfTile(id, 500, 0, 500);
-            var (e, n, _) = SwissGeodesy.FromWgs84(middle.Geodetic);
-            var language = PlaceRules.At(middle).Speech.At(e, n);
+            var language = PlaceRules.LanguageAt(GlobalPos.OfTile(id, 500, 0, 500));
             var dress = ShopDress.Build(doors, language, _prop, _letters);
             if (dress != null) node.AddChild(dress);
             // the first few tiles dressed, so a log says the dress is there (a handful of lines a session)

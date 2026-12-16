@@ -110,17 +110,28 @@ public partial class TogetherService
     private static VenueRecord? DiningVenueNear(double e, double n)
     {
         var list = Interiors.Venues.List;
-        int lo = 0, hi = list.Count;
+        // the Swiss rows, sorted by E; a cube region's rows follow them (#2403)
+        int swiss = list.Count;
+        while (swiss > 0 && list[swiss - 1].Geo != null) swiss--;
+        int lo = 0, hi = swiss;
         while (lo < hi)
         {
             int mid = (lo + hi) / 2;
             if (list[mid].E < e - VenueReach) lo = mid + 1;
             else hi = mid;
         }
-        for (int i = lo; i < list.Count && list[i].E <= e + VenueReach; i++)
+        for (int i = lo; i < swiss && list[i].E <= e + VenueReach; i++)
         {
             var v = list[i];
             if (Interiors.Venues.IsDining(v.Type) && (v.E - e) * (v.E - e) + (v.N - n) * (v.N - n) <= VenueReach * VenueReach) return v;
+        }
+        // a cube region's rows (#2403) come after the sorted Swiss ones, E = N = 0 with their place in Geo: a few hundred, read by it
+        for (int i = swiss; i < list.Count; i++)
+        {
+            var v = list[i];
+            if (!Interiors.Venues.IsDining(v.Type)) continue;
+            var (ve, vn) = Interiors.Venues.Lv95Of(v);
+            if ((ve - e) * (ve - e) + (vn - n) * (vn - n) <= VenueReach * VenueReach) return v;
         }
         return null;
     }

@@ -46,7 +46,10 @@
   <ItemGroup>
     <!-- Tiles churn through the large-object heap (1-4 MB grids, covers, collision maps), which
          the GC never compacts by default: the heap grows with fragmentation, not live data.
-         ConserveMemory (0-9) lets it compact the LOH when fragmentation gets high. -->
+         ConserveMemory (0-9) lets it compact the LOH when fragmentation gets high. It reaches only
+         exported games: the editor build (every test, probe and editor play) starts .NET from Godot's
+         own runtimeconfig and never reads this one (#2334). Core/HeapKeeper's compaction after loading
+         is what every build shares; DOTNET_GCConserveMemory=7 gives a test run this setting too. -->
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
   </ItemGroup>
 
