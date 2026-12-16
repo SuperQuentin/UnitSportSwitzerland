@@ -13,7 +13,8 @@ namespace UnitSport.Build;
 /// the real aim and Use, three ways of looking, out to the span (#2398), shot down so the row falls with it; a real
 /// shot trace chipping a wall; taking a piece back with its refund; the build wheel (#2414) through real input events
 /// (open, aim, material, let go, cancel, a pad tap and hold, Use refused while open). Everything it built is taken
-/// down at the end, so <c>user://structures/offline.json</c> is left as it was. With <c>shots</c> it
+/// down at the end, so <c>user://structures/offline.json</c> is left as it was. With <c>shots</c> (and <c>snowpatch</c> for a white
+/// ground, <c>phone</c> for the phone's size) it
 /// writes <c>test_output/build_*.png</c> (windowed).
 /// </summary>
 public partial class BuildProbe : Node
@@ -21,10 +22,12 @@ public partial class BuildProbe : Node
     public static bool Requested => Array.IndexOf(OS.GetCmdlineUserArgs(), "--buildcheck") >= 0;
     private static bool Shots => OS.GetCmdlineUserArgs().Contains("shots");
     private static bool Phone => OS.GetCmdlineUserArgs().Contains("phone");
+    private static bool SnowPatch => OS.GetCmdlineUserArgs().Contains("snowpatch");
 
     private readonly ItemController _items;
     private int _failures;
     private Vector3? _back;
+    private MeshInstance3D? _sheet;
 
     public BuildProbe(ItemController items) => _items = items;
     public BuildProbe() : this(null!) { }
@@ -51,6 +54,17 @@ public partial class BuildProbe : Node
         { Fail("no player on the ground"); return; }
         await Seconds(1.0);
         _items.BuildTool.AlwaysShow = true;   // the ghost only shows to a captured pointer, and headless has none
+        if (SnowPatch)
+        {
+            // a snow-white sheet over the fixture's ground, to see the ghost against snow (the fixture has none)
+            _sheet = new MeshInstance3D
+            {
+                Name = "SnowPatch", Mesh = new PlaneMesh { Size = new Vector2(600f, 600f) },
+                MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.93f, 0.95f, 1f) },
+            };
+            GetParent().AddChild(_sheet);
+            _sheet.GlobalPosition = Me!.GlobalPosition + new Vector3(0f, 0.3f, 0f);
+        }
         try { await Run(Me!, Structures.Instance!); }
         catch (Exception e) { Expect(false, $"threw: {e.Message}"); }
         GD.Print(_failures == 0 ? "[buildcheck] RESULT: ok" : $"[buildcheck] RESULT: FAILED ({_failures})");
@@ -72,6 +86,9 @@ public partial class BuildProbe : Node
         await Until(() => tool.Last.Valid, 5);
         Expect(tool.Last.Valid && tool.Last.Piece.Grounded && tool.Last.Structure == 0,
             $"the ghost: a new grounded floor ({tool.Last.Reason})");
+        Expect(tool.Last.Distance == 0 && tool.Ghost.Level == Stability.Solid && tool.Ghost.TagText == "Solid" && !tool.Ghost.Refused,
+            $"ghost: a first floor on the ground is Solid, support {tool.Last.Distance} ({tool.Ghost.TagText})");
+        Expect(tool.Ghost.ExtrasOn && tool.Ghost.Arrow == GhostArrow.None, "ghost: the grid and tag are on, no arrow on a floor");
         if (Shots) Shot("ghost");
         int planks = inv.CountPlain(ItemId.WoodPlanks);
         _items.UseSlot(me, Inventory.HotbarSize - 1);
@@ -159,7 +176,10 @@ public partial class BuildProbe : Node
         // 6b. floors chained out over an edge (#2398): a raised platform, the player on its edge, Use again and again
         await Bridge(me, structures, s);
 
-        // 6c. the build wheel (#2414), through real input events
+        // 6c. the ghost's arrow and the reason with no ghost
+        await GhostChecks(me, structures);
+
+        // 6d. the build wheel (#2414), through real input events
         await WheelChecks(me, structures);
 
         // 7. tidy up: everything this probe built comes down
@@ -213,6 +233,15 @@ public partial class BuildProbe : Node
             var want = Slot.Floor(next, 1, 0);
             var aim = await Settle(want);
             Expect(aim.Valid && aim.Piece.Slot == want, $"bridge floor {i + 1} ({new[] { "level", "down past", "at the last" }[mode]}): the ghost on cell {next}, green ({aim.Piece.Slot}, {aim.Reason})");
+            // how stable it would be: one span unit more with each floor out; the last the span allows says so
+            var level = BuildGhostLogic.Level(i + 1, span);
+            Expect(aim.Distance == i + 1 && tool.Ghost.Level == level && tool.Ghost.TagText == BuildGhostLogic.Word(level),
+                $"bridge floor {i + 1}: support {aim.Distance} of {span}, the ghost says {tool.Ghost.TagText} (want {BuildGhostLogic.Word(level)})");
+            if (Shots && i is 0 or 3 or 5)
+            {
+                await ShotOfCell(me, frame, next, yaw, i switch { 0 => "ghost_solid", 3 => "ghost_weak", _ => "ghost_last" });
+                aim = await Settle(want);   // back where it was
+            }
             await WallWait(300);
             _items.UseSlot(me, Inventory.HotbarSize - 1);
             Expect(await Until(() => s.Pieces.ContainsKey(want), 3), $"bridge floor {i + 1}: Use built it");
@@ -227,11 +256,92 @@ public partial class BuildProbe : Node
         var stop = await Settle(end);
         Expect(!stop.Valid && stop.Piece.Slot == end && stop.Reason.Contains("holds", StringComparison.OrdinalIgnoreCase),
             $"past the span: red on cell {last + 1} with 'Nothing holds it up' ({stop.Piece.Slot}, {stop.Reason})");
+        // the reason is on the ghost with a cross, once: not at the centre as well
+        var ghost = tool.Ghost;
+        Expect(ghost.Refused && ghost.CrossOn && ghost.TagText.Contains("holds", StringComparison.OrdinalIgnoreCase) && ghost.Level == null,
+            $"refused: the reason and a cross at the ghost ({ghost.TagText})");
+        Expect(!tool.Line.Contains("holds", StringComparison.OrdinalIgnoreCase) && tool.Line.Length > 0, $"refused: the centre line does not say it again ({tool.Line.Replace('\n', '|')})");
+        if (Shots)
+        {
+            await ShotOfCell(me, frame, last + 1, yaw, "ghost_refused");
+            await Settle(end);
+        }
+        // nothing changed: the support is not worked out again
+        int runs = tool.SupportRuns;
+        await Frames(20);
+        Expect(tool.SupportRuns == runs, $"support: not recomputed while the slot, piece and structure stay ({runs} then {tool.SupportRuns})");
         await WallWait(300);
         _items.UseSlot(me, Inventory.HotbarSize - 1);
         await Seconds(0.6);
         Expect(!s.Pieces.ContainsKey(end), "past the span: Use built nothing");
+        Expect(tool.SupportRuns == runs, $"support: a refused Use asks the same cached answer ({runs} then {tool.SupportRuns})");
+        // the structure changes, the aimed slot and piece do not: a pillar under that very cell holds it up
+        await Build(s, new Piece(Slot.Volume(end.X, 0, 0), PieceKind.Pillar, 0, BuildMaterial.Wood, true), null);
+        await Frames(5);
+        Expect(tool.SupportRuns > runs && tool.Last.Piece.Slot == end && tool.Last.Valid && tool.Last.Distance == 0 && tool.Ghost.Level == Stability.Solid,
+            $"support: worked out again after the structure changed, the same cell now Solid ({runs} then {tool.SupportRuns}, {tool.Last.Reason}, support {tool.Last.Distance})");
         me.LookPitch = -0.45f;
+    }
+
+    /// <summary>
+    /// The arrow only where a turn rotates the piece in place (stairs, roof), and the centre line carrying the reason
+    /// when there is no ghost (looking at the sky). On a clear patch of ground, a new structure for each piece.
+    /// </summary>
+    private async Task GhostChecks(FootPlayer me, Structures structures)
+    {
+        var tool = _items.BuildTool;
+        me.GlobalPosition += new Vector3(0f, 0.5f, 34f);
+        me.LookYaw = 0f;
+        me.LookPitch = Shots ? -0.28f : -0.45f;   // a shot wants the ghost about 6 m off, not underfoot
+        await Until(() => me.IsOnFloor(), 3);
+        await Seconds(1.0);
+        _items.Inventory.Select(Inventory.HotbarSize - 1);
+        foreach (var kind in BuildGrid.Kinds)
+        {
+            tool.Select(kind, BuildMaterial.Wood, 0);
+            await Until(() => tool.Last.World != default, 3);
+            await Frames(3);
+            var a = tool.Last;
+            tool.Select(kind, BuildMaterial.Wood, 1);
+            await Frames(3);
+            var b = tool.Last;
+            bool inPlace = a.World.Origin.DistanceTo(b.World.Origin) < 0.2f && !a.World.Basis.IsEqualApprox(b.World.Basis);
+            var want = BuildGhostLogic.Arrow(kind);
+            Expect(a.World != default && tool.Ghost.Arrow == want && (want != GhostArrow.None) == inPlace,
+                $"arrow: {BuildGrid.Name(kind)} shows {tool.Ghost.Arrow}; a turn rotates it in place: {inPlace}");
+            if (Shots && kind is PieceKind.Stairs or PieceKind.Roof) Shot(kind == PieceKind.Stairs ? "ghost_stairs" : "ghost_roof");
+        }
+        tool.Select(PieceKind.Wall, BuildMaterial.Wood, 0);
+
+        // nothing to aim at: no ghost, so the centre line says why
+        me.LookPitch = 0.9f;
+        await Seconds(0.3);
+        Expect(!tool.Ghost.PieceOn && !tool.Ghost.ExtrasOn && tool.Line.Contains("Look at the ground"),
+            $"no ghost: the centre line keeps the reason ({tool.Line.Replace('\n', '|')})");
+        me.LookPitch = -0.45f;
+        await Seconds(0.3);
+        Expect(tool.Ghost.PieceOn && !tool.Line.Contains("Look at the ground"), "ghost back: the centre line drops it");
+    }
+
+    /// <summary>
+    /// A shot of the ghost on cell <paramref name="x"/> of the bridge's row: from 3.6 m back along the row, looking down at it,
+    /// then everything back as it was (the checks go on from there).
+    /// </summary>
+    private async Task ShotOfCell(FootPlayer me, Transform3D frame, int x, float yaw, string name)
+    {
+        const float C = BuildGrid.Cell, H = BuildGrid.Storey;
+        var (pos, pitch) = (me.GlobalPosition, me.LookPitch);
+        me.GlobalPosition = frame * new Vector3((x + 0.5f) * C - 3.6f, H + 0.1f, 1.2f);
+        me.LookYaw = yaw;
+        me.LookPitch = -Mathf.Atan(1.6f / 3.6f);
+        await Until(() => me.IsOnFloor(), 3);
+        // the white sheet just under the platform (it hides the ground, which is higher than the structure here)
+        _sheet?.SetGlobalPosition(new Vector3(me.GlobalPosition.X, frame.Origin.Y + BuildGrid.Storey - 0.4f, me.GlobalPosition.Z));
+        await Seconds(0.6);
+        Shot(name);
+        me.GlobalPosition = pos;
+        me.LookPitch = pitch;
+        await Seconds(0.3);
     }
 
     /// <summary>Builds one piece on <paramref name="s"/> (no materials: the real path is step 1) and checks the answer.</summary>

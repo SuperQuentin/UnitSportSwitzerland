@@ -7,6 +7,20 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Hammer: the ghost explains itself ([#2429](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2429))
+
+In a window (`--world fixture`), hammer in hand with 60+ planks, some stone and metal, third person and first person:
+- [ ] Mouse: look at the ground → a faint grid of cells round the ghost, fading out, the aimed cell's border a little stronger; it is calm, the ghost stays the main thing, on grass and on snow (`--date 2027-01-20`), by day and at night (`--time 23`)
+- [ ] Stairs: turn with R → the white arrow on the cell's floor turns with the climb direction and points up the stairs; roof: a double-headed arrow along the ridge; wall, window wall, door wall, half wall, floor, pillar: no arrow, and R still does what it did
+- [ ] On a raised platform chain floors out (as the entry below): the ghost is green "Solid" with a nearly full bar for the first three, yellow "Weak" for the next two, orange "Last one" with a sliver of bar, then red hatched with a cross and "Nothing holds it up" at the ghost; the centre line does not repeat the reason
+- [ ] Stone (span 4) and sandbags (span 2) walls and metal (span 10) floors: Last one comes after about their own span, not wood's
+- [ ] Refused for another reason (too far away, into the ground, too few planks) → the reason is at the ghost with the cross, the ghost hatched; look at the sky → no ghost, the reason is on the centre line as before
+- [ ] Hold Aim over a piece you built (take back) → grid, arrow and tag vanish, the ghost as before
+- [ ] Read it without colour in mind (a colour-blind person, or the screen in greyscale): the word, the bar length and the hatching say the same thing
+- [ ] Cartoon, PS1 and Realistic: the grid, arrow and tag read and look right in each
+- [ ] Phone (portrait, `--mobile` layout): the tag is legible and does not cover the ghost or the buttons
+- [ ] Pad: the same with the right stick; VR: the tag and grid are in the world, readable at 2 m and 6 m with the head moving, the grid does not flicker, the centre line is on the VR panel as before
+
 ## Hammer: floors chain out in the air ([#2398](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2398))
 
 In a window (`--world fixture`), hammer in hand with 60+ planks, a raised platform (two pillars on the ground, two floors on them), standing on it:

@@ -226,15 +226,24 @@ public static class BuildGrid
     }
 
     /// <summary>Why <paramref name="piece"/> cannot be added to <paramref name="pieces"/>, or null if it can.</summary>
-    public static string? CannotPlace(IReadOnlyCollection<Piece> pieces, Piece piece)
+    public static string? CannotPlace(IReadOnlyCollection<Piece> pieces, Piece piece) => Check(pieces, piece, out _);
+
+    /// <summary>
+    /// <see cref="CannotPlace"/>, and when the piece can go, how far it would be from the ground in span units
+    /// (0: grounded, or resting on what is; up to its material's span): what the ghost shows as stability (#2429).
+    /// <paramref name="distance"/> is -1 when it cannot go.
+    /// </summary>
+    public static string? Check(IReadOnlyCollection<Piece> pieces, Piece piece, out int distance)
     {
+        distance = -1;
         if (ClassOf(piece.Kind) != piece.Slot.Class) return "That piece does not go there.";
         if (!Allowed(piece.Kind, piece.Material)) return $"{Spec(piece.Material).Name} only make walls.";
         if (pieces.Any(p => p.Slot == piece.Slot)) return "Something is already there.";
-        if (piece.Grounded) return null;
+        if (piece.Grounded) { distance = 0; return null; }
         var with = pieces.Append(piece).ToList();
-        return Support(with).ContainsKey(piece.Slot) ? null
-            : pieces.Count == 0 ? "Too high above the ground."
+        if (Support(with).TryGetValue(piece.Slot, out distance)) return null;
+        distance = -1;
+        return pieces.Count == 0 ? "Too high above the ground."
             : "Nothing holds it up: build closer to the ground or to a support.";
     }
 }
