@@ -2001,5 +2001,7 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] From the firing pad the lane numbers read the right way round, the faces are the ring faces, nothing floats and no part stands inside the ground
 - [ ] Walking into the posts, tables, butt and pole stops you; no trees stand on the pad, the butts or between pad and targets
 - [ ] On a hillside range the butt is missing where the slope already rises behind the faces
+- [ ] Where a longer range shoots over a nearer one (Jussy, LV95 2509770,1120823) the nearer butt is lower or gapped and some of its frames are missing: it still looks built that way, not broken
+- [ ] Petit-Lancy (2497509,1117037): the mapped wall ends cleanly either side of the 300 m lanes
 - [ ] Fly or drive past a range: it appears with its tile, once, and goes with it (no double butts where two tiles meet)
 
