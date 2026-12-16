@@ -240,11 +240,11 @@ public static class LondonScript
             Supers = [new(0.3, 3.3, "RIGHT TURN ON RED, AFTER A STOP")],
             // OSM: Adelaide 6 lanes south of the T (4 northbound, left|||right), Kipps 3 (2 westbound, left|none).
             // A car stands at Kipps' line in the right lane while Adelaide's cross traffic passes in front of it, then
-            // turns right on full lock 1.4 s into the roll: a 5.5 m turn from 3.5 m north of Kipps' centreline lands it
+            // turns right on full lock 0.8 s into the roll (0.35 throttle barely moved it on full lock): a 5.5 m turn from 3.5 m north of Kipps' centreline lands it
             // in Adelaide's kerb lane, 8.75 m east of hers, driving out of the frame's left.
             Cast =
             [
-                Waiting(Kipps, GridW, -14, 3.5f, Prius, 3.4, 0.35f, 1f, 81),
+                Waiting(Kipps, GridW, -14, 3.5f, Prius, 2.8, 0.7f, 1f, 81),
                 Driver(Kipps, GridS, -40, 5.25f, Yaris, 0.35f, 82),
                 Driver(Kipps, GridN, -35, 1.75f, Pickup, 0.35f, 83),
             ],
