@@ -20,18 +20,25 @@ public static class RangeClearing
     public sealed class Zone
     {
         public required EcefPos[] Corners { get; init; }
-        public required (double E, double N)[] Lv95 { get; init; }
-        public required (double MinE, double MinN, double MaxE, double MaxN) Box { get; init; }
 
-        /// <summary>Whether an LV95 point lies inside (even-odd, in LV95 metres).</summary>
-        public bool Contains(double e, double n)
+        /// <summary>The corners in LV95 (X east, Y north), what the flat world's tiles are keyed by: the one place the zone knows it.</summary>
+        public required (double X, double Y)[] Flat { get; init; }
+
+        /// <summary>Whether the zone's box reaches a tile.</summary>
+        public bool Touches(TileId id)
         {
-            if (e < Box.MinE || e > Box.MaxE || n < Box.MinN || n > Box.MaxN) return false;
+            double x0 = Flat.Min(p => p.X), x1 = Flat.Max(p => p.X), y0 = Flat.Min(p => p.Y), y1 = Flat.Max(p => p.Y);
+            return id.Touches(x0, y0, x1, y1);
+        }
+
+        /// <summary>Whether a flat-world point (X east, Y north, LV95 m) lies inside (even-odd).</summary>
+        public bool Contains(double x, double y)
+        {
             bool inside = false;
-            for (int i = 0, j = Lv95.Length - 1; i < Lv95.Length; j = i++)
+            for (int i = 0, j = Flat.Length - 1; i < Flat.Length; j = i++)
             {
-                var (a, b) = (Lv95[i], Lv95[j]);
-                if ((a.N > n) != (b.N > n) && e < (b.E - a.E) * (n - a.N) / (b.N - a.N) + a.E) inside = !inside;
+                var (a, b) = (Flat[i], Flat[j]);
+                if ((a.Y > y) != (b.Y > y) && x < (b.X - a.X) * (y - a.Y) / (b.Y - a.Y) + a.X) inside = !inside;
             }
             return inside;
         }
@@ -59,20 +66,15 @@ public static class RangeClearing
         var l = RangeLayout.Of(row);
         var (x0, x1, z0, z1) = Rectangle(l);
         var corners = new[] { l.ToEcef(new(x0, 0, z0)), l.ToEcef(new(x1, 0, z0)), l.ToEcef(new(x1, 0, z1)), l.ToEcef(new(x0, 0, z1)) };
-        var lv = corners.Select(c => SwissGeodesy.FromWgs84(Ellipsoid.Wgs84.ToGeodetic(c))).Select(p => (p.E, p.N)).ToArray();
-        return new Zone
-        {
-            Corners = corners,
-            Lv95 = lv,
-            Box = (lv.Min(p => p.E), lv.Min(p => p.N), lv.Max(p => p.E), lv.Max(p => p.N)),
-        };
+        var flat = corners.Select(c => { var (e, n, _) = SwissGeodesy.FromWgs84(Ellipsoid.Wgs84.ToGeodetic(c)); return (X: e, Y: n); }).ToArray();
+        return new Zone { Corners = corners, Flat = flat };
     }
 
-    /// <summary>Whether an LV95 point is inside any range's zone.</summary>
-    public static bool InsideAny(double e, double n)
+    /// <summary>Whether a flat-world point is inside any range's zone.</summary>
+    public static bool InsideAny(double x, double y)
     {
         foreach (var z in Zones)
-            if (z.Contains(e, n)) return true;
+            if (z.Contains(x, y)) return true;
         return false;
     }
 

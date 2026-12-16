@@ -131,7 +131,7 @@ public static class StadiumClip
                 var (e, n) = id.Global(t.X, t.Z);
                 return InsideAny(e, n);
             });
-        var ranges = ShootingRange.RangeClearing.Zones.Where(z => id.Touches(z.Box.MinE, z.Box.MinN, z.Box.MaxE, z.Box.MaxN)).ToList();
+        var ranges = ShootingRange.RangeClearing.Zones.Where(z => z.Touches(id)).ToList();
         if (ranges.Count > 0)
             trees.RemoveAll(t =>
             {

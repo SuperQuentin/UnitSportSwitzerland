@@ -63,7 +63,7 @@ public sealed class RangeLayout
     public bool Inferred { get; }
 
     private readonly EnuFrame _frame;
-    private readonly (double E, double N) _z, _x;   // the range's Z and X axes as unit vectors east, north
+    private readonly (double East, double North) _z, _x;   // the range's Z and X axes as unit vectors east, north
 
     /// <summary>The face a distance gets: 100 m and beyond (and an unknown distance) the 300 m rifle target, nearer the pistol target (Swiss 25 and 50 m stands are pistol and small-bore; the 50 m rifle face's 154 mm would be a speck, <see cref="TargetType.Rifle50"/> is the data for a later stage).</summary>
     public static TargetType TypeFor(int distanceM) => distanceM == 0 || distanceM >= 100 ? TargetType.Rifle300 : TargetType.Pistol;
@@ -94,17 +94,17 @@ public sealed class RangeLayout
         _frame = new EnuFrame(new Geodetic((ga.Lat + gb.Lat) / 2, (ga.Lon + gb.Lon) / 2, (ga.H + gb.H) / 2));
         var (ae, an, ah) = Enu(row.TargetA);
         var (be, bn, bh) = Enu(row.TargetB);
-        double de = be - ae, dn = bn - an, len = Math.Sqrt(de * de + dn * dn);
-        if (len < 1e-6) { de = 0; dn = 1; len = 1e-6; }
+        double dx = be - ae, dy = bn - an, len = Math.Sqrt(dx * dx + dy * dy);
+        if (len < 1e-6) { dx = 0; dy = 1; len = 1e-6; }
         LengthM = len;
-        (double E, double N) left = (-dn / len, de / len);   // the left of A to B seen from above
+        (double East, double North) left = (-dy / len, dx / len);   // the left of A to B seen from above
 
         // which way the shooters are: the row's own firing line, else a parallel resolved sibling's, else nowhere
         double sign = 0;
         if (row.FiringA is { } fa && row.FiringB is { } fb)
         {
             var (e1, n1, _) = Enu(fa); var (e2, n2, _) = Enu(fb);
-            sign = Math.Sign(((e1 + e2) / 2 - (ae + be) / 2) * left.E + ((n1 + n2) / 2 - (an + bn) / 2) * left.N);
+            sign = Math.Sign(((e1 + e2) / 2 - (ae + be) / 2) * left.East + ((n1 + n2) / 2 - (an + bn) / 2) * left.North);
         }
         else if (SiblingSide(row, siblings, (ae + be) / 2, (an + bn) / 2, left) is { } s)
         {
@@ -112,8 +112,8 @@ public sealed class RangeLayout
             Inferred = true;
         }
         if (sign == 0) { sign = 1; BothSides = true; }
-        _z = (sign * left.E, sign * left.N);
-        _x = (-_z.N, _z.E);
+        _z = (sign * left.East, sign * left.North);
+        _x = (-_z.North, _z.East);
 
         TargetA = Local(ae, an, ah);
         TargetB = Local(be, bn, bh);
@@ -142,7 +142,7 @@ public sealed class RangeLayout
     }
 
     /// <summary>The sibling row nearest this one, resolved and parallel (within 15 degrees), says which side of this line its shooters stand on: +1 left of A to B, -1 right; null when none does.</summary>
-    private double? SiblingSide(ShootingRangeRecord row, IReadOnlyList<ShootingRangeRecord> siblings, double me, double mn, (double E, double N) left)
+    private double? SiblingSide(ShootingRangeRecord row, IReadOnlyList<ShootingRangeRecord> siblings, double me, double mn, (double East, double North) left)
     {
         double best = double.MaxValue, side = 0;
         foreach (var s in siblings)
@@ -150,17 +150,17 @@ public sealed class RangeLayout
             if (s.Id == row.Id || s.FiringA is not { } fa || s.FiringB is not { } fb) continue;
             var (e1, n1, _) = Enu(s.TargetA); var (e2, n2, _) = Enu(s.TargetB);
             var (f1e, f1n, _) = Enu(fa); var (f2e, f2n, _) = Enu(fb);
-            double de = e2 - e1, dn = n2 - n1, len = Math.Sqrt(de * de + dn * dn);
+            double dx = e2 - e1, dy = n2 - n1, len = Math.Sqrt(dx * dx + dy * dy);
             if (len < 1e-6) continue;
             // parallel: the sibling's direction against this line's (left is this line's direction turned 90 degrees)
-            double along = Math.Abs(de * left.N * -1 + dn * left.E) / len;        // |d . direction| with direction = (left.N, -left.E)
+            double along = Math.Abs(dx * left.North * -1 + dy * left.East) / len;        // |d . direction| with direction = (left.North, -left.East)
             if (along < Math.Cos(15 * Math.PI / 180)) continue;
             double ce = (e1 + e2) / 2, cn = (n1 + n2) / 2;
             double dist = Math.Sqrt((ce - me) * (ce - me) + (cn - mn) * (cn - mn));
             if (dist >= best) continue;
             // its shooters' side of its own line, turned to this line's left
             double toE = (f1e + f2e) / 2 - ce, toN = (f1n + f2n) / 2 - cn;
-            double v = toE * left.E + toN * left.N;
+            double v = toE * left.East + toN * left.North;
             if (Math.Abs(v) < 1) continue;
             best = dist;
             side = Math.Sign(v);
@@ -174,7 +174,7 @@ public sealed class RangeLayout
         return (x, -z, y);
     }
 
-    private RangePoint Local(double e, double n, double h) => new(e * _x.E + n * _x.N, h, e * _z.E + n * _z.N);
+    private RangePoint Local(double e, double n, double h) => new(e * _x.East + n * _x.North, h, e * _z.East + n * _z.North);
 
     /// <summary>The Y (or the Z with <paramref name="z"/>) of the segment a-b at X, held to its ends.</summary>
     private static double Lerp(RangePoint a, RangePoint b, double x, bool z = false)
@@ -198,7 +198,7 @@ public sealed class RangeLayout
 
     /// <summary>A point of the range's frame on the Earth.</summary>
     public EcefPos ToEcef(RangePoint p) =>
-        _frame.ToEcef(p.X * _x.E + p.Z * _z.E, p.Y, -(p.X * _x.N + p.Z * _z.N));
+        _frame.ToEcef(p.X * _x.East + p.Z * _z.East, p.Y, -(p.X * _x.North + p.Z * _z.North));
 
     /// <summary>An Earth position in the range's frame.</summary>
     public RangePoint FromEcef(EcefPos p)
