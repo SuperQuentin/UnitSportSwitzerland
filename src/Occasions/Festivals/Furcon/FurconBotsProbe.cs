@@ -336,6 +336,8 @@ public partial class FurconBotsProbe : ChatProbe
                 if (CmdArgs.Has("--pnoveil")) veil.Visible = false;
                 else if (CmdArgs.Value("--pveil") != null) vm.AlbedoColor = new Color(vm.AlbedoColor, (float)CmdDouble("--pveil", 0.68));
             }
+            foreach (long id in svc.BotIds)   // nobody's back in the lens: the guests that stand at the camera are left out of this picture
+                if (BotDirector.Instance?.Get(id)?.Body is { } near && near.GlobalPosition.DistanceTo(at) < 2.5f) near.Visible = false;
             if (CmdArgs.Has("--pfov") && GetViewport().GetCamera3D() is { } cam) cam.Fov = (float)CmdDouble("--pfov", 75);   // this picture only: nearer without leaving the room's good side
             await Seconds(0.12);
             GD.Print($"{Log} shot {Shot("ballroom")}");
