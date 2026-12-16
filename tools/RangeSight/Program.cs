@@ -1,29 +1,27 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO.Compression;
 using UnitSport.ShootingRange;
 using UnitSport.Terrain.Format;
+using UnitSport.Tools.RangeSight;
 
-// RangeSight (#2407): the lifts that make every lane's face visible over the terrain, written into the shooting-range table.
+// RangeSight (#2407): the second pass of the shooting-range table. It makes every lane that stays open see its target, over the real world and past everything the game builds.
 //
-//   RangeSight --table shooting_ranges.tsv.gz --chunks <terrain_chunks> --out shooting_ranges.tsv.gz [--report]
+//   RangeSight --table shooting_ranges.tsv.gz --chunks <terrain_chunks> --tlm <SWISSTLM3D_..._LV95_LN02.gpkg> --out shooting_ranges.tsv.gz [--lanes lanes.tsv] [--jobs N]
 //
-// For every row with a firing line it lays the row out with the game's own RangeLayout (the same lanes and firing points, the same trimming
-// against the facility's other rows), and for each lane with a firing point walks the ground of the real built tiles (ChunkGrid.SampleMeshHeight:
-// the surface the mesh draws) in 1 m steps from the shooter's eye to the middle of its face. The eye is 0.35 m over the firing point's ground (a prone
-// shooter on a 5 cm pad) plus the firing platform's lift; the aim is the face's centre over the target's ground plus the target frames' lift. Where
-// the ground (plus a margin) stands over that line, the platform and the frames must be raised: a point at the fraction t of the way needs
-// lift_firing * (1 - t) + lift_target * t >= the ground's height over the unlifted line. The pair (firing, target), each 0..1.5 m in 0.1 m steps,
-// that clears the most lanes is chosen, the smallest sum first (then the most even, then the lower platform); the lanes still blocked at that
-// pair are listed as not shootable. Pure of the game's runtime: the lifts go in the table, so every peer builds and aims the same.
-var opt = args.Where(a => a.StartsWith("--")).ToDictionary(a => a, a => Array.IndexOf(args, a) + 1 < args.Length ? args[Array.IndexOf(args, a) + 1] : "");
-string table = opt["--table"], chunks = opt["--chunks"], outFile = opt["--out"];
+// Per row it writes: the setback (pads in front of the real front of the house, lane by lane), the platform and frame lifts, the lanes with no target (their frame would stand in a longer
+// range's line of fire), the bank's limits (same reason), the side the flagpole has room on, whether a mapped wall must be cleared, and the lanes still blocked, which are closed.
+// Everything is laid out and built with the game's own RangeLayout and RangeParts over the built tiles (ground, buildings, roads) and the swissTLM3D footprints.
+// The method: docs/notes/terrain/shooting-ranges.md. Deterministic: rows that stand round each other are worked out together, the longest range first.
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+string? Arg(string name) => Array.IndexOf(args, name) is >= 0 and var i && i + 1 < args.Length ? args[i + 1] : null;
+if (Arg("--table") is not { } table || Arg("--chunks") is not { } chunks || Arg("--tlm") is not { } tlm || Arg("--out") is not { } outFile)
+{
+    Console.Error.WriteLine("RangeSight --table <in.tsv.gz> --chunks <terrain_chunks> --tlm <swissTLM3D.gpkg> --out <out.tsv.gz> [--lanes <lanes.tsv>] [--jobs N]");
+    return 2;
+}
+int jobs = int.Parse(Arg("--jobs") ?? "4");
 
-const double EyeOverGround = 0.35;   // a prone eye over the pad's ground: the 5 cm pad and 0.30 m
-const double Margin = 0.10;          // the line must clear the ground by this: the game's own tiles (earth leaves) differ from the flat ones by centimetres
-const double Step = 0.1, Cap = ShootingRangeFormat.MaxLiftM;
-int steps = (int)Math.Round(Cap / Step);
-
-List<ShootingRangeRecord> rows;
 string header;
 using (var fs = File.OpenRead(table))
 {
@@ -31,122 +29,58 @@ using (var fs = File.OpenRead(table))
     using var r = new StreamReader(gz);
     header = r.ReadLine()![ShootingRangeFormat.Header.Length..].Trim();
 }
+List<ShootingRangeRecord> rows;
 using (var fs = File.OpenRead(table)) rows = ShootingRangeFormat.Read(fs);
-// the rows as they stand while the pass runs: a range whose pad is a longer range's (one facade, one pad) reads that range's lift, so the longer ranges go first
-var current = rows.ToDictionary(r => r.Id);
-var facilityIds = rows.GroupBy(r => r.Facility).ToDictionary(g => g.Key, g => g.Select(r => r.Id).ToList());
 
-var cache = new Dictionary<(int, int), ChunkGrid?>();
-var order = new Queue<(int, int)>();
-int missingTiles = 0;
-ChunkGrid? Tile(double e, double n)
+// the rows standing round each other, whatever facility they are filed under
+var circles = rows.Select(ShootingRanges.Circle).ToList();
+var index = rows.Select((r, i) => (r.Id, i)).ToDictionary(x => x.Id, x => x.i);
+var parent = Enumerable.Range(0, rows.Count).ToArray();
+int Find(int x) { while (parent[x] != x) x = parent[x] = parent[parent[x]]; return x; }
+var around = new List<string>[rows.Count];
+for (int i = 0; i < rows.Count; i++)
 {
-    var id = TileId.FromLv95(e, n);
-    var key = (id.E, id.N);
-    if (cache.TryGetValue(key, out var g)) return g;
-    string path = Path.Combine(chunks, ChunkFormat.ChunkFileName(id));
-    ChunkGrid? grid = null;
-    if (File.Exists(path)) { using var fs = File.OpenRead(path); grid = ChunkCodec.Decode(fs); }
-    cache[key] = grid; order.Enqueue(key);
-    while (order.Count > 60) cache.Remove(order.Dequeue());
-    return grid;
+    around[i] = ShootingRanges.Around(rows[i], rows, circles).Select(r => r.Id).ToList();
+    foreach (var id in around[i]) parent[Find(i)] = Find(index[id]);
 }
-double? Ground(double e, double n) => Tile(e, n) is { } t ? t.SampleMeshHeight(e, n) : null;
-(double E, double N) Lv95(RangeLayout l, RangePoint p)
-{
-    var (e, n, _) = SwissGeodesy.FromWgs84(Ellipsoid.Wgs84.ToGeodetic(l.ToEcef(p)));
-    return (e, n);
-}
+var sites = Enumerable.Range(0, rows.Count).GroupBy(Find).Select(g => g.ToList()).OrderByDescending(g => g.Count).ToList();
 
-var stats = new Dictionary<string, Stat>();
-foreach (var first in rows.Where(r => r.FiringA != null).OrderByDescending(r => r.DistanceM).ThenBy(r => r.Id, StringComparer.Ordinal))
+var done = new ConcurrentDictionary<string, ShootingRangeRecord>();
+var lanes = new ConcurrentBag<LaneFate>();
+int count = 0;
+using (var grounds = new ThreadLocal<RealGround>(() => new RealGround(chunks, tlm), true))
 {
-    var row = current[first.Id] = first with { FiringLift = 0, TargetLift = 0, Blocked = "" };
-    var l = RangeLayout.Of(row, facilityIds[row.Facility].Select(id => current[id]).ToList());
-    string cls = row.DistanceM >= 100 ? "100+ m" : row.DistanceM >= 50 ? "50-60 m" : "25-40 m";
-    var st = stats.TryGetValue(cls, out var s0) ? s0 : stats[cls] = new Stat();
-    // every lane with a firing point: the constraints its line of sight puts on the lifts
-    var lanes = new List<(int Number, List<(double T, double Need)> Need, double Worst, double? Fixed)>();
-    bool missing = false;
-    foreach (var lane in l.Lanes)
+    Parallel.ForEach(sites, new ParallelOptions { MaxDegreeOfParallelism = jobs }, site =>
     {
-        if (lane.Firing is not { } f) continue;
-        var tg = Lv95(l, new RangePoint(lane.Target.X, 0, 0));
-        var fp = Lv95(l, new RangePoint(f.X, f.Y, f.Z));
-        var gt = Ground(tg.E, tg.N); var gf = Ground(fp.E, fp.N);
-        if (gt is null || gf is null) { missing = true; break; }
-        double eye = gf.Value + EyeOverGround, aim = gt.Value + lane.FaceHeight;
-        double dx = tg.E - fp.E, dy = tg.N - fp.N, len = Math.Sqrt(dx * dx + dy * dy);
-        var need = new List<(double, double)>();
-        double worst = 0;
-        for (double d = 1; d < len - 1; d += 1)
-        {
-            var g = Ground(fp.E + dx * d / len, fp.N + dy * d / len);
-            if (g is null) { missing = true; break; }
-            double t = d / len, over = g.Value + Margin - (eye + (aim - eye) * t);
-            if (over > 0) need.Add((t, over));
-            worst = Math.Max(worst, g.Value - (eye + (aim - eye) * t));
-        }
-        if (missing) break;
-        lanes.Add((lane.Number, need, worst, lane.Shared ? lane.PadLift : null));
-    }
-    if (missing)
-    {
-        missingTiles++;
-        continue;
-    }
-    bool Clear(int lane, double lf, double lt) => lanes[lane].Need.All(c => (lanes[lane].Fixed ?? lf) * (1 - c.T) + lt * c.T >= c.Need - 1e-9);
-    int ClearCount(double lf, double lt) => Enumerable.Range(0, lanes.Count).Count(i => Clear(i, lf, lt));
-    int reach = ClearCount(Cap, Cap);
-    (double Lf, double Lt) pick = (0, 0);
-    if (lanes.Count > 0)
-    {
-        var best = (Sum: double.MaxValue, Uneven: double.MaxValue, Lf: double.MaxValue);
-        for (int i = 0; i <= steps; i++)
-            for (int j = 0; j <= steps; j++)
-            {
-                double lf = i * Step, lt = j * Step;
-                if (ClearCount(lf, lt) < reach) continue;
-                var key = (Sum: (double)(i + j), Uneven: (double)Math.Abs(i - j), Lf: (double)i);
-                if (key.CompareTo(best) < 0) { best = key; pick = (lf, lt); }
-            }
-    }
-    var blocked = Enumerable.Range(0, lanes.Count).Where(i => !Clear(i, pick.Lf, pick.Lt)).Select(i => lanes[i].Number).ToList();
-    current[row.Id] = row with { FiringLift = Math.Round(pick.Lf, 2), TargetLift = Math.Round(pick.Lt, 2), Blocked = string.Join(',', blocked) };
-    // the numbers: before any lift, and after
-    st.Rows++;
-    st.Lanes += lanes.Count;
-    int blockedBefore = Enumerable.Range(0, lanes.Count).Count(i => !Clear(i, 0, 0));
-    st.LanesBlockedBefore += blockedBefore;
-    if (blockedBefore > 0) st.RowsBlockedBefore++;
-    st.MiddleBlockedBefore += lanes.Count > 0 && !Clear(lanes.Count / 2, 0, 0) ? 1 : 0;
-    foreach (int i in Enumerable.Range(0, lanes.Count).Where(i => !Clear(i, 0, 0))) st.Penetration.Add(lanes[i].Worst);
-    if (pick.Lf > 0 || pick.Lt > 0) st.RowsLifted++;
-    st.LanesBlockedAfter += blocked.Count;
-    if (blocked.Count > 0) st.RowsBlockedAfter++;
-    st.Lf.Add(pick.Lf); st.Lt.Add(pick.Lt);
-    if (blockedBefore > 0 && blocked.Count == 0) st.RowsCleared++;
+        var pass = new SitePass(grounds.Value!, site.ToDictionary(i => rows[i].Id, i => (rows[i], around[i])));
+        pass.Run();
+        foreach (var (id, r) in pass.Current) done[id] = r;
+        foreach (var f in pass.Fates) lanes.Add(f);
+        int n = Interlocked.Increment(ref count);
+        if (n % 400 == 0) Console.WriteLine($"rangesight: {n} of {sites.Count} sites");
+    });
+    foreach (var g in grounds.Values) g.Dispose();
 }
 
 using (var fs = File.Create(outFile))
-    ShootingRangeFormat.Write(fs, header.Contains(" +sight") ? header : header + " +sight", rows.Select(r => current[r.Id]).ToList());
+    ShootingRangeFormat.Write(fs, header.Contains("+sight") ? header : header + " +sight", rows.Select(r => done[r.Id]).ToList());
 
-Console.WriteLine($"rangesight: {rows.Count} rows, {rows.Count(r => r.FiringA != null)} with a firing line, {missingTiles} without a real tile under them (no lift, nothing marked); written {outFile}");
-foreach (var (cls, s) in stats.OrderBy(k => k.Key))
+// ---- the numbers ------------------------------------------------------------------------------------------------------------------------------------------
+var fates = lanes.OrderBy(f => f.Row, StringComparer.Ordinal).ThenBy(f => f.Lane).ToList();
+if (Arg("--lanes") is { } lanesFile)
+    File.WriteAllLines(lanesFile, fates.Select(f => FormattableString.Invariant($"{f.Row}\t{f.Distance}\t{f.Lane}\t{f.Fate}\t{f.Setback:F1}\t{f.EyeE:F2}\t{f.EyeN:F2}\t{f.AimE:F2}\t{f.AimN:F2}")).Prepend("row\tdist\tlane\tfate\tsetback\teyee\teyen\taime\taimn"));
+Console.WriteLine($"rangesight: {rows.Count} rows, {rows.Count(r => r.FiringA != null)} with a firing line, {sites.Count} sites (largest {sites[0].Count} rows); written {outFile}");
+foreach (var band in fates.GroupBy(f => f.Distance >= 100 ? "100 m+" : f.Distance >= 45 ? "45-99 m" : "up to 44 m").OrderBy(g => g.Key, StringComparer.Ordinal))
 {
-    double Q(List<double> v, double p) => v.Count == 0 ? 0 : v.Order().ElementAt(Math.Min(v.Count - 1, (int)(v.Count * p)));
-    Console.WriteLine($"  {cls}: {s.Rows} rows, {s.Lanes} lanes with a firing point");
-    Console.WriteLine($"    before: {s.LanesBlockedBefore} lanes blocked ({Pct(s.LanesBlockedBefore, s.Lanes)}), {s.RowsBlockedBefore} rows with a lane blocked ({Pct(s.RowsBlockedBefore, s.Rows)}), middle lane {s.MiddleBlockedBefore} rows ({Pct(s.MiddleBlockedBefore, s.Rows)}); "
-        + $"worst penetration of a blocked lane median {Q(s.Penetration, .5):F2} m, 90 % under {Q(s.Penetration, .9):F2} m");
-    Console.WriteLine($"    after:  {s.RowsLifted} rows lifted ({Pct(s.RowsLifted, s.Rows)}), {s.RowsCleared} of the blocked rows cleared; platform lift median {Q(s.Lf, .5):F1} m, 90 % {Q(s.Lf, .9):F1} m; "
-        + $"frame lift median {Q(s.Lt, .5):F1} m, 90 % {Q(s.Lt, .9):F1} m; {s.LanesBlockedAfter} lanes not shootable ({Pct(s.LanesBlockedAfter, s.Lanes)}) in {s.RowsBlockedAfter} rows ({Pct(s.RowsBlockedAfter, s.Rows)})");
+    var open = band.Where(f => f.Fate == "open").ToList();
+    var byRow = band.GroupBy(f => f.Row).ToList();
+    Console.WriteLine($"  {band.Key}: {byRow.Count} rows, {band.Count()} lanes, {band.Count(f => f.HasPad)} with a firing point, {open.Count} shootable; rows with no shootable lane {byRow.Count(g => g.All(f => f.Fate != "open"))}");
+    foreach (var g in band.Where(f => f.Fate != "open").GroupBy(f => f.Fate).OrderByDescending(g => g.Count()))
+        Console.WriteLine($"      {g.Key}: {g.Count()} lanes in {g.Select(f => f.Row).Distinct().Count()} rows");
+    var set = open.Select(f => f.Setback).Order().ToList();
+    if (set.Count > 0) Console.WriteLine(FormattableString.Invariant($"      setback of the shootable lanes, m: median {set[set.Count / 2]:F1}, 90 % {set[set.Count * 9 / 10]:F1}, most {set[^1]:F1}"));
 }
+var all = done.Values.ToList();
+Console.WriteLine($"  rows lifted {all.Count(r => r.FiringLift > 0 || r.TargetLift > 0)}, with targets left out {all.Count(r => r.Omit.Length > 0)} ({all.Sum(r => r.OmittedLanes.Count)} targets), with a limited bank {all.Count(r => r.Bank.Length > 0)}, "
+    + $"with walls cleared {all.Count(r => r.ClearWalls)}, with a firing line and no room for the flag {all.Count(r => r.FiringA != null && r.Flag == 0)}");
 return 0;
-
-static string Pct(int a, int b) => b == 0 ? "-" : $"{100.0 * a / b:F1} %";
-
-sealed class Stat
-{
-    public int Rows, Lanes, LanesBlockedBefore, RowsBlockedBefore, MiddleBlockedBefore, RowsLifted, LanesBlockedAfter, RowsBlockedAfter, RowsCleared;
-    public readonly List<double> Penetration = new(), Lf = new(), Lt = new();
-}

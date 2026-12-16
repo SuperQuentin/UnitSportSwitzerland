@@ -140,7 +140,7 @@ public sealed class NetworkChunkSource : IChunkSource
         if (await _local.LoadRoadsAsync(id, ct).ConfigureAwait(false) is { } local) return local;
 
         return await ObtainAsync(AssetKind.Roads, id, ct,
-            bytes => { using var ms = new MemoryStream(bytes); return RoadCodec.Decode(ms); })
+            bytes => { using var ms = new MemoryStream(bytes); return Stadiums.StadiumClip.Walls(RoadCodec.Decode(ms)); })
             .ConfigureAwait(false);
     }
 

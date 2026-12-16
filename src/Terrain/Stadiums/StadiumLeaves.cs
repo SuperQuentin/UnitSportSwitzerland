@@ -216,7 +216,7 @@ public sealed class StadiumLeaves
     /// </summary>
     public static void Clip(CubeLeafContent leaf)
     {
-        if (leaf.Buildings is null && leaf.Trees is null) return;
+        if (leaf.Buildings is null && leaf.Trees is null && leaf.Roads is null) return;
         EnuFrame? anchor = null;
         foreach (var s in StadiumCatalog.All)
         {
@@ -250,6 +250,13 @@ public sealed class StadiumLeaves
             if (zones.Count > 0 && standing.Any(Cleared)) leaf.Trees = standing.Where(t => !Cleared(t)).ToList();
 
             bool Cleared(TreeInstance t) => zones.Any(z => StadiumClip.Inside(z, new Vector2(t.X, t.Z)));
+        }
+        // and the mapped walls across its open lanes
+        if (leaf.Roads is { } roads && roads.Segments.Any(s => RoadFormat.IsWall(s.Class)))
+        {
+            var frame = leaf.Key.Anchor;
+            StadiumClip.CutWalls(roads, ShootingRange.RangeClearing.WallsNear(frame.Origin, 600)
+                .Select(z => z.Corners.Select(c => { var q = frame.ToLocal(c); return new Vector2((float)q.X, (float)q.Z); }).ToArray()).ToList());
         }
     }
 }

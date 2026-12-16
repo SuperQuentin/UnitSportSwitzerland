@@ -11,8 +11,9 @@ public readonly record struct RangePoint(double X, double Y, double Z);
 /// null on an unresolved row and on a lane whose firing point lies in front of no part of the facade or in another range's line of fire (<see cref="RangeLayout"/>).</param>
 /// <param name="Shootable">False when the face is not visible over the ground even with the row's lifts (the table's <c>blocked</c> list): the lane is closed.</param>
 /// <param name="Shared">True when the firing point stands on a pad of a longer range of the facility (several ranges fire from one facade): that range builds the pad, this lane builds none and its shooter stands on it.</param>
+/// <param name="HasTarget">False when the lane's frame would stand in a longer range's line of fire (the table's <c>omit</c> list): it has no target, no firing point and is not shootable.</param>
 /// <param name="PadLift">How far the pad the shooter stands on is raised over the ground, m: the row's own platform lift, or the longer range's when <paramref name="Shared"/>.</param>
-public readonly record struct RangeLane(int Number, RangePoint Target, double FaceHeight, RangePoint? Firing, bool Shootable = true, bool Shared = false, double PadLift = 0);
+public readonly record struct RangeLane(int Number, RangePoint Target, double FaceHeight, RangePoint? Firing, bool Shootable = true, bool Shared = false, double PadLift = 0, bool HasTarget = true);
 
 /// <summary>How a row's firing points sit against its lanes (<see cref="RangeLayout.Rule"/>).</summary>
 public enum FiringRule
@@ -37,10 +38,10 @@ public enum FiringRule
 public sealed class RangeLayout
 {
     /// <summary>
-    /// How far a lane's firing point lies in front of the row's firing line, m. The line is at the nominal distance; the real facade's
-    /// front edge lies 1.5 m nearer the targets (stage 1's offset histogram: 1-2 m, 812 of 1,147 rows), and the game's buildings are closed
-    /// solids, so a prone shooter (a 2.0 m mat, 1.0 m either side of its middle) plus 0.2 m must lie in front of it: 1.5 + 1.0 + 0.2.
-    /// A shooter is thus 2.7 m nearer than the nominal distance.
+    /// The least a lane's firing point lies in front of the row's firing line, m, and what a row with no measured setback gets. The line is at the
+    /// nominal distance; the house's front edge lies 1.5 m nearer the targets in the median, but up to 12 m nearer at 300 m, and the game's
+    /// buildings are closed solids, so the whole pad must lie in front of it. <c>tools/RangeSight</c> measures the real front lane by lane and the
+    /// table carries the setback (<see cref="ShootingRangeRecord.Setback"/>); a 300 m lane is then 288-297 m long.
     /// </summary>
     public const double SetbackM = 2.7;
 
@@ -94,6 +95,12 @@ public sealed class RangeLayout
     public double FiringLiftM { get; }
     public double TargetLiftM { get; }
 
+    /// <summary>
+    /// The most the stop butt may stand over the ground at the frames, m: entry 0 the slope past the left end, 1..n the lanes' sections, n + 1 the slope past the right end; null = no limit, 0 = nothing
+    /// there. Set where the bank would stand in another range's line of fire (the table's <c>bank</c> list). Empty when nothing is limited.
+    /// </summary>
+    public IReadOnlyList<double?> BankLimits { get; }
+
     /// <summary>The target line's ends in the range frame (Z 0).</summary>
     public RangePoint TargetA { get; }
     public RangePoint TargetB { get; }
@@ -125,10 +132,10 @@ public sealed class RangeLayout
     /// </summary>
     public static double FaceHeightFor(int distanceM) => distanceM == 0 || distanceM >= 100 ? 1.2 : distanceM >= 50 ? 0.75 : 1.4;
 
-    /// <summary>The layout of a row, its facility's other rows deciding the facing of an unresolved one.</summary>
-    public static RangeLayout Of(ShootingRangeRecord row) => new(row, ShootingRanges.Facility(row.Facility));
+    /// <summary>The layout of a row among the rows standing round it (<see cref="ShootingRanges.Around"/>), whatever facility they are filed under.</summary>
+    public static RangeLayout Of(ShootingRangeRecord row) => new(row, ShootingRanges.Around(row));
 
-    /// <summary>As <see cref="Of(ShootingRangeRecord)"/> with the sibling rows given (the row itself may be among them).</summary>
+    /// <summary>As <see cref="Of(ShootingRangeRecord)"/> with the rows round it given (the row itself may be among them). Those of its facility decide the facing of an unresolved row.</summary>
     public static RangeLayout Of(ShootingRangeRecord row, IReadOnlyList<ShootingRangeRecord> siblings) => new(row, siblings);
 
     private RangeLayout(ShootingRangeRecord row, IReadOnlyList<ShootingRangeRecord> siblings, bool trim = true)
@@ -136,6 +143,7 @@ public sealed class RangeLayout
         Row = row;
         FiringLiftM = row.FiringLift;
         TargetLiftM = row.TargetLift;
+        BankLimits = row.BankLimits;
         Type = TypeFor(row.DistanceM);
         PitchM = PitchFor(row.DistanceM);
 
@@ -180,6 +188,9 @@ public sealed class RangeLayout
         var lanes = new RangeLane[count];
         double faceHeight = FaceHeightFor(row.DistanceM);
         var blocked = row.BlockedLanes;
+        var omitted = row.OmittedLanes;
+        var setbacks = row.Setbacks;
+        double? Setback(int lane) => setbacks.Count == 0 ? SetbackM : setbacks.Count == 1 ? setbacks[0] : setbacks[Math.Min(lane, setbacks.Count - 1)];
         var fx = new double?[count];
         FiringPitchM = PitchM;
         if (fl is { } l)
@@ -215,11 +226,12 @@ public sealed class RangeLayout
             double x = (i + 0.5 - count / 2.0) * PitchM;
             var target = new RangePoint(x, Lerp(TargetA, TargetB, x), 0);
             RangePoint? firing = null;
-            if (fl is { } l2 && fx[i] is { } xf)
-                firing = new RangePoint(xf, Lerp(l2.Item1, l2.Item2, xf), Lerp(l2.Item1, l2.Item2, xf, z: true) - SetbackM);
-            lanes[i] = new RangeLane(i + 1, target, faceHeight, firing, !blocked.Contains(i + 1), false, row.FiringLift);
+            bool there = !omitted.Contains(i + 1);
+            if (there && fl is { } l2 && fx[i] is { } xf && Setback(i) is { } back)
+                firing = new RangePoint(xf, Lerp(l2.Item1, l2.Item2, xf), Lerp(l2.Item1, l2.Item2, xf, z: true) - back);
+            lanes[i] = new RangeLane(i + 1, target, faceHeight, firing, there && !blocked.Contains(i + 1), false, row.FiringLift, there);
         }
-        // no part of a range stands in the line of fire or on the pad of another range of its facility that outranks it (the longer distance, then the lower id)
+        // no part of a range stands in the line of fire or on the pad of another range round it that outranks it (the longer distance, then the lower id)
         _siblings = siblings;
         Lanes = lanes;
         if (trim && fl != null)
@@ -231,7 +243,7 @@ public sealed class RangeLayout
                 var (pad, strip) = Occupied(lanes[i], f);
                 var centre = (f.X, f.Z - PadDepth / 2 + PadBehind);
                 if (theirs.FirstOrDefault(o => Inside(o.Pad, centre)) is { Pad: not null } on) lanes[i] = lanes[i] with { Shared = true, PadLift = on.Lift };   // one facade, one pad: the longer range's
-                else if (theirs.Any(o => Overlap(pad, o.Pad) || Overlap(pad, o.Strip) || Overlap(strip, o.Pad))) lanes[i] = lanes[i] with { Firing = null };
+                else if (theirs.Any(o => Overlap(pad, o.Pad) || (o.Open && Overlap(pad, o.Strip)) || (lanes[i].Shootable && Overlap(strip, o.Pad)))) lanes[i] = lanes[i] with { Firing = null };
             }
         }
         HasFiring = lanes.Any(x => x.Firing != null);
@@ -240,10 +252,10 @@ public sealed class RangeLayout
 
     private readonly IReadOnlyList<ShootingRangeRecord> _siblings;
 
-    /// <summary>The pads and lines of fire of the facility's other rows that have a firing line and pass <paramref name="which"/>, in this frame (X, Z).</summary>
-    private List<((double X, double Z)[] Pad, (double X, double Z)[] Strip, double Lift)> OthersShapes(Func<ShootingRangeRecord, bool> which)
+    /// <summary>The pads and lines of fire (open ones: a closed lane's line is nobody's) of the other rows round it that have a firing line and pass <paramref name="which"/>, in this frame (X, Z).</summary>
+    private List<((double X, double Z)[] Pad, (double X, double Z)[] Strip, double Lift, bool Open)> OthersShapes(Func<ShootingRangeRecord, bool> which)
     {
-        var shapes = new List<((double X, double Z)[], (double X, double Z)[], double)>();
+        var shapes = new List<((double X, double Z)[], (double X, double Z)[], double, bool)>();
         foreach (var s in _siblings)
         {
             if (s.Id == Row.Id || s.FiringA == null || !which(s)) continue;
@@ -253,7 +265,7 @@ public sealed class RangeLayout
             foreach (var lane in theirs.Lanes.Where(x => x.Firing != null))
             {
                 var (pad, strip) = theirs.Occupied(lane, lane.Firing!.Value);
-                shapes.Add((Mine(pad), Mine(strip), s.FiringLift));
+                shapes.Add((Mine(pad), Mine(strip), s.FiringLift, lane.Shootable));
             }
         }
         return shapes;
@@ -263,7 +275,7 @@ public sealed class RangeLayout
     public bool FreeOfOthers(double x, double z, double halfM = 0.3)
     {
         var me = new[] { (x - halfM, z - halfM), (x + halfM, z - halfM), (x + halfM, z + halfM), (x - halfM, z + halfM) };
-        return !OthersShapes(_ => true).Any(o => Overlap(me, o.Pad) || Overlap(me, o.Strip));
+        return !OthersShapes(_ => true).Any(o => Overlap(me, o.Pad) || (o.Open && Overlap(me, o.Strip)));
     }
 
     /// <summary>The ground a lane's firing pad and its line of fire to the target cover, in the range frame (X, Z).</summary>
@@ -311,7 +323,7 @@ public sealed class RangeLayout
         double best = double.MaxValue, side = 0;
         foreach (var s in siblings)
         {
-            if (s.Id == row.Id || s.FiringA is not { } fa || s.FiringB is not { } fb) continue;
+            if (s.Id == row.Id || s.Facility != row.Facility || s.FiringA is not { } fa || s.FiringB is not { } fb) continue;
             var (e1, n1, _) = Enu(s.TargetA); var (e2, n2, _) = Enu(s.TargetB);
             var (f1e, f1n, _) = Enu(fa); var (f2e, f2n, _) = Enu(fb);
             double dx = e2 - e1, dy = n2 - n1, len = Math.Sqrt(dx * dx + dy * dy);

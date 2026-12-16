@@ -27,6 +27,34 @@ public static class ShootingRanges
         Loaded.Value.ByFacility.TryGetValue(facilityId, out var rows) ? rows : Array.Empty<ShootingRangeRecord>();
 
     /// <summary>
+    /// The rows standing round a row, whatever facility they are filed under, itself among them: those whose ground (a circle round the target and firing lines' ends with
+    /// <see cref="AroundMargin"/> for butts and steps) meets its own. The 300 m range of a place is often a facility of its own beside its 50 and 25 m ones, so what stands in a line
+    /// of fire is found by where it stands. In the list's order, so every peer reads the same.
+    /// </summary>
+    public static IReadOnlyList<ShootingRangeRecord> Around(ShootingRangeRecord row) => Around(row, Loaded.Value.Rows, Loaded.Value.Circles);
+
+    /// <summary>As <see cref="Around(ShootingRangeRecord)"/> among the rows given, their <see cref="Circle"/>s beside them.</summary>
+    public static IReadOnlyList<ShootingRangeRecord> Around(ShootingRangeRecord row, IReadOnlyList<ShootingRangeRecord> rows, IReadOnlyList<(EcefPos Centre, double Radius)> circles)
+    {
+        var mine = Circle(row);
+        var found = new List<ShootingRangeRecord>();
+        for (int i = 0; i < rows.Count; i++)
+            if (circles[i].Centre.DistanceTo(mine.Centre) <= circles[i].Radius + mine.Radius) found.Add(rows[i]);
+        return found;
+    }
+
+    /// <summary>What a range's butt, steps and canopy reach past its lines' ends, m.</summary>
+    public const double AroundMargin = 12;
+
+    /// <summary>The circle round a row's lines: centre and radius, m.</summary>
+    public static (EcefPos Centre, double Radius) Circle(ShootingRangeRecord row)
+    {
+        var points = new[] { row.TargetA, row.TargetB, row.FiringA ?? row.TargetA, row.FiringB ?? row.TargetB }.Select(p => p.Geo.ToEcef()).ToArray();
+        var c = new EcefPos(points.Average(p => p.X), points.Average(p => p.Y), points.Average(p => p.Z));
+        return (c, points.Max(p => p.DistanceTo(c)) + AroundMargin);
+    }
+
+    /// <summary>
     /// The rows whose target line or firing line passes within <paramref name="radiusM"/> of an Earth position, nearest first
     /// (then by id). Found through the leaves round the position, never by scanning every row.
     /// </summary>
@@ -72,6 +100,7 @@ public static class ShootingRanges
         public readonly List<ShootingRangeRecord> Rows;
         public readonly Dictionary<CubeKey, int[]> ByLeaf;
         public readonly Dictionary<string, ShootingRangeRecord[]> ByFacility;
+        public readonly (EcefPos Centre, double Radius)[] Circles;
 
         public Index(List<ShootingRangeRecord> rows)
         {
@@ -84,6 +113,7 @@ public static class ShootingRanges
                 if (rows[i].FiringA is { } a && rows[i].FiringB is { } b) Add(cells, Mid(a, b), i);
             }
             ByLeaf = cells.ToDictionary(c => c.Key, c => c.Value.ToArray());
+            Circles = rows.Select(Circle).ToArray();
             ByFacility = rows.GroupBy(r => r.Facility).ToDictionary(g => g.Key, g => g.ToArray());
         }
 

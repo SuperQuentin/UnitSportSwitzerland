@@ -138,6 +138,87 @@ public static class StadiumClip
         return trees;
     }
 
+    /// <summary>
+    /// The tile's roads without the mapped walls standing in a real shooting range's open lanes (<see cref="ShootingRange.RangeClearing.WallZones"/>, #2407): each wall keeps what lies
+    /// outside. The tile itself, changed in place: it is fresh from its bytes.
+    /// </summary>
+    public static RoadTile? Walls(RoadTile? roads)
+    {
+        if (roads == null) return null;
+        var zones = ShootingRange.RangeClearing.WallZones.Where(z => z.Touches(roads.Id)).Select(z => z.Local(roads.Id).Select(p => new Vector2((float)p.X, (float)p.Z)).ToArray()).ToList();
+        CutWalls(roads, zones);
+        return roads;
+    }
+
+    /// <summary>
+    /// Cuts every wall of a road tile (<see cref="RoadFormat.IsWall"/>) out of the convex zones, in the tile's frame. Segments are named by their index elsewhere in the tile, so a wall's first
+    /// kept piece takes its place, the others go to the end, and a wall wholly inside stays as a piece of no length.
+    /// </summary>
+    public static void CutWalls(RoadTile roads, IReadOnlyList<Vector2[]> zones)
+    {
+        foreach (var zone in zones)
+            for (int i = 0, n = roads.Segments.Count; i < n; i++)
+            {
+                var seg = roads.Segments[i];
+                if (!RoadFormat.IsWall(seg.Class) || seg.PointCount < 2) continue;
+                var pieces = Outside(seg.Points, zone);
+                if (pieces == null) continue;
+                RoadSegment Piece(float[] points) => new()
+                {
+                    Class = seg.Class, Surface = seg.Surface, Flags = seg.Flags, Width = seg.Width, Points = points, Attributes = seg.Attributes, Rail = seg.Rail,
+                };
+                roads.Segments[i] = Piece(pieces.Count > 0 ? pieces[0] : [.. seg.Points[..3], .. seg.Points[..3]]);
+                foreach (var more in pieces.Skip(1)) roads.Segments.Add(Piece(more));
+            }
+    }
+
+    /// <summary>The runs of a polyline (xyz triples) outside a convex polygon; null when none of it is inside.</summary>
+    private static List<float[]>? Outside(float[] p, Vector2[] zone)
+    {
+        var pieces = new List<float[]>();
+        var run = new List<float>();
+        bool cut = false;
+        void End()
+        {
+            if (run.Count >= 6) pieces.Add(run.ToArray());
+            run.Clear();
+        }
+        void Add(Vector3 v)
+        {
+            if (run.Count >= 3 && run[^3] == v.X && run[^2] == v.Y && run[^1] == v.Z) return;
+            run.Add(v.X); run.Add(v.Y); run.Add(v.Z);
+        }
+        for (int i = 0; i + 5 < p.Length; i += 3)
+        {
+            var a = new Vector3(p[i], p[i + 1], p[i + 2]);
+            var b = new Vector3(p[i + 3], p[i + 4], p[i + 5]);
+            var (t0, t1) = Within(new Vector2(a.X, a.Z), new Vector2(b.X, b.Z), zone);
+            if (t1 <= t0) { Add(a); Add(b); continue; }
+            cut = true;
+            if (t0 > 0) { Add(a); Add(a.Lerp(b, t0)); }
+            End();
+            if (t1 < 1) { Add(a.Lerp(b, t1)); Add(b); }
+        }
+        End();
+        return cut ? pieces : null;
+    }
+
+    /// <summary>The part of a-b inside a convex polygon of either winding, as fractions (empty, T1 not over T0, when it misses).</summary>
+    private static (float T0, float T1) Within(Vector2 a, Vector2 b, Vector2[] poly)
+    {
+        float t0 = 0, t1 = 1, area = 0;
+        for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++) area += poly[j].Cross(poly[i]);
+        for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+        {
+            // the signed distance inside edge j-i, at both ends
+            var edge = (poly[i] - poly[j]) * (area < 0 ? -1 : 1);
+            float da = edge.Cross(a - poly[j]), db = edge.Cross(b - poly[j]);
+            if (da < 0 && db < 0) return (1, 0);
+            if (da < 0) t0 = Math.Max(t0, da / (da - db));
+            else if (db < 0) t1 = Math.Min(t1, da / (da - db));
+        }
+        return (t0, t1);
+    }
 
     /// <summary>Even-odd test of a point against a closed polygon (x, z).</summary>
     public static bool Inside(Vector2[] poly, Vector2 p)

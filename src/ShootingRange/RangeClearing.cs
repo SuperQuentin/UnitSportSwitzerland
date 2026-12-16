@@ -66,16 +66,54 @@ public static class RangeClearing
     {
         var l = RangeLayout.Of(row);
         var (x0, x1, z0, z1) = Rectangle(l);
-        var corners = new[] { l.ToEcef(new(x0, 0, z0)), l.ToEcef(new(x1, 0, z0)), l.ToEcef(new(x1, 0, z1)), l.ToEcef(new(x0, 0, z1)) };
+        return Made([l.ToEcef(new(x0, 0, z0)), l.ToEcef(new(x1, 0, z0)), l.ToEcef(new(x1, 0, z1)), l.ToEcef(new(x0, 0, z1))]);
+    }
+
+    private static readonly Lazy<Zone[]> LoadedWalls = new(() => ShootingRanges.List.Where(r => r.ClearWalls).Select(WallsOf).OfType<Zone>().ToArray(), LazyThreadSafetyMode.ExecutionAndPublication);
+
+    /// <summary>
+    /// The open lanes' ground of the rows whose line of fire a mapped wall crosses (the table's <c>walls</c> column, found by the sight pass): the walls of the road data are cut out there as
+    /// a tile's roads are decoded (<c>StadiumClip.Walls</c>), on every peer.
+    /// </summary>
+    public static IReadOnlyList<Zone> WallZones => LoadedWalls.Value;
+
+    /// <summary>The margin round the open lanes a wall is cut back to, m: more than half the thickest wall.</summary>
+    public const double WallMargin = 0.6;
+
+    /// <summary>The ground between a row's pads and its targets over its open lanes; null when it has none.</summary>
+    public static Zone? WallsOf(ShootingRangeRecord row)
+    {
+        var l = RangeLayout.Of(row);
+        var open = l.Lanes.Where(x => x.Firing != null && x.Shootable).ToList();
+        if (open.Count == 0) return null;
+        double half = l.PadWidthM / 2 + WallMargin, z1 = open.Max(x => x.Firing!.Value.Z) + RangeLayout.PadBehind + WallMargin;
+        double t0 = open[0].Target.X - half, t1 = open[^1].Target.X + half, f0 = open[0].Firing!.Value.X - half, f1 = open[^1].Firing!.Value.X + half;
+        return Made([l.ToEcef(new(t0, 0, 0)), l.ToEcef(new(t1, 0, 0)), l.ToEcef(new(f1, 0, z1)), l.ToEcef(new(f0, 0, z1))]);
+    }
+
+    private static Zone Made(EcefPos[] corners)
+    {
         var lv95 = corners.SelectMany(c => { var (e, n, _) = SwissGeodesy.FromWgs84(Ellipsoid.Wgs84.ToGeodetic(c)); return new[] { e, n }; }).ToArray();
         return new Zone { Corners = corners, Lv95 = lv95 };
     }
 
     /// <summary>The zones whose rectangle lies within <paramref name="radiusM"/> of an Earth position (a leaf's anchor), for a leaf's trees.</summary>
-    public static List<Zone> Near(EcefPos p, double radiusM)
+    public static List<Zone> Near(EcefPos p, double radiusM) => Near(Zones, p, radiusM);
+
+    /// <summary>As <see cref="Near(EcefPos, double)"/> for the wall zones.</summary>
+    public static List<Zone> WallsNear(EcefPos p, double radiusM) => Near(WallZones, p, radiusM);
+
+    /// <summary>Whether a point of a tile's frame (X, Z) lies on a range's ground, for the crops of its fields; null when no range touches the tile.</summary>
+    public static Func<double, double, bool>? In(TileId id)
+    {
+        var zones = Zones.Where(z => z.Touches(id)).Select(z => z.Local(id).Select(p => new Godot.Vector2((float)p.X, (float)p.Z)).ToArray()).ToList();
+        return zones.Count == 0 ? null : (x, z) => zones.Any(q => UnitSport.Terrain.Stadiums.StadiumClip.Inside(q, new Godot.Vector2((float)x, (float)z)));
+    }
+
+    private static List<Zone> Near(IReadOnlyList<Zone> zones, EcefPos p, double radiusM)
     {
         var found = new List<Zone>();
-        foreach (var z in Zones)
+        foreach (var z in zones)
             if (z.Corners[0].DistanceTo(p) <= radiusM + 500 || z.Corners[2].DistanceTo(p) <= radiusM + 500) found.Add(z);
         return found;
     }

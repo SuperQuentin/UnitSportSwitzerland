@@ -12,6 +12,7 @@ namespace UnitSport.ShootingRange;
 /// then placement on the fixture: a made-up range (raised platform and frames, one lane closed) across an edge between two tiles, found by walking north from the start
 /// until the ground's tile changes (the target end 50 m south of it, the firing end 50 m north), is built once, each end by its own tile and each on a frame of its own (one end
 /// a frame at most), on the world's ground rather than the table's, with collision. RESULT ok or FAILED.
+/// With <c>--rangerays</c> it is <see cref="RangeRayCheck"/> instead: the sight lines of real ranges on the real tiles.
 /// </summary>
 public partial class RangeCheck : Node3D
 {
@@ -58,6 +59,7 @@ public partial class RangeCheck : Node3D
         Layouts();
         Scores();
         Builds();
+        Walls();
         // the made-up range, before the tiles are furnished: the placement asks the source as each tile comes
         var (e0, n0) = SpawnPoint.ParseTarget();
         _edge = TileEdge(e0, n0);
@@ -65,7 +67,7 @@ public partial class RangeCheck : Node3D
         var a = ShootingPoint.FromLv95(e0 - 10, _edge - 50, 500);
         var b = ShootingPoint.FromLv95(e0 + 6, _edge - 50, 500);
         _made = new ShootingRangeRecord("{rangecheck-made}", a, b, 100, ShootingSide.Right,
-            ShootingPoint.FromLv95(e0 - 10, _edge + 50, 503), ShootingPoint.FromLv95(e0 + 6, _edge + 50, 503), "{rangecheck-made}", ShootingConfidence.Mapped, "", "", FiringLift: 0.6, TargetLift: 0.5, Blocked: "2");
+            ShootingPoint.FromLv95(e0 - 10, _edge + 50, 503), ShootingPoint.FromLv95(e0 + 6, _edge + 50, 503), "{rangecheck-made}", ShootingConfidence.Mapped, "", "", FiringLift: 0.6, TargetLift: 0.5, Blocked: "2", Flag: 1);
         RangePlacement.Source = (p, r) => ShootingRanges.Near(p, r).Concat(
             ShootingRanges.Distance(p, _made.TargetA, _made.TargetB) <= r || ShootingRanges.Distance(p, _made.FiringA!.Value, _made.FiringB!.Value) <= r ? [_made] : []).ToList();
         _ground.TileFurnished += OnFurnished;
@@ -109,17 +111,17 @@ public partial class RangeCheck : Node3D
                 rules[l.Rule] = rules.GetValueOrDefault(l.Rule) + 1;
                 if (!l.HasFiring) noPad++;
                 var withPad = l.Lanes.Where(x => x.Firing != null).ToList();
-                // the shooters lie on the facing side of their face, outside the facade by the setback
-                if (withPad.Any(x => x.Firing!.Value.Z < 1 || Math.Abs(x.Firing!.Value.Z - (r.DistanceM - RangeLayout.SetbackM)) > 2.5)) bad++;
+                // the shooters lie on the facing side of their face, outside the facade by the setback: 2.7 m at least, where the real front stands nearer up to 15 m (the lines' ends differ by a little)
+                if (withPad.Any(x => x.Firing!.Value.Z < 1 || x.Firing!.Value.Z > r.DistanceM - RangeLayout.SetbackM + 2.5 || x.Firing!.Value.Z < r.DistanceM - 17.5)) bad++;
                 // a firing point is in front of the facade (within half a pitch of it), or packed inside it
                 double f0 = Math.Min(l.FiringLine!.Value.A.X, l.FiringLine.Value.B.X), f1 = Math.Max(l.FiringLine.Value.A.X, l.FiringLine.Value.B.X);
                 if (withPad.Any(x => x.Firing!.Value.X < f0 - l.PitchM / 2 - 1e-6 || x.Firing!.Value.X > f1 + l.PitchM / 2 + 1e-6)) outside++;
                 if (l.Rule == FiringRule.Packed && withPad.Any(x => x.Firing!.Value.X < f0 - 1e-6 || x.Firing!.Value.X > f1 + 1e-6)) outside++;
-                // lifts within the cap, and a closed lane is a lane that has a pad
+                // lifts within the cap, and the closed and the left out are lanes there are
                 if (l.FiringLiftM > ShootingRangeFormat.MaxLiftM + 1e-9 || l.TargetLiftM > ShootingRangeFormat.MaxLiftM + 1e-9) bad++;
-                if (l.Lanes.Any(x => !x.Shootable && x.Firing == null) || r.BlockedLanes.Any(n => n > l.Lanes.Count)) bad++;
+                if (l.Lanes.Any(x => !x.HasTarget && (x.Firing != null || x.Shootable)) || r.BlockedLanes.Concat(r.OmittedLanes).Any(n => n > l.Lanes.Count)) bad++;
                 trimmed += l.Lanes.Count(x => x.Firing == null) > 0 && l.Rule != FiringRule.Fewer ? 1 : 0;
-                closed += l.Lanes.Count(x => !x.Shootable);
+                closed += l.Lanes.Count(x => x.Firing != null && !x.Shootable);
                 shared += l.Lanes.Count(x => x.Shared);
                 if (l.Lanes.Any(x => x.Shared && x.Firing == null)) bad++;
             }
@@ -127,7 +129,7 @@ public partial class RangeCheck : Node3D
             list.Add(l.Lanes.Count);
         }
         Expect(noLane == 0 && bad == 0, $"every row lays out ({noLane} with no lane, {bad} inconsistent) in {sw.ElapsedMilliseconds} ms");
-        Expect(outside == 0 && noPad <= rows.Count(r => r.FiringA != null) / 30, $"firing points stand in front of the facade ({outside} rows off it; {noPad} resolved rows lost every firing point to a longer range's lanes, at most 3 %); rule by row: {string.Join(", ", rules.Select(kv => $"{kv.Key} {kv.Value}"))}; {trimmed} rows lost a lane to another range of their facility, {shared} lanes stand on a longer range's pad, {closed} lanes closed by the table");
+        Expect(outside == 0 && noPad <= rows.Count(r => r.FiringA != null) / 30, $"firing points stand in front of the facade ({outside} rows off it; {noPad} resolved rows lost every firing point to a longer range's lanes, at most 3 %); rule by row: {string.Join(", ", rules.Select(kv => $"{kv.Key} {kv.Value}"))}; {trimmed} rows lost a lane to another range, {shared} lanes stand on a longer range's pad, {closed} lanes closed by the table");
         Expect(unresolved == rows.Count(r => r.FiringA == null), $"{unresolved} unresolved rows: no firing points; {inferred} face as a sibling does, {bothSides} on both sides");
         foreach (var (dist, list) in lanesBy.Where(kv => kv.Value.Count >= 5))
         {
@@ -171,9 +173,9 @@ public partial class RangeCheck : Node3D
             perLaneF = Math.Max(perLaneF, (double)firing.Triangles / l.Lanes.Count);
             if (targets.Triangles > 1000 * l.Lanes.Count + 500) overT++;
             if (firing.Triangles > 100 * l.Lanes.Count + 500) overF++;
-            // numbers: one label per lane reading from +Z (front toward the shooters), a second turned half round on a two-sided frame
+            // numbers: one label per lane with a target, reading from +Z (front toward the shooters), a second turned half round on a two-sided frame
             var labels = targets.Root.GetChildren().OfType<Label3D>().ToList();
-            int expected = l.Lanes.Count * (l.BothSides ? 2 : 1);
+            int expected = l.Lanes.Count(x => x.HasTarget) * (l.BothSides ? 2 : 1);
             if (labels.Count != expected) noNumber++;
             foreach (var lb in labels)
             {
@@ -189,6 +191,24 @@ public partial class RangeCheck : Node3D
         Expect(mirrored == 0 && noNumber == 0, $"lane numbers read from the shooters' side on all {builds} rows ({noNumber} rows with the wrong label count, {mirrored} labels turned the wrong way)");
         Expect(overT == 0 && overF == 0, $"triangle budget (targets 1000 a lane + 500, firing 100 a lane + 500: steps and a flag): {overT} + {overF} rows over; largest end {maxTargets} / {maxFiring}, worst per lane {perLaneT:F0} / {perLaneF:F0}");
         Log($"all {builds} rows built in {sw.ElapsedMilliseconds} ms, mean {totalMs / builds:F2} ms a row, worst {worstMs:F1} ms ({worstRow}); {bothFaced} two-sided");
+    }
+
+    /// <summary>A mapped wall across open lanes is cut there and kept beside them, its neighbours' numbers untouched; a road and a wall elsewhere stay as they are.</summary>
+    private void Walls()
+    {
+        RoadSegment Line(RoadClass c, params float[] points) => new() { Class = c, Points = points };
+        var roads = new RoadTile
+        {
+            Id = new TileId(2600, 1200),
+            Segments = [Line(RoadClass.Wall, -20, 1, 0, 20, 1, 0), Line(RoadClass.Road, -20, 1, 2, 20, 1, 2), Line(RoadClass.Wall, -2, 1, 3, 2, 1, 3), Line(RoadClass.Wall, 10, 1, -20, 10, 1, 20)],
+        };
+        Vector2[] lanes = [new(-5, -50), new(5, -50), new(6, 50), new(-6, 50)];
+        UnitSport.Terrain.Stadiums.StadiumClip.CutWalls(roads, [lanes]);
+        var s = roads.Segments;
+        Expect(s.Count == 5 && Math.Abs(s[0].Points[3] + 5.5f) < 0.01f && Math.Abs(s[4].Points[0] - 5.5f) < 0.01f && s[4].Points[3] == 20 && s[4].Class == RoadClass.Wall
+            && s[1].PointCount == 2 && s[1].Points[0] == -20 && s[2].Points[0] == s[2].Points[3] && s[3].Points[2] == -20, "a wall across the lanes is cut at their sides, one inside them goes, the rest stays");
+        var rows = ShootingRanges.List.Where(r => r.ClearWalls).ToList();
+        Expect(rows.Count > 0 && RangeClearing.WallZones.Count == rows.Count, $"{rows.Count} rows have walls cleared from their lanes");
     }
 
     // ---- placement -----------------------------------------------------------------------------------------------------------------
