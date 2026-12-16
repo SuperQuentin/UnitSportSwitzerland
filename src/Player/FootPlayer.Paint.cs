@@ -33,16 +33,31 @@ public partial class FootPlayer
     public bool PaintInPaint => _pInPaint;
     /// <summary>The floor under the body is the other team's paint.</summary>
     public bool PaintOnEnemy => _pOnEnemy;
-    /// <summary>The wall's outward normal while climbing (arena-local, the arena is not turned).</summary>
+    /// <summary>The wall's outward normal while climbing (arena-local).</summary>
     public Vector3 PaintWall => _pWall;
+    /// <summary>The velocity in the arena's own axes (a turned arena, a body at any yaw: the same numbers).</summary>
+    public Vector3 PaintVelocity => PaintB.Transposed() * Velocity;
     /// <summary>How far the swimming state has eased in (0 a bare marmot, 1 a swimmer): speed and the pictures follow it.</summary>
     public float PaintSwimBlend => _pDiveState.Blend;
     /// <summary>The share of own paint in the disc under the feet while the dive key is held or diving, for a check and the HUD.</summary>
     public float PaintDiveFraction => _pDiveFraction;
 
-    /// <summary>Puts the body down (feet) at a world position facing <paramref name="yaw"/>, still, standing (spawn, respawn, reset).</summary>
+    /// <summary>
+    /// The arena's turn into the world (#2408 phase 2: the arena stands at any yaw in a peer's world, so every direction of the match is arena-local and
+    /// converted here). Identity outside a match. Only a turn about up: the origin shift keeps the arena's up exact.
+    /// </summary>
+    private Basis PaintB => PaintMode is { } p ? p.Arena.GlobalBasis : Basis.Identity;
+
+    /// <summary>The world yaw of the arena's forward.</summary>
+    private float PaintYaw
+    {
+        get { var f = PaintB * Vector3.Forward; return MathF.Atan2(-f.X, -f.Z); }
+    }
+
+    /// <summary>Puts the body down (feet) at a world position facing the arena-local <paramref name="yaw"/>, still, standing (spawn, respawn, reset).</summary>
     public void PaintPlace(Vector3 at, float yaw)
     {
+        yaw += PaintYaw;
         GlobalPosition = at;
         Velocity = Vector3.Zero;
         _viewYaw = yaw;
@@ -54,21 +69,33 @@ public partial class FootPlayer
         _pJumpBuffer = _pCoyote = _pHop = 0f;
     }
 
-    /// <summary>The view yaw (what the intent is relative to) and pitch: the keys and the pad turn them.</summary>
-    public (float Yaw, float Pitch) PaintView => (_viewYaw, _pitch);
+    /// <summary>
+    /// Enters the arena (#2408 phase 2): puts the body down at a world position facing the arena-local yaw with the placement pass done, so it never waits for
+    /// terrain under an arena that stands in the sky (the void rescue is off while <see cref="PaintMode"/> is set).
+    /// </summary>
+    public void PaintEnter(Vector3 at, float yaw)
+    {
+        _placed = true;
+        _fallSpeed = 0f;
+        PaintPlace(at, yaw);
+    }
 
-    /// <summary>The camera's ray for aiming: from the lens to where the cross-hair points, starting level with the player.</summary>
+    /// <summary>The view yaw (arena-local, what the intent is relative to) and pitch: the keys and the pad turn them.</summary>
+    public (float Yaw, float Pitch) PaintView => (_viewYaw - PaintYaw, _pitch);
+
+    /// <summary>The camera's ray for aiming (arena-local): from the lens to where the cross-hair points, starting level with the player.</summary>
     public (Vector3 Origin, Vector3 Dir) PaintAimRay(PaintIntent intent)
     {
+        var arena = PaintMode!.Arena;
         var pivot = GlobalPosition + Vector3.Up * (_pDive ? 0.4f : 1.45f);
         // a person aims with the cross-hair, the camera's ray; an intent from a check or a bot aims from the body along its look
         if ((PaintMode?.Controls == null || PaintMode.ForceCameraAim) && _camera != null && _camera.IsInsideTree() && _thirdPerson && DisplayServer.GetName() != "headless")
         {
             var dir = -_camera.GlobalBasis.Z;
             float t = Mathf.Max(0f, (pivot - _camera.GlobalPosition).Dot(dir));
-            return (_camera.GlobalPosition + dir * t, dir);
+            return (arena.ToLocal(_camera.GlobalPosition + dir * t), PaintB.Transposed() * dir);
         }
-        return (pivot, intent.Look);
+        return (arena.ToLocal(pivot), intent.Look);
     }
 
     /// <summary>One step of the arena body. False (and nothing done) outside a paint match.</summary>
@@ -85,7 +112,10 @@ public partial class FootPlayer
             play.End(dt, intent);
             return true;
         }
-        if (play.Controls != null) { _viewYaw = intent.Yaw; _pitch = intent.Pitch; }
+        var turn = PaintB;
+        var unturn = turn.Transposed();
+        float ay = PaintYaw;
+        if (play.Controls != null) { _viewYaw = intent.Yaw + ay; _pitch = intent.Pitch; }
 
         var arena = play.Arena;
         var grid = arena.Grid;
@@ -120,7 +150,7 @@ public partial class FootPlayer
         _pHop = Mathf.Max(0f, _pHop - dt);
         _pReach = Mathf.Max(0f, _pReach - dt);
 
-        var v = Velocity;
+        var v = unturn * Velocity;
         bool jumpPressed = intent.Jump && !_pJumpHeld;
         _pJumpHeld = intent.Jump;
         _pJumpBuffer = jumpPressed ? 0.12f : Mathf.Max(0f, _pJumpBuffer - dt);
@@ -142,9 +172,9 @@ public partial class FootPlayer
         if (_pClimb)
         {
             _pInPaint = true;
-            Velocity = v;
+            Velocity = turn * v;
             MoveAndSlide();
-            PaintFace(dt, play, intent, Velocity);
+            PaintFace(dt, play, intent, unturn * Velocity);
             play.End(dt, intent);
             return true;
         }
@@ -198,9 +228,9 @@ public partial class FootPlayer
         }
         else if (onFloor) v.Y = Mathf.Min(v.Y, -1f);
         else v.Y -= PaintTuning.Gravity * dt;
-        Velocity = v;
+        Velocity = turn * v;
         MoveAndSlide();
-        PaintFace(dt, play, intent, Velocity);
+        PaintFace(dt, play, intent, unturn * Velocity);
         play.End(dt, intent);
         return true;
     }
@@ -293,7 +323,7 @@ public partial class FootPlayer
             var tangent0 = Vector3.Up.Cross(n).Normalized();
             float along0 = wishDir.Dot(tangent0) * amount;
             v = tangent0 * along0 * PaintTuning.ClimbSpeed * 0.6f - n * PaintTuning.LipHopOut + Vector3.Up * Mathf.Max(v.Y * 0.6f, PaintTuning.LipHopUp);
-            Velocity = v;
+            Velocity = PaintB * v;
             play.OnBody(PaintBodyEvent.Lip);
             return false;
         }
@@ -338,9 +368,10 @@ public partial class FootPlayer
     private void PaintFace(float dt, PaintPlay play, PaintIntent intent, Vector3 velocity)
     {
         float want = Rotation.Y;
-        if (_pClimb) want = Mathf.Atan2(_pWall.X, _pWall.Z);
+        float ay = PaintYaw;   // the velocity and the wall are arena-local
+        if (_pClimb) want = Mathf.Atan2(_pWall.X, _pWall.Z) + ay;
         else if ((intent.Fire || intent.Charge) && !_pDive) want = _viewYaw;
-        else if (MathX.FlatLength(velocity) > 0.6f) want = Mathf.Atan2(-velocity.X, -velocity.Z);
+        else if (MathX.FlatLength(velocity) > 0.6f) want = Mathf.Atan2(-velocity.X, -velocity.Z) + ay;
         Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, want, MathX.Damp(_pDive ? 16f : 14f, dt)), 0);
     }
 
@@ -360,7 +391,7 @@ public partial class FootPlayer
     // While climbing the camera backs off the wall: out along its normal (the pivot would otherwise sit a body's width
     // from it), a longer arm, a little looking down, all eased by one blend that rises on the grab and falls over the lip.
     // The arm still shortens at cover behind (ArmReach, snap in and ease out), so nothing pops.
-    private Vector3 PaintCameraPivot => _pCamClimb > 0.001f ? _pWall * (0.9f * _pCamClimb) : Vector3.Zero;
+    private Vector3 PaintCameraPivot => _pCamClimb > 0.001f ? PaintB * _pWall * (0.9f * _pCamClimb) : Vector3.Zero;
     // looking down with room behind; with cover close behind (a short arm) it looks up instead, to show the wall's top edge
     private float PaintCameraPitch => _pCamClimb * Mathf.Lerp(0.32f, -0.22f, Mathf.Clamp((DebugArm.Blend * _pCamArm - 1.5f) / 2f, 0f, 1f));
     // In the arena the camera is fixed (#2408 tuning): close over the shoulder, no zoom (the player's own zoom is never read nor written there,

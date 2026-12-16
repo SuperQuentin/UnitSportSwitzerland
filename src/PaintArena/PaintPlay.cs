@@ -50,7 +50,7 @@ public partial class PaintPlay : Node3D
 
     /// <summary>The player's feet and velocity, arena-local.</summary>
     public Vector3 PlayerLocal => Arena.ToLocal(Player.GlobalPosition);
-    public Vector3 PlayerVelocity => Player.Velocity;
+    public Vector3 PlayerVelocity => Player.PaintVelocity;
     public bool PlayerDiving => Player.PaintDiving;
     /// <summary>Hidden in own paint: shots and the targets' eyes do not find a swimmer there.</summary>
     public bool PlayerHidden => Player.PaintDiving && Player.PaintInPaint;
@@ -283,9 +283,8 @@ public partial class PaintPlay : Node3D
 
     private void Shoot(PaintIntent intent, float charge = 0f)
     {
-        var (origin, look) = Player.PaintAimRay(intent);
+        var (from, look) = Player.PaintAimRay(intent);   // arena-local
         var layout = Arena.Layout;
-        var from = Arena.ToLocal(origin);
         const float reach = 60f;
         var to = from + look * reach;
         float dist = reach;
@@ -367,7 +366,7 @@ public partial class PaintPlay : Node3D
     {
         var spawns = Arena.Layout.SpawnsA;
         var s = spawns[_spawnIndex++ % spawns.Count];
-        Player.PaintPlace(Arena.ToWorld(s.Position) + Vector3.Up * 0.05f, s.Yaw);
+        Player.PaintEnter(Arena.ToWorld(s.Position) + Vector3.Up * 0.05f, s.Yaw);
         if (initial) Vitals.Reset(); else { Vitals.Respawn(); Respawns++; Play(PaintSounds.Respawn, -4f); }
         _charge = 0f;
         _readyAt = GameClock.Now + PaintTuning.PopUpReady;
@@ -420,7 +419,7 @@ public partial class PaintPlay : Node3D
         bool alive = Vitals.Alive;
         bool diving = Player.PaintDiving;
         bool inPaint = diving && Player.PaintInPaint;
-        float speed = Player.Velocity.Length();
+        float speed = Player.PaintVelocity.Length();
 
         // the figure: hidden while a marmot (in or off paint: the marmot is the picture) and while splatted
         bool hide = diving || !alive;
@@ -576,7 +575,7 @@ public partial class PaintPlay : Node3D
         var feet = PlayerLocal;
         bool climbing = Player.PaintClimbing;
         var up = climbing ? Player.PaintWall : Vector3.Up;
-        var vel = Player.Velocity;
+        var vel = Player.PaintVelocity;
         var flatV = MathX.Flat(vel);
         var fwd = climbing ? Vector3.Up : flatV.LengthSquared() > 0.01f ? flatV.Normalized() : Vector3.Forward;
         var basis = SurfaceBasis(up, fwd);

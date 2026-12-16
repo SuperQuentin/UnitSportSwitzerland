@@ -4822,6 +4822,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private bool RescueFromVoid(double delta)
     {
         _sinceSnapWarning += delta;
+        // in a paint match (#2408) the arena stands in the sky on purpose, and the body has no terrain to wait for
+        if (PaintMode != null) return false;
         // down a hidden crevasse (#1372): ten metres under the ground on purpose, the slot's own collision holds the body
         if (InCrevasse) return false;
         // creative flight through walls (#1002) goes into hills on purpose: back up once it lands
