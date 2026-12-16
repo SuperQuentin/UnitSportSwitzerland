@@ -342,9 +342,9 @@ public partial class Traffic
     /// <summary>
     /// A walkway's walkers at full busy-ness (a city centre or an old town at its busiest hour, the default setting): one per this
     /// many metres within <see cref="CrowdNear"/> m of the view (#2458: about 30 people in a centre's 40 m, as on a Swiss street at
-    /// noon). Each walker is one person or two.
+    /// noon; 18 m gave 11-15 at Nyon Grand-Rue and Pâquis, a third of main's flat 120). Each walker is one person or two.
     /// </summary>
-    private const float MetresPerWalker = 18f;
+    private const float MetresPerWalker = 5f;
     /// <summary>The ring where the crowd is full (m); past it, to <see cref="CrowdFar"/>, it thins to <see cref="FarShare"/>.</summary>
     private const float CrowdNear = 60f, CrowdFar = 130f, FarShare = 0.3f;
     /// <summary>A walker never appears or vanishes in the camera's view closer than this (m), once the place has filled.</summary>
