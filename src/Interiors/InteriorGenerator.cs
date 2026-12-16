@@ -1008,7 +1008,7 @@ public static partial class InteriorGenerator
         for (int ri = 0; ri < floor.Rooms.Count; ri++)
         {
             var r = floor.Rooms[ri];
-            bool core = ri == 0 && floor.Rooms.Count > 1;
+            bool core = ri == 0 && floor.Rooms.Count > 1 && l.House == null; // a drawn house has no core: its room 0 is only the first one
             for (int s = 0; s < 4; s++)
             {
                 var side = (Side)s;
@@ -1486,9 +1486,9 @@ public static partial class InteriorGenerator
                 // the stairwell is not somewhere to put a sofa. A site hall (#497) or a shop
                 // floor (#501) is room 0 and holds no stair, so it is not one: the strip the core
                 // keeps clear just inside the door would have blocked its whole front bay.
-                // a site office's rooms (#822) are containers side by side, none of them a core
+                // a site office's rooms (#822) are containers side by side, none of them a core; nor is a drawn house's room 0 (#2486)
                 bool isCore = ri == 0 && floor.Rooms.Count > 1 && !LaysItselfOut(r.Type) && !apt
-                    && l.Kind != BuildingKind.UnderConstruction;
+                    && l.Kind != BuildingKind.UnderConstruction && l.House == null;
                 // a block of flats has a stair in every stairwell (#557): each flight and a landing's
                 // depth at both ends of it stays clear, wherever it stands
                 if (apt)
