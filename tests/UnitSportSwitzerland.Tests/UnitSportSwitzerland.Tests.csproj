@@ -609,6 +609,9 @@
     <Compile Include="..\..\src\Interiors\Castles.List.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the entertainment venues (#1233): matched by footprint in BuildingTypes, the list embedded as in the game -->
     <Compile Include="..\..\src\Interiors\Venues.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- a venue's live station by kind and language, and the relay's stations (#2433) -->
+    <Compile Include="..\..\src\Interiors\VenueStations.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Audio\Live\Stations.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- a region's mapped shops by latitude and longitude (#2229) -->
     <Compile Include="..\..\src\Interiors\ShopPoints.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\StreetShops.cs" Link="Game\%(Filename)%(Extension)" />

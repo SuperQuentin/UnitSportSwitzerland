@@ -24,32 +24,8 @@ public static class VenueMusic
     /// <summary>What a cinema hall plays while its screen is on (#1279): Radio Swiss Classic, the nearest the relay has to film music.</summary>
     public const int FilmStation = 10;
 
-    /// <summary>
-    /// A venue's station by its kind (0: none). A Beiz plays the first channel in its place's language (#2403, the place's
-    /// rules profile through <see cref="PlaceRules.LanguageAt"/>): SRF 1, La 1ère, Rete Uno in Switzerland's regions, Radio
-    /// Paradise where the street speaks English (Ontario), the relay's one English station.
-    /// </summary>
-    public static int StationFor(VenueType type, string cuisine, StreetLanguage language)
-    {
-        string c = cuisine.ToLowerInvariant();
-        return type switch
-        {
-            VenueType.Bowling => 12,                                     // One FM: pop and dance
-            VenueType.Arcade => 3,                                       // SRF Virus
-            VenueType.Cinema => 8,                                       // Radio Swiss Pop, in the lobby
-            VenueType.Restaurant when c.Contains("pizz") || c.Contains("italian") => 6,   // RSI Rete Uno
-            VenueType.Restaurant => language switch
-            {
-                StreetLanguage.French => 4, StreetLanguage.Italian => 6, StreetLanguage.English => 14, _ => 1,
-            },
-            VenueType.Cafe => 9,                                         // Radio Swiss Jazz
-            VenueType.FastFood => 11,                                    // Energy Bern
-            VenueType.Bar => 14,                                         // Radio Paradise
-            VenueType.Pub or VenueType.Biergarten => 2,                  // SRF 3: rock and pop
-            VenueType.Nightclub => 5,                                    // Couleur 3
-            _ => 0,
-        };
-    }
+    /// <summary>A venue's station by its kind and its place's language (<see cref="VenueStations.For"/>, #2403, #2433).</summary>
+    public static int StationFor(VenueType type, string cuisine, StreetLanguage language) => VenueStations.For(type, cuisine, language);
 
     /// <summary>A room's station by its kind (0: a room that plays nothing, an auditorium or a kitchen).</summary>
     public static int StationFor(RoomType room, StreetLanguage region) => room switch
