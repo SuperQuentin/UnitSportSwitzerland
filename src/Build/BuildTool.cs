@@ -26,6 +26,9 @@ public partial class BuildTool : Node
     /// <summary>The key that picks the piece: the plain wheel with the hammer aimed (#1369: Alt + wheel is the hotbar's), the D-pad on a pad.</summary>
     private static string PieceKey => InputHints.Pad ? InputHints.Label(PlayerInput.NextItem) : "wheel";
 
+    /// <summary>The key that changes the material with Aim held (#2448): R on a keyboard, the D-pad's other side on a pad (D-pad up stays turn and wheel).</summary>
+    private static string MaterialKey => InputHints.Pad ? InputHints.Label(PlayerInput.QuickWheel) : "{build_turn}";
+
     /// <summary>How far from the body a piece may be built (the server allows a little more).</summary>
     public const float Reach = 6.5f;
     /// <summary>A structure this close (metres from any of its pieces) takes the new piece onto its grid.</summary>
@@ -442,7 +445,7 @@ public partial class BuildTool : Node
         string wheelKey = InputHints.Pad ? "hold {emote_wheel}" : "{emote_wheel}";
         if (aiming && !_takeBack && aim.PickUp)
             return "Taking back (Aim held)\n" + InputHints.Format((aim.Valid ? "{use_item}: take back the piece outlined" : "this piece cannot be taken back")
-                + " · " + PieceKey + ": piece · {build_turn}: material");
+                + " · " + PieceKey + ": piece · " + MaterialKey + ": material");
         if (_takeBack)
             return "TAKE BACK MODE\n" + InputHints.Format((aim.Valid ? "{use_item}: take back the piece outlined"
                 : aim.Structure == 0 ? "look at a piece you built" : "this piece cannot be taken back") + $" · {wheelKey}: pick a material to build again");

@@ -393,10 +393,17 @@ public partial class ItemController : Node
         else if (_inventory.HeldId == ItemId.Hammer && e.IsActionPressed(PlayerInput.BuildTurn))
         {
             // the hammer in hand: R turns the piece, Aim + R changes its material (the travel picker waits). The pad's
-            // D-pad up is also the build wheel's (#2414): a tap turns when it lets go, a hold opens the wheel (StepPadTurn)
-            if (PlayerInput.Held(PlayerInput.AimItem)) { _build.CycleMaterial(); Click(); }
-            else if (e is InputEventJoypadButton) _padTurn.Press(GameClock.Now);
+            // D-pad up is also the build wheel's (#2414), Aim held or not: a tap turns when it lets go, a hold opens the wheel (StepPadTurn)
+            if (e is InputEventJoypadButton) _padTurn.Press(GameClock.Now);
+            else if (PlayerInput.Held(PlayerInput.AimItem)) { _build.CycleMaterial(); Click(); }
             else if (_build.Turn()) Click();   // take-back mode has nothing to turn (#2434)
+            GetViewport().SetInputAsHandled();
+        }
+        else if (HammerAimPad(e))
+        {
+            // Aim + D-pad left: the next material, the mirror of Aim + D-pad right, the next piece (#2448); the quick wheel waits
+            _build.CycleMaterial();
+            Click();
             GetViewport().SetInputAsHandled();
         }
         else if (_inventory.HeldId == ItemId.Hammer && PlayerInput.Held(PlayerInput.AimItem) && (StepNext(e) || StepPrev(e)))
@@ -458,6 +465,13 @@ public partial class ItemController : Node
     }
 
     private void Click() => Play(SfxSynth.Tick, 1.4f);
+
+    /// <summary>The hammer in hand and Aim held: a pad's D-pad left (the quick wheel's button) is the material's (#2448). A key, or VR's hip wheel (an action), is not.</summary>
+    internal bool HammerAimPad(InputEvent e) => e is InputEventJoypadButton && e.IsActionPressed(PlayerInput.QuickWheel)
+        && _inventory.HeldId == ItemId.Hammer && PlayerInput.Held(PlayerInput.AimItem);
+
+    /// <summary>The hammer is in a usable hand: R turns its piece there, so the travel picker is not R's (#2448).</summary>
+    internal bool HammerOut => _inventory.HeldId == ItemId.Hammer && UsablePlayer != null;
 
     private static bool StepNext(InputEvent e) =>
         e.IsActionPressed(PlayerInput.NextItem) || e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelDown };

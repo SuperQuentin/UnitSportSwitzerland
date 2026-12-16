@@ -189,6 +189,9 @@ public partial class BuildProbe : Node
         // 6e. take-back mode (#2434)
         await TakeBackChecks(me, structures);
 
+        // 6f. R, the travel picker and the pad's material key (#2448)
+        await KeysChecks(me);
+
         // 7. tidy up: everything this probe built comes down
         foreach (var built in structures.All.Values.Where(x => !before.Contains(x.Id)).ToList())
             foreach (var slot in built.Pieces.Keys.ToList())
@@ -604,13 +607,13 @@ public partial class BuildProbe : Node
         await Frames();
         Expect(!wheel.IsOpen && tool.Material == BuildMaterial.Stone && tool.Turned == turned, "wheel: pad B cancels, and the release after it turns nothing");
 
-        // pad: Aim + D-pad up changes the material at once
+        // pad: Aim + D-pad left changes the material at once (#2448); D-pad up with Aim held still turns
         var mat = tool.Material;
         Act(PlayerInput.AimItem, true);
-        Pad(JoyButton.DpadUp, true);
+        Pad(JoyButton.DpadLeft, true);
         await Frames();
-        Expect(tool.Material != mat && !wheel.IsOpen, $"wheel: Aim + D-pad up changes the material at once ({mat} to {tool.Material})");
-        Pad(JoyButton.DpadUp, false);
+        Pad(JoyButton.DpadLeft, false);
+        Expect(tool.Material != mat && !wheel.IsOpen && !_items.Ui.WheelOpen, $"wheel: Aim + D-pad left changes the material at once, no quick wheel ({mat} to {tool.Material})");
         Act(PlayerInput.AimItem, false);
         await Wait(0.2);
         tool.Select(PieceKind.Floor, BuildMaterial.Wood);
@@ -876,6 +879,115 @@ public partial class BuildProbe : Node
         await Frames(3);
         Expect(tool.Marks.Shown == 0 && !tool.Ghost.TakeBackOn, "take back: Aim let go, the outline goes");
         tool.Select(PieceKind.Floor, BuildMaterial.Wood, 0);
+    }
+
+    // ---- R and the travel picker, the pad's material key (#2448) --------------------------------
+
+    private async Task KeysChecks(FootPlayer me)
+    {
+        var tool = _items.BuildTool;
+        var wheel = tool.Wheel;
+        var inv = _items.Inventory;
+        int hammerSlot = Inventory.HotbarSize - 1;
+        var world = GetParent<Core.ClientWorld>();
+        var rides = world.GetChildren().OfType<RideUi>().First();
+        bool Travel() => world.Prompts().Any(r => r.Item1 == PlayerInput.RideMenu && r.Item2 == "Travel");
+        async Task Close() { if (rides.IsOpen) { Key(Godot.Key.R, true); Key(Godot.Key.R, false); await Frames(); } }
+        me.LookYaw = 0f;
+        me.LookPitch = -0.45f;
+        inv.Select(hammerSlot);
+        inv.SetHolstered(false);
+        tool.SetTakeBack(false);
+        tool.Select(PieceKind.Floor, BuildMaterial.Wood, 0);
+        await Seconds(0.4);
+
+        // the hammer in hand: no "Travel" row, R turns, and the picker stays shut
+        Expect(_items.HammerOut && !Travel(), $"keys: the hammer out, the corner list has no Travel row (out {_items.HammerOut}, row {Travel()})");
+        Key(Godot.Key.R, true); Key(Godot.Key.R, false);
+        await Frames();
+        Expect(tool.Turned == 1 && !rides.IsOpen, $"keys: R turns the piece and does not travel (turned {tool.Turned}, picker {rides.IsOpen})");
+        if (Shots) { await Seconds(0.3); Shot("keys_hammer_keyboard"); }
+
+        // the menus' way in is an action event (XrPad.Tap): the hammer must not read it as its own R
+        XR.XrPad.Tap(PlayerInput.RideMenu);
+        await Frames();
+        Expect(rides.IsOpen && tool.Turned == 1, $"keys: the menus' Travel opens the picker with the hammer out, turning nothing (picker {rides.IsOpen}, turned {tool.Turned})");
+        Key(Godot.Key.R, true); Key(Godot.Key.R, false);
+        await Frames();
+        Expect(!rides.IsOpen && tool.Turned == 1, $"keys: R closes the open picker, the hammer does not turn (picker {rides.IsOpen}, turned {tool.Turned})");
+
+        // Aim + R: material, never travel
+        var mat = tool.Material;
+        Act(PlayerInput.AimItem, true);
+        Key(Godot.Key.R, true); Key(Godot.Key.R, false);
+        await Frames();
+        Act(PlayerInput.AimItem, false);
+        Expect(tool.Material != mat && !rides.IsOpen, $"keys: Aim + R changes the material, no travel ({mat} to {tool.Material})");
+        tool.Select(PieceKind.Floor, BuildMaterial.Wood, 1);
+
+        // the build wheel open: R does not travel either
+        Key(Godot.Key.B, true);
+        await Frames();
+        Key(Godot.Key.R, true); Key(Godot.Key.R, false);
+        await Frames();
+        Expect(wheel.IsOpen && !rides.IsOpen, $"keys: R with the build wheel open does not open the picker (wheel {wheel.IsOpen}, picker {rides.IsOpen})");
+        Key(Godot.Key.B, false);
+        await Frames();
+        tool.Select(PieceKind.Floor, BuildMaterial.Wood, 1);
+
+        // take-back mode: R does nothing
+        tool.SetTakeBack(true);
+        await Frames();
+        Key(Godot.Key.R, true); Key(Godot.Key.R, false);
+        await Frames();
+        Expect(!rides.IsOpen && tool.Turned == 1 && !Travel(), $"keys: take-back mode: R does nothing, no Travel row (picker {rides.IsOpen}, turned {tool.Turned})");
+        tool.SetTakeBack(false);
+
+        // pad: D-pad up with Aim held is turn and wheel, as without it; D-pad left alone is still the quick wheel
+        int turned = tool.Turned;
+        mat = tool.Material;
+        Act(PlayerInput.AimItem, true);
+        Pad(JoyButton.DpadUp, true); Pad(JoyButton.DpadUp, false);
+        await Frames();
+        Expect(tool.Turned == turned + 1 && tool.Material == mat && !wheel.IsOpen, $"keys: Aim + D-pad up tap turns, the material stays ({tool.Turned}, {tool.Material})");
+        Pad(JoyButton.DpadUp, true);
+        Expect(await Until(() => wheel.IsOpen, BuildWheelLogic.HoldSeconds + 1.0), "keys: Aim + D-pad up held opens the build wheel");
+        Act("ui_cancel", true); Act("ui_cancel", false);
+        await Frames();
+        Pad(JoyButton.DpadUp, false);
+        Act(PlayerInput.AimItem, false);
+        await Frames();
+        Expect(!wheel.IsOpen && tool.Turned == turned + 1, "keys: and the release after cancelling turns nothing");
+        if (Shots) { await Seconds(0.3); Shot("keys_hammer_pad"); }
+        Pad(JoyButton.DpadLeft, true);
+        await Frames();
+        Expect(_items.Ui.WheelOpen && tool.Material == mat, $"keys: D-pad left without Aim is still the quick wheel (open {_items.Ui.WheelOpen})");
+        Act("ui_cancel", true); Act("ui_cancel", false);
+        await Frames();
+        Pad(JoyButton.DpadLeft, false);
+        await Frames();
+        Expect(!_items.Ui.WheelOpen, "keys: the quick wheel closes");
+
+        // the hammer put away or holstered: the row is back and R travels
+        inv.SetHolstered(true);
+        await Seconds(0.4);
+        Expect(!_items.HammerOut && Travel(), $"keys: holstered, the Travel row is back (out {_items.HammerOut}, row {Travel()})");
+        Key(Godot.Key.R, true); Key(Godot.Key.R, false);
+        await Frames();
+        Expect(rides.IsOpen && tool.Turned == turned + 1, $"keys: holstered, R opens the travel picker (picker {rides.IsOpen}, turned {tool.Turned})");
+        if (Shots) { await Seconds(0.3); await Close(); Shot("keys_away_keyboard"); }
+        await Close();
+        inv.SetHolstered(false);
+        inv.Select(0);
+        await Seconds(0.4);
+        Expect(Travel(), "keys: another item in hand, the Travel row shows");
+        Key(Godot.Key.R, true); Key(Godot.Key.R, false);
+        await Frames();
+        Expect(rides.IsOpen, "keys: another item in hand, R opens the picker");
+        await Close();
+        inv.Select(hammerSlot);
+        await Seconds(0.4);
+        Expect(!Travel() && !rides.IsOpen, "keys: the hammer back, the row goes again");
     }
 
     /// <summary>A shot from 3 m further back, looking lower down the wall: the piece and its tag in the picture, then everything as it was.</summary>
