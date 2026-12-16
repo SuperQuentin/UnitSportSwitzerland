@@ -1451,7 +1451,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
     }
 
     private long _allocatedAtLastCollect;
-    private const long CollectEveryBytes = 1L << 30;
+    // #2334: --gcevery <MB> to measure other steps; 0 turns it off
+    private static readonly long CollectEveryBytes = (long)(UnitSport.Core.CmdArgs.Int("--gcevery") ?? 1024) << 20;
 
     /// <summary>
     /// Every tile build throws away multi-MB arrays, which live on the large-object heap and are
@@ -1464,7 +1465,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
     private void CollectBuildGarbage()
     {
         long allocated = GC.GetTotalAllocatedBytes();
-        if (allocated - _allocatedAtLastCollect < CollectEveryBytes) return;
+        if (CollectEveryBytes <= 0 || allocated - _allocatedAtLastCollect < CollectEveryBytes) return;
         _allocatedAtLastCollect = allocated;
         GC.Collect(2, GCCollectionMode.Forced, blocking: false);
     }
