@@ -902,6 +902,15 @@ public partial class TrailerDirector : Node
             var image = GetViewport().GetTexture().GetImage();
             image.SavePng(path);
             GD.Print($"[trailer] still {path}");
+            // where each actor stands from the camera (a still's framing checked without guessing at the picture)
+            var eye = _camera.GlobalTransform;
+            foreach (var a in _actors)
+            {
+                if (a.Frame is not { } f) continue;
+                var d = f.At - eye.Origin;
+                GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"[trailer]   actor {a.Index} ({a.Spec.Ride}): {d.Dot(-eye.Basis.Z):F1} m ahead, {d.Dot(eye.Basis.X):F1} m right, {d.Dot(eye.Basis.Y):F1} m up"));
+            }
         }
     }
 

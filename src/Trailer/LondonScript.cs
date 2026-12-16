@@ -111,6 +111,15 @@ public static class LondonScript
         Controls = t => t < brakeAt ? Pedal(throttle) : Pedal(0f, 0f, 0.5f), Seed = seed, Lights = true,
     };
 
+    /// <summary>A car rolling up to a stop line: a light throttle until <paramref name="brakeAt"/> s, a full stop until
+    /// <paramref name="goAt"/> s, then pulling away.</summary>
+    private static Cast StopAndGo(Spot at, float bearing, float ahead, float side, RideKind car, float throttle, double brakeAt,
+        double goAt, int seed) => new()
+    {
+        Ride = car, At = at.Ahead(bearing, ahead).Ahead(bearing + 90f, side), Heading = bearing, Drive = Drive.Controls,
+        Controls = t => t < brakeAt ? Pedal(throttle) : t < goAt ? Pedal(0f, 0f, 1f) : Pedal(throttle), Seed = seed, Lights = true,
+    };
+
     private static Caption Card(double t, double seconds, string text, string? sub = null) => new(t, seconds, text, sub, Title: true);
 
     public static readonly IReadOnlyList<Shot> Shots = new List<Shot>
@@ -222,7 +231,9 @@ public static class LondonScript
             new(3.9, Kipps.Ahead(GridW, 15).Ahead(GridS, 4).Up(3f), Kipps.Ahead(GridE, 13.7f).Ahead(GridN, 4.8f).Up(1f), 100),
         ]) with
         {
-            Supers = [new(0.3, 3.3, "RIGHT ON RED")],
+            // the lights run on the simulated clock since the start (load times vary), so no plan time is picked for the shot and no
+            // head's colour is claimed: the car stops, then turns
+            Supers = [new(0.3, 3.3, "RIGHT TURN ON RED, AFTER A STOP")],
             // OSM: Adelaide 6 lanes south of the T (4 northbound, left|||right), Kipps 3 (2 westbound, left|none).
             // A car stands at Kipps' line in the right lane while Adelaide's cross traffic passes in front of it, then
             // turns right on full lock 1.4 s into the roll: a 5.5 m turn from 3.5 m north of Kipps' centreline lands it
@@ -246,14 +257,13 @@ public static class LondonScript
         ]) with
         {
             Supers = [new(0.3, 3.3, "ALL-WAY STOP · OLD NORTH · 12:30")],
-            // the car at the south line stands its full stop in the shot, then goes; the one facing it from the north has
-            // gone first; the one at the west line waits its turn; a fourth rolls up and stops behind the first
+            // a car rolls up the south leg past the camera, stops fully at the line beside the sign, then goes; the one facing
+            // it from the north has gone first; the one at the west line waits its turn
             Cast =
             [
-                Waiting(OldNorth, GridN, -13, 1.75f, OldPrius, 3.9, 0.35f, 0f, 91),
+                StopAndGo(OldNorth, GridN, -24, 1.75f, Prius, 0.25f, 2.6, 4.4, 93),
                 Waiting(OldNorth, GridE, -14, 1.75f, Yaris, 5.4, 0.3f, 0f, 92),
                 Waiting(OldNorth, GridS, -13, 1.75f, Pickup, 2.4, 0.3f, 0f, 94),
-                Arriving(OldNorth, GridN, -45, 1.75f, Prius, 0.2f, 4.5, 93),
             ],
         },
 
