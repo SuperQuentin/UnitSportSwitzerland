@@ -89,9 +89,14 @@ public static partial class BuildingMeshBuilder
         // a castle's crenellations, oriels, flags and finials, and its ruins' broken walls (#859)
         var ruins = new FacadeSink();
         if (castles) AppendCastles(tile, types, v, c, f, ruins);
-        // a base a little above the ground carried down to it
-        AppendFootings(tile, types, FootingsForRing(tile, ground, ringStride), v, c, f);
+        // a base a little above the ground carried down to it; under a lifted wall, its facade's plinth (#2423)
+        var faced = new FacadeSink();
+        AppendFootings(tile, types, FootingsForRing(tile, ground, ringStride), v, c, f,
+            ontario == null && OntarioStyles(tile) == null ? RingGround(ground, ringStride) : null, faced);
 
+        // the faced footings join the ruins: both carry facade frames of their own
+        ruins.V.AddRange(faced.V); ruins.C.AddRange(faced.C); ruins.Uv.AddRange(faced.Uv);
+        ruins.Uv2.AddRange(faced.Uv2); ruins.Frames.AddRange(faced.Frames);
         int n = data.Vertices.Length, r = ruins.V.Count;
         var vertices = new Vector3[n + v.Count + r];
         var colors = new Color[n + v.Count + r];
