@@ -128,7 +128,7 @@ public partial class RangeSession : Node
     private static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
     /// <summary>Every zero this machine has met, read once; a missing or damaged file is an empty book.</summary>
-    private static RangeZeroBook Book
+    internal static RangeZeroBook Book
     {
         get
         {

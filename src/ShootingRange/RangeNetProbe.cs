@@ -214,10 +214,106 @@ public partial class RangeNetProbe : ChatProbe
         Expect(me.TryInteract() && _session.State == null && !me.AtRange, "E gets me up");
         Expect(await Until(() => !_service.Lanes.ContainsKey(Key), 5), "and the lane is free");
         Expect(await Until(() => me.HeldItemId == (int)ItemId.HuntingRifle, 3) && CountOf(ItemId.HuntingRifle) == 1, "my own rifle in hand, the lent one gone");
+        await Correction(me);
+    }
+
+    /// <summary>
+    /// The sights (#2498) on the lent gun at the lane: its number is the lane's fixed one, a gun new to the player is 6 to 9 rings off, a known error moves a shot
+    /// that far the way the sign says, the matching clicks bring it back to the aim, a shot off the card says which way it went, and leaving and coming back
+    /// finds the same gun in the same state (kept in the file too).
+    /// </summary>
+    private async Task Correction(FootPlayer me)
+    {
+        const double Tolerance = 0.06;   // rings: the aim's own rounding
+        var pack = _items.Inventory;
+        while (pack.Contains(ItemId.HuntingRifle)) pack.TakeOne(SlotOf(ItemId.HuntingRifle));   // no own gun: the range's, with its fixed number
+        await StandAt(me, Lane);
+        Expect(await Until(() => _session.Offered == Key, 10), "the lane is offered for the sights");
+        _session.Rested = _session.ForceAim = true;
+        me.TryInteract();
+        if (!await Until(() => _session.State is { Borrowed: true }, 5) || _session.Zero is not { } zero) { Fail("no lent gun at the lane"); return; }
+        string number = GunSerial.Fixed($"{Key.Row}:{Lane}");
+        Expect(_session.GunNumber == number && _session.MonitorText.Contains("Lent gun No. " + number), $"the lent gun's number is the lane's fixed one: {_session.GunNumber}");
+        double error = Math.Sqrt(zero.ErrRight * zero.ErrRight + zero.ErrUp * zero.ErrUp);
+        Expect(GameSettings.Current.SightDrift && zero.Rolled && !zero.Corrected && error is >= 6 and <= 9, $"new to me: {error:F1} rings off");
+        Expect(zero.ClicksRight == 0 && zero.ClicksUp == 0 && _session.MonitorText.Contains("Sights: not clicked"), "no clicks: " + _session.MonitorText);
+        var face = _service.LayoutOf(RangePlacement.Source(me.Global.Ecef, 40).First(r => r.Id == Key.Row)).Face;
+        await Seconds(0.3);
+
+        // a known error: 4 right, 3 low; the hits go there, and clicking right and up moves them right and up
+        _session.ForcedError = (4, -3);
+        Expect(await ShootAt(me, 0, 0) && _session.LastPlace is { } a && Math.Abs(a.Right - 4) < Tolerance && Math.Abs(a.Up + 3) < Tolerance, $"aimed at the middle, it lands {_session.LastPlace?.Right:F2} right, {_session.LastPlace?.Up:F2} up (want 4, -3)");
+        Expect(_session.MonitorText.Contains("Group: 4 right, 3 down of centre"), "the monitor reads the group: " + _session.MonitorText);
+        Expect(_session.ClickSights(-1, 0) && _session.ClickSights(0, 1), "two clicks (left, up)");
+        Expect(await ShootAt(me, 0, 0) && _session.LastPlace is { } b && Math.Abs(b.Right - 3) < Tolerance && Math.Abs(b.Up + 2) < Tolerance, $"left one, up one: {_session.LastPlace?.Right:F2}, {_session.LastPlace?.Up:F2} (want 3, -2)");
+        Expect(_session.MonitorText.Contains("Sights: 1 left, 1 up"), "the monitor says the clicks: " + _session.MonitorText);
+        Expect(_session.ClickSights(-3, 2), "the rest of the clicks");
+        Expect(await ShootAt(me, 0, 0) && _session.LastPlace is { } c && Math.Abs(c.Right) < Tolerance && Math.Abs(c.Up) < Tolerance && _session.State!.Marks[^1].Rings == 10, $"corrected, it lands where it is aimed: {_session.LastPlace?.Right:F2}, {_session.LastPlace?.Up:F2}");
+        Expect(_session.MonitorText.Contains("Group: centred"), "and the group is centred: " + _session.MonitorText);
+        // the limit
+        for (int i = 0; i < 30; i++) _session.ClickSights(1, 0);
+        Expect(zero.ClicksRight == RangeZero.MaxClicks, $"fifteen clicks at most ({zero.ClicksRight})");
+        _session.ClickSights(-RangeZero.MaxClicks, 0);
+        Expect(zero.ClicksRight == 0, $"and back to none ({zero.ClicksRight})");
+        // a shot off the card says which way it went
+        _session.ForcedError = (40, 30);
+        Expect(await ShootAt(me, 0, 0) && _session.LastTrace.Target == 0 && _session.MonitorText.Contains("off the card, high right"), "off the card, high right: " + _session.MonitorText);
+
+        // leaving and coming back: the same gun, the same state, rolled once
+        _session.ForcedError = null;
+        var (er, eu, cr, cu) = (zero.ErrRight, zero.ErrUp, zero.ClicksRight, zero.ClicksUp);
+        Expect(me.TryInteract() && _session.State == null, "up from the lane");
+        Expect(await Until(() => !_service.Lanes.ContainsKey(Key), 5), "the lane is free");
+        string file = ProjectSettings.GlobalizePath("user://range_zero.json");
+        Expect(await Until(() => System.IO.File.Exists(file) && System.IO.File.ReadAllText(file).Contains(number), 8), "the zero is in the file on this machine");
+        await StandAt(me, Lane);
+        Expect(await Until(() => _session.Offered == Key, 10), "offered again");
+        me.TryInteract();
+        Expect(await Until(() => _session.State != null && _session.Zero != null, 5), "taken again");
+        var back = _session.Zero!;
+        Expect(back.ErrRight == er && back.ErrUp == eu && back.ClicksRight == cr && back.ClicksUp == cu && _session.GunNumber == number, "the same gun, not rolled again, the clicks as left");
+        Expect(me.TryInteract(), "and up again");
+
+        // a gun that changes hands keeps its number and is new to its next owner (#2498): mine has a zero here, C's book has none
+        pack.Add(ItemId.Pistol, 1);
+        int slot = SlotOf(ItemId.Pistol);
+        string mine = pack[slot].Data ?? "";
+        Expect(GunSerial.IsValid(mine), $"my pistol has a number: {mine}");
+        var own = RangeSession.Book.Of(mine, 25, true, new Random(5), DateTimeOffset.UtcNow.ToUnixTimeSeconds(), Key.Row, out bool isNew);
+        own.Click(-2, 1);
+        Expect(isNew && own.Corrected, "I rolled it and clicked it");
+        _items.DropSlot(me, slot, all: false);
+        Expect(await Until(() => !pack.Contains(ItemId.Pistol), 3), "dropped");
+        Say($"drop {mine}");
+        Expect(await Heard("C", "got", 120), "C picked it up");
+        Expect(RangeSession.Book.TryGet(mine, 25, out var kept) && kept.ClicksRight == -2 && kept.ClicksUp == 1, "my own zero for it is as I left it");
     }
 
     /// <summary>The most shots <c>HitGuard</c> lets through at once.</summary>
     private const int HitBurst = 3;
+
+    /// <summary>B drops a pistol it has zeroed: C picks it up with the same number, and for C it is a new gun, 6 to 9 rings off.</summary>
+    private async Task TakesTheDroppedGun(FootPlayer me)
+    {
+        if (await HeardStarting("B", "drop", 400) is not { } said) { Fail("B never dropped its pistol"); return; }
+        string number = said.Split(' ', 2)[1];
+        DroppedItem? item = null;
+        await Until(() => (item = DroppedItems.Instance?.Items.FirstOrDefault(i => i.Stack.Id == ItemId.Pistol && !i.Proxy)) != null, 20);
+        if (item == null) { Fail("the dropped pistol never showed"); return; }
+        Expect(item.Stack.Data == number, $"it lies there with its number ({item.Stack.Data})");
+        me.GlobalPosition = item.GlobalPosition + Vector3.Up * 0.5f + Vector3.Right * 1f;
+        me.Velocity = Vector3.Zero;
+        await Seconds(0.5);
+        _items.PickUp(item);
+        Expect(await Until(() => _items.Inventory.Contains(ItemId.Pistol), 10), "picked up");
+        var got = _items.Inventory[SlotOf(ItemId.Pistol)];
+        Expect(got.Data == number && GunSerial.IsValid(got.Data) && got.Count == 1, $"with the same number ({got.Data})");
+        Expect(!RangeSession.Book.TryGet(number, 25, out _), "a gun this player has never shot: no zero of theirs");
+        var zero = RangeSession.Book.Of(number, 25, true, new Random(9), DateTimeOffset.UtcNow.ToUnixTimeSeconds(), Key.Row, out bool isNew);
+        double off = Math.Sqrt(zero.ErrRight * zero.ErrRight + zero.ErrUp * zero.ErrUp);
+        Expect(isNew && !zero.Corrected && zero.ClicksRight == 0 && off is >= 6 and <= 9, $"it is fully out of adjustment for C: {off:F1} rings, no clicks");
+        Say("got");
+    }
 
     private async Task RunC(FootPlayer me)
     {
@@ -226,6 +322,7 @@ public partial class RangeNetProbe : ChatProbe
         Expect(await Until(() => _service.Lanes.ContainsKey(Key), 10), "the held lane is known on arrival");
         if (_service.Lanes.TryGetValue(Key, out var s)) await SeesA(Total(s));
         Say("agrees");
+        await TakesTheDroppedGun(me);
 
         static int Total(LaneState s) => CmdArgs.Value("--rangetotal") is { } t ? int.Parse(t) : s.Total;
     }

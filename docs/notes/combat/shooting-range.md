@@ -26,6 +26,21 @@ Where the ranges stand, their models and their sight lines: `terrain/shooting-ra
 - **The sight picture**: a field of view where ring 1's radius is a fifth of half the picture, never under 1 degree (`Camera3D`'s least), a foresight ring a third wider than the black. A held lane's target gets a round black disc over the
   eight-cornered one long ranges are drawn with, and the compass is hidden while the eye is at the sight (`RangeSession.Sighting`).
 
+## The sights (#2498)
+
+A gun at a range is not sighted in. The player fires sighting shots, reads on the monitor where the group sits, and clicks the sights until the hits are centred.
+
+- **Numbers** (`RangeZero`, plain C#, `RangeZeroTests`): all in ring widths, so every distance is as hard. Zero error = where the hits sit off the sight; correction = clicks, 15 each way, one click one ring, **clicking right moves the hits right, up moves them up**. `RangeZero.Offset` = error + clicks, added in `RangeSession.Fire` where the stray is; the sight picture never shows it. In VR the shot gets it too. `Rested` (checks) leaves it out; `RangeSession.ForcedError` sets a known error for a check (the clicks still count).
+- **Per gun and distance**: kept by the gun's serial number (`items/gun-serials`) and the lane's distance, on the player's own machine, `user://range_zero.json` (`RangeZeroBook`, `RangeSession.Book`): written on a new gun, a shift, leaving the lane and 1.5 s after the last click, never per frame; bounded to 300 guns, the longest unseen forgotten; a missing or damaged file is an empty book, every number is clamped on load. The range's lent gun has a fixed number per range and lane, so it is the same gun for everyone and each player has their own zero for it.
+- **A gun new to the player is fully out**: 6 to 9 rings in a random direction, rolled once and saved at once (leaving and retaking the lane never rerolls it), and it stays so until the first click. A shot that misses the card says which way it went ("Last shot off the card, high right"), or the first one could not be corrected.
+- **Light drift** (after the first click): about 1 ring after 20 min on the lane since the last shift; 1 to 2 rings on coming back from another range or after 10 minutes away (the game closed counts: UTC clock, a clock set back is no absence), once per absence; never more than 3 rings from where the clicks were last changed, however long the absence; never during a scored series, a due shift waits for the next sighting shots (`RangeSeries.Scores(phase)` is the one question "is a scored shot under way", so a programme with stages and no sighting shots changes it in one place).
+- **Setting** "Sight drift: Light / Off" (Gameplay, `GameSettings.SightDrift`). Off: every gun centred, nothing rolled or shifted, the clicks still work (and are kept).
+- **Monitor**: "Sights: 2 right, 1 up", "Group: 3 right, 1 up of centre" (the mean of the shots since the last click, in clicks; the group is read in the sighting shots), the gun's number ("Gun No." or "Lent gun No."), and after a shift "Your sights may have moved: fire a few sighting shots." until the next shot. Strings are made on change only.
+- **Controls** (`sight_left/right/up/down`, read only while a lane is held): keyboard the arrow keys, pad the D-pad, VR the right stick (`XrPad` makes it the whole D-pad at a lane, and the snap turn is off there). Why these: arrows and the D-pad mean nothing else at a held lane once the phone (Up, `PhoneController`'s blocked test) and the emote wheel (D-pad up) stay away from a lane, and the quick wheel / inventory cannot open there (`UsablePlayer` is null while `GameBusy`); every other key and button is taken (`E` leave, `Space` series, `Shift` breath, mouse aim and shoot). Shown through `InputHints` in the key list (two rows), in F1 help; click sound `SfxSynth.Tick` (already in the sound player), a short rumble. Touch: the key list's rows are the touch controls where the ranges are playable; not tried on a phone.
+- **Not changed**: combat outside a held lane (no zero error anywhere else), the wire (the client traces its own shot), bots (placed by the server, no sights).
+- Checks: `RangeZeroTests` (signs, cap, time, absence, series, off, damaged file, persistence, the simulation below), `tools/rangecheck.sh` (`RangeNetProbe.Correction`: the lent gun's number, a new gun 6 to 9 off, a known error and the matching clicks land where aimed, the limit, off the card, leaving and coming back, the file, and a dropped gun new to the one who takes it).
+- Simulated careful shooter, 300 m, series of 10 (100 at most), 300 each (`A_careful_shooter_is_hardly_hurt_by_light_drift...`): centred 91.4; 1 ring off 89.3 corrected / 88.7 uncorrected; 3 rings off 89.4 corrected / 73.5 uncorrected; a new gun 6 to 9 off 89.9 after up to 3 rounds of 5 sighting shots / 29.9 uncorrected.
+
 ## Trust
 
 The client traces its own shot, as in PvP, and tells where it met which lane's card. The server takes it only from the holder, with the lane's gun in hand, no faster than the gun fires (burst of three), in
@@ -43,7 +58,7 @@ needs nothing else. Best series per distance: the adventure store's `ranges` sec
 
 ## Checks
 
-- `RangePlayTests` (unit); `tools/rangecheck.sh` (net): three clients on the flat fixture with made-up ranges (`--rangefixture`).
+- `RangePlayTests`, `RangeZeroTests` (unit); `tools/rangecheck.sh` (net): three clients on the flat fixture with made-up ranges (`--rangefixture`).
 - `CHUNKS=<real tiles> tools/rangeshots.sh` (`RangePlayShots`): the pictures, Cartoon and PS1, of a shooter and of a second client beside it, on real ranges.
 
 ## Known gaps

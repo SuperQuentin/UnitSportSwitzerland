@@ -55,6 +55,7 @@ public class ClockDisciplineTests
         // ---- the clocks themselves ----
         ["src/Terrain/CubeHarness.cs"] = "clock: a performance harness (#1443 G1) measures real frame times, not game time",
         ["src/Core/RealClock.cs"] = "clock: it is the wall clock",
+        ["src/ShootingRange/RangeSession.cs"] = "calendar: how long a gun was away from a range is real time, game closed and a clock set back included (UTC unix seconds, #2498)",
         ["src/Core/GameClock.cs"] = "clock: Pace holds the frames to real time while the world loads",
         ["src/Net/ClockSync.cs"] = "clock: LocalNow's fallback off --fixed-fps, and the server's Unix offset",
         ["src/Core/DebugMenu.cs"] = "clock: a speed change is scheduled at a server instant (SimClock.Schedule)",

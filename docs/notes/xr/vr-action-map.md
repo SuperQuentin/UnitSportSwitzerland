@@ -330,3 +330,4 @@ work (#437, #438); 8 fixed by #435.
 | Shooting range (#2407): take a lane, leave it | `interact_mount` E / Y | new: Y through `XrPad`; a grip at the lane | keep |
 | Shooting range: aim, shoot | hold `aim_item` RMB / LT, `use_item` LMB / RT | new: L trigger held, R trigger; the item hand's turn, geared down, moves the aim and the monitor's target shows it (no telescope over the eyes) | shoulder the rifle with both hands and look through its sight (`gap`) |
 | Shooting range: hold the breath, start the series | `sprint` Shift / L3, `jump` Space / A | new: L3, A | keep |
+| Shooting range (#2498): click the sights left / right / up / down (the hits move one ring) | `sight_left/right/up/down` the arrow keys / the D-pad | new: the right stick, all four ways, through `XrPad` while a lane is held (the snap turn is off there; `RangeSession.Held`) | read the monitor in the hand, turn the sight's drum by hand (`gap`) |
