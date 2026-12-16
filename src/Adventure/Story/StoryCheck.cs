@@ -30,11 +30,17 @@ public partial class StoryCheck : ChatProbe
     private static StoryService Story => StoryService.Instance!;
     private static QuestsProgress Q => Svc.Mine.Get(QuestsProgress.Section);
     private const long Local = AdventureService.LocalPeer;
+    private static bool Windowed => DisplayServer.GetName() != "headless";
+
+    /// <summary>Clears the check's progress folder; the client calls it before the adventure service loads it.</summary>
+    public static void Wipe()
+    {
+        if (AdventureService.ScratchDir is { } dir && System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, recursive: true);
+    }
 
     public override async void _Ready()
     {
         Bank.Scratch = true;
-        if (AdventureService.ScratchDir is { } dir && System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, recursive: true);
         await Until(() => GetViewport().GetCamera3D() != null, 60);
         if (Me == null) GetParent<ClientWorld>().ToggleMode();
         if (!await Until(() => AdventureService.Instance != null && StoryService.Instance != null && Me is { } me && me.IsOnFloor(), 90))
@@ -62,18 +68,22 @@ public partial class StoryCheck : ChatProbe
         Expect(await Until(() => Svc.TrackedIsStory && Svc.TrackedTarget?.Label == Story.Next?.Line, 5), $"it is the tracked target, the story's ({Svc.TrackedTarget})");
         Expect(await Until(() => tracker?.Shown.Contains("Next: Arrival") == true, 5), $"the tracker shows it ({tracker?.Shown})");
         Expect(Story.ActorsFor(Local).Any(a => a.Cast == "edith"), "Edith waits at the start (phasing seam)");
-        if (DisplayServer.GetName() != "headless")
+        if (Windowed)
         {
-            await GoTo(new AreaTarget("view", e0 + 10, n0 - 20, 1));
+            // 30 m south of the start, the camera north: the marker ahead, the compass, the tracker's line
+            await GoTo(new AreaTarget("view", e0 + 40, n0 - 30, 1));
             await Seconds(1.5);
             GD.Print($"{Log} shot {Shot("next_point")}");
-            Ui.AdventureLog.Open(Ui.AdventureLog.QuestsTab);
-            await Seconds(0.5);
-            GameShell.Instance?.Back();
-            Places.AdventureMap.OpenAt(e0, n0);
-            await Seconds(1.5);
+            Places.AdventureMap.OpenAt(e0 + 40, n0);
+            if (await Until(() => GameShell.Instance?.Top is Places.AdventureMap, 2) && GameShell.Instance?.Top is Places.AdventureMap map)
+            {
+                map.View.FocusOn(e0 + 20, n0, 4096);
+                map.Redraw();
+            }
+            await Seconds(1.0);
             GD.Print($"{Log} shot {Shot("map")}");
             GameShell.Instance?.Back();
+            await Seconds(0.3);
         }
 
         // 1. Arrival: walk in, the talk, a failure, the checkpoint, the cutscene
@@ -105,6 +115,7 @@ public partial class StoryCheck : ChatProbe
         await GoTo(t2, 200);
         Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Lost, out var s) && s.Outside, 5), "outside its area: warned");
         Expect(await Until(() => tracker?.Shown.Contains("Back to the mission area") == true, 5), $"the tracker warns ({tracker?.Shown})");
+        if (Windowed) GD.Print($"{Log} shot {Shot("area_warning")}");
         Expect(await Until(() => !Q.Active.ContainsKey(StoryTestChain.Lost), StoryRules.AreaGraceSeconds + 5), "after the grace the attempt ends");
         Expect(await Until(() => !Q.Done.ContainsKey(StoryTestChain.Lost) && Story.Next?.Mission.Id == StoryTestChain.Lost, 5),
             $"and its start is marked again ({Story.Next?.Line})");

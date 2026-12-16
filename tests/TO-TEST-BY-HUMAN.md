@@ -7,6 +7,15 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Story runtime: the next point and co-op (PR [#2453](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2453), [#2445](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2445))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, the test chain (`--world fixture --chunks fixture:flat --story-test`, offline or a server with the same flags):
+- [ ] At the spawn → the tracker reads "Next: Arrival · the spawn", the compass and the on-screen marker in glacier blue (not amber), a blue diamond on the map (M); track a normal quest → it turns amber and the story's marker stays on the compass in blue
+- [ ] Walk 40 m east into the marker → "Mission started", the talk and the cutscene complete by themselves (stubs), CHF 20, a toast "Edith calls"
+- [ ] Lost and found, then walk 150 m away → the tracker warns in the warning colour; 10 s later "Mission ended: you left its area", the marker back
+- [ ] Two players in a party on a server, the second behind in its chain, helping the first's Lost and found → an invite "Count this mission for you too?": answer it on the pad (quick menu, Start) and in VR (wrist menu › Invites) → yes counts it, no or waiting 2 min does not
+- [ ] Night walk before 21:00 → the line and the marker say "from 21:00", walking in tells you once and nothing starts; `/time set 21:30` → it starts
+
 ## Street dwellers (PR [#2319](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2319), [#2318](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2318))
 
 In a window, Cartoon, summer (`--date 2027-07-15 --occasion none`), walkers at their default:

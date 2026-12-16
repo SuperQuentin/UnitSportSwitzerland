@@ -1578,6 +1578,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // does; the Journal's Quests tab, the tracked quest on the HUD and the quest toasts
         if (Systems.On(Systems.Adventure))
         {
+            if (Adventure.Story.StoryCheck.Requested) Adventure.Story.StoryCheck.Wipe();   // before the service loads it
             var adventure = Adventure.AdventureService.Create(this, server: false, networked: Launch.Networked);
             adventure.GiveItems = items.Give;
             adventure.Pack = inventory;
