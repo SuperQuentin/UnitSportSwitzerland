@@ -9,7 +9,7 @@
   "area": {
     "origin": [2910000, 1316000],
     "tilesE": 8,
-    "tilesN": 14,
+    "tilesN": 16,
     "ground": 500,
     "spawn": [3000, 6500],
     "omit": [
@@ -162,6 +162,14 @@
         "tileN": 13
       },
       {
+        "tileE": 6,
+        "tileN": 14
+      },
+      {
+        "tileE": 6,
+        "tileN": 15
+      },
+      {
         "tileE": 7,
         "tileN": 0
       },
@@ -196,6 +204,14 @@
       {
         "tileE": 7,
         "tileN": 13
+      },
+      {
+        "tileE": 7,
+        "tileN": 14
+      },
+      {
+        "tileE": 7,
+        "tileN": 15
       }
     ]
   },
@@ -4848,6 +4864,18 @@
       "rules": "ontario"
     },
     {
+      "tileE": 0,
+      "tileN": 14,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 0,
+      "tileN": 15,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
       "tileE": 1,
       "tileN": 11,
       "canton": "",
@@ -4862,6 +4890,18 @@
     {
       "tileE": 1,
       "tileN": 13,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 1,
+      "tileN": 14,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 1,
+      "tileN": 15,
       "canton": "",
       "rules": "ontario"
     },
@@ -4884,6 +4924,18 @@
       "rules": "ontario"
     },
     {
+      "tileE": 2,
+      "tileN": 14,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 2,
+      "tileN": 15,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
       "tileE": 3,
       "tileN": 11,
       "canton": "",
@@ -4898,6 +4950,18 @@
     {
       "tileE": 3,
       "tileN": 13,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 3,
+      "tileN": 14,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 3,
+      "tileN": 15,
       "canton": "",
       "rules": "ontario"
     },
@@ -4920,6 +4984,18 @@
       "rules": "ontario"
     },
     {
+      "tileE": 4,
+      "tileN": 14,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 4,
+      "tileN": 15,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
       "tileE": 5,
       "tileN": 11,
       "canton": "",
@@ -4934,6 +5010,18 @@
     {
       "tileE": 5,
       "tileN": 13,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 5,
+      "tileN": 14,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 5,
+      "tileN": 15,
       "canton": "",
       "rules": "ontario"
     }
