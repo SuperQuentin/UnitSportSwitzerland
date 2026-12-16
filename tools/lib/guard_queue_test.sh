@@ -8,7 +8,7 @@
 cd "$(dirname "$0")/../.." || exit 1
 tmp="${TMPDIR:-${TEMP:-/tmp}}/unitsport-guard-queue.$$"
 mkdir -p "$tmp"
-export GUARD_LOCK_DIR="$tmp/heavy.lock" GUARD_QUEUE_DIR="$tmp/heavy.queue" GUARD_BEAT=1 GUARD_STALE=20 GUARD_SLOTS=1
+export GUARD_LOCK_DIR="$tmp/heavy.lock" GUARD_QUEUE_DIR="$tmp/heavy.queue" GUARD_BEAT=1 GUARD_STALE=20 GUARD_SLOTS=1 GUARD_TICKET_STALE=40
 # GUARD_STALE 20, not less: waiters poll every 2 s, and on a busy Git Bash one poll (a kill -0 and a stat a
 # ticket) can take seconds; at 4 a live waiter was judged stale and re-queued at the back (#2369)
 # tools/test.sh turns the auto lock off for its own jobs; this test checks it
@@ -58,6 +58,20 @@ took() { local t0=$SECONDS; ( guard_lock 20 > /dev/null && echo $(( SECONDS - t0
 t=$(took); rc=$?; [ -n "$t" ] || rc=1
 check "dead and stale tickets skipped and removed (rc $rc, ${t}s)" \
   '[ "$rc" = 0 ] && [ "$t" -le 12 ] && [ -z "$(ls -A "$GUARD_QUEUE_DIR")" ]'
+
+# 2b. a live waiter slow to poll (#2390: a paging machine): past GUARD_STALE but not GUARD_TICKET_STALE, its ticket
+# is kept and stays ahead of ours; and a ticket whose mtime cannot be read (stat failed to fork) is never removed
+age() { touch -d '@'$(( $(date +%s) - $2 )) "$1" 2>/dev/null \
+  || touch -t "$(date -r $(( $(date +%s) - $2 )) +%Y%m%d%H%M.%S 2>/dev/null)" "$1"; }
+slow=$GUARD_QUEUE_DIR/00000000000000000003-$alive
+printf 'pid=%s\nqueued=0\nwhat=slow\n' "$alive" > "$slow"; age "$slow" 25
+( guard_lock 5 > /dev/null 2>&1 ) && rc=0 || rc=1
+check "a live ticket idle 25 s (GUARD_STALE 20, GUARD_TICKET_STALE 40) kept and ahead of ours (rc $rc)" \
+  '[ "$rc" = 1 ] && [ -f "$slow" ]'
+age "$slow" 600
+out=$( _guard_mtime() { echo 0; }; _guard_ticket_new probe 60; _guard_my_turn probe 60; rm -f "$_guard_ticket" ) 2>&1
+check "a ticket whose mtime reads 0 is not removed (${out:-no message})" '[ -f "$slow" ] && [ -z "$out" ]'
+rm -f "$slow"
 
 # 3. a waiter on the old code (no ticket: mkdir in a loop) takes the slot and lets it go; the queue goes on
 ( until mkdir "$GUARD_LOCK_DIR" 2>/dev/null; do sleep 0.5; done; echo "$BASHPID" > "$GUARD_LOCK_DIR/pid"; sleep 2

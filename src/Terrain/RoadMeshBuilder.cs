@@ -852,7 +852,8 @@ public static class RoadMeshBuilder
     /// Small lift off the surveyed deck height, purely to stop the carriageway z-fighting
     /// with the terrain at abutments where the gap goes to zero.
     /// </summary>
-    private const float BridgeLift = 0.15f;
+    /// <summary>A road bridge's deck is drawn this far above its line (<see cref="BridgeBuilder.Decks"/>); the street lights stand on it (#2340).</summary>
+    internal const float BridgeLift = 0.15f;
 
     private const float PierSpacing = 25f;
     private const float MinPierGap = 4f;

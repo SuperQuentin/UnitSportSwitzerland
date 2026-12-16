@@ -89,6 +89,8 @@ public class SignalTestRegionTests(SignalTestRegionFixture region) : IClassFixtu
     /// <summary>
     /// #2324: the parclo A4's two terminals, where an exit ramp ends at the 2+2 street, are lit (OSM's lights stand at a ramp's end
     /// where two streets meet it) and their exit approach, a motorway ramp, has car lanes and no bike lane (no riders on a ramp).
+    /// #2372 (the user: "only exiting traffic has a traffic light to turn right or left"): the exit turns both ways there, the
+    /// street only goes straight on (its loop and right turn leave it before, free).
     /// </summary>
     [Fact]
     public void The_parclos_terminals_are_lit_and_their_exits_have_no_bike_lane()
@@ -102,6 +104,40 @@ public class SignalTestRegionTests(SignalTestRegionFixture region) : IClassFixtu
             var exit = tile.Approaches.Single(a => a.Signal == k && Math.Abs(Math.Sin(a.Heading)) > 0.9);
             Assert.Contains(exit.Lanes, l => l.Kind == ApproachLaneKind.Car);
             Assert.DoesNotContain(exit.Lanes, l => l.Kind == ApproachLaneKind.Bike);
+            var exitMoves = exit.Lanes.Where(l => l.Kind == ApproachLaneKind.Car).Aggregate(SignalMoves.None, (m, l) => m | l.Moves);
+            Assert.Equal(SignalMoves.Left | SignalMoves.Right, exitMoves & (SignalMoves.Left | SignalMoves.Right));
+            var street = tile.Approaches.Where(a => a.Signal == k && Math.Abs(Math.Cos(a.Heading)) > 0.9).ToList();
+            Assert.Equal(2, street.Count);
+            Assert.All(street.SelectMany(a => a.Lanes).Where(l => l.Kind == ApproachLaneKind.Car), l => Assert.Equal(SignalMoves.Through, l.Moves));
+        }
+    }
+
+    /// <summary>
+    /// #2381 (the user: "the cars go directly for the leftmost lane"): at each of the parclo's four motorway merges (the loops at 160 m,
+    /// the diagonals at 500 m) the ramp's car path ends in the motorway's kerb lane, right of the motorway's own paths into it (the
+    /// exit end's offset is seen by a driver arriving against the traffic: the kerb lane is the least).
+    /// </summary>
+    [Fact]
+    public void The_parclos_ramps_join_the_motorways_kerb_lane()
+    {
+        double half = UnitSport.Tools.RoadGen.Network.CrossSectionPlanner.TlmHalfSeparation;
+        foreach (var (x, y) in new[] { (half, 160.0), (half, 500.0), (-half, -160.0), (-half, -500.0) })
+        {
+            double e = SignalTestRegion.ParcloE + x, n = SignalTestRegion.ParcloN + y;
+            var tile = region.Tile(e, n);
+            var id = tile.Id;
+            var paths = tile.JunctionPaths.Where(p => p.Kind == JunctionPathKind.Car
+                && Math.Abs(id.MinE + p.To.X - e) < 60 && Math.Abs(id.MaxN - p.To.Z - n) < 60).ToList();
+            // the exit both arms feed: the end point most paths share
+            var into = paths.GroupBy(p => (Math.Round(p.To.X), Math.Round(p.To.Z))).OrderByDescending(g => g.Count()).First().ToList();
+            var froms = into.GroupBy(p => (Math.Round(p.From.X), Math.Round(p.From.Z))).ToList();
+            Assert.True(froms.Count == 2, $"merge at {e:F0},{n:F0}: {froms.Count} arms feeding one exit");
+            // the ramp: the arm whose mouth lies further from the motorway's axis
+            double Off(RoadJunctionPath p) => Math.Abs(id.MinE + p.From.X - SignalTestRegion.ParcloE);
+            var ramp = froms.OrderByDescending(g => g.Max(Off)).First().ToList();
+            var motorway = froms.OrderBy(g => g.Max(Off)).First().ToList();
+            Assert.True(ramp.Max(p => p.To.Offset) <= motorway.Min(p => p.To.Offset) + 0.01f,
+                $"merge at {e:F0},{n:F0}: the ramp joins at {ramp.Max(p => p.To.Offset):F1} m, the motorway's lanes at {string.Join("/", motorway.Select(p => p.To.Offset.ToString("F1")))} m");
         }
     }
 

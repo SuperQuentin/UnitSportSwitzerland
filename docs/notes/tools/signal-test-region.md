@@ -36,7 +36,8 @@
   `--shot 4514,522,-1.8,-90,0,6,out.png` with `--chunks test_output/signal-region --generated off`.
 - **Its traffic** (#1134): the build writes `traffic_endpoints.tsv` (generators and destinations for cars, riders, walkers and
   trams on every lit junction, rates from what its lights pass) and logs a line of rates per junction; details and the formula:
-  `world/traffic-generators`.
+  `world/traffic-generators`. Lights closer than 150 m count as one junction; a pair in `TrafficPairs` (the parclo's J25/J26, #2381)
+  counts as one across the unlit junctions between them: its street gets no endpoints on the bridge, where its cars vanished.
 - **Where**: tiles E 2910-2917 N 1320-1324 (40 tiles; N 1320 since #1189, N 1324 the rail row; J6/J7 #700 in 2916-2917), flat at 500 m, one 6 km rewrite block),
   outside Switzerland on purpose: no real tile, streamed or cached, shares an id. Manifest origin
   2913000,1322500 (shots' world x = E - 2913000, z = 1322500 - N). Junctions on one row, N 1322500,
@@ -93,10 +94,15 @@ the network's 8 tiles (`IsRegionTile`; the design's `area.omit` leaves out the r
 
 - **Parclo A4** (`ParcloE` 2912500, `ParcloN` 1319300; `--at 2912500,1319300`): the gantries' motorway (#1189) carries on
   south. A 2+2 cantonal street crosses it on a 7 m bridge (`structure: Bruecke`, `rise`), its approaches and the ramps' ends on
-  embankments the compiler lays into the ground (`DesignTerrain`, `roadgen-design-model`). Two lit T terminals 150 m out
-  (J25 east, J26 west): the exit arrives in two lanes (`left|right`), the loop leaves; the street's approaches are through only,
-  the right turn into the loop on the lane beside the kerb. The other right turns leave the street 280 m out on free diagonals.
-  Ramps meet the carriageways 500 m from the street, the loops 160 m past it.
+  embankments the compiler lays into the ground (`DesignTerrain`, `roadgen-design-model`). Only the exits meet lights (#2372, as
+  Ontario's A4): two lit T terminals 230 m out (J25 east, J26 west) where the exit arrives in four lanes (`left|left|right|right`
+  on its last 80 m, its pockets opening beside its one lane, #2381) and the street goes straight through, both ways. Everything leaving the street is free and leaves it before the terminal, peeling
+  off at 12 degrees on natural curves (#2381, drawn from arcs by `Curve`): the loop (the street's left onto the motorway) 91 m
+  out off the lane beside the kerb, a 120 m curve tightening onto a 65 m ring and under the deck; the diagonal right-turn
+  entrance 330 m out, a 150 m curve, a straight and a 350 m curve onto the carriageway. Ramps meet the carriageways 500 m
+  from the street, the loops 160 m past it. Every ramp runs level with the motorway over its last `RampLevelHold` (100 m) and
+  climbs once apart: graded to the node, the 40 m core of its shallow split rose 0.5 m to the ramp's side and buried the lane
+  lines (#2381, the user: "lines are not drawn", "paving holes").
 - **Drawn as swissTLM3D draws**: the carriageways 2.3 m apart (`TlmHalfSeparation`; the cross-section planner spreads them),
   meeting the gantry stub's 24 m over 150 m; a ramp's node is the physical nose, the ramp already 10-15 degrees off there.
   Drawn gentler, its end stayed inside the carriageway after the spread and `RampPlanner` gave it no added lane ("no room").

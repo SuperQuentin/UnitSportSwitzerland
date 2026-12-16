@@ -49,7 +49,15 @@ public static class StreetClutterPlan
         var slots = KerbSlots.FromTile(roads, map, grid.Solids > 0 ? grid.Near : null);
         if (doors != null)
             foreach (var d in doors)
-                if (d.Width > 0) slots.BlockDoor(d.Position.X, d.Position.Z, d.Outward.X, d.Outward.Z, d.Width, d.Vehicle);
+            {
+                if (d.Width <= 0) continue;
+                slots.BlockDoor(d.Position.X, d.Position.Z, d.Outward.X, d.Outward.Z, d.Width, d.Vehicle);
+                // the clutter stands at the back edge (#2371): a glazed front and the goods out before it keep their strip, a
+                // venue its terrace's
+                if (VenueFront.Has(d))
+                    slots.BlockFront(d.Position.X, d.Position.Z, d.Outward.X, d.Outward.Z,
+                        d.Span + (d.Venue > 0 ? StreetClutter.TerraceExtra : 0f), d.Venue > 0 ? StreetClutter.TerraceDepth : StreetClutter.FrontDepth);
+            }
         // the lights first: their poles keep the room they were given, and the street trees (#2289) their pits
         if (StreetLightPlan.For(roads, buildings, doors, trees) is { } lights)
         {
@@ -59,6 +67,8 @@ public static class StreetClutterPlan
                 slots.Block(t.X, t.Z, StreetTreeLayout.PitSize * 0.72f);
         }
         var items = StreetClutter.Place(slots, map, roads);
+        // the bike corrals in their bays (#2374): racks and bikes where RoadGen gave a kerbside bay to bicycles
+        BikeCorrals.AddTo(items, roads);
         if (Log) LogTile(roads.Id, items);
         return items.Count > 0 ? items : null;
     }

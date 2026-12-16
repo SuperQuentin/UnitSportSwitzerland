@@ -18,6 +18,12 @@ namespace UnitSport.Terrain;
 /// </summary>
 public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
 {
+    /// <summary>
+    /// Ground by settlement class (#2388): a village's town paving as yards and verges (<see cref="VillageGround"/>) and town
+    /// streets' level forecourts (<see cref="TerrainMeshBuilder.ForecourtM"/>). <c>--no-groundbyclass</c>: neither, the "before".
+    /// </summary>
+    public static readonly bool GroundByClass = !CmdArgs.Has("--no-groundbyclass");
+
     /// <summary>Ticks whenever a tile's ground is drawn, rebuilt or dropped (<see cref="IWorldGround.Version"/>, #2031).</summary>
     public int GroundVersion { get; private set; }
 
@@ -1451,7 +1457,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
     }
 
     private long _allocatedAtLastCollect;
-    private const long CollectEveryBytes = 1L << 30;
+    // #2334: --gcevery <MB> to measure other steps; 0 turns it off
+    private static readonly long CollectEveryBytes = (long)(UnitSport.Core.CmdArgs.Int("--gcevery") ?? 1024) << 20;
 
     /// <summary>
     /// Every tile build throws away multi-MB arrays, which live on the large-object heap and are
@@ -1464,7 +1471,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
     private void CollectBuildGarbage()
     {
         long allocated = GC.GetTotalAllocatedBytes();
-        if (allocated - _allocatedAtLastCollect < CollectEveryBytes) return;
+        if (CollectEveryBytes <= 0 || allocated - _allocatedAtLastCollect < CollectEveryBytes) return;
         _allocatedAtLastCollect = allocated;
         GC.Collect(2, GCCollectionMode.Forced, blocking: false);
     }
@@ -2370,6 +2377,10 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 // matter under a bot's collision (tunnel mouths, #837)
                 var holes = holesLoaded || (!BuildMeshes && !wantCollision) ? cachedHoles : await source.LoadHolesAsync(id, ct);
                 var cover = coverLoaded || !BuildMeshes ? cachedCover : await source.LoadCoverAsync(id, ct);
+                // a village's town paving becomes yards and verges (#2388, S1's settlement map; the buildings are read again,
+                // cached, by the building stage); a cached cover is the remapped one already
+                if (GroundByClass && !coverLoaded && cover != null && Array.IndexOf(cover, (byte)CoverClass.TownPaving) >= 0)
+                    cover = VillageGround.Apply(cover, await source.LoadBuildingsAsync(id, ct), id);
                 // still water (#299): the source's layer, else the legacy one from the cover
                 var waterLayer = cachedWater ?? await LoadWaterLayerAsync(source, id, grid, cover, ct);
                 Lap(StAux, stageMs, clock);
@@ -2631,7 +2642,11 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         }
                         // what the street's stationary people (#2318) stand by: the benches, the place's class, the stops
                         if (cells) streetLife = new StreetLife(StreetClutterPlan.For(doorRoads, bTile, rawDoors, planTrees), SettlementMap.For(bTile, id), doorRoads);
-                        if (BuildingMeshBuilder.Build(bTile, doors, detail, grid, stride) is { } buildingData)
+                        // a tile beyond the cells' rings draws its boxes alone (#1216): its full mesh (overhangs, balconies)
+                        // was built and thrown away until #2283
+                        var farBoxes = !cells && boxes ? BuildingMeshBuilder.BuildProxies(bTile) : null;
+                        if (farBoxes != null) buildings = ChunkNode.ToArrayMesh(farBoxes, buildingMaterial);
+                        else if (BuildingMeshBuilder.Build(bTile, doors, detail, grid, stride) is { } buildingData)
                         {
                             ct.ThrowIfCancellationRequested();
                             if (cells)
@@ -2651,7 +2666,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                                 }
                             }
                             // a tile beyond the cells' rings is past every building's box distance: its boxes alone (#1216)
-                            else buildings = ChunkNode.ToArrayMesh(boxes && BuildingMeshBuilder.BuildProxies(bTile) is { } far ? far : buildingData, buildingMaterial);
+                            else buildings = ChunkNode.ToArrayMesh(buildingData, buildingMaterial);
                         }
                     }
                     Interiors.DoorSpot[]? villageDoors = null;

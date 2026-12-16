@@ -33,9 +33,15 @@ blocky, **off by default**), Ontario street furniture and lights (`OntarioFurnit
 | S8 | Overhead layer (**done**: [#2278](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2278), PR [#2279](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2279); the festoon and cable lamps are S1's) | Flags (Swiss, cantonal, communal) on poles and facades, signs sticking out at the first floor, festoon/cable lamps in old towns. |
 | S9 | Ground detail (**merged**, #2276, PR #2277; old-town swap #2296) | Manholes, drain grates, cobbles and setts in old towns, paving changes on squares. (Zebra crossings are #292, not here.) |
 | S10 | Village dressing (**merged**: [#2267](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2267), PR [#2268](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2268)) | Gardens with fences and hedges, vegetable patches, woodpiles, hay bales, tractors in yards, Swiss flags on houses, a village square with a fountain and a linden tree. |
-| S11 | Mountain villages | Chalets (log walls, wide low roofs, stone slab roofs in Valais/Ticino), Stadel granaries on stone mushrooms, woodpiles against walls, wooden fences, steep alleys. |
-| S12 | Look audit loop | Shots at fixed spots in the four place types (summer date, daytime, Cartoon), compared after each phase; new gaps become new rows here. |
+| S11 | Mountain villages (merged, [#2284](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2284)) | Chalets (log walls, wide low roofs, stone slab roofs in Valais/Ticino), Stadel granaries on stone mushrooms, woodpiles against walls, wooden fences, steep alleys. |
+| S12 | Look audit loop (baseline Dec 15: [#2321](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2321), PR [#2322](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2322); `tools/streetlook.sh`, note `world/street-look-audit`) | Shots at fixed spots in the four place types (summer date, day and night, Cartoon), compared after each phase; new gaps become new rows here. |
 | S13 | Street dwellers ([#2318](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2318)) | People who stay: sitting on S6's benches, waiting at stops, at shop windows and chatting in pairs; S2's skinned figures posed once, by class and hour. |
+| S14 | Street-facing openings ([#2385](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2385)) | Audit gap 1: long street-facing walls with no window or door in old towns, Carouge and Pâquis. Find the blank-wall rule that fires on street sides and give every wall facing a street or square its windows and doors. |
+| S15 | Shopfronts where S7 promises them ([#2386](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2386)) | Audit gap 2: Nyon Grand-Rue, Carouge, Lutry and both old towns show no shop though old towns get 95%; a farming village shows a blank kiosk. Class, main-street test or facade side; villages a village shop at most. |
+| S16 | Parked cars on the real tiles | Audit gap 3: no tile on D: has S4's bays yet. Rebuild the street-life regions' tiles (RoadGen + `PARK`) and rerun the audit. |
+| S17 | Ground by settlement class ([#2388](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2388)) | Audit gap 4: grey paving spilling over village yards and slopes (verges, gravel, narrow or no footway instead), terrain mounds against facades on sloped streets. |
+| S18 | Night light pools ([#2389](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2389)) | Audit gap 5: one lamp floods a whole narrow lane; pools sized by street width, falling off at the walls, dark between lamps. |
+| S19 | Stepped ground floors on sloped streets ([#2418](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2418)) | Found by S15: a shop unit's door takes a stoop of up to 0.9 m from the floor lift's single level; on a 10% street the units beyond about 9 m of its median point stay bare. The ground floor follows the street in steps: FloorLift, the shop-unit planner, interiors, unit doors and fronts. |
 
 ## Decided without the user (Dec 13, the user may revise)
 
@@ -45,6 +51,8 @@ blocky, **off by default**), Ontario street furniture and lights (`OntarioFurnit
 - Walkers on by default at a modest count, density by settlement class; the setting stays.
 - Performance is a hard bar: shots must show no frame-time regression in a dense centre (perf notes:
   `perf-static-city`, `perf-no-per-frame-allocations`, `no-mesh-rebuild-per-frame`).
+- A new `[Showcase]` model brings a `--zfightcheck <name>` run and its own baseline line in the same PR (S7's shop fronts did not: #2310), its real fights fixed;
+  coplanar-by-design faces accepted with a reason.
 - New props are in the model viewer; new actions none (decoration only), so the three-device and bot
   rules apply only to parked cars (bots drive round them: server collision) and walkers (cosmetic).
 

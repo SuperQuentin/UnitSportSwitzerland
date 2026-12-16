@@ -18,9 +18,11 @@ ffmpeg or internet), they play tracker modules on our own player, also the same 
   door at 0.12 until #1386: `Hearing` then took the building's wall too (10 dB and the highs over 700 Hz), and a
   playtest found it "extremely muffled". No auditorium or kitchen plays anything.
 - **Which station** (`StationFor`, by venue kind or room kind; ids in `Stations`): bowling One FM,
-  arcade SRF Virus, cinema lobby Radio Swiss Pop, a Beiz its region's first SRG channel (SRF 1, La 1ère,
-  Rete Uno: `RegionOf`, Romandie west of E 2'570'000, Ticino south of N 1'170'000 and east of
-  E 2'680'000), pizzeria Rete Uno, café Radio Swiss Jazz, fast food Energy Bern, bar Radio Paradise,
+  arcade SRF Virus, cinema lobby Radio Swiss Pop, a Beiz the first channel in its place's language (SRF 1, La 1ère,
+  Rete Uno, and Radio Paradise where the street speaks English: `PlaceRules.LanguageAt`, the place's rules profile, #2403;
+  Switzerland by its regions, Romandie west of E 2'570'000, Ticino south of N 1'170'000 and east of E 2'680'000, read at
+  the true LV95 so a leaf's stand-in names never count; the first eight venues a session places log
+  `[venuemusic] <name> (<kind>): <language>, <station>`), pizzeria Rete Uno, café Radio Swiss Jazz, fast food Energy Bern, bar Radio Paradise,
   pub and beer garden SRF 3, club Couleur 3. The research's pairing (`venue-dining`, light and sound)
   within the stations the relay has.
 - **Checks**: `--venuecheck` asks a station of every kind in every region. Offline at the Flon

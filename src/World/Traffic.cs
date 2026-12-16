@@ -261,6 +261,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public override void _Ready()
     {
         Core.RunSeeds.Reseeded += OnReseeded;
+        if (Core.CmdArgs.Has("--showpaths")) ShowPaths = true;   // (#2451) the debug menu's Vehicle paths from the start, for shots
         // --rules in the flat frame too (#2228: a course's LV95 tiles under Ontario's rules); the earth world sets it as well
         if (!World.Rules.PlaceRules.Apply(Core.CmdArgs.Value("--rules"), out var rulesError)) GD.PushError($"[traffic] {rulesError}");
         _bodyMaterial = HumanMeshBuilder.Material();
@@ -279,6 +280,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         _rails?.Shift(shift, _origin.Frame, pass);
         ShiftModes(shift, pass);
         ShiftBusWays(shift, pass);
+        _wayShifts++;
         foreach (var v in _cars.Concat(_trains).Concat(_buses))
         {
             // a vehicle may still be on an edge of an older graph
@@ -930,11 +932,18 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var edge = car.Route.Edge;
         float cruise = CruiseSpeed(edge.Class);
         float target = cruise;
+        // (#2381) which rule set the target last, for the stall log (TRAFFICWHY=E,N): constant strings, no allocation
+        car.LimitBy = "cruise";
+        car.LimitOther = null;
+        void Cap(float v, string why, Vehicle? by = null)
+        {
+            if (v < target) { target = v; car.LimitBy = why; car.LimitOther = by; }
+        }
 
         // slow for the bend ahead: its radius ~ 18 m over the turn, at the sideways acceleration the lights are timed for (#979)
         var (_, aheadDir) = car.Route.At(-18f);
         float turn = Mathf.Acos(Mathf.Clamp(dir.Dot(aheadDir), -1f, 1f));
-        if (turn > 0.05f) target = Mathf.Min(target, (float)Terrain.Format.TurnSpeed.Of(18f / turn));
+        if (turn > 0.05f) Cap((float)Terrain.Format.TurnSpeed.Of(18f / turn), "bend");
 
         // keep a gap to the car ahead in its lane, going its way. Measured from the centreline, a car
         // coming the other way in the other lane (1.5 m over) counted as "in the lane": two met nose to
@@ -950,6 +959,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         // the nearest car ahead in its way that stands or crawls: the tail of the queue it joins (#1172: its lane changes are planned to
         // end there, not at the line; a car only moves over while it rolls, so one that reached the tail first kept its lane)
         float tailAhead = float.MaxValue;
+        // (#2299) the nearest car ahead in its way that the filter below skipped, for the contact and overlap lines
+        car.SkipNow = SkipNote.None;
         // the nearest car coming the other way on a narrow carriageway the two pass on, moved over (#1180): how far ahead, and how
         // far right of this car it is (its middle's)
         bool squeezes = Narrow(edge) && NarrowPass.Fits(edge.Width);
@@ -984,9 +995,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                 var (ce, cn) = _origin.ToLv95(car.Head);
                 GD.Print($"[traffic] contact at {ce:F0},{cn:F0}: behind v {car.Speed:F1} lane {car.Lane:F2}/{car.LaneWanted:F2}/aim {car.LaneAim:F2} step {car.StepTarget:F2} idx {car.LaneIndex} strip {car.Strip} turn {car.Turn} habit {car.Habit % 1000} edge {car.Route.Edge.GetHashCode() % 10000} arc {car.Route.Arc:F1}"
                     + $"; ahead v {other.Speed:F1} lane {other.Lane:F2}/{other.LaneWanted:F2}/aim {other.LaneAim:F2} idx {other.LaneIndex} strip {other.Strip} turn {other.Turn} habit {other.Habit % 1000} edge {other.Route.Edge.GetHashCode() % 10000} arc {other.Route.Arc:F1}"
-                    + $"; along {d.Dot(dir):F2} across {d.Dot(rightOf):F2} dirdot {other.Route.At(0).Dir.Dot(dir):F2} t {Core.GameClock.Now:F1}");
+                    + $"; along {d.Dot(dir):F2} across {d.Dot(rightOf):F2} dirdot {other.Route.At(0).Dir.Dot(dir):F2} t {Core.GameClock.Now:F1}; last tick {car.SkipPrev}; moved {car.LastJump:F2} m over its speed from edge {car.LastFrom % 10000}");
             }
-            if (along > -1f && along < 1f && (along > 0f || car.Habit < other.Habit)) along = 1f;
+            // (#2299) by which one is further back as each sees the other: two on converging edges (Highbury's two lanes joining at
+            // a transition) read each other ahead, one 0.8 m in front by its own heading, the other 0.3 m behind but the lower habit,
+            // and both waited for good. Taken this way exactly one waits; on one heading it is the same as along > 0 (ties by habit)
+            if (along > -1f && along < 1f && (-d).Dot(other.Route.At(0).Dir) is var back && (along > back || along == back && car.Habit < other.Habit)) along = 1f;
             // in the way: within a body's width of its line now, or of the lane it is heading for at the line. One for a turn pocket
             // eases over only in the last metres and met the car standing in it from the side, on top of it (#854). One coming
             // the other way is not in the way, by its direction below
@@ -994,9 +1008,18 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             // not open yet rides the through lane, a transition's strip leads onto it) saw it only once within 2 m of its line, 12 m
             // short of it at 40 km/h, and stopped on top of it; or one ahead on a bend or a junction path, measured across its heading now)
             float across = d.Dot(rightOf), toward = car.LaneAim - car.Lane;
-            if (along < 1f || along > FollowLook || Mathf.Abs(d.Y) > 3f || other.Route.At(0).Dir.Dot(dir) < 0.3f
+            bool skip = along < 1f || along > FollowLook || Mathf.Abs(d.Y) > 3f || other.Route.At(0).Dir.Dot(dir) < 0.3f
                 || Mathf.Abs(across) > AheadWidth && Mathf.Abs(across - toward) > AheadWidth
-                   && !OnLineAhead(car, other.Head, d.Length())) continue;
+                   && !OnLineAhead(car, other.Head, d.Length());
+            // (#2299) a car entering a transition drove onto the one standing on it: the nearest car ahead, whatever the filter made of it
+            if (NoteLeaders && d.Dot(dir) is var rawAlong && rawAlong > -0.5f && rawAlong < SkipNoteLook && rawAlong < car.SkipNow.Along
+                && Mathf.Abs(across) < 6f && Mathf.Abs(d.Y) < 5f)
+            {
+                var (_, lat, now, then, off) = OnLineAheadWhy(car, other.Head, d.Length());
+                car.SkipNow = new SkipNote(rawAlong, across, toward, lat, now, then, off, other.Habit, car.Route.Leg, car.Route.Edge.GetHashCode(),
+                    skip, other.Route.At(0).Dir.Dot(dir), d.Y, car.Speed);
+            }
+            if (skip) continue;
             // side by side, each in the other's way (#1134, the user: two cars at a lane split, one moving over into the other's lane,
             // both stopped for good): only one gives way. The one changing lanes yields to the one keeping its lane; both or neither
             // changing, the lower habit yields. The other drives on as if it were not there
@@ -1012,10 +1035,10 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             // standing 7.5 m apart, middle to middle: about 2.5 m between bumpers, as a queue stands (#971: 9 m left 4.5 m)
             // (#2064: a bus's body is longer than a car's at each end, the one ahead's rear and this one's front)
             along -= other.ExtraBack + car.Extra;
-            target = Mathf.Min(target, Mathf.Max(0f, other.Speed + (along - QueueSpacing) * 0.6f));
+            Cap(Mathf.Max(0f, other.Speed + (along - QueueSpacing) * 0.6f), "follow", other);
             // and no faster than it can still shed before the gap (4 m/s², under the 6 it brakes at): the line above alone
             // let one come at a queue at 50 km/h from 40 m, too late to stop (#854)
-            target = Mathf.Min(target, Mathf.Sqrt(other.Speed * other.Speed + 2f * 4f * Mathf.Max(0f, along - QueueSpacing + 1f)));
+            Cap(Mathf.Sqrt(other.Speed * other.Speed + 2f * 4f * Mathf.Max(0f, along - QueueSpacing + 1f)), "follow-brake", other);
             if (other.Speed < 2f) tailAhead = Mathf.Min(tailAhead, along);
             // standing right behind one that waits (a red, a gap, a queue of its own): queued, not stuck (#1134: a queue behind a
             // long red reaches past where the cars read the lights, and its back vanished after 20 s)
@@ -1026,17 +1049,18 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         // and behind a rider or tram in its lane (#1060: the modes' crossers; +∞ without them): standing behind one, queued too
         // (#1134: a tram at its stop, a rider at a red)
         float behindCrosser = FollowCrossers(car, dir, rightOf, squeezes);
+        car.SkipPrev = car.SkipNow;
         car.Queued = queued || behindCrosser < 0.5f && car.Speed < 0.5f;
         car.Overlap = overlapping ? car.Overlap + dt : 0f;
         if (car.Overlap > OverlapFails && OverlapLongest <= OverlapFails)
         {
             var (oe, on) = _origin.ToLv95(car.Head);
-            string Who(Vehicle v) => $"lane {v.Lane:F1}/{v.LaneWanted:F1} idx {v.LaneIndex} strip {v.Strip} turn {v.Turn} red {v.AtRed} q {v.Queued} edge {v.Route.Edge.GetHashCode() % 10000} {(v.Route.Forward ? "f" : "b")} arc {v.Route.Arc:F1}{(v.Route.Edge.Path is not null ? " path" : "")}{(v.Route.Edge.Transition is not null ? " trans" : "")} habit {v.Habit % 1000}";
+            string Who(Vehicle v) => $"lane {v.Lane:F1}/{v.LaneWanted:F1} idx {v.LaneIndex} strip {v.Strip} turn {v.Turn} red {v.AtRed} q {v.Queued} gap {(v.GapWaiting ? "wait" : v.GapHeld ? "held" : "-")} dark {v.DarkArrow} room {v.RoomHeld} toline {(v.ToLine < float.MaxValue ? v.ToLine : -999):F1} edge {v.Route.Edge.GetHashCode() % 10000} {(v.Route.Forward ? "f" : "b")} arc {v.Route.Arc:F1}{(v.Route.Edge.Path is not null ? " path" : "")}{(v.Route.Edge.Transition is not null ? " trans" : "")} habit {v.Habit % 1000}";
             var w = car.OverlapWith;
-            GD.Print($"[traffic] two cars body on body for {OverlapFails:F0} s at {oe:F0},{on:F0}: A {Who(car)}; B {(w is null ? "-" : Who(w))}; d along {(w is null ? 0 : (w.Head - car.Head).Dot(dir)):F2} across {(w is null ? 0 : (w.Head - car.Head).Dot(rightOf)):F2}");
+            GD.Print($"[traffic] two cars body on body for {OverlapFails:F0} s at {oe:F0},{on:F0}: A {Who(car)}; B {(w is null ? "-" : Who(w))}; d along {(w is null ? 0 : (w.Head - car.Head).Dot(dir)):F2} across {(w is null ? 0 : (w.Head - car.Head).Dot(rightOf)):F2}; A last tick {car.SkipPrev}; B last tick {w?.SkipPrev}");
         }
         OverlapLongest = Mathf.Max(OverlapLongest, car.Overlap);
-        target = Mathf.Min(target, behindCrosser);
+        Cap(behindCrosser, "crosser");
 
         float half = edge.Width * 0.5f, keep = Keep(car, edge, car.Route.Forward);
         bool twoWay = (edge.Flags & RoadFlags.Divided) == 0 && edge.OneWay == 0;
@@ -1080,8 +1104,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             return car.Alert >= car.Reaction;
         }
         // the junction's rules: give way, its turn, its lane and the lights, a gap, a zebra (one step, shared with guests: #2248)
-        target = Mathf.Min(target, JunctionRules(car, dt, obstacles, out float lights));
+        Cap(JunctionRules(car, dt, obstacles, out float lights, out string rule), rule);
         FollowTransition(car);
+        PassCrossers(car, edge, car.Route.Forward, dir, rightOf);
         // a car just spawned starts on the lane it would be in (#818 phase 5: else one spawned close to a junction reaches its path
         // off its lane); after that it eases
         bool first = !car.Placed;
@@ -1242,6 +1267,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             else if ((car.Starting += dt) < car.Reaction + StartLag) target = car.Speed;
         }
         car.Speed = Mathf.MoveToward(car.Speed, target, accel * dt);
+        if (WhyAt is { } whyAt) LogWhy(car, whyAt, dt);
         // waiting for a race is not stuck: a car dropped after 20 s of it vanished in front of the racers.
         // Nor is waiting at a red (#353): a car 20 s at one vanished from the line (a red always ends;
         // a wait on green for room still counts, the way out of a gridlock), nor in a junction for a gap (#1046: it vanished
@@ -1270,8 +1296,23 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (car.Stale > 5f && twoWay)
         {
             car.Stale = 0f;
-            car.Route = new Route(edge, !car.Route.Forward, edge.Length - car.Route.Arc);
-            car.ClearTrail();
+            // (#2299) turned round on the spot it lands in the other lane: only with room there, as a car filled in gets (RoomFor).
+            // Without it, one stuck in the oncoming lane turned round 3.7 m in front of a car coming at 23 km/h, which drove onto it
+            var back = new Route(edge, !car.Route.Forward, edge.Length - car.Route.Arc);
+            var (bspot, bway) = back.At(0f);
+            bspot += new Vector3(-bway.Z, 0f, bway.X).Normalized() * Keep(car, edge, back.Forward);
+            if (TurnRoom(car, bspot, bway))
+            {
+                TurnRounds++;
+                if (TurnRounds <= 12)
+                {
+                    var (te, tn) = _origin.ToLv95(bspot);
+                    GD.Print($"[traffic] turned round at {te:F0},{tn:F0}: habit {car.Habit % 1000} edge {edge.GetHashCode() % 10000} arc {back.Arc:F1}");
+                }
+                car.Route = back;
+                car.ClearTrail();
+            }
+            else TurnRoundsHeld++;
         }
         // sideways only while it rolls, as a car steers (#854: a standing car slid over)
         float rolling = Mathf.Clamp(car.Speed / 3f, 0f, 1f);
@@ -1301,6 +1342,20 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         float lane = car.Lane;
         car.Place(e => Keep(car, e, car.Route.Forward) + pull + lane);
         if (RecordBusLanes) BusLaneSample(car, pull + lane, dt);
+        // (#2299) a body put down further from where it was than it drove: onto a car it never saw coming
+        if (!first) (car.LastJump, car.LastFrom) = (MathX.Flat(car.Head - before).Length() - car.Speed * dt, legEdge.GetHashCode());
+        if (!first && MathX.Flat(car.Head - before).Length() - car.Speed * dt is var jump && jump > BodyJump)
+        {
+            BodyJumps++;
+            if (BodyJumps <= 12)
+            {
+                var (je, jn) = _origin.ToLv95(car.Head);
+                var d = MathX.Flat(car.Head - before);
+                GD.Print($"[traffic] body jump {jump:F2} m at {je:F0},{jn:F0}: v {car.Speed:F1} along {d.Dot(car.Route.At(0).Dir):F2} across {d.Dot(new Vector3(-car.Route.At(0).Dir.Z, 0f, car.Route.At(0).Dir.X)):F2}; "
+                    + $"edge {legEdge.GetHashCode() % 10000}{(legEdge.Path is not null ? " path" : "")}{(legEdge.Transition is not null ? " trans" : "")} -> {car.Route.Edge.GetHashCode() % 10000}{(car.Route.Edge.Path is not null ? " path" : "")}{(car.Route.Edge.Transition is not null ? " trans" : "")} "
+                    + $"arc {car.Route.Arc:F1}; lane {lane:F2}/{car.LaneWanted:F2} keep {Keep(car, car.Route.Edge, car.Route.Forward):F2} strip {car.Strip} habit {car.Habit % 1000}");
+            }
+        }
         car.Vel = dt > 0f ? MathX.Flat(car.Head - before) / dt : Vector3.Zero;
         if (first && car.FromEndpoint) CheckStart(car);
         // where its lane takes it, 0.5 s apart at this speed: a racer reads it to see it coming out of a side road
@@ -1403,19 +1458,25 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// a gap on a path that gives way (<see cref="GapWait"/>), a zebra with a walker (<see cref="ZebraWait"/>). The traffic's cars and
     /// the guests (#2248: bots driving players' cars) go through this one step; none of it reads the car's lane offset.
     /// </summary>
-    private float JunctionRules(Vehicle car, float dt, List<(Vector3 Pos, Vector3 Vel)> obstacles, out float lights)
+    private float JunctionRules(Vehicle car, float dt, List<(Vector3 Pos, Vector3 Vel)> obstacles, out float lights, out string rule)
     {
-        float limit = GiveWay(car, obstacles);
+        // (#2381) which rule held it, for the stall log: constant strings, no allocation
+        float limit = float.PositiveInfinity;
+        string held = "cruise";
+        void Hold(float v, string why) { if (v < limit) (limit, held) = (v, why); }
+        Hold(GiveWay(car, obstacles), "giveway");
         // (#2228) stop signs, all-way stops and first-to-arrive junctions: its turn
-        limit = Mathf.Min(limit, TurnWait(car));
+        Hold(TurnWait(car), "turnwait");
         // its lane, and the traffic lights (#353)
         lights = Approach(car, obstacles: obstacles);
-        limit = Mathf.Min(limit, lights);
-        limit = Mathf.Min(limit, LitLimit(car, car.Route.Edge));
+        Hold(lights, car.RoomHeld ? "lights-room" : car.AtRed ? "lights-red" : "lights");
+        Hold(LitLimit(car, car.Route.Edge), "litlimit");
         // a turn that gives way on its green: in to the conflict point, and wait there for a gap (#1046)
-        limit = Mathf.Min(limit, GapWait(car, dt, obstacles));
+        Hold(GapWait(car, dt, obstacles), "gapwait");
         // a zebra without lights a walker stands at or crosses: stop short of it (#1033; +∞ without walkers)
-        return Mathf.Min(limit, ZebraWait(car, dt));
+        Hold(ZebraWait(car, dt), "zebra");
+        rule = held;
+        return limit;
     }
 
     // ---- junctions drivers take turns at (#2228) -----------------------------------------------
@@ -1759,7 +1820,11 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         float stopAt = toLine - 0.5f - CarFront - (car.LaneIndex >= 0 ? Mathf.Max(0f, approach.Lanes[car.LaneIndex].StopBehind) : 0f);
         // (#2228) a turn arrow gone dark: the turn goes on its approach's green, permissive, yielding to what crosses it (OTM Book 12's
         // protected-permissive left; #2246's shared right arrow the same)
-        car.DarkArrow = aspect == SignalAspect.Off && site.Plan.Groups[car.Group].Kind is SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow;
+        // (#2313) read at its line: one that went in on the arrow's green or amber stays protected and clears the junction when the arrow
+        // goes dark behind it; read inside, it gave way mid-turn to the oncoming through cars, which stopped behind it in their band,
+        // and each waited for the other (J8's leading dual left: 116 s body on body)
+        bool dark = aspect == SignalAspect.Off && site.Plan.Groups[car.Group].Kind is SignalGroupKind.LeftArrow or SignalGroupKind.RightArrow;
+        car.DarkArrow = dark && (toLine > 0f || car.DarkArrow);
         // (#2228: Ontario's flashing green, an advance green, is a go: HTA s. 144(12))
         if (aspect is SignalAspect.Green or SignalAspect.FlashingGreen or SignalAspect.FlashingAmber or SignalAspect.Off)
         {
@@ -2001,11 +2066,16 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         {
             var (e, f) = legs[k];
             if (e.Connector || e.Path is not null) { open = false; break; }
-            float room = e.Length;
+            // (#2381, the user: "cars on the left lane kinda get stuck during their green phase") a road with two lanes its way holds
+            // two queues: the cars on it count from both, so its room is its length per lane (the leg of a next approach whose lanes
+            // count apart, below, keeps one lane's)
+            int lanes = Math.Max(1, e.OneWay != 0 ? e.OneWayLanes : f ? e.LanesFwd : e.LanesBwd);
+            float room = e.Length * lanes;
             bool line = false;
-            if ((f ? e.ApproachAtEnd : e.ApproachAtStart) is var (lineApproach, back)) (line, room, lineAt, lineLeg) = (true, Mathf.Max(0f, e.Length - back), lineApproach, k);
+            if ((f ? e.ApproachAtEnd : e.ApproachAtStart) is var (lineApproach, back))
+                (line, room, lineAt, lineLeg) = (true, Mathf.Max(0f, e.Length - back) * (lineApproach.MultiLane ? 1 : lanes), lineApproach, k);
             _exitRoom.Add((legs[k], room, 0));
-            measured += room;
+            measured += room / (line && lineAt!.MultiLane ? 1 : lanes);   // (metres along the road, not lane-metres)
             if (line) { open = false; break; }
         }
         if (_exitRoom.Count == 0) return open;
@@ -2088,13 +2158,113 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     /// <summary>Lane changes begun, and those that crossed more than one lane at once (#1134: must stay 0).</summary>
     public int LaneChanges { get; private set; }
+
+    /// <summary>Riders or walkers in a car lane passed by moving into the lane beside (#2381).</summary>
+    public int CrosserPasses { get; private set; }
+
+    /// <summary>A car looks this far ahead for a slower rider in its lane to pass (m), and is past one this far behind it (#2381).</summary>
+    private const float PassLook = 30f, PassBack = 10f;
+
+    /// <summary>
+    /// Passing a rider (#2381, the user: cars stood behind riders on green and stopped mid-turn; "cars pass riders"): on an ordinary
+    /// stretch, where nothing else steers its lane (no lane record, transition or junction path), a car with a slower rider or walker
+    /// ahead in its line moves into a same-way lane beside it that is clear of cars and riders, the left first, and back to its usual
+    /// line once nothing slow is left in that from <see cref="PassBack"/> m behind to <see cref="PassLook"/> m ahead and it is clear.
+    /// The lane change itself goes as every other does (<see cref="LaneChoice.Aim"/>); the following of the rider ends once it is
+    /// beside (<see cref="FollowCrossers"/> reads only its line). Where the lanes are steered, it drops the pass.
+    /// </summary>
+    private void PassCrossers(Vehicle car, LaneEdge edge, bool forward, Vector3 dir, Vector3 rightOf)
+    {
+        if (_crossersInLane == 0 && car.Passing == 0f) return;
+        if (edge.Path is not null || edge.Transition is not null || car.LaneWanted != 0f || car.LaneAim != 0f || car.Bus is not null || edge.LaneWidth <= 0f)
+        {
+            car.Passing = 0f;
+            return;
+        }
+        float keep = Keep(car, edge, forward);
+        if (car.Passing == 0f)
+        {
+            if (!SlowCrosser(car, dir, rightOf, 0f, 0.5f, PassLook, CruiseSpeed(edge.Class) * 0.8f)) return;
+            for (int side = 0; side < 2; side++)
+            {
+                float shift = side == 0 ? -edge.LaneWidth : edge.LaneWidth;
+                if (!HasLane(edge, forward, keep + shift)) continue;
+                float lateral = shift - car.Lane;
+                if (!LaneClear(car, dir, rightOf, lateral) || SlowCrosser(car, dir, rightOf, lateral, -5f, PassLook, float.MaxValue)) continue;
+                car.Passing = shift;
+                CrosserPasses++;
+                break;
+            }
+        }
+        else if (!SlowCrosser(car, dir, rightOf, -car.Lane, -PassBack, PassLook, float.MaxValue) && LaneClear(car, dir, rightOf, -car.Lane))
+            car.Passing = 0f;
+        car.LaneWanted += car.Passing;
+    }
+
+    /// <summary>Whether a rider or walker in the road, slower than <paramref name="slower"/> along the car's way, is in the line
+    /// <paramref name="lateral"/> m right of the car from <paramref name="from"/> to <paramref name="to"/> m ahead of its nose.</summary>
+    private bool SlowCrosser(Vehicle car, Vector3 dir, Vector3 rightOf, float lateral, float from, float to, float slower)
+    {
+        for (int o = CrosserFrom(car.Head.X - to); o < _crossers.Count && _crossers[o].Pos.X <= car.Head.X + to; o++)
+        {
+            var c = _crossers[o];
+            if (!c.InLane) continue;
+            var d = c.Pos - car.Head;
+            float along = d.Dot(dir), v = c.Vel.Dot(dir);
+            if (along < from || along > to || Mathf.Abs(d.Y) > 3f || Mathf.Abs(d.Dot(rightOf) - lateral) > AheadWidth || v < -0.3f || v > slower) continue;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whether no car going this way is in the line <paramref name="lateral"/> m right of the car from 15 m behind to 20 m ahead.</summary>
+    private bool LaneClear(Vehicle car, Vector3 dir, Vector3 rightOf, float lateral)
+    {
+        foreach (var o in _cars)
+        {
+            if (o == car) continue;
+            var d = o.Head - car.Head;
+            if (Mathf.Abs(d.X) > 25f || Mathf.Abs(d.Z) > 25f || Mathf.Abs(d.Y) > 3f) continue;
+            float along = d.Dot(dir);
+            if (along < -15f || along > 20f || Mathf.Abs(d.Dot(rightOf) - lateral) > 1.8f || o.Route.At(0).Dir.Dot(dir) < 0.3f) continue;
+            return false;
+        }
+        return true;
+    }
     public int MultiLaneJumps { get; private set; }
+
+    /// <summary>
+    /// Cars whose body was put down more than <see cref="BodyJump"/> m further than they drove in a tick (#2299: one at a transition's
+    /// start stood inside the car ahead the moment after): counted, the first logged.
+    /// </summary>
+    public int BodyJumps { get; private set; }
+
+    /// <summary>Cars stuck 5 s on a two-way road that turned round (#2299), and the times one waited for room in the other lane first.</summary>
+    public int TurnRounds { get; private set; }
+    public int TurnRoundsHeld { get; private set; }
+
+    /// <summary>
+    /// Room for <paramref name="car"/> to turn round onto <paramref name="spot"/>, heading <paramref name="way"/> (#2299): no car going that
+    /// way within a lane of it from <see cref="SpawnClear"/> m behind to 8 m ahead (one behind could not stop; one ahead it would stand on).
+    /// </summary>
+    private bool TurnRoom(Vehicle car, Vector3 spot, Vector3 way)
+    {
+        foreach (var c in _cars)
+        {
+            if (c == car || c.Route.At(0).Dir.Dot(way) < 0.5f) continue;
+            var d = MathX.Flat(c.Head - spot);
+            float along = d.Dot(way);
+            if (along > -SpawnClear && along < 8f && (d - way * along).Length() < 3f) return false;
+        }
+        return true;
+    }
+    private const float BodyJump = 1f;
 
     /// <summary>
     /// Of the paths side by side to one exit with one move (<paramref name="same"/>), the one a car takes (#1134, LaneChoice.Pick): the
     /// lane with the fewest cars already heading for it, biased to the side its next turn after the junction lies on.
     /// </summary>
-    private (LaneEdge, bool) PickLane(List<(LaneEdge Edge, bool Forward)> same, Vehicle? car)
+    private (LaneEdge, bool) PickLane(List<(LaneEdge Edge, bool Forward)> same, Vehicle? car, (LaneEdge Edge, bool Forward)? road = null)
     {
         if (same.Count == 1) return same[0];
         var lanes = new List<(float Offset, int Queued)>(same.Count);
@@ -2111,7 +2281,42 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             for (int k = at + 1; at >= 0 && k < way.Count; k++)
                 if (way[k].Item1.Path is { } p) { next = p.Move; break; }
         }
-        return same[LaneChoice.Pick(lanes, next, car?.Habit ?? 0u)];
+        // (where the car drives now, in the paths' frame: its lane off its usual line on the road leading in, #2381)
+        float current = car is not null && road is { } r ? car.Lane + Keep(car, r.Edge, r.Forward) : float.NaN;
+        return same[LaneChoice.Pick(lanes, next, car?.Habit ?? 0u, current)];
+    }
+
+    /// <summary>(#2381) Where to log why cars stand still (<c>TRAFFICWHY=E,N</c>, within 120 m), else null.</summary>
+    private static readonly (double E, double N)? WhyAt = System.Environment.GetEnvironmentVariable("TRAFFICWHY") is { } w
+        && w.Split(',') is [var we, var wn] ? (double.Parse(we, System.Globalization.CultureInfo.InvariantCulture), double.Parse(wn, System.Globalization.CultureInfo.InvariantCulture)) : null;
+    private int _whyLogged;
+
+    /// <summary>(#2381) A car standing 3 s near <see cref="WhyAt"/>: once per stop, the rule that holds it and the chain of cars ahead.</summary>
+    private void LogWhy(Vehicle car, (double E, double N) at, float dt)
+    {
+        car.StandFor = car.Speed < 0.3f ? car.StandFor + dt : 0f;
+        if (car.StandFor < 3f || car.WhyLogged || _whyLogged > 200) { if (car.StandFor < 3f) car.WhyLogged = false; return; }
+        var (e, n) = _origin.ToLv95(car.Head);
+        if (Math.Abs(e - at.E) > 120 || Math.Abs(n - at.N) > 120) return;
+        car.WhyLogged = true;
+        _whyLogged++;
+        var line = new System.Text.StringBuilder($"[why] t {Core.GameClock.Now:F1} at {e:F0},{n:F0}");
+        var v = car;
+        for (int k = 0; k < 6 && v is not null; k++)
+        {
+            var (ve, vn) = _origin.ToLv95(v.Head);
+            line.Append($" | {(k == 0 ? "car" : "ahead")} {v.Habit % 1000} {ve:F0},{vn:F0} v {v.Speed:F1} by {v.LimitBy} turn {v.Turn} lane {v.Lane:F1}/{v.LaneWanted:F1}{(v.Route.Edge.Path is not null ? " path" : "")}{(v.Route.Edge.Transition is not null ? " trans" : "")} red {v.AtRed} room {v.RoomHeld} gap {v.GapWaiting}/{v.GapHeld} q {v.Queued}");
+            if (v.LimitBy == "crosser")
+            {
+                var (_, vd) = v.Route.At(0);
+                var vr = new Vector3(-vd.Z, 0f, vd.X);
+                foreach (var c in _crossers)
+                    if ((c.Pos - v.Head).Length() < 15f)
+                        line.Append($" [{c.Kind} along {(c.Pos - v.Head).Dot(vd):F1} across {(c.Pos - v.Head).Dot(vr):F1} v {c.Vel.Dot(vd):F1} inlane {c.InLane}]");
+            }
+            v = v.LimitOther;
+        }
+        GD.Print(line.ToString());
     }
 
     /// <summary>Green stands logged so far (#1134).</summary>
@@ -2590,18 +2795,41 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// (<see cref="LineAhead"/>), with <see cref="AheadWidth"/> either side: its lane lags the one it wants, so it may still be anywhere
     /// between the two when it gets there.
     /// </summary>
-    private static bool OnLineAhead(Vehicle car, Vector3 at, float ahead)
+    private static bool OnLineAhead(Vehicle car, Vector3 at, float ahead) => OnLineAheadWhy(car, at, ahead).On;
+
+    /// <summary><see cref="OnLineAhead"/> with its numbers (#2299): <c>at</c>'s lateral off the route's line there, the car's lateral now and
+    /// where it will drive there, and <c>at</c>'s distance along the line from the point read (over 4 m: not on it).</summary>
+    private static (bool On, float Lat, float Now, float Then, float Off) OnLineAheadWhy(Vehicle car, Vector3 at, float ahead)
     {
         var (p, t, leg) = car.Route.AtLeg(-ahead);
         var side = new Vector3(-t.Z, 0f, t.X).Normalized();
         var r = MathX.Flat(at - p);
-        if (Mathf.Abs(r.Dot(t)) > 4f) return false;
         var (edge, forward) = (car.Route.Edge, car.Route.Forward);
         float now = edge.Path is not null ? car.Lane : Keep(car, edge, forward) + car.Pull + car.Lane;
         float then = LineAhead(car, leg, ahead);
-        float lat = r.Dot(side);
-        return lat >= Mathf.Min(now, then) - AheadWidth && lat <= Mathf.Max(now, then) + AheadWidth;
+        float lat = r.Dot(side), off = r.Dot(t);
+        bool on = Mathf.Abs(off) <= 4f && lat >= Mathf.Min(now, then) - AheadWidth && lat <= Mathf.Max(now, then) + AheadWidth;
+        return (on, lat, now, then, off);
     }
+
+    /// <summary>s ahead (m) within which a skipped car is noted for the contact line (#2299).</summary>
+    private const float SkipNoteLook = 15f;
+
+    /// <summary>
+    /// The nearest car ahead in its way that the follow filter skipped in a tick (#2299): its distance along and across, the way the car
+    /// was easing (<c>toward</c>), and <see cref="OnLineAheadWhy"/>'s numbers. Printed only on a contact or an overlap.
+    /// </summary>
+    public readonly record struct SkipNote(float Along, float Across, float Toward, float Lat, float Now, float Then, float Off, uint Habit, int Leg, int Edge,
+        bool Skipped, float DirDot, float Dy, float Speed)
+    {
+        public static readonly SkipNote None = new(float.MaxValue, 0f, 0f, 0f, 0f, 0f, 0f, 0u, -1, 0, false, 0f, 0f, 0f);
+        public override string ToString() => Along == float.MaxValue ? "none ahead within 15 m"
+            : $"nearest ahead habit {Habit % 1000} {(Skipped ? "SKIPPED" : "followed")} along {Along:F2} across {Across:F2} dirdot {DirDot:F2} dy {Dy:F2} toward {Toward:F2} v {Speed:F1}; "
+              + $"on line: lat {Lat:F2} now {Now:F2} then {Then:F2} off {Off:F2}; leg {Leg} edge {Edge % 10000}";
+    }
+
+    /// <summary>(#2299) cars note the nearest car ahead each tick for the contact line: only under <c>--trafficcheck</c>.</summary>
+    public static bool NoteLeaders;
 
     /// <summary>
     /// Where a car will drive on leg <paramref name="leg"/> of its route, <paramref name="ahead"/> m on, m right of that leg's line (#1172),
@@ -2648,6 +2876,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     {
         var (edge, forward) = (car.Route.Edge, car.Route.Forward);
         if (edge.Transition is null || edge.Path is not null) { car.Strip = -1; return; }
+        car.Route.Plan(BranchLook, l => NextRoad(l, car));   // (#2451) far enough to see a junction's path or a fork ahead
         var legs = car.Route.Legs;
         for (int i = car.Route.Leg + 1; i < legs.Count; i++)
         {
@@ -2657,11 +2886,20 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                 var (mouth, mouthForward) = legs[i - 1];
                 int strip = mouth.StripAt(mouthForward, atTravelEnd: true, path.FromOffset, OnBusLanes(car));
                 if (strip >= 0 && car.Strip < 0 && count) TransitionFollows++;
-                car.Strip = strip;
+                // (#2451) on a motorway or ramp a car already in a lane moves to the path's only near it, into a gap, one lane at a time
+                if (strip >= 0 && car.Strip >= 0 && strip != car.Strip && RoadCrossSection.IsHighSpeed(edge.Class) && edge.OpenAhead(forward, car.Route.Arc, car.Strip) > 0f)
+                {
+                    float toMouth = edge.Length - car.Route.Arc;
+                    for (int k = car.Route.Leg + 1; k < i; k++) toMouth += legs[k].Edge.Length;
+                    StepToward(car, edge, forward, [strip], toMouth, count);
+                }
+                else car.Strip = strip;
                 break;
             }
             if (e.Transition is null) break;   // a stretch of street at its normal section before the junction
         }
+        // (#2451) no junction path ahead: the transition's own lanes, the one its branch or a closing lane asks for
+        if (!PathAhead(car)) OwnLane(car, edge, forward, count);
         if (car.Strip < 0 || edge.LaneAt(forward, car.Route.Arc, car.Strip) is not { } lane) return;
         car.LaneWanted = lane - Keep(car, edge, forward);
     }
@@ -2702,7 +2940,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             // habit picks one, as LaneFor does, so they all carry cars, #1134)
             if (planned.Item1.Path is not { } p) return planned;
             var same = options.Where(o => o.Edge.Path!.Move == p.Move && o.Edge.KeyEnd == planned.Item1.KeyEnd).OrderBy(o => o.Edge.Path!.FromOffset).ToList();
-            return same.Count > 1 ? PickLane(same, car) : planned;
+            return same.Count > 1 ? PickLane(same, car, leg) : planned;
         }
         if (options.Count == 0)
         {
@@ -2731,7 +2969,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             float sum = exits.Sum(ExitWeight), at = (float)_rng.NextDouble() * sum;
             var exit = exits[^1];
             foreach (var g in exits) { at -= ExitWeight(g); if (at <= 0) { exit = g; break; } }
-            return PickLane(exit, car);
+            return PickLane(exit, car, leg);
         }
         float Weight((LaneEdge Edge, bool) o) =>
             Mathf.Abs((int)o.Edge.Class - (int)leg.Edge.Class) <= 1 ? 4f : 1f;
@@ -3133,6 +3371,13 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// <summary>One car, or one train of several units, riding one route.</summary>
     private sealed class Vehicle
     {
+        /// <summary>(#2381, the stall log) the rule that set its target last step, the car it followed then, how long it stands, logged.</summary>
+        public string LimitBy = "";
+        /// <summary>(#2381) Off its usual line to pass a rider (m right; 0 not passing).</summary>
+        public float Passing;
+        public Vehicle? LimitOther;
+        public float StandFor;
+        public bool WhyLogged;
         public Route Route;
         public readonly float Cruise;
         /// <summary>Distance behind the head of each unit's centre.</summary>
@@ -3173,6 +3418,11 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public Vehicle? OverlapWith;
         /// <summary>The lane change under way (m right of its line; NaN none) and the metres driven since the last began (#1134).</summary>
         public float StepTarget = float.NaN, SinceStep = 1000f;
+        /// <summary>(#2299) the nearest skipped car ahead this tick, and last tick's (<see cref="SkipNote"/>).</summary>
+        public SkipNote SkipNow = SkipNote.None, SkipPrev = SkipNote.None;
+        /// <summary>(#2299) last tick: how much further its body was put down than it drove (m), and the edge it started that tick on.</summary>
+        public float LastJump;
+        public int LastFrom;
         /// <summary>How long it has stood at its line on green, and whether that was logged (#1134, the J1 diagnosis).</summary>
         public float GreenStand;
         public bool GreenStandLogged, ContactLogged;
@@ -3206,6 +3456,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public int FromId;
         /// <summary>The destination a generated car is on its way to (#971), 0 none.</summary>
         public int ToId;
+        /// <summary>Its way ahead as the debug drawing last sampled it (#2436), while Vehicle paths are on.</summary>
+        public WayDrawing? Way;
         /// <summary>A fed car's move at one approach (#854, <c>--feed-turns</c>): the path it takes there; none, as the traffic picks.</summary>
         public (LaneApproach At, SignalMoves Move)? Wants;
         /// <summary>Placed on its lane at its first step.</summary>

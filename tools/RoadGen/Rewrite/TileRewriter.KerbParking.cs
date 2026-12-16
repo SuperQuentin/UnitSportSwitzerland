@@ -20,12 +20,12 @@ public static partial class TileRewriter
     /// <summary>What kerbside parking did, for the region report.</summary>
     public sealed class KerbStats
     {
-        public int Streets, Both, Osm, Angled, Perpendicular, Pieces, Bays, Blue, White, Private, Gaps, Lines;
+        public int Streets, Both, Osm, Angled, Perpendicular, Pieces, Bays, Blue, White, Private, Gaps, Lines, Corrals;
         public double Km, StripKm;
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
             $"    kerbside parking (#2258): {Streets:N0} streets ({Km:F2} km) given strips ({Both:N0} both sides, {Osm:N0} from OSM, {Angled:N0} with 45° bays, {Perpendicular:N0} square), "
-            + $"{StripKm:F2} km of strip on {Pieces:N0} pieces cut into {Bays:N0} bays (white {White:N0}, blue {Blue:N0}, private {Private:N0}), {Gaps:N0} gaps at crosswalks and stops, {Lines:N0} lines");
+            + $"{StripKm:F2} km of strip on {Pieces:N0} pieces cut into {Bays:N0} bays (white {White:N0}, blue {Blue:N0}, private {Private:N0}; {Corrals:N0} bike corrals), {Gaps:N0} gaps at crosswalks and stops, {Lines:N0} lines");
     }
 
     /// <summary>The street with its parking strips (<see cref="KerbParkingPlanner"/>), or null where it gets none.</summary>
@@ -136,9 +136,10 @@ public static partial class TileRewriter
     /// </summary>
     private static void CutKerbBays(List<(TileId Key, RoadTransition T, RoadSegment Piece, ExplicitSection X)> pieces,
         Dictionary<TileId, List<RoadPaint>> paint, Dictionary<TileId, List<RoadPointProp>> signs, UrbanField field,
-        Dictionary<TileId, List<ParkingBay>> bays, KerbStats stats)
+        Dictionary<TileId, List<ParkingBay>> bays, KerbStats stats, CorralSites? corrals = null)
     {
         if (pieces.Count == 0) return;
+        var stops = new List<Vec2>();   // the stops' signs, which draw riders to a corral (#2374)
         // what keeps the kerb clear, in the plane: the zebras' bars and the stops' signs (crossings at a junction are beyond its pieces)
         var clear = new List<(Vec2 At, double Reach)>();
         foreach (var (key, marks) in paint)
@@ -160,7 +161,10 @@ public static partial class TileRewriter
             if (key == BlockFrame.Band) continue;
             foreach (var p in props)
                 if (p.Type is PointPropType.BusStop or PointPropType.TramStop)
+                {
                     clear.Add((new Vec2(Plane.West(key) + p.X, Plane.North(key) - p.Z), KerbStopClear));
+                    stops.Add(new Vec2(Plane.West(key) + p.X, Plane.North(key) - p.Z));
+                }
         }
 
         foreach (var (key, rt, piece, x) in pieces)
@@ -216,10 +220,14 @@ public static partial class TileRewriter
                     if (run.Count == 0) continue;
                     double runFrom = run[0] - pitch * 0.5, runTo = run[^1] + pitch * 0.5;
                     if (travel < 0) (runFrom, runTo) = (runFrom + Math.Abs(lean), runTo + Math.Abs(lean));
-                    foreach (double s0 in run)
+                    var corralAt = new List<double>();
+                    for (int bi = 0; bi < run.Count; bi++)
                     {
+                        double s0 = run[bi];
                         double s = s0 + (travel < 0 ? Math.Abs(lean) : 0) + lean * 0.5;
                         var (bx, by, bz) = PointAt(piece, s, middle);
+                        // a bike corral at a run's end (#2374): racks, no car, its own yellow marking
+                        bool corral = IsCorral(corrals, new Vec2(Plane.West(key) + bx, Plane.North(key) - bz), bi, run.Count, stops);
                         var (fx, fz) = Forward(piece, s);
                         // the way a parked car faces: with the traffic; a 45° one nose in toward its kerb; a square one into the kerb
                         double tx = fx * travel, tz = fz * travel;
@@ -231,8 +239,10 @@ public static partial class TileRewriter
                             KerbParkingPlanner.Layout.Perpendicular => (kx, kz),
                             _ => (tx, tz),
                         };
-                        Get(bays, key).Add(new ParkingBay(bx, by, bz, (float)Math.Atan2(-hx, -hz), ParkingBayKind.Car, flags, zone));
+                        Get(bays, key).Add(new ParkingBay(bx, by, bz, (float)Math.Atan2(-hx, -hz),
+                            corral ? ParkingBayKind.Bicycle : ParkingBayKind.Car, corral ? flags | ParkingBayFlags.Blocked : flags, zone));
                         stats.Bays++;
+                        if (corral) { stats.Corrals++; corralAt.Add(s0); }
                         switch (zone)
                         {
                             case ParkingZone.Blue: stats.Blue++; break;
@@ -261,6 +271,38 @@ public static partial class TileRewriter
                     {
                         double s = run[0] - pitch * 0.5 + i * pitch + (travel < 0 ? Math.Abs(lean) : 0);
                         Mark((s, laneEdge), (s + lean, kerbEdge));
+                    }
+                    // a corral's marking (SSV Art. 79 al. 4a, 5): a yellow outline inside the bay's lines and the "Fahrrad" symbol
+                    // (5.31) in its middle, along the bay's long side
+                    foreach (double s0 in corralAt)
+                    {
+                        double bayFrom = s0 - pitch * 0.5 + (travel < 0 ? Math.Abs(lean) : 0), across = kerbEdge - laneEdge;
+                        double dir = Math.Sign(across), oL = laneEdge + dir * CorralInset, oK = kerbEdge - dir * CorralInset;
+                        double LeanAt(double o) => lean * (o - laneEdge) / across;
+                        double a0 = bayFrom + CorralInset, a1 = bayFrom + pitch - CorralInset;
+                        var ring = new (double S, double O)[]
+                        {
+                            (a0 + LeanAt(oL), oL), (a1 + LeanAt(oL), oL), (a1 + LeanAt(oK), oK), (a0 + LeanAt(oK), oK), (a0 + LeanAt(oL), oL),
+                        };
+                        var v = new float[ring.Length * 3];
+                        for (int i = 0; i < ring.Length; i++)
+                        {
+                            var (px, py, pz) = PointAt(piece, ring[i].S, ring[i].O);
+                            (v[i * 3], v[i * 3 + 1], v[i * 3 + 2]) = (px, py, pz);
+                        }
+                        list.Add(new RoadPaint { Shape = PaintShape.Polyline, Type = PaintType.YellowSolid, Rgba = PaintEmitter.Yellow, Width = KerbLineWidth, Vertices = v, Indices = [] });
+                        double sm = s0 + (travel < 0 ? Math.Abs(lean) : 0) + lean * 0.5, sym = Network.BikePlanner.SymbolSize * 0.5;
+                        // a parallel bay's long side is along the kerb, a 45° or square one's across it (its depth)
+                        var (p0, p1) = layout == KerbParkingPlanner.Layout.Parallel
+                            ? (PointAt(piece, sm + sym * travel, middle), PointAt(piece, sm - sym * travel, middle))
+                            : (PointAt(piece, sm - LeanAt(middle) + LeanAt(middle - dir * sym), middle - dir * sym),
+                               PointAt(piece, sm - LeanAt(middle) + LeanAt(middle + dir * sym), middle + dir * sym));
+                        list.Add(new RoadPaint
+                        {
+                            Shape = PaintShape.Polyline, Type = PaintType.BikeSymbol, Rgba = PaintEmitter.Yellow, Width = Network.BikePlanner.SymbolSize,
+                            Vertices = [p0.X, p0.Y, p0.Z, p1.X, p1.Y, p1.Z], Indices = [],
+                        });
+                        stats.Lines += 2;
                     }
                 }
             }

@@ -39,7 +39,12 @@
 - **Measured** (`--balconycheck --chunks <dir>`, `BalconyCheck`: the High mesh of real tiles with and without, and the
   pieces by kind): nine tiles of Geneva, Lausanne and Valais villages +32 % triangles (Geneva's old town +15-37 %,
   Lausanne's 1960s blocks +28-43 %, a Valais village +25-30 %), build time +14 %. The full mesh stops at the box
-  proxies' distance, so far tiles carry none. `--no-balconies` (`BuildingMeshBuilder.StreetDressOff`) builds without
+  proxies' distance, so far tiles carry none: until #2283 such a tile still built its full High mesh (overhangs,
+  balconies) and threw it away for its boxes; now it builds the boxes alone (`ChunkManager.StartBuild`, `farBoxes`).
+- **Where the time goes** (`--balconycheck --profile`, `Prof` stopwatch sums and a hash of the mesh): on the nine tiles a
+  High build spends about 120 ms a tile planning overhangs (`RoofOverhangs.Plan`, a third of it the neighbour-roof probes),
+  60 ms building `RoofCover` and 50 ms on balconies (plan and append). #2283 packed the planner's vertex keys into longs
+  and reused its dictionaries a thread (insertion order kept: the same mesh hash). `--no-balconies` (`BuildingMeshBuilder.StreetDressOff`) builds without
   balconies and regional looks, for before/after shots and frame times from one build.
 - **Interiors**: a balcony stands in front of the facade only; door portals and the interiors' own windows are
   untouched (they see it as part of the building mesh). **Not walkable and not collided** (decided in #2255): collision

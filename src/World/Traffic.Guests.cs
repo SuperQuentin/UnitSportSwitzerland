@@ -129,7 +129,7 @@ public partial class Traffic
         foreach (var o in obstacles) if (MathX.FlatLength(o.Pos - g.Position) > 3f) _guestObstacles.Add(o);
         int runs = RedRuns, turns = RedTurns;
         bool wasHeld = g.Held.Length > 0, wasStopped = car.TurnStopped;
-        g.Limit = JunctionRules(car, dt, _guestObstacles, out _);
+        g.Limit = JunctionRules(car, dt, _guestObstacles, out _, out _);
         // a full stop at a stop line (HTA s. 136(1)(a)) lifts the limit in the same step when nobody else is there: count it as a wait
         if (!wasStopped && car.TurnStopped) { g.TurnStops++; g.StoppedAt = car.ToLine; }
         g.ToLine = car.ToLine;

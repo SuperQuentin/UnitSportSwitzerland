@@ -68,10 +68,19 @@ public static class VenueFront
         return list;
     }
 
-    /// <summary>The glass's tint: the venue's palette, a shop's pale (#1292).</summary>
+    /// <summary>
+    /// Whether shops are open at a local hour (#2307): 07:30 to 19:00, Swiss opening hours. After it a shop's glass goes dim
+    /// at night, a few keeping a lit display; dining venues and clubs (the tint's alpha 1) stay lit (<c>world_shops_open</c>).
+    /// </summary>
+    public static bool ShopsOpenAt(double localHour) => localHour >= 7.5 && localHour < 19.0;
+
+    /// <summary>
+    /// The glass's tint: the venue's palette, a shop's pale (#1292). Alpha: 1 for a dining venue or a club, lit all evening;
+    /// 0 for a shop, lit only while shops are open (#2307).
+    /// </summary>
     public static Color Tint(DoorSpot d)
     {
-        if (d.Venue <= 0) return d.Front == ShopFrontKind.Vacant ? new Color(0.55f, 0.55f, 0.58f) : new Color(1.0f, 0.98f, 0.92f);
+        if (d.Venue <= 0) return d.Front == ShopFrontKind.Vacant ? new Color(0.55f, 0.55f, 0.58f, 0f) : new Color(1.0f, 0.98f, 0.92f, 0f);
         return InteriorGenerator.DiningRoomOf(Venues.At(d.Venue - 1)) switch
         {
             RoomType.Gaststube => new Color(1.0f, 0.78f, 0.52f),

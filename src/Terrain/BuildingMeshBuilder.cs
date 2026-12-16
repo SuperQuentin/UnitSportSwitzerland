@@ -26,7 +26,7 @@ public static partial class BuildingMeshBuilder
 
     /// <summary>
     /// UV2.y flags read by <c>ps1_building.gdshader</c>: 0 plain, <see cref="SignFlag"/> a garage
-    /// sign's light face (lit at night), <see cref="GarageWallFlag"/> a garage wall, whose UV is
+    /// sign's light face (lit at night; no mesh sets it since #2422, the shader still reads it), <see cref="GarageWallFlag"/> a garage wall, whose UV is
     /// (metres along, metres above the base) and UV2.x the eave height the painted stripe runs under,
     /// <see cref="BlankWallFlag"/> a wall run too short for a window (bands and plinth only, #742).
     /// </summary>
@@ -162,24 +162,10 @@ public static partial class BuildingMeshBuilder
                 Quad(P(-hw, mid, 0.03f), P(hw, mid, 0.03f), P(hw, y1, 0.03f), P(-hw, y1, 0.03f), metal);
                 Quad(P(-hw, y0, 0.03f), P(hw, y0, 0.03f), P(hw, mid, 0.03f), P(-hw, mid, 0.03f), metal * 0.8f);
             }
-            // The sign: a workshop-blue board with a light face the shader lights at night. Only
-            // over the MAIN door — a works has one name over its entrance, not one over every
-            // loading bay (#528). A row of four lit shop signs along a warehouse wall read as a
-            // parade of garages.
-            if (d.Slot == 0)
-            {
-                Box(-hw - 0.35f, hw + 0.35f, h + 0.2f, h + 0.85f, 0, 0.12f, new Color(0.16f, 0.30f, 0.58f).SrgbToLinear());
-                int start = f.Count;
-                Quad(P(-hw - 0.22f, h + 0.3f, 0.13f), P(hw + 0.22f, h + 0.3f, 0.13f),
-                    P(hw + 0.22f, h + 0.75f, 0.13f), P(-hw - 0.22f, h + 0.75f, 0.13f), Colors.White);
-                for (int i = start; i < f.Count; i++) f[i] = SignFlag;
-            }
-            else
-            {
-                // a bay gets a painted lintel band instead, which is what numbers them in a real yard
-                Box(-hw - 0.2f, hw + 0.2f, h + 0.12f, h + 0.42f, 0, 0.1f,
-                    new Color(0.80f, 0.68f, 0.16f).SrgbToLinear());
-            }
+            // A painted lintel band, over the main door as over every bay: what numbers them in a real yard.
+            // No board: a board with no word on it read as a shop's blank sign (#2422). A shop's or a bank's
+            // name goes up on its own plate (Interiors.BankSigns), a venue's on its signs.
+            Box(-hw - 0.2f, hw + 0.2f, h + 0.12f, h + 0.42f, 0, 0.1f, new Color(0.80f, 0.68f, 0.16f).SrgbToLinear());
             // flush with the ground, or a car would hit a kerb
             Box(-hw - 0.2f, hw + 0.2f, -0.3f, 0.01f, 0, 0.45f, step);
             // a garage door of a block of flats reaches the road in front of it (#558)
@@ -484,6 +470,14 @@ public static partial class BuildingMeshBuilder
                 look = RegionalLooks.Of(place, b, roofSpans.Count > 0, seed);
                 balconyLook = RegionalLooks.BalconyLook(place, look, b, roofSpans.Count > 0);
             }
+            // a farm building's look (#2283) is drawn on a facade in metres, like a garage's: Storeys gives a barn none
+            if (look is RegionalLook.Granary or RegionalLook.Barn or RegionalLook.Rustico && storey <= 0f)
+            {
+                storey = 1f;
+                storeyCount = Math.Max(1, (int)(b.MaxY - b.MinY));
+                uv2 = new Vector2(storeyCount, 0f);
+                WallRuns(b, spireFrom, runs);
+            }
             if (look != RegionalLook.None)
             {
                 wall = ApplyAge(RegionalLooks.Wall(look, seed), b.YearBuilt).SrgbToLinear();
@@ -496,8 +490,13 @@ public static partial class BuildingMeshBuilder
             // brand's box keep their own outline.
             if (overhangs != null && roofSpans.Count > 0 && !castle && part != BuildingPart.Tower && type != BuildingType.Ikea)
             {
+                long p0 = Prof.Now;
                 cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i]);
-                AppendOverhangs(RoofOverhangs.Plan(b, bi, RegionalLooks.Reach(look) ?? RoofOverhangs.For(kind), cover), roofSpans, roof, wall, kind, overhangs);
+                long p1 = Prof.Now;
+                var strips = RoofOverhangs.Plan(b, bi, RegionalLooks.Reach(look) ?? RoofOverhangs.For(kind), cover);
+                long p2 = Prof.Now;
+                AppendOverhangs(strips, roofSpans, roof, wall, kind, overhangs);
+                Prof.Add(ref Prof.Cover, p0, p1); Prof.Add(ref Prof.Overhangs, p1, p2); Prof.Add(ref Prof.OverhangAppend, p2, Prof.Now);
             }
             // High: balconies, French rails and flower boxes by the building's era and look (#2255)
             if (overhangs != null && !StreetDressOff && storey > 0f && storeyCount >= 2 && !castle && part == BuildingPart.None
@@ -506,10 +505,17 @@ public static partial class BuildingMeshBuilder
                 var balconies = Balconies.StyleOf(b, balconyLook, roofSpans.Count > 0, seed, storeyCount);
                 if (balconies.Kind != Balconies.BalconyKind.None)
                 {
+                    long p0 = Prof.Now;
                     cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i]);
-                    AppendBalconies(PlanBalconies(b, bi, balconies, storey, storeyCount, runs, cover, doors), balconies, seed, overhangs);
+                    long p1 = Prof.Now;
+                    var planned = PlanBalconies(b, bi, balconies, storey, storeyCount, runs, cover, doors);
+                    long p2 = Prof.Now;
+                    AppendBalconies(planned, balconies, seed, overhangs);
+                    Prof.Add(ref Prof.Cover, p0, p1); Prof.Add(ref Prof.BalconyPlan, p1, p2); Prof.Add(ref Prof.BalconyAppend, p2, Prof.Now);
                 }
             }
+            // High: a Valais granary's posts and stone slabs under its log box (#2283)
+            if (overhangs != null && look == RegionalLook.Granary) AppendGranary(b, overhangs);
             // the flat roof's extent in the axis frame (along, across); most large flat roofs
             // have panels, a church never
             var across = new Vector3(-axis.Z, 0f, axis.X);

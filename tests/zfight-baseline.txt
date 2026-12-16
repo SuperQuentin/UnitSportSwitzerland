@@ -14,7 +14,7 @@
 96.1	Aircraft / UFO, flying (legs up, beam on, shortened)
 382.9	Aura / Move - Arms crossed
 96.1	Aura / Move - Cut the rope
-115.3	Aura / Move - Dab
+115.2	Aura / Move - Dab
 96.1	Aura / Move - Floss
 382.9	Aura / Move - Griddy
 381.4	Aura / Move - Lasso
@@ -31,7 +31,6 @@
 382.8	Aura / Stance - Planning
 2.8	Aura / Stance - Victory
 112	Battle royale / Military
-2088	Battle royale / Postauto stop
 5568.2	Battle royale / Prefab - army checkpoint
 9200.4	Battle royale / Prefab - avalanche barrier
 1708.2	Battle royale / Prefab - lookout tower
@@ -313,6 +312,12 @@
 18.1	Birds / Woodlark
 124.8	Birds / Yellow-legged Gull
 20.6	Birds / Yellowhammer
+56.3	Birthday / Cake, slices left - 1 left
+126.6	Birthday / Cake, slices left - 3 left
+196.8	Birthday / Cake, slices left - 5 left
+264.6	Birthday / Cake, slices left - 7 left
+281	Birthday / Cake, slices left - 8 left
+496	Birthday / Gift
 193.7	Boats / Jetski
 178	Boats / Jetski (parked)
 522.1	Boats / Paddle steamer
@@ -366,6 +371,8 @@
 857.6	Cars / GC8 rally saloon (parked)
 174.1	Cars / JZA80 Supra
 80.9	Cars / JZA80 Supra (parked)
+736.8	Cars / Lunar terrain vehicle
+637.7	Cars / Lunar terrain vehicle (parked)
 78.5	Cars / NA1 NSX
 996.5	Cars / NA1 NSX (parked)
 17	Cars / NA6CE Roadster
@@ -374,6 +381,8 @@
 17	Cars / NB8C Roadster (parked)
 75	Cars / PS13 Sileighty
 75	Cars / PS13 Sileighty (parked)
+8104.9	Cars / Pressurised rover
+8013.4	Cars / Pressurised rover (parked)
 168.4	Cars / RPS13 180SX
 75	Cars / RPS13 180SX (parked)
 797.2	Cars / Rental kart
@@ -509,7 +518,7 @@
 2.8	Concert / Stage - SideEast: Kai Duval (Pop, screens Sides)
 5.6	Concert / Stage - SideWest: The Electric Glaciers (Ballad, screens Sides)
 321.1	Concert / Stage - Thrust: Lunar Comets (Ballad, screens CenterAndSides)
-252.1	Concert / Stage - jazz: Victor Baumann Trio (Jazz)
+249.3	Concert / Stage - jazz: Victor Baumann Trio (Jazz)
 7.8	Crafting / Ashes
 96.1	Emotes / Air drums
 391.5	Emotes / Air guitar
@@ -533,11 +542,11 @@
 2.8	Emotes / Skank
 33.1	Emotes / Sprinkler
 96.1	Emotes / Swim
-117.7	Emotes / Toprock
+117.6	Emotes / Toprock
 96.1	Emotes / Twerk
 2.8	Emotes / Wave
 381.4	Emotes / YMCA
-65.0	Festivals / Böögg embers
+61	Festivals / Böögg embers
 219.3	Festivals / Désalpe - Dressed cow: straw hat
 52.6	Festivals / Désalpe - Dressed cow: wreath
 382.9	Fights / Move - Finisher
@@ -565,8 +574,15 @@
 2.8	Figures / Hair - SideSwept
 115.4	Figures / Hair - Spiky
 115.4	Figures / Hair - Twintails
+3.9	Figures / Hat - BalloonHat
+322.1	Figures / Hat - BirthdayCrown
+2.8	Figures / Hat - CakeHat
+89.2	Figures / Hat - CandleHat
+80.3	Figures / Hat - PartyHat
+195.7	Figures / Hat - PropellerCap
 2.8	Figures / Hat - ReindeerAntlers
 37.7	Figures / Hat - SantaHat
+11	Figures / Hat - SpaceHelmet
 69	Figures / Hat - WitchHat
 2.8	Figures / Helmet
 2.8	Figures / Holding - Hold
@@ -581,6 +597,7 @@
 403.5	Figures / Pose - ClimbLeft
 382.9	Figures / Pose - Cycling
 96.1	Figures / Pose - Falling
+403.1	Figures / Pose - Flying
 96.1	Figures / Pose - Hanging
 2.8	Figures / Pose - Spread
 2.8	Figures / Pose - Standing
@@ -611,6 +628,7 @@
 303.6	Figures / Snow poses - Ski - stance
 31.6	Figures / Swim - Crawl
 96.1	Figures / Swim - Under
+70.5	Furniture / AirHockey
 90.4	Furniture / Amplifier
 4000	Furniture / Armchair
 2047.9	Furniture / Banner
@@ -625,21 +643,23 @@
 2.8	Furniture / BoxOffice
 7100	Furniture / CarLift
 72	Furniture / ChurchRadio
+1308	Furniture / ClawMachine
 99.5	Furniture / CoffeeTable
 4050	Furniture / Compressor
 115.4	Furniture / ConcessionStand
 400	Furniture / Conveyor
 18000	Furniture / Counter
 5000	Furniture / Dais
+1595.9	Furniture / DartBoard
 100	Furniture / Desk
 17280	Furniture / DeskCounter
 57	Furniture / DjBooth
 3185.2	Furniture / DrumKit
 20	Furniture / Dryer
-427.2	Furniture / Forklift
 1909.6	Furniture / FrontPew
 360	Furniture / GuitarStand
 3421.7	Furniture / GunLocker
+1916.7	Furniture / HangarBench
 24	Furniture / IroningBoard
 99	Furniture / JerryCan
 469.1	Furniture / KebabCounter
@@ -666,6 +686,7 @@
 7460	Furniture / Sofa
 4625.8	Furniture / StorageCage
 1936	Furniture / Stove
+400	Furniture / SuitRack
 100	Furniture / Table
 28800	Furniture / TellerDesk
 6949.2	Furniture / ToolChest
@@ -677,18 +698,18 @@
 20	Furniture / WashingMachine
 144	Furniture / WaterTank
 100	Furniture / Workbench
-6279.7	Interiors / Arcade
-6164.3	Interiors / Bowling centre - Bowl bar
+6095.4	Interiors / Arcade
+6643.1	Interiors / Bowling centre - Bowl bar
 12989.1	Interiors / Bowling centre - Two levels
 5357.4	Interiors / Cinema - Small
 7718.5	Interiors / Cinema - Town
-8447.8	Interiors / Dining - Bar
-9241.1	Interiors / Dining - Café
-8447.8	Interiors / Dining - Club
-9241.1	Interiors / Dining - Gaststube
-9241.1	Interiors / Dining - Kebab
-8823.8	Interiors / Dining - Pizzeria
-8830.2	Interiors / Dining - Pub
+8011.1	Interiors / Dining - Bar
+8342.4	Interiors / Dining - Café
+8011.1	Interiors / Dining - Club
+8484.6	Interiors / Dining - Gaststube
+8341.3	Interiors / Dining - Kebab
+8341.9	Interiors / Dining - Pizzeria
+8067.2	Interiors / Dining - Pub
 2900.4	Interiors / Public toilets - Gendered
 1835.4	Interiors / Public toilets - Pair
 2079.5	Interiors / Public toilets - Shared
@@ -699,6 +720,7 @@
 3	Items / AlpineGloves
 2.6	Items / AlpineSocks
 5.9	Items / Appenzeller
+4.7	Items / ArcadeCoin
 2.3	Items / ArcticChar
 3	Items / ArmyTee
 5.5	Items / Backpack
@@ -716,6 +738,7 @@
 6.9	Items / BeltPouch
 3.1	Items / BergfuehrerCap
 8.5	Items / Biberli
+496	Items / BirthdayGift
 3.1	Items / BlackBeanie
 3	Items / BlackMarcel
 3.7	Items / BlackShorts
@@ -853,6 +876,7 @@
 7.5	Items / PostalSkirt
 10.9	Items / Postcard
 3.9	Items / Potato
+9.8	Items / PrizeTicket
 2.9	Items / Pumpkin
 3.1	Items / Raclette
 5.9	Items / RacletteCheese
@@ -899,6 +923,7 @@
 5.9	Items / SugarBeetSeed
 5.9	Items / SunflowerSeed
 3.9	Items / SunflowerSeeds
+3.1	Items / SweetsBag
 6.2	Items / SwissArmyKnife
 152	Items / Sword
 7.5	Items / TartanSkirt
@@ -929,6 +954,55 @@
 3.1	Items / Zipfelmuetze
 9.4	Items / ZuercherTirggel
 2.3	Items / ZugerKirschtorte
+1.1	Items / Zwiebelzopf
+877	Moon / Flag (China)
+3021.1	Moon / Flag (Esa)
+501.1	Moon / Flag (India)
+5971.7	Moon / Flag (Japan)
+3466.1	Moon / Flag (Switzerland)
+5843	Moon / Flag (Us)
+522	Moon / Flag (Ussr)
+5858.7	Moon / FlagFallen
+5843	Moon / FlagUs
+160	Moon / LunaRampStage
+31510.7	Moon / RocketWreck
+450.4	Moon colony / Biodome (Cold War, overgrown)
+21200	Moon colony / Can (Abandoned)
+21200	Moon colony / Can (Artemis)
+21200	Moon colony / Can (ColdWar)
+21200	Moon colony / Can (Ilrs)
+21200	Moon colony / Can (MoonVillage)
+29495.7	Moon colony / Can, side door (Artemis)
+89037.6	Moon colony / Hangar (Artemis)
+316550	Moon colony / Hub (Artemis)
+15488.1	Moon colony / Landing pad
+12100	Moon colony / Moondust dome
+302291.8	Moon colony / Stack (Moon Village)
+10964.4	Moon colony / Stair tower (12 m)
+3036	Moon colony / Terminal
+3036	Moon colony / Terminal (Cold War)
+328.1	Moon industry / Crew lander
+1800	Moon industry / Lattice mast
+33.1	Moon industry / Mass driver (120 m)
+2047.9	Moon industry / Ore bins
+21471	Moon rooms / Can: Airlock
+22095.6	Moon rooms / Can: Galley
+22095.6	Moon rooms / Can: Gym
+21912.2	Moon rooms / Can: Lab
+21925	Moon rooms / Can: Medbay
+22003.9	Moon rooms / Can: Quarters
+21471	Moon rooms / Can: Storage
+22023.8	Moon rooms / Can: Workshop
+29522.6	Moon rooms / Can: lab, side door
+29614.2	Moon rooms / Can: quarters, side door
+42665	Moon rooms / Dome: greenhouse
+42665	Moon rooms / Dome: storage
+290073.4	Moon rooms / Hangar: garage
+322654	Moon rooms / Hub: control
+303283	Moon rooms / Stack: quarters
+1856.7	Moon rooms / Tube
+637.7	Moon rovers / Lunar terrain vehicle
+8013.4	Moon rovers / Pressurised rover
 1.5	Motorbikes / Honda CB500 (1994-03)
 1.5	Motorbikes / Honda CB500 Hornet (2024-26)
 1.5	Motorbikes / Honda CB500F (2013-15)
@@ -1084,6 +1158,32 @@
 199.6	People / Errand givers - Senn
 39.4	People / Errand givers - ShipMaster
 467.9	People / Errand givers - StationMaster
+3953.5	Railway / Board CatenaryEnd
+4610	Railway / Board CatenaryOff
+3841.5	Railway / Board CatenaryOn
+4698	Railway / Board PantographDown
+3593.5	Railway / Board PantographUp
+10354.7	Railway / Board SpeedAnnounce
+13418.1	Railway / Board SpeedEnd
+10354.7	Railway / Board SpeedExecute
+484.5	Railway / Buffer stop
+654.2	Railway / Buffer stop metre gauge
+34950.2	Railway / Diamond crossing
+31957.7	Railway / Double slip
+4054.6	Railway / Kilometre post
+1536123	Railway / Platform P55
+246	Railway / Signal CombinedL Clear
+96	Railway / Signal CombinedN Speed60
+96	Railway / Signal CombinedN Stop
+96	Railway / Signal DistantL Warning
+96	Railway / Signal MainL Speed40
+96	Railway / Signal MainL Speed90
+96	Railway / Signal MainL Stop
+11291.3	Railway / Station clock
+12610.6	Railway / Turnout R190 metre gauge
+14715.8	Railway / Turnout R300 left
+12280.4	Railway / Turnout R300 right
+12280.4	Railway / Turnout thrown
 336.1	Rides / Airstairs
 64	Rides / Airstairs (parked)
 294.4	Rides / Compact roller
@@ -1130,122 +1230,140 @@
 23.9	Schwingen / Throw - Hüfter
 403.1	Schwingen / Throw - Wyberhaken
 382.9	Schwingen / Throw - Übersprung
-575.9	Sword poses / Charged set0 f0
-563.8	Sword poses / Charged set0 f1
-555.1	Sword poses / Charged set0 f2
-555.1	Sword poses / Charged set0 f3
-555.1	Sword poses / Charged set0 f4
-574.9	Sword poses / Charged set0 f5
+186.8	Sword poses / Charged set0 f0
+154.8	Sword poses / Charged set0 f1
+154.8	Sword poses / Charged set0 f2
+154.8	Sword poses / Charged set0 f3
+180.5	Sword poses / Charged set0 f4
+186.9	Sword poses / Charged set0 f5
 96.1	Sword poses / Charging
-546.6	Sword poses / Dodge v0 f0
-546.7	Sword poses / Dodge v0 f1
-545.8	Sword poses / Dodge v0 f2
-541.3	Sword poses / Dodge v0 f3
-541.3	Sword poses / Dodge v0 f4
-551.3	Sword poses / Dodge v0 f5
-546.6	Sword poses / Dodge v1 f0
-534.9	Sword poses / Dodge v1 f1
-546.7	Sword poses / Dodge v1 f2
-536.7	Sword poses / Dodge v1 f3
-535.9	Sword poses / Dodge v1 f4
-534.9	Sword poses / Dodge v1 f5
-546.6	Sword poses / Dodge v2 f0
-543.9	Sword poses / Dodge v2 f1
-534.9	Sword poses / Dodge v2 f2
-535.9	Sword poses / Dodge v2 f3
-534.9	Sword poses / Dodge v2 f4
-534.9	Sword poses / Dodge v2 f5
-546.6	Sword poses / Dodge v3 f0
-546.6	Sword poses / Dodge v3 f1
-543.4	Sword poses / Dodge v3 f2
-534.9	Sword poses / Dodge v3 f3
-534.8	Sword poses / Dodge v3 f4
-546.7	Sword poses / Dodge v3 f5
-192.3	Sword poses / Grip - one-handed
+186.8	Sword poses / Dodge v0 f0
+185.9	Sword poses / Dodge v0 f1
+185.2	Sword poses / Dodge v0 f2
+185.8	Sword poses / Dodge v0 f3
+186.6	Sword poses / Dodge v0 f4
+188	Sword poses / Dodge v0 f5
+186.8	Sword poses / Dodge v1 f0
+154.8	Sword poses / Dodge v1 f1
+158.1	Sword poses / Dodge v1 f2
+159.5	Sword poses / Dodge v1 f3
+154.8	Sword poses / Dodge v1 f4
+154.8	Sword poses / Dodge v1 f5
+186.8	Sword poses / Dodge v2 f0
+182.3	Sword poses / Dodge v2 f1
+182.4	Sword poses / Dodge v2 f2
+182.2	Sword poses / Dodge v2 f3
+180.6	Sword poses / Dodge v2 f4
+178.3	Sword poses / Dodge v2 f5
+186.8	Sword poses / Dodge v3 f0
+183.4	Sword poses / Dodge v3 f1
+185.2	Sword poses / Dodge v3 f2
+186.3	Sword poses / Dodge v3 f3
+185.8	Sword poses / Dodge v3 f4
+184.5	Sword poses / Dodge v3 f5
+186.8	Sword poses / Grip - one-handed
 188.5	Sword poses / Grip - two-handed
-152	Sword poses / Plunge set0 f0
-152	Sword poses / Plunge set0 f1
-156.7	Sword poses / Plunge set0 f2
-152	Sword poses / Plunge set0 f3
-152	Sword poses / Plunge set0 f4
-162.2	Sword poses / Plunge set0 f5
-189.5	Sword poses / Slash1 set0 f0
-179.7	Sword poses / Slash1 set0 f1
-178.9	Sword poses / Slash1 set0 f2
-177.7	Sword poses / Slash1 set0 f3
-152	Sword poses / Slash1 set0 f4
-152	Sword poses / Slash1 set0 f5
-189.5	Sword poses / Slash1 set1 f0
-152	Sword poses / Slash1 set1 f1
-176.5	Sword poses / Slash1 set1 f2
-181.8	Sword poses / Slash1 set1 f3
-183.5	Sword poses / Slash1 set1 f4
-152	Sword poses / Slash1 set1 f5
-544.4	Sword poses / Slash2 set0 f0
-534.8	Sword poses / Slash2 set0 f1
-544.9	Sword poses / Slash2 set0 f2
-543.2	Sword poses / Slash2 set0 f3
-537	Sword poses / Slash2 set0 f4
-539.2	Sword poses / Slash2 set0 f5
-544.4	Sword poses / Slash2 set1 f0
-534.9	Sword poses / Slash2 set1 f1
-544.9	Sword poses / Slash2 set1 f2
-541.9	Sword poses / Slash2 set1 f3
-541.6	Sword poses / Slash2 set1 f4
-538.8	Sword poses / Slash2 set1 f5
-192.1	Sword poses / Slash3 set0 f0
-179.5	Sword poses / Slash3 set0 f1
-152	Sword poses / Slash3 set0 f2
-184.4	Sword poses / Slash3 set0 f3
-152	Sword poses / Slash3 set0 f4
-184.1	Sword poses / Slash3 set0 f5
-192.1	Sword poses / Slash3 set1 f0
-185.4	Sword poses / Slash3 set1 f1
-181	Sword poses / Slash3 set1 f2
-181.2	Sword poses / Slash3 set1 f3
-182.6	Sword poses / Slash3 set1 f4
-184	Sword poses / Slash3 set1 f5
-192.3	Sword poses / Slash4 set0 f0
+154.8	Sword poses / Plunge set0 f0
+154.8	Sword poses / Plunge set0 f1
+161.4	Sword poses / Plunge set0 f2
+154.8	Sword poses / Plunge set0 f3
+154.8	Sword poses / Plunge set0 f4
+154.8	Sword poses / Plunge set0 f5
+186.8	Sword poses / Slash1 set0 f0
+182.5	Sword poses / Slash1 set0 f1
+181.6	Sword poses / Slash1 set0 f2
+180.5	Sword poses / Slash1 set0 f3
+154.8	Sword poses / Slash1 set0 f4
+154.8	Sword poses / Slash1 set0 f5
+186.8	Sword poses / Slash1 set1 f0
+154.8	Sword poses / Slash1 set1 f1
+179.3	Sword poses / Slash1 set1 f2
+184.8	Sword poses / Slash1 set1 f3
+184.4	Sword poses / Slash1 set1 f4
+154.8	Sword poses / Slash1 set1 f5
+186.8	Sword poses / Slash2 set0 f0
+154.8	Sword poses / Slash2 set0 f1
+154.8	Sword poses / Slash2 set0 f2
+159.8	Sword poses / Slash2 set0 f3
+154.8	Sword poses / Slash2 set0 f4
+182.3	Sword poses / Slash2 set0 f5
+186.8	Sword poses / Slash2 set1 f0
+180.8	Sword poses / Slash2 set1 f1
+154.8	Sword poses / Slash2 set1 f2
+190.3	Sword poses / Slash2 set1 f3
+187.3	Sword poses / Slash2 set1 f4
+183.9	Sword poses / Slash2 set1 f5
+186.8	Sword poses / Slash3 set0 f0
+183.5	Sword poses / Slash3 set0 f1
+154.8	Sword poses / Slash3 set0 f2
+186.3	Sword poses / Slash3 set0 f3
+154.8	Sword poses / Slash3 set0 f4
+187	Sword poses / Slash3 set0 f5
+186.8	Sword poses / Slash3 set1 f0
+186.8	Sword poses / Slash3 set1 f1
+183.7	Sword poses / Slash3 set1 f2
+184	Sword poses / Slash3 set1 f3
+185.4	Sword poses / Slash3 set1 f4
+186.8	Sword poses / Slash3 set1 f5
+186.8	Sword poses / Slash4 set0 f0
 154.8	Sword poses / Slash4 set0 f1
-187.2	Sword poses / Slash4 set0 f2
-185.1	Sword poses / Slash4 set0 f3
-188	Sword poses / Slash4 set0 f4
-190.3	Sword poses / Slash4 set0 f5
-192.3	Sword poses / Slash4 set1 f0
+184.6	Sword poses / Slash4 set0 f2
+182.5	Sword poses / Slash4 set0 f3
+186.4	Sword poses / Slash4 set0 f4
+182.5	Sword poses / Slash4 set0 f5
+186.8	Sword poses / Slash4 set1 f0
 154.8	Sword poses / Slash4 set1 f1
-186.6	Sword poses / Slash4 set1 f2
-189.8	Sword poses / Slash4 set1 f3
-156.3	Sword poses / Slash4 set1 f4
-194.3	Sword poses / Slash4 set1 f5
-259.9	Sword poses / Slash5 set0 f0
-257.2	Sword poses / Slash5 set0 f1
-253	Sword poses / Slash5 set0 f2
-248.1	Sword poses / Slash5 set0 f3
-254	Sword poses / Slash5 set0 f4
-248.1	Sword poses / Slash5 set0 f5
-259.9	Sword poses / Slash5 set1 f0
-248.1	Sword poses / Slash5 set1 f1
-248.1	Sword poses / Slash5 set1 f2
-251.4	Sword poses / Slash5 set1 f3
-248.1	Sword poses / Slash5 set1 f4
-248.1	Sword poses / Slash5 set1 f5
+183.9	Sword poses / Slash4 set1 f2
+187.2	Sword poses / Slash4 set1 f3
+154.8	Sword poses / Slash4 set1 f4
+184.8	Sword poses / Slash4 set1 f5
+186.8	Sword poses / Slash5 set0 f0
+186.8	Sword poses / Slash5 set0 f1
+174.3	Sword poses / Slash5 set0 f2
+154.8	Sword poses / Slash5 set0 f3
+159.6	Sword poses / Slash5 set0 f4
+154.8	Sword poses / Slash5 set0 f5
+186.8	Sword poses / Slash5 set1 f0
+154.8	Sword poses / Slash5 set1 f1
+179.6	Sword poses / Slash5 set1 f2
+183.3	Sword poses / Slash5 set1 f3
+154.8	Sword poses / Slash5 set1 f4
+154.8	Sword poses / Slash5 set1 f5
+138.6	Terrain / Bridge - Ramp bridge, curved
 295728	Terrain / Building site - a site office with its gallery, one stack (#827)
 591455.4	Terrain / Building site - a site office with its gallery, two stacks (#827)
-157213.4	Terrain / Building site - foundations, a block of four floors
-153750.4	Terrain / Building site - foundations, a house
-152483.6	Terrain / Building site - shell, a block of four floors
+157232	Terrain / Building site - foundations, a block of four floors
+153967.7	Terrain / Building site - foundations, a house
+152500	Terrain / Building site - shell, a block of four floors
 709075.2	Terrain / Building site - topped out, a house
 1957418	Terrain / Building site - topped out, a six-floor block
 91640	Terrain / Garage door - Sidewalk
 573652.1	Terrain / Garage ramp
 7741.9	Terrain / Landing - Jetty
 22402.7	Terrain / Landing - Pier
+2666.2	Terrain / Motorway tunnel - SOS niche
+511.2	Terrain / Motorway tunnel - cut-and-cover box
+279.9	Terrain / Motorway tunnel - emergency exit
+279.9	Terrain / Motorway tunnel - exit-distance signs
+279.9	Terrain / Motorway tunnel - jet fans
+1103.9	Terrain / Motorway tunnel - lane-signal gantry
+3639.3	Terrain / Motorway tunnel - tube, entrance zone
+10639.5	Terrain / Ontario building - 1970s ranch bungalow
+10639.5	Terrain / Ontario building - House since 1990
+17500	Terrain / Ontario building - Old North brick house
+17983.9	Terrain / Ontario building - Red-brick gable-front
+17983.9	Terrain / Ontario building - Worker cottage, buff brick
+17983.9	Terrain / Ontario building - Worker cottage, siding
+56	Terrain / Overhead line - Trolleybus frog and crossing
 6072	Terrain / Road prop - CartShelter
 4475	Terrain / Road prop - MainRoadSign
+94.6	Terrain / Road prop - Ontario sign OneWayLeft
+94.6	Terrain / Road prop - Ontario sign OneWayRight
+795.6	Terrain / Road prop - Ontario sign Stop
+795.6	Terrain / Road prop - Ontario sign StopAllWay
 483.8	Terrain / Road prop - ParkingSign
 344	Terrain / Road prop - TicketBarrier 0
 520	Terrain / Road prop - TicketKiosk
-3963.5	Terrain / Road prop - TramStop
 1872	Terrain / Road prop - YieldSign
 6688.5	Terrain / Traffic light - Basel-Landschaft
 6688.5	Terrain / Traffic light - Bern
@@ -1263,11 +1381,16 @@
 26966.2	Terrain / Traffic light - Gantry, lane signs
 29391.3	Terrain / Traffic light - Gantry, three signs
 6688.5	Terrain / Traffic light - Geneva
-144437.8	Terrain / Traffic light - Mast arm
+17617.3	Terrain / Traffic light - Ontario heads, 2: green ball + green arrow
+17617.3	Terrain / Traffic light - Ontario heads, 3: red ball + amber arrow
+17617.3	Terrain / Traffic light - Ontario heads, 4: green ball, arrow off
+17617.3	Terrain / Traffic light - Ontario heads, 5: red ball + green arrow
+41380.7	Terrain / Traffic light - Ontario heads, BRT: own left head, transit pair
+337.7	Terrain / Traffic light - Ontario, corner pole
+17617.2	Terrain / Traffic light - Ontario, mast arm
+15095	Terrain / Traffic light - Ontario, permissive left
 6926	Terrain / Traffic light - Permissive left, arrow
 2218.2	Terrain / Traffic light - Permissive left, ball
-146154.4	Terrain / Traffic light - Permissive left, uncombined arrow
-219558.9	Terrain / Traffic light - Portal
 29391.3	Terrain / Traffic light - Span wire
 9202.7	Terrain / Traffic light - Tram
 6804.8	Terrain / Traffic light - Tram, Romandy
@@ -1276,7 +1399,35 @@
 3702.7	Terrain / Traffic light - Two-stage island
 3702.7	Terrain / Traffic light - Two-stage island, Geneva
 6688.5	Terrain / Traffic light - Vaud
+37.5	Traffic / Bus, Blue
+37.5	Traffic / Bus, Green
+37.5	Traffic / Bus, Red and white
+37.5	Traffic / Bus, Yellow
+37.5	Traffic / Bus, signs: 8 Grand-Saconnex, Palexpo
+37.5	Traffic / Bus, signs: 8 Veyrier, douane
+1694.5	Traffic / Street children
+5992.5	Traffic / Street people
+4321	Traffic / Street people, more
 42281.1	Trailer / Drognens dormitory
+376587	Trains / EW IV Bt control car
+335598	Trains / EW IV coach
+1230.3	Trains / Eanos open wagon
+629824	Trains / Metre gauge (MGB style)
+223277.4	Trains / Metre-gauge end car
+203949.6	Trains / Metre-gauge middle car
+25.1	Trains / RABe 523 cab dials, 118 km/h under 110, braking
+338735	Trains / RABe 523 end car
+336817.7	Trains / RABe 523 end car, doors open
+203395.6	Trains / RABe 523 middle car
+203395.6	Trains / RABe 523 middle car (no pantograph)
+269571	Trains / Re 420
+175597.6	Trains / Re 460
+61.8	Trains / Re 460 cab dials, standing in emergency, doors open
+175597.6	Trains / Re 460 with its doors open and pantograph down
+1388110	Trains / SBB Cargo freight (Re 420 and wagons)
+1885671	Trains / SBB InterCity (Re 460 and EW IV)
+1071058	Trains / SBB regional (RABe 523 FLIRT)
+560215.1	Trains / Sgns container flat
 322	Trucks and buses / Arocs 3240 8x4 mixer
 67.9	Trucks and buses / Arocs 3240 8x4 mixer (parked)
 66.9	Trucks and buses / Arocs 3245 8x4 tipper
@@ -1319,52 +1470,58 @@
 61	Unlisted / SechselaeutenModels.BuildRemains
 4.3	Unlisted / SteamerMeshBuilder.LeverMesh
 408.9	Unlisted / SteamerMeshBuilder.WheelMesh
-194455.5	Venues / Pinball - Alpine Ski Race, a robot playing
-202942.1	Venues / Pinball - Clockwork, a robot playing
-167444.1	Venues / Pinball - Haunted Castle, a robot playing
-174635.9	Venues / Pinball - Space Mission, a robot playing
-194455.5	Venues / Pinball attract - Alpine Ski Race, high scores
-202942.1	Venues / Pinball attract - Clockwork, high scores
-167444.1	Venues / Pinball attract - Haunted Castle, high scores
-174635.9	Venues / Pinball attract - Space Mission, high scores
-30	World / Ropeways - T-bar
-1.1	Items / Zwiebelzopf
-# models added while the check could not finish (the whole-Earth globe hung it, #1501): recorded as they fight today, not fixed
-403.1	Figures / Pose - Flying
-80.3	Figures / Hat - PartyHat
-322.1	Figures / Hat - BirthdayCrown
-89.2	Figures / Hat - CandleHat
-2.8	Figures / Hat - CakeHat
-195.7	Figures / Hat - PropellerCap
-3.9	Figures / Hat - BalloonHat
+3.3	Unlisted / TrainMeshBuilder.LeverMesh
+298011.6	Vehicles / Transit - Bus12
+298011.6	Vehicles / Transit - Bus12, doors open, poles up
+426940.6	Vehicles / Transit - Bus18
+426940.6	Vehicles / Transit - Bus18, doors open, poles up
+1341036	Vehicles / Transit - TramFlexity
+1341034	Vehicles / Transit - TramFlexity, doors open, poles up
+1421414	Vehicles / Transit - TramTango
+1421412	Vehicles / Transit - TramTango, doors open, poles up
+518940.4	Vehicles / Transit - Trolleybus18
+518940.4	Vehicles / Transit - Trolleybus18, doors open, poles up
 70.5	Venues / Air hockey - Two bots
 1308	Venues / Claw machine - A bot playing
 1595.9	Venues / Darts - 501, two bots
+192818.1	Venues / Pinball - Alpine Ski Race, a robot playing
+201369.8	Venues / Pinball - Clockwork, a robot playing
+166548.6	Venues / Pinball - Haunted Castle, a robot playing
+173406.3	Venues / Pinball - Space Mission, a robot playing
+192818.1	Venues / Pinball attract - Alpine Ski Race, high scores
+201369.8	Venues / Pinball attract - Clockwork, high scores
+166548.6	Venues / Pinball attract - Haunted Castle, high scores
+173406.3	Venues / Pinball attract - Space Mission, high scores
 7068.6	Venues / Table football - Two bots, a bar's table (1.5 x 0.8)
 7068.6	Venues / Table football - Two bots, an arcade's table (0.75 x 1.4)
-1595.9	Furniture / DartBoard
-1308	Furniture / ClawMachine
-70.5	Furniture / AirHockey
-496	Items / BirthdayGift
-4.7	Items / ArcadeCoin
-9.8	Items / PrizeTicket
-3.1	Items / SweetsBag
-281	Birthday / Cake, slices left - 8 left
-264.6	Birthday / Cake, slices left - 7 left
-196.8	Birthday / Cake, slices left - 5 left
-126.6	Birthday / Cake, slices left - 3 left
-56.3	Birthday / Cake, slices left - 1 left
-496	Birthday / Gift
+2304	World / Next-stops display
+4.2	World / Ontario furniture - BusStopPole
+390.1	World / Ontario furniture - LightSingle
+390.1	World / Ontario furniture - LightTwin
+2187	World / Ontario furniture - Pole line
+729	World / Ontario furniture - WoodPole
+729	World / Ontario furniture - WoodPoleLight
+4220.7	World / Road railings (ASTRA systems)
+30	World / Ropeways - T-bar
+47.1	World / Stop furniture - ShelterGlass
+95.1	World / Stop furniture - ShelterGlassLong
+576	World / Stop furniture - ShelterWood
+95.1	World / Stop furniture - Town stop
+576	World / Stop furniture - Village stop
+534.8	World / Street lights - MountainWood
+1920	World / Street trees - Broadleaf in a soil pit
+1920	World / Street trees - Chestnut in a soil pit
+1920	World / Street trees - Conifer in a soil pit
+1920	World / Street trees - Lime in a soil pit
+1920	World / Street trees - Maple in a soil pit
+1920	World / Street trees - Plane in a soil pit
+1920	World / Street trees - Small in a soil pit
+1920	World / Street trees - Soil pit alone
+6127.4	World / Travel signs - PostAuto sign locked
+6127.4	World / Travel signs - PostAuto sign unlocked
 # #2168: the head-fx showcase holds a dancing figure; these are its body's own fights, as the Emotes lines above
 382.9	Faces / Head fx - Angry dancing Robot
 96.1	Faces / Head fx - Sleepy dancing Floss
-736.8	Cars / Lunar terrain vehicle
-637.7	Cars / Lunar terrain vehicle (parked)
-8104.9	Cars / Pressurised rover
-8013.4	Cars / Pressurised rover (parked)
-11	Figures / Hat - SpaceHelmet
-1916.7	Furniture / HangarBench
-400	Furniture / SuitRack
 1.3	Fursuits / Cream and grey
 2.2	Fursuits / Dressed - Running
 3.2	Fursuits / Dressed - Skinned, aiming
@@ -1381,124 +1538,6 @@
 18	Fursuits / Small head, big paws, deep pads
 1.5	Fursuits / Tufts - Crest
 4.1	Fursuits / Tufts - Mullet
-877	Moon / Flag (China)
-3021.1	Moon / Flag (Esa)
-501.1	Moon / Flag (India)
-5971.7	Moon / Flag (Japan)
-3466.1	Moon / Flag (Switzerland)
-5843	Moon / Flag (Us)
-522	Moon / Flag (Ussr)
-5858.7	Moon / FlagFallen
-5843	Moon / FlagUs
-160	Moon / LunaRampStage
-31510.7	Moon / RocketWreck
-450.4	Moon colony / Biodome (Cold War, overgrown)
-21200	Moon colony / Can (Abandoned)
-21200	Moon colony / Can (Artemis)
-21200	Moon colony / Can (ColdWar)
-21200	Moon colony / Can (Ilrs)
-21200	Moon colony / Can (MoonVillage)
-29495.7	Moon colony / Can, side door (Artemis)
-89037.6	Moon colony / Hangar (Artemis)
-316550	Moon colony / Hub (Artemis)
-15488.1	Moon colony / Landing pad
-12100	Moon colony / Moondust dome
-302291.8	Moon colony / Stack (Moon Village)
-10964.4	Moon colony / Stair tower (12 m)
-3036	Moon colony / Terminal
-3036	Moon colony / Terminal (Cold War)
-328.1	Moon industry / Crew lander
-1800	Moon industry / Lattice mast
-33.1	Moon industry / Mass driver (120 m)
-2047.9	Moon industry / Ore bins
-21471	Moon rooms / Can: Airlock
-22095.6	Moon rooms / Can: Galley
-22095.6	Moon rooms / Can: Gym
-21912.2	Moon rooms / Can: Lab
-21925	Moon rooms / Can: Medbay
-22003.9	Moon rooms / Can: Quarters
-21471	Moon rooms / Can: Storage
-22023.8	Moon rooms / Can: Workshop
-29522.6	Moon rooms / Can: lab, side door
-29614.2	Moon rooms / Can: quarters, side door
-42665	Moon rooms / Dome: greenhouse
-42665	Moon rooms / Dome: storage
-290073.4	Moon rooms / Hangar: garage
-322654	Moon rooms / Hub: control
-303283	Moon rooms / Stack: quarters
-1856.7	Moon rooms / Tube
-637.7	Moon rovers / Lunar terrain vehicle
-8013.4	Moon rovers / Pressurised rover
-3953.5	Railway / Board CatenaryEnd
-4610	Railway / Board CatenaryOff
-3841.5	Railway / Board CatenaryOn
-4698	Railway / Board PantographDown
-3593.5	Railway / Board PantographUp
-10354.7	Railway / Board SpeedAnnounce
-13418.1	Railway / Board SpeedEnd
-10354.7	Railway / Board SpeedExecute
-484.5	Railway / Buffer stop
-654.2	Railway / Buffer stop metre gauge
-34950.2	Railway / Diamond crossing
-31957.7	Railway / Double slip
-4054.6	Railway / Kilometre post
-1536123	Railway / Platform P55
-246	Railway / Signal CombinedL Clear
-96	Railway / Signal CombinedN Speed60
-96	Railway / Signal CombinedN Stop
-96	Railway / Signal DistantL Warning
-96	Railway / Signal MainL Speed40
-96	Railway / Signal MainL Speed90
-96	Railway / Signal MainL Stop
-11291.3	Railway / Station clock
-12610.6	Railway / Turnout R190 metre gauge
-14715.8	Railway / Turnout R300 left
-12280.4	Railway / Turnout R300 right
-12280.4	Railway / Turnout thrown
-37.5	Traffic / Bus, Blue
-37.5	Traffic / Bus, Green
-37.5	Traffic / Bus, Red and white
-37.5	Traffic / Bus, Yellow
-37.5	Traffic / Bus, signs: 8 Grand-Saconnex, Palexpo
-37.5	Traffic / Bus, signs: 8 Veyrier, douane
-376587	Trains / EW IV Bt control car
-335598	Trains / EW IV coach
-1230.3	Trains / Eanos open wagon
-629824	Trains / Metre gauge (MGB style)
-223277.4	Trains / Metre-gauge end car
-203949.6	Trains / Metre-gauge middle car
-25.1	Trains / RABe 523 cab dials, 118 km/h under 110, braking
-338735	Trains / RABe 523 end car
-336817.7	Trains / RABe 523 end car, doors open
-203395.6	Trains / RABe 523 middle car
-203395.6	Trains / RABe 523 middle car (no pantograph)
-269571	Trains / Re 420
-175597.6	Trains / Re 460
-61.8	Trains / Re 460 cab dials, standing in emergency, doors open
-175597.6	Trains / Re 460 with its doors open and pantograph down
-1388110	Trains / SBB Cargo freight (Re 420 and wagons)
-1885671	Trains / SBB InterCity (Re 460 and EW IV)
-1071058	Trains / SBB regional (RABe 523 FLIRT)
-560215.1	Trains / Sgns container flat
-3.3	Unlisted / TrainMeshBuilder.LeverMesh
-298011.6	Vehicles / Transit - Bus12
-298011.6	Vehicles / Transit - Bus12, doors open, poles up
-426940.6	Vehicles / Transit - Bus18
-426940.6	Vehicles / Transit - Bus18, doors open, poles up
-1341036	Vehicles / Transit - TramFlexity
-1341034	Vehicles / Transit - TramFlexity, doors open, poles up
-1421414	Vehicles / Transit - TramTango
-1421412	Vehicles / Transit - TramTango, doors open, poles up
-518940.4	Vehicles / Transit - Trolleybus18
-518940.4	Vehicles / Transit - Trolleybus18, doors open, poles up
-2304	World / Next-stops display
-47.1	World / Stop furniture - ShelterGlass
-95.1	World / Stop furniture - ShelterGlassLong
-576	World / Stop furniture - ShelterWood
-95.1	World / Stop furniture - Town stop
-576	World / Stop furniture - Village stop
-6127.4	World / Travel signs - PostAuto sign locked
-6127.4	World / Travel signs - PostAuto sign unlocked
 7.4	Fursuits / Preset - Alpine ibex
 12.9	Fursuits / Preset - Chamois
 2.2	Fursuits / Pose - Astride, motorbike
@@ -1512,3 +1551,6 @@
 159.1	Items / Selfie stick - extended
 402.3	Items / Selfie stick - half out
 12.4	Unlisted / SelfieStick.GripMesh
+# #2178 models merged after #2310's update: the figure's own head under the phone pose, a hooked ear's own layers; for #2178 to check
+419.5	Figures / Holding - PhoneOpenDown
+5.4	Fursuits / Ears - Hooked
