@@ -32,3 +32,4 @@
   start a road race (distance, mount, NPC racers) or an air race (a town or 3 km ahead, the aircraft),
   duel a player or an NPC with the same settings.
 - **Screenshots**: `SHOTS=1 tools/invitecheck.sh` writes `test_output/invite_activities_{br,invites,race}.png`.
+- **Paint arena tab** (#2408, `ActivitiesScreen.Paint.cs`): the matches with Join, open, the roster by team with shapes, Start, team switch, Leave, all as `/paint …`; see `combat/paint-lobby`.
