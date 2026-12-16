@@ -7,6 +7,17 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Paint arena, phase 1 (issue [#2408](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2408))
+
+`tools/probe.sh -- --world flat --paintarena` (a window), Cartoon:
+- [ ] Hold fire and walk, paint a path, dive into it, swim, pop up and shoot, dive to refill → is the loop fun, are the speeds right (`PaintTuning`)?
+- [ ] Swim into the painted west end wall of the high lane (paint it first) and climb → smooth over the lip, no jerk, the camera never inside the wall
+- [ ] Camera comfort while diving and climbing (third person) → no nausea, no clipping, no hunting at the lip
+- [ ] A gamepad: right trigger fires, left trigger dives, A jumps, stick turns 360 degrees while swimming → natural, dead zones fine
+- [ ] Wet paint at eye height and from the overhead → thick, glinting, edges not saw-toothed
+- [ ] Backspace resets, Delete starts the 3 minute timer and shows the result at zero → as described
+- [ ] Hearing: shot, splash, dive, swim loop, pop, empty click, splat and whistle → none harsh or too loud
+
 ## Street dwellers (PR [#2319](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2319), [#2318](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2318))
 
 In a window, Cartoon, summer (`--date 2027-07-15 --occasion none`), walkers at their default:

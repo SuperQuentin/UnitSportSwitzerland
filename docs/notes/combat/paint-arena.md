@@ -4,7 +4,7 @@
 # Paint arena: the grid, the layout, the shader (#2408, phase 1)
 
 The plan is `docs/plans/paint-arena.md` (sections 3 and 6). Code in `src/PaintArena/`, shader `shaders/paint_arena.gdshader`,
-tests `tests/UnitSportSwitzerland.Tests/PaintArenaTests.cs` (tier 0). The player side (marker, diving, swimming) builds on this API.
+tests `tests/UnitSportSwitzerland.Tests/PaintArenaTests.cs` (tier 0). The player side is `paint-play.md`.
 
 ## Pure (linked into the unit tests, no engine object)
 
@@ -30,7 +30,7 @@ tests `tests/UnitSportSwitzerland.Tests/PaintArenaTests.cs` (tier 0). The player
   The floor is a slab whose top is the only face. `Raycast(from, to, out hit, out normal, out panel)` is float maths against the boxes (half-space clipping, a wedge has its
   slope plane); a segment starting inside a solid does not hit it. `ArenaLayout.Dorfplatz()` is 48 x 32 m and **exactly symmetric under 180 degrees** (every box is
   added with `Rotated()`; the tests check boxes, spawns and every cell with its flags).
-- **Dorfplatz** (35 boxes, 222 panels): a raised middle 14 x 12 m at 1.25 m with a 3 m fountain block and a ramp on each short side; a spawn platform at each end (1.5 m,
+- **Dorfplatz** (see the pinned counts in the tests; cover on the middle and 2 m stalls added later, `paint-play.md`): a raised middle 14 x 12 m at 1.25 m with a 3 m fountain block and a ramp on each short side; a spawn platform at each end (1.5 m,
   not paintable, the drop is its open side: the way back up relies on the player's jump staying under 1.5 m and on nothing paintable there); in two opposite corners a
   high lane (3 m, its long side not paintable, its west end wall climbed once painted, a ramp at the other end) and in the other two a covered lane (arcade roof 2.5 m on four
   columns, not paintable); crates and carts (1.25 to 2 m); 4 m outer walls. Walls and block sides are paintable and do not score; tops, ramps and floor do.

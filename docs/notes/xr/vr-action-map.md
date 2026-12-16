@@ -24,6 +24,9 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 
 | Action | Kb / Pad | VR now | VR target |
 |---|---|---|---|
+| paint arena (#2408, only inside `--paintarena`): fire the marker | left mouse / right trigger (hold) | gap: not built | the marker gripped, the trigger fires |
+| paint arena: dive into own paint, swim, climb a painted wall | Ctrl or C / left trigger (hold); Jump hops out | gap: not built | the grip button, held |
+| paint arena: reset the arena, start or stop the 3 minute timer | Backspace, Delete / D-pad up, D-pad right | gap: not built | wrist menu entries |
 | move_* / sprint | WASD, L stick / Shift, L3 | ok: L stick head-relative, L3, or arc teleport (setting, #439) | room-scale walking |
 | look / turn | mouse, R stick | ok: head + snap 15/30/45° or smooth (setting, #439) | keep |
 | jump | Space / A | ok: A | keep |
