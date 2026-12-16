@@ -82,6 +82,33 @@ public partial class FootPlayer
 
     private HeadFxNode? _headFx;
 
+    private FaceMirror? _faceMirror;
+
+    /// <summary>
+    /// The first-person face mirror (#2495) may be shown: the local owner's figure is drawn from its own eye (first
+    /// person, the figure visible: not riding or driving, not in VR, whose eye is the headset).
+    /// </summary>
+    public bool FaceMirrorAllowed => _camera != null && _walker is { Visible: true } && BodyFromEye && !XR.XrSession.Active
+        && IsInsideTree() && !Net.NetworkManager.DedicatedServer;
+
+    /// <summary>The face mirror is on screen, in any part of its slide, for probes.</summary>
+    public bool FaceMirrorUp => _faceMirror is { Active: true };
+
+    /// <summary>The face mirror, for probes (null until a face was first picked in first person).</summary>
+    public FaceMirror? FaceMirrorNode => _faceMirror is { } m && IsInstanceValid(m) ? m : null;
+
+    /// <summary>The head's frame in the world (its mount on the posed figure), the face mirror's camera's anchor.</summary>
+    public bool TryFaceHeadFrame(out Transform3D frame)
+    {
+        if (_walker is { } w && w.IsInsideTree())
+        {
+            frame = w.GlobalTransform.Orthonormalized() * new Transform3D(Basis.Identity, _poseMounts.Head);
+            return true;
+        }
+        frame = default;
+        return false;
+    }
+
     /// <summary>A selfie's faces (#889), one after the other, a few seconds each.</summary>
     private static readonly FaceExpression[] SelfieFaces = { FaceExpression.Happy, FaceExpression.Joy, FaceExpression.Wink, FaceExpression.Love };
 
@@ -93,6 +120,8 @@ public partial class FootPlayer
     /// (not swimming or climbing, whose figures are posed apart): the head's effects show only then.</param>
     private void StepFace(float dt, bool posed = true)
     {
+        // the first time a face is picked in first person: the mirror that shows it (#2495)
+        if (_faceMirror == null && HeldFace != 0 && FaceMirrorAllowed) AddChild(_faceMirror = new FaceMirror(this));
         if (_walker is not { Visible: true } walker) return;
         Vector3? look = null;
         if (GetViewport()?.GetCamera3D() is { } cam)
@@ -101,6 +130,8 @@ public partial class FootPlayer
             if (dist > FaceDrawDistance) return;
             if (dist < FaceLookDistance) look = cam.GlobalPosition;
         }
+        // the mirror's lens, while it is up (#2495)
+        if (_faceMirror is { Active: true } mirror) look = mirror.LookTarget;
         // a selfie: into the phone's lens
         if (PhoneState == PhoneSelfieState && _phoneModel is { Visible: true } phone)
             look = phone.GlobalTransform * Phone.PhoneModel.LensPoint;
@@ -117,7 +148,8 @@ public partial class FootPlayer
         {
             var mood = FaceMood;
             _face.Step(walker, mood, look, dt);
-            ShowHeadFx(walker, posed && !BodyFromEye ? HeldFaces.HeadFxOf(mood) : HeadFx.None, dt);
+            // the eye never sees them (the own-body layer), the mirror does (#2495)
+            ShowHeadFx(walker, posed && (!BodyFromEye || FaceMirrorUp) ? HeldFaces.HeadFxOf(mood) : HeadFx.None, dt);
         }
     }
 
@@ -128,6 +160,13 @@ public partial class FootPlayer
         {
             if (fx == HeadFx.None) return;
             walker.AddChild(node = _headFx = new HeadFxNode());
+        }
+        // seen from its own eye the figure is on the own-body layer, and so are the effects over its head: only the mirror draws them
+        uint layers = BodyFromEye ? Avatar.OwnBody.Layer : Avatar.OwnBody.World;
+        if (node.DrawLayers != layers)
+        {
+            node.DrawLayers = layers;
+            Avatar.OwnBody.SetLayers(node, layers);
         }
         node.Show(fx);
         node.Step(dt);   // a let-go effect fades out as the face eases back

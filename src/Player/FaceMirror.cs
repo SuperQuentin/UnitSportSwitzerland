@@ -1,0 +1,204 @@
+using Godot;
+using UnitSport.Avatar;
+using UnitSport.Avatar.Face;
+using UnitSport.Core;
+using UnitSport.Ui;
+
+namespace UnitSport.Player;
+
+/// <summary>
+/// The first-person face mirror (#2495, docs/notes/avatar/face-mirror.md): a small window at the bottom left that slides
+/// up from the screen's edge while the player's own picked face (<see cref="FootPlayer.HeldFace"/>) is held, lingers
+/// a couple of seconds after it, then slides back down. It shows the player's own figure's face and the effects over
+/// the head, which the eye itself never sees (the figure is on <see cref="OwnBody.Layer"/>), through a small
+/// <see cref="SubViewport"/> sharing the world with a camera that draws that layer only: no second render of the world.
+/// Local only, built the first time a face is picked, rendering only while it is on screen. The timing is
+/// <see cref="FaceMirrorWindow"/>.
+/// </summary>
+public partial class FaceMirror : CanvasLayer
+{
+    // the HUD's corner: left gutter 16 px as the chat; above the health and air bars (PlayerFeel: up to 44 px)
+    private const float PcWidth = 176f, PcHeight = 200f, PcLeft = 16f, PcBottom = 56f;
+    /// <summary>The picture's pixels a display pixel has: the face's pixels stay clean under the rounded mask.</summary>
+    private const float Supersample = 2f;
+    // touch: above the floating stick's resting place (TouchLayout.StickHomeMm 20 mm up, 12 mm radius), 14 mm wide
+    private const float TouchWidthMm = 14f, TouchBottomMm = 35f;
+
+    /// <summary>The camera's distance in front of the head, m, and its height over the head's mount.</summary>
+    private const float Distance = 1.05f, Rise = 0.16f, FovDegrees = 34f;
+    private static readonly Color Backdrop = new(0.46f, 0.53f, 0.63f);
+
+    private static Shader? _shader;
+
+    private readonly FootPlayer _owner;
+    private readonly FaceMirrorWindow _window = new();
+    private Control? _frame;
+    private SubViewport? _port;
+    private Camera3D? _camera;
+    private ShaderMaterial? _glass;
+    private Vector2 _home;
+    private float _canvasHeight, _shownAt = -1f;
+    private Vector2I _canvas;
+
+    public FaceMirror(FootPlayer owner)
+    {
+        _owner = owner;
+        Name = "FaceMirror";
+        Layer = 3;   // under the health bars (4), the wheel (6), the inventory (12) and the touch controls (13)
+    }
+
+    /// <summary>The window is on screen, in any part: the picture is rendered and the face looks at it.</summary>
+    public bool Active => _window.Active;
+
+    /// <summary>0 away .. 1 fully up, for probes.</summary>
+    public float Position => _window.Position;
+
+    /// <summary>The picture is being rendered (the window is up and the HUD shown), for probes.</summary>
+    public bool Rendering => _port is { RenderTargetUpdateMode: SubViewport.UpdateMode.Always };
+
+    /// <summary>The picture's camera, for probes (null before the first time the window is needed).</summary>
+    public Camera3D? PictureCamera => _camera;
+
+    /// <summary>The window's rectangle on the screen, for probes (empty before it is built).</summary>
+    public Rect2 Rect => _frame != null ? new Rect2(_frame.Position, _frame.Size) : default;
+
+    /// <summary>The window's picture, for probes.</summary>
+    public SubViewport? Picture => _port;
+
+    /// <summary>Where the face looks while the window is up: the lens of the picture's camera.</summary>
+    public Vector3 LookTarget => _camera is { } c && c.IsInsideTree() ? c.GlobalPosition : _owner.GlobalPosition;
+
+    public override void _Process(double delta)
+    {
+        bool allowed = _owner.FaceMirrorAllowed;
+        _window.Step(delta, allowed && _owner.HeldExpression != FaceExpression.Neutral, allowed);
+        if (!_window.Active)
+        {
+            if (_frame is { Visible: true }) Away();
+            return;
+        }
+        if (_frame == null) Build();
+        var vp = GetViewport();
+        if (vp == null || _frame == null || _port == null || _camera == null) return;
+        var canvas = (Vector2I)vp.GetVisibleRect().Size;
+        if (canvas != _canvas) Relayout(canvas);
+        float at = _window.Position;
+        if (!_frame.Visible) _frame.Visible = true;
+        if (at != _shownAt)
+        {
+            _shownAt = at;
+            // from just under the screen's edge up to its place
+            _frame.Position = new Vector2(_home.X, Mathf.Lerp(_canvasHeight + 8f, _home.Y, at));
+        }
+        // a HUD hidden for a shot or a photo draws nothing: nor does the picture render
+        var mode = Visible && _frame.IsVisibleInTree() ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
+        if (_port.RenderTargetUpdateMode != mode) _port.RenderTargetUpdateMode = mode;
+        if (_owner.TryFaceHeadFrame(out var head))
+            _camera.GlobalTransform = head * new Transform3D(new Basis(Vector3.Up, Mathf.Pi), new Vector3(0f, Rise, -Distance));
+    }
+
+    private void Away()
+    {
+        if (_frame != null) _frame.Visible = false;
+        if (_port != null) _port.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
+        _shownAt = -1f;
+    }
+
+    /// <summary>Built the first time it is needed: the picture's world view, its camera and light, the glass.</summary>
+    private void Build()
+    {
+        _frame = new Control { Name = "Window", MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+        AddChild(_frame);
+        _port = new SubViewport
+        {
+            Name = "View",
+            // shares the player's world: its own camera, nothing rendered twice but the own-body layer
+            OwnWorld3D = false,
+            Msaa3D = Viewport.Msaa.Msaa2X,
+            HandleInputLocally = false,
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
+        };
+        _frame.AddChild(_port);
+        _camera = new Camera3D
+        {
+            Name = "Camera",
+            CullMask = OwnBody.Layer,
+            Fov = FovDegrees,
+            Near = 0.1f,
+            Far = 4f,
+            Environment = new Godot.Environment
+            {
+                BackgroundMode = Godot.Environment.BGMode.Color,
+                BackgroundColor = Backdrop,
+                AmbientLightSource = Godot.Environment.AmbientSource.Color,
+                AmbientLightColor = new Color(0.82f, 0.84f, 0.9f),
+                AmbientLightEnergy = 1.1f,
+            },
+        };
+        _port.AddChild(_camera);
+        _camera.MakeCurrent();
+        var picture = new TextureRect
+        {
+            Name = "Glass",
+            Texture = _port.GetTexture(),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.Scale,
+            FlipH = true,   // a mirror: your right is the picture's right
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Material = _glass = Glass(),
+        };
+        picture.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        _frame.AddChild(picture);
+        Relayout(Vector2I.Zero);
+    }
+
+    /// <summary>Places and sizes the window for a canvas this size (a resize, a rotation, a safe area).</summary>
+    private void Relayout(Vector2I canvas)
+    {
+        var vp = GetViewport();
+        if (canvas == Vector2I.Zero) canvas = (Vector2I)vp.GetVisibleRect().Size;
+        _canvas = canvas;
+        _canvasHeight = canvas.Y;
+        float w = PcWidth, h = PcHeight, left = PcLeft, bottom = PcBottom;
+        if (Platform.IsTouch)
+        {
+            var (safe, ppm) = TouchControls.MeasureScreen(vp, canvas);
+            w = TouchWidthMm * ppm;
+            h = w * PcHeight / PcWidth;
+            left = safe.Position.X + 2f * ppm;
+            bottom = canvas.Y - safe.End.Y + TouchBottomMm * ppm;
+        }
+        _home = new Vector2(left, canvas.Y - bottom - h);
+        _frame!.Size = new Vector2(w, h);
+        _port!.Size = new Vector2I(Mathf.RoundToInt(w * Supersample), Mathf.RoundToInt(h * Supersample));
+        _glass!.SetShaderParameter("aspect", w / h);
+        _shownAt = -1f;
+    }
+
+    /// <summary>The glass: a rounded window, a thin light rim and a faint diagonal sheen over the picture.</summary>
+    private static ShaderMaterial Glass()
+    {
+        _shader ??= new Shader
+        {
+            Code = """
+                shader_type canvas_item;
+                uniform vec4 rim : source_color;
+                uniform float aspect = 0.88;
+                void fragment() {
+                    vec2 half_size = vec2(aspect, 1.0) * 0.5;
+                    vec2 p = (UV - 0.5) * vec2(aspect, 1.0);
+                    vec2 q = abs(p) - (half_size - vec2(0.08));
+                    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.08;
+                    float inside = 1.0 - smoothstep(-0.003, 0.003, d);
+                    float edge = smoothstep(-0.026, -0.016, d);
+                    vec3 pic = texture(TEXTURE, UV).rgb;
+                    float sheen = max(0.0, 1.0 - abs(UV.x + (1.0 - UV.y) * 0.7 - 0.8) * 5.0) * 0.07;
+                    COLOR = vec4(mix(pic + sheen, rim.rgb, edge * rim.a), inside);
+                }
+                """,
+        };
+        var m = new ShaderMaterial { Shader = _shader };
+        m.SetShaderParameter("rim", new Color(UiTheme.Text, 0.7f));
+        return m;
+    }
+}
