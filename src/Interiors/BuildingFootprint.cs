@@ -1094,6 +1094,9 @@ public static class BuildingFootprint
     /// <summary>How far inside the plan box's edge a unit's street wall may stand, m (#2386): a crooked facade's recess.</summary>
     public const float UnitRecess = 6f;
 
+    /// <summary>How far a unit's street facade may turn off its side of the plan box (#2432): cos 35°, a crooked old-town row's bend.</summary>
+    public const float UnitTurn = 0.82f;
+
     /// <summary>How far a unit's door slides along its wall off a door already there (#2386): steps, each side, and the step, m.</summary>
     private const int UnitSlides = 6;
     private const float UnitSlideStep = 0.6f;
@@ -1239,9 +1242,12 @@ public static class BuildingFootprint
                     foreach (var c in ranked)
                     {
                         // the plan box is a rectangle round the outline (#2386): an old town's crooked street facade stands up to
-                        // UnitRecess inside the box's edge, so a unit's wall is the facing run behind its edge, not only the one on it
-                        float recess = c.Normal.Dot(p) - c.Offset;
-                        if (c.Normal.Dot(dir) < 0.95f || recess > UnitRecess || recess < -1.5f) { if (StreetShops.Why != null) tally[0]++; continue; }
+                        // UnitRecess inside the box's edge, so a unit's wall is the facing run behind its edge, not only the one on it;
+                        // along a long crooked row (Lutry's Grand-Rue, #2432) the facade bends up to UnitTurn off the box's side and
+                        // stands further in, anywhere in the outer half of the building on the unit's side
+                        float recess = c.Normal.Dot(p) - c.Offset, outward = c.Offset - c.Normal.Dot(fp.Center);
+                        bool own = recess <= UnitRecess || outward >= (fx != 0 ? fp.Width : fp.Depth) / 4;
+                        if (c.Normal.Dot(dir) < UnitTurn || !own || recess < -1.5f) { if (StreetShops.Why != null) tally[0]++; continue; }
                         var t = new Vector2(-c.Normal.Y, c.Normal.X);
                         float a0 = t.Dot(p - half), a1 = t.Dot(p + half);
                         float lo = Math.Max(Math.Min(a0, a1), c.S0), hi = Math.Min(Math.Max(a0, a1), c.S1);
